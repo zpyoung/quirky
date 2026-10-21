@@ -424,6 +424,7 @@ export function RemoteBrowserPagePane({
         runtimeTarget={runtimeTarget}
         isActive={isActive}
         onGoto={(url) => runRemoteNavigation('browser.goto', url)}
+        onNavigateToUrl={navigateToUrl}
         onReconnect={reconnectRemoteStream}
         handleRemotePointerDown={handleRemotePointerDown}
         handleRemotePointerUp={handleRemotePointerUp}
