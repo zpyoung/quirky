@@ -6,6 +6,10 @@ import type {
   BrowserContextMenuRequestedEvent,
   BrowserTargetUrlChangedEvent
 } from '../../shared/browser-guest-events'
+import type {
+  BrowserSitePermission,
+  BrowserSitePermissionDecision
+} from '../../shared/browser-site-permission'
 
 export const browserPageInteractionAndSessionsApi = {
   onContextMenuRequested: (
@@ -159,6 +163,14 @@ export const browserPageInteractionAndSessionsApi = {
     ipcRenderer.invoke('browser:session:clientRouteImportSources', args),
   sessionClearDefaultCookies: (): Promise<boolean> =>
     ipcRenderer.invoke('browser:session:clearDefaultCookies'),
+  sitePermissionsList: (args: { profileId: string }) =>
+    ipcRenderer.invoke('browser:sitePermissions:list', args),
+  sitePermissionsSet: (args: {
+    profileId: string
+    origin: string
+    permission: BrowserSitePermission
+    decision: BrowserSitePermissionDecision | null
+  }) => ipcRenderer.invoke('browser:sitePermissions:set', args),
   notifyActiveTabChanged: (args: { browserPageId: string }): Promise<boolean> =>
     ipcRenderer.invoke('browser:activeTabChanged', args)
 } satisfies Partial<PreloadApi['browser']>
