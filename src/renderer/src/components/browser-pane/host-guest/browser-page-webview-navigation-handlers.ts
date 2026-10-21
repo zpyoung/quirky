@@ -105,9 +105,10 @@ export function createBrowserPageWebviewNavigationHandlers({
     if (event.isMainFrame && event.url) {
       invalidateBrowserAnnotationDocumentRef.current()
     }
-    if (!event.isMainFrame || event.isInPlace || !event.url) {
+    if (!isPageDocumentNavigationStart(event) || !event.url) {
       return
     }
+    onUpdatePageStateRef.current(browserTabId, { loading: true })
     const pendingRecoveryNavigation = recoveryNavigationValidationRef.current
     const browserStartedUrl = redactKagiSessionToken(event.url)
     const startedUrl = normalizeBrowserNavigationUrl(browserStartedUrl) ?? browserStartedUrl
