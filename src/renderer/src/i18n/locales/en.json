@@ -9681,6 +9681,11 @@
               "invert": "invert",
               "opposite": "opposite"
             },
+            "linkRoutingBackground": {
+              "background": "background",
+              "focus": "focus",
+              "tab": "tab"
+            },
             "terminalLinkActions": {
               "terminal": "terminal",
               "chat": "chat",
@@ -11648,6 +11653,10 @@
           "titleQuirky": "Hold Shift to open in Quirky",
           "descriptionSystem": "Links open in Quirky, so {{chord}}+click sends one to your system browser instead.",
           "descriptionQuirky": "Links open in your system browser. When enabled, {{chord}}+click opens one in Quirky's built-in browser instead."
+        },
+        "BrowserLinkRoutingBackgroundSetting": {
+          "title": "Open links in the background",
+          "description": "Links from the terminal, chat, and markdown join the browser without taking focus from where you clicked."
         },
         "BrowserTerminalLinkActionsSetting": {
           "title": "Terminal URL clicks",

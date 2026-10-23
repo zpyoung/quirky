@@ -9292,6 +9292,11 @@
               "invert": "反転",
               "opposite": "逆"
             },
+            "linkRoutingBackground": {
+              "background": "バックグラウンド",
+              "focus": "フォーカス",
+              "tab": "タブ"
+            },
             "72c58f7792": "ウェブビュー",
             "82ba1c80ea": "ローカルホスト",
             "bea27bac4b": "リンク",
@@ -11299,6 +11304,10 @@
           "titleQuirky": "Shift を押しながらクリックすると Quirky で開きます",
           "descriptionSystem": "リンクは Quirky で開きます。{{chord}}+クリックすると、システムのブラウザで開きます。",
           "descriptionQuirky": "リンクはシステムのブラウザで開きます。有効にすると、{{chord}}+クリックで Quirky 内蔵のブラウザで開きます。"
+        },
+        "BrowserLinkRoutingBackgroundSetting": {
+          "title": "リンクをバックグラウンドで開く",
+          "description": "ターミナル、チャット、Markdown のリンクを、クリックした場所からフォーカスを移さずにブラウザーで開きます。"
         },
         "PluginConsentDialog": {
           "workerTrust": "バックグラウンドワーカー — 自身のプロセスを実行",
