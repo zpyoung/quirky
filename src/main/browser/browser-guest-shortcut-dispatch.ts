@@ -107,6 +107,11 @@ export function forwardGuestShortcutInput(
     renderer.send('ui:focusBrowserAddressBar', { browserPageId: browserTabId })
   } else if (
     page &&
+    keybindingMatchesAction('browser.showHistory', input, process.platform, keybindings)
+  ) {
+    renderer.send('ui:showBrowserHistory', { browserPageId: browserTabId })
+  } else if (
+    page &&
     keybindingMatchesAction('browser.hardReload', input, process.platform, keybindings)
   ) {
     // Why: forward hard reload so reloadIgnoringCache() runs on the renderer's parked-webview ref that owns the guest surface.
