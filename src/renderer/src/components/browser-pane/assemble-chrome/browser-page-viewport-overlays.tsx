@@ -2,6 +2,7 @@ import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from 'reac
 import { BrowserPageZoomIndicator } from './browser-page-zoom-indicator'
 import { Globe } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
+import { BrowserLinkStatusBubble } from './browser-link-status-bubble'
 import type {
   BrowserCertificateFailure,
   BrowserLoadError,
@@ -84,6 +85,7 @@ export function BrowserPageViewportOverlays({
       />
       <BrowserPageZoomIndicator state={browserZoomIndicatorState} percent={browserZoomPercent} />
       <BrowserFind isOpen={findOpen} onClose={() => setFindOpen(false)} webviewRef={webviewRef} />
+      <BrowserLinkStatusBubble browserPageId={browserTab.id} />
       {showFailureOverlay && browserTab.loadError ? (
         <BrowserPageLoadFailure
           browserTab={browserTab}
