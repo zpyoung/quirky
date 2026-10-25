@@ -57,6 +57,7 @@ export abstract class QuirkyRuntimeWithBuildHeadlessMobileSessionBrowserTabs ext
         title: tab.title || tab.url || 'Browser',
         browserWorkspaceId: tab.browserPageId,
         browserPageId: tab.browserPageId,
+        browserProfileId: tab.profileId ?? undefined,
         url: tab.url || 'about:blank',
         loading: false,
         canGoBack: false,

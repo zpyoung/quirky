@@ -1,9 +1,5 @@
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import { translate } from '@/i18n/i18n'
-import {
-  FLOATING_TERMINAL_WORKTREE_ID,
-  QUIRKY_BROWSER_BLANK_URL
-} from '../../../../../shared/constants'
 import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from './browser-slice-contract'
 import {
   assertManagedBrowserMaterializationAllowed,
@@ -18,7 +14,6 @@ import {
 import { getBrowserSessionProfileHostId } from './browser-host-state'
 import { runtimeEnvironmentIdWithLegacyFallbackUnlessTwin } from '@/lib/worktree-runtime-owner'
 import { admitBrowserPageMount } from '@/components/browser-pane/host-guest/browser-page-mount-admission'
-import { ownsGlobalSelection } from '../../global-selection-owner'
 import {
   getRegisteredPairedBrowserTabCreator,
   loadPairedBrowserTabCreator
@@ -26,6 +21,7 @@ import {
 import { findGroupAndWorktree } from '../tab-group-state'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/layout-owner-switch'
 import { recordBrowserTabOpen } from './browser-layout-owner-commands'
+import { browserTabOpenView } from './browser-tab-open-view'
 
 export function createBrowserTabActions(
   set: BrowserSliceSet,
@@ -38,6 +34,7 @@ export function createBrowserTabActions(
 > {
   return {
     createBrowserTab: (worktreeId, url, options) => {
+      options?.validateLinkPlacement?.(get())
       assertManagedBrowserMaterializationAllowed(get(), options?.browserRuntimeEnvironmentId)
       const workspaceId = createBrowserUuid()
       const browserPageId = options?.browserPageId
@@ -57,7 +54,11 @@ export function createBrowserTabActions(
         browserPageId,
         options?.docLocation
       )
-      if (!options?.browserRuntimeEnvironmentId && !options?.docLocation) {
+      if (
+        !options?.browserRuntimeEnvironmentId &&
+        !options?.docLocation &&
+        !options?.validateLinkPlacement
+      ) {
         admitBrowserPageMount(page.id)
       }
       // Why: with no explicit profile, inherit the user's default so a Settings preference applies to new tabs.
@@ -80,101 +81,68 @@ export function createBrowserTabActions(
         options?.sessionPartition
       )
 
-      set((s) => {
-        const existingTabs = s.browserTabsByWorktree[worktreeId] ?? []
-        const nextTabBarOrder = (() => {
-          const currentOrder = s.tabBarOrderByWorktree[worktreeId] ?? []
-          const terminalIds = (s.tabsByWorktree[worktreeId] ?? []).map((tab) => tab.id)
-          const editorIds = s.openFiles
-            .filter((file) => file.worktreeId === worktreeId)
-            .map((file) => file.id)
-          const browserIds = existingTabs.map((tab) => tab.id)
-          const allExistingIds = new Set([...terminalIds, ...editorIds, ...browserIds])
-          const base = currentOrder.filter((entryId) => allExistingIds.has(entryId))
-          const inBase = new Set(base)
-          for (const entryId of [...terminalIds, ...editorIds, ...browserIds]) {
-            if (!inBase.has(entryId)) {
-              base.push(entryId)
-              inBase.add(entryId)
-            }
-          }
-          base.push(workspaceId)
-          return base
-        })()
-
-        const shouldActivate = options?.activate ?? true
-        const shouldUpdateGlobalActiveSurface = shouldActivate && ownsGlobalSelection(s, worktreeId)
-        const shouldFocusFloatingTab =
-          shouldActivate && worktreeId === FLOATING_TERMINAL_WORKTREE_ID
-        const shouldFocusAddressBar =
-          (shouldUpdateGlobalActiveSurface || shouldFocusFloatingTab) &&
-          // Why the doc check and not just the url: a document page is blank by construction, and
-          // the blank url is exactly what marks a New Tab as wanting the address bar it does not have.
-          !page.docLocation &&
-          (options?.focusAddressBar ??
-            (page.url === 'about:blank' || page.url === QUIRKY_BROWSER_BLANK_URL))
-
-        return {
-          browserTabsByWorktree: {
-            ...s.browserTabsByWorktree,
-            [worktreeId]: [...existingTabs, browserTab]
-          },
-          browserPagesByWorkspace: {
-            ...s.browserPagesByWorkspace,
-            [workspaceId]: [page]
-          },
-          tabBarOrderByWorktree: {
-            ...s.tabBarOrderByWorktree,
-            [worktreeId]: nextTabBarOrder
-          },
-          activeBrowserTabId: shouldUpdateGlobalActiveSurface ? workspaceId : s.activeBrowserTabId,
-          activeBrowserTabIdByWorktree: {
-            ...s.activeBrowserTabIdByWorktree,
-            [worktreeId]: shouldActivate
-              ? workspaceId
-              : (s.activeBrowserTabIdByWorktree[worktreeId] ?? null)
-          },
-          activeTabType: shouldUpdateGlobalActiveSurface ? 'browser' : s.activeTabType,
-          activeTabTypeByWorktree: shouldActivate
-            ? { ...s.activeTabTypeByWorktree, [worktreeId]: 'browser' }
-            : s.activeTabTypeByWorktree,
-          pendingAddressBarFocusByPageId: shouldFocusAddressBar
-            ? {
-                ...s.pendingAddressBarFocusByPageId,
-                [page.id]: true
-              }
-            : s.pendingAddressBarFocusByPageId,
-          pendingAddressBarFocusByTabId: shouldFocusAddressBar
-            ? {
-                ...s.pendingAddressBarFocusByTabId,
-                [workspaceId]: true,
-                [page.id]: true
-              }
-            : s.pendingAddressBarFocusByTabId
-        }
-      })
-
-      const state = get()
-      const alreadyHasUnifiedTab = (state.unifiedTabsByWorktree[worktreeId] ?? []).some(
-        (t) => t.contentType === 'browser' && t.entityId === workspaceId
-      )
-      if (!alreadyHasUnifiedTab) {
-        const shouldActivate = options?.activate ?? true
-        const created = state.createUnifiedTab(worktreeId, 'browser', {
-          entityId: workspaceId,
-          label: browserTab.title,
-          targetGroupId: options?.targetGroupId,
-          ...(options?.split ? { split: options.split } : {}),
-          ...(options?.afterTabId ? { afterTabId: options.afterTabId } : {}),
-          // Why no routing-host default: a substituted host would disown the wrapper from its worktree.
-          ...(options?.executionHostId ? { executionHostId: options.executionHostId } : {}),
-          activate: shouldActivate
-        })
-        // Why: unified creation already selected the tab and recorded the visit; only the group moves.
-        if (shouldActivate && created) {
-          get().focusGroup(worktreeId, created.groupId)
+      const admitLinkPageMount = (): void => {
+        if (
+          options?.validateLinkPlacement &&
+          !options.browserRuntimeEnvironmentId &&
+          !options.docLocation
+        ) {
+          admitBrowserPageMount(page.id)
         }
       }
+
+      const drawHere = (): void => {
+        set((s) => {
+          options?.validateLinkPlacement?.(s)
+          return {
+            browserTabsByWorktree: {
+              ...s.browserTabsByWorktree,
+              [worktreeId]: [...(s.browserTabsByWorktree[worktreeId] ?? []), browserTab]
+            },
+            browserPagesByWorkspace: {
+              ...s.browserPagesByWorkspace,
+              [workspaceId]: [page]
+            },
+            ...browserTabOpenView(s, worktreeId, browserTab, page, options)
+          }
+        })
+
+        const state = get()
+        const alreadyHasUnifiedTab = (state.unifiedTabsByWorktree[worktreeId] ?? []).some(
+          (t) => t.contentType === 'browser' && t.entityId === workspaceId
+        )
+        if (!alreadyHasUnifiedTab) {
+          const shouldActivate = options?.activate ?? true
+          let created
+          try {
+            created = state.createUnifiedTab(worktreeId, 'browser', {
+              ...(options?.validateLinkPlacement
+                ? { validatePlacement: options.validateLinkPlacement }
+                : {}),
+              entityId: workspaceId,
+              label: browserTab.title,
+              targetGroupId: options?.targetGroupId,
+              ...(options?.split ? { split: options.split } : {}),
+              ...(options?.afterTabId ? { afterTabId: options.afterTabId } : {}),
+              // Why no routing-host default: a substituted host would disown the wrapper from its worktree.
+              ...(options?.executionHostId ? { executionHostId: options.executionHostId } : {}),
+              activate: shouldActivate
+            })
+          } catch (error) {
+            if (options?.validateLinkPlacement) {
+              get().closeBrowserTab(workspaceId, { reason: 'cleanup' })
+            }
+            throw error
+          }
+          // Why: unified creation already selected the tab and recorded the visit; only the group moves.
+          if (shouldActivate && created) {
+            get().focusGroup(worktreeId, created.groupId)
+          }
+        }
+        admitLinkPageMount()
+      }
+
+      drawHere()
       // Switch point: main records the tab under these ids before any later command names it.
       if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
         recordBrowserTabOpen(get(), browserTab)
