@@ -18349,7 +18349,9 @@
         },
         "BrowserTab": {
           "closeOthers": "Fermer les autres",
-          "closeTabsToLeft": "Fermer tous les onglets à gauche"
+          "closeTabsToLeft": "Fermer tous les onglets à gauche",
+          "muteTab": "Couper le son de l'onglet",
+          "unmuteTab": "Réactiver le son de l'onglet"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "Fermer les autres",

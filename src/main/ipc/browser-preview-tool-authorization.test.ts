@@ -132,6 +132,7 @@ const BROWSER_PAGE_CHANNELS = [
   'browser:addWordToDictionary',
   'browser:copyImageAt',
   'browser:setViewportOverride',
+  'browser:setPageAudioMuted',
   'browser:publishClientPageMetadata',
   'browser:cancelDownload',
   'browser:session:listProfiles',

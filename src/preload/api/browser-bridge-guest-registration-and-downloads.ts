@@ -82,6 +82,8 @@ export const browserGuestRegistrationAndDownloadsApi = {
     browserPageId: string
     override: BrowserViewportOverride | null
   }): Promise<boolean> => ipcRenderer.invoke('browser:setViewportOverride', args),
+  setPageAudioMuted: (args: { browserPageId: string; muted: boolean }): Promise<boolean> =>
+    ipcRenderer.invoke('browser:setPageAudioMuted', args),
   reportViewportScrollState: (args: {
     browserPageId: string
     state: {
@@ -118,6 +120,14 @@ export const browserGuestRegistrationAndDownloadsApi = {
     ): void => callback(data)
     ipcRenderer.on('browser:certificate-failure-changed', listener)
     return () => ipcRenderer.removeListener('browser:certificate-failure-changed', listener)
+  },
+  onAudioStateChanged: (callback): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: Parameters<typeof callback>[0]
+    ): void => callback(data)
+    ipcRenderer.on('browser:audio-state-changed', listener)
+    return () => ipcRenderer.removeListener('browser:audio-state-changed', listener)
   },
   proceedCertificate: (args) => ipcRenderer.invoke('browser:proceedCertificate', args),
   onPermissionDenied: (

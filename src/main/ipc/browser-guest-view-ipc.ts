@@ -35,6 +35,7 @@ export function registerBrowserGuestViewHandlers(): void {
   ipcMain.removeHandler('browser:acceptDownload')
   ipcMain.removeHandler('browser:cancelDownload')
   ipcMain.removeHandler('browser:publishClientPageMetadata')
+  ipcMain.removeHandler('browser:setPageAudioMuted')
 
   // Why the page registry only: these act on a browser page, never on a document preview.
   const pageGuestId = (event: IpcMainInvokeEvent, browserPageId: unknown): number | null =>
@@ -50,6 +51,18 @@ export function registerBrowserGuestViewHandlers(): void {
     const guest = guestId === null ? undefined : webContents.fromId(guestId)
     return guest && !guest.isDestroyed() ? guest : null
   }
+
+  ipcMain.handle(
+    'browser:setPageAudioMuted',
+    (event, args: { browserPageId: string; muted: unknown }): boolean => {
+      const guest = pageGuest(event, args?.browserPageId)
+      if (!guest || typeof args.muted !== 'boolean') {
+        return false
+      }
+      guest.setAudioMuted(args.muted)
+      return true
+    }
+  )
 
   ipcMain.handle(
     'browser:openDevTools',
