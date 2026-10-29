@@ -22,6 +22,7 @@ import { findGroupAndWorktree } from '../tab-group-state'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/layout-owner-switch'
 import { recordBrowserTabOpen } from './browser-layout-owner-commands'
 import { browserTabOpenView } from './browser-tab-open-view'
+import { resolveWebRuntimeBrowserClientTargetGroup } from '@/runtime/web-runtime-browser-client-target-group'
 
 export function createBrowserTabActions(
   set: BrowserSliceSet,
@@ -150,7 +151,7 @@ export function createBrowserTabActions(
       return browserTab
     },
 
-    openNewBrowserTabInActiveWorkspace: async (groupId) => {
+    openNewBrowserTabInActiveWorkspace: async (groupId, splitDirection) => {
       const state = get()
       // Why: the invoking group owns its workspace; global selection may already point elsewhere.
       const worktreeId =
@@ -165,6 +166,7 @@ export function createBrowserTabActions(
         throw new Error(browserAvailability.reason)
       }
       const defaultUrl = state.browserDefaultUrl ?? 'about:blank'
+      const split = splitDirection ? { sourceGroupId: groupId, splitDirection } : undefined
       const runtimeEnvironmentId = runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(
         state,
         worktreeId
@@ -181,10 +183,11 @@ export function createBrowserTabActions(
             worktreeId,
             environmentId: runtimeEnvironmentId,
             url: defaultUrl,
-            // Why: desktop pane groups are client-owned — the local reconciler only honors a
-            // recorded clientTargetGroupId; targetGroupId steers snapshot-driven clients instead.
-            targetGroupId: groupId,
-            clientTargetGroupId: groupId
+            ...resolveWebRuntimeBrowserClientTargetGroup(
+              get(),
+              { workspaceId: worktreeId, targetGroupId: groupId, split },
+              runtimeEnvironmentId
+            )
           })
           if (created) {
             get().recordFeatureInteraction('browser-tab-created')
@@ -204,7 +207,7 @@ export function createBrowserTabActions(
         title: translate('auto.store.slices.browser.d175274b6d', 'New Browser Tab'),
         focusAddressBar: true,
         browserRuntimeEnvironmentId: null,
-        targetGroupId: groupId
+        ...(split ? { split } : { targetGroupId: groupId })
       })
       get().recordFeatureInteraction('browser-tab-created')
     },
