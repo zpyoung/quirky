@@ -25,6 +25,11 @@ export function normalizeBrowserPageZoomLevel(value: unknown): number {
   return Math.max(BROWSER_PAGE_ZOOM_MIN, Math.min(BROWSER_PAGE_ZOOM_MAX, roundedToStep))
 }
 
+/** Scale Chromium applies to the guest's CSS px at this zoom level, unsnapped: UI zoom can set any level. */
+export function browserPageZoomLevelToFactor(level: number): number {
+  return Number.isFinite(level) ? 1.2 ** level : 1
+}
+
 export function browserPageZoomLevelToPercent(level: number): number {
   // Why: Electron zoom levels are exponential; show the same percentage users
   // expect from Chromium browser zoom controls.

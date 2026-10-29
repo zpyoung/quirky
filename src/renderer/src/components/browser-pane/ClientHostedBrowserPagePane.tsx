@@ -1,5 +1,5 @@
 import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import { BrowserPageZoomIndicator } from './assemble-chrome/browser-page-zoom-indicator'
+import { BrowserPageFeedbackBadge } from './assemble-chrome/browser-page-feedback-badge'
 import { BrowserLinkStatusBubble } from './assemble-chrome/browser-link-status-bubble'
 import { useAppStore } from '@/store'
 import type {
@@ -32,7 +32,6 @@ import { useBrowserAddressBarEditSession } from './assemble-chrome/use-browser-a
 import { useBrowserPageFindShortcuts } from './assemble-chrome/use-browser-page-find-shortcuts'
 import { useWebviewGuestFocus } from './assemble-chrome/browser-page-guest-focus'
 import { RemoteRuntimeEgressIndicator } from './assemble-chrome/browser-egress-indicator'
-import { getBrowserPageZoomIndicatorState } from './host-guest/browser-page-zoom'
 import { useBrowserPageWebviewShortcuts } from './host-guest/use-browser-page-webview-shortcuts'
 import { useBrowserPageZoomFeedback } from './host-guest/use-browser-page-zoom-feedback'
 import { isPageDocumentNavigationStart } from './host-guest/browser-page-webview-navigation-handlers'
@@ -313,10 +312,6 @@ export function ClientHostedBrowserPagePane({
   ])
 
   const showFailureOverlay = !attachmentError && Boolean(browserTab.loadError)
-  const browserZoomIndicatorState = getBrowserPageZoomIndicatorState({
-    feedbackVisible: zoom.browserZoomFeedbackVisible,
-    isDefaultZoom: zoom.browserZoomPercent === zoom.browserDefaultZoomPercent
-  })
 
   const markup = useClientHostedBrowserMarkup({
     webviewRef,
@@ -383,10 +378,7 @@ export function ClientHostedBrowserPagePane({
           style={devToolsPageFlex === null ? undefined : { flex: devToolsPageFlex }}
         >
           {markup.overlay}
-          <BrowserPageZoomIndicator
-            state={browserZoomIndicatorState}
-            percent={zoom.browserZoomPercent}
-          />
+          <BrowserPageFeedbackBadge ref={zoom.feedbackBadgeRef} />
           <BrowserFind
             isOpen={findOpen}
             onClose={() => setFindOpen(false)}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState, type RefObject } from 'react'
 import { useAppStore } from '@/store'
 import {
   browserPageZoomLevelToPercent,
@@ -6,15 +6,16 @@ import {
   getExplicitBrowserPageZoomLevel,
   normalizeBrowserPageZoomLevel
 } from './browser-page-zoom'
-import { BROWSER_PAGE_ZOOM_FEEDBACK_MS } from '../describe-page/browser-annotation-geometry'
+import type { BrowserPageFeedbackBadgeHandle } from '../assemble-chrome/browser-page-feedback-badge'
+import type { BrowserPageViewportSize } from './use-browser-page-viewport-size-feedback'
 
 export function useBrowserPageZoomFeedback(browserTabId: string): {
   paneZoomLevelRef: React.MutableRefObject<number>
-  browserZoomPercent: number
   setBrowserZoomPercent: React.Dispatch<React.SetStateAction<number>>
-  browserZoomFeedbackVisible: boolean
+  feedbackBadgeRef: RefObject<BrowserPageFeedbackBadgeHandle | null>
   showBrowserZoomFeedback: (level: number) => void
-  browserDefaultZoomPercent: number
+  showBrowserViewportSizeFeedback: (size: BrowserPageViewportSize) => void
+  hideBrowserFeedback: () => void
   setBrowserDefaultZoomLevel: (level: number) => void
 } {
   const browserDefaultZoomLevel = useAppStore(
@@ -22,7 +23,6 @@ export function useBrowserPageZoomFeedback(browserTabId: string): {
   )
   const setBrowserDefaultZoomLevel = useAppStore((state) => state.setBrowserDefaultZoomLevel)
   const normalizedBrowserDefaultZoomLevel = normalizeBrowserPageZoomLevel(browserDefaultZoomLevel)
-  const browserDefaultZoomPercent = browserPageZoomLevelToPercent(normalizedBrowserDefaultZoomLevel)
   // Why: the level THIS pane should hold. Seeded from the configured default ("applied to newly
   // opened browser tabs") and moved only by zooming this pane, so a reload can't broadcast another
   // tab's zoom through the shared setting. Why the module-level lookup: the guest webview outlives
@@ -31,30 +31,29 @@ export function useBrowserPageZoomFeedback(browserTabId: string): {
   const paneZoomLevelRef = useRef<number>(undefined!)
   paneZoomLevelRef.current ??=
     getExplicitBrowserPageZoomLevel(browserTabId) ?? normalizedBrowserDefaultZoomLevel
-  const [browserZoomPercent, setBrowserZoomPercent] = useState(browserDefaultZoomPercent)
-  const [browserZoomFeedbackVisible, setBrowserZoomFeedbackVisible] = useState(false)
-  const browserZoomFeedbackTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => {
-    return () => {
-      clearTimeout(browserZoomFeedbackTimerRef.current)
-    }
-  }, [])
+  const [, setBrowserZoomPercent] = useState(
+    browserPageZoomLevelToPercent(normalizedBrowserDefaultZoomLevel)
+  )
+  // Why one badge: zoom and resize share the corner, so the latest change wins instead of stacking.
+  const feedbackBadgeRef = useRef<BrowserPageFeedbackBadgeHandle>(null)
   const showBrowserZoomFeedback = useCallback((level: number): void => {
     setBrowserZoomPercent(browserPageZoomLevelToPercent(level))
-    setBrowserZoomFeedbackVisible(true)
-    clearTimeout(browserZoomFeedbackTimerRef.current)
-    browserZoomFeedbackTimerRef.current = setTimeout(() => {
-      setBrowserZoomFeedbackVisible(false)
-    }, BROWSER_PAGE_ZOOM_FEEDBACK_MS)
+    feedbackBadgeRef.current?.flash(`${browserPageZoomLevelToPercent(level)}%`)
+  }, [])
+  const showBrowserViewportSizeFeedback = useCallback((size: BrowserPageViewportSize): void => {
+    feedbackBadgeRef.current?.flash(`${size.width} × ${size.height}`)
+  }, [])
+  const hideBrowserFeedback = useCallback((): void => {
+    feedbackBadgeRef.current?.hide()
   }, [])
 
   return {
     paneZoomLevelRef,
-    browserZoomPercent,
     setBrowserZoomPercent,
-    browserZoomFeedbackVisible,
+    feedbackBadgeRef,
     showBrowserZoomFeedback,
-    browserDefaultZoomPercent,
+    showBrowserViewportSizeFeedback,
+    hideBrowserFeedback,
     setBrowserDefaultZoomLevel
   }
 }
