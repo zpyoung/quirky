@@ -1,14 +1,18 @@
+import { useEmulatorDeviceInventory } from './use-emulator-device-inventory'
+import {
+  getEmulatorOpeningMode,
+  type EmulatorSelectionRequired
+} from '../../../../shared/emulator-opening-preferences'
+import { supportsEmulatorOpeningPreferences } from '@/lib/emulator-opening-preferences-capability'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { useAppStore } from '@/store'
 import {
   deviceLabel,
   simulatorPreviewStreamUrl,
-  type EmulatorPaneSession,
-  type SimulatorDeviceRow
+  type EmulatorPaneSession
 } from './emulator-pane-types'
-import { markSimulatorDeviceBooted, markSimulatorDeviceShutdown } from './emulator-device-state'
-import { toSimulatorDeviceRows, type RawEmulatorDevice } from './emulator-device-row-mapping'
+import { markSimulatorDeviceShutdown } from './emulator-device-state'
 import { useEmulatorPaneControls } from './use-emulator-pane-controls'
 import { useEmulatorPaneSessionEvents } from './use-emulator-pane-session-events'
 import {
@@ -35,9 +39,10 @@ export function useEmulatorPaneSession({
   tabId,
   autoAttachOnMount
 }: UseEmulatorPaneSessionArgs) {
-  const [devices, setDevices] = useState<SimulatorDeviceRow[]>([])
-  const configuredDefaultUdid = useAppStore(
-    (state) => state.settings?.mobileEmulatorDefaultDeviceUdid ?? null
+  const configuredDefaultUdid = useAppStore((state) =>
+    state.settings && getEmulatorOpeningMode(state.settings) === 'specific'
+      ? (state.settings.mobileEmulatorDefaultDeviceUdid ?? null)
+      : null
   )
   // Why the lazy initializer: the consume deletes the handoff entry, and a `useRef(expr)` argument
   // re-runs every render — so a prelaunch registered after mount was consumed and then discarded.
@@ -53,11 +58,14 @@ export function useEmulatorPaneSession({
   const [loading, setLoading] = useState(
     !prelaunchedState.session && isManualSimulatorLaunchPending(worktreeId)
   )
+  const [selectionRequired, setSelectionRequired] = useState<EmulatorSelectionRequired | null>(null)
+  const attachRequestRef = useRef(0)
   const [error, setError] = useState<string | null>(null)
   const [streamKey, setStreamKey] = useState<string | null>(prelaunchedState.streamKey)
   const mountedRef = useRef(true)
   const liveTargetRef = useRef<string | null>(prelaunchedState.liveTarget)
-  const deviceRefreshErrorRef = useRef<unknown>(null)
+  const { devices, setDevices, refreshDevices, deviceRefreshErrorRef, markDeviceBooted } =
+    useEmulatorDeviceInventory(mountedRef, setError)
   const suppressAutoAttachRef = useRef(false)
   const refreshStreamKey = useCallback(() => setStreamKey(String(Date.now())), [])
   const {
@@ -69,46 +77,13 @@ export function useEmulatorPaneSession({
     resetVisualOrientation
   } = useEmulatorPaneControls(worktreeId, refreshStreamKey)
 
-  const refreshDevices = useCallback(async (bootedTarget?: string | null) => {
-    try {
-      // Unified list so Android devices/AVDs appear alongside iOS simulators.
-      const raw = (await callRuntimeRpc(
-        { kind: 'local' },
-        'emulator.listDevices',
-        {}
-      )) as RawEmulatorDevice[]
-      const list = toSimulatorDeviceRows(raw)
-      const next = markSimulatorDeviceBooted(list, bootedTarget)
-      if (!mountedRef.current) {
-        return next
-      }
-      const hadRefreshError = deviceRefreshErrorRef.current !== null
-      deviceRefreshErrorRef.current = null
-      setDevices(next)
-      if (hadRefreshError) {
-        setError(null)
-      }
-      return next
-    } catch (error) {
-      deviceRefreshErrorRef.current = error
-      if (mountedRef.current) {
-        setDevices([])
-        setError(emulatorPaneErrorMessage(error, 'Could not list emulator devices.'))
-      }
-      return []
-    }
-  }, [])
-
   const applySession = useCallback(
     (info: EmulatorPaneSession['info'], attached = true, deviceRows = devices) => {
       if (!mountedRef.current) {
         return
       }
       const target = info?.deviceUdid || info?.device
-      const rows = attached ? markSimulatorDeviceBooted(deviceRows, target) : deviceRows
-      if (attached && rows !== deviceRows) {
-        setDevices(rows)
-      }
+      const rows = attached ? markDeviceBooted(deviceRows, target) : deviceRows
       if (attached && target && target !== liveTargetRef.current) {
         resetVisualOrientation()
       }
@@ -119,6 +94,7 @@ export function useEmulatorPaneSession({
       liveTargetRef.current = attached ? target || null : null
       setLoading(false)
       if (attached) {
+        setSelectionRequired(null)
         suppressAutoAttachRef.current = false
       }
       setError(null)
@@ -132,7 +108,7 @@ export function useEmulatorPaneSession({
         useAppStore.getState().setTabLabel(tabId, displayName)
       }
     },
-    [devices, resetVisualOrientation, tabId]
+    [devices, markDeviceBooted, resetVisualOrientation, tabId]
   )
 
   const clearSessionAfterShutdown = useCallback(
@@ -154,7 +130,7 @@ export function useEmulatorPaneSession({
         useAppStore.getState().setTabLabel(tabId, row?.name || 'Mobile Emulator')
       }
     },
-    [devices, resetVisualOrientation, selectedUdid, session, tabId]
+    [devices, resetVisualOrientation, selectedUdid, session, setDevices, tabId]
   )
 
   // Unlike iOS MJPEG, a dead Android stream never reconnects itself; show it disconnected so Connect restarts it.
@@ -164,11 +140,13 @@ export function useEmulatorPaneSession({
   }, [])
 
   const attach = useCallback(
-    async (deviceTarget?: string) => {
+    async (deviceTarget?: string, automatic = false) => {
       if (loading) {
         return
       }
+      const request = ++attachRequestRef.current
       suppressAutoAttachRef.current = false
+      setSelectionRequired(null)
       setLoading(true)
       setError(null)
       if (tabId) {
@@ -183,13 +161,18 @@ export function useEmulatorPaneSession({
         if (list.length === 0 && deviceRefreshErrorRef.current) {
           throw deviceRefreshErrorRef.current
         }
-        if (list.length === 0 && !deviceTarget && !configuredDefaultUdid) {
+        const supportsPreferences = await supportsEmulatorOpeningPreferences()
+        if (request !== attachRequestRef.current) {
+          return
+        }
+        if (!supportsPreferences && list.length === 0 && !deviceTarget && !configuredDefaultUdid) {
           throw new Error(
             'No emulator devices found. Add an iOS Simulator in Xcode, or an Android Virtual Device in Android Studio.'
           )
         }
-        // Untargeted attaches let the host choose so a live workspace session is kept.
-        const target = deviceTarget
+        const target =
+          deviceTarget ||
+          (!automatic ? (selectedUdid ?? configuredDefaultUdid ?? undefined) : undefined)
         requestedTarget = target
         if (target) {
           setSelectedUdid(target)
@@ -203,28 +186,46 @@ export function useEmulatorPaneSession({
           resetVisualOrientation()
         }
         const res = await attachWithAvdFallback(list, target, setSelectedUdid, (device) =>
-          callRuntimeRpc({ kind: 'local' }, 'emulator.attach', {
-            device,
-            worktree: worktreeId
+          callRuntimeRpc<{
+            attached?: boolean
+            info?: EmulatorPaneSession['info']
+            selectionRequired?: EmulatorSelectionRequired
+          }>({ kind: 'local' }, 'emulator.attach', {
+            ...(device ? { device } : {}),
+            ...(supportsPreferences ? { userInitiated: true } : {}),
+            worktree: worktreeId,
+            focus: false
           })
         )
+        if (request !== attachRequestRef.current) {
+          return
+        }
         if (!mountedRef.current) {
           // Why: attach can finish after the tab closes, after the earlier
           // unmount shutdown already no-op'd because the session was not registered yet.
           await shutdownManagedSimulatorIfNoPane(worktreeId, tabId)
           return
         }
+        if (res.selectionRequired) {
+          suppressAutoAttachRef.current = true
+          setSelectionRequired(res.selectionRequired)
+          setSelectedUdid(null)
+          if (tabId) {
+            useAppStore.getState().setTabLabel(tabId, 'Mobile Emulator')
+          }
+          return
+        }
         const attached = !!res?.attached
         const bootedTarget = res?.info?.deviceUdid || res?.info?.device || target
-        const nextList = attached ? markSimulatorDeviceBooted(list, bootedTarget) : list
-        if (attached) {
-          setDevices(nextList)
-        }
+        const nextList = attached ? markDeviceBooted(list, bootedTarget) : list
         applySession(res?.info, attached, nextList)
         if (attached) {
           void refreshDevices(bootedTarget)
         }
       } catch (e: unknown) {
+        if (request !== attachRequestRef.current) {
+          return
+        }
         if (requestedTarget && liveTargetRef.current === requestedTarget) {
           return
         }
@@ -240,18 +241,21 @@ export function useEmulatorPaneSession({
           useAppStore.getState().setTabLabel(tabId, 'Mobile Emulator')
         }
       } finally {
-        if (mountedRef.current) {
+        if (mountedRef.current && request === attachRequestRef.current) {
           setLoading(false)
         }
       }
     },
     [
       applySession,
+      deviceRefreshErrorRef,
+      markDeviceBooted,
       configuredDefaultUdid,
       devices,
       loading,
       refreshDevices,
       resetVisualOrientation,
+      selectedUdid,
       tabId,
       worktreeId
     ]
@@ -279,7 +283,7 @@ export function useEmulatorPaneSession({
     if (!autoAttachOnMount || session || loading || suppressAutoAttachRef.current) {
       return
     }
-    void attach()
+    void attach(undefined, true)
   }, [attach, autoAttachOnMount, loading, session])
 
   useEmulatorPaneSessionEvents({
@@ -306,6 +310,7 @@ export function useEmulatorPaneSession({
     setSelectedUdid,
     loading,
     error,
+    selectionRequired,
     attach,
     markStreamLost,
     shutdown,

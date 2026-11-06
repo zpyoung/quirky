@@ -12658,6 +12658,17 @@
           "sourceShell": "Login shell",
           "sourceUnset": "Not set",
           "added": "added"
+        },
+        "EmulatorOpeningSettings": {
+          "d50f2ce129": "When opening",
+          "b78bffe315": "Applies to new emulator tabs on this computer. Existing workspace sessions stay connected.",
+          "147e28195e": "Last used",
+          "b80612e00a": "Ask every time",
+          "c7147ba8cc": "Specific device",
+          "23129d0396": "Default device",
+          "c333fa06a9": "Choose an existing device. A missing or unavailable device prompts for another selection instead of starting a different platform.",
+          "4ec68aefc9": "Choose device",
+          "226c339175": "Not found"
         }
       },
       "right": {
@@ -15268,6 +15279,14 @@
               "pane": {
                 "f630b9ca9f": "Mobile Emulator requires a Mac with Xcode and the iOS Simulator runtime. On Linux or Windows, use a physical device or a remote Mac build host.",
                 "b2c268a0b9": "Mobile Emulator is macOS only"
+              }
+            },
+            "opening": {
+              "message": {
+                "253ad8a792": "The saved device is no longer on this computer. Choose another device.",
+                "622b8def5c": "The saved device runtime is unavailable. Choose another device or install its runtime.",
+                "65ec215956": "Choose a device to open.",
+                "4d36a83274": "Choose your first device. Quirky will remember successful selections on this computer."
               }
             }
           },

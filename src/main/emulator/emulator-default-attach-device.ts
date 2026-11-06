@@ -1,9 +1,19 @@
 import type { EmulatorBridge } from './emulator-bridge'
 import type { EmulatorDevice } from './backends/emulator-backend'
 import { EmulatorError } from './emulator-errors'
+import { EMULATOR_NO_DEVICE_SPECIFIED_MESSAGE } from './emulator-attach-messages'
 
 const isIphone = (device: EmulatorDevice): boolean =>
   device.backend === 'ios' && /iPhone/i.test(device.name)
+
+export function findBootedWorkspaceDevice(
+  devices: EmulatorDevice[],
+  current?: string
+): EmulatorDevice | undefined {
+  return devices.find(
+    (device) => device.id === current && device.isAvailable && device.state === 'booted'
+  )
+}
 
 // The workspace's still-booted device, then the configured default, then any running device.
 export async function resolveDefaultAttachDevice(
@@ -16,8 +26,9 @@ export async function resolveDefaultAttachDevice(
   const all = await bridge.listAllDevices()
   const available = all.filter((device) => device.isAvailable)
   const booted = available.filter((device) => device.state === 'booted')
-  if (current && booted.some((device) => device.id === current)) {
-    return current
+  const currentDevice = findBootedWorkspaceDevice(all, current)
+  if (currentDevice) {
+    return currentDevice.id
   }
   if (configured) {
     return configured
@@ -25,10 +36,7 @@ export async function resolveDefaultAttachDevice(
   const device =
     booted.find(isIphone) ?? booted[0] ?? available.find(isIphone) ?? available[0] ?? all[0]
   if (!device) {
-    throw new EmulatorError(
-      'emulator_device_not_found',
-      'No emulator device specified. Choose a default device in Settings > Mobile Emulator or pass a device.'
-    )
+    throw new EmulatorError('emulator_device_not_found', EMULATOR_NO_DEVICE_SPECIFIED_MESSAGE)
   }
   return device.id
 }
