@@ -15231,6 +15231,18 @@
                 "9406c15775": "Emulator screen",
                 "8f25ffaf8a": "Emulator screen, keyboard captured. Press Escape to release.",
                 "0022420df0": "phone"
+              },
+              "picker": {
+                "b38772b7f4": "Stopped",
+                "86d72e31e6": "Search devices…",
+                "4e94a3ecbf": "Choose emulator",
+                "ffaade9eea": "Runtime unavailable",
+                "caf9cdfa52": "Starting",
+                "efc98a94bc": "No matching devices",
+                "9f085cd070": "Running",
+                "b92eaf3fe3": "Used devices",
+                "910c3a0200": "Other devices on this computer",
+                "7fffef1058": "Unavailable runtimes"
               }
             },
             "pane": {
@@ -15238,7 +15250,6 @@
                 "06e10d7356": "Shut down emulator",
                 "e7a0d1897e": "Home",
                 "6bd8dff42a": "Rotate",
-                "3d836b879c": "Choose emulator",
                 "81b3571a07": "Connect",
                 "868c0f2938": "Working…"
               }
