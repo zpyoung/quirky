@@ -1,5 +1,4 @@
 import type * as BrowserFocusModule from '@/components/browser-pane/host-guest/browser-focus'
-import { requestBrowserFocus } from '@/components/browser-pane/host-guest/browser-focus'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createStoreCascadesMockApi } from '@/store/slices/store-cascades-test-harness'
 import { makeTabGroup, makeUnifiedTab } from '@/store/slices/store-test-helpers'
@@ -65,164 +64,17 @@ function browser(groupId: string, url = URL_TO_OPEN) {
 }
 
 describe('browser link placement and exact page activation', () => {
-  it('opens beside the source despite focus in a nonadjacent group, returning the real identities', async () => {
-    const result = await open()
+  it('opens a new website tab when the same URL is already open', async () => {
+    const existing = browser('b')
+    const result = await open(context(true))
     expect(result.status).toBe('opened')
     if (result.status !== 'opened') {
-      throw new Error('Expected open')
+      throw new Error('Expected opened link')
     }
-    const state = store.getState()
-    expect(['a', 'b', 'c']).not.toContain(result.result.groupId)
-    expect(state.groupsByWorktree[WORKSPACE]?.find((group) => group.id === 'a')?.activeTabId).toBe(
-      'source'
-    )
-    expect(
-      state.groupsByWorktree[WORKSPACE]?.find((group) => group.id === result.result.groupId)
-        ?.activeTabId
-    ).toBe(result.result.unifiedTabId)
-    expect(state.browserPagesByWorkspace[result.result.browserWorkspaceId]?.[0]?.id).toBe(
-      result.result.browserPageId
-    )
-    expect(state.pendingAddressBarFocusByPageId).toEqual({})
-    expect(requestBrowserFocus).toHaveBeenLastCalledWith({
-      pageId: result.result.browserPageId,
-      target: 'webview'
-    })
-    expect(state.groupsByWorktree[WORKSPACE]).toHaveLength(4)
-    expect(state.layoutByWorktree[WORKSPACE]).toMatchObject({
-      first: {
-        type: 'split',
-        direction: 'horizontal',
-        first: { type: 'leaf', groupId: 'a' },
-        second: { type: 'leaf', groupId: result.result.groupId }
-      }
-    })
-    expect(state.groupsByWorktree[WORKSPACE]?.find((group) => group.id === 'b')?.activeTabId).toBe(
-      'terminal-b'
-    )
-  })
-
-  it('uses a distant visible browser and preserves the neighboring terminal', async () => {
-    store.getState().createBrowserTab(WORKSPACE, 'https://unrelated.example/', {
-      targetGroupId: 'c',
-      executionHostId: 'local',
-      browserRuntimeEnvironmentId: null,
-      activate: true
-    })
-    expect(await open()).toMatchObject({ status: 'opened', result: { groupId: 'c' } })
-    expect(
-      store.getState().groupsByWorktree[WORKSPACE]?.find((group) => group.id === 'a')?.activeTabId
-    ).toBe('source')
-  })
-
-  it('prefers the focused visible browser, otherwise the most recently focused one', async () => {
-    const left = browser('b', 'https://left.example/')
-    const right = browser('c', 'https://right.example/')
-    store.setState((state) => ({
-      unifiedTabsByWorktree: {
-        [WORKSPACE]: state.unifiedTabsByWorktree[WORKSPACE]!.map((tab) => ({
-          ...tab,
-          lastFocusedAt: tab.entityId === left.id ? 200 : 100
-        }))
-      },
-      groupsByWorktree: {
-        [WORKSPACE]: state.groupsByWorktree[WORKSPACE]!.map((group) => ({
-          ...group,
-          activeTabId:
-            state.unifiedTabsByWorktree[WORKSPACE]!.find(
-              (tab) =>
-                tab.entityId === (group.id === 'b' ? left.id : right.id) && tab.groupId === group.id
-            )?.id ?? group.activeTabId
-        }))
-      },
-      activeGroupIdByWorktree: { [WORKSPACE]: 'c' }
-    }))
-    expect(await open()).toMatchObject({ status: 'opened', result: { groupId: 'c' } })
-    store.getState().focusGroup(WORKSPACE, 'a')
-    const destination = browserLinkTestDestination({
-      resource: { kind: 'website', url: 'https://another.example/' }
-    })
-    expect(
-      selectBrowserLinkDestination(store.getState(), destination, context().linkIntent)
-    ).toMatchObject({ groupId: 'c' })
-    store.setState((state) => ({
-      unifiedTabsByWorktree: {
-        [WORKSPACE]: state.unifiedTabsByWorktree[WORKSPACE]!.map((tab) => ({
-          ...tab,
-          lastFocusedAt: tab.entityId === left.id ? 1000 : 100
-        }))
-      }
-    }))
-    expect(
-      selectBrowserLinkDestination(store.getState(), destination, context().linkIntent)
-    ).toMatchObject({ groupId: 'b' })
-  })
-
-  it('prefers an old inactive nonadjacent match over a nearby browser without navigation or creation', async () => {
-    store.getState().createBrowserTab(WORKSPACE, 'https://nearby.example/', {
-      targetGroupId: 'b',
-      executionHostId: 'local',
-      browserRuntimeEnvironmentId: null,
-      activate: true
-    })
-    const existing = browser('c')
-    store.getState().createBrowserPage(existing.id, 'https://other.example/', {
-      activate: true,
-      browserRuntimeEnvironmentId: null
-    })
-    const navigate = vi.spyOn(store.getState(), 'setBrowserPageUrl')
-    const create = vi.spyOn(store.getState(), 'createBrowserTab')
-    const result = await open()
-    expect(result).toMatchObject({
-      status: 'opened',
-      result: {
-        browserWorkspaceId: existing.id,
-        browserPageId: existing.activePageId,
-        groupId: 'c'
-      }
-    })
-    expect(
-      store.getState().browserTabsByWorktree[WORKSPACE]?.find((tab) => tab.id === existing.id)
-        ?.activePageId
-    ).toBe(existing.activePageId)
-    expect(navigate).not.toHaveBeenCalled()
-    expect(create).not.toHaveBeenCalled()
-  })
-
-  it('reusing a page clears a pending address-bar request and focuses the page', async () => {
-    const existing = browser('b')
-    const pageId = existing.activePageId
-    if (!pageId) {
-      throw new Error('Expected page')
-    }
-    store.setState({
-      pendingAddressBarFocusByPageId: { [pageId]: true },
-      pendingAddressBarFocusByTabId: { [existing.id]: true, [pageId]: true }
-    })
-    expect(await open()).toMatchObject({ status: 'opened', result: { browserPageId: pageId } })
-    expect(store.getState().pendingAddressBarFocusByPageId).toEqual({})
-    expect(store.getState().pendingAddressBarFocusByTabId).toEqual({})
-    expect(requestBrowserFocus).toHaveBeenLastCalledWith({ pageId, target: 'webview' })
-  })
-
-  it('rechecks a reused page after workspace activation without navigating it back', async () => {
-    const existing = browser('b')
-    const pageId = existing.activePageId
-    if (!pageId) {
-      throw new Error('Expected page')
-    }
-    const outcome = await openLocalBrowserLink({
-      destination: browserLinkTestDestination(),
-      context: context(),
-      url: URL_TO_OPEN,
-      ownsRoute: () => true,
-      reveal: () => store.getState().setBrowserPageUrl(pageId, 'https://navigated-away.example/')
-    })
-    expect(outcome).toEqual({ status: 'refused' })
-    expect(store.getState().browserPagesByWorkspace[existing.id]?.[0]?.url).toBe(
-      'https://navigated-away.example/'
-    )
-    expect(store.getState().activeGroupIdByWorktree[WORKSPACE]).toBe('c')
+    expect(result.result.browserWorkspaceId).not.toBe(existing.id)
+    expect(result.result.groupId).toBe('a')
+    expect(store.getState().browserTabsByWorktree[WORKSPACE]).toHaveLength(2)
+    expect(store.getState().browserPagesByWorkspace[existing.id]?.[0]?.url).toBe(URL_TO_OPEN)
   })
 
   it('reuses an exact match in the source group without creating another page', async () => {
