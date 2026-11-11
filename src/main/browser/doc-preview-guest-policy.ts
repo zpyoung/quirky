@@ -95,6 +95,12 @@ export function readDocPreviewGuestBoundGrantId(guest: Electron.WebContents): st
  * that door stores: without it a retired guest keeps its listeners and stays answerable through the
  * grant-keyed authority until the WebContents itself is collected.
  */
+
+/** Browser page of the guest's live grant; null before the grant binds or once it is revoked. */
+export function readDocPreviewGuestBoundPageId(guest: Electron.WebContents): string | null {
+  const grantId = readDocPreviewGuestBoundGrantId(guest)
+  return (grantId && getDocPreviewGrant(grantId)?.browserPageId) || null
+}
 export function installDocPreviewGuestPolicy(
   guest: Electron.WebContents,
   host: PreviewHostRenderer
