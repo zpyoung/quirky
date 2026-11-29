@@ -40,7 +40,6 @@ import { useStructuredAgentSession } from '@/components/native-chat/use-structur
 import { useStructuredAgentSessionDeliveryNotices } from '@/components/native-chat/use-structured-agent-session-delivery-notices'
 import { useStructuredAgentSessionStartFailureFacts } from '@/components/native-chat/use-structured-agent-session-start-failure-facts'
 import { ChatView } from '../ChatView'
-import { AgentDock } from '../panels/AgentDock'
 import { PlanPanel } from '../panels/PlanPanel'
 import { VisualPanel } from '../panels/VisualPanel'
 import { ChatErrorActionsProvider } from '../turn/chat-error-actions'
@@ -321,7 +320,6 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
           {...(readWorkspaceImage ? { readWorkspaceImage } : {})}
           planPanel={planPanel}
           visualPanel={visualPanel}
-          dock={<AgentDock roster={controller.subagentRoster} />}
           backgroundTasks={
             <BackgroundTasksPanel
               sessionId={sessionId}

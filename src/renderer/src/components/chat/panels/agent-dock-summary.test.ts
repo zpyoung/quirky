@@ -59,6 +59,20 @@ describe('dockSummary', () => {
     expect(summary).toMatchObject({ failed: 1, unverifiable: 1 })
     expect(summary?.running[0]?.elapsed).toBeNull()
   })
+
+  it('steps aside only while every running agent is on an on-screen card', () => {
+    const agents = roster(
+      { id: 'a', label: 'A', state: 'working' },
+      { id: 'b', label: 'B', state: 'working' },
+      { id: 'c', label: 'C', state: 'completed' }
+    )
+    expect(dockSummary(agents, 0, new Set(['a', 'b']))).toBeNull()
+    // the dock lists everyone running once any of them is out of view, not just the hidden ones
+    expect(dockSummary(agents, 0, new Set(['a', 'c']))?.running.map((agent) => agent.id)).toEqual([
+      'a',
+      'b'
+    ])
+  })
 })
 
 describe('formatElapsed', () => {

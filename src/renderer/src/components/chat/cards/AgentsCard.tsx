@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { normalizeSubagentState } from '../../../../../shared/native-chat-subagent-summary'
 import type {
@@ -9,6 +9,7 @@ import type { StructuredAgentSubagentRoster } from '../../../../../shared/struct
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import { FOLD_AT } from '../chat-turns'
+import type { AgentsCardWatch } from '../turn/use-agents-cards-on-screen'
 import { Card } from './Card'
 
 function stateWord(state: NativeChatSubagentState): string {
@@ -76,20 +77,48 @@ function AgentRow({ entry }: { entry: NativeChatSubagentEntry }): React.JSX.Elem
   )
 }
 
-/** The subagents a turn started. Past `FOLD_AT` of them the card shows one counts line that opens to the list. */
+function useWatchedCard(
+  watch: AgentsCardWatch | undefined,
+  agentIds: readonly string[]
+): React.RefObject<HTMLElement | null> {
+  const card = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    const element = card.current
+    if (watch && element) {
+      return watch.track(element)
+    }
+    return undefined
+  }, [watch])
+  useEffect(() => {
+    const element = card.current
+    if (watch && element) {
+      watch.setAgentIds(element, agentIds)
+    }
+  }, [watch, agentIds])
+  return card
+}
+
+/**
+ * The subagents a turn started. Past `FOLD_AT` of them the card shows one counts line that opens to
+ * the list. With `watch` it reports when it is on screen, so the agent dock can step aside.
+ */
 export function AgentsCard({
   agentIds,
-  roster
+  roster,
+  watch
 }: {
   agentIds: readonly string[]
   roster: StructuredAgentSubagentRoster
+  watch?: AgentsCardWatch
 }): React.JSX.Element {
+  const cardRef = useWatchedCard(watch, agentIds)
   const entries = agentIds.map((id) => entryFor(roster, id))
   const folded = entries.length >= FOLD_AT
   const [open, setOpen] = useState(!folded)
   const noun = agentNoun(entries.length)
   return (
     <Card
+      ref={cardRef}
       label={translate('components.chat.cards.agentsLabel', 'Agents')}
       ariaLabel={`${entries.length} ${noun}`}
       header={
