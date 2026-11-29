@@ -27,7 +27,7 @@ import { remarkHtmlAllowlist } from './remark-html-allowlist'
 import { remarkLooseDollars } from './remark-loose-dollars'
 import { remarkMark } from './remark-mark'
 import { collectPathCandidates, remarkPathCandidates } from './remark-path-candidates'
-import { UNTRUSTED_SCHEMA, rehypeUndoubleClobber } from './sanitize'
+import { UNTRUSTED_SCHEMA, rehypeUndoubleClobber, schemaWithExtension } from './sanitize'
 import { ChartSourcesContext, FilesContext, ImagesContext, RuntimeContext } from './runtime'
 import type { ChartSources, FileResolutions, ImageResolutions, MarkdownRuntime } from './runtime'
 import type { ChatMarkdownAssets, ChatMarkdownProps } from './types'
@@ -175,6 +175,7 @@ export function ChatMarkdown({
   remarkPlugins,
   components,
   renderers,
+  extension,
   className
 }: ChatMarkdownProps) {
   const runtime = useRef<MarkdownRuntime>({ onOpenLink, assets })
@@ -193,12 +194,20 @@ export function ChatMarkdown({
         remarkGemoji,
         remarkHtmlAllowlist,
         ...(hasAssets ? [remarkPathCandidates] : []),
-        ...(remarkPlugins ?? [])
+        ...(remarkPlugins ?? []),
+        ...(extension?.remarkPlugins ?? [])
       ] satisfies Remark,
-      components: { ...CHAT_COMPONENTS, ...components },
+      rehype: extension
+        ? ([
+            rehypeRaw,
+            [rehypeSanitize, schemaWithExtension(extension.sanitize)],
+            rehypeUndoubleClobber
+          ] satisfies Rehype)
+        : REHYPE,
+      components: { ...CHAT_COMPONENTS, ...components, ...extension?.components },
       renderers: [...(renderers ?? []), ...BUILT_IN_RENDERERS] satisfies CustomRenderer[]
     }),
-    [hasAssets, remarkPlugins, components, renderers]
+    [hasAssets, remarkPlugins, components, renderers, extension]
   )
 
   const resolving = hasAssets && !streaming
@@ -237,7 +246,7 @@ export function ChatMarkdown({
                       tableMaxHeight="none"
                       plugins={PLUGINS}
                       remarkPlugins={config.remark}
-                      rehypePlugins={REHYPE}
+                      rehypePlugins={config.rehype}
                       components={config.components}
                       data-qmd-body=""
                     >
