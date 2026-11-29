@@ -1,6 +1,6 @@
 ---
 name: release
-description: Use when cutting a release of zpyoung/quirky, when a release failed or is stuck as a draft, or when asked to update CHANGELOG.md. Writes the changelog entry, picks the next semver version, dispatches release-cut.yml, and watches the build until the release is published, recovering the failures it can. Triggers on "cut a release", "release failed", "get the release out", "update the changelog", "ship a build".
+description: Use when cutting a release of zpyoung/quirky, when a release failed or is stuck as a draft, or when asked to update CHANGELOG.md. Writes the changelog entry, picks the next date version, dispatches release-cut.yml, and watches the build until the release is published, recovering the failures it can. Triggers on "cut a release", "release failed", "get the release out", "update the changelog", "ship a build".
 ---
 
 # Releasing Quirky
@@ -17,9 +17,15 @@ attention" instead.
 
 ## Versions
 
-Versions are plain semver starting at `2.0.0`. Prereleases are `X.Y.Z-rc.N`, counting up from
-`rc.0`, and the stable release drops the suffix: `2.0.0-rc.0`, `2.0.0-rc.1`, `2.0.0`, then
-`2.0.1-rc.0`. The tag is `v` plus the version.
+Versions are dates in the form `YYYY.MDD.N`: the year, then `month * 100 + day`, then a counter
+for that day starting at `0`. November 29 2026 is `2026.1129.0`, a second cut that day is
+`2026.1129.1`, and January 5 2027 is `2027.105.0`. The tag is `v` plus the version. Every release
+is stable; there are no rc builds.
+
+The shape is forced by electron-updater, which rejects any app or feed version that isn't strict
+three-part semver, so `YYYY.M.D.N` would strand installed clients. Write the day as two digits
+(`month * 100 + day`, never string concatenation), because unpadded days collide: 1/11 and 11/1
+would both be `111`. The month can't be zero-padded, since `0105` isn't valid semver.
 
 ## 1. Check preconditions
 
@@ -46,8 +52,6 @@ require `HEAD` to be the branch `main`.
 LAST_PUBLISHED_TAG=$(gh release list --repo zpyoung/quirky --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName')
 git log --no-merges --format='%H%x09%an%x09%s' "$LAST_PUBLISHED_TAG"..HEAD
 ```
-
-No release yet means this is the first cut: use every commit on `main` and version `2.0.0-rc.0`.
 
 Exclude two classes from the range:
 
@@ -88,7 +92,7 @@ finds it.
     (`gh run rerun "$RUN_ID" --repo zpyoung/quirky --failed`) and go to Step 7. GitHub refuses
     re-runs of runs older than 30 days; recut instead.
   - Otherwise, for a **repo defect**, apply Step 7's fix flow if `origin/main` doesn't already
-    carry a fix, then recut with the next rc number. A re-run would replay the broken workflow,
+    carry a fix, then recut with the next version. A re-run would replay the broken workflow,
     because re-runs use the run's original commit.
 
 Only the newest section matters. Older drafts are already superseded; leave them alone.
@@ -100,23 +104,24 @@ published, report "nothing to release" and stop.
 
 ## 4. Compute the version
 
-`VERSION` is the next semver after the newest published release (`LAST_PUBLISHED_TAG` without its `v`):
+`VERSION` is today's date plus the next unused counter for it. The counter skips every tag that
+exists for the day, failed drafts included, because a tag is never reused:
 
-- Previous is `X.Y.Z-rc.N` and you are cutting another candidate: `X.Y.Z-rc.(N+1)`.
-- Previous is `X.Y.Z-rc.N` and the candidate is good: `X.Y.Z`.
-- Previous is stable `X.Y.Z`: `X.Y.(Z+1)-rc.0`, or `X.(Y+1).0-rc.0` / `(X+1).0.0-rc.0` when the
-  changes warrant a minor or major bump.
-- First release: `2.0.0-rc.0`.
+```sh
+BASE=$(python3 -c 'import datetime as d; t = d.date.today(); print(f"{t.year}.{t.month * 100 + t.day}")')
+LAST_N=$(git ls-remote --tags origin "refs/tags/v${BASE}.*" | grep -oE '[0-9]+$' | sort -n | tail -1)
+VERSION="${BASE}.$(( ${LAST_N:--1} + 1 ))"
+TAG="v${VERSION}"
+```
 
-Unless `--yes` was passed, ask which of the applicable versions to cut. `TAG` is `v${VERSION}`.
-Sanity-check it: it must sort above every published version.
+Sanity-check it: it must sort above every published version under numeric comparison.
 
 ## 5. Write the changelog
 
 Prepend a new section under `# Changelog`, newest first:
 
 ```markdown
-## [2.0.0-rc.0] - 2026-12-01
+## [2026.1201.0] - 2026-12-01
 
 ### Changed
 
@@ -147,7 +152,7 @@ git push origin HEAD:refs/heads/main
 
 gh workflow run release-cut.yml \
   --repo zpyoung/quirky \
-  -f kind=rc \
+  -f kind=patch \
   -f ref=main \
   -f version="${VERSION}"
 ```
@@ -156,8 +161,9 @@ Push `HEAD`, not the branch name: the refspec form is correct whether the run is
 detached at it, and it still fast-forwards `origin/main` either way. A rejected push means
 `origin/main` moved mid-run, so report it and never force.
 
-Pass `version` without the leading `v`. `kind` is a required input; it is ignored when `version` is
-set, but must still be passed. Put `--repo` on every `gh` call, so a stray default repo can never
+Pass `version` without the leading `v`. `kind` is a required input that `version` overrides, but
+pass `patch`, not `rc`: with `kind=rc`, release-cut skips computing the version whenever its
+draft-publishing step just published a complete rc draft. Put `--repo` on every `gh` call, so a stray default repo can never
 receive the dispatch.
 
 Capture the run by the changelog commit it was dispatched on. It can take a few seconds to appear:
@@ -196,7 +202,7 @@ gh release view "$TAG" --repo zpyoung/quirky --json isDraft,isPrerelease,assets 
 ```
 
 It must be `isDraft: false`, with `latest-mac.yml`, an `-arm64-mac.zip`, and a macOS `.dmg` among
-the assets, and `isPrerelease: true` for an `-rc.N` version. Auto-update reads `latest-mac.yml`, so
+the assets, and `isPrerelease: false`. Auto-update reads `latest-mac.yml`, so
 a release without it has not shipped, even when every job is green.
 
 **On failure, find what broke:**
@@ -215,7 +221,7 @@ show as skipped never ran and say nothing about the cause. Then classify it:
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Transient**    | runner lost or shut down, network timeouts, 5xx from GitHub or Apple, notarytool timing out                                                                                                  | `gh run rerun "$RUN_ID" --repo zpyoung/quirky --failed`, then watch again                                                                                                                                                                                        |
 | **Account-side** | notarytool `HTTP status code: 403. A required agreement is missing or has expired`, a 401 or rejected Apple ID, an expired signing certificate, a credential secret that is missing or empty | Stop with "needs attention". Name the error and what the owner must do, such as "sign the updated agreement at developer.apple.com/account". Leave the draft as it is. The next run's Step 3 re-runs it, so no recut is needed once the owner fixes the account. |
-| **Repo defect**  | the same step fails the same way on a re-run: a workflow or script change that broke the build, a missing workflow input                                                                     | Fix it on `main` (below), then recut with the next rc number                                                                                                                                                                                                     |
+| **Repo defect**  | the same step fails the same way on a re-run: a workflow or script change that broke the build, a missing workflow input                                                                     | Fix it on `main` (below), then recut with the next version                                                                                                                                                                                                       |
 
 A re-run replays the run's original commit and workflow file, so it can only clear transient or
 account-side causes. If the rerun fails the same way, treat the cause as a repo defect.
@@ -258,8 +264,9 @@ Re-dispatch the _same_ `VERSION` by hand. The changelog section is still correct
 exist yet. Do not write a second changelog section.
 
 **Tag created, build failed with an incomplete draft.** Step 3 finds it and Step 7 decides between a
-re-run of the failed jobs and a recut. Never reuse the tag for a fresh dispatch. A recut advances
-the rc number (`2.0.0-rc.0` to `2.0.0-rc.1`) and adds a new changelog section for the new tag.
+re-run of the failed jobs and a recut. Never reuse the tag for a fresh dispatch. A recut takes the
+next version (`2026.1129.0` to `2026.1129.1`, or the new day's `.0`) and adds a new changelog
+section for the new tag.
 
 **Never delete a published tag or release to retry.** Clients may already have installed it.
 
