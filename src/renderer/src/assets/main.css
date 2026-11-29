@@ -1779,28 +1779,9 @@ html.native-shell .app-layout {
   animation: agent-spinner-rotate 86400s steps(1036800, end) infinite;
 }
 
-@keyframes agent-working-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--agent-working) 30%, transparent);
-  }
-  50% {
-    box-shadow: 0 0 0 5px color-mix(in srgb, var(--agent-working) 12%, transparent);
-  }
-}
-
-.agent-working-pulse {
-  animation: agent-working-pulse 1.6s ease-in-out infinite;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .agent-working-spinner {
     animation: none;
-  }
-
-  .agent-working-pulse {
-    animation: none;
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--agent-working) 30%, transparent);
   }
 }
 
