@@ -35,12 +35,14 @@ function statusLineOf(entry: NativeChatSubagentEntry): string {
 }
 
 /**
- * What the dock shows, or null when no subagent is running. The roster carries no per-agent
- * activity, so the status line is its state and token count, and nothing reads as quiet.
+ * What the dock shows, or null when no subagent is running or every running one is already on an
+ * Agents card the person can see (`onScreen`). The roster carries no per-agent activity, so the
+ * status line is its state and token count, and nothing reads as quiet.
  */
 export function dockSummary(
   roster: StructuredAgentSubagentRoster,
-  now = Date.now()
+  now = Date.now(),
+  onScreen: ReadonlySet<string> = new Set()
 ): DockSummary | null {
   const entries = [...roster.values()].map((held) => held.entry)
   const running = entries
@@ -52,7 +54,7 @@ export function dockSummary(
       statusLine: statusLineOf(entry),
       elapsed: entry.startedAt === undefined ? null : formatElapsed(now - entry.startedAt)
     }))
-  if (running.length === 0) {
+  if (running.every((agent) => onScreen.has(agent.id))) {
     return null
   }
   return {

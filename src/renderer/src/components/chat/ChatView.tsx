@@ -15,7 +15,9 @@ import type { WorkspaceImage } from './panels/view-render/view-runtime'
 import { ChatHeader, type ChatHeaderStatus } from './header/ChatHeader'
 import { projectChatTurns } from './chat-turns'
 import { ChatTurnEnvContext, type ChatTurnEnv } from './turn/chat-turn-env'
+import { AgentDock } from './panels/AgentDock'
 import { ChatTurnList } from './turn/ChatTurnList'
+import { useAgentsCardsOnScreen } from './turn/use-agents-cards-on-screen'
 import { useChatMarkdownWiring } from './turn/use-chat-markdown-wiring'
 import './chat-view.css'
 
@@ -31,7 +33,6 @@ export type ChatViewProps = {
   composer?: ReactNode
   planPanel?: ReactNode
   visualPanel?: ReactNode
-  dock?: ReactNode
   backgroundTasks?: ReactNode
   findBar?: ReactNode
   onOpenPlan?(version: number): void
@@ -63,9 +64,9 @@ function useTabTitle(tabId: string | undefined): string | undefined {
 }
 
 /**
- * The structured chat: header, the turns, and slots for the panels, dock, background tasks, find
- * bar and composer, which the mount supplies. It draws what `controller` holds and sends nothing
- * itself beyond answers to asks and the comments a Changes card hands back.
+ * The structured chat: header, the turns, the running-agents dock, and slots for the panels,
+ * background tasks, find bar and composer, which the mount supplies. It draws what `controller`
+ * holds and sends nothing itself beyond answers to asks and the comments a Changes card hands back.
  */
 export function ChatView({
   controller,
@@ -75,7 +76,6 @@ export function ChatView({
   composer,
   planPanel,
   visualPanel,
-  dock,
   backgroundTasks,
   findBar,
   onOpenPlan,
@@ -100,6 +100,9 @@ export function ChatView({
   const setTabCustomTitle = useAppStore((state) => state.setTabCustomTitle)
   const tabTitle = useTabTitle(tabId)
 
+  const scroller = useRef<HTMLDivElement | null>(null)
+  const agentsCards = useAgentsCardsOnScreen(scroller)
+
   const answerableAskIds = useMemo(() => new Set(prompts.map((prompt) => prompt.itemId)), [prompts])
   const env = useMemo<ChatTurnEnv>(
     () => ({
@@ -119,9 +122,11 @@ export function ChatView({
       workspaceRoot,
       worktreeId,
       readWorkspaceImage,
-      hostServesV1ChatMethods
+      hostServesV1ChatMethods,
+      watchAgentsCard: agentsCards.watch
     }),
     [
+      agentsCards.watch,
       answerableAskIds,
       cancel,
       hostServesV1ChatMethods,
@@ -156,7 +161,6 @@ export function ChatView({
         ? { kind: 'done', agentsRunning }
         : { kind: 'ready', agentsRunning }
 
-  const scroller = useRef<HTMLDivElement | null>(null)
   const stuckToBottom = useRef(true)
   const heightBelowTop = useRef<number | null>(null)
   const onScroll = useCallback(() => {
@@ -258,7 +262,7 @@ export function ChatView({
               </div>
             </div>
             {backgroundTasks}
-            {dock}
+            <AgentDock roster={subagentRoster} agentIdsOnScreen={agentsCards.agentIdsOnScreen} />
             {composer}
           </div>
           {planPanel}
