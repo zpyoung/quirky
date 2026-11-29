@@ -125,8 +125,8 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
       autoUpdater.allowDowngrade = false
       autoUpdater.disableDifferentialDownload = false
     }
-    // Why: supervised serve installs require an explicit handoff; ordinary service quits must never install implicitly.
-    autoUpdater.autoInstallOnAppQuit = false
+    // Why: MacUpdater only asks Squirrel to stage a finished download when this is on; serve installs need an explicit handoff.
+    autoUpdater.autoInstallOnAppQuit = this.updateInstallMode === 'interactive'
     // Why: MacUpdater ignores quitAndInstall arguments; the surviving CLI supervisor must be the only serve relaunch owner.
     autoUpdater.autoRunAppAfterInstall = this.updateInstallMode === 'interactive'
     // Why: our only on-machine window into electron-updater; otherwise an unexpected update-not-available or failed fetch is invisible.
