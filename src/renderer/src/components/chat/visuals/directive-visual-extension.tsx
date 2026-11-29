@@ -62,7 +62,7 @@ function createExtension(
     )
   }
   return {
-    remarkPlugins: [[createRemarkDirectiveVisuals, { nonce, claims }]],
+    remarkPlugins: [createRemarkDirectiveVisuals({ nonce, claims })],
     sanitize: {
       tagNames: ['div'],
       attributes: { div: [...DIRECTIVE_VISUAL_PLACEHOLDER_PROPERTIES] }
