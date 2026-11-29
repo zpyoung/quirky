@@ -458,7 +458,7 @@ describe('updater', () => {
     await vi.waitFor(() => {
       expect(sendMock).toHaveBeenCalledWith('updater:status', {
         state: 'error',
-        message: "Couldn't reach the update server. Try again in a few minutes.",
+        message: "A newer release isn't available for this device yet. Check again later.",
         userInitiated: true
       })
     })
@@ -491,7 +491,7 @@ describe('updater', () => {
     await vi.waitFor(() => {
       expect(sendMock).toHaveBeenCalledWith('updater:status', {
         state: 'error',
-        message: "Couldn't reach the update server. Try again in a few minutes.",
+        message: "A newer release isn't available for this device yet. Check again later.",
         userInitiated: true
       })
     })
