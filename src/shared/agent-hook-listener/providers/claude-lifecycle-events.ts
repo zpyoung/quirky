@@ -84,13 +84,12 @@ export function normalizeClaudeSubagentLifecycleEvent(
         Date.now()
       )
     } else {
-      // Why: Claude's internal agents (recap, prompt suggestions, /btw) fire a start-less SubagentStop; re-emitting the cached lead would refresh a stale row.
       if (
         !roster?.has(agentId) &&
         !state.claudeLaunchedBackgroundTasksByPaneKey.get(paneKey)?.has(agentId) &&
         !(cachedLead?.state === 'waiting' && cachedLead.waitingAgentId === agentId)
       ) {
-        return null
+        return restateForUntrackedChildStop(state, eventName, paneKey, hookPayload)
       }
       if (roster) {
         const tracked = roster.get(agentId)
@@ -138,6 +137,31 @@ export function normalizeClaudeSubagentLifecycleEvent(
     endedRuntimeChildWork
   })
 }
+/** Claude's internal agents (recap, prompt suggestions, /btw) fire a start-less SubagentStop that ends
+ *  nothing Quirky tracks. It may still publish what the clock changed (an owed notification's lease
+ *  running out), but restating the published row would only refresh a possibly stale row's freshness. */
+function restateForUntrackedChildStop(
+  state: HookListenerState,
+  eventName: 'SubagentStop' | 'StopFailure',
+  paneKey: string,
+  hookPayload: Record<string, unknown>
+): ParsedAgentStatusPayload | null {
+  const restated = buildClaudeCachedLeadStatusPayload(state, eventName, paneKey, hookPayload)
+  const published = state.lastStatusByPaneKey.get(paneKey)?.payload
+  if (
+    restated &&
+    published &&
+    restated.state === published.state &&
+    restated.workingMode === published.workingMode &&
+    restated.claudeTaskWakeupPending === published.claudeTaskWakeupPending &&
+    restated.mainAgent?.state === published.mainAgent?.state &&
+    restated.mainAgent?.outcome === published.mainAgent?.outcome
+  ) {
+    return null
+  }
+  return restated
+}
+
 /** Re-emit the cached lead state without touching its tool/prompt caches; child churn and parallel completions must not dismiss live cards. */
 export function buildClaudeCachedLeadStatusPayload(
   state: HookListenerState,

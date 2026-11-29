@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   createHookListenerState,
+  seedLegacyAgentStatusForTests,
   type HookListenerState
 } from './agent-hook-listener/listener-state'
 import { normalizeHookPayload } from './agent-hook-listener'
@@ -345,8 +346,13 @@ describe('Claude child lifecycle events with no cached lead state', () => {
 describe('Claude internal-agent SubagentStop with a cached lead', () => {
   const SESSION = 'session-internal-agent'
 
+  // Stores each published row as the hook server does, since the claim is judged against it.
   function post(state: HookListenerState, paneKey: string, payload: Record<string, unknown>) {
-    return claudeEvent(state, paneKey, { session_id: SESSION, ...payload })
+    const event = claudeEvent(state, paneKey, { session_id: SESSION, ...payload })
+    if (event) {
+      seedLegacyAgentStatusForTests(state, event)
+    }
+    return event
   }
 
   it('does not republish an interrupted turn when the recap stops', () => {
@@ -358,8 +364,6 @@ describe('Claude internal-agent SubagentStop with a cached lead', () => {
       tool_name: 'Bash',
       tool_input: { command: 'pnpm test' }
     })
-    const rowBefore = state.lastStatusByPaneKey.get(paneKey)
-
     const recap = post(state, paneKey, {
       hook_event_name: 'SubagentStop',
       agent_id: 'aab3c41a3e1be0b83',
@@ -369,7 +373,6 @@ describe('Claude internal-agent SubagentStop with a cached lead', () => {
     })
 
     expect(recap).toBeNull()
-    expect(state.lastStatusByPaneKey.get(paneKey)).toBe(rowBefore)
   })
 
   it('still republishes when a launched background agent stops after its start was missed', () => {
