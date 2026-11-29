@@ -12,6 +12,20 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1129.1] - 2026-11-29
+
+### Changed
+
+- Releases are numbered by date, as `YEAR.MONTHDAY.N` (`2026.1129.1` is the second release on
+  November 29, 2026).
+
+### Fixed
+
+- Downloaded updates no longer stall at "Downloading 100%" on macOS. Updating from 2026.1129.0 to
+  this release still stalls, so install it from the release page once; later updates go through.
+- Checking for updates on a prerelease build while the newest release is still publishing now says
+  the release isn't available yet, instead of claiming the update server couldn't be reached.
+
 ## [2026.1129.0] - 2026-11-29
 
 First release of Quirky 2, which continues on the Orca codebase as an independent, macOS-only app.
