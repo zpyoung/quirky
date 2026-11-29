@@ -108,7 +108,7 @@ describe('manual Claude compact hook stream', () => {
 
     await postHook(port, token, claudeHook('UserPromptSubmit', TURN_PROMPT_ID, { prompt: 'work' }))
     // Measured stream for a successful manual /compact. PreCompact is not registered in production
-    // and is rejected here too; the summarizer's start-less SubagentStop only republishes state.
+    // and is rejected here too; the summarizer's start-less SubagentStop claims nothing.
     await postHook(port, token, claudeHook('PreCompact', COMPACT_PROMPT_ID, { trigger: 'manual' }))
     await postHook(
       port,
@@ -128,7 +128,7 @@ describe('manual Claude compact hook stream', () => {
     await postHook(port, token, claudeHook('PostCompact', COMPACT_PROMPT_ID, { trigger: 'manual' }))
     await postHook(port, token, claudeHook('PostCompact', COMPACT_PROMPT_ID, { trigger: 'manual' }))
 
-    expect(events).toEqual(['UserPromptSubmit:working', 'SubagentStop:working', 'PostCompact:done'])
+    expect(events).toEqual(['UserPromptSubmit:working', 'PostCompact:done'])
     expect(server.getStatusSnapshot()).toEqual([
       expect.objectContaining({ state: 'done', prompt: 'work', agentType: 'claude' })
     ])

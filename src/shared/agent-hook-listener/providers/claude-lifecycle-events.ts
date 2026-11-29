@@ -84,6 +84,14 @@ export function normalizeClaudeSubagentLifecycleEvent(
         Date.now()
       )
     } else {
+      // Why: Claude's internal agents (recap, prompt suggestions, /btw) fire a start-less SubagentStop; re-emitting the cached lead would refresh a stale row.
+      if (
+        !roster?.has(agentId) &&
+        !state.claudeLaunchedBackgroundTasksByPaneKey.get(paneKey)?.has(agentId) &&
+        !(cachedLead?.state === 'waiting' && cachedLead.waitingAgentId === agentId)
+      ) {
+        return null
+      }
       if (roster) {
         const tracked = roster.get(agentId)
         const wasWorking = tracked?.state === 'working'

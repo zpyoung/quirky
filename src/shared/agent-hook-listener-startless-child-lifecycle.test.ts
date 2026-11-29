@@ -339,3 +339,51 @@ describe('Claude child lifecycle events with no cached lead state', () => {
     expect(stopped?.payload.state).toBe('working')
   })
 })
+
+// Claude's internal agents (recap, prompt suggestions, /btw) fire only SubagentStop, with
+// `agent_type: ''`. Measured on 2.1.332: the recap fired three minutes after an interrupted turn.
+describe('Claude internal-agent SubagentStop with a cached lead', () => {
+  const SESSION = 'session-internal-agent'
+
+  function post(state: HookListenerState, paneKey: string, payload: Record<string, unknown>) {
+    return claudeEvent(state, paneKey, { session_id: SESSION, ...payload })
+  }
+
+  it('does not republish an interrupted turn when the recap stops', () => {
+    const state = createHookListenerState()
+    const paneKey = makePaneKey('recap-after-interrupt', LEAF_ID)
+    post(state, paneKey, { hook_event_name: 'UserPromptSubmit', prompt: 'run the tests' })
+    post(state, paneKey, {
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Bash',
+      tool_input: { command: 'pnpm test' }
+    })
+    const rowBefore = state.lastStatusByPaneKey.get(paneKey)
+
+    const recap = post(state, paneKey, {
+      hook_event_name: 'SubagentStop',
+      agent_id: 'aab3c41a3e1be0b83',
+      agent_type: '',
+      background_tasks: [],
+      session_crons: []
+    })
+
+    expect(recap).toBeNull()
+    expect(state.lastStatusByPaneKey.get(paneKey)).toBe(rowBefore)
+  })
+
+  it('still republishes when a launched background agent stops after its start was missed', () => {
+    const state = createHookListenerState()
+    const paneKey = makePaneKey('launched-agent-stop', LEAF_ID)
+    post(state, paneKey, { hook_event_name: 'UserPromptSubmit', prompt: 'review in background' })
+    post(state, paneKey, {
+      hook_event_name: 'PostToolUse',
+      tool_name: 'Agent',
+      tool_response: { isAsync: true, status: 'async_launched', agentId: 'a1' }
+    })
+
+    const stopped = post(state, paneKey, { hook_event_name: 'SubagentStop', agent_id: 'a1' })
+
+    expect(stopped?.payload.state).toBe('working')
+  })
+})
