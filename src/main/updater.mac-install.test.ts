@@ -214,6 +214,17 @@ describe('updater mac install handoff', () => {
     expect(autoUpdaterMock.downloadUpdate).toHaveBeenCalledTimes(1)
   })
 
+  // Why: with autoInstallOnAppQuit off, MacUpdater never asks Squirrel to stage, so the desktop UI sits at 100% forever.
+  it('lets MacUpdater stage Squirrel after the download for interactive installs', async () => {
+    autoUpdaterMock.autoInstallOnAppQuit = false
+    autoUpdaterMock.checkForUpdates.mockResolvedValue(undefined)
+    const { setupAutoUpdater } = await loadUpdaterModule()
+
+    setupAutoUpdater({ webContents: { send: vi.fn() } } as never)
+
+    expect(autoUpdaterMock.autoInstallOnAppQuit).toBe(true)
+  })
+
   it.runIf(process.platform === 'darwin')(
     'resumes an ordinary quit when Squirrel becomes ready without checking blockers or relaunching',
     async () => {
