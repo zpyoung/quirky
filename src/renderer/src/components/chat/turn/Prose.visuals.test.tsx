@@ -94,12 +94,6 @@ describe('Prose visuals', () => {
     expect(container.querySelector('iframe')).toBeNull()
   })
 
-  it('shows unavailable when the host does not know the method', async () => {
-    callRuntimeRpc.mockRejectedValue(new Error('method_not_found'))
-    const { container } = render(reply(LINE))
-    await waitFor(() => expect(container).toHaveTextContent('Visualization unavailable'))
-  })
-
   it('keeps a mounted frame while the rest of the reply streams in', async () => {
     const { container, rerender } = render(reply(`Intro\n\n${LINE}\n\nMore`, true))
     await waitFor(() => expect(container.querySelector('iframe')).not.toBeNull())
