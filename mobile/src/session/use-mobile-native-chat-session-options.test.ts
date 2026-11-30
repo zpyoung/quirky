@@ -193,6 +193,28 @@ describe('useMobileNativeChatSessionOptions', () => {
     expect(effort!.kind).toMatchObject({ currentValue: 'low' })
   })
 
+  it('files an effort written right after a model switch under the new model', async () => {
+    mount({ reportedModel: 'claude-sonnet-5' })
+    await act(async () => {
+      await api!.setOption('effort', 'high')
+    })
+    await act(async () => {
+      await api!.setOption('model', 'opus')
+    })
+    // The switch drops what the destination model remembered, so the carried effort goes out again.
+    await act(async () => {
+      await api!.setOption('effort', 'high')
+    })
+    expect(dispatchCommand.mock.calls.map(([command]) => command)).toEqual([
+      '/effort high',
+      '/model opus',
+      '/effort high'
+    ])
+    const effort = api!.snapshot.find((descriptor) => descriptor.id === 'effort')
+    expect(effort).toMatchObject({ valueSource: 'dispatched' })
+    expect(effort!.kind).toMatchObject({ currentValue: 'high' })
+  })
+
   it('does not file an option under a model that changed mid-dispatch', async () => {
     const resolvers: ((outcome: MobileNativeChatSendOutcome) => void)[] = []
     dispatchCommand.mockImplementation(
