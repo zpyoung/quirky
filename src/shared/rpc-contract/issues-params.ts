@@ -107,6 +107,7 @@ export const IssueTargetSchema = z
       [target.workspace, target.project, target.group].filter((v) => v !== undefined).length <= 1,
     'Pass at most one of workspace, project or group'
   )
+export type IssueTarget = z.infer<typeof IssueTargetSchema>
 
 export const IssueListQuerySchema = z.object({
   target: IssueTargetSchema,
