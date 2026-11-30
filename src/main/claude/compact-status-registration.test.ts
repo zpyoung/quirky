@@ -140,9 +140,9 @@ describe('STA-2915: a manual compact clears the pane', () => {
   it('keeps the summarizer SubagentStop from being the thing that resolves the pane', () => {
     const state = createHookListenerState()
     startTurn(state)
-    // The start-less SubagentStop re-emits the cached lead state; it can only republish `working`,
-    // never clear it. Only PostCompact resolves the pane.
-    const republished = deliverIfRegistered(
+    // The start-less SubagentStop ended nothing Quirky tracks, so it claims nothing; only
+    // PostCompact resolves the pane.
+    const summarizer = deliverIfRegistered(
       state,
       hook('SubagentStop', COMPACT_PROMPT_ID, {
         agent_id: 'a75b38b59774e1f31',
@@ -151,7 +151,7 @@ describe('STA-2915: a manual compact clears the pane', () => {
         session_crons: []
       })
     )
-    expect(republished?.payload.state).toBe('working')
+    expect(summarizer).toBeNull()
   })
 })
 

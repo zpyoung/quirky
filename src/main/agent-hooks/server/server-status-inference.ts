@@ -21,8 +21,22 @@ import { AgentHookServerRowOwnership } from './server-row-ownership'
 import { foldMainAgentWithRowChildWork } from './server-row-child-work-fold'
 import {
   ClaudeTerminalInterruptTracker,
+  type ClaudeInterruptTrackerDecision,
   type ClaudeTerminalEvidence
 } from '../../../shared/claude-terminal-interrupt'
+import { startSpan } from '../../observability/tracer'
+import { waitForClaudeTranscriptInterrupt } from './claude-transcript-interrupt'
+
+function traceClaudeInterrupt(
+  paneKey: string,
+  decision: ClaudeInterruptTrackerDecision | { decision: 'inference'; refusal: string | null }
+): void {
+  const attributes: Record<string, unknown> = { kind: 'agent-status', 'pane.key': paneKey }
+  for (const [key, value] of Object.entries(decision)) {
+    attributes[`claude_interrupt.${key}`] = value
+  }
+  startSpan('agent.claude-interrupt', { attributes }).end()
+}
 
 export abstract class AgentHookServerStatusInference extends AgentHookServerRowOwnership {
   private remoteInterruptListeners = new Set<(command: RemoteAgentInterruptDispatch) => void>()
@@ -60,7 +74,8 @@ export abstract class AgentHookServerStatusInference extends AgentHookServerRowO
         },
         true
       )
-    }
+    },
+    { trace: traceClaudeInterrupt, confirmFromTranscript: waitForClaudeTranscriptInterrupt }
   )
 
   observeClaudeTerminalEvidence(paneKey: string, evidence: ClaudeTerminalEvidence): void {
@@ -75,33 +90,45 @@ export abstract class AgentHookServerStatusInference extends AgentHookServerRowO
     request: AgentInterruptInferenceRequest,
     claudeNativeTitleConfirmed: boolean
   ): boolean {
+    const refusal = this.inferInterruptOrRefuse(request, claudeNativeTitleConfirmed)
+    if (claudeNativeTitleConfirmed) {
+      traceClaudeInterrupt(request.paneKey, { decision: 'inference', refusal })
+    }
+    return refusal === null
+  }
+
+  /** Applies the inferred interrupt, or names the check that refused it. */
+  private inferInterruptOrRefuse(
+    request: AgentInterruptInferenceRequest,
+    claudeNativeTitleConfirmed: boolean
+  ): string | null {
     if (!isValidPaneKey(request.paneKey)) {
-      return false
+      return 'invalid-pane-key'
     }
     if (!isAgentInterruptInputIntent(request.intent)) {
-      return false
+      return 'not-interrupt-intent'
     }
     const existing = this.state.lastStatusByPaneKey.get(request.paneKey) as
       | EnrichedAgentHookEventPayload
       | undefined
     if (!existing) {
-      return false
+      return 'no-row'
     }
     if (existing.providerSessionOnly) {
-      return false
+      return 'provider-session-only'
     }
     // Why: inference must not fabricate a `done` onto a row whose `working` was never confirmed this runtime.
     if (existing.restoredUnconfirmed) {
-      return false
+      return 'restored-unconfirmed'
     }
     const payload = existing.payload
     const agentType: AgentType | undefined = payload.agentType
     if (shouldIgnoreInterruptIntent(agentType, request.intent)) {
-      return false
+      return 'intent-ignored'
     }
     // Why: these agents use the first Escape as a TUI cancel that can leave the turn running; only a double Escape infers an interrupt.
     if (requiresDoubleEscapeInterrupt(agentType, request.intent) && request.inputCount !== 2) {
-      return false
+      return 'needs-double-escape'
     }
     const dismissesClaudeQuestion =
       agentType === 'claude' &&
@@ -109,18 +136,22 @@ export abstract class AgentHookServerStatusInference extends AgentHookServerRowO
       payload.state === 'waiting' &&
       isAskUserQuestionTool(payload.toolName)
     if (dismissesClaudeQuestion) {
-      return this.inferQuestionAnswered(request)
+      return this.inferQuestionAnswered(request) ? null : 'question-not-answered'
     }
     // Why: inference is a fallback for a missing final hook; a strict baseline match keeps a delayed timer from clobbering any newer hook.
+    if (payload.state !== 'working') {
+      return 'row-not-working'
+    }
     if (
-      payload.state !== 'working' ||
       !equivalentInterruptAgentType(agentType, request.baselineAgentType) ||
       payload.prompt !== request.baselinePrompt ||
       existing.receivedAt !== request.baselineUpdatedAt ||
-      existing.stateStartedAt !== request.baselineStateStartedAt ||
-      Date.now() - existing.receivedAt > AGENT_STATUS_STALE_AFTER_MS
+      existing.stateStartedAt !== request.baselineStateStartedAt
     ) {
-      return false
+      return 'baseline-mismatch'
+    }
+    if (Date.now() - existing.receivedAt > AGENT_STATUS_STALE_AFTER_MS) {
+      return 'row-stale'
     }
     // Why: re-checked here, not only in the renderer, so a stale or direct inference request
     // cannot route around the renderer's skip and synthesize a false stopped row.
@@ -128,7 +159,7 @@ export abstract class AgentHookServerStatusInference extends AgentHookServerRowO
       isNavigationEscapeIntent(agentType, request.intent) &&
       !(agentType === 'claude' && claudeNativeTitleConfirmed)
     ) {
-      return false
+      return 'navigation-escape'
     }
     const childWorkEvidenced =
       payload.subagents?.some((subagent) => subagent.state !== 'idle') === true ||
@@ -139,7 +170,7 @@ export abstract class AgentHookServerStatusInference extends AgentHookServerRowO
     // child work holds open cancels nothing, so the main agent fact decides. A row from a host too
     // old to publish `mainAgent` keeps the evidence guard.
     if (payload.mainAgent ? payload.mainAgent.state !== 'working' : childWorkEvidenced) {
-      return false
+      return 'main-agent-not-working'
     }
     // Why: whoever owns the provider records folds the cancel with the child work the turn left
     // running. A local pane's listener record must learn it too, or a later child event re-emits the
@@ -193,7 +224,7 @@ export abstract class AgentHookServerStatusInference extends AgentHookServerRowO
       }
     })
     if (!inferred) {
-      return false
+      return 'not-applied'
     }
     if (
       agentType === 'claude' &&
@@ -225,7 +256,7 @@ export abstract class AgentHookServerStatusInference extends AgentHookServerRowO
       agentType,
       intent: request.intent
     })
-    return true
+    return null
   }
 
   /** Guarded fallback for the hook Claude omits after answering or dismissing AskUserQuestion. */

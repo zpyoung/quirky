@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   createHookListenerState,
+  seedLegacyAgentStatusForTests,
   type HookListenerState
 } from './agent-hook-listener/listener-state'
 import { normalizeHookPayload } from './agent-hook-listener'
@@ -335,6 +336,56 @@ describe('Claude child lifecycle events with no cached lead state', () => {
       hook_event_name: 'SubagentStop',
       agent_id: 'achild-0000000000000005'
     })
+
+    expect(stopped?.payload.state).toBe('working')
+  })
+})
+
+// Claude's internal agents (recap, prompt suggestions, /btw) fire only SubagentStop, with
+// `agent_type: ''`. Measured on 2.1.332: the recap fired three minutes after an interrupted turn.
+describe('Claude internal-agent SubagentStop with a cached lead', () => {
+  const SESSION = 'session-internal-agent'
+
+  // Stores each published row as the hook server does, since the claim is judged against it.
+  function post(state: HookListenerState, paneKey: string, payload: Record<string, unknown>) {
+    const event = claudeEvent(state, paneKey, { session_id: SESSION, ...payload })
+    if (event) {
+      seedLegacyAgentStatusForTests(state, event)
+    }
+    return event
+  }
+
+  it('does not republish an interrupted turn when the recap stops', () => {
+    const state = createHookListenerState()
+    const paneKey = makePaneKey('recap-after-interrupt', LEAF_ID)
+    post(state, paneKey, { hook_event_name: 'UserPromptSubmit', prompt: 'run the tests' })
+    post(state, paneKey, {
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Bash',
+      tool_input: { command: 'pnpm test' }
+    })
+    const recap = post(state, paneKey, {
+      hook_event_name: 'SubagentStop',
+      agent_id: 'aab3c41a3e1be0b83',
+      agent_type: '',
+      background_tasks: [],
+      session_crons: []
+    })
+
+    expect(recap).toBeNull()
+  })
+
+  it('still republishes when a launched background agent stops after its start was missed', () => {
+    const state = createHookListenerState()
+    const paneKey = makePaneKey('launched-agent-stop', LEAF_ID)
+    post(state, paneKey, { hook_event_name: 'UserPromptSubmit', prompt: 'review in background' })
+    post(state, paneKey, {
+      hook_event_name: 'PostToolUse',
+      tool_name: 'Agent',
+      tool_response: { isAsync: true, status: 'async_launched', agentId: 'a1' }
+    })
+
+    const stopped = post(state, paneKey, { hook_event_name: 'SubagentStop', agent_id: 'a1' })
 
     expect(stopped?.payload.state).toBe('working')
   })
