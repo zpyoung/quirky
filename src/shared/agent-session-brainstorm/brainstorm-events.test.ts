@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   BRAINSTORM_START_DIRECTIVE,
   BrainstormAnswer,
+  BrainstormEvent,
   BrainstormOwnerAction,
   formatBrainstormEventTurn,
-  parseBrainstormEventTurn,
-  type BrainstormEvent
+  parseBrainstormEventTurn
 } from './brainstorm-events'
 
 const brainstormId = '123e4567-e89b-12d3-a456-426614174000'
@@ -129,6 +129,17 @@ describe('brainstorm event turns', () => {
   ])('returns null for %s', (_name, text) => {
     expect(parseBrainstormEventTurn(text)).toBeNull()
   })
+})
+
+describe('brainstorm event ids', () => {
+  it.each(['b-1', '', 'ABCDEF01-e89b-12d3-a456-426614174000', `${brainstormId}0`])(
+    'refuses the brainstorm id %j, which the envelope could not carry back',
+    (id) => {
+      expect(
+        BrainstormEvent.safeParse({ kind: 'continue', brainstormId: id, payload: {} }).success
+      ).toBe(false)
+    }
+  )
 })
 
 describe('brainstorm answers and owner actions', () => {
