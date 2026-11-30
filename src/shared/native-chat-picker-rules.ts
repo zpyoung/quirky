@@ -210,13 +210,16 @@ export function nextCycledMode(
   return (index === -1 ? cycle[0] : cycle[(index + 1) % cycle.length]).value
 }
 
-function popoverHasExtras(snapshot: PickerSnapshot): boolean {
-  return snapshot.some(
-    (descriptor) =>
-      descriptor.id !== 'model' &&
-      descriptor.id !== 'effort' &&
-      descriptor.id !== AGENT_CHAT_PERMISSION_MODE_OPTION_ID
-  )
+function modelPopoverHasContent(snapshot: PickerSnapshot): boolean {
+  return snapshot.some((descriptor) => {
+    if (descriptor.action) {
+      return true
+    }
+    if (descriptor.id === 'model' || descriptor.id === 'effort') {
+      return descriptor.kind.type === 'select' && descriptor.kind.choices.length > 0
+    }
+    return descriptor.id !== AGENT_CHAT_PERMISSION_MODE_OPTION_ID
+  })
 }
 
 /** The model chip text: model and short effort. Extras never appear; `Settings` stands in when
@@ -234,7 +237,7 @@ export function modelChipLabel(snapshot: PickerSnapshot): string | null {
   if (model ?? effort) {
     return model ?? effort
   }
-  return popoverHasExtras(snapshot) ? 'Settings' : null
+  return modelPopoverHasContent(snapshot) ? 'Settings' : null
 }
 
 /** The mode chip's label and icon from the checked mode row; null when there are no mode rows. */

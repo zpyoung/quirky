@@ -275,6 +275,14 @@ describe('modelChipLabel', () => {
     expect(modelChipLabel([extra])).toBe('Settings')
     expect(modelChipLabel([])).toBeNull()
   })
+
+  it('shows Settings for an unreported model and for a command-only picker', () => {
+    expect(modelChipLabel([select('model', undefined, [['m', 'Model M']])])).toBe('Settings')
+    expect(
+      modelChipLabel([select('model', undefined, [], { action: { type: 'agent-picker' } })])
+    ).toBe('Settings')
+    expect(modelChipLabel([select('model', undefined, [])])).toBeNull()
+  })
 })
 
 describe('settingCaption', () => {
