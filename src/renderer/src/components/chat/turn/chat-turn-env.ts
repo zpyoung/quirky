@@ -6,6 +6,7 @@ import type { StructuredPromptItem } from '../../native-chat/use-structured-agen
 import type { NativeChatRewindSurface } from '../../native-chat/use-native-chat-rewind'
 import type { ChatMarkdownAssets } from '../markdown'
 import type { WorkspaceImage } from '../panels/view-render/view-runtime'
+import type { AgentsCardWatch } from './use-agents-cards-on-screen'
 
 /** What the blocks of a turn need from the chat around them, supplied once by `ChatView`. */
 export type ChatTurnEnv = {
@@ -32,6 +33,8 @@ export type ChatTurnEnv = {
   readWorkspaceImage?: (relativePath: string) => Promise<WorkspaceImage>
   /** The host serves `agentSession.turnDiff` and `agentSession.fork`. */
   hostServesV1ChatMethods: boolean
+  /** Lets an Agents card report when it is on screen, so the agent dock can step aside. */
+  watchAgentsCard?: AgentsCardWatch
 }
 
 export const ChatTurnEnvContext = createContext<ChatTurnEnv | null>(null)

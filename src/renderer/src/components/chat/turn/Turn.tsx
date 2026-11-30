@@ -91,7 +91,7 @@ function BlockView({
   place: NativeChatTurnPlace
   turnEnded: boolean
 }): React.JSX.Element | null {
-  const { roster } = useChatTurnEnv()
+  const { roster, watchAgentsCard } = useChatTurnEnv()
   switch (block.type) {
     case 'prose':
       return (
@@ -124,7 +124,7 @@ function BlockView({
     case 'visual':
       return <VisualBlock item={block.item} />
     case 'agents':
-      return <AgentsCard agentIds={block.agentIds} roster={roster} />
+      return <AgentsCard agentIds={block.agentIds} roster={roster} watch={watchAgentsCard} />
     case 'mode':
       return <ModeMarkerRow item={block.item} />
     case 'fork':

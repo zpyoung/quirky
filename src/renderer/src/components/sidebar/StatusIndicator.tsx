@@ -110,8 +110,8 @@ const StatusIndicator = React.memo(function StatusIndicator({
             'block size-2 rounded-full',
             status === 'done' || status === 'active'
               ? // Green dot for both hook-reported 'done' and the heuristic
-                // 'active' (terminal open, quiet). Working uses the pulsing
-                // blue dot above; 'inactive' stays grey.
+                // 'active' (terminal open, quiet). Working uses the spinning
+                // blue ring above; 'inactive' stays grey.
                 'bg-agent-done'
               : 'bg-muted-foreground/40'
           )}
