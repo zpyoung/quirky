@@ -245,6 +245,6 @@ Open questions from the inventory's gaps, which are mocked elements with no repo
 
 ## Status & amendments
 
-**Status:** Draft
+**Status:** Approved 2026-11-30. The three open questions under Screens carry to the tech spec.
 
 **Amendments:** none
