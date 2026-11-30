@@ -691,14 +691,16 @@ describe('MobileNativeChatMessage', () => {
         turnStatus,
         turnEnding: 'answer'
       })
-      expect(textIn(bare.root)).not.toContain('Copy')
+      const copyAnswer = (tree: ReactTestRenderer) =>
+        tree.root.findAll((node) => node.props.accessibilityLabel === 'Copy answer')
+      expect(copyAnswer(bare)).toHaveLength(0)
       act(() => bare.unmount())
       const withAnswer = render(userMessage([{ type: 'text', text: 'go' }]), {
         turnStatus,
         turnEnding: 'answer',
         turnCopyText: 'the answer'
       })
-      expect(textIn(withAnswer.root)).toContain('Copy')
+      expect(copyAnswer(withAnswer).some((node) => node.props.text === 'the answer')).toBe(true)
     })
 
     it('sets rail prose in the quiet tone and answer prose in the default one', () => {

@@ -1,4 +1,4 @@
-import { createElement } from 'react'
+import { createElement, type ReactNode } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NativeChatTurnEnding } from '../../../src/shared/native-chat-turn-layout'
@@ -16,10 +16,6 @@ vi.mock('react-native', async () => {
     StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 }
   }
 })
-const clipboard = vi.hoisted(() => ({
-  setStringAsync: vi.fn(() => Promise.resolve(true))
-}))
-vi.mock('expo-clipboard', () => clipboard)
 
 import { colors } from '../theme/mobile-theme'
 import { MobileNativeChatTurnStatus } from './MobileNativeChatTurnStatus'
@@ -32,14 +28,16 @@ const labels = (node: ReactTestInstance): string[] =>
 
 const textNode = (node: ReactTestInstance): ReactTestInstance => ofType(node, 'Text')[0]
 
-const copyButton = (node: ReactTestInstance): ReactTestInstance => ofType(node, 'Pressable')[0]
+// A component, not a host string: React Native's ElementType has no string members.
+function CopyControl(): null {
+  return null
+}
 
 let renderer: ReactTestRenderer | null = null
 
 beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-09-04T00:00:00Z'))
-  clipboard.setStringAsync.mockClear()
 })
 
 afterEach(() => {
@@ -53,7 +51,7 @@ describe('MobileNativeChatTurnStatus', () => {
     startedAt: number | null
     workedSeconds?: number | null
     ending: NativeChatTurnEnding
-    copyText?: string
+    copy?: ReactNode
   }): ReactTestRenderer {
     act(() => {
       renderer = create(createElement(MobileNativeChatTurnStatus, props))
@@ -85,7 +83,7 @@ describe('MobileNativeChatTurnStatus', () => {
       workedSeconds: 184,
       ending: 'answer'
     })
-    expect(labels(tree.root)).toEqual(['Worked for 3m 4s'])
+    expect(labels(tree.root)).toEqual(['Worked for 3m 04s'])
     expect(ofType(tree.root, 'Pressable')).toHaveLength(0)
     expect(vi.getTimerCount()).toBe(0)
   })
@@ -116,36 +114,18 @@ describe('MobileNativeChatTurnStatus', () => {
     expect(style).not.toContainEqual({ color: colors.statusAmber })
   })
 
-  it('offers Copy only where the turn has an answer, and writes that answer', async () => {
+  it('draws the copy control the caller hands it beside the status', () => {
     const bare = render({ startedAt: Date.now(), workedSeconds: 5, ending: 'answer' })
-    expect(labels(bare.root)).toEqual(['Worked for 5s'])
+    expect(bare.root.findAllByType(CopyControl)).toHaveLength(0)
     act(() => bare.unmount())
 
     const tree = render({
       startedAt: Date.now(),
       workedSeconds: 5,
       ending: 'answer',
-      copyText: 'the answer'
+      copy: createElement(CopyControl)
     })
-    expect(labels(tree.root)).toEqual(['Worked for 5s', 'Copy'])
-    await act(async () => {
-      copyButton(tree.root).props.onPress()
-    })
-    expect(clipboard.setStringAsync).toHaveBeenCalledWith('the answer')
-    expect(labels(tree.root)).toEqual(['Worked for 5s', 'Copied'])
-  })
-
-  it('leaves the label on Copy when the clipboard refuses the write', async () => {
-    clipboard.setStringAsync.mockResolvedValueOnce(false)
-    const tree = render({
-      startedAt: Date.now(),
-      workedSeconds: 5,
-      ending: 'answer',
-      copyText: 'the answer'
-    })
-    await act(async () => {
-      copyButton(tree.root).props.onPress()
-    })
-    expect(labels(tree.root)).toEqual(['Worked for 5s', 'Copy'])
+    expect(labels(tree.root)).toEqual(['Worked for 5s'])
+    expect(tree.root.findAllByType(CopyControl)).toHaveLength(1)
   })
 })
