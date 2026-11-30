@@ -372,4 +372,4 @@ Out of scope:
 
 ## Status & amendments
 
-Status: Draft, awaiting the owner's review.
+Status: Approved (2026-11-30), signed off with the SC-1 session-folder naming question and the four component gaps open for the build.
