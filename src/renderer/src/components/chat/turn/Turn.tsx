@@ -4,7 +4,6 @@ import {
   nativeChatTurnFolded,
   nativeChatTurnLayout,
   nativeChatTurnLifecycle,
-  nativeChatTurnStubLabel,
   type NativeChatTurnPlace,
   type NativeChatTurnRowKind
 } from '../../../../../shared/native-chat-turn-layout'
@@ -225,7 +224,12 @@ export function Turn({
   const layout = nativeChatTurnLayout({
     rows: turn.blocks.map(rowKindOf),
     lifecycle: nativeChatTurnLifecycle({
-      record: end === null ? null : { state: 'settled', verdict: VERDICT_OF_END[end.state] },
+      record:
+        end !== null
+          ? { state: 'settled', verdict: VERDICT_OF_END[end.state] }
+          : turn.recordRunning
+            ? { state: 'running' }
+            : null,
       isLatest,
       sessionWorking: isWorking
     })
@@ -258,7 +262,7 @@ export function Turn({
       ? [
           <TurnStub
             key="turn-stub"
-            summary={nativeChatTurnStubLabel(layout.stub)}
+            stub={layout.stub}
             expanded={!folded}
             onToggle={() => onToggle(turn.key)}
           />,

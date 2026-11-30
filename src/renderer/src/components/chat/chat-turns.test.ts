@@ -167,6 +167,22 @@ describe('projectChatTurns', () => {
     expect(turnWith('running')).toBeNull()
   })
 
+  it('carries a running turn record on a turn that a later message has made non-latest', () => {
+    const turns = projectChatTurns(
+      [
+        user('u1'),
+        reply('a1', 'working', 'running'),
+        row('turn-1', { kind: 'turn', turnId: 'turn-1', state: 'running', userItemId: 'u1' }),
+        user('u2')
+      ],
+      options
+    )
+    expect(turns.map((turn) => [turn.end, turn.recordRunning])).toEqual([
+      [null, true],
+      [null, false]
+    ])
+  })
+
   describe('reasoning', () => {
     const thought = (
       itemId: string,

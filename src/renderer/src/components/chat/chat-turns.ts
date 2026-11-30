@@ -45,6 +45,9 @@ export type ChatTurn = {
   user: AgentJournalRenderItem | null
   blocks: ChatBlock[]
   end: ChatTurnEnd | null
+  /** The host's record says the turn is still running, which `end: null` alone cannot tell from
+   *  a turn with no record. */
+  recordRunning: boolean
 }
 
 function isKind<K extends AgentJournalItemBody['kind']>(
@@ -155,7 +158,8 @@ export function projectChatTurns(
         startedAt: first.observedAt,
         user,
         blocks: [],
-        end: null
+        end: null,
+        recordRunning: false
       },
       agents: null
     }
@@ -336,6 +340,7 @@ export function projectChatTurns(
       (record.userItemId ? draftByUserItem.get(record.userItemId) : undefined) ?? fallback
     if (draft) {
       draft.turn.end = endOf(record)
+      draft.turn.recordRunning = record.state === 'running'
       draft.turn.startedAt = record.startedAt ?? record.requestedAt ?? draft.turn.at
     }
   }

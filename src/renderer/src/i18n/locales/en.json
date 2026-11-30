@@ -19336,9 +19336,6 @@
         "visualDefaultTitle": "Visual",
         "visualClosed": "{{label}} (closed)",
         "openVisualInPanel": "Open {{label}} in the visual panel",
-        "stub": {
-          "summary": "{{summary}}"
-        },
         "reasoning": {
           "thinking": "Thinking…",
           "thought": "Thought",
