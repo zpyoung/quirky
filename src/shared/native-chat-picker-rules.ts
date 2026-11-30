@@ -240,15 +240,19 @@ export function modelChipLabel(snapshot: PickerSnapshot): string | null {
   return modelPopoverHasContent(snapshot) ? 'Settings' : null
 }
 
-/** The mode chip's label and icon from the checked mode row; null when there are no mode rows. */
+/** The mode chip's label and icon from the checked mode row, a generic label when none is checked;
+ *  null only when there are no mode rows. */
 export function modeChipLabel(
   snapshot: PickerSnapshot
 ): { label: string; iconName: string; warning: boolean } | null {
   const rows = pickerModeRows(snapshot, true)
+  if (rows.length === 0) {
+    return null
+  }
   const checked = rows.find((row) => row.checked)
   return checked
     ? { label: checked.label, iconName: checked.iconName, warning: checked.warning }
-    : null
+    : { label: 'Mode', iconName: 'Hand', warning: false }
 }
 
 /** The line shown under a control that cannot be changed or whose value is unverified; null when
