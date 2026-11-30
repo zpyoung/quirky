@@ -252,6 +252,12 @@ describe('mode rows and cycling', () => {
     ).toMatchObject({ warning: true })
     expect(modeChipLabel([])).toBeNull()
   })
+
+  it('keeps a generic mode chip when no mode row is checked', () => {
+    const expected = { label: 'Mode', iconName: 'Hand', warning: false }
+    expect(modeChipLabel([select('permissionMode', undefined, [['ask', 'Ask']])])).toEqual(expected)
+    expect(modeChipLabel([select('permissionMode', 'gone', [['ask', 'Ask']])])).toEqual(expected)
+  })
 })
 
 describe('modelChipLabel', () => {
