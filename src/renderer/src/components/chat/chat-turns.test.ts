@@ -253,7 +253,8 @@ describe('projectChatTurns', () => {
     it('prefers the record start, then the request, then the first row', () => {
       expect(settled({ startedAt: 2000, requestedAt: 1500 })?.startedAt).toBe(2000)
       expect(settled({ requestedAt: 1500 })?.startedAt).toBe(1500)
-      expect(settled({})?.startedAt).toBe(settled({})?.at)
+      const fromFirstRow = settled({})
+      expect(fromFirstRow?.startedAt).toBe(fromFirstRow?.at)
     })
 
     it('falls back to the first row while the turn has no record yet', () => {

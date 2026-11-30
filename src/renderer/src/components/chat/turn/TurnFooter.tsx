@@ -24,7 +24,7 @@ const TONE_CLASS = {
 
 function footerText(key: NativeChatTurnFooterKey, duration: string | null): string {
   return translate(
-    `components.chat.turn.footer.${key}`,
+    `components.native-chat.status.${key}`,
     NATIVE_CHAT_TURN_STATUS_COPY[key],
     duration === null ? {} : { value0: duration }
   )
@@ -85,18 +85,18 @@ export function TurnFooter({
       )}
       {ending === 'running' && stopTurn !== undefined && (
         <button type="button" className={FOOTER_ACTION_CLASS} onClick={stopTurn}>
-          {translate('components.chat.turn.footer.stop', NATIVE_CHAT_TURN_STATUS_COPY.stop)}
+          {translate('components.native-chat.status.stop', NATIVE_CHAT_TURN_STATUS_COPY.stop)}
         </button>
       )}
       {copyText !== null && (
         <button type="button" className={FOOTER_ACTION_CLASS} onClick={copy}>
           {copied
             ? translate(
-                'components.chat.turn.footer.copiedAnswer',
+                'components.native-chat.status.copiedAnswer',
                 NATIVE_CHAT_TURN_STATUS_COPY.copiedAnswer
               )
             : translate(
-                'components.chat.turn.footer.copyAnswer',
+                'components.native-chat.status.copyAnswer',
                 NATIVE_CHAT_TURN_STATUS_COPY.copyAnswer
               )}
         </button>
