@@ -1,8 +1,10 @@
 ---
 name: quirky-ledger
 description: >-
-  Use Quirky's ledger CLI through `quirky ledger ...` commands to keep a durable,
-  typed record of engineering observations on a project or group: file a bug,
+  The ledger is now Issues: use the `quirky-issues` skill and `quirky issue ...`
+  for new work. This guide covers the older `quirky ledger ...` commands, which
+  still work against hosts that have Issues. Use Quirky's ledger CLI through
+  `quirky ledger ...` commands to keep a durable, typed record of engineering observations on a project or group: file a bug,
   deferred item, test gap, proposal, or decision with `quirky ledger file
   --type`, list and show entries with their revision and history, edit
   content or change lifecycle state under an optimistic `--if-revision`
@@ -18,6 +20,11 @@ description: >-
 ---
 
 # Quirky Ledger
+
+**The ledger is now Issues.** For new work, read the `quirky-issues` skill
+(`QUIRKY skills get quirky-issues`) and use `quirky issue ...`. Existing ledger entries were
+converted into issues and keep their old ids as aliases. The `quirky ledger ...` commands below
+still work, so existing skills and scripts keep running.
 
 A ledger is a durable, typed record of engineering observations attached to an Quirky Project
 or Project Group. Each entry has an id, a type, a lifecycle state, an append-only change
