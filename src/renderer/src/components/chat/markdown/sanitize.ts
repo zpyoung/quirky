@@ -99,3 +99,19 @@ export function rehypeUndoubleClobber() {
   }
   return (tree: HastNode) => visit(tree)
 }
+
+/** The untrusted schema plus the elements and attributes one extension's placeholders need. */
+export function schemaWithExtension(extra: {
+  tagNames: string[]
+  attributes: Record<string, string[]>
+}): Schema {
+  const attributes = { ...UNTRUSTED_SCHEMA.attributes }
+  for (const [tag, names] of Object.entries(extra.attributes)) {
+    attributes[tag] = [...(attributes[tag] ?? []), ...names]
+  }
+  return {
+    ...UNTRUSTED_SCHEMA,
+    tagNames: [...(UNTRUSTED_SCHEMA.tagNames ?? []), ...extra.tagNames],
+    attributes
+  }
+}

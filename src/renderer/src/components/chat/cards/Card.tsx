@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { cn } from '@/lib/utils'
 
 export type CardTone = 'neutral' | 'failing'
@@ -9,16 +9,19 @@ export function Card({
   ariaLabel,
   tone = 'neutral',
   header,
-  children
+  children,
+  ref
 }: {
   label: string
   ariaLabel: string
   tone?: CardTone
   header?: ReactNode
   children?: ReactNode
+  ref?: Ref<HTMLElement>
 }): React.JSX.Element {
   return (
     <article
+      ref={ref}
       aria-label={ariaLabel}
       className={cn(
         'flex min-w-0 flex-col overflow-hidden rounded-lg border bg-card text-sm text-card-foreground',

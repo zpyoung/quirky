@@ -10,6 +10,13 @@ export type ChatMarkdownAssets = {
   openFile(path: string, line?: number): void
 }
 
+/** What a caller adds for one extra kind of block: parser plugins, the component that draws it, and what sanitize must let through. */
+export type ChatMarkdownExtension = {
+  remarkPlugins: NonNullable<StreamdownProps['remarkPlugins']>
+  components: Partial<Components>
+  sanitize: { tagNames: string[]; attributes: Record<string, string[]> }
+}
+
 export type ChatMarkdownProps = {
   text: string
   streaming?: boolean
@@ -19,6 +26,7 @@ export type ChatMarkdownProps = {
   remarkPlugins?: NonNullable<StreamdownProps['remarkPlugins']>
   components?: Partial<Components>
   renderers?: CustomRenderer[]
+  extension?: ChatMarkdownExtension
   className?: string
 }
 
