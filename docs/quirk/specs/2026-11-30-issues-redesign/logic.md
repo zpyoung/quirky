@@ -1,6 +1,6 @@
 # Issues: a Linear-style replacement for the Quirky ledger
 
-**Status:** Draft (2026-11-30), awaiting sign-off
+**Status:** Approved (2026-11-30)
 
 ## Status & amendments
 
