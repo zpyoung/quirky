@@ -308,6 +308,7 @@ function MobileNativeChatMessageImpl({
         key={index}
         block={block}
         invert={isUser}
+        tone={onRail ? 'rail' : undefined}
         fontScale={fontScale}
         onOpenFile={onOpenFile}
         onLongPress={onLongPress}
@@ -368,8 +369,6 @@ function MobileNativeChatMessageImpl({
               {proseRows(drawnProse.filter((block) => !isImageRefBlock(block)))}
             </MobileNativeChatUserMessageFold>
           </>
-        ) : onRail && drawnProse.length > 0 ? (
-          <View style={styles.railProse}>{pacedProse}</View>
         ) : (
           pacedProse
         )}

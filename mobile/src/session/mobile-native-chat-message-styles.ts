@@ -30,9 +30,6 @@ export const styles = StyleSheet.create({
     borderLeftWidth: 2,
     borderLeftColor: colors.borderSubtle
   },
-  railProse: {
-    opacity: 0.7
-  },
   content: {
     maxWidth: '100%',
     gap: spacing.sm

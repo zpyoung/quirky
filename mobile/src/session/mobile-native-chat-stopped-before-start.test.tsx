@@ -156,7 +156,7 @@ describe('a send a Stop took back before the agent started it, on the phone', ()
     renderer = null
   })
 
-  it('stays where it was sent, with the stop row after it and no turn status of its own', () => {
+  it('stays where it was sent, with the stop row after it and no timing of its own', () => {
     const messages = projectStructuredAgentSessionMessages(items, [], submissions)
     expect(messages.map((message) => message.id)).toEqual([
       agentJournalSubmissionKey('warm-up'),
@@ -171,7 +171,8 @@ describe('a send a Stop took back before the agent started it, on the phone', ()
     const statuses = messages.map(
       (message, index) => disclosure?.resolveRow(index, message).turnStatus ?? null
     )
-    expect(statuses[0]?.workedSeconds).toBe(3)
+    expect(statuses[0]).toBeNull()
+    expect(statuses[1]?.workedSeconds).toBe(3)
     expect(statuses.slice(2)).toEqual([null, null])
 
     act(() => renderer?.unmount())

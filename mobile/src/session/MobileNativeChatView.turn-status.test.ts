@@ -180,15 +180,21 @@ describe('MobileNativeChatView', () => {
       return (renderedRow(id) as { props: Record<string, unknown> }).props
     }
 
+    type LiveLine = { thinking: boolean; activityText: string | null; stopping: boolean }
+
+    function isLiveLine(value: unknown): value is LiveLine {
+      return typeof value === 'object' && value !== null && 'thinking' in value
+    }
+
     /** The props of each element the view hands the list's footer, the live line and footer. */
     function footerParts(): Record<string, unknown>[] {
       const list = renderer!.root.find((node) => String(node.type) === 'FlatList')
       const collect = (node: ReactNode): Record<string, unknown>[] => {
-        if (!isValidElement<Record<string, unknown>>(node)) {
+        if (!isValidElement<{ children?: ReactNode }>(node)) {
           return []
         }
         return node.type === Fragment
-          ? Children.toArray(node.props.children as ReactNode).flatMap(collect)
+          ? Children.toArray(node.props.children).flatMap(collect)
           : [node.props]
       }
       return collect(list.props.ListFooterComponent)
@@ -196,9 +202,9 @@ describe('MobileNativeChatView', () => {
 
     /** What the live footer line says: its label inputs, read off the line the view hands it. */
     function footerProps(): Record<string, unknown> | null {
-      const line = footerParts().find((part) => 'line' in part)?.line as
-        | { thinking: boolean; activityText: string | null; stopping: boolean }
-        | undefined
+      const line = footerParts()
+        .map((part) => part.line)
+        .find(isLiveLine)
       return line
         ? { thinking: line.thinking, activityText: line.activityText, stopping: line.stopping }
         : null
