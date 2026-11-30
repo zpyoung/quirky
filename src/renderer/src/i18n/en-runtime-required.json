@@ -3125,6 +3125,14 @@
     }
   },
   "components": {
+    "chat": {
+      "turn": {
+        "failed": "Turn failed",
+        "failedAfter": "Turn failed after {{duration}}",
+        "stopped": "Stopped",
+        "stoppedAfter": "Stopped after {{duration}}"
+      }
+    },
     "native-chat": {
       "addSelectionToChat": "Add to chat",
       "agentMessage": {
@@ -3522,11 +3530,31 @@
         }
       },
       "status": {
+        "copiedAnswer": "Copied",
+        "copyAnswer": "Copy",
         "failedAfter": "Failed after {{value0}}",
+        "footerDone": "Done",
+        "footerFailed": "Failed after {{value0}}",
+        "footerFailedNoTime": "Turn failed",
+        "footerInterrupted": "Interrupted after {{value0}}",
+        "footerInterruptedNoTime": "Interrupted",
+        "footerNoReply": "Worked for {{value0}} · no reply",
+        "footerNoReplyNoTime": "No reply",
+        "footerStopped": "Stopped after {{value0}}",
+        "footerStoppedNoTime": "Stopped",
+        "footerWaiting": "Waiting for you · {{value0}}",
+        "footerWorked": "Worked for {{value0}}",
+        "footerWorking": "Working · {{value0}}",
         "interruptedAfter": "Interrupted after {{value0}}",
         "queueAfterStop": "Queue a message to run after the stop",
         "responding": "Agent is responding",
         "sendAfterStop": "Send a message to run after the stop",
+        "stop": "Stop",
+        "stubNote": "1 note",
+        "stubNotes": "{{count}} notes",
+        "stubThought": "thought {{value0}}",
+        "stubToolRun": "1 tool run",
+        "stubToolRuns": "{{count}} tool runs",
         "thinking": "Thinking",
         "toggleDetails": "Toggle turn details",
         "workedFor": "Worked for {{value0}}",
@@ -3685,9 +3713,6 @@
         "showFull": "Show full message",
         "showLess": "Show less"
       },
-      "visualLoading": "Loading visualization",
-      "visualOpenInNewTab": "Open in new tab",
-      "visualUnavailable": "Visualization unavailable",
       "wrapLines": "Wrap lines",
       "writeNotice": {
         "agentRefused": "The agent turned this down.",

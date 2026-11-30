@@ -1,21 +1,31 @@
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session-journal-types'
+import type { AgentTurnOutcome } from '../../../../../shared/agent-turn-outcome'
+import {
+  nativeChatTurnFolded,
+  nativeChatTurnLayout,
+  nativeChatTurnLifecycle,
+  type NativeChatTurnPlace,
+  type NativeChatTurnRowKind
+} from '../../../../../shared/native-chat-turn-layout'
 import { translate } from '@/i18n/i18n'
 import { NativeChatRewindAction } from '../../native-chat/NativeChatRewindAction'
 import { AgentsCard } from '../cards/AgentsCard'
 import { ChangesCard } from '../cards/ChangesCard'
 import { FileChange } from '../cards/FileChange'
 import { TestResults } from '../cards/TestResults'
-import type { ChatBlock, ChatTurn } from '../chat-turns'
+import type { ChatBlock, ChatTurn, ChatTurnEnd } from '../chat-turns'
 import { Activity } from './Activity'
 import { AskRow } from './AskRow'
 import { useChatTurnEnv } from './chat-turn-env'
-import { formatDuration } from './elapsed'
 import { ErrorRow } from './ErrorRow'
 import { ForkRow } from './ForkRow'
-import { InterruptedRow } from './InterruptedRow'
 import { ModeMarkerRow } from './ModeMarkerRow'
 import { PlanChip } from './PlanChip'
 import { Prose } from './Prose'
+import { ReasoningRow } from './ReasoningRow'
+import { TurnBlockFrame } from './TurnBlockFrame'
+import { TurnFooter } from './TurnFooter'
+import { TurnStub } from './TurnStub'
 import { VisualBlock } from './VisualBlock'
 
 const timeOf = (at: number): string =>
@@ -73,17 +83,33 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
 
 function BlockView({
   block,
+  place,
   turnEnded
 }: {
   block: ChatBlock
+  place: NativeChatTurnPlace
   turnEnded: boolean
 }): React.JSX.Element | null {
   const { roster, watchAgentsCard } = useChatTurnEnv()
   switch (block.type) {
     case 'prose':
-      return <Prose text={block.text} streaming={block.streaming} />
+      return (
+        <Prose
+          text={block.text}
+          streaming={block.streaming}
+          tone={place === 'rail' ? 'rail' : 'answer'}
+        />
+      )
+    case 'reasoning':
+      return (
+        <ReasoningRow
+          text={block.text}
+          streaming={block.streaming}
+          {...(block.durationMs === undefined ? {} : { durationMs: block.durationMs })}
+        />
+      )
     case 'activity':
-      return <Activity calls={block.calls} turnEnded={turnEnded} />
+      return <Activity calls={block.calls} turnEnded={turnEnded} inRail={place === 'rail'} />
     case 'file-change':
       return <FileChange item={block.item} />
     case 'test-result':
@@ -120,6 +146,7 @@ function BlockView({
 function blockKey(block: ChatBlock, index: number): string {
   switch (block.type) {
     case 'prose':
+    case 'reasoning':
       return block.itemId
     case 'activity':
       return `activity-${block.calls[0]?.itemId ?? index}`
@@ -139,10 +166,111 @@ function blockKey(block: ChatBlock, index: number): string {
   }
 }
 
-/** One turn: a separator, the owner's message, then the agent's blocks in order, ending with how the turn stopped. */
-export function Turn({ turn, index }: { turn: ChatTurn; index: number }): React.JSX.Element {
+const VERDICT_OF_END: Record<ChatTurnEnd['state'], AgentTurnOutcome> = {
+  done: 'success',
+  stopped: 'cancellation',
+  failed: 'failure',
+  interrupted: 'interruption'
+}
+
+function rowKindOf(block: ChatBlock): { kind: NativeChatTurnRowKind; durationMs?: number } {
+  switch (block.type) {
+    case 'prose':
+      return { kind: 'prose' }
+    case 'reasoning':
+      return block.durationMs === undefined
+        ? { kind: 'reasoning' }
+        : { kind: 'reasoning', durationMs: block.durationMs }
+    case 'activity':
+      return { kind: 'work' }
+    case 'ask':
+      return { kind: block.item.body.resolution.state === 'pending' ? 'pending-ask' : 'card' }
+    case 'plan':
+      return { kind: block.item.body.status === 'waiting' ? 'pending-ask' : 'card' }
+    case 'changes':
+    case 'error':
+    case 'file-change':
+    case 'fork':
+    case 'mode':
+    case 'status':
+    case 'test-result':
+    case 'visual':
+    case 'agents':
+      return { kind: 'card' }
+  }
+}
+
+/**
+ * One turn: a separator, the owner's message, then the agent's blocks in order and a footer for
+ * how it ended. Interim work sits on a rail and folds into a stub once the turn has an answer and
+ * is no longer the latest; the answer and cards stay in view.
+ */
+export function Turn({
+  turn,
+  index,
+  isLatest,
+  isWorking,
+  expanded,
+  onToggle
+}: {
+  turn: ChatTurn
+  index: number
+  isLatest: boolean
+  isWorking: boolean
+  expanded: boolean
+  onToggle: (turnKey: string) => void
+}): React.JSX.Element {
   const end = turn.end
-  const duration = end?.durationMs === undefined ? '' : formatDuration(end.durationMs)
+  const layout = nativeChatTurnLayout({
+    rows: turn.blocks.map(rowKindOf),
+    lifecycle: nativeChatTurnLifecycle({
+      record:
+        end !== null
+          ? { state: 'settled', verdict: VERDICT_OF_END[end.state] }
+          : turn.recordRunning
+            ? { state: 'running' }
+            : null,
+      isLatest,
+      sessionWorking: isWorking
+    })
+  })
+  const folded = nativeChatTurnFolded({ layout, isLatest, expanded })
+  const stubbed = layout.foldable && !isLatest
+  const firstRailIndex = layout.places.indexOf('rail')
+
+  const answerMarkdown = turn.blocks
+    .flatMap((block, blockIndex) =>
+      block.type === 'prose' && layout.places[blockIndex] === 'answer' ? [block.text] : []
+    )
+    .join('\n\n')
+  const copyOffered =
+    answerMarkdown !== '' &&
+    (layout.ending === 'answer' || layout.ending === 'stopped' || layout.ending === 'interrupted')
+
+  const frames = turn.blocks.flatMap((block, blockIndex) => {
+    const place = layout.places[blockIndex] ?? 'card'
+    const frame = (
+      <TurnBlockFrame
+        key={blockKey(block, blockIndex)}
+        place={place}
+        hidden={folded && place === 'rail'}
+      >
+        <BlockView block={block} place={place} turnEnded={end !== null} />
+      </TurnBlockFrame>
+    )
+    return stubbed && blockIndex === firstRailIndex
+      ? [
+          <TurnStub
+            key="turn-stub"
+            stub={layout.stub}
+            expanded={!folded}
+            onToggle={() => onToggle(turn.key)}
+          />,
+          frame
+        ]
+      : [frame]
+  })
+
   return (
     <section
       className="flex min-w-0 flex-col gap-2"
@@ -165,30 +293,13 @@ export function Turn({ turn, index }: { turn: ChatTurn; index: number }): React.
         <span className="h-px flex-1 bg-border" />
       </div>
       <UserMessage turn={turn} />
-      {turn.blocks.map((block, blockIndex) => (
-        <BlockView key={blockKey(block, blockIndex)} block={block} turnEnded={end !== null} />
-      ))}
-      {end?.state === 'stopped' && (
-        <div className="text-xs text-chat-foreground-faint">
-          {duration
-            ? translate('components.chat.turn.stoppedAfter', 'Stopped after {{duration}}', {
-                duration
-              })
-            : translate('components.chat.turn.stopped', 'Stopped')}
-        </div>
-      )}
-      {end?.state === 'failed' && (
-        <div className="text-xs text-destructive">
-          {duration
-            ? translate('components.chat.turn.failedAfter', 'Turn failed after {{duration}}', {
-                duration
-              })
-            : translate('components.chat.turn.failed', 'Turn failed')}
-        </div>
-      )}
-      {end?.state === 'interrupted' && (
-        <InterruptedRow {...(end.durationMs === undefined ? {} : { durationMs: end.durationMs })} />
-      )}
+      {frames.length > 0 && <div className="-my-1 flex min-w-0 flex-col">{frames}</div>}
+      <TurnFooter
+        ending={layout.ending}
+        startedAt={turn.startedAt}
+        durationMs={end?.durationMs}
+        copyText={copyOffered ? answerMarkdown : null}
+      />
     </section>
   )
 }

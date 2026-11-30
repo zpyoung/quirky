@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { ChevronRight } from 'lucide-react-native'
+import { useEffect, useState, type ReactNode } from 'react'
+import { StyleSheet, Text, View } from 'react-native'
 import {
-  formatNativeChatTurnStatusLabel,
+  describeNativeChatTurnFooter,
+  type NativeChatTurnEnding
+} from '../../../src/shared/native-chat-turn-layout'
+import {
   NATIVE_CHAT_TURN_STATUS_COPY,
   nativeChatElapsedSeconds
 } from '../../../src/shared/native-chat-turn-status'
-import type { AgentTurnOutcome } from '../../../src/shared/agent-turn-outcome'
 import { colors, spacing, typography } from '../theme/mobile-theme'
 
 /** Seconds tick only while a turn is actually counting, so a settled transcript
@@ -26,76 +27,68 @@ function useElapsedSeconds(startedAt: number | null, counting: boolean): number 
   return counting ? nativeChatElapsedSeconds(startedAt, mountedAt, now) : 0
 }
 
-/** The turn bar under the user's message: "Working for 12s" while the turn runs,
- *  settling in place to a tappable "Worked for 3m 4s" ("Interrupted after" for a Stop,
- *  "Failed after" for a fault) that discloses the turn's tool activity. Desktop parity:
- *  `NativeChatWorkingStatus`. */
+/** The line that closes a turn: "Working · 12s" while it runs, then how it ended, with Copy where
+ *  the turn has an answer to take. Not a toggle; the stub above the rail owns the fold. Desktop
+ *  parity: `TurnFooter`. */
 export function MobileNativeChatTurnStatus({
   startedAt,
   workedSeconds,
-  verdict,
-  expanded = false,
-  onToggleExpanded
+  ending,
+  copy
 }: {
   startedAt: number | null
+  /** The recorded duration of a settled turn; null when the host recorded none. */
   workedSeconds?: number | null
-  /** How a settled turn ended; it picks the settled label. */
-  verdict?: AgentTurnOutcome
-  expanded?: boolean
-  onToggleExpanded?: () => void
+  ending: NativeChatTurnEnding
+  /** The control that copies the answer; the caller supplies it so this footer stays clipboard-free. */
+  copy?: ReactNode
 }): React.JSX.Element {
-  const settled = workedSeconds != null
-  const elapsedSeconds = useElapsedSeconds(startedAt, !settled)
-  const label = formatNativeChatTurnStatusLabel({ workedSeconds, elapsedSeconds, verdict })
-
-  if (settled && onToggleExpanded) {
-    return (
-      <Pressable
-        style={({ pressed }) => [styles.row, styles.bar, pressed && styles.pressed]}
-        onPress={onToggleExpanded}
-        hitSlop={6}
-        accessibilityRole="button"
-        accessibilityState={{ expanded }}
-        accessibilityLabel={NATIVE_CHAT_TURN_STATUS_COPY.toggleDetails}
-      >
-        <Text style={styles.label}>{label}</Text>
-        <View style={expanded ? styles.caretOpen : undefined}>
-          <ChevronRight size={14} color={colors.textMuted} strokeWidth={2} />
-        </View>
-      </Pressable>
-    )
-  }
-
+  const counting = ending === 'running' || ending === 'waiting'
+  const elapsedSeconds = useElapsedSeconds(startedAt, counting)
+  const { key, duration, tone } = describeNativeChatTurnFooter({
+    ending,
+    seconds: counting ? elapsedSeconds : (workedSeconds ?? null)
+  })
+  const label = NATIVE_CHAT_TURN_STATUS_COPY[key].replaceAll('{{value0}}', duration ?? '')
   return (
-    <View style={[styles.row, styles.bar]}>
-      <Text style={styles.label} numberOfLines={1}>
-        {label}
-      </Text>
+    <View style={styles.gutter}>
+      <View style={styles.row}>
+        <Text
+          style={[
+            styles.label,
+            tone === 'live' && styles.live,
+            tone === 'failure' && styles.failure
+          ]}
+          numberOfLines={1}
+        >
+          {label}
+        </Text>
+        {copy}
+      </View>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
+  gutter: {
+    paddingHorizontal: spacing.lg
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
+    gap: spacing.md,
     minHeight: 28,
-    paddingHorizontal: spacing.md
-  },
-  bar: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle
-  },
-  pressed: {
-    opacity: 0.6
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderSubtle
   },
   label: {
     color: colors.textMuted,
-    fontSize: typography.bodySize,
-    flexShrink: 1
+    fontSize: typography.metaSize
   },
-  caretOpen: {
-    transform: [{ rotate: '90deg' }]
+  live: {
+    color: colors.statusAmber
+  },
+  failure: {
+    color: colors.statusRed
   }
 })

@@ -18,6 +18,8 @@ export type ChatTurnEnv = {
   answerableAskIds: ReadonlySet<string>
   respond: (item: StructuredPromptItem, response: AgentSessionPromptResponse) => Promise<unknown>
   cancelAsk: (item: StructuredPromptItem) => void
+  /** Stops the running turn; absent where the chat cannot stop it, which hides the footer's Stop. */
+  stopTurn?: () => void
   markdown: { assets: ChatMarkdownAssets | undefined; onOpenLink: (href: string) => void }
   onOpenPlan: ((version: number) => void) | undefined
   onOpenVisual: ((viewId: string) => void) | undefined
