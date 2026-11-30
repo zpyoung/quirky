@@ -7,6 +7,10 @@ import {
   NATIVE_CHAT_INTERRUPTED_STATUS_TEXT,
   type NativeChatMessage
 } from '../../../src/shared/native-chat-types'
+import type {
+  NativeChatTurnEnding,
+  NativeChatTurnPlace
+} from '../../../src/shared/native-chat-turn-layout'
 import { AGENT_SESSION_HOST_STATUS_COPY } from '../../../src/shared/agent-session-host-status-rows'
 import {
   agentSessionFailureFact,
@@ -110,6 +114,9 @@ describe('MobileNativeChatMessage', () => {
         thinking: boolean
         workedSeconds: number | null
       } | null
+      place?: NativeChatTurnPlace
+      turnEnding?: NativeChatTurnEnding
+      turnCopyText?: string
       onToggleTurn?: () => void
       reasoningIsLive?: boolean
       unsentNotice?: string
@@ -669,12 +676,46 @@ describe('MobileNativeChatMessage', () => {
       expect(textIn(tree.root)).toContain('Read 1 file')
     })
 
-    it('renders the settled turn status row under a user message', () => {
+    it("closes a settled turn with its footer on the turn's last row", () => {
+      const tree = render(userMessage([{ type: 'text', text: 'go' }]), {
+        structuredActivityUi: true,
+        turnStatus: { startedAt: Date.now() - 3_000, thinking: false, workedSeconds: 3 },
+        turnEnding: 'answer'
+      })
+      expect(textIn(tree.root)).toContain('Worked for 3s')
+    })
+
+    it('offers Copy on the footer only when the turn hands it the answer', () => {
+      const turnStatus = { startedAt: Date.now() - 3_000, thinking: false, workedSeconds: 3 }
+      const bare = render(userMessage([{ type: 'text', text: 'go' }]), {
+        turnStatus,
+        turnEnding: 'answer'
+      })
+      expect(textIn(bare.root)).not.toContain('Copy')
+      act(() => bare.unmount())
+      const withAnswer = render(userMessage([{ type: 'text', text: 'go' }]), {
+        turnStatus,
+        turnEnding: 'answer',
+        turnCopyText: 'the answer'
+      })
+      expect(textIn(withAnswer.root)).toContain('Copy')
+    })
+
+    it('sets rail prose in the quiet tone and answer prose in the default one', () => {
+      const prose = toolMessage([{ type: 'text', text: 'Checking the config.' }])
+      const toneOf = (place: NativeChatTurnPlace): unknown =>
+        render(prose, { place }).root.findAll((node) => String(node.type) === 'MobileMarkdown')[0]
+          ?.props.tone
+      expect(toneOf('rail')).toBe('rail')
+      expect(toneOf('answer')).toBeUndefined()
+    })
+
+    it('draws no footer on a row that does not close its turn', () => {
       const tree = render(userMessage([{ type: 'text', text: 'go' }]), {
         structuredActivityUi: true,
         turnStatus: { startedAt: Date.now() - 3_000, thinking: false, workedSeconds: 3 }
       })
-      expect(textIn(tree.root)).toContain('Worked for 3s')
+      expect(textIn(tree.root)).toEqual([])
     })
 
     it('does not render a turn status row without one', () => {
@@ -738,15 +779,16 @@ describe('MobileNativeChatMessage', () => {
       expect(render(reasoning({ blocks: [{ type: 'text', text: ' \n ' }] })).toJSON()).toBeNull()
     })
 
-    // The turn's bar is not the block's: hiding the block must not hide the bar it sits on.
-    it("still draws its turn's bar while the live line discloses it", () => {
+    // The footer is not the block's: hiding the block must not hide the footer closing its turn.
+    it("still draws its turn's footer while the live line discloses it", () => {
       const tree = render(reasoning({ state: 'running' }), {
         activeTurnIsWorking: true,
         reasoningIsLive: true,
-        turnStatus: { startedAt: 1_000, thinking: true, workedSeconds: null }
+        turnStatus: { startedAt: 1_000, thinking: true, workedSeconds: null },
+        turnEnding: 'running'
       })
       expect(tree.root.findAll((node) => String(node.type) === 'Pressable')).toHaveLength(0)
-      expect(textIn(tree.root).some((text) => text.startsWith('Working for'))).toBe(true)
+      expect(textIn(tree.root).some((text) => text.startsWith('Working · '))).toBe(true)
     })
 
     // Only the block the line discloses hides: a subagent's or a stale open block draws, unended.
