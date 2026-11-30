@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest'
+import {
+  brainstormToolDecision,
+  type BrainstormToolInput,
+  type BrainstormToolVerdict
+} from './brainstorm-read-only-policy'
+
+const scratchDir = '/Users/o/Library/chat-scratch/abc'
+const sessionFolder = '/work/repo/.quirky/brainstorms/inbox'
+
+function decide(input: Partial<BrainstormToolInput> & Pick<BrainstormToolInput, 'tool'>) {
+  return brainstormToolDecision({ scratchDir, sessionFolder, ...input })
+}
+
+describe('brainstormToolDecision', () => {
+  describe('edit and write', () => {
+    it.each([
+      ['edit', `${scratchDir}/step.json`, 'allow'],
+      ['write', `${scratchDir}/nested/mock.html`, 'allow'],
+      ['write', scratchDir, 'allow'],
+      ['edit', '/work/repo/src/app.ts', 'deny'],
+      ['write', `${sessionFolder}/session.json`, 'deny'],
+      ['edit', `${scratchDir}-other/step.json`, 'deny'],
+      ['write', `${scratchDir}/../elsewhere/x.json`, 'deny'],
+      ['edit', 'step.json', 'deny'],
+      ['write', undefined, 'deny']
+    ] as const)('%s of %s is %s', (tool, path, verdict) => {
+      expect(decide({ tool, ...(path === undefined ? {} : { path }) })).toBe(verdict)
+    })
+  })
+
+  describe('bash', () => {
+    const ALLOWED = [
+      'cat src/a.ts',
+      'ls -la',
+      'find . -name "*.ts"',
+      'grep -rn foo src',
+      'rg foo',
+      'head -n 5 README.md',
+      'tail -f log',
+      'wc -l a.ts',
+      'sed -n 1,20p a.ts',
+      'git log --oneline',
+      'git show HEAD',
+      'git diff main',
+      'git status',
+      'git blame a.ts',
+      'git ls-files',
+      'git rev-parse HEAD',
+      'pwd',
+      'which node',
+      'date',
+      'echo hello',
+      'quirky brainstorm step --file x.json',
+      'quirky skills list',
+      'quirky view open',
+      'cat a.ts | grep foo | wc -l',
+      'git status && git diff'
+    ]
+    const ASKED = [
+      'npm test',
+      'rm -rf build',
+      'git commit -m x',
+      'git push',
+      'quirky ask "ok?"',
+      'sed -i s/a/b/ a.ts',
+      'sed s/a/b/ a.ts',
+      "sed -n 'w out.txt' a.ts",
+      'find . -delete',
+      'find . -name x -exec rm {} ;',
+      'echo hi > out.txt',
+      'echo hi >> out.txt',
+      'cat a.ts 2>&1',
+      'cat a.ts | tee out.txt',
+      'ls; rm -rf x',
+      'ls && rm x',
+      'cat $(ls)',
+      'cat `ls`',
+      'ls &',
+      'rg --pre ./hook foo',
+      'git diff --output=patch.diff',
+      'FOO=1 ls',
+      '/bin/cat a.ts',
+      ''
+    ]
+
+    it.each(ALLOWED)('allows %s', (command) => {
+      expect(decide({ tool: 'bash', command })).toBe('allow')
+    })
+
+    it.each(ASKED)('asks about %j', (command) => {
+      expect(decide({ tool: 'bash', command })).toBe('ask')
+    })
+
+    it('asks when there is no command', () => {
+      expect(decide({ tool: 'bash' })).toBe('ask')
+    })
+  })
+
+  it('asks about any other tool', () => {
+    const verdict: BrainstormToolVerdict = decide({ tool: 'other' })
+    expect(verdict).toBe('ask')
+  })
+})

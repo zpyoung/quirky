@@ -3,6 +3,7 @@ import { AGENT_STATUS_MAX_FIELD_LENGTH } from './agent-status-field-normalizatio
 import { agentSessionFailureWords } from './agent-session-failure-words'
 import type { AgentJournalRenderItem, AgentJournalSubmission } from './agent-session-journal-types'
 import { AgentJournalRenderItemSchema } from './agent-session-journal-schemas'
+import type { BrainstormStep } from './agent-session-brainstorm/brainstorm-steps'
 import { parsePaneKey } from './stable-pane-id'
 import {
   activeStructuredAgentSessionTurnId,
@@ -184,6 +185,71 @@ describe('structured agent session status projection', () => {
     expect(projectStructuredAgentSessionStatus([running, prompt])).toBe('attention')
     expect(activeStructuredAgentSessionTurnId([running, completed])).toBeNull()
     expect(projectStructuredAgentSessionStatus([running, completed])).toBe('idle')
+  })
+
+  describe('brainstorm steps', () => {
+    const questionsStep: BrainstormStep = {
+      v: 1,
+      kind: 'questions',
+      stage: 'questions',
+      title: 'Scope',
+      questions: []
+    }
+    const doneStep: BrainstormStep = {
+      v: 1,
+      kind: 'done',
+      stage: 'hand-off',
+      title: 'Done',
+      message_md: 'Finished'
+    }
+    function brainstormStep(
+      itemId: string,
+      state: 'open' | 'answered' | 'superseded',
+      step: BrainstormStep = questionsStep
+    ) {
+      return item(itemId, 2, {
+        kind: 'brainstorm-step',
+        brainstormId: 'b-1',
+        stepId: '0001',
+        step,
+        state
+      })
+    }
+    const turnEnded = item('ended', 1, {
+      kind: 'status',
+      text: 'Done',
+      turnLifecycle: { turnId: 'turn-1', state: 'completed' }
+    })
+    const endedGeneration = { isCurrentItem: () => false, owesSend: () => false }
+
+    it('holds the session in attention while a step is open, even once the turn has ended', () => {
+      const state = projectStructuredAgentSessionStatusState([
+        turnEnded,
+        brainstormStep('step-open', 'open')
+      ])
+      expect(state.summary.status).toBe('attention')
+      expect(state.pendingPromptIds).toEqual(['step-open'])
+    })
+
+    it('keeps an open step current when the host scope calls its generation ended', () => {
+      const state = projectStructuredAgentSessionStatusState(
+        [turnEnded, brainstormStep('step-open', 'open')],
+        [],
+        null,
+        endedGeneration
+      )
+      expect(state.pendingPromptIds).toEqual(['step-open'])
+    })
+
+    it.each([
+      ['an answered step', brainstormStep('s', 'answered')],
+      ['a superseded step', brainstormStep('s', 'superseded')],
+      ['the done step', brainstormStep('s', 'open', doneStep)]
+    ])('does not wait on %s', (_name, step) => {
+      const state = projectStructuredAgentSessionStatusState([turnEnded, step])
+      expect(state.summary.status).toBe('idle')
+      expect(state.pendingPromptIds).toEqual([])
+    })
   })
 
   it('summarizes status with the newest user prompt, and null before any request', () => {
