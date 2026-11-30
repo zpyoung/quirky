@@ -371,6 +371,42 @@ describe('MobileNativeChatSessionOptionPickers', () => {
     expect(rowByText('Full access').props.accessibilityState?.disabled).toBe(false)
   })
 
+  it('locks the mode rows and captions why when the permission is not settable', async () => {
+    mount([
+      {
+        ...PERMISSION_DESCRIPTOR,
+        settable: false,
+        disabledReason: 'set-when-session-starts' as const
+      }
+    ])
+    await act(async () => pill('Mode,').props.onPress())
+    expect(rowByText('Full access').props.accessibilityState?.disabled).toBe(true)
+    expect(drawerTexts()).toContain('Set when the session starts')
+    await act(async () => rowByText('Full access').props.onPress())
+    expect(setOption).not.toHaveBeenCalled()
+  })
+
+  it('captions an unconfirmed mode under the rows', async () => {
+    mount([{ ...PERMISSION_DESCRIPTOR, valueSource: 'dispatched', transport: 'catalog' }])
+    await act(async () => pill('Mode,').props.onPress())
+    expect(drawerTexts()).toContain('Sent, not confirmed')
+  })
+
+  it('opens the settings drawer for an effort without a model', async () => {
+    mount([EFFORT_DESCRIPTOR])
+    expect(pill('Model,').props.accessibilityLabel).toBe('Model, High')
+    await act(async () => pill('Model,').props.onPress())
+    await act(async () => pill('Low').props.onPress())
+    expect(setOption).toHaveBeenCalledWith('effort', 'low')
+  })
+
+  it('shows a Settings pill for extras without a model or effort', async () => {
+    mount([FAST_MODE_DESCRIPTOR])
+    expect(pill('Model,').props.accessibilityLabel).toBe('Model, Settings')
+    await act(async () => pill('Model,').props.onPress())
+    expect(renderer!.root.findByType('BottomDrawer').props.visible).toBe(true)
+  })
+
   it('keeps the permission mode out of the model drawer', async () => {
     mount([MODEL_DESCRIPTOR, PERMISSION_DESCRIPTOR])
     await act(async () => pill('Model,').props.onPress())
@@ -474,6 +510,37 @@ describe('MobileNativeChatSessionOptionPickers', () => {
         renderer!.root.findByProps({ accessibilityLabel: 'Close picker' }).props.onPress()
       )
       await act(async () => pill('Model,').props.onPress())
+      expect(noticeTexts()).toEqual([])
+    })
+
+    it('still writes the carried effort when the drawer closes before the model reports', async () => {
+      let reportModel: () => void = () => {}
+      setOption.mockImplementation(async (id) => {
+        if (id === 'model') {
+          reportModel = () =>
+            pushSnapshot(afterModelSwitch(effortDescriptor('medium', HAIKU_LEVELS)))
+        }
+        return true
+      })
+      mount(OPUS_AT_MAX)
+      await act(async () => pill('Model,').props.onPress())
+      await act(async () => rowByText('Haiku 5.5').props.onPress())
+      await act(async () =>
+        renderer!.root.findByProps({ accessibilityLabel: 'Close picker' }).props.onPress()
+      )
+      await act(async () => reportModel())
+      expect(setOption.mock.calls).toEqual([
+        ['model', 'haiku'],
+        ['effort', 'high']
+      ])
+    })
+
+    it('clears the notice when the current effort is re-picked', async () => {
+      await switchToHaiku(effortDescriptor('high', HAIKU_LEVELS, 'dispatched'))
+      expect(noticeTexts()).toHaveLength(1)
+      setOption.mockClear()
+      await act(async () => pill('High').props.onPress())
+      expect(setOption).not.toHaveBeenCalled()
       expect(noticeTexts()).toEqual([])
     })
 

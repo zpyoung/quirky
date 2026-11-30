@@ -76,6 +76,7 @@ export function MobileNativeChatSessionOptionPickers({
   const { snapshot, pendingId } = controller
   const [moreOpen, setMoreOpen] = useState(false)
   const [carry, setCarry] = useState<EffortCarryState | null>(null)
+  const [noticeDismissed, setNoticeDismissed] = useState(false)
   const model = snapshot.find((descriptor) => descriptor.category === 'model')
   const permission = snapshot.find(
     (descriptor) => descriptor.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID
@@ -107,11 +108,13 @@ export function MobileNativeChatSessionOptionPickers({
     permission?.kind.type === 'select' &&
     permission.kind.choices.some((choice) => choice.value === PICKER_PLAN_MODE_VALUE)
   const modeRows = pickerModeRows(snapshot, planModeAvailable)
-  if (!model && modeRows.length === 0) {
+  const modelLabel = modelChipLabel(snapshot)
+  if (modelLabel === null && modeRows.length === 0) {
     return null
   }
   const modeChip = modeChipLabel(snapshot)
-  const modelLabel = model ? (modelChipLabel(snapshot) ?? 'Model') : null
+  const modelPageId =
+    model?.id ?? snapshot.find((descriptor) => descriptor.id !== permission?.id)?.id
   const requested = snapshot.find((descriptor) => descriptor.id === presentation?.page)
   const drawer =
     requested === undefined
@@ -120,7 +123,7 @@ export function MobileNativeChatSessionOptionPickers({
         ? modeRows.length > 0
           ? 'mode'
           : null
-        : model
+        : modelLabel !== null
           ? 'model'
           : null
   const busy = pendingId !== null || sendInFlight
@@ -129,16 +132,25 @@ export function MobileNativeChatSessionOptionPickers({
   // Hidden while a carried write is still due and unsent, so the stale effort never flashes.
   const carryWriteDue = carry ? carryEffort(carry.prior, snapshot).write !== null : false
   const notice =
-    carry && pendingId === null && (!carryWriteDue || writtenForModelRef.current === carry.model)
+    carry &&
+    !noticeDismissed &&
+    pendingId === null &&
+    (!carryWriteDue || writtenForModelRef.current === carry.model)
       ? effortCarryNotice(carry, snapshot)
       : null
 
+  const modeCaption = permission ? settingCaption(permission) : null
+  const modeLocked = busy || permission?.settable === false
+
   const closePicker = (): void => {
-    setCarry(null)
+    setNoticeDismissed(true)
     setMoreOpen(false)
     onNavigate(null)
   }
   const applyOption = (descriptor: SessionOptionDescriptor, value: SessionOptionValue): void => {
+    if (descriptor.id === 'effort') {
+      setCarry(null)
+    }
     // Re-picking the tracked value is a no-op — never re-dispatch it.
     if (
       descriptor.valueSource !== 'unknown' &&
@@ -147,12 +159,10 @@ export function MobileNativeChatSessionOptionPickers({
     ) {
       return
     }
-    if (descriptor.id === 'effort') {
-      setCarry(null)
-    }
     const prior = currentEffortChoice(snapshot)
     if (descriptor.id === 'model' && typeof value === 'string' && prior) {
       writtenForModelRef.current = null
+      setNoticeDismissed(false)
       setCarry({ prior, model: value })
     }
     void controller.setOption(descriptor.id, value).then((applied) => {
@@ -162,7 +172,7 @@ export function MobileNativeChatSessionOptionPickers({
     })
   }
   const applyMode = (value: string): void => {
-    if (!permission || permission.kind.type !== 'select') {
+    if (!permission || permission.kind.type !== 'select' || !permission.settable) {
       return
     }
     if (permission.valueSource !== 'unknown' && permission.kind.currentValue === value) {
@@ -186,13 +196,13 @@ export function MobileNativeChatSessionOptionPickers({
 
   return (
     <View style={styles.pillSlot}>
-      {model && modelLabel ? (
+      {modelPageId && modelLabel ? (
         <ComposerPill
           label={modelLabel}
           accessibleName={`Model, ${modelLabel}`}
           disabled={busy}
           onPress={() => {
-            onDrawerOpen(model.id)
+            onDrawerOpen(modelPageId)
             Keyboard.dismiss()
           }}
         />
@@ -214,7 +224,7 @@ export function MobileNativeChatSessionOptionPickers({
         visible={drawer !== null}
         onClose={closePicker}
         onAfterClose={() => {
-          setCarry(null)
+          setNoticeDismissed(true)
           setMoreOpen(false)
           onDrawerAfterClose?.()
         }}
@@ -239,9 +249,12 @@ export function MobileNativeChatSessionOptionPickers({
               </View>
             </View>
             {drawer === 'mode' ? (
-              <View style={styles.group}>
-                <ModeRows rows={modeRows} disabled={busy} onPick={applyMode} />
-              </View>
+              <>
+                <View style={styles.group}>
+                  <ModeRows rows={modeRows} disabled={modeLocked} onPick={applyMode} />
+                </View>
+                {modeCaption ? <SessionOptionCaption>{modeCaption}</SessionOptionCaption> : null}
+              </>
             ) : (
               <ModelDrawerBody
                 snapshot={snapshot}
