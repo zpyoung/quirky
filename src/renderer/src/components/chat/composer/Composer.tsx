@@ -17,7 +17,8 @@ import { useImeEnterGestureOwnership } from '@/lib/ime-composition-keyboard-even
 import { cn } from '@/lib/utils'
 import {
   clearNativeChatComposerDraftIfUnchanged,
-  readNativeChatComposerDraft
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
 } from '@/components/native-chat/native-chat-composer-draft-store'
 import { AttachButton, SendButton, StopButton } from './controls'
 import { ComposerEditor } from './editor/ComposerEditor'
@@ -231,7 +232,9 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
       runPickerCommand(pickerCommand.command, pickerCommand.argument)
       setNotice(null)
       setTrigger(null)
-      clearNativeChatComposerDraftIfUnchanged(draftScopeKey, typed)
+      if (readNativeChatComposerDraft(draftScopeKey).text === typed.text) {
+        updateNativeChatComposerDraft(draftScopeKey, { text: '' }, 'immediate')
+      }
       return
     }
     const empty = value.trim() === '' && images.length === 0
