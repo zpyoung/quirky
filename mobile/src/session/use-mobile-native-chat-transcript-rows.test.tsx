@@ -78,10 +78,11 @@ describe('how the structured lane draws its rows, as desktop does', () => {
         createElement(Harness, { messages, enabled: true, isWorking: false, settledTurns })
       )
     })
-    const { disclosure } = renderer!.root.findByType(Result).props
+    // Each read takes the latest render's resolver: a toggle re-renders the hook.
+    const current = () => renderer!.root.findByType(Result).props.disclosure
     return {
-      disclosure,
-      read: () => messages.map((message, index) => disclosure.resolveRow(index, message))
+      disclosure: current(),
+      read: () => messages.map((message, index) => current().resolveRow(index, message))
     }
   }
 

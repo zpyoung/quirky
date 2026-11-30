@@ -231,7 +231,11 @@ function MobileNativeChatMessageImpl({
         startedAt={turnStatus?.startedAt ?? null}
         workedSeconds={turnStatus?.workedSeconds}
         ending={turnEnding}
-        copyText={turnCopyText}
+        copy={
+          turnCopyText ? (
+            <MobileSourceCopyButton text={turnCopyText} accessibilityLabel="Copy answer" />
+          ) : null
+        }
       />
     ) : null
   // A receipt outlives the fold, as on desktop: it is the record of what the reader answered.

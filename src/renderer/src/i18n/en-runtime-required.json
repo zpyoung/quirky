@@ -3125,6 +3125,34 @@
     }
   },
   "components": {
+    "chat": {
+      "turn": {
+        "failed": "Turn failed",
+        "failedAfter": "Turn failed after {{duration}}",
+        "footer": {
+          "copiedAnswer": "Copied",
+          "copyAnswer": "Copy",
+          "footerDone": "Done",
+          "footerFailed": "Failed after {{value0}}",
+          "footerFailedNoTime": "Turn failed",
+          "footerInterrupted": "Interrupted after {{value0}}",
+          "footerInterruptedNoTime": "Interrupted",
+          "footerNoReply": "Worked for {{value0}} · no reply",
+          "footerNoReplyNoTime": "No reply",
+          "footerStopped": "Stopped after {{value0}}",
+          "footerStoppedNoTime": "Stopped",
+          "footerWaiting": "Waiting for you · {{value0}}",
+          "footerWorked": "Worked for {{value0}}",
+          "footerWorking": "Working · {{value0}}",
+          "stop": "Stop"
+        },
+        "stopped": "Stopped",
+        "stoppedAfter": "Stopped after {{duration}}",
+        "stub": {
+          "summary": "{{summary}}"
+        }
+      }
+    },
     "native-chat": {
       "addSelectionToChat": "Add to chat",
       "agentMessage": {
@@ -3685,9 +3713,6 @@
         "showFull": "Show full message",
         "showLess": "Show less"
       },
-      "visualLoading": "Loading visualization",
-      "visualOpenInNewTab": "Open in new tab",
-      "visualUnavailable": "Visualization unavailable",
       "wrapLines": "Wrap lines",
       "writeNotice": {
         "agentRefused": "The agent turned this down.",
