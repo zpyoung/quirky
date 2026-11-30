@@ -42,11 +42,16 @@ vi.mock('lucide-react-native', () => ({
   ChevronDown: 'ChevronDown',
   ChevronLeft: 'ChevronLeft',
   ChevronRight: 'ChevronRight',
+  ChevronUp: 'ChevronUp',
+  ClipboardList: 'ClipboardList',
+  FilePenLine: 'FilePenLine',
   FileText: 'FileText',
+  Hand: 'Hand',
   Mic: 'Mic',
   Package: 'Package',
   Plus: 'Plus',
   ShieldAlert: 'ShieldAlert',
+  ShieldCheck: 'ShieldCheck',
   Square: 'Square',
   Terminal: 'Terminal',
   X: 'X'
@@ -192,7 +197,7 @@ describe('MobileNativeChatComposer', () => {
     })
     const modelPill = (): { props: { accessibilityState: { disabled: boolean } } } =>
       renderer!.root.find(
-        (node) => node.type === 'Pressable' && node.props.accessibilityLabel === 'Model, Model'
+        (node) => node.type === 'Pressable' && node.props.accessibilityLabel === 'Model, Settings'
       ) as { props: { accessibilityState: { disabled: boolean } } }
     expect(modelPill().props.accessibilityState).toMatchObject({ disabled: false })
     // Start the send but don't await it — it stays in flight on purpose.
@@ -432,7 +437,7 @@ describe('MobileNativeChatComposer', () => {
         id,
         label: id,
         category: id === 'model' ? ('model' as const) : ('thought_level' as const),
-        kind: { type: 'select' as const, choices: [] },
+        kind: { type: 'select' as const, choices: [{ value: `${id}-a`, label: `${id} A` }] },
         valueSource: 'unknown' as const,
         settable: true
       })),
@@ -461,7 +466,7 @@ describe('MobileNativeChatComposer', () => {
       act(async () => renderer!.root.findByProps({ accessibilityLabel: label }).props.onPress())
     expect(renderer!.root.findAllByType('BottomDrawer')).toHaveLength(0)
     await act(async () => field().props.onFocus())
-    await press('Model, Model')
+    await press('Model, Settings')
     await act(async () => field().props.onBlur())
     await press('Close picker')
     await act(async () => renderer!.root.findByType('BottomDrawer').props.onHidden())
