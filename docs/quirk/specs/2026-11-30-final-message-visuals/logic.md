@@ -245,6 +245,6 @@ Open questions from the inventory's gaps, which are mocked elements with no repo
 
 ## Status & amendments
 
-**Status:** Approved 2026-11-30. The three open questions under Screens carry to the tech spec.
+**Status:** Approved 2026-11-30. Tech spec authored ([tech.md](tech.md)): the work crosses `src/shared`, the desktop renderer and mobile. It settles the three open questions under Screens: per-block frames instead of a rail container, a new stub component, and a footer that hosts the interrupted notice.
 
 **Amendments:** none
