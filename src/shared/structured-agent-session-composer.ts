@@ -8,6 +8,7 @@ import {
   sessionSlashCommandSuggestions,
   type SlashCommandSuggestion
 } from './native-chat-slash-commands'
+import { matchPickerCommandArgument } from './native-chat-picker-rules'
 import type { AgentSessionConversationCommand } from './agent-session-conversation-command'
 import type { AgentSessionSlashCommand } from './agent-session-wire'
 
@@ -202,10 +203,16 @@ export async function dispatchStructuredAgentSessionComposerCommand(
       error: opened ? null : `Could not open the ${command.name} picker.`
     }
   }
-  const normalized = command.argument.toLowerCase()
-  const choice = descriptor.kind.choices.find(
-    (entry) => entry.value.toLowerCase() === normalized || entry.label.toLowerCase() === normalized
+  const match = matchPickerCommandArgument(
+    controller.snapshot,
+    command.name,
+    command.argument,
+    false
   )
+  const choice =
+    'value' in match
+      ? descriptor.kind.choices.find((entry) => entry.value === match.value)
+      : undefined
   if (!choice) {
     return {
       handled: true,
