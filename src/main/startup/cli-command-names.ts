@@ -8,6 +8,7 @@ export const CLI_COMMAND_NAMES = [
   'ask',
   'automations',
   'back',
+  'brainstorm',
   'browser',
   'capture',
   'chat',
