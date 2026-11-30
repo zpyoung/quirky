@@ -195,10 +195,10 @@ describe('MobileNativeChatComposer', () => {
     await act(async () => {
       renderer = create(draw('run the tests'))
     })
-    const modelPill = (): { props: { accessibilityState: { disabled: boolean } } } =>
+    const modelPill = () =>
       renderer!.root.find(
         (node) => node.type === 'Pressable' && node.props.accessibilityLabel === 'Model, Settings'
-      ) as { props: { accessibilityState: { disabled: boolean } } }
+      )
     expect(modelPill().props.accessibilityState).toMatchObject({ disabled: false })
     // Start the send but don't await it — it stays in flight on purpose.
     let pressed!: Promise<void>
