@@ -3,7 +3,27 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 import type { NativeChatSettledTurns } from '../../../src/shared/native-chat-turn-status'
+import { useMobileNativeChatTurnDisclosure } from './use-mobile-native-chat-turn-disclosure'
 import { Harness, Result, userMessage } from './use-mobile-native-chat-turn-disclosure.test-fixture'
+
+function PromptHarness({
+  messages,
+  isWorking = true,
+  promptPending = false
+}: {
+  messages: readonly NativeChatMessage[]
+  isWorking?: boolean
+  promptPending?: boolean
+}): React.JSX.Element {
+  const disclosure = useMobileNativeChatTurnDisclosure({
+    messages,
+    enabled: true,
+    isWorking,
+    promptPending,
+    scopeKey: 'host\0worktree\0tab-a'
+  })
+  return createElement(Result, { disclosure })
+}
 
 function toolRow(id: string): NativeChatMessage {
   return {
@@ -155,5 +175,21 @@ describe('how the structured lane draws its rows, as desktop does', () => {
     const resolved = read()
     expect(resolved.some((row) => row.foldedAway || row.turnKey !== undefined)).toBe(false)
     expect(resolved[work.length]?.turnEnding).toBe(ending)
+  })
+
+  it.each([
+    ['a prompt is pending', true, 'waiting'],
+    ['no prompt is pending', false, 'running']
+  ] as const)('ends the running latest turn as %s', (_name, promptPending, ending) => {
+    act(() => {
+      renderer = create(
+        createElement(PromptHarness, {
+          messages: [userMessage('u1'), toolRow('a1')],
+          promptPending
+        })
+      )
+    })
+    const { disclosure } = renderer!.root.findByType(Result).props
+    expect(disclosure.liveFooter?.ending).toBe(ending)
   })
 })

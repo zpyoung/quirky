@@ -164,6 +164,7 @@ function mobileNativeChatTurnPlans({
   completedByTurn,
   runningTurnKey,
   isWorking,
+  promptPending,
   expandedTurnKeys,
   liveReasoningId,
   workRuns
@@ -171,6 +172,7 @@ function mobileNativeChatTurnPlans({
   completedByTurn: Readonly<Record<string, NativeChatTurnStatus>>
   runningTurnKey: string | undefined
   isWorking: boolean
+  promptPending: boolean
   expandedTurnKeys: ReadonlySet<string>
   liveReasoningId: string | undefined
   workRuns: MobileNativeChatWorkRuns
@@ -241,8 +243,14 @@ function mobileNativeChatTurnPlans({
   for (const [turnKey, { entries, lastRow, joinedRuns }] of turns) {
     const isLatest = turnKey === latestTurnKey
     const status = completedByTurn[turnKey]
+    // The projection omits an open approval from the rows, so the pending prompt joins the running
+    // turn's layout as a row of its own; it sits past `entries`, which every loop below indexes.
+    const layoutRows =
+      promptPending && turnKey === runningTurnKey
+        ? [...entries, { kind: 'pending-ask' as const }]
+        : entries
     const layout = nativeChatTurnLayout({
-      rows: entries,
+      rows: layoutRows,
       lifecycle: nativeChatTurnLifecycle({
         record:
           turnKey === runningTurnKey
@@ -311,6 +319,7 @@ export function useMobileNativeChatTranscriptRows({
   completedByTurn,
   runningTurnKey,
   isWorking,
+  promptPending,
   expandedTurnKeys,
   liveReasoningId
 }: TranscriptRows & {
@@ -319,6 +328,8 @@ export function useMobileNativeChatTranscriptRows({
   /** The turn whose clock is counting, if any. */
   runningTurnKey: string | undefined
   isWorking: boolean
+  /** An approval, question or ask is open and waiting on the reader. */
+  promptPending: boolean
   expandedTurnKeys: ReadonlySet<string>
   liveReasoningId: string | undefined
 }): {
@@ -354,6 +365,7 @@ export function useMobileNativeChatTranscriptRows({
             completedByTurn,
             runningTurnKey,
             isWorking,
+            promptPending,
             expandedTurnKeys,
             liveReasoningId,
             workRuns
@@ -365,6 +377,7 @@ export function useMobileNativeChatTranscriptRows({
       expandedTurnKeys,
       isWorking,
       liveReasoningId,
+      promptPending,
       receipts,
       rows,
       runningTurnKey,

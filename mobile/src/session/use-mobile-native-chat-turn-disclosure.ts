@@ -117,6 +117,7 @@ export function useMobileNativeChatTurnDisclosure({
   activityText = null,
   stopping = false,
   lineYields = false,
+  promptPending = false,
   receipts,
   scopeKey
 }: {
@@ -136,6 +137,8 @@ export function useMobileNativeChatTurnDisclosure({
   stopping?: boolean
   /** A prompt the reader must answer replaces the live activity line. */
   lineYields?: boolean
+  /** An approval, question or ask is open: the running turn ends as waiting on the reader. */
+  promptPending?: boolean
   /** Resolved prompts by row; an approval's receipt does not move the agent past its run. */
   receipts?: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   /** Host/worktree/tab identity for timing and disclosure isolation. */
@@ -249,6 +252,7 @@ export function useMobileNativeChatTurnDisclosure({
     completedByTurn,
     runningTurnKey,
     isWorking,
+    promptPending,
     expandedTurnKeys: expandedTurnIds,
     liveReasoningId
   })

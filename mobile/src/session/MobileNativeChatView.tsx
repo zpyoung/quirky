@@ -284,6 +284,7 @@ export function MobileNativeChatView({
 
   // Per-turn status rows: one live indicator while the turn runs, then a settled
   // "Worked for N" row. The structured lane owns them; the bridge lane gets the live line only.
+  const promptPending = ask != null || permission != null || question != null
   const turns = useMobileNativeChatTurnDisclosure({
     messages: data,
     enabled: structuredActivityUi,
@@ -295,7 +296,8 @@ export function MobileNativeChatView({
     activityText: turnIndicator?.activityText ?? null,
     // The display status, decided once in the session hook.
     stopping: turnIndicator?.stopping === true,
-    lineYields: ask != null || permission != null || question != null,
+    lineYields: promptPending,
+    promptPending,
     receipts,
     scopeKey: sendSurfaceId
   })
