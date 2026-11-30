@@ -115,11 +115,13 @@ describe('ModeChip', () => {
   })
 
   it('stays out of the toolbar when the agent has no modes', () => {
+    // useSyncExternalStore needs a stable snapshot, or every read looks like a change
+    const empty: SessionOptionDescriptor[] = []
     const { container } = render(
       <ModeChip
         settings={{
           surface: {
-            getSnapshot: () => [],
+            getSnapshot: () => empty,
             setOption: vi.fn(),
             invokeAction: vi.fn(),
             subscribe: () => () => {}
