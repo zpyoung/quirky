@@ -17,15 +17,15 @@ A brainstorm is host state attached to one agent session. Back-links: [Conceptua
   - RPC params
 
   Desktop, CLI, host and phone all build against this one directory.
-- **Host model.** This is `src/main/native-chat/brainstorm/`, which runs on whichever process hosts the chat: the local main process, or the runtime on a `runtime:` host.
+- **Host model.** This is `src/main/native-chat/brainstorm/`. `StructuredAgentSessionBrainstorms` takes a `StructuredAgentTurnHost` (`send-agent-turn.ts`, the `Pick` of `send` and `waitForSendSettlement`), a `callerKey`, a `fence(sessionId)` getter and an `agentLaunch` port as constructor dependencies. It never imports the host class, so no import cycle forms. It, which runs on whichever process hosts the chat: the local main process, or the runtime on a `runtime:` host.
   - It owns the session folder `<worktreePath>/.quirky/brainstorms/<slug>/`.
   - It writes the two journal item kinds through `journal.appendItem`, revising in place by identity, the same way `StructuredAgentSessionVisuals` does (`src/main/native-chat/agent-session-wire/structured-agent-session-visuals.ts`).
   - It delivers owner actions to the agent as queued user turns through `sendAgentTurn` (`src/main/runtime/orchestration/send-agent-turn.ts:102`).
 - **Transport to clients.** Clients use the existing journal history and subscribe stream. No new subscribe method is needed, because every visible brainstorm change is a journal item revision.
   - Mock HTML and spec text are read on demand with dedicated read methods, mirroring `agentSession.readVisual`.
 - **Agent side.** The agent uses a new CLI group, `quirky brainstorm …`, which calls session-caller-only RPC methods. The agent writes its step JSON, mock HTML and spec markdown into `QUIRKY_CHAT_SCRATCH_DIR`, which lies outside the project and is writable in read-only mode, and passes the file path. The host validates the content and copies it into the session folder.
-- **Skill.** The process the agent follows is a second skill, `resources/native-chat-visuals/skills/quirky-brainstorm/SKILL.md`, in the existing private plugin. It is loaded with chat visuals by the same Claude, Codex and opencode paths.
-- **Gates.** Each agent has its own gate, keyed on the brainstorm's `readOnly` flag:
+- **Skill.** Claude loads every skill in the plugin dir, Codex's `skills/extraRoots/set` and opencode's `skills.paths` take the skills root, so a sibling skill directory loads with visuals; verify on each path. The process the agent follows is a second skill, `resources/native-chat-visuals/skills/quirky-brainstorm/SKILL.md`, in the existing private plugin. It is loaded with chat visuals by the same Claude, Codex and opencode paths.
+- **Gates** ([SC-15](logic.md#when-things-go-wrong)). Each agent has its own gate, keyed on the brainstorm's `readOnly` flag:
   - **Claude:** a `canUseTool` wrapper.
   - **opencode (ACP):** `onPermission`.
   - **Codex:** detection only. See the Amendment in logic.md.
@@ -79,14 +79,14 @@ Technologies in play: zod (shared schemas), the agent-session journal, runtime R
 - `src/shared/agent-session-journal-schemas.ts:285`: spread `BRAINSTORM_ITEM_ARMS` beside the v1 arms.
 - `src/shared/structured-agent-session-projection.ts`:
   - `v1ChatItemText` (~`:84-113`): add a text fallback for the brainstorm kinds, "Brainstorm: <title> — open on an updated app".
-  - `pendingStructuredAgentSessionPrompt` (`:262-269`) and the `pendingPromptIds` fill (`:376-379`): treat a `brainstorm-step` item with `state: 'open'` and a step kind other than `done` as pending, so status becomes `attention`.
+  - `pendingStructuredAgentSessionPrompt` (`:262-269`) and the `pendingPromptIds` fill (`:376-379`): treat a `brainstorm-step` item with `state: 'open'` and a step kind other than `done` as pending, so status becomes `attention`. An open `brainstorm-step` **bypasses `scope.isCurrentItem`** (`:268`; `structured-agent-session-current-work.ts:210-216`): it stays current while open across turn end, quit and restart (SC-4, SC-13). Apply the same bypass in every current-work consumer that filters prompts (`actionablePrompts` and siblings). The feed baselines silently on restore; that is acceptable because the agent only posts steps while running.
 - `src/main/native-chat/agent-session-wire/structured-agent-session-turn-completion-feed.ts:121-170`: emit the `prompt` attention edge when a brainstorm step opens. This is the edge desktop needs-you (`src/renderer/src/components/native-chat/structured-attention-dispatch.ts`) and phone push (`src/main/runtime/structured-agent-session-mobile-attention.ts`) already consume. Retire the push when the step is answered, as answered prompts do (`src/main/runtime/runtime-mobile-notification-controller.ts:190`).
 - `src/main/native-chat/agent-session-wire/structured-agent-session-host.ts:69,387-393`: construct `StructuredAgentSessionBrainstorms` and expose it the way `openView` is exposed.
 - `src/main/runtime/rpc/methods/structured-agent-session.ts:321`: spread the brainstorm methods.
 - `src/main/runtime/rpc/orchestration-session-caller.ts:74`: add the agent-side brainstorm methods to `SESSION_CALLER_ONLY_METHODS`.
 - `src/main/runtime/runtime-rpc/runtime-rpc-mobile-agent-session-methods.ts:2`: add the client-side brainstorm methods. Do not add the agent-side ones.
 - `src/shared/public-rpc/method-classification.ts`: the `agentSession.` prefix already classifies the methods as UNSTABLE. Mark `submit`, `confirmEdit` and `handOff` `destructive(...)`, following `respondToApproval` (~`:66`).
-- `src/main/native-chat/agent-session-wire/structured-agent-session-gate-classification.test-fixture.ts`: list each new `agentSession.brainstorm.*` method in exactly one table.
+- `src/main/runtime/rpc/methods/structured-agent-session-gate-classification.test-fixture.ts`: list each new `agentSession.brainstorm.*` method in exactly one table.
 - `src/shared/rpc-contract/rpc-params-catalog.generated.ts`: regenerate with `pnpm run generate:rpc-params-catalog`.
 - The capability lists: add `AGENT_SESSION_BRAINSTORM_CAPABILITY` to all four:
   - `src/shared/remote-runtime-client-capabilities.ts:33`
@@ -148,7 +148,7 @@ StructuredAgentSessionBrainstorms.ownerAction(sessionId, action: BrainstormOwner
   - A submit marks the step `answered` and stores the answer on the item.
   - Drafts never produce a turn.
 - **Turn-without-step reminder** ([SC-14](logic.md#when-things-go-wrong)):
-  - On the turn-completion edge, if a brainstorm is active, no step is open and the turn was not interrupted, the host queues one `brainstorm-reminder` event turn.
+  - On the turn-completion edge, if a brainstorm is active, no step is open and the turn item's lifecycle is not `interrupted` (`AgentJournalTurnItem`, `agent-session-journal-types.ts:261`), the host queues one `brainstorm-reminder` event turn.
   - A second consecutive such turn sets `state.stalled = true`, which renders "The agent didn't post a step" with Remind again. Remind again is the `remind` owner action.
   - Posting any step clears `stalled` and resets the counter.
 - **Pause** ([SC-12](logic.md#when-things-go-wrong)):
@@ -168,7 +168,7 @@ StructuredAgentSessionBrainstorms.ownerAction(sessionId, action: BrainstormOwner
 
 ### RPC methods — [Key decisions and why](logic.md#key-decisions-and-why)
 
-Every method is `agentSession.brainstorm.<name>`, has `permission: 'workspace'` and takes `{sessionId}` unless it is session-caller-only. Session-caller-only methods take the session from `ctx.orchestrationCaller.sessionId`, as `structured-agent-session-view.ts` does.
+Every method is `agentSession.brainstorm.<name>` and has `permission: 'workspace'`. Client-side methods take `{sessionId}`. Session-caller-only methods follow the view pattern exactly: params carry an `envelope` whose `sessionId` the CLI fills from `QUIRKY_AGENT_SESSION_ID`, and the handler compares it to the resolved caller (`structured-agent-session-view.ts:33-43,76`), refusing on mismatch.
 
 Agent side (session-caller-only, not phone-allowed):
 
@@ -212,7 +212,7 @@ The host sends every owner action to the agent as one user turn whose body is a 
 REGEX: `^<brainstorm-event kind="([a-z-]+)" brainstorm="([0-9a-f-]{36})">\n([\s\S]*)\n</brainstorm-event>$`
 
 - The inner text is JSON: `{kind, stepId?, payload}`.
-- The turn's `from` is `{kind: 'quirky', label: 'Brainstorm'}`. The chat shows these turns as a compact "Brainstorm: answered step 0004" row, never the raw envelope.
+- The turn carries no `from` (`AgentMessageSource` has no host arm, and adding one is a mixed-version change). The renderer recognises the turn by `parseBrainstormEventTurn(text) !== null` and shows a compact "Brainstorm: answered step 0004" row, never the raw envelope. The phone does the same.
 - Kinds:
   - `brainstorm-start`
   - `submit`
@@ -233,7 +233,7 @@ brainstormToolDecision({ tool: 'edit' | 'write' | 'bash' | 'other', path?: strin
 ```
 
 - **`edit` and `write`:** allowed only when `path` is inside `scratchDir`. Otherwise `deny`, with the reason "Brainstorm is read-only until hand-off".
-- **`bash`:**
+- **`bash`** (`$(…)`, backticks, `sed -i`, `find … -delete|-exec`, and any redirection always give `ask`):
   - `allow` when the command's first word is `quirky` followed by `brainstorm`, `skills` or `view`, or is in the read-only set:
     - `cat`, `ls`, `find`, `grep`, `rg`, `head`, `tail`, `wc`, `sed -n`
     - `git log|show|diff|status|blame|ls-files|rev-parse`
@@ -244,11 +244,12 @@ brainstormToolDecision({ tool: 'edit' | 'write' | 'bash' | 'other', path?: strin
 
 Gate placement by agent:
 
-- **Claude:** `canUseTool` wrapper. `deny` returns the SDK's deny result with the reason.
-- **ACP (opencode):** `deny` picks `reject_once` and `allow` picks `allow_once`.
+- **Claude:** `canUseTool` wrapper. `deny` returns the SDK's deny result with the reason. `canUseTool` is not called in `acceptEdits`, `auto` or full-access (`claude-structured-launch-resolution.ts:79-92`), so `start` on a Claude chat whose permission mode is not `ask` first sets the chat's `permissionMode` option to `ask` and restarts it through the existing same-agent restart path (`agentSession.restartContinue`, `structured-agent-session-restart-resume.ts:65`). It records the prior mode in `session.json.priorPermissionMode` and restores it the same way at hand-off. The owner sees the mode chip change to Ask; the header chip reads "Read-only until hand-off".
+  - Tool mapping: Claude `Edit`, `MultiEdit`, `Write` and `NotebookEdit` map to `edit`/`write` with their `file_path`/`notebook_path`; `Bash` maps to `bash` with `command`; everything else maps to `other`.
+- **ACP (opencode):** `deny` picks `reject_once` and `allow` picks `allow_once`. The gate runs before the full-access auto-allow rule. ACP tool-call `kind` maps as follows: `edit`, `delete` and `move` map to `edit` with the first location path; `execute` maps to `bash` with the command text; anything else maps to `other`.
 - **Codex:** no gate. During an active read-only brainstorm, the host compares each turn's `turn-changes` item against the session folder and scratch dir. If any file outside them changed, it appends a status row "Codex changed project files during a read-only brainstorm" with the paths.
 
-### Stage and rail
+### Stage and rail ([Screens](logic.md#screens))
 
 `Stage = 'context' | 'gray-areas' | 'questions' | 'approaches' | 'ux-review' | 'design' | 'spec' | 'hand-off'`.
 
@@ -257,7 +258,7 @@ Gate placement by agent:
 
 ## Data models / schemas
 
-### Steps — `src/shared/agent-session-brainstorm/brainstorm-steps.ts`
+### Steps — `src/shared/agent-session-brainstorm/brainstorm-steps.ts` ([Behavior and scenarios](logic.md#behavior-and-scenarios))
 
 SCHEMA (a port of quirk `skills/writing-html-artifacts/scripts/htmlkit/steps.py`):
 ```
@@ -289,7 +290,7 @@ The sanitization rules are:
 - `intro_md`, `body_md`, `summary_md` and `message_md` render through the chat markdown renderer.
 - `preview_html`, `content_html` and `body_html` render only in a sandboxed `HtmlFrame` with `interactive: false` on desktop, and in the sealed frame on the phone. They are never injected into the DOM.
 
-### Answers — `brainstorm-events.ts`
+### Answers — `brainstorm-events.ts` ([Answering steps](logic.md#answering-steps))
 
 SCHEMA:
 ```
@@ -307,7 +308,7 @@ BrainstormOwnerAction =
   | { kind: 'remind' } | { kind: 'resume', agent? }
 ```
 
-### Journal items — `brainstorm-journal-items.ts`
+### Journal items — `brainstorm-journal-items.ts` ([Conceptual model](logic.md#conceptual-model))
 
 SCHEMA:
 ```
@@ -325,12 +326,12 @@ blockId  = `step:${stepId}:${blockKey}` | `spec:${sectionId}` | `mock:v${n}/${sc
 
 Both items revise in place. Only the latest revision of `brainstorm-state` matters, and readers take the newest.
 
-### Session folder — `brainstorm-session-store.ts`
+### Session folder — `brainstorm-session-store.ts` ([Conceptual model](logic.md#conceptual-model), Amendment 2026-11-30)
 
 CONFIG:
 ```
 <worktreePath>/.quirky/brainstorms/<slug>/
-  session.json        { v: 1, brainstormId, slug, chatSessionId, agent, createdAt, idea }
+  session.json        { v: 1, brainstormId, slug, chatSessionId, agent, createdAt, idea, priorPermissionMode? }
   state.json          the current AgentJournalBrainstormStateItem body (source for resume and rebind)
   steps/NNNN-<kind>.json   step + answer + state
   drafts/NNNN.json
@@ -343,6 +344,9 @@ CONFIG:
 - On first creation, run the same `.gitignore` step as `ensureQuirkyDirIgnored` (`src/main/issue-command-file.ts:~120`), only for git workspaces.
 
 ## DO-NOT-CHANGE fences
+
+Back-link: [In scope and out of scope](logic.md#in-scope-and-out-of-scope).
+
 
 - **`resources/native-chat-visuals/skills/quirky-chat-visuals/SKILL.md` and the visuals validation in `native-chat-visuals-skill-location.ts:42-52`.** Chat visuals ship to every native chat today. Brainstorm must not become a precondition for visuals.
 - **`AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY` and `V1_CHAT_ITEM_KINDS`.** Phones that already advertise v1 would receive the new kinds unfiltered and draw nothing. Brainstorm uses its own capability and kind list.
@@ -373,6 +377,9 @@ CONFIG:
 
 ## Cross-cutting
 
+Back-link: [Phone](logic.md#phone), [Key decisions and why](logic.md#key-decisions-and-why).
+
+
 - **Security.** Agent-supplied HTML runs only in sandboxed frames with no network. File params are confined to the scratch dir and copied, never symlinked; reads refuse symlinks, the way `native-chat-visual-file-read.ts` does. Phone methods are workspace-permission and session-bound.
 - **Mixed versions.**
   - A host without the methods: clients probe `AGENT_SESSION_BRAINSTORM_CAPABILITY` through `status.get` capabilities and hide `/brainstorm` and New brainstorm.
@@ -382,6 +389,9 @@ CONFIG:
 - **Rollback.** Everything is additive. Removing the skill directory stops new brainstorms, and existing items fall back to unknown-kind rendering.
 
 ## Testing strategy
+
+Back-link: [Behavior and scenarios](logic.md#behavior-and-scenarios), [Screens](logic.md#screens).
+
 
 Run one file at a time locally (`QUIRKY_ALLOW_LOCAL_TESTS=1 pnpm exec vitest run --config config/vitest.config.ts <file>`). The full suite runs on the PR.
 
