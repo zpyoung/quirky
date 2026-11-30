@@ -19315,7 +19315,32 @@
         "visualVersioned": "{{title}} v{{version}}",
         "visualDefaultTitle": "Visual",
         "visualClosed": "{{label}} (closed)",
-        "openVisualInPanel": "Open {{label}} in the visual panel"
+        "openVisualInPanel": "Open {{label}} in the visual panel",
+        "footer": {
+          "footerWorking": "Working · {{value0}}",
+          "footerDone": "Done",
+          "footerNoReplyNoTime": "No reply",
+          "footerStoppedNoTime": "Stopped",
+          "footerFailedNoTime": "Turn failed",
+          "footerInterruptedNoTime": "Interrupted",
+          "footerWaiting": "Waiting for you · {{value0}}",
+          "footerWorked": "Worked for {{value0}}",
+          "footerNoReply": "Worked for {{value0}} · no reply",
+          "footerStopped": "Stopped after {{value0}}",
+          "footerFailed": "Failed after {{value0}}",
+          "footerInterrupted": "Interrupted after {{value0}}",
+          "stop": "Stop",
+          "copyAnswer": "Copy",
+          "copiedAnswer": "Copied"
+        },
+        "stub": {
+          "summary": "{{summary}}"
+        },
+        "reasoning": {
+          "thinking": "Thinking…",
+          "thought": "Thought",
+          "thoughtFor": "Thought for {{duration}}"
+        }
       }
     }
   },
