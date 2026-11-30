@@ -1,79 +1,48 @@
-// Mobile port of desktop's pill labeling
-// (src/renderer/src/components/native-chat/native-chat-session-option-labels.ts),
-// minus i18n — mobile renders plain strings throughout.
-
-import {
-  isDefaultServiceTier,
-  type SessionOptionDescriptor,
-  type SessionOptionDisabledReason,
-  type SessionOptionSelectChoice
+import type {
+  SessionOptionDescriptor,
+  SessionOptionSelectChoice
 } from '../../../src/shared/native-chat-session-options'
 
-export function mobileSessionOptionDisabledReason(
-  reason: SessionOptionDisabledReason | undefined
-): string | null {
-  // Exhaustive over SessionOptionDisabledReason so new keys are a compile error.
-  switch (reason) {
-    case 'set-when-session-starts':
-      return 'Set when the session starts.'
-    case 'available-after-session-start':
-      return 'Available after the session starts.'
-    case undefined:
-      return null
-  }
-}
+export type PriorEffort = Pick<SessionOptionSelectChoice, 'value' | 'label'>
 
-function selectedChoiceLabel(descriptor: SessionOptionDescriptor): string | null {
-  if (
-    descriptor.valueSource === 'unknown' ||
-    descriptor.kind.type !== 'select' ||
-    !descriptor.kind.currentValue
-  ) {
+/** The effort a model switch starts from, which the carry-over rules measure the new model against. */
+export function currentEffortChoice(
+  snapshot: readonly SessionOptionDescriptor[]
+): PriorEffort | null {
+  const kind = snapshot.find((descriptor) => descriptor.id === 'effort')?.kind
+  if (kind?.type !== 'select' || !kind.currentValue) {
     return null
   }
-  const current = descriptor.kind.currentValue
-  const choice: SessionOptionSelectChoice = descriptor.kind.choices.find(
-    (candidate) => candidate.value === current
-  ) ?? { value: current, label: current }
-  return choice.label
+  const current = kind.currentValue
+  const choice = kind.choices.find((candidate) => candidate.value === current)
+  return { value: current, label: choice?.label ?? current }
 }
 
-/** Value-only pill text — the category lives on the sheet title, not the pill. */
-export function mobileModelPillLabel(descriptor: SessionOptionDescriptor): string {
-  return selectedChoiceLabel(descriptor) ?? 'Model'
+export function currentSelectValue(
+  snapshot: readonly SessionOptionDescriptor[],
+  id: string
+): string | null {
+  const kind = snapshot.find((descriptor) => descriptor.id === id)?.kind
+  return kind?.type === 'select' ? (kind.currentValue ?? null) : null
 }
 
-export function mobileSessionOptionSummaryValue(descriptor: SessionOptionDescriptor): string {
-  // A boolean always has a value, so the summary states it and lets the sheet's
-  // marker say whether anything confirmed it. Reading "Not set" here while the
-  // sheet showed the switch on made the two screens disagree.
-  if (descriptor.kind.type === 'boolean') {
-    return descriptor.kind.currentValue ? 'On' : 'Off'
+/** What the effort control now shows when it differs from the effort the user had before switching
+ *  to `model`; null once the effort matches again or the model moved on. */
+export function effortCarryNotice(
+  carry: { prior: PriorEffort; model: string },
+  snapshot: readonly SessionOptionDescriptor[]
+): string | null {
+  if (currentSelectValue(snapshot, 'model') !== carry.model) {
+    return null
   }
-  if (descriptor.valueSource === 'unknown') {
-    return 'Not set'
+  const effort = currentEffortChoice(snapshot)
+  if (!effort || effort.value === carry.prior.value) {
+    return null
   }
-  return selectedChoiceLabel(descriptor) ?? 'Not set'
-}
-
-export function mobileOptionsPillLabel(descriptors: readonly SessionOptionDescriptor[]): string {
-  const labels: string[] = []
-  for (const descriptor of descriptors) {
-    if (descriptor.valueSource === 'unknown' || isDefaultServiceTier(descriptor)) {
-      continue
-    }
-    if (descriptor.kind.type === 'select') {
-      const label = selectedChoiceLabel(descriptor)
-      if (label) {
-        labels.push(label)
-      }
-    } else if (descriptor.kind.currentValue === true) {
-      labels.push(descriptor.id === 'fastMode' ? 'Fast' : descriptor.label)
-    }
-  }
-  if (labels.length > 0) {
-    return labels.join(' · ')
-  }
-  const effort = descriptors.find((descriptor) => descriptor.id === 'effort')
-  return effort ? effort.label : 'Options'
+  const kind = snapshot.find((descriptor) => descriptor.id === 'model')?.kind
+  const modelLabel =
+    kind?.type === 'select'
+      ? (kind.choices.find((choice) => choice.value === carry.model)?.label ?? 'this model')
+      : 'this model'
+  return `Effort is ${effort.label} for ${modelLabel}`
 }

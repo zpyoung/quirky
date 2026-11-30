@@ -1,34 +1,30 @@
 import { StyleSheet, Text, View } from 'react-native'
 import { MobileSegmentedControl } from '../components/MobileSegmentedControl'
 import { colors, spacing, typography } from '../theme/mobile-theme'
-import {
-  sessionOptionDispatchUnconfirmed,
-  type SessionOptionDescriptor,
-  type SessionOptionValue
+import type {
+  SessionOptionDescriptor,
+  SessionOptionValue
 } from '../../../src/shared/native-chat-session-options'
+import { effortPresentation, effortShortLabel } from '../../../src/shared/native-chat-picker-rules'
 import { SessionOptionCaption } from './MobileNativeChatSessionOptionRows'
 
-// Five fit across a phone's sheet; more read better as a list on their own page.
-const MAX_SEGMENTS = 5
+const NO_CAPTIONS: readonly string[] = []
 
-/** An effort-like choice the model page can show in place, as one segmented control. */
+/** An effort-like choice the model drawer can show in place, as one segmented control. */
 export function showsSessionOptionAsSegments(descriptor: SessionOptionDescriptor): boolean {
-  return (
-    descriptor.category === 'thought_level' &&
-    descriptor.kind.type === 'select' &&
-    !descriptor.action &&
-    descriptor.kind.choices.length > 1 &&
-    descriptor.kind.choices.length <= MAX_SEGMENTS
-  )
+  return descriptor.category === 'thought_level' && effortPresentation(descriptor) === 'segmented'
 }
 
+/** `captions` stack under the control, e.g. a lock reason or the effort carry-over notice. */
 export function SessionOptionSegments({
   descriptor,
   disabled,
+  captions = NO_CAPTIONS,
   onSetOption
 }: {
   descriptor: SessionOptionDescriptor
   disabled: boolean
+  captions?: readonly string[]
   onSetOption: (value: SessionOptionValue) => void
 }): React.JSX.Element | null {
   if (descriptor.kind.type !== 'select') {
@@ -39,16 +35,19 @@ export function SessionOptionSegments({
     <View style={styles.block}>
       <Text style={styles.label}>{descriptor.label}</Text>
       <MobileSegmentedControl
-        segments={choices}
+        segments={choices.map((choice) => ({
+          value: choice.value,
+          label: descriptor.id === 'effort' ? effortShortLabel(choice) : choice.label
+        }))}
         // An unknown value marks nothing, rather than reading as a confirmed choice.
         selected={descriptor.valueSource === 'unknown' ? undefined : currentValue}
         onSelect={onSetOption}
         fill
         disabled={disabled || !descriptor.settable}
       />
-      {sessionOptionDispatchUnconfirmed(descriptor) ? (
-        <SessionOptionCaption>Sent to the agent — not confirmed</SessionOptionCaption>
-      ) : null}
+      {captions.map((caption) => (
+        <SessionOptionCaption key={caption}>{caption}</SessionOptionCaption>
+      ))}
     </View>
   )
 }
