@@ -112,6 +112,9 @@ export function ChatView({
       cancelAsk: (item: StructuredPromptItem) => {
         void cancel(turnId ?? undefined, { itemId: item.itemId, expectedRevision: item.revision })
       },
+      stopTurn: () => {
+        void cancel(turnId ?? undefined)
+      },
       markdown,
       onOpenPlan,
       onOpenVisual,
@@ -253,7 +256,7 @@ export function ChatView({
                       )}
                     </p>
                   )}
-                  <ChatTurnList turns={turns} />
+                  <ChatTurnList turns={turns} isWorking={controller.isWorking} />
                 </div>
               </div>
             </div>

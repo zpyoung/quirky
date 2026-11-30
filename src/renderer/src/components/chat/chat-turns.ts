@@ -23,6 +23,7 @@ export type ChatTurnEnd = {
 
 export type ChatBlock =
   | { type: 'prose'; itemId: string; text: string; streaming: boolean }
+  | { type: 'reasoning'; itemId: string; text: string; streaming: boolean; durationMs?: number }
   | { type: 'activity'; calls: RenderItemOf<'tool-call'>[] }
   | { type: 'file-change'; item: RenderItemOf<'diff'> }
   | { type: 'test-result'; item: RenderItemOf<'test-result'> }
@@ -39,6 +40,8 @@ export type ChatBlock =
 export type ChatTurn = {
   key: string
   at: number
+  /** When the turn began: the record's start, else the send, else its first row. */
+  startedAt: number
   user: AgentJournalRenderItem | null
   blocks: ChatBlock[]
   end: ChatTurnEnd | null
@@ -149,6 +152,7 @@ export function projectChatTurns(
       turn: {
         key: user ? `turn-${user.itemId}` : `lead-${first.itemId}`,
         at: first.observedAt,
+        startedAt: first.observedAt,
         user,
         blocks: [],
         end: null
@@ -234,6 +238,21 @@ export function projectChatTurns(
         if (text.trim() !== '' || streaming) {
           draft.turn.blocks.push({ type: 'prose', itemId: item.itemId, text, streaming })
         }
+      } else if (item.body.role === 'reasoning') {
+        const text = textOf(item.body.blocks)
+        const streaming = item.body.state === 'running'
+        if (text.trim() !== '' || streaming) {
+          const { completedAt } = item.body
+          draft.turn.blocks.push({
+            type: 'reasoning',
+            itemId: item.itemId,
+            text,
+            streaming,
+            ...(completedAt === undefined
+              ? {}
+              : { durationMs: Math.max(0, completedAt - item.observedAt) })
+          })
+        }
       } else if (item.body.role === 'system' && textOf(item.body.blocks).trim() !== '') {
         draft.turn.blocks.push({ type: 'status', item })
       }
@@ -317,6 +336,7 @@ export function projectChatTurns(
       (record.userItemId ? draftByUserItem.get(record.userItemId) : undefined) ?? fallback
     if (draft) {
       draft.turn.end = endOf(record)
+      draft.turn.startedAt = record.startedAt ?? record.requestedAt ?? draft.turn.at
     }
   }
   return drafts.map(({ turn }) => ({ ...turn, blocks: foldMarkers(turn.blocks) }))

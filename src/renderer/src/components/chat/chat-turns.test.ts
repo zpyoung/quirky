@@ -167,6 +167,101 @@ describe('projectChatTurns', () => {
     expect(turnWith('running')).toBeNull()
   })
 
+  describe('reasoning', () => {
+    const thought = (
+      itemId: string,
+      text: string,
+      extra: { state?: 'running' | 'completed'; completedAt?: number } = {},
+      observedAt = 5000
+    ) =>
+      row(
+        itemId,
+        { kind: 'message', role: 'reasoning', blocks: [{ type: 'text', text }], ...extra },
+        { observedAt }
+      )
+
+    it('projects a completed reasoning row with its duration', () => {
+      const [turn] = projectChatTurns(
+        [
+          user('u1'),
+          thought('r1', 'Checking the timer', { state: 'completed', completedAt: 13_000 }, 5000),
+          reply('a1', 'Done.')
+        ],
+        options
+      )
+      expect(turn?.blocks).toEqual([
+        {
+          type: 'reasoning',
+          itemId: 'r1',
+          text: 'Checking the timer',
+          streaming: false,
+          durationMs: 8000
+        },
+        { type: 'prose', itemId: 'a1', text: 'Done.', streaming: false }
+      ])
+    })
+
+    it('keeps a streaming reasoning row without a duration and drops a blank settled one', () => {
+      const [turn] = projectChatTurns(
+        [
+          user('u1'),
+          thought('r1', '   ', { state: 'completed', completedAt: 6000 }),
+          thought('r2', '', { state: 'running' }),
+          thought('r3', 'Comparing runners', { state: 'running' })
+        ],
+        options
+      )
+      expect(turn?.blocks).toEqual([
+        { type: 'reasoning', itemId: 'r2', text: '', streaming: true },
+        { type: 'reasoning', itemId: 'r3', text: 'Comparing runners', streaming: true }
+      ])
+    })
+
+    it('leaves out reasoning a subagent produced', () => {
+      const [turn] = projectChatTurns(
+        [
+          user('u1'),
+          row(
+            'r1',
+            { kind: 'message', role: 'reasoning', blocks: [{ type: 'text', text: 'inner' }] },
+            { agentId: 'sub-1' }
+          ),
+          reply('a1', 'Done.')
+        ],
+        options
+      )
+      expect(turn?.blocks.map((block) => block.type)).toEqual(['prose'])
+    })
+  })
+
+  describe('startedAt', () => {
+    const settled = (extra: { startedAt?: number; requestedAt?: number }) =>
+      projectChatTurns(
+        [
+          user('u1'),
+          row('turn-1', {
+            kind: 'turn',
+            turnId: 'turn-1',
+            state: 'completed',
+            userItemId: 'u1',
+            ...extra
+          })
+        ],
+        options
+      )[0]
+
+    it('prefers the record start, then the request, then the first row', () => {
+      expect(settled({ startedAt: 2000, requestedAt: 1500 })?.startedAt).toBe(2000)
+      expect(settled({ requestedAt: 1500 })?.startedAt).toBe(1500)
+      expect(settled({})?.startedAt).toBe(settled({})?.at)
+    })
+
+    it('falls back to the first row while the turn has no record yet', () => {
+      const [turn] = projectChatTurns([user('u1'), reply('a1', 'hi', 'running')], options)
+      expect(turn?.startedAt).toBe(turn?.at)
+    })
+  })
+
   it('puts items before the first user message in a turn without a user', () => {
     const items = [reply('a0', 'resumed chat note'), user('u1'), reply('a1', 'hello')]
     const turns = projectChatTurns(items, options)
