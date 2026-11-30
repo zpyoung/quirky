@@ -19,7 +19,27 @@ export const NATIVE_CHAT_TURN_STATUS_COPY = {
   interruptedAfter: 'Interrupted after {{value0}}',
   failedAfter: 'Failed after {{value0}}',
   toggleDetails: 'Toggle turn details',
-  responding: 'Agent is responding'
+  responding: 'Agent is responding',
+  footerWorking: 'Working · {{value0}}',
+  footerDone: 'Done',
+  footerNoReplyNoTime: 'No reply',
+  footerStoppedNoTime: 'Stopped',
+  footerFailedNoTime: 'Turn failed',
+  footerInterruptedNoTime: 'Interrupted',
+  footerWaiting: 'Waiting for you · {{value0}}',
+  footerWorked: 'Worked for {{value0}}',
+  footerNoReply: 'Worked for {{value0}} · no reply',
+  footerStopped: 'Stopped after {{value0}}',
+  footerFailed: 'Failed after {{value0}}',
+  footerInterrupted: 'Interrupted after {{value0}}',
+  stubNotes: '{{count}} notes',
+  stubNote: '1 note',
+  stubThought: 'thought {{value0}}',
+  stubToolRuns: '{{count}} tool runs',
+  stubToolRun: '1 tool run',
+  copyAnswer: 'Copy',
+  copiedAnswer: 'Copied',
+  stop: 'Stop'
 } as const
 
 /** Format turn time without exposing an ever-growing raw seconds count. */
