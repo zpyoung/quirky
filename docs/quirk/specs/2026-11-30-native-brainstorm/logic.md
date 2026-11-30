@@ -372,4 +372,11 @@ Out of scope:
 
 ## Status & amendments
 
-Status: Approved (2026-11-30), signed off with the SC-1 session-folder naming question and the four component gaps open for the build.
+Status: Approved (2026-11-30), signed off with the SC-1 session-folder naming question and the four component gaps open for the build. Tech spec: written ([tech.md](tech.md)); gate fired because the work crosses the engine, desktop, CLI and phone.
+
+**Amendments:**
+
+- 2026-11-30: Three feasibility findings from the tech spec survey. The owner was away, so each takes the recommended resolution and is listed in the PR for review.
+  - Codex has no read-only sandbox in Quirky's policy, so the read-only gate is enforced for Claude Code and opencode only. During a Codex brainstorm, Quirky flags project files changed in a turn with a status row instead of refusing them (the "Allowed, but flagged" fallback from the error-state questions). SC-15 holds for Claude Code and opencode.
+  - SC-1's open question is settled as: the session folder is named from the idea alone (`csv-export`), with `-2`, `-3` on a collision.
+  - A new worktree doesn't contain the local, untracked spec, so the hand-off prompt names the spec by its absolute path in the original session folder.
