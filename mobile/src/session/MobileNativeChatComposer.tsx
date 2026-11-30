@@ -252,6 +252,7 @@ export function MobileNativeChatComposer({
             ) : null}
             {sessionOptions ? (
               <MobileNativeChatSessionOptionPickers
+                key={sendSurfaceId}
                 {...sessionOptions}
                 sendInFlight={sending || isAttaching}
                 presentation={picker}

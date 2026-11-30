@@ -2,6 +2,7 @@ import { createElement, createRef, StrictMode, type ComponentProps } from 'react
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { Keyboard, type TextInput } from 'react-native'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { SessionOptionDescriptor } from '../../../src/shared/native-chat-session-options'
 import { radii, spacing } from '../theme/mobile-theme'
 import { MobileNativeChatComposer as NativeChatComposer } from './MobileNativeChatComposer'
 
@@ -347,6 +348,81 @@ describe('MobileNativeChatComposer', () => {
     await act(async () => renderer!.update(draw('queue this', true)))
     expect(labelled('Stop the agent')).toHaveLength(1)
     expect(fieldMounts).toBe(1)
+  })
+
+  it('drops a pending effort carry-over when the chat switches', async () => {
+    const descriptors = (model: string): SessionOptionDescriptor[] => [
+      {
+        id: 'model',
+        label: 'Model',
+        category: 'model',
+        kind: {
+          type: 'select',
+          currentValue: model,
+          choices: [
+            { value: 'opus', label: 'Opus 5.5' },
+            { value: 'haiku', label: 'Haiku 5.5' }
+          ]
+        },
+        valueSource: 'reported',
+        transport: 'catalog',
+        settable: true
+      },
+      {
+        id: 'effort',
+        label: 'Effort',
+        category: 'thought_level',
+        kind: {
+          type: 'select',
+          currentValue: 'max',
+          choices: ['low', 'medium', 'high', 'max'].map((value) => ({ value, label: value }))
+        },
+        valueSource: 'reported',
+        transport: 'catalog',
+        settable: true
+      }
+    ]
+    const setOption = vi.fn().mockResolvedValue(true)
+    const draw = (sendSurfaceId: string, model: string) =>
+      createElement(MobileNativeChatComposer, {
+        value: '',
+        onChangeText: vi.fn(),
+        onSend: vi.fn().mockResolvedValue(true),
+        sendSurfaceId,
+        getSendCompletionGeneration: getCurrentSendCompletionGeneration,
+        sessionOptions: {
+          isWorking: false,
+          controller: {
+            snapshot: descriptors(model),
+            pendingId: null,
+            setOption,
+            invokeAction: vi.fn(),
+            recordCommand: vi.fn()
+          }
+        }
+      })
+    await act(async () => {
+      renderer = create(draw('tab-a', 'opus'))
+    })
+    await act(async () =>
+      renderer!.root
+        .find(
+          (node) =>
+            node.type === 'Pressable' && String(node.props.accessibilityLabel).startsWith('Model,')
+        )
+        .props.onPress()
+    )
+    const haikuLabel = renderer!.root
+      .findAllByType('Text')
+      .find((node) => node.props.children === 'Haiku 5.5')!
+    let row = haikuLabel.parent
+    while (row && row.type !== 'Pressable') {
+      row = row.parent
+    }
+    await act(async () => row!.props.onPress())
+    expect(setOption.mock.calls).toEqual([['model', 'haiku']])
+    await act(async () => renderer!.update(draw('tab-b', 'haiku')))
+    expect(setOption.mock.calls).toEqual([['model', 'haiku']])
   })
 
   it('holds each picker through dismissal and restores only pill-displaced focus', async () => {
