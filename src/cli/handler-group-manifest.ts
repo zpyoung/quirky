@@ -32,6 +32,18 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('./handlers/view.js')).VIEW_HANDLERS
   },
   {
+    name: 'brainstorm',
+    keys: [
+      'brainstorm step',
+      'brainstorm status',
+      'brainstorm decide',
+      'brainstorm reply',
+      'brainstorm mock',
+      'brainstorm spec'
+    ],
+    load: async () => (await import('./handlers/brainstorm.js')).BRAINSTORM_HANDLERS
+  },
+  {
     name: 'serve-restore',
     keys: ['serve restore resume'],
     load: async () => (await import('./handlers/serve-restore.js')).SERVE_RESTORE_HANDLERS

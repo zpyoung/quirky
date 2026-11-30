@@ -1,12 +1,14 @@
 // Where this host's copy of the chat-visuals skill plugin lives. Resolved on the host that spawns
 // the agent: a client's install path means nothing to another machine.
 
+import { existsSync } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-environment'
 
 const PLUGIN_DIR_NAME = 'native-chat-visuals'
 export const NATIVE_CHAT_VISUALS_SKILL_NAME = 'quirky-chat-visuals'
+export const NATIVE_CHAT_BRAINSTORM_SKILL_NAME = 'quirky-brainstorm'
 
 export type NativeChatVisualsSkillLocation = {
   /** A Claude plugin folder: `.claude-plugin/plugin.json` plus `skills/<name>/SKILL.md`. */
@@ -67,6 +69,17 @@ export async function resolveNativeChatVisualsSkillLocation(
     }
   }
   return null
+}
+
+/**
+ * The brainstorm skill's SKILL.md inside a found plugin, or null when this install lacks it. It is
+ * optional on purpose: the plugin stays valid, and visuals keep loading, without it.
+ */
+export function nativeChatBrainstormSkillPath(
+  location: NativeChatVisualsSkillLocation
+): string | null {
+  const path = join(location.skillsRoot, NATIVE_CHAT_BRAINSTORM_SKILL_NAME, 'SKILL.md')
+  return existsSync(path) ? path : null
 }
 
 export function resetNativeChatVisualsSkillLocationForTests(): void {
