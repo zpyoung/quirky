@@ -95,9 +95,14 @@ describe('useMobileNativeChatTurnDisclosure with a turn journal', () => {
         const [rowA, rowT1, rowB, rowT2] = messages.map((message, index) =>
           disclosure.resolveRow(index, message)
         )
-        expect(rowA.turnStatus).toEqual({ startedAt: 5_000, thinking: false, workedSeconds: null })
-        // The steered bubble shares A's turn but never carries a bar of its own.
-        expect(rowB.turnStatus).toBeNull()
+        expect(disclosure.liveFooter?.status).toEqual({
+          startedAt: 5_000,
+          thinking: false,
+          workedSeconds: null
+        })
+        expect(rowA.turnEnding).toBeUndefined()
+        // The steered bubble shares A's turn but never carries a footer of its own.
+        expect(rowB.turnEnding).toBeUndefined()
         expect(rowT1.activeTurnIsWorking).toBe(true)
         expect(rowT2.activeTurnIsWorking).toBe(true)
       } finally {
@@ -107,7 +112,7 @@ describe('useMobileNativeChatTurnDisclosure with a turn journal', () => {
   )
 
   it.each(hosts)(
-    "anchors a provider-opened turn's bar above its first row, on a host that %s",
+    'closes a provider-opened turn with its footer on its last row, on a host that %s',
     (_host, statesScope) => {
       vi.useFakeTimers()
       try {
@@ -145,7 +150,7 @@ describe('useMobileNativeChatTurnDisclosure with a turn journal', () => {
         )
         expect(rowU1.turnStatus).toBeNull()
         expect(rowWoke.turnStatus).toEqual({ startedAt: 5_000, thinking: false, workedSeconds: 9 })
-        expect(rowWoke.turnStatusAbove).toBe(true)
+        expect(rowWoke.turnEnding).toBe('answer')
       } finally {
         vi.useRealTimers()
       }
@@ -203,11 +208,11 @@ describe('useMobileNativeChatTurnDisclosure with a turn journal', () => {
           )
         })
         const disclosure = renderer!.root.findByType(Result).props.disclosure
-        const [rowW1, rowB] = messages.map((message, index) =>
+        const [, rowB, rowW2] = messages.map((message, index) =>
           disclosure.resolveRow(index, message)
         )
-        expect(rowW1.turnStatus).toEqual({ startedAt: 5_000, thinking: false, workedSeconds: 15 })
-        expect(rowB.turnStatus).toBeNull()
+        expect(rowW2.turnStatus).toEqual({ startedAt: 5_000, thinking: false, workedSeconds: 15 })
+        expect(rowB.turnEnding).toBeUndefined()
       } finally {
         vi.useRealTimers()
       }
@@ -217,7 +222,7 @@ describe('useMobileNativeChatTurnDisclosure with a turn journal', () => {
   // Claude runs A; B is sent mid-turn and Claude answers it after A. The journal writes B when it
   // is sent, so A's remaining tool run and its answer follow B there, and B's turn opens after them.
   it.each(hosts)(
-    "draws A's remaining rows under A's bar, then B's bubble and turn, on a host that %s",
+    "draws A's remaining rows above A's footer, then B's bubble and turn, on a host that %s",
     (_host, statesScope) => {
       vi.useFakeTimers()
       try {
@@ -269,13 +274,14 @@ describe('useMobileNativeChatTurnDisclosure with a turn journal', () => {
           return [entry.id, row.turnStatus?.workedSeconds, row.activeTurnIsWorking]
         })
         expect(drawn).toEqual([
-          ['A', 17, false],
+          ['A', undefined, false],
           ['a-tool-1', undefined, false],
           ['a-tool-2', undefined, false],
-          ['FIRST DONE', undefined, false],
-          ['B', null, true],
+          ['FIRST DONE', 17, false],
+          ['B', undefined, true],
           ['b-answer', undefined, true]
         ])
+        expect(disclosure.liveFooter?.status.workedSeconds).toBeNull()
       } finally {
         vi.useRealTimers()
       }
