@@ -83,7 +83,12 @@ const ResumeSnapshot = z.object({
   specPath: z.string().optional()
 })
 
-const eventFields = { brainstormId: z.string(), stepId: z.string().optional() }
+const BRAINSTORM_ID_SOURCE = '[0-9a-f-]{36}'
+
+const eventFields = {
+  brainstormId: z.string().regex(new RegExp(`^${BRAINSTORM_ID_SOURCE}$`)),
+  stepId: z.string().optional()
+}
 
 /** One owner action as the agent receives it, carried in a single user turn. */
 export const BrainstormEvent = z.discriminatedUnion('kind', [
@@ -141,8 +146,9 @@ export const BrainstormEvent = z.discriminatedUnion('kind', [
 ])
 export type BrainstormEvent = z.infer<typeof BrainstormEvent>
 
-const ENVELOPE =
-  /^<brainstorm-event kind="([a-z-]+)" brainstorm="([0-9a-f-]{36})">\n([\s\S]*)\n<\/brainstorm-event>$/
+const ENVELOPE = new RegExp(
+  `^<brainstorm-event kind="([a-z-]+)" brainstorm="(${BRAINSTORM_ID_SOURCE})">\\n([\\s\\S]*)\\n</brainstorm-event>$`
+)
 
 const InnerEvent = z.object({
   kind: z.string(),

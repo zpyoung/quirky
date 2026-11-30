@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { AgentJournalItemBodySchema } from '../agent-session-journal-schemas'
 import {
+  BRAINSTORM_ITEM_ARMS,
   BRAINSTORM_ITEM_KINDS,
   brainstormStateIdentity,
   brainstormStepIdentity,
@@ -122,6 +123,47 @@ describe('brainstorm journal items', () => {
       false
     )
     expect(AgentJournalItemBodySchema.safeParse({ ...STEP_ITEM, state: 'lost' }).success).toBe(
+      false
+    )
+  })
+
+  it('reads a state item from a newer host by degrading each enum arm it does not know', () => {
+    const newer = {
+      ...STATE_ITEM,
+      workspaceKind: 'remote',
+      stage: 'research',
+      stages: ['context', 'research', 'design'],
+      decisions: [{ ...STATE_ITEM.decisions[0], stage: 'research', status: 'tentative' }],
+      threads: [
+        {
+          ...STATE_ITEM.threads[0],
+          messages: [{ from: 'system', text: 'hi', at: '2026-11-30T10:01:00.000Z' }],
+          resolution: 'deferred'
+        }
+      ],
+      status: { ...STATE_ITEM.status, stage: 'research' },
+      research: 'partial',
+      paused: { reason: 'quota' },
+      handedOff: { where: 'cloud' }
+    }
+    const parsed = BRAINSTORM_ITEM_ARMS[1].parse(newer)
+    expect(parsed).toMatchObject({
+      workspaceKind: 'folder',
+      stage: 'context',
+      stages: ['context', 'design'],
+      decisions: [{ stage: 'context', status: 'open' }],
+      threads: [{ messages: [{ from: 'agent' }] }],
+      paused: { reason: 'exited' },
+      handedOff: { where: 'here' }
+    })
+    expect(parsed.research).toBeUndefined()
+    expect(parsed.status?.stage).toBeUndefined()
+    expect(parsed.threads[0]?.resolution).toBeUndefined()
+  })
+
+  it('still refuses a state item whose stage is not a string', () => {
+    expect(AgentJournalItemBodySchema.safeParse({ ...STATE_ITEM, stage: 7 }).success).toBe(false)
+    expect(AgentJournalItemBodySchema.safeParse({ ...STATE_ITEM, stages: [null] }).success).toBe(
       false
     )
   })

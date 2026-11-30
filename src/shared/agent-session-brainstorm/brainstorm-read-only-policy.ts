@@ -10,6 +10,10 @@ export type BrainstormToolInput = {
   scratchDir: string
   /** Host-owned: the agent reaches it only through `quirky brainstorm`, never by writing. */
   sessionFolder: string
+  /** `fs.realpath` of `path`, or of its deepest existing ancestor for a file not yet created. */
+  realPath?: string
+  /** `fs.realpath` of `scratchDir`; `realPath` is compared against `scratchDir` when absent. */
+  realScratchDir?: string
 }
 
 export type BrainstormToolVerdict = 'allow' | 'deny' | 'ask'
@@ -32,19 +36,119 @@ const READ_ONLY_GIT = new Set(['log', 'show', 'diff', 'status', 'blame', 'ls-fil
 const QUIRKY_READ_GROUPS = new Set(['brainstorm', 'skills', 'view'])
 const FIND_WRITING_ACTIONS = /^-(delete|exec|execdir|ok|okdir|fprint0?|fprintf|fls)$/
 const SED_WRITING_COMMAND = /(^|[\d$/};!\s'"])[wWe](\s|$|['"\\])/
-const SHELL_UNSAFE = /\$\(|`|>|<\(|<<|(?<!&)&(?!&)/
-const COMMAND_SEPARATOR = /&&|\|\||;|\||\n/
+const DOUBLE_QUOTE_ESCAPABLE = new Set(['$', '`', '"', '\\', '\n'])
 
-function insideScratchDir(path: string | undefined, scratchDir: string): boolean {
-  if (!path || !posix.isAbsolute(path) || !posix.isAbsolute(scratchDir)) {
+function insideDir(path: string | undefined, dir: string): boolean {
+  if (!path || !posix.isAbsolute(path) || !posix.isAbsolute(dir)) {
     return false
   }
-  const relative = posix.relative(posix.normalize(scratchDir), posix.normalize(path))
+  const relative = posix.relative(posix.normalize(dir), posix.normalize(path))
   return relative !== '..' && !relative.startsWith('../') && !posix.isAbsolute(relative)
 }
 
-function readOnlySegment(segment: string): boolean {
-  const words = segment.trim().split(/\s+/)
+function insideScratchDir(input: BrainstormToolInput): boolean {
+  if (!insideDir(input.path, input.scratchDir)) {
+    return false
+  }
+  return (
+    input.realPath === undefined ||
+    insideDir(input.realPath, input.realScratchDir ?? input.scratchDir)
+  )
+}
+
+/**
+ * The words of each command in a shell line, with quotes and escapes resolved the way a shell
+ * would, or null when the line holds anything that cannot be judged read-only: an unbalanced
+ * quote, a redirection, a substitution, a subshell, or a background `&` outside quotes.
+ */
+function shellSegments(command: string): string[][] | null {
+  const segments: string[][] = []
+  let words: string[] = []
+  let word = ''
+  let inWord = false
+  const endWord = () => {
+    if (inWord) {
+      words.push(word)
+      word = ''
+      inWord = false
+    }
+  }
+  const endSegment = () => {
+    endWord()
+    if (words.length > 0) {
+      segments.push(words)
+    }
+    words = []
+  }
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command.charAt(i)
+    if (ch === "'") {
+      const close = command.indexOf("'", i + 1)
+      if (close === -1) {
+        return null
+      }
+      word += command.slice(i + 1, close)
+      inWord = true
+      i = close
+    } else if (ch === '"') {
+      inWord = true
+      let closed = false
+      for (i += 1; i < command.length; i += 1) {
+        const inner = command.charAt(i)
+        if (inner === '"') {
+          closed = true
+          break
+        }
+        if (inner === '`' || (inner === '$' && command.charAt(i + 1) === '(')) {
+          return null
+        }
+        if (inner === '\\') {
+          const next = command.charAt(i + 1)
+          if (DOUBLE_QUOTE_ESCAPABLE.has(next)) {
+            i += 1
+            word += next === '\n' ? '' : next
+            continue
+          }
+        }
+        word += inner
+      }
+      if (!closed) {
+        return null
+      }
+    } else if (ch === '\\') {
+      if (i + 1 >= command.length) {
+        return null
+      }
+      i += 1
+      const next = command.charAt(i)
+      if (next !== '\n') {
+        word += next
+        inWord = true
+      }
+    } else if (ch === ' ' || ch === '\t') {
+      endWord()
+    } else if (ch === '\n' || ch === ';' || ch === '|') {
+      endSegment()
+    } else if (ch === '&') {
+      if (command.charAt(i + 1) !== '&') {
+        return null
+      }
+      i += 1
+      endSegment()
+    } else if (ch === '<' || ch === '>' || ch === '`' || ch === '(' || ch === ')') {
+      return null
+    } else if (ch === '$' && command.charAt(i + 1) === '(') {
+      return null
+    } else {
+      word += ch
+      inWord = true
+    }
+  }
+  endSegment()
+  return segments
+}
+
+function readOnlySegment(words: string[]): boolean {
   const [first, second] = words
   if (!first) {
     return true
@@ -81,23 +185,28 @@ function readOnlySegment(segment: string): boolean {
 }
 
 function readOnlyBash(command: string | undefined): boolean {
-  if (!command || SHELL_UNSAFE.test(command)) {
+  if (!command) {
     return false
   }
-  const segments = command.split(COMMAND_SEPARATOR).filter((segment) => segment.trim() !== '')
-  return segments.length > 0 && segments.every(readOnlySegment)
+  const segments = shellSegments(command)
+  return segments !== null && segments.length > 0 && segments.every(readOnlySegment)
 }
 
 /**
  * Whether the agent may run a tool call while a brainstorm is read-only. `deny` is final (the
  * agent is told why); `ask` falls through to the agent's own approval path, so the owner can still
  * allow what the policy cannot prove harmless.
+ *
+ * The function is pure and never touches the filesystem, so edit/write confinement follows
+ * symlinks only when the caller passes `realPath` (and `realScratchDir` when scratch itself is
+ * reached through a link). With `realPath` given, both the lexical and the real path must be inside
+ * scratch; without it only the lexical path is checked, which a symlink in scratch defeats.
  */
 export function brainstormToolDecision(input: BrainstormToolInput): BrainstormToolVerdict {
   switch (input.tool) {
     case 'edit':
     case 'write':
-      return insideScratchDir(input.path, input.scratchDir) ? 'allow' : 'deny'
+      return insideScratchDir(input) ? 'allow' : 'deny'
     case 'bash':
       return readOnlyBash(input.command) ? 'allow' : 'ask'
     case 'other':

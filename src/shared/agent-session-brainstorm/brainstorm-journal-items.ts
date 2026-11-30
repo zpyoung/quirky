@@ -5,6 +5,7 @@
 import { z } from 'zod'
 import type { AgentJournalItemIdentity } from '../agent-session-journal-types'
 import type { BrainstormAnswer } from './brainstorm-events'
+import { openEnum } from '../zod-salvage'
 import { BRAINSTORM_STAGES, type BrainstormStep, type Stage } from './brainstorm-steps'
 
 export const BRAINSTORM_ITEM_KINDS = ['brainstorm-step', 'brainstorm-state'] as const
@@ -14,14 +15,22 @@ export function isBrainstormItemKind(kind: string): kind is BrainstormItemKind {
   return BRAINSTORM_ITEM_KINDS.some((each) => each === kind)
 }
 
+// A newer host may add a stage or an arm: each closed enum read from the host degrades to a value
+// the reader already handles instead of rejecting the whole item.
+const Stages = openEnum(BRAINSTORM_STAGES, 'context')
+const OptionalStage = openEnum(BRAINSTORM_STAGES, undefined).optional()
+const KnownStages = z
+  .array(openEnum(BRAINSTORM_STAGES, undefined))
+  .transform((stages) => stages.filter((stage): stage is Stage => stage !== undefined))
+
 /** One thing the brainstorm settled, or assumed, or still has open. */
 export const Decision = z.object({
   id: z.string(),
-  stage: z.enum(BRAINSTORM_STAGES),
+  stage: Stages,
   area: z.string(),
   label: z.string(),
   value: z.string(),
-  status: z.enum(['confirmed', 'assumed', 'open']),
+  status: openEnum(['confirmed', 'assumed', 'open'] as const, 'open'),
   note: z.string().optional()
 })
 export type Decision = z.infer<typeof Decision>
@@ -32,9 +41,13 @@ export const Thread = z.object({
   blockId: z.string(),
   stepId: z.string().optional(),
   messages: z.array(
-    z.object({ from: z.enum(['owner', 'agent']), text: z.string(), at: z.string() })
+    z.object({
+      from: openEnum(['owner', 'agent'] as const, 'agent'),
+      text: z.string(),
+      at: z.string()
+    })
   ),
-  resolution: z.enum(['addressed', 'not-addressed']).optional()
+  resolution: openEnum(['addressed', 'not-addressed'] as const, undefined).optional()
 })
 export type Thread = z.infer<typeof Thread>
 
@@ -83,8 +96,6 @@ export type AgentJournalBrainstormItem =
   | AgentJournalBrainstormStepItem
   | AgentJournalBrainstormStateItem
 
-const Stages = z.enum(BRAINSTORM_STAGES)
-
 // `step` and `answer` are checked only for their `kind`: a newer build adding a step kind or key
 // must not make its chat damage here. Readers run `validateBrainstormStep` before drawing a card.
 const OpenObject = z.looseObject({ kind: z.string().min(1) })
@@ -104,26 +115,26 @@ export const BRAINSTORM_ITEM_ARMS = [
     brainstormId: z.string().min(1),
     title: z.string(),
     slug: z.string(),
-    workspaceKind: z.enum(['git', 'folder']),
+    workspaceKind: openEnum(['git', 'folder'] as const, 'folder'),
     agentHasQuirk: z.boolean(),
     stage: Stages,
-    stages: z.array(Stages),
+    stages: KnownStages,
     readOnly: z.boolean(),
     decisions: z.array(Decision),
     threads: z.array(Thread),
     status: z
       .object({
         text: z.string(),
-        stage: Stages.optional(),
+        stage: OptionalStage,
         progress: z.string().optional(),
         interruptible: z.boolean(),
         startedAt: z.string()
       })
       .optional(),
-    research: z.enum(['ran', 'skipped']).optional(),
+    research: openEnum(['ran', 'skipped'] as const, undefined).optional(),
     paused: z
       .object({
-        reason: z.enum(['usage-limit', 'exited', 'start-failed']),
+        reason: openEnum(['usage-limit', 'exited', 'start-failed'] as const, 'exited'),
         resetsAt: z.string().optional()
       })
       .optional(),
@@ -139,7 +150,7 @@ export const BRAINSTORM_ITEM_ARMS = [
     specPath: z.string().optional(),
     handedOff: z
       .object({
-        where: z.enum(['worktree', 'here']),
+        where: openEnum(['worktree', 'here'] as const, 'here'),
         worktreeId: z.string().optional(),
         sessionId: z.string().optional()
       })

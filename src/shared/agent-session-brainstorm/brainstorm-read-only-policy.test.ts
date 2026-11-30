@@ -27,6 +27,36 @@ describe('brainstormToolDecision', () => {
     ] as const)('%s of %s is %s', (tool, path, verdict) => {
       expect(decide({ tool, ...(path === undefined ? {} : { path }) })).toBe(verdict)
     })
+
+    describe('with the real path', () => {
+      const path = `${scratchDir}/link/package.json`
+
+      it('denies a path inside scratch that resolves outside it', () => {
+        expect(decide({ tool: 'edit', path, realPath: '/work/repo/src/package.json' })).toBe('deny')
+      })
+
+      it('allows a path whose real path stays inside scratch', () => {
+        expect(decide({ tool: 'write', path, realPath: `${scratchDir}/real/package.json` })).toBe(
+          'allow'
+        )
+      })
+
+      it('compares the real path with the real scratch dir when scratch is itself a link', () => {
+        const realScratchDir = '/private/var/chat-scratch/abc'
+        expect(
+          decide({ tool: 'write', path, realPath: `${realScratchDir}/x.json`, realScratchDir })
+        ).toBe('allow')
+        expect(
+          decide({ tool: 'write', path, realPath: `${scratchDir}/x.json`, realScratchDir })
+        ).toBe('deny')
+      })
+
+      it('denies a lexical path outside scratch even when the real path is inside', () => {
+        expect(
+          decide({ tool: 'edit', path: '/work/repo/a.ts', realPath: `${scratchDir}/a.ts` })
+        ).toBe('deny')
+      })
+    })
   })
 
   describe('bash', () => {
@@ -55,7 +85,12 @@ describe('brainstormToolDecision', () => {
       'quirky skills list',
       'quirky view open',
       'cat a.ts | grep foo | wc -l',
-      'git status && git diff'
+      'git status && git diff',
+      'grep "a>b" src',
+      "grep 'a<b' src",
+      'echo "a; rm x"',
+      "echo 'a && b'",
+      'find . -name "*.ts" -o -name "*.tsx"'
     ]
     const ASKED = [
       'npm test',
@@ -79,6 +114,25 @@ describe('brainstormToolDecision', () => {
       'ls &',
       'rg --pre ./hook foo',
       'git diff --output=patch.diff',
+      'cat < README.md',
+      'wc -l < README.md',
+      'cat <<< hi',
+      'cat<README.md',
+      'find . "-delete"',
+      "find . '-delete'",
+      'find . -de""lete',
+      'find . -\\delete',
+      'rg "--pre=./hook" foo',
+      "rg '--pre' ./hook foo",
+      'rg --p""re ./hook foo',
+      'git diff "--output=patch.diff"',
+      'cat "unterminated',
+      "cat 'unterminated",
+      'echo "$(rm x)"',
+      'echo "`rm x`"',
+      'ls "a" ; rm "b"',
+      'ls (rm x)',
+      'cat a.ts \\',
       'FOO=1 ls',
       '/bin/cat a.ts',
       ''
