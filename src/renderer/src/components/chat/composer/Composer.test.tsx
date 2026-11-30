@@ -270,6 +270,45 @@ describe('Composer picker commands', () => {
     expect(screen.getByRole('status').textContent).toBe('Effort is High for Haiku 5.5')
   })
 
+  it('applies an argument command with an image attached and keeps the image', async () => {
+    mocks.attachments.images.push({ id: 'img', path: '/tmp/a.png' })
+    try {
+      const { onSubmit, setOption } = await submitCommand('/effort high')
+      expect(onSubmit).not.toHaveBeenCalled()
+      expect(setOption).toHaveBeenCalledWith('effort', 'high')
+      expect(mocks.attachments.images).toHaveLength(1)
+    } finally {
+      mocks.attachments.images.length = 0
+    }
+  })
+
+  it('still carries effort when the chip closes before the model write reports', async () => {
+    const session = pickerSession(pickerSnapshot('ask'))
+    const accepted = session.setOption.getMockImplementation()
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    session.setOption.mockImplementation(async (id, value) => {
+      if (id === 'model') {
+        await gate
+      }
+      return accepted ? await accepted(id, value) : false
+    })
+    setup({ settings: session.settings, planModeAvailable: true }, '')
+    const chip = screen.getByRole('button', { name: /^Model and effort:/ })
+    fireEvent.click(chip)
+    fireEvent.click(screen.getByRole('radio', { name: 'Haiku 5.5' }))
+    fireEvent.click(chip)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    release()
+    await settle()
+    expect(session.setOption.mock.calls).toEqual([
+      ['model', 'haiku'],
+      ['effort', 'high']
+    ])
+  })
+
   it('shows the effort the agent reports when it refuses the carried write', async () => {
     const session = pickerSession(pickerSnapshot('ask'))
     const accepted = session.setOption.getMockImplementation()

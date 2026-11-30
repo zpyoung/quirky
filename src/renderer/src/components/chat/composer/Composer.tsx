@@ -225,7 +225,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
       return
     }
     const value = editor.current?.getValue() ?? ''
-    const pickerCommand = chat && settings && images.length === 0 ? parsePickerCommand(value) : null
+    const pickerCommand = chat && settings ? parsePickerCommand(value) : null
     if (pickerCommand) {
       const typed = readNativeChatComposerDraft(draftScopeKey)
       runPickerCommand(pickerCommand.command, pickerCommand.argument)

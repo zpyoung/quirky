@@ -13,6 +13,8 @@ type ModelSwitch = {
   model: string
   prior: Choice | null
   phase: 'awaiting-model' | 'writing-effort' | 'settled'
+  /** set when the chip closed mid-switch: the carry-over still runs but no notice is shown */
+  dismissed: boolean
 }
 
 function currentChoice(snapshot: readonly SessionOptionDescriptor[], id: string): Choice | null {
@@ -63,7 +65,9 @@ export function usePickerNotices(settings: ComposerSettings | undefined): {
         return
       }
       const { write, notice } = carryEffort(current.prior, snapshot)
-      setModelNotice(notice)
+      if (!current.dismissed) {
+        setModelNotice(notice)
+      }
       if (write === null) {
         current.phase = 'settled'
         return
@@ -78,7 +82,7 @@ export function usePickerNotices(settings: ComposerSettings | undefined): {
       void settings.setOption('effort', write).then(settled, settled)
       return
     }
-    if (current.phase === 'settled') {
+    if (current.phase === 'settled' && !current.dismissed) {
       setModelNotice(reportedEffortNotice(current.prior, snapshot))
     }
   }, [settings])
@@ -97,7 +101,8 @@ export function usePickerNotices(settings: ComposerSettings | undefined): {
       const attempt: ModelSwitch = {
         model: value,
         prior: currentChoice(snapshot, 'effort'),
-        phase: 'awaiting-model'
+        phase: 'awaiting-model',
+        dismissed: false
       }
       switching.current = attempt
       setModelNotice(null)
@@ -141,7 +146,9 @@ export function usePickerNotices(settings: ComposerSettings | undefined): {
   }, [])
 
   const clearModelNotice = useCallback(() => {
-    switching.current = null
+    if (switching.current) {
+      switching.current.dismissed = true
+    }
     setModelNotice(null)
   }, [])
   const clearModeNotice = useCallback(() => setModeNotice(null), [])
