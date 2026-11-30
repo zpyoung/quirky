@@ -57,6 +57,7 @@ export function forwardGuestShortcutInput(
     if (
       (action?.type === 'dictationKeyDown' && shouldForwardDictationShortcut?.()) ||
       action?.type === 'deleteCurrentWorkspace' ||
+      action?.type === 'toggleLeftSidebar' ||
       // Why: Quirky claims a held tab chord on every repeat but acts once, so repeats never reach the page.
       matchesGuestTabShortcut(
         input,
@@ -158,6 +159,9 @@ export function forwardGuestShortcutInput(
       // layouts (guest focus doesn't reach the group's focus-capture), silently dropping the close.
       renderer.send('ui:closeActiveTab', { sourceId: browserTabId })
     }
+  } else if (action?.type === 'toggleLeftSidebar') {
+    // Why: Quirky takes Mod+B over page shortcuts, as it does in terminals and editors.
+    renderer.send('ui:toggleLeftSidebar')
   } else if (action?.type === 'toggleWorktreePalette') {
     renderer.send('ui:toggleWorktreePalette')
   } else if (action?.type === 'openQuickOpen') {
