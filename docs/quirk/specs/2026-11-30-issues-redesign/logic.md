@@ -1,10 +1,12 @@
 # Issues: a Linear-style replacement for the Quirky ledger
 
-**Status:** Approved (2026-11-30)
+**Status:** Approved (2026-11-30) · Tech spec: authored (crosses main, renderer, shared and CLI)
 
 ## Status & amendments
 
-**Amendments:** none yet.
+**Amendments:**
+
+- 2026-11-30: The old ledger _renderer UI_ is removed together with delivery step 2. The new Issues page, panel and openers replace every entry point it had, so keeping it would leave dead screens. Step 5 still owns removing the old ledger store code, the `ledger.*` RPC methods and the ledger CLI. Decided during the autonomous build run (owner away); noted in the PR.
 
 ## Conceptual model
 
