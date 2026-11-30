@@ -1,8 +1,8 @@
-// The pill and choice-row primitives the session-option card is built from, kept
-// beside it so the card file stays about layout and apply wiring.
+// The pill and choice-row primitives the session-option drawers are built from, kept
+// beside them so the drawer files stay about layout and apply wiring.
 
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native'
-import { Check, ChevronRight, ShieldAlert, type LucideIcon } from 'lucide-react-native'
+import { Check, ChevronDown, ChevronUp, type LucideIcon } from 'lucide-react-native'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import {
   sessionOptionValueMarker,
@@ -16,25 +16,22 @@ export function SessionOptionCaption({ children }: { children: string }): React.
   return <Text style={styles.caption}>{children}</Text>
 }
 
-/** The composer's model pill: the model, then its options muted, with a shield for full access. */
-export function ModelPill({
-  primary,
-  secondary,
-  warning,
+/** A composer pill that opens a drawer: an optional icon, then the label. */
+export function ComposerPill({
+  label,
+  warning = false,
   icon: Icon,
   accessibleName,
   disabled,
   onPress
 }: {
-  primary: string
-  secondary: string | null
-  warning: boolean
+  label: string
+  warning?: boolean
   icon?: LucideIcon
   accessibleName: string
   disabled: boolean
   onPress: () => void
 }): React.JSX.Element {
-  const PillIcon = Icon ?? (warning ? ShieldAlert : undefined)
   return (
     <Pressable
       accessibilityLabel={accessibleName}
@@ -45,19 +42,24 @@ export function ModelPill({
       disabled={disabled}
       hitSlop={6}
     >
-      {PillIcon ? (
-        <PillIcon
+      {Icon ? (
+        <Icon
           size={15}
           color={warning ? colors.statusAmber : disabled ? colors.textMuted : colors.textSecondary}
           strokeWidth={2.2}
         />
       ) : null}
-      {!Icon ? (
-        <Text style={styles.pillText} numberOfLines={1} ellipsizeMode="tail">
-          <Text style={[styles.pillPrimary, disabled && styles.pillTextDisabled]}>{primary}</Text>
-          {secondary ? <Text style={styles.pillSecondary}>{`  ${secondary}`}</Text> : null}
+      <Text style={styles.pillText} numberOfLines={1} ellipsizeMode="tail">
+        <Text
+          style={[
+            styles.pillLabel,
+            warning && styles.pillLabelWarning,
+            disabled && styles.pillTextDisabled
+          ]}
+        >
+          {label}
         </Text>
-      ) : null}
+      </Text>
     </Pressable>
   )
 }
@@ -65,6 +67,7 @@ export function ModelPill({
 function ChoiceRow({
   label,
   description,
+  icon: Icon,
   selected,
   disabled,
   grouped,
@@ -73,6 +76,7 @@ function ChoiceRow({
   labelColor
 }: {
   label: string
+  icon?: LucideIcon
   description?: string
   selected: boolean
   disabled: boolean
@@ -95,6 +99,9 @@ function ChoiceRow({
       onPress={onPress}
       disabled={disabled}
     >
+      {Icon ? (
+        <Icon size={18} color={labelColor ?? colors.textSecondary} strokeWidth={2.2} />
+      ) : null}
       <View style={styles.rowBody}>
         <Text style={[styles.rowLabel, labelColor ? { color: labelColor } : null]}>{label}</Text>
         {description ? (
@@ -129,9 +136,7 @@ function ToggleRow({
       <View style={styles.rowBody}>
         <Text style={styles.rowLabel}>{label}</Text>
       </View>
-      {marker ? (
-        <Text style={styles.rowMarker}>{marker === 'default' ? 'Default' : 'Not reported'}</Text>
-      ) : null}
+      {marker === 'default' ? <Text style={styles.rowMarker}>Default</Text> : null}
       <Switch
         accessibilityLabel={label}
         value={checked}
@@ -170,58 +175,77 @@ function ActionRow({
   )
 }
 
-export function SessionOptionSummaryRow({
-  label,
-  value,
-  valueColor,
+export type ChoiceRowItem = {
+  value: string
+  label: string
+  description?: string
+  icon?: LucideIcon
+  /** A choice whose name reads in a colour of its own, as Full access does. */
+  labelColor?: string
+}
+
+/** One radio row per choice; `dividedLast` keeps the rule under the last row when more follows. */
+export function ChoiceRows({
+  choices,
+  currentValue,
   disabled,
+  grouped = false,
+  dividedLast = false,
+  onPick
+}: {
+  choices: readonly ChoiceRowItem[]
+  currentValue: string | undefined
+  disabled: boolean
+  grouped?: boolean
+  dividedLast?: boolean
+  onPick: (value: string) => void
+}): React.JSX.Element {
+  return (
+    <>
+      {choices.map((choice, index) => (
+        <ChoiceRow
+          key={choice.value}
+          label={choice.label}
+          description={choice.description}
+          icon={choice.icon}
+          selected={choice.value === currentValue}
+          disabled={disabled}
+          grouped={grouped}
+          divided={grouped && (dividedLast || index < choices.length - 1)}
+          onPress={() => onPick(choice.value)}
+          labelColor={choice.labelColor}
+        />
+      ))}
+    </>
+  )
+}
+
+/** The row that unfolds the older models in place. */
+export function MoreModelsRow({
+  count,
+  expanded,
   divided,
   onPress
 }: {
-  label: string
-  value: string
-  valueColor?: string
-  disabled: boolean
+  count: number
+  expanded: boolean
   divided: boolean
-  /** Absent for a value with no choice to make: the row reads as text, with no page behind it. */
-  onPress?: () => void
+  onPress: () => void
 }): React.JSX.Element {
-  if (!onPress) {
-    return (
-      <View
-        accessible
-        accessibilityLabel={`${label}, ${value}`}
-        style={[styles.summaryRow, divided && styles.rowDivided]}
-      >
-        <Text style={styles.summaryLabel}>{label}</Text>
-        <Text style={styles.summaryValue} numberOfLines={1}>
-          {value}
-        </Text>
-      </View>
-    )
-  }
+  const Chevron = expanded ? ChevronUp : ChevronDown
   return (
     <Pressable
-      accessibilityLabel={`${label}, ${value}`}
       accessibilityRole="button"
-      accessibilityState={{ disabled }}
+      accessibilityState={{ expanded }}
       style={({ pressed }) => [
-        styles.summaryRow,
+        styles.moreRow,
         divided && styles.rowDivided,
-        pressed && !disabled && styles.pressed,
-        disabled && styles.rowDisabled
+        pressed && styles.pressed
       ]}
       onPress={onPress}
-      disabled={disabled}
     >
-      <Text style={styles.summaryLabel}>{label}</Text>
-      <Text
-        style={[styles.summaryValue, valueColor ? { color: valueColor } : null]}
-        numberOfLines={1}
-      >
-        {value}
-      </Text>
-      <ChevronRight size={16} color={colors.textMuted} strokeWidth={2.2} />
+      <Text style={styles.moreLabel}>{expanded ? 'Fewer models' : `More models (${count})`}</Text>
+      <Chevron size={16} color={colors.textMuted} strokeWidth={2.2} />
     </Pressable>
   )
 }
@@ -282,21 +306,16 @@ export function DescriptorRows({
   }
   const { currentValue, choices } = descriptor.kind
   return (
-    <>
-      {choices.map((choice, index) => (
-        <ChoiceRow
-          key={choice.value}
-          label={choice.label}
-          description={choice.description}
-          selected={choice.value === currentValue}
-          disabled={locked}
-          grouped={grouped}
-          divided={grouped && index < choices.length - 1}
-          onPress={() => onSetOption(choice.value)}
-          labelColor={choiceLabelColor?.(choice.value)}
-        />
-      ))}
-    </>
+    <ChoiceRows
+      choices={choices.map((choice) => ({
+        ...choice,
+        labelColor: choiceLabelColor?.(choice.value)
+      }))}
+      currentValue={currentValue}
+      disabled={locked}
+      grouped={grouped}
+      onPick={onSetOption}
+    />
   )
 }
 
@@ -306,6 +325,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     height: 38,
+    flexShrink: 1,
     paddingHorizontal: 14,
     borderRadius: 19,
     backgroundColor: colors.composerControl
@@ -314,12 +334,12 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontSize: typography.bodySize
   },
-  pillPrimary: {
+  pillLabel: {
     color: colors.textPrimary,
     fontWeight: '500'
   },
-  pillSecondary: {
-    color: colors.textMuted
+  pillLabelWarning: {
+    color: colors.statusAmber
   },
   pillTextDisabled: {
     color: colors.textMuted
@@ -379,7 +399,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontSize: typography.metaSize
   },
-  summaryRow: {
+  moreRow: {
     minHeight: 50,
     flexDirection: 'row',
     alignItems: 'center',
@@ -387,15 +407,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: spacing.sm
   },
-  summaryLabel: {
+  moreLabel: {
     flex: 1,
     color: colors.textPrimary,
     fontSize: typography.bodySize,
     fontWeight: '600'
-  },
-  summaryValue: {
-    maxWidth: 160,
-    color: colors.textSecondary,
-    fontSize: typography.bodySize
   }
 })

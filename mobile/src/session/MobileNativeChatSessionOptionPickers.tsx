@@ -1,43 +1,41 @@
+import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native'
-import {
-  ChevronLeft,
-  FilePenLine,
-  Hand,
-  ShieldAlert,
-  ShieldCheck,
-  X,
-  type LucideIcon
-} from 'lucide-react-native'
+import { X } from 'lucide-react-native'
 import { BottomDrawer } from '../components/BottomDrawer'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
-import {
-  isReadOnlySessionOptionValue,
-  sessionOptionDispatchUnconfirmed,
-  type SessionOptionDescriptor,
-  type SessionOptionValue
+import type {
+  SessionOptionDescriptor,
+  SessionOptionValue
 } from '../../../src/shared/native-chat-session-options'
 import {
-  mobileModelPillLabel,
-  mobileOptionsPillLabel,
-  mobileSessionOptionSummaryValue,
-  mobileSessionOptionDisabledReason
+  carryEffort,
+  modeChipLabel,
+  modelChipLabel,
+  PICKER_PLAN_MODE_VALUE,
+  pickerModeRows,
+  pickerModelList,
+  settingCaption
+} from '../../../src/shared/native-chat-picker-rules'
+import {
+  currentEffortChoice,
+  currentSelectValue,
+  effortCarryNotice,
+  type PriorEffort
 } from './mobile-native-chat-session-option-labels'
 import {
+  ChoiceRows,
+  ComposerPill,
   DescriptorRows,
-  ModelPill,
-  SessionOptionCaption,
-  SessionOptionSummaryRow
+  MoreModelsRow,
+  SessionOptionCaption
 } from './MobileNativeChatSessionOptionRows'
 import {
   SessionOptionSegments,
   showsSessionOptionAsSegments
 } from './MobileNativeChatSessionOptionSegments'
+import { ModeRows, pickerModeIcon } from './MobileNativeChatSessionModePicker'
 import { sortNativeChatSessionOptions } from '../../../src/shared/native-chat-session-option-snapshot'
-import {
-  AGENT_CHAT_PERMISSION_MODE_ICON_NAMES,
-  AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
-  isAgentChatPermissionMode
-} from '../../../src/shared/agent-chat-permission-mode'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../src/shared/agent-chat-permission-mode'
 import type { MobileNativeChatSessionOptionsController } from './use-mobile-native-chat-session-options'
 
 export type MobileNativeChatPickerPresentation = { page: string | null; refocus: boolean }
@@ -57,41 +55,15 @@ export type MobileNativeChatSessionOptionPickersProps = {
 type PresentationProps = {
   presentation: MobileNativeChatPickerPresentation | null
   onNavigate: (page: string | null) => void
-  /** The pill opened the drawer; fires before the keyboard is dismissed. */
+  /** A pill opened its drawer; fires before the keyboard is dismissed. */
   onDrawerOpen: (page: string) => void
   /** The drawer's sheet has fully left the screen, however it closed. */
   onDrawerAfterClose?: () => void
 }
 
-/** Full access reads in the warning colour wherever it is shown. */
-function permissionChoiceColor(value: string | undefined): string | undefined {
-  return value === 'full-access' ? colors.statusAmber : undefined
-}
+type EffortCarryState = { prior: PriorEffort; model: string }
 
-/** Undefined for a mode a newer host states that this build has no icon for. */
-function permissionModeIcon(value: string): LucideIcon | undefined {
-  if (!isAgentChatPermissionMode(value)) {
-    return undefined
-  }
-  switch (AGENT_CHAT_PERMISSION_MODE_ICON_NAMES[value]) {
-    case 'Hand':
-      return Hand
-    case 'FilePenLine':
-      return FilePenLine
-    case 'ShieldCheck':
-      return ShieldCheck
-    case 'ShieldAlert':
-      return ShieldAlert
-  }
-}
-
-function selectedChoice(descriptor: SessionOptionDescriptor | undefined) {
-  return descriptor?.kind.type === 'select'
-    ? descriptor.kind.choices.find((choice) => choice.value === descriptor.kind.currentValue)
-    : undefined
-}
-
-/** One pill for the session's model and options; its sheet also holds the permission mode. */
+/** The model pill and the mode pill, each opening its own bottom drawer. */
 export function MobileNativeChatSessionOptionPickers({
   controller,
   isWorking,
@@ -102,33 +74,70 @@ export function MobileNativeChatSessionOptionPickers({
   onDrawerAfterClose
 }: MobileNativeChatSessionOptionPickersProps & PresentationProps): React.JSX.Element | null {
   const { snapshot, pendingId } = controller
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [carry, setCarry] = useState<EffortCarryState | null>(null)
   const model = snapshot.find((descriptor) => descriptor.category === 'model')
   const permission = snapshot.find(
     (descriptor) => descriptor.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID
   )
-  const options = sortNativeChatSessionOptions(snapshot)
-  if (!model && !permission) {
+  const effort = snapshot.find((descriptor) => descriptor.id === 'effort')
+  const modelCurrent = currentSelectValue(snapshot, 'model')
+
+  // The carried effort is written once the snapshot reports the new model, so both lanes agree on
+  // what the new model offers; the terminal lane has just dropped its remembered values for it.
+  const writtenForModelRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (
+      !carry ||
+      writtenForModelRef.current === carry.model ||
+      pendingId !== null ||
+      modelCurrent !== carry.model
+    ) {
+      return
+    }
+    writtenForModelRef.current = carry.model
+    const { write } = carryEffort(carry.prior, snapshot)
+    if (write !== null) {
+      void controller.setOption('effort', write)
+    }
+  }, [carry, controller, modelCurrent, pendingId, snapshot])
+
+  // Plan is offered only when the host's own list names it.
+  const planModeAvailable =
+    permission?.kind.type === 'select' &&
+    permission.kind.choices.some((choice) => choice.value === PICKER_PLAN_MODE_VALUE)
+  const modeRows = pickerModeRows(snapshot, planModeAvailable)
+  if (!model && modeRows.length === 0) {
     return null
   }
-  const home = model ?? permission!
-  const activeDescriptor = snapshot.find((descriptor) => descriptor.id === presentation?.page)
-  const permissionView = activeDescriptor !== undefined && activeDescriptor === permission
-  const homeView = activeDescriptor !== undefined && activeDescriptor === home
+  const modeChip = modeChipLabel(snapshot)
+  const modelLabel = model ? (modelChipLabel(snapshot) ?? 'Model') : null
+  const requested = snapshot.find((descriptor) => descriptor.id === presentation?.page)
+  const drawer =
+    requested === undefined
+      ? null
+      : requested.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID
+        ? modeRows.length > 0
+          ? 'mode'
+          : null
+        : model
+          ? 'model'
+          : null
   const busy = pendingId !== null || sendInFlight
   // The permission mode applies from the next send, so a running turn never locks it.
   const locked = isWorking || busy
-  const reason = mobileSessionOptionDisabledReason(activeDescriptor?.disabledReason)
-  const permissionChoice = selectedChoice(permission)
-  const permissionColor = permissionChoiceColor(permissionChoice?.value)
-  const fullAccess = permissionColor !== undefined
-  const permissionIcon =
-    !model && permissionChoice ? permissionModeIcon(permissionChoice.value) : undefined
-  const segmentOptions = options.filter(showsSessionOptionAsSegments)
-  const rowOptions = options.filter((descriptor) => !segmentOptions.includes(descriptor))
-  const primary = model ? mobileModelPillLabel(model) : (permissionChoice?.label ?? 'Permissions')
-  const secondary = model && options.length > 0 ? mobileOptionsPillLabel(options) : null
+  // Hidden while a carried write is still due and unsent, so the stale effort never flashes.
+  const carryWriteDue = carry ? carryEffort(carry.prior, snapshot).write !== null : false
+  const notice =
+    carry && pendingId === null && (!carryWriteDue || writtenForModelRef.current === carry.model)
+      ? effortCarryNotice(carry, snapshot)
+      : null
 
-  const closePicker = (): void => onNavigate(null)
+  const closePicker = (): void => {
+    setCarry(null)
+    setMoreOpen(false)
+    onNavigate(null)
+  }
   const applyOption = (descriptor: SessionOptionDescriptor, value: SessionOptionValue): void => {
     // Re-picking the tracked value is a no-op — never re-dispatch it.
     if (
@@ -138,16 +147,31 @@ export function MobileNativeChatSessionOptionPickers({
     ) {
       return
     }
-    // A permission pick shows at once; its write may wait behind a starting agent.
-    if (descriptor === permission) {
-      onNavigate(descriptor === home ? null : home.id)
+    if (descriptor.id === 'effort') {
+      setCarry(null)
+    }
+    const prior = currentEffortChoice(snapshot)
+    if (descriptor.id === 'model' && typeof value === 'string' && prior) {
+      writtenForModelRef.current = null
+      setCarry({ prior, model: value })
     }
     void controller.setOption(descriptor.id, value).then((applied) => {
-      // The sheet stays on its home page so the next setting is one tap away; a sub page returns.
-      if (applied && descriptor !== home && descriptor !== permission) {
-        onNavigate(home.id)
+      if (!applied && descriptor.id === 'model') {
+        setCarry(null)
       }
     })
+  }
+  const applyMode = (value: string): void => {
+    if (!permission || permission.kind.type !== 'select') {
+      return
+    }
+    if (permission.valueSource !== 'unknown' && permission.kind.currentValue === value) {
+      closePicker()
+      return
+    }
+    // A mode pick shows at once; its write may wait behind a starting agent.
+    closePicker()
+    void controller.setOption(permission.id, value)
   }
   const invokeAction = (descriptor: SessionOptionDescriptor): void => {
     void controller.invokeAction(descriptor.id).then((invoked) => {
@@ -157,87 +181,80 @@ export function MobileNativeChatSessionOptionPickers({
     })
   }
 
+  const ModePillIcon = modeChip ? pickerModeIcon(modeChip.iconName) : pickerModeIcon('Hand')
+  const modeLabel = modeChip?.label ?? 'Mode'
+
   return (
     <View style={styles.pillSlot}>
-      <ModelPill
-        primary={primary}
-        secondary={secondary}
-        warning={fullAccess}
-        icon={permissionIcon}
-        accessibleName={
-          model
-            ? `Model, ${secondary ? `${primary} ${secondary}` : primary}${fullAccess ? ', full access' : ''}`
-            : `Permissions, ${primary}`
-        }
-        disabled={busy}
-        onPress={() => {
-          onDrawerOpen(home.id)
-          Keyboard.dismiss()
-        }}
-      />
+      {model && modelLabel ? (
+        <ComposerPill
+          label={modelLabel}
+          accessibleName={`Model, ${modelLabel}`}
+          disabled={busy}
+          onPress={() => {
+            onDrawerOpen(model.id)
+            Keyboard.dismiss()
+          }}
+        />
+      ) : null}
+      {permission && modeRows.length > 0 ? (
+        <ComposerPill
+          label={modeLabel}
+          icon={ModePillIcon}
+          warning={modeChip?.warning === true}
+          accessibleName={`Mode, ${modeLabel}`}
+          disabled={busy}
+          onPress={() => {
+            onDrawerOpen(permission.id)
+            Keyboard.dismiss()
+          }}
+        />
+      ) : null}
       <BottomDrawer
-        visible={activeDescriptor !== undefined}
+        visible={drawer !== null}
         onClose={closePicker}
-        onAfterClose={onDrawerAfterClose}
+        onAfterClose={() => {
+          setCarry(null)
+          setMoreOpen(false)
+          onDrawerAfterClose?.()
+        }}
       >
-        {activeDescriptor ? (
+        {drawer ? (
           <View style={styles.sheet}>
             <View style={styles.sheetHeader}>
               <Pressable
-                accessibilityLabel={homeView ? 'Close picker' : 'Back to models'}
+                accessibilityLabel="Close picker"
                 accessibilityRole="button"
                 style={({ pressed }) => [styles.sheetNav, pressed && styles.pressed]}
-                onPress={homeView ? closePicker : () => onNavigate(home.id)}
+                onPress={closePicker}
                 hitSlop={8}
               >
-                {homeView ? (
-                  <X size={18} color={colors.textSecondary} strokeWidth={2.2} />
-                ) : (
-                  <ChevronLeft size={18} color={colors.textSecondary} strokeWidth={2.2} />
-                )}
+                <X size={18} color={colors.textSecondary} strokeWidth={2.2} />
               </Pressable>
-              <Text style={styles.sheetTitle}>{activeDescriptor.label}</Text>
+              <Text style={styles.sheetTitle}>{drawer === 'mode' ? 'Mode' : 'Model'}</Text>
               <View style={styles.sheetHeaderSide}>
                 {pendingId !== null ? (
                   <ActivityIndicator size="small" color={colors.textSecondary} />
                 ) : null}
               </View>
             </View>
-            {sessionOptionDispatchUnconfirmed(activeDescriptor) ? (
-              <SessionOptionCaption>Sent to the agent — not confirmed</SessionOptionCaption>
-            ) : null}
-            {reason ? <SessionOptionCaption>{reason}</SessionOptionCaption> : null}
-            <View style={styles.group}>
-              <DescriptorRows
-                descriptor={activeDescriptor}
-                disabled={permissionView ? busy : locked}
-                grouped
-                onSetOption={(value) => applyOption(activeDescriptor, value)}
-                onInvokeAction={() => invokeAction(activeDescriptor)}
-                {...(permissionView ? { choiceLabelColor: permissionChoiceColor } : {})}
+            {drawer === 'mode' ? (
+              <View style={styles.group}>
+                <ModeRows rows={modeRows} disabled={busy} onPick={applyMode} />
+              </View>
+            ) : (
+              <ModelDrawerBody
+                snapshot={snapshot}
+                model={model}
+                effort={effort}
+                locked={locked}
+                notice={notice}
+                moreOpen={moreOpen}
+                onToggleMore={() => setMoreOpen((open) => !open)}
+                onSetOption={applyOption}
+                onInvokeAction={invokeAction}
               />
-            </View>
-            {homeView && model ? (
-              <>
-                {segmentOptions.map((descriptor) => (
-                  <SessionOptionSegments
-                    key={descriptor.id}
-                    descriptor={descriptor}
-                    disabled={locked}
-                    onSetOption={(value) => applyOption(descriptor, value)}
-                  />
-                ))}
-                <OptionRows
-                  descriptors={[...rowOptions, ...(permission ? [permission] : [])]}
-                  permission={permission}
-                  permissionColor={permissionColor}
-                  locked={locked}
-                  busy={busy}
-                  onNavigate={onNavigate}
-                  onSetOption={applyOption}
-                />
-              </>
-            ) : null}
+            )}
           </View>
         ) : null}
       </BottomDrawer>
@@ -245,61 +262,126 @@ export function MobileNativeChatSessionOptionPickers({
   )
 }
 
-/** The model page's other settings: a switch where one value flips, else a row to its page. */
-function OptionRows({
-  descriptors,
-  permission,
-  permissionColor,
+function captionsOf(descriptor: SessionOptionDescriptor, extra: readonly (string | null)[] = []) {
+  const caption = descriptor.action ? null : settingCaption(descriptor)
+  return [caption, ...extra].filter((line): line is string => line !== null)
+}
+
+/** Models, then effort and the agent's other settings, then the agent's own command rows. */
+function ModelDrawerBody({
+  snapshot,
+  model,
+  effort,
   locked,
-  busy,
-  onNavigate,
-  onSetOption
+  notice,
+  moreOpen,
+  onToggleMore,
+  onSetOption,
+  onInvokeAction
 }: {
-  descriptors: readonly SessionOptionDescriptor[]
-  permission: SessionOptionDescriptor | undefined
-  permissionColor: string | undefined
+  snapshot: readonly SessionOptionDescriptor[]
+  model: SessionOptionDescriptor | undefined
+  effort: SessionOptionDescriptor | undefined
   locked: boolean
-  busy: boolean
-  onNavigate: (page: string) => void
+  notice: string | null
+  moreOpen: boolean
+  onToggleMore: () => void
   onSetOption: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
-}): React.JSX.Element | null {
-  if (descriptors.length === 0) {
-    return null
-  }
+  onInvokeAction: (descriptor: SessionOptionDescriptor) => void
+}): React.JSX.Element {
+  const { top, more, current } = pickerModelList(snapshot)
+  const extras = sortNativeChatSessionOptions(snapshot).filter(
+    (descriptor) => descriptor.id !== 'effort' && !descriptor.action
+  )
+  const commands = snapshot.filter((descriptor) => descriptor.action)
+  const modelLocked = locked || model?.settable === false
+  const ordered = [...(effort && !effort.action ? [effort] : []), ...extras]
   return (
-    <View style={[styles.group, styles.groupSpaced]}>
-      {descriptors.map((descriptor, index) => {
-        const isPermission = descriptor === permission
-        const disabled = isPermission ? busy : locked
-        if (descriptor.kind.type === 'boolean' && !descriptor.action) {
+    <>
+      {top.length > 0 && model ? (
+        <>
+          <View style={styles.group}>
+            <ChoiceRows
+              grouped
+              choices={top}
+              currentValue={current ?? undefined}
+              disabled={modelLocked}
+              dividedLast={more.length > 0}
+              onPick={(value) => onSetOption(model, value)}
+            />
+            {more.length > 0 ? (
+              <>
+                <MoreModelsRow
+                  count={more.length}
+                  expanded={moreOpen}
+                  divided={moreOpen}
+                  onPress={onToggleMore}
+                />
+                {moreOpen ? (
+                  <ChoiceRows
+                    grouped
+                    choices={more}
+                    currentValue={current ?? undefined}
+                    disabled={modelLocked}
+                    onPick={(value) => onSetOption(model, value)}
+                  />
+                ) : null}
+              </>
+            ) : null}
+          </View>
+          {captionsOf(model).map((line) => (
+            <SessionOptionCaption key={line}>{line}</SessionOptionCaption>
+          ))}
+        </>
+      ) : null}
+      {ordered.map((descriptor) => {
+        const lines = captionsOf(descriptor, [descriptor === effort ? notice : null])
+        if (showsSessionOptionAsSegments(descriptor)) {
           return (
-            <View key={descriptor.id} style={index < descriptors.length - 1 && styles.divided}>
-              <DescriptorRows
-                descriptor={descriptor}
-                disabled={disabled}
-                grouped
-                onSetOption={(value) => onSetOption(descriptor, value)}
-                onInvokeAction={() => onNavigate(descriptor.id)}
-              />
-            </View>
+            <SessionOptionSegments
+              key={descriptor.id}
+              descriptor={descriptor}
+              disabled={locked}
+              captions={lines}
+              onSetOption={(value) => onSetOption(descriptor, value)}
+            />
           )
         }
-        const value = mobileSessionOptionSummaryValue(descriptor)
         return (
-          <SessionOptionSummaryRow
-            key={descriptor.id}
-            label={isPermission ? 'Permissions' : descriptor.label}
-            value={value}
-            valueColor={isPermission ? permissionColor : undefined}
-            disabled={disabled}
-            divided={index < descriptors.length - 1}
-            onPress={
-              isReadOnlySessionOptionValue(descriptor) ? undefined : () => onNavigate(descriptor.id)
-            }
-          />
+          <View key={descriptor.id} style={styles.setting}>
+            {descriptor.kind.type === 'select' ? (
+              <Text style={styles.settingLabel}>{descriptor.label}</Text>
+            ) : null}
+            <View style={styles.group}>
+              <DescriptorRows
+                descriptor={descriptor}
+                disabled={locked}
+                grouped
+                onSetOption={(value) => onSetOption(descriptor, value)}
+                onInvokeAction={() => onInvokeAction(descriptor)}
+              />
+            </View>
+            {lines.map((line) => (
+              <SessionOptionCaption key={line}>{line}</SessionOptionCaption>
+            ))}
+          </View>
         )
       })}
-    </View>
+      {commands.length > 0 ? (
+        <View style={[styles.group, styles.setting]}>
+          {commands.map((descriptor) => (
+            <DescriptorRows
+              key={descriptor.id}
+              descriptor={descriptor}
+              disabled={locked}
+              grouped
+              onSetOption={(value) => onSetOption(descriptor, value)}
+              onInvokeAction={() => onInvokeAction(descriptor)}
+            />
+          ))}
+        </View>
+      ) : null}
+    </>
   )
 }
 
@@ -307,7 +389,10 @@ const styles = StyleSheet.create({
   // The action row's only shrinkable item: a long label truncates before it pushes Send off.
   pillSlot: {
     flexShrink: 1,
-    minWidth: 0
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs
   },
   sheet: {
     paddingBottom: spacing.xs
@@ -345,12 +430,14 @@ const styles = StyleSheet.create({
     borderRadius: radii.card,
     backgroundColor: colors.bgRaised
   },
-  groupSpaced: {
+  setting: {
     marginTop: spacing.md
   },
-  divided: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.composerBorder
+  settingLabel: {
+    color: colors.textMuted,
+    fontSize: typography.metaSize,
+    paddingHorizontal: spacing.xs,
+    paddingBottom: 6
   },
   pressed: {
     opacity: 0.7
