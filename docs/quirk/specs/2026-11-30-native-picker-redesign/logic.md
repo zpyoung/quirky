@@ -2,7 +2,7 @@
 
 ## Status & amendments
 
-**Status:** Approved
+**Status:** Approved. Tech spec: authored at SDD preflight ([tech.md](tech.md)), gate fired on the desktop / mobile / shared boundary.
 
 **Amendments:** none yet.
 
