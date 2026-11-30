@@ -272,11 +272,14 @@ describe('Composer picker commands', () => {
 
   it('applies an argument command with an image attached and keeps the image', async () => {
     mocks.attachments.images.push({ id: 'img', path: '/tmp/a.png' })
+    const draftImages = [{ id: 'img', path: '/tmp/a.png' }]
+    updateNativeChatComposerDraft(SCOPE, { images: draftImages }, 'immediate')
     try {
       const { onSubmit, setOption } = await submitCommand('/effort high')
       expect(onSubmit).not.toHaveBeenCalled()
       expect(setOption).toHaveBeenCalledWith('effort', 'high')
-      expect(mocks.attachments.images).toHaveLength(1)
+      expect(readNativeChatComposerDraft(SCOPE).text).toBe('')
+      expect(readNativeChatComposerDraft(SCOPE).images).toEqual(draftImages)
     } finally {
       mocks.attachments.images.length = 0
     }
