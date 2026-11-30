@@ -3130,10 +3130,7 @@
         "failed": "Turn failed",
         "failedAfter": "Turn failed after {{duration}}",
         "stopped": "Stopped",
-        "stoppedAfter": "Stopped after {{duration}}",
-        "stub": {
-          "summary": "{{summary}}"
-        }
+        "stoppedAfter": "Stopped after {{duration}}"
       }
     },
     "native-chat": {

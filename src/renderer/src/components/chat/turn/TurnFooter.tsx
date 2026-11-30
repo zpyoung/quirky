@@ -68,7 +68,10 @@ export function TurnFooter({
     if (copyText === null) {
       return
     }
-    void window.api.ui.writeClipboardText(copyText).then(() => setCopied(true))
+    window.api.ui.writeClipboardText(copyText).then(
+      () => setCopied(true),
+      () => setCopied(false)
+    )
   }
 
   return (
