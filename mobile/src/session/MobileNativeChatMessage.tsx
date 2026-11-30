@@ -29,6 +29,11 @@ import { mobileNativeChatRowId } from './MobileNativeChatScrollHold'
 import { nativeChatWorkRunEntries } from '../../../src/shared/native-chat-work-run'
 import { nativeChatReasoningDisclosureKey } from '../../../src/shared/native-chat-reasoning-row'
 import { MobileNativeChatTurnStatus } from './MobileNativeChatTurnStatus'
+import { MobileNativeChatTurnStub } from './MobileNativeChatTurnStub'
+import type {
+  NativeChatTurnEnding,
+  NativeChatTurnPlace
+} from '../../../src/shared/native-chat-turn-layout'
 import { MobileNativeChatNoticeRow } from './MobileNativeChatNoticeRow'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
 import { MobileNativeChatUserMessageFold } from './MobileNativeChatUserMessageFold'
@@ -60,9 +65,12 @@ function MobileNativeChatMessageImpl({
   fontScale = 1,
   onOpenFile,
   turnStatus,
-  turnStatusAbove = false,
+  turnEnding,
+  turnCopyText,
   turnExpanded,
   turnKey,
+  turnStubLabel,
+  place,
   onToggleTurn,
   activeTurnIsWorking,
   trailingRun,
@@ -94,14 +102,19 @@ function MobileNativeChatMessageImpl({
   /** Multiplies all chat text sizes for pinch-to-zoom (1 = no change). */
   fontScale?: number
   onOpenFile?: (relativePath: string) => void
-  /** This turn's status row, rendered under its opening user message. */
+  /** The turn's recorded timing, which its footer reads. */
   turnStatus?: NativeChatTurnStatus | null
-  /** Render the status above the row: its turn has no user bubble of its own. */
-  turnStatusAbove?: boolean
-  /** Whether the turn caret has disclosed this turn's activity. */
+  /** Set on the turn's last drawn row: the footer draws under it. */
+  turnEnding?: NativeChatTurnEnding
+  /** The answer the footer's Copy writes. */
+  turnCopyText?: string
+  /** Whether the reader has opened the turn's folded rail. */
   turnExpanded?: boolean
-  /** Set only when this row's turn has settled and can disclose its activity. */
+  /** Set only on the row that draws the turn's stub. */
   turnKey?: string
+  turnStubLabel?: string
+  /** Where the row sits in its turn: rail rows draw as interim work. */
+  place?: NativeChatTurnPlace
   /** Stable across renders; the row supplies its own key when tapped. */
   onToggleTurn?: (turnKey: string) => void
   /** Session-level working state for this message's turn; gates the live tool row. */
@@ -112,7 +125,7 @@ function MobileNativeChatMessageImpl({
   workRun?: readonly NativeChatMessage[]
   /** A later member of a work run, which its first row draws. */
   joinsWorkRun?: boolean
-  /** Folded behind its settled turn's "Worked for" row. */
+  /** Rail row folded behind its turn's stub. */
   foldedAway?: boolean
   /** The reasoning disclosures the reader opened, for thoughts drawn inside the work run. */
   openReasoning?: ReadonlySet<string>
@@ -203,23 +216,36 @@ function MobileNativeChatMessageImpl({
       ? message.blocks.at(-1)
       : undefined
 
-  const statusRow = turnStatus ? (
-    <MobileNativeChatTurnStatus
-      startedAt={turnStatus.startedAt}
-      workedSeconds={turnStatus.workedSeconds}
-      verdict={turnStatus.verdict}
-      expanded={turnExpanded ?? false}
-      onToggleExpanded={turnKey && onToggleTurn ? () => onToggleTurn(turnKey) : undefined}
-    />
-  ) : null
+  const onRail = place === 'rail'
+  const stubRow =
+    turnStubLabel !== undefined && turnKey && onToggleTurn ? (
+      <MobileNativeChatTurnStub
+        label={turnStubLabel}
+        expanded={turnExpanded ?? false}
+        onToggle={() => onToggleTurn(turnKey)}
+      />
+    ) : null
+  const footerRow =
+    turnEnding !== undefined ? (
+      <MobileNativeChatTurnStatus
+        startedAt={turnStatus?.startedAt ?? null}
+        workedSeconds={turnStatus?.workedSeconds}
+        ending={turnEnding}
+        copyText={turnCopyText}
+      />
+    ) : null
   // A receipt outlives the fold, as on desktop: it is the record of what the reader answered.
   if (joinsWorkRun || (foldedAway && !receipt)) {
-    return <>{statusRow}</>
+    return (
+      <>
+        {stubRow}
+        {footerRow}
+      </>
+    )
   }
   if (receipt) {
     return (
       <>
-        {turnStatusAbove ? statusRow : null}
         <View style={styles.row} testID={mobileNativeChatRowId(rowKey ?? message.id)}>
           <MobileNativeChatResolutionReceipt
             body={receipt}
@@ -227,7 +253,7 @@ function MobileNativeChatMessageImpl({
             fontScale={fontScale}
           />
         </View>
-        {turnStatusAbove ? null : statusRow}
+        {footerRow}
       </>
     )
   }
@@ -237,25 +263,33 @@ function MobileNativeChatMessageImpl({
     const markdown = deriveNativeChatRowContent(message.blocks).markdown
     // Blank, or disclosed by the live activity line: nothing draws, not even an empty row.
     const draws = markdown.trim().length > 0 && !reasoningIsLive
+    const thought = (
+      <>
+        <MobileNativeChatReasoningRow
+          message={message}
+          markdown={markdown}
+          fontScale={fontScale}
+          live={activeTurnIsWorking === true}
+          expanded={reasoningExpanded}
+          onToggle={onToggleReasoning}
+          onOpenFile={onOpenFile}
+          onLongPress={onLongPress}
+        />
+        {showFull}
+      </>
+    )
     return (
       <>
-        {turnStatusAbove ? statusRow : null}
+        {stubRow}
         {draws ? (
-          <View style={styles.row} testID={mobileNativeChatRowId(rowKey ?? message.id)}>
-            <MobileNativeChatReasoningRow
-              message={message}
-              markdown={markdown}
-              fontScale={fontScale}
-              live={activeTurnIsWorking === true}
-              expanded={reasoningExpanded}
-              onToggle={onToggleReasoning}
-              onOpenFile={onOpenFile}
-              onLongPress={onLongPress}
-            />
-            {showFull}
+          <View
+            style={onRail ? styles.railRow : styles.row}
+            testID={mobileNativeChatRowId(rowKey ?? message.id)}
+          >
+            {onRail ? <View style={styles.rail}>{thought}</View> : thought}
           </View>
         ) : null}
-        {turnStatusAbove ? null : statusRow}
+        {footerRow}
       </>
     )
   }
@@ -285,94 +319,103 @@ function MobileNativeChatMessageImpl({
     )
   const proseRows = (blocks: NativeChatBlock[]) =>
     blocks.map((block, index) => proseRow(block, index, isTextBlock(block) ? block.text : ''))
+  const pacedProse = (
+    <MobileNativeChatPacedProse
+      rowKey={message.id}
+      blocks={drawnProse}
+      growingBlock={growingBlock}
+      paced={message.role === 'assistant'}
+    >
+      {(block, index, shown) => proseRow(block, index, shown.text, shown.revealing)}
+    </MobileNativeChatPacedProse>
+  )
+  const rowBody = (
+    <>
+      <Content
+        onLongPress={onLongPress}
+        style={[
+          styles.content,
+          isUser && styles.userBubble,
+          attribution !== null && styles.agentMessage
+        ]}
+      >
+        {attribution !== null ? (
+          <Text selectable={INLINE_TEXT_SELECTION} style={styles.agentAttribution}>
+            {attribution}
+          </Text>
+        ) : null}
+        {/* A roster is not tool activity, so it stays out of the settled-tools collapse. */}
+        {isSystem ? (
+          <MobileNativeChatNoticeRow
+            blocks={drawnProse}
+            fontScale={fontScale}
+            onOpenFile={onOpenFile}
+            onLongPress={onLongPress}
+          />
+        ) : null}
+        {isUser ? (
+          // As desktop: the pictures, then the words, folded by desktop's rule on the same text.
+          <>
+            {proseRows(drawnProse.filter(isImageRefBlock))}
+            <MobileNativeChatUserMessageFold
+              text={deriveNativeChatRowContent(message.blocks).markdown}
+              fontScale={fontScale}
+              open={userMessageOpen === true}
+              onToggle={() => onToggleUserMessage?.(message.id)}
+              recovery={recovery}
+              status={showFull}
+            >
+              {proseRows(drawnProse.filter((block) => !isImageRefBlock(block)))}
+            </MobileNativeChatUserMessageFold>
+          </>
+        ) : onRail && drawnProse.length > 0 ? (
+          <View style={styles.railProse}>{pacedProse}</View>
+        ) : (
+          pacedProse
+        )}
+        {isUser ? null : showFull}
+        {askRow}
+        {showToolRun ? (
+          <ToolRun
+            blocks={tools}
+            disclosureId={runOwner ?? rowKey ?? message.id}
+            asides={asides}
+            activeTurnIsWorking={structuredActivityUi ? activeTurnIsWorking : undefined}
+            trailing={trailingRun}
+            awaitingAnswer={askPending}
+            previousTodoWrite={previousTodoWrite}
+            previousUpdatePlan={previousUpdatePlan}
+            fontScale={fontScale}
+            onOpenFile={onOpenFile}
+          />
+        ) : null}
+      </Content>
+      {unsentNotice ? <Text style={styles.unsentNotice}>{unsentNotice}</Text> : null}
+      {/* Always shown, so the row never shifts when copy appears. */}
+      {isChatTurn ? (
+        <View style={styles.meta}>
+          {copyText.length > 0 ? (
+            <MobileSourceCopyButton
+              key={message.id}
+              text={copyText}
+              accessibilityLabel="Copy message"
+            />
+          ) : null}
+          <MobileNativeChatMessageTime timestamp={message.timestamp} fontScale={fontScale} />
+        </View>
+      ) : null}
+    </>
+  )
   return (
     <>
-      {/* A turn with no user bubble carries its bar above its first row. */}
-      {turnStatusAbove ? statusRow : null}
+      {stubRow}
       <View
-        style={[styles.row, isUser && styles.rowUser]}
+        style={[onRail ? styles.railRow : styles.row, isUser && styles.rowUser]}
         testID={mobileNativeChatRowId(rowKey ?? message.id)}
       >
-        <Content
-          onLongPress={onLongPress}
-          style={[
-            styles.content,
-            isUser && styles.userBubble,
-            attribution !== null && styles.agentMessage
-          ]}
-        >
-          {attribution !== null ? (
-            <Text selectable={INLINE_TEXT_SELECTION} style={styles.agentAttribution}>
-              {attribution}
-            </Text>
-          ) : null}
-          {/* A roster is not tool activity, so it stays out of the settled-tools collapse. */}
-          {isSystem ? (
-            <MobileNativeChatNoticeRow
-              blocks={drawnProse}
-              fontScale={fontScale}
-              onOpenFile={onOpenFile}
-              onLongPress={onLongPress}
-            />
-          ) : null}
-          {isUser ? (
-            // As desktop: the pictures, then the words, folded by desktop's rule on the same text.
-            <>
-              {proseRows(drawnProse.filter(isImageRefBlock))}
-              <MobileNativeChatUserMessageFold
-                text={deriveNativeChatRowContent(message.blocks).markdown}
-                fontScale={fontScale}
-                open={userMessageOpen === true}
-                onToggle={() => onToggleUserMessage?.(message.id)}
-                recovery={recovery}
-                status={showFull}
-              >
-                {proseRows(drawnProse.filter((block) => !isImageRefBlock(block)))}
-              </MobileNativeChatUserMessageFold>
-            </>
-          ) : (
-            <MobileNativeChatPacedProse
-              rowKey={message.id}
-              blocks={drawnProse}
-              growingBlock={growingBlock}
-              paced={message.role === 'assistant'}
-            >
-              {(block, index, shown) => proseRow(block, index, shown.text, shown.revealing)}
-            </MobileNativeChatPacedProse>
-          )}
-          {isUser ? null : showFull}
-          {askRow}
-          {showToolRun ? (
-            <ToolRun
-              blocks={tools}
-              disclosureId={runOwner ?? rowKey ?? message.id}
-              asides={asides}
-              activeTurnIsWorking={structuredActivityUi ? activeTurnIsWorking : undefined}
-              trailing={trailingRun}
-              awaitingAnswer={askPending}
-              previousTodoWrite={previousTodoWrite}
-              previousUpdatePlan={previousUpdatePlan}
-              fontScale={fontScale}
-              onOpenFile={onOpenFile}
-            />
-          ) : null}
-        </Content>
-        {unsentNotice ? <Text style={styles.unsentNotice}>{unsentNotice}</Text> : null}
-        {/* Always shown, so the row never shifts when copy appears. */}
-        {isChatTurn ? (
-          <View style={styles.meta}>
-            {copyText.length > 0 ? (
-              <MobileSourceCopyButton
-                key={message.id}
-                text={copyText}
-                accessibilityLabel="Copy message"
-              />
-            ) : null}
-            <MobileNativeChatMessageTime timestamp={message.timestamp} fontScale={fontScale} />
-          </View>
-        ) : null}
+        {onRail ? <View style={styles.rail}>{rowBody}</View> : rowBody}
       </View>
-      {turnStatusAbove ? null : statusRow}
+      {footerRow}
     </>
   )
 }

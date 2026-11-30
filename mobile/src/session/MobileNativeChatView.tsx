@@ -39,6 +39,7 @@ import {
   useSettledMobileNativeChatInputLock
 } from './use-mobile-native-chat-input-lease'
 import { MobileNativeChatLiveLine } from './MobileNativeChatLiveLine'
+import { MobileNativeChatTurnStatus } from './MobileNativeChatTurnStatus'
 import { MobileNativeChatFloatingControls } from './MobileNativeChatFloatingControls'
 import type { PendingNativeChatImage } from './mobile-native-chat-image-attachment'
 import {
@@ -317,14 +318,25 @@ export function MobileNativeChatView({
     actionablePromptIds
   })
 
-  const liveStatus = turns.liveLine ? (
-    <MobileNativeChatLiveLine
-      line={turns.liveLine}
-      onToggleReasoning={turns.onToggleReasoning}
-      fontScale={fontScale}
-      onOpenFile={onOpenFile}
-    />
-  ) : null
+  const liveStatus =
+    turns.liveLine || turns.liveFooter ? (
+      <>
+        {turns.liveLine ? (
+          <MobileNativeChatLiveLine
+            line={turns.liveLine}
+            onToggleReasoning={turns.onToggleReasoning}
+            fontScale={fontScale}
+            onOpenFile={onOpenFile}
+          />
+        ) : null}
+        {turns.liveFooter ? (
+          <MobileNativeChatTurnStatus
+            startedAt={turns.liveFooter.status.startedAt}
+            ending={turns.liveFooter.ending}
+          />
+        ) : null}
+      </>
+    ) : null
 
   const header = mobileNativeChatListHeader(hasMore, olderPages, loadEarlier)
   // How rows draw: a change re-lays every row, which the place-hold and the window both follow.

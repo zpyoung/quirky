@@ -165,13 +165,11 @@ describe('a message sent while the turn ahead is still opening, on the phone', (
     }
     const disclosure = seen
     const listed = disclosure.listMessages.map((message) => message.id)
-    const liveRow = disclosure.listMessages.findIndex(
-      (message, index) => disclosure.resolveRow(index, message).turnStatus !== null
-    )
+    const liveTurn = disclosure.liveFooter?.turnKey
     return {
       listed,
       waiting: disclosure.waitingRows.map(({ item: row }) => row.id),
-      liveOn: liveRow === -1 ? undefined : listed[liveRow]
+      liveOn: liveTurn !== undefined && listed.includes(liveTurn) ? liveTurn : undefined
     }
   }
 

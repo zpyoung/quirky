@@ -1,4 +1,4 @@
-import { createElement } from 'react'
+import { Children, createElement, Fragment, isValidElement, type ReactNode } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
@@ -180,21 +180,42 @@ describe('MobileNativeChatView', () => {
       return (renderedRow(id) as { props: Record<string, unknown> }).props
     }
 
+    /** The props of each element the view hands the list's footer, the live line and footer. */
+    function footerParts(): Record<string, unknown>[] {
+      const list = renderer!.root.find((node) => String(node.type) === 'FlatList')
+      const collect = (node: ReactNode): Record<string, unknown>[] => {
+        if (!isValidElement<Record<string, unknown>>(node)) {
+          return []
+        }
+        return node.type === Fragment
+          ? Children.toArray(node.props.children as ReactNode).flatMap(collect)
+          : [node.props]
+      }
+      return collect(list.props.ListFooterComponent)
+    }
+
     /** What the live footer line says: its label inputs, read off the line the view hands it. */
     function footerProps(): Record<string, unknown> | null {
-      const list = renderer!.root.find((node) => String(node.type) === 'FlatList')
-      const line = list.props.ListFooterComponent?.props.line
+      const line = footerParts().find((part) => 'line' in part)?.line as
+        | { thinking: boolean; activityText: string | null; stopping: boolean }
+        | undefined
       return line
         ? { thinking: line.thinking, activityText: line.activityText, stopping: line.stopping }
         : null
     }
 
-    it('puts the clock bar under the prompt, activity at the tail, and drops the three dots', async () => {
+    /** The turn footer drawn after the live line, or null when no turn is running. */
+    function turnFooterProps(): Record<string, unknown> | null {
+      return footerParts().find((part) => 'ending' in part) ?? null
+    }
+
+    it('closes the running turn with a footer after the live line, and drops the three dots', async () => {
       const folded = [userTurn('u1', 'go'), assistantTurn('a1', 'still working')]
       await render({ messages: folded, folded, structuredActivityUi: true, agentWorking: true })
       const props = rowProps('u1')
       expect(props.structuredActivityUi).toBe(true)
-      expect(props.turnStatus).toMatchObject({ workedSeconds: null })
+      expect(props.turnStatus).toBeNull()
+      expect(turnFooterProps()).toMatchObject({ ending: 'running' })
       // Nothing reports reasoning, so the tail line reads plain working instead of guessing.
       expect(footerProps()).toEqual({ thinking: false, activityText: null, stopping: false })
       expect(listIds().at(-1)).toBe('a1')
@@ -276,7 +297,7 @@ describe('MobileNativeChatView', () => {
         agentWorking: true,
         turnIndicator: { thinking: true, activityText: null }
       })
-      expect(rowProps('u1').turnStatus).toMatchObject({ workedSeconds: null })
+      expect(turnFooterProps()).toMatchObject({ ending: 'running' })
       expect(footerProps()).toMatchObject({ thinking: true })
     })
 
@@ -316,31 +337,35 @@ describe('MobileNativeChatView', () => {
       expect(props.structuredActivityUi).toBe(false)
       expect(props.turnStatus).toBeNull()
       expect(props.activeTurnIsWorking).toBe(false)
+      expect(turnFooterProps()).toBeNull()
       expect(footerProps()).toEqual({ thinking: false, activityText: null, stopping: false })
       const list = renderer!.root.find((node) => String(node.type) === 'FlatList')
       expect(list.props.contentContainerStyle).toBe(styles.listContent)
     })
 
-    it('settles the finished turn to a tappable duration', async () => {
+    it("settles the finished turn to a footer with its duration on the turn's last row", async () => {
       const folded = [userTurn('u1', 'go'), assistantTurn('a1', 'done')]
       await render({ messages: folded, folded, structuredActivityUi: true, agentWorking: true })
-      expect(rowProps('u1').turnStatus).toMatchObject({ workedSeconds: null })
+      expect(turnFooterProps()).toMatchObject({ ending: 'running' })
       expect(footerProps()).toMatchObject({ thinking: false })
       await update({ messages: folded, folded, structuredActivityUi: true, agentWorking: false })
-      const settled = rowProps('u1')
+      expect(rowProps('u1').turnEnding).toBeUndefined()
+      const settled = rowProps('a1')
       expect(settled.turnStatus).toMatchObject({ thinking: false })
       expect((settled.turnStatus as { workedSeconds: number | null }).workedSeconds).toBeTypeOf(
         'number'
       )
-      expect(settled.onToggleTurn).toBeTypeOf('function')
+      expect(settled.turnEnding).toBe('answer')
       expect(settled.activeTurnIsWorking).toBe(false)
+      expect(turnFooterProps()).toBeNull()
       expect(footerProps()).toBeNull()
     })
 
-    it('hangs no status row on an assistant row', async () => {
+    it('hangs no footer on the rows of a running turn', async () => {
       const folded = [userTurn('u1', 'go'), assistantTurn('a1', 'done')]
       await render({ messages: folded, folded, structuredActivityUi: true, agentWorking: true })
       expect(rowProps('a1').turnStatus).toBeNull()
+      expect(rowProps('a1').turnEnding).toBeUndefined()
       // The assistant row still belongs to the live turn, so its tool row stays visible.
       expect(rowProps('a1').activeTurnIsWorking).toBe(true)
       expect(footerProps()).toMatchObject({ thinking: false })
@@ -358,7 +383,7 @@ describe('MobileNativeChatView', () => {
           agentWorking: true,
           sendSurfaceId: 'host\0worktree\0tab-a'
         })
-        expect(rowProps('u1').turnStatus).toMatchObject({ startedAt: 1_000 })
+        expect(turnFooterProps()).toMatchObject({ startedAt: 1_000 })
 
         vi.setSystemTime(12_000)
         const secondTab = [userTurn('u2', 'second')]
@@ -370,7 +395,7 @@ describe('MobileNativeChatView', () => {
           sendSurfaceId: 'host\0worktree\0tab-b'
         })
 
-        expect(rowProps('u2').turnStatus).toMatchObject({ startedAt: 12_000 })
+        expect(turnFooterProps()).toMatchObject({ startedAt: 12_000 })
       } finally {
         vi.useRealTimers()
       }
