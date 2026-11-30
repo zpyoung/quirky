@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { composerCommandsFor } from './composer-commands'
+import { composerCommandsFor, parsePickerCommand } from './composer-commands'
 import { slashSuggestions } from './SuggestionList'
 
 describe('composerCommandsFor', () => {
@@ -38,9 +38,33 @@ describe('slashSuggestions', () => {
   })
 
   it('offers the composer’s own commands only where they can act', () => {
-    expect(slashSuggestions(commands, 'plan', new Set()).map((row) => row.label)).toEqual([])
-    expect(slashSuggestions(commands, 'plan', new Set(['plan'])).map((row) => row.source)).toEqual([
+    expect(slashSuggestions(commands, 'mode', new Set()).map((row) => row.label)).toEqual([])
+    expect(slashSuggestions(commands, 'mode', new Set(['mode'])).map((row) => row.source)).toEqual([
       'local'
     ])
   })
+
+  it('has no /plan command because plan is a mode', () => {
+    expect(
+      slashSuggestions(commands, 'plan', new Set(['model', 'effort', 'mode', 'stop']))
+    ).toEqual([])
+  })
+})
+
+describe('parsePickerCommand', () => {
+  it.each([
+    ['/model', 'model', null],
+    ['  /effort  ', 'effort', null],
+    ['/mode plan', 'mode', 'plan'],
+    ['/model Sonnet 5.5', 'model', 'Sonnet 5.5']
+  ])('reads %j as a picker command', (text, command, argument) => {
+    expect(parsePickerCommand(text)).toEqual({ command, argument })
+  })
+
+  it.each(['/modelx', '/plan', 'say /model', '/model sonnet\nand more', 'model'])(
+    'leaves %j to be sent as a message',
+    (text) => {
+      expect(parsePickerCommand(text)).toBeNull()
+    }
+  )
 })
