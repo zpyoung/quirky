@@ -33,7 +33,10 @@ import {
   AskWaitParams
 } from '../../../../../shared/rpc-contract/ask-params'
 
-function buildNoUiUnavailableReason(attribution: AskAttribution): string {
+function buildNoUiUnavailableReason(attribution: AskAttribution, fromChat: boolean): string {
+  if (fromChat) {
+    return "no Quirky desktop window is open to show this chat's question"
+  }
   return attribution.anyIdentityClaimed
     ? 'no attached UI and no active orchestration run to hand off to'
     : 'no attached UI: set QUIRKY_PANE_KEY, QUIRKY_TERMINAL_HANDLE, QUIRKY_WORKTREE_ID, or QUIRKY_WORKSPACE_ID'
@@ -81,7 +84,7 @@ export const ASK_METHODS = [
     params: AskRegisterParams,
     // C3/C4 own attribution and capability gating: register never blocks, and an ask is never
     // durably inserted for a surface no attached client can render.
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime, orchestrationCaller }) => {
       const validation = validateAskSpec(params.spec)
       if (!validation.ok) {
         throw new Error(formatSpecErrors(validation.errors))
@@ -118,7 +121,19 @@ export const ASK_METHODS = [
         )
       }
 
-      return { status: 'unavailable' as const, reason: buildNoUiUnavailableReason(attribution) }
+      // a native chat has no pane to dock to, so its ask joins the global stack like the brain's
+      if (orchestrationCaller && roster.hasGlobalAskSurface()) {
+        return registry.register(
+          validation.spec,
+          { paneKey: null, worktreeId: orchestrationCaller.workspaceId },
+          { requestId: params.requestId, timeoutMs: params.timeoutMs }
+        )
+      }
+
+      return {
+        status: 'unavailable' as const,
+        reason: buildNoUiUnavailableReason(attribution, orchestrationCaller !== undefined)
+      }
     }
   }),
 
