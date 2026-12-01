@@ -122,6 +122,58 @@ export function upsertDecisions(
   return [...kept, ...incoming.filter((decision) => !known.has(decision.id))]
 }
 
+/** The ids of confirmed decisions that `incoming` would change in value or status. */
+export function confirmedDecisionsChangedBy(
+  current: readonly Decision[],
+  incoming: readonly Decision[]
+): string[] {
+  const proposed = new Map(incoming.map((decision) => [decision.id, decision]))
+  return current
+    .filter((decision) => {
+      const next = proposed.get(decision.id)
+      return (
+        decision.status === 'confirmed' &&
+        next !== undefined &&
+        (next.value !== decision.value || next.status !== decision.status)
+      )
+    })
+    .map((decision) => decision.id)
+}
+
+/**
+ * Reopens the decisions an edit makes obsolete: those an invalidated step settled, and those an
+ * invalidated entry names by id, label or area. The decision being edited is never reopened.
+ */
+export function withInvalidatedDecisionsOpen(
+  decisions: readonly Decision[],
+  invalidates: readonly { label: string; step_id?: string | undefined }[],
+  steps: ReadonlyMap<string, AgentJournalBrainstormStepItem>,
+  editedId: string
+): Decision[] {
+  const obsolete = new Set<string>()
+  for (const entry of invalidates) {
+    const settled = entry.step_id ? steps.get(entry.step_id) : undefined
+    if (settled?.answer) {
+      for (const decision of decisionsFromAnswer(settled.step, settled.answer)) {
+        obsolete.add(decision.id)
+      }
+    }
+    for (const decision of decisions) {
+      if (
+        decision.id === entry.label ||
+        decision.label === entry.label ||
+        decision.area === entry.label
+      ) {
+        obsolete.add(decision.id)
+      }
+    }
+  }
+  obsolete.delete(editedId)
+  return decisions.map((decision) =>
+    obsolete.has(decision.id) ? { ...decision, status: 'open' as const } : decision
+  )
+}
+
 function listLength(value: unknown): number {
   return Array.isArray(value) ? value.length : 0
 }

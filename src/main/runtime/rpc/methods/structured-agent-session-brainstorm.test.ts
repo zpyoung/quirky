@@ -321,6 +321,22 @@ describe('the agent-side methods', () => {
     expect(brainstorms.decide).toHaveBeenCalledTimes(1)
   })
 
+  it('decide tells the agent which confirmed decisions need an edit card', async () => {
+    brainstorms.decide.mockResolvedValueOnce({
+      ok: false,
+      reason: 'decision-confirmed',
+      decisionIds: ['columns']
+    })
+
+    const error = await failure(
+      run('agentSession.brainstorm.decide', { envelope, file: '/scratch/decisions.json' })
+    )
+
+    expect(error.code).toBe('invalid-step')
+    expect(error.message).toContain('columns')
+    expect(error.message).toContain('edit-card')
+  })
+
   it('reply, mock and spec reach the host with what the agent wrote', async () => {
     expect(
       await run('agentSession.brainstorm.reply', {
@@ -436,10 +452,11 @@ describe('the client-side methods', () => {
     expect(await run('agentSession.brainstorm.resume', { envelope, agent: 'codex' })).toEqual({
       sessionId: 'codex_new'
     })
-    expect(brainstorms.ownerAction).toHaveBeenLastCalledWith(SESSION, {
-      kind: 'resume',
-      agent: 'codex'
-    })
+    expect(brainstorms.ownerAction).toHaveBeenLastCalledWith(
+      SESSION,
+      { kind: 'resume', agent: 'codex' },
+      { instructions: 'Ask about mobile.' }
+    )
 
     expect(
       await run('agentSession.brainstorm.submit', { envelope, stepId: '0001', answer })
@@ -452,7 +469,11 @@ describe('the client-side methods', () => {
     expect(await run('agentSession.brainstorm.resume', { envelope })).toEqual({
       sessionId: SESSION
     })
-    expect(brainstorms.ownerAction).toHaveBeenLastCalledWith(SESSION, { kind: 'resume' })
+    expect(brainstorms.ownerAction).toHaveBeenLastCalledWith(
+      SESSION,
+      { kind: 'resume' },
+      { instructions: 'Ask about mobile.' }
+    )
   })
 
   it.each([['stale-step'], ['not-open'], ['no-brainstorm']])(

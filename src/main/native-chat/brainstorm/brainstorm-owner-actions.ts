@@ -13,6 +13,7 @@ import type { ActiveBrainstorm, BrainstormOwnerActionResult } from './brainstorm
 import {
   decisionsFromAnswer,
   upsertDecisions,
+  withInvalidatedDecisionsOpen,
   withOwnerComment,
   withRailStages
 } from './brainstorm-state-transitions'
@@ -55,10 +56,14 @@ async function submit(
     return STALE
   }
   const settled = answered(runtime, item, answer)
+  const answeredDecisions = decisionsFromAnswer(item.step, answer)
+  for (const decision of answeredDecisions) {
+    active.confirmedEdits?.delete(decision.id)
+  }
   active.state = withRailStages(
     {
       ...active.state,
-      decisions: upsertDecisions(active.state.decisions, decisionsFromAnswer(item.step, answer))
+      decisions: upsertDecisions(active.state.decisions, answeredDecisions)
     },
     active.steps.values()
   )
@@ -89,8 +94,14 @@ async function confirmEdit(
     const revised: Decision[] = target ? [{ ...target, value: step.to, status: 'confirmed' }] : []
     active.state = {
       ...active.state,
-      decisions: upsertDecisions(active.state.decisions, revised)
+      decisions: withInvalidatedDecisionsOpen(
+        upsertDecisions(active.state.decisions, revised),
+        step.invalidates,
+        active.steps,
+        step.decision_id
+      )
     }
+    ;(active.confirmedEdits ??= new Set()).add(step.decision_id)
     for (const invalidated of step.invalidates) {
       const redone = invalidated.step_id ? active.steps.get(invalidated.step_id) : undefined
       if (redone?.state === 'answered') {

@@ -195,6 +195,35 @@ describe('pause and resume', () => {
     expect(await h.model.readDraft(SESSION, stepId)).toEqual({ draft: { half: 'typed' } })
   })
 
+  it('carries the owner current instructions in the resume turn of the same chat', async () => {
+    const { h } = await pausedBrainstorm()
+    h.sent.length = 0
+
+    await h.model.ownerAction(
+      SESSION,
+      { kind: 'resume' },
+      { instructions: 'Ask about mobile, and keep it short.' }
+    )
+    await h.model.idle()
+
+    expect(h.sent).toHaveLength(1)
+    expect(h.sent[0]?.text).toContain('"instructions":"Ask about mobile, and keep it short."')
+  })
+
+  it('carries the owner current instructions to a fresh agent in a new chat', async () => {
+    const { h } = await pausedBrainstorm()
+
+    await h.model.ownerAction(
+      SESSION,
+      { kind: 'resume', agent: 'codex' },
+      { instructions: 'Now ask about desktop.' }
+    )
+
+    expect(h.agentLaunch.mock.calls[0]?.[0].prompt).toContain(
+      '"instructions":"Now ask about desktop."'
+    )
+  })
+
   it('refuses to resume a brainstorm that is not paused', async () => {
     const h = await harness()
     await h.begin()
