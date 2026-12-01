@@ -1,0 +1,26 @@
+{
+  "version": 3,
+  "exported_at": "2026-12-01T23:32:44+00:00",
+  "pins": [
+    {
+      "thread_id": "t-0001",
+      "version": 2,
+      "screen": "home",
+      "state": "needs-you",
+      "pin": "home-header",
+      "messages": [
+        {
+          "from": "user",
+          "text": "Let's see what it would look like to have todos over in this panel too.",
+          "timestamp": "2026-12-01T22:08:54+00:00"
+        },
+        {
+          "from": "agent",
+          "text": "Added a Todos section at the top of the workstream panel: progress (2 of 5), each todo tied to the worker or orchestrator doing it, live state (done, in progress, waiting on you), and an 'Add a todo for the orchestrator' row. It's the orchestrator's plan made visible. Whether plan.md or Quirky's record is the source of truth for these goes into design.",
+          "timestamp": "2026-12-01T22:10:54+00:00"
+        }
+      ],
+      "resolution": "addressed"
+    }
+  ]
+}
