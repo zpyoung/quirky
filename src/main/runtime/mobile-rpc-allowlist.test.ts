@@ -238,6 +238,18 @@ describe('mobile RPC allowlist', () => {
       'agentSession.switchHarness',
       'agentSession.readVisual',
       'agentSession.item',
+      'agentSession.brainstorm.start',
+      'agentSession.brainstorm.submit',
+      'agentSession.brainstorm.draft',
+      'agentSession.brainstorm.comment',
+      'agentSession.brainstorm.change',
+      'agentSession.brainstorm.confirmEdit',
+      'agentSession.brainstorm.continue',
+      'agentSession.brainstorm.remind',
+      'agentSession.brainstorm.resume',
+      'agentSession.brainstorm.readMock',
+      'agentSession.brainstorm.readSpec',
+      'agentSession.brainstorm.readDraft',
       'agentSession.hold',
       'agentSession.release'
     ])

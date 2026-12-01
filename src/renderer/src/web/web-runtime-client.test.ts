@@ -3,6 +3,7 @@ import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest'
 import type { PairedE2EEClientHandshake } from '../../../shared/paired-e2ee-client-handshake'
 import { createFixedKeyLegacyHandshakeForTest } from '../../../shared/paired-e2ee-fixed-key-test-fixture'
 import WebSocket, { WebSocketServer } from 'ws'
+import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from '../../../shared/agent-session-brainstorm/brainstorm-capability'
 import { WebRuntimeClient } from './web-runtime-client'
 import { encryptBytes } from './web-e2ee'
 import {
@@ -138,6 +139,7 @@ describe('WebRuntimeClient', () => {
         AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY,
         AGENT_SESSION_TURN_ITEM_CAPABILITY,
         AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY,
+        AGENT_SESSION_BRAINSTORM_CAPABILITY,
         AGENT_SESSION_SWITCH_ITEM_CAPABILITY,
         AGENT_SESSION_QUEUED_IMAGE_CARDS_CLIENT_CAPABILITY,
         AGENT_SESSION_SNAPSHOT_CATCH_UP_CLIENT_CAPABILITY,

@@ -102,6 +102,9 @@ function v1ChatItemText(body: AgentJournalItemBody): string | null {
       return `${body.passed ?? 0} passed, ${body.failed ?? 0} failed`
     case 'switch':
       return switchItemDowngradeText(body, switchItemAgentLabel)
+    case 'brainstorm-state':
+      return `Brainstorm: ${body.title}. Open on an updated app.`
+    case 'brainstorm-step':
     case 'message':
     case 'tool-call':
     case 'diff':
@@ -265,10 +268,18 @@ export function structuredAgentSessionTabId(sessionId: string): string {
 function pendingStructuredAgentSessionPrompt(
   scope?: StructuredAgentSessionWorkScope
 ): (item: AgentJournalRenderItem) => boolean {
-  return (item) =>
-    (item.body.kind === 'approval' || item.body.kind === 'question') &&
-    item.body.resolution.state === 'pending' &&
-    (!scope || scope.isCurrentItem(item.itemId))
+  return (item) => {
+    const { body } = item
+    // an open step stays current across turn end and restart, so it skips the scope
+    if (body.kind === 'brainstorm-step') {
+      return body.state === 'open' && body.step.kind !== 'done'
+    }
+    return (
+      (body.kind === 'approval' || body.kind === 'question') &&
+      body.resolution.state === 'pending' &&
+      (!scope || scope.isCurrentItem(item.itemId))
+    )
+  }
 }
 
 /** `scope`: a host's (`StructuredAgentSessionWorkScope`), so work an ended generation left neither

@@ -60,6 +60,37 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     unread: '--unread               Mark the workspace unread in the sidebar',
     read: '--read                 Mark the workspace read, clearing the unread dot'
   },
+  'brainstorm step': {
+    file: '--file <path>          Step JSON inside the chat scratch folder'
+  },
+  'brainstorm decide': {
+    file: '--file <path>          Decisions JSON array inside the chat scratch folder'
+  },
+  'brainstorm spec': {
+    file: '--file <path>          Spec markdown inside the chat scratch folder'
+  },
+  'brainstorm status': {
+    text: '--text <line>          Status line shown to the owner',
+    stage: '--stage <stage>        Current stage, such as context, design or hand-off',
+    progress: '--progress <n/m>       Progress within the stage, such as 2/3',
+    interruptible:
+      '--interruptible        Offer the owner Continue without the rest; use while research runs',
+    clear: '--clear                Remove the status line',
+    research: '--research ran|skipped Record whether the research swarms ran'
+  },
+  'brainstorm reply': {
+    thread: '--thread <id>          Comment thread id from the comment event',
+    text: '--text <text>          Reply shown in the thread',
+    resolve:
+      '--resolve addressed|not-addressed Close the thread with this outcome; omit to keep it open'
+  },
+  'brainstorm mock': {
+    file: '--file <path>          Mock HTML inside the chat scratch folder',
+    version:
+      '--version <n>          Mock version, counting up from 1; the latest version is replaced',
+    screens: '--screens <path>       Screen inventory JSON inside the chat scratch folder',
+    changed: '--changed <path>       JSON of the pin keys this version changed'
+  },
   search: {
     query: '--query <text>         Search text; also accepted as the positional argument',
     scope: '--scope <corpus>       conversation (user and assistant turns) or all (default)',

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { TuiAgent } from '../../../shared/tui-agent'
-import { buildNewTabAgentMenuRows, type HostChatAnswer } from './new-tab-agent-menu-rows'
+import {
+  buildNewTabAgentMenuRows,
+  newBrainstormMenuRows,
+  type HostChatAnswer
+} from './new-tab-agent-menu-rows'
 
 const disabledTuiAgents: TuiAgent[] = ['pi']
 const input = {
@@ -105,4 +109,13 @@ describe('where Chat cannot run', () => {
       { kind: 'chat-unavailable', reason: 'check-failed' }
     ])
   })
+})
+
+it('offers New brainstorm on the Chat row engine, and not where no engine can run a chat', () => {
+  expect(newBrainstormMenuRows(buildNewTabAgentMenuRows(input))).toEqual([
+    { kind: 'chat', engine: 'claude', brainstorm: true }
+  ])
+  expect(
+    newBrainstormMenuRows(buildNewTabAgentMenuRows({ ...input, detectedOnHost: ['gemini'] }))
+  ).toEqual([])
 })

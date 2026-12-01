@@ -76,7 +76,13 @@ export const SESSION_CALLER_ONLY_METHODS: ReadonlySet<string> = new Set([
   'agentSession.view.update',
   'agentSession.view.patch',
   'agentSession.view.close',
-  'agentSession.view.get'
+  'agentSession.view.get',
+  'agentSession.brainstorm.step',
+  'agentSession.brainstorm.status',
+  'agentSession.brainstorm.decide',
+  'agentSession.brainstorm.reply',
+  'agentSession.brainstorm.mock',
+  'agentSession.brainstorm.spec'
 ])
 
 export type OrchestrationRequestRoute = {

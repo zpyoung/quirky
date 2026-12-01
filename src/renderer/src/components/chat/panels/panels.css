@@ -12,6 +12,11 @@
   font-size: var(--text-sm);
 }
 
+.native-chat-brainstorm-panel {
+  flex: none;
+  width: calc(var(--spacing) * 72);
+}
+
 .native-chat-panel-panel-header {
   display: flex;
   min-height: calc(var(--spacing) * 9);

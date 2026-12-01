@@ -177,7 +177,8 @@ export const QUIRKYD_RIPGREP_LICENSE_ARTIFACTS = [
 /** The skill plugin native-chat agents load by path; mirrors resources/native-chat-visuals. */
 export const QUIRKYD_NATIVE_CHAT_VISUALS_ARTIFACTS = [
   'native-chat-visuals/.claude-plugin/plugin.json',
-  'native-chat-visuals/skills/quirky-chat-visuals/SKILL.md'
+  'native-chat-visuals/skills/quirky-chat-visuals/SKILL.md',
+  'native-chat-visuals/skills/quirky-brainstorm/SKILL.md'
 ] as const
 
 /**

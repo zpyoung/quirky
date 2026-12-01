@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { GitFork } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -143,7 +143,8 @@ export function ChatHeader({
   sessionId,
   forkAvailable,
   onRename,
-  onForked
+  onForked,
+  brainstormChip
 }: {
   title: string
   /** The harness the chat is on now. */
@@ -161,6 +162,8 @@ export function ChatHeader({
   forkAvailable: boolean
   onRename: ((title: string) => void) | undefined
   onForked: ((sessionId: string, agent?: string) => void) | undefined
+  /** The mark a brainstorm chat carries, drawn after the status. */
+  brainstormChip?: ReactNode
 }): React.JSX.Element {
   const [cacheWarm, setCacheWarm] = useState(false)
   const now = useClock(status.kind === 'working' || cacheWarm, journalItems)
@@ -205,6 +208,7 @@ export function ChatHeader({
         />
         {statusWords(status, now)}
       </span>
+      {brainstormChip}
       {contextUsage && (
         <span
           className="shrink-0"

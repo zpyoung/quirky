@@ -43,6 +43,21 @@ const FRAME_RELAY = `(function () {
   }, true);
 })();`
 
+/** Runs in the wrapper: a click on the pointing layer goes to the card as a whole-number percentage of the frame. */
+const POINT_RELAY = `(function () {
+  var layer = document.getElementById('point');
+  if (!layer) return;
+  layer.addEventListener('click', function (event) {
+    var width = Math.max(1, window.innerWidth);
+    var height = Math.max(1, window.innerHeight);
+    parent.postMessage({
+      type: 'quirky-point',
+      xPct: Math.round((event.clientX / width) * 100),
+      yPct: Math.round((event.clientY / height) * 100)
+    }, '*');
+  });
+})();`
+
 const THEME_TOKENS: readonly (readonly [name: string, source: string])[] = [
   ['--ui-surface', '--background'],
   ['--ui-text', '--foreground'],
@@ -82,9 +97,12 @@ const escapeAttribute = (text: string): string =>
  * the page. The agent frame is nested so that its navigation is refused before any request is made;
  * it runs scripts only when the node is interactive.
  */
-export function wrapperDocument(inner: string, interactive: boolean): string {
+export function wrapperDocument(inner: string, interactive: boolean, pointing = false): string {
   const sandbox = interactive ? 'allow-scripts' : ''
-  return `<meta http-equiv="Content-Security-Policy" content="${WRAPPER_CSP}"><style>html,body{margin:0;height:100%;overflow:hidden}iframe{display:block;width:100%;height:100%;border:0}</style><script>${FRAME_RELAY}</script><iframe id="agent" sandbox="${sandbox}" srcdoc="${escapeAttribute(inner)}"></iframe>`
+  const layer = pointing
+    ? `<div id="point" style="position:fixed;inset:0;cursor:crosshair"></div><script>${POINT_RELAY}</script>`
+    : ''
+  return `<meta http-equiv="Content-Security-Policy" content="${WRAPPER_CSP}"><style>html,body{margin:0;height:100%;overflow:hidden}iframe{display:block;width:100%;height:100%;border:0}</style><script>${FRAME_RELAY}</script><iframe id="agent" sandbox="${sandbox}" srcdoc="${escapeAttribute(inner)}"></iframe>${layer}`
 }
 
 /** Whether a message is the wrapper saying the agent frame navigated away. */
@@ -92,4 +110,23 @@ export function isNavigatedMessage(data: unknown): boolean {
   return (
     typeof data === 'object' && data !== null && 'type' in data && data.type === 'quirky-navigated'
   )
+}
+
+const isPercentage = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100
+
+/** Where the owner clicked in a pointing frame, as whole percentages of it, or null for any other message. */
+export function readPointMessage(data: unknown): { xPct: number; yPct: number } | null {
+  if (
+    typeof data !== 'object' ||
+    data === null ||
+    !('type' in data) ||
+    data.type !== 'quirky-point' ||
+    !('xPct' in data) ||
+    !('yPct' in data)
+  ) {
+    return null
+  }
+  const { xPct, yPct } = data
+  return isPercentage(xPct) && isPercentage(yPct) ? { xPct, yPct } : null
 }

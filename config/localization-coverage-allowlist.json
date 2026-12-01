@@ -103,5 +103,12 @@
     "text": "mermaid",
     "dynamic": false,
     "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/chat/composer/SuggestionList.tsx",
+    "kind": "object-property:label",
+    "text": "/switch",
+    "dynamic": true,
+    "count": 1
   }
 ]

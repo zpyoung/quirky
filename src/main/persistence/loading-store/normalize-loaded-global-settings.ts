@@ -9,6 +9,7 @@ import { normalizeTerminalCustomThemes } from '../../../shared/terminal-custom-t
 import { normalizeTerminalDefaultShell } from '../../../shared/terminal-default-shell'
 import { projectSourceControlAiToLegacyCommitMessageAi } from '../../../shared/source-control-ai'
 import { normalizeUiLanguage } from '../../../shared/ui-language'
+import { BRAINSTORM_INSTRUCTIONS_MAX_LENGTH } from '../../../shared/agent-session-brainstorm/brainstorm-events'
 import { normalizeNativeChatShellEnvironmentVariables } from '../../../shared/native-chat-shell-environment'
 import {
   loadedChatPermissionSetting,
@@ -20,6 +21,12 @@ import { normalizeMachineName } from '../../../shared/machine-name'
 import type { PersistedState } from '../../../shared/persisted-state-types'
 import type { PreparedLoadedTerminalSettings } from './prepare-loaded-terminal-settings'
 import type { PreparedLoadedProfileSettings } from './prepare-loaded-profile-settings'
+
+function normalizeBrainstormInstructions(value: unknown): string {
+  return typeof value === 'string' && value.length <= BRAINSTORM_INSTRUCTIONS_MAX_LENGTH
+    ? value
+    : ''
+}
 
 export function normalizeLoadedGlobalSettings(
   parsed: PersistedState,
@@ -129,6 +136,9 @@ export function normalizeLoadedGlobalSettings(
     // Why: missing means default-on; round-trips unchanged on non-mac since darwin consumers gate the effect.
     showMenuBarIcon: parsed.settings?.showMenuBarIcon !== false,
     uiLanguage: normalizeUiLanguage(parsed.settings?.uiLanguage),
+    brainstormInstructions: normalizeBrainstormInstructions(
+      parsed.settings?.brainstormInstructions
+    ),
     // Why: the structured runtime reads these per launch; a malformed hand-edited value must not fail a chat.
     nativeChatInheritShellEnvironment: parsed.settings?.nativeChatInheritShellEnvironment !== false,
     nativeChatShellEnvironmentVariables: normalizeNativeChatShellEnvironmentVariables(

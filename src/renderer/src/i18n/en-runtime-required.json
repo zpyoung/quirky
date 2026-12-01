@@ -3125,6 +3125,12 @@
   },
   "components": {
     "chat": {
+      "brainstorm": {
+        "questionCount_one": "{{count}} question",
+        "questionCount_other": "{{count}} questions",
+        "threadCount_one": "{{count}} comment",
+        "threadCount_other": "{{count}} comments"
+      },
       "turn": {
         "failed": "Turn failed",
         "failedAfter": "Turn failed after {{duration}}",

@@ -64,6 +64,7 @@ import { STRUCTURED_AGENT_SESSION_TURN_DIFF_METHODS } from './structured-agent-s
 import { STRUCTURED_AGENT_SESSION_FORK_METHODS } from './structured-agent-session-fork'
 import { STRUCTURED_AGENT_SESSION_SWITCH_METHODS } from './structured-agent-session-switch'
 import { STRUCTURED_AGENT_SESSION_VIEW_METHODS } from './structured-agent-session-view'
+import { STRUCTURED_AGENT_SESSION_BRAINSTORM_METHODS } from './structured-agent-session-brainstorm'
 import { STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS } from './structured-agent-session-options-read'
 import {
   AttachParams,
@@ -331,6 +332,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
   ...STRUCTURED_AGENT_SESSION_FORK_METHODS,
   ...STRUCTURED_AGENT_SESSION_SWITCH_METHODS,
   ...STRUCTURED_AGENT_SESSION_VIEW_METHODS,
+  ...STRUCTURED_AGENT_SESSION_BRAINSTORM_METHODS,
   ...STRUCTURED_AGENT_SESSION_CURRENT_REQUESTS_METHODS,
   ...STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS
 ]
