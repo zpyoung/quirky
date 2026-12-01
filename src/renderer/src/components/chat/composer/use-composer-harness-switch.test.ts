@@ -7,7 +7,7 @@ import { resetHostModelCatalogSnapshotsForTests } from '@/runtime/host-model-cat
 import { useAppStore } from '@/store'
 import { useComposerHarnessSwitch } from './use-composer-harness-switch'
 
-const mocks = vi.hoisted(() => ({ call: vi.fn() }))
+const mocks = vi.hoisted(() => ({ call: vi.fn(), roster: ['claude', 'codex'] }))
 
 vi.mock('@/runtime/structured-agent-session-client', () => ({
   callStructuredAgentSession: mocks.call
@@ -18,7 +18,7 @@ vi.mock('@/runtime/structured-agent-session-host-capability', () => ({
 }))
 vi.mock('@/runtime/use-switchable-harnesses', () => ({
   useSwitchableHarnesses: () =>
-    ['claude', 'codex'].map((agent) => ({
+    mocks.roster.map((agent) => ({
       agent,
       state: 'available' as const,
       reason: null,
@@ -143,17 +143,20 @@ describe('useComposerHarnessSwitch failure copy', () => {
 })
 
 describe('useComposerHarnessSwitch Chat engines setting', () => {
+  const initialSettings = useAppStore.getState().settings
   afterEach(() => {
     cleanup()
-    useAppStore.setState({ settings: null } as never)
+    mocks.roster = ['claude', 'codex']
+    useAppStore.setState({ settings: initialSettings })
   })
 
   it('leaves out an engine switched off in Chat engines but keeps the chat on its own', () => {
+    mocks.roster = ['claude', 'codex', 'pi']
     useAppStore.setState({
       settings: { nativeChatProviders: { claude: false, codex: false } }
     } as never)
     const { result } = mountHook()
 
-    expect(result.current.harness?.harnesses.map((row) => row.agent)).toEqual(['claude'])
+    expect(result.current.harness?.harnesses.map((row) => row.agent)).toEqual(['claude', 'pi'])
   })
 })
