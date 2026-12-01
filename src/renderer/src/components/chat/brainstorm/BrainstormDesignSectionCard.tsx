@@ -30,7 +30,7 @@ export function BrainstormDesignSectionCard({
   step: BrainstormStepOf<'design-section'>
 }): React.JSX.Element {
   const { actions } = useRequiredBrainstormEnv()
-  const draft = useBrainstormDraft<DesignDraft>(stepId, {}, parseDraft)
+  const draft = useBrainstormDraft<DesignDraft>(stepId, 'design-section', {}, parseDraft)
   const [submitting, setSubmitting] = useState(false)
   const verdict = (value: 'looks-right' | 'needs-changes'): void => {
     const comment = draft.value.comment?.trim() ?? ''

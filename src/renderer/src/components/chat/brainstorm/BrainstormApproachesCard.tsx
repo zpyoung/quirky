@@ -119,7 +119,7 @@ export function BrainstormApproachesCard({
   step: BrainstormStepOf<'approaches'>
 }): React.JSX.Element {
   const { actions } = useRequiredBrainstormEnv()
-  const draft = useBrainstormDraft<ApproachesDraft>(stepId, {}, parseDraft)
+  const draft = useBrainstormDraft<ApproachesDraft>(stepId, 'approaches', {}, parseDraft)
   const [submitting, setSubmitting] = useState(false)
   const pick = step.approaches.some((approach) => approach.id === draft.value.pick)
     ? (draft.value.pick ?? null)

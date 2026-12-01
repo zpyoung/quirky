@@ -107,7 +107,7 @@ export function BrainstormHandOffCard({
   step: BrainstormStepOf<'hand-off'>
 }): React.JSX.Element {
   const { actions, state } = useRequiredBrainstormEnv()
-  const draft = useBrainstormDraft<HandOffDraft>(stepId, {}, parseDraft)
+  const draft = useBrainstormDraft<HandOffDraft>(stepId, 'hand-off', {}, parseDraft)
   const [submitting, setSubmitting] = useState(false)
   const whereChoices = useMemo(
     () => handOffWhereChoices(state?.workspaceKind ?? 'git'),

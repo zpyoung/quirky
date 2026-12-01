@@ -6,6 +6,7 @@ import { BrainstormCollapsedStep } from './BrainstormCollapsedStep'
 import { BrainstormDesignSectionCard } from './BrainstormDesignSectionCard'
 import { BrainstormDoneCard } from './BrainstormDoneCard'
 import { BrainstormEditCard } from './BrainstormEditCard'
+import { BrainstormHandedOffCard } from './BrainstormHandedOffCard'
 import { BrainstormHandOffCard } from './BrainstormHandOffCard'
 import { BrainstormMockReviewCard } from './BrainstormMockReviewCard'
 import { BrainstormQuestionsCard } from './BrainstormQuestionsCard'
@@ -37,6 +38,9 @@ export function BrainstormStepBlock({
   const { stepId } = body
   if (step.kind === 'done') {
     return <BrainstormDoneCard stepId={stepId} step={step} />
+  }
+  if (step.kind === 'hand-off' && body.state === 'answered' && env.state?.handedOff) {
+    return <BrainstormHandedOffCard stepId={stepId} />
   }
   if (body.state !== 'open') {
     return <BrainstormCollapsedStep item={body} step={step} />

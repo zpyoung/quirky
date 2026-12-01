@@ -1,16 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { BrainstormAnswer } from '../../../../../shared/agent-session-brainstorm/brainstorm-events'
 import { useRequiredBrainstormEnv } from './brainstorm-env'
 
 const SAVE_DELAY_MS = 600
 
+function isDraftOfKind(raw: unknown, kind: string): boolean {
+  return typeof raw === 'object' && raw !== null && 'kind' in raw && raw.kind === kind
+}
+
 /**
  * The owner's unsent answer to one step: restored from the host on mount and saved after a short
  * pause in typing, so a restart or another device finds it. Saving never produces an agent turn.
- * `parse` turns what the host returned into `T`, or null when it is not a draft this build wrote;
- * `discard` drops a save still waiting, once the answer is submitted.
+ * A draft is stored as a partial answer carrying the step's `kind`, the shape every client reads, so
+ * one saved on another device restores here. `parse` turns the stored fields into `T`, or null when
+ * they do not fit; a draft of another kind never reaches it. `discard` drops a save still waiting,
+ * once the answer is submitted.
  */
-export function useBrainstormDraft<T>(
+export function useBrainstormDraft<T extends object>(
   stepId: string,
+  kind: BrainstormAnswer['kind'],
   initial: T,
   parse: (raw: unknown) => T | null
 ): { value: T; update: (next: T) => void; discard: () => void } {
@@ -32,14 +40,14 @@ export function useBrainstormDraft<T>(
     const waiting = pending.current
     pending.current = null
     if (waiting) {
-      void saveDraft.current(stepId, waiting.draft)
+      void saveDraft.current(stepId, { ...waiting.draft, kind })
     }
-  }, [stepId])
+  }, [stepId, kind])
 
   useEffect(() => {
     let live = true
     void actions.readDraft(stepId).then((raw) => {
-      const restored = raw === null ? null : parse(raw)
+      const restored = isDraftOfKind(raw, kind) ? parse(raw) : null
       if (live && restored !== null && !edited.current) {
         setValue(restored)
       }
