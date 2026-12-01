@@ -34,6 +34,8 @@ function denySafeResult(toolUseId: string | undefined): PermissionResult {
  * A chat with no read-only brainstorm reaches `inner` in the same tick, as if ungated.
  */
 function gateBrainstormReadOnly(sessionId: string, inner: CanUseTool): CanUseTool {
+  // read at acquisition so the first permission request finds the answer cached
+  void brainstormReadOnlyGateNow(sessionId)
   return (toolName, input, options) => {
     const pending = brainstormReadOnlyGateNow(sessionId)
     if (pending === null) {

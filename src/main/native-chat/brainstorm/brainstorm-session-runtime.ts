@@ -89,7 +89,8 @@ export class BrainstormSessionRuntime {
   private async load(sessionId: string): Promise<ActiveBrainstorm | null> {
     const workspace = await this.deps.workspace(sessionId)
     if (!workspace) {
-      return null
+      // remembered so the permission gate answers a workspace-less chat in the same tick
+      return this.remember(sessionId, null)
     }
     const stored = (await this.store.listSessions(workspace.path)).filter(
       (each) => each.session.chatSessionId === sessionId

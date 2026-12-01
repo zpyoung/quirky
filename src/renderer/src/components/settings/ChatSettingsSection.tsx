@@ -117,7 +117,7 @@ export function ChatSettingsSection({
           ) : null}
           {showDesktopOnlySettings ? (
             <BrainstormInstructionsSetting
-              key={chatPromptDiscardSignal}
+              key={`brainstorm-instructions-${chatPromptDiscardSignal}`}
               settings={settings}
               updateSettings={updateSettings}
               onDirtyChange={(dirty) => reportUnsaved('instructions', dirty)}

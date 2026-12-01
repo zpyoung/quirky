@@ -424,6 +424,13 @@ describe('the read-only gate', () => {
     })
     expect(await h.model.readOnlyGate('unknown_chat')).toBeNull()
   })
+
+  it('answers a chat with no workspace in the same tick once it has been read', async () => {
+    const h = await harness()
+    expect(await h.model.readOnlyGate('unknown_chat')).toBeNull()
+    // a promise here would hold the chat's permission prompt back a tick behind the gate
+    expect(h.model.readOnlyGate('unknown_chat')).toBeNull()
+  })
 })
 
 describe('Codex project-change detection', () => {
