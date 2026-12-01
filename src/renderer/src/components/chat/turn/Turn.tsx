@@ -1,6 +1,9 @@
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session-journal-types'
 import { translate } from '@/i18n/i18n'
+import { parseBrainstormEventTurn } from '../../../../../shared/agent-session-brainstorm/brainstorm-events'
 import { NativeChatRewindAction } from '../../native-chat/NativeChatRewindAction'
+import { brainstormEventSummary } from '../brainstorm/brainstorm-event-summary'
+import { BrainstormStepBlock } from '../brainstorm/BrainstormStepBlock'
 import { AgentsCard } from '../cards/AgentsCard'
 import { ChangesCard } from '../cards/ChangesCard'
 import { FileChange } from '../cards/FileChange'
@@ -40,6 +43,14 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
     return null
   }
   const { text, images } = userText(user.body)
+  const brainstormEvent = parseBrainstormEventTurn(text)
+  if (brainstormEvent) {
+    return (
+      <div data-chat-row="brainstorm-event" className="text-xs text-chat-foreground-faint">
+        {brainstormEventSummary(brainstormEvent)}
+      </div>
+    )
+  }
   const canRewind =
     rewind !== undefined && (!rewind.eligibleItemIds || rewind.eligibleItemIds.has(user.itemId))
   return (
@@ -96,6 +107,8 @@ function BlockView({
       return <PlanChip item={block.item} />
     case 'visual':
       return <VisualBlock item={block.item} />
+    case 'brainstorm-step':
+      return <BrainstormStepBlock item={block.item} />
     case 'agents':
       return <AgentsCard agentIds={block.agentIds} roster={roster} watch={watchAgentsCard} />
     case 'mode':
@@ -135,6 +148,7 @@ function blockKey(block: ChatBlock, index: number): string {
     case 'status':
     case 'test-result':
     case 'visual':
+    case 'brainstorm-step':
       return block.item.itemId
   }
 }

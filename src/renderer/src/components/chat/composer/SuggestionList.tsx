@@ -78,9 +78,9 @@ export function slashSuggestions(
     .map((command): Suggestion => ({
       id: `host:${command.name}`,
       group: 'Conversation',
-      label: `/${command.name}`,
+      label: command.argumentHint ? `/${command.name} ${command.argumentHint}` : `/${command.name}`,
       detail: command.description,
-      tag: 'acts now',
+      tag: command.insertText === undefined ? 'acts now' : 'fills in',
       source: 'host',
       command
     }))

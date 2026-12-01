@@ -14,7 +14,12 @@ export type HostChatAnswer = 'yes' | 'not-yet-known' | 'ssh' | 'wsl' | 'not-on-h
 export type ChatUnavailableReason = 'check-failed' | 'not-installed' | 'ssh' | 'wsl' | 'not-on-host'
 
 export type NewTabAgentMenuRow = (
-  | { kind: 'chat'; agent: TuiAgent }
+  | {
+      kind: 'chat'
+      agent: TuiAgent
+      /** Opens the chat as a new brainstorm that starts with the first message. */
+      brainstorm?: true
+    }
   | { kind: 'chat-unavailable'; agent: TuiAgent; reason: ChatUnavailableReason }
   | { kind: 'cli'; agent: TuiAgent }
   | { kind: 'terminal'; agent: TuiAgent }
@@ -74,4 +79,9 @@ export function buildNewTabAgentMenuRows(args: {
       installed.filter((agent) => !runnable.includes(agent))
     ).map((agent) => ({ kind: 'cli' as const, agent }))
   ]
+}
+
+/** One New brainstorm row for each agent the menu can open as a chat, in the menu's order. */
+export function newBrainstormMenuRows(rows: readonly NewTabAgentMenuRow[]): NewTabAgentMenuRow[] {
+  return rows.flatMap((row) => (row.kind === 'chat' ? [{ ...row, brainstorm: true as const }] : []))
 }

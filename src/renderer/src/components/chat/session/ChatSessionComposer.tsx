@@ -1,4 +1,5 @@
 import { forwardRef, useMemo } from 'react'
+import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from '../../../../../shared/agent-session-brainstorm/brainstorm-capability'
 import { isAgentSessionConversationCommand } from '../../../../../shared/agent-session-conversation-command'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import type { AgentType } from '../../../../../shared/agent-status-types'
@@ -14,8 +15,13 @@ import {
   useStructuredAgentAcceptsImages
 } from '@/runtime/use-host-structured-agent'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/native-chat-composer-draft-store'
+import { useStructuredAgentSessionHostCapability } from '@/runtime/structured-agent-session-host-capability'
 import { Composer } from '../composer/Composer'
-import { composerCommandsFor, type ComposerCommand } from '../composer/composer-commands'
+import {
+  brainstormIdeaFrom,
+  composerCommandsFor,
+  type ComposerCommand
+} from '../composer/composer-commands'
 import type {
   ComposerHandle,
   ComposerQueueMove,
@@ -69,6 +75,9 @@ export type ChatSessionComposerProps = {
   onStop: (() => void) | undefined
   notices: readonly NativeChatComposerNotice[]
   onError: (message: string | null, detail?: NativeChatComposerErrorDetail) => void
+  /** Starts a brainstorm from an idea. `awaitingIdea` is a New brainstorm chat whose first message
+   *  is that idea. */
+  brainstorm?: { awaitingIdea: boolean; start: (idea: string) => Promise<boolean> }
 }
 
 /**
@@ -95,20 +104,26 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       working,
       onStop,
       notices,
-      onError
+      onError,
+      brainstorm
     } = props
     const hostAgent = useHostStructuredAgent(target, agent)
     const acceptsImages = useStructuredAgentAcceptsImages(target, agent, controller.acceptsImages)
     const planModeAvailable = hostAgent?.capabilities.planMode === true
     const runtimeEnvironmentId = target.kind === 'local' ? null : (target.environmentId ?? null)
 
+    const hostServesBrainstorm = useStructuredAgentSessionHostCapability(
+      target,
+      AGENT_SESSION_BRAINSTORM_CAPABILITY
+    )
     const commands = useMemo(
       () =>
         composerCommandsFor({
           conversationCommands: controller.conversationCommands,
-          sessionCommands: controller.sessionCommands
+          sessionCommands: controller.sessionCommands,
+          brainstorm: hostServesBrainstorm
         }),
-      [controller.conversationCommands, controller.sessionCommands]
+      [controller.conversationCommands, controller.sessionCommands, hostServesBrainstorm]
     )
     const settings = useMemo(
       () => ({ surface: controller.optionSurface, setOption: controller.setStructuredOption }),
@@ -154,6 +169,13 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
         return false
       }
       onError(null)
+      const idea =
+        brainstorm && hostServesBrainstorm && attachments.length === 0
+          ? brainstormIdeaFrom(text, brainstorm.awaitingIdea)
+          : null
+      if (brainstorm && idea !== null) {
+        return starting ? false : brainstorm.start(idea)
+      }
       const steer = options?.intent === 'steer'
       return sendThroughLaunch(text, attachments.length > 0, () => {
         const sent = controller.send(text, attachments)
