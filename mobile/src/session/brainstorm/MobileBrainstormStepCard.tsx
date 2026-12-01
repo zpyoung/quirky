@@ -2,7 +2,11 @@ import { useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { Check } from 'lucide-react-native'
 import type { BrainstormAnswer } from '../../../../src/shared/agent-session-brainstorm/brainstorm-events'
-import type { AgentJournalBrainstormStateItem } from '../../../../src/shared/agent-session-brainstorm/brainstorm-journal-items'
+import {
+  specBlockId,
+  stepBlockId,
+  type AgentJournalBrainstormStateItem
+} from '../../../../src/shared/agent-session-brainstorm/brainstorm-journal-items'
 import type { BrainstormStep } from '../../../../src/shared/agent-session-brainstorm/brainstorm-steps'
 import { MOBILE_RUNTIME_CLIENT_CAPABILITIES } from '../../transport/mobile-runtime-client-capabilities'
 import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
@@ -17,8 +21,10 @@ import {
 import { MobileBrainstormApproachesForm } from './MobileBrainstormApproachesForm'
 import { MobileBrainstormHandOffForm } from './MobileBrainstormHandOffForm'
 import { MobileBrainstormMockFrame } from './MobileBrainstormMockFrame'
+import { MobileBrainstormSectionThread } from './MobileBrainstormSectionThread'
 import { MobileBrainstormQuestionsForm } from './MobileBrainstormQuestionsForm'
 import {
+  mobileBrainstormBlockThreads,
   mobileBrainstormCollapsedLine,
   mobileBrainstormHasInteractiveMock,
   type MobileBrainstormStepEntry
@@ -95,6 +101,7 @@ function OpenStepCard({
   const { draft, update } = useMobileBrainstormDraft(
     actions,
     entry.stepId,
+    step.kind,
     step.kind !== 'edit-card' && step.kind !== 'done'
   )
   const disabled = busy || actions === null
@@ -174,6 +181,14 @@ function OpenStepCard({
               {section.diagram ? (
                 <BrainstormMarkdown text={`\`\`\`mermaid\n${section.diagram}\n\`\`\``} />
               ) : null}
+              <MobileBrainstormSectionThread
+                blockId={stepBlockId(entry.stepId, section.id)}
+                threads={mobileBrainstormBlockThreads(
+                  entry.threads,
+                  stepBlockId(entry.stepId, section.id)
+                )}
+                actions={actions}
+              />
             </View>
           ))}
           <BrainstormTextField
@@ -203,6 +218,11 @@ function OpenStepCard({
             <View key={section.id} style={brainstormStyles.section}>
               <Text style={brainstormStyles.heading}>{section.title}</Text>
               <BrainstormMarkdown text={section.body_md} />
+              <MobileBrainstormSectionThread
+                blockId={specBlockId(section.id)}
+                threads={mobileBrainstormBlockThreads(entry.threads, specBlockId(section.id))}
+                actions={actions}
+              />
             </View>
           ))}
           <BrainstormTextField

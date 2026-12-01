@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { readMobileBrainstormDraft, type MobileBrainstormDraft } from './mobile-brainstorm-answers'
+import {
+  readMobileBrainstormDraft,
+  serializeMobileBrainstormDraft,
+  type MobileBrainstormDraft,
+  type MobileBrainstormDraftKind
+} from './mobile-brainstorm-answers'
 import type { MobileBrainstormActions } from './mobile-brainstorm-operations'
 
 const DRAFT_SYNC_DELAY_MS = 600
@@ -12,6 +17,7 @@ const NO_DRAFT: MobileBrainstormDraft = {}
 export function useMobileBrainstormDraft(
   actions: MobileBrainstormActions | null,
   stepId: string,
+  kind: MobileBrainstormDraftKind,
   active: boolean
 ): { draft: MobileBrainstormDraft; update: (patch: MobileBrainstormDraft) => void } {
   const [draft, setDraft] = useState<MobileBrainstormDraft>(NO_DRAFT)
@@ -24,23 +30,27 @@ export function useMobileBrainstormDraft(
     let current = true
     void actions.readDraft(stepId).then((stored) => {
       if (current && !touched.current && stored !== null) {
-        setDraft(readMobileBrainstormDraft(stored))
+        setDraft(readMobileBrainstormDraft(stored, kind))
       }
     })
     return () => {
       current = false
     }
-  }, [actions, stepId, active])
+  }, [actions, stepId, kind, active])
 
   useEffect(() => {
     if (!actions || !active || !touched.current) {
       return
     }
+    const stored = serializeMobileBrainstormDraft(draft, kind)
+    if (stored === null) {
+      return
+    }
     const timer = setTimeout(() => {
-      void actions.draft(stepId, draft)
+      void actions.draft(stepId, stored)
     }, DRAFT_SYNC_DELAY_MS)
     return () => clearTimeout(timer)
-  }, [actions, active, draft, stepId])
+  }, [actions, active, draft, kind, stepId])
 
   const update = useCallback((patch: MobileBrainstormDraft) => {
     touched.current = true
