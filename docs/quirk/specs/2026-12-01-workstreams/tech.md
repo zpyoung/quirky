@@ -198,7 +198,7 @@ CONTRACT:
 
 ```
 workstream.list({archived?: boolean; query?: string}) -> {workstreams: WorkstreamSummary[]}      // read; mobile
-workstream.get({id}) -> {workstream: Workstream}                                                   // read; mobile
+workstream.get({id}) -> {workstream: Workstream; liveWorkerCount: number}                                                   // read; mobile
 workstream.readDoc({id, doc: 'brief'|'plan'|'log'}) -> {text: string}                             // read; mobile
 workstream.create(CreateInput) -> {workstream}
 workstream.updateSettings({id, workerCap?, defaultWorkerAgent?}) -> {workstream}
@@ -213,7 +213,7 @@ workstream.closeCommit({id, removeWorkspaceKeys}) -> {workstream}   // destructi
 workstream.reopen({id}) -> {workstream}
 ```
 
-- `WorkstreamSummary` = `{id, name, tracker, archivedAt, rollup: {needsYou, working, done}, home, orchestrator: {agentSessionId, state}}`.
+- `WorkstreamSummary` = `{id, name, tracker, archivedAt, rollup: {needsYou, working, done}, home, orchestrator: {agentSessionId, state}, liveWorkerCount}`. `liveWorkerCount` is computed server-side from the Run's live dispatches (`countLiveWorkstreamDispatches`).
 - `list` with `archived: true` returns archived ones only. `query` matches, case-insensitively, the name, the tracker key and title, and the text of `brief.md`, `plan.md` and `log.md`. This is the archive search.
 - Mobile opens the orchestrator through `home.workspaceKey` and `orchestrator.agentSessionId`, using the existing session screen.
 - The orchestrator-facing calls (`todo*`, `log`, `milestone`, `escalate`, `attachFile`) resolve `id` from the verified caller session when it is omitted.
