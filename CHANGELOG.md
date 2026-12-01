@@ -12,6 +12,40 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1130.0] - 2026-11-30
+
+### Added
+
+- Issues, a Linear-style tracker, replaces the ledger. Agents file what they notice, you triage it,
+  and an issue can become a worktree, an agent run, and a PR that closes it on merge. Old ledger
+  entries convert on first launch and keep their ids as aliases. `quirky ledger` keeps working,
+  and the new `quirky issue` commands catch duplicates when you file.
+- Brainstorm inside any native chat with `/brainstorm <idea>` or New brainstorm. Each step shows up
+  as a card you can answer on desktop or phone, with a decisions drawer, mock and spec review, and
+  a hand-off to a new worktree or the same chat.
+- Switch a native chat to another engine (Claude, Codex, pi or an ACP agent) mid-session from the
+  model chip. The new engine picks up from the chat's history, switching back resumes the earlier
+  engine's own session, and rewind and fork work across a switch.
+
+### Changed
+
+- Chat is now its own entry in the New tab menu. Agent rows always open a terminal, and the Chat
+  row picks its engine, model and effort inside the chat before the first send. If you had Chat UI
+  on, your default becomes Chat on that engine, and a one-time notice explains the change. Chat
+  providers is renamed to Chat engines.
+- The native chat picker is split into separate model and mode chips on desktop, and pills on the
+  phone.
+- A native chat's final answer is set apart from the interim messages that came before it.
+- The working indicator is a spinning blue ring again instead of a pulsing dot.
+
+### Fixed
+
+- Visuals that agents send with `::quirky-visual` render in the desktop chat view again.
+- The agent dock above the composer hides while the turn's Agents card is on screen, instead of
+  repeating it.
+- Claude panes settle back to idle after an interrupt Quirky couldn't see directly, such as one
+  sent while terminal titles are turned off.
+
 ## [2026.1129.1] - 2026-11-29
 
 ### Changed
