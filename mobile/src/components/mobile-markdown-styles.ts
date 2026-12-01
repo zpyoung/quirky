@@ -168,8 +168,14 @@ export type MarkdownTone = {
 }
 
 /** Colours over the styles above, for one surface. The default tone overrides nothing. */
-export const MARKDOWN_TONES: Record<'default' | 'onBright', MarkdownTone> = {
+export const MARKDOWN_TONES: Record<'default' | 'onBright' | 'rail', MarkdownTone> = {
   default: { text: null, secondary: null, link: null, inlineCode: null },
+  rail: StyleSheet.create({
+    text: { color: colors.textSecondary },
+    secondary: { color: colors.textSecondary },
+    link: {},
+    inlineCode: { color: colors.textSecondary }
+  }),
   onBright: StyleSheet.create({
     text: { color: colors.bgBase },
     secondary: { color: onBrightColors.secondary },

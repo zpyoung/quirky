@@ -1,5 +1,10 @@
 import { translate } from '@/i18n/i18n'
 import {
+  matchPickerCommandArgument,
+  nextCycledMode
+} from '../../../../../shared/native-chat-picker-rules'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../shared/agent-chat-permission-mode'
+import {
   forwardRef,
   useCallback,
   useEffect,
@@ -12,30 +17,32 @@ import { useImeEnterGestureOwnership } from '@/lib/ime-composition-keyboard-even
 import { cn } from '@/lib/utils'
 import {
   clearNativeChatComposerDraftIfUnchanged,
-  readNativeChatComposerDraft
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
 } from '@/components/native-chat/native-chat-composer-draft-store'
 import { AttachButton, SendButton, StopButton } from './controls'
 import { ComposerEditor } from './editor/ComposerEditor'
 import type { ComposerEditorHandle, NavKey, Trigger } from './editor/types'
 import { useComposerDraftText } from './composer-draft'
-import type { LocalCommandName, ComposerCommand } from './composer-commands'
+import {
+  parsePickerCommand,
+  type ComposerCommand,
+  type LocalCommandName,
+  type PickerCommandName
+} from './composer-commands'
 import type { ComposerHandle, ComposerProps, ComposerSettings } from './composer-types'
 import { ImageChip } from './ImageChip'
 import { useFileSearch } from './Mentions'
 import { QueuedList } from './QueuedList'
-import { SettingsChip, type SettingsSection } from './SettingsChip'
+import { ModeChip } from './ModeChip'
+import { ModelChip } from './ModelChip'
+import { usePickerNotices } from './picker-notice'
 import {
   fileSuggestions,
   slashSuggestions,
   SuggestionList,
   type Suggestion
 } from './SuggestionList'
-import {
-  modeAfterPlan,
-  PLAN_MODE_VALUE,
-  permissionModeDescriptor,
-  planModeActive
-} from './settings-options'
 import { useComposerAttachments } from './use-composer-attachments'
 import './composer.css'
 
@@ -45,9 +52,9 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 
 /**
  * The CodeMirror message composer, in two modes. `chat` is the structured chat's: the queue above the
- * card, the settings chip, plan mode where the session has one, and Stop while the agent works. `terminal`
+ * card, the model and mode chips (Plan is one of the modes where the session has it), and Stop while the agent works. `terminal`
  * is the dock under an agent terminal: the same editor, pills, suggestions and attachments, with no
- * queue, settings or plan controls, and sends held while `quarantined`.
+ * queue or settings chips, and sends held while `quarantined`.
  *
  * Enter sends, Shift+Enter inserts a newline, and neither acts while an IME composition is live. The
  * draft lives in the shared draft store under `draftScopeKey` and is cleared only once `onSubmit`
@@ -92,13 +99,13 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
   const [dismissed, setDismissed] = useState<string | null>(null)
   const [active, setActive] = useState(0)
   const [notice, setNoticeText] = useState<string | null>(null)
-  const [settingsOpen, setSettingsOpen] = useState(false)
-  const [section, setSection] = useState<SettingsSection | null>(null)
+  const [openChip, setOpenChip] = useState<'model' | 'mode' | null>(null)
+  const [focusControl, setFocusControl] = useState<PickerCommandName | null>(null)
   const [focused, setFocused] = useState(false)
   const lastQuery = useRef('')
   const submitting = useRef(false)
-  const previousMode = useRef<string | boolean | null>(null)
   const setNotice = useCallback((next: string | null) => setNoticeText(next), [])
+  const picks = usePickerNotices(chat ? settings : undefined)
 
   const replaceText = useCallback(
     (next: string) => {
@@ -153,49 +160,16 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     workspace !== undefined && trigger?.kind === '@' ? trigger.query : null
   )
 
-  const togglePlan = useCallback(() => {
-    if (!settings || !planModeAvailable) {
-      return
-    }
-    const snapshot = settings.surface.getSnapshot()
-    const modeOption = permissionModeDescriptor(snapshot)
-    if (modeOption?.kind.type !== 'select' || !modeOption.settable) {
-      setNotice('Plan mode is not available right now.')
-      return
-    }
-    if (planModeActive(snapshot)) {
-      const back = modeAfterPlan(snapshot, previousMode.current)
-      if (back !== null) {
-        void settings.setOption(modeOption.id, back)
-      }
-      return
-    }
-    previousMode.current = modeOption.kind.currentValue ?? null
-    void settings.setOption(modeOption.id, PLAN_MODE_VALUE).then((applied) => {
-      if (!applied) {
-        setNotice('Plan mode is not available right now.')
-      }
-    })
-  }, [planModeAvailable, setNotice, settings])
-
   const cycleMode = useCallback(
     (target: ComposerSettings) => {
-      const modeOption = permissionModeDescriptor(target.surface.getSnapshot())
-      if (modeOption?.kind.type !== 'select' || !modeOption.settable) {
+      const next = nextCycledMode(target.surface.getSnapshot(), planModeAvailable)
+      if (next === null) {
         setNotice('Permission modes are not available right now.')
         return
       }
-      const current = modeOption.kind.currentValue
-      const cycle = modeOption.kind.choices.filter(
-        (choice) => choice.value !== 'full-access' && choice.value !== PLAN_MODE_VALUE
-      )
-      const from = cycle.findIndex((choice) => choice.value === current)
-      const next = cycle[(from + 1) % cycle.length]
-      if (next && next.value !== current) {
-        void target.setOption(modeOption.id, next.value)
-      }
+      void target.setOption(AGENT_CHAT_PERMISSION_MODE_OPTION_ID, next)
     },
-    [setNotice]
+    [planModeAvailable, setNotice]
   )
 
   const stop = useCallback(() => {
@@ -204,11 +178,65 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     }
   }, [canStop, onStop, working])
 
+  const openPicker = (command: PickerCommandName) => {
+    setFocusControl(command)
+    setOpenChip(command === 'mode' ? 'mode' : 'model')
+  }
+
+  const changeChip = (chip: 'model' | 'mode', next: boolean) => {
+    setOpenChip((current) => (next ? chip : current === chip ? null : current))
+    if (!next) {
+      setFocusControl(null)
+      if (chip === 'model') {
+        picks.clearModelNotice()
+      } else {
+        picks.clearModeNotice()
+      }
+    }
+  }
+
+  const runPickerCommand = (command: PickerCommandName, argument: string | null) => {
+    if (!settings) {
+      return
+    }
+    if (argument === null) {
+      openPicker(command)
+      return
+    }
+    const result = matchPickerCommandArgument(
+      settings.surface.getSnapshot(),
+      command,
+      argument,
+      planModeAvailable
+    )
+    if ('error' in result) {
+      picks.reportMiss(command, result.error)
+      openPicker(command)
+    } else if (command === 'model') {
+      void picks.pickModel(result.value)
+    } else if (command === 'effort') {
+      void picks.pickEffort(result.value)
+    } else {
+      void picks.pickMode(result.value)
+    }
+  }
+
   const submit = async (kind: 'send' | 'steer') => {
     if (disabled || quarantined || submitting.current) {
       return
     }
     const value = editor.current?.getValue() ?? ''
+    const pickerCommand = chat && settings ? parsePickerCommand(value) : null
+    if (pickerCommand) {
+      const typed = readNativeChatComposerDraft(draftScopeKey)
+      runPickerCommand(pickerCommand.command, pickerCommand.argument)
+      setNotice(null)
+      setTrigger(null)
+      if (readNativeChatComposerDraft(draftScopeKey).text === typed.text) {
+        updateNativeChatComposerDraft(draftScopeKey, { text: '' }, 'immediate')
+      }
+      return
+    }
     const empty = value.trim() === '' && images.length === 0
     if (kind === 'steer' && empty && queue?.steerNewest()) {
       return
@@ -248,24 +276,16 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     }
   }
 
-  const openSettings = (target: SettingsSection) => {
-    setSection(target)
-    setSettingsOpen(true)
-  }
-
   const localCommands = useMemo(() => {
     const available = new Set<LocalCommandName>()
     if (chat && settings) {
       available.add('model').add('effort').add('mode')
     }
-    if (chat && settings && planModeAvailable) {
-      available.add('plan')
-    }
     if (chat && working && canStop && onStop) {
       available.add('stop')
     }
     return available
-  }, [canStop, chat, onStop, planModeAvailable, settings, working])
+  }, [canStop, chat, onStop, settings, working])
   const slashCommands = useMemo(
     () => commands.filter((command) => command.kind !== 'host' || onRunCommand !== undefined),
     [commands, onRunCommand]
@@ -313,12 +333,10 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     dropTrigger()
     if (item.source === 'host') {
       onRunCommand?.(item.command)
-    } else if (item.command === 'plan') {
-      togglePlan()
     } else if (item.command === 'stop') {
       stop()
     } else {
-      openSettings(item.command === 'mode' ? 'permissionMode' : item.command)
+      runPickerCommand(item.command, null)
     }
     editor.current?.focus()
   }
@@ -461,19 +479,36 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
               {notice}
             </p>
           ) : null}
-          <div className="flex shrink-0 items-center gap-1" data-composer-toolbar="">
+          <div
+            className="@container/toolbar flex shrink-0 items-center gap-1"
+            data-composer-toolbar=""
+          >
             {workspace ? (
               <AttachButton disabled={disabled} onAttach={attachments.pickAttachments} />
             ) : null}
             {chat && settings ? (
-              <SettingsChip
-                settings={settings}
-                planModeAvailable={planModeAvailable}
-                open={settingsOpen}
-                onOpenChange={setSettingsOpen}
-                section={section}
-                onTogglePlan={togglePlan}
-              />
+              <>
+                <ModelChip
+                  settings={settings}
+                  open={openChip === 'model'}
+                  onOpenChange={(next) => changeChip('model', next)}
+                  focusControl={
+                    focusControl === 'model' || focusControl === 'effort' ? focusControl : null
+                  }
+                  notice={picks.modelNotice}
+                  onPickModel={(value) => void picks.pickModel(value)}
+                  onPickEffort={(value) => void picks.pickEffort(value)}
+                />
+                <ModeChip
+                  settings={settings}
+                  planModeAvailable={planModeAvailable}
+                  open={openChip === 'mode'}
+                  onOpenChange={(next) => changeChip('mode', next)}
+                  focusMode={focusControl === 'mode'}
+                  notice={picks.modeNotice}
+                  onPickMode={(value) => void picks.pickMode(value)}
+                />
+              </>
             ) : null}
             <span className="flex-1" />
             {chat && working && canStop ? <StopButton onStop={stop} /> : null}

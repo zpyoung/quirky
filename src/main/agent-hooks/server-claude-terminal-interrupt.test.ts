@@ -1,3 +1,6 @@
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentHookServer, _internals } from './server'
 import { buildBody, PANE, postHookEvent, RUNNING_SHELL } from './server.test-fixtures'
@@ -169,6 +172,52 @@ describe('Claude native title confirms an Escape interruption', () => {
       expect(row().state).toBe('working')
     }
   )
+
+  // Captured on 2.1.332 with CLAUDE_CODE_DISABLE_TERMINAL_TITLE set in ~/.claude.json: the PTY
+  // carried no OSC 7501 and no title, the Escape produced no hook, only the transcript record.
+  it('confirms an Escape from the transcript when Claude reports no live activity', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'claude-silent-pane-'))
+    try {
+      const transcript = join(dir, 'session.jsonl')
+      writeFileSync(transcript, '')
+      await hook({
+        hook_event_name: 'UserPromptSubmit',
+        prompt: 'captured task',
+        transcript_path: transcript
+      })
+      await hook({
+        hook_event_name: 'PreToolUse',
+        tool_name: 'Bash',
+        tool_use_id: 'toolu_silent',
+        tool_input: { command: 'python3 -c "import time; time.sleep(60)"' },
+        transcript_path: transcript
+      })
+      escape()
+      expect(row().state).toBe('working')
+      appendFileSync(
+        transcript,
+        `${JSON.stringify({
+          type: 'user',
+          isSidechain: false,
+          message: {
+            role: 'user',
+            content: [{ type: 'text', text: '[Request interrupted by user for tool use]' }]
+          },
+          timestamp: new Date().toISOString()
+        })}\n`
+      )
+      await vi.waitFor(
+        () =>
+          expect(row()).toMatchObject({
+            state: 'done',
+            mainAgent: { state: 'done', outcome: 'cancellation' }
+          }),
+        { timeout: 2_000 }
+      )
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
 
   it('never adjudicates a relayed pane from client-observed input or title', () => {
     server.ingestRemote(

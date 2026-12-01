@@ -26,6 +26,7 @@ export function Prose({
   block,
   text,
   invert,
+  tone,
   fontScale,
   onOpenFile,
   onLongPress,
@@ -36,6 +37,8 @@ export function Prose({
   block: NativeChatBlock
   text: string
   invert?: boolean
+  /** Interim prose on a turn's rail reads quieter than the answer. */
+  tone?: 'rail'
   fontScale: number
   /** Assistant prose of a structured chat only. */
   renderVisual?: MobileNativeChatVisualRender
@@ -78,6 +81,7 @@ export function Prose({
             : text
         }
         growing={revealing}
+        tone={tone}
         renderVisual={renderVisual}
         rangeSelectable
         textScale={CHAT_PROSE_SCALE * fontScale}

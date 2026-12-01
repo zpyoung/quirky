@@ -340,6 +340,52 @@ describe('useMobileStructuredAgentOptions post-write refresh', () => {
   })
 })
 
+describe('useMobileStructuredAgentOptions effort carry-over', () => {
+  it('takes an effort write right after the model write, each as its own option write', async () => {
+    const client = optionsClient(
+      queuedReads(
+        OPTIONS,
+        {
+          ...OPTIONS,
+          current: { model: 'gpt-fast', effort: 'low', confirmed: ['model', 'effort'] }
+        },
+        {
+          ...OPTIONS,
+          current: { model: 'gpt-fast', effort: 'medium', confirmed: ['model', 'effort'] }
+        }
+      )
+    )
+    const { calls, mutate } = recordingMutate(async (call) =>
+      call === 0
+        ? accepted({ key: 'model', value: 'gpt-fast', options: { model: 'gpt-fast' } }, true)
+        : accepted(
+            { key: 'effort', value: 'medium', options: { model: 'gpt-fast', effort: 'medium' } },
+            true
+          )
+    )
+    const harness = await mountOptions({ ...BASE, client: client.client, mutate })
+
+    await act(async () => {
+      await harness.current().setStructuredOption('model', 'gpt-fast')
+    })
+    await settle()
+    let carried: boolean | null = null
+    await act(async () => {
+      carried = await harness.current().setStructuredOption('effort', 'medium')
+    })
+    await settle()
+
+    expect(carried).toBe(true)
+    expect(calls.map((call) => call.fields)).toEqual([
+      { key: 'model', value: 'gpt-fast' },
+      { key: 'effort', value: 'medium' }
+    ])
+    expect(currentValueOf(harness.current().optionSnapshot, 'model')).toBe('gpt-fast')
+    expect(currentValueOf(harness.current().optionSnapshot, 'effort')).toBe('medium')
+    await harness.unmount()
+  })
+})
+
 describe('useMobileStructuredAgentOptions generation fencing', () => {
   it('drops an options read a later write superseded', async () => {
     const stale = deferred<AgentSessionOptionsResult>()

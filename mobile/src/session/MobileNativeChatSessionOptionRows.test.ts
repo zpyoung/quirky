@@ -58,27 +58,25 @@ describe('DescriptorRows boolean', () => {
     expect(textOf(renderer)).not.toContain('Current value unknown')
   })
 
-  // Both arms: `default` and `unreported` make opposite claims, and only
-  // `unreported` is reachable in the structured lane, so one arm proves nothing.
+  // `unreported` is the drawer's caption to give (settingCaption), so the row itself only ever
+  // carries the `default` claim.
   it.each([
     {
-      name: 'a live unreported boolean is never labelled a default',
+      name: 'a live unreported boolean carries no row marker',
       valueSource: 'unknown',
       transport: 'agent-session',
-      shown: 'Not reported',
-      hidden: 'Default'
+      shown: null
     },
     {
       name: 'a draft catalog default says so',
       valueSource: 'default',
       transport: 'catalog',
-      shown: 'Default',
-      hidden: 'Not reported'
+      shown: 'Default'
     }
-  ] as const)('$name', ({ valueSource, transport, shown, hidden }) => {
+  ] as const)('$name', ({ valueSource, transport, shown }) => {
     const renderer = renderRows({ ...FAST, valueSource, transport })
-    expect(textOf(renderer)).toContain(shown)
-    expect(textOf(renderer)).not.toContain(hidden)
+    expect(textOf(renderer)).not.toContain('Not reported')
+    expect(textOf(renderer).includes('Default')).toBe(shown === 'Default')
     // The marker qualifies the value; it must not become part of the control's name.
     expect(renderer.root.findByType('Switch').props.accessibilityLabel).toBe('Fast mode')
   })
@@ -86,7 +84,6 @@ describe('DescriptorRows boolean', () => {
   it('drops the marker once something has picked the value', () => {
     const labels = textOf(renderRows(FAST))
     expect(labels).not.toContain('Default')
-    expect(labels).not.toContain('Not reported')
   })
 
   it('shows the resolved value on the switch itself', () => {

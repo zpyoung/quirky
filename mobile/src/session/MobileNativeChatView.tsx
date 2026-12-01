@@ -43,6 +43,7 @@ import {
   useSettledMobileNativeChatInputLock
 } from './use-mobile-native-chat-input-lease'
 import { MobileNativeChatLiveLine } from './MobileNativeChatLiveLine'
+import { MobileNativeChatTurnStatus } from './MobileNativeChatTurnStatus'
 import { MobileNativeChatFloatingControls } from './MobileNativeChatFloatingControls'
 import type { PendingNativeChatImage } from './mobile-native-chat-image-attachment'
 import {
@@ -295,6 +296,7 @@ export function MobileNativeChatView({
 
   // Per-turn status rows: one live indicator while the turn runs, then a settled
   // "Worked for N" row. The structured lane owns them; the bridge lane gets the live line only.
+  const promptPending = ask != null || permission != null || question != null
   const turns = useMobileNativeChatTurnDisclosure({
     messages: data,
     enabled: structuredActivityUi,
@@ -306,7 +308,8 @@ export function MobileNativeChatView({
     activityText: turnIndicator?.activityText ?? null,
     // The display status, decided once in the session hook.
     stopping: turnIndicator?.stopping === true,
-    lineYields: ask != null || permission != null || question != null,
+    lineYields: promptPending,
+    promptPending,
     receipts,
     scopeKey: sendSurfaceId
   })
@@ -335,14 +338,25 @@ export function MobileNativeChatView({
     brainstorm
   })
 
-  const liveStatus = turns.liveLine ? (
-    <MobileNativeChatLiveLine
-      line={turns.liveLine}
-      onToggleReasoning={turns.onToggleReasoning}
-      fontScale={fontScale}
-      onOpenFile={onOpenFile}
-    />
-  ) : null
+  const liveStatus =
+    turns.liveLine || turns.liveFooter ? (
+      <>
+        {turns.liveLine ? (
+          <MobileNativeChatLiveLine
+            line={turns.liveLine}
+            onToggleReasoning={turns.onToggleReasoning}
+            fontScale={fontScale}
+            onOpenFile={onOpenFile}
+          />
+        ) : null}
+        {turns.liveFooter ? (
+          <MobileNativeChatTurnStatus
+            startedAt={turns.liveFooter.status.startedAt}
+            ending={turns.liveFooter.ending}
+          />
+        ) : null}
+      </>
+    ) : null
 
   const header = mobileNativeChatListHeader(hasMore, olderPages, loadEarlier)
   // How rows draw: a change re-lays every row, which the place-hold and the window both follow.

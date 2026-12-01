@@ -5,6 +5,7 @@ import {
   structuredSessionSlashCommands,
   structuredSlashCommands
 } from './structured-agent-session-composer'
+import type { SessionOptionDescriptor } from './native-chat-session-options'
 
 describe('structuredSlashCommands', () => {
   const hostController = {
@@ -240,6 +241,43 @@ describe('agent-implemented commands pass through to the agent', () => {
       handled: true,
       error:
         '/permissions is not available in chat sessions. Use the slash menu to see available commands.'
+    })
+  })
+
+  it('applies a /model family name through the shared matcher and keeps its own miss copy', async () => {
+    const setOption = vi.fn(async () => true)
+    const snapshot: SessionOptionDescriptor[] = [
+      {
+        id: 'model',
+        label: 'Model',
+        kind: {
+          type: 'select',
+          currentValue: 'opus-5',
+          choices: [
+            'Opus 5',
+            'Sonnet 5',
+            'Haiku 5',
+            'Fable 5',
+            'Opus 4',
+            'Sonnet 4',
+            'Haiku 4'
+          ].map((label) => ({ value: label.toLowerCase().replace(' ', '-'), label }))
+        },
+        valueSource: 'reported',
+        transport: 'agent-session',
+        settable: true
+      }
+    ]
+    const options = { ...controller, snapshot, setOption, agent: 'claude' } as const
+    expect(
+      await dispatchStructuredAgentSessionComposerCommand('/model sonnet', options)
+    ).toMatchObject({ accepted: true, error: null })
+    expect(setOption).toHaveBeenCalledWith('model', 'sonnet-5')
+    expect(
+      await dispatchStructuredAgentSessionComposerCommand('/model gpt', options)
+    ).toMatchObject({
+      accepted: false,
+      error: 'gpt is not an available model for this chat session.'
     })
   })
 })

@@ -79,7 +79,9 @@ export function brainstormIdeaFrom(text: string, awaitingIdea: boolean): string 
 }
 
 /** The `/` commands the composer handles itself; picking one acts at once instead of being sent. */
-export type LocalCommandName = 'model' | 'effort' | 'mode' | 'plan' | 'stop'
+export type PickerCommandName = 'model' | 'effort' | 'mode'
+
+export type LocalCommandName = PickerCommandName | 'stop'
 
 export type LocalCommand = { name: LocalCommandName; description: string }
 
@@ -98,12 +100,25 @@ export function localCommands(): readonly LocalCommand[] {
       description: translate('components.chat.composer.commandMode', 'Choose permission mode')
     },
     {
-      name: 'plan',
-      description: translate('components.chat.composer.commandPlan', 'Switch to or from plan mode')
-    },
-    {
       name: 'stop',
       description: translate('components.chat.composer.commandStop', 'Stop the running turn')
     }
   ]
+}
+
+const PICKER_COMMAND_PATTERN = /^\/(model|effort|mode)(?:[ \t]+(\S.*))?$/
+
+/**
+ * Reads a whole-draft `/model`, `/effort` or `/mode`, with or without an argument. Anything else,
+ * including a multi-line draft or another command that merely starts with those letters, is a message.
+ */
+export function parsePickerCommand(
+  text: string
+): { command: PickerCommandName; argument: string | null } | null {
+  const found = PICKER_COMMAND_PATTERN.exec(text.trim())
+  const [, name, argument] = found ?? []
+  if (name !== 'model' && name !== 'effort' && name !== 'mode') {
+    return null
+  }
+  return { command: name, argument: argument?.trim() ?? null }
 }

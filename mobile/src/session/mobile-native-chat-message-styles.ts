@@ -19,6 +19,17 @@ export const styles = StyleSheet.create({
   rowUser: {
     alignItems: 'flex-end'
   },
+  // The rail frame carries its own vertical padding, so adjacent rail rows read as one border.
+  railRow: {
+    paddingHorizontal: spacing.lg
+  },
+  rail: {
+    marginLeft: spacing.xs,
+    paddingLeft: spacing.md,
+    paddingVertical: spacing.sm,
+    borderLeftWidth: 2,
+    borderLeftColor: colors.borderSubtle
+  },
   content: {
     maxWidth: '100%',
     gap: spacing.sm

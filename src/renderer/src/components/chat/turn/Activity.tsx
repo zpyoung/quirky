@@ -67,10 +67,13 @@ function CallRow({
 /** A run of tool calls folded into one line that opens to one row per call. */
 export function Activity({
   calls,
-  turnEnded
+  turnEnded,
+  inRail = false
 }: {
   calls: readonly RenderItemOf<'tool-call'>[]
   turnEnded: boolean
+  /** The turn's rail already draws the left border, so the call list draws none of its own. */
+  inRail?: boolean
 }): React.JSX.Element {
   const running = calls.some((call) => callLifecycle(call, turnEnded) === 'running')
   const [open, setOpen] = useState(running)
@@ -90,7 +93,7 @@ export function Activity({
         />
         {summarizeActivity(calls, turnEnded)}
       </summary>
-      <ul className="ml-2 flex flex-col gap-0.5 border-l border-border pl-3">
+      <ul className={cn('ml-2 flex flex-col gap-0.5 pl-3', !inRail && 'border-l border-border')}>
         {calls.map((call) => (
           <CallRow key={call.itemId} call={call} turnEnded={turnEnded} />
         ))}

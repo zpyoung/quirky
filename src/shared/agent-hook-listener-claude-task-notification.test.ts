@@ -547,7 +547,7 @@ describe('Claude owed task notifications that never arrive', () => {
     movePaneCacheState(state, PANE_KEY, MOVED_PANE_KEY)
 
     expect(
-      post({ hook_event_name: 'SubagentStop', agent_id: 'ahelper' }, MOVED_PANE_KEY)?.payload.state
+      post({ hook_event_name: 'Stop', background_tasks: [] }, MOVED_PANE_KEY)?.payload.state
     ).toBe('working')
   })
 })
