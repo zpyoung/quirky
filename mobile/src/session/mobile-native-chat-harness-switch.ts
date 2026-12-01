@@ -52,6 +52,8 @@ export type MobileHarnessRosterEntry = {
   defaultModelLabel: string | null
   /** The model this chat last used on it, when known. */
   lastUsedModelLabel: string | null
+  /** Switched off in the host's Chat engines setting, so it is not offered as a switch target. */
+  switchedOffInChat?: boolean
 }
 
 export type MobileHarnessRosterState =
@@ -86,13 +88,16 @@ function unavailableReason(
   }
 }
 
-/** The harness rows in the host's order; the current one is marked and never disabled. */
+/** The harness rows in the host's order; the current one is marked and never disabled or hidden. */
 export function mobileHarnessRows(args: {
   hostName: string
   currentAgent: string
   entries: readonly MobileHarnessRosterEntry[]
 }): MobileHarnessRow[] {
-  return args.entries.map((entry) => {
+  const offered = args.entries.filter(
+    (entry) => entry.agent === args.currentAgent || entry.switchedOffInChat !== true
+  )
+  return offered.map((entry) => {
     const current = entry.agent === args.currentAgent
     const modelDetail = entry.lastUsedModelLabel
       ? `${entry.lastUsedModelLabel} · last used`

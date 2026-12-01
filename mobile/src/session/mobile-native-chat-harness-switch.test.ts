@@ -116,6 +116,19 @@ describe('the harness rows', () => {
     expect(rows[3]).toMatchObject({ label: 'OMP', disabledReason: 'Not installed on build-box' })
   })
 
+  it('hides a harness switched off in Chat engines, but never the current one', () => {
+    const rows = mobileHarnessRows({
+      hostName: 'mac-studio',
+      currentAgent: 'claude',
+      entries: [
+        { ...entries[0]!, switchedOffInChat: true },
+        { ...entries[1]!, switchedOffInChat: true },
+        entries[2]!
+      ]
+    })
+    expect(rows.map((row) => row.label)).toEqual(['Claude', 'Pi'])
+  })
+
   it('leaves an unchecked harness pickable so the host decides', () => {
     const rows = mobileHarnessRows({
       hostName: 'mac-studio',

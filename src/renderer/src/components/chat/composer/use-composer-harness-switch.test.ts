@@ -4,6 +4,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import { resetHostModelCatalogSnapshotsForTests } from '@/runtime/host-model-catalog-snapshots'
+import { useAppStore } from '@/store'
 import { useComposerHarnessSwitch } from './use-composer-harness-switch'
 
 const mocks = vi.hoisted(() => ({ call: vi.fn() }))
@@ -138,5 +139,21 @@ describe('useComposerHarnessSwitch failure copy', () => {
         "Couldn't start Codex: not signed in on this host. The chat stays on Claude."
       )
     })
+  })
+})
+
+describe('useComposerHarnessSwitch Chat engines setting', () => {
+  afterEach(() => {
+    cleanup()
+    useAppStore.setState({ settings: null } as never)
+  })
+
+  it('leaves out an engine switched off in Chat engines but keeps the chat on its own', () => {
+    useAppStore.setState({
+      settings: { nativeChatProviders: { claude: false, codex: false } }
+    } as never)
+    const { result } = mountHook()
+
+    expect(result.current.harness?.harnesses.map((row) => row.agent)).toEqual(['claude'])
   })
 })

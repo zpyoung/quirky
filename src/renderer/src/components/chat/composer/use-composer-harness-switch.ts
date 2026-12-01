@@ -313,13 +313,15 @@ export function useComposerHarnessSwitch(input: {
     return used
   }, [controller.journalItems])
 
-  const harnesses = useMemo(
-    () =>
-      roster.some((entry) => entry.agent === agent)
-        ? roster
-        : [{ agent, state: 'available' as const, reason: null, capabilities: null }, ...roster],
-    [agent, roster]
-  )
+  const switchedOff: Partial<Record<string, boolean>> | undefined = settings?.nativeChatProviders
+  const harnesses = useMemo(() => {
+    const offered = roster.filter(
+      (entry) => entry.agent === agent || switchedOff?.[entry.agent] !== false
+    )
+    return offered.some((entry) => entry.agent === agent)
+      ? offered
+      : [{ agent, state: 'available' as const, reason: null, capabilities: null }, ...offered]
+  }, [agent, roster, switchedOff])
   const rows = useMemo<ComposerHarnessRow[]>(
     () =>
       harnesses.map((entry): ComposerHarnessRow => {

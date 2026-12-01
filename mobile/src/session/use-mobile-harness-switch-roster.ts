@@ -6,13 +6,32 @@ import {
 import { decodeAgentSessionAgentsResult } from '../../../src/shared/agent-session-registered-agents'
 import type { AgentSessionModelCatalogResult } from '../../../src/shared/agent-session-wire'
 import type { RpcClient } from '../transport/rpc-client'
+import { optionalSettingsRead } from '../transport/settings-read-operations'
 import type {
   MobileHarnessRosterEntry,
   MobileHarnessRosterState
 } from './mobile-native-chat-harness-switch'
 import { callAgentSession } from './mobile-structured-agent-session-rpc'
+import { readNativeChatProviders } from './mobile-new-tab-agent-options'
 
 const AVAILABILITY_WAIT_MS = 4_000
+const SETTINGS_WAIT_MS = 4_000
+
+/** The host's Chat engines choices; a host that does not answer switches nothing off. */
+async function readSwitchedOffEngines(
+  client: RpcClient
+): Promise<Partial<Record<string, boolean>>> {
+  const reply = await optionalSettingsRead
+    .request(client, undefined, { timeoutMs: SETTINGS_WAIT_MS })
+    .catch(() => null)
+  const result = reply ? optionalSettingsRead.interpret(reply) : null
+  const settings: unknown = result?.accepted ? result.value : null
+  return readNativeChatProviders(
+    typeof settings === 'object' && settings !== null && 'nativeChatProviders' in settings
+      ? settings.nativeChatProviders
+      : null
+  )
+}
 
 /** One availability snapshot, or null from a host that publishes none or never answers. */
 function readAvailabilityOnce(
@@ -74,15 +93,17 @@ async function loadRoster(
   if (!registered) {
     throw new Error('agent_list_unreadable')
   }
-  const [availability, defaults] = await Promise.all([
+  const [availability, switchedOff, defaults] = await Promise.all([
     readAvailabilityOnce(client).catch(() => null),
+    readSwitchedOffEngines(client),
     Promise.all(registered.map((row) => readDefaultModelLabel(client, row.agent, sessionId)))
   ])
   return registered.map((row, index) => ({
     agent: row.agent,
     availability: availability?.get(row.agent) ?? null,
     defaultModelLabel: defaults[index] ?? null,
-    lastUsedModelLabel: null
+    lastUsedModelLabel: null,
+    switchedOffInChat: switchedOff[row.agent] === false
   }))
 }
 
