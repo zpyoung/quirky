@@ -22,6 +22,7 @@ import { BOOLEAN_FLAGS, parseArgs } from '../args'
 import { formatCommandHelp } from '../help'
 import { ORCHESTRATION_WORKER_COMMAND_SPECS } from '../specs/orchestration-worker-specs'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../shared/protocol-version'
+import { AGENT_LAUNCH_CHAT_PROVIDER_RUNTIME_CAPABILITY } from '../../shared/agent-session-runtime-capabilities'
 
 describe('orchestration worker-start CLI contract', () => {
   beforeEach(() => {
@@ -142,6 +143,62 @@ describe('orchestration worker-start CLI contract', () => {
         effort: 'high'
       })
     )
+  })
+
+  it('passes a chat worker and its engine through on a host that knows chats', async () => {
+    callMock
+      .mockResolvedValueOnce({
+        result: { capabilities: [AGENT_LAUNCH_CHAT_PROVIDER_RUNTIME_CAPABILITY] }
+      })
+      .mockResolvedValueOnce({
+        result: { taskId: 'task_1', dispatchId: 'ctx_1', state: 'ready' }
+      })
+
+    await invokeWorkerStart(
+      new Map<string, string | boolean>([
+        ['task', 'task_1'],
+        ['agent', 'chat'],
+        ['engine', 'claude'],
+        ['from', 'term_coord']
+      ])
+    )
+
+    expect(callMock).toHaveBeenNthCalledWith(
+      2,
+      'orchestration.workerStart',
+      expect.objectContaining({ agent: 'chat', engine: 'claude' })
+    )
+  })
+
+  it('refuses a chat worker on a host that would reject the chat provider', async () => {
+    callMock.mockResolvedValueOnce({ result: { capabilities: [] } })
+
+    await expect(
+      invokeWorkerStart(
+        new Map<string, string | boolean>([
+          ['task', 'task_1'],
+          ['agent', 'chat'],
+          ['from', 'term_coord']
+        ])
+      )
+    ).rejects.toMatchObject({ code: 'incompatible_runtime' })
+
+    expect(callMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses --engine without --agent chat before calling the host', async () => {
+    await expect(
+      invokeWorkerStart(
+        new Map<string, string | boolean>([
+          ['task', 'task_1'],
+          ['agent', 'codex'],
+          ['engine', 'claude'],
+          ['from', 'term_coord']
+        ])
+      )
+    ).rejects.toMatchObject({ code: 'invalid_argument' })
+
+    expect(callMock).not.toHaveBeenCalled()
   })
 
   it('forwards --spec without a task for atomic creation', async () => {
@@ -340,10 +397,9 @@ describe('orchestration worker-start CLI contract', () => {
         state: 'ready',
         mode: {
           mode: 'terminal',
-          preferred: 'structured',
-          reason: 'reused_terminal',
-          detail:
-            'Your default is a structured chat session, but --terminal reuses a running terminal agent; started a terminal agent worker instead.'
+          preferred: 'terminal',
+          reason: 'user_default',
+          detail: 'Started Claude in a terminal.'
         },
         effects: [],
         residualResources: []
@@ -376,13 +432,12 @@ describe('orchestration worker-start CLI contract', () => {
         state: 'ready',
         mode: {
           mode: 'terminal',
-          preferred: 'structured',
-          reason: 'reused_terminal',
-          detail:
-            'Your default is a structured chat session, but --terminal reuses a running terminal agent; started a terminal agent worker instead.'
+          preferred: 'terminal',
+          reason: 'user_default',
+          detail: 'Started Claude in a terminal.'
         }
       })
-    ).toContain('but --terminal reuses a running terminal agent')
+    ).toContain('Started Claude in a terminal.')
   })
 
   it('prints the retained-process warning for a manual worker-stop', async () => {

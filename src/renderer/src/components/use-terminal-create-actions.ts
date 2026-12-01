@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { toast } from 'sonner'
+import { isChatProviderAgent, type ChatProviderId } from '../../../shared/chat-provider'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import { useAppStore } from '../store'
 import { focusTerminalTabSurface } from '@/lib/focus-terminal-tab-surface'
@@ -9,6 +10,7 @@ import { createWebRuntimeSessionTerminal } from '@/runtime/web-runtime-terminal-
 import { isWebRuntimeSessionActive } from '@/runtime/web-runtime-session-environment'
 import { openMobileEmulatorTab } from '@/lib/open-mobile-emulator-tab'
 import { launchAgentInNewTab } from '@/lib/launch-agent-in-new-tab'
+import { chatLaunchRefusalText, launchChatInNewTab } from '@/lib/launch-chat-in-new-tab'
 import { persistAgentLaunchTabOrder } from '@/lib/launch-agent-tab-order'
 import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
 import {
@@ -67,14 +69,28 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
   )
 
   const handleNewAgentTab = useCallback(
-    (agent: TuiAgent, context?: AgentTabLaunchContext) => {
+    (agent: TuiAgent | ChatProviderId, context?: AgentTabLaunchContext) => {
       if (!activeWorktreeId) {
         return
       }
       const { groupId, focusIntent } = context ?? captureAgentTabLaunchContext(activeWorktreeId)
+      if (isChatProviderAgent(agent)) {
+        void launchChatInNewTab({
+          worktreeId: activeWorktreeId,
+          groupId,
+          focusIntent,
+          launchSource: 'shortcut'
+        }).then((outcome) => {
+          if (outcome.kind === 'refused') {
+            toast.error(chatLaunchRefusalText(outcome.reason))
+          }
+        })
+        return
+      }
       const result = launchAgentInNewTab({
         requestId: newAgentLaunchRequestId(),
         focusIntent,
+        requestedSurface: 'terminal',
         agent,
         worktreeId: activeWorktreeId,
         groupId,

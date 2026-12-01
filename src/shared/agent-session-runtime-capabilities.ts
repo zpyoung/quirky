@@ -141,6 +141,14 @@ export const AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY =
 export const AGENT_SESSION_BACKGROUND_TASK_ROW_STOP_CAPABILITY =
   'agent-session.background-task-row-stop.v1' as const
 
+// Why: `agent.launch` and `orchestration.workerStart` reject `agent: 'chat'` on older hosts, so a
+// client sends the old engine-plus-surface form unless the host advertises this.
+export const AGENT_LAUNCH_CHAT_PROVIDER_RUNTIME_CAPABILITY =
+  'agent.launch.chat-provider.v1' as const
+// Why: client-declared, never host-advertised and kept out of RUNTIME_CAPABILITIES; a reader that
+// lacks it keeps getting a chat under its engine.
+export const CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY = 'agent-identity.chat-provider.v1' as const
+
 export const AGENT_SESSION_RUNTIME_CAPABILITIES = [
   ...AGENT_SESSION_STOP_RUNTIME_CAPABILITIES,
   ...AGENT_SESSION_CREATE_RUNTIME_CAPABILITIES,
@@ -176,5 +184,6 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = [
   AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY,
   AGENT_SESSION_BACKGROUND_TASK_ROW_STOP_CAPABILITY,
   AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY,
+  AGENT_LAUNCH_CHAT_PROVIDER_RUNTIME_CAPABILITY,
   ...AGENT_SESSION_RESUME_RUNTIME_CAPABILITIES
 ] as const

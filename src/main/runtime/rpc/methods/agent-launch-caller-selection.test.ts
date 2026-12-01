@@ -12,7 +12,6 @@ import { openTestAgentSessionRecordStore } from '../../agent-session-record-stor
 import type { RpcContext } from '../core'
 import {
   CAPABLE_CLIENT,
-  STRUCTURED_PREFERENCE,
   methodNamed,
   rpcContext,
   runtimeStub,
@@ -49,6 +48,9 @@ const FOLDER_LAUNCH = {
   agent: 'claude',
   target: { kind: 'create-folder-workspace', create: { projectGroupId: 'group-1' } }
 }
+const EXISTING_CHAT = { ...EXISTING_LAUNCH, surface: 'chat' }
+const CREATE_CHAT = { ...CREATE_LAUNCH, surface: 'chat' }
+const FOLDER_CHAT = { ...FOLDER_LAUNCH, surface: 'chat' }
 const CALLER = 'device-1'
 const REVEAL_WARNING =
   'Terminal term_1 is running, but Quirky could not make it discoverable. Run `quirky terminal focus --terminal term_1` to reveal and focus it.'
@@ -81,7 +83,7 @@ beforeEach(() => {
 
 describe('a paired client launching into an existing workspace', () => {
   it("selects the new terminal as that client's tab only", async () => {
-    const runtime = selectionRuntime({ settings: {}, terminalPaneKey: PANE_KEY })
+    const runtime = selectionRuntime({ terminalPaneKey: PANE_KEY })
 
     await launch(EXISTING_LAUNCH, runtime)
 
@@ -93,9 +95,9 @@ describe('a paired client launching into an existing workspace', () => {
   })
 
   it('publishes the chat without activating it for everyone, then selects it by session for the caller', async () => {
-    const runtime = selectionRuntime({ settings: STRUCTURED_PREFERENCE })
+    const runtime = selectionRuntime({})
 
-    const result = await launch(EXISTING_LAUNCH, runtime)
+    const result = await launch(EXISTING_CHAT, runtime)
 
     expect(result.outcome.kind).toBe('structured')
     expect(chatActivation()).toBe(false)
@@ -108,15 +110,15 @@ describe('a paired client launching into an existing workspace', () => {
 
   // Why: a pasted prompt waits up to a minute for the agent; the caller's view must not wait with it.
   it.each([
-    ['terminal', {}, deliverTerminalPrompt],
-    ['chat', STRUCTURED_PREFERENCE, commitChatPrompt]
+    ['terminal', EXISTING_LAUNCH, deliverTerminalPrompt],
+    ['chat', EXISTING_CHAT, commitChatPrompt]
   ] as const)(
     'selects the new %s for the caller before its prompt is delivered',
-    async (_surface, settings, deliver) => {
-      const runtime = selectionRuntime({ settings, terminalPaneKey: PANE_KEY })
+    async (_surface, launchParams, deliver) => {
+      const runtime = selectionRuntime({ terminalPaneKey: PANE_KEY })
 
       await launch(
-        { ...EXISTING_LAUNCH, prompt: { text: 'Fix it.\nLog:', delivery: 'submit' } },
+        { ...launchParams, prompt: { text: 'Fix it.\nLog:', delivery: 'submit' } },
         runtime
       )
 
@@ -128,7 +130,7 @@ describe('a paired client launching into an existing workspace', () => {
   )
 
   it('still reports the launch when selecting its tab fails', async () => {
-    const runtime = selectionRuntime({ settings: {}, terminalPaneKey: PANE_KEY })
+    const runtime = selectionRuntime({ terminalPaneKey: PANE_KEY })
     runtime.selectCreatedMobileSessionTabForClient.mockImplementationOnce(() => {
       throw new Error('selection store unavailable')
     })
@@ -143,7 +145,6 @@ describe('a paired client launching into an existing workspace', () => {
   // Why: a headless `--serve` host has no window to reveal into; the caller mirrors the tab anyway.
   it('does not pass on the host’s own reveal warning, since the caller shows the tab itself', async () => {
     const runtime = selectionRuntime({
-      settings: {},
       terminalPaneKey: PANE_KEY,
       terminalWarning: REVEAL_WARNING
     })
@@ -156,10 +157,10 @@ describe('a paired client launching into an existing workspace', () => {
 
   // A folder workspace has no setup for a host activation to run, so its create moves only the caller.
   it('selects the chat in a folder workspace it creates without activating it on the host', async () => {
-    const runtime = selectionRuntime({ settings: STRUCTURED_PREFERENCE })
+    const runtime = selectionRuntime({})
 
     // A desktop client of a remote server; a phone may not create folder workspaces at all.
-    await launch(FOLDER_LAUNCH, runtime, { ...CAPABLE_CLIENT, clientKind: 'runtime' })
+    await launch(FOLDER_CHAT, runtime, { ...CAPABLE_CLIENT, clientKind: 'runtime' })
 
     expect(chatActivation()).toBe(false)
     expect(runtime.selectCreatedMobileSessionTabForClient).toHaveBeenCalledExactlyOnceWith(
@@ -172,8 +173,8 @@ describe('a paired client launching into an existing workspace', () => {
   it.each(['focused', 'background'] as const)(
     'keeps a paired %s chat inactive on the host',
     async (presentation) => {
-      const runtime = selectionRuntime({ settings: STRUCTURED_PREFERENCE })
-      await launch({ ...EXISTING_LAUNCH, presentation }, runtime)
+      const runtime = selectionRuntime({})
+      await launch({ ...EXISTING_CHAT, presentation }, runtime)
       expect(chatActivation()).toBe(false)
       expect(runtime.selectCreatedMobileSessionTabForClient).toHaveBeenCalledTimes(
         presentation === 'focused' ? 1 : 0
@@ -182,7 +183,7 @@ describe('a paired client launching into an existing workspace', () => {
   )
 
   it('focuses a paired terminal only for the caller', async () => {
-    const runtime = selectionRuntime({ settings: {}, terminalPaneKey: PANE_KEY })
+    const runtime = selectionRuntime({ terminalPaneKey: PANE_KEY })
     await launch({ ...EXISTING_LAUNCH, presentation: 'focused' }, runtime)
     expect(runtime.createTerminal).toHaveBeenCalledWith(
       'id:wt-7',
@@ -192,7 +193,7 @@ describe('a paired client launching into an existing workspace', () => {
   })
 
   it('selects nothing when the runtime reported no pane for the terminal', async () => {
-    const runtime = selectionRuntime({ settings: {} })
+    const runtime = selectionRuntime({})
 
     await launch(EXISTING_LAUNCH, runtime)
 
@@ -202,16 +203,16 @@ describe('a paired client launching into an existing workspace', () => {
 
 describe('launches that keep the host-wide behaviour', () => {
   it('an in-process caller activates the chat and selects nothing per client', async () => {
-    const runtime = selectionRuntime({ settings: STRUCTURED_PREFERENCE })
+    const runtime = selectionRuntime({})
 
-    await launch(EXISTING_LAUNCH, runtime, {})
+    await launch(EXISTING_CHAT, runtime, {})
 
     expect(chatActivation()).toBe(true)
     expect(runtime.selectCreatedMobileSessionTabForClient).not.toHaveBeenCalled()
   })
 
   it('an in-process caller still hears that the host could not reveal the tab', async () => {
-    const runtime = selectionRuntime({ settings: {}, terminalWarning: REVEAL_WARNING })
+    const runtime = selectionRuntime({ terminalWarning: REVEAL_WARNING })
 
     const result = await launch(EXISTING_LAUNCH, runtime, {})
 
@@ -219,9 +220,9 @@ describe('launches that keep the host-wide behaviour', () => {
   })
 
   it("the host's own desktop window, a runtime client with no paired device, still activates the chat", async () => {
-    const runtime = selectionRuntime({ settings: STRUCTURED_PREFERENCE })
+    const runtime = selectionRuntime({})
 
-    await launch(EXISTING_LAUNCH, runtime, {
+    await launch(EXISTING_CHAT, runtime, {
       ...CAPABLE_CLIENT,
       clientKind: 'runtime',
       pairedDeviceId: undefined
@@ -232,9 +233,9 @@ describe('launches that keep the host-wide behaviour', () => {
   })
 
   it('a worktree-creating launch from a paired client keeps the create navigation', async () => {
-    const runtime = selectionRuntime({ settings: STRUCTURED_PREFERENCE })
+    const runtime = selectionRuntime({})
 
-    await launch(CREATE_LAUNCH, runtime)
+    await launch(CREATE_CHAT, runtime)
 
     expect(chatActivation()).toBe(true)
     expect(runtime.selectCreatedMobileSessionTabForClient).not.toHaveBeenCalled()
@@ -262,11 +263,11 @@ describe('a replayed launch', () => {
       ...EXISTING_LAUNCH,
       operationId: OPERATION_ID
     })
-    const first = selectionRuntime({ settings: {}, terminalPaneKey: PANE_KEY })
+    const first = selectionRuntime({ terminalPaneKey: PANE_KEY })
     await AGENT_LAUNCH_REPLAY.handler(params, rpcContext(first, CAPABLE_CLIENT))
     expect(first.selectCreatedMobileSessionTabForClient).toHaveBeenCalledOnce()
 
-    const replay = selectionRuntime({ settings: {}, terminalPaneKey: PANE_KEY })
+    const replay = selectionRuntime({ terminalPaneKey: PANE_KEY })
     await AGENT_LAUNCH_REPLAY.handler(params, rpcContext(replay, CAPABLE_CLIENT))
 
     expect(replay.createTerminal).not.toHaveBeenCalled()

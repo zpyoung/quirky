@@ -2,7 +2,8 @@ import React, { useCallback, useRef } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { AgentStateDot } from '@/components/AgentStateDot'
 import type { DashboardAgentRow as DashboardAgentRowData } from '@/components/dashboard/useDashboardData'
-import { AgentTypeIcon } from '@/lib/agent-type-icon'
+import { RowAgentIdentityIcon } from './worktree-agent-row-identity-icon'
+import { resolveRowAgentIdentity } from './worktree-agent-row-type'
 import { cn } from '@/lib/utils'
 import {
   buildSummaryAgentGroups,
@@ -159,7 +160,14 @@ export function CompactAgentSummaryButton({
                         key={agent.paneKey}
                         className="inline-flex size-4 items-center justify-center rounded-full border border-worktree-sidebar-border/70 bg-worktree-sidebar"
                       >
-                        <AgentTypeIcon agentType={agent.agentType} size={13} />
+                        <RowAgentIdentityIcon
+                          identity={resolveRowAgentIdentity(
+                            agent.entry,
+                            agent.tab,
+                            agent.agentType
+                          )}
+                          size={13}
+                        />
                       </span>
                     ))}
                   </span>

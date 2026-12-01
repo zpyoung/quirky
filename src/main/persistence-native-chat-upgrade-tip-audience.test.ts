@@ -43,17 +43,17 @@ async function reopen(): Promise<ReturnType<typeof createStore>> {
   return createStore()
 }
 
-/** Turns Chat UI on, restarts, and reports the tip variant after each of several launches. */
+/** Makes Chat the default agent, restarts, and reports the tip variant after each of several launches. */
 async function variantAfterLaterOptIn(
   store: ReturnType<typeof createStore>
 ): Promise<NativeChatUpgradeTipVariant[]> {
-  store.updateSettings({ experimentalNativeChat: true })
+  store.updateSettings({ defaultAgentOpensChat: true })
   store.flush()
   const launches: NativeChatUpgradeTipVariant[] = []
   for (let launch = 0; launch < 3; launch += 1) {
     const reopened = await reopen()
     launches.push(reopened.getNativeChatUpgradeTipVariant())
-    reopened.updateSettings({ experimentalNativeChat: true })
+    reopened.updateSettings({ defaultAgentOpensChat: true })
     reopened.flush()
   }
   return launches
@@ -105,7 +105,7 @@ describe('native chat upgrade tip audience', () => {
     ['no saved Chat UI choice', () => writeDataFile({ settings: preUpgradeSettings() })],
     ['a brand new profile', () => {}]
   ])(
-    'never lets a profile with %s join by turning Chat UI on later, across restarts',
+    'never lets a profile with %s join by making Chat the default agent later, across restarts',
     async (_, seed) => {
       seed()
       const store = createStore()
@@ -114,32 +114,24 @@ describe('native chat upgrade tip audience', () => {
     }
   )
 
-  it('turns Chat UI off for a profile whose new tabs opened in the terminal, once', async () => {
-    writeDataFile({ settings: preUpgradeSettings(true, false) })
-    const store = createStore()
-    expect(store.getSettings().experimentalNativeChat).toBe(false)
-    store.flush()
-    expect(readDataFile()).toHaveProperty('settings.experimentalNativeChat', false)
-    // Turning it back on later sticks: the saved Default view is gone after the first save.
-    store.updateSettings({ experimentalNativeChat: true })
-    store.flush()
-    expect((await reopen()).getSettings().experimentalNativeChat).toBe(true)
-  })
-
-  it('keeps Chat UI on for a profile whose new tabs opened in chat', () => {
-    writeDataFile({ settings: preUpgradeSettings(true) })
-    expect(createStore().getSettings().experimentalNativeChat).toBe(true)
-  })
-
-  it('keeps a chat-view member on the standard tip after turning Chat UI off', async () => {
+  it('retires the saved Chat UI switch on load, dropping it from the saved profile', async () => {
     writeDataFile({ settings: preUpgradeSettings(true) })
     const store = createStore()
-    store.updateSettings({ experimentalNativeChat: false })
+    expect(store.getSettings()).not.toHaveProperty('experimentalNativeChat')
+    store.flush()
+    expect(readDataFile()).not.toHaveProperty('settings.experimentalNativeChat')
+    expect((await reopen()).getSettings()).not.toHaveProperty('experimentalNativeChat')
+  })
+
+  it('keeps a chat-view member on the standard tip after Chat stops being the default agent', async () => {
+    writeDataFile({ settings: preUpgradeSettings(true) })
+    const store = createStore()
+    store.updateSettings({ defaultAgentOpensChat: false })
     store.flush()
     expect((await reopen()).getNativeChatUpgradeTipVariant()).toBe('standard')
   })
 
-  it('keeps a terminal-view member on the chat mode switch tip after turning Chat UI on', async () => {
+  it('keeps a terminal-view member on the chat mode switch tip after Chat becomes the default agent', async () => {
     writeDataFile({ settings: preUpgradeSettings(true, false) })
     const store = createStore()
     expect(await variantAfterLaterOptIn(store)).toEqual([
@@ -217,7 +209,7 @@ describe('native chat upgrade tip audience', () => {
     }
     const settings = {
       ...getDefaultPersistedState('/home/test').settings,
-      experimentalNativeChat: true
+      defaultAgentOpensChat: true
     }
     expect(
       normalizeProfileProjectState({ settings, nativeChatUpgradeTipAudience: excluded })

@@ -36,9 +36,6 @@ const TAB_ID = '9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d'
 const LEAF_ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301'
 const PANE_KEY = `${TAB_ID}:${LEAF_ID}`
 
-/** Settings with no structured preference, so every launch here settles as a terminal. */
-const TERMINAL_ONLY = {}
-
 async function launch(params: unknown, runtime: RuntimeStub, context: Partial<RpcContext> = {}) {
   const parsed = AGENT_LAUNCH.params.safeParse(params)
   if (!parsed.success) {
@@ -54,29 +51,15 @@ const EXISTING_LAUNCH = {
 
 describe('the pane a terminal launch created', () => {
   it('reports the pane key the runtime minted', async () => {
-    const runtime = runtimeStub({ settings: TERMINAL_ONLY, terminalPaneKey: PANE_KEY })
+    const runtime = runtimeStub({ terminalPaneKey: PANE_KEY })
 
     const result = await launch(EXISTING_LAUNCH, runtime)
 
     expect(result.outcome).toEqual({ kind: 'terminal', handle: 'term_1', paneKey: PANE_KEY })
   })
 
-  it('carries the pane key through a downgrade to a terminal', async () => {
-    // The downgrade builds its terminal through the same factory, so it must not lose identity
-    // the outright-terminal path keeps.
-    const runtime = runtimeStub({
-      createSupport: { supported: false, reason: 'wsl' },
-      terminalPaneKey: PANE_KEY
-    })
-
-    const result = await launch(EXISTING_LAUNCH, runtime)
-
-    expect(result.receipt).toMatchObject({ mode: 'terminal', reason: 'wsl_execution_runtime' })
-    expect(result.outcome).toMatchObject({ kind: 'terminal', paneKey: PANE_KEY })
-  })
-
   it('omits the pane key when the runtime reported none', async () => {
-    const runtime = runtimeStub({ settings: TERMINAL_ONLY })
+    const runtime = runtimeStub()
 
     const result = await launch(EXISTING_LAUNCH, runtime)
 
@@ -85,7 +68,7 @@ describe('the pane a terminal launch created', () => {
   })
 
   it('omits the pane key for a reused terminal, which this launch did not create', async () => {
-    const runtime = runtimeStub({ settings: TERMINAL_ONLY, terminalPaneKey: PANE_KEY })
+    const runtime = runtimeStub({ terminalPaneKey: PANE_KEY })
 
     const result = await launch(
       { ...EXISTING_LAUNCH, reuseTerminal: { handle: 'term_live' } },
@@ -98,7 +81,6 @@ describe('the pane a terminal launch created', () => {
 
   it('reports the pane key for a worktree-create startup terminal', async () => {
     const runtime = runtimeStub({
-      settings: TERMINAL_ONLY,
       startupTerminalPaneKey: PANE_KEY
     })
 
@@ -120,7 +102,7 @@ describe('the pane a terminal launch created', () => {
   it.each([undefined, ''])(
     'omits an absent or empty startup-terminal pane key (%s)',
     async (startupTerminalPaneKey) => {
-      const runtime = runtimeStub({ settings: TERMINAL_ONLY, startupTerminalPaneKey })
+      const runtime = runtimeStub({ startupTerminalPaneKey })
 
       const result = await launch(
         {

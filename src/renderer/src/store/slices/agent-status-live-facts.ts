@@ -70,6 +70,7 @@ export function deriveAgentStatusLiveFacts(args: AgentStatusLiveFactsArgs): Agen
       entry.updatedAt !== existing.updatedAt ||
       entry.stateStartedAt !== existing.stateStartedAt ||
       entry.agentType !== existing.agentType ||
+      entry.chatProvider !== existing.chatProvider ||
       entry.model !== existing.model ||
       entry.modelSwitchCommand !== existing.modelSwitchCommand ||
       entry.terminalTitle !== existing.terminalTitle ||

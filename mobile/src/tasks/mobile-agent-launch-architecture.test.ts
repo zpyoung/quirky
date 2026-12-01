@@ -36,6 +36,10 @@ const { AGENT_LAUNCH_METHODS } = await import('../../../src/main/runtime/rpc/met
 let directory: string
 let store: AgentSessionRecordStore
 
+function requestingChat(params: unknown): unknown {
+  return typeof params === 'object' && params !== null ? { ...params, surface: 'chat' } : params
+}
+
 beforeEach(async () => {
   createStructuredSession.mockReset()
   createStructuredSession.mockResolvedValue({ ok: true, value: { sessionId: 'session-1' } })
@@ -114,7 +118,7 @@ function scenario(
               id: `request-${sent}`,
               authToken: 'token',
               method,
-              params
+              params: requestingChat(params)
             },
             (reply) => resolve(JSON.parse(reply)),
             {
@@ -239,6 +243,7 @@ describe('mobile launch retry authority', () => {
       params: {
         operationId: `${Date.now()}-${'e'.repeat(32)}`,
         agent: 'claude',
+        surface: 'chat',
         target: { kind: 'create-worktree', create: { repo: 'id:repo-1', name: 'otter' } }
       }
     }

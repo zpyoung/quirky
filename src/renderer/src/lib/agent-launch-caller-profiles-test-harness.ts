@@ -37,20 +37,11 @@ export const AGENT_LAUNCH_CALLER_PROFILES: readonly AgentLaunchCallerProfile[] =
     args: { agent: 'codex', worktreeId: 'wt-1', launchSource: 'unknown' }
   },
   {
-    id: 'empty-workspace-default-chat',
-    caller: 'src/renderer/src/lib/empty-workspace-default-agent-chat.ts',
-    args: {
-      agent: 'codex',
-      worktreeId: 'wt-1',
-      launchSource: 'unknown',
-      pendingActivationSpawn: true
-    }
-  },
-  {
     id: 'floating-default-agent',
     caller: 'src/renderer/src/components/floating-terminal/FloatingTerminalWindowControls.tsx',
     args: {
       agent: 'codex',
+      requestedSurface: 'terminal',
       worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
       launchSource: 'shortcut'
     }
@@ -100,6 +91,7 @@ export const AGENT_LAUNCH_CALLER_PROFILES: readonly AgentLaunchCallerProfile[] =
     caller: 'src/renderer/src/components/tab-bar/QuickLaunchButton.tsx',
     args: {
       agent: 'codex',
+      requestedSurface: 'terminal',
       worktreeId: 'wt-1',
       groupId: 'group-1',
       prompt: PROMPT,
@@ -112,6 +104,7 @@ export const AGENT_LAUNCH_CALLER_PROFILES: readonly AgentLaunchCallerProfile[] =
     caller: 'src/renderer/src/components/tab-bar/use-tab-bar-create-menu-controller.ts',
     args: {
       agent: 'codex',
+      requestedSurface: 'terminal',
       worktreeId: 'wt-1',
       groupId: 'group-1',
       launchSource: 'tab_bar_quick_launch'
@@ -132,7 +125,13 @@ export const AGENT_LAUNCH_CALLER_PROFILES: readonly AgentLaunchCallerProfile[] =
   {
     id: 'terminal-create-shortcut',
     caller: 'src/renderer/src/components/use-terminal-create-actions.ts',
-    args: { agent: 'codex', worktreeId: 'wt-1', groupId: 'group-1', launchSource: 'shortcut' }
+    args: {
+      agent: 'codex',
+      requestedSurface: 'terminal',
+      worktreeId: 'wt-1',
+      groupId: 'group-1',
+      launchSource: 'shortcut'
+    }
   },
   {
     id: 'fix-checks',

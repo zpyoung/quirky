@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { GlobalSettings } from '../../src/shared/global-settings-types'
 import type * as SharedLaunchRoute from '../../src/shared/structured-native-chat-launch-route'
+import { AgentLaunchSurfaceUnavailableError } from '../../src/main/agent-launch/agent-launch-surface-refusal'
 import { decideWorkerStartMode } from '../../src/main/runtime/rpc/methods/orchestration-worker-start-mode'
 import {
   resolveAgentLaunchRoute,
@@ -21,11 +21,6 @@ vi.mock('../../src/shared/structured-native-chat-launch-route', async (importOri
   }
 })
 
-const settings = {
-  experimentalNativeChat: true,
-  experimentalStructuredNativeChat: true,
-  openAgentTabsInChatByDefault: true
-}
 const predicate = vi.mocked(resolveStructuredNativeChatSupport)
 afterEach(() => predicate.mockReset())
 
@@ -50,69 +45,65 @@ const blockers: StructuredNativeChatBlocker[] = [
   'runtime-capability-unknown'
 ]
 
-describe('shared feasibility owns every caller decision', () => {
+describe('an explicit chat request is the only way a launch becomes a chat', () => {
   it.each(placements.filter((placement) => !('on' in placement)))(
-    'orchestration cannot override the shared verdict for %j',
+    'orchestration asks the shared verdict only for an explicit chat, for %j',
     (placement) => {
       for (const agent of ['claude', 'codex', 'grok', 'openclaude'] as const) {
-        for (const customized of [false, true]) {
-          // Arguments and environment are customized on BOTH passes and the launch command on one;
-          // none of them reaches the verdict. A caller that resumed reading any of them fails here.
-          const launchSettings: Partial<GlobalSettings> & typeof settings = {
-            ...settings,
-            agentDefaultArgs: { [agent]: '--custom' },
-            agentDefaultEnv: { [agent]: { QUIRKY_ROUTING_AUTHORITY: '1' } },
-            ...(customized ? { agentCmdOverrides: { [agent]: `${agent}-wrapper` } } : {})
-          }
-          const input = { params: { agent, ...placement }, settings: launchSettings }
-          predicate.mockReturnValue({ supported: true })
-          expect(decideWorkerStartMode(input).mode).toBe('structured')
-          expect(predicate).toHaveBeenLastCalledWith(
-            expect.objectContaining({
-              agent,
-              executionHostId: 'local',
-              reusesTerminal: Boolean(placement.terminal),
-              startsOutsideWorkspaceRoot: false
-            })
+        const params = { agent, ...placement }
+        predicate.mockReturnValue({ supported: false, blocker: 'runtime-capability' })
+        expect(decideWorkerStartMode({ params })).toMatchObject({
+          mode: 'terminal',
+          reason: 'user_default'
+        })
+        expect(predicate).not.toHaveBeenCalled()
+
+        predicate.mockReturnValue({ supported: true })
+        expect(decideWorkerStartMode({ params: { ...params, surface: 'chat' } }).mode).toBe(
+          'structured'
+        )
+        expect(predicate).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            agent,
+            executionHostId: 'local',
+            reusesTerminal: Boolean(placement.terminal),
+            startsOutsideWorkspaceRoot: false
+          })
+        )
+        for (const blocker of blockers) {
+          predicate.mockReturnValue({ supported: false, blocker })
+          expect(() => decideWorkerStartMode({ params: { ...params, surface: 'chat' } })).toThrow(
+            AgentLaunchSurfaceUnavailableError
           )
-          for (const blocker of blockers) {
-            predicate.mockReturnValue({ supported: false, blocker })
-            const receipt = decideWorkerStartMode(input)
-            expect(receipt).toMatchObject({ mode: 'terminal', preferred: 'structured' })
-            expect(receipt.reason).not.toBe('user_default')
-            expect(receipt.detail).toContain('Your default is a structured chat session')
-            if (blocker === 'runtime-capability-unknown') {
-              expect(receipt.reason).toBe('structured_support_unknown')
-              expect(receipt.detail).toContain('has not established')
-            }
-          }
         }
+        predicate.mockReset()
       }
     }
   )
 
   // A worker placed on another runtime starts through federation, which creates terminal agents
-  // only, so that runtime is never asked; the shared verdict is not this host's to give for it.
+  // only, so that runtime is never asked; an explicit chat there is refused.
   it.each(placements.filter((placement) => 'on' in placement))(
-    'places a worker on another runtime as a terminal agent for %j',
+    'places a worker on another runtime as a terminal agent, and refuses a chat there, for %j',
     (placement) => {
       predicate.mockReturnValue({ supported: true })
-      const receipt = decideWorkerStartMode({ params: { agent: 'claude', ...placement }, settings })
-      expect(receipt).toMatchObject({
+      const params = { agent: 'claude', ...placement }
+      expect(decideWorkerStartMode({ params })).toMatchObject({
         mode: 'terminal',
-        preferred: 'structured',
-        reason: 'remote_execution_host'
+        reason: 'user_default'
       })
+      expect(() => decideWorkerStartMode({ params: { ...params, surface: 'chat' } })).toThrow(
+        AgentLaunchSurfaceUnavailableError
+      )
       expect(predicate).not.toHaveBeenCalled()
     }
   )
 
-  it('renderer presentation cannot override shared feasibility', () => {
+  it('renderer routes by the requested surface and keeps feasibility in the shared verdict', () => {
     for (const agent of ['claude', 'codex', 'grok', 'openclaude'] as const) {
       for (const executionHostId of ['local', 'ssh:host-1']) {
         for (const promptDelivery of ['auto-submit', 'draft'] as const) {
           const input: AgentLaunchRoutingInput = {
-            settings,
             agent,
             executionHostId,
             promptDelivery,
@@ -120,8 +111,14 @@ describe('shared feasibility owns every caller decision', () => {
             startsOutsideWorkspaceRoot: true,
             workspaceKind: 'folder'
           }
+          expect(resolveAgentLaunchRoute(input)).toBe('terminal-tui')
+          expect(resolveAgentLaunchRoute({ ...input, requestedSurface: 'terminal' })).toBe(
+            'terminal-tui'
+          )
+          expect(resolveAgentLaunchRoute({ ...input, requestedSurface: 'chat' })).toBe(
+            'structured-native-chat'
+          )
           predicate.mockReturnValue({ supported: true })
-          expect(resolveAgentLaunchRoute(input)).toBe('structured-native-chat')
           expect(structuredAgentLaunchSupported(input)).toBe(true)
           expect(predicate).toHaveBeenLastCalledWith(
             expect.objectContaining({
@@ -137,7 +134,6 @@ describe('shared feasibility owns every caller decision', () => {
           )
           for (const blocker of blockers) {
             predicate.mockReturnValue({ supported: false, blocker })
-            expect(resolveAgentLaunchRoute(input)).not.toBe('structured-native-chat')
             expect(structuredAgentLaunchSupported(input)).toBe(false)
           }
         }

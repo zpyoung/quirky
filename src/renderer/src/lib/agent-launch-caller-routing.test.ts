@@ -11,11 +11,7 @@ import {
   callerProfileCases,
   type AgentLaunchCallerProfile
 } from './agent-launch-caller-profiles-test-harness'
-import {
-  createLaunchFunnelStore,
-  queuedStartupCommand,
-  resetLaunchFunnelStore
-} from './agent-launch-funnel-test-harness'
+import { createLaunchFunnelStore, resetLaunchFunnelStore } from './agent-launch-funnel-test-harness'
 
 import type * as LaunchAdmissionModule from './structured-agent-session-launch-admission'
 const store = createLaunchFunnelStore()
@@ -77,10 +73,6 @@ function serverReports(capabilities: readonly string[] | null): void {
   })
 }
 
-const CHAT_DEFAULT_SETTINGS = {
-  experimentalNativeChat: true
-}
-
 const cases = callerProfileCases()
 
 async function useActualAdmission(): Promise<void> {
@@ -92,9 +84,12 @@ async function useActualAdmission(): Promise<void> {
   )
 }
 
-async function launch(profile: AgentLaunchCallerProfile) {
+async function launch(
+  profile: AgentLaunchCallerProfile,
+  extra: { requestedSurface?: 'chat' | 'terminal' } = {}
+) {
   const { launchAgentInNewTab } = await import('./launch-agent-in-new-tab')
-  return launchAgentInNewTab({ requestId: 'request-1', ...profile.args })
+  return launchAgentInNewTab({ requestId: 'request-1', ...profile.args, ...extra })
 }
 
 describe('agent launch caller routing', () => {
@@ -142,32 +137,19 @@ describe('agent launch caller routing', () => {
     }
   )
 
-  it.each(cases)(
-    'settles %s on the structured or terminal surface its own arguments allow',
-    async (_id, profile) => {
-      store.settings = { ...store.settings, ...CHAT_DEFAULT_SETTINGS }
+  it.each(cases)('opens the chat surface when %s asks for a chat', async (_id, profile) => {
+    const result = await launch(profile, { requestedSurface: 'chat' })
 
-      const result = await launch(profile)
-
-      // Why: a caller-named cwd is a process shape only a PTY produces, so that profile is
-      // structurally barred rather than merely unconfigured and stays terminal with the default on.
-      const structurallyBarred = profile.id === 'session-continuation'
-      expect(result?.surface.kind).toBe(structurallyBarred ? 'local-terminal' : 'host-published')
-    }
-  )
+    expect(result?.surface.kind).toBe('host-published')
+  })
 
   it.each(cases)(
-    'asks this machine to admit the chat %s routes structured before any of it opens',
+    'asks this machine to admit the chat %s asks for before any of it opens',
     async (_id, profile) => {
-      store.settings = { ...store.settings, ...CHAT_DEFAULT_SETTINGS }
+      const result = await launch(profile, { requestedSurface: 'chat' })
 
-      const result = await launch(profile)
-
-      if (result?.surface.kind !== 'host-published') {
-        expect(mockBeginHostAdmittedStructuredLaunch).not.toHaveBeenCalled()
-        return
-      }
-      expect(result.pasteDraftAfterLaunch).toBe(false)
+      expect(result?.surface.kind).toBe('host-published')
+      expect(result?.pasteDraftAfterLaunch).toBe(false)
       expect(store.createTab).not.toHaveBeenCalled()
       expect(mockBeginHostAdmittedStructuredLaunch).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -179,8 +161,14 @@ describe('agent launch caller routing', () => {
     }
   )
 
+  it.each(cases)('opens a terminal when %s asks for one', async (_id, profile) => {
+    const result = await launch(profile, { requestedSurface: 'terminal' })
+
+    expect(result?.surface.kind).toBe('local-terminal')
+    expect(mockBeginHostAdmittedStructuredLaunch).not.toHaveBeenCalled()
+  })
+
   it('opens a structured chat on the paired server that owns the workspace', async () => {
-    store.settings = { ...store.settings, ...CHAT_DEFAULT_SETTINGS }
     mockIsWebRuntimeSessionActive.mockReturnValue(true)
     mockExecutionHostId.mockReturnValue('runtime:web-runtime')
     // This machine could not host one; the server that owns the workspace can.
@@ -193,6 +181,7 @@ describe('agent launch caller routing', () => {
 
     const result = launchAgentInNewTab({
       requestId: 'request-2',
+      requestedSurface: 'chat',
       agent: 'claude',
       worktreeId: 'wt-1'
     })
@@ -205,10 +194,7 @@ describe('agent launch caller routing', () => {
     expect(mockLaunchAgentInWebHostTab).not.toHaveBeenCalled()
   })
 
-  // Before, the chat opened first and a decline replaced it: the workspace could lose its only tab,
-  // the caller heard "failed" while a terminal ran its prompt, and the caller's arguments were lost.
-  it("runs the caller's own launch as the server's terminal when the server declines the chat", async () => {
-    store.settings = { ...store.settings, ...CHAT_DEFAULT_SETTINGS }
+  it('refuses an asked-for chat the server declines, and starts no terminal in its place', async () => {
     mockIsWebRuntimeSessionActive.mockReturnValue(true)
     mockExecutionHostId.mockReturnValue('runtime:web-runtime')
     serverReports([
@@ -221,92 +207,23 @@ describe('agent launch caller routing', () => {
 
     const result = launchAgentInNewTab({
       requestId: 'request-3',
+      requestedSurface: 'chat',
       agent: 'claude',
       worktreeId: 'wt-1',
       prompt: 'fix the flaky test',
-      promptDelivery: 'submit-after-ready',
-      agentArgs: '--model sonnet'
+      promptDelivery: 'submit-after-ready'
     })
 
     expect(result?.surface).toEqual({ kind: 'host-published' })
-    await expect(result?.structuredSettlement).resolves.toEqual({ kind: 'terminal' })
-    await expect(result?.promptDeliveryResult).resolves.toEqual({
-      delivered: true,
-      failureNotified: false
+    await expect(result?.structuredSettlement).resolves.toMatchObject({
+      kind: 'failed',
+      notified: true
     })
-    expect(mockLaunchAgentInWebHostTab).toHaveBeenCalledOnce()
-    expect(mockLaunchAgentInWebHostTab).toHaveBeenCalledWith(
-      expect.objectContaining({
-        agent: 'claude',
-        worktreeId: 'wt-1',
-        environmentId: 'web-runtime',
-        prompt: 'fix the flaky test',
-        agentArgs: '--model sonnet'
-      })
-    )
-    expect(store.createTab).not.toHaveBeenCalled()
-  })
-
-  // Before, a local chat opened first and this machine's "no" left it failed, with a Retry that
-  // failed the same way and no terminal.
-  it("runs the caller's own launch as a local terminal when this machine declines the chat", async () => {
-    store.settings = { ...store.settings, ...CHAT_DEFAULT_SETTINGS }
-    await useActualAdmission()
-    mockCreateSupport.mockResolvedValue({ supported: false, reason: 'wsl' })
-    const { launchAgentInNewTab } = await import('./launch-agent-in-new-tab')
-
-    const result = launchAgentInNewTab({
-      requestId: 'request-10',
-      agent: 'claude',
-      worktreeId: 'wt-1',
-      groupId: 'group-1',
-      prompt: 'fix the flaky test',
-      promptDelivery: 'submit-after-ready',
-      agentArgs: '--model sonnet'
-    })
-
-    expect(result?.surface).toEqual({ kind: 'host-published' })
-    expect(store.createTab).not.toHaveBeenCalled()
-    await expect(result?.structuredSettlement).resolves.toEqual({ kind: 'terminal' })
-    expect(store.createTab).toHaveBeenCalledOnce()
-    expect(store.createTab.mock.calls[0]?.slice(0, 2)).toEqual(['wt-1', 'group-1'])
-    expect(queuedStartupCommand(store)).toBe("claude '--model' 'sonnet'")
-    // The typed prompt goes to that terminal once, and the caller hears it arrived.
-    await expect(result?.promptDeliveryResult).resolves.toEqual({
-      delivered: true,
-      failureNotified: false
-    })
-    const { pasteDraftWhenAgentReady } = await import('@/lib/agent-paste-draft')
-    expect(pasteDraftWhenAgentReady).toHaveBeenCalledOnce()
-    expect(pasteDraftWhenAgentReady).toHaveBeenCalledWith(
-      expect.objectContaining({ content: 'fix the flaky test' })
-    )
-    // On this machine the terminal opening is the answer; no notice names a server.
-    expect(mockToastInfo).not.toHaveBeenCalled()
     expect(mockLaunchAgentInWebHostTab).not.toHaveBeenCalled()
-  })
-
-  it("opens the caller's own fallback, not the agent's terminal, when it names one", async () => {
-    store.settings = { ...store.settings, ...CHAT_DEFAULT_SETTINGS }
-    await useActualAdmission()
-    mockCreateSupport.mockResolvedValue({ supported: false })
-    const onStructuredHostDeclined = vi.fn(() => ({ opened: true }))
-    const { launchAgentInNewTab } = await import('./launch-agent-in-new-tab')
-
-    const result = launchAgentInNewTab({
-      requestId: 'request-11',
-      agent: 'claude',
-      worktreeId: 'wt-1',
-      onStructuredHostDeclined
-    })
-
-    await expect(result?.structuredSettlement).resolves.toEqual({ kind: 'terminal' })
-    expect(onStructuredHostDeclined).toHaveBeenCalledOnce()
     expect(store.createTab).not.toHaveBeenCalled()
   })
 
   it('keeps the host-published terminal for a paired server without structured sessions', async () => {
-    store.settings = { ...store.settings, ...CHAT_DEFAULT_SETTINGS }
     mockIsWebRuntimeSessionActive.mockReturnValue(true)
     mockExecutionHostId.mockReturnValue('runtime:web-runtime')
     serverReports([])
@@ -356,12 +273,12 @@ describe('agent launch caller routing', () => {
   })
 
   it('aborts a structured open before its host is asked when beforeSurfaceOpen refuses', async () => {
-    store.settings = { ...store.settings, ...CHAT_DEFAULT_SETTINGS }
     const beforeSurfaceOpen = vi.fn(() => false)
     const { launchAgentInNewTab } = await import('./launch-agent-in-new-tab')
 
     const result = launchAgentInNewTab({
       requestId: 'request-7',
+      requestedSurface: 'chat',
       agent: 'codex',
       worktreeId: 'wt-1',
       beforeSurfaceOpen

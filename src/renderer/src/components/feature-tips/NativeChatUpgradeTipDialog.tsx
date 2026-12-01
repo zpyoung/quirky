@@ -63,7 +63,7 @@ export function NativeChatUpgradeTipDialog({
   open: boolean
   tip: FeatureTip
   primaryBusy: boolean
-  /** Live Chat UI setting. */
+  /** Whether Chat is already the default agent. */
   chatModeOn: boolean
   onOpenChange: (open: boolean) => void
   onPrimaryAction: () => void
@@ -133,12 +133,9 @@ export function NativeChatUpgradeTipDialog({
               <FeatureTipSettingsLine
                 lead={translate(
                   'featureTips.nativeChatUpgrade.settingsInstruction',
-                  'Manage Chat UI in'
+                  'Manage Chat in'
                 )}
-                link={translate(
-                  'featureTips.nativeChatUpgrade.settingsLink',
-                  'Settings → Experimental'
-                )}
+                link={translate('featureTips.nativeChatUpgrade.settingsLink', 'Settings → Chat')}
                 onClick={onSettingsClick}
               />
             </span>

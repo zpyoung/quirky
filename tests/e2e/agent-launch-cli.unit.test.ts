@@ -2,10 +2,15 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AGENT_LAUNCH_CHAT_PROVIDER_RUNTIME_CAPABILITY } from '../../src/shared/agent-session-runtime-capabilities'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITIES } from '../../src/shared/agent-launch-runtime-capability'
 import { openTestAgentSessionRecordStore } from '../../src/main/runtime/agent-session-record-store-test-harness'
 import { RuntimeClient, RuntimeClientError } from '../../src/cli/runtime-client'
-import { callAgentLaunch, readCliAgentLaunch } from '../../src/cli/agent-launch-request'
+import {
+  callAgentLaunch,
+  parseCliAgent,
+  readCliAgentLaunch
+} from '../../src/cli/agent-launch-request'
 import { parseArgs } from '../../src/cli/args'
 import { AGENT_LAUNCH_HANDLERS } from '../../src/cli/handlers/agent-launch'
 import { createWorktreeWithAgent } from '../../src/cli/handlers/worktree-create-agent-launch'
@@ -87,7 +92,7 @@ describe('CLI launch through host surface creation and replay admission', () => 
   it('keeps a new worktree background chat inactive', async () => {
     await callAgentLaunch(
       hostClient(runtimeStub()),
-      { agent: 'codex' },
+      { agent: 'chat', engine: 'codex' },
       { target: create, presentation: 'background' },
       AGENT_LAUNCH_RUNTIME_CAPABILITIES
     )
@@ -97,15 +102,15 @@ describe('CLI launch through host surface creation and replay admission', () => 
   it('honors explicit local chat focus', async () => {
     await callAgentLaunch(
       hostClient(runtimeStub()),
-      { agent: 'codex' },
+      { agent: 'chat', engine: 'codex' },
       { target: existing, presentation: 'focused' },
       AGENT_LAUNCH_RUNTIME_CAPABILITIES
     )
     expect(chatCreate.mock.calls[0]?.[0].activate).toBe(true)
   })
 
-  it('passes local terminal focus to the runtime', async () => {
-    const runtime = runtimeStub({ settings: {} })
+  it('passes local terminal focus to the runtime, and an agent row never opens a chat', async () => {
+    const runtime = runtimeStub()
     await callAgentLaunch(
       hostClient(runtime),
       { agent: 'codex' },
@@ -116,6 +121,7 @@ describe('CLI launch through host surface creation and replay admission', () => 
       'id:wt-7',
       expect.objectContaining({ presentation: 'focused' })
     )
+    expect(chatCreate).not.toHaveBeenCalled()
   })
 
   it.each([existing, create])(
@@ -123,7 +129,8 @@ describe('CLI launch through host surface creation and replay admission', () => 
     async (target) => {
       const runtime = runtimeStub()
       const launch = {
-        agent: 'codex',
+        agent: 'chat',
+        engine: 'codex',
         prompt: { text: 'Fix the repo\nThen test it', delivery: 'submit' }
       } as const
       let operationId: string | undefined
@@ -154,10 +161,11 @@ describe('CLI launch through host surface creation and replay admission', () => 
         hostClient(runtime),
         readCliAgentLaunch(
           new Map([
+            ['engine', 'codex'],
             ['prompt', launch.prompt.text],
             ['retry-launch', operationId ?? '']
           ]),
-          'codex',
+          parseCliAgent('chat'),
           { createsWorktree: target.kind === 'create-worktree' }
         ),
         { target, presentation: 'background' },
@@ -178,9 +186,9 @@ describe('CLI launch through host surface creation and replay admission', () => 
   it.each([existing, create])(
     'rejects empty recovery IDs after a lost terminal reply and preserves valid replay: %j',
     async (target) => {
-      const runtime = runtimeStub({ settings: {} })
+      const runtime = runtimeStub()
       const argv = ['--agent', 'codex', '--prompt', 'Fix the repo\nThen test']
-      const launch = readCliAgentLaunch(parseArgs(argv).flags, 'codex', {
+      const launch = readCliAgentLaunch(parseArgs(argv).flags, parseCliAgent('codex'), {
         createsWorktree: target.kind === 'create-worktree'
       })
       const initialClient = hostClient(runtime, true)
@@ -208,9 +216,13 @@ describe('CLI launch through host surface creation and replay admission', () => 
       const retryClient = hostClient(runtime)
       for (const retryArgs of [['--retry-launch', ''], ['--retry-launch=']]) {
         await expect(async () => {
-          const retry = readCliAgentLaunch(parseArgs([...argv, ...retryArgs]).flags, 'codex', {
-            createsWorktree: target.kind === 'create-worktree'
-          })
+          const retry = readCliAgentLaunch(
+            parseArgs([...argv, ...retryArgs]).flags,
+            parseCliAgent('codex'),
+            {
+              createsWorktree: target.kind === 'create-worktree'
+            }
+          )
           await callAgentLaunch(
             retryClient,
             retry,
@@ -224,7 +236,7 @@ describe('CLI launch through host surface creation and replay admission', () => 
         retryClient,
         readCliAgentLaunch(
           parseArgs([...argv, '--retry-launch', operationId ?? '']).flags,
-          'codex',
+          parseCliAgent('codex'),
           {
             createsWorktree: target.kind === 'create-worktree'
           }
@@ -248,10 +260,12 @@ describe('CLI launch through host surface creation and replay admission', () => 
     const client = hostClient(runtimeStub())
     const operationId = `${Date.now()}-${'a'.repeat(32)}`
     await expect(
-      callAgentLaunch(client, { agent: 'codex', operationId }, { target: existing }, [
-        'agent.launch.v2',
-        'agent.launch.local-presentation.v1'
-      ])
+      callAgentLaunch(
+        client,
+        { agent: 'chat', engine: 'codex', operationId },
+        { target: existing },
+        ['agent.launch.v2', 'agent.launch.local-presentation.v1']
+      )
     ).rejects.toThrow('do not retry without --retry-launch')
     expect(client.call).not.toHaveBeenCalled()
   })
@@ -263,7 +277,11 @@ describe('CLI launch through host surface creation and replay admission', () => 
       await expect(
         callAgentLaunch(
           hostClient(runtime),
-          { agent: 'codex', prompt: { text: 'Long\nMultiline', delivery: 'submit' } },
+          {
+            agent: 'chat',
+            engine: 'codex',
+            prompt: { text: 'Long\nMultiline', delivery: 'submit' }
+          },
           { target },
           ['agent.launch.v2']
         )
@@ -278,9 +296,9 @@ describe('CLI launch through host surface creation and replay admission', () => 
     await expect(
       callAgentLaunch(
         client,
-        { agent: 'codex' },
+        { agent: 'chat', engine: 'codex' },
         { target: existing, presentation: 'background' },
-        ['agent.launch.v2']
+        ['agent.launch.v2', AGENT_LAUNCH_CHAT_PROVIDER_RUNTIME_CAPABILITY]
       )
     ).rejects.toThrow('cannot honor CLI launch focus or background')
     expect(client.call).not.toHaveBeenCalled()

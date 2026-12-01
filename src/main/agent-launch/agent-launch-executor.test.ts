@@ -15,12 +15,7 @@ import type { AgentLaunchIntent, AgentLaunchResult } from '../../shared/agent-la
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../shared/constants'
 import { readCreatedWorkspaceLaunch } from './agent-launch-created-workspace'
 
-const STRUCTURED_PREFERENCE = {
-  experimentalNativeChat: true
-}
-
 function harness(options: {
-  settings?: Record<string, unknown> | null
   createSupport?: { supported: boolean; reason?: 'agent' | 'remote' | 'wsl' }
   createSupportThrows?: boolean
   structuredCreateError?: Error
@@ -99,12 +94,7 @@ function harness(options: {
     calls.push('deliverTerminalPrompt')
     return options.terminalPromptDelivered ?? true
   })
-  const runtime = {
-    requireStore: () => ({
-      getSettings: () => (options.settings === undefined ? STRUCTURED_PREFERENCE : options.settings)
-    }),
-    getStructuredAgentSessionCreateSupport
-  }
+  const runtime = { getStructuredAgentSessionCreateSupport }
   return {
     calls,
     runtime,
@@ -117,8 +107,7 @@ function harness(options: {
     deliverTerminalPrompt,
     run: (intent: AgentLaunchIntent) =>
       executeAgentLaunch({
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub implements only the two runtime methods the executor reaches, and each test asserts the calls made, so an omitted method throws rather than reading a wrong value.
-        runtime: runtime as unknown as AgentLaunchExecution['runtime'],
+        runtime,
         intent,
         surfaces: {
           createStructuredSession,
@@ -139,6 +128,14 @@ const CREATE_INTENT: AgentLaunchIntent = {
   target: { kind: 'create-worktree', create: { repo: 'id:repo-1', name: 'task' } }
 }
 
+const CHAT_CREATE_INTENT: AgentLaunchIntent = { ...CREATE_INTENT, surface: 'chat' }
+
+const EXISTING_CHAT: AgentLaunchIntent = {
+  agent: 'claude',
+  surface: 'chat',
+  target: { kind: 'existing', worktree: 'wt-7' }
+}
+
 describe('a structured launch that creates its own worktree', () => {
   it('keeps its live inventory through publication and clears it before prompt delivery', async () => {
     let duringCreate: unknown
@@ -148,7 +145,7 @@ describe('a structured launch that creates its own worktree', () => {
       onStructuredPromptDelivery: () =>
         (duringPrompt = readCreatedWorkspaceLaunch(h.runtime, 'wt-new'))
     })
-    await h.run({ ...CREATE_INTENT, prompt: { text: 'start', delivery: 'submit' } })
+    await h.run({ ...CHAT_CREATE_INTENT, prompt: { text: 'start', delivery: 'submit' } })
     expect(duringCreate).toMatchObject({ agent: 'claude', launchId: expect.any(String) })
     expect(duringPrompt).toBeUndefined()
     expect(readCreatedWorkspaceLaunch(h.runtime, 'wt-new')).toBeUndefined()
@@ -157,7 +154,7 @@ describe('a structured launch that creates its own worktree', () => {
   it('recovers once and releases intent when creation fails after metadata registration', async () => {
     const failure = new Error('materialization failed')
     const h = harness({ worktreeCreateError: failure })
-    await expect(h.run(CREATE_INTENT)).rejects.toBe(failure)
+    await expect(h.run(CHAT_CREATE_INTENT)).rejects.toBe(failure)
     expect(h.createRecoveryShell).toHaveBeenCalledExactlyOnceWith('wt-new')
     expect(h.createStructuredSession).not.toHaveBeenCalled()
     expect(readCreatedWorkspaceLaunch(h.runtime, 'wt-new')).toBeUndefined()
@@ -165,7 +162,7 @@ describe('a structured launch that creates its own worktree', () => {
 
   it('creates the worktree with no startup agent, then asks the host, then opens a session', async () => {
     const h = harness({})
-    const result = await h.run(CREATE_INTENT)
+    const result = await h.run(CHAT_CREATE_INTENT)
 
     // The whole defect in one assertion: the worktree must not be created agent-first.
     expect(h.calls).toEqual([
@@ -185,77 +182,70 @@ describe('a structured launch that creates its own worktree', () => {
     )
   })
 
-  it.each([undefined, 'chat'] as const)(
-    'keeps the created worktree on host refusal (%s)',
-    async (surface) => {
-      const h = harness({ createSupport: { supported: false, reason: 'wsl' } })
-      const result = await h.run({ ...CREATE_INTENT, surface })
-
-      expect(h.calls).toEqual([
-        'createWorktree(startupAgent=undefined)',
-        'createSupport',
-        'createTerminalAgent'
-      ])
-      expect(result.outcome).toEqual({ kind: 'terminal', handle: 'term_1' })
-      // Not a failed launch, and the workspace is the one just created.
-      expect(result.worktreeId).toBe('wt-new')
-      expect(result.receipt).toMatchObject({ mode: 'terminal', reason: 'wsl_execution_runtime' })
-      expect(result.receipt.detail).toContain(surface ? 'You asked for' : 'Your default is')
-    }
-  )
-
-  it('falls back to a terminal when the host cannot be reached at all', async () => {
-    const h = harness({ createSupportThrows: true })
-    const result = await h.run(CREATE_INTENT)
-    expect(result.outcome.kind).toBe('terminal')
-    expect(result.receipt).toMatchObject({ reason: 'structured_support_unknown' })
-  })
-
-  it('keeps Pi on the terminal path when its RPC version is unsupported', async () => {
-    const h = harness({ createSupport: { supported: false, reason: 'agent' } })
-    const result = await h.run({
-      ...CREATE_INTENT,
-      agent: 'pi',
-      prompt: { text: 'continue my task', delivery: 'submit' }
+  it('refuses a chat the host cannot run, leaving the created worktree with a recovery shell', async () => {
+    const h = harness({ createSupport: { supported: false, reason: 'wsl' } })
+    await expect(h.run(CHAT_CREATE_INTENT)).rejects.toMatchObject({
+      code: 'agent_launch_surface_unavailable',
+      message: "Chat can't start here: this workspace runs under WSL.",
+      workspaceCreated: true
     })
+
     expect(h.calls).toEqual([
       'createWorktree(startupAgent=undefined)',
       'createSupport',
-      'createTerminalAgent'
+      'createRecoveryShell'
     ])
+    expect(h.createTerminalAgent).not.toHaveBeenCalled()
     expect(h.createStructuredSession).not.toHaveBeenCalled()
-    expect(h.createTerminalAgent).toHaveBeenCalledWith(
-      expect.objectContaining({
-        startupPrompt: 'continue my task'
-      })
-    )
-    expect(result.outcome).toEqual({ kind: 'terminal', handle: 'term_1' })
-    expect(result.receipt).toMatchObject({
-      mode: 'terminal',
-      reason: 'structured_unsupported_on_host'
-    })
   })
 
-  it('falls back only for a definitive structured refusal after the worktree exists', async () => {
+  it('refuses a chat when the host cannot be reached at all, rather than starting a terminal', async () => {
+    const h = harness({ createSupportThrows: true })
+    await expect(h.run(CHAT_CREATE_INTENT)).rejects.toMatchObject({
+      code: 'agent_launch_surface_unavailable',
+      workspaceCreated: true
+    })
+    expect(h.createTerminalAgent).not.toHaveBeenCalled()
+  })
+
+  it('refuses Pi as a chat when its RPC version is unsupported', async () => {
+    const h = harness({ createSupport: { supported: false, reason: 'agent' } })
+    await expect(
+      h.run({
+        ...CHAT_CREATE_INTENT,
+        agent: 'pi',
+        prompt: { text: 'continue my task', delivery: 'submit' }
+      })
+    ).rejects.toMatchObject({ code: 'agent_launch_surface_unavailable' })
+    expect(h.calls).toEqual([
+      'createWorktree(startupAgent=undefined)',
+      'createSupport',
+      'createRecoveryShell'
+    ])
+    expect(h.createStructuredSession).not.toHaveBeenCalled()
+    expect(h.createTerminalAgent).not.toHaveBeenCalled()
+  })
+
+  it('refuses after a definitive structured refusal once the worktree exists, starting no terminal', async () => {
     const h = harness({
       structuredCreateError: new AgentLaunchStructuredSessionRefusedError(
         'structured_agent_session_unsupported',
         'unsupported'
       )
     })
-    const result = await h.run(CREATE_INTENT)
+    await expect(h.run(CHAT_CREATE_INTENT)).rejects.toMatchObject({
+      code: 'agent_launch_surface_unavailable',
+      message: "Chat can't start here: the execution host cannot create one here.",
+      workspaceCreated: true
+    })
 
     expect(h.calls).toEqual([
       'createWorktree(startupAgent=undefined)',
       'createSupport',
       'createStructuredSession',
-      'createTerminalAgent'
+      'createRecoveryShell'
     ])
-    expect(result.outcome).toEqual({ kind: 'terminal', handle: 'term_1' })
-    expect(result.receipt).toMatchObject({
-      mode: 'terminal',
-      reason: 'structured_unsupported_on_host'
-    })
+    expect(h.createTerminalAgent).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -266,39 +256,30 @@ describe('a structured launch that creates its own worktree', () => {
           'agent_session_operation_unknown',
           'unknown'
         )
-      },
-      0
+      }
     ],
+    ['a host refusal', { createSupport: { supported: false, reason: 'wsl' as const } }],
     [
-      'host downgrade terminal failure',
-      {
-        createSupport: { supported: false, reason: 'wsl' as const },
-        terminalCreateError: new Error('spawn failed')
-      },
-      1
-    ],
-    [
-      'definitive refusal fallback failure',
+      'a definitive structured refusal',
       {
         structuredCreateError: new AgentLaunchStructuredSessionRefusedError(
           'structured_agent_session_unsupported',
           'unsupported'
-        ),
-        terminalCreateError: new Error('spawn failed')
-      },
-      1
+        )
+      }
     ]
-  ] as const)('leaves a shell after %s', async (_label, options, agentStarts) => {
+  ] as const)('leaves a shell and starts no terminal agent after %s', async (_label, options) => {
     const h = harness(options)
-    await expect(h.run(CREATE_INTENT)).rejects.toThrow()
+    await expect(h.run(CHAT_CREATE_INTENT)).rejects.toThrow()
     expect(h.createRecoveryShell).toHaveBeenCalledWith('wt-new')
-    expect(h.createTerminalAgent).toHaveBeenCalledTimes(agentStarts)
+    expect(h.createTerminalAgent).not.toHaveBeenCalled()
   })
 
   it('creates a folder workspace, then opens its structured session there', async () => {
     const h = harness({})
     const result = await h.run({
       agent: 'claude',
+      surface: 'chat',
       target: { kind: 'create-folder-workspace', create: { projectGroupId: 'group-1' } }
     })
 
@@ -309,7 +290,7 @@ describe('a structured launch that creates its own worktree', () => {
   })
 
   it('starts a terminal agent in a new folder workspace, not agent-first', async () => {
-    const h = harness({ settings: null })
+    const h = harness({})
     const result = await h.run({
       agent: 'claude',
       target: { kind: 'create-folder-workspace', create: { projectGroupId: 'group-1' } }
@@ -347,9 +328,9 @@ describe('a structured launch that creates its own worktree', () => {
   })
 })
 
-describe('a launch the user did not ask to be structured', () => {
+describe('a launch that does not ask for a chat', () => {
   it('creates the worktree agent-first and never asks the host', async () => {
-    const h = harness({ settings: null })
+    const h = harness({})
     const result = await h.run(CREATE_INTENT)
 
     // Agent-first is preserved for PTY launches: it is what sequences the agent's startup command
@@ -361,36 +342,51 @@ describe('a launch the user did not ask to be structured', () => {
   })
 })
 
-describe("a caller's chat default in place of the host's", () => {
+describe('the surface a caller asks for', () => {
   const EXISTING: AgentLaunchIntent = {
     agent: 'claude',
     target: { kind: 'existing', worktree: 'wt-7' }
   }
 
-  it('opens a chat when the caller says so, though the host setting is off', async () => {
-    const h = harness({ settings: null })
-    const result = await h.run({ ...EXISTING, nativeChatDefault: true })
+  it('opens a chat when the caller asks for one', async () => {
+    const h = harness({})
+    const result = await h.run({ ...EXISTING, surface: 'chat' })
     expect(result.outcome.kind).toBe('structured')
+    expect(result.receipt).toMatchObject({ mode: 'structured', reason: 'requested' })
   })
 
-  it('opens a terminal when the caller says so, though the host setting is on', async () => {
+  it('opens a terminal for a request that names no surface, without asking the host', async () => {
     const h = harness({})
-    const result = await h.run({ ...EXISTING, nativeChatDefault: false })
+    const result = await h.run(EXISTING)
     expect(result.outcome.kind).toBe('terminal')
     expect(h.calls).not.toContain('createSupport')
   })
 
-  it('still lets the host refuse a chat it cannot create', async () => {
-    const h = harness({ settings: null, createSupport: { supported: false, reason: 'agent' } })
-    const result = await h.run({ ...EXISTING, nativeChatDefault: true })
+  it('opens a terminal when the caller asks for one', async () => {
+    const h = harness({})
+    const result = await h.run({ ...EXISTING, surface: 'terminal' })
     expect(result.outcome.kind).toBe('terminal')
+    expect(result.receipt).toMatchObject({ mode: 'terminal', reason: 'requested' })
+  })
+
+  it('refuses a chat the host cannot create, starting no terminal in its place', async () => {
+    const h = harness({ createSupport: { supported: false, reason: 'agent' } })
+    await expect(h.run({ ...EXISTING, surface: 'chat' })).rejects.toMatchObject({
+      code: 'agent_launch_surface_unavailable',
+      workspaceCreated: false
+    })
+    expect(h.createTerminalAgent).not.toHaveBeenCalled()
   })
 })
 
 describe('a launch into a workspace that already exists', () => {
   it('opens a session without creating anything', async () => {
     const h = harness({})
-    const result = await h.run({ agent: 'codex', target: { kind: 'existing', worktree: 'wt-7' } })
+    const result = await h.run({
+      agent: 'codex',
+      surface: 'chat',
+      target: { kind: 'existing', worktree: 'wt-7' }
+    })
     expect(h.calls).toEqual(['createSupport', 'createStructuredSession'])
     expect(h.createWorktree).not.toHaveBeenCalled()
     expect(result.worktreeId).toBe('wt-7')
@@ -407,9 +403,23 @@ describe('a launch into a workspace that already exists', () => {
       })
       expect(h.calls).toEqual([])
       expect(result.outcome).toEqual({ kind: 'terminal', handle: 'term_live' })
-      expect(result.receipt).toMatchObject({ mode: 'terminal', reason: 'reused_terminal' })
+      expect(result.receipt).toMatchObject({ mode: 'terminal', reason: 'user_default' })
     }
   )
+
+  it('refuses a chat that would reuse a running terminal agent', async () => {
+    const h = harness({})
+    await expect(
+      h.run({
+        ...EXISTING_CHAT,
+        reuseTerminal: { handle: 'term_live' }
+      })
+    ).rejects.toMatchObject({
+      code: 'agent_launch_surface_unavailable',
+      message: "Chat can't start here: it reuses a running terminal agent."
+    })
+    expect(h.calls).toEqual([])
+  })
 })
 
 describe('an agent with no structured session', () => {
@@ -417,12 +427,23 @@ describe('an agent with no structured session', () => {
     const h = harness({})
     const result = await h.run({ agent: 'gemini', target: { kind: 'existing', worktree: 'wt-7' } })
     expect(h.calls).toEqual(['createTerminalAgent'])
-    expect(result.receipt).toMatchObject({ reason: 'agent_without_structured_session' })
+    expect(result.receipt).toMatchObject({ mode: 'terminal', reason: 'user_default' })
+  })
+
+  it('is refused as a chat, naming why', async () => {
+    const h = harness({})
+    await expect(
+      h.run({ agent: 'gemini', surface: 'chat', target: { kind: 'existing', worktree: 'wt-7' } })
+    ).rejects.toMatchObject({
+      code: 'agent_launch_surface_unavailable',
+      message: "Chat can't start here: this agent has no structured session."
+    })
+    expect(h.calls).toEqual([])
   })
 
   it('asks the host for an agent it registered beyond Claude and Codex', async () => {
     const h = harness({})
-    const result = await h.run({ ...CREATE_INTENT, agent: 'grok' })
+    const result = await h.run({ ...CHAT_CREATE_INTENT, agent: 'grok' })
     expect(h.calls).toEqual([
       'createWorktree(startupAgent=undefined)',
       'createSupport',
@@ -437,7 +458,7 @@ describe('the prompt receipt', () => {
 
   it('commits a submitted prompt to the session the launch created and names the row', async () => {
     const h = harness({})
-    const result = await h.run({ ...CREATE_INTENT, prompt: SUBMIT })
+    const result = await h.run({ ...CHAT_CREATE_INTENT, prompt: SUBMIT })
 
     expect(result.prompt).toEqual({ delivery: 'submit', outcome: 'journaled', messageId: 'msg-1' })
     // Delivery is sequenced after the surface exists; there is nothing to send into before that.
@@ -457,7 +478,7 @@ describe('the prompt receipt', () => {
 
   it('under-claims as not delivered when nothing was committed', async () => {
     const h = harness({ deliveredMessageId: null })
-    const result = await h.run({ ...CREATE_INTENT, prompt: SUBMIT })
+    const result = await h.run({ ...CHAT_CREATE_INTENT, prompt: SUBMIT })
     // A resend costs a duplicate; claiming a row that does not exist loses the text silently.
     expect(result.prompt).toEqual({ delivery: 'submit', outcome: 'not-delivered' })
   })
@@ -465,7 +486,7 @@ describe('the prompt receipt', () => {
   it('leaves a draft with the caller, because the host has no composer to hold one', async () => {
     const h = harness({})
     const result = await h.run({
-      ...CREATE_INTENT,
+      ...CHAT_CREATE_INTENT,
       prompt: { text: 'do the thing', delivery: 'draft' }
     })
     expect(result.prompt).toEqual({ delivery: 'draft', outcome: 'not-delivered' })
@@ -474,7 +495,7 @@ describe('the prompt receipt', () => {
 
   it('omits the receipt when no prompt was requested', async () => {
     const h = harness({})
-    expect((await h.run(CREATE_INTENT)).prompt).toBeUndefined()
+    expect((await h.run(CHAT_CREATE_INTENT)).prompt).toBeUndefined()
   })
 })
 
@@ -486,10 +507,14 @@ describe('the prompt receipt', () => {
  */
 describe('delivering a launch prompt to a terminal agent', () => {
   const SUBMIT = { text: 'do the thing', delivery: 'submit' } as const
+  const EXISTING_TERMINAL: AgentLaunchIntent = {
+    agent: 'claude',
+    target: { kind: 'existing', worktree: 'wt-7' }
+  }
 
   it('folds an argv agent’s prompt into the command that starts it, never a paste', async () => {
-    const h = harness({ createSupport: { supported: false, reason: 'wsl' } })
-    const result = await h.run({ ...CREATE_INTENT, prompt: SUBMIT })
+    const h = harness({})
+    const result = await h.run({ ...EXISTING_TERMINAL, prompt: SUBMIT })
 
     expect(result.outcome.kind).toBe('terminal')
     expect(result.prompt).toEqual({ delivery: 'submit', outcome: 'handed-to-terminal' })
@@ -520,7 +545,7 @@ describe('delivering a launch prompt to a terminal agent', () => {
   })
 
   it('carries an argv prompt through an agent-first create, which builds the startup command', async () => {
-    const h = harness({ settings: null })
+    const h = harness({})
     const result = await h.run({ ...CREATE_INTENT, prompt: SUBMIT })
 
     expect(result.outcome).toEqual({ kind: 'terminal', handle: 'term_agent_first' })
@@ -533,11 +558,8 @@ describe('delivering a launch prompt to a terminal agent', () => {
   })
 
   it('pastes an argv agent’s prompt after start when the surface reports its typed line could not carry it', async () => {
-    const h = harness({
-      createSupport: { supported: false, reason: 'wsl' },
-      lineCarriesPrompt: false
-    })
-    const result = await h.run({ ...CREATE_INTENT, prompt: SUBMIT })
+    const h = harness({ lineCarriesPrompt: false })
+    const result = await h.run({ ...EXISTING_TERMINAL, prompt: SUBMIT })
 
     expect(result.prompt).toEqual({ delivery: 'submit', outcome: 'handed-to-terminal' })
     // Offered to the launch command; the surface, not the executor, decided it did not ride.
@@ -553,7 +575,7 @@ describe('delivering a launch prompt to a terminal agent', () => {
   })
 
   it('pastes into an agent-first create’s startup terminal when its typed line could not carry the prompt', async () => {
-    const h = harness({ settings: null, lineCarriesPrompt: false })
+    const h = harness({ lineCarriesPrompt: false })
     const result = await h.run({ ...CREATE_INTENT, prompt: SUBMIT })
 
     expect(result.prompt).toEqual({ delivery: 'submit', outcome: 'handed-to-terminal' })
@@ -597,7 +619,7 @@ describe('delivering a launch prompt to a terminal agent', () => {
   })
 
   it('leaves a terminal draft with the caller, because the TUI composer is not the host’s to fill', async () => {
-    const h = harness({ settings: null })
+    const h = harness({})
     const result = await h.run({
       ...CREATE_INTENT,
       prompt: { text: 'do the thing', delivery: 'draft' }
@@ -618,6 +640,7 @@ describe('a launch into an existing workspace, by workspace kind', () => {
     const h = harness({})
     const result = await h.run({
       agent: 'claude',
+      surface: 'chat',
       target: { kind: 'existing', worktree: FLOATING_TERMINAL_WORKTREE_ID }
     })
 
@@ -631,6 +654,7 @@ describe('a launch into an existing workspace, by workspace kind', () => {
     const h = harness({})
     const result = await h.run({
       agent: 'claude',
+      surface: 'chat',
       target: { kind: 'existing', worktree: 'folder:fw-1' }
     })
 
@@ -646,7 +670,7 @@ describe('a launch into an existing workspace, by workspace kind', () => {
 
   it('still opens a structured session in a git worktree', async () => {
     const h = harness({})
-    const result = await h.run({ agent: 'claude', target: { kind: 'existing', worktree: 'wt-7' } })
+    const result = await h.run(EXISTING_CHAT)
 
     expect(result.outcome.kind).toBe('structured')
     expect(result.receipt).toMatchObject({ mode: 'structured' })
@@ -664,48 +688,27 @@ describe('a launch into an existing workspace, by workspace kind', () => {
 describe('caller-supplied launch inputs', () => {
   const EXISTING = { kind: 'existing' as const, worktree: 'wt-7' }
 
-  it('downgrades a structured preference to a terminal when the launch names a cwd', async () => {
+  it('refuses a chat when the launch names a cwd', async () => {
     const h = harness({})
-    const result = await h.run({ agent: 'claude', target: EXISTING, cwd: '/repo/packages/api' })
-
-    // A structured session runs in its workspace, so honouring the cwd and honouring the
-    // preference are mutually exclusive; the receipt has to say which one lost.
-    expect(result.outcome).toEqual({ kind: 'terminal', handle: 'term_1' })
-    expect(result.receipt).toEqual({
-      mode: 'terminal',
-      preferred: 'structured',
-      reason: 'tui_launch_command',
-      detail:
-        'Your default is a structured chat session, but it asks to start in a folder other than its workspace; started a terminal agent instead.'
+    // A structured session runs in its workspace, so honouring the cwd and honouring the chat are
+    // mutually exclusive; the caller is told which one cannot be had.
+    await expect(
+      h.run({ agent: 'claude', surface: 'chat', target: EXISTING, cwd: '/repo/packages/api' })
+    ).rejects.toMatchObject({
+      code: 'agent_launch_surface_unavailable',
+      message: "Chat can't start here: it asks to start in a folder other than its workspace."
     })
     expect(h.createStructuredSession).not.toHaveBeenCalled()
-  })
-
-  // Command values never change the selected chat surface.
-  it.each([
-    ['claude', 'claude-wrapper'],
-    ['codex', 'codex-nightly'],
-    ['claude', 'npx claude'],
-    ['codex', 'wrapper --arg'],
-    ['claude', '/missing/claude'],
-    ['codex', './codex']
-  ] as const)('opens a structured %s session despite launch command %s', async (agent, command) => {
-    const h = harness({
-      settings: { ...STRUCTURED_PREFERENCE, agentCmdOverrides: { [agent]: command } }
-    })
-    const result = await h.run({ agent, target: EXISTING })
-
-    expect(result.outcome.kind).toBe('structured')
-    expect(result.receipt).toMatchObject({ mode: 'structured', reason: 'user_default' })
     expect(h.createTerminalAgent).not.toHaveBeenCalled()
   })
 
-  it('still opens a structured session when the cwd names the workspace root', async () => {
+  it('still opens a chat when the cwd names the workspace root', async () => {
     // The root the RPC layer resolved rides on the target, so a cwd spelled as the root is not a
     // custom directory and does not decide the route.
     const h = harness({})
     const result = await h.run({
       agent: 'claude',
+      surface: 'chat',
       target: { kind: 'existing', worktree: 'wt-7', workspacePath: '/repo' },
       cwd: '/repo/'
     })
@@ -713,25 +716,27 @@ describe('caller-supplied launch inputs', () => {
     expect(result.receipt).toMatchObject({ mode: 'structured' })
   })
 
-  it('still downgrades for a subdirectory of a resolved root', async () => {
+  it('refuses a chat for a subdirectory of a resolved root', async () => {
     const h = harness({})
-    const result = await h.run({
-      agent: 'claude',
-      target: { kind: 'existing', worktree: 'wt-7', workspacePath: '/repo' },
-      cwd: '/repo/packages/api'
-    })
-    expect(result.receipt).toMatchObject({ mode: 'terminal', reason: 'tui_launch_command' })
+    await expect(
+      h.run({
+        agent: 'claude',
+        surface: 'chat',
+        target: { kind: 'existing', worktree: 'wt-7', workspacePath: '/repo' },
+        cwd: '/repo/packages/api'
+      })
+    ).rejects.toMatchObject({ code: 'agent_launch_surface_unavailable' })
   })
 
-  it('still opens a structured session when the cwd is only whitespace', async () => {
+  it('still opens a chat when the cwd is only whitespace', async () => {
     const h = harness({})
-    const result = await h.run({ agent: 'claude', target: EXISTING, cwd: '   ' })
+    const result = await h.run({ agent: 'claude', surface: 'chat', target: EXISTING, cwd: '   ' })
 
     expect(result.outcome.kind).toBe('structured')
   })
 
   it('hands cwd, agentArgs and launchSource to the terminal it creates', async () => {
-    const h = harness({ settings: null })
+    const h = harness({})
     await h.run({
       agent: 'claude',
       target: EXISTING,
@@ -748,7 +753,7 @@ describe('caller-supplied launch inputs', () => {
   })
 
   it('forwards an explicit "no arguments" rather than dropping it as falsy', async () => {
-    const h = harness({ settings: null })
+    const h = harness({})
     await h.run({ agent: 'claude', target: EXISTING, agentArgs: null })
 
     // `null` means the caller wants none; dropping it here would silently restore the user's
@@ -757,7 +762,7 @@ describe('caller-supplied launch inputs', () => {
   })
 
   it('omits agentArgs entirely when the caller sent none, so the settings default still applies', async () => {
-    const h = harness({ settings: null })
+    const h = harness({})
     await h.run({ agent: 'claude', target: EXISTING })
 
     expect(h.createTerminalAgent.mock.calls[0]?.[0]).not.toHaveProperty('agentArgs')
@@ -765,7 +770,12 @@ describe('caller-supplied launch inputs', () => {
 
   it('warns that a structured session ignored the launch arguments, without changing the route', async () => {
     const h = harness({})
-    const result = await h.run({ agent: 'claude', target: EXISTING, agentArgs: '--model opus' })
+    const result = await h.run({
+      agent: 'claude',
+      surface: 'chat',
+      target: EXISTING,
+      agentArgs: '--model opus'
+    })
 
     expect(result.outcome.kind).toBe('structured')
     expect(result.warning).toContain('per-launch argument override was ignored')
@@ -773,7 +783,12 @@ describe('caller-supplied launch inputs', () => {
 
   it('warns when a structured session ignored an explicit "no arguments" too', async () => {
     const h = harness({})
-    const result = await h.run({ agent: 'claude', target: EXISTING, agentArgs: null })
+    const result = await h.run({
+      agent: 'claude',
+      surface: 'chat',
+      target: EXISTING,
+      agentArgs: null
+    })
 
     // The structured path reads the bypass-permissions bit from the user's SETTINGS default, so a
     // caller that asked for no arguments can still get a session with more permission than it asked
@@ -783,7 +798,7 @@ describe('caller-supplied launch inputs', () => {
 
   it('leaves a structured launch unwarned when it carried no arguments at all', async () => {
     const h = harness({})
-    const result = await h.run({ agent: 'claude', target: EXISTING })
+    const result = await h.run(EXISTING_CHAT)
 
     expect(result.warning).toBeUndefined()
   })
@@ -809,7 +824,7 @@ describe('the surface is published as the launch stands, before its prompt is de
   }
 
   it('records a prompt still owed as unconfirmed, then delivers it', async () => {
-    const { launch, published } = publishing({ settings: {}, lineCarriesPrompt: false })
+    const { launch, published } = publishing({ lineCarriesPrompt: false })
 
     const result = await launch.run(PROMPTED_EXISTING)
 
@@ -827,7 +842,7 @@ describe('the surface is published as the launch stands, before its prompt is de
   })
 
   it('records a draft as not delivered, since the host never delivers one', async () => {
-    const { launch, published } = publishing({ settings: {}, lineCarriesPrompt: false })
+    const { launch, published } = publishing({ lineCarriesPrompt: false })
 
     const result = await launch.run({
       ...PROMPTED_EXISTING,
@@ -839,7 +854,7 @@ describe('the surface is published as the launch stands, before its prompt is de
   })
 
   it('records a prompt the launch command carried as already handed over', async () => {
-    const { launch, published } = publishing({ settings: {}, lineCarriesPrompt: true })
+    const { launch, published } = publishing({ lineCarriesPrompt: true })
 
     const result = await launch.run(PROMPTED_EXISTING)
 
@@ -851,7 +866,7 @@ describe('the surface is published as the launch stands, before its prompt is de
   it('records a chat before its first message is committed', async () => {
     const { launch, published } = publishing({})
 
-    const result = await launch.run(PROMPTED_EXISTING)
+    const result = await launch.run({ ...PROMPTED_EXISTING, surface: 'chat' })
 
     expect(launch.calls).toEqual([
       'createSupport',
@@ -869,9 +884,7 @@ describe('the surface is published as the launch stands, before its prompt is de
 
 describe('a new local worktree whose startup terminal did not come up', () => {
   it('opens its agent in the view a local workspace allows, as an existing one would', async () => {
-    const h = harness({
-      settings: { experimentalNativeChat: true }
-    })
+    const h = harness({})
     h.createWorktree.mockImplementationOnce(async () => ({
       worktreeId: 'wt-new',
       workspacePath: '/repo/task',
@@ -879,7 +892,7 @@ describe('a new local worktree whose startup terminal did not come up', () => {
       startupTerminalHandle: undefined
     }))
 
-    await h.run({ ...CREATE_INTENT, agent: 'opencode' })
+    await h.run({ ...CHAT_CREATE_INTENT, agent: 'opencode' })
 
     expect(h.createStructuredSession).toHaveBeenCalled()
     expect(h.createTerminalAgent).not.toHaveBeenCalled()
@@ -887,11 +900,13 @@ describe('a new local worktree whose startup terminal did not come up', () => {
 })
 
 describe('explicit chat settlement uses resolved facts and launch effects', () => {
-  it.each(['create-worktree', 'create-folder-workspace'] as const)(
-    'settles root and custom cwd after %s without losing launch inputs',
+  const CREATE_TARGETS = ['create-worktree', 'create-folder-workspace'] as const
+
+  it.each(CREATE_TARGETS)(
+    'settles a root cwd after %s without losing launch inputs',
     async (kind) => {
-      for (const cwd of ['.', '/repo/task', 'packages/api']) {
-        const h = harness({ settings: {} })
+      for (const cwd of ['.', '/repo/task']) {
+        const h = harness({})
         const result = await h.run({
           agent: 'claude',
           surface: 'chat',
@@ -900,37 +915,53 @@ describe('explicit chat settlement uses resolved facts and launch effects', () =
           sessionOptions: { model: 'opus' },
           prompt: { text: 'do the task', delivery: 'submit' }
         })
-        expect(result.outcome.kind).toBe(cwd === 'packages/api' ? 'terminal' : 'structured')
-        if (cwd === 'packages/api') {
-          expect(result.receipt.detail).toContain('You asked for')
-          expect(h.createTerminalAgent).toHaveBeenCalledWith(
-            expect.objectContaining({
-              cwd,
-              options: { model: 'opus' },
-              startupPrompt: 'do the task'
-            })
-          )
-          expect(h.createStructuredSession).not.toHaveBeenCalled()
-        }
+        expect(result.outcome.kind).toBe('structured')
+        expect(h.createTerminalAgent).not.toHaveBeenCalled()
       }
     }
   )
 
-  it('refuses a definitive no-session factory answer only before workspace creation', async () => {
-    const options = {
-      structuredCreateError: new AgentLaunchStructuredSessionRefusedError(
-        'structured_agent_session_unsupported',
-        'unsupported'
-      )
-    }
-    const existing = harness(options)
-    await expect(
-      existing.run({
-        agent: 'claude',
-        surface: 'chat',
-        target: { kind: 'existing', worktree: 'wt-7' }
+  it.each(CREATE_TARGETS)(
+    'refuses a custom cwd after %s, keeping the created workspace and starting no terminal',
+    async (kind) => {
+      const h = harness({})
+      await expect(
+        h.run({
+          agent: 'claude',
+          surface: 'chat',
+          cwd: 'packages/api',
+          target: { kind, create: {} },
+          sessionOptions: { model: 'opus' },
+          prompt: { text: 'do the task', delivery: 'submit' }
+        })
+      ).rejects.toMatchObject({
+        code: 'agent_launch_surface_unavailable',
+        message: "Chat can't start here: it asks to start in a folder other than its workspace.",
+        workspaceCreated: true
       })
-    ).rejects.toMatchObject({ code: 'agent_launch_surface_unavailable' })
-    expect(existing.createTerminalAgent).not.toHaveBeenCalled()
-  })
+      expect(h.createRecoveryShell).toHaveBeenCalledOnce()
+      expect(h.createTerminalAgent).not.toHaveBeenCalled()
+      expect(h.createStructuredSession).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([
+    ['existing', { kind: 'existing', worktree: 'wt-7' }, false],
+    ['create-worktree', { kind: 'create-worktree', create: {} }, true]
+  ] as const)(
+    'refuses a definitive no-session factory answer for a %s target',
+    async (_label, target, workspaceCreated) => {
+      const h = harness({
+        structuredCreateError: new AgentLaunchStructuredSessionRefusedError(
+          'structured_agent_session_unsupported',
+          'unsupported'
+        )
+      })
+      await expect(h.run({ agent: 'claude', surface: 'chat', target })).rejects.toMatchObject({
+        code: 'agent_launch_surface_unavailable',
+        workspaceCreated
+      })
+      expect(h.createTerminalAgent).not.toHaveBeenCalled()
+    }
+  )
 })

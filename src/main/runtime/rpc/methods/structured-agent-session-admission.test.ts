@@ -1,6 +1,7 @@
 import '../unused-default-rpc-methods.test-fixture'
-// The host's own structured-chat setting is its user's launch preference, not admission control:
-// a paired client that can read structured sessions reaches every method whatever that setting says.
+// A paired client that can read structured sessions reaches every method. The host has no chat
+// setting to consult, so a released phone's "may I start a chat?" is answered yes wherever the
+// workspace can run one.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -32,12 +33,6 @@ afterEach(() => {
   clearStructuredHostStub()
 })
 
-const SETTING_OFF = {
-  requireStore: () => ({ getSettings: () => ({ experimentalNativeChat: false }) })
-}
-const SETTING_ON = {
-  requireStore: () => ({ getSettings: () => ({ experimentalNativeChat: true }) })
-}
 // A client that picks each launch's mode itself, as the desktop does.
 const MODE_CHOOSING_CLIENT = {
   ...STRUCTURED_CLIENT,
@@ -58,22 +53,20 @@ const RELEASED_PHONE = {
 const CREATE_SUPPORT = WORK_METHODS.find((entry) => entry.method === 'agentSession.createSupport')!
 const UNSUPPORTED = { message: expect.stringContaining('structured_agent_session_unsupported') }
 
-describe('a host with structured chat turned off', () => {
+describe('a paired client that can read structured sessions', () => {
   it.each(WORK_METHODS)('still serves $method to a capable client', async ({ method, params }) => {
-    const response = await call(method, params, MODE_CHOOSING_CLIENT, SETTING_OFF).catch(
-      (error: Error) => {
-        // An admitted stream the stub never feeds answers nothing; a refused one replies at once.
-        expect(error.message).toBe(`no reply for ${method}`)
-        return null
-      }
-    )
+    const response = await call(method, params, MODE_CHOOSING_CLIENT).catch((error: Error) => {
+      // An admitted stream the stub never feeds answers nothing; a refused one replies at once.
+      expect(error.message).toBe(`no reply for ${method}`)
+      return null
+    })
 
     // Other failures are the stub's business; the one this pins is the gate's own refusal.
     expect(response).not.toMatchObject({ ok: false, error: UNSUPPORTED })
   })
 
   it.each(CLEANUP_METHODS)('still serves $method to a capable client', async (entry) => {
-    const response = await call(entry.method, entry.params, MODE_CHOOSING_CLIENT, SETTING_OFF)
+    const response = await call(entry.method, entry.params, MODE_CHOOSING_CLIENT)
 
     expect(response).toMatchObject({ ok: true })
     // `unsubscribe` retires runtime-owned subscriptions and `release` is a no-op, so neither
@@ -87,18 +80,13 @@ describe('a host with structured chat turned off', () => {
 
   it('creates a session for a paired client', async () => {
     const create = WORK_METHODS.find((entry) => entry.method === 'agentSession.create')!
-    const response = await call(create.method, create.params, MODE_CHOOSING_CLIENT, SETTING_OFF)
+    const response = await call(create.method, create.params, MODE_CHOOSING_CLIENT)
 
     expect(response).toMatchObject({ ok: true })
   })
 
   it('stops the provider child and retires the tab when a chat is closed', async () => {
-    const response = await call(
-      'agentSession.close',
-      { sessionId: SESSION },
-      STRUCTURED_CLIENT,
-      SETTING_OFF
-    )
+    const response = await call('agentSession.close', { sessionId: SESSION }, STRUCTURED_CLIENT)
 
     expect(response).toMatchObject({ ok: true, result: { ok: true } })
     expect(hostCalls.close).toHaveBeenCalledWith(SESSION, 'user-close')
@@ -110,8 +98,7 @@ describe('a host with structured chat turned off', () => {
     const response = await call(
       'agentSession.cancel',
       { envelope: envelope(), turnId: 'turn-1' },
-      STRUCTURED_CLIENT,
-      SETTING_OFF
+      STRUCTURED_CLIENT
     )
 
     expect(response).toMatchObject({ ok: true })
@@ -121,12 +108,7 @@ describe('a host with structured chat turned off', () => {
   it.each([...WORK_METHODS, ...CLEANUP_METHODS])(
     'refuses $method to a client that never advertised the capability',
     async ({ method, params }) => {
-      const response = await call(
-        method,
-        params,
-        { clientKind: 'runtime', clientCapabilities: [] },
-        SETTING_ON
-      )
+      const response = await call(method, params, { clientKind: 'runtime', clientCapabilities: [] })
 
       // Asserting the gate's own code, not merely `ok: false`: a params-validation failure would
       // pass a bare falsy check and hide a gate that had stopped refusing.
@@ -140,8 +122,7 @@ describe('a host with structured chat turned off', () => {
       const response = await call(
         'agentSession.close',
         { sessionId: SESSION },
-        { clientKind, clientCapabilities: [STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY] },
-        SETTING_OFF
+        { clientKind, clientCapabilities: [STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY] }
       )
 
       expect(response).toMatchObject({ ok: true })
@@ -151,42 +132,48 @@ describe('a host with structured chat turned off', () => {
 })
 
 describe('a client that leaves the launch mode to the host', () => {
-  it('is told a chat is unsupported while the host setting is off, so it opens a terminal', async () => {
-    const response = await call(
-      CREATE_SUPPORT.method,
-      CREATE_SUPPORT.params,
-      RELEASED_PHONE,
-      SETTING_OFF
-    )
+  it('is answered by the workspace, so a released phone keeps starting chats', async () => {
+    const response = await call(CREATE_SUPPORT.method, CREATE_SUPPORT.params, RELEASED_PHONE)
 
-    expect(response).toMatchObject({ ok: false, error: UNSUPPORTED })
-    expect(runtimeCalls.getStructuredAgentSessionCreateSupport).not.toHaveBeenCalled()
+    expect(response).toMatchObject({ ok: true })
+    expect(runtimeCalls.getStructuredAgentSessionCreateSupport).toHaveBeenCalled()
   })
 
-  it('is answered by the workspace once the host setting is on', async () => {
-    const response = await call(
-      CREATE_SUPPORT.method,
-      CREATE_SUPPORT.params,
-      RELEASED_PHONE,
-      SETTING_ON
-    )
+  it.each([
+    ['off', { defaultAgentOpensChat: false }],
+    ['unset', {}]
+  ])('ignores a saved chat default that is %s', async (_label, saved) => {
+    const response = await call(CREATE_SUPPORT.method, CREATE_SUPPORT.params, RELEASED_PHONE, {
+      requireStore: () => ({ getSettings: () => saved })
+    })
 
     expect(response).toMatchObject({ ok: true })
   })
 
-  it('reads an unreadable settings store as off', async () => {
+  it('does not depend on the settings store being readable', async () => {
     const response = await call(CREATE_SUPPORT.method, CREATE_SUPPORT.params, RELEASED_PHONE, {
       requireStore: () => {
         throw new Error('store unavailable')
       }
     })
 
-    expect(response).toMatchObject({ ok: false, error: UNSUPPORTED })
+    expect(response).toMatchObject({ ok: true })
+  })
+
+  it('still refuses what the workspace cannot run', async () => {
+    const response = await call(CREATE_SUPPORT.method, CREATE_SUPPORT.params, RELEASED_PHONE, {
+      getStructuredAgentSessionCreateSupport: vi.fn(async () => ({
+        supported: false,
+        reason: 'wsl'
+      }))
+    })
+
+    expect(response).toMatchObject({ ok: true, result: { supported: false, reason: 'wsl' } })
   })
 
   it('keeps every other method on capability alone', async () => {
     const create = WORK_METHODS.find((entry) => entry.method === 'agentSession.create')!
-    const response = await call(create.method, create.params, RELEASED_PHONE, SETTING_OFF)
+    const response = await call(create.method, create.params, RELEASED_PHONE)
 
     expect(response).toMatchObject({ ok: true })
   })
@@ -202,7 +189,7 @@ describe("createSupport's launch seed", () => {
       CREATE_SUPPORT.method,
       CREATE_SUPPORT.params,
       MODE_CHOOSING_CLIENT,
-      { ...SETTING_ON, structuredAgentSessionLaunchSeedOptions: seedOptions }
+      { structuredAgentSessionLaunchSeedOptions: seedOptions }
     )
 
     expect(response).toMatchObject({ ok: true, result: { supported: true, seedOptions: SEED } })
@@ -216,7 +203,6 @@ describe("createSupport's launch seed", () => {
       CREATE_SUPPORT.params,
       MODE_CHOOSING_CLIENT,
       {
-        ...SETTING_ON,
         getStructuredAgentSessionCreateSupport: vi.fn(async () => ({
           supported: false,
           reason: 'wsl'

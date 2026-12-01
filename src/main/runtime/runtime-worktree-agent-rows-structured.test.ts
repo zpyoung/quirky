@@ -126,6 +126,16 @@ describe('worktree ps reports structured sessions', () => {
     expect(row.status).toBe('working')
   })
 
+  it('marks a structured session as a chat on its engine while agentType stays the engine', () => {
+    const row = attach([summary({ model: 'Opus 5.5' })])
+    expect(row.agents[0]).toMatchObject({
+      agentType: 'claude',
+      chatProvider: true,
+      engine: 'claude',
+      model: 'Opus 5.5'
+    })
+  })
+
   it('does not turn a completed host-held session into permission', () => {
     const row = attach([summary({ status: 'idle' })])
     expect(row.status).toBe('inactive')

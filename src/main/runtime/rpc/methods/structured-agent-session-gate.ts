@@ -53,10 +53,7 @@ export function requireStructuredAgentAudience(ctx: RpcContext, agent: string): 
  */
 export function requireStructuredCreateSupportAdmission(ctx: RpcContext, agent?: string): void {
   requireStructuredAgentAudience(ctx, agent ?? '')
-  if (
-    createSupportFollowsHostSetting(ctx) &&
-    !isStructuredNativeChatDefaultFor(ctx.runtime, agent ?? '')
-  ) {
+  if (createSupportFollowsHostSetting(ctx) && !isStructuredNativeChatDefaultFor(agent ?? '')) {
     throw agentSessionRefusalError('structured_agent_session_unsupported', {
       reason: 'clientCapabilityMissing'
     })

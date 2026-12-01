@@ -4,7 +4,7 @@ import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SessionOptionDescriptor } from '../../../../../shared/native-chat-session-options'
-import type { ComposerSettings } from './composer-types'
+import type { ComposerEngineChoice, ComposerSettings } from './composer-types'
 import { ModelChip } from './ModelChip'
 
 const select = (
@@ -233,5 +233,70 @@ describe('ModelChip', () => {
       listeners.forEach((listener) => listener(snapshot))
     })
     expect(screen.getByRole('radio', { name: 'Fable 5.2' })).toHaveAttribute('aria-checked', 'true')
+  })
+})
+
+describe('ModelChip engine choice', () => {
+  const ENGINES = [
+    { id: 'claude', label: 'Claude' },
+    { id: 'codex', label: 'Codex' }
+  ] as const
+  const choice = (overrides: Partial<ComposerEngineChoice> = {}): ComposerEngineChoice => ({
+    engines: [...ENGINES],
+    current: 'claude',
+    locked: false,
+    onPick: vi.fn(),
+    ...overrides
+  })
+
+  function renderWithEngine(engineChoice: ComposerEngineChoice, snapshot = baseSnapshot()) {
+    render(
+      <ModelChip
+        settings={settingsOf(snapshot)}
+        engineChoice={engineChoice}
+        open
+        onOpenChange={() => {}}
+        focusControl={null}
+        notice={null}
+        onPickModel={() => {}}
+        onPickEffort={() => {}}
+      />
+    )
+  }
+
+  it('lists the engines before the model and effort, and picks one', () => {
+    const engineChoice = choice()
+    renderWithEngine(engineChoice)
+
+    const groups = screen
+      .getAllByRole('radiogroup')
+      .map((group) => group.getAttribute('aria-label'))
+    expect(groups.slice(0, 3)).toEqual(['Engine', 'Model', 'Effort'])
+    expect(screen.getByRole('radio', { name: 'Claude' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('radio', { name: 'Codex' }))
+    expect(engineChoice.onPick).toHaveBeenCalledWith('codex')
+  })
+
+  it('names the engine in the chip next to the model and effort in force', () => {
+    renderWithEngine(choice())
+
+    expect(
+      screen.getByRole('button', { name: 'Model and effort: Claude · Opus 5.5 · High' })
+    ).toHaveTextContent('Claude · Opus 5.5 · High')
+  })
+
+  it('shows the engine read-only once the first message has gone', () => {
+    renderWithEngine(choice({ engines: [ENGINES[1]], current: 'codex', locked: true }))
+
+    expect(screen.queryByRole('radiogroup', { name: 'Engine' })).toBeNull()
+    expect(screen.getByText('Codex', { selector: 'p' })).toBeTruthy()
+    expect(screen.getByTitle('The engine is set for this chat.')).toBeTruthy()
+    expect(screen.getByRole('radiogroup', { name: 'Model' })).toBeTruthy()
+  })
+
+  it('still draws the chip, saying there is no engine, when no engine runs the chat', () => {
+    renderWithEngine(choice({ engines: [], current: null }), [])
+
+    expect(screen.getByRole('button', { name: /No engine/ })).toBeTruthy()
   })
 })

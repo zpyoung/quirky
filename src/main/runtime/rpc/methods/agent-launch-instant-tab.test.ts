@@ -34,7 +34,6 @@ import { openTestAgentSessionRecordStore } from '../../agent-session-record-stor
 import type { RpcContext } from '../core'
 import { DESKTOP_RPC_CALLER } from '../rpc-caller-identity'
 import {
-  STRUCTURED_PREFERENCE,
   methodNamed,
   rpcContext,
   runtimeStub,
@@ -44,6 +43,12 @@ import {
 
 const deliverTerminalAgentLaunchPrompt = vi.hoisted(() => vi.fn(async () => true))
 vi.mock('./agent-launch-terminal-prompt', () => ({ deliverTerminalAgentLaunchPrompt }))
+vi.mock('./structured-agent-session-create', () => ({
+  createStructuredAgentSessionForWorktree: async () => ({
+    ok: true,
+    value: { sessionId: 'sess-1' }
+  })
+}))
 
 const { AGENT_LAUNCH_METHODS } = await import('./agent-launch')
 const AGENT_LAUNCH = methodNamed(AGENT_LAUNCH_METHODS, 'agent.launch')
@@ -52,7 +57,6 @@ const AGENT_LAUNCH_REPLAY = methodNamed(AGENT_LAUNCH_METHODS, 'agent.launchRepla
 const TAB_ID = '9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d'
 const LEAF_ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301'
 const PANE_KEY = `${TAB_ID}:${LEAF_ID}`
-const TERMINAL_ONLY = {}
 const LAUNCH = { agent: 'claude', target: { kind: 'existing', worktree: 'id:wt-7' } }
 const CLI: Partial<RpcContext> = {}
 const DESKTOP: Partial<RpcContext> = {
@@ -122,7 +126,6 @@ function hostWithWindow(
   const events: string[] = []
   const published: Omit<AgentLaunchTabPublishRequest, 'requestId'>[] = []
   const runtime = runtimeStub({
-    settings: TERMINAL_ONLY,
     ...options,
     publishAgentLaunchTab: (request) => {
       events.push('tab')
@@ -279,21 +282,17 @@ describe('the instant tab', () => {
   })
 
   it('is not shown early for a chat-mode launch, whose tab is the session', async () => {
-    const runtime = hostWithWindow({ settings: STRUCTURED_PREFERENCE })
+    const runtime = hostWithWindow()
 
-    await replayLaunch(runtime, {}, CLI)
+    await replayLaunch(runtime, { surface: 'chat' }, CLI)
 
     expect(runtime.published).toEqual([])
   })
 
-  it("follows a relaying desktop's stamped chat default over this host's own setting", async () => {
-    const chatOnHere = hostWithWindow({ settings: STRUCTURED_PREFERENCE })
-    await replayLaunch(chatOnHere, { nativeChatDefault: false }, CLI)
-    expect(chatOnHere.published).toHaveLength(1)
-
-    const chatOffHere = hostWithWindow()
-    await replayLaunch(chatOffHere, { nativeChatDefault: true }, CLI)
-    expect(chatOffHere.published).toEqual([])
+  it("ignores a relaying desktop's stamped chat default, which no longer exists", async () => {
+    const host = hostWithWindow()
+    await replayLaunch(host, { nativeChatDefault: true }, CLI)
+    expect(host.published).toHaveLength(1)
   })
 
   it('is not shown early to a phone that would read a listed tab as a started agent', async () => {
@@ -788,10 +787,8 @@ describe('whose view moves', () => {
 })
 
 describe('the view the tab opens in', () => {
-  const TERMINAL_VIEW = { experimentalNativeChat: false }
-
   it('keeps a terminal launch in the same view for the shown tab and spawn', async () => {
-    const runtime = hostWithWindow({ settings: TERMINAL_VIEW })
+    const runtime = hostWithWindow()
 
     await replayLaunch(runtime, {}, CLI)
 
@@ -800,7 +797,7 @@ describe('the view the tab opens in', () => {
   })
 
   it('keeps a terminal draft in terminal view regardless of mirrorability', async () => {
-    const runtime = hostWithWindow({ settings: TERMINAL_VIEW })
+    const runtime = hostWithWindow()
 
     await replayLaunch(runtime, { prompt: { text: '   ', delivery: 'draft' } }, CLI)
 
@@ -808,8 +805,8 @@ describe('the view the tab opens in', () => {
     expect(terminalOptions(runtime)).toMatchObject({ viewMode: 'terminal' })
   })
 
-  it('publishes a terminal fallback in terminal view while Chat UI is on', async () => {
-    const runtime = hostWithWindow({ settings: { experimentalNativeChat: true } })
+  it('publishes an agent with no chat in terminal view', async () => {
+    const runtime = hostWithWindow()
 
     await replayLaunch(runtime, { agent: 'gemini' }, CLI)
 

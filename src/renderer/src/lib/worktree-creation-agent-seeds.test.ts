@@ -89,10 +89,7 @@ function tabViewMode(tabId: string): 'terminal' | 'chat' | undefined {
 beforeEach(() => {
   vi.clearAllMocks()
   useAppStore.setState({
-    settings: {
-      ...initialSettings,
-      experimentalNativeChat: true
-    }
+    settings: initialSettings
   })
 })
 

@@ -1,7 +1,8 @@
 import React from 'react'
 import { Bell, ExternalLink, X } from 'lucide-react'
-import { AgentTypeIcon } from '@/lib/agent-type-icon'
-import { formatAgentTypeLabel } from '@/lib/agent-status'
+import { RowAgentIdentityIcon } from '@/components/sidebar/worktree-agent-row-identity-icon'
+import { rowAgentIdentityLabel } from '@/components/sidebar/worktree-agent-row-type'
+import { activityThreadAgentIdentity } from './activity-thread-agent-identity'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
@@ -88,7 +89,8 @@ export const ActivityThreadRow = React.memo(function ActivityThreadRow({
   const { taskTitle, statusLine, statusKind, needsAttention, workspaceLabel } =
     activityThreadRowCopy(thread)
   const showMarkdownStatus = statusKind === 'message'
-  const agentLabel = formatAgentTypeLabel(thread.agentType)
+  const agentIdentity = activityThreadAgentIdentity(thread)
+  const agentLabel = rowAgentIdentityLabel(agentIdentity)
 
   return (
     <ActivityThreadHoverCard
@@ -159,7 +161,7 @@ export const ActivityThreadRow = React.memo(function ActivityThreadRow({
 
             <div className="flex min-w-0 items-center gap-1.5 pt-0.5 text-[11px] text-muted-foreground">
               <span className="inline-flex shrink-0" title={agentLabel}>
-                <AgentTypeIcon agentType={thread.agentType} size={13} />
+                <RowAgentIdentityIcon identity={agentIdentity} size={13} />
               </span>
               <span className="min-w-0 flex-1 truncate" title={workspaceLabel}>
                 {workspaceLabel}

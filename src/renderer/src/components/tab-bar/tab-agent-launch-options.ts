@@ -3,6 +3,7 @@ import { getAgentCatalog } from '@/lib/agent-catalog'
 import { filterEnabledTuiAgents } from '../../../../shared/tui-agent-selection'
 import { normalizeMatchQuery, tokenizeMatchValue } from './query-token-match'
 import type { TuiAgent } from '../../../../shared/tui-agent'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import type { NewTabAgentMenuRow } from '@/lib/new-tab-agent-menu-rows'
 
 export type TabAgentLaunchOption = {
@@ -72,16 +73,27 @@ export function buildTabAgentLaunchOptions(
   })
 }
 
+/** The agent a row's icon and search alias stand for; the Chat row stands for its engine. */
+function rowAgent(row: NewTabAgentMenuRow): TuiAgent {
+  if (row.kind === 'terminal') {
+    return row.agent
+  }
+  return row.kind === 'chat' && row.engine !== null && isTuiAgent(row.engine)
+    ? row.engine
+    : 'claude'
+}
+
 export function buildTabAgentLaunchOptionsFromRows(
   rows: readonly NewTabAgentMenuRow[],
   commandOverrides: Partial<Record<TuiAgent, string>> = {}
 ): TabAgentLaunchOption[] {
   return rows.map((row) => {
-    const base = buildTabAgentLaunchOptions([row.agent], commandOverrides)[0]
+    const agent = rowAgent(row)
+    const base = buildTabAgentLaunchOptions([agent], commandOverrides)[0]
     return {
       ...base,
-      agent: row.agent,
-      aliases: base?.aliases ?? [],
+      agent,
+      aliases: row.kind === 'terminal' ? (base?.aliases ?? []) : ['chat'],
       label: rowLabel(row),
       disabled: row.kind === 'chat-unavailable',
       reason: row.kind === 'chat-unavailable' ? chatUnavailableLabel(row.reason) : undefined,

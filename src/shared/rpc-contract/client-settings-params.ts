@@ -11,6 +11,7 @@ import { MACHINE_NAME_MAX_LENGTH } from '../machine-name'
 import { normalizePRBotAuthorOverrides } from '../pr-bot-author-overrides'
 import { WorktreeVisibilityDefaultsUpdate } from './worktree-visibility-defaults-params'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-chat-permission-mode'
+import { isStructuredAgentId } from '../agent-session-provider-handle-encoding'
 
 export const TaskProviderParam = z.custom<TaskProvider>(isTaskProvider, {
   message: 'Unknown task provider'
@@ -125,7 +126,16 @@ export const SettingsUpdate = z
       .unknown()
       .transform((value) => normalizePRBotAuthorOverrides(value))
       .optional(),
-    nativeChatPermissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional()
+    nativeChatPermissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
+    defaultAgentOpensChat: z.boolean().optional(),
+    newChatEngine: z
+      .object({
+        agent: z.string().refine(isStructuredAgentId, 'Not a structured agent id'),
+        model: z.string().trim().min(1).max(512).optional()
+      })
+      .strict()
+      .nullable()
+      .optional()
   })
   .strict()
   .default({})

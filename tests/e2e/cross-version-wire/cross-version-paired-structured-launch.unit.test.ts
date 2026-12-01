@@ -5,7 +5,10 @@ import {
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
 } from '../../../src/shared/protocol-version'
 import { resolveStructuredNativeChatSupport } from '../../../src/shared/structured-native-chat-launch-route'
-import { resolveAgentLaunchRoute } from '../../../src/renderer/src/lib/agent-launch-routing'
+import {
+  resolveAgentLaunchRoute,
+  structuredAgentLaunchSupported
+} from '../../../src/renderer/src/lib/agent-launch-routing'
 import { pairedHostClientCapabilities } from '../../../src/renderer/src/runtime/paired-host-client-capabilities'
 import { importReleaseCheckoutModule, materializeReleaseCheckout } from './release-checkout'
 
@@ -13,7 +16,6 @@ import { importReleaseCheckoutModule, materializeReleaseCheckout } from './relea
 // string would follow along in unit tests but silently change what this desktop does with that server.
 // This release advertises structured chat but predates client-chosen launch modes.
 const LEGACY_PAIRED_STRUCTURED_LAUNCH_RELEASE_REF = 'v1.4.219'
-const SETTINGS = { experimentalNativeChat: true }
 
 let legacyHostCapabilities: readonly string[]
 
@@ -39,7 +41,7 @@ describe(`a current desktop paired with a ${LEGACY_PAIRED_STRUCTURED_LAUNCH_RELE
   })
 
   it.each(['claude', 'codex'] as const)(
-    'keeps %s on the terminal there, and opens a chat once the server is current',
+    'refuses a %s chat there, and supports one once the server is current',
     (agent) => {
       const launch = {
         agent,
@@ -52,15 +54,14 @@ describe(`a current desktop paired with a ${LEGACY_PAIRED_STRUCTURED_LAUNCH_RELE
         supported: false,
         blocker: 'runtime-capability'
       })
-      expect(resolveAgentLaunchRoute({ ...legacy, settings: SETTINGS })).toBe('terminal-tui')
+      expect(structuredAgentLaunchSupported(legacy)).toBe(false)
       // The same handshake against today's server: the refusal above is the old server's doing.
-      expect(
-        resolveAgentLaunchRoute({
-          ...launch,
-          hostCapabilities: RUNTIME_CAPABILITIES,
-          settings: SETTINGS
-        })
-      ).toBe('structured-native-chat')
+      const current = { ...launch, hostCapabilities: RUNTIME_CAPABILITIES }
+      expect(structuredAgentLaunchSupported(current)).toBe(true)
+      expect(resolveAgentLaunchRoute({ ...current, requestedSurface: 'chat' })).toBe(
+        'structured-native-chat'
+      )
+      expect(resolveAgentLaunchRoute(current)).toBe('terminal-tui')
     }
   )
 })

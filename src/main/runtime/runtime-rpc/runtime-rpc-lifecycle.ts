@@ -29,6 +29,7 @@ import {
 import { errorMessage } from '../../../shared/error-message'
 import { loadHostDescriptor, publishHostDescriptor } from '../host-descriptor'
 import { askRosterFor } from '../../fork-ask-question-tool/ask-attached-surface-roster'
+import { recordChatProviderIdentity } from '../device-registry-chat-provider-identity'
 
 export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
   async start(): Promise<void> {
@@ -265,6 +266,11 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         }
         askRosterFor(this.runtime)?.recordConnectionCapabilities(
           socket.connectionId,
+          socket.clientCapabilities
+        )
+        recordChatProviderIdentity(
+          this.deviceRegistry,
+          socket.device.deviceId,
           socket.clientCapabilities
         )
         // Switch point: a client attaching sees every live terminal of this host in a tab.

@@ -44,7 +44,12 @@ import { main } from './index'
 import { RuntimeClientError, RuntimeRpcFailureError } from './runtime-client'
 import { buildWorktree, okFixture, queueFixtures, worktreeListFixture } from './test-fixtures'
 import { pairRuntimeEnvironment, useWorktreeAwarenessEnvironment } from './index-test-harness'
-import { agentLaunchFixture, agentLaunchHostFixture } from './agent-launch-test-fixtures'
+import {
+  agentLaunchChatFixture,
+  agentLaunchChatHostFixture,
+  agentLaunchFixture,
+  agentLaunchHostFixture
+} from './agent-launch-test-fixtures'
 
 const WORKTREE_ID = 'repo-1::/tmp/repo'
 
@@ -112,6 +117,119 @@ describe('quirky cli agent launch', () => {
       operationId: expect.any(String)
     })
     expect(JSON.parse(String(logSpy.mock.calls[0]?.[0])).result.receipt.reason).toBe('user_default')
+  })
+
+  it('starts a chat on the named engine as a chat provider launch', async () => {
+    queueFixtures(callMock, agentLaunchChatHostFixture(), agentLaunchChatFixture(WORKTREE_ID))
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await main(
+      [
+        'agent',
+        'launch',
+        '--agent',
+        'chat',
+        '--engine',
+        'codex',
+        '--worktree',
+        `id:${WORKTREE_ID}`
+      ],
+      '/tmp/repo'
+    )
+
+    expect(callMock).toHaveBeenCalledWith('agent.launchReplay', {
+      target: { kind: 'existing', worktree: `id:${WORKTREE_ID}` },
+      presentation: 'background',
+      agent: 'chat',
+      engine: 'codex',
+      launchSource: 'cli',
+      operationId: expect.any(String)
+    })
+    expect(String(logSpy.mock.calls[0]?.[0])).toContain('agent: chat (codex)')
+  })
+
+  it('leaves the engine to the host for a chat with no --engine', async () => {
+    queueFixtures(callMock, agentLaunchChatHostFixture(), agentLaunchChatFixture(WORKTREE_ID))
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await main(
+      ['agent', 'launch', '--agent', 'chat', '--worktree', `id:${WORKTREE_ID}`, '--json'],
+      '/tmp/repo'
+    )
+
+    expect(callMock).toHaveBeenCalledWith(
+      'agent.launchReplay',
+      expect.not.objectContaining({ engine: expect.anything() })
+    )
+    expect(callMock).toHaveBeenCalledWith(
+      'agent.launchReplay',
+      expect.objectContaining({ agent: 'chat' })
+    )
+  })
+
+  it('sends a chat as engine plus surface to a host that predates the chat provider', async () => {
+    queueFixtures(callMock, agentLaunchHostFixture(), agentLaunchChatFixture(WORKTREE_ID))
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await main(
+      [
+        'agent',
+        'launch',
+        '--agent',
+        'chat',
+        '--engine',
+        'claude',
+        '--worktree',
+        `id:${WORKTREE_ID}`,
+        '--json'
+      ],
+      '/tmp/repo'
+    )
+
+    expect(callMock).toHaveBeenCalledWith('agent.launchReplay', {
+      target: { kind: 'existing', worktree: `id:${WORKTREE_ID}` },
+      presentation: 'background',
+      agent: 'claude',
+      surface: 'chat',
+      launchSource: 'cli',
+      operationId: expect.any(String)
+    })
+  })
+
+  it('asks for --engine when a host that predates the chat provider would have to choose', async () => {
+    queueFixtures(callMock, agentLaunchHostFixture())
+
+    const output = await runRefused([
+      'agent',
+      'launch',
+      '--agent',
+      'chat',
+      '--worktree',
+      `id:${WORKTREE_ID}`,
+      '--json'
+    ])
+
+    expect(JSON.parse(output).error.message).toBe('This host needs --engine to start a chat.')
+    expect(launchCalls()).toEqual([])
+  })
+
+  it.each([
+    [['--agent', 'chat', '--surface', 'terminal'], '--surface terminal cannot start a chat'],
+    [['--agent', 'codex', '--engine', 'claude'], '--engine requires --agent chat'],
+    [['--agent', 'chat', '--engine', 'not-an-agent'], 'Unknown TUI agent'],
+    [['--agent', 'chat', '--engine', 'claude', '--effort', 'high'], '--effort requires --model'],
+    [
+      ['--agent', 'chat', '--engine', 'codex', '--model', 'gpt-5.5', '--effort', 'turbo'],
+      'does not support effort'
+    ]
+  ])('refuses %j before launching', async (flags, message) => {
+    const output = await runRefused(
+      ['agent', 'launch', ...flags, '--worktree', `id:${WORKTREE_ID}`, '--json'],
+      2
+    )
+
+    expect(output).toContain(message)
+    expect(callMock).not.toHaveBeenCalled()
   })
 
   it('switches to the new tab only with --focus', async () => {

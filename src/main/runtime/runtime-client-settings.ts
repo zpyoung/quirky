@@ -69,10 +69,14 @@ export class RuntimeClientSettingsController {
         : null,
       githubProjects: settings.githubProjects,
       experimentalNewWorktreeCardStyle: settings.experimentalNewWorktreeCardStyle === true,
-      experimentalNativeChat: settings.experimentalNativeChat === true,
+      // COMPAT(released clients): released phones and web builds read these two to keep their chat
+      // paths, and a false would send them to terminals; the host has no chat switch left.
+      experimentalNativeChat: true,
       // Older clients use this key to fall back to terminal-backed chat. Keep their default terminal.
       openAgentTabsInChatByDefault: false,
-      experimentalStructuredNativeChat: settings.experimentalNativeChat === true,
+      experimentalStructuredNativeChat: true,
+      defaultAgentOpensChat: settings.defaultAgentOpensChat === true,
+      ...(settings.newChatEngine ? { newChatEngine: settings.newChatEngine } : {}),
       compactWorktreeCards: settings.compactWorktreeCards === true,
       minimaxGroupId: settings.minimaxGroupId ?? '',
       minimaxUsageModels: settings.minimaxUsageModels ?? 'general',
@@ -105,10 +109,12 @@ export class RuntimeClientSettingsController {
     }
     const beforeSettings = this.store.getSettings()
     const before = beforeSettings.agentStatusHooksEnabled !== false
+    const { newChatEngine, ...otherUpdates } = updates
     // Legacy clients can select an agent or a shell, but cannot select None.
     this.store.updateSettings(
       {
-        ...updates,
+        ...otherUpdates,
+        ...(newChatEngine !== undefined ? { newChatEngine: newChatEngine ?? undefined } : {}),
         ...(updates.nativeChatPermissionMode !== undefined
           ? { agentNativeChatPermissionModes: {} }
           : {}),

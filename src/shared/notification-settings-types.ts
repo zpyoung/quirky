@@ -57,6 +57,9 @@ export type NotificationDispatchRequest = {
   terminalTitle?: string
   isActiveWorktree?: boolean
   agentType?: AgentType
+  /** The agent is a structured chat, worded as Chat with `agentType` as its engine. */
+  chatProvider?: true
+  model?: string
   agentState?: AgentStatusState
   agentPrompt?: string
   agentToolName?: string

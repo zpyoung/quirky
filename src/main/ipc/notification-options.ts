@@ -1,4 +1,5 @@
 import { formatAgentTypeLabel } from '../../shared/agent-type-label'
+import { chatIdentityLabel } from '../../shared/chat-provider'
 import type { NotificationDispatchRequest } from '../../shared/notification-settings-types'
 
 type NotificationStatusTranslator = (key: string, fallback: string) => string
@@ -48,7 +49,7 @@ function buildAgentTaskCompleteNotificationOptions(
     return null
   }
 
-  const agentLabel = formatNotificationAgentLabel(args.agentType)
+  const agentLabel = formatNotificationAgentLabel(args)
   const worktreeContext = formatNotificationWorktreeContext(args)
   const statusText = formatAgentNotificationStatusText(args, translate)
 
@@ -161,10 +162,13 @@ function buildAgentTaskCompleteFallbackBody(args: NotificationDispatchRequest): 
     : (args.terminalTitle ?? 'A coding agent finished working.')
 }
 
-function formatNotificationAgentLabel(agentType: string | null | undefined): string {
-  return formatAgentTypeLabel(
-    normalizeNotificationText(agentType, NOTIFICATION_AGENT_LABEL_MAX_LENGTH)
-  )
+function formatNotificationAgentLabel(args: NotificationDispatchRequest): string {
+  const engine = normalizeNotificationText(args.agentType, NOTIFICATION_AGENT_LABEL_MAX_LENGTH)
+  if (args.chatProvider && engine) {
+    const model = normalizeNotificationText(args.model, NOTIFICATION_AGENT_LABEL_MAX_LENGTH)
+    return chatIdentityLabel({ engine, ...(model ? { model } : {}) })
+  }
+  return formatAgentTypeLabel(engine)
 }
 
 function normalizeNotificationText(value: string | null | undefined, maxLength: number): string {

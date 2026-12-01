@@ -71,7 +71,6 @@ beforeEach(() => {
     activeWorktreeId: 'one',
     settings: {
       ...getDefaultSettings('/home/me'),
-      experimentalNativeChat: true,
       disabledTuiAgents: []
     },
     localDetectedAgentIdsByContext: { host: ['claude', 'codex'] },
@@ -86,10 +85,11 @@ it("reads a publishing host's one snapshot, holding a placeholder only until it 
   const hook = renderHook(({ id }) => useNewTabAgentMenuRows(id, false, { kind: 'local' }), {
     initialProps: { id: 'one' }
   })
-  const row = (agent: string) =>
-    hook.result.current.state === 'settled'
-      ? hook.result.current.rows.find((r) => r.agent === agent)
-      : undefined
+  const settledRows = () =>
+    hook.result.current.state === 'settled' ? hook.result.current.rows : []
+  const chatRow = () => settledRows().find((r) => r.kind !== 'terminal')
+  const terminalRow = (agent: string) =>
+    settledRows().find((r) => r.kind === 'terminal' && r.agent === agent)
   // Held while the workspace is shown, so the first open already knows.
   expect(mocks.subscribe).toHaveBeenCalledTimes(1)
   expect(mocks.subscribe.mock.calls[0][2]).toEqual({})
@@ -106,8 +106,9 @@ it("reads a publishing host's one snapshot, holding a placeholder only until it 
       ]
     })
   )
-  expect(row('claude')).toMatchObject({ reason: 'not-on-host' })
-  expect(row('codex')).toMatchObject({ kind: 'chat' })
+  // Claude was refused, so a new chat starts on the engine the host can run.
+  expect(chatRow()).toMatchObject({ kind: 'chat', engine: 'codex' })
+  expect(terminalRow('claude')).toMatchObject({ kind: 'terminal' })
 
   // Another workspace on the same host reads the same snapshot at once, without a new stream.
   mocks.catalog.mockReturnValue([{ agent: 'gemini', capabilities: {} }])
@@ -115,8 +116,8 @@ it("reads a publishing host's one snapshot, holding a placeholder only until it 
   hook.rerender({ id: 'two' })
   // Past the microtask a released holder closes on.
   await act(async () => {})
-  expect(row('claude')).toMatchObject({ reason: 'not-on-host' })
-  expect(row('gemini')).toMatchObject({ kind: 'cli' })
+  expect(chatRow()).toMatchObject({ kind: 'chat', engine: 'codex' })
+  expect(terminalRow('gemini')).toMatchObject({ kind: 'terminal' })
   expect(mocks.subscribe).toHaveBeenCalledTimes(1)
   expect(mocks.support).not.toHaveBeenCalled()
 })
@@ -124,24 +125,22 @@ it("reads a publishing host's one snapshot, holding a placeholder only until it 
 it('shows an older host from client facts and never asks it per agent', () => {
   mocks.publishing = false
   const hook = renderHook(() => useNewTabAgentMenuRows('one', true, { kind: 'local' }))
-  expect(
-    hook.result.current.state === 'settled' &&
-      hook.result.current.rows.find((r) => r.agent === 'claude')
-  ).toMatchObject({
-    kind: 'chat'
+  expect(hook.result.current.state === 'settled' && hook.result.current.rows[0]).toMatchObject({
+    kind: 'chat',
+    engine: 'claude'
   })
   expect(mocks.subscribe).not.toHaveBeenCalled()
   expect(mocks.support).not.toHaveBeenCalled()
 })
 
-it('waits for a real catalog read, then preserves Gemini CLI after failure without retrying', () => {
+it('waits for a real catalog read, then preserves the Gemini terminal row after failure without retrying', () => {
   mocks.catalog.mockReturnValue(undefined)
   const hook = renderHook(() => useNewTabAgentMenuRows('one', true, { kind: 'local' }))
   expect(mocks.load).toHaveBeenCalledTimes(1)
   mocks.failed.mockReturnValue(true)
   hook.rerender()
   expect(hook.result.current.state === 'settled' && hook.result.current.rows).toContainEqual({
-    kind: 'cli',
+    kind: 'terminal',
     agent: 'gemini',
     executionHostId: 'local'
   })
@@ -162,7 +161,7 @@ it('settles an initial inventory failure despite pending health and catalog enri
   ).toBe(true)
 })
 
-it('holds initial capability acquisition, then exposes truthful failure and known CLI without a retry loop', async () => {
+it('holds initial capability acquisition, then exposes truthful failure and known terminal rows without a retry loop', async () => {
   setLocalRuntimeCapabilitiesForTests(null)
   const status = Promise.withResolvers<never>()
   const getStatus = vi.fn(() => status.promise)
@@ -173,12 +172,10 @@ it('holds initial capability acquisition, then exposes truthful failure and know
   })
   expect(hook.result.current.state === 'settled' && hook.result.current.rows).toContainEqual({
     kind: 'chat-unavailable',
-    agent: 'claude',
-    reason: 'check-failed',
-    executionHostId: 'local'
+    reason: 'check-failed'
   })
   expect(hook.result.current.state === 'settled' && hook.result.current.rows).toContainEqual({
-    kind: 'cli',
+    kind: 'terminal',
     agent: 'gemini',
     executionHostId: 'local'
   })

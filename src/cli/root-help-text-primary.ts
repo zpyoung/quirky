@@ -125,7 +125,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  worktree ps               Show a compact orchestration summary across worktrees',
   '',
   'Agents:',
-  '  agent launch              Start an agent in a worktree, as a chat or terminal per your settings',
+  '  agent launch              Start an agent in a worktree: a terminal agent, or a chat with --agent chat',
   '',
   'Files:',
   '  file open                 Open a file as a tab, view stays put (--focus brings you to it)',

@@ -9,15 +9,14 @@
 
 import {
   decideAgentLaunchMode,
-  downgradeAgentLaunchModeForHost,
-  readAgentLaunchModeSettings,
+  refuseUnsupportedChatLaunch,
   resolveAgentLaunchModeOnHost,
   type AgentLaunchMode,
   type AgentLaunchModeReason,
   type AgentLaunchModeReceipt,
-  type AgentLaunchModeSettings,
   type AgentLaunchModeVocabulary
 } from '../../../agent-launch/agent-launch-mode'
+import type { AgentLaunchSurface } from '../../../../shared/agent-launch-surface'
 import type { TuiAgent } from '../../../../shared/tui-agent'
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
 
@@ -46,15 +45,20 @@ type WorkerStartModePlacement = {
   worktree?: string
   model?: string
   effort?: string
+  /** `chat` is the only way a worker becomes a chat; without it the worker is a terminal agent. */
+  surface?: AgentLaunchSurface
 }
 
+/**
+ * @throws AgentLaunchSurfaceUnavailableError for a chat worker this host cannot start.
+ */
 export function decideWorkerStartMode(args: {
   params: WorkerStartModePlacement
-  settings: AgentLaunchModeSettings | null | undefined
 }): WorkerStartModeReceipt {
+  const { surface, ...placement } = args.params
   return decideAgentLaunchMode({
-    placement: args.params,
-    settings: args.settings,
+    placement,
+    ...(surface ? { surface } : {}),
     vocabulary: WORKER_START_VOCABULARY
   })
 }
@@ -68,15 +72,9 @@ export async function resolveWorkerStartModeOnHost(
   return resolveAgentLaunchModeOnHost(runtime, mode, worktreeId, agent, WORKER_START_VOCABULARY)
 }
 
-export function downgradeWorkerStartModeForHost(
+export function refuseUnsupportedWorkerChat(
   receipt: WorkerStartModeReceipt,
   support: { supported: boolean; reason?: 'agent' | 'remote' | 'wsl' } | null
 ): WorkerStartModeReceipt {
-  return downgradeAgentLaunchModeForHost(receipt, support, WORKER_START_VOCABULARY)
-}
-
-export function readWorkerStartModeSettings(
-  runtime: Parameters<typeof readAgentLaunchModeSettings>[0]
-): AgentLaunchModeSettings | null {
-  return readAgentLaunchModeSettings(runtime)
+  return refuseUnsupportedChatLaunch(receipt, support, WORKER_START_VOCABULARY)
 }

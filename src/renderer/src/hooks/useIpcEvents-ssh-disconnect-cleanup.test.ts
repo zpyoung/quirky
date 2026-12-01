@@ -72,8 +72,7 @@ describe('useIpcEvents updater integration', () => {
       },
       sshTargetLabels: new Map<string, string>([['conn-1', 'Remote']]),
       settings: {
-        terminalFontSize: 13,
-        experimentalNativeChat: false
+        terminalFontSize: 13
       }
     }
     vi.doMock('react', async () => {

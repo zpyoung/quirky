@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import {
   buildMobileNewTabAgentOptions,
+  buildMobileNewTabChatOption,
+  buildMobileNewTabOptions,
   orderMobileNewTabAgents
 } from './mobile-new-tab-agent-options'
 
@@ -25,5 +27,101 @@ describe('mobile new-tab agent options', () => {
 
   it('does not show stale presets while detection is pending', () => {
     expect(buildMobileNewTabAgentOptions({ defaultTuiAgent: 'codex' }, null)).toEqual([])
+  })
+})
+
+describe('mobile new-tab Chat option', () => {
+  it('puts Chat before the agents, which keep their own rows', () => {
+    expect(buildMobileNewTabOptions({}, ['claude', 'codex']).map((option) => option.kind)).toEqual([
+      'chat',
+      'agent',
+      'agent'
+    ])
+  })
+
+  it('shows nothing while detection is pending', () => {
+    expect(buildMobileNewTabOptions({ newChatEngine: { agent: 'codex' } }, null)).toEqual([])
+  })
+
+  it('starts on the engine and model the owner chose for new chats', () => {
+    expect(
+      buildMobileNewTabChatOption(
+        { defaultTuiAgent: 'claude', newChatEngine: { agent: 'codex', model: 'gpt-5' } },
+        ['claude', 'codex']
+      )
+    ).toMatchObject({ engine: 'codex', model: 'gpt-5', engines: ['codex', 'claude'] })
+  })
+
+  it('falls back to the first detected engine when the chosen one is not installed', () => {
+    expect(
+      buildMobileNewTabChatOption({ newChatEngine: { agent: 'codex' } }, ['claude'])
+    ).toMatchObject({ engine: 'claude' })
+  })
+
+  it('leaves out an engine the owner switched off for chat', () => {
+    expect(
+      buildMobileNewTabChatOption({ nativeChatProviders: { claude: false } }, ['claude', 'codex'])
+    ).toMatchObject({ engine: 'codex', engines: ['codex'] })
+  })
+
+  it('offers an agent beyond Claude and Codex only when it is the new-chat engine', () => {
+    expect(buildMobileNewTabChatOption({}, ['claude', 'grok'])).toMatchObject({
+      engines: ['claude']
+    })
+    expect(
+      buildMobileNewTabChatOption({ newChatEngine: { agent: 'grok' } }, ['claude', 'grok'])
+    ).toMatchObject({ engine: 'grok' })
+  })
+
+  it('offers every detected agent the host registered, such as pi', () => {
+    expect(
+      buildMobileNewTabChatOption({}, ['claude', 'codex', 'pi'], {
+        registeredAgentIds: ['claude', 'codex', 'pi']
+      })
+    ).toMatchObject({ engines: ['claude', 'codex', 'pi'] })
+    expect(
+      buildMobileNewTabChatOption({}, ['pi'], { registeredAgentIds: ['claude', 'pi'] })
+    ).toMatchObject({ engine: 'pi', engines: ['pi'] })
+  })
+
+  it('leaves out a detected agent the host did not register, and a registered one that is not installed', () => {
+    expect(
+      buildMobileNewTabChatOption({}, ['claude', 'codex', 'pi'], {
+        registeredAgentIds: ['codex', 'pi', 'gemini']
+      })
+    ).toMatchObject({ engines: ['codex', 'pi'] })
+  })
+
+  it('does not let the new-chat engine setting add an agent the host did not register', () => {
+    expect(
+      buildMobileNewTabChatOption({ newChatEngine: { agent: 'grok' } }, ['claude', 'grok'], {
+        registeredAgentIds: ['claude']
+      })
+    ).toMatchObject({ engine: 'claude', engines: ['claude'] })
+  })
+
+  it('still leaves out a registered engine the owner switched off for chat', () => {
+    expect(
+      buildMobileNewTabChatOption({ nativeChatProviders: { pi: false } }, ['claude', 'pi'], {
+        registeredAgentIds: ['claude', 'pi']
+      })
+    ).toMatchObject({ engines: ['claude'] })
+  })
+
+  it('keeps the built-in engines when the host did not list its agents', () => {
+    expect(
+      buildMobileNewTabChatOption({}, ['claude', 'pi'], { registeredAgentIds: null })
+    ).toMatchObject({ engines: ['claude'] })
+  })
+
+  it('says why Chat cannot start when no engine is installed or on SSH', () => {
+    expect(buildMobileNewTabChatOption({}, ['aider'])).toMatchObject({
+      engine: null,
+      unavailable: 'no-engine'
+    })
+    expect(buildMobileNewTabChatOption({}, ['claude'], { ssh: true })).toMatchObject({
+      engine: null,
+      unavailable: 'ssh'
+    })
   })
 })

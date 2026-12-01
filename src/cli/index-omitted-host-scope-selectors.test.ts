@@ -286,4 +286,36 @@ describe('worktree listings report their host coverage', () => {
     const printed = String(logSpy.mock.calls[0]?.[0])
     expect(printed).toContain('scope: unverifiable')
   })
+
+  it('asks `worktree ps` for chat identity and prints a chat row as chat (engine)', async () => {
+    const chatRow = {
+      worktreeId: 'repo-1::/tmp/repo',
+      repo: 'repo',
+      branch: 'main',
+      path: '/tmp/repo',
+      hostId: 'local',
+      liveTerminalCount: 1,
+      hasAttachedPty: true,
+      unread: false,
+      agents: [{ paneKey: 'tab:leaf', state: 'working', agentType: 'chat', engine: 'claude' }]
+    }
+    queueFixtures(
+      callMock,
+      okFixture('req_worktree_ps', { worktrees: [chatRow], totalCount: 1, truncated: false }),
+      okFixture('req_worktree_ps_json', { worktrees: [chatRow], totalCount: 1, truncated: false })
+    )
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await main(['worktree', 'ps'], '/tmp/repo')
+    await main(['worktree', 'ps', '--json'], '/tmp/repo')
+
+    expect(callMock).toHaveBeenCalledWith('worktree.ps', {
+      limit: undefined,
+      supportsChatProviderIdentity: true
+    })
+    expect(String(logSpy.mock.calls[0]?.[0])).toContain('unread:no  chat (claude)')
+    expect(JSON.parse(String(logSpy.mock.calls[1]?.[0])).result.worktrees[0].agents).toEqual(
+      chatRow.agents
+    )
+  })
 })

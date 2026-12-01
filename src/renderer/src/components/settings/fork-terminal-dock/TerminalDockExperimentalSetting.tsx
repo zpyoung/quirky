@@ -42,7 +42,7 @@ export function TerminalDockExperimentalSetting({
           <p className="text-xs text-muted-foreground">
             {translate(
               'auto.components.settings.ExperimentalPane.terminalDock.copy',
-              'Docks a rich input composer beneath a terminal pane running a supported coding-agent CLI, so you can compose and send prompts without typing directly into the terminal. The terminal stays visible, so you can always fall back to typing directly. Experimental and independent of Chat UI while we tune composer behavior.'
+              'Docks a rich input composer beneath a terminal pane running a supported coding-agent CLI, so you can compose and send prompts without typing directly into the terminal. The terminal stays visible, so you can always fall back to typing directly. Experimental while we tune composer behavior.'
             )}
           </p>
         </div>
