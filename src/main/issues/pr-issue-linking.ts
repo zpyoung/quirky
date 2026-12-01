@@ -42,6 +42,7 @@ function previousPrLink(issue: IssueRecord, number: number): PrLink | undefined 
 
 /**
  * Links a worktree's pull request to the issues it names and closes them once it merges.
+ * Every issue already holding a link to the PR is refreshed on each observation.
  * Electron-free: the GitHub body fetch arrives as a callback with each observation.
  */
 export class PullRequestIssueLinker {
@@ -64,26 +65,48 @@ export class PullRequestIssueLinker {
     if (!scope) {
       return
     }
-    const body = await this.bodyFor(scope.key, pr, fetchBody)
+    const { body, complete } = await this.bodyFor(scope.key, pr, fetchBody)
     const candidates = await this.collectCandidates(scope, worktreeId, pr, body)
-    if (candidates.length === 0) {
-      return
-    }
     const closingIds = new Set(pr.state === 'merged' ? findClosingIssueIds(body, scope.prefix) : [])
-    for (const { via, issue } of candidates) {
-      const previous = previousPrLink(issue, pr.number)
-      await this.service.link(
-        { id: issue.id, target: { project: scope.key }, work: this.prLink(pr, via) },
-        LINKING_ACTOR
-      )
-      const closes = CLOSING_VIAS.has(via) || closingIds.has(issue.id)
-      if (pr.state === 'merged' && closes && isOpen(issue) && previous?.state !== 'merged') {
-        await this.service.update(
-          { id: issue.id, target: { project: scope.key }, status: 'done' },
-          LINKING_ACTOR
-        )
+    const failures: unknown[] = []
+    for (const candidate of candidates) {
+      try {
+        await this.reconcile(scope.key, pr, candidate, closingIds, complete)
+      } catch (error) {
+        failures.push(error)
       }
     }
+    if (failures.length > 0) {
+      throw new AggregateError(failures, 'pull request linking failed for some issues')
+    }
+  }
+
+  /**
+   * Writes the PR link only after the close it owes has succeeded, because a link already in
+   * the merged state is what stops a later observation from re-closing a reopened issue. While
+   * the closing decision is still unknowable or unfinished the link keeps its earlier state.
+   */
+  private async reconcile(
+    key: string,
+    pr: PRInfo,
+    { via, issue }: Candidate,
+    closingIds: ReadonlySet<string>,
+    bodyComplete: boolean
+  ): Promise<void> {
+    const target = { project: key }
+    let state = pr.state
+    const previous = previousPrLink(issue, pr.number)
+    if (pr.state === 'merged' && previous?.state !== 'merged' && isOpen(issue)) {
+      if (CLOSING_VIAS.has(via) || closingIds.has(issue.id)) {
+        await this.service.update({ id: issue.id, target, status: 'done' }, LINKING_ACTOR)
+      } else if (!bodyComplete) {
+        state = previous?.state ?? 'open'
+      }
+    }
+    await this.service.link(
+      { id: issue.id, target, work: this.prLink(pr, via, state) },
+      LINKING_ACTOR
+    )
   }
 
   private async resolveScope(worktreeId: string): Promise<{ key: string; prefix: string } | null> {
@@ -104,23 +127,24 @@ export class PullRequestIssueLinker {
     return prefix ? { key, prefix } : null
   }
 
+  /** `complete` is false when a needed fetch failed, so the body may lack a closing keyword. */
   private async bodyFor(
     key: string,
     pr: PRInfo,
     fetchBody: ObservedPullRequest['fetchBody']
-  ): Promise<string> {
+  ): Promise<{ body: string; complete: boolean }> {
     const cacheKey = `${key}#${pr.number}`
     const cached = this.bodies.get(cacheKey)
     const merged = pr.state === 'merged'
     if (!fetchBody || (cached && (!merged || cached.fetchedWhileMerged))) {
-      return cached?.body ?? ''
+      return { body: cached?.body ?? '', complete: true }
     }
     try {
       const body = (await fetchBody()) ?? ''
       this.bodies.set(cacheKey, { body, fetchedWhileMerged: merged })
-      return body
+      return { body, complete: true }
     } catch {
-      return cached?.body ?? ''
+      return { body: cached?.body ?? '', complete: false }
     }
   }
 
@@ -139,7 +163,7 @@ export class PullRequestIssueLinker {
       }
     }
 
-    const { issues } = await this.service.list({ target, worktreeId })
+    const { issues } = await this.service.list({ target, limit: Number.MAX_SAFE_INTEGER })
     for (const issue of issues) {
       if (issue.linkedWork.some((w) => w.kind === 'worktree' && w.worktreeId === worktreeId)) {
         add('started', issue)
@@ -156,6 +180,12 @@ export class PullRequestIssueLinker {
         if (issue) {
           add(via, issue)
         }
+      }
+    }
+    // an issue whose mention was removed keeps its link, but only the weakest reason
+    for (const issue of issues) {
+      if (previousPrLink(issue, pr.number)) {
+        add('body', issue)
       }
     }
     return [...byId.values()]
@@ -175,14 +205,14 @@ export class PullRequestIssueLinker {
     }
   }
 
-  private prLink(pr: PRInfo, via: PrLinkVia): PrLink {
+  private prLink(pr: PRInfo, via: PrLinkVia, state: PrLink['state']): PrLink {
     return {
       kind: 'pr',
       provider: 'github',
       number: pr.number,
       url: pr.url,
       title: pr.title,
-      state: pr.state,
+      state,
       checks: checksFor(pr.checksStatus),
       via
     }

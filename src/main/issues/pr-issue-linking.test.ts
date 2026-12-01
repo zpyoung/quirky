@@ -124,6 +124,83 @@ describe('pull request linking and closing', () => {
     expect((await issueState(service, id)).status).toBe('todo')
   })
 
+  it('stops treating an id removed from the PR title as a closing reason, and still refreshes its link', async () => {
+    const { service, linker } = setup()
+    const kept = await file(service, 'Kept in the title')
+    const dropped = await file(service, 'Dropped from the title')
+    const title = (ids: string[]) => `Quarantine ${ids.join(' ')}`
+
+    await linker.observe({
+      worktreeId: WORKTREE_ID,
+      pr: pullRequest({ headRefName: 'feature/no-id', title: title([kept, dropped]) })
+    })
+    await linker.observe({
+      worktreeId: WORKTREE_ID,
+      pr: pullRequest({
+        headRefName: 'feature/no-id',
+        title: title([kept]),
+        state: 'merged',
+        checksStatus: 'success'
+      })
+    })
+
+    expect((await issueState(service, kept)).status).toBe('done')
+    const droppedState = await issueState(service, dropped)
+    expect(droppedState.status).toBe('backlog')
+    expect(droppedState.link).toMatchObject({ state: 'merged', checks: 'success', via: 'body' })
+  })
+
+  it('closes on a later observation when the first merged body fetch failed', async () => {
+    const { service, linker } = setup()
+    const id = await file(service, 'Mentioned, then promoted to a closing word')
+    const branch = { headRefName: 'feature/no-id', title: 'No id here' }
+
+    await linker.observe({
+      worktreeId: WORKTREE_ID,
+      pr: pullRequest(branch),
+      fetchBody: async () => `see ${id}`
+    })
+    await linker.observe({
+      worktreeId: WORKTREE_ID,
+      pr: pullRequest({ ...branch, state: 'merged' }),
+      fetchBody: async () => {
+        throw new Error('github unavailable')
+      }
+    })
+    const held = await issueState(service, id)
+    expect(held.status).toBe('backlog')
+    expect(held.link).toMatchObject({ state: 'open' })
+
+    await linker.observe({
+      worktreeId: WORKTREE_ID,
+      pr: pullRequest({ ...branch, state: 'merged' }),
+      fetchBody: async () => `fixes ${id}`
+    })
+
+    const settled = await issueState(service, id)
+    expect(settled.status).toBe('done')
+    expect(settled.link).toMatchObject({ state: 'merged' })
+  })
+
+  it('retries a close that failed instead of recording the PR as merged', async () => {
+    const { service, linker } = setup()
+    const id = await file(service, 'Quarantine')
+    const pr = pullRequest({ headRefName: `${id.toLowerCase()}-quarantine`, state: 'merged' })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(service, 'update').mockRejectedValueOnce(new Error('database is locked'))
+
+    await linker.observe({ worktreeId: WORKTREE_ID, pr })
+    const failed = await issueState(service, id)
+    expect(failed.status).toBe('backlog')
+    expect(failed.link).not.toMatchObject({ state: 'merged' })
+
+    await linker.observe({ worktreeId: WORKTREE_ID, pr })
+
+    const retried = await issueState(service, id)
+    expect(retried.status).toBe('done')
+    expect(retried.link).toMatchObject({ state: 'merged' })
+  })
+
   it('fetches the body once per PR, then again the first time it is seen merged', async () => {
     const { service, linker } = setup()
     await file(service, 'Quarantine')
