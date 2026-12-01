@@ -1,22 +1,16 @@
 ---
 name: quirky-ledger
 description: >-
-  The ledger is now Issues: use the `quirky-issues` skill and `quirky issue ...`
-  for new work. This guide covers the older `quirky ledger ...` commands, which
-  still work against hosts that have Issues. Use Quirky's ledger CLI through
-  `quirky ledger ...` commands to keep a durable, typed record of engineering observations on a project or group: file a bug,
-  deferred item, test gap, proposal, or decision with `quirky ledger file
-  --type`, list and show entries with their revision and history, edit
-  content or change lifecycle state under an optimistic `--if-revision`
-  precondition, revert to an earlier revision, triage what is unreviewed or
-  stale with `quirky ledger review --json`, and pull legacy BUGS.md,
-  DEFERRED.md, TEST_BACKLOG.md, proposals.md, and docs/adr files in with
-  `quirky ledger import --json`. Use when the user says "quirky ledger", "ledger
-  entry", "file it in the ledger", "log this in the ledger", "ledger review",
-  "ledger triage", "ledger import", or asks about a stale-revision conflict on
-  a ledger entry. The ledger lives in the Quirky profile, not the git checkout,
-  so entries survive worktree deletion and stay visible to sibling worktrees
-  of the same project.
+  The ledger is now Issues: for new work use the `quirky-issues` skill and
+  `quirky issue ...`. This guide covers the older `quirky ledger ...` commands,
+  which still work against hosts with Issues: file a bug, deferred item, test
+  gap, proposal, or decision with `quirky ledger file --type`, list and show
+  entries, edit or change state under `--if-revision`, triage with `quirky
+  ledger review --json`, and import legacy BUGS.md, DEFERRED.md,
+  TEST_BACKLOG.md, proposals.md and docs/adr files. Use when the user says
+  "quirky ledger", "ledger entry", "file it in the ledger", "ledger review",
+  "ledger triage", "ledger import", or hits a stale-revision conflict on a
+  ledger entry.
 ---
 
 # Quirky Ledger

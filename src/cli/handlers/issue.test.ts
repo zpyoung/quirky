@@ -95,7 +95,7 @@ describe('quirky issue create', () => {
         title: 'Remote install lock flake',
         target: { workspace: 'repo::/tmp/repo' }
       }),
-      expect.objectContaining({ orchestrationCompatibilityEvidence: expect.anything() })
+      expect.objectContaining({ compatibilityInvocationId: expect.any(String) })
     )
     const output = String(vi.mocked(console.log).mock.calls[0][0])
     expect(output).toContain('QRK-12')

@@ -148,16 +148,16 @@
     {
       "name": "quirky-ledger",
       "sourcePath": "skills/quirky-ledger",
-      "packageDigest": "e85b05f348c9ac5380ac7a184bfc49cbbbce65017f6a6d6f8d73dbadf18394a3",
+      "packageDigest": "2575e1183f1c7e0f3284e377c2b271353df92377c56c1c59c4aed22c3b727738",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 3388,
+          "size": 2864,
           "executable": false,
           "classification": "text",
-          "exactSha256": "256c8b62a6708e52995cb2f9e4aef5290ba55fa7880ea739eb2c48ba39b51f25",
-          "textNormalizedSha256": "256c8b62a6708e52995cb2f9e4aef5290ba55fa7880ea739eb2c48ba39b51f25",
-          "identitySha256": "256c8b62a6708e52995cb2f9e4aef5290ba55fa7880ea739eb2c48ba39b51f25"
+          "exactSha256": "b7f1d87ae0fd1cea94654e217a83d557cc741c7f0c83af7a94c8c3526b26a54d",
+          "textNormalizedSha256": "b7f1d87ae0fd1cea94654e217a83d557cc741c7f0c83af7a94c8c3526b26a54d",
+          "identitySha256": "b7f1d87ae0fd1cea94654e217a83d557cc741c7f0c83af7a94c8c3526b26a54d"
         }
       ]
     },
