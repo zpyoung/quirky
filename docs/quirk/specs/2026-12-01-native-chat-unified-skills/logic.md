@@ -280,6 +280,6 @@ Non-goals:
 
 ## Status & amendments
 
-**Status:** Draft
+**Status:** Approved
 
 **Amendments:** none.
