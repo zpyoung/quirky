@@ -12,6 +12,18 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1201.0] - 2026-12-01
+
+### Fixed
+
+- `quirky ask` now works from a native chat. Asks used to come back unavailable because a native
+  chat has no terminal pane to attribute them to; they now show up in the desktop's global ask
+  stack for that chat's workspace.
+- Starting work from an issue on your own desktop no longer fails with an unpaired-device error.
+  The same fix covers other worktree and folder-workspace creates made from the desktop.
+- New brainstorm, `/brainstorm` and `quirky brainstorm` work again. The desktop host wasn't
+  advertising the brainstorm capability, so all three stayed disabled.
+
 ## [2026.1130.0] - 2026-11-30
 
 ### Added
