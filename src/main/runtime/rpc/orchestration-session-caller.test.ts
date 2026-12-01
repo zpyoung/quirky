@@ -523,4 +523,42 @@ describe('orchestration session callers at the dispatch entry', () => {
       ).rejects.toMatchObject({ code: 'session-refused' })
     })
   })
+
+  describe('ask.register callers', () => {
+    const askRequest = (sessionId?: string) =>
+      orchestrationRequest(
+        'ask.register',
+        { spec: { questions: [] }, requestId: 'req_1', cwd: '/repo' },
+        sessionId ? { sessionId } : {}
+      )
+
+    it("resolves a native chat's session claim so its ask can be attributed", async () => {
+      expect(needsOrchestrationCallerResolution(askRequest())).toBe(false)
+      expect(needsOrchestrationCallerResolution(askRequest(SESSION_X))).toBe(true)
+
+      const resolved = await resolveOrchestrationSessionCaller(
+        h.runtime,
+        askRequest(SESSION_X),
+        undefined
+      )
+
+      expect(resolved.caller?.sessionId).toBe(SESSION_X)
+    })
+
+    it('lets a refused claim through unattributed instead of failing the ask', async () => {
+      const paired = await resolveOrchestrationSessionCaller(h.runtime, askRequest(SESSION_X), {
+        pairedDeviceId: 'device-1'
+      })
+      const malformed = await resolveOrchestrationSessionCaller(
+        h.runtime,
+        askRequest('not-a-session'),
+        undefined
+      )
+
+      for (const resolved of [paired, malformed]) {
+        expect(resolved.caller).toBeUndefined()
+        expect(resolved.request.orchestrationCompatibilityEvidence?.agentSessionId).toBeUndefined()
+      }
+    })
+  })
 })

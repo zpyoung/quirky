@@ -127,6 +127,14 @@ export class AskAttachedSurfaceRoster {
     }
   }
 
+  /**
+   * True when some attached surface renders pane-less asks. Only the local desktop's global ask
+   * stack does; a phone shows an ask only inside the pane that asked.
+   */
+  hasGlobalAskSurface(): boolean {
+    return this.host.hasLocalRendererWindow()
+  }
+
   /** True when the local renderer, or a live connection that both owns and can render it, holds `paneKey`. */
   hasCapableOwner(paneKey: string): boolean {
     if (this.host.hasLocalRendererWindow()) {

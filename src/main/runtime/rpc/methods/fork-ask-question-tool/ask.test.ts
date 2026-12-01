@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AskEnvelope } from '../../../../../shared/fork-ask-question-tool/ask-answer-envelope'
+import {
+  formatQuirkySessionAddress,
+  isQuirkySessionId
+} from '../../../../../shared/quirky-session-address'
+import type { OrchestrationSessionCaller } from '../../../orchestration/orchestration-caller-identity'
 import { createAskRpcHarness, type AskRpcHarness } from './ask-rpc-test-harness'
 
 const PANE_KEY = 'tab_a:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -172,6 +177,50 @@ describe('ask.* RPC methods', () => {
     it('the local desktop renderer window is implicitly capable of every local pane', async () => {
       const { askId } = await registerOnCapablePane(h)
       expect(h.askDb.getAsk(askId)?.origin).toBe('cli')
+    })
+  })
+
+  describe('native chat session callers', () => {
+    // a native chat's child carries a session id and no pane identity, so only the dispatcher's
+    // resolved session can attribute its ask
+    function chatSessionCaller(): OrchestrationSessionCaller {
+      const id = 'claude_b1be51e6_793a_4ef0_b4e7_194df4aa7efa'
+      if (!isQuirkySessionId(id)) {
+        throw new Error('fixture id must be a Quirky session id')
+      }
+      return {
+        address: formatQuirkySessionAddress(id),
+        terminalHandle: null,
+        paneKey: null,
+        quirkySessionId: id,
+        sessionId: id,
+        workspaceId: 'wt_chat'
+      }
+    }
+
+    function registerFromChat(requestId: string): Promise<unknown> {
+      return h.call(
+        'ask.register',
+        { spec: textSpec(), requestId, cwd: '/repo' },
+        { orchestrationCaller: chatSessionCaller() }
+      )
+    }
+
+    it("registers a pane-less ask in the chat's workspace for the desktop to show", async () => {
+      h.hasLocalRendererWindow.value = true
+
+      const result = await registerFromChat('req_chat_1')
+
+      expect(result).toEqual({ askId: expect.any(String) })
+      const askId = typeof result === 'object' && result && 'askId' in result ? result.askId : null
+      const row = typeof askId === 'string' ? h.askDb.getAsk(askId) : undefined
+      expect(row).toMatchObject({ origin: 'cli', pane_key: null, worktree_id: 'wt_chat' })
+    })
+
+    it('stays unavailable when no desktop window can render the ask', async () => {
+      const result = await registerFromChat('req_chat_2')
+
+      expect(result).toEqual({ status: 'unavailable', reason: expect.any(String) })
     })
   })
 
