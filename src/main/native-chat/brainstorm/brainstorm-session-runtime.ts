@@ -87,17 +87,11 @@ export class BrainstormSessionRuntime {
   }
 
   private async load(sessionId: string): Promise<ActiveBrainstorm | null> {
-    console.error('[diag-load] start', sessionId)
-    const workspace = await this.deps.workspace(sessionId).catch((error: unknown) => {
-      console.error('[diag-load] workspace threw', sessionId, String(error))
-      throw error
-    })
-    console.error('[diag-load] workspace', sessionId, workspace?.path ?? null)
+    const workspace = await this.deps.workspace(sessionId)
     if (!workspace) {
       // remembered so the permission gate answers a workspace-less chat in the same tick
       return this.remember(sessionId, null)
     }
-    console.error('[diag-load] listing', sessionId)
     const stored = (await this.store.listSessions(workspace.path)).filter(
       (each) => each.session.chatSessionId === sessionId
     )
@@ -112,7 +106,6 @@ export class BrainstormSessionRuntime {
           right.session.createdAt.localeCompare(left.session.createdAt)
       )[0]
     if (!newest) {
-      console.error('[diag-load] none', sessionId)
       return this.remember(sessionId, null)
     }
     const steps = await this.store.listSteps(newest.dir)
