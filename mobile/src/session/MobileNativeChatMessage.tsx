@@ -271,11 +271,10 @@ function MobileNativeChatMessageImpl({
   if (brainstormEvent) {
     return (
       <>
-        {turnStatusAbove ? statusRow : null}
         <View style={styles.row} testID={mobileNativeChatRowId(rowKey ?? message.id)}>
           <MobileBrainstormEventRow label={mobileBrainstormEventLabel(brainstormEvent)} />
         </View>
-        {turnStatusAbove ? null : statusRow}
+        {footerRow}
       </>
     )
   }
