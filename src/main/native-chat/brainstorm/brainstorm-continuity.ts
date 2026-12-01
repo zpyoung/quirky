@@ -131,12 +131,14 @@ async function appendHandedOffRow(
 
 /**
  * Continues a paused brainstorm: in this chat after restarting its agent, or in a new chat with
- * `agent`, which takes over the session folder and the read-only gate before it starts.
+ * `agent`, which takes over the session folder and the read-only gate before it starts. The resume
+ * envelope carries the owner's current `instructions`, which a fresh agent session has not seen.
  */
 export async function resumeBrainstorm(
   runtime: BrainstormSessionRuntime,
   active: ActiveBrainstorm,
-  agent: string | undefined
+  agent: string | undefined,
+  instructions?: string
 ): Promise<BrainstormOwnerActionResult> {
   if (!active.state.paused) {
     return NOT_OPEN
@@ -146,7 +148,10 @@ export async function resumeBrainstorm(
   const event = {
     kind: 'brainstorm-resume' as const,
     brainstormId: active.state.brainstormId,
-    payload: { snapshot: resumeSnapshot(active.state, active.steps.values()) }
+    payload: {
+      snapshot: resumeSnapshot(active.state, active.steps.values()),
+      ...(instructions === undefined ? {} : { instructions })
+    }
   }
   if (agent === undefined) {
     await runtime.deps.restartAgent(active.sessionId).catch((error: unknown) =>

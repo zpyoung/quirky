@@ -35,7 +35,9 @@ const READ_ONLY_COMMANDS = new Set([
 const READ_ONLY_GIT = new Set(['log', 'show', 'diff', 'status', 'blame', 'ls-files', 'rev-parse'])
 const QUIRKY_READ_GROUPS = new Set(['brainstorm', 'skills', 'view'])
 const FIND_WRITING_ACTIONS = /^-(delete|exec|execdir|ok|okdir|fprint0?|fprintf|fls)$/
-const SED_WRITING_COMMAND = /(^|[\d$/};!\s'"])[wWe](\s|$|['"\\])/
+// sed is not parsed for harm: only a line or range print passes, since any delimiter can hide w/e
+const SED_ADDRESS = String.raw`(?:\d+|\$|/(?:[^/\\\n]|\\[^/\n])*/)`
+const SED_PRINT_SCRIPT = new RegExp(`^${SED_ADDRESS}(?:,${SED_ADDRESS})?p$`)
 const DOUBLE_QUOTE_ESCAPABLE = new Set(['$', '`', '"', '\\', '\n'])
 
 function insideDir(path: string | undefined, dir: string): boolean {
@@ -165,11 +167,12 @@ function readOnlySegment(words: string[]): boolean {
   }
   if (first === 'sed') {
     const flags = words.slice(1).filter((word) => /^-[a-zA-Z-]/.test(word))
-    const script = words.slice(1).filter((word) => !/^-[a-zA-Z-]/.test(word))
+    const script = words.slice(1).find((word) => !/^-[a-zA-Z-]/.test(word))
     return (
       flags.length > 0 &&
       flags.every((flag) => flag === '-n') &&
-      !SED_WRITING_COMMAND.test(script.join(' '))
+      script !== undefined &&
+      SED_PRINT_SCRIPT.test(script)
     )
   }
   if (!READ_ONLY_COMMANDS.has(first)) {

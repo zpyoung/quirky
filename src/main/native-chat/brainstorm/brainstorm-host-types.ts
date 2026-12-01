@@ -95,6 +95,8 @@ export type ActiveBrainstorm = {
   turnsWithoutStep: number
   /** The newest journal sequence already scanned for failures and Codex changes. */
   scannedSequence: number
+  /** Decisions whose edit card the owner confirmed and the agent has not yet changed. In memory only. */
+  confirmedEdits?: Set<string>
 }
 
 export type BrainstormStartResult =
@@ -111,3 +113,16 @@ export type BrainstormOwnerActionResult =
   | { ok: false; reason: 'stale-step' | 'no-brainstorm' | 'not-open' }
 
 export type BrainstormMutationRefusal = { ok: false; reason: 'no-brainstorm' | 'not-open' }
+
+/** The agent tried to change confirmed decisions the owner has not approved a change to. */
+export type BrainstormDecisionRefusal = {
+  ok: false
+  reason: 'decision-confirmed'
+  decisionIds: string[]
+}
+
+/** What the agent may hand `ownerAction` that the owner's action itself does not carry. */
+export type BrainstormOwnerContext = {
+  /** The owner's current standing instructions, for an agent that starts over on resume. */
+  instructions?: string
+}

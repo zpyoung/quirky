@@ -16,9 +16,11 @@ import { brainstormPathsOutside } from './brainstorm-codex-detection'
 import { askModeForBrainstorm, handOffBrainstorm, resumeBrainstorm } from './brainstorm-continuity'
 import type {
   ActiveBrainstorm,
+  BrainstormDecisionRefusal,
   BrainstormJournal,
   BrainstormMutationRefusal,
   BrainstormOwnerActionResult,
+  BrainstormOwnerContext,
   BrainstormPostStepResult,
   BrainstormStartResult,
   StructuredAgentSessionBrainstormsDeps
@@ -29,6 +31,7 @@ import type { BrainstormReadOnlyGate } from './brainstorm-read-only-gate'
 import { BrainstormSessionRuntime } from './brainstorm-session-runtime'
 import { readBrainstormScratchText } from './brainstorm-session-store'
 import {
+  confirmedDecisionsChangedBy,
   initialBrainstormState,
   nextStepId,
   openStepOf,
@@ -75,6 +78,14 @@ export class StructuredAgentSessionBrainstorms {
   idle = (): Promise<void> => this.runtime.idle()
 
   async start(
+    sessionId: string,
+    input: { idea: string; instructions: string }
+  ): Promise<BrainstormStartResult> {
+    const { runtime } = this
+    return runtime.store.withLock(`start:${sessionId}`, () => this.startLocked(sessionId, input))
+  }
+
+  private async startLocked(
     sessionId: string,
     input: { idea: string; instructions: string }
   ): Promise<BrainstormStartResult> {
@@ -186,12 +197,13 @@ export class StructuredAgentSessionBrainstorms {
   /** Records one owner action and queues the one turn it owes the agent, if any. */
   async ownerAction(
     sessionId: string,
-    action: BrainstormOwnerAction
+    action: BrainstormOwnerAction,
+    context: BrainstormOwnerContext = {}
   ): Promise<BrainstormOwnerActionResult> {
     const { runtime } = this
     const result = await runtime.withActive(sessionId, (active) => {
       if (action.kind === 'resume') {
-        return resumeBrainstorm(runtime, active, action.agent)
+        return resumeBrainstorm(runtime, active, action.agent, context.instructions)
       }
       if (action.kind === 'submit' && action.answer.kind === 'hand-off') {
         return handOffBrainstorm(runtime, active, action.stepId, action.answer)
@@ -234,14 +246,34 @@ export class StructuredAgentSessionBrainstorms {
     })
   }
 
+  /**
+   * Records decisions the agent settled. A confirmed decision changes only after the owner confirmed
+   * an edit card for it; that confirmation covers one change.
+   */
   async decide(
     sessionId: string,
     decisions: readonly Decision[]
-  ): Promise<{ ok: true; count: number } | Refusal> {
-    const result = await this.revise(sessionId, (active) => ({
-      ...active.state,
-      decisions: upsertDecisions(active.state.decisions, decisions)
-    }))
+  ): Promise<{ ok: true; count: number } | Refusal | BrainstormDecisionRefusal> {
+    const { runtime } = this
+    const result = await runtime.withActive(
+      sessionId,
+      async (active): Promise<{ ok: true } | BrainstormDecisionRefusal> => {
+        const changed = confirmedDecisionsChangedBy(active.state.decisions, decisions)
+        const unapproved = changed.filter((id) => !active.confirmedEdits?.has(id))
+        if (unapproved.length > 0) {
+          return { ok: false, reason: 'decision-confirmed', decisionIds: unapproved }
+        }
+        for (const id of changed) {
+          active.confirmedEdits?.delete(id)
+        }
+        active.state = {
+          ...active.state,
+          decisions: upsertDecisions(active.state.decisions, decisions)
+        }
+        await runtime.persist(active)
+        return { ok: true }
+      }
+    )
     return result.ok ? { ok: true, count: decisions.length } : result
   }
 
@@ -312,7 +344,7 @@ export class StructuredAgentSessionBrainstorms {
       })
       return null
     })
-    return active && !active.state.done && active.state.readOnly
+    return active && active.state.readOnly
       ? { scratchDir: this.runtime.deps.scratchDir(sessionId), sessionFolder: active.dir }
       : null
   }

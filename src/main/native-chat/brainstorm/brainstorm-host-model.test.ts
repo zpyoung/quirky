@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { StructuredAgentSessionBrainstorms } from './brainstorm-host-model'
@@ -67,6 +67,21 @@ describe('start', () => {
       reason: 'already-active'
     })
     expect(h.sent).toHaveLength(1)
+  })
+
+  it('lets only one of two concurrent starts in a chat through', async () => {
+    const h = await harness()
+
+    const results = await Promise.all([
+      h.model.start(SESSION, { idea: 'first idea', instructions: '' }),
+      h.model.start(SESSION, { idea: 'second idea', instructions: '' })
+    ])
+    await h.model.idle()
+
+    expect(results.filter((each) => each.ok)).toHaveLength(1)
+    expect(results.filter((each) => !each.ok)).toEqual([{ ok: false, reason: 'already-active' }])
+    expect(h.events('brainstorm-start')).toHaveLength(1)
+    expect(await readdir(join(h.workspace, '.quirky', 'brainstorms'))).toHaveLength(1)
   })
 
   it('refuses a chat that has no workspace', async () => {
@@ -224,6 +239,19 @@ describe('postStep', () => {
     expect(await h.model.postStep(SESSION, QUESTIONS)).toEqual({
       ok: false,
       reason: 'no-brainstorm'
+    })
+  })
+
+  it('keeps the chat read-only after a done step, because only an owner hand-off lifts it', async () => {
+    const h = await harness()
+    await h.begin()
+
+    await h.post({ v: 1, kind: 'done', stage: 'hand-off', title: 'Done', message_md: 'All set' })
+
+    expect(h.stateItem().readOnly).toBe(true)
+    expect(await h.model.readOnlyGate(SESSION)).toEqual({
+      scratchDir: h.scratch,
+      sessionFolder: h.folder
     })
   })
 })
@@ -486,6 +514,12 @@ describe('ownerAction confirm-edit', () => {
     })
     expect(h.stepItem(approaches).state).toBe('superseded')
     expect(h.stepItem('0001').state).toBe('answered')
+    expect(h.stateItem().decisions.find((each) => each.id === 'approach')).toMatchObject({
+      status: 'open'
+    })
+    expect(h.stateItem().decisions.find((each) => each.id === 'empty')).toMatchObject({
+      status: 'confirmed'
+    })
     expect(h.stepItem(edit)).toMatchObject({ state: 'answered', answer: { kind: 'edit-card' } })
     expect(h.events('edit-decision')).toMatchObject([
       { stepId: edit, payload: { decision: 'confirm' } }
@@ -497,6 +531,9 @@ describe('ownerAction confirm-edit', () => {
 
     await h.model.ownerAction(SESSION, { kind: 'confirm-edit', stepId: edit, decision: 'cancel' })
     await h.model.idle()
+    expect(h.stateItem().decisions.find((each) => each.id === 'approach')).toMatchObject({
+      status: 'confirmed'
+    })
 
     expect(h.stateItem().decisions.find((each) => each.id === 'columns')).toMatchObject({
       value: 'Visible columns'
@@ -515,6 +552,117 @@ describe('ownerAction confirm-edit', () => {
         decision: 'confirm'
       })
     ).toEqual({ ok: false, reason: 'stale-step' })
+  })
+})
+
+describe('decide on a confirmed decision', () => {
+  async function withConfirmedColumns() {
+    const h = await harness()
+    await h.begin()
+    const questions = await h.post(QUESTIONS)
+    await h.model.ownerAction(SESSION, {
+      kind: 'submit',
+      stepId: questions,
+      answer: QUESTIONS_ANSWER
+    })
+    const columns = h.stateItem().decisions.find((each) => each.id === 'columns')
+    if (!columns) {
+      throw new Error('columns was not settled')
+    }
+    return { h, columns }
+  }
+
+  it('refuses a changed value or status without an owner-confirmed edit card', async () => {
+    const { h, columns } = await withConfirmedColumns()
+
+    expect(await h.model.decide(SESSION, [{ ...columns, value: 'Every field' }])).toEqual({
+      ok: false,
+      reason: 'decision-confirmed',
+      decisionIds: ['columns']
+    })
+    expect(await h.model.decide(SESSION, [{ ...columns, status: 'assumed' }])).toMatchObject({
+      ok: false,
+      reason: 'decision-confirmed'
+    })
+    expect(h.stateItem().decisions.find((each) => each.id === 'columns')).toEqual(columns)
+  })
+
+  it('refuses the whole batch, so a new decision beside a locked one is not recorded either', async () => {
+    const { h, columns } = await withConfirmedColumns()
+    const fresh = { ...columns, id: 'scope', value: 'CSV only', status: 'assumed' as const }
+
+    await h.model.decide(SESSION, [{ ...columns, value: 'Every field' }, fresh])
+
+    expect(h.stateItem().decisions.some((each) => each.id === 'scope')).toBe(false)
+  })
+
+  it('still accepts new decisions, unchanged confirmed ones and changes to assumed or open ones', async () => {
+    const { h, columns } = await withConfirmedColumns()
+    const assumed = { ...columns, id: 'scope', value: 'CSV only', status: 'assumed' as const }
+    const filename = h.stateItem().decisions.find((each) => each.id === 'filename')
+    if (!filename) {
+      throw new Error('filename was not recorded')
+    }
+
+    await h.model.decide(SESSION, [assumed])
+    const result = await h.model.decide(SESSION, [
+      columns,
+      { ...assumed, value: 'CSV and JSON' },
+      { ...filename, value: 'export.csv', status: 'confirmed' }
+    ])
+
+    expect(result).toEqual({ ok: true, count: 3 })
+    expect(h.stateItem().decisions.find((each) => each.id === 'scope')?.value).toBe('CSV and JSON')
+    expect(h.stateItem().decisions.find((each) => each.id === 'filename')).toMatchObject({
+      value: 'export.csv',
+      status: 'confirmed'
+    })
+  })
+
+  it('allows one change after the owner confirmed an edit card for it, then locks it again', async () => {
+    const { h, columns } = await withConfirmedColumns()
+    const edit = await h.post(EDIT_CARD)
+    await h.model.ownerAction(SESSION, { kind: 'confirm-edit', stepId: edit, decision: 'confirm' })
+
+    expect(await h.model.decide(SESSION, [{ ...columns, value: 'Every field, ordered' }])).toEqual({
+      ok: true,
+      count: 1
+    })
+    expect(await h.model.decide(SESSION, [{ ...columns, value: 'Something else' }])).toMatchObject({
+      ok: false,
+      reason: 'decision-confirmed'
+    })
+    expect(h.stateItem().decisions.find((each) => each.id === 'columns')?.value).toBe(
+      'Every field, ordered'
+    )
+  })
+
+  it('does not treat a cancelled edit card as approval', async () => {
+    const { h, columns } = await withConfirmedColumns()
+    const edit = await h.post(EDIT_CARD)
+    await h.model.ownerAction(SESSION, { kind: 'confirm-edit', stepId: edit, decision: 'cancel' })
+
+    expect(await h.model.decide(SESSION, [{ ...columns, value: 'Every field' }])).toMatchObject({
+      ok: false,
+      reason: 'decision-confirmed'
+    })
+  })
+
+  it('drops an edit approval when the owner answers the decision again', async () => {
+    const { h, columns } = await withConfirmedColumns()
+    const edit = await h.post(EDIT_CARD)
+    await h.model.ownerAction(SESSION, { kind: 'confirm-edit', stepId: edit, decision: 'confirm' })
+    const again = await h.post(QUESTIONS)
+    await h.model.ownerAction(SESSION, {
+      kind: 'submit',
+      stepId: again,
+      answer: QUESTIONS_ANSWER
+    })
+
+    expect(await h.model.decide(SESSION, [{ ...columns, value: 'Every field' }])).toMatchObject({
+      ok: false,
+      reason: 'decision-confirmed'
+    })
   })
 })
 

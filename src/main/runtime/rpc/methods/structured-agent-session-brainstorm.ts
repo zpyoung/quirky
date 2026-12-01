@@ -191,7 +191,12 @@ async function ownerAction(
 ): Promise<{ threadId?: string; sessionId?: string }> {
   const host = await requireInstalledStructuredHost(ctx, sessionId)
   host.brainstormAgentLaunch = agentLaunchFor(ctx)
-  const result = await host.brainstorms.ownerAction(sessionId, action)
+  const result =
+    action.kind === 'resume'
+      ? await host.brainstorms.ownerAction(sessionId, action, {
+          instructions: savedInstructions(ctx)
+        })
+      : await host.brainstorms.ownerAction(sessionId, action)
   if (!result.ok) {
     throw refused(result.reason)
   }
@@ -257,6 +262,14 @@ export const STRUCTURED_AGENT_SESSION_BRAINSTORM_METHODS = [
       }
       const result = await host.brainstorms.decide(sessionId, decisions.data)
       if (!result.ok) {
+        if (result.reason === 'decision-confirmed') {
+          const ids = result.decisionIds.join(', ')
+          throw new BrainstormMethodError(
+            'invalid-step',
+            `Decisions already confirmed by the owner: ${ids}. Post an edit-card step and wait for the owner to confirm it before changing them.`,
+            { error: `confirmed decision: ${ids}`, field: 'decisions' }
+          )
+        }
         throw refused(result.reason)
       }
       return { count: result.count }
