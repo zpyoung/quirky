@@ -1,0 +1,163 @@
+import { z } from 'zod'
+import type { WorkspaceKey } from '../folder-workspace-types'
+import { isWorkspaceKey } from '../workspace-scope'
+import { openEnum } from '../zod-salvage'
+import type {
+  ActivityEntry,
+  ClosePreview,
+  Member,
+  Todo,
+  TrackerRef,
+  Workstream,
+  WorkstreamRollup,
+  WorkstreamSummary
+} from './workstream-types'
+
+export const MAX_WORKSTREAM_ACTIVITY = 500
+export const MIN_WORKER_CAP = 1
+export const MAX_WORKER_CAP = 16
+export const DEFAULT_WORKER_CAP = 4
+
+const workspaceKeySchema = z.custom<WorkspaceKey>(
+  (value) => typeof value === 'string' && isWorkspaceKey(value),
+  { message: 'invalid workspace key' }
+)
+
+const isoTimestampSchema = z.string()
+
+export const WORKSTREAM_ACTOR_VALUES = ['user', 'orchestrator'] as const
+export const TODO_STATE_VALUES = ['open', 'in-progress', 'done'] as const
+export const ORCHESTRATOR_STATE_VALUES = ['starting', 'running', 'restarting', 'stopped'] as const
+export const ACTIVITY_KIND_VALUES = [
+  'worktree-created',
+  'worker-started',
+  'worker-done',
+  'todo-changed',
+  'pr-opened',
+  'worktree-removed',
+  'member-attached',
+  'member-detached',
+  'orchestrator-restarted',
+  'escalated',
+  'escalation-settled',
+  'milestone',
+  'closed',
+  'reopened'
+] as const
+export const WORKSTREAM_DOC_VALUES = ['brief', 'plan', 'log'] as const
+
+const actorSchema = openEnum(WORKSTREAM_ACTOR_VALUES, 'orchestrator')
+const todoStateSchema = openEnum(TODO_STATE_VALUES, 'open')
+const orchestratorStateSchema = openEnum(ORCHESTRATOR_STATE_VALUES, 'stopped')
+const activityKindSchema = openEnum(ACTIVITY_KIND_VALUES, 'milestone')
+
+/** Integer 1..16; an absent value takes the default so older records keep loading. */
+export const workerCapSchema = z.number().int().min(MIN_WORKER_CAP).max(MAX_WORKER_CAP)
+
+// loose objects keep fields a newer build wrote when an older build rewrites the record
+export const trackerRefSchema: z.ZodType<TrackerRef, unknown> = z.looseObject({
+  provider: openEnum(['jira', 'linear', 'github', 'gitlab'], 'github'),
+  key: z.string(),
+  url: z.string(),
+  title: z.string()
+})
+
+export const memberSchema: z.ZodType<Member, unknown> = z.looseObject({
+  hostId: z.string(),
+  workspaceKey: workspaceKeySchema,
+  ownership: openEnum(['owned', 'attached'], 'attached'),
+  repoIdentity: z.string().nullable(),
+  branch: z.string().nullable(),
+  addedAt: isoTimestampSchema,
+  addedBy: actorSchema
+})
+
+export const todoSchema: z.ZodType<Todo, unknown> = z.looseObject({
+  id: z.string(),
+  text: z.string(),
+  state: todoStateSchema,
+  ownerSessionId: z.string().nullable(),
+  createdBy: actorSchema,
+  createdAt: isoTimestampSchema,
+  updatedAt: isoTimestampSchema
+})
+
+export const activityEntrySchema: z.ZodType<ActivityEntry, unknown> = z.looseObject({
+  at: isoTimestampSchema,
+  kind: activityKindSchema,
+  summary: z.string(),
+  subject: z.string().nullable()
+})
+
+const homeSchema = z.looseObject({
+  hostId: z.string(),
+  workspaceKey: workspaceKeySchema,
+  folderPath: z.string()
+})
+
+export const workstreamSchema: z.ZodType<Workstream, unknown> = z.looseObject({
+  id: z.string(),
+  schemaVersion: z.literal(1),
+  name: z.string(),
+  slug: z.string(),
+  ownerHostId: z.string(),
+  createdAt: isoTimestampSchema,
+  updatedAt: isoTimestampSchema,
+  archivedAt: isoTimestampSchema.nullable(),
+  tracker: trackerRefSchema.nullable(),
+  branchBase: z.string(),
+  settings: z.looseObject({
+    workerCap: workerCapSchema.default(DEFAULT_WORKER_CAP),
+    defaultWorkerAgent: z.string().nullable()
+  }),
+  home: homeSchema,
+  orchestrator: z.looseObject({
+    agent: z.string(),
+    model: z.string().nullable(),
+    agentSessionId: z.string().nullable(),
+    providerSessionId: z.string().nullable(),
+    state: orchestratorStateSchema,
+    restarts: z.array(isoTimestampSchema)
+  }),
+  runId: z.string(),
+  members: z.array(memberSchema),
+  todos: z.array(todoSchema),
+  activity: z.array(activityEntrySchema).max(MAX_WORKSTREAM_ACTIVITY)
+})
+
+const countSchema = z.number().int().min(0)
+
+export const workstreamRollupSchema: z.ZodType<WorkstreamRollup, unknown> = z.object({
+  needsYou: countSchema,
+  working: countSchema,
+  done: countSchema
+})
+
+export const workstreamSummarySchema: z.ZodType<WorkstreamSummary, unknown> = z.object({
+  id: z.string(),
+  name: z.string(),
+  tracker: trackerRefSchema.nullable(),
+  archivedAt: isoTimestampSchema.nullable(),
+  rollup: workstreamRollupSchema,
+  liveWorkerCount: countSchema,
+  home: homeSchema,
+  orchestrator: z.object({
+    agentSessionId: z.string().nullable(),
+    state: orchestratorStateSchema
+  })
+})
+
+const evidenceCountSchema = z.union([countSchema, z.literal('unknown')])
+
+export const closePreviewSchema: z.ZodType<ClosePreview, unknown> = z.object({
+  members: z.array(
+    z.object({
+      member: memberSchema,
+      exists: z.boolean(),
+      dirtyFileCount: evidenceCountSchema,
+      unpushedCommitCount: evidenceCountSchema,
+      review: openEnum(['none', 'open', 'draft', 'merged', 'closed', 'unknown'], 'unknown'),
+      preselectRemove: z.boolean()
+    })
+  )
+})

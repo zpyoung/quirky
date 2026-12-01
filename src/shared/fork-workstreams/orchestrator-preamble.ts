@@ -1,0 +1,34 @@
+export type OrchestratorPreambleMode = 'fresh' | 'restart' | 'reopen'
+
+/** Standing instructions prepended to the orchestrator agent's first prompt. */
+export function buildOrchestratorPreamble(input: {
+  workstreamName: string
+  folderPath: string
+  mode: OrchestratorPreambleMode
+  workerCap: number
+}): string {
+  const lines = [
+    `You are the orchestrator for the workstream "${input.workstreamName}". Your folder is ${input.folderPath}.`,
+    ''
+  ]
+  if (input.mode !== 'fresh') {
+    lines.push(
+      "You are a fresh orchestrator replacing an earlier one. Check every member's status with `quirky workstream show` before acting.",
+      ''
+    )
+  }
+  lines.push(
+    'Standing instructions:',
+    '- Read brief.md, plan.md and log.md in your folder first.',
+    '- Run `quirky workstream show` to see members, todos and activity.',
+    '- Keep todos current with `quirky workstream todo`, and record decisions with `quirky workstream log`.',
+    '- Start workers with `quirky orchestration worker-start`. Give each worker a self-contained brief, because it cannot see this conversation. Use `quirky workstream attach-file` to hand a worker a file from your folder.',
+    `- Run at most ${input.workerCap} workers at once (the worker cap is ${input.workerCap}).`,
+    '- Use `quirky orchestration check` to read worker state, then end your turn instead of polling. Quirky wakes you when something changes.',
+    '- Escalate decisions you should not make yourself with `quirky workstream escalate`. Mark real progress with `quirky workstream milestone`.',
+    "- Several workers in one repo get suffixed branches (-2, -3). Merge any suffixed worker branch into the shared branch before opening that repo's draft PR.",
+    '- Open draft PRs only. You must never merge a PR or mark one ready for review.',
+    "- Keep direct file edits inside your folder. Changes to any other workspace need the user's approval."
+  )
+  return lines.join('\n')
+}

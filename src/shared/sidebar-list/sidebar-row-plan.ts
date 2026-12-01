@@ -20,6 +20,7 @@ import {
   type WorktreeOccurrenceSection
 } from '../worktree-occurrence-plan'
 import { getWorktreeHostIdentity } from '../worktree/host-qualified-identity'
+import { folderWorkspaceKey, worktreeWorkspaceKey } from '../workspace-scope'
 import type { OrderedGroupEntry, WorktreeGroupEntry } from './worktree-group-entry'
 import type { ProjectSectionModel } from '../project-section-grouping'
 import {
@@ -78,10 +79,31 @@ export type SidebarRowPlanInputs = {
   defaultHostId: ExecutionHostId
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
   filterRepoIds: readonly string[]
+  /** Workspace keys (`worktree:`/`folder:`) hidden from every section, as if absent from the inputs. */
+  divertedWorkspaceKeys?: ReadonlySet<string>
+}
+
+function omitDivertedWorkspaces(inputs: SidebarRowPlanInputs): SidebarRowPlanInputs {
+  const diverted = inputs.divertedWorkspaceKeys
+  if (!diverted || diverted.size === 0) {
+    return inputs
+  }
+  const keepWorktree = (worktree: Worktree): boolean =>
+    !diverted.has(worktreeWorkspaceKey(worktree.id))
+  return {
+    ...inputs,
+    worktrees: inputs.worktrees.filter(keepWorktree),
+    // lineage reads worktreeMap too, so a diverted worktree must leave it as well
+    worktreeMap: new Map([...inputs.worktreeMap].filter(([, worktree]) => keepWorktree(worktree))),
+    folderWorkspaces: inputs.folderWorkspaces.filter(
+      (folder) => !diverted.has(folderWorkspaceKey(folder.id))
+    )
+  }
 }
 
 /** Plans the sidebar's sections once; `render` emits rows for a collapse state. */
-export function planSidebarRows(inputs: SidebarRowPlanInputs) {
+export function planSidebarRows(rawInputs: SidebarRowPlanInputs) {
+  const inputs = omitDivertedWorkspaces(rawInputs)
   const {
     groupBy,
     worktrees,
