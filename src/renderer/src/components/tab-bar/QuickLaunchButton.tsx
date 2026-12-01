@@ -18,7 +18,11 @@ import type { TuiAgent } from '../../../../shared/tui-agent'
 import type { LaunchSource } from '../../../../shared/agent-kind'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
-import type { NewTabAgentMenuRow } from '@/lib/new-tab-agent-menu-rows'
+import { newBrainstormMenuRows, type NewTabAgentMenuRow } from '@/lib/new-tab-agent-menu-rows'
+import { structuredAgentSessionTargetForHost } from '@/runtime/structured-agent-session-owner'
+import { useStructuredAgentSessionHostCapability } from '@/runtime/structured-agent-session-host-capability'
+import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from '../../../../shared/agent-session-brainstorm/brainstorm-capability'
+import { markBrainstormPending } from '../chat/brainstorm/brainstorm-pending-launches'
 import { useNewTabAgentMenuRows, type NewTabAgentMenuModel } from './use-new-tab-agent-menu-rows'
 import { useAgentDetectionTargetForWorktree } from '@/hooks/useAgentDetectionTarget'
 import { chatUnavailableLabel, rowTitle, rowLabel, rowId } from './tab-agent-row-presentation'
@@ -130,6 +134,17 @@ export function useTabAgentMenuLaunch({
           }
         })
       }
+      if (row.kind === 'chat' && row.brainstorm) {
+        // the chat takes its first send as the idea; a host-published chat is known only by session
+        if (result.surface.kind === 'local-chat') {
+          markBrainstormPending(result.surface.tabId)
+        }
+        void result.structuredSettlement?.then((settlement) => {
+          if (settlement.kind === 'structured' || settlement.kind === 'visibility-unknown') {
+            markBrainstormPending(settlement.sessionId)
+          }
+        })
+      }
       if (result.surface.kind === 'local-chat') {
         onFocusChat?.(result.surface.tabId)
         return
@@ -162,17 +177,79 @@ function QuickLaunchAgentMenuItemsInner(props: QuickLaunchAgentMenuItemsProps): 
   const detectionTarget = useAgentDetectionTargetForWorktree(props.worktreeId)
   const model = useNewTabAgentMenuRows(props.worktreeId, true, detectionTarget)
   const runLaunch = useTabAgentMenuLaunch(props)
-  return <ProjectedAgentMenuItems {...props} model={model} runLaunch={runLaunch} />
+  return (
+    <ProjectedAgentMenuItems
+      {...props}
+      model={model}
+      runLaunch={runLaunch}
+      brainstorm={props.prompt === undefined}
+    />
+  )
+}
+
+/** A New brainstorm row for each agent that can open a chat, once the chat's host serves brainstorms. */
+function NewBrainstormMenuItems({
+  rows,
+  disabled,
+  runLaunch
+}: {
+  rows: readonly NewTabAgentMenuRow[]
+  disabled: boolean
+  runLaunch: (row: NewTabAgentMenuRow) => void
+}): React.JSX.Element | null {
+  const target = structuredAgentSessionTargetForHost(rows[0]?.executionHostId)
+  const served = useStructuredAgentSessionHostCapability(
+    target ?? { kind: 'local' },
+    AGENT_SESSION_BRAINSTORM_CAPABILITY
+  )
+  if (!served || target === null || rows.length === 0) {
+    return null
+  }
+  return (
+    <>
+      <DropdownMenuSeparator />
+      {rows.map((row) => {
+        const label = getCatalogEntry(row.agent)?.label ?? row.agent
+        return (
+          <DropdownMenuItem
+            key={`brainstorm:${row.agent}`}
+            variant="launch"
+            disabled={disabled}
+            onSelect={() => runLaunch(row)}
+            title={translate(
+              'components.tab-bar.quickLaunch.newBrainstormTitle',
+              'Turn an idea into a signed-off spec with {{agent}}',
+              { agent: label }
+            )}
+          >
+            <AgentIcon agent={row.agent} size={14} />
+            <span className="flex-1">
+              {translate(
+                'components.tab-bar.quickLaunch.newBrainstorm',
+                'New brainstorm · {{agent}}',
+                {
+                  agent: label
+                }
+              )}
+            </span>
+          </DropdownMenuItem>
+        )
+      })}
+    </>
+  )
 }
 
 export function ProjectedAgentMenuItems({
   disabled = false,
   model,
-  runLaunch
+  runLaunch,
+  brainstorm = true
 }: {
   disabled?: boolean
   model: NewTabAgentMenuModel
   runLaunch: (row: NewTabAgentMenuRow) => void
+  /** Offers a New brainstorm row per chat agent; a menu that sends a prompt does not. */
+  brainstorm?: boolean
 }): React.JSX.Element {
   const defaultAgent = useAppStore((s) => s.settings?.defaultTuiAgent)
   const openSettingsPage = useAppStore((s) => s.openSettingsPage)
@@ -284,6 +361,15 @@ export function ProjectedAgentMenuItems({
           </React.Fragment>
         )
       })}
+      {brainstorm ? (
+        <NewBrainstormMenuItems
+          rows={newBrainstormMenuRows(
+            rows.filter((row) => row.kind === 'chat' && detectedIds?.includes(row.agent))
+          )}
+          disabled={disabled}
+          runLaunch={runLaunch}
+        />
+      ) : null}
       <AgentSettingsMenuItem onSelect={openAgentSettings} />
     </>
   )

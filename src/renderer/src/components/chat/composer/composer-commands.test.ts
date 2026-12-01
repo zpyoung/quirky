@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { composerCommandsFor } from './composer-commands'
+import { brainstormIdeaFrom, composerCommandsFor } from './composer-commands'
 import { slashSuggestions } from './SuggestionList'
 
 describe('composerCommandsFor', () => {
@@ -42,5 +42,28 @@ describe('slashSuggestions', () => {
     expect(slashSuggestions(commands, 'plan', new Set(['plan'])).map((row) => row.source)).toEqual([
       'local'
     ])
+  })
+})
+
+describe('/brainstorm', () => {
+  it('is a host row that fills its text in, and only where the host serves brainstorms', () => {
+    const without = composerCommandsFor({ conversationCommands: ['clear'] })
+    expect(without.some((command) => command.name === 'brainstorm')).toBe(false)
+    const commands = composerCommandsFor({ conversationCommands: ['clear'], brainstorm: true })
+    const rows = slashSuggestions(commands, 'brain', new Set())
+    expect(rows.map((row) => [row.label, row.source, row.tag])).toEqual([
+      ['/brainstorm <idea>', 'host', 'fills in']
+    ])
+    expect(commands.find((command) => command.name === 'brainstorm')?.insertText).toBe(
+      '/brainstorm '
+    )
+  })
+
+  it('takes the idea after the command, or the first message of a new brainstorm chat', () => {
+    expect(brainstormIdeaFrom('/brainstorm CSV export ', false)).toBe('CSV export')
+    expect(brainstormIdeaFrom('/brainstorm ', false)).toBeNull()
+    expect(brainstormIdeaFrom('why not Parquet?', false)).toBeNull()
+    expect(brainstormIdeaFrom('CSV export', true)).toBe('CSV export')
+    expect(brainstormIdeaFrom('/brainstorm CSV export', true)).toBe('CSV export')
   })
 })

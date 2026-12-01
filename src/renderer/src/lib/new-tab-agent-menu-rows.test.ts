@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { TuiAgent } from '../../../shared/tui-agent'
-import { buildNewTabAgentMenuRows } from './new-tab-agent-menu-rows'
+import { buildNewTabAgentMenuRows, newBrainstormMenuRows } from './new-tab-agent-menu-rows'
 const disabledTuiAgents: TuiAgent[] = ['pi']
 const input = {
   settings: { experimentalNativeChat: true, disabledTuiAgents },
@@ -55,4 +55,9 @@ it('hides a chat agent the owner switched off', () => {
       chatAgents: ['opencode']
     })
   ).toEqual([{ kind: 'cli', agent: 'opencode' }])
+})
+
+it('offers a New brainstorm row for each chat agent and none for the rest', () => {
+  const rows = buildNewTabAgentMenuRows(input)
+  expect(newBrainstormMenuRows(rows)).toEqual([{ kind: 'chat', agent: 'claude', brainstorm: true }])
 })

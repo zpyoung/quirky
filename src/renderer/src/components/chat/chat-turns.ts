@@ -30,6 +30,7 @@ export type ChatBlock =
   | { type: 'changes'; item: RenderItemOf<'turn-changes'> }
   | { type: 'plan'; item: RenderItemOf<'plan'> }
   | { type: 'visual'; item: RenderItemOf<'visual'> }
+  | { type: 'brainstorm-step'; item: RenderItemOf<'brainstorm-step'> }
   | { type: 'agents'; agentIds: string[] }
   | { type: 'mode'; item: RenderItemOf<'mode'> }
   | { type: 'fork'; item: RenderItemOf<'fork'> }
@@ -123,7 +124,8 @@ function textOf(blocks: readonly NativeChatBlock[]): string {
  * The journal as turns. A user message opens a turn, and rows before the first one go in a turn
  * with no user. Everything else lands in the open turn in journal order, with one block per
  * identity: tool calls by `callId`, test results by `callId`, plans by version, visuals by view,
- * and changes by turn, each holding its newest revision where it first appeared. Rows a subagent
+ * brainstorm steps by step, and changes by turn, each holding its newest revision where it first
+ * appeared. Rows a subagent
  * produced stay out except the roster blocks that name subagents, which gather into one
  * `agents` block per turn; background tasks have their own panel.
  */
@@ -243,6 +245,15 @@ export function projectChatTurns(
     if (isKind(item, 'approval') || isKind(item, 'question')) {
       if (!hiddenApprovals.has(item.itemId)) {
         current(item).turn.blocks.push({ type: 'ask', item })
+      }
+      continue
+    }
+    if (isKind(item, 'brainstorm-step')) {
+      const identity = `brainstorm-step:${item.body.brainstormId}:${item.body.stepId}`
+      if (!revise(identity, noCounter, item)) {
+        const block = { type: 'brainstorm-step' as const, item }
+        current(item).turn.blocks.push(block)
+        track('brainstorm-step', identity, item, block)
       }
       continue
     }

@@ -299,6 +299,17 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
       editor.current?.insertPill({ kind: 'command', name: item.name })
       return
     }
+    if (item.source === 'host' && item.command.insertText !== undefined) {
+      if (trigger) {
+        const value = editor.current?.getValue() ?? text
+        replaceText(
+          value.slice(0, trigger.from) + item.command.insertText + value.slice(trigger.to)
+        )
+        setTrigger(null)
+      }
+      editor.current?.focus()
+      return
+    }
     dropTrigger()
     if (item.source === 'host') {
       onRunCommand?.(item.command)

@@ -1,7 +1,13 @@
 // @vitest-environment happy-dom
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { FRAME_CSP, WRAPPER_CSP, frameDocument, wrapperDocument } from './html-frame-document'
+import {
+  FRAME_CSP,
+  WRAPPER_CSP,
+  frameDocument,
+  readPointMessage,
+  wrapperDocument
+} from './html-frame-document'
 import { HtmlFrame } from './HtmlFrame'
 
 afterEach(cleanup)
@@ -33,6 +39,23 @@ describe('frame documents', () => {
 
   it('gives a non-interactive agent frame no permissions', () => {
     expect(wrapperDocument('x', false)).toContain('sandbox=""')
+  })
+})
+
+describe('pointing frames', () => {
+  it('adds the click layer to the wrapper only when pointing', () => {
+    expect(wrapperDocument('x', true, true)).toContain('id="point"')
+    expect(wrapperDocument('x', true)).not.toContain('id="point"')
+  })
+
+  it('reads a click as whole percentages and refuses anything else', () => {
+    expect(readPointMessage({ type: 'quirky-point', xPct: 30, yPct: 40 })).toEqual({
+      xPct: 30,
+      yPct: 40
+    })
+    expect(readPointMessage({ type: 'quirky-point', xPct: 130, yPct: 40 })).toBeNull()
+    expect(readPointMessage({ type: 'quirky-point', xPct: 1.5, yPct: 40 })).toBeNull()
+    expect(readPointMessage({ type: 'quirky-navigated' })).toBeNull()
   })
 })
 
