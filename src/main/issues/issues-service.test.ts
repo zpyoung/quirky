@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { IssuesError } from '../../shared/issues/issues-error'
 import type { IssueActor } from '../../shared/issues/issue-types'
 import type { LedgerCatalog } from '../ledger/ledger-owner-resolution'
@@ -342,6 +342,35 @@ describe('triage', () => {
   })
 })
 
+describe('undo and changedByAgents edge cases', () => {
+  it('refuses to undo when later changes cycled back to the same status', async () => {
+    const { service } = setup()
+    const issue = await file(service, 'Todo item', HUMAN, { status: 'todo' })
+    await service.update({ id: issue.id, status: 'done' }, agentActor())
+    await service.update({ id: issue.id, status: 'in_progress' }, HUMAN)
+    await service.update({ id: issue.id, status: 'done' }, HUMAN)
+    const { activity } = await service.get({ id: issue.id })
+    const agentClose = activity.find((row) => row.type === 'status' && row.to?.status === 'done')
+    const error = await rejection(service.undo({ activityId: agentClose?.id ?? '' }, HUMAN))
+    expect(error.code).toBe('conflict')
+  })
+
+  it('keeps an older agent change visible when newer human changes exceed the row limit', async () => {
+    const { service } = setup()
+    const agentIssue = await file(service, 'Agent closes this', HUMAN, { status: 'todo' })
+    await service.update({ id: agentIssue.id, status: 'done' }, agentActor())
+    const humanIssue = await file(service, 'Human churns this', HUMAN, { status: 'todo' })
+    for (let i = 0; i < 51; i++) {
+      await service.update(
+        { id: humanIssue.id, status: i % 2 === 0 ? 'in_progress' : 'todo' },
+        HUMAN
+      )
+    }
+    const { changedByAgents } = await service.triage({ target: QUIRKY_TARGET })
+    expect(changedByAgents.map((item) => item.issue.id)).toEqual([agentIssue.id])
+  })
+})
+
 describe('prefixes and project keys', () => {
   it('keeps prefixes unique, rejects taken and reserved ones, and keeps old ids resolving after a rename', async () => {
     const { service } = setup()
@@ -389,6 +418,54 @@ describe('prefixes and project keys', () => {
     expect(list.issues.map((item) => item.id)).toEqual([issue.id])
     const viaOldKey = await service.list({ target: { project: QUIRKY_KEY } })
     expect(viaOldKey.issues).toHaveLength(1)
+  })
+
+  it('keeps labels and views created before any issue after identity succession', async () => {
+    const { service, setCatalog } = setup()
+    await service.setLabel({ target: QUIRKY_TARGET, name: 'early', color: 'red' })
+    await service.saveView({
+      target: QUIRKY_TARGET,
+      name: 'Early view',
+      filter: {}
+    })
+    const next = fixtureCatalog()
+    next.projects = [
+      fixtureProject('p-quirky-v2', 'quirky', ['repo-quirky']),
+      ...next.projects.slice(1)
+    ]
+    next.worktrees = [
+      fixtureWorktree('repo-quirky::/work/quirky', 'repo-quirky', 'p-quirky-v2'),
+      ...next.worktrees.slice(1)
+    ]
+    setCatalog(next)
+    expect((await service.listLabels({ target: QUIRKY_TARGET })).map((l) => l.name)).toEqual([
+      'early'
+    ])
+    expect((await service.listViews({ target: QUIRKY_TARGET })).map((v) => v.name)).toEqual([
+      'Early view'
+    ])
+  })
+
+  it('retries identity sync after a transient write failure', async () => {
+    const { service, store, setCatalog } = setup()
+    const issue = await file(service, 'Survives identity change')
+    const next = fixtureCatalog()
+    next.projects = [
+      fixtureProject('p-quirky-v2', 'quirky', ['repo-quirky']),
+      ...next.projects.slice(1)
+    ]
+    next.worktrees = [
+      fixtureWorktree('repo-quirky::/work/quirky', 'repo-quirky', 'p-quirky-v2'),
+      ...next.worktrees.slice(1)
+    ]
+    setCatalog(next)
+    vi.spyOn(store, 'write').mockImplementationOnce(() => {
+      throw new Error('disk busy')
+    })
+    await expect(service.list({ target: QUIRKY_TARGET })).rejects.toThrow('disk busy')
+    const list = await service.list({ target: QUIRKY_TARGET })
+    expect(list.projectKeys).toEqual(['project:p-quirky-v2'])
+    expect(list.issues.map((item) => item.id)).toEqual([issue.id])
   })
 
   it('expands a group target to every project inside it', async () => {

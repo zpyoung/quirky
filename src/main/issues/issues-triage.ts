@@ -102,7 +102,7 @@ export function changedByAgents(
        ORDER BY a.rowid DESC`
     )
     .all(keyList)
-  const picked: { row: (typeof rows)[number]; subjectUid: string }[] = []
+  const picked: IssueActivity[] = []
   for (const row of rows) {
     if (picked.length >= CHANGED_BY_AGENTS_LIMIT) {
       break
@@ -110,10 +110,13 @@ export function changedByAgents(
     if (undone.has(readText(row, 'id'))) {
       continue
     }
-    picked.push({ row, subjectUid: readText(row, 'subject_uid') })
+    const activity = activityFromRow(row, '')
+    if (activity.actor.kind !== 'human' && isTriageRelevantChange(activity)) {
+      picked.push(activity)
+    }
   }
   const issues = new Map<string, IssueRecord>()
-  const uids = [...new Set(picked.map((entry) => entry.subjectUid))]
+  const uids = [...new Set(picked.map((activity) => activity.subjectUid))]
   const issueRows = db
     .prepare(`SELECT ${ISSUE_COLUMNS} FROM issues WHERE uid IN (SELECT value FROM json_each(?))`)
     .all(JSON.stringify(uids))
@@ -121,14 +124,10 @@ export function changedByAgents(
     issues.set(issue.uid, issue)
   }
   const result: IssueTriageResult['changedByAgents'] = []
-  for (const { row, subjectUid } of picked) {
-    const issue = issues.get(subjectUid)
-    if (!issue) {
-      continue
-    }
-    const activity = activityFromRow(row, issue.id)
-    if (activity.actor.kind !== 'human' && isTriageRelevantChange(activity)) {
-      result.push({ activity, issue })
+  for (const activity of picked) {
+    const issue = issues.get(activity.subjectUid)
+    if (issue) {
+      result.push({ activity: { ...activity, subjectId: issue.id }, issue })
     }
   }
   return result

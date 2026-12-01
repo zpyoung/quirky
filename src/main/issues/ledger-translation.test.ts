@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { IssueRecord } from '../../shared/issues/issue-types'
 import { LedgerError, type LedgerRequest } from '../../shared/ledger'
 import { IssueStore } from './issue-store'
 import { fixtureCatalog, HUMAN, QUIRKY_KEY, QUIRKY_TARGET, UNKNOWN_AGENT } from './issues-fixtures'
@@ -129,6 +130,51 @@ describe('translateLedgerRequest', () => {
     expect(await ids({ state: 'resolved' })).toEqual([done.issue.id])
     expect(await ids({ state: 'archived' })).toEqual([canceled.issue.id])
     expect(await ids({ type: 'proposal' })).toEqual([canceled.issue.id])
+  })
+
+  it('keeps decisions in open lists and out of resolved ones, matching their entry state', async () => {
+    const { run, service } = setup()
+    await run({
+      operation: 'file',
+      type: 'decision',
+      target: TARGET,
+      content: { title: 'Use SQLite', context: 'c', decision: 'd', consequences: 'q' }
+    })
+    await service.create({ target: QUIRKY_TARGET, kind: 'bug', title: 'Open bug here' }, HUMAN)
+    const ids = async (state: 'open' | 'resolved') =>
+      (await run({ operation: 'list', target: TARGET, filters: { state } })).entries?.map(
+        (entry) => entry.id
+      )
+    expect(await ids('open')).toEqual(['QRK-1', 'QRK-D1'])
+    expect(await ids('resolved')).toEqual([])
+  })
+
+  it('rejects a bulk state change with no partial commits when one selection is stale', async () => {
+    const { run, service } = setup()
+    const created: IssueRecord[] = []
+    for (const title of ['First bulk item', 'Second bulk item']) {
+      const result = await service.create({ target: QUIRKY_TARGET, kind: 'task', title }, HUMAN)
+      if (result.kind !== 'created') {
+        throw new Error('expected created')
+      }
+      created.push(result.issue)
+    }
+    const [first, second] = created
+    await service.update({ id: second.id, title: 'Second bulk item edited' }, HUMAN)
+    const error = await rejection(
+      run({
+        operation: 'bulk-state',
+        target: TARGET,
+        state: 'resolved',
+        confirmed: true,
+        selections: [
+          { id: first.id, revision: first.revision },
+          { id: second.id, revision: second.revision }
+        ]
+      })
+    )
+    expect(error).toMatchObject({ code: 'conflict' })
+    expect((await service.get({ id: first.id })).issue.status).toBe('backlog')
   })
 
   it('reviews triage items as unreviewed candidates and moves state through the old vocabulary', async () => {

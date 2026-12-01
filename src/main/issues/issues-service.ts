@@ -147,6 +147,28 @@ export class IssuesService {
     })
   }
 
+  /** Applies every update in one transaction; any failure, such as a stale revision, rolls all back. */
+  async updateMany(inputs: IssueUpdateInput[], actor: IssueActor): Promise<IssueRecord[]> {
+    if (inputs.length === 0) {
+      return []
+    }
+    const keysByInput: (string[] | null)[] = []
+    for (const input of inputs) {
+      keysByInput.push(await this.optionalKeys(input.target))
+    }
+    this.readDb()
+    return this.commit((scope) =>
+      inputs.map((input, index) => {
+        const issue = requireIssue(
+          scope.db,
+          findSubjectUid(scope.db, input.id, keysByInput[index], 'issue')
+        )
+        updateIssue(scope, issue, input, actor)
+        return requireIssue(scope.db, issue.uid)
+      })
+    ).value
+  }
+
   async comment(input: IssueCommentInput, actor: IssueActor): Promise<IssueMutationResult> {
     return this.mutateIssue(input.id, input.target, (scope, issue) => {
       addComment(scope, issue, input.body, actor)
@@ -248,9 +270,11 @@ export class IssuesService {
   }
 
   async setLabel(input: IssueLabelSetInput): Promise<IssueLabel> {
-    const key = await this.resolveProjectKey(input.target)
-    this.readDb()
-    return this.commit((scope) => setLabelColor(scope, key, input.name, input.color)).value
+    const { key, identity } = await this.writableProject(input.target)
+    return this.commit((scope) => {
+      ensureProject(scope, key, identity)
+      return setLabelColor(scope, key, input.name, input.color)
+    }).value
   }
 
   async listViews(q: { target: IssueTarget }): Promise<IssueSavedView[]> {
@@ -259,11 +283,15 @@ export class IssuesService {
   }
 
   async saveView(input: IssueViewSaveInput): Promise<IssueSavedView> {
-    const key = await this.resolveProjectKey(input.target)
-    this.readDb()
-    return this.commit((scope) =>
-      upsertSavedView(scope, key, { id: input.id, name: input.name, filter: input.filter })
-    ).value
+    const { key, identity } = await this.writableProject(input.target)
+    return this.commit((scope) => {
+      ensureProject(scope, key, identity)
+      return upsertSavedView(scope, key, {
+        id: input.id,
+        name: input.name,
+        filter: input.filter
+      })
+    }).value
   }
 
   async deleteView(input: { id: string }): Promise<void> {
@@ -366,8 +394,8 @@ export class IssuesService {
     const db = this.readDb()
     const fingerprint = JSON.stringify(catalog.projects.map((p) => [p.id, p.sourceRepoIds]))
     if (fingerprint !== this.identityFingerprint && !this.options.db.isReadOnly()) {
-      this.identityFingerprint = fingerprint
       syncProjectIdentities(db, catalog, (work) => this.commit(work).value)
+      this.identityFingerprint = fingerprint
     }
     return catalog
   }

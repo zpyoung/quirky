@@ -8,6 +8,7 @@ import {
   type LedgerTarget
 } from '../../shared/ledger'
 import type { IssueActor, IssueRecord, IssueStatus } from '../../shared/issues/issue-types'
+import type { IssueUpdateInput } from '../../shared/rpc-contract/issues-params'
 import type { IssueTarget } from './issue-project-resolution'
 import {
   decisionToLedgerEntry,
@@ -137,8 +138,12 @@ export async function listEntries(
         .map(issueToLedgerEntry)
     )
   }
-  if ((!filters?.type || filters.type === 'decision') && !filters?.state) {
-    entries.push(...(await service.listDecisions({ target })).map(decisionToLedgerEntry))
+  if (!filters?.type || filters.type === 'decision') {
+    entries.push(
+      ...(await service.listDecisions({ target }))
+        .map(decisionToLedgerEntry)
+        .filter((entry) => !filters?.state || entry.state === filters.state)
+    )
   }
   return respond(target, { entries })
 }
@@ -216,6 +221,78 @@ export async function editEntry(
   return issueToLedgerEntry(updated.issue)
 }
 
+/** What one bulk selection resolves to; `update` is null when the issue is already in the wanted state. */
+export type PlannedEntryChange = { issue: IssueRecord; update: IssueUpdateInput | null }
+
+export async function planStateChange(
+  service: IssuesService,
+  target: IssueTarget,
+  selection: { id: string; revision?: number },
+  state: LedgerState
+): Promise<PlannedEntryChange> {
+  const issue = await findIssueOrNull(service, selection.id, target)
+  if (!issue) {
+    throw new LedgerError('unsupported', UNSUPPORTED_MESSAGE)
+  }
+  const wanted = ledgerStateToIssueStatuses(state)
+  if (wanted.includes(issue.status) && (state !== 'open' || issue.status !== 'triage')) {
+    return { issue, update: null }
+  }
+  const next = STATE_TO_STATUS[state]
+  return {
+    issue,
+    update: {
+      id: issue.id,
+      target,
+      ifRevision: selection.revision,
+      status: next.status,
+      ...(next.cancelReason ? { cancelReason: next.cancelReason } : {})
+    }
+  }
+}
+
+export async function planApprove(
+  service: IssuesService,
+  target: IssueTarget,
+  selection: { id: string; revision: number }
+): Promise<PlannedEntryChange> {
+  const issue = await findIssueOrNull(service, selection.id, target)
+  if (!issue) {
+    throw new LedgerError('conflict', 'Bulk selection is stale', { id: selection.id })
+  }
+  if (issue.status !== 'triage') {
+    return { issue, update: null }
+  }
+  return {
+    issue,
+    update: { id: issue.id, target, ifRevision: selection.revision, status: 'backlog' }
+  }
+}
+
+/**
+ * Commits every planned change in one transaction, so a stale selection rejects the whole batch.
+ * Entries come back in plan order; a repeated id is applied once.
+ */
+export async function applyPlannedChanges(
+  service: IssuesService,
+  actor: IssueActor,
+  planned: PlannedEntryChange[]
+): Promise<LedgerEntry[]> {
+  const seen = new Set<string>()
+  const updates: IssueUpdateInput[] = []
+  for (const { issue, update } of planned) {
+    if (update && !seen.has(issue.uid)) {
+      seen.add(issue.uid)
+      updates.push(update)
+    }
+  }
+  const updated = new Map<string, IssueRecord>()
+  for (const issue of await service.updateMany(updates, actor)) {
+    updated.set(issue.uid, issue)
+  }
+  return planned.map(({ issue }) => issueToLedgerEntry(updated.get(issue.uid) ?? issue))
+}
+
 export async function setEntryState(
   service: IssuesService,
   actor: IssueActor,
@@ -223,44 +300,8 @@ export async function setEntryState(
   selection: { id: string; revision?: number },
   state: LedgerState
 ): Promise<LedgerEntry> {
-  const issue = await findIssueOrNull(service, selection.id, target)
-  if (!issue) {
-    throw new LedgerError('unsupported', UNSUPPORTED_MESSAGE)
-  }
-  const wanted = ledgerStateToIssueStatuses(state)
-  if (wanted.includes(issue.status) && (state !== 'open' || issue.status !== 'triage')) {
-    return issueToLedgerEntry(issue)
-  }
-  const next = STATE_TO_STATUS[state]
-  const updated = await service.update(
-    {
-      id: issue.id,
-      target,
-      ifRevision: selection.revision,
-      status: next.status,
-      ...(next.cancelReason ? { cancelReason: next.cancelReason } : {})
-    },
-    actor
-  )
-  return issueToLedgerEntry(updated.issue)
-}
-
-export async function approveEntry(
-  service: IssuesService,
-  actor: IssueActor,
-  target: IssueTarget,
-  selection: { id: string; revision: number }
-): Promise<LedgerEntry> {
-  const issue = await findIssueOrNull(service, selection.id, target)
-  if (!issue) {
-    throw new LedgerError('conflict', 'Bulk selection is stale', { id: selection.id })
-  }
-  if (issue.status !== 'triage') {
-    return issueToLedgerEntry(issue)
-  }
-  const updated = await service.update(
-    { id: issue.id, target, ifRevision: selection.revision, status: 'backlog' },
-    actor
-  )
-  return issueToLedgerEntry(updated.issue)
+  const [entry] = await applyPlannedChanges(service, actor, [
+    await planStateChange(service, target, selection, state)
+  ])
+  return entry
 }

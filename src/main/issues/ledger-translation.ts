@@ -1,7 +1,6 @@
 import { IssuesError } from '../../shared/issues/issues-error'
 import {
   LedgerError,
-  type LedgerEntry,
   type LedgerRequest,
   type LedgerResponse,
   type LedgerRuntimeIdentity,
@@ -11,16 +10,19 @@ import type { IssueActor } from '../../shared/issues/issue-types'
 import type { LedgerCatalog } from '../ledger/ledger-owner-resolution'
 import type { IssueTarget } from './issue-project-resolution'
 import {
-  approveEntry,
+  applyPlannedChanges,
   editEntry,
   fileEntry,
   issueTarget,
   listEntries,
+  planApprove,
+  planStateChange,
   requireId,
   setEntryState,
   showEntry,
   UNSUPPORTED_MESSAGE,
-  type LedgerResponder
+  type LedgerResponder,
+  type PlannedEntryChange
 } from './issues-ledger-requests'
 import { issueToLedgerEntry } from './issues-ledger-entries'
 import type { IssuesService } from './issues-service'
@@ -152,14 +154,15 @@ async function translate(
       if (request.operation === 'bulk-state' && request.confirmed !== true) {
         throw new LedgerError('confirmation-required', 'Bulk state change requires confirmation')
       }
-      const entries: LedgerEntry[] = []
+      const planned: PlannedEntryChange[] = []
       for (const selection of request.selections ?? []) {
-        entries.push(
+        planned.push(
           request.operation === 'approve'
-            ? await approveEntry(service, actor, target, selection)
-            : await setEntryState(service, actor, target, selection, request.state ?? 'open')
+            ? await planApprove(service, target, selection)
+            : await planStateChange(service, target, selection, request.state ?? 'open')
         )
       }
+      const entries = await applyPlannedChanges(service, actor, planned)
       return respond(target, { entries })
     }
     case 'settings': {

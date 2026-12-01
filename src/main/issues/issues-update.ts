@@ -127,8 +127,9 @@ export function addComment(
 }
 
 /**
- * Reverts the status move recorded by `activityId`. Conflicts when the issue is no longer in the
- * state that move produced, so a later change is never silently overwritten.
+ * Reverts the status move recorded by `activityId`. Conflicts when the issue left the state that
+ * move produced or any later status change exists, so a later decision is never overwritten even
+ * if the status cycled back.
  */
 export function undoStatusChange(
   scope: IssueWriteScope,
@@ -151,6 +152,18 @@ export function undoStatusChange(
   const from = parseJsonRecord(readTextOrNull(row, 'from_json')) ?? {}
   const to = parseJsonRecord(readTextOrNull(row, 'to_json')) ?? {}
   if (issue.status !== to.status || issue.cancelReason !== (to.cancelReason ?? null)) {
+    throw new IssuesError('conflict', 'The issue status changed after this activity', {
+      current: issue
+    })
+  }
+  const laterStatus = scope.db
+    .prepare(
+      `SELECT 1 FROM activity
+       WHERE subject_uid = ? AND type = 'status' AND rowid > (SELECT rowid FROM activity WHERE id = ?)
+       LIMIT 1`
+    )
+    .get(issue.uid, activityId)
+  if (laterStatus) {
     throw new IssuesError('conflict', 'The issue status changed after this activity', {
       current: issue
     })
