@@ -2,16 +2,23 @@ import { describe, expect, it } from 'vitest'
 import { normalizeRightSidebarRoute } from './right-sidebar-route'
 
 describe('normalizeRightSidebarRoute', () => {
-  it('preserves the Ledger route and resets its Explorer subview', () => {
-    expect(normalizeRightSidebarRoute('ledger', 'search')).toEqual({
-      rightSidebarTab: 'ledger',
+  it('preserves the Issues route and resets its Explorer subview', () => {
+    expect(normalizeRightSidebarRoute('issues', 'search')).toEqual({
+      rightSidebarTab: 'issues',
       rightSidebarExplorerView: 'files'
     })
   })
 
-  it('restores a serialized Ledger route during hydration', () => {
+  it('moves a persisted Ledger route to Issues', () => {
+    expect(normalizeRightSidebarRoute('ledger', 'search')).toEqual({
+      rightSidebarTab: 'issues',
+      rightSidebarExplorerView: 'files'
+    })
+  })
+
+  it('restores a serialized Issues route during hydration', () => {
     const persistedRoute = JSON.parse(
-      JSON.stringify({ rightSidebarTab: 'ledger', rightSidebarExplorerView: 'files' })
+      JSON.stringify({ rightSidebarTab: 'issues', rightSidebarExplorerView: 'files' })
     )
 
     expect(
@@ -20,7 +27,7 @@ describe('normalizeRightSidebarRoute', () => {
         persistedRoute.rightSidebarExplorerView,
         { installedPluginTabKeys: new Set() }
       )
-    ).toEqual({ rightSidebarTab: 'ledger', rightSidebarExplorerView: 'files' })
+    ).toEqual({ rightSidebarTab: 'issues', rightSidebarExplorerView: 'files' })
   })
 
   it('preserves the folder-only PR Checks route', () => {

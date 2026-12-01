@@ -29,8 +29,12 @@ describe('normalizeRightSidebarTab', () => {
     expect(normalizeRightSidebarTab('pr-checks')).toBe('pr-checks')
   })
 
-  it('preserves the ledger tab across restarts', () => {
-    expect(normalizeRightSidebarTab('ledger')).toBe('ledger')
+  it('preserves the issues tab across restarts', () => {
+    expect(normalizeRightSidebarTab('issues')).toBe('issues')
+  })
+
+  it('moves a persisted ledger tab to issues', () => {
+    expect(normalizeRightSidebarTab('ledger')).toBe('issues')
   })
 
   it('preserves well-formed plugin panel tabs', () => {

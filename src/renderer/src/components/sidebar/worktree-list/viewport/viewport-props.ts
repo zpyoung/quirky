@@ -49,8 +49,8 @@ export type VirtualizedWorktreeViewportProps = {
   collapsedGroups: Set<string>
   handleCreateForRepo: (projectId: string) => void
   handleOpenRepoSettings: (projectId: string, sectionId?: string) => void
-  handleOpenProjectLedger: (repo: Repo) => void
-  handleOpenGroupLedger: (group: ProjectGroup) => void
+  handleOpenProjectIssues: (repo: Repo) => void
+  handleOpenGroupIssues: (group: ProjectGroup) => void
   handleOpenWorktreeVisibility: (repo: Repo) => void
   handleShowImportedWorktrees: (projectId: string) => void
   handleKeepImportedWorktreesHidden: (projectId: string) => void

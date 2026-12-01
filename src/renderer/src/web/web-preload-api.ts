@@ -74,6 +74,8 @@ function createWebPreloadApi(): Partial<PreloadApi> {
         environmentId ? resolveEnvironment(environmentId) : requireActiveEnvironment(),
       call: (environment, method, params) => callEnvironmentEnvelope(environment.id, method, params)
     }),
+    // Why: paired and web clients get issuesChanged through remote client events, not local IPC.
+    issues: { onChanged: () => () => {} },
     ...createWebAppApi(),
     ...createWebPlatformApi(),
     ...createWebWorkspacePortsApi(),

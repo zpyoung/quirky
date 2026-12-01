@@ -50,7 +50,8 @@ export const STATIC_RIGHT_SIDEBAR_TABS = [
   'source-control',
   'checks',
   'ports',
-  'ledger'
+  'ledger',
+  'issues'
 ] as const
 
 // Plugin panels are open-ended `plugin:<publisher>.<id>/<panel>` keys, so the
@@ -123,7 +124,8 @@ export const TopLevelViewSchema = z.enum([
   'skills',
   'mobile',
   'heimdall',
-  'ledger'
+  'ledger',
+  'issues'
 ])
 
 export const UiUpdateFields = z
