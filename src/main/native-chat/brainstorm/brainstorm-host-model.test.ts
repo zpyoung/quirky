@@ -632,45 +632,32 @@ describe('decide on a confirmed decision', () => {
     })
   })
 
-  it('allows one change after the owner confirmed an edit card for it, then locks it again', async () => {
+  it('holds the card value after confirm, accepts it restated, and refuses any other value', async () => {
     const { h, columns } = await withConfirmedColumns()
     const edit = await h.post(EDIT_CARD)
     await h.model.ownerAction(SESSION, { kind: 'confirm-edit', stepId: edit, decision: 'confirm' })
+    const applied = h.stateItem().decisions.find((each) => each.id === 'columns')
+    expect(applied).toMatchObject({ value: 'Every field', status: 'confirmed' })
 
-    expect(await h.model.decide(SESSION, [{ ...columns, value: 'Every field, ordered' }])).toEqual({
+    expect(await h.model.decide(SESSION, [{ ...columns, value: 'Every field' }])).toEqual({
       ok: true,
       count: 1
     })
-    expect(await h.model.decide(SESSION, [{ ...columns, value: 'Something else' }])).toMatchObject({
+    expect(await h.model.decide(SESSION, [{ ...columns, value: 'Something else' }])).toEqual({
       ok: false,
-      reason: 'decision-confirmed'
+      reason: 'decision-confirmed',
+      decisionIds: ['columns']
     })
-    expect(h.stateItem().decisions.find((each) => each.id === 'columns')?.value).toBe(
-      'Every field, ordered'
-    )
+    expect(h.stateItem().decisions.find((each) => each.id === 'columns')).toMatchObject({
+      value: 'Every field',
+      status: 'confirmed'
+    })
   })
 
   it('does not treat a cancelled edit card as approval', async () => {
     const { h, columns } = await withConfirmedColumns()
     const edit = await h.post(EDIT_CARD)
     await h.model.ownerAction(SESSION, { kind: 'confirm-edit', stepId: edit, decision: 'cancel' })
-
-    expect(await h.model.decide(SESSION, [{ ...columns, value: 'Every field' }])).toMatchObject({
-      ok: false,
-      reason: 'decision-confirmed'
-    })
-  })
-
-  it('drops an edit approval when the owner answers the decision again', async () => {
-    const { h, columns } = await withConfirmedColumns()
-    const edit = await h.post(EDIT_CARD)
-    await h.model.ownerAction(SESSION, { kind: 'confirm-edit', stepId: edit, decision: 'confirm' })
-    const again = await h.post(QUESTIONS)
-    await h.model.ownerAction(SESSION, {
-      kind: 'submit',
-      stepId: again,
-      answer: QUESTIONS_ANSWER
-    })
 
     expect(await h.model.decide(SESSION, [{ ...columns, value: 'Every field' }])).toMatchObject({
       ok: false,

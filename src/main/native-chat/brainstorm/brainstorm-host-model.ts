@@ -255,8 +255,8 @@ export class StructuredAgentSessionBrainstorms {
   }
 
   /**
-   * Records decisions the agent settled. A confirmed decision changes only after the owner confirmed
-   * an edit card for it; that confirmation covers one change.
+   * Records decisions the agent settled. A confirmed decision keeps its value and status here; only
+   * an owner-confirmed edit card changes it, and the host applies that change itself.
    */
   async decide(
     sessionId: string,
@@ -267,12 +267,8 @@ export class StructuredAgentSessionBrainstorms {
       sessionId,
       async (active): Promise<{ ok: true } | BrainstormDecisionRefusal> => {
         const changed = confirmedDecisionsChangedBy(active.state.decisions, decisions)
-        const unapproved = changed.filter((id) => !active.confirmedEdits?.has(id))
-        if (unapproved.length > 0) {
-          return { ok: false, reason: 'decision-confirmed', decisionIds: unapproved }
-        }
-        for (const id of changed) {
-          active.confirmedEdits?.delete(id)
+        if (changed.length > 0) {
+          return { ok: false, reason: 'decision-confirmed', decisionIds: changed }
         }
         active.state = {
           ...active.state,

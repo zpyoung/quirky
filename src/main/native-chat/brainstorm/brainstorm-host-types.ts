@@ -95,8 +95,6 @@ export type ActiveBrainstorm = {
   turnsWithoutStep: number
   /** The newest journal sequence already scanned for failures and Codex changes. */
   scannedSequence: number
-  /** Decisions whose edit card the owner confirmed and the agent has not yet changed. In memory only. */
-  confirmedEdits?: Set<string>
 }
 
 export type BrainstormStartResult =

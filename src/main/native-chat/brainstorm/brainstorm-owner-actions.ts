@@ -57,9 +57,6 @@ async function submit(
   }
   const settled = answered(runtime, item, answer)
   const answeredDecisions = decisionsFromAnswer(item.step, answer)
-  for (const decision of answeredDecisions) {
-    active.confirmedEdits?.delete(decision.id)
-  }
   active.state = withRailStages(
     {
       ...active.state,
@@ -101,7 +98,6 @@ async function confirmEdit(
         step.decision_id
       )
     }
-    ;(active.confirmedEdits ??= new Set()).add(step.decision_id)
     for (const invalidated of step.invalidates) {
       const redone = invalidated.step_id ? active.steps.get(invalidated.step_id) : undefined
       if (redone?.state === 'answered') {
