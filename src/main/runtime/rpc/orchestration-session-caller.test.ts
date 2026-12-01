@@ -498,7 +498,7 @@ describe('orchestration session callers at the dispatch entry', () => {
       )
 
     it('resolves a session claim and leaves a request with no claim alone', async () => {
-      expect(SESSION_CALLER_ONLY_METHODS.size).toBe(5)
+      expect(SESSION_CALLER_ONLY_METHODS.size).toBe(11)
       expect(needsOrchestrationCallerResolution(viewRequest())).toBe(false)
       expect(needsOrchestrationCallerResolution(viewRequest(SESSION_X))).toBe(true)
 
