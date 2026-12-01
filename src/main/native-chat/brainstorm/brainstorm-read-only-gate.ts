@@ -6,7 +6,10 @@ export type BrainstormReadOnlyGate = {
   sessionFolder: string
 }
 
-type BrainstormGateSource = (sessionId: string) => Promise<BrainstormReadOnlyGate | null>
+/** Answers at once when the host already knows the chat's brainstorm, else once it has read it. */
+type BrainstormGateSource = (
+  sessionId: string
+) => BrainstormReadOnlyGate | null | Promise<BrainstormReadOnlyGate | null>
 
 let installedSource: BrainstormGateSource | null = null
 
@@ -19,6 +22,16 @@ export function installBrainstormReadOnlyGateSource(source: BrainstormGateSource
 export async function brainstormReadOnlyGate(
   sessionId: string
 ): Promise<BrainstormReadOnlyGate | null> {
+  return brainstormReadOnlyGateNow(sessionId)
+}
+
+/**
+ * `brainstormReadOnlyGate` without the wait: a chat the host knows has no read-only brainstorm
+ * answers null in the same tick, so its permission request is not held up behind a promise.
+ */
+export function brainstormReadOnlyGateNow(
+  sessionId: string
+): BrainstormReadOnlyGate | null | Promise<BrainstormReadOnlyGate | null> {
   return installedSource ? installedSource(sessionId) : null
 }
 

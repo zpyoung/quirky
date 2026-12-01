@@ -274,7 +274,10 @@ describe('handed-off card', () => {
     kind: 'hand-off',
     stage: 'hand-off',
     title: 'Hand off',
-    choices: [{ id: 'a', label: 'a', description: 'a', recommended: true }]
+    choices: [
+      { id: 'worktree', label: 'New worktree', description: 'Isolated copy', recommended: true },
+      { id: 'here', label: 'This chat', description: 'Same checkout', recommended: false }
+    ]
   }
   const answeredHandOff = {
     kind: 'hand-off' as const,

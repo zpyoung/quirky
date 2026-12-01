@@ -124,4 +124,14 @@ describe('the read-only brainstorm gate on Claude permission requests', () => {
     control.prompts.find('perm-1')?.prompt.settle({ behavior: 'allow', toolUseID: 'tool-1' })
     await expect(answered).resolves.toMatchObject({ behavior: 'allow' })
   })
+
+  it('registers the prompt in the same tick when the host knows the chat has no brainstorm', async () => {
+    installBrainstormReadOnlyGateSource(() => null)
+    const control = callbacksFor()
+    const answered = ask(control.canUseTool, 'Bash', { command: 'ls' })
+
+    expect(control.emit).toHaveBeenCalledTimes(1)
+    control.prompts.find('perm-1')?.prompt.settle({ behavior: 'allow', toolUseID: 'tool-1' })
+    await expect(answered).resolves.toMatchObject({ behavior: 'allow' })
+  })
 })

@@ -338,16 +338,35 @@ export class StructuredAgentSessionBrainstorms {
     return readBrainstormScratchText(this.runtime.deps.scratchDir(sessionId), file, maxBytes)
   }
 
-  /** Where the chat's agent may still write, or null when its brainstorm is not read-only. */
-  async readOnlyGate(sessionId: string): Promise<BrainstormReadOnlyGate | null> {
-    const active = await this.runtime.find(sessionId).catch((error: unknown) => {
-      // a chat whose workspace cannot be read has no brainstorm to enforce, and must keep working
-      this.runtime.warn('reading a chat brainstorm for its read-only gate failed', {
-        sessionId,
-        error
+  /**
+   * Where the chat's agent may still write, or null when its brainstorm is not read-only. Answers
+   * in the same tick once the chat's brainstorm has been read, so a permission request for a
+   * chat with none never waits.
+   */
+  readOnlyGate(
+    sessionId: string
+  ): BrainstormReadOnlyGate | null | Promise<BrainstormReadOnlyGate | null> {
+    const known = this.runtime.peek(sessionId)
+    if (known !== undefined) {
+      return this.gateOf(sessionId, known)
+    }
+    return this.runtime
+      .find(sessionId)
+      .catch((error: unknown) => {
+        // a chat whose workspace cannot be read has no brainstorm to enforce, and must keep working
+        this.runtime.warn('reading a chat brainstorm for its read-only gate failed', {
+          sessionId,
+          error
+        })
+        return null
       })
-      return null
-    })
+      .then((active) => this.gateOf(sessionId, active))
+  }
+
+  private gateOf(
+    sessionId: string,
+    active: ActiveBrainstorm | null
+  ): BrainstormReadOnlyGate | null {
     return active && active.state.readOnly
       ? { scratchDir: this.runtime.deps.scratchDir(sessionId), sessionFolder: active.dir }
       : null

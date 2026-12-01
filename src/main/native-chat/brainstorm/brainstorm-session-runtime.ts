@@ -71,6 +71,11 @@ export class BrainstormSessionRuntime {
     this.known.set(sessionId, brainstorm)
   }
 
+  /** What `find` would answer from memory: undefined while this chat's brainstorm is unread. */
+  peek(sessionId: string): ActiveBrainstorm | null | undefined {
+    return this.known.get(sessionId)
+  }
+
   /** The newest brainstorm a chat holds: the unfinished one, else the last finished. */
   find(sessionId: string): Promise<ActiveBrainstorm | null> {
     if (this.known.has(sessionId)) {

@@ -26,6 +26,19 @@ function isClosedValue(value: unknown): value is ClosedValue {
   )
 }
 
+/** `openEnum`: an enum with `z.string().transform(...)` beside it, so a value a newer host adds
+ *  reads as the fallback. It is open by design and holds no closed set. */
+function isOpenEnum(schema: z.ZodUnion): boolean {
+  const [known, salvage, ...rest] = schema.options
+  return (
+    rest.length === 0 &&
+    known instanceof z.ZodEnum &&
+    salvage instanceof z.ZodPipe &&
+    salvage.in instanceof z.ZodString &&
+    salvage.out instanceof z.ZodTransform
+  )
+}
+
 /** Walks a schema and collects, by path, every value a closed node allows. A plain union whose
  *  other arm takes any string for a discriminated arm's tag (blocks, goal states) is open there:
  *  older builds read a new tag as-is, so that path is listed apart. Throws on a node kind it does
@@ -53,6 +66,11 @@ function collectClosedSets(
     collectClosedSets(schema.unwrap(), path, into)
   } else if (schema instanceof z.ZodArray) {
     collectClosedSets(schema.element, `${path}[]`, into)
+  } else if (schema instanceof z.ZodUnion && isOpenEnum(schema)) {
+    return
+  } else if (schema instanceof z.ZodPipe && schema.out instanceof z.ZodTransform) {
+    // a transform output names no value, so only what the pipe reads can be closed
+    collectClosedSets(schema.in, path, into)
   } else if (schema instanceof z.ZodUnion) {
     for (const option of schema.options) {
       collectClosedSets(option, path, into)
@@ -103,7 +121,7 @@ const SNAPSHOT = {
     'body.mode': ['accept-edits', 'ask', 'auto', 'full-access', 'plan'],
     'body.previous': ['accept-edits', 'ask', 'auto', 'full-access', 'plan'],
     'body.placement': ['inline', 'pane'],
-    'body.state': ['failed', 'passed', 'running']
+    'body.state': ['answered', 'failed', 'open', 'passed', 'running', 'superseded']
   },
   catchAll: ['body.blocks[].type', 'body.subject.kind', 'body.threadGoal.state', 'body.kind']
 }
