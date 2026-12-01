@@ -336,17 +336,15 @@ export function IssueQuickCreateDialog(): React.JSX.Element | null {
               onClose={dismiss}
             />
           ) : (
-            <>
-              <DialogHeader>
-                <DialogTitle>{translate('issues.quickCreate.title', 'New issue')}</DialogTitle>
-                <DialogDescription>
-                  {translate(
-                    'issues.quickCreate.noTarget',
-                    'Open a workspace, or a project in Issues, to file an issue.'
-                  )}
-                </DialogDescription>
-              </DialogHeader>
-            </>
+            <DialogHeader>
+              <DialogTitle>{translate('issues.quickCreate.title', 'New issue')}</DialogTitle>
+              <DialogDescription>
+                {translate(
+                  'issues.quickCreate.noTarget',
+                  'Open a workspace, or a project in Issues, to file an issue.'
+                )}
+              </DialogDescription>
+            </DialogHeader>
           )}
         </DialogContent>
       ) : null}

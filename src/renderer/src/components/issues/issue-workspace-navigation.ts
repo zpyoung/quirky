@@ -6,7 +6,7 @@ import {
   activateStructuredAgentSessionById,
   findStructuredAgentSessionTab
 } from '@/lib/structured-agent-session-tab-activation'
-import { runtimeEnvironmentIdWithLegacyFallbackUnlessTwin } from '@/lib/worktree-runtime-owner'
+import { resolveOwner } from '@/lib/resolve-owner'
 import { useAppStore } from '@/store'
 import { resolveIssueLocationWorktreeId } from './issue-location-worktree'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
@@ -27,6 +27,11 @@ export function openIssueLocation(issue: IssueRecord): boolean {
     return false
   }
   const filePath = joinPath(worktree.path, location.path)
+  const owner = resolveOwner(state, { workspaceId: worktreeId })
+  const runtimeEnvironmentId =
+    owner.kind === 'resolved' && owner.owner.endpoint.kind === 'environment'
+      ? owner.owner.endpoint.environmentId
+      : null
   activateAndRevealWorkspace(worktreeId)
   state.openFile({
     filePath,
@@ -34,7 +39,7 @@ export function openIssueLocation(issue: IssueRecord): boolean {
     worktreeId,
     language: detectLanguage(location.path),
     mode: 'edit',
-    runtimeEnvironmentId: runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(state, worktreeId)
+    runtimeEnvironmentId
   })
   if (location.line) {
     const line = location.line
