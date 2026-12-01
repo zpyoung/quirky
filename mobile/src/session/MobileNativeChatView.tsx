@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useContext, useMemo } from 'react'
 import { nativeChatTaskListPredecessors } from '../../../src/shared/native-chat-task-list-history'
 import {
   MobileNativeChatDisclosureContext,
@@ -30,6 +30,10 @@ import {
   mobileNativeChatEmptyState,
   type MobileNativeChatPendingItem
 } from './mobile-native-chat-render-data'
+import { MobileNativeChatItemSourceContext } from './mobile-native-chat-item-read'
+import { MobileBrainstormHeader } from './brainstorm/MobileBrainstormHeader'
+import { withMobileBrainstormRows } from './brainstorm/mobile-brainstorm-model'
+import { useMobileBrainstorm } from './brainstorm/use-mobile-brainstorm'
 import { useMobileNativeChatRowKeys } from './mobile-native-chat-row-keys'
 import { useMobileNativeChatPinchGesture } from './use-mobile-native-chat-pinch-gesture'
 import { useMobileNativeChatTailFollow } from './use-mobile-native-chat-tail-follow'
@@ -236,16 +240,24 @@ export function MobileNativeChatView({
   // `data` is the list source: folded transcript + synthetic streaming bubble +
   // route-owned accepted echoes. Memoize on the same deps so the
   // downstream autoscroll effects/`renderItem` keep referential stability.
+  const brainstorm = useMobileBrainstorm({
+    items: turnJournal?.items,
+    source: useContext(MobileNativeChatItemSourceContext)
+  })
+  const foldedWithBrainstorm = useMemo(
+    () => withMobileBrainstormRows(folded, turnJournal?.items, brainstorm.snapshot),
+    [folded, turnJournal, brainstorm.snapshot]
+  )
   const { data } = useMemo(
     () =>
       buildMobileNativeChatTransientData({
         messages,
-        folded,
+        folded: foldedWithBrainstorm,
         streaming,
         pending,
         imagePreviewsByMessageId
       }),
-    [messages, folded, streaming, pending, imagePreviewsByMessageId]
+    [messages, foldedWithBrainstorm, streaming, pending, imagePreviewsByMessageId]
   )
   const tail = useMobileNativeChatTailFollow({ hasItems: data.length > 0, scopeKey: sendSurfaceId })
   const { jumpToTail, recordScrollMetrics, scrollMayLoadEarlier, pageSettled } = tail
@@ -300,7 +312,12 @@ export function MobileNativeChatView({
   })
 
   // What the reader opened in this chat's runs, kept above the rows the list recycles or windows out.
-  const rowKeys = useMobileNativeChatRowKeys(folded, messages, sendSurfaceId, turns.presentation)
+  const rowKeys = useMobileNativeChatRowKeys(
+    foldedWithBrainstorm,
+    messages,
+    sendSurfaceId,
+    turns.presentation
+  )
   const disclosures = useMobileNativeChatDisclosures(sendSurfaceId)
   const taskListPredecessors = useMemo(() => nativeChatTaskListPredecessors(data), [data])
   const renderItem = useMobileNativeChatRowRenderer({
@@ -314,7 +331,8 @@ export function MobileNativeChatView({
     turnJournal,
     agent,
     receipts,
-    actionablePromptIds
+    actionablePromptIds,
+    brainstorm
   })
 
   const liveStatus = turns.liveLine ? (
@@ -354,6 +372,9 @@ export function MobileNativeChatView({
 
   return (
     <View style={[styles.root, { paddingBottom: bottomPad }]}>
+      {brainstorm.snapshot.state ? (
+        <MobileBrainstormHeader state={brainstorm.snapshot.state} actions={brainstorm.actions} />
+      ) : null}
       {status === 'loading' && messages.length === 0 ? (
         <View style={styles.center}>
           <ActivityIndicator color={colors.textSecondary} />
