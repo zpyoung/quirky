@@ -1,12 +1,13 @@
 # Workstreams: one entry point for a task that spans repos
 
-**Status:** Approved (2026-12-01)
+**Status:** Approved (2026-12-01) · Tech spec: authored (crosses main, renderer, shared, CLI and mobile)
 
 ## Status & amendments
 
 **Amendments:**
 
 - 2026-12-01: After sign-off, three gaps were closed with the user. (1) Branches: the first worker in a repo uses the workstream's shared branch; each additional worker in the same repo, on any host, gets its own worktree on a suffixed branch, which the orchestrator merges into the shared branch before opening the draft PR. SC-2 and SC-8 are updated, and SC-13 is added. (2) Todo behavior: the orchestrator creates, assigns and completes todos; a todo you add, edit or reorder wakes it; you may tick one done yourself; "waiting on you" mirrors an open escalation on that todo's worker. SC-14 is added. (3) Examples use made-up repo, ticket and branch names because the repo is public.
+- 2026-12-01 (tech spec): The write boundary has two layers, because Quirky can only gate actions that go through its own API. Quirky actions that change a non-member always ask you, whatever your approval settings. The orchestrator's direct file edits are limited by its agent's own permission settings to the workstream folder, so an edit elsewhere surfaces as that agent's normal permission request in the orchestrator chat. SC-6 and the autonomy decision are updated. Chosen by the user.
 
 ## Conceptual model
 
@@ -52,7 +53,7 @@ Two things make this more than a sidebar grouping. Quirky enforces the workstrea
 - **One branch per worktree.** Git can't check out one branch in two worktrees, and two hosts pushing one branch diverge, so a second worker in a repo gets a suffixed branch that the orchestrator merges back. The cost is a merge step; the gain is parallel workers without file collisions.
 - **Shared state has one agent writer.** Only you and the orchestrator write the docs and todos. Workers report back instead of writing, which avoids the stale and conflicting shared notes that multi-writer setups produce.
 - **The folder is plain files, not git.** You can edit it with any tool, and nothing is pushed anywhere. The cost is that there is no history, so `log.md` is append-only by convention.
-- **The orchestrator has full autonomy inside the workstream and goes through a gate outside it.** Inside its members, the orchestrator may even remove a worktree that holds unsaved work, and Quirky logs every removal. Writes to anything outside the workstream go through Quirky's normal preview-and-approve gate.
+- **The orchestrator has full autonomy inside the workstream and goes through a gate outside it.** Inside its members, the orchestrator may even remove a worktree that holds unsaved work, and Quirky logs every removal. Outside the workstream, Quirky actions always ask you, and the orchestrator's own file edits are limited by its agent's permissions to the workstream folder (amended 2026-12-01).
 - **Workers on other hosts get copies, not sync.** A worker on another host receives its brief plus the files the orchestrator attaches, copied once. Nothing keeps those copies in sync.
 - **Older clients degrade quietly.** A client that doesn't know about workstreams shows the members as ordinary workspaces in their repo groups, and hides the Workstreams section.
 - **The UI says "workstream", never "task".** In the sidebar, _Tasks_ already means tracker items, and in orchestration _task_ already means a unit of work.
@@ -118,13 +119,13 @@ Two things make this more than a sidebar grouping. Quirky enforces the workstrea
 6. **SC-6 Writes outside the workstream go through the gate**
    - **Given** the orchestrator wants to edit a worktree that is not a member of its workstream
    - **When** it makes the change
-   - **Then** Quirky's preview-and-approve gate asks you first; reading that worktree needs no approval; once you approve, the action is attributed to the orchestrator
+   - **Then** (a) a Quirky action that changes it (creating or removing a worktree there, starting a worker, sending to its terminal, a Quirky file write) asks you first, whatever your approval settings; (b) a direct file edit with the orchestrator's own tools surfaces as the agent's normal permission request in the orchestrator chat; reading that worktree needs no approval; once you approve, the action is attributed to the orchestrator
    - **Data before:** **Worktree quirky/main**: not a member
    - **Walkthrough:**
      1. The orchestrator reads a file in quirky/main, and no prompt appears
-     2. The orchestrator tries to write a file there
+     2. The orchestrator tries to start a worker there through Quirky
      3. Quirky shows an approval prompt naming the orchestrator and the change
-   - **Data after:** **Worktree quirky/main**: (a) ✓ changed after you approve; (b) ✗ unchanged if you deny
+   - **Data after:** **Worktree quirky/main**: ✓ worker started after you approve; ✗ nothing started if you deny
 
 7. **SC-7 The orchestrator dies and a new one carries on**
    - **Given** the orchestrator's context fills up and Quirky can't resume its conversation
@@ -300,7 +301,7 @@ Open questions from the inventory's gaps (mocked elements with no existing compo
 
 - The orchestrator may do anything inside its workstream, including destructive actions
 - Inside the workstream it may remove worktrees even with unsaved or unpushed work, and the removal is logged
-- Reads are allowed anywhere; writes or deletes outside its members go through the approval gate
+- Reads are allowed anywhere; Quirky actions outside its members always ask you; its own file edits are limited by its agent's permissions to the workstream folder (amended 2026-12-01)
 - It answers routine worker prompts and escalates the rest, following _Agent may confirm_
 - It pushes and opens linked draft PRs, and never merges
 - Quirky enforces a worker cap, 4 concurrent per workstream by default, adjustable
