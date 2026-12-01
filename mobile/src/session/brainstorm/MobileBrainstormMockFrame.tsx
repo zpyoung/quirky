@@ -11,7 +11,6 @@ import {
 } from 'react-native'
 import { X } from 'lucide-react-native'
 import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
-import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
 import {
   BrainstormActionRow,
@@ -20,7 +19,7 @@ import {
   brainstormStyles
 } from './MobileBrainstormControls'
 import {
-  buildBrainstormMockHostDocument,
+  buildBrainstormMockDocument,
   clampPercent,
   mockPinId,
   type MockScreen
@@ -49,10 +48,11 @@ type Pin = { xPct: number; yPct: number }
 const HOLD_TO_PIN_MS = 350
 
 /**
- * The mock review on the phone: the mock runs in the sealed visual host page under a policy that
- * reaches nothing, in Interact mode it takes touches as the mock's own UI, and in Comment mode a
- * touch-and-hold pins a comment to that point of the frame. Pins are positions on the frame, so the
- * screen and state they name are the ones picked in the strip above it.
+ * The mock review on the phone: the page's policy blocks the mock's scripts, so the screen and
+ * state strips pick what the frame shows with CSS, in Interact mode the mock is for looking at
+ * (its buttons respond on desktop), and in Comment mode a touch-and-hold pins a comment to that
+ * point of the frame. Pins are positions on the frame, so the screen and state they name are the
+ * ones picked in the strips above it.
  */
 export function MobileBrainstormMockFrame({
   version,
@@ -77,13 +77,13 @@ export function MobileBrainstormMockFrame({
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const identity = useMemo(() => ({ channel: randomV4Uuid(), token: randomV4Uuid() }), [])
 
   const screen = screens.find((each) => each.id === screenId)
-  const state = stateId ?? screen?.states[0] ?? 'default'
-  const hostDocument = useMemo(
-    () => buildBrainstormMockHostDocument({ html, screenId, title, ...identity }),
-    [html, screenId, title, identity]
+  const shownState = stateId ?? screen?.states[0] ?? null
+  const state = shownState ?? 'default'
+  const mockDocument = useMemo(
+    () => buildBrainstormMockDocument({ html, screenId, stateId: shownState }),
+    [html, screenId, shownState]
   )
 
   const openScreen = (next: MockScreen) => {
@@ -195,7 +195,7 @@ export function MobileBrainstormMockFrame({
             ))}
           </ScrollView>
         ) : null}
-        {mode === 'comment' && screen && screen.states.length > 1 ? (
+        {screen && screen.states.length > 1 ? (
           <ScrollView horizontal style={styles.strip} showsHorizontalScrollIndicator={false}>
             {screen.states.map((each) => (
               <Pressable
@@ -209,12 +209,17 @@ export function MobileBrainstormMockFrame({
             ))}
           </ScrollView>
         ) : null}
+        {mode === 'interact' ? (
+          <Text style={[brainstormStyles.muted, styles.hint]}>
+            Buttons inside the mock respond on desktop.
+          </Text>
+        ) : null}
         <View style={styles.frame} onLayout={onFrameLayout}>
           <iframe
             key={screenId ?? 'mock'}
             title={title}
             sandbox="allow-scripts"
-            srcDoc={hostDocument}
+            srcDoc={mockDocument}
             referrerPolicy="no-referrer"
             style={IFRAME_STYLE}
           />

@@ -4,20 +4,7 @@ import {
   parseBrainstormBlockId
 } from '../../../../src/shared/agent-session-brainstorm/brainstorm-journal-items'
 import { buildNativeChatVisualDocument } from '../../../../src/shared/native-chat-visual-shell'
-import { inlineScriptLiteral } from '../../components/inline-script-json'
-import { buildMobileNativeChatVisualHostDocument } from '../mobile-native-chat-visual-host-document'
 import { MOBILE_NATIVE_CHAT_VISUAL_THEME } from '../mobile-native-chat-visual-theme'
-
-/** The mock runs scripts but can reach nothing: no connection, frame or form leaves the document. */
-export const BRAINSTORM_MOCK_FRAME_CSP = [
-  "default-src 'none'",
-  "script-src 'unsafe-inline'",
-  "style-src 'unsafe-inline'",
-  'img-src data: blob:',
-  "connect-src 'none'",
-  "frame-src 'none'",
-  "form-action 'none'"
-].join('; ')
 
 const ID = /^[a-z0-9-]{1,40}$/
 
@@ -71,27 +58,38 @@ export function mockPinId(pin: {
   return parseBrainstormBlockId(blockId)?.kind === 'mock' ? blockId : null
 }
 
-/** The mock inside the sealed host page, opened on `screenId`. Mock screens switch on the URL hash. */
-export function buildBrainstormMockHostDocument(input: {
+/**
+ * CSS that shows only the chosen screen, and inside it only the chosen state (the first when none
+ * is chosen). The page's policy blocks the mock's own scripts, so selection cannot depend on them.
+ * Ids that could not name a pin are ignored, which also keeps them out of the selectors.
+ */
+export function mockSelectionCss(screenId: string | null, stateId: string | null): string {
+  if (screenId === null || !ID.test(screenId)) {
+    return ''
+  }
+  const screen = `[data-screen="${screenId}"]`
+  const hideOtherScreens = `[data-screen]:not(${screen}){display:none!important}`
+  const showScreen = `${screen}{display:block!important}`
+  if (stateId === null || !ID.test(stateId)) {
+    return `${hideOtherScreens}${showScreen}${screen}>[data-state]~[data-state]{display:none!important}`
+  }
+  const state = `[data-state="${stateId}"]`
+  return `${hideOtherScreens}${showScreen}${screen}>[data-state]:not(${state}){display:none!important}`
+}
+
+/**
+ * The mock as a document for a frame on the phone's page, opened on `screenId` and `stateId`.
+ * Selection is CSS only: the frame inherits the page's `script-src 'self'`, so no script in it runs.
+ */
+export function buildBrainstormMockDocument(input: {
   html: string
   screenId: string | null
-  channel: string
-  token: string
-  title: string
+  stateId: string | null
 }): string {
-  const openScreen = input.screenId
-    ? `<script>window.location.hash = ${inlineScriptLiteral(`#/${input.screenId}`)}</script>`
-    : ''
-  return buildMobileNativeChatVisualHostDocument({
-    visualDocument: buildNativeChatVisualDocument({
-      html: `${input.html}${openScreen}`,
-      channel: input.channel,
-      theme: MOBILE_NATIVE_CHAT_VISUAL_THEME
-    }),
-    channel: input.channel,
-    token: input.token,
-    title: input.title,
-    mode: 'fullscreen',
-    csp: BRAINSTORM_MOCK_FRAME_CSP
+  const selection = mockSelectionCss(input.screenId, input.stateId)
+  return buildNativeChatVisualDocument({
+    html: selection === '' ? input.html : `${input.html}<style>${selection}</style>`,
+    channel: 'sealed',
+    theme: MOBILE_NATIVE_CHAT_VISUAL_THEME
   })
 }
