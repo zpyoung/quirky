@@ -8,67 +8,49 @@ import {
 } from '@/lib/structured-agent-session-tab-activation'
 import { runtimeEnvironmentIdWithLegacyFallbackUnlessTwin } from '@/lib/worktree-runtime-owner'
 import { useAppStore } from '@/store'
+import { resolveIssueLocationWorktreeId } from './issue-location-worktree'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
 import type { IssueRecord, IssueSessionRef } from '../../../../shared/issues/issue-types'
 
 const REVEAL_FRAME_COUNT = 2
 
-function worktreeIdsFor(issue: IssueRecord): string[] {
-  const ids: string[] = []
-  if (issue.filedBy.kind !== 'human' && issue.filedBy.worktreeId) {
-    ids.push(issue.filedBy.worktreeId)
-  }
-  for (const work of issue.linkedWork) {
-    if (work.kind === 'worktree') {
-      ids.push(work.worktreeId)
-    }
-  }
-  const active = useAppStore.getState().activeWorktreeId
-  if (active) {
-    ids.push(active)
-  }
-  return ids
-}
-
-/** Opens an issue's code location in the editor of the first workspace that still exists. */
+/** Opens an issue's code location in the editor of a workspace that belongs to the issue's project. */
 export function openIssueLocation(issue: IssueRecord): boolean {
   const location = issue.location
   if (!location) {
     return false
   }
   const state = useAppStore.getState()
-  for (const worktreeId of worktreeIdsFor(issue)) {
-    const worktree = state.getKnownWorktreeById(worktreeId)
-    if (!worktree) {
-      continue
-    }
-    const filePath = joinPath(worktree.path, location.path)
-    activateAndRevealWorkspace(worktreeId)
-    state.openFile({
-      filePath,
-      relativePath: location.path,
-      worktreeId,
-      language: detectLanguage(location.path),
-      mode: 'edit',
-      runtimeEnvironmentId: runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(state, worktreeId)
-    })
-    if (location.line) {
-      const line = location.line
-      // Why: the editor mounts asynchronously after the tab opens; reveal once it owns layout.
-      let frames = REVEAL_FRAME_COUNT
-      const reveal = (): void => {
-        frames -= 1
-        if (frames > 0) {
-          requestAnimationFrame(reveal)
-          return
-        }
-        useAppStore.getState().setPendingEditorReveal({ filePath, line, column: 1, matchLength: 0 })
-      }
-      requestAnimationFrame(reveal)
-    }
-    return true
+  const worktreeId = resolveIssueLocationWorktreeId(issue, state)
+  const worktree = worktreeId ? state.getKnownWorktreeById(worktreeId) : null
+  if (!worktreeId || !worktree) {
+    return false
   }
-  return false
+  const filePath = joinPath(worktree.path, location.path)
+  activateAndRevealWorkspace(worktreeId)
+  state.openFile({
+    filePath,
+    relativePath: location.path,
+    worktreeId,
+    language: detectLanguage(location.path),
+    mode: 'edit',
+    runtimeEnvironmentId: runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(state, worktreeId)
+  })
+  if (location.line) {
+    const line = location.line
+    // Why: the editor mounts asynchronously after the tab opens; reveal once it owns layout.
+    let frames = REVEAL_FRAME_COUNT
+    const reveal = (): void => {
+      frames -= 1
+      if (frames > 0) {
+        requestAnimationFrame(reveal)
+        return
+      }
+      useAppStore.getState().setPendingEditorReveal({ filePath, line, column: 1, matchLength: 0 })
+    }
+    requestAnimationFrame(reveal)
+  }
+  return true
 }
 
 function sessionWorktreeId(session: IssueSessionRef, fallback: string | undefined): string | null {

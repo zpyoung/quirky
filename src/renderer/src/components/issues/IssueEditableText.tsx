@@ -1,6 +1,10 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { translate } from '@/i18n/i18n'
+import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { ImeInput } from '@/lib/ime-text-field'
+
+export type TextSaveOutcome = { kind: 'saved' | 'conflict' } | { kind: 'error'; message: string }
 
 type IssueEditableTextProps = {
   value: string
@@ -10,10 +14,13 @@ type IssueEditableTextProps = {
   disabled: boolean
   ariaLabel: string
   placeholder?: string
-  onCommit: (text: string, baseRevision: number) => Promise<void>
+  onCommit: (text: string, baseRevision: number) => Promise<TextSaveOutcome>
 }
 
-/** Text edited in place: saves on blur (and Enter for one line), and Escape discards the draft. */
+/**
+ * Text edited in place: saves on blur (and Enter for one line), and Escape discards the draft. A
+ * failed save keeps the draft with an inline retry; a conflict hands the draft to the conflict picker.
+ */
 export function IssueEditableText({
   value,
   baseRevision,
@@ -24,57 +31,97 @@ export function IssueEditableText({
   onCommit
 }: IssueEditableTextProps): React.JSX.Element {
   const [draft, setDraft] = useState<{ text: string; base: number } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const saving = useRef(false)
   const text = draft?.text ?? value
 
   const commit = async (): Promise<void> => {
     const pending = draft
-    if (!pending) {
+    if (!pending || saving.current) {
       return
     }
-    setDraft(null)
-    if (pending.text !== value && (!multiline ? pending.text.trim().length > 0 : true)) {
-      await onCommit(pending.text, pending.base)
+    if (pending.text === value || (!multiline && pending.text.trim().length === 0)) {
+      setDraft(null)
+      setError(null)
+      return
     }
+    saving.current = true
+    try {
+      const outcome = await onCommit(pending.text, pending.base)
+      if (outcome.kind === 'error') {
+        setError(outcome.message)
+        return
+      }
+      setDraft(null)
+      setError(null)
+    } finally {
+      saving.current = false
+    }
+  }
+
+  const discard = (): void => {
+    setDraft(null)
+    setError(null)
   }
 
   const handleChange = (next: string): void =>
     setDraft((current) => ({ text: next, base: current?.base ?? baseRevision }))
 
+  const errorRow = error ? (
+    <p role="alert" className="flex items-center gap-2 text-xs text-destructive">
+      <span className="min-w-0 flex-1">{error}</span>
+      <Button
+        variant="outline"
+        size="xs"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => void commit()}
+      >
+        {translate('issues.pane.retrySave', 'Retry')}
+      </Button>
+    </p>
+  ) : null
+
   if (multiline) {
     return (
-      <Textarea
+      <div className="flex flex-col gap-1">
+        <Textarea
+          value={text}
+          disabled={disabled}
+          aria-label={ariaLabel}
+          placeholder={placeholder}
+          className="min-h-24"
+          onChange={(event) => handleChange(event.target.value)}
+          onBlur={() => void commit()}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              discard()
+            }
+          }}
+        />
+        {errorRow}
+      </div>
+    )
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      <ImeInput
         value={text}
         disabled={disabled}
         aria-label={ariaLabel}
         placeholder={placeholder}
-        className="min-h-24"
+        maxLength={300}
+        className="w-full rounded-md border border-transparent bg-transparent px-1 py-0.5 text-lg font-semibold text-foreground outline-none hover:border-border focus-visible:border-ring disabled:opacity-70"
         onChange={(event) => handleChange(event.target.value)}
         onBlur={() => void commit()}
         onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            setDraft(null)
+          if (event.key === 'Enter') {
+            event.currentTarget.blur()
+          } else if (event.key === 'Escape') {
+            discard()
           }
         }}
       />
-    )
-  }
-  return (
-    <ImeInput
-      value={text}
-      disabled={disabled}
-      aria-label={ariaLabel}
-      placeholder={placeholder}
-      maxLength={300}
-      className="w-full rounded-md border border-transparent bg-transparent px-1 py-0.5 text-lg font-semibold text-foreground outline-none hover:border-border focus-visible:border-ring disabled:opacity-70"
-      onChange={(event) => handleChange(event.target.value)}
-      onBlur={() => void commit()}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter') {
-          event.currentTarget.blur()
-        } else if (event.key === 'Escape') {
-          setDraft(null)
-        }
-      }}
-    />
+      {errorRow}
+    </div>
   )
 }

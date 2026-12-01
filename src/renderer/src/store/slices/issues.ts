@@ -68,15 +68,17 @@ export type IssuesViewPreferences = Partial<
 >
 
 export type IssuesRequest = { targetKey: string | null }
+/** `location` is a `path` or `path:line` the new issue starts with, when opened from a file. */
+export type IssueQuickCreateRequest = IssuesRequest & { location?: string }
 
 export type IssuesSlice = {
   issuesTargets: Record<string, IssuesTargetState>
   /** The target whose triage count the nav and right-sidebar badges show. */
   issuesBadgeTargetKey: string | null
   setIssuesBadgeTargetKey: (key: string | null) => void
-  issueQuickCreateRequest: IssuesRequest | null
+  issueQuickCreateRequest: IssueQuickCreateRequest | null
   issueStartWorkRequest: (IssuesRequest & { issueId: string }) | null
-  requestIssueQuickCreate: (targetKey?: string) => void
+  requestIssueQuickCreate: (targetKey?: string, location?: string) => void
   dismissIssueQuickCreate: () => void
   requestIssueStartWork: (issueId: string, targetKey?: string) => void
   dismissIssueStartWork: () => void
@@ -351,8 +353,10 @@ export const createIssuesSlice: StateCreator<IssuesSlice, [], [], IssuesSlice> =
     setIssuesBadgeTargetKey: (key) => set({ issuesBadgeTargetKey: key }),
     issueQuickCreateRequest: null,
     issueStartWorkRequest: null,
-    requestIssueQuickCreate: (targetKey) =>
-      set({ issueQuickCreateRequest: { targetKey: targetKey ?? null } }),
+    requestIssueQuickCreate: (targetKey, location) =>
+      set({
+        issueQuickCreateRequest: { targetKey: targetKey ?? null, ...(location ? { location } : {}) }
+      }),
     dismissIssueQuickCreate: () => set({ issueQuickCreateRequest: null }),
     requestIssueStartWork: (issueId, targetKey) =>
       set({ issueStartWorkRequest: { issueId, targetKey: targetKey ?? null } }),

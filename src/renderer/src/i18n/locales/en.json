@@ -402,6 +402,24 @@
           "bug": "bug",
           "deferred": "deferred"
         }
+      },
+      "issues": {
+        "prefixTaken": "Another project uses this prefix",
+        "title": "Issues",
+        "description": "The ID prefix for this project’s issues, and how many days a Backlog issue can sit untouched before it returns to Triage.",
+        "loading": "Reading this project’s issue settings…",
+        "prefixLabel": "ID prefix",
+        "staleLabel": "Stale after (days)",
+        "save": "Save",
+        "saved": "Saved",
+        "readOnlyHost": "This host needs an update to change issue settings.",
+        "prefixRule": "Use 2 to 6 capital letters or digits, starting with a letter.",
+        "keyword": {
+          "issues": "issues",
+          "prefix": "prefix",
+          "stale": "stale",
+          "triage": "triage"
+        }
       }
     },
     "agents": {
@@ -20582,7 +20600,8 @@
       "sessionEnded": "Session ended",
       "openSession": "Open session",
       "startWork": "Start work…",
-      "cancelWithReason": "Canceled…"
+      "cancelWithReason": "Canceled…",
+      "noWorkspace": "No workspace of this project is open here"
     },
     "marker": {
       "checksPassing": "checks passing",
@@ -20601,7 +20620,8 @@
       "description": "Description",
       "descriptionPlaceholder": "Add a description…",
       "resize": "Resize issue pane",
-      "dragToResize": "Drag to resize"
+      "dragToResize": "Drag to resize",
+      "retrySave": "Retry"
     },
     "chooser": {
       "title": "Pick a project",
@@ -20708,6 +20728,100 @@
       "unavailable": "Issues unavailable",
       "viewClosed": "Issues view closed",
       "nothingToResolve": "Nothing to resolve"
+    },
+    "decisions": {
+      "detail": "Decision details",
+      "supersededBy": "Superseded by…",
+      "title": "Decision title",
+      "context": "Context",
+      "contextPlaceholder": "What led to this decision?",
+      "decision": "Decision",
+      "decisionPlaceholder": "What was decided?",
+      "consequences": "Consequences",
+      "consequencesPlaceholder": "What follows from it?",
+      "supersededByLabel": "Superseded by",
+      "supersedes": "Supersedes",
+      "relatedIssues": "From",
+      "new": "New decision",
+      "newTitlePlaceholder": "Decision title",
+      "create": "Create",
+      "noneSelected": "No decision selected",
+      "conflict": "This decision changed elsewhere, so your edit was not saved. Showing the latest version.",
+      "loading": "Loading decisions…",
+      "heading": "Decisions",
+      "emptyTitle": "No decisions recorded",
+      "emptyBody": "Agents and you can record a decision with its context and consequences. They stay out of issue lists and triage.",
+      "list": "Decisions",
+      "status": {
+        "proposed": "Proposed",
+        "accepted": "Accepted",
+        "rejected": "Rejected",
+        "superseded": "Superseded"
+      }
+    },
+    "triage": {
+      "changeCanceled": "{{id}} canceled, {{reason}}, by {{who}}",
+      "changeDone": "{{id}} closed as Done by {{who}}",
+      "changeAccepted": "{{id}} accepted to {{status}} by {{who}}",
+      "changedByAgents": "Changed by agents",
+      "changedByAgentsCount": "Changed by agents since you looked · {{count}}",
+      "undo": "Undo",
+      "duplicateIdPlaceholder": "Issue ID, e.g. QRK-7",
+      "duplicateIdLabel": "Duplicate of issue ID",
+      "markDuplicate": "Mark duplicate",
+      "staleTag": "Stale · untouched {{count}} days in Backlog",
+      "filedByIn": "Filed by {{who}} in {{name}} · {{age}}",
+      "filedBy": "Filed by {{who}} · {{age}}",
+      "looksLike": "Looks like {{id}} “{{title}}” ({{status}}).",
+      "possibleRegression": "Possible regression.",
+      "keep": "Keep",
+      "accept": "Accept",
+      "priority": "Priority",
+      "duplicate": "Duplicate",
+      "cancel": "Cancel…",
+      "loading": "Loading triage…",
+      "clearTitle": "Triage is clear",
+      "clearBodyChanges": "Nothing waiting. Agents changed {{count}} issues since you last looked.",
+      "clearBody": "Nothing waiting.",
+      "reviewChanges": "Review agent changes",
+      "queueHeading": "Needs a call · {{count}}",
+      "staleBadge": "stale"
+    },
+    "quickCreate": {
+      "duplicates": "This looks like an existing issue; open it instead.",
+      "title": "New issue",
+      "description": "File an issue in one line. It starts in Backlog.",
+      "titlePlaceholder": "Issue title",
+      "titleLabel": "Issue title",
+      "removeLocation": "Remove location",
+      "descriptionPlaceholder": "Description (optional)",
+      "descriptionLabel": "Description",
+      "similar": "Similar: {{id}} “{{title}}” ({{status}}).",
+      "openSimilar": "Open it",
+      "startsInBacklog": "Starts in Backlog",
+      "cancel": "Cancel",
+      "create": "Create",
+      "noTarget": "Open a workspace, or a project in Issues, to file an issue."
+    },
+    "startWork": {
+      "agent": "Agent",
+      "noAgent": "No agent detected",
+      "prompt": "Prompt",
+      "title": "Start work on {{id}}",
+      "description": "Start an agent on this issue in a new worktree, or send it to a session that is already open.",
+      "newWorktree": "New worktree",
+      "existingSession": "Send to open session",
+      "worktree": "Worktree",
+      "sessions": "Open sessions",
+      "noSessions": "No agent is open in this project.",
+      "folderAgent": "Start an agent in this folder",
+      "movesToInProgress": "Moves {{id}} to In Progress",
+      "cancel": "Cancel",
+      "start": "Start",
+      "startInFolder": "Start agent",
+      "send": "Send",
+      "loading": "Start work",
+      "loadingBody": "Loading the issue…"
     }
   }
 }

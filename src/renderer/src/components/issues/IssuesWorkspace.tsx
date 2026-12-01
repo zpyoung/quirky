@@ -10,9 +10,11 @@ import type {
   IssueSavedViewFilter
 } from '../../../../shared/issues/issue-types'
 import type { IssueTarget } from '@/runtime/runtime-issues-client'
+import { DecisionsView } from './DecisionsView'
 import { IssueBoard } from './IssueBoard'
 import { IssueList } from './IssueList'
 import { IssueSidePane } from './IssueSidePane'
+import { IssueTriageInbox } from './IssueTriageInbox'
 import { effectiveViewFilter, filterIssuesForView } from './issue-view-filters'
 import {
   IssuesEmptyState,
@@ -92,10 +94,6 @@ export function IssuesWorkspace({
     () => filterIssuesForView(issues, effectiveViewId, savedViews, filters),
     [issues, effectiveViewId, savedViews, filters]
   )
-  const boardIssues = useMemo(
-    () => filterIssuesForView(issues, 'all', [], filters),
-    [issues, filters]
-  )
   const worktreeOptions = useMemo(() => {
     const names = new Map<string, string>()
     for (const issue of issues) {
@@ -135,6 +133,13 @@ export function IssuesWorkspace({
     },
     [updateIssueFields, key]
   )
+  const openIssueFromInbox = useCallback(
+    (issueId: string) => {
+      setIssuesViewPreferences(key, { mainView: 'issues', viewId: 'all', filters: {} })
+      selectIssue(key, issueId)
+    },
+    [setIssuesViewPreferences, selectIssue, key]
+  )
   const handleFiltersChange = useCallback(
     (next: IssueSavedViewFilter) => setIssuesViewPreferences(key, { filters: next }),
     [setIssuesViewPreferences, key]
@@ -159,6 +164,29 @@ export function IssuesWorkspace({
     if (!state.loaded) {
       return <IssuesLoadingRows />
     }
+    if (mainView === 'triage') {
+      return (
+        <IssueTriageInbox
+          targetKey={key}
+          target={target}
+          environmentId={environmentId}
+          revision={state.revision}
+          readOnly={readOnly}
+          onOpenIssue={openIssueFromInbox}
+        />
+      )
+    }
+    if (mainView === 'decisions') {
+      return (
+        <DecisionsView
+          target={target}
+          environmentId={environmentId}
+          revision={state.revision}
+          readOnly={readOnly}
+          onOpenIssue={openIssueFromInbox}
+        />
+      )
+    }
     if (empty) {
       return (
         <IssuesEmptyState disabled={readOnly} onNewIssue={() => requestIssueQuickCreate(key)} />
@@ -167,7 +195,7 @@ export function IssuesWorkspace({
     if (viewMode === 'board') {
       return (
         <IssueBoard
-          issues={boardIssues}
+          issues={listIssues}
           selectedId={selectedId}
           readOnly={readOnly}
           onSelect={handleSelect}
@@ -225,12 +253,16 @@ export function IssuesWorkspace({
         />
         <div className="flex min-w-0 flex-1 flex-col">
           <IssuesToolbar
-            title={viewTitle(effectiveViewId, savedViewName)}
+            title={
+              mainView === 'decisions'
+                ? translate('issues.views.decisions', 'Decisions')
+                : viewTitle(effectiveViewId, savedViewName)
+            }
             filters={filters}
             labels={state.labels}
             worktreeOptions={worktreeOptions}
             viewMode={viewMode}
-            showViewControls={!empty && !failed}
+            showViewControls={!empty && !failed && mainView === 'issues'}
             onFiltersChange={handleFiltersChange}
             onViewModeChange={(mode) => setIssuesViewPreferences(key, { viewMode: mode })}
             onNewIssue={() => requestIssueQuickCreate(key)}

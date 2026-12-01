@@ -4,7 +4,7 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
 import type { IssueDetail, IssueLabel, IssueRecord } from '../../../../shared/issues/issue-types'
-import type { IssueFieldPatch, IssuesConflict } from '@/store/slices/issues'
+import type { IssueFieldPatch, IssueUpdateOutcome, IssuesConflict } from '@/store/slices/issues'
 import { issueActorLabel } from './issue-display'
 import { IssueActivityFeed } from './IssueActivityFeed'
 import { IssueConflictPicker } from './IssueConflictPicker'
@@ -52,6 +52,9 @@ export function IssueSidePane({
     setError(outcome.kind === 'error' ? outcome.message : null)
   }
 
+  const saveText = (patch: IssueFieldPatch, ifRevision: number): Promise<IssueUpdateOutcome> =>
+    updateIssueFields(targetKey, issue, patch, { ifRevision })
+
   const resolveKeepYours = async (): Promise<void> => {
     setResolving(true)
     const outcome = await keepYourIssueEdit(targetKey)
@@ -92,12 +95,13 @@ export function IssueSidePane({
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4 scrollbar-sleek">
           <IssueEditableText
+            key={`${issue.uid}:title`}
             value={issue.title}
             baseRevision={issue.revision}
             multiline={false}
             disabled={readOnly}
             ariaLabel={translate('issues.pane.title', 'Title')}
-            onCommit={(title, base) => save({ title }, base)}
+            onCommit={(title, base) => saveText({ title }, base)}
           />
           {conflict && conflict.issueId === issue.id ? (
             <IssueConflictPicker
@@ -113,13 +117,14 @@ export function IssueSidePane({
             />
           ) : null}
           <IssueEditableText
+            key={`${issue.uid}:description`}
             value={issue.description}
             baseRevision={issue.revision}
             multiline
             disabled={readOnly}
             ariaLabel={translate('issues.pane.description', 'Description')}
             placeholder={translate('issues.pane.descriptionPlaceholder', 'Add a description…')}
-            onCommit={(description, base) => save({ description }, base)}
+            onCommit={(description, base) => saveText({ description }, base)}
           />
           {error ? <p className="text-xs text-destructive">{error}</p> : null}
           <IssueActivityFeed

@@ -27,6 +27,7 @@ import {
 } from './issue-display'
 import { IssueLabelsPicker } from './IssueLabelsPicker'
 import { IssueStatusMenu } from './IssueStatusMenu'
+import { resolveIssueLocationWorktreeId } from './issue-location-worktree'
 import { findOpenIssueSession, openIssueLocation } from './issue-workspace-navigation'
 
 function relationLabel(relation: IssueRelation): string {
@@ -79,6 +80,9 @@ export function IssuePropertiesRail({
     const id = issue.filedBy.kind === 'human' ? undefined : issue.filedBy.worktreeId
     return id ? state.getKnownWorktreeById(id)?.displayName : undefined
   })
+  const canOpenLocation = useAppStore(
+    (state) => resolveIssueLocationWorktreeId(issue, state) !== null
+  )
   const filedBy = issue.filedBy
   const session = filedBy.kind === 'agent' ? filedBy.session : null
   const focusSession = session
@@ -164,8 +168,14 @@ export function IssuePropertiesRail({
         <RailRow label={translate('issues.rail.location', 'Location')}>
           <button
             type="button"
+            disabled={!canOpenLocation}
+            title={
+              canOpenLocation
+                ? undefined
+                : translate('issues.rail.noWorkspace', 'No workspace of this project is open here')
+            }
             onClick={() => openIssueLocation(issue)}
-            className="break-all text-left font-mono text-xs text-primary hover:underline"
+            className="break-all text-left font-mono text-xs text-primary hover:underline disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline"
           >
             {issue.location.path}
             {issue.location.line ? `:${issue.location.line}` : ''}

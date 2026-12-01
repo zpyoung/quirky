@@ -4,13 +4,15 @@ import { issueCancelReasonLabel } from './issue-display'
 
 /** One menu item per cancel reason; canceling always needs one. */
 export function IssueCancelReasonItems({
-  onPick
+  onPick,
+  reasons = ISSUE_CANCEL_REASONS
 }: {
   onPick: (reason: IssueCancelReason) => void
+  reasons?: readonly IssueCancelReason[]
 }): React.JSX.Element {
   return (
     <>
-      {ISSUE_CANCEL_REASONS.map((reason) => (
+      {reasons.map((reason) => (
         <DropdownMenuItem key={reason} onSelect={() => onPick(reason)}>
           {issueCancelReasonLabel(reason)}
         </DropdownMenuItem>

@@ -36,6 +36,7 @@ import {
   type IssueSettingsInput,
   type IssueStartWorkInput,
   type IssueSummaryQuery,
+  type IssueTarget,
   type IssueTriageQuery,
   type IssueTriageSeenInput,
   type IssueUndoInput,
@@ -51,8 +52,7 @@ import { callRuntimeRpc, runtimeEnvironmentSupportsCapability } from './runtime-
 import { RuntimeRpcCallError } from './runtime-rpc-result'
 import { requestLedger } from './runtime-ledger-client'
 
-/** Where an Issues request is scoped; the params module exports the schema but no type for it. */
-export type IssueTarget = IssueListQuery['target']
+export type { IssueTarget }
 
 const LEDGER_CAPABILITY = 'ledger.v1'
 const HOST_MODE_TTL_MS = 60_000
