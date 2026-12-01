@@ -116,7 +116,7 @@ Technologies in play: zod (shared schemas), the agent-session journal, runtime R
 - `src/renderer/src/components/chat/composer/composer-commands.ts:48-75`, `src/renderer/src/components/chat/composer/SuggestionList.tsx:54` and `src/renderer/src/components/chat/composer/Composer.tsx:256-312`: list `/brainstorm` as a host row. Choosing it fills `/brainstorm ` into the composer rather than running it.
 - `src/renderer/src/components/tab-bar/QuickLaunchButton.tsx:240-289` and `src/renderer/src/lib/new-tab-agent-menu-rows.ts:16`: add a New brainstorm row per chat agent that launches a chat with `brainstormPending: true`. The chat opens in the brainstorm empty state, and its first send becomes `agentSession.brainstorm.start`.
 - `mobile/src/session/use-mobile-native-chat-row-renderer.tsx:12-75` and `mobile/src/session/MobileNativeChatMessage.tsx:53`: render `brainstorm-step` items with `MobileBrainstormStepCard`, and add a decisions button to the chat header.
-- `mobile/src/session/mobile-native-chat-visual-host-document.ts:44`: reuse `buildMobileNativeChatVisualHostDocument` for `MobileBrainstormMockFrame`, with a stricter no-network CSP. See [DO-NOT-CHANGE fences](#do-not-change-fences).
+- `MobileBrainstormMockFrame` renders the mock with `buildNativeChatVisualDocument` (the same builder `MobileNativeChatVisualFrame` uses). Screen and state selection is a CSS rule injected after the mock HTML, not a script, because the phone shell's page policy (`script-src 'self'`) blocks every inline script in a srcdoc frame; pins are a parent-level long-press overlay. Buttons inside the mock respond on desktop only.
 
 ## Contracts & interfaces
 
@@ -351,7 +351,7 @@ Back-link: [In scope and out of scope](logic.md#in-scope-and-out-of-scope).
 - **`resources/native-chat-visuals/skills/quirky-chat-visuals/SKILL.md` and the visuals validation in `native-chat-visuals-skill-location.ts:42-52`.** Chat visuals ship to every native chat today. Brainstorm must not become a precondition for visuals.
 - **`AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY` and `V1_CHAT_ITEM_KINDS`.** Phones that already advertise v1 would receive the new kinds unfiltered and draw nothing. Brainstorm uses its own capability and kind list.
 - **`ask.*` methods and the `quirky ask` schema.** These are shared with unrelated features (logic spec, approach 2 rejected). Brainstorm reuses ask UI components, not the ask registry.
-- **`src/shared/native-chat-visual-shell.ts` CSP.** It is an accepted-risk policy that other visuals depend on. The phone mock frame gets its own stricter CSP, `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; frame-src 'none'; form-action 'none'`, without editing the shared one.
+- **`src/shared/native-chat-visual-shell.ts` CSP.** It is an accepted-risk policy that other visuals depend on. The phone mock frame uses it unchanged; on the phone the shell's page policy blocks the mock's scripts anyway, and `connect-src`, `frame-src` and `form-action` stay `'none'`.
 - **`codexStructuredPermissionPolicy`.** Adding a read-only sandbox value changes every Codex chat. That is out of scope; Codex gets detection only.
 - **`AgentSessionConversationCommand` (`clear` | `compact`).** It is a closed union validated by RPC. `/brainstorm` is composer-handled and calls `agentSession.brainstorm.start`.
 
