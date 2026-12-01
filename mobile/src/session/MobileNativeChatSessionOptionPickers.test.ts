@@ -8,6 +8,13 @@ import {
   type MobileNativeChatPickerPresentation
 } from './MobileNativeChatSessionOptionPickers'
 import type { MobileNativeChatSessionOptionsController } from './use-mobile-native-chat-session-options'
+import type {
+  MobileHarnessRosterEntry,
+  MobileHarnessSwitchOutcome,
+  MobileNativeChatHarnessSwitch
+} from './mobile-native-chat-harness-switch'
+
+const drawer = vi.hoisted(() => ({ afterClose: undefined as (() => void) | undefined }))
 
 vi.mock('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',
@@ -21,6 +28,8 @@ vi.mock('react-native', () => ({
 vi.mock('lucide-react-native', () => ({
   Check: 'Check',
   ChevronDown: 'ChevronDown',
+  ChevronLeft: 'ChevronLeft',
+  ChevronRight: 'ChevronRight',
   ChevronUp: 'ChevronUp',
   ClipboardList: 'ClipboardList',
   FilePenLine: 'FilePenLine',
@@ -32,8 +41,26 @@ vi.mock('lucide-react-native', () => ({
 vi.mock('../components/BottomDrawer', async () => {
   const React = await import('react')
   return {
-    BottomDrawer: ({ visible, children }: { visible: boolean; children?: unknown }) =>
-      visible ? React.createElement('BottomDrawer', { visible }, children) : null
+    BottomDrawer: ({
+      visible,
+      onAfterClose,
+      children
+    }: {
+      visible: boolean
+      onAfterClose?: () => void
+      children?: unknown
+    }) => {
+      drawer.afterClose = onAfterClose
+      return visible ? React.createElement('BottomDrawer', { visible }, children) : null
+    }
+  }
+})
+// The real sheet draws through icons this file does not mock; its props are what the picker owns.
+vi.mock('../components/ActionSheetModal', async () => {
+  const React = await import('react')
+  return {
+    ActionSheetModal: (props: Record<string, unknown>) =>
+      React.createElement('ActionSheetModal', props)
   }
 })
 
@@ -134,7 +161,14 @@ describe('MobileNativeChatSessionOptionPickers', () => {
   const setOption = vi.fn<MobileNativeChatSessionOptionsController['setOption']>()
   const invokeAction = vi.fn<MobileNativeChatSessionOptionsController['invokeAction']>()
 
-  const mount = (initial: SessionOptionDescriptor[], isWorking = false): void => {
+  const mount = (
+    initial: SessionOptionDescriptor[],
+    isWorking = false,
+    extra: {
+      agentLabel?: string | null
+      harnessSwitch?: MobileNativeChatHarnessSwitch | null
+    } = {}
+  ): void => {
     function Pickers() {
       const [snapshot, setSnapshot] = useState(initial)
       pushSnapshot = setSnapshot
@@ -151,6 +185,7 @@ describe('MobileNativeChatSessionOptionPickers', () => {
       return createElement(MobileNativeChatSessionOptionPickers, {
         controller,
         isWorking,
+        ...extra,
         presentation,
         onDrawerOpen: (page) => setPresentation({ page, refocus: false }),
         onNavigate: (page) => setPresentation((current) => current && { ...current, page })
@@ -574,6 +609,219 @@ describe('MobileNativeChatSessionOptionPickers', () => {
       await act(async () => pill('Model,').props.onPress())
       await act(async () => rowByText('Haiku 5.5').props.onPress())
       expect(setOption.mock.calls).toEqual([['model', 'haiku']])
+    })
+  })
+
+  describe('switching engine', () => {
+    const switchTo =
+      vi.fn<
+        (agent: string, mode: 'plain' | 'stop-and-switch') => Promise<MobileHarnessSwitchOutcome>
+      >()
+    const onOpen = vi.fn()
+    const ENTRIES: MobileHarnessRosterEntry[] = [
+      {
+        agent: 'claude',
+        availability: null,
+        defaultModelLabel: 'Opus 5.5',
+        lastUsedModelLabel: null
+      },
+      {
+        agent: 'codex',
+        availability: { agent: 'codex', state: 'available' },
+        defaultModelLabel: 'gpt-5',
+        lastUsedModelLabel: 'gpt-6'
+      },
+      {
+        agent: 'pi',
+        availability: { agent: 'pi', state: 'refused', reason: 'signed-out' },
+        defaultModelLabel: null,
+        lastUsedModelLabel: null
+      },
+      {
+        agent: 'omp',
+        availability: { agent: 'omp', state: 'refused', reason: 'not-installed' },
+        defaultModelLabel: null,
+        lastUsedModelLabel: null
+      }
+    ]
+    const available = (
+      roster: Extract<MobileNativeChatHarnessSwitch, { kind: 'available' }>['roster'] = {
+        status: 'ready',
+        entries: ENTRIES
+      }
+    ): MobileNativeChatHarnessSwitch => ({
+      kind: 'available',
+      hostName: 'mac-studio',
+      currentAgent: 'claude',
+      roster,
+      onOpen,
+      switchTo
+    })
+    const openHarnessPage = async (): Promise<void> => {
+      await act(async () => pill('Model').props.onPress())
+      await act(async () => pill('Engine').props.onPress())
+    }
+    const texts = (): string[] =>
+      renderer!.root
+        .findAll((node) => node.type === 'Text')
+        .map((node) => (node.props as { children?: unknown }).children)
+        .filter((child): child is string => typeof child === 'string')
+
+    beforeEach(() => {
+      switchTo.mockReset()
+      switchTo.mockResolvedValue({ status: 'switched' })
+      onOpen.mockReset()
+      drawer.afterClose = undefined
+    })
+
+    it('leads the pill with the harness', () => {
+      mount([MODEL_DESCRIPTOR, EFFORT_DESCRIPTOR], false, { agentLabel: 'Claude' })
+      expect(pill('Model').props.accessibilityLabel).toBe('Model, Claude · Sonnet 5 · High')
+    })
+
+    it('titles the harness page with the host and lists each harness with its model', async () => {
+      mount([MODEL_DESCRIPTOR], false, { agentLabel: 'Claude', harnessSwitch: available() })
+      await openHarnessPage()
+      expect(texts()).toContain('Switch engine on mac-studio')
+      expect(onOpen).toHaveBeenCalledTimes(1)
+      expect(rowByText('Claude').props.accessibilityState).toMatchObject({ checked: true })
+      expect(texts()).toContain('Current')
+      expect(rowByText('Codex').props.accessibilityState).toMatchObject({
+        checked: false,
+        disabled: false
+      })
+      expect(texts()).toContain('gpt-6 · last used')
+    })
+
+    it('disables a harness the host cannot run and says why', async () => {
+      mount([MODEL_DESCRIPTOR], false, { agentLabel: 'Claude', harnessSwitch: available() })
+      await openHarnessPage()
+      expect(rowByText('Pi').props.accessibilityState?.disabled).toBe(true)
+      expect(rowByText('OMP').props.accessibilityState?.disabled).toBe(true)
+      expect(texts()).toContain('Signed out, sign in in Accounts')
+      expect(texts()).toContain('Not installed on mac-studio')
+      await act(async () => rowByText('OMP').props.onPress())
+      expect(switchTo).not.toHaveBeenCalled()
+    })
+
+    it('says so while the roster loads and when it cannot be read', async () => {
+      mount([MODEL_DESCRIPTOR], false, {
+        agentLabel: 'Claude',
+        harnessSwitch: available({ status: 'loading' })
+      })
+      await openHarnessPage()
+      expect(texts()).toContain('Loading engines…')
+      act(() => renderer?.unmount())
+      mount([MODEL_DESCRIPTOR], false, {
+        agentLabel: 'Claude',
+        harnessSwitch: available({ status: 'failed' })
+      })
+      await openHarnessPage()
+      expect(texts()).toContain("Couldn't read the engines on mac-studio.")
+    })
+
+    it('switches without interrupting and closes the sheet', async () => {
+      mount([MODEL_DESCRIPTOR], false, { agentLabel: 'Claude', harnessSwitch: available() })
+      await openHarnessPage()
+      await act(async () => rowByText('Codex').props.onPress())
+      expect(switchTo).toHaveBeenCalledWith('codex', 'plain')
+      expect(renderer!.root.findAllByType('BottomDrawer')).toEqual([])
+    })
+
+    it('does nothing when the chat is already on the picked harness', async () => {
+      mount([MODEL_DESCRIPTOR], false, { agentLabel: 'Claude', harnessSwitch: available() })
+      await openHarnessPage()
+      await act(async () => rowByText('Claude').props.onPress())
+      expect(switchTo).not.toHaveBeenCalled()
+    })
+
+    it('offers Stop and switch once the sheet has left, and re-calls with it', async () => {
+      switchTo.mockResolvedValueOnce({
+        status: 'busy',
+        title: 'Claude is still working',
+        message: 'Stop this turn and switch to Codex?'
+      })
+      mount([MODEL_DESCRIPTOR], false, { agentLabel: 'Claude', harnessSwitch: available() })
+      await openHarnessPage()
+      await act(async () => rowByText('Codex').props.onPress())
+      const sheet = () => renderer!.root.findByType('ActionSheetModal')
+      // A second native sheet cannot present while the first is still leaving the screen.
+      expect(sheet().props.visible).toBe(false)
+      await act(async () => drawer.afterClose?.())
+      expect(sheet().props).toMatchObject({
+        visible: true,
+        title: 'Claude is still working',
+        message: 'Stop this turn and switch to Codex?'
+      })
+      const actions = sheet().props.actions as { label: string; onPress: () => void }[]
+      expect(actions.map((action) => action.label)).toEqual(['Stop and switch', 'Cancel'])
+      await act(async () => actions[0]!.onPress())
+      expect(switchTo).toHaveBeenLastCalledWith('codex', 'stop-and-switch')
+    })
+
+    it('drops the busy sheet on Cancel without switching again', async () => {
+      switchTo.mockResolvedValueOnce({ status: 'busy', title: 'Busy', message: 'Busy' })
+      mount([MODEL_DESCRIPTOR], false, { agentLabel: 'Claude', harnessSwitch: available() })
+      await openHarnessPage()
+      await act(async () => rowByText('Codex').props.onPress())
+      await act(async () => drawer.afterClose?.())
+      await act(async () => renderer!.root.findByType('ActionSheetModal').props.onClose())
+      expect(renderer!.root.findByType('ActionSheetModal').props.visible).toBe(false)
+      expect(switchTo).toHaveBeenCalledTimes(1)
+    })
+
+    it.each<MobileHarnessSwitchOutcome>([
+      { status: 'refused', message: 'Codex is signed out.' },
+      { status: 'failed', message: "Couldn't switch engine." }
+    ])(
+      'closes the sheet on a $status answer and leaves its wording to the chat notice',
+      async (outcome) => {
+        switchTo.mockResolvedValueOnce(outcome)
+        mount([MODEL_DESCRIPTOR], false, { agentLabel: 'Claude', harnessSwitch: available() })
+        await openHarnessPage()
+        await act(async () => rowByText('Codex').props.onPress())
+        await act(async () => drawer.afterClose?.())
+        expect(renderer!.root.findAllByType('BottomDrawer')).toEqual([])
+        expect(renderer!.root.findByType('ActionSheetModal').props.visible).toBe(false)
+      }
+    )
+
+    it('locks the harness rows while the agent works', async () => {
+      mount([MODEL_DESCRIPTOR], true, { agentLabel: 'Claude', harnessSwitch: available() })
+      await openHarnessPage()
+      expect(rowByText('Codex').props.accessibilityState?.disabled).toBe(true)
+      await act(async () => rowByText('Codex').props.onPress())
+      expect(switchTo).not.toHaveBeenCalled()
+    })
+
+    it('opens the harness page straight from a pill when the chat has nothing else to pick', async () => {
+      mount([], false, { agentLabel: 'OMP', harnessSwitch: available() })
+      expect(pill('Model').props.accessibilityLabel).toBe('Model, OMP')
+      await act(async () => pill('Model').props.onPress())
+      expect(texts()).toContain('Switch engine on mac-studio')
+    })
+
+    it('shows the update note and no harness list on an older host', async () => {
+      mount([MODEL_DESCRIPTOR], false, {
+        agentLabel: 'Claude',
+        harnessSwitch: { kind: 'older-host', hostName: 'mac-studio' }
+      })
+      await act(async () => pill('Model').props.onPress())
+      expect(texts()).toContain('Update Quirky on mac-studio to switch engine in this chat')
+      expect(
+        renderer!.root.findAll(
+          (node) =>
+            node.type === 'Pressable' &&
+            typeof node.props.accessibilityLabel === 'string' &&
+            node.props.accessibilityLabel.startsWith('Engine')
+        )
+      ).toEqual([])
+    })
+
+    it('offers neither the page nor the note before the host has answered', async () => {
+      mount([MODEL_DESCRIPTOR], false, { agentLabel: 'Claude', harnessSwitch: null })
+      await act(async () => pill('Model').props.onPress())
+      expect(texts().some((text) => text.includes('Update Quirky'))).toBe(false)
     })
   })
 })

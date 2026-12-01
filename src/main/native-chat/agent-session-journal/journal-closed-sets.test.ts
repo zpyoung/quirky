@@ -4,6 +4,7 @@
 // body's closed set at the same version is damage to them ("Unable to load this chat"), where a
 // turn's context usage is dropped instead. This snapshot sits beside the row version so that a
 // change to either is deliberate.
+// A new item kind rides the open `body.kind` path, so its inner closed sets are never read by older builds and need no bump.
 
 import { expect, it } from 'vitest'
 import { z } from 'zod'
@@ -121,7 +122,13 @@ const SNAPSHOT = {
     'body.mode': ['accept-edits', 'ask', 'auto', 'full-access', 'plan'],
     'body.previous': ['accept-edits', 'ask', 'auto', 'full-access', 'plan'],
     'body.placement': ['inline', 'pane'],
-    'body.state': ['answered', 'failed', 'open', 'passed', 'running', 'superseded']
+    'body.state': ['answered', 'failed', 'open', 'passed', 'running', 'superseded'],
+    'body.permission.from': ['accept-edits', 'ask', 'auto', 'full-access'],
+    'body.permission.to': ['accept-edits', 'ask', 'auto', 'full-access'],
+    'body.handoff.state': ['fresh-fallback', 'pending', 'sent'],
+    'body.handoff.kind': ['catch-up', 'full'],
+    'body.handoff.reason': ['account-gone', 'catch-up-too-large', 'not-resumable'],
+    'body.origin': ['fork', 'rewind', 'switch']
   },
   catchAll: ['body.blocks[].type', 'body.subject.kind', 'body.threadGoal.state', 'body.kind']
 }

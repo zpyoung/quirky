@@ -61,6 +61,7 @@ import { chatFindGeometry, chatFindScrollDelta } from './chat-find-visibility'
 import { ChatSessionComposer } from './ChatSessionComposer'
 import { useChatFind } from './use-chat-find'
 import { useChatSessionErrorActions } from './use-chat-session-error-actions'
+import { useLiveChatAgent } from './use-live-chat-agent'
 import { useChatSplitShortcut } from './use-chat-split-shortcut'
 import { workspaceImageReaderFor } from './workspace-image-reading'
 
@@ -69,6 +70,7 @@ export type ChatSessionProps = {
   groupId?: string
   sessionId: string
   target: RuntimeClientTarget
+  /** The harness the tab was opened with; the chat's own, after a switch, comes from its status. */
   agent: AgentType
   isVisible: boolean
   /** This pane's split group holds focus; a revealed sibling column must not take the caret. */
@@ -89,7 +91,8 @@ const TRANSCRIPT_SCROLL_SELECTOR = '[data-native-chat-scroll]'
  * `ChatView` with the composer, panels, dock, background tasks and find supplied.
  */
 export function ChatSession(props: ChatSessionProps): React.JSX.Element {
-  const { tabId, groupId, sessionId, target, agent, isVisible, isFocusedGroup } = props
+  const { tabId, groupId, sessionId, target, isVisible, isFocusedGroup } = props
+  const agent = useLiveChatAgent(sessionId, target, props.agent)
   const ownerWorktreeId = useNativeChatTabOwnerWorktreeId(tabId)
   const provisionalLaunch = useNativeChatProvisionalLaunch(ownerWorktreeId, sessionId)
   const hostExecution = useStructuredAgentSessionHostExecution(sessionId, target)
@@ -267,15 +270,15 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
   })
 
   const onForked = useCallback(
-    (forkedSessionId: string) => {
-      if (ownerWorktreeId === null || !isTuiAgent(agent)) {
+    (forkedSessionId: string, forkedAgent: string = agent) => {
+      if (ownerWorktreeId === null || !isTuiAgent(forkedAgent)) {
         return
       }
       openStructuredAgentSessionProvisionalTab({
         worktreeId: ownerWorktreeId,
         executionHostId: executionHostIdForStructuredTarget(target),
         sessionId: forkedSessionId,
-        agent,
+        agent: forkedAgent,
         afterTabId: tabId
       })
     },
@@ -438,6 +441,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
                   sessionId={sessionId}
                   agent={agent}
                   target={target}
+                  isVisible={isVisible}
                   tabId={tabId}
                   paneKey={paneKey}
                   worktreeId={ownerWorktreeId ?? undefined}

@@ -123,6 +123,14 @@ export const RPC_SUBSCRIPTION_SITES: readonly RpcSubscriptionSite[] = [
     release: 'params',
     coverage: { kind: 'unwritten-scenario' }
   },
+  // One availability snapshot read when the harness page opens, then released. Mountable: the
+  // reader guards the frame and touches no device surface. The scenario is missing.
+  {
+    file: 'src/session/use-mobile-harness-switch-roster.ts',
+    method: 'agentSession.subscribeAvailability',
+    release: 'params',
+    coverage: { kind: 'unwritten-scenario' }
+  },
   // The session tab snapshot. Mountable behind the reconciliation controller the hook already
   // takes; no device surface is involved.
   {

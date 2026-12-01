@@ -448,6 +448,57 @@ describe('the read-only gate', () => {
   })
 })
 
+describe('a harness switch during a brainstorm', () => {
+  function switchRow(fromAgent: string, toAgent: string): AgentJournalItemBody {
+    return {
+      kind: 'switch',
+      fromAgent,
+      toAgent,
+      fromSegmentId: 'segment-1',
+      toSegmentId: 'segment-2',
+      resumed: false,
+      permission: null,
+      handoff: { state: 'pending' },
+      origin: 'switch'
+    }
+  }
+
+  it('puts a read-only brainstorm that moves to Claude back in Ask', async () => {
+    const h = await harness({ agent: 'codex', mode: 'full-access' })
+    await h.begin()
+    expect(h.permissionModes.set).not.toHaveBeenCalled()
+    const journal = h.journalFor(SESSION)
+    await appendRow(journal, 'switch-1', switchRow('codex', 'claude'))
+    h.model.observeCommit(SESSION, journal)
+
+    await vi.waitFor(() => expect(h.permissionModes.set).toHaveBeenCalledWith(SESSION, 'ask'))
+  })
+
+  it('watches project files once a Claude brainstorm moves to Codex', async () => {
+    const h = await harness({ agent: 'claude', mode: 'ask' })
+    await h.begin()
+    const journal = h.journalFor(SESSION)
+    await appendRow(journal, 'switch-1', switchRow('claude', 'codex'))
+    h.model.observeCommit(SESSION, journal)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await appendRow(journal, 'changes-1', {
+      kind: 'turn-changes',
+      turnId: 'turn-1',
+      source: 'edit-tools',
+      files: [{ path: 'src/app.ts', status: 'modified' }]
+    })
+    h.model.observeCommit(SESSION, journal)
+
+    await vi.waitFor(() =>
+      expect(
+        [...journal.items.values()].some(
+          (held) => held.body.kind === 'status' && held.body.text.includes('src/app.ts')
+        )
+      ).toBe(true)
+    )
+  })
+})
+
 describe('Codex project-change detection', () => {
   async function codexTurn(agent: string) {
     const h = await harness({ agent })

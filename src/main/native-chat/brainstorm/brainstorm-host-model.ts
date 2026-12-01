@@ -449,9 +449,13 @@ export class StructuredAgentSessionBrainstorms {
     const pauses: BrainstormPause[] = []
     const changedPaths = new Map<string, string[]>()
     const watchChanges = active.workspace.agent === 'codex' && active.state.readOnly
+    let switchedTo: string | null = null
     journal.visitItems((_itemId, itemSequence, body) => {
       if (itemSequence <= floor) {
         return
+      }
+      if (body.kind === 'switch') {
+        switchedTo = body.toAgent
       }
       const paused = brainstormPauseFromRow(body)
       if (paused) {
@@ -467,6 +471,12 @@ export class StructuredAgentSessionBrainstorms {
         }
       }
     })
+    if (switchedTo !== null && switchedTo !== active.workspace.agent) {
+      active.workspace = { ...active.workspace, agent: switchedTo }
+      if (active.state.readOnly) {
+        await askModeForBrainstorm(runtime, sessionId, switchedTo)
+      }
+    }
     const pause = pauses.at(-1)
     if (pause && !active.state.paused) {
       await runtime.store.withLock(active.session.brainstormId, async () => {

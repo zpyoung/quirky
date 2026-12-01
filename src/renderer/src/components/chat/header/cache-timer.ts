@@ -7,7 +7,7 @@ const WARNING_MS = 60_000
 
 /**
  * Milliseconds left on the cache of the newest turn of the session's own agent (subagent turns are skipped), or null when there is nothing to count:
- * not Claude, no settled turn, no cached tokens in its context usage, or the cache has expired.
+ * not Claude, no settled turn since the latest harness switch, no cached tokens in its context usage, or the cache has expired.
  */
 export function cacheMsRemaining(
   items: readonly AgentJournalRenderItem[],
@@ -19,6 +19,9 @@ export function cacheMsRemaining(
   }
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]
+    if (item?.body.kind === 'switch') {
+      return null
+    }
     if (item?.agentId !== undefined || item?.parentAgentId !== undefined) {
       continue
     }

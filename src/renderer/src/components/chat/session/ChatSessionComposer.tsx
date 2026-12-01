@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useMemo } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from '../../../../../shared/agent-session-brainstorm/brainstorm-capability'
 import { resolveNewChatEngine } from '../../../../../shared/chat-provider'
@@ -36,6 +36,9 @@ import type {
   ComposerSubmit,
   ComposerWorkspace
 } from '../composer/composer-types'
+import { useComposerHarnessSwitch } from '../composer/use-composer-harness-switch'
+import { SwitchErrorRow } from '../turn/SwitchErrorRow'
+import { SwitchConfirmDialog } from './SwitchConfirmDialog'
 
 type Controller = ReturnType<typeof useStructuredAgentSession>
 
@@ -118,6 +121,8 @@ export type ChatSessionComposerProps = {
   sessionId: string
   agent: AgentType
   target: RuntimeClientTarget
+  /** The pane is on screen; only then does the composer keep the host's agent health stream open. */
+  isVisible?: boolean
   tabId: string
   paneKey: string
   /** The workspace the tab belongs to, which `@` file search reads. */
@@ -158,6 +163,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       sessionId,
       agent,
       target,
+      isVisible = true,
       tabId,
       paneKey,
       worktreeId,
@@ -173,6 +179,22 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       onError,
       brainstorm
     } = props
+    const composerHandle = useRef<ComposerHandle>(null)
+    useImperativeHandle(
+      ref,
+      () => ({
+        focus: () => composerHandle.current?.focus(),
+        openHarnessPicker: () => composerHandle.current?.openHarnessPicker?.()
+      }),
+      []
+    )
+    const { harness, confirm, failure } = useComposerHarnessSwitch({
+      controller,
+      sessionId,
+      agent,
+      target,
+      isVisible
+    })
     const { engineChoice, noEngine, engineUnresolved } = useChatEngineChoice({
       sessionId,
       agent,
@@ -290,8 +312,18 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
     return (
       <>
         <NativeChatPromptSlotNotices notices={allNotices} />
+        {failure ? (
+          <div className="mx-auto w-full max-w-(--chat-content-max-width) px-3 pt-2 sm:px-4">
+            <SwitchErrorRow
+              text={failure.text}
+              onPickAnother={() => composerHandle.current?.openHarnessPicker?.()}
+              onOpenAccounts={failure.openAccounts}
+              onDismiss={failure.dismiss}
+            />
+          </div>
+        ) : null}
         <Composer
-          ref={ref}
+          ref={composerHandle}
           mode="chat"
           onSubmit={onSubmit}
           queue={queue}
@@ -309,7 +341,9 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           queueMove={queueMove}
           workspace={workspace}
           agentLabel={structuredAgentLabel(agent)}
+          {...(harness && engineChoice.locked ? { harness } : {})}
         />
+        {confirm ? <SwitchConfirmDialog {...confirm} /> : null}
       </>
     )
   }

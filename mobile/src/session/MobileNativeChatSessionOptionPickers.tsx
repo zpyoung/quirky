@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native'
-import { X } from 'lucide-react-native'
+import { ChevronLeft, Hand, X } from 'lucide-react-native'
+import { ActionSheetModal } from '../components/ActionSheetModal'
 import { BottomDrawer } from '../components/BottomDrawer'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import type {
@@ -33,7 +34,13 @@ import {
   SessionOptionSegments,
   showsSessionOptionAsSegments
 } from './MobileNativeChatSessionOptionSegments'
+import { HarnessEntry, HarnessRows } from './MobileNativeChatSessionHarnessPage'
 import { ModeRows, pickerModeIcon } from './MobileNativeChatSessionModePicker'
+import {
+  MOBILE_HARNESS_PAGE,
+  mobileHarnessSheetTitle,
+  type MobileNativeChatHarnessSwitch
+} from './mobile-native-chat-harness-switch'
 import { sortNativeChatSessionOptions } from '../../../src/shared/native-chat-session-option-snapshot'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../src/shared/agent-chat-permission-mode'
 import type { MobileNativeChatSessionOptionsController } from './use-mobile-native-chat-session-options'
@@ -50,7 +57,13 @@ export type MobileNativeChatSessionOptionPickersProps = {
    *  window would be submitted as part of the user's prompt. The composer blocks
    *  the reverse direction on `pendingId`; this is the same guard mirrored. */
   sendInFlight?: boolean
+  /** The chat's own harness, which leads the model pill ("Claude · Opus 5.5"); absent leaves the pill as it was. */
+  agentLabel?: string | null
+  /** Switching the chat's harness: the page to do it on, or the note an older host earns instead. */
+  harnessSwitch?: MobileNativeChatHarnessSwitch | null
 }
+
+type BusySheet = { agent: string; title: string; message: string; drawerClosed: boolean }
 
 type PresentationProps = {
   presentation: MobileNativeChatPickerPresentation | null
@@ -68,6 +81,8 @@ export function MobileNativeChatSessionOptionPickers({
   controller,
   isWorking,
   sendInFlight = false,
+  agentLabel = null,
+  harnessSwitch = null,
   presentation,
   onNavigate,
   onDrawerOpen,
@@ -77,6 +92,16 @@ export function MobileNativeChatSessionOptionPickers({
   const [moreOpen, setMoreOpen] = useState(false)
   const [carry, setCarry] = useState<EffortCarryState | null>(null)
   const [noticeDismissed, setNoticeDismissed] = useState(false)
+  const [switching, setSwitching] = useState(false)
+  const [busySheet, setBusySheet] = useState<BusySheet | null>(null)
+  const harness = harnessSwitch?.kind === 'available' ? harnessSwitch : null
+  const harnessView = harness !== null && presentation?.page === MOBILE_HARNESS_PAGE
+  const onHarnessOpen = harness?.onOpen
+  useEffect(() => {
+    if (harnessView) {
+      onHarnessOpen?.()
+    }
+  }, [harnessView, onHarnessOpen])
   const model = snapshot.find((descriptor) => descriptor.category === 'model')
   const permission = snapshot.find(
     (descriptor) => descriptor.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID
@@ -108,27 +133,37 @@ export function MobileNativeChatSessionOptionPickers({
     permission?.kind.type === 'select' &&
     permission.kind.choices.some((choice) => choice.value === PICKER_PLAN_MODE_VALUE)
   const modeRows = pickerModeRows(snapshot, planModeAvailable)
-  const modelLabel = modelChipLabel(snapshot)
-  if (modelLabel === null && modeRows.length === 0) {
+  const modelOptionsLabel = modelChipLabel(snapshot)
+  if (modelOptionsLabel === null && modeRows.length === 0 && !harnessSwitch) {
     return null
   }
+  const modelLabel =
+    modelOptionsLabel === null
+      ? harness
+        ? (agentLabel ?? 'Engine')
+        : null
+      : agentLabel
+        ? `${agentLabel} · ${modelOptionsLabel}`
+        : modelOptionsLabel
   const modeChip = modeChipLabel(snapshot)
-  const modelPageId =
+  const optionsPageId =
     model?.id ?? snapshot.find((descriptor) => descriptor.id !== permission?.id)?.id
+  const modelPageId = optionsPageId ?? (harness ? MOBILE_HARNESS_PAGE : undefined)
   const requested = snapshot.find((descriptor) => descriptor.id === presentation?.page)
-  const drawer =
-    requested === undefined
+  const drawer = harnessView
+    ? 'harness'
+    : requested === undefined
       ? null
       : requested.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID
         ? modeRows.length > 0
           ? 'mode'
           : null
-        : modelLabel !== null
+        : modelOptionsLabel !== null
           ? 'model'
           : null
   const busy = pendingId !== null || sendInFlight
   // The permission mode applies from the next send, so a running turn never locks it.
-  const locked = isWorking || busy
+  const locked = isWorking || busy || switching
   // Hidden while a carried write is still due and unsent, so the stale effort never flashes.
   const carryWriteDue = carry ? carryEffort(carry.prior, snapshot).write !== null : false
   const notice =
@@ -142,10 +177,25 @@ export function MobileNativeChatSessionOptionPickers({
   const modeCaption = permission ? settingCaption(permission) : null
   const modeLocked = busy || permission?.settable === false
 
+  const backToModels = drawer === 'harness' ? optionsPageId : undefined
   const closePicker = (): void => {
     setNoticeDismissed(true)
     setMoreOpen(false)
     onNavigate(null)
+  }
+  const switchTo = (agent: string, mode: 'plain' | 'stop-and-switch'): void => {
+    if (!harness || switching) {
+      return
+    }
+    setSwitching(true)
+    void harness.switchTo(agent, mode).then((outcome) => {
+      setSwitching(false)
+      // A refusal is already worded in the chat's notice, which the open sheet would cover.
+      closePicker()
+      if (outcome.status === 'busy' && mode === 'plain') {
+        setBusySheet({ agent, title: outcome.title, message: outcome.message, drawerClosed: false })
+      }
+    })
   }
   const applyOption = (descriptor: SessionOptionDescriptor, value: SessionOptionValue): void => {
     if (descriptor.id === 'effort') {
@@ -227,23 +277,34 @@ export function MobileNativeChatSessionOptionPickers({
           setNoticeDismissed(true)
           setMoreOpen(false)
           onDrawerAfterClose?.()
+          setBusySheet((current) => current && { ...current, drawerClosed: true })
         }}
       >
         {drawer ? (
           <View style={styles.sheet}>
             <View style={styles.sheetHeader}>
               <Pressable
-                accessibilityLabel="Close picker"
+                accessibilityLabel={backToModels !== undefined ? 'Back to models' : 'Close picker'}
                 accessibilityRole="button"
                 style={({ pressed }) => [styles.sheetNav, pressed && styles.pressed]}
-                onPress={closePicker}
+                onPress={backToModels !== undefined ? () => onNavigate(backToModels) : closePicker}
                 hitSlop={8}
               >
-                <X size={18} color={colors.textSecondary} strokeWidth={2.2} />
+                {backToModels !== undefined ? (
+                  <ChevronLeft size={18} color={colors.textSecondary} strokeWidth={2.2} />
+                ) : (
+                  <X size={18} color={colors.textSecondary} strokeWidth={2.2} />
+                )}
               </Pressable>
-              <Text style={styles.sheetTitle}>{drawer === 'mode' ? 'Mode' : 'Model'}</Text>
+              <Text style={styles.sheetTitle}>
+                {drawer === 'mode'
+                  ? 'Mode'
+                  : drawer === 'harness' && harness
+                    ? mobileHarnessSheetTitle(harness.hostName)
+                    : 'Model'}
+              </Text>
               <View style={styles.sheetHeaderSide}>
-                {pendingId !== null ? (
+                {pendingId !== null || switching ? (
                   <ActivityIndicator size="small" color={colors.textSecondary} />
                 ) : null}
               </View>
@@ -255,22 +316,57 @@ export function MobileNativeChatSessionOptionPickers({
                 </View>
                 {modeCaption ? <SessionOptionCaption>{modeCaption}</SessionOptionCaption> : null}
               </>
-            ) : (
-              <ModelDrawerBody
-                snapshot={snapshot}
-                model={model}
-                effort={effort}
-                locked={locked}
-                notice={notice}
-                moreOpen={moreOpen}
-                onToggleMore={() => setMoreOpen((open) => !open)}
-                onSetOption={applyOption}
-                onInvokeAction={invokeAction}
+            ) : drawer === 'harness' && harness ? (
+              <HarnessRows
+                hostName={harness.hostName}
+                currentAgent={harness.currentAgent}
+                roster={harness.roster}
+                disabled={locked}
+                onPick={(agent) => switchTo(agent, 'plain')}
               />
+            ) : (
+              <>
+                <ModelDrawerBody
+                  snapshot={snapshot}
+                  model={model}
+                  effort={effort}
+                  locked={locked}
+                  notice={notice}
+                  moreOpen={moreOpen}
+                  onToggleMore={() => setMoreOpen((open) => !open)}
+                  onSetOption={applyOption}
+                  onInvokeAction={invokeAction}
+                />
+                {harnessSwitch ? (
+                  <HarnessEntry
+                    harnessSwitch={harnessSwitch}
+                    currentLabel={agentLabel ?? harness?.currentAgent ?? ''}
+                    onOpen={() => onNavigate(MOBILE_HARNESS_PAGE)}
+                  />
+                ) : null}
+              </>
             )}
           </View>
         ) : null}
       </BottomDrawer>
+      <ActionSheetModal
+        visible={busySheet !== null && busySheet.drawerClosed}
+        title={busySheet?.title}
+        message={busySheet?.message}
+        actions={[
+          {
+            label: 'Stop and switch',
+            icon: Hand,
+            onPress: () => {
+              if (busySheet) {
+                switchTo(busySheet.agent, 'stop-and-switch')
+              }
+            }
+          },
+          { label: 'Cancel', icon: X, onPress: () => {} }
+        ]}
+        onClose={() => setBusySheet(null)}
+      />
     </View>
   )
 }

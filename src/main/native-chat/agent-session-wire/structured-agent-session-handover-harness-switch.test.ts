@@ -1,0 +1,384 @@
+// The handoff a harness switch owes the chat's next send: attached once, in front of the person's
+// words and for the adapter only; kept while the send fails; left for a harness command. Against the
+// real journal and record store, with the adapter's dispatch the one double.
+
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { agentSessionFailureFact } from '../../../shared/agent-session-failure'
+import { agentSessionFailureWords } from '../../../shared/agent-session-failure-words'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '../../../shared/agent-session-journal-item-key'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalMessageItem,
+  type AgentSessionJournalIdentity
+} from '../../../shared/agent-session-journal-types'
+import { codexProviderHandle } from '../../../shared/agent-session-provider-handle-encoding'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '../../../shared/agent-session-record.test-fixture'
+import type { AgentSessionPendingHandoff } from '../../../shared/agent-session-segment'
+import {
+  switchItemIdentity,
+  type AgentJournalSwitchItem
+} from '../../../shared/agent-session-switch-item'
+import type { AgentSessionSlashCommand } from '../../../shared/agent-session-wire'
+import {
+  openTestAgentSessionRecordStore,
+  seedTestAgentSessionRecordStore
+} from '../../runtime/agent-session-record-store-test-harness'
+import { createTrackedJournalOpener } from '../agent-session-journal/journal-host-database-test-support'
+import { handoffTranscriptPath } from '../harness-switch/handoff-transcript-file'
+import type {
+  AgentSessionDispatchOutcome,
+  StructuredAgentSessionAdapter
+} from './structured-agent-session-adapter'
+import { NO_STRUCTURED_AGENTS } from './structured-agent-session-adapter-router-test-support'
+import {
+  beginSubmissionHandover,
+  type AgentSessionHandoverContext
+} from './structured-agent-session-handover'
+
+const SESSION = 'session-handoff'
+const IDENTITY: AgentSessionJournalIdentity = {
+  sessionId: SESSION,
+  workspaceId: 'workspace-1',
+  hostId: 'local',
+  agent: 'codex',
+  providerHandle: codexProviderHandle('thread-1')
+}
+const SWITCH_IDENTITY = switchItemIdentity(1)
+const SWITCH_ID = agentJournalItemKey(SWITCH_IDENTITY)
+const ASSISTANT_ID = agentJournalItemKey({
+  provider: 'quirky',
+  clientMessageId: 'seed:assistant-1'
+})
+const WORDS = 'now add a test for the 503 retry path'
+
+const PENDING: AgentSessionPendingHandoff = {
+  switchItemId: SWITCH_ID,
+  kind: 'full',
+  sinceItemId: null,
+  untilItemId: null,
+  carriedPrompts: [{ kind: 'approval', fromAgent: 'claude', text: 'run rm -rf build' }],
+  planDraft: null
+}
+const SWITCH_ITEM: AgentJournalSwitchItem = {
+  kind: 'switch',
+  fromAgent: 'claude',
+  toAgent: 'codex',
+  fromSegmentId: 'seg_claude',
+  toSegmentId: 'seg_codex',
+  resumed: false,
+  permission: null,
+  handoff: { state: 'pending' },
+  origin: 'switch'
+}
+
+const ACCEPTED: AgentSessionDispatchOutcome = {
+  state: 'accepted',
+  providerIdentity: { provider: 'codex', threadId: 'thread-1', turnId: 'turn-1', ordinal: 0 }
+}
+const REJECTED: AgentSessionDispatchOutcome = {
+  state: 'rejected',
+  ...agentSessionFailureWords(agentSessionFailureFact('providerRejected'), {
+    surface: 'rejection'
+  })
+}
+const UNKNOWN: AgentSessionDispatchOutcome = { state: 'unknown', reason: 'the reply was lost' }
+
+const journals = createTrackedJournalOpener()
+let root: string | null = null
+
+afterEach(async () => {
+  await journals.closeAll()
+  if (root) {
+    await rm(root, { recursive: true, force: true })
+    root = null
+  }
+})
+
+function message(text: string): AgentJournalMessageItem {
+  return { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] }
+}
+
+/** A chat just switched from Claude to Codex: two earlier turns, the switch row, a handoff owed. */
+async function switchedChat(
+  options: {
+    pending?: AgentSessionPendingHandoff | null
+    switchRowJournaled?: boolean
+    commands?: AgentSessionSlashCommand[]
+  } = {}
+) {
+  root = await mkdtemp(join(tmpdir(), 'quirky-handover-harness-switch-'))
+  const pending = options.pending === undefined ? PENDING : options.pending
+  await seedTestAgentSessionRecordStore(root, {
+    records: [
+      {
+        ...agentSessionRecordFixture(
+          agentSessionLeaseFixture({
+            sessionId: SESSION,
+            claimStatus: 'released',
+            ownerProcess: null,
+            reservedSpawnToken: null,
+            provenHandleLinkId: null
+          })
+        ),
+        provider: 'codex',
+        accountHome: { variable: 'CODEX_HOME', path: '/home/dev/.codex' },
+        providerHandleChain: [
+          {
+            linkId: 'link-codex',
+            handle: codexProviderHandle('thread-1'),
+            origin: 'created',
+            mintedAtFence: 7,
+            observedAt: 1_000
+          }
+        ],
+        options: { model: 'gpt-6' },
+        liveSegmentId: 'seg_codex',
+        ...(pending ? { pendingHandoff: pending } : {})
+      }
+    ]
+  })
+  const store = await openTestAgentSessionRecordStore(root)
+  const journal = await journals.open({ identity: IDENTITY, stateDirectory: root })
+  const attribution = { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  await journal.appendItem(
+    { provider: 'quirky', clientMessageId: 'seed:user-1' },
+    message('the retry loop gives up after one attempt on 503s'),
+    attribution
+  )
+  await journal.appendItem(
+    { provider: 'quirky', clientMessageId: 'seed:assistant-1' },
+    {
+      kind: 'message',
+      role: 'assistant',
+      blocks: [{ type: 'text', text: 'Found it: shouldRetry' }]
+    },
+    attribution
+  )
+  if (options.switchRowJournaled !== false) {
+    await journal.appendItem(SWITCH_IDENTITY, SWITCH_ITEM, attribution)
+  }
+
+  const dispatch = vi.fn(
+    async (
+      _input: Parameters<StructuredAgentSessionAdapter['dispatch']>[0]
+    ): Promise<AgentSessionDispatchOutcome> => ACCEPTED
+  )
+  const ctx: AgentSessionHandoverContext = {
+    sessionId: SESSION,
+    journal,
+    fence: 1,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a handover reaches only dispatch and the command lists, all supplied.
+    adapter: {
+      dispatch,
+      ...(options.commands ? { readCommands: () => options.commands } : {})
+    } as unknown as StructuredAgentSessionAdapter,
+    agents: NO_STRUCTURED_AGENTS,
+    record: () => store.getRecord(SESSION),
+    childWork: () => undefined,
+    childWorkOpen: () => false,
+    now: () => 1,
+    harnessHandoff: {
+      stateDirectory: () => root!,
+      handoffSentReceipt: (sessionId, switchItemId) =>
+        store.handoffSentReceipt(sessionId, switchItemId)
+    }
+  }
+  let sends = 0
+  /** Journals `text` as a submission still waiting to be handed over. */
+  async function queue(text: string) {
+    sends += 1
+    const clientMessageId = `send-${sends}`
+    await journal.appendSubmission({
+      clientMessageId,
+      payloadFingerprint: `fp-${sends}`,
+      body: message(text),
+      fence: 1
+    })
+    return clientMessageId
+  }
+  /** Hands the queued `clientMessageId` over as the delivery loop would. */
+  async function deliver(clientMessageId: string, outcome: AgentSessionDispatchOutcome = ACCEPTED) {
+    dispatch.mockResolvedValueOnce(outcome)
+    const handover = await beginSubmissionHandover(
+      ctx,
+      journal.submission(clientMessageId)!,
+      () => true
+    )
+    await (
+      await handover!.dispatch()
+    )()
+    handover!.release?.()
+    return { clientMessageId, dispatched: dispatchedText(dispatch.mock.calls.length - 1) }
+  }
+  /** One send of `text`, handed over as the delivery loop would. */
+  async function send(text: string, outcome: AgentSessionDispatchOutcome = ACCEPTED) {
+    return deliver(await queue(text), outcome)
+  }
+  function dispatchedText(call: number): string {
+    const block = dispatch.mock.calls[call]![0].body.blocks[0]
+    return block?.type === 'text' ? block.text : ''
+  }
+  return { store, journal, dispatch, send, queue, deliver }
+}
+
+describe('the handoff a harness switch owes the next send', () => {
+  it('rides in front of the person’s words for the adapter, and the journal keeps only the words', async () => {
+    const { journal, send } = await switchedChat()
+
+    const sent = await send(WORDS)
+
+    expect(sent.dispatched.endsWith(`\n\n${WORDS}`)).toBe(true)
+    expect(sent.dispatched).toContain('Pending: Claude was waiting for your OK to run rm -rf build')
+    expect(sent.dispatched).toContain('User: the retry loop gives up after one attempt on 503s')
+    expect(sent.dispatched).toContain('Claude: Found it: shouldRetry')
+    // The send is the dispatch's own text, not part of the history it follows.
+    expect(sent.dispatched.split(WORDS)).toHaveLength(2)
+    expect(journal.itemBody(agentJournalSubmissionKey(sent.clientMessageId))).toEqual(
+      message(WORDS)
+    )
+  })
+
+  it('is recorded on the switch row with its full text and file once the adapter takes the send', async () => {
+    const { store, journal, send } = await switchedChat()
+
+    const sent = await send(WORDS)
+
+    const handoffText = sent.dispatched.slice(0, -`\n\n${WORDS}`.length)
+    const row = journal.itemBody(SWITCH_ID)
+    expect(row).toMatchObject({
+      kind: 'switch',
+      handoff: { state: 'sent', kind: 'full', text: { head: handoffText } }
+    })
+    const transcriptPath = handoffTranscriptPath({
+      stateDirectory: root!,
+      sessionId: SESSION,
+      switchItemId: SWITCH_ID
+    })
+    expect(
+      row?.kind === 'switch' && row.handoff.state === 'sent' && row.handoff.transcriptPath
+    ).toBe(transcriptPath)
+    expect(await readFile(transcriptPath, 'utf8')).toContain(
+      'User: the retry loop gives up after one attempt on 503s'
+    )
+    expect(store.getRecord(SESSION)?.pendingHandoff).toBeUndefined()
+  })
+
+  it('leaves sends still queued behind the first out of its history, and puts the handoff in front of that one only', async () => {
+    const { queue, deliver } = await switchedChat()
+    const first = await queue(WORDS)
+    const second = await queue('and the 429 path too')
+
+    const firstSent = await deliver(first)
+    const secondSent = await deliver(second)
+
+    expect(firstSent.dispatched).toContain(
+      'User: the retry loop gives up after one attempt on 503s'
+    )
+    expect(firstSent.dispatched.endsWith(`\n\n${WORDS}`)).toBe(true)
+    expect(firstSent.dispatched).not.toContain('429')
+    expect(firstSent.dispatched.split(WORDS)).toHaveLength(2)
+    expect(secondSent.dispatched).toBe('and the 429 path too')
+  })
+
+  it('goes in front of one send only', async () => {
+    const { send } = await switchedChat()
+    await send(WORDS)
+
+    const next = await send('and the 429 path too')
+
+    expect(next.dispatched).toBe('and the 429 path too')
+  })
+
+  it.each([
+    ['rejected', REJECTED],
+    ['unknown', UNKNOWN]
+  ] as const)(
+    'stays pending when the adapter answers %s, and goes in front of the next send',
+    async (_label, outcome) => {
+      const { store, journal, send } = await switchedChat()
+
+      const failed = await send(WORDS, outcome)
+
+      expect(failed.dispatched).toContain('Pending: Claude was waiting')
+      expect(store.getRecord(SESSION)?.pendingHandoff).toEqual(PENDING)
+      expect(journal.itemBody(SWITCH_ID)).toMatchObject({ handoff: { state: 'pending' } })
+
+      const retry = await send('trying again')
+
+      expect(retry.dispatched).toContain('Pending: Claude was waiting')
+      expect(retry.dispatched.endsWith('\n\ntrying again')).toBe(true)
+      expect(store.getRecord(SESSION)?.pendingHandoff).toBeUndefined()
+    }
+  )
+
+  it('leaves a harness command to run alone and waits for the next conversational send', async () => {
+    const { store, send } = await switchedChat({ commands: [{ name: 'review', kind: 'command' }] })
+
+    const command = await send('/review the diff')
+
+    expect(command.dispatched).toBe('/review the diff')
+    expect(store.getRecord(SESSION)?.pendingHandoff).toEqual(PENDING)
+
+    const next = await send(WORDS)
+
+    expect(next.dispatched).toContain('Pending: Claude was waiting')
+    expect(next.dispatched.endsWith(`\n\n${WORDS}`)).toBe(true)
+  })
+
+  it('reads a slash word the harness does not list as the person’s own words', async () => {
+    const { send } = await switchedChat({ commands: [{ name: 'review', kind: 'command' }] })
+
+    const sent = await send('/tmp/retry.log is where it fails')
+
+    expect(sent.dispatched).toContain('Pending: Claude was waiting')
+    expect(sent.dispatched.endsWith('\n\n/tmp/retry.log is where it fails')).toBe(true)
+  })
+
+  it('clears a handoff whose switch row never reached the journal, after delivering it once', async () => {
+    const { store, journal, send } = await switchedChat({ switchRowJournaled: false })
+    expect(journal.itemBody(SWITCH_ID)).toBeNull()
+
+    const first = await send(WORDS)
+
+    expect(first.dispatched).toContain('Pending: Claude was waiting')
+    expect(first.dispatched.endsWith(`\n\n${WORDS}`)).toBe(true)
+    expect(store.getRecord(SESSION)?.pendingHandoff).toBeUndefined()
+    expect(journal.itemBody(SWITCH_ID)).toMatchObject({
+      kind: 'switch',
+      toAgent: 'codex',
+      handoff: { state: 'sent', kind: 'full' }
+    })
+
+    const second = await send('and the 429 path too')
+
+    expect(second.dispatched).toBe('and the 429 path too')
+  })
+
+  it('sends a chat that owes no handoff as it always did', async () => {
+    const { send } = await switchedChat({ pending: null })
+
+    const sent = await send(WORDS)
+
+    expect(sent.dispatched).toBe(WORDS)
+  })
+
+  it('hands a resumed harness only the turns it missed', async () => {
+    const { send } = await switchedChat({
+      pending: { ...PENDING, kind: 'catch-up', sinceItemId: ASSISTANT_ID, carriedPrompts: [] }
+    })
+
+    const sent = await send(WORDS)
+
+    expect(sent.dispatched).not.toContain('the retry loop gives up')
+    expect(sent.dispatched.endsWith(`\n\n${WORDS}`)).toBe(true)
+  })
+})

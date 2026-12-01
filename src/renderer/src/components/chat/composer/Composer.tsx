@@ -26,6 +26,7 @@ import type { ComposerEditorHandle, NavKey, Trigger } from './editor/types'
 import { useComposerDraftText } from './composer-draft'
 import {
   parsePickerCommand,
+  switchArgumentQuery,
   type ComposerCommand,
   type LocalCommandName,
   type PickerCommandName
@@ -41,6 +42,7 @@ import {
   fileSuggestions,
   slashSuggestions,
   SuggestionList,
+  switchArgumentSuggestions,
   type Suggestion
 } from './SuggestionList'
 import { useComposerAttachments } from './use-composer-attachments'
@@ -77,6 +79,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     commands = NO_COMMANDS,
     onRunCommand,
     planModeAvailable = false,
+    harness,
     autoFocus = false,
     working = false,
     canStop = false,
@@ -101,7 +104,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
   const [active, setActive] = useState(0)
   const [notice, setNoticeText] = useState<string | null>(null)
   const [openChip, setOpenChip] = useState<'model' | 'mode' | null>(null)
-  const [focusControl, setFocusControl] = useState<PickerCommandName | null>(null)
+  const [focusControl, setFocusControl] = useState<PickerCommandName | 'harness' | null>(null)
   const [focused, setFocused] = useState(false)
   const lastQuery = useRef('')
   const submitting = useRef(false)
@@ -134,7 +137,17 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
   }, [draftScopeKey])
   useEffect(() => subscribe(syncFromStore), [subscribe, syncFromStore])
 
-  useImperativeHandle(ref, () => ({ focus: () => editor.current?.focus() }), [])
+  useImperativeHandle(
+    ref,
+    () => ({
+      focus: () => editor.current?.focus(),
+      openHarnessPicker: () => {
+        setFocusControl('harness')
+        setOpenChip('model')
+      }
+    }),
+    []
+  )
 
   useEffect(() => {
     if (autoFocus) {
@@ -179,7 +192,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     }
   }, [canStop, onStop, working])
 
-  const openPicker = (command: PickerCommandName) => {
+  const openPicker = (command: PickerCommandName | 'harness') => {
     setFocusControl(command)
     setOpenChip(command === 'mode' ? 'mode' : 'model')
   }
@@ -285,8 +298,11 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     if (chat && working && canStop && onStop) {
       available.add('stop')
     }
+    if (chat && harness) {
+      available.add('switch')
+    }
     return available
-  }, [canStop, chat, onStop, settings, working])
+  }, [canStop, chat, harness, onStop, settings, working])
   const slashCommands = useMemo(
     () => commands.filter((command) => command.kind !== 'host' || onRunCommand !== undefined),
     [commands, onRunCommand]
@@ -300,7 +316,19 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
       ? workspace
         ? fileSuggestions(search.items)
         : []
-      : slashSuggestions(slashCommands, trigger.query, localCommands)
+      : (switchArgumentSuggestions(trigger.query, harness) ??
+        slashSuggestions(slashCommands, trigger.query, localCommands))
+  const switchListOpen =
+    listOpen && trigger.kind === '/' && switchArgumentQuery(trigger.query) !== null
+  useEffect(() => {
+    if (switchListOpen) {
+      for (const row of harness?.harnesses ?? []) {
+        if (!row.isCurrent && row.unavailableReason === null) {
+          harness?.prepare(row.agent)
+        }
+      }
+    }
+  }, [harness, switchListOpen])
 
   const dropTrigger = () => {
     if (!trigger) {
@@ -332,8 +360,12 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
       return
     }
     dropTrigger()
-    if (item.source === 'host') {
+    if (item.source === 'switch') {
+      harness?.switchTo(item.agent)
+    } else if (item.source === 'host') {
       onRunCommand?.(item.command)
+    } else if (item.command === 'switch') {
+      openPicker('harness')
     } else if (item.command === 'stop') {
       stop()
     } else {
@@ -492,11 +524,10 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
                 <ModelChip
                   settings={settings}
                   {...(engineChoice ? { engineChoice } : {})}
+                  {...(harness ? { harness } : {})}
                   open={openChip === 'model'}
                   onOpenChange={(next) => changeChip('model', next)}
-                  focusControl={
-                    focusControl === 'model' || focusControl === 'effort' ? focusControl : null
-                  }
+                  focusControl={focusControl === 'mode' ? null : focusControl}
                   notice={picks.modelNotice}
                   onPickModel={(value) => void picks.pickModel(value)}
                   onPickEffort={(value) => void picks.pickEffort(value)}

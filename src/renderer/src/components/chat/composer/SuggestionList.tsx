@@ -1,6 +1,14 @@
 import { File } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { localCommands, type ComposerCommand, type LocalCommandName } from './composer-commands'
+import { translate } from '@/i18n/i18n'
+import {
+  localCommands,
+  switchArgumentQuery,
+  type ComposerCommand,
+  type LocalCommandName
+} from './composer-commands'
+import type { ComposerHarnessRow, ComposerHarnessSwitch } from './composer-types'
+import { harnessRowSummary } from './harness-row-summary'
 
 /** One pickable row of the list; `source` says what picking it does. */
 export type Suggestion =
@@ -39,6 +47,15 @@ export type Suggestion =
       tag: string
       source: 'agent'
       name: string
+    }
+  | {
+      id: string
+      group: string
+      label: string
+      detail?: string
+      tag: string
+      source: 'switch'
+      agent: string
     }
 
 const AGENT_GROUPS: readonly { kind: 'command' | 'skill'; group: string }[] = [
@@ -100,6 +117,48 @@ export function slashSuggestions(
       }))
   )
   return [...local, ...host, ...agent]
+}
+
+/**
+ * The `/switch <agent>` rows for what was typed after `/switch `: the harnesses a switch can go to
+ * now, each with what it would start on. The chat's own harness and any the host cannot run are left out.
+ */
+export function switchSuggestions(
+  harnesses: readonly ComposerHarnessRow[],
+  argument: string
+): Suggestion[] {
+  const wanted = argument.toLowerCase()
+  return harnesses
+    .filter(
+      (row) =>
+        !row.isCurrent &&
+        row.unavailableReason === null &&
+        (row.agent.toLowerCase().includes(wanted) || row.label.toLowerCase().includes(wanted))
+    )
+    .map((row): Suggestion => {
+      const detail = harnessRowSummary(row)
+      return {
+        id: `switch:${row.agent}`,
+        group: translate('components.chat.composer.suggestionsSwitch', 'Switch engine'),
+        label: `/switch ${row.agent}`,
+        ...(detail ? { detail } : {}),
+        tag: 'acts now',
+        source: 'switch',
+        agent: row.agent
+      }
+    })
+}
+
+/** The `/switch` rows when the slash query is `switch <argument>`, else null so the ordinary list shows. */
+export function switchArgumentSuggestions(
+  slashQuery: string,
+  harness: ComposerHarnessSwitch | undefined
+): Suggestion[] | null {
+  const argument = switchArgumentQuery(slashQuery)
+  if (argument === null) {
+    return null
+  }
+  return harness ? switchSuggestions(harness.harnesses, argument) : []
 }
 
 export function fileSuggestions(paths: readonly string[]): Suggestion[] {

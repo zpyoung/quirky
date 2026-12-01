@@ -26,6 +26,10 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.unsubscribe',
   // Every session's status on one stream: the phone's chat reads the host's "Stopping…" from it.
   'agentSession.subscribeStatus',
+  // This host's agent health, read once by the phone's harness picker.
+  'agentSession.subscribeAvailability',
+  // Move a chat to another harness in place.
+  'agentSession.switchHarness',
   // One visual from the chat's own scratch folder, for the transcript's `::quirky-visual` lines.
   'agentSession.readVisual',
   // One item whole, for "Show full output" and "Show full message".

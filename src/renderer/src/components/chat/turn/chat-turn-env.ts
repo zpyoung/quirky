@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import type { AgentSessionCapabilities } from '../../../../../shared/agent-session-capabilities'
 import type { AgentSessionPromptResponse } from '../../../../../shared/agent-session-question-answer'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import type { StructuredAgentSubagentRoster } from '../../../../../shared/structured-agent-session-subagent-roster'
@@ -35,6 +36,12 @@ export type ChatTurnEnv = {
   hostServesV1ChatMethods: boolean
   /** Lets an Agents card report when it is on screen, so the agent dock can step aside. */
   watchAgentsCard?: AgentsCardWatch
+  /** The harness the chat is on now; a turn another harness made is rewound or forked back to it. */
+  liveAgent?: string
+  /** What the host registered for a harness, or null until it has listed it. */
+  harnessCapabilities?: (agent: string) => AgentSessionCapabilities | null
+  /** Opens the chat a fork made, on the harness that made the turn it forked from. */
+  onForked?: (sessionId: string, agent: string) => void
 }
 
 export const ChatTurnEnvContext = createContext<ChatTurnEnv | null>(null)

@@ -19,7 +19,8 @@ export type ChatHeaderStatus =
   | { kind: 'ready'; agentsRunning: number }
   | { kind: 'done'; agentsRunning: number }
 
-function forkFailureWords(reason: 'unsupported' | 'busy' | 'failed'): string {
+/** What a refused or failed fork tells the person. */
+export function forkFailureWords(reason: 'unsupported' | 'busy' | 'failed'): string {
   switch (reason) {
     case 'unsupported':
       return translate('components.chat.header.forkUnsupported', "This agent can't fork a chat.")
@@ -127,12 +128,13 @@ function TitleField({
 }
 
 /**
- * The row above the transcript: the chat's title (click to rename when a setter is wired), its
- * status, the context window in use, Claude's cache timer, and Fork where the host supports it.
+ * The row above the transcript: the chat's title (click to rename when a setter is wired), the
+ * harness and model it runs, its status, the context window in use, Claude's cache timer, and Fork where the host supports it.
  */
 export function ChatHeader({
   title,
   agentLabel,
+  modelLabel,
   status,
   contextUsage,
   journalItems,
@@ -145,7 +147,10 @@ export function ChatHeader({
   brainstormChip
 }: {
   title: string
+  /** The harness the chat is on now. */
   agentLabel: string
+  /** The model and effort it runs, when the session has reported them. */
+  modelLabel: string | null
   status: ChatHeaderStatus
   contextUsage: StructuredAgentContextUsage | null
   /** The loaded journal, which carries the newest turn's cache facts. */
@@ -156,7 +161,7 @@ export function ChatHeader({
   /** The host advertises `agentSession.fork`. */
   forkAvailable: boolean
   onRename: ((title: string) => void) | undefined
-  onForked: ((sessionId: string) => void) | undefined
+  onForked: ((sessionId: string, agent?: string) => void) | undefined
   /** The mark a brainstorm chat carries, drawn after the status. */
   brainstormChip?: ReactNode
 }): React.JSX.Element {
@@ -188,6 +193,9 @@ export function ChatHeader({
       <h2 className="min-w-0 flex-1 text-sm font-semibold text-foreground">
         <TitleField title={title || agentLabel} onRename={onRename} />
       </h2>
+      <span className="shrink-0" data-chat-header-agent="" title={agentLabel}>
+        {modelLabel ? `${agentLabel} · ${modelLabel}` : agentLabel}
+      </span>
       <span className="flex shrink-0 items-center gap-1.5" role="status">
         <span
           aria-hidden="true"
