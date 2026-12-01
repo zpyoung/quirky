@@ -31,14 +31,16 @@ type QuestionDraft = { selected?: string[]; other?: string; text?: string }
 type QuestionsDraft = { answers: Record<string, QuestionDraft> }
 
 const QuestionsDraftSchema = z.object({
-  answers: z.record(
-    z.string(),
-    z.object({
-      selected: z.array(z.string()).optional(),
-      other: z.string().optional(),
-      text: z.string().optional()
-    })
-  )
+  answers: z
+    .record(
+      z.string(),
+      z.object({
+        selected: z.array(z.string()).optional(),
+        other: z.string().optional(),
+        text: z.string().optional()
+      })
+    )
+    .default({})
 })
 
 function parseDraft(raw: unknown): QuestionsDraft | null {
@@ -238,7 +240,7 @@ export function BrainstormQuestionsCard({
   step: QuestionsStep
 }): React.JSX.Element {
   const { actions } = useRequiredBrainstormEnv()
-  const draft = useBrainstormDraft<QuestionsDraft>(stepId, { answers: {} }, parseDraft)
+  const draft = useBrainstormDraft<QuestionsDraft>(stepId, 'questions', { answers: {} }, parseDraft)
   const [submitting, setSubmitting] = useState(false)
   const submit = (): void => {
     setSubmitting(true)

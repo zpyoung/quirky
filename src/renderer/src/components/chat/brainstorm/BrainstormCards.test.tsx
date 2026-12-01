@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BrainstormStep } from '../../../../../shared/agent-session-brainstorm/brainstorm-steps'
 import type { RenderItemOf } from '../chat-turns'
+import { activateAndRevealWorktree } from '@/lib/worktree-activation'
 import { BrainstormStepBlock } from './BrainstormStepBlock'
 import {
   brainstormEnv,
@@ -88,7 +89,11 @@ describe('open step cards', () => {
     vi.useFakeTimers()
     try {
       const actions = fakeActions({
-        readDraft: vi.fn(async () => ({ answers: { filename: { text: 'run.csv' } } }))
+        readDraft: vi.fn(async () => ({
+          kind: 'questions',
+          answers: { filename: { text: 'run.csv' } },
+          comment: 'ignored'
+        }))
       })
       renderStep(questions, brainstormEnv({ actions }))
       await act(async () => {
@@ -103,11 +108,24 @@ describe('open step cards', () => {
         await vi.advanceTimersByTimeAsync(700)
       })
       expect(actions.saveDraft).toHaveBeenCalledWith('0001', {
+        kind: 'questions',
         answers: { columns: { selected: ['all'] }, filename: { text: 'run.csv' } }
       })
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('ignores a stored draft whose kind is not the step kind', async () => {
+    const actions = fakeActions({
+      readDraft: vi.fn(async () => ({
+        kind: 'approaches',
+        answers: { filename: { text: 'run.csv' } }
+      }))
+    })
+    renderStep(questions, brainstormEnv({ actions }))
+    await waitFor(() => expect(actions.readDraft).toHaveBeenCalled())
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: /file named/ }).value).toBe('')
   })
 
   it('submits the approach that was picked with its comment', async () => {
@@ -247,6 +265,53 @@ describe('hand-off card', () => {
         process: 'from-spec'
       })
     )
+  })
+})
+
+describe('handed-off card', () => {
+  const handOffStep: BrainstormStep = {
+    ...common,
+    kind: 'hand-off',
+    stage: 'hand-off',
+    title: 'Hand off',
+    choices: [{ id: 'a', label: 'a', description: 'a', recommended: true }]
+  }
+  const answeredHandOff = {
+    kind: 'hand-off' as const,
+    where: 'worktree' as const,
+    process: 'sdd' as const
+  }
+
+  it('links the worktree from the hand-off state with no done step', () => {
+    renderStep(
+      handOffStep,
+      brainstormEnv({
+        state: brainstormState({
+          handedOff: { where: 'worktree', worktreeId: 'repo::/wt' },
+          done: true
+        })
+      }),
+      'answered',
+      answeredHandOff
+    )
+    expect(document.body.textContent).toContain(
+      'Claude Code is implementing the spec in the new worktree.'
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Open the new worktree' }))
+    expect(activateAndRevealWorktree).toHaveBeenCalledWith('repo::/wt')
+  })
+
+  it('shows the card without a link when implementation continues in this chat', () => {
+    renderStep(
+      handOffStep,
+      brainstormEnv({ state: brainstormState({ handedOff: { where: 'here' }, done: true }) }),
+      'answered',
+      { ...answeredHandOff, where: 'here' }
+    )
+    expect(document.body.textContent).toContain(
+      'Claude Code is implementing the spec in this chat.'
+    )
+    expect(screen.queryByRole('button')).toBeNull()
   })
 })
 
