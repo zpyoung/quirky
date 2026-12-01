@@ -1,7 +1,17 @@
 import { useState } from 'react'
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View
+} from 'react-native'
+import { X } from 'lucide-react-native'
 import type { Decision } from '../../../../src/shared/agent-session-brainstorm/brainstorm-journal-items'
-import { BottomDrawer } from '../../components/BottomDrawer'
+import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
 import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
 import {
   BrainstormActionRow,
@@ -28,6 +38,7 @@ type Props = {
 /**
  * What the brainstorm has settled so far. Change asks the host to revise a decision; the agent
  * answers with a confirmation card in the chat, so nothing changes here until it is confirmed.
+ * Built on the RN Modal because the chat view's module graph must not reach reanimated.
  */
 export function MobileBrainstormDecisionsDrawer({
   visible,
@@ -35,24 +46,49 @@ export function MobileBrainstormDecisionsDrawer({
   actions,
   onClose
 }: Props): React.JSX.Element {
+  const insets = useWindowSafeAreaInsets()
   return (
-    <BottomDrawer visible={visible} onClose={onClose} contentScrollable>
-      <Text style={styles.title}>Decisions</Text>
-      {decisions.length === 0 ? (
-        <Text style={brainstormStyles.muted}>Nothing decided yet.</Text>
-      ) : (
-        <ScrollView keyboardShouldPersistTaps="handled">
-          {decisions.map((decision) => (
-            <DecisionRow
-              key={decision.id}
-              decision={decision}
-              actions={actions}
-              onRequested={onClose}
-            />
-          ))}
-        </ScrollView>
-      )}
-    </BottomDrawer>
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        style={[
+          styles.screen,
+          {
+            paddingTop: insets.top,
+            paddingRight: insets.right,
+            paddingBottom: insets.bottom,
+            paddingLeft: insets.left
+          }
+        ]}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <View style={styles.header}>
+          <Text style={styles.title}>Decisions</Text>
+          <Pressable
+            onPress={onClose}
+            hitSlop={12}
+            accessibilityLabel="Close"
+            accessibilityRole="button"
+            style={styles.close}
+          >
+            <X size={20} color={colors.textSecondary} />
+          </Pressable>
+        </View>
+        {decisions.length === 0 ? (
+          <Text style={[brainstormStyles.muted, styles.body]}>Nothing decided yet.</Text>
+        ) : (
+          <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+            {decisions.map((decision) => (
+              <DecisionRow
+                key={decision.id}
+                decision={decision}
+                actions={actions}
+                onRequested={onClose}
+              />
+            ))}
+          </ScrollView>
+        )}
+      </KeyboardAvoidingView>
+    </Modal>
   )
 }
 
@@ -126,12 +162,19 @@ function DecisionRow({
 }
 
 const styles = StyleSheet.create({
-  title: {
-    color: colors.textPrimary,
-    fontSize: typography.titleSize,
-    fontWeight: '700',
-    marginBottom: spacing.sm
+  screen: { flex: 1, backgroundColor: colors.bgBase },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.borderSubtle
   },
+  title: { color: colors.textPrimary, fontSize: typography.titleSize, fontWeight: '700' },
+  close: { padding: spacing.xs },
+  body: { padding: spacing.lg },
   row: {
     padding: spacing.sm,
     marginBottom: spacing.sm,
