@@ -547,6 +547,7 @@ describe('running agent send targets', () => {
           tabId: CHAT_TAB_ID,
           sessionId: SESSION_ID,
           agentType: 'claude',
+          chatProvider: true,
           title: 'Claude Chat',
           entry: chatEntry,
           status: 'eligible'
@@ -569,6 +570,7 @@ describe('running agent send targets', () => {
           tabId: CHAT_TAB_ID,
           sessionId: SESSION_ID,
           agentType: 'claude',
+          chatProvider: true,
           title: 'Claude Chat',
           entry: null,
           status: 'eligible'

@@ -18,12 +18,7 @@ import type {
   AgentLaunchTabPublishRequest
 } from '../../../../shared/agent-launch-tab-publication'
 
-export const STRUCTURED_PREFERENCE = {
-  experimentalNativeChat: true
-}
-
 export type AgentLaunchRuntimeStubOptions = {
-  settings?: Record<string, unknown>
   createSupport?: { supported: boolean; reason?: 'agent' | 'remote' | 'wsl' }
   setupReceipt?: {
     startupPolicy: 'start-immediately' | 'wait-for-setup'
@@ -80,10 +75,8 @@ export function runtimeStub(options: AgentLaunchRuntimeStubOptions = {}) {
     })
   )
   return {
-    getClientSettings: vi.fn(() => options.settings ?? STRUCTURED_PREFERENCE),
-    requireStore: vi.fn(() => ({
-      getSettings: () => options.settings ?? STRUCTURED_PREFERENCE
-    })),
+    getClientSettings: vi.fn(() => ({})),
+    requireStore: vi.fn(() => ({ getSettings: () => ({}) })),
     getStructuredAgentSessionCreateSupport: vi.fn(
       async () => options.createSupport ?? { supported: true }
     ),

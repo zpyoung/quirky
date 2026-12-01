@@ -77,7 +77,7 @@ function preloadRegisteredAgents(
  *  lists when nothing is saved. */
 async function preloadLocal(again: boolean): Promise<void> {
   const { settings } = useAppStore.getState()
-  if (!(await localStructuredChatsInUse(settings))) {
+  if (!(await localStructuredChatsInUse())) {
     return
   }
   const capabilities = await ensureLocalRuntimeCapabilities()

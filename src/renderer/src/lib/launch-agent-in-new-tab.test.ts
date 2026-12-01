@@ -41,7 +41,6 @@ const store = {
     agentDefaultEnv: Record<string, Record<string, string>>
     activeRuntimeEnvironmentId: string | null
     terminalWindowsShell?: string
-    experimentalNativeChat?: boolean
     nativeChatSessionOptions?: Record<
       string,
       { model?: string; valuesByModel?: Record<string, Record<string, string | boolean>> }
@@ -254,8 +253,7 @@ describe('launchAgentInNewTab', () => {
       agentCmdOverrides: {},
       agentDefaultArgs: {},
       agentDefaultEnv: {},
-      activeRuntimeEnvironmentId: null,
-      experimentalNativeChat: true
+      activeRuntimeEnvironmentId: null
     }
     const { launchAgentInNewTab } = await import('./launch-agent-in-new-tab')
 
@@ -291,8 +289,7 @@ describe('launchAgentInNewTab', () => {
       agentCmdOverrides: {},
       agentDefaultArgs: {},
       agentDefaultEnv: {},
-      activeRuntimeEnvironmentId: null,
-      experimentalNativeChat: true
+      activeRuntimeEnvironmentId: null
     }
     const { launchAgentInNewTab } = await import('./launch-agent-in-new-tab')
 
@@ -322,8 +319,7 @@ describe('launchAgentInNewTab', () => {
       agentCmdOverrides: {},
       agentDefaultArgs: {},
       agentDefaultEnv: {},
-      activeRuntimeEnvironmentId: null,
-      experimentalNativeChat: true
+      activeRuntimeEnvironmentId: null
     }
     store.repos = [{ id: 'repo-1', connectionId: 'ssh-target-1', path: '/repo' }]
     const { launchAgentInNewTab } = await import('./launch-agent-in-new-tab')
@@ -342,8 +338,7 @@ describe('launchAgentInNewTab', () => {
       agentCmdOverrides: {},
       agentDefaultArgs: {},
       agentDefaultEnv: {},
-      activeRuntimeEnvironmentId: null,
-      experimentalNativeChat: true
+      activeRuntimeEnvironmentId: null
     }
     const { launchAgentInNewTab } = await import('./launch-agent-in-new-tab')
 
@@ -372,8 +367,7 @@ describe('launchAgentInNewTab', () => {
       agentCmdOverrides: {},
       agentDefaultArgs: {},
       agentDefaultEnv: {},
-      activeRuntimeEnvironmentId: null,
-      experimentalNativeChat: true
+      activeRuntimeEnvironmentId: null
     }
     const { launchAgentInNewTab } = await import('./launch-agent-in-new-tab')
 
@@ -415,7 +409,6 @@ describe('launchAgentInNewTab', () => {
       agentDefaultArgs: { codex: '--profile team' },
       agentDefaultEnv: {},
       activeRuntimeEnvironmentId: null,
-      experimentalNativeChat: false,
       nativeChatSessionOptions: {
         codex: {
           model: 'gpt-5.2-codex',
@@ -447,7 +440,6 @@ describe('launchAgentInNewTab', () => {
       agentDefaultArgs: {},
       agentDefaultEnv: {},
       activeRuntimeEnvironmentId: null,
-      experimentalNativeChat: true,
       nativeChatSessionOptions: {
         codex: {
           model: 'gpt-5.2-codex',
@@ -487,7 +479,6 @@ describe('launchAgentInNewTab', () => {
       agentDefaultArgs: {},
       agentDefaultEnv: {},
       activeRuntimeEnvironmentId: 'web-runtime',
-      experimentalNativeChat: true,
       nativeChatSessionOptions: {
         claude: {
           model: 'opus',
@@ -531,8 +522,7 @@ describe('launchAgentInNewTab', () => {
       agentCmdOverrides: {},
       agentDefaultArgs: {},
       agentDefaultEnv: {},
-      activeRuntimeEnvironmentId: 'web-runtime',
-      experimentalNativeChat: true
+      activeRuntimeEnvironmentId: 'web-runtime'
     }
     // The client stamps a server's rows on arrival; focus alone never names the owner.
     Object.assign(store.repos[0], { executionHostId: 'runtime:web-runtime' })
@@ -555,8 +545,7 @@ describe('launchAgentInNewTab', () => {
       agentCmdOverrides: {},
       agentDefaultArgs: {},
       agentDefaultEnv: {},
-      activeRuntimeEnvironmentId: 'web-runtime',
-      experimentalNativeChat: true
+      activeRuntimeEnvironmentId: 'web-runtime'
     }
     // The client stamps a server's rows on arrival; focus alone never names the owner.
     Object.assign(store.repos[0], { executionHostId: 'runtime:web-runtime' })

@@ -30,7 +30,6 @@ beforeEach(() => {
 function renderChat(nativeChatInlineVisuals: boolean | undefined) {
   const settings = {
     ...getDefaultSettings('/tmp'),
-    experimentalNativeChat: true,
     nativeChatInlineVisuals
   }
   state.settings = settings
@@ -83,7 +82,6 @@ describe('Inline visuals on the Chat settings page', () => {
         isMac: false,
         isWindows: false,
         isWebClient: false,
-        nativeChatEnabled: true,
         repos: []
       })
       const results = buildCmdJSettingsResults(sections)

@@ -10,7 +10,8 @@ import {
   formatTimeAgo
 } from '../worktree/agent-row-display'
 import { AgentStateDot } from './AgentStateDot'
-import { MobileAgentIcon } from './MobileAgentIcon'
+import { MobileAgentIcon, MobileChatAgentIcon } from './MobileAgentIcon'
+import { mobileChatIdentityOf, mobileChatIdentityText } from './mobile-chat-provider-identity'
 import type { AgentChildRowModel } from '../../../src/shared/agent-child-row-model'
 import { mobileAgentChildRowText } from '../session/mobile-agent-child-row-text'
 
@@ -49,6 +50,7 @@ function WorktreeAgentRowComponent({
       : agent,
     now
   )
+  const chat = mobileChatIdentityOf(agent)
   const childText = childRow ? mobileAgentChildRowText(childRow, now) : null
   const timeAt = childRow ? childRow.firstObservedAt : agentRowTimeAt(agent)
   const ts = childRow && timeAt <= 0 ? '' : formatTimeAgo(timeAt, now)
@@ -58,7 +60,11 @@ function WorktreeAgentRowComponent({
       <AgentStateDot state={dotState} />
       {/* Agent identity logo (Claude/Codex/…), matching the desktop sidebar's
           agent icons instead of a two-letter text code. */}
-      {!childRow && agent.agentType ? (
+      {!childRow && chat ? (
+        <View accessible accessibilityLabel={mobileChatIdentityText(chat)}>
+          <MobileChatAgentIcon engine={chat.engine} size={13} />
+        </View>
+      ) : !childRow && agent.agentType ? (
         <MobileAgentIcon agentId={agent.agentType} size={13} />
       ) : null}
       <Text style={[styles.label, unvisited && styles.labelUnvisited]} numberOfLines={1}>

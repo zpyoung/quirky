@@ -376,6 +376,31 @@ describe('dispatchStructuredTurnCompletionAttention', () => {
     expect(onlyDispatch()).toMatchObject({ agentState: 'done', agentTurnOutcome: 'success' })
   })
 
+  it("words the notification as a chat on the row's engine and model", () => {
+    const paneKey = structuredAgentSessionPaneKey(CHAT_TAB, SESSION)
+    store.setState({
+      agentStatusByPaneKey: {
+        [paneKey]: {
+          state: 'done',
+          prompt: 'do the thing',
+          updatedAt: 5_000,
+          stateStartedAt: 5_000,
+          paneKey,
+          worktreeId: WORKSPACE,
+          agentType: 'claude',
+          model: 'Opus 5.5',
+          stateHistory: []
+        }
+      }
+    })
+    dispatchStructuredTurnCompletionAttention(structuredTab(), completion())
+    expect(onlyDispatch()).toMatchObject({
+      agentType: 'claude',
+      chatProvider: true,
+      model: 'Opus 5.5'
+    })
+  })
+
   it('delivers the edge identity as its id, retired by subject when the user reads the chat', () => {
     const paneKey = structuredAgentSessionPaneKey(CHAT_TAB, SESSION)
     store.setState({

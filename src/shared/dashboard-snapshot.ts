@@ -86,6 +86,10 @@ export type DashboardCard = {
    *  no live pane (e.g. a retained/done row whose pane is gone). */
   ptyId: string | null
   agentType: AgentType
+  /** The card is a structured chat; `agentType` still names its engine. Absent from older producers. */
+  chatProvider?: true
+  /** The chat's model, shown beside Chat. Sent with `chatProvider`. */
+  model?: string
   bucket: DashboardBucket
   dotState: DashboardCardDotState
   /** Additive discriminator; older pop-outs render this as ordinary working. */

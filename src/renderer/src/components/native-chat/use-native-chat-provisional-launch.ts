@@ -7,7 +7,11 @@ import {
   useStructuredAgentSessionLaunchLifecycle
 } from '@/lib/structured-agent-session-launch'
 import { getStructuredAgentSessionLaunchSelection } from '@/lib/structured-agent-session-launch-options'
-import { subscribeStructuredAgentLaunchStatus } from '@/lib/structured-agent-session-launch-registry'
+import {
+  subscribeStructuredAgentLaunchStatus,
+  useStructuredAgentSessionLaunchDraft
+} from '@/lib/structured-agent-session-launch-registry'
+import { sendStructuredDraftFirstMessage } from '@/lib/structured-agent-session-draft-launch'
 import { relaunchFailedStructuredAgentSessionWithMessage } from '@/lib/structured-agent-session-launch-message'
 import { toRuntimeWorktreeSelector } from '@/runtime/runtime-worktree-selector'
 
@@ -94,6 +98,7 @@ export function useNativeChatProvisionalLaunch(
   const lifecycle = useStructuredAgentSessionLaunchLifecycle(worktreeId ?? '', sessionId)
   const failure = useStructuredAgentSessionLaunchFailure(worktreeId ?? '', sessionId)
   const launch = useLaunchView(sessionId, worktreeId, lifecycle !== null)
+  const draft = useStructuredAgentSessionLaunchDraft(sessionId)
   const retry = useCallback(() => {
     if (worktreeId) {
       retryStructuredAgentSessionLaunch(worktreeId, sessionId)
@@ -103,6 +108,10 @@ export function useNativeChatProvisionalLaunch(
   const starting = lifecycle === 'pending' || lifecycle === 'visibility-unknown'
   const sendThroughLaunch = useCallback(
     (text: string, withImages: boolean, send: () => boolean | 'queued'): boolean | 'queued' => {
+      // A draft has no chat to send into: the first message rides the create it releases.
+      if (draft && worktreeId) {
+        return sendStructuredDraftFirstMessage({ worktreeId, sessionId, text, withImages })
+      }
       if (starting) {
         return false
       }
@@ -116,13 +125,14 @@ export function useNativeChatProvisionalLaunch(
       relaunchFailedStructuredAgentSessionForMessage(worktreeId, sessionId)
       return false
     },
-    [lifecycle, sessionId, starting, worktreeId]
+    [draft, lifecycle, sessionId, starting, worktreeId]
   )
   return {
     lifecycle,
     launch,
     failure,
     retry,
+    draft,
     starting,
     sendThroughLaunch,
     transportEnabled: lifecycle === null || lifecycle === 'published'

@@ -1,15 +1,11 @@
 import { useSyncExternalStore } from 'react'
-import type { GlobalSettings } from '../../../shared/global-settings-types'
-import { isNativeChatEnabled } from '../../../shared/structured-native-chat-launch-route'
 import { isWebClientLocation } from '@/lib/web-client-location'
-import { useAppStore } from '@/store'
 import { restoreLocalStructuredSessionTabsOnce } from './local-structured-session-tabs-sync/inventory-refresh'
 
 // Whether THIS machine's runtime holds a structured chat (a saved record, or one a client created
 // here), as main derives it from the host's records. Building the host alone is not holding one:
-// session history and phone launches build it too. The chat setting picks what new launches open
-// as, so the chats that exist show whatever it says; a machine that holds none pays for no chat
-// mirror. The browser client has no runtime of its own.
+// session history and phone launches build it too. Chat is always a launchable row, so the machine
+// mirrors its chats whether or not it holds any. The browser client has no runtime of its own.
 
 let held = false
 let pushes = 0
@@ -71,38 +67,21 @@ export function useLocalStructuredAgentSessionsHeld(): boolean {
   )
 }
 
-type StructuredChatSettings = Pick<GlobalSettings, 'experimentalNativeChat'> | null
-
-function chatsInUse(settings: StructuredChatSettings | undefined, holds: boolean): boolean {
-  return !isWebClientLocation() && (isNativeChatEnabled(settings) || holds)
-}
-
-/** Structured chats can exist on this machine: the setting launches them, or the runtime holds some. */
+/** Structured chats can exist on this machine: Chat is always launchable, except in the browser. */
 export function useLocalStructuredChatsInUse(): boolean {
-  const holds = useLocalStructuredAgentSessionsHeld()
-  const setting = useAppStore((state) => isNativeChatEnabled(state.settings))
-  return chatsInUse({ experimentalNativeChat: setting }, holds)
+  return !isWebClientLocation()
 }
 
-/** The same answer for one-shot startup work, asked of the host rather than read from the renderer. */
-export async function localStructuredChatsInUse(
-  settings: StructuredChatSettings | undefined
-): Promise<boolean> {
-  if (isWebClientLocation()) {
-    return false
-  }
-  return chatsInUse(settings, await readLocalStructuredAgentSessionsHeld())
+/** The same answer for one-shot startup work. */
+export async function localStructuredChatsInUse(): Promise<boolean> {
+  return !isWebClientLocation()
 }
 
-/**
- * Startup's restore of this machine's chats. Existing chats come back whatever the chat setting
- * says; a machine that holds none, or the browser client, runs no session-tab census for them.
- */
+/** Startup's restore of this machine's chats; the browser client has none to restore. */
 export async function restoreLocalStructuredChatsAtStartup(
-  settings: StructuredChatSettings | undefined,
   runStep: (restore: () => Promise<void>) => Promise<unknown>
 ): Promise<void> {
-  if (await localStructuredChatsInUse(settings)) {
+  if (await localStructuredChatsInUse()) {
     await runStep(() => restoreLocalStructuredSessionTabsOnce())
   }
 }

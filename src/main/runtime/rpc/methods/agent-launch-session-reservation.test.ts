@@ -18,7 +18,6 @@ import type { RpcContext } from '../core'
 import { RpcDispatcher } from '../dispatcher'
 import {
   CAPABLE_CLIENT,
-  STRUCTURED_PREFERENCE,
   methodNamed,
   rpcContext,
   runtimeStub,
@@ -47,10 +46,14 @@ const AGENT_LAUNCH = methodNamed(AGENT_LAUNCH_METHODS, 'agent.launch')
 const AGENT_LAUNCH_REPLAY = methodNamed(AGENT_LAUNCH_METHODS, 'agent.launchReplay')
 
 const SESSION_ID = 'claude_9b1deb4d_3b7d_4bad_9bdd_2b0d7b3dcb6d'
-const TERMINAL_ONLY = {}
-const EXISTING_LAUNCH = { agent: 'claude', target: { kind: 'existing', worktree: 'id:wt-7' } }
+const EXISTING_LAUNCH = {
+  agent: 'claude',
+  surface: 'chat',
+  target: { kind: 'existing', worktree: 'id:wt-7' }
+}
 const CREATE_LAUNCH = {
   agent: 'claude',
+  surface: 'chat',
   target: { kind: 'create-worktree', create: { repo: 'id:repo-1', name: 'task' } }
 }
 const TAKEN = { ok: false as const, refusal: { code: 'agent_session_conflict', message: 'taken' } }
@@ -73,7 +76,7 @@ beforeEach(() => {
 
 describe('a launch the host settles as a chat', () => {
   it('creates the session under the id the caller reserved', async () => {
-    const runtime = runtimeStub({ settings: STRUCTURED_PREFERENCE })
+    const runtime = runtimeStub()
 
     const result = await launch({ ...EXISTING_LAUNCH, sessionId: SESSION_ID }, runtime)
 
@@ -82,7 +85,7 @@ describe('a launch the host settles as a chat', () => {
   })
 
   it('mints its own id when the caller reserved none', async () => {
-    const runtime = runtimeStub({ settings: STRUCTURED_PREFERENCE })
+    const runtime = runtimeStub()
 
     await launch(EXISTING_LAUNCH, runtime)
 
@@ -92,7 +95,7 @@ describe('a launch the host settles as a chat', () => {
   })
 
   it('carries the reservation into a chat created with its workspace', async () => {
-    const runtime = runtimeStub({ settings: STRUCTURED_PREFERENCE })
+    const runtime = runtimeStub()
 
     await launch({ ...CREATE_LAUNCH, sessionId: SESSION_ID }, runtime)
 
@@ -103,7 +106,7 @@ describe('a launch the host settles as a chat', () => {
 describe('a reserved session id that is already taken', () => {
   it('refuses the launch with its own code rather than an opaque refusal', async () => {
     createStructured.mockResolvedValueOnce(TAKEN)
-    const runtime = runtimeStub({ settings: STRUCTURED_PREFERENCE })
+    const runtime = runtimeStub()
 
     await expect(launch({ ...EXISTING_LAUNCH, sessionId: SESSION_ID }, runtime)).rejects.toThrow(
       'agent_launch_session_already_exists'
@@ -113,7 +116,7 @@ describe('a reserved session id that is already taken', () => {
   it('does not fall back to a terminal over it', async () => {
     // A caller that named a taken session has a bug to see, not an agent in a different surface.
     createStructured.mockResolvedValueOnce(TAKEN)
-    const runtime = runtimeStub({ settings: STRUCTURED_PREFERENCE })
+    const runtime = runtimeStub()
 
     await expect(launch({ ...EXISTING_LAUNCH, sessionId: SESSION_ID }, runtime)).rejects.toThrow()
     expect(runtime.createTerminal).not.toHaveBeenCalled()
@@ -122,17 +125,20 @@ describe('a reserved session id that is already taken', () => {
   it('leaves a conflict on a host-minted id as it was', async () => {
     // Only a caller-named id makes the conflict the caller's answer.
     createStructured.mockResolvedValueOnce(TAKEN)
-    const runtime = runtimeStub({ settings: STRUCTURED_PREFERENCE })
+    const runtime = runtimeStub()
 
     await expect(launch(EXISTING_LAUNCH, runtime)).rejects.toThrow('taken')
   })
 })
 
-describe('a launch the host settles as a terminal', () => {
+describe('a launch that asks for a terminal', () => {
   it('creates no session and ignores the reservation', async () => {
-    const runtime = runtimeStub({ settings: TERMINAL_ONLY })
+    const runtime = runtimeStub()
 
-    const result = await launch({ ...EXISTING_LAUNCH, sessionId: SESSION_ID }, runtime)
+    const result = await launch(
+      { ...EXISTING_LAUNCH, surface: 'terminal', sessionId: SESSION_ID },
+      runtime
+    )
 
     expect(createStructured).not.toHaveBeenCalled()
     expect(result.outcome.kind).toBe('terminal')
@@ -226,7 +232,7 @@ describe('a taken session id under a named operation', () => {
     createStructured.mockResolvedValueOnce(TAKEN)
     const params = { ...EXISTING_LAUNCH, sessionId: SESSION_ID, operationId: OPERATION_ID }
 
-    await expect(launch(params, runtimeStub({ settings: STRUCTURED_PREFERENCE }))).rejects.toThrow(
+    await expect(launch(params, runtimeStub())).rejects.toThrow(
       'agent_launch_session_already_exists'
     )
     expect(outcomeOf(OPERATION_ID)).toMatchObject({
@@ -234,14 +240,14 @@ describe('a taken session id under a named operation', () => {
       code: 'agent_launch_session_already_exists'
     })
 
-    const retry = runtimeStub({ settings: STRUCTURED_PREFERENCE })
+    const retry = runtimeStub()
     await expect(launch(params, retry)).rejects.toThrow('agent_launch_session_already_exists')
     expect(createStructured).toHaveBeenCalledTimes(1)
   })
 
   it('answers agent.launchReplay with the refusal code, not operation_unknown', async () => {
     createStructured.mockResolvedValueOnce(TAKEN)
-    const runtime = runtimeStub({ settings: STRUCTURED_PREFERENCE })
+    const runtime = runtimeStub()
     const dispatcher = new RpcDispatcher({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture implements every runtime method reached by agent.launch and dispatcher metadata.
       runtime: { ...runtime, getRuntimeId: () => 'runtime-1' } as unknown as QuirkyRuntimeService,
@@ -273,7 +279,7 @@ describe('the chat tab a launch reserves', () => {
   it('hands the tab half of the reserved pane to the structured create', async () => {
     // One reservation serves either route: the pane a terminal would have used names the chat's
     // tab when the host settles the launch as a chat instead.
-    const runtime = runtimeStub({ settings: STRUCTURED_PREFERENCE })
+    const runtime = runtimeStub()
 
     await launch({ ...EXISTING_LAUNCH, paneKey: PANE_KEY }, runtime)
 
@@ -283,7 +289,7 @@ describe('the chat tab a launch reserves', () => {
   })
 
   it('reserves no tab when the launch carried no pane', async () => {
-    const runtime = runtimeStub({ settings: STRUCTURED_PREFERENCE })
+    const runtime = runtimeStub()
 
     await launch(EXISTING_LAUNCH, runtime)
 
@@ -295,7 +301,7 @@ describe('the chat tab a launch reserves', () => {
       ok: true,
       value: { sessionId: args.envelope.sessionId, tabId: 'tab-from-host' }
     }))
-    const runtime = runtimeStub({ settings: STRUCTURED_PREFERENCE })
+    const runtime = runtimeStub()
 
     const result = await launch({ ...EXISTING_LAUNCH, paneKey: PANE_KEY }, runtime)
 
@@ -303,7 +309,7 @@ describe('the chat tab a launch reserves', () => {
   })
 
   it('reports no tab when the host is older than the field', async () => {
-    const runtime = runtimeStub({ settings: STRUCTURED_PREFERENCE })
+    const runtime = runtimeStub()
 
     const result = await launch(EXISTING_LAUNCH, runtime)
 

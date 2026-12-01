@@ -81,7 +81,6 @@ const store = {
     agentDefaultArgs: {},
     agentDefaultEnv: {},
     activeRuntimeEnvironmentId: null,
-    experimentalNativeChat: true,
     nativeChatSessionOptions: undefined as
       | Record<
           string,
@@ -253,7 +252,6 @@ describe('structured chat adoption guard on the launch path', () => {
     mockCreateSupport.mockResolvedValue({ supported: true })
     mockToastError.mockReset()
     hostCapabilities = STRUCTURED_HOST_CAPABILITIES
-    store.settings.experimentalNativeChat = true
     store.settings.nativeChatSessionOptions = undefined
   })
 
@@ -266,12 +264,13 @@ describe('structured chat adoption guard on the launch path', () => {
     }
   })
 
-  it('takes the structured path when the chat-default view is selected', async () => {
+  it('takes the structured path when a chat is asked for', async () => {
     const { launchAgentInNewTab, shouldQueueTerminalFocusAfterMenuClose } =
       await import('./launch-agent-in-new-tab')
 
     const result = launchAgentInNewTab({
       requestId: 'request-1',
+      requestedSurface: 'chat',
       agent: 'codex',
       worktreeId: 'wt-1'
     })
@@ -317,6 +316,7 @@ describe('structured chat adoption guard on the launch path', () => {
 
     const result = launchAgentInNewTab({
       requestId: 'request-2',
+      requestedSurface: 'chat',
       agent: 'codex',
       worktreeId: 'wt-1'
     })
@@ -339,6 +339,7 @@ describe('structured chat adoption guard on the launch path', () => {
 
     const result = launchAgentInNewTab({
       requestId: 'request-3',
+      requestedSurface: 'chat',
       agent: 'claude',
       worktreeId: 'wt-1'
     })
@@ -356,38 +357,33 @@ describe('structured chat adoption guard on the launch path', () => {
     expect(mockCreateTab).not.toHaveBeenCalled()
   })
 
-  // A Claude account bound to WSL is one such "no". Before, the chat opened first and was left
-  // failed, with a Retry that failed the same way.
-  it('opens the terminal, and no chat, when this machine declines the chat', async () => {
+  // A Claude account bound to WSL is one such "no". A chat that was asked for is refused, and no
+  // terminal opens in its place.
+  it('refuses the chat, and opens no terminal, when this machine declines it', async () => {
     store.unifiedTabsByWorktree = {}
     mockCreateSupport.mockResolvedValue({ supported: false, reason: 'wsl' })
     const { launchAgentInNewTab } = await import('./launch-agent-in-new-tab')
 
     const result = launchAgentInNewTab({
       requestId: 'request-declined',
+      requestedSurface: 'chat',
       agent: 'claude',
       worktreeId: 'wt-1',
       prompt: 'start this task',
       promptDelivery: 'submit-after-ready'
     })
 
-    expect(mockCreateTab).not.toHaveBeenCalled()
-    await expect(result?.structuredSettlement).resolves.toEqual({ kind: 'terminal' })
-    await expect(result?.promptDeliveryResult).resolves.toEqual({
-      delivered: true,
-      failureNotified: false
+    await expect(result?.structuredSettlement).resolves.toMatchObject({
+      kind: 'failed',
+      notified: true
     })
-    expect(mockCreateTab).toHaveBeenCalledOnce()
-    expect(mockPasteDraftWhenAgentReady).toHaveBeenCalledOnce()
-    expect(mockPasteDraftWhenAgentReady).toHaveBeenCalledWith(
-      expect.objectContaining({ content: 'start this task' })
-    )
-    // Nothing of a chat was committed: no launch, intent, tab, or message about it.
+    expect(mockCreateTab).not.toHaveBeenCalled()
+    expect(mockPasteDraftWhenAgentReady).not.toHaveBeenCalled()
+    // Nothing of a chat was committed: no launch, intent or tab.
     expect(mockCreateStructuredCodexSessionLaunchIntent).not.toHaveBeenCalled()
     expect(mockLaunchStructuredCodexSession).not.toHaveBeenCalled()
     expect(mockCreateUnifiedTab).not.toHaveBeenCalled()
     expect(localStorage.length).toBe(0)
-    expect(mockToastError).not.toHaveBeenCalled()
   })
 
   it('keeps a native-chat agent with no structured adapter on the terminal-backed path', async () => {
@@ -399,32 +395,26 @@ describe('structured chat adoption guard on the launch path', () => {
     expect(mockCreateTab).toHaveBeenCalled()
   })
 
-  it.each([[], null])(
-    'preserves terminal-backed launches with capability answer %s',
+  it.each([[], null, STRUCTURED_HOST_CAPABILITIES])(
+    'opens a terminal for an agent launch whatever the host answers (%s)',
     async (capabilities) => {
       hostCapabilities = capabilities
       const { launchAgentInNewTab } = await import('./launch-agent-in-new-tab')
 
-      const launches = [
-        launchAgentInNewTab({ requestId: 'request-5', agent: 'claude', worktreeId: 'wt-1' }),
-        launchAgentInNewTab({ requestId: 'request-6', agent: 'codex', worktreeId: 'wt-1' })
-      ]
-      // With no answer yet, each launch waits (bounded) for the runtime before opening its terminal.
-      await Promise.all(launches.map((launch) => launch?.structuredSettlement))
+      launchAgentInNewTab({ requestId: 'request-5', agent: 'claude', worktreeId: 'wt-1' })
+      launchAgentInNewTab({ requestId: 'request-6', agent: 'codex', worktreeId: 'wt-1' })
 
       expect(mockCreateStructuredCodexSessionLaunchIntent).not.toHaveBeenCalled()
       expect(mockCreateTab).toHaveBeenCalledTimes(2)
     }
   )
 
-  /** The toggle is hidden under Terminal chat but its persisted value survives, so the launch
-   *  path must re-check the default view rather than trust a stale opt-in. */
-  it('ignores a stale structured opt-in while the default view is Terminal chat', async () => {
-    store.settings.experimentalNativeChat = false
+  it('opens a terminal when the caller asks for one', async () => {
     const { launchAgentInNewTab } = await import('./launch-agent-in-new-tab')
 
     const result = launchAgentInNewTab({
       requestId: 'request-7',
+      requestedSurface: 'terminal',
       agent: 'codex',
       worktreeId: 'wt-1'
     })
@@ -448,6 +438,7 @@ describe('structured chat adoption guard on the launch path', () => {
 
     const result = launchAgentInNewTab({
       requestId: 'request-8',
+      requestedSurface: 'chat',
       agent: 'codex',
       worktreeId: 'wt-1'
     })
@@ -479,6 +470,7 @@ describe('structured chat adoption guard on the launch path', () => {
 
     const result = launchAgentInNewTab({
       requestId: 'request-9',
+      requestedSurface: 'chat',
       agent: 'codex',
       worktreeId: 'wt-1',
       prompt: 'start this task',
@@ -506,11 +498,13 @@ describe('structured chat adoption guard on the launch path', () => {
 
     const first = launchAgentInNewTab({
       requestId: 'double-click',
+      requestedSurface: 'chat',
       agent: 'codex',
       worktreeId: 'wt-1'
     })
     const second = launchAgentInNewTab({
       requestId: 'double-click',
+      requestedSurface: 'chat',
       agent: 'codex',
       worktreeId: 'wt-1'
     })
@@ -536,10 +530,20 @@ describe('structured chat adoption guard on the launch path', () => {
     })
     const { launchAgentInNewTab } = await import('./launch-agent-in-new-tab')
 
-    launchAgentInNewTab({ requestId: 'double-click', agent: 'codex', worktreeId: 'wt-1' })
+    launchAgentInNewTab({
+      requestId: 'double-click',
+      requestedSurface: 'chat',
+      agent: 'codex',
+      worktreeId: 'wt-1'
+    })
     await vi.waitFor(() => expect(mockRefreshLocalStructuredSessionTabs).toHaveBeenCalledTimes(1))
 
-    launchAgentInNewTab({ requestId: 'double-click', agent: 'codex', worktreeId: 'wt-1' })
+    launchAgentInNewTab({
+      requestId: 'double-click',
+      requestedSurface: 'chat',
+      agent: 'codex',
+      worktreeId: 'wt-1'
+    })
     await vi.waitFor(() => expect(mockCreateSupport).toHaveBeenCalledTimes(2))
     await new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -595,6 +599,7 @@ describe('structured chat adoption guard on the launch path', () => {
 
     const unknown = launchAgentInNewTab({
       requestId: 'request-14',
+      requestedSurface: 'chat',
       agent: 'codex',
       worktreeId: 'wt-1'
     })
@@ -632,7 +637,12 @@ describe('structured chat adoption guard on the launch path', () => {
         groupId: 'group-1'
       }
     ]
-    launchAgentInNewTab({ requestId: 'request-15', agent: 'codex', worktreeId: 'wt-1' })
+    launchAgentInNewTab({
+      requestId: 'request-15',
+      requestedSurface: 'chat',
+      agent: 'codex',
+      worktreeId: 'wt-1'
+    })
     await vi.waitFor(() => expect(mockLaunchStructuredCodexSession).toHaveBeenCalledTimes(3))
     expect(mockCreateStructuredCodexSessionLaunchIntent).toHaveBeenCalledTimes(2)
     expect(mockLaunchStructuredCodexSession).toHaveBeenCalledTimes(3)
@@ -644,6 +654,7 @@ describe('structured chat adoption guard on the launch path', () => {
 
     const result = launchAgentInNewTab({
       requestId: 'request-16',
+      requestedSurface: 'chat',
       agent: 'codex',
       worktreeId: 'wt-1',
       prompt: 'start this task'
@@ -666,6 +677,7 @@ describe('structured chat adoption guard on the launch path', () => {
 
     const result = launchAgentInNewTab({
       requestId: 'request-17',
+      requestedSurface: 'chat',
       agent: 'codex',
       worktreeId: 'wt-1',
       prompt: 'large generated prompt',

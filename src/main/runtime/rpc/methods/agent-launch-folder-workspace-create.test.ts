@@ -65,7 +65,7 @@ beforeEach(() => {
 
 describe('agent.launch creating a folder workspace', () => {
   it('creates the workspace, then starts a terminal agent in it', async () => {
-    const runtime = folderRuntime({ settings: {} })
+    const runtime = folderRuntime()
 
     const result = await launch(FOLDER_LAUNCH, runtime)
 
@@ -91,10 +91,10 @@ describe('agent.launch creating a folder workspace', () => {
     })
   })
 
-  it('opens a structured chat in the new workspace when that is the default', async () => {
+  it('opens a structured chat in the new workspace when one is asked for', async () => {
     const runtime = folderRuntime()
 
-    const result = await launch(FOLDER_LAUNCH, runtime)
+    const result = await launch({ ...FOLDER_LAUNCH, surface: 'chat' }, runtime)
 
     expect(createStructuredSession).toHaveBeenCalledWith(
       expect.objectContaining({ worktree: 'id:folder:fw-new' })
@@ -197,9 +197,9 @@ describe('a replayed folder launch', () => {
   }
 
   it('answers a retry from the record without creating a second workspace', async () => {
-    await replay(folderRuntime({ settings: {} }))
+    await replay(folderRuntime())
 
-    const retry = folderRuntime({ settings: {} })
+    const retry = folderRuntime()
     const result = await replay(retry)
 
     expect(retry.createFolderWorkspace).not.toHaveBeenCalled()
@@ -208,7 +208,7 @@ describe('a replayed folder launch', () => {
   })
 
   it('records a create refused before anything was stored as failed, and replays that', async () => {
-    const first = folderRuntime({ settings: {} })
+    const first = folderRuntime()
     first.createFolderWorkspace.mockRejectedValueOnce(
       new FolderWorkspaceCreateRefusedError(PATH_UNAVAILABLE)
     )
@@ -216,7 +216,7 @@ describe('a replayed folder launch', () => {
     await expect(replay(first)).rejects.toThrow(PATH_UNAVAILABLE)
     expect(outcome()).toMatchObject({ status: 'failed', code: PATH_UNAVAILABLE })
 
-    const retry = folderRuntime({ settings: {} })
+    const retry = folderRuntime()
     await expect(replay(retry)).rejects.toThrow(PATH_UNAVAILABLE)
     expect(retry.createFolderWorkspace).not.toHaveBeenCalled()
   })
@@ -227,20 +227,20 @@ describe('a replayed folder launch', () => {
     ['drops a path no filesystem accepts', `/srv/${'n'.repeat(5000)}`, false]
   ])('%s when it replays a refused create', async (_case, path, keepsPath) => {
     const refusal = `folder_workspace_path_missing:${path}`
-    const first = folderRuntime({ settings: {} })
+    const first = folderRuntime()
     first.createFolderWorkspace.mockRejectedValueOnce(
       new FolderWorkspaceCreateRefusedError(refusal)
     )
     await expect(replay(first)).rejects.toMatchObject({ message: refusal })
 
     const replayed = keepsPath ? refusal : 'folder_workspace_path_missing'
-    await expect(replay(folderRuntime({ settings: {} }))).rejects.toMatchObject({
+    await expect(replay(folderRuntime())).rejects.toMatchObject({
       message: replayed
     })
   })
 
   it('stays unknown when the failure came after the workspace was created', async () => {
-    const first = folderRuntime({ settings: {} })
+    const first = folderRuntime()
     // The same words as a refused create, but untyped: only the create's own refusal proves nothing.
     first.showTerminalWorkspaceLaunchScope.mockRejectedValueOnce(new Error(PATH_UNAVAILABLE))
 
@@ -248,7 +248,7 @@ describe('a replayed folder launch', () => {
     expect(first.createFolderWorkspace).toHaveBeenCalledOnce()
     expect(outcome()?.status).not.toBe('failed')
 
-    const retry = folderRuntime({ settings: {} })
+    const retry = folderRuntime()
     await expect(replay(retry)).rejects.toThrow('agent_session_operation_unknown')
     expect(retry.createFolderWorkspace).not.toHaveBeenCalled()
   })

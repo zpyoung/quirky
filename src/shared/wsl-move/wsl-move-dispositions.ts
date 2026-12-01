@@ -97,7 +97,8 @@ export const PERSISTED_STATE_DISPOSITIONS = {
   onboarding: notApplicableDisposition(62),
   featureInteractionTelemetryBuckets: notApplicableDisposition(62),
   codexResetCreditAttemptLedger: notApplicableDisposition(62),
-  nativeChatUpgradeTipAudience: notApplicableDisposition(62)
+  nativeChatUpgradeTipAudience: notApplicableDisposition(62),
+  chatProviderUpgradeNotice: notApplicableDisposition(62, 'Desktop-global one-time notice.')
 } as const satisfies Record<keyof PersistedState, WslMoveFieldDisposition>
 
 export const WORKSPACE_SESSION_DISPOSITIONS = {

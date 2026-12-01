@@ -182,6 +182,24 @@ export class ProfilePreferences {
     )
   }
 
+  /** `null` once the toast was shown or when no notice was ever owed. */
+  getChatProviderUpgradeNotice(): 'default-became-chat' | 'default-unchanged' | null {
+    const notice = this[profilePreferencesContext].runtime.state.chatProviderUpgradeNotice
+    return notice === 'default-became-chat' || notice === 'default-unchanged' ? notice : null
+  }
+
+  markChatProviderUpgradeNoticeShown(): void {
+    const { runtime, scheduling } = this[profilePreferencesContext]
+    if (
+      runtime.state.chatProviderUpgradeNotice === undefined ||
+      runtime.state.chatProviderUpgradeNotice === 'shown'
+    ) {
+      return
+    }
+    runtime.state.chatProviderUpgradeNotice = 'shown'
+    scheduleSave(scheduling)
+  }
+
   getGitHubCache(): PersistedState['githubCache'] {
     return this[profilePreferencesContext].runtime.state.githubCache
   }

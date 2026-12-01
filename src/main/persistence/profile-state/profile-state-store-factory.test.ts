@@ -312,8 +312,8 @@ describe('profile state Store authority factory', () => {
       const first = createProfileStateStore({ ...options })
       expect(first.store.getNativeChatUpgradeTipVariant()).toBe(variant)
 
-      // Why: a later Chat UI change must never move a profile into or out of the audience.
-      first.store.updateSettings({ experimentalNativeChat: laterChatUi })
+      // Why: a later chat default change must never move a profile into or out of the audience.
+      first.store.updateSettings({ defaultAgentOpensChat: laterChatUi })
       first.store.flushOrThrow()
       rmSync(options.dataFile)
       const restarted = createProfileStateStore({ ...options })

@@ -201,6 +201,7 @@ export function buildDashboardSnapshot(
             })
           : null
       const finishedAt = lastEnteredDoneAt(row)
+      const chatModel = boundedLabelOrUndefined(row.entry.model)
       const hostMetadata = includeCardDetails
         ? dashboardCardMapWorkspaceMetadata(
             workspace,
@@ -216,6 +217,12 @@ export function buildDashboardSnapshot(
         paneKey: row.paneKey,
         ptyId,
         agentType: row.agentType,
+        ...(row.entry.chatProvider === true
+          ? {
+              chatProvider: true as const,
+              ...(chatModel ? { model: chatModel } : {})
+            }
+          : {}),
         bucket,
         dotState,
         ...(workingMode ? { workingMode } : {}),

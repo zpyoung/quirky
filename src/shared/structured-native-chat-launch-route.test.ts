@@ -9,12 +9,9 @@ import {
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
 } from './protocol-version'
 import {
-  isNativeChatEnabled,
   resolveStructuredNativeChatSupport,
   type StructuredNativeChatSupportInput
 } from './structured-native-chat-launch-route'
-
-const ON = { experimentalNativeChat: true }
 
 function support(overrides: Partial<StructuredNativeChatSupportInput> = {}) {
   return resolveStructuredNativeChatSupport({
@@ -25,19 +22,6 @@ function support(overrides: Partial<StructuredNativeChatSupportInput> = {}) {
     ...overrides
   })
 }
-
-describe('the Chat UI switch', () => {
-  it('selects structured chat from the one persisted setting', () => {
-    const oldSelectorOff = { experimentalNativeChat: true, openAgentTabsInChatByDefault: false }
-    expect(isNativeChatEnabled(ON)).toBe(true)
-    expect(isNativeChatEnabled({ experimentalNativeChat: false })).toBe(false)
-    expect(isNativeChatEnabled(oldSelectorOff)).toBe(true)
-  })
-
-  it.each([null, undefined, {}])('reads %s as no preference', (settings) => {
-    expect(isNativeChatEnabled(settings)).toBe(false)
-  })
-})
 
 describe('per-launch structured feasibility', () => {
   it.each(['claude', 'codex'] as const)('supports a local %s launch', (agent) => {

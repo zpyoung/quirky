@@ -72,4 +72,26 @@ describe('resolveDefaultAgentForNewTab', () => {
       })
     ).toBeNull()
   })
+
+  it('is Chat when Chat is the default agent, whatever is installed', () => {
+    expect(
+      resolveDefaultAgentForNewTab({
+        defaultTuiAgent: 'codex',
+        detectedAgentIds: null,
+        disabledTuiAgents: ['codex'],
+        defaultAgentOpensChat: true
+      })
+    ).toBe('chat')
+  })
+
+  it('keeps the real default agent when Chat is not the default', () => {
+    expect(
+      resolveDefaultAgentForNewTab({
+        defaultTuiAgent: 'codex',
+        detectedAgentIds: ['codex'],
+        disabledTuiAgents: [],
+        defaultAgentOpensChat: false
+      })
+    ).toBe('codex')
+  })
 })

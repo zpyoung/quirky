@@ -35,6 +35,21 @@ export {
   StructuredAgentSessionOwnerUnresolvedError
 }
 
+/** Holds a draft chat's `agentSession.create` until its first send; `cancel` abandons the launch. */
+export type StructuredLaunchCreateGate = {
+  promise: Promise<'release' | 'cancel'>
+  release(): void
+  cancel(): void
+}
+
+export function createStructuredLaunchCreateGate(): StructuredLaunchCreateGate {
+  let settle: (decision: 'release' | 'cancel') => void = () => undefined
+  const promise = new Promise<'release' | 'cancel'>((resolve) => {
+    settle = resolve
+  })
+  return { promise, release: () => settle('release'), cancel: () => settle('cancel') }
+}
+
 export type StructuredAgentSessionLaunchIntent = {
   sessionId: string
   worktreeId: string
@@ -49,6 +64,8 @@ export type StructuredAgentSessionLaunchIntent = {
   createPrepared?: true
   prepareCreate?: () => void
   beforeCreate?: () => boolean
+  /** Present only while a draft chat waits for its first send. */
+  createGate?: StructuredLaunchCreateGate
   surfaceAddress?: StructuredLaunchSurfaceAddress
   /** The saved selection create seeds, read when the intent is built. */
   seedOptions?: Readonly<Record<string, string>>
@@ -171,6 +188,8 @@ export function restoreStructuredAgentSessionLaunchIntent(args: {
   firstMessage?: StructuredAgentSessionFirstMessage
   options?: Readonly<Record<string, string>>
   createMessageSupport?: boolean
+  /** Reopens a draft chat still waiting for its first send. */
+  draft?: true
 }): StructuredAgentSessionLaunchIntent {
   const state = useAppStore.getState()
   const { target } = structuredAgentSessionOwnerTarget(args.worktreeId, args.executionHostId)
@@ -197,6 +216,7 @@ export function restoreStructuredAgentSessionLaunchIntent(args: {
       ? {}
       : { createMessageSupport: args.createMessageSupport }),
     ...(args.createMessageSupport === undefined ? {} : { createPrepared: true as const }),
+    ...(args.draft ? { createGate: createStructuredLaunchCreateGate() } : {}),
     ...launchSeedOptions(state, { target }, args.agent, args.seedOptions)
   }
 }

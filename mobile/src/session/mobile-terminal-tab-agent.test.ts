@@ -133,4 +133,16 @@ describe('getMobileSessionTabTitle', () => {
       })
     ).toBe('Codex Chat')
   })
+  it('names an untitled Chat tab by its engine, and keeps a plain chat tab as Chat', () => {
+    const tab = {
+      type: 'agent-session' as const,
+      id: 'agent-tab-1',
+      title: '',
+      sessionId: 'session-1',
+      agent: 'claude',
+      isActive: true
+    }
+    expect(getMobileSessionTabTitle({ ...tab, chatProvider: true })).toBe('Chat · Claude')
+    expect(getMobileSessionTabTitle(tab)).toBe('Chat')
+  })
 })

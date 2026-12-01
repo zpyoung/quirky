@@ -20,7 +20,9 @@ const mocks = vi.hoisted(() => ({
   createBrowserTab: vi.fn(),
   createTab: vi.fn(),
   openNewBrowserTabInActiveWorkspace: vi.fn(),
-  openMobileEmulatorTab: vi.fn()
+  openMobileEmulatorTab: vi.fn(),
+  launchChat: vi.fn(),
+  launchAgent: vi.fn()
 }))
 
 vi.mock('../store', () => ({ useAppStore: { getState: () => mocks.state } }))
@@ -46,7 +48,13 @@ vi.mock('@/runtime/web-runtime-session-environment', () => ({
 vi.mock('@/lib/open-mobile-emulator-tab', () => ({
   openMobileEmulatorTab: (...args: unknown[]) => mocks.openMobileEmulatorTab(...args)
 }))
-vi.mock('@/lib/launch-agent-in-new-tab', () => ({ launchAgentInNewTab: vi.fn() }))
+vi.mock('@/lib/launch-agent-in-new-tab', () => ({
+  launchAgentInNewTab: (...args: unknown[]) => mocks.launchAgent(...args)
+}))
+vi.mock('@/lib/launch-chat-in-new-tab', () => ({
+  launchChatInNewTab: (...args: unknown[]) => mocks.launchChat(...args),
+  chatLaunchRefusalText: (reason: string) => `refused: ${reason}`
+}))
 vi.mock('@/lib/duplicate-browser-tab-options', () => ({
   buildDuplicatedBrowserTabOptions: () => ({})
 }))
@@ -143,5 +151,52 @@ describe('useTerminalCreateActions creation gates', () => {
     })
     const tabId = mocks.createTab.mock.calls[0][3].id
     expect(setTabBarOrder).toHaveBeenCalledWith(WORKTREE_ID, ['browser-1', 'term-a', tabId])
+  })
+
+  describe('the new agent tab shortcut', () => {
+    const context = { groupId: 'group-1', focusIntent: { request: vi.fn(), cancel: vi.fn() } }
+
+    it('opens an agent in a terminal, as an explicit terminal request', () => {
+      mocks.launchAgent.mockReturnValue({ surface: { kind: 'local-terminal', tabId: 'tab-1' } })
+
+      renderActions().handleNewAgentTab('codex', context)
+
+      expect(mocks.launchAgent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          agent: 'codex',
+          worktreeId: WORKTREE_ID,
+          requestedSurface: 'terminal',
+          groupId: 'group-1'
+        })
+      )
+      expect(mocks.launchChat).not.toHaveBeenCalled()
+    })
+
+    it('opens a chat when the shortcut resolved to Chat', () => {
+      mocks.launchChat.mockResolvedValue({ kind: 'opened', tabId: 'chat-tab', launch: {} })
+
+      renderActions().handleNewAgentTab('chat', context)
+
+      expect(mocks.launchChat).toHaveBeenCalledWith(
+        expect.objectContaining({
+          worktreeId: WORKTREE_ID,
+          groupId: 'group-1',
+          focusIntent: context.focusIntent,
+          launchSource: 'shortcut'
+        })
+      )
+      expect(mocks.launchAgent).not.toHaveBeenCalled()
+    })
+
+    it('says why a chat that cannot start here did not, and opens no terminal', async () => {
+      mocks.launchChat.mockResolvedValue({ kind: 'refused', reason: 'remote-execution-host' })
+
+      renderActions().handleNewAgentTab('chat', context)
+
+      await vi.waitFor(() =>
+        expect(mocks.toastError).toHaveBeenCalledWith('refused: remote-execution-host')
+      )
+      expect(mocks.launchAgent).not.toHaveBeenCalled()
+    })
   })
 })

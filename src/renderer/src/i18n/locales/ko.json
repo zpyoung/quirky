@@ -9,6 +9,14 @@
       "rootDescription": "앱 셸에서 렌더링을 완료할 수 없습니다. 다시 마운트해 보거나 오류가 지속되면 Quirky를 다시 시작하세요.",
       "webTitle": "Quirky 웹에 렌더러 오류가 발생했습니다.",
       "webDescription": "웹 클라이언트를 다시 시도하거나 페어링된 런타임에 다시 연결하세요."
+    },
+    "chatProviderUpgradeNotice": {
+      "title": "채팅이 이제 독립된 공급자가 되었습니다",
+      "defaultUnchanged": "새 탭 메뉴에서 채팅을 선택하세요. Claude, Codex 및 다른 에이전트는 항상 터미널에서 열립니다.",
+      "becameChatOnEngine": "기본 에이전트가 이제 {{engine}} 기반 채팅이므로 새 탭은 계속 채팅으로 열립니다. Claude, Codex 및 다른 에이전트는 항상 터미널에서 열립니다.",
+      "becameChat": "기본 에이전트가 이제 채팅이므로 새 탭은 계속 채팅으로 열립니다. Claude, Codex 및 다른 에이전트는 항상 터미널에서 열립니다.",
+      "openSettings": "설정 열기",
+      "gotIt": "확인"
     }
   },
   "githubChecks": {
@@ -38,11 +46,24 @@
         "searchTemplate": "명령 템플릿"
       },
       "providers": {
-        "title": "공급자",
+        "title": "채팅 엔진",
         "antigravityDescription": "Antigravity 채팅은 Quirky가 이 호스트에 다운로드하는 서버에서 실행되며, agy CLI와는 별개입니다.",
         "antigravityNotSignedIn": "로그인되어 있지 않습니다. 채팅에는 터미널 agy 계정과 별개인 Antigravity 로그인이 필요합니다.",
         "antigravityAccount": "계정",
-        "antigravitySignInNeeded": "채팅에는 터미널 agy 계정과 별개인 Antigravity 로그인이 필요합니다."
+        "antigravitySignInNeeded": "채팅에는 터미널 agy 계정과 별개인 Antigravity 로그인이 필요합니다.",
+        "description": "채팅 선택기에 표시할 엔진입니다. 각 에이전트 자체 행이 여는 대상은 바뀌지 않습니다.",
+        "toggleLabel": "채팅에서 {{value0}} 제공"
+      },
+      "newChatEngine": {
+        "title": "새 채팅 시작 엔진",
+        "description": "새 채팅이 열릴 때 사용하는 엔진과 모델입니다. 첫 메시지를 보내기 전에 채팅에서 변경할 수 있습니다.",
+        "searchEngine": "엔진",
+        "searchModel": "모델",
+        "searchDefault": "기본값",
+        "engineLabel": "새 채팅용 엔진",
+        "modelLabel": "새 채팅용 모델",
+        "automatic": "자동",
+        "providerDefault": "기본 모델"
       }
     },
     "terminal": {
@@ -211,7 +232,8 @@
       "saveFailed": "에이전트 설정을 저장할 수 없습니다. 호스트 연결을 확인하고 다시 시도하세요.",
       "hostDefaults": "선택한 호스트의 새 에이전트 기본값입니다.",
       "save": "저장",
-      "clearDefault": "기본 에이전트 지우기"
+      "clearDefault": "기본 에이전트 지우기",
+      "defaultChat": "채팅"
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "심볼릭 링크",
@@ -1063,6 +1085,12 @@
       },
       "duplicatePairedServers": {
         "ambiguousSameServer": "{{value0}}와(과) {{value1}}은(는) 두 번 페어링된 같은 서버입니다. 설정 > 원격 Quirky 서버에서 하나를 제거하세요."
+      },
+      "launchChatInNewTab": {
+        "refusedRemoteHost": "여기서는 채팅을 시작할 수 없습니다. Quirky 호스트가 필요합니다.",
+        "refusedProjectRuntime": "여기서는 채팅을 시작할 수 없습니다. 이 프로젝트의 런타임이 지원하지 않습니다.",
+        "refusedClient": "여기서는 채팅을 시작할 수 없습니다. 이 클라이언트는 해당 호스트에서 채팅을 열 수 없습니다.",
+        "refusedHost": "여기서는 채팅을 시작할 수 없습니다. 이 호스트는 채팅을 실행하지 않습니다."
       }
     },
     "hooks": {
@@ -3495,7 +3523,12 @@
             "e518f544b1": "감지된 agents가 없습니다.",
             "8dea9b5cdf": "활성화된 agents가 없습니다.",
             "needsServerUpdate": "이 워크스페이스의 에이전트를 보려면 이 서버의 Quirky를 업데이트하세요",
-            "hostUnreachable": "이 워크스페이스의 호스트에 연결할 수 없어 에이전트를 나열할 수 없습니다"
+            "hostUnreachable": "이 워크스페이스의 호스트에 연결할 수 없어 에이전트를 나열할 수 없습니다",
+            "chatRow": "채팅",
+            "startNewChat": "새 채팅 시작",
+            "chatNoEngine": "설치된 엔진 없음",
+            "chatNeedsHost": "Quirky 호스트 필요",
+            "chatNotInBrowser": "브라우저에서는 사용할 수 없음"
           },
           "RecentTabSwitcher": {
             "329638ff6f": "탭 전환",
@@ -7083,8 +7116,6 @@
             "toggleLabel": "새 카드 스타일 전환"
           },
           "nativeChat": {
-            "title": "Chat UI",
-            "toggleLabel": "Chat UI 전환",
             "shellEnvNamesLabel": "셸에서 전달할 변수",
             "shellEnvNamePlaceholder": "변수 이름",
             "shellEnvNameAdd": "추가",
@@ -9490,19 +9521,6 @@
               "title": "새 카드 스타일",
               "worktree": "워크트리",
               "worktrees": "worktrees"
-            },
-            "nativeChat": {
-              "title": "Chat UI",
-              "grok": "grok",
-              "native": "네이티브",
-              "chat": "채팅",
-              "claude": "claude",
-              "codex": "codex",
-              "openclaude": "openclaude",
-              "omp": "omp",
-              "terminal": "터미널",
-              "agent": "에이전트",
-              "queue": "대기열"
             },
             "agentDashboard": {
               "title": "에이전트 대시보드",
@@ -14383,7 +14401,8 @@
             "82da3701e7": "{{value0}}에 대한 실행 명령을 작성할 수 없습니다.",
             "109870e023": "최대화",
             "b5686fee1e": "복원",
-            "1e502f1284": "열기"
+            "1e502f1284": "열기",
+            "openChat": "플로팅 워크스페이스에서 채팅 열기"
           }
         }
       },
@@ -17170,7 +17189,7 @@
         "untitled": "제목 없는 채팅",
         "listLabel": "재개될 채팅",
         "dontAskAgain": "다시 묻지 않음(자동으로 재개)",
-        "dontAskAgainHint": "설정 → 실험적 → 채팅 UI에서 이 기능을 끌 수 있습니다.",
+        "dontAskAgainHint": "설정 → 채팅에서 이 기능을 끌 수 있습니다.",
         "continuedOne": "채팅 1개를 재개했습니다",
         "continuedMany": "{{value0}}개의 채팅을 재개했습니다",
         "selectAgent": "{{value2}}에서 {{value0}} 채팅 \"{{value1}}\" 재개",
@@ -18250,8 +18269,8 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
-          "switchToTerminalView": "터미널 에이전트로 계속하기",
-          "switchToChatView": "채팅 UI에서 계속하기",
+          "switchToTerminalView": "{{engine}} 터미널에서 계속하기",
+          "switchToChatView": "채팅에서 계속하기",
           "closeTabsToLeft": "왼쪽의 모든 탭 닫기"
         },
         "BrowserTab": {
@@ -18736,6 +18755,14 @@
       "stepDownload": "다운로드",
       "stepUnpack": "압축 해제",
       "stepCheck": "확인"
+    },
+    "chat": {
+      "composer": {
+        "engine": "엔진",
+        "engineNone": "엔진 없음",
+        "engineFixed": "이 채팅의 엔진은 고정되어 있습니다.",
+        "noEngine": "여기에는 설치된 채팅 엔진이 없습니다. Claude Code 또는 Codex를 설치하거나 설정 > 채팅 엔진에서 켜세요."
+      }
     }
   },
   "dashboardPopout": {
@@ -19006,8 +19033,8 @@
       "intro": "이제 지원되는 Agent의 새 채팅은 업그레이드된 채팅 보기에서 열립니다. 채팅과 CLI 사이를 오가려면 오른쪽 사이드바에서 {{panel}}을 여세요:",
       "resumeInNativeChat": "{{action}}: 지원되는 CLI 대화를 기본 채팅에서 엽니다.",
       "resumeInCli": "{{action}}: Claude 또는 Codex 채팅을 새 CLI 세션으로 복사합니다. 원래 채팅은 그대로 유지됩니다.",
-      "settingsInstruction": "Chat UI 관리 위치:",
-      "settingsLink": "설정 → 실험적",
+      "settingsInstruction": "Chat 관리 위치:",
+      "settingsLink": "설정 → 채팅",
       "gotIt": "확인",
       "leaveOff": "꺼진 상태 유지",
       "enableNow": "지금 활성화",
@@ -19752,5 +19779,8 @@
       "preparingLabel": "업데이트 준비 중",
       "preparingAriaLabel": "업데이트 준비 중입니다. 클릭하여 펼치세요."
     }
+  },
+  "chatProvider": {
+    "tabTitle": "채팅"
   }
 }

@@ -71,26 +71,34 @@ describe('retired hosted relay pairing mode', () => {
 })
 
 describe('retired chat default selectors', () => {
-  it('keeps Chat UI on while dropping both older keys from a saved profile', () => {
+  it('drops the Chat UI switch and both older keys from a saved profile', () => {
     const normalized = normalizeLegacyProfile({
       experimentalNativeChat: true,
       experimentalStructuredNativeChat: false,
       openAgentTabsInChatByDefault: true
     })
-    expect(normalized.experimentalNativeChat).toBe(true)
+    expect(normalized).not.toHaveProperty('experimentalNativeChat')
     expect(normalized).not.toHaveProperty('experimentalStructuredNativeChat')
     expect(normalized).not.toHaveProperty('openAgentTabsInChatByDefault')
   })
 
-  it('turns Chat UI off when new tabs opened in the terminal, dropping both older keys', () => {
+  it('writes no chat default of its own: the load-time migration owns it', () => {
+    const normalized = normalizeLegacyProfile({ experimentalNativeChat: true })
+    expect(normalized.defaultAgentOpensChat).toBe(false)
+    expect(normalized).not.toHaveProperty('newChatEngine')
+  })
+
+  it('carries a saved chat engine choice and the engines switched off untouched', () => {
     const normalized = normalizeLegacyProfile({
-      experimentalNativeChat: true,
-      experimentalStructuredNativeChat: false,
-      openAgentTabsInChatByDefault: false
+      defaultAgentOpensChat: true,
+      newChatEngine: { agent: 'codex', model: 'gpt-5.6-sol' },
+      nativeChatProviders: { pi: false }
     })
-    expect(normalized.experimentalNativeChat).toBe(false)
-    expect(normalized).not.toHaveProperty('experimentalStructuredNativeChat')
-    expect(normalized).not.toHaveProperty('openAgentTabsInChatByDefault')
+    expect(normalized).toMatchObject({
+      defaultAgentOpensChat: true,
+      newChatEngine: { agent: 'codex', model: 'gpt-5.6-sol' },
+      nativeChatProviders: { pi: false }
+    })
   })
 })
 

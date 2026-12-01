@@ -70,6 +70,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     onSubmit,
     queue,
     settings,
+    engineChoice,
     draftScopeKey,
     disabled = false,
     acceptsImages,
@@ -490,6 +491,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
               <>
                 <ModelChip
                   settings={settings}
+                  {...(engineChoice ? { engineChoice } : {})}
                   open={openChip === 'model'}
                   onOpenChange={(next) => changeChip('model', next)}
                   focusControl={

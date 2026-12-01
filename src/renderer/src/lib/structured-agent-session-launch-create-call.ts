@@ -120,6 +120,17 @@ export async function launchStructuredAgentSession(
     onHostSeed?.(hostSeed)
   }
   await requireHostPermission(intent)
+  const gate = intent.createGate
+  if (gate) {
+    // A draft is nothing until its first send; closing it or switching engine abandons it unsent.
+    if ((await gate.promise) === 'cancel') {
+      abandonStructuredAgentSessionLaunchIntent(intent)
+      throw new StructuredAgentSessionCreateAbandonedError('Draft chat closed before it was sent.')
+    }
+    if (intent.createGate === gate) {
+      delete intent.createGate
+    }
+  }
   if (!intent.createPrepared) {
     let supported = false
     try {

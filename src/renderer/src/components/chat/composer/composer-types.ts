@@ -1,3 +1,4 @@
+import type { StructuredAgentId } from '../../../../../shared/agent-session-provider-handle'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import type { AgentType } from '../../../../../shared/agent-status-types'
 import type { StructuredAgentSessionAttachment } from '../../../../../shared/structured-agent-session-send-mutation'
@@ -39,6 +40,17 @@ export type ComposerSettings = {
   setOption: (id: string, value: SessionOptionValue) => Promise<boolean>
 }
 
+/**
+ * The engine a chat runs on, offered in the settings chip. `locked` shows it read-only once the
+ * first message has gone; `current` is null when no listed engine is running the chat.
+ */
+export type ComposerEngineChoice = {
+  engines: { id: StructuredAgentId; label: string }[]
+  current: StructuredAgentId | null
+  locked: boolean
+  onPick: (engine: StructuredAgentId) => void
+}
+
 /** Where a queue reorder is sent; without it the queue offers no drag handle. */
 export type ComposerQueueMove = {
   target: RuntimeClientTarget
@@ -73,6 +85,8 @@ export type ComposerProps = {
   queue?: ComposerQueue
   /** Chat only. */
   settings?: ComposerSettings
+  /** Chat only: lists the engine in the settings chip, pickable until the first send. */
+  engineChoice?: ComposerEngineChoice
   /** Owner of the unsent draft and its attachments. */
   draftScopeKey: string
   disabled?: boolean

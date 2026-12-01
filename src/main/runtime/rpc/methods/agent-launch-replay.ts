@@ -30,7 +30,6 @@ import { resolveAgentSessionReplayOutcome } from '../../../native-chat/agent-ses
 import type { RpcContext } from '../core'
 import { rpcCallerOperationKey } from '../rpc-caller-identity'
 import { agentLaunchFailureMessage } from './agent-launch-failure-code'
-import type { AgentLaunchParams } from '../../../../shared/rpc-contract/agent-launch-params'
 
 /**
  * The ledger namespace of whoever the transport says is calling. A transport that could not name its
@@ -196,7 +195,7 @@ function presentRecordedAnswer(
  */
 export async function admitAgentLaunchOperation(
   context: RpcContext,
-  params: AgentLaunchParams & { operationId: string },
+  params: { operationId: string },
   fingerprint: string,
   now: number = Date.now()
 ): Promise<AgentLaunchAdmission> {

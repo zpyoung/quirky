@@ -21,7 +21,8 @@ export type RuntimeClientSettings = Pick<
   | 'defaultLinearTeamSelection'
   | 'githubProjects'
   | 'experimentalNewWorktreeCardStyle'
-  | 'experimentalNativeChat'
+  | 'defaultAgentOpensChat'
+  | 'newChatEngine'
   | 'compactWorktreeCards'
   | 'minimaxGroupId'
   | 'minimaxUsageModels'
@@ -33,7 +34,8 @@ export type RuntimeClientSettings = Pick<
   | 'nativeChatPermissionMode'
   | 'agentNativeChatPermissionModes'
 > & {
-  /** Older clients still read these; neither is persisted or accepted as an update. */
+  /** Older clients still read these; none is persisted or accepted as an update. */
+  experimentalNativeChat?: boolean
   openAgentTabsInChatByDefault?: boolean
   experimentalStructuredNativeChat?: boolean
   hostSettingOverrides: RuntimeHostDisplayLabelOverrides
@@ -71,4 +73,8 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'worktreeVisibilityDefaults'
   | 'machineName'
   | 'nativeChatPermissionMode'
->
+  | 'defaultAgentOpensChat'
+> & {
+  /** `null` clears it, so the host picks the first runnable engine. */
+  newChatEngine?: GlobalSettings['newChatEngine'] | null
+}

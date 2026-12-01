@@ -268,7 +268,10 @@ export class LoadedStateParsingOperations {
     }
 
     const migrated = {
-      ...this.cohorts.migrateTabSwitchKeybindings(result, fileExistedOnLoad),
+      ...this.cohorts.migrateChatProviderDefaults(
+        this.cohorts.migrateTabSwitchKeybindings(result, fileExistedOnLoad),
+        parsed
+      ),
       nativeChatUpgradeTipAudience:
         nativeChatUpgradeTipAudience ?? this.cohorts.captureNativeChatUpgradeTipAudience(undefined)
     }

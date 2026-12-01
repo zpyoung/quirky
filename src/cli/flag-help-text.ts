@@ -51,6 +51,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   mode: '--mode <mode>          Mode such as edit, diff, or both',
   model: '--model <id>          Provider model id for a new agent launch',
   effort: '--effort <level>      Reasoning effort for the selected model',
+  engine: '--engine <agent>      Agent that runs the chat; only with --agent chat',
   'mouse-button': '--mouse-button <btn>   Mouse button: left, right, or middle',
   modifiers: '--modifiers <chord>  Modifier keys held only for this click',
   name: '--name <name>          Name for the new worktree or automation',
@@ -68,8 +69,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'restore-window': '--restore-window     Bring the target app/window forward before the operation',
   session: '--session <id>        Snapshot namespace for a related computer-use workflow',
   setup: '--setup run|skip|inherit Setup policy for repo-defined setup hooks',
-  surface:
-    '--surface chat|terminal Start the agent as a chat or in a terminal, instead of your setting',
+  surface: '--surface chat|terminal Start the agent as a chat or in a terminal',
   shell: '--shell <shell>        Windows shell the terminal itself runs as',
   terminal: '--terminal <handle>  Runtime-issued terminal handle',
   text: '--text <text>          Text payload to send or type',

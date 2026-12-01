@@ -113,11 +113,7 @@ export default function FeatureTipsModal(): JSX.Element | null {
   const openNativeChatSettings = (): void => {
     markCurrentTipSeen()
     closeModal()
-    openSettingsTarget({
-      pane: 'experimental',
-      repoId: null,
-      sectionId: 'experimental-native-chat'
-    })
+    openSettingsTarget({ pane: 'chat', repoId: null, sectionId: 'chat-new-chat-engine' })
     openSettingsPage()
   }
 
@@ -137,10 +133,10 @@ export default function FeatureTipsModal(): JSX.Element | null {
     }
     switch (currentTip.action) {
       case 'learn-native-chat-upgrade': {
-        if (settings?.experimentalNativeChat !== true) {
+        if (settings?.defaultAgentOpensChat !== true) {
           setPrimaryBusy(true)
           try {
-            await updateSettingsOrThrow({ experimentalNativeChat: true })
+            await updateSettingsOrThrow({ defaultAgentOpensChat: true })
           } catch {
             toast.error(
               translate('featureTips.nativeChatUpgrade.enableError', 'Could not enable chat mode.')
@@ -303,7 +299,7 @@ export default function FeatureTipsModal(): JSX.Element | null {
         open={isOpen}
         tip={currentTip}
         primaryBusy={primaryBusy}
-        chatModeOn={settings?.experimentalNativeChat === true}
+        chatModeOn={settings?.defaultAgentOpensChat === true}
         onOpenChange={handleOpenChange}
         onPrimaryAction={() => void handlePrimaryAction()}
         onSettingsClick={openNativeChatSettings}

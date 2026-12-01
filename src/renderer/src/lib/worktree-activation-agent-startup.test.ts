@@ -34,7 +34,7 @@ describe('ensureWorktreeHasInitialTerminal', () => {
   it('opens new agent workspace terminals in native chat when configured', () => {
     const store = createMockStore({
       settings: {
-        experimentalNativeChat: true
+        defaultAgentOpensChat: false
       }
     })
 
@@ -67,7 +67,7 @@ describe('ensureWorktreeHasInitialTerminal', () => {
   ])('opens a %s draft startup payload accordingly', (_label, draftPrompt, expectedViewMode) => {
     const store = createMockStore({
       settings: {
-        experimentalNativeChat: true
+        defaultAgentOpensChat: false
       }
     })
 
@@ -101,7 +101,7 @@ describe('ensureWorktreeHasInitialTerminal', () => {
     (_label, launchDraftText, expectedViewMode) => {
       const store = createMockStore({
         settings: {
-          experimentalNativeChat: true
+          defaultAgentOpensChat: false
         }
       })
 
@@ -131,7 +131,7 @@ describe('ensureWorktreeHasInitialTerminal', () => {
     const store = createMockStore({
       createTab,
       settings: {
-        experimentalNativeChat: true
+        defaultAgentOpensChat: false
       }
     })
 
@@ -164,7 +164,7 @@ describe('ensureWorktreeHasInitialTerminal', () => {
       const store = createMockStore({
         createTab,
         settings: {
-          experimentalNativeChat: true
+          defaultAgentOpensChat: false
         }
       })
 

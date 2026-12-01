@@ -5,6 +5,7 @@ import {
 } from '../../../shared/keybindings'
 import { ALL_TUI_AGENTS } from '../../../shared/tui-agent-display-names'
 import { normalizeDisabledTuiAgents, pickTuiAgent } from '../../../shared/tui-agent-selection'
+import { CHAT_PROVIDER_ID, type ChatProviderId } from '../../../shared/chat-provider'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import type { AppState } from '@/store/types'
 import {
@@ -44,20 +45,28 @@ export function listBoundAgentTabActions(
   return bound
 }
 
-/**
- * Resolve which agent the `tab.newAgent` chord launches: the configured
- * default agent when it is detected and enabled, otherwise the shared
- * auto-pick order. A 'blank' default means "open new workspaces without an
- * agent" — an explicit new-agent-tab chord still wants an agent, so it falls
- * through to auto-pick instead of doing nothing.
- */
-export function resolveDefaultAgentForNewTab(args: {
+function pickDefaultAgentForNewTab(args: {
   defaultTuiAgent: TuiAgent | 'blank' | null | undefined
   detectedAgentIds: readonly TuiAgent[] | null | undefined
   disabledTuiAgents: readonly TuiAgent[] | null | undefined
 }): TuiAgent | null {
   const preferred = args.defaultTuiAgent === 'blank' ? null : args.defaultTuiAgent
   return pickTuiAgent(preferred, args.detectedAgentIds ?? [], args.disabledTuiAgents)
+}
+
+/**
+ * Resolve what the `tab.newAgent` chord launches: Chat when it is the default agent, otherwise
+ * the configured default agent when it is detected and enabled, else the shared auto-pick order.
+ * A 'blank' default means "open new workspaces without an agent" — an explicit new-agent-tab
+ * chord still wants an agent, so it falls through to auto-pick instead of doing nothing.
+ */
+export function resolveDefaultAgentForNewTab(args: {
+  defaultTuiAgent: TuiAgent | 'blank' | null | undefined
+  detectedAgentIds: readonly TuiAgent[] | null | undefined
+  disabledTuiAgents: readonly TuiAgent[] | null | undefined
+  defaultAgentOpensChat?: boolean
+}): TuiAgent | ChatProviderId | null {
+  return args.defaultAgentOpensChat ? CHAT_PROVIDER_ID : pickDefaultAgentForNewTab(args)
 }
 
 /** The new-tab default agent for a workspace, from the agents its own host reports. */
@@ -68,7 +77,7 @@ export async function resolveDefaultAgentForWorktreeNewTab(
   const detectedAgentIds = await loadDetectedAgentsForWorktree(getState(), worktreeId)
   // Why: settings may change while the host answers; pick with the current ones.
   const state = getState()
-  return resolveDefaultAgentForNewTab({
+  return pickDefaultAgentForNewTab({
     defaultTuiAgent: state.settings?.defaultTuiAgent,
     detectedAgentIds,
     disabledTuiAgents: state.settings?.disabledTuiAgents

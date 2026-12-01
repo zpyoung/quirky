@@ -53,6 +53,14 @@
       "rootDescription": "The app shell could not finish rendering. Retry to remount it, or relaunch Quirky if the error persists.",
       "webTitle": "Quirky web hit a renderer error.",
       "webDescription": "Retry the web client or reconnect to the paired runtime."
+    },
+    "chatProviderUpgradeNotice": {
+      "title": "Chat is now its own provider",
+      "defaultUnchanged": "Pick Chat from the New tab menu. Claude, Codex and the other agents always open in a terminal.",
+      "becameChatOnEngine": "Your default agent is now Chat on {{engine}}, so new tabs still open chats. Claude, Codex and the other agents always open in a terminal.",
+      "becameChat": "Your default agent is now Chat, so new tabs still open chats. Claude, Codex and the other agents always open in a terminal.",
+      "openSettings": "Open settings",
+      "gotIt": "Got it"
     }
   },
   "browser": {
@@ -206,8 +214,8 @@
         "searchTemplate": "command template"
       },
       "providers": {
-        "title": "Providers",
-        "description": "Choose which agents open as a chat. Turned off, an installed agent opens in a terminal.",
+        "title": "Chat engines",
+        "description": "Engines offered in Chat’s picker. Doesn’t change what an agent’s own row opens.",
         "searchAgents": "agents",
         "searchCli": "CLI",
         "searchTerminal": "terminal",
@@ -215,7 +223,7 @@
         "installed": "Installed",
         "notInstalled": "Not installed",
         "install": "Install",
-        "toggleLabel": "Open {{value0}} as a chat",
+        "toggleLabel": "Offer {{value0}} in Chat",
         "antigravityDescription": "Antigravity chats run a server Quirky downloads to this host, separate from the agy CLI.",
         "antigravityNotSignedIn": "Not signed in. Chats need an Antigravity sign-in, separate from your agy terminal account.",
         "antigravityAccount": "Account",
@@ -231,6 +239,17 @@
         "searchBrainstorm": "brainstorm",
         "searchSpec": "spec",
         "searchPrompt": "prompt"
+      },
+      "newChatEngine": {
+        "title": "New chats start on",
+        "description": "Engine and model a new chat opens with. You can change it in the composer before the first send.",
+        "searchEngine": "engine",
+        "searchModel": "model",
+        "searchDefault": "default",
+        "engineLabel": "Engine for new chats",
+        "modelLabel": "Model for new chats",
+        "automatic": "Automatic",
+        "providerDefault": "Default model"
       }
     },
     "terminal": {
@@ -450,7 +469,8 @@
         "agentMayConfirm": "Agent may confirm",
         "askMe": "Ask me",
         "description": "Choose which actions an agent can confirm on its own and which need your answer first."
-      }
+      },
+      "defaultChat": "Chat"
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "symlink",
@@ -1305,6 +1325,12 @@
       },
       "duplicatePairedServers": {
         "ambiguousSameServer": "{{value0}} and {{value1}} are the same server paired twice. Remove one in Settings > Remote Quirky Servers."
+      },
+      "launchChatInNewTab": {
+        "refusedRemoteHost": "Chat can't start here: it needs a Quirky host.",
+        "refusedProjectRuntime": "Chat can't start here: this project's runtime doesn't support it.",
+        "refusedClient": "Chat can't start here: this client can't open chats on that host.",
+        "refusedHost": "Chat can't start here: this host doesn't run chats."
       }
     },
     "hooks": {
@@ -2232,7 +2258,7 @@
         "untitled": "Untitled chat",
         "listLabel": "Chats that would be resumed",
         "dontAskAgain": "Don't ask again (resume automatically)",
-        "dontAskAgainHint": "You can turn this off in Settings → Experimental → Chat UI.",
+        "dontAskAgainHint": "You can turn this off in Settings → Chat.",
         "continuedOne": "Resumed 1 chat",
         "continuedMany": "Resumed {{value0}} chats",
         "selectAgent": "Resume {{value0}} chat \"{{value1}}\" in {{value2}}",
@@ -3786,16 +3812,17 @@
             "8dea9b5cdf": "No enabled agents",
             "needsServerUpdate": "Update Quirky on this server to list this workspace’s agents",
             "hostUnreachable": "Can’t reach this workspace’s host to list its agents",
-            "chatNotInstalled": "Not installed",
-            "chatNotOverSsh": "No chat over SSH",
             "chatNotInWsl": "No chat in WSL",
             "chatNotOnHost": "No chat on this host",
             "chatCheckFailed": "Couldn’t check chat availability",
             "chatLoading": "Checking chat support…",
             "chatUnavailableAfterSelection": "Couldn't start a {{value0}} chat.",
-            "startChat": "Start a chat with {{value0}}",
-            "cliTag": "(CLI)",
-            "agentsLoading": "Loading agents"
+            "agentsLoading": "Loading agents",
+            "chatRow": "Chat",
+            "startNewChat": "Start a new chat",
+            "chatNoEngine": "No engine installed",
+            "chatNeedsHost": "Needs a Quirky host",
+            "chatNotInBrowser": "Not available in the browser"
           },
           "RecentTabSwitcher": {
             "329638ff6f": "Switch Tab",
@@ -7420,10 +7447,6 @@
           "dd6f0a1d45": "Pet",
           "0e89a574ae": "Floating animated pet in the bottom-right corner.",
           "nativeChat": {
-            "title": "Chat UI",
-            "description": "Open supported new agents in Chat UI.",
-            "copy": "Supported new agents open in structured chat. Other agents open in the terminal; existing chats stay available.",
-            "toggleLabel": "Toggle Chat UI",
             "resumeTitle": "Resume working chats automatically after a restart",
             "resumeCopy": "When Quirky quits or installs an update, chats that were working are automatically resumed when Quirky is reopened.",
             "resumeToggleLabel": "Toggle automatic resume after a restart",
@@ -9880,20 +9903,6 @@
             "051203d37c": "pet",
             "6b5a56ac35": "Floating animated pet in the bottom-right corner.",
             "87d99e634b": "Pet",
-            "nativeChat": {
-              "title": "Chat UI",
-              "description": "Open supported new agents in Chat UI.",
-              "grok": "grok",
-              "native": "native",
-              "chat": "chat",
-              "claude": "claude",
-              "codex": "codex",
-              "openclaude": "openclaude",
-              "omp": "omp",
-              "terminal": "terminal",
-              "agent": "agent",
-              "queue": "queue"
-            },
             "agentDashboard": {
               "title": "Agent Dashboard",
               "description": "Kanban board for monitoring agents across worktrees, in-window or as a pop-out.",
@@ -14717,7 +14726,8 @@
             "82da3701e7": "Could not build launch command for {{value0}}.",
             "109870e023": "Maximize",
             "b5686fee1e": "Restore",
-            "1e502f1284": "Open"
+            "1e502f1284": "Open",
+            "openChat": "Open Chat in floating workspace"
           }
         }
       },
@@ -18610,8 +18620,8 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
-          "switchToTerminalView": "Continue with Terminal Agent",
-          "switchToChatView": "Continue in Chat UI",
+          "switchToTerminalView": "Continue in {{engine}} terminal",
+          "switchToChatView": "Continue in Chat",
           "closeTabsToLeft": "Close All Tabs To The Left"
         },
         "BrowserTab": {
@@ -19201,7 +19211,11 @@
         "stopEsc": "Stop (Esc)",
         "send": "Send",
         "commandBrainstorm": "Start a brainstorm in this chat",
-        "commandBrainstormHint": "<idea>"
+        "commandBrainstormHint": "<idea>",
+        "engine": "Engine",
+        "engineNone": "No engine",
+        "engineFixed": "The engine is set for this chat.",
+        "noEngine": "No chat engine is installed here. Install Claude Code or Codex, or turn one on in Settings > Chat engines."
       },
       "header": {
         "forkUnsupported": "This agent can't fork a chat.",
@@ -19639,8 +19653,8 @@
       "intro": "New chats with supported agents now open in the upgraded chat view. To move between chat and CLI, open {{panel}} in the right sidebar:",
       "resumeInNativeChat": "{{action}} opens a supported CLI conversation in native chat.",
       "resumeInCli": "{{action}} copies a Claude or Codex chat into a new CLI session. The original chat stays as it is.",
-      "settingsInstruction": "Manage Chat UI in",
-      "settingsLink": "Settings → Experimental",
+      "settingsInstruction": "Manage Chat in",
+      "settingsLink": "Settings → Chat",
       "gotIt": "Got It"
     },
     "voice": {
@@ -20684,5 +20698,8 @@
       "unavailable": "This workspace is protected or unavailable."
     },
     "rowActions": "Actions for {{name}}"
+  },
+  "chatProvider": {
+    "tabTitle": "Chat"
   }
 }

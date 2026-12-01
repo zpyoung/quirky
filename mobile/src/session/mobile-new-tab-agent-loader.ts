@@ -1,5 +1,6 @@
 import {
   PREFLIGHT_OTHER_RUNTIME_REFUSAL_RUNTIME_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
   WORKSPACE_ON_OTHER_RUNTIME
 } from '../../../src/shared/protocol-version'
 import { newTabSettingsRead } from '../transport/settings-read-operations'
@@ -7,7 +8,8 @@ import {
   type MobileRuntimeRepoSummary,
   newTabRepoListRead,
   preflightDetectAgentsRead,
-  preflightDetectRemoteAgentsRead
+  preflightDetectRemoteAgentsRead,
+  registeredAgentIdsRead
 } from './mobile-session-read-operations'
 import type { RpcClient } from '../transport/rpc-client'
 import type { RpcResponse } from '../transport/types'
@@ -15,8 +17,10 @@ import { isFloatingWorkspaceWorktreeId } from './floating-workspace'
 import { getRepoIdFromMobileWorktreeId } from './mobile-session-route-helpers'
 import {
   buildMobileNewTabAgentOptions,
+  buildMobileNewTabOptions,
   type MobileNewTabAgentOption,
-  type MobileNewTabAgentSettings
+  type MobileNewTabAgentSettings,
+  type MobileNewTabOption
 } from './mobile-new-tab-agent-options'
 
 const WORKSPACE_ON_OTHER_RUNTIME_MESSAGE =
@@ -49,6 +53,8 @@ type MobileAgentLaunchContextArgs = {
   worktreeId: string
   /** Whether the host refuses, rather than answers for, a workspace another runtime owns. */
   hostRefusesOtherRuntime?: boolean
+  /** What the host advertised; one listing its registered agents is asked which can chat. */
+  hostCapabilities?: readonly string[] | null
 }
 
 export async function loadMobileAgentLaunchContext(
@@ -78,6 +84,39 @@ export async function loadMobileNewTabAgentOptions(
     context.settings as MobileNewTabAgentSettings | undefined,
     context.detectedAgents
   )
+}
+
+/** The "+" menu's entries: Chat first, then the agents that open terminals. */
+export async function loadMobileNewTabOptions(
+  args: MobileAgentLaunchContextArgs
+): Promise<MobileNewTabOption[]> {
+  const context = await loadMobileAgentLaunchContext(args)
+  const ssh = Boolean(context.repo?.connectionId?.trim())
+  const registeredAgentIds = ssh
+    ? null
+    : await loadRegisteredAgentIds(args.client, args.hostCapabilities)
+  return buildMobileNewTabOptions(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Preserve the established response shape at this boundary.
+    context.settings as MobileNewTabAgentSettings | undefined,
+    context.detectedAgents,
+    { ssh, registeredAgentIds }
+  )
+}
+
+/** The agents the host registered, or null when it can't say: then the built-in engines stand. */
+async function loadRegisteredAgentIds(
+  client: RpcClient,
+  hostCapabilities: readonly string[] | null | undefined
+): Promise<string[] | null> {
+  if (!hostCapabilities?.includes(STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY)) {
+    return null
+  }
+  try {
+    const verdict = registeredAgentIdsRead.interpret(await registeredAgentIdsRead.request(client))
+    return verdict.accepted ? verdict.value : null
+  } catch {
+    return null
+  }
 }
 
 /** The reply and the operation that reads it: two methods detect agents and each reads its own. */

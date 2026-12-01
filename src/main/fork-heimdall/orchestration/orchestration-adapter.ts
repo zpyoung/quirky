@@ -9,10 +9,7 @@ import { startLocalWorker } from '../../runtime/rpc/methods/orchestration/worker
 import { inspectWorkerTerminal } from '../../runtime/rpc/methods/orchestration/worker/worker-observation'
 import type { WorkerReleaseReceipt } from '../../runtime/rpc/methods/orchestration/worker/worker-release-completion'
 import { assertWorkerStartTaskSpecWithinPromptBudget } from '../../runtime/rpc/methods/orchestration/worker/worker-start-prompt-budget'
-import {
-  decideWorkerStartMode,
-  readWorkerStartModeSettings
-} from '../../runtime/rpc/methods/orchestration-worker-start-mode'
+import { decideWorkerStartMode } from '../../runtime/rpc/methods/orchestration-worker-start-mode'
 import { getOrchestrationMutationExecutor } from '../../runtime/rpc/orchestration-mutation-executor'
 import {
   hashCanonical,
@@ -148,10 +145,7 @@ export class RuntimeHeimdallOrchestrationAdapter implements HeimdallOrchestratio
     try {
       const params = workerStartParams(input)
       await assertWorkerStartTaskSpecWithinPromptBudget(input.spec)
-      const mode = decideWorkerStartMode({
-        params,
-        settings: readWorkerStartModeSettings(this.runtime)
-      })
+      const mode = decideWorkerStartMode({ params })
       const request: RpcRequest = {
         id: `heimdall-${requestId}`,
         authToken: '',

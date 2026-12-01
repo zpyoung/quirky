@@ -30,6 +30,8 @@ export type StructuredAgentLaunchOptions = {
   /** Final admission of a source-bound action, immediately before its first create is sent. */
   beforeCreate?: () => boolean
   surfaceAddress?: StructuredLaunchSurfaceAddress
+  /** Opens the chat without creating its session until the first send. */
+  draft?: true
 }
 
 export type StructuredLaunchCaller = {

@@ -2,6 +2,10 @@ import { defineMethod } from '../core'
 import { resolveWorktreeCatalogSnapshot } from '../worktree-catalog-snapshot'
 import { coarsenWorktreePsActivity } from '../worktree-ps-coarse-activity'
 import { markWorktreePsOtherClientRows } from '../worktree-ps-other-client-marks'
+import {
+  projectWorktreePsChatIdentity,
+  readerRendersChatProviderIdentity
+} from './worktree-catalog-methods-chat-identity'
 import { supportsWorktreeVisibilitySourceDefaults } from '../worktree-visibility-client-capability'
 import {
   projectWorktreeListRemovals,
@@ -22,16 +26,19 @@ export const WORKTREE_CATALOG_METHODS = [
     handler: async (params, context) => {
       const pendingAtScan = snapshotPendingWorktreeRemovals()
       const result = markWorktreePsOtherClientRows(
-        projectWorktreePsRemovals(
-          await context.runtime.getWorktreePs(
-            params.limit,
-            supportsWorktreeVisibilitySourceDefaults(
-              context,
-              params.supportsWorktreeVisibilitySourceDefaults
-            )
+        projectWorktreePsChatIdentity(
+          projectWorktreePsRemovals(
+            await context.runtime.getWorktreePs(
+              params.limit,
+              supportsWorktreeVisibilitySourceDefaults(
+                context,
+                params.supportsWorktreeVisibilitySourceDefaults
+              )
+            ),
+            context,
+            pendingAtScan
           ),
-          context,
-          pendingAtScan
+          readerRendersChatProviderIdentity(context, params.supportsChatProviderIdentity)
         ),
         context
       )

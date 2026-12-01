@@ -3,9 +3,6 @@ import type { AgentLaunchIntent } from '../../shared/agent-launch-intent'
 import { executeAgentLaunch } from './agent-launch-executor'
 
 function harness() {
-  const readSettings = vi.fn(() => {
-    throw new Error('settings_not_needed_for_refusal')
-  })
   const createSupport = vi.fn(async () => {
     throw new Error('support_not_needed_for_refusal')
   })
@@ -17,17 +14,13 @@ function harness() {
     startupTerminalHandle: 'term_new'
   }))
   return {
-    readSettings,
     createTerminal,
     deliverPrompt,
     createWorktree,
     run: (intent: AgentLaunchIntent) =>
       executeAgentLaunch({
         intent,
-        runtime: {
-          requireStore: () => ({ getSettings: readSettings }),
-          getStructuredAgentSessionCreateSupport: createSupport
-        },
+        runtime: { getStructuredAgentSessionCreateSupport: createSupport },
         surfaces: {
           createTerminalAgent: createTerminal,
           createStructuredSession: async () => {
@@ -59,17 +52,13 @@ const creating: AgentLaunchIntent = {
 }
 
 describe('OpenCode model preferences on unsupported launch placements', () => {
-  it.each([reused, creating])(
-    'refuses before reading settings or creating or delivering',
-    async (intent) => {
-      const h = harness()
-      await expect(h.run(intent)).rejects.toMatchObject({ code: 'capability_unsupported' })
-      expect(h.readSettings).not.toHaveBeenCalled()
-      expect(h.createTerminal).not.toHaveBeenCalled()
-      expect(h.createWorktree).not.toHaveBeenCalled()
-      expect(h.deliverPrompt).not.toHaveBeenCalled()
-    }
-  )
+  it.each([reused, creating])('refuses before creating or delivering', async (intent) => {
+    const h = harness()
+    await expect(h.run(intent)).rejects.toMatchObject({ code: 'capability_unsupported' })
+    expect(h.createTerminal).not.toHaveBeenCalled()
+    expect(h.createWorktree).not.toHaveBeenCalled()
+    expect(h.deliverPrompt).not.toHaveBeenCalled()
+  })
 
   it('preserves prompt delivery to a reused terminal without model preferences', async () => {
     const h = harness()

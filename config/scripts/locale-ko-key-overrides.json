@@ -5618,12 +5618,6 @@
   "auto.components.settings.experimental.search.newWorktreeCardStyle.worktree": {
     "ko": "워크트리"
   },
-  "auto.components.settings.experimental.search.nativeChat.openclaude": {
-    "ko": "openclaude"
-  },
-  "auto.components.settings.experimental.search.nativeChat.omp": {
-    "ko": "omp"
-  },
   "auto.components.settings.experimental.search.agentDashboard.board": {
     "ko": "보드"
   },

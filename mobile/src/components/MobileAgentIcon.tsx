@@ -1,8 +1,9 @@
 import { Image, StyleSheet, Text, View } from 'react-native'
 import type { ImageSourcePropType } from 'react-native'
-import { Terminal } from 'lucide-react-native'
+import { MessageSquare, Terminal } from 'lucide-react-native'
 import Svg, { Defs, G, LinearGradient, Path, Stop } from 'react-native-svg'
 import { colors } from '../theme/mobile-theme'
+import { isChatProviderAgent } from '../../../src/shared/chat-provider'
 import { MOBILE_AGENT_CATALOG } from '../tasks/mobile-agent-catalog'
 import { MOBILE_AGENT_ICON_ASSETS } from './mobile-agent-icon-assets'
 import { ClaudeIcon, OpenAIIcon } from './AgentIcons'
@@ -87,6 +88,9 @@ function AgentLetterIcon({ letter, size = 16 }: { letter: string; size?: number 
 }
 
 export function MobileAgentIcon({ agentId, size = 16 }: { agentId: string; size?: number }) {
+  if (isChatProviderAgent(agentId)) {
+    return <MessageSquare size={size} color={colors.textSecondary} strokeWidth={2.1} />
+  }
   if (agentId === 'claude' || agentId === 'claude-agent-teams') {
     return <ClaudeIcon size={size} />
   }
@@ -121,7 +125,38 @@ export function MobileAgentIcon({ agentId, size = 16 }: { agentId: string; size?
   return <AgentLetterIcon letter={label.charAt(0).toUpperCase()} size={size} />
 }
 
+/** The Chat glyph with the engine that runs it as a corner badge; bare glyph when the engine is unknown. */
+export function MobileChatAgentIcon({
+  engine,
+  size = 16
+}: {
+  engine: string | null
+  size?: number
+}) {
+  if (!engine) {
+    return <MobileAgentIcon agentId="chat" size={size} />
+  }
+  const badge = Math.max(8, Math.round(size * 0.55))
+  return (
+    <View style={{ width: size, height: size }}>
+      <MobileAgentIcon agentId="chat" size={size} />
+      <View style={[styles.engineBadge, { width: badge + 2, height: badge + 2 }]}>
+        <MobileAgentIcon agentId={engine} size={badge} />
+      </View>
+    </View>
+  )
+}
+
 const styles = StyleSheet.create({
+  engineBadge: {
+    position: 'absolute',
+    right: -4,
+    bottom: -4,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 3,
+    backgroundColor: colors.bgPanel
+  },
   letterIcon: {
     alignItems: 'center',
     justifyContent: 'center'
