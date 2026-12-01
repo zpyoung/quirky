@@ -1,5 +1,15 @@
 import type { CanUseTool, OnUserDialog, PermissionResult } from '@anthropic-ai/claude-agent-sdk'
 import { bridgeClaudeAsk } from '../fork-ask-question-tool/native-bridge/claude-native-ask-bridge'
+import {
+  BRAINSTORM_READ_ONLY_DENY_REASON,
+  brainstormToolDecision
+} from '../../shared/agent-session-brainstorm/brainstorm-read-only-policy'
+import {
+  brainstormReadOnlyGate,
+  brainstormReadOnlyGateInstalled
+} from '../native-chat/brainstorm/brainstorm-read-only-gate'
+import { brainstormInputFromClaudeTool } from '../native-chat/brainstorm/brainstorm-tool-mapping'
+import { createStructuredAgentSessionLogger } from '../native-chat/agent-session-wire/structured-agent-session-logger'
 import type { ClaudePromptRegistry } from './claude-structured-prompt-replies'
 import type { ClaudeStructuredSessionEvent } from './claude-structured-session-state'
 import {
@@ -18,6 +28,35 @@ function denySafeResult(toolUseId: string | undefined): PermissionResult {
     behavior: 'deny',
     message: 'Quirky could not decode this permission request.',
     ...(toolUseId ? { toolUseID: toolUseId } : {})
+  }
+}
+
+/**
+ * While the chat's brainstorm is read-only the gate decides first: it refuses an edit outside the
+ * scratch folder, lets `quirky brainstorm` and plain reads through, and leaves the rest to `inner`.
+ */
+function gateBrainstormReadOnly(sessionId: string, inner: CanUseTool): CanUseTool {
+  return async (toolName, input, options) => {
+    const gate = brainstormReadOnlyGateInstalled() ? await brainstormReadOnlyGate(sessionId) : null
+    if (gate) {
+      const verdict = brainstormToolDecision(brainstormInputFromClaudeTool(gate, toolName, input))
+      if (verdict === 'deny') {
+        createStructuredAgentSessionLogger().warn('a read-only brainstorm refused a tool call', {
+          scope: 'brainstorm-gate',
+          sessionId,
+          toolName
+        })
+        return {
+          behavior: 'deny',
+          message: BRAINSTORM_READ_ONLY_DENY_REASON,
+          toolUseID: options.toolUseID
+        }
+      }
+      if (verdict === 'allow') {
+        return { behavior: 'allow', updatedInput: input, toolUseID: options.toolUseID }
+      }
+    }
+    return inner(toolName, input, options)
   }
 }
 
@@ -83,5 +122,8 @@ export function buildClaudePermissionCallbacks(deps: ClaudePermissionCallbackDep
 
   const onUserDialog: OnUserDialog = () => Promise.resolve({ behavior: 'cancelled' })
 
-  return { canUseTool: bridgeClaudeAsk(deps.sessionId, canUseTool), onUserDialog }
+  return {
+    canUseTool: gateBrainstormReadOnly(deps.sessionId, bridgeClaudeAsk(deps.sessionId, canUseTool)),
+    onUserDialog
+  }
 }

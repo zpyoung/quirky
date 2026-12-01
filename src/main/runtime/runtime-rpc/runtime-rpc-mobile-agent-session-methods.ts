@@ -35,6 +35,20 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSessionAttachment.uploadAppend',
   'agentSessionAttachment.uploadCommit',
   'agentSessionAttachment.uploadAbort',
+  // The owner's side of a brainstorm. The agent's `step`, `status`, `decide`, `reply`, `mock` and
+  // `spec` are session-caller-only and never a phone's.
+  'agentSession.brainstorm.start',
+  'agentSession.brainstorm.submit',
+  'agentSession.brainstorm.draft',
+  'agentSession.brainstorm.comment',
+  'agentSession.brainstorm.change',
+  'agentSession.brainstorm.confirmEdit',
+  'agentSession.brainstorm.continue',
+  'agentSession.brainstorm.remind',
+  'agentSession.brainstorm.resume',
+  'agentSession.brainstorm.readMock',
+  'agentSession.brainstorm.readSpec',
+  'agentSession.brainstorm.readDraft',
   // No-ops on a current host; kept until MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION passes the
   // mobile builds that still call them.
   'agentSession.hold',

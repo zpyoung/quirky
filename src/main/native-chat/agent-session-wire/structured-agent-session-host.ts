@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { AgentSessionRewindParams } from '../../../shared/agent-session-rewind'
 import { rewindStructuredAgentSession } from './structured-agent-session-rewind'
 import { StructuredConversationCommandController } from './structured-conversation-command-controller'
@@ -50,6 +51,13 @@ import {
   isAgentChatPermissionMode
 } from '../../../shared/agent-chat-permission-mode'
 import { sleepStructuredAgentSessionWorkspace } from './structured-agent-session-workspace-sleep'
+import { BRAINSTORM_CALLER_KEY, createHostBrainstorms } from '../brainstorm/brainstorm-host-wiring'
+import type { BrainstormAgentLaunch } from '../brainstorm/brainstorm-host-types'
+import { installBrainstormReadOnlyGateSource } from '../brainstorm/brainstorm-read-only-gate'
+import {
+  createStructuredAgentSessionOperationId,
+  structuredAgentSessionPayloadFingerprint
+} from '../../../shared/structured-agent-session-mutation'
 import {
   createHostVisuals,
   type VisualOpenInput,
@@ -67,12 +75,27 @@ export class StructuredAgentSessionHost {
   private readonly turnObserver = createHostTurnObserver(() => this.deps)
   private readonly planObserver = createHostPlanObserver(() => this.deps)
   private readonly visuals = createHostVisuals(() => this.deps)
+  /** The brainstorms attached to chats here; see `brainstorm-host-model`. */
+  readonly brainstorms = createHostBrainstorms({
+    deps: () => this.deps,
+    turnHost: this,
+    journal: async (sessionId) => (await this.lifetime.conversation(sessionId)).journal,
+    setPermissionMode: (sessionId, mode) => this.setBrainstormPermissionMode(sessionId, mode),
+    restartAgent: async (sessionId) => {
+      await this.restartResume.continueAfterRestart([sessionId], BRAINSTORM_CALLER_KEY)
+    },
+    agentLaunch: (request) => this.brainstormAgentLaunch(request)
+  })
+  /** Set by the brainstorm RPC methods per request: only they hold the context `agent.launch` needs. */
+  brainstormAgentLaunch: BrainstormAgentLaunch = () =>
+    Promise.reject(new Error('A brainstorm can launch an agent only from an RPC request.'))
   private readonly sessions = new StructuredAgentSessionConversations({
     deliver: (sessionId, journal) => {
       this.subscribers.publish(sessionId, journal)
       this.conversationDelivery.afterCommit(sessionId, journal)
       this.turnObserver.observe(sessionId, journal)
       this.planObserver.observe(sessionId, journal)
+      this.brainstorms.observeCommit(sessionId, journal)
     },
     deliverSettleEdge: (id, journal) => this.conversationDelivery.afterSettleEdge(id, journal),
     logger: sessionLogger.deferredStructuredAgentSessionLogger(() => this.deps.logger),
@@ -187,6 +210,53 @@ export class StructuredAgentSessionHost {
     })
     this.runtimeState.startLeaseRenewal()
     this.lifetime.idleSweep.start()
+    installBrainstormReadOnlyGateSource((sessionId) => this.brainstorms.readOnlyGate(sessionId))
+    this.clientDelivery.subscribeTurnCompletions({
+      id: BRAINSTORM_CALLER_KEY,
+      emit: (event) => {
+        if (event.type === 'completion') {
+          const { sessionId, turnId, outcome } = event.completion
+          this.brainstorms.onTurnSettled(sessionId, turnId, outcome).catch((error: unknown) =>
+            deps.logger.warn('a brainstorm could not read a settled turn', {
+              scope: 'brainstorm',
+              sessionId,
+              error
+            })
+          )
+        }
+      }
+    })
+  }
+
+  /** Puts the chat's permission mode where a brainstorm needs it. A child launched in another
+   *  mode is put to rest so the chat's next turn starts in this one. */
+  private async setBrainstormPermissionMode(sessionId: string, mode: string): Promise<void> {
+    const fields = { key: AGENT_CHAT_PERMISSION_MODE_OPTION_ID, value: mode }
+    const result = await this.setOption(
+      { callerKey: BRAINSTORM_CALLER_KEY },
+      {
+        envelope: {
+          sessionId,
+          clientOperationId: createStructuredAgentSessionOperationId(randomUUID, this.now()),
+          expectedRuntimeFence: this.deps.store.getRecord(sessionId)?.lease.runtimeFence ?? 1,
+          payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+            method: 'agentSession.setOption',
+            sessionId,
+            fields
+          })
+        },
+        ...fields
+      }
+    )
+    if (!result.ok) {
+      throw new Error(`The chat permission mode could not be set: ${result.refusal.message}`)
+    }
+    const child = this.sessions.get(sessionId)?.child
+    if (child && child.permissionMode !== mode && !(await this.isWorking(sessionId))) {
+      await this.serialize(sessionId, () =>
+        this.lifetime.stopAgent(sessionId, { cause: 'evict', resting: true })
+      )
+    }
   }
 
   private now = (): number => this.deps.now?.() ?? Date.now()
