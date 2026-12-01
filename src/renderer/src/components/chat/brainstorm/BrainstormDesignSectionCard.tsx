@@ -14,10 +14,10 @@ import { useBrainstormDraft } from './use-brainstorm-draft'
 
 type DesignDraft = { comment?: string }
 
-const DraftShape = z.object({ comment: z.string().optional() })
+const DesignDraftSchema = z.object({ comment: z.string().optional() })
 
 function parseDraft(raw: unknown): DesignDraft | null {
-  const parsed = DraftShape.safeParse(raw)
+  const parsed = DesignDraftSchema.safeParse(raw)
   return parsed.success ? parsed.data : null
 }
 

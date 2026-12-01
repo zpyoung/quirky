@@ -178,11 +178,9 @@ function agentLaunchFor(ctx: RpcContext): BrainstormAgentLaunch {
 }
 
 function savedInstructions(ctx: RpcContext): string {
-  // read by name: the store contract's settings subset does not list this field, the store holds it
-  const settings: Readonly<Record<string, unknown>> = ctx.runtime.requireStore().getSettings()
-  const saved = settings.brainstormInstructions
-  return typeof saved === 'string' && saved.length <= BRAINSTORM_INSTRUCTIONS_MAX_LENGTH
-    ? saved
+  const { brainstormInstructions = '' } = ctx.runtime.requireStore().getSettings()
+  return brainstormInstructions.length <= BRAINSTORM_INSTRUCTIONS_MAX_LENGTH
+    ? brainstormInstructions
     : ''
 }
 
