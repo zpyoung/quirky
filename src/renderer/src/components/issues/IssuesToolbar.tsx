@@ -25,6 +25,7 @@ type IssuesToolbarProps = {
   worktreeOptions: readonly { id: string; name: string }[]
   viewMode: IssuesViewMode
   showViewControls: boolean
+  readOnly: boolean
   onFiltersChange: (filters: IssueSavedViewFilter) => void
   onViewModeChange: (mode: IssuesViewMode) => void
   onNewIssue: () => void
@@ -37,6 +38,7 @@ export function IssuesToolbar({
   worktreeOptions,
   viewMode,
   showViewControls,
+  readOnly,
   onFiltersChange,
   onViewModeChange,
   onNewIssue
@@ -112,7 +114,7 @@ export function IssuesToolbar({
             </ToggleGroupItem>
           </ToggleGroup>
         ) : null}
-        <Button size="sm" onClick={onNewIssue}>
+        <Button size="sm" disabled={readOnly} onClick={onNewIssue}>
           <Plus />
           {translate('issues.toolbar.newIssue', 'New issue')}
           {newIssueCombo ? (

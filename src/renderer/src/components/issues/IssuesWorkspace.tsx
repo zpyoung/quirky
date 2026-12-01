@@ -263,6 +263,7 @@ export function IssuesWorkspace({
             worktreeOptions={worktreeOptions}
             viewMode={viewMode}
             showViewControls={!empty && !failed && mainView === 'issues'}
+            readOnly={readOnly}
             onFiltersChange={handleFiltersChange}
             onViewModeChange={(mode) => setIssuesViewPreferences(key, { viewMode: mode })}
             onNewIssue={() => requestIssueQuickCreate(key)}

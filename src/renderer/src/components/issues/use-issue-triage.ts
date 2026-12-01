@@ -21,11 +21,19 @@ export function useIssueTriage(
   const [triage, setTriage] = useState<IssueTriageResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const generation = useRef(0)
+  const inFlight = useRef(false)
+  const trailing = useRef(false)
   const received = useRef(false)
+  const refreshRef = useRef<() => void>(() => undefined)
   const { workspace, project, group } = target
 
   const refresh = useCallback(() => {
-    const requestGeneration = ++generation.current
+    if (inFlight.current) {
+      trailing.current = true
+      return
+    }
+    inFlight.current = true
+    const requestGeneration = generation.current
     const client = issuesClientTarget(environmentId)
     issuesTriage(client, { target: { workspace, project, group } })
       .then((result) => {
@@ -40,7 +48,18 @@ export function useIssueTriage(
           setError(cause instanceof Error ? cause.message : String(cause))
         }
       })
+      .finally(() => {
+        inFlight.current = false
+        if (trailing.current) {
+          trailing.current = false
+          refreshRef.current()
+        }
+      })
   }, [workspace, project, group, environmentId])
+
+  useEffect(() => {
+    refreshRef.current = refresh
+  }, [refresh])
 
   useEffect(() => {
     refresh()
@@ -49,6 +68,9 @@ export function useIssueTriage(
   useEffect(() => {
     received.current = false
     return () => {
+      // a stale in-flight result is dropped and any queued refresh belonged to the old target
+      generation.current += 1
+      trailing.current = false
       // a dev remount runs this cleanup before any result lands; marking seen then would hide the changes
       if (!received.current) {
         return

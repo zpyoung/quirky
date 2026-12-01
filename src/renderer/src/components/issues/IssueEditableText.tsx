@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { translate } from '@/i18n/i18n'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -30,9 +30,12 @@ export function IssueEditableText({
   placeholder,
   onCommit
 }: IssueEditableTextProps): React.JSX.Element {
-  const [draft, setDraft] = useState<{ text: string; base: number } | null>(null)
+  // a null base means the draft was typed during a save and rebases onto the revision that save produced
+  const [draft, setDraft] = useState<{ text: string; base: number | null } | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [resaveQueued, setResaveQueued] = useState(false)
   const saving = useRef(false)
+  const latestText = useRef<string | null>(null)
   const text = draft?.text ?? value
 
   const commit = async (): Promise<void> => {
@@ -41,31 +44,53 @@ export function IssueEditableText({
       return
     }
     if (pending.text === value || (!multiline && pending.text.trim().length === 0)) {
+      latestText.current = null
       setDraft(null)
       setError(null)
       return
     }
     saving.current = true
     try {
-      const outcome = await onCommit(pending.text, pending.base)
+      const outcome = await onCommit(pending.text, pending.base ?? baseRevision)
       if (outcome.kind === 'error') {
         setError(outcome.message)
         return
       }
-      setDraft(null)
       setError(null)
+      const newer = latestText.current
+      if (newer !== null && newer !== pending.text) {
+        setDraft({ text: newer, base: null })
+        setResaveQueued(true)
+      } else {
+        latestText.current = null
+        setDraft(null)
+      }
     } finally {
       saving.current = false
     }
   }
 
+  const commitRef = useRef(commit)
+  useEffect(() => {
+    commitRef.current = commit
+  })
+  useEffect(() => {
+    if (resaveQueued) {
+      setResaveQueued(false)
+      void commitRef.current()
+    }
+  }, [resaveQueued])
+
   const discard = (): void => {
+    latestText.current = null
     setDraft(null)
     setError(null)
   }
 
-  const handleChange = (next: string): void =>
-    setDraft((current) => ({ text: next, base: current?.base ?? baseRevision }))
+  const handleChange = (next: string): void => {
+    latestText.current = next
+    setDraft((current) => ({ text: next, base: current ? current.base : baseRevision }))
+  }
 
   const errorRow = error ? (
     <p role="alert" className="flex items-center gap-2 text-xs text-destructive">
