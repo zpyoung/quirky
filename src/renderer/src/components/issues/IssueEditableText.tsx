@@ -50,20 +50,24 @@ export function IssueEditableText({
       return
     }
     saving.current = true
+    const sentBase = pending.base ?? baseRevision
     try {
-      const outcome = await onCommit(pending.text, pending.base ?? baseRevision)
+      const outcome = await onCommit(pending.text, sentBase)
       if (outcome.kind === 'error') {
         setError(outcome.message)
         return
       }
       setError(null)
       const newer = latestText.current
-      if (newer !== null && newer !== pending.text) {
+      if (newer === null || newer === pending.text) {
+        latestText.current = null
+        setDraft(null)
+      } else if (outcome.kind === 'saved') {
         setDraft({ text: newer, base: null })
         setResaveQueued(true)
       } else {
-        latestText.current = null
-        setDraft(null)
+        // keep the stale base so the newer text also goes through the conflict picker
+        setDraft({ text: newer, base: sentBase })
       }
     } finally {
       saving.current = false
