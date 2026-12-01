@@ -16,10 +16,13 @@ import { useBrainstormDraft } from './use-brainstorm-draft'
 
 type ApproachesDraft = { pick?: string; comment?: string }
 
-const DraftShape = z.object({ pick: z.string().optional(), comment: z.string().optional() })
+const ApproachesDraftSchema = z.object({
+  pick: z.string().optional(),
+  comment: z.string().optional()
+})
 
 function parseDraft(raw: unknown): ApproachesDraft | null {
-  const parsed = DraftShape.safeParse(raw)
+  const parsed = ApproachesDraftSchema.safeParse(raw)
   return parsed.success ? parsed.data : null
 }
 

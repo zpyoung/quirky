@@ -12,13 +12,13 @@ import { useBrainstormDraft } from './use-brainstorm-draft'
 type HandOffAnswer = Extract<BrainstormAnswer, { kind: 'hand-off' }>
 type HandOffDraft = { where?: HandOffAnswer['where']; process?: HandOffAnswer['process'] }
 
-const DraftShape = z.object({
+const HandOffDraftSchema = z.object({
   where: z.enum(['worktree', 'here']).optional(),
   process: z.enum(['sdd', 'executing-plans', 'from-spec']).optional()
 })
 
 function parseDraft(raw: unknown): HandOffDraft | null {
-  const parsed = DraftShape.safeParse(raw)
+  const parsed = HandOffDraftSchema.safeParse(raw)
   return parsed.success ? parsed.data : null
 }
 

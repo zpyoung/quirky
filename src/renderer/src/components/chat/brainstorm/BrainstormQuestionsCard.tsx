@@ -30,7 +30,7 @@ type QuestionsAnswer = Extract<BrainstormAnswer, { kind: 'questions' }>
 type QuestionDraft = { selected?: string[]; other?: string; text?: string }
 type QuestionsDraft = { answers: Record<string, QuestionDraft> }
 
-const DraftShape = z.object({
+const QuestionsDraftSchema = z.object({
   answers: z.record(
     z.string(),
     z.object({
@@ -42,7 +42,7 @@ const DraftShape = z.object({
 })
 
 function parseDraft(raw: unknown): QuestionsDraft | null {
-  const parsed = DraftShape.safeParse(raw)
+  const parsed = QuestionsDraftSchema.safeParse(raw)
   return parsed.success ? parsed.data : null
 }
 

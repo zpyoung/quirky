@@ -1,5 +1,7 @@
 // How each agent's tool calls read as the shared read-only policy's input.
 
+import { lstatSync, realpathSync } from 'node:fs'
+import { basename, dirname, isAbsolute, join, normalize } from 'node:path'
 import {
   brainstormToolDecision,
   type BrainstormToolInput,
@@ -32,16 +34,74 @@ function commandText(raw: unknown): string | undefined {
     : undefined
 }
 
+/**
+ * The real location of an absolute path, resolving the deepest existing ancestor when the file is
+ * not yet created. Throws when it cannot be judged: a dangling link would let a write land wherever
+ * the link points.
+ */
+function realPathOfTarget(path: string): string {
+  const remainder: string[] = []
+  let probe = path
+  for (;;) {
+    try {
+      return normalize(join(realpathSync(probe), ...remainder))
+    } catch (error) {
+      const code = error instanceof Error && 'code' in error ? error.code : undefined
+      if ((code !== 'ENOENT' && code !== 'ENOTDIR') || dirname(probe) === probe) {
+        throw error
+      }
+      if (lstatOrNull(probe)?.isSymbolicLink()) {
+        throw error
+      }
+      remainder.unshift(basename(probe))
+      probe = dirname(probe)
+    }
+  }
+}
+
+function lstatOrNull(path: string): ReturnType<typeof lstatSync> | null {
+  try {
+    return lstatSync(path)
+  } catch {
+    return null
+  }
+}
+
+/** Real paths for a write target; a path that cannot be resolved is left out so the policy denies it. */
+function realPathsForWrite(
+  gate: BrainstormReadOnlyGate,
+  path: string | undefined
+): Pick<BrainstormToolInput, 'path' | 'realPath' | 'realScratchDir'> {
+  if (path === undefined || !isAbsolute(path)) {
+    return {}
+  }
+  try {
+    return {
+      path,
+      realPath: realPathOfTarget(path),
+      realScratchDir: realPathOfTarget(gate.scratchDir)
+    }
+  } catch {
+    return {}
+  }
+}
+
 function gated(
   gate: BrainstormReadOnlyGate,
   tool: BrainstormToolInput['tool'],
   detail: Pick<BrainstormToolInput, 'path' | 'command'>
 ): BrainstormToolInput {
+  const target =
+    tool === 'edit' || tool === 'write'
+      ? realPathsForWrite(gate, detail.path)
+      : detail.path === undefined
+        ? {}
+        : { path: detail.path }
   return {
     tool,
     scratchDir: gate.scratchDir,
     sessionFolder: gate.sessionFolder,
-    ...(detail.path === undefined ? {} : { path: detail.path }),
+    ...target,
     ...(detail.command === undefined ? {} : { command: detail.command })
   }
 }
