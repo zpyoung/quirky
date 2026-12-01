@@ -99,33 +99,31 @@ For a single file, prefer the editor's TypeScript language server over spawning 
 answers from a graph that is already resident. `tsc --noEmit <file>` is not a substitute, because it
 drops the project's `paths` aliases and JSX settings and reports errors that do not exist.
 
-# Typed Observations: the Quirky Ledger
+# Typed Observations: Quirky Issues
 
-When you notice something you cannot act on in this session, do NOT bury it in prose with phrases
-like "pre-existing", "out of scope", "future work", or "skipped for brevity". File it in the Quirky
-ledger, which is keyed to the project, so entries survive worktree deletion and stay visible from
-sibling worktrees of this repo.
+Before you finish a task, file what you noticed but did not fix. When you notice something you
+cannot act on in this session, do NOT bury it in prose with phrases like "pre-existing", "out of
+scope", "future work", or "skipped for brevity". File it as a Quirky issue, which is keyed to the
+project, so issues survive worktree deletion and stay visible from sibling worktrees of this repo.
 
 ```sh
-quirky ledger file --type bug      --title <t> --file <path:line> \
-                                 --description <d> --severity critical|high|medium|low
-quirky ledger file --type deferred --title <t> --why-deferred <w> \
-                                 --priority high|medium|low
-quirky ledger file --type test-gap --title <t> --file-under-test <path:line> \
-                                 --reason-skipped <r>
-quirky ledger file --type proposal --title <t> --context <c> --recommendation <r>
-quirky ledger file --type decision --title <t> --context <c> --decision <d> \
-                                 --consequences <q> --status proposed|accepted|superseded
-quirky ledger list   --type bug --state open --json
-quirky ledger show   --id bug-12 --json
-quirky ledger state  --id bug-12 --state resolved --if-revision <n> --json
-quirky ledger review --json
+quirky issue create --kind bug|task|test_gap|idea --title <t> \
+                    [--location <path:line>] [--description <d>] \
+                    [--priority urgent|high|medium|low|none] [--label <l>]
+quirky issue list    --status todo,in_progress --kind bug --json
+quirky issue show    QRK-12 --json
+quirky issue update  QRK-12 --status done|canceled [--cancel-reason already_fixed] --json
+quirky issue comment QRK-12 --body <text>
+quirky issue triage  --json
+quirky issue decision create --title <t> --context <c> --decision <d> --consequences <q>
 ```
 
-`--if-revision` takes the revision from `show`; a stale value returns `conflict` with the current
-revision in `error.data.currentRevision`.
+If `issue create` exits 5 with matches, the filing looks like an existing issue: comment on it
+with `quirky issue comment <id> --body <text>`, or re-run with `--not-duplicate` when it really
+is different. `--if-revision` takes the revision from `show`; a stale value returns `conflict`.
+The `quirky-issues` skill has the full guide, and `quirky ledger ...` commands still work.
 
-The ledger is the only surface, and it wins on any disagreement. BUGS.md, DEFERRED.md,
+Issues are the only surface, and they win on any disagreement. BUGS.md, DEFERRED.md,
 TEST_BACKLOG.md, proposals.md and docs/adr/ are legacy — read them for history, never append to
 them. BUGS.md and DEFERRED.md were migrated; TEST_BACKLOG.md was not, so its entries live only in
 markdown until someone files them. The `quirk:typed-artifacts` skill and the `/quirk:artifacts:*`

@@ -96,13 +96,30 @@ const ledgerRequestSchema: z.ZodType<LedgerRequest> = ledgerRequestBaseSchema.su
   }
 ) as z.ZodType<LedgerRequest>
 
+/** The workspace a ledger request targets, so an unverified caller's issue records where it ran. */
+function issueTargetOf(request: LedgerRequest): { workspace: string } | undefined {
+  const workspaceId = request.target?.workspaceId
+  return workspaceId ? { workspace: workspaceId } : undefined
+}
+
 export const LEDGER_METHODS = [
   defineMethod({
     name: 'ledger.request',
     permission: 'workspace',
     params: z.object({ request: ledgerRequestSchema }).strict(),
-    handler: (params, { runtime, orchestrationCompatibilityEvidence }) =>
-      runtime.executeLedgerRequest(params.request, orchestrationCompatibilityEvidence)
+    handler: async (params, ctx) => {
+      const { runtime } = ctx
+      if (runtime.canTranslateLedgerForIssues(params.request)) {
+        const translated = await runtime.translateLedgerForIssues(
+          params.request,
+          await runtime.resolveIssueActor(ctx, issueTargetOf(params.request))
+        )
+        if (translated) {
+          return translated
+        }
+      }
+      return runtime.executeLedgerRequest(params.request, ctx.orchestrationCompatibilityEvidence)
+    }
   }),
   defineMethod({
     name: 'ledger.ui',
@@ -119,12 +136,20 @@ export const LEDGER_METHODS = [
           .strict()
       })
       .strict(),
-    handler: (params, { runtime, authenticatedCredential }) => {
+    handler: async (params, { runtime, authenticatedCredential }) => {
       verifyAndConsumeLedgerUiAttestation(
         params.request,
         params.attestation,
         authenticatedCredential
       )
+      if (runtime.canTranslateLedgerForIssues(params.request)) {
+        const translated = await runtime.translateLedgerForIssues(params.request, {
+          kind: 'human'
+        })
+        if (translated) {
+          return translated
+        }
+      }
       return runtime.executeLedgerUiRequest(params.request)
     }
   })

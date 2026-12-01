@@ -88,6 +88,24 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('./fork-loops/handlers.js')).LOOP_HANDLERS
   },
   {
+    name: 'issue',
+    keys: [
+      'issue list',
+      'issue show',
+      'issue create',
+      'issue update',
+      'issue comment',
+      'issue relate',
+      'issue next',
+      'issue triage',
+      'issue decision list',
+      'issue decision show',
+      'issue decision create',
+      'issue decision update'
+    ],
+    load: async () => (await import('./handlers/issue.js')).ISSUE_HANDLERS
+  },
+  {
     name: 'ledger',
     keys: [
       'ledger file',

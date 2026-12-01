@@ -184,11 +184,19 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
   },
   {
     id: 'view.ledger',
-    title: 'Open Ledger',
+    title: 'Open Issues',
     group: 'Global',
     scope: 'global',
-    searchKeywords: ['shortcut', 'ledger', 'observations', 'records'],
-    defaultBindings: platformBindings([])
+    searchKeywords: ['shortcut', 'issues', 'ledger', 'triage', 'bugs', 'tasks'],
+    defaultBindings: platformBindings(['Mod+Shift+Y'])
+  },
+  {
+    id: 'issues.create',
+    title: 'New Issue',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'issues', 'new', 'create', 'file', 'bug'],
+    defaultBindings: platformBindings(['Mod+Alt+N'])
   },
   {
     id: 'sidebar.left.toggle',

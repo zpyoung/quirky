@@ -144,6 +144,7 @@ export const NAMESPACE_DEFAULTS: Readonly<Record<string, MethodClass>> = {
   'host.': legacy('host'),
   'jira.': legacy('jira'),
   'ledger.': legacy('ledger'),
+  'issues.': legacy('issues'),
   'linear.': legacy('linear'),
   'loops:': legacy('loop'),
   'managedServer.': legacy('environment'),
