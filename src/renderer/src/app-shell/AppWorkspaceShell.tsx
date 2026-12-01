@@ -5,6 +5,7 @@ import { useAppStore } from '@/store'
 import Sidebar from '../components/Sidebar'
 import RightSidebar from '../components/right-sidebar'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
+import { IssuesTriageBadgeRetainer } from '../components/issues/IssuesTriageBadgeRetainer'
 import { FloatingTerminalToggleButton } from '../components/floating-terminal/FloatingTerminalToggleButton'
 import { TerminalWorkbenchContainer } from '../components/TerminalWorkbenchContainer'
 import type { VirtualizedScrollAnchor } from '../hooks/useVirtualizedScrollAnchor'
@@ -25,8 +26,7 @@ const Settings = lazy(() => import('../components/settings/Settings'))
 const SkillsPage = lazy(() => import('../components/skills/SkillsPage'))
 const WorkspaceSpacePage = lazy(() => import('../components/workspace-space/WorkspaceSpacePage'))
 const MobilePage = lazy(() => import('../components/mobile/MobilePage'))
-const LedgerPage = lazy(() => import('../components/ledger/LedgerPage'))
-const LedgerChooser = lazy(() => import('../components/ledger/LedgerChooser'))
+const IssuesPage = lazy(() => import('../components/issues/IssuesPage'))
 const Terminal = lazy(() => import('../components/Terminal'))
 
 type WorktreeSidebarScrollRefs = {
@@ -69,7 +69,7 @@ function WorktreeSidebar({
 
 function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element {
   const { activeView, activeWorktreeId, activePendingCreationId, creationLayoutActive } = layout
-  const ledgerPageData = useAppStore((s) => s.ledgerPageData)
+  const issuesPageData = useAppStore((s) => s.issuesPageData)
   return (
     <>
       {activeView === 'settings' ? <Settings /> : null}
@@ -80,21 +80,9 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
       {activeView === 'activity' ? <ActivityPrototypePage /> : null}
       {activeView === 'space' ? <WorkspaceSpacePage /> : null}
       {activeView === 'mobile' ? <MobilePage /> : null}
-      {activeView === 'ledger' ? (
-        ledgerPageData.target ? (
-          <LedgerPage {...ledgerPageData} />
-        ) : (
-          <LedgerChooser
-            environmentId={ledgerPageData.environmentId}
-            onOpen={(ledger, selectedEnvironmentId, title) =>
-              useAppStore.getState().openLedgerPage({
-                environmentId: selectedEnvironmentId,
-                target: { ledgerId: ledger.ledgerId },
-                title
-              })
-            }
-          />
-        )
+      {/* Why: a persisted 'ledger' view predates Issues and opens the same page. */}
+      {activeView === 'issues' || activeView === 'ledger' ? (
+        <IssuesPage {...issuesPageData} />
       ) : null}
       {activeView === 'terminal' && creationLayoutActive && activePendingCreationId ? (
         <WorktreeCreationPanel
@@ -133,6 +121,7 @@ export function AppWorkspaceShell(props: {
       )}
     >
       <div className="flex flex-row flex-1 min-h-0 overflow-hidden">
+        <IssuesTriageBadgeRetainer />
         {/* Why: keep the non-workspace titlebar inside this left+center wrapper so it doesn't span over the right-sidebar column. */}
         <div className="flex flex-col flex-1 min-w-0 min-h-0">
           {/* Why: workspace view drops the full-width titlebar so tab groups extend to the top; settings/landing/tasks keep it. */}

@@ -15,6 +15,9 @@ import { createUiPersistenceActions } from './ui/ui-slice-persistence-actions'
 import { createUiHydrationActions } from './ui/ui-slice-hydration-actions'
 import { createUiUpdateActions } from './ui/ui-slice-update-actions'
 import { createUiLedgerPageActions } from './ui/ui-slice-ledger-page-actions'
+import { createUiIssuesPageActions } from './ui/ui-slice-issues-page-actions'
+import type { UISliceIssuesPage } from './ui/ui-slice-contract-issues-page'
+import { createIssuesSlice, type IssuesSlice } from './issues'
 import {
   createWorkspaceActivityWindowSlice,
   type WorkspaceActivityWindowSlice
@@ -32,9 +35,13 @@ export type {
   PendingSidebarWorktreeReveal,
   TaskPageData
 } from './ui/ui-slice-contract'
-export type UISlice = UpstreamUISlice & WorkspaceActivityWindowSlice & WorkspaceReviewFiltersSlice
+export type UISlice = UpstreamUISlice &
+  UISliceIssuesPage &
+  IssuesSlice &
+  WorkspaceActivityWindowSlice &
+  WorkspaceReviewFiltersSlice
 
-export const createUISlice: StateCreator<AppState, [], [], UISlice> = (set, get) =>
+const createUiBaseSlice: StateCreator<AppState, [], [], UISlice> = (set, get) =>
   ({
     ...createUiAgentActions(set, get),
     ...createUiTaskActions(set, get),
@@ -53,3 +60,10 @@ export const createUISlice: StateCreator<AppState, [], [], UISlice> = (set, get)
     ...createWorkspaceActivityWindowSlice(set),
     ...createWorkspaceReviewFiltersSlice(set)
   }) as UISlice
+
+// Why: the issues slice is composed here because hand-built test stores always include the UI slice.
+export const createUISlice: StateCreator<AppState, [], [], UISlice> = (set, get, api) => ({
+  ...createUiBaseSlice(set, get, api),
+  ...createUiIssuesPageActions(set),
+  ...createIssuesSlice(set, get, api)
+})

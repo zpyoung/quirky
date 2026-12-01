@@ -27,6 +27,21 @@ export type ActivityBarItem = {
   sshOnly?: boolean
   /** Host-owned health indicator; plugin content cannot style this chrome. */
   statusIndicator?: CheckStatus
+  /** Count pill drawn on the tab; nothing shows at zero. */
+  badgeCount?: number
+}
+
+function ActivityBadgeCount({ count, className }: { count: number; className?: string }) {
+  return count > 0 ? (
+    <span
+      className={cn(
+        'rounded-full bg-primary px-1 text-3xs font-semibold leading-3.5 text-primary-foreground',
+        className
+      )}
+    >
+      {count > 99 ? '99+' : count}
+    </span>
+  ) : null
 }
 
 const STATUS_DOT_COLOR: Record<CheckStatus, string> = {
@@ -37,7 +52,10 @@ const STATUS_DOT_COLOR: Record<CheckStatus, string> = {
 }
 
 function activityItemAriaLabel(item: ActivityBarItem, status?: CheckStatus | null): string {
-  const base = item.shortcut ? `${item.title} (${item.shortcut})` : item.title
+  const titled = item.shortcut ? `${item.title} (${item.shortcut})` : item.title
+  const base = item.badgeCount
+    ? `${titled}, ${translate('auto.components.right.sidebar.activityBar.badgeCount', '{{count}} to triage', { count: item.badgeCount })}`
+    : titled
   return status === 'failure'
     ? `${base} — ${translate('auto.components.right.sidebar.activityBar.error', 'Error')}`
     : base
@@ -112,6 +130,7 @@ export function TopActivityOverflowMenu({
                   aria-hidden="true"
                 />
               ) : null}
+              <ActivityBadgeCount count={item.badgeCount ?? 0} className="ml-auto" />
               {item.shortcut && <DropdownMenuShortcut>{item.shortcut}</DropdownMenuShortcut>}
             </DropdownMenuItem>
           )
@@ -163,6 +182,14 @@ export function ActivityBarButton({
               )}
             />
           )}
+
+          <ActivityBadgeCount
+            count={item.badgeCount ?? 0}
+            className={cn(
+              'absolute ring-1 ring-sidebar',
+              isTop ? 'top-[4px] right-[1px]' : 'top-[3px] right-[3px]'
+            )}
+          />
 
           {active && isTop && (
             <div className="absolute bottom-0 left-[25%] right-[25%] h-[2px] bg-foreground rounded-t" />

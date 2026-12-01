@@ -5634,7 +5634,9 @@
           "fee535205b": "Tasks",
           "d599269755": "Hide from sidebar",
           "ledger": "Ledger",
-          "skills": "Skills"
+          "skills": "Skills",
+          "issues": "Issues",
+          "issuesTriageCount": "{{count}} issues to triage"
         },
         "SidebarRepositoryFilterSection": {
           "d3a9c4cea1": "Clear",
@@ -5966,7 +5968,8 @@
           "sidebarRowMissing": "Target no longer exists",
           "failedUnnestWorkspace": "Failed to unnest workspace",
           "hostRepairRequired": "Re-pair required",
-          "openLedger": "Open ledger"
+          "openLedger": "Open ledger",
+          "openIssues": "Open issues"
         },
         "WorktreeMetaDialog": {
           "3db0a2a593": "Cancel",
@@ -13501,7 +13504,8 @@
             "aiVaultSessionHistory": "Agents",
             "folderWorkspaces": "Attached worktrees",
             "parentPrChecks": "PR Checks",
-            "ledger": "Ledger"
+            "ledger": "Ledger",
+            "issues": "Issues"
           },
           "right": {
             "panel": {
@@ -14083,7 +14087,8 @@
             "loadFailed": "The plugin panel could not be loaded."
           },
           "activityBar": {
-            "error": "Error"
+            "error": "Error",
+            "badgeCount": "{{count}} to triage"
           },
           "AiVaultSessionLimitMenu": {
             "historyDepth": "History depth: {{value0}}",
@@ -20523,5 +20528,186 @@
   },
   "chatProvider": {
     "tabTitle": "Chat"
+  },
+  "issues": {
+    "activity": {
+      "created": "{{who}} filed this · {{age}}",
+      "converted": "Converted from the old ledger · {{age}}",
+      "status": "Moved to {{status}} by {{who}}{{reason}} · {{age}}",
+      "edit": "{{who}} edited {{fields}} · {{age}}",
+      "relation": "{{who}} changed relations · {{age}}",
+      "link": "{{who}} changed linked work · {{age}}",
+      "claim": "{{who}} started work · {{age}}",
+      "undo": "Restored by {{who}} · {{age}}",
+      "title": "Activity",
+      "commentPlaceholder": "Leave a comment…",
+      "commentLabel": "Comment",
+      "comment": "Comment"
+    },
+    "board": {
+      "triageWaiting": "{{count}} waiting",
+      "openInbox": "Open the inbox",
+      "moreClosed": "+{{count}} more",
+      "cancelReason": "Why cancel this issue?"
+    },
+    "conflict": {
+      "fieldTitle": "title",
+      "fieldDescription": "description",
+      "heading": "{{who}} changed the {{field}} while you were editing.",
+      "yours": "Yours",
+      "keepYours": "Keep yours",
+      "takeTheirs": "Take theirs",
+      "someone": "Someone"
+    },
+    "rail": {
+      "editLabels": "Edit labels",
+      "labelSearch": "Find or create a label",
+      "noLabels": "No labels yet",
+      "createLabel": "Create",
+      "duplicateOf": "Duplicate of",
+      "duplicatedBy": "Duplicated by",
+      "blocks": "Blocks",
+      "blockedBy": "Blocked by",
+      "related": "Related",
+      "status": "Status",
+      "priority": "Priority",
+      "kind": "Kind",
+      "labels": "Labels",
+      "location": "Location",
+      "relations": "Relations",
+      "work": "Work",
+      "pullRequest": "PR #{{number}}",
+      "filedBy": "Filed by",
+      "inWorktree": "in {{name}}",
+      "sessionEnded": "Session ended",
+      "openSession": "Open session",
+      "startWork": "Start work…",
+      "cancelWithReason": "Canceled…"
+    },
+    "marker": {
+      "checksPassing": "checks passing",
+      "checksFailing": "checks failing",
+      "checksRunning": "checks running",
+      "pullRequestChecks": "PR #{{number}} · {{checks}}",
+      "pullRequest": "PR #{{number}}",
+      "working": "{{agent}} working"
+    },
+    "pane": {
+      "label": "Issue details",
+      "collapse": "Back to side pane",
+      "expand": "Expand to full page",
+      "close": "Close",
+      "title": "Title",
+      "description": "Description",
+      "descriptionPlaceholder": "Add a description…",
+      "resize": "Resize issue pane",
+      "dragToResize": "Drag to resize"
+    },
+    "chooser": {
+      "title": "Pick a project",
+      "body": "Open a workspace, or choose a project to see its issues."
+    },
+    "page": {
+      "title": "Issues"
+    },
+    "state": {
+      "loading": "Loading issues"
+    },
+    "empty": {
+      "title": "No issues yet",
+      "body": "Agents file what they notice but don't fix, and it lands in Triage. You can file one yourself too."
+    },
+    "toolbar": {
+      "newIssue": "New issue",
+      "viewMode": "Layout",
+      "list": "List",
+      "board": "Board"
+    },
+    "error": {
+      "remoteTitle": "Can't reach this host",
+      "localTitle": "Can't load issues",
+      "remoteBody": "Issues for this project live on the remote host, which isn't responding. Nothing you saw is lost.",
+      "localBody": "Issues could not be read. Nothing you saw is lost.",
+      "retry": "Retry"
+    },
+    "banner": {
+      "readOnly": "This host needs an update to edit issues"
+    },
+    "views": {
+      "saveCurrent": "Save current view",
+      "namePlaceholder": "View name",
+      "nameLabel": "View name",
+      "save": "Save view",
+      "delete": "Delete view",
+      "active": "Active",
+      "backlog": "Backlog",
+      "agents": "Agents working",
+      "all": "All issues",
+      "triage": "Triage",
+      "decisions": "Decisions",
+      "saved": "Saved views"
+    },
+    "filters": {
+      "kind": "Kind",
+      "priority": "Priority",
+      "label": "Label",
+      "filedBy": "Filed by",
+      "filedByYou": "You",
+      "filedByAgents": "Agents",
+      "worktree": "Worktree"
+    },
+    "list": {
+      "nothingHere": "No issues in this view."
+    },
+    "status": {
+      "triage": "Triage",
+      "backlog": "Backlog",
+      "todo": "Todo",
+      "inProgress": "In Progress",
+      "done": "Done",
+      "canceled": "Canceled"
+    },
+    "kind": {
+      "bug": "Bug",
+      "task": "Task",
+      "testGap": "Test gap",
+      "idea": "Idea"
+    },
+    "priority": {
+      "urgent": "Urgent",
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low",
+      "none": "No priority"
+    },
+    "cancelReason": {
+      "wontDo": "Won't do",
+      "duplicate": "Duplicate",
+      "alreadyFixed": "Already fixed",
+      "cannotReproduce": "Cannot reproduce"
+    },
+    "actor": {
+      "you": "you",
+      "agent": "Agent"
+    },
+    "panel": {
+      "scope": "Issue scope",
+      "thisWorktree": "This worktree",
+      "project": "Project",
+      "newIssue": "New issue",
+      "openPage": "Open in the Issues page",
+      "noWorkspace": "Open a workspace to see its issues.",
+      "emptyWorktree": "Nothing filed or worked on in this worktree.",
+      "emptyProject": "No open issues in this project.",
+      "showProject": "Show the whole project",
+      "triage": "Triage · {{count}}",
+      "hereCount": "Filed or worked here · {{count}}",
+      "openCount": "Open · {{count}}"
+    },
+    "errors": {
+      "unavailable": "Issues unavailable",
+      "viewClosed": "Issues view closed",
+      "nothingToResolve": "Nothing to resolve"
+    }
   }
 }

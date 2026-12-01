@@ -82,7 +82,8 @@ export const ACTION_CATALOG: Readonly<Record<CatalogedActionId, ActionCatalogEnt
     'a hold gesture that needs a focused text field; use `quirky terminal send`'
   ),
   'view.tasks': rpc('Open the Tasks page.'),
-  'view.ledger': rpc('Open the Ledger page.'),
+  'view.ledger': rpc('Open the Issues page.'),
+  'issues.create': rpc('Open the new issue dialog.'),
 
   'sidebar.left.toggle': rpc('Toggle the left sidebar.'),
   'sidebar.right.toggle': rpc('Toggle the right sidebar.'),

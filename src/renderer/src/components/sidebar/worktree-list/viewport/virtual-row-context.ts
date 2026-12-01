@@ -101,7 +101,7 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
             args.worktreeVisibilityDefaultsByHost
           ),
         onOpenRepoSettings: props.handleOpenRepoSettings,
-        onOpenProjectLedger: props.handleOpenProjectLedger,
+        onOpenProjectIssues: props.handleOpenProjectIssues,
         onOpenWorktreeVisibility: props.handleOpenWorktreeVisibility,
         onCreateGroupFromRepo: props.handleCreateGroupFromRepo,
         onMoveProjectToGroup: props.handleMoveProjectToGroup,
@@ -111,7 +111,7 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
       },
       onRenameProjectGroup: props.handleRenameProjectGroup,
       onDeleteProjectGroup: props.handleDeleteProjectGroup,
-      onOpenGroupLedger: props.handleOpenGroupLedger,
+      onOpenGroupIssues: props.handleOpenGroupIssues,
       onCreateFolderWorkspace: props.handleCreateFolderWorkspace,
       onWorkspaceStatusDragOver: statusDrag.handleWorkspaceStatusDragOver,
       onWorkspaceStatusDragLeave: statusDrag.handleWorkspaceStatusDragLeave,

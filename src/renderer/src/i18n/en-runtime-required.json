@@ -1051,7 +1051,8 @@
             "9f83375839": "checks",
             "b37ff4a89a": "ports",
             "ef182dcb12": "search",
-            "fc3095d2ed": "explorer"
+            "fc3095d2ed": "explorer",
+            "ledger": "Ledger"
           },
           "pull": {
             "policy": {
@@ -2260,7 +2261,8 @@
           "scopedTo": "{{value0}} visible"
         },
         "SidebarNav": {
-          "9c95e1ce91": "Agents"
+          "9c95e1ce91": "Agents",
+          "ledger": "Ledger"
         },
         "SidebarSettingsHelpMenu": {
           "d396773ef0": "checking"
@@ -2329,7 +2331,8 @@
           "5fc9d1891b": "Deleting…",
           "84a2238242": "Show child workspaces",
           "ebadb7eadb": "{{value0}} {{value1}} child {{value2}}",
-          "ebc5c7dcef": "Hide child workspaces"
+          "ebc5c7dcef": "Hide child workspaces",
+          "openLedger": "Open ledger"
         },
         "WorktreeMetaDialog": {
           "029ea5ec57": "Open GitHub issue",
