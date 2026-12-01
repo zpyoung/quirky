@@ -49,6 +49,9 @@ import { MobileNativeChatVisualContext } from './mobile-native-chat-visual-conte
 import { useMobileNativeChatFullMessage } from './MobileNativeChatFullContent'
 import { MobileNativeChatPacedProse } from './MobileNativeChatPacedProse'
 import { Prose } from './MobileNativeChatProse'
+import { parseBrainstormEventTurn } from '../../../src/shared/agent-session-brainstorm/brainstorm-events'
+import { mobileBrainstormEventLabel } from './brainstorm/mobile-brainstorm-model'
+import { MobileBrainstormEventRow } from './brainstorm/MobileBrainstormEventRow'
 
 function MobileNativeChatMessageImpl({
   message: rowMessage,
@@ -226,6 +229,21 @@ function MobileNativeChatMessageImpl({
             awaiting={awaiting}
             fontScale={fontScale}
           />
+        </View>
+        {turnStatusAbove ? null : statusRow}
+      </>
+    )
+  }
+  // An owner action sent to a brainstorm agent reads as one line, never as its envelope.
+  const brainstormEvent = isUser
+    ? parseBrainstormEventTurn(deriveNativeChatRowContent(message.blocks).markdown.trim())
+    : null
+  if (brainstormEvent) {
+    return (
+      <>
+        {turnStatusAbove ? statusRow : null}
+        <View style={styles.row} testID={mobileNativeChatRowId(rowKey ?? message.id)}>
+          <MobileBrainstormEventRow label={mobileBrainstormEventLabel(brainstormEvent)} />
         </View>
         {turnStatusAbove ? null : statusRow}
       </>
