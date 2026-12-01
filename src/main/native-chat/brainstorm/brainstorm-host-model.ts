@@ -43,6 +43,15 @@ import {
 
 export { brainstormReadOnlyGate } from './brainstorm-read-only-gate'
 
+/** Every brainstorm a chat holds keeps its state row in the chat's journal. */
+function holdsBrainstormState(journal: Pick<BrainstormJournal, 'visitItems'>): boolean {
+  let found = false
+  journal.visitItems((_itemId, _sequence, body) => {
+    found ||= body.kind === 'brainstorm-state'
+  })
+  return found
+}
+
 export type BrainstormStatusInput = {
   text?: string
   stage?: Stage
@@ -349,6 +358,10 @@ export class StructuredAgentSessionBrainstorms {
     const known = this.runtime.peek(sessionId)
     if (known !== undefined) {
       return this.gateOf(sessionId, known)
+    }
+    const held = this.runtime.deps.heldJournal?.(sessionId)
+    if (held && !holdsBrainstormState(held)) {
+      return null
     }
     return this.runtime
       .find(sessionId)

@@ -711,8 +711,6 @@ describe('a structured Claude session over agentSession.*', () => {
       } as never)
     )
     await getStructuredAgentSessionHost()?.flushStreamedEvents(SESSION)
-    console.error('[diag-items]', JSON.stringify(itemsOf(stream).slice(-6).map((item) => item.body)))
-    console.error('[diag-frames]', JSON.stringify(stream.slice(-4)).slice(0, 4000))
     const approval = itemsOf(stream).find((item) => item.body?.kind === 'approval')
     expect(approval?.body).toMatchObject({
       title: 'Allow Bash?',

@@ -38,7 +38,6 @@ function gateBrainstormReadOnly(sessionId: string, inner: CanUseTool): CanUseToo
   void brainstormReadOnlyGateNow(sessionId)
   return (toolName, input, options) => {
     const pending = brainstormReadOnlyGateNow(sessionId)
-    console.error('[diag-gate]', sessionId, toolName, pending === null ? 'sync-null' : 'other', String(pending))
     if (pending === null) {
       return inner(toolName, input, options)
     }

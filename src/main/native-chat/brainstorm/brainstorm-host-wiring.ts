@@ -19,6 +19,7 @@ export type BrainstormHostSurface = {
   deps: () => Pick<StructuredAgentSessionHostDeps, 'store' | 'resolveWorkspacePath' | 'logger'>
   turnHost: StructuredAgentTurnHost
   journal: (sessionId: string) => Promise<BrainstormJournal>
+  heldJournal: (sessionId: string) => Pick<BrainstormJournal, 'visitItems'> | undefined
   setPermissionMode: (sessionId: string, mode: string) => Promise<void>
   restartAgent: (sessionId: string) => Promise<void>
   agentLaunch: BrainstormAgentLaunch
@@ -33,6 +34,7 @@ export function createHostBrainstorms(
     fence: (sessionId) => structuredAgentSessionConversationFence(host.deps().store, sessionId),
     agentLaunch: host.agentLaunch,
     journal: host.journal,
+    heldJournal: host.heldJournal,
     workspace: async (sessionId) => {
       const { store, resolveWorkspacePath } = host.deps()
       const record = store.getRecord(sessionId)

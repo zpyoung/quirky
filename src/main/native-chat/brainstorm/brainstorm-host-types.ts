@@ -70,6 +70,8 @@ export type StructuredAgentSessionBrainstormsDeps = {
   fence: (sessionId: string) => number
   agentLaunch: BrainstormAgentLaunch
   journal: (sessionId: string) => Promise<BrainstormJournal>
+  /** The chat's journal when this host holds it in memory, read without waiting. */
+  heldJournal?: (sessionId: string) => Pick<BrainstormJournal, 'visitItems'> | undefined
   workspace: (sessionId: string) => Promise<BrainstormWorkspace | null>
   /** The folder the agent may write in during a read-only brainstorm. */
   scratchDir: (sessionId: string) => string

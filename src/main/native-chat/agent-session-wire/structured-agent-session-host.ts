@@ -80,6 +80,7 @@ export class StructuredAgentSessionHost {
     deps: () => this.deps,
     turnHost: this,
     journal: async (sessionId) => (await this.lifetime.conversation(sessionId)).journal,
+    heldJournal: (sessionId) => this.sessions.get(sessionId)?.journal,
     setPermissionMode: (sessionId, mode) => this.setBrainstormPermissionMode(sessionId, mode),
     restartAgent: async (sessionId) => {
       await this.restartResume.continueAfterRestart([sessionId], BRAINSTORM_CALLER_KEY)

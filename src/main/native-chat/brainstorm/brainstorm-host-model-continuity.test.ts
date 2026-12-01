@@ -425,6 +425,21 @@ describe('the read-only gate', () => {
     expect(await h.model.readOnlyGate('unknown_chat')).toBeNull()
   })
 
+  it('answers in the same tick for a held chat whose journal holds no brainstorm', async () => {
+    const h = await harness({ heldJournals: true })
+    expect(h.model.readOnlyGate(SESSION)).toBeNull()
+  })
+
+  it('still reads the brainstorm of a held chat whose journal holds one', async () => {
+    const h = await harness({ heldJournals: true })
+    await h.begin()
+    // a new process has an empty cache, so the journal's state row sends it to the session folder
+    const reopened = new StructuredAgentSessionBrainstorms(h.deps)
+    const gate = reopened.readOnlyGate(SESSION)
+    expect(gate).toBeInstanceOf(Promise)
+    await expect(gate).resolves.toMatchObject({ sessionFolder: h.folder })
+  })
+
   it('answers a chat with no workspace in the same tick once it has been read', async () => {
     const h = await harness()
     expect(await h.model.readOnlyGate('unknown_chat')).toBeNull()

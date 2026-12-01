@@ -138,6 +138,8 @@ export type HarnessOptions = {
   kind?: 'git' | 'folder'
   quirk?: boolean
   mode?: string
+  /** The host holds each chat's journal in memory, as the real host does for an open chat. */
+  heldJournals?: boolean
 }
 
 const cleanups: string[] = []
@@ -243,6 +245,7 @@ export async function harness(options: HarnessOptions = {}): Promise<Harness> {
     fence: () => 1,
     agentLaunch,
     journal: async (sessionId) => journalFor(sessionId),
+    ...(options.heldJournals ? { heldJournal: (sessionId: string) => journalFor(sessionId) } : {}),
     workspace: async (sessionId) =>
       sessionId === 'unknown_chat'
         ? null
