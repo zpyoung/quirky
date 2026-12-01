@@ -47,7 +47,8 @@ function readNewChatEngineSetting(value: unknown): { agent: string; model?: stri
   return typeof model === 'string' && model !== '' ? { agent, model } : { agent }
 }
 
-function readNativeChatProviders(value: unknown): Partial<Record<string, boolean>> {
+/** The host's Chat engines choices; an engine set to false is not offered in Chat. */
+export function readNativeChatProviders(value: unknown): Partial<Record<string, boolean>> {
   const providers: Partial<Record<string, boolean>> = {}
   if (typeof value !== 'object' || value === null) {
     return providers

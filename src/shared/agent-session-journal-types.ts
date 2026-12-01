@@ -21,6 +21,7 @@ import type { NativeChatBlock, NativeChatRole } from './native-chat-types'
 import type { AgentMessageSource } from './agent-session-message-source'
 import type { AgentSessionExecutionOptions } from './agent-session-execution-options'
 import type { AgentJournalV1ChatItem } from './agent-session-journal-v1-items'
+import type { AgentJournalSwitchItem } from './agent-session-switch-item'
 
 export { type AgentType }
 
@@ -379,6 +380,7 @@ export type AgentJournalItemBody =
   | AgentJournalStatusItem
   | AgentJournalTurnItem
   | AgentJournalV1ChatItem
+  | AgentJournalSwitchItem
 
 /** Agent work, versus a backgrounded shell or command task. Classified once by
  *  the producer, which holds the provider vocabulary, so no reader re-derives it. */

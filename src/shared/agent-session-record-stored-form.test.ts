@@ -26,6 +26,7 @@ import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
 } from './agent-session-record.test-fixture'
+import type { AgentSessionDormantSegment } from './agent-session-segment'
 
 /** The rules of the handle guard builds before the neutral handle shipped ran on every stored one. */
 function olderBuildReadsHandle(value: unknown): boolean {
@@ -367,5 +368,129 @@ describe('a chat whose saved conversation could not be restored', () => {
     expect(decodePersistedAgentSessionProviderHandleChain(stored.slice(2))).toBeNull()
     stored[3].replaces.key = agentSessionProviderHandleKey(acp('s-1'))
     expect(decodePersistedAgentSessionProviderHandleChain(stored)).toBeNull()
+  })
+})
+
+describe('a record that switched harness', () => {
+  const GROK_SEGMENT: AgentSessionDormantSegment = {
+    segmentId: 'seg_grok-1',
+    provider: 'grok',
+    providerHandleChain: [
+      {
+        linkId: 'grok-link-1',
+        handle: {
+          transport: 'acp',
+          agent: 'grok',
+          nativeId: 'acp-1',
+          resumeCursor: '{"cwd":"/r"}'
+        },
+        origin: 'created',
+        mintedAtFence: 2,
+        observedAt: 2_000
+      }
+    ],
+    accountHome: { variable: 'GROK_HOME', path: '/home/user/.grok' },
+    endedAtFence: 4,
+    endedAfterItemId: null
+  }
+  const CODEX_SEGMENT: AgentSessionDormantSegment = {
+    segmentId: 'seg_codex-1',
+    provider: 'codex',
+    providerHandleChain: [
+      {
+        linkId: 'codex-link-1',
+        handle: codexProviderHandle('thread-1'),
+        origin: 'created',
+        mintedAtFence: 3,
+        observedAt: 3_000
+      }
+    ],
+    accountHome: { variable: 'CODEX_HOME', path: '/home/user/.codex' },
+    launchArgs: ['--search'],
+    endedAtFence: 5,
+    endedAfterItemId: 'item-9'
+  }
+  const switched = {
+    ...agentSessionRecordFixture(),
+    liveSegmentId: 'seg_claude-2',
+    dormantSegments: [CODEX_SEGMENT, GROK_SEGMENT],
+    pendingHandoff: {
+      switchItemId: 'item-10',
+      kind: 'full' as const,
+      sinceItemId: null,
+      untilItemId: null,
+      carriedPrompts: [],
+      planDraft: null
+    }
+  }
+
+  it('stores each dormant chain the way the top-level one is stored', () => {
+    const written = JSON.parse(JSON.stringify(encodeAgentSessionRecord(switched)))
+    expect(written.dormantSegments[0].providerHandleChain[0].handle).toEqual({
+      provider: 'codex',
+      threadId: 'thread-1'
+    })
+    expect(written.dormantSegments[1].providerHandleChain[0].handle).toEqual(
+      GROK_SEGMENT.providerHandleChain[0].handle
+    )
+    expect(olderBuildReadsHandle(written.dormantSegments[0].providerHandleChain[0].handle)).toBe(
+      true
+    )
+    expect(olderBuildReadsHandle(written.dormantSegments[1].providerHandleChain[0].handle)).toBe(
+      false
+    )
+  })
+
+  it('reads the row back to the same record and writes it back byte for byte', () => {
+    const row = JSON.stringify(encodeAgentSessionRecord(switched))
+    const stored: unknown = JSON.parse(row)
+    expect(isPersistedAgentSessionRecord(stored)).toBe(true)
+    if (!isPersistedAgentSessionRecord(stored)) {
+      return
+    }
+    const decoded = decodePersistedAgentSessionRecord(stored)
+    expect(decoded).toEqual({ record: switched, normalized: false })
+    expect(JSON.stringify(encodeAgentSessionRecord(decoded.record))).toBe(row)
+  })
+
+  it('writes a record that never switched exactly as before, with no segment keys', () => {
+    const plain = agentSessionRecordFixture()
+    const written = encodeAgentSessionRecord(plain)
+    expect(Object.keys(written)).toEqual(Object.keys(plain))
+    expect(JSON.stringify(written)).not.toMatch(/liveSegmentId|dormantSegments|pendingHandoff/)
+    expect(decodePersistedAgentSessionRecord(written).record).toEqual(plain)
+  })
+
+  it('hands an older build a record it still reads as a single-agent one', () => {
+    const written = JSON.parse(JSON.stringify(encodeAgentSessionRecord(switched)))
+    const olderBuildView = {
+      ...written,
+      liveSegmentId: undefined,
+      dormantSegments: undefined,
+      pendingHandoff: undefined
+    }
+    expect(isPersistedAgentSessionRecord(olderBuildView)).toBe(true)
+    expect(olderBuildView.provider).toBe('claude')
+  })
+
+  it('keeps the dormant segments when a build that only knows the top-level fields rewrites them', () => {
+    const written = JSON.parse(JSON.stringify(encodeAgentSessionRecord(switched)))
+    const rewritten = { ...written, updatedAt: written.updatedAt + 1 }
+    expect(isPersistedAgentSessionRecord(rewritten)).toBe(true)
+    if (!isPersistedAgentSessionRecord(rewritten)) {
+      return
+    }
+    expect(decodePersistedAgentSessionRecord(rewritten).record.dormantSegments).toEqual(
+      switched.dormantSegments
+    )
+  })
+
+  it('refuses to decode a stored segment it cannot read', () => {
+    const written = JSON.parse(JSON.stringify(encodeAgentSessionRecord(switched)))
+    written.dormantSegments[0].providerHandleChain[0].handle = { provider: 'codex' }
+    expect(isPersistedAgentSessionRecord(written)).toBe(false)
+    expect(() => decodePersistedAgentSessionRecord(written)).toThrow(
+      'agent_session_dormant_segment_invalid'
+    )
   })
 })

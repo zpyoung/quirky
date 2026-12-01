@@ -11,7 +11,16 @@ import type {
 } from '../../shared/agent-session-record'
 import type { AgentSessionProviderHandleLink } from '../../shared/agent-session-provider-handle'
 import type { PersistedAgentSessionRecord } from '../../shared/agent-session-legacy-handoff-lease'
-import type { AgentSessionRecordStore } from './agent-session-record-store'
+import {
+  AgentSessionSegmentSwitchError,
+  switchAgentSessionLiveSegment,
+  type AgentSessionRecordStore,
+  type AgentSessionSegmentSwitchPlan
+} from './agent-session-record-store'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '../../shared/agent-session-record.test-fixture'
 import {
   editPersistedTestAgentSessionStore,
   openTestAgentSessionRecordStore,
@@ -800,6 +809,269 @@ describe('claim keys and unreadable rows', () => {
         code: 'agent_session_journal_unreadable',
         details: { reason: 'journalWrittenByNewerQuirky' }
       }
+    })
+  })
+})
+
+describe('switching the live segment', () => {
+  const CODEX_HOME = { variable: 'CODEX_HOME', path: '/home/dev/.codex' }
+  const HANDOFF = {
+    switchItemId: 'quirky:switch%3A1',
+    kind: 'full' as const,
+    sinceItemId: null,
+    untilItemId: null,
+    carriedPrompts: [],
+    planDraft: null
+  }
+
+  function freshCodexPlan(
+    overrides: Partial<AgentSessionSegmentSwitchPlan> = {}
+  ): AgentSessionSegmentSwitchPlan {
+    return {
+      outgoingSegmentId: 'seg_claude',
+      endedAfterItemId: 'item-9',
+      target: {
+        kind: 'fresh',
+        segmentId: 'seg_codex',
+        provider: 'codex',
+        accountHome: CODEX_HOME,
+        options: { model: 'gpt-6' },
+        permissionMode: 'ask',
+        contextOperationId: 'context-op-1'
+      },
+      pendingHandoff: HANDOFF,
+      now: NOW + 1,
+      ...overrides
+    }
+  }
+
+  async function restingOwner(): Promise<AgentSessionRecordStore> {
+    const store = await open()
+    await establishOwner(store, { launchArgs: ['--flag'], options: { model: 'opus' } })
+    await store.evictProvenDeadOwner({
+      sessionId: 'session-alpha',
+      expectedFence: 1,
+      probe: { outcome: 'pid-absent' },
+      now: NOW
+    })
+    return store
+  }
+
+  it('moves the live fields into a dormant segment and makes a fresh segment live', async () => {
+    const store = await restingOwner()
+    const before = store.getRecord('session-alpha')!
+
+    const switched = await store.switchLiveSegment('session-alpha', freshCodexPlan())
+
+    expect(switched).toMatchObject({
+      provider: 'codex',
+      providerHandleChain: [],
+      accountHome: CODEX_HOME,
+      options: { model: 'gpt-6' },
+      permissionMode: 'ask',
+      liveSegmentId: 'seg_codex',
+      pendingHandoff: HANDOFF,
+      providerContextBoundary: {
+        operationId: 'context-op-1',
+        afterFence: before.lease.runtimeFence,
+        clearedAt: NOW + 1
+      },
+      updatedAt: NOW + 1
+    })
+    expect(switched.launchArgs).toBeUndefined()
+    expect(switched.dormantSegments).toHaveLength(1)
+    expect(switched.dormantSegments?.[0]).toMatchObject({
+      segmentId: 'seg_claude',
+      provider: 'claude',
+      providerHandleChain: before.providerHandleChain,
+      accountHome: before.accountHome,
+      options: { model: 'opus' },
+      launchArgs: ['--flag'],
+      endedAtFence: before.lease.runtimeFence,
+      endedAfterItemId: 'item-9'
+    })
+  })
+
+  it('never lowers the fence and clears the link the old owner proved', async () => {
+    const store = await restingOwner()
+    const before = store.getRecord('session-alpha')!
+
+    const switched = await store.switchLiveSegment('session-alpha', freshCodexPlan())
+
+    expect(switched.lease.runtimeFence).toBe(before.lease.runtimeFence)
+    expect(switched.lease.provenHandleLinkId).toBeNull()
+  })
+
+  it('survives a reopen, which decodes the stored form of each dormant chain', async () => {
+    const store = await restingOwner()
+    await store.switchLiveSegment('session-alpha', freshCodexPlan())
+
+    const reopened = (await open()).getRecord('session-alpha')!
+
+    expect(reopened.provider).toBe('codex')
+    expect(reopened.liveSegmentId).toBe('seg_codex')
+    expect(reopened.dormantSegments?.[0]?.providerHandleChain[0]?.handle).toEqual(
+      claudeProviderHandle('provider-session-1', 'leaf-1')
+    )
+  })
+
+  it('resumes a dormant segment, taking back its fields and launch arguments', async () => {
+    const store = await restingOwner()
+    const claude = store.getRecord('session-alpha')!
+    await store.switchLiveSegment('session-alpha', freshCodexPlan())
+
+    const resumed = await store.switchLiveSegment('session-alpha', {
+      outgoingSegmentId: 'seg_codex',
+      endedAfterItemId: 'item-12',
+      target: { kind: 'resume', segmentId: 'seg_claude', permissionMode: 'ask' },
+      pendingHandoff: { ...HANDOFF, kind: 'catch-up', sinceItemId: 'item-9' },
+      now: NOW + 2
+    })
+
+    expect(resumed).toMatchObject({
+      provider: 'claude',
+      providerHandleChain: claude.providerHandleChain,
+      accountHome: claude.accountHome,
+      options: { model: 'opus' },
+      launchArgs: ['--flag'],
+      permissionMode: 'ask',
+      liveSegmentId: 'seg_claude'
+    })
+    expect(resumed.providerContextBoundary).toBeUndefined()
+    expect(resumed.dormantSegments?.map((segment) => segment.segmentId)).toEqual(['seg_codex'])
+    expect(resumed.dormantSegments?.[0]).toMatchObject({
+      provider: 'codex',
+      endedAfterItemId: 'item-12',
+      providerContextBoundary: { operationId: 'context-op-1' }
+    })
+  })
+
+  it('lets a resume pick its own options and drops an outgoing segment that never ran', async () => {
+    const store = await restingOwner()
+    await store.switchLiveSegment('session-alpha', freshCodexPlan())
+
+    const undone = await store.switchLiveSegment('session-alpha', {
+      outgoingSegmentId: 'seg_codex',
+      endedAfterItemId: null,
+      discardOutgoing: true,
+      target: { kind: 'resume', segmentId: 'seg_claude', options: { model: 'sonnet' } },
+      pendingHandoff: null,
+      now: NOW + 2
+    })
+
+    expect(undone.options).toEqual({ model: 'sonnet' })
+    expect(undone.dormantSegments).toEqual([])
+    expect(undone.pendingHandoff).toBeUndefined()
+  })
+
+  it('refuses while a live owner holds the lease', async () => {
+    const store = await open()
+    await establishOwner(store)
+
+    await expect(store.switchLiveSegment('session-alpha', freshCodexPlan())).rejects.toThrow(
+      'agent_session_ownership_unknown'
+    )
+    expect(store.getRecord('session-alpha')?.provider).toBe('claude')
+  })
+
+  it('refuses while a rewind is pending, so rewind state never crosses agents', async () => {
+    const store = await restingOwner()
+    await store.transitionHandoff('session-alpha', (record) => ({
+      ...record,
+      rewind: {
+        operationId: 'rewind-1',
+        callerKey: 'client-1',
+        itemId: 'item-3',
+        expectedEpoch: 'epoch-1',
+        phase: 'prepared'
+      }
+    }))
+
+    await expect(store.switchLiveSegment('session-alpha', freshCodexPlan())).rejects.toMatchObject({
+      reason: 'rewind-in-progress'
+    })
+    expect(store.getRecord('session-alpha')?.provider).toBe('claude')
+  })
+
+  it('refuses to resume a segment the record does not hold', async () => {
+    const store = await restingOwner()
+
+    await expect(
+      store.switchLiveSegment('session-alpha', {
+        outgoingSegmentId: 'seg_claude',
+        endedAfterItemId: null,
+        target: { kind: 'resume', segmentId: 'seg_missing' },
+        pendingHandoff: null,
+        now: NOW + 1
+      })
+    ).rejects.toBeInstanceOf(AgentSessionSegmentSwitchError)
+  })
+
+  it('clears the pending handoff in the transaction of the row that says it was sent', async () => {
+    const store = await restingOwner()
+    await store.switchLiveSegment('session-alpha', freshCodexPlan())
+
+    await store.commitOperationReceipt(store.handoffSentReceipt('session-alpha', 'another-item'))
+    expect(store.getRecord('session-alpha')?.pendingHandoff).toEqual(HANDOFF)
+
+    await store.commitOperationReceipt(
+      store.handoffSentReceipt('session-alpha', HANDOFF.switchItemId)
+    )
+    expect(store.getRecord('session-alpha')?.pendingHandoff).toBeUndefined()
+  })
+
+  describe('as a pure transition', () => {
+    const released = agentSessionLeaseFixture({
+      sessionId: 'session-alpha',
+      runtimeFence: 4,
+      claimStatus: 'released',
+      ownerProcess: null,
+      reservedSpawnToken: null,
+      handoffStage: null,
+      provenHandleLinkId: 'link-1'
+    })
+
+    it('keeps the founding segment id when the chat has switched before', () => {
+      const record = {
+        ...agentSessionRecordFixture(released),
+        liveSegmentId: 'seg_founding'
+      }
+
+      const switched = switchAgentSessionLiveSegment(
+        record,
+        freshCodexPlan({ outgoingSegmentId: 'seg_ignored' })
+      )
+
+      expect(switched.dormantSegments?.map((segment) => segment.segmentId)).toEqual([
+        'seg_founding'
+      ])
+    })
+
+    it('holds at most 32 dormant segments, dropping the oldest', () => {
+      const dormant = Array.from({ length: 32 }, (_, index) => ({
+        segmentId: `seg_old_${index}`,
+        provider: 'codex',
+        providerHandleChain: [],
+        accountHome: CODEX_HOME,
+        endedAtFence: 1,
+        endedAfterItemId: null
+      }))
+      const record = { ...agentSessionRecordFixture(released), dormantSegments: dormant }
+
+      const switched = switchAgentSessionLiveSegment(record, freshCodexPlan())
+
+      expect(switched.dormantSegments).toHaveLength(32)
+      expect(switched.dormantSegments?.[0]?.segmentId).toBe('seg_old_1')
+      expect(switched.dormantSegments?.at(-1)?.segmentId).toBe('seg_claude')
+    })
+
+    it('leaves the record it was given as it was', () => {
+      const record = agentSessionRecordFixture(released)
+
+      switchAgentSessionLiveSegment(record, freshCodexPlan())
+
+      expect(record.provider).toBe('claude')
+      expect(record.dormantSegments).toBeUndefined()
     })
   })
 })

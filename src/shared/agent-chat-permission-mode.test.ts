@@ -4,6 +4,7 @@ import {
   agentChatPermissionModes,
   chatModelSupportsAutoMode,
   chatPermissionModeNeedsModelSupport,
+  closestPermissionModeWithin,
   effectiveChatPermissionMode,
   loadedChatPermissionSetting,
   newChatPermissionMode,
@@ -178,5 +179,70 @@ describe('the new-chat setting as loaded', () => {
     expect(chatModelSupportsAutoMode([{ id: 'opus[1m]', supportsAutoMode: true }], undefined)).toBe(
       false
     )
+  })
+})
+
+describe('the mode a chat lands in when it switches agent', () => {
+  it.each([
+    ['Claude accept-edits', 'accept-edits', 'codex', 'ask'],
+    ['Claude auto', 'auto', 'codex', 'auto'],
+    ['Codex auto', 'auto', 'omp', 'ask'],
+    ['Claude full-access', 'full-access', 'codex', 'full-access'],
+    ['Codex ask', 'ask', 'claude', 'ask']
+  ] as const)('lands %s -> %s as %s', (_name, mode, target, landed) => {
+    expect(closestPermissionModeWithin(mode, target)).toBe(landed)
+  })
+
+  it('offers Antigravity accept-edits but not auto, so auto lands on accept-edits', () => {
+    expect(closestPermissionModeWithin('accept-edits', 'antigravity')).toBe('accept-edits')
+    expect(closestPermissionModeWithin('auto', 'antigravity')).toBe('accept-edits')
+    expect(closestPermissionModeWithin('full-access', 'antigravity')).toBe('full-access')
+  })
+
+  it('lands on the highest offered mode below, never above', () => {
+    expect(closestPermissionModeWithin('auto', 'omp')).toBe('ask')
+    expect(closestPermissionModeWithin('accept-edits', 'codex')).toBe('ask')
+    expect(closestPermissionModeWithin('full-access', 'omp')).toBe('full-access')
+    expect(closestPermissionModeWithin('ask', 'codex')).toBe('ask')
+  })
+
+  it('asks for an agent with no modes of its own', () => {
+    expect(closestPermissionModeWithin('full-access', 'pi')).toBe('ask')
+    expect(closestPermissionModeWithin('auto', 'not-an-agent')).toBe('ask')
+  })
+
+  it('treats Claude auto as unavailable on a model not listed for it', () => {
+    expect(closestPermissionModeWithin('auto', 'claude', undefined, false)).toBe('accept-edits')
+    expect(closestPermissionModeWithin('auto', 'claude', undefined, true)).toBe('auto')
+    expect(closestPermissionModeWithin('full-access', 'claude', undefined, false)).toBe(
+      'full-access'
+    )
+  })
+
+  it('reads the support a caller passes instead of the agent table', () => {
+    expect(closestPermissionModeWithin('full-access', 'pi', { modes: ['ask', 'auto'] })).toBe(
+      'auto'
+    )
+    expect(closestPermissionModeWithin('full-access', 'codex', { modes: [] })).toBe('ask')
+  })
+
+  it('never exceeds the mode it started from, for every agent that has modes', () => {
+    for (const agent of [
+      'claude',
+      'codex',
+      'grok',
+      'opencode',
+      'opencode2',
+      'omp',
+      'antigravity'
+    ]) {
+      for (const mode of AGENT_CHAT_PERMISSION_MODES) {
+        const landed = closestPermissionModeWithin(mode, agent)
+        expect(AGENT_CHAT_PERMISSION_MODES.indexOf(landed)).toBeLessThanOrEqual(
+          AGENT_CHAT_PERMISSION_MODES.indexOf(mode)
+        )
+        expect(agentChatPermissionModes(agent)?.modes).toContain(landed)
+      }
+    }
   })
 })

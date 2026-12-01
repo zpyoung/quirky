@@ -16,7 +16,12 @@ import {
   settingCaption
 } from '../../../../../shared/native-chat-picker-rules'
 import type { SessionOptionDescriptor } from '../../../../../shared/native-chat-session-options'
-import type { ComposerEngineChoice, ComposerSettings } from './composer-types'
+import type {
+  ComposerEngineChoice,
+  ComposerHarnessSwitch,
+  ComposerSettings
+} from './composer-types'
+import { HarnessSection } from './HarnessSection'
 import { modelPopoverControls, selectedChoice } from './settings-options'
 
 const ROW_CLASS =
@@ -169,10 +174,15 @@ function EngineSection({ choice }: { choice: ComposerEngineChoice }): React.JSX.
   )
 }
 
-/** The engine and model pick and the options that belong to them, opened from the toolbar chip. */
+/**
+ * The engine and model pick and the options that belong to them, opened from the toolbar chip.
+ * Where `harness` is given the chat's engine can be switched mid-chat, and it stands in for the
+ * read-only engine of `engineChoice`.
+ */
 export function ModelChip({
   settings,
   engineChoice,
+  harness,
   open,
   onOpenChange,
   focusControl,
@@ -183,10 +193,12 @@ export function ModelChip({
   settings: ComposerSettings
   /** Chat only: lists the engine ahead of the model, pickable until the first send. */
   engineChoice?: ComposerEngineChoice
+  /** Chat only: the engines a started chat can switch to; takes the engine section's place. */
+  harness?: ComposerHarnessSwitch
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** The control a `/model` or `/effort` command wants focused on open. */
-  focusControl: 'model' | 'effort' | null
+  /** The control a `/model`, `/effort` or `/switch` command wants focused on open. */
+  focusControl: 'model' | 'effort' | 'harness' | null
   notice: string | null
   onPickModel: (value: string) => void
   onPickEffort: (value: string) => void
@@ -201,13 +213,14 @@ export function ModelChip({
   const [showMore, setShowMore] = useState(false)
 
   const modelLabel = modelChipLabel(snapshot)
-  if (modelLabel === null && !engineChoice) {
+  if (modelLabel === null && !engineChoice && !harness) {
     return null
   }
+  const currentEngine =
+    harness?.harnesses.find((row) => row.isCurrent)?.label ??
+    (engineChoice ? engineLabel(engineChoice) : null)
   const withEngine = (text: string | null): string =>
-    [engineChoice ? engineLabel(engineChoice) : null, text]
-      .filter((part): part is string => part !== null && part !== '')
-      .join(' · ')
+    [currentEngine, text].filter((part): part is string => part !== null && part !== '').join(' · ')
   const { model, effort, extras, actions } = modelPopoverControls(snapshot)
   const models = pickerModelList(snapshot)
   const fullSummary = [model, effort]
@@ -269,7 +282,11 @@ export function ModelChip({
           aria-label={translate('components.chat.composer.modelPopover', 'Model and effort')}
         >
           <div className="scrollbar-sleek flex max-h-96 flex-col overflow-y-auto p-1.5">
-            {engineChoice ? <EngineSection choice={engineChoice} /> : null}
+            {harness ? (
+              <HarnessSection harness={harness} onSwitched={() => onOpenChange(false)} />
+            ) : engineChoice ? (
+              <EngineSection choice={engineChoice} />
+            ) : null}
             {model ? (
               <div data-option="model" onKeyDown={moveRadioFocus}>
                 <SectionHeading>{model.label}</SectionHeading>

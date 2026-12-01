@@ -49,6 +49,10 @@ import {
 import { useMobileStructuredQueuedMessageControls } from './use-mobile-structured-queued-message-controls'
 import { useMobileStructuredBackgroundTasks } from './use-mobile-structured-background-tasks'
 import { useMobileStructuredSends } from './use-mobile-structured-sends'
+import {
+  requestMobileHarnessSwitch,
+  type MobileHarnessSwitchMode
+} from './mobile-native-chat-harness-switch'
 
 export function useMobileStructuredAgentSession(
   args: MobileStructuredAgentSessionArgs
@@ -277,6 +281,20 @@ export function useMobileStructuredAgentSession(
     ]
   )
 
+  const switchHarness = useCallback(
+    (target: string, mode: MobileHarnessSwitchMode, hostName: string) =>
+      requestMobileHarnessSwitch({
+        client,
+        sessionId,
+        fence: stateRef.current.fence,
+        agent: target,
+        currentAgent: agent,
+        hostName,
+        mode
+      }),
+    [agent, client, sessionId, stateRef]
+  )
+
   const visualSource = useMemo<MobileNativeChatVisualSource | null>(
     () => (client && sessionId ? { client, sessionId } : null),
     [client, sessionId]
@@ -285,6 +303,7 @@ export function useMobileStructuredAgentSession(
   return {
     ...options,
     visualSource,
+    switchHarness,
     imagePreviewsByMessageId: sends.imagePreviewsByMessageId,
     session: {
       messages,

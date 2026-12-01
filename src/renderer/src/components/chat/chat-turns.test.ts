@@ -368,6 +368,142 @@ describe('projectChatTurns', () => {
   })
 })
 
+describe('projectChatTurns across a harness switch', () => {
+  beforeEach(() => {
+    sequence = 0
+  })
+
+  const switched = (
+    itemId: string,
+    fromAgent: string,
+    toAgent: string,
+    segments: [string, string],
+    extra: Partial<AgentJournalRenderItem> = {}
+  ) =>
+    row(
+      itemId,
+      {
+        kind: 'switch',
+        fromAgent,
+        toAgent,
+        fromSegmentId: segments[0],
+        toSegmentId: segments[1],
+        resumed: false,
+        permission: null,
+        handoff: { state: 'pending' },
+        origin: 'switch'
+      },
+      extra
+    )
+
+  it('draws the switch as a block in the turn it follows', () => {
+    const items = [
+      user('u1'),
+      reply('a1', 'done'),
+      switched('sw1', 'claude', 'codex', ['seg-1', 'seg-2']),
+      user('u2'),
+      reply('a2', 'on it')
+    ]
+    const turns = projectChatTurns(items, { sessionAgent: 'codex' })
+    expect(turns.map((turn) => turn.blocks.map((block) => block.type))).toEqual([
+      ['prose', 'switch'],
+      ['prose']
+    ])
+  })
+
+  it('attributes turns before the first switch to the harness it left, and later ones to the harness it entered', () => {
+    const items = [
+      user('u1'),
+      reply('a1', 'claude says'),
+      switched('sw1', 'claude', 'codex', ['seg-1', 'seg-2']),
+      user('u2'),
+      reply('a2', 'codex says')
+    ]
+    const turns = projectChatTurns(items, { sessionAgent: 'codex' })
+    expect(turns.map((turn) => turn.agent)).toEqual(['claude', 'codex'])
+    expect(turns.map((turn) => turn.beforeSwitch)).toEqual([true, false])
+    expect(turns.map((turn) => turn.switched)).toEqual([true, true])
+  })
+
+  it('names the session agent for every turn when nothing was switched', () => {
+    const turns = projectChatTurns([user('u1'), reply('a1', 'hi'), user('u2')], options)
+    expect(turns.map((turn) => [turn.agent, turn.beforeSwitch, turn.switched])).toEqual([
+      ['claude', false, false],
+      ['claude', false, false]
+    ])
+  })
+
+  it('marks every turn of an earlier segment after a switch back', () => {
+    const items = [
+      user('u1'),
+      switched('sw1', 'claude', 'codex', ['seg-1', 'seg-2']),
+      user('u2'),
+      switched('sw2', 'codex', 'claude', ['seg-2', 'seg-3']),
+      user('u3')
+    ]
+    const turns = projectChatTurns(items, { sessionAgent: 'claude' })
+    expect(turns.map((turn) => [turn.agent, turn.beforeSwitch])).toEqual([
+      ['claude', true],
+      ['codex', true],
+      ['claude', false]
+    ])
+  })
+
+  it('counts the turns after each turn', () => {
+    const turns = projectChatTurns([user('u1'), user('u2'), user('u3')], options)
+    expect(turns.map((turn) => turn.laterTurns)).toEqual([2, 1, 0])
+  })
+
+  it('draws a switch revised in place once, at the place it first appeared', () => {
+    const sent = {
+      state: 'sent' as const,
+      kind: 'full' as const,
+      text: { head: 'handoff', byteLength: 7, digest: 'x', truncated: false },
+      turnsIncluded: 1,
+      turnsTotal: 1,
+      tokens: 10,
+      transcriptPath: null
+    }
+    const items = [
+      user('u1'),
+      switched('sw1', 'claude', 'codex', ['seg-1', 'seg-2']),
+      user('u2'),
+      row(
+        'sw1',
+        {
+          kind: 'switch',
+          fromAgent: 'claude',
+          toAgent: 'codex',
+          fromSegmentId: 'seg-1',
+          toSegmentId: 'seg-2',
+          resumed: false,
+          permission: null,
+          handoff: sent,
+          origin: 'switch'
+        },
+        { revision: 2 }
+      )
+    ]
+    const turns = projectChatTurns(items, { sessionAgent: 'codex' })
+    const blocks = turns.flatMap((turn) => turn.blocks).filter((block) => block.type === 'switch')
+    expect(blocks).toHaveLength(1)
+    const [block] = blocks
+    expect(
+      block?.type === 'switch' && block.item.body.kind === 'switch' && block.item.body.handoff.state
+    ).toBe('sent')
+    expect(turns.map((turn) => turn.agent)).toEqual(['claude', 'codex'])
+  })
+
+  it('leaves a switch a subagent row carries out of the transcript', () => {
+    const items = [
+      user('u1'),
+      switched('sw1', 'claude', 'codex', ['seg-1', 'seg-2'], { agentId: 'agent-a' })
+    ]
+    const [turn] = projectChatTurns(items, options)
+    expect(turn?.blocks).toEqual([])
+  })
+})
+
 function patch() {
   return { head: '@@ -1 +1 @@', byteLength: 11, digest: 'x', truncated: false }
 }

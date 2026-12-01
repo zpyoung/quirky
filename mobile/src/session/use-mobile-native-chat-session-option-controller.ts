@@ -6,7 +6,17 @@ import type {
   SessionOptionDescriptor,
   SessionOptionValue
 } from '../../../src/shared/native-chat-session-options'
+import {
+  mobileHarnessLabel,
+  mobileHarnessSwitchOffer,
+  type MobileHarnessSwitchMode,
+  type MobileHarnessSwitchOutcome,
+  type MobileNativeChatHarnessSwitch
+} from './mobile-native-chat-harness-switch'
 import { mobileNativeChatScopeKey } from './mobile-native-chat-scope-key'
+import type { StructuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
+import type { MobileNativeChatSendErrorReporter } from './use-mobile-native-chat-send-error'
+import { useMobileHarnessSwitchRoster } from './use-mobile-harness-switch-roster'
 import type { MobileNativeChatSendOutcome } from './mobile-native-chat-send'
 import type { MobileNativeChatSessionOptionPickersProps } from './MobileNativeChatSessionOptionPickers'
 import {
@@ -32,6 +42,19 @@ export function useMobileNativeChatSessionOptionController(args: {
     pendingId: string | null
     setOption: (id: string, value: SessionOptionValue) => Promise<boolean>
     invokeAction: (id: string) => Promise<boolean>
+  }
+  /** What a structured chat needs to move to another harness; absent offers no switch. */
+  harness?: {
+    hostSupport: Pick<StructuredAgentSessionHostSupport, 'switchHarness'> | null
+    hostName: string
+    sessionId: string | null
+    switchHarness: (
+      agent: string,
+      mode: MobileHarnessSwitchMode,
+      hostName: string
+    ) => Promise<MobileHarnessSwitchOutcome>
+    /** Where a refused or failed switch is worded, as a send's failure is. */
+    onNotice: MobileNativeChatSendErrorReporter
   }
   toggleTabChatView: (tabId: string) => void
   worktreeId: string
@@ -104,16 +127,57 @@ export function useMobileNativeChatSessionOptionController(args: {
       structured.optionPickerRequest
     ]
   )
+  const { harness } = args
+  const offer =
+    activeChatStructured && harness ? mobileHarnessSwitchOffer(harness.hostSupport) : 'pending'
+  const { roster, load: loadRoster } = useMobileHarnessSwitchRoster({
+    client: args.client ?? null,
+    sessionId: harness?.sessionId ?? null,
+    enabled: offer === 'available'
+  })
+  const harnessHostName = harness?.hostName ?? ''
+  const harnessSwitchHarness = harness?.switchHarness
+  const harnessOnNotice = harness?.onNotice
+  const harnessSwitch = useMemo<MobileNativeChatHarnessSwitch | null>(() => {
+    if (offer === 'older-host') {
+      return { kind: 'older-host', hostName: harnessHostName }
+    }
+    if (offer !== 'available' || !agent || !harnessSwitchHarness || !harnessOnNotice) {
+      return null
+    }
+    return {
+      kind: 'available',
+      hostName: harnessHostName,
+      currentAgent: agent,
+      roster,
+      onOpen: loadRoster,
+      switchTo: async (target, mode) => {
+        const outcome = await harnessSwitchHarness(target, mode, harnessHostName)
+        if (outcome.status === 'refused' || outcome.status === 'failed') {
+          harnessOnNotice(outcome.message)
+        }
+        return outcome
+      }
+    }
+  }, [agent, harnessHostName, harnessOnNotice, harnessSwitchHarness, loadRoster, offer, roster])
+  const agentLabel = activeChatStructured && agent ? mobileHarnessLabel(agent) : null
   const nativeChatSessionOptions = useMemo<MobileNativeChatSessionOptionPickersProps | null>(
     () =>
       activeChatStructured
         ? structuredController
-          ? { controller: structuredController, isWorking }
+          ? { controller: structuredController, isWorking, agentLabel, harnessSwitch }
           : null
         : sessionOptions.snapshot.length > 0
           ? { controller: sessionOptions, isWorking }
           : null,
-    [activeChatStructured, isWorking, sessionOptions, structuredController]
+    [
+      activeChatStructured,
+      agentLabel,
+      harnessSwitch,
+      isWorking,
+      sessionOptions,
+      structuredController
+    ]
   )
 
   return { nativeChatSessionOptions, recordCommand: sessionOptions.recordCommand }

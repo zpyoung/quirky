@@ -42,6 +42,7 @@ import { structuredAgentSessionStatusStartedAt } from './structured-agent-sessio
 import { owesStructuredAgentSessionWork } from './structured-agent-session-owed-work'
 import type { StructuredAgentSessionWorkScope } from './structured-agent-session-main-agent-working'
 import { agentSessionCurrentContextRows } from './agent-session-context-clear'
+import { switchItemAgentLabel, switchItemDowngradeText } from './agent-session-switch-item'
 
 // Re-exported so the live-turn readers' and the unanswered-send rule's existing consumers keep one
 // import site.
@@ -99,6 +100,8 @@ function v1ChatItemText(body: AgentJournalItemBody): string | null {
       return body.fromTitle ? `Forked from ${body.fromTitle}` : 'Forked from another chat'
     case 'test-result':
       return `${body.passed ?? 0} passed, ${body.failed ?? 0} failed`
+    case 'switch':
+      return switchItemDowngradeText(body, switchItemAgentLabel)
     case 'message':
     case 'tool-call':
     case 'diff':

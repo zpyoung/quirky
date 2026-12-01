@@ -47,7 +47,7 @@ export function composerCommandsFor(source: {
 /** The `/` commands the composer handles itself; picking one acts at once instead of being sent. */
 export type PickerCommandName = 'model' | 'effort' | 'mode'
 
-export type LocalCommandName = PickerCommandName | 'stop'
+export type LocalCommandName = PickerCommandName | 'stop' | 'switch'
 
 export type LocalCommand = { name: LocalCommandName; description: string }
 
@@ -68,8 +68,19 @@ export function localCommands(): readonly LocalCommand[] {
     {
       name: 'stop',
       description: translate('components.chat.composer.commandStop', 'Stop the running turn')
+    },
+    {
+      name: 'switch',
+      description: translate('components.chat.composer.commandSwitch', 'Switch engine')
     }
   ]
+}
+
+const SWITCH_ARGUMENT_QUERY = /^switch[ \t]+(\S*)$/
+
+/** What was typed after `/switch `, or null when the slash query is not a `/switch` argument. */
+export function switchArgumentQuery(slashQuery: string): string | null {
+  return SWITCH_ARGUMENT_QUERY.exec(slashQuery)?.[1] ?? null
 }
 
 const PICKER_COMMAND_PATTERN = /^\/(model|effort|mode)(?:[ \t]+(\S.*))?$/

@@ -8,6 +8,7 @@ import type {
   AgentSessionOptionsResult
 } from '../../../shared/agent-session-wire'
 import type { AgentSessionRecord } from '../../../shared/agent-session-record'
+import type { AgentSessionRewindSupport } from '../../../shared/agent-session-rewind'
 import { decodeStructuredAgentSessionOptionValue } from '../../../shared/structured-agent-session-option-codec'
 import { finishedListingIds } from '../../../shared/structured-agent-session-options'
 import { savedEffectiveServiceTier } from '../../../shared/structured-agent-session-effective-tier'
@@ -254,10 +255,13 @@ export async function readStructuredAgentSessionOptions(
     rewind:
       phase === 'prepared' || phase === 'provider-succeeded'
         ? { supported: false, reason: 'outcome-unknown' }
-        : (adapter.rewindSupport?.(sessionId, agent) ?? {
-            supported: false,
-            reason: 'unsupported'
-          }),
+        : rewindSupportAcrossSegments(
+            adapter.rewindSupport?.(sessionId, agent) ?? {
+              supported: false,
+              reason: 'unsupported'
+            },
+            record
+          ),
     conversationCommands: capabilities?.compact ? ['clear', 'compact'] : ['clear'],
     // A live child may narrow what its agent declares, never widen it.
     acceptsImages: capabilities?.imagePrompts === true && options.acceptsImages !== false,
@@ -265,4 +269,13 @@ export async function readStructuredAgentSessionOptions(
       ? { contextUsage: { current: session.journal.contextUsage(), ...contextFloor } }
       : {})
   }
+}
+
+/** A chat with earlier harness segments can always rewind to their turns: natively when that
+ *  segment's agent can, else by starting it fresh with a handoff. */
+function rewindSupportAcrossSegments(
+  live: AgentSessionRewindSupport,
+  record: AgentSessionRecord | null
+): AgentSessionRewindSupport {
+  return !live.supported && record?.dormantSegments?.length ? { supported: true } : live
 }

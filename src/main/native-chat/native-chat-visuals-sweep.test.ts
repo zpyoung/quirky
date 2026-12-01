@@ -84,6 +84,21 @@ describe('the visuals folder sweep', () => {
     expect(existsSync(orphan)).toBe(false)
   })
 
+  it('keeps the handoffs folder of a held chat and removes it with an orphaned chat', async () => {
+    const state = stateDirectory()
+    const held = visualsFor(state, 'chat-held')
+    const orphan = visualsFor(state, 'chat-orphan')
+    for (const folder of [held, orphan]) {
+      mkdirSync(join(folder, 'handoffs'))
+      writeFileSync(join(folder, 'handoffs', 'switch-1.md'), 'User: hello')
+    }
+
+    await sweepNativeChatVisualsFolders(deps(state, ['chat-held']))
+
+    expect(readFileSync(join(held, 'handoffs', 'switch-1.md'), 'utf8')).toBe('User: hello')
+    expect(existsSync(orphan)).toBe(false)
+  })
+
   it('keeps a held chat folder however long it went unused, and retains one set aside for startup recovery', async () => {
     const state = stateDirectory()
     const idle = visualsFor(state, 'chat-idle')

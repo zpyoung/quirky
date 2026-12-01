@@ -76,6 +76,10 @@ export const WORK_METHODS = [
   { method: 'agentSession.queuedMessagesResume', params: { envelope: envelope() } },
   { method: 'agentSession.fork', params: { envelope: envelope() } },
   {
+    method: 'agentSession.switchHarness',
+    params: { envelope: envelope(), agent: 'claude', interrupt: 'none', carryPrompts: true }
+  },
+  {
     method: 'agentSession.view.open',
     params: {
       envelope: envelope(),

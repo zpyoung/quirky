@@ -16,6 +16,10 @@ import type {
 } from './use-mobile-native-chat-send-error'
 import type { MobileStructuredQueuedMessageControls } from './use-mobile-structured-queued-message-controls'
 import type { MobileStructuredBackgroundTasks } from './use-mobile-structured-background-tasks'
+import type {
+  MobileHarnessSwitchMode,
+  MobileHarnessSwitchOutcome
+} from './mobile-native-chat-harness-switch'
 
 export type StructuredMobileSession = ReturnType<typeof useMobileStructuredAgentOptions> &
   ReturnType<typeof useMobileStructuredAgentTurnTiming> & {
@@ -48,6 +52,12 @@ export type StructuredMobileSession = ReturnType<typeof useMobileStructuredAgent
     visualSource: MobileNativeChatVisualSource | null
     /** This phone's photos, by the row id their send is drawn under. */
     imagePreviewsByMessageId: Record<string, string[]>
+    /** Moves this chat to another harness against the fence the transcript last read. */
+    switchHarness: (
+      agent: string,
+      mode: MobileHarnessSwitchMode,
+      hostName: string
+    ) => Promise<MobileHarnessSwitchOutcome>
   }
 
 export type MobileStructuredAgentSessionArgs = {

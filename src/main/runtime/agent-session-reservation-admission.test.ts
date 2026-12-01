@@ -127,6 +127,42 @@ describe('adopted conversation ownership', () => {
     ).toThrow('agent_session_conflict')
   })
 
+  it('refuses when another record holds the conversation only in a dormant segment', () => {
+    const holder: AgentSessionRecord = {
+      ...agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: 'session-switched' })),
+      provider: 'codex',
+      accountHome: { variable: 'CODEX_HOME', path: '/home/dev/.codex' },
+      providerHandleChain: [],
+      liveSegmentId: 'seg_codex',
+      dormantSegments: [
+        {
+          segmentId: 'seg_claude',
+          provider: 'claude',
+          providerHandleChain: [
+            {
+              linkId: 'claude-1-provider-session-alpha-1',
+              handle: claudeProviderHandle('provider-session-alpha-1', 'leaf-3'),
+              origin: 'created',
+              mintedAtFence: 3,
+              observedAt: NOW
+            }
+          ],
+          accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/home/dev/.claude' },
+          endedAtFence: 4,
+          endedAfterItemId: null
+        }
+      ]
+    }
+
+    expect(() =>
+      applyAgentSessionReservation(
+        storeState([holder]),
+        reserveRequest({ adoptedHandleLink: adoptedLink() }),
+        LEASE_TTL_MS
+      )
+    ).toThrow('agent_session_conflict')
+  })
+
   it('admits an adoption of a conversation no record holds', () => {
     const holder = agentSessionRecordFixture()
 
