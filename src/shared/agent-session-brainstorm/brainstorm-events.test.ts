@@ -63,7 +63,8 @@ const EVENTS: BrainstormEvent[] = [
         ],
         openStepId: '0009',
         specPath: '/work/.quirky/brainstorms/inbox/logic.md'
-      }
+      },
+      instructions: 'Ask about mobile.'
     }
   },
   {

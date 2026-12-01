@@ -17,6 +17,8 @@ import {
 
 afterEach(cleanupHarnesses)
 
+const DONE = { v: 1, kind: 'done', stage: 'hand-off', title: 'Done', message_md: 'All set' }
+
 describe('start', () => {
   it('creates the session folder, a read-only state at context, and sends one start turn', async () => {
     const h = await harness({ quirk: true })
@@ -229,29 +231,40 @@ describe('postStep', () => {
     expect(h.stateItem()).toMatchObject({ agentHasQuirk: true, stage: 'hand-off' })
   })
 
-  it('ends the brainstorm when the agent posts the done step', async () => {
+  it('refuses the done step until the brainstorm has been handed off', async () => {
     const h = await harness()
     await h.begin()
 
-    await h.post({ v: 1, kind: 'done', stage: 'hand-off', title: 'Done', message_md: 'All set' })
+    const refused = await h.model.postStep(SESSION, DONE)
 
-    expect(h.stateItem().done).toBe(true)
-    expect(await h.model.postStep(SESSION, QUESTIONS)).toEqual({
+    expect(refused).toEqual({
       ok: false,
-      reason: 'no-brainstorm'
+      reason: 'invalid-step',
+      error: 'post the hand-off step first',
+      field: 'kind'
     })
+    expect(h.stateItem()).toMatchObject({ done: false, readOnly: true })
+    expect(await h.model.postStep(SESSION, QUESTIONS)).toMatchObject({ ok: true })
   })
 
-  it('keeps the chat read-only after a done step, because only an owner hand-off lifts it', async () => {
+  it('ends the brainstorm when the agent posts the done step after a hand-off', async () => {
     const h = await harness()
     await h.begin()
+    const statePath = join(h.folder, 'state.json')
+    const stored: unknown = JSON.parse(await readFile(statePath, 'utf8'))
+    await writeFile(
+      statePath,
+      JSON.stringify({ ...Object(stored), handedOff: { where: 'here', sessionId: SESSION } })
+    )
+    const reloaded = new StructuredAgentSessionBrainstorms(h.deps)
 
-    await h.post({ v: 1, kind: 'done', stage: 'hand-off', title: 'Done', message_md: 'All set' })
+    const posted = await reloaded.postStep(SESSION, DONE)
 
-    expect(h.stateItem().readOnly).toBe(true)
-    expect(await h.model.readOnlyGate(SESSION)).toEqual({
-      scratchDir: h.scratch,
-      sessionFolder: h.folder
+    expect(posted).toMatchObject({ ok: true })
+    expect(h.stateItem()).toMatchObject({ done: true, handedOff: { where: 'here' } })
+    expect(await reloaded.postStep(SESSION, QUESTIONS)).toEqual({
+      ok: false,
+      reason: 'no-brainstorm'
     })
   })
 })

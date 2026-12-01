@@ -160,6 +160,14 @@ export class StructuredAgentSessionBrainstorms {
         return { ok: false, reason: 'invalid-step', error: checked.error, field: checked.field }
       }
       const { step } = checked
+      if (step.kind === 'done' && !active.state.handedOff) {
+        return {
+          ok: false,
+          reason: 'invalid-step',
+          error: 'post the hand-off step first',
+          field: 'kind'
+        }
+      }
       if (openStepOf(active.steps.values(), step.kind === 'edit-card')) {
         return { ok: false, reason: 'step-open' }
       }

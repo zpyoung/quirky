@@ -132,7 +132,10 @@ export const BrainstormEvent = z.discriminatedUnion('kind', [
   z.object({
     ...eventFields,
     kind: z.literal('brainstorm-resume'),
-    payload: z.object({ snapshot: ResumeSnapshot })
+    payload: z.object({
+      snapshot: ResumeSnapshot,
+      instructions: z.string().max(BRAINSTORM_INSTRUCTIONS_MAX_LENGTH).optional()
+    })
   }),
   z.object({
     ...eventFields,
