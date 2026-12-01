@@ -1,5 +1,6 @@
 import type { Store } from '../persistence'
 import type { StatsCollector } from '../stats/collector'
+import type { PRRefreshIssueLinker } from './github-pr-refresh-handlers'
 import { registerGitHubAccountHandlers } from './github-account-handlers'
 import { registerGitHubIssueMutationHandlers } from './github-issue-mutation-handlers'
 import { registerGitHubPRMutationHandlers } from './github-pr-mutation-handlers'
@@ -9,8 +10,12 @@ import { registerGitHubPRReviewHandlers } from './github-pr-review-handlers'
 import { registerGitHubProjectViewHandlers } from './github-project-view-handlers'
 import { registerGitHubWorkItemHandlers } from './github-work-item-handlers'
 
-export function registerGitHubHandlers(store: Store, stats: StatsCollector): void {
-  registerGitHubPRRefreshHandlers(store, stats)
+export function registerGitHubHandlers(
+  store: Store,
+  stats: StatsCollector,
+  issues?: PRRefreshIssueLinker
+): void {
+  registerGitHubPRRefreshHandlers(store, stats, issues)
   registerGitHubWorkItemHandlers(store)
   registerGitHubPRReadHandlers(store)
   registerGitHubPRReviewHandlers(store)

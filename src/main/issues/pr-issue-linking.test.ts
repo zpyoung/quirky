@@ -1,0 +1,160 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { PRInfo } from '../../shared/github/pull-request-types'
+import { IssueStore } from './issue-store'
+import { agentActor, fixtureCatalog, HUMAN, QUIRKY_TARGET } from './issues-fixtures'
+import { IssuesService } from './issues-service'
+import { PullRequestIssueLinker } from './pr-issue-linking'
+
+const WORKTREE_ID = 'repo-quirky::/work/quirky'
+
+function setup() {
+  const store = new IssueStore({ profileDirectory: ':memory:' })
+  const service = new IssuesService({ db: store, catalog: () => fixtureCatalog() })
+  return { service, linker: new PullRequestIssueLinker(service) }
+}
+
+async function file(service: IssuesService, title: string): Promise<string> {
+  const result = await service.create({ target: QUIRKY_TARGET, kind: 'task', title }, HUMAN)
+  if (result.kind !== 'created') {
+    throw new Error('expected the issue to be created')
+  }
+  return result.issue.id
+}
+
+function pullRequest(overrides: Partial<PRInfo> = {}): PRInfo {
+  return {
+    number: 812,
+    title: 'Arm reattach quarantine on all PTY swaps',
+    state: 'open',
+    url: 'https://github.com/acme/quirky/pull/812',
+    checksStatus: 'pending',
+    updatedAt: '2026-11-30T00:00:00Z',
+    mergeable: 'MERGEABLE',
+    headRefName: 'qrk-1-reattach-quarantine',
+    ...overrides
+  }
+}
+
+async function issueState(service: IssuesService, id: string) {
+  const { issue } = await service.get({ id, target: QUIRKY_TARGET })
+  const link = issue.linkedWork.find((work) => work.kind === 'pr')
+  return { status: issue.status, link }
+}
+
+describe('pull request linking and closing', () => {
+  it('closes issues named by branch and by a closing word, and only links a passing mention', async () => {
+    const { service, linker } = setup()
+    const branchIssue = await file(service, 'Quarantine on swap paths')
+    const closingIssue = await file(service, 'Second swap path')
+    const mentionedIssue = await file(service, 'Unrelated mention')
+    await service.update({ id: branchIssue, target: QUIRKY_TARGET, status: 'in_progress' }, HUMAN)
+    await service.update({ id: closingIssue, target: QUIRKY_TARGET, status: 'todo' }, HUMAN)
+    const fetchBody = async () => `fixes ${closingIssue}, see ${mentionedIssue}`
+
+    await linker.observe({ worktreeId: WORKTREE_ID, pr: pullRequest(), fetchBody })
+    expect((await issueState(service, branchIssue)).status).toBe('in_progress')
+
+    await linker.observe({
+      worktreeId: WORKTREE_ID,
+      pr: pullRequest({ state: 'merged' }),
+      fetchBody
+    })
+
+    const branch = await issueState(service, branchIssue)
+    expect(branch.status).toBe('done')
+    expect(branch.link).toMatchObject({ number: 812, state: 'merged', via: 'branch' })
+    const closing = await issueState(service, closingIssue)
+    expect(closing.status).toBe('done')
+    expect(closing.link).toMatchObject({ state: 'merged', via: 'body' })
+    const mentioned = await issueState(service, mentionedIssue)
+    expect(mentioned.status).toBe('backlog')
+    expect(mentioned.link).toMatchObject({ state: 'merged', via: 'body' })
+  })
+
+  it('closes the issue whose worktree was started, even when the PR names no id', async () => {
+    const { service, linker } = setup()
+    const id = await file(service, 'Started from the app')
+    await service.startWork(
+      {
+        id,
+        target: QUIRKY_TARGET,
+        agent: 'claude',
+        session: { terminalHandle: 'term-1', paneKey: 'pane-1' },
+        sessionLabel: 'Claude',
+        worktree: { worktreeId: WORKTREE_ID, name: 'quirky' }
+      },
+      agentActor()
+    )
+
+    await linker.observe({
+      worktreeId: WORKTREE_ID,
+      pr: pullRequest({ headRefName: 'feature/no-id', title: 'No id here', state: 'merged' })
+    })
+
+    const state = await issueState(service, id)
+    expect(state.status).toBe('done')
+    expect(state.link).toMatchObject({ via: 'started' })
+  })
+
+  it('links a PR closed without merging and leaves every status alone', async () => {
+    const { service, linker } = setup()
+    const id = await file(service, 'Quarantine')
+    await service.update({ id, target: QUIRKY_TARGET, status: 'in_progress' }, HUMAN)
+
+    await linker.observe({
+      worktreeId: WORKTREE_ID,
+      pr: pullRequest({ headRefName: `${id.toLowerCase()}-quarantine`, state: 'closed' })
+    })
+
+    const state = await issueState(service, id)
+    expect(state.status).toBe('in_progress')
+    expect(state.link).toMatchObject({ state: 'closed' })
+  })
+
+  it('does not reopen-close an issue that was reopened after its PR merged', async () => {
+    const { service, linker } = setup()
+    const id = await file(service, 'Quarantine')
+    const pr = pullRequest({ headRefName: `${id.toLowerCase()}-quarantine`, state: 'merged' })
+
+    await linker.observe({ worktreeId: WORKTREE_ID, pr })
+    expect((await issueState(service, id)).status).toBe('done')
+    await service.update({ id, target: QUIRKY_TARGET, status: 'todo' }, HUMAN)
+    await linker.observe({ worktreeId: WORKTREE_ID, pr })
+
+    expect((await issueState(service, id)).status).toBe('todo')
+  })
+
+  it('fetches the body once per PR, then again the first time it is seen merged', async () => {
+    const { service, linker } = setup()
+    await file(service, 'Quarantine')
+    const fetchBody = vi.fn(async () => 'body text')
+
+    await linker.observe({ worktreeId: WORKTREE_ID, pr: pullRequest(), fetchBody })
+    await linker.observe({ worktreeId: WORKTREE_ID, pr: pullRequest(), fetchBody })
+    expect(fetchBody).toHaveBeenCalledTimes(1)
+    await linker.observe({
+      worktreeId: WORKTREE_ID,
+      pr: pullRequest({ state: 'merged' }),
+      fetchBody
+    })
+    await linker.observe({
+      worktreeId: WORKTREE_ID,
+      pr: pullRequest({ state: 'merged' }),
+      fetchBody
+    })
+    expect(fetchBody).toHaveBeenCalledTimes(2)
+  })
+
+  it('ignores a worktree whose project has no issues', async () => {
+    const { service, linker } = setup()
+
+    await linker.observe({
+      worktreeId: 'repo-mobile::/work/mobile',
+      pr: pullRequest({ state: 'merged' })
+    })
+
+    expect((await service.summary({ target: { project: 'project:p-mobile' } })).perProject).toEqual(
+      []
+    )
+  })
+})

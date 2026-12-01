@@ -16,6 +16,7 @@ import { COMPUTER_ERROR_CODES } from '../../../shared/runtime-types'
 import { LINEAR_ERROR_CODES } from '../../../shared/linear/agent-access'
 import { AGENT_SESSION_RPC_ERROR_CODES } from '../../../shared/agent-session-host-authority'
 import { LedgerError } from '../../../shared/ledger'
+import { IssuesError } from '../../../shared/issues/issues-error'
 import {
   SKILL_INSTALL_RPC_ERROR_CODE,
   classifySkillInstallFailureCode
@@ -183,6 +184,9 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
     })
   }
   if (error instanceof LedgerError) {
+    return errorResponse(id, meta, error.code, message, error.details)
+  }
+  if (error instanceof IssuesError) {
     return errorResponse(id, meta, error.code, message, error.details)
   }
   if (isAgentSessionRefusalError(error)) {
