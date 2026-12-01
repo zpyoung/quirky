@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View
 } from 'react-native'
 import { X } from 'lucide-react-native'
@@ -21,6 +22,8 @@ import {
 } from './MobileBrainstormControls'
 import type { MobileBrainstormActions } from './mobile-brainstorm-operations'
 import { useMobileBrainstormSubmission } from './use-mobile-brainstorm-submission'
+
+const SHEET_MAX_HEIGHT_RATIO = 0.7
 
 const STATUS_LABELS: Record<Decision['status'], string> = {
   confirmed: 'Confirmed',
@@ -47,46 +50,57 @@ export function MobileBrainstormDecisionsDrawer({
   onClose
 }: Props): React.JSX.Element {
   const insets = useWindowSafeAreaInsets()
+  const { height: windowHeight } = useWindowDimensions()
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <KeyboardAvoidingView
-        style={[
-          styles.screen,
-          {
-            paddingTop: insets.top,
-            paddingRight: insets.right,
-            paddingBottom: insets.bottom,
-            paddingLeft: insets.left
-          }
-        ]}
+        style={styles.anchor}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <View style={styles.header}>
-          <Text style={styles.title}>Decisions</Text>
-          <Pressable
-            onPress={onClose}
-            hitSlop={12}
-            accessibilityLabel="Close"
-            accessibilityRole="button"
-            style={styles.close}
-          >
-            <X size={20} color={colors.textSecondary} />
-          </Pressable>
+        <Pressable
+          style={styles.backdrop}
+          onPress={onClose}
+          accessibilityLabel="Dismiss decisions"
+          accessibilityRole="button"
+        />
+        <View
+          style={[
+            styles.sheet,
+            {
+              maxHeight: windowHeight * SHEET_MAX_HEIGHT_RATIO,
+              paddingBottom: insets.bottom,
+              paddingLeft: insets.left,
+              paddingRight: insets.right
+            }
+          ]}
+        >
+          <View style={styles.header}>
+            <Text style={styles.title}>Decisions</Text>
+            <Pressable
+              onPress={onClose}
+              hitSlop={12}
+              accessibilityLabel="Close"
+              accessibilityRole="button"
+              style={styles.close}
+            >
+              <X size={20} color={colors.textSecondary} />
+            </Pressable>
+          </View>
+          {decisions.length === 0 ? (
+            <Text style={[brainstormStyles.muted, styles.body]}>Nothing decided yet.</Text>
+          ) : (
+            <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+              {decisions.map((decision) => (
+                <DecisionRow
+                  key={decision.id}
+                  decision={decision}
+                  actions={actions}
+                  onRequested={onClose}
+                />
+              ))}
+            </ScrollView>
+          )}
         </View>
-        {decisions.length === 0 ? (
-          <Text style={[brainstormStyles.muted, styles.body]}>Nothing decided yet.</Text>
-        ) : (
-          <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-            {decisions.map((decision) => (
-              <DecisionRow
-                key={decision.id}
-                decision={decision}
-                actions={actions}
-                onRequested={onClose}
-              />
-            ))}
-          </ScrollView>
-        )}
       </KeyboardAvoidingView>
     </Modal>
   )
@@ -162,7 +176,14 @@ function DecisionRow({
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bgBase },
+  anchor: { flex: 1, justifyContent: 'flex-end' },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.5)' },
+  sheet: {
+    backgroundColor: colors.bgBase,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    overflow: 'hidden'
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
