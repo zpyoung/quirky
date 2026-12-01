@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/hooks/useShortcutLabel', () => ({ useShortcutKeyComboDetails: () => [] }))
 
@@ -25,6 +25,8 @@ function renderToolbar(readOnly: boolean): void {
 }
 
 describe('IssuesToolbar', () => {
+  afterEach(cleanup)
+
   it('disables New issue in read-only mode', () => {
     renderToolbar(true)
     expect(screen.getByRole('button', { name: /new issue/i }).hasAttribute('disabled')).toBe(true)

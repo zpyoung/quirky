@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 
-import { act, fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { IssueEditableText, type TextSaveOutcome } from './IssueEditableText'
 
 describe('IssueEditableText', () => {
+  afterEach(cleanup)
+
   it('keeps and saves text typed while an earlier save is in flight', async () => {
     let finishFirst: (outcome: TextSaveOutcome) => void = () => undefined
     const onCommit = vi
@@ -15,7 +17,8 @@ describe('IssueEditableText', () => {
             finishFirst = resolve
           })
       )
-      .mockResolvedValue({ kind: 'saved' })
+      // the follow-up save stays in flight so the field still shows the draft it is saving
+      .mockImplementation(() => new Promise<TextSaveOutcome>(() => undefined))
     const props = { multiline: true, disabled: false, ariaLabel: 'Description', onCommit }
     const { rerender } = render(<IssueEditableText {...props} value="a" baseRevision={1} />)
     const field = screen.getByLabelText<HTMLTextAreaElement>('Description')
