@@ -1,7 +1,8 @@
 // The context window a structured session reads from its own journal's turn
-// rows. Facts are written only to the open or newest turn and each write
-// replaces its namesake, so the newest row carrying a part holds its current
-// value. Nothing is held outside the journal, so a restart replays the same answer.
+// rows, restarting at the latest `/clear` or harness switch. Facts are written
+// only to the open or newest turn and each write replaces its namesake, so the
+// newest row carrying a part holds its current value. Nothing is held outside
+// the journal, so a restart replays the same answer.
 
 import {
   contextTokensFromUsage,
@@ -10,12 +11,9 @@ import {
   type AgentSessionContextUsed,
   type AgentSessionContextWindow
 } from './agent-session-context-usage'
-import type { AgentJournalRenderItem } from './agent-session-journal-types'
+import type { AgentJournalItemBody, AgentJournalRenderItem } from './agent-session-journal-types'
 import { readAgentJournalTurn } from './agent-session-turn-record'
-import {
-  isAgentSessionContextClear,
-  latestAgentSessionContextClearSequence
-} from './agent-session-context-clear'
+import { isAgentSessionContextClear } from './agent-session-context-clear'
 
 export type StructuredAgentContextUsage = {
   usedTokens: number
@@ -30,6 +28,22 @@ export type StructuredAgentContextUsage = {
 
 type ContextFactSource = Pick<AgentJournalRenderItem, 'sequence' | 'body'>
 
+/** A `/clear` or a harness switch: usage journaled before it belongs to a context that no longer
+ *  is the chat's, and token counts are not comparable across harnesses. */
+function isContextUsageBoundary(body: AgentJournalItemBody | undefined): boolean {
+  return body?.kind === 'switch' || isAgentSessionContextClear(body)
+}
+
+function latestContextUsageBoundarySequence(items: Iterable<ContextFactSource>): number {
+  let sequence = 0
+  for (const item of items) {
+    if (item.sequence > sequence && isContextUsageBoundary(item.body)) {
+      sequence = item.sequence
+    }
+  }
+  return sequence
+}
+
 /** The newest of each part these rows carry, in any order; a part none of them carries is absent. */
 export function latestStructuredAgentContextFacts(
   items: Iterable<ContextFactSource>,
@@ -38,7 +52,7 @@ export function latestStructuredAgentContextFacts(
   let used: { sequence: number; fact: AgentSessionContextUsed } | null = null
   let window: { sequence: number; fact: AgentSessionContextWindow } | null = null
   for (const item of items) {
-    if (isAgentSessionContextClear(item.body) && item.sequence > minimumSequence) {
+    if (isContextUsageBoundary(item.body) && item.sequence > minimumSequence) {
       minimumSequence = item.sequence
       if (used && used.sequence <= minimumSequence) {
         used = null
@@ -72,12 +86,12 @@ export function selectStructuredAgentContextUsage(
   wholeJournal?: AgentSessionContextUsage,
   minimumSequence = 0
 ): StructuredAgentContextUsage | null {
-  const clearedSequence = latestAgentSessionContextClearSequence(items)
+  const boundarySequence = latestContextUsageBoundarySequence(items)
   const loaded = latestStructuredAgentContextFacts(
     items,
-    Math.max(minimumSequence, clearedSequence)
+    Math.max(minimumSequence, boundarySequence)
   )
-  const fallback = clearedSequence > minimumSequence ? undefined : wholeJournal
+  const fallback = boundarySequence > minimumSequence ? undefined : wholeJournal
   return summarizeStructuredAgentContextFacts({ ...fallback, ...loaded })
 }
 

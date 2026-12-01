@@ -43,7 +43,8 @@ const MOBILE_DYNAMIC_RPC_METHODS = [
   'agentSession.cancel',
   'agentSession.history',
   'agentSession.hold',
-  'agentSession.release'
+  'agentSession.release',
+  'agentSession.switchHarness'
 ]
 
 // Why: only a page built with QUIRKY_SIDEBAR_INPUTS=main calls these, and only such a host serves them.
@@ -233,6 +234,8 @@ describe('mobile RPC allowlist', () => {
       'agentSession.subscribe',
       'agentSession.unsubscribe',
       'agentSession.subscribeStatus',
+      'agentSession.subscribeAvailability',
+      'agentSession.switchHarness',
       'agentSession.readVisual',
       'agentSession.item',
       'agentSession.hold',

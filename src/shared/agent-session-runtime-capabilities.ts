@@ -113,6 +113,13 @@ export const AGENT_SESSION_TURN_ITEM_CAPABILITY = 'agent-session.turn-item.v1' a
 // Why: the plan, turn-changes, mode, fork, visual and test-result items are unknown kinds to an
 // older client, so the host publishes a status row to clients that do not advertise this.
 export const AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY = 'agent-session.v1-chat-items.v1' as const
+// Why: a `switch` item marking a harness change is an unknown kind to an older client, so the host
+// publishes a status row to clients that do not advertise this. Client-declared, never a host capability.
+export const AGENT_SESSION_SWITCH_ITEM_CAPABILITY = 'agent-session.switch-item.v1' as const
+// Why: a host advertising this serves `agentSession.switchHarness`; clients hide the harness picker
+// on a host that lacks it.
+export const AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY =
+  'agent-session.switch-harness.v1' as const
 // Why: the host serves queuedMessageMove, fork, turnDiff and view.*; clients hide those controls
 // on a host that lacks it.
 export const AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY =
@@ -182,6 +189,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = [
   AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
   AGENT_SESSION_TURN_ITEM_CAPABILITY,
   AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY,
   AGENT_SESSION_BACKGROUND_TASK_ROW_STOP_CAPABILITY,
   AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY,
   AGENT_LAUNCH_CHAT_PROVIDER_RUNTIME_CAPABILITY,

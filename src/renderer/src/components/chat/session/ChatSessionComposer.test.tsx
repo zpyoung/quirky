@@ -14,6 +14,7 @@ type MockState = {
   runnable: { current: string[] }
   detected: { current: string[] | null }
   switchEngine: ReturnType<typeof vi.fn>
+  harness: { current: object | undefined }
 }
 
 const mocks = vi.hoisted((): MockState => ({
@@ -22,7 +23,8 @@ const mocks = vi.hoisted((): MockState => ({
   draft: { current: false },
   runnable: { current: [] },
   detected: { current: [] },
-  switchEngine: vi.fn()
+  switchEngine: vi.fn(),
+  harness: { current: undefined }
 }))
 
 vi.mock('@/store', () => ({
@@ -61,6 +63,9 @@ vi.mock('@/lib/structured-agent-session-launch-label', () => ({
   structuredAgentLabel: (agent: string) => agent
 }))
 vi.mock('@/i18n/i18n', () => ({ translate: (_key: string, fallback: string) => fallback }))
+vi.mock('../composer/use-composer-harness-switch', () => ({
+  useComposerHarnessSwitch: () => ({ harness: mocks.harness.current, confirm: null, failure: null })
+}))
 
 import { ChatSessionComposer } from './ChatSessionComposer'
 
@@ -124,6 +129,7 @@ beforeEach(() => {
   mocks.runnable.current = []
   mocks.detected.current = []
   mocks.switchEngine.mockReset()
+  mocks.harness.current = undefined
 })
 afterEach(cleanup)
 
@@ -247,6 +253,18 @@ describe('ChatSessionComposer engine choice', () => {
       locked: true
     })
     expect(mocks.composer.current?.disabled).toBe(false)
+  })
+
+  it('hands a sent chat the engine switch, and a draft only its own engine pick', () => {
+    mocks.harness.current = { heading: 'Engine' }
+    renderComposer(baseController())
+    expect(mocks.composer.current?.harness).toBe(mocks.harness.current)
+
+    mocks.draft.current = true
+    mocks.runnable.current = ['claude', 'codex']
+    renderComposer(baseController())
+    expect(mocks.composer.current?.harness).toBeUndefined()
+    expect(mocks.composer.current?.engineChoice?.locked).toBe(false)
   })
 
   it('offers a draft the engines its host can run, and switches to the one picked', () => {

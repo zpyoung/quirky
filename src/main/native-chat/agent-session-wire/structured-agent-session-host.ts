@@ -1,4 +1,12 @@
 import type { AgentSessionRewindParams } from '../../../shared/agent-session-rewind'
+import type {
+  AgentSessionSwitchHarnessParams,
+  AgentSessionSwitchHarnessResult
+} from '../../../shared/rpc-contract/structured-agent-session-switch-params'
+import {
+  switchStructuredAgentSessionHarness,
+  type HarnessSwitchPorts
+} from '../harness-switch/harness-switch-operation'
 import { rewindStructuredAgentSession } from './structured-agent-session-rewind'
 import { StructuredConversationCommandController } from './structured-conversation-command-controller'
 // Structured agent-session host: where the lease, journal, and provider adapter meet.
@@ -26,6 +34,7 @@ import {
   type StructuredAgentSessionMutationContext
 } from './structured-agent-session-host-mutations'
 import { flushStructuredAgentSessionHost } from './structured-agent-session-host-teardown'
+import { closeStructuredAgentSessionConversationUnderSerialize } from './structured-agent-session-host-lifetime'
 import type * as HostTypes from './structured-agent-session-host-types'
 import { StructuredAgentSessionEventRecovery } from './structured-agent-session-event-recovery'
 import { StructuredAgentSessionBackgroundTaskChannel } from './structured-agent-session-background-task-channel'
@@ -353,6 +362,47 @@ export class StructuredAgentSessionHost {
 
   rewind = (caller: HostTypes.StructuredAgentSessionCaller, params: AgentSessionRewindParams) =>
     rewindStructuredAgentSession(this.mutationContext(), this.attachContext(), caller, params)
+
+  private readonly switchAnswers = new Map<string, AgentSessionSwitchHarnessResult>()
+
+  /** Moves the chat to another harness; `ports` is what only the caller's runtime knows. */
+  switchHarness = (
+    caller: HostTypes.StructuredAgentSessionCaller,
+    params: AgentSessionSwitchHarnessParams,
+    ports: HarnessSwitchPorts
+  ) =>
+    switchStructuredAgentSessionHarness(
+      {
+        deps: this.deps,
+        sessions: this.sessions,
+        now: () => this.now(),
+        serialize: (sessionId, task) => this.serialize(sessionId, task),
+        open: this.conversationDelivery.open,
+        closeConversation: (sessionId) =>
+          closeStructuredAgentSessionConversationUnderSerialize(
+            {
+              sessions: this.sessions,
+              closeStatus: (id) => {
+                const tabs = this.deps.store.getVisibleSessionTabIndex()
+                this.clientDelivery.closeSession(id, {
+                  listed: !tabs.present || tabs.sessionIds.includes(id)
+                })
+              }
+            },
+            sessionId
+          ),
+        stopAgent: (sessionId, ending) => this.lifetime.stopAgent(sessionId, ending),
+        reconcileLeases: (sessionId) => this.reconcileLeases(sessionId),
+        readChildWork: this.clientDelivery.readChildWork,
+        childWorkOpen: this.clientDelivery.childWorkOpen,
+        claimAgent: (sessionId) => agentStart.claimOperationStart(this.attachContext(), sessionId),
+        publishStatus: this.clientDelivery.publishStatus,
+        answers: this.switchAnswers
+      },
+      ports,
+      params,
+      caller
+    )
 
   conversationCommand = this.conversationCommands.run
   /** Undefined means unavailable; an empty array is an authoritative catalog. */

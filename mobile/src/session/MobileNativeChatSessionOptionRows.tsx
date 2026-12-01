@@ -64,7 +64,8 @@ export function ComposerPill({
   )
 }
 
-function ChoiceRow({
+/** One radio row of a group; the harness list builds its rows from it too. */
+export function ChoiceRow({
   label,
   description,
   icon: Icon,

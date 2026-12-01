@@ -4,6 +4,7 @@ import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { useStructuredAgentSessionHostCapability } from '@/runtime/structured-agent-session-host-capability'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
+import { useSwitchableHarnesses } from '@/runtime/use-switchable-harnesses'
 import { AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-runtime-capabilities'
 import type { AgentType } from '../../../../shared/agent-status-types'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
@@ -13,6 +14,7 @@ import type {
 } from '../native-chat/use-structured-agent-session'
 import type { WorkspaceImage } from './panels/view-render/view-runtime'
 import { ChatHeader, type ChatHeaderStatus } from './header/ChatHeader'
+import { useChatModelLabel } from './header/use-chat-model-label'
 import { projectChatTurns } from './chat-turns'
 import { ChatTurnEnvContext, type ChatTurnEnv } from './turn/chat-turn-env'
 import { AgentDock } from './panels/AgentDock'
@@ -37,7 +39,8 @@ export type ChatViewProps = {
   findBar?: ReactNode
   onOpenPlan?(version: number): void
   onOpenVisual?(viewId: string): void
-  onForked?(sessionId: string): void
+  /** A fork made a new chat; `agent` is the harness it runs on when that is not the chat's own. */
+  onForked?(sessionId: string, agent?: string): void
   /** The workspace folder and image reader inline visuals use for their workspace images. */
   workspaceRoot?: string | null
   /** The workspace that owns the chat, which inline visual links and previews route through. */
@@ -96,6 +99,13 @@ export function ChatView({
     target,
     AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY
   )
+  const harnesses = useSwitchableHarnesses(target)
+  const harnessCapabilities = useCallback(
+    (harnessAgent: string) =>
+      harnesses.find((harness) => harness.agent === harnessAgent)?.capabilities ?? null,
+    [harnesses]
+  )
+  const modelLabel = useChatModelLabel(controller.optionSurface)
   const markdown = useChatMarkdownWiring(tabId)
   const setTabCustomTitle = useAppStore((state) => state.setTabCustomTitle)
   const tabTitle = useTabTitle(tabId)
@@ -126,14 +136,20 @@ export function ChatView({
       worktreeId,
       readWorkspaceImage,
       hostServesV1ChatMethods,
-      watchAgentsCard: agentsCards.watch
+      watchAgentsCard: agentsCards.watch,
+      liveAgent: agent,
+      harnessCapabilities,
+      onForked
     }),
     [
+      agent,
       agentsCards.watch,
       answerableAskIds,
       cancel,
+      harnessCapabilities,
       hostServesV1ChatMethods,
       markdown,
+      onForked,
       onOpenPlan,
       onOpenVisual,
       respond,
@@ -203,6 +219,7 @@ export function ChatView({
         <ChatHeader
           title={tabTitle ?? structuredAgentLabel(agent)}
           agentLabel={structuredAgentLabel(agent)}
+          modelLabel={modelLabel}
           status={status}
           contextUsage={controller.contextUsage}
           journalItems={journalItems}

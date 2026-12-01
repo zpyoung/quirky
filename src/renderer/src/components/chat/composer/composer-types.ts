@@ -51,6 +51,47 @@ export type ComposerEngineChoice = {
   onPick: (engine: StructuredAgentId) => void
 }
 
+/** One harness the picker lists. */
+export type ComposerHarnessRow = {
+  agent: string
+  label: string
+  isCurrent: boolean
+  /** Why it cannot be picked, in words; null when it can. */
+  unavailableReason: string | null
+  /** What picking it starts on: its remembered model in this chat, else its default; null if unknown. */
+  startsOn: string | null
+  /** This chat ran on the harness before, so a switch back resumes the model it last used here. */
+  usedHere: boolean
+}
+
+/** One pickable model of a harness; `options` absent leaves the model to the host's remembered one. */
+export type ComposerHarnessChoice = {
+  id: string
+  label: string
+  options?: Record<string, string>
+  lastUsed: boolean
+}
+
+export type ComposerHarnessChoices =
+  | { state: 'loading' }
+  | { state: 'ready'; choices: readonly ComposerHarnessChoice[] }
+
+/**
+ * Switching the chat's harness from the composer. Present only on a host that serves the switch and
+ * lists more than one harness; its absence is what hides the picker and `/switch`.
+ */
+export type ComposerHarnessSwitch = {
+  /** "Engine", or "Harness on <host>" for a remote host. */
+  heading: string
+  harnesses: readonly ComposerHarnessRow[]
+  choicesFor(agent: string): ComposerHarnessChoices
+  /** The line under the list: when the switch lands, and a permission change it would make. */
+  footerFor(agent: string): string
+  /** Starts reading the harness's models; the picker calls it when a harness is looked at. */
+  prepare(agent: string): void
+  switchTo(agent: string, options?: Record<string, string>): void
+}
+
 /** Where a queue reorder is sent; without it the queue offers no drag handle. */
 export type ComposerQueueMove = {
   target: RuntimeClientTarget
@@ -97,6 +138,8 @@ export type ComposerProps = {
   onRunCommand?: (command: ComposerCommand) => void
   /** Chat only: the session has a plan mode. */
   planModeAvailable?: boolean
+  /** Chat only: switching the chat to another harness; absent where it is not offered. */
+  harness?: ComposerHarnessSwitch
   autoFocus?: boolean
   /** Chat only: the agent is working a turn, so Enter queues and Esc stops. */
   working?: boolean
@@ -113,4 +156,6 @@ export type ComposerProps = {
 
 export type ComposerHandle = {
   focus(): void
+  /** Opens the settings list on its harness choices; absent where the composer has none. */
+  openHarnessPicker?(): void
 }
