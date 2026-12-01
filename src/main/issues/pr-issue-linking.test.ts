@@ -182,6 +182,22 @@ describe('pull request linking and closing', () => {
     expect(settled.link).toMatchObject({ state: 'merged' })
   })
 
+  it('retries an unavailable body on the next observation instead of caching it as empty', async () => {
+    const { service, linker } = setup()
+    const id = await file(service, 'Unrelated title')
+    const pr = pullRequest({ title: 'Something else', headRefName: 'feature-x', state: 'merged' })
+
+    await linker.observe({ worktreeId: WORKTREE_ID, pr, fetchBody: async () => null })
+    const held = await issueState(service, id)
+    expect(held.status).toBe('backlog')
+    expect(held.link).toBeUndefined()
+
+    await linker.observe({ worktreeId: WORKTREE_ID, pr, fetchBody: async () => `fixes ${id}` })
+    const settled = await issueState(service, id)
+    expect(settled.status).toBe('done')
+    expect(settled.link).toMatchObject({ state: 'merged' })
+  })
+
   it('retries a close that failed instead of recording the PR as merged', async () => {
     const { service, linker } = setup()
     const id = await file(service, 'Quarantine')

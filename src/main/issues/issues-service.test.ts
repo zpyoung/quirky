@@ -138,6 +138,19 @@ describe('create', () => {
     ])
   })
 
+  it('measures the 30-day closed window from the close, not from later edits', async () => {
+    const { service, advance } = setup()
+    const original = await file(service, 'Remote install lock flake')
+    await service.update({ id: original.id, status: 'done' }, HUMAN)
+    advance(31 * DAY)
+    await service.update({ id: original.id, description: 'edited after closing' }, HUMAN)
+    const result = await service.create(
+      { target: QUIRKY_TARGET, kind: 'bug', title: 'Remote install lock flake' },
+      UNKNOWN_AGENT
+    )
+    expect(result.kind).toBe('created')
+  })
+
   it('ignores issues that closed more than 30 days ago', async () => {
     const { service, advance } = setup()
     const original = await file(service, 'Remote install lock flake')
@@ -353,6 +366,19 @@ describe('undo and changedByAgents edge cases', () => {
     const agentClose = activity.find((row) => row.type === 'status' && row.to?.status === 'done')
     const error = await rejection(service.undo({ activityId: agentClose?.id ?? '' }, HUMAN))
     expect(error.code).toBe('conflict')
+  })
+
+  it('refuses to undo an old move after the issue was undone and then claimed', async () => {
+    const { service } = setup()
+    const issue = await file(service, 'Todo item', HUMAN, { status: 'todo' })
+    await service.update({ id: issue.id, status: 'in_progress' }, agentActor())
+    const { activity } = await service.get({ id: issue.id })
+    const move = activity.find((row) => row.type === 'status')
+    await service.undo({ activityId: move?.id ?? '' }, HUMAN)
+    await service.claim({ target: QUIRKY_TARGET }, agentActor('codex', 'b'))
+    const error = await rejection(service.undo({ activityId: move?.id ?? '' }, HUMAN))
+    expect(error.code).toBe('conflict')
+    expect((await service.get({ id: issue.id })).issue.status).toBe('in_progress')
   })
 
   it('keeps an older agent change visible when newer human changes exceed the row limit', async () => {

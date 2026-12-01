@@ -128,8 +128,8 @@ export function addComment(
 
 /**
  * Reverts the status move recorded by `activityId`. Conflicts when the issue left the state that
- * move produced or any later status change exists, so a later decision is never overwritten even
- * if the status cycled back.
+ * move produced or any later status, claim or undo exists, so a later decision is never
+ * overwritten even if the status cycled back.
  */
 export function undoStatusChange(
   scope: IssueWriteScope,
@@ -159,7 +159,7 @@ export function undoStatusChange(
   const laterStatus = scope.db
     .prepare(
       `SELECT 1 FROM activity
-       WHERE subject_uid = ? AND type = 'status' AND rowid > (SELECT rowid FROM activity WHERE id = ?)
+       WHERE subject_uid = ? AND type IN ('status', 'claim', 'undo') AND rowid > (SELECT rowid FROM activity WHERE id = ?)
        LIMIT 1`
     )
     .get(issue.uid, activityId)

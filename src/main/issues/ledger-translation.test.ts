@@ -238,6 +238,27 @@ describe('translateLedgerRequest', () => {
     expect(error).toMatchObject({ code: 'conflict' })
   })
 
+  it('maps a decision edit of content.status onto the decision status', async () => {
+    const { run } = setup()
+    await run({
+      operation: 'file',
+      type: 'decision',
+      target: TARGET,
+      content: { title: 'Use SQLite', context: 'c', decision: 'd', consequences: 'q' }
+    })
+    const accepted = await run({
+      operation: 'edit',
+      target: TARGET,
+      id: 'QRK-D1',
+      content: { status: 'accepted' }
+    })
+    expect(accepted.entry).toMatchObject({ id: 'QRK-D1', content: { status: 'accepted' } })
+    const error = await rejection(
+      run({ operation: 'edit', target: TARGET, id: 'QRK-D1', content: { status: 'superseded' } })
+    )
+    expect(error).toMatchObject({ code: 'invalid-request' })
+  })
+
   it('serves the UI catalog and stale threshold settings', async () => {
     const { run, service } = setup()
     await run({

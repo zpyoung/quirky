@@ -140,7 +140,10 @@ export class PullRequestIssueLinker {
       return { body: cached?.body ?? '', complete: true }
     }
     try {
-      const body = (await fetchBody()) ?? ''
+      const body = await fetchBody()
+      if (body === null) {
+        return { body: cached?.body ?? '', complete: false }
+      }
       this.bodies.set(cacheKey, { body, fetchedWhileMerged: merged })
       return { body, complete: true }
     } catch {

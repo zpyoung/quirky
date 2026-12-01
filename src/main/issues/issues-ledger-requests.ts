@@ -7,6 +7,7 @@ import {
   type LedgerState,
   type LedgerTarget
 } from '../../shared/ledger'
+import { DECISION_STATUSES } from '../../shared/ledger-validation-primitives'
 import type { IssueActor, IssueRecord, IssueStatus } from '../../shared/issues/issue-types'
 import type { IssueUpdateInput } from '../../shared/rpc-contract/issues-params'
 import type { IssueTarget } from './issue-project-resolution'
@@ -57,6 +58,10 @@ export function requireId(request: LedgerRequest): string {
     throw new LedgerError('invalid-request', `${request.operation} requires id`)
   }
   return request.id
+}
+
+function isDecisionStatus(value: unknown): value is (typeof DECISION_STATUSES)[number] {
+  return DECISION_STATUSES.some((status) => status === value)
 }
 
 function contentToLocation(content: Record<string, unknown>): string | undefined {
@@ -196,6 +201,7 @@ export async function editEntry(
         target,
         ifRevision: request.ifRevision,
         ...(typeof content.title === 'string' ? { title: content.title } : {}),
+        ...(isDecisionStatus(content.status) ? { status: content.status } : {}),
         ...(typeof content.context === 'string' ? { context: content.context } : {}),
         ...(typeof content.decision === 'string' ? { decision: content.decision } : {}),
         ...(typeof content.consequences === 'string' ? { consequences: content.consequences } : {})

@@ -29,7 +29,15 @@ export function findDuplicateMatches(
     .prepare(
       `SELECT ${ISSUE_COLUMNS} FROM issues
        WHERE project_key = ?
-         AND (status NOT IN ('done', 'canceled') OR updated_at >= ?)
+         AND (
+           status NOT IN ('done', 'canceled')
+           OR COALESCE(
+             (SELECT MAX(a.at) FROM activity a
+              WHERE a.subject_uid = issues.uid AND a.type IN ('status', 'undo')
+                AND json_extract(a.to_json, '$.status') IN ('done', 'canceled')),
+             created_at
+           ) >= ?
+         )
        ORDER BY number`
     )
     .all(projectKey, cutoff)
