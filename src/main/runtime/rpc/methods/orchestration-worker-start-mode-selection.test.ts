@@ -1,6 +1,7 @@
 /**
- * End of the seam: `orchestration.workerStart` reads the user's own setting and starts the worker
- * that setting describes. No flag reaches this decision, and no combination refuses the start.
+ * End of the seam: `orchestration.workerStart` starts a terminal agent unless its caller asks for a
+ * chat (`--agent chat --engine <x>`), and refuses a chat it cannot start rather than starting a
+ * terminal in its place.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -38,14 +39,9 @@ vi.mock('./orchestration-structured-worker-session', async (importOriginal) => (
   discardStructuredWorkerSession: async () => {}
 }))
 
-const STRUCTURED_DEFAULT = {
-  experimentalNativeChat: true,
-  agentCmdOverrides: {},
-  agentDefaultArgs: {},
-  agentDefaultEnv: {}
-}
+const CHAT = { agent: 'chat', engine: 'claude' }
 
-describe('worker-start honours the settings default', () => {
+describe('worker-start honours the request', () => {
   const coordinatorPaneKey = 'tab_coord:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
   let db: OrchestrationDb
   let runtime: QuirkyRuntimeService
@@ -59,7 +55,7 @@ describe('worker-start honours the settings default', () => {
     runtime = new QuirkyRuntimeService()
     runtime.setOrchestrationDb(db)
     runId = db.createRun({
-      objective: 'Settings-driven worker mode',
+      objective: 'Requested worker mode',
       coordinatorHandle: 'term_coord',
       coordinatorPaneKey
     }).id
@@ -100,18 +96,8 @@ describe('worker-start honours the settings default', () => {
     vi.restoreAllMocks()
   })
 
-  async function startWorker(
-    settings: Record<string, unknown> | null,
-    overrides: Record<string, unknown> = {}
-  ) {
-    vi.spyOn(runtime, 'requireStore').mockImplementation(() => {
-      if (!settings) {
-        throw new Error('runtime_unavailable')
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this worker fixture reaches only the private store getSettings reader.
-      return { getSettings: () => settings } as never
-    })
-    const task = db.createTask({ spec: 'settings-driven task', runId })
+  async function startWorker(overrides: Record<string, unknown> = {}) {
+    const task = db.createTask({ spec: 'requested-mode task', runId })
     const method = ORCHESTRATION_METHODS.find(
       (candidate) => candidate.name === 'orchestration.workerStart'
     )!
@@ -151,12 +137,12 @@ describe('worker-start honours the settings default', () => {
     )
   }
 
-  it('starts a structured chat worker when structured native chat is the default', async () => {
-    const result = await startWorker(STRUCTURED_DEFAULT)
+  it('starts a structured chat worker when a chat is asked for', async () => {
+    const result = await startWorker(CHAT)
 
     expect(result).toMatchObject({
       state: 'ready',
-      mode: { mode: 'structured', preferred: 'structured', reason: 'user_default' }
+      mode: { mode: 'structured', preferred: 'structured', reason: 'requested' }
     })
     expect(createStructuredWorkerSessionForWorktree).toHaveBeenCalledTimes(1)
     expect(createExistingWorktreeWorkerTerminal).not.toHaveBeenCalled()
@@ -171,8 +157,15 @@ describe('worker-start honours the settings default', () => {
     expect(runtime.sendTerminalAgentPrompt).not.toHaveBeenCalled()
   })
 
-  it('starts a terminal agent worker when it is not', async () => {
-    const result = await startWorker({ experimentalNativeChat: false })
+  it('starts a chat worker from the engine-plus-surface form too', async () => {
+    const result = await startWorker({ agent: 'claude', surface: 'chat' })
+
+    expect(result).toMatchObject({ state: 'ready', mode: { mode: 'structured' } })
+    expect(createStructuredWorkerSessionForWorktree).toHaveBeenCalledTimes(1)
+  })
+
+  it('starts a terminal agent worker when no chat is asked for', async () => {
+    const result = await startWorker()
 
     expect(result).toMatchObject({
       state: 'ready',
@@ -187,36 +180,119 @@ describe('worker-start honours the settings default', () => {
     expect(sendStructuredWorkerPreamble).not.toHaveBeenCalled()
   })
 
-  it('starts a terminal worker rather than failing when the host refuses a structured session', async () => {
+  it('refuses a chat worker the host cannot create, starting no terminal worker', async () => {
     vi.mocked(runtime.getStructuredAgentSessionCreateSupport).mockResolvedValue({
       supported: false,
       reason: 'wsl'
     })
 
-    const result = await startWorker(STRUCTURED_DEFAULT)
-
-    expect(result).toMatchObject({
-      state: 'ready',
-      mode: { mode: 'terminal', preferred: 'structured', reason: 'wsl_execution_runtime' }
+    await expect(startWorker(CHAT)).rejects.toMatchObject({
+      code: 'agent_launch_surface_unavailable',
+      message: "Chat can't start here: this workspace runs under WSL."
     })
-    expect(createExistingWorktreeWorkerTerminal).toHaveBeenCalledTimes(1)
+    expect(createExistingWorktreeWorkerTerminal).not.toHaveBeenCalled()
   })
 
-  it('still starts a worker when the runtime has no settings to read', async () => {
-    const result = await startWorker(null)
+  it('starts a terminal worker without reading any setting', async () => {
+    vi.spyOn(runtime, 'requireStore').mockImplementation(() => {
+      throw new Error('runtime_unavailable')
+    })
+
+    const result = await startWorker()
 
     expect(result).toMatchObject({ state: 'ready', mode: { mode: 'terminal' } })
     expect(createExistingWorktreeWorkerTerminal).toHaveBeenCalledTimes(1)
   })
 
+  it('resolves a chat with no engine from the host settings', async () => {
+    const settings = {
+      newChatEngine: { agent: 'codex' },
+      agentCmdOverrides: {},
+      agentDefaultArgs: {},
+      agentDefaultEnv: {}
+    }
+    vi.spyOn(runtime, 'requireStore').mockImplementation(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: engine resolution reaches only the private store getSettings reader.
+      () => ({ getSettings: () => settings }) as never
+    )
+
+    const result = await startWorker({ agent: 'chat' })
+
+    expect(result).toMatchObject({ state: 'ready', mode: { mode: 'structured' } })
+    expect(createStructuredWorkerSessionForWorktree).toHaveBeenCalledWith(
+      expect.objectContaining({ agent: 'codex' })
+    )
+  })
+
+  describe('an engine-less chat worker and the model saved beside New chats start on', () => {
+    function saveNewChatEngine(newChatEngine: { agent: string; model?: string }): void {
+      const settings = {
+        newChatEngine,
+        agentCmdOverrides: {},
+        agentDefaultArgs: {},
+        agentDefaultEnv: {}
+      }
+      vi.spyOn(runtime, 'requireStore').mockImplementation(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: engine resolution reaches only the private store getSettings reader.
+        () => ({ getSettings: () => settings }) as never
+      )
+    }
+
+    it('seeds the saved model into the worker', async () => {
+      saveNewChatEngine({ agent: 'codex', model: 'gpt-5.6-sol' })
+
+      await startWorker({ agent: 'chat' })
+
+      expect(createStructuredWorkerSessionForWorktree).toHaveBeenCalledWith(
+        expect.objectContaining({
+          agent: 'codex',
+          launchPreferences: { model: 'gpt-5.6-sol' }
+        })
+      )
+    })
+
+    it('lets an explicit --model win over the saved one', async () => {
+      saveNewChatEngine({ agent: 'codex', model: 'gpt-5.6-sol' })
+
+      await startWorker({ agent: 'chat', model: 'gpt-5.5' })
+
+      expect(createStructuredWorkerSessionForWorktree).toHaveBeenCalledWith(
+        expect.objectContaining({ agent: 'codex', launchPreferences: { model: 'gpt-5.5' } })
+      )
+    })
+
+    it('seeds no model into a worker whose engine --engine names', async () => {
+      saveNewChatEngine({ agent: 'codex', model: 'gpt-5.6-sol' })
+
+      await startWorker({ agent: 'chat', engine: 'claude' })
+
+      expect(createStructuredWorkerSessionForWorktree).toHaveBeenCalledWith(
+        expect.objectContaining({ agent: 'claude' })
+      )
+      expect(createStructuredWorkerSessionForWorktree.mock.calls[0]?.[0]).not.toHaveProperty(
+        'launchPreferences.model'
+      )
+    })
+
+    it('seeds no model when the saved engine cannot run', async () => {
+      saveNewChatEngine({ agent: 'grok-unknown', model: 'x' })
+
+      await startWorker({ agent: 'chat' })
+
+      expect(createStructuredWorkerSessionForWorktree.mock.calls[0]?.[0]).not.toHaveProperty(
+        'launchPreferences.model'
+      )
+    })
+  })
+
   it('seeds --model and --effort into the structured session instead of downgrading', async () => {
     // These two used to force a PTY worker, which is half of why orchestration never produced a
     // structured chat: choosing a model is the ordinary way to dispatch one.
-    const result = await startWorker(STRUCTURED_DEFAULT, { model: 'opus', effort: 'high' })
+    const result = await startWorker({ ...CHAT, model: 'opus', effort: 'high' })
 
     expect(result).toMatchObject({
       state: 'ready',
-      mode: { mode: 'structured', preferred: 'structured', reason: 'user_default' }
+      mode: { mode: 'structured', preferred: 'structured', reason: 'requested' }
     })
     expect(createExistingWorktreeWorkerTerminal).not.toHaveBeenCalled()
     expect(createStructuredWorkerSessionForWorktree).toHaveBeenCalledWith(
@@ -229,14 +305,11 @@ describe('worker-start honours the settings default', () => {
     // dispatch could only ever end up a PTY terminal worker.
     const created = mockWorktreeCreation()
 
-    const result = await startWorker(STRUCTURED_DEFAULT, {
-      worktree: 'new-child',
-      name: 'worker-child'
-    })
+    const result = await startWorker({ ...CHAT, worktree: 'new-child', name: 'worker-child' })
 
     expect(result).toMatchObject({
       state: 'ready',
-      mode: { mode: 'structured', preferred: 'structured', reason: 'user_default' }
+      mode: { mode: 'structured', preferred: 'structured', reason: 'requested' }
     })
     expect(created).toHaveBeenCalledWith(
       expect.not.objectContaining({ startupAgent: expect.anything() })
@@ -247,50 +320,48 @@ describe('worker-start honours the settings default', () => {
     expect(createExistingWorktreeWorkerTerminal).not.toHaveBeenCalled()
   })
 
-  it('still creates the new worktree agent-first when the default is a terminal worker', async () => {
+  it('still creates the new worktree agent-first when no chat is asked for', async () => {
     const created = mockWorktreeCreation()
 
-    const result = await startWorker(
-      { ...STRUCTURED_DEFAULT, experimentalNativeChat: false },
-      { worktree: 'new-child', name: 'worker-child' }
-    )
+    const result = await startWorker({ worktree: 'new-child', name: 'worker-child' })
 
     expect(result).toMatchObject({ state: 'ready', mode: { mode: 'terminal' } })
     expect(created).toHaveBeenCalledWith(expect.objectContaining({ startupAgent: 'claude' }))
     expect(createStructuredWorkerSessionForWorktree).not.toHaveBeenCalled()
   })
 
-  it('falls back to a terminal agent in the worktree it just created when the host refuses', async () => {
+  it('fails a chat worker in the worktree it just created when the host refuses, naming why', async () => {
     // The host can only answer for a workspace that exists, so a created worktree settles its mode
-    // after creation — and a refusal must not fail a routine dispatch.
+    // after creation; the refusal fails the start instead of starting a terminal.
     mockWorktreeCreation()
     vi.mocked(runtime.getStructuredAgentSessionCreateSupport).mockResolvedValue({
       supported: false,
       reason: 'wsl'
     })
 
-    const result = await startWorker(STRUCTURED_DEFAULT, {
-      worktree: 'new-child',
-      name: 'worker-child'
-    })
+    const result = await startWorker({ ...CHAT, worktree: 'new-child', name: 'worker-child' })
 
     expect(result).toMatchObject({
-      state: 'ready',
-      mode: { mode: 'terminal', preferred: 'structured', reason: 'wsl_execution_runtime' }
+      state: 'failed',
+      lastError: "Chat can't start here: this workspace runs under WSL."
     })
-    expect(createExistingWorktreeWorkerTerminal).toHaveBeenCalledTimes(1)
+    expect(createExistingWorktreeWorkerTerminal).not.toHaveBeenCalled()
     expect(createStructuredWorkerSessionForWorktree).not.toHaveBeenCalled()
   })
 
-  it('tells a remote dispatch why its structured default did not apply', async () => {
-    const result = await startWorker(STRUCTURED_DEFAULT, {
-      on: 'server-1',
-      worktree: 'repo::remote'
-    })
+  it('refuses a chat worker for a remote dispatch, which can only be a terminal agent', async () => {
+    await expect(
+      startWorker({ ...CHAT, on: 'server-1', worktree: 'repo::remote' })
+    ).rejects.toThrow("Chat can't start here: this worker runs on a remote execution host.")
+    expect(createStructuredWorkerSessionForWorktree).not.toHaveBeenCalled()
+  })
+
+  it('starts a remote dispatch that asks for no chat as the terminal agent it is', async () => {
+    const result = await startWorker({ on: 'server-1', worktree: 'repo::remote' })
 
     expect(result).toMatchObject({
       state: 'ready',
-      mode: { mode: 'terminal', preferred: 'structured', reason: 'remote_execution_host' }
+      mode: { mode: 'terminal', preferred: 'terminal', reason: 'user_default' }
     })
     expect(createStructuredWorkerSessionForWorktree).not.toHaveBeenCalled()
   })

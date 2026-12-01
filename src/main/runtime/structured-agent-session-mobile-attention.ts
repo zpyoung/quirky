@@ -79,6 +79,13 @@ function readLabels(
   }
 }
 
+function pickTitleAndBody(options: { title: string; body: string }): {
+  title: string
+  body: string
+} {
+  return { title: options.title, body: options.body }
+}
+
 export function createStructuredAttentionMobileDelivery(
   deps: StructuredAttentionMobileDeliveryDeps
 ): StructuredAttentionMobileDelivery {
@@ -107,10 +114,20 @@ export function createStructuredAttentionMobileDelivery(
           ? { agentLastAssistantMessage: summary.lastAssistantMessage }
           : {})
       }
-      const { title, body } = buildNotificationOptions(
-        request,
-        getRuntimeDesktopSurface().translateNotification
-      )
+      const translate = getRuntimeDesktopSurface().translateNotification
+      const { title, body } = buildNotificationOptions(request, translate)
+      const chatProviderVariant = summary
+        ? pickTitleAndBody(
+            buildNotificationOptions(
+              {
+                ...request,
+                chatProvider: true,
+                ...(summary.model ? { model: summary.model } : {})
+              },
+              translate
+            )
+          )
+        : undefined
       // The same eligibility the desktop's own fan-out applies: these preferences gate the phone too.
       const desktopAllowed = settings.enabled && settings.agentTaskComplete
       deps.dispatch({
@@ -120,6 +137,7 @@ export function createStructuredAttentionMobileDelivery(
         ...(!desktopAllowed ? { desktopAllowed: false } : {}),
         title,
         body,
+        ...(chatProviderVariant ? { chatProviderVariant } : {}),
         worktreeId: scope.workspaceId,
         notificationId: attentionKey,
         attentionKey,

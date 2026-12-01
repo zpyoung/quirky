@@ -17,15 +17,13 @@ import { useMobileTerminalCreateRouteOwner } from './use-mobile-terminal-create-
 import { launchMobileSessionQuickCommand } from './mobile-session-quick-command-launch'
 import type { TerminalQuickCommand } from '../../../src/shared/terminal-quick-command-types'
 import { requestMobileSessionTerminalCreate } from './mobile-session-terminal-create-request'
-import { isAgentSessionHandleProvider } from '../../../src/shared/agent-session-provider-handle'
-import { createMobileStructuredAgentSession } from './mobile-structured-agent-session-launch'
-import { launchesThroughHost, launchNewTabAgentThroughHost } from './new-tab-agent-host-launch'
 import {
-  launchedSelection,
-  withLaunchReply,
-  withoutUnansweredLaunch,
-  withoutPendingHandle
-} from './pending-session-selection'
+  launchesThroughHost,
+  launchNewTabAgentThroughHost,
+  type NewTabChatLaunch
+} from './new-tab-agent-host-launch'
+import { AGENT_LAUNCH_UPDATE_REQUIRED_MESSAGE } from './mobile-existing-agent-launch'
+import { withoutUnansweredLaunch, withoutPendingHandle } from './pending-session-selection'
 import { releaseTerminalCreateLock } from './terminal-create-lock'
 import { placeCreatedSessionTab } from '../../../src/shared/session-tab-placement'
 import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '../../../src/shared/protocol-version'
@@ -57,18 +55,27 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
   } = scope
   const captureCreateOwner = useMobileTerminalCreateRouteOwner(scope)
 
-  type CreateOutcome = 'created' | 'accepted' | 'busy' | 'unavailable' | 'reported-failure'
+  type CreateOutcome =
+    | 'created'
+    | 'accepted'
+    | 'busy'
+    | 'unavailable'
+    | 'reported-failure'
+    | 'unknown'
   async function handleCreateTerminal(
     agent?: MobileNewTabAgentOption['agent'],
     options?: MobileQuickCommandLaunch['options'] & {
       onPromptSent?: () => void
       errorToast?: string
       sourceChatFork?: { sessionId: string; agent: string }
+      /** Starts a chat on `agent` with the composed message, instead of a terminal agent. */
+      chat?: NewTabChatLaunch
     }
   ): Promise<CreateOutcome | undefined> {
     const sourceFork = options?.sourceChatFork
+    const chatLaunch = options?.chat
     const sourceOutcome = (value: CreateOutcome): CreateOutcome | undefined =>
-      sourceFork ? value : undefined
+      sourceFork || chatLaunch ? value : undefined
     const agentName = sourceFork ? formatAgentTypeLabel(sourceFork.agent) : ''
     const { isRouteCurrent, isCurrent } = captureCreateOwner(sourceFork?.sessionId)
     const reportFork = (message: string): void => {
@@ -99,10 +106,13 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
 
     setCreating(true)
     setCreateError('')
+    let launchFailureReported = false
+    let launchOutcomeUnknown = false
 
     // Why: the host names the real cause (pty exhaustion, disabled agent, unresolved worktree);
     // collapsing every failure to 'Failed to create terminal' left the phone undiagnosable.
     function reportCreateFailure(hostReason: string): void {
+      launchFailureReported = true
       if (!isCurrent()) {
         return
       }
@@ -114,10 +124,8 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
     }
 
     try {
-      if (
-        agent &&
-        launchesThroughHost(options) &&
-        (await launchNewTabAgentThroughHost({
+      if (agent && launchesThroughHost(options)) {
+        const launchedThroughHost = await launchNewTabAgentThroughHost({
           client,
           hostCapabilities,
           worktreeId,
@@ -130,37 +138,27 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
           getSessionTabs: () => scope.sessionTabsRef.current,
           showToast,
           reportCreateFailure,
-          setCreateError
-        }))
-      ) {
-        return sourceOutcome('accepted')
-      }
-      // COMPAT(agent.launch.v2): hosts before v1.4.206 keep the paths below; remove once none remain.
-      // Bare structured-provider launches follow host createSupport; prompted launches keep their startup semantics.
-      if (isAgentSessionHandleProvider(agent) && options === undefined) {
-        // Armed before asking with nothing to match yet, so a tab picked meanwhile still wins.
-        pendingSelectionRef.current = launchedSelection(clientMutationId, {}, null)
-        const structured = await createMobileStructuredAgentSession(client, worktreeId, agent)
-        if (structured.kind === 'created') {
-          // Found by session in the next snapshot, never by a predicted tab id; the current tab stays
-          // live until then, as on the launch path above.
-          const reply = { sessionId: structured.sessionId }
-          pendingSelectionRef.current = withLaunchReply(
-            pendingSelectionRef.current,
-            clientMutationId,
-            reply
-          )
-          void fetchSessionTabs()
-          return sourceOutcome('accepted')
-        }
-        if (structured.kind === 'unknown') {
-          // Never create a legacy sibling when the host may already have committed.
-          setCreateError(structured.message)
-          triggerError()
-          showToast(structured.message, 1800)
-          return sourceOutcome('reported-failure')
+          setCreateError: (message) => {
+            launchFailureReported = true
+            setCreateError(message)
+          },
+          onOutcomeUnknown: () => {
+            launchOutcomeUnknown = true
+          }
+        })
+        if (launchedThroughHost) {
+          if (launchOutcomeUnknown) {
+            return sourceOutcome('unknown')
+          }
+          return sourceOutcome(launchFailureReported ? 'reported-failure' : 'accepted')
         }
       }
+      if (chatLaunch) {
+        // A chat never falls back to a terminal: a host that can't take the launch says so.
+        reportCreateFailure(AGENT_LAUNCH_UPDATE_REQUIRED_MESSAGE)
+        return 'unavailable'
+      }
+      // COMPAT(agent.launch.v2): hosts before v1.4.206 keep the path below; remove once none remain.
       const afterTabId = activeSessionTabId ?? undefined
       const hostSupportsGroupedPlacement =
         hostCapabilities?.includes(SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY) === true

@@ -49,9 +49,7 @@ beforeEach(() => {
   _resetNativeChatRestartOffer()
   consumeNativeChatResumeOnRestartDialogRequest()
   useAppStore.setState(useAppStore.getInitialState(), true)
-  useAppStore.setState({
-    settings: { ...getDefaultSettings(''), experimentalNativeChat: true }
-  })
+  useAppStore.setState({ settings: getDefaultSettings('') })
   container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)

@@ -2,10 +2,9 @@ import { OrchestrationError } from '../../../../orchestration/orchestration-erro
 import { defineMethod } from '../../../core'
 import { startFederatedWorker } from '../federation/federated-worker-start'
 import { startLocalWorker } from './local-worker-start'
-import {
-  decideWorkerStartMode,
-  readWorkerStartModeSettings
-} from '../../orchestration-worker-start-mode'
+import { decideWorkerStartMode } from '../../orchestration-worker-start-mode'
+import { resolveHostChatStart } from '../../agent-launch-chat-engine'
+import { isChatProviderAgent } from '../../../../../../shared/chat-provider'
 import { resolveOrchestrationCaller } from '../runs/run-scope'
 import { WorkerStartParams } from '../../../../../../shared/rpc-contract/orchestration-worker-start-params'
 import {
@@ -16,15 +15,28 @@ import { assertWorkerStartTaskSpecWithinPromptBudget } from './worker-start-prom
 import { QUIRKY_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/quirky-session-address'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as SESSION_CODES } from '../../../../../../shared/orchestration-session-caller-codes'
 
+/** Starts an engine-less chat worker on the engine and model New chats start on; an explicit model wins. */
+function resolveEngineLessChat<T extends { agent?: string; model?: string }>(
+  requested: T,
+  runtime: Parameters<typeof resolveHostChatStart>[0]
+): T {
+  if (!isChatProviderAgent(requested.agent)) {
+    return requested
+  }
+  const { engine, model } = resolveHostChatStart(runtime)
+  return { ...requested, agent: engine, ...(model && !requested.model ? { model } : {}) }
+}
+
 export const ORCHESTRATION_WORKER_START_METHODS = [
   defineMethod({
     name: 'orchestration.workerStart',
     permission: 'workspace',
     params: WorkerStartParams,
     handler: async (
-      params,
+      requested,
       { runtime, orchestrationMutation, orchestrationCompatibilityEvidence, orchestrationCaller }
     ) => {
+      const params = resolveEngineLessChat(requested, runtime)
       if (!isWorkerStartTimeoutWithinTimerLimit(params.timeoutMs)) {
         throw new OrchestrationError(
           'invalid_argument',
@@ -53,10 +65,7 @@ export const ORCHESTRATION_WORKER_START_METHODS = [
         )
       }
       await assertWorkerStartTaskSpecWithinPromptBudget(params.spec ?? existingTask!.spec)
-      const mode = decideWorkerStartMode({
-        params,
-        settings: readWorkerStartModeSettings(runtime)
-      })
+      const mode = decideWorkerStartMode({ params })
       if (params.on && params.terminal?.startsWith(QUIRKY_SESSION_ADDRESS_PREFIX)) {
         // Refused here, before any remote call: an Quirky session ID names a chat only on its own host.
         throw new OrchestrationError(
@@ -66,8 +75,7 @@ export const ORCHESTRATION_WORKER_START_METHODS = [
         )
       }
       if (params.on) {
-        // A remote worker is always a terminal agent; the mode receipt rides along so the
-        // coordinator still learns why its structured default did not apply.
+        // A remote worker is always a terminal agent; the mode receipt rides along.
         const receipt = await startFederatedWorker({
           params,
           runtime,

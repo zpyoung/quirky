@@ -13,6 +13,7 @@ import {
   AGENT_LAUNCH_TAB_CLOSED_CLIENT_CAPABILITY,
   AGENT_LAUNCH_UNSTARTED_TAB_CLIENT_CAPABILITY
 } from '../../../src/shared/agent-launch-runtime-capability'
+import { CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY } from '../../../src/shared/agent-session-runtime-capabilities'
 import { AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY } from '../../../src/shared/agent-session-optional-model-capability'
 import { ASK_SURFACE_CLIENT_CAPABILITY } from '../../../src/shared/fork-ask-question-tool/ask-question-capability'
 import { MOBILE_RUNTIME_CLIENT_CAPABILITIES } from './mobile-runtime-client-capabilities'
@@ -70,6 +71,11 @@ describe('mobile runtime client capabilities', () => {
         AGENT_LAUNCH_TAB_CLOSED_CLIENT_CAPABILITY
       ])
     )
+  })
+
+  it('reads chat rows as Chat, so the host sends the chat marker', () => {
+    // Why: without it the host strips `chatProvider` and the phone shows a Chat as its engine.
+    expect(MOBILE_RUNTIME_CLIENT_CAPABILITIES).toContain(CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY)
   })
 
   it('stays inside the bounds the host parses, which fail closed to no capabilities at all', () => {

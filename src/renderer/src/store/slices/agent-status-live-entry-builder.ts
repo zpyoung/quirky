@@ -226,6 +226,7 @@ export function buildAgentStatusLiveEntry(
     ...(turnStartedAt !== undefined ? { turnStartedAt } : {}),
     ...turnEnd,
     agentType: identity.agentType,
+    ...(payload.chatProvider === true ? { chatProvider: true as const } : {}),
     model:
       payload.model ?? (existing?.agentType === identity.agentType ? existing.model : undefined),
     ...(payload.modelSwitchCommand ? { modelSwitchCommand: payload.modelSwitchCommand } : {}),

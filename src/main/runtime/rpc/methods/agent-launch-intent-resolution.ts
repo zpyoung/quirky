@@ -6,7 +6,11 @@
 import type { AgentLaunchIntent, AgentLaunchTarget } from '../../../../shared/agent-launch-intent'
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
 import { assertOpenCodeModelLaunchPreferencesAbsent } from '../../../opencode/opencode-model-startup-plan'
-import type { AgentLaunchParams } from '../../../../shared/rpc-contract/agent-launch-params'
+import type {
+  AgentLaunchParams,
+  AgentLaunchWireParams
+} from '../../../../shared/rpc-contract/agent-launch-params'
+import { resolveChatLaunchEngine } from './agent-launch-chat-engine'
 import type { EarlyAgentLaunchTab } from './agent-launch-tab-publication'
 
 /**
@@ -56,9 +60,6 @@ async function agentLaunchIntent(
     ...(paneKey ? { paneKey } : {}),
     ...(params.sessionId ? { sessionId: params.sessionId } : {}),
     ...(params.accountEnv ? { accountEnv: params.accountEnv } : {}),
-    ...(params.nativeChatDefault !== undefined
-      ? { nativeChatDefault: params.nativeChatDefault }
-      : {}),
     ...(params.surface ? { surface: params.surface } : {})
   }
 }
@@ -88,10 +89,11 @@ async function validateReusedTerminal(
  * failed in it as `failed` rather than `unknown`.
  */
 export async function resolveUnlaunchedIntent(
-  params: AgentLaunchParams,
+  wire: AgentLaunchWireParams,
   runtime: QuirkyRuntimeService,
   early: EarlyAgentLaunchTab | null
 ): Promise<AgentLaunchIntent> {
+  const params = resolveChatLaunchEngine(wire, runtime)
   if (params.reuseTerminal || params.target.kind === 'create-worktree') {
     assertOpenCodeModelLaunchPreferencesAbsent(params.agent, params.sessionOptions)
   }

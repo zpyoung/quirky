@@ -139,7 +139,7 @@ export function buildDefaultSettings(args: {
     terminalLinkActionPopoverEnabled: true,
     terminalLinkClickBehavior: 'actions',
     terminalUrlMiddleClickBehavior: 'open',
-    experimentalNativeChat: false,
+    defaultAgentOpensChat: false,
     experimentalTerminalDock: false,
     dockTerminalComposerByDefault: true,
     nativeChatResumeWorkOnRestart: false,

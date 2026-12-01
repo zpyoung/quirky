@@ -131,6 +131,9 @@ vi.mock('@/components/AgentStateDot', () => ({
 vi.mock('@/lib/agent-catalog', () => ({
   AgentIcon: function AgentIcon(props: Record<string, unknown>) {
     return { type: 'AgentIcon', props }
+  },
+  ChatProviderIcon: function ChatProviderIcon(props: Record<string, unknown>) {
+    return { type: 'ChatProviderIcon', props }
   }
 }))
 

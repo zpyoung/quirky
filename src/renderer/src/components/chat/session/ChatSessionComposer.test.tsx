@@ -10,11 +10,35 @@ import type { ChatSessionComposerProps } from './ChatSessionComposer'
 type MockState = {
   composer: { current: ComposerProps | null }
   hostAgent: { current: { capabilities: { planMode?: boolean } } | undefined }
+  draft: { current: boolean }
+  runnable: { current: string[] }
+  detected: { current: string[] | null }
+  switchEngine: ReturnType<typeof vi.fn>
 }
 
 const mocks = vi.hoisted((): MockState => ({
   composer: { current: null },
-  hostAgent: { current: undefined }
+  hostAgent: { current: undefined },
+  draft: { current: false },
+  runnable: { current: [] },
+  detected: { current: [] },
+  switchEngine: vi.fn()
+}))
+
+vi.mock('@/store', () => ({
+  useAppStore: (selector: (state: object) => unknown) => selector({})
+}))
+vi.mock('@/lib/runnable-chat-engines', () => ({
+  listRunnableChatEngines: () => mocks.runnable.current
+}))
+vi.mock('@/lib/agent-detection-target-inventory', () => ({
+  readDetectedAgentsForWorktree: () => mocks.detected.current
+}))
+vi.mock('@/lib/structured-agent-session-launch-registry', () => ({
+  useStructuredAgentSessionLaunchDraft: () => mocks.draft.current
+}))
+vi.mock('@/lib/structured-agent-session-draft-launch', () => ({
+  switchStructuredDraftEngine: mocks.switchEngine
 }))
 
 vi.mock('../composer/Composer', () => ({
@@ -96,6 +120,10 @@ function renderComposer(
 beforeEach(() => {
   mocks.composer.current = null
   mocks.hostAgent.current = undefined
+  mocks.draft.current = false
+  mocks.runnable.current = []
+  mocks.detected.current = []
+  mocks.switchEngine.mockReset()
 })
 afterEach(cleanup)
 
@@ -206,5 +234,91 @@ describe('ChatSessionComposer', () => {
     renderComposer(baseController(), { unavailableHint: 'Install Claude' })
 
     expect(mocks.composer.current?.disabled).toBe(true)
+  })
+})
+
+describe('ChatSessionComposer engine choice', () => {
+  it('shows a sent chat its engine, read-only', () => {
+    renderComposer(baseController())
+
+    expect(mocks.composer.current?.engineChoice).toMatchObject({
+      engines: [{ id: 'claude', label: 'claude' }],
+      current: 'claude',
+      locked: true
+    })
+    expect(mocks.composer.current?.disabled).toBe(false)
+  })
+
+  it('offers a draft the engines its host can run, and switches to the one picked', () => {
+    mocks.draft.current = true
+    mocks.runnable.current = ['claude', 'codex']
+    renderComposer(baseController())
+
+    const choice = mocks.composer.current?.engineChoice
+    expect(choice).toMatchObject({
+      engines: [
+        { id: 'claude', label: 'claude' },
+        { id: 'codex', label: 'codex' }
+      ],
+      current: 'claude',
+      locked: false
+    })
+    choice?.onPick('codex')
+    expect(mocks.switchEngine).toHaveBeenCalledWith({
+      worktreeId: 'wt-1',
+      sessionId: 'session-1',
+      engine: 'codex'
+    })
+  })
+
+  it('moves a draft off an engine the host cannot run, and cannot send meanwhile', async () => {
+    mocks.draft.current = true
+    mocks.runnable.current = ['codex']
+    const { sendThroughLaunch } = renderComposer(baseController())
+
+    expect(mocks.composer.current?.engineChoice?.current).toBeNull()
+    expect(mocks.composer.current?.disabled).toBe(true)
+    expect(await mocks.composer.current?.onSubmit('hello', [])).toBe(false)
+    expect(sendThroughLaunch).not.toHaveBeenCalled()
+    expect(mocks.switchEngine).toHaveBeenCalledOnce()
+    expect(mocks.switchEngine).toHaveBeenCalledWith({
+      worktreeId: 'wt-1',
+      sessionId: 'session-1',
+      engine: 'codex'
+    })
+  })
+
+  it('switches nothing for a draft whose engine the host still runs', () => {
+    mocks.draft.current = true
+    mocks.runnable.current = ['claude', 'codex']
+    renderComposer(baseController())
+
+    expect(mocks.switchEngine).not.toHaveBeenCalled()
+  })
+
+  it('disables the composer and says why when no engine is installed here', async () => {
+    mocks.draft.current = true
+    mocks.runnable.current = []
+    const { onError, sendThroughLaunch } = renderComposer(baseController())
+
+    expect(mocks.composer.current?.disabled).toBe(true)
+    expect(await mocks.composer.current?.onSubmit('hello', [])).toBe(false)
+    expect(onError).toHaveBeenCalledWith(
+      expect.stringContaining('No chat engine is installed here')
+    )
+    expect(sendThroughLaunch).not.toHaveBeenCalled()
+  })
+
+  it('waits for the host inventory rather than calling an unlisted host engine-less', () => {
+    mocks.draft.current = true
+    mocks.detected.current = null
+    mocks.runnable.current = []
+    renderComposer(baseController())
+
+    expect(mocks.composer.current?.disabled).toBe(false)
+    expect(mocks.composer.current?.engineChoice).toMatchObject({
+      engines: [{ id: 'claude', label: 'claude' }],
+      current: 'claude'
+    })
   })
 })

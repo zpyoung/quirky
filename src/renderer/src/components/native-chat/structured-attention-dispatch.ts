@@ -154,7 +154,13 @@ function dispatchStructuredAttention(
           notificationSourceId: notificationSourceForOwner(owner, state),
           terminalTitle: tab.label,
           isActiveWorktree: request.workspaceIsActive,
-          ...(row?.agentType ? { agentType: row.agentType } : {}),
+          ...(row?.agentType
+            ? {
+                agentType: row.agentType,
+                chatProvider: true as const,
+                ...(row.model ? { model: row.model } : {})
+              }
+            : {}),
           agentState: news.agentState,
           ...(news.outcome ? { agentTurnOutcome: news.outcome } : {}),
           ...(row?.prompt ? { agentPrompt: row.prompt } : {}),

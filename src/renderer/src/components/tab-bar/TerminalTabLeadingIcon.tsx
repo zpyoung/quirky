@@ -1,8 +1,9 @@
 import { AgentStateDot } from '@/components/AgentStateDot'
-import { AgentIcon } from '@/lib/agent-catalog'
+import { AgentIcon, ChatProviderIcon } from '@/lib/agent-catalog'
 import { cn } from '@/lib/utils'
 import type { TerminalTab } from '../../../../shared/terminal-tab-types'
 import type { TerminalAgent } from '../../../../shared/terminal-agent'
+import type { ChatIdentity } from '../../../../shared/chat-provider'
 import { FilledBellIcon } from '../sidebar/WorktreeCardHelpers'
 import { ShellIcon } from './shell-icons'
 import {
@@ -13,6 +14,8 @@ import { translate } from '@/i18n/i18n'
 
 type TerminalTabLeadingIconProps = {
   agent: TerminalAgent | null
+  /** Set for a chat tab: the Chat glyph with the engine as a badge replaces the agent's own icon. */
+  chat?: ChatIdentity
   activityStatus: TerminalTabActivityStatus
   shell: TerminalTab['shellOverride']
   showUnreadActivity: boolean
@@ -22,7 +25,8 @@ type TerminalTabLeadingIconProps = {
 }
 
 type TerminalTabAgentIdentityIconProps = {
-  agent: TerminalAgent
+  agent: TerminalAgent | null
+  chat?: ChatIdentity
   isActive: boolean
   className?: string
 }
@@ -30,16 +34,21 @@ type TerminalTabAgentIdentityIconProps = {
 /** Keep the provider glyph treatment identical across every terminal-tab state. */
 function TerminalTabAgentIdentityIcon({
   agent,
+  chat,
   isActive,
   className
 }: TerminalTabAgentIdentityIconProps): React.JSX.Element {
   return (
     <span
       className={cn('inline-flex', !isActive && 'opacity-70', className)}
-      data-agent-icon={agent}
+      data-agent-icon={chat ? chat.provider : agent}
       aria-hidden
     >
-      <AgentIcon agent={agent} size={12} />
+      {chat ? (
+        <ChatProviderIcon engine={chat.engine} size={12} />
+      ) : (
+        <AgentIcon agent={agent} size={12} />
+      )}
     </span>
   )
 }
@@ -47,6 +56,7 @@ function TerminalTabAgentIdentityIcon({
 /** Render a terminal tab's current state without hiding its agent or shell identity. */
 export function TerminalTabLeadingIcon({
   agent,
+  chat,
   activityStatus,
   shell,
   showUnreadActivity,
@@ -64,7 +74,9 @@ export function TerminalTabLeadingIcon({
         className="mr-1 inline-flex shrink-0 items-center gap-1"
       >
         <FilledBellIcon className="size-3 text-amber-500 drop-shadow-sm" />
-        {agent ? <TerminalTabAgentIdentityIcon agent={agent} isActive={isActive} /> : null}
+        {agent || chat ? (
+          <TerminalTabAgentIdentityIcon agent={agent} chat={chat} isActive={isActive} />
+        ) : null}
       </span>
     )
   }
@@ -83,14 +95,21 @@ export function TerminalTabLeadingIcon({
         <AgentStateDot state={dotState} size="md" title={null} progress={progress} />
         {/* Why: status and identity answer different questions. Keep the agent
             logo beside the state glyph so parallel tabs remain scannable. */}
-        {agent ? <TerminalTabAgentIdentityIcon agent={agent} isActive={isActive} /> : null}
+        {agent || chat ? (
+          <TerminalTabAgentIdentityIcon agent={agent} chat={chat} isActive={isActive} />
+        ) : null}
       </span>
     )
   }
 
-  if (agent) {
+  if (agent || chat) {
     return (
-      <TerminalTabAgentIdentityIcon agent={agent} isActive={isActive} className="mr-1 shrink-0" />
+      <TerminalTabAgentIdentityIcon
+        agent={agent}
+        chat={chat}
+        isActive={isActive}
+        className="mr-1 shrink-0"
+      />
     )
   }
 

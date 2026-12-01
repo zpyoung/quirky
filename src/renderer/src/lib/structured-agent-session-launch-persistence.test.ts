@@ -60,6 +60,54 @@ describe('structured agent launch persistence', () => {
     })
   })
 
+  // Nothing was sent for a draft, so a reload has no unknown outcome to reconcile.
+  it('keeps a draft pending across a renderer reload, and writes the draft flag only while unsent', () => {
+    localStorage.setItem(
+      'quirky:structuredAgentLaunches:v1',
+      JSON.stringify([
+        {
+          sessionId: 'codex_draft',
+          agent: 'codex',
+          lifecycle: 'pending',
+          draft: true,
+          clientOperationId: 'operation-1',
+          payloadFingerprint: 'fingerprint-1',
+          expectedRuntimeFence: null
+        }
+      ])
+    )
+
+    expect(readStructuredAgentLaunchRecord('codex_draft')).toMatchObject({
+      lifecycle: 'pending',
+      draft: true
+    })
+
+    const intent: StructuredAgentSessionLaunchIntent = {
+      sessionId: 'codex_draft',
+      worktreeId: 'workspace-1',
+      executionHostId: 'local',
+      target: { kind: 'local' },
+      agent: 'codex',
+      params: {
+        envelope: {
+          sessionId: 'codex_draft',
+          clientOperationId: 'operation-1',
+          expectedRuntimeFence: null,
+          payloadFingerprint: 'fingerprint-1'
+        },
+        worktree: 'id:workspace-1',
+        agent: 'codex'
+      }
+    }
+    expect(structuredAgentLaunchRecordFor(intent, 'pending')).not.toHaveProperty('draft')
+    expect(
+      structuredAgentLaunchRecordFor(
+        { ...intent, createGate: { promise: new Promise(() => {}), release() {}, cancel() {} } },
+        'pending'
+      )
+    ).toMatchObject({ draft: true })
+  })
+
   it("keeps a registered agent's launch across a reload and drops a record naming no agent", () => {
     localStorage.setItem(
       'quirky:structuredAgentLaunches:v1',

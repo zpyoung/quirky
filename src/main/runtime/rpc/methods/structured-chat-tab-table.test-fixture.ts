@@ -191,10 +191,6 @@ beforeEach(async () => {
   closeSession = vi.fn(async () => true)
   directory = await mkdtemp(join(tmpdir(), 'quirky-chat-tab-table-'))
   runtime = new QuirkyRuntimeService()
-  vi.spyOn(runtime, 'getClientSettings').mockReturnValue(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the structured-chat policy reads only this one setting on these paths.
-    { experimentalNativeChat: true } as ReturnType<QuirkyRuntimeService['getClientSettings']>
-  )
   dispatcher = new RpcDispatcher({
     runtime,
     methods: [...STRUCTURED_AGENT_SESSION_METHODS, ...SESSION_TAB_METHODS]

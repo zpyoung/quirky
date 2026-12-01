@@ -1,7 +1,7 @@
 /**
  * `worktree create --agent`: the worktree and its agent in one `agent.launch`, so the agent follows
- * `--surface`, else the user's Chat UI setting, like every other launch. A host older than
- * `agent.launch` gets the create's own startup terminal, which cannot take a model, effort or surface.
+ * `--agent chat` or `--surface` like every other launch. A host older than `agent.launch` gets the
+ * create's own startup terminal, which cannot take a model, effort, surface or chat.
  */
 
 import type { AgentLaunchResult } from '../../shared/agent-launch-intent'
@@ -9,6 +9,7 @@ import {
   AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY
 } from '../../shared/agent-launch-runtime-capability'
+import { CHAT_PROVIDER_ID } from '../../shared/chat-provider'
 import type { RuntimeWorktreeCreateResult, RuntimeWorktreeRecord } from '../../shared/runtime-types'
 import {
   callAgentLaunch,
@@ -16,6 +17,7 @@ import {
   hasLaunchModelFlags,
   getAgentLaunchCapabilities,
   type CliAgentLaunch,
+  CHAT_UNSUPPORTED_MESSAGE,
   SURFACE_UNSUPPORTED_MESSAGE
 } from '../agent-launch-request'
 import { formatWorktreeShow, printResult } from '../format'
@@ -59,6 +61,9 @@ export async function createWorktreeWithAgent(args: {
         'incompatible_runtime',
         'This Quirky host cannot start an agent on a chosen model or effort. Update Quirky on the execution host, or omit --model and --effort.'
       )
+    }
+    if (launch.agent === CHAT_PROVIDER_ID) {
+      throw new RuntimeClientError('incompatible_runtime', CHAT_UNSUPPORTED_MESSAGE)
     }
     if (launch.surface) {
       throw new RuntimeClientError('incompatible_runtime', SURFACE_UNSUPPORTED_MESSAGE)

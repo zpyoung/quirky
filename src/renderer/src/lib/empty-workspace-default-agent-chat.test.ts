@@ -9,17 +9,15 @@ import {
 } from './empty-workspace-default-agent-chat'
 
 const mocks = vi.hoisted(() => ({
-  launchAgentInNewTab: vi.fn(),
-  planAgentSessionLaunch: vi.fn(),
+  openChatTab: vi.fn(),
+  runnableEngines: vi.fn<() => string[]>(),
   detectionTargetKey: vi.fn<() => string | undefined>(),
   seedShell: vi.fn(() => true)
 }))
 
-vi.mock('@/lib/launch-agent-in-new-tab', () => ({
-  launchAgentInNewTab: mocks.launchAgentInNewTab
-}))
-vi.mock('@/lib/agent-session-launch-plan', () => ({
-  planAgentSessionLaunch: mocks.planAgentSessionLaunch
+vi.mock('@/lib/launch-chat-in-new-tab', () => ({ openChatTab: mocks.openChatTab }))
+vi.mock('@/lib/runnable-chat-engines', () => ({
+  listRunnableChatEngines: mocks.runnableEngines
 }))
 vi.mock('@/hooks/useAgentDetectionTarget', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -33,20 +31,29 @@ function seedSettings(settings: Partial<GlobalSettings>): void {
     detectedAgentIds: ['claude', 'codex'],
     settings: {
       ...getDefaultSettings('/tmp'),
-      experimentalNativeChat: true,
-      defaultTuiAgent: 'codex',
+      defaultAgentOpensChat: true,
+      newChatEngine: { agent: 'codex' },
       disabledTuiAgents: [],
       ...settings
     }
   })
 }
 
+function opened(tabId: string | null, settlement?: Promise<{ kind: string }>) {
+  return {
+    kind: 'opened',
+    tabId,
+    launch: {
+      surface: tabId ? { kind: 'local-chat', tabId } : { kind: 'host-published' },
+      ...(settlement ? { structuredSettlement: settlement } : {})
+    }
+  }
+}
+
 beforeEach(() => {
   mocks.detectionTargetKey.mockReturnValue('local')
-  mocks.planAgentSessionLaunch.mockReturnValue({ route: 'structured-native-chat' })
-  mocks.launchAgentInNewTab.mockReturnValue({
-    surface: { kind: 'host-published' }
-  })
+  mocks.runnableEngines.mockReturnValue(['claude', 'codex'])
+  mocks.openChatTab.mockReturnValue(opened(null))
 })
 
 afterEach(() => {
@@ -56,50 +63,80 @@ afterEach(() => {
 })
 
 describe('openDefaultAgentChatInEmptyWorkspace', () => {
-  it('launches the default agent as a chat', () => {
+  it('opens a chat on the engine New chats start on', () => {
     seedSettings({})
 
     // The chat's tab opens once its host admits it, so none is primary yet.
     expect(openDefaultAgentChatInEmptyWorkspace('wt-1', mocks.seedShell)).toEqual({
       primaryTabId: null
     })
-    expect(mocks.launchAgentInNewTab).toHaveBeenCalledWith(
-      expect.objectContaining({ agent: 'codex', worktreeId: 'wt-1', pendingActivationSpawn: true })
+    expect(mocks.openChatTab).toHaveBeenCalledWith(
+      expect.objectContaining({
+        worktreeId: 'wt-1',
+        launchSource: 'unknown',
+        pendingActivationSpawn: true
+      }),
+      { engine: 'codex' }
     )
   })
 
-  // The function's promise: no agent nobody asked for. A "no" seeds the shell it would have.
-  it("seeds a plain shell, not the agent's terminal, when the host declines the chat", () => {
+  it('makes the chat tab primary when it opened at once', () => {
     seedSettings({})
+    mocks.openChatTab.mockReturnValue(opened('chat-tab'))
+
+    expect(openDefaultAgentChatInEmptyWorkspace('wt-1', mocks.seedShell)).toEqual({
+      primaryTabId: 'chat-tab'
+    })
+  })
+
+  // The function's promise: no agent nobody asked for. A chat that fails to start gets the shell.
+  it('seeds a plain shell when the chat fails to start', async () => {
+    seedSettings({})
+    mocks.openChatTab.mockReturnValue(opened(null, Promise.resolve({ kind: 'failed' })))
 
     openDefaultAgentChatInEmptyWorkspace('wt-1', mocks.seedShell)
-    const onDeclined = mocks.launchAgentInNewTab.mock.calls[0]?.[0]?.onStructuredHostDeclined
+
+    await vi.waitFor(() => expect(mocks.seedShell).toHaveBeenCalledOnce())
+  })
+
+  it('seeds nothing when the chat starts', async () => {
+    seedSettings({})
+    mocks.openChatTab.mockReturnValue(opened(null, Promise.resolve({ kind: 'structured' })))
+
+    openDefaultAgentChatInEmptyWorkspace('wt-1', mocks.seedShell)
+    await Promise.resolve()
 
     expect(mocks.seedShell).not.toHaveBeenCalled()
-    expect(onDeclined()).toEqual({ opened: true })
-    expect(mocks.seedShell).toHaveBeenCalledOnce()
   })
 
-  it('does nothing unless new agent tabs open as chat', () => {
-    seedSettings({ experimentalNativeChat: false })
+  it('leaves the shell to the caller when the chat is refused', () => {
+    seedSettings({})
+    mocks.openChatTab.mockReturnValue({ kind: 'refused', reason: 'remote-execution-host' })
 
     expect(openDefaultAgentChatInEmptyWorkspace('wt-1', mocks.seedShell)).toBeNull()
-    expect(mocks.launchAgentInNewTab).not.toHaveBeenCalled()
   })
 
-  it('respects a Blank Terminal default agent', () => {
+  it('does nothing unless Chat is the default agent', () => {
+    seedSettings({ defaultAgentOpensChat: false })
+
+    expect(openDefaultAgentChatInEmptyWorkspace('wt-1', mocks.seedShell)).toBeNull()
+    expect(mocks.openChatTab).not.toHaveBeenCalled()
+  })
+
+  it('opens Chat even when the stored default agent is Blank Terminal', () => {
     seedSettings({ defaultTuiAgent: 'blank' })
 
-    expect(openDefaultAgentChatInEmptyWorkspace('wt-1', mocks.seedShell)).toBeNull()
-    expect(mocks.launchAgentInNewTab).not.toHaveBeenCalled()
+    expect(openDefaultAgentChatInEmptyWorkspace('wt-1', mocks.seedShell)).not.toBeNull()
+    expect(mocks.openChatTab).toHaveBeenCalledOnce()
   })
 
-  it('does not start an agent that could only open as a terminal here', () => {
+  it('opens a chat with no engine when none is installed, so its composer can say so', () => {
     seedSettings({})
-    mocks.planAgentSessionLaunch.mockReturnValue({ route: 'terminal-tui' })
+    mocks.runnableEngines.mockReturnValue([])
 
-    expect(openDefaultAgentChatInEmptyWorkspace('wt-1', mocks.seedShell)).toBeNull()
-    expect(mocks.launchAgentInNewTab).not.toHaveBeenCalled()
+    openDefaultAgentChatInEmptyWorkspace('wt-1', mocks.seedShell)
+
+    expect(mocks.openChatTab).toHaveBeenCalledWith(expect.anything(), { engine: null })
   })
 
   it('reads the agents detected on the workspace SSH host', () => {
@@ -107,11 +144,16 @@ describe('openDefaultAgentChatInEmptyWorkspace', () => {
     mocks.detectionTargetKey.mockReturnValue('ssh:conn-1')
     useAppStore.setState({ remoteDetectedAgentIds: { 'conn-1': ['claude'] } })
 
-    openDefaultAgentChatInEmptyWorkspace('wt-1', mocks.seedShell)
+    expect(openDefaultAgentChatInEmptyWorkspace('wt-1', mocks.seedShell)).not.toBeNull()
+  })
 
-    expect(mocks.launchAgentInNewTab).toHaveBeenCalledWith(
-      expect.objectContaining({ agent: 'claude' })
-    )
+  it('waits for the host list rather than opening a chat on a guess', () => {
+    seedSettings({})
+    mocks.detectionTargetKey.mockReturnValue('ssh:conn-1')
+    useAppStore.setState({ remoteDetectedAgentIds: {} })
+
+    expect(openDefaultAgentChatInEmptyWorkspace('wt-1', mocks.seedShell)).toBeNull()
+    expect(mocks.openChatTab).not.toHaveBeenCalled()
   })
 
   it('treats a workspace whose host is unresolved as unknown', () => {
@@ -120,12 +162,12 @@ describe('openDefaultAgentChatInEmptyWorkspace', () => {
 
     expect(emptyWorkspaceDefaultChatAwaitsDetection('wt-1')).toBe(false)
     expect(openDefaultAgentChatInEmptyWorkspace('wt-1', mocks.seedShell)).toBeNull()
-    expect(mocks.launchAgentInNewTab).not.toHaveBeenCalled()
+    expect(mocks.openChatTab).not.toHaveBeenCalled()
   })
 })
 
 describe('agent detection for the default chat', () => {
-  it('waits only while chat is the default and the host list has not loaded', () => {
+  it('waits only while Chat is the default agent and the host list has not loaded', () => {
     seedSettings({})
     mocks.detectionTargetKey.mockReturnValue('ssh:conn-1')
     useAppStore.setState({ remoteDetectedAgentIds: {} })
@@ -134,17 +176,8 @@ describe('agent detection for the default chat', () => {
     useAppStore.setState({ remoteDetectedAgentIds: { 'conn-1': [] } })
     expect(emptyWorkspaceDefaultChatAwaitsDetection('wt-1')).toBe(false)
 
-    seedSettings({ experimentalNativeChat: false })
+    seedSettings({ defaultAgentOpensChat: false })
     useAppStore.setState({ remoteDetectedAgentIds: {} })
-    expect(emptyWorkspaceDefaultChatAwaitsDetection('wt-1')).toBe(false)
-  })
-
-  // Why: Blank Terminal opens a shell whatever the host has, so waiting only delays that shell.
-  it('does not wait when the default agent is Blank Terminal', () => {
-    seedSettings({ defaultTuiAgent: 'blank' })
-    mocks.detectionTargetKey.mockReturnValue('ssh:conn-1')
-    useAppStore.setState({ remoteDetectedAgentIds: {} })
-
     expect(emptyWorkspaceDefaultChatAwaitsDetection('wt-1')).toBe(false)
   })
 

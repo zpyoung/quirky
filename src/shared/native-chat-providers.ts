@@ -1,5 +1,5 @@
 /**
- * Unchosen agents route to chat when Chat UI is on; only explicit choices are saved.
+ * These choices decide which engines Chat's picker offers; they never change what an agent row opens.
  * Settings displays unchosen non-built-ins from this computer's native installation inventory.
  */
 

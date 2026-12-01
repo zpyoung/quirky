@@ -68,8 +68,8 @@ test.describe('structured chat tabs', () => {
     // An absolute Command setting is used as-is or refuses the start; it never falls back.
     await page.evaluate(async (command) => {
       await window.__store?.getState().updateSettings({
-        experimentalNativeChat: true,
         defaultTuiAgent: 'claude',
+        newChatEngine: { agent: 'claude' },
         agentCmdOverrides: { claude: command }
       })
     }, buildFakeAgentCommandOverride(claudeStub.command))
@@ -99,12 +99,9 @@ test.describe('structured chat tabs', () => {
 
     // A chat the window opens from the New tab menu.
     await page.getByRole('button', { name: 'New tab' }).click({ force: true })
-    const claudeOption = page.getByRole('menuitem', {
-      name: 'Start a chat with Claude',
-      exact: true
-    })
-    await expect(claudeOption).toBeVisible({ timeout: 15_000 })
-    await claudeOption.click({ force: true })
+    const chatOption = page.getByTitle('Start a new chat', { exact: true })
+    await expect(chatOption).toBeVisible({ timeout: 15_000 })
+    await chatOption.click({ force: true })
     let opened: ChatTab | undefined
     await expect
       .poll(

@@ -5,6 +5,7 @@ import {
   type NativeChatUpgradeTipAudience
 } from '../../../shared/native-chat-upgrade-tip-audience'
 import { savedChatUiWithTerminalDefaultView } from '../applying-settings/terminal-settings-migrations'
+import { STRUCTURED_AGENT_IDS } from '../../runtime/structured-agent-ids'
 
 import type { StoreRuntimeState } from './store-runtime-state'
 
@@ -27,6 +28,47 @@ export class LoadedCohortMigrationOperations {
         // Existing installs pin old chords via a keybindings.json seed; fresh installs use the new registry defaults.
         tabSwitchKeybindingSeed: fileExistedOnLoad ? 'pending' : 'done'
       }
+    }
+  }
+
+  /**
+   * Carries a profile that had Chat UI on into a chat-first default, once. Reads the raw saved
+   * profile because the retired key is stripped from the loaded settings.
+   */
+  migrateChatProviderDefaults(state: PersistedState, savedProfile: unknown): PersistedState {
+    const savedSettings =
+      isRecord(savedProfile) && isRecord(savedProfile.settings) ? savedProfile.settings : undefined
+    const kept = isRecord(savedProfile)
+      ? parseChatProviderUpgradeNotice(savedProfile.chatProviderUpgradeNotice)
+      : undefined
+    if (kept) {
+      return { ...state, chatProviderUpgradeNotice: kept }
+    }
+    if (savedSettings?.experimentalNativeChat !== true) {
+      return state
+    }
+    this.runtime.loadNeedsSave = true
+    const savedDefault = savedSettings.defaultTuiAgent
+    const defaultAgent = typeof savedDefault === 'string' ? savedDefault : null
+    const providers = state.settings.nativeChatProviders
+    const defaultOpensChat =
+      !savedChatUiWithTerminalDefaultView(savedSettings) &&
+      (savedDefault === undefined ||
+        savedDefault === null ||
+        (defaultAgent !== null &&
+          STRUCTURED_AGENT_IDS.includes(defaultAgent) &&
+          !providersSwitchedOff(providers, defaultAgent)))
+    if (!defaultOpensChat) {
+      return { ...state, chatProviderUpgradeNotice: 'default-unchanged' }
+    }
+    return {
+      ...state,
+      settings: {
+        ...state.settings,
+        defaultAgentOpensChat: true,
+        ...(defaultAgent ? { newChatEngine: { agent: defaultAgent } } : {})
+      },
+      chatProviderUpgradeNotice: 'default-became-chat'
     }
   }
 
@@ -68,6 +110,21 @@ export class LoadedCohortMigrationOperations {
       basis: chatUi === false ? 'chat-ui-off' : 'chat-ui-unset'
     }
   }
+}
+
+function parseChatProviderUpgradeNotice(
+  value: unknown
+): PersistedState['chatProviderUpgradeNotice'] {
+  return value === 'default-became-chat' || value === 'default-unchanged' || value === 'shown'
+    ? value
+    : undefined
+}
+
+function providersSwitchedOff(
+  providers: Record<string, boolean | undefined> | undefined,
+  agent: string
+): boolean {
+  return providers?.[agent] === false
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -1,4 +1,9 @@
+import {
+  AGENT_SESSION_AGENTS_METHOD,
+  decodeAgentSessionAgentsResult
+} from '../../../src/shared/agent-session-registered-agents'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
+import type { RpcCompatibleReader } from '../transport/rpc-operation-contract'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import {
   detectedAgentsSchema,
@@ -97,6 +102,32 @@ export const preflightDetectRemoteAgentsRead = bindDeferredRpcOperation(
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('detected-agents', detectedAgentsSchema)
+  })
+)
+
+const registeredAgentIdsReader: RpcCompatibleReader<
+  unknown,
+  'registered-agent-ids',
+  string[] | null
+> = (raw) => ({
+  compatible: true,
+  variant: 'registered-agent-ids',
+  value: decodeAgentSessionAgentsResult(raw)?.map((row) => row.agent) ?? null,
+  salvage: { droppedPaths: [], droppedCount: 0 }
+})
+
+/**
+ * The structured agents a host registered, which are the engines a chat can run on there. A refused
+ * or unreadable reply is "not learned", and the New tab list falls back to the engines every build
+ * ships rather than naming none.
+ */
+export const registeredAgentIdsRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'agent-session.registered-agent-ids',
+    method: AGENT_SESSION_AGENTS_METHOD,
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: registeredAgentIdsReader
   })
 )
 

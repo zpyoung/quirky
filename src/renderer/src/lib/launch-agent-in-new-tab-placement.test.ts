@@ -18,7 +18,6 @@ type PlacementSettings = {
   agentDefaultArgs: Record<string, string>
   agentDefaultEnv: Record<string, Record<string, string>>
   activeRuntimeEnvironmentId: string | null
-  experimentalNativeChat?: boolean
   nativeChatSessionOptions?: Record<
     string,
     { model?: string; valuesByModel?: Record<string, Record<string, string>> }
@@ -103,9 +102,8 @@ describe('launchAgentInNewTab terminal tab activation', () => {
     }
   )
 
-  it('scopes a floating terminal fallback to the floating workspace with Chat UI on', async () => {
+  it('scopes a floating terminal fallback to the floating workspace with chat model preferences saved', async () => {
     store.settings = placementSettings({
-      experimentalNativeChat: true,
       nativeChatSessionOptions: {
         codex: {
           model: 'gpt-5.2-codex',

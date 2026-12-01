@@ -181,6 +181,35 @@ export function getStructuredAgentSessionLaunchResumes(sessionId: string): boole
   return resumeFrom !== undefined
 }
 
+/** A draft chat: opened, but nothing is created until its first send. */
+export function isStructuredAgentSessionLaunchDraft(sessionId: string): boolean {
+  const state = getStructuredLaunchStateBySessionId(sessionId)
+  return state
+    ? state.intent.createGate !== undefined
+    : getPersistedStructuredAgentLaunchRecord(sessionId)?.draft === true
+}
+
+export function useStructuredAgentSessionLaunchDraft(sessionId: string): boolean {
+  return useSyncExternalStore(
+    subscribeStructuredAgentLaunchStatus,
+    () => isStructuredAgentSessionLaunchDraft(sessionId),
+    () => false
+  )
+}
+
+/** Lets a draft chat's create proceed. False when no gate is pending: not a draft, or already sent. */
+export function releaseStructuredLaunchCreateGate(sessionId: string): boolean {
+  const state = getStructuredLaunchStateBySessionId(sessionId)
+  const gate = state?.intent.createGate
+  if (!state || !gate) {
+    return false
+  }
+  delete state.intent.createGate
+  gate.release()
+  notifyStructuredLaunchListeners()
+  return true
+}
+
 export function getStructuredAgentSessionLaunchFailure(
   worktreeId: string,
   sessionId: string
@@ -252,6 +281,7 @@ function markStructuredAgentSessionLaunchCancelledInternal(
       )
     }
     state.cancelled = true
+    state.intent.createGate?.cancel()
     state.callers.outcome = 'cancelled'
     // The tombstone is the durable authority; drop the in-memory launch so bulk closes cannot
     // retain a dead promise for the lifetime of the renderer.

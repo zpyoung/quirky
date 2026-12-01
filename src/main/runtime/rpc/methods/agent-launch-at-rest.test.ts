@@ -61,6 +61,7 @@ function launch(caller: Partial<RpcContext>, prompt?: string) {
   }
   const params = AGENT_LAUNCH.params.parse({
     agent: 'codex',
+    surface: 'chat',
     target: { kind: 'existing', worktree: 'id:wt-7' },
     sessionId: SESSION,
     ...(prompt ? { prompt: { text: prompt, delivery: 'submit' } } : {})

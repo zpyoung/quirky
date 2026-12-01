@@ -3,6 +3,7 @@ import { useSortable } from '@dnd-kit/sortable'
 import { X, Minimize2, Pin } from 'lucide-react'
 import { stripLeadingAgentTitleDecoration } from '../../../../shared/agent-title-decoration'
 import { getAgentLabel } from '@/lib/agent-catalog'
+import { chatIdentityLabel, type ChatIdentity } from '../../../../shared/chat-provider'
 import { basename } from '@/lib/path'
 import { isImeCompositionKeyDown } from '@/lib/ime-composition-keyboard-event'
 import { Input } from '@/components/ui/input'
@@ -49,6 +50,8 @@ export type SortableTabProps = {
   tab: SortableTabModel
   /** The tab's agent, resolved by the caller from its own source of truth (pane signals or the chat's provider). */
   agent: TerminalAgent | null
+  /** Set only for a chat tab: it reads as Chat, with `agent` (the engine) shown as a badge. */
+  chat?: ChatIdentity
   unifiedTabId: string
   groupId: string
   tabCount: number
@@ -80,6 +83,7 @@ export type SortableTabProps = {
 export default function SortableTab({
   tab,
   agent: tabAgent,
+  chat,
   unifiedTabId,
   groupId,
   tabCount,
@@ -239,6 +243,7 @@ export default function SortableTab({
       <AgentTouchMarker tabIds={[unifiedTabId, tab.id]} />
       <TerminalTabLeadingIcon
         agent={tabAgent}
+        chat={chat}
         activityStatus={activityStatus}
         shell={shellForIcon}
         showUnreadActivity={showUnreadActivity}
@@ -373,15 +378,18 @@ export default function SortableTab({
           <TabHoverCard
             title={displayTitle}
             programName={
-              tabAgent
-                ? getAgentLabel(tabAgent)
-                : shellForIcon
-                  ? basename(shellForIcon)
-                  : translate('tabHoverCard.terminal', 'Terminal')
+              chat
+                ? chatIdentityLabel(chat)
+                : tabAgent
+                  ? getAgentLabel(tabAgent)
+                  : shellForIcon
+                    ? basename(shellForIcon)
+                    : translate('tabHoverCard.terminal', 'Terminal')
             }
             icon={
               <TerminalTabLeadingIcon
                 agent={tabAgent}
+                chat={chat}
                 activityStatus={activityStatus}
                 shell={shellForIcon}
                 showUnreadActivity={false}

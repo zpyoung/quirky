@@ -1,3 +1,4 @@
+import { CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY } from '../../../../shared/agent-session-runtime-capabilities'
 import {
   AGENT_SESSION_BOUNDARY_RUNTIME_CAPABILITY,
   AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY,
@@ -53,16 +54,19 @@ export function projectSessionTabAgentStatus<TPayload extends SessionTabsPayload
   clientCapabilities: readonly RuntimeCapability[] | undefined
 ): TPayload {
   const structuredVisible = supportsStructuredAgentSessions({ clientKind, clientCapabilities })
-  let projected: TPayload
+  let projected: TPayload = projectChatProviderMarker(
+    payload,
+    clientCapabilities?.includes(CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY) === true
+  )
   if (clientKind === 'mobile') {
     // Why: deleting the row left the user hunting for a chat the desktop says exists; the row
     // survives with a title naming the fix. Nothing is removed, so no group/layout repair applies.
-    projected = projectUnsupportedAgentSessionTabTitles(payload, {
+    projected = projectUnsupportedAgentSessionTabTitles(projected, {
       clientKind,
       clientCapabilities
     })
   } else {
-    projected = structuredVisible ? payload : projectAgentSessionTabsOut(payload, () => true)
+    projected = structuredVisible ? projected : projectAgentSessionTabsOut(projected, () => true)
     // Why: a paired client renders only the agents it says it does (mobile's
     // resolveMobileNativeChat returns null for every other agent), so an ungated row would
     // list and select into a pane that shows neither chat nor terminal.
@@ -97,6 +101,30 @@ export function projectSessionTabAgentStatus<TPayload extends SessionTabsPayload
     return legacyTab
   })
   return changed ? ({ ...projected, tabs } as TPayload) : projected
+}
+
+/**
+ * Every agent-session tab is a chat. A reader that renders Chat gets the marker on all of them,
+ * including rows a producer built without it; every other reader keeps seeing only the engine.
+ */
+function projectChatProviderMarker<TPayload extends SessionTabsPayload>(
+  payload: TPayload,
+  readerRendersChat: boolean
+): TPayload {
+  let changed = false
+  const tabs = payload.tabs.map((tab) => {
+    if (tab.type !== 'agent-session' || (tab.chatProvider === true) === readerRendersChat) {
+      return tab
+    }
+    changed = true
+    if (readerRendersChat) {
+      return { ...tab, chatProvider: true as const }
+    }
+    const { chatProvider: _chatProvider, ...engineTab } = tab
+    return engineTab
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only agent-session tabs' chatProvider changed; every other TPayload field is spread through unchanged.
+  return changed ? ({ ...payload, tabs } as TPayload) : payload
 }
 
 /** What hosts published for a restored turn before clients could read it as unverifiable. */

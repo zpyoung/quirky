@@ -22,9 +22,11 @@ import {
   type AgentLaunchPrompt,
   type AgentLaunchResult
 } from '../../../src/shared/agent-launch-intent'
+import type { AgentLaunchSurface } from '../../../src/shared/agent-launch-surface'
 import {
   AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
-  AGENT_LAUNCH_RUNTIME_CAPABILITY
+  AGENT_LAUNCH_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY
 } from '../../../src/shared/agent-launch-runtime-capability'
 import type { TuiAgent } from '../../../src/shared/tui-agent'
 import type { RpcSendParams } from '../transport/rpc-params-contract'
@@ -45,6 +47,13 @@ export function readAgentLaunchSupport(
     return false
   }
   return { replay: capabilities.includes(AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY) }
+}
+
+/** Whether the host reads `surface`; an older one strips it, so a phone naming one asks only hosts that do. */
+export function hostReadsAgentLaunchSurface(
+  capabilities: readonly string[] | null | undefined
+): boolean {
+  return capabilities?.includes(AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY) === true
 }
 
 export type WorktreeCreateAgentLaunch = {
@@ -86,6 +95,8 @@ export function agentLaunchExistingParams(args: {
   paneKey?: string
   sessionId?: string
   placement?: AgentLaunchPlacement
+  surface?: AgentLaunchSurface
+  sessionOptions?: Readonly<Record<string, string>>
 }): RpcSendParams<'agent.launchReplay'> {
   return {
     agent: args.agent,
@@ -96,7 +107,9 @@ export function agentLaunchExistingParams(args: {
     ...(args.paneKey ? { paneKey: args.paneKey } : {}),
     ...(args.sessionId ? { sessionId: args.sessionId } : {}),
     // An older host drops it and the tab lands in its active group, as before.
-    ...(args.placement ? { placement: args.placement } : {})
+    ...(args.placement ? { placement: args.placement } : {}),
+    ...(args.surface ? { surface: args.surface } : {}),
+    ...(args.sessionOptions ? { sessionOptions: { ...args.sessionOptions } } : {})
   }
 }
 

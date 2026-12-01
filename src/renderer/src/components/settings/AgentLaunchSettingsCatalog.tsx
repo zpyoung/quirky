@@ -69,6 +69,13 @@ export function AgentLaunchSettingsCatalog({
         : mutation
     void mutate(scopedMutation).catch(() => {})
   }
+  const chatDefault = local?.settings.defaultAgentOpensChat === true
+  const setDefaultAgent = (agent: GlobalSettings['defaultTuiAgent']): void => {
+    save({ type: 'default', agent })
+    if (chatDefault) {
+      void local?.updateSettings({ defaultAgentOpensChat: false })
+    }
+  }
   const permissions = buildAgentRowPermissions({
     agents: catalog.map((agent) => agent.id),
     settings,
@@ -88,16 +95,13 @@ export function AgentLaunchSettingsCatalog({
     defaultEnv: getTuiAgentDefaultEnv(agent.id),
     isDetected,
     isEnabled: isTuiAgentEnabled(agent.id, settings.disabledTuiAgents),
-    isDefault: isDetected && settings.defaultTuiAgent === agent.id,
+    isDefault: isDetected && !chatDefault && settings.defaultTuiAgent === agent.id,
     cmdOverride: isDetected ? settings.agentCmdOverrides[agent.id] : undefined,
     argsOverride: resolveTuiAgentLaunchArgs(agent.id, settings.agentDefaultArgs),
     envOverride: local ? resolveTuiAgentLaunchEnv(agent.id, local.settings.agentDefaultEnv) : {},
     permission: permissions.rows.get(agent.id),
     onSetDefault: () =>
-      save({
-        type: 'default',
-        agent: settings.defaultTuiAgent === agent.id ? 'blank' : agent.id
-      }),
+      setDefaultAgent(!chatDefault && settings.defaultTuiAgent === agent.id ? 'blank' : agent.id),
     onSetEnabled: (enabled) => save({ type: 'availability', agent: agent.id, enabled }),
     onSaveOverride: (value) => mutate({ type: 'command', agent: agent.id, value }),
     onSaveArgs: (value) => mutate({ type: 'arguments', agent: agent.id, value }),
@@ -138,7 +142,15 @@ export function AgentLaunchSettingsCatalog({
           'settings.agents.hostDefaults',
           'Defaults for new agents on the selected host.'
         )}
-        onSetDefault={(agent) => save({ type: 'default', agent })}
+        chat={
+          local
+            ? {
+                selected: chatDefault,
+                onSelect: () => void local.updateSettings({ defaultAgentOpensChat: true })
+              }
+            : undefined
+        }
+        onSetDefault={setDefaultAgent}
       />
       {renderPermissions({
         mode: permissions.globalMode,

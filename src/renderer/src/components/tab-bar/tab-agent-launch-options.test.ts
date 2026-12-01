@@ -114,15 +114,29 @@ describe('tab agent launch options', () => {
   })
 })
 
-it('projects the same CLI label, unavailable reason and stable chat ID as static rows', () => {
+it('projects the same label, unavailable reason and stable ID as static rows', () => {
   const unavailable = buildTabAgentLaunchOptionsFromRows([
-    { kind: 'chat-unavailable', agent: 'claude', reason: 'ssh' },
-    { kind: 'cli', agent: 'claude' }
+    { kind: 'chat-unavailable', reason: 'ssh' },
+    { kind: 'terminal', agent: 'claude' }
   ])
   expect(unavailable).toMatchObject([
-    { id: 'chat:claude', label: 'Claude', reason: 'No chat over SSH', disabled: true },
-    { id: 'cli:claude', label: 'Claude (CLI)', disabled: false }
+    { id: 'chat', label: 'Chat', reason: 'Needs a Quirky host', disabled: true },
+    { id: 'agent:claude', label: 'Claude', disabled: false }
   ])
-  // Typing the agent's name and pressing Enter launches its CLI, not the disabled chat.
-  expect(findMatchingTabAgentLaunchOptions('claude', unavailable)[0]?.id).toBe('cli:claude')
+  // Typing "chat" lists the disabled row, and an agent's name still launches its terminal.
+  expect(findMatchingTabAgentLaunchOptions('chat', unavailable)[0]?.id).toBe('chat')
+  expect(findMatchingTabAgentLaunchOptions('claude', unavailable)[0]?.id).toBe('agent:claude')
+})
+
+it('finds the Chat row by name and launches it for the engine it names', () => {
+  const options = buildTabAgentLaunchOptionsFromRows([
+    { kind: 'chat', engine: 'codex' },
+    { kind: 'terminal', agent: 'claude' }
+  ])
+
+  expect(options[0]).toMatchObject({ id: 'chat', label: 'Chat', agent: 'codex' })
+  expect(findMatchingTabAgentLaunchOptions('chat', options)[0]?.row).toEqual({
+    kind: 'chat',
+    engine: 'codex'
+  })
 })

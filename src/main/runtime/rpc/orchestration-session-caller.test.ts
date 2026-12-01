@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ZodObject } from 'zod'
+import { ZodObject, ZodPipe } from 'zod'
 import type { OrchestrationCompatibilityEvidence } from '../../../shared/orchestration-compatibility-evidence'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../shared/orchestration-session-caller-codes'
 import { DeviceRegistry } from '../device-registry'
@@ -98,7 +98,8 @@ describe('orchestration session callers at the dispatch entry', () => {
     const registry = buildRegistry(ORCHESTRATION_METHODS)
     const partyNaming = [...registry.values()]
       .flatMap((method) => {
-        const schema = method.params
+        // a params schema ending in a transform is a pipe; its input side carries the fields
+        const schema = method.params instanceof ZodPipe ? method.params.in : method.params
         return schema instanceof ZodObject
           ? PARTY_NAMING_FIELDS.filter((field) => Object.hasOwn(schema.shape, field)).map(
               (field) => `${method.name} ${field}`

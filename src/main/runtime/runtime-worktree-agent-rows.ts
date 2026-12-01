@@ -42,6 +42,13 @@ export function attachRuntimeWorktreeAgentRows(args: {
       state: source.state,
       ...(source.workingMode ? { workingMode: source.workingMode } : {}),
       agentType: source.agentType,
+      ...(source.chatProvider && source.agentType
+        ? {
+            chatProvider: source.chatProvider,
+            engine: source.agentType,
+            ...(source.model ? { model: source.model } : {})
+          }
+        : {}),
       prompt: source.prompt,
       taskTitle: orchestration?.taskTitle ?? null,
       displayName: orchestration?.displayName ?? null,

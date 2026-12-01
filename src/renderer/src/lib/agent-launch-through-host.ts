@@ -14,7 +14,6 @@ import { persistAgentLaunchTabOrder } from '@/lib/launch-agent-tab-order'
 import { rememberAgentLaunchPanePrompt } from '@/lib/agent-launch-pane-prompt'
 import { awaitAgentLaunchPaneStart } from '@/lib/agent-launch-pane-start'
 import { seedNativeChatAppliedSessionOptions } from '@/components/native-chat/native-chat-session-option-cache'
-import { isNativeChatEnabled } from '../../../shared/structured-native-chat-launch-route'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import type { LaunchSource } from '../../../shared/agent-kind'
 import type { Tab } from '../../../shared/tab-types'
@@ -58,12 +57,6 @@ function launchParams(args: HostAgentLaunchArgs) {
     ...stringSessionOptions(args.sessionOptions),
     ...(args.launchSource ? { launchSource: args.launchSource } : {})
   }
-}
-
-/** Where the host could turn a launch into a chat (chat is the default), this window's paste has no
- *  terminal to go to, so such a launch keeps main's own path. */
-export function windowMakesHostLaunchTab(): boolean {
-  return !isNativeChatEnabled(useAppStore.getState().settings)
 }
 
 export function launchAgentThroughHost(args: HostAgentLaunchArgs): {

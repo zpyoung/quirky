@@ -1,6 +1,8 @@
 import type React from 'react'
+import { MessagesSquare } from 'lucide-react'
 import { ClaudeIcon, DroidIcon, OpenAIIcon } from '@/components/status-bar/icons'
 import type { TuiAgent } from '../../../shared/tui-agent'
+import { isTuiAgent } from '../../../shared/tui-agent-config'
 import type { TerminalAgent } from '../../../shared/terminal-agent'
 import { formatAgentTypeLabel } from '../../../shared/agent-type-label'
 import {
@@ -118,4 +120,43 @@ export function AgentIcon({
     )
   }
   return <AgentLetterIcon letter={getAgentLabel(agent).charAt(0).toUpperCase()} size={size} />
+}
+
+/**
+ * A chat's icon: the shared Chat glyph with its engine's icon as a corner badge, so every chat
+ * reads as Chat while the engine stays recognizable.
+ */
+export function ChatProviderIcon({
+  engine,
+  size = 14
+}: {
+  engine: string | null | undefined
+  size?: number
+}): React.JSX.Element {
+  const badgeSize = Math.max(8, Math.round(size * 0.65))
+  return (
+    <span
+      className="relative inline-flex shrink-0 items-center justify-center"
+      style={{ width: size, height: size }}
+      data-chat-provider-icon={engine ?? 'unknown'}
+      aria-hidden
+    >
+      <MessagesSquare width={size} height={size} />
+      {engine ? (
+        <span
+          className="absolute -right-1 -bottom-1 inline-flex rounded-sm bg-background p-px"
+          data-chat-engine-badge={engine}
+        >
+          {isTuiAgent(engine) || engine === 'dsb' ? (
+            <AgentIcon agent={engine} size={badgeSize} />
+          ) : (
+            <AgentLetterIcon
+              letter={formatAgentTypeLabel(engine).charAt(0).toUpperCase()}
+              size={badgeSize}
+            />
+          )}
+        </span>
+      ) : null}
+    </span>
+  )
 }

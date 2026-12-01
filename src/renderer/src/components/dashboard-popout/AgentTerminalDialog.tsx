@@ -1,7 +1,10 @@
 import { useEffect, useId } from 'react'
 import { SquareArrowOutUpRight, XIcon } from 'lucide-react'
-import { AgentTypeIcon } from '@/lib/agent-type-icon'
-import { formatAgentTypeLabel } from '@/lib/agent-status'
+import { RowAgentIdentityIcon } from '@/components/sidebar/worktree-agent-row-identity-icon'
+import {
+  resolveCardAgentIdentity,
+  rowAgentIdentityLabel
+} from '@/components/sidebar/worktree-agent-row-type'
 import { agentStateLabel } from '@/components/AgentStateDot'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -40,6 +43,7 @@ function AgentTerminalFrame({
   onOpenChange,
   onReveal
 }: AgentTerminalFrameProps): React.JSX.Element {
+  const agentIdentity = resolveCardAgentIdentity(card)
   const reveal = (): void => {
     onReveal({
       repoId: card.repoId,
@@ -55,11 +59,11 @@ function AgentTerminalFrame({
     <>
       <div className="flex shrink-0 items-center gap-1.5 px-2.5 py-2">
         <span className="inline-flex shrink-0">
-          <AgentTypeIcon agentType={card.agentType} size={13} />
+          <RowAgentIdentityIcon identity={agentIdentity} size={13} />
         </span>
         {title}
         <span className="text-[11px] text-muted-foreground">
-          {formatAgentTypeLabel(card.agentType)} ·{' '}
+          {rowAgentIdentityLabel(agentIdentity)} ·{' '}
           {agentStateLabel(dashboardCardDisplayState(card))}
         </span>
         <Button

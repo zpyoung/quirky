@@ -1,6 +1,7 @@
-import type {
-  AgentSessionLaunchPlan,
-  AgentSessionLaunchRequest
+import {
+  planAgentSessionLaunch,
+  type AgentSessionLaunchPlan,
+  type AgentSessionLaunchRequest
 } from '@/lib/agent-session-launch-plan'
 import { useAppStore } from '@/store'
 import type { AgentStartupPlan } from '@/lib/tui-agent-startup'
@@ -25,10 +26,6 @@ import { launchStructuredAgentFromNewTab } from '@/lib/launch-agent-in-new-tab-s
 import type { StructuredAgentLaunchSettlement } from '@/lib/structured-agent-launch-settlement'
 import type { StructuredLaunchTerminal } from '@/lib/structured-agent-session-launch-admission'
 import { workspaceKindForWorktreeId } from '@/lib/agent-launch-route-input'
-import {
-  launchOnceHostAnswered,
-  routeNewTabLaunch
-} from '@/lib/launch-agent-in-new-tab-host-agents'
 import type { AgentLaunchRequestId } from '@/lib/agent-launch-request-id'
 import type { NativeChatComposerFocusIntent } from '@/components/native-chat/use-native-chat-composer-reveal-focus'
 import { tuiAgentToAgentKind } from '../../../shared/agent-kind'
@@ -44,8 +41,11 @@ type LaunchAgentInNewTabRequest =
     }
 
 export type LaunchAgentInNewTabArgs = LaunchAgentInNewTabRequest & {
+  /** Absent means a terminal: only a caller that asks for a chat gets one. */
   requestedSurface?: AgentSessionLaunchRequest['requestedSurface']
   selectedExecutionHostId?: AgentSessionLaunchRequest['selectedExecutionHostId']
+  /** Opens the chat without creating its session until the first send. */
+  draft?: true
   agent: TuiAgent
   worktreeId: string
   /** Captured at a new-chat action before the host can delay route selection. */
@@ -86,8 +86,6 @@ export type LaunchAgentInNewTabArgs = LaunchAgentInNewTabRequest & {
   beforeSurfaceOpen?: (
     surface: { kind: 'local-terminal' } | { kind: 'host-published' }
   ) => boolean | void
-  /** Opens instead of this agent's terminal when the host declines its structured chat. */
-  onStructuredHostDeclined?: () => StructuredLaunchTerminal
 }
 
 /** `host-published`: the surface opens once its host answers; `local-chat` opened before it did. */
@@ -177,21 +175,22 @@ function launchAgentInNewTabInternal(args: LaunchAgentInNewTabArgs): LaunchAgent
 
   // Why first: a structured chat is created on whichever runtime owns the workspace, a paired
   // server included, so only a non-structured route falls through to the host-published terminal.
-  const route = routeNewTabLaunch(store, args, {
-    agent,
-    requestedSurface: args.requestedSurface,
-    selectedExecutionHostId: args.selectedExecutionHostId,
-    workspace: { kind: workspaceKindForWorktreeId(worktreeId), worktreeId },
-    prompt: trimmedPrompt,
-    promptDelivery: routePromptDelivery,
-    tuiCustomization: { cwd: initialCwd },
-    onPromptDelivered,
-    ...(args.promptKeptByCaller ? { promptKeptByCaller: true as const } : {})
-  })
-  if ('awaited' in route) {
-    return launchOnceHostAnswered(route, args, startupPlan, launchAgentInNewTabInternal)
-  }
-  const { plan } = route
+  const plan =
+    args.requestId === undefined
+      ? args.agentSessionLaunchPlan
+      : planAgentSessionLaunch(store, {
+          requestId: args.requestId,
+          agent,
+          requestedSurface: args.requestedSurface,
+          selectedExecutionHostId: args.selectedExecutionHostId,
+          workspace: { kind: workspaceKindForWorktreeId(worktreeId), worktreeId },
+          prompt: trimmedPrompt,
+          promptDelivery: routePromptDelivery,
+          tuiCustomization: { cwd: initialCwd },
+          onPromptDelivered,
+          ...(args.promptKeptByCaller ? { promptKeptByCaller: true as const } : {}),
+          ...(args.draft ? { draft: true as const } : {})
+        })
   if (plan?.route === 'structured-native-chat') {
     const structured = launchStructuredAgentFromNewTab({
       plan,
@@ -199,7 +198,6 @@ function launchAgentInNewTabInternal(args: LaunchAgentInNewTabArgs): LaunchAgent
       ...(args.focusIntent ? { focusIntent: args.focusIntent } : {}),
       ...(groupId ? { groupId } : {}),
       ...(beforeSurfaceOpen ? { beforeSurfaceOpen } : {}),
-      ...(args.onStructuredHostDeclined ? { onHostDeclined: args.onStructuredHostDeclined } : {}),
       // The host's "no" opens this same launch as a terminal, with the caller's arguments.
       openTerminal: (terminalPlan, terminalActivate) =>
         launchAgentInNewTabInternal({

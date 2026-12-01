@@ -283,7 +283,7 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
           await timeRendererStartupStep('recover-legacy-worker-terminals-post-reconnect', () =>
             window.api.app.recoverLegacyWorkerTerminalsForRendererStartup()
           )
-          await restoreLocalStructuredChatsAtStartup(useAppStore.getState().settings, (restore) =>
+          await restoreLocalStructuredChatsAtStartup((restore) =>
             timeRendererStartupStep('project-structured-session-tabs', restore)
           )
           if (cancelled) {

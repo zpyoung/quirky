@@ -1,4 +1,3 @@
-import { buildCmdJSettingsResults } from '../components/cmd-j/palette-results'
 import { matchesSettingsSearch } from '../components/settings/settings-search'
 import { describe, expect, it } from 'vitest'
 import { buildSettingsNavigationMetadata } from './useSettingsNavigationMetadata'
@@ -33,34 +32,11 @@ function ids(
 }
 
 describe('settings navigation metadata', () => {
-  it.each([false, undefined])(
-    'omits Chat navigation and search when the opt-in is %s',
-    (enabled) => {
-      const sections = buildSettingsNavigationMetadata({
-        isMac: false,
-        isWindows: false,
-        isWebClient: false,
-        nativeChatEnabled: enabled,
-        repos: []
-      })
-      expect(sections.some((section) => section.id === 'chat')).toBe(false)
-      expect(buildCmdJSettingsResults(sections).some((result) => result.sectionId === 'chat')).toBe(
-        false
-      )
-      for (const query of ['Code text size', 'Reset chat appearance']) {
-        expect(
-          sections.some((section) => matchesSettingsSearch(query, section.searchEntries))
-        ).toBe(false)
-      }
-    }
-  )
-
   it('places Chat directly after Appearance in Interface and moves its search entries', () => {
     const sections = buildSettingsNavigationMetadata({
       isMac: false,
       isWindows: false,
       isWebClient: false,
-      nativeChatEnabled: true,
       repos: []
     })
     const appearanceIndex = sections.findIndex((section) => section.id === 'appearance')
@@ -72,6 +48,20 @@ describe('settings navigation metadata', () => {
       expect(matchesSettingsSearch(query, chat.searchEntries)).toBe(true)
       expect(matchesSettingsSearch(query, sections[appearanceIndex].searchEntries)).toBe(false)
     }
+  })
+
+  it.each([
+    [false, true],
+    [true, false]
+  ])('lists the Chat engine settings on desktop only (web client %s)', (isWebClient, listed) => {
+    const chat = buildSettingsNavigationMetadata({
+      isMac: false,
+      isWindows: false,
+      isWebClient,
+      repos: []
+    }).find((section) => section.id === 'chat')
+    expect(chat && matchesSettingsSearch('New chats start on', chat.searchEntries)).toBe(listed)
+    expect(chat && matchesSettingsSearch('Chat engines', chat.searchEntries)).toBe(listed)
   })
 
   it('puts AI capability panes at the top on desktop', () => {

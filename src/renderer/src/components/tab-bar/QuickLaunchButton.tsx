@@ -1,17 +1,18 @@
-import React, { useCallback, useRef } from 'react'
+import React, { useCallback } from 'react'
 import { toast } from 'sonner'
-import { launchAgentInNewTab } from '@/lib/launch-agent-in-new-tab'
+import { launchAgentInNewTab, type LaunchAgentInNewTabResult } from '@/lib/launch-agent-in-new-tab'
+import { chatLaunchRefusalText, launchChatInNewTab } from '@/lib/launch-chat-in-new-tab'
 import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
 import { captureNativeChatComposerFocusIntent } from '@/components/native-chat/use-native-chat-composer-reveal-focus'
 import { newAgentPromptOutcome } from '@/lib/new-agent-prompt-outcome'
 import { activeAgentNotesSendFailureMessage } from '@/lib/active-agent-note-send-result'
-import { Settings as SettingsIcon, SquareTerminal } from 'lucide-react'
+import { Settings as SettingsIcon } from 'lucide-react'
 import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut
 } from '@/components/ui/dropdown-menu'
-import { getAgentCatalog, AgentIcon } from '@/lib/agent-catalog'
+import { getAgentCatalog, AgentIcon, ChatProviderIcon } from '@/lib/agent-catalog'
 import { useAppStore } from '@/store'
 import { useOptionalShortcutLabel } from '@/hooks/useShortcutLabel'
 import type { TuiAgent } from '../../../../shared/tui-agent'
@@ -21,7 +22,13 @@ import { cn } from '@/lib/utils'
 import type { NewTabAgentMenuRow } from '@/lib/new-tab-agent-menu-rows'
 import { useNewTabAgentMenuRows, type NewTabAgentMenuModel } from './use-new-tab-agent-menu-rows'
 import { useAgentDetectionTargetForWorktree } from '@/hooks/useAgentDetectionTarget'
-import { chatUnavailableLabel, rowTitle, rowLabel, rowId } from './tab-agent-row-presentation'
+import {
+  chatRowHint,
+  chatUnavailableLabel,
+  rowId,
+  rowLabel,
+  rowTitle
+} from './tab-agent-row-presentation'
 
 export type QuickLaunchAgentMenuItemsProps = {
   worktreeId: string
@@ -48,8 +55,6 @@ export type QuickLaunchAgentMenuItemsProps = {
   disabled?: boolean
 }
 
-const ROW_NAVIGATION_KEYS = new Set(['ArrowLeft', 'ArrowUp', 'ArrowDown', 'Home', 'End'])
-
 const PLACEHOLDER_WIDTHS = ['w-3/5', 'w-1/2', 'w-2/3', 'w-2/5', 'w-3/4', 'w-1/3', 'w-4/5', 'w-1/4']
 
 function getCatalogEntry(agent: TuiAgent): { id: TuiAgent; label: string } | null {
@@ -73,33 +78,8 @@ export function useTabAgentMenuLaunch({
   /** A New Chat opened at once: its composer takes the focus the menu gives back. */
   onFocusChat?: (tabId: string) => void
 }) {
-  const runLaunch = useCallback(
-    (row: NewTabAgentMenuRow) => {
-      if (disabled || row.kind === 'chat-unavailable') {
-        return
-      }
-      const { agent } = row
-      const entry = getCatalogEntry(agent)
-      const label = entry?.label ?? agent
-      const result = launchAgentInNewTab({
-        requestId: newAgentLaunchRequestId(),
-        focusIntent: captureNativeChatComposerFocusIntent(),
-        ...(row.kind === 'chat' || row.kind === 'cli'
-          ? {
-              requestedSurface: row.kind === 'chat' ? ('chat' as const) : ('terminal' as const),
-              selectedExecutionHostId: row.executionHostId
-            }
-          : {}),
-        agent,
-        worktreeId,
-        groupId,
-        ...(prompt !== undefined ? { prompt } : {}),
-        ...(promptDelivery !== undefined ? { promptDelivery } : {}),
-        ...(launchSource !== undefined ? { launchSource } : {}),
-        ...(onPromptDelivered !== undefined ? { onPromptDelivered } : {}),
-        // Notes keep their text until it goes out, so the new chat's composer never gets a copy.
-        ...(onPromptHandedOff ? { promptKeptByCaller: true as const } : {})
-      })
+  const handleLaunched = useCallback(
+    (result: LaunchAgentInNewTabResult, label: string) => {
       if (!result) {
         toast.error(
           translate(
@@ -140,18 +120,65 @@ export function useTabAgentMenuLaunch({
       }
       onFocusTerminal(result.surface.tabId)
     },
+    [onFocusChat, onFocusHostTerminal, onFocusTerminal, onPromptHandedOff]
+  )
+
+  const runLaunch = useCallback(
+    (row: NewTabAgentMenuRow) => {
+      if (disabled || row.kind === 'chat-unavailable') {
+        return
+      }
+      if (row.kind === 'chat') {
+        void launchChatInNewTab({
+          worktreeId,
+          groupId,
+          focusIntent: captureNativeChatComposerFocusIntent(),
+          ...(row.executionHostId ? { selectedExecutionHostId: row.executionHostId } : {}),
+          ...(row.engine !== null ? { engine: row.engine } : {}),
+          ...(prompt !== undefined ? { prompt } : {}),
+          ...(promptDelivery !== undefined ? { promptDelivery } : {}),
+          ...(launchSource !== undefined ? { launchSource } : {}),
+          ...(onPromptDelivered !== undefined ? { onPromptDelivered } : {}),
+          // Notes keep their text until it goes out, so the new chat's composer never gets a copy.
+          ...(onPromptHandedOff ? { promptKeptByCaller: true as const } : {})
+        }).then((outcome) => {
+          if (outcome.kind === 'refused') {
+            toast.error(chatLaunchRefusalText(outcome.reason))
+            return
+          }
+          handleLaunched(outcome.launch, rowLabel(row))
+        })
+        return
+      }
+      const label = getCatalogEntry(row.agent)?.label ?? row.agent
+      handleLaunched(
+        launchAgentInNewTab({
+          requestId: newAgentLaunchRequestId(),
+          focusIntent: captureNativeChatComposerFocusIntent(),
+          requestedSurface: 'terminal',
+          selectedExecutionHostId: row.executionHostId,
+          agent: row.agent,
+          worktreeId,
+          groupId,
+          ...(prompt !== undefined ? { prompt } : {}),
+          ...(promptDelivery !== undefined ? { promptDelivery } : {}),
+          ...(launchSource !== undefined ? { launchSource } : {}),
+          ...(onPromptDelivered !== undefined ? { onPromptDelivered } : {}),
+          ...(onPromptHandedOff ? { promptKeptByCaller: true as const } : {})
+        }),
+        label
+      )
+    },
     [
       worktreeId,
       groupId,
-      onFocusTerminal,
       prompt,
       promptDelivery,
       launchSource,
       onPromptDelivered,
       onPromptHandedOff,
       disabled,
-      onFocusHostTerminal,
-      onFocusChat
+      handleLaunched
     ]
   )
 
@@ -175,6 +202,7 @@ export function ProjectedAgentMenuItems({
   runLaunch: (row: NewTabAgentMenuRow) => void
 }): React.JSX.Element {
   const defaultAgent = useAppStore((s) => s.settings?.defaultTuiAgent)
+  const opensChatByDefault = useAppStore((s) => s.settings?.defaultAgentOpensChat === true)
   const openSettingsPage = useAppStore((s) => s.openSettingsPage)
   const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
   const newAgentShortcut = useOptionalShortcutLabel('tab.newAgent')
@@ -237,126 +265,65 @@ export function ProjectedAgentMenuItems({
                   )}
         </DropdownMenuItem>
       ) : null}
-      {rows.map((row, index) => {
-        const { agent } = row
-        const label = getCatalogEntry(agent)?.label ?? agent
-        // Chat rows come first; the rows that open a terminal start their own group.
-        const startsCliGroup = row.kind === 'cli' && index > 0 && rows[index - 1]?.kind !== 'cli'
+      {rows.map((row) => {
         if (row.kind === 'chat-unavailable') {
           return (
-            <DropdownMenuItem key={rowId(row)} variant="launch" disabled>
-              <AgentIcon agent={agent} size={14} />
-              <span className="flex-1">{label}</span>
-              <span className="font-normal text-muted-foreground">
-                {chatUnavailableLabel(row.reason)}
-              </span>
-            </DropdownMenuItem>
+            <React.Fragment key={rowId(row)}>
+              <DropdownMenuItem variant="launch" disabled>
+                <ChatProviderIcon engine={null} size={14} />
+                <span className="flex-1">{rowLabel(row)}</span>
+                <span className="font-normal text-muted-foreground">
+                  {chatUnavailableLabel(row.reason)}
+                </span>
+              </DropdownMenuItem>
+              {rows.length > 1 ? <DropdownMenuSeparator /> : null}
+            </React.Fragment>
           )
         }
-        const showsDefaultAgentShortcut =
-          newAgentShortcut !== null && defaultAgent !== 'blank' && agent === defaultAgent
-        const rowContent = (
-          <>
-            <AgentIcon agent={agent} size={14} />
-            <span className="flex-1">{rowLabel(row)}</span>
-            {showsDefaultAgentShortcut ? (
-              <DropdownMenuShortcut>{newAgentShortcut}</DropdownMenuShortcut>
-            ) : null}
-          </>
-        )
-        return (
-          <React.Fragment key={rowId(row)}>
-            {startsCliGroup ? <DropdownMenuSeparator /> : null}
-            {row.kind === 'chat' && detectedIds?.includes(agent) ? (
-              <ChatRow row={row} label={label} disabled={disabled} runLaunch={runLaunch}>
-                {rowContent}
-              </ChatRow>
-            ) : (
+        if (row.kind === 'chat') {
+          const shortcut = opensChatByDefault && newAgentShortcut !== null ? newAgentShortcut : null
+          return (
+            <React.Fragment key={rowId(row)}>
               <DropdownMenuItem
                 variant="launch"
                 disabled={disabled}
                 onSelect={() => runLaunch(row)}
-                title={rowTitle(row, label)}
+                title={rowTitle(row)}
               >
-                {rowContent}
+                <ChatProviderIcon engine={row.engine} size={14} />
+                <span className={cn('flex-1', opensChatByDefault && 'font-medium')}>
+                  {rowLabel(row)}
+                </span>
+                <span className="font-normal text-muted-foreground">{chatRowHint(row)}</span>
+                {shortcut ? <DropdownMenuShortcut>{shortcut}</DropdownMenuShortcut> : null}
               </DropdownMenuItem>
-            )}
-          </React.Fragment>
+              {rows.length > 1 ? <DropdownMenuSeparator /> : null}
+            </React.Fragment>
+          )
+        }
+        const showsDefaultAgentShortcut =
+          !opensChatByDefault &&
+          newAgentShortcut !== null &&
+          defaultAgent !== 'blank' &&
+          row.agent === defaultAgent
+        return (
+          <DropdownMenuItem
+            key={rowId(row)}
+            variant="launch"
+            disabled={disabled}
+            onSelect={() => runLaunch(row)}
+            title={rowTitle(row)}
+          >
+            <AgentIcon agent={row.agent} size={14} />
+            <span className="flex-1">{rowLabel(row)}</span>
+            {showsDefaultAgentShortcut ? (
+              <DropdownMenuShortcut>{newAgentShortcut}</DropdownMenuShortcut>
+            ) : null}
+          </DropdownMenuItem>
         )
       })}
       <AgentSettingsMenuItem onSelect={openAgentSettings} />
     </>
-  )
-}
-
-// Why: the row starts the chat; its trailing button (or ArrowRight, then Enter) opens the CLI.
-function ChatRow({
-  row,
-  label,
-  disabled,
-  runLaunch,
-  children
-}: {
-  row: Extract<NewTabAgentMenuRow, { kind: 'chat' }>
-  label: string
-  disabled: boolean
-  runLaunch: (row: NewTabAgentMenuRow) => void
-  children: React.ReactNode
-}): React.JSX.Element {
-  const cliButton = useRef<HTMLButtonElement>(null)
-  const cliRow: NewTabAgentMenuRow = { ...row, kind: 'cli' }
-  const cliTitle = rowTitle(cliRow, label)
-  const chatTitle = rowTitle(row, label)
-  return (
-    <DropdownMenuItem
-      variant="launch"
-      disabled={disabled}
-      title={chatTitle}
-      aria-label={chatTitle}
-      // Why: the button's click (or a drag released on it) selects this item, so Radix closes the
-      // menu either way; the pointer or focus on the button is what asks for the CLI.
-      onSelect={() => {
-        const button = cliButton.current
-        const opensCli =
-          button !== null && (button.matches(':hover') || button === document.activeElement)
-        runLaunch(opensCli ? cliRow : row)
-      }}
-      onKeyDown={(event) => {
-        if (event.key === 'ArrowRight') {
-          event.preventDefault()
-          cliButton.current?.focus()
-        }
-      }}
-    >
-      {children}
-      <button
-        ref={cliButton}
-        type="button"
-        tabIndex={-1}
-        title={cliTitle}
-        aria-label={cliTitle}
-        className="-my-0.5 grid size-6 place-items-center rounded-md opacity-0 outline-none hover:bg-accent focus-visible:bg-accent focus-visible:opacity-100 [[data-highlighted]_&]:opacity-100"
-        onKeyDown={(event) => {
-          // Stopped so the row's own Enter handling does not start a chat instead.
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault()
-            event.stopPropagation()
-            event.currentTarget.click()
-          } else if (ROW_NAVIGATION_KEYS.has(event.key)) {
-            event.preventDefault()
-            event.stopPropagation()
-            const item = event.currentTarget.closest<HTMLElement>('[role="menuitem"]')
-            item?.focus()
-            // Why: roving focus ignores keys from inside an item, so the row replays the move.
-            if (event.key !== 'ArrowLeft') {
-              item?.dispatchEvent(new KeyboardEvent('keydown', { key: event.key, bubbles: true }))
-            }
-          }
-        }}
-      >
-        <SquareTerminal />
-      </button>
-    </DropdownMenuItem>
   )
 }
 

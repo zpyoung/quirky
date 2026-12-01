@@ -190,7 +190,7 @@ export function NativeChatProvidersSetting({
                       disabled={!enabledInAgents}
                       ariaLabel={translate(
                         'settings.chat.providers.toggleLabel',
-                        'Open {{value0}} as a chat',
+                        'Offer {{value0}} in Chat',
                         { value0: label }
                       )}
                       onChange={() => {

@@ -1,6 +1,7 @@
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/local-runtime-capabilities'
 import { QuickLaunchAgentMenuItems } from './QuickLaunchButton'
 
 const {
@@ -65,7 +66,8 @@ vi.mock('@/lib/agent-catalog', async () => {
       { id: 'codex', label: 'Codex' },
       { id: 'gemini', label: 'Gemini' }
     ],
-    AgentIcon: ({ agent }: { agent: string }) => ReactActual.createElement('span', null, agent)
+    AgentIcon: ({ agent }: { agent: string }) => ReactActual.createElement('span', null, agent),
+    ChatProviderIcon: () => ReactActual.createElement('span', null)
   }
 })
 
@@ -77,6 +79,7 @@ vi.mock('@/components/ui/dropdown-menu', async () => {
   return {
     DropdownMenuItem: ({ children, ...props }: { children: React.ReactNode }) =>
       ReactActual.createElement('div', props, children),
+    DropdownMenuSeparator: () => ReactActual.createElement('hr'),
     DropdownMenuShortcut: ({ children }: { children: React.ReactNode }) =>
       ReactActual.createElement('span', { 'data-dropdown-shortcut': 'true' }, children)
   }
@@ -99,6 +102,10 @@ vi.mock('sonner', () => ({
 
 vi.mock('@/lib/launch-agent-in-new-tab', () => ({
   launchAgentInNewTab: vi.fn()
+}))
+vi.mock('@/lib/launch-chat-in-new-tab', () => ({
+  launchChatInNewTab: vi.fn(),
+  chatLaunchRefusalText: () => 'refused'
 }))
 
 function renderAgentMenuItems(): string {
@@ -126,6 +133,8 @@ beforeEach(() => {
   useDetectedAgentsMock.mockClear()
   openSettingsPageMock.mockReset()
   openSettingsTargetMock.mockReset()
+  // A host without structured chat answers at once, so the menu lists its rows without waiting.
+  setLocalRuntimeCapabilitiesForTests([])
   storeState.settings.defaultTuiAgent = 'codex'
   storeState.settings.disabledTuiAgents = []
   storeState.worktreesByRepo = {}
@@ -135,6 +144,15 @@ beforeEach(() => {
 })
 
 describe('QuickLaunchAgentMenuItems', () => {
+  it('lists the Chat row first, disabled with its reason, above the agents', () => {
+    const html = renderAgentMenuItems()
+
+    expect(html).toContain('No chat on this host')
+    expect(html.indexOf('No chat on this host')).toBeLessThan(
+      html.indexOf('title="Launch Claude in a new terminal"')
+    )
+  })
+
   it('renders the new-agent shortcut next to the configured default agent only', () => {
     shortcutLabelMock.mockReturnValue('⌘⌥T')
 

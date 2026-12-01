@@ -61,7 +61,7 @@ function renderDialog(chatModeOn: boolean): string {
 }
 
 describe('NativeChatUpgradeTipDialog', () => {
-  it('shows the approved copy with one Got It button and the Experimental settings link', () => {
+  it('shows the approved copy with one Got It button and the Chat settings link', () => {
     const text = textOf(renderDialog(true))
     expect(text).toContain('NEW')
     expect(text).toContain('Native chat got an upgrade')
@@ -72,7 +72,7 @@ describe('NativeChatUpgradeTipDialog', () => {
     expect(text).toContain(
       'Resume in New Terminal copies a Claude or Codex chat into a new CLI session. The original chat stays as it is.'
     )
-    expect(text).toContain('Manage Chat UI in Settings → Experimental.')
+    expect(text).toContain('Manage Chat in Settings → Chat.')
     expect(text).toContain('Got It')
     expect(text).not.toContain('Maybe Later')
     expect(text).not.toContain('Turn on chat mode')

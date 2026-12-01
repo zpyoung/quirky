@@ -11,7 +11,6 @@ import { describe, expect, it, vi } from 'vitest'
 import type { RpcContext } from '../core'
 import {
   CAPABLE_CLIENT,
-  STRUCTURED_PREFERENCE,
   methodNamed,
   rpcContext,
   runtimeStub,
@@ -28,7 +27,6 @@ vi.mock('./structured-agent-session-create', () => ({
 const { AGENT_LAUNCH_METHODS } = await import('./agent-launch')
 const AGENT_LAUNCH = methodNamed(AGENT_LAUNCH_METHODS, 'agent.launch')
 
-const TERMINAL_ONLY = {}
 const EXISTING_LAUNCH = { agent: 'claude', target: { kind: 'existing', worktree: 'id:wt-7' } }
 const CREATE_LAUNCH = {
   agent: 'claude',
@@ -54,7 +52,7 @@ function createArgs(runtime: RuntimeStub): Record<string, unknown> {
 
 describe('a terminal launch into an existing workspace', () => {
   it('starts the agent with the picks the launch carried', async () => {
-    const runtime = runtimeStub({ settings: TERMINAL_ONLY })
+    const runtime = runtimeStub()
 
     await launch({ ...EXISTING_LAUNCH, sessionOptions: PICKS }, runtime)
 
@@ -62,26 +60,15 @@ describe('a terminal launch into an existing workspace', () => {
   })
 
   it('adds no preferences when the launch carried none', async () => {
-    const runtime = runtimeStub({ settings: TERMINAL_ONLY })
+    const runtime = runtimeStub()
 
     await launch(EXISTING_LAUNCH, runtime)
 
     expect(terminalOptions(runtime)).not.toHaveProperty('launchPreferences')
   })
 
-  it('keeps the picks through a downgrade from structured to terminal', async () => {
-    const runtime = runtimeStub({
-      settings: STRUCTURED_PREFERENCE,
-      createSupport: { supported: false, reason: 'wsl' }
-    })
-
-    await launch({ ...EXISTING_LAUNCH, sessionOptions: PICKS }, runtime)
-
-    expect(terminalOptions(runtime)).toMatchObject({ launchPreferences: PICKS })
-  })
-
   it('drops options that are not launch preferences', async () => {
-    const runtime = runtimeStub({ settings: TERMINAL_ONLY })
+    const runtime = runtimeStub()
 
     await launch({ ...EXISTING_LAUNCH, sessionOptions: { permissionMode: 'plan' } }, runtime)
 
@@ -91,7 +78,7 @@ describe('a terminal launch into an existing workspace', () => {
 
 describe('a terminal launch that creates its workspace', () => {
   it('starts the startup agent with the picks the launch carried', async () => {
-    const runtime = runtimeStub({ settings: TERMINAL_ONLY })
+    const runtime = runtimeStub()
 
     await launch({ ...CREATE_LAUNCH, sessionOptions: PICKS }, runtime)
 
@@ -99,7 +86,7 @@ describe('a terminal launch that creates its workspace', () => {
   })
 
   it('sends no startup preferences when the launch carried none', async () => {
-    const runtime = runtimeStub({ settings: TERMINAL_ONLY })
+    const runtime = runtimeStub()
 
     await launch(CREATE_LAUNCH, runtime)
 
@@ -108,9 +95,9 @@ describe('a terminal launch that creates its workspace', () => {
 
   it('sends no startup preferences when the workspace gets a chat instead', async () => {
     // The chat reads the same picks from its own create; a startup terminal is not created at all.
-    const runtime = runtimeStub({ settings: STRUCTURED_PREFERENCE })
+    const runtime = runtimeStub()
 
-    await launch({ ...CREATE_LAUNCH, sessionOptions: PICKS }, runtime)
+    await launch({ ...CREATE_LAUNCH, surface: 'chat', sessionOptions: PICKS }, runtime)
 
     expect(createArgs(runtime)).not.toHaveProperty('startupLaunchPreferences')
   })

@@ -9,16 +9,47 @@ import { deferred, store } from '../quirky-runtime-test-fixtures.spec'
 import { RuntimeClientSettingsController } from '../runtime-client-settings'
 
 describe('QuirkyRuntimeService', () => {
-  it.each([true, false])('projects the single Chat UI switch to older clients (%s)', (enabled) => {
+  it.each([true, false])(
+    'projects the chat switches released clients read as on whatever is saved (%s)',
+    (saved) => {
+      const controller = new RuntimeClientSettingsController({
+        getSettings: () => ({ ...store.getSettings(), experimentalNativeChat: saved }),
+        updateSettings: () => undefined
+      })
+      expect(controller.get()).toMatchObject({
+        experimentalNativeChat: true,
+        experimentalStructuredNativeChat: true,
+        openAgentTabsInChatByDefault: false
+      })
+    }
+  )
+
+  it('projects the chat default and the engine new chats start on', () => {
     const controller = new RuntimeClientSettingsController({
-      getSettings: () => ({ ...store.getSettings(), experimentalNativeChat: enabled }),
+      getSettings: () => ({
+        ...store.getSettings(),
+        defaultAgentOpensChat: true,
+        newChatEngine: { agent: 'codex', model: 'gpt-5.6-sol' }
+      }),
       updateSettings: () => undefined
     })
     expect(controller.get()).toMatchObject({
-      experimentalNativeChat: enabled,
-      experimentalStructuredNativeChat: enabled,
-      openAgentTabsInChatByDefault: false
+      defaultAgentOpensChat: true,
+      newChatEngine: { agent: 'codex', model: 'gpt-5.6-sol' }
     })
+  })
+
+  it('clears the engine new chats start on when a client sends null', async () => {
+    const updateSettings = vi.fn()
+    const controller = new RuntimeClientSettingsController({
+      getSettings: () => store.getSettings(),
+      updateSettings
+    })
+    await controller.update({ newChatEngine: null })
+    expect(updateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ newChatEngine: undefined }),
+      expect.anything()
+    )
   })
 
   it('projects runtime-backed settings to paired clients', () => {

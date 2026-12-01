@@ -759,6 +759,22 @@ describe('StructuredAgentSessionStatusBridge', () => {
     expect(statuses()).toEqual([expect.objectContaining({ agentType: 'grok' })])
   })
 
+  it('marks a projected row as a chat while its agent stays the engine', async () => {
+    render(<StructuredAgentSessionStatusBridge />)
+    await waitFor(() => expect(mocks.subscribeStatus).toHaveBeenCalledOnce())
+
+    act(() => feed().emit({ type: 'snapshot', sessions: [summary()] }))
+
+    expect(mocks.setAgentStatus).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ agentType: 'codex', chatProvider: true }),
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+      expect.anything()
+    )
+  })
+
   it('does not project a tab naming no agent', async () => {
     mocks.store?.setState({
       unifiedTabsByWorktree: {

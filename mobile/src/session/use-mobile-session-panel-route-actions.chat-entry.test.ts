@@ -1,0 +1,102 @@
+import { createElement } from 'react'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY
+} from '../../../src/shared/agent-launch-runtime-capability'
+import type { MobileNewTabOption } from './mobile-new-tab-agent-options'
+import { NEW_CHAT_HOST_UPDATE_MESSAGE } from './mobile-new-chat-launch'
+import { useMobileSessionPanelRouteActions } from './use-mobile-session-panel-route-actions'
+
+vi.mock('lucide-react-native', () => ({ Bot: 'Bot', MessageSquare: 'MessageSquare' }))
+vi.mock('../components/MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))
+
+const CHAT_HOST = [
+  AGENT_LAUNCH_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY
+]
+const OPTIONS: MobileNewTabOption[] = [
+  {
+    kind: 'chat',
+    label: 'Chat',
+    engines: ['claude', 'codex'],
+    engine: 'claude',
+    model: 'opus'
+  },
+  { kind: 'agent', agent: 'claude', label: 'Claude' },
+  { kind: 'agent', agent: 'codex', label: 'Codex' }
+]
+
+let renderer: ReactTestRenderer | undefined
+afterEach(() => {
+  act(() => renderer?.unmount())
+  renderer = undefined
+})
+
+async function mountMenu(hostCapabilities: string[], options: MobileNewTabOption[] = OPTIONS) {
+  const scope = {
+    worktreeName: 'wt',
+    hostCapabilities,
+    createTabAgentLoadState: 'loaded' as const,
+    createTabAgentOptions: options,
+    pendingDiffNotesDelivery: null,
+    setShowCreateTabDrawer: vi.fn(),
+    setNewChatComposerStart: vi.fn(),
+    setSessionContentRowWidth: vi.fn(),
+    handleCreateTerminal: vi.fn(async () => undefined)
+  }
+  const latest: { current: ReturnType<typeof useMobileSessionPanelRouteActions> | null } = {
+    current: null
+  }
+  function Harness(): null {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook reads only these scope members on the paths under test.
+    latest.current = useMobileSessionPanelRouteActions(scope as never)
+    return null
+  }
+  await act(async () => {
+    renderer = create(createElement(Harness))
+  })
+  return { scope, actions: () => latest.current!.createTabAgentActions }
+}
+
+describe('the New tab menu on an updated phone', () => {
+  it('puts Chat first with the engine and model it starts on, then the agents', async () => {
+    const { actions } = await mountMenu(CHAT_HOST)
+
+    expect(actions().map((action) => action.label)).toEqual(['Chat', 'Claude', 'Codex'])
+    expect(actions()[0]).toMatchObject({ hint: 'Claude · opus', disabled: false })
+  })
+
+  it('opens the composer from Chat without starting anything', async () => {
+    const { scope, actions } = await mountMenu(CHAT_HOST)
+
+    actions()[0]!.onPress()
+
+    expect(scope.setNewChatComposerStart).toHaveBeenCalledWith(OPTIONS[0])
+    expect(scope.handleCreateTerminal).not.toHaveBeenCalled()
+  })
+
+  it('starts an agent row as a terminal agent', async () => {
+    const { scope, actions } = await mountMenu(CHAT_HOST)
+
+    actions()[1]!.onPress()
+
+    expect(scope.handleCreateTerminal).toHaveBeenCalledWith('claude')
+    expect(scope.setNewChatComposerStart).not.toHaveBeenCalled()
+  })
+
+  it('disables Chat with the reason on a host that cannot start one', async () => {
+    const { actions } = await mountMenu([AGENT_LAUNCH_RUNTIME_CAPABILITY])
+
+    expect(actions()[0]).toMatchObject({ disabled: true, hint: NEW_CHAT_HOST_UPDATE_MESSAGE })
+  })
+
+  it('keeps Chat and says no agents are enabled when only Chat is offered', async () => {
+    const { actions } = await mountMenu(CHAT_HOST, [OPTIONS[0]!])
+
+    expect(actions().map((action) => action.label)).toEqual(['Chat', 'No Enabled Agents'])
+  })
+})

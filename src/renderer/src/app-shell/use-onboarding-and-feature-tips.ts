@@ -10,6 +10,7 @@ import { useAppStore } from '../store'
 import { isWebClientLocation } from '../lib/web-client-location'
 import type { OnboardingState } from '../../../shared/onboarding-state-types'
 import { isInNativeChatUpgradeTipAudience } from '../../../shared/native-chat-upgrade-tip-audience'
+import { showChatProviderUpgradeNotice } from './use-onboarding-and-feature-tips-chat-notice'
 
 export type OnboardingGate = ReturnType<typeof useOnboardingAndFeatureTips>
 
@@ -115,6 +116,26 @@ export function useOnboardingAndFeatureTips() {
       cancelled = true
     }
   }, [actions, persistedUIReady])
+
+  useEffect(() => {
+    if (!persistedUIReady) {
+      return
+    }
+
+    let cancelled = false
+    void window.api.onboarding
+      .getChatProviderUpgradeNotice()
+      .then((notice) => {
+        if (!cancelled && notice !== null) {
+          showChatProviderUpgradeNotice(notice)
+        }
+      })
+      .catch(() => {})
+
+    return () => {
+      cancelled = true
+    }
+  }, [persistedUIReady])
 
   useEffect(() => {
     const featureTipsDecision = getFeatureTipsAppOpenDecision({

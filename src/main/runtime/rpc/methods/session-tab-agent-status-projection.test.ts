@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY } from '../../../../shared/agent-session-runtime-capabilities'
 import {
   AGENT_SESSION_BOUNDARY_RUNTIME_CAPABILITY,
   AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY,
@@ -336,5 +337,66 @@ describe('projectSessionTabAgentStatus', () => {
     expect(projectSessionTabAgentStatus(localBoundary, undefined, undefined)).toBe(localBoundary)
     expect(projectSessionTabAgentStatus(mobileBoundary, 'mobile', [])).toBe(mobileBoundary)
     expect(projectSessionTabAgentStatus(runtimeCompletion, 'runtime', [])).toBe(runtimeCompletion)
+  })
+
+  describe('chat identity marker', () => {
+    const structuredCapabilities = [STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY]
+
+    function makeChatSnapshot(chatProvider: boolean): RuntimeMobileSessionTabsSnapshot {
+      return {
+        ...makeSnapshot(false),
+        tabs: [
+          {
+            type: 'agent-session',
+            id: 'agent-session:session-a',
+            title: 'Codex Chat',
+            sessionId: 'session-a',
+            agent: 'codex',
+            ...(chatProvider ? { chatProvider: true as const } : {}),
+            isActive: true
+          }
+        ]
+      }
+    }
+
+    it.each(['mobile', 'runtime'] as const)(
+      'strips the marker for a %s client that did not declare the capability',
+      (clientKind) => {
+        const projected = projectSessionTabAgentStatus(
+          makeChatSnapshot(true),
+          clientKind,
+          structuredCapabilities
+        )
+
+        expect(projected.tabs[0]).toMatchObject({ type: 'agent-session', agent: 'codex' })
+        expect(projected.tabs[0]).not.toHaveProperty('chatProvider')
+      }
+    )
+
+    it('strips the marker from a local reader that declares nothing', () => {
+      const projected = projectSessionTabAgentStatus(makeChatSnapshot(true), undefined, undefined)
+
+      expect(projected.tabs[0]).not.toHaveProperty('chatProvider')
+    })
+
+    it('keeps the marker for a client that declared the capability', () => {
+      const snapshot = makeChatSnapshot(true)
+
+      expect(
+        projectSessionTabAgentStatus(snapshot, 'mobile', [
+          ...structuredCapabilities,
+          CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY
+        ])
+      ).toBe(snapshot)
+    })
+
+    it('marks a row a producer built without it for a client that declared the capability', () => {
+      const projected = projectSessionTabAgentStatus(makeChatSnapshot(false), 'mobile', [
+        ...structuredCapabilities,
+        CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY
+      ])
+
+      expect(projected.tabs[0]).toMatchObject({ chatProvider: true, agent: 'codex' })
+    })
   })
 })

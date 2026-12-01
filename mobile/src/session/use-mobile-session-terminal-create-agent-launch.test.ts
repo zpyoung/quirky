@@ -1,5 +1,8 @@
 import { createElement } from 'react'
-import { AGENT_LAUNCH_PLACEMENT_RUNTIME_CAPABILITY } from '../../../src/shared/agent-launch-runtime-capability'
+import {
+  AGENT_LAUNCH_PLACEMENT_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY
+} from '../../../src/shared/agent-launch-runtime-capability'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
@@ -129,6 +132,28 @@ async function create_(
   await act(async () => {
     await actions?.handleCreateTerminal(...args)
   })
+}
+
+async function createOutcome(
+  state: ReturnType<typeof scope>,
+  ...args: Parameters<
+    ReturnType<typeof useMobileSessionTerminalCreateActions>['handleCreateTerminal']
+  >
+) {
+  let actions: ReturnType<typeof useMobileSessionTerminalCreateActions> | undefined
+  function Harness() {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the scope carries every member handleCreateTerminal reads; a missing one throws on use.
+    actions = useMobileSessionTerminalCreateActions(state as never)
+    return null
+  }
+  await act(async () => {
+    renderer = create(createElement(Harness))
+  })
+  let outcome: Awaited<ReturnType<NonNullable<typeof actions>['handleCreateTerminal']>>
+  await act(async () => {
+    outcome = await actions?.handleCreateTerminal(...args)
+  })
+  return outcome
 }
 
 function methods(sendRequest: ReturnType<typeof scriptedClient>['sendRequest']): string[] {
@@ -621,5 +646,94 @@ describe('launches that carry a prompt', () => {
     })
 
     expect(methods(sendRequest)).toEqual(['session.tabs.createTerminal'])
+  })
+})
+
+describe('Chat and agent rows on a host that reads the surface', () => {
+  const SURFACE_CAPABILITIES = [...LAUNCH_CAPABILITIES, AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY]
+
+  it('opens an agent row as a terminal and reserves no chat for it', async () => {
+    const { client, sendRequest } = scriptedClient(
+      launchReply({ kind: 'terminal', handle: 'term_7' })
+    )
+
+    await create_(scope(client, SURFACE_CAPABILITIES), 'claude')
+
+    expect(launchParams(sendRequest)).toMatchObject({ agent: 'claude', surface: 'terminal' })
+    expect(launchParams(sendRequest)).not.toHaveProperty('sessionId')
+  })
+
+  it('starts a composed chat on its engine with the first message and the model picks', async () => {
+    const { client, sendRequest } = scriptedClient(
+      launchReply(
+        { kind: 'structured', sessionId: 'claude_s1', handle: 'h' },
+        { delivery: 'submit', outcome: 'journaled', messageId: 'm-1' }
+      )
+    )
+    const state = scope(client, SURFACE_CAPABILITIES)
+
+    const outcome = await createOutcome(state, 'claude', {
+      chat: { prompt: 'fix the flaky test', sessionOptions: { model: 'opus', effort: 'high' } }
+    })
+
+    expect(launchParams(sendRequest)).toMatchObject({
+      agent: 'claude',
+      surface: 'chat',
+      prompt: { text: 'fix the flaky test', delivery: 'submit' },
+      sessionOptions: { model: 'opus', effort: 'high' }
+    })
+    expect(launchParams(sendRequest)).not.toHaveProperty('launchSource')
+    expect(sentReservation(launchParams(sendRequest)).sessionId).toMatch(/^claude_[A-Za-z0-9_]+$/)
+    expect(state.pendingSelectionRef.current).toEqual(awaitingReply({ sessionId: 'claude_s1' }))
+    expect(outcome).toBe('accepted')
+  })
+
+  it("reports the host's refusal of a chat and keeps the composer open", async () => {
+    const { client } = scriptedClient(refusal('agent_launch_surface_unavailable'))
+    const state = scope(client, SURFACE_CAPABILITIES)
+
+    const outcome = await createOutcome(state, 'claude', { chat: { prompt: 'hi' } })
+
+    expect(outcome).toBe('reported-failure')
+    expect(state.showToast).toHaveBeenCalledWith('agent_launch_surface_unavailable', 1800)
+  })
+
+  it('never opens a terminal for a chat when the host cannot take the launch', async () => {
+    const { client, sendRequest } = scriptedClient(ok({}))
+
+    const outcome = await createOutcome(scope(client, []), 'claude', { chat: { prompt: 'hi' } })
+
+    expect(sendRequest).not.toHaveBeenCalled()
+    expect(outcome).toBe('unavailable')
+  })
+
+  it('never asks a host that predates the surface to start a chat', async () => {
+    const { client, sendRequest } = scriptedClient(ok({}))
+
+    const outcome = await createOutcome(scope(client, LAUNCH_CAPABILITIES), 'claude', {
+      chat: { prompt: 'hi' }
+    })
+
+    expect(sendRequest).not.toHaveBeenCalled()
+    expect(outcome).toBe('unavailable')
+  })
+
+  it('reports an unconfirmed chat launch as unknown, so a retry replays it instead of starting again', async () => {
+    const { client, sendRequest } = scriptedClient({
+      id: 'x',
+      ok: false,
+      error: {
+        code: 'agent_session_operation_unknown',
+        message: 'agent_session_operation_unknown'
+      },
+      _meta: { runtimeId: 'r' }
+    })
+
+    const outcome = await createOutcome(scope(client, SURFACE_CAPABILITIES), 'claude', {
+      chat: { prompt: 'hi' }
+    })
+
+    expect(methods(sendRequest)).toEqual(['agent.launchReplay'])
+    expect(outcome).toBe('unknown')
   })
 })

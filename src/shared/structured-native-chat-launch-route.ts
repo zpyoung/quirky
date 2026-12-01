@@ -1,17 +1,12 @@
 /**
- * The one place that answers "should this launch be a structured native chat session?".
+ * The per-launch feasibility check for a structured native chat session.
  *
- * Both launch surfaces call it. The renderer asks when a user opens an agent tab
- * (`resolveAgentLaunchRoute`); orchestration asks when it dispatches a worker, because the mode is
- * the user's own default rather than a per-call flag. Keeping the two halves — the settings default
- * and the per-launch feasibility — here is what stops the second caller from growing a copy that
- * drifts.
+ * Whether a launch asks for a chat is the caller's choice (`requestedSurface: 'chat'`); this answers
+ * whether the target host and workspace can run one, for the renderer and for orchestration alike.
  */
 
 import { isAgentSessionHandleProvider } from './agent-session-provider-handle'
 import { parseExecutionHostId } from './execution-host'
-import type { GlobalSettings } from './global-settings-types'
-import type { NativeChatProviderSettings } from './native-chat-providers'
 import type { ProjectExecutionRuntimeResolution } from './project-execution-runtime'
 import {
   STRUCTURED_AGENT_SESSION_CLIENT_LAUNCH_MODE_CAPABILITY,
@@ -20,9 +15,6 @@ import {
 } from './protocol-version'
 import type { TuiAgent } from './tui-agent'
 import type { WorkspaceLaunchKind } from './workspace-launch-kind'
-
-export type NativeChatDefaultSettings = Pick<GlobalSettings, 'experimentalNativeChat'> &
-  Partial<NativeChatProviderSettings>
 
 /** Why a launch that the user's default asked to be structured cannot be. */
 export type StructuredNativeChatBlocker =
@@ -61,21 +53,6 @@ export type StructuredNativeChatSupportInput = {
   /** The agents the host listed through `agentSession.agents`. Absent: none learned, so only
    *  Claude and Codex, which every structured host runs, can be offered. */
   hostStructuredAgents?: readonly string[]
-}
-
-/** The single Chat UI switch selects structured chat for supported new launches. */
-export function isNativeChatEnabled(
-  settings: Partial<NativeChatDefaultSettings> | null | undefined
-): boolean {
-  return settings?.experimentalNativeChat === true
-}
-
-/** Unchosen agents retain the chat default, independently of installation inventory. */
-export function isNativeChatDefaultFor(
-  settings: Partial<NativeChatDefaultSettings> | null | undefined,
-  agent: TuiAgent
-): boolean {
-  return isNativeChatEnabled(settings) && (settings?.nativeChatProviders?.[agent] ?? true)
 }
 
 function clientChoosesStructuredLaunches(capabilities: readonly string[] | undefined): boolean {

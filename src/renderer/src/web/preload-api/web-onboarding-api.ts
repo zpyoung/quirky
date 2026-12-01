@@ -55,7 +55,10 @@ export function createWebOnboardingApi(): Partial<PreloadApi> {
         return next
       },
       // Why: the browser client has no local profile from before the upgrade, so it is never in the audience.
-      getNativeChatUpgradeTipVariant: () => Promise.resolve('none')
+      getNativeChatUpgradeTipVariant: () => Promise.resolve('none'),
+      // Why: the browser client has no saved profile of its own to migrate, so nothing is owed.
+      getChatProviderUpgradeNotice: () => Promise.resolve(null),
+      markChatProviderUpgradeNoticeShown: () => Promise.resolve()
     }
   }
 }
