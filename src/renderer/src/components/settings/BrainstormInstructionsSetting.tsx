@@ -90,7 +90,7 @@ export function BrainstormInstructionsSetting({
                 disabled={!dirty || isSaving}
                 onClick={() => void save()}
               >
-                {translate('settings.chat.brainstorm.save', 'Save')}
+                {translate('settings.chat.brainstorm.saveInstructions', 'Save instructions')}
               </Button>
             </div>
           </div>

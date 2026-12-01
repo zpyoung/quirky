@@ -225,7 +225,7 @@
         "saveFailed": "Could not save brainstorm instructions.",
         "instructionsLabel": "Your brainstorm instructions",
         "placeholder": "e.g. Always ask how the feature behaves on mobile.",
-        "save": "Save",
+        "saveInstructions": "Save instructions",
         "title": "Brainstorm instructions",
         "description": "Added to every brainstorm you start, on top of the built-in process. Applies to all agents and projects.",
         "searchBrainstorm": "brainstorm",
