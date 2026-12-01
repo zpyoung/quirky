@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { BrainstormAnswer } from '../../../../src/shared/agent-session-brainstorm/brainstorm-events'
 import type {
   BrainstormQuestion,
+  BrainstormStep,
   BrainstormStepOf
 } from '../../../../src/shared/agent-session-brainstorm/brainstorm-steps'
 
@@ -19,20 +20,145 @@ const QuestionDraft = z.object({
   skipped: z.boolean().catch(false)
 })
 
-/** The owner's unsent answer to one step. Every field is optional because each card keeps its own. */
-const Draft = z.object({
-  questions: z.record(z.string(), QuestionDraft).optional(),
-  pick: z.string().optional(),
-  comment: z.string().optional(),
-  where: z.enum(['worktree', 'here']).optional(),
-  process: z.enum(['sdd', 'executing-plans', 'from-spec']).optional()
-})
-export type MobileBrainstormDraft = z.infer<typeof Draft>
+const optional = <T extends z.ZodType>(schema: T) => schema.optional().catch(undefined)
 
-/** A draft the host stored, or an empty one when it is missing or unreadable. */
-export function readMobileBrainstormDraft(raw: unknown): MobileBrainstormDraft {
-  const parsed = Draft.safeParse(raw)
-  return parsed.success ? parsed.data : {}
+const Comment = optional(z.string())
+
+/**
+ * The owner's unsent answer to one step, as one form edits it. It travels as a partial
+ * `BrainstormAnswer` (see `serializeMobileBrainstormDraft`) so a draft saved on the desktop
+ * restores here and the other way round.
+ */
+export type MobileBrainstormDraft = {
+  questions?: Record<string, MobileBrainstormQuestionDraft>
+  pick?: string
+  verdict?: string
+  comment?: string
+  where?: 'worktree' | 'here'
+  process?: 'sdd' | 'executing-plans' | 'from-spec'
+}
+
+export type MobileBrainstormDraftKind = BrainstormStep['kind']
+
+const StoredQuestions = z.object({
+  kind: z.literal('questions'),
+  answers: optional(z.record(z.string(), QuestionDraft)),
+  comment: Comment
+})
+
+const StoredDrafts = {
+  questions: StoredQuestions,
+  approaches: z.object({
+    kind: z.literal('approaches'),
+    pick: optional(z.string()),
+    comment: Comment
+  }),
+  'design-section': z.object({
+    kind: z.literal('design-section'),
+    verdict: optional(z.enum(['looks-right', 'needs-changes'])),
+    comment: Comment
+  }),
+  'spec-review': z.object({
+    kind: z.literal('spec-review'),
+    verdict: optional(z.enum(['sign-off', 'changes'])),
+    comment: Comment
+  }),
+  'mock-review': z.object({
+    kind: z.literal('mock-review'),
+    verdict: optional(z.enum(['looks-right', 'needs-changes', 'skip'])),
+    comment: Comment
+  }),
+  'hand-off': z.object({
+    kind: z.literal('hand-off'),
+    where: optional(z.enum(['worktree', 'here'])),
+    process: optional(z.enum(['sdd', 'executing-plans', 'from-spec']))
+  })
+} as const
+
+/** What a stored draft restores as, or an empty one when it is missing, unreadable or another step kind's. */
+export function readMobileBrainstormDraft(
+  raw: unknown,
+  kind: MobileBrainstormDraftKind
+): MobileBrainstormDraft {
+  const schema = kind === 'edit-card' || kind === 'done' ? null : StoredDrafts[kind]
+  const parsed = schema?.safeParse(raw)
+  if (!parsed?.success) {
+    return {}
+  }
+  const { data } = parsed
+  const draft: MobileBrainstormDraft = {}
+  if ('answers' in data && data.answers) {
+    draft.questions = data.answers
+  }
+  if ('pick' in data && data.pick !== undefined) {
+    draft.pick = data.pick
+  }
+  if ('verdict' in data && data.verdict !== undefined) {
+    draft.verdict = data.verdict
+  }
+  if ('comment' in data && data.comment !== undefined) {
+    draft.comment = data.comment
+  }
+  if ('where' in data && data.where !== undefined) {
+    draft.where = data.where
+  }
+  if ('process' in data && data.process !== undefined) {
+    draft.process = data.process
+  }
+  return draft
+}
+
+function storedQuestionAnswer(each: MobileBrainstormQuestionDraft) {
+  return {
+    ...(each.selected.length > 0 ? { selected: each.selected } : {}),
+    ...(each.other === '' ? {} : { other: each.other }),
+    ...(each.text === '' ? {} : { text: each.text }),
+    ...(each.skipped ? { skipped: true } : {})
+  }
+}
+
+/** The draft as the partial `BrainstormAnswer` both clients store, or null for a step with no draft. */
+export function serializeMobileBrainstormDraft(
+  draft: MobileBrainstormDraft,
+  kind: MobileBrainstormDraftKind
+): Record<string, unknown> | null {
+  const comment = draft.comment === undefined ? {} : { comment: draft.comment }
+  switch (kind) {
+    case 'questions':
+      return {
+        kind,
+        ...(draft.questions
+          ? {
+              answers: Object.fromEntries(
+                Object.entries(draft.questions).map(([id, each]) => [
+                  id,
+                  storedQuestionAnswer(each)
+                ])
+              )
+            }
+          : {}),
+        ...comment
+      }
+    case 'approaches':
+      return { kind, ...(draft.pick === undefined ? {} : { pick: draft.pick }), ...comment }
+    case 'design-section':
+    case 'spec-review':
+    case 'mock-review':
+      return {
+        kind,
+        ...(draft.verdict === undefined ? {} : { verdict: draft.verdict }),
+        ...comment
+      }
+    case 'hand-off':
+      return {
+        kind,
+        ...(draft.where === undefined ? {} : { where: draft.where }),
+        ...(draft.process === undefined ? {} : { process: draft.process })
+      }
+    case 'edit-card':
+    case 'done':
+      return null
+  }
 }
 
 const EMPTY_QUESTION_DRAFT: MobileBrainstormQuestionDraft = {

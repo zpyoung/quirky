@@ -12,7 +12,10 @@ import {
   BrainstormAnswer,
   type BrainstormEvent
 } from '../../../../src/shared/agent-session-brainstorm/brainstorm-events'
-import type { AgentJournalBrainstormStateItem } from '../../../../src/shared/agent-session-brainstorm/brainstorm-journal-items'
+import type {
+  AgentJournalBrainstormStateItem,
+  Thread
+} from '../../../../src/shared/agent-session-brainstorm/brainstorm-journal-items'
 import {
   validateBrainstormStep,
   type BrainstormStep
@@ -27,6 +30,8 @@ export type MobileBrainstormStepEntry = {
   state: 'open' | 'answered' | 'superseded'
   step: BrainstormStep | null
   answer: BrainstormAnswer | null
+  /** Every thread the brainstorm holds; a card picks its sections' by block id. */
+  threads: readonly Thread[]
 }
 
 export type MobileBrainstormSnapshot = {
@@ -35,6 +40,8 @@ export type MobileBrainstormSnapshot = {
   /** Every step item, by the id of the transcript row that stands for it. */
   steps: ReadonlyMap<string, MobileBrainstormStepEntry>
 }
+
+const NO_THREADS: readonly Thread[] = []
 
 export const EMPTY_MOBILE_BRAINSTORM_SNAPSHOT: MobileBrainstormSnapshot = {
   state: null,
@@ -61,11 +68,28 @@ export function selectMobileBrainstorm(
         brainstormId: body.brainstormId,
         state: body.state,
         step: checked.ok ? checked.step : null,
-        answer: answer?.success ? answer.data : null
+        answer: answer?.success ? answer.data : null,
+        threads: NO_THREADS
       })
     }
   }
-  return state === null && steps.size === 0 ? EMPTY_MOBILE_BRAINSTORM_SNAPSHOT : { state, steps }
+  if (state === null && steps.size === 0) {
+    return EMPTY_MOBILE_BRAINSTORM_SNAPSHOT
+  }
+  if (state !== null) {
+    for (const [id, entry] of steps) {
+      steps.set(id, { ...entry, threads: state.threads })
+    }
+  }
+  return { state, steps }
+}
+
+/** The threads pinned to one block, oldest first. */
+export function mobileBrainstormBlockThreads(
+  threads: readonly Thread[],
+  blockId: string
+): Thread[] {
+  return threads.filter((thread) => thread.blockId === blockId)
 }
 
 export function mobileBrainstormHasInteractiveMock(capabilities: readonly string[]): boolean {
