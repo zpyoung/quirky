@@ -13,4 +13,9 @@ export type PluginServiceOptions = {
   workerFactory?: PluginWorkerFactory
   maxActiveWorkers?: number
   idleReapMs?: number
+  /** Returns false when no window exists (headless). */
+  openPanelInRenderer?: (pluginKey: string, panelId: string) => boolean
+  /** Defaults to the login-shell environment capture. */
+  resolveLoginShellEnv?: () => Promise<NodeJS.ProcessEnv>
+  notifyServicesChanged?: (pluginKey: string, services: unknown[]) => void
 }

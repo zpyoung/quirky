@@ -18,3 +18,16 @@ export const PluginInvokeCommandParams = z.object({
 })
 
 export const PluginsPanelActionParams = z.unknown()
+
+export const PluginPanelPushSubscribeParams = z.object({ pluginKey: z.string().min(1) })
+
+export const PluginRestartServiceParams = z.object({
+  pluginKey: z.string().min(1),
+  serviceId: z.string().min(1)
+})
+
+export const PluginSetSecretParams = z.object({
+  pluginKey: z.string().min(1),
+  name: z.string().min(1),
+  value: z.string()
+})

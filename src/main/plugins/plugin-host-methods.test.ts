@@ -3,7 +3,11 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '../../shared/plugins/plugin-host-api'
 import { bindPluginHostServices, type PluginRuntimeDelegate } from './plugin-host-service-bindings'
-import { executePluginHostCall, type PluginHostServices } from './plugin-host-methods'
+import {
+  executePluginHostCall,
+  PluginHostServiceError,
+  type PluginHostServices
+} from './plugin-host-methods'
 
 function createServices(storageSet: PluginHostServices['storage']['set']): PluginHostServices {
   return {
@@ -26,7 +30,10 @@ function createServices(storageSet: PluginHostServices['storage']['set']): Plugi
       getAll: vi.fn().mockReturnValue({}),
       set: vi.fn().mockReturnValue({ ok: true })
     },
-    subscribeEvents: vi.fn().mockReturnValue([])
+    subscribeEvents: vi.fn().mockReturnValue([]),
+    invokeOwnCommand: vi.fn().mockResolvedValue('done'),
+    publishToPanels: vi.fn().mockReturnValue(2),
+    openOwnPanel: vi.fn().mockReturnValue(true)
   }
 }
 
@@ -138,11 +145,16 @@ function createTerminalHarness(terminalHandles: string[]): {
   }
   return {
     delegate,
-    services: bindPluginHostServices({
-      delegate,
-      pluginsDataDir: join(tmpdir(), 'plugin-host-methods-test'),
-      subscribeEvents: vi.fn().mockReturnValue([])
-    })
+    services: {
+      ...bindPluginHostServices({
+        delegate,
+        pluginsDataDir: join(tmpdir(), 'plugin-host-methods-test'),
+        subscribeEvents: vi.fn().mockReturnValue([])
+      }),
+      invokeOwnCommand: vi.fn(),
+      publishToPanels: vi.fn(),
+      openOwnPanel: vi.fn()
+    }
   }
 }
 
@@ -245,5 +257,75 @@ describe('terminal.sendText', () => {
 
     expect(outcome).toEqual({ ok: true, value: { accepted: true } })
     expect(delegate.sendTerminal).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('own-plugin and desktop-link host methods', () => {
+  const audit = { record: vi.fn().mockResolvedValue(undefined) }
+  const call = (
+    method: string,
+    params: unknown,
+    grantedCapabilities: Parameters<typeof executePluginHostCall>[0]['grantedCapabilities'],
+    services = createServices(vi.fn())
+  ): ReturnType<typeof executePluginHostCall> =>
+    executePluginHostCall({
+      pluginId: 'quirky-samples.demo',
+      method,
+      params,
+      viaPanel: true,
+      grantedCapabilities,
+      services,
+      audit
+    })
+
+  it.each([
+    ['commands.invoke', { id: 'run' }],
+    ['panels.open', { panelId: 'main' }],
+    ['service.fetch', { serviceId: 'api', path: '/x' }],
+    ['browser.openTab', { url: 'https://example.com' }],
+    ['browser.focusTab', { tabId: 'tab-1' }],
+    ['shell.openExternal', { url: 'https://example.com' }]
+  ] as const)('%s is denied without its capability', async (method, params) => {
+    await expect(call(method, params, ['storage'])).resolves.toMatchObject({
+      ok: false,
+      code: 'capability_denied'
+    })
+  })
+
+  it('dispatches commands.invoke, panels.open and panels.publish to own-plugin services', async () => {
+    const services = createServices(vi.fn())
+
+    await expect(
+      call('commands.invoke', { id: 'run', args: 1 }, ['panel:invoke'], services)
+    ).resolves.toEqual({ ok: true, value: { result: 'done' } })
+    await expect(
+      call('panels.open', { panelId: 'main' }, ['panel:invoke'], services)
+    ).resolves.toEqual({ ok: true, value: { opened: true } })
+    expect(services.invokeOwnCommand).toHaveBeenCalledWith('run', 1)
+    expect(services.openOwnPanel).toHaveBeenCalledWith('main')
+  })
+
+  it('answers unavailable when the service backing a method is absent', async () => {
+    await expect(
+      call('service.fetch', { serviceId: 'api', path: '/x' }, ['service'])
+    ).resolves.toMatchObject({ ok: false, code: 'unavailable' })
+  })
+
+  it('surfaces a typed service error code and audits only the URL origin', async () => {
+    const services = {
+      ...createServices(vi.fn()),
+      openExternal: vi.fn().mockRejectedValue(new PluginHostServiceError('url_not_allowed', 'no'))
+    }
+    audit.record.mockClear()
+
+    await expect(
+      call(
+        'shell.openExternal',
+        { url: 'https://example.com/a?token=secret' },
+        ['shell:openExternal'],
+        services
+      )
+    ).resolves.toMatchObject({ ok: false, code: 'url_not_allowed' })
+    expect(audit.record.mock.calls[0]?.[0].summary).toBe('origin=https://example.com')
   })
 })

@@ -1,4 +1,4 @@
-import { defineMethod, type RpcContext } from '../core'
+import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
 import type { PluginPanelEntry } from '../../../../shared/plugins/plugin-panel-bridge'
 import { listPluginsForClients } from '../../../plugins/plugin-client-list'
 import type { PluginListEntry } from '../../../plugins/plugin-list-projection'
@@ -9,7 +9,10 @@ import {
 } from '../../../../shared/plugins/plugin-consent-request'
 import {
   PluginInvokeCommandParams,
+  PluginPanelPushSubscribeParams,
   PluginReadPanelEntryParams,
+  PluginRestartServiceParams,
+  PluginSetSecretParams,
   PluginSetEnabledParams,
   PluginsPanelActionParams
 } from '../../../../shared/rpc-contract/plugins-params'
@@ -66,6 +69,54 @@ function bindRpcPanelOwner(service: PluginService, context: RpcContext): string 
 }
 
 export const PLUGIN_METHODS = [
+  defineStreamingMethod({
+    name: 'plugins.panelPushSubscribe',
+    permission: 'workspace',
+    params: PluginPanelPushSubscribeParams,
+    handler: async (params, context, emit) => {
+      const service = requirePluginService()
+      await service.whenReady()
+      await new Promise<void>((resolve) => {
+        const stop = service.panelPush.subscribe((push) => {
+          if (push.pluginKey === params.pluginKey) {
+            emit({ type: 'push', push })
+          }
+        })
+        const finish = (): void => {
+          stop()
+          context.signal?.removeEventListener('abort', finish)
+          resolve()
+        }
+        if (context.signal?.aborted) {
+          finish()
+        } else {
+          context.signal?.addEventListener('abort', finish, { once: true })
+        }
+      })
+    }
+  }),
+  defineMethod({
+    name: 'plugins.restartService',
+    permission: 'host-admin',
+    params: PluginRestartServiceParams,
+    handler: async (params) => {
+      const service = requirePluginService()
+      await service.whenReady()
+      await service.restartService(params.pluginKey, params.serviceId)
+      return listForRpc()
+    }
+  }),
+  defineMethod({
+    name: 'plugins.setSecret',
+    permission: 'host-admin',
+    params: PluginSetSecretParams,
+    handler: async (params) => {
+      const service = requirePluginService()
+      await service.whenReady()
+      await service.setServiceSecret(params.pluginKey, params.name, params.value)
+      return listForRpc()
+    }
+  }),
   defineMethod({
     name: 'plugins.list',
     permission: 'workspace',
