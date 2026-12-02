@@ -31,6 +31,8 @@ export type PluginServiceRunnerDeps = {
   dataDir: string
   resolveLoginShellEnv: () => Promise<NodeJS.ProcessEnv>
   readSecret: (name: string) => string | null
+  /** Names of every stored secret, so wildcard patterns can match secrets absent from the shell. */
+  listSecretNames?: () => string[]
   ledger: PluginServicePidLedger
   /** Resolves once the startup ledger sweep has finished; no service starts before it. */
   awaitSweep: () => Promise<void>
@@ -213,7 +215,11 @@ export class PluginServiceRunner {
     const patterns = this.deps.service.env
     const candidates = new Set([
       ...patterns.filter((pattern) => !pattern.endsWith('*')),
-      ...matchServiceEnvNames(patterns, loginEnv)
+      ...matchServiceEnvNames(patterns, loginEnv),
+      ...matchServiceEnvNames(
+        patterns,
+        Object.fromEntries((this.deps.listSecretNames?.() ?? []).map((name) => [name, '']))
+      )
     ])
     const secrets: Record<string, string> = {}
     for (const name of candidates) {
