@@ -26,6 +26,13 @@ function pairedHostSignature(state: WorkstreamsStoreState): string {
  * this wiring runs).
  */
 export function wireWorkstreamsIpcEvents(store: WorkstreamsStore): () => void {
+  const initial = store.getState()
+  if (
+    typeof initial.hydrateWorkstreams !== 'function' ||
+    typeof initial.applyWorkstream !== 'function'
+  ) {
+    return () => {}
+  }
   const unsubscribes: (() => void)[] = []
   const bridge = getWorkstreamsBridge()
   if (bridge) {
@@ -35,7 +42,7 @@ export function wireWorkstreamsIpcEvents(store: WorkstreamsStore): () => void {
       })
     )
   }
-  let hostSignature = pairedHostSignature(store.getState())
+  let hostSignature = pairedHostSignature(initial)
   if (store.subscribe) {
     unsubscribes.push(
       store.subscribe((state) => {
@@ -47,7 +54,7 @@ export function wireWorkstreamsIpcEvents(store: WorkstreamsStore): () => void {
       })
     )
   }
-  void store.getState().hydrateWorkstreams()
+  void initial.hydrateWorkstreams()
   return () => {
     for (const unsubscribe of unsubscribes) {
       unsubscribe()

@@ -135,7 +135,7 @@ function setState(activeWorktreeId: string | null, activeWorkspaceKey: string | 
   mocks.sessions = [
     {
       sessionId: 'sess-orch',
-      paneKey: 'tab-home:orch-leaf',
+      paneKey: 'tab-home:0b7c9d2e-3a41-4e5f-9c68-1f2d3e4a5b6c',
       workspaceKey: 'folder:home-1',
       hostId: 'local',
       label: 'Orchestrator chat',
@@ -144,7 +144,7 @@ function setState(activeWorktreeId: string | null, activeWorkspaceKey: string | 
     },
     {
       sessionId: 'sess-ui',
-      paneKey: 'tab-ui:ui-leaf',
+      paneKey: 'tab-ui:5a1e0c4e-7b3d-4f2a-8c61-9d0e2f4b6a18',
       workspaceKey: 'worktree:wt-a',
       hostId: 'local',
       label: 'tax-ui',
@@ -155,7 +155,9 @@ function setState(activeWorktreeId: string | null, activeWorkspaceKey: string | 
   mocks.state = {
     workstreamsById: { 'ws-1': workstream() },
     liveWorkerCountById: { 'ws-1': 3 },
-    pendingAsksByPaneKey: { 'tab-ui:ui-leaf': [{ status: 'pending' }] },
+    pendingAsksByPaneKey: {
+      'tab-ui:5a1e0c4e-7b3d-4f2a-8c61-9d0e2f4b6a18': [{ status: 'pending' }]
+    },
     activeWorktreeId,
     activeWorkspaceKey,
     activeWorkspaceExecutionHostId: 'local',
@@ -271,7 +273,7 @@ describe('WorkstreamPanel', () => {
   it('lists the orchestrator once and each worker session with its needs-you state', async () => {
     const container = await render(<WorkstreamPanel />)
 
-    expect(container.textContent).toContain('Sessions3')
+    expect(container.textContent).toContain('Sessions2')
     expect(container.textContent).not.toContain('Orchestrator chat')
     expect(buttonByText(container, 'tax-ui').textContent).toContain('needs you')
     expect(buttonByText(container, 'tax-ui').textContent).toContain('web · Codex')

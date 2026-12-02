@@ -10,7 +10,8 @@ export function workstreamForOrchestratorSession(
   workstreamsById: Readonly<Record<string, Workstream>>,
   sessionId: string
 ): Workstream | null {
-  for (const workstream of Object.values(workstreamsById)) {
+  // stores assembled without the workstreams slice leave the field undefined
+  for (const workstream of Object.values(workstreamsById ?? {})) {
     if (workstream.archivedAt === null && workstream.orchestrator.agentSessionId === sessionId) {
       return workstream
     }
