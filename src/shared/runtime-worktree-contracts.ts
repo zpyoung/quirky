@@ -26,7 +26,7 @@ export type RuntimeWorktreeSetResult = {
   worktree: RuntimeWorktreeRecord
   /** Older hosts omit warnings; metadata writes still succeed. Hosts with `worktree-archive-sleeps.v1`
    *  may also send bare `WorktreeArchiveWarningCode` strings here. */
-  warnings?: WorkspaceStatusWarning[]
+  warnings?: (WorkspaceStatusWarning | WorktreeArchiveWarningCode)[]
 }
 
 export type RuntimeWorktreeAgentRow = {

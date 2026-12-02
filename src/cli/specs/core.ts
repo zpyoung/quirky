@@ -43,9 +43,12 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['worktree', 'list'],
     summary: 'List Quirky-managed worktrees',
-    usage: 'quirky worktree list [--repo <selector>] [--limit <n>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'repo', 'limit'],
-    notes: [...WORKTREE_LISTING_SCOPE_NOTES]
+    usage: 'quirky worktree list [--repo <selector>] [--tag <name>] [--limit <n>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'repo', 'limit', 'tag'],
+    notes: [
+      ...WORKTREE_LISTING_SCOPE_NOTES,
+      '--tag filters the returned rows by tag name, case-insensitively. Hosts that predate tags return rows without tags, so they never match.'
+    ]
   },
   {
     path: ['worktree', 'show'],

@@ -8,6 +8,7 @@ import type {
 } from '../shared/runtime-types'
 import type { MemorySnapshot, WorktreeMemory } from '../shared/process-stats-types'
 import { formatListingHostScope, type WithAnnotatedHostScope } from './omitted-host-scope-selectors'
+import { readPortBlock } from '../shared/worktree/port-block-types'
 import { formatWorktreePsTerminalFields } from './worktree-ps-terminal-verdict'
 import { formatWorktreePsProgramStatus } from './worktree-ps-program-status'
 
@@ -192,12 +193,22 @@ export function formatWorktreeList(
     : bodyWithScope
 }
 
+function formatPortBlock(value: unknown): string | null {
+  const block = readPortBlock(value)
+  return block ? `${block.start}\u2013${block.start + block.size - 1} (PORT=${block.start})` : null
+}
+
 export function formatWorktreeShow(result: { worktree: RuntimeWorktreeRecord }): string {
   const worktree = result.worktree
   return Object.entries(worktree)
-    .map(
-      ([key, value]) =>
-        `${key}: ${typeof value === 'object' ? JSON.stringify(value) : String(value)}`
-    )
+    .map(([key, value]) => {
+      if (key === 'portBlock') {
+        const ports = formatPortBlock(value)
+        if (ports) {
+          return `ports: ${ports}`
+        }
+      }
+      return `${key}: ${typeof value === 'object' ? JSON.stringify(value) : String(value)}`
+    })
     .join('\n')
 }

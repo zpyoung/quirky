@@ -153,6 +153,7 @@ export function supportsBrowserPageFlag(commandPath: string[]): boolean {
       'project',
       'repo',
       'reference',
+      'tag',
       'worktree',
       'terminal',
       'file',
