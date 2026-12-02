@@ -78,7 +78,7 @@ export const workstreamListParams = z.object({
 })
 export const workstreamListResult = z.object({ workstreams: z.array(workstreamSummarySchema) })
 
-export const workstreamGetParams = idParams
+export const workstreamGetParams = z.object({ id: optionalIdParam })
 export const workstreamGetResult = z.object({
   workstream: workstreamSchema,
   liveWorkerCount: z.number().int().min(0)
