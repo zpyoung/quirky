@@ -10,6 +10,8 @@ import {
 } from '@/components/cmd-j/palette-results'
 import { getCmdJQuickActions } from '@/components/cmd-j/quick-actions'
 import { buildPluginQuickActions } from '@/components/cmd-j/plugin-quick-actions'
+import { buildPluginPanelQuickActions } from '@/components/cmd-j/plugin-panel-quick-actions'
+import { usePluginPanels } from '@/store/plugin-panels'
 import type { ProjectTargetPaletteItem } from './worktree-jump-palette-model'
 import type { WorktreeJumpPaletteFilter } from './use-worktree-jump-palette-filter'
 import type { WorktreeJumpPaletteLocalState } from './use-worktree-jump-palette-local-state'
@@ -43,13 +45,15 @@ export function useWorktreeJumpPaletteProjectTargets({
     () => buildCmdJSettingsResults(settingsSections),
     [settingsSections]
   )
+  const pluginPanels = usePluginPanels()
   const actionResults = useMemo(
     () =>
       buildCmdJActionResults([
         ...getCmdJQuickActions(),
-        ...buildPluginQuickActions(pluginCommands)
+        ...buildPluginQuickActions(pluginCommands),
+        ...buildPluginPanelQuickActions(pluginPanels)
       ]),
-    [pluginCommands]
+    [pluginCommands, pluginPanels]
   )
   const renderableProjectRepoIds = useMemo(() => {
     const ids = new Set<string>()

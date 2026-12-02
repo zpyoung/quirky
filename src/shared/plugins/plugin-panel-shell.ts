@@ -1,4 +1,11 @@
-import { PANEL_PING_TYPE, PANEL_PONG_TYPE } from './plugin-panel-bridge'
+import {
+  PANEL_ACTION_REQUEST_TYPE,
+  PANEL_ACTION_RESULT_TYPE,
+  PANEL_OPEN_LINK_TYPE,
+  PANEL_PING_TYPE,
+  PANEL_PONG_TYPE,
+  PANEL_PUSH_TYPE
+} from './plugin-panel-bridge'
 
 /**
  * Host-generated shell wrapped around plugin panel HTML before it is handed
@@ -72,14 +79,23 @@ export function buildPluginPanelShellHtml(pluginHtml: string): string {
     '    if (event.cancelable) event.preventDefault()\n' +
     '  })\n' +
     '}\n' +
-    "try { Object.defineProperty(window, 'open', { value: function () { return null }, writable: false, configurable: false }) }\n" +
-    'catch (_) { try { window.open = function () { return null } } catch (_) {} }\n' +
+    "try { Object.defineProperty(window, 'open', { value: function (url) { openLink(url); return null }, writable: false, configurable: false }) }\n" +
+    'catch (_) { try { window.open = function (url) { openLink(url); return null } } catch (_) {} }\n' +
+    'function openLink(raw) {\n' +
+    '  try {\n' +
+    '    var url = new URL(String(raw), document.baseURI)\n' +
+    "    if (url.protocol === 'http:' || url.protocol === 'https:' || url.protocol === 'file:') {\n" +
+    `      window.parent.postMessage({ type: '${PANEL_OPEN_LINK_TYPE}', href: url.href }, '*')\n` +
+    '    }\n' +
+    '  } catch (_) {}\n' +
+    '}\n' +
     "window.addEventListener('click', function (event) {\n" +
     '  var node = event.target\n' +
     '  while (node && node !== document) {\n' +
     "    if (node.nodeType === 1 && node.tagName === 'A' && node.hasAttribute('href')) {\n" +
     '      event.preventDefault()\n' +
     '      event.stopImmediatePropagation()\n' +
+    "      openLink(node.getAttribute('href'))\n" +
     '      return\n' +
     '    }\n' +
     '    node = node.parentNode\n' +
@@ -89,10 +105,51 @@ export function buildPluginPanelShellHtml(pluginHtml: string): string {
     '  event.preventDefault()\n' +
     '  event.stopImmediatePropagation()\n' +
     '}, true)\n' +
+    'var pendingCalls = {}\n' +
+    'var pushHandlers = { "service-event": [], "service-status": [], "publish": [] }\n' +
+    'var callCounter = 0\n' +
+    'function call(action, params) {\n' +
+    '  return new Promise(function (resolve, reject) {\n' +
+    "    var requestId = 'q' + (++callCounter) + '-' + Math.random().toString(36).slice(2)\n" +
+    '    pendingCalls[requestId] = { resolve: resolve, reject: reject }\n' +
+    `    window.parent.postMessage({ type: '${PANEL_ACTION_REQUEST_TYPE}', requestId: requestId, action: action, params: params }, '*')\n` +
+    '  })\n' +
+    '}\n' +
+    'window.quirky = Object.freeze({\n' +
+    '  call: call,\n' +
+    '  service: Object.freeze({\n' +
+    "    fetch: function (serviceId, path, init) { return call('service.fetch', { serviceId: serviceId, path: path, init: init }) }\n" +
+    '  }),\n' +
+    '  commands: Object.freeze({\n' +
+    "    invoke: function (id, args) { return call('commands.invoke', { id: id, args: args }).then(function (value) { return value && value.result }) }\n" +
+    '  }),\n' +
+    '  on: function (kind, handler) {\n' +
+    '    var handlers = pushHandlers[kind]\n' +
+    "    if (!handlers || typeof handler !== 'function') return function () {}\n" +
+    '    handlers.push(handler)\n' +
+    '    return function () {\n' +
+    '      var index = handlers.indexOf(handler)\n' +
+    '      if (index !== -1) handlers.splice(index, 1)\n' +
+    '    }\n' +
+    '  }\n' +
+    '})\n' +
     "window.addEventListener('message', function (event) {\n" +
     '  var data = event.data\n' +
-    `  if (event.source === window.parent && data && data.type === '${PANEL_PING_TYPE}') {\n` +
+    '  if (event.source !== window.parent || !data) return\n' +
+    `  if (data.type === '${PANEL_PING_TYPE}') {\n` +
     `    window.parent.postMessage({ type: '${PANEL_PONG_TYPE}', pingId: data.pingId }, '*')\n` +
+    `  } else if (data.type === '${PANEL_ACTION_RESULT_TYPE}') {\n` +
+    '    var pending = pendingCalls[data.requestId]\n' +
+    '    if (!pending) return\n' +
+    '    delete pendingCalls[data.requestId]\n' +
+    '    if (data.ok) pending.resolve(data.value)\n' +
+    "    else { var error = new Error(data.error || 'Plugin action failed'); error.code = data.errorCode; pending.reject(error) }\n" +
+    `  } else if (data.type === '${PANEL_PUSH_TYPE}' && Array.isArray(data.pushes)) {\n` +
+    '    data.pushes.forEach(function (push) {\n' +
+    '      var handlers = push && pushHandlers[push.kind]\n' +
+    '      if (!handlers) return\n' +
+    '      handlers.slice().forEach(function (handler) { try { handler(push) } catch (_) {} })\n' +
+    '    })\n' +
     '  }\n' +
     '})\n' +
     '</script>\n' +

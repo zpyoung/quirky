@@ -68,7 +68,7 @@ export function createWorkspaceTabCloseCommands({
       if (!plan.closesLocally || plan.localCloseReason === 'cleanup') {
         return
       }
-    } else if (item.contentType === 'simulator') {
+    } else if (item.contentType === 'simulator' || item.contentType === 'plugin') {
       closeUnifiedTab(item.id)
     } else {
       const canCloseTab = closeEditorIfUnreferenced(item.entityId, item.id, whenEmptied)

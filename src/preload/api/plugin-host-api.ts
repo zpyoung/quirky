@@ -4,6 +4,7 @@ import type {
 } from '../../shared/plugins/plugin-panel-bridge'
 import type { PluginConsentRequest } from '../../shared/plugins/plugin-consent-request'
 import type { PluginLanguagePackRegistration } from '../../shared/plugins/plugin-language-pack-artifact'
+import type { PluginPanelPush } from '../../shared/plugins/plugin-panel-push'
 import type { PluginChangeEvent } from '../../shared/plugins/plugin-change-event'
 import type { PluginManifest } from '../../shared/plugins/plugin-manifest'
 import type { PluginMarketplaceGitSource } from '../../shared/plugins/plugin-marketplace'
@@ -15,6 +16,24 @@ export type PluginHostPanel = {
   /** Lucide icon name declared in the plugin manifest. */
   icon?: string
   tabKey: `plugin:${string}`
+  /** Absent means 'sidebar'. */
+  location?: 'sidebar' | 'main'
+}
+
+export type PluginHostServiceState = 'stopped' | 'starting' | 'running' | 'restarting' | 'failed'
+
+/** Live view of one background service a plugin declares. */
+export type PluginHostService = {
+  id: string
+  command: string
+  args: string[]
+  resolvedCommand: string | null
+  env: { name: string; source: 'shell' | 'secret' | 'unset'; pattern: string }[]
+  state: PluginHostServiceState
+  consecutiveFailures: number
+  nextRetryAt: number | null
+  lastError: string | null
+  stderrTail: string[]
 }
 
 /** `pending` = awaiting (re-)consent; `idle` = enabled, worker not running
@@ -46,6 +65,8 @@ export type PluginHostListEntry = {
   bundled: boolean
   capabilities: { kind: string; description: string }[]
   panels: PluginHostPanel[]
+  /** Absent on a host that predates plugin services. */
+  services?: PluginHostService[]
   commands: {
     id: string
     title: string
@@ -183,6 +204,20 @@ export type PluginsApi = {
   getLogs: (args: { pluginKey: string }) => Promise<PluginHostLogLine[]>
   /** Re-discovers after settings edits (feature flag, dev paths). */
   refresh: () => Promise<PluginHostListEntry[]>
+  /** Opens an http, https or file link through the panel's own session (host consent applies). */
+  openLink: (sessionToken: string, href: string) => Promise<PluginPanelActionOutcome>
+  /** Restarts one service at once, keeping its backoff count. */
+  restartService: (pluginKey: string, serviceId: string) => Promise<PluginHostListEntry[]>
+  /** Stores a secret for a service env name, then restarts that plugin's services. */
+  setSecret: (pluginKey: string, name: string, value: string) => Promise<PluginHostListEntry[]>
+  /** Fires for every host-to-panel push (service events, service status, publish). */
+  onPanelPush: (callback: (push: PluginPanelPush) => void) => () => void
+  /** Fires when a plugin asks the host to focus or open one of its own panels. */
+  onOpenPanel: (callback: (event: { pluginKey: string; panelId: string }) => void) => () => void
+  /** Fires with the fresh service projection whenever a plugin's services change. */
+  onServicesChanged: (
+    callback: (event: { pluginKey: string; services: PluginHostService[] }) => void
+  ) => () => void
   /** Fires whenever installed plugins, worker states, panels, or content packs change. */
   onChanged: (callback: (event: PluginChangeEvent) => void) => () => void
 }

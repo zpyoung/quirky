@@ -50,14 +50,16 @@ function RightSidebarInner(): React.JSX.Element {
     activeFolderWorkspaceKey,
     pluginSystemEnabled,
     pluginFetchStatus,
-    installedPluginTabKeys
+    installedPluginTabKeys,
+    openMainPanelTab
   } = useRightSidebarActivityItems({ rightSidebarOpen })
   const { effectiveTab: routedTab, selectActivityTab } = useRightSidebarTabRouting({
     visibleItems,
     activeFolderWorkspaceKey,
     pluginSystemEnabled,
     pluginFetchStatus,
-    installedPluginTabKeys
+    installedPluginTabKeys,
+    openMainPanelTab
   })
   const effectiveTab = useAskPanelFocus(routedTab, visibleItems)
 

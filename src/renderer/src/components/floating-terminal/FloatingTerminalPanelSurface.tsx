@@ -165,6 +165,7 @@ export function renderFloatingTerminalPanelSurface({
                   activeSimulatorTabId={
                     activeTab?.contentType === 'simulator' ? activeTab.id : null
                   }
+                  activePluginTabId={activeTab?.contentType === 'plugin' ? activeTab.id : null}
                   activeTabType={activeTabType}
                   onActivateFile={model.commands.activateEditor}
                   onCloseFile={closeFloatingItemConfirmed}
