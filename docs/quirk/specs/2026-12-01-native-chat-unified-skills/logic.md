@@ -36,7 +36,7 @@ After this change every native chat, on desktop and phone, lists the same skills
 
 **Send.** The owner picks a skill with `/`. On send the host turns the pick into the engine's own form: `/name` for Claude, a skill item for Codex, `/skill:name` for pi, `/name` for ACP agents. On a pick-to-use engine the host adds a pointer to the SKILL.md that only the agent sees. The journal keeps exactly what the owner typed.
 
-**Skill use.** Whenever a skill runs, the host records one engine-neutral "skill used" entry. The skill may be one the owner picked or one the agent chose, as long as the engine reports it. Clients draw the entry as the Used skill row. Opening the row reads the SKILL.md from the host.
+**Skill use.** Whenever a skill runs, the host records one engine-neutral "skill used" entry. The skill may be one the owner picked or one the agent chose. Claude reports an agent-chosen skill directly; on Codex, pi and the ACP agents the host recognizes the agent reading a SKILL.md from the chat's inventory. Clients draw the entry as the Used skill row. Opening the row reads the SKILL.md from the host.
 
 **Remote and mixed versions.** Everything above runs on the host that runs the agent, so a remote chat gets that host's skills. The new catalog fields are additive: an older client shows the rows without tags, and a client talking to an older host keeps today's menu.
 
@@ -118,10 +118,16 @@ After this change every native chat, on desktop and phone, lists the same skills
    - **When** a Claude chat starts
    - **Then** skills Claude loads natively stay native; every other shared skill is pick-to-use, with the pick-to-use note naming the version as the reason
 
-10. **SC-10: Agent-chosen skill on an engine that doesn't report skill use**
-    - **Given** a pi chat whose agent invokes a delivered skill on its own
-    - **When** the turn finishes
-    - **Then** no Used skill row appears unless pi reported the skill use; on Claude and Codex, which report it, the row appears for agent-chosen skills too
+10. **SC-10: Agent-chosen skill**
+    - **Given** a Codex chat whose agent decides on its own to use the delivered skill `pdf`
+    - **When** the agent reads `pdf`'s SKILL.md, through a shell command or a read tool naming that exact path
+    - **Then** ✓ a Used skill row for `pdf` appears, marked as the agent's choice; the same holds on pi and the ACP agents, and on Claude, which reports the skill directly; ✗ reading a file that isn't a SKILL.md in the chat's inventory adds no row
+    - **Data before:** **Codex chat**: view has `pdf` delivered, SKILL.md at `~/.agents/skills/pdf/SKILL.md`
+    - **Walkthrough:**
+      1. The agent runs `cat ~/.agents/skills/pdf/SKILL.md`
+      2. The host sees the command names a SKILL.md path in the chat's inventory
+      3. The host records a skill-used entry for `pdf`, origin agent
+    - **Data after:** **Journal**: ✓ skill-used entry `pdf`, Personal, agent's choice
 
 ### Switches, freshness and remote
 
@@ -280,6 +286,8 @@ Non-goals:
 
 ## Status & amendments
 
-**Status:** Approved
+**Status:** Approved. Tech spec: authored ([tech.md](tech.md)); gate fired on subsystem boundary and file count.
 
-**Amendments:** none.
+**Amendments:**
+
+- 2026-12-01: SC-10 and the Skill use data flow changed. Codex's protocol reports a skill only when the owner picks it, so agent-chosen skill use on Codex, pi and the ACP agents is now recognized by the agent reading a SKILL.md from the chat's inventory. The owner chose this over showing no row for those engines. A stray row can appear if an agent opens a SKILL.md only to look at it.
