@@ -167,6 +167,39 @@ describe('preparing a chat engine start for shared skills', () => {
     ])
   })
 
+  it('offers the remaining Quirky skills as pick-to-use when their filtered bundle cannot be built', async () => {
+    const h = await harness('claude')
+    const quirkyRoot = join(h.home, 'app', 'skills')
+    await skill(quirkyRoot, 'quirky-chat-visuals')
+    const brainstorm = await skill(quirkyRoot, 'quirky-brainstorm')
+    h.unshared.push(join(brainstorm, 'SKILL.md'))
+    const notADirectory = join(h.state, 'a-file')
+    await writeFile(notADirectory, 'x')
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const prepareLaunch = createSharedSkillPreparer({
+      stateDirectory: notADirectory,
+      unsharedSkillPaths: () => h.unshared,
+      registry: h.registry,
+      homeDir: h.home
+    })
+
+    const launch = await prepareLaunch({
+      record: h.record,
+      launchDirectory: h.workspace,
+      channel: 'claude',
+      quirkySkillsRoot: quirkyRoot
+    })
+
+    expect(launch?.quirkyFiltered).toBe(true)
+    expect(launch?.bundle).toBeNull()
+    expect(launch?.view.entries.map(({ skill, state }) => [skill.displayName, state])).toEqual([
+      ['quirky-chat-visuals', 'pickToUse']
+    ])
+    expect(h.registry.get(h.record.sessionId)?.view.entries.map(({ state }) => state)).toEqual([
+      'pickToUse'
+    ])
+  })
+
   it('leaves Quirky skills to the folder they ship in while all of them are shared', async () => {
     const h = await harness()
     const quirkyRoot = join(h.home, 'app', 'skills')
