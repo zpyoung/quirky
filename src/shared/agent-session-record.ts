@@ -113,6 +113,9 @@ export type AgentSessionDeathEvidence = {
    *  whenever that cannot be told. A string, since a newer build may write a cause this one does
    *  not know; read it with `isAgentSessionQuirkyStopCause`. */
   runtimeEnd?: string
+  /** The host closed the child on purpose (a Stop, an interrupt, an eviction), so the chat is idle
+   *  and resumable, not crashed. Absent on a death of its own and on evidence older builds wrote. */
+  hostClosed?: true
 }
 
 export type AgentSessionLease = {
@@ -298,7 +301,7 @@ function isAgentSessionDeathEvidence(value: unknown): value is AgentSessionDeath
     return false
   }
   const evidence = value as Partial<AgentSessionDeathEvidence>
-  const { observedAt, lastProvenAliveAt, ownerFence, runtimeEnd } = evidence
+  const { observedAt, lastProvenAliveAt, ownerFence, runtimeEnd, hostClosed } = evidence
   return (
     (evidence.kind === 'exit-observed' ||
       evidence.kind === 'pid-absent' ||
@@ -312,7 +315,8 @@ function isAgentSessionDeathEvidence(value: unknown): value is AgentSessionDeath
       (Number.isSafeInteger(lastProvenAliveAt) &&
         lastProvenAliveAt >= 0 &&
         lastProvenAliveAt <= observedAt)) &&
-    (runtimeEnd === undefined || isBoundedString(runtimeEnd, MAX_ID_LENGTH))
+    (runtimeEnd === undefined || isBoundedString(runtimeEnd, MAX_ID_LENGTH)) &&
+    (hostClosed === undefined || hostClosed === true)
   )
 }
 

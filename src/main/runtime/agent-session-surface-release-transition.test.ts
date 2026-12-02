@@ -21,4 +21,18 @@ describe('agent session surface release transition', () => {
     // The proof names the owner it released, not the fence the floor moved to.
     expect(released.lease.deathEvidence).toMatchObject({ kind: 'exit-observed', ownerFence: 7 })
   })
+
+  it('marks evidence of a close the host asked for, and only then', () => {
+    const record = agentSessionRecordFixture(agentSessionLeaseFixture({ runtimeKind: 'native' }))
+    const release = (hostClosed: boolean) =>
+      releaseAgentSessionOwnerAfterSurfaceClose({
+        record,
+        expectedFence: 7,
+        now: 1_800_000_001_000,
+        hostClosed
+      }).lease.deathEvidence
+
+    expect(release(true)).toMatchObject({ hostClosed: true })
+    expect(release(false)).not.toHaveProperty('hostClosed')
+  })
 })

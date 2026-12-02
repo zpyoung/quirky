@@ -300,7 +300,8 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
         expectedFence: child.fence,
         now: context.now(),
         exitObservedAt: observedAt,
-        exitReason: exit.reason
+        exitReason: exit.reason,
+        hostClosed: expected
       })
       released = true
     } catch (error) {
