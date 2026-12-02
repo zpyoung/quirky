@@ -44,6 +44,7 @@ function listWith(fields: { actionError: string; setActionError: (value: string)
     actions: { openWorktreeSession: () => {}, openNewWorktreeModal: () => {} },
     activeWorktreeScroll: { sectionListRef: { current: null }, onScrollToIndexFailed: () => {} },
     catalog: { refreshing: false, onRefresh: () => {} },
+    client: null,
     connState: 'connected',
     contentMaxWidth: 600,
     displayWorktrees: [],
@@ -51,6 +52,7 @@ function listWith(fields: { actionError: string; setActionError: (value: string)
     // sits above the list, and the button is a child it would otherwise have to stand up too.
     embedded: true,
     forceReconnectHost: () => {},
+    hostCapabilities: [],
     hostId: 'host-1',
     insets: { bottom: 0 },
     isReadOnly: false,
