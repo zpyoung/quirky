@@ -1,6 +1,6 @@
 # Worktree enhancements: tech spec
 
-**Status:** Draft for the SDD run on `zpyoung/quirky-worktree-redesign`. Logic spec: [logic.md](logic.md) (approved, with amendments). Mock: [mock/mock.html](mock/mock.html).
+**Status:** Reviewed (one reviewer pass, fixes applied) for the SDD run on `zpyoung/quirky-worktree-redesign`. Logic spec: [logic.md](logic.md) (approved, with amendments). Mock: [mock/mock.html](mock/mock.html).
 
 Paths are repo-relative. "Window path" is the shipped sidebar pipeline (`useWindowSidebarListModel`). "Feed path" is the build-switched one (`QUIRKY_SIDEBAR_INPUTS_IS_MAIN`), which must keep compiling and carry the new fields, but gets no new UI of its own.
 
@@ -66,7 +66,7 @@ Persistence keeps to existing patterns:
 **Archive**
 - In `updateRuntimeManagedWorktreeMetadata`, when `isArchived` goes from false to true, call `sleepManagedWorktree` (`src/main/runtime/workspaces/managed-workspace-operations.ts:221`) after the meta write.
 - Do the same for folder workspaces in the project-group controller update. A sleep failure is a warning in the `worktree.set` result (`RuntimeWorktreeSetResult.warnings`, `runtime-worktree-contracts.ts:20-24`), never a rollback of the flag.
-- The IPC path `src/main/ipc/worktrees/metadata/register-worktree-metadata-handlers.ts:28-85` gets the same flip behavior. It must also notify when `isArchived` or `tags` change; today it only notifies for `displayName` (`:78-81`).
+- The IPC path `src/main/ipc/worktrees/metadata/register-worktree-metadata-handlers.ts:28-85` gets the same flip behavior. It must also call `notifyWorktreesChangedForRemoteClients` (remote clients only) when `isArchived` or `tags` change, as `displayName` does at `:81`. Leave the local "Do NOT notify" rule at `:78` intact, so the renderer's optimistic path is never re-notified.
 
 **Unread source**
 - Track which path raised the flag:
@@ -133,6 +133,7 @@ Persistence keeps to existing patterns:
 - `src/shared/persisted-ui-state-types.ts:33` gains:
   - `savedWorkspaceViews`
   - `workspaceTagFilter`
+  - `hiddenBuiltinViews`
   - `pendingTagCatalogOps`
 
   Each new key needs every one of these:
@@ -144,6 +145,8 @@ Persistence keeps to existing patterns:
   - parity (`src/main/runtime/rpc/methods/ui-state-schema-parity.ts`)
 
   `pendingTagCatalogOps` goes in `src/shared/pairing-local-ui-fields.ts:12`.
+- **Mixed-version `ui.set`.** `ui.set` is `.strict()`, so a host that doesn't know a key rejects the whole call. Any `ui.set` the renderer or phone sends to a host that hasn't advertised `worktree-tags.v1` strips `savedWorkspaceViews`, `workspaceTagFilter`, `hiddenBuiltinViews` and a `groupBy` of `'tag'` before sending. The local host always supports them. The phone never writes these keys at all.
+- `worktreeCardLayout` is a global setting, not UI state. It goes through the existing settings write path beside `compactWorktreeCards`, with the same stripping rule for hosts without `worktree-tags.v1`.
 - Group by `tag`: add it to every enumeration:
   - `persisted-ui-state-types.ts:48`
   - `src/shared/sidebar-list/row-types.ts:9`
@@ -173,7 +176,7 @@ Persistence keeps to existing patterns:
   - **All:** today's persisted fields. Display edits write through as today. The dot shows whenever any filter is active. Revert runs `clearSidebarFilters` (`sidebar-filter-actions.ts:128`).
   - **A saved view:** its stored state plus a per-window in-memory draft. Save writes `savedWorkspaceViews`; Revert drops the draft.
   - **Needs you:** All's group and sort with the fixed Needs-you predicate. The Display and Filter menus are disabled there, with a tooltip.
-- The active view id is per window. Hold it in renderer state and keep it across reloads in `sessionStorage` under a key including the view list's identity, never in `PersistedUIState`. The phone holds its own.
+- The active view id is per window. Hold it in renderer state, and keep it across reloads in `sessionStorage` under the key `quirky.workspaceView.active`. Electron scopes `sessionStorage` to each window, so no window id is needed. Never put it in `PersistedUIState`. The phone holds its own.
 
 **Filter line**
 - New non-virtual element above the viewport in `WorktreeList.tsx` (near `:288`). It shows:
@@ -261,6 +264,8 @@ Persistence keeps to existing patterns:
   - It uses row estimates from `virtual-rows.ts:67-107` (compact and detailed item heights) and the viewport height from the scroll root (`VirtualizedWorktreeViewport.tsx:~358`).
   - Priority order: selected, then Needs you, then working, then list order.
   - A card expands only while the total stays at or under the viewport height minus 24px.
+  - Heights: use a measured-height cache filled from the virtualizer's `measureElement` results, keyed by worktree key and layout, and fall back to the `virtual-rows.ts` estimates for rows never measured. The fit is a pure function of (ordered keys, priorities, heights, viewport height), so it's O(rows) and unit-testable.
+  - Adding a row re-runs the fit from scratch with the same priorities. That collapses exactly the lowest-priority expanded cards needed to make room, which is SC-16.
 - Re-fit triggers:
   - row membership changes
   - active view or filter changes
@@ -273,7 +278,7 @@ Persistence keeps to existing patterns:
 ### Phone (Task T4)
 
 - `mobile/src/worktree/workspace-list-types.ts:12-83`: add `tags?` and `portBlock?`. Fill them in `workspace-list-sections.ts:127-142` (`phoneRowFacts`) and in the feed builder `host-sidebar-feed-sections.ts`.
-- Chips: `mobile/src/components/WorktreeListRow.tsx:106-146` (title row). Use a measured fold or a fixed 2+N, whichever stays inside one line.
+- Chips: `mobile/src/components/WorktreeListRow.tsx`, in the title `Text` row (around `:123-133`, the element that renders the display name), not the unread-bell style at `:106`. Use a measured fold or a fixed 2+N, whichever stays inside one line.
 - Workspace options sheet (`mobile/src/host-screen/workspace-options-sheet.tsx`, `workspace-option-controls.tsx:281-324`):
   - a Views section that switches among All, Needs you (with its count) and saved views, from `savedWorkspaceViews` read through `ui.get`
   - a Tags filter, which needs a new `WorkspaceViewOptionKey` and control
@@ -306,7 +311,7 @@ Back-links: [Tags and views](logic.md#tags-and-views), [Lifecycle](logic.md#life
   - `release` is called after a confirmed removal only, and the freed block can be reused.
 - **Env**: when a block exists, `portBlockEnv(block)` returns exactly `{PORT, QUIRKY_PORT, CONDUCTOR_PORT}`, all set to `String(block.start)`. When there is no block it returns `{}`, and inherited values of these three keys are deleted from the spawn env so a parent's `PORT` doesn't leak in.
 - **Unread source**: `unreadSource` is non-null only while `isUnread` is true. Raise precedence is `user` > `agent` > `bell`, and lower clears it.
-- **Needs-you predicate**: one pure function, `needsYouReasons(facts) → NeedsYouReason[]`, in `src/shared/workspace-view/needs-you.ts`. The desktop selector and the phone both call it. An empty array means the worktree doesn't need you.
+- **Needs-you predicate**: one pure function, `needsYouReasons(facts: NeedsYouFacts) → NeedsYouReason[]`, in `src/shared/workspace-view/needs-you.ts` (shape under Data models). The desktop selector and the phone both build `NeedsYouFacts` from their own rows and call it. An empty array means the worktree doesn't need you. `checksFailing: undefined` means unknown and contributes nothing. Reason badges (SC-9) render only in the Needs you view: on the desktop card's title line after the tag chips (T3a mounts them through a `reasonBadges` prop on the card, and T3b keeps that prop), and on the phone row.
 - **Pending tag catalog ops**:
   - The desktop records each rename, recolor and delete it fans out as `{op, name, newName?, color?, at}` in `pendingTagCatalogOps`.
   - When a host connects whose `worktreeTag.list` still contains the old name, the desktop replays the op there.
@@ -348,7 +353,13 @@ SavedWorkspaceView = { id: string; name: string /* ≤60 */; starred: boolean;
 hiddenBuiltinViews?: Array<'needs-you'>              // Needs you hidden from the strip
 ```
 
-SCHEMA: `NeedsYouReason = 'waiting' | 'unread' | 'checks-failing'`, plus `errored: boolean` on the set entry.
+SCHEMA: `src/shared/workspace-view/needs-you.ts`
+```
+NeedsYouReason = 'waiting' | 'unread' | 'checks-failing'
+NeedsYouFacts = { smartTier?: 'needs-you' | 'done' | 'working'; hasPermissionRequest: boolean; hasPendingAsk: boolean;
+  isUnread: boolean; unreadSource?: 'agent' | 'user' | 'bell' | null; checksFailing?: boolean; errored: boolean }
+NeedsYouEntry = { reasons: NeedsYouReason[]; errored: boolean }
+```
 
 CONFIG: global setting `worktreeCardLayout: 'detailed' | 'compact' | 'auto'`, default derived from `compactWorktreeCards` on first read.
 
@@ -373,8 +384,7 @@ CONFIG: global setting `worktreeCardLayout: 'detailed' | 'compact' | 'auto'`, de
 - Keep the feed path compiling, with the new fields carried.
 
 **Ask** (resolve from the repo, or Tier 2)
-- Whether a per-window stable key already exists for `sessionStorage` keying.
-- Whether `worktree.ps` rows can carry a check status for the phone without a new fetch.
+- Whether `worktree.ps` rows can carry a check status for the phone without a new fetch. If they can't, the phone passes `checksFailing: undefined`, as the facts contract allows.
 
 **Never**
 - Send `tag` as a `worktree.list` param.
@@ -421,7 +431,7 @@ Add a test only where it guards a contract above. Follow `docs/reference/test-an
   - the task's own test files through the sandbox runner (`node config/scripts/run-sandboxed-test-shards.mjs --shards=1 -- <files>`)
 
   PR CI runs the full suite.
-- **Final:** every logic-spec scenario is replayed in the real app on the headless fixture (`scripts/redesign/fixture.ts` plus Playwright CDP, with `QUIRKY_BACKGROUND_LAUNCH=1`), with a screenshot per scenario, matched against [Screens](logic.md#screens).
+- **Final:** every logic-spec scenario is replayed in the real app, per AGENTS.md's Electron UI Validation. Launch it in the background with `QUIRKY_BACKGROUND_LAUNCH=1`, drive it with the `$electron` skill and Playwright CDP screenshots of the hidden renderer, and use the `tests/e2e` harness helpers for an isolated profile. Take a screenshot per scenario and match it against [Screens](logic.md#screens).
 
 ## Non-goals
 
