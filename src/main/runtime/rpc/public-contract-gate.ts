@@ -10,6 +10,7 @@ import type {
 } from '../../../shared/public-rpc/public-method-spec'
 import { publicSpecForMethod } from '../../../shared/public-rpc/public-methods'
 import type { OrchestrationSessionCaller } from '../orchestration/orchestration-caller-identity'
+import { getWorkstreamWorkerHooks } from '../orchestration/workstream-worker-hooks'
 import type { QuirkyRuntimeService } from '../quirky-runtime'
 import type { RpcContext, RpcMethod, RpcRequest, RpcStreamingMethod } from './core'
 import { isStreamingMethod } from './core'
@@ -25,7 +26,9 @@ import {
 import { recordField, resolveTargetWorktreeId } from './public-call-resolvers'
 import { PublicRpcError } from './public-rpc-error'
 import type { RpcCallerScope } from './rpc-caller-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
 import {
+  isBoundaryMutation,
   isOutsideWorkstream,
   orchestratorPaneKey,
   resolveBoundaryTarget,
@@ -75,15 +78,26 @@ function attributedFromHint(hint: CallerHint): AttributedCaller {
   return { kind: 'script', label: 'Script', ...worktreeId }
 }
 
+/** A verified workstream orchestrator is named by its session record, never by what it claims. */
+function attributedFromVerifiedSession(caller: OrchestrationSessionCaller): AttributedCaller {
+  return {
+    kind: 'agent-session',
+    label: `Agent ${caller.sessionId.slice(0, SESSION_ID_LABEL_CHARS)}`,
+    agentSessionId: caller.sessionId,
+    worktreeId: caller.workspaceId
+  }
+}
+
 /**
  * Names who a public call is attributed to. The transport scope decides the kind for phones and
- * paired desktops; only an owner-scope call reads the self-declared hint, and that hint labels the
- * caller without granting it anything.
+ * paired desktops; an owner-scope call is named by its verified session when it has one, and
+ * otherwise by the self-declared hint, which labels the caller without granting it anything.
  */
 export function resolvePublicCaller(
   scope: RpcCallerScope,
   pairedDeviceId: string | undefined,
-  hint: CallerHint
+  hint: CallerHint,
+  verifiedSession?: OrchestrationSessionCaller
 ): AttributedCaller {
   const deviceId = pairedDeviceId ? { deviceId: pairedDeviceId } : {}
   switch (scope.kind) {
@@ -92,7 +106,9 @@ export function resolvePublicCaller(
     case 'runtime-paired':
       return { kind: 'remote', label: 'Remote desktop', ...deviceId }
     case 'owner':
-      return attributedFromHint(hint)
+      return verifiedSession
+        ? attributedFromVerifiedSession(verifiedSession)
+        : attributedFromHint(hint)
   }
 }
 
@@ -122,12 +138,36 @@ function approvalCategoryFor(
   )
 }
 
+/** Whether an opted-in call is destructive and unconfirmed, so it returns its preview and asks nothing. */
+function returnsPreview(request: RpcRequest): boolean {
+  return (
+    request.publicContract === 1 &&
+    request.confirm !== true &&
+    destructiveSpecFor(request.method, request.params) !== undefined
+  )
+}
+
+/** A call a workstream orchestrator's claimed session makes may be forced to ask, opted in or not. */
+function mayNeedBoundaryApproval(request: RpcRequest): boolean {
+  const claimed: unknown = request.orchestrationCompatibilityEvidence?.agentSessionId
+  return (
+    typeof claimed === 'string' &&
+    getWorkstreamWorkerHooks().workstreamForOrchestratorSession(claimed) !== null &&
+    isBoundaryMutation(request.method, request.params) &&
+    !returnsPreview(request)
+  )
+}
+
 /**
- * Whether an opted-in request can park on a user approval, so the transport knows to keep the
- * connection alive and hand the gate its disconnect signal. A destructive call only reaches the
- * approval once confirmed; before that it returns its preview immediately.
+ * Whether a request can park on a user approval, so the transport knows to keep the connection
+ * alive and hand the gate its disconnect signal: an opted-in call whose category asks, or a
+ * workstream orchestrator's mutation that the boundary may force to ask. A destructive call only
+ * reaches the approval once confirmed; before that it returns its preview immediately.
  */
 export function mayAwaitApproval(request: RpcRequest): boolean {
+  if (mayNeedBoundaryApproval(request)) {
+    return true
+  }
   if (request.publicContract !== 1) {
     return false
   }
@@ -246,7 +286,17 @@ async function admitPublicCall<M extends RpcMethod | RpcStreamingMethod>(
   boundary: WorkstreamBoundary | null
 ): Promise<M> {
   const hint = readCallerHint(request.caller)
-  const publicCaller = resolvePublicCaller(callerScope, options?.pairedDeviceId, hint)
+  const verifiedOrchestrator =
+    orchestrationCaller &&
+    getWorkstreamWorkerHooks().workstreamForOrchestratorSession(orchestrationCaller.sessionId)
+      ? orchestrationCaller
+      : undefined
+  const publicCaller = resolvePublicCaller(
+    callerScope,
+    options?.pairedDeviceId,
+    hint,
+    verifiedOrchestrator
+  )
   const spec = publicSpecForMethod(request.method)
   const destructive = optedIn ? destructiveSpecFor(request.method, params) : undefined
   const confirmed = request.confirm === true
@@ -270,19 +320,24 @@ async function admitPublicCall<M extends RpcMethod | RpcStreamingMethod>(
   const category = optedIn ? approvalCategoryFor(request.method, params, destructive) : undefined
   const recordsActivity = spec?.effect === 'mutate' || (destructive !== undefined && confirmed)
   // resolved before the call runs, because a delete leaves nothing to resolve afterwards
-  const resolvedTarget =
-    recordsActivity || category || boundary
-      ? await (boundary
-          ? resolveBoundaryTarget(runtime, request.method, params)
-          : resolveTargetWorktreeId(runtime, params))
+  const boundaryTarget = boundary
+    ? await resolveBoundaryTarget(runtime, request.method, params)
+    : undefined
+  // a target on another host has no local workspace to show
+  const resolvedTarget = boundary
+    ? boundaryTarget?.hostId === LOCAL_EXECUTION_HOST_ID
+      ? boundaryTarget.worktreeId
+      : undefined
+    : recordsActivity || category
+      ? await resolveTargetWorktreeId(runtime, params)
       : undefined
   const worktreeId =
     recordsActivity || category || boundary
       ? (resolvedTarget ?? publicCaller.worktreeId)
       : undefined
   const forced =
-    boundary !== null && resolvedTarget !== undefined
-      ? isOutsideWorkstream(boundary, resolvedTarget)
+    boundary !== null && boundaryTarget !== undefined
+      ? isOutsideWorkstream(boundary, boundaryTarget)
       : false
   const askCategory = forced
     ? (approvalCategoryFor(request.method, params, destructiveSpecFor(request.method, params)) ??
@@ -296,8 +351,7 @@ async function admitPublicCall<M extends RpcMethod | RpcStreamingMethod>(
     await runtime.approvalGate.require(askCategory, publicCaller, summary, effects, {
       worktreeId: worktreeId ?? null,
       paneKey:
-        handlePaneKey ??
-        (boundary && orchestrationCaller ? orchestratorPaneKey(orchestrationCaller) : null),
+        boundary && orchestrationCaller ? orchestratorPaneKey(orchestrationCaller) : handlePaneKey,
       signal: options?.signal,
       ...(forced && boundary ? { reason: workstreamBoundaryReason(boundary) } : {})
     })
