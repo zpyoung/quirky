@@ -128,10 +128,11 @@ async function replayPendingOps(hostKey: string, hostTags: readonly WorktreeTag[
       continue
     }
     const key = normalizeTagName(op.name)
-    if (!names.has(key)) {
+    const held = stalled.has(key)
+    if (!held && !names.has(key)) {
       continue
     }
-    if (!stalled.has(key) && (await applyOpToHost(hostKey, op))) {
+    if (!held && (await applyOpToHost(hostKey, op))) {
       markOpApplied(op, hostKey)
       if (op.op === 'delete') {
         names.delete(key)

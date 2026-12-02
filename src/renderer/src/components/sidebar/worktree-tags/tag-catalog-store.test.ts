@@ -94,17 +94,18 @@ describe('replaying owed catalog ops', () => {
     const at = Date.now()
     hostTags.remote = [
       { name: 'a', color: null, createdAt: 1 },
-      { name: 'b', color: null, createdAt: 2 }
+      { name: 'c', color: null, createdAt: 2 }
     ]
     app.pendingTagCatalogOps = [
       { op: 'recolor', name: 'a', color: 'red', at, appliedHostIds: local },
       { op: 'rename', name: 'a', newName: 'b', at: at + 1, appliedHostIds: local },
-      { op: 'delete', name: 'b', at: at + 2, appliedHostIds: local }
+      { op: 'rename', name: 'b', newName: 'c', at: at + 2, appliedHostIds: local },
+      { op: 'delete', name: 'c', at: at + 3, appliedHostIds: local }
     ]
     failures.recolor = true
     await refreshTagCatalog()
     expect(rpc.calls.map((call) => call.params)).toEqual([{ name: 'a', color: 'red' }])
-    expect(hostTags.remote.map((tag) => tag.name)).toEqual(['a', 'b'])
+    expect(hostTags.remote.map((tag) => tag.name)).toEqual(['a', 'c'])
 
     failures.recolor = false
     await refreshTagCatalog()
@@ -112,7 +113,8 @@ describe('replaying owed catalog ops', () => {
       { name: 'a', color: 'red' },
       { name: 'a', color: 'red' },
       { name: 'a', newName: 'b' },
-      { name: 'b' }
+      { name: 'b', newName: 'c' },
+      { name: 'c' }
     ])
   })
 })
