@@ -13,6 +13,8 @@ import { shouldRefreshNativeClaudeAgentTeamsEnv } from '../pane/launch-authority
 import { selectWindowJcodeRuntimeDir, stampPtySpawnPaneEnv } from '../spawn-pane-env'
 import type { PtyIpcSpawnState } from './spawn-state'
 import { assemblePtyIpcSpawnCodexEnv } from './spawn-env-codex'
+import { PORT_BLOCK_ENV_KEYS, portBlockEnv } from '../../../ports/worktree-port-blocks'
+import { ensurePortBlockForWorkspaceId } from '../../../ports/workspace-port-block-assignment'
 import { prepareAntigravityAccountForLaunch } from '../../../antigravity/native-account-launch'
 
 export async function assemblePtyIpcSpawnEnv(ctx: PtyIpcSpawnState): Promise<void> {
@@ -54,6 +56,19 @@ export async function assemblePtyIpcSpawnEnv(ctx: PtyIpcSpawnState): Promise<voi
       : null
   ctx.stablePaneKey = verifiedPaneKey ?? ctx.migrationUnsupportedPaneKey ?? ctx.metadataPaneKey
   ctx.baseEnv = baseEnvWithAuth ? { ...baseEnvWithAuth } : undefined
+  // A remote connection's ports are not this host's to reserve; its host applies its own.
+  const portBlock =
+    args.connectionId || !args.worktreeId || !ctx.deps.store
+      ? null
+      : ensurePortBlockForWorkspaceId(ctx.deps.store, args.worktreeId)
+  if (portBlock) {
+    ctx.baseEnv = { ...ctx.baseEnv, ...portBlockEnv(portBlock) }
+  } else {
+    for (const key of PORT_BLOCK_ENV_KEYS) {
+      delete ctx.baseEnv?.[key]
+    }
+    ctx.args = { ...ctx.args, envToDelete: [...(args.envToDelete ?? []), ...PORT_BLOCK_ENV_KEYS] }
+  }
   const shouldRefreshAgentTeamsEnv =
     !ctx.preAdoptedStablePane &&
     ctx.deps.runtime !== undefined &&
