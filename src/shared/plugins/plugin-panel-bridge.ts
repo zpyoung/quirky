@@ -77,6 +77,7 @@ export type PluginPanelActionResultMessage = {
   value?: unknown
   errorCode?: PluginPanelActionErrorCode
   error?: string
+  retryAfterMs?: number
 }
 
 /** Outcome of executing a panel action in main (wire shape of

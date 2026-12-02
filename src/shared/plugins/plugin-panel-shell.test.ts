@@ -95,4 +95,28 @@ describe('panel shell prelude client', () => {
     expect(accepted).toBe(false)
     expect(post).not.toHaveBeenCalled()
   })
+
+  it('attaches retryAfterMs to the error of a rate-limited result', async () => {
+    installPrelude()
+    const post = vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {})
+    const pending = window.eval("window.quirky.call('commands.invoke')")
+    const request = post.mock.calls[0][0]
+    const requestId = 'requestId' in request ? request.requestId : undefined
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        source: window.parent,
+        data: {
+          type: 'quirky-panel-action-result',
+          requestId,
+          ok: false,
+          errorCode: 'rate_limited',
+          error: 'slow down',
+          retryAfterMs: 5000
+        }
+      })
+    )
+
+    await expect(pending).rejects.toMatchObject({ code: 'rate_limited', retryAfterMs: 5000 })
+  })
 })

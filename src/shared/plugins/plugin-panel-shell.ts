@@ -143,7 +143,7 @@ export function buildPluginPanelShellHtml(pluginHtml: string): string {
     '    if (!pending) return\n' +
     '    delete pendingCalls[data.requestId]\n' +
     '    if (data.ok) pending.resolve(data.value)\n' +
-    "    else { var error = new Error(data.error || 'Plugin action failed'); error.code = data.errorCode; pending.reject(error) }\n" +
+    "    else { var error = new Error(data.error || 'Plugin action failed'); error.code = data.errorCode; if (typeof data.retryAfterMs === 'number') error.retryAfterMs = data.retryAfterMs; pending.reject(error) }\n" +
     `  } else if (data.type === '${PANEL_PUSH_TYPE}' && Array.isArray(data.pushes)) {\n` +
     '    data.pushes.forEach(function (push) {\n' +
     '      var handlers = push && pushHandlers[push.kind]\n' +

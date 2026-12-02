@@ -183,6 +183,24 @@ describe('createPanelBridgeMessageHandler', () => {
     )
   })
 
+  it('forwards retryAfterMs from a rate_limited outcome to the panel', async () => {
+    const panelWindow = createFakePanelWindow()
+    const { handler } = createHandler(panelWindow, {
+      ok: false,
+      code: 'rate_limited',
+      error: 'slow down',
+      retryAfterMs: 5000
+    })
+
+    handler(messageEvent(VALID_DATA, panelWindow))
+    await flush()
+
+    expect(panelWindow.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ errorCode: 'rate_limited', retryAfterMs: 5000 }),
+      '*'
+    )
+  })
+
   it('reports a rejected relay call as action_failed', async () => {
     const panelWindow = createFakePanelWindow()
     const callPanelAction = vi.fn().mockRejectedValue(new Error('ipc broke'))
