@@ -200,7 +200,10 @@ export async function buildPluginList(
           handler: command.handler,
           keybindings: command.keybindings
         })),
-        services: [],
+        services:
+          (plugin.manifest.contributes.services ?? []).length > 0
+            ? service.serviceSnapshot(plugin.pluginKey)
+            : [],
         hasWorker: Boolean(plugin.manifest.main),
         vmRecipes: service.contentPacks.vmRecipes.preview(plugin.pluginKey).map(({ recipe }) => ({
           id: recipe.id,
