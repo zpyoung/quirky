@@ -27,6 +27,9 @@ const WorkspaceSpacePage = lazy(() => import('../components/workspace-space/Work
 const MobilePage = lazy(() => import('../components/mobile/MobilePage'))
 const LedgerPage = lazy(() => import('../components/ledger/LedgerPage'))
 const LedgerChooser = lazy(() => import('../components/ledger/LedgerChooser'))
+const WorkstreamArchivePage = lazy(
+  () => import('../components/fork-workstreams/WorkstreamArchivePage')
+)
 const Terminal = lazy(() => import('../components/Terminal'))
 
 type WorktreeSidebarScrollRefs = {
@@ -96,6 +99,7 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
           />
         )
       ) : null}
+      {activeView === 'workstreams-archive' ? <WorkstreamArchivePage /> : null}
       {activeView === 'terminal' && creationLayoutActive && activePendingCreationId ? (
         <WorktreeCreationPanel
           creationId={activePendingCreationId}

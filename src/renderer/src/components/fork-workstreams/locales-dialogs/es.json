@@ -1,1 +1,78 @@
-{}
+{
+  "components": {
+    "fork-workstreams": {
+      "dialogs": {
+        "newWorkstream": {
+          "providerJira": "Jira",
+          "providerLinear": "Linear",
+          "providerGitHub": "GitHub",
+          "providerGitLab": "GitLab",
+          "matchSeed": "El título, la descripción y los criterios de aceptación generan brief.md.",
+          "title": "Nuevo workstream",
+          "description": "Crea una carpeta de workstream con brief.md, plan.md y log.md, e inicia allí un orquestador. Crea worktrees a medida que el trabajo los necesita.",
+          "nameLabel": "Nombre o ticket",
+          "alreadyLinked": "{{key}} ya tiene un workstream.",
+          "openExisting": "Abrir {{name}}",
+          "nameHint": "Pega la clave o la URL de un ticket para empezar desde el ticket.",
+          "agentLabel": "Orquestador",
+          "agentHint": "Los workers pueden usar cualquier agente que tengas habilitado.",
+          "createFailed": "No se pudo crear el workstream. Inténtalo de nuevo.",
+          "cancel": "Cancelar",
+          "creating": "Creando…",
+          "create": "Crear workstream"
+        },
+        "breadcrumb": {
+          "open": "Abrir el workstream {{name}}"
+        },
+        "closeWorkstream": {
+          "prOpen": "PR abierto",
+          "prDraft": "PR en borrador",
+          "prMerged": "PR fusionado",
+          "prClosed": "PR cerrado",
+          "prUnknown": "Estado del PR desconocido",
+          "prNone": "Sin PR",
+          "dirtyUnknown": "cambios desconocidos",
+          "clean": "limpio",
+          "dirty_one": "{{count}} archivo modificado",
+          "dirty_other": "{{count}} archivos modificados",
+          "unpushedUnknown": "commits sin enviar desconocidos",
+          "unpushedNone": "sin commits sin enviar",
+          "unpushed_one": "{{count}} commit sin enviar",
+          "unpushed_other": "{{count}} commits sin enviar",
+          "attachedNote": "Adjunto, no creado por este workstream",
+          "detachOnly": "Solo desvincular",
+          "remove": "Eliminar",
+          "keep": "Conservar",
+          "removeAria": "Eliminar {{name}}",
+          "unsafeWarning": "Este trabajo solo existe en este worktree. Déjalo sin marcar para conservarlo; seguirá en disco, desvinculado del workstream.",
+          "closing": "Cerrando…",
+          "removeAndClose": "Eliminar {{count}} y cerrar",
+          "close": "Cerrar workstream",
+          "title": "Cerrar {{name}}",
+          "description": "Se eliminan los worktrees marcados. El workstream y su carpeta se archivan, así que puedes reabrirlo más tarde.",
+          "loading": "Comprobando cada worktree…",
+          "loadFailed": "No se pudieron comprobar los worktrees.",
+          "noMembers": "Este workstream no tiene worktrees.",
+          "commitFailed": "No se pudo cerrar el workstream. No se archivó nada.",
+          "cancel": "Cancelar"
+        },
+        "archive": {
+          "closedOn": "Cerrado el {{date}}",
+          "openFolder": "Abrir carpeta",
+          "reopening": "Reabriendo…",
+          "reopen": "Reabrir",
+          "emptyTitle": "No hay workstreams cerrados",
+          "emptyBody": "Cuando cierres un workstream, su carpeta y sus documentos aparecerán aquí, listos para buscar o reabrir.",
+          "title": "Workstreams archivados",
+          "lead": "Los workstreams cerrados conservan su carpeta. Al reabrir uno se inicia un nuevo orquestador a partir de los documentos.",
+          "searchPlaceholder": "Buscar nombres, tickets y documentos",
+          "searchLabel": "Buscar workstreams archivados",
+          "loadFailed": "No se pudieron cargar los workstreams archivados.",
+          "reopenFailed": "No se pudo reabrir el workstream.",
+          "loading": "Cargando…",
+          "noMatches": "Ningún workstream archivado coincide con “{{query}}”."
+        }
+      }
+    }
+  }
+}

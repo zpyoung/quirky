@@ -1,1 +1,78 @@
-{}
+{
+  "components": {
+    "fork-workstreams": {
+      "dialogs": {
+        "newWorkstream": {
+          "providerJira": "Jira",
+          "providerLinear": "Linear",
+          "providerGitHub": "GitHub",
+          "providerGitLab": "GitLab",
+          "matchSeed": "标题、描述和验收标准会生成 brief.md。",
+          "title": "新建工作流",
+          "description": "创建包含 brief.md、plan.md 和 log.md 的工作流文件夹，并在其中启动编排器。它会按工作需要创建工作树。",
+          "nameLabel": "名称或工单",
+          "alreadyLinked": "{{key}} 已有工作流。",
+          "openExisting": "打开 {{name}}",
+          "nameHint": "粘贴工单键或 URL，即可从该工单开始。",
+          "agentLabel": "编排器",
+          "agentHint": "Worker 可以使用你已启用的任何智能体。",
+          "createFailed": "无法创建工作流，请重试。",
+          "cancel": "取消",
+          "creating": "正在创建…",
+          "create": "创建工作流"
+        },
+        "breadcrumb": {
+          "open": "打开工作流 {{name}}"
+        },
+        "closeWorkstream": {
+          "prOpen": "PR 已打开",
+          "prDraft": "PR 草稿",
+          "prMerged": "PR 已合并",
+          "prClosed": "PR 已关闭",
+          "prUnknown": "PR 状态未知",
+          "prNone": "无 PR",
+          "dirtyUnknown": "更改情况未知",
+          "clean": "无更改",
+          "dirty_one": "{{count}} 个已修改文件",
+          "dirty_other": "{{count}} 个已修改文件",
+          "unpushedUnknown": "未推送的提交情况未知",
+          "unpushedNone": "没有未推送的提交",
+          "unpushed_one": "{{count}} 个未推送的提交",
+          "unpushed_other": "{{count}} 个未推送的提交",
+          "attachedNote": "已关联，并非由此工作流创建",
+          "detachOnly": "仅解除关联",
+          "remove": "删除",
+          "keep": "保留",
+          "removeAria": "删除 {{name}}",
+          "unsafeWarning": "这项工作只存在于此工作树中。不勾选即可保留；它会留在磁盘上，但与工作流解除关联。",
+          "closing": "正在关闭…",
+          "removeAndClose": "删除 {{count}} 个并关闭",
+          "close": "关闭工作流",
+          "title": "关闭 {{name}}",
+          "description": "勾选的工作树将被删除。工作流及其文件夹会被归档，之后可以重新打开。",
+          "loading": "正在检查每个工作树…",
+          "loadFailed": "无法检查工作树。",
+          "noMembers": "此工作流没有工作树。",
+          "commitFailed": "无法关闭该工作流，未归档任何内容。",
+          "cancel": "取消"
+        },
+        "archive": {
+          "closedOn": "{{date}}关闭",
+          "openFolder": "打开文件夹",
+          "reopening": "正在重新打开…",
+          "reopen": "重新打开",
+          "emptyTitle": "没有已关闭的工作流",
+          "emptyBody": "关闭工作流后，其文件夹和文档会出现在这里，可供搜索或重新打开。",
+          "title": "已归档的工作流",
+          "lead": "已关闭的工作流会保留其文件夹。重新打开时会根据文档启动新的编排器。",
+          "searchPlaceholder": "搜索名称、工单和文档",
+          "searchLabel": "搜索已归档的工作流",
+          "loadFailed": "无法加载已归档的工作流。",
+          "reopenFailed": "无法重新打开该工作流。",
+          "loading": "加载中…",
+          "noMatches": "没有与“{{query}}”匹配的已归档工作流。"
+        }
+      }
+    }
+  }
+}
