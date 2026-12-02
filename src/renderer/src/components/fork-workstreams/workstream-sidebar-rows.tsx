@@ -17,6 +17,7 @@ import type { Repo } from '../../../../shared/repo-types'
 import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { WorkstreamMemberContextMenu } from './WorkstreamMembershipMenuItems'
+import { workstreamMemberLabel } from './workstream-member-label'
 import type { WorkstreamMemberSession } from '@/fork-workstreams/workstream-selectors'
 
 export type WorkstreamMemberRowModel = {
@@ -50,10 +51,6 @@ export function workstreamHeaderPhase(rollup: WorkstreamRollup): RollupSessionPh
     return 'needs-you'
   }
   return rollup.working > 0 ? 'working' : 'idle'
-}
-
-function stripBranchRef(branch: string): string {
-  return branch.replace(/^refs\/heads\//, '')
 }
 
 /** Id the activation actions take: a bare worktree id, or the `folder:` key for folder workspaces. */
@@ -92,7 +89,6 @@ export function buildWorkstreamMemberRows(args: {
       }
     }
     const active = memberSessions.find((session) => session.phase !== 'idle') ?? memberSessions[0]
-    const branch = member.branch ?? worktree?.branch
     return {
       key: `${member.hostId}\u0000${member.workspaceKey}`,
       workspaceKey: member.workspaceKey,
@@ -104,11 +100,7 @@ export function buildWorkstreamMemberRows(args: {
           ? translate('components.fork-workstreams.sidebar.folderChip', 'folder')
           : translate('components.fork-workstreams.sidebar.unknownRepoChip', 'unknown')),
       repoColor: repo?.badgeColor ?? null,
-      label:
-        (branch ? stripBranchRef(branch) : null) ??
-        worktree?.displayName ??
-        folder?.name ??
-        member.workspaceKey,
+      label: workstreamMemberLabel({ member, worktreeById, folderWorkspaces }),
       phase,
       trailing: active ? formatAgentTypeLabel(active.agent) : null
     }

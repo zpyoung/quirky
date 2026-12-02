@@ -81,13 +81,13 @@ describe('createWorkstreamRollupPort', () => {
     expect(rollupOf([], ['worker_gone'])).toEqual({ needsYou: 1, working: 0, done: 0 })
   })
 
-  it('ignores the orchestrator and panes outside the members and the home', () => {
+  it('ignores the orchestrator, earlier orchestrator sessions in the home, and panes outside the members', () => {
     expect(
       rollupOf([
         { paneKey: paneOf(ORCHESTRATOR), workspaceId: 'folder:home1', phase: 'needs-you' },
         { paneKey: paneOf('stranger'), workspaceId: 'wt-elsewhere', phase: 'working' },
         { paneKey: paneOf('helper'), workspaceId: 'folder:home1', phase: 'done' }
       ])
-    ).toEqual({ needsYou: 0, working: 0, done: 1 })
+    ).toEqual({ needsYou: 0, working: 0, done: 0 })
   })
 })

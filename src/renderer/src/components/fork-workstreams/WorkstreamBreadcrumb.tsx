@@ -43,7 +43,7 @@ export function focusWorkstreamHome(home: WorkstreamHome): boolean {
   return activateAndRevealWorkspace(workspaceId, { executionHostId }) !== false
 }
 
-/** Chip in the titlebar that leads from a member workspace back to its workstream home. */
+/** Strip above the workspace body whose chip leads from a member workspace back to its workstream home. */
 export function WorkstreamBreadcrumb(): React.JSX.Element | null {
   const workstreamsById = useAppStore((s) => s.workstreamsById)
   const activeWorkspaceKey = useAppStore((s) => s.activeWorkspaceKey)
@@ -78,21 +78,23 @@ export function WorkstreamBreadcrumb(): React.JSX.Element | null {
     return null
   }
   return (
-    <button
-      type="button"
-      className="mr-2 inline-flex h-6 min-w-0 max-w-[280px] shrink-0 cursor-pointer items-center gap-1.5 self-center rounded-md border border-primary/30 bg-primary/10 px-2 text-xs font-medium text-primary outline-none transition-colors [-webkit-app-region:no-drag] hover:bg-primary/15 focus-visible:ring-[3px] focus-visible:ring-ring/50"
-      aria-label={translate(
-        'components.fork-workstreams.dialogs.breadcrumb.open',
-        'Open workstream {{name}}',
-        { name: target.name }
-      )}
-      onClick={() => focusWorkstreamHome(target.home)}
-    >
-      <Workflow className="size-3 shrink-0" aria-hidden="true" />
-      <span className="truncate">{target.name}</span>
-      {target.repoLabel ? (
-        <span className="shrink-0 font-normal text-primary/70">/ {target.repoLabel}</span>
-      ) : null}
-    </button>
+    <div className="flex h-8 shrink-0 items-center border-b border-border px-2">
+      <button
+        type="button"
+        className="inline-flex h-6 min-w-0 max-w-[280px] shrink-0 cursor-pointer items-center gap-1.5 self-center rounded-md border border-primary/30 bg-primary/10 px-2 text-xs font-medium text-primary outline-none transition-colors [-webkit-app-region:no-drag] hover:bg-primary/15 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        aria-label={translate(
+          'components.fork-workstreams.dialogs.breadcrumb.open',
+          'Open workstream {{name}}',
+          { name: target.name }
+        )}
+        onClick={() => focusWorkstreamHome(target.home)}
+      >
+        <Workflow className="size-3 shrink-0" aria-hidden="true" />
+        <span className="truncate">{target.name}</span>
+        {target.repoLabel ? (
+          <span className="shrink-0 font-normal text-primary/70">/ {target.repoLabel}</span>
+        ) : null}
+      </button>
+    </div>
   )
 }

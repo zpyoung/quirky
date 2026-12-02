@@ -17,8 +17,10 @@ import type {
   ClosePreviewMember,
   ClosePreviewReview
 } from '../../../../shared/fork-workstreams/workstream-types'
+import type { Worktree } from '../../../../shared/worktree/types'
 import { getWorkstreamsBridge } from '../../fork-workstreams/workstreams-bridge-access'
 import { workstreamRepoLabel } from './WorkstreamBreadcrumb'
+import { workstreamMemberLabel } from './workstream-member-label'
 
 type PreviewState =
   | { status: 'loading' }
@@ -117,23 +119,20 @@ function evidenceText(entry: ClosePreviewMember): string {
   ].join(' · ')
 }
 
-function memberName(entry: ClosePreviewMember): string {
-  return entry.member.branch?.replace(/^refs\/heads\//, '') ?? entry.member.workspaceKey
-}
-
 function CloseMemberRow({
   entry,
   repoLabel,
+  name,
   checked,
   onCheckedChange
 }: {
   entry: ClosePreviewMember
   repoLabel: string | null
+  name: string
   checked: boolean
   onCheckedChange: (checked: boolean) => void
 }): React.JSX.Element {
   const removable = isRemovable(entry)
-  const name = memberName(entry)
   const action = !removable
     ? translate('components.fork-workstreams.dialogs.closeWorkstream.detachOnly', 'Detach only')
     : checked
@@ -185,6 +184,8 @@ export default function CloseWorkstreamDialog(): React.JSX.Element {
   const applyWorkstream = useAppStore((s) => s.applyWorkstream)
   const setActiveView = useAppStore((s) => s.setActiveView)
   const repos = useAppStore((s) => s.repos)
+  const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
+  const folderWorkspaces = useAppStore((s) => s.folderWorkspaces)
   const workstreamId = typeof modalData.workstreamId === 'string' ? modalData.workstreamId : ''
   const workstreamName = useAppStore((s) => s.workstreamsById[workstreamId]?.name ?? workstreamId)
   const [preview, setPreview] = useState<PreviewState>({ status: 'loading' })
@@ -223,6 +224,16 @@ export default function CloseWorkstreamDialog(): React.JSX.Element {
       cancelled = true
     }
   }, [workstreamId])
+
+  const worktreeById = useMemo(() => {
+    const byId = new Map<string, Worktree>()
+    for (const worktrees of Object.values(worktreesByRepo)) {
+      for (const worktree of worktrees) {
+        byId.set(worktree.id, worktree)
+      }
+    }
+    return byId
+  }, [worktreesByRepo])
 
   const members = useMemo(() => (preview.status === 'ready' ? preview.members : []), [preview])
   const removeCount = members.filter((entry) => checked.has(entry.member.workspaceKey)).length
@@ -323,6 +334,11 @@ export default function CloseWorkstreamDialog(): React.JSX.Element {
                 key={entry.member.workspaceKey}
                 entry={entry}
                 repoLabel={workstreamRepoLabel(entry.member.repoIdentity, repos)}
+                name={workstreamMemberLabel({
+                  member: entry.member,
+                  worktreeById,
+                  folderWorkspaces
+                })}
                 checked={checked.has(entry.member.workspaceKey)}
                 onCheckedChange={(next) => setMemberChecked(entry.member.workspaceKey, next)}
               />

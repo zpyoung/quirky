@@ -173,6 +173,7 @@ function Sidebar({
           <>
             {/* Fixed controls */}
             <SidebarNav />
+            {sidebarBody !== 'agents' ? <WorkstreamsSidebarSection /> : null}
             <SidebarHeader
               onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
               activityOptionsTarget={setAgentOptionsTarget}
@@ -197,7 +198,6 @@ function Sidebar({
             ) : (
               <>
                 <LocalGitToolchainScanBanner />
-                <WorkstreamsSidebarSection />
                 <WorktreeList
                   scrollOffsetRef={worktreeScrollOffsetRef}
                   scrollAnchorRef={worktreeScrollAnchorRef}
