@@ -135,7 +135,8 @@ export const TAG_CAPABILITY_UI_KEYS = [
 
 /**
  * The `ui.set` payload a host that never advertised worktree-tags.v1 can accept: its strict schema
- * rejects the new keys and a `tag` grouping, and one unknown key fails the whole call.
+ * rejects the new keys, a `tag` grouping and a `tags` card property, and one unknown value fails
+ * the whole call.
  */
 export function omitUiFieldsUnsupportedByOlderHost<T extends object>(
   update: T,
@@ -149,9 +150,14 @@ export function omitUiFieldsUnsupportedByOlderHost<T extends object>(
     const dropped =
       TAG_CAPABILITY_UI_KEYS.some((tagKey) => tagKey === key) ||
       (key === 'groupBy' && value === 'tag')
-    if (!dropped) {
-      Object.assign(kept, { [key]: value })
+    if (dropped) {
+      continue
     }
+    const cardProperties =
+      key === 'worktreeCardProperties' && Array.isArray(value)
+        ? value.filter((property) => property !== 'tags')
+        : value
+    Object.assign(kept, { [key]: cardProperties })
   }
   return kept
 }

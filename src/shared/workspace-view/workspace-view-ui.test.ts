@@ -98,6 +98,15 @@ describe('omitUiFieldsUnsupportedByOlderHost', () => {
     })
   })
 
+  it('filters tags out of the card properties for an older host and keeps the rest in order', () => {
+    expect(
+      omitUiFieldsUnsupportedByOlderHost(
+        { worktreeCardProperties: ['status', 'tags', 'comment'] },
+        false
+      )
+    ).toEqual({ worktreeCardProperties: ['status', 'comment'] })
+  })
+
   it('sends everything to a host that advertises tags', () => {
     expect(omitUiFieldsUnsupportedByOlderHost(update, true)).toEqual(update)
   })

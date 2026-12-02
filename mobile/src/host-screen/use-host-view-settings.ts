@@ -34,7 +34,11 @@ import {
   useSwitchedHostPendingViewChanges,
   type PendingViewStatus
 } from './use-host-pending-view-changes'
-import { ALL_WORKSPACE_VIEW_ID } from '../../../src/shared/workspace-view/workspace-view-ui'
+import {
+  ALL_WORKSPACE_VIEW_ID,
+  omitUiFieldsUnsupportedByOlderHost
+} from '../../../src/shared/workspace-view/workspace-view-ui'
+import { WORKTREE_TAGS_RUNTIME_CAPABILITY } from '../../../src/shared/worktree-runtime-capabilities'
 import type { FilterState } from '../worktree/workspace-list-types'
 
 function omitViewListLayout(patch: MobileViewPatch): MobileViewPatch {
@@ -43,14 +47,18 @@ function omitViewListLayout(patch: MobileViewPatch): MobileViewPatch {
 }
 
 const REFUSED_NOTE = 'The desktop did not take that change.'
+const NO_HOST_CAPABILITIES: readonly string[] = []
 const NOTHING_PENDING: PendingViewStatus = { pending: [], stale: false }
 
 export function useHostViewSettings(args: {
   client: RpcClient | null
   connState: ConnectionState
   state: HostScreenState
+  /** What the host's status advertised; unknown counts as no tags support. */
+  hostCapabilities?: readonly string[]
 }) {
-  const { client, connState, state } = args
+  const { client, connState, state, hostCapabilities = NO_HOST_CAPABILITIES } = args
+  const hostSupportsTags = hostCapabilities.includes(WORKTREE_TAGS_RUNTIME_CAPABILITY)
   const { clientRef, setActionError, setShowPinnedInGroups, setView, viewRef } = state
 
   const localEditsRef = useRef(0)
@@ -147,10 +155,9 @@ export function useHostViewSettings(args: {
       // A view the phone switched to is its own: edits over it never reach the desktop's All.
       const hostPatch: MobileViewPatch =
         previous.activeViewId === ALL_WORKSPACE_VIEW_ID ? patch : omitViewListLayout(patch)
-      const payload: WorkspaceViewSettings = buildWorkspaceViewSettingsUpdate(
-        hostPatch,
-        next,
-        options
+      const payload: WorkspaceViewSettings = omitUiFieldsUnsupportedByOlderHost(
+        buildWorkspaceViewSettingsUpdate(hostPatch, next, options),
+        hostSupportsTags
       )
       if (Object.keys(payload).length === 0) {
         return
@@ -165,7 +172,7 @@ export function useHostViewSettings(args: {
         // Best-effort: view settings are a convenience preference.
       })
     },
-    [client, applyViewState, pendingChanges, refused]
+    [client, applyViewState, pendingChanges, refused, hostSupportsTags]
   )
 
   const switchView = useCallback(
