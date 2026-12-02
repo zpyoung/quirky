@@ -5,7 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SharedSkill, SharedSkillEngineHomes } from '../../../shared/native-chat-shared-skills'
 import { clearSkillRootScanCache } from '../../skills/discovery'
 import { sharedSkillEngineView } from './shared-skill-engine-view'
-import { buildSharedSkillInventory, MAX_HASHED_SKILL_FILE_BYTES } from './shared-skill-inventory'
+import {
+  buildSharedSkillInventory,
+  hashSkillFileWithinBudget,
+  MAX_HASHED_SKILL_FILE_BYTES
+} from './shared-skill-inventory'
 
 type Fixture = {
   root: string
@@ -358,6 +362,24 @@ describe('buildSharedSkillInventory duplicates', () => {
     )
     expect(new Set(skills.map((skill) => skill.contentHash)).size).toBe(2)
     expect(skills[0].description).toBe('huge description')
+  })
+
+  it('stops hashing a file that grows past the budget after it was sized', async () => {
+    let bytesServed = 0
+    const growing = {
+      read: async (buffer: Buffer, _offset: number, length: number) => {
+        bytesServed += length
+        buffer.fill('x', 0, length)
+        return { bytesRead: length }
+      }
+    }
+    const file = { path: '/skills/grew/SKILL.md', size: 10, mtimeMs: 1 }
+
+    const first = await hashSkillFileWithinBudget(growing, file, 128 * 1024)
+    const second = await hashSkillFileWithinBudget(growing, { ...file, mtimeMs: 2 }, 128 * 1024)
+
+    expect(bytesServed).toBeLessThanOrEqual(2 * 192 * 1024)
+    expect(first).not.toBe(second)
   })
 
   it('records where each identical copy came from', async () => {

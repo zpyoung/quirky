@@ -36,6 +36,10 @@ import {
 } from '../shared-skills/shared-skill-engine-view'
 import { buildSharedSkillInventory } from '../shared-skills/shared-skill-inventory'
 import {
+  quirkyDeliveryFailed,
+  withoutQuirkyDelivery
+} from '../shared-skills/shared-skill-quirky-delivery'
+import {
   defaultSharedSkillSessionRegistry,
   type SharedSkillSessionRegistry
 } from '../shared-skills/shared-skill-session-registry'
@@ -420,7 +424,8 @@ export class StructuredAgentSessionSharedSkills {
       inputs.homeDir
     )
     const reason = launch?.view.pickToUseReason
-    const view = channel === 'none' && reason ? { ...built, pickToUseReason: reason } : built
+    const reasoned = channel === 'none' && reason ? { ...built, pickToUseReason: reason } : built
+    const view = launch && quirkyDeliveryFailed(launch) ? withoutQuirkyDelivery(reasoned) : reasoned
     this.viewBuiltAt.set(sessionId, this.clock())
     const signature = viewSignature(view)
     if (this.signatures.get(sessionId) === signature && this.hasViewFor(sessionId, launch)) {

@@ -38,13 +38,14 @@ function skillNamed(name: string): SharedSkill {
   }
 }
 
-function runningChat() {
+function runningChat(launchOverrides: Partial<SharedSkillLaunch> = {}) {
   const registry = new SharedSkillSessionRegistry()
   const launch: SharedSkillLaunch = {
     view: { engine: 'codex', channel: 'codex-roots', entries: [] },
     bundle: null,
     snapshot: { builtAt: 1, entries: [] },
-    deliveryRefused: false
+    deliveryRefused: false,
+    ...launchOverrides
   }
   registry.set('session-1', launch)
   let now = 1_000
@@ -107,5 +108,16 @@ describe('StructuredAgentSessionSharedSkills view refresh', () => {
 
     expect(skills.mergeCommands('session-1', [])).toEqual([])
     expect(inventoryBuilds.count).toBe(1)
+  })
+
+  it('keeps Quirky skills pick-to-use on refresh when the launch could not deliver its filtered set', async () => {
+    inventoryBuilds.skills = [
+      { ...skillNamed('quirky-chat-visuals'), source: { kind: 'quirky', label: 'Quirky' } }
+    ]
+    const { skills } = runningChat({ quirkyFiltered: true })
+
+    await skills.viewReady('session-1', 1_000)
+
+    expect(skills.freshFor('session-1')?.entries.map(({ state }) => state)).toEqual(['pickToUse'])
   })
 })

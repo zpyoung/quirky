@@ -17,6 +17,7 @@ import {
 import { buildSharedSkillInventory } from './shared-skill-inventory'
 import { buildSharedSkillLaunchSnapshot, materializeSharedSkillBundle } from './shared-skill-bundle'
 import { sharedSkillEngineHomes, sharedSkillEngineView } from './shared-skill-engine-view'
+import { withoutQuirkyDelivery } from './shared-skill-quirky-delivery'
 import type { SharedSkillSessionRegistry } from './shared-skill-session-registry'
 
 export type PrepareSharedSkillsInput = {
@@ -146,6 +147,9 @@ export function createSharedSkillPreparer(deps: SharedSkillLaunchDeps): PrepareS
       if (!bundle && deliversThroughBundle(view)) {
         view = viewFor('none')
         bundle = await materialize(view)
+      }
+      if (quirkySkills && !bundle?.quirky) {
+        view = withoutQuirkyDelivery(view)
       }
       const launch: SharedSkillLaunch = {
         view,

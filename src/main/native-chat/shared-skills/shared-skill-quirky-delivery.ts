@@ -1,4 +1,7 @@
-import type { SharedSkillLaunch } from '../../../shared/native-chat-shared-skills'
+import type {
+  SharedSkillEngineView,
+  SharedSkillLaunch
+} from '../../../shared/native-chat-shared-skills'
 import type { NativeChatVisualsSkillLocation } from '../native-chat-visuals-skill-location'
 
 /**
@@ -16,4 +19,24 @@ export function quirkySkillDelivery(
   }
   const filtered = shared.bundle?.quirky
   return filtered ? { pluginDir: filtered.pluginDir, skillsRoot: filtered.skillRoot } : null
+}
+
+/** True when the launch was due a filtered set of Quirky skills and none could be delivered. */
+export function quirkyDeliveryFailed(
+  launch: Pick<SharedSkillLaunch, 'bundle' | 'quirkyFiltered'>
+): boolean {
+  return launch.quirkyFiltered === true && !launch.bundle?.quirky
+}
+
+/** Quirky's delivered entries become pick-to-use, for a launch whose filtered Quirky bundle could
+ *  not be built and so hands the engine none of them. */
+export function withoutQuirkyDelivery(view: SharedSkillEngineView): SharedSkillEngineView {
+  return {
+    ...view,
+    entries: view.entries.map((entry) =>
+      entry.state === 'delivered' && entry.skill.source.kind === 'quirky'
+        ? { ...entry, state: 'pickToUse' as const }
+        : entry
+    )
+  }
 }
