@@ -9,6 +9,8 @@ import type { BuiltInWorktreeVisibilitySourceId } from '../repo-types'
 import type { WorktreeIdentity } from './identity'
 import type { WorktreeScanFailureKind } from '../worktree-scan-failure'
 import type { SmartTier } from '../sidebar-list/sort-stamps'
+import type { UnreadSource } from './unread-source'
+import type { WorktreePortBlock } from './port-block-types'
 
 export type WorkspaceAttachmentOrigin = {
   kind: 'observed'
@@ -142,6 +144,15 @@ export type Worktree = {
   linkedTaskSourceContext?: TaskSourceContext | null
   isArchived: boolean
   isUnread: boolean
+  /** Why the workspace is unread; null while it is read. Absent means the owning host does not
+   *  record it, which is not the same as "unknown source" being safe to treat as a bell. */
+  unreadSource?: UnreadSource | null
+  /** Tag display names from the owning host's catalog, sorted. Absent means the host does not
+   *  support tags, never "no tags". */
+  tags?: string[]
+  /** The 10 consecutive ports the owning host reserved for this workspace. Absent means the host
+   *  does not support port blocks; null means it has none to give. */
+  portBlock?: WorktreePortBlock | null
   isPinned: boolean
   sortOrder: number
   /** User-authored sidebar ordering. Higher values render earlier in Manual sort. */

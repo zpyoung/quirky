@@ -188,6 +188,8 @@ function setFlatWorktreeState(): void {
     collapsedGroups: new Set<string>(),
     deleteStateByWorktreeId: {},
     detectedWorktreesByRepo: {},
+    runtimeEnvironments: [],
+    runtimeStatusByEnvironmentId: new Map(),
     fetchHostedReviewForBranch: vi.fn(),
     fetchIssue: vi.fn(),
     fetchLinearIssue: vi.fn(),

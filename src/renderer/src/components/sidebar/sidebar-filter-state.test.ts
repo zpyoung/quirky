@@ -152,7 +152,8 @@ function clearedSetters(state: FilterState): string[] {
     setHideDetachedHeadWorkspaces: record('setHideDetachedHeadWorkspaces'),
     setHideWorkspacesFromOtherDevices: record('setHideWorkspacesFromOtherDevices'),
     setFilterRepoIds: record('setFilterRepoIds'),
-    setVisibleWorkspaceHostIds: record('setVisibleWorkspaceHostIds')
+    setVisibleWorkspaceHostIds: record('setVisibleWorkspaceHostIds'),
+    setWorkspaceTagFilter: record('setWorkspaceTagFilter')
   }
   clearSidebarFilters(state, store)
   return called

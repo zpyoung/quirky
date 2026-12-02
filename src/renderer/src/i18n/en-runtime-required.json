@@ -2275,8 +2275,10 @@
           "2d4f0eb933": "Default",
           "631b97eea9": "Host scope",
           "680043342f": "compact",
+          "9919ae1082": "Workspace options",
           "bc96dbd041": "Workspace options ({{value0}})",
-          "c7591b6014": "repo"
+          "c7591b6014": "repo",
+          "workspaceOptions": "Workspace options"
         },
         "WorkspaceKanbanSettingsMenu": {
           "b45b350eb0": "Move {{value0}} left"

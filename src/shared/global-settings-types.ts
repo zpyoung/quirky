@@ -57,6 +57,8 @@ export type PluginConsentSnapshot = {
 
 export type MiniMaxEndpoint = 'overseas' | 'cn'
 
+export type WorktreeCardLayout = 'detailed' | 'compact' | 'auto'
+
 export type GlobalSettings = GlobalSettingsBase & {
   workspaceDir: string
   /** Host-owned defaults used when a repository has no explicit visibility override. */
@@ -521,6 +523,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   experimentalWslHosts?: boolean
   /** Compact worktree cards: hide the metadata row when title and branch say the same thing. */
   compactWorktreeCards: boolean
+  /** Card layout choice; absent reads as detailed or compact from `compactWorktreeCards`. Auto is desktop-only. */
+  worktreeCardLayout?: WorktreeCardLayout
   /** Legacy persisted key from the Experimental rollout; new writes use compactWorktreeCards. */
   experimentalCompactWorktreeCards?: boolean
   /** Active non-local runtime environment for client-routed RPC; null keeps local desktop behavior. */

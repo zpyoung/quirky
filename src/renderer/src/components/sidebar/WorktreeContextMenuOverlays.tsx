@@ -1,6 +1,7 @@
 import { ProjectGroupNameDialog } from './ProjectGroupNameDialog'
 import { WorktreeParentPickerPopover } from './WorktreeParentPickerPopover'
 import { translate } from '@/i18n/i18n'
+import { TagsPopover } from './worktree-tags/TagsPopover'
 import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model'
 
 export function WorktreeContextMenuOverlays({ model }: { model: WorktreeContextMenuModel }) {
@@ -27,6 +28,14 @@ export function WorktreeContextMenuOverlays({ model }: { model: WorktreeContextM
           childWorktreeId={model.parentPicker.childWorktreeId}
           anchorElement={model.parentPicker.anchorElement}
           onOpenChange={model.handleParentPickerOpenChange}
+        />
+      ) : null}
+      {model.tagsPopover ? (
+        <TagsPopover
+          open={model.tagsPopoverOpen}
+          onOpenChange={model.handleTagsPopoverOpenChange}
+          anchorRect={model.tagsPopover.anchorRect}
+          worktrees={model.tagsPopover.worktrees}
         />
       ) : null}
       {model.worktreeGroupDialog.dialog}

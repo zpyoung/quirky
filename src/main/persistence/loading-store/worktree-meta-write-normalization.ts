@@ -9,6 +9,7 @@ import { WORKTREE_META_PERSISTED_DEFAULTS } from '../../../shared/worktree/meta-
 import { normalizeGitHubPRSuppressionUpdate } from '../../../shared/worktree/github-pr-suppression'
 import type { WorkspaceAttachmentMutation } from '../../../shared/workspace-attachment-mutation'
 import { normalizeWorkspaceAttachmentUpdate } from '../../../shared/workspace-attachments'
+import { resolveUnreadSource } from '../../../shared/worktree/unread-source'
 
 type WorktreeMetaIdentity = {
   instanceId: string
@@ -51,5 +52,22 @@ export function mergeWorktreeMetaForWrite(
     ? sourceContext
     : null
   updated.instanceId ||= randomUUID()
+  // Optional slots are stored only while they hold something, so absent keeps meaning none.
+  const unreadSource = resolveUnreadSource({
+    isUnread: updated.isUnread,
+    previous: existing?.unreadSource,
+    requested: updates.unreadSource
+  })
+  if (unreadSource) {
+    updated.unreadSource = unreadSource
+  } else {
+    delete updated.unreadSource
+  }
+  if (updated.tags?.length === 0) {
+    delete updated.tags
+  }
+  if (!updated.portBlock) {
+    delete updated.portBlock
+  }
   return updated
 }

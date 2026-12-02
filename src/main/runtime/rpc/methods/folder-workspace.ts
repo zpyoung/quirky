@@ -1,4 +1,5 @@
 import { defineMethod } from '../core'
+import type { WorktreeArchiveWarningCode } from '../../../../shared/runtime-worktree-contracts'
 import { resolveRpcWorkspaceCreatorProvenance } from '../workspace-creator-context'
 import {
   FolderWorkspaceCreate,
@@ -31,9 +32,14 @@ export const FOLDER_WORKSPACE_METHODS = [
     name: 'folderWorkspace.update',
     permission: 'workspace',
     params: FolderWorkspaceUpdate,
-    handler: async (params, { runtime }) => ({
-      folderWorkspace: await runtime.updateFolderWorkspace(params.folderWorkspaceId, params.updates)
-    })
+    handler: async (params, { runtime }) => {
+      const warnings: WorktreeArchiveWarningCode[] = []
+      const folderWorkspace = await runtime.updateFolderWorkspace(params.folderWorkspaceId, {
+        ...params.updates,
+        onWarning: (code) => warnings.push(code)
+      })
+      return { folderWorkspace, ...(warnings.length > 0 ? { warnings } : {}) }
+    }
   }),
   defineMethod({
     name: 'folderWorkspace.delete',

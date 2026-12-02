@@ -8,6 +8,9 @@ import {
 } from '@/lib/list-multi-selection'
 import { useReusedArrayIdentity } from '@/components/sidebar/worktree-list/listing/use-reused-array-identity'
 
+/** Spread onto a bulk-action surface, portaled ones included, so pointing at it keeps the selection. */
+export const KEEP_LIST_SELECTION_ATTRIBUTE = { 'data-keep-list-selection': '' } as const
+
 export type ListMultiSelection<T> = {
   visibleKeys: string[]
   selectedKeys: Set<string>
@@ -19,6 +22,8 @@ export type ListMultiSelection<T> = {
   ) => boolean
   /** Right-click inside a 2+ selection acts on all of it; elsewhere it resets to the item. */
   selectForContextMenu: (item: T) => readonly T[]
+  /** Drops the whole selection and its anchor, for Esc. */
+  clearSelection: () => void
 }
 
 // Click/Cmd/Shift multi-select keyed by id over `items` in render order. `getKey` and
@@ -80,6 +85,9 @@ export function useListMultiSelection<T>({
       if (target instanceof Node && getScope()?.contains(target)) {
         return
       }
+      if (target instanceof Element && target.closest('[data-keep-list-selection]')) {
+        return
+      }
       setSelectedKeys(new Set())
       setSelectionAnchorKey(null)
     }
@@ -121,11 +129,17 @@ export function useListMultiSelection<T>({
     [getKey, selectedKeys, selectedItems]
   )
 
+  const clearSelection = useCallback(() => {
+    setSelectedKeys(new Set())
+    setSelectionAnchorKey(null)
+  }, [])
+
   return {
     visibleKeys,
     selectedKeys,
     selectedItems,
     updateSelectionForGesture,
-    selectForContextMenu
+    selectForContextMenu,
+    clearSelection
   }
 }

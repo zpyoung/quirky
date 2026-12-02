@@ -1,16 +1,13 @@
 import React from 'react'
+import { hasWorktreeHoverFacts } from './WorktreeCardHoverFacts'
 import { getWorkspaceAttachments } from '../../../../shared/workspace-attachments'
 
 import {
   getFlushWorktreeCardPaddingLeft,
   getNewCardStyleParentContentMarginLeft
 } from './worktree-list/rows/indentation'
-import {
-  hasWorktreeCardDetails,
-  WorktreeCardDetailsHover,
-  WorktreeCardMetaBadges
-} from './WorktreeCardMeta'
-import { WorktreeCardPortsDetails, WorktreeCardPortsTrigger } from './WorktreeCardPorts'
+import { hasWorktreeCardDetails, WorktreeCardMetaBadges } from './WorktreeCardMeta'
+import { WorktreeCardPortsTrigger } from './WorktreeCardPorts'
 import type { WorktreeCardController } from './use-worktree-card-controller'
 
 function getVisibleContextLabel(
@@ -29,6 +26,7 @@ export function buildWorktreeCardPresentation(card: WorktreeCardController) {
     inPinnedSection,
     hideRepoBadge,
     hostContextLabel,
+    hoverHostLabel,
     showProjectName,
     affiliateListMode,
     flushSurface,
@@ -70,20 +68,6 @@ export function buildWorktreeCardPresentation(card: WorktreeCardController) {
     hoverJiraIssue,
     hoverReview,
     hoverComment,
-    linearIssue,
-    handleEditIssue,
-    handleManageLinks,
-    handleEditComment,
-    handleOpenGitHubIssueInQuirky,
-    handleOpenIssueInBrowser,
-    handleOpenLinearIssueInQuirky,
-    handleOpenReviewInQuirky,
-    handleOpenReviewInBrowser,
-    handleOpenAutomation,
-    handleOpenAutomationRun,
-    canUnlinkReview,
-    handleUnlinkReview,
-    detailsHoverControl,
     showDeleteQuickAction
   } = card
 
@@ -141,7 +125,7 @@ export function buildWorktreeCardPresentation(card: WorktreeCardController) {
     : compactCards && showBranch
   const hoverBranchName = newCardStyle
     ? identityDisplay
-    : showBranchIdentityHover
+    : showBranchIdentityHover || (!compactCards && !isFolder && branch.length > 0)
       ? branch
       : undefined
   const hoverWorkspaceTitle =
@@ -150,19 +134,19 @@ export function buildWorktreeCardPresentation(card: WorktreeCardController) {
       : undefined
   const hasHoverIdentity = Boolean(hoverWorkspaceTitle || hoverBranchName)
   const hasHoverDetails =
-    (newCardStyle || compactCards) &&
-    (getWorkspaceAttachments(worktree).length > 0 ||
-      hasWorktreeCardDetails({
-        issue: hoverIssue,
-        linearIssue: hoverLinearIssue,
-        jiraIssue: hoverJiraIssue,
-        review: hoverReview,
-        comment: hoverComment,
-        automationProvenance: metaAutomationProvenance,
-        cliProvenance: metaCliProvenance
-      }) ||
-      workspacePorts.length > 0 ||
-      hasHoverIdentity)
+    getWorkspaceAttachments(worktree).length > 0 ||
+    hasWorktreeCardDetails({
+      issue: hoverIssue,
+      linearIssue: hoverLinearIssue,
+      jiraIssue: hoverJiraIssue,
+      review: hoverReview,
+      comment: hoverComment,
+      automationProvenance: metaAutomationProvenance,
+      cliProvenance: metaCliProvenance
+    }) ||
+    workspacePorts.length > 0 ||
+    hasWorktreeHoverFacts(worktree, cardDetails.tags, repo?.displayName, hoverHostLabel) ||
+    hasHoverIdentity
   // Why: the parent row owns metadata hover; don't stack the title's truncation tooltip on the details popover.
   const titleWrapper = hasHoverDetails
     ? (title: React.ReactElement): React.ReactElement => title
@@ -212,45 +196,7 @@ export function buildWorktreeCardPresentation(card: WorktreeCardController) {
         )}
       </div>
     ) : null
-  const detailsAndPorts =
-    detailsAndPortsContent && !newCardStyle && !compactCards ? (
-      <WorktreeCardDetailsHover
-        workspace={worktree}
-        referenceDetails={referenceDetails}
-        onManageLinks={affiliateListMode ? undefined : handleManageLinks}
-        issue={metaIssue}
-        linearIssue={metaLinearIssue}
-        jiraIssue={metaJiraIssue}
-        review={metaReview}
-        comment={metaComment}
-        automationProvenance={metaAutomationProvenance}
-        cliProvenance={metaCliProvenance}
-        detailsAfter={hasPorts ? <WorktreeCardPortsDetails ports={workspacePorts} /> : null}
-        hoverControl={detailsHoverControl}
-        onEditIssue={affiliateListMode ? undefined : handleEditIssue}
-        onEditComment={affiliateListMode ? undefined : handleEditComment}
-        onOpenGitHubIssueInQuirky={
-          metaIssue && 'url' in metaIssue && metaIssue.url
-            ? handleOpenGitHubIssueInQuirky
-            : undefined
-        }
-        onOpenIssueInBrowser={
-          metaIssue && 'url' in metaIssue && metaIssue.url ? handleOpenIssueInBrowser : undefined
-        }
-        onOpenLinearIssueInQuirky={linearIssue?.url ? handleOpenLinearIssueInQuirky : undefined}
-        onOpenReviewInQuirky={
-          metaReview?.url && metaReview.provider === 'github' ? handleOpenReviewInQuirky : undefined
-        }
-        onOpenReviewInBrowser={metaReview?.url ? handleOpenReviewInBrowser : undefined}
-        onOpenAutomation={affiliateListMode ? undefined : handleOpenAutomation}
-        onOpenAutomationRun={affiliateListMode ? undefined : handleOpenAutomationRun}
-        onUnlinkReview={!affiliateListMode && canUnlinkReview ? handleUnlinkReview : undefined}
-      >
-        {detailsAndPortsContent}
-      </WorktreeCardDetailsHover>
-    ) : (
-      detailsAndPortsContent
-    )
+  const detailsAndPorts = detailsAndPortsContent
   const titleRowIndicators = showTitleRowIndicators ? (
     <div className="ml-auto flex shrink-0 items-center gap-1 pr-1.5">{detailsAndPorts}</div>
   ) : null

@@ -22,6 +22,7 @@ vi.mock('../transport/use-worktree-resync', () => ({
   useWorktreeResync: () => ({ refreshing: false, onRefresh: async () => {} })
 }))
 
+import { WORKTREE_TAGS_RUNTIME_CAPABILITY } from '../../../src/shared/worktree-runtime-capabilities'
 import type { RpcClient } from '../transport/rpc-client'
 import { FakeSession } from '../transport/rpc-session-test-fake'
 import type { RpcResponse } from '../transport/types'
@@ -188,7 +189,7 @@ describe('the host list mirrors the desktop list settings', () => {
 })
 
 describe('Card layout from the phone', () => {
-  async function chooseCompact(settingsReply: RpcResponse) {
+  async function chooseCompact(settingsReply: RpcResponse, hostCapabilities: string[] = []) {
     const client = new FakeSession('connected')
     const clientRef: ClientRef = { current: client }
     client.sendRequest.mockImplementation(async (method: string) =>
@@ -199,7 +200,12 @@ describe('Card layout from the phone', () => {
     function Probe(): null {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook reads only the refs and setters screenState provides.
       const hostState = state as unknown as Parameters<typeof useHostViewSettings>[0]['state']
-      actions = useHostViewSettings({ client, connState: 'connected', state: hostState })
+      actions = useHostViewSettings({
+        client,
+        connState: 'connected',
+        state: hostState,
+        hostCapabilities
+      })
       return null
     }
     await act(async () => {
@@ -215,13 +221,27 @@ describe('Card layout from the phone', () => {
   }
 
   it('writes the setting first, then the matching preset once the host accepts it', async () => {
-    const { view, calls } = await chooseCompact(reply({ settings: {} }))
+    const { view, calls } = await chooseCompact(reply({ settings: {} }), [
+      WORKTREE_TAGS_RUNTIME_CAPABILITY
+    ])
     expect(calls.map(({ method }) => method)).toEqual(['settings.update', 'ui.set'])
+    expect(calls[1]?.params).toEqual({
+      worktreeCardProperties: ['status', 'tags'],
+      _worktreeCardModeDefaulted: true
+    })
+    expect(view).toMatchObject({
+      compactWorktreeCards: true,
+      worktreeCardProperties: ['status', 'tags']
+    })
+  })
+
+  it('sends a host without tags support the preset minus tags', async () => {
+    const { view, calls } = await chooseCompact(reply({ settings: {} }))
     expect(calls[1]?.params).toEqual({
       worktreeCardProperties: ['status'],
       _worktreeCardModeDefaulted: true
     })
-    expect(view).toMatchObject({ compactWorktreeCards: true, worktreeCardProperties: ['status'] })
+    expect(view).toMatchObject({ worktreeCardProperties: ['status', 'tags'] })
   })
 
   it('leaves the preset and the phone alone when the host refuses the setting', async () => {

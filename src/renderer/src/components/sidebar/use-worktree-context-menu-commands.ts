@@ -1,4 +1,6 @@
 import { useCallback } from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import type { useAppStore } from '@/store'
 import type { Repo } from '../../../../shared/repo-types'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host'
@@ -27,6 +29,7 @@ export function useWorktreeContextMenuCommands(args: {
   isMultiContext: boolean
   moveProjectToGroup: ReturnType<typeof useAppStore.getState>['moveProjectToGroup']
   onAssignWorkspaceStatus?: (worktreeIds: readonly string[], status: string) => void
+  openTagsPopover: (anchorRect: DOMRect, worktrees: readonly Worktree[]) => void
   openModal: ReturnType<typeof useAppStore.getState>['openModal']
   repo: Repo | null | undefined
   scopeRef: React.RefObject<HTMLDivElement | null>
@@ -127,6 +130,35 @@ export function useWorktreeContextMenuCommands(args: {
     },
     [args]
   )
+  const handleOpenTags = useCallback(() => {
+    const anchorRect = args.scopeRef.current?.getBoundingClientRect()
+    args.setMenuOpenState(false)
+    if (anchorRect) {
+      args.openTagsPopover(anchorRect, args.activeContextWorktrees)
+    }
+  }, [args])
+  const handleToggleArchive = useCallback(() => {
+    args.setMenuOpenState(false)
+    const archive = !args.activeContextWorktrees.every((worktree) => worktree.isArchived)
+    for (const worktree of args.activeContextWorktrees) {
+      void args
+        .updateWorktreeMeta(
+          worktree.id,
+          { isArchived: archive },
+          { executionHostId: worktree.hostId ?? 'local' }
+        )
+        .then((result) => {
+          if (!result.ok) {
+            toast.error(
+              translate(
+                'auto.components.sidebar.WorktreeContextMenu.archiveFailed',
+                'Couldn’t update this workspace.'
+              )
+            )
+          }
+        })
+    }
+  }, [args])
   const handleRename = useCallback(() => {
     args.openModal('edit-meta', {
       worktreeId: args.worktree.id,
@@ -188,10 +220,12 @@ export function useWorktreeContextMenuCommands(args: {
     handleDelete,
     handleMoveProjectToGroup,
     handleOpenParent,
+    handleOpenTags,
     handleRemoveProjectFromGroup,
     handleRename,
     handleSleepSubtree,
     handleSubmitNewProjectGroup,
+    handleToggleArchive,
     handleTogglePin,
     handleToggleRead
   }

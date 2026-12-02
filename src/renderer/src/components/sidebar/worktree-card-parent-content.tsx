@@ -5,6 +5,7 @@ import { getWorkspaceAttachments } from '../../../../shared/workspace-attachment
 import { WorktreeCardHeader } from './worktree-card-header'
 import { WorktreeCardMetaRow } from './worktree-card-meta-row'
 import { WorktreeCardDetailsHover } from './WorktreeCardMeta'
+import { WorktreeCardHoverFacts } from './WorktreeCardHoverFacts'
 import { WorktreeCardPortsDetails } from './WorktreeCardPorts'
 import type { WorktreeCardPresentation } from './worktree-card-presentation'
 import { WorktreeCardSecondaryRows } from './worktree-card-secondary-rows'
@@ -20,6 +21,8 @@ export function WorktreeCardParentContent({
 }): React.JSX.Element {
   const {
     worktree,
+    repo,
+    hoverHostLabel,
     affiliateListMode,
     newCardStyle,
     showStatus,
@@ -55,7 +58,8 @@ export function WorktreeCardParentContent({
     handleOpenAutomation,
     handleOpenAutomationRun,
     canUnlinkReview,
-    handleUnlinkReview
+    handleUnlinkReview,
+    cardDetails
   } = card
   const {
     titleOnlyCard,
@@ -94,7 +98,15 @@ export function WorktreeCardParentContent({
         workspaceTitle={hoverWorkspaceTitle}
         workspaceTitleRenameDisabled={isDeleting || affiliateListMode}
         detailsAfter={
-          workspacePorts.length > 0 ? <WorktreeCardPortsDetails ports={workspacePorts} /> : null
+          <>
+            <WorktreeCardHoverFacts
+              worktree={worktree}
+              showTags={cardDetails.tags}
+              projectLabel={repo?.displayName}
+              hostLabel={hoverHostLabel}
+            />
+            {workspacePorts.length > 0 ? <WorktreeCardPortsDetails ports={workspacePorts} /> : null}
+          </>
         }
         openDelay={100}
         hoverControl={detailsHoverControl}

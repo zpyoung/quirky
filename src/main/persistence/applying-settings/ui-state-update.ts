@@ -21,6 +21,12 @@ import {
 } from '../../../shared/execution-host'
 import { workspaceHostScopeForVisibleHosts } from '../../../shared/workspace-view/workspace-host-visibility'
 import { normalizeManualRepoOrder } from '../../../shared/manual-repo-order'
+import {
+  normalizeHiddenBuiltinViews,
+  normalizePendingTagCatalogOps,
+  normalizeSavedWorkspaceViews,
+  normalizeWorkspaceTagFilter
+} from '../../../shared/workspace-view/workspace-view-ui'
 import { normalizeBrowserPageZoomLevel } from '../../../shared/browser-page-zoom'
 import { normalizeFeatureTipIds } from '../../../shared/feature-tips'
 import { normalizeContextualTourIds } from '../../../shared/contextual-tours'
@@ -190,6 +196,18 @@ export function updatePersistedUI(
       sanitizedUpdates.manualRepoOrder !== undefined
         ? normalizeManualRepoOrder(sanitizedUpdates.manualRepoOrder)
         : normalizeManualRepoOrder(operations.state.ui?.manualRepoOrder),
+    savedWorkspaceViews: normalizeSavedWorkspaceViews(
+      sanitizedUpdates.savedWorkspaceViews ?? operations.state.ui?.savedWorkspaceViews
+    ),
+    workspaceTagFilter: normalizeWorkspaceTagFilter(
+      sanitizedUpdates.workspaceTagFilter ?? operations.state.ui?.workspaceTagFilter
+    ),
+    hiddenBuiltinViews: normalizeHiddenBuiltinViews(
+      sanitizedUpdates.hiddenBuiltinViews ?? operations.state.ui?.hiddenBuiltinViews
+    ),
+    pendingTagCatalogOps: normalizePendingTagCatalogOps(
+      sanitizedUpdates.pendingTagCatalogOps ?? operations.state.ui?.pendingTagCatalogOps
+    ),
     browserDefaultZoomLevel: normalizeBrowserPageZoomLevel(
       sanitizedUpdates.browserDefaultZoomLevel ?? operations.state.ui?.browserDefaultZoomLevel
     ),

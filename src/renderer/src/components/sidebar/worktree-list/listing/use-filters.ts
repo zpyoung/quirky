@@ -1,12 +1,16 @@
 import { useCallback } from 'react'
 import { useAppStore } from '@/store'
 import {
-  clearSidebarFilters,
   selectSidebarFilterState,
   sidebarHasActiveFilters,
   sidebarWorkspaceRowFilters
 } from '../../sidebar-filter-actions'
 import { useShallow } from 'zustand/react/shallow'
+import {
+  useWindowFilterState,
+  useWindowWorkspaceView
+} from '../../workspace-views/workspace-view-state'
+import { clearWindowViewFilters } from '../../workspace-views/workspace-view-actions'
 import type { AppState } from '@/store/types'
 import type { Repo } from '../../../../../../shared/repo-types'
 import {
@@ -16,6 +20,7 @@ import {
 } from '../../../../../../shared/workspace-view/workspace-row-filters'
 import { resolveVisibleWorkspaceHostIds } from '../../../../../../shared/workspace-view/workspace-host-visibility'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import { normalizeTagName } from '../../../../../../shared/worktree-tags/worktree-tag-types'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace-scope'
 import {
   getWorktreeExecutionHostId,
@@ -124,7 +129,14 @@ const REVEAL_WORKSPACE: Record<keyof WorkspaceRowFilters, (context: RevealContex
     }
   },
   // Turning the exemption off only narrows; "Hide sleeping" above is what reveals.
-  alwaysShowDefaultBranchWorkspace: () => {}
+  alwaysShowDefaultBranchWorkspace: () => {},
+  tags: ({ state, worktree }) => {
+    const wanted = new Set(state.workspaceTagFilter)
+    if (worktree.tags?.some((tag) => wanted.has(normalizeTagName(tag)))) {
+      return
+    }
+    state.setWorkspaceTagFilter([])
+  }
 }
 
 function getRevealTargetHostId(state: AppState, worktree: Worktree, repo: Repo | undefined) {
@@ -149,7 +161,9 @@ function getRevealTargetHostId(state: AppState, worktree: Worktree, repo: Repo |
 
 // Every sidebar filter, plus the single escape hatch that resets all of them.
 export function useSidebarWorktreeFilters() {
-  const filterState = useAppStore(useShallow(selectSidebarFilterState))
+  const storeFilterState = useAppStore(useShallow(selectSidebarFilterState))
+  const view = useWindowWorkspaceView()
+  const filterState = useWindowFilterState(storeFilterState, view)
 
   const revealWorkspaceFilters = useCallback((worktree: Worktree) => {
     const state = useAppStore.getState()
@@ -165,14 +179,12 @@ export function useSidebarWorktreeFilters() {
     }
   }, [])
 
-  const clearFilters = useCallback(
-    () => clearSidebarFilters(filterState, useAppStore.getState()),
-    [filterState]
-  )
+  const clearFilters = useCallback(() => clearWindowViewFilters(view), [view])
 
   return {
     filterState,
-    hasFilters: sidebarHasActiveFilters(filterState),
+    view,
+    hasFilters: view.kind !== 'needs-you' && sidebarHasActiveFilters(filterState),
     clearFilters,
     revealWorkspaceFilters
   }

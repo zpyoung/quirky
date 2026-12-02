@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   activeWorkspaceRowFilterKeys,
   countActiveWorkspaceFilters,
+  countRowsWithoutTagSupport,
   filterWorkspaceRows,
   NO_WORKSPACE_ROW_FILTERS,
   type WorkspaceRowFactReader,
@@ -38,7 +39,8 @@ const everyFilterOn: WorkspaceRowFilters = {
   hideDetachedHeadWorkspaces: true,
   hideWorkspacesFromOtherDevices: true,
   filterRepoIds: ['other-repo'],
-  visibleHostIds: ['local']
+  visibleHostIds: ['local'],
+  tags: []
 }
 
 describe('filterWorkspaceRows', () => {
@@ -129,5 +131,54 @@ describe('active filters', () => {
         'b'
       ])
     ).toBe(1)
+  })
+})
+
+describe('tag filter', () => {
+  type TaggedRow = Row & { tags?: string[] }
+  const taggedRead: WorkspaceRowFactReader<TaggedRow> = {
+    ...read,
+    isSleeping: () => false,
+    tags: (row) => row.tags
+  }
+  const rows: TaggedRow[] = [
+    { id: 'urgent', tags: ['Urgent', 'release-2.4'] },
+    { id: 'release', tags: ['release-2.4'] },
+    { id: 'plain', tags: [] },
+    { id: 'older-host' },
+    { id: 'folder', folder: true, tags: ['urgent'] }
+  ]
+  const ids = (tags: string[]) =>
+    filterWorkspaceRows(rows, { ...NO_WORKSPACE_ROW_FILTERS, tags }, taggedRead).map(
+      (row) => row.id
+    )
+
+  it('keeps every row, tagged or not, while no tag is selected', () => {
+    expect(ids([])).toEqual(['urgent', 'release', 'plain', 'older-host', 'folder'])
+  })
+
+  it('keeps rows carrying any selected tag, matched by normalized name', () => {
+    expect(ids(['urgent'])).toEqual(['urgent', 'folder'])
+    expect(ids(['urgent', 'release-2.4'])).toEqual(['urgent', 'release', 'folder'])
+  })
+
+  it('drops a row from a host that reports no tags rather than reading it as untagged', () => {
+    expect(ids(['urgent'])).not.toContain('older-host')
+    expect(countRowsWithoutTagSupport(rows, taggedRead)).toBe(1)
+  })
+
+  it('counts the tag filter as one active filter', () => {
+    expect(
+      activeWorkspaceRowFilterKeys({ ...NO_WORKSPACE_ROW_FILTERS, tags: ['urgent', 'docs'] })
+    ).toEqual(['tags'])
+    expect(
+      countActiveWorkspaceFilters({ ...NO_WORKSPACE_ROW_FILTERS, tags: ['urgent', 'docs'] }, [])
+    ).toBe(1)
+  })
+
+  it('treats a reader with no tag facts as an older host', () => {
+    expect(
+      filterWorkspaceRows([{ id: 'x' }], { ...NO_WORKSPACE_ROW_FILTERS, tags: ['urgent'] }, read)
+    ).toEqual([])
   })
 })

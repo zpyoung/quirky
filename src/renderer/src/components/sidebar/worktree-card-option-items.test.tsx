@@ -10,7 +10,7 @@ import {
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const setWorktreeCardMode = vi.fn()
+const setWorktreeCardLayout = vi.fn()
 const setWorktreeCardProperties = vi.fn()
 const setAgentActivityDisplayMode = vi.fn()
 
@@ -35,7 +35,7 @@ vi.mock('@/store', () => ({
       agentActivityDisplayMode: 'compact',
       projectGroups,
       setAgentActivityDisplayMode,
-      setWorktreeCardMode,
+      setWorktreeCardLayout,
       setWorktreeCardProperties,
       settings,
       worktreeCardProperties
@@ -142,7 +142,7 @@ beforeEach(() => {
     'inline-agents'
   ]
   setAgentActivityDisplayMode.mockReset()
-  setWorktreeCardMode.mockReset()
+  setWorktreeCardLayout.mockReset()
   setWorktreeCardProperties.mockReset()
 })
 
@@ -157,7 +157,7 @@ afterEach(() => {
 })
 
 describe('worktree card menu items', () => {
-  it('applies the compact card mode preset from the visible card layout menu', () => {
+  it('applies the compact card layout from the visible card layout menu', () => {
     renderMenu()
 
     const compactLayoutButton = document.querySelector<HTMLButtonElement>(
@@ -169,7 +169,7 @@ describe('worktree card menu items', () => {
       compactLayoutButton?.click()
     })
 
-    expect(setWorktreeCardMode).toHaveBeenCalledWith('Compact')
+    expect(setWorktreeCardLayout).toHaveBeenCalledWith('compact')
   })
 
   it('keeps branch-only copy when project groups are unavailable', () => {

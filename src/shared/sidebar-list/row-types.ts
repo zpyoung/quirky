@@ -6,7 +6,7 @@ import type { DetectedWorktree, WorkspaceStatus, Worktree } from '../worktree/ty
 import type { ExecutionHostId } from '../execution-host'
 import type { PRGroupKey } from '../workspace-view/workspace-pr-groups'
 
-export type WorktreeGroupBy = 'none' | 'workspace-status' | 'repo' | 'pr-status'
+export type WorktreeGroupBy = 'none' | 'workspace-status' | 'repo' | 'pr-status' | 'tag'
 export type PinnedWorktreeDisplayPolicy = 'single-location' | 'duplicate-in-groups'
 
 export function getPinnedWorktreeDisplayPolicy(
@@ -21,6 +21,10 @@ export type SidebarHeaderIcon =
   | { kind: 'all' }
   | { kind: 'project' }
   | { kind: 'pr-status'; prGroup: PRGroupKey }
+  /** A tag section, named by the header's label. */
+  | { kind: 'tag' }
+  /** The section for rows with no tag; each client names it. */
+  | { kind: 'untagged' }
   | { kind: 'workspace-status'; status: WorkspaceStatus }
 
 /** A worktree's PR lane, read by each client from its own PR facts. */

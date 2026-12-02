@@ -112,4 +112,6 @@ export type VirtualizedWorktreeViewportProps = {
   // Why: grouping remounts the viewport, add/delete stays mounted; bridge both so the virtualizer never resets to scrollTop 0.
   scrollOffsetRef: React.MutableRefObject<number>
   scrollAnchorRef: React.MutableRefObject<VirtualizedScrollAnchor>
+  /** Esc on the focused list: clear the selection, then the filters or view draft, then return to All. */
+  onEscape?: () => boolean
 }

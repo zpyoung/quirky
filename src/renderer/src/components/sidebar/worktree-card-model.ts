@@ -56,6 +56,8 @@ export type WorktreeCardProps = {
   nativeDragEnabled?: boolean
   affiliateListMode?: boolean
   statusPrDisplay?: WorktreeCardPrDisplay | null
+  /** Why this card is in the Needs you view, drawn on the title line after the tag chips. */
+  reasonBadges?: React.ReactNode
 }
 
 type DefaultedWorktreeCardProp =

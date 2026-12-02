@@ -65,6 +65,7 @@ import {
 import type { ClaudeCliFlagSupport } from '../claude/claude-cli-flag-support'
 import { migrateLegacyNativeChatVisualsFolders } from '../native-chat/native-chat-scratch-folder-migration'
 import { scheduleNativeChatVisualsSweep } from '../native-chat/native-chat-visuals-sweep'
+import type { WorktreePortBlock } from '../../shared/worktree/port-block-types'
 import { sweepSharedSkillBundles } from '../native-chat/shared-skills/shared-skill-bundle'
 import type { SharedSkillSessionRegistry } from '../native-chat/shared-skills/shared-skill-session-registry'
 import { resolveNativeChatVisualsSkillLocation } from '../native-chat/native-chat-visuals-skill-location'
@@ -97,6 +98,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** Key id this host's claims are minted under. */
   claimKeyId: string
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  /** The workspace's reserved port block; see `StructuredAgentLaunchSources`. */
+  resolveWorkspacePortBlock?: (workspaceId: string) => WorktreePortBlock | null
   resolveCodexCommand?: (options?: { pathEnv?: string | null; homePath?: string }) => string
   resolveClaudeCommand?: (options?: { pathEnv?: string | null; homePath?: string }) => string
   /** Which version-gated flags a Claude CLI takes; absent never passes one. */

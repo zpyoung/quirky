@@ -29,11 +29,15 @@ import { resolveAgentSessionLaunchDirectory } from './agent-session-launch-direc
 import type { AgentSessionRecordStore } from './agent-session-record-store'
 import type { StructuredAgentAdapterContext } from './structured-agent-runtime-registrations'
 import { sealStructuredSessionChild } from './structured-session-child-env'
+import type { WorktreePortBlock } from '../../shared/worktree/port-block-types'
+import { applyPortBlockEnv } from '../ports/worktree-port-blocks'
 
 /** Where a launch's shared inputs come from. */
 export type StructuredAgentLaunchSources = {
   store: Pick<AgentSessionRecordStore, 'getRecord' | 'pinLaunchDirectory'>
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  /** The workspace's port block, which the child sees as PORT; absent leaves the environment as is. */
+  resolveWorkspacePortBlock?: (workspaceId: string) => WorktreePortBlock | null
   resolveBaseEnvironment: () => Promise<Record<string, string>>
   /** The base environment with the user's overlay for `agent` laid over it. */
   resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
@@ -244,7 +248,7 @@ export function composeStructuredLaunch<L>(
     const child = sealStructuredSessionChild({
       sessionId: identity.sessionId,
       spawnToken,
-      env,
+      env: withWorkspacePortBlock(sources, identity.sessionId, env),
       inheritedEnvToDelete,
       ...(cliRuntimeCommand ? { cliRuntimeCommand } : {})
     })
@@ -256,6 +260,18 @@ export function composeStructuredLaunch<L>(
       commandEnv: child.commandEnv
     }
   }
+}
+
+function withWorkspacePortBlock(
+  sources: StructuredAgentLaunchSources,
+  sessionId: string,
+  env: Record<string, string>
+): Record<string, string> {
+  const workspaceId = sources.store.getRecord(sessionId)?.location.workspaceId
+  if (!sources.resolveWorkspacePortBlock || !workspaceId) {
+    return env
+  }
+  return applyPortBlockEnv(env, sources.resolveWorkspacePortBlock(workspaceId))
 }
 
 export function composeStructuredLaunchRead<L>(
@@ -282,6 +298,9 @@ export function structuredAgentLaunchSources(
   return {
     store: context.store,
     resolveWorkspacePath: deps.resolveWorkspacePath,
+    ...(deps.resolveWorkspacePortBlock
+      ? { resolveWorkspacePortBlock: deps.resolveWorkspacePortBlock }
+      : {}),
     resolveBaseEnvironment: context.environment.resolveBaseEnvironment,
     resolveAgentEnvironment: context.environment.resolveAgentEnvironment,
     refreshAfterMissingProgram: context.environment.refreshAfterMissingProgram,

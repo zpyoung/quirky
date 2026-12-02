@@ -1,3 +1,4 @@
+import type { NeedsYouReason } from '../../../src/shared/workspace-view/needs-you'
 import {
   formatActiveFilterBadge,
   formatActiveFilterLabel
@@ -20,3 +21,18 @@ export function workspaceOptionsAccessibilityLabel(activeFilterCount: number): s
 
 // Why: the host may be headless, so the note can't promise a desktop sidebar.
 export const WORKSPACE_VIEW_SHARED_NOTE = 'Synced across your devices'
+
+/** Shown with the tag filter: the phone reads tags and filters by them, nothing more. */
+export const WORKSPACE_TAGS_DESKTOP_NOTE = 'Create and edit tags on desktop'
+
+export const NEEDS_YOU_REASON_LABELS: Record<NeedsYouReason, string> = {
+  waiting: 'Waiting on you',
+  unread: 'Unread',
+  'checks-failing': 'Checks failing'
+}
+
+export const WORKSPACE_VIEWS_LABEL = 'Views'
+export const ALL_VIEW_LABEL = 'All'
+export const NEEDS_YOU_VIEW_LABEL = 'Needs you'
+export const NOTHING_NEEDS_YOU_TEXT = 'Nothing needs you'
+export const SHOW_ALL_WORKTREES_LABEL = 'Show all worktrees'

@@ -4,7 +4,8 @@ import {
   getWorktreeCardModeProperties,
   getWorktreeCardModeUpdates,
   isDefaultedCompactWorktreeCardProperties,
-  normalizeWorktreeCardProperties
+  normalizeWorktreeCardProperties,
+  resolveWorktreeCardLayout
 } from './card-properties'
 
 describe('worktree card properties', () => {
@@ -27,6 +28,8 @@ describe('worktree card properties', () => {
   it('recognizes only exact defaulted Compact presets', () => {
     expect(isDefaultedCompactWorktreeCardProperties(['status'])).toBe(true)
     expect(isDefaultedCompactWorktreeCardProperties(['status', 'unread'])).toBe(true)
+    expect(isDefaultedCompactWorktreeCardProperties(['status', 'tags'])).toBe(true)
+    expect(isDefaultedCompactWorktreeCardProperties(['status', 'unread', 'tags'])).toBe(true)
     expect(isDefaultedCompactWorktreeCardProperties(['status', 'automation'])).toBe(true)
     expect(isDefaultedCompactWorktreeCardProperties(['status', 'unread', 'automation'])).toBe(true)
     expect(isDefaultedCompactWorktreeCardProperties(['automation', 'status'])).toBe(false)
@@ -35,6 +38,18 @@ describe('worktree card properties', () => {
 })
 
 describe('getWorktreeCardDetails', () => {
+  it('hides tag chips unless the Tags property is chosen, in any layout', () => {
+    for (const compactWorktreeCards of [false, true]) {
+      expect(
+        getWorktreeCardDetails(['status'], { compactWorktreeCards, newCardStyle: false }).tags
+      ).toBe(false)
+      expect(
+        getWorktreeCardDetails(['status', 'tags'], { compactWorktreeCards, newCardStyle: false })
+          .tags
+      ).toBe(true)
+    }
+  })
+
   it('shows each chosen property, and compact cards leave out the host and agent rows', () => {
     const chosen = ['pr', 'host', 'inline-agents'] as const
     expect(
@@ -74,5 +89,33 @@ describe('getWorktreeCardDetails', () => {
       host: true,
       inlineAgents: true
     })
+  })
+
+  it('lets Auto compact one card while the setting stays detailed', () => {
+    const settings = { compactWorktreeCards: false, newCardStyle: false }
+    expect(
+      getWorktreeCardDetails(['inline-agents'], { ...settings, compactCard: true })
+    ).toMatchObject({
+      compactCards: true,
+      inlineAgents: false
+    })
+    expect(
+      getWorktreeCardDetails(['inline-agents'], { ...settings, compactCard: false })
+    ).toMatchObject({
+      compactCards: false,
+      inlineAgents: true
+    })
+  })
+})
+
+describe('resolveWorktreeCardLayout', () => {
+  it('keeps compact decided by the flag an older client or the phone writes', () => {
+    expect(
+      resolveWorktreeCardLayout({ compactWorktreeCards: true, worktreeCardLayout: 'auto' })
+    ).toBe('compact')
+    expect(resolveWorktreeCardLayout({ compactWorktreeCards: false })).toBe('detailed')
+    expect(
+      resolveWorktreeCardLayout({ compactWorktreeCards: false, worktreeCardLayout: 'auto' })
+    ).toBe('auto')
   })
 })

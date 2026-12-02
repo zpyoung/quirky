@@ -14,6 +14,7 @@ import { getWorktreeRowIdentity, removeWorktreeRow } from '../worktree/worktree-
 import { isWorktreePinned, type Worktree } from '../worktree/workspace-list-sections'
 import {
   worktreeActivate,
+  worktreeArchiveWrite,
   worktreePinWrite,
   worktreeRemove,
   worktreeSleep
@@ -124,6 +125,24 @@ export function useHostWorktreeActions(args: {
       }
     },
     [client, worktrees, pinnedIds, updateLocalPins]
+  )
+
+  const toggleArchive = useCallback(
+    (item: Worktree) => {
+      const { worktreeId } = item
+      const newArchived = item.isArchived !== true
+      const setArchived = (list: Worktree[]) =>
+        list.map((w) => (w.worktreeId === worktreeId ? { ...w, isArchived: newArchived } : w))
+      setWorktrees(setArchived)
+      setLastKnownWorktrees(setArchived)
+
+      if (client) {
+        worktreeArchiveWrite
+          .request(client, { worktree: `id:${worktreeId}`, isArchived: newArchived })
+          .catch(() => {})
+      }
+    },
+    [client]
   )
 
   const putWorktreeToSleep = useCallback(
@@ -248,6 +267,7 @@ export function useHostWorktreeActions(args: {
     openWorktreeSession,
     setShowNewWorktreeVisible,
     putWorktreeToSleep,
+    toggleArchive,
     togglePin
   }
 }

@@ -37,6 +37,7 @@ import {
 } from '../../../shared/host-spawn-admission'
 import { HEIMDALL_ENROLLMENT_REFUSAL_ERROR_CODE } from '../../../shared/fork-heimdall/enrollment-refusal-error'
 import { LoopErrorCodeSchema } from '../../../shared/fork-loops/loop-types'
+import { WORKTREE_TAG_ERROR_CODES } from '../../../shared/worktree-tags/worktree-tag-types'
 
 export function successResponse(id: string, meta: RpcEnvelopeMeta, result: unknown): RpcSuccess {
   return {
@@ -79,6 +80,7 @@ const RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'chat_fork_anchor_changed',
   'selector_not_found',
   'selector_ambiguous',
+  ...WORKTREE_TAG_ERROR_CODES,
   'terminal_handle_stale',
   'terminal_not_writable',
   'terminal_exited',

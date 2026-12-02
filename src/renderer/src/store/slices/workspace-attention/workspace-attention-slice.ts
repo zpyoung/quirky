@@ -88,14 +88,14 @@ export const createWorkspaceAttentionSlice: StateCreator<
       if (isWorkspaceNotificationMutedBySidebarFilters(get(), worktreeId)) {
         return
       }
-      markWorkspaceUnreadFlag(set, get, worktreeId)
+      markWorkspaceUnreadFlag(set, get, worktreeId, 'bell')
       markTabUnread(tabId, 'terminal-bell')
       if (paneAttentionEnabled()) {
         markPaneUnread(paneKey, 'terminal-bell')
       }
     },
     markAgentAttentionUnread: ({ workspaceId, subjectKey, groupId, reason }) => {
-      markWorkspaceUnreadFlag(set, get, workspaceId)
+      markWorkspaceUnreadFlag(set, get, workspaceId, 'agent')
       if (subjectKey === null) {
         return
       }
@@ -123,7 +123,11 @@ export const createWorkspaceAttentionSlice: StateCreator<
       }
       // Why: the toggle writes only the clicked host's row; the markers it removes are
       // workspace-wide because tabs, and so markers, are keyed by workspace id, not host.
-      void get().updateWorktreeMeta(worktreeId, { isUnread }, { executionHostId })
+      void get().updateWorktreeMeta(
+        worktreeId,
+        { isUnread, unreadSource: isUnread ? 'user' : null },
+        { executionHostId }
+      )
     }
   }
 }

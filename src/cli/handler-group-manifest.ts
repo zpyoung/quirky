@@ -3,6 +3,7 @@ import { BROWSER_HANDLER_GROUPS } from './browser-handler-groups'
 import { JIRA_HANDLER_GROUP } from './jira-handler-group'
 import { LINEAR_HANDLER_GROUP } from './linear-handler-group'
 import { REFERENCE_HANDLER_GROUP } from './reference-handler-group'
+import { TAG_HANDLER_GROUP } from './tag-handler-group'
 import { ADMIN_HANDLER_GROUPS } from './handlers/admin-group'
 import { CHAT_HANDLER_GROUPS } from './handlers/chat-group'
 import { GENERATED_COMMANDS } from './specs'
@@ -21,6 +22,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   JIRA_HANDLER_GROUP,
   LINEAR_HANDLER_GROUP,
   REFERENCE_HANDLER_GROUP,
+  TAG_HANDLER_GROUP,
   {
     name: 'core',
     keys: ['claude-teams', 'open', 'serve', 'status'],

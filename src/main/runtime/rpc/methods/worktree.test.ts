@@ -804,6 +804,40 @@ describe('worktree RPC methods', () => {
     )
   })
 
+  it('forwards tag edits and reports a failed archive sleep as a warning', async () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the set path reads only these runtime members.
+    const runtime = {
+      getRuntimeId: () => 'test-runtime',
+      dedupeWorktreeCreate: passthroughDedupe,
+      getUIState: () => ({ workspaceStatuses: [] }),
+      updateManagedWorktreeMeta: vi.fn(
+        async (_selector: string, updates: { onWarning?: (code: string) => void }) => {
+          updates.onWarning?.('archive_sleep_failed')
+          return { id: 'wt-1', tags: ['urgent'] }
+        }
+      )
+    } as unknown as QuirkyRuntimeService
+    const dispatcher = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
+
+    const response = await dispatcher.dispatch(
+      makeRequest('worktree.set', {
+        worktree: 'id:wt-1',
+        isArchived: true,
+        addTags: ['urgent'],
+        removeTags: ['old']
+      })
+    )
+
+    expect(runtime.updateManagedWorktreeMeta).toHaveBeenCalledWith(
+      'id:wt-1',
+      expect.objectContaining({ isArchived: true, addTags: ['urgent'], removeTags: ['old'] })
+    )
+    expect(response).toMatchObject({
+      ok: true,
+      result: { worktree: { tags: ['urgent'] }, warnings: ['archive_sleep_failed'] }
+    })
+  })
+
   it('rejects worktree.set when both parent and no-parent are supplied', async () => {
     const runtime = {
       getRuntimeId: () => 'test-runtime',

@@ -1,5 +1,5 @@
 import React from 'react'
-import { Bell, GitBranch, Moon } from 'lucide-react'
+import { Bell, GitBranch } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
@@ -8,6 +8,7 @@ import { useHeimdallGlyph, withHeimdallGlyph } from '@/fork-heimdall/heimdall-st
 import { useLoopGlyph, withLoopGlyph } from '@/fork-loops/loop-status-glyph'
 import { FilledBellIcon } from './WorktreeCardHelpers'
 import StatusIndicator from './StatusIndicator'
+import { StatusRingGlyph } from './StatusRingGlyph'
 import { useWorktreeActivityStatus } from './use-worktree-activity-status'
 import { useIsSleepingWorktree } from './use-worktree-sleep-state'
 import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
@@ -124,7 +125,7 @@ export function WorktreeCardStatusSlot({
   // never collapses into branch/PR, even when retained done rows keep its
   // status at 'done'. Attention states keep their own glyphs by construction.
   const canShowSleepingStatus =
-    newCardStyle && showStatus && isSleeping && QUIET_REVIEW_REPLACEABLE_STATUSES.has(status)
+    showStatus && isSleeping && QUIET_REVIEW_REPLACEABLE_STATUSES.has(status)
   const canShowReviewStatus =
     newCardStyle &&
     showStatus &&
@@ -158,7 +159,13 @@ export function WorktreeCardStatusSlot({
   const branchStatusIcon = <GitBranch className={branchStatusIconClassName} aria-hidden="true" />
   const heimdallGlyph = useHeimdallGlyph(worktreeId, status, passiveStatusAnnouncement, className)
   const loopGlyph = useLoopGlyph(worktreeId, status, passiveStatusAnnouncement, className)
-  const sleepingStatusIcon = <Moon className={sleepingStatusIconClassName} aria-hidden="true" />
+  const sleepingStatusIcon = (
+    <StatusRingGlyph
+      pattern="dashed"
+      data-sleeping-ring=""
+      className={sleepingStatusIconClassName}
+    />
+  )
   const passiveStatus = canShowSleepingStatus ? (
     <span className={cn('inline-flex size-5 items-center justify-center p-0.5', className)}>
       {sleepingStatusIcon}
@@ -257,6 +264,11 @@ export function WorktreeCardStatusSlot({
               )
             ) : isUnread && !statusOutranksUnread ? (
               <FilledBellIcon className="size-[13px] text-agent-question drop-shadow-sm" />
+            ) : showStatus && canShowSleepingStatus ? (
+              <>
+                {loopGlyph ?? heimdallGlyph ?? sleepingStatusIcon}
+                <Bell className="absolute size-3 text-muted-foreground/40 opacity-0 transition-opacity group-hover/unread:opacity-100 group-focus-within/unread:opacity-100" />
+              </>
             ) : showStatus ? (
               <>
                 {withLoopGlyph(loopGlyph, withHeimdallGlyph(heimdallGlyph, status))}
@@ -271,7 +283,9 @@ export function WorktreeCardStatusSlot({
           <span>{tooltip}</span>
         </TooltipContent>
       </Tooltip>
-      {showStatus && <span className="sr-only">{statusLabel}</span>}
+      {showStatus && (
+        <span className="sr-only">{canShowSleepingStatus ? passiveStatusLabel : statusLabel}</span>
+      )}
     </>
   )
 }

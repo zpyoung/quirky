@@ -31,6 +31,8 @@ export function useWorktreeListKeyboardNavigation(args: {
   scrollRef: React.RefObject<HTMLDivElement | null>
   activeModal: string
   markDirectScrollInput: () => void
+  /** Esc on the focused list; true when it cleared something and nothing else should act on the key. */
+  onEscape?: () => boolean
 }) {
   const {
     rows,
@@ -41,7 +43,8 @@ export function useWorktreeListKeyboardNavigation(args: {
     virtualizer,
     scrollRef,
     activeModal,
-    markDirectScrollInput
+    markDirectScrollInput,
+    onEscape
   } = args
   const keybindings = useAppStore((s) => s.keybindings)
 
@@ -167,11 +170,15 @@ export function useWorktreeListKeyboardNavigation(args: {
           focusRuntimeTerminalSurface(activeTabId, null, activeWorktreeId)
         }
         e.preventDefault()
+      } else if (e.key === 'Escape') {
+        if (onEscape?.()) {
+          e.preventDefault()
+        }
       } else if (['PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) {
         markDirectScrollInput()
       }
     },
-    [activeModal, markDirectScrollInput, navigateWorktree]
+    [activeModal, markDirectScrollInput, navigateWorktree, onEscape]
   )
 
   return { handleContainerKeyDown }

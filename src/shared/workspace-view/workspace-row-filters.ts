@@ -1,5 +1,6 @@
 import type { ExecutionHostId } from '../execution-host'
 import type { PersistedUIState } from '../persisted-ui-state-types'
+import { normalizeTagName } from '../worktree-tags/worktree-tag-types'
 import {
   isHiddenByKindSwitch,
   type WorkspaceKind,
@@ -15,7 +16,12 @@ export type WorkspaceRowFilters = WorkspaceKindSwitches & {
   filterRepoIds: readonly string[]
   /** The hosts shown; null shows every host. */
   visibleHostIds: readonly ExecutionHostId[] | null
+  /** Normalized tag names; a row passes when it carries any of them. Absent or empty shows every row. */
+  tags?: readonly string[]
 }
+
+/** The filters a view saves and the sidebar shows: every filter set, tags included. */
+export type WorkspaceViewFilters = WorkspaceRowFilters & { tags: readonly string[] }
 
 /** Each filter's PersistedUIState field; a filter added to WorkspaceRowFilters fails to compile until listed. */
 export const WORKSPACE_ROW_FILTER_UI_FIELDS = {
@@ -27,7 +33,8 @@ export const WORKSPACE_ROW_FILTER_UI_FIELDS = {
   hideDetachedHeadWorkspaces: 'hideDetachedHeadWorkspaces',
   hideWorkspacesFromOtherDevices: 'hideWorkspacesFromOtherDevices',
   filterRepoIds: 'filterRepoIds',
-  visibleHostIds: 'visibleWorkspaceHostIds'
+  visibleHostIds: 'visibleWorkspaceHostIds',
+  tags: 'workspaceTagFilter'
 } as const satisfies { [Key in keyof WorkspaceRowFilters]: keyof PersistedUIState }
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the keys of a literal that satisfies a mapped type over WorkspaceRowFilters.
@@ -36,7 +43,7 @@ export const WORKSPACE_ROW_FILTER_KEYS = Object.keys(
 ) as readonly (keyof WorkspaceRowFilters)[]
 
 /** Every filter off, the default-branch exemption on, every project and host shown. */
-export const NO_WORKSPACE_ROW_FILTERS: WorkspaceRowFilters = {
+export const NO_WORKSPACE_ROW_FILTERS: WorkspaceViewFilters = {
   hideSleepingWorkspaces: false,
   alwaysShowDefaultBranchWorkspace: true,
   hideDefaultBranchWorkspace: false,
@@ -45,7 +52,8 @@ export const NO_WORKSPACE_ROW_FILTERS: WorkspaceRowFilters = {
   hideDetachedHeadWorkspaces: false,
   hideWorkspacesFromOtherDevices: false,
   filterRepoIds: [],
-  visibleHostIds: null
+  visibleHostIds: null,
+  tags: []
 }
 
 /**
@@ -67,6 +75,11 @@ export type WorkspaceRowFactReader<Row> = {
   isDetachedHead: (row: Row) => boolean
   isMainWorktree: (row: Row) => boolean
   isSleeping: (row: Row) => boolean
+  /**
+   * The row's tag names. Undefined means the row's host predates tags, which a tag filter excludes
+   * and never reads as "no tags". A reader that omits this treats every row as such a host's.
+   */
+  tags?: (row: Row) => readonly string[] | undefined
 }
 
 /**
@@ -95,12 +108,28 @@ const KIND_READERS: Record<
   detachedHead: (read, row) => read.isDetachedHead(row)
 }
 
+function rowHasAnyTag(
+  rowTags: readonly string[] | undefined,
+  wanted: ReadonlySet<string>
+): boolean {
+  return rowTags?.some((tag) => wanted.has(normalizeTagName(tag))) === true
+}
+
+/** Rows a non-empty tag filter drops only because their host reports no tags at all. */
+export function countRowsWithoutTagSupport<Row>(
+  rows: readonly Row[],
+  read: Pick<WorkspaceRowFactReader<Row>, 'tags'>
+): number {
+  return rows.filter((row) => read.tags?.(row) === undefined).length
+}
+
 function buildWorkspaceRowPredicate<Row>(
   filters: WorkspaceRowFilters,
   read: WorkspaceRowFactReader<Row>
 ): (row: Row) => boolean {
   const repoIds = filters.filterRepoIds.length > 0 ? new Set(filters.filterRepoIds) : null
   const hostIds = filters.visibleHostIds ? new Set(filters.visibleHostIds) : null
+  const tagNames = filters.tags?.length ? new Set(filters.tags) : null
   return (row) => {
     if (read.isArchived(row)) {
       return false
@@ -113,6 +142,9 @@ function buildWorkspaceRowPredicate<Row>(
       if (hostId === null || !hostIds.has(hostId)) {
         return false
       }
+    }
+    if (tagNames && !rowHasAnyTag(read.tags?.(row), tagNames)) {
+      return false
     }
     if (read.isFolderWorkspace(row)) {
       return true
@@ -169,6 +201,9 @@ function comparableFilterValue(
   filters: WorkspaceRowFilters,
   key: keyof WorkspaceRowFilters
 ): WorkspaceRowFilters[keyof WorkspaceRowFilters] {
+  if (key === 'tags') {
+    return filters.tags ?? []
+  }
   return key === 'alwaysShowDefaultBranchWorkspace'
     ? filters.alwaysShowDefaultBranchWorkspace !== false
     : filters[key]

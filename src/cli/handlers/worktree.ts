@@ -7,6 +7,8 @@ import type {
   RuntimeWorktreeRemoveResult
 } from '../../shared/runtime-types'
 import type { CommandHandler } from '../dispatch'
+import { getOptionalWorktreeArchiveFlag } from './worktree-archive-flag'
+import { filterWorktreeRowsByTag } from '../worktree-tag-filter'
 import { printHookWarning, printPreservedBranchWarning } from './worktree-removal-warnings'
 import { formatWorktreeList, formatWorktreePs, formatWorktreeShow, printResult } from '../format'
 import {
@@ -17,6 +19,7 @@ import { RuntimeClientError } from '../runtime-client'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../flags'
 import {
@@ -123,6 +126,14 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       }
     )
     await annotateOmittedHostScope(result.result)
+    const tag = getOptionalStringFlag(flags, 'tag')
+    if (tag !== undefined) {
+      const { rows, hasOlderHostRows } = filterWorktreeRowsByTag(result.result.worktrees, tag)
+      result.result = { ...result.result, worktrees: rows }
+      if (hasOlderHostRows && !json) {
+        console.error('note: some hosts do not support tags; their worktrees are excluded.')
+      }
+    }
     printResult(result, json, formatWorktreeList)
   },
   'worktree show': async ({ flags, client, cwd, json }) => {
@@ -231,6 +242,9 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       'Choose either --parent-worktree or --no-parent, not both.'
     )
     const isUnread = getOptionalWorktreeUnreadFlag(flags)
+    const isArchived = getOptionalWorktreeArchiveFlag(flags)
+    const addTags = getRepeatedStringFlag(flags, 'tag')
+    const removeTags = getRepeatedStringFlag(flags, 'untag')
     const reviewLinks = getReviewTargetLinkFlags(flags, { nullable: true })
     const linearIssueLink = getOptionalLinearIssueLinkFlag(flags, 'linear-issue', {
       allowNull: true
@@ -245,12 +259,15 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       comment: getOptionalStringFlag(flags, 'comment'),
       workspaceStatus: getOptionalStringFlag(flags, 'workspace-status'),
       isUnread,
+      isArchived,
+      addTags: addTags.length > 0 ? addTags : undefined,
+      removeTags: removeTags.length > 0 ? removeTags : undefined,
       parentWorktree: await getOptionalWorktreeSelector(flags, 'parent-worktree', cwd, client),
       noParent: flags.get('no-parent') === true
     })
     if (!json) {
       for (const warning of result.result.warnings ?? []) {
-        console.error(`warning: ${warning.message}`)
+        console.error(`warning: ${typeof warning === 'string' ? warning : warning.message}`)
       }
     }
     printResult(result, json, formatWorktreeShow)

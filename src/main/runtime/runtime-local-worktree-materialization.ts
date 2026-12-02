@@ -23,6 +23,10 @@ import type { RuntimeStore } from './runtime-store-contract'
 import { attributedSparsePresetId } from '../ipc/sparse-preset-attribution'
 import type { WorktreeCreateTimingRecorder } from '../worktree-create-timing'
 import { hostWorktreeTargetForRepo } from '../persistence/host-qualified-worktree-meta'
+import {
+  ensureWorktreePortBlock,
+  isPortRangeExhausted
+} from '../ports/workspace-port-block-assignment'
 
 export async function materializeRuntimeLocalWorktree<T>(args: {
   request: RuntimeManagedWorktreeCreateArgs
@@ -44,7 +48,12 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
   localWorktreeGitOptions: LocalGitExecOptions
   onMetadataPersisted: (worktree: Worktree) => T
   timing: WorktreeCreateTimingRecorder
-}): Promise<{ worktree: Worktree; metadataResult: T; includeCopyWarning?: string }> {
+}): Promise<{
+  worktree: Worktree
+  metadataResult: T
+  includeCopyWarning?: string
+  portRangeExhausted?: true
+}> {
   const {
     request,
     repo,
@@ -133,8 +142,10 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
       ...(request.workspaceStatus !== undefined ? { workspaceStatus: request.workspaceStatus } : {})
     })
   )
+  const portBlock = ensureWorktreePortBlock(store, hostWorktreeTargetForRepo(worktreeId, repo))
+  const portRangeExhausted = portBlock === null && isPortRangeExhausted(store)
   const worktree = {
-    ...mergeWorktree(repo.id, created, meta),
+    ...mergeWorktree(repo.id, created, portBlock ? { ...meta, portBlock } : meta),
     hostId: meta.hostId ?? getRepoExecutionHostId(repo)
   }
   const metadataResult = args.onMetadataPersisted(worktree)
@@ -159,8 +170,9 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
       createWorktreeSharedPaths(repo.path, created.path, sharedDirectories)
     )
   }
+  const exhaustion = portRangeExhausted ? { portRangeExhausted: true as const } : {}
   if (worktreeIncludePaths.length === 0) {
-    return { worktree, metadataResult }
+    return { worktree, metadataResult, ...exhaustion }
   }
   const skippedIncludePaths = await timing.time('copy_worktreeinclude', () =>
     createWorktreeCopiedPaths(repo.path, created.path, worktreeIncludePaths)
@@ -169,5 +181,10 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
   if (includeCopyWarning) {
     console.warn(`[worktree-include] ${includeCopyWarning}`)
   }
-  return { worktree, metadataResult, ...(includeCopyWarning ? { includeCopyWarning } : {}) }
+  return {
+    worktree,
+    metadataResult,
+    ...(includeCopyWarning ? { includeCopyWarning } : {}),
+    ...exhaustion
+  }
 }

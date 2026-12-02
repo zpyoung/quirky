@@ -75,6 +75,7 @@ export function useSidebarWorktreeSelection(args: {
     selectedWorktreeIds: selection.selectedKeys,
     selectedWorktrees: selection.selectedItems,
     updateSelectionForGesture: selection.updateSelectionForGesture,
-    selectForContextMenu
+    selectForContextMenu,
+    clearSelection: selection.clearSelection
   }
 }

@@ -6,6 +6,7 @@ import { isWorkspaceLinkedItemSourceContextMatch } from '../workspace-linked-ite
 import { isTuiAgent } from '../tui-agent-config'
 import { OptionalFiniteNumber, OptionalString, requiredString } from './rpc-param-primitives'
 import { DiffCommentSchema } from '../diff-comment-schema'
+import { UNREAD_SOURCES } from '../worktree/unread-source'
 
 export const FolderWorkspaceLinkedTask = WorkspaceLinkedItemSchema.nullable()
 
@@ -57,6 +58,9 @@ export const FolderWorkspaceUpdate = z.object({
       comment: z.string().optional(),
       isArchived: z.boolean().optional(),
       isUnread: z.boolean().optional(),
+      unreadSource: z.enum(UNREAD_SOURCES).nullable().optional().catch(undefined),
+      addTags: z.array(z.string()).optional(),
+      removeTags: z.array(z.string()).optional(),
       isPinned: z.boolean().optional(),
       sortOrder: OptionalFiniteNumber,
       manualOrder: OptionalFiniteNumber,

@@ -7,6 +7,7 @@ import {
   persistedUIWriteFieldsToWireUpdate,
   type PersistedUIWriteBaseline
 } from '../store/slices/persisted-ui-write-baseline'
+import { sendUiUpdateToActiveHost } from '../store/slices/ui/ui-update-host-compat'
 
 /**
  * Send one field patch and settle it against the baseline. Fields are marked
@@ -70,7 +71,7 @@ function createPersistedUIWriteController(): PersistedUIWriteController {
       // setWithAck rejects when the host did not apply the patch (web's plain set
       // swallows transport failures); older preloads without it fall back to set.
       const send = window.api.ui.setWithAck ?? window.api.ui.set
-      request = send(persistedUIWriteFieldsToWireUpdate(changed))
+      request = sendUiUpdateToActiveHost(send, persistedUIWriteFieldsToWireUpdate(changed))
     } catch {
       // A synchronous throw (e.g. a non-cloneable value) must still settle the
       // in-flight marker, or the field stays pinned against hydration forever.
@@ -171,6 +172,10 @@ export function usePersistedUIWriter(): void {
       explorerDisplayRootByWorktree: s.explorerDisplayRootByWorktree,
       showDotfilesByWorktree: s.showDotfilesByWorktree,
       filterRepoIds: s.filterRepoIds,
+      savedWorkspaceViews: s.savedWorkspaceViews,
+      workspaceTagFilter: s.workspaceTagFilter,
+      hiddenBuiltinViews: s.hiddenBuiltinViews,
+      pendingTagCatalogOps: s.pendingTagCatalogOps,
       // Why: dashboard auto-acks (fire on focus/visibility) and the in-memory ack cleanup
       // paths in agent-status.ts (close/dismiss) flow to disk through map identity changes.
       // Without persisting, agent rows that survive restart come back bold even when the

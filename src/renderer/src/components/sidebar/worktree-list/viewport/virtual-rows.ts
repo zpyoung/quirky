@@ -17,6 +17,8 @@ const SECONDARY_GROUP_HEADER_TOP_MARGIN = 4
 const IMPORTED_WORKTREES_LINE_ROW_HEIGHT = 36
 const PENDING_CREATION_ROW_HEIGHT = 56
 const FOLDER_WORKSPACE_ROW_HEIGHT = 64
+export const ESTIMATED_DETAILED_ITEM_ROW_HEIGHT = 116
+export const ESTIMATED_COMPACT_ITEM_ROW_HEIGHT = 36
 
 /**
  * Old row key -> current row key for rows that were re-keyed without moving.
@@ -104,7 +106,7 @@ export function estimateRenderRowSize(
   if (row?.type === 'folder-workspace') {
     return FOLDER_WORKSPACE_ROW_HEIGHT
   }
-  return 116
+  return ESTIMATED_DETAILED_ITEM_ROW_HEIGHT
 }
 
 export function getVirtualRowTransform(start: number): string {

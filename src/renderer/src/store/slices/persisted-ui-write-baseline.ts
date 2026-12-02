@@ -1,4 +1,10 @@
 import type { PersistedUIState } from '../../../../shared/persisted-ui-state-types'
+import { persistedUIValuesEqual } from '../../../../shared/persisted-ui-equality'
+import type {
+  HiddenBuiltinView,
+  PendingTagCatalogOp,
+  SavedWorkspaceView
+} from '../../../../shared/workspace-view/workspace-view-ui'
 
 /**
  * Mirror-shaped snapshot of the fields the debounced persisted-UI writer owns.
@@ -36,6 +42,10 @@ export type PersistedUIWriteBaseline = {
   explorerDisplayRootByWorktree: Record<string, string>
   showDotfilesByWorktree: Record<string, boolean>
   filterRepoIds: readonly string[]
+  savedWorkspaceViews: SavedWorkspaceView[]
+  workspaceTagFilter: string[]
+  hiddenBuiltinViews: HiddenBuiltinView[]
+  pendingTagCatalogOps: PendingTagCatalogOp[]
   acknowledgedAgentsByPaneKey: Record<string, number>
   activityClearedAtByPaneKey: Record<string, number>
   manuallyUnreadTurnsByPaneKey: Record<string, number>
@@ -73,6 +83,10 @@ const PERSISTED_UI_WRITE_BASELINE_FIELD_SET = {
   explorerDisplayRootByWorktree: true,
   showDotfilesByWorktree: true,
   filterRepoIds: true,
+  savedWorkspaceViews: true,
+  workspaceTagFilter: true,
+  hiddenBuiltinViews: true,
+  pendingTagCatalogOps: true,
   acknowledgedAgentsByPaneKey: true,
   activityClearedAtByPaneKey: true,
   manuallyUnreadTurnsByPaneKey: true
@@ -115,6 +129,14 @@ function stringArrayEqual(a: readonly string[], b: readonly string[]): boolean {
 function writeFieldEqual(field: keyof PersistedUIWriteBaseline, a: unknown, b: unknown): boolean {
   if (field === 'filterRepoIds') {
     return stringArrayEqual(a as readonly string[], b as readonly string[])
+  }
+  if (
+    field === 'savedWorkspaceViews' ||
+    field === 'workspaceTagFilter' ||
+    field === 'hiddenBuiltinViews' ||
+    field === 'pendingTagCatalogOps'
+  ) {
+    return persistedUIValuesEqual(a, b)
   }
   if (field === 'visibleWorkspaceHostIds') {
     return a === b || (Array.isArray(a) && Array.isArray(b) && stringArrayEqual(a, b))

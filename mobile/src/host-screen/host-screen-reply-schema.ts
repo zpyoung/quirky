@@ -10,7 +10,8 @@ export const WORKSPACE_GROUP_BY_ARMS = hostUnionArms<PersistedUIState['groupBy']
   none: true,
   'workspace-status': true,
   repo: true,
-  'pr-status': true
+  'pr-status': true,
+  tag: true
 })
 export const WORKSPACE_SORT_BY_ARMS = hostUnionArms<PersistedUIState['sortBy']>({
   name: true,
@@ -197,7 +198,10 @@ export const hostViewSettingsSchema = z
         'visibleWorkspaceHostIds',
         z.array(z.string()).nullable()
       ),
-      workspaceHostScope: salvagedOptional('workspaceHostScope', z.string())
+      workspaceHostScope: salvagedOptional('workspaceHostScope', z.string()),
+      // Rows stay opaque: normalizeSavedWorkspaceViews is the reader that drops a view it cannot use.
+      savedWorkspaceViews: salvagedOptional('savedWorkspaceViews', z.array(z.unknown())),
+      hiddenBuiltinViews: salvagedOptional('hiddenBuiltinViews', z.array(z.string()))
     })
   })
   .transform((reply) => reply.ui)

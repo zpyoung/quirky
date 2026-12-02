@@ -5,6 +5,8 @@ import { getMobileWorkspaceLineageGroupKey } from '../worktree/mobile-workspace-
 import {
   applyDesktopViewSettings,
   buildWorkspaceViewSettingsUpdate,
+  switchMobileView,
+  type HostViewReads,
   type MobileViewPatch,
   type MobileViewState,
   type WorkspaceViewSettings
@@ -32,17 +34,31 @@ import {
   useSwitchedHostPendingViewChanges,
   type PendingViewStatus
 } from './use-host-pending-view-changes'
+import {
+  ALL_WORKSPACE_VIEW_ID,
+  omitUiFieldsUnsupportedByOlderHost
+} from '../../../src/shared/workspace-view/workspace-view-ui'
+import { WORKTREE_TAGS_RUNTIME_CAPABILITY } from '../../../src/shared/worktree-runtime-capabilities'
 import type { FilterState } from '../worktree/workspace-list-types'
 
+function omitViewListLayout(patch: MobileViewPatch): MobileViewPatch {
+  const { groupBy: _groupBy, sortBy: _sortBy, filters: _filters, ...rest } = patch
+  return rest
+}
+
 const REFUSED_NOTE = 'The desktop did not take that change.'
+const NO_HOST_CAPABILITIES: readonly string[] = []
 const NOTHING_PENDING: PendingViewStatus = { pending: [], stale: false }
 
 export function useHostViewSettings(args: {
   client: RpcClient | null
   connState: ConnectionState
   state: HostScreenState
+  /** What the host's status advertised; unknown counts as no tags support. */
+  hostCapabilities?: readonly string[]
 }) {
-  const { client, connState, state } = args
+  const { client, connState, state, hostCapabilities = NO_HOST_CAPABILITIES } = args
+  const hostSupportsTags = hostCapabilities.includes(WORKTREE_TAGS_RUNTIME_CAPABILITY)
   const { clientRef, setActionError, setShowPinnedInGroups, setView, viewRef } = state
 
   const localEditsRef = useRef(0)
@@ -84,7 +100,7 @@ export function useHostViewSettings(args: {
         const uiRead = uiReply ? hostViewSettingsRead.interpret(uiReply) : null
         const read = uiRead?.accepted ? uiRead.value : undefined
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Preserve the established response shape at this boundary.
-        const ui = read as WorkspaceViewSettings | undefined
+        const ui = read as HostViewReads | undefined
         // What the desktop had not answered when the read went out still shows as asked.
         const waiting =
           pendingChanges && ui
@@ -136,13 +152,19 @@ export function useHostViewSettings(args: {
       // Send only the touched fields: the host merges partial updates, so a stale
       // mirror can no longer revert sibling settings another client just changed
       // (STA-5781; supersedes the #8873 whole-payload special case).
-      const payload: WorkspaceViewSettings = buildWorkspaceViewSettingsUpdate(patch, next, options)
+      // A view the phone switched to is its own: edits over it never reach the desktop's All.
+      const hostPatch: MobileViewPatch =
+        previous.activeViewId === ALL_WORKSPACE_VIEW_ID ? patch : omitViewListLayout(patch)
+      const payload: WorkspaceViewSettings = omitUiFieldsUnsupportedByOlderHost(
+        buildWorkspaceViewSettingsUpdate(hostPatch, next, options),
+        hostSupportsTags
+      )
       if (Object.keys(payload).length === 0) {
         return
       }
       if (pendingChanges) {
         void pendingChanges
-          .sendView(patch, payload)
+          .sendView(hostPatch, payload)
           .then((outcome) => outcome === 'refused' && refused())
         return
       }
@@ -150,7 +172,14 @@ export function useHostViewSettings(args: {
         // Best-effort: view settings are a convenience preference.
       })
     },
-    [client, applyViewState, pendingChanges, refused]
+    [client, applyViewState, pendingChanges, refused, hostSupportsTags]
+  )
+
+  const switchView = useCallback(
+    (viewId: string) => {
+      applyViewState(switchMobileView(viewRef.current, viewId))
+    },
+    [applyViewState]
   )
 
   const handleSortChange = useCallback(
@@ -283,6 +312,7 @@ export function useHostViewSettings(args: {
     toggleCardProperty,
     handleGroupChange,
     handleSortChange,
+    switchView,
     syncViewSettingsFromDesktop,
     toggleCollapsed,
     setFilter,

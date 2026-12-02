@@ -2,8 +2,11 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE } from '../../../../shared/constants'
 import { getWorktreeCardDetails } from '../../../../shared/worktree/card-properties'
+import { useAutoCardCompact } from './worktree-list/viewport/auto-card-layout-context'
 import {
+  getExecutionHostLabel,
   isRuntimeOwnedSshTargetId,
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   toRuntimeExecutionHostId
 } from '../../../../shared/execution-host'
@@ -48,9 +51,15 @@ export function useWorktreeCardFoundation({
   const projectGroups = useAppStore((s) => s.projectGroups)
   const newCardStyle = settings?.experimentalNewWorktreeCardStyle === true
   const compactWorktreeCards = settings?.compactWorktreeCards === true
+  const autoCompactCard = useAutoCardCompact(worktree)
   const cardDetails = useMemo(
-    () => getWorktreeCardDetails(cardProps, { compactWorktreeCards, newCardStyle }),
-    [cardProps, compactWorktreeCards, newCardStyle]
+    () =>
+      getWorktreeCardDetails(cardProps, {
+        compactWorktreeCards,
+        newCardStyle,
+        compactCard: autoCompactCard
+      }),
+    [cardProps, compactWorktreeCards, newCardStyle, autoCompactCard]
   )
   const { compactCards } = cardDetails
   const handleEditIssue = useCallback(
@@ -225,6 +234,13 @@ export function useWorktreeCardFoundation({
       ? selectRuntimeAwareSshTargetLabel(s, sshOwnerEnvironmentId, repo.connectionId)
       : ''
   )
+  const connectionId = repo?.connectionId
+  const hoverHostLabel =
+    runtimeHostLabel ??
+    (connectionId
+      ? sshTargetLabel || connectionId
+      : (getHostDisplayLabelOverrides(settings).get(LOCAL_EXECUTION_HOST_ID) ??
+        getExecutionHostLabel(LOCAL_EXECUTION_HOST_ID)))
 
   return {
     openModal,
@@ -260,6 +276,7 @@ export function useWorktreeCardFoundation({
     sshTargetRemoved,
     parsedRepoHost,
     runtimeHostLabel,
+    hoverHostLabel,
     isRuntimeDisconnected,
     titleRenaming,
     setTitleRenaming,

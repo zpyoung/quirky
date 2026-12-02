@@ -10,6 +10,7 @@ describe('pairing-local UI fields', () => {
       'hideWorkspacesFromOtherDevices',
       'manualRepoOrder',
       'workspaceHostOrder',
+      'pendingTagCatalogOps',
       'sidebarOpen',
       'agentsVisibleHostIds',
       'agentsFilterRepoIds',

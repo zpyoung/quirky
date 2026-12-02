@@ -704,6 +704,7 @@ import {
   WorktreeTeardownMissingTerminalsParams
 } from './worktree-params'
 import { WorktreeAdoptProvisionedRoot } from './worktree-provisioned-root-params'
+import { WorktreeTagCreate, WorktreeTagDelete, WorktreeTagUpdate } from './worktree-tag-params'
 import { RepoIconDataUrlsParams } from '../sidebar-list/repo-icon-data-urls-contract'
 import { SidebarInputsReadParams } from '../sidebar-list/sidebar-inputs-feed-contract'
 import { SkillDeleteRequestSchema } from '../skill-delete-contract'
@@ -1511,7 +1512,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'worktree.set': WorktreeSet,
   'worktree.show': WorktreeSelectorOfWorktreeParams,
   'worktree.sleep': WorktreeSelectorOfWorktreeParams,
-  'worktree.teardownMissingTerminals': WorktreeTeardownMissingTerminalsParams
+  'worktree.teardownMissingTerminals': WorktreeTeardownMissingTerminalsParams,
+  'worktreeTag.create': WorktreeTagCreate,
+  'worktreeTag.delete': WorktreeTagDelete,
+  'worktreeTag.list': null,
+  'worktreeTag.update': WorktreeTagUpdate
 } as const
 
 // Why: these methods bind a schema the shared contract cannot hold because its value

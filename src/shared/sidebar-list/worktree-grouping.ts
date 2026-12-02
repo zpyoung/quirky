@@ -9,6 +9,7 @@ import {
   type RenderableFolderWorkspace
 } from './folder-workspace-lanes'
 import { PR_GROUP_ORDER, getPRLaneKey } from './group-keys'
+import { compareTagBuckets, getTagBuckets, type TagBucket } from './tag-group-keys'
 import type { OrderedGroupEntry, WorktreeGroupEntry } from './worktree-group-entry'
 import { buildProjectSections, type ProjectGroupingIndex } from '../project-section-grouping'
 import { orderProjectSections } from '../project-section-order'
@@ -78,6 +79,10 @@ export function buildOrderedGroups(args: {
     })
   }
 
+  if (groupBy === 'tag') {
+    return buildTagGroups(naturalWorktrees, folderWorkspaces)
+  }
+
   // Why no lane labels: status and PR headers are named by the section emitter and the client.
   const grouped = new Map<string, WorktreeGroupEntry>()
   for (const w of naturalWorktrees) {
@@ -142,4 +147,48 @@ export function buildOrderedGroups(args: {
     }
   }
   return orderedGroups
+}
+
+/**
+ * One section per tag with a row in it, Untagged last. A row lists under every one of its tags, so
+ * the same worktree appears in several sections; the occurrence plan keys each by section.
+ */
+function buildTagGroups(
+  worktrees: readonly Worktree[],
+  folderWorkspaces: readonly RenderableFolderWorkspace[]
+): OrderedGroupEntry[] {
+  const lanes = new Map<string, { bucket: TagBucket; group: WorktreeGroupEntry }>()
+  const laneFor = (bucket: TagBucket): WorktreeGroupEntry => {
+    let lane = lanes.get(bucket.key)
+    if (!lane) {
+      lane = {
+        bucket,
+        group: { label: bucket.label ?? '', items: [], repo: undefined, repoIds: new Set() }
+      }
+      lanes.set(bucket.key, lane)
+    }
+    return lane.group
+  }
+  for (const worktree of worktrees) {
+    for (const bucket of getTagBuckets(worktree.tags)) {
+      const group = laneFor(bucket)
+      group.items.push(worktree)
+      group.repoIds.add(worktree.repoId)
+    }
+  }
+  for (const pair of folderWorkspaces) {
+    for (const bucket of getTagBuckets(pair.folderWorkspace.tags)) {
+      const group = laneFor(bucket)
+      group.folderWorkspaces ??= []
+      group.folderWorkspaces.push(pair)
+    }
+  }
+  for (const { group } of lanes.values()) {
+    group.folderWorkspaces?.sort((left, right) =>
+      compareFolderWorkspacesForDisplay(left.folderWorkspace, right.folderWorkspace)
+    )
+  }
+  return [...lanes.values()]
+    .sort((left, right) => compareTagBuckets(left.bucket, right.bucket))
+    .map(({ bucket, group }): OrderedGroupEntry => [bucket.key, group])
 }

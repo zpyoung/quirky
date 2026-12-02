@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../global-settings-types'
+import type { GlobalSettings, WorktreeCardLayout } from '../global-settings-types'
 import type { PersistedUIState } from '../persisted-ui-state-types'
 import type { WorktreeCardMode, WorktreeCardProperty } from '../ui-chrome-types'
 
@@ -22,13 +22,23 @@ export const DEFAULT_WORKTREE_CARD_PROPERTIES: WorktreeCardProperty[] = [
   // the Default mode keeps it inline on each card while Compact removes the
   // extra row.
   'inline-agents',
-  'host'
+  'host',
+  'tags'
 ]
 
 // Why: compact cards default to the quiet preset; metadata icons remain opt-in
 // through Show properties instead of appearing automatically.
-export const COMPACT_WORKTREE_CARD_PROPERTIES: WorktreeCardProperty[] = ['status']
-const NORMALIZED_COMPACT_WORKTREE_CARD_PROPERTIES: WorktreeCardProperty[] = ['status', 'unread']
+export const COMPACT_WORKTREE_CARD_PROPERTIES: WorktreeCardProperty[] = ['status', 'tags']
+const NORMALIZED_COMPACT_WORKTREE_CARD_PROPERTIES: WorktreeCardProperty[] = [
+  'status',
+  'unread',
+  'tags'
+]
+const PRE_TAGS_COMPACT_WORKTREE_CARD_PROPERTIES: WorktreeCardProperty[] = ['status']
+const PRE_TAGS_NORMALIZED_COMPACT_WORKTREE_CARD_PROPERTIES: WorktreeCardProperty[] = [
+  'status',
+  'unread'
+]
 
 const LEGACY_COMPACT_WORKTREE_CARD_PROPERTIES_WITH_AUTOMATION: WorktreeCardProperty[] = [
   'status',
@@ -57,7 +67,8 @@ export const WORKTREE_CARD_PROPERTIES = [
   'comment',
   'ports',
   'inline-agents',
-  'host'
+  'host',
+  'tags'
 ] as const satisfies readonly WorktreeCardProperty[]
 
 export function normalizeWorktreeCardProperties(
@@ -92,12 +103,39 @@ export function getWorktreeCardModeUpdates(mode: WorktreeCardMode): {
   }
 }
 
+export function normalizeWorktreeCardLayout(value: unknown): WorktreeCardLayout | undefined {
+  return value === 'detailed' || value === 'compact' || value === 'auto' ? value : undefined
+}
+
+/** Compact stays decided by `compactWorktreeCards`, so a client that only knows that flag still wins. */
+export function resolveWorktreeCardLayout(
+  settings: Pick<GlobalSettings, 'compactWorktreeCards' | 'worktreeCardLayout'> | null | undefined
+): WorktreeCardLayout {
+  if (settings?.compactWorktreeCards === true) {
+    return 'compact'
+  }
+  return settings?.worktreeCardLayout === 'auto' ? 'auto' : 'detailed'
+}
+
+export function getWorktreeCardLayoutUpdates(layout: WorktreeCardLayout): {
+  settings: Pick<GlobalSettings, 'compactWorktreeCards' | 'worktreeCardLayout'>
+  ui: Pick<PersistedUIState, 'worktreeCardProperties' | '_worktreeCardModeDefaulted'>
+} {
+  const { settings, ui } = getWorktreeCardModeUpdates(layout === 'compact' ? 'Compact' : 'Default')
+  return { settings: { ...settings, worktreeCardLayout: layout }, ui }
+}
+
 export function isDefaultedCompactWorktreeCardProperties(
   properties: readonly unknown[] | null | undefined
 ): boolean {
   return (
     matchesWorktreeCardProperties(properties, COMPACT_WORKTREE_CARD_PROPERTIES) ||
     matchesWorktreeCardProperties(properties, NORMALIZED_COMPACT_WORKTREE_CARD_PROPERTIES) ||
+    matchesWorktreeCardProperties(properties, PRE_TAGS_COMPACT_WORKTREE_CARD_PROPERTIES) ||
+    matchesWorktreeCardProperties(
+      properties,
+      PRE_TAGS_NORMALIZED_COMPACT_WORKTREE_CARD_PROPERTIES
+    ) ||
     matchesWorktreeCardProperties(
       properties,
       LEGACY_COMPACT_WORKTREE_CARD_PROPERTIES_WITH_AUTOMATION
@@ -141,6 +179,8 @@ export type WorktreeCardDetails = {
   ports: boolean
   /** The host badge, which sits in the meta row. */
   host: boolean
+  /** Tag chips on the title line. */
+  tags: boolean
   /** The agent rows under a card; compact cards leave them out. */
   inlineAgents: boolean
 }
@@ -148,9 +188,10 @@ export type WorktreeCardDetails = {
 /** Reads the desktop's raw settings, so no caller resolves the layout on its own. */
 export function getWorktreeCardDetails(
   cardProps: readonly WorktreeCardProperty[],
-  settings: { compactWorktreeCards: boolean; newCardStyle: boolean }
+  settings: { compactWorktreeCards: boolean; newCardStyle: boolean; compactCard?: boolean }
 ): WorktreeCardDetails {
-  const compactCards = !settings.newCardStyle && settings.compactWorktreeCards
+  const compactCards =
+    !settings.newCardStyle && (settings.compactCard ?? settings.compactWorktreeCards)
   const metaRow = !compactCards
   const shows = (property: WorktreeCardProperty) => cardProps.includes(property)
   return {
@@ -166,6 +207,7 @@ export function getWorktreeCardDetails(
     comment: shows('comment'),
     ports: shows('ports'),
     host: metaRow && shows('host'),
+    tags: shows('tags'),
     inlineAgents: !compactCards && shows('inline-agents')
   }
 }
