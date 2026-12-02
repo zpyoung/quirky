@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { translate } from '@/i18n/i18n'
 import {
+  TAG_NAME_MAX,
   isValidTagName,
   normalizeTagName,
   type WorktreeTagColor
@@ -14,11 +15,16 @@ import type { Worktree } from '../../../../../shared/worktree/types'
 import {
   assignTagsToWorktrees,
   createTag,
+  deleteTag,
+  recolorTag,
+  renameTag,
   useMergedTagCatalog,
   worktreeSupportsTags,
   type TagWriteResult
 } from './tag-catalog-store'
 import { tagColorVar } from './tag-color-tokens'
+import { TagDeleteDialog } from './TagDeleteDialog'
+import { TagRowMenu } from './TagRowMenu'
 import { TagSwatchRow } from './TagSwatchRow'
 import { describeTagWriteFailure, useLiveWorktrees } from './use-worktree-tag-actions'
 
@@ -95,6 +101,8 @@ function TagsPopoverBody({ worktrees }: { worktrees: readonly Worktree[] }): Rea
   const catalog = useMergedTagCatalog()
   const [query, setQuery] = useState('')
   const [newColor, setNewColor] = useState<WorktreeTagColor | null>(null)
+  const [renaming, setRenaming] = useState<{ key: string; value: string } | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<string | null>(null)
   const busyRef = useRef(false)
   const trimmed = query.trim()
   const needle = normalizeTagName(query)
@@ -136,8 +144,25 @@ function TagsPopoverBody({ worktrees }: { worktrees: readonly Worktree[] }): Rea
     })
   }
 
+  const commitRename = (currentName: string): void => {
+    const value = renaming?.value.trim() ?? ''
+    setRenaming(null)
+    if (value === currentName) {
+      return
+    }
+    void run(() => renameTag(currentName, value))
+  }
+
   return (
     <>
+      <TagDeleteDialog
+        name={pendingDelete}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={(name) => {
+          setPendingDelete(null)
+          void run(() => deleteTag(name))
+        }}
+      />
       <Input
         value={query}
         onChange={(event) => setQuery(event.target.value)}
@@ -156,23 +181,71 @@ function TagsPopoverBody({ worktrees }: { worktrees: readonly Worktree[] }): Rea
       <div className="scrollbar-sleek max-h-56 overflow-y-auto">
         {visible.map((tag) => {
           const state = checkStateFor(taggable, tag.key)
+          if (renaming?.key === tag.key) {
+            const mergesInto = catalog.some(
+              (other) => other.key !== tag.key && other.key === normalizeTagName(renaming.value)
+            )
+            return (
+              <div key={tag.key} className="flex flex-col gap-1 px-1.5 py-1">
+                <Input
+                  autoFocus
+                  value={renaming.value}
+                  maxLength={TAG_NAME_MAX}
+                  onChange={(event) => setRenaming({ key: tag.key, value: event.target.value })}
+                  onFocus={(event) => event.target.select()}
+                  onBlur={() => setRenaming(null)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      commitRename(tag.name)
+                    } else if (event.key === 'Escape') {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      setRenaming(null)
+                    }
+                  }}
+                  aria-label={translate(
+                    'auto.components.sidebar.TagsPopover.renameLabel',
+                    'New name for {{name}}',
+                    { name: tag.name }
+                  )}
+                />
+                {mergesInto ? (
+                  <span className="text-[11px] text-muted-foreground">
+                    {translate(
+                      'auto.components.sidebar.TagsPopover.renameMerges',
+                      'Matches an existing tag, so the two merge and keep that tag’s color.'
+                    )}
+                  </span>
+                ) : null}
+              </div>
+            )
+          }
           return (
-            <label
+            <div
               key={tag.key}
-              className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-[12px] hover:bg-accent"
+              className="group/tag-row flex items-center gap-1 rounded-md hover:bg-accent"
             >
-              <Checkbox
-                checked={state}
-                onCheckedChange={() => toggle(tag.name, state)}
-                disabled={taggable.length === 0}
+              <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 px-1.5 py-1 text-[12px]">
+                <Checkbox
+                  checked={state}
+                  onCheckedChange={() => toggle(tag.name, state)}
+                  disabled={taggable.length === 0}
+                />
+                <span
+                  aria-hidden
+                  className="size-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: tagColorVar(tag.color) }}
+                />
+                <span className="min-w-0 truncate">{tag.name}</span>
+              </label>
+              <TagRowMenu
+                tag={tag}
+                onRename={() => setRenaming({ key: tag.key, value: tag.name })}
+                onRecolor={(color) => void run(() => recolorTag(tag.name, color))}
+                onDelete={() => setPendingDelete(tag.name)}
               />
-              <span
-                aria-hidden
-                className="size-2 shrink-0 rounded-full"
-                style={{ backgroundColor: tagColorVar(tag.color) }}
-              />
-              <span className="min-w-0 truncate">{tag.name}</span>
-            </label>
+            </div>
           )
         })}
         {visible.length === 0 && !canCreate ? (

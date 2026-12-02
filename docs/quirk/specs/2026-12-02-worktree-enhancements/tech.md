@@ -17,6 +17,7 @@ Four layers change, and each one is owned by one plan task:
    - the record of why a worktree is unread
 
    Clients see them through optional fields on `Worktree`, `RuntimeWorktreePsSummary` and the feed's `WorkspaceRowSchema`, plus new `worktreeTag.*` RPC methods. Capability strings gate every new behavior.
+
 2. **CLI (`src/cli`).** It calls the new RPCs and fields. Tag filtering happens on the client.
 3. **Desktop renderer (`src/renderer/src`)**, in two parts:
    - **(a) Views and filters:** saved views, the tab strip, the Display and Filter menus, Tag grouping and the tag filter, the filter line, Esc, the Needs you set, and the toggle badge.
@@ -24,6 +25,7 @@ Four layers change, and each one is owned by one plan task:
 4. **Phone (`mobile/`).** Tag chips, views and a tag filter in Workspace options, and Archive in the long-press sheet.
 
 Persistence keeps to existing patterns:
+
 - Host-owned lists are top-level `PersistedState` keys, following `projectGroups` and `sparsePresetsByRepo`.
 - Worktree facts go in `WorktreeMeta` (identity-keyed), or on `FolderWorkspace` records for folder workspaces.
 - View state goes in `PersistedUIState`, following `workspaceStatuses`, and is served through `ui.get`/`ui.set`.
@@ -33,6 +35,7 @@ Persistence keeps to existing patterns:
 ### Host data (Task T1)
 
 **Meta and rows**
+
 - `src/shared/worktree/meta-types.ts:19`, `WorktreeMeta`: add `tags`, `unreadSource` and `portBlock` (see Data models).
 - `src/shared/worktree/meta-persisted-defaults.ts:17`: add `tags: []` and `unreadSource: null` as omitted-on-save defaults.
 - `src/shared/worktree/types.ts:100`, `Worktree`: add the same three fields as optional.
@@ -48,6 +51,7 @@ Persistence keeps to existing patterns:
 - `src/shared/sidebar-list/workspace-rows.ts:30-60` and `src/shared/sidebar-list/paired-server-rows.ts:24-57`: add the same optional fields, with readers that salvage (`.catch`) and never default an absent field to empty.
 
 **Tag catalog**
+
 - New `src/shared/worktree-tags/worktree-tag-types.ts`: the types and the name normalization (see Data models).
 - New `src/main/persistence/loading-store/worktree-tag-persistence.ts`, modeled on `sparse-preset-persistence.ts:14-46`, and wired in `store-domain-composition.ts` (`:71`, `:139`, `:168` show the sparse-preset wiring). Its operations:
   - `listTags`
@@ -57,6 +61,7 @@ Persistence keeps to existing patterns:
   - `assignTags(target, {add, remove})`
 
   Rename and delete rewrite the tags on every worktree meta and folder record on this host in one save.
+
 - New `src/shared/rpc-contract/worktree-tag-params.ts`, plus new `src/main/runtime/rpc/methods/worktree-tag.ts` registered in `src/main/runtime/rpc/methods/index.ts`. Methods are `worktreeTag.list`, `.create`, `.update` and `.delete`.
   - Classify them in `src/shared/public-rpc/method-classification.ts` next to `'worktree.'`.
   - Add `worktreeTag.list` to the phone allowlist in `src/main/runtime/runtime-rpc/runtime-rpc-mobile-method-routing.ts`. The phone only reads.
@@ -64,11 +69,13 @@ Persistence keeps to existing patterns:
 - Folder workspaces: `folderWorkspace.update` gets the same `addTags`/`removeTags`, through `src/main/runtime/runtime-project-group-controller.ts:266-307`.
 
 **Archive**
+
 - In `updateRuntimeManagedWorktreeMetadata`, when `isArchived` goes from false to true, call `sleepManagedWorktree` (`src/main/runtime/workspaces/managed-workspace-operations.ts:221`) after the meta write.
 - Do the same for folder workspaces in the project-group controller update. A sleep failure is a warning in the `worktree.set` result (`RuntimeWorktreeSetResult.warnings`, `runtime-worktree-contracts.ts:20-24`), never a rollback of the flag.
 - The IPC path `src/main/ipc/worktrees/metadata/register-worktree-metadata-handlers.ts:28-85` gets the same flip behavior. It must also call `notifyWorktreesChangedForRemoteClients` (remote clients only) when `isArchived` or `tags` change, as `displayName` does at `:81`. Leave the local "Do NOT notify" rule at `:78` intact, so the renderer's optimistic path is never re-notified.
 
 **Unread source**
+
 - Track which path raised the flag:
   - `src/renderer/src/store/slices/workspace-attention/workspace-unread-flag.ts:91-158`: `raiseWorkspaceUnreadFlag` takes a source.
   - `workspace-attention-slice.ts`: `markTerminalBell` (:81-96) passes `'bell'`, and `markAgentAttentionUnread` (:97-109) passes `'agent'`.
@@ -78,6 +85,7 @@ Persistence keeps to existing patterns:
 - A raise never downgrades: once the source is `agent` or `user`, a later bell leaves it unchanged.
 
 **Port blocks**
+
 - New `src/main/ports/worktree-port-blocks.ts`. It provides `allocate(key)`, `get(key)`, `release(key)` and `isExhausted()`, over a new top-level `PersistedState.worktreePortBlocks` (`src/shared/persisted-state-types.ts`, next to `sparsePresetsByRepo` at :73).
   - Keys: the worktree's identity key (the key of `worktreeMetaByIdentity`, :88) for git worktrees, and `folder:<id>` for folder workspaces.
   - The allocation is mirrored into meta and folder `portBlock` so rows carry it.
@@ -96,6 +104,7 @@ Persistence keeps to existing patterns:
   - `src/main/runtime/structured-session-child-env.ts:103`: structured agent sessions.
 
 **Capabilities**
+
 - Add the following to `src/shared/worktree-runtime-capabilities.ts:44-58` (`WORKTREE_RUNTIME_CAPABILITIES`):
   - `worktree-tags.v1`
   - `worktree-archive-sleeps.v1`
@@ -104,6 +113,7 @@ Persistence keeps to existing patterns:
 - Clients check them with `runtimeEnvironmentSupportsCapability` (`src/renderer/src/runtime/runtime-rpc-client.ts:285`). The local host always supports them. Copy the write-gate pattern in `src/renderer/src/store/slices/worktrees/metadata/worktree-meta-persist.ts:102-160`.
 
 **Generated artifacts**
+
 - Regenerate the params catalog with `pnpm run generate:rpc-params-catalog`, which produces `src/shared/rpc-contract/rpc-params-catalog.generated.ts`.
 - `src/main/runtime/rpc/public-method-coverage.test.ts` and `src/main/runtime/mobile-rpc-allowlist.test.ts` must pass.
 
@@ -130,6 +140,7 @@ Persistence keeps to existing patterns:
 ### Renderer, views and filters (Task T3a)
 
 **Persisted state**
+
 - `src/shared/persisted-ui-state-types.ts:33` gains:
   - `savedWorkspaceViews`
   - `workspaceTagFilter`
@@ -145,6 +156,7 @@ Persistence keeps to existing patterns:
   - parity (`src/main/runtime/rpc/methods/ui-state-schema-parity.ts`)
 
   `pendingTagCatalogOps` goes in `src/shared/pairing-local-ui-fields.ts:12`.
+
 - **Mixed-version `ui.set`.** `ui.set` is `.strict()`, so a host that doesn't know a key rejects the whole call. Any `ui.set` the renderer or phone sends to a host that hasn't advertised `worktree-tags.v1` strips `savedWorkspaceViews`, `workspaceTagFilter`, `hiddenBuiltinViews` and a `groupBy` of `'tag'` before sending. The local host always supports them. The phone never writes these keys at all.
 - `worktreeCardLayout` is a global setting, not UI state. It goes through the existing settings write path beside `compactWorktreeCards`, with the same stripping rule for hosts without `worktree-tags.v1`.
 - Group by `tag`: add it to every enumeration:
@@ -157,16 +169,19 @@ Persistence keeps to existing patterns:
   - `src/renderer/src/components/sidebar/sidebar-workspace-option-items.ts:50`
 
   Only write `groupBy: 'tag'` to a host whose `ui.set` accepts it. The desktop's own UI state is local, so this matters only for paired or remote UI writes. Readers fall back to `'repo'` on an unknown value.
+
 - Tag grouping: in `src/shared/sidebar-list/worktree-grouping.ts:24` (`buildOrderedGroups`) a worktree goes into one bucket per tag, plus an Untagged bucket last. Header construction is `src/shared/sidebar-list/group-sections.ts:72-132`. Occurrence keys follow the duplicate-row precedent in `src/shared/worktree-occurrence-plan.ts:107` (`${section.key}:${identity}`). `getGroupKeysForWorktree` (`worktree-group-keys.ts:39`) returns every tag key.
 - Tag filter: add `tags: string[]` to `WorkspaceRowFilters` (`src/shared/workspace-view/workspace-row-filters.ts:10`), `WORKSPACE_ROW_FILTER_UI_FIELDS` (:21), and the fact reader and predicate (:56, :98). A row without a `tags` field (older host) fails a non-empty tag filter and counts toward the "hosts without tags" note.
 
 **Menus**
+
 - Replace `SidebarWorkspaceOptionsMenu` (`src/renderer/src/components/sidebar/SidebarWorkspaceOptionsMenu.tsx:22-90`) with two triggers in `sidebar-header-actions.tsx:82-103`:
   - `SidebarDisplayMenu`, covering the sections `show`, `group` and `arrange`, plus Card layout and Save as view.
   - `SidebarFilterMenu`, covering `filters`, the tag list and Clear filters. It shows `OptionsFilterCountBadge` (`options-filter-count-badge.tsx:6`).
 - Both render through the existing `OPTION_ITEMS` table (`workspace-options-menu-items.tsx:212`), split by `WorkspaceViewSection`. No option is dropped.
 
 **Views**
+
 - New `src/renderer/src/components/sidebar/workspace-views/`:
   - `WorkspaceViewTabs.tsx` (the strip, mounted in `components/sidebar/index.tsx:171-209` between `SidebarHeader` and the list)
   - `SaveViewDialog.tsx`
@@ -179,6 +194,7 @@ Persistence keeps to existing patterns:
 - The active view id is per window. Hold it in renderer state, and keep it across reloads in `sessionStorage` under the key `quirky.workspaceView.active`. Electron scopes `sessionStorage` to each window, so no window id is needed. Never put it in `PersistedUIState`. The phone holds its own.
 
 **Filter line**
+
 - New non-virtual element above the viewport in `WorktreeList.tsx` (near `:288`). It shows:
   - active filter labels from `formatActiveFilterLabel` (`workspace-row-filters.ts:188`), with ×
   - the hidden count
@@ -189,12 +205,14 @@ Persistence keeps to existing patterns:
 - It replaces `WorkspaceActivityHiddenCountRow` (`WorktreeList.tsx:259-266`, `:374`). The imported and external inbox lines stay.
 
 **Esc**
+
 - Add an Escape branch to `handleContainerKeyDown` (`worktree-list/navigation/use-keyboard.ts:140-177`), keeping the existing guard. The order is:
   1. Clear the selection. Expose a clear from `useListMultiSelection` (`src/renderer/src/hooks/use-list-multi-selection.ts:26`).
   2. Clear the filters, or the view draft.
   3. Switch to All.
 
 **Needs you set**
+
 - New `src/renderer/src/components/sidebar/workspace-attention/needs-you.ts`, exporting `selectNeedsYouSet(state): Map<worktreeKey, {reasons: NeedsYouReason[], errored: boolean}>`. A worktree needs you when any of these hold:
   - `smartTier === 'needs-you'` (`src/shared/sidebar-list/sort-stamps.ts:9`)
   - the activity summary has a permission request or a pending ask (`worktree-agent-activity-summary.ts:75`, `pending-ask-attention.ts:59`)
@@ -202,6 +220,7 @@ Persistence keeps to existing patterns:
   - a linked PR's cached check status is failing, from `hostedReviewCache`/`prCache` via `summarizeWorkspaceReviewChecks` (`src/shared/workspace-review-checks.ts:22`) or `derivePRCheckStatus`. No fetch.
 
   `errored` comes from `hasFailed`. Memoize per store snapshot, as `getWorktreeAgentActivitySummaries` does.
+
 - Toggle badge: new `NeedsYouToggleBadge.tsx`, next to `AskPendingCountBadge` in `src/renderer/src/app-shell/TitlebarLeftControls.tsx:112`.
   - It shows only when `sidebarOpen` is false and the count is above zero.
   - Tone is red when any member errored, amber otherwise.
@@ -211,6 +230,7 @@ Persistence keeps to existing patterns:
 ### Renderer, cards and actions (Task T3b)
 
 **State shapes**
+
 - `src/renderer/src/components/sidebar/StatusIndicator.tsx:35-130`: give every `WorktreeStatus` (`src/renderer/src/lib/worktree-status.ts:15-24`) its own shape and an `aria-label` from `STATUS_LABELS`.
   - working: the existing spinner
   - monitoring: the existing icon with a pulse
@@ -225,11 +245,13 @@ Persistence keeps to existing patterns:
 - Motion stops under `prefers-reduced-motion`.
 
 **Tag chips**
+
 - New `src/renderer/src/components/sidebar/worktree-tags/`:
   - `TagChip.tsx`
   - `TagChipRow.tsx`, which measures and folds into +N
   - `TagsPopover.tsx`
   - `TagSwatchRow.tsx`
+  - `TagRowMenu.tsx` and `TagDeleteDialog.tsx`: each tag row in `TagsPopover` has an edit menu (Rename…, a color swatch row, Delete… with a confirm) that calls `renameTag`, `recolorTag` and `deleteTag`. The mock doesn't show it; it is a deliberate addition so SC-3 and line 30 are reachable from the desktop.
   - `use-worktree-tag-actions.ts`
   - `tag-catalog-store.ts`, a renderer slice that merges `worktreeTag.list` across hosts by normalized name
   - `locales/`
@@ -238,26 +260,32 @@ Persistence keeps to existing patterns:
 - The `tags` card property (`src/shared/worktree/card-properties.ts:46-61`, plus defaults `:13`, `:30`) hides chips. The phone hides it too, via `phone-card-property-choices.ts` handling, which T4 owns.
 
 **Context menu**
+
 - `WorktreeContextMenuView.tsx` gains Tags… (opening `TagsPopover` anchored to the card) and Archive/Unarchive. Handlers go in `use-worktree-context-menu-commands.ts`.
   - Archive calls `updateWorktreeMeta({isArchived: true})`. Against a host advertising `worktree-archive-sleeps.v1` nothing else is needed. Against an older host it only writes the flag, so no sleep happens (amended SC-24).
 
 **Hover details**
+
 - `WorktreeCardMeta.tsx:57`: add tags, the agent state in words, last activity, and the port block through the `detailsAfter` slot. Feed `hasHoverDetails` (`worktree-card-presentation.tsx:152`).
 
 **Folded counts**
+
 - Children chip (`worktree-card-secondary-rows.tsx:96-134`): tone amber or red from the Needs-you set over the hidden descendants.
 - Group header (`worktree-list/rows/SectionHeader.tsx:90`): an attention count badge, shown only when collapsed and above zero, in the right cluster near `:369`.
 - Both use the `status-warning-*` tokens and `--agent-failed` via `color-mix` (STYLEGUIDE :61, :125).
 
 **Bulk bar**
+
 - New `worktree-list/bulk/WorktreeBulkBar.tsx`, rendered at the bottom of `WorktreeList.tsx` when the selection has two or more items.
 - Actions: Tag (`TagsPopover` in multi mode with mixed checkboxes), Group (the existing project-group move), Status (`moveWorktreesToStatus`), Sleep (`sleepableWorktrees`), Archive, ×.
 
 **Cleanup footer**
+
 - Lives in `SidebarToolbar` (`components/sidebar/index.tsx:211-220`). It reads eligible candidates from the workspace-cleanup slice and opens the dialog with `openModal('workspace-cleanup')`.
 - Reason sentences: new `getWorkspaceCleanupReasonSentence` in `src/renderer/src/components/workspace-cleanup/workspace-cleanup-candidate-labels.ts`, used by `workspace-cleanup-candidate-row.tsx:117`.
 
 **Auto layout**
+
 - New setting `worktreeCardLayout: 'detailed' | 'compact' | 'auto'` in `src/shared/global-settings-types.ts:507`. Keep `compactWorktreeCards` written as `layout === 'compact'` so older readers still see compact.
 - Add Auto to `WORKSPACE_CARD_LAYOUT_CHOICES` (`workspace-view-options.ts:50`) and `WorktreeCardLayoutMenuItem` (`worktree-card-option-items.tsx:82`).
 - New `worktree-list/viewport/use-auto-card-layout.ts`, returning the set of expanded worktree keys:
@@ -273,6 +301,7 @@ Persistence keeps to existing patterns:
   - a resize settling after 150ms
 
   It never re-fits while the pointer is over the list; it re-fits on pointerleave instead.
+
 - `getWorktreeCardDetails` (`card-properties.ts:149`) takes a per-card compact boolean.
 
 ### Phone (Task T4)
@@ -285,6 +314,7 @@ Persistence keeps to existing patterns:
   - the note "Create and edit tags on desktop" (`workspace-options-copy.ts`)
 
   The phone's active view lives in local phone state (`MobileViewState`, `workspace-view-settings.ts:49-69`) and is never written to the host.
+
 - Read schema: add the new `ui.get` fields with `salvagedOptional` (`mobile/src/host-screen/host-screen-reply-schema.ts:161+`).
 - Archive: in the long-press sheet (`mobile/src/host-screen/host-screen-overlays.tsx:80-115`), add a new op `worktreeArchiveWrite` (`worktree.set {isArchived}`) in `host-screen-operations.ts`, modeled on `worktreePinWrite` (:97-105), with an optimistic caller in `use-host-worktree-actions.ts` copying `togglePin` (:99-127). Add the icon to the lucide mock in `host-screen-overlays.test.tsx`.
 - Phone needs-you count: the same predicate as the desktop, computed from row facts (`smartTier`, `unread` with `unreadSource`, and `prChecks` if the row carries them). If rows lack check status, the phone counts waiting and unread only, which the spec allows ([Hosts, phone and CLI](logic.md#hosts-phone-and-cli)).
@@ -321,6 +351,7 @@ Back-links: [Tags and views](logic.md#tags-and-views), [Lifecycle](logic.md#life
 ## Data models / schemas
 
 SCHEMA: `src/shared/worktree-tags/worktree-tag-types.ts`
+
 ```
 WorktreeTagColor = 'red' | 'orange' | 'amber' | 'green' | 'teal' | 'blue' | 'purple' | 'pink'   // null = grey
 WorktreeTag = { name: string; color: WorktreeTagColor | null; createdAt: number }
@@ -329,6 +360,7 @@ TAG_NAME_MAX = 40
 ```
 
 SCHEMA: additions to `WorktreeMeta`, `Worktree`, `FolderWorkspace`, `RuntimeWorktreePsSummary` and `WorkspaceRowSchema` (all optional on the wire; absent means the host doesn't support it, never "none")
+
 ```
 tags?: string[]                                   // display names, host catalog casing, sorted
 unreadSource?: 'agent' | 'user' | 'bell' | null
@@ -336,6 +368,7 @@ portBlock?: { start: number; size: 10 } | null
 ```
 
 SCHEMA: `PersistedState` (host)
+
 ```
 worktreeTags?: Record<normalizedName, WorktreeTag>
 worktreePortBlocks?: Record<identityKeyOrFolderKey, { start: number; size: 10 }>
@@ -344,6 +377,7 @@ worktreePortBlocks?: Record<identityKeyOrFolderKey, { start: number; size: 10 }>
 CONFIG: port range `41000`–`48999`, block size `10`, both constants in `src/main/ports/worktree-port-blocks.ts`.
 
 SCHEMA: `PersistedUIState` additions
+
 ```
 savedWorkspaceViews: SavedWorkspaceView[]          // default []
 workspaceTagFilter: string[]                        // default []; normalized names
@@ -354,6 +388,7 @@ hiddenBuiltinViews?: Array<'needs-you'>              // Needs you hidden from th
 ```
 
 SCHEMA: `src/shared/workspace-view/needs-you.ts`
+
 ```
 NeedsYouReason = 'waiting' | 'unread' | 'checks-failing'
 NeedsYouFacts = { smartTier?: 'needs-you' | 'done' | 'working'; hasPermissionRequest: boolean; hasPendingAsk: boolean;
@@ -375,6 +410,7 @@ CONFIG: global setting `worktreeCardLayout: 'detailed' | 'compact' | 'auto'`, de
 ## Always / Ask / Never
 
 **Always**
+
 - Write every new wire field as optional.
 - Use non-strict readers that keep absent distinct from empty.
 - Gate every new client behavior on its capability, treating the local host as always supported.
@@ -384,9 +420,11 @@ CONFIG: global setting `worktreeCardLayout: 'detailed' | 'compact' | 'auto'`, de
 - Keep the feed path compiling, with the new fields carried.
 
 **Ask** (resolve from the repo, or Tier 2)
+
 - Whether `worktree.ps` rows can carry a check status for the phone without a new fetch. If they can't, the phone passes `checksFailing: undefined`, as the facts contract allows.
 
 **Never**
+
 - Send `tag` as a `worktree.list` param.
 - Write `groupBy: 'tag'` to a host that hasn't advertised `worktree-tags.v1`.
 - Let a bell-only unread reach the Needs-you count.
@@ -431,11 +469,13 @@ Add a test only where it guards a contract above. Follow `docs/reference/test-an
   - the task's own test files through the sandbox runner (`node config/scripts/run-sandboxed-test-shards.mjs --shards=1 -- <files>`)
 
   PR CI runs the full suite.
+
 - **Final:** every logic-spec scenario is replayed in the real app, per AGENTS.md's Electron UI Validation. Launch it in the background with `QUIRKY_BACKGROUND_LAUNCH=1`, drive it with the `$electron` skill and Playwright CDP screenshots of the hidden renderer, and use the `tests/e2e` harness helpers for an isolated profile. Take a screenshot per scenario and match it against [Screens](logic.md#screens).
 
 ## Non-goals
 
 These are the logic spec's [Scope and non-goals](logic.md#scope-and-non-goals) and [Deferred ideas](logic.md#deferred-ideas). Beyond them, this spec does not cover:
+
 - a server-side tag filter on `worktree.list`
 - per-window persisted views across app restarts (the active view survives reloads, not relaunches)
 - a phone-side check-status fetch
