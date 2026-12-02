@@ -9,16 +9,22 @@ import {
 } from '../../shared/agent-session-provider-handle'
 import { requireLegacyAgentSessionAccountHome } from '../../shared/agent-session-account-home'
 import type { resolveCliCommand } from '../../shared/node-cli-command-resolution'
-import { isStableCliVersionOnLine, probeAgentCliVersion } from '../agent-cli-version-probe'
+import {
+  isStableCliVersionFrom,
+  isStableCliVersionOnLine,
+  probeAgentCliVersion
+} from '../agent-cli-version-probe'
 import {
   resolveAgainAfterRefreshOnMissingProgram,
   resolveStructuredAgentCommand,
   type StructuredAgentCommandSettings
 } from '../native-chat/structured-agent-command-resolution'
+import { withNativeChatVisualsEnv } from '../native-chat/native-chat-visuals-delivery'
 import type { StructuredAgentLaunchPartResolver } from '../runtime/structured-agent-launch-composition'
 import { sessionIdFromFileName } from '../ai-vault/session-scanner-accumulator'
 import {
   PI_RPC_SESSION_ENV_TO_DELETE,
+  PI_RPC_VISUALS_SESSION_ENV_TO_DELETE,
   withoutPiCallerEnv,
   type PiRpcLaunchOptions
 } from './rpc-launch'
@@ -59,11 +65,31 @@ export function resolvePiRpcCommand(
   )
 }
 
+// Why 0.50.0: the first release whose changelog lists the `--skill <path>` option.
+const PI_SKILL_FLAG_FIRST_VERSION = '0.50.0'
+
 export function piRpcVersionSupported(
   launch: { command: string; cwd: string; env: Record<string, string> },
   probe: typeof probeAgentCliVersion = probeAgentCliVersion
 ): Promise<boolean> {
   return probe({ program: launch.command, cwd: launch.cwd, env: launch.env }, supportsPiRpcVersion)
+}
+
+/** `piRpcVersionSupported` that also says whether the release takes `--skill`; false when the
+ *  probe never named a version. */
+async function probePiRpcRelease(
+  launch: { command: string; cwd: string; env: Record<string, string> },
+  probe: typeof probeAgentCliVersion = probeAgentCliVersion
+): Promise<{ supported: boolean; takesSkillFlag: boolean }> {
+  let takesSkillFlag = false
+  const supported = await probe(
+    { program: launch.command, cwd: launch.cwd, env: launch.env },
+    (version) => {
+      takesSkillFlag = isStableCliVersionFrom(version, PI_SKILL_FLAG_FIRST_VERSION)
+      return supportsPiRpcVersion(version)
+    }
+  )
+  return { supported, takesSkillFlag: supported && takesSkillFlag }
 }
 
 const headerSchema = z.object({
@@ -182,22 +208,36 @@ export function piRpcLaunchPart(
       }
     }
     // Again at every launch: the binary on PATH may have changed since the chat was created.
-    if (!(await piRpcVersionSupported({ command, cwd, env }, deps.probeVersion))) {
+    const release = await probePiRpcRelease({ command, cwd, env }, deps.probeVersion)
+    if (!release.supported) {
       throw agentSessionRefusalError('structured_agent_session_unsupported', {
         reason: 'hostUnsupported'
       })
     }
+    const visuals = await basis.visuals()
+    const shared = await basis.sharedSkills(release.takesSkillFlag ? 'pi-skill' : 'none')
+    const skillRoots = release.takesSkillFlag
+      ? [
+          ...(shared?.bundle ? [shared.bundle.skillRoot] : []),
+          ...(visuals ? [visuals.skill.skillsRoot] : [])
+        ]
+      : []
     return {
       launch: {
         command,
         fullAccess: deps.resolveFullAccess?.() ?? true,
+        ...(skillRoots.length
+          ? { extraArgs: skillRoots.flatMap((root) => ['--skill', root]) }
+          : {}),
         previous,
         ...(sessionFile ? { sessionFile } : {}),
         ...(forkFile ? { forkFile } : {}),
         ...(replacement ? { replacement } : {})
       },
-      env: withoutPiCallerEnv(env),
-      inheritedEnvToDelete: PI_RPC_SESSION_ENV_TO_DELETE
+      env: withNativeChatVisualsEnv(withoutPiCallerEnv(env), visuals),
+      inheritedEnvToDelete: visuals
+        ? PI_RPC_VISUALS_SESSION_ENV_TO_DELETE
+        : PI_RPC_SESSION_ENV_TO_DELETE
     }
   }
 }

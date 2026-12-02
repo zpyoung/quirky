@@ -33,6 +33,8 @@ import {
   providerTimelineKeyPart,
   spelledProviderTimelineItemKey
 } from '../native-chat/agent-session-timeline/provider-timeline-identity'
+import { nativeChatSkillEngineFor } from '../../shared/native-chat-shared-skills'
+import { staticSharedSkillChannel } from '../native-chat/shared-skills/shared-skill-engine-view'
 import type { StructuredAgentLaunchPartResolver } from '../runtime/structured-agent-launch-composition'
 import { STRUCTURED_CHILD_ENV_TO_DELETE } from '../runtime/structured-session-child-env'
 import {
@@ -233,11 +235,16 @@ export function acpStructuredLaunchPart(
     )
     const cwd = await basis.launchDirectory()
     const visuals = spec.visualsSkill ? await basis.visuals() : null
+    // Asked for the agent's own channel first: the release check below can still take it away.
+    const attempted = await basis.sharedSkills(
+      spec.visualsSkill ? staticSharedSkillChannel(nativeChatSkillEngineFor(spec.agent)) : 'none'
+    )
+    const delivers = attempted?.view.entries.some(({ state }) => state === 'delivered') ?? false
     // Again at every launch: the binary on PATH may have changed since the chat was created.
     const launchVersion = await probeAcpLaunchVersion(
       spec,
       { command, cwd, env },
-      visuals !== null,
+      visuals !== null || delivers,
       deps.probeVersion
     )
     if (!launchVersion.supported) {
@@ -245,16 +252,23 @@ export function acpStructuredLaunchPart(
         reason: 'hostUnsupported'
       })
     }
-    const skill = visuals
-      ? await loadAcpVisualsSkill(spec, deps, {
-          sessionId: identity.sessionId,
-          visuals,
-          version: launchVersion.version,
-          env,
-          envToDelete,
-          inherited: deps.inheritedEnv ?? process.env
-        })
-      : null
+    const bundle = attempted?.bundle ?? null
+    const skill =
+      visuals || bundle
+        ? await loadAcpVisualsSkill(spec, deps, {
+            sessionId: identity.sessionId,
+            visuals,
+            bundle,
+            version: launchVersion.version,
+            env,
+            envToDelete,
+            inherited: deps.inheritedEnv ?? process.env
+          })
+        : null
+    if (delivers && !skill) {
+      await basis.sharedSkills('none')
+    }
+    const visualsOn = skill ? visuals : null
     // The chat's own mode, as the host decided it for this start; a start naming none asks.
     const fullAccess = basis.permissionMode === 'full-access'
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
@@ -262,7 +276,7 @@ export function acpStructuredLaunchPart(
       launch: {
         spec,
         command,
-        args: spec.args({ fullAccess, pluginDir: skill?.pluginDir ?? null }),
+        args: spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [] }),
         fullAccess,
         resume: head
           ? {
@@ -276,12 +290,12 @@ export function acpStructuredLaunchPart(
             }
           : null
       },
-      env: withNativeChatVisualsEnv({ ...env, ...skill?.env }, skill ? visuals : null),
+      env: withNativeChatVisualsEnv({ ...env, ...skill?.env }, visualsOn),
       inheritedEnvToDelete: [
         ...STRUCTURED_CHILD_ENV_TO_DELETE,
         ...envToDelete,
         // Without visuals, a folder Quirky itself inherited (started from a chat) names another chat's.
-        ...(skill ? [] : [NATIVE_CHAT_SCRATCH_DIR_ENV]),
+        ...(visualsOn ? [] : [NATIVE_CHAT_SCRATCH_DIR_ENV]),
         LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
       ]
     }

@@ -95,6 +95,7 @@ export function codexStructuredLaunchPart(
     const model = record.options?.model
     const visuals = await basis.visuals()
     await basis.launchDirectory()
+    const shared = await basis.sharedSkills('codex-roots')
     return {
       launch: {
         command,
@@ -109,7 +110,9 @@ export function codexStructuredLaunchPart(
         // States every posture outright: a resume inherits the last one for any field left absent.
         permissionPolicy: codexStructuredPermissionPolicy(basis.permissionMode ?? 'ask'),
         ...(model ? { model } : {}),
-        ...(visuals ? { visuals } : {})
+        ...(visuals ? { visuals } : {}),
+        ...(shared?.bundle ? { sharedSkillRoot: shared.bundle.skillRoot } : {}),
+        ...(shared ? { onSkillRootsRefused: basis.markSharedSkillDeliveryRefused } : {})
       },
       env: withNativeChatVisualsEnv(
         { ...environment, ...(accountHome.path ? { CODEX_HOME: accountHome.path } : {}) },

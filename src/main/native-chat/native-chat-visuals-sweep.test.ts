@@ -188,6 +188,37 @@ describe('the visuals folder sweep', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('hands the held chats to the shared-skill bundle sweep, and survives its failure', async () => {
+    const state = stateDirectory()
+    vi.useFakeTimers()
+    const sweepSharedSkillBundles = vi
+      .fn<(live: ReadonlySet<string>) => Promise<void>>()
+      .mockRejectedValueOnce(new Error('disk'))
+      .mockResolvedValue(undefined)
+    const sweep = deps(state, ['chat-a', 'chat-b'])
+    const stop = scheduleNativeChatVisualsSweep({ ...sweep, sweepSharedSkillBundles })
+    await vi.advanceTimersByTimeAsync(2 * 60_000)
+    await vi.waitFor(() => expect(sweepSharedSkillBundles).toHaveBeenCalledTimes(1))
+    expect(sweepSharedSkillBundles).toHaveBeenCalledWith(new Set(['chat-a', 'chat-b']))
+    expect(sweep.logger.warn).toHaveBeenCalledWith(
+      'shared-skill bundle sweep failed',
+      expect.objectContaining({ scope: 'nativeChatVisuals.sweep' })
+    )
+    stop()
+  })
+
+  it('skips the shared-skill bundle sweep when the held chats cannot be read', async () => {
+    vi.useFakeTimers()
+    const sweepSharedSkillBundles = vi.fn(async () => {})
+    const stop = scheduleNativeChatVisualsSweep({
+      ...deps(stateDirectory(), null),
+      sweepSharedSkillBundles
+    })
+    await vi.advanceTimersByTimeAsync(2 * 60_000)
+    expect(sweepSharedSkillBundles).not.toHaveBeenCalled()
+    stop()
+  })
+
   it('touches nothing under a visuals root that is a symlink', async () => {
     const state = stateDirectory()
     const elsewhere = mkdtempSync(join(tmpdir(), 'quirky-visuals-elsewhere-'))

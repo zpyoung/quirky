@@ -64,6 +64,8 @@ import {
 import type { ClaudeCliFlagSupport } from '../claude/claude-cli-flag-support'
 import { migrateLegacyNativeChatVisualsFolders } from '../native-chat/native-chat-scratch-folder-migration'
 import { scheduleNativeChatVisualsSweep } from '../native-chat/native-chat-visuals-sweep'
+import { sweepSharedSkillBundles } from '../native-chat/shared-skills/shared-skill-bundle'
+import type { SharedSkillSessionRegistry } from '../native-chat/shared-skills/shared-skill-session-registry'
 
 /** Whether this profile holds a structured chat: a record or tab in the journal database. */
 export function hasPersistedStructuredAgentSessionStore(
@@ -101,6 +103,14 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   nativeChatVisuals?: {
     /** Read this host's preference when a chat starts a provider process. */
     isEnabled: () => boolean
+  }
+  /** Hands every engine start the skills Quirky shares across engines, and sweeps the bundles of
+   *  chats that are gone. Wired by the real hosts only, so a test runtime never scans the user's
+   *  skill folders. */
+  nativeChatSharedSkills?: {
+    /** SKILL.md paths the owner switched off; read when a chat starts a provider process. */
+    unsharedSkillPaths: () => readonly string[]
+    registry: SharedSkillSessionRegistry
   }
   /** Required, and asserted at install time — saved Arguments must never be silently omitted. */
   resolveLaunchArgs: (provider: AgentSessionRecord['provider']) => Promise<string[]> | string[]
@@ -353,13 +363,20 @@ async function installOnJournal(
     journalDatabase,
     logger: deps.logger
   })
-  const stopVisualsSweep = deps.nativeChatVisuals
-    ? scheduleNativeChatVisualsSweep({
-        stateDirectory: deps.stateDirectory,
-        listHeldSessionIds: () => (store.readOnly ? null : store.listHeldSessionIds()),
-        logger: deps.logger
-      })
-    : undefined
+  const stopVisualsSweep =
+    deps.nativeChatVisuals || deps.nativeChatSharedSkills
+      ? scheduleNativeChatVisualsSweep({
+          stateDirectory: deps.stateDirectory,
+          listHeldSessionIds: () => (store.readOnly ? null : store.listHeldSessionIds()),
+          logger: deps.logger,
+          ...(deps.nativeChatSharedSkills
+            ? {
+                sweepSharedSkillBundles: (liveSessionIds: ReadonlySet<string>) =>
+                  sweepSharedSkillBundles(deps.stateDirectory, liveSessionIds)
+              }
+            : {})
+        })
+      : undefined
   const stopCommands = bindAtRestCommandContexts(
     registrations.map(({ adapter }) => adapter.atRestCommands)
   )
