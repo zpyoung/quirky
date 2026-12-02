@@ -4,6 +4,7 @@ import type { ConnectionState } from '../transport/types'
 import type { StructuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
 import { useMobileNativeChatSession } from './use-mobile-native-chat-session'
 import { useMobileStructuredAgentSession } from './use-mobile-structured-agent-session'
+import type { MobileStructuredAgentSessionArgs } from './mobile-structured-agent-session-contract'
 import type { MobileNativeChatSendErrorReporter } from './use-mobile-native-chat-send-error'
 
 /** Mounts both transcript sources and hands back the one this tab's lane owns.
@@ -18,6 +19,7 @@ export function useMobileNativeChatSessionLane({
   sessionId,
   sourceIdentity,
   hostSupport,
+  skillCatalogRef,
   appendComposerTextRef,
   enabled,
   connState,
@@ -34,6 +36,7 @@ export function useMobileNativeChatSessionLane({
   sessionId: string | null
   sourceIdentity: Parameters<typeof useMobileNativeChatSession>[0]['sourceIdentity']
   hostSupport: StructuredAgentSessionHostSupport | null
+  skillCatalogRef?: MobileStructuredAgentSessionArgs['skillCatalogRef']
   /** The active pane's live composer; a queued card's Edit copies through it.
    *  A ref because the drafts (and their append) mount after this lane. */
   appendComposerTextRef: { readonly current: (text: string) => boolean }
@@ -62,6 +65,7 @@ export function useMobileNativeChatSessionLane({
     sessionId: structured ? sessionId : null,
     sourceIdentity,
     hostSupport,
+    ...(skillCatalogRef ? { skillCatalogRef } : {}),
     appendComposerText,
     enabled,
     // Holds are connection-scoped; dropping this on transport loss lets the hook

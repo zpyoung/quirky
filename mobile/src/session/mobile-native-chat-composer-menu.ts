@@ -7,6 +7,7 @@ import {
 } from '../../../src/shared/native-chat-picker-items'
 import { sessionReportedSkills } from '../../../src/shared/native-chat-slash-commands'
 import { structuredSessionSlashCommands } from '../../../src/shared/structured-agent-session-composer'
+import { tuiAgentDisplayName } from '../../../src/shared/tui-agent-display-names'
 import { getMobileNativeChatCommands } from './mobile-native-chat-send-classification'
 
 // Why: the menu is a plain ScrollView right above a streaming transcript, so it mounts a bounded
@@ -17,6 +18,9 @@ export type MobileComposerStructuredCatalog = {
   /** What the session reported for its `/` menu; undefined until read or on an older host. */
   reported: readonly AgentSessionSlashCommand[] | undefined
   conversationCommands: readonly AgentSessionConversationCommand[]
+  /** The host merges the shared skill catalog and translates picks, so a skill is `/name` on every
+   *  engine. Absent on an older host, which keeps each engine's own sigil. */
+  sharedSkills?: boolean
 }
 
 type SlashMenuInput = {
@@ -41,11 +45,14 @@ function slashItems(
   const commands = structured
     ? structuredSessionSlashCommands(agent, structured.conversationCommands, reported)
     : getMobileNativeChatCommands(agent)
+  const skillSigil = structured?.sharedSkills
+    ? '/'
+    : (getNativeChatAgentProfile(agent)?.skillPrefix ?? '/')
   return buildNativeChatPickerItems(
     commands,
     [],
     query,
-    getNativeChatAgentProfile(agent)?.skillPrefix ?? '/',
+    skillSigil,
     reported ? sessionReportedSkills(reported) : [],
     limit
   )
@@ -96,4 +103,80 @@ export function draftAfterSkillEdit(previous: string, next: string, skillToken: 
   }
   const rest = previous.slice(lead.length)
   return next.length < previous.length && next.endsWith(rest) ? rest : next
+}
+
+type SkillRow = Extract<NativeChatPickerItem, { kind: 'skill' }>
+
+/** What a unified catalog skill row says beside its name; empty for a row the engine reported. */
+export type MobileSkillRowMarkers = {
+  sourceLabel: string | null
+  /** The clash tag, or null when no other skill shares the name. */
+  clashLabel: string | null
+  clashPaths: readonly string[]
+  pickToUse: boolean
+}
+
+export function mobileSkillRowMarkers(row: SkillRow): MobileSkillRowMarkers {
+  const copies = row.clash?.paths.length ?? 0
+  return {
+    sourceLabel: row.source?.label ?? null,
+    clashLabel: row.clash ? `${Math.max(copies, 2)} copies · this engine's runs` : null,
+    clashPaths: row.clash?.paths ?? [],
+    pickToUse: row.pickToUse === true
+  }
+}
+
+export type MobileComposerMenuNotes = {
+  pickToUse: string | null
+  pending: string | null
+}
+
+const NO_NOTES: MobileComposerMenuNotes = { pickToUse: null, pending: null }
+
+/** The copy above the skills when an engine can't load shared skills on its own. */
+export function pickToUseNote(engineName: string): string {
+  return `${engineName} can't load shared skills on its own. Picking one sends the agent a pointer to its SKILL.md; the agent won't choose shared skills by itself.`
+}
+
+/** The copy below the skills when the inventory moved on since this chat's engine started. */
+export function pendingSkillChangesNote(
+  reported: readonly AgentSessionSlashCommand[]
+): string | null {
+  const names = (pending: 'added' | 'removed'): string[] =>
+    reported.flatMap((entry) =>
+      entry.kind === 'skill' && entry.pending === pending ? [entry.name] : []
+    )
+  const added = names('added')
+  const removed = names('removed')
+  const count = added.length + removed.length
+  if (count === 0) {
+    return null
+  }
+  const parts = [
+    ...(added.length > 0 ? [`${added.join(', ')} added`] : []),
+    ...(removed.length > 0 ? [`${removed.join(', ')} no longer shared`] : [])
+  ]
+  const lead =
+    count === 1
+      ? "1 skill change applies on this chat's next start"
+      : `${count} skill changes apply on this chat's next start`
+  return `${lead}: ${parts.join(', ')}.`
+}
+
+/** The notes the menu draws around its skill rows; none unless a skill row is showing. */
+export function mobileComposerMenuNotes(input: {
+  agent: string | null
+  structured: MobileComposerStructuredCatalog | undefined
+  rows: readonly (NativeChatPickerItem | { kind: 'file' })[]
+}): MobileComposerMenuNotes {
+  const skills = input.rows.filter((row): row is SkillRow => row.kind === 'skill')
+  if (skills.length === 0 || !input.agent) {
+    return NO_NOTES
+  }
+  return {
+    pickToUse: skills.some((row) => row.pickToUse)
+      ? pickToUseNote(tuiAgentDisplayName(input.agent) ?? input.agent)
+      : null,
+    pending: input.structured?.reported ? pendingSkillChangesNote(input.structured.reported) : null
+  }
 }

@@ -1,5 +1,8 @@
 import type { AgentSessionSendResult } from '../../../src/shared/agent-session-wire'
-import type { AgentJournalCursor } from '../../../src/shared/agent-session-journal-types'
+import type {
+  AgentJournalCursor,
+  AgentJournalSkillRef
+} from '../../../src/shared/agent-session-journal-types'
 import {
   structuredAgentSessionSendBody,
   type StructuredAgentSessionAttachment
@@ -23,6 +26,8 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   delivery?: 'queue-if-active'
   /** Sent only when the host advertises `agent-session.send-options.v1`. */
   options?: Readonly<Record<string, string>>
+  /** Sent only when the host advertises `agent-session.send-skills.v1`. */
+  skills?: readonly AgentJournalSkillRef[]
   deadline?: number
   /** The id the host records the message under. */
   clientMessageId: string
@@ -42,7 +47,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
     sessionId: input.sessionId,
     expectedRuntimeFence: input.expectedRuntimeFence,
     fields: {
-      body: structuredAgentSessionSendBody(input.text, input.attachments),
+      body: structuredAgentSessionSendBody(input.text, input.attachments, input.skills),
       ...(input.delivery ? { delivery: input.delivery } : {}),
       ...(input.options ? { options: input.options } : {})
     },

@@ -3,13 +3,20 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalDispatchState } from '../../../src/shared/agent-session-journal-types'
 import { DISPATCH_REJECTED_CANCELLED } from '../../../src/shared/structured-agent-session-dispatch-rejection'
-import type { AgentSessionSubscribeEvent } from '../../../src/shared/agent-session-wire'
+import type {
+  AgentSessionSlashCommand,
+  AgentSessionSubscribeEvent
+} from '../../../src/shared/agent-session-wire'
 import type { RpcClient } from '../transport/rpc-client'
 import { fieldsOf, ok } from './use-mobile-structured-agent-session-queued.test-fixture'
 import { markRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
 import { structuredSendResultFixture } from './structured-agent-send-result.test-fixture'
 import { useMobileStructuredAgentSession } from './use-mobile-structured-agent-session'
-import { AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-create-capabilities'
+import {
+  AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY
+} from '../../../src/shared/agent-session-create-capabilities'
+import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../src/shared/native-chat-shared-skills'
 import {
   structuredAgentSessionHostSupport,
   type StructuredAgentSessionHostSupport
@@ -72,6 +79,7 @@ describe('mobile structured send actions', () => {
   let storedOperations: Map<string, string>
   let agent = 'codex'
   let hostSupport: StructuredAgentSessionHostSupport | null = null
+  let skillCatalog: readonly AgentSessionSlashCommand[] | undefined
   const onSendError = vi.fn()
   const sendRequest = vi.fn<RpcClient['sendRequest']>()
   const subscribe = vi.fn<RpcClient['subscribe']>((_method, _params, onData) => {
@@ -101,6 +109,7 @@ describe('mobile structured send actions', () => {
       connected: true,
       agent,
       hostSupport,
+      skillCatalogRef: { current: skillCatalog },
       onSendError
     })
     return createElement('span', null, banner.message)
@@ -153,6 +162,7 @@ describe('mobile structured send actions', () => {
     listener = null
     agent = 'codex'
     hostSupport = null
+    skillCatalog = undefined
   })
 
   it.each([
@@ -428,6 +438,54 @@ describe('mobile structured send actions', () => {
           { type: 'image-ref', path: '/tmp/shot.png' }
         ]
       }
+    })
+  })
+
+  describe('a skill picked from the shared catalog', () => {
+    const unified: AgentSessionSlashCommand = {
+      name: 'quirk:brainstorming',
+      kind: 'skill',
+      path: '/private/skills/brainstorming/SKILL.md',
+      source: { kind: 'plugin', label: 'quirk' }
+    }
+
+    async function sendPick(capabilities: string[]) {
+      agent = 'codex'
+      hostSupport = structuredAgentSessionHostSupport(capabilities)
+      skillCatalog = [unified]
+      sendRequest.mockImplementation(async (method) =>
+        method === 'agentSession.send' ? sendResult('accepted') : ok({ models: [], current: {} })
+      )
+      await mountSession()
+      await act(async () => {
+        expect(await hook!.sendWithOutcome('/quirk:brainstorming add CSV export')).toBe('accepted')
+      })
+      return fieldsOf(calls()[0]![1]).body
+    }
+
+    it('names the skill by its file when the host merges the catalog and takes refs', async () => {
+      const body = await sendPick([
+        AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY,
+        AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY
+      ])
+      expect(body).toMatchObject({
+        blocks: [{ type: 'text', text: '/quirk:brainstorming add CSV export' }],
+        skills: [{ name: 'quirk:brainstorming', path: '/private/skills/brainstorming/SKILL.md' }]
+      })
+    })
+
+    it.each([
+      ['an older host', []],
+      [
+        'a host that merges the catalog but refuses refs',
+        [AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY]
+      ],
+      [
+        'a host that takes refs but does not merge the catalog',
+        [AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY]
+      ]
+    ])('sends no refs to %s', async (_name, capabilities) => {
+      expect(await sendPick(capabilities)).not.toHaveProperty('skills')
     })
   })
 

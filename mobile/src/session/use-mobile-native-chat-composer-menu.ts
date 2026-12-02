@@ -8,6 +8,7 @@ import {
   draftAfterSkillEdit,
   narrowedMenuItems,
   leadingSkillToken,
+  mobileComposerMenuNotes,
   mobileComposerSkillTokens,
   mobileComposerSlashItems,
   type MobileComposerStructuredCatalog
@@ -86,6 +87,14 @@ export function useMobileNativeChatComposerMenu(input: {
     return narrowedMenuItems(items, menuKind)
   }, [agent, filePaths, menuKind, menuMode, menuQuery, structuredCatalog])
 
+  const notes = useMemo(
+    () =>
+      menuMode === 'slash'
+        ? mobileComposerMenuNotes({ agent, structured: structuredCatalog, rows })
+        : undefined,
+    [agent, menuMode, rows, structuredCatalog]
+  )
+
   const { onNeedFiles, onSlashMenuOpen } = input
   useEffect(() => {
     if (trigger?.kind === 'file') {
@@ -146,6 +155,7 @@ export function useMobileNativeChatComposerMenu(input: {
     skillToken,
     skillCount: skillTokens.size,
     rows,
+    notes,
     pick,
     openSlashMenu,
     openFileMenu,

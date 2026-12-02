@@ -16,7 +16,20 @@ const sessionCommandsSchema = z.looseObject({
         kindUnspecified: z.literal(true).optional(),
         description: z.string().optional(),
         argumentHint: z.string().optional(),
-        path: z.string().optional()
+        path: z.string().optional(),
+        source: z
+          .object({
+            kind: z.enum(['personal', 'project', 'plugin', 'quirky']),
+            label: z.string()
+          })
+          .optional()
+          .catch(undefined),
+        clash: z
+          .object({ paths: z.array(z.string()) })
+          .optional()
+          .catch(undefined),
+        pickToUse: z.literal(true).optional().catch(undefined),
+        pending: z.enum(['added', 'removed']).optional().catch(undefined)
       })
     )
     .optional()

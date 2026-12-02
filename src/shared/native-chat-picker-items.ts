@@ -1,4 +1,5 @@
 import type { DiscoveredSkill, SkillSourceKind } from './skills'
+import type { SharedSkillSource } from './native-chat-shared-skills'
 import { locatedPickerSkill } from './native-chat-reported-skill'
 import type { NativeChatSessionSkill, SlashCommandSuggestion } from './native-chat-slash-commands'
 import { isSafeDisplayCharacter, stripUnsafeDisplayCharacters } from './skill-display-text'
@@ -30,6 +31,11 @@ export type NativeChatPickerItem =
       path?: string
       /** Distinguishes same-named reported files independently of description or scanner scope. */
       location?: string
+      /** Unified catalog rows only: where the skill comes from, and the host's markers on it. */
+      source?: SharedSkillSource
+      clash?: { paths: string[] }
+      pickToUse?: true
+      pending?: 'added' | 'removed'
     }
 
 export type NativeChatSkillDiscoverySnapshot = {
@@ -176,19 +182,20 @@ function mergeNativeChatSkills(
   // description and scope for the names both know about.
   // A reported skill with its file is its own row: two skills may share a name, and the pick
   // tells the agent which file it means.
+  // Unified catalog rows (with `source`) are final: no scan match, and a pending add is not offered.
   const nameCounts = new Map<string, number>()
   for (const skill of sessionSkills ?? []) {
     nameCounts.set(skill.name, (nameCounts.get(skill.name) ?? 0) + 1)
   }
   const located = (sessionSkills ?? []).flatMap((skill) =>
-    skill.path && isTokenSafe(skill.name)
+    skill.path && isTokenSafe(skill.name) && skill.pending !== 'added'
       ? [
           locatedPickerSkill(
             skill,
             skill.path,
-            exactPaths.get(skill.path),
+            skill.source ? undefined : exactPaths.get(skill.path),
             skillSigil,
-            (nameCounts.get(skill.name) ?? 0) > 1
+            !skill.source && (nameCounts.get(skill.name) ?? 0) > 1
           )
         ]
       : []

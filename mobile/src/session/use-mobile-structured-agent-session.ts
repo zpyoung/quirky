@@ -49,6 +49,7 @@ import {
 import { useMobileStructuredQueuedMessageControls } from './use-mobile-structured-queued-message-controls'
 import { useMobileStructuredBackgroundTasks } from './use-mobile-structured-background-tasks'
 import { useMobileStructuredSends } from './use-mobile-structured-sends'
+import { sharedSkillRefsForSend } from './mobile-shared-skill-send-refs'
 import {
   requestMobileHarnessSwitch,
   type MobileHarnessSwitchMode
@@ -67,7 +68,8 @@ export function useMobileStructuredAgentSession(
     enabled,
     onActionResolved,
     onSendError,
-    hostSupport
+    hostSupport,
+    skillCatalogRef
   } = args
   // Only a host that queues sends gets the delivery field; any host's published cards show.
   const queueCapable = hostSupport?.queuedMessages === true
@@ -189,6 +191,12 @@ export function useMobileStructuredAgentSession(
       stopPressed: stopPress.pressed
     }) === 'stopping'
   const stopRequestInFlight = isWorking && stopPress.pressed
+  const sendsSkillRefs = hostSupport?.sharedSkills === true && hostSupport.sendSkills === true
+  const skillRefs = useCallback(
+    (text: string) =>
+      sendsSkillRefs ? sharedSkillRefsForSend(text, skillCatalogRef?.current) : [],
+    [sendsSkillRefs, skillCatalogRef]
+  )
   const sendWithOutcome = useMobileStructuredSendWithOutcome({
     agent,
     client,
@@ -203,7 +211,8 @@ export function useMobileStructuredAgentSession(
     commandPending: commandPendingRef,
     controller: sendController,
     onSendError,
-    sendOptions: hostSupport?.sendOptions === true ? options.sendSelection : undefined
+    sendOptions: hostSupport?.sendOptions === true ? options.sendSelection : undefined,
+    skillRefs
   })
   const turnIndicator = useMemo(
     () => ({
