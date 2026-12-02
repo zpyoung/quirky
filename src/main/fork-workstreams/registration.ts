@@ -30,6 +30,13 @@ import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { RpcContext } from '../runtime/rpc/core'
 import { agentLaunchSurfaceFactory } from '../runtime/rpc/methods/agent-launch-surfaces'
 import { agentLaunchWorkspaceFactory } from '../runtime/rpc/methods/agent-launch-worktree-creation'
+import {
+  commitStructuredAgentSessionCreate,
+  prepareStructuredAgentSessionCreateForWorktree,
+  structuredAgentSessionCreateIntentFingerprint
+} from '../runtime/rpc/methods/structured-agent-session-create'
+import { structuredCallerFor } from '../runtime/rpc/methods/structured-agent-session-gate'
+import { resolveUncommittedStructuredCreate } from '../runtime/rpc/methods/structured-agent-session-precommit-refusal'
 import { bindWorkstreamService } from '../runtime/rpc/methods/fork-workstreams/workstreams'
 import { PublicRpcError } from '../runtime/rpc/public-rpc-error'
 import {
@@ -38,8 +45,10 @@ import {
   type AttachFileDestination
 } from './workstream-attach-file'
 import { createLocalMemberEvidenceReader } from './workstream-close'
+import { createWorkstreamSupervision } from './supervisor-registration'
 import { forwardWorkstreamChanges } from './workstream-ipc-forward'
 import { WorkstreamService, type WorkstreamPorts } from './workstream-service'
+import type { OrchestratorRuntime } from './workstream-supervisor'
 import { WorkstreamStore, workstreamDirectoryForDataFile } from './workstream-store'
 
 const WORKSTREAMS_GROUP_NAME = 'Workstreams'
@@ -115,6 +124,65 @@ async function launchOrchestratorInProcess(
   }
 }
 
+/** Continues the provider conversation of a dead orchestrator as a new chat in the home folder. */
+async function resumeOrchestratorInProcess(
+  runtime: QuirkyRuntimeService,
+  args: Parameters<OrchestratorRuntime['resume']>[0]
+): Promise<void> {
+  const worktree = selectorFor(args.homeWorkspaceKey)
+  const resumeFrom = { providerSessionId: args.providerSessionId }
+  const options = args.model ? { model: args.model } : undefined
+  const baseEnvelope = {
+    sessionId: args.sessionId,
+    clientOperationId: randomUUID(),
+    expectedRuntimeFence: null,
+    payloadFingerprint: ''
+  }
+  const envelope = {
+    ...baseEnvelope,
+    payloadFingerprint: structuredAgentSessionCreateIntentFingerprint({
+      envelope: baseEnvelope,
+      worktree,
+      agent: args.agent,
+      resumeFrom,
+      ...(options ? { options } : {})
+    })
+  }
+  // a host-initiated create has no calling client; the orchestrator's tab must not take focus
+  const caller = structuredCallerFor({ runtime })
+  const prepared = await resolveUncommittedStructuredCreate(() =>
+    prepareStructuredAgentSessionCreateForWorktree({
+      runtime,
+      ensureHost: async () => {
+        await runtime.ensureStructuredAgentSessionHost()
+        const host = getStructuredAgentSessionHost()
+        if (!host) {
+          throw new Error('The agent session host is not installed.')
+        }
+        return host
+      },
+      envelope,
+      worktree,
+      agent: args.agent,
+      caller,
+      resumeFrom,
+      ...(options ? { options } : {})
+    })
+  )
+  if ('refusal' in prepared) {
+    throw new Error(prepared.refusal.message)
+  }
+  const result = await commitStructuredAgentSessionCreate({
+    runtime,
+    caller,
+    prepared,
+    activate: false
+  })
+  if (!result.ok) {
+    throw new Error(result.refusal.message)
+  }
+}
+
 async function memberWorkspacePath(
   runtime: QuirkyRuntimeService,
   workspaceKey: WorkspaceKey
@@ -155,8 +223,13 @@ async function attachDestinationFor(
   return createProviderAttachDestination(root, provider)
 }
 
-function createWorkstreamPorts(runtime: QuirkyRuntimeService, store: Store): WorkstreamPorts {
+function createWorkstreamPorts(
+  runtime: QuirkyRuntimeService,
+  store: Store,
+  rollup: NonNullable<WorkstreamPorts['rollup']>
+): WorkstreamPorts {
   return {
+    rollup,
     workspaceDir: () => store.getSettings().workspaceDir,
     branchPrefix: async (folderPath) => {
       const settings = store.getSettings()
@@ -288,15 +361,22 @@ export function startWorkstreams(
   if (!RUNTIME_CAPABILITIES.some((capability) => capability === WORKSTREAMS_RUNTIME_CAPABILITY)) {
     return null
   }
+  const supervision = createWorkstreamSupervision(runtime)
+  const ports = createWorkstreamPorts(runtime, store, supervision.rollup)
   const service = new WorkstreamService({
     store: new WorkstreamStore(workstreamDirectoryForDataFile(store.getDataFile())),
-    ports: createWorkstreamPorts(runtime, store)
+    ports
   })
   bindWorkstreamService(runtime, service)
   setWorkstreamWorkerHooks(service.workerHooks())
   forwardWorkstreamChanges(service, {
     ...(isServeMode ? {} : { send: sendToTrustedUIRenderer }),
     notifyRemoteClients: () => runtime.notifyReposChangedForRemoteClients()
+  })
+  supervision.start({
+    service,
+    ports,
+    resumeOrchestrator: (args) => resumeOrchestratorInProcess(runtime, args)
   })
   return service
 }
