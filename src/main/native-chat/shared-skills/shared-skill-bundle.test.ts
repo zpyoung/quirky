@@ -414,7 +414,7 @@ describe('materializeSharedSkillBundle outcomes', () => {
 
       expect(bundle).toBeNull()
       expect(await readdir(ws.stateDirectory)).toEqual([])
-      expect(await readdir(ws.root)).toEqual(['skills', 'state'])
+      expect((await readdir(ws.root)).sort()).toEqual(['skills', 'state'])
     }
   )
 
@@ -435,7 +435,7 @@ describe('materializeSharedSkillBundle outcomes', () => {
 
     expect(bundle?.claudePluginDirs).toEqual([])
     expect(await readdir(bundle?.skillRoot ?? '')).toEqual(['evil--audit'])
-    expect(await readdir(ws.root)).toEqual(['skills', 'state'])
+    expect((await readdir(ws.root)).sort()).toEqual(['skills', 'state'])
   })
 
   it('refuses a bundles folder that is a symlink and writes nothing through it', async () => {

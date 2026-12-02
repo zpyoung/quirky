@@ -5,6 +5,8 @@ import type { AgentJournalSkillUseItem } from '../../../src/shared/agent-session
 import type { RpcClient } from '../transport/rpc-client'
 import { MobileNativeChatItemSourceContext } from './mobile-native-chat-item-read'
 import { readMobileSkillFile } from './mobile-native-chat-skill-file-read'
+import { MobileNativeChatSkillFileSheet } from './MobileNativeChatSkillFileSheet'
+import { MobileNativeChatSkillFileSheetContext } from './mobile-native-chat-skill-file-sheet-context'
 import { MobileNativeChatSkillUseRow } from './MobileNativeChatSkillUseRow'
 
 vi.mock('react-native', () => ({
@@ -58,9 +60,13 @@ describe('MobileNativeChatSkillUseRow', () => {
     await act(async () => {
       renderer = create(
         createElement(
-          MobileNativeChatItemSourceContext.Provider,
-          { value: source },
-          createElement(MobileNativeChatSkillUseRow, { use })
+          MobileNativeChatSkillFileSheetContext.Provider,
+          { value: (props) => createElement(MobileNativeChatSkillFileSheet, props) },
+          createElement(
+            MobileNativeChatItemSourceContext.Provider,
+            { value: source },
+            createElement(MobileNativeChatSkillUseRow, { use })
+          )
         )
       )
     })

@@ -5,7 +5,6 @@
 import { homedir } from 'node:os'
 import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
 import type {
-  AgentJournalItemBody,
   AgentJournalItemIdentity,
   AgentJournalTurnScope
 } from '../../../shared/agent-session-journal-types'
@@ -45,6 +44,10 @@ import {
 } from '../shared-skills/shared-skill-session-registry'
 import { detectSkillUse, isClaudeSkillToolCall } from '../shared-skills/shared-skill-use-detection'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
+import type {
+  StructuredAgentSessionToolCallObserver,
+  ToolCallSkillUse
+} from './structured-agent-session-tool-call-observer'
 
 const INVENTORY_TTL_MS = 5 * 60_000
 const MAX_REMEMBERED_TURNS = 64
@@ -130,19 +133,6 @@ export class SkillUseLedger {
     return created
   }
 }
-
-/** What an adapter's tool-call append becomes: keep the row or not, and the `skill-use` item
- *  that goes with it. */
-export type ToolCallSkillUse = {
-  keepOriginal: boolean
-  add?: { identity: AgentJournalItemIdentity; body: AgentJournalSkillUseItem }
-}
-
-export type StructuredAgentSessionToolCallObserver = (
-  identity: AgentJournalItemIdentity,
-  body: AgentJournalItemBody,
-  turnScope: AgentJournalTurnScope
-) => ToolCallSkillUse
 
 const KEEP_ORIGINAL: ToolCallSkillUse = { keepOriginal: true }
 

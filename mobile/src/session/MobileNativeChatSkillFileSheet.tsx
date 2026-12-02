@@ -15,6 +15,15 @@ import { colors, spacing, typography } from '../theme/mobile-theme'
 import { readMobileSkillFile, type MobileSkillFileRead } from './mobile-native-chat-skill-file-read'
 import type { MobileNativeChatVisualSource } from './mobile-native-chat-visual-read'
 
+export type MobileNativeChatSkillFileSheetProps = {
+  name: string
+  path: string
+  sourceLabel: string | null
+  /** Null where the host cannot be asked, which reads as unreachable. */
+  source: MobileNativeChatVisualSource | null
+  onClose: () => void
+}
+
 const SHEET_MAX_HEIGHT_RATIO = 0.7
 
 export const SKILL_FILE_GONE_TEXT = 'This skill is no longer available'
@@ -31,14 +40,7 @@ export function MobileNativeChatSkillFileSheet({
   sourceLabel,
   source,
   onClose
-}: {
-  name: string
-  path: string
-  sourceLabel: string | null
-  /** Null where the host cannot be asked, which reads as unreachable. */
-  source: MobileNativeChatVisualSource | null
-  onClose: () => void
-}): React.JSX.Element {
+}: MobileNativeChatSkillFileSheetProps): React.JSX.Element {
   const insets = useWindowSafeAreaInsets()
   const { height: windowHeight } = useWindowDimensions()
   const [read, setRead] = useState<MobileSkillFileRead | null>(null)

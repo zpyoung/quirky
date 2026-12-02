@@ -21,7 +21,7 @@ import {
   type StructuredAgentSessionExpiredStartup
 } from './structured-agent-session-startup-attempt'
 import { StructuredAgentSessionStartupExpiredError } from './structured-agent-session-startup-attempt-contract'
-import type { StructuredAgentSessionToolCallObserver } from './structured-agent-session-shared-skills'
+import type { StructuredAgentSessionToolCallObserver } from './structured-agent-session-tool-call-observer'
 
 export class StructuredAgentSessionHostRuntimeState {
   private readonly eventSinks = new Map<string, DeferredStructuredAgentSessionEventSink>()
