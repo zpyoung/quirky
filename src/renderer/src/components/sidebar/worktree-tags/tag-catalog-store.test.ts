@@ -1,0 +1,87 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PendingTagCatalogOp } from '../../../../../shared/workspace-view/workspace-view-ui'
+import { PENDING_TAG_OP_MAX_AGE_MS } from '../../../../../shared/workspace-view/workspace-view-ui'
+
+const app = vi.hoisted(() => ({
+  runtimeEnvironments: [{ id: 'remote' }],
+  runtimeStatusByEnvironmentId: new Map([
+    ['remote', { status: { capabilities: ['worktree-tags.v1'] } }]
+  ]),
+  pendingTagCatalogOps: new Array<PendingTagCatalogOp>(),
+  setPendingTagCatalogOps(ops: PendingTagCatalogOp[]) {
+    app.pendingTagCatalogOps = ops
+  }
+}))
+const rpc = vi.hoisted(() => ({
+  calls: new Array<{ host: string; method: string; params: unknown }>()
+}))
+const hostTags = vi.hoisted(() => ({
+  remote: new Array<{ name: string; color: null; createdAt: number }>()
+}))
+
+vi.mock('@/store', () => ({ useAppStore: { getState: () => app } }))
+vi.mock('@/runtime/runtime-rpc-client', () => ({
+  callRuntimeRpc: async (
+    target: { kind: string; environmentId?: string },
+    method: string,
+    params: { name?: string; newName?: string }
+  ) => {
+    const host = target.kind === 'local' ? 'local' : (target.environmentId ?? '')
+    if (method === 'worktreeTag.list') {
+      return { tags: host === 'local' ? [] : hostTags.remote }
+    }
+    rpc.calls.push({ host, method, params })
+    if (host === 'remote' && method === 'worktreeTag.update' && params.newName) {
+      hostTags.remote = hostTags.remote.map((tag) =>
+        tag.name === params.name ? { ...tag, name: params.newName ?? tag.name } : tag
+      )
+    }
+    return {}
+  }
+}))
+
+import { isTagCatalogComplete, refreshTagCatalog, useTagCatalogStore } from './tag-catalog-store'
+
+beforeEach(() => {
+  rpc.calls.length = 0
+  hostTags.remote = [{ name: 'a', color: null, createdAt: 1 }]
+  app.pendingTagCatalogOps = []
+  useTagCatalogStore.setState({ tagsByHost: {} })
+})
+
+describe('catalog completeness', () => {
+  it('is incomplete until every tag-capable host has answered', () => {
+    expect(isTagCatalogComplete({ local: [] }, ['local', 'remote'])).toBe(false)
+    expect(isTagCatalogComplete({ local: [], remote: [] }, ['local', 'remote'])).toBe(true)
+  })
+})
+
+describe('replaying owed catalog ops', () => {
+  const local = ['local']
+
+  it('applies a recolor of a renamed tag to a host that still holds the old name', async () => {
+    const at = Date.now()
+    app.pendingTagCatalogOps = [
+      { op: 'rename', name: 'a', newName: 'b', at, appliedHostIds: local },
+      { op: 'recolor', name: 'b', color: 'red', at: at + 1, appliedHostIds: local }
+    ]
+    await refreshTagCatalog()
+    expect(rpc.calls.map((call) => [call.method, call.params])).toEqual([
+      ['worktreeTag.update', { name: 'a', newName: 'b' }],
+      ['worktreeTag.update', { name: 'b', color: 'red' }]
+    ])
+  })
+
+  it('does not replay an op past its retention', async () => {
+    app.pendingTagCatalogOps = [
+      {
+        op: 'delete',
+        name: 'a',
+        at: Date.now() - PENDING_TAG_OP_MAX_AGE_MS - 1000,
+        appliedHostIds: local
+      }
+    ]
+    await refreshTagCatalog()
+    expect(rpc.calls).toEqual([])
+  })
+})

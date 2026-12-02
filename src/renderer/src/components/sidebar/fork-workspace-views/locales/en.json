@@ -56,8 +56,6 @@
           "filtered": "Filtered:",
           "removeTag": "Remove tag filter {{name}}",
           "tagChip": "tag: {{name}}",
-          "otherFilters_one": "{{count}} other filter",
-          "otherFilters_other": "{{count}} other filters",
           "hidden": "· {{count}} hidden",
           "deletedTag_one": "The tag {{names}} no longer exists.",
           "deletedTag_other": "The tags {{names}} no longer exist.",
@@ -69,7 +67,12 @@
           "changed": "View changed ·",
           "saveChanges": "Save",
           "saveAsNew": "Save as new",
-          "revert": "Revert"
+          "revert": "Revert",
+          "removeFilter": "Remove filter {{name}}",
+          "defaultBranchNotKept": "Default branch not kept",
+          "projects": "Selected projects",
+          "hosts": "Selected hosts",
+          "tags": "Tags"
         },
         "WorkspaceViewTabs": {
           "unsavedChanges": "Unsaved changes",

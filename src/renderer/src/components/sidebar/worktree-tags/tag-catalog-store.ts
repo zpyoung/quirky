@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { create } from 'zustand'
 import { useAppStore } from '@/store'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
@@ -14,16 +14,17 @@ import {
   type WorktreeTagMutation
 } from '../../../../../shared/worktree-tags/worktree-tag-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import type { PendingTagCatalogOp } from '../../../../../shared/workspace-view/workspace-view-ui'
+import {
+  PENDING_TAG_OP_MAX_AGE_MS,
+  type PendingTagCatalogOp
+} from '../../../../../shared/workspace-view/workspace-view-ui'
 import { LOCAL_TAG_HOST_KEY, mergeTagCatalogs, type MergedTag } from './merge-tag-catalogs'
 
 type TagCatalogState = {
   tagsByHost: Readonly<Record<string, readonly WorktreeTag[]>>
-  /** True once this app's own host has answered, so a view can tell a deleted tag from one not yet listed. */
-  loaded: boolean
 }
 
-export const useTagCatalogStore = create<TagCatalogState>(() => ({ tagsByHost: {}, loaded: false }))
+export const useTagCatalogStore = create<TagCatalogState>(() => ({ tagsByHost: {} }))
 
 function targetFor(hostKey: string): RuntimeClientTarget {
   return hostKey === LOCAL_TAG_HOST_KEY
@@ -32,7 +33,9 @@ function targetFor(hostKey: string): RuntimeClientTarget {
 }
 
 /** The hosts that can hold tags: this app, and each paired server that advertises tag support. */
-function tagCapableHostKeys(state: AppState): string[] {
+function tagCapableHostKeys(
+  state: Pick<AppState, 'runtimeEnvironments' | 'runtimeStatusByEnvironmentId'>
+): string[] {
   const keys = [LOCAL_TAG_HOST_KEY]
   for (const environment of state.runtimeEnvironments) {
     const capabilities = state.runtimeStatusByEnvironmentId.get(environment.id)?.status
@@ -46,8 +49,7 @@ function tagCapableHostKeys(state: AppState): string[] {
 
 function setHostTags(hostKey: string, tags: readonly WorktreeTag[]): void {
   useTagCatalogStore.setState((state) => ({
-    tagsByHost: { ...state.tagsByHost, [hostKey]: tags },
-    loaded: state.loaded || hostKey === LOCAL_TAG_HOST_KEY
+    tagsByHost: { ...state.tagsByHost, [hostKey]: tags }
   }))
 }
 
@@ -104,20 +106,36 @@ function markOpApplied(op: PendingTagCatalogOp, hostKey: string): void {
   )
 }
 
+function isOpExpired(op: PendingTagCatalogOp, now: number): boolean {
+  return now - op.at > PENDING_TAG_OP_MAX_AGE_MS
+}
+
 /**
- * Brings one host up to date with the renames, recolors and deletes made while it was away. An op
- * replays only on a host that still lists the old name, and at most once per host.
+ * Brings one host up to date with the renames, recolors and deletes made while it was away. Ops
+ * run in the order they were made, each against the names the host holds after the ones before
+ * it, so a recolor of a renamed tag reaches a host that still spells the old name. An op replays
+ * at most once per host and never once it is past its retention.
  */
 async function replayPendingOps(hostKey: string, hostTags: readonly WorktreeTag[]): Promise<void> {
   const names = new Set(hostTags.map((tag) => normalizeTagName(tag.name)))
-  const ops = useAppStore
-    .getState()
-    .pendingTagCatalogOps.filter(
-      (op) => !op.appliedHostIds?.includes(hostKey) && names.has(normalizeTagName(op.name))
-    )
+  const now = Date.now()
+  const ops = useAppStore.getState().pendingTagCatalogOps
   for (const op of ops) {
+    if (op.appliedHostIds?.includes(hostKey) || isOpExpired(op, now)) {
+      continue
+    }
+    const key = normalizeTagName(op.name)
+    if (!names.has(key)) {
+      continue
+    }
     if (await applyOpToHost(hostKey, op)) {
       markOpApplied(op, hostKey)
+      if (op.op === 'delete') {
+        names.delete(key)
+      } else if (op.op === 'rename' && op.newName !== undefined) {
+        names.delete(key)
+        names.add(normalizeTagName(op.newName))
+      }
     }
   }
 }
@@ -180,8 +198,29 @@ export function useMergedTagCatalog(): MergedTag[] {
   return getMergedTags()
 }
 
+/**
+ * Whether every connected tag-capable host's catalog has answered, so a view can tell a deleted
+ * tag from one a pending or failed host has not listed yet.
+ */
+export function isTagCatalogComplete(
+  tagsByHost: TagCatalogState['tagsByHost'],
+  hostKeys: readonly string[]
+): boolean {
+  return hostKeys.every((hostKey) => tagsByHost[hostKey] !== undefined)
+}
+
 export function useTagCatalogLoaded(): boolean {
-  return useTagCatalogStore((state) => state.loaded)
+  const tagsByHost = useTagCatalogStore((state) => state.tagsByHost)
+  const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
+  const runtimeStatusByEnvironmentId = useAppStore((state) => state.runtimeStatusByEnvironmentId)
+  return useMemo(
+    () =>
+      isTagCatalogComplete(
+        tagsByHost,
+        tagCapableHostKeys({ runtimeEnvironments, runtimeStatusByEnvironmentId })
+      ),
+    [tagsByHost, runtimeEnvironments, runtimeStatusByEnvironmentId]
+  )
 }
 
 /** Keeps the catalog current as paired servers connect, so a reconnecting host gets its owed ops. */
