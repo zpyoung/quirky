@@ -31,7 +31,7 @@ const STARTUP_CHECK_DELAY_MS = 10_000
 
 type SupervisionPorts = Pick<
   WorkstreamPorts,
-  'sessionWorkspace' | 'launchOrchestrator' | 'mintOrchestratorSessionId'
+  'sessionWorkspace' | 'launchOrchestrator' | 'mintOrchestratorSessionId' | 'terminalWorkersWaiting'
 >
 
 export type WorkstreamSupervision = {
@@ -207,6 +207,7 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
         orchestrator: createOrchestratorRuntime(runtime, ports, resumeOrchestrator),
         escalations: escalationHandler,
         sessionWorkspace: ports.sessionWorkspace,
+        terminalWorkersWaiting: ports.terminalWorkersWaiting,
         workerExitReported: (args) => workerExitReported(runtime, args),
         isShuttingDown: () => quitting,
         now: Date.now,

@@ -136,11 +136,25 @@ export const WORKSTREAM_METHODS = [
     params: workstreamAttachMemberParams,
     handler: async (params, context) => {
       const service = requireWorkstreamService(context.runtime)
+      const actor = service.actorFor(
+        params.id,
+        await callerOf(context, 'workstream.attachMember', params)
+      )
+      if (actor === 'orchestrator') {
+        // attaching is the user's call; an orchestrator creates owned members through worker-start
+        throw new PublicRpcError(
+          'unauthorized',
+          'orchestrator_cannot_attach',
+          [],
+          { workstreamId: params.id },
+          'An orchestrator cannot attach workspaces to its own workstream.'
+        )
+      }
       return {
         workstream: await service.attachMember(
           params.id,
           { hostId: params.hostId, workspaceKey: params.workspaceKey },
-          service.actorFor(params.id, await callerOf(context, 'workstream.attachMember', params))
+          actor
         )
       }
     }

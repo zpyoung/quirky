@@ -11,6 +11,14 @@ import type { MemberEvidenceReader } from './workstream-close'
 import type { TrackerBriefDetails } from './workstream-folder'
 import type { WorkstreamStore } from './workstream-store'
 
+/** One terminal worker of a Run and whether it is waiting on a person. */
+export type TerminalWorkerWait = {
+  dispatchId: string
+  /** The workspace the worker sits in, as the workstream record keys it; null when unknown. */
+  workspaceKey: WorkspaceKey | null
+  waiting: boolean
+}
+
 /**
  * Everything the service needs from the surrounding runtime. Each one is a narrow seam so the
  * record rules can be exercised without a runtime, and so the wiring that supplies them lives in
@@ -40,9 +48,12 @@ export type WorkstreamPorts = {
     prompt: string
   }): Promise<void>
   stopOrchestrator(agentSessionId: string): Promise<void>
+  /** Stops every live worker dispatch of the Run and returns how many were stopped. */
+  releaseWorkers?(runId: string): Promise<number>
   /** Removes the member's worktree with force; the caller has already decided data loss is fine. */
   removeMember(member: Member): Promise<void>
-  memberExists(member: Member): Promise<boolean>
+  /** `'unverified'` when the member's host could not be asked, so a transient outage never drops it. */
+  memberExists(member: Member): Promise<boolean | 'unverified'>
   /** The origin-based identity that lets `-N` branch suffixes span hosts. */
   repoIdentity(repo: { hostId: string; repoId: string }): Promise<string>
   sessionWorkspace(
@@ -51,6 +62,8 @@ export type WorkstreamPorts = {
   attachDestination(member: Member): Promise<AttachFileDestination>
   readMemberEvidence: MemberEvidenceReader
   liveWorkerCount(runId: string): number
+  /** Dispatches of the Run whose terminal worker is parked on a prompt that needs a human. */
+  terminalWorkersWaiting?(runId: string): Promise<TerminalWorkerWait[]>
   rollup?(workstream: Workstream): WorkstreamRollup
 }
 

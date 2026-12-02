@@ -22,6 +22,35 @@ class FlakyStore extends WorkstreamStore {
   }
 }
 
+function testPorts(root: string, overrides: Partial<WorkstreamPorts> = {}): WorkstreamPorts {
+  return {
+    workspaceDir: () => join(root, 'quirky', 'workspaces'),
+    branchPrefix: () => Promise.resolve(null),
+    fetchTracker: () => Promise.resolve(null),
+    ensureProjectGroup: () => Promise.resolve('group-1'),
+    createFolderWorkspace: () => Promise.resolve({ id: 'fw-1' }),
+    removeFolderWorkspace: () => Promise.resolve(),
+    mintOrchestratorSessionId: (agent) => `${agent}_session_1`,
+    createRun: () => 'run_1',
+    launchOrchestrator: () => Promise.resolve(),
+    stopOrchestrator: () => Promise.resolve(),
+    removeMember: () => Promise.resolve(),
+    memberExists: () => Promise.resolve(true),
+    repoIdentity: ({ repoId, hostId }) => Promise.resolve(`repo:${repoId}@${hostId}`),
+    sessionWorkspace: () => Promise.resolve(null),
+    attachDestination: () => Promise.reject(new Error('not used')),
+    readMemberEvidence: () =>
+      Promise.resolve({
+        exists: true,
+        dirtyFileCount: 0,
+        unpushedCommitCount: 0,
+        review: 'merged'
+      }),
+    liveWorkerCount: () => 0,
+    ...overrides
+  }
+}
+
 describe('WorkstreamLifecycle close', () => {
   let root: string
 
@@ -36,36 +65,15 @@ describe('WorkstreamLifecycle close', () => {
   it('completes a retried close after the first attempt removed the worktree but failed to persist', async () => {
     const store = new FlakyStore(join(root, 'profile', 'workstreams'))
     const onDisk = new Set<string>([WEB])
-    const ports: WorkstreamPorts = {
-      workspaceDir: () => join(root, 'quirky', 'workspaces'),
-      branchPrefix: () => Promise.resolve(null),
-      fetchTracker: () => Promise.resolve(null),
-      ensureProjectGroup: () => Promise.resolve('group-1'),
-      createFolderWorkspace: () => Promise.resolve({ id: 'fw-1' }),
-      removeFolderWorkspace: () => Promise.resolve(),
-      mintOrchestratorSessionId: (agent) => `${agent}_session_1`,
-      createRun: () => 'run_1',
-      launchOrchestrator: () => Promise.resolve(),
-      stopOrchestrator: () => Promise.resolve(),
+    const ports = testPorts(root, {
       removeMember: (member) => {
         if (!onDisk.delete(member.workspaceKey)) {
           return Promise.reject(new OrchestrationError('selector_not_found', 'selector_not_found'))
         }
         return Promise.resolve()
       },
-      memberExists: (member) => Promise.resolve(onDisk.has(member.workspaceKey)),
-      repoIdentity: ({ repoId, hostId }) => Promise.resolve(`repo:${repoId}@${hostId}`),
-      sessionWorkspace: () => Promise.resolve(null),
-      attachDestination: () => Promise.reject(new Error('not used')),
-      readMemberEvidence: () =>
-        Promise.resolve({
-          exists: true,
-          dirtyFileCount: 0,
-          unpushedCommitCount: 0,
-          review: 'merged'
-        }),
-      liveWorkerCount: () => 0
-    }
+      memberExists: (member) => Promise.resolve(onDisk.has(member.workspaceKey))
+    })
     const service = new WorkstreamService({ store, ports })
     const created = await service.create({ name: 'Checkout tax', orchestratorAgent: 'claude' })
     await service.registerOwnedMember(created.id, {
@@ -87,5 +95,140 @@ describe('WorkstreamLifecycle close', () => {
 
     expect(closed.archivedAt).not.toBeNull()
     expect(closed.members).toEqual([])
+  })
+
+  it('stops the live workers of its Run before removing anything and records how many', async () => {
+    const calls: string[] = []
+    const service = new WorkstreamService({
+      store: new WorkstreamStore(join(root, 'profile', 'workstreams')),
+      ports: testPorts(root, {
+        releaseWorkers: (runId) => {
+          calls.push(`release:${runId}`)
+          return Promise.resolve(2)
+        },
+        removeMember: (member) => {
+          calls.push(`remove:${member.workspaceKey}`)
+          return Promise.resolve()
+        }
+      })
+    })
+    const created = await service.create({ name: 'Checkout tax', orchestratorAgent: 'claude' })
+    await service.registerOwnedMember(created.id, {
+      hostId: 'local',
+      workspaceKey: WEB,
+      branch: 'b'
+    })
+
+    const closed = await service.closeCommit(created.id, { removeWorkspaceKeys: [WEB] })
+
+    expect(calls).toEqual(['release:run_1', `remove:${WEB}`])
+    expect(closed.activity.at(-1)).toMatchObject({
+      kind: 'closed',
+      summary: 'Workstream closed; stopped 2 live workers'
+    })
+  })
+
+  it('stops the workers of a kept member too, and closes even when stopping them fails', async () => {
+    const released: string[] = []
+    let failing = false
+    const service = new WorkstreamService({
+      store: new WorkstreamStore(join(root, 'profile', 'workstreams')),
+      ports: testPorts(root, {
+        releaseWorkers: (runId) => {
+          released.push(runId)
+          return failing ? Promise.reject(new Error('host unreachable')) : Promise.resolve(1)
+        }
+      })
+    })
+    const kept = await service.create({ name: 'Checkout tax', orchestratorAgent: 'claude' })
+    await service.attachMember(kept.id, { hostId: 'local', workspaceKey: WEB })
+
+    const closedKept = await service.closeCommit(kept.id, { removeWorkspaceKeys: [] })
+
+    expect(released).toEqual(['run_1'])
+    expect(closedKept.activity.at(-1)?.summary).toBe('Workstream closed; stopped 1 live worker')
+
+    failing = true
+    const other = await service.create({ name: 'Other work', orchestratorAgent: 'claude' })
+    const closedDespiteFailure = await service.closeCommit(other.id, { removeWorkspaceKeys: [] })
+
+    expect(closedDespiteFailure.archivedAt).not.toBeNull()
+    expect(closedDespiteFailure.activity.at(-1)?.summary).toBe('Workstream closed')
+  })
+
+  it('stops no worker when the close is refused', async () => {
+    const released: string[] = []
+    const service = new WorkstreamService({
+      store: new WorkstreamStore(join(root, 'profile', 'workstreams')),
+      ports: testPorts(root, {
+        releaseWorkers: (runId) => {
+          released.push(runId)
+          return Promise.resolve(1)
+        }
+      })
+    })
+    const created = await service.create({ name: 'Checkout tax', orchestratorAgent: 'claude' })
+    await service.attachMember(created.id, { hostId: 'local', workspaceKey: WEB })
+
+    await expect(
+      service.closeCommit(created.id, { removeWorkspaceKeys: [WEB] })
+    ).rejects.toMatchObject({ reason: 'cannot_remove_attached' })
+
+    expect(released).toEqual([])
+  })
+})
+
+describe('WorkstreamLifecycle reopen', () => {
+  const REMOTE_HOST = 'ssh:build'
+  let root: string
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'workstream-lifecycle-'))
+  })
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  async function reopenedWithRemoteMember(existence: boolean | 'unverified'): Promise<Workstream> {
+    const service = new WorkstreamService({
+      store: new WorkstreamStore(join(root, 'profile', 'workstreams')),
+      ports: testPorts(root, { memberExists: () => Promise.resolve(existence) })
+    })
+    const created = await service.create({ name: 'Checkout tax', orchestratorAgent: 'claude' })
+    await service.attachMember(created.id, { hostId: REMOTE_HOST, workspaceKey: WEB })
+    await service.closeCommit(created.id, { removeWorkspaceKeys: [] })
+    return service.reopen(created.id)
+  }
+
+  it('drops a remote member whose host confirms the worktree is gone', async () => {
+    const reopened = await reopenedWithRemoteMember(false)
+
+    expect(reopened.members).toEqual([])
+    expect(reopened.activity.map((entry) => entry.summary)).toContain(
+      `${WEB} is gone and was dropped`
+    )
+  })
+
+  it('keeps a remote member its host could not be asked about, and notes it', async () => {
+    const reopened = await reopenedWithRemoteMember('unverified')
+
+    expect(reopened.members.map((member) => member.workspaceKey)).toEqual([WEB])
+    expect(reopened.activity).toContainEqual(
+      expect.objectContaining({
+        kind: 'milestone',
+        subject: WEB,
+        summary: expect.stringContaining('could not be verified')
+      })
+    )
+  })
+
+  it('keeps a remote member its host confirms is still there, without a note', async () => {
+    const reopened = await reopenedWithRemoteMember(true)
+
+    expect(reopened.members.map((member) => member.workspaceKey)).toEqual([WEB])
+    expect(reopened.activity.some((entry) => entry.summary.includes('could not be verified'))).toBe(
+      false
+    )
   })
 })

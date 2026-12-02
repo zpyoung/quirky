@@ -4,18 +4,17 @@ import { LOCAL_EXECUTION_HOST_ID, parseExecutionHostId } from '../../shared/exec
 import type { AgentLaunchIntent } from '../../shared/agent-launch-intent'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import { WORKSTREAMS_RUNTIME_CAPABILITY } from '../../shared/fork-workstreams/capability'
-import { normalizeRepoIdentity } from '../../shared/fork-workstreams/workstream-branch-allocation'
-import { RUNTIME_CAPABILITIES } from '../../shared/protocol-version'
+import { ORCHESTRATION_CONTRACT_VERSION, RUNTIME_CAPABILITIES } from '../../shared/protocol-version'
 import { isQuirkySessionId } from '../../shared/quirky-session-address'
 import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
 import { isTuiAgent } from '../../shared/tui-agent-config'
 import {
   folderWorkspaceKey,
+  isWorkspaceKey,
   parseWorkspaceKey,
   worktreeWorkspaceKey
 } from '../../shared/workspace-scope'
 import { executeAgentLaunch } from '../agent-launch/agent-launch-executor'
-import { gitExecFileAsync } from '../git/runner'
 import { resolveLocalGitUsername } from '../git/git-username'
 import { getConfiguredBranchPrefix } from '../ipc/worktree-branch-name'
 import { sendToTrustedUIRenderer } from '../ipc/ui'
@@ -27,7 +26,7 @@ import { readAgentSessionRecordStore } from '../runtime/orchestration/structured
 import { lookupQuirkyAgentSession } from '../runtime/orchestration/structured-session-mail-address'
 import { setWorkstreamWorkerHooks } from '../runtime/orchestration/workstream-worker-hooks'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
-import type { RpcContext } from '../runtime/rpc/core'
+import type { RpcContext, RpcRequest } from '../runtime/rpc/core'
 import { agentLaunchSurfaceFactory } from '../runtime/rpc/methods/agent-launch-surfaces'
 import { agentLaunchWorkspaceFactory } from '../runtime/rpc/methods/agent-launch-worktree-creation'
 import {
@@ -35,9 +34,13 @@ import {
   prepareStructuredAgentSessionCreateForWorktree,
   structuredAgentSessionCreateIntentFingerprint
 } from '../runtime/rpc/methods/structured-agent-session-create'
+import { ORCHESTRATION_WORKER_RELEASE_METHODS } from '../runtime/rpc/methods/orchestration/worker/worker-release'
+import { ORCHESTRATION_WORKER_STOP_METHODS } from '../runtime/rpc/methods/orchestration/worker/worker-stop'
+import { inspectWorkerTerminal } from '../runtime/rpc/methods/orchestration/worker/worker-observation'
 import { structuredCallerFor } from '../runtime/rpc/methods/structured-agent-session-gate'
 import { resolveUncommittedStructuredCreate } from '../runtime/rpc/methods/structured-agent-session-precommit-refusal'
 import { bindWorkstreamService } from '../runtime/rpc/methods/fork-workstreams/workstreams'
+import { getOrchestrationMutationExecutor } from '../runtime/rpc/orchestration-mutation-executor'
 import { PublicRpcError } from '../runtime/rpc/public-rpc-error'
 import {
   createLocalAttachDestination,
@@ -47,12 +50,15 @@ import {
 import { createLocalMemberEvidenceReader } from './workstream-close'
 import { createWorkstreamSupervision } from './supervisor-registration'
 import { forwardWorkstreamChanges } from './workstream-ipc-forward'
+import { repoIdentityOnHost, remoteWorktreeExists } from './workstream-host-reads'
 import { WorkstreamService, type WorkstreamPorts } from './workstream-service'
+import type { TerminalWorkerWait } from './workstream-service-ports'
 import type { OrchestratorRuntime } from './workstream-supervisor'
 import { WorkstreamStore, workstreamDirectoryForDataFile } from './workstream-store'
 
 const WORKSTREAMS_GROUP_NAME = 'Workstreams'
 const NOT_FOUND_MESSAGE = /not[ _]?found|404|does not exist/i
+const LIVE_WORKER_STATE = /^(starting|ready|start_unknown|stopping|stop_unknown)$/
 
 function selectorFor(workspaceKey: WorkspaceKey): string {
   const scope = parseWorkspaceKey(workspaceKey)
@@ -77,13 +83,110 @@ function workspaceKeyForSession(location: {
   )
 }
 
-async function readOriginUrl(repoPath: string): Promise<string | null> {
-  try {
-    const { stdout } = await gitExecFileAsync(['remote', 'get-url', 'origin'], { cwd: repoPath })
-    return stdout.trim() || null
-  } catch {
-    return null
+/** Whether a member's worktree is still on its owning host; `'unverified'` when that host could not say. */
+async function memberExistsOnHost(
+  runtime: QuirkyRuntimeService,
+  member: Parameters<WorkstreamPorts['memberExists']>[0]
+): Promise<boolean | 'unverified'> {
+  const scope = parseWorkspaceKey(member.workspaceKey)
+  if (scope?.type === 'folder') {
+    return runtime.listFolderWorkspaces().some((entry) => entry.id === scope.folderWorkspaceId)
   }
+  if (member.hostId === LOCAL_EXECUTION_HOST_ID) {
+    try {
+      await runtime.showManagedWorktree(selectorFor(member.workspaceKey))
+      return true
+    } catch (error) {
+      return !(error instanceof Error && error.message === 'selector_not_found')
+    }
+  }
+  return remoteWorktreeExists(runtime, member)
+}
+
+function liveWorkerRows(runtime: QuirkyRuntimeService, runId: string) {
+  const db = runtime.getOrchestrationDb()
+  return db
+    .listWorkerTerminalResources({ runId })
+    .filter(
+      (row) =>
+        LIVE_WORKER_STATE.test(row.workerState) ||
+        (row.workerState === 'unsupervised' &&
+          /^(pending|dispatched)$/.test(row.dispatchStatus) &&
+          db.getFederatedDispatch(row.dispatchId) !== undefined)
+    )
+}
+
+/** Calls a worker method in-process through the mutation executor, as the orchestration CLI does. */
+async function runWorkerMutation<TParams>(
+  runtime: QuirkyRuntimeService,
+  method: {
+    name: string
+    params: { parse(value: unknown): TParams } | null
+    handler: (params: TParams, context: RpcContext) => unknown
+  },
+  dispatchId: string
+): Promise<void> {
+  const params = method.params?.parse({ dispatch: dispatchId })
+  if (params === undefined) {
+    return
+  }
+  const id = `workstream-close-${randomUUID()}`
+  const request: RpcRequest = {
+    id,
+    authToken: '',
+    method: method.name,
+    params,
+    orchestrationRequestId: id,
+    orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION
+  }
+  await getOrchestrationMutationExecutor(runtime).run(request, params, (mutation) =>
+    method.handler(params, { runtime, orchestrationMutation: mutation?.identity })
+  )
+}
+
+/** Stops every live worker of the Run, then releases its terminal; returns how many are no longer live. */
+async function releaseLiveWorkers(runtime: QuirkyRuntimeService, runId: string): Promise<number> {
+  const live = liveWorkerRows(runtime, runId)
+  for (const { dispatchId } of live) {
+    try {
+      for (const method of ORCHESTRATION_WORKER_STOP_METHODS) {
+        await runWorkerMutation(runtime, method, dispatchId)
+      }
+      for (const method of ORCHESTRATION_WORKER_RELEASE_METHODS) {
+        if (method.name === 'orchestration.workerRelease') {
+          await runWorkerMutation(runtime, method, dispatchId)
+        }
+      }
+    } catch (error) {
+      console.warn('[workstreams] could not stop a live worker', dispatchId, error)
+    }
+  }
+  const stillLive = new Set(liveWorkerRows(runtime, runId).map((row) => row.dispatchId))
+  return live.filter((row) => !stillLive.has(row.dispatchId)).length
+}
+
+/** Which of the Run's local terminal workers sit parked on a prompt that needs a person. */
+async function readTerminalWorkerWaits(
+  runtime: QuirkyRuntimeService,
+  runId: string
+): Promise<TerminalWorkerWait[]> {
+  const db = runtime.getOrchestrationDb()
+  const waits: TerminalWorkerWait[] = []
+  for (const row of liveWorkerRows(runtime, runId)) {
+    if (!LIVE_WORKER_STATE.test(row.workerState) || !row.agentTerminalHandle || !row.worktreeId) {
+      continue
+    }
+    const observation = await inspectWorkerTerminal(runtime, db, row.dispatchId)
+    const workspaceKey = isWorkspaceKey(row.worktreeId)
+      ? row.worktreeId
+      : worktreeWorkspaceKey(row.worktreeId)
+    waits.push({
+      dispatchId: row.dispatchId,
+      workspaceKey,
+      waiting: observation.exact && Boolean(observation.agentWait)
+    })
+  }
+  return waits
 }
 
 async function launchOrchestratorInProcess(
@@ -304,26 +407,8 @@ function createWorkstreamPorts(
         ...(member.hostId === LOCAL_EXECUTION_HOST_ID ? {} : { hostId: member.hostId })
       })
     },
-    memberExists: async (member) => {
-      const scope = parseWorkspaceKey(member.workspaceKey)
-      if (scope?.type === 'folder') {
-        return runtime.listFolderWorkspaces().some((entry) => entry.id === scope.folderWorkspaceId)
-      }
-      if (member.hostId !== LOCAL_EXECUTION_HOST_ID) {
-        return true
-      }
-      try {
-        await runtime.showManagedWorktree(selectorFor(member.workspaceKey))
-        return true
-      } catch (error) {
-        return !(error instanceof Error && error.message === 'selector_not_found')
-      }
-    },
-    repoIdentity: async ({ hostId, repoId }) => {
-      const repo = hostId === LOCAL_EXECUTION_HOST_ID ? await runtime.showRepo(repoId) : null
-      const remoteUrl = repo ? await readOriginUrl(repo.path) : null
-      return normalizeRepoIdentity({ remoteUrl, repoId, hostId })
-    },
+    memberExists: (member) => memberExistsOnHost(runtime, member),
+    repoIdentity: (repo) => repoIdentityOnHost(runtime, repo),
     sessionWorkspace: async (sessionId) => {
       const records = readAgentSessionRecordStore()
       const found = records ? lookupQuirkyAgentSession(records, sessionId) : null
@@ -344,7 +429,9 @@ function createWorkstreamPorts(
       } catch {
         return 0
       }
-    }
+    },
+    releaseWorkers: (runId) => releaseLiveWorkers(runtime, runId),
+    terminalWorkersWaiting: (runId) => readTerminalWorkerWaits(runtime, runId)
   }
 }
 
