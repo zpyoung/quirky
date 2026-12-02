@@ -175,6 +175,7 @@ export function planSidebarFeedRows(
       isCliCreated: (worktree) => factsOf(worktree)?.cliCreated === true,
       isDetachedHead: (worktree) => factsOf(worktree)?.detachedHead === true,
       isMainWorktree: (worktree) => worktree.isMainWorktree,
+      tags: (worktree) => worktree.tags,
       isSleeping: (worktree) => {
         const activity = domains.activity.get(worktree.id)
         return (

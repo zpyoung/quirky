@@ -34,6 +34,12 @@ import {
 import { stripMainOwnedTelemetryMarkerFromUI } from './ui-interaction-merge'
 import { normalizeWorkspaceActivityUI } from '../../../shared/fork-workspace-activity-window/workspace-activity-ui'
 import { normalizeWorkspaceReviewUI } from '../../../shared/fork-workspace-review-filters/workspace-review-ui'
+import {
+  normalizeHiddenBuiltinViews,
+  normalizePendingTagCatalogOps,
+  normalizeSavedWorkspaceViews,
+  normalizeWorkspaceTagFilter
+} from '../../../shared/workspace-view/workspace-view-ui'
 
 /** Returns normalized UI state with the authoritative active view and without the main-owned telemetry marker. */
 export function getPersistedUI(
@@ -75,6 +81,10 @@ export function getPersistedUI(
     agentsVisibleHostIds: normalizeVisibleExecutionHostIds(state.ui?.agentsVisibleHostIds),
     workspaceHostOrder: normalizeExecutionHostOrder(state.ui?.workspaceHostOrder),
     manualRepoOrder: normalizeManualRepoOrder(state.ui?.manualRepoOrder),
+    savedWorkspaceViews: normalizeSavedWorkspaceViews(state.ui?.savedWorkspaceViews),
+    workspaceTagFilter: normalizeWorkspaceTagFilter(state.ui?.workspaceTagFilter),
+    hiddenBuiltinViews: normalizeHiddenBuiltinViews(state.ui?.hiddenBuiltinViews),
+    pendingTagCatalogOps: normalizePendingTagCatalogOps(state.ui?.pendingTagCatalogOps),
     browserDefaultZoomLevel: normalizeBrowserPageZoomLevel(state.ui?.browserDefaultZoomLevel),
     explorerDisplayRootByWorktree: normalizeExplorerDisplayRootByWorktree(
       state.ui?.explorerDisplayRootByWorktree

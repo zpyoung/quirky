@@ -51,6 +51,11 @@ describe('desktop Workspace options copy', () => {
     }
   })
 
+  it('names the Untagged section and leaves a tag section to its own label', () => {
+    expect(getSidebarHeaderVisual({ kind: 'untagged' }, []).label).toBe('Untagged')
+    expect(getSidebarHeaderVisual({ kind: 'tag' }, []).label).toBeUndefined()
+  })
+
   it('matches the shared card display choices, with or without project groups', () => {
     for (const hasProjectGroups of [false, true]) {
       expect(

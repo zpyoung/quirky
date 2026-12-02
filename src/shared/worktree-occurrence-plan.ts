@@ -138,7 +138,9 @@ export function buildWorktreeOccurrencePlan<
             args.projectIdOf(next.row) !== args.projectIdOf(next.parent.row)
         }
         occurrences.push(occurrence)
-        if (section.placement !== 'pinned' || !preferredByIdentity.has(identity)) {
+        // Why first natural wins: a row listed under several sections (tag grouping) reveals in the first.
+        const preferred = preferredByIdentity.get(identity)
+        if (!preferred || (preferred.placement === 'pinned' && section.placement !== 'pinned')) {
           preferredByIdentity.set(identity, occurrence)
         }
         for (let i = descendants.length - 1; i >= 0; i -= 1) {

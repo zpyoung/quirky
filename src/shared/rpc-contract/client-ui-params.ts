@@ -16,6 +16,10 @@ import { WorkspaceCleanup } from './workspace-cleanup-ui-params'
 import { omitUndefinedValues, tolerateUnknownValues } from './ui-update-value-tolerance-params'
 import { WorkspaceActivityUIUpdateFields } from '../fork-workspace-activity-window/workspace-activity-ui-schema'
 import { WorkspaceReviewUIUpdateFields } from '../fork-workspace-review-filters/workspace-review-ui-schema'
+import {
+  WORKSPACE_VIEW_GROUP_BY_VALUES,
+  WorkspaceViewUIUpdateFields
+} from '../workspace-view/workspace-view-ui'
 
 export const NullableString = z.string().nullable()
 
@@ -140,7 +144,7 @@ export const UiUpdateFields = z
     rightSidebarWidth: z.number().finite().optional(),
     markdownTocPanelWidth: z.number().finite().optional(),
     combinedDiffFileTreeWidth: z.number().finite().optional(),
-    groupBy: z.enum(['none', 'workspace-status', 'repo', 'pr-status']).optional(),
+    groupBy: z.enum(WORKSPACE_VIEW_GROUP_BY_VALUES).optional(),
     showWorkspaceLineage: z.boolean().optional(),
     sortBy: z.enum(['name', 'smart', 'recent', 'repo', 'manual']).optional(),
     projectOrderBy: z.enum(['manual', 'recent']).optional(),
@@ -173,6 +177,7 @@ export const UiUpdateFields = z
     ...ClientUiWorkspaceFilterFields,
     ...WorkspaceActivityUIUpdateFields,
     ...WorkspaceReviewUIUpdateFields,
+    ...WorkspaceViewUIUpdateFields,
     // Why: rides App.tsx's debounced writer, so omitting it rejected that entire
     // payload (sidebar widths, filters, agent acks) for every paired client.
     explorerDisplayRootByWorktree: z.record(z.string(), z.string()).optional(),

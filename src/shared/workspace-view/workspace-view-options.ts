@@ -22,7 +22,8 @@ export const WORKSPACE_GROUP_BY_CHOICES = [
   { id: 'none', label: 'None' },
   { id: 'workspace-status', label: 'Status' },
   { id: 'pr-status', label: 'PR' },
-  { id: 'repo', label: 'Project' }
+  { id: 'repo', label: 'Project' },
+  { id: 'tag', label: 'Tag' }
 ] as const satisfies readonly WorkspaceViewChoice<PersistedUIState['groupBy']>[]
 
 export const WORKSPACE_SORT_BY_CHOICES = [
@@ -67,7 +68,8 @@ export const WORKSPACE_CARD_PROPERTY_CHOICES = [
   { id: 'comment', label: 'Notes' },
   { id: 'ports', label: 'Ports' },
   { id: 'inline-agents', label: 'Agent activity' },
-  { id: 'host', label: 'Host' }
+  { id: 'host', label: 'Host' },
+  { id: 'tags', label: 'Tags' }
 ] as const satisfies readonly WorkspaceViewChoice<WorktreeCardProperty>[]
 
 /** "Card display" (the experimental card style). */
@@ -81,6 +83,7 @@ export const WORKSPACE_CARD_DISPLAY_CHOICES = [
   { id: 'ports', label: 'Ports' },
   { id: 'inline-agents', label: 'Agent statuses' },
   { id: 'host', label: 'Host' },
+  { id: 'tags', label: 'Tags' },
   { id: 'branch', label: 'Branch name' }
 ] as const satisfies readonly WorkspaceViewChoice<WorktreeCardProperty>[]
 
@@ -111,6 +114,16 @@ export function getWorkspaceCardDisplayChoiceLabel(
 
 export type WorkspaceViewSection = 'show' | 'group' | 'arrange' | 'filters'
 
+/** The header menu each section renders in: Display shapes the list, Filter narrows it. */
+export const WORKSPACE_VIEW_SECTION_MENU = {
+  show: 'display',
+  group: 'display',
+  arrange: 'display',
+  filters: 'filter'
+} as const satisfies Record<WorkspaceViewSection, 'display' | 'filter'>
+
+export type WorkspaceViewMenu = (typeof WORKSPACE_VIEW_SECTION_MENU)[WorkspaceViewSection]
+
 export const WORKSPACE_VIEW_SECTION_LABELS: Record<WorkspaceViewSection, string | null> = {
   show: 'Show',
   group: 'Group by',
@@ -128,6 +141,7 @@ export const WORKSPACE_VIEW_OPTIONS = [
   // Also holds the agent activity layout choice.
   { key: 'cardProperties', section: 'arrange', label: 'Show properties' },
   { key: 'cardDisplay', section: 'arrange', label: 'Card display' },
+  { key: 'tags', section: 'filters', label: 'Tags' },
   { key: 'hideSleepingWorkspaces', section: 'filters', label: 'Hide sleeping' },
   {
     key: 'alwaysShowDefaultBranchWorkspace',
@@ -169,6 +183,7 @@ const SHOWN: Record<WorkspaceViewOptionKey, (context: WorkspaceViewOptionContext
   hosts: (context) => context.hasRemoteHosts,
   projects: (context) => context.projectCount > 1,
   groupBy: () => true,
+  tags: () => true,
   sortBy: () => true,
   projectOrderBy: (context) => context.groupBy === 'repo',
   cardLayout: (context) => !context.newCardStyle,
@@ -188,11 +203,15 @@ const SHOWN: Record<WorkspaceViewOptionKey, (context: WorkspaceViewOptionContext
 
 /** The options a surface renders now, grouped by section in menu order; empty sections are dropped. */
 export function getShownWorkspaceViewSections(
-  context: WorkspaceViewOptionContext
+  context: WorkspaceViewOptionContext,
+  menu?: WorkspaceViewMenu
 ): { section: WorkspaceViewSection; options: WorkspaceViewOption[] }[] {
   const sections: { section: WorkspaceViewSection; options: WorkspaceViewOption[] }[] = []
   for (const option of WORKSPACE_VIEW_OPTIONS) {
     if (!SHOWN[option.key](context)) {
+      continue
+    }
+    if (menu && WORKSPACE_VIEW_SECTION_MENU[option.section] !== menu) {
       continue
     }
     const last = sections.at(-1)

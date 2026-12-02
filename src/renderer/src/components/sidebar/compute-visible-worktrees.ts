@@ -39,6 +39,9 @@ export type VisibleWorktreeOptions = {
   injectLineageAncestors?: boolean
   preserveLineageParentOrder?: boolean
   forcedVisibleWorktreeIds?: readonly string[]
+  workspaceTagFilter?: readonly string[]
+  showArchivedWorkspaces?: boolean
+  onlyWorktreeKeys?: ReadonlySet<string> | null
   workspaceActivity?: WorkspaceActivityFilterContext
   workspaceReview?: WorkspaceReviewFilterContext
   /** The sorted keys are host identities (the stamp sort's), not bare ids, so a same-id pair keeps two ranks. */

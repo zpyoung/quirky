@@ -13,7 +13,12 @@ export type WorkspaceReviewFilterContext = {
   hostedReviewCache: AppState['hostedReviewCache'] | null
 }
 
-function cacheEntries(worktree: Worktree, repo: Repo, context: WorkspaceReviewFilterContext) {
+/** The cached review and PR entries a worktree's check status reads from; undefined without a branch. */
+export function getWorkspaceReviewCacheEntries(
+  worktree: Worktree,
+  repo: Repo,
+  context: Pick<WorkspaceReviewFilterContext, 'prCache' | 'hostedReviewCache'>
+) {
   const branch = getWorktreeGitIdentityDisplay(worktree)
   const branchName = branch?.kind === 'branch' ? branch.branchName : ''
   if (!branchName) {
@@ -55,7 +60,7 @@ export function createReviewFilterPredicate(
     if (!repo) {
       return true
     }
-    const entries = cacheEntries(worktree, repo, context)
+    const entries = getWorkspaceReviewCacheEntries(worktree, repo, context)
     if (!entries) {
       return true
     }

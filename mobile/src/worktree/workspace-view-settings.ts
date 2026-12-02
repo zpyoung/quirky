@@ -30,9 +30,9 @@ import {
 
 // Desktop PersistedUIState fields this screen syncs (a structural subset).
 export type WorkspaceViewSettings = {
-  [
-    Key in keyof FilterState as (typeof WORKSPACE_ROW_FILTER_UI_FIELDS)[Key]
-  ]?: Key extends 'filterRepoIds'
+  [Key in keyof FilterState as (typeof WORKSPACE_ROW_FILTER_UI_FIELDS)[Key]]?: Key extends
+    | 'filterRepoIds'
+    | 'tags'
     ? string[]
     : Key extends 'visibleHostIds'
       ? string[] | null
@@ -93,7 +93,10 @@ export type MobileViewPatch = Partial<
   filters?: Partial<FilterState>
 }
 
-const GROUP_BY_VALUES: readonly string[] = WORKSPACE_GROUP_BY_CHOICES.map((choice) => choice.id)
+// Why no 'tag': the phone lists no tag sections, so a desktop grouped by tag reads as the phone's own grouping.
+const GROUP_BY_VALUES: readonly string[] = WORKSPACE_GROUP_BY_CHOICES.map(
+  (choice) => choice.id
+).filter((id) => id !== 'tag')
 const SORT_BY_VALUES: readonly string[] = WORKSPACE_SORT_BY_CHOICES.map((choice) => choice.id)
 
 function isGroupBy(value: string | undefined): value is PersistedUIState['groupBy'] {
@@ -131,7 +134,8 @@ export function buildWorkspaceViewSettingsUpdate(
     update.sortBy = next.sortBy
   }
   for (const key of WORKSPACE_ROW_FILTER_KEYS) {
-    if (patch.filters && key in patch.filters) {
+    // Why not tags: the phone's tag filter stays on the phone and is never written to the host.
+    if (key !== 'tags' && patch.filters && key in patch.filters) {
       const value = next.filters[key]
       Object.assign(update, {
         [WORKSPACE_ROW_FILTER_UI_FIELDS[key]]: Array.isArray(value) ? [...value] : value
@@ -177,7 +181,7 @@ export function applyDesktopViewSettings(
   const filters: FilterState = { ...current.filters }
   for (const key of WORKSPACE_ROW_FILTER_KEYS) {
     const value = settings[WORKSPACE_ROW_FILTER_UI_FIELDS[key]]
-    if (key !== 'visibleHostIds' && value !== undefined) {
+    if (key !== 'visibleHostIds' && key !== 'tags' && value !== undefined) {
       Object.assign(filters, { [key]: value })
     }
   }

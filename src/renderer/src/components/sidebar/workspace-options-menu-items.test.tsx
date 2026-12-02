@@ -2,6 +2,8 @@
 import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NO_WORKSPACE_ROW_FILTERS } from '../../../../shared/workspace-view/workspace-row-filters'
+import type { WorkspaceViewEditor } from './workspace-views/use-workspace-view-editor'
 import {
   WORKSPACE_GROUP_BY_CHOICES,
   WORKSPACE_VIEW_OPTIONS,
@@ -39,6 +41,9 @@ vi.mock('./SidebarHostScopeMenuSection', () => ({
 vi.mock('./SidebarRepositoryFilterSection', () => ({
   default: () => <div data-option="projects">Projects</div>
 }))
+vi.mock('./worktree-tags/TagsFilterMenuItem', () => ({
+  TagsFilterMenuItem: () => <div data-option="tags">Tags</div>
+}))
 vi.mock('@/components/ui/tooltip', () => ({
   Tooltip: ({ children }: { children: ReactNode }) => <>{children}</>,
   TooltipTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -70,6 +75,47 @@ const BASE_CONTEXT: WorkspaceViewOptionContext = {
   hasRemoteHosts: false,
   projectCount: 1,
   mayHaveServerHosts: false
+}
+
+function editorFor(context: WorkspaceViewOptionContext): WorkspaceViewEditor {
+  const noop = vi.fn()
+  const filters = {
+    ...NO_WORKSPACE_ROW_FILTERS,
+    hideSleepingWorkspaces: context.hideSleepingWorkspaces,
+    hideWorkspacesFromOtherDevices: context.hideWorkspacesFromOtherDevices
+  }
+  return {
+    view: {
+      viewId: 'all',
+      kind: 'all',
+      filters,
+      groupBy: context.groupBy,
+      sortBy: 'name',
+      isChanged: false,
+      canSave: false,
+      deletedTags: [],
+      persisted: { filters, groupBy: context.groupBy, sortBy: 'name' }
+    },
+    disabled: false,
+    filters,
+    groupBy: context.groupBy,
+    sortBy: 'name',
+    patchFilters: noop,
+    setGroupBy: noop,
+    setSortBy: noop
+  }
+}
+
+function renderMenus(context: WorkspaceViewOptionContext): void {
+  const editor = editorFor(context)
+  act(() =>
+    root.render(
+      <>
+        <WorkspaceOptionsMenuItems menu="display" editor={editor} />
+        <WorkspaceOptionsMenuItems menu="filter" editor={editor} />
+      </>
+    )
+  )
 }
 
 function setState(context: WorkspaceViewOptionContext, catalogHydrated = true): void {
@@ -163,8 +209,11 @@ describe('Workspace options menu renders from the shared option list', () => {
   for (const context of CONTEXTS) {
     it(`shows one control per shown option, in order: ${JSON.stringify(context)}`, () => {
       setState(context)
-      act(() => root.render(<WorkspaceOptionsMenuItems />))
-      const sections = getShownWorkspaceViewSections(context)
+      renderMenus(context)
+      const sections = [
+        ...getShownWorkspaceViewSections(context, 'display'),
+        ...getShownWorkspaceViewSections(context, 'filter')
+      ]
       expect(renderedOptionKeys()).toEqual(
         sections.flatMap(({ options }) => options.map((option) => option.key))
       )
@@ -190,7 +239,7 @@ describe('Workspace options menu renders from the shared option list', () => {
 
   it('keeps the other-client filter while the server catalog is still loading', () => {
     setState(BASE_CONTEXT, false)
-    act(() => root.render(<WorkspaceOptionsMenuItems />))
+    renderMenus(BASE_CONTEXT)
     expect(renderedOptionKeys()).toContain('hideWorkspacesFromOtherDevices')
   })
 })

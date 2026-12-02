@@ -11,6 +11,7 @@ import {
 import { isWorkspaceOwnedBySomeoneElse } from '../../../../shared/workspace-creator-visibility'
 import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
 import type { Worktree } from '../../../../shared/worktree/types'
+import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { isInactiveWorkspace } from '@/lib/worktree-activity-state'
 
 export type DesktopWorkspaceRowFactInputs = {
@@ -24,6 +25,10 @@ export type DesktopWorkspaceRowFactInputs = {
   worktreeIdsWithStructuredChat?: ReadonlySet<string>
   /** Rows in a PTY-rebind grace window; read as unverifiable, never as asleep (#15996). */
   sleepingSweepExemptWorktreeIds?: ReadonlySet<string>
+  /** Archived rows stay out of the list unless Hide › Archived is off. */
+  showArchivedWorkspaces?: boolean
+  /** Host-qualified keys the list is limited to; the Needs you view's members. Null means no limit. */
+  onlyWorktreeKeys?: ReadonlySet<string> | null
 }
 
 /** The desktop's answers to the Workspace options filters, read off its own worktrees and tabs. */
@@ -31,7 +36,11 @@ export function buildDesktopWorkspaceRowFactReader(
   inputs: DesktopWorkspaceRowFactInputs
 ): WorkspaceRowFactReader<Worktree> {
   return {
-    isArchived: (worktree) => worktree.isArchived,
+    isArchived: (worktree) =>
+      (worktree.isArchived && inputs.showArchivedWorkspaces !== true) ||
+      (inputs.onlyWorktreeKeys != null &&
+        !inputs.onlyWorktreeKeys.has(getWorktreeHostIdentity(worktree))),
+    tags: (worktree) => worktree.tags,
     isFolderWorkspace: (worktree) => parseWorkspaceKey(worktree.id)?.type === 'folder',
     repoId: (worktree) => worktree.repoId,
     hostId: (worktree) => {

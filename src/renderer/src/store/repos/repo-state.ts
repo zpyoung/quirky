@@ -28,6 +28,7 @@ import type {
   FolderWorkspacePathStatusRequest
 } from '../../../../shared/folder-workspace-path-status'
 import type { ExecutionHostId } from '../../../../shared/execution-host'
+import type { WorktreeTagMutation } from '../../../../shared/worktree-tags/worktree-tag-types'
 
 export const ERROR_TOAST_DURATION = 60_000
 
@@ -84,9 +85,12 @@ export type FolderWorkspaceUpdates = Partial<
     | 'firstAgentMessageRenameError'
     | 'lastActivityAt'
     | 'diffComments'
+    | 'tags'
+    | 'unreadSource'
   >
 > &
-  WorkspaceAttachmentMutation
+  WorkspaceAttachmentMutation &
+  WorktreeTagMutation
 
 export type NestedRepoScanControls = {
   scanId?: string

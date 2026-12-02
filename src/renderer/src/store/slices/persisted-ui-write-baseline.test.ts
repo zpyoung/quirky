@@ -7,6 +7,7 @@ import {
   type PersistedUIWriteBaseline
 } from './persisted-ui-write-baseline'
 import { WORKSPACE_ACTIVITY_WRITE_BASELINE_SAMPLE } from '../../../../shared/fork-workspace-activity-window/workspace-activity-window'
+import { NO_WORKSPACE_ROW_FILTERS } from '../../../../shared/workspace-view/workspace-row-filters'
 import { WORKSPACE_REVIEW_FILTER_WRITE_BASELINE_SAMPLE } from '../../../../shared/fork-workspace-review-filters/workspace-review-filters'
 
 function makeBaseline(overrides: Partial<PersistedUIWriteBaseline> = {}): PersistedUIWriteBaseline {
@@ -36,6 +37,10 @@ function makeBaseline(overrides: Partial<PersistedUIWriteBaseline> = {}): Persis
     explorerDisplayRootByWorktree: {},
     showDotfilesByWorktree: {},
     filterRepoIds: [],
+    savedWorkspaceViews: [],
+    workspaceTagFilter: [],
+    hiddenBuiltinViews: [],
+    pendingTagCatalogOps: [],
     acknowledgedAgentsByPaneKey: {},
     activityClearedAtByPaneKey: {},
     manuallyUnreadTurnsByPaneKey: {},
@@ -62,6 +67,31 @@ describe('PERSISTED_UI_WRITE_BASELINE_FIELDS', () => {
 })
 
 describe('diffPersistedUIWriteFields', () => {
+  it('compares the saved views and tag ops by value, so a rehydrated copy writes nothing', () => {
+    const view = {
+      id: 'v1',
+      name: 'Release',
+      starred: true,
+      filters: { ...NO_WORKSPACE_ROW_FILTERS, tags: ['release'] },
+      groupBy: 'tag' as const,
+      sortBy: 'smart' as const,
+      createdAt: 1
+    }
+    const baseline = makeBaseline({ savedWorkspaceViews: [view] })
+    expect(
+      diffPersistedUIWriteFields(
+        makeBaseline({ savedWorkspaceViews: [structuredClone(view)] }),
+        baseline
+      )
+    ).toEqual({})
+    expect(
+      diffPersistedUIWriteFields(
+        makeBaseline({ savedWorkspaceViews: [{ ...view, starred: false }] }),
+        baseline
+      )
+    ).toEqual({ savedWorkspaceViews: [{ ...view, starred: false }] })
+  })
+
   it('is empty when values are equal even across fresh array/record identities', () => {
     const a = makeBaseline({
       visibleWorkspaceHostIds: ['local', 'runtime:m4air'],

@@ -6,7 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { formatOptionalPrimaryShortcutLabel } from '@/hooks/useShortcutLabel'
 import { translate } from '@/i18n/i18n'
 import { openWorkspaceCreationComposerWithTourHandoff } from '../contextual-tours/workspace-creation-tour-handoff'
-import SidebarWorkspaceOptionsMenu from './SidebarWorkspaceOptionsMenu'
+import { SidebarDisplayMenu, SidebarFilterMenu } from './SidebarWorkspaceViewMenus'
 
 function AddProjectButton({
   preserveWorkspaceBoardOpen
@@ -91,10 +91,16 @@ export function SidebarHeaderActions({
       {/* Why only options swap: the activity view portals its own options button into this slot
           (SidebarHeader), and keeping Add project means no header button shifts between views. */}
       {agentsViewActive ? null : (
-        <SidebarWorkspaceOptionsMenu
-          preserveWorkspaceBoardOpen
-          onMenuOpenChange={onWorkspaceBoardMenuOpenChange}
-        />
+        <>
+          <SidebarDisplayMenu
+            preserveWorkspaceBoardOpen
+            onMenuOpenChange={onWorkspaceBoardMenuOpenChange}
+          />
+          <SidebarFilterMenu
+            preserveWorkspaceBoardOpen
+            onMenuOpenChange={onWorkspaceBoardMenuOpenChange}
+          />
+        </>
       )}
       <AddProjectButton preserveWorkspaceBoardOpen />
       <NewWorkspaceButton preserveWorkspaceBoardOpen />

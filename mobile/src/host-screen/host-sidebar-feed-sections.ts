@@ -34,8 +34,11 @@ function headerTitle(row: GroupHeaderRow): string {
       return row.label ?? 'All'
     case 'pr-status':
       return row.label ?? PR_GROUP_LABELS[row.icon.prGroup]
+    case 'untagged':
+      return row.label ?? 'Untagged'
     case 'project':
     case 'workspace-status':
+    case 'tag':
       return row.label ?? ''
   }
 }

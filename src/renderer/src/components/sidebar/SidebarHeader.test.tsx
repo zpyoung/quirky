@@ -47,8 +47,9 @@ vi.mock('@/components/dashboard/useAgentBucketCounts', () => ({
   useAgentBucketCounts: () => ({ attention: 0, working: 0, done: 0, idle: 0 })
 }))
 
-vi.mock('./SidebarWorkspaceOptionsMenu', () => ({
-  default: () => <button aria-label="Workspace options" type="button" />
+vi.mock('./SidebarWorkspaceViewMenus', () => ({
+  SidebarDisplayMenu: () => <button aria-label="Display" type="button" />,
+  SidebarFilterMenu: () => <button aria-label="Filter" type="button" />
 }))
 
 vi.mock('./workspace-options-menu-items', () => ({
@@ -278,7 +279,7 @@ describe('SidebarHeader', () => {
 
     expect(container.querySelector('[aria-label="Turn off activity view"]')).toBeTruthy()
     expect(container.querySelector('[aria-label="New workspace"]')).toBeTruthy()
-    expect(container.querySelector('[aria-label="Workspace options"]')).toBeNull()
+    expect(container.querySelector('[aria-label="Display"]')).toBeNull()
     expect(container.querySelector('[aria-label="Add project"]')).toBeTruthy()
   })
 
@@ -305,7 +306,8 @@ describe('SidebarHeader', () => {
     expect(container.querySelector('[aria-label="Add project"]')).toBeTruthy()
     expect(container.querySelector('[aria-label="View activity"]')).toBeTruthy()
     expect(container.querySelector('[aria-label="New workspace"]')).toBeTruthy()
-    expect(container.querySelector('[aria-label="Workspace options"]')).toBeTruthy()
+    expect(container.querySelector('[aria-label="Display"]')).toBeTruthy()
+    expect(container.querySelector('[aria-label="Filter"]')).toBeTruthy()
     expect(container.querySelector('[aria-label="More workspace actions"]')).toBeNull()
 
     await act(async () => {

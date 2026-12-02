@@ -64,6 +64,13 @@ import {
 import { hydrateAgentReadState, sanitizeTaskResumeState } from './ui-slice-hydration-values'
 import { hydrateStatusBarItems } from './ui-slice-hydration-status-bar-items'
 
+import {
+  normalizeHiddenBuiltinViews,
+  normalizePendingTagCatalogOps,
+  normalizeSavedWorkspaceViews,
+  normalizeWorkspaceTagFilter
+} from '../../../../../shared/workspace-view/workspace-view-ui'
+
 const MAX_LEFT_SIDEBAR_WIDTH = 500
 const MAX_RIGHT_SIDEBAR_WIDTH = 4000
 /** Builds hydration actions that reconcile authoritative UI state without discarding pending local edits. */
@@ -139,6 +146,10 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           alwaysShowDefaultBranchWorkspace: ui.alwaysShowDefaultBranchWorkspace !== false,
           ...sanitizeExplorerPreferences(ui),
           // Why: startup hydrates UI before repo catalogs, so defer repo-filter validation to the all-host refresh.
+          savedWorkspaceViews: normalizeSavedWorkspaceViews(ui.savedWorkspaceViews),
+          workspaceTagFilter: normalizeWorkspaceTagFilter(ui.workspaceTagFilter),
+          hiddenBuiltinViews: normalizeHiddenBuiltinViews(ui.hiddenBuiltinViews),
+          pendingTagCatalogOps: normalizePendingTagCatalogOps(ui.pendingTagCatalogOps),
           filterRepoIds:
             validRepoIds.size === 0
               ? persistedFilterRepoIds
