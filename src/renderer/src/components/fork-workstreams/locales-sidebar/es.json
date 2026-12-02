@@ -11,7 +11,17 @@
         "orchestratorRestarting": "reiniciando",
         "orchestratorStopped": "detenido",
         "folderChip": "carpeta",
-        "unknownRepoChip": "desconocido"
+        "unknownRepoChip": "desconocido",
+        "addToWorkstream": "Añadir a un flujo de trabajo",
+        "removeFromWorkstream": "Quitar de {{name}}",
+        "removeFromWorkstreamGeneric": "Quitar del flujo de trabajo",
+        "detachConfirmTitle": "¿Quitar de {{name}}?",
+        "detachConfirmDescription": "El worktree se conserva, pero este flujo de trabajo deja de gestionarlo. Su rama y sus archivos no cambian.",
+        "detachCancel": "Cancelar",
+        "attachFailed": "No se pudo añadir al flujo de trabajo",
+        "detachFailed": "No se pudo quitar del flujo de trabajo",
+        "errorInOtherWorkstream": "Este espacio de trabajo ya pertenece a otro flujo de trabajo.",
+        "errorArchived": "Este flujo de trabajo está archivado."
       }
     }
   }

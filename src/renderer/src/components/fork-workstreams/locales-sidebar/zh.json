@@ -11,7 +11,17 @@
         "orchestratorRestarting": "重启中",
         "orchestratorStopped": "已停止",
         "folderChip": "文件夹",
-        "unknownRepoChip": "未知"
+        "unknownRepoChip": "未知",
+        "addToWorkstream": "添加到工作流",
+        "removeFromWorkstream": "从 {{name}} 中移除",
+        "removeFromWorkstreamGeneric": "从工作流中移除",
+        "detachConfirmTitle": "从 {{name}} 中移除？",
+        "detachConfirmDescription": "工作树会保留，但该工作流不再管理它。其分支和文件保持不变。",
+        "detachCancel": "取消",
+        "attachFailed": "无法添加到工作流",
+        "detachFailed": "无法从工作流中移除",
+        "errorInOtherWorkstream": "此工作区已属于另一个工作流。",
+        "errorArchived": "此工作流已归档。"
       }
     }
   }
