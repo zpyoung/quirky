@@ -9,7 +9,7 @@ import {
 } from '@/components/StateIndicatorTooltip'
 import { getWorktreeStatusLabel, type WorktreeStatus } from '@/lib/worktree-status'
 import { StatusRingGlyph } from './StatusRingGlyph'
-import { STATUS_SHAPES, type StatusShape } from './status-indicator-shapes'
+import { STATUS_GLYPHS, type StatusGlyphKind } from './status-indicator-glyphs'
 
 // Why: re-export WorktreeStatus under the existing `Status` alias so the
 // sidebar component and the canonical lib share one source of truth — the
@@ -42,7 +42,7 @@ const StatusIndicator = React.memo(function StatusIndicator({
 }: StatusIndicatorProps) {
   const label = getWorktreeStatusLabel(status)
   const tooltipLabel = showTooltip && AGENT_STATUS_TOOLTIP_STATUSES.has(status) ? label : null
-  const shape = STATUS_SHAPES[status]
+  const glyph = STATUS_GLYPHS[status]
 
   const indicator = (
     <span
@@ -51,7 +51,7 @@ const StatusIndicator = React.memo(function StatusIndicator({
       className={cn('inline-flex h-3 w-3 shrink-0 items-center justify-center', className)}
       {...rest}
     >
-      {renderShape(shape)}
+      {renderStatusGlyph(glyph)}
     </span>
   )
 
@@ -62,8 +62,8 @@ const StatusIndicator = React.memo(function StatusIndicator({
   )
 })
 
-function renderShape(shape: StatusShape): React.JSX.Element {
-  switch (shape) {
+function renderStatusGlyph(glyph: StatusGlyphKind): React.JSX.Element {
+  switch (glyph) {
     case 'spinning-ring':
       return <AgentWorkingSpinner className="size-2" />
     case 'pulsing-activity':

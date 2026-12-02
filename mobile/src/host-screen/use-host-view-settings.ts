@@ -37,7 +37,7 @@ import {
 import { ALL_WORKSPACE_VIEW_ID } from '../../../src/shared/workspace-view/workspace-view-ui'
 import type { FilterState } from '../worktree/workspace-list-types'
 
-function omitViewShape(patch: MobileViewPatch): MobileViewPatch {
+function omitViewListLayout(patch: MobileViewPatch): MobileViewPatch {
   const { groupBy: _groupBy, sortBy: _sortBy, filters: _filters, ...rest } = patch
   return rest
 }
@@ -146,7 +146,7 @@ export function useHostViewSettings(args: {
       // (STA-5781; supersedes the #8873 whole-payload special case).
       // A view the phone switched to is its own: edits over it never reach the desktop's All.
       const hostPatch: MobileViewPatch =
-        previous.activeViewId === ALL_WORKSPACE_VIEW_ID ? patch : omitViewShape(patch)
+        previous.activeViewId === ALL_WORKSPACE_VIEW_ID ? patch : omitViewListLayout(patch)
       const payload: WorkspaceViewSettings = buildWorkspaceViewSettingsUpdate(
         hostPatch,
         next,
