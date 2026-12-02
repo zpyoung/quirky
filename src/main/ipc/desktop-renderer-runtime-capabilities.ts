@@ -18,6 +18,10 @@ import {
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
   type RuntimeCapability
 } from '../../shared/protocol-version'
+import {
+  AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY,
+  AGENT_SESSION_SKILL_USE_ITEM_CAPABILITY
+} from '../../shared/native-chat-shared-skills'
 import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from '../../shared/agent-session-brainstorm/brainstorm-capability'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../shared/agent-session-create-capabilities'
 import { AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY } from '../../shared/agent-session-optional-model-capability'
@@ -54,6 +58,8 @@ export const DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES: readonly RuntimeCapab
   AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY,
   AGENT_SESSION_BRAINSTORM_CAPABILITY,
   AGENT_SESSION_SWITCH_ITEM_CAPABILITY,
+  AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY,
+  AGENT_SESSION_SKILL_USE_ITEM_CAPABILITY,
   AGENT_SESSION_BACKGROUND_TASK_ROW_STOP_CAPABILITY,
   AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY,
   // Its queued cards show their images, and Edit keeps them.

@@ -528,3 +528,168 @@ describe('SkillsPage', () => {
     expect(container?.textContent).toContain('No skills found')
   })
 })
+
+describe('SkillsPage sharing switch', () => {
+  const PDF_PATH = '/home/dev/.claude/skills/pdf/SKILL.md'
+  const originalUpdateSettings = useAppStore.getState().updateSettings
+
+  function sharingSkills(): SkillDiscoveryResult {
+    return {
+      skills: [
+        skill('release', { providers: ['agent-skills'] }),
+        skill('pdf', {
+          providers: ['claude', 'agent-skills'],
+          skillFilePath: PDF_PATH,
+          directoryPath: '/home/dev/.claude/skills/pdf'
+        })
+      ],
+      sources: [],
+      scannedAt: 1
+    }
+  }
+
+  function setUnshared(paths: string[]): void {
+    setRuntimeOwner(null)
+    const current = useAppStore.getState().settings
+    if (current) {
+      useAppStore.setState({ settings: { ...current, nativeChatUnsharedSkills: paths } })
+    }
+  }
+
+  function shareSwitch(name: string): HTMLElement {
+    const found = skillRow(name).querySelector('[role="switch"]')
+    if (!(found instanceof HTMLElement)) {
+      throw new Error(`Missing share switch: ${name}`)
+    }
+    return found
+  }
+
+  async function renderLocal(unshared: string[] = []): Promise<void> {
+    const discover = vi.fn().mockResolvedValue(sharingSkills())
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: { skills: skillsApi(discover), runtimeEnvironments: { call: vi.fn() } }
+    })
+    setUnshared(unshared)
+    await renderPage()
+    await flushMicrotasks()
+  }
+
+  afterEach(() => {
+    useAppStore.setState({ updateSettings: originalUpdateSettings })
+  })
+
+  it('offers "Share with other engines" on every skill, on by default', async () => {
+    await renderLocal()
+
+    for (const name of ['release', 'pdf']) {
+      expect(shareSwitch(name).getAttribute('aria-checked')).toBe('true')
+      expect(skillRow(name).textContent).toContain('Share with other engines')
+    }
+    expect(container?.querySelector('[data-skill-share-hint]')?.textContent).toBe(
+      'Applies to native chats on their next start.'
+    )
+    expect(container?.querySelector('[data-skill-share-off-hint]')).toBeNull()
+  })
+
+  it('shows an unshared skill off, naming the engines that keep loading it', async () => {
+    await renderLocal([PDF_PATH])
+
+    expect(shareSwitch('pdf').getAttribute('aria-checked')).toBe('false')
+    expect(shareSwitch('release').getAttribute('aria-checked')).toBe('true')
+    expect(container?.querySelector('[data-skill-share-off-hint]')?.textContent).toBe(
+      'Still loads in Claude chats and engines that read this folder. Other engines stop getting it on their next start.'
+    )
+  })
+
+  it('writes the skill file to this computer’s settings when the switch goes off, and removes it when on', async () => {
+    const updateSettings = vi.fn(async (updates: Partial<GlobalSettings>) => {
+      setUnshared(updates.nativeChatUnsharedSkills ?? [])
+    })
+    useAppStore.setState({ updateSettings })
+    await renderLocal()
+
+    await act(async () => fireEvent.click(shareSwitch('pdf')))
+    expect(updateSettings).toHaveBeenLastCalledWith({ nativeChatUnsharedSkills: [PDF_PATH] })
+    expect(shareSwitch('pdf').getAttribute('aria-checked')).toBe('false')
+
+    await act(async () => fireEvent.click(shareSwitch('pdf')))
+    expect(updateSettings).toHaveBeenLastCalledWith({ nativeChatUnsharedSkills: [] })
+  })
+
+  it('keeps the row closed when the switch is clicked', async () => {
+    useAppStore.setState({ updateSettings: vi.fn() })
+    await renderLocal()
+
+    await act(async () => fireEvent.click(shareSwitch('release')))
+
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  it('reads and writes a connected runtime’s own switches', async () => {
+    const calls: { method: string; params?: Record<string, unknown> }[] = []
+    const call = vi.fn(async (args: { method: string; params?: Record<string, unknown> }) => {
+      calls.push(args)
+      if (args.method === 'settings.get') {
+        return {
+          id: 'get',
+          ok: true,
+          result: { settings: { nativeChatUnsharedSkills: [PDF_PATH] } }
+        }
+      }
+      if (args.method === 'settings.update') {
+        return { id: 'put', ok: true, result: { settings: args.params ?? {} } }
+      }
+      return (
+        createCompatibleRuntimeStatusResponseIfNeeded(args) ?? {
+          id: 'skills',
+          ok: true,
+          result: sharingSkills()
+        }
+      )
+    })
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: { skills: skillsApi(vi.fn()), runtimeEnvironments: { call } }
+    })
+    setRuntimeOwner('env-1')
+
+    await renderPage()
+    await flushMicrotasks()
+    expect(shareSwitch('pdf').getAttribute('aria-checked')).toBe('false')
+
+    await act(async () => fireEvent.click(shareSwitch('release')))
+    await flushMicrotasks()
+
+    expect(calls.find((entry) => entry.method === 'settings.update')?.params).toEqual({
+      nativeChatUnsharedSkills: [PDF_PATH, '/home/dev/.agents/skills/release/SKILL.md']
+    })
+  })
+
+  it('shows no switch while a connected runtime’s list is unknown', async () => {
+    const call = vi.fn(async (args: { method: string }) => {
+      if (args.method === 'settings.get') {
+        throw new Error('unreachable')
+      }
+      return (
+        createCompatibleRuntimeStatusResponseIfNeeded(args) ?? {
+          id: 'skills',
+          ok: true,
+          result: sharingSkills()
+        }
+      )
+    })
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: { skills: skillsApi(vi.fn()), runtimeEnvironments: { call } }
+    })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    setRuntimeOwner('env-1')
+
+    await renderPage()
+    await flushMicrotasks()
+
+    expect(renderedSkillNames()).toEqual(['release', 'pdf'])
+    expect(container?.querySelector('[role="switch"]')).toBeNull()
+  })
+})

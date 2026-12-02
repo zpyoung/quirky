@@ -38,6 +38,7 @@ import { QueuedList } from './QueuedList'
 import { ModeChip } from './ModeChip'
 import { ModelChip } from './ModelChip'
 import { usePickerNotices } from './picker-notice'
+import { skillMenuNotes } from './skill-menu-notes'
 import {
   fileSuggestions,
   slashSuggestions,
@@ -320,6 +321,10 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
         slashSuggestions(slashCommands, trigger.query, localCommands))
   const switchListOpen =
     listOpen && trigger.kind === '/' && switchArgumentQuery(trigger.query) !== null
+  const menuNotes =
+    listOpen && trigger.kind === '/' && !switchListOpen
+      ? skillMenuNotes(slashCommands, items)
+      : null
   useEffect(() => {
     if (switchListOpen) {
       for (const row of harness?.harnesses ?? []) {
@@ -346,6 +351,10 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     }
     if (item.source === 'agent') {
       editor.current?.insertPill({ kind: 'command', name: item.name })
+      return
+    }
+    if (item.source === 'skill') {
+      editor.current?.insertPill({ kind: 'skill', name: item.name, path: item.path })
       return
     }
     if (item.source === 'host' && item.command.insertText !== undefined) {
@@ -439,6 +448,8 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
             {...(trigger?.kind === '@' && search.unavailable
               ? { unavailable: 'File search unavailable' }
               : {})}
+            notes={menuNotes}
+            engine={agentLabel}
             onPick={choose}
           />
         ) : chat && queue ? (

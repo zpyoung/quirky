@@ -14,3 +14,37 @@ describe('file pill serialisation', () => {
     expect(pillText({ kind: 'file', path: 'src/a.ts' })).toBe('@src/a.ts ')
   })
 })
+
+describe('skill pills', () => {
+  const catalog = new Map([['quirk:brainstorming', '/skills/brainstorming/SKILL.md']])
+
+  it('serialises as the slash name, like a command', () => {
+    expect(pillText({ kind: 'skill', name: 'pdf', path: '/skills/pdf/SKILL.md' })).toBe('/pdf ')
+  })
+
+  it('restores a slash name the catalog lists as a skill pill carrying its path', () => {
+    expect(parsePills('/quirk:brainstorming add CSV export', catalog)).toEqual([
+      {
+        from: 0,
+        to: '/quirk:brainstorming '.length,
+        pill: {
+          kind: 'skill',
+          name: 'quirk:brainstorming',
+          path: '/skills/brainstorming/SKILL.md'
+        }
+      }
+    ])
+  })
+
+  it('keeps a slash name the catalog does not list as a command pill', () => {
+    expect(parsePills('/compact now', catalog).map((p) => p.pill)).toEqual([
+      { kind: 'command', name: 'compact' }
+    ])
+  })
+
+  it('reads every slash name as a command pill without a catalog', () => {
+    expect(parsePills('/quirk:brainstorming idea').map((p) => p.pill)).toEqual([
+      { kind: 'command', name: 'quirk:brainstorming' }
+    ])
+  })
+})

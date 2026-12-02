@@ -1,7 +1,9 @@
 import { File } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
+import type { SharedSkillSource } from '../../../../../shared/native-chat-shared-skills'
 import {
+  isCatalogSkill,
   localCommands,
   switchArgumentQuery,
   type ComposerCommand,
@@ -9,6 +11,9 @@ import {
 } from './composer-commands'
 import type { ComposerHarnessRow, ComposerHarnessSwitch } from './composer-types'
 import { harnessRowSummary } from './harness-row-summary'
+import type { SkillMenuNotes } from './skill-menu-notes'
+import { SkillClashNote, SkillPendingNote, SkillPickToUseNote } from './SkillMenuNotes'
+import { SkillRowMarkers } from './SkillRowMarkers'
 
 /** One pickable row of the list; `source` says what picking it does. */
 export type Suggestion =
@@ -57,6 +62,19 @@ export type Suggestion =
       source: 'switch'
       agent: string
     }
+  | {
+      id: string
+      group: string
+      label: string
+      detail?: string
+      tag?: string
+      source: 'skill'
+      name: string
+      path: string
+      skillSource: SharedSkillSource
+      clash?: { paths: string[] }
+      pickToUse?: true
+    }
 
 const AGENT_GROUPS: readonly { kind: 'command' | 'skill'; group: string }[] = [
   { kind: 'command', group: 'Commands' },
@@ -66,7 +84,8 @@ const AGENT_GROUPS: readonly { kind: 'command' | 'skill'; group: string }[] = [
 /**
  * The `/` rows matching `query`: the composer's own commands (only those in `available`), then the
  * host's, then the agent's grouped by kind. An agent entry sharing a name with a local command is
- * hidden, because picking that name acts in the composer.
+ * hidden, because picking that name acts in the composer. A catalog skill becomes a `skill` row
+ * that picks as a pill naming its file; one that only arrives at the next start has no row.
  */
 export function slashSuggestions(
   commands: readonly ComposerCommand[],
@@ -103,18 +122,35 @@ export function slashSuggestions(
     }))
   const agent = AGENT_GROUPS.flatMap(({ kind, group }) =>
     offered
-      .filter((command) => command.kind === kind)
-      .map((command): Suggestion => ({
-        id: `${kind}:${command.name}`,
-        group,
-        label: command.argumentHint
+      .filter((command) => command.kind === kind && command.pending !== 'added')
+      .map((command): Suggestion => {
+        const label = command.argumentHint
           ? `/${command.name} ${command.argumentHint}`
-          : `/${command.name}`,
-        detail: command.description,
-        tag: 'sent',
-        source: 'agent',
-        name: command.name
-      }))
+          : `/${command.name}`
+        if (isCatalogSkill(command)) {
+          return {
+            id: `skill:${command.path}`,
+            group,
+            label,
+            detail: command.description,
+            source: 'skill',
+            name: command.name,
+            path: command.path,
+            skillSource: command.source,
+            ...(command.clash ? { clash: command.clash } : {}),
+            ...(command.pickToUse ? { pickToUse: true as const } : {})
+          }
+        }
+        return {
+          id: `${kind}:${command.name}`,
+          group,
+          label,
+          detail: command.description,
+          tag: 'sent',
+          source: 'agent',
+          name: command.name
+        }
+      })
   )
   return [...local, ...host, ...agent]
 }
@@ -174,7 +210,8 @@ export function fileSuggestions(paths: readonly string[]): Suggestion[] {
 /**
  * The suggestion list attached above the composer card. `empty` is the line shown when nothing
  * matches and `unavailable` replaces the list when the source cannot answer; `active` is the
- * highlighted row.
+ * highlighted row. `notes` are the skill notes shown with the skill rows, and `engine` names the
+ * engine the pick-to-use note speaks about.
  */
 export function SuggestionList({
   items,
@@ -182,6 +219,8 @@ export function SuggestionList({
   label,
   empty,
   unavailable,
+  notes,
+  engine = 'The agent',
   onPick
 }: {
   items: readonly Suggestion[]
@@ -189,6 +228,8 @@ export function SuggestionList({
   label: string
   empty: string
   unavailable?: string
+  notes?: SkillMenuNotes | null
+  engine?: string
   onPick: (item: Suggestion) => void
 }): React.JSX.Element {
   const frame =
@@ -220,42 +261,56 @@ export function SuggestionList({
     []
   )
   return (
-    <div className={frame} role="listbox" aria-label={label}>
-      {groups.map(({ group, rows }) => (
-        <div key={group} role="group" aria-label={group}>
-          <p className="px-2 pt-1 pb-0.5 text-xs font-medium text-muted-foreground">{group}</p>
-          {rows.map(({ item, index }) => (
-            <div
-              key={item.id}
-              role="option"
-              aria-selected={index === active}
-              className={cn(
-                'flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-sm',
-                index === active && 'bg-accent text-accent-foreground'
-              )}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => onPick(item)}
-            >
-              {item.source === 'file' ? (
-                <File className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-              ) : null}
-              <span className="shrink-0 truncate">{item.label}</span>
-              {item.source !== 'file' && item.detail ? (
-                <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-                  {item.detail}
-                </span>
-              ) : (
-                <span className="flex-1" />
-              )}
-              {item.tag ? (
-                <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">
-                  {item.tag}
-                </span>
-              ) : null}
-            </div>
-          ))}
-        </div>
-      ))}
+    <div className={frame}>
+      {notes?.pickToUse ? <SkillPickToUseNote engine={engine} /> : null}
+      <div role="listbox" aria-label={label}>
+        {groups.map(({ group, rows }) => (
+          <div key={group} role="group" aria-label={group}>
+            <p className="px-2 pt-1 pb-0.5 text-xs font-medium text-muted-foreground">{group}</p>
+            {rows.map(({ item, index }) => (
+              <div
+                key={item.id}
+                role="option"
+                aria-selected={index === active}
+                className={cn(
+                  'flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-sm',
+                  index === active && 'bg-accent text-accent-foreground'
+                )}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => onPick(item)}
+              >
+                {item.source === 'file' ? (
+                  <File className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                ) : null}
+                <span className="shrink-0 truncate">{item.label}</span>
+                {item.source !== 'file' && item.detail ? (
+                  <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                    {item.detail}
+                  </span>
+                ) : (
+                  <span className="flex-1" />
+                )}
+                {item.tag ? (
+                  <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">
+                    {item.tag}
+                  </span>
+                ) : null}
+                {item.source === 'skill' ? (
+                  <SkillRowMarkers
+                    source={item.skillSource}
+                    clash={item.clash}
+                    pickToUse={item.pickToUse === true}
+                  />
+                ) : null}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+      {notes?.clash ? <SkillClashNote /> : null}
+      {notes && (notes.pendingAdded.length > 0 || notes.pendingRemoved.length > 0) ? (
+        <SkillPendingNote added={notes.pendingAdded} removed={notes.pendingRemoved} />
+      ) : null}
     </div>
   )
 }

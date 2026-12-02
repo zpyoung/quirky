@@ -14,7 +14,8 @@ const basename = (path: string) => path.slice(path.lastIndexOf('/') + 1) || path
 const needsQuotes = (path: string) => /\s/.test(path) || path.startsWith('"')
 
 /**
- * The plain text a pill serialises to: `@<path> `, `/<name> ` or `@view:<id>/v<n>/<element> `. A path
+ * The plain text a pill serialises to: `@<path> `, `/<name> ` (a command or a skill) or
+ * `@view:<id>/v<n>/<element> `. A path
  * with whitespace, or one starting with a quote, is written `@"<path>" ` with `\` and `"` escaped.
  */
 export const pillText = (pill: Pill): string =>
@@ -22,7 +23,7 @@ export const pillText = (pill: Pill): string =>
     ? needsQuotes(pill.path)
       ? `@"${pill.path.replace(/[\\"]/g, '\\$&')}" `
       : `@${pill.path} `
-    : pill.kind === 'command'
+    : pill.kind === 'command' || pill.kind === 'skill'
       ? `/${pill.name} `
       : `${visualRefText(pill)} `
 
@@ -56,6 +57,9 @@ class PillWidget extends WidgetType {
       el.append(icon, document.createTextNode(basename(this.pill.path)))
     } else if (this.pill.kind === 'command') {
       el.textContent = `/${this.pill.name}`
+    } else if (this.pill.kind === 'skill') {
+      el.title = this.pill.path
+      el.textContent = `/${this.pill.name}`
     } else {
       const ref = this.pill
       el.title = visualRefText(ref)
@@ -87,16 +91,30 @@ const PILL = new RegExp(
 
 /**
  * Pills found in plain text at the start or after whitespace: `/<name> `, `@view:<id>/v<n>/<element> ` and
- * `@<path> `. A command name never holds a `/`.
+ * `@<path> `. A command name never holds a `/`. A `/<name>` that `skills` (name to SKILL.md path)
+ * lists is a skill pill, carrying that path.
  */
-export function parsePills(text: string): { from: number; to: number; pill: Pill }[] {
+export function parsePills(
+  text: string,
+  skills?: ReadonlyMap<string, string>
+): { from: number; to: number; pill: Pill }[] {
   return [...text.matchAll(PILL)].flatMap((match): { from: number; to: number; pill: Pill }[] => {
     const from = match.index
     const to = from + match[0].length
     const [, command, viewId, version, element, quoted, bare] = match
     const path = quoted === undefined ? bare : quoted.replace(/\\(.)/g, '$1')
     if (command !== undefined) {
-      return [{ from, to, pill: { kind: 'command' as const, name: command } }]
+      const skillPath = skills?.get(command)
+      return [
+        {
+          from,
+          to,
+          pill:
+            skillPath === undefined
+              ? { kind: 'command' as const, name: command }
+              : { kind: 'skill' as const, name: command, path: skillPath }
+        }
+      ]
     }
     if (viewId !== undefined && version !== undefined && element !== undefined) {
       return [
