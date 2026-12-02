@@ -1,1 +1,36 @@
-{}
+{
+  "components": {
+    "fork-workstreams": {
+      "panel": {
+        "title": "工作流",
+        "todos": "待办",
+        "todosCount": "{{done}} / {{total}}",
+        "todosProgress": "待办进度",
+        "todoStateDone": "已完成",
+        "todoStateWaiting": "等待你的回复",
+        "todoStateInProgress": "进行中",
+        "todoStateOpen": "未开始",
+        "todoSaveFailed": "无法保存待办",
+        "addTodo": "为编排器添加待办…",
+        "addTodoLabel": "新待办",
+        "addTodoPlaceholder": "为编排器添加待办…",
+        "workers": "工作进程 {{live}} / {{cap}}",
+        "workersUsage": "工作进程用量",
+        "phaseNeedsYou": "需要你处理",
+        "phaseWorking": "工作中",
+        "phaseDone": "已完成",
+        "phaseIdle": "空闲",
+        "orchestratorStopped": "已停止",
+        "orchestratorStarting": "启动中",
+        "orchestratorRestarting": "重启中",
+        "hostLocal": "本地",
+        "sessions": "会话",
+        "orchestrator": "编排器",
+        "context": "上下文",
+        "openFolder": "打开文件夹",
+        "notInWorkstream": "此工作区不属于任何工作流。",
+        "close": "关闭工作流…"
+      }
+    }
+  }
+}

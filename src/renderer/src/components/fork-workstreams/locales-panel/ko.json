@@ -1,1 +1,36 @@
-{}
+{
+  "components": {
+    "fork-workstreams": {
+      "panel": {
+        "title": "워크스트림",
+        "todos": "할 일",
+        "todosCount": "{{done}}/{{total}}",
+        "todosProgress": "할 일 진행률",
+        "todoStateDone": "완료",
+        "todoStateWaiting": "내 답변 대기 중",
+        "todoStateInProgress": "진행 중",
+        "todoStateOpen": "시작 전",
+        "todoSaveFailed": "할 일을 저장할 수 없습니다",
+        "addTodo": "오케스트레이터에게 할 일 추가…",
+        "addTodoLabel": "새 할 일",
+        "addTodoPlaceholder": "오케스트레이터에게 할 일 추가…",
+        "workers": "워커 {{live}}/{{cap}}",
+        "workersUsage": "워커 사용량",
+        "phaseNeedsYou": "확인 필요",
+        "phaseWorking": "작업 중",
+        "phaseDone": "완료",
+        "phaseIdle": "대기 중",
+        "orchestratorStopped": "중지됨",
+        "orchestratorStarting": "시작 중",
+        "orchestratorRestarting": "다시 시작 중",
+        "hostLocal": "로컬",
+        "sessions": "세션",
+        "orchestrator": "오케스트레이터",
+        "context": "컨텍스트",
+        "openFolder": "폴더 열기",
+        "notInWorkstream": "이 작업 공간은 워크스트림에 속해 있지 않습니다.",
+        "close": "워크스트림 닫기…"
+      }
+    }
+  }
+}
