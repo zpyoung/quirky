@@ -2,11 +2,14 @@ import React from 'react'
 import { X } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import { activeWorkspaceRowFilterKeys } from '../../../../../shared/workspace-view/workspace-row-filters'
+import {
+  activeWorkspaceRowFilterKeys,
+  type WorkspaceRowFilters
+} from '../../../../../shared/workspace-view/workspace-row-filters'
 import { normalizeTagName } from '../../../../../shared/worktree-tags/worktree-tag-types'
 import { useMergedTagCatalog } from '../worktree-tags/tag-catalog-store'
 import {
-  clearWindowViewFilters,
+  clearOneWindowViewFilter as clearOneFilter,
   revertWindowView,
   saveWindowViewChanges,
   setWindowViewDraft
@@ -44,6 +47,35 @@ function FilterLineAction({
   )
 }
 
+export function nonTagFilterLabel(key: keyof WorkspaceRowFilters): string {
+  const section = 'auto.components.sidebar.SidebarWorkspaceFilterSection'
+  switch (key) {
+    case 'hideSleepingWorkspaces':
+      return translate(`${section}.ed1611b65b`, 'Hide sleeping')
+    case 'alwaysShowDefaultBranchWorkspace':
+      return translate(
+        'auto.components.sidebar.WorkspaceFilterLine.defaultBranchNotKept',
+        'Default branch not kept'
+      )
+    case 'hideDefaultBranchWorkspace':
+      return translate(`${section}.c3fa13dc2e`, 'Hide default branch')
+    case 'hideAutomationGeneratedWorkspaces':
+      return translate(`${section}.automationCreated`, 'Hide automation-created')
+    case 'hideCliCreatedWorkspaces':
+      return translate(`${section}.cliCreated`, 'Hide CLI-created')
+    case 'hideDetachedHeadWorkspaces':
+      return translate(`${section}.detachedHead`, 'Hide detached HEAD')
+    case 'hideWorkspacesFromOtherDevices':
+      return translate(`${section}.otherClients`, 'Hide other-client workspaces')
+    case 'filterRepoIds':
+      return translate('auto.components.sidebar.WorkspaceFilterLine.projects', 'Selected projects')
+    case 'visibleHostIds':
+      return translate('auto.components.sidebar.WorkspaceFilterLine.hosts', 'Selected hosts')
+    case 'tags':
+      return translate('auto.components.sidebar.WorkspaceFilterLine.tags', 'Tags')
+  }
+}
+
 function removeTagFilter(view: WindowWorkspaceView, tagKey: string): void {
   const tags = view.filters.tags.filter((tag) => normalizeTagName(tag) !== tagKey)
   if (view.kind === 'saved') {
@@ -78,7 +110,7 @@ export function WorkspaceFilterLine({
   }
   const tagNameByKey = new Map(catalog.map((tag) => [tag.key, tag.name]))
   const filterKeys = activeWorkspaceRowFilterKeys(view.filters)
-  const otherFilterCount = filterKeys.filter((key) => key !== 'tags').length
+  const otherFilterKeys = filterKeys.filter((key) => key !== 'tags')
   const hasFilters = filterKeys.length > 0
   const lines: React.ReactNode[] = []
 
@@ -111,27 +143,27 @@ export function WorkspaceFilterLine({
             </button>
           )
         })}
-        {otherFilterCount > 0 ? (
-          <button
-            type="button"
-            data-filter-chip="other"
-            onClick={() => clearWindowViewFilters(view)}
-            className="inline-flex items-center gap-0.5 rounded-[4px] border border-border bg-muted px-1 text-[11px] text-foreground hover:bg-accent"
-          >
-            {otherFilterCount === 1
-              ? translate(
-                  'auto.components.sidebar.WorkspaceFilterLine.otherFilters_one',
-                  '{{count}} other filter',
-                  { count: otherFilterCount }
-                )
-              : translate(
-                  'auto.components.sidebar.WorkspaceFilterLine.otherFilters_other',
-                  '{{count}} other filters',
-                  { count: otherFilterCount }
-                )}
-            <X className="size-3" aria-hidden />
-          </button>
-        ) : null}
+        {otherFilterKeys.map((key) => {
+          const label = nonTagFilterLabel(key)
+          return (
+            <button
+              key={key}
+              type="button"
+              data-filter-chip="other"
+              data-filter-key={key}
+              aria-label={translate(
+                'auto.components.sidebar.WorkspaceFilterLine.removeFilter',
+                'Remove filter {{name}}',
+                { name: label }
+              )}
+              onClick={() => clearOneFilter(view, key)}
+              className="inline-flex items-center gap-0.5 rounded-[4px] border border-border bg-muted px-1 text-[11px] text-foreground hover:bg-accent"
+            >
+              {label}
+              <X className="size-3" aria-hidden />
+            </button>
+          )
+        })}
         {counts.hiddenByFilters > 0 ? (
           <span>
             {translate('auto.components.sidebar.WorkspaceFilterLine.hidden', '· {{count}} hidden', {

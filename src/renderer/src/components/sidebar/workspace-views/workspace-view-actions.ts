@@ -6,7 +6,10 @@ import {
   SAVED_VIEW_NAME_MAX,
   type SavedWorkspaceView
 } from '../../../../../shared/workspace-view/workspace-view-ui'
-import { NO_WORKSPACE_ROW_FILTERS } from '../../../../../shared/workspace-view/workspace-row-filters'
+import {
+  NO_WORKSPACE_ROW_FILTERS,
+  type WorkspaceRowFilters
+} from '../../../../../shared/workspace-view/workspace-row-filters'
 import type { WorkspaceViewDraft } from '../../../../../shared/workspace-view/effective-workspace-view'
 import {
   applySidebarFilterPatch,
@@ -38,6 +41,26 @@ export function clearWindowViewFilters(
   }
   windowStore().setDraft(view.viewId, {
     filters: NO_WORKSPACE_ROW_FILTERS,
+    groupBy: view.groupBy,
+    sortBy: view.sortBy
+  })
+}
+
+/** Resets one filter on the window's showing view, leaving the others. */
+export function clearOneWindowViewFilter(
+  view: Pick<WindowWorkspaceView, 'kind' | 'viewId' | 'filters' | 'groupBy' | 'sortBy'>,
+  key: keyof WorkspaceRowFilters
+): void {
+  if (view.kind === 'needs-you') {
+    return
+  }
+  const reset = { [key]: NO_WORKSPACE_ROW_FILTERS[key] }
+  if (view.kind === 'all') {
+    applySidebarFilterPatch(useAppStore.getState(), reset)
+    return
+  }
+  windowStore().setDraft(view.viewId, {
+    filters: { ...view.filters, ...reset },
     groupBy: view.groupBy,
     sortBy: view.sortBy
   })
