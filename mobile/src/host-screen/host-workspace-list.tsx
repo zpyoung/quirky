@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import {
   ActivityIndicator,
   Platform,
@@ -22,7 +22,19 @@ import {
   HostWorkspaceListReopen,
   HostWorkspaceListStates
 } from '../worktree/host-workspace-list-states'
-import { getWorktreeStatus } from '../worktree/workspace-list-sections'
+import {
+  divertWorkstreamMembers,
+  getWorktreeStatus,
+  workspaceKeyOfRow
+} from '../worktree/workspace-list-sections'
+import { resolveWorktreeHostId } from '../worktree/worktree-host-context-labels'
+import { useActiveWorktreeScroll } from '../hooks/use-active-worktree-scroll'
+import { WorkstreamListSection } from '../fork-workstreams/WorkstreamListSection'
+import {
+  useWorkstreams,
+  workstreamSessionHref,
+  type WorkstreamEntry
+} from '../fork-workstreams/use-workstreams'
 import { repoColor } from '../worktree/repo-color'
 import { getWorktreeCardDetails } from '../../../src/shared/worktree/card-properties'
 import { hostScreenStyles as styles } from './host-screen-styles'
@@ -33,13 +45,14 @@ import type { HostScreenController } from './use-host-screen-controller'
 export function HostWorkspaceList({ controller }: { controller: HostScreenController }) {
   const {
     actions,
-    activeWorktreeScroll,
     catalog,
     connState,
     contentMaxWidth,
+    client,
     displayWorktrees,
     embedded,
     forceReconnectHost,
+    hostCapabilities,
     hostId,
     insets,
     isReadOnly,
@@ -54,7 +67,57 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
     settings,
     state
   } = controller
-  const { rawSections, sections, repoById } = sectionsResult
+  const { repoById } = sectionsResult
+  const workstreams = useWorkstreams({ client, connState, hostCapabilities })
+  const workstreamClaims = useMemo(
+    () =>
+      workstreams.map(({ summary, members }) => ({
+        id: summary.id,
+        archivedAt: summary.archivedAt,
+        home: summary.home,
+        members: [...members]
+      })),
+    [workstreams]
+  )
+  const rawSections = useMemo(
+    () =>
+      divertWorkstreamMembers(
+        sectionsResult.rawSections,
+        workstreamClaims,
+        state.repoHostIdByRepoId
+      ),
+    [sectionsResult.rawSections, workstreamClaims, state.repoHostIdByRepoId]
+  )
+  const sections = useMemo(
+    () =>
+      divertWorkstreamMembers(sectionsResult.sections, workstreamClaims, state.repoHostIdByRepoId),
+    [sectionsResult.sections, workstreamClaims, state.repoHostIdByRepoId]
+  )
+  // The controller's scroll hook indexes the undiverted sections, so this list needs its own.
+  const activeWorktreeScroll = useActiveWorktreeScroll(sections)
+  const openWorkstream = useCallback(
+    ({ summary }: WorkstreamEntry) => {
+      const { home } = summary
+      const homeRow = displayWorktrees.find(
+        (row) =>
+          workspaceKeyOfRow(row.worktreeId) === home.workspaceKey &&
+          resolveWorktreeHostId(row, state.repoHostIdByRepoId) === home.hostId
+      )
+      if (homeRow) {
+        actions.openWorktreeSession(homeRow)
+        return
+      }
+      actions.navigateFromHostList(
+        workstreamSessionHref({
+          hostId: hostId ?? '',
+          workspaceKey: home.workspaceKey,
+          executionHostId: home.hostId,
+          name: summary.name
+        })
+      )
+    },
+    [actions, displayWorktrees, hostId, state.repoHostIdByRepoId]
+  )
   const { pending } = settings.pendingViewChanges
   // A collapse the desktop has not answered spins on its header.
   const pendingCollapseKeys = useMemo(
@@ -132,17 +195,20 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
           }
           // A feed-built list counts its sections, so collapsed ones and a failing worktree.ps never blank it.
           displayCount={controller.feed ? sections.length : displayWorktrees.length}
-          sectionCount={sections.length}
+          sectionCount={sections.length + (workstreams.length > 0 ? 1 : 0)}
           catalogError={state.catalogError}
           search={state.search}
           activeFilterCount={controller.activeFilterCount}
         />
       )}
 
-      {sections.length > 0 && controller.feed?.kind !== 'reopen' && (
+      {(sections.length > 0 || workstreams.length > 0) && controller.feed?.kind !== 'reopen' && (
         <SectionList
           ref={activeWorktreeScroll.sectionListRef}
           sections={sections}
+          ListHeaderComponent={
+            <WorkstreamListSection entries={workstreams} onOpen={openWorkstream} />
+          }
           keyExtractor={(w) => w.sectionListKey ?? getWorktreeRowIdentity(w)}
           stickySectionHeadersEnabled={false}
           // Why: keep the search IME up while tapping clear.
