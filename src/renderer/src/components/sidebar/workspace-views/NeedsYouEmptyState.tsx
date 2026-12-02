@@ -4,6 +4,14 @@ import { translate } from '@/i18n/i18n'
 import { ALL_WORKSPACE_VIEW_ID } from '../../../../../shared/workspace-view/workspace-view-ui'
 import { switchWorkspaceView } from './workspace-view-actions'
 
+/** Folder workspaces are Needs-you members too, so both counts must be zero. */
+export function isNeedsYouViewEmpty(
+  visibleWorktreeCount: number,
+  visibleFolderCount: number
+): boolean {
+  return visibleWorktreeCount === 0 && visibleFolderCount === 0
+}
+
 /** The Needs you view with nothing in it: a plain note and the way back to every worktree. */
 export function NeedsYouEmptyState(): React.JSX.Element {
   return (
