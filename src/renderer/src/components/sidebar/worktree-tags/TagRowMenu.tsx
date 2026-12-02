@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { KEEP_LIST_SELECTION_ATTRIBUTE } from '@/hooks/use-list-multi-selection'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { translate } from '@/i18n/i18n'
 import type { WorktreeTagColor } from '../../../../../shared/worktree-tags/worktree-tag-types'
@@ -41,7 +42,7 @@ export function TagRowMenu({
           </Button>
         </PopoverTrigger>
       </span>
-      <PopoverContent align="end" side="bottom" className="w-52">
+      <PopoverContent align="end" side="bottom" className="w-52" {...KEEP_LIST_SELECTION_ATTRIBUTE}>
         <div className="flex flex-col gap-1.5">
           <button
             type="button"

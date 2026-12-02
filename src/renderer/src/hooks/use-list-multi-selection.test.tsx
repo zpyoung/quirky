@@ -147,6 +147,23 @@ describe('useListMultiSelection', () => {
     expect(selection.selectedItems).toEqual([])
   })
 
+  it('keeps the selection for a pointerdown inside a marked bulk surface outside the scope', () => {
+    setPlatform(false)
+    render([a, b])
+    act(() => selection.updateSelectionForGesture(gesture({ ctrlKey: true }), a))
+    const portaled = document.createElement('div')
+    portaled.setAttribute('data-keep-list-selection', '')
+    const control = document.createElement('button')
+    portaled.append(control)
+    document.body.append(portaled)
+
+    act(() => {
+      control.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    })
+    portaled.remove()
+    expect(selection.selectedItems).toEqual([a])
+  })
+
   it('keeps array identities across rebuilds with the same order', () => {
     setPlatform(false)
     render([a, b])

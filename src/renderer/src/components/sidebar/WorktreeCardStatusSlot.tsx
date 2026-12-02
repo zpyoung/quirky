@@ -125,7 +125,7 @@ export function WorktreeCardStatusSlot({
   // never collapses into branch/PR, even when retained done rows keep its
   // status at 'done'. Attention states keep their own glyphs by construction.
   const canShowSleepingStatus =
-    newCardStyle && showStatus && isSleeping && QUIET_REVIEW_REPLACEABLE_STATUSES.has(status)
+    showStatus && isSleeping && QUIET_REVIEW_REPLACEABLE_STATUSES.has(status)
   const canShowReviewStatus =
     newCardStyle &&
     showStatus &&
@@ -264,6 +264,11 @@ export function WorktreeCardStatusSlot({
               )
             ) : isUnread && !statusOutranksUnread ? (
               <FilledBellIcon className="size-[13px] text-agent-question drop-shadow-sm" />
+            ) : showStatus && canShowSleepingStatus ? (
+              <>
+                {loopGlyph ?? heimdallGlyph ?? sleepingStatusIcon}
+                <Bell className="absolute size-3 text-muted-foreground/40 opacity-0 transition-opacity group-hover/unread:opacity-100 group-focus-within/unread:opacity-100" />
+              </>
             ) : showStatus ? (
               <>
                 {withLoopGlyph(loopGlyph, withHeimdallGlyph(heimdallGlyph, status))}
@@ -278,7 +283,9 @@ export function WorktreeCardStatusSlot({
           <span>{tooltip}</span>
         </TooltipContent>
       </Tooltip>
-      {showStatus && <span className="sr-only">{statusLabel}</span>}
+      {showStatus && (
+        <span className="sr-only">{canShowSleepingStatus ? passiveStatusLabel : statusLabel}</span>
+      )}
     </>
   )
 }
