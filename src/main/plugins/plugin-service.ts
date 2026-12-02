@@ -11,6 +11,7 @@ import type { PluginPanelActionOutcome } from '../../shared/plugins/plugin-panel
 import { createPluginExtensionRegistry } from '../../shared/plugins/plugin-extension-registry'
 import {
   discoverPlugins,
+  isInvalidDiscoveredPlugin,
   getPluginsDataDir,
   getUserPluginsDir,
   type DiscoveredPlugin,
@@ -21,11 +22,18 @@ import { PluginAuditLog } from './plugin-audit-log'
 import { executePluginHostCallRequest } from './plugin-host-call-adapter'
 import { PluginContentVerifier } from './plugin-content-integrity'
 import { bindPluginHostServices, type PluginRuntimeDelegate } from './plugin-host-service-bindings'
-import { PluginHostServiceError, type PluginHostServices } from './plugin-host-method-bindings'
+import {
+  PluginHostServiceError,
+  type PluginHostServices,
+  type PluginServiceFetchInit
+} from './plugin-host-method-bindings'
 import { PluginPanelPushHub, PLUGIN_PANEL_PUSH_MAX_BYTES } from './plugin-panel-push-hub'
 import { structuredCloneMessageBytes } from '../../shared/plugins/plugin-panel-message-budget'
 import { PluginPanelController } from './plugin-panel-controller'
 import { PluginWorkerController } from './plugin-worker-controller'
+import { PluginServiceController } from './plugin-service-controller'
+import type { PluginListServiceEntry } from './plugin-list-projection'
+import { resolveLoginShellEnvironment } from '../startup/login-shell-environment'
 import { PluginServiceHousekeeping } from './plugin-service-housekeeping'
 import { collectApprovedWorkerSpecs } from './plugin-worker-reconciliation'
 import type { PluginRunState } from './plugin-supervisor'
@@ -42,12 +50,7 @@ export type { PluginRuntimeDelegate } from './plugin-host-service-bindings'
 export type { PluginLogLine } from './plugin-log-buffer'
 export type { PluginServiceOptions } from './plugin-service-options'
 
-class PluginServiceNotImplementedError extends Error {
-  readonly code = 'not_implemented'
-  constructor(operation: string) {
-    super(`${operation} is not implemented`)
-  }
-}
+const SERVICE_PATH_RE = /^\/(?!\/)\S*$/
 
 export class PluginService {
   readonly options: PluginServiceOptions
@@ -55,6 +58,7 @@ export class PluginService {
   private readonly eventBus = new PluginEventBus()
   private readonly audit: PluginAuditLog
   private readonly workerController: PluginWorkerController
+  private readonly serviceController: PluginServiceController
   private readonly contentVerifier = new PluginContentVerifier()
   readonly contentPacks: PluginContentPackRegistry
   readonly panels: PluginPanelController
@@ -68,7 +72,10 @@ export class PluginService {
   private disposed = false
   private readonly installed = new PluginInstallationState({
     pluginsDir: () => getUserPluginsDir(this.options.userDataPath),
-    deactivate: (pluginKey) => this.workerController.deactivate(pluginKey),
+    deactivate: async (pluginKey) => {
+      await this.serviceController.stopPlugin(pluginKey)
+      await this.workerController.deactivate(pluginKey)
+    },
     notifyChanged: () => this.notifyChanged(false)
   })
 
@@ -76,6 +83,16 @@ export class PluginService {
     this.options = options
     this.contentPacks = new PluginContentPackRegistry(this.contentVerifier)
     this.audit = new PluginAuditLog(getPluginsDataDir(options.userDataPath))
+    this.serviceController = new PluginServiceController({
+      pluginsDataDir: getPluginsDataDir(options.userDataPath),
+      resolveLoginShellEnv:
+        options.resolveLoginShellEnv ??
+        (() => resolveLoginShellEnvironment({ keepCaptured: true })),
+      log: (pluginKey, level, line) => this.installed.logs.append(pluginKey, level, line),
+      publishPush: (push) => void this.panelPush.publish(push),
+      notifyServicesChanged: (pluginKey, services) =>
+        this.options.notifyServicesChanged?.(pluginKey, services)
+    })
     this.panels = new PluginPanelController({
       resolveApprovedPlugin: (pluginKey) => {
         const plugin = this.findValidPlugin(pluginKey)
@@ -84,7 +101,8 @@ export class PluginService {
       contentVerifier: this.contentVerifier,
       executeHostCall: (pluginKey, method, params) =>
         this.executeHostCall(pluginKey, method, params, { viaPanel: true }),
-      log: (pluginKey) => this.installed.captureLog(pluginKey, 'error')
+      log: (pluginKey) => this.installed.captureLog(pluginKey, 'error'),
+      onPanelOpened: (pluginKey) => this.serviceController.onPanelOpened(pluginKey)
     })
     this.workerController = new PluginWorkerController({
       entryPath: options.hostEntryPath ?? '',
@@ -121,7 +139,7 @@ export class PluginService {
   }
 
   async initialize(): Promise<void> {
-    this.initPromise ??= this.refresh()
+    this.initPromise ??= this.serviceController.sweep().then(() => this.refresh())
     return this.initPromise
   }
 
@@ -180,6 +198,10 @@ export class PluginService {
     // Notify before slow shutdown so feature-off unmounts panels immediately.
     this.notifyChanged(true)
     await this.workerController.reconcile(nextSpecs)
+    if (this.disposed) {
+      return
+    }
+    await this.reconcileServices()
     if (this.disposed) {
       return
     }
@@ -284,7 +306,9 @@ export class PluginService {
         }
         return this.panelPush.publish({ pluginKey, kind: 'publish', topic, data })
       },
-      openOwnPanel: (panelId) => this.openPanelInRenderer(pluginKey, panelId)
+      openOwnPanel: (panelId) => this.openPanelInRenderer(pluginKey, panelId),
+      serviceFetch: (serviceId, path, init) =>
+        this.fetchOwnService(pluginKey, serviceId, path, init)
     }
   }
 
@@ -296,14 +320,26 @@ export class PluginService {
     return this.options.openPanelInRenderer?.(pluginKey, panelId) ?? false
   }
 
+  private fetchOwnService(
+    pluginKey: string,
+    serviceId: string,
+    path: string,
+    init: PluginServiceFetchInit | undefined
+  ) {
+    if (!SERVICE_PATH_RE.test(path)) {
+      throw new PluginHostServiceError('invalid_request', 'path must start with a single "/"')
+    }
+    return this.serviceController.fetch(pluginKey, serviceId, path, init)
+  }
+
   /** Restarts one service runner immediately, keeping its backoff count. */
-  async restartService(_pluginKey: string, _serviceId: string): Promise<void> {
-    throw new PluginServiceNotImplementedError('restartService')
+  async restartService(pluginKey: string, serviceId: string): Promise<void> {
+    await this.serviceController.restart(pluginKey, serviceId)
   }
 
   /** Stores a service secret, then restarts that plugin's services. */
-  async setServiceSecret(_pluginKey: string, _name: string, _value: string): Promise<void> {
-    throw new PluginServiceNotImplementedError('setServiceSecret')
+  async setServiceSecret(pluginKey: string, name: string, value: string): Promise<void> {
+    await this.serviceController.setSecretAndRestart(pluginKey, name, value)
   }
 
   async invokeCommand(pluginKey: string, commandId: string, args?: unknown): Promise<unknown> {
@@ -341,6 +377,7 @@ export class PluginService {
   }
 
   async deactivatePlugin(pluginKey: string): Promise<void> {
+    await this.serviceController.stopPlugin(pluginKey)
     await this.workerController.deactivate(pluginKey)
     this.notifyChanged(false)
   }
@@ -365,7 +402,21 @@ export class PluginService {
       this.isRuntimeApproved(plugin)
     )
     await this.workerController.reconcile(nextSpecs)
+    await this.reconcileServices()
     this.notifyChanged(true)
+  }
+
+  private async reconcileServices(): Promise<void> {
+    const approved = this.installed.discovered.filter(
+      (plugin): plugin is ValidDiscoveredPlugin =>
+        !isInvalidDiscoveredPlugin(plugin) && this.canStartPluginWork(plugin)
+    )
+    await this.serviceController.reconcile(approved)
+  }
+
+  /** Service rows for the plugin list; empty unless the plugin is approved and declares services. */
+  serviceSnapshot(pluginKey: string): PluginListServiceEntry[] {
+    return this.serviceController.snapshot(pluginKey)
   }
 
   async dispose(): Promise<void> {
@@ -373,6 +424,7 @@ export class PluginService {
     this.housekeeping.dispose()
     this.panels.dispose()
     await this.refreshChain.catch(() => undefined)
+    await this.serviceController.dispose()
     await this.workerController.dispose()
     await this.audit.flush()
   }
