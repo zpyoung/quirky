@@ -18,6 +18,7 @@
           "agentLabel": "オーケストレーター",
           "agentHint": "ワーカーは、有効にしているどの Agent でも使えます。",
           "createFailed": "ワークストリームを作成できませんでした。もう一度お試しください。",
+          "orchestratorNotStarted": "オーケストレーターが起動しなかったため、{{id}} は変更していません。",
           "cancel": "キャンセル",
           "creating": "作成中…",
           "create": "ワークストリームを作成"

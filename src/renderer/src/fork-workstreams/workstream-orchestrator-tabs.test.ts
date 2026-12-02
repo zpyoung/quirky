@@ -60,6 +60,7 @@ function makeState(
 ): OrchestratorTabsState & {
   closeUnifiedTab: ReturnType<typeof vi.fn>
   activateTab: ReturnType<typeof vi.fn<OrchestratorTabsState['activateTab']>>
+  focusGroup: ReturnType<typeof vi.fn<OrchestratorTabsState['focusGroup']>>
 } {
   return {
     unifiedTabsByWorktree: { [HOME]: tabs },
@@ -68,9 +69,34 @@ function makeState(
         { id: 'group-1', worktreeId: HOME, activeTabId, tabOrder: tabs.map((tab) => tab.id) }
       ]
     },
+    activeGroupIdByWorktree: { [HOME]: 'group-1' },
     closeUnifiedTab: vi.fn(() => null),
-    activateTab: vi.fn<OrchestratorTabsState['activateTab']>()
+    activateTab: vi.fn<OrchestratorTabsState['activateTab']>(),
+    focusGroup: vi.fn<OrchestratorTabsState['focusGroup']>()
   }
+}
+
+function makeTwoGroupState(focusedGroupId: string, activeByGroup: Record<string, string>) {
+  const tabs = [chatTab('old', { groupId: 'group-1' }), chatTab('new', { groupId: 'group-2' })]
+  const state = makeState(tabs)
+  state.groupsByWorktree = {
+    [HOME]: [
+      {
+        id: 'group-1',
+        worktreeId: HOME,
+        activeTabId: activeByGroup['group-1'],
+        tabOrder: ['agent-session:old']
+      },
+      {
+        id: 'group-2',
+        worktreeId: HOME,
+        activeTabId: activeByGroup['group-2'],
+        tabOrder: ['agent-session:new']
+      }
+    ]
+  }
+  state.activeGroupIdByWorktree = { [HOME]: focusedGroupId }
+  return state
 }
 
 const CLOSE_OPTS = { preserveWorktreeSelection: true }
@@ -99,6 +125,50 @@ describe('sweepSupersededOrchestratorTabs', () => {
     expect(state.activateTab.mock.invocationCallOrder[0]).toBeLessThan(
       state.closeUnifiedTab.mock.invocationCallOrder[0]
     )
+  })
+
+  it('activates the live tab in its own group before closing a focused stale tab in another group', () => {
+    const state = makeTwoGroupState('group-1', {
+      'group-1': 'agent-session:old',
+      'group-2': 'agent-session:new'
+    })
+
+    sweepSupersededOrchestratorTabs(state, makeWorkstream('new'), new Set(['old']))
+
+    expect(state.activateTab).toHaveBeenCalledWith('agent-session:new', {
+      worktreeId: HOME,
+      recordFocus: false
+    })
+    expect(state.focusGroup).not.toHaveBeenCalled()
+    expect(state.closeUnifiedTab).toHaveBeenCalledWith('agent-session:old', CLOSE_OPTS)
+    expect(state.activateTab.mock.invocationCallOrder[0]).toBeLessThan(
+      state.closeUnifiedTab.mock.invocationCallOrder[0]
+    )
+  })
+
+  it('does not move focus when the stale tab is showing in a group that is not focused', () => {
+    const state = makeTwoGroupState('group-2', {
+      'group-1': 'agent-session:old',
+      'group-2': 'agent-session:new'
+    })
+
+    sweepSupersededOrchestratorTabs(state, makeWorkstream('new'), new Set(['old']))
+
+    expect(state.activateTab).not.toHaveBeenCalled()
+    expect(state.closeUnifiedTab).toHaveBeenCalledWith('agent-session:old', CLOSE_OPTS)
+  })
+
+  it('keeps focus on the focused group when an unfocused group shows the stale tab beside its replacement', () => {
+    const state = makeState([chatTab('old'), chatTab('new')], { activeTabId: 'agent-session:old' })
+    state.activeGroupIdByWorktree = { [HOME]: 'group-2' }
+
+    sweepSupersededOrchestratorTabs(state, makeWorkstream('new'), new Set(['old']))
+
+    expect(state.activateTab).toHaveBeenCalledWith('agent-session:new', {
+      worktreeId: HOME,
+      recordFocus: false
+    })
+    expect(state.focusGroup).toHaveBeenCalledWith(HOME, 'group-2')
   })
 
   it('leaves the replaced tab alone until a tab for the new session exists', () => {

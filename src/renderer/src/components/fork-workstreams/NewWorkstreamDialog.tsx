@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -21,7 +22,7 @@ import { WorkspaceAttachmentSourceStatus } from '@/components/sidebar/WorkspaceA
 import { useDetectedAgents, type AgentDetectionTarget } from '@/hooks/useDetectedAgents'
 import { translate } from '@/i18n/i18n'
 import { getAgentCatalog } from '@/lib/agent-catalog'
-import { issuesStartWork, issuesUpdate } from '@/runtime/runtime-issues-client'
+import { issuesGet, issuesStartWork, issuesUpdate } from '@/runtime/runtime-issues-client'
 import { useAppStore } from '@/store'
 import { issuesClientTarget } from '@/store/slices/issues'
 import { parseBoundedSmartWorkspaceLinearIssueUrlIntent } from '../../../../shared/new-workspace/smart-workspace-linear-intent'
@@ -160,7 +161,15 @@ function trackerSelectionFromQuirkyIssue(issue: QuirkyIssueSeed): TrackerSelecti
   return selectionOf(tracker, 'quirky-issue', issueStatusLabel(issue.status))
 }
 
-/** Links the orchestrator to an open issue as its work, or just moves it to in progress when no session exists yet. */
+function orchestratorLaunched(workstream: Workstream): boolean {
+  const { state } = workstream.orchestrator
+  return state === 'running' || state === 'starting'
+}
+
+/**
+ * Links the orchestrator to an issue as its work, or just moves it to in progress when no session
+ * exists yet. The status is re-read here because the issue may have moved since the dialog opened.
+ */
 async function recordWorkstreamOnIssue(
   issue: QuirkyIssueSeed,
   workstream: Workstream
@@ -168,15 +177,20 @@ async function recordWorkstreamOnIssue(
   const client = issuesClientTarget(undefined)
   const { agent, agentSessionId } = workstream.orchestrator
   try {
-    if (agentSessionId && OPEN_ISSUE_STATUSES.has(issue.status)) {
+    const { issue: current } = await issuesGet(client, { id: issue.id })
+    if (agentSessionId && OPEN_ISSUE_STATUSES.has(current.status)) {
       await issuesStartWork(client, {
         id: issue.id,
         agent,
         session: { agentSessionId },
         sessionLabel: `${workstream.name} · orchestrator`
       })
-    } else if (NOT_STARTED_ISSUE_STATUSES.has(issue.status)) {
-      await issuesUpdate(client, { id: issue.id, status: 'in_progress' })
+    } else if (NOT_STARTED_ISSUE_STATUSES.has(current.status)) {
+      await issuesUpdate(client, {
+        id: issue.id,
+        status: 'in_progress',
+        ifRevision: current.revision
+      })
     }
   } catch (error) {
     console.warn(`[workstreams] couldn't record the workstream on ${issue.id}`, error)
@@ -415,7 +429,17 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
     try {
       const { workstream } = await bridge.create(params)
       if (quirkyIssue && trackerProvider === 'quirky') {
-        await recordWorkstreamOnIssue(quirkyIssue, workstream)
+        if (orchestratorLaunched(workstream)) {
+          await recordWorkstreamOnIssue(quirkyIssue, workstream)
+        } else {
+          toast.error(
+            translate(
+              'components.fork-workstreams.dialogs.newWorkstream.orchestratorNotStarted',
+              'The orchestrator didn’t start, so {{id}} was left as it was.',
+              { id: quirkyIssue.id }
+            )
+          )
+        }
       }
       await applyWorkstream(workstream.id)
       closeModal()

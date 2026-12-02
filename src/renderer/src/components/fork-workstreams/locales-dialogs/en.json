@@ -18,6 +18,7 @@
           "agentLabel": "Orchestrator",
           "agentHint": "Workers can use any agent you have enabled.",
           "createFailed": "Couldn’t create the workstream. Try again.",
+          "orchestratorNotStarted": "The orchestrator didn’t start, so {{id}} was left as it was.",
           "cancel": "Cancel",
           "creating": "Creating…",
           "create": "Create workstream"
