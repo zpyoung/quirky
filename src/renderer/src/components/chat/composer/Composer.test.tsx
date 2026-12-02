@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 
 import '@testing-library/jest-dom/vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { EditorView } from '@codemirror/view'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import {
   clearNativeChatComposerDraftsForTests,
   readNativeChatComposerDraft,
@@ -14,6 +16,8 @@ import {
 } from '@/components/native-chat/native-chat-composer-draft-storage'
 import { Composer } from './Composer'
 import type { SessionOptionDescriptor } from '../../../../../shared/native-chat-session-options'
+import type { AgentSessionSlashCommand } from '../../../../../shared/agent-session-wire'
+import { composerCommandsFor } from './composer-commands'
 import type { ComposerProps, ComposerQueue, ComposerSettings } from './composer-types'
 import type { ComposerImage } from './use-composer-attachments'
 
@@ -133,7 +137,9 @@ function setup(overrides: Partial<ComposerProps> = {}, draft = 'hello') {
   }
   const onSubmit = vi.fn()
   const view = render(
-    <Composer mode="chat" draftScopeKey={SCOPE} onSubmit={onSubmit} {...overrides} />
+    <TooltipProvider>
+      <Composer mode="chat" draftScopeKey={SCOPE} onSubmit={onSubmit} {...overrides} />
+    </TooltipProvider>
   )
   const content = view.container.querySelector('.cm-content')
   if (!(content instanceof HTMLElement)) {
@@ -412,5 +418,130 @@ describe('Composer focus', () => {
       window.dispatchEvent(new Event('focus'))
     })
     expect(content.contains(document.activeElement)).toBe(true)
+  })
+})
+
+describe('Composer skill menu', () => {
+  const personal = { kind: 'personal', label: 'Personal' } as const
+  const row = (
+    name: string,
+    description: string,
+    overrides: Partial<AgentSessionSlashCommand> = {}
+  ): AgentSessionSlashCommand => ({
+    name,
+    kind: 'skill',
+    description,
+    path: `/skills/${name}/SKILL.md`,
+    source: personal,
+    ...overrides
+  })
+  const menu = (
+    sessionCommands: AgentSessionSlashCommand[],
+    extra: Partial<ComposerProps> = {}
+  ) => {
+    const view = setup(
+      { commands: composerCommandsFor({ sessionCommands, sharedSkills: true }), ...extra },
+      ''
+    )
+    const editor = EditorView.findFromDOM(view.content)
+    if (!editor) {
+      throw new Error('the editor view was not found')
+    }
+    const typeSlash = (text = '/') =>
+      act(() => {
+        editor.dispatch({
+          changes: { from: 0, to: editor.state.doc.length, insert: text },
+          selection: { anchor: text.length },
+          userEvent: 'input.type'
+        })
+      })
+    return { ...view, editor, typeSlash }
+  }
+  const optionTexts = () =>
+    screen.getAllByRole('option').map((option) =>
+      [...option.children]
+        .map((part) => part.textContent)
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+    )
+
+  it('lists commands, then skills with their source tags', () => {
+    const { typeSlash } = menu([
+      { name: 'compact', kind: 'command', description: 'Summarize and free context' },
+      row('quirk:brainstorming', 'Explore intent', { source: { kind: 'plugin', label: 'quirk' } }),
+      row('release', 'Cut a release', { source: { kind: 'project', label: 'Project' } }),
+      row('pdf', 'Merge PDF files'),
+      row('quirky-chat-visuals', 'Show a chart', { source: { kind: 'quirky', label: 'Quirky' } })
+    ])
+    typeSlash()
+    expect(
+      within(screen.getByRole('listbox'))
+        .getAllByRole('group')
+        .map((group) => group.getAttribute('aria-label'))
+    ).toEqual(['Commands', 'Skills'])
+    expect(optionTexts()).toEqual([
+      '/compact Summarize and free context sent',
+      '/quirk:brainstorming Explore intent quirk',
+      '/release Cut a release Project',
+      '/pdf Merge PDF files Personal',
+      '/quirky-chat-visuals Show a chart Quirky'
+    ])
+    expect(screen.queryAllByRole('note')).toEqual([])
+  })
+
+  it('marks a name clash with its copies, listing both paths on hover', async () => {
+    const paths = [
+      '/home/dev/.claude/skills/review/SKILL.md',
+      '/home/dev/.agents/skills/review/SKILL.md'
+    ]
+    const { typeSlash } = menu([row('review', 'Review the open diff', { clash: { paths } })])
+    typeSlash()
+    const marker = screen.getByText("2 copies · this engine's runs")
+    expect(screen.getByRole('note')).toHaveTextContent('Hover the copies marker to see both paths.')
+    fireEvent.focus(marker)
+    const tip = await screen.findByRole('tooltip')
+    for (const path of paths) {
+      expect(within(tip).getByText(path)).toBeTruthy()
+    }
+  })
+
+  it('says a pick-to-use engine cannot load the skills and marks each row', () => {
+    const { typeSlash } = menu([row('pdf', 'Merge PDF files', { pickToUse: true })], {
+      agentLabel: 'Antigravity'
+    })
+    typeSlash()
+    expect(screen.getByRole('note')).toHaveTextContent(
+      "Antigravity can't load shared skills on its own. Picking one sends the agent a pointer to its SKILL.md; the agent won't choose shared skills by itself."
+    )
+    expect(optionTexts()).toEqual(['/pdf Merge PDF files Personal pick to use'])
+  })
+
+  it('names the skills that change at the next start, listing only the ones still loaded', () => {
+    const { typeSlash } = menu([
+      row('pdf', 'Merge PDF files', { pending: 'removed' }),
+      row('deploy-check', 'Check a deploy', { pending: 'added' })
+    ])
+    typeSlash()
+    expect(screen.getByRole('note')).toHaveTextContent(
+      '2 skill changes apply on this chat’s next start: deploy-check added, pdf no longer shared.'
+    )
+    expect(optionTexts()).toEqual(['/pdf Merge PDF files Personal'])
+  })
+
+  it('shows no note for a plain skill list', () => {
+    const { typeSlash } = menu([row('pdf', 'Merge PDF files')])
+    typeSlash()
+    expect(screen.queryAllByRole('note')).toEqual([])
+  })
+
+  it('inserts a pill for the picked skill, leaving the draft as its slash name', () => {
+    const { typeSlash, editor } = menu([row('pdf', 'Merge PDF files')])
+    typeSlash('/pd')
+    fireEvent.click(screen.getByRole('option', { name: /pdf/ }))
+    expect(editor.state.doc.toString()).toBe('/pdf ')
+    expect(document.querySelector('.cm-composer-pill-skill')?.getAttribute('title')).toBe(
+      '/skills/pdf/SKILL.md'
+    )
   })
 })

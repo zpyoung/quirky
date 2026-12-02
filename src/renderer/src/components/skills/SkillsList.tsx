@@ -6,6 +6,8 @@ import type { DiscoveredSkill } from '../../../../shared/skills'
 import { SkillRow } from './SkillRow'
 import { SkillDetailDialog } from './SkillDetailDialog'
 import { isSkillDeleteEligible, skillDeleteEligibilityReason } from './skill-delete-selection'
+import { skillSharingHint } from './skill-sharing-copy'
+import type { SkillSharingSettings } from './use-skill-sharing-settings'
 
 const OPTION_SELECTOR = '[role="option"]'
 
@@ -27,6 +29,7 @@ export function SkillsList({
   selectionMode,
   deleteSupported,
   deleteUnsupportedReason,
+  sharing,
   onSelectedChange,
   onSelectResults,
   onDelete
@@ -42,6 +45,8 @@ export function SkillsList({
    *  an RPC nothing answers. */
   deleteSupported: boolean
   deleteUnsupportedReason: string | null
+  /** The runtime's share switches; their rows show no switch while it is unknown. */
+  sharing: SkillSharingSettings
   onSelectedChange: (skillId: string, selected: boolean) => void
   onSelectResults: (results: readonly DiscoveredSkill[]) => void
   onDelete: (skill: DiscoveredSkill) => void
@@ -152,6 +157,15 @@ export function SkillsList({
               )}
               disabledReason={skillDeleteEligibilityReason(skill)}
               focusable={focusTargetId === skill.id}
+              sharing={
+                sharing.unshared === null
+                  ? null
+                  : {
+                      shared: !sharing.unshared.has(skill.skillFilePath),
+                      onSharedChange: (shared) =>
+                        void sharing.setShared(skill.skillFilePath, shared)
+                    }
+              }
               onFocus={() => setFocusedId(skill.id)}
               onOpenDetail={() => setDetailSkill(skill)}
               onSelectionChange={(selected, range) => handleSelection(index, selected, range)}
@@ -162,6 +176,11 @@ export function SkillsList({
           )
         })}
       </div>
+      {sharing.unshared !== null ? (
+        <p data-skill-share-hint="" className="px-2 pt-3 pb-1 text-xs text-muted-foreground">
+          {skillSharingHint()}
+        </p>
+      ) : null}
     </>
   )
 }

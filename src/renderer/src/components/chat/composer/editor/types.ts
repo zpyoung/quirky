@@ -8,6 +8,7 @@ export type VisualRef = { viewId: string; version: number; element: string }
 export type Pill =
   | { kind: 'file'; path: string }
   | { kind: 'command'; name: string }
+  | { kind: 'skill'; name: string; path: string }
   | ({ kind: 'visual' } & VisualRef)
 
 /** The text form of a visual reference, without its trailing space: `@view:<viewId>/v<version>/<element>`. */
