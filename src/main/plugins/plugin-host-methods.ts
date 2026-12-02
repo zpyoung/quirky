@@ -152,8 +152,7 @@ function summarizeParams(method: string, params: unknown): string {
     case 'service.fetch': {
       const parsed = serviceFetchParams.safeParse(params)
       const method = parsed.success ? (parsed.data.init?.method ?? 'GET') : 'GET'
-      const path = parsed.success ? parsed.data.path.split('?')[0] : ''
-      return `service=${String(record.serviceId)} method=${method} path=${path}`
+      return `service=${String(record.serviceId)} method=${method}`
     }
     case 'browser.openTab':
     case 'shell.openExternal':
