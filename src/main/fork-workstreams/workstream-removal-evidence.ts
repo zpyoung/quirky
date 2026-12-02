@@ -18,15 +18,21 @@ export class RemovalEvidenceCaptures {
   begin(hostId: string, workspaceKey: string): Capture {
     const capture: Capture = { hostId, workspaceKey, evidence: null, at: this.now() }
     const cutoff = this.now() - CAPTURE_TTL_MS
-    this.captures = [...this.captures.filter((entry) => entry.at >= cutoff), capture]
+    // a capture left by a removal that failed must not outlive the next attempt on the same worktree
+    this.captures = [
+      ...this.captures.filter(
+        (entry) =>
+          entry.at >= cutoff && !(entry.workspaceKey === workspaceKey && entry.hostId === hostId)
+      ),
+      capture
+    ]
     return capture
   }
 
-  /** The capture for a worktree on this host, or on whichever host captured it when none is named. */
-  find(workspaceKey: string, hostId: string | undefined): Capture | undefined {
+  /** The capture for this worktree on this host; a capture from another host never matches. */
+  find(workspaceKey: string, hostId: string): Capture | undefined {
     return this.captures.findLast(
-      (entry) =>
-        entry.workspaceKey === workspaceKey && (hostId === undefined || entry.hostId === hostId)
+      (entry) => entry.workspaceKey === workspaceKey && entry.hostId === hostId
     )
   }
 
