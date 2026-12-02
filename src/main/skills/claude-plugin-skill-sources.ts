@@ -28,13 +28,14 @@ const defaultPathApi: SkillDiscoveryPathApi = { basename, isAbsolute, join, rela
 export function getClaudePluginMetadataPaths(
   homeDir: string,
   cwd: string,
-  pathApi: SkillDiscoveryPathApi = defaultPathApi
+  pathApi: SkillDiscoveryPathApi = defaultPathApi,
+  claudeHome: string = pathApi.join(homeDir, '.claude')
 ): { installedPlugins: string; settings: string[] } {
   return {
-    installedPlugins: pathApi.join(homeDir, '.claude', 'plugins', 'installed_plugins.json'),
+    installedPlugins: pathApi.join(claudeHome, 'plugins', 'installed_plugins.json'),
     // Claude merges user, project, then project-local settings in this order.
     settings: [
-      pathApi.join(homeDir, '.claude', 'settings.json'),
+      pathApi.join(claudeHome, 'settings.json'),
       pathApi.join(cwd, '.claude', 'settings.json'),
       pathApi.join(cwd, '.claude', 'settings.local.json')
     ]
@@ -208,8 +209,15 @@ async function readMetadataFile(pathValue: string): Promise<string | null> {
 export async function discoverClaudePluginSkillSources(args: {
   homeDir: string
   cwd: string
+  /** A Claude config home other than `<homeDir>/.claude`: a chat's own account home. */
+  claudeHome?: string
 }): Promise<SkillScanRoot[]> {
-  const paths = getClaudePluginMetadataPaths(args.homeDir, args.cwd)
+  const paths = getClaudePluginMetadataPaths(
+    args.homeDir,
+    args.cwd,
+    defaultPathApi,
+    args.claudeHome
+  )
   const [installedPlugins, ...settings] = await Promise.all(
     [paths.installedPlugins, ...paths.settings].map(readMetadataFile)
   )

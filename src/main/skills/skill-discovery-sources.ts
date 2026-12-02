@@ -98,11 +98,14 @@ export function buildSkillDiscoverySources(
     includeCwd?: boolean
     pathApi?: SkillDiscoveryPathApi
     providerRootOverrides?: SkillProviderRootOverrides
+    /** A Codex home other than `<homeDir>/.codex`: a chat's own account home. */
+    codexHome?: string
   } = {}
 ): SkillScanRoot[] {
   const pathApi = args.pathApi ?? { basename, join }
   const home = args.homeDir ?? homedir()
   const cwd = args.cwd ?? process.cwd()
+  const codexHome = args.codexHome ?? pathApi.join(home, '.codex')
   const providerRootOverrides =
     args.providerRootOverrides ?? (args.pathApi ? {} : resolveEnvironmentSkillProviderRoots())
   // Why: HERMES_HOME moves the whole profile tree, so the default home path
@@ -117,7 +120,7 @@ export function buildSkillDiscoverySources(
     source(
       'home-codex',
       'Codex home',
-      pathApi.join(home, '.codex', 'skills'),
+      pathApi.join(codexHome, 'skills'),
       'home',
       ['codex'],
       'codex'
@@ -133,7 +136,7 @@ export function buildSkillDiscoverySources(
     source(
       CODEX_PLUGIN_CACHE_ROOT_ID,
       'Codex plugin cache',
-      pathApi.join(home, '.codex', 'plugins', 'cache'),
+      pathApi.join(codexHome, 'plugins', 'cache'),
       'plugin',
       ['codex', 'agent-skills'],
       'codex'

@@ -32,6 +32,7 @@ export type RuntimeClientSettings = Pick<
   | 'worktreeVisibilityDefaults'
   | 'machineName'
   | 'nativeChatPermissionMode'
+  | 'nativeChatUnsharedSkills'
   | 'agentNativeChatPermissionModes'
 > & {
   /** Older clients still read these; none is persisted or accepted as an update. */
@@ -73,6 +74,7 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'worktreeVisibilityDefaults'
   | 'machineName'
   | 'nativeChatPermissionMode'
+  | 'nativeChatUnsharedSkills'
   | 'defaultAgentOpensChat'
 > & {
   /** `null` clears it, so the host picks the first runnable engine. */
