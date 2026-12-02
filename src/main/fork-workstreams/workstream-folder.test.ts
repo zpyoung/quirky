@@ -83,6 +83,24 @@ describe('workstream folder', () => {
     expect(await readWorkstreamDoc(folderPath, 'log')).toMatch(/^# Log/)
   })
 
+  it('seeds a Quirky issue brief without an empty url and with its facts', async () => {
+    const { folderPath } = await createWorkstreamFolder({
+      workspaceDir,
+      slug: 'qrk-12',
+      takenSlugs: new Set()
+    })
+    await seedWorkstreamDocs({
+      folderPath,
+      name: 'QRK-12 Fix reattach',
+      tracker: { provider: 'quirky', key: 'QRK-12', url: '', title: 'Fix reattach' },
+      details: { description: 'Quarantine every swap path.', facts: ['Kind: bug'] }
+    })
+
+    expect(await readWorkstreamDoc(folderPath, 'brief')).toBe(
+      '# QRK-12 Fix reattach\n\nTicket: QRK-12\n\nTitle: Fix reattach\n\nKind: bug\n\n## Description\n\nQuarantine every swap path.\n'
+    )
+  })
+
   it('seeds the brief from the name alone when there is no ticket', async () => {
     const { folderPath } = await createWorkstreamFolder({
       workspaceDir,

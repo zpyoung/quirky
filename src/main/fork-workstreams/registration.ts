@@ -58,6 +58,7 @@ import {
   remoteWorktreeExists,
   repoIdentityOnHost
 } from './workstream-host-reads'
+import { fetchTrackerBrief } from './workstream-tracker-brief'
 import { WorkstreamService, type WorkstreamPorts } from './workstream-service'
 import type { TerminalWorkerWait } from './workstream-service-ports'
 import type { OrchestratorRuntime } from './workstream-supervisor'
@@ -67,7 +68,6 @@ import { WorkstreamStore, workstreamDirectoryForDataFile } from './workstream-st
 type WorkstreamNameLookup = (homeWorkspaceKey: WorkspaceKey) => Promise<string | null>
 
 const WORKSTREAMS_GROUP_NAME = 'Workstreams'
-const NOT_FOUND_MESSAGE = /not[ _]?found|404|does not exist/i
 const LIVE_WORKER_STATE = /^(starting|ready|start_unknown|stopping|stop_unknown)$/
 
 function selectorFor(workspaceKey: WorkspaceKey): string {
@@ -394,24 +394,7 @@ function createWorkstreamPorts(
       const prefix = getConfiguredBranchPrefix(settings, username)
       return prefix && getBranchPrefixIssue(prefix) === null ? prefix : null
     },
-    fetchTracker: async (tracker) => {
-      try {
-        if (tracker.provider === 'jira') {
-          const issue = await runtime.jiraGetIssue(tracker.key.trim())
-          return issue ? { description: issue.description } : null
-        }
-        if (tracker.provider === 'linear') {
-          const issue = await runtime.linearGetIssue(tracker.key.trim())
-          return issue ? { description: issue.description } : null
-        }
-        return {}
-      } catch (error) {
-        if (error instanceof Error && NOT_FOUND_MESSAGE.test(error.message)) {
-          return null
-        }
-        throw error
-      }
-    },
+    fetchTracker: (tracker) => fetchTrackerBrief(runtime, tracker),
     ensureProjectGroup: async (parentPath) => {
       const existing = runtime.listProjectGroups().find((group) => group.parentPath === parentPath)
       if (existing) {

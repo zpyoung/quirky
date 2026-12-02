@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   closeModal: vi.fn(),
   applyWorkstream: vi.fn(),
   focusWorkstreamHome: vi.fn(),
+  issuesUpdate: vi.fn(),
+  issuesStartWork: vi.fn(),
   jiraIssue: {
     key: 'ACME-398',
     title: 'Webhook retries',
@@ -27,6 +29,11 @@ vi.mock('@/store', () => ({
 
 vi.mock('../../fork-workstreams/workstreams-bridge-access', () => ({
   getWorkstreamsBridge: () => mocks.bridge
+}))
+
+vi.mock('@/runtime/runtime-issues-client', () => ({
+  issuesUpdate: mocks.issuesUpdate,
+  issuesStartWork: mocks.issuesStartWork
 }))
 
 vi.mock('./WorkstreamBreadcrumb', () => ({
@@ -319,7 +326,7 @@ describe('NewWorkstreamDialog', () => {
           id: 'ws-existing',
           name: 'ACME-398 webhook retries',
           archivedAt: null,
-          tracker: { key: 'ACME-398' },
+          tracker: { provider: 'jira', key: 'ACME-398' },
           home: HOME
         }
       }
@@ -335,6 +342,95 @@ describe('NewWorkstreamDialog', () => {
     expect(mocks.closeModal).toHaveBeenCalled()
     expect(mocks.focusWorkstreamHome).toHaveBeenCalledWith(HOME)
     expect(mocks.bridge.create).not.toHaveBeenCalled()
+  })
+
+  const QUIRKY_ISSUE = { id: 'QRK-12', title: 'Fix reattach', status: 'todo' }
+
+  function createReturnsOrchestrator(agentSessionId: string | null): void {
+    mocks.bridge.create.mockResolvedValue({
+      workstream: {
+        id: 'ws-new',
+        name: 'QRK-12 Fix reattach',
+        home: HOME,
+        orchestrator: { agent: 'codex', agentSessionId }
+      }
+    })
+  }
+
+  it('creates from a preselected Quirky issue and links the orchestrator as its work', async () => {
+    createReturnsOrchestrator('session-1')
+    mocks.state = { ...mocks.state, modalData: { quirkyIssue: QUIRKY_ISSUE } }
+    await renderDialog()
+
+    expect(document.body.textContent).toContain('Quirky · Todo')
+    expect(document.body.textContent).toContain('Moves QRK-12 to In Progress')
+    await act(async () => {
+      fireEvent.click(buttonByText('Create workstream'))
+    })
+
+    expect(mocks.bridge.create).toHaveBeenCalledWith({
+      tracker: { provider: 'quirky', key: 'QRK-12', url: '', title: 'Fix reattach' },
+      orchestratorAgent: 'codex'
+    })
+    expect(mocks.issuesStartWork).toHaveBeenCalledWith(expect.objectContaining({ kind: 'local' }), {
+      id: 'QRK-12',
+      agent: 'codex',
+      session: { agentSessionId: 'session-1' },
+      sessionLabel: 'QRK-12 Fix reattach · orchestrator'
+    })
+    expect(mocks.closeModal).toHaveBeenCalled()
+  })
+
+  it('only moves the issue to in progress when the orchestrator has no session yet', async () => {
+    createReturnsOrchestrator(null)
+    mocks.state = { ...mocks.state, modalData: { quirkyIssue: QUIRKY_ISSUE } }
+    await renderDialog()
+    await act(async () => {
+      fireEvent.click(buttonByText('Create workstream'))
+    })
+
+    expect(mocks.issuesStartWork).not.toHaveBeenCalled()
+    expect(mocks.issuesUpdate).toHaveBeenCalledWith(expect.objectContaining({ kind: 'local' }), {
+      id: 'QRK-12',
+      status: 'in_progress'
+    })
+  })
+
+  it('leaves a done issue alone', async () => {
+    createReturnsOrchestrator('session-1')
+    mocks.state = {
+      ...mocks.state,
+      modalData: { quirkyIssue: { ...QUIRKY_ISSUE, status: 'done' } }
+    }
+    await renderDialog()
+    expect(document.body.textContent).not.toContain('Moves QRK-12 to In Progress')
+    await act(async () => {
+      fireEvent.click(buttonByText('Create workstream'))
+    })
+
+    expect(mocks.bridge.create).toHaveBeenCalled()
+    expect(mocks.issuesStartWork).not.toHaveBeenCalled()
+    expect(mocks.issuesUpdate).not.toHaveBeenCalled()
+  })
+
+  // a Jira key can share a Quirky issue's display id, so only a same-provider link blocks
+  it('does not treat a same-key workstream from another tracker as already linked', async () => {
+    mocks.state = {
+      ...mocks.state,
+      modalData: { quirkyIssue: QUIRKY_ISSUE },
+      workstreamsById: {
+        'ws-jira': {
+          id: 'ws-jira',
+          name: 'QRK-12 elsewhere',
+          archivedAt: null,
+          tracker: { provider: 'jira', key: 'QRK-12' },
+          home: HOME
+        }
+      }
+    }
+    await renderDialog()
+
+    expect(buttonByText('Create workstream').disabled).toBe(false)
   })
 
   it('reports other failures without closing', async () => {

@@ -7,6 +7,7 @@
           "providerLinear": "Linear",
           "providerGitHub": "GitHub",
           "providerGitLab": "GitLab",
+          "providerQuirky": "Quirky",
           "matchSeed": "제목, 설명, 인수 조건으로 brief.md를 만듭니다.",
           "title": "새 워크스트림",
           "description": "brief.md, plan.md, log.md가 있는 워크스트림 폴더를 만들고 그곳에서 오케스트레이터를 시작합니다. 작업에 필요할 때 워크트리를 만듭니다.",

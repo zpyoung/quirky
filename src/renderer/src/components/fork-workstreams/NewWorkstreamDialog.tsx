@@ -21,12 +21,15 @@ import { WorkspaceAttachmentSourceStatus } from '@/components/sidebar/WorkspaceA
 import { useDetectedAgents, type AgentDetectionTarget } from '@/hooks/useDetectedAgents'
 import { translate } from '@/i18n/i18n'
 import { getAgentCatalog } from '@/lib/agent-catalog'
+import { issuesStartWork, issuesUpdate } from '@/runtime/runtime-issues-client'
 import { useAppStore } from '@/store'
+import { issuesClientTarget } from '@/store/slices/issues'
 import { parseBoundedSmartWorkspaceLinearIssueUrlIntent } from '../../../../shared/new-workspace/smart-workspace-linear-intent'
 import type { GitHubWorkItem } from '../../../../shared/github/work-item-types'
 import type { GitLabWorkItem } from '../../../../shared/gitlab-types'
 import type { JiraIssue } from '../../../../shared/jira-types'
 import type { LinearIssue } from '../../../../shared/linear/issue-types'
+import { ISSUE_STATUSES, type IssueStatus } from '../../../../shared/issues/issue-types'
 import { isGitRepoKind } from '../../../../shared/repo-kind'
 import type { TuiAgent } from '../../../../shared/tui-agent'
 import {
@@ -35,9 +38,12 @@ import {
 } from '../../../../shared/tui-agent-selection'
 import type {
   TrackerRef,
+  Workstream,
   WorkstreamCreateParams
 } from '../../../../shared/fork-workstreams/workstream-types'
 import { getWorkstreamsBridge } from '../../fork-workstreams/workstreams-bridge-access'
+import type { NewWorkstreamModalData } from '../../fork-workstreams/workstreams-slice'
+import { issueStatusLabel } from '../issues/issue-display'
 import { focusWorkstreamHome } from './WorkstreamBreadcrumb'
 
 const LOCAL_AGENT_TARGET: AgentDetectionTarget = { kind: 'local' }
@@ -121,6 +127,62 @@ function trackerSelectionFromJira(issue: JiraIssue): TrackerSelection {
   return selectionOf(tracker, 'jira', issue.status.name)
 }
 
+type QuirkyIssueSeed = NonNullable<NewWorkstreamModalData['quirkyIssue']>
+const NOT_STARTED_ISSUE_STATUSES: ReadonlySet<IssueStatus> = new Set(['triage', 'backlog', 'todo'])
+const OPEN_ISSUE_STATUSES: ReadonlySet<IssueStatus> = new Set([
+  ...NOT_STARTED_ISSUE_STATUSES,
+  'in_progress'
+])
+
+function issueStatusOf(value: unknown): IssueStatus | null {
+  return ISSUE_STATUSES.find((status) => status === value) ?? null
+}
+
+function quirkyIssueSeedOf(value: unknown): QuirkyIssueSeed | null {
+  if (typeof value !== 'object' || value === null) {
+    return null
+  }
+  const id: unknown = Reflect.get(value, 'id')
+  const title: unknown = Reflect.get(value, 'title')
+  const status = issueStatusOf(Reflect.get(value, 'status'))
+  return typeof id === 'string' && typeof title === 'string' && status !== null
+    ? { id, title, status }
+    : null
+}
+
+function issueMovesToInProgress(issue: QuirkyIssueSeed | null): issue is QuirkyIssueSeed {
+  return issue !== null && NOT_STARTED_ISSUE_STATUSES.has(issue.status)
+}
+
+// the issue store lives on the host that runs `create`, so the key resolves there and needs no url
+function trackerSelectionFromQuirkyIssue(issue: QuirkyIssueSeed): TrackerSelection {
+  const tracker: TrackerRef = { provider: 'quirky', key: issue.id, url: '', title: issue.title }
+  return selectionOf(tracker, 'quirky-issue', issueStatusLabel(issue.status))
+}
+
+/** Links the orchestrator to an open issue as its work, or just moves it to in progress when no session exists yet. */
+async function recordWorkstreamOnIssue(
+  issue: QuirkyIssueSeed,
+  workstream: Workstream
+): Promise<void> {
+  const client = issuesClientTarget(undefined)
+  const { agent, agentSessionId } = workstream.orchestrator
+  try {
+    if (agentSessionId && OPEN_ISSUE_STATUSES.has(issue.status)) {
+      await issuesStartWork(client, {
+        id: issue.id,
+        agent,
+        session: { agentSessionId },
+        sessionLabel: `${workstream.name} · orchestrator`
+      })
+    } else if (NOT_STARTED_ISSUE_STATUSES.has(issue.status)) {
+      await issuesUpdate(client, { id: issue.id, status: 'in_progress' })
+    }
+  } catch (error) {
+    console.warn(`[workstreams] couldn't record the workstream on ${issue.id}`, error)
+  }
+}
+
 type AlreadyLinked = { key: string; workstreamId: string | null }
 
 // the bridge puts the workstream code in `data.reason`; the code and message are older spellings
@@ -158,6 +220,8 @@ function providerLabel(provider: TrackerRef['provider']): string {
       return translate('components.fork-workstreams.dialogs.newWorkstream.providerGitHub', 'GitHub')
     case 'gitlab':
       return translate('components.fork-workstreams.dialogs.newWorkstream.providerGitLab', 'GitLab')
+    case 'quirky':
+      return translate('components.fork-workstreams.dialogs.newWorkstream.providerQuirky', 'Quirky')
   }
 }
 
@@ -175,7 +239,13 @@ function useSelectableAgents() {
   return { agents, defaultAgent }
 }
 
-function TrackerMatchPreview({ selection }: { selection: TrackerSelection }): React.JSX.Element {
+function TrackerMatchPreview({
+  selection,
+  movesIssue
+}: {
+  selection: TrackerSelection
+  movesIssue: boolean
+}): React.JSX.Element {
   const { tracker, statusText } = selection
   const provider = providerLabel(tracker.provider)
   return (
@@ -194,6 +264,13 @@ function TrackerMatchPreview({ selection }: { selection: TrackerSelection }): Re
             'Title, description and acceptance criteria seed brief.md.'
           )}
         </div>
+        {movesIssue ? (
+          <div className="text-xs text-muted-foreground">
+            {translate('issues.startWork.movesToInProgress', 'Moves {{id}} to In Progress', {
+              id: tracker.key
+            })}
+          </div>
+        ) : null}
       </div>
     </div>
   )
@@ -242,7 +319,10 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
   const [name, setName] = useState(
     typeof modalData.trackerKey === 'string' ? modalData.trackerKey : ''
   )
-  const [selection, setSelection] = useState<TrackerSelection | null>(null)
+  const [quirkyIssue] = useState(() => quirkyIssueSeedOf(modalData.quirkyIssue))
+  const [selection, setSelection] = useState<TrackerSelection | null>(() =>
+    quirkyIssue ? trackerSelectionFromQuirkyIssue(quirkyIssue) : null
+  )
   const [repoId, setRepoId] = useState(gitRepos[0]?.id ?? '')
   const [pickedAgent, setPickedAgent] = useState<TuiAgent | null>(null)
   const [serverLinked, setServerLinked] = useState<AlreadyLinked | null>(null)
@@ -262,6 +342,8 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
     getWorkspaceAttachmentSourceContext(provider, anchorRepo ?? undefined, undefined)
 
   const trackerKey = selection?.tracker.key ?? serverLinked?.key ?? null
+  const trackerProvider = selection?.tracker.provider ?? null
+  const movesIssue = trackerProvider === 'quirky' && issueMovesToInProgress(quirkyIssue)
   const existingWorkstream = useMemo(() => {
     const linkedById = serverLinked?.workstreamId
       ? workstreamsById[serverLinked.workstreamId]
@@ -273,10 +355,12 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
     return wanted
       ? Object.values(workstreamsById).find(
           (workstream) =>
-            workstream.archivedAt === null && workstream.tracker?.key.toLowerCase() === wanted
+            workstream.archivedAt === null &&
+            workstream.tracker?.key.toLowerCase() === wanted &&
+            (trackerProvider === null || workstream.tracker.provider === trackerProvider)
         )
       : undefined
-  }, [trackerKey, serverLinked, workstreamsById])
+  }, [trackerKey, trackerProvider, serverLinked, workstreamsById])
   const linkedWorkstreamTarget = existingWorkstream?.id ?? serverLinked?.workstreamId ?? null
   const alreadyLinkedKey = linkedWorkstreamTarget || serverLinked ? trackerKey : null
 
@@ -330,6 +414,9 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
     resetFeedback()
     try {
       const { workstream } = await bridge.create(params)
+      if (quirkyIssue && trackerProvider === 'quirky') {
+        await recordWorkstreamOnIssue(quirkyIssue, workstream)
+      }
       await applyWorkstream(workstream.id)
       closeModal()
       focusWorkstreamHome(workstream.home)
@@ -439,7 +526,7 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
               )}
             </p>
           )}
-          {selection ? <TrackerMatchPreview selection={selection} /> : null}
+          {selection ? <TrackerMatchPreview selection={selection} movesIssue={movesIssue} /> : null}
         </div>
         <div className="min-w-0 space-y-1.5">
           <label className="text-xs font-medium text-muted-foreground">

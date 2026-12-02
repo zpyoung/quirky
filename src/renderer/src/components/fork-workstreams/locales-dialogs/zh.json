@@ -7,6 +7,7 @@
           "providerLinear": "Linear",
           "providerGitHub": "GitHub",
           "providerGitLab": "GitLab",
+          "providerQuirky": "Quirky",
           "matchSeed": "标题、描述和验收标准会生成 brief.md。",
           "title": "新建工作流",
           "description": "创建包含 brief.md、plan.md 和 log.md 的工作流文件夹，并在其中启动编排器。它会按工作需要创建工作树。",

@@ -7,6 +7,8 @@ import type { TrackerRef, WorkstreamDocKind } from '../../shared/fork-workstream
 export type TrackerBriefDetails = {
   description?: string
   acceptanceCriteria?: string
+  /** one `Label: value` line each, listed under the title */
+  facts?: string[]
 }
 
 /** The `code` of a failed file operation, without asserting the thrown value's shape. */
@@ -78,12 +80,12 @@ function briefText(args: {
 }): string {
   const lines = [`# ${args.name}`, '']
   if (args.tracker) {
-    lines.push(
-      `Ticket: ${args.tracker.key} (${args.tracker.url})`,
-      '',
-      `Title: ${args.tracker.title}`,
-      ''
-    )
+    const { key, url, title } = args.tracker
+    lines.push(url ? `Ticket: ${key} (${url})` : `Ticket: ${key}`, '', `Title: ${title}`, '')
+  }
+  const facts = args.details?.facts ?? []
+  if (facts.length > 0) {
+    lines.push(...facts, '')
   }
   const description = args.details?.description?.trim()
   if (description) {

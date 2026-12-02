@@ -7,6 +7,7 @@
           "providerLinear": "Linear",
           "providerGitHub": "GitHub",
           "providerGitLab": "GitLab",
+          "providerQuirky": "Quirky",
           "matchSeed": "タイトル、説明、受け入れ基準から brief.md が作られます。",
           "title": "新しいワークストリーム",
           "description": "brief.md、plan.md、log.md を含むワークストリームのフォルダを作成し、そこでオーケストレーターを起動します。作業に応じてワークツリーを作成します。",

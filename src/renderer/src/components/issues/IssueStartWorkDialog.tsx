@@ -31,6 +31,8 @@ import type { TuiAgent } from '../../../../shared/tui-agent'
 import type { IssueDetail, IssueRecord } from '../../../../shared/issues/issue-types'
 import { issuesClientTarget, issuesTargetKey } from '@/store/slices/issues'
 import { issuesGet } from '@/runtime/runtime-issues-client'
+import { getWorkstreamsBridge } from '@/fork-workstreams/workstreams-bridge-access'
+import type { NewWorkstreamModalData } from '@/fork-workstreams/workstreams-slice'
 import {
   buildIssueStartPrompt,
   isFolderProjectKey,
@@ -64,6 +66,7 @@ function StartWorkForm({
   const repos = useAppStore((state) => state.repos)
   const settings = useAppStore((state) => state.settings)
   const targetState = useAppStore((state) => state.issuesTargets[targetKey])
+  const openModal = useAppStore((state) => state.openModal)
   const folder = isFolderProjectKey(issue.projectKey)
   const repo = useMemo(
     () =>
@@ -192,6 +195,19 @@ function StartWorkForm({
         ...(worktree ? { worktree } : {})
       })
     )
+  }
+
+  // workstreams resolve the issue in this host's store, so a paired host's issue can't seed one
+  const canStartWorkstream =
+    targetState !== undefined &&
+    targetState.environmentId === undefined &&
+    getWorkstreamsBridge() !== null
+  const startWorkstream = (): void => {
+    const data: NewWorkstreamModalData = {
+      quirkyIssue: { id: issue.id, title: issue.title, status: issue.status }
+    }
+    onClose()
+    openModal('new-workstream', data)
   }
 
   const agentPicker = (
@@ -347,6 +363,11 @@ function StartWorkForm({
           <Button variant="outline" onClick={onClose}>
             {translate('issues.startWork.cancel', 'Cancel')}
           </Button>
+          {canStartWorkstream ? (
+            <Button variant="outline" disabled={busy} onClick={startWorkstream}>
+              {translate('issues.startWork.startWorkstream', 'Start workstream')}
+            </Button>
+          ) : null}
           {mode === 'new-worktree' && repo ? (
             <Button
               disabled={busy || !agent || !name.trim()}

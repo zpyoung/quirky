@@ -3,8 +3,9 @@ import type { WorkspaceKey } from '../folder-workspace-types'
 export type WorkstreamActor = 'user' | 'orchestrator'
 
 export type TrackerRef = {
-  provider: 'jira' | 'linear' | 'github' | 'gitlab'
+  provider: 'jira' | 'linear' | 'github' | 'gitlab' | 'quirky'
   key: string
+  /** '' for a Quirky issue, which has no web address */
   url: string
   title: string
 }

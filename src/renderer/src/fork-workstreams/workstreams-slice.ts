@@ -1,6 +1,7 @@
 import type { StateCreator } from 'zustand'
 import { WORKSTREAMS_RUNTIME_CAPABILITY } from '../../../shared/fork-workstreams/capability'
 import type { Workstream } from '../../../shared/fork-workstreams/workstream-types'
+import type { IssueStatus } from '../../../shared/issues/issue-types'
 import type { AppState } from '../store/types'
 import { closeSupersededOrchestratorTabs } from './workstream-orchestrator-tabs'
 import {
@@ -10,8 +11,14 @@ import {
   type WorkstreamWithLiveWorkers
 } from './workstreams-bridge-access'
 
-/** Data for the `new-workstream` modal; `trackerKey` pre-fills the tracker picker. */
-export type NewWorkstreamModalData = { trackerKey?: string }
+/**
+ * Data for the `new-workstream` modal: `trackerKey` pre-fills the tracker picker, and
+ * `quirkyIssue` preselects a Quirky issue from this host's issue store.
+ */
+export type NewWorkstreamModalData = {
+  trackerKey?: string
+  quirkyIssue?: { id: string; title: string; status: IssueStatus }
+}
 /** Data for the `close-workstream` modal. */
 export type CloseWorkstreamModalData = { workstreamId: string }
 

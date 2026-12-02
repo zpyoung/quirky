@@ -7,6 +7,7 @@
           "providerLinear": "Linear",
           "providerGitHub": "GitHub",
           "providerGitLab": "GitLab",
+          "providerQuirky": "Quirky",
           "matchSeed": "El título, la descripción y los criterios de aceptación generan brief.md.",
           "title": "Nuevo workstream",
           "description": "Crea una carpeta de workstream con brief.md, plan.md y log.md, e inicia allí un orquestador. Crea worktrees a medida que el trabajo los necesita.",

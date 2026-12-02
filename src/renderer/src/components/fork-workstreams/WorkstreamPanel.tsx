@@ -204,7 +204,7 @@ function WorkstreamHeader({
           </span>
         ) : null}
       </div>
-      {tracker ? (
+      {tracker?.url ? (
         <button
           type="button"
           onClick={() => void window.api.shell.openUrl(tracker.url)}
@@ -212,6 +212,10 @@ function WorkstreamHeader({
         >
           {tracker.key} · {tracker.title}
         </button>
+      ) : tracker ? (
+        <p className="mt-1.5 truncate text-[11px] text-muted-foreground">
+          {tracker.key} · {tracker.title}
+        </p>
       ) : null}
       <div className="mt-1 flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
         <GitBranch className="size-3 shrink-0" aria-hidden="true" />

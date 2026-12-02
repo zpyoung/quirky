@@ -56,7 +56,7 @@ export const workerCapSchema = z.number().int().min(MIN_WORKER_CAP).max(MAX_WORK
 
 // loose objects keep fields a newer build wrote when an older build rewrites the record
 export const trackerRefSchema: z.ZodType<TrackerRef, unknown> = z.looseObject({
-  provider: openEnum(['jira', 'linear', 'github', 'gitlab'], 'github'),
+  provider: openEnum(['jira', 'linear', 'github', 'gitlab', 'quirky'], 'github'),
   key: z.string(),
   url: z.string(),
   title: z.string()

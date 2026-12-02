@@ -282,7 +282,7 @@ Workstream {
   ownerHostId: string
   createdAt, updatedAt: ISO string
   archivedAt: ISO string | null
-  tracker: TrackerRef | null       // {provider: openEnum('jira','linear','github','gitlab'), key: string, url: string, title: string}
+  tracker: TrackerRef | null       // {provider: openEnum('jira','linear','github','gitlab','quirky'), key: string, url: string, title: string}  // url is '' for a Quirky issue, which is resolved in the creating host's issue store
   branchBase: string               // e.g. 'you/acme-412-checkout-tax'
   settings: {workerCap: number /*default 4, 1..16*/; defaultWorkerAgent: string | null}
   home: {hostId: string; workspaceKey: WorkspaceKey; folderPath: string}
