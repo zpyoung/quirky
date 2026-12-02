@@ -24,6 +24,8 @@ import type { SparsePreset } from './worktree/create-types'
 import type { RetiredNameRegistry } from './worktree/retired-name-registry'
 import type { WorkspaceLineage, WorktreeLineage } from './worktree/lineage-types'
 import type { WorktreeMeta } from './worktree/meta-types'
+import type { WorktreePortBlock } from './worktree/port-block-types'
+import type { WorktreeTag } from './worktree-tags/worktree-tag-types'
 import type { WorkspaceSessionState } from './workspace-session-state-types'
 import type { QuirkydMigrationEvictedReceipt } from './quirkyd-migration/quirkyd-migration-evicted-receipts'
 import type {
@@ -71,6 +73,10 @@ export type PersistedState = {
   folderWorkspaceDiffComments?: Record<string, DiffComment[]>
   /** Sparse-checkout presets keyed by repoId. */
   sparsePresetsByRepo: Record<string, SparsePreset[]>
+  /** Host-owned tag catalog keyed by normalized name. Optional: absent in files from older builds. */
+  worktreeTags?: Record<string, WorktreeTag>
+  /** Reserved port blocks keyed by worktree identity key, or `folder:<id>` for folder workspaces. */
+  worktreePortBlocks?: Record<string, WorktreePortBlock>
   /** Generated workspace names already issued, keyed by repoId. Suppresses reissuing a name so a
    *  recreated workspace never lands on a prior occupant's path and inherits agent state keyed to
    *  that cwd. Grows monotonically within a repo — entries are never removed on workspace deletion

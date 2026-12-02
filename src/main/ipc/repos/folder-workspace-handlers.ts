@@ -10,6 +10,8 @@ import {
 } from '../../project-groups/folder-workspace-path-status'
 import type { QuirkyRuntimeService } from '../../runtime/quirky-runtime'
 import { notifyReposChanged } from './repos-changed-notification'
+import { folderWorkspaceKey } from '../../../shared/workspace-scope'
+import { ensureFolderWorkspacePortBlock } from '../../ports/workspace-port-block-assignment'
 import {
   FolderWorkspaceCreateArgs,
   FolderWorkspacePathStatusArgs,
@@ -26,7 +28,10 @@ import {
 export function registerFolderWorkspaceHandlers(
   mainWindow: BrowserWindow,
   store: Store,
-  runtime: Pick<QuirkyRuntimeService, 'deleteFolderWorkspace'>
+  runtime: Pick<QuirkyRuntimeService, 'deleteFolderWorkspace'> &
+    Partial<
+      Pick<QuirkyRuntimeService, 'sleepManagedWorktree' | 'notifyReposChangedForRemoteClients'>
+    >
 ): void {
   ipcMain.handle('folderWorkspaces:list', (): FolderWorkspace[] => visibleFolderWorkspaces(store))
 
@@ -64,10 +69,12 @@ export function registerFolderWorkspaceHandlers(
         repos: store.getRepos()
       })
       assertFolderWorkspacePathUsable(status)
-      const workspace = store.createFolderWorkspace({
+      const created = store.createFolderWorkspace({
         ...args,
         creatorProvenance: { kind: 'host' }
       })
+      ensureFolderWorkspacePortBlock(store, created.id)
+      const workspace = store.getFolderWorkspace(created.id) ?? created
       notifyReposChanged(mainWindow)
       return workspace
     }
@@ -111,9 +118,28 @@ export function registerFolderWorkspaceHandlers(
         })
         assertFolderWorkspacePathUsable(status)
       }
-      const updated = store.updateFolderWorkspace(args.folderWorkspaceId, args.updates)
+      const { addTags, removeTags, ...storeUpdates } = args.updates
+      const updates: typeof storeUpdates & Pick<Partial<FolderWorkspace>, 'tags'> =
+        addTags?.length || removeTags?.length
+          ? {
+              ...storeUpdates,
+              tags: store.assignWorktreeTags(existing?.tags, { add: addTags, remove: removeTags })
+            }
+          : storeUpdates
+      const updated = store.updateFolderWorkspace(args.folderWorkspaceId, updates)
       if (updated) {
         notifyReposChanged(mainWindow)
+        if (updates.isArchived !== undefined || updates.tags !== undefined) {
+          runtime.notifyReposChangedForRemoteClients?.()
+        }
+        if (updates.isArchived === true && existing?.isArchived !== true) {
+          // Best effort: the flag is saved, and the renderer's own archive flow also sleeps.
+          void Promise.resolve()
+            .then(() =>
+              runtime.sleepManagedWorktree?.(`id:${folderWorkspaceKey(args.folderWorkspaceId)}`)
+            )
+            .catch(() => undefined)
+        }
       }
       return updated
     }

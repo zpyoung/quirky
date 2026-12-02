@@ -1,4 +1,9 @@
 import { paneIdentity } from './runtime-terminal-pane-identity'
+import { PORT_RANGE_EXHAUSTED_WARNING } from '../../shared/worktree/port-block-types'
+import {
+  ensureWorktreePortBlock,
+  isPortRangeExhausted
+} from '../ports/workspace-port-block-assignment'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../shared/layout-owner-switch'
 import { shouldSeedWorktreePrimaryTerminal } from '../../shared/worktree-first-surface'
 import { randomUUID } from 'node:crypto'
@@ -76,7 +81,8 @@ export async function createRuntimeFolderWorktree(args: {
     request.nameWasGenerated === true
   )
   const resolvedFolderDisplayName = displayNameRequest.value
-  const meta = deps.store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
+  const target = hostWorktreeTargetForRepo(worktreeId, repo)
+  const persistedMeta = deps.store.setWorktreeMeta(target, {
     instanceId,
     ...getProjectHostSetupWorktreeMeta(deps.store.getProjectHostSetups?.() ?? [], repo),
     displayName: resolvedFolderDisplayName ?? request.name,
@@ -119,6 +125,8 @@ export async function createRuntimeFolderWorktree(args: {
     ...(request.manualOrder !== undefined ? { manualOrder: request.manualOrder } : {}),
     ...(request.workspaceStatus !== undefined ? { workspaceStatus: request.workspaceStatus } : {})
   })
+  const portBlock = ensureWorktreePortBlock(deps.store, target)
+  const meta = portBlock ? { ...persistedMeta, portBlock } : persistedMeta
   args.onWorkspaceCreated?.(worktreeId)
   const worktree = mergeRuntimeFolderWorkspace(repo, worktreeId, meta)
   deps.invalidateResolvedWorktrees()
@@ -230,6 +238,9 @@ export async function createRuntimeFolderWorktree(args: {
       }
     },
     ...(startupTerminal ? { startupTerminal } : {}),
-    ...(warning ? { warning } : {})
+    ...(warning ? { warning } : {}),
+    ...(portBlock === null && isPortRangeExhausted(deps.store)
+      ? { portBlockWarning: PORT_RANGE_EXHAUSTED_WARNING }
+      : {})
   }
 }

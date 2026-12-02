@@ -57,6 +57,11 @@ export const PERSISTED_STATE_DISPOSITIONS = {
   retiredWorktreeNamesByNamespace: moveDisposition(10, {
     note: 'Local repos do write `local:<probe path>` keys; recompute for the Linux probe path, never string-map.'
   }),
+  worktreeTags: notApplicableDisposition(62, 'Host-owned catalog; the moved rows keep tag names.'),
+  worktreePortBlocks: notApplicableDisposition(
+    62,
+    'Blocks belong to the host that runs the workspace; the destination allocates its own.'
+  ),
   mobileClientTabSelectionsByDeviceId: moveDisposition(37),
   worktreeMeta: moveDisposition(11),
   worktreeMetaByIdentity: moveDisposition(15, {

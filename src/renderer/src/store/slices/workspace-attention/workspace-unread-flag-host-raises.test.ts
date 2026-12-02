@@ -69,7 +69,7 @@ function createStore() {
     updateFolderWorkspace
   })
   const mark = async (id: string): Promise<void> => {
-    markWorkspaceUnreadFlag(store.setState, store.getState, id)
+    markWorkspaceUnreadFlag(store.setState, store.getState, id, 'agent')
     // The decision settles after the host's status answers.
     await new Promise((resolve) => setTimeout(resolve, 0))
   }

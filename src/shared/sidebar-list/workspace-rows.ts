@@ -16,6 +16,8 @@ import type { WorktreeLineage } from '../worktree/lineage-types'
 import type { Worktree } from '../worktree/types'
 import { getWorkspaceRowKindFacts } from '../worktree/workspace-kinds'
 import { SMART_TIERS } from './sort-stamps'
+import { UNREAD_SOURCES } from '../worktree/unread-source'
+import { WORKTREE_PORT_BLOCK_SIZE } from '../worktree/port-block-types'
 
 /**
  * One workspace this host lists, as the sidebar reads it: catalog, metadata and the host's sort
@@ -42,6 +44,14 @@ export const WorkspaceRowSchema = z.object({
   isPinned: z.boolean(),
   isArchived: z.boolean(),
   isUnread: z.boolean(),
+  /** Salvaged on read: an absent field means the host does not record it, never "none". */
+  unreadSource: z.enum(UNREAD_SOURCES).nullable().optional().catch(undefined),
+  tags: z.array(z.string()).optional().catch(undefined),
+  portBlock: z
+    .object({ start: z.number(), size: z.literal(WORKTREE_PORT_BLOCK_SIZE) })
+    .nullable()
+    .optional()
+    .catch(undefined),
   workspaceStatus: z.string(),
   comment: z.string(),
   manualOrder: z.number().optional(),
@@ -112,6 +122,9 @@ function toWorkspaceRow(
     isPinned: worktree.isPinned,
     isArchived: worktree.isArchived,
     isUnread: worktree.isUnread,
+    ...(worktree.unreadSource !== undefined ? { unreadSource: worktree.unreadSource } : {}),
+    ...(worktree.tags !== undefined ? { tags: worktree.tags } : {}),
+    ...(worktree.portBlock !== undefined ? { portBlock: worktree.portBlock } : {}),
     workspaceStatus: worktree.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID,
     comment: worktree.comment,
     ...(worktree.manualOrder !== undefined ? { manualOrder: worktree.manualOrder } : {}),

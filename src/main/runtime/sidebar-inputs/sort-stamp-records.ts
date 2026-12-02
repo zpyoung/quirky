@@ -17,10 +17,12 @@ import {
   type HostWorktreeTarget
 } from '../../../shared/worktree/host-qualified-identity'
 import { resolveWorktreeMetaOwner } from '../../persistence/host-qualified-worktree-meta'
+import { raiseUnreadSource, type UnreadSource } from '../../../shared/worktree/unread-source'
 
 type StampedRecord = {
   lastActivityAt: number
   isUnread?: boolean
+  unreadSource?: UnreadSource | null
   hostId?: ExecutionHostId
 } & SmartStampFields
 type StampUpdates = {
@@ -39,7 +41,7 @@ export type WorkspaceRecordStore<TRecord, TUpdates> = {
   updateFolderWorkspace?: (folderWorkspaceId: string, updates: TUpdates) => unknown
 }
 
-type UnreadUpdate = { isUnread: boolean }
+type UnreadUpdate = { isUnread: boolean; unreadSource?: UnreadSource | null }
 
 /** The record reads and writes stamping and the unread flag need. */
 export type SortStampsStore = WorkspaceRecordStore<StampedRecord, StampUpdates | UnreadUpdate> & {
@@ -100,18 +102,44 @@ export function writeWorkspaceRecord<TUpdates>(
   }
 }
 
-/** Sets the workspace's unread flag; true when its record held the other value. */
+/**
+ * Sets the workspace's unread flag; true when its record changed. A raise names its source, which
+ * only ever moves up (user > agent > bell); a lowered flag clears it.
+ */
 export function writeUnreadFlag(
   store: SortStampsStore | null,
   workspace: AgentPaneWorkspace,
-  isUnread: boolean
+  isUnread: boolean,
+  source?: UnreadSource
 ): boolean {
   const record = readWorkspaceRecord(store, workspace)
   // Only a workspace with a record is written; writing would create one for a stale id.
-  if (!record || Boolean(record.isUnread) === isUnread) {
+  if (!record) {
     return false
   }
-  writeWorkspaceRecord<UnreadUpdate>(store, workspace, { isUnread })
+  if (!isUnread) {
+    if (!record.isUnread) {
+      return false
+    }
+    writeWorkspaceRecord<UnreadUpdate>(store, workspace, { isUnread, unreadSource: null })
+    return true
+  }
+  if (!record.isUnread) {
+    writeWorkspaceRecord<UnreadUpdate>(store, workspace, {
+      isUnread,
+      ...(source ? { unreadSource: source } : {})
+    })
+    return true
+  }
+  // An unread record with no source stays unknown, so a bell cannot reclassify an older write.
+  if (!source || !record.unreadSource) {
+    return false
+  }
+  const raised = raiseUnreadSource(record.unreadSource, source)
+  if (raised === record.unreadSource) {
+    return false
+  }
+  writeWorkspaceRecord<UnreadUpdate>(store, workspace, { isUnread, unreadSource: raised })
   return true
 }
 

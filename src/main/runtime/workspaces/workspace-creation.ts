@@ -30,6 +30,7 @@ import {
   type WorkspaceCreationHandle
 } from '../sidebar-inputs/workspace-creation-registry'
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-inputs-switch'
+import { PORT_RANGE_EXHAUSTED_WARNING } from '../../../shared/worktree/port-block-types'
 
 export abstract class QuirkyRuntimeWithCreateManagedWorktree extends QuirkyRuntimeWithGetWorktreeTerminalProvisioningHost {
   protected abstract resolveLineageForWorktreeCreate(
@@ -168,8 +169,15 @@ export abstract class QuirkyRuntimeWithCreateManagedWorktree extends QuirkyRunti
       rearm,
       timing
     })
-    const { worktree, worktreePath, includeCopyWarning, created, addResult, metadataResult } =
-      localCreate
+    const {
+      worktree,
+      worktreePath,
+      includeCopyWarning,
+      portRangeExhausted,
+      created,
+      addResult,
+      metadataResult
+    } = localCreate
     const settings = createSettings
     const { lineage, workspaceLineage, warnings: lineageWarnings } = metadataResult
 
@@ -191,7 +199,8 @@ export abstract class QuirkyRuntimeWithCreateManagedWorktree extends QuirkyRunti
         this.authoritativeWindowId !== null ||
         Boolean(effectiveStartup) ||
         Boolean(this.ptyController?.spawn),
-      warning: includeCopyWarning
+      warning: includeCopyWarning,
+      portBlock: worktree.portBlock
     })
 
     this.invalidateResolvedWorktreeCache()
@@ -282,6 +291,7 @@ export abstract class QuirkyRuntimeWithCreateManagedWorktree extends QuirkyRunti
         : {}),
       ...(defaultTabs ? { defaultTabs } : {}),
       ...(warning ? { warning } : {}),
+      ...(portRangeExhausted ? { portBlockWarning: PORT_RANGE_EXHAUSTED_WARNING } : {}),
       ...(localCreate.baseFallback ? { baseFallback: localCreate.baseFallback } : {}),
       ...(addResult.localBaseRefRefresh
         ? { localBaseRefRefresh: addResult.localBaseRefRefresh }

@@ -1,4 +1,5 @@
 import type { WorktreeCatalogVersion } from './catalog-version'
+import type { PORT_RANGE_EXHAUSTED_WARNING } from './port-block-types'
 import type { ExecutionHostId } from '../execution-host'
 import type { ArchiveHookOverride } from './archive-hook-removal-gate'
 import type { TaskSourceContext } from '../task-source-context'
@@ -189,6 +190,8 @@ export type CreateWorktreeResult = {
   }
   defaultTabs?: WorktreeDefaultTabsLaunch
   warning?: string
+  /** The worktree was created without a port block because the host's range is full. */
+  portBlockWarning?: typeof PORT_RANGE_EXHAUSTED_WARNING
   baseFallback?: WorktreeCreateBaseFallback
   initialBaseStatus?: WorktreeBaseStatusEvent
   localBaseRefRefresh?: LocalBaseRefRefreshResult

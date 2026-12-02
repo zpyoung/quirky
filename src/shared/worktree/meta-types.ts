@@ -14,6 +14,8 @@ import type { TuiAgent } from '../tui-agent'
 import type { QuirkyWorkspaceLayout } from '../global-settings-types'
 import type { DiffComment, MobileDiffReviewState } from '../diff-comment-types'
 import type { SmartTier } from '../sidebar-list/sort-stamps'
+import type { UnreadSource } from './unread-source'
+import type { WorktreePortBlock } from './port-block-types'
 
 // ─── Worktree metadata (persisted user-authored fields only) ─────────
 export type WorktreeMeta = {
@@ -49,6 +51,12 @@ export type WorktreeMeta = {
   linkedTaskSourceContext?: TaskSourceContext | null
   isArchived: boolean
   isUnread: boolean
+  /** See {@link Worktree.unreadSource}. Stored only while unread and set. */
+  unreadSource?: UnreadSource | null
+  /** See {@link Worktree.tags}. Stored only while non-empty. */
+  tags?: string[]
+  /** See {@link Worktree.portBlock}. Mirror of the host's port-block allocation. */
+  portBlock?: WorktreePortBlock | null
   isPinned: boolean
   sortOrder: number
   /** User-authored sidebar ordering. Higher values render earlier in Manual sort. */

@@ -41,6 +41,15 @@ export const WORKTREE_VISIBILITY_SOURCE_DEFAULTS_RUNTIME_CAPABILITY =
 export const WORKTREE_BACKGROUND_REMOVAL_RUNTIME_CAPABILITY =
   'worktree.background-removal.v1' as const
 
+// Why: older hosts strip `tags`/`addTags`/`removeTags` and reject `worktreeTag.*`, so clients show
+// tag controls only on hosts that advertise this.
+export const WORKTREE_TAGS_RUNTIME_CAPABILITY = 'worktree-tags.v1' as const
+// Why: older hosts store the archived flag but never put the worktree to sleep.
+export const WORKTREE_ARCHIVE_SLEEPS_RUNTIME_CAPABILITY = 'worktree-archive-sleeps.v1' as const
+export const WORKTREE_PORT_BLOCKS_RUNTIME_CAPABILITY = 'worktree-port-blocks.v1' as const
+// Why: rows from older hosts carry no `unreadSource`, so a reader cannot tell a bell from agent news.
+export const WORKSPACE_UNREAD_SOURCE_RUNTIME_CAPABILITY = 'workspace-unread-source.v1' as const
+
 export const WORKTREE_RUNTIME_CAPABILITIES = [
   PROJECT_HOST_SETUP_RUNTIME_CAPABILITY,
   PROJECT_HOST_SETUP_HOST_TARGET_RUNTIME_CAPABILITY,
@@ -54,5 +63,9 @@ export const WORKTREE_RUNTIME_CAPABILITIES = [
   WORKTREE_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
   WORKTREE_ARCHIVE_FAILURE_BLOCKING_RUNTIME_CAPABILITY,
   WORKTREE_VISIBILITY_DEFAULTS_RUNTIME_CAPABILITY,
-  WORKTREE_VISIBILITY_SOURCE_DEFAULTS_RUNTIME_CAPABILITY
+  WORKTREE_VISIBILITY_SOURCE_DEFAULTS_RUNTIME_CAPABILITY,
+  WORKTREE_TAGS_RUNTIME_CAPABILITY,
+  WORKTREE_ARCHIVE_SLEEPS_RUNTIME_CAPABILITY,
+  WORKTREE_PORT_BLOCKS_RUNTIME_CAPABILITY,
+  WORKSPACE_UNREAD_SOURCE_RUNTIME_CAPABILITY
 ] as const

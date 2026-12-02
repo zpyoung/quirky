@@ -7,6 +7,8 @@ import { isWorkspaceLinkedItemSourceContextMatch } from './workspace-linked-item
 import { normalizeWorkspaceCreatorProvenance } from './workspace-creator-provenance'
 import { getWorkspaceAttachments } from './workspace-attachments'
 import { isSmartTier } from './sidebar-list/sort-stamps'
+import { isUnreadSource } from './worktree/unread-source'
+import { readPortBlock } from './worktree/port-block-types'
 
 export function normalizeFolderWorkspaceName(
   name: string | null | undefined,
@@ -93,6 +95,13 @@ export function normalizeFolderWorkspaces(
       comment: typeof raw.comment === 'string' ? raw.comment : '',
       isArchived: raw.isArchived === true,
       isUnread: raw.isUnread === true,
+      ...(raw.isUnread === true && isUnreadSource(raw.unreadSource)
+        ? { unreadSource: raw.unreadSource }
+        : {}),
+      ...(Array.isArray(raw.tags) && raw.tags.length > 0
+        ? { tags: raw.tags.filter((tag): tag is string => typeof tag === 'string') }
+        : {}),
+      ...(readPortBlock(raw.portBlock) ? { portBlock: readPortBlock(raw.portBlock) } : {}),
       isPinned: raw.isPinned === true,
       sortOrder:
         typeof raw.sortOrder === 'number' && Number.isFinite(raw.sortOrder) ? raw.sortOrder : now,

@@ -16,6 +16,7 @@ import { toRuntimeWorktreeSelector } from '../../../../runtime/runtime-worktree-
 import { translate } from '@/i18n/i18n'
 import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
 import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
+import type { WorktreeTagMutation } from '../../../../../../shared/worktree-tags/worktree-tag-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host'
 import { encodePushTargetClearForRuntimeRpc } from './hosted-review-link-mutation'
 
@@ -54,7 +55,7 @@ export function isDisplayNamePersistencePending(
 export function persistWorktreeMeta(
   target: RuntimeClientTarget,
   worktreeId: string,
-  updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation,
+  updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation & WorktreeTagMutation,
   executionHostId?: ExecutionHostId,
   identityKey?: string
 ): Promise<void> {
@@ -83,7 +84,7 @@ export function persistWorktreeMeta(
 async function persistWorktreeMetaUntracked(
   target: RuntimeClientTarget,
   worktreeId: string,
-  updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation,
+  updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation & WorktreeTagMutation,
   executionHostId?: ExecutionHostId,
   identityKey?: string
 ): Promise<void> {

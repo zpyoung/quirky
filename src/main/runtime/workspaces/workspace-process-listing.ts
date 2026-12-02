@@ -1,4 +1,5 @@
 import { resolveStructuredCodexAccountKind } from '../structured-agent-account-home'
+import { ensurePortBlockForWorkspaceId } from '../../ports/workspace-port-block-assignment'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/structured-agent-session-registry'
 import { collectRuntimeWorktreeAgentSources } from '../runtime-worktree-agent-sources'
 import { QuirkyRuntimeWithWorktreePsDependencies } from './workspace-process-listing-dependencies'
@@ -260,6 +261,8 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
       // in a plain folder lands in the folder rather than failing to resolve.
       resolveWorkspacePath: async (workspaceId) =>
         (await this.resolveRuntimeFileTarget(`id:${workspaceId}`)).worktree.path,
+      resolveWorkspacePortBlock: (workspaceId) =>
+        ensurePortBlockForWorkspaceId(this.requireStore(), workspaceId),
       resolveClaudeCommand: (options) =>
         resolveStructuredAgentCommand('claude', this.requireStore().getSettings(), options),
       resolveCodexCommand: (options) =>

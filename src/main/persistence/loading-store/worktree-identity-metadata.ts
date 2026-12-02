@@ -61,6 +61,8 @@ export function pruneUnreferencedWorktreeIdentityMeta(
       !referenced.has(identityKey)
     ) {
       delete state.worktreeMetaByIdentity?.[identityKey]
+      // The identity row is gone, so the workspace is: its ports are free to reuse.
+      delete state.worktreePortBlocks?.[identityKey]
       changed = true
     }
   }
