@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import React, { type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DashboardAgentRow as DashboardAgentRowData } from '@/components/dashboard/useDashboardData'
+import { getExecutionHostLabel } from '../../../../shared/execution-host'
 import type { HostedReviewInfo } from '../../../../shared/hosted-review'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import type { Repo } from '../../../../shared/repo-types'
@@ -381,6 +382,16 @@ describe('WorktreeCard compact hover details', () => {
     expect(markup).toContain('Workspace notes')
     expect(markup).toContain('feature/local-branch')
   }, 30_000)
+
+  it('names the host in the hover when the card suppresses its host badge', async () => {
+    const { default: WorktreeCard } = await import('./WorktreeCard')
+
+    const markup = renderToStaticMarkup(
+      <WorktreeCard worktree={makeWorktree()} repo={makeRepo()} isActive={false} />
+    )
+
+    expect(markup).toContain(`Host ${getExecutionHostLabel('local')}`)
+  })
 
   it('opens one hover with the branch identity on detailed cards by default', async () => {
     settings = { compactWorktreeCards: false }

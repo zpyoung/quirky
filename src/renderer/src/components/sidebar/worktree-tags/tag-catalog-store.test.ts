@@ -48,6 +48,7 @@ import {
   isTagCatalogComplete,
   refreshForUnlistedRowTags,
   refreshTagCatalog,
+  refreshTagCatalogOnWake,
   useTagCatalogStore
 } from './tag-catalog-store'
 
@@ -137,5 +138,23 @@ describe('tags created outside this app', () => {
     expect(refreshForUnlistedRowTags([{ tags: ['Clitag'] }])).toBeNull()
     expect(refreshForUnlistedRowTags([{ tags: ['Other'] }])).toBeInstanceOf(Promise)
     expect(refreshForUnlistedRowTags([{ tags: ['Other'] }])).toBeNull()
+  })
+})
+
+describe('refreshing when the window wakes', () => {
+  it('re-reads at most once per ten seconds', async () => {
+    const start = 1_000_000
+    await refreshTagCatalogOnWake(start)
+    expect(useTagCatalogStore.getState().tagsByHost.remote).toHaveLength(1)
+
+    hostTags.remote = [
+      { name: 'a', color: null, createdAt: 1 },
+      { name: 'b', color: null, createdAt: 2 }
+    ]
+    expect(refreshTagCatalogOnWake(start + 9_999)).toBeNull()
+    expect(useTagCatalogStore.getState().tagsByHost.remote).toHaveLength(1)
+
+    await refreshTagCatalogOnWake(start + 10_000)
+    expect(useTagCatalogStore.getState().tagsByHost.remote).toHaveLength(2)
   })
 })

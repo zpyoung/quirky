@@ -185,6 +185,21 @@ export function refreshTagCatalog(): Promise<void> {
   return refreshInFlight
 }
 
+const WAKE_REFRESH_MIN_INTERVAL_MS = 10_000
+let lastWakeRefreshAt = Number.NEGATIVE_INFINITY
+
+/**
+ * Re-reads the catalogs when the window comes back to the foreground, to catch edits a paired host
+ * made while no push reached this app. Returns null when the last wake refresh was under 10s ago.
+ */
+export function refreshTagCatalogOnWake(now: number = Date.now()): Promise<void> | null {
+  if (now - lastWakeRefreshAt < WAKE_REFRESH_MIN_INTERVAL_MS) {
+    return null
+  }
+  lastWakeRefreshAt = now
+  return refreshTagCatalog()
+}
+
 export function selectMergedTags(state: TagCatalogState): MergedTag[] {
   return mergeTagCatalogs(
     Object.entries(state.tagsByHost).map(([hostKey, tags]) => ({ hostKey, tags }))
@@ -264,7 +279,8 @@ export function refreshForUnlistedRowTags(
 
 /**
  * Keeps the catalog current as paired servers connect, so a reconnecting host gets its owed ops,
- * and as rows arrive carrying tags another client created.
+ * as rows arrive carrying tags another client created, when this host's catalog changes through
+ * the CLI (the main process announces it as repos:changed), and when the window regains focus.
  */
 export function useTagCatalogSync(): void {
   const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
@@ -284,6 +300,26 @@ export function useTagCatalogSync(): void {
       ...(folderWorkspaces ?? []).map(folderWorkspaceToWorktree)
     ])
   }, [worktreesByRepo, folderWorkspaces, tagsByHost])
+  useEffect(() => {
+    const offReposChanged = window.api.repos.onChanged(() => {
+      void refreshTagCatalog()
+    })
+    const onVisible = (): void => {
+      if (document.visibilityState === 'visible') {
+        void refreshTagCatalogOnWake()
+      }
+    }
+    const onFocus = (): void => {
+      void refreshTagCatalogOnWake()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onFocus)
+    return () => {
+      offReposChanged()
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [])
 }
 
 /** Why a tag write failed; callers pick the user-facing wording, and `message` carries the host's own. */

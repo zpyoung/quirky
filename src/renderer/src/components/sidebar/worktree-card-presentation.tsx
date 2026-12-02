@@ -26,6 +26,7 @@ export function buildWorktreeCardPresentation(card: WorktreeCardController) {
     inPinnedSection,
     hideRepoBadge,
     hostContextLabel,
+    hoverHostLabel,
     showProjectName,
     affiliateListMode,
     flushSurface,
@@ -144,7 +145,7 @@ export function buildWorktreeCardPresentation(card: WorktreeCardController) {
       cliProvenance: metaCliProvenance
     }) ||
     workspacePorts.length > 0 ||
-    hasWorktreeHoverFacts(worktree, cardDetails.tags, repo?.displayName, hostContextLabel) ||
+    hasWorktreeHoverFacts(worktree, cardDetails.tags, repo?.displayName, hoverHostLabel) ||
     hasHoverIdentity
   // Why: the parent row owns metadata hover; don't stack the title's truncation tooltip on the details popover.
   const titleWrapper = hasHoverDetails
