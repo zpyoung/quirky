@@ -115,6 +115,10 @@ export function registerRuntimeClientIpcBridge(
     }
     if (event.type === 'reposChanged') {
       requestProjectRefresh(environmentId)
+      const { hydrateWorkstreams } = useAppStore.getState()
+      if (typeof hydrateWorkstreams === 'function') {
+        void hydrateWorkstreams()
+      }
       return
     }
     if (event.type === 'automationsChanged') {
@@ -168,12 +172,10 @@ export function registerRuntimeClientIpcBridge(
       return
     }
     if (event.type === 'issuesChanged') {
-      useAppStore
-        .getState()
-        .applyIssuesChanged(environmentId, {
-          projectKeys: event.projectKeys,
-          revision: event.revision
-        })
+      useAppStore.getState().applyIssuesChanged(environmentId, {
+        projectKeys: event.projectKeys,
+        revision: event.revision
+      })
       return
     }
     // Older hosts broadcast local/CLI activation without an address; that is not this viewer's intent.

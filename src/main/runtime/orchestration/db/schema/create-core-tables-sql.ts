@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS runs (
   coordinator_quirky_session_id_generation INTEGER,
   consumer_generation   INTEGER NOT NULL DEFAULT 0,
   legacy                INTEGER NOT NULL DEFAULT 0,
+  workstream_id         TEXT,
   created_at            TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at            TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -32,7 +33,7 @@ CREATE TABLE IF NOT EXISTS messages (
   type          TEXT NOT NULL DEFAULT 'status'
     CHECK(type IN (
       'status', 'dispatch', 'worker_done', 'merge_ready',
-      'escalation', 'handoff', 'decision_gate', 'question', 'heartbeat'
+      'escalation', 'handoff', 'decision_gate', 'question', 'heartbeat', 'workstream_signal'
     )),
   priority      TEXT NOT NULL DEFAULT 'normal'
     CHECK(priority IN ('normal', 'high', 'urgent')),

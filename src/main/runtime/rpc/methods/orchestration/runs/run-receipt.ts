@@ -6,7 +6,8 @@ const INTERNAL_RUN_COLUMNS = [
   'home_database',
   'coordinator_pane_key',
   'coordinator_quirky_session_id',
-  'coordinator_quirky_session_id_generation'
+  'coordinator_quirky_session_id_generation',
+  'workstream_id'
 ] as const
 
 export type RunReceipt = Omit<RunRow, (typeof INTERNAL_RUN_COLUMNS)[number]>

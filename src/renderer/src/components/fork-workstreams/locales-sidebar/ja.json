@@ -1,0 +1,28 @@
+{
+  "components": {
+    "fork-workstreams": {
+      "sidebar": {
+        "title": "ワークストリーム",
+        "archive": "アーカイブ済みワークストリーム",
+        "new": "新しいワークストリーム",
+        "expand": "ワークストリームを展開",
+        "collapse": "ワークストリームを折りたたむ",
+        "orchestrator": "オーケストレーター",
+        "orchestratorRestarting": "再起動中",
+        "orchestratorStopped": "停止中",
+        "folderChip": "フォルダー",
+        "unknownRepoChip": "不明",
+        "addToWorkstream": "ワークストリームに追加",
+        "removeFromWorkstream": "{{name}} から削除",
+        "removeFromWorkstreamGeneric": "ワークストリームから削除",
+        "detachConfirmTitle": "{{name}} から削除しますか？",
+        "detachConfirmDescription": "ワークツリーは残りますが、このワークストリームでは管理されなくなります。ブランチとファイルはそのままです。",
+        "detachCancel": "キャンセル",
+        "attachFailed": "ワークストリームに追加できませんでした",
+        "detachFailed": "ワークストリームから削除できませんでした",
+        "errorInOtherWorkstream": "このワークスペースはすでに別のワークストリームに属しています。",
+        "errorArchived": "このワークストリームはアーカイブされています。"
+      }
+    }
+  }
+}

@@ -1,0 +1,197 @@
+import type { WorkspaceKey } from '../folder-workspace-types'
+
+export type WorkstreamActor = 'user' | 'orchestrator'
+
+export type TrackerRef = {
+  provider: 'jira' | 'linear' | 'github' | 'gitlab' | 'quirky'
+  key: string
+  /** '' for a Quirky issue, which has no web address */
+  url: string
+  title: string
+}
+
+export type Member = {
+  hostId: string
+  workspaceKey: WorkspaceKey
+  ownership: 'owned' | 'attached'
+  repoIdentity: string | null
+  branch: string | null
+  addedAt: string
+  addedBy: WorkstreamActor
+}
+
+export type TodoState = 'open' | 'in-progress' | 'done'
+
+export type Todo = {
+  id: string
+  text: string
+  state: TodoState
+  ownerSessionId: string | null
+  createdBy: WorkstreamActor
+  createdAt: string
+  updatedAt: string
+}
+
+export type ActivityKind =
+  | 'worktree-created'
+  | 'worker-started'
+  | 'worker-done'
+  | 'todo-changed'
+  | 'pr-opened'
+  | 'worktree-removed'
+  | 'member-attached'
+  | 'member-detached'
+  | 'orchestrator-restarted'
+  | 'escalated'
+  | 'escalation-settled'
+  | 'milestone'
+  | 'closed'
+  | 'reopened'
+
+export type ActivityEntry = {
+  at: string
+  kind: ActivityKind
+  summary: string
+  subject: string | null
+}
+
+export type OrchestratorState = 'starting' | 'running' | 'restarting' | 'stopped'
+
+export type WorkstreamOrchestrator = {
+  agent: string
+  model: string | null
+  agentSessionId: string | null
+  providerSessionId: string | null
+  state: OrchestratorState
+  restarts: string[]
+}
+
+export type WorkstreamHome = {
+  hostId: string
+  workspaceKey: WorkspaceKey
+  folderPath: string
+  /** The project group the home folder workspace lives in; absent on records written before it was kept. */
+  projectGroupId?: string
+}
+
+export type WorkstreamSettings = {
+  workerCap: number
+  defaultWorkerAgent: string | null
+}
+
+export type Workstream = {
+  id: string
+  schemaVersion: 1
+  name: string
+  slug: string
+  ownerHostId: string
+  createdAt: string
+  updatedAt: string
+  archivedAt: string | null
+  tracker: TrackerRef | null
+  branchBase: string
+  settings: WorkstreamSettings
+  home: WorkstreamHome
+  orchestrator: WorkstreamOrchestrator
+  runId: string
+  members: Member[]
+  todos: Todo[]
+  activity: ActivityEntry[]
+}
+
+export type ClosePreviewReview = 'none' | 'open' | 'draft' | 'merged' | 'closed' | 'unknown'
+
+export type ClosePreviewMember = {
+  member: Member
+  exists: boolean
+  dirtyFileCount: number | 'unknown'
+  unpushedCommitCount: number | 'unknown'
+  review: ClosePreviewReview
+  preselectRemove: boolean
+}
+
+export type ClosePreview = {
+  members: ClosePreviewMember[]
+}
+
+export type WorkstreamRollup = {
+  needsYou: number
+  working: number
+  done: number
+}
+
+export type WorkstreamSummary = {
+  id: string
+  name: string
+  tracker: TrackerRef | null
+  archivedAt: string | null
+  rollup: WorkstreamRollup
+  liveWorkerCount: number
+  home: WorkstreamHome
+  orchestrator: { agentSessionId: string | null; state: OrchestratorState }
+}
+
+export type WorkstreamDocKind = 'brief' | 'plan' | 'log'
+
+export type WorkstreamListParams = { archived?: boolean; query?: string }
+export type WorkstreamListResult = { workstreams: WorkstreamSummary[] }
+
+export type WorkstreamGetParams = { id: string }
+export type WorkstreamGetResult = { workstream: Workstream; liveWorkerCount: number }
+
+export type WorkstreamReadDocParams = { id: string; doc: WorkstreamDocKind }
+export type WorkstreamReadDocResult = { text: string }
+
+export type WorkstreamCreateParams = {
+  name?: string
+  tracker?: TrackerRef
+  orchestratorAgent: string
+  orchestratorModel?: string
+}
+export type WorkstreamMutationResult = { workstream: Workstream }
+
+export type WorkstreamUpdateSettingsParams = {
+  id: string
+  workerCap?: number
+  defaultWorkerAgent?: string
+}
+
+export type WorkstreamMemberParams = { id: string; hostId: string; workspaceKey: WorkspaceKey }
+
+export type WorkstreamTodoAddParams = { id?: string; text: string }
+export type WorkstreamTodoUpdateParams = {
+  id?: string
+  todoId: string
+  text?: string
+  state?: TodoState
+  ownerSessionId?: string | null
+}
+export type WorkstreamTodoReorderParams = { id?: string; todoIds: string[] }
+
+export type WorkstreamTextParams = { id?: string; text: string }
+
+export type WorkstreamEscalateOption = { id: string; label: string; description?: string }
+export type WorkstreamEscalateParams = {
+  workstreamId?: string
+  workerSessionId: string
+  requestId?: string
+  question: string
+  options: WorkstreamEscalateOption[]
+}
+export type WorkstreamEscalateResult = { escalationId: string }
+
+export type WorkstreamEscalationAnswerParams = {
+  escalationId: string
+  optionId?: string
+  text?: string
+}
+
+export type WorkstreamAttachFileParams = {
+  id?: string
+  workerSessionId: string
+  path: string
+}
+export type WorkstreamAttachFileResult = { destinationPath: string }
+
+export type WorkstreamIdParams = { id: string }
+export type WorkstreamCloseCommitParams = { id: string; removeWorkspaceKeys: string[] }

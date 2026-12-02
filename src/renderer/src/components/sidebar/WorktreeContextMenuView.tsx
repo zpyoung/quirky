@@ -36,6 +36,10 @@ import { worktreeSupportsTags } from './worktree-tags/tag-catalog-store'
 import { WorktreeStatusMenuItems } from './WorktreeStatusMenuItems'
 import { WorktreeContextMenuOverlays } from './WorktreeContextMenuOverlays'
 import {
+  WorkstreamMembershipMenuItems,
+  WorkstreamMembershipScope
+} from '../fork-workstreams/WorkstreamMembershipMenuItems'
+import {
   WORKTREE_CONTEXT_MENU_SCOPE_ATTR,
   getWorktreeParentPickerLabel,
   isWorktreeParentPickerDisabled,
@@ -44,6 +48,11 @@ import {
   shouldUseNativeContextMenu
 } from './worktree-context-menu-policy'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/close-all-context-menus'
+import {
+  getWorktreeExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host'
+import { folderWorkspaceKey, worktreeWorkspaceKey } from '../../../../shared/workspace-scope'
 
 export default function WorktreeContextMenuView({ model }: { model: WorktreeContextMenuModel }) {
   const {
@@ -105,6 +114,12 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
   } = model
   const deleteShortcut = useOptionalShortcutLabel('workspace.delete')
   const allContextArchived = activeContextWorktrees.every((item) => item.isArchived)
+  const workstreamWorkspaceKey = folderWorkspaceId
+    ? folderWorkspaceKey(folderWorkspaceId)
+    : worktreeWorkspaceKey(worktree.id)
+  const showWorkstreamMembership =
+    !isMultiContext &&
+    getWorktreeExecutionHostId(worktree, repo ?? undefined) === LOCAL_EXECUTION_HOST_ID
   return (
     <div
       ref={scopeRef}
@@ -134,245 +149,260 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
       }}
     >
       {children}
-      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpenState} modal={false}>
-        <DropdownMenuTrigger asChild>
-          <button
-            aria-hidden
-            tabIndex={-1}
-            className="pointer-events-none absolute size-px opacity-0"
-            style={{ left: menuPoint.x, top: menuPoint.y }}
-          />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          className={cn(lineageDescendantCount > 0 ? 'w-60' : 'w-52', contentClassName)}
-          sideOffset={0}
-          align="start"
-          onPointerUpCapture={suppressOpeningPointerEvent}
-          onPointerDownCapture={(event) => {
-            if (event.button === 0) {
-              contextMenuOpenedAtRef.current = null
-            }
-          }}
-          onMouseUpCapture={suppressOpeningPointerEvent}
-          onClickCapture={suppressOpeningPointerEvent}
-          onCloseAutoFocus={handleCloseAutoFocus}
-        >
-          <DropdownMenuLabel className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
-            {translate('auto.components.sidebar.WorktreeContextMenu.workspaceSection', 'Workspace')}
-          </DropdownMenuLabel>
-          {!isMultiContext && (
-            <DropdownMenuItem onSelect={handleRename} disabled={isDeleting}>
-              <Pencil className="size-3.5" />
-              {translate('auto.components.sidebar.WorktreeContextMenu.439fa94d53', 'Update')}
-            </DropdownMenuItem>
-          )}
-          <WorktreeStatusMenuItems
-            contextWorkspaceStatus={contextWorkspaceStatus}
-            deletingContext={deletingContext}
-            isMultiContext={isMultiContext}
-            onAssignWorkspaceStatus={handleAssignWorkspaceStatus}
-            workspaceStatuses={workspaceStatuses}
-          />
-          {activeContextWorktrees.some(worktreeSupportsTags) ? (
-            <DropdownMenuItem onSelect={handleOpenTags} disabled={deletingContext}>
-              <Tag className="size-3.5" />
-              {translate('auto.components.sidebar.WorktreeContextMenu.tags', 'Tags…')}
-            </DropdownMenuItem>
-          ) : null}
-          <DropdownMenuSeparator />
-          {!isMultiContext && (
-            <>
-              <WorktreeRowOpenInSubMenu
-                worktree={worktree}
-                connectionId={repo?.connectionId ?? null}
-                disabled={isDeleting}
-              />
-              <DropdownMenuItem onSelect={handleCopyPath} disabled={isDeleting}>
-                <Copy className="size-3.5" />
-                {translate('auto.components.sidebar.WorktreeContextMenu.3350101edb', 'Copy Path')}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={handleCopyName} disabled={isDeleting}>
-                <Copy className="size-3.5" />
-                {translate(
-                  'auto.components.sidebar.WorktreeContextMenu.copyWorktreeName',
-                  'Copy Worktree Name'
-                )}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={handleTogglePin} disabled={isDeleting}>
-                {worktree.isPinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
-                {worktree.isPinned
-                  ? translate('auto.components.sidebar.WorktreeContextMenu.697d0f6e1b', 'Unpin')
-                  : translate('auto.components.sidebar.WorktreeContextMenu.3baa7d6507', 'Pin')}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={handleToggleRead} disabled={isDeleting}>
-                {worktree.isUnread ? (
-                  <BellOff className="size-3.5" />
-                ) : (
-                  <Bell className="size-3.5" />
-                )}
-                {worktree.isUnread
-                  ? translate('auto.components.sidebar.WorktreeContextMenu.8dacff1fe0', 'Mark Read')
-                  : translate(
-                      'auto.components.sidebar.WorktreeContextMenu.f50603c6b2',
-                      'Mark Unread'
-                    )}
-              </DropdownMenuItem>
-              <WorktreeGroupMenuItems
-                worktree={worktree}
-                repo={repo}
-                disabled={isDeleting}
-                onCreateProject={handleCreateGroupFromRepo}
-                onCreateWorktree={worktreeGroupDialog.openDialog}
-                onMoveProject={handleMoveProjectToGroup}
-                onRemoveProject={handleRemoveProjectFromGroup}
-              />
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onSelect={handleOpenParentPicker}
-                disabled={isWorktreeParentPickerDisabled({ isDeleting, eligibleParentCount })}
-              >
-                <FolderTree className="size-3.5" />
-                {getWorktreeParentPickerLabel(validParentWorktreeId)}
-              </DropdownMenuItem>
-              {(validParentWorktreeId || hasParentLink) && (
-                <>
-                  {validParentWorktreeId && (
-                    <DropdownMenuItem onSelect={handleOpenParent} disabled={isDeleting}>
-                      <Workflow className="size-3.5" />
-                      {translate(
-                        'auto.components.sidebar.WorktreeContextMenu.8d9cd19d09',
-                        'Open Parent Worktree'
-                      )}
-                    </DropdownMenuItem>
-                  )}
-                  {hasParentLink && (
-                    <DropdownMenuItem onSelect={handleRemoveParentLink} disabled={isDeleting}>
-                      <Unlink className="size-3.5" />
-                      {translate(
-                        'auto.components.sidebar.WorktreeContextMenu.579b1a8e61',
-                        'Remove from Parent'
-                      )}
-                    </DropdownMenuItem>
-                  )}
-                  <DropdownMenuSeparator />
-                </>
+      <WorkstreamMembershipScope workspaceKey={workstreamWorkspaceKey}>
+        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpenState} modal={false}>
+          <DropdownMenuTrigger asChild>
+            <button
+              aria-hidden
+              tabIndex={-1}
+              className="pointer-events-none absolute size-px opacity-0"
+              style={{ left: menuPoint.x, top: menuPoint.y }}
+            />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            className={cn(lineageDescendantCount > 0 ? 'w-60' : 'w-52', contentClassName)}
+            sideOffset={0}
+            align="start"
+            onPointerUpCapture={suppressOpeningPointerEvent}
+            onPointerDownCapture={(event) => {
+              if (event.button === 0) {
+                contextMenuOpenedAtRef.current = null
+              }
+            }}
+            onMouseUpCapture={suppressOpeningPointerEvent}
+            onClickCapture={suppressOpeningPointerEvent}
+            onCloseAutoFocus={handleCloseAutoFocus}
+          >
+            <DropdownMenuLabel className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
+              {translate(
+                'auto.components.sidebar.WorktreeContextMenu.workspaceSection',
+                'Workspace'
               )}
-            </>
-          )}
-          {isMultiContext && hasAnyContextLineage ? (
-            <>
-              <DropdownMenuItem onSelect={handleRemoveParentLink} disabled={deletingContext}>
-                <Unlink className="size-3.5" />
-                {translate(
-                  'auto.components.sidebar.WorktreeContextMenu.579b1a8e61',
-                  'Remove from Parent'
-                )}
+            </DropdownMenuLabel>
+            {!isMultiContext && (
+              <DropdownMenuItem onSelect={handleRename} disabled={isDeleting}>
+                <Pencil className="size-3.5" />
+                {translate('auto.components.sidebar.WorktreeContextMenu.439fa94d53', 'Update')}
               </DropdownMenuItem>
-              <DropdownMenuSeparator />
-            </>
-          ) : null}
-
-          {shouldRevealWorktreeDeveloperMenu({ developerMenuRevealed, isMultiContext }) ? (
-            <>
-              <WorktreeDeveloperMenu worktreeId={worktree.id} disabled={isDeleting} />
-              <DropdownMenuSeparator />
-            </>
-          ) : null}
-          <DropdownMenuItem onSelect={handleToggleArchive} disabled={deletingContext}>
-            {allContextArchived ? (
-              <ArchiveRestore className="size-3.5" />
-            ) : (
-              <Archive className="size-3.5" />
             )}
-            {allContextArchived
-              ? translate('auto.components.sidebar.WorktreeContextMenu.unarchive', 'Unarchive')
-              : translate('auto.components.sidebar.WorktreeContextMenu.archive', 'Archive')}
-          </DropdownMenuItem>
-          <WorkspaceSleepMenuItems
-            isMultiContext={isMultiContext}
-            sleepLabel={sleepLabel}
-            sleepDisabled={deletingContext || sleepableWorktrees.length === 0}
-            descendantCount={lineageDescendantCount}
-            subtreeSleepDisabled={deletingSubtree || subtreeSleepableWorktrees.length === 0}
-            onSleep={handleCloseTerminals}
-            onSleepSubtree={handleSleepSubtree}
-          />
-          {/* Why: primary checkout rows can't be git-worktree-removed, so keep a
+            <WorktreeStatusMenuItems
+              contextWorkspaceStatus={contextWorkspaceStatus}
+              deletingContext={deletingContext}
+              isMultiContext={isMultiContext}
+              onAssignWorkspaceStatus={handleAssignWorkspaceStatus}
+              workspaceStatuses={workspaceStatuses}
+            />
+            {activeContextWorktrees.some(worktreeSupportsTags) ? (
+              <DropdownMenuItem onSelect={handleOpenTags} disabled={deletingContext}>
+                <Tag className="size-3.5" />
+                {translate('auto.components.sidebar.WorktreeContextMenu.tags', 'Tags…')}
+              </DropdownMenuItem>
+            ) : null}
+            <DropdownMenuSeparator />
+            {!isMultiContext && (
+              <>
+                <WorktreeRowOpenInSubMenu
+                  worktree={worktree}
+                  connectionId={repo?.connectionId ?? null}
+                  disabled={isDeleting}
+                />
+                <DropdownMenuItem onSelect={handleCopyPath} disabled={isDeleting}>
+                  <Copy className="size-3.5" />
+                  {translate('auto.components.sidebar.WorktreeContextMenu.3350101edb', 'Copy Path')}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={handleCopyName} disabled={isDeleting}>
+                  <Copy className="size-3.5" />
+                  {translate(
+                    'auto.components.sidebar.WorktreeContextMenu.copyWorktreeName',
+                    'Copy Worktree Name'
+                  )}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={handleTogglePin} disabled={isDeleting}>
+                  {worktree.isPinned ? (
+                    <PinOff className="size-3.5" />
+                  ) : (
+                    <Pin className="size-3.5" />
+                  )}
+                  {worktree.isPinned
+                    ? translate('auto.components.sidebar.WorktreeContextMenu.697d0f6e1b', 'Unpin')
+                    : translate('auto.components.sidebar.WorktreeContextMenu.3baa7d6507', 'Pin')}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={handleToggleRead} disabled={isDeleting}>
+                  {worktree.isUnread ? (
+                    <BellOff className="size-3.5" />
+                  ) : (
+                    <Bell className="size-3.5" />
+                  )}
+                  {worktree.isUnread
+                    ? translate(
+                        'auto.components.sidebar.WorktreeContextMenu.8dacff1fe0',
+                        'Mark Read'
+                      )
+                    : translate(
+                        'auto.components.sidebar.WorktreeContextMenu.f50603c6b2',
+                        'Mark Unread'
+                      )}
+                </DropdownMenuItem>
+                <WorktreeGroupMenuItems
+                  worktree={worktree}
+                  repo={repo}
+                  disabled={isDeleting}
+                  onCreateProject={handleCreateGroupFromRepo}
+                  onCreateWorktree={worktreeGroupDialog.openDialog}
+                  onMoveProject={handleMoveProjectToGroup}
+                  onRemoveProject={handleRemoveProjectFromGroup}
+                />
+                {showWorkstreamMembership ? (
+                  <WorkstreamMembershipMenuItems disabled={isDeleting} />
+                ) : null}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onSelect={handleOpenParentPicker}
+                  disabled={isWorktreeParentPickerDisabled({ isDeleting, eligibleParentCount })}
+                >
+                  <FolderTree className="size-3.5" />
+                  {getWorktreeParentPickerLabel(validParentWorktreeId)}
+                </DropdownMenuItem>
+                {(validParentWorktreeId || hasParentLink) && (
+                  <>
+                    {validParentWorktreeId && (
+                      <DropdownMenuItem onSelect={handleOpenParent} disabled={isDeleting}>
+                        <Workflow className="size-3.5" />
+                        {translate(
+                          'auto.components.sidebar.WorktreeContextMenu.8d9cd19d09',
+                          'Open Parent Worktree'
+                        )}
+                      </DropdownMenuItem>
+                    )}
+                    {hasParentLink && (
+                      <DropdownMenuItem onSelect={handleRemoveParentLink} disabled={isDeleting}>
+                        <Unlink className="size-3.5" />
+                        {translate(
+                          'auto.components.sidebar.WorktreeContextMenu.579b1a8e61',
+                          'Remove from Parent'
+                        )}
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuSeparator />
+                  </>
+                )}
+              </>
+            )}
+            {isMultiContext && hasAnyContextLineage ? (
+              <>
+                <DropdownMenuItem onSelect={handleRemoveParentLink} disabled={deletingContext}>
+                  <Unlink className="size-3.5" />
+                  {translate(
+                    'auto.components.sidebar.WorktreeContextMenu.579b1a8e61',
+                    'Remove from Parent'
+                  )}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            ) : null}
+
+            {shouldRevealWorktreeDeveloperMenu({ developerMenuRevealed, isMultiContext }) ? (
+              <>
+                <WorktreeDeveloperMenu worktreeId={worktree.id} disabled={isDeleting} />
+                <DropdownMenuSeparator />
+              </>
+            ) : null}
+            <DropdownMenuItem onSelect={handleToggleArchive} disabled={deletingContext}>
+              {allContextArchived ? (
+                <ArchiveRestore className="size-3.5" />
+              ) : (
+                <Archive className="size-3.5" />
+              )}
+              {allContextArchived
+                ? translate('auto.components.sidebar.WorktreeContextMenu.unarchive', 'Unarchive')
+                : translate('auto.components.sidebar.WorktreeContextMenu.archive', 'Archive')}
+            </DropdownMenuItem>
+            <WorkspaceSleepMenuItems
+              isMultiContext={isMultiContext}
+              sleepLabel={sleepLabel}
+              sleepDisabled={deletingContext || sleepableWorktrees.length === 0}
+              descendantCount={lineageDescendantCount}
+              subtreeSleepDisabled={deletingSubtree || subtreeSleepableWorktrees.length === 0}
+              onSleep={handleCloseTerminals}
+              onSleepSubtree={handleSleepSubtree}
+            />
+            {/* Why: primary checkout rows can't be git-worktree-removed, so keep a
              disabled Delete Worktree for parity with non-primary cards and pair
              it with the enabled Remove Project action below. */}
-          {!isMultiContext && removesProject ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <div>
-                  <DropdownMenuItem variant="destructive" disabled>
-                    <Trash2 className="size-3.5" />
-                    {translate(
-                      'auto.components.sidebar.WorktreeContextMenu.deleteWorktree',
-                      'Delete Worktree'
-                    )}
-                  </DropdownMenuItem>
-                </div>
-              </TooltipTrigger>
-              <TooltipContent side="right" sideOffset={8} className="max-w-[200px] text-pretty">
-                {translate(
-                  'auto.components.sidebar.WorktreeContextMenu.primaryDeleteDisabled',
-                  "Primary worktree — can't be deleted. Remove the project instead."
-                )}
-              </TooltipContent>
-            </Tooltip>
-          ) : null}
-          {/* Why: primary checkout rows remove the project from Quirky instead of
+            {!isMultiContext && removesProject ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <div>
+                    <DropdownMenuItem variant="destructive" disabled>
+                      <Trash2 className="size-3.5" />
+                      {translate(
+                        'auto.components.sidebar.WorktreeContextMenu.deleteWorktree',
+                        'Delete Worktree'
+                      )}
+                    </DropdownMenuItem>
+                  </div>
+                </TooltipTrigger>
+                <TooltipContent side="right" sideOffset={8} className="max-w-[200px] text-pretty">
+                  {translate(
+                    'auto.components.sidebar.WorktreeContextMenu.primaryDeleteDisabled',
+                    "Primary worktree — can't be deleted. Remove the project instead."
+                  )}
+                </TooltipContent>
+              </Tooltip>
+            ) : null}
+            {/* Why: primary checkout rows remove the project from Quirky instead of
              invoking git worktree deletion. Radix forwards unknown props to the
              DOM element, so `title` works directly without a wrapper span —
              this preserves Radix's flat roving-tabindex keyboard navigation. */}
-          <DropdownMenuItem
-            variant="destructive"
-            onSelect={handleDelete}
-            disabled={
-              contextDeletePending ||
-              (!isMultiContext && worktree.isMainWorktree && !removesProject) ||
-              (isMultiContext && batchDeleteWorktrees.length === 0)
-            }
-            title={
-              !isMultiContext && worktree.isMainWorktree && !removesProject
-                ? translate(
-                    'auto.components.sidebar.WorktreeContextMenu.e091caab15',
-                    'The project could not be found'
-                  )
-                : undefined
-            }
-          >
-            <Trash2 className="size-3.5" />
-            {contextDeletePending
-              ? translate('auto.components.sidebar.WorktreeContextMenu.b42391d8bf', 'Deleting…')
-              : isMultiContext
-                ? deleteLabel
-                : folderWorkspaceId
+            <DropdownMenuItem
+              variant="destructive"
+              onSelect={handleDelete}
+              disabled={
+                contextDeletePending ||
+                (!isMultiContext && worktree.isMainWorktree && !removesProject) ||
+                (isMultiContext && batchDeleteWorktrees.length === 0)
+              }
+              title={
+                !isMultiContext && worktree.isMainWorktree && !removesProject
                   ? translate(
-                      'auto.components.sidebar.WorktreeContextMenu.250de158fd',
-                      'Remove Workspace'
+                      'auto.components.sidebar.WorktreeContextMenu.e091caab15',
+                      'The project could not be found'
                     )
-                  : removesProject
+                  : undefined
+              }
+            >
+              <Trash2 className="size-3.5" />
+              {contextDeletePending
+                ? translate('auto.components.sidebar.WorktreeContextMenu.b42391d8bf', 'Deleting…')
+                : isMultiContext
+                  ? deleteLabel
+                  : folderWorkspaceId
                     ? translate(
-                        'auto.components.sidebar.WorktreeContextMenu.f5ac91531d',
-                        'Remove Project from Quirky'
+                        'auto.components.sidebar.WorktreeContextMenu.250de158fd',
+                        'Remove Workspace'
                       )
-                    : lineageDescendantCount > 0
+                    : removesProject
                       ? translate(
-                          'auto.components.sidebar.WorktreeContextMenu.deleteWithDescendants',
-                          'Delete with Descendants…'
+                          'auto.components.sidebar.WorktreeContextMenu.f5ac91531d',
+                          'Remove Project from Quirky'
                         )
-                      : translate(
-                          'auto.components.sidebar.WorktreeContextMenu.f4475537d8',
-                          'Delete'
-                        )}
-            {!isMultiContext && !removesProject && deleteShortcut ? (
-              <DropdownMenuShortcut>{deleteShortcut}</DropdownMenuShortcut>
-            ) : null}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+                      : lineageDescendantCount > 0
+                        ? translate(
+                            'auto.components.sidebar.WorktreeContextMenu.deleteWithDescendants',
+                            'Delete with Descendants…'
+                          )
+                        : translate(
+                            'auto.components.sidebar.WorktreeContextMenu.f4475537d8',
+                            'Delete'
+                          )}
+              {!isMultiContext && !removesProject && deleteShortcut ? (
+                <DropdownMenuShortcut>{deleteShortcut}</DropdownMenuShortcut>
+              ) : null}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </WorkstreamMembershipScope>
       <WorktreeContextMenuOverlays model={model} />
     </div>
   )

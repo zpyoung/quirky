@@ -21156,6 +21156,7 @@
       "cancel": "Cancel",
       "start": "Start",
       "startInFolder": "Start agent",
+      "startWorkstream": "Start workstream",
       "send": "Send",
       "loading": "Start work",
       "loadingBody": "Loading the issue…"

@@ -1,0 +1,342 @@
+import { rm } from 'node:fs/promises'
+import { folderWorkspaceKey } from '../../shared/workspace-scope'
+import { buildOrchestratorPreamble } from '../../shared/fork-workstreams/orchestrator-preamble'
+import { workstreamBranchBase, workstreamSlug } from '../../shared/fork-workstreams/workstream-slug'
+import type {
+  Member,
+  Workstream,
+  WorkstreamCreateParams
+} from '../../shared/fork-workstreams/workstream-types'
+import { isWorkspaceAbsenceCandidate } from '../fork-heimdall/orchestration/placement-absence'
+import { describeDiscardedChanges } from './workstream-close'
+import { workstreamError } from './workstream-escalation-port'
+import {
+  createWorkstreamFolder,
+  readWorkstreamDoc,
+  seedWorkstreamDocs,
+  workstreamsRootForWorkspaceDir,
+  type TrackerBriefDetails
+} from './workstream-folder'
+import type { WorkstreamRecordBook } from './workstream-record-book'
+import type { WorkstreamPorts } from './workstream-service-ports'
+import { createWorkstreamId } from './workstream-store'
+
+const CREATE_LOCK = 'create'
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+/** The steps that start and end a workstream: create, close and reopen. */
+export class WorkstreamLifecycle {
+  constructor(
+    private readonly book: WorkstreamRecordBook,
+    private readonly ports: WorkstreamPorts
+  ) {}
+
+  create(input: WorkstreamCreateParams): Promise<Workstream> {
+    return this.book.serialize(CREATE_LOCK, () => this.createLocked(input))
+  }
+
+  private async createLocked(input: WorkstreamCreateParams): Promise<Workstream> {
+    const tracker = input.tracker ?? null
+    let details: TrackerBriefDetails | null = null
+    if (tracker) {
+      const key = tracker.key.trim().toLowerCase()
+      const linked = this.book
+        .all()
+        .find(
+          (record) =>
+            record.archivedAt === null &&
+            record.tracker?.provider === tracker.provider &&
+            record.tracker.key.trim().toLowerCase() === key
+        )
+      if (linked) {
+        throw workstreamError(
+          'tracker_already_linked',
+          `${tracker.key} is already linked to a workstream.`,
+          { workstreamId: linked.id }
+        )
+      }
+      details = await this.ports.fetchTracker(tracker)
+      if (details === null) {
+        throw workstreamError('tracker_not_found', `${tracker.key} was not found.`)
+      }
+    }
+    const name = input.name?.trim() || (tracker ? `${tracker.key} ${tracker.title}`.trim() : '')
+    if (!name) {
+      throw workstreamError('workstream_name_required', 'A workstream needs a name or a ticket.')
+    }
+
+    const folder = await createWorkstreamFolder({
+      workspaceDir: this.ports.workspaceDir(),
+      slug: workstreamSlug(name, tracker?.key),
+      takenSlugs: new Set(this.book.all().map((record) => record.slug))
+    })
+    let homeWorkspaceId: string | null = null
+    let createdId: string | null = null
+    try {
+      await seedWorkstreamDocs({ folderPath: folder.folderPath, name, tracker, details })
+      const projectGroupId = await this.ports.ensureProjectGroup(
+        workstreamsRootForWorkspaceDir(this.ports.workspaceDir())
+      )
+      const home = await this.ports.createFolderWorkspace({
+        projectGroupId,
+        name,
+        folderPath: folder.folderPath
+      })
+      homeWorkspaceId = home.id
+
+      const id = createWorkstreamId(this.book.now().getTime())
+      const sessionId = this.ports.mintOrchestratorSessionId(input.orchestratorAgent)
+      const runId = this.ports.createRun({
+        objective: `Workstream ${name}`,
+        coordinatorSessionId: sessionId,
+        workstreamId: id
+      })
+      const at = this.book.now().toISOString()
+      const record: Workstream = {
+        id,
+        schemaVersion: 1,
+        name,
+        slug: folder.slug,
+        ownerHostId: this.book.hostId,
+        createdAt: at,
+        updatedAt: at,
+        archivedAt: null,
+        tracker,
+        branchBase: workstreamBranchBase(
+          await this.ports.branchPrefix(folder.folderPath),
+          folder.slug
+        ),
+        settings: { workerCap: 4, defaultWorkerAgent: null },
+        home: {
+          hostId: this.book.hostId,
+          workspaceKey: folderWorkspaceKey(home.id),
+          folderPath: folder.folderPath,
+          projectGroupId
+        },
+        orchestrator: {
+          agent: input.orchestratorAgent,
+          model: input.orchestratorModel ?? null,
+          agentSessionId: sessionId,
+          providerSessionId: null,
+          state: 'starting',
+          restarts: []
+        },
+        runId,
+        members: [],
+        todos: [],
+        activity: []
+      }
+      // persisted before the launch so a failed launch never loses the record
+      await this.book.insert(record)
+      createdId = id
+    } catch (error) {
+      await this.discardPartialCreate(folder.folderPath, homeWorkspaceId)
+      throw error
+    }
+    const id = createdId
+    const brief = await readWorkstreamDoc(folder.folderPath, 'brief')
+    await this.book.serialize(id, () => this.launchOrchestrator(id, 'fresh', brief.trim()))
+    return structuredClone(this.book.require(id))
+  }
+
+  private async discardPartialCreate(
+    folderPath: string,
+    homeWorkspaceId: string | null
+  ): Promise<void> {
+    if (homeWorkspaceId) {
+      await this.ports.removeFolderWorkspace(homeWorkspaceId).catch(() => undefined)
+    }
+    await rm(folderPath, { recursive: true, force: true }).catch(() => undefined)
+  }
+
+  /** Starts the orchestrator for the record's current session id and settles its state. The caller holds the record's lock. */
+  private async launchOrchestrator(
+    id: string,
+    mode: 'fresh' | 'reopen',
+    brief: string
+  ): Promise<void> {
+    const record = this.book.require(id)
+    const sessionId = record.orchestrator.agentSessionId
+    if (!sessionId) {
+      throw new Error('workstream_orchestrator_session_missing')
+    }
+    const preamble = buildOrchestratorPreamble({
+      workstreamName: record.name,
+      folderPath: record.home.folderPath,
+      mode,
+      workerCap: record.settings.workerCap
+    })
+    try {
+      await this.ports.launchOrchestrator({
+        agent: record.orchestrator.agent,
+        model: record.orchestrator.model,
+        homeWorkspaceKey: record.home.workspaceKey,
+        sessionId,
+        prompt: brief ? `${preamble}\n\n${brief}` : preamble
+      })
+      await this.book.commit(id, (draft) => {
+        draft.orchestrator.state = 'running'
+      })
+    } catch (error) {
+      await this.book.commit(id, (draft) => {
+        draft.orchestrator.state = 'stopped'
+        this.book.pushActivity(
+          draft,
+          'milestone',
+          `The orchestrator did not start: ${errorMessage(error)}`,
+          null
+        )
+      })
+    }
+  }
+
+  /**
+   * Removes the checked owned members one at a time, persisting after each so a failure part way
+   * leaves an honest record, then detaches the rest, stops the orchestrator and archives. A failed
+   * removal aborts the close: the workstream stays active and the user can retry.
+   */
+  closeCommit(id: string, removeWorkspaceKeys: readonly string[]): Promise<Workstream> {
+    return this.book.serialize(id, async () => {
+      const record = this.book.requireActive(id)
+      const wanted = new Set(removeWorkspaceKeys)
+      const toRemove = record.members.filter((member) => wanted.has(member.workspaceKey))
+      const attached = toRemove.filter((member) => member.ownership === 'attached')
+      if (attached.length > 0) {
+        throw workstreamError(
+          'cannot_remove_attached',
+          'Attached workspaces can only be detached, not removed.',
+          { workspaceKeys: attached.map((member) => member.workspaceKey) }
+        )
+      }
+      // workers in kept members keep running until every removal has succeeded
+      let stoppedWorkers =
+        toRemove.length > 0
+          ? await this.stopLiveWorkers(
+              record,
+              toRemove.map((member) => member.workspaceKey)
+            )
+          : 0
+      for (const member of toRemove) {
+        await this.removeOne(record, member)
+      }
+      stoppedWorkers += await this.stopLiveWorkers(record)
+      const sessionId = this.book.require(id).orchestrator.agentSessionId
+      if (sessionId) {
+        await this.ports.stopOrchestrator(sessionId).catch((error: unknown) => {
+          console.warn('[workstreams] orchestrator did not stop cleanly', id, error)
+        })
+      }
+      return this.book.commit(id, (draft) => {
+        for (const member of draft.members) {
+          this.book.pushActivity(
+            draft,
+            'member-detached',
+            `Detached ${member.workspaceKey}`,
+            member.workspaceKey
+          )
+        }
+        draft.orchestrator.state = 'stopped'
+        draft.archivedAt = this.book.now().toISOString()
+        this.book.pushActivity(
+          draft,
+          'closed',
+          stoppedWorkers > 0
+            ? `Workstream closed; stopped ${stoppedWorkers} live ${stoppedWorkers === 1 ? 'worker' : 'workers'}`
+            : 'Workstream closed',
+          null
+        )
+      })
+    })
+  }
+
+  /** A failed stop never blocks the close: the worktrees are removed with force either way. */
+  private async stopLiveWorkers(
+    record: Workstream,
+    workspaceKeys?: readonly string[]
+  ): Promise<number> {
+    try {
+      return (await this.ports.releaseWorkers?.(record.runId, workspaceKeys)) ?? 0
+    } catch (error) {
+      console.warn('[workstreams] live workers did not stop cleanly', record.id, error)
+      return 0
+    }
+  }
+
+  private async removeOne(record: Workstream, member: Member): Promise<void> {
+    const evidence = await this.ports.readMemberEvidence(member).catch(() => null)
+    // a retried close finds the worktree already gone when the first attempt died persisting the record
+    await this.ports.removeMember(member).catch((error: unknown) => {
+      if (!isWorkspaceAbsenceCandidate(error)) {
+        throw error
+      }
+    })
+    const summary = `Removed ${member.workspaceKey}${describeDiscardedChanges(evidence)}`
+    await this.book.commit(record.id, (draft) => {
+      draft.members = draft.members.filter((entry) => entry.workspaceKey !== member.workspaceKey)
+      this.book.pushActivity(draft, 'worktree-removed', summary, member.workspaceKey)
+    })
+    await this.book.logLine(record, summary)
+  }
+
+  /** Re-checks the members kept at close, then starts a fresh orchestrator on a new Run. */
+  reopen(id: string): Promise<Workstream> {
+    return this.book.serialize(id, async () => {
+      const record = this.book.requireOwned(id)
+      if (record.archivedAt === null) {
+        throw workstreamError('workstream_not_archived', 'This workstream is not archived.')
+      }
+      const kept: Member[] = []
+      const dropped: Member[] = []
+      const unverified: Member[] = []
+      for (const member of record.members) {
+        const existence = this.book.findOtherHolder(member, id)
+          ? false
+          : await this.ports.memberExists(member)
+        if (existence === false) {
+          dropped.push(member)
+          continue
+        }
+        kept.push(member)
+        if (existence === 'unverified') {
+          unverified.push(member)
+        }
+      }
+      const sessionId = this.ports.mintOrchestratorSessionId(record.orchestrator.agent)
+      const runId = this.ports.createRun({
+        objective: `Workstream ${record.name}`,
+        coordinatorSessionId: sessionId,
+        workstreamId: id
+      })
+      await this.book.commit(id, (draft) => {
+        draft.archivedAt = null
+        draft.members = kept
+        draft.runId = runId
+        draft.orchestrator.agentSessionId = sessionId
+        draft.orchestrator.providerSessionId = null
+        draft.orchestrator.state = 'starting'
+        for (const member of dropped) {
+          this.book.pushActivity(
+            draft,
+            'member-detached',
+            `${member.workspaceKey} is gone and was dropped`,
+            member.workspaceKey
+          )
+        }
+        for (const member of unverified) {
+          this.book.pushActivity(
+            draft,
+            'milestone',
+            `${member.workspaceKey} could not be verified because its host is unreachable, so it was kept`,
+            member.workspaceKey
+          )
+        }
+        this.book.pushActivity(draft, 'reopened', 'Workstream reopened', null)
+      })
+      await this.launchOrchestrator(id, 'reopen', '')
+      return structuredClone(this.book.require(id))
+    })
+  }
+}

@@ -39,6 +39,7 @@ import { useNativeChatRewindHost } from '@/components/native-chat/use-native-cha
 import { useNativeChatTabOwnerWorktreeId } from '@/components/native-chat/use-native-chat-tab-owner'
 import { useStructuredAgentSession } from '@/components/native-chat/use-structured-agent-session'
 import { useStructuredAgentSessionDeliveryNotices } from '@/components/native-chat/use-structured-agent-session-delivery-notices'
+import { useWorkstreamOrchestratorNotice } from '@/components/fork-workstreams/use-workstream-orchestrator-notice'
 import { useStructuredAgentSessionStartFailureFacts } from '@/components/native-chat/use-structured-agent-session-start-failure-facts'
 import { ChatView } from '../ChatView'
 import { BrainstormEmptyState } from '../brainstorm/BrainstormEmptyState'
@@ -141,6 +142,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
   )
   const hostOutage = useNativeChatHostOutage(target)
   const hostNotice = useNativeChatHostOutageNotice(hostOutage)
+  const orchestratorNotice = useWorkstreamOrchestratorNotice(sessionId)
   const hostPermission = useNativeChatHostPermissionGate(target, agent, agentLabel)
   const hostHeld = hostPermission.sendBlockedReason !== null
   const install = useNativeChatInstallSlot({ target, agent, isVisible }, agentLabel, 'strip')
@@ -206,6 +208,9 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
   })
   if (hostNotice) {
     notices.push(hostNotice)
+  }
+  if (orchestratorNotice) {
+    notices.push(orchestratorNotice)
   }
 
   const promptsUnanswerable = pendingPromptsAllUnanswerableHere(controller.prompts)

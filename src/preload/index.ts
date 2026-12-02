@@ -9,6 +9,7 @@ import type { PreloadApi } from './api-types'
 import { installBrowserFindListener } from './preload-runtime-support'
 import { appApi } from './api/app-bridge'
 import { ledgerApi } from './api/ledger-bridge'
+import { workstreamsApi } from './api/workstreams-bridge'
 import { issuesApi } from './api/issues-bridge'
 import { quirkyProfilesApi } from './api/quirky-profiles-bridge'
 import { platformApi } from './api/platform-bridge'
@@ -177,6 +178,7 @@ const api = {
   asks: buildForkAskApi(),
   heimdall: buildForkHeimdallApi(),
   loops: buildForkLoopsApi(),
+  workstreams: workstreamsApi,
   hostedReviewAgent: buildHostedReviewAgentApi(),
   speech: speechApi
 } satisfies PreloadApi

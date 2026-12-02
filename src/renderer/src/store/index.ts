@@ -53,6 +53,7 @@ import { createWorkspaceAttentionSlice } from './slices/workspace-attention/work
 import { createAsksSlice } from './slices/fork-ask-question-tool/asks'
 import { createIssuesSlice } from './slices/issues'
 import { createLoopsSlice } from '@/fork-loops/loops-slice'
+import { createWorkstreamsSlice } from '@/fork-workstreams/workstreams-slice'
 import { createHeimdallFleetSlice } from './slices/fork-heimdall/fleet'
 import { e2eConfig } from '@/lib/e2e-config'
 import type { createWebRuntimeSessionTerminal } from '@/runtime/web-runtime-terminal-creation'
@@ -146,6 +147,7 @@ export const useAppStore = create<AppState>()(
           ...createIssuesSlice(...a),
           ...createAsksSlice(...a),
           ...createLoopsSlice(...a),
+          ...createWorkstreamsSlice(...a),
           ...createHeimdallFleetSlice(...a)
         }
       })

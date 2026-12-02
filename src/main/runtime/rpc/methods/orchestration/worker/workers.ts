@@ -1,4 +1,5 @@
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import { assertWorkstreamWorkerCapacity } from '../../../../orchestration/db/dispatch-depth'
 import { defineMethod } from '../../../core'
 import { startFederatedWorker } from '../federation/federated-worker-start'
 import { startLocalWorker } from './local-worker-start'
@@ -64,6 +65,7 @@ export const ORCHESTRATION_WORKER_START_METHODS = [
           `Task ${params.task} was not found in Run ${run.id}.`
         )
       }
+      assertWorkstreamWorkerCapacity(db, run.id)
       await assertWorkerStartTaskSpecWithinPromptBudget(params.spec ?? existingTask!.spec)
       const mode = decideWorkerStartMode({ params })
       if (params.on && params.terminal?.startsWith(QUIRKY_SESSION_ADDRESS_PREFIX)) {

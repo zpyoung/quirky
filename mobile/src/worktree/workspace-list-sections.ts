@@ -33,6 +33,10 @@ import { hostSortsByStamps, sortWorktrees } from './workspace-list-ordering'
 import { getWorktreeRowIdentity } from './worktree-host-row-identity'
 import { resolveWorktreeHostId } from './worktree-host-context-labels'
 import type { ExecutionHostId } from '../../../src/shared/execution-host'
+import type { WorkspaceKey } from '../../../src/shared/folder-workspace-types'
+import { buildWorkstreamDiversion } from '../../../src/shared/fork-workstreams/workstream-sidebar-diversion'
+import type { Workstream } from '../../../src/shared/fork-workstreams/workstream-types'
+import { isWorkspaceKey, worktreeWorkspaceKey } from '../../../src/shared/workspace-scope'
 import {
   buildProjectGroupingIndex,
   buildProjectSections,
@@ -332,4 +336,54 @@ export function buildMobileWorkspacePlan(
 
 export function buildSections(...args: Parameters<typeof buildMobileWorkspacePlan>): Section[] {
   return buildMobileWorkspacePlan(...args).render(args[8] ?? new Set())
+}
+
+export type WorkstreamClaims = Pick<Workstream, 'id' | 'archivedAt' | 'members' | 'home'>
+
+/** The workspace key a row stands for; a folder workspace row already carries its key as its id. */
+export function workspaceKeyOfRow(worktreeId: string): WorkspaceKey {
+  return isWorkspaceKey(worktreeId) ? worktreeId : worktreeWorkspaceKey(worktreeId)
+}
+
+/**
+ * The sections without the rows an active workstream claims, so members and home folders appear
+ * only under Workstreams. A section left empty by this is dropped; one that was already empty stays.
+ */
+export function divertWorkstreamMembers(
+  sections: readonly Section[],
+  workstreams: readonly WorkstreamClaims[],
+  repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>
+): readonly Section[] {
+  if (workstreams.length === 0) {
+    return sections
+  }
+  const divertedByHost = new Map<string, ReadonlyMap<WorkspaceKey, string>>()
+  const isDiverted = (row: Worktree): boolean => {
+    const hostId = resolveWorktreeHostId(row, repoHostIdByRepoId)
+    let diverted = divertedByHost.get(hostId)
+    if (!diverted) {
+      diverted = buildWorkstreamDiversion(workstreams, hostId)
+      divertedByHost.set(hostId, diverted)
+    }
+    return diverted.has(workspaceKeyOfRow(row.worktreeId))
+  }
+  let changed = false
+  const kept: Section[] = []
+  for (const section of sections) {
+    const data = section.data.filter((row) => !isDiverted(row))
+    const removed = section.data.length - data.length
+    if (removed === 0) {
+      kept.push(section)
+      continue
+    }
+    changed = true
+    if (data.length > 0) {
+      kept.push({
+        ...section,
+        data,
+        ...(section.count === undefined ? {} : { count: Math.max(0, section.count - removed) })
+      })
+    }
+  }
+  return changed ? kept : sections
 }

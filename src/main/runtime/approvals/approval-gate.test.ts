@@ -163,6 +163,34 @@ describe('ApprovalGate', () => {
       expect(question.question).toContain('- drops 2 branches')
     })
 
+    it('shows the reason line between the request and its effects, and omits it when none is given', async () => {
+      const { gate, registered, answer } = createGate()
+
+      const withReason = gate.require(
+        'workspace-delete',
+        CALLER,
+        'delete workspace',
+        ['removes wt'],
+        {
+          reason: 'wt is outside the workstream'
+        }
+      )
+      await flush()
+      answer(true)
+      await withReason
+      const without = gate.require('workspace-delete', CALLER, 'delete workspace', ['removes wt'])
+      await flush()
+      answer(true)
+      await without
+
+      expect(registered[0].spec.questions[0].question).toBe(
+        'Agent abc12345 wants to: delete workspace\nwt is outside the workstream\n\n- removes wt'
+      )
+      expect(registered[1].spec.questions[0].question).toBe(
+        'Agent abc12345 wants to: delete workspace\n\n- removes wt'
+      )
+    })
+
     it('registers without a pane when the caller names none', async () => {
       const { gate, registered, answer } = createGate()
 

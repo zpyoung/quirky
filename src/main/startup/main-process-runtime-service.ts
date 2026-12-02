@@ -31,6 +31,7 @@ import { forwardRuntimeAskEventsToRenderer } from '../fork-ask-question-tool/ask
 import { startHeimdall } from '../fork-heimdall/registration'
 import { wireHeimdallFleetWindows } from '../fork-heimdall/fleet-ipc-forward'
 import { startLoops } from '../fork-loops/registration'
+import { startWorkstreams } from '../fork-workstreams/registration'
 import { startClaudeSuppressionVerdictPublisher } from '../fork-ask-question-tool/claude-suppression-verdict-publisher'
 import { getDashboardPopoutWindow } from '../window/dashboard-popout-window'
 import {
@@ -166,6 +167,7 @@ export function initializeMainProcessRuntime(): QuirkyRuntimeService {
   state.heimdall = startHeimdall(runtime, store, state.isServeMode)
   wireHeimdallFleetWindows(runtime, () => state.mainWindow)
   state.loops = startLoops(runtime, store, state.isServeMode)
+  startWorkstreams(runtime, store, state.isServeMode)
   startClaudeSuppressionVerdictPublisher({
     store,
     ipcMain,

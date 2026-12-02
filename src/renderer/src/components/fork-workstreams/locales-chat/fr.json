@@ -1,0 +1,24 @@
+{
+  "components": {
+    "fork-workstreams": {
+      "chat": {
+        "orchestratorRestarting": "La session de l'orchestrateur s'est terminée et n'a pas pu être reprise. Une nouvelle démarre à partir de brief.md, plan.md, log.md et de l'état de chaque worker. Les workers continuent de tourner.",
+        "orchestratorStopped": "La session de l'orchestrateur s'est terminée et Quirky a cessé de la redémarrer. Les workers continuent de tourner.",
+        "activityWorktreeCreated": "Worktree créé",
+        "activityWorktreeRemoved": "Worktree supprimé",
+        "activityWorkerStarted": "Worker démarré",
+        "activityWorkerDone": "Worker terminé",
+        "activityTodoChanged": "Tâches mises à jour",
+        "activityPrOpened": "Pull request ouverte",
+        "activityMemberAttached": "Espace de travail rattaché",
+        "activityMemberDetached": "Espace de travail détaché",
+        "activityOrchestratorRestarted": "Orchestrateur redémarré",
+        "activityEscalated": "Escaladé vers vous",
+        "activityEscalationSettled": "Escalade traitée",
+        "activityMilestone": "Jalon",
+        "activityClosed": "Workstream clôturé",
+        "activityReopened": "Workstream rouvert"
+      }
+    }
+  }
+}

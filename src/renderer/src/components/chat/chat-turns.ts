@@ -7,6 +7,7 @@ import { isRootAgentJournalItem } from '../../../../shared/agent-session-journal
 import { readAgentJournalTurn } from '../../../../shared/agent-session-turn-record'
 import { agentTurnVerdict } from '../../../../shared/agent-turn-outcome'
 import { namedSubagents } from '../../../../shared/native-chat-subagent-items'
+import type { ActivityEntry } from '../../../../shared/fork-workstreams/workstream-types'
 import type { NativeChatBlock } from '../../../../shared/native-chat-types'
 
 /** How many agents a turn's Agents card lists before it folds them into one counts line. */
@@ -39,6 +40,7 @@ export type ChatBlock =
   | { type: 'skill-use'; item: RenderItemOf<'skill-use'> }
   | { type: 'status'; item: RenderItemOf<'status'> | RenderItemOf<'message'> }
   | { type: 'error'; item: RenderItemOf<'status'> }
+  | { type: 'workstream-activity'; entry: ActivityEntry }
 
 export type ChatTurn = {
   key: string

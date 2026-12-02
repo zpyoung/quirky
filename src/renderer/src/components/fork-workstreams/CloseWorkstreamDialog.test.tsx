@@ -1,0 +1,233 @@
+// @vitest-environment happy-dom
+
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { fireEvent, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import type { ClosePreviewMember } from '../../../../shared/fork-workstreams/workstream-types'
+import { i18n } from '../../i18n/i18n'
+
+const mocks = vi.hoisted(() => ({
+  state: Object.fromEntries<unknown>([]),
+  bridge: { closePreview: vi.fn(), closeCommit: vi.fn() },
+  closeModal: vi.fn(),
+  applyWorkstream: vi.fn(),
+  setActiveView: vi.fn()
+}))
+
+vi.mock('@/store', () => ({
+  useAppStore: (selector: (state: Record<string, unknown>) => unknown) => selector(mocks.state)
+}))
+
+vi.mock('../../fork-workstreams/workstreams-bridge-access', () => ({
+  getWorkstreamsBridge: () => mocks.bridge
+}))
+
+import CloseWorkstreamDialog from './CloseWorkstreamDialog'
+
+function previewMember(
+  key: `worktree:${string}`,
+  overrides: Partial<ClosePreviewMember> & { ownership?: 'owned' | 'attached' } = {}
+): ClosePreviewMember {
+  const { ownership = 'owned', ...rest } = overrides
+  return {
+    member: {
+      hostId: 'local',
+      workspaceKey: key,
+      ownership,
+      repoIdentity: 'github.com/acme/api',
+      branch: `branch-${key.slice('worktree:'.length)}`,
+      addedAt: '2026-12-01T00:00:00.000Z',
+      addedBy: 'orchestrator'
+    },
+    exists: true,
+    dirtyFileCount: 0,
+    unpushedCommitCount: 0,
+    review: 'merged',
+    preselectRemove: true,
+    ...rest
+  }
+}
+
+const mountedRoots: Root[] = []
+
+async function renderDialog(members: ClosePreviewMember[]): Promise<void> {
+  mocks.bridge.closePreview.mockResolvedValue({ members })
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  mountedRoots.push(root)
+  await act(async () => {
+    root.render(
+      <TooltipProvider>
+        <CloseWorkstreamDialog />
+      </TooltipProvider>
+    )
+  })
+  await waitFor(() => expect(checkboxes().length).toBeGreaterThan(0))
+}
+
+function checkboxes(): HTMLButtonElement[] {
+  return Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="checkbox"]'))
+}
+
+function buttonByText(text: string | RegExp): HTMLButtonElement {
+  const match = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button')).find(
+    (button) =>
+      typeof text === 'string'
+        ? button.textContent?.trim() === text
+        : text.test(button.textContent ?? '')
+  )
+  if (!match) {
+    throw new Error(`Button not found: ${String(text)}`)
+  }
+  return match
+}
+
+describe('CloseWorkstreamDialog', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    await i18n.changeLanguage('en')
+    mocks.applyWorkstream.mockResolvedValue(undefined)
+    mocks.bridge.closeCommit.mockResolvedValue({ workstream: {} })
+    mocks.state = {
+      modalData: { workstreamId: 'ws-1' },
+      closeModal: mocks.closeModal,
+      applyWorkstream: mocks.applyWorkstream,
+      setActiveView: mocks.setActiveView,
+      repos: [],
+      worktreesByRepo: {},
+      folderWorkspaces: [],
+      workstreamsById: { 'ws-1': { name: 'ACME-412 checkout tax' } }
+    }
+  })
+
+  afterEach(async () => {
+    await act(async () => {
+      for (const root of mountedRoots.splice(0)) {
+        root.unmount()
+      }
+    })
+    document.body.innerHTML = ''
+  })
+
+  it('preselects members the preview marks for removal', async () => {
+    await renderDialog([
+      previewMember('worktree:a'),
+      previewMember('worktree:b', { preselectRemove: false })
+    ])
+
+    expect(checkboxes().map((box) => box.getAttribute('aria-checked'))).toEqual(['true', 'false'])
+    expect(document.body.textContent).toContain('Close ACME-412 checkout tax')
+  })
+
+  it('disables attached members and labels them Detach only', async () => {
+    await renderDialog([
+      previewMember('worktree:a'),
+      previewMember('worktree:docs', { ownership: 'attached', preselectRemove: true })
+    ])
+
+    const [owned, attached] = checkboxes()
+    expect(owned.disabled).toBe(false)
+    expect(attached.disabled).toBe(true)
+    expect(attached.getAttribute('aria-checked')).toBe('false')
+    expect(document.body.textContent).toContain('Detach only')
+  })
+
+  it('warns on members with dirty files, unpushed commits or unknown state', async () => {
+    await renderDialog([
+      previewMember('worktree:safe'),
+      previewMember('worktree:dirty', { dirtyFileCount: 2, preselectRemove: false }),
+      previewMember('worktree:unknown', { unpushedCommitCount: 'unknown', preselectRemove: false })
+    ])
+
+    const warnings = document.body.querySelectorAll('[role="note"]')
+    expect(warnings).toHaveLength(2)
+    expect(warnings[0].textContent).toContain('This work exists only in this worktree')
+    expect(document.body.textContent).toContain('2 modified files')
+  })
+
+  it('counts the checked members in the confirm label', async () => {
+    await renderDialog([
+      previewMember('worktree:a'),
+      previewMember('worktree:b', { preselectRemove: false })
+    ])
+    expect(buttonByText(/and close/).textContent).toBe('Remove 1 and close')
+
+    await act(async () => {
+      fireEvent.click(checkboxes()[1])
+    })
+    expect(buttonByText(/and close/).textContent).toBe('Remove 2 and close')
+
+    await act(async () => {
+      fireEvent.click(checkboxes()[0])
+      fireEvent.click(checkboxes()[1])
+    })
+    expect(buttonByText('Close workstream').textContent).toBe('Close workstream')
+  })
+
+  it('labels attached members by their worktree or folder name instead of the workspace key', async () => {
+    mocks.state = {
+      ...mocks.state,
+      worktreesByRepo: {
+        'repo-1': [
+          { id: 'wt-docs::/tmp/docs', repoId: 'repo-1', displayName: 'docs worktree', branch: '' }
+        ]
+      },
+      folderWorkspaces: [{ id: 'folder-1', name: 'Scratch folder' }]
+    }
+    const docs = previewMember('worktree:wt-docs::/tmp/docs', { ownership: 'attached' })
+    docs.member.branch = null
+    const folder = previewMember('worktree:x', { ownership: 'attached' })
+    folder.member.workspaceKey = 'folder:folder-1'
+    folder.member.branch = null
+    await renderDialog([previewMember('worktree:a'), docs, folder])
+
+    expect(document.body.textContent).toContain('docs worktree')
+    expect(document.body.textContent).toContain('Scratch folder')
+    expect(document.body.textContent).not.toContain('worktree:wt-docs')
+  })
+
+  it('uses the destructive button only when worktrees will be removed', async () => {
+    await renderDialog([previewMember('worktree:a')])
+    expect(buttonByText('Remove 1 and close').className).toContain('bg-destructive')
+
+    await act(async () => {
+      fireEvent.click(checkboxes()[0])
+    })
+    expect(buttonByText('Close workstream').className).not.toContain('bg-destructive')
+  })
+
+  it('commits exactly the checked keys and opens the archive', async () => {
+    await renderDialog([
+      previewMember('worktree:a'),
+      previewMember('worktree:b', { preselectRemove: false }),
+      previewMember('worktree:docs', { ownership: 'attached' })
+    ])
+
+    await act(async () => {
+      fireEvent.click(buttonByText('Remove 1 and close'))
+    })
+
+    expect(mocks.bridge.closeCommit).toHaveBeenCalledWith({
+      id: 'ws-1',
+      removeWorkspaceKeys: ['worktree:a']
+    })
+    expect(mocks.closeModal).toHaveBeenCalled()
+    expect(mocks.setActiveView).toHaveBeenCalledWith('workstreams-archive')
+  })
+
+  it('keeps the dialog open and reports a failed commit', async () => {
+    mocks.bridge.closeCommit.mockRejectedValue(new Error('boom'))
+    await renderDialog([previewMember('worktree:a')])
+
+    await act(async () => {
+      fireEvent.click(buttonByText('Remove 1 and close'))
+    })
+
+    expect(document.body.textContent).toContain('Couldn’t close the workstream')
+    expect(mocks.closeModal).not.toHaveBeenCalled()
+    expect(mocks.setActiveView).not.toHaveBeenCalled()
+  })
+})

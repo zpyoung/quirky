@@ -1,0 +1,24 @@
+{
+  "components": {
+    "fork-workstreams": {
+      "chat": {
+        "orchestratorRestarting": "The orchestrator's session ended and couldn't be resumed. A fresh one is starting from brief.md, plan.md, log.md and each worker's status. Workers keep running.",
+        "orchestratorStopped": "The orchestrator's session ended and Quirky stopped restarting it. Workers keep running.",
+        "activityWorktreeCreated": "Created worktree",
+        "activityWorktreeRemoved": "Removed worktree",
+        "activityWorkerStarted": "Started worker",
+        "activityWorkerDone": "Worker finished",
+        "activityTodoChanged": "Updated todos",
+        "activityPrOpened": "Opened pull request",
+        "activityMemberAttached": "Attached workspace",
+        "activityMemberDetached": "Detached workspace",
+        "activityOrchestratorRestarted": "Orchestrator restarted",
+        "activityEscalated": "Escalated to you",
+        "activityEscalationSettled": "Escalation answered",
+        "activityMilestone": "Milestone",
+        "activityClosed": "Closed workstream",
+        "activityReopened": "Reopened workstream"
+      }
+    }
+  }
+}

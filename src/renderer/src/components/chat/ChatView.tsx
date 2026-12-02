@@ -15,6 +15,10 @@ import type {
 } from '../native-chat/use-structured-agent-session'
 import type { WorkspaceImage } from './panels/view-render/view-runtime'
 import { ChatHeader, type ChatHeaderStatus } from './header/ChatHeader'
+import {
+  interleaveWorkstreamActivity,
+  workstreamForOrchestratorSession
+} from '../fork-workstreams/workstream-activity-interleave'
 import { useChatModelLabel } from './header/use-chat-model-label'
 import {
   BrainstormEnvContext,
@@ -115,10 +119,16 @@ export function ChatView({
 }: ChatViewProps): React.JSX.Element {
   const { journalItems, prompts, send, respond, cancel, turnId, rewind, subagentRoster } =
     controller
-  const turns = useMemo(
-    () => projectChatTurns(journalItems, { sessionAgent: agent }),
-    [journalItems, agent]
+  const orchestratedWorkstream = useAppStore((state) =>
+    workstreamForOrchestratorSession(state.workstreamsById, sessionId)
   )
+  const workstreamActivity = orchestratedWorkstream?.activity
+  const turns = useMemo(() => {
+    const projected = projectChatTurns(journalItems, { sessionAgent: agent })
+    return workstreamActivity
+      ? interleaveWorkstreamActivity(projected, workstreamActivity, journalItems)
+      : projected
+  }, [journalItems, agent, workstreamActivity])
   const hostServesV1ChatMethods = useStructuredAgentSessionHostCapability(
     target,
     AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY

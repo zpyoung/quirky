@@ -33,6 +33,9 @@ import { recordCreatedWorkerTerminalCustody } from './created-worker-terminal-cu
 import { tearDownFailedWorkerStart } from './failed-worker-start-teardown'
 import { releaseRetriedWorkerTerminal } from './retried-worker-terminal-release'
 import { requireWorkerAuthority, type WorkerEffect } from './worker-topology'
+import { registerWorkstreamOwnedWorktree } from './worker-worktree-creation'
+import { getWorkstreamWorkerHooks } from '../../../../orchestration/workstream-worker-hooks'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host'
 import { prepareLocalWorkerStart } from './worker-start-validation'
 import { deliverAndSettleWorkerStartReadiness } from './worker-start-readiness-settlement'
 import type { WorkerStartMutation } from './worker-start-mutation'
@@ -106,6 +109,20 @@ export async function startLocalWorker(args: {
       repoSelector: params.repo ?? creationWorktree.repoId,
       existingPlacement: 'current or an exact existing folder workspace'
     })
+  }
+  const workstream = creationWorktree ? getWorkstreamWorkerHooks().workstreamForRun(run.id) : null
+  let workstreamWorktree: { workstreamId: string; hostId: string; branch: string } | undefined
+  if (workstream && creationWorktree) {
+    const repo = await runtime.showRepo(params.repo ?? creationWorktree.repoId)
+    const hostId = getRepoExecutionHostId(repo)
+    workstreamWorktree = {
+      workstreamId: workstream.workstreamId,
+      hostId,
+      branch: await getWorkstreamWorkerHooks().allocateBranch(workstream.workstreamId, {
+        hostId,
+        repoId: repo.id
+      })
+    }
   }
   let resolvedWorktree: Awaited<ReturnType<typeof placeWorkerAgent>>['worktree'] | undefined =
     creationWorktree
@@ -190,11 +207,18 @@ export async function startLocalWorker(args: {
       mode,
       agent,
       launchPreferences: launch.preferences,
+      ...(workstreamWorktree ? { branch: workstreamWorktree.branch } : {}),
       effects,
       onStage: (stage) => {
         failedStage = stage
       }
     })
+    if (workstreamWorktree) {
+      await registerWorkstreamOwnedWorktree({
+        ...workstreamWorktree,
+        worktreeId: placed.worktree.id
+      })
+    }
     // A created worktree settles its mode only once the host can be asked about it, so the
     // receipt the caller decided is not always the one that ran.
     mode = placed.mode

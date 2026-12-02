@@ -55,6 +55,7 @@ export const STATIC_RIGHT_SIDEBAR_TABS = [
   'checks',
   'ports',
   'ledger',
+  'workstream',
   'issues'
 ] as const
 
@@ -129,6 +130,7 @@ export const TopLevelViewSchema = z.enum([
   'mobile',
   'heimdall',
   'ledger',
+  'workstreams-archive',
   'issues'
 ])
 

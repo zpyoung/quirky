@@ -15,6 +15,7 @@ import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { buildNotificationOptions } from '../ipc/notification-options'
 import { translateMain } from '../i18n/main-i18n'
 import { reserveNotificationCooldown } from '../../shared/notification-burst-cooldown'
+import { isWorkspaceQuiet } from '../runtime/workspace-notification-mute'
 
 export type NotificationDeliveryDependencies = {
   readNotificationSettings: () => NotificationSettings
@@ -46,6 +47,29 @@ export type NotificationDeliveryService = {
   ) => NotificationDispatchResult | Promise<NotificationDispatchResult>
 }
 
+let activeDeliveryService: NotificationDeliveryService | null = null
+
+/** The service the window's `notifications:dispatch` runs through, for main-side senders. */
+export function getActiveNotificationDeliveryService(): NotificationDeliveryService | null {
+  return activeDeliveryService
+}
+
+// a quiet workspace's agents report through their owner, so their own alerts stay silent
+function isQuietAgentAlert(request: NotificationDispatchRequest): boolean {
+  return (
+    (request.source === 'agent-task-complete' || request.source === 'terminal-bell') &&
+    request.worktreeId !== undefined &&
+    isWorkspaceQuiet(request.worktreeId)
+  )
+}
+
+// the phone's push contract has no milestone source; a plugin-style alert is its closest fit
+function mobileSourceFor(
+  source: NotificationDispatchRequest['source']
+): Exclude<NotificationDispatchRequest['source'], 'workstream-milestone'> | 'plugin' {
+  return source === 'workstream-milestone' ? 'plugin' : source
+}
+
 export function createNotificationDeliveryService(
   deps: NotificationDeliveryDependencies
 ): NotificationDeliveryService {
@@ -71,8 +95,11 @@ export function createNotificationDeliveryService(
     return result instanceof Promise ? result.then(recordIfDelivered) : recordIfDelivered(result)
   }
 
-  return {
+  const service: NotificationDeliveryService = {
     dispatch: (request) => {
+      if (isQuietAgentAlert(request)) {
+        return { delivered: false, reason: 'host-muted' }
+      }
       // Why: light the tray attention dot before the cooldown/focus/enabled gates so they
       // can't hold it back (clears on window show/restore; see index.ts).
       if (request.source === 'agent-task-complete' || request.source === 'terminal-bell') {
@@ -93,7 +120,9 @@ export function createNotificationDeliveryService(
 
       // pending-ask text already ran through translate() in the renderer; skip rebuilding it here
       const notificationOptions =
-        request.source === 'pending-ask' && request.title && request.body
+        (request.source === 'pending-ask' || request.source === 'workstream-milestone') &&
+        request.title &&
+        request.body
           ? { title: request.title, body: request.body }
           : buildNotificationOptions(request, translateMain)
 
@@ -119,7 +148,7 @@ export function createNotificationDeliveryService(
           deps.dispatchMobileNotification({
             type: 'notification',
             emittedAt: deps.now(),
-            source: request.source,
+            source: mobileSourceFor(request.source),
             ...(!desktopAllowed ? { desktopAllowed: false } : {}),
             title: notificationOptions.title,
             body: notificationOptions.body,
@@ -184,4 +213,6 @@ export function createNotificationDeliveryService(
       })
     }
   }
+  activeDeliveryService = service
+  return service
 }

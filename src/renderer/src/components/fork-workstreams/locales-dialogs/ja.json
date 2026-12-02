@@ -1,0 +1,81 @@
+{
+  "components": {
+    "fork-workstreams": {
+      "dialogs": {
+        "newWorkstream": {
+          "providerJira": "Jira",
+          "providerLinear": "Linear",
+          "providerGitHub": "GitHub",
+          "providerGitLab": "GitLab",
+          "providerQuirky": "Quirky",
+          "matchSeed": "タイトル、説明、受け入れ基準から brief.md が作られます。",
+          "title": "新しいワークストリーム",
+          "description": "brief.md、plan.md、log.md を含むワークストリームのフォルダを作成し、そこでオーケストレーターを起動します。作業に応じてワークツリーを作成します。",
+          "nameLabel": "名前またはチケット",
+          "alreadyLinked": "{{key}} にはすでにワークストリームがあります。",
+          "openExisting": "{{name}} を開く",
+          "nameHint": "チケットのキーまたは URL を貼り付けると、そのチケットから開始します。",
+          "agentLabel": "オーケストレーター",
+          "agentHint": "ワーカーは、有効にしているどの Agent でも使えます。",
+          "createFailed": "ワークストリームを作成できませんでした。もう一度お試しください。",
+          "orchestratorNotStarted": "オーケストレーターが起動しなかったため、{{id}} は変更していません。",
+          "issueStatusNotUpdated": "ワークストリームを作成しましたが、{{id}} を更新できませんでした。課題は手動で更新してください。",
+          "cancel": "キャンセル",
+          "creating": "作成中…",
+          "create": "ワークストリームを作成"
+        },
+        "breadcrumb": {
+          "open": "ワークストリーム {{name}} を開く"
+        },
+        "closeWorkstream": {
+          "prOpen": "PR オープン",
+          "prDraft": "PR ドラフト",
+          "prMerged": "PR マージ済み",
+          "prClosed": "PR クローズ済み",
+          "prUnknown": "PR の状態は不明",
+          "prNone": "PR なし",
+          "dirtyUnknown": "変更の有無は不明",
+          "clean": "変更なし",
+          "dirty_one": "変更されたファイル {{count}} 件",
+          "dirty_other": "変更されたファイル {{count}} 件",
+          "unpushedUnknown": "未プッシュのコミットは不明",
+          "unpushedNone": "未プッシュのコミットなし",
+          "unpushed_one": "未プッシュのコミット {{count}} 件",
+          "unpushed_other": "未プッシュのコミット {{count}} 件",
+          "attachedNote": "アタッチ済み（このワークストリームが作成したものではありません）",
+          "detachOnly": "切り離しのみ",
+          "remove": "削除",
+          "keep": "保持",
+          "removeAria": "{{name}} を削除",
+          "unsafeWarning": "この作業はこのワークツリーにしか存在しません。保持するにはチェックを外してください。ディスク上には残り、ワークストリームから切り離されます。",
+          "closing": "クローズ中…",
+          "removeAndClose": "{{count}} 件を削除してクローズ",
+          "close": "ワークストリームをクローズ",
+          "title": "{{name}} をクローズ",
+          "description": "チェックしたワークツリーは削除されます。ワークストリームとそのフォルダはアーカイブされるため、後で再オープンできます。",
+          "loading": "各ワークツリーを確認しています…",
+          "loadFailed": "ワークツリーを確認できませんでした。",
+          "noMembers": "このワークストリームにはワークツリーがありません。",
+          "commitFailed": "ワークストリームをクローズできませんでした。何もアーカイブされていません。",
+          "cancel": "キャンセル"
+        },
+        "archive": {
+          "closedOn": "{{date}}にクローズ",
+          "openFolder": "フォルダを開く",
+          "reopening": "再オープン中…",
+          "reopen": "再オープン",
+          "emptyTitle": "クローズ済みのワークストリームはありません",
+          "emptyBody": "ワークストリームをクローズすると、そのフォルダとドキュメントがここに表示され、検索や再オープンができます。",
+          "title": "アーカイブ済みワークストリーム",
+          "lead": "クローズしたワークストリームはフォルダが残ります。再オープンすると、ドキュメントから新しいオーケストレーターが起動します。",
+          "searchPlaceholder": "名前、チケット、ドキュメントを検索",
+          "searchLabel": "アーカイブ済みワークストリームを検索",
+          "loadFailed": "アーカイブ済みのワークストリームを読み込めませんでした。",
+          "reopenFailed": "ワークストリームを再オープンできませんでした。",
+          "loading": "読み込み中…",
+          "noMatches": "「{{query}}」に一致するアーカイブ済みワークストリームはありません。"
+        }
+      }
+    }
+  }
+}

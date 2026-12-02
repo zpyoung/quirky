@@ -1,0 +1,36 @@
+{
+  "components": {
+    "fork-workstreams": {
+      "panel": {
+        "title": "ワークストリーム",
+        "todos": "ToDo",
+        "todosCount": "{{done}} / {{total}}",
+        "todosProgress": "ToDoの進捗",
+        "todoStateDone": "完了",
+        "todoStateWaiting": "あなたの回答待ち",
+        "todoStateInProgress": "進行中",
+        "todoStateOpen": "未着手",
+        "todoSaveFailed": "ToDoを保存できませんでした",
+        "addTodo": "オーケストレーターへのToDoを追加…",
+        "addTodoLabel": "新しいToDo",
+        "addTodoPlaceholder": "オーケストレーターへのToDoを追加…",
+        "workers": "ワーカー {{live}} / {{cap}}",
+        "workersUsage": "ワーカー使用状況",
+        "phaseNeedsYou": "対応が必要",
+        "phaseWorking": "作業中",
+        "phaseDone": "完了",
+        "phaseIdle": "待機中",
+        "orchestratorStopped": "停止中",
+        "orchestratorStarting": "開始中",
+        "orchestratorRestarting": "再起動中",
+        "hostLocal": "ローカル",
+        "sessions": "セッション",
+        "orchestrator": "オーケストレーター",
+        "context": "コンテキスト",
+        "openFolder": "フォルダーを開く",
+        "notInWorkstream": "このワークスペースはワークストリームに含まれていません。",
+        "close": "ワークストリームを閉じる…"
+      }
+    }
+  }
+}

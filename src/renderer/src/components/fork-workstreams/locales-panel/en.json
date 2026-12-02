@@ -1,0 +1,36 @@
+{
+  "components": {
+    "fork-workstreams": {
+      "panel": {
+        "title": "Workstream",
+        "todos": "Todos",
+        "todosCount": "{{done}} of {{total}}",
+        "todosProgress": "Todo progress",
+        "todoStateDone": "done",
+        "todoStateWaiting": "waiting on you",
+        "todoStateInProgress": "in progress",
+        "todoStateOpen": "not started",
+        "todoSaveFailed": "Could not save todo",
+        "addTodo": "Add a todo for the orchestrator…",
+        "addTodoLabel": "New todo",
+        "addTodoPlaceholder": "Add a todo for the orchestrator…",
+        "workers": "Workers {{live}} of {{cap}}",
+        "workersUsage": "Worker usage",
+        "phaseNeedsYou": "needs you",
+        "phaseWorking": "working",
+        "phaseDone": "done",
+        "phaseIdle": "idle",
+        "orchestratorStopped": "stopped",
+        "orchestratorStarting": "starting",
+        "orchestratorRestarting": "restarting",
+        "hostLocal": "local",
+        "sessions": "Sessions",
+        "orchestrator": "Orchestrator",
+        "context": "Context",
+        "openFolder": "Open folder",
+        "notInWorkstream": "This workspace is not part of a workstream.",
+        "close": "Close workstream…"
+      }
+    }
+  }
+}

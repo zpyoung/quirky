@@ -24,6 +24,8 @@ export type ApprovalRequestOptions = {
   paneKey?: string | null
   /** Aborts the wait, and cancels the question, when the requesting client goes away. */
   signal?: AbortSignal
+  /** Why this call asks regardless of policy; shown on the card under the caller's request. */
+  reason?: string
 }
 
 type ApprovalGateDeps = {
@@ -42,8 +44,16 @@ export function readAgentApprovalPolicySetting(
   return settings && 'agentApprovalPolicy' in settings ? settings.agentApprovalPolicy : undefined
 }
 
-function describeRequest(caller: AttributedCaller, summary: string, effects: string[]): string {
+function describeRequest(
+  caller: AttributedCaller,
+  summary: string,
+  effects: string[],
+  reason: string | undefined
+): string {
   const lines = [`${caller.label} wants to: ${summary}`]
+  if (reason) {
+    lines.push(reason)
+  }
   if (effects.length > 0) {
     lines.push('', ...effects.map((effect) => `- ${effect}`))
   }
@@ -80,7 +90,7 @@ export class ApprovalGate {
           id: APPROVAL_QUESTION_ID,
           type: 'confirm',
           header: 'Approval needed',
-          question: describeRequest(caller, summary, effects),
+          question: describeRequest(caller, summary, effects, options.reason),
           required: true,
           default: false
         }

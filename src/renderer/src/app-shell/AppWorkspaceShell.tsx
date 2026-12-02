@@ -9,6 +9,7 @@ import { IssueQuickCreateDialog } from '../components/issues/IssueQuickCreateDia
 import { IssueStartWorkDialog } from '../components/issues/IssueStartWorkDialog'
 import { IssuesTriageBadgeRetainer } from '../components/issues/IssuesTriageBadgeRetainer'
 import { FloatingTerminalToggleButton } from '../components/floating-terminal/FloatingTerminalToggleButton'
+import { WorkstreamBreadcrumb } from '../components/fork-workstreams/WorkstreamBreadcrumb'
 import { TerminalWorkbenchContainer } from '../components/TerminalWorkbenchContainer'
 import type { VirtualizedScrollAnchor } from '../hooks/useVirtualizedScrollAnchor'
 import { TitlebarLeftControls } from './TitlebarLeftControls'
@@ -28,6 +29,9 @@ const Settings = lazy(() => import('../components/settings/Settings'))
 const SkillsPage = lazy(() => import('../components/skills/SkillsPage'))
 const WorkspaceSpacePage = lazy(() => import('../components/workspace-space/WorkspaceSpacePage'))
 const MobilePage = lazy(() => import('../components/mobile/MobilePage'))
+const WorkstreamArchivePage = lazy(
+  () => import('../components/fork-workstreams/WorkstreamArchivePage')
+)
 const IssuesPage = lazy(() => import('../components/issues/IssuesPage'))
 const Terminal = lazy(() => import('../components/Terminal'))
 
@@ -86,6 +90,7 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
       {activeView === 'issues' || activeView === 'ledger' ? (
         <IssuesPage {...issuesPageData} />
       ) : null}
+      {activeView === 'workstreams-archive' ? <WorkstreamArchivePage /> : null}
       {activeView === 'terminal' && creationLayoutActive && activePendingCreationId ? (
         <WorktreeCreationPanel
           creationId={activePendingCreationId}
@@ -172,6 +177,8 @@ export function AppWorkspaceShell(props: {
               {layout.stackedSidebarOpen && layout.activeView !== 'automations' ? (
                 <div className="titlebar">{titlebarMainStrip}</div>
               ) : null}
+              {/* Why: the titlebar strip is absent in the default layout, so the breadcrumb sits above the workbench in every layout. */}
+              {layout.workspaceChromeActive ? <WorkstreamBreadcrumb /> : null}
               <div className="relative flex flex-1 min-w-0 min-h-0 overflow-hidden">
                 {/* Why: match the RightSidebar header's 36px/top-0 so the toggle's vertical center is identical open vs closed — else the icon jitters. */}
                 {layout.workspaceChromeActive && !layout.rightSidebarOpen && (

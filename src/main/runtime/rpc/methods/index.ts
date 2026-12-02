@@ -68,6 +68,7 @@ import { AGENT_LAUNCH_METHODS } from './agent-launch'
 import { ASK_METHODS } from './fork-ask-question-tool/ask'
 import { HEIMDALL_METHODS } from './fork-heimdall/heimdall'
 import { LOOPS_METHODS } from './fork-loops/loops'
+import { WORKSTREAM_METHODS } from './fork-workstreams/workstreams'
 import { PUBLIC_EVENT_METHODS } from './public-events'
 import { UI_ACTION_METHODS } from './ui-actions'
 import {
@@ -91,6 +92,7 @@ export const ALL_RPC_METHODS = [
   ...ASK_METHODS,
   ...HEIMDALL_METHODS,
   ...LOOPS_METHODS,
+  ...WORKSTREAM_METHODS,
   ...AUTOMATION_METHODS,
   ...REPO_METHODS,
   ...WORKTREE_METHODS,

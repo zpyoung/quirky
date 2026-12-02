@@ -1,0 +1,24 @@
+{
+  "components": {
+    "fork-workstreams": {
+      "chat": {
+        "orchestratorRestarting": "La sesión del orquestador terminó y no se pudo reanudar. Está empezando una nueva a partir de brief.md, plan.md, log.md y el estado de cada worker. Los workers siguen en marcha.",
+        "orchestratorStopped": "La sesión del orquestador terminó y Quirky dejó de reiniciarla. Los workers siguen en marcha.",
+        "activityWorktreeCreated": "Worktree creado",
+        "activityWorktreeRemoved": "Worktree eliminado",
+        "activityWorkerStarted": "Worker iniciado",
+        "activityWorkerDone": "Worker terminado",
+        "activityTodoChanged": "Tareas actualizadas",
+        "activityPrOpened": "Pull request abierta",
+        "activityMemberAttached": "Espacio de trabajo adjuntado",
+        "activityMemberDetached": "Espacio de trabajo desvinculado",
+        "activityOrchestratorRestarted": "Orquestador reiniciado",
+        "activityEscalated": "Escalado a ti",
+        "activityEscalationSettled": "Escalación respondida",
+        "activityMilestone": "Hito",
+        "activityClosed": "Workstream cerrado",
+        "activityReopened": "Workstream reabierto"
+      }
+    }
+  }
+}

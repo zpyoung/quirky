@@ -1,0 +1,28 @@
+{
+  "components": {
+    "fork-workstreams": {
+      "sidebar": {
+        "title": "Flux de travail",
+        "archive": "Flux de travail archivés",
+        "new": "Nouveau flux de travail",
+        "expand": "Développer le flux de travail",
+        "collapse": "Réduire le flux de travail",
+        "orchestrator": "orchestrateur",
+        "orchestratorRestarting": "redémarrage",
+        "orchestratorStopped": "arrêté",
+        "folderChip": "dossier",
+        "unknownRepoChip": "inconnu",
+        "addToWorkstream": "Ajouter à un flux de travail",
+        "removeFromWorkstream": "Retirer de {{name}}",
+        "removeFromWorkstreamGeneric": "Retirer du flux de travail",
+        "detachConfirmTitle": "Retirer de {{name}} ?",
+        "detachConfirmDescription": "Le worktree est conservé, mais ce flux de travail ne le gère plus. Sa branche et ses fichiers restent inchangés.",
+        "detachCancel": "Annuler",
+        "attachFailed": "Impossible d'ajouter au flux de travail",
+        "detachFailed": "Impossible de retirer du flux de travail",
+        "errorInOtherWorkstream": "Cet espace de travail appartient déjà à un autre flux de travail.",
+        "errorArchived": "Ce flux de travail est archivé."
+      }
+    }
+  }
+}

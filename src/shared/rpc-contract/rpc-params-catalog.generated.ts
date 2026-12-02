@@ -30,6 +30,23 @@ import {
   WatcherTargetSchema
 } from '../fork-heimdall/api'
 import { LoopCreateInputSchema } from '../fork-loops/loop-types'
+import {
+  workstreamAttachFileParams,
+  workstreamAttachMemberParams,
+  workstreamCloseCommitParams,
+  workstreamClosePreviewParams,
+  workstreamCreateParams,
+  workstreamEscalateParams,
+  workstreamEscalationAnswerParams,
+  workstreamGetParams,
+  workstreamListParams,
+  workstreamLogParams,
+  workstreamReadDocParams,
+  workstreamTodoAddParams,
+  workstreamTodoReorderParams,
+  workstreamTodoUpdateParams,
+  workstreamUpdateSettingsParams
+} from '../fork-workstreams/workstream-rpc-contract'
 import { HostAccountLaunchEnvParams } from '../host-account-launch-env'
 import { MobileWebBundleChunkParamsSchema } from '../mobile-web-bundle/bundle-rpc-contract'
 import { pluginConsentRequestSchema } from '../plugins/plugin-consent-request'
@@ -1495,6 +1512,24 @@ export const RPC_PARAMS_BY_METHOD = {
   'workspacePorts.killHost': WorkspacePortKillHostParams,
   'workspacePorts.scan': WorkspacePortScanParams,
   'workspacePorts.scanHost': WorkspacePortScanHostParams,
+  'workstream.attachFile': workstreamAttachFileParams,
+  'workstream.attachMember': workstreamAttachMemberParams,
+  'workstream.closeCommit': workstreamCloseCommitParams,
+  'workstream.closePreview': workstreamClosePreviewParams,
+  'workstream.create': workstreamCreateParams,
+  'workstream.detachMember': workstreamAttachMemberParams,
+  'workstream.escalate': workstreamEscalateParams,
+  'workstream.escalationAnswer': workstreamEscalationAnswerParams,
+  'workstream.get': workstreamGetParams,
+  'workstream.list': workstreamListParams,
+  'workstream.log': workstreamLogParams,
+  'workstream.milestone': workstreamLogParams,
+  'workstream.readDoc': workstreamReadDocParams,
+  'workstream.reopen': workstreamClosePreviewParams,
+  'workstream.todoAdd': workstreamTodoAddParams,
+  'workstream.todoReorder': workstreamTodoReorderParams,
+  'workstream.todoUpdate': workstreamTodoUpdateParams,
+  'workstream.updateSettings': workstreamUpdateSettingsParams,
   'worktree.activate': WorktreeActivate,
   'worktree.adoptProvisionedRoot': WorktreeAdoptProvisionedRoot,
   'worktree.create': WorktreeCreate,

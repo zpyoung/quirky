@@ -33,11 +33,28 @@ export type WorkspaceNotificationMuteDeps = {
   resolvedWorktrees: readonly Worktree[] | null
 }
 
+/** Answers whether a workspace's agents must stay quiet because a feature owns their reporting. */
+export type WorkspaceQuietPredicate = (workspaceId: string) => boolean
+
+let workspaceQuietPredicate: WorkspaceQuietPredicate = () => false
+
+/** Installed by the feature that owns the quiet workspaces, so this module never imports it. */
+export function setWorkspaceQuietPredicate(predicate: WorkspaceQuietPredicate | null): void {
+  workspaceQuietPredicate = predicate ?? (() => false)
+}
+
+export function isWorkspaceQuiet(workspaceId: string): boolean {
+  return workspaceQuietPredicate(workspaceId)
+}
+
 /** `workspaceId` is the sidebar's id: a worktree id, or `folder:<id>` for a folder workspace. */
 export function isWorkspaceNotificationMuted(
   deps: WorkspaceNotificationMuteDeps,
   workspaceId: string
 ): boolean {
+  if (isWorkspaceQuiet(workspaceId)) {
+    return true
+  }
   return (
     deps.store.getSettings().notifications?.notifyHiddenWorkspaces === false &&
     isWorkspaceHiddenBySidebarFilters(deps, workspaceId)

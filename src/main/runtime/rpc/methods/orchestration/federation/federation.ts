@@ -80,6 +80,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
       let failedStage = createsWorktree ? 'worktree_create' : 'worktree_resolve'
       let worktree
       let terminalHandle = params.terminal
+      let createdBranch: string | undefined
       const setupSource = createsWorktree
         ? (params.setupSource ?? (params.setup ? 'explicit_request' : 'orchestration_default'))
         : 'existing_worktree'
@@ -99,6 +100,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
             params,
             agent,
             launchPreferences: launch.preferences,
+            ...(params.branch ? { branch: params.branch } : {}),
             ...(existing ? { worktree: existing } : {}),
             setupSource,
             effects,
@@ -110,7 +112,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
             }
           })
         if (createsWorktree) {
-          ;({ worktree, terminalHandle } = await launchAgent())
+          ;({ worktree, terminalHandle, branch: createdBranch } = await launchAgent())
         } else {
           worktree = await runtime.showManagedTerminalWorkspace(params.worktree).catch(() => {
             throw new OrchestrationError(
@@ -230,6 +232,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           runtimeEpoch: runtime.getRuntimeId(),
           worktreeId: worktree.id,
           terminalHandle,
+          ...(createdBranch ? { branch: createdBranch } : {}),
           setup,
           launch: launch.receipt,
           effects,

@@ -1,0 +1,36 @@
+{
+  "components": {
+    "fork-workstreams": {
+      "panel": {
+        "title": "Flux de travail",
+        "todos": "Tâches",
+        "todosCount": "{{done}} sur {{total}}",
+        "todosProgress": "Progression des tâches",
+        "todoStateDone": "terminée",
+        "todoStateWaiting": "attend votre réponse",
+        "todoStateInProgress": "en cours",
+        "todoStateOpen": "pas commencée",
+        "todoSaveFailed": "Impossible d’enregistrer la tâche",
+        "addTodo": "Ajouter une tâche pour l’orchestrateur…",
+        "addTodoLabel": "Nouvelle tâche",
+        "addTodoPlaceholder": "Ajouter une tâche pour l’orchestrateur…",
+        "workers": "Agents {{live}} sur {{cap}}",
+        "workersUsage": "Utilisation des agents",
+        "phaseNeedsYou": "a besoin de vous",
+        "phaseWorking": "en cours d’exécution",
+        "phaseDone": "terminé",
+        "phaseIdle": "inactif",
+        "orchestratorStopped": "arrêté",
+        "orchestratorStarting": "démarrage",
+        "orchestratorRestarting": "redémarrage",
+        "hostLocal": "local",
+        "sessions": "Sessions",
+        "orchestrator": "Orchestrateur",
+        "context": "Contexte",
+        "openFolder": "Ouvrir le dossier",
+        "notInWorkstream": "Cet espace de travail ne fait partie d’aucun flux de travail.",
+        "close": "Fermer le flux de travail…"
+      }
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "components": {
+    "fork-workstreams": {
+      "chat": {
+        "orchestratorRestarting": "编排器的会话已结束且无法恢复。正在根据 brief.md、plan.md、log.md 和每个 worker 的状态启动新的会话。Worker 会继续运行。",
+        "orchestratorStopped": "编排器的会话已结束，Quirky 已停止重启它。Worker 会继续运行。",
+        "activityWorktreeCreated": "已创建工作树",
+        "activityWorktreeRemoved": "已移除工作树",
+        "activityWorkerStarted": "已启动 worker",
+        "activityWorkerDone": "Worker 已完成",
+        "activityTodoChanged": "已更新待办",
+        "activityPrOpened": "已打开拉取请求",
+        "activityMemberAttached": "已关联工作区",
+        "activityMemberDetached": "已取消关联工作区",
+        "activityOrchestratorRestarted": "编排器已重启",
+        "activityEscalated": "已升级给你",
+        "activityEscalationSettled": "升级已回复",
+        "activityMilestone": "里程碑",
+        "activityClosed": "已关闭工作流",
+        "activityReopened": "已重新打开工作流"
+      }
+    }
+  }
+}

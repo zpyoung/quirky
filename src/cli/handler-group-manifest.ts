@@ -102,6 +102,22 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('./fork-loops/handlers.js')).LOOP_HANDLERS
   },
   {
+    name: 'workstream',
+    keys: [
+      'workstream show',
+      'workstream todo add',
+      'workstream todo update',
+      'workstream todo done',
+      'workstream todo reorder',
+      'workstream log',
+      'workstream escalate',
+      'workstream milestone',
+      'workstream attach-file',
+      'workstream list'
+    ],
+    load: async () => (await import('./fork-workstreams/handlers.js')).WORKSTREAM_HANDLERS
+  },
+  {
     name: 'issue',
     keys: [
       'issue list',

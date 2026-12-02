@@ -36,6 +36,7 @@ import { registerZoomIpcBridge } from './zoom-ipc-bridge'
 import { wireAskIpcEvents } from '@/components/fork-ask-question-tool/wire-ask-ipc-events'
 import { wireHeimdallIpcEvents } from '@/fork-heimdall/wire-heimdall-ipc-events'
 import { wireLoopsIpcEvents } from '@/fork-loops/wire-loops-ipc-events'
+import { wireWorkstreamsIpcEvents } from '@/fork-workstreams/wire-workstreams-ipc-events'
 
 function isRuntimeEnvironmentActive(): boolean {
   return Boolean(useAppStore.getState().settings?.activeRuntimeEnvironmentId?.trim())
@@ -53,6 +54,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   unsubs.push(wireAskIpcEvents(useAppStore))
   unsubs.push(wireHeimdallIpcEvents(useAppStore))
   unsubs.push(wireLoopsIpcEvents(useAppStore))
+  unsubs.push(wireWorkstreamsIpcEvents(useAppStore))
   const backgroundWakeDispatcher = createBackgroundSleepingAgentWakeDispatcher()
   unsubs.push(backgroundWakeDispatcher.dispose)
   unsubs.push(
