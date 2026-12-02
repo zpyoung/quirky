@@ -21,6 +21,15 @@ import {
   type CodexStructuredLaunchPartDeps
 } from '../codex/codex-structured-launch-resolution'
 import type { PrepareNativeChatVisuals } from '../native-chat/native-chat-visuals-delivery'
+import type {
+  NativeChatSkillEngine,
+  SharedSkill,
+  SharedSkillBundle,
+  SharedSkillChannel,
+  SharedSkillLaunch,
+  SharedSkillViewEntry
+} from '../../shared/native-chat-shared-skills'
+import type { PrepareSharedSkills } from '../native-chat/shared-skills/shared-skill-launch'
 import type { StructuredAgentCommandSettings } from '../native-chat/structured-agent-command-resolution'
 import { PI_RPC_AGENT } from '../pi/rpc-agent-definition'
 import { piRpcLaunchPart, type PiRpcLaunchPartDeps } from '../pi/rpc-launch-resolution'
@@ -34,6 +43,52 @@ import {
 
 export const TEST_SPAWN_TOKEN = 'test-spawn-token'
 
+export const TEST_SHARED_SKILL_BUNDLE: SharedSkillBundle = {
+  root: '/state/native-chat-skill-bundles/chat',
+  skillRoot: '/state/native-chat-skill-bundles/chat/roots',
+  claudeAddDir: '/state/native-chat-skill-bundles/chat/claude',
+  claudePluginDirs: ['/state/native-chat-skill-bundles/chat/claude-plugins/quirk'],
+  pluginDir: '/state/native-chat-skill-bundles/chat/plugin'
+}
+
+/** A prepared shared-skill launch for `engine` on `channel`: one skill delivered through
+ *  `TEST_SHARED_SKILL_BUNDLE`, or none, and no bundle, with `delivered: false`. */
+export function sharedSkillLaunchFixture(input: {
+  engine: NativeChatSkillEngine
+  channel: SharedSkillChannel
+  delivered?: boolean
+}): SharedSkillLaunch {
+  const delivered = input.delivered ?? true
+  const skill: SharedSkill = {
+    key: 'pdf-key',
+    displayName: 'pdf',
+    frontmatterName: 'pdf',
+    description: 'Work with PDFs',
+    source: { kind: 'personal', label: 'Personal' },
+    directoryPath: '/home/user/.agents/skills/pdf',
+    skillFilePath: '/home/user/.agents/skills/pdf/SKILL.md',
+    copies: ['/home/user/.agents/skills/pdf/SKILL.md'],
+    contentHash: 'hash',
+    shared: true
+  }
+  const entries: SharedSkillViewEntry[] = delivered
+    ? [{ skill, state: 'delivered', engineName: 'pdf', linkName: 'pdf' }]
+    : []
+  return {
+    view: { engine: input.engine, channel: input.channel, entries },
+    bundle: delivered ? TEST_SHARED_SKILL_BUNDLE : null,
+    snapshot: {
+      builtAt: 1,
+      entries: entries.map((entry) => ({
+        key: entry.skill.key,
+        contentHash: entry.skill.contentHash,
+        state: entry.state
+      }))
+    },
+    deliveryRefused: false
+  }
+}
+
 export type LaunchTestSources = Pick<StructuredAgentLaunchSources, 'store'> & {
   resolveWorkspacePath?: (workspaceId: string) => Promise<string>
   /** The base env; none is an empty one. */
@@ -41,6 +96,8 @@ export type LaunchTestSources = Pick<StructuredAgentLaunchSources, 'store'> & {
   resolveLaunchEnv?: (agent: string) => Record<string, string>
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   prepareVisuals?: PrepareNativeChatVisuals
+  prepareSharedSkills?: PrepareSharedSkills
+  markSharedSkillDeliveryRefused?: (sessionId: string) => void
   refreshAfterMissingProgram?: (askedAt: number) => Promise<void>
 }
 
@@ -64,6 +121,10 @@ function launchSources(deps: LaunchTestSources): StructuredAgentLaunchSources {
     ...(deps.resolveLaunchEnv ? { resolveAgentLaunchEnv: deps.resolveLaunchEnv } : {}),
     ...(deps.resolveCommandSettings ? { resolveCommandSettings: deps.resolveCommandSettings } : {}),
     ...(deps.prepareVisuals ? { prepareVisuals: deps.prepareVisuals } : {}),
+    ...(deps.prepareSharedSkills ? { prepareSharedSkills: deps.prepareSharedSkills } : {}),
+    ...(deps.markSharedSkillDeliveryRefused
+      ? { markSharedSkillDeliveryRefused: deps.markSharedSkillDeliveryRefused }
+      : {}),
     ...(deps.refreshAfterMissingProgram
       ? { refreshAfterMissingProgram: deps.refreshAfterMissingProgram }
       : {})

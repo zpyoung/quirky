@@ -1,7 +1,13 @@
-import { createAcpStructuredLaunchResolver } from '../runtime/structured-agent-launch-composition.test-support'
+import {
+  createAcpStructuredLaunchResolver,
+  sharedSkillLaunchFixture,
+  TEST_SHARED_SKILL_BUNDLE
+} from '../runtime/structured-agent-launch-composition.test-support'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import { agentSessionRecordFixture } from '../../shared/agent-session-record.test-fixture'
+import { nativeChatSkillEngineFor } from '../../shared/native-chat-shared-skills'
+import type { PrepareSharedSkills } from '../native-chat/shared-skills/shared-skill-launch'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../native-chat/native-chat-visuals-delivery'
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import { acpLaunchSpecFor, type AcpLaunchSpec } from './acp-launch-specs'
@@ -34,6 +40,8 @@ function resolve(
   agent: string,
   options: {
     visuals?: boolean
+    /** Whether the chat's shared skills have something to deliver through the bundle. */
+    sharedSkills?: boolean
     version?: string
     inheritedEnv?: NodeJS.ProcessEnv
     launchEnv?: Record<string, string>
@@ -48,6 +56,13 @@ function resolve(
   const prepareVisuals = vi.fn(async () =>
     options.visuals === false ? null : { folder: FOLDER, skill: SKILL }
   )
+  const prepareSharedSkills = vi.fn<PrepareSharedSkills>(async ({ channel }) =>
+    sharedSkillLaunchFixture({
+      engine: nativeChatSkillEngineFor(agent),
+      channel,
+      delivered: channel !== 'none'
+    })
+  )
   const logger = { warn: vi.fn(), error: vi.fn() }
   const launch = createAcpStructuredLaunchResolver(spec, {
     store: { getRecord: () => record(spec), pinLaunchDirectory: vi.fn() },
@@ -59,10 +74,11 @@ function resolve(
     inheritedEnv: options.inheritedEnv ?? {},
     probeVersion,
     prepareVisuals,
+    ...(options.sharedSkills ? { prepareSharedSkills } : {}),
     logger,
     ...options.deps
   })({ identity: { ...identity, agent } })
-  return { launch, probeVersion, prepareVisuals, logger }
+  return { launch, probeVersion, prepareVisuals, prepareSharedSkills, logger }
 }
 
 describe('ACP launch visuals', () => {
@@ -86,12 +102,12 @@ describe('ACP launch visuals', () => {
       ]
     ).toBeUndefined()
     expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringContaining('cannot load the visuals skill'),
+      expect.stringContaining('cannot load skills by path'),
       expect.objectContaining({ version: '1.0.10' })
     )
   })
 
-  it('asks Grok for its version only when the chat has visuals', async () => {
+  it('asks Grok for its version only when the chat has visuals or skills to deliver', async () => {
     const { launch, probeVersion } = resolve('grok', { visuals: false })
     expect((await launch).args).toEqual(['agent', 'stdio'])
     expect(probeVersion).not.toHaveBeenCalled()
@@ -142,5 +158,70 @@ describe('ACP launch visuals', () => {
 
   it('still refuses a release the agent does not run structured chats on', async () => {
     await expect(resolve('omp', { version: '16.0.0' }).launch).rejects.toThrow()
+  })
+
+  describe('with shared skills', () => {
+    it("repeats --plugin-dir for Quirky's plugin and the bundle, on Grok and OMP", async () => {
+      const grok = resolve('grok', { sharedSkills: true })
+      expect((await grok.launch).args).toEqual([
+        'agent',
+        '--plugin-dir',
+        SKILL.pluginDir,
+        '--plugin-dir',
+        TEST_SHARED_SKILL_BUNDLE.pluginDir,
+        'stdio'
+      ])
+      expect(grok.prepareSharedSkills).toHaveBeenCalledWith(
+        expect.objectContaining({ channel: 'plugin-dir', quirkySkillsRoot: SKILL.skillsRoot })
+      )
+      const omp = await resolve('omp', { sharedSkills: true, version: '17.0.5' }).launch
+      expect(omp.args).toEqual([
+        'acp',
+        '--plugin-dir',
+        SKILL.pluginDir,
+        '--plugin-dir',
+        TEST_SHARED_SKILL_BUNDLE.pluginDir
+      ])
+    })
+
+    it('delivers the bundle alone, with its version asked, when the chat has no visuals', async () => {
+      const { launch, probeVersion } = resolve('grok', { visuals: false, sharedSkills: true })
+      const resolved = await launch
+      expect(resolved.args).toEqual([
+        'agent',
+        '--plugin-dir',
+        TEST_SHARED_SKILL_BUNDLE.pluginDir,
+        'stdio'
+      ])
+      expect(probeVersion).toHaveBeenCalledOnce()
+      expect(resolved.env).not.toHaveProperty(NATIVE_CHAT_SCRATCH_DIR_ENV)
+    })
+
+    it('adds the bundle root to the inline skill paths of OpenCode after the visuals root', async () => {
+      const launch = await resolve('opencode', { version: '2.0.14', sharedSkills: true }).launch
+      expect(JSON.parse(launch.env.OPENCODE_CONFIG_CONTENT)).toEqual({
+        skills: { paths: [SKILL.skillsRoot, TEST_SHARED_SKILL_BUNDLE.skillRoot] }
+      })
+    })
+
+    it('hands a release below the gate no bundle and records the chat as pick-to-use', async () => {
+      const { launch, prepareSharedSkills } = resolve('grok', {
+        version: '1.0.10',
+        sharedSkills: true
+      })
+      expect((await launch).args).toEqual(['agent', 'stdio'])
+      expect(prepareSharedSkills.mock.calls.map(([input]) => input.channel)).toEqual([
+        'plugin-dir',
+        'none'
+      ])
+    })
+
+    it('starts the chat without shared skills when none can be prepared', async () => {
+      const launch = await resolve('grok', {
+        sharedSkills: true,
+        deps: { prepareSharedSkills: async () => null }
+      }).launch
+      expect(launch.args).toEqual(['agent', '--plugin-dir', SKILL.pluginDir, 'stdio'])
+    })
   })
 })

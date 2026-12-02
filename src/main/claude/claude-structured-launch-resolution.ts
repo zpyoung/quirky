@@ -27,7 +27,11 @@ import {
   claudeLaunchResumesTranscript,
   resolveClaudeStructuredLaunchHome
 } from './claude-structured-launch-home'
-import type { StructuredAgentLaunchPartResolver } from '../runtime/structured-agent-launch-composition'
+import type {
+  StructuredAgentLaunchBasis,
+  StructuredAgentLaunchPartResolver
+} from '../runtime/structured-agent-launch-composition'
+import type { SharedSkillLaunch } from '../../shared/native-chat-shared-skills'
 import { claudeSessionIdForQuirkySession } from './claude-structured-session-id'
 import {
   pendingAgentSessionRewindFork,
@@ -210,12 +214,7 @@ export function claudeStructuredLaunchPart(
       probeLaunch
     )
     const configured = claudeStructuredLaunchArgs(await deps.resolveLaunchArgs())
-    const { thinkingDisplayArgs, visuals } = await launchFlags
-    const additionalDirectories = [
-      ...configured.additionalDirectories,
-      ...(deps.attachmentDirectory ? [deps.attachmentDirectory] : []),
-      ...(visuals ? [visuals.visuals.folder] : [])
-    ]
+    const { thinkingDisplayArgs, visuals, supportsPluginDir } = await launchFlags
     const permission = claudeStructuredPermissionOptions(basis.permissionMode ?? 'ask')
     // A start that failed before its first turn wrote no transcript, and `--resume` of an absent
     // one exits; launch that id fresh instead. With a transcript, `--session-id` would collide.
@@ -258,6 +257,17 @@ export function claudeStructuredLaunchPart(
         hasTranscript: deps.hasTranscript
       })
     }
+    const shared = await resolveClaudeSharedSkills(basis, supportsPluginDir, launchHome)
+    const additionalDirectories = [
+      ...configured.additionalDirectories,
+      ...(deps.attachmentDirectory ? [deps.attachmentDirectory] : []),
+      ...(visuals ? [visuals.visuals.folder] : []),
+      ...(shared?.bundle ? [shared.bundle.claudeAddDir] : [])
+    ]
+    const pluginDirs = [
+      ...(visuals?.pluginDir ? [visuals.pluginDir] : []),
+      ...(shared?.bundle?.claudePluginDirs ?? [])
+    ]
     return {
       launch: {
         pathToClaudeCodeExecutable: command,
@@ -266,7 +276,9 @@ export function claudeStructuredLaunchPart(
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,
           ...(additionalDirectories.length ? { additionalDirectories } : {}),
-          ...(visuals?.pluginDir ? { plugins: [{ type: 'local', path: visuals.pluginDir }] } : {}),
+          ...(pluginDirs.length
+            ? { plugins: pluginDirs.map((path) => ({ type: 'local' as const, path })) }
+            : {}),
           extraArgs: {
             ...configured.extraArgs,
             ...CLAUDE_STRUCTURED_BASE_OPTIONS.extraArgs,
@@ -294,6 +306,22 @@ export function claudeStructuredLaunchPart(
       cliRuntimeCommand: command
     }
   }
+}
+
+/**
+ * The chat's shared skills on the channel this Claude CLI takes. Skills are asked for through the
+ * plugin channel first and dropped to pick-to-use when the CLI cannot load a plugin by path, which
+ * is only asked once something would be delivered.
+ */
+async function resolveClaudeSharedSkills(
+  basis: StructuredAgentLaunchBasis,
+  supportsPluginDir: () => Promise<boolean>,
+  launchHome: string
+): Promise<SharedSkillLaunch | null> {
+  const homes = { claude: launchHome }
+  const optimistic = await basis.sharedSkills('claude', homes)
+  const delivers = optimistic?.view.entries.some(({ state }) => state === 'delivered') ?? false
+  return delivers && !(await supportsPluginDir()) ? basis.sharedSkills('none', homes) : optimistic
 }
 
 /** Until Claude writes the rewind's session, each launch forks it from the kept conversation. */

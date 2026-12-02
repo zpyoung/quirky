@@ -22,6 +22,9 @@ export type NativeChatVisualsSweepDeps = {
   listHeldSessionIds: () => readonly string[] | null
   logger: StructuredAgentSessionLogger
   remove?: (path: string) => Promise<void>
+  /** Runs beside the folder sweep with the same held chats, for state of the same lifetime kept
+   *  elsewhere; its failure never stops the folder sweep. */
+  sweepSharedSkillBundles?: (liveSessionIds: ReadonlySet<string>) => Promise<void>
 }
 
 export type NativeChatVisualsSweepResult = { removed: number; failed: number }
@@ -108,6 +111,17 @@ export function scheduleNativeChatVisualsSweep(deps: NativeChatVisualsSweepDeps)
       await sweepNativeChatVisualsFolders(deps, () => stopped)
     } catch (error) {
       deps.logger.warn('native-chat visuals sweep failed', {
+        scope: 'nativeChatVisuals.sweep',
+        error
+      })
+    }
+    try {
+      const held = deps.sweepSharedSkillBundles && !stopped ? deps.listHeldSessionIds() : null
+      if (held && deps.sweepSharedSkillBundles) {
+        await deps.sweepSharedSkillBundles(new Set(held))
+      }
+    } catch (error) {
+      deps.logger.warn('shared-skill bundle sweep failed', {
         scope: 'nativeChatVisuals.sweep',
         error
       })
