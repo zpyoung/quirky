@@ -403,6 +403,46 @@ describe('WorkstreamService', () => {
     })
   })
 
+  describe('orchestrator record', () => {
+    it('records the new session and restarts, leaving agent, model and Run alone', async () => {
+      const harness = build()
+      const created = await harness.service.create({ name: 'One', orchestratorAgent: 'claude' })
+      const changes: string[] = []
+      harness.service.onChanged((id) => changes.push(id))
+
+      const updated = await harness.service.updateOrchestrator(created.id, {
+        agentSessionId: 'claude_session_9',
+        providerSessionId: 'provider-1',
+        state: 'restarting',
+        restarts: ['2026-12-02T10:00:00.000Z']
+      })
+
+      expect(updated.orchestrator).toEqual({
+        ...created.orchestrator,
+        agentSessionId: 'claude_session_9',
+        providerSessionId: 'provider-1',
+        state: 'restarting',
+        restarts: ['2026-12-02T10:00:00.000Z']
+      })
+      expect(updated.runId).toBe(created.runId)
+      expect(harness.service.get(created.id).workstream.orchestrator.state).toBe('restarting')
+      expect(changes).toEqual([created.id])
+    })
+
+    it('changes only the fields named, and refuses an archived workstream', async () => {
+      const harness = build()
+      const created = await harness.service.create({ name: 'One', orchestratorAgent: 'claude' })
+
+      const updated = await harness.service.updateOrchestrator(created.id, { state: 'stopped' })
+
+      expect(updated.orchestrator).toEqual({ ...created.orchestrator, state: 'stopped' })
+      await harness.service.closeCommit(created.id, { removeWorkspaceKeys: [] })
+      await expect(
+        harness.service.updateOrchestrator(created.id, { state: 'running' })
+      ).rejects.toMatchObject({ reason: 'workstream_archived' })
+    })
+  })
+
   describe('todos', () => {
     it('wakes the supervisor for a user add, edit and reorder, but not for the orchestrator (SC-14)', async () => {
       const harness = build()

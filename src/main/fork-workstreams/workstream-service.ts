@@ -7,6 +7,7 @@ import type {
   Todo,
   Workstream,
   WorkstreamActor,
+  WorkstreamOrchestrator,
   WorkstreamCreateParams,
   WorkstreamDocKind,
   WorkstreamSummary
@@ -24,6 +25,11 @@ import { appendTodo, patchTodo, reorderTodos, type TodoPatch } from './workstrea
 import type { WorkstreamWorkerHooks } from '../runtime/orchestration/workstream-worker-hooks'
 
 export type { WorkstreamPorts, WorkstreamServiceOptions } from './workstream-service-ports'
+
+/** The orchestrator fields a supervisor may change; the agent, model and Run stay as created. */
+export type OrchestratorPatch = Partial<
+  Pick<WorkstreamOrchestrator, 'agentSessionId' | 'providerSessionId' | 'state' | 'restarts'>
+>
 
 type MemberTarget = { hostId: string; workspaceKey: WorkspaceKey }
 
@@ -153,6 +159,24 @@ export class WorkstreamService {
       }
       if (patch.defaultWorkerAgent !== undefined) {
         draft.settings.defaultWorkerAgent = patch.defaultWorkerAgent
+      }
+    })
+  }
+
+  /** Records where the orchestrator runs now, for the supervisor's resume and restart. */
+  updateOrchestrator(id: string, patch: OrchestratorPatch): Promise<Workstream> {
+    return this.book.mutate(id, (draft) => {
+      if (patch.agentSessionId !== undefined) {
+        draft.orchestrator.agentSessionId = patch.agentSessionId
+      }
+      if (patch.providerSessionId !== undefined) {
+        draft.orchestrator.providerSessionId = patch.providerSessionId
+      }
+      if (patch.state !== undefined) {
+        draft.orchestrator.state = patch.state
+      }
+      if (patch.restarts !== undefined) {
+        draft.orchestrator.restarts = [...patch.restarts]
       }
     })
   }
