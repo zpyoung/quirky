@@ -121,17 +121,31 @@ function trackerSelectionFromJira(issue: JiraIssue): TrackerSelection {
   return selectionOf(tracker, 'jira', issue.status.name)
 }
 
-// the preload may surface the code on the error or only inside its message
+type AlreadyLinked = { key: string; workstreamId: string | null }
+
+// the bridge puts the workstream code in `data.reason`; the code and message are older spellings
 function isTrackerAlreadyLinked(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) {
     return false
   }
+  const data: unknown = Reflect.get(error, 'data')
+  const reason: unknown =
+    typeof data === 'object' && data !== null ? Reflect.get(data, 'reason') : null
   const code: unknown = Reflect.get(error, 'code')
   const message: unknown = Reflect.get(error, 'message')
   return (
+    reason === ALREADY_LINKED_CODE ||
     code === ALREADY_LINKED_CODE ||
     (typeof message === 'string' && message.includes(ALREADY_LINKED_CODE))
   )
+}
+
+function linkedWorkstreamId(error: unknown): string | null {
+  const data: unknown =
+    typeof error === 'object' && error !== null ? Reflect.get(error, 'data') : null
+  const id: unknown =
+    typeof data === 'object' && data !== null ? Reflect.get(data, 'workstreamId') : null
+  return typeof id === 'string' && id !== '' ? id : null
 }
 
 function providerLabel(provider: TrackerRef['provider']): string {
@@ -231,7 +245,7 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
   const [selection, setSelection] = useState<TrackerSelection | null>(null)
   const [repoId, setRepoId] = useState(gitRepos[0]?.id ?? '')
   const [pickedAgent, setPickedAgent] = useState<TuiAgent | null>(null)
-  const [serverLinkedKey, setServerLinkedKey] = useState<string | null>(null)
+  const [serverLinked, setServerLinked] = useState<AlreadyLinked | null>(null)
   const [createFailed, setCreateFailed] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [retryGeneration, setRetryGeneration] = useState(0)
@@ -247,17 +261,24 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
   const sourceContext = (provider: 'github' | 'gitlab' | 'linear' | 'jira') =>
     getWorkspaceAttachmentSourceContext(provider, anchorRepo ?? undefined, undefined)
 
-  const trackerKey = selection?.tracker.key ?? serverLinkedKey
+  const trackerKey = selection?.tracker.key ?? serverLinked?.key ?? null
   const existingWorkstream = useMemo(() => {
-    const wanted = (selection?.tracker.key ?? serverLinkedKey)?.toLowerCase()
+    const linkedById = serverLinked?.workstreamId
+      ? workstreamsById[serverLinked.workstreamId]
+      : undefined
+    if (linkedById) {
+      return linkedById
+    }
+    const wanted = trackerKey?.toLowerCase()
     return wanted
       ? Object.values(workstreamsById).find(
           (workstream) =>
             workstream.archivedAt === null && workstream.tracker?.key.toLowerCase() === wanted
         )
       : undefined
-  }, [selection, serverLinkedKey, workstreamsById])
-  const alreadyLinkedKey = existingWorkstream || serverLinkedKey ? trackerKey : null
+  }, [trackerKey, serverLinked, workstreamsById])
+  const linkedWorkstreamTarget = existingWorkstream?.id ?? serverLinked?.workstreamId ?? null
+  const alreadyLinkedKey = linkedWorkstreamTarget || serverLinked ? trackerKey : null
 
   const canCreate =
     !submitting &&
@@ -266,12 +287,31 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
     (selection !== null || name.trim() !== '')
 
   const resetFeedback = (): void => {
-    setServerLinkedKey(null)
+    setServerLinked(null)
     setCreateFailed(false)
   }
   const select = (next: TrackerSelection): void => {
     resetFeedback()
     setSelection(next)
+  }
+
+  const openLinkedWorkstream = async (): Promise<void> => {
+    if (existingWorkstream) {
+      closeModal()
+      focusWorkstreamHome(existingWorkstream.home)
+      return
+    }
+    const bridge = getWorkstreamsBridge()
+    if (!bridge || !linkedWorkstreamTarget) {
+      return
+    }
+    try {
+      const { workstream } = await bridge.get({ id: linkedWorkstreamTarget })
+      closeModal()
+      focusWorkstreamHome(workstream.home)
+    } catch {
+      setCreateFailed(true)
+    }
   }
 
   const create = async (): Promise<void> => {
@@ -295,7 +335,10 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
       focusWorkstreamHome(workstream.home)
     } catch (error) {
       if (isTrackerAlreadyLinked(error)) {
-        setServerLinkedKey(selection?.tracker.key ?? name.trim())
+        setServerLinked({
+          key: selection?.tracker.key ?? name.trim(),
+          workstreamId: linkedWorkstreamId(error)
+        })
       } else {
         setCreateFailed(true)
       }
@@ -374,19 +417,16 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
                 '{{key}} already has a workstream.',
                 { key: alreadyLinkedKey }
               )}{' '}
-              {existingWorkstream ? (
+              {linkedWorkstreamTarget ? (
                 <button
                   type="button"
                   className="cursor-pointer underline underline-offset-2"
-                  onClick={() => {
-                    closeModal()
-                    focusWorkstreamHome(existingWorkstream.home)
-                  }}
+                  onClick={() => void openLinkedWorkstream()}
                 >
                   {translate(
                     'components.fork-workstreams.dialogs.newWorkstream.openExisting',
                     'Open {{name}}',
-                    { name: existingWorkstream.name }
+                    { name: existingWorkstream?.name ?? alreadyLinkedKey }
                   )}
                 </button>
               ) : null}

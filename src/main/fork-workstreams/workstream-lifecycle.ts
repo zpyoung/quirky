@@ -7,6 +7,7 @@ import type {
   Workstream,
   WorkstreamCreateParams
 } from '../../shared/fork-workstreams/workstream-types'
+import { isWorkspaceAbsenceCandidate } from '../fork-heimdall/orchestration/placement-absence'
 import type { MemberEvidence } from './workstream-close'
 import { workstreamError } from './workstream-escalation-port'
 import {
@@ -243,7 +244,12 @@ export class WorkstreamLifecycle {
 
   private async removeOne(record: Workstream, member: Member): Promise<void> {
     const evidence = await this.ports.readMemberEvidence(member).catch(() => null)
-    await this.ports.removeMember(member)
+    // a retried close finds the worktree already gone when the first attempt died persisting the record
+    await this.ports.removeMember(member).catch((error: unknown) => {
+      if (!isWorkspaceAbsenceCandidate(error)) {
+        throw error
+      }
+    })
     const summary = `Removed ${member.workspaceKey}${describeDiscarded(evidence)}`
     await this.book.commit(record.id, (draft) => {
       draft.members = draft.members.filter((entry) => entry.workspaceKey !== member.workspaceKey)

@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -91,5 +99,43 @@ describe('copyFileIntoWorkspace', () => {
     await expect(
       copyFileIntoWorkspace({ folderPath: folder, path: 'missing.csv', destination })
     ).rejects.toMatchObject({ reason: 'attachment_source_missing' })
+  })
+
+  it('refuses a .quirky/workstream directory that is a symlink out of the workspace', async () => {
+    writeFileSync(join(folder, 'rates.csv'), 'eu,0.2\n')
+    const outside = join(root, 'outside')
+    mkdirSync(outside)
+    mkdirSync(join(workspace, '.quirky'))
+    symlinkSync(outside, join(workspace, '.quirky', 'workstream'))
+
+    await expect(
+      copyFileIntoWorkspace({ folderPath: folder, path: 'rates.csv', destination })
+    ).rejects.toMatchObject({ reason: 'attachment_outside_workstream' })
+    expect(existsSync(join(outside, 'rates.csv'))).toBe(false)
+  })
+
+  it('refuses a .quirky directory that is a symlink out of the workspace', async () => {
+    writeFileSync(join(folder, 'rates.csv'), 'eu,0.2\n')
+    const outside = join(root, 'outside')
+    mkdirSync(outside)
+    symlinkSync(outside, join(workspace, '.quirky'))
+
+    await expect(
+      copyFileIntoWorkspace({ folderPath: folder, path: 'rates.csv', destination })
+    ).rejects.toMatchObject({ reason: 'attachment_outside_workstream' })
+    expect(existsSync(join(outside, 'workstream'))).toBe(false)
+  })
+
+  it('refuses a destination file that is a symlink and leaves its target alone', async () => {
+    writeFileSync(join(folder, 'rates.csv'), 'eu,0.2\n')
+    const target = join(root, 'precious.txt')
+    writeFileSync(target, 'keep')
+    mkdirSync(join(workspace, '.quirky', 'workstream'), { recursive: true })
+    symlinkSync(target, join(workspace, '.quirky', 'workstream', 'rates.csv'))
+
+    await expect(
+      copyFileIntoWorkspace({ folderPath: folder, path: 'rates.csv', destination })
+    ).rejects.toMatchObject({ reason: 'attachment_outside_workstream' })
+    expect(readFileSync(target, 'utf8')).toBe('keep')
   })
 })
