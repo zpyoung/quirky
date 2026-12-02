@@ -90,23 +90,29 @@ describe('replaying owed catalog ops', () => {
     expect(rpc.calls).toEqual([])
   })
 
-  it('holds a later rename of a tag whose recolor failed, so the recolor is retried first', async () => {
+  it('holds the ops after a failed recolor, including ones on the name a held rename reaches', async () => {
     const at = Date.now()
+    hostTags.remote = [
+      { name: 'a', color: null, createdAt: 1 },
+      { name: 'b', color: null, createdAt: 2 }
+    ]
     app.pendingTagCatalogOps = [
       { op: 'recolor', name: 'a', color: 'red', at, appliedHostIds: local },
-      { op: 'rename', name: 'a', newName: 'b', at: at + 1, appliedHostIds: local }
+      { op: 'rename', name: 'a', newName: 'b', at: at + 1, appliedHostIds: local },
+      { op: 'delete', name: 'b', at: at + 2, appliedHostIds: local }
     ]
     failures.recolor = true
     await refreshTagCatalog()
     expect(rpc.calls.map((call) => call.params)).toEqual([{ name: 'a', color: 'red' }])
-    expect(hostTags.remote.map((tag) => tag.name)).toEqual(['a'])
+    expect(hostTags.remote.map((tag) => tag.name)).toEqual(['a', 'b'])
 
     failures.recolor = false
     await refreshTagCatalog()
     expect(rpc.calls.map((call) => call.params)).toEqual([
       { name: 'a', color: 'red' },
       { name: 'a', color: 'red' },
-      { name: 'a', newName: 'b' }
+      { name: 'a', newName: 'b' },
+      { name: 'b' }
     ])
   })
 })
