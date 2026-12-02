@@ -4,7 +4,16 @@ import '../unused-default-rpc-methods.test-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { AgentSessionRecord } from '../../../../shared/agent-session-record'
-import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session-wire'
+import type {
+  AgentSessionModelCatalogResult,
+  AgentSessionSlashCommand,
+  AgentSessionSubscribeEvent
+} from '../../../../shared/agent-session-wire'
+import { AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY } from '../../../../shared/native-chat-shared-skills'
+import {
+  projectCommandsEvent,
+  projectCommandsResult
+} from './structured-agent-session-options-read'
 import { agentSessionRecordFixture } from '../../../../shared/agent-session-record.test-fixture'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
 import {
@@ -200,5 +209,53 @@ describe('agentSession.modelCatalog for a chat on a model its CLI stopped listin
     ]) {
       expect(reply).toMatchObject({ ok: true, result: { models: [opus] } })
     }
+  })
+})
+
+describe('the unified skill catalog for each client', () => {
+  const commands: AgentSessionSlashCommand[] = [
+    { name: 'kept', kind: 'skill' },
+    { name: 'arrived', kind: 'skill', pending: 'added' },
+    { name: 'gone', kind: 'skill', pending: 'removed' }
+  ]
+  const CURRENT_CLIENT = {
+    ...STRUCTURED_CLIENT,
+    clientCapabilities: [
+      ...STRUCTURED_CLIENT.clientCapabilities,
+      AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY
+    ]
+  }
+  const snapshotEvent: AgentSessionSubscribeEvent = {
+    type: 'batch',
+    sessionId: 'session-1',
+    batch: { cursor: { epoch: 'a', sequence: 1 }, items: [], removedItemIds: [], submissions: [] },
+    commands
+  }
+
+  it('withholds added rows and the marker on removed rows from a client without the capability', () => {
+    expect(projectCommandsResult(STRUCTURED_CLIENT, { commands }).commands).toEqual([
+      { name: 'kept', kind: 'skill' },
+      { name: 'gone', kind: 'skill' }
+    ])
+    const event = projectCommandsEvent(STRUCTURED_CLIENT, snapshotEvent)
+    expect(event.type === 'batch' ? event.commands : null).toEqual([
+      { name: 'kept', kind: 'skill' },
+      { name: 'gone', kind: 'skill' }
+    ])
+  })
+
+  it.each([
+    ['capable client', CURRENT_CLIENT],
+    ['in-process caller', {}]
+  ] as const)('hands a %s everything', (_label, ctx) => {
+    const result = { commands }
+    expect(projectCommandsResult(ctx, result)).toBe(result)
+    expect(projectCommandsEvent(ctx, snapshotEvent)).toBe(snapshotEvent)
+  })
+
+  it('passes frames and results with no commands through', () => {
+    const empty = {}
+    expect(projectCommandsResult(STRUCTURED_CLIENT, empty)).toBe(empty)
+    expect(projectCommandsEvent(STRUCTURED_CLIENT, { type: 'end' })).toEqual({ type: 'end' })
   })
 })

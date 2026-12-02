@@ -29,6 +29,10 @@ import {
   projectSwitchItemEvent,
   projectSwitchItemHistory
 } from './structured-agent-session-switch-item-capability'
+import {
+  projectSkillUseItemEvent,
+  projectSkillUseItemHistory
+} from './structured-agent-session-skill-use-item-capability'
 import { defineMethod, defineStreamingMethod } from '../core'
 import {
   ensureStructuredHostInstalled as ensureHostInstalled,
@@ -65,7 +69,10 @@ import { STRUCTURED_AGENT_SESSION_FORK_METHODS } from './structured-agent-sessio
 import { STRUCTURED_AGENT_SESSION_SWITCH_METHODS } from './structured-agent-session-switch'
 import { STRUCTURED_AGENT_SESSION_VIEW_METHODS } from './structured-agent-session-view'
 import { STRUCTURED_AGENT_SESSION_BRAINSTORM_METHODS } from './structured-agent-session-brainstorm'
-import { STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS } from './structured-agent-session-options-read'
+import {
+  projectCommandsEvent,
+  STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS
+} from './structured-agent-session-options-read'
 import {
   AttachParams,
   CancelParams,
@@ -237,17 +244,20 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     params: HistoryParams,
     handler: async (params, ctx) => {
       const host = await requireInstalledHost(ctx, params.sessionId)
-      return projectSwitchItemHistory(
+      return projectSkillUseItemHistory(
         ctx,
-        projectV1ItemHistory(
+        projectSwitchItemHistory(
           ctx,
-          projectTurnItemHistory(
-            projectQueuedImageCardHistory(
-              projectBackgroundTaskHistory(await host.history(params), ctx),
-              ctx
-            ),
+          projectV1ItemHistory(
             ctx,
-            host.sessionAgent(params.sessionId)
+            projectTurnItemHistory(
+              projectQueuedImageCardHistory(
+                projectBackgroundTaskHistory(await host.history(params), ctx),
+                ctx
+              ),
+              ctx,
+              host.sessionAgent(params.sessionId)
+            )
           )
         )
       )
@@ -276,14 +286,20 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
           projectQueuedImageCardPublication(publication, ctx),
         emit: (event) =>
           emit(
-            projectSwitchItemEvent(
+            projectCommandsEvent(
               ctx,
-              projectV1ItemEvent(
+              projectSkillUseItemEvent(
                 ctx,
-                projectTurnItemEvent(
-                  projectBackgroundTaskEvent(event, ctx),
+                projectSwitchItemEvent(
                   ctx,
-                  host.sessionAgent(params.sessionId)
+                  projectV1ItemEvent(
+                    ctx,
+                    projectTurnItemEvent(
+                      projectBackgroundTaskEvent(event, ctx),
+                      ctx,
+                      host.sessionAgent(params.sessionId)
+                    )
+                  )
                 )
               )
             )

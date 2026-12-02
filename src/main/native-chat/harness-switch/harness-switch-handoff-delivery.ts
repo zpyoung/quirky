@@ -227,6 +227,8 @@ type HandoffSendContext = {
     readCommands?: (sessionId: string) => AgentSessionSlashCommand[] | undefined
     atRestCommands?: { read(record: AgentSessionRecord): AgentSessionSlashCommand[] | undefined }
   }
+  /** The `/` list as clients see it, unified skills included; absent, the adapter's own is read. */
+  sharedSkills?: { commands(sessionId: string): AgentSessionSlashCommand[] | undefined }
   harnessHandoff?: HarnessHandoffDelivery
 }
 
@@ -247,8 +249,9 @@ export async function attachHarnessHandoff(
   if (!record || !pending || !harnessHandoff) {
     return null
   }
-  const commands =
-    ctx.adapter.readCommands?.(ctx.sessionId) ?? ctx.adapter.atRestCommands?.read(record)
+  const commands = ctx.sharedSkills
+    ? ctx.sharedSkills.commands(ctx.sessionId)
+    : (ctx.adapter.readCommands?.(ctx.sessionId) ?? ctx.adapter.atRestCommands?.read(record))
   if (!isConversationalHandoffSend(journaled, commands)) {
     return null
   }

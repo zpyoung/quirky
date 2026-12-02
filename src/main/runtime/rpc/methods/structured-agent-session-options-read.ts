@@ -8,7 +8,7 @@
 // `method_not_found` (or `forbidden` through the mobile allowlist gate), and
 // the client keeps its static seed.
 
-import { defineMethod } from '../core'
+import { defineMethod, type RpcContext } from '../core'
 import {
   requireInstalledStructuredHost,
   requireStructuredAgentAudience,
@@ -22,9 +22,47 @@ import {
 import { agentSessionPinnedLaunchDirectory } from '../../agent-session-record-launch-directory'
 import { agentSessionRefusalError } from '../../../../shared/agent-session-wire-refusals'
 import { clientReadsOptionsWithoutModel } from './structured-agent-session-policy'
-import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session-wire'
+import type {
+  AgentSessionCommandsResult,
+  AgentSessionModelCatalogResult,
+  AgentSessionSubscribeEvent
+} from '../../../../shared/agent-session-wire'
 import { structuredAgentSessionOptionModels } from '../../../native-chat/agent-session-wire/structured-agent-session-option-models'
 import { finishedListingIds } from '../../../../shared/structured-agent-session-options'
+import { AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY } from '../../../../shared/native-chat-shared-skills'
+import { projectSharedSkillCatalog } from '../../../native-chat/shared-skills/shared-skill-catalog'
+
+type CatalogReader = Pick<RpcContext, 'clientKind' | 'clientCapabilities'>
+
+function readsSharedSkillCatalog(ctx: CatalogReader): boolean {
+  // An in-process caller is this build; only a negotiated client can predate the catalog.
+  return (
+    ctx.clientKind === undefined ||
+    ctx.clientCapabilities?.includes(AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY) === true
+  )
+}
+
+/** `agentSession.commands`' reply, without the rows a client that predates the unified catalog
+ *  would offer as runnable. */
+export function projectCommandsResult(
+  ctx: CatalogReader,
+  result: AgentSessionCommandsResult
+): AgentSessionCommandsResult {
+  const commands = projectSharedSkillCatalog(result.commands ?? null, readsSharedSkillCatalog(ctx))
+  return commands === (result.commands ?? null) ? result : { ...result, commands: commands ?? [] }
+}
+
+/** A subscribe frame's `commands` field, projected for the subscribing client. */
+export function projectCommandsEvent(
+  ctx: CatalogReader,
+  event: AgentSessionSubscribeEvent
+): AgentSessionSubscribeEvent {
+  if (event.type === 'end' || !event.commands) {
+    return event
+  }
+  const commands = projectSharedSkillCatalog(event.commands, readsSharedSkillCatalog(ctx))
+  return commands === event.commands ? event : { ...event, commands: commands ?? [] }
+}
 
 export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
   defineMethod({
@@ -39,7 +77,12 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     permission: 'workspace',
     params: OptionsParams,
     handler: async (params, ctx) =>
-      (await requireInstalledStructuredHost(ctx, params.sessionId)).readCommands(params.sessionId)
+      projectCommandsResult(
+        ctx,
+        await (
+          await requireInstalledStructuredHost(ctx, params.sessionId)
+        ).readCommands(params.sessionId)
+      )
   }),
   defineMethod({
     name: 'agentSession.options',

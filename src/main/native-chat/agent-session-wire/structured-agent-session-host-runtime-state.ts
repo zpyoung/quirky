@@ -21,6 +21,7 @@ import {
   type StructuredAgentSessionExpiredStartup
 } from './structured-agent-session-startup-attempt'
 import { StructuredAgentSessionStartupExpiredError } from './structured-agent-session-startup-attempt-contract'
+import type { StructuredAgentSessionToolCallObserver } from './structured-agent-session-shared-skills'
 
 export class StructuredAgentSessionHostRuntimeState {
   private readonly eventSinks = new Map<string, DeferredStructuredAgentSessionEventSink>()
@@ -37,7 +38,11 @@ export class StructuredAgentSessionHostRuntimeState {
     sessions: ProviderChildSessions,
     onEventSinkFailure?: (sessionId: string, error: unknown) => void,
     /** A published child's start passed its startup limit; one still acquiring is aborted here. */
-    onStartupExpired?: (expired: StructuredAgentSessionExpiredStartup) => void
+    onStartupExpired?: (expired: StructuredAgentSessionExpiredStartup) => void,
+    /** Reads each session's tool calls for the skills they run; absent, none is recorded. */
+    private readonly toolCallObserver?: (
+      sessionId: string
+    ) => StructuredAgentSessionToolCallObserver
   ) {
     this.onEventSinkFailure = onEventSinkFailure
     this.startupAttempts = new StructuredAgentSessionStartupAttempts({
@@ -102,6 +107,7 @@ export class StructuredAgentSessionHostRuntimeState {
       createDeferredStructuredAgentSessionEventSink({
         sessionId,
         logger: this.deps.logger,
+        ...(this.toolCallObserver ? { toolCalls: this.toolCallObserver(sessionId) } : {}),
         onFailed: (error) => {
           // Only the session's own sink may force its provider down; an attempt's never is.
           if (this.eventSinks.get(sessionId) === minted) {
