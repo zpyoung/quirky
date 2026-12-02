@@ -97,6 +97,8 @@ describe('CloseWorkstreamDialog', () => {
       applyWorkstream: mocks.applyWorkstream,
       setActiveView: mocks.setActiveView,
       repos: [],
+      worktreesByRepo: {},
+      folderWorkspaces: [],
       workstreamsById: { 'ws-1': { name: 'ACME-412 checkout tax' } }
     }
   })
@@ -163,6 +165,38 @@ describe('CloseWorkstreamDialog', () => {
       fireEvent.click(checkboxes()[1])
     })
     expect(buttonByText('Close workstream').textContent).toBe('Close workstream')
+  })
+
+  it('labels attached members by their worktree or folder name instead of the workspace key', async () => {
+    mocks.state = {
+      ...mocks.state,
+      worktreesByRepo: {
+        'repo-1': [
+          { id: 'wt-docs::/tmp/docs', repoId: 'repo-1', displayName: 'docs worktree', branch: '' }
+        ]
+      },
+      folderWorkspaces: [{ id: 'folder-1', name: 'Scratch folder' }]
+    }
+    const docs = previewMember('worktree:wt-docs::/tmp/docs', { ownership: 'attached' })
+    docs.member.branch = null
+    const folder = previewMember('worktree:x', { ownership: 'attached' })
+    folder.member.workspaceKey = 'folder:folder-1'
+    folder.member.branch = null
+    await renderDialog([previewMember('worktree:a'), docs, folder])
+
+    expect(document.body.textContent).toContain('docs worktree')
+    expect(document.body.textContent).toContain('Scratch folder')
+    expect(document.body.textContent).not.toContain('worktree:wt-docs')
+  })
+
+  it('uses the destructive button only when worktrees will be removed', async () => {
+    await renderDialog([previewMember('worktree:a')])
+    expect(buttonByText('Remove 1 and close').className).toContain('bg-destructive')
+
+    await act(async () => {
+      fireEvent.click(checkboxes()[0])
+    })
+    expect(buttonByText('Close workstream').className).not.toContain('bg-destructive')
   })
 
   it('commits exactly the checked keys and opens the archive', async () => {

@@ -61,8 +61,9 @@ function paneKeyOfSession(sessionId: string): string {
 
 /**
  * Builds the server-side roll-up the workstream list and mobile read. It counts agent panes in
- * the members and the home except the orchestrator's own, and an open escalation counts once as
- * needs-you whether or not its worker has a status row.
+ * the members and none in the home, whose sessions belong to the orchestrator (the current one
+ * or an earlier one). An open escalation counts once as needs-you whether or not its worker has
+ * a status row.
  */
 export function createWorkstreamRollupPort(
   deps: WorkstreamRollupPortDeps
@@ -74,6 +75,7 @@ export function createWorkstreamRollupPort(
         ...workstream.members.map((member) => member.workspaceKey)
       ].map(canonicalWorkspaceId)
     )
+    const homeWorkspace = canonicalWorkspaceId(workstream.home.workspaceKey)
     const orchestratorPane = workstream.orchestrator.agentSessionId
       ? paneKeyOfSession(workstream.orchestrator.agentSessionId)
       : null
@@ -84,6 +86,10 @@ export function createWorkstreamRollupPort(
         row.paneKey === orchestratorPane ||
         !workspaces.has(canonicalWorkspaceId(row.workspaceId))
       ) {
+        continue
+      }
+      // earlier orchestrator sessions stay in the home folder after a restart and are not workers
+      if (canonicalWorkspaceId(row.workspaceId) === homeWorkspace) {
         continue
       }
       sessions.set(row.paneKey, { sessionId: row.paneKey, phase: row.phase })

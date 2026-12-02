@@ -1,4 +1,5 @@
 import type { WorkspaceKey } from '../../../shared/folder-workspace-types'
+import type { ProjectGroup } from '../../../shared/project-group-types'
 import { isTerminalAskStatus } from '../../../shared/fork-ask-question-tool/ask-answer-envelope'
 import { formatAgentTypeLabel } from '../../../shared/agent-type-label'
 import {
@@ -124,6 +125,48 @@ export function selectWorkstreamIdForWorkspace(
   return diversionFor(state, hostId).byKey.get(workspaceKey) ?? null
 }
 
+const homeGroupIdsCache = new WeakMap<
+  WorkstreamsSelectorState['workstreamsById'],
+  ReadonlySet<string>
+>()
+
+/** Project groups that hold the home folder of an active workstream. */
+export function selectWorkstreamHomeGroupIds(state: WorkstreamsSelectorState): ReadonlySet<string> {
+  const workstreamsById = workstreamsByIdOf(state)
+  let ids = homeGroupIdsCache.get(workstreamsById)
+  if (!ids) {
+    ids = new Set(
+      Object.values(workstreamsById).flatMap((workstream) =>
+        workstream.home.projectGroupId ? [workstream.home.projectGroupId] : []
+      )
+    )
+    homeGroupIdsCache.set(workstreamsById, ids)
+  }
+  return ids
+}
+
+const WORKSTREAMS_GROUP_NAME = 'Workstreams'
+
+/**
+ * Whether a project group only exists to hold workstream home folders, so the project list hides it.
+ * Archived workstreams leave the slice, so besides the ids of active homes this also matches the
+ * group the service creates (named "Workstreams" under a `workstreams` directory), which keeps an
+ * archived workstream's home folder out of the list.
+ */
+export function isWorkstreamHomeProjectGroup(
+  group: Pick<ProjectGroup, 'id' | 'name' | 'parentPath'>,
+  homeGroupIds: ReadonlySet<string>
+): boolean {
+  if (homeGroupIds.has(group.id)) {
+    return true
+  }
+  return (
+    group.name === WORKSTREAMS_GROUP_NAME &&
+    group.parentPath !== null &&
+    /(^|\/)workstreams\/*$/.test(group.parentPath)
+  )
+}
+
 const rowsCache = createWorktreeAgentRowsCache()
 
 const PHASE_BY_BUCKET: Record<DashboardBucket, RollupSessionPhase> = {
@@ -162,7 +205,12 @@ function computeMemberSessions(
   const turnRecords = readAgentRowTurnRecords(state)
   const now = Date.now()
   const sessions: WorkstreamMemberSession[] = []
+  const orchestratorSessionId = workstream.orchestrator.agentSessionId
   for (const { workspaceKey, hostId } of workspacesOf(workstream)) {
+    // earlier orchestrator sessions stay in the home folder after a restart; only the current one belongs
+    const isHome =
+      workspaceKey === workstream.home.workspaceKey && hostId === workstream.home.hostId
+    const belongs = (sessionId: string): boolean => !isHome || sessionId === orchestratorSessionId
     const worktreeId = worktreeIdForWorkspaceKey(workspaceKey)
     const structuredSessionIdByPaneKey = new Map<
       string,
@@ -192,8 +240,12 @@ function computeMemberSessions(
       }
       seenPaneKeys.add(row.paneKey)
       const structured = structuredSessionIdByPaneKey.get(row.paneKey)
+      const sessionId = structured?.sessionId ?? row.paneKey
+      if (!belongs(sessionId)) {
+        continue
+      }
       sessions.push({
-        sessionId: structured?.sessionId ?? row.paneKey,
+        sessionId,
         paneKey: row.paneKey,
         workspaceKey,
         hostId,
@@ -209,7 +261,7 @@ function computeMemberSessions(
     }
     // a chat with no status row yet still owns its escalations
     for (const [paneKey, structured] of structuredSessionIdByPaneKey) {
-      if (!seenPaneKeys.has(paneKey)) {
+      if (!seenPaneKeys.has(paneKey) && belongs(structured.sessionId)) {
         sessions.push({
           sessionId: structured.sessionId,
           paneKey,

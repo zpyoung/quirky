@@ -56,6 +56,9 @@ import type { TerminalWorkerWait } from './workstream-service-ports'
 import type { OrchestratorRuntime } from './workstream-supervisor'
 import { WorkstreamStore, workstreamDirectoryForDataFile } from './workstream-store'
 
+/** The name of the workstream whose home is this workspace, or null before the service exists. */
+type WorkstreamNameLookup = (homeWorkspaceKey: WorkspaceKey) => Promise<string | null>
+
 const WORKSTREAMS_GROUP_NAME = 'Workstreams'
 const NOT_FOUND_MESSAGE = /not[ _]?found|404|does not exist/i
 const LIVE_WORKER_STATE = /^(starting|ready|start_unknown|stopping|stop_unknown)$/
@@ -189,9 +192,26 @@ async function readTerminalWorkerWaits(
   return waits
 }
 
+/** Names the orchestrator's chat after its workstream, so its tab and header do not show the launch prompt. */
+async function nameOrchestratorChat(
+  workstreamName: string | null,
+  sessionId: string
+): Promise<void> {
+  const store = getStructuredAgentSessionHost()?.deps.store
+  if (!store || !workstreamName) {
+    return
+  }
+  try {
+    await store.setConversationName(sessionId, workstreamName)
+  } catch (error) {
+    console.warn('[workstreams] could not name the orchestrator chat', sessionId, error)
+  }
+}
+
 async function launchOrchestratorInProcess(
   runtime: QuirkyRuntimeService,
-  args: Parameters<WorkstreamPorts['launchOrchestrator']>[0]
+  args: Parameters<WorkstreamPorts['launchOrchestrator']>[0],
+  workstreamNameFor: WorkstreamNameLookup
 ): Promise<void> {
   const { agent } = args
   if (!isTuiAgent(agent)) {
@@ -225,12 +245,14 @@ async function launchOrchestratorInProcess(
   if (result.outcome.kind !== 'structured') {
     throw new Error('The orchestrator needs a chat session, but the agent launched as a terminal.')
   }
+  await nameOrchestratorChat(await workstreamNameFor(args.homeWorkspaceKey), args.sessionId)
 }
 
 /** Continues the provider conversation of a dead orchestrator as a new chat in the home folder. */
 async function resumeOrchestratorInProcess(
   runtime: QuirkyRuntimeService,
-  args: Parameters<OrchestratorRuntime['resume']>[0]
+  args: Parameters<OrchestratorRuntime['resume']>[0],
+  workstreamNameFor: WorkstreamNameLookup
 ): Promise<void> {
   const worktree = selectorFor(args.homeWorkspaceKey)
   const resumeFrom = { providerSessionId: args.providerSessionId }
@@ -284,6 +306,7 @@ async function resumeOrchestratorInProcess(
   if (!result.ok) {
     throw new Error(result.refusal.message)
   }
+  await nameOrchestratorChat(await workstreamNameFor(args.homeWorkspaceKey), args.sessionId)
 }
 
 async function memberWorkspacePath(
@@ -329,7 +352,8 @@ async function attachDestinationFor(
 function createWorkstreamPorts(
   runtime: QuirkyRuntimeService,
   store: Store,
-  rollup: NonNullable<WorkstreamPorts['rollup']>
+  rollup: NonNullable<WorkstreamPorts['rollup']>,
+  workstreamNameFor: WorkstreamNameLookup
 ): WorkstreamPorts {
   return {
     rollup,
@@ -396,7 +420,7 @@ function createWorkstreamPorts(
         workstreamId
       }).id
     },
-    launchOrchestrator: (args) => launchOrchestratorInProcess(runtime, args),
+    launchOrchestrator: (args) => launchOrchestratorInProcess(runtime, args, workstreamNameFor),
     stopOrchestrator: async (agentSessionId) => {
       await getStructuredAgentSessionHost()?.close(agentSessionId, 'user-close')
     },
@@ -449,11 +473,25 @@ export function startWorkstreams(
     return null
   }
   const supervision = createWorkstreamSupervision(runtime)
-  const ports = createWorkstreamPorts(runtime, store, supervision.rollup)
+  let startedService: WorkstreamService | null = null
+  const workstreamNameFor: WorkstreamNameLookup = async (homeWorkspaceKey) => {
+    // a reopen launches before the record leaves the archive list
+    for (const archived of [false, true]) {
+      const match = (await startedService?.list({ archived }))?.find(
+        (entry) => entry.home.workspaceKey === homeWorkspaceKey
+      )
+      if (match) {
+        return match.name
+      }
+    }
+    return null
+  }
+  const ports = createWorkstreamPorts(runtime, store, supervision.rollup, workstreamNameFor)
   const service = new WorkstreamService({
     store: new WorkstreamStore(workstreamDirectoryForDataFile(store.getDataFile())),
     ports
   })
+  startedService = service
   bindWorkstreamService(runtime, service)
   setWorkstreamWorkerHooks(service.workerHooks())
   forwardWorkstreamChanges(service, {
@@ -463,7 +501,7 @@ export function startWorkstreams(
   supervision.start({
     service,
     ports,
-    resumeOrchestrator: (args) => resumeOrchestratorInProcess(runtime, args)
+    resumeOrchestrator: (args) => resumeOrchestratorInProcess(runtime, args, workstreamNameFor)
   })
   return service
 }

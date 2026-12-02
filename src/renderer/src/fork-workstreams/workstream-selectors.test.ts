@@ -4,8 +4,10 @@ import type { Workstream } from '../../../shared/fork-workstreams/workstream-typ
 import { makePaneKey } from '../../../shared/stable-pane-id'
 import type { TerminalTab } from '../../../shared/terminal-tab-types'
 import {
+  isWorkstreamHomeProjectGroup,
   selectActiveWorkstreams,
   selectDivertedWorkspaceKeys,
+  selectWorkstreamHomeGroupIds,
   selectWorkstreamIdForWorkspace,
   selectWorkstreamMemberSessions,
   selectWorkstreamRollup,
@@ -248,6 +250,71 @@ describe('workstream selectors', () => {
         { paneKey: PANE_B, workspaceKey: 'worktree:wt-b', hostId: 'local', phase: 'done' }
       ])
       expect(selectWorkstreamMemberSessions({ ...state }, 'ws_a')).toBe(sessions)
+    })
+
+    describe('in the home workspace', () => {
+      const homeKey = 'worktree:wt-a'
+      const withOrchestrator = (agentSessionId: string | null): Workstream => {
+        const base = makeWorkstream('ws_a', {
+          home: { hostId: 'local', workspaceKey: homeKey, folderPath: '/ws/ws_a' },
+          members: [member('worktree:wt-b')]
+        })
+        return { ...base, orchestrator: { ...base.orchestrator, agentSessionId } }
+      }
+
+      it('lists only the current orchestrator session from the home, not earlier ones', () => {
+        const state = makeState([withOrchestrator('another-session')])
+
+        expect(selectWorkstreamMemberSessions(state, 'ws_a')).toMatchObject([
+          { paneKey: PANE_B, workspaceKey: 'worktree:wt-b' }
+        ])
+        expect(selectWorkstreamRollup(state, 'ws_a')).toEqual({ needsYou: 0, working: 0, done: 1 })
+      })
+
+      it('keeps the current orchestrator session', () => {
+        const state = makeState([withOrchestrator(PANE_A)])
+
+        expect(selectWorkstreamMemberSessions(state, 'ws_a').map((s) => s.paneKey)).toEqual([
+          PANE_A,
+          PANE_B
+        ])
+      })
+    })
+  })
+
+  describe('home project groups', () => {
+    it('collects the groups that hold active home folders', () => {
+      const withGroup = makeWorkstream('ws_a')
+      withGroup.home.projectGroupId = 'group-1'
+      const state = makeState([withGroup, makeWorkstream('ws_b')])
+
+      expect([...selectWorkstreamHomeGroupIds(state)]).toEqual(['group-1'])
+    })
+
+    it('hides a group by id, or the Workstreams group the service creates', () => {
+      const ids = new Set(['group-1'])
+
+      expect(
+        isWorkstreamHomeProjectGroup({ id: 'group-1', name: 'x', parentPath: null }, ids)
+      ).toBe(true)
+      expect(
+        isWorkstreamHomeProjectGroup(
+          { id: 'g2', name: 'Workstreams', parentPath: '/Users/me/quirky/workstreams' },
+          new Set()
+        )
+      ).toBe(true)
+      expect(
+        isWorkstreamHomeProjectGroup(
+          { id: 'g3', name: 'Workstreams', parentPath: '/Users/me/code' },
+          new Set()
+        )
+      ).toBe(false)
+      expect(
+        isWorkstreamHomeProjectGroup(
+          { id: 'g4', name: 'Billing', parentPath: '/Users/me/workstreams' },
+          new Set()
+        )
+      ).toBe(false)
     })
   })
 })
