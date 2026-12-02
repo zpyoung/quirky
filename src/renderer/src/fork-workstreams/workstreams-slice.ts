@@ -3,7 +3,7 @@ import { WORKSTREAMS_RUNTIME_CAPABILITY } from '../../../shared/fork-workstreams
 import type { Workstream } from '../../../shared/fork-workstreams/workstream-types'
 import type { IssueStatus } from '../../../shared/issues/issue-types'
 import type { AppState } from '../store/types'
-import { closeSupersededOrchestratorTabs } from './workstream-orchestrator-tabs'
+import { sweepSupersededOrchestratorTabs } from './workstream-orchestrator-tabs'
 import {
   getWorkstreamsBridge,
   readRuntimeWorkstream,
@@ -32,6 +32,8 @@ export type WorkstreamsSlice = {
   /** Refetches one workstream from its owning host; archived ones leave the store. */
   applyWorkstream: (id: string) => Promise<void>
   removeWorkstreamFromStore: (id: string) => void
+  /** Closes chat tabs of replaced orchestrator sessions in each workstream's home workspace. */
+  sweepOrchestratorTabs: () => void
 }
 
 type WorkstreamsSet = Parameters<StateCreator<AppState, [], [], WorkstreamsSlice>>[0]
@@ -83,6 +85,38 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
   // owning paired host per workstream id; ids absent here belong to this host
   const ownerEnvironmentById = new Map<string, string>()
   const pendingHydrations = new Set<Set<string>>()
+  // survives archive so a reopened workstream still knows which session tabs are stale
+  const priorOrchestratorSessionIds = new Map<string, Set<string>>()
+
+  function rememberReplacedSessions(
+    before: Record<string, Workstream>,
+    after: Record<string, Workstream>
+  ): void {
+    for (const [id, workstream] of Object.entries(before)) {
+      const sessionId = workstream.orchestrator.agentSessionId
+      if (sessionId && sessionId !== after[id]?.orchestrator.agentSessionId) {
+        const prior = priorOrchestratorSessionIds.get(id) ?? new Set<string>()
+        prior.add(sessionId)
+        priorOrchestratorSessionIds.set(id, prior)
+      }
+    }
+    for (const [id, workstream] of Object.entries(after)) {
+      const sessionId = workstream.orchestrator.agentSessionId
+      if (sessionId) {
+        priorOrchestratorSessionIds.get(id)?.delete(sessionId)
+      }
+    }
+  }
+
+  function sweepOrchestratorTabs(): void {
+    const state = get()
+    for (const workstream of Object.values(state.workstreamsById)) {
+      const prior = priorOrchestratorSessionIds.get(workstream.id)
+      if (prior && prior.size > 0) {
+        sweepSupersededOrchestratorTabs(state, workstream, prior)
+      }
+    }
+  }
 
   function markPushed(id: string): void {
     for (const pushed of pendingHydrations) {
@@ -97,6 +131,7 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
     pushedDuringHydration: ReadonlySet<string>
   ): void {
     const ownedBy = (id: string): string | null => ownerEnvironmentById.get(id) ?? null
+    const before = get().workstreamsById
     set((state) => {
       const workstreamsById: Record<string, Workstream> = {}
       const liveWorkerCountById: Record<string, number> = {}
@@ -127,6 +162,7 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
       }
       return { workstreamsById, liveWorkerCountById }
     })
+    rememberReplacedSessions(before, get().workstreamsById)
   }
 
   async function readLocal(): Promise<WorkstreamWithLiveWorkers[] | null> {
@@ -160,6 +196,7 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
         }
         // local entries show immediately; paired hosts fill in as each one answers
         set({ workstreamsHydrated: true })
+        sweepOrchestratorTabs()
         const environmentIds = selectWorkstreamHostEnvironmentIds(get())
         await Promise.all(
           environmentIds.map(async (environmentId) => {
@@ -180,6 +217,7 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
             get().removeWorkstreamFromStore(id)
           }
         }
+        sweepOrchestratorTabs()
       } finally {
         pendingHydrations.delete(pushedDuringHydration)
       }
@@ -194,10 +232,11 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
           return
         }
         markPushed(id)
-        const previous = get().workstreamsById[id]
+        const before = get().workstreamsById
         putWorkstream(set, fetched)
-        if (previous && fetched.workstream.archivedAt === null) {
-          closeSupersededOrchestratorTabs(get(), previous, fetched.workstream)
+        rememberReplacedSessions(before, get().workstreamsById)
+        if (fetched.workstream.archivedAt === null) {
+          sweepOrchestratorTabs()
         }
         if (fetched.workstream.archivedAt !== null) {
           ownerEnvironmentById.delete(id)
@@ -209,10 +248,13 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
     removeWorkstreamFromStore: (id) => {
       markPushed(id)
       ownerEnvironmentById.delete(id)
+      const before = get().workstreamsById
       set((state) => ({
         workstreamsById: withoutKey(state.workstreamsById, id),
         liveWorkerCountById: withoutKey(state.liveWorkerCountById, id)
       }))
-    }
+      rememberReplacedSessions(before, get().workstreamsById)
+    },
+    sweepOrchestratorTabs
   }
 }

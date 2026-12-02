@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Workstream } from '../../../shared/fork-workstreams/workstream-types'
 import type { Tab } from '../../../shared/tab-types'
 import {
-  closeSupersededOrchestratorTabs,
+  sweepSupersededOrchestratorTabs,
   type OrchestratorTabsState
 } from './workstream-orchestrator-tabs'
 
@@ -56,75 +56,92 @@ function chatTab(entityId: string, overrides: Partial<Tab> = {}): Tab {
 
 function makeState(
   tabs: Tab[],
-  {
-    activeWorktreeId = HOME,
-    activeTabId = null
-  }: { activeWorktreeId?: string; activeTabId?: string | null } = {}
-): OrchestratorTabsState & { closeUnifiedTab: ReturnType<typeof vi.fn> } {
+  { activeTabId = null }: { activeTabId?: string | null } = {}
+): OrchestratorTabsState & {
+  closeUnifiedTab: ReturnType<typeof vi.fn>
+  activateTab: ReturnType<typeof vi.fn<OrchestratorTabsState['activateTab']>>
+} {
   return {
-    activeWorktreeId,
     unifiedTabsByWorktree: { [HOME]: tabs },
     groupsByWorktree: {
       [HOME]: [
         { id: 'group-1', worktreeId: HOME, activeTabId, tabOrder: tabs.map((tab) => tab.id) }
       ]
     },
-    closeUnifiedTab: vi.fn(() => null)
+    closeUnifiedTab: vi.fn(() => null),
+    activateTab: vi.fn<OrchestratorTabsState['activateTab']>()
   }
 }
 
-describe('closeSupersededOrchestratorTabs', () => {
-  it('closes the unfocused chat tab bound to the replaced session', () => {
+const CLOSE_OPTS = { preserveWorktreeSelection: true }
+
+describe('sweepSupersededOrchestratorTabs', () => {
+  it('closes the unfocused chat tab of a replaced session', () => {
     const state = makeState([chatTab('old'), chatTab('new')], { activeTabId: 'agent-session:new' })
 
-    closeSupersededOrchestratorTabs(state, makeWorkstream('old'), makeWorkstream('new'))
+    sweepSupersededOrchestratorTabs(state, makeWorkstream('new'), new Set(['old']))
 
     expect(state.closeUnifiedTab).toHaveBeenCalledTimes(1)
-    expect(state.closeUnifiedTab).toHaveBeenCalledWith('agent-session:old', {
-      preserveWorktreeSelection: true
-    })
+    expect(state.closeUnifiedTab).toHaveBeenCalledWith('agent-session:old', CLOSE_OPTS)
+    expect(state.activateTab).not.toHaveBeenCalled()
   })
 
-  it('leaves the replaced session tab alone while the user is looking at it', () => {
+  it('moves focus to the new session tab before closing the focused replaced one', () => {
     const state = makeState([chatTab('old'), chatTab('new')], { activeTabId: 'agent-session:old' })
 
-    closeSupersededOrchestratorTabs(state, makeWorkstream('old'), makeWorkstream('new'))
+    sweepSupersededOrchestratorTabs(state, makeWorkstream('new'), new Set(['old']))
+
+    expect(state.activateTab).toHaveBeenCalledWith('agent-session:new', {
+      worktreeId: HOME,
+      recordFocus: false
+    })
+    expect(state.closeUnifiedTab).toHaveBeenCalledWith('agent-session:old', CLOSE_OPTS)
+    expect(state.activateTab.mock.invocationCallOrder[0]).toBeLessThan(
+      state.closeUnifiedTab.mock.invocationCallOrder[0]
+    )
+  })
+
+  it('leaves the replaced tab alone until a tab for the new session exists', () => {
+    const state = makeState([chatTab('old')], { activeTabId: 'agent-session:old' })
+
+    sweepSupersededOrchestratorTabs(state, makeWorkstream('new'), new Set(['old']))
 
     expect(state.closeUnifiedTab).not.toHaveBeenCalled()
+    expect(state.activateTab).not.toHaveBeenCalled()
   })
 
-  it('closes it when the home workspace is not the one on screen', () => {
-    const state = makeState([chatTab('old'), chatTab('new')], {
-      activeWorktreeId: 'repo::/other',
-      activeTabId: 'agent-session:old'
+  it('closes every earlier orchestrator tab, not just the previous one', () => {
+    const state = makeState([chatTab('s1'), chatTab('s2'), chatTab('s3')], {
+      activeTabId: 'agent-session:s2'
     })
 
-    closeSupersededOrchestratorTabs(state, makeWorkstream('old'), makeWorkstream('new'))
+    sweepSupersededOrchestratorTabs(state, makeWorkstream('s3'), new Set(['s1', 's2']))
 
-    expect(state.closeUnifiedTab).toHaveBeenCalledWith('agent-session:old', {
-      preserveWorktreeSelection: true
-    })
+    expect(state.closeUnifiedTab.mock.calls.map(([tabId]) => tabId)).toEqual([
+      'agent-session:s1',
+      'agent-session:s2'
+    ])
   })
 
-  it('never closes other tabs, including terminals that share the session id', () => {
+  it('never closes user chat tabs, other tabs, or terminals that share a prior session id', () => {
     const state = makeState([
       chatTab('current'),
-      chatTab('unrelated'),
+      chatTab('user-chat'),
       chatTab('old', { id: 'terminal-1', contentType: 'terminal', agentSessionAgent: undefined })
     ])
 
-    closeSupersededOrchestratorTabs(state, makeWorkstream('old'), makeWorkstream('current'))
+    sweepSupersededOrchestratorTabs(state, makeWorkstream('current'), new Set(['old']))
 
     expect(state.closeUnifiedTab).not.toHaveBeenCalled()
   })
 
   it.each([
-    ['the session did not change', 'same', 'same'],
-    ['there was no previous session', null, 'new']
-  ])('does nothing when %s', (_label, before, after) => {
-    const state = makeState([chatTab('same'), chatTab('new')])
+    ['there are no prior sessions', 'new', new Set<string>()],
+    ['the workstream has no current session', null, new Set(['old'])]
+  ])('does nothing when %s', (_label, current, prior) => {
+    const state = makeState([chatTab('old'), chatTab('new')])
 
-    closeSupersededOrchestratorTabs(state, makeWorkstream(before), makeWorkstream(after))
+    sweepSupersededOrchestratorTabs(state, makeWorkstream(current), prior)
 
     expect(state.closeUnifiedTab).not.toHaveBeenCalled()
   })

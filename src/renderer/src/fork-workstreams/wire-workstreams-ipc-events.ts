@@ -3,7 +3,10 @@ import { getWorkstreamsBridge } from './workstreams-bridge-access'
 import type { AppState } from '@/store/types'
 
 type WorkstreamsStoreState = Pick<WorkstreamsSlice, 'hydrateWorkstreams' | 'applyWorkstream'> &
-  Partial<Pick<AppState, 'runtimeEnvironments' | 'runtimeStatusByEnvironmentId'>>
+  Partial<Pick<WorkstreamsSlice, 'sweepOrchestratorTabs'>> &
+  Partial<
+    Pick<AppState, 'runtimeEnvironments' | 'runtimeStatusByEnvironmentId' | 'unifiedTabsByWorktree'>
+  >
 
 type WorkstreamsStore = {
   getState: () => WorkstreamsStoreState
@@ -23,7 +26,8 @@ function pairedHostSignature(state: WorkstreamsStoreState): string {
 /**
  * Seeds from `list`, refetches each workstream main reports as changed, and re-seeds when the set
  * of paired hosts that advertise workstreams changes (the catalog and host statuses load after
- * this wiring runs).
+ * this wiring runs). Tab changes re-run the stale orchestrator tab sweep, since the replacement
+ * chat tab can open after the restart is applied.
  */
 export function wireWorkstreamsIpcEvents(store: WorkstreamsStore): () => void {
   const initial = store.getState()
@@ -43,9 +47,14 @@ export function wireWorkstreamsIpcEvents(store: WorkstreamsStore): () => void {
     )
   }
   let hostSignature = pairedHostSignature(initial)
+  let seenTabs = initial.unifiedTabsByWorktree
   if (store.subscribe) {
     unsubscribes.push(
       store.subscribe((state) => {
+        if (state.unifiedTabsByWorktree !== seenTabs) {
+          seenTabs = state.unifiedTabsByWorktree
+          state.sweepOrchestratorTabs?.()
+        }
         const next = pairedHostSignature(state)
         if (next !== hostSignature) {
           hostSignature = next
