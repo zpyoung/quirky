@@ -299,6 +299,8 @@ function setAgentLineageState(options: {
     clearPendingRevealWorktreeId: vi.fn(),
     deleteStateByWorktreeId: {},
     detectedWorktreesByRepo: {},
+    runtimeEnvironments: [],
+    runtimeStatusByEnvironmentId: new Map(),
     fetchFolderWorkspacePathStatus: vi.fn(),
     fetchHostedReviewForBranch: vi.fn(),
     fetchIssue: vi.fn(),

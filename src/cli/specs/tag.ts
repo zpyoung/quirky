@@ -31,6 +31,7 @@ export const TAG_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['tag', 'delete'],
+    aliases: [['tag', 'rm']],
     summary: 'Delete a tag and remove it from every workspace',
     usage: 'quirky tag delete <name> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'name'],

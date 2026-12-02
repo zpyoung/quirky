@@ -274,6 +274,8 @@ function setLineageState(
       ? { [child.id]: { isDeleting: true, error: null, canForceDelete: false } }
       : {},
     detectedWorktreesByRepo: {},
+    runtimeEnvironments: [],
+    runtimeStatusByEnvironmentId: new Map(),
     fetchHostedReviewForBranch: mockStore.fetchHostedReviewForBranch,
     fetchIssue: mockStore.fetchIssue,
     fetchLinearIssue: mockStore.fetchLinearIssue,

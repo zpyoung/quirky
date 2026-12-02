@@ -672,7 +672,8 @@ describe('registerWorktreeHandlers', () => {
       'pnpm install',
       undefined,
       undefined,
-      'wait-for-setup'
+      'wait-for-setup',
+      null
     )
 
     expect(runtimeStub.createTerminal).toHaveBeenNthCalledWith(
