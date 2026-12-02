@@ -8,7 +8,7 @@ import {
 import { translate } from '@/i18n/i18n'
 import { normalizeTagName } from '../../../../../shared/worktree-tags/worktree-tag-types'
 import type { WorkspaceViewEditor } from '../workspace-views/use-workspace-view-editor'
-import { useMergedTagCatalog } from './tag-catalog-store'
+import { refreshTagCatalog, useMergedTagCatalog } from './tag-catalog-store'
 import { tagColorVar } from './tag-color-tokens'
 
 function tagFilterValueLabel(names: readonly string[]): string {
@@ -46,7 +46,13 @@ export function TagsFilterMenuItem({
   }
 
   return (
-    <DropdownMenuSub>
+    <DropdownMenuSub
+      onOpenChange={(open) => {
+        if (open) {
+          void refreshTagCatalog()
+        }
+      }}
+    >
       <DropdownMenuSubTrigger>
         <span className="flex flex-1 items-center justify-between gap-3">
           <span>{translate('auto.components.sidebar.TagsFilterMenuItem.tags', 'Tags')}</span>

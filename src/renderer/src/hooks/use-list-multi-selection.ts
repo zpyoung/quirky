@@ -8,6 +8,9 @@ import {
 } from '@/lib/list-multi-selection'
 import { useReusedArrayIdentity } from '@/components/sidebar/worktree-list/listing/use-reused-array-identity'
 
+/** Spread onto a bulk-action surface, portaled ones included, so pointing at it keeps the selection. */
+export const KEEP_LIST_SELECTION_ATTRIBUTE = { 'data-keep-list-selection': '' } as const
+
 export type ListMultiSelection<T> = {
   visibleKeys: string[]
   selectedKeys: Set<string>
@@ -80,6 +83,9 @@ export function useListMultiSelection<T>({
     const clearSelectionOutsideScope = (event: PointerEvent): void => {
       const target = event.target
       if (target instanceof Node && getScope()?.contains(target)) {
+        return
+      }
+      if (target instanceof Element && target.closest('[data-keep-list-selection]')) {
         return
       }
       setSelectedKeys(new Set())

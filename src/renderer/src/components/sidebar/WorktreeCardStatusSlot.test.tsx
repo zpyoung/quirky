@@ -368,6 +368,25 @@ describe('WorktreeCardStatusSlot', () => {
     expect(markup).not.toContain('bg-neutral-500/40')
   })
 
+  it('shows the sleeping ring in the default card style', () => {
+    mocks.status = 'done'
+    mocks.sleeping = true
+    const markup = renderToStaticMarkup(
+      <WorktreeCardStatusSlot
+        worktreeId="wt-1"
+        showStatus
+        showUnreadAction={false}
+        isUnread={false}
+        unreadTooltip="Mark as unread"
+        onPointerDown={vi.fn()}
+        onToggleUnread={vi.fn()}
+      />
+    )
+
+    expect(markup).toContain('Sleeping')
+    expect(markup).toContain('data-sleeping-ring')
+  })
+
   it('keeps sleeping ring distinct from the awake green dot when new card style is on', () => {
     mocks.status = 'done'
     mocks.sleeping = true

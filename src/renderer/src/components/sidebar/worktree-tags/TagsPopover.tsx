@@ -1,9 +1,10 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
+import { KEEP_LIST_SELECTION_ATTRIBUTE } from '@/hooks/use-list-multi-selection'
 import { translate } from '@/i18n/i18n'
 import {
   TAG_NAME_MAX,
@@ -16,6 +17,7 @@ import {
   assignTagsToWorktrees,
   createTag,
   deleteTag,
+  refreshTagCatalog,
   recolorTag,
   renameTag,
   useMergedTagCatalog,
@@ -80,6 +82,7 @@ export function TagsPopover({
         sideOffset={8}
         collisionPadding={8}
         className="w-64"
+        {...KEEP_LIST_SELECTION_ATTRIBUTE}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           if (event.currentTarget instanceof HTMLElement) {
@@ -104,6 +107,9 @@ function TagsPopoverBody({ worktrees }: { worktrees: readonly Worktree[] }): Rea
   const [renaming, setRenaming] = useState<{ key: string; value: string } | null>(null)
   const [pendingDelete, setPendingDelete] = useState<string | null>(null)
   const busyRef = useRef(false)
+  useEffect(() => {
+    void refreshTagCatalog()
+  }, [])
   const trimmed = query.trim()
   const needle = normalizeTagName(query)
   const visible = catalog.filter((tag) => tag.key.includes(needle))

@@ -44,7 +44,12 @@ vi.mock('@/runtime/runtime-rpc-client', () => ({
   }
 }))
 
-import { isTagCatalogComplete, refreshTagCatalog, useTagCatalogStore } from './tag-catalog-store'
+import {
+  isTagCatalogComplete,
+  refreshForUnlistedRowTags,
+  refreshTagCatalog,
+  useTagCatalogStore
+} from './tag-catalog-store'
 
 beforeEach(() => {
   rpc.calls.length = 0
@@ -116,5 +121,21 @@ describe('replaying owed catalog ops', () => {
       { name: 'b', newName: 'c' },
       { name: 'c' }
     ])
+  })
+})
+
+describe('tags created outside this app', () => {
+  it('refreshes once when a row carries a tag the catalog does not list', async () => {
+    await refreshTagCatalog()
+    hostTags.remote = [...hostTags.remote, { name: 'clitag', color: null, createdAt: 2 }]
+
+    await refreshForUnlistedRowTags([{ tags: ['Clitag'] }])
+    expect(useTagCatalogStore.getState().tagsByHost.remote?.map((tag) => tag.name)).toContain(
+      'clitag'
+    )
+
+    expect(refreshForUnlistedRowTags([{ tags: ['Clitag'] }])).toBeNull()
+    expect(refreshForUnlistedRowTags([{ tags: ['Other'] }])).toBeInstanceOf(Promise)
+    expect(refreshForUnlistedRowTags([{ tags: ['Other'] }])).toBeNull()
   })
 })

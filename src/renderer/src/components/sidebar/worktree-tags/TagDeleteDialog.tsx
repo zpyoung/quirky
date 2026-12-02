@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { KEEP_LIST_SELECTION_ATTRIBUTE } from '@/hooks/use-list-multi-selection'
 import { translate } from '@/i18n/i18n'
 
 type TagDeleteDialogProps = {
@@ -25,7 +26,7 @@ export function TagDeleteDialog({
 }: TagDeleteDialogProps): React.JSX.Element {
   return (
     <Dialog open={name !== null} onOpenChange={(open) => (open ? undefined : onCancel())}>
-      <DialogContent className="max-w-sm">
+      <DialogContent className="max-w-sm" {...KEEP_LIST_SELECTION_ATTRIBUTE}>
         <DialogHeader>
           <DialogTitle>
             {translate('auto.components.sidebar.TagDeleteDialog.title', 'Delete “{{name}}”?', {

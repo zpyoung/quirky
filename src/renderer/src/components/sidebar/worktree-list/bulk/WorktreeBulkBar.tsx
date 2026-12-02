@@ -8,6 +8,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { KEEP_LIST_SELECTION_ATTRIBUTE } from '@/hooks/use-list-multi-selection'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
 import { useAppStore } from '@/store'
@@ -20,6 +22,21 @@ type WorktreeBulkBarProps = {
   worktrees: readonly Worktree[]
   onClear: () => void
   onMoveToStatus: (worktreeIds: readonly string[], status: WorkspaceStatus) => void
+}
+
+function BulkActionTooltip({
+  label,
+  children
+}: {
+  label: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side="top">{label}</TooltipContent>
+    </Tooltip>
+  )
 }
 
 /** Acts on two or more selected cards at once; one card keeps the card menu. */
@@ -36,37 +53,51 @@ export function WorktreeBulkBar({
     return null
   }
   const worktreeIds = worktrees.map((worktree) => worktree.id)
+  const tagLabel = translate('auto.components.sidebar.WorktreeBulkBar.tag', 'Tag')
+  const groupLabel = translate('auto.components.sidebar.WorktreeBulkBar.group', 'Group')
+  const statusLabel = translate('auto.components.sidebar.WorktreeBulkBar.status', 'Status')
+  const sleepLabel = translate('auto.components.sidebar.WorktreeBulkBar.sleep', 'Sleep')
+  const archiveLabel = translate('auto.components.sidebar.WorktreeBulkBar.archive', 'Archive')
 
   return (
     <div
       role="toolbar"
       data-bulk-bar=""
+      {...KEEP_LIST_SELECTION_ATTRIBUTE}
       aria-label={translate('auto.components.sidebar.WorktreeBulkBar.label', 'Bulk actions')}
-      className="flex shrink-0 flex-wrap items-center gap-1 border-t border-worktree-sidebar-border bg-worktree-sidebar px-2 py-1.5"
+      className="flex shrink-0 items-center gap-0.5 border-t border-worktree-sidebar-border bg-worktree-sidebar px-1.5 py-1.5"
     >
-      <span className="mr-auto text-[12px] font-medium tabular-nums">
+      <span className="mr-auto min-w-0 truncate text-[12px] font-medium tabular-nums">
         {translate('auto.components.sidebar.WorktreeBulkBar.selected', '{{count}} selected', {
           count: worktrees.length
         })}
       </span>
-      <Button
-        ref={tagButtonRef}
-        type="button"
-        variant="ghost"
-        size="xs"
-        onClick={() => setTagsAnchor(tagButtonRef.current?.getBoundingClientRect() ?? null)}
-      >
-        <Tag className="size-3" aria-hidden />
-        {translate('auto.components.sidebar.WorktreeBulkBar.tag', 'Tag')}
-      </Button>
+      <BulkActionTooltip label={tagLabel}>
+        <Button
+          ref={tagButtonRef}
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label={tagLabel}
+          onClick={() => setTagsAnchor(tagButtonRef.current?.getBoundingClientRect() ?? null)}
+        >
+          <Tag className="size-3" aria-hidden />
+        </Button>
+      </BulkActionTooltip>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button type="button" variant="ghost" size="xs">
-            <FolderInput className="size-3" aria-hidden />
-            {translate('auto.components.sidebar.WorktreeBulkBar.group', 'Group')}
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" side="top" className="w-48">
+        <BulkActionTooltip label={groupLabel}>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="ghost" size="icon-xs" aria-label={groupLabel}>
+              <FolderInput className="size-3" aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+        </BulkActionTooltip>
+        <DropdownMenuContent
+          align="end"
+          side="top"
+          className="w-48"
+          {...KEEP_LIST_SELECTION_ATTRIBUTE}
+        >
           {projectGroups.map((group) => (
             <DropdownMenuItem
               key={group.id}
@@ -85,13 +116,19 @@ export function WorktreeBulkBar({
         </DropdownMenuContent>
       </DropdownMenu>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button type="button" variant="ghost" size="xs">
-            <Kanban className="size-3" aria-hidden />
-            {translate('auto.components.sidebar.WorktreeBulkBar.status', 'Status')}
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" side="top" className="w-44">
+        <BulkActionTooltip label={statusLabel}>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="ghost" size="icon-xs" aria-label={statusLabel}>
+              <Kanban className="size-3" aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+        </BulkActionTooltip>
+        <DropdownMenuContent
+          align="end"
+          side="top"
+          className="w-44"
+          {...KEEP_LIST_SELECTION_ATTRIBUTE}
+        >
           {workspaceStatuses.map((status) => {
             const meta = getWorkspaceStatusVisualMeta(status)
             return (
@@ -106,19 +143,28 @@ export function WorktreeBulkBar({
           })}
         </DropdownMenuContent>
       </DropdownMenu>
-      <Button type="button" variant="ghost" size="xs" onClick={() => sleepWorktrees(worktrees)}>
-        <Moon className="size-3" aria-hidden />
-        {translate('auto.components.sidebar.WorktreeBulkBar.sleep', 'Sleep')}
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="xs"
-        onClick={() => void archiveWorktrees(worktrees)}
-      >
-        <Archive className="size-3" aria-hidden />
-        {translate('auto.components.sidebar.WorktreeBulkBar.archive', 'Archive')}
-      </Button>
+      <BulkActionTooltip label={sleepLabel}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label={sleepLabel}
+          onClick={() => sleepWorktrees(worktrees)}
+        >
+          <Moon className="size-3" aria-hidden />
+        </Button>
+      </BulkActionTooltip>
+      <BulkActionTooltip label={archiveLabel}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label={archiveLabel}
+          onClick={() => void archiveWorktrees(worktrees)}
+        >
+          <Archive className="size-3" aria-hidden />
+        </Button>
+      </BulkActionTooltip>
       <Button
         type="button"
         variant="ghost"

@@ -4,6 +4,7 @@ import { useAppStore } from '@/store'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import type { AppState } from '@/store/types'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import { folderWorkspaceToWorktree } from '../../../../../shared/folder-workspace-worktree'
 import { parseExecutionHostId } from '../../../../../shared/execution-host'
 import { WORKTREE_TAGS_RUNTIME_CAPABILITY } from '../../../../../shared/worktree-runtime-capabilities'
 import {
@@ -232,13 +233,57 @@ export function useTagCatalogLoaded(): boolean {
   )
 }
 
-/** Keeps the catalog current as paired servers connect, so a reconnecting host gets its owed ops. */
+let askedAboutUnknownKeys = new Set<string>()
+
+/**
+ * Refreshes the catalog when a worktree row carries a tag no host catalog lists yet, as happens
+ * when the CLI or another client tags a workspace. Each unknown name triggers one refresh, so a
+ * tag that stays unlisted cannot loop.
+ */
+export function refreshForUnlistedRowTags(
+  rows: readonly Pick<Worktree, 'tags'>[]
+): Promise<void> | null {
+  const listed = new Set(
+    Object.values(useTagCatalogStore.getState().tagsByHost).flatMap((tags) =>
+      tags.map((tag) => normalizeTagName(tag.name))
+    )
+  )
+  const unlisted = new Set<string>()
+  for (const row of rows) {
+    for (const name of row.tags ?? []) {
+      const key = normalizeTagName(name)
+      if (key && !listed.has(key)) {
+        unlisted.add(key)
+      }
+    }
+  }
+  const unasked = [...unlisted].some((key) => !askedAboutUnknownKeys.has(key))
+  askedAboutUnknownKeys = unlisted
+  return unasked ? refreshTagCatalog() : null
+}
+
+/**
+ * Keeps the catalog current as paired servers connect, so a reconnecting host gets its owed ops,
+ * and as rows arrive carrying tags another client created.
+ */
 export function useTagCatalogSync(): void {
   const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
   const runtimeStatusByEnvironmentId = useAppStore((state) => state.runtimeStatusByEnvironmentId)
+  const worktreesByRepo = useAppStore((state) => state.worktreesByRepo)
+  const folderWorkspaces = useAppStore((state) => state.folderWorkspaces)
+  const tagsByHost = useTagCatalogStore((state) => state.tagsByHost)
   useEffect(() => {
     void refreshTagCatalog()
   }, [runtimeEnvironments, runtimeStatusByEnvironmentId])
+  useEffect(() => {
+    if (Object.keys(tagsByHost).length === 0) {
+      return
+    }
+    void refreshForUnlistedRowTags([
+      ...Object.values(worktreesByRepo).flat(),
+      ...(folderWorkspaces ?? []).map(folderWorkspaceToWorktree)
+    ])
+  }, [worktreesByRepo, folderWorkspaces, tagsByHost])
 }
 
 /** Why a tag write failed; callers pick the user-facing wording, and `message` carries the host's own. */
