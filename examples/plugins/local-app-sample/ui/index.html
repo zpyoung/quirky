@@ -1,0 +1,99 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body {
+        margin: 0;
+        padding: 16px;
+        font-family: system-ui, sans-serif;
+        font-size: 13px;
+        color: var(--foreground, #ddd);
+        background: var(--background, transparent);
+      }
+      h1 {
+        font-size: 14px;
+        margin: 0 0 8px;
+      }
+      pre {
+        padding: 8px;
+        border: 1px solid var(--border, #555);
+        border-radius: 6px;
+        white-space: pre-wrap;
+      }
+      button {
+        padding: 6px 10px;
+        border: 1px solid var(--border, #555);
+        border-radius: 6px;
+        background: var(--secondary, #2a2a2a);
+        color: var(--foreground, #ddd);
+        cursor: pointer;
+        font: inherit;
+      }
+      a {
+        color: inherit;
+      }
+      .muted {
+        color: var(--muted-foreground, #999);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Local App Sample</h1>
+    <p>Service state: <strong id="state">unknown</strong></p>
+    <pre id="status">loading...</pre>
+    <p>Last tick: <span id="tick" class="muted">none yet</span></p>
+    <p>
+      <button id="ping">Ping worker</button>
+      <span id="pong" class="muted"></span>
+    </p>
+    <p><a href="https://github.com/">Open github.com</a></p>
+    <script>
+      'use strict'
+      var stateEl = document.getElementById('state')
+      var statusEl = document.getElementById('status')
+      var tickEl = document.getElementById('tick')
+      var pongEl = document.getElementById('pong')
+
+      function resync() {
+        window.quirky.service.fetch('sample-server', '/api/status').then(
+          function (res) {
+            statusEl.textContent =
+              res.status === 200
+                ? JSON.stringify(JSON.parse(res.body), null, 2)
+                : 'HTTP ' + res.status
+          },
+          function (err) {
+            statusEl.textContent = 'fetch failed: ' + (err && err.message ? err.message : err)
+          }
+        )
+      }
+
+      window.quirky.on('service-status', function (push) {
+        stateEl.textContent = push.state
+        if (push.state === 'running') resync()
+      })
+
+      window.quirky.on('service-event', function (push) {
+        if (push.event === 'tick') tickEl.textContent = 'id ' + push.id + ' at ' + push.data
+      })
+
+      window.quirky.on('publish', function (push) {
+        if (push.topic === 'ping') pongEl.textContent = 'ping received ' + JSON.stringify(push.data)
+      })
+
+      document.getElementById('ping').addEventListener('click', function () {
+        window.quirky.commands.invoke('localAppSample.ping').then(
+          function (result) {
+            pongEl.textContent = 'worker replied ' + JSON.stringify(result)
+          },
+          function (err) {
+            pongEl.textContent = 'ping failed: ' + (err && err.message ? err.message : err)
+          }
+        )
+      })
+
+      resync()
+    </script>
+  </body>
+</html>
