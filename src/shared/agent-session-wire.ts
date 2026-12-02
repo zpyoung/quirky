@@ -469,6 +469,9 @@ export type AgentSessionSlashCommand = {
   clash?: { paths: string[] }
   /** The engine has no way to load this skill, so it runs only when the owner picks it. */
   pickToUse?: true
+  /** Why the engine has no way to load it: it never takes extra skills, or this install's version
+   *  is too old to. Absent from an older host, which clients read as `engine`. */
+  pickToUseReason?: 'engine' | 'cli-version'
   /** The inventory moved on since the engine's last start: the skill arrives or leaves at the next one. */
   pending?: 'added' | 'removed'
 }

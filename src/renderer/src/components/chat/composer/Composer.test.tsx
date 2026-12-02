@@ -517,6 +517,18 @@ describe('Composer skill menu', () => {
     expect(optionTexts()).toEqual(['/pdf Merge PDF files Personal pick to use'])
   })
 
+  it('says an engine too old to load shared skills needs updating', () => {
+    const { typeSlash } = menu(
+      [row('pdf', 'Merge PDF files', { pickToUse: true, pickToUseReason: 'cli-version' })],
+      { agentLabel: 'Grok' }
+    )
+    typeSlash()
+    expect(screen.getByRole('note')).toHaveTextContent(
+      "This Grok version can't load shared skills. Update it to use them without picking."
+    )
+    expect(optionTexts()).toEqual(['/pdf Merge PDF files Personal pick to use'])
+  })
+
   it('names the skills that change at the next start, listing only the ones still loaded', () => {
     const { typeSlash } = menu([
       row('pdf', 'Merge PDF files', { pending: 'removed' }),

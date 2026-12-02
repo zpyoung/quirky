@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
@@ -40,6 +40,9 @@ export function useSkillSharingSettings(
     paths: readonly string[]
   } | null>(null)
   const known = remote?.environmentId === environmentId ? remote.paths : null
+  // each write is applied to the host's latest confirmed list, so quick toggles compose
+  const confirmed = useRef(new Map<string, readonly string[]>())
+  const writes = useRef(new Map<string, Promise<void>>())
 
   useEffect(() => {
     if (environmentId === null) {
@@ -54,10 +57,9 @@ export function useSkillSharingSettings(
     ).then(
       (result) => {
         if (current) {
-          setRemote({
-            environmentId,
-            paths: result.settings.nativeChatUnsharedSkills ?? NO_PATHS
-          })
+          const paths = result.settings.nativeChatUnsharedSkills ?? NO_PATHS
+          confirmed.current.set(environmentId, paths)
+          setRemote({ environmentId, paths })
         }
       },
       (error: unknown) => console.error('Failed to load host skill sharing:', error)
@@ -82,24 +84,31 @@ export function useSkillSharingSettings(
       if (known === null) {
         return
       }
-      try {
-        const result = await callRuntimeRpc<{ settings: Partial<GlobalSettings> }>(
-          { kind: 'environment', environmentId },
-          'settings.update',
-          { nativeChatUnsharedSkills: [...withSharing(known, skillFilePath, shared)] },
-          { timeoutMs: 15_000 }
-        )
-        setRemote({ environmentId, paths: result.settings.nativeChatUnsharedSkills ?? NO_PATHS })
-      } catch (error) {
-        toast.error(
-          translate(
-            'auto.components.skills.useSkillSharingSettings.updateFailed',
-            'Could not update skill sharing on {{host}}.',
-            { host: hostLabel ?? '' }
-          ),
-          { description: error instanceof Error ? error.message : String(error) }
-        )
-      }
+      const write = (writes.current.get(environmentId) ?? Promise.resolve()).then(async () => {
+        const latest = confirmed.current.get(environmentId) ?? known
+        try {
+          const result = await callRuntimeRpc<{ settings: Partial<GlobalSettings> }>(
+            { kind: 'environment', environmentId },
+            'settings.update',
+            { nativeChatUnsharedSkills: [...withSharing(latest, skillFilePath, shared)] },
+            { timeoutMs: 15_000 }
+          )
+          const paths = result.settings.nativeChatUnsharedSkills ?? NO_PATHS
+          confirmed.current.set(environmentId, paths)
+          setRemote({ environmentId, paths })
+        } catch (error) {
+          toast.error(
+            translate(
+              'auto.components.skills.useSkillSharingSettings.updateFailed',
+              'Could not update skill sharing on {{host}}.',
+              { host: hostLabel ?? '' }
+            ),
+            { description: error instanceof Error ? error.message : String(error) }
+          )
+        }
+      })
+      writes.current.set(environmentId, write)
+      await write
     },
     [environmentId, hostLabel, known, runtimeTarget, updateLocalSettings]
   )

@@ -156,6 +156,7 @@ function viewSignature(view: SharedSkillEngineView): string {
   return JSON.stringify([
     view.engine,
     view.channel,
+    view.pickToUseReason,
     view.entries.map((entry) => [
       entry.skill.key,
       entry.skill.contentHash,
@@ -190,15 +191,17 @@ function inventoryKey(inputs: ViewInputs): string {
  * Keeps each chat's unified skill view current. `launchFor` is what the chat's engine was started
  * with; a chat that never started gets a view of its own, built from the same inventory, so its
  * at-rest menu lists shared skills too. For a running chat a fresh view is rebuilt in the
- * background (on a skill or setting change) and compared with the launch, which is what marks
- * skills pending. Reads never wait: a view still being built is simply absent, and the republish
- * that follows its arrival brings it to clients.
+ * background (on a skill or setting change, or when a read finds it older than the inventory's
+ * lifetime) and compared with the launch, which is what marks skills pending. Reads never wait: a
+ * view still being built is simply absent, and the republish that follows its arrival brings it
+ * to clients.
  */
 export class StructuredAgentSessionSharedSkills {
   readonly ledger = new SkillUseLedger()
   private readonly fresh = new Map<string, SharedSkillEngineView>()
   private readonly local = new Map<string, SharedSkillLaunch>()
   private readonly signatures = new Map<string, string>()
+  private readonly viewBuiltAt = new Map<string, number>()
   private readonly hostedElsewhere = new Set<string>()
   private readonly building = new Map<string, Promise<void>>()
   private readonly rebuildAgain = new Set<string>()
@@ -343,22 +346,34 @@ export class StructuredAgentSessionSharedSkills {
     this.fresh.delete(sessionId)
     this.local.delete(sessionId)
     this.signatures.delete(sessionId)
+    this.viewBuiltAt.delete(sessionId)
     this.hostedElsewhere.delete(sessionId)
     this.ledger.forget(sessionId)
   }
 
   private ensureView(sessionId: string): void {
     if (
-      this.fresh.has(sessionId) ||
-      this.local.has(sessionId) ||
-      this.signatures.has(sessionId) ||
       this.hostedElsewhere.has(sessionId) ||
       this.building.has(sessionId) ||
       !this.host.deps().store.getRecord(sessionId)
     ) {
       return
     }
+    const hasView =
+      this.fresh.has(sessionId) || this.local.has(sessionId) || this.signatures.has(sessionId)
+    if (hasView && !this.viewExpired(sessionId)) {
+      return
+    }
     this.rebuild(sessionId)
+  }
+
+  private viewExpired(sessionId: string): boolean {
+    const builtAt = this.viewBuiltAt.get(sessionId)
+    return builtAt === undefined || this.clock() - builtAt >= INVENTORY_TTL_MS
+  }
+
+  private clock(): number {
+    return this.host.now?.() ?? Date.now()
   }
 
   private rebuild(sessionId: string): void {
@@ -396,7 +411,7 @@ export class StructuredAgentSessionSharedSkills {
     const inventory = await this.inventoryFor(inputs)
     const launch = this.registry.get(sessionId)
     const channel = launch?.view.channel ?? staticSharedSkillChannel(engine)
-    const view = sharedSkillEngineView(
+    const built = sharedSkillEngineView(
       inventory,
       engine,
       channel,
@@ -404,6 +419,9 @@ export class StructuredAgentSessionSharedSkills {
       inputs.workspacePath,
       inputs.homeDir
     )
+    const reason = launch?.view.pickToUseReason
+    const view = channel === 'none' && reason ? { ...built, pickToUseReason: reason } : built
+    this.viewBuiltAt.set(sessionId, this.clock())
     const signature = viewSignature(view)
     if (this.signatures.get(sessionId) === signature && this.hasViewFor(sessionId, launch)) {
       return
@@ -417,7 +435,7 @@ export class StructuredAgentSessionSharedSkills {
       this.local.set(sessionId, {
         view,
         bundle: null,
-        snapshot: buildSharedSkillLaunchSnapshot(view, this.host.now?.() ?? Date.now()),
+        snapshot: buildSharedSkillLaunchSnapshot(view, this.clock()),
         deliveryRefused: false
       })
     }
@@ -455,7 +473,7 @@ export class StructuredAgentSessionSharedSkills {
 
   private inventoryFor(inputs: ViewInputs): Promise<SharedSkillInventory> {
     const key = inventoryKey(inputs)
-    const now = this.host.now?.() ?? Date.now()
+    const now = this.clock()
     const cached = this.inventories.get(key)
     if (cached && now - cached.builtAt < INVENTORY_TTL_MS) {
       return cached.inventory

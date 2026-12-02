@@ -1,6 +1,7 @@
 import {
   createClaudeStructuredLaunchResolver,
   sharedSkillLaunchFixture,
+  TEST_QUIRKY_BUNDLE_LINKS,
   TEST_SHARED_SKILL_BUNDLE
 } from '../runtime/structured-agent-launch-composition.test-support'
 import type { PrepareSharedSkills } from '../native-chat/shared-skills/shared-skill-launch'
@@ -207,8 +208,43 @@ describe('a Claude chat launch with inline visuals', () => {
         'claude',
         'none'
       ])
+      expect(prepareSharedSkills.mock.calls[1]?.[0].noChannelReason).toBe('cli-version')
       expect(resolved.options).not.toHaveProperty('plugins')
       expect(resolved.options.additionalDirectories).toEqual([VISUALS.folder])
+    })
+
+    it('loads the filtered Quirky plugin instead of the shipped one once a Quirky skill is switched off', async () => {
+      const resolved = await launch({
+        prepareVisuals: async () => VISUALS,
+        prepareSharedSkills: async ({ channel }) =>
+          sharedSkillLaunchFixture({
+            engine: 'claude',
+            channel,
+            delivered: true,
+            quirkyFiltered: 'built'
+          }),
+        supports: async (flag) => flag === CLAUDE_PLUGIN_DIR_FLAG
+      })
+      expect(resolved.options.plugins).toEqual([
+        { type: 'local', path: TEST_QUIRKY_BUNDLE_LINKS.pluginDir },
+        ...TEST_SHARED_SKILL_BUNDLE.claudePluginDirs.map((path) => ({ type: 'local', path }))
+      ])
+    })
+
+    it('loads no Quirky plugin when the filtered set could not be built', async () => {
+      const resolved = await launch({
+        prepareVisuals: async () => VISUALS,
+        prepareSharedSkills: async ({ channel }) =>
+          sharedSkillLaunchFixture({
+            engine: 'claude',
+            channel,
+            delivered: false,
+            quirkyFiltered: 'unbuilt'
+          }),
+        supports: async (flag) => flag === CLAUDE_PLUGIN_DIR_FLAG
+      })
+      expect(resolved.options).not.toHaveProperty('plugins')
+      expect(resolved.env?.[NATIVE_CHAT_SCRATCH_DIR_ENV]).toBe(VISUALS.folder)
     })
 
     it('never asks about the plugin flag when nothing is delivered', async () => {

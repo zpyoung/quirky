@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { realpath } from 'node:fs/promises'
+import { open, realpath } from 'node:fs/promises'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import { summarizeSkillMarkdown } from '../../../shared/skill-metadata'
 import type { SkillDiscoverySource } from '../../../shared/skills'
@@ -21,6 +21,7 @@ import { readEnabledCodexPlugins } from './codex-enabled-plugins'
 import { engineNativeRoots, isPathWithin } from './engine-native-roots'
 
 const MAX_SKILL_FILE_BYTES = 256 * 1024
+export const MAX_HASHED_SKILL_FILE_BYTES = 8 * 1024 * 1024
 const QUIRKY_SKILL_WALK_DEPTH = 4
 const SKILL_ENGINES: readonly NativeChatSkillEngine[] = [
   'claude',
@@ -111,24 +112,37 @@ function codexPluginIdOf(cacheRoot: string, skillFilePath: string): string | nul
   return segments.length > 2 ? `${segments[1]}@${segments[0]}` : null
 }
 
+async function readSkillFileHead(
+  path: string
+): Promise<{ head: Buffer; size: number; mtimeMs: number }> {
+  const handle = await open(path, 'r')
+  try {
+    const { size, mtimeMs } = await handle.stat()
+    const buffer = Buffer.alloc(Math.min(size, MAX_SKILL_FILE_BYTES))
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
+    return { head: buffer.subarray(0, bytesRead), size, mtimeMs }
+  } finally {
+    await handle.close()
+  }
+}
+
 /** The first `MAX_SKILL_FILE_BYTES` for reading the metadata, and a hash over every byte so only
- *  byte-identical files count as copies. */
+ *  byte-identical files count as copies. A file past `MAX_HASHED_SKILL_FILE_BYTES` is not read
+ *  whole: its hash is of its path, size and mtime, so it is unique and still changes when edited. */
 async function readSkillFile(path: string): Promise<{ head: Buffer; hash: string }> {
+  const { head, size, mtimeMs } = await readSkillFileHead(path)
+  if (size > MAX_HASHED_SKILL_FILE_BYTES) {
+    const hash = createHash('sha256').update(`${path}\0${size}\0${mtimeMs}`).digest('hex')
+    return { head, hash }
+  }
   const hash = createHash('sha256')
-  const kept: Buffer[] = []
-  let keptBytes = 0
   for await (const chunk of createReadStream(path)) {
     if (!Buffer.isBuffer(chunk)) {
       throw new Error('skill file stream yielded a non-binary chunk')
     }
     hash.update(chunk)
-    if (keptBytes < MAX_SKILL_FILE_BYTES) {
-      const slice = chunk.subarray(0, MAX_SKILL_FILE_BYTES - keptBytes)
-      kept.push(slice)
-      keptBytes += slice.length
-    }
   }
-  return { head: Buffer.concat(kept), hash: hash.digest('hex') }
+  return { head, hash: hash.digest('hex') }
 }
 
 function frontmatterNameOf(content: string): string | null {

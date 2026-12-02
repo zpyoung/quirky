@@ -25,6 +25,7 @@ import type {
 const BUNDLES_DIR_NAME = 'native-chat-skill-bundles'
 const SNAPSHOT_FILE_NAME = 'snapshot.json'
 const SHARED_PLUGIN_NAME = 'quirky-shared'
+const QUIRKY_PLUGIN_NAME = 'quirky-native-chat'
 const TEMP_INFIX = '.tmp-'
 const STALE_TEMP_MS = 10 * 60_000
 const PRIVATE_DIR_MODE = 0o700
@@ -157,6 +158,27 @@ async function populate(
   return pluginNames
 }
 
+function quirkyLayoutOf(root: string): NonNullable<SharedSkillBundle['quirky']> {
+  return { skillRoot: join(root, 'quirky-roots'), pluginDir: join(root, 'quirky-plugin') }
+}
+
+/** Only the folders of the Quirky skills still shared, so a skill the owner switched off is never
+ *  in front of the engine. Folder names are the skills' own, which is what names a Claude plugin
+ *  skill `quirky-native-chat:<folder>`. */
+async function populateQuirky(root: string, skills: readonly SharedSkill[]): Promise<void> {
+  const layout = quirkyLayoutOf(root)
+  await privateDirectory(layout.skillRoot)
+  await writePluginManifest(layout.pluginDir, QUIRKY_PLUGIN_NAME)
+  await privateDirectory(join(layout.pluginDir, 'skills'))
+  for (const skill of skills) {
+    const folder = basename(skill.directoryPath)
+    if (isSafeSegment(folder)) {
+      await linkSkillFolder(layout.skillRoot, folder, skill)
+      await linkSkillFolder(join(layout.pluginDir, 'skills'), folder, skill)
+    }
+  }
+}
+
 async function replaceBundle(target: string, built: string): Promise<void> {
   const aside = `${target}.old-${randomBytes(6).toString('hex')}`
   let movedAside = false
@@ -186,15 +208,18 @@ async function replaceBundle(target: string, built: string): Promise<void> {
  * and returns where each engine channel finds its part. Only skill folders are linked, and only
  * into Quirky's own state folder: engine-owned folders are never written. The folder is built
  * beside the old one and swapped in, so an engine never sees a half-built bundle. The launch
- * snapshot is saved in it even when nothing is delivered. Returns null when no non-Quirky entry
- * is delivered, and never rejects: a failure is logged and the engine starts without the bundle.
+ * snapshot is saved in it even when nothing is delivered. `quirkySkills` is set only when some
+ * Quirky skill is switched off: it names the ones still shared, which the bundle then carries as
+ * links of their own. Returns null when no non-Quirky entry is delivered and no `quirkySkills`
+ * were given, and never rejects: a failure is logged and the engine starts without the bundle.
  */
 export async function materializeSharedSkillBundle(input: {
   stateDirectory: string
   sessionId: string
   view: SharedSkillEngineView
+  quirkySkills?: readonly SharedSkill[] | null
 }): Promise<SharedSkillBundle | null> {
-  const { stateDirectory, sessionId, view } = input
+  const { stateDirectory, sessionId, view, quirkySkills } = input
   if (!isSafeSegment(sessionId)) {
     console.warn('[shared-skills] bundle skipped: session id is not a safe folder name')
     return null
@@ -212,19 +237,22 @@ export async function materializeSharedSkillBundle(input: {
     await privateDirectory(temporary)
     const delivered = view.entries.filter(isBundled)
     const pluginNames = await populate(temporary, delivered)
+    if (quirkySkills) {
+      await populateQuirky(temporary, quirkySkills)
+    }
     await writeFile(
       join(temporary, SNAPSHOT_FILE_NAME),
       JSON.stringify(buildSharedSkillLaunchSnapshot(view)),
       'utf8'
     )
     await replaceBundle(target, temporary)
-    if (delivered.length === 0) {
+    if (delivered.length === 0 && !quirkySkills) {
       return null
     }
-    const layout = layoutOf(target)
     return {
-      ...layout,
-      claudePluginDirs: pluginNames.map((name) => join(target, 'claude-plugins', name))
+      ...layoutOf(target),
+      claudePluginDirs: pluginNames.map((name) => join(target, 'claude-plugins', name)),
+      ...(quirkySkills ? { quirky: quirkyLayoutOf(target) } : {})
     }
   } catch (error) {
     await rm(temporary, { recursive: true, force: true }).catch(() => undefined)

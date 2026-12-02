@@ -69,7 +69,7 @@ After this change every native chat, on desktop and phone, lists the same skills
 2. **SC-2: Plugin skills travel with their plugin name**
    - **Given** the Claude plugin `quirk` is enabled and provides `brainstorming`; a pi chat on the same host
    - **When** the owner types `/` in the pi chat
-   - **Then** ✓ the menu lists `/quirk:brainstorming` tagged quirk; picking it sends pi `/skill:quirk:brainstorming`*
+   - **Then** ✓ the menu lists `/quirk:brainstorming` tagged quirk; picking it sends pi `/skill:brainstorming`*
 
 3. **SC-3: Disabled plugins drop out**
    - **Given** the Claude plugin `quirk` is disabled, and a Codex chat started while it was enabled

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SharedSkill, SharedSkillEngineHomes } from '../../../shared/native-chat-shared-skills'
 import { clearSkillRootScanCache } from '../../skills/discovery'
 import { sharedSkillEngineView } from './shared-skill-engine-view'
-import { buildSharedSkillInventory } from './shared-skill-inventory'
+import { buildSharedSkillInventory, MAX_HASHED_SKILL_FILE_BYTES } from './shared-skill-inventory'
 
 type Fixture = {
   root: string
@@ -342,6 +342,22 @@ describe('buildSharedSkillInventory duplicates', () => {
 
     expect(skills).toHaveLength(2)
     expect(new Set(skills.map((skill) => skill.contentHash)).size).toBe(2)
+  })
+
+  it('treats files past the hash budget as unique even when their bytes match', async () => {
+    const fx = await fixture()
+    const body = 'x'.repeat(MAX_HASHED_SKILL_FILE_BYTES + 1)
+    await writeSkill(join(fx.homes.claude, 'skills'), 'huge', 'huge', body)
+    await writeSkill(join(fx.home, '.agents', 'skills'), 'huge', 'huge', body)
+
+    const skills = await inventoryOf(fx)
+
+    expect(skills).toHaveLength(2)
+    expect(skills.map((skill) => skill.copies)).toEqual(
+      expect.arrayContaining([[skills[0].skillFilePath], [skills[1].skillFilePath]])
+    )
+    expect(new Set(skills.map((skill) => skill.contentHash)).size).toBe(2)
+    expect(skills[0].description).toBe('huge description')
   })
 
   it('records where each identical copy came from', async () => {

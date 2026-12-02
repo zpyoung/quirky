@@ -78,7 +78,8 @@ function pointerText(entries: readonly SharedSkillViewEntry[]): string {
  * skill; a skill the engine cannot load, or any slash form that would be preceded by text
  * (`mustPrependContext`), becomes a pointer: the leading token is dropped and a block naming the
  * SKILL.md path is added for the agent. A ref in no view entry is left as it is. `used` lists each
- * skill the send picked, once.
+ * skill the send picked, once. `runsAsSlashCommand` is set when the text now opens with a slash
+ * command the engine runs by itself, which nothing may be put ahead of.
  */
 export function translateSharedSkillSend(input: {
   engine: NativeChatSkillEngine
@@ -86,7 +87,7 @@ export function translateSharedSkillSend(input: {
   launch: SharedSkillLaunch | undefined
   engineCommands: readonly AgentSessionSlashCommand[] | null
   mustPrependContext: boolean
-}): { body: AgentJournalMessageItem; used: SharedSkillUse[] } {
+}): { body: AgentJournalMessageItem; used: SharedSkillUse[]; runsAsSlashCommand?: true } {
   const { engine, body, launch, engineCommands, mustPrependContext } = input
   if (!launch || !body.skills || body.skills.length === 0) {
     return { body, used: [] }
@@ -156,6 +157,7 @@ export function translateSharedSkillSend(input: {
   const { skills: _journaled, ...rest } = body
   return {
     body: { ...rest, blocks, ...(skills.length > 0 ? { skills } : {}) },
-    used
+    used,
+    ...(leading && leadingForm === 'slash' ? { runsAsSlashCommand: true as const } : {})
   }
 }

@@ -138,6 +138,11 @@ export function pickToUseNote(engineName: string): string {
   return `${engineName} can't load shared skills on its own. Picking one sends the agent a pointer to its SKILL.md; the agent won't choose shared skills by itself.`
 }
 
+/** The copy above the skills when this version of the engine is too old to load them. */
+export function pickToUseVersionNote(engineName: string): string {
+  return `This ${engineName} version can't load shared skills. Update it to use them without picking.`
+}
+
 /** The copy below the skills when the inventory moved on since this chat's engine started. */
 export function pendingSkillChangesNote(
   reported: readonly AgentSessionSlashCommand[]
@@ -173,9 +178,15 @@ export function mobileComposerMenuNotes(input: {
   if (skills.length === 0 || !input.agent) {
     return NO_NOTES
   }
+  const engineName = tuiAgentDisplayName(input.agent) ?? input.agent
+  const versionGated = input.structured?.reported?.some(
+    (entry) => entry.kind === 'skill' && entry.pickToUseReason === 'cli-version'
+  )
   return {
     pickToUse: skills.some((row) => row.pickToUse)
-      ? pickToUseNote(tuiAgentDisplayName(input.agent) ?? input.agent)
+      ? versionGated
+        ? pickToUseVersionNote(engineName)
+        : pickToUseNote(engineName)
       : null,
     pending: input.structured?.reported ? pendingSkillChangesNote(input.structured.reported) : null
   }

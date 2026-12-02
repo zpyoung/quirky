@@ -1,5 +1,8 @@
 import {
   createCodexStructuredLaunchResolver,
+  sharedSkillLaunchFixture,
+  TEST_QUIRKY_BUNDLE_LINKS,
+  TEST_SHARED_SKILL_BUNDLE,
   TEST_SPAWN_TOKEN
 } from '../runtime/structured-agent-launch-composition.test-support'
 import { mkdtempSync } from 'node:fs'
@@ -13,8 +16,10 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { codexProviderHandle } from '../../shared/agent-session-provider-handle-encoding'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
-  NATIVE_CHAT_SCRATCH_DIR_ENV
+  NATIVE_CHAT_SCRATCH_DIR_ENV,
+  type NativeChatVisualsLaunch
 } from '../native-chat/native-chat-visuals-delivery'
+import type { PrepareSharedSkills } from '../native-chat/shared-skills/shared-skill-launch'
 
 const { isWindowsProcessStartTimeAvailable } = vi.hoisted(() => ({
   isWindowsProcessStartTimeAvailable: vi.fn(() => true)
@@ -383,5 +388,56 @@ describe('codex structured launch resolution', () => {
         throw new Error('workspace-1 is gone')
       })({ identity: IDENTITY })
     ).rejects.toThrow('workspace-1 is gone')
+  })
+})
+
+describe('codex launch Quirky skills', () => {
+  const VISUALS: NativeChatVisualsLaunch = {
+    folder: '/state/chat-scratch/abc',
+    skill: { pluginDir: '/app/native-chat-visuals', skillsRoot: '/app/native-chat-visuals/skills' }
+  }
+
+  function resolveWith(quirkyFiltered: 'built' | 'unbuilt' | undefined) {
+    const prepareSharedSkills = vi.fn<PrepareSharedSkills>(async ({ channel }) =>
+      sharedSkillLaunchFixture({
+        engine: 'codex',
+        channel,
+        delivered: quirkyFiltered !== 'unbuilt',
+        ...(quirkyFiltered ? { quirkyFiltered } : {})
+      })
+    )
+    const resolve = createCodexStructuredLaunchResolver({
+      store: { getRecord: () => record(), pinLaunchDirectory: vi.fn() },
+      resolveWorkspacePath: async (id) => `/repos/${id}`,
+      resolveCommand: () => '/usr/local/bin/codex',
+      resolveLaunchArgs: () => [],
+      prepareVisuals: async () => VISUALS,
+      prepareSharedSkills
+    })
+    return resolve({ identity: IDENTITY })
+  }
+
+  it("hands Codex Quirky's shipped skills folder while every Quirky skill is shared", async () => {
+    const launch = await resolveWith(undefined)
+    expect(launch.visuals).toEqual(VISUALS)
+    expect(launch.sharedSkillRoot).toBe(TEST_SHARED_SKILL_BUNDLE.skillRoot)
+  })
+
+  it('hands Codex the filtered Quirky links, and keeps the scratch folder, once a Quirky skill is switched off', async () => {
+    const launch = await resolveWith('built')
+    expect(launch.visuals).toEqual({
+      folder: VISUALS.folder,
+      skill: {
+        pluginDir: TEST_QUIRKY_BUNDLE_LINKS.pluginDir,
+        skillsRoot: TEST_QUIRKY_BUNDLE_LINKS.skillRoot
+      }
+    })
+    expect(launch.env?.[NATIVE_CHAT_SCRATCH_DIR_ENV]).toBe(VISUALS.folder)
+  })
+
+  it('runs without visuals when the filtered set could not be built', async () => {
+    const launch = await resolveWith('unbuilt')
+    expect(launch).not.toHaveProperty('visuals')
+    expect(launch.env).not.toHaveProperty(NATIVE_CHAT_SCRATCH_DIR_ENV)
   })
 })

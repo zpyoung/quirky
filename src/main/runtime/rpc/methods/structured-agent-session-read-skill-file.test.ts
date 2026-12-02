@@ -1,10 +1,12 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { SharedSkill, SharedSkillLaunch } from '../../../../shared/native-chat-shared-skills'
+import { mapRuntimeError } from '../errors'
 import {
   readSharedSkillFile,
+  SkillFileNotFoundError,
   SKILL_FILE_READ_MAX_BYTES
 } from './structured-agent-session-read-skill-file'
 
@@ -15,7 +17,7 @@ let skillFile = ''
 let launch: SharedSkillLaunch
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'read-skill-file-'))
+  root = await realpath(await mkdtemp(join(tmpdir(), 'read-skill-file-')))
   const dir = join(root, 'skills', 'review')
   await mkdir(dir, { recursive: true })
   skillFile = join(dir, 'SKILL.md')
@@ -93,5 +95,42 @@ describe('readSharedSkillFile', () => {
     await expect(readSharedSkillFile(undefined, skillFile)).rejects.toThrow('not_found')
     await rm(skillFile)
     await expect(readSharedSkillFile(launch, skillFile)).rejects.toThrow('not_found')
+  })
+
+  it('reaches clients as a not_found code, not runtime_error', async () => {
+    const error = await readSharedSkillFile(undefined, skillFile).catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(SkillFileNotFoundError)
+    expect(mapRuntimeError('r', { runtimeId: 'rt' }, error)).toMatchObject({
+      ok: false,
+      error: { code: 'not_found' }
+    })
+  })
+
+  it('refuses a listed file swapped for a link to something the view does not list', async () => {
+    const secret = join(root, 'secret.md')
+    await writeFile(secret, 'secret', 'utf8')
+    await rm(skillFile)
+    await symlink(secret, skillFile)
+    await expect(readSharedSkillFile(launch, skillFile)).rejects.toThrow('not_found')
+  })
+
+  it('refuses a listed folder swapped for a link to another folder', async () => {
+    const elsewhere = join(root, 'elsewhere')
+    await mkdir(elsewhere, { recursive: true })
+    await writeFile(join(elsewhere, 'SKILL.md'), 'elsewhere', 'utf8')
+    await rm(join(root, 'skills', 'review'), { recursive: true })
+    await symlink(elsewhere, join(root, 'skills', 'review'), 'dir')
+    await expect(readSharedSkillFile(launch, skillFile)).rejects.toThrow('not_found')
+  })
+
+  it('refuses a bundle link retargeted at an unlisted folder', async () => {
+    const elsewhere = join(root, 'elsewhere')
+    await mkdir(elsewhere, { recursive: true })
+    await writeFile(join(elsewhere, 'SKILL.md'), 'elsewhere', 'utf8')
+    await mkdir(join(root, 'bundle', 'roots'), { recursive: true })
+    await symlink(elsewhere, join(root, 'bundle', 'roots', 'review'), 'dir')
+    await expect(
+      readSharedSkillFile(launch, join(root, 'bundle', 'roots', 'review', 'SKILL.md'))
+    ).rejects.toThrow('not_found')
   })
 })

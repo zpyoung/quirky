@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import type { AgentSessionSlashCommand } from '../../../shared/agent-session-wire'
 import type {
   SharedSkillEngineView,
@@ -36,7 +36,20 @@ export function sharedSkillBundleLinkPaths(
   entry: SharedSkillViewEntry
 ): string[] {
   const { bundle } = launch
-  if (!bundle || !entry.linkName) {
+  if (!bundle) {
+    return []
+  }
+  if (entry.skill.source.kind === 'quirky') {
+    if (!bundle.quirky) {
+      return []
+    }
+    const folder = basename(entry.skill.directoryPath)
+    return [
+      join(bundle.quirky.skillRoot, folder, 'SKILL.md'),
+      join(bundle.quirky.pluginDir, 'skills', folder, 'SKILL.md')
+    ]
+  }
+  if (!entry.linkName) {
     return []
   }
   return [
@@ -79,7 +92,7 @@ function entryIndexFor(view: SharedSkillEngineView): EntryIndex {
 }
 
 function unifiedRow(
-  view: SharedSkillEngineView,
+  view: Pick<SharedSkillEngineView, 'engine' | 'pickToUseReason'>,
   entry: SharedSkillViewEntry,
   engineRow: AgentSessionSlashCommand | undefined,
   pending: 'added' | 'removed' | undefined
@@ -94,7 +107,9 @@ function unifiedRow(
     path: sharedSkillRowPath(view, entry),
     source: skill.source,
     ...(entry.clash ? { clash: entry.clash } : {}),
-    ...(entry.state === 'pickToUse' ? { pickToUse: true as const } : {}),
+    ...(entry.state === 'pickToUse'
+      ? { pickToUse: true as const, pickToUseReason: view.pickToUseReason ?? ('engine' as const) }
+      : {}),
     ...(pending ? { pending } : {})
   }
 }

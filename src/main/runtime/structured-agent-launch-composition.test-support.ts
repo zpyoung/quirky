@@ -51,12 +51,20 @@ export const TEST_SHARED_SKILL_BUNDLE: SharedSkillBundle = {
   pluginDir: '/state/native-chat-skill-bundles/chat/plugin'
 }
 
+export const TEST_QUIRKY_BUNDLE_LINKS = {
+  skillRoot: '/state/native-chat-skill-bundles/chat/quirky-roots',
+  pluginDir: '/state/native-chat-skill-bundles/chat/quirky-plugin'
+}
+
 /** A prepared shared-skill launch for `engine` on `channel`: one skill delivered through
- *  `TEST_SHARED_SKILL_BUNDLE`, or none, and no bundle, with `delivered: false`. */
+ *  `TEST_SHARED_SKILL_BUNDLE`, or none, and no bundle, with `delivered: false`. `quirkyFiltered`
+ *  marks a launch where some Quirky skill is switched off: `built` carries the links to the ones
+ *  still shared in the bundle, `unbuilt` has no bundle to carry them. */
 export function sharedSkillLaunchFixture(input: {
   engine: NativeChatSkillEngine
   channel: SharedSkillChannel
   delivered?: boolean
+  quirkyFiltered?: 'built' | 'unbuilt'
 }): SharedSkillLaunch {
   const delivered = input.delivered ?? true
   const skill: SharedSkill = {
@@ -74,9 +82,17 @@ export function sharedSkillLaunchFixture(input: {
   const entries: SharedSkillViewEntry[] = delivered
     ? [{ skill, state: 'delivered', engineName: 'pdf', linkName: 'pdf' }]
     : []
+  const bundle =
+    delivered || input.quirkyFiltered === 'built'
+      ? {
+          ...TEST_SHARED_SKILL_BUNDLE,
+          ...(input.quirkyFiltered === 'built' ? { quirky: TEST_QUIRKY_BUNDLE_LINKS } : {})
+        }
+      : null
   return {
     view: { engine: input.engine, channel: input.channel, entries },
-    bundle: delivered ? TEST_SHARED_SKILL_BUNDLE : null,
+    bundle,
+    ...(input.quirkyFiltered ? { quirkyFiltered: true } : {}),
     snapshot: {
       builtAt: 1,
       entries: entries.map((entry) => ({

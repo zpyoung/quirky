@@ -163,12 +163,14 @@ export async function beginSubmissionHandover(
           const delivered = carried
             ? withStoppedHistory(translated.body, carried.messages)
             : translated.body
-          handoff = await attachHarnessHandoff(
-            ctx,
-            agentJournalSubmissionKey(clientMessageId),
-            body,
-            delivered
-          ).catch(() => null)
+          handoff = translated.runsAsSlashCommand
+            ? null
+            : await attachHarnessHandoff(
+                ctx,
+                agentJournalSubmissionKey(clientMessageId),
+                translated.body,
+                delivered
+              ).catch(() => null)
           outcome = await dispatchSafely(
             ctx,
             clientMessageId,
@@ -203,7 +205,7 @@ function translateSkillsForDelivery(
   ctx: AgentSessionHandoverContext,
   body: AgentJournalMessageItem,
   carriesStoppedHistory: boolean
-): { body: AgentJournalMessageItem; used: SharedSkillUse[] } {
+): { body: AgentJournalMessageItem; used: SharedSkillUse[]; runsAsSlashCommand?: true } {
   const skills = ctx.sharedSkills
   const engine = skills?.engine(ctx.sessionId)
   if (!skills || !engine || !body.skills || body.skills.length === 0) {

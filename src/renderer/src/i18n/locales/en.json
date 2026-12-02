@@ -19256,6 +19256,7 @@
         "commandBrainstorm": "Start a brainstorm in this chat",
         "commandBrainstormHint": "<idea>",
         "skillPickToUseNote": "{{engine}} can't load shared skills on its own. Picking one sends the agent a pointer to its SKILL.md; the agent won't choose shared skills by itself.",
+        "skillPickToUseVersionNote": "This {{engine}} version can't load shared skills. Update it to use them without picking.",
         "skillClashNote": "Hover the copies marker to see both paths.",
         "skillPendingHead_one": "{{count}} skill change applies on this chat’s next start:",
         "skillPendingHead_other": "{{count}} skill changes apply on this chat’s next start:",

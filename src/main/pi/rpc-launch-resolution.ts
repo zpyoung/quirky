@@ -20,6 +20,7 @@ import {
   type StructuredAgentCommandSettings
 } from '../native-chat/structured-agent-command-resolution'
 import { withNativeChatVisualsEnv } from '../native-chat/native-chat-visuals-delivery'
+import { quirkySkillDelivery } from '../native-chat/shared-skills/shared-skill-quirky-delivery'
 import type { StructuredAgentLaunchPartResolver } from '../runtime/structured-agent-launch-composition'
 import { sessionIdFromFileName } from '../ai-vault/session-scanner-accumulator'
 import {
@@ -215,11 +216,14 @@ export function piRpcLaunchPart(
       })
     }
     const visuals = await basis.visuals()
-    const shared = await basis.sharedSkills(release.takesSkillFlag ? 'pi-skill' : 'none')
+    const shared = release.takesSkillFlag
+      ? await basis.sharedSkills('pi-skill')
+      : await basis.sharedSkills('none', undefined, 'cli-version')
+    const quirkySkills = visuals ? quirkySkillDelivery(visuals.skill, shared) : null
     const skillRoots = release.takesSkillFlag
       ? [
           ...(shared?.bundle ? [shared.bundle.skillRoot] : []),
-          ...(visuals ? [visuals.skill.skillsRoot] : [])
+          ...(quirkySkills ? [quirkySkills.skillsRoot] : [])
         ]
       : []
     return {

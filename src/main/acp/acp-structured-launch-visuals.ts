@@ -4,10 +4,8 @@
 
 import type { StructuredAgentSessionLogger } from '../native-chat/agent-session-wire/structured-agent-session-logger'
 import type { SharedSkillBundle } from '../../shared/native-chat-shared-skills'
-import type {
-  NativeChatVisualsLaunch,
-  PrepareNativeChatVisuals
-} from '../native-chat/native-chat-visuals-delivery'
+import type { PrepareNativeChatVisuals } from '../native-chat/native-chat-visuals-delivery'
+import type { NativeChatVisualsSkillLocation } from '../native-chat/native-chat-visuals-skill-location'
 import type { AcpLaunchSpec } from './acp-launch-specs'
 import type { AcpVisualsSkillLaunch } from './acp-visuals-skill'
 
@@ -36,14 +34,15 @@ function childEnvironmentView(
   return view
 }
 
-/** How this launch's agent loads the skills for the chat's prepared `visuals` and shared-skill
- *  `bundle`; null leaves the chat without either. Never throws. */
+/** How this launch's agent loads the skills for Quirky's own `quirkySkills` (as this chat is
+ *  delivered them) and the shared-skill `bundle`; null leaves the chat without either. Never
+ *  throws. */
 export async function loadAcpVisualsSkill(
   spec: AcpLaunchSpec,
   deps: AcpLaunchVisualsDeps,
   input: {
     sessionId: string
-    visuals: NativeChatVisualsLaunch | null
+    quirkySkills: NativeChatVisualsSkillLocation | null
     bundle: SharedSkillBundle | null
     version: string | null
     env: Readonly<Record<string, string>>
@@ -57,7 +56,7 @@ export async function loadAcpVisualsSkill(
   }
   try {
     const skill = await visualsSkill({
-      skill: input.visuals?.skill ?? null,
+      skill: input.quirkySkills,
       bundle: input.bundle,
       version: input.version,
       env: childEnvironmentView(input.env, input.inherited, input.envToDelete)
