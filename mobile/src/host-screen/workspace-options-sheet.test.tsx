@@ -260,7 +260,7 @@ describe('the phone Workspace options sheet', () => {
     press('docs')
     expect(settings.toggleRepoFilter).toHaveBeenCalledWith('r2')
     back()
-    press('Show properties, 8')
+    press('Show properties, 9')
     // Ports is the desktop's own; the phone leaves it out.
     expect(texts()).not.toContain('Ports')
     press('Automation')

@@ -218,10 +218,13 @@ describe('Card layout from the phone', () => {
     const { view, calls } = await chooseCompact(reply({ settings: {} }))
     expect(calls.map(({ method }) => method)).toEqual(['settings.update', 'ui.set'])
     expect(calls[1]?.params).toEqual({
-      worktreeCardProperties: ['status'],
+      worktreeCardProperties: ['status', 'tags'],
       _worktreeCardModeDefaulted: true
     })
-    expect(view).toMatchObject({ compactWorktreeCards: true, worktreeCardProperties: ['status'] })
+    expect(view).toMatchObject({
+      compactWorktreeCards: true,
+      worktreeCardProperties: ['status', 'tags']
+    })
   })
 
   it('leaves the preset and the phone alone when the host refuses the setting', async () => {
