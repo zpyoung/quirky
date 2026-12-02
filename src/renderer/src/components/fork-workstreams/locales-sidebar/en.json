@@ -1,1 +1,18 @@
-{}
+{
+  "components": {
+    "fork-workstreams": {
+      "sidebar": {
+        "title": "Workstreams",
+        "archive": "Archived workstreams",
+        "new": "New workstream",
+        "expand": "Expand workstream",
+        "collapse": "Collapse workstream",
+        "orchestrator": "orchestrator",
+        "orchestratorRestarting": "restarting",
+        "orchestratorStopped": "stopped",
+        "folderChip": "folder",
+        "unknownRepoChip": "unknown"
+      }
+    }
+  }
+}

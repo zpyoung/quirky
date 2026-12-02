@@ -1,1 +1,18 @@
-{}
+{
+  "components": {
+    "fork-workstreams": {
+      "sidebar": {
+        "title": "Flujos de trabajo",
+        "archive": "Flujos de trabajo archivados",
+        "new": "Nuevo flujo de trabajo",
+        "expand": "Expandir flujo de trabajo",
+        "collapse": "Contraer flujo de trabajo",
+        "orchestrator": "orquestador",
+        "orchestratorRestarting": "reiniciando",
+        "orchestratorStopped": "detenido",
+        "folderChip": "carpeta",
+        "unknownRepoChip": "desconocido"
+      }
+    }
+  }
+}
