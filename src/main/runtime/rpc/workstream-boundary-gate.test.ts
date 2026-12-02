@@ -1,0 +1,418 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AskEnvelope } from '../../../shared/fork-ask-question-tool/ask-answer-envelope'
+import type {
+  ApprovalCategory,
+  PublicMethodSpec
+} from '../../../shared/public-rpc/public-method-spec'
+import type * as PublicMethodsModule from '../../../shared/public-rpc/public-methods'
+import { isQuirkySessionId } from '../../../shared/quirky-session-address'
+import {
+  structuredAgentSessionPaneKey,
+  structuredAgentSessionTabId
+} from '../../../shared/structured-agent-session-projection'
+import { ApprovalGate, type ApprovalRegistry } from '../approvals/approval-gate'
+import type { OrchestrationSessionCaller } from '../orchestration/orchestration-caller-identity'
+import {
+  getWorkstreamWorkerHooks,
+  setWorkstreamWorkerHooks,
+  type WorkstreamWorkerHooks
+} from '../orchestration/workstream-worker-hooks'
+import type { QuirkyRuntimeService } from '../quirky-runtime'
+import type { RpcMethod, RpcRequest } from './core'
+import { gatePublicContract } from './public-contract-gate'
+import { OWNER_RPC_CALLER_SCOPE } from './rpc-caller-scope'
+
+vi.mock('../../../shared/public-rpc/public-methods', async (importOriginal) => {
+  const actual = await importOriginal<typeof PublicMethodsModule>()
+  const { z } = await import('zod')
+  const securitySpec: PublicMethodSpec = {
+    method: 'test.securityMutation',
+    cliPath: ['test', 'security-mutation'],
+    summary: 'change a security setting',
+    stability: 'stable',
+    effect: 'mutate',
+    params: null,
+    result: z.unknown(),
+    approvalCategory: 'security-settings',
+    errors: ['needs_confirmation']
+  }
+  return {
+    ...actual,
+    publicSpecForMethod: (name: string) =>
+      name === securitySpec.method ? securitySpec : actual.publicSpecForMethod(name)
+  }
+})
+
+const WORKSTREAM_ID = 'ws-1'
+const MEMBER_WORKTREE = 'wt-member'
+const OUTSIDE_WORKTREE = 'wt-outside'
+const PUBLIC_READ = 'agentSession.history'
+const PUBLIC_MUTATION = 'events.unsubscribe'
+
+const originalHooks = getWorkstreamWorkerHooks()
+
+function sessionId(value: string) {
+  if (!isQuirkySessionId(value)) {
+    throw new Error(`not a session id: ${value}`)
+  }
+  return value
+}
+
+const ORCHESTRATOR_SESSION = sessionId('orchestrator-session-1')
+
+function orchestratorCaller(
+  overrides: Partial<OrchestrationSessionCaller> = {}
+): OrchestrationSessionCaller {
+  return {
+    address: `quirky_session_id:${ORCHESTRATOR_SESSION}`,
+    terminalHandle: null,
+    paneKey: null,
+    quirkySessionId: ORCHESTRATOR_SESSION,
+    sessionId: ORCHESTRATOR_SESSION,
+    workspaceId: 'wt-home',
+    ...overrides
+  }
+}
+
+function installHooks(overrides: Partial<WorkstreamWorkerHooks> = {}): WorkstreamWorkerHooks {
+  const hooks: WorkstreamWorkerHooks = {
+    workstreamForRun: () => null,
+    workstreamForOrchestratorSession: (id) =>
+      id === ORCHESTRATOR_SESSION ? { workstreamId: WORKSTREAM_ID } : null,
+    allocateBranch: () => Promise.resolve('branch'),
+    registerOwnedMember: () => Promise.resolve(),
+    isMemberOrHome: (_workstreamId, target) => target.worktreeId === MEMBER_WORKTREE,
+    ...overrides
+  }
+  setWorkstreamWorkerHooks(hooks)
+  return hooks
+}
+
+function createWorld() {
+  const registered: { question: string; paneKey: string | null }[] = []
+  let settle: (envelope: AskEnvelope) => void = () => {}
+  const registry: ApprovalRegistry = {
+    register: async (spec, origin) => {
+      registered.push({ question: spec.questions[0].question, paneKey: origin.paneKey })
+      return { askId: 'ask_1' }
+    },
+    waitChunk: (askId, chunkMs, signal) =>
+      new Promise<AskEnvelope>((resolve) => {
+        const pending: AskEnvelope = { status: 'pending', askId, instruction: 'wait' }
+        const timer = setTimeout(() => resolve(pending), chunkMs)
+        signal.addEventListener('abort', () => resolve(pending), { once: true })
+        settle = (envelope) => {
+          clearTimeout(timer)
+          resolve(envelope)
+        }
+      }),
+    cancel: () => ({ committed: true })
+  }
+  // every category set to 'agent' proves the forced path ignores the policy
+  const approvalGate = new ApprovalGate({ readPolicy: () => ({}), registry: () => registry })
+  const policyForSpy = vi.spyOn(approvalGate, 'policyFor')
+  const requireSpy = vi.spyOn(approvalGate, 'require')
+  const activityTrail = { record: vi.fn() }
+  // SAFETY: the gate and rpcContextFromTransport read only these members of the runtime.
+  const runtime = {
+    approvalGate,
+    activityTrail,
+    getTerminalPaneKey: vi.fn((_handle: string): string | null => null)
+  } as unknown as QuirkyRuntimeService
+  return {
+    runtime,
+    registered,
+    policyForSpy,
+    requireSpy,
+    activityTrail,
+    answer: (value: boolean): void =>
+      settle({
+        status: 'answered',
+        askId: 'ask_1',
+        answers: { approve: { value, source: 'input' } },
+        skipped: [],
+        summary: ''
+      })
+  }
+}
+
+type World = ReturnType<typeof createWorld>
+
+function createMethod(name: string): RpcMethod {
+  return {
+    name,
+    permission: 'workspace',
+    params: null,
+    handler: vi.fn(async () => ({ done: true }))
+  }
+}
+
+function createRequest(method: string, extra: Partial<RpcRequest> = {}): RpcRequest {
+  return { id: 'req-1', authToken: 'token', method, ...extra }
+}
+
+function gate(
+  world: World,
+  method: string,
+  request: Partial<RpcRequest>,
+  orchestrationCaller: OrchestrationSessionCaller | undefined,
+  params: unknown = { worktreeId: OUTSIDE_WORKTREE }
+) {
+  return gatePublicContract({
+    runtime: world.runtime,
+    method: createMethod(method),
+    request: createRequest(method, request),
+    params,
+    callerScope: OWNER_RPC_CALLER_SCOPE,
+    options: undefined,
+    orchestrationCaller
+  })
+}
+
+async function flush(): Promise<void> {
+  await vi.advanceTimersByTimeAsync(0)
+}
+
+const CATEGORY_METHODS: readonly [ApprovalCategory, string, Partial<RpcRequest>][] = [
+  ['file-overwrite-delete', 'git.push', { publicContract: 1, confirm: true }],
+  ['workspace-delete', 'worktree.rm', { publicContract: 1, confirm: true }],
+  ['chat-discard-rewind', 'agentSession.rewind', { publicContract: 1, confirm: true }],
+  ['permission-answers', 'agentSession.respondToApproval', { publicContract: 1, confirm: true }],
+  ['security-settings', 'test.securityMutation', { publicContract: 1 }]
+]
+
+describe('workstream boundary gate', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    installHooks()
+  })
+
+  afterEach(() => {
+    setWorkstreamWorkerHooks(originalHooks)
+    vi.useRealTimers()
+  })
+
+  describe('an orchestrator changing a workspace outside its workstream', () => {
+    it.each(CATEGORY_METHODS)(
+      'forces approval for %s even when the policy says agent',
+      async (category, method, extra) => {
+        const world = createWorld()
+
+        const gated = gate(world, method, extra, orchestratorCaller())
+        await flush()
+        world.answer(true)
+
+        await expect(gated).resolves.toMatchObject({ name: method })
+        expect(world.requireSpy).toHaveBeenCalledTimes(1)
+        expect(world.requireSpy.mock.calls[0][0]).toBe(category)
+        expect(world.policyForSpy).not.toHaveBeenCalled()
+      }
+    )
+
+    it('proceeds only once approved and fails like a denied approval when declined', async () => {
+      const world = createWorld()
+
+      const gated = gate(
+        world,
+        'git.push',
+        { publicContract: 1, confirm: true },
+        orchestratorCaller()
+      )
+      const assertion = expect(gated).rejects.toMatchObject({
+        name: 'PublicRpcError',
+        code: 'needs_confirmation',
+        reason: 'declined'
+      })
+      await flush()
+      world.answer(false)
+
+      await assertion
+    })
+
+    it('uses file-overwrite-delete for a mutation with no category of its own', async () => {
+      const world = createWorld()
+
+      const gated = gate(world, PUBLIC_MUTATION, { publicContract: 1 }, orchestratorCaller())
+      await flush()
+      world.answer(true)
+      await gated
+
+      expect(world.requireSpy.mock.calls[0][0]).toBe('file-overwrite-delete')
+    })
+
+    it('names the workstream boundary in the reason passed to require', async () => {
+      const world = createWorld()
+
+      const gated = gate(
+        world,
+        'git.push',
+        { publicContract: 1, confirm: true },
+        orchestratorCaller()
+      )
+      await flush()
+      world.answer(true)
+      await gated
+
+      expect(world.requireSpy.mock.calls[0][4]).toMatchObject({
+        reason: expect.stringContaining(WORKSTREAM_ID),
+        worktreeId: OUTSIDE_WORKTREE
+      })
+      expect(world.registered[0].question).toContain('outside workstream ws-1')
+    })
+
+    it("renders the card in the orchestrator's own chat pane", async () => {
+      const world = createWorld()
+
+      const gated = gate(
+        world,
+        'git.push',
+        { publicContract: 1, confirm: true },
+        orchestratorCaller()
+      )
+      await flush()
+      world.answer(true)
+      await gated
+
+      expect(world.registered[0].paneKey).toBe(
+        structuredAgentSessionPaneKey(
+          structuredAgentSessionTabId(ORCHESTRATOR_SESSION),
+          ORCHESTRATOR_SESSION
+        )
+      )
+    })
+
+    it('still gates a legacy destructive call that did not opt into the public contract', async () => {
+      const world = createWorld()
+
+      const gated = gate(world, 'worktree.rm', {}, orchestratorCaller())
+      expect(gated).not.toBeNull()
+      await flush()
+      world.answer(true)
+
+      await expect(gated).resolves.toMatchObject({ name: 'worktree.rm' })
+      expect(world.requireSpy).toHaveBeenCalledTimes(1)
+      expect(world.requireSpy.mock.calls[0][0]).toBe('workspace-delete')
+    })
+
+    it('records an approved public mutation against the orchestrator', async () => {
+      const world = createWorld()
+
+      const gated = gate(world, PUBLIC_MUTATION, {}, orchestratorCaller())
+      await flush()
+      world.answer(true)
+      const method = await gated
+      await method?.handler({}, { runtime: world.runtime })
+
+      expect(world.activityTrail.record).toHaveBeenCalledWith(
+        expect.objectContaining({ method: PUBLIC_MUTATION, workspaceId: OUTSIDE_WORKTREE })
+      )
+    })
+  })
+
+  describe('calls the boundary leaves alone', () => {
+    it('does not force approval for a member workspace and applies the normal policy', async () => {
+      const world = createWorld()
+
+      const gated = gate(
+        world,
+        'git.push',
+        { publicContract: 1, confirm: true },
+        orchestratorCaller(),
+        { worktreeId: MEMBER_WORKTREE }
+      )
+
+      await expect(gated).resolves.toMatchObject({ name: 'git.push' })
+      expect(world.requireSpy).not.toHaveBeenCalled()
+      expect(world.policyForSpy).toHaveBeenCalledWith('file-overwrite-delete')
+    })
+
+    it('does not gate a read on a workspace outside the workstream', async () => {
+      const world = createWorld()
+
+      const opted = gate(world, PUBLIC_READ, { publicContract: 1 }, orchestratorCaller())
+      const legacy = gate(world, PUBLIC_READ, {}, orchestratorCaller())
+
+      await expect(opted).resolves.toMatchObject({ name: PUBLIC_READ })
+      expect(legacy).toBeNull()
+      expect(world.requireSpy).not.toHaveBeenCalled()
+    })
+
+    it('does not check a method that names no target workspace', async () => {
+      const world = createWorld()
+
+      const gated = gate(world, PUBLIC_MUTATION, { publicContract: 1 }, orchestratorCaller(), {})
+
+      await expect(gated).resolves.toMatchObject({ name: PUBLIC_MUTATION })
+      expect(world.requireSpy).not.toHaveBeenCalled()
+    })
+
+    it('asks nothing for the workstream home folder', async () => {
+      installHooks({ isMemberOrHome: (_id, target) => target.worktreeId === 'wt-home' })
+      const world = createWorld()
+
+      const gated = gate(
+        world,
+        'git.push',
+        { publicContract: 1, confirm: true },
+        orchestratorCaller(),
+        { worktreeId: 'wt-home' }
+      )
+
+      await expect(gated).resolves.toMatchObject({ name: 'git.push' })
+      expect(world.requireSpy).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('callers that are not verified orchestrators', () => {
+    it('does not treat a brain role hint without a verified session as an orchestrator', async () => {
+      const world = createWorld()
+
+      const legacy = gate(world, 'worktree.rm', { caller: { role: 'brain' } }, undefined)
+      const opted = gate(
+        world,
+        'git.push',
+        {
+          publicContract: 1,
+          confirm: true,
+          caller: { role: 'brain', agentSessionId: ORCHESTRATOR_SESSION }
+        },
+        undefined
+      )
+
+      expect(legacy).toBeNull()
+      await expect(opted).resolves.toMatchObject({ name: 'git.push' })
+      expect(world.requireSpy).not.toHaveBeenCalled()
+    })
+
+    it('leaves a verified session that orchestrates no workstream untouched', async () => {
+      const world = createWorld()
+      const other = sessionId('some-other-session')
+
+      const legacy = gate(
+        world,
+        'worktree.rm',
+        {},
+        orchestratorCaller({ sessionId: other, quirkySessionId: other })
+      )
+      const opted = gate(
+        world,
+        'git.push',
+        { publicContract: 1, confirm: true },
+        orchestratorCaller({ sessionId: other, quirkySessionId: other })
+      )
+
+      expect(legacy).toBeNull()
+      await expect(opted).resolves.toMatchObject({ name: 'git.push' })
+      expect(world.requireSpy).not.toHaveBeenCalled()
+    })
+
+    it('leaves the default no-op hooks port with no effect', async () => {
+      setWorkstreamWorkerHooks(originalHooks)
+      const world = createWorld()
+
+      const legacy = gate(world, 'worktree.rm', {}, orchestratorCaller())
+
+      expect(legacy).toBeNull()
+    })
+  })
+})

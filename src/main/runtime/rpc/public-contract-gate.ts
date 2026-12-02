@@ -25,6 +25,15 @@ import {
 import { recordField, resolveTargetWorktreeId } from './public-call-resolvers'
 import { PublicRpcError } from './public-rpc-error'
 import type { RpcCallerScope } from './rpc-caller-scope'
+import {
+  isOutsideWorkstream,
+  orchestratorPaneKey,
+  workstreamBoundaryFor,
+  workstreamBoundaryReason,
+  type WorkstreamBoundary
+} from './workstream-boundary-gate'
+
+const BOUNDARY_FALLBACK_CATEGORY: ApprovalCategory = 'file-overwrite-delete'
 
 const MAX_HINT_FIELD_CHARS = 200
 const SESSION_ID_LABEL_CHARS = 8
@@ -202,7 +211,9 @@ function bindPublicCall(
  * The server half of the public CLI/API contract. A request that opts in with `publicContract`
  * gets a destructive-call preview, then the user's approval when its category asks for one; a
  * call to a public mutating method is also attributed and recorded once it succeeds. Anything
- * else returns null untouched, so legacy clients keep exactly their current behavior.
+ * else returns null untouched, so legacy clients keep exactly their current behavior, except a
+ * verified workstream orchestrator, whose mutations are checked against its workstream boundary
+ * whether or not they opt in.
  *
  * Resolves to the method to dispatch (bound to the resolved caller) or rejects with
  * PublicRpcError.
@@ -213,10 +224,11 @@ export function gatePublicContract<M extends RpcMethod | RpcStreamingMethod>(
   const { request } = input
   const optedIn = request.publicContract === 1
   const recordsMutation = publicSpecForMethod(request.method)?.effect === 'mutate'
-  if (!optedIn && !recordsMutation) {
+  const boundary = workstreamBoundaryFor(input.orchestrationCaller, request.method, input.params)
+  if (!optedIn && !recordsMutation && !boundary) {
     return null
   }
-  return admitPublicCall(input, optedIn)
+  return admitPublicCall(input, optedIn, boundary)
 }
 
 async function admitPublicCall<M extends RpcMethod | RpcStreamingMethod>(
@@ -229,7 +241,8 @@ async function admitPublicCall<M extends RpcMethod | RpcStreamingMethod>(
     options,
     orchestrationCaller
   }: PublicContractInput<M>,
-  optedIn: boolean
+  optedIn: boolean,
+  boundary: WorkstreamBoundary | null
 ): Promise<M> {
   const hint = readCallerHint(request.caller)
   const publicCaller = resolvePublicCaller(callerScope, options?.pairedDeviceId, hint)
@@ -256,17 +269,34 @@ async function admitPublicCall<M extends RpcMethod | RpcStreamingMethod>(
   const category = optedIn ? approvalCategoryFor(request.method, params, destructive) : undefined
   const recordsActivity = spec?.effect === 'mutate' || (destructive !== undefined && confirmed)
   // resolved before the call runs, because a delete leaves nothing to resolve afterwards
-  const worktreeId =
-    recordsActivity || category
-      ? ((await resolveTargetWorktreeId(runtime, params)) ?? publicCaller.worktreeId)
+  const resolvedTarget =
+    recordsActivity || category || boundary
+      ? await resolveTargetWorktreeId(runtime, params)
       : undefined
-  if (category && runtime.approvalGate.policyFor(category) === 'ask') {
-    const effects = destructive ? await previewEffects(request.method, params, context()) : []
+  const worktreeId =
+    recordsActivity || category || boundary
+      ? (resolvedTarget ?? publicCaller.worktreeId)
+      : undefined
+  const forced =
+    boundary !== null && resolvedTarget !== undefined
+      ? isOutsideWorkstream(boundary, resolvedTarget)
+      : false
+  const askCategory = forced
+    ? (approvalCategoryFor(request.method, params, destructiveSpecFor(request.method, params)) ??
+      BOUNDARY_FALLBACK_CATEGORY)
+    : category
+  if (askCategory && (forced || runtime.approvalGate.policyFor(askCategory) === 'ask')) {
+    const previewed = forced ? destructiveSpecFor(request.method, params) : destructive
+    const effects = previewed ? await previewEffects(request.method, params, context()) : []
     const terminalHandle = hint.terminalHandle
-    await runtime.approvalGate.require(category, publicCaller, summary, effects, {
+    const handlePaneKey = terminalHandle ? runtime.getTerminalPaneKey(terminalHandle) : null
+    await runtime.approvalGate.require(askCategory, publicCaller, summary, effects, {
       worktreeId: worktreeId ?? null,
-      paneKey: terminalHandle ? runtime.getTerminalPaneKey(terminalHandle) : null,
-      signal: options?.signal
+      paneKey:
+        handlePaneKey ??
+        (boundary && orchestrationCaller ? orchestratorPaneKey(orchestrationCaller) : null),
+      signal: options?.signal,
+      ...(forced && boundary ? { reason: workstreamBoundaryReason(boundary) } : {})
     })
   }
 
@@ -285,6 +315,9 @@ async function admitPublicCall<M extends RpcMethod | RpcStreamingMethod>(
         })
       }
     : null
+  if (!optedIn && !onSettled) {
+    return method
+  }
   // SAFETY: bindPublicCall keeps the unary or streaming shape of the method it is given.
   return bindPublicCall(method, publicCaller, onSettled) as M
 }
