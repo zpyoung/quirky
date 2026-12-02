@@ -166,8 +166,12 @@ export function sessionSlashCommandSuggestions(
     })
 }
 
-/** A skill the running session reported: its name, and what it said the skill does. */
-export type NativeChatSessionSkill = Pick<AgentSessionSlashCommand, 'name' | 'description' | 'path'>
+/** A skill the running session reported: its name, and what it said the skill does. A unified
+ *  catalog row also carries where it comes from and what the engine can do with it. */
+export type NativeChatSessionSkill = Pick<
+  AgentSessionSlashCommand,
+  'name' | 'description' | 'path' | 'source' | 'clash' | 'pickToUse' | 'pending'
+>
 
 /** The skills the session reported, in the order it reported them. */
 export function sessionReportedSkills(
@@ -179,7 +183,11 @@ export function sessionReportedSkills(
           {
             name: entry.name,
             ...(entry.description ? { description: entry.description } : {}),
-            ...(entry.path ? { path: entry.path } : {})
+            ...(entry.path ? { path: entry.path } : {}),
+            ...(entry.source ? { source: entry.source } : {}),
+            ...(entry.clash ? { clash: entry.clash } : {}),
+            ...(entry.pickToUse ? { pickToUse: entry.pickToUse } : {}),
+            ...(entry.pending ? { pending: entry.pending } : {})
           }
         ]
       : []

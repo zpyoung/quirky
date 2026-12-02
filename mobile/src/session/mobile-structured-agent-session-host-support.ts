@@ -10,12 +10,16 @@ import {
   AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY,
   AGENT_SESSION_REPEATED_STOP_RUNTIME_CAPABILITY
 } from '../../../src/shared/protocol-version'
-import { AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-create-capabilities'
+import {
+  AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY
+} from '../../../src/shared/agent-session-create-capabilities'
 import { AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-permission-modes-capability'
 import {
   AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
   AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY
 } from '../../../src/shared/agent-session-runtime-capabilities'
+import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../src/shared/native-chat-shared-skills'
 
 /** Structured-session features the connected host advertised; null until the status probe answers. */
 export type StructuredAgentSessionHostSupport = {
@@ -46,6 +50,10 @@ export type StructuredAgentSessionHostSupport = {
   phoneAttachments: boolean
   /** A chat may move to another harness in place; absent reads as an older host. */
   switchHarness?: boolean
+  /** A send may name the skills it picked; absent reads as an older host, which refuses the field. */
+  sendSkills?: boolean
+  /** The host merges the shared skill catalog and translates a picked skill for every engine. */
+  sharedSkills?: boolean
 }
 
 export function structuredAgentSessionHostSupport(
@@ -67,6 +75,8 @@ export function structuredAgentSessionHostSupport(
     permissionModes: capabilities.includes(AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY),
     itemDetail: capabilities.includes(AGENT_SESSION_ITEM_DETAIL_RUNTIME_CAPABILITY),
     phoneAttachments: capabilities.includes(AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY),
-    switchHarness: capabilities.includes(AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY)
+    switchHarness: capabilities.includes(AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY),
+    sendSkills: capabilities.includes(AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY),
+    sharedSkills: capabilities.includes(AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY)
   }
 }

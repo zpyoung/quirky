@@ -117,6 +117,8 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     acceptsFiles: agentSessionHostSupport?.phoneAttachments === true,
     conversationCommands:
       nativeChatController.nativeChatSessionOptions?.controller.conversationCommands,
+    sharedSkills: agentSessionHostSupport?.sharedSkills === true,
+    skillCatalogRef: nativeChatController.nativeChatSkillCatalogRef,
     files: nativeChatFiles
   })
 

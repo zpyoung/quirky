@@ -14,6 +14,7 @@ import type {
 } from '../../../src/shared/native-chat-turn-status'
 import type { NativeChatTurnJournal } from '../../../src/shared/native-chat-turn-membership'
 import type { NativeChatResolvedPrompt } from '../../../src/shared/native-chat-resolution-receipt'
+import type { AgentSessionSlashCommand } from '../../../src/shared/agent-session-wire'
 import type { MobileNativeChatSendOutcome } from './mobile-native-chat-send'
 import type { MobileNativeChatCommandRefusalCauses } from './use-mobile-native-chat-send-error'
 import type { MobileStructuredQueuedMessageControls } from './use-mobile-structured-queued-message-controls'
@@ -38,6 +39,8 @@ export type MobileNativeChatController = {
   chatPending: MobileNativeChatPendingMessage[]
   chatImagePreviewsByMessageId: Record<string, string[]>
   nativeChatSession: ReturnType<typeof useMobileNativeChatSession>
+  /** Where the composer leaves the chat's skill catalog for a send to name the skill it leads with. */
+  nativeChatSkillCatalogRef: MutableRefObject<readonly AgentSessionSlashCommand[] | undefined>
   /** Structured lane: drives the per-turn status row and live tool progress. */
   nativeChatStructured: boolean
   /** Structured lane with a live client: where the transcript's visuals are read from. */

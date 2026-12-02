@@ -1,5 +1,6 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, type MutableRefObject } from 'react'
 import type { AgentSessionConversationCommand } from '../../../src/shared/agent-session-conversation-command'
+import type { AgentSessionSlashCommand } from '../../../src/shared/agent-session-wire'
 import type { RpcClient } from '../transport/rpc-client'
 import type { MobileNativeChatStructuredComposer } from './MobileNativeChatComposer'
 import type { MobileNativeChatFileAttachments } from './use-mobile-native-chat-file-attachments'
@@ -18,9 +19,14 @@ export function useMobileNativeChatStructuredComposer(args: {
   /** The host keeps files a phone uploads; an older one refuses the upload. */
   acceptsFiles: boolean
   conversationCommands: readonly AgentSessionConversationCommand[] | undefined
+  /** The host merges the shared skill catalog, so a skill is `/name` on every engine. */
+  sharedSkills?: boolean
+  /** Receives the list the menu reads, for the send to name the skill the message leads with. */
+  skillCatalogRef?: MutableRefObject<readonly AgentSessionSlashCommand[] | undefined>
   files: MobileNativeChatFileAttachments
 }): MobileNativeChatStructuredComposer | null {
   const { client, hostId, sessionId, structured, connected, acceptsFiles, files } = args
+  const { sharedSkills = false, skillCatalogRef } = args
   const conversationCommands = args.conversationCommands ?? NO_COMMANDS
   const { commands, refresh } = useMobileStructuredSessionCommands({
     client,
@@ -28,11 +34,16 @@ export function useMobileNativeChatStructuredComposer(args: {
     sessionId,
     enabled: structured && connected
   })
+  useEffect(() => {
+    if (skillCatalogRef) {
+      skillCatalogRef.current = commands
+    }
+  }, [commands, skillCatalogRef])
   const { files: pendingFiles, attachFiles, removeFiles } = files
   // Its own memo: an attach or an upload landing leaves the `/` menu's catalog as it was.
   const catalog = useMemo(
-    () => ({ reported: commands, conversationCommands }),
-    [commands, conversationCommands]
+    () => ({ reported: commands, conversationCommands, sharedSkills }),
+    [commands, conversationCommands, sharedSkills]
   )
   return useMemo(
     () =>
