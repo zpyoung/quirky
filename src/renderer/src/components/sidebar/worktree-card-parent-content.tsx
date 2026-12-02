@@ -22,7 +22,7 @@ export function WorktreeCardParentContent({
   const {
     worktree,
     repo,
-    hostContextLabel,
+    hoverHostLabel,
     affiliateListMode,
     newCardStyle,
     showStatus,
@@ -103,7 +103,7 @@ export function WorktreeCardParentContent({
               worktree={worktree}
               showTags={cardDetails.tags}
               projectLabel={repo?.displayName}
-              hostLabel={hostContextLabel}
+              hostLabel={hoverHostLabel}
             />
             {workspacePorts.length > 0 ? <WorktreeCardPortsDetails ports={workspacePorts} /> : null}
           </>
