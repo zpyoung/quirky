@@ -11,7 +11,32 @@ import type { AgentLaunchPreferences } from '../../../../../../shared/agent-sess
 import type { TuiAgent } from '../../../../../../shared/tui-agent'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db'
+import { getWorkstreamWorkerHooks } from '../../../../orchestration/workstream-worker-hooks'
+import { worktreeWorkspaceKey } from '../../../../../../shared/workspace-scope'
 import type { WorkerEffect, WorkerSetupReceipt } from './worker-topology'
+
+/** Records a worktree this start created as owned by the workstream; a failure never fails the start. */
+export async function registerWorkstreamOwnedWorktree(args: {
+  workstreamId: string
+  hostId: string
+  worktreeId: string
+  branch: string | null
+}): Promise<void> {
+  try {
+    await getWorkstreamWorkerHooks().registerOwnedMember(args.workstreamId, {
+      hostId: args.hostId,
+      workspaceKey: worktreeWorkspaceKey(args.worktreeId),
+      branch: args.branch
+    })
+  } catch (error) {
+    console.warn(
+      '[orchestration] workstream member not registered',
+      args.workstreamId,
+      args.worktreeId,
+      error
+    )
+  }
+}
 
 export async function createWorkerWorktree(args: {
   runtime: QuirkyRuntimeService
@@ -31,6 +56,8 @@ export async function createWorkerWorktree(args: {
     setup?: 'run' | 'skip' | 'inherit'
     from: string
   }
+  /** Names the new worktree's branch; absent leaves the host to derive it from `params.name`. */
+  branch?: string
   agent: TuiAgent
   /** False for a structured worker: the session is created for the worktree afterwards, so the
    *  worktree must not be created agent-first. Setup and default tabs still run; what is skipped
@@ -54,6 +81,7 @@ export async function createWorkerWorktree(args: {
     repoSelector: params.repo ?? coordinatorWorktree.repoId,
     name: params.name as string,
     baseBranch: params.baseBranch,
+    ...(args.branch ? { branchNameOverride: args.branch } : {}),
     displayName: params.displayName,
     ...(params.displayName !== undefined ? { displayNameKind: 'user' as const } : {}),
     comment: params.comment,

@@ -14,6 +14,8 @@ export function createRun(
     coordinatorPaneKey: string | null
     /** The coordinator's bare Quirky session id when it is a structured session; see quirky-session-address. */
     coordinatorQuirkySessionId?: QuirkySessionId | null
+    /** The workstream this Run belongs to; omitted for a Run that is not part of one. */
+    workstreamId?: string | null
   }
 ): RunRow {
   const coordinator = {
@@ -29,15 +31,16 @@ export function createRun(
       .prepare(
         `INSERT INTO runs (
            id, objective, coordinator_handle, coordinator_pane_key, coordinator_quirky_session_id,
-           coordinator_quirky_session_id_generation, consumer_generation, legacy
-         ) VALUES (?, ?, ?, ?, ?, 1, 1, 0)`
+           coordinator_quirky_session_id_generation, consumer_generation, legacy, workstream_id
+         ) VALUES (?, ?, ?, ?, ?, 1, 1, 0, ?)`
       )
       .run(
         id,
         params.objective,
         coordinator.terminalHandle,
         coordinator.paneKey,
-        coordinator.quirkySessionId
+        coordinator.quirkySessionId,
+        params.workstreamId ?? null
       )
     const address = mailboxAddressOf(coordinator)
     if (address !== null) {

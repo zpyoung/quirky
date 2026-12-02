@@ -5,7 +5,11 @@ import { CURRENT_CONTRACT_VERSION } from '../contract-constants'
 import { generateId } from '../generated-id'
 import type { OrchestrationDb } from '../orchestration-db'
 import { insertStartingDispatchContextRow } from '../dispatch-row-writer'
-import { recordedCreatorIdentity, type DispatchCreator } from '../dispatch-depth'
+import {
+  assertWorkstreamWorkerCapacity,
+  recordedCreatorIdentity,
+  type DispatchCreator
+} from '../dispatch-depth'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import { taskNotFoundError, taskNotStartableError } from '../../task-dispatch-refusal'
 
@@ -146,6 +150,8 @@ export function createStartingWorkerDispatch(
           params.mutationReceipt.requestId
         )
     }
+    // inside this write transaction, so two concurrent starts cannot both take the last slot
+    assertWorkstreamWorkerCapacity(this, task.run_id)
     insertStartingDispatchContextRow(this.db, {
       id,
       runId: task.run_id,

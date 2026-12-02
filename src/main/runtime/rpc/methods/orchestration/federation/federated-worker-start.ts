@@ -34,6 +34,9 @@ import {
 } from './federated-worker-start-receipts'
 import { parseTaskDeps } from '../worker/task-deps-argument'
 import { releaseRetriedWorkerTerminal } from '../worker/retried-worker-terminal-release'
+import { registerWorkstreamOwnedWorktree } from '../worker/worker-worktree-creation'
+import { getWorkstreamWorkerHooks } from '../../../../orchestration/workstream-worker-hooks'
+import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host'
 
 export async function startFederatedWorker(args: {
   params: WorkerStartInput
@@ -119,6 +122,15 @@ export async function startFederatedWorker(args: {
         ? ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION
         : 1
 
+  const workstream = createsWorktree ? getWorkstreamWorkerHooks().workstreamForRun(runId) : null
+  const workstreamHostId = toRuntimeExecutionHostId(server.environmentId)
+  const newWorktreeBranch =
+    workstream && params.repo
+      ? await getWorkstreamWorkerHooks().allocateBranch(workstream.workstreamId, {
+          hostId: workstreamHostId,
+          repoId: params.repo
+        })
+      : undefined
   const setupDecision = createsWorktree ? (params.setup ?? 'run') : 'not_applicable'
   const started = db.createStartingWorkerDispatch({
     creator: resolveDispatchCreator(runtime, params.from, args.callerSession),
@@ -180,6 +192,7 @@ export async function startFederatedWorker(args: {
           name: params.name,
           repo: params.repo,
           baseBranch: params.baseBranch,
+          ...(newWorktreeBranch ? { branch: newWorktreeBranch } : {}),
           displayName: params.displayName,
           ...(params.displayName !== undefined ? { displayNameKind: 'user' as const } : {}),
           comment: params.comment,
@@ -229,6 +242,22 @@ export async function startFederatedWorker(args: {
         residualResources: remote.residualResources
       })
       const readyWorker = db.markWorkerDispatchReady(started.dispatch.id)
+      if (workstream && remote.worktreeId) {
+        const reportedBranch =
+          'branch' in remote && typeof remote.branch === 'string' ? remote.branch : undefined
+        if (!reportedBranch && newWorktreeBranch) {
+          console.info(
+            '[orchestration] remote reported no branch; it may predate branch support',
+            server.name
+          )
+        }
+        await registerWorkstreamOwnedWorktree({
+          workstreamId: workstream.workstreamId,
+          hostId: workstreamHostId,
+          worktreeId: remote.worktreeId,
+          branch: reportedBranch ?? newWorktreeBranch ?? null
+        })
+      }
       runtime.ensureOrchestrationFederationRelay(runId)
       return {
         runId,

@@ -9,7 +9,8 @@ export const MESSAGE_TYPES = [
   'handoff',
   'decision_gate',
   'question',
-  'heartbeat'
+  'heartbeat',
+  'workstream_signal'
 ] as const
 
 export type MessageType = (typeof MESSAGE_TYPES)[number]
@@ -53,6 +54,8 @@ export type RunRow = {
   coordinator_quirky_session_id_generation: number | null
   consumer_generation: number
   legacy: number
+  /** The workstream that owns this Run, when it has one; null for every Run that predates workstreams. */
+  workstream_id: string | null
   created_at: string
   updated_at: string
 }
