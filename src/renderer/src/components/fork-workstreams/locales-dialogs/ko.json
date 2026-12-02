@@ -1,1 +1,78 @@
-{}
+{
+  "components": {
+    "fork-workstreams": {
+      "dialogs": {
+        "newWorkstream": {
+          "providerJira": "Jira",
+          "providerLinear": "Linear",
+          "providerGitHub": "GitHub",
+          "providerGitLab": "GitLab",
+          "matchSeed": "제목, 설명, 인수 조건으로 brief.md를 만듭니다.",
+          "title": "새 워크스트림",
+          "description": "brief.md, plan.md, log.md가 있는 워크스트림 폴더를 만들고 그곳에서 오케스트레이터를 시작합니다. 작업에 필요할 때 워크트리를 만듭니다.",
+          "nameLabel": "이름 또는 티켓",
+          "alreadyLinked": "{{key}}에는 이미 워크스트림이 있습니다.",
+          "openExisting": "{{name}} 열기",
+          "nameHint": "티켓 키나 URL을 붙여넣으면 해당 티켓에서 시작합니다.",
+          "agentLabel": "오케스트레이터",
+          "agentHint": "워커는 사용 설정한 모든 에이전트를 쓸 수 있습니다.",
+          "createFailed": "워크스트림을 만들지 못했습니다. 다시 시도하세요.",
+          "cancel": "취소",
+          "creating": "만드는 중…",
+          "create": "워크스트림 만들기"
+        },
+        "breadcrumb": {
+          "open": "워크스트림 {{name}} 열기"
+        },
+        "closeWorkstream": {
+          "prOpen": "PR 열림",
+          "prDraft": "PR 초안",
+          "prMerged": "PR 병합됨",
+          "prClosed": "PR 닫힘",
+          "prUnknown": "PR 상태 알 수 없음",
+          "prNone": "PR 없음",
+          "dirtyUnknown": "변경 여부 알 수 없음",
+          "clean": "변경 없음",
+          "dirty_one": "수정된 파일 {{count}}개",
+          "dirty_other": "수정된 파일 {{count}}개",
+          "unpushedUnknown": "푸시하지 않은 커밋 알 수 없음",
+          "unpushedNone": "푸시하지 않은 커밋 없음",
+          "unpushed_one": "푸시하지 않은 커밋 {{count}}개",
+          "unpushed_other": "푸시하지 않은 커밋 {{count}}개",
+          "attachedNote": "연결됨, 이 워크스트림이 만든 것이 아닙니다",
+          "detachOnly": "연결 해제만",
+          "remove": "삭제",
+          "keep": "유지",
+          "removeAria": "{{name}} 삭제",
+          "unsafeWarning": "이 작업은 이 워크트리에만 있습니다. 유지하려면 체크하지 마세요. 디스크에는 남지만 워크스트림에서는 분리됩니다.",
+          "closing": "닫는 중…",
+          "removeAndClose": "{{count}}개 삭제하고 닫기",
+          "close": "워크스트림 닫기",
+          "title": "{{name}} 닫기",
+          "description": "선택한 워크트리는 삭제됩니다. 워크스트림과 폴더는 보관되므로 나중에 다시 열 수 있습니다.",
+          "loading": "각 워크트리를 확인하는 중…",
+          "loadFailed": "워크트리를 확인하지 못했습니다.",
+          "noMembers": "이 워크스트림에는 워크트리가 없습니다.",
+          "commitFailed": "워크스트림을 닫지 못했습니다. 보관된 항목이 없습니다.",
+          "cancel": "취소"
+        },
+        "archive": {
+          "closedOn": "{{date}}에 종료됨",
+          "openFolder": "폴더 열기",
+          "reopening": "다시 여는 중…",
+          "reopen": "다시 열기",
+          "emptyTitle": "닫힌 워크스트림이 없습니다",
+          "emptyBody": "워크스트림을 닫으면 폴더와 문서가 여기에 표시되며, 검색하거나 다시 열 수 있습니다.",
+          "title": "보관된 워크스트림",
+          "lead": "닫힌 워크스트림은 폴더가 유지됩니다. 다시 열면 문서를 바탕으로 새 오케스트레이터가 시작됩니다.",
+          "searchPlaceholder": "이름, 티켓, 문서 검색",
+          "searchLabel": "보관된 워크스트림 검색",
+          "loadFailed": "보관된 워크스트림을 불러오지 못했습니다.",
+          "reopenFailed": "워크스트림을 다시 열지 못했습니다.",
+          "loading": "불러오는 중…",
+          "noMatches": "“{{query}}”와(과) 일치하는 보관된 워크스트림이 없습니다."
+        }
+      }
+    }
+  }
+}
