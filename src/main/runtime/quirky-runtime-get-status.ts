@@ -1,4 +1,5 @@
 import { QuirkyRuntimeWithGetRuntimeId } from './workspaces/session-hosts/get-runtime-id'
+import type { PortBlockMirrorChange } from '../ports/workspace-port-block-assignment'
 import type { RuntimeDegradation, RuntimeStatus } from '../../shared/runtime-types'
 import {
   runtimeBrowserCommandsFactoryIsHeadless,
@@ -338,6 +339,15 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
 
   protected emitWorktreeLifecycle(event: RuntimeWorktreeLifecycleEvent): void {
     this.worktreeLifecycleEvents.emit(event)
+  }
+
+  /** A lazy port-block assignment wrote the mirror, so the renderer's row must refetch. */
+  notifyWorkspacePortBlockMirrored(change: PortBlockMirrorChange): void {
+    if (change.kind === 'folder') {
+      this.notifyReposChanged()
+      return
+    }
+    this.notifyWorktreesChanged(change.repoId, { invalidateGitScans: false })
   }
 
   protected notifyReposChanged(): void {

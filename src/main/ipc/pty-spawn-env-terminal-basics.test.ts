@@ -303,6 +303,33 @@ describe('registerPtyHandlers', () => {
         }
       }
     })
+    it('notifies the renderer once when a spawn first mirrors the port block, and not on the next spawn', async () => {
+      const meta: { hostId: string; instanceId: string; portBlock?: { start: number; size: 10 } } =
+        {
+          hostId: 'local',
+          instanceId: 'i-1'
+        }
+      const store = {
+        getRepos: () => [],
+        getWorktreeMeta: () => meta,
+        setWorktreeMeta: (_target: unknown, updates: { portBlock?: { start: number; size: 10 } }) =>
+          Object.assign(meta, updates),
+        allocateWorktreePortBlock: () => ({ start: 41020, size: 10 as const })
+      }
+      const runtime = new QuirkyRuntimeService()
+      const notified = vi.spyOn(runtime, 'notifyWorktreesChanged')
+      handlers.clear()
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: port-block assignment reads only these store members.
+      registerPtyHandlers(mainWindow, runtime, undefined, undefined, undefined, store as never)
+      const spawn = () =>
+        handlers.get('pty:spawn')!(null, { cols: 80, rows: 24, worktreeId: 'repo::/wt' })
+
+      await spawn()
+      expect(notified).toHaveBeenCalledTimes(1)
+      expect(notified).toHaveBeenCalledWith('repo', { invalidateGitScans: false })
+      await spawn()
+      expect(notified).toHaveBeenCalledTimes(1)
+    })
     it('lets caller-provided env override LANG', async () => {
       const env = await spawnAndGetEnv({ LANG: 'fr_FR.UTF-8' })
       expect(env.LANG).toBe('fr_FR.UTF-8')

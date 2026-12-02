@@ -262,7 +262,9 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
       resolveWorkspacePath: async (workspaceId) =>
         (await this.resolveRuntimeFileTarget(`id:${workspaceId}`)).worktree.path,
       resolveWorkspacePortBlock: (workspaceId) =>
-        ensurePortBlockForWorkspaceId(this.requireStore(), workspaceId),
+        ensurePortBlockForWorkspaceId(this.requireStore(), workspaceId, (change) =>
+          this.notifyWorkspacePortBlockMirrored(change)
+        ),
       resolveClaudeCommand: (options) =>
         resolveStructuredAgentCommand('claude', this.requireStore().getSettings(), options),
       resolveCodexCommand: (options) =>
