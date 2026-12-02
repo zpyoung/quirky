@@ -66,15 +66,17 @@ type AutoCardLayoutArgs = {
   scrollElement: HTMLDivElement | null
   activeWorktreeId: string | null
   selectedWorktreeIds: ReadonlySet<string>
+  /** Changes when the active view, its filters or its sort change, which re-fits like a membership change. */
+  viewScope: string
 }
 
 /**
  * Which cards the Auto layout renders expanded, as host-qualified worktree keys; null when Auto is
- * off. The fit re-runs only when the list changes or a resize settles, and waits for the pointer to
+ * off. The fit re-runs only when the list or the active view changes or a resize settles, and waits for the pointer to
  * leave the list so a card never moves under it. Agent activity alone never re-fits.
  */
 export function useAutoCardLayout(args: AutoCardLayoutArgs): ReadonlySet<string> | null {
-  const { enabled, renderRows, scrollRef, scrollElement } = args
+  const { enabled, renderRows, scrollRef, scrollElement, viewScope } = args
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(NO_EXPANDED_CARDS)
   const argsRef = useRef(args)
   const unitsRef = useRef<CardUnit[]>([])
@@ -177,7 +179,7 @@ export function useAutoCardLayout(args: AutoCardLayoutArgs): ReadonlySet<string>
       return
     }
     requestRefit()
-  }, [enabled, membership, requestRefit])
+  }, [enabled, membership, viewScope, requestRefit])
 
   useLayoutEffect(() => {
     const root = scrollRef.current

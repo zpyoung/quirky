@@ -55,4 +55,19 @@ describe('fitExpandedCards', () => {
     expect([...before]).toEqual(['retry-queue', 'master'])
     expect([...after]).toEqual(['retry-queue'])
   })
+
+  it('budgets every occurrence of a key that renders in several sections', () => {
+    const repeated = [unit('a', 0), unit('b', 1), unit('a', 0)]
+    // compact 90, each occurrence grows 70: 'a' needs 140, so 230 > 200 and 'a' stays compact
+    const expanded = fitExpandedCards({
+      units: repeated,
+      fixedHeight: 0,
+      margin: 0,
+      viewportHeight: 200
+    })
+    expect(expanded.size).toBe(0)
+    expect([
+      ...fitExpandedCards({ units: repeated, fixedHeight: 0, margin: 0, viewportHeight: 240 })
+    ]).toEqual(['a'])
+  })
 })
