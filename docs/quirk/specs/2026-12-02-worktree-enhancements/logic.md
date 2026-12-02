@@ -1,6 +1,6 @@
 # Worktree enhancements
 
-**Status:** Approved 2026-12-02 on the companion.
+**Status:** Approved 2026-12-02 on the companion. Tech spec: authored (crosses subsystems, more than 3 files), see [tech.md](tech.md).
 
 This spec brings the worktree enhancements from pre-Orca Quirky (tag `quirky-v1-final`, mostly its 2026-11-05 Worktrees redesign) into today's Orca-based sidebar. It's written for the owner, who uses the sidebar all day, and for the agents that build and review the branch. Everything under Behavior and Screens is something the finished PR is checked against.
 
@@ -21,7 +21,7 @@ The sidebar should answer two questions at a glance: which worktree needs me, an
 
 - **Place.** A worktree sits in exactly one place: under its project, or in a project group if you moved it there. This is today's behavior, unchanged, and Pinned keeps today's display policy.
 - **Tags.** A worktree can carry any number of tags. Tags change how you look at the list, never where a worktree sits. Each host owns its tag list and the tags on its own worktrees. The desktop merges tags from every host by name, so one `urgent` spans local and remote worktrees.
-- **Views.** A view is a saved filter, grouping and sort. All always comes first and can't be removed or overwritten. Needs you is built in, read-only and can be hidden. Views you save can be starred onto the tab strip.
+- **Views.** A view is a saved filter, grouping and sort. All always comes first and can't be removed or overwritten. On All, grouping, sort and card layout keep persisting as they do today; only filters count as unsaved changes, and All's saved state is every worktree, unfiltered. Needs you is built in, read-only and can be hidden. Views you save can be starred onto the tab strip.
 - **Attention.** A worktree needs you when an agent is waiting on you (blocked or asking permission), it's unread, or its linked PR has failing checks. That one set feeds the Needs you tab and its count, the tinted folded counts, and the badge on the titlebar toggle.
 - **Card layout** stays one setting for the whole panel: Detailed, Compact or Auto. Views never change it.
 
@@ -53,7 +53,7 @@ Port blocks are allocated by the host that owns the worktree and handed to setup
 2. **SC-2: Group by tag**
    - **Given** retry-queue has urgent and release-2.4, export-csv has release-2.4, and docs-refresh has no tags
    - **When** you choose Display › Group by › Tag
-   - **Then** ✓ retry-queue shows under both urgent and release-2.4; ✓ docs-refresh shows under Untagged, which comes last; ✓ the All tab gets the changed dot, and because All can't be overwritten the filter line offers Save as new and Revert, with no Save
+   - **Then** ✓ retry-queue shows under both urgent and release-2.4; ✓ docs-refresh shows under Untagged, which comes last; ✓ the grouping persists as it does today, with no changed dot, because on All only filters count as unsaved changes
    - **Grouped list:**
 
      | Group       | Cards                   |
@@ -121,7 +121,7 @@ Port blocks are allocated by the host that owns the worktree and handed to setup
 10. **SC-10: What doesn't raise Needs you**
     - **Given** a terminal in sidebar-tags rings its bell, and docs-refresh's agent finishes a turn
     - **When** the Needs you count updates
-    - **Then** ✓ the bell doesn't make sidebar-tags unread or raise the count; ✓ docs-refresh counts only if today's rules mark that finished turn unread; ✓ unread counts only when agent news set it or you picked Mark unread
+    - **Then** ✓ the bell still marks sidebar-tags unread as it does today, but sidebar-tags doesn't count toward Needs you; ✓ docs-refresh counts only if today's rules mark that finished turn unread; ✓ unread counts toward Needs you only when agent news set it or you picked Mark unread
 
 11. **SC-11: Folding never hides attention**
     - **Given** export-csv has two folded children, one of them waiting on you, and the project group Release 2.4 is collapsed with one worktree inside asking permission
@@ -230,7 +230,7 @@ Port blocks are allocated by the host that owns the worktree and handed to setup
 24. **SC-24: An older host**
     - **Given** an SSH host runs a Quirky build from before this change, with two worktrees
     - **When** you filter by tag "urgent", open a card menu on one of its rows, and archive it
-    - **Then** ✓ its rows show no chips and offer no Tags…; ✓ the tag filter skips them, and the filter line says some hosts don't support tags; ✓ Archive only hides the row on this desktop; ✓ nothing errors; ✓ no port variables are set on that host
+    - **Then** ✓ its rows show no chips and offer no Tags…; ✓ the tag filter skips them, and the filter line says some hosts don't support tags; ✓ Archive hides the row on every client, because older hosts already store the archived flag, but the older host doesn't put it to sleep; ✓ nothing errors; ✓ no port variables are set on that host
 
 25. **SC-25: Phone**
     - **Given** the phone is connected to a host with tagged worktrees and a saved view Release 2.4
@@ -328,8 +328,9 @@ These mocked elements have no matching component in the repo. My proposed answer
 - Today's options menu splits into Display and Filter.
 - A filter line names what's hidden; Esc clears the selection, then filters, then returns to All.
 - The collapsed-sidebar count sits on the titlebar toggle.
-- Needs you means waiting, unread (from agent news or Mark unread) or failing checks; an error turns the count red.
+- Needs you means waiting, unread (from agent news or Mark unread, never a bell) or failing checks; an error turns the count red. Bells still mark a worktree unread as today.
 - A changed view shows a dot plus Save, Save as new and Revert; All offers Save as new and Revert, never Save.
+- On All, Display changes persist as today; only filters are unsaved changes.
 - A bulk bar appears with two or more cards selected.
 - All is fixed; Needs you is read-only and can be hidden.
 
@@ -343,7 +344,7 @@ These mocked elements have no matching component in the repo. My proposed answer
 **Reach**
 
 - CLI covers tags, archive and the port block; there are no view commands.
-- Older hosts degrade quietly: no tags, the filter skips them with a note, Archive hides locally.
+- Older hosts degrade quietly: no tags, the filter skips them with a note, Archive hides everywhere but doesn't sleep.
 - Done means every scenario is replayed in the real app on the headless fixture with a screenshot, CI passes, and the UI scoreboard is updated.
 - GitHub issues are filed for deferred items.
 
@@ -386,7 +387,7 @@ Each product idea has a GitHub issue. The [tech-spec] items go to the tech spec.
 - [tech-spec] Where each host stores its tag list and tag assignments, and how a desktop rename or recolor reaches hosts that were offline.
 - [tech-spec] How saved views and the per-window active view ride the synced Workspace options, and how phones and older desktops ignore fields they don't know.
 - [tech-spec] The capability flag older hosts lack, and where each surface checks it.
-- [tech-spec] Confirm that the unread flag can't be raised by a terminal bell on any path, so SC-10 holds.
+- [tech-spec] Record why a worktree is unread (agent news, Mark unread, or a bell) so Needs you can leave bell-raised unread out (SC-10).
 - [tech-spec] The port range and block size, where blocks are recorded so they survive restarts and folder renames, and how a deleted worktree frees its block.
 - [tech-spec] How Auto measures card heights and caps re-fits, so a large list stays fast.
 
@@ -406,4 +407,7 @@ Each product idea has a GitHub issue. The [tech-spec] items go to the tech spec.
 
 **Status:** Approved 2026-12-02 on the companion.
 
-**Amendments:** none.
+**Amendments:**
+- 2026-12-02, tech-spec survey: a terminal bell does set the unread flag today. Owner chose to keep bell unread as is and exclude it from Needs you (SC-10, Interaction).
+- 2026-12-02, tech-spec survey: All's saved state was ambiguous. Owner chose: Display changes on All persist as today, only filters are unsaved changes (The model, SC-2, Interaction).
+- 2026-12-02, tech-spec survey: older hosts already accept the archived flag. Owner chose: Archive on an older host hides the row everywhere without sleeping it (SC-24, Reach).
