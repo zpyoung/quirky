@@ -2,6 +2,7 @@ import type { StateCreator } from 'zustand'
 import { WORKSTREAMS_RUNTIME_CAPABILITY } from '../../../shared/fork-workstreams/capability'
 import type { Workstream } from '../../../shared/fork-workstreams/workstream-types'
 import type { AppState } from '../store/types'
+import { closeSupersededOrchestratorTabs } from './workstream-orchestrator-tabs'
 import {
   getWorkstreamsBridge,
   readRuntimeWorkstream,
@@ -186,7 +187,11 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
           return
         }
         markPushed(id)
+        const previous = get().workstreamsById[id]
         putWorkstream(set, fetched)
+        if (previous && fetched.workstream.archivedAt === null) {
+          closeSupersededOrchestratorTabs(get(), previous, fetched.workstream)
+        }
         if (fetched.workstream.archivedAt !== null) {
           ownerEnvironmentById.delete(id)
         }
