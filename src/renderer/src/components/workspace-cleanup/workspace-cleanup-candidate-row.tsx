@@ -43,6 +43,7 @@ import {
   getReviewStateIcon,
   getReviewStateTone
 } from '@/components/github/review-state-presentation'
+import { getWorkspaceCleanupReasonSentence } from './workspace-cleanup-candidate-labels'
 import { StatusPill } from './workspace-cleanup-status-pill'
 import { WorkspaceCleanupMetadataChip } from './workspace-cleanup-metadata-chip'
 import { WorkspaceCleanupForgetLocallyButton } from './workspace-cleanup-forget-locally-button'
@@ -123,6 +124,7 @@ export const CandidateRow = React.memo(function CandidateRow({
   const showGitMetadataChip = shouldShowGitMetadataChip(candidate)
   const contextCount = getContextCount(candidate)
   const candidateAccessibleName = getWorkspaceCleanupCandidateAccessibleName(candidate)
+  const reasonSentence = getWorkspaceCleanupReasonSentence(candidate)
   const hostLabel = getWorkspaceCleanupCandidateHostLabel(candidate)
   const sizeValue =
     sizeLabel ?? translate('components.workspace.cleanup.browse.notMeasured', 'Not measured')
@@ -265,6 +267,12 @@ export const CandidateRow = React.memo(function CandidateRow({
               />
             ) : null}
           </div>
+
+          {reasonSentence && !deleting ? (
+            <div data-workspace-cleanup-reason className="mt-1 text-xs text-muted-foreground">
+              {reasonSentence}
+            </div>
+          ) : null}
 
           {failure ? (
             <div className="mt-2 flex items-center gap-1.5 text-xs text-destructive">

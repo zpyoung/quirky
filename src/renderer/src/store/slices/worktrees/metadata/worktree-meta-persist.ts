@@ -12,6 +12,7 @@ import {
   WORKTREE_GITHUB_PR_SUPPRESSION_RUNTIME_CAPABILITY,
   WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY
 } from '../../../../../../shared/protocol-version'
+import { WORKTREE_TAGS_RUNTIME_CAPABILITY } from '../../../../../../shared/worktree-runtime-capabilities'
 import { toRuntimeWorktreeSelector } from '../../../../runtime/runtime-worktree-selector'
 import { translate } from '@/i18n/i18n'
 import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
@@ -122,6 +123,17 @@ async function persistWorktreeMetaUntracked(
       translate(
         'auto.store.slices.worktrees.metadata.worktree.meta.persist.4367540861',
         'Update the remote runtime to link Linear issues'
+      )
+    )
+  }
+  // older hosts strip addTags/removeTags and still report success
+  if (target.kind === 'environment' && ('addTags' in updates || 'removeTags' in updates)) {
+    await assertRuntimeEnvironmentCapability(
+      target.environmentId,
+      WORKTREE_TAGS_RUNTIME_CAPABILITY,
+      translate(
+        'auto.store.slices.worktrees.metadata.worktree.meta.persist.worktreeTags',
+        'Update the remote runtime to tag this workspace'
       )
     )
   }

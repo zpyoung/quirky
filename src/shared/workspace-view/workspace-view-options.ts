@@ -53,6 +53,12 @@ export const WORKSPACE_CARD_LAYOUT_CHOICES = [
   { id: 'compact', label: 'Compact' }
 ] as const satisfies readonly WorkspaceViewChoice<string>[]
 
+/** The desktop adds Auto; the phone keeps the shared list. */
+export const DESKTOP_WORKSPACE_CARD_LAYOUT_CHOICES = [
+  ...WORKSPACE_CARD_LAYOUT_CHOICES,
+  { id: 'auto', label: 'Auto' }
+] as const satisfies readonly WorkspaceViewChoice<string>[]
+
 export const WORKSPACE_AGENT_ACTIVITY_LAYOUT_CHOICES = [
   { id: 'compact', label: 'Compact' },
   { id: 'full', label: 'Full list' }

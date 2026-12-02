@@ -5,6 +5,7 @@ import {
   WORKTREE_LINKED_ITEMS_RUNTIME_CAPABILITY,
   WORKTREE_LINKED_ITEMS_DELTA_RUNTIME_CAPABILITY
 } from '../../../../../../shared/workspace-attachment-capabilities'
+import { WORKTREE_TAGS_RUNTIME_CAPABILITY } from '../../../../../../shared/worktree-runtime-capabilities'
 import { persistWorktreeMeta } from './worktree-meta-persist'
 import { normalizeWorkspaceAttachmentUpdate } from '../../../../../../shared/workspace-attachments'
 
@@ -95,6 +96,22 @@ describe('persistWorktreeMeta GitHub PR suppression compatibility', () => {
     )
     expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
   })
+
+  it.each([{ addTags: ['urgent'] }, { removeTags: ['urgent'] }])(
+    'refuses tag writes to a host without tag support: %j',
+    async (updates) => {
+      mocks.assertCapability.mockRejectedValue(new Error('update required'))
+      await expect(persistWorktreeMeta(mocks.target, 'repo::/feature', updates)).rejects.toThrow(
+        'update required'
+      )
+      expect(mocks.assertCapability).toHaveBeenCalledWith(
+        'env-1',
+        WORKTREE_TAGS_RUNTIME_CAPABILITY,
+        'Update the remote runtime to tag this workspace'
+      )
+      expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
+    }
+  )
 
   it('rejects attachment writes before an older host can silently drop them', async () => {
     mocks.assertCapability.mockRejectedValue(new Error('update required'))

@@ -59,6 +59,11 @@ import workspaceViewsES from '../components/sidebar/fork-workspace-views/locales
 import workspaceViewsJA from '../components/sidebar/fork-workspace-views/locales/ja.json'
 import workspaceViewsKO from '../components/sidebar/fork-workspace-views/locales/ko.json'
 import workspaceViewsZH from '../components/sidebar/fork-workspace-views/locales/zh.json'
+import worktreeTagsEN from '../components/sidebar/fork-worktree-tags/locales/en.json'
+import worktreeTagsES from '../components/sidebar/fork-worktree-tags/locales/es.json'
+import worktreeTagsJA from '../components/sidebar/fork-worktree-tags/locales/ja.json'
+import worktreeTagsKO from '../components/sidebar/fork-worktree-tags/locales/ko.json'
+import worktreeTagsZH from '../components/sidebar/fork-worktree-tags/locales/zh.json'
 import askQuestionToolEN from '../components/fork-ask-question-tool/locales/en.json'
 import askQuestionToolES from '../components/fork-ask-question-tool/locales/es.json'
 import askQuestionToolJA from '../components/fork-ask-question-tool/locales/ja.json'
@@ -114,6 +119,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     activityWindowEN,
     reviewFiltersEN,
     workspaceViewsEN,
+    worktreeTagsEN,
     heimdallCatalogs.en,
     hostedReviewSitterCatalogs.en,
     heimdallObjectiveCatalogs.en,
@@ -136,6 +142,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     activityWindowES,
     reviewFiltersES,
     workspaceViewsES,
+    worktreeTagsES,
     heimdallCatalogs.es,
     hostedReviewSitterCatalogs.es,
     heimdallObjectiveCatalogs.es,
@@ -159,6 +166,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     activityWindowJA,
     reviewFiltersJA,
     workspaceViewsJA,
+    worktreeTagsJA,
     heimdallCatalogs.ja,
     hostedReviewSitterCatalogs.ja,
     heimdallObjectiveCatalogs.ja,
@@ -181,6 +189,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     activityWindowKO,
     reviewFiltersKO,
     workspaceViewsKO,
+    worktreeTagsKO,
     heimdallCatalogs.ko,
     hostedReviewSitterCatalogs.ko,
     heimdallObjectiveCatalogs.ko,
@@ -203,6 +212,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     activityWindowZH,
     reviewFiltersZH,
     workspaceViewsZH,
+    worktreeTagsZH,
     heimdallCatalogs.zh,
     hostedReviewSitterCatalogs.zh,
     heimdallObjectiveCatalogs.zh,

@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../global-settings-types'
+import type { GlobalSettings, WorktreeCardLayout } from '../global-settings-types'
 import type { PersistedUIState } from '../persisted-ui-state-types'
 import type { WorktreeCardMode, WorktreeCardProperty } from '../ui-chrome-types'
 
@@ -103,6 +103,28 @@ export function getWorktreeCardModeUpdates(mode: WorktreeCardMode): {
   }
 }
 
+export function normalizeWorktreeCardLayout(value: unknown): WorktreeCardLayout | undefined {
+  return value === 'detailed' || value === 'compact' || value === 'auto' ? value : undefined
+}
+
+/** Compact stays decided by `compactWorktreeCards`, so a client that only knows that flag still wins. */
+export function resolveWorktreeCardLayout(
+  settings: Pick<GlobalSettings, 'compactWorktreeCards' | 'worktreeCardLayout'> | null | undefined
+): WorktreeCardLayout {
+  if (settings?.compactWorktreeCards === true) {
+    return 'compact'
+  }
+  return settings?.worktreeCardLayout === 'auto' ? 'auto' : 'detailed'
+}
+
+export function getWorktreeCardLayoutUpdates(layout: WorktreeCardLayout): {
+  settings: Pick<GlobalSettings, 'compactWorktreeCards' | 'worktreeCardLayout'>
+  ui: Pick<PersistedUIState, 'worktreeCardProperties' | '_worktreeCardModeDefaulted'>
+} {
+  const { settings, ui } = getWorktreeCardModeUpdates(layout === 'compact' ? 'Compact' : 'Default')
+  return { settings: { ...settings, worktreeCardLayout: layout }, ui }
+}
+
 export function isDefaultedCompactWorktreeCardProperties(
   properties: readonly unknown[] | null | undefined
 ): boolean {
@@ -166,9 +188,10 @@ export type WorktreeCardDetails = {
 /** Reads the desktop's raw settings, so no caller resolves the layout on its own. */
 export function getWorktreeCardDetails(
   cardProps: readonly WorktreeCardProperty[],
-  settings: { compactWorktreeCards: boolean; newCardStyle: boolean }
+  settings: { compactWorktreeCards: boolean; newCardStyle: boolean; compactCard?: boolean }
 ): WorktreeCardDetails {
-  const compactCards = !settings.newCardStyle && settings.compactWorktreeCards
+  const compactCards =
+    !settings.newCardStyle && (settings.compactCard ?? settings.compactWorktreeCards)
   const metaRow = !compactCards
   const shows = (property: WorktreeCardProperty) => cardProps.includes(property)
   return {

@@ -9,6 +9,9 @@ import { LinearAgentSkillSetupPrompt } from './LinearAgentSkillSetupPrompt'
 import WorktreeCardAgents from './WorktreeCardAgents'
 import type { WorktreeCardPresentation } from './worktree-card-presentation'
 import type { WorktreeCardController } from './use-worktree-card-controller'
+import { attentionToneStyle } from './workspace-attention/attention-tone'
+import { foldedAttentionLabel } from './workspace-attention/FoldedAttentionCount'
+import { useFoldedChildrenAttention } from './workspace-attention/folded-attention'
 
 export function WorktreeCardSecondaryRows({
   card,
@@ -35,6 +38,10 @@ export function WorktreeCardSecondaryRows({
     isDeleting
   } = card
   const { hasMetaRow } = presentation
+  const folded = useFoldedChildrenAttention(
+    worktree,
+    showLineageChildChip && lineageCollapsed === true
+  )
 
   return (
     <>
@@ -107,12 +114,22 @@ export function WorktreeCardSecondaryRows({
                 variant="ghost"
                 size="xs"
                 className="relative z-10 h-[18px] max-w-[8rem] gap-1 rounded-md border border-worktree-sidebar-border bg-worktree-sidebar px-1.5 text-[10px] font-medium leading-none text-muted-foreground shadow-none hover:bg-worktree-sidebar-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring"
-                aria-label={lineageChildAriaLabel}
+                style={folded.tone ? attentionToneStyle(folded.tone) : undefined}
+                aria-label={
+                  folded.tone
+                    ? `${lineageChildAriaLabel}. ${foldedAttentionLabel(folded.count)}`
+                    : lineageChildAriaLabel
+                }
                 aria-expanded={!lineageCollapsed}
                 onClick={onLineageToggle}
               >
                 <Workflow className="size-2.5" />
                 <span className="truncate">{childWorkspaceShortLabel}</span>
+                {folded.tone ? (
+                  <span aria-hidden className="tabular-nums">
+                    · {folded.count}
+                  </span>
+                ) : null}
                 <ChevronDown
                   className={cn('size-2.5 transition-transform', lineageCollapsed && '-rotate-90')}
                 />

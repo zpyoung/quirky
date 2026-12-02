@@ -1,5 +1,5 @@
 import React from 'react'
-import { Bell, GitBranch, Moon } from 'lucide-react'
+import { Bell, GitBranch } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
@@ -8,6 +8,7 @@ import { useHeimdallGlyph, withHeimdallGlyph } from '@/fork-heimdall/heimdall-st
 import { useLoopGlyph, withLoopGlyph } from '@/fork-loops/loop-status-glyph'
 import { FilledBellIcon } from './WorktreeCardHelpers'
 import StatusIndicator from './StatusIndicator'
+import { StatusRingGlyph } from './StatusRingGlyph'
 import { useWorktreeActivityStatus } from './use-worktree-activity-status'
 import { useIsSleepingWorktree } from './use-worktree-sleep-state'
 import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
@@ -158,7 +159,13 @@ export function WorktreeCardStatusSlot({
   const branchStatusIcon = <GitBranch className={branchStatusIconClassName} aria-hidden="true" />
   const heimdallGlyph = useHeimdallGlyph(worktreeId, status, passiveStatusAnnouncement, className)
   const loopGlyph = useLoopGlyph(worktreeId, status, passiveStatusAnnouncement, className)
-  const sleepingStatusIcon = <Moon className={sleepingStatusIconClassName} aria-hidden="true" />
+  const sleepingStatusIcon = (
+    <StatusRingGlyph
+      pattern="dashed"
+      data-sleeping-ring=""
+      className={sleepingStatusIconClassName}
+    />
+  )
   const passiveStatus = canShowSleepingStatus ? (
     <span className={cn('inline-flex size-5 items-center justify-center p-0.5', className)}>
       {sleepingStatusIcon}

@@ -1,4 +1,5 @@
 import React from 'react'
+import { hasWorktreeHoverFacts } from './WorktreeCardHoverFacts'
 import { getWorkspaceAttachments } from '../../../../shared/workspace-attachments'
 
 import {
@@ -162,6 +163,7 @@ export function buildWorktreeCardPresentation(card: WorktreeCardController) {
         cliProvenance: metaCliProvenance
       }) ||
       workspacePorts.length > 0 ||
+      hasWorktreeHoverFacts(worktree, cardDetails.tags) ||
       hasHoverIdentity)
   // Why: the parent row owns metadata hover; don't stack the title's truncation tooltip on the details popover.
   const titleWrapper = hasHoverDetails

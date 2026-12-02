@@ -1,5 +1,8 @@
 import { translate } from '@/i18n/i18n'
-import type { WorkspaceCleanupBlocker } from '../../../../shared/workspace-cleanup'
+import type {
+  WorkspaceCleanupBlocker,
+  WorkspaceCleanupCandidate
+} from '../../../../shared/workspace-cleanup'
 
 type ContextDetailKind = 'terminal' | 'editor' | 'browser' | 'diff' | 'agent'
 
@@ -165,4 +168,91 @@ export function formatWorkspaceCleanupContextDetail(
         { value0: count }
       )
   }
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * Why a workspace is on the list, as one sentence: unpushed or uncommitted work first, since that
+ * is what the user must weigh, then how long it has sat archived or idle. Null when no reason
+ * applies.
+ */
+export function getWorkspaceCleanupReasonSentence(
+  candidate: Pick<WorkspaceCleanupCandidate, 'reasons' | 'blockers' | 'git' | 'lastActivityAt'>,
+  now: number = Date.now()
+): string | null {
+  const unpushed = candidate.git.upstreamAhead ?? 0
+  if (unpushed > 0) {
+    return unpushed === 1
+      ? translate(
+          'auto.components.workspace.cleanup.reasonSentence.unpushed_one',
+          'Has {{count}} unpushed commit',
+          { count: unpushed }
+        )
+      : translate(
+          'auto.components.workspace.cleanup.reasonSentence.unpushed_other',
+          'Has {{count}} unpushed commits',
+          { count: unpushed }
+        )
+  }
+  if (candidate.git.clean === false) {
+    return translate(
+      'auto.components.workspace.cleanup.reasonSentence.uncommitted',
+      'Has uncommitted changes'
+    )
+  }
+  const days = Math.max(0, Math.floor((now - candidate.lastActivityAt) / DAY_MS))
+  if (candidate.reasons.includes('archived')) {
+    if (candidate.git.upstreamAhead === 0) {
+      return days === 1
+        ? translate(
+            'auto.components.workspace.cleanup.reasonSentence.archivedNothingUnpushed_one',
+            'Archived {{count}} day ago, nothing unpushed',
+            { count: days }
+          )
+        : translate(
+            'auto.components.workspace.cleanup.reasonSentence.archivedNothingUnpushed_other',
+            'Archived {{count}} days ago, nothing unpushed',
+            { count: days }
+          )
+    }
+    return days === 1
+      ? translate(
+          'auto.components.workspace.cleanup.reasonSentence.archived_one',
+          'Archived {{count}} day ago',
+          { count: days }
+        )
+      : translate(
+          'auto.components.workspace.cleanup.reasonSentence.archived_other',
+          'Archived {{count}} days ago',
+          { count: days }
+        )
+  }
+  if (candidate.reasons.includes('idle-clean')) {
+    if (candidate.git.clean === true) {
+      return days === 1
+        ? translate(
+            'auto.components.workspace.cleanup.reasonSentence.idleClean_one',
+            'Idle {{count}} day, clean',
+            { count: days }
+          )
+        : translate(
+            'auto.components.workspace.cleanup.reasonSentence.idleClean_other',
+            'Idle {{count}} days, clean',
+            { count: days }
+          )
+    }
+    return days === 1
+      ? translate(
+          'auto.components.workspace.cleanup.reasonSentence.idle_one',
+          'Idle {{count}} day',
+          { count: days }
+        )
+      : translate(
+          'auto.components.workspace.cleanup.reasonSentence.idle_other',
+          'Idle {{count}} days',
+          { count: days }
+        )
+  }
+  return null
 }

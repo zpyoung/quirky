@@ -4,7 +4,8 @@ import {
   getWorktreeCardModeProperties,
   getWorktreeCardModeUpdates,
   isDefaultedCompactWorktreeCardProperties,
-  normalizeWorktreeCardProperties
+  normalizeWorktreeCardProperties,
+  resolveWorktreeCardLayout
 } from './card-properties'
 
 describe('worktree card properties', () => {
@@ -88,5 +89,33 @@ describe('getWorktreeCardDetails', () => {
       host: true,
       inlineAgents: true
     })
+  })
+
+  it('lets Auto compact one card while the setting stays detailed', () => {
+    const settings = { compactWorktreeCards: false, newCardStyle: false }
+    expect(
+      getWorktreeCardDetails(['inline-agents'], { ...settings, compactCard: true })
+    ).toMatchObject({
+      compactCards: true,
+      inlineAgents: false
+    })
+    expect(
+      getWorktreeCardDetails(['inline-agents'], { ...settings, compactCard: false })
+    ).toMatchObject({
+      compactCards: false,
+      inlineAgents: true
+    })
+  })
+})
+
+describe('resolveWorktreeCardLayout', () => {
+  it('keeps compact decided by the flag an older client or the phone writes', () => {
+    expect(
+      resolveWorktreeCardLayout({ compactWorktreeCards: true, worktreeCardLayout: 'auto' })
+    ).toBe('compact')
+    expect(resolveWorktreeCardLayout({ compactWorktreeCards: false })).toBe('detailed')
+    expect(
+      resolveWorktreeCardLayout({ compactWorktreeCards: false, worktreeCardLayout: 'auto' })
+    ).toBe('auto')
   })
 })

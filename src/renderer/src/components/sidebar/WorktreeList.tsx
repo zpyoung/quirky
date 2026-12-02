@@ -44,6 +44,7 @@ import { revertWindowView, switchWorkspaceView } from './workspace-views/workspa
 import { handleWorkspaceViewEscape } from './workspace-views/workspace-view-escape'
 import { countFilterLineRows } from './workspace-views/filter-line-counts'
 import { useWorkspaceViewWindowStore } from './workspace-views/workspace-view-window-store'
+import { WorktreeBulkBar } from './worktree-list/bulk/WorktreeBulkBar'
 import { buildWorktreeManualOrderCatalog } from './worktree-manual-order-catalog'
 
 type WorktreeListProps = {
@@ -415,6 +416,11 @@ const WorktreeList = React.memo(function WorktreeList({
         scrollOffsetRef={scrollOffsetRef}
         scrollAnchorRef={scrollAnchorRef}
         onEscape={handleEscape}
+      />
+      <WorktreeBulkBar
+        worktrees={selection.selectedWorktrees}
+        onClear={selection.clearSelection}
+        onMoveToStatus={statusMutations.moveWorktreesToStatus}
       />
     </>
   )
