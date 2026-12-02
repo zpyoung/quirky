@@ -8,6 +8,7 @@ import {
   type NativeChatTurnRowKind
 } from '../../../../../shared/native-chat-turn-layout'
 import { translate } from '@/i18n/i18n'
+import { WorkstreamActivityRow } from '../../fork-workstreams/WorkstreamActivityRow'
 import { NativeChatRewindAction } from '../../native-chat/NativeChatRewindAction'
 import { AgentsCard } from '../cards/AgentsCard'
 import { ChangesCard } from '../cards/ChangesCard'
@@ -130,6 +131,8 @@ function BlockView({
       return <ForkRow item={block.item} />
     case 'error':
       return <ErrorRow item={block.item} />
+    case 'workstream-activity':
+      return <WorkstreamActivityRow entry={block.entry} />
     case 'status':
       return (
         <div className="text-xs text-chat-foreground-faint">
@@ -152,6 +155,8 @@ function blockKey(block: ChatBlock, index: number): string {
       return `activity-${block.calls[0]?.itemId ?? index}`
     case 'agents':
       return `agents-${index}`
+    case 'workstream-activity':
+      return `workstream-activity-${block.entry.at}-${block.entry.kind}-${index}`
     case 'ask':
     case 'changes':
     case 'error':
@@ -196,6 +201,7 @@ function rowKindOf(block: ChatBlock): { kind: NativeChatTurnRowKind; durationMs?
     case 'test-result':
     case 'visual':
     case 'agents':
+    case 'workstream-activity':
       return { kind: 'card' }
   }
 }

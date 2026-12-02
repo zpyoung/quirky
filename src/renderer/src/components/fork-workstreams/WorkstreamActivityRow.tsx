@@ -1,0 +1,106 @@
+import {
+  Archive,
+  ArchiveRestore,
+  Check,
+  CircleHelp,
+  File,
+  GitBranch,
+  GitPullRequest,
+  Link,
+  RotateCw,
+  Unlink,
+  Workflow,
+  type LucideIcon
+} from 'lucide-react'
+import { translate } from '@/i18n/i18n'
+import type {
+  ActivityEntry,
+  ActivityKind
+} from '../../../../shared/fork-workstreams/workstream-types'
+
+const GLYPH_BY_KIND: Record<ActivityKind, LucideIcon> = {
+  'worktree-created': GitBranch,
+  'worktree-removed': GitBranch,
+  'worker-started': Workflow,
+  'worker-done': Workflow,
+  'todo-changed': File,
+  milestone: File,
+  'escalation-settled': Check,
+  'orchestrator-restarted': RotateCw,
+  'pr-opened': GitPullRequest,
+  'member-attached': Link,
+  'member-detached': Unlink,
+  escalated: CircleHelp,
+  closed: Archive,
+  reopened: ArchiveRestore
+}
+
+function verbOf(kind: ActivityKind): string {
+  switch (kind) {
+    case 'worktree-created':
+      return translate(
+        'components.fork-workstreams.chat.activityWorktreeCreated',
+        'Created worktree'
+      )
+    case 'worktree-removed':
+      return translate(
+        'components.fork-workstreams.chat.activityWorktreeRemoved',
+        'Removed worktree'
+      )
+    case 'worker-started':
+      return translate('components.fork-workstreams.chat.activityWorkerStarted', 'Started worker')
+    case 'worker-done':
+      return translate('components.fork-workstreams.chat.activityWorkerDone', 'Worker finished')
+    case 'todo-changed':
+      return translate('components.fork-workstreams.chat.activityTodoChanged', 'Updated todos')
+    case 'pr-opened':
+      return translate('components.fork-workstreams.chat.activityPrOpened', 'Opened pull request')
+    case 'member-attached':
+      return translate(
+        'components.fork-workstreams.chat.activityMemberAttached',
+        'Attached workspace'
+      )
+    case 'member-detached':
+      return translate(
+        'components.fork-workstreams.chat.activityMemberDetached',
+        'Detached workspace'
+      )
+    case 'orchestrator-restarted':
+      return translate(
+        'components.fork-workstreams.chat.activityOrchestratorRestarted',
+        'Orchestrator restarted'
+      )
+    case 'escalated':
+      return translate('components.fork-workstreams.chat.activityEscalated', 'Escalated to you')
+    case 'escalation-settled':
+      return translate(
+        'components.fork-workstreams.chat.activityEscalationSettled',
+        'Escalation answered'
+      )
+    case 'milestone':
+      return translate('components.fork-workstreams.chat.activityMilestone', 'Milestone')
+    case 'closed':
+      return translate('components.fork-workstreams.chat.activityClosed', 'Closed workstream')
+    case 'reopened':
+      return translate('components.fork-workstreams.chat.activityReopened', 'Reopened workstream')
+  }
+}
+
+/** A quiet line in the orchestrator's chat where the workstream did something. */
+export function WorkstreamActivityRow({ entry }: { entry: ActivityEntry }): React.JSX.Element {
+  const Glyph = GLYPH_BY_KIND[entry.kind]
+  return (
+    <div
+      role="status"
+      data-chat-row="workstream-activity"
+      data-activity-kind={entry.kind}
+      className="flex min-w-0 items-center gap-2 text-xs text-chat-foreground-faint"
+    >
+      <Glyph aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
+      <span className="min-w-0 truncate">
+        <b className="font-semibold text-chat-foreground">{verbOf(entry.kind)}</b>
+        {entry.summary !== '' && <span>{` ${entry.summary}`}</span>}
+      </span>
+    </div>
+  )
+}

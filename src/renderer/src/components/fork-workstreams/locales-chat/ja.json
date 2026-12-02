@@ -1,1 +1,24 @@
-{}
+{
+  "components": {
+    "fork-workstreams": {
+      "chat": {
+        "orchestratorRestarting": "オーケストレーターのセッションが終了し、再開できませんでした。brief.md、plan.md、log.md と各ワーカーの状態から新しいセッションを開始しています。ワーカーは実行を続けます。",
+        "orchestratorStopped": "オーケストレーターのセッションが終了し、Quirky は再起動を停止しました。ワーカーは実行を続けます。",
+        "activityWorktreeCreated": "ワークツリーを作成しました",
+        "activityWorktreeRemoved": "ワークツリーを削除しました",
+        "activityWorkerStarted": "ワーカーを開始しました",
+        "activityWorkerDone": "ワーカーが完了しました",
+        "activityTodoChanged": "ToDo を更新しました",
+        "activityPrOpened": "プルリクエストを作成しました",
+        "activityMemberAttached": "ワークスペースを接続しました",
+        "activityMemberDetached": "ワークスペースを切り離しました",
+        "activityOrchestratorRestarted": "オーケストレーターを再起動しました",
+        "activityEscalated": "あなたにエスカレーションしました",
+        "activityEscalationSettled": "エスカレーションに回答しました",
+        "activityMilestone": "マイルストーン",
+        "activityClosed": "ワークストリームを閉じました",
+        "activityReopened": "ワークストリームを再開しました"
+      }
+    }
+  }
+}
