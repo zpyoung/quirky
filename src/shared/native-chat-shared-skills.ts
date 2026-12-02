@@ -16,6 +16,22 @@ export type SharedSkillSourceKind = 'personal' | 'project' | 'plugin' | 'quirky'
 export type SharedSkillSource = { kind: SharedSkillSourceKind; label: string }
 export type SharedSkillEngineHomes = { claude: string; codex: string; pi: string; grok: string }
 
+/** One way a SKILL.md reached the inventory. An identical-copy merge keeps one of these per copy
+ *  and root, so an engine that loads a skill through a specific copy gets that copy's identity. */
+export type SharedSkillCopyOrigin = {
+  /** realpath of this copy's SKILL.md. */
+  path: string
+  /** SKILL.md as `rootPath` walked it, symlinks unresolved; its folder name is what an engine
+   *  reading that root lists. */
+  loadPath: string
+  source: SharedSkillSource
+  pluginName?: string
+  /** The scan root that reached this copy. */
+  rootPath: string
+  /** Set when the copy sits under an enabled plugin of that engine. */
+  pluginHost?: 'claude' | 'codex'
+}
+
 export type SharedSkill = {
   /** stablePathId of the canonical SKILL.md realpath. */
   key: string
@@ -37,6 +53,8 @@ export type SharedSkill = {
    *  the inventory was built. It sees symlinked folders and plugin ownership, which a copy's
    *  realpath alone cannot show. */
   nativeTo?: NativeChatSkillEngine[]
+  /** Every copy's origin, canonical copy's first. */
+  copyOrigins?: SharedSkillCopyOrigin[]
 }
 
 export type SharedSkillInventory = { skills: SharedSkill[]; builtAt: number }
@@ -116,12 +134,19 @@ const SKILL_ENGINES: ReadonlySet<string> = new Set<NativeChatSkillEngine>([
   'antigravity'
 ])
 
+/** Agents that run Claude Code's skill rules under their own id, matching `skillSourceOwner:
+ *  'claude'` in native-chat-agent-profiles. */
+const CLAUDE_VARIANT_AGENTS: ReadonlySet<string> = new Set(['openclaude'])
+
 function isNamedSkillEngine(agent: string): agent is Exclude<NativeChatSkillEngine, 'acp-other'> {
   return SKILL_ENGINES.has(agent)
 }
 
-/** The skill engine a native chat's agent id belongs to; an agent Quirky has no skill rules for is
- *  `acp-other`. */
+/** The skill engine a native chat's agent id belongs to; a Claude Code variant such as
+ *  `openclaude` shares `claude`, and an agent Quirky has no skill rules for is `acp-other`. */
 export function nativeChatSkillEngineFor(agent: string): NativeChatSkillEngine {
+  if (CLAUDE_VARIANT_AGENTS.has(agent)) {
+    return 'claude'
+  }
   return isNamedSkillEngine(agent) ? agent : 'acp-other'
 }

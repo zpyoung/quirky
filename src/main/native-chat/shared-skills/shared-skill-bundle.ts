@@ -81,6 +81,17 @@ function isBundled(
   )
 }
 
+async function isSymlink(path: string): Promise<boolean> {
+  try {
+    return (await lstat(path)).isSymbolicLink()
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return false
+    }
+    throw error
+  }
+}
+
 async function privateDirectory(path: string): Promise<void> {
   await mkdir(path, { recursive: true, mode: PRIVATE_DIR_MODE })
   await chmod(path, PRIVATE_DIR_MODE)
@@ -192,6 +203,11 @@ export async function materializeSharedSkillBundle(input: {
   const target = join(parent, sessionId)
   const temporary = join(parent, `${sessionId}${TEMP_INFIX}${randomBytes(6).toString('hex')}`)
   try {
+    // a planted link would redirect the bundle's writes and chmod outside the state folder
+    if ((await isSymlink(parent)) || (await isSymlink(target))) {
+      console.warn('[shared-skills] bundle skipped: bundle folder is a symlink')
+      return null
+    }
     await privateDirectory(parent)
     await privateDirectory(temporary)
     const delivered = view.entries.filter(isBundled)

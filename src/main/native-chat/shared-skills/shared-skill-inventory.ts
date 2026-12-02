@@ -1,17 +1,20 @@
 import { createHash } from 'node:crypto'
-import { open, realpath } from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
+import { realpath } from 'node:fs/promises'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import { summarizeSkillMarkdown } from '../../../shared/skill-metadata'
 import type { SkillDiscoverySource } from '../../../shared/skills'
 import type {
   NativeChatSkillEngine,
   SharedSkill,
+  SharedSkillCopyOrigin,
   SharedSkillEngineHomes,
   SharedSkillInventory,
   SharedSkillSource
 } from '../../../shared/native-chat-shared-skills'
-import { discoverSkills } from '../../skills/discovery'
+import { discoverSkillsWithRootReach } from '../../skills/discovery'
 import { CODEX_PLUGIN_CACHE_ROOT_ID } from '../../skills/fork-skill-plugin-attribution/skill-plugin-name-resolution'
+import { runSkillCandidateTasks } from '../../skills/skill-candidate-concurrency'
 import { stablePathId } from '../../skills/skill-discovery-sources'
 import { findSkillFiles } from '../../skills/skill-root-file-walk'
 import { readEnabledCodexPlugins } from './codex-enabled-plugins'
@@ -54,6 +57,7 @@ type SkillCandidate = {
   pluginHosts: PluginHost[]
   /** Scan roots that reached this copy. */
   rootPaths: string[]
+  origins: SharedSkillCopyOrigin[]
 }
 
 const QUIRKY_SOURCE: SharedSkillSource = { kind: 'quirky', label: 'Quirky' }
@@ -107,15 +111,24 @@ function codexPluginIdOf(cacheRoot: string, skillFilePath: string): string | nul
   return segments.length > 2 ? `${segments[1]}@${segments[0]}` : null
 }
 
-async function readSkillBytes(path: string): Promise<Buffer> {
-  const file = await open(path, 'r')
-  try {
-    const buffer = Buffer.alloc(MAX_SKILL_FILE_BYTES)
-    const { bytesRead } = await file.read(buffer, 0, buffer.length, 0)
-    return buffer.subarray(0, bytesRead)
-  } finally {
-    await file.close()
+/** The first `MAX_SKILL_FILE_BYTES` for reading the metadata, and a hash over every byte so only
+ *  byte-identical files count as copies. */
+async function readSkillFile(path: string): Promise<{ head: Buffer; hash: string }> {
+  const hash = createHash('sha256')
+  const kept: Buffer[] = []
+  let keptBytes = 0
+  for await (const chunk of createReadStream(path)) {
+    if (!Buffer.isBuffer(chunk)) {
+      throw new Error('skill file stream yielded a non-binary chunk')
+    }
+    hash.update(chunk)
+    if (keptBytes < MAX_SKILL_FILE_BYTES) {
+      const slice = chunk.subarray(0, MAX_SKILL_FILE_BYTES - keptBytes)
+      kept.push(slice)
+      keptBytes += slice.length
+    }
   }
+  return { head: Buffer.concat(kept), hash: hash.digest('hex') }
 }
 
 function frontmatterNameOf(content: string): string | null {
@@ -132,16 +145,19 @@ async function resolveRealPath(path: string): Promise<string> {
 
 async function candidateFor(
   realPath: string,
-  details: Pick<SkillCandidate, 'rank' | 'source' | 'pluginName' | 'pluginHosts' | 'rootPaths'>,
+  details: Pick<SkillCandidate, 'rank' | 'source' | 'pluginName' | 'pluginHosts' | 'rootPaths'> & {
+    origins: Omit<SharedSkillCopyOrigin, 'path'>[]
+  },
   knownDescription: string | null
 ): Promise<SkillCandidate> {
-  const bytes = await readSkillBytes(realPath)
-  const content = bytes.toString('utf8')
+  const { head, hash } = await readSkillFile(realPath)
+  const content = head.toString('utf8')
   const summary = summarizeSkillMarkdown(content)
   return {
     ...details,
+    origins: details.origins.map((origin) => ({ ...origin, path: realPath })),
     realPath,
-    hash: createHash('sha256').update(bytes).digest('hex'),
+    hash,
     frontmatterName: frontmatterNameOf(content) ?? basename(dirname(realPath)),
     description: knownDescription ?? summary.description ?? ''
   }
@@ -152,8 +168,8 @@ async function discoveredCandidates(input: BuildSharedSkillInventoryInput): Prom
   unreadable: number
 }> {
   const { homeDir, workspacePath, homes } = input
-  const [discovery, enabledCodexPlugins] = await Promise.all([
-    discoverSkills({
+  const [{ result: discovery, reach }, enabledCodexPlugins] = await Promise.all([
+    discoverSkillsWithRootReach({
       homeDir,
       ...(workspacePath ? { cwd: workspacePath, includeCwd: true } : { includeCwd: false }),
       providerRootOverrides: {
@@ -161,6 +177,7 @@ async function discoveredCandidates(input: BuildSharedSkillInventoryInput): Prom
         grok: join(homes.grok, 'skills')
       },
       codexHome: homes.codex,
+      piHome: homes.pi,
       claudeHome: homes.claude
     }),
     readEnabledCodexPlugins(homes.codex)
@@ -175,8 +192,8 @@ async function discoveredCandidates(input: BuildSharedSkillInventoryInput): Prom
     (source) => source.id === CODEX_PLUGIN_CACHE_ROOT_ID
   )?.path
 
-  const settled = await Promise.all(
-    discovery.skills.map(async (skill): Promise<SkillCandidate | null | 'unreadable'> => {
+  const settled = await runSkillCandidateTasks(
+    discovery.skills.map((skill) => async (): Promise<SkillCandidate | null | 'unreadable'> => {
       if (skill.sourceKind === 'bundled') {
         return null
       }
@@ -195,6 +212,10 @@ async function discoveredCandidates(input: BuildSharedSkillInventoryInput): Prom
         compareRanks(rankOfSource(source), rankOfSource(winner)) < 0 ? source : winner
       )
       const pluginName = skill.pluginName
+      const reachedBy = reach.get(skill.id)
+      const originSources = [...reaching]
+        .sort((left, right) => compareRanks(rankOfSource(left), rankOfSource(right)))
+        .filter((source, index, all) => all.findIndex(({ path }) => path === source.path) === index)
       try {
         return await candidateFor(
           await resolveRealPath(skill.skillFilePath),
@@ -203,7 +224,20 @@ async function discoveredCandidates(input: BuildSharedSkillInventoryInput): Prom
             source: sourceTag(best, pluginName),
             pluginName: best.sourceKind === 'plugin' ? pluginName : undefined,
             pluginHosts: [...new Set(reaching.flatMap((source) => pluginHostOf(source) ?? []))],
-            rootPaths: [...new Set(reaching.map((source) => source.path))]
+            rootPaths: [...new Set(reaching.map((source) => source.path))],
+            origins: originSources.map((source) => {
+              const reached = reachedBy?.get(source.path)
+              const originPlugin =
+                source.sourceKind === 'plugin' ? (reached?.pluginName ?? pluginName) : undefined
+              const host = pluginHostOf(source)
+              return {
+                loadPath: reached?.skillFilePath ?? skill.skillFilePath,
+                source: sourceTag(source, originPlugin),
+                ...(originPlugin ? { pluginName: originPlugin } : {}),
+                rootPath: source.path,
+                ...(host ? { pluginHost: host } : {})
+              }
+            })
           },
           skill.description
         )
@@ -228,8 +262,8 @@ async function quirkyCandidates(quirkySkillsRoot: string | null): Promise<{
     return { candidates: [], unreadable: 0 }
   }
   const files = await findSkillFiles(quirkySkillsRoot, QUIRKY_SKILL_WALK_DEPTH)
-  const settled = await Promise.all(
-    files.map(async (file): Promise<SkillCandidate | null> => {
+  const settled = await runSkillCandidateTasks(
+    files.map((file) => async (): Promise<SkillCandidate | null> => {
       try {
         return await candidateFor(
           await resolveRealPath(file),
@@ -238,7 +272,8 @@ async function quirkyCandidates(quirkySkillsRoot: string | null): Promise<{
             source: QUIRKY_SOURCE,
             pluginName: undefined,
             pluginHosts: [],
-            rootPaths: [quirkySkillsRoot]
+            rootPaths: [quirkySkillsRoot],
+            origins: [{ loadPath: file, source: QUIRKY_SOURCE, rootPath: quirkySkillsRoot }]
           },
           null
         )
@@ -303,7 +338,15 @@ function mergeIdenticalCopies(
       copies,
       contentHash: canonical.hash,
       shared: !copies.some((copy) => unshared.has(copy)),
-      nativeTo: enginesLoadingNatively(ordered, input)
+      nativeTo: enginesLoadingNatively(ordered, input),
+      copyOrigins: ordered
+        .flatMap((candidate) => candidate.origins)
+        .filter(
+          (origin, index, all) =>
+            all.findIndex(
+              ({ path, rootPath }) => path === origin.path && rootPath === origin.rootPath
+            ) === index
+        )
     }
     return { skill, rank: canonical.rank }
   })

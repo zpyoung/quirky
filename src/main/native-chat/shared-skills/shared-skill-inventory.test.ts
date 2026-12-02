@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SharedSkill, SharedSkillEngineHomes } from '../../../shared/native-chat-shared-skills'
 import { clearSkillRootScanCache } from '../../skills/discovery'
+import { sharedSkillEngineView } from './shared-skill-engine-view'
 import { buildSharedSkillInventory } from './shared-skill-inventory'
 
 type Fixture = {
@@ -231,6 +232,20 @@ describe('buildSharedSkillInventory sources', () => {
   })
 })
 
+describe('buildSharedSkillInventory Pi home', () => {
+  it('scans the chat account Pi home instead of the default one', async () => {
+    const fx = await fixture()
+    const accountPi = join(fx.root, 'account', 'pi')
+    await writeSkill(join(fx.homes.pi, 'skills'), 'default-pi')
+    await writeSkill(join(accountPi, 'skills'), 'account-pi')
+
+    const skills = await inventoryOf(fx, { homes: { ...fx.homes, pi: accountPi } })
+
+    expect(skills.map((skill) => skill.displayName)).toEqual(['account-pi'])
+    expect(skills[0].nativeTo).toContain('pi')
+  })
+})
+
 describe('buildSharedSkillInventory Codex plugins', () => {
   async function codexCacheSkill(fx: Fixture, plugin: string, marketplace: string): Promise<void> {
     await writeSkill(
@@ -315,6 +330,71 @@ describe('buildSharedSkillInventory duplicates', () => {
     ])
     expect(skills[0].skillFilePath).toBe(join(workspaceCopy, 'SKILL.md'))
     expect(skills[0].source.kind).toBe('project')
+  })
+
+  it('keeps files that differ only after the first 256 KiB apart', async () => {
+    const fx = await fixture()
+    const prefix = 'x'.repeat(256 * 1024)
+    await writeSkill(join(fx.homes.claude, 'skills'), 'big', 'big', `${prefix}\nfirst`)
+    await writeSkill(join(fx.home, '.agents', 'skills'), 'big', 'big', `${prefix}\nsecond`)
+
+    const skills = await inventoryOf(fx)
+
+    expect(skills).toHaveLength(2)
+    expect(new Set(skills.map((skill) => skill.contentHash)).size).toBe(2)
+  })
+
+  it('records where each identical copy came from', async () => {
+    const fx = await fixture()
+    const agentsCopy = await writeSkill(join(fx.home, '.agents', 'skills'), 'pdf')
+    await enableClaudePlugin(fx, 'tools', { pdf: 'pdf' })
+
+    const skills = await inventoryOf(fx)
+
+    expect(skills).toHaveLength(1)
+    const pluginOrigin = skills[0].copyOrigins?.find((origin) => origin.pluginHost === 'claude')
+    expect(pluginOrigin).toMatchObject({
+      source: { kind: 'plugin', label: 'tools' },
+      pluginName: 'tools'
+    })
+    expect(skills[0].copyOrigins?.[0]).toMatchObject({
+      path: join(agentsCopy, 'SKILL.md'),
+      source: { kind: 'personal', label: 'Personal' }
+    })
+    const claude = sharedSkillEngineView(
+      { skills, builtAt: 0 },
+      'claude',
+      'claude',
+      fx.homes,
+      fx.workspace,
+      fx.home
+    ).entries[0]
+    expect(claude).toMatchObject({
+      state: 'native',
+      engineName: 'tools:pdf',
+      nativePath: pluginOrigin?.path
+    })
+  })
+
+  it('names a symlink-renamed skill after the folder Claude sees', async () => {
+    const fx = await fixture()
+    const real = await writeSkill(join(fx.home, '.agents', 'skills'), 'pdf-tool')
+    await mkdir(join(fx.homes.claude, 'skills'), { recursive: true })
+    await symlink(real, join(fx.homes.claude, 'skills', 'pdf'), 'dir')
+
+    const skills = await inventoryOf(fx)
+    const claude = sharedSkillEngineView(
+      { skills, builtAt: 0 },
+      'claude',
+      'claude',
+      fx.homes,
+      fx.workspace,
+      fx.home
+    ).entries[0]
+
+    expect(skills).toHaveLength(1)
+    expect(skills[0].displayName).toBe('pdf-tool')
+    expect(claude).toMatchObject({ state: 'native', engineName: 'pdf' })
   })
 
   it('keeps two skills with one name and different content as separate entries', async () => {

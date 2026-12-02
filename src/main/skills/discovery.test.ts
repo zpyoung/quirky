@@ -731,6 +731,25 @@ describe('skill discovery', () => {
     expect(overridden.skills.map((skill) => basename(skill.directoryPath))).toEqual(['own'])
   })
 
+  it('scans a chat account Pi home instead of the default one', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'quirky-skills-'))
+    const home = join(root, 'home')
+    const piHome = join(root, 'account', 'pi')
+    for (const [skillRoot, name] of [
+      [join(home, '.pi', 'agent', 'skills'), 'default'],
+      [join(piHome, 'skills'), 'own']
+    ]) {
+      await mkdir(join(skillRoot, name), { recursive: true })
+      await writeFile(join(skillRoot, name, 'SKILL.md'), '# Skill\n\nA skill.')
+    }
+
+    const byDefault = await discoverSkills({ homeDir: home, includeCwd: false })
+    const overridden = await discoverSkills({ homeDir: home, includeCwd: false, piHome })
+
+    expect(byDefault.skills.map((skill) => basename(skill.directoryPath))).toEqual(['default'])
+    expect(overridden.skills.map((skill) => basename(skill.directoryPath))).toEqual(['own'])
+  })
+
   it('reads Claude plugin skills from a chat account Claude home', async () => {
     const root = await mkdtemp(join(tmpdir(), 'quirky-skills-'))
     const home = join(root, 'home')

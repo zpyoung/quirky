@@ -230,6 +230,25 @@ async function scanRootShared(
   }
 }
 
+/** Where each scan root reached a skill, keyed by skill id then root path: the SKILL.md path as
+ *  that root walked it, symlinks unresolved, and the plugin name that root attributes. */
+export type SkillRootReach = { skillFilePath: string; pluginName?: string }
+export type SkillReachByRoot = ReadonlyMap<string, ReadonlyMap<string, SkillRootReach>>
+
+function recordRootReach(
+  reached: Map<string, Map<string, SkillRootReach>>,
+  skill: ScannedSkill
+): void {
+  const byRoot = reached.get(skill.id) ?? new Map()
+  if (!byRoot.has(skill.rootPath)) {
+    byRoot.set(skill.rootPath, {
+      skillFilePath: skill.skillFilePath,
+      ...(skill.pluginName ? { pluginName: skill.pluginName } : {})
+    })
+  }
+  reached.set(skill.id, byRoot)
+}
+
 function mergeScannedSkill(seen: Map<string, DiscoveredSkill>, skill: ScannedSkill): void {
   // Why: overlapping repo/cwd roots and symlinked provider homes can reach
   // the same file. Keep the first source's higher-level scope identity, but
@@ -263,7 +282,7 @@ function mergeScannedSkill(seen: Map<string, DiscoveredSkill>, skill: ScannedSki
   existing.providers = mergedProviders
 }
 
-export async function discoverSkills(args: {
+type DiscoverSkillsArgs = {
   repos?: Repo[]
   homeDir?: string
   cwd?: string
@@ -271,12 +290,24 @@ export async function discoverSkills(args: {
   providerRootOverrides?: SkillProviderRootOverrides
   /** A Codex home other than `<homeDir>/.codex`: a chat's own account home. */
   codexHome?: string
+  /** A Pi agent home other than `<homeDir>/.pi/agent`: a chat's own account home. */
+  piHome?: string
   /** A Claude config home other than `<homeDir>/.claude`: a chat's own account home. */
   claudeHome?: string
   refresh?: boolean
   names?: string[]
   sourceKinds?: SkillSourceKind[]
-}): Promise<SkillDiscoveryResult> {
+}
+
+export async function discoverSkills(args: DiscoverSkillsArgs): Promise<SkillDiscoveryResult> {
+  return (await discoverSkillsWithRootReach(args)).result
+}
+
+/** `discoverSkills` plus how each root reached each skill, for callers that need a symlinked
+ *  folder's own name; the Skills RPC result keeps its shape. */
+export async function discoverSkillsWithRootReach(
+  args: DiscoverSkillsArgs
+): Promise<{ result: SkillDiscoveryResult; reach: SkillReachByRoot }> {
   const startedAt = Date.now()
   const homeDir = args.homeDir ?? homedir()
   const refresh = args.refresh === true
@@ -313,6 +344,7 @@ export async function discoverSkills(args: {
   const normalizedNames = args.names?.map((name) => name.trim().toLowerCase()).filter(Boolean)
   const expectedNames = normalizedNames?.length ? new Set(normalizedNames) : undefined
   const seen = new Map<string, DiscoveredSkill>()
+  const reach = new Map<string, Map<string, SkillRootReach>>()
   for (const { value } of scans) {
     for (const skill of value.skills) {
       if (args.sourceKinds?.length && !args.sourceKinds.includes(skill.sourceKind)) {
@@ -325,6 +357,7 @@ export async function discoverSkills(args: {
       ) {
         continue
       }
+      recordRootReach(reach, skill)
       mergeScannedSkill(seen, skill)
     }
   }
@@ -344,8 +377,11 @@ export async function discoverSkills(args: {
     )
   }
   return {
-    skills,
-    sources: sortSkillDiscoverySources(sources),
-    scannedAt: Date.now()
+    result: {
+      skills,
+      sources: sortSkillDiscoverySources(sources),
+      scannedAt: Date.now()
+    },
+    reach
   }
 }
