@@ -2,6 +2,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '../../shared/plugins/plugin-host-api'
+import { fingerprintPluginConsent } from '../../shared/plugins/plugin-consent-fingerprint'
+import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
+import { assertPluginWorkerCommand } from './plugin-command-invocation'
+import type { ValidDiscoveredPlugin } from './plugin-discovery'
+import { PluginPanelPushHub } from './plugin-panel-push-hub'
 import { bindPluginHostServices, type PluginRuntimeDelegate } from './plugin-host-service-bindings'
 import {
   executePluginHostCall,
@@ -327,5 +332,84 @@ describe('own-plugin and desktop-link host methods', () => {
       )
     ).resolves.toMatchObject({ ok: false, code: 'url_not_allowed' })
     expect(audit.record.mock.calls[0]?.[0].summary).toBe('origin=https://example.com')
+  })
+
+  it('audits service.fetch without the URL path or query', async () => {
+    const services = {
+      ...createServices(vi.fn()),
+      serviceFetch: vi.fn().mockResolvedValue({ status: 200, headers: {}, body: '' })
+    }
+    audit.record.mockClear()
+
+    await call(
+      'service.fetch',
+      { serviceId: 'api', path: '/reset/SECRET_TOKEN?k=v' },
+      ['service'],
+      services
+    )
+    const summaries = audit.record.mock.calls.map((entry) => entry[0].summary)
+    expect(summaries.length).toBeGreaterThan(0)
+    for (const summary of summaries) {
+      expect(summary).toBe('service=api method=GET')
+    }
+  })
+
+  it('maps a command the plugin does not contribute to invalid_request', async () => {
+    const manifest = pluginManifestSchema.parse({
+      manifestVersion: 1,
+      id: 'demo',
+      publisher: 'quirky-samples',
+      name: 'demo',
+      version: '1.0.0',
+      engines: { quirky: '>=1.0.0' },
+      pluginApi: 1,
+      contributes: { commands: [] },
+      capabilities: []
+    })
+    const plugin: ValidDiscoveredPlugin = {
+      pluginKey: 'quirky-samples.demo',
+      rootDir: '/plugins/demo',
+      manifest,
+      consentFingerprint: fingerprintPluginConsent(manifest, 'content-demo'),
+      contentHash: 'content-demo',
+      isDev: false
+    }
+    const services = {
+      ...createServices(vi.fn()),
+      invokeOwnCommand: vi.fn(async (id: string) => assertPluginWorkerCommand(plugin, id))
+    }
+
+    await expect(
+      call('commands.invoke', { id: 'nope' }, ['panel:invoke'], services)
+    ).resolves.toMatchObject({
+      ok: false,
+      code: 'invalid_request'
+    })
+  })
+})
+
+describe('PluginPanelPushHub oversize pushes', () => {
+  const big = 'x'.repeat(1024 * 1024)
+
+  it('throws payload_too_large for an oversize worker publish', () => {
+    const hub = new PluginPanelPushHub(vi.fn())
+    expect(() =>
+      hub.publish({ kind: 'publish', pluginKey: 'quirky-samples.demo', topic: 't', data: big })
+    ).toThrow(expect.objectContaining({ code: 'payload_too_large' }))
+  })
+
+  it('drops an oversize service-event push and reports zero deliveries', () => {
+    const log = vi.fn()
+    const hub = new PluginPanelPushHub(log)
+    expect(
+      hub.publish({
+        kind: 'service-event',
+        pluginKey: 'quirky-samples.demo',
+        serviceId: 'api',
+        event: 'e',
+        data: big
+      })
+    ).toBe(0)
+    expect(log).toHaveBeenCalled()
   })
 })
