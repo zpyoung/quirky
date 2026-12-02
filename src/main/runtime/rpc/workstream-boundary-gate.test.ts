@@ -5,6 +5,7 @@ import type {
   PublicMethodSpec
 } from '../../../shared/public-rpc/public-method-spec'
 import type * as PublicMethodsModule from '../../../shared/public-rpc/public-methods'
+import { toRuntimeExecutionHostId } from '../../../shared/execution-host'
 import { isQuirkySessionId } from '../../../shared/quirky-session-address'
 import {
   structuredAgentSessionPaneKey,
@@ -63,6 +64,8 @@ vi.mock('../../../shared/public-rpc/public-methods', async (importOriginal) => {
 const WORKSTREAM_ID = 'ws-1'
 const MEMBER_WORKTREE = 'wt-member'
 const OUTSIDE_WORKTREE = 'wt-outside'
+const REMOTE_ENVIRONMENT = 'server-1'
+const REMOTE_ENVIRONMENT_ID = 'env-1'
 const PUBLIC_READ = 'agentSession.history'
 const PUBLIC_MUTATION = 'events.unsubscribe'
 
@@ -139,6 +142,7 @@ function createWorld() {
     term_outside: OUTSIDE_WORKTREE,
     term_member: MEMBER_WORKTREE
   }
+  const showScope = vi.fn(async (selector: string) => ({ id: selector }))
   // SAFETY: the gate and rpcContextFromTransport read only these members of the runtime.
   const runtime = {
     approvalGate,
@@ -147,13 +151,20 @@ function createWorld() {
     getTerminalWorktreeIdForHandle: vi.fn(
       (handle: string): string | null => terminals[handle] ?? null
     ),
-    showTerminalWorkspaceLaunchScope: vi.fn(async (selector: string) => ({ id: selector }))
+    showTerminalWorkspaceLaunchScope: showScope,
+    resolveOrchestrationWorkerServer: vi.fn((selector: string) => {
+      if (selector !== REMOTE_ENVIRONMENT) {
+        throw new Error(`no saved environment ${selector}`)
+      }
+      return { environmentId: REMOTE_ENVIRONMENT_ID }
+    })
   } as unknown as QuirkyRuntimeService
   return {
     runtime,
     registered,
     policyForSpy,
     requireSpy,
+    showScope,
     activityTrail,
     answer: (value: boolean): void =>
       settle({
@@ -439,7 +450,7 @@ describe('workstream boundary gate', () => {
       ['creating a child worktree', { worktree: 'new-child' }],
       ['the caller own worktree', { worktree: 'current' }],
       ['no placement', {}],
-      ['a remote placement', { worktree: `id:${OUTSIDE_WORKTREE}`, on: 'server-1' }]
+      ['creating a remote top-level worktree', { worktree: 'new-top-level', on: 'server-1' }]
     ])('does not treat a worker start with %s as a write to an existing worktree', (_l, params) => {
       const world = createWorld()
 
@@ -449,6 +460,153 @@ describe('workstream boundary gate', () => {
       })
 
       expect(gated).toBeNull()
+    })
+  })
+
+  describe('a worker started in an existing worktree on another host', () => {
+    const remoteHostId = toRuntimeExecutionHostId(REMOTE_ENVIRONMENT_ID)
+
+    function startOnRemote(world: World, worktree: string, on = REMOTE_ENVIRONMENT) {
+      return gate(world, 'orchestration.workerStart', {}, orchestratorCaller(), {
+        from: 'handle',
+        worktree,
+        on
+      })
+    }
+
+    beforeEach(() => {
+      installHooks({
+        isMemberOrHome: (_id, target) =>
+          target.hostId === remoteHostId && target.worktreeId === MEMBER_WORKTREE
+      })
+    })
+
+    it('forces approval for a remote worktree that is not a member', async () => {
+      const world = createWorld()
+
+      const gated = startOnRemote(world, `id:${OUTSIDE_WORKTREE}`)
+      expect(gated).not.toBeNull()
+      await flush()
+      world.answer(true)
+
+      await expect(gated).resolves.toMatchObject({ name: 'orchestration.workerStart' })
+      expect(world.requireSpy).toHaveBeenCalledTimes(1)
+      expect(world.requireSpy.mock.calls[0][4]).toMatchObject({
+        reason: expect.stringContaining(WORKSTREAM_ID)
+      })
+    })
+
+    it('leaves a remote worktree that is a member alone', async () => {
+      const world = createWorld()
+
+      const gated = startOnRemote(world, `id:${MEMBER_WORKTREE}`)
+
+      await expect(gated).resolves.toMatchObject({ name: 'orchestration.workerStart' })
+      expect(world.requireSpy).not.toHaveBeenCalled()
+    })
+
+    it('forces approval for a remote worktree id that exists only as a member of another host', async () => {
+      const world = createWorld()
+      installHooks({
+        isMemberOrHome: (_id, target) =>
+          target.hostId === toRuntimeExecutionHostId('env-other') &&
+          target.worktreeId === MEMBER_WORKTREE
+      })
+
+      const gated = startOnRemote(world, `id:${MEMBER_WORKTREE}`)
+      await flush()
+      world.answer(true)
+      await gated
+
+      expect(world.requireSpy).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([
+      ['a selector this host cannot read as an id', REMOTE_ENVIRONMENT, 'feature-branch'],
+      ['an environment that no longer resolves', 'server-gone', `id:${MEMBER_WORKTREE}`]
+    ])('fails closed for %s', async (_label, on, worktree) => {
+      const world = createWorld()
+
+      const gated = startOnRemote(world, worktree, on)
+      await flush()
+      world.answer(true)
+      await gated
+
+      expect(world.requireSpy).toHaveBeenCalledTimes(1)
+      expect(world.showScope).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('who an orchestrator call is attributed to', () => {
+    const orchestrator = expect.objectContaining({
+      kind: 'agent-session',
+      agentSessionId: ORCHESTRATOR_SESSION,
+      worktreeId: 'wt-home'
+    })
+
+    async function approveAndSettle(world: World, request: Partial<RpcRequest>) {
+      const gated = gate(world, PUBLIC_MUTATION, request, orchestratorCaller())
+      await flush()
+      world.answer(true)
+      const method = await gated
+      await method?.handler({}, { runtime: world.runtime })
+    }
+
+    it('names the verified session on the approval and the activity entry when no hint is sent', async () => {
+      const world = createWorld()
+
+      await approveAndSettle(world, { publicContract: 1 })
+
+      expect(world.requireSpy.mock.calls[0][1]).toEqual(orchestrator)
+      expect(world.activityTrail.record).toHaveBeenCalledWith(
+        expect.objectContaining({ caller: orchestrator })
+      )
+    })
+
+    it('ignores a hint that names another session, worktree, role or terminal', async () => {
+      const world = createWorld()
+      vi.spyOn(world.runtime, 'getTerminalPaneKey').mockReturnValue('pane-from-hint')
+
+      await approveAndSettle(world, {
+        publicContract: 1,
+        caller: {
+          role: 'brain',
+          agentSessionId: 'some-other-session',
+          worktreeId: 'wt-other',
+          terminalHandle: 'term_other'
+        }
+      })
+
+      expect(world.requireSpy.mock.calls[0][1]).toEqual(orchestrator)
+      expect(world.requireSpy.mock.calls[0][4]).toMatchObject({
+        paneKey: structuredAgentSessionPaneKey(
+          structuredAgentSessionTabId(ORCHESTRATOR_SESSION),
+          ORCHESTRATOR_SESSION
+        )
+      })
+      expect(world.activityTrail.record).toHaveBeenCalledWith(
+        expect.objectContaining({ caller: orchestrator })
+      )
+    })
+
+    it('keeps attributing a session that orchestrates no workstream by its hint', async () => {
+      const world = createWorld()
+      const other = sessionId('some-other-session')
+
+      const gated = gate(
+        world,
+        PUBLIC_MUTATION,
+        { publicContract: 1, caller: { agentSessionId: 'hinted-session' } },
+        orchestratorCaller({ sessionId: other, quirkySessionId: other })
+      )
+      const method = await gated
+      await method?.handler({}, { runtime: world.runtime })
+
+      expect(world.activityTrail.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          caller: expect.objectContaining({ agentSessionId: 'hinted-session' })
+        })
+      )
     })
   })
 

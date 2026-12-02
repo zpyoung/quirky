@@ -1,4 +1,4 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
+import { LOCAL_EXECUTION_HOST_ID, toRuntimeExecutionHostId } from '../../../shared/execution-host'
 import { classifyMethod } from '../../../shared/public-rpc/method-classification'
 import {
   structuredAgentSessionPaneKey,
@@ -15,10 +15,15 @@ import { recordField, resolveTargetWorktreeId } from './public-call-resolvers'
 /** A verified workstream orchestrator, whose writes outside its workstream must ask the user. */
 export type WorkstreamBoundary = { workstreamId: string }
 
+/** The workspace a boundary mutation acts on, on the host that owns it. */
+export type BoundaryTarget = { hostId: string; worktreeId: string }
+
 const WORKER_START = 'orchestration.workerStart'
 const TERMINAL_SEND = 'terminal.send'
 // the chat send: its target is a session, not a workspace the params name
 const CHAT_SEND = 'agentSession.send'
+
+const ID_SELECTOR_PREFIX = 'id:'
 
 // placements that name no existing worktree: new ones are created, `current` is the caller's own
 const WORKER_START_NON_EXISTING_PLACEMENTS: ReadonlySet<string> = new Set([
@@ -32,17 +37,12 @@ function stringField(value: unknown, key: string): string | undefined {
   return typeof field === 'string' && field.length > 0 ? field : undefined
 }
 
-/** The existing worktree a worker start places its worker in, when it names one on this host. */
+/** The existing worktree a worker start places its worker in, here or on the `on` host. */
 function workerStartExistingSelector(params: unknown): string | undefined {
   const selector = stringField(params, 'worktree')
-  if (
-    selector === undefined ||
-    WORKER_START_NON_EXISTING_PLACEMENTS.has(selector) ||
-    stringField(params, 'on') !== undefined
-  ) {
-    return undefined
-  }
-  return selector
+  return selector === undefined || WORKER_START_NON_EXISTING_PLACEMENTS.has(selector)
+    ? undefined
+    : selector
 }
 
 /**
@@ -92,7 +92,9 @@ export function workstreamBoundaryFor(
 
 type BoundaryTargetRuntime = Pick<
   QuirkyRuntimeService,
-  'showTerminalWorkspaceLaunchScope' | 'getTerminalWorktreeIdForHandle'
+  | 'showTerminalWorkspaceLaunchScope'
+  | 'getTerminalWorktreeIdForHandle'
+  | 'resolveOrchestrationWorkerServer'
 >
 
 function chatSessionWorkspaceId(params: unknown): string | undefined {
@@ -105,40 +107,70 @@ function chatSessionWorkspaceId(params: unknown): string | undefined {
   return found.kind === 'found' ? found.record.location.workspaceId : undefined
 }
 
+function localTarget(worktreeId: string | undefined): BoundaryTarget | undefined {
+  return worktreeId === undefined ? undefined : { hostId: LOCAL_EXECUTION_HOST_ID, worktreeId }
+}
+
+/**
+ * The worktree an `on` worker start places its worker in. Only an `id:` selector names a remote
+ * worktree this host can read; any other selector (a path, a branch) is kept verbatim and
+ * matches no member, as does an environment that no longer resolves, so both ask the user.
+ */
+function remoteWorkerStartTarget(
+  runtime: BoundaryTargetRuntime,
+  environment: string,
+  selector: string
+): BoundaryTarget {
+  let environmentId = environment
+  try {
+    environmentId = runtime.resolveOrchestrationWorkerServer(environment).environmentId
+  } catch {
+    // the raw name stands in, so the host id matches no member
+  }
+  return {
+    hostId: toRuntimeExecutionHostId(environmentId),
+    worktreeId: selector.startsWith(ID_SELECTOR_PREFIX)
+      ? selector.slice(ID_SELECTOR_PREFIX.length)
+      : selector
+  }
+}
+
 /**
  * The workspace a boundary mutation acts on, or undefined when the params name none that
  * resolves, which leaves the call unchecked. Sends name their target indirectly: a terminal by
- * handle, a chat by session; everything else by the params' own worktree fields.
+ * handle, a chat by session; everything else by the params' own worktree fields. A worker start
+ * `on` another host always yields a target, since its worktree cannot be resolved here.
  */
 export async function resolveBoundaryTarget(
   runtime: BoundaryTargetRuntime,
   method: string,
   params: unknown
-): Promise<string | undefined> {
+): Promise<BoundaryTarget | undefined> {
   switch (method) {
     case TERMINAL_SEND: {
       const handle = stringField(params, 'terminal')
-      return (handle && runtime.getTerminalWorktreeIdForHandle(handle)) || undefined
+      return localTarget((handle && runtime.getTerminalWorktreeIdForHandle(handle)) || undefined)
     }
     case CHAT_SEND:
-      return chatSessionWorkspaceId(params)
+      return localTarget(chatSessionWorkspaceId(params))
     case WORKER_START: {
       const selector = workerStartExistingSelector(params)
-      return selector === undefined
-        ? undefined
-        : resolveTargetWorktreeId(runtime, { worktree: selector })
+      if (selector === undefined) {
+        return undefined
+      }
+      const environment = stringField(params, 'on')
+      return environment === undefined
+        ? localTarget(await resolveTargetWorktreeId(runtime, { worktree: selector }))
+        : remoteWorkerStartTarget(runtime, environment, selector)
     }
     default:
-      return resolveTargetWorktreeId(runtime, params)
+      return localTarget(await resolveTargetWorktreeId(runtime, params))
   }
 }
 
 /** Whether the target is neither a member nor the home folder of the boundary's workstream. */
-export function isOutsideWorkstream(boundary: WorkstreamBoundary, worktreeId: string): boolean {
-  return !getWorkstreamWorkerHooks().isMemberOrHome(boundary.workstreamId, {
-    hostId: LOCAL_EXECUTION_HOST_ID,
-    worktreeId
-  })
+export function isOutsideWorkstream(boundary: WorkstreamBoundary, target: BoundaryTarget): boolean {
+  return !getWorkstreamWorkerHooks().isMemberOrHome(boundary.workstreamId, target)
 }
 
 export function workstreamBoundaryReason(boundary: WorkstreamBoundary): string {
