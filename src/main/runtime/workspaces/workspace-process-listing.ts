@@ -23,7 +23,10 @@ import type { Repo } from '../../../shared/repo-types'
 import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import type { GlobalSettings } from '../../../shared/global-settings-types'
 import { enrichMissingRepoGitRemoteIdentities } from '../../repo-git-remote-identity-enrichment'
-import { ensureStructuredAgentSessionHost as installStructuredAgentSessionHost } from '../structured-agent-session-runtime'
+import {
+  ensureStructuredAgentSessionHost as installStructuredAgentSessionHost,
+  onNativeChatUnsharedSkillPathsChange
+} from '../structured-agent-session-runtime'
 import {
   createStructuredAttentionMobileDelivery,
   readStructuredAttentionWorkspaceLabels
@@ -274,6 +277,8 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
       },
       nativeChatSharedSkills: {
         unsharedSkillPaths: () => this.requireStore().getSettings().nativeChatUnsharedSkills ?? [],
+        onUnsharedSkillPathsChange: (listener) =>
+          onNativeChatUnsharedSkillPathsChange(this.requireStore(), listener),
         registry: defaultSharedSkillSessionRegistry
       },
       resolveShellEnvironmentPolicy: () =>

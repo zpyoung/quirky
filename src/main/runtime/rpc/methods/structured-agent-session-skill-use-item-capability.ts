@@ -73,3 +73,11 @@ export function projectSkillUseItemEvent(
   }
   return event
 }
+
+/** `agentSession.item`'s reply; null (no such item) passes through. */
+export function projectSkillUseItem(
+  ctx: SkillUseItemReader,
+  item: AgentJournalRenderItem | null
+): AgentJournalRenderItem | null {
+  return item === null || readsSkillUseItems(ctx) ? item : downgraded(item)
+}
