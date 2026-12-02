@@ -172,6 +172,31 @@ describe('release checkout workspace packages', () => {
     expect(existsSync(join(staging, 'node_modules'))).toBe(false)
   })
 
+  it('resolves a release cut before the rename through its orca-source exports', async () => {
+    const { repo, commit } = commitRelease({
+      'pnpm-workspace.yaml': 'packages:\n  - src/packages/*\n',
+      'src/packages/process-host/package.json': JSON.stringify({
+        name: '@orca/process-host',
+        exports: {
+          './process-spec': {
+            'orca-source': './src/process-spec.ts',
+            default: './dist/process-spec.js'
+          }
+        }
+      }),
+      'src/packages/process-host/src/process-spec.ts': 'export const spec = 1\n',
+      'src/main/consumer.ts':
+        "import { spec } from '@orca/process-host/process-spec'\nexport { spec }\n"
+    })
+    const staging = temporaryDirectory('quirky-cross-version-release-staging-')
+
+    await extractReleaseCheckoutTree(repo, staging, commit)
+
+    expect(readFileSync(join(staging, 'src/main/consumer.ts'), 'utf8')).toContain(
+      '../packages/process-host/src/process-spec.ts'
+    )
+  })
+
   it.each([
     '@quirky/process-host/internal',
     '@quirky/release-tool/private',
