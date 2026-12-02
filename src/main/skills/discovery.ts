@@ -269,6 +269,10 @@ export async function discoverSkills(args: {
   cwd?: string
   includeCwd?: boolean
   providerRootOverrides?: SkillProviderRootOverrides
+  /** A Codex home other than `<homeDir>/.codex`: a chat's own account home. */
+  codexHome?: string
+  /** A Claude config home other than `<homeDir>/.claude`: a chat's own account home. */
+  claudeHome?: string
   refresh?: boolean
   names?: string[]
   sourceKinds?: SkillSourceKind[]
@@ -283,7 +287,11 @@ export async function discoverSkills(args: {
     ...(args.cwd &&
     args.includeCwd !== false &&
     (!args.sourceKinds?.length || args.sourceKinds.includes('plugin'))
-      ? await discoverLiveClaudePluginSkillSources({ homeDir, cwd: args.cwd })
+      ? await discoverLiveClaudePluginSkillSources({
+          homeDir,
+          cwd: args.cwd,
+          ...(args.claudeHome ? { claudeHome: args.claudeHome } : {})
+        })
       : [])
   ].filter((root) => rootMayContainSourceKind(root, args.sourceKinds))
   const scans = await Promise.all(roots.map((root) => scanRootShared(root, refresh)))
