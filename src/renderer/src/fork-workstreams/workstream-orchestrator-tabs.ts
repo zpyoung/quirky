@@ -5,7 +5,7 @@ import type { AppState } from '@/store/types'
 
 export type OrchestratorTabsState = Pick<
   AppState,
-  'unifiedTabsByWorktree' | 'groupsByWorktree' | 'activeWorktreeId' | 'closeUnifiedTab'
+  'unifiedTabsByWorktree' | 'groupsByWorktree' | 'closeUnifiedTab' | 'activateTab'
 >
 
 function homeWorktreeId(workstream: Workstream): string {
@@ -14,28 +14,40 @@ function homeWorktreeId(workstream: Workstream): string {
 }
 
 /**
- * Closes the home workspace's chat tabs bound to the orchestrator session this restart replaced, so
- * each restart leaves one chat tab instead of a growing stack. The tab the user is looking at stays.
+ * Closes the home workspace's chat tabs bound to orchestrator sessions this workstream has since
+ * replaced, so restarts leave one chat tab instead of a growing stack. Only sessions in
+ * `priorSessionIds` are touched, so chat tabs the user opened in the home folder stay. A stale tab
+ * stays until a tab for the current session exists; when the stale tab was the one showing, the
+ * current session's tab takes its place first.
  */
-export function closeSupersededOrchestratorTabs(
+export function sweepSupersededOrchestratorTabs(
   state: OrchestratorTabsState,
-  previous: Workstream,
-  next: Workstream
+  workstream: Workstream,
+  priorSessionIds: ReadonlySet<string>
 ): void {
-  const previousSessionId = previous.orchestrator.agentSessionId
-  if (!previousSessionId || previousSessionId === next.orchestrator.agentSessionId) {
+  const currentSessionId = workstream.orchestrator.agentSessionId
+  if (!currentSessionId || priorSessionIds.size === 0) {
     return
   }
-  const worktreeId = homeWorktreeId(next)
-  const focusedTabIds =
-    state.activeWorktreeId === worktreeId
-      ? new Set((state.groupsByWorktree[worktreeId] ?? []).map((group) => group.activeTabId))
-      : new Set<string | null>()
-  const superseded = (state.unifiedTabsByWorktree[worktreeId] ?? []).filter(
-    (tab) =>
-      isStructuredTab(tab) && tab.entityId === previousSessionId && !focusedTabIds.has(tab.id)
+  const worktreeId = homeWorktreeId(workstream)
+  const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
+  const chatTabs = tabs.filter(isStructuredTab)
+  const currentTabs = chatTabs.filter((tab) => tab.entityId === currentSessionId)
+  if (currentTabs.length === 0) {
+    return
+  }
+  const stale = chatTabs.filter(
+    (tab) => tab.entityId !== currentSessionId && priorSessionIds.has(tab.entityId)
   )
-  for (const tab of superseded) {
+  const groups = state.groupsByWorktree[worktreeId] ?? []
+  for (const tab of stale) {
+    const wasShowing = groups.some(
+      (group) => group.id === tab.groupId && group.activeTabId === tab.id
+    )
+    const replacement = currentTabs.find((candidate) => candidate.groupId === tab.groupId)
+    if (wasShowing && replacement) {
+      state.activateTab(replacement.id, { worktreeId, recordFocus: false })
+    }
     state.closeUnifiedTab(tab.id, { preserveWorktreeSelection: true })
   }
 }

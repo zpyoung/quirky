@@ -152,49 +152,126 @@ describe('workstreams slice', () => {
     expect(store.getState().workstreamsById).toEqual({})
   })
 
-  it('closes the home chat tab of the orchestrator session a restart replaced', async () => {
-    const withSession = (agentSessionId: string): Workstream => {
-      const base = makeWorkstream('ws_a')
-      return { ...base, orchestrator: { ...base.orchestrator, agentSessionId } }
-    }
-    const fake = makeBridge([withSession('old')])
-    installBridge(fake.bridge)
-    const store = createTestStore()
-    await store.getState().hydrateWorkstreams()
-    const closeUnifiedTab = vi.fn(() => null)
+  describe('orchestrator chat tabs in the home workspace', () => {
     const home = 'folder:ws_a-home'
-    store.setState({
-      closeUnifiedTab,
-      activeWorktreeId: home,
-      unifiedTabsByWorktree: {
-        [home]: [
-          {
-            id: 'agent-session:old',
-            entityId: 'old',
-            groupId: 'group-1',
-            worktreeId: home,
-            contentType: 'agent-session',
-            agentSessionAgent: 'claude',
-            label: 'ws_a',
-            customLabel: null,
-            color: null,
-            sortOrder: 0,
-            createdAt: 1
-          }
-        ]
-      },
-      groupsByWorktree: {
-        [home]: [
-          { id: 'group-1', worktreeId: home, activeTabId: null, tabOrder: ['agent-session:old'] }
-        ]
-      }
+    const withSession = (
+      agentSessionId: string,
+      overrides: Partial<Workstream> = {}
+    ): Workstream => {
+      const base = makeWorkstream('ws_a')
+      return { ...base, orchestrator: { ...base.orchestrator, agentSessionId }, ...overrides }
+    }
+    const chatTab = (entityId: string) => ({
+      id: `agent-session:${entityId}`,
+      entityId,
+      groupId: 'group-1',
+      worktreeId: home,
+      contentType: 'agent-session' as const,
+      agentSessionAgent: 'claude' as const,
+      label: 'ws_a',
+      customLabel: null,
+      color: null,
+      sortOrder: 0,
+      createdAt: 1
+    })
+    const showTabs = (
+      store: ReturnType<typeof createTestStore>,
+      sessionIds: string[],
+      activeSessionId: string | null
+    ) => {
+      const closeUnifiedTab = vi.fn((_tabId: string, _opts?: object) => null)
+      const activateTab = vi.fn()
+      store.setState({
+        closeUnifiedTab,
+        activateTab,
+        activeWorktreeId: home,
+        unifiedTabsByWorktree: { [home]: sessionIds.map(chatTab) },
+        groupsByWorktree: {
+          [home]: [
+            {
+              id: 'group-1',
+              worktreeId: home,
+              activeTabId: activeSessionId ? `agent-session:${activeSessionId}` : null,
+              tabOrder: sessionIds.map((id) => `agent-session:${id}`)
+            }
+          ]
+        }
+      })
+      return { closeUnifiedTab, activateTab }
+    }
+
+    it('moves focus to the new session tab and closes the focused replaced one', async () => {
+      const fake = makeBridge([withSession('old')])
+      installBridge(fake.bridge)
+      const store = createTestStore()
+      await store.getState().hydrateWorkstreams()
+      const { closeUnifiedTab, activateTab } = showTabs(store, ['old', 'new'], 'old')
+
+      fake.byId.set('ws_a', withSession('new'))
+      await store.getState().applyWorkstream('ws_a')
+
+      expect(activateTab).toHaveBeenCalledWith('agent-session:new', {
+        worktreeId: home,
+        recordFocus: false
+      })
+      expect(closeUnifiedTab).toHaveBeenCalledWith('agent-session:old', {
+        preserveWorktreeSelection: true
+      })
     })
 
-    fake.byId.set('ws_a', withSession('new'))
-    await store.getState().applyWorkstream('ws_a')
+    it('keeps the replaced tab until a tab for the new session appears', async () => {
+      const fake = makeBridge([withSession('old')])
+      installBridge(fake.bridge)
+      const store = createTestStore()
+      const unsubscribe = wireWorkstreamsIpcEvents(store)
+      await vi.waitFor(() => expect(store.getState().workstreamsHydrated).toBe(true))
+      const { closeUnifiedTab } = showTabs(store, ['old'], 'old')
 
-    expect(closeUnifiedTab).toHaveBeenCalledWith('agent-session:old', {
-      preserveWorktreeSelection: true
+      fake.byId.set('ws_a', withSession('new'))
+      await store.getState().applyWorkstream('ws_a')
+      expect(closeUnifiedTab).not.toHaveBeenCalled()
+
+      store.setState({ unifiedTabsByWorktree: { [home]: ['old', 'new'].map(chatTab) } })
+
+      expect(closeUnifiedTab).toHaveBeenCalledWith('agent-session:old', {
+        preserveWorktreeSelection: true
+      })
+      unsubscribe()
+    })
+
+    it('sweeps every earlier orchestrator tab across several restarts and spares user chats', async () => {
+      const fake = makeBridge([withSession('s1')])
+      installBridge(fake.bridge)
+      const store = createTestStore()
+      await store.getState().hydrateWorkstreams()
+      fake.byId.set('ws_a', withSession('s2'))
+      await store.getState().applyWorkstream('ws_a')
+      fake.byId.set('ws_a', withSession('s3'))
+      await store.getState().applyWorkstream('ws_a')
+      const { closeUnifiedTab } = showTabs(store, ['s1', 's2', 's3', 'user-chat'], 's2')
+
+      store.getState().sweepOrchestratorTabs()
+
+      expect(closeUnifiedTab.mock.calls.map(([tabId]) => tabId).sort()).toEqual([
+        'agent-session:s1',
+        'agent-session:s2'
+      ])
+    })
+
+    it('sweeps tabs of the earlier session when an archived workstream is reopened', async () => {
+      const fake = makeBridge([withSession('old')])
+      installBridge(fake.bridge)
+      const store = createTestStore()
+      await store.getState().hydrateWorkstreams()
+      fake.byId.set('ws_a', withSession('old', { archivedAt: '2026-03-01T00:00:00.000Z' }))
+      await store.getState().applyWorkstream('ws_a')
+      expect(store.getState().workstreamsById).toEqual({})
+      const { closeUnifiedTab } = showTabs(store, ['old', 'new', 'user-chat'], null)
+
+      fake.byId.set('ws_a', withSession('new'))
+      await store.getState().applyWorkstream('ws_a')
+
+      expect(closeUnifiedTab.mock.calls.map(([tabId]) => tabId)).toEqual(['agent-session:old'])
     })
   })
 
