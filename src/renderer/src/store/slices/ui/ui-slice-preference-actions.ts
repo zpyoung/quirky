@@ -6,10 +6,10 @@ import {
   DEFAULT_SHOW_SLEEPING_WORKSPACES,
   DEFAULT_STATUS_BAR_ITEMS,
   DEFAULT_WORKTREE_CARD_PROPERTIES,
-  getWorktreeCardModeUpdates,
   normalizeAgentActivityDisplayMode,
   normalizeWorktreeCardProperties
 } from '../../../../../shared/constants'
+import { getWorktreeCardLayoutUpdates } from '../../../../../shared/worktree/card-properties'
 import {
   DEFAULT_USAGE_PERCENTAGE_DISPLAY,
   normalizeUsagePercentageDisplay
@@ -193,7 +193,10 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     worktreeCardProperties: [...DEFAULT_WORKTREE_CARD_PROPERTIES],
     _worktreeCardModeDefaulted: true,
     setWorktreeCardMode: (mode) => {
-      const updates = getWorktreeCardModeUpdates(mode)
+      get().setWorktreeCardLayout(mode === 'Compact' ? 'compact' : 'detailed')
+    },
+    setWorktreeCardLayout: (layout) => {
+      const updates = getWorktreeCardLayoutUpdates(layout)
       set((s) => ({
         settings: s.settings ? { ...s.settings, ...updates.settings } : s.settings,
         worktreeCardProperties: updates.ui.worktreeCardProperties,

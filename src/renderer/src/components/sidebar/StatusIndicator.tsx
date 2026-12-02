@@ -1,7 +1,6 @@
 import React from 'react'
 import { Activity } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { AgentQuestionIcon } from '@/components/AgentQuestionIcon'
 import { AgentStateDot } from '@/components/AgentStateDot'
 import { AgentWorkingSpinner } from '@/components/AgentWorkingSpinner'
 import {
@@ -9,6 +8,8 @@ import {
   type StateIndicatorTooltipSide
 } from '@/components/StateIndicatorTooltip'
 import { getWorktreeStatusLabel, type WorktreeStatus } from '@/lib/worktree-status'
+import { StatusRingGlyph } from './StatusRingGlyph'
+import { STATUS_SHAPES, type StatusShape } from './status-indicator-shapes'
 
 // Why: re-export WorktreeStatus under the existing `Status` alias so the
 // sidebar component and the canonical lib share one source of truth — the
@@ -39,86 +40,20 @@ const StatusIndicator = React.memo(function StatusIndicator({
   tooltipSide,
   ...rest
 }: StatusIndicatorProps) {
-  const tooltipLabel =
-    showTooltip && AGENT_STATUS_TOOLTIP_STATUSES.has(status) ? getWorktreeStatusLabel(status) : null
-  let indicator: React.JSX.Element
+  const label = getWorktreeStatusLabel(status)
+  const tooltipLabel = showTooltip && AGENT_STATUS_TOOLTIP_STATUSES.has(status) ? label : null
+  const shape = STATUS_SHAPES[status]
 
-  if (status === 'working') {
-    indicator = (
-      <span
-        className={cn('inline-flex h-3 w-3 shrink-0 items-center justify-center', className)}
-        {...rest}
-      >
-        <AgentWorkingSpinner className="size-2" />
-      </span>
-    )
-  } else if (status === 'monitoring') {
-    indicator = (
-      <span
-        className={cn('inline-flex h-3 w-3 shrink-0 items-center justify-center', className)}
-        {...rest}
-      >
-        <Activity className="size-3 text-agent-working" aria-hidden="true" />
-      </span>
-    )
-  } else if (status === 'failed') {
-    indicator = (
-      <span
-        className={cn('inline-flex h-3 w-3 shrink-0 items-center justify-center', className)}
-        {...rest}
-      >
-        <span className="block size-1.5 rounded-full bg-agent-failed" />
-      </span>
-    )
-  } else if (status === 'interrupted') {
-    // Why: a user's Stop is not news; muted, never the fault red or the finished green.
-    indicator = (
-      <span
-        className={cn('inline-flex h-3 w-3 shrink-0 items-center justify-center', className)}
-        {...rest}
-      >
-        <span className="block size-1.5 rounded-full bg-muted-foreground" />
-      </span>
-    )
-  } else if (status === 'unconfirmed') {
-    // Why: AgentStateDot owns the missing-evidence glyph and tone; the tooltip stays this one's.
-    indicator = (
-      <span
-        className={cn('inline-flex h-3 w-3 shrink-0 items-center justify-center', className)}
-        {...rest}
-      >
-        <AgentStateDot state="unconfirmed" size="md" title={null} />
-      </span>
-    )
-  } else if (status === 'permission') {
-    indicator = (
-      <span
-        className={cn('inline-flex h-3 w-3 shrink-0 items-center justify-center', className)}
-        {...rest}
-      >
-        <AgentQuestionIcon className="size-3" />
-      </span>
-    )
-  } else {
-    indicator = (
-      <span
-        className={cn('inline-flex h-3 w-3 shrink-0 items-center justify-center', className)}
-        {...rest}
-      >
-        <span
-          className={cn(
-            'block size-2 rounded-full',
-            status === 'done' || status === 'active'
-              ? // Green dot for both hook-reported 'done' and the heuristic
-                // 'active' (terminal open, quiet). Working uses the spinning
-                // blue ring above; 'inactive' stays grey.
-                'bg-agent-done'
-              : 'bg-muted-foreground/40'
-          )}
-        />
-      </span>
-    )
-  }
+  const indicator = (
+    <span
+      role="img"
+      aria-label={label}
+      className={cn('inline-flex h-3 w-3 shrink-0 items-center justify-center', className)}
+      {...rest}
+    >
+      {renderShape(shape)}
+    </span>
+  )
 
   return (
     <StateIndicatorTooltip label={tooltipLabel} side={tooltipSide}>
@@ -126,5 +61,33 @@ const StatusIndicator = React.memo(function StatusIndicator({
     </StateIndicatorTooltip>
   )
 })
+
+function renderShape(shape: StatusShape): React.JSX.Element {
+  switch (shape) {
+    case 'spinning-ring':
+      return <AgentWorkingSpinner className="size-2" />
+    case 'pulsing-activity':
+      return (
+        <Activity
+          className="size-3 text-agent-working animate-pulse motion-reduce:animate-none"
+          aria-hidden="true"
+        />
+      )
+    case 'filled-dot':
+      return <span className="block size-2 rounded-full bg-agent-question" />
+    case 'broken-ring':
+      return <StatusRingGlyph pattern="broken" className="text-agent-failed" />
+    case 'gapped-ring':
+      return <StatusRingGlyph pattern="gapped" className="text-muted-foreground" />
+    case 'checked-ring':
+      return <StatusRingGlyph pattern="solid" withCheck className="text-agent-done" />
+    case 'solid-dot':
+      return <span className="block size-2 rounded-full bg-agent-done" />
+    case 'unconfirmed-dot':
+      return <AgentStateDot state="unconfirmed" size="md" title={null} />
+    case 'hollow-ring':
+      return <StatusRingGlyph pattern="solid" className="text-muted-foreground/60" />
+  }
+}
 
 export default StatusIndicator

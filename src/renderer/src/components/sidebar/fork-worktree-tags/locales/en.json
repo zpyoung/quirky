@@ -1,0 +1,107 @@
+{
+  "auto": {
+    "components": {
+      "sidebar": {
+        "WorkspaceCleanupFooter": {
+          "canDelete_one": "{{count}} worktree can be deleted",
+          "canDelete_other": "{{count}} worktrees can be deleted",
+          "review": "Review"
+        },
+        "WorktreeCardHoverFacts": {
+          "tags": "Tags",
+          "state": "State",
+          "lastActivity": "Last activity {{when}}",
+          "portBlock": "Port block",
+          "portRange": "Ports {{start}}–{{end}} (PORT={{start}})"
+        },
+        "WorktreeContextMenu": {
+          "tags": "Tags…",
+          "unarchive": "Unarchive",
+          "archive": "Archive",
+          "archiveFailed": "Couldn’t update this workspace."
+        },
+        "SidebarWorkspaceOptionsMenu": {
+          "layoutAuto": "Auto"
+        },
+        "FoldedAttentionCount": {
+          "needsYou_one": "{{count}} needs you",
+          "needsYou_other": "{{count}} need you"
+        },
+        "WorktreeBulkBar": {
+          "label": "Bulk actions",
+          "selected": "{{count}} selected",
+          "tag": "Tag",
+          "group": "Group",
+          "removeFromGroup": "Remove from group",
+          "status": "Status",
+          "sleep": "Sleep",
+          "archive": "Archive",
+          "clear": "Clear selection",
+          "writeFailed": "Some workspaces couldn’t be updated."
+        },
+        "TagChipRow": {
+          "moreTags_one": "{{count}} more tag: {{names}}",
+          "moreTags_other": "{{count}} more tags: {{names}}"
+        },
+        "TagSwatchRow": {
+          "grey": "Grey",
+          "red": "Red",
+          "orange": "Orange",
+          "amber": "Amber",
+          "green": "Green",
+          "teal": "Teal",
+          "blue": "Blue",
+          "purple": "Purple",
+          "pink": "Pink",
+          "label": "Tag color"
+        },
+        "TagsPopover": {
+          "searchPlaceholder": "Search or create a tag",
+          "searchLabel": "Search tags",
+          "empty": "No tags yet",
+          "create": "Create “{{name}}”",
+          "skippedHosts_one": "{{count}} workspace is on a host without tag support and is left out.",
+          "skippedHosts_other": "{{count}} workspaces are on hosts without tag support and are left out."
+        },
+        "worktreeTagActions": {
+          "invalidName": "Tag names need 1 to {{max}} characters.",
+          "unsupportedHost": "This workspace’s host doesn’t support tags yet.",
+          "hostUnreachable": "A host couldn’t be updated. Try again when it reconnects.",
+          "writeFailed": "Couldn’t update tags."
+        }
+      },
+      "workspace": {
+        "cleanup": {
+          "reasonSentence": {
+            "unpushed_one": "Has {{count}} unpushed commit",
+            "unpushed_other": "Has {{count}} unpushed commits",
+            "uncommitted": "Has uncommitted changes",
+            "archivedNothingUnpushed_one": "Archived {{count}} day ago, nothing unpushed",
+            "archivedNothingUnpushed_other": "Archived {{count}} days ago, nothing unpushed",
+            "archived_one": "Archived {{count}} day ago",
+            "archived_other": "Archived {{count}} days ago",
+            "idleClean_one": "Idle {{count}} day, clean",
+            "idleClean_other": "Idle {{count}} days, clean",
+            "idle_one": "Idle {{count}} day",
+            "idle_other": "Idle {{count}} days"
+          }
+        }
+      }
+    },
+    "store": {
+      "slices": {
+        "worktrees": {
+          "metadata": {
+            "worktree": {
+              "meta": {
+                "persist": {
+                  "worktreeTags": "Update the remote runtime to tag this workspace"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

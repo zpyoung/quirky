@@ -22,6 +22,9 @@ import { useWorktreeDocumentDrop } from '../drag/use-document-drop'
 import { useWorktreeLineageDropCommit } from '../drag/use-lineage-drop-commit'
 import { useWorktreeListKeyboardNavigation } from '../navigation/use-keyboard'
 import { useWorktreeListVirtualizer } from './use-virtualizer'
+import { useAutoCardLayout } from './use-auto-card-layout'
+import { AutoCardLayoutContext } from './auto-card-layout-context'
+import { resolveWorktreeCardLayout } from '../../../../../../shared/worktree/card-properties'
 import { useWorktreeNativeDrag } from '../drag/use-native-drag'
 import { useWorktreePointerDrag } from '../drag/use-pointer-drag'
 import { useWorktreeSidebarHeaderDrag } from '../drag/use-header-drag'
@@ -163,6 +166,17 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     scrollRef,
     scrollOffsetRef,
     suppressMeasurementAdjustmentUntilRef: scrollSuppression.suppressMeasurementAdjustmentUntilRef
+  })
+
+  const autoExpandedCardKeys = useAutoCardLayout({
+    enabled: !newCardStyle && resolveWorktreeCardLayout(settings) === 'auto',
+    renderRows,
+    firstHeaderIndex,
+    virtualizer: virtualization.virtualizer,
+    scrollRef,
+    scrollElement,
+    activeWorktreeId,
+    selectedWorktreeIds: props.selectedWorktreeIds
   })
 
   usePendingSidebarReveal({
@@ -354,54 +368,56 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   })
 
   return (
-    <div
-      data-worktree-sidebar-container
-      data-contextual-tour-target="workspace-list"
-      className="relative min-h-0 flex-1"
-    >
+    <AutoCardLayoutContext.Provider value={autoExpandedCardKeys}>
       <div
-        ref={setScrollRootRef}
-        data-worktree-sidebar
-        tabIndex={0}
-        role="listbox"
-        aria-label={translate('auto.components.sidebar.WorktreeList.bfbedc547b', 'Worktrees')}
-        aria-orientation="vertical"
-        aria-multiselectable="true"
-        aria-activedescendant={getActiveDescendantOptionId({
-          activeWorktreeId,
-          activeWorkspaceExecutionHostId: props.activeWorkspaceExecutionHostId,
-          primaryActiveRowKey: primaryActive.primaryActiveWorktreeRow?.rowKey,
-          pinnedDisplayPolicy,
-          renderRows,
-          virtualItems
-        })}
-        onKeyDown={handleContainerKeyDown}
-        // Why: trackpad momentum fires sparse scroll events after the input stream quiets; suppress correction until the viewport stops.
-        onScroll={handleScroll}
-        onPointerDown={handleScrollPointerDown}
-        onTouchMove={markDirectScrollInput}
-        onWheel={markDirectScrollInput}
-        onDragOver={nativeDrag.handleWorktreeDragOver}
-        onDrop={nativeDrag.handleWorktreeDrop}
-        className="worktree-sidebar-scrollbar h-full overflow-y-auto overflow-x-hidden pl-1 scrollbar-sleek outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset pt-px"
-        style={WORKTREE_SIDEBAR_SCROLL_STYLE}
+        data-worktree-sidebar-container
+        data-contextual-tour-target="workspace-list"
+        className="relative min-h-0 flex-1"
       >
         <div
-          role="presentation"
-          className="relative w-full"
-          style={{ height: `${virtualization.virtualizer.getTotalSize()}px` }}
+          ref={setScrollRootRef}
+          data-worktree-sidebar
+          tabIndex={0}
+          role="listbox"
+          aria-label={translate('auto.components.sidebar.WorktreeList.bfbedc547b', 'Worktrees')}
+          aria-orientation="vertical"
+          aria-multiselectable="true"
+          aria-activedescendant={getActiveDescendantOptionId({
+            activeWorktreeId,
+            activeWorkspaceExecutionHostId: props.activeWorkspaceExecutionHostId,
+            primaryActiveRowKey: primaryActive.primaryActiveWorktreeRow?.rowKey,
+            pinnedDisplayPolicy,
+            renderRows,
+            virtualItems
+          })}
+          onKeyDown={handleContainerKeyDown}
+          // Why: trackpad momentum fires sparse scroll events after the input stream quiets; suppress correction until the viewport stops.
+          onScroll={handleScroll}
+          onPointerDown={handleScrollPointerDown}
+          onTouchMove={markDirectScrollInput}
+          onWheel={markDirectScrollInput}
+          onDragOver={nativeDrag.handleWorktreeDragOver}
+          onDrop={nativeDrag.handleWorktreeDrop}
+          className="worktree-sidebar-scrollbar h-full overflow-y-auto overflow-x-hidden pl-1 scrollbar-sleek outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset pt-px"
+          style={WORKTREE_SIDEBAR_SCROLL_STYLE}
         >
-          {renderWorktreeSidebarDropIndicators({
-            headerDrag,
-            worktreeDragState: runtime.worktreeDragState
-          })}
-          {virtualItems.map((vItem) => {
-            const row = renderRows[vItem.index]
-            return row ? renderWorktreeVirtualRow(rowContext, row, vItem) : null
-          })}
+          <div
+            role="presentation"
+            className="relative w-full"
+            style={{ height: `${virtualization.virtualizer.getTotalSize()}px` }}
+          >
+            {renderWorktreeSidebarDropIndicators({
+              headerDrag,
+              worktreeDragState: runtime.worktreeDragState
+            })}
+            {virtualItems.map((vItem) => {
+              const row = renderRows[vItem.index]
+              return row ? renderWorktreeVirtualRow(rowContext, row, vItem) : null
+            })}
+          </div>
         </div>
+        {showScrollToTop ? <WorktreeListScrollToTopButton onClick={scrollToTop} /> : null}
       </div>
-      {showScrollToTop ? <WorktreeListScrollToTopButton onClick={scrollToTop} /> : null}
-    </div>
+    </AutoCardLayoutContext.Provider>
   )
 })

@@ -41,7 +41,7 @@ describe('StatusIndicator', () => {
     expect(markup).toContain('data-agent-spinner')
   })
 
-  it('renders monitoring as a static heartbeat glyph', () => {
+  it('renders monitoring as the heartbeat glyph', () => {
     const markup = renderMarkup('monitoring')
 
     expect(markup).toContain('data-state-indicator-tooltip="Monitoring background tasks"')
@@ -51,45 +51,59 @@ describe('StatusIndicator', () => {
     expect(markup).not.toContain('data-agent-spinner')
   })
 
-  it('renders permission as the shared question glyph', () => {
+  it('renders permission as a filled dot in the agent-question color', () => {
     const markup = renderMarkup('permission')
 
-    expect(markup).toContain('lucide-message-circle-question-mark')
-    expect(markup).toContain('text-agent-question')
-    expect(markup).not.toContain('text-amber-500')
+    expect(markup).toContain('bg-agent-question')
+    expect(markup).not.toContain('<svg')
     expect(markup).not.toContain('data-agent-spinner')
   })
 
-  it('renders active as full green dot', () => {
-    const classNames = renderDotClassNames('active')
-
-    expect(classNames).toContain('bg-agent-done')
+  it('renders active as a solid green dot', () => {
+    expect(renderDotClassNames('active')).toContain('bg-agent-done')
   })
 
-  it('renders done as a green dot', () => {
-    const classNames = renderDotClassNames('done')
+  it('renders done as a green ring with a check', () => {
+    const markup = renderMarkup('done')
 
-    expect(classNames).toContain('bg-agent-done')
-    expect(classNames).not.toContain('bg-emerald-500')
+    expect(markup).toContain('text-agent-done')
+    expect(markup).toContain('<path')
   })
 
-  it('renders inactive as the quiet muted dot', () => {
-    const classNames = renderDotClassNames('inactive')
+  it('renders inactive as a hollow ring', () => {
+    const markup = renderMarkup('inactive')
 
-    expect(classNames).toContain('bg-muted-foreground/40')
-    expect(classNames).not.toContain('bg-neutral-500/40')
+    expect(markup).toContain('<circle')
+    expect(markup).not.toContain('stroke-dasharray')
+    expect(markup).not.toContain('<path')
   })
 
-  it("renders a user's Stop muted, distinct from done and from a failure", () => {
-    const classNames = renderDotClassNames('interrupted')
+  it("renders a user's Stop as a muted ring with a gap, not the fault red", () => {
+    const markup = renderMarkup('interrupted')
 
-    expect(classNames).toContain('bg-muted-foreground')
-    expect(classNames).not.toContain('bg-agent-done')
-    expect(classNames).not.toContain('bg-agent-failed')
+    expect(markup).toContain('stroke-dasharray')
+    expect(markup).toContain('text-muted-foreground')
+    expect(markup).not.toContain('text-agent-failed')
   })
 
-  it('renders failed as a red dot', () => {
-    expect(renderDotClassNames('failed')).toContain('bg-agent-failed')
+  it('renders failed as a broken red ring', () => {
+    const markup = renderMarkup('failed')
+
+    expect(markup).toContain('stroke-dasharray')
+    expect(markup).toContain('text-agent-failed')
+  })
+
+  it('stops the monitoring pulse under reduced motion', () => {
+    expect(renderMarkup('monitoring')).toContain('motion-reduce:animate-none')
+  })
+
+  it.each([
+    ['working', 'Working'],
+    ['permission', 'Needs permission'],
+    ['failed', 'Failed'],
+    ['inactive', 'Inactive']
+  ] as const)('names the %s shape for assistive technology', (status, label) => {
+    expect(renderMarkup(status)).toContain(`aria-label="${label}"`)
   })
 
   it.each([

@@ -11,6 +11,7 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import type { WorktreeCardProperty } from '../../../../shared/ui-chrome-types'
+import { resolveWorktreeCardLayout } from '../../../../shared/worktree/card-properties'
 import { getWorkspaceCardPropertiesValue } from '../../../../shared/workspace-view/workspace-view-options'
 import {
   AGENT_ACTIVITY_DISPLAY_OPTIONS,
@@ -82,9 +83,8 @@ export function WorktreeCardDisplayMenuItem({
 export function WorktreeCardLayoutMenuItem({
   preserveWorkspaceBoardOpen
 }: CardMenuItemProps): React.JSX.Element {
-  const compact = useAppStore((s) => s.settings?.compactWorktreeCards === true)
-  const setWorktreeCardMode = useAppStore((s) => s.setWorktreeCardMode)
-  const cardLayout = compact ? 'compact' : 'detailed'
+  const cardLayout = useAppStore((s) => resolveWorktreeCardLayout(s.settings))
+  const setWorktreeCardLayout = useAppStore((s) => s.setWorktreeCardLayout)
   const cardLayoutLabel =
     CARD_LAYOUT_OPTIONS.find((opt) => opt.id === cardLayout)?.label ?? 'Detailed'
   return (
@@ -109,7 +109,10 @@ export function WorktreeCardLayoutMenuItem({
           onValueChange={(value) => {
             // Why: layout changes are presets, not just density toggles; keep
             // the visible menu path aligned with card property defaults.
-            setWorktreeCardMode(value === 'compact' ? 'Compact' : 'Default')
+            const next = CARD_LAYOUT_OPTIONS.find((opt) => opt.id === value)
+            if (next) {
+              setWorktreeCardLayout(next.id)
+            }
           }}
         >
           {CARD_LAYOUT_OPTIONS.map((opt) => (

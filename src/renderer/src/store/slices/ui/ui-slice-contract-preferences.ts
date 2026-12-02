@@ -1,3 +1,4 @@
+import type { WorktreeCardLayout } from '../../../../../shared/global-settings-types'
 import type { PersistedUIState } from '../../../../../shared/persisted-ui-state-types'
 import type {
   ActivityGroupBy,
@@ -106,6 +107,7 @@ export type UISlicePreferences = {
   worktreeCardProperties: WorktreeCardProperty[]
   _worktreeCardModeDefaulted: boolean
   setWorktreeCardMode: (mode: WorktreeCardMode) => void
+  setWorktreeCardLayout: (layout: WorktreeCardLayout) => void
   setWorktreeCardProperties: (properties: readonly WorktreeCardProperty[]) => void
   agentActivityDisplayMode: AgentActivityDisplayMode
   setAgentActivityDisplayMode: (mode: AgentActivityDisplayMode) => void

@@ -207,8 +207,8 @@ describe('WorktreeCardStatusSlot', () => {
     )
 
     expect(markup).toContain('Needs permission · Unread')
-    expect(markup).toContain('lucide-message-circle-question-mark')
-    expect(markup).toContain('text-agent-question')
+    expect(markup).toContain('bg-agent-question')
+    expect(markup).not.toContain('lucide-message-circle-question-mark')
     expect(markup).not.toContain('data-worktree-status-lane-unread=""')
     expect(markup).not.toContain('data-worktree-unread-alert=""')
     expect(markup).not.toContain('aria-label="Mark as read"')
@@ -362,13 +362,13 @@ describe('WorktreeCardStatusSlot', () => {
 
     // Why: sleep must stay distinct from awake completion; sleeping never collapses into PR.
     expect(markup).toContain('Sleeping')
-    expect(markup).toContain('lucide-moon')
+    expect(markup).toContain('data-sleeping-ring')
     expect(markup).not.toContain('PR checks: Failed')
     expect(markup).not.toContain('text-rose-500/85')
     expect(markup).not.toContain('bg-neutral-500/40')
   })
 
-  it('keeps sleeping moon distinct from the awake green dot when new card style is on', () => {
+  it('keeps sleeping ring distinct from the awake green dot when new card style is on', () => {
     mocks.status = 'done'
     mocks.sleeping = true
     const markup = renderToStaticMarkup(
@@ -385,13 +385,13 @@ describe('WorktreeCardStatusSlot', () => {
     )
 
     expect(markup).toContain('Sleeping')
-    expect(markup).toContain('lucide-moon')
+    expect(markup).toContain('data-sleeping-ring')
     expect(markup).not.toContain('lucide-git-branch')
     expect(markup).not.toContain('bg-agent-done')
     expect(markup).not.toContain('bg-neutral-500/40')
   })
 
-  it('distinguishes awake branch from sleeping moon when new card style is on', () => {
+  it('distinguishes awake branch from sleeping ring when new card style is on', () => {
     mocks.status = 'done'
     const awakeMarkup = renderToStaticMarkup(
       <WorktreeCardStatusSlot
@@ -408,7 +408,7 @@ describe('WorktreeCardStatusSlot', () => {
     )
     expect(awakeMarkup).toContain('Branch')
     expect(awakeMarkup).toContain('lucide-git-branch')
-    expect(awakeMarkup).not.toContain('lucide-moon')
+    expect(awakeMarkup).not.toContain('data-sleeping-ring')
     mocks.sleeping = true
     const sleepingMarkup = renderToStaticMarkup(
       <WorktreeCardStatusSlot
@@ -425,7 +425,7 @@ describe('WorktreeCardStatusSlot', () => {
     )
     // Why: sleeping wins over the branch lane, even with an identity present.
     expect(sleepingMarkup).toContain('Sleeping')
-    expect(sleepingMarkup).toContain('lucide-moon')
+    expect(sleepingMarkup).toContain('data-sleeping-ring')
     expect(sleepingMarkup).not.toContain('lucide-git-branch')
   })
 
@@ -445,9 +445,9 @@ describe('WorktreeCardStatusSlot', () => {
     )
 
     expect(markup).toContain('Done')
-    expect(markup).toContain('bg-agent-done')
+    expect(markup).toContain('text-agent-done')
     expect(markup).not.toContain('lucide-git-branch')
-    expect(markup).not.toContain('lucide-moon')
+    expect(markup).not.toContain('data-sleeping-ring')
     expect(markup).toContain('data-tooltip-root')
   })
 
@@ -492,8 +492,8 @@ describe('WorktreeCardStatusSlot', () => {
     )
 
     expect(markup).toContain('Needs permission')
-    expect(markup).toContain('lucide-message-circle-question-mark')
-    expect(markup).toContain('text-agent-question')
+    expect(markup).toContain('bg-agent-question')
+    expect(markup).not.toContain('lucide-message-circle-question-mark')
     expect(markup).toContain('data-tooltip-root')
     expect(markup).toContain('data-tooltip-content="">Needs permission')
     expect(markup).not.toContain('PR checks: Failed')
@@ -551,7 +551,7 @@ describe('WorktreeCardStatusSlot', () => {
     expect(markup).not.toContain('data-tooltip-root')
   })
 
-  it('overlays an unread badge on the sleeping moon in new card style', () => {
+  it('overlays an unread badge on the sleeping ring in new card style', () => {
     mocks.status = 'done'
     mocks.sleeping = true
     const markup = renderToStaticMarkup(
@@ -573,7 +573,7 @@ describe('WorktreeCardStatusSlot', () => {
     expect(markup).not.toContain('Mark as read')
     expect(markup).not.toContain('group/unread')
     expect(markup).not.toContain('cursor-pointer')
-    expect(markup).toContain('lucide-moon')
+    expect(markup).toContain('data-sleeping-ring')
     expect(markup).toContain('bg-agent-question')
     expect(markup).not.toContain('lucide-bell')
     expect(markup).not.toContain('text-agent-question')

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   WORKSPACE_AGENT_ACTIVITY_LAYOUT_CHOICES,
   WORKSPACE_CARD_DISPLAY_CHOICES,
-  WORKSPACE_CARD_LAYOUT_CHOICES,
+  DESKTOP_WORKSPACE_CARD_LAYOUT_CHOICES,
   WORKSPACE_CARD_PROPERTY_CHOICES,
   WORKSPACE_GROUP_BY_CHOICES,
   WORKSPACE_PROJECT_ORDER_CHOICES,
@@ -24,7 +24,7 @@ import {
 } from '../../../../shared/workspace-view/workspace-pr-groups'
 import { getSidebarHeaderVisual } from './worktree-list/rows/header-visuals'
 
-// The desktop's localized copy must read, in English, exactly as the shared copy the phone shows.
+// The desktop's localized copy must read, in English, exactly as the shared copy (plus Auto, desktop-only).
 const sharedCopy = (choices: readonly { id: string; label: string; description?: string }[]) =>
   choices.map(({ id, label, description }) => ({ id, label, description: description ?? null }))
 const desktopCopy = (
@@ -36,7 +36,9 @@ describe('desktop Workspace options copy', () => {
     expect(desktopCopy(GROUP_BY_OPTIONS)).toEqual(sharedCopy(WORKSPACE_GROUP_BY_CHOICES))
     expect(desktopCopy(SORT_OPTIONS)).toEqual(sharedCopy(WORKSPACE_SORT_BY_CHOICES))
     expect(desktopCopy(PROJECT_ORDER_OPTIONS)).toEqual(sharedCopy(WORKSPACE_PROJECT_ORDER_CHOICES))
-    expect(desktopCopy(CARD_LAYOUT_OPTIONS)).toEqual(sharedCopy(WORKSPACE_CARD_LAYOUT_CHOICES))
+    expect(desktopCopy(CARD_LAYOUT_OPTIONS)).toEqual(
+      sharedCopy(DESKTOP_WORKSPACE_CARD_LAYOUT_CHOICES)
+    )
     expect(desktopCopy(AGENT_ACTIVITY_DISPLAY_OPTIONS)).toEqual(
       sharedCopy(WORKSPACE_AGENT_ACTIVITY_LAYOUT_CHOICES)
     )

@@ -14,6 +14,7 @@ import type { WorktreeCardPresentation } from './worktree-card-presentation'
 import { WorktreeCardSshHostControl } from './WorktreeCardSshHostControl'
 import { WorktreeTitleInlineRename } from './WorktreeTitleInlineRename'
 import type { WorktreeCardController } from './use-worktree-card-controller'
+import { WorktreeCardTagChips } from './worktree-tags/WorktreeCardTagChips'
 
 // Why: pinned and compact inline project cues share this chip so both read as the same affordance.
 function RepoIdentityChip({
@@ -84,7 +85,8 @@ export function WorktreeCardHeader({
     handleOpenRenameErrorDialog,
     isFolder,
     handleWorkspaceQuickAction,
-    reasonBadges
+    reasonBadges,
+    cardDetails
   } = card
   const {
     showPinnedRepoIcon,
@@ -191,6 +193,10 @@ export function WorktreeCardHeader({
           }
           onBeginEditingConsumed={affiliateListMode ? undefined : () => setRenamingWorktreeId(null)}
         />
+
+        {cardDetails.tags && worktree.tags && worktree.tags.length > 0 ? (
+          <WorktreeCardTagChips tagNames={worktree.tags} />
+        ) : null}
 
         {reasonBadges}
 

@@ -49,6 +49,7 @@ import {
 import type { WorktreeGroupMembershipDragPreview } from '../../fork-worktree-groups/worktree-group-membership-drag-preview'
 import type { WorktreeSidebarHeaderDrag } from '../drag/use-header-drag'
 import { getWorktreeOptionId } from './option-dom'
+import { CollapsedProjectGroupAttention } from '../../workspace-attention/FoldedAttentionCount'
 
 export type SectionHeaderRowContext = {
   groupBy: WorktreeGroupBy
@@ -365,6 +366,11 @@ export function renderWorktreeSectionHeaderRow(args: {
               </div>
             </div>
           </div>
+
+          <CollapsedProjectGroupAttention
+            groupId={projectGroupIdForHeader}
+            collapsed={isHeaderCollapsed}
+          />
 
           <ProjectHeaderActions>
             {showHeaderCollapseAffordance ? (

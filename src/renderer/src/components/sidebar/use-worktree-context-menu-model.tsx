@@ -81,6 +81,22 @@ export function useWorktreeContextMenuModel({
   const [contextWorktrees, setContextWorktrees] = useState<readonly Worktree[]>(
     effectiveSelectedWorktrees
   )
+  const [tagsPopover, setTagsPopover] = useState<{
+    anchorRect: DOMRect
+    worktrees: readonly Worktree[]
+  } | null>(null)
+  const [tagsPopoverOpen, setTagsPopoverOpen] = useState(false)
+  const openTagsPopover = useCallback((anchorRect: DOMRect, worktrees: readonly Worktree[]) => {
+    setTagsPopover({ anchorRect, worktrees })
+    // Why: opening in the same tick as the menu closing lets the menu's dismissal close the popover.
+    window.setTimeout(() => setTagsPopoverOpen(true), 0)
+  }, [])
+  const handleTagsPopoverOpenChange = useCallback((open: boolean) => {
+    setTagsPopoverOpen(open)
+    if (!open) {
+      setTagsPopover(null)
+    }
+  }, [])
   const [createGroupDialogOpen, setCreateGroupDialogOpen] = useState(false)
   const createGroupDialogActiveRef = useRef(false)
   const worktreeGroupDialog = useWorktreeGroupDialog({
@@ -280,6 +296,7 @@ export function useWorktreeContextMenuModel({
       !lifecycleStartedRef.current ||
       menuOpen ||
       createGroupDialogOpen ||
+      tagsPopover !== null ||
       worktreeGroupDialog.open ||
       createGroupDialogActiveRef.current ||
       parentPicker !== null ||
@@ -295,7 +312,14 @@ export function useWorktreeContextMenuModel({
       onLifecycleComplete?.()
     }, 0)
     return () => window.clearTimeout(timer)
-  }, [createGroupDialogOpen, menuOpen, onLifecycleComplete, parentPicker, worktreeGroupDialog.open])
+  }, [
+    createGroupDialogOpen,
+    menuOpen,
+    onLifecycleComplete,
+    parentPicker,
+    tagsPopover,
+    worktreeGroupDialog.open
+  ])
 
   useEffect(() => {
     const closeMenu = (): void => setMenuOpenState(false)
@@ -326,6 +350,7 @@ export function useWorktreeContextMenuModel({
     moveProjectToGroup,
     onAssignWorkspaceStatus,
     openModal,
+    openTagsPopover,
     repo,
     scopeRef,
     setCreateGroupDialogOpen,
@@ -401,6 +426,7 @@ export function useWorktreeContextMenuModel({
     handleOpenParentPicker,
     handleParentPickerOpenChange,
     handleRemoveParentLink,
+    handleTagsPopoverOpenChange,
     hasAnyContextLineage,
     hasParentLink,
     isDeleting,
@@ -425,6 +451,8 @@ export function useWorktreeContextMenuModel({
     subtreeSleepableWorktrees,
     suppressOpeningPointerEvent,
     tabsByWorktree,
+    tagsPopover,
+    tagsPopoverOpen,
     validParentWorktreeId,
     worktree,
     workspaceStatuses
