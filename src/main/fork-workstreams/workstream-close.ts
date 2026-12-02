@@ -28,6 +28,13 @@ export const UNKNOWN_MEMBER_EVIDENCE: MemberEvidence = {
 }
 
 /** Pre-checks removal only when nothing could be lost: owned, clean, fully pushed and merged. */
+/** The note a removal summary carries when the member held uncommitted changes. */
+export function describeDiscardedChanges(evidence: MemberEvidence | null): string {
+  return evidence && typeof evidence.dirtyFileCount === 'number' && evidence.dirtyFileCount > 0
+    ? ` (${evidence.dirtyFileCount} modified files discarded)`
+    : ''
+}
+
 export function shouldPreselectRemove(member: Member, evidence: MemberEvidence): boolean {
   return (
     member.ownership === 'owned' &&

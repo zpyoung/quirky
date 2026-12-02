@@ -114,13 +114,81 @@ async function excludeLocally(workspaceRoot: string, line: string): Promise<void
     return
   }
   const excludePath = isAbsolute(reported) ? reported : join(workspaceRoot, reported)
-  const existing = await readIfPresent(excludePath)
-  if (existing?.split(/\r?\n/).includes(line)) {
+  const updated = withExcludeLine(await readIfPresent(excludePath), line)
+  if (updated === null) {
     return
   }
-  const prefix = existing === null || existing === '' || existing.endsWith('\n') ? '' : '\n'
   await mkdir(dirname(excludePath), { recursive: true })
-  await writeFile(excludePath, `${existing ?? ''}${prefix}${line}\n`)
+  await writeFile(excludePath, updated)
+}
+
+/** The exclude file's new text, or null when it already lists the line. */
+function withExcludeLine(existing: string | null, line: string): string | null {
+  if (existing?.split(/\r?\n/).includes(line)) {
+    return null
+  }
+  const prefix = existing === null || existing === '' || existing.endsWith('\n') ? '' : '\n'
+  return `${existing ?? ''}${prefix}${line}\n`
+}
+
+type ExcludeFilesystem = Pick<IFilesystemProvider, 'readFile' | 'writeFile' | 'stat' | 'createDir'>
+
+async function readTextIfPresent(fs: ExcludeFilesystem, path: string): Promise<string | null> {
+  try {
+    await fs.stat(path)
+  } catch {
+    return null
+  }
+  return (await fs.readFile(path)).content
+}
+
+/** Where a checkout's private exclude file lives, found without git; null when it is not a checkout. */
+async function findInfoExcludePath(
+  fs: ExcludeFilesystem,
+  workspaceRoot: string
+): Promise<string | null> {
+  const dotGit = posix.join(workspaceRoot, '.git')
+  const info = await fs.stat(dotGit).catch(() => null)
+  if (!info) {
+    return null
+  }
+  if (info.type === 'directory') {
+    return posix.join(dotGit, 'info', 'exclude')
+  }
+  const pointer = /^gitdir:\s*(.+)$/m.exec((await fs.readFile(dotGit)).content)
+  if (!pointer) {
+    return null
+  }
+  const gitDir = posix.resolve(workspaceRoot, pointer[1].trim())
+  // a linked worktree reads info/exclude from the common directory, not its own
+  const commonDir = await readTextIfPresent(fs, posix.join(gitDir, 'commondir'))
+  const root = commonDir?.trim() ? posix.resolve(gitDir, commonDir.trim()) : gitDir
+  return posix.join(root, 'info', 'exclude')
+}
+
+async function excludeThroughProvider(
+  fs: ExcludeFilesystem,
+  workspaceRoot: string,
+  line: string
+): Promise<void> {
+  try {
+    const excludePath = await findInfoExcludePath(fs, workspaceRoot)
+    if (!excludePath) {
+      return
+    }
+    const updated = withExcludeLine(await readTextIfPresent(fs, excludePath), line)
+    if (updated === null) {
+      return
+    }
+    await fs.createDir(posix.dirname(excludePath))
+    await fs.writeFile(excludePath, updated)
+  } catch (error) {
+    console.warn(
+      '[workstreams] could not exclude attachments from git status',
+      workspaceRoot,
+      error
+    )
+  }
 }
 
 function attachmentEscape(): Error {
@@ -202,7 +270,10 @@ export function createLocalAttachDestination(workspaceRoot: string): AttachFileD
  */
 export function createProviderAttachDestination(
   workspaceRoot: string,
-  provider: Pick<IFilesystemProvider, 'createDir' | 'writeFileBase64' | 'realpath' | 'lstat'>
+  provider: Pick<
+    IFilesystemProvider,
+    'createDir' | 'writeFileBase64' | 'realpath' | 'lstat' | 'readFile' | 'writeFile' | 'stat'
+  >
 ): AttachFileDestination {
   async function refuseSymlink(path: string): Promise<void> {
     const info = await provider.lstat?.(path).catch(() => null)
@@ -228,7 +299,6 @@ export function createProviderAttachDestination(
       await refuseSymlink(filePath)
       await provider.writeFileBase64(filePath, contentBase64)
     },
-    // the provider has no git runner, so the copy may show in that checkout's status
-    excludeFromGit: () => Promise.resolve()
+    excludeFromGit: (line) => excludeThroughProvider(provider, workspaceRoot, line)
   }
 }

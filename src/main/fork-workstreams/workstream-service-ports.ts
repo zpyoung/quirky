@@ -48,8 +48,11 @@ export type WorkstreamPorts = {
     prompt: string
   }): Promise<void>
   stopOrchestrator(agentSessionId: string): Promise<void>
-  /** Stops every live worker dispatch of the Run and returns how many were stopped. */
-  releaseWorkers?(runId: string): Promise<number>
+  /**
+   * Stops the live worker dispatches of the Run and returns how many were stopped; with
+   * `workspaceKeys`, only the workers sitting in those workspaces.
+   */
+  releaseWorkers?(runId: string, workspaceKeys?: readonly string[]): Promise<number>
   /** Removes the member's worktree with force; the caller has already decided data loss is fine. */
   removeMember(member: Member): Promise<void>
   /** `'unverified'` when the member's host could not be asked, so a transient outage never drops it. */

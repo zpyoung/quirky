@@ -39,6 +39,7 @@ const peerRepoShow = z.object({
     gitRemoteIdentity: z.object({ remoteName: z.string(), remoteUrl: z.string() }).nullish()
   })
 })
+const peerFolderListing = z.object({ folderWorkspaces: z.array(z.object({ id: z.string() })) })
 const peerWorktreeListing = z.object({
   authoritative: z.boolean(),
   worktrees: z.array(z.object({ id: z.string() }))
@@ -60,19 +61,23 @@ function repoOnHost(runtime: HostReadRuntime, target: HostRepo): Repo | null {
   return matches.length === 1 ? matches[0] : null
 }
 
-/** A read on a `runtime:` host goes to that peer, pinned to the pairing this runtime resolved. */
-async function callPeer(
-  runtime: HostReadRuntime,
+/** A call on a `runtime:` host goes to that peer, pinned to the pairing this runtime resolved. */
+export async function callPeer(
+  runtime: Pick<
+    HostReadRuntime,
+    'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
+  >,
   environmentId: string,
   method: string,
-  params: unknown
+  params: unknown,
+  timeoutMs: number = PEER_READ_TIMEOUT_MS
 ): Promise<unknown> {
   const server = runtime.resolveOrchestrationWorkerServer(environmentId)
   return runtime.callOrchestrationWorkerServer(
     server.environmentId,
     method,
     params,
-    PEER_READ_TIMEOUT_MS,
+    timeoutMs,
     undefined,
     { expectedEnvironmentPairingRevision: server.pairingRevision }
   )
@@ -152,6 +157,29 @@ export async function remoteWorktreeExists(
     return listing.authoritative
       ? listing.worktrees.some((worktree) => worktree.id === scope.worktreeId)
       : 'unverified'
+  } catch {
+    return 'unverified'
+  }
+}
+
+/**
+ * Whether a folder workspace is still on its paired runtime. `'unverified'` when that runtime
+ * could not answer, so a transient outage never reads as "gone".
+ */
+export async function remoteFolderExists(
+  runtime: HostReadRuntime,
+  member: { hostId: string; workspaceKey: string }
+): Promise<boolean | 'unverified'> {
+  const scope = parseWorkspaceKey(member.workspaceKey)
+  const host = parseExecutionHostId(member.hostId)
+  if (scope?.type !== 'folder' || host?.kind !== 'runtime') {
+    return 'unverified'
+  }
+  try {
+    const { folderWorkspaces } = peerFolderListing.parse(
+      await callPeer(runtime, host.environmentId, 'folderWorkspace.list', {})
+    )
+    return folderWorkspaces.some((folder) => folder.id === scope.folderWorkspaceId)
   } catch {
     return 'unverified'
   }

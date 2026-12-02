@@ -115,6 +115,13 @@ export class WorkstreamService {
     return found.id
   }
 
+  /** The id of the active workstream this verified session orchestrates, or null when it runs none. */
+  orchestratedWorkstreamId(caller: WorkstreamCaller): string | null {
+    return caller.agentSessionId
+      ? (this.book.findByOrchestratorSession(caller.agentSessionId)?.id ?? null)
+      : null
+  }
+
   /** `orchestrator` only for the verified session that runs this workstream. */
   actorFor(id: string, caller: WorkstreamCaller): WorkstreamActor {
     const session = this.book.all().find((record) => record.id === id)?.orchestrator.agentSessionId
@@ -193,6 +200,11 @@ export class WorkstreamService {
 
   detachMember(id: string, member: MemberTarget): Promise<Workstream> {
     return this.members.detach(id, member)
+  }
+
+  /** Detaches and records a member whose worktree was removed outside a close. */
+  noteWorktreeRemoved(worktreeId: string): Promise<void> {
+    return this.members.noteWorktreeRemoved(worktreeId)
   }
 
   allocateBranch(

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../shared/repo-types'
 import {
+  remoteFolderExists,
   repoIdentityOnHost,
   remoteWorktreeExists,
   type HostReadRuntime
@@ -153,6 +154,47 @@ describe('worktree existence on another host', () => {
           listRepos: () => [sshRepo()],
           listDetectedManagedWorktrees: () => Promise.reject(new Error('ssh closed'))
         }),
+        member
+      )
+    ).resolves.toBe('unverified')
+  })
+})
+
+describe('folder existence on a paired runtime', () => {
+  const member = { hostId: PEER_HOST, workspaceKey: 'folder:docs' }
+
+  it('asks the peer for its folder catalog, pinned to the resolved pairing', async () => {
+    const call = vi.fn().mockResolvedValue({ folderWorkspaces: [{ id: 'docs' }, { id: 'notes' }] })
+
+    await expect(
+      remoteFolderExists(runtimeWith({ callOrchestrationWorkerServer: call }), member)
+    ).resolves.toBe(true)
+    await expect(
+      remoteFolderExists(runtimeWith({ callOrchestrationWorkerServer: call }), {
+        ...member,
+        workspaceKey: 'folder:gone'
+      })
+    ).resolves.toBe(false)
+    expect(call).toHaveBeenCalledWith(
+      'env-1',
+      'folderWorkspace.list',
+      {},
+      expect.any(Number),
+      undefined,
+      { expectedEnvironmentPairingRevision: 3 }
+    )
+  })
+
+  it('is unverified when the peer cannot answer or answers in an unknown shape', async () => {
+    await expect(
+      remoteFolderExists(
+        runtimeWith({ callOrchestrationWorkerServer: () => Promise.reject(new Error('offline')) }),
+        member
+      )
+    ).resolves.toBe('unverified')
+    await expect(
+      remoteFolderExists(
+        runtimeWith({ callOrchestrationWorkerServer: () => Promise.resolve({ unexpected: true }) }),
         member
       )
     ).resolves.toBe('unverified')

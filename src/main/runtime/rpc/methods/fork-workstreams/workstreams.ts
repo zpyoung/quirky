@@ -82,6 +82,32 @@ async function callerOf(
 }
 
 /**
+ * Resolves the workstream a mutating call acts on and refuses an orchestrator that names another
+ * one: those params carry a workstream id, so the public gate never resolves a target for them.
+ */
+async function resolveMutationTarget(
+  context: RpcContext,
+  method: string,
+  params: unknown,
+  requestedId: string | undefined
+): Promise<{ service: WorkstreamService; caller: WorkstreamCaller; id: string }> {
+  const service = requireWorkstreamService(context.runtime)
+  const caller = await callerOf(context, method, params)
+  const id = service.resolveId(requestedId, caller)
+  const own = service.orchestratedWorkstreamId(caller)
+  if (own !== null && own !== id) {
+    throw new PublicRpcError(
+      'unauthorized',
+      'other_workstream',
+      [],
+      { workstreamId: id },
+      'An orchestrator can change only its own workstream.'
+    )
+  }
+  return { service, caller, id }
+}
+
+/**
  * RPC surface of the workstream service. Calls an orchestrator makes about its own workstream omit
  * `id`; it is then resolved from the verified session, and the actor recorded for a todo is
  * derived the same way, never from params.
@@ -126,20 +152,28 @@ export const WORKSTREAM_METHODS = [
     name: 'workstream.updateSettings',
     permission: 'workspace',
     params: workstreamUpdateSettingsParams,
-    handler: async (params, { runtime }) => ({
-      workstream: await requireWorkstreamService(runtime).updateSettings(params.id, params)
-    })
+    handler: async (params, context) => {
+      const { service, id } = await resolveMutationTarget(
+        context,
+        'workstream.updateSettings',
+        params,
+        params.id
+      )
+      return { workstream: await service.updateSettings(id, params) }
+    }
   }),
   defineMethod({
     name: 'workstream.attachMember',
     permission: 'workspace',
     params: workstreamAttachMemberParams,
     handler: async (params, context) => {
-      const service = requireWorkstreamService(context.runtime)
-      const actor = service.actorFor(
-        params.id,
-        await callerOf(context, 'workstream.attachMember', params)
+      const { service, caller } = await resolveMutationTarget(
+        context,
+        'workstream.attachMember',
+        params,
+        params.id
       )
+      const actor = service.actorFor(params.id, caller)
       if (actor === 'orchestrator') {
         // attaching is the user's call; an orchestrator creates owned members through worker-start
         throw new PublicRpcError(
@@ -163,21 +197,32 @@ export const WORKSTREAM_METHODS = [
     name: 'workstream.detachMember',
     permission: 'workspace',
     params: workstreamDetachMemberParams,
-    handler: async (params, { runtime }) => ({
-      workstream: await requireWorkstreamService(runtime).detachMember(params.id, {
-        hostId: params.hostId,
-        workspaceKey: params.workspaceKey
-      })
-    })
+    handler: async (params, context) => {
+      const { service, id } = await resolveMutationTarget(
+        context,
+        'workstream.detachMember',
+        params,
+        params.id
+      )
+      return {
+        workstream: await service.detachMember(id, {
+          hostId: params.hostId,
+          workspaceKey: params.workspaceKey
+        })
+      }
+    }
   }),
   defineMethod({
     name: 'workstream.todoAdd',
     permission: 'workspace',
     params: workstreamTodoAddParams,
     handler: async (params, context) => {
-      const service = requireWorkstreamService(context.runtime)
-      const caller = await callerOf(context, 'workstream.todoAdd', params)
-      const id = service.resolveId(params.id, caller)
+      const { service, caller, id } = await resolveMutationTarget(
+        context,
+        'workstream.todoAdd',
+        params,
+        params.id
+      )
       return {
         workstream: await service.addTodo(id, {
           text: params.text,
@@ -191,9 +236,12 @@ export const WORKSTREAM_METHODS = [
     permission: 'workspace',
     params: workstreamTodoUpdateParams,
     handler: async (params, context) => {
-      const service = requireWorkstreamService(context.runtime)
-      const caller = await callerOf(context, 'workstream.todoUpdate', params)
-      const id = service.resolveId(params.id, caller)
+      const { service, caller, id } = await resolveMutationTarget(
+        context,
+        'workstream.todoUpdate',
+        params,
+        params.id
+      )
       return {
         workstream: await service.updateTodo(
           id,
@@ -209,9 +257,12 @@ export const WORKSTREAM_METHODS = [
     permission: 'workspace',
     params: workstreamTodoReorderParams,
     handler: async (params, context) => {
-      const service = requireWorkstreamService(context.runtime)
-      const caller = await callerOf(context, 'workstream.todoReorder', params)
-      const id = service.resolveId(params.id, caller)
+      const { service, caller, id } = await resolveMutationTarget(
+        context,
+        'workstream.todoReorder',
+        params,
+        params.id
+      )
       return {
         workstream: await service.reorderTodos(id, params.todoIds, service.actorFor(id, caller))
       }
@@ -222,11 +273,13 @@ export const WORKSTREAM_METHODS = [
     permission: 'workspace',
     params: workstreamLogParams,
     handler: async (params, context) => {
-      const service = requireWorkstreamService(context.runtime)
-      await service.log(
-        service.resolveId(params.id, await callerOf(context, 'workstream.log', params)),
-        params.text
+      const { service, id } = await resolveMutationTarget(
+        context,
+        'workstream.log',
+        params,
+        params.id
       )
+      await service.log(id, params.text)
     }
   }),
   defineMethod({
@@ -234,11 +287,13 @@ export const WORKSTREAM_METHODS = [
     permission: 'workspace',
     params: workstreamMilestoneParams,
     handler: async (params, context) => {
-      const service = requireWorkstreamService(context.runtime)
-      await service.milestone(
-        service.resolveId(params.id, await callerOf(context, 'workstream.milestone', params)),
-        params.text
+      const { service, id } = await resolveMutationTarget(
+        context,
+        'workstream.milestone',
+        params,
+        params.id
       )
+      await service.milestone(id, params.text)
     }
   }),
   defineMethod({
@@ -246,9 +301,11 @@ export const WORKSTREAM_METHODS = [
     permission: 'workspace',
     params: workstreamEscalateParams,
     handler: async (params, context) => {
-      const service = requireWorkstreamService(context.runtime)
-      const caller = await callerOf(context, 'workstream.escalate', params)
-      const workstreamId = service.resolveId(params.workstreamId, caller)
+      const {
+        service,
+        caller,
+        id: workstreamId
+      } = await resolveMutationTarget(context, 'workstream.escalate', params, params.workstreamId)
       await service.assertWorkerMember(workstreamId, params.workerSessionId)
       return getWorkstreamEscalationHandler().escalate({ ...params, workstreamId }, caller)
     }
@@ -264,11 +321,13 @@ export const WORKSTREAM_METHODS = [
     permission: 'workspace',
     params: workstreamAttachFileParams,
     handler: async (params, context) => {
-      const service = requireWorkstreamService(context.runtime)
-      return service.attachFile(
-        service.resolveId(params.id, await callerOf(context, 'workstream.attachFile', params)),
-        params
+      const { service, id } = await resolveMutationTarget(
+        context,
+        'workstream.attachFile',
+        params,
+        params.id
       )
+      return service.attachFile(id, params)
     }
   }),
   defineMethod({
@@ -281,16 +340,28 @@ export const WORKSTREAM_METHODS = [
     name: 'workstream.closeCommit',
     permission: 'workspace',
     params: workstreamCloseCommitParams,
-    handler: async (params, { runtime }) => ({
-      workstream: await requireWorkstreamService(runtime).closeCommit(params.id, params)
-    })
+    handler: async (params, context) => {
+      const { service, id } = await resolveMutationTarget(
+        context,
+        'workstream.closeCommit',
+        params,
+        params.id
+      )
+      return { workstream: await service.closeCommit(id, params) }
+    }
   }),
   defineMethod({
     name: 'workstream.reopen',
     permission: 'workspace',
     params: workstreamReopenParams,
-    handler: async (params, { runtime }) => ({
-      workstream: await requireWorkstreamService(runtime).reopen(params.id)
-    })
+    handler: async (params, context) => {
+      const { service, id } = await resolveMutationTarget(
+        context,
+        'workstream.reopen',
+        params,
+        params.id
+      )
+      return { workstream: await service.reopen(id) }
+    }
   })
 ]
