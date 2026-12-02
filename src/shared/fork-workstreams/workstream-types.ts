@@ -69,6 +69,8 @@ export type WorkstreamHome = {
   hostId: string
   workspaceKey: WorkspaceKey
   folderPath: string
+  /** The project group the home folder workspace lives in; absent on records written before it was kept. */
+  projectGroupId?: string
 }
 
 export type WorkstreamSettings = {

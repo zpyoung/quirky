@@ -1,0 +1,42 @@
+import { ipcRenderer } from 'electron'
+import {
+  WORKSTREAMS_CHANGED_CHANNEL,
+  type WorkstreamsBridge
+} from '../../shared/fork-workstreams/workstreams-bridge-contract'
+import { runtimeApi } from './runtime-bridge'
+
+async function call<TResult>(method: string, params: unknown): Promise<TResult> {
+  const response = await runtimeApi.call({ method, params })
+  if (!response.ok) {
+    // the stable code and the workstream code (in data.reason) let the UI branch on the refusal
+    throw Object.assign(new Error(response.error.message), {
+      code: response.error.code,
+      data: response.error.data
+    })
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: IPC boundary; response.result is unknown and each bridge method names the result type of the workstream.* RPC it calls.
+  return response.result as TResult
+}
+
+export const workstreamsApi: WorkstreamsBridge = {
+  list: (params) => call('workstream.list', params),
+  get: (params) => call('workstream.get', params),
+  readDoc: (params) => call('workstream.readDoc', params),
+  create: (params) => call('workstream.create', params),
+  updateSettings: (params) => call('workstream.updateSettings', params),
+  attachMember: (params) => call('workstream.attachMember', params),
+  detachMember: (params) => call('workstream.detachMember', params),
+  todoAdd: (params) => call('workstream.todoAdd', params),
+  todoUpdate: (params) => call('workstream.todoUpdate', params),
+  todoReorder: (params) => call('workstream.todoReorder', params),
+  closePreview: (params) => call('workstream.closePreview', params),
+  closeCommit: (params) => call('workstream.closeCommit', params),
+  reopen: (params) => call('workstream.reopen', params),
+  escalationAnswer: (params) => call('workstream.escalationAnswer', params),
+  onChanged: (callback) => {
+    const handler = (_event: Electron.IpcRendererEvent, payload: { id: string }): void =>
+      callback(payload)
+    ipcRenderer.on(WORKSTREAMS_CHANGED_CHANNEL, handler)
+    return () => ipcRenderer.removeListener(WORKSTREAMS_CHANGED_CHANNEL, handler)
+  }
+}

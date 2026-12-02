@@ -2,6 +2,7 @@ import type { AskRegistryEvent } from '../shared/fork-ask-question-tool/ask-ques
 import type { ClaudeSuppressionVerdict } from '../shared/fork-ask-question-tool/claude-suppression-verdict'
 import type { HeimdallApi } from '../shared/fork-heimdall/api'
 import type { LoopsApi } from '../shared/fork-loops/api'
+import type { WorkstreamsBridge } from '../shared/fork-workstreams/workstreams-bridge-contract'
 import type { HostedReviewAgentApi } from '../shared/fork-hosted-review-sitter/api'
 import type {
   ClaudeAccountsApi,
@@ -183,6 +184,7 @@ export type PreloadApi = {
   asks: AskApi
   heimdall: HeimdallApi
   loops: LoopsApi
+  workstreams: WorkstreamsBridge
   hostedReviewAgent: HostedReviewAgentApi
   mobile: MobileApi
   speech: SpeechApi

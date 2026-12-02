@@ -14,6 +14,8 @@ import { SkillDeleteRequestSchema } from '../../../shared/skill-delete-contract'
 import { FileDelete, FileWrite } from '../../../shared/rpc-contract/files-mutation-params'
 import { GitBulkPaths, GitFilePath } from '../../../shared/rpc-contract/git-params'
 import { WorktreeRemove } from '../../../shared/rpc-contract/worktree-params'
+import { workstreamCloseCommitParams } from '../../../shared/fork-workstreams/workstream-rpc-contract'
+import { requireWorkstreamService } from './methods/fork-workstreams/workstreams'
 import type { RpcContext } from './core'
 import {
   registerApprovalCategoryResolver,
@@ -200,6 +202,34 @@ registerDestructivePreviewer('worktree.rm', async (params, ctx) => {
   return [
     `removes ${workspace} from disk`,
     ...(parsed.data.force ? ['--force discards its uncommitted changes'] : [])
+  ]
+})
+
+registerDestructivePreviewer('workstream.closeCommit', async (params, ctx) => {
+  const parsed = workstreamCloseCommitParams.safeParse(params)
+  if (!parsed.success) {
+    return genericEffect('workstream.closeCommit')
+  }
+  const { id, removeWorkspaceKeys } = parsed.data
+  const preview = await requireWorkstreamService(ctx.runtime).closePreview(id)
+  const removing = new Set(removeWorkspaceKeys)
+  return [
+    'archives the workstream and stops its orchestrator',
+    ...preview.members.map((row) => {
+      const key = row.member.workspaceKey
+      if (!removing.has(key)) {
+        return `detaches ${key} and leaves it on disk`
+      }
+      const at = [
+        row.dirtyFileCount === 'unknown'
+          ? 'unknown changes'
+          : `${row.dirtyFileCount} modified files`,
+        row.unpushedCommitCount === 'unknown'
+          ? 'unknown unpushed commits'
+          : `${row.unpushedCommitCount} unpushed commits`
+      ].join(', ')
+      return `removes ${key} from disk, discarding anything not saved elsewhere (${at})`
+    })
   ]
 })
 
