@@ -110,13 +110,6 @@ export function acpListingNeedsChatFolder(discovery: AcpModelDiscovery): boolean
 export type AcpLaunchArgsInput = {
   fullAccess: boolean
   pluginDirs?: readonly string[]
-  /** The single-folder form callers outside the launch path still pass; `pluginDirs` supersedes it. */
-  pluginDir?: string | null
-}
-
-/** Every plugin folder an args input names, `pluginDirs` first. */
-function pluginDirsOf({ pluginDirs, pluginDir }: AcpLaunchArgsInput): readonly string[] {
-  return [...(pluginDirs ?? []), ...(pluginDir ? [pluginDir] : [])]
 }
 
 export type AcpLaunchSpec = {
@@ -192,7 +185,7 @@ const GROK_LAUNCH_SPEC: AcpLaunchSpec = {
   args: (input) => [
     'agent',
     ...(input.fullAccess ? ['--always-approve'] : []),
-    ...pluginDirsOf(input).flatMap((dir) => ['--plugin-dir', dir]),
+    ...(input.pluginDirs ?? []).flatMap((dir) => ['--plugin-dir', dir]),
     'stdio'
   ],
   env: {},
@@ -285,7 +278,7 @@ const OMP_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'omp',
   command: 'omp',
   // Full access answers each permission request yes.
-  args: (input) => ['acp', ...pluginDirsOf(input).flatMap((dir) => ['--plugin-dir', dir])],
+  args: (input) => ['acp', ...(input.pluginDirs ?? []).flatMap((dir) => ['--plugin-dir', dir])],
   env: {},
   dialect: OMP_ACP_DIALECT,
   loginCommand: agentSessionSignInFor('omp')?.loginCommand ?? [],

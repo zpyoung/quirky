@@ -193,7 +193,7 @@ async function signIn(current: Flow, host: AntigravityChatSignInHost): Promise<v
   }
   try {
     connection = connect(
-      { ...launch, args: spec.args({ fullAccess: false, pluginDir: null }), cwd },
+      { ...launch, args: spec.args({ fullAccess: false, pluginDirs: [] }), cwd },
       {
         clientInfo: { name: 'quirky', version: '1' },
         signIn: { ...ANTIGRAVITY_LAUNCH_SPEC.signIn, link: (link) => receiveLink(current, link) }

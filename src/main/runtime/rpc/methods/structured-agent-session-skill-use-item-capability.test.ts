@@ -9,6 +9,7 @@ import type {
 } from '../../../../shared/agent-session-wire'
 import { STRUCTURED_CLIENT } from './structured-agent-session-rpc.test-fixture'
 import {
+  projectSkillUseItem,
   projectSkillUseItemEvent,
   projectSkillUseItemHistory
 } from './structured-agent-session-skill-use-item-capability'
@@ -94,5 +95,13 @@ describe('skill-use item capability at the RPC boundary', () => {
   it('returns the same object when nothing needs downgrading', () => {
     const plain: AgentSessionHistoryResult = { ok: true, page: page([USER_ITEM]) }
     expect(projectSkillUseItemHistory(STRUCTURED_CLIENT, plain)).toBe(plain)
+  })
+
+  it('downgrades a single `agentSession.item` reply for a reader without the capability', () => {
+    expect(projectSkillUseItem(STRUCTURED_CLIENT, SKILL_USE_ITEM)).toEqual(DOWNGRADED_ITEM)
+    expect(projectSkillUseItem(STRUCTURED_CLIENT, USER_ITEM)).toBe(USER_ITEM)
+    expect(projectSkillUseItem(STRUCTURED_CLIENT, null)).toBeNull()
+    expect(projectSkillUseItem(CURRENT_CLIENT, SKILL_USE_ITEM)).toBe(SKILL_USE_ITEM)
+    expect(projectSkillUseItem({}, SKILL_USE_ITEM)).toBe(SKILL_USE_ITEM)
   })
 })

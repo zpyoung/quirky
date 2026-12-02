@@ -14,6 +14,7 @@ import type { AgentSessionAccountKind } from '../../shared/agent-session-availab
 import { bindAtRestCommandContexts } from '../native-chat/agent-session-wire/at-rest-command-context'
 import type { StructuredAgentSessionTransportOverrides } from './structured-agent-session-transport-overrides'
 import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import type { AgentSessionResumeTrigger } from '../../shared/agent-session-resume-marker'
 import type { StructuredAttentionMobileDelivery } from './structured-agent-session-mobile-attention'
@@ -66,6 +67,9 @@ import { migrateLegacyNativeChatVisualsFolders } from '../native-chat/native-cha
 import { scheduleNativeChatVisualsSweep } from '../native-chat/native-chat-visuals-sweep'
 import { sweepSharedSkillBundles } from '../native-chat/shared-skills/shared-skill-bundle'
 import type { SharedSkillSessionRegistry } from '../native-chat/shared-skills/shared-skill-session-registry'
+import { resolveNativeChatVisualsSkillLocation } from '../native-chat/native-chat-visuals-skill-location'
+import type { StructuredAgentSessionSharedSkillsDeps } from '../native-chat/agent-session-wire/structured-agent-session-shared-skills'
+import type { GlobalSettings } from '../../shared/global-settings-types'
 
 /** Whether this profile holds a structured chat: a record or tab in the journal database. */
 export function hasPersistedStructuredAgentSessionStore(
@@ -110,6 +114,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   nativeChatSharedSkills?: {
     /** SKILL.md paths the owner switched off; read when a chat starts a provider process. */
     unsharedSkillPaths: () => readonly string[]
+    /** Fires when the owner changes which skills are shared; returns the unsubscribe. */
+    onUnsharedSkillPathsChange: (listener: () => void) => () => void
     registry: SharedSkillSessionRegistry
   }
   /** Required, and asserted at install time — saved Arguments must never be silently omitted. */
@@ -238,6 +244,49 @@ export async function stopStructuredAgentSessionRuntime(options?: {
   }
 }
 
+/**
+ * Subscribes `listener` to the owner's skill-sharing switches: it runs only when a settings update
+ * carries `nativeChatUnsharedSkills`, and the returned function stops it. A store without change
+ * events never fires.
+ */
+export function onNativeChatUnsharedSkillPathsChange(
+  store: {
+    onSettingsChanged?: (listener: (updates: Partial<GlobalSettings>) => void) => () => void
+  },
+  listener: () => void
+): () => void {
+  return (
+    store.onSettingsChanged?.((updates) => {
+      if ('nativeChatUnsharedSkills' in updates) {
+        listener()
+      }
+    }) ?? (() => {})
+  )
+}
+
+/** What the host's skill catalog reads from the runtime, shaped to match what the launch side uses. */
+async function hostSharedSkillsDeps(
+  deps: StructuredAgentSessionRuntimeDeps
+): Promise<Pick<StructuredAgentSessionHostDeps, 'sharedSkills'>> {
+  const shared = deps.nativeChatSharedSkills
+  if (!shared) {
+    return {}
+  }
+  const visuals = deps.nativeChatVisuals
+  const skillsRoot = visuals
+    ? ((await resolveNativeChatVisualsSkillLocation())?.skillsRoot ?? null)
+    : null
+  return {
+    sharedSkills: {
+      registry: shared.registry,
+      unsharedSkillPaths: shared.unsharedSkillPaths,
+      onUnsharedSkillPathsChange: shared.onUnsharedSkillPathsChange,
+      quirkySkillsRoot: () => (visuals?.isEnabled() ? skillsRoot : null),
+      homeDir: homedir()
+    } satisfies StructuredAgentSessionSharedSkillsDeps
+  }
+}
+
 async function install(deps: StructuredAgentSessionRuntimeDeps): Promise<InstalledRuntime> {
   // A default policy could attribute sign-in failures to the wrong account.
   if (typeof deps.resolveClaudeAuthPolicy !== 'function') {
@@ -328,6 +377,7 @@ async function installOnJournal(
     ...(deps.hasOpenDispatch ? { hasOpenDispatch: deps.hasOpenDispatch } : {}),
     ...(deps.startupLimits ? { startupLimits: deps.startupLimits } : {}),
     ...(deps.onSessionTabHidden ? { onSessionTabHidden: deps.onSessionTabHidden } : {}),
+    ...(await hostSharedSkillsDeps(deps)),
     ...(await modelCatalogHostDeps({
       store,
       agents,
