@@ -92,7 +92,8 @@ export const activityEntrySchema: z.ZodType<ActivityEntry, unknown> = z.looseObj
 const homeSchema = z.looseObject({
   hostId: z.string(),
   workspaceKey: workspaceKeySchema,
-  folderPath: z.string()
+  folderPath: z.string(),
+  projectGroupId: z.string().optional()
 })
 
 export const workstreamSchema: z.ZodType<Workstream, unknown> = z.looseObject({
