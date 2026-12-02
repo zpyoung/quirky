@@ -1,0 +1,328 @@
+// Delivering the handoff a harness switch owes the chat's next conversational send: built from the
+// journal as it stands when that send is handed over, put in front of the person's words for the
+// adapter only, and recorded on the switch row once the adapter takes it.
+
+import { isPlanApprovalSubject } from '../../../shared/agent-session-approval-subject'
+import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
+import {
+  agentJournalSubmissionKey,
+  parseAgentJournalItemKey
+} from '../../../shared/agent-session-journal-item-key'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalMessageItem,
+  type AgentJournalRenderItem,
+  type AgentJournalSnapshot
+} from '../../../shared/agent-session-journal-types'
+import type { AgentSessionRecord } from '../../../shared/agent-session-record'
+import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
+import {
+  MAX_AGENT_SESSION_HANDOFF_TEXT_CHARS,
+  type AgentSessionCarriedPrompt,
+  type AgentSessionPendingHandoff
+} from '../../../shared/agent-session-segment'
+import type { AgentSessionSlashCommand } from '../../../shared/agent-session-wire'
+import {
+  findCatalogModel,
+  getAgentSessionOptionCatalog
+} from '../../../shared/agent-session-option-catalog'
+import {
+  switchItemAgentLabel,
+  type AgentJournalSwitchItem
+} from '../../../shared/agent-session-switch-item'
+import { normalizeNativeChatTaskList } from '../../../shared/native-chat-task-list'
+import type { JournalOperationReceipt } from '../agent-session-journal/journal-row-writer'
+import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
+import { journalPayload } from '../agent-session-journal/journal-payload-bounds'
+import { buildHarnessHandoff, type HarnessHandoff } from './handoff-builder'
+import { handoffTranscriptPath, writeHandoffTranscript } from './handoff-transcript-file'
+
+const DEFAULT_CONTEXT_WINDOW_TOKENS = 128_000
+/** Leaves room for the system prompt, the reply and tool output. */
+const HANDOFF_BUDGET_SHARE = 0.6
+
+/** What the host provides for delivering a handoff; absent where no host owns one. */
+export type HarnessHandoffDelivery = {
+  /** Where the chat's scratch folder lives on this host. */
+  stateDirectory: () => string
+  /** Clears the record's pending handoff in the transaction of the row that records it sent. */
+  handoffSentReceipt: (sessionId: string, switchItemId: string) => JournalOperationReceipt
+}
+
+/** The share of the target model's context window a handoff may fill. */
+export function harnessHandoffBudgetTokens(agent: string, model: string | undefined): number {
+  const catalog = getAgentSessionOptionCatalog(agent)
+  const row = catalog
+    ? model
+      ? findCatalogModel(catalog, model)
+      : catalog.models.find((entry) => entry.isDefault)
+    : undefined
+  return Math.floor(
+    (row?.contextWindowTokens ?? DEFAULT_CONTEXT_WINDOW_TOKENS) * HANDOFF_BUDGET_SHARE
+  )
+}
+
+function approvedPlanText(items: readonly AgentJournalRenderItem[]): string | null {
+  const plans = items.filter((item) => item.body.kind === 'plan' && item.body.status === 'approved')
+  const newest = plans.at(-1)?.body
+  return newest?.kind === 'plan' ? newest.text : null
+}
+
+/** The newest plan draft that still waits on the person's approval, pinned as not yet approved. */
+export function unapprovedPlanDraft(items: readonly AgentJournalRenderItem[]): string | null {
+  const newest = items.findLast((item) => item.body.kind === 'plan')?.body
+  return newest?.kind === 'plan' && newest.status === 'waiting' ? newest.text : null
+}
+
+type WaitingPrompt = { kind: 'approval' | 'question'; text: string; plan: boolean }
+
+/** The approvals and questions waiting on the person, worded for a handoff. `carried` leaves out a
+ *  plan's approval, which the plan draft pins instead. */
+export function pendingHandoffPrompts(
+  waiting: readonly AgentJournalRenderItem[],
+  fromAgent: StructuredAgentId
+): { all: AgentSessionCarriedPrompt[]; carried: AgentSessionCarriedPrompt[] } {
+  const found = waiting.flatMap(({ body }): WaitingPrompt[] => {
+    if (body.kind === 'question') {
+      return [{ kind: 'question', text: body.question, plan: false }]
+    }
+    if (body.kind !== 'approval') {
+      return []
+    }
+    const { subject } = body
+    return isPlanApprovalSubject(subject)
+      ? [{ kind: 'approval', text: subject.text, plan: true }]
+      : [{ kind: 'approval', text: body.detail ?? body.description ?? body.title, plan: false }]
+  })
+  const prompts = found.map(({ kind, text, plan }) => ({
+    plan,
+    prompt: { kind, fromAgent, text: text.slice(0, MAX_AGENT_SESSION_HANDOFF_TEXT_CHARS) }
+  }))
+  return {
+    all: prompts.map(({ prompt }) => prompt),
+    carried: prompts.filter(({ plan }) => !plan).map(({ prompt }) => prompt)
+  }
+}
+
+function openTodos(items: readonly AgentJournalRenderItem[]): string[] {
+  for (const item of items.toReversed()) {
+    if (item.body.kind !== 'tool-call' || !isRootAgentJournalItem(item)) {
+      continue
+    }
+    const list = normalizeNativeChatTaskList(item.body.name, item.body.input)
+    if (list) {
+      return list.tasks.filter((task) => task.status !== 'completed').map((task) => task.content)
+    }
+  }
+  return []
+}
+
+/** The handoff `pending` owes, from the journal items it reads. `exclude` keeps out the send the
+ *  handoff rides in front of, which the dispatch adds itself. */
+export function buildPendingHarnessHandoff(input: {
+  items: readonly AgentJournalRenderItem[]
+  pending: AgentSessionPendingHandoff
+  agent: string
+  model: string | undefined
+  transcriptPath: string
+  exclude?: string
+}): HarnessHandoff {
+  const items = input.items.filter((item) => item.itemId !== input.exclude)
+  return buildHarnessHandoff({
+    items,
+    kind: input.pending.kind,
+    sinceItemId: input.pending.sinceItemId,
+    untilItemId: input.pending.untilItemId,
+    budgetTokens: harnessHandoffBudgetTokens(input.agent, input.model),
+    pinned: {
+      approvedPlan: approvedPlanText(items),
+      openTodos: openTodos(items),
+      planDraft: input.pending.planDraft?.text ?? null,
+      carriedPrompts: input.pending.carriedPrompts
+    },
+    agentLabel: switchItemAgentLabel,
+    attachmentPath: (block) => block.path ?? null,
+    transcriptPath: input.transcriptPath
+  })
+}
+
+/** The conversation that precedes `submissionKey`: everything journaled after it and every send
+ *  still queued for delivery stays out, so the harness never reads a later request as history. */
+function itemsBeforeSubmission(
+  snapshot: Pick<AgentJournalSnapshot, 'items' | 'submissions'>,
+  submissionKey: string
+): AgentJournalRenderItem[] {
+  const undelivered = new Set(
+    snapshot.submissions
+      .filter((entry) => entry.handedOverAt === undefined)
+      .map((entry) => agentJournalSubmissionKey(entry.clientMessageId))
+  )
+  const own = snapshot.items.find((item) => item.itemId === submissionKey)
+  return snapshot.items.filter(
+    (item) =>
+      item.itemId !== submissionKey &&
+      !undelivered.has(item.itemId) &&
+      (own === undefined || item.sequence < own.sequence)
+  )
+}
+
+function wordsOf(body: AgentJournalMessageItem): string {
+  return body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
+}
+
+/** Whether the send opens with one of the harness's own commands, which runs alone. An unknown
+ *  command list reads any leading slash as one, so a send never spends the handoff on a command. */
+function leadsWithNativeCommand(
+  words: string,
+  commands: readonly AgentSessionSlashCommand[] | undefined
+): boolean {
+  const first = words.split(/\s/, 1)[0] ?? ''
+  return (
+    first.startsWith('/') &&
+    (commands === undefined || commands.some((command) => first === `/${command.name}`))
+  )
+}
+
+/** A person's words, optionally with images: not a conversation command, goal or native command. */
+export function isConversationalHandoffSend(
+  body: AgentJournalMessageItem,
+  commands: readonly AgentSessionSlashCommand[] | undefined
+): boolean {
+  const words = wordsOf(body)
+  return (
+    body.role === 'user' &&
+    body.command === undefined &&
+    body.sentAs === undefined &&
+    body.blocks.every((block) => block.type === 'text' || block.type === 'image-ref') &&
+    (words.trim().length > 0 || body.blocks.some((block) => block.type === 'image-ref')) &&
+    !leadsWithNativeCommand(words, commands)
+  )
+}
+
+/** The body with `handoff` ahead of its words, one blank line between; other blocks stay. */
+function withHandoffText(body: AgentJournalMessageItem, handoff: string): AgentJournalMessageItem {
+  const words = wordsOf(body)
+  return {
+    ...body,
+    blocks: [
+      { type: 'text', text: words ? `${handoff}\n\n${words}` : handoff },
+      ...body.blocks.filter((block) => block.type !== 'text')
+    ]
+  }
+}
+
+export type AttachedHarnessHandoff = {
+  /** What the adapter is handed in place of the body the journal keeps. */
+  body: AgentJournalMessageItem
+  /** Records the handoff as sent and clears it from the record; for a dispatch the adapter took. */
+  markSent: () => Promise<void>
+}
+
+type HandoffSendContext = {
+  sessionId: string
+  journal: Pick<AgentSessionJournal, 'snapshot' | 'itemBody' | 'appendItem'>
+  fence: number
+  record: () => AgentSessionRecord | null
+  adapter: {
+    readCommands?: (sessionId: string) => AgentSessionSlashCommand[] | undefined
+    atRestCommands?: { read(record: AgentSessionRecord): AgentSessionSlashCommand[] | undefined }
+  }
+  harnessHandoff?: HarnessHandoffDelivery
+}
+
+/**
+ * The handoff to put in front of `delivered`, the body a send hands the adapter after any stopped
+ * history it carries; null when the chat owes none or this send is not one that takes it.
+ * `journaled` is the body the journal keeps, which is what the person typed.
+ */
+export async function attachHarnessHandoff(
+  ctx: HandoffSendContext,
+  submissionKey: string,
+  journaled: AgentJournalMessageItem,
+  delivered: AgentJournalMessageItem
+): Promise<AttachedHarnessHandoff | null> {
+  const record = ctx.record()
+  const pending = record?.pendingHandoff
+  const { harnessHandoff } = ctx
+  if (!record || !pending || !harnessHandoff) {
+    return null
+  }
+  const commands =
+    ctx.adapter.readCommands?.(ctx.sessionId) ?? ctx.adapter.atRestCommands?.read(record)
+  if (!isConversationalHandoffSend(journaled, commands)) {
+    return null
+  }
+  const target = {
+    stateDirectory: harnessHandoff.stateDirectory(),
+    sessionId: ctx.sessionId,
+    switchItemId: pending.switchItemId
+  }
+  const handoff = buildPendingHarnessHandoff({
+    items: itemsBeforeSubmission(ctx.journal.snapshot(), submissionKey),
+    pending,
+    agent: record.provider,
+    model: record.options?.model,
+    transcriptPath: handoffTranscriptPath(target),
+    exclude: submissionKey
+  })
+  const transcriptPath = await writeHandoffTranscript({
+    ...target,
+    text: handoff.fullTranscript
+  }).catch(() => null)
+  return {
+    body: withHandoffText(delivered, handoff.text),
+    markSent: () => recordHandoffSent(ctx, harnessHandoff, pending, handoff, transcriptPath)
+  }
+}
+
+const UNKNOWN_SEGMENT_ID = 'segment-unknown'
+
+/** The switch row for a record whose switch committed but whose row never reached the journal; a
+ *  boundary with some ids unknown still beats a handoff that is never cleared. */
+function recoveredSwitchItem(record: AgentSessionRecord): AgentJournalSwitchItem {
+  const outgoing = record.dormantSegments?.at(-1)
+  return {
+    kind: 'switch',
+    fromAgent: outgoing?.provider ?? record.provider,
+    toAgent: record.provider,
+    fromSegmentId: outgoing?.segmentId ?? UNKNOWN_SEGMENT_ID,
+    toSegmentId: record.liveSegmentId ?? UNKNOWN_SEGMENT_ID,
+    resumed: record.pendingHandoff?.kind === 'catch-up',
+    permission: null,
+    handoff: { state: 'pending' },
+    origin: 'switch'
+  }
+}
+
+async function recordHandoffSent(
+  ctx: HandoffSendContext,
+  harnessHandoff: HarnessHandoffDelivery,
+  pending: AgentSessionPendingHandoff,
+  handoff: HarnessHandoff,
+  transcriptPath: string | null
+): Promise<void> {
+  const identity = parseAgentJournalItemKey(pending.switchItemId)
+  const journaled = ctx.journal.itemBody(pending.switchItemId)
+  const live = ctx.record()
+  const body = journaled ?? (live ? recoveredSwitchItem(live) : null)
+  if (!identity || body?.kind !== 'switch') {
+    return
+  }
+  await ctx.journal.appendItem(
+    identity,
+    {
+      ...body,
+      handoff: {
+        state: 'sent',
+        kind: pending.kind,
+        text: journalPayload(handoff.text),
+        turnsIncluded: handoff.turnsIncluded,
+        turnsTotal: handoff.turnsTotal,
+        tokens: handoff.tokens,
+        transcriptPath
+      }
+    },
+    { fence: ctx.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE },
+    harnessHandoff.handoffSentReceipt(ctx.sessionId, pending.switchItemId)
+  )
+}

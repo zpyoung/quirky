@@ -9,6 +9,14 @@
       "rootDescription": "アプリシェルのレンダリングを完了できませんでした。再マウントを試すか、エラーが解決しない場合は Quirky を再起動してください。",
       "webTitle": "Quirky Web でレンダラーエラーが発生しました。",
       "webDescription": "Web クライアントを再試行するか、ペアリングされたランタイムに再接続します。"
+    },
+    "chatProviderUpgradeNotice": {
+      "title": "チャットが独立したプロバイダーになりました",
+      "defaultUnchanged": "新規タブのメニューからチャットを選べます。Claude、Codex、その他の Agent は常にターミナルで開きます。",
+      "becameChatOnEngine": "デフォルトの Agent は {{engine}} 上のチャットになったため、新規タブは引き続きチャットで開きます。Claude、Codex、その他の Agent は常にターミナルで開きます。",
+      "becameChat": "デフォルトの Agent はチャットになったため、新規タブは引き続きチャットで開きます。Claude、Codex、その他の Agent は常にターミナルで開きます。",
+      "openSettings": "設定を開く",
+      "gotIt": "了解"
     }
   },
   "githubChecks": {
@@ -38,11 +46,24 @@
         "searchTemplate": "コマンドテンプレート"
       },
       "providers": {
-        "title": "プロバイダー",
+        "title": "チャットエンジン",
         "antigravityDescription": "Antigravity チャットは、Quirky がこのホストにダウンロードするサーバーで動作します。agy CLI とは別です。",
         "antigravityNotSignedIn": "サインインしていません。チャットには、ターミナルの agy アカウントとは別の Antigravity サインインが必要です。",
         "antigravityAccount": "アカウント",
-        "antigravitySignInNeeded": "チャットには、ターミナルの agy アカウントとは別の Antigravity サインインが必要です。"
+        "antigravitySignInNeeded": "チャットには、ターミナルの agy アカウントとは別の Antigravity サインインが必要です。",
+        "description": "チャットの選択肢に表示するエンジンです。各 Agent 自身の行で開くものは変わりません。",
+        "toggleLabel": "チャットで {{value0}} を提供"
+      },
+      "newChatEngine": {
+        "title": "新しいチャットの開始エンジン",
+        "description": "新しいチャットが開くときのエンジンとモデルです。最初のメッセージを送る前にチャット内で変更できます。",
+        "searchEngine": "エンジン",
+        "searchModel": "モデル",
+        "searchDefault": "デフォルト",
+        "engineLabel": "新しいチャットのエンジン",
+        "modelLabel": "新しいチャットのモデル",
+        "automatic": "自動",
+        "providerDefault": "デフォルトのモデル"
       }
     },
     "terminal": {
@@ -211,7 +232,8 @@
       "saveFailed": "Agent設定を保存できませんでした。ホストへの接続を確認して再試行してください。",
       "hostDefaults": "選択したホストで起動する新しいAgentの既定値。",
       "save": "保存",
-      "clearDefault": "デフォルトの Agent をクリア"
+      "clearDefault": "デフォルトの Agent をクリア",
+      "defaultChat": "チャット"
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "シンボリックリンク",
@@ -1063,6 +1085,12 @@
       },
       "duplicatePairedServers": {
         "ambiguousSameServer": "{{value0}} と {{value1}} は二重にペアリングされた同じサーバーです。[設定] > [リモート Quirky サーバー] でどちらかを削除してください。"
+      },
+      "launchChatInNewTab": {
+        "refusedRemoteHost": "ここではチャットを開始できません。Quirky ホストが必要です。",
+        "refusedProjectRuntime": "ここではチャットを開始できません。このプロジェクトのランタイムは対応していません。",
+        "refusedClient": "ここではチャットを開始できません。このクライアントはそのホストでチャットを開けません。",
+        "refusedHost": "ここではチャットを開始できません。このホストはチャットを実行しません。"
       }
     },
     "hooks": {
@@ -3495,7 +3523,12 @@
             "e518f544b1": "Agent が検出されませんでした",
             "8dea9b5cdf": "有効な Agent がありません",
             "needsServerUpdate": "このワークスペースの Agent を表示するには、このサーバーの Quirky を更新してください",
-            "hostUnreachable": "このワークスペースのホストに接続できないため、Agent を一覧表示できません"
+            "hostUnreachable": "このワークスペースのホストに接続できないため、Agent を一覧表示できません",
+            "chatRow": "チャット",
+            "startNewChat": "新しいチャットを開始",
+            "chatNoEngine": "エンジンがインストールされていません",
+            "chatNeedsHost": "Quirky ホストが必要です",
+            "chatNotInBrowser": "ブラウザでは利用できません"
           },
           "RecentTabSwitcher": {
             "329638ff6f": "タブの切り替え",
@@ -7083,8 +7116,6 @@
             "toggleLabel": "新規カードスタイルを切り替え"
           },
           "nativeChat": {
-            "title": "Chat UI",
-            "toggleLabel": "Chat UI の切り替え",
             "shellEnvNamesLabel": "シェルから渡す変数",
             "shellEnvNamePlaceholder": "変数名",
             "shellEnvNameAdd": "追加",
@@ -9527,19 +9558,6 @@
               "title": "新規カードスタイル",
               "worktree": "ワークツリー",
               "worktrees": "ワークツリー"
-            },
-            "nativeChat": {
-              "title": "Chat UI",
-              "grok": "grok",
-              "native": "ネイティブ",
-              "chat": "チャット",
-              "claude": "claude",
-              "codex": "codex",
-              "openclaude": "openclaude",
-              "omp": "ああ",
-              "terminal": "ターミナル",
-              "agent": "Agent",
-              "queue": "キュー"
             },
             "agentDashboard": {
               "title": "Agent ダッシュボード",
@@ -14383,7 +14401,8 @@
             "82da3701e7": "{{value0}} の起動コマンドを作成できませんでした。",
             "109870e023": "最大化",
             "b5686fee1e": "復元",
-            "1e502f1284": "オープン"
+            "1e502f1284": "オープン",
+            "openChat": "フローティングワークスペースでチャットを開く"
           }
         }
       },
@@ -17170,7 +17189,7 @@
         "untitled": "無題のチャット",
         "listLabel": "再開されるチャット",
         "dontAskAgain": "二度と質問しないでください (自動的に再開します)",
-        "dontAskAgainHint": "これは、「設定」→「実験的機能」→「チャット UI」でオフにできます。",
+        "dontAskAgainHint": "これは、「設定」→「チャット」でオフにできます。",
         "continuedOne": "1 件のチャットを再開しました",
         "continuedMany": "{{value0}} 件のチャットを再開しました",
         "selectAgent": "{{value0}} チャット「{{value1}}」を {{value2}} で再開します",
@@ -18250,8 +18269,8 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
-          "switchToTerminalView": "ターミナル Agent で続ける",
-          "switchToChatView": "チャット UI で続ける",
+          "switchToTerminalView": "{{engine}} ターミナルで続ける",
+          "switchToChatView": "チャットで続ける",
           "closeTabsToLeft": "左側のすべてのタブを閉じる"
         },
         "BrowserTab": {
@@ -18736,6 +18755,14 @@
       "stepDownload": "ダウンロード",
       "stepUnpack": "展開",
       "stepCheck": "確認"
+    },
+    "chat": {
+      "composer": {
+        "engine": "エンジン",
+        "engineNone": "エンジンなし",
+        "engineFixed": "このチャットのエンジンは固定されています。",
+        "noEngine": "ここにはチャットエンジンがインストールされていません。Claude Code または Codex をインストールするか、設定 > チャットエンジン でオンにしてください。"
+      }
     }
   },
   "dashboardPopout": {
@@ -19006,8 +19033,8 @@
       "intro": "対応 Agent の新しいチャットはアップグレード版のチャットビューで開きます。チャットと CLI の切り替えは右サイドバーの{{panel}}から:",
       "resumeInNativeChat": "{{action}}: 対応する CLI の会話をネイティブチャットで開きます。",
       "resumeInCli": "{{action}}: Claude/Codex のチャットを新しい CLI セッションに複製します。元のチャットは残ります。",
-      "settingsInstruction": "Chat UI の管理:",
-      "settingsLink": "設定 → 実験的機能",
+      "settingsInstruction": "Chat の管理:",
+      "settingsLink": "設定 → チャット",
       "gotIt": "OK",
       "leaveOff": "オフのままにする",
       "enableNow": "今すぐ有効にする",
@@ -19752,5 +19779,8 @@
       "preparingLabel": "更新を準備中",
       "preparingAriaLabel": "更新を準備中。クリックして展開します。"
     }
+  },
+  "chatProvider": {
+    "tabTitle": "チャット"
   }
 }

@@ -271,6 +271,20 @@ describe('launchAgentInExistingWorkspace', () => {
     })
   })
 
+  it("sends a named operation id unchanged, so a retry replays the host's recorded answer", async () => {
+    const { client, sendRequest } = scriptedClient(launched({}))
+    const reservation = reserveMobileAgentLaunch('claude')
+    const mintOperationId = vi.fn(() => 'minted')
+    await launch(client, { reservation, operationId: 'op-named', mintOperationId })
+    await launch(client, { reservation, operationId: 'op-named', mintOperationId })
+
+    expect(sendRequest.mock.calls.map(([, params]) => requestParam(params, 'operationId'))).toEqual(
+      ['op-named', 'op-named']
+    )
+    expect(sendRequest.mock.calls[1]![1]).toEqual(sendRequest.mock.calls[0]![1])
+    expect(mintOperationId).not.toHaveBeenCalled()
+  })
+
   it('mints a new operation for every call so a later tap is a new launch', async () => {
     const { client, sendRequest } = scriptedClient(launched({}))
     const ids = ['op-a', 'op-b']

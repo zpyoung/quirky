@@ -10,16 +10,12 @@ import type { RuntimeCapability } from '../../../shared/protocol-version'
 type Statuses = Map<string, RuntimeEnvironmentStatus>
 type StoreState = {
   runtimeStatusByEnvironmentId: Statuses
-  settings: { experimentalNativeChat: boolean } | null
   ensureNativeDetectedAgents: () => Promise<string[]>
 }
-
-const ON = { experimentalNativeChat: true }
 
 const mocks = vi.hoisted(() => {
   const state: StoreState = {
     runtimeStatusByEnvironmentId: new Map(),
-    settings: null,
     ensureNativeDetectedAgents: async () => []
   }
   return {
@@ -39,10 +35,7 @@ vi.mock('./local-runtime-capabilities', () => ({
     return () => mocks.capabilitiesKnown.delete(listener)
   }
 }))
-vi.mock('./local-structured-chats', () => ({
-  localStructuredChatsInUse: async (settings: StoreState['settings']) =>
-    settings?.experimentalNativeChat === true
-}))
+vi.mock('./local-structured-chats', () => ({ localStructuredChatsInUse: async () => true }))
 vi.mock('@/store', () => ({
   useAppStore: {
     getState: () => mocks.state,
@@ -107,7 +100,6 @@ beforeEach(() => {
   resetHostStructuredAgentsForTests()
   mocks.state = {
     runtimeStatusByEnvironmentId: new Map(),
-    settings: ON,
     ensureNativeDetectedAgents: async () => []
   }
   mocks.listeners.clear()
@@ -175,22 +167,6 @@ describe('host structured agents', () => {
 
     answer({ agents: [{ agent: 'claude', capabilities: {} }] })
     await vi.waitFor(() => expect(agentIds('runtime:env-1')).toEqual(['claude']))
-  })
-
-  // Asking installs a host's structured store; a profile with structured chat off never pays it.
-  it('asks no host until structured chat is turned on', async () => {
-    mocks.state = { ...mocks.state, settings: { experimentalNativeChat: false } }
-    uninstall = installHostStructuredAgentsSync()
-    setStatuses(new Map([['env-1', pairedStatus('rt-1', REGISTERED)]]))
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
-
-    const previous = mocks.state
-    mocks.state = { ...previous, settings: ON }
-    mocks.listeners.forEach((listener) => listener(mocks.state, previous))
-    await vi.waitFor(() => expect(agentIds('local')).toEqual(['claude', 'grok']))
-    await vi.waitFor(() => expect(agentIds('runtime:env-1')).toEqual(['claude', 'grok']))
   })
 
   it("reads the local host's agents once its capabilities land, when startup asked too early", async () => {

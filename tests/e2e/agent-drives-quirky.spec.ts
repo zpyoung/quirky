@@ -231,7 +231,6 @@ test('an agent discovers, observes, changes and previews destructive calls throu
 async function useStubClaude(page: Page, stubCommand: string): Promise<void> {
   await page.evaluate(async (command) => {
     await window.__store?.getState().updateSettings({
-      experimentalNativeChat: true,
       defaultTuiAgent: 'claude',
       agentCmdOverrides: { claude: command }
     })

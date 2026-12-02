@@ -391,7 +391,7 @@ describe('a structured agent beyond Claude and Codex, across versions', () => {
       }
     })
 
-    it("reach today's desktop unchanged from a new host", () => {
+    it("reach today's desktop on their engines, marked as chats, from a new host", () => {
       const payload = tabsSnapshot(['claude', 'codex'])
       expect(
         projectSessionTabAgentStatus(
@@ -399,7 +399,10 @@ describe('a structured agent beyond Claude and Codex, across versions', () => {
           'runtime',
           DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
         )
-      ).toBe(payload)
+      ).toEqual({
+        ...payload,
+        tabs: payload.tabs.map((tab) => ({ ...tab, chatProvider: true }))
+      })
     })
   })
 })

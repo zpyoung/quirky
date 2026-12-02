@@ -29,6 +29,7 @@ import type { CtrlTabOrderMode } from './tab-types'
 import type { TerminalColorOverrides } from './terminal-color-overrides'
 import type { TerminalQuickCommand } from './terminal-quick-command-types'
 import type { TuiAgent } from './tui-agent'
+import type { StructuredAgentId } from './agent-session-provider-handle'
 import type { ForkSessionHandoffSettings } from './fork-session-handoff/handoff-settings-types'
 import type { ZcodePlanSite } from './zcode-plan-sites'
 import type {
@@ -231,8 +232,10 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalLinkClickBehavior?: 'actions' | 'open' | 'none'
   /** Middle mouse URL behavior; defaults to opening the primary routed destination. */
   terminalUrlMiddleClickBehavior?: 'open' | 'actions' | 'none'
-  /** New supported agent launches use structured Chat UI; off defaults to terminal UI. */
-  experimentalNativeChat?: boolean
+  /** Chat is the default agent: the new-tab shortcut and an empty workspace open a chat. `defaultTuiAgent` keeps the real agent. */
+  defaultAgentOpensChat?: boolean
+  /** The engine and model a new chat starts on; absent picks the first runnable engine. */
+  newChatEngine?: { agent: StructuredAgentId; model?: string }
   /** Experimental per-pane docked composer for agent terminals; off by default. */
   experimentalTerminalDock?: boolean
   /** Open the terminal composer automatically for new agent sessions; mounted panes are unchanged. */
@@ -245,6 +248,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   nativeChatQueueFollowUps?: boolean
   /** Teach newly started native chats to create inline visuals; absent means on. */
   nativeChatInlineVisuals?: boolean
+  /** Standing instructions sent with the first turn of every brainstorm; at most 8000 characters. */
+  brainstormInstructions: string
   /** Structured chat only: Codex/Claude children inherit the whole login-shell environment.
    *  Off passes only `nativeChatShellEnvironmentVariables` (plus a PATH/locale baseline). */
   nativeChatInheritShellEnvironment?: boolean

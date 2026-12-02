@@ -118,6 +118,33 @@ export function effectiveChatPermissionMode(
   return mode === 'auto' && support.autoNeedsModelSupport && !autoSupported ? 'ask' : mode
 }
 
+/**
+ * The mode a chat lands in when it moves to another agent: the most access that agent offers
+ * without exceeding `mode`. Never escalates; Ask when the agent offers nothing at or below it, or
+ * has no modes of its own. `autoSupported` is the target model's listed `auto` support.
+ */
+export function closestPermissionModeWithin(
+  mode: AgentChatPermissionMode,
+  targetAgent: string,
+  support: AgentChatPermissionModeSupport | null = agentChatPermissionModes(targetAgent),
+  autoSupported = true
+): AgentChatPermissionMode {
+  if (!support) {
+    return 'ask'
+  }
+  const ceiling = AGENT_CHAT_PERMISSION_MODES.indexOf(mode)
+  for (let index = ceiling; index >= 0; index -= 1) {
+    const candidate = AGENT_CHAT_PERMISSION_MODES[index]
+    if (
+      support.modes.includes(candidate) &&
+      effectiveChatPermissionMode(support, candidate, autoSupported) === candidate
+    ) {
+      return candidate
+    }
+  }
+  return 'ask'
+}
+
 export function offeredChatPermissionModes(
   support: AgentChatPermissionModeSupport,
   autoSupported: boolean

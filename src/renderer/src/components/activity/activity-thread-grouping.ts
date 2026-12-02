@@ -1,6 +1,9 @@
 import type { AgentDotState } from '@/components/AgentStateDot'
 import { translate } from '@/i18n/i18n'
 import { formatAgentTypeLabel } from '@/lib/agent-status'
+import { chatIdentityLabel } from '../../../../shared/chat-provider'
+import { isChatRowAgentIdentity } from '@/components/sidebar/worktree-agent-row-type'
+import { activityThreadAgentIdentity } from './activity-thread-agent-identity'
 import { getAgentRowPrimaryText } from '@/lib/agent-row-primary-text'
 import { getActivityThreadWorkspaceTitle } from '@/lib/activity-thread-display'
 import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard-text'
@@ -60,6 +63,10 @@ export function getActivityThreadGroup(
   }
   if (groupBy === 'worktree') {
     return { key: `worktree:${thread.worktree.id}`, label: thread.worktree.displayName }
+  }
+  const identity = activityThreadAgentIdentity(thread)
+  if (isChatRowAgentIdentity(identity)) {
+    return { key: `chat:${identity.engine}`, label: chatIdentityLabel({ engine: identity.engine }) }
   }
   return { key: `agent:${thread.agentType}`, label: formatAgentTypeLabel(thread.agentType) }
 }

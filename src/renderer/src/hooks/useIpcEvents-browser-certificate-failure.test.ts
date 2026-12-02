@@ -84,7 +84,6 @@ function storeStateWithRuntime(
     remoteBrowserPageHandlesByPageId,
     settings: {
       terminalFontSize: 13,
-      experimentalNativeChat: false,
       activeRuntimeEnvironmentId: 'env-a'
     }
   })

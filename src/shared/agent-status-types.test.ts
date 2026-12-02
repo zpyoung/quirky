@@ -711,6 +711,20 @@ describe('normalizeAgentStatusPayload matches the JSON round trip', () => {
   })
 })
 
+describe('the chat marker on a status payload', () => {
+  it('survives normalization only as the literal true', () => {
+    const base = { state: 'working', prompt: 'p', agentType: 'claude' }
+
+    expect(normalizeAgentStatusPayload({ ...base, chatProvider: true })).toMatchObject({
+      chatProvider: true
+    })
+    expect(normalizeAgentStatusPayload({ ...base, chatProvider: 'true' })).not.toHaveProperty(
+      'chatProvider'
+    )
+    expect(normalizeAgentStatusPayload(base)).not.toHaveProperty('chatProvider')
+  })
+})
+
 describe('WellKnownAgentType', () => {
   // Compile-time proof the union is derived from TuiAgent rather than hand-copied:
   // a literal list that misses any launchable agent id fails to typecheck here.

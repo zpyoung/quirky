@@ -1,4 +1,4 @@
-import { launchedSelection, type PendingSessionSelection } from './pending-session-selection'
+import type { PendingSessionSelection } from './pending-session-selection'
 import { createElement } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useMobileNativeChatActiveResolution } from './use-mobile-native-chat-active-resolution'
@@ -6,7 +6,6 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RpcClient } from '../transport/rpc-client'
 import type { RpcResponse } from '../transport/types'
-import { markRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
 import { useMobileSessionTerminalCreateActions } from './use-mobile-session-terminal-create-actions'
 import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '../../../src/shared/protocol-version'
 import { SESSION_TABS_CHAT_FORK_CLI_RUNTIME_CAPABILITY } from '../../../src/shared/session-tabs-runtime-capabilities'
@@ -99,17 +98,8 @@ describe('mobile + Codex tab creation routing', () => {
   let renderer: ReactTestRenderer | undefined
   afterEach(() => renderer?.unmount())
 
-  it('uses the structured agent-session path for a bare Codex launch', async () => {
-    const client = clientReturning(
-      { ok: true, result: { supported: true } },
-      {
-        ok: true,
-        result: {
-          ok: true,
-          value: { sessionId: 'codex_session_1' }
-        }
-      }
-    )
+  it('opens a terminal for a bare agent row on a host without agent.launch, never a chat', async () => {
+    const client = clientReturning(terminalCreateResponse())
     const scope = createScope(client)
     let actions: ReturnType<typeof useMobileSessionTerminalCreateActions> | undefined
     function Harness() {
@@ -123,94 +113,17 @@ describe('mobile + Codex tab creation routing', () => {
       await actions?.handleCreateTerminal('codex')
     })
 
-    expect(client.sendRequest).toHaveBeenNthCalledWith(1, 'agentSession.createSupport', {
-      worktree: 'id:workspace-1',
-      agent: 'codex'
-    })
-    expect(client.sendRequest).toHaveBeenNthCalledWith(
-      2,
-      'agentSession.create',
-      expect.objectContaining({ worktree: 'id:workspace-1', agent: 'codex' }),
-      expect.anything()
-    )
-    expect(client.sendRequest).not.toHaveBeenCalledWith(
-      'session.tabs.createTerminal',
-      expect.anything()
-    )
-    // The chat's tab is found by its session in the next snapshot, never by a predicted id.
-    expect(scope.pendingSelectionRef.current).toEqual(
-      launchedSelection(expect.any(String), { sessionId: 'codex_session_1' })
-    )
-    expect(scope.setActiveSessionTabId).not.toHaveBeenCalled()
-    // The open terminal stays live until the chat's tab lands, rather than blanking beside it.
-    expect(scope.setActiveHandle).not.toHaveBeenCalled()
-    expect(scope.unsubscribeTerminal).not.toHaveBeenCalled()
-    expect(scope.activeSessionTabTypeRef.current).toBe('terminal')
-    expect(scope.fetchSessionTabs).toHaveBeenCalledTimes(1)
-    expect(scope.scheduleDelayedAction).not.toHaveBeenCalled()
-  })
-
-  it('keeps the legacy terminal path when structured support is disabled', async () => {
-    const client = clientReturning(
-      { ok: false, error: { code: 'structured_agent_session_unsupported', message: 'off' } },
-      terminalCreateResponse()
-    )
-    const scope = createScope(client)
-    let actions: ReturnType<typeof useMobileSessionTerminalCreateActions> | undefined
-    function Harness() {
-      actions = useMobileSessionTerminalCreateActions(scope as never)
-      return null
-    }
-    await act(async () => {
-      renderer = create(createElement(Harness))
-    })
-    await act(async () => {
-      await actions?.handleCreateTerminal('codex')
-    })
-
-    expect(client.sendRequest).toHaveBeenNthCalledWith(
-      2,
+    expect(client.sendRequest).toHaveBeenCalledTimes(1)
+    expect(client.sendRequest).toHaveBeenCalledWith(
       'session.tabs.createTerminal',
       expect.objectContaining({ worktree: 'id:workspace-1', agent: 'codex' })
+    )
+    expect(client.sendRequest).not.toHaveBeenCalledWith(
+      'agentSession.createSupport',
+      expect.anything()
     )
     expect(scope.setActiveSessionTabId).toHaveBeenCalledWith('terminal-tab-1')
     expect(scope.nativeChatController.setTabView).not.toHaveBeenCalled()
-  })
-
-  it('falls back to a terminal when structured creation is definitively refused', async () => {
-    const client = clientReturning(
-      { ok: true, result: { supported: true } },
-      {
-        ok: true,
-        result: {
-          ok: false,
-          refusal: {
-            code: 'structured_agent_session_unsupported',
-            message: 'provider unavailable'
-          }
-        }
-      },
-      terminalCreateResponse()
-    )
-    const scope = createScope(client)
-    let actions: ReturnType<typeof useMobileSessionTerminalCreateActions> | undefined
-    function Harness() {
-      actions = useMobileSessionTerminalCreateActions(scope as never)
-      return null
-    }
-    await act(async () => {
-      renderer = create(createElement(Harness))
-    })
-    await act(async () => {
-      await actions?.handleCreateTerminal('codex')
-    })
-
-    expect(client.sendRequest).toHaveBeenNthCalledWith(
-      3,
-      'session.tabs.createTerminal',
-      expect.objectContaining({ worktree: 'id:workspace-1', agent: 'codex' })
-    )
-    expect(scope.setActiveSessionTabId).toHaveBeenCalledWith('terminal-tab-1')
   })
 
   it('keeps prompted Codex launches on the legacy terminal path', async () => {
@@ -241,66 +154,6 @@ describe('mobile + Codex tab creation routing', () => {
     )
   })
 
-  it('does not create a legacy sibling after an unknown structured outcome', async () => {
-    const client = clientReturning({ ok: true, result: { supported: true } })
-    const sendRequest = client.sendRequest as unknown as ReturnType<typeof vi.fn>
-    sendRequest.mockImplementationOnce(async () => ({
-      ok: true,
-      result: { supported: true }
-    }))
-    sendRequest.mockRejectedValueOnce(markRpcDeliveryUnknown(new Error('response lost')))
-    sendRequest.mockRejectedValueOnce(markRpcDeliveryUnknown(new Error('still unknown')))
-    const scope = createScope(client)
-    let actions: ReturnType<typeof useMobileSessionTerminalCreateActions> | undefined
-    function Harness() {
-      actions = useMobileSessionTerminalCreateActions(scope as never)
-      return null
-    }
-    await act(async () => {
-      renderer = create(createElement(Harness))
-    })
-    await act(async () => {
-      await actions?.handleCreateTerminal('codex')
-    })
-
-    expect(sendRequest.mock.calls.map(([method]) => method)).toEqual([
-      'agentSession.createSupport',
-      'agentSession.create',
-      'agentSession.create'
-    ])
-    expect(scope.setCreateError).toHaveBeenCalledWith('still unknown')
-    expect(scope.showToast).toHaveBeenCalledWith('still unknown', 1800)
-  })
-
-  it.each(['agent_session_operation_unknown', 'runtime_error', 'future_unknown_code'])(
-    'does not create a legacy sibling after a top-level %s response',
-    async (code) => {
-      const client = clientReturning(
-        { ok: true, result: { supported: true } },
-        { ok: false, error: { code, message: 'create outcome ambiguous' } }
-      )
-      const scope = createScope(client)
-      let actions: ReturnType<typeof useMobileSessionTerminalCreateActions> | undefined
-      function Harness() {
-        actions = useMobileSessionTerminalCreateActions(scope as never)
-        return null
-      }
-      await act(async () => {
-        renderer = create(createElement(Harness))
-      })
-      await act(async () => {
-        await actions?.handleCreateTerminal('codex')
-      })
-
-      const sendRequest = client.sendRequest as unknown as ReturnType<typeof vi.fn>
-      expect(sendRequest.mock.calls.map(([method]) => method)).toEqual([
-        'agentSession.createSupport',
-        'agentSession.create'
-      ])
-      expect(scope.setCreateError).toHaveBeenCalledWith('create outcome ambiguous')
-      expect(scope.showToast).toHaveBeenCalledWith('create outcome ambiguous', 1800)
-    }
-  )
   // Why: pty exhaustion, a disabled agent and an unresolved worktree owner all arrived as the
   // same 'Failed to create terminal', leaving the empty session with nothing to act on.
   it('surfaces the host reason instead of a generic terminal-create error', async () => {

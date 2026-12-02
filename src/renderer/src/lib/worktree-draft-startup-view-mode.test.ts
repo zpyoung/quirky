@@ -28,10 +28,7 @@ function viewModeFor(agent: string): string | undefined {
 
 beforeEach(() => {
   useAppStore.setState({
-    settings: {
-      ...initialSettings,
-      experimentalNativeChat: true
-    }
+    settings: initialSettings
   })
 })
 

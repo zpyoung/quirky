@@ -244,18 +244,15 @@ describe('agent launch caller arguments and permission bypass', () => {
   })
 
   // Why: chat composer picks seed only structured creates (launch-structured-agent-session.test.ts,
-  // quirky-runtime-structured-agent-session-create-intent.test.ts); a terminal fallback never gets them.
+  // quirky-runtime-structured-agent-session-create-intent.test.ts); a terminal launch never gets them.
   it.each([
-    [true, undefined, CODEX_BYPASS],
-    [false, undefined, CODEX_BYPASS],
-    [true, '--search', '--search'],
-    [false, '--search', '--search']
+    [undefined, CODEX_BYPASS],
+    ['--search', '--search']
   ])(
-    'keeps remembered model and effort off a terminal fallback (Chat UI %s, stored args %s)',
-    async (chatUi, storedArgs, expectedArgs) => {
+    'keeps remembered model and effort off a terminal launch (stored args %s)',
+    async (storedArgs, expectedArgs) => {
       store.settings = {
         ...store.settings,
-        experimentalNativeChat: chatUi,
         ...(storedArgs === undefined ? {} : { agentDefaultArgs: { codex: storedArgs } }),
         nativeChatSessionOptions: {
           codex: {
@@ -272,7 +269,6 @@ describe('agent launch caller arguments and permission bypass', () => {
         worktreeId: 'wt-1'
       })
 
-      // No local structured capability, so even with Chat UI on this is the terminal fallback.
       expect(result?.startupPlan?.sessionOptions).toBeUndefined()
       const command = queuedStartupCommand(store)
       expect(command).not.toContain("'-m'")

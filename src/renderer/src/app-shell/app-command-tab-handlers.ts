@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import {
   canDispatchWorkspaceTabCommand,
   dispatchWorkspaceTabCommand,
@@ -16,6 +17,8 @@ import type { Worktree } from '../../../shared/worktree/types'
 import { getWorktreeExecutionHostId, type ExecutionHostId } from '../../../shared/execution-host'
 import { folderWorkspaceKey, parseWorkspaceKey } from '../../../shared/workspace-scope'
 import { launchAgentInNewTab } from '@/lib/launch-agent-in-new-tab'
+import { chatLaunchRefusalText, launchChatInNewTab } from '@/lib/launch-chat-in-new-tab'
+import { isChatProviderAgent } from '../../../shared/chat-provider'
 import { canLaunchAgentInNewTab } from '@/lib/launch-agent-in-new-tab-check'
 import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
 import { readDetectedAgentsForWorktree } from '@/lib/agent-detection-target-inventory'
@@ -157,11 +160,35 @@ function launchAgentTab(actionId: KeybindingActionId, agent: string): TabCommand
         ? resolveDefaultAgentForNewTab({
             defaultTuiAgent: store.settings?.defaultTuiAgent,
             detectedAgentIds: readDetectedAgentsForWorktree(store, worktreeId),
-            disabledTuiAgents: store.settings?.disabledTuiAgents
+            disabledTuiAgents: store.settings?.disabledTuiAgents,
+            defaultAgentOpensChat: store.settings?.defaultAgentOpensChat === true
           })
         : ALL_TUI_AGENTS.find((candidate) => candidate === agent)
     if (!resolvedAgent) {
       return context.decline(actionId, 'no agent CLI is detected for this workspace')
+    }
+    if (isChatProviderAgent(resolvedAgent)) {
+      return context.claimWhen(
+        actionId,
+        {
+          check: () => true,
+          run: () => {
+            const { groupId, focusIntent } = captureAgentTabLaunchContext(worktreeId)
+            void launchChatInNewTab({
+              worktreeId,
+              groupId,
+              focusIntent,
+              launchSource: 'shortcut'
+            }).then((outcome) => {
+              if (outcome.kind === 'refused') {
+                toast.error(chatLaunchRefusalText(outcome.reason))
+              }
+            })
+            return true
+          }
+        },
+        'could not open a chat'
+      )
     }
     return context.claimWhen(
       actionId,
@@ -174,6 +201,7 @@ function launchAgentTab(actionId: KeybindingActionId, agent: string): TabCommand
             launchAgentInNewTab({
               requestId: newAgentLaunchRequestId(),
               focusIntent,
+              requestedSurface: 'terminal',
               agent: resolvedAgent,
               worktreeId,
               groupId,

@@ -1,5 +1,6 @@
 /** Structured launches create the workspace without an agent, then ask its host for chat support.
- * The host needs the created workspace to answer; a definitive refusal starts a terminal agent. */
+ * The host needs the created workspace to answer; a definitive refusal rejects the chat and leaves
+ * the workspace created. */
 
 import { assertOpenCodeModelLaunchPreferencesAbsent } from '../opencode/opencode-model-startup-plan'
 import { parsePaneKey } from '../../shared/stable-pane-id'
@@ -21,13 +22,11 @@ import { workspaceKindForLaunchTarget } from '../../shared/workspace-launch-kind
 import { isDefinitiveAgentSessionCreateRefusal } from '../../shared/agent-session-definitive-refusal'
 import {
   decideAgentLaunchMode,
-  readAgentLaunchModeSettings,
   resolveAgentLaunchModeOnHost,
   type AgentLaunchModeReceipt,
   type AgentLaunchModeSettlement,
   DEFAULT_LAUNCH_VOCABULARY,
-  downgradeAgentLaunchModeForStructuredRefusal,
-  warnStructuredLaunchDowngrade
+  refuseChatLaunchAfterStructuredRefusal
 } from './agent-launch-mode'
 import {
   assertLegacyHostTarget,
@@ -73,9 +72,6 @@ export async function executeAgentLaunch(
           : {}),
         ...(execution.callerRendersStructured === false ? { callerRendersStructured: false } : {})
       },
-      settings: execution.terminalOnly
-        ? undefined
-        : readAgentLaunchModeSettings(runtime, intent.nativeChatDefault),
       ...(execution.terminalOnly ? { terminalOnly: true } : {}),
       ...(intent.surface ? { surface: intent.surface } : {}),
       vocabulary
@@ -150,9 +146,10 @@ export async function executeAgentLaunch(
       workspacePath: placed.workspacePath,
       cwd: intent.cwd
     }
+    recoverableWorktreeId = placed.worktreeId
     execution.onStage?.('mode_settle')
     // A caller's own decision about an existing workspace already carries that host's answer.
-    let settled =
+    const settled =
       execution.decidedMode && intent.target.kind === 'existing'
         ? preflight
         : await resolveAgentLaunchModeOnHost(
@@ -165,7 +162,6 @@ export async function executeAgentLaunch(
           )
 
     execution.onStage?.('surface_create')
-    recoverableWorktreeId = placed.worktreeId
     let created: CreatedSurface
     try {
       created = await createSurface(execution, placed, settled)
@@ -177,14 +173,12 @@ export async function executeAgentLaunch(
       ) {
         throw error
       }
-      settled = downgradeAgentLaunchModeForStructuredRefusal(settled, vocabulary, settlement)
-      created = await createTerminalSurface(execution, placed)
+      return refuseChatLaunchAfterStructuredRefusal(vocabulary, settlement)
     }
     // Both CAN be set, so neither may be dropped. The create warns precisely when it produced no
     // startup terminal — `didSpawnStartup` stays false when that spawn throws — and that is the same
     // condition which skips the early return above, so the launch goes on to build a second surface,
-    // and that one can warn too. The other path is an untracked-copy warning followed by a structured
-    // refusal downgrading to a terminal that warns. `??` kept the first and lost the second silently.
+    // and that one can warn too. `??` kept the first and lost the second silently.
     //
     // KNOWN GAP, deliberately not fixed here: a create warning about a FAILED startup terminal is
     // stale once the launch recovers by building a working one, so the user can be told the agent did
@@ -219,7 +213,6 @@ function published(
   execution: AgentLaunchExecution,
   surface: AgentLaunchPublishedSurface
 ): AgentLaunchPublishedSurface {
-  warnStructuredLaunchDowngrade(execution.intent.agent, surface.receipt)
   execution.onSurfacePublished?.(surface)
   return surface
 }

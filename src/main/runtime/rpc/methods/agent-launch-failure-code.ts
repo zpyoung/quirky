@@ -75,8 +75,8 @@ export function launchFailureWithoutEffectsCode(
   if (error instanceof FolderWorkspaceCreateRefusedError) {
     return folderCreateRefusalCode(error)
   }
-  // Raised only before launch effects, including definitive existing-workspace refusals.
-  if (error instanceof AgentLaunchSurfaceUnavailableError) {
+  // A chat refused after its workspace was created has already had an effect: the workspace.
+  if (error instanceof AgentLaunchSurfaceUnavailableError && !error.workspaceCreated) {
     return agentLaunchFailureCode(error)
   }
   if (error instanceof WorktreeCreateSetupChoiceRefusedError && targetKind === 'create-worktree') {

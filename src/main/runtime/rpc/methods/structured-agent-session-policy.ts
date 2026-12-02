@@ -7,13 +7,7 @@ import {
   type RuntimeCapability
 } from '../../../../shared/protocol-version'
 import { AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY } from '../../../../shared/agent-session-optional-model-capability'
-import {
-  isNativeChatDefaultFor,
-  isNativeChatEnabled
-} from '../../../../shared/structured-native-chat-launch-route'
-import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import { isAgentSessionHandleProvider } from '../../../../shared/agent-session-provider-handle'
-import { readAgentLaunchModeSettings } from '../../../agent-launch/agent-launch-mode'
 import type { RpcContext } from '../core'
 
 export function clientReadsOptionsWithoutModel(
@@ -105,7 +99,8 @@ export function structuredAgentsReadBy(
 /**
  * COMPAT(released phones): a remote client that does not pick each launch's mode itself reads
  * `agentSession.createSupport` as "should this launch be a chat", which the host's setting
- * answered. Remove once the oldest supported phone build launches agents through `agent.launch`.
+ * answered and now always answers yes where a chat can run. Remove once the oldest supported phone
+ * build launches agents through `agent.launch`.
  */
 export function createSupportFollowsHostSetting(
   context: Pick<RpcContext, 'clientCapabilities' | 'clientKind'>
@@ -117,11 +112,8 @@ export function createSupportFollowsHostSetting(
   )
 }
 
-/** This host's resolved preference; session audience remains independent of new launches. */
-export function isStructuredNativeChatDefaultFor(
-  runtime: Parameters<typeof readAgentLaunchModeSettings>[0],
-  agent: string
-): boolean {
-  const settings = readAgentLaunchModeSettings(runtime)
-  return isTuiAgent(agent) ? isNativeChatDefaultFor(settings, agent) : isNativeChatEnabled(settings)
+/** Every agent: the host has no chat setting left to consult, and whether a launch can be a chat
+ *  is still the admission checks' answer. */
+export function isStructuredNativeChatDefaultFor(_agent: string): boolean {
+  return true
 }

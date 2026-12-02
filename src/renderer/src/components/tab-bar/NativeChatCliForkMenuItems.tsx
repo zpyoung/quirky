@@ -37,6 +37,7 @@ export function NativeChatCliForkMenuItems({
         action="switch"
         menuKind="dropdown"
         tooltipSide="right"
+        engine={agent}
         cliPending={pending}
         onResumeInNewCli={(event) => {
           event.preventDefault()

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   agentLaunchCreateParams,
+  agentLaunchExistingParams,
+  hostReadsAgentLaunchSurface,
   isAgentLaunchUnsupportedRefusal,
   readAgentLaunchCreateOutcome
 } from './agent-launch-request'
@@ -113,5 +115,39 @@ describe('isAgentLaunchUnsupportedRefusal', () => {
     {}
   ])('leaves a create failure alone (%j)', (error) => {
     expect(isAgentLaunchUnsupportedRefusal(error)).toBe(false)
+  })
+})
+
+describe('agentLaunchExistingParams', () => {
+  const BASE = { agent: 'claude' as const, worktreeId: 'wt-1', operationId: '1767225600000-op' }
+
+  it('names the chat surface and the model picks a chat starts on', () => {
+    expect(
+      agentLaunchExistingParams({
+        ...BASE,
+        surface: 'chat',
+        sessionOptions: { model: 'opus', effort: 'high' },
+        prompt: { text: 'hi', delivery: 'submit' }
+      })
+    ).toMatchObject({
+      agent: 'claude',
+      surface: 'chat',
+      sessionOptions: { model: 'opus', effort: 'high' },
+      prompt: { text: 'hi', delivery: 'submit' }
+    })
+  })
+
+  it('sends no surface or options unless asked, so an older host sees the request it always did', () => {
+    const params = agentLaunchExistingParams(BASE)
+    expect(params).not.toHaveProperty('surface')
+    expect(params).not.toHaveProperty('sessionOptions')
+  })
+})
+
+describe('hostReadsAgentLaunchSurface', () => {
+  it('is true only for a host advertising the surface capability', () => {
+    expect(hostReadsAgentLaunchSurface(['agent.launch.surface.v1'])).toBe(true)
+    expect(hostReadsAgentLaunchSurface(['agent.launch.v2'])).toBe(false)
+    expect(hostReadsAgentLaunchSurface(undefined)).toBe(false)
   })
 })

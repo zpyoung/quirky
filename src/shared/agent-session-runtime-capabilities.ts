@@ -1,5 +1,6 @@
 import { AGENT_SESSION_ATTENTION_RUNTIME_CAPABILITIES } from './agent-session-attention-capabilities'
 import { AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY } from './agent-session-background-task-child-views-capability'
+import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from './agent-session-brainstorm/brainstorm-capability'
 import { AGENT_SESSION_CONTINUE_INTERRUPTED_RUNTIME_CAPABILITY } from './agent-session-continue-interrupted-capability'
 import { AGENT_SESSION_CREATE_RUNTIME_CAPABILITIES } from './agent-session-create-capabilities'
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from './agent-session-current-requests-capability'
@@ -113,6 +114,13 @@ export const AGENT_SESSION_TURN_ITEM_CAPABILITY = 'agent-session.turn-item.v1' a
 // Why: the plan, turn-changes, mode, fork, visual and test-result items are unknown kinds to an
 // older client, so the host publishes a status row to clients that do not advertise this.
 export const AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY = 'agent-session.v1-chat-items.v1' as const
+// Why: a `switch` item marking a harness change is an unknown kind to an older client, so the host
+// publishes a status row to clients that do not advertise this. Client-declared, never a host capability.
+export const AGENT_SESSION_SWITCH_ITEM_CAPABILITY = 'agent-session.switch-item.v1' as const
+// Why: a host advertising this serves `agentSession.switchHarness`; clients hide the harness picker
+// on a host that lacks it.
+export const AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY =
+  'agent-session.switch-harness.v1' as const
 // Why: the host serves queuedMessageMove, fork, turnDiff and view.*; clients hide those controls
 // on a host that lacks it.
 export const AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY =
@@ -140,6 +148,14 @@ export const AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY =
 // stop capability above, which a client can advertise while predating this.
 export const AGENT_SESSION_BACKGROUND_TASK_ROW_STOP_CAPABILITY =
   'agent-session.background-task-row-stop.v1' as const
+
+// Why: `agent.launch` and `orchestration.workerStart` reject `agent: 'chat'` on older hosts, so a
+// client sends the old engine-plus-surface form unless the host advertises this.
+export const AGENT_LAUNCH_CHAT_PROVIDER_RUNTIME_CAPABILITY =
+  'agent.launch.chat-provider.v1' as const
+// Why: client-declared, never host-advertised and kept out of RUNTIME_CAPABILITIES; a reader that
+// lacks it keeps getting a chat under its engine.
+export const CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY = 'agent-identity.chat-provider.v1' as const
 
 export const AGENT_SESSION_RUNTIME_CAPABILITIES = [
   ...AGENT_SESSION_STOP_RUNTIME_CAPABILITIES,
@@ -174,7 +190,10 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = [
   AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
   AGENT_SESSION_TURN_ITEM_CAPABILITY,
   AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY,
   AGENT_SESSION_BACKGROUND_TASK_ROW_STOP_CAPABILITY,
   AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY,
+  AGENT_SESSION_BRAINSTORM_CAPABILITY,
+  AGENT_LAUNCH_CHAT_PROVIDER_RUNTIME_CAPABILITY,
   ...AGENT_SESSION_RESUME_RUNTIME_CAPABILITIES
 ] as const

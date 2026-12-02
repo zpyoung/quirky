@@ -32,6 +32,18 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('./handlers/view.js')).VIEW_HANDLERS
   },
   {
+    name: 'brainstorm',
+    keys: [
+      'brainstorm step',
+      'brainstorm status',
+      'brainstorm decide',
+      'brainstorm reply',
+      'brainstorm mock',
+      'brainstorm spec'
+    ],
+    load: async () => (await import('./handlers/brainstorm.js')).BRAINSTORM_HANDLERS
+  },
+  {
     name: 'serve-restore',
     keys: ['serve restore resume'],
     load: async () => (await import('./handlers/serve-restore.js')).SERVE_RESTORE_HANDLERS
@@ -86,6 +98,24 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'loop edit'
     ],
     load: async () => (await import('./fork-loops/handlers.js')).LOOP_HANDLERS
+  },
+  {
+    name: 'issue',
+    keys: [
+      'issue list',
+      'issue show',
+      'issue create',
+      'issue update',
+      'issue comment',
+      'issue relate',
+      'issue next',
+      'issue triage',
+      'issue decision list',
+      'issue decision show',
+      'issue decision create',
+      'issue decision update'
+    ],
+    load: async () => (await import('./handlers/issue.js')).ISSUE_HANDLERS
   },
   {
     name: 'ledger',

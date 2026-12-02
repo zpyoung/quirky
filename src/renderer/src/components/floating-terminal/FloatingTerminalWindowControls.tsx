@@ -1,11 +1,12 @@
 import { useCallback, useMemo } from 'react'
-import { Maximize2, Minimize2, Minus } from 'lucide-react'
+import { Maximize2, MessageSquare, Minimize2, Minus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { getAgentCatalog, AgentIcon } from '@/lib/agent-catalog'
 import { focusTerminalTabSurface } from '@/lib/focus-terminal-tab-surface'
 import { launchAgentInNewTab } from '@/lib/launch-agent-in-new-tab'
+import { chatLaunchRefusalText, launchChatInNewTab } from '@/lib/launch-chat-in-new-tab'
 import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
 import { useAppStore } from '@/store'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
@@ -39,6 +40,7 @@ export function FloatingTerminalWindowControls({
   onMinimize
 }: FloatingTerminalWindowControlsProps): React.JSX.Element {
   const defaultTuiAgent = useAppStore((s) => s.settings?.defaultTuiAgent ?? null)
+  const opensChat = useAppStore((s) => s.settings?.defaultAgentOpensChat === true)
   const setActiveTabForWorktree = useAppStore((s) => s.setActiveTabForWorktree)
   const activateTab = useAppStore((s) => s.activateTab)
   const maximizeShortcutLabel = useOptionalShortcutLabel('floatingWorkspace.maximize')
@@ -61,16 +63,26 @@ export function FloatingTerminalWindowControls({
     [defaultAgent]
   )
 
+  const launchDefaultChat = useCallback(() => {
+    void launchChatInNewTab({
+      worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+      launchSource: 'shortcut'
+    }).then((outcome) => {
+      if (outcome.kind === 'refused') {
+        toast.error(chatLaunchRefusalText(outcome.reason))
+      }
+    })
+  }, [])
+
   const launchDefaultAgent = useCallback(() => {
     if (!defaultAgent) {
       return
     }
     // Why: the shared launcher owns the startup plan, the route and the tab identity, so this
     // button stays one more caller of it rather than a second copy of new-agent-tab startup.
-    // Floating resolves the terminal-backed lane: a chat view over a PTY when the chat default is
-    // on, never a structured session.
     const result = launchAgentInNewTab({
       requestId: newAgentLaunchRequestId(),
+      requestedSurface: 'terminal',
       agent: defaultAgent,
       worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
       launchSource: 'shortcut',
@@ -103,7 +115,31 @@ export function FloatingTerminalWindowControls({
 
   return (
     <div className="flex items-center gap-1 px-2" data-floating-terminal-no-drag>
-      {defaultAgent ? (
+      {opensChat ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-xs"
+              className={controlButtonClassName}
+              aria-label={translate(
+                'auto.components.floating.terminal.FloatingTerminalWindowControls.openChat',
+                'Open Chat in floating workspace'
+              )}
+              onClick={launchDefaultChat}
+            >
+              <MessageSquare className="size-3.5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" sideOffset={6}>
+            {translate(
+              'auto.components.floating.terminal.FloatingTerminalWindowControls.openChat',
+              'Open Chat in floating workspace'
+            )}
+          </TooltipContent>
+        </Tooltip>
+      ) : defaultAgent ? (
         <Tooltip>
           <TooltipTrigger asChild>
             <Button

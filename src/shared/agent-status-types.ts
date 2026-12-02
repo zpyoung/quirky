@@ -103,6 +103,8 @@ export type AgentStatusEntry = {
   /** How the host identified that end; see `TurnEndDisposition`. */
   turnEndDisposition?: TurnEndDisposition
   agentType?: AgentType
+  /** True for a row backed by a structured chat; `agentType` still names the engine. */
+  chatProvider?: true
   /** Provider model currently used by this session. */
   model?: string
   /** Command installed by the running OMP extension; absent on older hosts. */
@@ -182,6 +184,8 @@ export type AgentStatusPayload = {
   workingMode?: AgentWorkingMode
   prompt?: string
   agentType?: AgentType
+  /** See the AgentStatusEntry field for semantics. */
+  chatProvider?: true
   model?: string
   modelSwitchCommand?: 'quirky-model'
   toolName?: string
@@ -232,6 +236,7 @@ export function pickParsedAgentStatusPayload(
     ...(row.workingMode !== undefined ? { workingMode: row.workingMode } : {}),
     prompt: row.prompt,
     ...(row.agentType !== undefined ? { agentType: row.agentType } : {}),
+    ...(row.chatProvider !== undefined ? { chatProvider: row.chatProvider } : {}),
     ...(row.model !== undefined ? { model: row.model } : {}),
     ...(row.modelSwitchCommand ? { modelSwitchCommand: row.modelSwitchCommand } : {}),
     ...(row.toolName !== undefined ? { toolName: row.toolName } : {}),
@@ -355,6 +360,7 @@ function normalizeAgentStatusObject(parsed: unknown): ParsedAgentStatusPayload |
     prompt: normalizePromptField(obj.prompt),
     // Why: normalize like the other single-line fields so embedded newlines (e.g. `agentType: "claude\nrogue"`) can't break single-line UI and equality checks.
     agentType: normalizeOptionalField(obj.agentType, AGENT_TYPE_MAX_LENGTH),
+    ...(obj.chatProvider === true ? { chatProvider: true as const } : {}),
     model: normalizeOptionalField(obj.model, AGENT_MODEL_MAX_LENGTH),
     ...(obj.modelSwitchCommand === 'quirky-model'
       ? { modelSwitchCommand: 'quirky-model' as const }

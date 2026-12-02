@@ -117,7 +117,6 @@ export type TerminalCreateSurfacingStore = {
   clearTabPtyId: SpyMock
   settings: {
     terminalFontSize: number
-    experimentalNativeChat: boolean
     activeRuntimeEnvironmentId: string | undefined
   }
 }

@@ -41,7 +41,9 @@ export type StructuredAgentSendTarget = RunningAgentSendTargetEligibility & {
   /** The chat's workspace tab; it never appears in `tabsByWorktree`. */
   tabId: string
   sessionId: string
+  /** The engine; the target itself is a chat. */
   agentType: AgentType
+  chatProvider: true
   title: string
   /** Null before the chat's first turn (the host publishes no status before one); only the
    *  notes menu lists such chats, as the sidebar has no row for them. */
@@ -189,6 +191,7 @@ function deriveStructuredAgentSendTargets(
       tabId: tab.id,
       sessionId: tab.entityId,
       agentType: tab.agentSessionAgent,
+      chatProvider: true,
       // Why: false matches the tab strip, which labels a chat tab customLabel ?? label.
       title: resolveUnifiedTabLabel(tab, false),
       entry,

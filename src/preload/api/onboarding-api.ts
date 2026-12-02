@@ -11,4 +11,7 @@ export type OnboardingApi = {
   ) => Promise<OnboardingState>
   /** Read-only: main decides the audience once, from the profile as saved before the chat upgrade. */
   getNativeChatUpgradeTipVariant: () => Promise<NativeChatUpgradeTipVariant>
+  /** One-time notice for a profile that had Chat UI on; null when absent or already shown. */
+  getChatProviderUpgradeNotice: () => Promise<'default-became-chat' | 'default-unchanged' | null>
+  markChatProviderUpgradeNoticeShown: () => Promise<void>
 }

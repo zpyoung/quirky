@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace-tab-commands'
 import type { KeybindingActionId } from '../../../shared/keybindings'
+import type { ChatProviderId } from '../../../shared/chat-provider'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import { keybindingMatchesAction } from '../../../shared/keybindings'
 import { matchesRecentTabSwitcherChord } from '../../../shared/window-shortcut-policy'
@@ -87,7 +88,10 @@ export function handleTerminalWorkspaceKeyDown(
     if (agentShortcut.actionId) {
       event.preventDefault()
       notifyTerminalCapture(agentShortcut.actionId)
-      const launchOrReport = (agent: TuiAgent | null, context?: AgentTabLaunchContext): void => {
+      const launchOrReport = (
+        agent: TuiAgent | ChatProviderId | null,
+        context?: AgentTabLaunchContext
+      ): void => {
         if (agent) {
           handleNewAgentTab(agent, context)
           return

@@ -1,28 +1,19 @@
-import {
-  launchAgentThroughHost,
-  windowMakesHostLaunchTab,
-  type HostAgentLaunchArgs
-} from '@/lib/agent-launch-through-host'
+import { launchAgentThroughHost, type HostAgentLaunchArgs } from '@/lib/agent-launch-through-host'
 import { pasteAgentLaunchPromptOnceReady } from '@/lib/launch-agent-tab-prompt-paste'
 
 /**
  * Whether a new agent tab starts from the host's plan, in its own pane's spawn: an AI button's
  * launch, whose prompt is pasted once the agent is ready, in a terminal this window makes. Temporary:
  * the window keeps pasting the prompt as main does until the host delivers it. A typed prompt
- * (`auto-submit`, `draft`) keeps main's launch, and so does a launch the host could turn into a chat
- * or one in a workspace that runs over SSH, which the pane's local spawn cannot start.
+ * (`auto-submit`, `draft`) keeps main's launch, and so does one in a workspace that runs over SSH,
+ * which the pane's local spawn cannot start.
  */
 export function newTabPromptLaunchesThroughHost(args: {
   promptDelivery: 'auto-submit' | 'draft' | 'submit-after-ready'
   pastesPrompt: boolean
   isRemote: boolean
 }): boolean {
-  return (
-    args.promptDelivery === 'submit-after-ready' &&
-    args.pastesPrompt &&
-    !args.isRemote &&
-    windowMakesHostLaunchTab()
-  )
+  return args.promptDelivery === 'submit-after-ready' && args.pastesPrompt && !args.isRemote
 }
 
 /**

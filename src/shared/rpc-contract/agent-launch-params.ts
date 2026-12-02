@@ -13,6 +13,7 @@
  */
 
 import { AGENT_LAUNCH_SURFACES } from '../agent-launch-surface'
+import { CHAT_PROVIDER_ID, isChatProviderAgent, type ChatProviderId } from '../chat-provider'
 import { z } from 'zod'
 import { parseAgentSessionOperationTimestamp } from '../agent-session-host-authority'
 import { parsePaneKey } from '../stable-pane-id'
@@ -37,6 +38,18 @@ const LaunchAgent = z
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the superRefine above rejects anything isTuiAgent refuses, so the transform only ever runs on a TuiAgent.
   .transform((value): TuiAgent => value as TuiAgent)
 
+/** `chat` is the provider, never a terminal agent: it is resolved to an engine before any
+ *  TuiAgent-typed code sees it. */
+const LaunchAgentOrChat = z
+  .unknown()
+  .superRefine((value, ctx) => {
+    if (!isChatProviderAgent(value) && !isTuiAgent(value)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Unknown TUI agent' })
+    }
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the superRefine above rejects anything that is neither the chat provider nor a TuiAgent.
+  .transform((value): TuiAgent | ChatProviderId => value as TuiAgent | ChatProviderId)
+
 /** The launch's fields without the cross-field check, for building an older host's shape in tests;
  *  every receiver parses `AgentLaunch` or `AgentLaunchReplay`. */
 /** A layout id the caller may get wrong without failing the launch: anything but a string is dropped. */
@@ -46,7 +59,10 @@ const tolerantTabLayoutId = z
   .optional()
 
 export const AgentLaunchFields = z.object({
-  agent: LaunchAgent,
+  agent: LaunchAgentOrChat,
+  /** The agent that runs a chat; valid only with `agent: 'chat'`. Absent resolves on the host to
+   *  the user's New chats start on. */
+  engine: LaunchAgent.optional(),
   /**
    * Names this launch so a retry replays instead of starting a second agent.
    *
@@ -152,27 +168,67 @@ export const AgentLaunchFields = z.object({
    */
   accountEnv: AgentLaunchAccountEnv.optional(),
   /**
-   * The launching user's "new agent tabs open as chats" default, sent by a client that owns the
-   * user's settings when the host's own setting is not theirs (a desktop relaying its phone to a
-   * server). Replaces only the host setting; feasibility still decides. Older hosts strip it and
-   * read their own setting. Outside the replay fingerprint. An explicit `surface` replaces it.
+   * Accepted and ignored: no setting turns an agent launch into a chat any more, so there is no
+   * default left for a client to relay. Kept so a client that still sends it is not refused.
    */
   nativeChatDefault: z.boolean().optional(),
   /**
-   * The surface the user picked for this one launch. `terminal` always runs the CLI; `chat` that
-   * this host can prove it cannot open is refused before anything is created. Strict: an unknown
+   * The surface the caller asked for. Absent and `terminal` run the CLI; `chat` that this host
+   * cannot open is refused, and never started as a terminal in its place. Strict: an unknown
    * word changes what runs, so it is refused rather than ignored. Inside the replay fingerprint.
    * Read by hosts advertising `agent.launch.surface.v1`; older hosts strip it, so clients gate it.
    */
   surface: z.enum(AGENT_LAUNCH_SURFACES).optional()
 })
 
+/** The launch as the host reads it: `agent` is a real agent, or `chat` while its engine is still
+ *  to be resolved from the host's settings. */
+export type AgentLaunchWireParams = Omit<AgentLaunchParams, 'agent'> & {
+  agent: TuiAgent | ChatProviderId
+}
+
+type AgentLaunchFieldsOutput = z.infer<typeof AgentLaunchFields>
+
+function refuseChatProviderConflicts(launch: AgentLaunchFieldsOutput, ctx: z.RefinementCtx): void {
+  if (launch.engine && !isChatProviderAgent(launch.agent)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['engine'],
+      message: 'Launch engine is only valid with agent chat'
+    })
+  }
+  if (isChatProviderAgent(launch.agent) && launch.surface === 'terminal') {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['surface'],
+      message: 'Agent chat cannot be launched as a terminal'
+    })
+  }
+}
+
+/** `{agent: 'chat', engine}` and `{agent: engine, surface: 'chat'}` are one launch, so the replay
+ *  fingerprint and everything below read only the second form. */
+function normalizeChatProviderLaunch<T extends AgentLaunchFieldsOutput>(
+  launch: T
+): Omit<T, 'agent' | 'engine'> & { agent: TuiAgent | ChatProviderId } {
+  const { engine, agent, ...rest } = launch
+  if (!isChatProviderAgent(agent)) {
+    return { ...rest, agent }
+  }
+  return engine
+    ? { ...rest, agent: engine, surface: 'chat' }
+    : { ...rest, agent: CHAT_PROVIDER_ID, surface: 'chat' }
+}
+
 /** A caller-minted session id must be shaped like every id the host mints, so an id still names
- *  its lane on sight. */
+ *  its lane on sight. A chat without an engine is checked once the host has resolved one. */
 function refuseSessionIdForAnotherAgent(
   launch: { agent: string; sessionId?: string | undefined },
   ctx: z.RefinementCtx
 ): void {
+  if (isChatProviderAgent(launch.agent)) {
+    return
+  }
   if (launch.sessionId && !isStructuredAgentSessionIdFor(launch.agent, launch.sessionId)) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
@@ -182,11 +238,17 @@ function refuseSessionIdForAnotherAgent(
   }
 }
 
-export const AgentLaunch = AgentLaunchFields.superRefine(refuseSessionIdForAnotherAgent)
+export const AgentLaunch = AgentLaunchFields.superRefine(refuseChatProviderConflicts)
+  .transform(normalizeChatProviderLaunch)
+  .superRefine(refuseSessionIdForAnotherAgent)
 
-export type AgentLaunchParams = z.infer<typeof AgentLaunch>
+/** The launch once a chat's engine is resolved: `agent` is always a terminal-capable agent id. */
+export type AgentLaunchParams = Omit<AgentLaunchFieldsOutput, 'agent' | 'engine'> & {
+  agent: TuiAgent
+}
 
 // A distinct method prevents an older receiver from silently dropping the replay requirement.
-export const AgentLaunchReplay = AgentLaunchFields.required({ operationId: true }).superRefine(
-  refuseSessionIdForAnotherAgent
-)
+export const AgentLaunchReplay = AgentLaunchFields.required({ operationId: true })
+  .superRefine(refuseChatProviderConflicts)
+  .transform(normalizeChatProviderLaunch)
+  .superRefine(refuseSessionIdForAnotherAgent)

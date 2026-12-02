@@ -117,6 +117,18 @@ describe('AgentTerminalDialog', () => {
     expect(screen.getByText(/pane has closed/)).toBeInTheDocument()
   })
 
+  it('heads a chat card as Chat on its engine and model', () => {
+    render(
+      <AgentTerminalDialog
+        card={card({ chatProvider: true, model: 'Opus 5.5' })}
+        onOpenChange={() => {}}
+        onReveal={() => {}}
+      />
+    )
+
+    expect(screen.getByText(/Chat · Claude Opus 5.5 · /)).toBeInTheDocument()
+  })
+
   it('labels acknowledged completions idle without review or pin controls', () => {
     render(
       <AgentTerminalDialog

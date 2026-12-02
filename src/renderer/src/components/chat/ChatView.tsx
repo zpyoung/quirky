@@ -1,9 +1,11 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { useStructuredAgentSessionHostCapability } from '@/runtime/structured-agent-session-host-capability'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
+import { useSwitchableHarnesses } from '@/runtime/use-switchable-harnesses'
 import { AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-runtime-capabilities'
 import type { AgentType } from '../../../../shared/agent-status-types'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
@@ -13,6 +15,14 @@ import type {
 } from '../native-chat/use-structured-agent-session'
 import type { WorkspaceImage } from './panels/view-render/view-runtime'
 import { ChatHeader, type ChatHeaderStatus } from './header/ChatHeader'
+import { useChatModelLabel } from './header/use-chat-model-label'
+import {
+  BrainstormEnvContext,
+  type BrainstormEnv,
+  type BrainstormEnvInput
+} from './brainstorm/brainstorm-env'
+import { BrainstormReadOnlyChip } from './brainstorm/BrainstormReadOnlyChip'
+import { BrainstormTranscriptFooter } from './brainstorm/BrainstormTranscriptFooter'
 import { projectChatTurns } from './chat-turns'
 import { ChatTurnEnvContext, type ChatTurnEnv } from './turn/chat-turn-env'
 import { AgentDock } from './panels/AgentDock'
@@ -33,11 +43,22 @@ export type ChatViewProps = {
   composer?: ReactNode
   planPanel?: ReactNode
   visualPanel?: ReactNode
+  /** The brainstorm this chat holds, which its cards, panel and header read. */
+  brainstorm?: BrainstormEnvInput
+  brainstormPanel?: ReactNode
+  /** Shown in place of the transcript column: the UX review or the spec review. */
+  reviewView?: ReactNode
+  /** Drawn in the transcript while it has no turns, such as a new brainstorm awaiting its idea. */
+  emptyState?: ReactNode
+  /** Names the chat in its header while it holds no brainstorm yet. */
+  headerTitle?: string
+  onOpenBrainstormPanel?(): void
   backgroundTasks?: ReactNode
   findBar?: ReactNode
   onOpenPlan?(version: number): void
   onOpenVisual?(viewId: string): void
-  onForked?(sessionId: string): void
+  /** A fork made a new chat; `agent` is the harness it runs on when that is not the chat's own. */
+  onForked?(sessionId: string, agent?: string): void
   /** The workspace folder and image reader inline visuals use for their workspace images. */
   workspaceRoot?: string | null
   /** The workspace that owns the chat, which inline visual links and previews route through. */
@@ -76,6 +97,12 @@ export function ChatView({
   composer,
   planPanel,
   visualPanel,
+  brainstorm,
+  brainstormPanel,
+  reviewView,
+  emptyState,
+  headerTitle,
+  onOpenBrainstormPanel,
   backgroundTasks,
   findBar,
   onOpenPlan,
@@ -96,7 +123,19 @@ export function ChatView({
     target,
     AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY
   )
+  const harnesses = useSwitchableHarnesses(target)
+  const harnessCapabilities = useCallback(
+    (harnessAgent: string) =>
+      harnesses.find((harness) => harness.agent === harnessAgent)?.capabilities ?? null,
+    [harnesses]
+  )
+  const modelLabel = useChatModelLabel(controller.optionSurface)
   const markdown = useChatMarkdownWiring(tabId)
+  const brainstormEnv = useMemo<BrainstormEnv | null>(
+    () => (brainstorm ? { ...brainstorm, markdown } : null),
+    [brainstorm, markdown]
+  )
+  const brainstormState = brainstorm?.state ?? null
   const setTabCustomTitle = useAppStore((state) => state.setTabCustomTitle)
   const tabTitle = useTabTitle(tabId)
 
@@ -126,14 +165,20 @@ export function ChatView({
       worktreeId,
       readWorkspaceImage,
       hostServesV1ChatMethods,
-      watchAgentsCard: agentsCards.watch
+      watchAgentsCard: agentsCards.watch,
+      liveAgent: agent,
+      harnessCapabilities,
+      onForked
     }),
     [
+      agent,
       agentsCards.watch,
       answerableAskIds,
       cancel,
+      harnessCapabilities,
       hostServesV1ChatMethods,
       markdown,
+      onForked,
       onOpenPlan,
       onOpenVisual,
       respond,
@@ -196,82 +241,112 @@ export function ChatView({
 
   return (
     <ChatTurnEnvContext.Provider value={env}>
-      <div
-        data-chat-view=""
-        className="flex h-full min-h-0 min-w-0 flex-col bg-chat-canvas text-chat-foreground"
-      >
-        <ChatHeader
-          title={tabTitle ?? structuredAgentLabel(agent)}
-          agentLabel={structuredAgentLabel(agent)}
-          status={status}
-          contextUsage={controller.contextUsage}
-          journalItems={journalItems}
-          sessionAgent={agent}
-          target={target}
-          sessionId={sessionId}
-          forkAvailable={hostServesV1ChatMethods}
-          onRename={
-            tabId !== undefined && tabTitle !== undefined
-              ? (title) => setTabCustomTitle(tabId, title)
-              : undefined
-          }
-          onForked={onForked}
-        />
-        <div className="flex min-h-0 flex-1">
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <div className="relative min-h-0 flex-1">
-              {findBar && <div className="absolute top-2 right-3 z-10">{findBar}</div>}
-              <div
-                ref={scroller}
-                data-native-chat-scroll=""
-                onScroll={onScroll}
-                className="chat-view-list h-full overflow-y-auto scrollbar-sleek"
-              >
+      <BrainstormEnvContext.Provider value={brainstormEnv}>
+        <div
+          data-chat-view=""
+          className="flex h-full min-h-0 min-w-0 flex-col bg-chat-canvas text-chat-foreground"
+        >
+          <ChatHeader
+            title={
+              brainstormState
+                ? translate('components.chat.brainstorm.headerTitle', 'Brainstorm: {{title}}', {
+                    title: brainstormState.title
+                  })
+                : (headerTitle ?? tabTitle ?? structuredAgentLabel(agent))
+            }
+            agentLabel={structuredAgentLabel(agent)}
+            modelLabel={modelLabel}
+            status={status}
+            contextUsage={controller.contextUsage}
+            journalItems={journalItems}
+            sessionAgent={agent}
+            target={target}
+            sessionId={sessionId}
+            forkAvailable={hostServesV1ChatMethods}
+            onRename={
+              tabId !== undefined && tabTitle !== undefined && brainstormState === null
+                ? (title) => setTabCustomTitle(tabId, title)
+                : undefined
+            }
+            onForked={onForked}
+            {...(brainstormState
+              ? {
+                  brainstormChip: (
+                    <BrainstormReadOnlyChip
+                      readOnly={brainstormState.readOnly}
+                      {...(brainstormPanel || !onOpenBrainstormPanel
+                        ? {}
+                        : { onOpenPanel: onOpenBrainstormPanel })}
+                    />
+                  )
+                }
+              : {})}
+          />
+          <div className="flex min-h-0 flex-1">
+            <div
+              className={cn(
+                'flex min-h-0 min-w-0 flex-1 flex-col',
+                reviewView ? 'hidden' : undefined
+              )}
+            >
+              <div className="relative min-h-0 flex-1">
+                {findBar && <div className="absolute top-2 right-3 z-10">{findBar}</div>}
                 <div
-                  data-native-chat-transcript-column=""
-                  className="mx-auto flex w-full max-w-(--chat-content-max-width) flex-col gap-4 px-3 py-4 sm:px-4"
+                  ref={scroller}
+                  data-native-chat-scroll=""
+                  onScroll={onScroll}
+                  className="chat-view-list h-full overflow-y-auto scrollbar-sleek"
                 >
-                  {controller.hasOlder && (
-                    <div className="flex justify-center">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        disabled={controller.loadingOlder}
-                        onClick={loadOlder}
-                      >
-                        {controller.loadingOlder
-                          ? translate(
-                              'components.chat.view.loadingOlderMessages',
-                              'Loading older messages'
-                            )
-                          : translate(
-                              'components.chat.view.loadOlderMessages',
-                              'Load older messages'
-                            )}
-                      </Button>
-                    </div>
-                  )}
-                  {controller.status === 'error' && (
-                    <p role="alert" className="text-sm text-destructive">
-                      {translate(
-                        'components.chat.view.couldNotLoadChat',
-                        'Could not load this chat.'
-                      )}
-                    </p>
-                  )}
-                  <ChatTurnList turns={turns} isWorking={controller.isWorking} />
+                  <div
+                    data-native-chat-transcript-column=""
+                    className="mx-auto flex w-full max-w-(--chat-content-max-width) flex-col gap-4 px-3 py-4 sm:px-4"
+                  >
+                    {controller.hasOlder && (
+                      <div className="flex justify-center">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          disabled={controller.loadingOlder}
+                          onClick={loadOlder}
+                        >
+                          {controller.loadingOlder
+                            ? translate(
+                                'components.chat.view.loadingOlderMessages',
+                                'Loading older messages'
+                              )
+                            : translate(
+                                'components.chat.view.loadOlderMessages',
+                                'Load older messages'
+                              )}
+                        </Button>
+                      </div>
+                    )}
+                    {controller.status === 'error' && (
+                      <p role="alert" className="text-sm text-destructive">
+                        {translate(
+                          'components.chat.view.couldNotLoadChat',
+                          'Could not load this chat.'
+                        )}
+                      </p>
+                    )}
+                    <ChatTurnList turns={turns} isWorking={controller.isWorking} />
+                    {turns.length === 0 ? emptyState : null}
+                    <BrainstormTranscriptFooter />
+                  </div>
                 </div>
               </div>
+              {backgroundTasks}
+              <AgentDock roster={subagentRoster} agentIdsOnScreen={agentsCards.agentIdsOnScreen} />
+              {composer}
             </div>
-            {backgroundTasks}
-            <AgentDock roster={subagentRoster} agentIdsOnScreen={agentsCards.agentIdsOnScreen} />
-            {composer}
+            {reviewView}
+            {reviewView ? null : planPanel}
+            {reviewView ? null : visualPanel}
+            {reviewView ? null : brainstormPanel}
           </div>
-          {planPanel}
-          {visualPanel}
         </div>
-      </div>
+      </BrainstormEnvContext.Provider>
     </ChatTurnEnvContext.Provider>
   )
 }

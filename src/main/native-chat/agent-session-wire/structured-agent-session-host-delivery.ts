@@ -31,6 +31,7 @@ import { structuredAgentSessionLaunchPermission } from './structured-agent-sessi
 import { acceptedNoLaterThan } from './structured-agent-session-start-failure-row'
 import type { StructuredAgentSessionAcquireAborts } from './structured-agent-session-acquire-aborts'
 import { createStructuredAgentSessionRanRecorder } from './structured-agent-session-ran-options'
+import { getProfileUserDataPath } from '../../quirky-profiles/profile-storage-paths'
 
 export type StructuredAgentSessionConversationDelivery = {
   loop: StructuredAgentSessionDeliveryLoop
@@ -142,6 +143,11 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     stopping: input.clientDelivery.readStopping,
     now: () => deps.now?.() ?? Date.now(),
     acquireAborts: input.acquireAborts,
+    harnessHandoff: {
+      stateDirectory: getProfileUserDataPath,
+      handoffSentReceipt: (sessionId, switchItemId) =>
+        deps.store.handoffSentReceipt(sessionId, switchItemId)
+    },
     recordRanOptions: (sessionId, fence) =>
       createStructuredAgentSessionRanRecorder(
         { deps, sessions, now: () => deps.now?.() ?? Date.now() },

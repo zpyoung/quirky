@@ -43,7 +43,12 @@ vi.mock('child_process', async () => {
 import { main } from './index'
 import { buildWorktree, okFixture, queueFixtures, worktreeListFixture } from './test-fixtures'
 import { useWorktreeAwarenessEnvironment } from './index-test-harness'
-import { agentLaunchFixture, agentLaunchHostFixture } from './agent-launch-test-fixtures'
+import {
+  agentLaunchChatFixture,
+  agentLaunchChatHostFixture,
+  agentLaunchFixture,
+  agentLaunchHostFixture
+} from './agent-launch-test-fixtures'
 
 describe('quirky cli worktree awareness', () => {
   useWorktreeAwarenessEnvironment({
@@ -158,12 +163,104 @@ describe('quirky cli worktree awareness', () => {
     })
     const printed = JSON.parse(String(logSpy.mock.calls[0]?.[0]))
     expect(printed.result.worktree.path).toBe('/tmp/repo/agent-task')
-    expect(printed.result.launch.outcome).toEqual({
-      kind: 'structured',
-      sessionId: 'codex_1',
-      handle: 'agent_1'
-    })
+    expect(printed.result.launch.outcome).toEqual({ kind: 'terminal', handle: 'term_1' })
     expect(printed.result.launch.warning).toBe('The inferred parent contexts conflict.')
+  })
+
+  it('starts a chat worktree on the named engine through agent.launch', async () => {
+    queueFixtures(
+      callMock,
+      worktreeListFixture([buildWorktree('/tmp/repo', 'main', 'abc', 'repo-1')]),
+      agentLaunchChatHostFixture(),
+      agentLaunchChatFixture('repo-1::/tmp/repo/chat-task'),
+      okFixture('req_show', {
+        worktree: buildWorktree('/tmp/repo/chat-task', 'chat-task', 'abc', 'repo-1')
+      })
+    )
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await main(
+      [
+        'worktree',
+        'create',
+        '--repo',
+        'id:repo-1',
+        '--name',
+        'chat-task',
+        '--agent',
+        'chat',
+        '--engine',
+        'codex',
+        '--json'
+      ],
+      '/tmp/repo/src'
+    )
+
+    expect(callMock).toHaveBeenNthCalledWith(
+      3,
+      'agent.launchReplay',
+      expect.objectContaining({ agent: 'chat', engine: 'codex', launchSource: 'cli' })
+    )
+    expect(callMock).not.toHaveBeenCalledWith('worktree.create', expect.anything())
+    expect(JSON.parse(String(logSpy.mock.calls[0]?.[0])).result.launch.outcome.kind).toBe(
+      'structured'
+    )
+  })
+
+  it('refuses a chat on a host without agent.launch rather than creating a terminal', async () => {
+    queueFixtures(
+      callMock,
+      worktreeListFixture([buildWorktree('/tmp/repo', 'main', 'abc', 'repo-1')]),
+      okFixture('req_status', { capabilities: [] })
+    )
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const priorExitCode = process.exitCode
+
+    await main(
+      [
+        'worktree',
+        'create',
+        '--repo',
+        'id:repo-1',
+        '--name',
+        'chat-task',
+        '--agent',
+        'chat',
+        '--engine',
+        'codex',
+        '--json'
+      ],
+      '/tmp/repo/src'
+    )
+
+    expect(JSON.parse(String(logSpy.mock.calls[0]?.[0])).error.code).toBe('incompatible_runtime')
+    expect(callMock).not.toHaveBeenCalledWith('worktree.create', expect.anything())
+    process.exitCode = priorExitCode
+  })
+
+  it('rejects --engine without --agent on worktree.create', async () => {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const priorExitCode = process.exitCode
+
+    await main(
+      [
+        'worktree',
+        'create',
+        '--repo',
+        'id:repo-1',
+        '--name',
+        'child',
+        '--engine',
+        'claude',
+        '--json'
+      ],
+      '/tmp/repo'
+    )
+
+    expect(callMock).not.toHaveBeenCalled()
+    expect(String(logSpy.mock.calls[0]?.[0])).toContain('--engine requires --agent')
+    expect(process.exitCode).toBe(2)
+    process.exitCode = priorExitCode
   })
 
   it('rejects an empty retry identity before creating a worktree', async () => {

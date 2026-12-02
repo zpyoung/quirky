@@ -50,6 +50,8 @@ export function buildMobileNativeChatVisualHostDocument(input: {
   mode: MobileNativeChatVisualHostMode
   /** Tests shorten the wait for the shell's answer. */
   pongTimeoutMs?: number
+  /** A stricter policy for a caller whose document must not reach the network; defaults to the visual policy. */
+  csp?: string
 }): string {
   const frameHeight =
     input.mode === 'fullscreen' ? '100vh' : `${MOBILE_NATIVE_CHAT_VISUAL_INITIAL_HEIGHT}px`
@@ -71,7 +73,7 @@ export function buildMobileNativeChatVisualHostDocument(input: {
 <html>
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="${NATIVE_CHAT_VISUAL_HOST_CSP}">
+<meta http-equiv="Content-Security-Policy" content="${input.csp ?? NATIVE_CHAT_VISUAL_HOST_CSP}">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <style>html,body{margin:0;padding:0;background:transparent;overflow:hidden}iframe{display:block;border:0;width:100%;height:${frameHeight};background:transparent}</style>
 </head>

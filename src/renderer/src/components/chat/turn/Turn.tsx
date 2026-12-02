@@ -1,4 +1,8 @@
-import type { AgentJournalMessageItem } from '../../../../../shared/agent-session-journal-types'
+import { useCallback } from 'react'
+import type {
+  AgentJournalMessageItem,
+  AgentJournalRenderItem
+} from '../../../../../shared/agent-session-journal-types'
 import type { AgentTurnOutcome } from '../../../../../shared/agent-turn-outcome'
 import {
   nativeChatTurnFolded,
@@ -7,8 +11,17 @@ import {
   type NativeChatTurnPlace,
   type NativeChatTurnRowKind
 } from '../../../../../shared/native-chat-turn-layout'
+import { Badge } from '@/components/ui/badge'
+import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
+import {
+  readStructuredAgentSessionItem,
+  supportsStructuredAgentSessionItemDetail
+} from '@/runtime/structured-agent-session-client'
 import { translate } from '@/i18n/i18n'
+import { parseBrainstormEventTurn } from '../../../../../shared/agent-session-brainstorm/brainstorm-events'
 import { NativeChatRewindAction } from '../../native-chat/NativeChatRewindAction'
+import { brainstormEventSummary } from '../brainstorm/brainstorm-event-summary'
+import { BrainstormStepBlock } from '../brainstorm/BrainstormStepBlock'
 import { AgentsCard } from '../cards/AgentsCard'
 import { ChangesCard } from '../cards/ChangesCard'
 import { FileChange } from '../cards/FileChange'
@@ -23,6 +36,8 @@ import { ModeMarkerRow } from './ModeMarkerRow'
 import { PlanChip } from './PlanChip'
 import { Prose } from './Prose'
 import { ReasoningRow } from './ReasoningRow'
+import { SwitchRow } from './SwitchRow'
+import { TurnActionsMenu } from './TurnActionsMenu'
 import { TurnBlockFrame } from './TurnBlockFrame'
 import { TurnFooter } from './TurnFooter'
 import { TurnStub } from './TurnStub'
@@ -43,6 +58,13 @@ function userText(message: AgentJournalMessageItem): { text: string; images: str
   return { text, images }
 }
 
+/** The turn as plain text for Copy: the owner's message, then the agent's prose. */
+function turnCopyText(turn: ChatTurn): string {
+  const user = turn.user?.body.kind === 'message' ? userText(turn.user.body).text : ''
+  const prose = turn.blocks.flatMap((block) => (block.type === 'prose' ? [block.text] : []))
+  return [user, ...prose].filter((part) => part !== '').join('\n\n')
+}
+
 function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
   const { rewind } = useChatTurnEnv()
   const user = turn.user
@@ -50,6 +72,14 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
     return null
   }
   const { text, images } = userText(user.body)
+  const brainstormEvent = parseBrainstormEventTurn(text)
+  if (brainstormEvent) {
+    return (
+      <div data-chat-row="brainstorm-event" className="text-xs text-chat-foreground-faint">
+        {brainstormEventSummary(brainstormEvent)}
+      </div>
+    )
+  }
   const canRewind =
     rewind !== undefined && (!rewind.eligibleItemIds || rewind.eligibleItemIds.has(user.itemId))
   return (
@@ -72,10 +102,16 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
           </div>
         )}
       </div>
-      {canRewind && (
-        <div className="opacity-0 transition-opacity focus-within:opacity-100 group-hover/user:opacity-100">
-          <NativeChatRewindAction itemId={user.itemId} rewind={rewind} />
+      {turn.switched ? (
+        <div className="opacity-0 transition-opacity focus-within:opacity-100 group-hover/user:opacity-100 has-[[aria-expanded=true]]:opacity-100">
+          <TurnActionsMenu turn={turn} copyText={turnCopyText(turn)} />
         </div>
+      ) : (
+        canRewind && (
+          <div className="opacity-0 transition-opacity focus-within:opacity-100 group-hover/user:opacity-100">
+            <NativeChatRewindAction itemId={user.itemId} rewind={rewind} />
+          </div>
+        )
       )}
     </div>
   )
@@ -90,7 +126,14 @@ function BlockView({
   place: NativeChatTurnPlace
   turnEnded: boolean
 }): React.JSX.Element | null {
-  const { roster, watchAgentsCard } = useChatTurnEnv()
+  const { roster, watchAgentsCard, sessionId, target } = useChatTurnEnv()
+  const readFullItem = useCallback(
+    async (itemId: string): Promise<AgentJournalRenderItem | null> =>
+      (await supportsStructuredAgentSessionItemDetail(target))
+        ? readStructuredAgentSessionItem(target, sessionId, itemId)
+        : null,
+    [sessionId, target]
+  )
   switch (block.type) {
     case 'prose':
       return (
@@ -122,12 +165,16 @@ function BlockView({
       return <PlanChip item={block.item} />
     case 'visual':
       return <VisualBlock item={block.item} />
+    case 'brainstorm-step':
+      return <BrainstormStepBlock item={block.item} />
     case 'agents':
       return <AgentsCard agentIds={block.agentIds} roster={roster} watch={watchAgentsCard} />
     case 'mode':
       return <ModeMarkerRow item={block.item} />
     case 'fork':
       return <ForkRow item={block.item} />
+    case 'switch':
+      return <SwitchRow item={block.item} readFullItem={readFullItem} />
     case 'error':
       return <ErrorRow item={block.item} />
     case 'status':
@@ -160,10 +207,29 @@ function blockKey(block: ChatBlock, index: number): string {
     case 'mode':
     case 'plan':
     case 'status':
+    case 'switch':
     case 'test-result':
     case 'visual':
+    case 'brainstorm-step':
       return block.item.itemId
   }
+}
+
+/** Which harness made the turn, once the chat has more than one; earlier ones say so. */
+function TurnHarness({ turn }: { turn: ChatTurn }): React.JSX.Element {
+  return (
+    <div
+      className="flex items-center gap-2 text-xs text-chat-foreground-faint"
+      data-turn-harness={turn.agent}
+    >
+      <span>{structuredAgentLabel(turn.agent)}</span>
+      {turn.beforeSwitch ? (
+        <Badge variant="outline">
+          {translate('components.chat.turn.beforeSwitch', 'before switch')}
+        </Badge>
+      ) : null}
+    </div>
+  )
 }
 
 const VERDICT_OF_END: Record<ChatTurnEnd['state'], AgentTurnOutcome> = {
@@ -187,12 +253,15 @@ function rowKindOf(block: ChatBlock): { kind: NativeChatTurnRowKind; durationMs?
       return { kind: block.item.body.resolution.state === 'pending' ? 'pending-ask' : 'card' }
     case 'plan':
       return { kind: block.item.body.status === 'waiting' ? 'pending-ask' : 'card' }
+    case 'brainstorm-step':
+      return { kind: block.item.body.state === 'open' ? 'pending-ask' : 'card' }
     case 'changes':
     case 'error':
     case 'file-change':
     case 'fork':
     case 'mode':
     case 'status':
+    case 'switch':
     case 'test-result':
     case 'visual':
     case 'agents':
@@ -292,6 +361,7 @@ export function Turn({
         </span>
         <span className="h-px flex-1 bg-border" />
       </div>
+      {turn.switched ? <TurnHarness turn={turn} /> : null}
       <UserMessage turn={turn} />
       {frames.length > 0 && <div className="-my-1 flex min-w-0 flex-col">{frames}</div>}
       <TurnFooter

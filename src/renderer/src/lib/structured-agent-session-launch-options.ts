@@ -15,6 +15,7 @@ import {
   StructuredAgentSessionLaunchCancelledError,
   type StructuredAgentLaunchReceipt
 } from './structured-agent-session-launch-recovery'
+import { writeStructuredAgentLaunchDraftPicks } from './structured-agent-session-launch-persistence'
 import {
   getStructuredLaunchStateBySessionId,
   notifyStructuredLaunchListeners,
@@ -51,6 +52,14 @@ export function initialStructuredLaunchSelection(
     held: {},
     ...(intent.target.kind !== 'local' && !intent.seedOptions ? { seedPending: true } : {})
   }
+}
+
+/** The selection of a launch rebuilt after a reload, with the picks its unsent draft held. */
+export function restoredStructuredLaunchSelection(
+  intent: StructuredAgentSessionLaunchIntent,
+  heldOptions: Readonly<Record<string, string>> | undefined
+): StructuredLaunchSelection {
+  return { ...initialStructuredLaunchSelection(intent), held: heldOptions ?? {} }
 }
 
 export type StructuredLaunchOptionOutcome =
@@ -104,6 +113,7 @@ export function holdStructuredAgentSessionLaunchOption(
   }
   state.selection = { ...state.selection, held: { ...held, [id]: encoded } }
   notifyStructuredLaunchListeners()
+  writeStructuredAgentLaunchDraftPicks(sessionId, state.selection.held)
   return new Promise((resolve) => replies.set(id, resolve))
 }
 

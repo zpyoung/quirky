@@ -14,6 +14,7 @@ import type {
   AgentSessionRecord
 } from './agent-session-record'
 import type { PersistedAgentSessionProviderHandleLink } from './agent-session-provider-handle'
+import type { PersistedAgentSessionDormantSegment } from './agent-session-segment'
 
 type LegacyHandoffRuntimeKind = 'tui'
 type LegacyHandoffStage = 'preparing' | 'old-owner-stopped' | 'manual-recovery'
@@ -32,10 +33,11 @@ export type PersistedAgentSessionLease = Omit<AgentSessionLease, 'runtimeKind' |
 /** A record as a row stores it. Decode through `decodePersistedAgentSessionRecord`. */
 export type PersistedAgentSessionRecord = Omit<
   AgentSessionRecord,
-  'lease' | 'providerHandleChain'
+  'lease' | 'providerHandleChain' | 'dormantSegments'
 > & {
   lease: PersistedAgentSessionLease
   providerHandleChain: PersistedAgentSessionProviderHandleLink[]
+  dormantSegments?: PersistedAgentSessionDormantSegment[]
 }
 
 export function isPersistedAgentSessionRuntimeKind(

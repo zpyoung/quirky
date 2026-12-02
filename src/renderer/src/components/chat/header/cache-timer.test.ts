@@ -48,6 +48,29 @@ describe('cacheMsRemaining', () => {
     expect(cacheMsRemaining([subagent], 'claude', 61_000)).toBeNull()
   })
 
+  it('counts only turns after the latest harness switch', () => {
+    const switched: AgentJournalRenderItem = {
+      itemId: 'switch-1',
+      revision: 1,
+      sequence: 2,
+      observedAt: 0,
+      body: {
+        kind: 'switch',
+        fromAgent: 'codex',
+        toAgent: 'claude',
+        fromSegmentId: 'seg-1',
+        toSegmentId: 'seg-2',
+        resumed: true,
+        permission: null,
+        handoff: { state: 'pending' },
+        origin: 'switch'
+      }
+    }
+    expect(cacheMsRemaining([turnRow(1_000, 50), switched], 'claude', 61_000)).toBeNull()
+    const after = { ...turnRow(30_000, 50), itemId: 'turn-2', sequence: 3 }
+    expect(cacheMsRemaining([turnRow(1_000, 50), switched, after], 'claude', 61_000)).toBe(269_000)
+  })
+
   it('formats minutes and padded seconds', () => {
     expect(formatCacheClock(247_000)).toBe('4:07')
   })

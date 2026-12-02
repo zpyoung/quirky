@@ -1,7 +1,11 @@
 import type { AgentDotState } from '@/components/AgentStateDot'
 import type { DashboardAgentRow as DashboardAgentRowData } from '@/components/dashboard/useDashboardData'
-import { formatAgentTypeLabel } from '@/lib/agent-status'
 import { agentRowDisplayDotState } from '@/lib/agent-row-dot-state'
+import {
+  resolveRowAgentIdentity,
+  rowAgentIdentityKey,
+  rowAgentIdentityLabel
+} from './worktree-agent-row-type'
 
 export type SummaryAgentGroup = {
   state: AgentDotState
@@ -98,7 +102,9 @@ export function summarizeAgents(agents: DashboardAgentRowData[], subjectLabel: s
 export function summarizeAgentIdentities(agents: DashboardAgentRowData[]): string {
   return agents
     .map((agent) => {
-      const agentLabel = formatAgentTypeLabel(agent.agentType)
+      const agentLabel = rowAgentIdentityLabel(
+        resolveRowAgentIdentity(agent.entry, agent.tab, agent.agentType)
+      )
       const stateLabel = formatSummaryStateLabel(getAgentDotState(agent))
       return `${agentLabel} ${stateLabel}`
     })
@@ -111,7 +117,9 @@ export function selectSummaryGroupIconAgents(
 ): DashboardAgentRowData[] {
   const groups = new Map<string, { agents: DashboardAgentRowData[]; firstIndex: number }>()
   agents.forEach((agent, index) => {
-    const key = agent.agentType ?? 'unknown'
+    const key = rowAgentIdentityKey(
+      resolveRowAgentIdentity(agent.entry, agent.tab, agent.agentType)
+    )
     const group = groups.get(key)
     if (group) {
       group.agents.push(agent)

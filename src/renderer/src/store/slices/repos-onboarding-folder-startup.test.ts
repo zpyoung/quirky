@@ -100,7 +100,7 @@ describe('repo slice skipped-onboarding folder startup', () => {
   })
 })
 
-it.each(['paired-linux', 'local-bash', 'withheld', 'structured-withheld'] as const)(
+it.each(['paired-linux', 'local-bash', 'withheld'] as const)(
   'reveals onboarding folder using execution facts: %s',
   async (target) => {
     const store = createTestStore()
@@ -112,8 +112,7 @@ it.each(['paired-linux', 'local-bash', 'withheld', 'structured-withheld'] as con
       settings: {
         ...getDefaultSettings('/tmp/quirky-workspaces'),
         defaultTuiAgent: 'claude',
-        experimentalNativeChat: true,
-        nativeChatProviders: { claude: target === 'structured-withheld' },
+        nativeChatProviders: { claude: true },
         terminalWindowsShell: 'C:\\Program Files\\Git\\bin\\bash.exe',
         agentDefaultArgs: { claude: '--append-system-prompt "don\'t edit"' }
       },
@@ -147,11 +146,7 @@ it.each(['paired-linux', 'local-bash', 'withheld', 'structured-withheld'] as con
       onboarding: { ...getDefaultOnboardingState(), outcome: 'dismissed' },
       hasExistingProject: false
     })
-    if (target === 'structured-withheld') {
-      expect(launch.plan?.route).toBe('structured-native-chat')
-      expect(launch.startup).toBeUndefined()
-      return
-    }
+    expect(launch.plan?.route).toBe('terminal-tui')
     await revealOnboardingFolderWithAgentLaunch({
       worktreeId: worktree.id,
       executionHostId: undefined,

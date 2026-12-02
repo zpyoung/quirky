@@ -96,7 +96,7 @@ function launch(
 
 describe('CLI setup choice across durable launch admission', () => {
   it('preserves the choice and its guidance on first refusal and after reopening the store', async () => {
-    const first = runtimeStub({ settings: {} })
+    const first = runtimeStub()
     first.createManagedWorktree.mockRejectedValue(
       new WorktreeCreateSetupChoiceRefusedError(SETUP_CHOICE)
     )
@@ -116,7 +116,7 @@ describe('CLI setup choice across durable launch admission', () => {
     closeTestJournalHostDatabase(directory)
     store = await openTestAgentSessionRecordStore(directory)
     setAgentLaunchRecordStore(store)
-    const replay = runtimeStub({ settings: {} })
+    const replay = runtimeStub()
     const replayError = await launch(hostClient(replay), { operationId: row.operationId }).catch(
       (error: unknown) => error
     )
@@ -131,7 +131,7 @@ describe('CLI setup choice across durable launch admission', () => {
 
   it('changes setup with a fresh ID only after replay proves the lost refusal had no effects', async () => {
     vi.spyOn(process.stdout, 'write').mockReturnValue(true)
-    const runtime = runtimeStub({ settings: {} })
+    const runtime = runtimeStub()
     runtime.createManagedWorktree.mockRejectedValueOnce(
       new WorktreeCreateSetupChoiceRefusedError(SETUP_CHOICE)
     )
@@ -182,7 +182,7 @@ describe('CLI setup choice across durable launch admission', () => {
   })
 
   it('keeps a matching error after workspace creation unknown', async () => {
-    const runtime = runtimeStub({ settings: {} })
+    const runtime = runtimeStub()
     runtime.createManagedWorktree.mockResolvedValue({
       worktree: { id: 'wt-new' },
       startupTerminal: undefined
@@ -213,7 +213,7 @@ describe('CLI setup choice across durable launch admission', () => {
   })
 
   it('does not infer an effect-free refusal from matching text alone', async () => {
-    const runtime = runtimeStub({ settings: {} })
+    const runtime = runtimeStub()
     runtime.createManagedWorktree.mockRejectedValue(new Error(SETUP_CHOICE))
     await expect(launch(hostClient(runtime))).rejects.toMatchObject({
       code: 'agent_session_operation_unknown'

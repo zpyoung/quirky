@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { Globe, Terminal as TerminalIcon } from 'lucide-react'
 import { FileTypeIcon } from '@/components/FileTypeIcon'
-import { AgentIcon } from '@/lib/agent-catalog'
+import { AgentIcon, ChatProviderIcon } from '@/lib/agent-catalog'
 import type { TabDragItemData } from '../tab-group/useTabDragSplit'
 
 // Why: a terminal tab running an agent leads with the provider glyph so the
@@ -15,6 +15,10 @@ function LeadingIcon({ drag }: { drag: TabDragItemData }): React.JSX.Element {
       filePath: drag.iconPath ?? drag.label,
       className: 'h-3.5 w-3.5 shrink-0'
     })
+  }
+  // Why: an agent-session tab is always a chat, and its `agent` is the engine behind it.
+  if (drag.tabType === 'agent-session') {
+    return <ChatProviderIcon engine={drag.agent} size={14} />
   }
   if (drag.agent) {
     return <AgentIcon agent={drag.agent} size={14} />

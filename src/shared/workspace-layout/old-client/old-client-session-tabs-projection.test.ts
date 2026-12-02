@@ -252,6 +252,7 @@ describe('projectSessionTabs', () => {
             title: 'Codex Chat',
             sessionId: 'session-1',
             agent: 'codex',
+            chatProvider: true,
             isActive: false
           }
         ]

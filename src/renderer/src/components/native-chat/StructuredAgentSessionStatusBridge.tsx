@@ -169,6 +169,7 @@ function projectFailedStart(tab: StructuredTab, paneKey: string, failedAt: numbe
     current.updatedAt === failedAt &&
     current.stateStartedAt === failedAt &&
     current.agentType === tab.agentSessionAgent &&
+    current.chatProvider === true &&
     current.terminalTitle === tab.label &&
     current.tabId === tab.id &&
     current.worktreeId === tab.worktreeId
@@ -187,6 +188,7 @@ function projectFailedStart(tab: StructuredTab, paneKey: string, failedAt: numbe
       interrupted: false,
       prompt: '',
       agentType: tab.agentSessionAgent,
+      chatProvider: true,
       sessionBoundary: false
     },
     tab.label,
@@ -239,6 +241,7 @@ function projectStatus(
     interrupted: mainAgentTurnInterrupted(mainAgent),
     prompt: summary.latestPrompt,
     agentType: tab.agentSessionAgent,
+    chatProvider: true,
     // The host projects these from the journal so the row reads like a hook-reported one:
     // the turn's running or latest tool while it is live, the agent's last words once it settles.
     ...(summary.model ? { model: summary.model } : {}),
@@ -256,6 +259,7 @@ function projectStatus(
     mainAgentStatusEqual(current.mainAgent, desired.mainAgent) &&
     current.prompt === desired.prompt &&
     current.agentType === desired.agentType &&
+    current.chatProvider === desired.chatProvider &&
     // A row keeps the last model it was told about, so only a reported one can differ.
     (summary.model === undefined || current.model === summary.model) &&
     current.toolName === summary.toolName &&

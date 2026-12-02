@@ -16,7 +16,12 @@ import {
   settingCaption
 } from '../../../../../shared/native-chat-picker-rules'
 import type { SessionOptionDescriptor } from '../../../../../shared/native-chat-session-options'
-import type { ComposerSettings } from './composer-types'
+import type {
+  ComposerEngineChoice,
+  ComposerHarnessSwitch,
+  ComposerSettings
+} from './composer-types'
+import { HarnessSection } from './HarnessSection'
 import { modelPopoverControls, selectedChoice } from './settings-options'
 
 const ROW_CLASS =
@@ -125,9 +130,59 @@ function SectionHeading({ children }: { children: string }): React.JSX.Element {
   return <p className="px-2 pt-1.5 pb-0.5 text-xs font-medium text-muted-foreground">{children}</p>
 }
 
-/** The model pick and the options that belong to it, opened from the toolbar chip. */
+function engineLabel(choice: ComposerEngineChoice): string {
+  return (
+    choice.engines.find((engine) => engine.id === choice.current)?.label ??
+    translate('components.chat.composer.engineNone', 'No engine')
+  )
+}
+
+/** Which engine runs the chat: a choice until the first send, then shown and fixed. */
+function EngineSection({ choice }: { choice: ComposerEngineChoice }): React.JSX.Element {
+  const heading = translate('components.chat.composer.engine', 'Engine')
+  if (choice.locked) {
+    return (
+      <div
+        data-option="engine"
+        title={translate(
+          'components.chat.composer.engineFixed',
+          'The engine is set for this chat.'
+        )}
+      >
+        <SectionHeading>{heading}</SectionHeading>
+        <p className="px-2 py-1 text-sm">{engineLabel(choice)}</p>
+      </div>
+    )
+  }
+  const choices = choice.engines.map((engine) => ({ value: engine.id }))
+  return (
+    <div data-option="engine" className="pb-1" onKeyDown={moveRadioFocus}>
+      <SectionHeading>{heading}</SectionHeading>
+      <div role="radiogroup" aria-label={heading}>
+        {choice.engines.map((engine, index) => (
+          <PickerOptionRow
+            key={engine.id}
+            label={engine.label}
+            checked={engine.id === choice.current}
+            tabbable={isTabStop(choices, choice.current, index)}
+            disabled={false}
+            onSelect={() => choice.onPick(engine.id)}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The engine and model pick and the options that belong to them, opened from the toolbar chip.
+ * Where `harness` is given the chat's engine can be switched mid-chat, and it stands in for the
+ * read-only engine of `engineChoice`.
+ */
 export function ModelChip({
   settings,
+  engineChoice,
+  harness,
   open,
   onOpenChange,
   focusControl,
@@ -136,10 +191,14 @@ export function ModelChip({
   onPickEffort
 }: {
   settings: ComposerSettings
+  /** Chat only: lists the engine ahead of the model, pickable until the first send. */
+  engineChoice?: ComposerEngineChoice
+  /** Chat only: the engines a started chat can switch to; takes the engine section's place. */
+  harness?: ComposerHarnessSwitch
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** The control a `/model` or `/effort` command wants focused on open. */
-  focusControl: 'model' | 'effort' | null
+  /** The control a `/model`, `/effort` or `/switch` command wants focused on open. */
+  focusControl: 'model' | 'effort' | 'harness' | null
   notice: string | null
   onPickModel: (value: string) => void
   onPickEffort: (value: string) => void
@@ -153,18 +212,25 @@ export function ModelChip({
   const content = useRef<HTMLDivElement>(null)
   const [showMore, setShowMore] = useState(false)
 
-  const label = modelChipLabel(snapshot)
-  if (label === null) {
+  const modelLabel = modelChipLabel(snapshot)
+  if (modelLabel === null && !engineChoice && !harness) {
     return null
   }
+  const currentEngine =
+    harness?.harnesses.find((row) => row.isCurrent)?.label ??
+    (engineChoice ? engineLabel(engineChoice) : null)
+  const withEngine = (text: string | null): string =>
+    [currentEngine, text].filter((part): part is string => part !== null && part !== '').join(' · ')
   const { model, effort, extras, actions } = modelPopoverControls(snapshot)
   const models = pickerModelList(snapshot)
   const fullSummary = [model, effort]
     .map((descriptor) => (descriptor ? selectedChoice(descriptor)?.label : undefined))
     .filter((part): part is string => part !== undefined)
     .join(' · ')
+  const label = withEngine(modelLabel)
+  const fullLabel = withEngine(fullSummary || modelLabel)
   const name = translate('components.chat.composer.modelChip', 'Model and effort: {{summary}}', {
-    summary: fullSummary || label
+    summary: fullLabel
   })
   const modelSettable = model?.settable === true
 
@@ -199,7 +265,7 @@ export function ModelChip({
               </Button>
             </PopoverTrigger>
           </TooltipTrigger>
-          <TooltipContent side="top">{fullSummary || label}</TooltipContent>
+          <TooltipContent side="top">{fullLabel}</TooltipContent>
         </Tooltip>
         <PopoverContent
           ref={content}
@@ -216,6 +282,11 @@ export function ModelChip({
           aria-label={translate('components.chat.composer.modelPopover', 'Model and effort')}
         >
           <div className="scrollbar-sleek flex max-h-96 flex-col overflow-y-auto p-1.5">
+            {harness ? (
+              <HarnessSection harness={harness} onSwitched={() => onOpenChange(false)} />
+            ) : engineChoice ? (
+              <EngineSection choice={engineChoice} />
+            ) : null}
             {model ? (
               <div data-option="model" onKeyDown={moveRadioFocus}>
                 <SectionHeading>{model.label}</SectionHeading>

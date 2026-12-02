@@ -1,68 +1,50 @@
 /**
- * The worker mode is the user's own setting, not a flag, and the fallback is never silent.
- *
- * Every case here is one a coordinator can hit on a routine `worker-start`. Before this became
- * settings-driven each of them was a REFUSAL, which was right for an explicit `--structured` and
- * wrong for a preference: a dispatch that cannot be a structured session must still start.
+ * A worker is a terminal agent unless its caller asks for a chat, and an asked-for chat that cannot
+ * start is refused with the blocker named rather than started as a terminal.
  */
 
 import { describe, expect, it } from 'vitest'
 import {
   decideWorkerStartMode,
-  downgradeWorkerStartModeForHost,
+  refuseUnsupportedWorkerChat,
   type WorkerStartModeReceipt
 } from './orchestration-worker-start-mode'
 
-const STRUCTURED_DEFAULT = {
-  experimentalNativeChat: true
-}
-
 function decide(
-  overrides: {
-    params?: Parameters<typeof decideWorkerStartMode>[0]['params']
-    settings?: Parameters<typeof decideWorkerStartMode>[0]['settings']
-  } = {}
+  params: Parameters<typeof decideWorkerStartMode>[0]['params'] = {}
 ): WorkerStartModeReceipt {
-  return decideWorkerStartMode({
-    params: { agent: 'claude', ...overrides.params },
-    settings: overrides.settings === undefined ? STRUCTURED_DEFAULT : overrides.settings
-  })
+  return decideWorkerStartMode({ params: { agent: 'claude', ...params } })
 }
 
-describe('worker start mode from the user default', () => {
-  it.each(['claude', 'codex'] as const)('starts a local %s worker structured', (agent) => {
-    expect(decide({ params: { agent } })).toMatchObject({
-      mode: 'structured',
-      preferred: 'structured',
-      reason: 'user_default'
-    })
-  })
+describe('worker start mode without a chat request', () => {
+  it.each(['claude', 'codex', 'grok', 'cursor'] as const)(
+    'starts a local %s worker in a terminal',
+    (agent) => {
+      expect(decide({ agent })).toMatchObject({
+        mode: 'terminal',
+        preferred: 'terminal',
+        reason: 'user_default',
+        detail: expect.stringContaining('in a terminal.')
+      })
+    }
+  )
 
   it.each([
-    ['native chat off', { ...STRUCTURED_DEFAULT, experimentalNativeChat: false }],
-    ['chat-by-default off', { ...STRUCTURED_DEFAULT, experimentalNativeChat: false }],
-    ['structured off', { ...STRUCTURED_DEFAULT, experimentalNativeChat: false }],
-    ['no settings at all', null]
-  ])('starts a terminal worker when %s', (_name, settings) => {
-    expect(decide({ settings })).toMatchObject({
-      mode: 'terminal',
-      preferred: 'terminal',
-      reason: 'user_default'
-    })
+    ['a remote --on', { on: 'server-1' }],
+    ['an existing --terminal', { terminal: 'term_1' }],
+    ['no agent at all', { agent: undefined }]
+  ])('stays a terminal worker for %s without refusing', (_name, params) => {
+    expect(decide(params).mode).toBe('terminal')
   })
 })
 
-describe('a structured default this dispatch cannot honour', () => {
-  it.each([
-    ['a remote --on', { on: 'server-1' }, 'remote_execution_host'],
-    ['an existing --terminal', { terminal: 'term_1' }, 'reused_terminal'],
-    ['a non-structured agent', { agent: 'cursor' }, 'agent_without_structured_session'],
-    ['no agent at all', { agent: undefined }, 'agent_without_structured_session']
-  ])('falls back to a terminal worker for %s', (_name, params, reason) => {
-    const receipt = decide({ params: { agent: 'claude', ...params } })
-    expect(receipt).toMatchObject({ mode: 'terminal', preferred: 'structured', reason })
-    // Never a silent fallback: the receipt states the default AND why it did not apply.
-    expect(receipt.detail).toContain('Your default is a structured chat session')
+describe('a chat worker', () => {
+  it.each(['claude', 'codex'] as const)('starts a local %s worker structured', (agent) => {
+    expect(decide({ agent, surface: 'chat' })).toMatchObject({
+      mode: 'structured',
+      preferred: 'structured',
+      reason: 'requested'
+    })
   })
 
   it.each([
@@ -71,57 +53,58 @@ describe('a structured default this dispatch cannot honour', () => {
     ['--model', { model: 'opus' }],
     ['--effort with its model', { model: 'opus', effort: 'high' }],
     ['both at once', { worktree: 'new-child', model: 'opus', effort: 'high' }]
-  ])('no longer downgrades for %s, which is what made structured unreachable', (_name, params) => {
-    // Both flags are what a routine dispatch passes, and each used to force a PTY worker, so
-    // orchestration never produced a structured chat in practice.
-    expect(decide({ params: { agent: 'claude', ...params } })).toMatchObject({
-      mode: 'structured',
-      preferred: 'structured',
-      reason: 'user_default'
-    })
+  ])('is not refused for %s', (_name, params) => {
+    expect(decide({ agent: 'claude', surface: 'chat', ...params }).mode).toBe('structured')
   })
 
-  it('keeps the current worktree structured, which is the ordinary dispatch', () => {
-    expect(decide({ params: { agent: 'codex', worktree: 'current' } }).mode).toBe('structured')
-  })
-
-  // A custom launch command never decides the surface; native chat runs it as the program.
   it.each([
-    ['claude', 'claude-wrapper'],
-    ['codex', 'codex-nightly']
-  ] as const)('keeps a %s worker structured with launch command %s', (agent, command) => {
-    const settings = { ...STRUCTURED_DEFAULT, agentCmdOverrides: { [agent]: command } }
-    expect(decide({ params: { agent }, settings })).toMatchObject({
-      mode: 'structured',
-      preferred: 'structured',
-      reason: 'user_default'
-    })
+    [
+      'a remote --on',
+      { on: 'server-1' },
+      "Chat can't start here: this worker runs on a remote execution host."
+    ],
+    [
+      'an existing --terminal',
+      { terminal: 'term_1' },
+      "Chat can't start here: --terminal reuses a running terminal agent."
+    ],
+    [
+      'a non-structured agent',
+      { agent: 'cursor' },
+      "Chat can't start here: this agent has no structured session."
+    ],
+    [
+      'no agent at all',
+      { agent: undefined },
+      "Chat can't start here: this agent has no structured session."
+    ]
+  ])('is refused for %s, naming the blocker', (_name, params, message) => {
+    expect(() => decide({ agent: 'claude', surface: 'chat', ...params })).toThrow(message)
   })
 })
 
 describe('the executing host settles what the client cannot', () => {
   it.each([
-    ['wsl', 'wsl_execution_runtime'],
-    ['remote', 'remote_execution_host'],
-    ['agent', 'structured_unsupported_on_host']
-  ] as const)('downgrades on a %s refusal', (reason, expected) => {
-    expect(downgradeWorkerStartModeForHost(decide(), { supported: false, reason })).toMatchObject({
-      mode: 'terminal',
-      preferred: 'structured',
-      reason: expected
-    })
+    ['wsl', "Chat can't start here: this workspace runs under WSL."],
+    ['remote', "Chat can't start here: this worker runs on a remote execution host."],
+    ['agent', "Chat can't start here: the execution host cannot create one here."]
+  ] as const)('refuses a chat on a %s refusal', (reason, message) => {
+    const chat = decide({ surface: 'chat' })
+    expect(() => refuseUnsupportedWorkerChat(chat, { supported: false, reason })).toThrow(message)
   })
 
-  it('downgrades on a refusal that names no reason', () => {
-    expect(downgradeWorkerStartModeForHost(decide(), { supported: false }).reason).toBe(
-      'structured_unsupported_on_host'
+  it('refuses on a refusal that names no reason', () => {
+    expect(() =>
+      refuseUnsupportedWorkerChat(decide({ surface: 'chat' }), { supported: false })
+    ).toThrow("Chat can't start here: the execution host cannot create one here.")
+  })
+
+  it('leaves a supported chat and an already-terminal receipt alone', () => {
+    expect(refuseUnsupportedWorkerChat(decide({ surface: 'chat' }), { supported: true }).mode).toBe(
+      'structured'
     )
-  })
-
-  it('leaves a supported structured start and an already-terminal receipt alone', () => {
-    expect(downgradeWorkerStartModeForHost(decide(), { supported: true }).mode).toBe('structured')
-    const terminal = decide({ settings: null })
-    expect(downgradeWorkerStartModeForHost(terminal, { supported: false, reason: 'wsl' })).toBe(
+    const terminal = decide()
+    expect(refuseUnsupportedWorkerChat(terminal, { supported: false, reason: 'wsl' })).toBe(
       terminal
     )
   })

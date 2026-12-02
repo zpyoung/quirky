@@ -57,6 +57,59 @@ function restingRecord(): AgentSessionRecord {
   } as unknown as AgentSessionRecord
 }
 
+describe('rewind support across harness segments', () => {
+  const dormantClaude = {
+    segmentId: 'seg_claude',
+    provider: 'claude',
+    providerHandleChain: [],
+    accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/homes/claude' },
+    endedAtFence: 1,
+    endedAfterItemId: null
+  }
+
+  async function rewindSupportOf(overrides: Partial<AgentSessionRecord>) {
+    const record = { ...restingRecord(), ...overrides }
+    const starting = {
+      child: { phase: 'starting' },
+      params: { provider: 'codex' },
+      journal: restingJournal()
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this read touches only the declared context fields.
+    const context = {
+      deps: {
+        adapter: {},
+        agents: NO_STRUCTURED_AGENTS,
+        store: { getRecord: () => record },
+        modelCatalog: { read: async () => ({ origin: 'probe', models: [], fetchedAt: 1 }) }
+      },
+      serialize: (_sessionId: string, task: () => Promise<unknown>) => task(),
+      openConversation: async () => starting,
+      conversation: async () => starting
+    } as unknown as StructuredAgentSessionMutationContext
+    return (await readStructuredAgentSessionOptions(context, SESSION, { readsWithoutModel: true }))
+      .rewind
+  }
+
+  it('is unsupported when the live agent cannot rewind and the chat never switched', async () => {
+    expect(await rewindSupportOf({})).toEqual({ supported: false, reason: 'unsupported' })
+  })
+
+  it('is supported when the live agent cannot rewind but a Claude segment is dormant', async () => {
+    expect(await rewindSupportOf({ dormantSegments: [dormantClaude] })).toEqual({
+      supported: true
+    })
+  })
+
+  it('still reports a rewind in doubt as in doubt', async () => {
+    expect(
+      await rewindSupportOf({
+        dormantSegments: [dormantClaude],
+        rewind: { phase: 'prepared' } as AgentSessionRewindRecord
+      })
+    ).toEqual({ supported: false, reason: 'outcome-unknown' })
+  })
+})
+
 describe('options at rest', () => {
   it('keeps the account model for an older client when the starting child has no folder default', async () => {
     const record = restingRecord()

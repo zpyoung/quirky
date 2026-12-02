@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react'
-import { BookOpen, Plug, Files, GitBranch, ListChecks, Workflow } from 'lucide-react'
+import { CircleDot, Plug, Files, GitBranch, ListChecks, Workflow } from 'lucide-react'
 import { useAppStore } from '@/store'
 import { useRepoById } from '@/store/selectors'
 import { isFolderRepo } from '../../../../shared/repo-kind'
@@ -20,6 +20,7 @@ import {
 import { useShortcutLabel } from '@/hooks/useShortcutLabel'
 import { translate } from '@/i18n/i18n'
 import { ensurePluginTab } from '@/lib/ensure-plugin-tab'
+import { useIssuesTriageBadge } from '@/components/issues/use-issues-triage-badge'
 import { AgentSessionHistoryIcon } from './agent-session-history-icon'
 import { useSourceControlDirtyItemOverride } from './fork-dirty-branch-indicator/use-source-control-dirty-item-override'
 import { getSessionInfoActivityItem } from './fork-session-info/session-info-activity-item'
@@ -100,6 +101,7 @@ export function useRightSidebarActivityItems({
   )
 
   const sourceControlDirtyItemOverride = useSourceControlDirtyItemOverride()
+  const issuesTriageCount = useIssuesTriageBadge()
   const askActivityItems = useAskActivityItems()
 
   const activityItems = useMemo<ActivityBarItem[]>(
@@ -157,10 +159,11 @@ export function useRightSidebarActivityItems({
         sshOnly: true
       },
       {
-        id: 'ledger',
-        icon: BookOpen,
-        title: translate('auto.components.right.sidebar.index.ledger', 'Ledger'),
-        shortcut: ''
+        id: 'issues',
+        icon: CircleDot,
+        title: translate('auto.components.right.sidebar.index.issues', 'Issues'),
+        shortcut: '',
+        badgeCount: issuesTriageCount
       },
       // Why: plugin panels append after the built-in tabs so core navigation
       // keeps stable positions regardless of which plugins are installed.
@@ -171,6 +174,7 @@ export function useRightSidebarActivityItems({
       askActivityItems,
       checksShortcut,
       explorerShortcut,
+      issuesTriageCount,
       pluginPanelErrors,
       visiblePluginPanels,
       portsShortcut,

@@ -98,6 +98,22 @@
       ]
     },
     {
+      "name": "quirky-issues",
+      "sourcePath": "skills/quirky-issues",
+      "packageDigest": "d84295864d326de742679e37949898662981f652cd679f0e11480154b2bb03d1",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "size": 3086,
+          "executable": false,
+          "classification": "text",
+          "exactSha256": "430149d4120c3c76b9d0743b36422c6d0b37f1d85ed95f2227eed9f6e327ceef",
+          "textNormalizedSha256": "430149d4120c3c76b9d0743b36422c6d0b37f1d85ed95f2227eed9f6e327ceef",
+          "identitySha256": "430149d4120c3c76b9d0743b36422c6d0b37f1d85ed95f2227eed9f6e327ceef"
+        }
+      ]
+    },
+    {
       "name": "quirky-jira",
       "sourcePath": "skills/quirky-jira",
       "packageDigest": "902e4d944b1951c14213a739e631e4c30213d1b25174e2fdd20e3f44b1141a53",
@@ -132,16 +148,16 @@
     {
       "name": "quirky-ledger",
       "sourcePath": "skills/quirky-ledger",
-      "packageDigest": "acc133c83c4a3d27b42cae6c1b8e83ba692abd63ecd22a4c86f8f01a5b5ccf62",
+      "packageDigest": "2575e1183f1c7e0f3284e377c2b271353df92377c56c1c59c4aed22c3b727738",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 3039,
+          "size": 2864,
           "executable": false,
           "classification": "text",
-          "exactSha256": "4b2e3d8e0dc49f4a9a2212d789d3e244172c7e2a1cdf74daafa6e51dd279f737",
-          "textNormalizedSha256": "4b2e3d8e0dc49f4a9a2212d789d3e244172c7e2a1cdf74daafa6e51dd279f737",
-          "identitySha256": "4b2e3d8e0dc49f4a9a2212d789d3e244172c7e2a1cdf74daafa6e51dd279f737"
+          "exactSha256": "b7f1d87ae0fd1cea94654e217a83d557cc741c7f0c83af7a94c8c3526b26a54d",
+          "textNormalizedSha256": "b7f1d87ae0fd1cea94654e217a83d557cc741c7f0c83af7a94c8c3526b26a54d",
+          "identitySha256": "b7f1d87ae0fd1cea94654e217a83d557cc741c7f0c83af7a94c8c3526b26a54d"
         }
       ]
     },

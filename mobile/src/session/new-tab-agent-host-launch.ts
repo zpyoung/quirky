@@ -2,11 +2,13 @@ import type { MobileQuickCommandLaunch } from '../terminal/quick-commands'
 import type { MobileSessionTab } from './mobile-session-route-types'
 import type { TuiAgent } from '../../../src/shared/tui-agent'
 import { AGENT_LAUNCH_PLACEMENT_RUNTIME_CAPABILITY } from '../../../src/shared/agent-launch-runtime-capability'
+import { hostReadsAgentLaunchSurface } from '../tasks/agent-launch-request'
 import type { RpcClient } from '../transport/rpc-client'
 import { triggerError, triggerSuccess } from '../platform/haptics'
 import {
   launchAgentInExistingWorkspace,
-  reserveMobileAgentLaunch
+  reserveMobileAgentLaunch,
+  type MobileAgentLaunchReservation
 } from './mobile-existing-agent-launch'
 import { AGENT_PROMPT_NOT_SENT_MESSAGE } from './pr-ai-triage-launch'
 import {
@@ -23,8 +25,23 @@ export const PROMPT_UNCONFIRMED_MESSAGE =
 export const NOTES_UNCONFIRMED_MESSAGE =
   "The agent started, but couldn't confirm the notes were sent."
 
+/** The ids one submission of a chat is launched under: sent again, they make the host replay its
+ *  recorded answer instead of starting a second chat. */
+export type NewTabChatLaunchAttempt = {
+  operationId: string
+  reservation: MobileAgentLaunchReservation
+}
+
+/** A chat the user composed before it existed: its first message and the model picks it starts on. */
+export type NewTabChatLaunch = {
+  prompt: string
+  sessionOptions?: Readonly<Record<string, string>>
+  attempt?: NewTabChatLaunchAttempt
+}
+
 export type NewTabAgentLaunchOptions = MobileQuickCommandLaunch['options'] & {
   onPromptSent?: () => void
+  chat?: NewTabChatLaunch
 }
 
 /** Agent launches that `agent.launch` can carry: bare, or with a prompt to submit. A shell command
@@ -66,10 +83,25 @@ export async function launchNewTabAgentThroughHost(args: {
   showToast: (message: string, durationMs?: number) => void
   reportCreateFailure: (hostReason: string) => void
   setCreateError: (message: string) => void
+  /** Called when the host may or may not have started the agent and no listed tab says which. */
+  onOutcomeUnknown?: () => void
 }): Promise<boolean> {
   const { options, pendingSelectionRef, showToast } = args
-  const prompt = options?.agentPrompt ?? options?.initialPrompt
-  const reservation = reserveMobileAgentLaunch(args.agent)
+  const chat = options?.chat
+  const prompt = chat?.prompt ?? options?.agentPrompt ?? options?.initialPrompt
+  // An agent row is a terminal and Chat is its own entry; a host that predates `surface` decides
+  // for itself, as it always has.
+  const surface = hostReadsAgentLaunchSurface(args.hostCapabilities)
+    ? chat
+      ? ('chat' as const)
+      : ('terminal' as const)
+    : undefined
+  // A host that predates `surface` would pick chat or terminal from its own default, so it can't take a chat.
+  if (chat && !surface) {
+    return false
+  }
+  const reserved = chat?.attempt?.reservation ?? reserveMobileAgentLaunch(args.agent)
+  const reservation = surface === 'terminal' ? { ...reserved, sessionId: null } : reserved
   // An older host would drop it anyway; asking only a host that reads it keeps the request as before.
   const afterTabId = args.hostCapabilities?.includes(AGENT_LAUNCH_PLACEMENT_RUNTIME_CAPABILITY)
     ? hostTabIdOf(args.getSessionTabs(), args.activeSessionTabId)
@@ -83,13 +115,18 @@ export async function launchNewTabAgentThroughHost(args: {
     worktreeId: args.worktreeId,
     agent: args.agent,
     reservation,
+    ...(chat?.attempt ? { operationId: chat.attempt.operationId } : {}),
     ...(afterTabId ? { placement: { afterTabId } } : {}),
+    ...(surface ? { surface } : {}),
+    ...(chat?.sessionOptions ? { sessionOptions: chat.sessionOptions } : {}),
     ...(prompt?.trim() ? { prompt: { text: prompt, delivery: 'submit' as const } } : {}),
-    ...(options?.agentPrompt
-      ? { launchSource: 'quick_command' }
-      : options?.initialPrompt
-        ? { launchSource: 'diff_notes_send' }
-        : {})
+    ...(chat
+      ? {}
+      : options?.agentPrompt
+        ? { launchSource: 'quick_command' }
+        : options?.initialPrompt
+          ? { launchSource: 'diff_notes_send' }
+          : {})
   })
   if (launched.kind === 'unsupported') {
     pendingSelectionRef.current = withoutUnansweredLaunch(pendingSelectionRef.current, args.lock)
@@ -117,6 +154,7 @@ export async function launchNewTabAgentThroughHost(args: {
       return true
     }
     // Never start a second agent when the first may already be running.
+    args.onOutcomeUnknown?.()
     args.setCreateError(launched.message)
     triggerError()
     showToast(launched.message, 1800)

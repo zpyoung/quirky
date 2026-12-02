@@ -9,6 +9,14 @@
       "rootDescription": "应用 shell 无法完成渲染。重试以重新挂载，如果错误仍然存在，请重新启动 Quirky。",
       "webTitle": "Quirky Web 遇到渲染器错误。",
       "webDescription": "重试 Web 客户端或重新连接到配对的运行时。"
+    },
+    "chatProviderUpgradeNotice": {
+      "title": "聊天现在是独立的提供方",
+      "defaultUnchanged": "请从“新标签页”菜单中选择聊天。Claude、Codex 和其他智能体始终在终端中打开。",
+      "becameChatOnEngine": "默认智能体现在是基于 {{engine}} 的聊天，因此新标签页仍会打开聊天。Claude、Codex 和其他智能体始终在终端中打开。",
+      "becameChat": "默认智能体现在是聊天，因此新标签页仍会打开聊天。Claude、Codex 和其他智能体始终在终端中打开。",
+      "openSettings": "打开设置",
+      "gotIt": "知道了"
     }
   },
   "githubChecks": {
@@ -38,11 +46,24 @@
         "searchTemplate": "命令模板"
       },
       "providers": {
-        "title": "提供方",
+        "title": "聊天引擎",
         "antigravityDescription": "Antigravity 聊天运行在 Quirky 下载到此主机的服务器上，与 agy CLI 相互独立。",
         "antigravityNotSignedIn": "未登录。聊天需要单独的 Antigravity 登录，与终端中的 agy 帐户分开。",
         "antigravityAccount": "账户",
-        "antigravitySignInNeeded": "聊天需要单独的 Antigravity 登录，与终端中的 agy 帐户分开。"
+        "antigravitySignInNeeded": "聊天需要单独的 Antigravity 登录，与终端中的 agy 帐户分开。",
+        "description": "聊天选择器中提供的引擎。不会改变各智能体自身条目所打开的内容。",
+        "toggleLabel": "在聊天中提供 {{value0}}"
+      },
+      "newChatEngine": {
+        "title": "新聊天的起始引擎",
+        "description": "新聊天打开时使用的引擎和模型。首次发送消息前可在聊天中更改。",
+        "searchEngine": "引擎",
+        "searchModel": "模型",
+        "searchDefault": "默认",
+        "engineLabel": "新聊天的引擎",
+        "modelLabel": "新聊天的模型",
+        "automatic": "自动",
+        "providerDefault": "默认模型"
       }
     },
     "terminal": {
@@ -211,7 +232,8 @@
       "saveFailed": "无法保存智能体设置。请检查主机连接并重试。",
       "hostDefaults": "所选主机上新智能体的默认设置。",
       "save": "保存",
-      "clearDefault": "清除默认智能体"
+      "clearDefault": "清除默认智能体",
+      "defaultChat": "聊天"
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "符号链接",
@@ -1063,6 +1085,12 @@
       },
       "duplicatePairedServers": {
         "ambiguousSameServer": "{{value0}} 和 {{value1}} 是同一台服务器被配对了两次。请在“设置 > 远程 Quirky 服务器”中移除其中一个。"
+      },
+      "launchChatInNewTab": {
+        "refusedRemoteHost": "此处无法启动聊天：需要 Quirky 主机。",
+        "refusedProjectRuntime": "此处无法启动聊天：此项目的运行时不支持。",
+        "refusedClient": "此处无法启动聊天：此客户端无法在该主机上打开聊天。",
+        "refusedHost": "此处无法启动聊天：此主机不运行聊天。"
       }
     },
     "hooks": {
@@ -3495,7 +3523,12 @@
             "e518f544b1": "未检测到智能体",
             "8dea9b5cdf": "没有启用智能体",
             "needsServerUpdate": "请更新此服务器上的 Quirky 以列出此工作区的智能体",
-            "hostUnreachable": "无法连接此工作区的主机以列出其智能体"
+            "hostUnreachable": "无法连接此工作区的主机以列出其智能体",
+            "chatRow": "聊天",
+            "startNewChat": "开始新的聊天",
+            "chatNoEngine": "未安装引擎",
+            "chatNeedsHost": "需要 Quirky 主机",
+            "chatNotInBrowser": "浏览器中不可用"
           },
           "RecentTabSwitcher": {
             "329638ff6f": "切换选项卡",
@@ -7083,8 +7116,6 @@
             "toggleLabel": "切换新卡片样式"
           },
           "nativeChat": {
-            "title": "Chat UI",
-            "toggleLabel": "切换 Chat UI",
             "shellEnvNamesLabel": "从 shell 传递的变量",
             "shellEnvNamePlaceholder": "变量名",
             "shellEnvNameAdd": "添加",
@@ -9490,19 +9521,6 @@
               "title": "新卡片样式",
               "worktree": "工作树",
               "worktrees": "工作树"
-            },
-            "nativeChat": {
-              "title": "Chat UI",
-              "grok": "grok",
-              "native": "原生",
-              "chat": "聊天",
-              "claude": "claude",
-              "codex": "codex",
-              "openclaude": "开放克劳德",
-              "omp": "奥普",
-              "terminal": "终端",
-              "agent": "智能体",
-              "queue": "队列"
             },
             "agentDashboard": {
               "title": "智能体仪表盘",
@@ -14383,7 +14401,8 @@
             "82da3701e7": "无法为 {{value0}} 构建启动命令。",
             "109870e023": "最大化",
             "b5686fee1e": "恢复",
-            "1e502f1284": "打开"
+            "1e502f1284": "打开",
+            "openChat": "在浮动工作区中打开聊天"
           }
         }
       },
@@ -17170,7 +17189,7 @@
         "untitled": "无标题聊天",
         "listLabel": "将恢复的聊天",
         "dontAskAgain": "不再询问（自动恢复）",
-        "dontAskAgainHint": "您可以在“设置”→“实验”→“聊天 UI”中关闭此功能。",
+        "dontAskAgainHint": "您可以在“设置”→“聊天”中关闭此功能。",
         "continuedOne": "已恢复 1 个聊天",
         "continuedMany": "已恢复 {{value0}} 个聊天",
         "selectAgent": "在 {{value2}} 中恢复 {{value0}} 聊天“{{value1}}”",
@@ -18215,8 +18234,8 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
-          "switchToTerminalView": "使用终端智能体继续",
-          "switchToChatView": "在聊天界面中继续",
+          "switchToTerminalView": "在 {{engine}} 终端中继续",
+          "switchToChatView": "在聊天中继续",
           "closeTabsToLeft": "关闭左侧的所有选项卡"
         },
         "BrowserTab": {
@@ -18736,6 +18755,14 @@
       "stepDownload": "下载",
       "stepUnpack": "解压",
       "stepCheck": "检查"
+    },
+    "chat": {
+      "composer": {
+        "engine": "引擎",
+        "engineNone": "无引擎",
+        "engineFixed": "此聊天的引擎已固定。",
+        "noEngine": "此处未安装聊天引擎。请安装 Claude Code 或 Codex，或在 设置 > 聊天引擎 中启用一个。"
+      }
     }
   },
   "dashboardPopout": {
@@ -19006,8 +19033,8 @@
       "intro": "受支持智能体的新聊天现在会在升级后的聊天视图中打开。要在聊天和 CLI 之间切换，请打开右侧边栏中的{{panel}}：",
       "resumeInNativeChat": "{{action}}：在本机聊天中打开受支持的 CLI 对话。",
       "resumeInCli": "{{action}}：将 Claude 或 Codex 聊天复制到新的 CLI 会话中。原始聊天保持不变。",
-      "settingsInstruction": "可在以下位置管理 Chat UI：",
-      "settingsLink": "设置 → 实验性",
+      "settingsInstruction": "可在以下位置管理 Chat：",
+      "settingsLink": "设置 → 聊天",
       "gotIt": "知道了",
       "leaveOff": "保持关闭",
       "enableNow": "立即启用",
@@ -19752,5 +19779,8 @@
       "preparingLabel": "正在准备更新",
       "preparingAriaLabel": "正在准备更新。点击展开。"
     }
+  },
+  "chatProvider": {
+    "tabTitle": "聊天"
   }
 }

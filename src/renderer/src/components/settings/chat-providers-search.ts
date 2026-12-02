@@ -4,10 +4,10 @@ import type { SettingsSearchEntry } from './settings-search'
 
 export const getChatProvidersSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   targetSectionId: 'chat-providers',
-  title: translate('settings.chat.providers.title', 'Providers'),
+  title: translate('settings.chat.providers.title', 'Chat engines'),
   description: translate(
     'settings.chat.providers.description',
-    'Choose which agents open as a chat. Turned off, an installed agent opens in a terminal.'
+    'Engines offered in Chat’s picker. Doesn’t change what an agent’s own row opens.'
   ),
   keywords: [
     translate('settings.chat.providers.searchAgents', 'agents'),

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_SWITCH_ITEM_CAPABILITY,
   AGENT_SESSION_TURN_ITEM_CAPABILITY,
   CLAUDE_STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
   PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY,
@@ -13,6 +15,7 @@ import {
   AGENT_LAUNCH_TAB_CLOSED_CLIENT_CAPABILITY,
   AGENT_LAUNCH_UNSTARTED_TAB_CLIENT_CAPABILITY
 } from '../../../src/shared/agent-launch-runtime-capability'
+import { CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY } from '../../../src/shared/agent-session-runtime-capabilities'
 import { AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY } from '../../../src/shared/agent-session-optional-model-capability'
 import { ASK_SURFACE_CLIENT_CAPABILITY } from '../../../src/shared/fork-ask-question-tool/ask-question-capability'
 import { MOBILE_RUNTIME_CLIENT_CAPABILITIES } from './mobile-runtime-client-capabilities'
@@ -33,6 +36,13 @@ describe('mobile runtime client capabilities', () => {
         AGENT_SESSION_TURN_ITEM_CAPABILITY,
         SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY
       ])
+    )
+  })
+
+  it('draws the switch item, and claims no host capability', () => {
+    expect(MOBILE_RUNTIME_CLIENT_CAPABILITIES).toContain(AGENT_SESSION_SWITCH_ITEM_CAPABILITY)
+    expect(MOBILE_RUNTIME_CLIENT_CAPABILITIES).not.toContain(
+      AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY
     )
   })
 
@@ -70,6 +80,11 @@ describe('mobile runtime client capabilities', () => {
         AGENT_LAUNCH_TAB_CLOSED_CLIENT_CAPABILITY
       ])
     )
+  })
+
+  it('reads chat rows as Chat, so the host sends the chat marker', () => {
+    // Why: without it the host strips `chatProvider` and the phone shows a Chat as its engine.
+    expect(MOBILE_RUNTIME_CLIENT_CAPABILITIES).toContain(CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY)
   })
 
   it('stays inside the bounds the host parses, which fail closed to no capabilities at all', () => {

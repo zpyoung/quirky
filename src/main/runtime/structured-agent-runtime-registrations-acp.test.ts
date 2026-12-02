@@ -57,20 +57,17 @@ describe('ACP agents in the runtime registrations', () => {
     expect(registration?.launchCheck).toBeDefined()
   })
 
-  it.each(['omp', 'opencode2'])('opens %s as a structured chat with Chat UI on', (agent) => {
-    const settings = {
-      experimentalNativeChat: true
-    }
-    const placement = { agent, workspaceKind: 'git-worktree' } as const
-    expect(decideAgentLaunchMode({ placement, settings }).mode).toBe('structured')
-    // Off: new launches use the terminal.
-    expect(
-      decideAgentLaunchMode({
-        placement,
-        settings: { experimentalNativeChat: false }
+  it.each(['omp', 'opencode2'])(
+    'opens %s as a structured chat only when asked for one',
+    (agent) => {
+      const placement = { agent, workspaceKind: 'git-worktree' } as const
+      expect(decideAgentLaunchMode({ placement, surface: 'chat' }).mode).toBe('structured')
+      expect(decideAgentLaunchMode({ placement })).toMatchObject({
+        mode: 'terminal',
+        reason: 'user_default'
       })
-    ).toMatchObject({ mode: 'terminal', reason: 'user_default' })
-  })
+    }
+  )
 
   it("finds OMP's agent directory from the launch env, else OMP's default", async () => {
     const { resolveAccountHome } = structuredAgentRuntimeRegistration('omp')!

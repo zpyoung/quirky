@@ -48,6 +48,7 @@ import type { StructuredAgentSessionCurrentWork } from './structured-agent-sessi
 import { structuredAgentSessionEndedChildFailure } from './structured-agent-session-ended-child-failure'
 import { waitsForCodexTurnOptions } from './structured-agent-session-message-options'
 import type { StructuredAgentSessionRanRecorder } from './structured-agent-session-ran-options'
+import type { HarnessHandoffDelivery } from '../harness-switch/harness-switch-handoff-delivery'
 import { sameProviderChild } from './structured-agent-session-provider-child'
 import type { StructuredAgentSessionAcquireAborts } from './structured-agent-session-acquire-aborts'
 
@@ -88,6 +89,8 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   now: () => number
   acquireAborts: Pick<StructuredAgentSessionAcquireAborts, 'begin'>
   recordRanOptions?: StructuredAgentSessionRanRecorder
+  /** What delivers the handoff a harness switch owes the chat's next send; absent, none is. */
+  harnessHandoff?: HarnessHandoffDelivery
 }
 
 type Prepared =
@@ -334,7 +337,8 @@ export class StructuredAgentSessionDeliveryLoop {
         acquireAborts: this.deps.acquireAborts,
         deliveryOrder: this.deps.deliveryOrder,
         workChanged: () => this.deps.workChanged?.(sessionId),
-        recordRanOptions: this.deps.recordRanOptions?.(sessionId, awaitedChild.fence)
+        recordRanOptions: this.deps.recordRanOptions?.(sessionId, awaitedChild.fence),
+        ...(this.deps.harnessHandoff ? { harnessHandoff: this.deps.harnessHandoff } : {})
       },
       next,
       // Re-read right before the provider call, which runs outside the serialize.

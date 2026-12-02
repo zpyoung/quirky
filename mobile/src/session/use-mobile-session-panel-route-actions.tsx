@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import type { LayoutChangeEvent } from 'react-native'
-import { Bot } from 'lucide-react-native'
+import { Bot, MessageSquare } from 'lucide-react-native'
 import {
   type ActivePanel,
   resolvePanelAction,
@@ -14,6 +14,11 @@ import {
   workspaceRouteParams
 } from '../navigation/workspace-execution-host'
 import type { MobileSessionPresentationModel } from './use-mobile-session-presentation'
+import type {
+  MobileNewTabAgentOption,
+  MobileNewTabChatOption
+} from './mobile-new-tab-agent-options'
+import { newChatStartHint, newChatUnavailableMessage } from './mobile-new-chat-launch'
 
 export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentationModel) {
   const executionHost = useWorkspaceExecutionHost()
@@ -36,6 +41,8 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
     creatingBrowser,
     creatingMarkdown,
     setShowCreateTabDrawer,
+    setNewChatComposerStart,
+    hostCapabilities,
     createTabAgentLoadState,
     createTabAgentOptions,
     agentSessionHistorySupported,
@@ -46,6 +53,34 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
   const otherRuntimeAgentRow = {
     label: 'Agents on Another Server',
     hint: 'Pair that server directly',
+    icon: Bot,
+    disabled: true,
+    onPress: () => {}
+  }
+  const chatOption = createTabAgentOptions.find(
+    (option): option is MobileNewTabChatOption => option.kind === 'chat'
+  )
+  const agentOptions = createTabAgentOptions.flatMap((option): MobileNewTabAgentOption[] =>
+    option.kind === 'agent' ? [{ agent: option.agent, label: option.label }] : []
+  )
+  const unavailableChatReason = chatOption
+    ? newChatUnavailableMessage(chatOption, hostCapabilities)
+    : null
+  const chatActions = chatOption
+    ? [
+        {
+          label: chatOption.label,
+          hint: unavailableChatReason ?? newChatStartHint(chatOption),
+          icon: MessageSquare,
+          disabled: unavailableChatReason !== null,
+          // Why: the composer is a second drawer, which iOS opens only after this sheet is gone.
+          closeBeforePress: true,
+          onPress: () => setNewChatComposerStart(chatOption)
+        }
+      ]
+    : []
+  const noEnabledAgentsRow = {
+    label: 'No Enabled Agents',
     icon: Bot,
     disabled: true,
     onPress: () => {}
@@ -62,23 +97,21 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
           }
         ]
       : createTabAgentOptions.length > 0
-        ? createTabAgentOptions.map((option) => ({
-            label: option.label,
-            renderIcon: () => <MobileAgentIcon agentId={option.agent} size={16} />,
-            onPress: () => {
-              setShowCreateTabDrawer(false)
-              void handleCreateTerminal(option.agent)
-            }
-          }))
+        ? [
+            ...chatActions,
+            ...(agentOptions.length > 0
+              ? agentOptions.map((option) => ({
+                  label: option.label,
+                  renderIcon: () => <MobileAgentIcon agentId={option.agent} size={16} />,
+                  onPress: () => {
+                    setShowCreateTabDrawer(false)
+                    void handleCreateTerminal(option.agent)
+                  }
+                }))
+              : [noEnabledAgentsRow])
+          ]
         : createTabAgentLoadState === 'loaded'
-          ? [
-              {
-                label: 'No Enabled Agents',
-                icon: Bot,
-                disabled: true,
-                onPress: () => {}
-              }
-            ]
+          ? [noEnabledAgentsRow]
           : createTabAgentLoadState === 'other-runtime'
             ? [otherRuntimeAgentRow]
             : createTabAgentLoadState === 'error'
@@ -105,8 +138,8 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
               onPress: () => {}
             }
           ]
-        : createTabAgentOptions.length > 0
-          ? createTabAgentOptions.map((option) => ({
+        : agentOptions.length > 0
+          ? agentOptions.map((option) => ({
               label: option.label,
               hint: 'New agent session',
               icon: Bot,

@@ -76,8 +76,21 @@ export const SESSION_CALLER_ONLY_METHODS: ReadonlySet<string> = new Set([
   'agentSession.view.update',
   'agentSession.view.patch',
   'agentSession.view.close',
-  'agentSession.view.get'
+  'agentSession.view.get',
+  'agentSession.brainstorm.step',
+  'agentSession.brainstorm.status',
+  'agentSession.brainstorm.decide',
+  'agentSession.brainstorm.reply',
+  'agentSession.brainstorm.mock',
+  'agentSession.brainstorm.spec'
 ])
+
+/**
+ * Methods a session claim only attributes: `quirky ask` places a native chat's card by the session
+ * that asked. A claim refused here leaves the request unattributed, so the method falls back to
+ * its other identity claims instead of failing.
+ */
+export const SESSION_ATTRIBUTED_METHODS: ReadonlySet<string> = new Set(['ask.register'])
 
 export type OrchestrationRequestRoute = {
   /** Set only by the paired WebSocket route: the request came from another host's client. */
@@ -99,7 +112,8 @@ const NO_EFFECTS = { effectsApplied: false } as const
 export function needsOrchestrationCallerResolution(request: RpcRequest): boolean {
   if (
     !request.method.startsWith('orchestration.') &&
-    !SESSION_CALLER_ONLY_METHODS.has(request.method)
+    !SESSION_CALLER_ONLY_METHODS.has(request.method) &&
+    !SESSION_ATTRIBUTED_METHODS.has(request.method)
   ) {
     return false
   }
@@ -126,6 +140,9 @@ export async function resolveOrchestrationSessionCaller(
   request: RpcRequest,
   route: OrchestrationRequestRoute | undefined
 ): Promise<ResolvedOrchestrationRequest> {
+  if (SESSION_ATTRIBUTED_METHODS.has(request.method)) {
+    return resolveAttributingSessionClaim(runtime, request, route)
+  }
   if (!SESSION_CALLER_ONLY_METHODS.has(request.method)) {
     return resolveSessionClaim(runtime, request, route)
   }
@@ -136,6 +153,27 @@ export async function resolveOrchestrationSessionCaller(
       throw new AgentSessionViewError('session-refused', error.message)
     }
     throw error
+  }
+}
+
+async function resolveAttributingSessionClaim(
+  runtime: QuirkyRuntimeService,
+  request: RpcRequest,
+  route: OrchestrationRequestRoute | undefined
+): Promise<ResolvedOrchestrationRequest> {
+  try {
+    return await resolveSessionClaim(runtime, request, route)
+  } catch (error) {
+    if (!(error instanceof OrchestrationError)) {
+      throw error
+    }
+    const evidence = request.orchestrationCompatibilityEvidence
+    return {
+      request: {
+        ...request,
+        orchestrationCompatibilityEvidence: evidence && { ...evidence, agentSessionId: undefined }
+      }
+    }
   }
 }
 

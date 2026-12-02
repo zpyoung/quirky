@@ -1,6 +1,7 @@
 import type { CommandSpec } from './args'
 import { findCommandSpec, isCommandGroup, matches, supportsBrowserPageFlag } from './args'
 import { unknownCommandData } from './command-suggestion'
+import { describeIssueFlag } from './issue-flag-help'
 import { describeLedgerFlag } from './ledger-flag-help'
 import { formatCommandScopedFlagHelp } from './command-scoped-flag-help'
 import { FLAG_HELP_TEXT } from './flag-help-text'
@@ -202,6 +203,12 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
   }
   if (flag === 'key' && command === 'computer press-key') {
     return '--key <key>            Single key, e.g. Return, Escape, Tab, Left, or PageUp'
+  }
+  if (command.startsWith('issue ')) {
+    const issueHelp = describeIssueFlag(command, flag)
+    if (issueHelp) {
+      return issueHelp
+    }
   }
   if (command.startsWith('ledger ')) {
     const ledgerHelp = describeLedgerFlag(command, flag)
