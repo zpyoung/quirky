@@ -194,6 +194,13 @@ async function recordWorkstreamOnIssue(
     }
   } catch (error) {
     console.warn(`[workstreams] couldn't record the workstream on ${issue.id}`, error)
+    toast.error(
+      translate(
+        'components.fork-workstreams.dialogs.newWorkstream.issueStatusNotUpdated',
+        'The workstream was created, but {{id}} couldn’t be updated. Update the issue yourself.',
+        { id: issue.id }
+      )
+    )
   }
 }
 

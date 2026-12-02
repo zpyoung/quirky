@@ -24,10 +24,11 @@ function homeWorktreeId(workstream: Workstream): string {
  * `priorSessionIds` are touched, so chat tabs the user opened in the home folder stay. A stale tab
  * stays until a tab for the current session exists; when the stale tab was the one showing, the
  * current session's tab takes its place first, and focus follows it into its own group when that
- * group differs.
+ * group differs. Group layout and focus are re-read per closed tab because closing one can remove
+ * its group.
  */
 export function sweepSupersededOrchestratorTabs(
-  state: OrchestratorTabsState,
+  getState: () => OrchestratorTabsState,
   workstream: Workstream,
   priorSessionIds: ReadonlySet<string>
 ): void {
@@ -36,7 +37,7 @@ export function sweepSupersededOrchestratorTabs(
     return
   }
   const worktreeId = homeWorktreeId(workstream)
-  const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
+  const tabs = getState().unifiedTabsByWorktree[worktreeId] ?? []
   const chatTabs = tabs.filter(isStructuredTab)
   const currentTabs = chatTabs.filter((tab) => tab.entityId === currentSessionId)
   if (currentTabs.length === 0) {
@@ -45,9 +46,10 @@ export function sweepSupersededOrchestratorTabs(
   const stale = chatTabs.filter(
     (tab) => tab.entityId !== currentSessionId && priorSessionIds.has(tab.entityId)
   )
-  const groups = state.groupsByWorktree[worktreeId] ?? []
-  const focusedGroupId = state.activeGroupIdByWorktree[worktreeId]
   for (const tab of stale) {
+    const state = getState()
+    const groups = state.groupsByWorktree[worktreeId] ?? []
+    const focusedGroupId = state.activeGroupIdByWorktree[worktreeId]
     const wasShowing = groups.some(
       (group) => group.id === tab.groupId && group.activeTabId === tab.id
     )
@@ -58,7 +60,7 @@ export function sweepSupersededOrchestratorTabs(
     if (wasShowing && replacement) {
       state.activateTab(replacement.id, { worktreeId, recordFocus: false })
       // activateTab focuses the replacement's group; a stale tab nobody was focused on must not steal it
-      if (!wasFocused && focusedGroupId) {
+      if (!wasFocused && focusedGroupId && groups.some((group) => group.id === focusedGroupId)) {
         state.focusGroup(worktreeId, focusedGroupId)
       }
     }

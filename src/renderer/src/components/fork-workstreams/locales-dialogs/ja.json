@@ -19,6 +19,7 @@
           "agentHint": "ワーカーは、有効にしているどの Agent でも使えます。",
           "createFailed": "ワークストリームを作成できませんでした。もう一度お試しください。",
           "orchestratorNotStarted": "オーケストレーターが起動しなかったため、{{id}} は変更していません。",
+          "issueStatusNotUpdated": "ワークストリームを作成しましたが、{{id}} を更新できませんでした。課題は手動で更新してください。",
           "cancel": "キャンセル",
           "creating": "作成中…",
           "create": "ワークストリームを作成"

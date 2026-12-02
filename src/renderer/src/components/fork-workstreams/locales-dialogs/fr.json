@@ -19,6 +19,7 @@
           "agentHint": "Les workers peuvent utiliser n’importe quel agent activé.",
           "createFailed": "Impossible de créer le workstream. Réessayez.",
           "orchestratorNotStarted": "L’orchestrateur n’a pas démarré, donc {{id}} est resté tel quel.",
+          "issueStatusNotUpdated": "Le workstream a été créé, mais {{id}} n’a pas pu être mis à jour. Mettez le ticket à jour vous-même.",
           "cancel": "Annuler",
           "creating": "Création…",
           "create": "Créer le workstream"

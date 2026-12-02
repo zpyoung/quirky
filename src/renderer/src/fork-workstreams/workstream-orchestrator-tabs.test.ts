@@ -105,7 +105,7 @@ describe('sweepSupersededOrchestratorTabs', () => {
   it('closes the unfocused chat tab of a replaced session', () => {
     const state = makeState([chatTab('old'), chatTab('new')], { activeTabId: 'agent-session:new' })
 
-    sweepSupersededOrchestratorTabs(state, makeWorkstream('new'), new Set(['old']))
+    sweepSupersededOrchestratorTabs(() => state, makeWorkstream('new'), new Set(['old']))
 
     expect(state.closeUnifiedTab).toHaveBeenCalledTimes(1)
     expect(state.closeUnifiedTab).toHaveBeenCalledWith('agent-session:old', CLOSE_OPTS)
@@ -115,7 +115,7 @@ describe('sweepSupersededOrchestratorTabs', () => {
   it('moves focus to the new session tab before closing the focused replaced one', () => {
     const state = makeState([chatTab('old'), chatTab('new')], { activeTabId: 'agent-session:old' })
 
-    sweepSupersededOrchestratorTabs(state, makeWorkstream('new'), new Set(['old']))
+    sweepSupersededOrchestratorTabs(() => state, makeWorkstream('new'), new Set(['old']))
 
     expect(state.activateTab).toHaveBeenCalledWith('agent-session:new', {
       worktreeId: HOME,
@@ -133,7 +133,7 @@ describe('sweepSupersededOrchestratorTabs', () => {
       'group-2': 'agent-session:new'
     })
 
-    sweepSupersededOrchestratorTabs(state, makeWorkstream('new'), new Set(['old']))
+    sweepSupersededOrchestratorTabs(() => state, makeWorkstream('new'), new Set(['old']))
 
     expect(state.activateTab).toHaveBeenCalledWith('agent-session:new', {
       worktreeId: HOME,
@@ -152,7 +152,7 @@ describe('sweepSupersededOrchestratorTabs', () => {
       'group-2': 'agent-session:new'
     })
 
-    sweepSupersededOrchestratorTabs(state, makeWorkstream('new'), new Set(['old']))
+    sweepSupersededOrchestratorTabs(() => state, makeWorkstream('new'), new Set(['old']))
 
     expect(state.activateTab).not.toHaveBeenCalled()
     expect(state.closeUnifiedTab).toHaveBeenCalledWith('agent-session:old', CLOSE_OPTS)
@@ -162,7 +162,7 @@ describe('sweepSupersededOrchestratorTabs', () => {
     const state = makeState([chatTab('old'), chatTab('new')], { activeTabId: 'agent-session:old' })
     state.activeGroupIdByWorktree = { [HOME]: 'group-2' }
 
-    sweepSupersededOrchestratorTabs(state, makeWorkstream('new'), new Set(['old']))
+    sweepSupersededOrchestratorTabs(() => state, makeWorkstream('new'), new Set(['old']))
 
     expect(state.activateTab).toHaveBeenCalledWith('agent-session:new', {
       worktreeId: HOME,
@@ -171,10 +171,45 @@ describe('sweepSupersededOrchestratorTabs', () => {
     expect(state.focusGroup).toHaveBeenCalledWith(HOME, 'group-2')
   })
 
+  it('does not refocus a group that closing an earlier stale tab removed', () => {
+    const state = makeState([])
+    state.unifiedTabsByWorktree = {
+      [HOME]: [
+        chatTab('old', { id: 'old-1', groupId: 'group-1' }),
+        chatTab('old', { id: 'old-2', groupId: 'group-2' }),
+        chatTab('new', { groupId: 'group-2' })
+      ]
+    }
+    state.groupsByWorktree = {
+      [HOME]: [
+        { id: 'group-1', worktreeId: HOME, activeTabId: 'old-1', tabOrder: ['old-1'] },
+        {
+          id: 'group-2',
+          worktreeId: HOME,
+          activeTabId: 'old-2',
+          tabOrder: ['old-2', 'agent-session:new']
+        }
+      ]
+    }
+    state.activeGroupIdByWorktree = { [HOME]: 'group-1' }
+    state.closeUnifiedTab.mockImplementation((tabId: string) => {
+      if (tabId === 'old-1') {
+        state.groupsByWorktree = { [HOME]: state.groupsByWorktree[HOME].slice(1) }
+        state.activeGroupIdByWorktree = { [HOME]: 'group-2' }
+      }
+      return null
+    })
+
+    sweepSupersededOrchestratorTabs(() => state, makeWorkstream('new'), new Set(['old']))
+
+    expect(state.closeUnifiedTab.mock.calls.map(([tabId]) => tabId)).toEqual(['old-1', 'old-2'])
+    expect(state.focusGroup).not.toHaveBeenCalledWith(HOME, 'group-1')
+  })
+
   it('leaves the replaced tab alone until a tab for the new session exists', () => {
     const state = makeState([chatTab('old')], { activeTabId: 'agent-session:old' })
 
-    sweepSupersededOrchestratorTabs(state, makeWorkstream('new'), new Set(['old']))
+    sweepSupersededOrchestratorTabs(() => state, makeWorkstream('new'), new Set(['old']))
 
     expect(state.closeUnifiedTab).not.toHaveBeenCalled()
     expect(state.activateTab).not.toHaveBeenCalled()
@@ -185,7 +220,7 @@ describe('sweepSupersededOrchestratorTabs', () => {
       activeTabId: 'agent-session:s2'
     })
 
-    sweepSupersededOrchestratorTabs(state, makeWorkstream('s3'), new Set(['s1', 's2']))
+    sweepSupersededOrchestratorTabs(() => state, makeWorkstream('s3'), new Set(['s1', 's2']))
 
     expect(state.closeUnifiedTab.mock.calls.map(([tabId]) => tabId)).toEqual([
       'agent-session:s1',
@@ -200,7 +235,7 @@ describe('sweepSupersededOrchestratorTabs', () => {
       chatTab('old', { id: 'terminal-1', contentType: 'terminal', agentSessionAgent: undefined })
     ])
 
-    sweepSupersededOrchestratorTabs(state, makeWorkstream('current'), new Set(['old']))
+    sweepSupersededOrchestratorTabs(() => state, makeWorkstream('current'), new Set(['old']))
 
     expect(state.closeUnifiedTab).not.toHaveBeenCalled()
   })
@@ -211,7 +246,7 @@ describe('sweepSupersededOrchestratorTabs', () => {
   ])('does nothing when %s', (_label, current, prior) => {
     const state = makeState([chatTab('old'), chatTab('new')])
 
-    sweepSupersededOrchestratorTabs(state, makeWorkstream(current), prior)
+    sweepSupersededOrchestratorTabs(() => state, makeWorkstream(current), prior)
 
     expect(state.closeUnifiedTab).not.toHaveBeenCalled()
   })
