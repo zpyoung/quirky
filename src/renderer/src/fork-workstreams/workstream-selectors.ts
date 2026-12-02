@@ -54,6 +54,15 @@ export type WorkstreamSessionState = WorkstreamsSelectorState &
   > &
   Partial<Pick<AppState, 'unifiedTabsByWorktree' | 'paneForegroundAgentByPaneKey'>>
 
+const NO_WORKSTREAMS: WorkstreamsSelectorState['workstreamsById'] = {}
+
+// stores assembled without the workstreams slice leave the field undefined
+function workstreamsByIdOf(
+  state: WorkstreamsSelectorState
+): WorkstreamsSelectorState['workstreamsById'] {
+  return state.workstreamsById ?? NO_WORKSTREAMS
+}
+
 const activeWorkstreamsCache = new WeakMap<
   WorkstreamsSelectorState['workstreamsById'],
   Workstream[]
@@ -61,16 +70,17 @@ const activeWorkstreamsCache = new WeakMap<
 
 /** Non-archived workstreams, oldest first. Same array identity until `workstreamsById` changes. */
 export function selectActiveWorkstreams(state: WorkstreamsSelectorState): Workstream[] {
-  const cached = activeWorkstreamsCache.get(state.workstreamsById)
+  const workstreamsById = workstreamsByIdOf(state)
+  const cached = activeWorkstreamsCache.get(workstreamsById)
   if (cached) {
     return cached
   }
-  const active = Object.values(state.workstreamsById)
+  const active = Object.values(workstreamsById)
     .filter((workstream) => workstream.archivedAt === null)
     .sort(
       (a, b) => a.createdAt.localeCompare(b.createdAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
     )
-  activeWorkstreamsCache.set(state.workstreamsById, active)
+  activeWorkstreamsCache.set(workstreamsById, active)
   return active
 }
 
@@ -82,10 +92,11 @@ const diversionCache = new WeakMap<
 >()
 
 function diversionFor(state: WorkstreamsSelectorState, hostId: string): DiversionEntry {
-  let byHost = diversionCache.get(state.workstreamsById)
+  const workstreamsById = workstreamsByIdOf(state)
+  let byHost = diversionCache.get(workstreamsById)
   if (!byHost) {
     byHost = new Map()
-    diversionCache.set(state.workstreamsById, byHost)
+    diversionCache.set(workstreamsById, byHost)
   }
   let entry = byHost.get(hostId)
   if (!entry) {
@@ -245,7 +256,7 @@ export function selectWorkstreamMemberSessions(
   state: WorkstreamSessionState,
   workstreamId: string
 ): readonly WorkstreamMemberSession[] {
-  const workstream = state.workstreamsById[workstreamId]
+  const workstream = workstreamsByIdOf(state)[workstreamId]
   if (!workstream) {
     lastSessionsById.delete(workstreamId)
     return EMPTY_SESSIONS

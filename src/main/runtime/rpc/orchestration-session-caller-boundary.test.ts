@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { z } from 'zod'
 import type { ApprovalGate } from '../approvals/approval-gate'
 import type { RpcMethod, RpcRequest } from './core'
 import {
@@ -46,8 +47,14 @@ function installHooks(orchestrators: readonly string[]): void {
   })
 }
 
+// the boundary reads the parsed params, which a schema-less method never produces
 function method(name: string): RpcMethod {
-  return { name, permission: 'workspace', params: null, handler: vi.fn(async () => ({})) }
+  return {
+    name,
+    permission: 'workspace',
+    params: z.record(z.string(), z.unknown()),
+    handler: vi.fn(async () => ({}))
+  }
 }
 
 function rawRequest(
@@ -97,6 +104,7 @@ describe('workstream boundary caller resolution', () => {
     vi.spyOn(harness.runtime, 'showTerminalWorkspaceLaunchScope').mockRejectedValue(
       new Error('not resolvable in this test')
     )
+    vi.spyOn(harness.runtime, 'statRuntimeFile').mockRejectedValue(new Error('no workspace'))
     requireSpy = vi.spyOn(harness.runtime.approvalGate, 'require').mockResolvedValue('approved')
   })
 
@@ -222,8 +230,12 @@ describe('workstream boundary caller resolution', () => {
     })
 
     it('leaves a request with no session id synchronous', () => {
-      const request = rawRequest('files.write', { worktree: `id:${OUTSIDE}` }, undefined)
-      const target = method('files.write')
+      const request = rawRequest(
+        'terminal.send',
+        { terminal: 'term_outside', text: 'ls' },
+        undefined
+      )
+      const target = method('terminal.send')
 
       const admission = admitRpcRequest(
         {

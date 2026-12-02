@@ -3,6 +3,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { z } from 'zod'
 import type { ApprovalGate } from '../approvals/approval-gate'
 import {
   getWorkstreamWorkerHooks,
@@ -58,8 +59,14 @@ function fileWrite(extra: Partial<RpcRequest> = {}, sessionId: string = SESSION_
   }
 }
 
+// the boundary reads the parsed params, which a schema-less method never produces
 function stubMethod(name: string): RpcMethod {
-  return { name, permission: 'workspace', params: null, handler: vi.fn(async () => ({})) }
+  return {
+    name,
+    permission: 'workspace',
+    params: z.record(z.string(), z.unknown()),
+    handler: vi.fn(async () => ({}))
+  }
 }
 
 /** An approval that stays open until its signal aborts, as a user who has not answered yet. */
@@ -79,6 +86,10 @@ describe('approval capacity for workstream boundary approvals', () => {
   beforeEach(() => {
     harness = createSessionCallerHarness(hostRef)
     installHooks([SESSION_X])
+    vi.spyOn(harness.runtime, 'showTerminalWorkspaceLaunchScope').mockRejectedValue(
+      new Error('not resolvable in this test')
+    )
+    vi.spyOn(harness.runtime, 'statRuntimeFile').mockRejectedValue(new Error('no workspace'))
     requireSpy = vi.spyOn(harness.runtime.approvalGate, 'require').mockResolvedValue('approved')
   })
 
