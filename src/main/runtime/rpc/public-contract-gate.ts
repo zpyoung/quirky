@@ -28,6 +28,7 @@ import type { RpcCallerScope } from './rpc-caller-scope'
 import {
   isOutsideWorkstream,
   orchestratorPaneKey,
+  resolveBoundaryTarget,
   workstreamBoundaryFor,
   workstreamBoundaryReason,
   type WorkstreamBoundary
@@ -271,7 +272,9 @@ async function admitPublicCall<M extends RpcMethod | RpcStreamingMethod>(
   // resolved before the call runs, because a delete leaves nothing to resolve afterwards
   const resolvedTarget =
     recordsActivity || category || boundary
-      ? await resolveTargetWorktreeId(runtime, params)
+      ? await (boundary
+          ? resolveBoundaryTarget(runtime, request.method, params)
+          : resolveTargetWorktreeId(runtime, params))
       : undefined
   const worktreeId =
     recordsActivity || category || boundary

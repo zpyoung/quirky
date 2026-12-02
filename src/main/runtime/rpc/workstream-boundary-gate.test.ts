@@ -11,6 +11,11 @@ import {
   structuredAgentSessionTabId
 } from '../../../shared/structured-agent-session-projection'
 import { ApprovalGate, type ApprovalRegistry } from '../approvals/approval-gate'
+import type { AgentSessionRecord } from '../../../shared/agent-session-record'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '../../../shared/agent-session-record.test-fixture'
 import type { OrchestrationSessionCaller } from '../orchestration/orchestration-caller-identity'
 import {
   getWorkstreamWorkerHooks,
@@ -21,6 +26,18 @@ import type { QuirkyRuntimeService } from '../quirky-runtime'
 import type { RpcMethod, RpcRequest } from './core'
 import { gatePublicContract } from './public-contract-gate'
 import { OWNER_RPC_CALLER_SCOPE } from './rpc-caller-scope'
+
+const sessionStoreRef = vi.hoisted((): { records: Map<string, AgentSessionRecord> | null } => ({
+  records: null
+}))
+vi.mock('../orchestration/structured-session-lineage', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  readAgentSessionRecordStore: () =>
+    sessionStoreRef.records && {
+      getRecord: (id: string) => sessionStoreRef.records?.get(id) ?? null,
+      listRecords: () => [...(sessionStoreRef.records?.values() ?? [])]
+    }
+}))
 
 vi.mock('../../../shared/public-rpc/public-methods', async (importOriginal) => {
   const actual = await importOriginal<typeof PublicMethodsModule>()
@@ -50,6 +67,11 @@ const PUBLIC_READ = 'agentSession.history'
 const PUBLIC_MUTATION = 'events.unsubscribe'
 
 const originalHooks = getWorkstreamWorkerHooks()
+
+function chatRecord(id: string, workspaceId: string): AgentSessionRecord {
+  const record = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: id }))
+  return { ...record, location: { ...record.location, workspaceId } }
+}
 
 function sessionId(value: string) {
   if (!isQuirkySessionId(value)) {
@@ -113,11 +135,19 @@ function createWorld() {
   const policyForSpy = vi.spyOn(approvalGate, 'policyFor')
   const requireSpy = vi.spyOn(approvalGate, 'require')
   const activityTrail = { record: vi.fn() }
+  const terminals: Record<string, string> = {
+    term_outside: OUTSIDE_WORKTREE,
+    term_member: MEMBER_WORKTREE
+  }
   // SAFETY: the gate and rpcContextFromTransport read only these members of the runtime.
   const runtime = {
     approvalGate,
     activityTrail,
-    getTerminalPaneKey: vi.fn((_handle: string): string | null => null)
+    getTerminalPaneKey: vi.fn((_handle: string): string | null => null),
+    getTerminalWorktreeIdForHandle: vi.fn(
+      (handle: string): string | null => terminals[handle] ?? null
+    ),
+    showTerminalWorkspaceLaunchScope: vi.fn(async (selector: string) => ({ id: selector }))
   } as unknown as QuirkyRuntimeService
   return {
     runtime,
@@ -188,6 +218,7 @@ describe('workstream boundary gate', () => {
   })
 
   afterEach(() => {
+    sessionStoreRef.records = null
     setWorkstreamWorkerHooks(originalHooks)
     vi.useRealTimers()
   })
@@ -306,6 +337,118 @@ describe('workstream boundary gate', () => {
       expect(world.activityTrail.record).toHaveBeenCalledWith(
         expect.objectContaining({ method: PUBLIC_MUTATION, workspaceId: OUTSIDE_WORKTREE })
       )
+    })
+  })
+
+  describe('mutations the classification does not mark as destructive', () => {
+    async function expectForced(gated: ReturnType<typeof gate>, world: World, method: string) {
+      expect(gated).not.toBeNull()
+      await flush()
+      world.answer(true)
+      await expect(gated).resolves.toMatchObject({ name: method })
+      expect(world.requireSpy).toHaveBeenCalledTimes(1)
+      expect(world.requireSpy.mock.calls[0][4]).toMatchObject({
+        reason: expect.stringContaining(WORKSTREAM_ID)
+      })
+      expect(world.policyForSpy).not.toHaveBeenCalled()
+    }
+
+    it('forces approval for a file write to a non-member worktree', async () => {
+      const world = createWorld()
+
+      const gated = gate(world, 'files.write', {}, orchestratorCaller(), {
+        worktree: `id:${OUTSIDE_WORKTREE}`,
+        relativePath: 'a.txt',
+        content: 'x'
+      })
+
+      await expectForced(gated, world, 'files.write')
+      expect(world.requireSpy.mock.calls[0][0]).toBe('file-overwrite-delete')
+    })
+
+    it('forces approval for typing into a non-member terminal', async () => {
+      const world = createWorld()
+
+      const gated = gate(world, 'terminal.send', {}, orchestratorCaller(), {
+        terminal: 'term_outside',
+        text: 'ls'
+      })
+
+      await expectForced(gated, world, 'terminal.send')
+      expect(world.requireSpy.mock.calls[0][4]).toMatchObject({ worktreeId: OUTSIDE_WORKTREE })
+    })
+
+    it('forces approval for starting a worker in an existing non-member worktree', async () => {
+      const world = createWorld()
+
+      const gated = gate(world, 'orchestration.workerStart', {}, orchestratorCaller(), {
+        worktree: `id:${OUTSIDE_WORKTREE}`,
+        from: 'handle'
+      })
+
+      await expectForced(gated, world, 'orchestration.workerStart')
+    })
+
+    it('forces approval for a message to a chat in a non-member worktree', async () => {
+      const chat = sessionId('chat-outside-1')
+      sessionStoreRef.records = new Map([[chat, chatRecord(chat, OUTSIDE_WORKTREE)]])
+      const world = createWorld()
+
+      const gated = gate(world, 'agentSession.send', {}, orchestratorCaller(), {
+        envelope: { sessionId: chat }
+      })
+
+      await expectForced(gated, world, 'agentSession.send')
+      expect(world.requireSpy.mock.calls[0][4]).toMatchObject({ worktreeId: OUTSIDE_WORKTREE })
+    })
+
+    it.each([
+      ['a terminal in a member worktree', 'terminal.send', { terminal: 'term_member' }],
+      ['a file write in a member worktree', 'files.write', { worktree: `id:${MEMBER_WORKTREE}` }],
+      [
+        'a worker start in a member worktree',
+        'orchestration.workerStart',
+        { worktree: `id:${MEMBER_WORKTREE}` }
+      ],
+      ['a terminal that no longer resolves', 'terminal.send', { terminal: 'term_gone' }]
+    ])('leaves %s alone', async (_label, method, params) => {
+      const world = createWorld()
+
+      const gated = gate(world, method, {}, orchestratorCaller(), params)
+
+      expect(gated).not.toBeNull()
+      await expect(gated).resolves.toMatchObject({ name: method })
+      expect(world.requireSpy).not.toHaveBeenCalled()
+    })
+
+    it('leaves a message to a chat in a member worktree alone', async () => {
+      const chat = sessionId('chat-member-1')
+      sessionStoreRef.records = new Map([[chat, chatRecord(chat, MEMBER_WORKTREE)]])
+      const world = createWorld()
+
+      const gated = gate(world, 'agentSession.send', {}, orchestratorCaller(), {
+        envelope: { sessionId: chat }
+      })
+
+      await expect(gated).resolves.toMatchObject({ name: 'agentSession.send' })
+      expect(world.requireSpy).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['creating a top-level worktree', { worktree: 'new-top-level' }],
+      ['creating a child worktree', { worktree: 'new-child' }],
+      ['the caller own worktree', { worktree: 'current' }],
+      ['no placement', {}],
+      ['a remote placement', { worktree: `id:${OUTSIDE_WORKTREE}`, on: 'server-1' }]
+    ])('does not treat a worker start with %s as a write to an existing worktree', (_l, params) => {
+      const world = createWorld()
+
+      const gated = gate(world, 'orchestration.workerStart', {}, orchestratorCaller(), {
+        from: 'handle',
+        ...params
+      })
+
+      expect(gated).toBeNull()
     })
   })
 

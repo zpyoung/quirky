@@ -21,7 +21,9 @@ import {
 import { gatePublicContract } from './public-contract-gate'
 import { PublicRpcError } from './public-rpc-error'
 import {
+  needsBoundaryCallerResolution,
   needsOrchestrationCallerResolution,
+  resolveBoundaryCaller,
   resolveOrchestrationSessionCaller,
   type ResolvedOrchestrationRequest
 } from './orchestration-session-caller'
@@ -61,7 +63,10 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
     return reject(migrationFence)
   }
 
-  const admitResolved = ({ request, caller }: ResolvedOrchestrationRequest) => {
+  const admitResolved = (
+    { request, caller }: ResolvedOrchestrationRequest,
+    boundaryOnly = false
+  ) => {
     const parsedParams = parseRpcRequestParams(request, method, meta)
     if (parsedParams.error) {
       return reject(parsedParams.error)
@@ -76,7 +81,13 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
         )
       )
     }
-    const admitted = { method, request, caller, params: parsedParams.value }
+    // a boundary-only caller reaches the gate, never the method's own context
+    const admitted = {
+      method,
+      request,
+      caller: boundaryOnly ? undefined : caller,
+      params: parsedParams.value
+    }
     const gated = gatePublicContract({
       runtime,
       method,
@@ -99,9 +110,15 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
       : admitted
   }
   // Why: before params parse and the unary/streaming split, so both branches see one caller.
-  return needsOrchestrationCallerResolution(rawRequest)
-    ? resolveOrchestrationSessionCaller(runtime, rawRequest, options).then(admitResolved, (error) =>
-        reject(mapDispatcherError(rawRequest, meta, error))
+  if (needsOrchestrationCallerResolution(rawRequest)) {
+    return resolveOrchestrationSessionCaller(runtime, rawRequest, options).then(
+      (resolved) => admitResolved(resolved),
+      (error) => reject(mapDispatcherError(rawRequest, meta, error))
+    )
+  }
+  return needsBoundaryCallerResolution(rawRequest)
+    ? resolveBoundaryCaller(runtime, rawRequest, options).then((caller) =>
+        admitResolved({ request: rawRequest, caller }, true)
       )
     : admitResolved({ request: rawRequest })
 }

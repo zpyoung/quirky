@@ -34,11 +34,13 @@ import {
   resolveQuirkySessionParty,
   resolveOrchestrationParty
 } from '../orchestration/orchestration-party'
+import { getWorkstreamWorkerHooks } from '../orchestration/workstream-worker-hooks'
 import { lookupQuirkyAgentSession } from '../orchestration/structured-session-mail-address'
 import { readAgentSessionRecordStore } from '../orchestration/structured-session-lineage'
 import { structuredWorkerHostScope } from '../structured-worker-identity'
 import { AgentSessionViewError } from '../../native-chat/agent-session-wire/agent-session-view-error'
 import type { RpcRequest } from './core'
+import { isBoundaryMutation } from './workstream-boundary-gate'
 
 type CallerParam = 'from' | 'terminal' | 'callerTerminalHandle'
 
@@ -109,6 +111,21 @@ export function needsOrchestrationCallerResolution(request: RpcRequest): boolean
   )
 }
 
+/**
+ * Whether a request outside the orchestration methods should still have its session caller
+ * resolved, for the workstream boundary alone: a state-changing call whose claimed session
+ * orchestrates a workstream. Synchronous and false for every request when no workstream exists.
+ */
+export function needsBoundaryCallerResolution(request: RpcRequest): boolean {
+  const claimed: unknown = request.orchestrationCompatibilityEvidence?.agentSessionId
+  return (
+    typeof claimed === 'string' &&
+    !needsOrchestrationCallerResolution(request) &&
+    getWorkstreamWorkerHooks().workstreamForOrchestratorSession(claimed) !== null &&
+    isBoundaryMutation(request.method, request.params)
+  )
+}
+
 function declaredSessionAddress(request: RpcRequest): string | undefined {
   const name = ORCHESTRATION_CALLER_PARAM[request.method]
   const params: unknown = request.params
@@ -136,6 +153,23 @@ export async function resolveOrchestrationSessionCaller(
       throw new AgentSessionViewError('session-refused', error.message)
     }
     throw error
+  }
+}
+
+/**
+ * The verified caller of a request `needsBoundaryCallerResolution` accepts, or undefined. Feeds
+ * the workstream boundary only, so a claim that cannot be verified never refuses the call and
+ * the request itself is left as sent.
+ */
+export async function resolveBoundaryCaller(
+  runtime: QuirkyRuntimeService,
+  request: RpcRequest,
+  route: OrchestrationRequestRoute | undefined
+): Promise<OrchestrationSessionCaller | undefined> {
+  try {
+    return (await resolveSessionClaim(runtime, request, route)).caller
+  } catch {
+    return undefined
   }
 }
 
