@@ -7,7 +7,7 @@ import { RepoBadgeMark } from '@/components/repo/RepoBadgeLabel'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import { formatAgentTypeLabel } from '../../../../shared/agent-type-label'
-import type { FolderWorkspace } from '../../../../shared/folder-workspace-types'
+import type { FolderWorkspace, WorkspaceKey } from '../../../../shared/folder-workspace-types'
 import type { RollupSessionPhase } from '../../../../shared/fork-workstreams/workstream-rollup'
 import type {
   Workstream,
@@ -16,11 +16,12 @@ import type {
 import type { Repo } from '../../../../shared/repo-types'
 import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
 import type { Worktree } from '../../../../shared/worktree/types'
+import { WorkstreamMemberContextMenu } from './WorkstreamMembershipMenuItems'
 import type { WorkstreamMemberSession } from '@/fork-workstreams/workstream-selectors'
 
 export type WorkstreamMemberRowModel = {
   key: string
-  workspaceKey: string
+  workspaceKey: WorkspaceKey
   hostId: string
   repoName: string
   repoColor: string | null
@@ -285,26 +286,28 @@ export function WorkstreamMemberRow(props: {
 }): React.JSX.Element {
   const { model } = props
   return (
-    <button
-      type="button"
-      data-testid="ws-member-row"
-      className={cn(ROW_CLASS, 'cursor-pointer pl-7')}
-      onClick={props.onSelect}
-    >
-      <AgentStateDot state={DOT_STATE_BY_PHASE[model.phase]} />
-      <span
-        data-testid="ws-member-repo-chip"
-        className="flex max-w-[6rem] shrink-0 items-center gap-1.5 rounded-[4px] border border-border bg-accent px-1.5 py-0.5 dark:border-border/60 dark:bg-accent/50"
+    <WorkstreamMemberContextMenu workspaceKey={model.workspaceKey} hostId={model.hostId}>
+      <button
+        type="button"
+        data-testid="ws-member-row"
+        className={cn(ROW_CLASS, 'cursor-pointer pl-7')}
+        onClick={props.onSelect}
       >
-        <RepoBadgeMark color={model.repoColor} />
-        <span className="truncate text-3xs font-semibold lowercase leading-none">
-          {model.repoName}
+        <AgentStateDot state={DOT_STATE_BY_PHASE[model.phase]} />
+        <span
+          data-testid="ws-member-repo-chip"
+          className="flex max-w-[6rem] shrink-0 items-center gap-1.5 rounded-[4px] border border-border bg-accent px-1.5 py-0.5 dark:border-border/60 dark:bg-accent/50"
+        >
+          <RepoBadgeMark color={model.repoColor} />
+          <span className="truncate text-3xs font-semibold lowercase leading-none">
+            {model.repoName}
+          </span>
         </span>
-      </span>
-      <span className="min-w-0 flex-1 truncate">{model.label}</span>
-      {model.trailing && (
-        <span className="shrink-0 text-2xs text-muted-foreground">{model.trailing}</span>
-      )}
-    </button>
+        <span className="min-w-0 flex-1 truncate">{model.label}</span>
+        {model.trailing && (
+          <span className="shrink-0 text-2xs text-muted-foreground">{model.trailing}</span>
+        )}
+      </button>
+    </WorkstreamMemberContextMenu>
   )
 }

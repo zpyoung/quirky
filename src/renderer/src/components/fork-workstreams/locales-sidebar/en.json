@@ -11,7 +11,17 @@
         "orchestratorRestarting": "restarting",
         "orchestratorStopped": "stopped",
         "folderChip": "folder",
-        "unknownRepoChip": "unknown"
+        "unknownRepoChip": "unknown",
+        "addToWorkstream": "Add to workstream",
+        "removeFromWorkstream": "Remove from {{name}}",
+        "removeFromWorkstreamGeneric": "Remove from workstream",
+        "detachConfirmTitle": "Remove from {{name}}?",
+        "detachConfirmDescription": "The worktree is kept, but this workstream no longer manages it. Its branch and files stay as they are.",
+        "detachCancel": "Cancel",
+        "attachFailed": "Could not add to workstream",
+        "detachFailed": "Could not remove from workstream",
+        "errorInOtherWorkstream": "This workspace already belongs to another workstream.",
+        "errorArchived": "This workstream is archived."
       }
     }
   }
