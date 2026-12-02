@@ -1,6 +1,6 @@
 # Worktree enhancements
 
-**Status:** Draft, awaiting review.
+**Status:** Approved 2026-12-02 on the companion.
 
 This spec brings the worktree enhancements from pre-Orca Quirky (tag `quirky-v1-final`, mostly its 2026-11-05 Worktrees redesign) into today's Orca-based sidebar. It's written for the owner, who uses the sidebar all day, and for the agents that build and review the branch. Everything under Behavior and Screens is something the finished PR is checked against.
 
@@ -374,15 +374,15 @@ Not in scope:
 
 ## Deferred ideas
 
-Each gets a GitHub issue once this spec is approved.
+Each product idea has a GitHub issue. The [tech-spec] items go to the tech spec.
 
-- Tag picker in the New Workspace composer, and `--tag` on `quirky worktree create`.
-- Tags and views on the status board.
-- Rule-based sections that fill from a filter.
-- Tags on projects and project groups.
-- Tag editing and view saving on the phone.
-- `quirky view` commands, so agents can read saved views.
-- Auto card layout on the phone.
+- Tag picker in the New Workspace composer, and `--tag` on `quirky worktree create` ([#761](https://github.com/zpyoung/quirky/issues/761)).
+- Tags and views on the status board ([#762](https://github.com/zpyoung/quirky/issues/762)).
+- Rule-based sections that fill from a filter ([#763](https://github.com/zpyoung/quirky/issues/763)).
+- Tags on projects and project groups ([#764](https://github.com/zpyoung/quirky/issues/764)).
+- Tag editing and view saving on the phone ([#765](https://github.com/zpyoung/quirky/issues/765)).
+- `quirky view` commands, so agents can read saved views ([#766](https://github.com/zpyoung/quirky/issues/766)).
+- Auto card layout on the phone ([#767](https://github.com/zpyoung/quirky/issues/767)).
 - [tech-spec] Where each host stores its tag list and tag assignments, and how a desktop rename or recolor reaches hosts that were offline.
 - [tech-spec] How saved views and the per-window active view ride the synced Workspace options, and how phones and older desktops ignore fields they don't know.
 - [tech-spec] The capability flag older hosts lack, and where each surface checks it.
@@ -404,6 +404,6 @@ Each gets a GitHub issue once this spec is approved.
 
 ## Status & amendments
 
-**Status:** Draft, awaiting review.
+**Status:** Approved 2026-12-02 on the companion.
 
 **Amendments:** none.
