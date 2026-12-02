@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildPluginPanelShellHtml, PLUGIN_PANEL_CSP } from './plugin-panel-shell'
 
 describe('buildPluginPanelShellHtml', () => {
@@ -39,5 +39,84 @@ describe('buildPluginPanelShellHtml', () => {
     expect(clickAccepted).toBe(false)
     expect(submitAccepted).toBe(false)
     expect(window.open('https://example.com/')).toBeNull()
+  })
+})
+
+describe('panel shell prelude client', () => {
+  function installPrelude(): void {
+    const html = buildPluginPanelShellHtml('<main>Plugin</main>')
+    const script = html.match(/<script>\n([\s\S]*?)<\/script>/)?.[1]
+    window.eval(script!.replace('configurable: false', 'configurable: true'))
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    document.body.replaceChildren()
+  })
+
+  it('defines window.quirky with the pinned client surface', () => {
+    installPrelude()
+
+    expect(window.eval('typeof window.quirky.call')).toBe('function')
+    expect(window.eval('typeof window.quirky.on')).toBe('function')
+    expect(window.eval('typeof window.quirky.service.fetch')).toBe('function')
+    expect(window.eval('typeof window.quirky.commands.invoke')).toBe('function')
+  })
+
+  it('posts an open-link message for an http link click and still cancels navigation', () => {
+    installPrelude()
+    const post = vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {})
+    const anchor = document.createElement('a')
+    anchor.href = 'https://example.com/page'
+    document.body.appendChild(anchor)
+
+    const accepted = anchor.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true })
+    )
+
+    expect(accepted).toBe(false)
+    expect(post).toHaveBeenCalledWith(
+      { type: 'quirky-panel-open-link', href: 'https://example.com/page' },
+      '*'
+    )
+  })
+
+  it('does not post a link for a non-openable protocol but still cancels', () => {
+    installPrelude()
+    const post = vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {})
+    const anchor = document.createElement('a')
+    anchor.setAttribute('href', 'mailto:someone@example.com')
+    document.body.appendChild(anchor)
+
+    const accepted = anchor.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true })
+    )
+
+    expect(accepted).toBe(false)
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  it('attaches retryAfterMs to the error of a rate-limited result', async () => {
+    installPrelude()
+    const post = vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {})
+    const pending = window.eval("window.quirky.call('commands.invoke')")
+    const request = post.mock.calls[0][0]
+    const requestId = 'requestId' in request ? request.requestId : undefined
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        source: window.parent,
+        data: {
+          type: 'quirky-panel-action-result',
+          requestId,
+          ok: false,
+          errorCode: 'rate_limited',
+          error: 'slow down',
+          retryAfterMs: 5000
+        }
+      })
+    )
+
+    await expect(pending).rejects.toMatchObject({ code: 'rate_limited', retryAfterMs: 5000 })
   })
 })

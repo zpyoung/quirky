@@ -91,6 +91,12 @@ export function activateTabNumberShortcut(index: number): boolean {
     return true
   }
 
+  if (target.contentType === 'plugin') {
+    store.activateTab(target.id)
+    store.setActiveTabType('plugin', worktreeId)
+    return true
+  }
+
   if (target.contentType === 'simulator') {
     store.setActiveTab(target.id)
     store.setActiveTabType('simulator', worktreeId)

@@ -20,6 +20,7 @@ import { useClientHostedBrowserRows } from '@/lib/pane-manager/client-hosted-bro
 import { resolveClientHostedBrowserRowStripGroupId } from '../tab-bar/client-hosted-browser-row-strip-placement'
 import { useEditorGroupFileDropOwner } from '../editor/use-editor-group-file-drop-owner'
 import { cn } from '@/lib/utils'
+import { PluginMainTab } from '../plugin-tab/PluginMainTab'
 
 const EditorPanel = lazy(() => import('../editor/EditorPanel'))
 const EMPTY_GROUPS: readonly TabGroup[] = []
@@ -185,12 +186,14 @@ export default function TabGroupPanel({
         activeTab?.contentType === 'terminal' ||
         activeTab?.contentType === 'agent-session' ||
         activeTab?.contentType === 'browser' ||
-        activeTab?.contentType === 'simulator'
+        activeTab?.contentType === 'simulator' ||
+        activeTab?.contentType === 'plugin'
           ? null
           : activeTab?.id
       }
       activeBrowserTabId={activeTab?.contentType === 'browser' ? activeTab.entityId : null}
       activeSimulatorTabId={activeTab?.contentType === 'simulator' ? activeTab.id : null}
+      activePluginTabId={activeTab?.contentType === 'plugin' ? activeTab.id : null}
       activeTabType={
         activeTab?.contentType === 'terminal'
           ? 'terminal'
@@ -200,7 +203,9 @@ export default function TabGroupPanel({
               ? 'browser'
               : activeTab?.contentType === 'simulator'
                 ? 'simulator'
-                : 'editor'
+                : activeTab?.contentType === 'plugin'
+                  ? 'plugin'
+                  : 'editor'
       }
       onActivateFile={commands.activateEditor}
       onCloseFile={commands.closeItem}
@@ -338,7 +343,8 @@ export default function TabGroupPanel({
           activeTab.contentType !== 'terminal' &&
           activeTab.contentType !== 'agent-session' &&
           activeTab.contentType !== 'browser' &&
-          activeTab.contentType !== 'simulator' && (
+          activeTab.contentType !== 'simulator' &&
+          activeTab.contentType !== 'plugin' && (
             // Why: a capture-phase owner, so Monaco never sees the drop and the file opens as a tab here.
             <div ref={attachEditorFileDropOwner} className="absolute inset-0 flex min-h-0 min-w-0">
               {/* Why: split groups render editor content in a plain relative pane body, not the legacy Terminal.tsx flex column. */}
@@ -362,6 +368,21 @@ export default function TabGroupPanel({
               </Suspense>
             </div>
           )}
+
+        {/* Why: every plugin tab in the group stays mounted so switching tabs never reloads its frame. */}
+        {model.groupTabs
+          .filter((tab) => tab.contentType === 'plugin')
+          .map((tab) => (
+            <div
+              key={tab.id}
+              className={cn(
+                'absolute inset-0 flex min-h-0 min-w-0',
+                tab.id !== activeTab?.id && 'hidden'
+              )}
+            >
+              <PluginMainTab tabKey={tab.entityId} />
+            </div>
+          ))}
 
         {/* Why: terminal/browser/simulator/structured-chat panes render at the worktree level; tab activation only changes overlay visibility and never remounts a live surface. */}
       </div>

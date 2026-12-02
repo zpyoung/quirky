@@ -15,6 +15,16 @@ import {
   type NativeChatVisualsLaunch,
   type PrepareNativeChatVisuals
 } from '../native-chat/native-chat-visuals-delivery'
+import type {
+  SharedSkillChannel,
+  SharedSkillEngineHomes,
+  SharedSkillLaunch,
+  SharedSkillPickToUseReason
+} from '../../shared/native-chat-shared-skills'
+import {
+  createSharedSkillPreparer,
+  type PrepareSharedSkills
+} from '../native-chat/shared-skills/shared-skill-launch'
 import { resolveAgentSessionLaunchDirectory } from './agent-session-launch-directory'
 import type { AgentSessionRecordStore } from './agent-session-record-store'
 import type { StructuredAgentAdapterContext } from './structured-agent-runtime-registrations'
@@ -35,6 +45,11 @@ export type StructuredAgentLaunchSources = {
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   prepareVisuals?: PrepareNativeChatVisuals
+  /** Prepares the chat's shared skills for one engine start; absent, no engine gets any. */
+  prepareSharedSkills?: PrepareSharedSkills
+  /** Records that an engine refused the skills it was handed, so the chat's sends fall back to
+   *  pointers; absent records nothing. */
+  markSharedSkillDeliveryRefused?: (sessionId: string) => void
   /** Rereads the base environment after a lookup that started at `askedAt` found no program in
    *  it; absent never retries. */
   refreshAfterMissingProgram?: (askedAt: number) => Promise<void>
@@ -54,6 +69,18 @@ export type StructuredAgentLaunchBasis = {
   environment(): Promise<Record<string, string>>
   /** Null when the chat gets no visuals. */
   visuals(): Promise<NativeChatVisualsLaunch | null>
+  /** The chat's shared skills as `channel` hands them to the engine, with the bundle built and the
+   *  launch recorded in the session registry; null when none are prepared. Memoized per channel, so
+   *  the first call's `accountHomes` is the one that counts. A part that learns its channel late
+   *  (a version gate) may ask again with `none` and `cli-version`, which replaces the recorded
+   *  launch and tells the menu why its skills are pick-to-use. */
+  sharedSkills(
+    channel: SharedSkillChannel,
+    accountHomes?: Partial<SharedSkillEngineHomes>,
+    noChannelReason?: SharedSkillPickToUseReason
+  ): Promise<SharedSkillLaunch | null>
+  /** The engine refused the skills `sharedSkills` handed it. */
+  markSharedSkillDeliveryRefused(): void
   commandSettings(): StructuredAgentCommandSettings
   /** For a part that found no program: refreshes the environment, after which both environment
    *  reads return the refreshed one. Absent when the runtime never retries. */
@@ -156,13 +183,40 @@ async function composedPart<L>(
   })
   let environments = readEnvironments()
   const refresh = sources.refreshAfterMissingProgram
+  const visuals = once(async () => (await sources.prepareVisuals?.(record.sessionId)) ?? null)
+  const launchDirectory = once(() => resolveAgentSessionLaunchDirectory(sources, record))
+  const sharedByChannel = new Map<string, Promise<SharedSkillLaunch | null>>()
   const basis: StructuredAgentLaunchBasis = {
     record,
-    launchDirectory: once(() => resolveAgentSessionLaunchDirectory(sources, record)),
+    launchDirectory,
     baseEnvironment: () => environments.base(),
     launchEnv,
     environment: () => environments.agent(),
-    visuals: once(async () => (await sources.prepareVisuals?.(record.sessionId)) ?? null),
+    visuals,
+    sharedSkills: (channel, accountHomes, noChannelReason) => {
+      const prepare = sources.prepareSharedSkills
+      if (!prepare) {
+        return Promise.resolve(null)
+      }
+      const memoKey = `${channel}:${noChannelReason ?? ''}`
+      const known = sharedByChannel.get(memoKey)
+      if (known) {
+        return known
+      }
+      const prepared = (async () =>
+        prepare({
+          record,
+          launchDirectory: await launchDirectory(),
+          channel,
+          ...(noChannelReason ? { noChannelReason } : {}),
+          quirkySkillsRoot: (await visuals())?.skill.skillsRoot ?? null,
+          ...(accountHomes ? { accountHomes } : {})
+        }))()
+      sharedByChannel.set(memoKey, prepared)
+      return prepared
+    },
+    markSharedSkillDeliveryRefused: () =>
+      sources.markSharedSkillDeliveryRefused?.(record.sessionId),
     commandSettings: once(() => sources.resolveCommandSettings?.() ?? {}),
     ...(refresh
       ? {
@@ -262,6 +316,18 @@ export function structuredAgentLaunchSources(
             logger: deps.logger,
             isEnabled: deps.nativeChatVisuals.isEnabled
           })
+        }
+      : {}),
+    // Wired by the real hosts only, so a test runtime never scans the user's skill folders.
+    ...(deps.nativeChatSharedSkills
+      ? {
+          prepareSharedSkills: createSharedSkillPreparer({
+            stateDirectory: deps.stateDirectory,
+            unsharedSkillPaths: deps.nativeChatSharedSkills.unsharedSkillPaths,
+            registry: deps.nativeChatSharedSkills.registry
+          }),
+          markSharedSkillDeliveryRefused: (sessionId: string) =>
+            deps.nativeChatSharedSkills?.registry.markDeliveryRefused(sessionId)
         }
       : {})
   }

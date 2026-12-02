@@ -1,6 +1,7 @@
-// Inline visuals for a Codex chat, set up on its app-server between initialize and the thread
-// open: the skill root Codex scans, and the chat's folder as a writable root. Both are best effort
-// under one short budget; a chat whose setup fails, hangs or is unsupported opens without visuals.
+// Skills and inline visuals for a Codex chat, set up on its app-server between initialize and the
+// thread open: the skill roots Codex scans (Quirky's own and the chat's shared-skill bundle), and
+// the chat's folder as a writable root. All are best effort under one short budget; a chat whose
+// setup fails, hangs or is unsupported opens without them.
 
 import type { NativeChatVisualsLaunch } from '../native-chat/native-chat-visuals-delivery'
 import type { StructuredAgentSessionLogger } from '../native-chat/agent-session-wire/structured-agent-session-logger'
@@ -33,26 +34,34 @@ function isSkillRootsUnsupported(error: unknown): boolean {
  * every root Quirky supplies is named here; each chat has its own app-server, and this runs on every
  * acquisition, so a respawned or resumed chat gets the list again.
  */
-function quirkySkillRoots(visuals: NativeChatVisualsLaunch): string[] {
-  return [visuals.skill.skillsRoot]
+function quirkySkillRoots(launch: {
+  visuals?: NativeChatVisualsLaunch | null
+  sharedSkillRoot?: string
+}): string[] {
+  return [
+    ...(launch.visuals ? [launch.visuals.skill.skillsRoot] : []),
+    ...(launch.sharedSkillRoot ? [launch.sharedSkillRoot] : [])
+  ]
 }
 
 async function setSkillRoots(
   connection: CodexVisualsConnection,
-  visuals: NativeChatVisualsLaunch,
-  report: (message: string, error: unknown) => void
+  roots: readonly string[],
+  report: (message: string, error: unknown) => void,
+  onRefused: (() => void) | undefined
 ): Promise<void> {
   try {
     await connection.request(
       SKILL_ROOTS_METHOD,
-      { extraRoots: quirkySkillRoots(visuals) },
+      { extraRoots: roots },
       { timeoutMs: CODEX_VISUALS_SETUP_BUDGET_MS }
     )
   } catch (error) {
+    onRefused?.()
     report(
       isSkillRootsUnsupported(error)
-        ? 'codex app-server cannot load skills by path; the chat has no visuals skill'
-        : 'codex app-server did not take the visuals skill root',
+        ? 'codex app-server cannot load skills by path; the chat gets only the skills Codex finds itself'
+        : 'codex app-server did not take the skill roots',
       error
     )
   }
@@ -108,20 +117,25 @@ async function writableRootsConfig(
 }
 
 /**
- * Sets this app-server up for the chat's visuals and returns the thread config the thread open
- * carries, or null. Never throws. Full access needs no writable root: everything is writable.
+ * Sets this app-server up for the chat's skills and visuals and returns the thread config the
+ * thread open carries, or null. Never throws. Skill roots go whenever there are any, in one
+ * request; the writable folder only with visuals, and full access needs none: everything is
+ * writable.
  */
 export async function prepareCodexThreadForVisuals(
   connection: CodexVisualsConnection,
   launch: {
     cwd: string
     visuals?: NativeChatVisualsLaunch | null
+    sharedSkillRoot?: string
+    onSkillRootsRefused?: () => void
     permissionPolicy?: CodexStructuredPermissionPolicy
   },
   log?: { logger?: StructuredAgentSessionLogger; sessionId: string }
 ): Promise<Record<string, unknown> | null> {
   const { visuals } = launch
-  if (!visuals) {
+  const roots = quirkySkillRoots(launch)
+  if (roots.length === 0) {
     return null
   }
   const report = (message: string, error: unknown): void =>
@@ -131,8 +145,8 @@ export async function prepareCodexThreadForVisuals(
       ...(error === null ? {} : { error })
     })
   const [, threadConfig] = await Promise.all([
-    setSkillRoots(connection, visuals, report),
-    launch.permissionPolicy?.sandbox === 'danger-full-access'
+    setSkillRoots(connection, roots, report, launch.onSkillRootsRefused),
+    !visuals || launch.permissionPolicy?.sandbox === 'danger-full-access'
       ? null
       : writableRootsConfig(connection, { cwd: launch.cwd, folder: visuals.folder }, report)
   ])

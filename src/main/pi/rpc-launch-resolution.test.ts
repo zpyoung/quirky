@@ -1,4 +1,14 @@
-import { createPiRpcLaunchResolver } from '../runtime/structured-agent-launch-composition.test-support'
+import {
+  createPiRpcLaunchResolver,
+  sharedSkillLaunchFixture,
+  TEST_QUIRKY_BUNDLE_LINKS,
+  TEST_SHARED_SKILL_BUNDLE
+} from '../runtime/structured-agent-launch-composition.test-support'
+import {
+  NATIVE_CHAT_SCRATCH_DIR_ENV,
+  type NativeChatVisualsLaunch
+} from '../native-chat/native-chat-visuals-delivery'
+import type { PrepareSharedSkills } from '../native-chat/shared-skills/shared-skill-launch'
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -326,5 +336,99 @@ describe('Pi launch folder of a floating chat', () => {
     const h = await setup()
     vi.spyOn(h.store, 'getRecord').mockReturnValue({ ...h.record, launchDirectory: '/elsewhere' })
     await expect(h.resolver(identity)).resolves.toMatchObject({ cwd: h.workspace })
+  })
+})
+
+describe('Pi launch skills and visuals', () => {
+  const VISUALS: NativeChatVisualsLaunch = {
+    folder: '/state/chat-scratch/abc',
+    skill: { pluginDir: '/app/native-chat-visuals', skillsRoot: '/app/native-chat-visuals/skills' }
+  }
+
+  async function resolverWith(options: { visuals: boolean; sharedSkills?: PrepareSharedSkills }) {
+    const h = await setup()
+    const resolver = createPiRpcLaunchResolver({
+      store: h.store,
+      resolveWorkspacePath: async () => h.workspace,
+      resolveEnvironment: async () => ({
+        PATH: '/host/bin',
+        HOME: '/host/home',
+        [NATIVE_CHAT_SCRATCH_DIR_ENV]: '/another/chat'
+      }),
+      resolveCommand: () => '/host/bin/pi',
+      // As the real probe: the release is read, then the launch's gate decides.
+      probeVersion: async (_input, supports) => supports('1.5.2'),
+      prepareVisuals: async () => (options.visuals ? VISUALS : null),
+      ...(options.sharedSkills ? { prepareSharedSkills: options.sharedSkills } : {})
+    })
+    return resolver
+  }
+
+  const delivering = () =>
+    vi.fn<PrepareSharedSkills>(async ({ channel }) =>
+      sharedSkillLaunchFixture({ engine: 'pi', channel, delivered: channel === 'pi-skill' })
+    )
+
+  it("loads the bundle and Quirky's skills by --skill and names the chat's scratch folder", async () => {
+    const prepare = delivering()
+    const launch = await (await resolverWith({ visuals: true, sharedSkills: prepare }))(identity)
+    expect(prepare).toHaveBeenCalledWith(
+      expect.objectContaining({ channel: 'pi-skill', quirkySkillsRoot: VISUALS.skill.skillsRoot })
+    )
+    expect(launch.extraArgs).toEqual([
+      '--skill',
+      TEST_SHARED_SKILL_BUNDLE.skillRoot,
+      '--skill',
+      VISUALS.skill.skillsRoot
+    ])
+    expect(buildPiRpcLaunch(launch).args).toEqual(['--mode', 'rpc', ...(launch.extraArgs ?? [])])
+    expect(launch.env?.[NATIVE_CHAT_SCRATCH_DIR_ENV]).toBe(VISUALS.folder)
+    expect(launch.envToDelete).not.toContain(NATIVE_CHAT_SCRATCH_DIR_ENV)
+  })
+
+  it('loads the filtered Quirky links, never the shipped folder, once a Quirky skill is switched off', async () => {
+    const prepare = vi.fn<PrepareSharedSkills>(async ({ channel }) =>
+      sharedSkillLaunchFixture({
+        engine: 'pi',
+        channel,
+        delivered: true,
+        quirkyFiltered: 'built'
+      })
+    )
+    const launch = await (await resolverWith({ visuals: true, sharedSkills: prepare }))(identity)
+    expect(launch.extraArgs).toEqual([
+      '--skill',
+      TEST_SHARED_SKILL_BUNDLE.skillRoot,
+      '--skill',
+      TEST_QUIRKY_BUNDLE_LINKS.skillRoot
+    ])
+    expect(launch.env?.[NATIVE_CHAT_SCRATCH_DIR_ENV]).toBe(VISUALS.folder)
+  })
+
+  it('loads no Quirky skills when the filtered set could not be built', async () => {
+    const prepare = vi.fn<PrepareSharedSkills>(async ({ channel }) =>
+      sharedSkillLaunchFixture({
+        engine: 'pi',
+        channel,
+        delivered: false,
+        quirkyFiltered: 'unbuilt'
+      })
+    )
+    const launch = await (await resolverWith({ visuals: true, sharedSkills: prepare }))(identity)
+    expect(launch).not.toHaveProperty('extraArgs')
+  })
+
+  it('without visuals, drops an inherited scratch folder and loads only the bundle', async () => {
+    const launch = await (
+      await resolverWith({ visuals: false, sharedSkills: delivering() })
+    )(identity)
+    expect(launch.extraArgs).toEqual(['--skill', TEST_SHARED_SKILL_BUNDLE.skillRoot])
+    expect(launch.env).not.toHaveProperty(NATIVE_CHAT_SCRATCH_DIR_ENV)
+    expect(launch.envToDelete).toContain(NATIVE_CHAT_SCRATCH_DIR_ENV)
+  })
+
+  it('passes no --skill when the chat has nothing to load', async () => {
+    const launch = await (await resolverWith({ visuals: false }))(identity)
+    expect(launch).not.toHaveProperty('extraArgs')
   })
 })

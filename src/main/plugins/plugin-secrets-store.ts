@@ -90,6 +90,15 @@ export class PluginSecretsStore {
     }
   }
 
+  /** Names of every stored secret, without decrypting any value. */
+  keys(): PluginSecretsResult<string[]> {
+    const file = this.read()
+    if (!file) {
+      return { ok: false, error: UNREADABLE_VAULT_ERROR }
+    }
+    return { ok: true, value: Object.keys(file.ciphertexts) }
+  }
+
   set(key: string, value: string): PluginSecretsResult<true> {
     if (!safeStorage.isEncryptionAvailable()) {
       return { ok: false, error: 'OS-backed encryption is unavailable; secret not stored' }

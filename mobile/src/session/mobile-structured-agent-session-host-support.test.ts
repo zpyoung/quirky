@@ -13,7 +13,11 @@ import {
   AGENT_SESSION_REPEATED_STOP_RUNTIME_CAPABILITY
 } from '../../../src/shared/protocol-version'
 import { AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-runtime-capabilities'
-import { AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-create-capabilities'
+import {
+  AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY
+} from '../../../src/shared/agent-session-create-capabilities'
+import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../src/shared/native-chat-shared-skills'
 import { AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-permission-modes-capability'
 import { structuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
 
@@ -33,7 +37,9 @@ describe('structuredAgentSessionHostSupport', () => {
       permissionModes: false,
       itemDetail: false,
       phoneAttachments: false,
-      switchHarness: false
+      switchHarness: false,
+      sendSkills: false,
+      sharedSkills: false
     }
     expect(structuredAgentSessionHostSupport([])).toEqual(none)
     expect(
@@ -77,6 +83,12 @@ describe('structuredAgentSessionHostSupport', () => {
     expect(
       structuredAgentSessionHostSupport([AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY])
     ).toEqual({ ...none, switchHarness: true })
+    expect(
+      structuredAgentSessionHostSupport([AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY])
+    ).toEqual({ ...none, sendSkills: true })
+    expect(
+      structuredAgentSessionHostSupport([AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY])
+    ).toEqual({ ...none, sharedSkills: true })
     // A host with the store but from before phones could upload into it offers them nothing.
     expect(
       structuredAgentSessionHostSupport([AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY])

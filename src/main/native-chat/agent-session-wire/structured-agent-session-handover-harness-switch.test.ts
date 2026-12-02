@@ -28,6 +28,12 @@ import {
   type AgentJournalSwitchItem
 } from '../../../shared/agent-session-switch-item'
 import type { AgentSessionSlashCommand } from '../../../shared/agent-session-wire'
+import type {
+  NativeChatSkillEngine,
+  SharedSkill,
+  SharedSkillLaunch,
+  SharedSkillState
+} from '../../../shared/native-chat-shared-skills'
 import {
   openTestAgentSessionRecordStore,
   seedTestAgentSessionRecordStore
@@ -43,6 +49,7 @@ import {
   beginSubmissionHandover,
   type AgentSessionHandoverContext
 } from './structured-agent-session-handover'
+import { SkillUseLedger } from './structured-agent-session-shared-skills'
 
 const SESSION = 'session-handoff'
 const IDENTITY: AgentSessionJournalIdentity = {
@@ -59,6 +66,32 @@ const ASSISTANT_ID = agentJournalItemKey({
   clientMessageId: 'seed:assistant-1'
 })
 const WORDS = 'now add a test for the 503 retry path'
+const REVIEW_PATH = '/skills/review/SKILL.md'
+
+function reviewSkillLaunch(
+  engine: NativeChatSkillEngine,
+  state: SharedSkillState,
+  engineName: string
+): SharedSkillLaunch {
+  const skill: SharedSkill = {
+    key: 'key:review',
+    displayName: 'review',
+    frontmatterName: 'review',
+    description: '',
+    source: { kind: 'personal', label: 'Personal' },
+    directoryPath: '/skills/review',
+    skillFilePath: REVIEW_PATH,
+    copies: [REVIEW_PATH],
+    contentHash: 'hash',
+    shared: true
+  }
+  return {
+    view: { engine, channel: 'claude', entries: [{ skill, state, engineName }] },
+    bundle: null,
+    snapshot: { builtAt: 1, entries: [] },
+    deliveryRefused: false
+  }
+}
 
 const PENDING: AgentSessionPendingHandoff = {
   switchItemId: SWITCH_ID,
@@ -113,6 +146,7 @@ async function switchedChat(
     pending?: AgentSessionPendingHandoff | null
     switchRowJournaled?: boolean
     commands?: AgentSessionSlashCommand[]
+    skills?: { launch: SharedSkillLaunch; commands: AgentSessionSlashCommand[] }
   } = {}
 ) {
   root = await mkdtemp(join(tmpdir(), 'quirky-handover-harness-switch-'))
@@ -186,6 +220,17 @@ async function switchedChat(
     childWork: () => undefined,
     childWorkOpen: () => false,
     now: () => 1,
+    ...(options.skills
+      ? {
+          sharedSkills: {
+            engine: () => options.skills!.launch.view.engine,
+            launch: () => options.skills!.launch,
+            engineCommands: () => undefined,
+            commands: () => options.skills!.commands,
+            ledger: new SkillUseLedger()
+          }
+        }
+      : {}),
     harnessHandoff: {
       stateDirectory: () => root!,
       handoffSentReceipt: (sessionId, switchItemId) =>
@@ -194,13 +239,15 @@ async function switchedChat(
   }
   let sends = 0
   /** Journals `text` as a submission still waiting to be handed over. */
-  async function queue(text: string) {
+  async function queue(text: string, pickedSkill = false) {
     sends += 1
     const clientMessageId = `send-${sends}`
     await journal.appendSubmission({
       clientMessageId,
       payloadFingerprint: `fp-${sends}`,
-      body: message(text),
+      body: pickedSkill
+        ? { ...message(text), skills: [{ name: 'review', path: REVIEW_PATH }] }
+        : message(text),
       fence: 1
     })
     return clientMessageId
@@ -220,8 +267,12 @@ async function switchedChat(
     return { clientMessageId, dispatched: dispatchedText(dispatch.mock.calls.length - 1) }
   }
   /** One send of `text`, handed over as the delivery loop would. */
-  async function send(text: string, outcome: AgentSessionDispatchOutcome = ACCEPTED) {
-    return deliver(await queue(text), outcome)
+  async function send(
+    text: string,
+    outcome: AgentSessionDispatchOutcome = ACCEPTED,
+    pickedSkill = false
+  ) {
+    return deliver(await queue(text, pickedSkill), outcome)
   }
   function dispatchedText(call: number): string {
     const block = dispatch.mock.calls[call]![0].body.blocks[0]
@@ -380,5 +431,33 @@ describe('the handoff a harness switch owes the next send', () => {
 
     expect(sent.dispatched).not.toContain('the retry loop gives up')
     expect(sent.dispatched.endsWith(`\n\n${WORDS}`)).toBe(true)
+  })
+})
+
+describe('the handoff and a picked skill', () => {
+  const listed = [{ name: 'review', kind: 'skill' as const, path: REVIEW_PATH }]
+
+  it.each([
+    ['a Codex skill', reviewSkillLaunch('codex', 'delivered', 'review'), '$review the diff'],
+    ['a skill sent as a pointer', reviewSkillLaunch('codex', 'pickToUse', 'review'), 'the diff']
+  ] as const)('goes in front of %s picked right after a switch', async (_label, launch, words) => {
+    const { store, send } = await switchedChat({ skills: { launch, commands: listed } })
+
+    const sent = await send('/review the diff', ACCEPTED, true)
+
+    expect(sent.dispatched).toContain('Pending: Claude was waiting')
+    expect(sent.dispatched).toContain(words)
+    expect(store.getRecord(SESSION)?.pendingHandoff).toBeUndefined()
+  })
+
+  it('leaves a skill the engine runs as a slash command alone, as it does a native command', async () => {
+    const { store, send } = await switchedChat({
+      skills: { launch: reviewSkillLaunch('claude', 'delivered', 'review'), commands: listed }
+    })
+
+    const sent = await send('/review the diff', ACCEPTED, true)
+
+    expect(sent.dispatched).toBe('/review the diff')
+    expect(store.getRecord(SESSION)?.pendingHandoff).toEqual(PENDING)
   })
 })

@@ -24,7 +24,10 @@ import type { Repo } from '../../../shared/repo-types'
 import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import type { GlobalSettings } from '../../../shared/global-settings-types'
 import { enrichMissingRepoGitRemoteIdentities } from '../../repo-git-remote-identity-enrichment'
-import { ensureStructuredAgentSessionHost as installStructuredAgentSessionHost } from '../structured-agent-session-runtime'
+import {
+  ensureStructuredAgentSessionHost as installStructuredAgentSessionHost,
+  onNativeChatUnsharedSkillPathsChange
+} from '../structured-agent-session-runtime'
 import {
   createStructuredAttentionMobileDelivery,
   readStructuredAttentionWorkspaceLabels
@@ -54,6 +57,7 @@ import { claudeStructuredAuthPolicyForSettings } from '../../claude-accounts/cla
 import { resolveStructuredAgentCommand } from '../../native-chat/structured-agent-command-resolution'
 import { structuredAgentConfiguredArgs } from '../../native-chat/structured-agent-configured-args'
 import { claudeCliFlagSupport } from '../../claude/claude-cli-flag-support'
+import { defaultSharedSkillSessionRegistry } from '../../native-chat/shared-skills/shared-skill-session-registry'
 import {
   runtimeHiddenHostIds,
   runtimeHiddenRepos,
@@ -275,6 +279,12 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
       claudeCliFlags: claudeCliFlagSupport,
       nativeChatVisuals: {
         isEnabled: () => this.requireStore().getSettings().nativeChatInlineVisuals !== false
+      },
+      nativeChatSharedSkills: {
+        unsharedSkillPaths: () => this.requireStore().getSettings().nativeChatUnsharedSkills ?? [],
+        onUnsharedSkillPathsChange: (listener) =>
+          onNativeChatUnsharedSkillPathsChange(this.requireStore(), listener),
+        registry: defaultSharedSkillSessionRegistry
       },
       resolveShellEnvironmentPolicy: () =>
         nativeChatShellEnvironmentPolicy(this.requireStore().getSettings()),

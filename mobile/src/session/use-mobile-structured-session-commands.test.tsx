@@ -107,4 +107,46 @@ describe('useMobileStructuredSessionCommands', () => {
     await act(async () => answers.shift()!())
     expect(hook!.commands?.map((entry) => entry.name)).toEqual(['review-pr', 'research'])
   })
+  it('keeps the unified catalog markers a host sends, and drops one it cannot read', async () => {
+    const rows = [
+      {
+        name: 'review',
+        kind: 'skill' as const,
+        path: '/skills/review/SKILL.md',
+        source: { kind: 'personal', label: 'Personal' },
+        clash: { paths: ['/a/SKILL.md', '/b/SKILL.md'] },
+        pickToUse: true,
+        pickToUseReason: 'cli-version',
+        pending: 'removed'
+      },
+      { name: 'odd', kind: 'skill' as const, source: { kind: 'elsewhere' }, pending: 'soon' }
+    ]
+    const client: RpcClient = {
+      sendRequest: vi.fn(async () => ({
+        id: 'rpc-1',
+        ok: true as const,
+        result: { commands: rows },
+        _meta: { runtimeId: 'runtime-1' }
+      })),
+      subscribe: () => () => {},
+      updateTerminalSubscriptionViewport: () => {},
+      getState: () => 'connected',
+      getReconnectAttempt: () => 0,
+      getLastConnectedAt: () => null,
+      onStateChange: () => () => {},
+      notifyForeground: () => {},
+      close: () => {}
+    }
+    await act(async () => {
+      renderer = create(createElement(Probe, { client, sessionId: 'a' }))
+    })
+    expect(hook!.commands?.[0]).toMatchObject({
+      source: { kind: 'personal', label: 'Personal' },
+      clash: { paths: ['/a/SKILL.md', '/b/SKILL.md'] },
+      pickToUse: true,
+      pickToUseReason: 'cli-version',
+      pending: 'removed'
+    })
+    expect(hook!.commands?.[1]).toEqual({ name: 'odd', kind: 'skill' })
+  })
 })

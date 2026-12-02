@@ -20,6 +20,7 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.modelCatalog',
   'agentSession.conversationCommand',
   'agentSession.commands',
+  'agentSession.readSkillFile',
   'agentSession.history',
   'agentSession.currentRequests',
   'agentSession.subscribe',

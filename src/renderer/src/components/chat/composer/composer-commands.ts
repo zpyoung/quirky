@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { AgentSessionConversationCommand } from '../../../../../shared/agent-session-conversation-command'
 import type { AgentSessionSlashCommand } from '../../../../../shared/agent-session-wire'
+import type { SharedSkillSource } from '../../../../../shared/native-chat-shared-skills'
 
 /**
  * One entry of the `/` list. A `host` command (compact, clear) is run by the surrounding view through
@@ -13,6 +14,30 @@ export type ComposerCommand = {
   argumentHint?: string
   /** A host command that fills this text into the composer instead of acting when picked. */
   insertText?: string
+  /** The skill file this skill row stands for. */
+  path?: string
+  /** Where the row's skill comes from; present only on a unified catalog row. */
+  source?: SharedSkillSource
+  /** Another skill shares this name; `paths` lists every copy. */
+  clash?: { paths: string[] }
+  /** The engine cannot load the skill, so picking it sends a pointer to its file. */
+  pickToUse?: true
+  /** Why the engine cannot load it; absent reads as `engine`. */
+  pickToUseReason?: 'engine' | 'cli-version'
+  /** The skill arrives or leaves at the chat's next start. */
+  pending?: 'added' | 'removed'
+}
+
+/** The catalog fields a unified skill row carries, copied only when the host merges the catalog. */
+function catalogFields(command: AgentSessionSlashCommand): Partial<ComposerCommand> {
+  return {
+    ...(command.path === undefined ? {} : { path: command.path }),
+    ...(command.source === undefined ? {} : { source: command.source }),
+    ...(command.clash === undefined ? {} : { clash: command.clash }),
+    ...(command.pickToUse === undefined ? {} : { pickToUse: command.pickToUse }),
+    ...(command.pickToUseReason === undefined ? {} : { pickToUseReason: command.pickToUseReason }),
+    ...(command.pending === undefined ? {} : { pending: command.pending })
+  }
 }
 
 /** What `/brainstorm` starts from, and the text picking it leaves in the composer. */
@@ -28,12 +53,21 @@ function hostCommandDescription(name: AgentSessionConversationCommand): string {
       )
 }
 
+/** Whether the row is a unified catalog skill: the host merged it, so it names its file and source. */
+export function isCatalogSkill(
+  command: ComposerCommand
+): command is ComposerCommand & { path: string; source: SharedSkillSource } {
+  return command.kind === 'skill' && command.path !== undefined && command.source !== undefined
+}
+
 /** Builds the `/` list from what the session controller reports; host commands come first. */
 export function composerCommandsFor(source: {
   conversationCommands?: readonly AgentSessionConversationCommand[]
   sessionCommands?: readonly AgentSessionSlashCommand[]
   /** The chat's host serves brainstorms, so `/brainstorm` is offered. */
   brainstorm?: boolean
+  /** The chat's host merges the unified skill catalog; without it the rows stay plain commands. */
+  sharedSkills?: boolean
 }): ComposerCommand[] {
   const host = (source.conversationCommands ?? []).map((name): ComposerCommand => ({
     name,
@@ -59,7 +93,8 @@ export function composerCommandsFor(source: {
       name: command.name,
       kind: command.kind,
       ...(command.description === undefined ? {} : { description: command.description }),
-      ...(command.argumentHint === undefined ? {} : { argumentHint: command.argumentHint })
+      ...(command.argumentHint === undefined ? {} : { argumentHint: command.argumentHint }),
+      ...(source.sharedSkills === true ? catalogFields(command) : {})
     }))
   return [...host, ...agent]
 }

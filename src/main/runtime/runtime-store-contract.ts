@@ -179,6 +179,7 @@ export type RuntimeStore = {
     showPinnedWorktreesInGroups?: GlobalSettings['showPinnedWorktreesInGroups']
     nativeChatSessionOptions?: GlobalSettings['nativeChatSessionOptions']
     nativeChatPermissionMode?: GlobalSettings['nativeChatPermissionMode']
+    nativeChatUnsharedSkills?: GlobalSettings['nativeChatUnsharedSkills']
     agentNativeChatPermissionModes?: GlobalSettings['agentNativeChatPermissionModes']
     nativeChatInlineVisuals?: GlobalSettings['nativeChatInlineVisuals']
     nativeChatInheritShellEnvironment?: GlobalSettings['nativeChatInheritShellEnvironment']

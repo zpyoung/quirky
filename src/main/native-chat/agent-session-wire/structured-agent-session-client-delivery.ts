@@ -1,4 +1,5 @@
 import { AT_REST_COMMANDS_READ_BUDGET_MS } from './at-rest-command-catalog'
+import type { StructuredAgentSessionSharedSkills } from './structured-agent-session-shared-skills'
 import type { AgentSessionStatusSummary } from '../../../shared/agent-session-wire'
 import { AgentSessionRefusalError } from '../../../shared/agent-session-wire-refusals'
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status-child-work-evidence'
@@ -49,7 +50,9 @@ export class StructuredAgentSessionClientDelivery {
     /** A session's child records changed; the chat strip republishes from them. */
     onChildWorkChanged: (sessionId: string) => void,
     // Required: an opening frame without the roster reads as "no tasks" to current clients.
-    readBackgroundTasks: NonNullable<SubscriberFieldHooks['readBackgroundTasks']>
+    readBackgroundTasks: NonNullable<SubscriberFieldHooks['readBackgroundTasks']>,
+    /** Merges the unified skill catalog into every `/` list this delivery reads. */
+    private readonly sharedSkills?: StructuredAgentSessionSharedSkills
   ) {
     this.statusFeed = createStructuredAgentSessionHostStatusFeed({
       sessions,
@@ -85,12 +88,15 @@ export class StructuredAgentSessionClientDelivery {
   /** Re-sends the `/` surface whenever the provider's at-rest one changes. */
   watchAtRestCommands(adapter: StructuredAgentSessionHostDeps['adapter']): void {
     this.stopAtRestCommandUpdates =
-      adapter.atRestCommands?.onChange(() => this.subscribers.republishCommands()) ??
-      (() => undefined)
+      adapter.atRestCommands?.onChange(() => {
+        // skills may have changed on disk too, so the unified view is rebuilt before the republish
+        this.sharedSkills?.refreshAll()
+        this.subscribers.republishCommands()
+      }) ?? (() => undefined)
   }
 
-  /** What the running agent reports; with none running, what the provider would read at rest. */
-  readCommands(sessionId: string) {
+  /** The `/` list as the provider reports it, with no unified skills in it. */
+  readEngineCommands(sessionId: string) {
     const { adapter, store } = this.deps()
     const live = adapter.readCommands?.(sessionId)
     if (live !== undefined) {
@@ -100,6 +106,13 @@ export class StructuredAgentSessionClientDelivery {
     return record ? adapter.atRestCommands?.read(record) : undefined
   }
 
+  /** What the running agent reports; with none running, what the provider would read at rest.
+   *  Skills the owner shares across chats are merged in. */
+  readCommands(sessionId: string) {
+    const commands = this.readEngineCommands(sessionId)
+    return this.sharedSkills ? this.sharedSkills.mergeCommands(sessionId, commands) : commands
+  }
+
   /** As `readCommands`, but a scan this read starts or finds running gets a short while to land,
    *  for a client that asks once per menu and never hears a later change. */
   async readCommandsSettled(sessionId: string) {
@@ -107,12 +120,23 @@ export class StructuredAgentSessionClientDelivery {
     const live = adapter.readCommands?.(sessionId)
     const record = store.getRecord(sessionId)
     if (live !== undefined || !record) {
-      return live
+      return this.mergeSettled(sessionId, live)
     }
     const commands = adapter.atRestCommands?.settled
       ? await adapter.atRestCommands.settled(record, AT_REST_COMMANDS_READ_BUDGET_MS)
       : adapter.atRestCommands?.read(record)
-    return adapter.readCommands?.(sessionId) ?? commands
+    return this.mergeSettled(sessionId, adapter.readCommands?.(sessionId) ?? commands)
+  }
+
+  private async mergeSettled(
+    sessionId: string,
+    commands: ReturnType<StructuredAgentSessionClientDelivery['readEngineCommands']>
+  ) {
+    if (!this.sharedSkills) {
+      return commands
+    }
+    await this.sharedSkills.viewReady(sessionId, AT_REST_COMMANDS_READ_BUDGET_MS)
+    return this.sharedSkills.mergeCommands(sessionId, commands)
   }
 
   publishStatus = (sessionId: string): void => this.statusFeed.publish(sessionId)
@@ -215,6 +239,7 @@ export class StructuredAgentSessionClientDelivery {
 
   closeAll(): void {
     this.stopAtRestCommandUpdates()
+    this.sharedSkills?.close()
     this.sendSettlement.closeAll()
   }
 

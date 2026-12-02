@@ -17,6 +17,9 @@ vi.mock('./MobileNativeChatBackgroundTasks', () => ({
   MobileNativeChatBackgroundTasks: 'BackgroundTasks'
 }))
 vi.mock('./MobileNativeChatVisual', () => ({ useMobileNativeChatVisualRenderer: () => null }))
+vi.mock('./MobileNativeChatSkillFileSheet', () => ({
+  MobileNativeChatSkillFileSheet: 'SkillFileSheet'
+}))
 vi.mock('./MobileNativeChatRowOverlaysHost', () => ({
   MobileNativeChatRowOverlaysHost: 'View'
 }))

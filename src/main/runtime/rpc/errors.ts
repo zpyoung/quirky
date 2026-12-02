@@ -121,6 +121,9 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   // A handle that names a live agent session with no terminal. Distinct from
   // `terminal_handle_stale`, which claims the handle went dead — nothing went stale here.
   'terminal_unsupported_for_agent_session',
+  // Why: `agentSession.readSkillFile` answers a path the chat no longer lists with this code, and
+  // both clients show their "no longer available" state on it.
+  'not_found',
   'recipient_ambiguous',
   'recipient_run_mismatch',
   'dispatch_inactive',

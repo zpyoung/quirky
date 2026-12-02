@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../native-chat/native-chat-visuals-delivery'
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import { sealStructuredSessionChild } from '../runtime/structured-session-child-env'
 import {
   buildPiRpcLaunch,
   PI_RPC_SESSION_ENV_TO_DELETE,
+  PI_RPC_VISUALS_SESSION_ENV_TO_DELETE,
   piRpcSessionlessEnvironment,
   withoutPiCallerEnv
 } from './rpc-launch'
@@ -46,6 +48,33 @@ describe('Pi RPC launch', () => {
     })
     expect(env).toEqual({ API_KEY: 'retained', PI_CODING_AGENT_DIR: '/host/account' })
     expect(launch.args).toEqual(['--mode', 'rpc', '--extension', '/host/my extension.ts'])
+  })
+
+  it('repeats --skill once per skill root, ahead of the session handle', () => {
+    expect(
+      buildPiRpcLaunch({
+        ...options,
+        extraArgs: ['--skill', '/bundle/roots', '--skill', '/app/skills'],
+        sessionFile: '/host/session.jsonl'
+      }).args
+    ).toEqual([
+      '--mode',
+      'rpc',
+      '--skill',
+      '/bundle/roots',
+      '--skill',
+      '/app/skills',
+      '--session',
+      '/host/session.jsonl'
+    ])
+  })
+
+  it('keeps the scratch folder out of the strips only for a chat that has visuals', () => {
+    expect(PI_RPC_SESSION_ENV_TO_DELETE).toContain(NATIVE_CHAT_SCRATCH_DIR_ENV)
+    expect(PI_RPC_VISUALS_SESSION_ENV_TO_DELETE).not.toContain(NATIVE_CHAT_SCRATCH_DIR_ENV)
+    expect(PI_RPC_VISUALS_SESSION_ENV_TO_DELETE).toEqual(
+      PI_RPC_SESSION_ENV_TO_DELETE.filter((key) => key !== NATIVE_CHAT_SCRATCH_DIR_ENV)
+    )
   })
 
   it.each([

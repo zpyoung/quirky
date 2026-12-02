@@ -18,6 +18,7 @@ import {
 } from './structured-agent-session-transition'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
 import { StructuredAgentSessionExitObservation } from './structured-agent-session-exit-observation'
+import type { StructuredAgentSessionToolCallObserver } from './structured-agent-session-tool-call-observer'
 
 export type StructuredAgentSessionSinkAdmission =
   | { accepted: true }
@@ -213,6 +214,8 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
   /** The session this sink writes for, named in every failure it logs. */
   sessionId: string
   logger: StructuredAgentSessionLogger
+  /** Reads each tool call as it first lands, to record the skill it runs. */
+  toolCalls?: StructuredAgentSessionToolCallObserver
   /** The sink failed for good; the owner decides what that costs the provider. */
   onFailed?: (error: unknown) => void
   watermarks?: Partial<StructuredAgentSessionSinkWatermarks>
@@ -278,12 +281,16 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
     queue.submit(
       {
         bytes: estimateStructuredAgentSessionItemBytes(identity, body),
-        run: (bound) =>
-          bound.journal.appendItem(
-            identity,
-            body,
-            structuredAgentSessionJournalAppendOptions(bound.fence, options)
-          )
+        run: async (bound) => {
+          const append = structuredAgentSessionJournalAppendOptions(bound.fence, options)
+          const skillUse = deps.toolCalls?.(identity, body, options.turnScope)
+          if (skillUse?.keepOriginal !== false) {
+            await bound.journal.appendItem(identity, body, append)
+          }
+          if (skillUse?.add) {
+            await bound.journal.appendItem(skillUse.add.identity, skillUse.add.body, append)
+          }
+        }
       },
       options
     )

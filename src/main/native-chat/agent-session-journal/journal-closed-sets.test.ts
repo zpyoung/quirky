@@ -128,7 +128,8 @@ const SNAPSHOT = {
     'body.handoff.state': ['fresh-fallback', 'pending', 'sent'],
     'body.handoff.kind': ['catch-up', 'full'],
     'body.handoff.reason': ['account-gone', 'catch-up-too-large', 'not-resumable'],
-    'body.origin': ['fork', 'rewind', 'switch']
+    'body.origin': ['agent', 'fork', 'picked', 'rewind', 'switch'],
+    'body.source.kind': ['personal', 'plugin', 'project', 'quirky']
   },
   catchAll: ['body.blocks[].type', 'body.subject.kind', 'body.threadGoal.state', 'body.kind']
 }

@@ -5,6 +5,7 @@ import type { NativeChatTurnJournal } from '../../../src/shared/native-chat-turn
 import type { NativeChatTaskListPredecessors } from '../../../src/shared/native-chat-task-list-history'
 import type { NativeChatResolvedPrompt } from '../../../src/shared/native-chat-resolution-receipt'
 import { isActionableStructuredAgentSessionPrompt } from '../../../src/shared/structured-agent-session-live-turn'
+import type { AgentJournalSkillUseItem } from '../../../src/shared/agent-session-skill-use-item'
 import { MobileBrainstormStepCard } from './brainstorm/MobileBrainstormStepCard'
 import type { MobileBrainstorm } from './brainstorm/use-mobile-brainstorm'
 import { MobileNativeChatMessage } from './MobileNativeChatMessage'
@@ -25,7 +26,8 @@ export function useMobileNativeChatRowRenderer({
   agent,
   receipts,
   actionablePromptIds,
-  brainstorm
+  brainstorm,
+  skillUses
 }: {
   /** The row's place on the page, kept while older messages join it. */
   rowKeyOf: (message: NativeChatMessage) => string
@@ -42,6 +44,8 @@ export function useMobileNativeChatRowRenderer({
   actionablePromptIds: readonly string[] | undefined
   /** The chat's brainstorm, whose steps draw as cards by row id and never fold with their turn. */
   brainstorm?: MobileBrainstorm
+  /** The `skill-use` journal rows, by row id; each draws as the Used skill row. */
+  skillUses?: ReadonlyMap<string, AgentJournalSkillUseItem>
 }): ({ item, index }: { item: NativeChatMessage; index: number }) => React.JSX.Element {
   const unsentNotices = useMemo(
     () => mobileNativeChatUnsentNotices(turnJournal, agent),
@@ -75,6 +79,7 @@ export function useMobileNativeChatRowRenderer({
           unsentNotice={item.unsent ? unsentNotices.get(item.id) : undefined}
           receipt={receipts?.get(item.id)}
           awaiting={isActionableStructuredAgentSessionPrompt(item.id, actionablePromptIds)}
+          skillUse={skillUses?.get(item.id)}
           {...turns.resolveRow(index, item)}
           runOwner={runOwners.get(item.id)}
         />
@@ -91,7 +96,8 @@ export function useMobileNativeChatRowRenderer({
       unsentNotices,
       receipts,
       actionablePromptIds,
-      brainstorm
+      brainstorm,
+      skillUses
     ]
   )
 }

@@ -1,4 +1,5 @@
 import { open, stat } from 'node:fs/promises'
+import { join } from 'node:path'
 import {
   discoverClaudePluginSkillSources,
   getClaudePluginMetadataPaths
@@ -42,20 +43,26 @@ async function readMarketplaceFile(pathValue: string): Promise<string | null> {
 export async function discoverLiveClaudePluginSkillSources(args: {
   homeDir: string
   cwd: string
+  /** A Claude config home other than `<homeDir>/.claude`: a chat's own account home. */
+  claudeHome?: string
 }): Promise<SkillScanRoot[]> {
   const roots = await discoverClaudePluginSkillSources(args)
   if (roots.length === 0) {
     return roots
   }
   try {
-    const marketplaces = listDirectoryMarketplaces(
-      await readMarketplaceFile(getKnownMarketplacesPath(args.homeDir))
-    )
+    const knownMarketplacesPath = args.claudeHome
+      ? join(args.claudeHome, 'plugins', 'known_marketplaces.json')
+      : getKnownMarketplacesPath(args.homeDir)
+    const marketplaces = listDirectoryMarketplaces(await readMarketplaceFile(knownMarketplacesPath))
     if (marketplaces.length === 0) {
       return roots
     }
     const [installedPluginsRaw, ...manifestContents] = await Promise.all([
-      readMarketplaceFile(getClaudePluginMetadataPaths(args.homeDir, args.cwd).installedPlugins),
+      readMarketplaceFile(
+        getClaudePluginMetadataPaths(args.homeDir, args.cwd, undefined, args.claudeHome)
+          .installedPlugins
+      ),
       ...marketplaces.map((marketplace) => readMarketplaceFile(marketplace.manifestPath))
     ])
     return applyLivePluginSkillOverrides({

@@ -2,6 +2,8 @@
 
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../../../shared/native-chat-shared-skills'
+import type { AgentSessionSlashCommand } from '../../../../../shared/agent-session-wire'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import type { StructuredAgentSessionQueuedMessagesController } from '@/components/native-chat/use-structured-agent-session-queued-messages'
 import type { ComposerProps } from '../composer/composer-types'
@@ -15,6 +17,7 @@ type MockState = {
   detected: { current: string[] | null }
   switchEngine: ReturnType<typeof vi.fn>
   harness: { current: object | undefined }
+  hostCapabilities: { current: ReadonlySet<string> }
 }
 
 const mocks = vi.hoisted((): MockState => ({
@@ -24,9 +27,14 @@ const mocks = vi.hoisted((): MockState => ({
   runnable: { current: [] },
   detected: { current: [] },
   switchEngine: vi.fn(),
-  harness: { current: undefined }
+  harness: { current: undefined },
+  hostCapabilities: { current: new Set() }
 }))
 
+vi.mock('@/runtime/structured-agent-session-host-capability', () => ({
+  useStructuredAgentSessionHostCapability: (_target: RuntimeClientTarget, capability: string) =>
+    mocks.hostCapabilities.current.has(capability)
+}))
 vi.mock('@/store', () => ({
   useAppStore: (selector: (state: object) => unknown) => selector({})
 }))
@@ -130,6 +138,7 @@ beforeEach(() => {
   mocks.detected.current = []
   mocks.switchEngine.mockReset()
   mocks.harness.current = undefined
+  mocks.hostCapabilities.current = new Set()
 })
 afterEach(cleanup)
 
@@ -240,6 +249,70 @@ describe('ChatSessionComposer', () => {
     renderComposer(baseController(), { unavailableHint: 'Install Claude' })
 
     expect(mocks.composer.current?.disabled).toBe(true)
+  })
+})
+
+describe('ChatSessionComposer shared skills', () => {
+  const pdf: AgentSessionSlashCommand = {
+    name: 'pdf',
+    kind: 'skill',
+    path: '/skills/pdf/SKILL.md',
+    source: { kind: 'personal', label: 'Personal' }
+  }
+  const pendingSkill: AgentSessionSlashCommand = { ...pdf, name: 'deploy', pending: 'added' }
+
+  it('lists the catalog rows with their tags when the host merges the catalog', () => {
+    mocks.hostCapabilities.current = new Set([AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY])
+    renderComposer(baseController({ sessionCommands: [pdf] }))
+
+    expect(
+      mocks.composer.current?.commands?.find((command) => command.name === 'pdf')
+    ).toMatchObject({
+      path: pdf.path,
+      source: pdf.source
+    })
+  })
+
+  it('keeps today’s plain rows against a host that does not', () => {
+    renderComposer(baseController({ sessionCommands: [pdf] }))
+
+    expect(mocks.composer.current?.commands?.find((command) => command.name === 'pdf')).toEqual({
+      name: 'pdf',
+      kind: 'skill'
+    })
+  })
+
+  it('sends the picked skill as a ref beside its slash text', async () => {
+    mocks.hostCapabilities.current = new Set([AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY])
+    const controller = baseController({ sessionCommands: [pdf] })
+    renderComposer(controller)
+
+    await mocks.composer.current?.onSubmit('/pdf merge these', [])
+
+    expect(controller.send).toHaveBeenCalledWith('/pdf merge these', [], {
+      skills: [{ name: 'pdf', path: '/skills/pdf/SKILL.md' }]
+    })
+  })
+
+  it('sends no refs for a draft naming no listed skill, or one that arrives at the next start', async () => {
+    mocks.hostCapabilities.current = new Set([AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY])
+    const controller = baseController({ sessionCommands: [pdf, pendingSkill] })
+    renderComposer(controller)
+
+    await mocks.composer.current?.onSubmit('merge these', [])
+    await mocks.composer.current?.onSubmit('/deploy now', [])
+
+    expect(controller.send).toHaveBeenNthCalledWith(1, 'merge these', [])
+    expect(controller.send).toHaveBeenNthCalledWith(2, '/deploy now', [])
+  })
+
+  it('sends the text alone against a host that does not merge the catalog', async () => {
+    const controller = baseController({ sessionCommands: [pdf] })
+    renderComposer(controller)
+
+    await mocks.composer.current?.onSubmit('/pdf merge these', [])
+
+    expect(controller.send).toHaveBeenCalledWith('/pdf merge these', [])
   })
 })
 

@@ -28,6 +28,22 @@ function normalizeBrainstormInstructions(value: unknown): string {
     : ''
 }
 
+const MAX_UNSHARED_SKILL_PATHS = 2000
+
+function normalizeUnsharedSkillPaths(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined
+  }
+  const paths = new Set<string>()
+  for (const entry of value) {
+    const path = typeof entry === 'string' ? entry.trim() : ''
+    if (path) {
+      paths.add(path)
+    }
+  }
+  return [...paths].slice(0, MAX_UNSHARED_SKILL_PATHS)
+}
+
 export function normalizeLoadedGlobalSettings(
   parsed: PersistedState,
   terminal: PreparedLoadedTerminalSettings,
@@ -143,6 +159,9 @@ export function normalizeLoadedGlobalSettings(
     nativeChatInheritShellEnvironment: parsed.settings?.nativeChatInheritShellEnvironment !== false,
     nativeChatShellEnvironmentVariables: normalizeNativeChatShellEnvironmentVariables(
       parsed.settings?.nativeChatShellEnvironmentVariables
+    ),
+    nativeChatUnsharedSkills: normalizeUnsharedSkillPaths(
+      parsed.settings?.nativeChatUnsharedSkills
     ),
     // Why: the next settings save stores the seed; until then a reload derives the same one.
     agentNativeChatPermissionModes: normalizeAgentNativeChatPermissionModes(

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   PLUGIN_COMMAND_LIMIT,
   PLUGIN_ID_MAX_LENGTH,
+  PLUGIN_SERVICE_LIMIT,
   parsePluginManifest,
   pluginManifestSchema
 } from './plugin-manifest'
@@ -86,5 +87,111 @@ describe('pluginManifestSchema boundaries', () => {
         })
       ).ok
     ).toBe(false)
+  })
+})
+
+function service(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return { id: 'hub-server', command: 'node', ...overrides }
+}
+
+function withServices(
+  services: unknown[],
+  capabilities: unknown[] = [{ kind: 'service' }]
+): Record<string, unknown> {
+  return manifest({
+    contributes: { panels: [], commands: [], events: [], services },
+    capabilities
+  })
+}
+
+describe('panel location and service contributions', () => {
+  it('leaves panel location unset for the sidebar default and accepts main', () => {
+    const result = parsePluginManifest(
+      manifest({
+        contributes: {
+          panels: [
+            { id: 'a', title: 'A', entry: 'a.html' },
+            { id: 'b', title: 'B', entry: 'b.html', location: 'main' }
+          ]
+        }
+      })
+    )
+
+    expect(result.ok && result.manifest.contributes.panels.map((p) => p.location)).toEqual([
+      undefined,
+      'main'
+    ])
+    expect(
+      parsePluginManifest(
+        manifest({
+          contributes: { panels: [{ id: 'a', title: 'A', entry: 'a.html', location: 'floating' }] }
+        })
+      ).ok
+    ).toBe(false)
+  })
+
+  it('leaves services unset when absent and fills service defaults', () => {
+    const empty = parsePluginManifest(manifest())
+    expect(empty.ok && empty.manifest.contributes.services).toBeUndefined()
+
+    const parsed = parsePluginManifest(withServices([service()]))
+    expect(parsed.ok && parsed.manifest.contributes.services?.[0]).toMatchObject({
+      args: [],
+      env: [],
+      start: 'startup'
+    })
+  })
+
+  it('requires the service capability for a non-empty services list', () => {
+    const result = parsePluginManifest(withServices([service()], []))
+
+    expect(result.ok).toBe(false)
+    expect(!result.ok && result.error).toContain('service capability required')
+  })
+
+  it('enforces service count, id and port bounds', () => {
+    const tooMany = Array.from({ length: PLUGIN_SERVICE_LIMIT + 1 }, (_, i) =>
+      service({ id: `svc-${i}` })
+    )
+    expect(parsePluginManifest(withServices(tooMany)).ok).toBe(false)
+    expect(parsePluginManifest(withServices([service({ id: 'Bad_Id' })])).ok).toBe(false)
+    expect(parsePluginManifest(withServices([service({ port: 1023 })])).ok).toBe(false)
+    expect(parsePluginManifest(withServices([service({ port: 65536 })])).ok).toBe(false)
+    expect(parsePluginManifest(withServices([service({ port: 'auto' })])).ok).toBe(true)
+    expect(parsePluginManifest(withServices([service({ command: 'a\0b' })])).ok).toBe(false)
+  })
+
+  it('rejects duplicate service ids and duplicate numeric ports but allows several auto ports', () => {
+    expect(parsePluginManifest(withServices([service(), service({ command: 'other' })])).ok).toBe(
+      false
+    )
+    expect(
+      parsePluginManifest(
+        withServices([service({ port: 4892 }), service({ id: 'second', port: 4892 })])
+      ).ok
+    ).toBe(false)
+    expect(
+      parsePluginManifest(
+        withServices([service({ port: 'auto' }), service({ id: 'second', port: 'auto' })])
+      ).ok
+    ).toBe(true)
+  })
+
+  it('accepts exact and prefix env patterns and rejects short or malformed ones', () => {
+    const ok = (env: string[]): boolean => parsePluginManifest(withServices([service({ env })])).ok
+    expect(ok(['HOME', 'API_KEY', 'HUB_*', 'AB_C*'])).toBe(true)
+    expect(ok(['AB*'])).toBe(false)
+    expect(ok(['*'])).toBe(false)
+    expect(ok(['lower'])).toBe(false)
+    expect(ok(['A*B'])).toBe(false)
+    expect(ok(Array.from({ length: 65 }, (_, i) => `VAR_${i}`))).toBe(false)
+  })
+
+  it('requires health and events paths to start with a single slash', () => {
+    const ok = (extra: Record<string, unknown>): boolean =>
+      parsePluginManifest(withServices([service(extra)])).ok
+    expect(ok({ health: { path: '/healthz' }, events: { path: '/events' } })).toBe(true)
+    expect(ok({ health: { path: '//evil.test' } })).toBe(false)
+    expect(ok({ events: { path: 'events' } })).toBe(false)
   })
 })

@@ -10,11 +10,13 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import type { DiscoveredSkill, SkillProvider } from '../../../../shared/skills'
 import { sourceKindLabel } from './skill-display-labels'
+import { unsharedSkillHint } from './skill-sharing-copy'
 import {
   SkillRowContextActions,
   SkillRowDropdownActions,
@@ -48,6 +50,7 @@ export function SkillRow({
   disabledLabel,
   disabledReason,
   focusable,
+  sharing,
   onOpenDetail,
   onSelectionChange,
   onDelete,
@@ -67,6 +70,8 @@ export function SkillRow({
    *  list instead of once per row. */
   disabledReason: string | null
   focusable: boolean
+  /** The share switch; absent where the runtime's switches cannot be read or written. */
+  sharing: { shared: boolean; onSharedChange: (shared: boolean) => void } | null
   onOpenDetail: () => void
   onSelectionChange: (selected: boolean, range: boolean) => void
   onDelete: () => void
@@ -75,6 +80,7 @@ export function SkillRow({
   onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => void
 }): React.JSX.Element {
   const reasonId = useId()
+  const shareId = useId()
   // Why: Radix's checkbox callback carries no event, so the modifier has to be
   // captured from the pointer press that produced it.
   const rangeRef = useRef(false)
@@ -212,12 +218,39 @@ export function SkillRow({
               {skill.description ??
                 translate('auto.components.skills.SkillsPage.9963dff6d3', 'No description found.')}
             </p>
+            {sharing && !sharing.shared ? (
+              <p
+                data-skill-share-off-hint=""
+                className="col-start-1 min-w-0 text-xs leading-5 text-muted-foreground"
+              >
+                {unsharedSkillHint(skill.providers)}
+              </p>
+            ) : null}
             {showReason ? (
               <span id={reasonId} className="sr-only">
                 {disabledReason}
               </span>
             ) : null}
           </div>
+          {sharing && skill.installed && !selectionMode ? (
+            <div
+              className="flex shrink-0 items-center gap-2 self-center"
+              onClick={(event) => event.stopPropagation()}
+              onKeyDown={(event) => event.stopPropagation()}
+            >
+              <Switch
+                id={shareId}
+                checked={sharing.shared}
+                onCheckedChange={sharing.onSharedChange}
+              />
+              <label htmlFor={shareId} className="cursor-pointer text-xs text-muted-foreground">
+                {translate(
+                  'auto.components.skills.sharing.switchLabel',
+                  'Share with other engines'
+                )}
+              </label>
+            </div>
+          ) : null}
           <div
             className="shrink-0 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 group-focus-visible:opacity-100 has-[[data-state=open]]:opacity-100"
             onClick={(event) => event.stopPropagation()}

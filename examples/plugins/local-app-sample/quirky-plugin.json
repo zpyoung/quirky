@@ -1,0 +1,41 @@
+{
+  "manifestVersion": 1,
+  "id": "local-app-sample",
+  "publisher": "quirky-samples",
+  "name": "Local App Sample",
+  "version": "1.0.0",
+  "description": "Sample plugin that runs a local node server and shows it in a main-area panel.",
+  "engines": { "quirky": ">=2026.1215.0" },
+  "pluginApi": 1,
+  "main": "main.js",
+  "contributes": {
+    "panels": [
+      {
+        "id": "sample",
+        "title": "Local App Sample",
+        "icon": "plug",
+        "entry": "ui/index.html",
+        "location": "main"
+      }
+    ],
+    "services": [
+      {
+        "id": "sample-server",
+        "command": "node",
+        "args": ["server.mjs"],
+        "port": "auto",
+        "start": "startup",
+        "health": { "path": "/health" },
+        "events": { "path": "/events" },
+        "env": ["LOCAL_APP_SAMPLE_*"]
+      }
+    ],
+    "commands": [{ "id": "localAppSample.ping", "title": "Local App Sample: Ping" }]
+  },
+  "capabilities": [
+    { "kind": "panel:invoke" },
+    { "kind": "service" },
+    { "kind": "browser:open" },
+    { "kind": "shell:openExternal" }
+  ]
+}

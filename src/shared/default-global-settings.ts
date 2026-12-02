@@ -205,6 +205,7 @@ export function buildDefaultSettings(args: {
     pluginSystemEnabled: false,
     disabledPlugins: [],
     pluginConsents: {},
+    pluginConsentSnapshots: {},
     devPluginPaths: [],
     claudeAgentTeamsDefaultDisabledMigrated: true,
     sshRemoteCliControlExistingHostsMigrated: true,

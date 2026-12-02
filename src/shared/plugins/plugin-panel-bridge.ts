@@ -16,11 +16,15 @@ export const PANEL_ACTION_REQUEST_TYPE = 'quirky-panel-action'
 export const PANEL_ACTION_RESULT_TYPE = 'quirky-panel-action-result'
 export const PANEL_PING_TYPE = 'quirky-panel-ping'
 export const PANEL_PONG_TYPE = 'quirky-panel-pong'
+export const PANEL_PUSH_TYPE = 'quirky-panel-push'
+export const PANEL_OPEN_LINK_TYPE = 'quirky-panel-open-link'
 export const PLUGIN_PANEL_FRAME_NAME_PREFIX = 'quirky-plugin-panel:'
 
 /** Per-plugin bridge budgets, enforced host-side. */
 export const PANEL_MESSAGE_MAX_BYTES = 64 * 1024
 export const PANEL_MESSAGE_RATE_LIMIT = { maxMessages: 30, perMs: 10_000 }
+export const PANEL_OWN_PLUGIN_MESSAGE_MAX_BYTES = 1048576
+export const PANEL_OWN_PLUGIN_RATE_LIMIT = { maxMessages: 120, perMs: 10_000 }
 
 /** Size cap for the reserved liveness lane. Deliberately size-only: any
  *  per-window count on this lane can be spent by the panel's own pongs and
@@ -60,6 +64,10 @@ export type PluginPanelActionErrorCode =
   | 'rate_limited'
   | 'unavailable'
   | 'action_failed'
+  | 'service_unavailable'
+  | 'service_timeout'
+  | 'payload_too_large'
+  | 'url_not_allowed'
 
 /** Result message posted back into the panel iframe. */
 export type PluginPanelActionResultMessage = {
@@ -69,13 +77,14 @@ export type PluginPanelActionResultMessage = {
   value?: unknown
   errorCode?: PluginPanelActionErrorCode
   error?: string
+  retryAfterMs?: number
 }
 
 /** Outcome of executing a panel action in main (wire shape of
  *  `plugins:panelAction` / `plugins.panelAction`). */
 export type PluginPanelActionOutcome =
   | { ok: true; value: unknown }
-  | { ok: false; code: PluginPanelActionErrorCode; error: string }
+  | { ok: false; code: PluginPanelActionErrorCode; error: string; retryAfterMs?: number }
 
 export const panelSessionTokenSchema = z.string().min(32).max(128)
 

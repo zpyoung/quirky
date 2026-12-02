@@ -206,7 +206,7 @@ export function MobileNativeChatComposer({
   return (
     <View>
       {menu.rows.length > 0 ? (
-        <MobileNativeChatComposerMenu rows={menu.rows} onPick={menu.pick} />
+        <MobileNativeChatComposerMenu rows={menu.rows} notes={menu.notes} onPick={menu.pick} />
       ) : null}
       <View style={styles.composerInset} testID="native-chat-composer-inset">
         <View style={styles.bar} testID="native-chat-composer">

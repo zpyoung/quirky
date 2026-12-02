@@ -501,13 +501,13 @@ describe('ACP structured session adapter: close and exit', () => {
 
 describe('Grok launch spec', () => {
   it('runs `grok agent stdio`, asking for always-approve only with full access', () => {
-    expect(GROK.args({ fullAccess: false, pluginDir: null })).toEqual(['agent', 'stdio'])
-    expect(GROK.args({ fullAccess: true, pluginDir: null })).toEqual([
+    expect(GROK.args({ fullAccess: false, pluginDirs: [] })).toEqual(['agent', 'stdio'])
+    expect(GROK.args({ fullAccess: true, pluginDirs: [] })).toEqual([
       'agent',
       '--always-approve',
       'stdio'
     ])
-    expect(GROK.args({ fullAccess: true, pluginDir: '/quirky/visuals' })).toEqual([
+    expect(GROK.args({ fullAccess: true, pluginDirs: ['/quirky/visuals'] })).toEqual([
       'agent',
       '--always-approve',
       '--plugin-dir',

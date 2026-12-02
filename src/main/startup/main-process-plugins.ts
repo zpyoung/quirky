@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, shell } from 'electron'
 import { performance } from 'node:perf_hooks'
 import { PluginService } from '../plugins/plugin-service'
 import { PluginMarketplaceService } from '../plugins/plugin-marketplace-service'
@@ -17,11 +17,20 @@ import { projectPluginAgentStatusChangedPayload } from '../plugins/plugin-agent-
 import { setMainPluginLanguagePacks, setMainUiLanguage } from '../i18n/main-i18n'
 import { rebuildAppMenu } from '../menu/register-app-menu'
 import { rebuildSystemTrayMenu } from '../tray/system-tray'
+import { resolveLoginShellEnvironment } from './login-shell-environment'
 import { logStartupMilestone } from './startup-diagnostics'
 import { agentHookServer } from '../agent-hooks/server'
 import { emitPluginWorktreeLifecycle } from './main-process-pty-startup'
 import { mainProcessState as state } from './main-process-state'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+
+function sendToAllWindows(channel: string, payload: unknown): void {
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed()) {
+      window.webContents.send(channel, payload)
+    }
+  }
+}
 
 export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService): Promise<void> {
   const store = state.store
@@ -48,8 +57,26 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
     getPluginConsents: () => normalizePluginConsents(state.store?.getSettings().pluginConsents),
     getDevPluginPaths: () => normalizePluginIdList(state.store?.getSettings().devPluginPaths),
     getKeybindings: () => state.keybindings?.getOverrides() ?? {},
-    hostEntryPath: resolvePluginHostEntryPath(app.getAppPath(), app.isPackaged)
+    hostEntryPath: resolvePluginHostEntryPath(app.getAppPath(), app.isPackaged),
+    linkHooks: {
+      getWindowCount: () => BrowserWindow.getAllWindows().length,
+      openExternalUrl: (url) => shell.openExternal(url),
+      openPath: (p) => shell.openPath(p)
+    },
+    openPanelInRenderer: (pluginKey, panelId) => {
+      const target = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+      if (!target || target.isDestroyed()) {
+        return false
+      }
+      target.webContents.send('plugins:openPanel', { pluginKey, panelId })
+      return true
+    },
+    resolveLoginShellEnv: () => resolveLoginShellEnvironment(),
+    notifyServicesChanged: (pluginKey, services) => {
+      sendToAllWindows('plugins:servicesChanged', { pluginKey, services })
+    }
   })
+  state.pluginService.panelPush.subscribe((push) => sendToAllWindows('plugins:panelPush', push))
   const bundledPluginBootstrap = new PluginBundledBootstrapCoordinator({
     root: resolveBundledPluginRoot({
       isPackaged: app.isPackaged,
@@ -106,11 +133,7 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
         rebuildSystemTrayMenu()
       })
     }
-    for (const window of BrowserWindow.getAllWindows()) {
-      if (!window.isDestroyed()) {
-        window.webContents.send('plugins:changed', event)
-      }
-    }
+    sendToAllWindows('plugins:changed', event)
   })
   requestBundledPluginBootstrap()
   // v0 plugin event seams: agent status (hook pipeline tap) + worktree
