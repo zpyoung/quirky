@@ -23,6 +23,7 @@ import { AgentSessionHistoryIcon } from './agent-session-history-icon'
 import { useSourceControlDirtyItemOverride } from './fork-dirty-branch-indicator/use-source-control-dirty-item-override'
 import { getSessionInfoActivityItem } from './fork-session-info/session-info-activity-item'
 import { useAskActivityItems } from './fork-ask-question-tool/ask-activity-item'
+import { useWorkstreamActivityItems } from '../fork-workstreams/workstream-activity-item'
 import type { ActivityBarItem } from './activity-bar-buttons'
 
 export type RightSidebarActivityItems = {
@@ -75,6 +76,7 @@ export function useRightSidebarActivityItems({
 
   const sourceControlDirtyItemOverride = useSourceControlDirtyItemOverride()
   const askActivityItems = useAskActivityItems()
+  const workstreamActivityItems = useWorkstreamActivityItems()
 
   const activityItems = useMemo<ActivityBarItem[]>(
     () => [
@@ -91,6 +93,7 @@ export function useRightSidebarActivityItems({
         shortcut: ''
       },
       getSessionInfoActivityItem(),
+      ...workstreamActivityItems,
       {
         id: 'workspaces',
         icon: Workflow,
@@ -149,7 +152,8 @@ export function useRightSidebarActivityItems({
       visiblePluginPanels,
       portsShortcut,
       sourceControlDirtyItemOverride,
-      sourceControlShortcut
+      sourceControlShortcut,
+      workstreamActivityItems
     ]
   )
 
