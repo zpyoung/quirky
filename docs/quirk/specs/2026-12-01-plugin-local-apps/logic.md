@@ -1,6 +1,6 @@
 # Plugin API for local web apps
 
-**Status:** Draft
+**Status:** Approved
 
 Quirky plugins can host an interactive local web app: a full-width workspace tab backed by a long-running service that Quirky supervises. The first consumer is Daily Work Hub, which today needs a separate terminal daemon and a browser tab on `http://127.0.0.1:4892/`. This spec covers all five gaps from the request and ships them in three releases.
 
@@ -222,7 +222,7 @@ sequenceDiagram
 16. **SC-16 Plugin disabled while its tab is open**
     - **Given** the hub tab is open and `hub-server` is running
     - **When** the user disables the plugin
-    - **Then** the service stops (SIGTERM to the process group, SIGKILL after 5 s), and panels receive `service-status: stopped`. The tab shows [ASK: should the open tab close, or stay with a "Daily Work Hub is disabled" placeholder and an Enable button?]
+    - **Then** the service stops (SIGTERM to the process group, SIGKILL after 5 s), and panels receive `service-status: stopped`. The tab stays open and shows a "Daily Work Hub is disabled" placeholder with an Enable button, the same keep-it-visible rule as the host-update placeholder. Enabling the plugin again remounts the panel.
 
 17. **SC-17 Panel and worker talk without a service**
     - **Given** a plugin with a worker command `refresh` and no service
@@ -265,7 +265,6 @@ The three releases each work on their own:
 
 ## Open questions
 
-- **SC-16:** what an open tab shows when its plugin is disabled.
 - **Status strip:** the main tab's service status strip has no existing component.
 - **Host-update placeholder:** no existing component.
 - **Consent env row:** env names with pattern matches have no existing consent-row variant.
@@ -316,6 +315,7 @@ The three releases each work on their own:
 
 - The approach is a managed service with a host-proxied `service.fetch` and SSE pushes, and panels can also call their own worker's commands.
 - The UX review was signed off at mock v1 with no pins.
+- SC-16 was left open at sign-off. It takes the recommended default (the tab stays, with a disabled placeholder and an Enable button), which matches the earlier choice to show a placeholder rather than hide. Status: assumed, fast-tracked.
 
 ## Industry Insights
 
@@ -353,6 +353,8 @@ None came up during discussion. These build-only questions go to the tech spec:
 
 ## Status & amendments
 
-**Status:** Draft
+**Status:** Approved
 
 **Amendments:** none yet.
+
+Approved 2026-12-01 in the brainstorm companion.
