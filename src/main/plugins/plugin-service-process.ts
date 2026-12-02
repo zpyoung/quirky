@@ -28,6 +28,8 @@ function reportedGroup(message: unknown): number | null {
   return typeof pgid === 'number' && Number.isSafeInteger(pgid) && pgid > 1 ? pgid : null
 }
 
+const MAX_PENDING_LINE_CHARS = 64 * 1024
+
 function splitLines(emit: (line: string) => void): (chunk: string) => void {
   let pending = ''
   return (chunk) => {
@@ -35,6 +37,10 @@ function splitLines(emit: (line: string) => void): (chunk: string) => void {
     pending = lines.pop() ?? ''
     for (const line of lines) {
       emit(line)
+    }
+    if (pending.length > MAX_PENDING_LINE_CHARS) {
+      emit(`${pending.slice(0, MAX_PENDING_LINE_CHARS)} [truncated]`)
+      pending = ''
     }
   }
 }

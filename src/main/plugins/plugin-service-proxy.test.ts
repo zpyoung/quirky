@@ -192,4 +192,28 @@ describe('startPluginServiceEvents', () => {
     expect(events[0]?.data).toBe('small')
     expect(logs.some((line) => line.includes('over 1 MiB'))).toBe(true)
   })
+
+  it('discards a partial event when the connection drops', async () => {
+    let connections = 0
+    const port = await listen((_request, response) => {
+      connections += 1
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' })
+      if (connections === 1) {
+        response.end('event: torn\ndata: partial\n')
+      } else {
+        response.write('data: whole\n\n')
+      }
+    })
+    const events: PluginServiceSseEvent[] = []
+    const stop = startPluginServiceEvents({
+      endpoint: { port, token: 't' },
+      path: '/events',
+      onEvent: (event) => events.push(event),
+      log: () => undefined,
+      reconnectDelaysMs: [10]
+    })
+    await vi.waitFor(() => expect(events).toHaveLength(1), { timeout: 5_000 })
+    stop()
+    expect(events).toEqual([{ event: 'message', data: 'whole' }])
+  })
 })

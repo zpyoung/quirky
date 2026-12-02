@@ -109,7 +109,7 @@ export function startPluginServiceEvents(options: SseStreamOptions): () => void 
 async function runStream(options: SseStreamOptions, signal: AbortSignal): Promise<void> {
   const delays = options.reconnectDelaysMs ?? SERVICE_EVENT_RECONNECT_DELAYS_MS
   const fetchImpl = options.fetchImpl ?? fetch
-  const parser = new SseEventParser(options.onEvent, options.log)
+  let lastEventId: string | undefined
   let failures = 0
   while (!signal.aborted) {
     try {
@@ -117,7 +117,7 @@ async function runStream(options: SseStreamOptions, signal: AbortSignal): Promis
         headers: {
           ...serviceRequestHeaders(options.endpoint),
           Accept: 'text/event-stream',
-          ...(parser.lastEventId !== undefined ? { 'Last-Event-ID': parser.lastEventId } : {})
+          ...(lastEventId !== undefined ? { 'Last-Event-ID': lastEventId } : {})
         },
         redirect: 'manual',
         signal
@@ -127,7 +127,13 @@ async function runStream(options: SseStreamOptions, signal: AbortSignal): Promis
         throw new Error(`events endpoint answered ${response.status}`)
       }
       failures = 0
-      await readStream(response.body, parser)
+      const parser = new SseEventParser(options.onEvent, options.log)
+      parser.lastEventId = lastEventId
+      try {
+        await readStream(response.body, parser)
+      } finally {
+        lastEventId = parser.lastEventId
+      }
     } catch (error) {
       if (signal.aborted) {
         return

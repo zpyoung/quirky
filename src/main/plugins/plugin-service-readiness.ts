@@ -71,13 +71,18 @@ export async function waitForServiceReady(input: {
   }
   const deadline = Date.now() + (input.capMs ?? SERVICE_READY_CAP_MS)
   while (!signal.aborted) {
+    const remaining = deadline - Date.now()
+    if (remaining <= 0) {
+      return 'timeout'
+    }
+    const probeTimeoutMs = Math.min(SERVICE_HEALTH_TIMEOUT_MS, remaining)
     const ok = healthPath
-      ? await probeServiceHealth(endpoint, healthPath, SERVICE_HEALTH_TIMEOUT_MS, input.fetchImpl)
-      : await probeTcp(endpoint.port, SERVICE_HEALTH_TIMEOUT_MS)
+      ? await probeServiceHealth(endpoint, healthPath, probeTimeoutMs, input.fetchImpl)
+      : await probeTcp(endpoint.port, probeTimeoutMs)
     if (signal.aborted) {
       break
     }
-    if (ok) {
+    if (ok && Date.now() <= deadline) {
       return 'ready'
     }
     if (Date.now() >= deadline) {

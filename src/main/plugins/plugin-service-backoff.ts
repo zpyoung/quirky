@@ -22,6 +22,11 @@ export class PluginServiceBackoff {
     this.healthySince ??= now
   }
 
+  /** Forgets the healthy timestamp; called whenever a new process is spawned. */
+  clearHealthy(): void {
+    this.healthySince = null
+  }
+
   /** Clears the failure count when the service has been healthy long enough; returns whether it did. */
   resetIfHealthy(now: number): boolean {
     if (
