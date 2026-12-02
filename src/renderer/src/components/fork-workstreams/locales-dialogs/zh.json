@@ -19,6 +19,7 @@
           "agentHint": "Worker 可以使用你已启用的任何智能体。",
           "createFailed": "无法创建工作流，请重试。",
           "orchestratorNotStarted": "编排器未能启动，因此 {{id}} 保持原状。",
+          "issueStatusNotUpdated": "工作流已创建，但无法更新 {{id}}。请自行更新该问题。",
           "cancel": "取消",
           "creating": "正在创建…",
           "create": "创建工作流"

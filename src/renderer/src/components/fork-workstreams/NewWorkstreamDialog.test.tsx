@@ -423,6 +423,24 @@ describe('NewWorkstreamDialog', () => {
     expect(mocks.closeModal).toHaveBeenCalled()
   })
 
+  it('tells the user the issue was not updated when reading it fails, and still applies the workstream', async () => {
+    createReturnsOrchestrator('session-1')
+    mocks.issuesGet.mockRejectedValue(new Error('offline'))
+    mocks.state = { ...mocks.state, modalData: { quirkyIssue: QUIRKY_ISSUE } }
+    await renderDialog()
+    await act(async () => {
+      fireEvent.click(buttonByText('Create workstream'))
+    })
+
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      'The workstream was created, but QRK-12 couldn’t be updated. Update the issue yourself.'
+    )
+    expect(mocks.issuesStartWork).not.toHaveBeenCalled()
+    expect(mocks.issuesUpdate).not.toHaveBeenCalled()
+    expect(mocks.applyWorkstream).toHaveBeenCalled()
+    expect(mocks.closeModal).toHaveBeenCalled()
+  })
+
   it('records the issue while the orchestrator is still starting', async () => {
     createReturnsOrchestrator('session-1', 'starting')
     mocks.state = { ...mocks.state, modalData: { quirkyIssue: QUIRKY_ISSUE } }

@@ -109,11 +109,10 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
   }
 
   function sweepOrchestratorTabs(): void {
-    const state = get()
-    for (const workstream of Object.values(state.workstreamsById)) {
+    for (const workstream of Object.values(get().workstreamsById)) {
       const prior = priorOrchestratorSessionIds.get(workstream.id)
       if (prior && prior.size > 0) {
-        sweepSupersededOrchestratorTabs(state, workstream, prior)
+        sweepSupersededOrchestratorTabs(get, workstream, prior)
       }
     }
   }
