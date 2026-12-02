@@ -197,6 +197,26 @@ describe('workstream RPC calls', () => {
     })
   })
 
+  it('refuses an attach from the workstream orchestrator, and attaches for the user', async () => {
+    const created = await createWorkstream({ runtime })
+    const session = created.orchestrator.agentSessionId ?? ''
+    const params = { id: created.id, hostId: 'local', workspaceKey: 'folder:docs' }
+
+    await expect(
+      call('workstream.attachMember', params, {
+        runtime,
+        orchestrationCaller: orchestratorCaller(session)
+      })
+    ).rejects.toMatchObject({ code: 'unauthorized', reason: 'orchestrator_cannot_attach' })
+    expect(service.get(created.id).workstream.members).toEqual([])
+
+    await call('workstream.attachMember', params, { runtime })
+
+    expect(service.get(created.id).workstream.members).toMatchObject([
+      { workspaceKey: 'folder:docs', ownership: 'attached', addedBy: 'user' }
+    ])
+  })
+
   it('never takes the actor from params', () => {
     expect(
       findMethod('workstream.todoAdd').params.safeParse({

@@ -2,6 +2,7 @@ import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
 import { buildOrchestratorPreamble } from '../../shared/fork-workstreams/orchestrator-preamble'
 import type { OrchestratorPatch } from './workstream-service'
+import type { TerminalWorkerWait } from './workstream-service-ports'
 import type {
   Todo,
   Workstream,
@@ -90,6 +91,8 @@ export type WorkstreamSupervisorDeps = {
   ): Promise<{ hostId: string; workspaceKey: WorkspaceKey } | null>
   /** True when a member worker's exit was already reported to the Run, so no signal is owed. */
   workerExitReported(args: { runId: string; sessionId: string; exitedAt: number }): boolean
+  /** Terminal workers of a Run and whether each waits on a person; absent when none can be observed. */
+  terminalWorkersWaiting?(runId: string): Promise<TerminalWorkerWait[]>
   isShuttingDown(): boolean
   now(): number
   setTimer(run: () => void, delayMs: number): { cancel(): void }
@@ -98,6 +101,7 @@ export type WorkstreamSupervisorDeps = {
 export const MAX_ORCHESTRATOR_RESTARTS = 3
 export const ORCHESTRATOR_RESTART_WINDOW_MS = 10 * 60_000
 export const WORKER_EXIT_GRACE_MS = 5_000
+export const TERMINAL_WAIT_POLL_MS = 15_000
 /** Lets a deliberate close finish archiving before its exit reads as a death. */
 export const ORCHESTRATOR_DEATH_SETTLE_MS = 2_000
 
@@ -125,6 +129,8 @@ export class WorkstreamSupervisor {
   private readonly seenActivity = new Map<string, string>()
   private readonly pendingExitTimers = new Set<{ cancel(): void }>()
   private stopChanges: (() => void) | null = null
+  private waitingTerminals = new Set<string>()
+  private waitPoll: { cancel(): void } | null = null
 
   constructor(private readonly deps: WorkstreamSupervisorDeps) {}
 
@@ -134,11 +140,14 @@ export class WorkstreamSupervisor {
     for (const record of await this.activeRecords()) {
       this.seenActivity.set(record.id, this.lastActivityKey(record))
     }
+    this.scheduleTerminalWaitPoll()
   }
 
   stop(): void {
     this.stopChanges?.()
     this.stopChanges = null
+    this.waitPoll?.cancel()
+    this.waitPoll = null
     for (const timer of this.pendingExitTimers) {
       timer.cancel()
     }
@@ -185,6 +194,69 @@ export class WorkstreamSupervisor {
         summary: `Worker ${sessionId} in ${found.workspaceKey} needs input`
       })
     }
+  }
+
+  /**
+   * A terminal worker has no turn events, so its prompt waits are polled: the orchestrator is woken
+   * once when a member worker starts waiting, and again only after it stops and waits anew.
+   */
+  async pollTerminalWaits(): Promise<void> {
+    const observe = this.deps.terminalWorkersWaiting
+    if (!observe) {
+      return
+    }
+    const stillWaiting = new Set<string>()
+    for (const record of await this.activeRecords()) {
+      const prefix = `${record.id}|`
+      let workers: TerminalWorkerWait[]
+      try {
+        workers = await observe(record.runId)
+      } catch (error) {
+        console.warn('[workstreams] could not observe terminal workers', record.id, error)
+        for (const key of this.waitingTerminals) {
+          if (key.startsWith(prefix)) {
+            stillWaiting.add(key)
+          }
+        }
+        continue
+      }
+      for (const worker of workers) {
+        const workspaceKey = worker.workspaceKey
+        if (
+          !worker.waiting ||
+          !workspaceKey ||
+          !record.members.some((member) => member.workspaceKey === workspaceKey)
+        ) {
+          continue
+        }
+        const key = `${prefix}${worker.dispatchId}`
+        stillWaiting.add(key)
+        if (!this.waitingTerminals.has(key)) {
+          this.signal(record.id, {
+            kind: 'worker-needs-input',
+            subject: worker.dispatchId,
+            summary: `Worker ${worker.dispatchId} in ${workspaceKey} needs input`
+          })
+        }
+      }
+    }
+    this.waitingTerminals = stillWaiting
+  }
+
+  private scheduleTerminalWaitPoll(): void {
+    if (!this.deps.terminalWorkersWaiting || this.waitPoll) {
+      return
+    }
+    this.waitPoll = this.deps.setTimer(() => {
+      this.waitPoll = null
+      void this.pollTerminalWaits()
+        .catch((error: unknown) => console.warn('[workstreams] terminal wait poll failed', error))
+        .finally(() => {
+          if (this.stopChanges) {
+            this.scheduleTerminalWaitPoll()
+          }
+        })
+    }, TERMINAL_WAIT_POLL_MS)
   }
 
   /** A worker's turn moved on, so a question it was waiting on has been answered where it sits. */

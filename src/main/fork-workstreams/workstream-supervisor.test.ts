@@ -17,9 +17,11 @@ import {
 } from '../notifications/notification-delivery-service'
 import { setWorkspaceQuietPredicate } from '../runtime/workspace-notification-mute'
 import { createMilestoneNotifier } from './workstream-milestone'
+import type { TerminalWorkerWait } from './workstream-service-ports'
 import {
   MAX_ORCHESTRATOR_RESTARTS,
   ORCHESTRATOR_DEATH_SETTLE_MS,
+  TERMINAL_WAIT_POLL_MS,
   WORKER_EXIT_GRACE_MS,
   WorkstreamMemberIndex,
   WorkstreamSupervisor,
@@ -109,7 +111,8 @@ function build() {
     shuttingDown: false,
     exitReported: false,
     workspaceOf: new Map<string, { hostId: string; workspaceKey: WorkspaceKey }>(),
-    escalationEdges: new Array<string>()
+    escalationEdges: new Array<string>(),
+    terminalWaits: new Array<TerminalWorkerWait>()
   }
   let minted = 0
 
@@ -169,6 +172,7 @@ function build() {
     },
     sessionWorkspace: (sessionId) => Promise.resolve(state.workspaceOf.get(sessionId) ?? null),
     workerExitReported: () => state.exitReported,
+    terminalWorkersWaiting: () => Promise.resolve(state.terminalWaits),
     isShuttingDown: () => state.shuttingDown,
     now: () => clock,
     setTimer: (run, delayMs) => {
@@ -260,6 +264,62 @@ describe('WorkstreamSupervisor signals', () => {
     await harness.supervisor.onWorkerNeedsInput('orch_0')
 
     expect(harness.messages).toEqual([])
+  })
+
+  it('wakes once when a member terminal worker starts waiting, and again only after it stops and waits anew', async () => {
+    const waiting = (isWaiting: boolean): TerminalWorkerWait[] => [
+      { dispatchId: 'disp1', workspaceKey: UI_WORKSPACE, waiting: isWaiting }
+    ]
+    harness.state.terminalWaits = waiting(true)
+
+    await harness.supervisor.pollTerminalWaits()
+    harness.messages[0].read = true
+    await harness.supervisor.pollTerminalWaits()
+
+    expect(harness.messages).toHaveLength(1)
+    expect(harness.messages[0]).toMatchObject({
+      runId: 'run1',
+      signal: {
+        kind: 'worker-needs-input',
+        subject: 'disp1',
+        summary: `Worker disp1 in ${UI_WORKSPACE} needs input`
+      }
+    })
+
+    harness.state.terminalWaits = waiting(false)
+    await harness.supervisor.pollTerminalWaits()
+    harness.state.terminalWaits = waiting(true)
+    await harness.supervisor.pollTerminalWaits()
+
+    expect(harness.messages).toHaveLength(2)
+  })
+
+  it('does not wake for a terminal worker that sits outside the members', async () => {
+    harness.state.terminalWaits = [
+      { dispatchId: 'disp2', workspaceKey: 'worktree:other', waiting: true },
+      { dispatchId: 'disp3', workspaceKey: null, waiting: true }
+    ]
+
+    await harness.supervisor.pollTerminalWaits()
+
+    expect(harness.messages).toEqual([])
+  })
+
+  it('polls terminal workers on a timer once started, and stops when stopped', async () => {
+    harness.state.terminalWaits = [
+      { dispatchId: 'disp1', workspaceKey: UI_WORKSPACE, waiting: true }
+    ]
+
+    await harness.supervisor.start()
+
+    expect(harness.timers.map((timer) => timer.delayMs)).toEqual([TERMINAL_WAIT_POLL_MS])
+    await harness.fireTimers()
+    expect(harness.messages).toHaveLength(1)
+    expect(harness.timers.map((timer) => timer.delayMs)).toEqual([TERMINAL_WAIT_POLL_MS])
+
+    harness.supervisor.stop()
+
+    expect(harness.timers.every((timer) => timer.cancelled)).toBe(true)
   })
 
   it('wakes on a user todo edit with a line that says what changed', () => {

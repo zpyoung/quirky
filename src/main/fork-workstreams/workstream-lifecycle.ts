@@ -217,6 +217,7 @@ export class WorkstreamLifecycle {
           { workspaceKeys: attached.map((member) => member.workspaceKey) }
         )
       }
+      const stoppedWorkers = await this.stopLiveWorkers(record)
       for (const member of toRemove) {
         await this.removeOne(record, member)
       }
@@ -237,9 +238,26 @@ export class WorkstreamLifecycle {
         }
         draft.orchestrator.state = 'stopped'
         draft.archivedAt = this.book.now().toISOString()
-        this.book.pushActivity(draft, 'closed', 'Workstream closed', null)
+        this.book.pushActivity(
+          draft,
+          'closed',
+          stoppedWorkers > 0
+            ? `Workstream closed; stopped ${stoppedWorkers} live ${stoppedWorkers === 1 ? 'worker' : 'workers'}`
+            : 'Workstream closed',
+          null
+        )
       })
     })
+  }
+
+  /** A failed stop never blocks the close: the worktrees are removed with force either way. */
+  private async stopLiveWorkers(record: Workstream): Promise<number> {
+    try {
+      return (await this.ports.releaseWorkers?.(record.runId)) ?? 0
+    } catch (error) {
+      console.warn('[workstreams] live workers did not stop cleanly', record.id, error)
+      return 0
+    }
   }
 
   private async removeOne(record: Workstream, member: Member): Promise<void> {
@@ -267,10 +285,19 @@ export class WorkstreamLifecycle {
       }
       const kept: Member[] = []
       const dropped: Member[] = []
+      const unverified: Member[] = []
       for (const member of record.members) {
-        const available =
-          !this.book.findOtherHolder(member, id) && (await this.ports.memberExists(member))
-        ;(available ? kept : dropped).push(member)
+        const existence = this.book.findOtherHolder(member, id)
+          ? false
+          : await this.ports.memberExists(member)
+        if (existence === false) {
+          dropped.push(member)
+          continue
+        }
+        kept.push(member)
+        if (existence === 'unverified') {
+          unverified.push(member)
+        }
       }
       const sessionId = this.ports.mintOrchestratorSessionId(record.orchestrator.agent)
       const runId = this.ports.createRun({
@@ -290,6 +317,14 @@ export class WorkstreamLifecycle {
             draft,
             'member-detached',
             `${member.workspaceKey} is gone and was dropped`,
+            member.workspaceKey
+          )
+        }
+        for (const member of unverified) {
+          this.book.pushActivity(
+            draft,
+            'milestone',
+            `${member.workspaceKey} could not be verified because its host is unreachable, so it was kept`,
             member.workspaceKey
           )
         }
