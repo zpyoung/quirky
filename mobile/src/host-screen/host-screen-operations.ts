@@ -104,6 +104,20 @@ export const worktreePinWrite = bindDeferredRpcOperation(
   })
 )
 
+/**
+ * Archiving or unarchiving a row. A host that sleeps on archive does so itself; an older host
+ * only stores the flag, which still hides the row everywhere.
+ */
+export const worktreeArchiveWrite = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'worktree.set-archived-or-skip',
+    method: 'worktree.set',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('archive-written', hostScreenUnreadReplySchema)
+  })
+)
+
 /** Sleeping a row. Fire and forget: the row shows slept at once, and nothing reads the reply. */
 export const worktreeSleep = bindDeferredRpcOperation(
   defineRpcOperation({

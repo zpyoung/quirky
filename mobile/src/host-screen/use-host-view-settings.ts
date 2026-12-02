@@ -5,6 +5,8 @@ import { getMobileWorkspaceLineageGroupKey } from '../worktree/mobile-workspace-
 import {
   applyDesktopViewSettings,
   buildWorkspaceViewSettingsUpdate,
+  switchMobileView,
+  type HostViewReads,
   type MobileViewPatch,
   type MobileViewState,
   type WorkspaceViewSettings
@@ -32,7 +34,13 @@ import {
   useSwitchedHostPendingViewChanges,
   type PendingViewStatus
 } from './use-host-pending-view-changes'
+import { ALL_WORKSPACE_VIEW_ID } from '../../../src/shared/workspace-view/workspace-view-ui'
 import type { FilterState } from '../worktree/workspace-list-types'
+
+function omitViewShape(patch: MobileViewPatch): MobileViewPatch {
+  const { groupBy: _groupBy, sortBy: _sortBy, filters: _filters, ...rest } = patch
+  return rest
+}
 
 const REFUSED_NOTE = 'The desktop did not take that change.'
 const NOTHING_PENDING: PendingViewStatus = { pending: [], stale: false }
@@ -84,7 +92,7 @@ export function useHostViewSettings(args: {
         const uiRead = uiReply ? hostViewSettingsRead.interpret(uiReply) : null
         const read = uiRead?.accepted ? uiRead.value : undefined
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Preserve the established response shape at this boundary.
-        const ui = read as WorkspaceViewSettings | undefined
+        const ui = read as HostViewReads | undefined
         // What the desktop had not answered when the read went out still shows as asked.
         const waiting =
           pendingChanges && ui
@@ -136,13 +144,20 @@ export function useHostViewSettings(args: {
       // Send only the touched fields: the host merges partial updates, so a stale
       // mirror can no longer revert sibling settings another client just changed
       // (STA-5781; supersedes the #8873 whole-payload special case).
-      const payload: WorkspaceViewSettings = buildWorkspaceViewSettingsUpdate(patch, next, options)
+      // A view the phone switched to is its own: edits over it never reach the desktop's All.
+      const hostPatch: MobileViewPatch =
+        previous.activeViewId === ALL_WORKSPACE_VIEW_ID ? patch : omitViewShape(patch)
+      const payload: WorkspaceViewSettings = buildWorkspaceViewSettingsUpdate(
+        hostPatch,
+        next,
+        options
+      )
       if (Object.keys(payload).length === 0) {
         return
       }
       if (pendingChanges) {
         void pendingChanges
-          .sendView(patch, payload)
+          .sendView(hostPatch, payload)
           .then((outcome) => outcome === 'refused' && refused())
         return
       }
@@ -151,6 +166,13 @@ export function useHostViewSettings(args: {
       })
     },
     [client, applyViewState, pendingChanges, refused]
+  )
+
+  const switchView = useCallback(
+    (viewId: string) => {
+      applyViewState(switchMobileView(viewRef.current, viewId))
+    },
+    [applyViewState]
   )
 
   const handleSortChange = useCallback(
@@ -283,6 +305,7 @@ export function useHostViewSettings(args: {
     toggleCardProperty,
     handleGroupChange,
     handleSortChange,
+    switchView,
     syncViewSettingsFromDesktop,
     toggleCollapsed,
     setFilter,

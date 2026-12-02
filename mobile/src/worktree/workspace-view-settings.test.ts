@@ -1,11 +1,13 @@
 import { NO_WORKSPACE_ROW_FILTERS } from '../../../src/shared/workspace-view/workspace-row-filters'
 import { describe, expect, it } from 'vitest'
+import type { SavedWorkspaceView } from '../../../src/shared/workspace-view/workspace-view-ui'
 import { DEFAULT_WORKSPACE_STATUSES } from '../../../src/shared/workspace-statuses'
 import {
   applyDesktopViewSettings,
   buildWorkspaceViewSettingsUpdate,
   INITIAL_MOBILE_VIEW,
   rowFiltersForView,
+  switchMobileView,
   type MobileViewState,
   type WorkspaceViewSettings
 } from './workspace-view-settings'
@@ -215,5 +217,70 @@ describe('card view settings', () => {
       compactWorktreeCards: true,
       newCardStyle: true
     })
+  })
+})
+
+describe('the phone view choice', () => {
+  const release: SavedWorkspaceView = {
+    id: 'v1',
+    name: 'Release 2.4',
+    starred: false,
+    filters: { ...NO_WORKSPACE_ROW_FILTERS, tags: ['release'] },
+    groupBy: 'tag',
+    sortBy: 'name',
+    createdAt: 1
+  }
+  const withViews = applyDesktopViewSettings(base, { savedWorkspaceViews: [release] })
+
+  it('reads saved views from the desktop, and keeps the last ones when a reply carries none', () => {
+    expect(withViews.savedViews).toEqual([release])
+    expect(applyDesktopViewSettings(withViews, {}).savedViews).toEqual([release])
+  })
+
+  it('applies a saved view locally and restores the desktop shape on All', () => {
+    const onView = switchMobileView(withViews, 'v1')
+    expect(onView).toMatchObject({ activeViewId: 'v1', groupBy: 'tag', sortBy: 'name' })
+    expect(onView.filters.tags).toEqual(['release'])
+    const back = switchMobileView(onView, 'all')
+    expect(back).toMatchObject({
+      activeViewId: 'all',
+      groupBy: withViews.groupBy,
+      allViewShape: null
+    })
+  })
+
+  it('shows Needs you with no filters over the grouping and sort of All', () => {
+    const filtered = {
+      ...withViews,
+      filters: { ...withViews.filters, hideSleepingWorkspaces: true }
+    }
+    const onNeedsYou = switchMobileView(filtered, 'needs-you')
+    expect(onNeedsYou.filters).toEqual(NO_WORKSPACE_ROW_FILTERS)
+    expect(onNeedsYou.groupBy).toBe(filtered.groupBy)
+  })
+
+  it('lets the desktop change its own values behind a view without replacing the view', () => {
+    const onView = switchMobileView(withViews, 'v1')
+    const synced = applyDesktopViewSettings(onView, { groupBy: 'none' })
+    expect(synced.groupBy).toBe('tag')
+    expect(switchMobileView(synced, 'all').groupBy).toBe('none')
+  })
+
+  it('falls back to All when the desktop removes the active view or hides Needs you', () => {
+    const onView = switchMobileView(withViews, 'v1')
+    expect(applyDesktopViewSettings(onView, { savedWorkspaceViews: [] }).activeViewId).toBe('all')
+    const onNeedsYou = switchMobileView(withViews, 'needs-you')
+    expect(
+      applyDesktopViewSettings(onNeedsYou, { hiddenBuiltinViews: ['needs-you'] }).activeViewId
+    ).toBe('all')
+  })
+
+  it('accepts a tag grouping from the desktop', () => {
+    expect(applyDesktopViewSettings(base, { groupBy: 'tag' }).groupBy).toBe('tag')
+  })
+
+  it('never writes views or the tag filter to the desktop', () => {
+    const next = { ...withViews, filters: { ...withViews.filters, tags: ['release'] } }
+    expect(buildWorkspaceViewSettingsUpdate({ filters: { tags: ['release'] } }, next)).toEqual({})
   })
 })

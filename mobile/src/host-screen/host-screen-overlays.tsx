@@ -1,6 +1,6 @@
 import { openExternalLink } from '../platform/external-link'
 import { Pressable, Text, View } from 'react-native'
-import { Moon, Pin, PinOff } from 'lucide-react-native'
+import { Archive, ArchiveRestore, Moon, Pin, PinOff } from 'lucide-react-native'
 import { buildWorktreeNavigationActions } from '../agent-history/worktree-navigation-actions'
 import { ActionSheetContent } from '../components/ActionSheetModal'
 import { BottomDrawer } from '../components/BottomDrawer'
@@ -102,6 +102,14 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
                       icon: isWorktreePinned(actionTarget, state.pinnedIds) ? PinOff : Pin,
                       onPress: () => {
                         actions.togglePin(actionTarget)
+                        state.setActionTarget(null)
+                      }
+                    },
+                    {
+                      label: actionTarget.isArchived === true ? 'Unarchive' : 'Archive',
+                      icon: actionTarget.isArchived === true ? ArchiveRestore : Archive,
+                      onPress: () => {
+                        actions.toggleArchive(actionTarget)
                         state.setActionTarget(null)
                       }
                     },

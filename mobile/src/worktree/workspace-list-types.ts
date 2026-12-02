@@ -7,6 +7,7 @@ import type {
 } from '../../../src/shared/runtime-types'
 import type { ProjectSectionRepo } from '../../../src/shared/project-section-grouping'
 import type { WorkspaceRowFilters } from '../../../src/shared/workspace-view/workspace-row-filters'
+import type { NeedsYouReason } from '../../../src/shared/workspace-view/needs-you'
 import type { LoopWorktreeSummary } from '../../../src/shared/fork-loops/loop-types'
 
 export type Worktree = {
@@ -64,6 +65,13 @@ export type Worktree = {
   liveTerminalCount: number
   hasAttachedPty: boolean
   unread: boolean
+  /** Why `unread` is set; absent from hosts that do not record it, which is not "none". */
+  unreadSource?: RuntimeWorktreePsSummary['unreadSource']
+  /** Host-catalog tag names. Absent from hosts without tags, which must never read as empty. */
+  tags?: string[]
+  portBlock?: RuntimeWorktreePsSummary['portBlock']
+  /** Set only on rows the Needs you view lists, for the reason badges. */
+  needsYouReasons?: NeedsYouReason[]
   lastOutputAt?: number
   isPinned: boolean
   isActive?: boolean
