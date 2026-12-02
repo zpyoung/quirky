@@ -3,6 +3,7 @@ import { ipcMain, shell, dialog } from 'electron'
 import { constants, copyFile, readFile, stat } from 'node:fs/promises'
 import { basename, extname, isAbsolute, normalize, posix, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isHttpUrl } from '../plugins/plugin-external-url-policy'
 import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
@@ -158,7 +159,7 @@ export function registerShellHandlers(
       return
     }
 
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    if (!isHttpUrl(parsed.toString())) {
       return
     }
 
