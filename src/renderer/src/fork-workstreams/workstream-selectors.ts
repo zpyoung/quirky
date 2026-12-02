@@ -324,12 +324,15 @@ export function selectWorkstreamMemberSessions(
 
 const EMPTY_ROLLUP: WorkstreamRollup = { needsYou: 0, working: 0, done: 0 }
 
-/** Counts of member sessions needing you, working and done; an open ask always counts as needing you. */
+/** Counts of member worker sessions (never the orchestrator) needing you, working and done; an open ask always counts as needing you. */
 export function selectWorkstreamRollup(
   state: WorkstreamSessionState,
   workstreamId: string
 ): WorkstreamRollup {
-  const sessions = selectWorkstreamMemberSessions(state, workstreamId)
+  const orchestratorSessionId = workstreamsByIdOf(state)[workstreamId]?.orchestrator.agentSessionId
+  const sessions = selectWorkstreamMemberSessions(state, workstreamId).filter(
+    (session) => session.sessionId !== orchestratorSessionId
+  )
   if (sessions.length === 0) {
     lastRollupById.delete(workstreamId)
     return EMPTY_ROLLUP

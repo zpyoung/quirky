@@ -152,6 +152,52 @@ describe('workstreams slice', () => {
     expect(store.getState().workstreamsById).toEqual({})
   })
 
+  it('closes the home chat tab of the orchestrator session a restart replaced', async () => {
+    const withSession = (agentSessionId: string): Workstream => {
+      const base = makeWorkstream('ws_a')
+      return { ...base, orchestrator: { ...base.orchestrator, agentSessionId } }
+    }
+    const fake = makeBridge([withSession('old')])
+    installBridge(fake.bridge)
+    const store = createTestStore()
+    await store.getState().hydrateWorkstreams()
+    const closeUnifiedTab = vi.fn(() => null)
+    const home = 'folder:ws_a-home'
+    store.setState({
+      closeUnifiedTab,
+      activeWorktreeId: home,
+      unifiedTabsByWorktree: {
+        [home]: [
+          {
+            id: 'agent-session:old',
+            entityId: 'old',
+            groupId: 'group-1',
+            worktreeId: home,
+            contentType: 'agent-session',
+            agentSessionAgent: 'claude',
+            label: 'ws_a',
+            customLabel: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1
+          }
+        ]
+      },
+      groupsByWorktree: {
+        [home]: [
+          { id: 'group-1', worktreeId: home, activeTabId: null, tabOrder: ['agent-session:old'] }
+        ]
+      }
+    })
+
+    fake.byId.set('ws_a', withSession('new'))
+    await store.getState().applyWorkstream('ws_a')
+
+    expect(closeUnifiedTab).toHaveBeenCalledWith('agent-session:old', {
+      preserveWorktreeSelection: true
+    })
+  })
+
   it('refetches only the pushed id when the bridge reports a change', async () => {
     const fake = makeBridge([makeWorkstream('ws_a'), makeWorkstream('ws_b')])
     installBridge(fake.bridge)

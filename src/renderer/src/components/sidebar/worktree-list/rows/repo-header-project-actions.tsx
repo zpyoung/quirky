@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
+import { useSelectableProjectGroups } from '@/fork-workstreams/use-selectable-project-groups'
 import { getRepositoryIconSectionId } from '@/components/settings/repository-settings-targets'
 import type { ProjectGroup } from '../../../../../../shared/project-group-types'
 import type { Repo } from '../../../../../../shared/repo-types'
@@ -73,7 +74,7 @@ export type RepoHeaderProjectActions = {
 export function RepoHeaderProjectActionsMenu({
   repo,
   label,
-  projectGroups,
+  projectGroups: allProjectGroups,
   actions
 }: {
   repo: Repo
@@ -81,6 +82,7 @@ export function RepoHeaderProjectActionsMenu({
   projectGroups: readonly ProjectGroup[]
   actions: RepoHeaderProjectActions
 }): React.JSX.Element {
+  const projectGroups = useSelectableProjectGroups(allProjectGroups)
   return (
     <DropdownMenu modal={false}>
       <Tooltip>

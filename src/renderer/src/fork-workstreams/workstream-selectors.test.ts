@@ -279,6 +279,21 @@ describe('workstream selectors', () => {
           PANE_B
         ])
       })
+
+      it('leaves the orchestrator out of the rollup', () => {
+        const state = makeState([withOrchestrator(PANE_A)])
+
+        expect(selectWorkstreamRollup(state, 'ws_a')).toEqual({ needsYou: 0, working: 0, done: 1 })
+      })
+
+      it('rolls up to zero when only the orchestrator has a session', () => {
+        const solo = withOrchestrator(PANE_A)
+        solo.members = []
+        const state = makeState([solo])
+
+        expect(selectWorkstreamMemberSessions(state, 'ws_a')).toHaveLength(1)
+        expect(selectWorkstreamRollup(state, 'ws_a')).toEqual({ needsYou: 0, working: 0, done: 0 })
+      })
     })
   })
 

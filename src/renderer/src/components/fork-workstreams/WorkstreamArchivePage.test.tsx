@@ -51,18 +51,23 @@ function summary(id: string, name: string): WorkstreamSummary {
 
 const mountedRoots: Root[] = []
 
-async function renderPage(): Promise<void> {
+function archivePage(): React.JSX.Element {
+  return (
+    <TooltipProvider>
+      <WorkstreamArchivePage />
+    </TooltipProvider>
+  )
+}
+
+async function renderPage(): Promise<Root> {
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
   mountedRoots.push(root)
   await act(async () => {
-    root.render(
-      <TooltipProvider>
-        <WorkstreamArchivePage />
-      </TooltipProvider>
-    )
+    root.render(archivePage())
   })
+  return root
 }
 
 function buttonByText(text: string): HTMLButtonElement {
@@ -169,5 +174,36 @@ describe('WorkstreamArchivePage', () => {
 
     await waitFor(() => expect(document.body.textContent).toContain('No closed workstreams'))
     expect(document.body.querySelector('input')).toBeNull()
+  })
+
+  it('refetches the archive when a workstream closes while the page is open', async () => {
+    mocks.bridge.list.mockResolvedValue({ workstreams: [] })
+    mocks.state = { ...mocks.state, workstreamsById: { 'ws-1': {} } }
+    const root = await renderPage()
+    await waitFor(() => expect(document.body.textContent).toContain('No closed workstreams'))
+
+    mocks.bridge.list.mockResolvedValue({
+      workstreams: [summary('ws-1', 'ACME-377 refund webhooks')]
+    })
+    mocks.state = { ...mocks.state, workstreamsById: {} }
+    await act(async () => {
+      root.render(archivePage())
+    })
+
+    await waitFor(() => expect(document.body.textContent).toContain('ACME-377 refund webhooks'))
+    expect(mocks.bridge.list).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not refetch when only a workstream record changes', async () => {
+    mocks.state = { ...mocks.state, workstreamsById: { 'ws-1': { name: 'a' } } }
+    const root = await renderPage()
+    await waitFor(() => expect(document.body.textContent).toContain('ACME-377 refund webhooks'))
+
+    mocks.state = { ...mocks.state, workstreamsById: { 'ws-1': { name: 'b' } } }
+    await act(async () => {
+      root.render(archivePage())
+    })
+
+    expect(mocks.bridge.list).toHaveBeenCalledTimes(1)
   })
 })

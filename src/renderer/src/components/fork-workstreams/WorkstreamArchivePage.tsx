@@ -74,6 +74,12 @@ export default function WorkstreamArchivePage(): React.JSX.Element {
   const applyWorkstream = useAppStore((s) => s.applyWorkstream)
   const setActiveView = useAppStore((s) => s.setActiveView)
   const repos = useAppStore((s) => s.repos)
+  // closing or reopening a workstream adds or removes an id, so the listing refetches only then
+  const activeWorkstreamIds = useAppStore((s) =>
+    Object.keys(s.workstreamsById ?? {})
+      .sort()
+      .join()
+  )
   const [query, setQuery] = useState('')
   const [listing, setListing] = useState<{ query: string; items: WorkstreamSummary[] } | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
@@ -113,7 +119,7 @@ export default function WorkstreamArchivePage(): React.JSX.Element {
     }
     const timer = window.setTimeout(() => void load(searchText), SEARCH_DEBOUNCE_MS)
     return () => window.clearTimeout(timer)
-  }, [load, query])
+  }, [load, query, activeWorkstreamIds])
 
   useEffect(() => {
     const bridge = getWorkstreamsBridge()
