@@ -61,13 +61,27 @@
           "empty": "No tags yet",
           "create": "Create “{{name}}”",
           "skippedHosts_one": "{{count}} workspace is on a host without tag support and is left out.",
-          "skippedHosts_other": "{{count}} workspaces are on hosts without tag support and are left out."
+          "skippedHosts_other": "{{count}} workspaces are on hosts without tag support and are left out.",
+          "renameLabel": "New name for {{name}}",
+          "renameMerges": "Matches an existing tag, so the two merge and keep that tag’s color."
         },
         "worktreeTagActions": {
           "invalidName": "Tag names need 1 to {{max}} characters.",
           "unsupportedHost": "This workspace’s host doesn’t support tags yet.",
           "hostUnreachable": "A host couldn’t be updated. Try again when it reconnects.",
           "writeFailed": "Couldn’t update tags."
+        },
+        "TagRowMenu": {
+          "edit": "Edit tag {{name}}",
+          "rename": "Rename…",
+          "color": "Color",
+          "delete": "Delete…"
+        },
+        "TagDeleteDialog": {
+          "title": "Delete “{{name}}”?",
+          "description": "This removes the tag from every workspace on every connected host. A host that is offline loses it when it reconnects. This can’t be undone.",
+          "cancel": "Cancel",
+          "confirm": "Delete tag"
         }
       },
       "workspace": {

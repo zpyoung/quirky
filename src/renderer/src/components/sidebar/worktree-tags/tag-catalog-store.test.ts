@@ -15,6 +15,7 @@ const app = vi.hoisted(() => ({
 const rpc = vi.hoisted(() => ({
   calls: new Array<{ host: string; method: string; params: unknown }>()
 }))
+const failures = vi.hoisted(() => ({ recolor: false }))
 const hostTags = vi.hoisted(() => ({
   remote: new Array<{ name: string; color: null; createdAt: number }>()
 }))
@@ -24,13 +25,16 @@ vi.mock('@/runtime/runtime-rpc-client', () => ({
   callRuntimeRpc: async (
     target: { kind: string; environmentId?: string },
     method: string,
-    params: { name?: string; newName?: string }
+    params: { name?: string; newName?: string; color?: string | null }
   ) => {
     const host = target.kind === 'local' ? 'local' : (target.environmentId ?? '')
     if (method === 'worktreeTag.list') {
       return { tags: host === 'local' ? [] : hostTags.remote }
     }
     rpc.calls.push({ host, method, params })
+    if (failures.recolor && 'color' in params) {
+      throw new Error('host unreachable')
+    }
     if (host === 'remote' && method === 'worktreeTag.update' && params.newName) {
       hostTags.remote = hostTags.remote.map((tag) =>
         tag.name === params.name ? { ...tag, name: params.newName ?? tag.name } : tag
@@ -44,6 +48,7 @@ import { isTagCatalogComplete, refreshTagCatalog, useTagCatalogStore } from './t
 
 beforeEach(() => {
   rpc.calls.length = 0
+  failures.recolor = false
   hostTags.remote = [{ name: 'a', color: null, createdAt: 1 }]
   app.pendingTagCatalogOps = []
   useTagCatalogStore.setState({ tagsByHost: {} })
@@ -83,5 +88,25 @@ describe('replaying owed catalog ops', () => {
     ]
     await refreshTagCatalog()
     expect(rpc.calls).toEqual([])
+  })
+
+  it('holds a later rename of a tag whose recolor failed, so the recolor is retried first', async () => {
+    const at = Date.now()
+    app.pendingTagCatalogOps = [
+      { op: 'recolor', name: 'a', color: 'red', at, appliedHostIds: local },
+      { op: 'rename', name: 'a', newName: 'b', at: at + 1, appliedHostIds: local }
+    ]
+    failures.recolor = true
+    await refreshTagCatalog()
+    expect(rpc.calls.map((call) => call.params)).toEqual([{ name: 'a', color: 'red' }])
+    expect(hostTags.remote.map((tag) => tag.name)).toEqual(['a'])
+
+    failures.recolor = false
+    await refreshTagCatalog()
+    expect(rpc.calls.map((call) => call.params)).toEqual([
+      { name: 'a', color: 'red' },
+      { name: 'a', color: 'red' },
+      { name: 'a', newName: 'b' }
+    ])
   })
 })

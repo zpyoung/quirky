@@ -114,18 +114,21 @@ function isOpExpired(op: PendingTagCatalogOp, now: number): boolean {
  * Brings one host up to date with the renames, recolors and deletes made while it was away. Ops
  * run in the order they were made, each against the names the host holds after the ones before
  * it, so a recolor of a renamed tag reaches a host that still spells the old name. An op replays
- * at most once per host and never once it is past its retention.
+ * at most once per host and never once it is past its retention. When an op fails, the later ops
+ * on the same tag (and on the name it was renaming to) wait for the next refresh, so a failed
+ * recolor is retried before a rename can leave it pointing at a name the host no longer has.
  */
 async function replayPendingOps(hostKey: string, hostTags: readonly WorktreeTag[]): Promise<void> {
   const names = new Set(hostTags.map((tag) => normalizeTagName(tag.name)))
   const now = Date.now()
   const ops = useAppStore.getState().pendingTagCatalogOps
+  const stalled = new Set<string>()
   for (const op of ops) {
     if (op.appliedHostIds?.includes(hostKey) || isOpExpired(op, now)) {
       continue
     }
     const key = normalizeTagName(op.name)
-    if (!names.has(key)) {
+    if (!names.has(key) || stalled.has(key)) {
       continue
     }
     if (await applyOpToHost(hostKey, op)) {
@@ -135,6 +138,11 @@ async function replayPendingOps(hostKey: string, hostTags: readonly WorktreeTag[
       } else if (op.op === 'rename' && op.newName !== undefined) {
         names.delete(key)
         names.add(normalizeTagName(op.newName))
+      }
+    } else {
+      stalled.add(key)
+      if (op.op === 'rename' && op.newName !== undefined) {
+        stalled.add(normalizeTagName(op.newName))
       }
     }
   }
