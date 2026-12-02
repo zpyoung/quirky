@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, shell } from 'electron'
 import { performance } from 'node:perf_hooks'
 import { PluginService } from '../plugins/plugin-service'
 import { PluginMarketplaceService } from '../plugins/plugin-marketplace-service'
@@ -58,6 +58,11 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
     getDevPluginPaths: () => normalizePluginIdList(state.store?.getSettings().devPluginPaths),
     getKeybindings: () => state.keybindings?.getOverrides() ?? {},
     hostEntryPath: resolvePluginHostEntryPath(app.getAppPath(), app.isPackaged),
+    linkHooks: {
+      getWindowCount: () => BrowserWindow.getAllWindows().length,
+      openExternalUrl: (url) => shell.openExternal(url),
+      openPath: (p) => shell.openPath(p)
+    },
     openPanelInRenderer: (pluginKey, panelId) => {
       const target = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
       if (!target || target.isDestroyed()) {

@@ -37,6 +37,15 @@ describe('buildPluginServiceEnv', () => {
     expect(buildPluginServiceEnv(base)[name]).toBe(expected)
   })
 
+  it('injects a stored secret that only matches a prefix pattern and is absent from the shell', () => {
+    const env = buildPluginServiceEnv({
+      ...base,
+      secrets: { HUB_API_KEY: 'only-secret' },
+      patterns: ['HUB_*']
+    })
+    expect(env.HUB_API_KEY).toBe('only-secret')
+  })
+
   it('adds PORT for an auto port', () => {
     expect(buildPluginServiceEnv({ ...base, port: 41234 }).PORT).toBe('41234')
   })

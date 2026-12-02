@@ -294,7 +294,8 @@ export class PluginService {
       ...bindPluginHostServices({
         delegate,
         pluginsDataDir: getPluginsDataDir(this.options.userDataPath),
-        subscribeEvents: (key, events) => this.eventBus.subscribe(key, events)
+        subscribeEvents: (key, events) => this.eventBus.subscribe(key, events),
+        ...(this.options.linkHooks ? { links: { pluginKey, hooks: this.options.linkHooks } } : {})
       }),
       invokeOwnCommand: (commandId, args) => this.invokeCommand(pluginKey, commandId, args),
       publishToPanels: (topic, data) => {

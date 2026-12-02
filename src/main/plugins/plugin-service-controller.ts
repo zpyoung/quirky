@@ -91,6 +91,10 @@ export class PluginServiceController {
           const result = secrets.get(name)
           return result.ok ? result.value : null
         },
+        listSecretNames: () => {
+          const result = secrets.keys()
+          return result.ok ? result.value : []
+        },
         ledger: this.ledger,
         awaitSweep: () => this.sweep(),
         log: (level, line) => this.options.log(pluginKey, level, line),
