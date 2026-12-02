@@ -115,6 +115,7 @@ export function registerRuntimeClientIpcBridge(
     }
     if (event.type === 'reposChanged') {
       requestProjectRefresh(environmentId)
+      void useAppStore.getState().hydrateWorkstreams()
       return
     }
     if (event.type === 'automationsChanged') {

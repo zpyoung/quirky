@@ -49,7 +49,8 @@ export function normalizeRightSidebarRoute(
     tab === 'source-control' ||
     tab === 'checks' ||
     tab === 'ports' ||
-    tab === 'ledger'
+    tab === 'ledger' ||
+    tab === 'workstream'
   ) {
     return {
       rightSidebarTab: tab,

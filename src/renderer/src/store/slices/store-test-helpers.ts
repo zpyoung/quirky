@@ -54,6 +54,7 @@ import { createWorkspaceAttentionSlice } from './workspace-attention/workspace-a
 import { createAsksSlice } from './fork-ask-question-tool/asks'
 import { createLedgerSlice } from './ledger'
 import { createLoopsSlice } from '@/fork-loops/loops-slice'
+import { createWorkstreamsSlice } from '@/fork-workstreams/workstreams-slice'
 import { createHeimdallFleetSlice } from './fork-heimdall/fleet'
 import '@/i18n/i18n'
 import { makeWorktree, TEST_REPO } from './worktrees-slice-test-fixtures'
@@ -119,6 +120,7 @@ export function createTestStore() {
     ...createLedgerSlice(...a),
     ...createAsksSlice(...a),
     ...createLoopsSlice(...a),
+    ...createWorkstreamsSlice(...a),
     ...createHeimdallFleetSlice(...a)
   }))
 }
