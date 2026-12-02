@@ -19,7 +19,11 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'storage',
   'secrets',
   'events:subscribe',
-  'settings:own'
+  'settings:own',
+  'panel:invoke',
+  'service',
+  'browser:open',
+  'shell:openExternal'
 ] as const
 
 export type PluginCapabilityKind = (typeof PLUGIN_CAPABILITY_KINDS)[number]
@@ -40,7 +44,12 @@ export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string
   secrets: "Store and read secrets in the plugin's own encrypted vault",
   'events:subscribe':
     'Get notified when worktrees are created or removed and when agent status changes',
-  'settings:own': "Read and change the plugin's own settings"
+  'settings:own': "Read and change the plugin's own settings",
+  'panel:invoke':
+    "Let the plugin's panels run its own commands, open its panels, and receive its updates",
+  service: 'Run its declared background programs on your computer and talk to them',
+  'browser:open': 'Open web pages in browser tabs in Quirky',
+  'shell:openExternal': 'Open links in your default browser or other apps'
 }
 
 /**
