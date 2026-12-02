@@ -14,6 +14,7 @@ const RUN_ROW: RunRow = {
   coordinator_quirky_session_id_generation: 3,
   consumer_generation: 3,
   legacy: 0,
+  workstream_id: null,
   created_at: '2026-09-04T18:53:07Z',
   updated_at: '2026-09-04T18:53:09Z'
 }
@@ -35,6 +36,7 @@ describe('exposeRun', () => {
     expect(exposed).not.toHaveProperty('coordinator_pane_key')
     expect(exposed).not.toHaveProperty('coordinator_quirky_session_id')
     expect(exposed).not.toHaveProperty('coordinator_quirky_session_id_generation')
+    expect(exposed).not.toHaveProperty('workstream_id')
   })
 
   it('preserves every published column by value', () => {

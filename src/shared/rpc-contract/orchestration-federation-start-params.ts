@@ -15,6 +15,8 @@ export const FederationAttachStartParams = z.object({
   name: OptionalString,
   repo: OptionalString,
   baseBranch: OptionalString,
+  /** Branch the new worktree is created on; a worker host that predates it ignores the field. */
+  branch: OptionalString,
   displayName: OptionalString,
   displayNameKind: z.enum(['generated', 'user']).optional(),
   comment: OptionalString,

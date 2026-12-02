@@ -47,7 +47,8 @@ const VERSIONED_POST_V6_COLUMNS = [
   { version: 42, table: 'runs', column: 'coordinator_quirky_session_id' },
   { version: 42, table: 'runs', column: 'coordinator_quirky_session_id_generation' },
   { version: 42, table: 'dispatch_contexts', column: 'assignee_quirky_session_id' },
-  { version: 42, table: 'dispatch_contexts', column: 'creator_quirky_session_id' }
+  { version: 42, table: 'dispatch_contexts', column: 'creator_quirky_session_id' },
+  { version: 44, table: 'runs', column: 'workstream_id' }
 ] as const
 
 // Why: v34 shipped without these two, so a v34 stamp proves nothing about them; v35 repairs both
@@ -125,6 +126,13 @@ function messagesAllowQuestions(db: Database.Database): boolean {
   return !!row && row.sql.includes("'question'")
 }
 
+function messagesAllowWorkstreamSignals(db: Database.Database): boolean {
+  const row = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'messages'")
+    .get() as { sql: string } | undefined
+  return !!row && row.sql.includes("'workstream_signal'")
+}
+
 function hasConsistentLegacyAdoption(db: Database.Database): boolean {
   const sourceRunId = 'run_legacy_local'
   // Misfiled federated mail is not evidence of a pre-Runs database.
@@ -177,6 +185,7 @@ function hasCompletePostV6Schema(db: Database.Database, storedVersion: number): 
     ) &&
     POST_V6_INDEXES.every((index) => hasOrchestrationIndex(db, index)) &&
     messagesAllowQuestions(db) &&
+    (storedVersion < 44 || messagesAllowWorkstreamSignals(db)) &&
     hasConsistentLegacyAdoption(db)
   )
 }

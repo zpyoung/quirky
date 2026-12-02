@@ -117,6 +117,7 @@ export function reconcileLifecycleMessage(
     case 'handoff':
     case 'decision_gate':
     case 'question':
+    case 'workstream_signal':
       return { action: 'ignored' }
   }
 }

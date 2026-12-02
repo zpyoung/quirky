@@ -29,6 +29,8 @@ export async function launchFederatedWorkerAgent(args: {
   params: FederationAttachStartInput
   agent: TuiAgent | undefined
   launchPreferences: AgentLaunchPreferences | undefined
+  /** Names the new worktree's branch; absent leaves the host to derive it from the name. */
+  branch?: string
   /** The workspace to start in; absent creates the new top-level worktree the params describe. */
   worktree?: { id: string }
   setupSource: string
@@ -36,7 +38,7 @@ export async function launchFederatedWorkerAgent(args: {
   /** The created worktree's setup receipt, as soon as it exists, so a later failure reports it. */
   onSetup: (setup: WorkerSetupReceipt) => void
   onStage: (stage: 'worktree_create' | 'terminal_create') => void
-}): Promise<{ worktree: { id: string }; terminalHandle: string }> {
+}): Promise<{ worktree: { id: string }; terminalHandle: string; branch?: string }> {
   const { runtime, db, params, effects } = args
   if (!args.agent) {
     // Validation refuses a fresh launch with no agent; this only narrows the type.
@@ -46,6 +48,7 @@ export async function launchFederatedWorkerAgent(args: {
   }
   const agent = args.agent
   let created: { id: string } | undefined
+  let createdBranch: string | undefined
   const launched = await executeAgentLaunch({
     runtime,
     intent: {
@@ -80,6 +83,7 @@ export async function launchFederatedWorkerAgent(args: {
           repoSelector: repo,
           name,
           baseBranch: params.baseBranch,
+          ...(args.branch ? { branchNameOverride: args.branch } : {}),
           displayName: params.displayName,
           displayNameKind: params.displayNameKind,
           comment: params.comment,
@@ -96,6 +100,7 @@ export async function launchFederatedWorkerAgent(args: {
           lineage: { noParent: true }
         })
         created = result.worktree
+        createdBranch = result.worktree.branch?.replace(/^refs\/heads\//, '')
         const terminalHandle = result.startupTerminal?.handle
         effects.push({ kind: 'worktree', action: 'created_top_level', id: result.worktree.id })
         const setup: WorkerSetupReceipt = {
@@ -146,5 +151,9 @@ export async function launchFederatedWorkerAgent(args: {
   if (!worktree) {
     throw new Error('Federated worker topology did not resolve.')
   }
-  return { worktree, terminalHandle: launched.outcome.handle }
+  return {
+    worktree,
+    terminalHandle: launched.outcome.handle,
+    ...(createdBranch ? { branch: createdBranch } : {})
+  }
 }
