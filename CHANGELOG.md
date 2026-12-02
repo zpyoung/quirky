@@ -12,6 +12,43 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1202.0] - 2026-12-02
+
+### Added
+
+- Worktree tags. Create, color, rename and delete tags from the new Tags popover or with
+  `quirky tag`, then filter or group the sidebar by tag.
+- Saved views. A tab strip holds All, Needs you and the views you star, and a dot marks unsaved
+  changes you can save or revert.
+- Needs you collects everything waiting on you, unread, or with failing checks. A badge on the
+  sidebar toggle shows the count, and each agent state now has its own shape.
+- Archive hides a worktree or folder workspace and puts it to sleep, and a footer points you to
+  cleanup when there are worktrees ready to delete.
+- Every worktree and folder workspace gets its own block of 10 ports. Setup scripts, agents and
+  terminals see the first one as `PORT`, `QUIRKY_PORT` and `CONDUCTOR_PORT`, and you get a warning
+  if the port range is full.
+- An Auto card layout on desktop that expands cards by priority for as long as the list fits
+  without scrolling.
+- The phone app gets tag chips, views, tag filtering and grouping, Needs you and Archive. Creating
+  and editing tags stays on desktop.
+- Native chats share one skill library and one `/` menu across Claude, Codex, pi, opencode, Grok,
+  OMP and Antigravity, on desktop and phone, so a skill installed for one engine works in the
+  others. A "Used skill" row shows when a skill runs, and a switch on the Skills page stops a skill
+  from being shared.
+- Plugins can host local web apps: panels that open as workspace tabs, background services that
+  Quirky starts and supervises, and links that open in a browser tab or your default app. The
+  consent dialog shows each service command and the environment variable names it gets. These
+  panels don't show on the phone or from a remote host yet.
+
+### Changed
+
+- The sidebar's options menu is now separate Display and Filter menus, with a line that says what's
+  hidden and a bulk action bar when you select several worktrees.
+- Hovering a worktree shows its branch, project, host, agent state in words, tags, pull request,
+  last activity and port block in every card layout.
+- Plugins that use the new local web app features need this release. Earlier releases report them
+  as having an invalid manifest.
+
 ## [2026.1201.0] - 2026-12-01
 
 ### Fixed
