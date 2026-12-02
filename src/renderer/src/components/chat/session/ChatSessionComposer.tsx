@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'rea
 import { useShallow } from 'zustand/react/shallow'
 import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from '../../../../../shared/agent-session-brainstorm/brainstorm-capability'
 import { resolveNewChatEngine } from '../../../../../shared/chat-provider'
+import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../../../shared/native-chat-shared-skills'
 import { isAgentSessionConversationCommand } from '../../../../../shared/agent-session-conversation-command'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import type { AgentType } from '../../../../../shared/agent-status-types'
@@ -36,6 +37,7 @@ import type {
   ComposerSubmit,
   ComposerWorkspace
 } from '../composer/composer-types'
+import { skillPicksIn } from '../composer/composer-skill-picks'
 import { useComposerHarnessSwitch } from '../composer/use-composer-harness-switch'
 import { SwitchErrorRow } from '../turn/SwitchErrorRow'
 import { SwitchConfirmDialog } from './SwitchConfirmDialog'
@@ -209,14 +211,24 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       target,
       AGENT_SESSION_BRAINSTORM_CAPABILITY
     )
+    const hostSharesSkills = useStructuredAgentSessionHostCapability(
+      target,
+      AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY
+    )
     const commands = useMemo(
       () =>
         composerCommandsFor({
           conversationCommands: controller.conversationCommands,
           sessionCommands: controller.sessionCommands,
-          brainstorm: hostServesBrainstorm
+          brainstorm: hostServesBrainstorm,
+          sharedSkills: hostSharesSkills
         }),
-      [controller.conversationCommands, controller.sessionCommands, hostServesBrainstorm]
+      [
+        controller.conversationCommands,
+        controller.sessionCommands,
+        hostServesBrainstorm,
+        hostSharesSkills
+      ]
     )
     const settings = useMemo(
       () => ({ surface: controller.optionSurface, setOption: controller.setStructuredOption }),
@@ -277,8 +289,12 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
         return starting ? false : brainstorm.start(idea)
       }
       const steer = options?.intent === 'steer'
+      const skills = hostSharesSkills ? skillPicksIn(text, commands) : []
       return sendThroughLaunch(text, attachments.length > 0, () => {
-        const sent = controller.send(text, attachments)
+        const sent =
+          skills.length > 0
+            ? controller.send(text, attachments, { skills })
+            : controller.send(text, attachments)
         if (steer && sent === 'queued') {
           controller.queuedMessages.steerNewest()
         }

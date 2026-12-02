@@ -42,6 +42,7 @@ import { structuredAgentSessionStatusStartedAt } from './structured-agent-sessio
 import { owesStructuredAgentSessionWork } from './structured-agent-session-owed-work'
 import type { StructuredAgentSessionWorkScope } from './structured-agent-session-main-agent-working'
 import { agentSessionCurrentContextRows } from './agent-session-context-clear'
+import { skillUseItemDowngradeText } from './agent-session-skill-use-item'
 import { switchItemAgentLabel, switchItemDowngradeText } from './agent-session-switch-item'
 
 // Re-exported so the live-turn readers' and the unanswered-send rule's existing consumers keep one
@@ -102,6 +103,8 @@ function v1ChatItemText(body: AgentJournalItemBody): string | null {
       return `${body.passed ?? 0} passed, ${body.failed ?? 0} failed`
     case 'switch':
       return switchItemDowngradeText(body, switchItemAgentLabel)
+    case 'skill-use':
+      return skillUseItemDowngradeText(body)
     case 'brainstorm-state':
       return `Brainstorm: ${body.title}. Open on an updated app.`
     case 'brainstorm-step':

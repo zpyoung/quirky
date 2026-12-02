@@ -259,6 +259,9 @@ export type GlobalSettings = GlobalSettingsBase & {
   nativeChatSessionOptions?: PersistedNativeChatSessionOptions
   /** New chats' permission mode, for agents whose chats offer modes; seeded once from Agent Permissions. */
   nativeChatPermissionMode?: AgentChatPermissionMode
+  /** SKILL.md paths whose "Share with other engines" switch is off. Absent or empty shares every
+   *  skill; each native chat reads it when its engine starts. */
+  nativeChatUnsharedSkills?: string[]
   forkSessionHandoff?: ForkSessionHandoffSettings
   /** Per-agent new-chat defaults chosen alongside that agent's terminal permission mode. */
   agentNativeChatPermissionModes?: Partial<Record<TuiAgent, AgentChatPermissionMode>>

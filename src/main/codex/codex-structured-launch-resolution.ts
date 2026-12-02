@@ -14,6 +14,7 @@ import type { StructuredAgentLaunchPartResolver } from '../runtime/structured-ag
 import type { CodexStructuredLaunch } from './codex-structured-session-adapter'
 import { codexStructuredPermissionPolicy } from './codex-structured-permission-policy'
 import { codexStructuredLaunchArgs } from './codex-structured-launch-args'
+import { quirkySkillDelivery } from '../native-chat/shared-skills/shared-skill-quirky-delivery'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
   NATIVE_CHAT_SCRATCH_DIR_ENV,
@@ -93,8 +94,14 @@ export function codexStructuredLaunchPart(
     const resumeThreadId = head?.handle.nativeId ?? null
     // The same saved options every turn sends, so the thread and its turns name one model.
     const model = record.options?.model
-    const visuals = await basis.visuals()
+    const shippedVisuals = await basis.visuals()
     await basis.launchDirectory()
+    const shared = await basis.sharedSkills('codex-roots')
+    // Codex's launch names one skill root for Quirky's own skills, so a chat that cannot be given
+    // the owner's filtered set runs without visuals instead.
+    const quirkySkills = shippedVisuals ? quirkySkillDelivery(shippedVisuals.skill, shared) : null
+    const visuals =
+      shippedVisuals && quirkySkills ? { ...shippedVisuals, skill: quirkySkills } : null
     return {
       launch: {
         command,
@@ -109,7 +116,9 @@ export function codexStructuredLaunchPart(
         // States every posture outright: a resume inherits the last one for any field left absent.
         permissionPolicy: codexStructuredPermissionPolicy(basis.permissionMode ?? 'ask'),
         ...(model ? { model } : {}),
-        ...(visuals ? { visuals } : {})
+        ...(visuals ? { visuals } : {}),
+        ...(shared?.bundle ? { sharedSkillRoot: shared.bundle.skillRoot } : {}),
+        ...(shared ? { onSkillRootsRefused: basis.markSharedSkillDeliveryRefused } : {})
       },
       env: withNativeChatVisualsEnv(
         { ...environment, ...(accountHome.path ? { CODEX_HOME: accountHome.path } : {}) },

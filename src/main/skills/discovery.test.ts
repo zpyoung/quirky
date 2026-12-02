@@ -1,6 +1,6 @@
 import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   buildSkillDiscoverySources,
@@ -712,5 +712,68 @@ describe('skill discovery', () => {
     })
 
     expect(result.skills.map((skill) => skill.name)).not.toContain('Too Deep')
+  })
+
+  it('scans a chat account Codex home instead of the default one', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'quirky-skills-'))
+    const home = join(root, 'home')
+    const codexHome = join(root, 'account', 'codex')
+    for (const skillRoot of [join(home, '.codex', 'skills'), join(codexHome, 'skills')]) {
+      const skillDir = join(skillRoot, skillRoot === join(codexHome, 'skills') ? 'own' : 'default')
+      await mkdir(skillDir, { recursive: true })
+      await writeFile(join(skillDir, 'SKILL.md'), '# Skill\n\nA skill.')
+    }
+
+    const byDefault = await discoverSkills({ homeDir: home, includeCwd: false })
+    const overridden = await discoverSkills({ homeDir: home, includeCwd: false, codexHome })
+
+    expect(byDefault.skills.map((skill) => basename(skill.directoryPath))).toEqual(['default'])
+    expect(overridden.skills.map((skill) => basename(skill.directoryPath))).toEqual(['own'])
+  })
+
+  it('scans a chat account Pi home instead of the default one', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'quirky-skills-'))
+    const home = join(root, 'home')
+    const piHome = join(root, 'account', 'pi')
+    for (const [skillRoot, name] of [
+      [join(home, '.pi', 'agent', 'skills'), 'default'],
+      [join(piHome, 'skills'), 'own']
+    ]) {
+      await mkdir(join(skillRoot, name), { recursive: true })
+      await writeFile(join(skillRoot, name, 'SKILL.md'), '# Skill\n\nA skill.')
+    }
+
+    const byDefault = await discoverSkills({ homeDir: home, includeCwd: false })
+    const overridden = await discoverSkills({ homeDir: home, includeCwd: false, piHome })
+
+    expect(byDefault.skills.map((skill) => basename(skill.directoryPath))).toEqual(['default'])
+    expect(overridden.skills.map((skill) => basename(skill.directoryPath))).toEqual(['own'])
+  })
+
+  it('reads Claude plugin skills from a chat account Claude home', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'quirky-skills-'))
+    const home = join(root, 'home')
+    const claudeHome = join(root, 'account', 'claude')
+    const cwd = join(root, 'workspace')
+    const installPath = join(claudeHome, 'plugins', 'cache', 'market', 'tools', '1.0.0')
+    await mkdir(cwd, { recursive: true })
+    await mkdir(join(installPath, 'skills', 'lint'), { recursive: true })
+    await writeFile(join(installPath, 'skills', 'lint', 'SKILL.md'), '# Lint\n\nLint code.')
+    await writeFile(
+      join(claudeHome, 'plugins', 'installed_plugins.json'),
+      JSON.stringify({ version: 2, plugins: { 'tools@market': [{ scope: 'user', installPath }] } })
+    )
+    await writeFile(
+      join(claudeHome, 'settings.json'),
+      JSON.stringify({ enabledPlugins: { 'tools@market': true } })
+    )
+
+    const byDefault = await discoverSkills({ homeDir: home, cwd })
+    const overridden = await discoverSkills({ homeDir: home, cwd, claudeHome })
+
+    expect(byDefault.skills.filter((skill) => skill.pluginName === 'tools')).toEqual([])
+    expect(overridden.skills.filter((skill) => skill.pluginName === 'tools')).toEqual([
+      expect.objectContaining({ directoryPath: join(installPath, 'skills', 'lint') })
+    ])
   })
 })

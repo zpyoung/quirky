@@ -11,6 +11,7 @@ import { shortenedAgentJournalItem } from '../../../native-chat/agent-session-wi
 import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '../../../../shared/remote-runtime-memory-limits'
 import { defineMethod } from '../core'
 import { projectSwitchItem } from './structured-agent-session-switch-item-capability'
+import { projectSkillUseItem } from './structured-agent-session-skill-use-item-capability'
 import { projectV1Item } from './structured-agent-session-v1-items-capability'
 import { requireInstalledStructuredHost } from './structured-agent-session-gate'
 
@@ -32,9 +33,12 @@ export const STRUCTURED_AGENT_SESSION_ITEM_METHODS = [
       }
       // Null only for an item whose identifiers alone exceed a reply; the client keeps its head.
       return {
-        item: projectSwitchItem(
+        item: projectSkillUseItem(
           ctx,
-          projectV1Item(ctx, shortenedAgentJournalItem(item, ITEM_REPLY_MAX_BYTES))
+          projectSwitchItem(
+            ctx,
+            projectV1Item(ctx, shortenedAgentJournalItem(item, ITEM_REPLY_MAX_BYTES))
+          )
         )
       }
     }

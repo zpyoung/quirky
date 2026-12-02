@@ -5259,6 +5259,18 @@
           "clear": "Clear",
           "deleteTitle": "Select skills to delete"
         },
+        "sharing": {
+          "switchLabel": "Share with other engines",
+          "hint": "Applies to native chats on their next start.",
+          "claudeChats": "Claude chats",
+          "codexChats": "Codex chats",
+          "agentSkillsEngines": "engines that read this folder",
+          "offKept": "Still loads in {{engines}}. Other engines stop getting it on their next start.",
+          "offNoEngines": "Native chats stop getting it on their next start."
+        },
+        "useSkillSharingSettings": {
+          "updateFailed": "Could not update skill sharing on {{host}}."
+        },
         "SkillDetailDialog": {
           "agents": "Agents",
           "updated": "Updated",
@@ -19297,6 +19309,16 @@
         "send": "Send",
         "commandBrainstorm": "Start a brainstorm in this chat",
         "commandBrainstormHint": "<idea>",
+        "skillPickToUseNote": "{{engine}} can't load shared skills on its own. Picking one sends the agent a pointer to its SKILL.md; the agent won't choose shared skills by itself.",
+        "skillPickToUseVersionNote": "This {{engine}} version can't load shared skills. Update it to use them without picking.",
+        "skillClashNote": "Hover the copies marker to see both paths.",
+        "skillPendingHead_one": "{{count}} skill change applies on this chat’s next start:",
+        "skillPendingHead_other": "{{count}} skill changes apply on this chat’s next start:",
+        "skillPendingAdded": "added",
+        "skillPendingRemoved": "no longer shared",
+        "skillClashMarker": "{{count}} copies · this engine's runs",
+        "skillClashPaths": "Different skills share this name:",
+        "skillPickToUse": "pick to use",
         "engine": "Engine",
         "engineNone": "No engine",
         "engineFixed": "The engine is set for this chat.",
@@ -19486,6 +19508,12 @@
         "switchFreshAccountGone": "{{to}}'s earlier account is gone",
         "switchFreshTooLarge": "the catch-up was too large for {{to}}",
         "switchedHead": "Switched {{from}} → {{to}}",
+        "skillUsed": "Used skill",
+        "skillAgentChoice": "agent's choice",
+        "skillFileLoading": "Loading the skill…",
+        "skillFileGone": "This skill is no longer available",
+        "skillFileFailed": "Could not read this skill.",
+        "skillFileTruncated": "Showing the start of this file. It is too long to show whole.",
         "switchPending": "{{head}} · handoff goes with your next message",
         "switchFresh": "{{head}} · started a fresh {{to}} session: {{reason}}",
         "switchResumedOne": "{{head}} · resumed {{to}}'s session, handed over {{count}} {{from}} turn",

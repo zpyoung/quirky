@@ -37,6 +37,7 @@ import {
 } from './structured-agent-session-start-failure-row'
 import {
   beginSubmissionHandover,
+  type AgentSessionHandoverSharedSkills,
   type StructuredAgentSessionPendingHandover
 } from './structured-agent-session-handover'
 import { structuredAgentSessionNextHandover } from './structured-agent-session-opening-send'
@@ -91,6 +92,8 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   recordRanOptions?: StructuredAgentSessionRanRecorder
   /** What delivers the handoff a harness switch owes the chat's next send; absent, none is. */
   harnessHandoff?: HarnessHandoffDelivery
+  /** The unified skill catalog a send is translated against; absent, bodies go as written. */
+  sharedSkills?: AgentSessionHandoverSharedSkills
 }
 
 type Prepared =
@@ -338,7 +341,8 @@ export class StructuredAgentSessionDeliveryLoop {
         deliveryOrder: this.deps.deliveryOrder,
         workChanged: () => this.deps.workChanged?.(sessionId),
         recordRanOptions: this.deps.recordRanOptions?.(sessionId, awaitedChild.fence),
-        ...(this.deps.harnessHandoff ? { harnessHandoff: this.deps.harnessHandoff } : {})
+        ...(this.deps.harnessHandoff ? { harnessHandoff: this.deps.harnessHandoff } : {}),
+        ...(this.deps.sharedSkills ? { sharedSkills: this.deps.sharedSkills } : {})
       },
       next,
       // Re-read right before the provider call, which runs outside the serialize.

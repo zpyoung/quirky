@@ -12,7 +12,11 @@ import {
   identityFor,
   THREAD_ID
 } from './codex-structured-session-adapter-fixture'
-import { createCodexStructuredLaunchResolver } from '../runtime/structured-agent-launch-composition.test-support'
+import {
+  createCodexStructuredLaunchResolver,
+  sharedSkillLaunchFixture,
+  TEST_SHARED_SKILL_BUNDLE
+} from '../runtime/structured-agent-launch-composition.test-support'
 import { agentSessionRecordFixture } from '../native-chat/agent-session-record-test-fixture'
 import { codexProviderHandle } from '../../shared/agent-session-provider-handle-encoding'
 import {
@@ -154,10 +158,71 @@ describe('setting up a Codex app-server for a chat with visuals', () => {
     }
   })
 
-  it('sends nothing for a chat without visuals', async () => {
+  it('sends nothing for a chat without visuals or shared skills', async () => {
     const { calls, connection } = connectionAnswering({})
     await expect(prepareCodexThreadForVisuals(connection, { cwd: '/w' })).resolves.toBeNull()
     expect(calls).toEqual([])
+  })
+})
+
+describe('setting up a Codex app-server for a chat with shared skills', () => {
+  const SHARED_ROOT = TEST_SHARED_SKILL_BUNDLE.skillRoot
+
+  it('names the bundle root alone when the chat has no visuals, and asks for no writable root', async () => {
+    const { calls, connection } = connectionAnswering({})
+    await expect(
+      prepareCodexThreadForVisuals(connection, { cwd: '/w', sharedSkillRoot: SHARED_ROOT })
+    ).resolves.toBeNull()
+    expect(calls).toEqual([
+      {
+        method: 'skills/extraRoots/set',
+        params: { extraRoots: [SHARED_ROOT] },
+        timeoutMs: CODEX_VISUALS_SETUP_BUDGET_MS
+      }
+    ])
+  })
+
+  it("names Quirky's root and the bundle root in one request, since the method replaces the list", async () => {
+    const { calls, connection } = connectionAnswering({ 'config/read': configWithRoots([]) })
+    await prepareCodexThreadForVisuals(connection, {
+      cwd: '/w',
+      visuals: VISUALS,
+      sharedSkillRoot: SHARED_ROOT,
+      permissionPolicy: MANUAL
+    })
+    expect(calls.filter((call) => call.method === 'skills/extraRoots/set')).toEqual([
+      expect.objectContaining({ params: { extraRoots: [VISUALS.skill.skillsRoot, SHARED_ROOT] } })
+    ])
+  })
+
+  it('tells the launch when the app-server refuses the roots, whatever the reason', async () => {
+    const failures = [
+      new CodexAppServerRequestError('skills/extraRoots/set', -32601, 'method not found'),
+      new CodexAppServerTimeoutError('codex app-server skills/extraRoots/set exceeded 2000ms')
+    ]
+    for (const failure of failures) {
+      const onSkillRootsRefused = vi.fn()
+      const { connection } = connectionAnswering({
+        'skills/extraRoots/set': () => Promise.reject(failure)
+      })
+      await prepareCodexThreadForVisuals(connection, {
+        cwd: '/w',
+        sharedSkillRoot: SHARED_ROOT,
+        onSkillRootsRefused
+      })
+      expect(onSkillRootsRefused).toHaveBeenCalledOnce()
+    }
+  })
+
+  it('does not report a refusal when the roots were taken', async () => {
+    const onSkillRootsRefused = vi.fn()
+    const { connection } = connectionAnswering({})
+    await prepareCodexThreadForVisuals(connection, {
+      cwd: '/w',
+      sharedSkillRoot: SHARED_ROOT,
+      onSkillRootsRefused
+    })
+    expect(onSkillRootsRefused).not.toHaveBeenCalled()
   })
 })
 
@@ -166,6 +231,8 @@ async function acquired(
   codex: ReturnType<typeof fakeCodex>,
   launch: {
     visuals?: NativeChatVisualsLaunch
+    sharedSkills?: boolean
+    onRefused?: (sessionId: string) => void
     resumeThreadId?: string | null
     env?: Record<string, string>
   }
@@ -193,7 +260,14 @@ async function acquired(
       resolveEnvironment: async () => launch.env ?? {},
       resolveCommand: () => 'codex',
       resolveLaunchArgs: () => [],
-      prepareVisuals: async () => launch.visuals ?? null
+      prepareVisuals: async () => launch.visuals ?? null,
+      ...(launch.sharedSkills
+        ? {
+            prepareSharedSkills: async ({ channel }) =>
+              sharedSkillLaunchFixture({ engine: 'codex', channel })
+          }
+        : {}),
+      ...(launch.onRefused ? { markSharedSkillDeliveryRefused: launch.onRefused } : {})
     })
   })
   await acquireReadyCodexForTest(adapter, {
@@ -239,5 +313,46 @@ describe('a Codex chat acquisition with visuals', () => {
     expect(config).not.toHaveProperty(['sandbox_workspace_write.writable_roots'])
     expect(config).not.toHaveProperty([scratchDirOverride])
     expect(connection.launch.env).not.toHaveProperty(NATIVE_CHAT_SCRATCH_DIR_ENV)
+  })
+})
+
+describe('a Codex chat acquisition with shared skills', () => {
+  it('names the bundle root after initialize and before the thread opens, with no visuals', async () => {
+    const codex = fakeCodex()
+    await acquired(codex, { sharedSkills: true })
+    const connection = codex.connections[0]!
+    const methods = connection.calls.map((call) => call.method)
+    expect(methods.indexOf('skills/extraRoots/set')).toBeGreaterThan(methods.indexOf('initialize'))
+    expect(methods.indexOf('skills/extraRoots/set')).toBeLessThan(methods.indexOf('thread/start'))
+    expect(
+      connection.calls.find((call) => call.method === 'skills/extraRoots/set')?.params
+    ).toEqual({ extraRoots: [TEST_SHARED_SKILL_BUNDLE.skillRoot] })
+    // the writable-roots read is the only config/read that names a cwd
+    expect(
+      connection.calls.filter((call) => call.method === 'config/read' && call.params?.cwd)
+    ).toEqual([])
+    expect(connection.launch.env).not.toHaveProperty(NATIVE_CHAT_SCRATCH_DIR_ENV)
+  })
+
+  it("names Quirky's root first and the bundle root second when the chat has visuals", async () => {
+    const codex = fakeCodex({ 'config/read': configWithRoots([]) })
+    await acquired(codex, { visuals: VISUALS, sharedSkills: true })
+    const requests = codex.connections[0]!.calls.filter(
+      (call) => call.method === 'skills/extraRoots/set'
+    )
+    expect(requests.map((call) => call.params)).toEqual([
+      { extraRoots: [VISUALS.skill.skillsRoot, TEST_SHARED_SKILL_BUNDLE.skillRoot] }
+    ])
+  })
+
+  it('marks the chat refused when the app-server will not take the roots, and still opens it', async () => {
+    const onRefused = vi.fn()
+    const codex = fakeCodex({
+      'skills/extraRoots/set': () =>
+        Promise.reject(new CodexAppServerRequestError('skills/extraRoots/set', -32601, 'nope'))
+    })
+    await acquired(codex, { sharedSkills: true, onRefused })
+    expect(onRefused).toHaveBeenCalledWith('session-1')
+    expect(codex.connections[0]!.calls.map((call) => call.method)).toContain('thread/start')
   })
 })

@@ -229,6 +229,7 @@ describe('mobile RPC allowlist', () => {
       'agentSession.modelCatalog',
       'agentSession.conversationCommand',
       'agentSession.commands',
+      'agentSession.readSkillFile',
       'agentSession.history',
       'agentSession.currentRequests',
       'agentSession.subscribe',

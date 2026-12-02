@@ -35,6 +35,8 @@ import type {
   NativeChatTurnPlace
 } from '../../../src/shared/native-chat-turn-layout'
 import { MobileNativeChatNoticeRow } from './MobileNativeChatNoticeRow'
+import { MobileNativeChatSkillUseRow } from './MobileNativeChatSkillUseRow'
+import type { AgentJournalSkillUseItem } from '../../../src/shared/agent-session-skill-use-item'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
 import { MobileNativeChatUserMessageFold } from './MobileNativeChatUserMessageFold'
 import { MobileNativeChatMessageTime } from './MobileNativeChatMessageTime'
@@ -88,6 +90,7 @@ function MobileNativeChatMessageImpl({
   unsentNotice,
   receipt,
   awaiting,
+  skillUse,
   subagentGroupsOpen,
   onToggleSubagentGroup,
   userMessageOpen,
@@ -143,6 +146,8 @@ function MobileNativeChatMessageImpl({
   unsentNotice?: string
   receipt?: NativeChatResolvedPrompt
   awaiting?: boolean
+  /** Set when this system row records a skill running: it draws as the Used skill row. */
+  skillUse?: AgentJournalSkillUseItem
   /** The roster groups the reader opened, held by the transcript; only a roster row gets it. */
   subagentGroupsOpen?: ReadonlySet<string>
   onToggleSubagentGroup?: (groupId: string) => void
@@ -367,7 +372,9 @@ function MobileNativeChatMessageImpl({
           </Text>
         ) : null}
         {/* A roster is not tool activity, so it stays out of the settled-tools collapse. */}
-        {isSystem ? (
+        {isSystem && skillUse ? (
+          <MobileNativeChatSkillUseRow use={skillUse} fontScale={fontScale} />
+        ) : isSystem ? (
           <MobileNativeChatNoticeRow
             blocks={drawnProse}
             fontScale={fontScale}

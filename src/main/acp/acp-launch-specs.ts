@@ -107,6 +107,11 @@ export function acpListingNeedsChatFolder(discovery: AcpModelDiscovery): boolean
   )
 }
 
+export type AcpLaunchArgsInput = {
+  fullAccess: boolean
+  pluginDirs?: readonly string[]
+}
+
 export type AcpLaunchSpec = {
   /** The Quirky agent id, which names the agent's records, its catalog label and its settings. */
   agent: TuiAgent
@@ -114,8 +119,8 @@ export type AcpLaunchSpec = {
   /** The terminal agent's Command setting may name a different program than this chat server. */
   ignoreAgentCommandSetting?: true
   /** Built per launch: `fullAccess` is the chat's own Full access permission mode;
-   *  `pluginDir` is a plugin folder `visualsSkill` asked the agent to load. */
-  args(input: { fullAccess: boolean; pluginDir: string | null }): string[]
+   *  `pluginDirs` are the plugin folders `visualsSkill` asked the agent to load. */
+  args(input: AcpLaunchArgsInput): string[]
   /** Laid over the child's environment last, after the account and the user's own variables. */
   env: Readonly<Record<string, string>>
   /** Rewrites what the child would inherit from Quirky's own plumbing; returns the keys it must not
@@ -158,7 +163,8 @@ export type AcpLaunchSpec = {
   /** The agent's own store of a session's user messages, read for restart recovery only. */
   readStoredUserMessages?: AcpStoredUserMessagesReader
   modelDiscovery: AcpModelDiscovery
-  /** How a launch loads the inline-visuals skill; absent, the agent's chats have no visuals. */
+  /** How a launch loads Quirky's skills (inline visuals and the shared-skill bundle); absent, the
+   *  agent's chats get neither. */
   visualsSkill?: AcpVisualsSkillLoader
   /** How a chat adopts a conversation the agent's CLI recorded; null when it cannot. */
   transcriptImport: StructuredAgentTranscriptImport | null
@@ -176,10 +182,10 @@ const GROK_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'grok',
   command: 'grok',
   // `--always-approve` only for full access, as the chat's permission mode chooses.
-  args: ({ fullAccess, pluginDir }) => [
+  args: (input) => [
     'agent',
-    ...(fullAccess ? ['--always-approve'] : []),
-    ...(pluginDir ? ['--plugin-dir', pluginDir] : []),
+    ...(input.fullAccess ? ['--always-approve'] : []),
+    ...(input.pluginDirs ?? []).flatMap((dir) => ['--plugin-dir', dir]),
     'stdio'
   ],
   env: {},
@@ -272,7 +278,7 @@ const OMP_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'omp',
   command: 'omp',
   // Full access answers each permission request yes.
-  args: ({ pluginDir }) => ['acp', ...(pluginDir ? ['--plugin-dir', pluginDir] : [])],
+  args: (input) => ['acp', ...(input.pluginDirs ?? []).flatMap((dir) => ['--plugin-dir', dir])],
   env: {},
   dialect: OMP_ACP_DIALECT,
   loginCommand: agentSessionSignInFor('omp')?.loginCommand ?? [],

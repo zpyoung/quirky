@@ -133,6 +133,46 @@ describe('structured chat shell environment settings', () => {
   })
 })
 
+describe('native chat unshared skills setting', () => {
+  it('keeps trimmed, deduplicated string paths in order', () => {
+    expect(
+      normalizeLegacyProfile({
+        nativeChatUnsharedSkills: [
+          ' /a/SKILL.md ',
+          '/b/SKILL.md',
+          '/a/SKILL.md',
+          '',
+          '   ',
+          7,
+          null
+        ]
+      }).nativeChatUnsharedSkills
+    ).toEqual(['/a/SKILL.md', '/b/SKILL.md'])
+  })
+
+  it('keeps an empty list as an empty list', () => {
+    expect(
+      normalizeLegacyProfile({ nativeChatUnsharedSkills: [] }).nativeChatUnsharedSkills
+    ).toEqual([])
+  })
+
+  it('caps the list at 2,000 paths', () => {
+    const paths = Array.from({ length: 2500 }, (_, index) => `/skills/${index}/SKILL.md`)
+    const normalized = normalizeLegacyProfile({ nativeChatUnsharedSkills: paths })
+    expect(normalized.nativeChatUnsharedSkills).toHaveLength(2000)
+    expect(normalized.nativeChatUnsharedSkills?.[1999]).toBe('/skills/1999/SKILL.md')
+  })
+
+  it.each(['/a/SKILL.md', { 0: '/a/SKILL.md' }, 3, null, undefined])(
+    'drops a saved value that is not a list (%j)',
+    (value) => {
+      expect(
+        normalizeLegacyProfile({ nativeChatUnsharedSkills: value }).nativeChatUnsharedSkills
+      ).toBeUndefined()
+    }
+  )
+})
+
 describe('machine name setting', () => {
   it('trims persisted names and defaults missing legacy values to automatic detection', () => {
     expect(normalizeLegacyProfile({ machineName: '  Build server  ' }).machineName).toBe(

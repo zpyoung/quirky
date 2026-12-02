@@ -94,7 +94,7 @@ export function createAcpModelCatalogProbe(
     }
     const launch = {
       command,
-      args: spec.args({ fullAccess: false, pluginDir: null }),
+      args: spec.args({ fullAccess: false, pluginDirs: [] }),
       cwd,
       env,
       envToDelete

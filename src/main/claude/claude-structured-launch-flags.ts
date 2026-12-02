@@ -25,6 +25,10 @@ export type ClaudeLaunchFlags = {
    *  it off. */
   thinkingDisplayArgs: Readonly<Record<string, string>>
   visuals: { visuals: NativeChatVisualsLaunch; pluginDir: string | null } | null
+  /** Whether this CLI loads a plugin by path, for a launch that only learns it needs the answer
+   *  late (shared skills with nothing to do with visuals). Waits like the visuals check does and
+   *  shares its probe, so once either has asked, this answers at once. */
+  supportsPluginDir: () => Promise<boolean>
 }
 
 export async function resolveClaudeLaunchFlags(
@@ -39,19 +43,19 @@ export async function resolveClaudeLaunchFlags(
     deps.cliFlags?.supports(CLAUDE_THINKING_DISPLAY_FLAG, launch, budgetMs, startProbe) ?? false
   // Unlike the thinking display, a missed answer costs the chat its skill for its whole life, so
   // the plugin check waits for the probe up to its own kill time: bounded, and instant once known.
+  let pluginDirAnswer: Promise<boolean> | null = null
+  const supportsPluginDir = (): Promise<boolean> =>
+    (pluginDirAnswer ??=
+      deps.cliFlags?.supports(
+        CLAUDE_PLUGIN_DIR_FLAG,
+        launch,
+        CLAUDE_CLI_FLAG_PROBE_KILL_AFTER_MS
+      ) ?? Promise.resolve(false))
   const preparedVisuals = deps.prepareVisuals?.(sessionId) ?? Promise.resolve(null)
   const [thinksFirst, visuals, loadsPlugins] = await Promise.all([
     thinking(),
     preparedVisuals,
-    preparedVisuals.then((visuals) =>
-      visuals
-        ? (deps.cliFlags?.supports(
-            CLAUDE_PLUGIN_DIR_FLAG,
-            launch,
-            CLAUDE_CLI_FLAG_PROBE_KILL_AFTER_MS
-          ) ?? false)
-        : false
-    )
+    preparedVisuals.then((visuals) => (visuals ? supportsPluginDir() : false))
   ])
   // The plugin check may have outwaited the thinking budget and learned the version meanwhile; a
   // probe that gave none is not asked again here.
@@ -59,6 +63,7 @@ export async function resolveClaudeLaunchFlags(
     thinksFirst || (visuals ? await thinking(THINKING_RECHECK_BUDGET_MS, false) : false)
   return {
     thinkingDisplayArgs: thinks ? THINKING_DISPLAY_ARGS : {},
-    visuals: visuals ? { visuals, pluginDir: loadsPlugins ? visuals.skill.pluginDir : null } : null
+    visuals: visuals ? { visuals, pluginDir: loadsPlugins ? visuals.skill.pluginDir : null } : null,
+    supportsPluginDir
   }
 }

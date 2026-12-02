@@ -535,3 +535,37 @@ describe('projectChatTurns across a harness switch', () => {
 function patch() {
   return { head: '@@ -1 +1 @@', byteLength: 11, digest: 'x', truncated: false }
 }
+
+describe('projectChatTurns with skill uses', () => {
+  beforeEach(() => {
+    sequence = 0
+  })
+
+  const skillUse = (itemId: string, origin: 'picked' | 'agent') =>
+    row(itemId, {
+      kind: 'skill-use',
+      name: 'pdf',
+      path: '/skills/pdf/SKILL.md',
+      source: { kind: 'personal', label: 'Personal' },
+      origin
+    })
+
+  it('draws a used skill in the turn it ran in, between the owner’s message and the work', () => {
+    const turns = projectChatTurns(
+      [user('u1'), skillUse('s1', 'picked'), reply('a1', 'merging'), user('u2'), reply('a2', 'ok')],
+      options
+    )
+    expect(turns.map((turn) => turn.blocks.map((block) => block.type))).toEqual([
+      ['skill-use', 'prose'],
+      ['prose']
+    ])
+  })
+
+  it('draws a skill the agent chose in the same way', () => {
+    const [turn] = projectChatTurns(
+      [user('u1'), reply('a1', 'on it'), skillUse('s1', 'agent')],
+      options
+    )
+    expect(turn?.blocks.at(-1)).toMatchObject({ type: 'skill-use', item: { itemId: 's1' } })
+  })
+})

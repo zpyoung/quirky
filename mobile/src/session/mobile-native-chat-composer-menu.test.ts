@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
+import type { AgentSessionSlashCommand } from '../../../src/shared/agent-session-wire'
 import {
   draftAfterSkillEdit,
   narrowedMenuItems,
   leadingSkillToken,
+  mobileComposerMenuNotes,
   mobileComposerSkillTokens,
-  mobileComposerSlashItems
+  mobileComposerSlashItems,
+  mobileSkillRowMarkers,
+  pendingSkillChangesNote
 } from './mobile-native-chat-composer-menu'
 
 const reported = [
@@ -63,6 +67,155 @@ describe('mobileComposerSlashItems', () => {
     const items = mobileComposerSlashItems({ agent: 'claude', structured: undefined, query: '' })
     expect(items.length).toBeGreaterThan(0)
     expect(items.every((item) => item.kind === 'command')).toBe(true)
+  })
+})
+
+describe('the unified skill catalog', () => {
+  const unified: AgentSessionSlashCommand[] = [
+    {
+      name: 'quirk:brainstorming',
+      kind: 'skill',
+      description: 'Explore intent and design before building',
+      path: '/plugins/quirk/skills/brainstorming/SKILL.md',
+      source: { kind: 'plugin', label: 'quirk' }
+    },
+    {
+      name: 'review',
+      kind: 'skill',
+      path: '/home/.claude/skills/review/SKILL.md',
+      source: { kind: 'personal', label: 'Personal' },
+      clash: {
+        paths: ['/home/.claude/skills/review/SKILL.md', '/home/.agents/skills/review/SKILL.md']
+      }
+    },
+    {
+      name: 'pdf',
+      kind: 'skill',
+      path: '/home/.claude/skills/pdf/SKILL.md',
+      source: { kind: 'personal', label: 'Personal' },
+      pickToUse: true,
+      pending: 'removed'
+    },
+    {
+      name: 'deploy-check',
+      kind: 'skill',
+      path: '/repo/.agents/skills/deploy-check/SKILL.md',
+      source: { kind: 'project', label: 'Project' },
+      pending: 'added'
+    }
+  ]
+  const structured = { reported: unified, conversationCommands: [], sharedSkills: true }
+
+  function skillRows(agent: string) {
+    return mobileComposerSlashItems({ agent, structured, query: '' }).flatMap((item) =>
+      item.kind === 'skill' ? [item] : []
+    )
+  }
+
+  it('names every skill /name on every engine once the host merges the catalog', () => {
+    for (const agent of ['codex', 'claude', 'pi']) {
+      expect(skillRows(agent).map((row) => row.token)).toEqual([
+        '/pdf',
+        '/quirk:brainstorming',
+        '/review'
+      ])
+    }
+  })
+
+  it('keeps the engine sigil on a host that does not merge the catalog', () => {
+    const items = mobileComposerSlashItems({
+      agent: 'codex',
+      structured: { ...structured, sharedSkills: false },
+      query: ''
+    })
+    expect(items.flatMap((item) => (item.kind === 'skill' ? [item.token] : []))).toEqual([
+      '$pdf',
+      '$quirk:brainstorming',
+      '$review'
+    ])
+  })
+
+  it('carries each row as the host sent it and withholds a skill that only arrives at the next start', () => {
+    const rows = skillRows('codex')
+    expect(rows.map((row) => row.name)).not.toContain('deploy-check')
+    expect(rows.find((row) => row.name === 'quirk:brainstorming')).toMatchObject({
+      path: '/plugins/quirk/skills/brainstorming/SKILL.md',
+      source: { kind: 'plugin', label: 'quirk' },
+      sources: []
+    })
+    expect(rows.find((row) => row.name === 'review')?.clash?.paths).toHaveLength(2)
+    expect(rows.find((row) => row.name === 'pdf')?.pickToUse).toBe(true)
+  })
+
+  it('does not split or relocate rows that share a name with a reported one', () => {
+    const twins: AgentSessionSlashCommand[] = [
+      { ...unified[0]!, name: 'same', path: '/a/SKILL.md' },
+      { ...unified[0]!, name: 'same', path: '/b/SKILL.md' }
+    ]
+    const rows = mobileComposerSlashItems({
+      agent: 'claude',
+      structured: { reported: twins, conversationCommands: [], sharedSkills: true },
+      query: ''
+    }).flatMap((item) => (item.kind === 'skill' ? [item] : []))
+    expect(rows.every((row) => row.location === undefined)).toBe(true)
+  })
+
+  it('words the source tag, the clash marker with its paths, and the pick to use marker', () => {
+    const rows = skillRows('codex')
+    expect(mobileSkillRowMarkers(rows.find((row) => row.name === 'quirk:brainstorming')!)).toEqual({
+      sourceLabel: 'quirk',
+      clashLabel: null,
+      clashPaths: [],
+      pickToUse: false
+    })
+    expect(mobileSkillRowMarkers(rows.find((row) => row.name === 'review')!)).toMatchObject({
+      clashLabel: "2 copies · this engine's runs",
+      clashPaths: ['/home/.claude/skills/review/SKILL.md', '/home/.agents/skills/review/SKILL.md']
+    })
+    expect(mobileSkillRowMarkers(rows.find((row) => row.name === 'pdf')!).pickToUse).toBe(true)
+  })
+
+  it('says what pending changes apply at the next start, naming what is added and what is removed', () => {
+    expect(pendingSkillChangesNote(unified)).toBe(
+      "2 skill changes apply on this chat's next start: deploy-check added, pdf no longer shared."
+    )
+    expect(pendingSkillChangesNote([unified[2]!])).toBe(
+      "1 skill change applies on this chat's next start: pdf no longer shared."
+    )
+    expect(pendingSkillChangesNote([unified[0]!])).toBeNull()
+  })
+
+  it('draws the pick to use note, naming the engine, only when a pick to use row shows', () => {
+    const rows = mobileComposerSlashItems({ agent: 'codex', structured, query: '' })
+    expect(mobileComposerMenuNotes({ agent: 'codex', structured, rows }).pickToUse).toBe(
+      "Codex can't load shared skills on its own. Picking one sends the agent a pointer to its SKILL.md; the agent won't choose shared skills by itself."
+    )
+    const narrowed = mobileComposerSlashItems({ agent: 'codex', structured, query: 'quirk' })
+    expect(mobileComposerMenuNotes({ agent: 'codex', structured, rows: narrowed })).toEqual({
+      pickToUse: null,
+      pending: expect.stringContaining('2 skill changes apply')
+    })
+  })
+
+  it('says the engine version is too old when the host reports that reason', () => {
+    const gated = {
+      ...structured,
+      reported: unified.map((entry) =>
+        entry.pickToUse ? { ...entry, pickToUseReason: 'cli-version' as const } : entry
+      )
+    }
+    const rows = mobileComposerSlashItems({ agent: 'codex', structured: gated, query: '' })
+    expect(mobileComposerMenuNotes({ agent: 'codex', structured: gated, rows }).pickToUse).toBe(
+      "This Codex version can't load shared skills. Update it to use them without picking."
+    )
+  })
+
+  it('draws no notes where no skill row shows', () => {
+    const rows = mobileComposerSlashItems({ agent: 'codex', structured, query: 'model' })
+    expect(mobileComposerMenuNotes({ agent: 'codex', structured, rows })).toEqual({
+      pickToUse: null,
+      pending: null
+    })
   })
 })
 

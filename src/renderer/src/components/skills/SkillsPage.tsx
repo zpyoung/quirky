@@ -41,6 +41,7 @@ import {
 import { skillDeleteActionLabel } from './skill-delete-copy'
 import { SkillDeleteResultBand } from './SkillDeleteResultBand'
 import { useSkillDeleteFlow } from './use-skill-delete-flow'
+import { useSkillSharingSettings } from './use-skill-sharing-settings'
 
 const EMPTY_SKILLS: DiscoveredSkill[] = []
 const NO_FILTERS: SkillsFilterState = {
@@ -59,6 +60,7 @@ export default function SkillsPage(): React.JSX.Element {
   const closeSkillsPage = useAppStore((s) => s.closeSkillsPage)
   const runtimeTarget = useActiveSkillDiscoveryRuntimeTarget()
   const hostLabel = useSkillDiscoveryHostLabel(runtimeTarget)
+  const sharing = useSkillSharingSettings(runtimeTarget, hostLabel)
   const [scanState, setScanState] = useState<SkillScanState | null>(null)
   // Target identity changes on host switches and same-ID re-pairs.
   const currentScan = scanState?.runtimeTarget === runtimeTarget ? scanState : null
@@ -249,6 +251,7 @@ export default function SkillsPage(): React.JSX.Element {
               selectionMode={selectionMode}
               deleteSupported={deleteFlow.supported}
               deleteUnsupportedReason={deleteFlow.unsupportedReason}
+              sharing={sharing}
               onSelectedChange={(skillId, selected) =>
                 setSelectedSkillIds((current) =>
                   updatedSkillSelection(

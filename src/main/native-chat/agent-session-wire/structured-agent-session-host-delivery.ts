@@ -13,6 +13,7 @@ import {
   type StructuredAgentSessionConversationOpenOptions
 } from './structured-agent-session-conversation-open'
 import type { StructuredAgentSessionClientDelivery } from './structured-agent-session-client-delivery'
+import type { StructuredAgentSessionSharedSkills } from './structured-agent-session-shared-skills'
 import type { StructuredAgentSessionDeliveryOrder } from './structured-agent-session-delivery-order'
 import { StructuredAgentSessionDeliveryLoop } from './structured-agent-session-delivery-loop'
 import { structuredAgentSessionCommandRunning } from './structured-agent-session-command-turn'
@@ -79,7 +80,11 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     | 'readStopping'
     | 'publishStatus'
     | 'publishGenerationEnded'
+    | 'readEngineCommands'
+    | 'readCommands'
   >
+  /** What the unified skill catalog translates sends against; absent, bodies go as written. */
+  sharedSkills?: Pick<StructuredAgentSessionSharedSkills, 'engineFor' | 'launchFor' | 'ledger'>
 }): StructuredAgentSessionConversationDelivery {
   const { deps, sessions } = input
   const loop = new StructuredAgentSessionDeliveryLoop({
@@ -143,6 +148,18 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     stopping: input.clientDelivery.readStopping,
     now: () => deps.now?.() ?? Date.now(),
     acquireAborts: input.acquireAborts,
+    ...(input.sharedSkills
+      ? {
+          sharedSkills: {
+            engine: input.sharedSkills.engineFor.bind(input.sharedSkills),
+            launch: input.sharedSkills.launchFor.bind(input.sharedSkills),
+            engineCommands: (sessionId: string) =>
+              input.clientDelivery.readEngineCommands(sessionId),
+            commands: (sessionId: string) => input.clientDelivery.readCommands(sessionId),
+            ledger: input.sharedSkills.ledger
+          }
+        }
+      : {}),
     harnessHandoff: {
       stateDirectory: getProfileUserDataPath,
       handoffSentReceipt: (sessionId, switchItemId) =>

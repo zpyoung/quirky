@@ -26,13 +26,17 @@ const CALLER_ENV_TO_DELETE = [
 ]
 
 /** What a structured Pi session strips from its inheritance; the seal keeps a worker's handle.
- *  Pi gets no scratch folder, so an inherited one can only name another chat's. */
+ *  Without visuals Pi gets no scratch folder, so an inherited one can only name another chat's. */
 export const PI_RPC_SESSION_ENV_TO_DELETE: readonly string[] = [
   ...STRUCTURED_CHILD_ENV_TO_DELETE,
   'QUIRKY_TERMINAL_HANDLE',
   NATIVE_CHAT_SCRATCH_DIR_ENV,
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
 ]
+
+/** The same strips for a chat that has visuals, whose own scratch folder is set in its env. */
+export const PI_RPC_VISUALS_SESSION_ENV_TO_DELETE: readonly string[] =
+  PI_RPC_SESSION_ENV_TO_DELETE.filter((key) => key !== NATIVE_CHAT_SCRATCH_DIR_ENV)
 
 /** `env` naming no caller: a structured session's seal names its own. */
 export function withoutPiCallerEnv(env: Readonly<Record<string, string>>): Record<string, string> {

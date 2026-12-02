@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type MutableRefObject } from 'react'
+import type { AgentSessionSlashCommand } from '../../../src/shared/agent-session-wire'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import type { MobileNativeChatTab } from './mobile-native-chat-eligibility'
@@ -96,6 +97,7 @@ export function useMobileNativeChatController(args: {
   // append reaches the drafts state through this ref, set below once they exist.
   // Until the drafts mount, nothing is copied, so Edit deletes nothing.
   const appendComposerTextRef = useRef<(text: string) => boolean>(() => false)
+  const skillCatalogRef = useRef<readonly AgentSessionSlashCommand[] | undefined>(undefined)
   const { structuredSession: structuredNativeChat, session: nativeChatSession } =
     useMobileNativeChatSessionLane({
       client,
@@ -108,6 +110,7 @@ export function useMobileNativeChatController(args: {
       enabled: showNativeChat,
       connState,
       hostSupport: agentSessionHostSupport,
+      skillCatalogRef,
       appendComposerTextRef,
       onSendError,
       onActionResolved: onSendResolved
@@ -307,6 +310,7 @@ export function useMobileNativeChatController(args: {
       ? structuredNativeChat.imagePreviewsByMessageId
       : chatImagePreviewsByMessageId,
     nativeChatSession,
+    nativeChatSkillCatalogRef: skillCatalogRef,
     /** Structured lane: drives the per-turn status row and live tool progress. */
     nativeChatStructured: activeChatStructured,
     nativeChatVisualSource: activeChatStructured ? structuredNativeChat.visualSource : null,

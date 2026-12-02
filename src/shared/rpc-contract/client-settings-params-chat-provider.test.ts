@@ -32,3 +32,34 @@ describe('settings.update for Chat as a provider', () => {
     expect(SettingsUpdate.safeParse({ experimentalNativeChat: true }).success).toBe(false)
   })
 })
+
+describe('settings.update for the native chat share switches', () => {
+  it('accepts a list of SKILL.md paths, trimmed and deduplicated', () => {
+    expect(
+      SettingsUpdate.parse({
+        nativeChatUnsharedSkills: [' /a/SKILL.md ', '/a/SKILL.md', '/b/SKILL.md']
+      }).nativeChatUnsharedSkills
+    ).toEqual(['/a/SKILL.md', '/b/SKILL.md'])
+  })
+
+  it('accepts an empty list to share everything again', () => {
+    expect(SettingsUpdate.parse({ nativeChatUnsharedSkills: [] }).nativeChatUnsharedSkills).toEqual(
+      []
+    )
+  })
+
+  it('refuses a non-list, a non-string entry and a blank path', () => {
+    expect(SettingsUpdate.safeParse({ nativeChatUnsharedSkills: '/a/SKILL.md' }).success).toBe(
+      false
+    )
+    expect(SettingsUpdate.safeParse({ nativeChatUnsharedSkills: [7] }).success).toBe(false)
+    expect(SettingsUpdate.safeParse({ nativeChatUnsharedSkills: ['  '] }).success).toBe(false)
+  })
+
+  it('caps what it keeps at 2,000 paths', () => {
+    const paths = Array.from({ length: 2100 }, (_, index) => `/skills/${index}/SKILL.md`)
+    expect(
+      SettingsUpdate.parse({ nativeChatUnsharedSkills: paths }).nativeChatUnsharedSkills
+    ).toHaveLength(2000)
+  })
+})

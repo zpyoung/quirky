@@ -3131,6 +3131,10 @@
         "threadCount_one": "{{count}} comment",
         "threadCount_other": "{{count}} comments"
       },
+      "composer": {
+        "skillPendingHead_one": "{{count}} skill change applies on this chat’s next start:",
+        "skillPendingHead_other": "{{count}} skill changes apply on this chat’s next start:"
+      },
       "turn": {
         "failed": "Turn failed",
         "failedAfter": "Turn failed after {{duration}}",

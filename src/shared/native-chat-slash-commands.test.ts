@@ -97,6 +97,28 @@ describe('a session that reports its own command surface', () => {
     expect(sessionReportedSkills(reported).map((skill) => skill.name)).toEqual(['ref-oss'])
   })
 
+  it('carries what a unified catalog row says about its skill', () => {
+    const [skill] = sessionReportedSkills([
+      {
+        name: 'pdf',
+        kind: 'skill',
+        path: '/skills/pdf/SKILL.md',
+        source: { kind: 'personal', label: 'Personal' },
+        clash: { paths: ['/a/SKILL.md', '/b/SKILL.md'] },
+        pickToUse: true,
+        pending: 'removed'
+      }
+    ])
+    expect(skill).toEqual({
+      name: 'pdf',
+      path: '/skills/pdf/SKILL.md',
+      source: { kind: 'personal', label: 'Personal' },
+      clash: { paths: ['/a/SKILL.md', '/b/SKILL.md'] },
+      pickToUse: true,
+      pending: 'removed'
+    })
+  })
+
   it('prefers the description the session reported over the curated one', () => {
     expect(
       sessionSlashCommandSuggestions('claude', [

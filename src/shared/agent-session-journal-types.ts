@@ -22,6 +22,7 @@ import type { AgentMessageSource } from './agent-session-message-source'
 import type { AgentSessionExecutionOptions } from './agent-session-execution-options'
 import type { AgentJournalV1ChatItem } from './agent-session-journal-v1-items'
 import type { AgentJournalBrainstormItem } from './agent-session-brainstorm/brainstorm-journal-items'
+import type { AgentJournalSkillUseItem } from './agent-session-skill-use-item'
 import type { AgentJournalSwitchItem } from './agent-session-switch-item'
 
 export { type AgentType }
@@ -383,6 +384,7 @@ export type AgentJournalItemBody =
   | AgentJournalV1ChatItem
   | AgentJournalBrainstormItem
   | AgentJournalSwitchItem
+  | AgentJournalSkillUseItem
 
 /** Agent work, versus a backgrounded shell or command task. Classified once by
  *  the producer, which holds the provider vocabulary, so no reader re-derives it. */
