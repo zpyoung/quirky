@@ -13,8 +13,10 @@ const mocks = vi.hoisted(() => ({
   closeModal: vi.fn(),
   applyWorkstream: vi.fn(),
   focusWorkstreamHome: vi.fn(),
+  issuesGet: vi.fn(),
   issuesUpdate: vi.fn(),
   issuesStartWork: vi.fn(),
+  toastError: vi.fn(),
   jiraIssue: {
     key: 'ACME-398',
     title: 'Webhook retries',
@@ -31,7 +33,10 @@ vi.mock('../../fork-workstreams/workstreams-bridge-access', () => ({
   getWorkstreamsBridge: () => mocks.bridge
 }))
 
+vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
+
 vi.mock('@/runtime/runtime-issues-client', () => ({
+  issuesGet: mocks.issuesGet,
   issuesUpdate: mocks.issuesUpdate,
   issuesStartWork: mocks.issuesStartWork
 }))
@@ -158,6 +163,7 @@ describe('NewWorkstreamDialog', () => {
     vi.clearAllMocks()
     await i18n.changeLanguage('en')
     mocks.applyWorkstream.mockResolvedValue(undefined)
+    mocks.issuesGet.mockResolvedValue({ issue: { id: 'QRK-12', status: 'todo', revision: 3 } })
     mocks.bridge.create.mockResolvedValue({ workstream: { id: 'ws-new', home: HOME } })
     mocks.state = {
       modalData: {},
@@ -346,13 +352,16 @@ describe('NewWorkstreamDialog', () => {
 
   const QUIRKY_ISSUE = { id: 'QRK-12', title: 'Fix reattach', status: 'todo' }
 
-  function createReturnsOrchestrator(agentSessionId: string | null): void {
+  function createReturnsOrchestrator(
+    agentSessionId: string | null,
+    state: 'running' | 'starting' | 'stopped' = 'running'
+  ): void {
     mocks.bridge.create.mockResolvedValue({
       workstream: {
         id: 'ws-new',
         name: 'QRK-12 Fix reattach',
         home: HOME,
-        orchestrator: { agent: 'codex', agentSessionId }
+        orchestrator: { agent: 'codex', agentSessionId, state }
       }
     })
   }
@@ -392,12 +401,69 @@ describe('NewWorkstreamDialog', () => {
     expect(mocks.issuesStartWork).not.toHaveBeenCalled()
     expect(mocks.issuesUpdate).toHaveBeenCalledWith(expect.objectContaining({ kind: 'local' }), {
       id: 'QRK-12',
-      status: 'in_progress'
+      status: 'in_progress',
+      ifRevision: 3
     })
+  })
+
+  it('leaves the issue untouched and says so when the orchestrator failed to start', async () => {
+    createReturnsOrchestrator('session-1', 'stopped')
+    mocks.state = { ...mocks.state, modalData: { quirkyIssue: QUIRKY_ISSUE } }
+    await renderDialog()
+    await act(async () => {
+      fireEvent.click(buttonByText('Create workstream'))
+    })
+
+    expect(mocks.issuesGet).not.toHaveBeenCalled()
+    expect(mocks.issuesStartWork).not.toHaveBeenCalled()
+    expect(mocks.issuesUpdate).not.toHaveBeenCalled()
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      'The orchestrator didn’t start, so QRK-12 was left as it was.'
+    )
+    expect(mocks.closeModal).toHaveBeenCalled()
+  })
+
+  it('records the issue while the orchestrator is still starting', async () => {
+    createReturnsOrchestrator('session-1', 'starting')
+    mocks.state = { ...mocks.state, modalData: { quirkyIssue: QUIRKY_ISSUE } }
+    await renderDialog()
+    await act(async () => {
+      fireEvent.click(buttonByText('Create workstream'))
+    })
+
+    expect(mocks.issuesStartWork).toHaveBeenCalled()
+    expect(mocks.toastError).not.toHaveBeenCalled()
+  })
+
+  it('does not reopen an issue that was completed after the dialog opened', async () => {
+    createReturnsOrchestrator('session-1')
+    mocks.issuesGet.mockResolvedValue({ issue: { id: 'QRK-12', status: 'done', revision: 5 } })
+    mocks.state = { ...mocks.state, modalData: { quirkyIssue: QUIRKY_ISSUE } }
+    await renderDialog()
+    await act(async () => {
+      fireEvent.click(buttonByText('Create workstream'))
+    })
+
+    expect(mocks.bridge.create).toHaveBeenCalled()
+    expect(mocks.issuesStartWork).not.toHaveBeenCalled()
+    expect(mocks.issuesUpdate).not.toHaveBeenCalled()
+  })
+
+  it('does not move an issue to in progress when it was completed and no session exists', async () => {
+    createReturnsOrchestrator(null)
+    mocks.issuesGet.mockResolvedValue({ issue: { id: 'QRK-12', status: 'done', revision: 5 } })
+    mocks.state = { ...mocks.state, modalData: { quirkyIssue: QUIRKY_ISSUE } }
+    await renderDialog()
+    await act(async () => {
+      fireEvent.click(buttonByText('Create workstream'))
+    })
+
+    expect(mocks.issuesUpdate).not.toHaveBeenCalled()
   })
 
   it('leaves a done issue alone', async () => {
     createReturnsOrchestrator('session-1')
+    mocks.issuesGet.mockResolvedValue({ issue: { id: 'QRK-12', status: 'done', revision: 5 } })
     mocks.state = {
       ...mocks.state,
       modalData: { quirkyIssue: { ...QUIRKY_ISSUE, status: 'done' } }
