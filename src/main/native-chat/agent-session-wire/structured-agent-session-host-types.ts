@@ -29,6 +29,7 @@ import type { StructuredAgentId } from '../../../shared/agent-session-provider-h
 import type { StructuredAgentRegistry } from './structured-agent-registry'
 import type { StructuredAgentSessionStartupLimits } from './structured-agent-session-startup-attempt-contract'
 import type { AgentChatPermissionMode } from '../../../shared/agent-chat-permission-mode'
+import type { StructuredAgentSessionSharedSkillsDeps } from './structured-agent-session-shared-skills'
 
 export type StructuredAgentSessionCaller = { callerKey: string }
 
@@ -180,6 +181,9 @@ export type StructuredAgentSessionHostDeps = {
   modelCatalog?: AgentModelCatalogService
   /** The chat-naming job: its last failure per chat, and the user's request to run it again. */
   conversationNaming?: StructuredAgentSessionConversationNaming
+  /** What the unified skill catalog reads from the runtime; absent, only chats the launch side
+   *  registered show shared skills. */
+  sharedSkills?: StructuredAgentSessionSharedSkillsDeps
 }
 
 /** A failed naming run, published only while the chat is still named `forName`. */

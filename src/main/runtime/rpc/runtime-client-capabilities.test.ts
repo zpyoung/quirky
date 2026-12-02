@@ -1,4 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { AGENT_SESSION_RUNTIME_CAPABILITIES } from '../../../shared/agent-session-runtime-capabilities'
+import {
+  AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY,
+  AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY,
+  AGENT_SESSION_SKILL_USE_ITEM_CAPABILITY
+} from '../../../shared/native-chat-shared-skills'
 import { parseRuntimeClientCapabilities } from './runtime-client-capabilities'
 
 describe('parseRuntimeClientCapabilities', () => {
@@ -18,5 +24,27 @@ describe('parseRuntimeClientCapabilities', () => {
     Array.from({ length: 65 }, () => 'future.v1')
   ])('rejects malformed or oversized capability input', (value) => {
     expect(parseRuntimeClientCapabilities(value)).toEqual([])
+  })
+})
+
+describe('shared skill capabilities', () => {
+  it('keeps the two ids a client declares', () => {
+    const declared = [
+      AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY,
+      AGENT_SESSION_SKILL_USE_ITEM_CAPABILITY
+    ]
+    expect(parseRuntimeClientCapabilities(declared)).toEqual(declared)
+  })
+
+  it('advertises the host capability, and never the client-declared ones', () => {
+    expect(AGENT_SESSION_RUNTIME_CAPABILITIES).toContain(
+      AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY
+    )
+    expect(AGENT_SESSION_RUNTIME_CAPABILITIES).not.toContain(
+      AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY
+    )
+    expect(AGENT_SESSION_RUNTIME_CAPABILITIES).not.toContain(
+      AGENT_SESSION_SKILL_USE_ITEM_CAPABILITY
+    )
   })
 })

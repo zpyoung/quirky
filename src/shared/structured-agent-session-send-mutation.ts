@@ -120,7 +120,8 @@ export function structuredAgentSessionSendBody(
   }
 }
 
-/** The picked skills a message still names, once per file: an edit can delete a `$name`. */
+/** The picked skills a message still names, once per file: an edit can delete a `$name` or the
+ *  leading `/name`. */
 export function pickedSkillsInText(
   text: string,
   skills: readonly AgentJournalSkillRef[]
@@ -136,6 +137,10 @@ export function pickedSkillsInText(
 }
 
 function textNamesSkill(text: string, name: string): boolean {
+  return textMentionsSkill(text, name) || textOpensWithSkill(text, name)
+}
+
+function textMentionsSkill(text: string, name: string): boolean {
   const token = `$${name}`
   for (let at = text.indexOf(token); at !== -1; at = text.indexOf(token, at + 1)) {
     // Ends where a skill name can't continue, as Codex reads a mention: `$review,` names `review`.
@@ -144,4 +149,15 @@ function textNamesSkill(text: string, name: string): boolean {
     }
   }
   return false
+}
+
+/** The unified catalog's skill pill is `/<name>` at the start of the message. */
+function textOpensWithSkill(text: string, name: string): boolean {
+  const start = text.length - text.trimStart().length
+  const end = start + 1 + name.length
+  return (
+    text.charAt(start) === '/' &&
+    text.startsWith(name, start + 1) &&
+    !/[\w:-]/u.test(text.charAt(end))
+  )
 }

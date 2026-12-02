@@ -6,6 +6,7 @@ import { SendParams } from './rpc-contract/structured-agent-session-params'
 import { structuredAgentSessionPayloadFingerprint } from './structured-agent-session-mutation'
 import {
   agentSessionSendBodyFingerprint,
+  pickedSkillsInText,
   structuredAgentSessionMessageSendMutation
 } from './structured-agent-session-send-mutation'
 
@@ -157,5 +158,27 @@ describe('send fingerprints never cover the sender', () => {
     })
     expect(SendParams.safeParse(params(BODY)).success).toBe(true)
     expect(SendParams.safeParse(params({ ...BODY, from: FROM })).success).toBe(false)
+  })
+})
+
+describe('picked skills a message still names', () => {
+  const review = { name: 'review', path: '/skills/review/SKILL.md' }
+
+  it.each([
+    ['a $name mention', 'run $review now'],
+    ['a leading /name token', '/review the diff'],
+    ['a leading /name token after whitespace', '  /review'],
+    ['a name with a plugin prefix', '/team:review go']
+  ])('keeps a skill named by %s', (_label, text) => {
+    const skill = text.includes('team:') ? { ...review, name: 'team:review' } : review
+    expect(pickedSkillsInText(text, [skill])).toEqual([skill])
+  })
+
+  it.each([
+    ['a /name that is not leading', 'please run /review'],
+    ['a longer name', '/reviewer go'],
+    ['an edit that deleted the token', 'the diff']
+  ])('drops a skill for %s', (_label, text) => {
+    expect(pickedSkillsInText(text, [review])).toEqual([])
   })
 })
