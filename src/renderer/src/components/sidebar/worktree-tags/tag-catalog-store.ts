@@ -115,7 +115,7 @@ function isOpExpired(op: PendingTagCatalogOp, now: number): boolean {
  * run in the order they were made, each against the names the host holds after the ones before
  * it, so a recolor of a renamed tag reaches a host that still spells the old name. An op replays
  * at most once per host and never once it is past its retention. When an op fails, the later ops
- * on the same tag (and on the name it was renaming to) wait for the next refresh, so a failed
+ * on the same tag, and on every name a held-back rename would reach, wait for the next refresh, so a failed
  * recolor is retried before a rename can leave it pointing at a name the host no longer has.
  */
 async function replayPendingOps(hostKey: string, hostTags: readonly WorktreeTag[]): Promise<void> {
@@ -128,10 +128,10 @@ async function replayPendingOps(hostKey: string, hostTags: readonly WorktreeTag[
       continue
     }
     const key = normalizeTagName(op.name)
-    if (!names.has(key) || stalled.has(key)) {
+    if (!names.has(key)) {
       continue
     }
-    if (await applyOpToHost(hostKey, op)) {
+    if (!stalled.has(key) && (await applyOpToHost(hostKey, op))) {
       markOpApplied(op, hostKey)
       if (op.op === 'delete') {
         names.delete(key)
