@@ -116,17 +116,22 @@ async function discoverForkCatalogs(root) {
         continue
       }
       if (entry.name.startsWith('fork-')) {
-        const localesDir = path.join(filePath, 'locales')
-        try {
+        // `locales` plus any sibling `locales-<area>` folder, so parallel UI areas own separate files
+        const featureEntries = await fs.readdir(filePath, { withFileTypes: true })
+        const localesDirNames = featureEntries
+          .filter(
+            (featureEntry) =>
+              featureEntry.isDirectory() &&
+              (featureEntry.name === 'locales' || featureEntry.name.startsWith('locales-'))
+          )
+          .map((featureEntry) => featureEntry.name)
+        for (const localesDirName of localesDirNames) {
+          const localesDir = path.join(filePath, localesDirName)
           const localeFiles = (await fs.readdir(localesDir)).filter((name) =>
             name.endsWith('.json')
           )
           if (localeFiles.length > 0) {
             catalogs.push({ featureDir: filePath, localesDir, localeFiles })
-          }
-        } catch (error) {
-          if (error?.code !== 'ENOENT') {
-            throw error
           }
         }
       }

@@ -1,0 +1,9 @@
+{
+  "components": {
+    "fork-workstreams": {
+      "workstreams": {
+        "name": "Workstreams"
+      }
+    }
+  }
+}

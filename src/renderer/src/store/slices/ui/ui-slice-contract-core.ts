@@ -124,6 +124,7 @@ export type UiViewHistory =
   | 'mobile'
   | 'ledger'
   | 'heimdall'
+  | 'workstreams-archive'
 
 export type UISliceCore = {
   sidebarOpen: boolean
