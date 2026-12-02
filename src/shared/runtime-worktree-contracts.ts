@@ -196,6 +196,7 @@ export type RuntimeWorktreeCreateResult = {
   workspaceLineage?: WorkspaceLineage | null
   warnings: WorktreeLineageWarning[]
   warning?: string
+  portBlockWarning?: CreateWorktreeResult['portBlockWarning']
   startupTerminal?: CreateWorktreeResult['startupTerminal']
   agentTerminalHandle?: string
 }
