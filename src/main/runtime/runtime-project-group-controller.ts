@@ -321,10 +321,12 @@ export class RuntimeProjectGroupController {
       })
       assertFolderWorkspacePathUsable(status)
     }
+    // the store mutates the row `existing` points at, so read the prior flag first
+    const wasArchived = existing?.isArchived === true
     const updated = store.updateFolderWorkspace(folderWorkspaceId, updates)
     if (updated) {
       this.deps.notifyReposChanged()
-      if (updates.isArchived === true && existing?.isArchived !== true) {
+      if (updates.isArchived === true && !wasArchived) {
         // The flag is already saved, so a failed sleep is reported without undoing it.
         await this.deps
           .sleepFolderWorkspace(folderWorkspaceKey(folderWorkspaceId))

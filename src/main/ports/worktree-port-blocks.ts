@@ -16,6 +16,17 @@ export type WorktreePortBlockStorage = {
   changed: () => void
 }
 
+/** Persisted rows are untrusted, so only blocks on a slot boundary inside the range count; slots never overlap. */
+function readAllocatedBlock(value: unknown): WorktreePortBlock | undefined {
+  const block = readPortBlock(value)
+  return block &&
+    block.start >= WORKTREE_PORT_RANGE_START &&
+    block.start + block.size - 1 <= WORKTREE_PORT_RANGE_END &&
+    (block.start - WORKTREE_PORT_RANGE_START) % WORKTREE_PORT_BLOCK_SIZE === 0
+    ? block
+    : undefined
+}
+
 /**
  * Reserves aligned blocks of ports per workspace key on this host. A block is never handed to two
  * keys, and stays reserved until `release`, so callers release only after a confirmed removal.
@@ -24,13 +35,13 @@ export class WorktreePortBlocks {
   constructor(private readonly storage: WorktreePortBlockStorage) {}
 
   get(key: string): WorktreePortBlock | null {
-    return readPortBlock(this.storage.blocks()[key]) ?? null
+    return readAllocatedBlock(this.storage.blocks()[key]) ?? null
   }
 
   /** Idempotent per key. Null when every block in the range is taken. */
   allocate(key: string): WorktreePortBlock | null {
     const blocks = this.storage.blocks()
-    const existing = readPortBlock(blocks[key])
+    const existing = readAllocatedBlock(blocks[key])
     if (existing) {
       return existing
     }
@@ -70,7 +81,9 @@ export class WorktreePortBlocks {
   /** Persisted rows are untrusted JSON, so a malformed one reserves nothing. */
   private takenStarts(): Set<number> {
     return new Set(
-      Object.values(this.storage.blocks()).flatMap((block) => readPortBlock(block)?.start ?? [])
+      Object.values(this.storage.blocks()).flatMap(
+        (block) => readAllocatedBlock(block)?.start ?? []
+      )
     )
   }
 }
