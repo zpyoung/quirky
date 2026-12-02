@@ -1,4 +1,9 @@
-import { getBoundPluginHostMethod, type PluginHostServices } from './plugin-host-method-bindings'
+import {
+  getBoundPluginHostMethod,
+  PluginHostServiceError,
+  type PluginHostServices
+} from './plugin-host-method-bindings'
+import { serviceFetchParams } from '../../shared/plugins/plugin-host-api'
 import { isQualifiedPluginKey } from '../../shared/plugins/plugin-manifest'
 import { gatePluginHostCall as decidePluginHostCall } from '../../shared/plugins/plugin-capability-gate'
 import type { PluginCapabilityKind } from '../../shared/plugins/plugin-capabilities'
@@ -13,7 +18,11 @@ import type { PluginAuditLog } from './plugin-audit-log'
  * suite can run the identical chokepoint against a fake service set.
  */
 
-export type { PluginHostServices } from './plugin-host-method-bindings'
+export {
+  PluginHostServiceError,
+  type PluginHostRuntimeServices,
+  type PluginHostServices
+} from './plugin-host-method-bindings'
 
 export type ExecutePluginHostCallInput = {
   /** Qualified plugin key, bound host-side from authenticated identity. */
@@ -111,7 +120,7 @@ export async function executePluginHostCall(
     await auditMutation('error').catch(() => undefined)
     return {
       ok: false,
-      code: 'action_failed',
+      code: error instanceof PluginHostServiceError ? error.code : 'action_failed',
       error: error instanceof Error ? error.message : String(error)
     }
   }
@@ -138,7 +147,27 @@ function summarizeParams(method: string, params: unknown): string {
     case 'secrets.delete':
     case 'settings.set':
       return `key=${String(record.key)}`
+    case 'commands.invoke':
+      return `command=${String(record.id)}`
+    case 'service.fetch': {
+      const parsed = serviceFetchParams.safeParse(params)
+      const method = parsed.success ? (parsed.data.init?.method ?? 'GET') : 'GET'
+      return `service=${String(record.serviceId)} method=${method}`
+    }
+    case 'browser.openTab':
+    case 'shell.openExternal':
+      return `origin=${urlOrigin(record.url)}`
+    case 'browser.focusTab':
+      return `tab=${String(record.tabId)}`
     default:
       return ''
+  }
+}
+
+function urlOrigin(value: unknown): string {
+  try {
+    return new URL(String(value)).origin
+  } catch {
+    return 'invalid'
   }
 }

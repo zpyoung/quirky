@@ -72,3 +72,44 @@ describe('plugin panel serve RPC identity', () => {
     })
   })
 })
+
+describe('plugins.panelPushSubscribe', () => {
+  it('delivers pushes for the subscribed plugin and unsubscribes on abort', async () => {
+    let listener: ((push: unknown) => void) | null = null
+    const stop = vi.fn()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the subscribe handler only touches whenReady and panelPush.subscribe.
+    setPluginServiceForRpc({
+      whenReady: vi.fn().mockResolvedValue(undefined),
+      panelPush: {
+        subscribe: vi.fn((next: (push: unknown) => void) => {
+          listener = next
+          return stop
+        })
+      }
+    } as unknown as PluginService)
+    const streaming = eraseRpcMethods(PLUGIN_METHODS).find(
+      (entry) => entry.name === 'plugins.panelPushSubscribe'
+    )
+    if (!streaming || !('stream' in streaming)) {
+      throw new Error('missing streaming method')
+    }
+    const abort = new AbortController()
+    const emit = vi.fn()
+
+    const done = streaming.handler(
+      { pluginKey: 'quirky-samples.demo' },
+      { ...context('c'), signal: abort.signal },
+      emit
+    )
+    await vi.waitFor(() => expect(listener).not.toBeNull())
+    const mine = { pluginKey: 'quirky-samples.demo', kind: 'publish', topic: 't', data: 1 }
+    listener!(mine)
+    listener!({ ...mine, pluginKey: 'quirky-samples.other' })
+    abort.abort()
+    await done
+
+    expect(emit).toHaveBeenCalledTimes(1)
+    expect(emit).toHaveBeenCalledWith({ type: 'push', push: mine })
+    expect(stop).toHaveBeenCalledTimes(1)
+  })
+})

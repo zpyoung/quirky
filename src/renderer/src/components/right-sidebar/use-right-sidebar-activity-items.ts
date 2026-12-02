@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { CircleDot, Plug, Files, GitBranch, ListChecks, Workflow } from 'lucide-react'
 import { useAppStore } from '@/store'
 import { useRepoById } from '@/store/selectors'
@@ -19,6 +19,7 @@ import {
 } from '@/store/plugin-panels'
 import { useShortcutLabel } from '@/hooks/useShortcutLabel'
 import { translate } from '@/i18n/i18n'
+import { ensurePluginTab } from '@/lib/ensure-plugin-tab'
 import { useIssuesTriageBadge } from '@/components/issues/use-issues-triage-badge'
 import { AgentSessionHistoryIcon } from './agent-session-history-icon'
 import { useSourceControlDirtyItemOverride } from './fork-dirty-branch-indicator/use-source-control-dirty-item-override'
@@ -32,6 +33,8 @@ export type RightSidebarActivityItems = {
   pluginSystemEnabled: boolean
   pluginFetchStatus: PluginPanelsFetchStatus
   installedPluginTabKeys: Set<string>
+  /** Opens a main-location panel as a workspace tab; false when the key is not one, so the caller routes the sidebar. */
+  openMainPanelTab: (tabKey: string) => boolean
 }
 
 export function useRightSidebarActivityItems({
@@ -72,6 +75,29 @@ export function useRightSidebarActivityItems({
   const installedPluginTabKeys = useMemo(
     () => collectInstalledPluginTabKeys(installedPlugins),
     [installedPlugins]
+  )
+
+  const mainPanelTabKeys = useMemo(
+    () =>
+      new Set<string>(
+        visiblePluginPanels
+          .filter((panel) => panel.location === 'main')
+          .map((panel) => panel.tabKey)
+      ),
+    [visiblePluginPanels]
+  )
+  const openMainPanelTab = useCallback(
+    (tabKey: string): boolean => {
+      if (!mainPanelTabKeys.has(tabKey)) {
+        return false
+      }
+      const worktreeId = useAppStore.getState().activeWorktreeId
+      if (worktreeId) {
+        ensurePluginTab(worktreeId, tabKey)
+      }
+      return true
+    },
+    [mainPanelTabKeys]
   )
 
   const sourceControlDirtyItemOverride = useSourceControlDirtyItemOverride()
@@ -174,6 +200,7 @@ export function useRightSidebarActivityItems({
     activeFolderWorkspaceKey,
     pluginSystemEnabled,
     pluginFetchStatus,
-    installedPluginTabKeys
+    installedPluginTabKeys,
+    openMainPanelTab
   }
 }

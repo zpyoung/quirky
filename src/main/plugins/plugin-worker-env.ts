@@ -5,7 +5,7 @@
  * diverges from the sidecar precedent, which spreads the full process.env.
  */
 
-const WORKER_ENV_ALLOWLIST = [
+export const WORKER_ENV_ALLOWLIST = [
   'PATH',
   'HOME',
   'USERPROFILE',

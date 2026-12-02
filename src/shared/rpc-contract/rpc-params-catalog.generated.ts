@@ -511,8 +511,11 @@ import { WorkerStartParams } from './orchestration-worker-start-params'
 import { WorkerDispatchParams as WorkerDispatchParamsOfOrchestrationWorkerStopParams } from './orchestration-worker-stop-params'
 import {
   PluginInvokeCommandParams,
+  PluginPanelPushSubscribeParams,
   PluginReadPanelEntryParams,
+  PluginRestartServiceParams,
   PluginSetEnabledParams,
+  PluginSetSecretParams,
   PluginsPanelActionParams
 } from './plugins-params'
 import {
@@ -1311,8 +1314,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'plugins.invokeCommand': PluginInvokeCommandParams,
   'plugins.list': null,
   'plugins.panelAction': PluginsPanelActionParams,
+  'plugins.panelPushSubscribe': PluginPanelPushSubscribeParams,
   'plugins.readPanelEntry': PluginReadPanelEntryParams,
+  'plugins.restartService': PluginRestartServiceParams,
   'plugins.setEnabled': PluginSetEnabledParams,
+  'plugins.setSecret': PluginSetSecretParams,
   'preflight.check': PreflightCheck,
   'preflight.detectAgents': PreflightAgentDetection,
   'preflight.detectRemoteAgents': PreflightDetectRemoteAgents,

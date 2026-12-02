@@ -37,6 +37,26 @@ export function pluginCapabilityDescription(kind: string, fallback: string): str
         'auto.components.settings.PluginConsentDialog.capability.settingsOwn',
         "Read and change the plugin's own settings"
       )
+    case 'panel:invoke':
+      return translate(
+        'auto.components.settings.PluginConsentDialog.capability.panelInvoke',
+        "Let the plugin's panels run its own commands, open its panels, and receive its updates"
+      )
+    case 'service':
+      return translate(
+        'auto.components.settings.PluginConsentDialog.capability.service',
+        'Run its declared background programs on your computer and talk to them'
+      )
+    case 'browser:open':
+      return translate(
+        'auto.components.settings.PluginConsentDialog.capability.browserOpen',
+        'Open web pages in browser tabs in Quirky'
+      )
+    case 'shell:openExternal':
+      return translate(
+        'auto.components.settings.PluginConsentDialog.capability.shellOpenExternal',
+        'Open links in your default browser or other apps'
+      )
     default:
       return fallback
   }

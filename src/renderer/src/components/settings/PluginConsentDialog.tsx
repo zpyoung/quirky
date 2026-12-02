@@ -8,6 +8,9 @@ import { PluginVmRecipeConsentPreview } from './PluginVmRecipeConsentPreview'
 import { PluginKeybindingConsentPreview } from './PluginKeybindingConsentPreview'
 import { PluginConsentProvenance } from './PluginConsentProvenance'
 import { pluginCapabilityDescription } from './plugin-capability-presentation'
+import { PluginServiceEnvList, type PluginHostService } from './PluginServiceEnvList'
+import { diffPluginConsent, type PluginConsentDiff } from './plugin-consent-diff'
+import { cn } from '@/lib/utils'
 import {
   Dialog,
   DialogContent,
@@ -98,6 +101,144 @@ function consentTitle(plugin: PluginHostListEntry): string {
   )
 }
 
+type ConsentRow = { key: string; isNew: boolean; node: React.ReactNode }
+
+function serviceCommandLine(service: PluginHostService): string {
+  return service.resolvedCommand
+    ? [service.resolvedCommand, ...service.args].join(' ')
+    : [service.command, ...service.args].join(' ')
+}
+
+function consentRows(plugin: PluginHostListEntry, diff: PluginConsentDiff | null): ConsentRow[] {
+  const services = plugin.services ?? []
+  const rows: ConsentRow[] = plugin.capabilities.map((capability) => ({
+    key: capability.kind,
+    isNew:
+      diff !== null &&
+      (diff.newCapabilityKinds.has(capability.kind) ||
+        (capability.kind === 'service' && diff.changedServiceIds.size > 0)),
+    node: (
+      <div className="flex items-start gap-2 text-sm leading-6">
+        <Check className="mt-1 size-3.5 shrink-0 text-muted-foreground" />
+        <span className="min-w-0">
+          {pluginCapabilityDescription(capability.kind, capability.description)}{' '}
+          <span className="font-mono text-[11px] text-muted-foreground">({capability.kind})</span>
+          {capability.kind === 'service'
+            ? services.map((service) => (
+                <span
+                  key={service.id}
+                  className="mt-0.5 block break-all font-mono text-[11px] text-muted-foreground"
+                >
+                  {serviceCommandLine(service)}
+                </span>
+              ))
+            : null}
+        </span>
+      </div>
+    )
+  }))
+  const withEnv = services.filter((service) => service.env.length > 0)
+  if (withEnv.length > 0) {
+    rows.push({
+      key: 'service-env',
+      isNew: diff !== null && diff.newEnvPatterns.size > 0,
+      node: (
+        <div className="flex items-start gap-2 text-sm leading-6">
+          <Check className="mt-1 size-3.5 shrink-0 text-muted-foreground" />
+          <div className="min-w-0 space-y-1">
+            <span>
+              {translate(
+                'auto.components.settings.PluginConsentDialog.serviceEnv',
+                'Receive these environment variables'
+              )}
+            </span>
+            {withEnv.map((service) => (
+              <div key={service.id}>
+                {withEnv.length > 1 ? (
+                  <p className="font-mono text-[11px] text-muted-foreground">{service.id}</p>
+                ) : null}
+                <PluginServiceEnvList
+                  env={service.env}
+                  variant="matched"
+                  highlightPatterns={diff?.newEnvPatterns.get(service.id)}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      )
+    })
+  }
+  return rows
+}
+
+function ConsentRowGroup({
+  label,
+  rows,
+  emphasized
+}: {
+  label: string
+  rows: ConsentRow[]
+  emphasized?: boolean
+}): React.JSX.Element {
+  return (
+    <div className="space-y-2">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
+        {label}
+      </p>
+      <div className="space-y-2">
+        {rows.map((row) => (
+          <div
+            key={row.key}
+            className={cn(emphasized && 'rounded-md border border-border bg-muted/50 p-2')}
+          >
+            {row.node}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function ConsentRows({ plugin }: { plugin: PluginHostListEntry }): React.JSX.Element | null {
+  const diff = plugin.needsReconsent ? diffPluginConsent(plugin) : null
+  const rows = consentRows(plugin, diff)
+  if (rows.length === 0) {
+    return null
+  }
+  const newRows = rows.filter((row) => row.isNew)
+  if (!diff || newRows.length === 0) {
+    return (
+      <ConsentRowGroup
+        label={translate(
+          'auto.components.settings.PluginConsentDialog.capabilities',
+          'This plugin can'
+        )}
+        rows={rows}
+      />
+    )
+  }
+  const allowedRows = rows.filter((row) => !row.isNew)
+  return (
+    <>
+      <ConsentRowGroup
+        label={translate('auto.components.settings.PluginConsentDialog.newRows', 'New')}
+        rows={newRows}
+        emphasized
+      />
+      {allowedRows.length > 0 ? (
+        <ConsentRowGroup
+          label={translate(
+            'auto.components.settings.PluginConsentDialog.allowedRows',
+            'Already allowed'
+          )}
+          rows={allowedRows}
+        />
+      ) : null}
+    </>
+  )
+}
+
 export function PluginConsentDialog({
   plugin: currentPlugin,
   onDecision
@@ -176,29 +317,7 @@ export function PluginConsentDialog({
                 {trustTierShort(plugin)}
               </span>
             </div>
-            {plugin.capabilities.length > 0 ? (
-              <div className="space-y-2">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-                  {translate(
-                    'auto.components.settings.PluginConsentDialog.capabilities',
-                    'This plugin can'
-                  )}
-                </p>
-                <div className="space-y-2">
-                  {plugin.capabilities.map((capability) => (
-                    <div key={capability.kind} className="flex items-start gap-2 text-sm leading-6">
-                      <Check className="mt-1 size-3.5 shrink-0 text-muted-foreground" />
-                      <span>
-                        {pluginCapabilityDescription(capability.kind, capability.description)}{' '}
-                        <span className="font-mono text-[11px] text-muted-foreground">
-                          ({capability.kind})
-                        </span>
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : null}
+            <ConsentRows plugin={plugin} />
             <div className="flex items-start gap-2 rounded-md border border-border bg-muted/50 px-3.5 py-3 text-sm leading-6">
               <AlertTriangle className="mt-1 size-4 shrink-0" />
               <span>

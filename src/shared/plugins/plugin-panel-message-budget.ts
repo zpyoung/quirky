@@ -14,6 +14,8 @@ export type PanelMessageBudget = {
   readonly maxBytes?: number
   /** Returns null when the message may proceed, or a refusal reason. */
   admit(now: number, messageBytes: number): 'oversized' | 'rate_limited' | null
+  /** Milliseconds until the next message would fit the window; 0 when it already fits. */
+  retryAfterMs?(now: number): number
 }
 
 export function createPanelMessageBudget(
@@ -40,6 +42,13 @@ export function createPanelMessageBudget(
         return 'oversized'
       }
       return null
+    },
+    retryAfterMs(now) {
+      const live = timestamps.filter((timestamp) => timestamp > now - perMs)
+      if (live.length < maxMessages) {
+        return 0
+      }
+      return Math.max(0, live[live.length - maxMessages]! + perMs - now)
     }
   }
 }
@@ -54,7 +63,8 @@ export function createPanelControlMessageBudget(): PanelMessageBudget {
   return {
     maxBytes: PANEL_CONTROL_MESSAGE_MAX_BYTES,
     admit: (_now, messageBytes) =>
-      messageBytes > PANEL_CONTROL_MESSAGE_MAX_BYTES ? 'oversized' : null
+      messageBytes > PANEL_CONTROL_MESSAGE_MAX_BYTES ? 'oversized' : null,
+    retryAfterMs: () => 0
   }
 }
 

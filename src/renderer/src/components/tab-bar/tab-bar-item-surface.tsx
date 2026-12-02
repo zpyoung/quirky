@@ -13,6 +13,7 @@ export type TabBarItemSurfaceProps = Pick<
   | 'activeFileId'
   | 'activeBrowserTabId'
   | 'activeSimulatorTabId'
+  | 'activePluginTabId'
   | 'activeTabType'
   | 'expandedPaneByTabId'
   | 'onCloseSplitPane'
@@ -49,6 +50,7 @@ export function renderTabBarItems({
     activeFileId,
     activeBrowserTabId,
     activeSimulatorTabId,
+    activePluginTabId,
     activeTabType,
     expandedPaneByTabId
   } = props
@@ -77,6 +79,9 @@ export function renderTabBarItems({
     }
     if (item.type === 'simulator') {
       return activeTabType === 'simulator' && item.id === activeSimulatorTabId
+    }
+    if (item.type === 'plugin') {
+      return activeTabType === 'plugin' && item.id === activePluginTabId
     }
     if (item.type === 'agent-session') {
       return activeTabType === 'agent-session' && item.id === activeTabId

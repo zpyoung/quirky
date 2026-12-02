@@ -95,12 +95,67 @@ const eventsSubscribeParams = z.object({
 })
 const eventsSubscribeResult = z.object({ subscribed: z.array(z.enum(PLUGIN_EVENT_NAMES)) })
 
+export const commandsInvokeParams = z.object({
+  id: z.string().min(1),
+  args: z.unknown().optional()
+})
+const commandsInvokeResult = z.object({ result: z.unknown() })
+
+const PANEL_TOPIC_MAX_LENGTH = 64
+export const panelsPublishParams = z.object({
+  topic: z.string().min(1).max(PANEL_TOPIC_MAX_LENGTH),
+  data: z.unknown()
+})
+const panelsPublishResult = z.object({ delivered: z.number().int().nonnegative() })
+
+export const panelsOpenParams = z.object({ panelId: z.string().min(1) })
+const panelsOpenResult = z.object({ opened: z.boolean() })
+
+export const PLUGIN_SERVICE_FETCH_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const
+export const serviceFetchParams = z.object({
+  serviceId: z.string().min(1),
+  path: z.string().regex(/^\/(?!\/)\S*$/, 'must start with a single "/"'),
+  init: z
+    .object({
+      method: z.enum(PLUGIN_SERVICE_FETCH_METHODS).optional(),
+      headers: z.record(z.string(), z.string()).optional(),
+      body: z.string().optional()
+    })
+    .optional()
+})
+const serviceFetchResult = z.object({
+  status: z.number().int(),
+  headers: z.record(z.string(), z.string()),
+  body: z.string()
+})
+
+export const browserOpenTabParams = z.object({
+  url: z.string().min(1),
+  activate: z.boolean().optional()
+})
+const browserOpenTabResult = z.object({ tabId: z.string().min(1) })
+export const browserFocusTabParams = z.object({ tabId: z.string().min(1) })
+const browserFocusTabResult = z.object({ focused: z.boolean() })
+
+export const shellOpenExternalParams = z.object({ url: z.string().min(1) })
+const shellOpenExternalResult = z.object({ opened: z.literal(true) })
+
 export type PluginHostMethodSpec = {
   name: string
   /** pluginApi minor the method appeared in (`1.0` for the v0 set). */
   since: string
   /** Machine-readable resource boundary enforced by the host binding. */
-  scope: 'active-worktree' | 'explicit-terminal' | 'plugin-private' | 'desktop' | 'host-events'
+  scope:
+    | 'active-worktree'
+    | 'explicit-terminal'
+    | 'plugin-private'
+    | 'desktop'
+    | 'host-events'
+    | 'plugin-own'
+    | 'desktop-links'
+  /** Panel admission budget: `own-plugin` calls reach only the caller's own
+   *  plugin and get the larger lane; `host` calls keep the tight one. */
+  lane: 'host' | 'own-plugin'
   stability: 'experimental'
   capability: PluginCapabilityKind
   /** Mutations are audit-logged with actor `plugin:<id>`. */
@@ -113,11 +168,12 @@ export type PluginHostMethodSpec = {
 }
 
 const spec = <P extends z.ZodTypeAny, R extends z.ZodTypeAny>(
-  entry: Omit<PluginHostMethodSpec, 'params' | 'result' | 'stability'> & {
+  entry: Omit<PluginHostMethodSpec, 'params' | 'result' | 'stability' | 'lane'> & {
+    lane?: PluginHostMethodSpec['lane']
     params: P
     result: R
   }
-): PluginHostMethodSpec => ({ ...entry, stability: 'experimental' })
+): PluginHostMethodSpec => ({ lane: 'host', ...entry, stability: 'experimental' })
 
 export const PLUGIN_HOST_API_V0: readonly PluginHostMethodSpec[] = [
   spec({
@@ -249,6 +305,79 @@ export const PLUGIN_HOST_API_V0: readonly PluginHostMethodSpec[] = [
     panel: false,
     params: eventsSubscribeParams,
     result: eventsSubscribeResult
+  }),
+  spec({
+    name: 'commands.invoke',
+    since: '1.1',
+    scope: 'plugin-own',
+    lane: 'own-plugin',
+    capability: 'panel:invoke',
+    mutation: true,
+    panel: true,
+    params: commandsInvokeParams,
+    result: commandsInvokeResult
+  }),
+  spec({
+    name: 'panels.publish',
+    since: '1.1',
+    scope: 'plugin-own',
+    capability: 'panel:invoke',
+    mutation: false,
+    panel: false,
+    params: panelsPublishParams,
+    result: panelsPublishResult
+  }),
+  spec({
+    name: 'panels.open',
+    since: '1.1',
+    scope: 'plugin-own',
+    lane: 'own-plugin',
+    capability: 'panel:invoke',
+    mutation: false,
+    panel: true,
+    params: panelsOpenParams,
+    result: panelsOpenResult
+  }),
+  spec({
+    name: 'service.fetch',
+    since: '1.1',
+    scope: 'plugin-own',
+    lane: 'own-plugin',
+    capability: 'service',
+    mutation: true,
+    panel: true,
+    params: serviceFetchParams,
+    result: serviceFetchResult
+  }),
+  spec({
+    name: 'browser.openTab',
+    since: '1.1',
+    scope: 'desktop-links',
+    capability: 'browser:open',
+    mutation: true,
+    panel: true,
+    params: browserOpenTabParams,
+    result: browserOpenTabResult
+  }),
+  spec({
+    name: 'browser.focusTab',
+    since: '1.1',
+    scope: 'desktop-links',
+    capability: 'browser:open',
+    mutation: true,
+    panel: true,
+    params: browserFocusTabParams,
+    result: browserFocusTabResult
+  }),
+  spec({
+    name: 'shell.openExternal',
+    since: '1.1',
+    scope: 'desktop-links',
+    capability: 'shell:openExternal',
+    mutation: true,
+    panel: true,
+    params: shellOpenExternalParams,
+    result: shellOpenExternalResult
   })
 ]
 
@@ -266,4 +395,10 @@ export const PLUGIN_PANEL_ACTIONS = PLUGIN_HOST_API_V0.filter((entry) => entry.p
 
 export function isPluginPanelAction(action: string): boolean {
   return PLUGIN_PANEL_ACTIONS.includes(action)
+}
+
+/** Which admission lane an action belongs to, or null for a non-panel action. */
+export function getPluginPanelActionLane(action: string): 'host' | 'own-plugin' | null {
+  const entry = SPEC_BY_NAME.get(action)
+  return entry?.panel ? entry.lane : null
 }

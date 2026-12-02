@@ -43,7 +43,7 @@ export function getActiveEntityIdForTabType(
   if (activeTabType === 'agent-session') {
     return activeAgentSessionEntityId
   }
-  if (activeTabType === 'simulator') {
+  if (activeTabType === 'simulator' || activeTabType === 'plugin') {
     return activeTabId
   }
   return activeTabId

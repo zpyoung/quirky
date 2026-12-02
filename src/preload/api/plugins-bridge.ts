@@ -5,6 +5,7 @@ import type {
 } from '../../shared/plugins/plugin-panel-bridge'
 import type { PluginConsentRequest } from '../../shared/plugins/plugin-consent-request'
 import type { PluginChangeEvent } from '../../shared/plugins/plugin-change-event'
+import type { PluginPanelPush } from '../../shared/plugins/plugin-panel-push'
 import type {
   PluginHostInstallResult,
   PluginHostInstallSource,
@@ -12,6 +13,7 @@ import type {
   PluginHostLogLine,
   PreloadApi
 } from '../api-types'
+import type { PluginHostService } from './plugin-host-api'
 
 export const pluginsApi = {
   list: (): Promise<PluginHostListEntry[]> => ipcRenderer.invoke('plugins:list'),
@@ -49,6 +51,44 @@ export const pluginsApi = {
   getLogs: (args: { pluginKey: string }): Promise<PluginHostLogLine[]> =>
     ipcRenderer.invoke('plugins:getLogs', args),
   refresh: (): Promise<PluginHostListEntry[]> => ipcRenderer.invoke('plugins:refresh'),
+  openLink: (sessionToken: string, href: string) =>
+    ipcRenderer.invoke('plugins:panelAction', {
+      sessionToken,
+      action: 'shell.openExternal',
+      params: { url: href }
+    }),
+  restartService: (pluginKey: string, serviceId: string) =>
+    ipcRenderer.invoke('plugins:restartService', { pluginKey, serviceId }),
+  setSecret: (pluginKey: string, name: string, value: string) =>
+    ipcRenderer.invoke('plugins:setSecret', { pluginKey, name, value }),
+  onPanelPush: (callback): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, push: PluginPanelPush): void =>
+      callback(push)
+    ipcRenderer.on('plugins:panelPush', listener)
+    return () => {
+      ipcRenderer.removeListener('plugins:panelPush', listener)
+    }
+  },
+  onOpenPanel: (callback): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      event: { pluginKey: string; panelId: string }
+    ): void => callback(event)
+    ipcRenderer.on('plugins:openPanel', listener)
+    return () => {
+      ipcRenderer.removeListener('plugins:openPanel', listener)
+    }
+  },
+  onServicesChanged: (callback): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      event: { pluginKey: string; services: PluginHostService[] }
+    ): void => callback(event)
+    ipcRenderer.on('plugins:servicesChanged', listener)
+    return () => {
+      ipcRenderer.removeListener('plugins:servicesChanged', listener)
+    }
+  },
   onChanged: (callback): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, change: PluginChangeEvent): void =>
       callback(change)

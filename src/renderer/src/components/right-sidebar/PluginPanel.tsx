@@ -10,7 +10,8 @@ import {
 } from '../../../../shared/plugins/plugin-panel-shell'
 import {
   callPanelActionViaPreload,
-  createPanelBridgeMessageHandler
+  createPanelBridgeMessageHandler,
+  createPanelPushSender
 } from './plugin-panel-bridge-host'
 import { createPanelWatchdog } from './plugin-panel-watchdog'
 import { buildPanelDesignTokenCss, currentPanelColorScheme } from './plugin-panel-design-token-css'
@@ -93,11 +94,22 @@ function PluginPanel({ tabKey }: PluginPanelProps): React.JSX.Element {
       onPong: (pingId) => watchdog.handlePong(pingId)
     })
     window.addEventListener('message', handler)
+    const pushSender = createPanelPushSender({
+      getPanelWindow: () => iframeRef.current?.contentWindow ?? null,
+      isActive: () => active
+    })
+    const unsubscribePush = window.api?.plugins?.onPanelPush?.((push) => {
+      if (push.pluginKey === pluginKey) {
+        pushSender.push(push)
+      }
+    })
     return () => {
       active = false
       window.removeEventListener('message', handler)
+      unsubscribePush?.()
+      pushSender.dispose()
     }
-  }, [panelDocument, sessionToken, watchdog])
+  }, [panelDocument, pluginKey, sessionToken, watchdog])
 
   useEffect(() => {
     if (!panelFrameKey || loadedFrameKey !== panelFrameKey) {

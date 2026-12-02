@@ -51,6 +51,7 @@ function sanitizeRendererSettingsUpdate(args: Partial<GlobalSettings>): Partial<
   // Plugin consent and enablement are main-owned authority state. Renderer
   // writes must pass the dedicated reviewed-fingerprint handlers.
   delete sanitizedArgs.pluginConsents
+  delete sanitizedArgs.pluginConsentSnapshots
   delete sanitizedArgs.disabledPlugins
   return sanitizedArgs
 }

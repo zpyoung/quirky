@@ -9,6 +9,7 @@ type ContributionValidationManifest = {
   main?: string
   contributes: {
     panels: IdentifiedContribution[]
+    services?: (IdentifiedContribution & { port?: number | 'auto' })[]
     commands: (IdentifiedContribution & { action?: string; context?: 'global' | 'worktree' })[]
     events: { on: string }[]
     languagePacks: { locale: string }[]
@@ -44,6 +45,7 @@ export function validatePluginManifestContributions(
   manifest: ContributionValidationManifest,
   ctx: RefinementCtx
 ): void {
+  const services = manifest.contributes.services ?? []
   for (const path of ['panels', 'commands'] as const) {
     rejectDuplicateValues(
       manifest.contributes[path],
@@ -53,6 +55,13 @@ export function validatePluginManifestContributions(
       ctx
     )
   }
+  rejectDuplicateValues(
+    services,
+    (entry) => (entry as IdentifiedContribution).id,
+    'services',
+    'services id',
+    ctx
+  )
   rejectDuplicateValues(
     manifest.contributes.languagePacks,
     (entry) => (entry as { locale: string }).locale.toLowerCase(),
@@ -140,5 +149,29 @@ export function validatePluginManifestContributions(
       path: ['capabilities'],
       message: 'events:subscribe capability required when contributes.events is non-empty'
     })
+  }
+  if (
+    services.length > 0 &&
+    !manifest.capabilities.some((capability) => capability.kind === 'service')
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['capabilities'],
+      message: 'service capability required when contributes.services is non-empty'
+    })
+  }
+  const ports = new Set<number>()
+  for (const [index, service] of services.entries()) {
+    if (typeof service.port !== 'number') {
+      continue
+    }
+    if (ports.has(service.port)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['contributes', 'services', index, 'port'],
+        message: `duplicate service port: ${service.port}`
+      })
+    }
+    ports.add(service.port)
   }
 }

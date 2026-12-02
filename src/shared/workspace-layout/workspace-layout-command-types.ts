@@ -138,7 +138,10 @@ export type LayoutCommand =
       /** The editor's file id: the tab's entity. Absent (main's own opens only; the wire still
        *  requires it): main picks it for `file`. */
       fileId?: string
-      contentType: Exclude<TabContentType, 'terminal' | 'browser' | 'agent-session' | 'simulator'>
+      contentType: Exclude<
+        TabContentType,
+        'terminal' | 'browser' | 'agent-session' | 'simulator' | 'plugin'
+      >
       /** Present for edit-mode files, which are restored after restart. */
       file?: LayoutEditorFile
       /** What the tab shows beyond its file; not saved. */

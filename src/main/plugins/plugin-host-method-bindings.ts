@@ -1,5 +1,12 @@
 import {
+  browserFocusTabParams,
+  browserOpenTabParams,
+  commandsInvokeParams,
   getPluginHostMethodSpec,
+  panelsOpenParams,
+  panelsPublishParams,
+  serviceFetchParams,
+  shellOpenExternalParams,
   PLUGIN_HOST_API_V0,
   PLUGIN_TERMINAL_ID_MAX_LENGTH,
   PLUGIN_WORKSPACE_LABEL_MAX_LENGTH,
@@ -13,6 +20,13 @@ export type PluginWorktreeContext = {
   branch: string
   displayName: string
 }
+
+/** Services bound over runtime services alone; the per-plugin own-plugin
+ *  services are added by the caller that knows the plugin identity. */
+export type PluginHostRuntimeServices = Omit<
+  PluginHostServices,
+  'invokeOwnCommand' | 'publishToPanels' | 'openOwnPanel'
+>
 
 /** Structural service surface the facade delegates to. Desktop main binds it
  *  over runtime services; relay policy and conformance tests bind fakes. */
@@ -47,7 +61,47 @@ export type PluginHostServices = {
     set(pluginId: string, key: string, value: unknown): { ok: true } | { ok: false; error: string }
   }
   subscribeEvents(pluginId: string, events: PluginEventName[]): PluginEventName[]
+  invokeOwnCommand(commandId: string, args: unknown): Promise<unknown>
+  /** Returns the number of listeners the push reached. */
+  publishToPanels(topic: string, data: unknown): number
+  /** False when no window can show the panel (headless). */
+  openOwnPanel(panelId: string): boolean
+  /** Absent services make the matching host method answer `unavailable`.
+   *  Failures that map to a typed panel error code throw PluginHostServiceError. */
+  serviceFetch?(
+    serviceId: string,
+    path: string,
+    init: PluginServiceFetchInit | undefined
+  ): Promise<{ status: number; headers: Record<string, string>; body: string }>
+  openBrowserTab?(url: string, activate: boolean): Promise<{ tabId: string }>
+  focusBrowserTab?(tabId: string): Promise<{ focused: boolean }>
+  openExternal?(url: string): Promise<void>
 }
+
+export type PluginServiceFetchInit = {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  headers?: Record<string, string>
+  body?: string
+}
+
+/** Thrown by a host service to surface a typed error code to the plugin. */
+export class PluginHostServiceError extends Error {
+  constructor(
+    readonly code: PluginHostServiceErrorCode,
+    message: string
+  ) {
+    super(message)
+    this.name = 'PluginHostServiceError'
+  }
+}
+
+export type PluginHostServiceErrorCode =
+  | 'service_unavailable'
+  | 'service_timeout'
+  | 'payload_too_large'
+  | 'url_not_allowed'
+  | 'invalid_request'
+  | 'unavailable'
 
 export type BoundPluginHostMethod = {
   spec: PluginHostMethodSpec
@@ -167,6 +221,47 @@ const HANDLERS = new Map<string, BoundPluginHostMethod>([
   definePluginMethod('events.subscribe', async (params, { pluginId, services }) => {
     const { events } = params as { events: PluginEventName[] }
     return { subscribed: services.subscribeEvents(pluginId, events) }
+  }),
+  definePluginMethod('commands.invoke', async (params, { services }) => {
+    const { id, args } = commandsInvokeParams.parse(params)
+    return { result: await services.invokeOwnCommand(id, args) }
+  }),
+  definePluginMethod('panels.publish', async (params, { services }) => {
+    const { topic, data } = panelsPublishParams.parse(params)
+    return { delivered: services.publishToPanels(topic, data) }
+  }),
+  definePluginMethod('panels.open', async (params, { services }) => {
+    const { panelId } = panelsOpenParams.parse(params)
+    return { opened: services.openOwnPanel(panelId) }
+  }),
+  definePluginMethod('service.fetch', async (params, { services }) => {
+    const { serviceId, path, init } = serviceFetchParams.parse(params)
+    if (!services.serviceFetch) {
+      throw new PluginHostServiceError('unavailable', 'plugin services are not available')
+    }
+    return services.serviceFetch(serviceId, path, init)
+  }),
+  definePluginMethod('browser.openTab', async (params, { services }) => {
+    const { url, activate } = browserOpenTabParams.parse(params)
+    if (!services.openBrowserTab) {
+      throw new PluginHostServiceError('unavailable', 'browser tabs are not available')
+    }
+    return services.openBrowserTab(url, activate ?? true)
+  }),
+  definePluginMethod('browser.focusTab', async (params, { services }) => {
+    const { tabId } = browserFocusTabParams.parse(params)
+    if (!services.focusBrowserTab) {
+      throw new PluginHostServiceError('unavailable', 'browser tabs are not available')
+    }
+    return services.focusBrowserTab(tabId)
+  }),
+  definePluginMethod('shell.openExternal', async (params, { services }) => {
+    const { url } = shellOpenExternalParams.parse(params)
+    if (!services.openExternal) {
+      throw new PluginHostServiceError('unavailable', 'opening external links is not available')
+    }
+    await services.openExternal(url)
+    return { opened: true }
   })
 ])
 

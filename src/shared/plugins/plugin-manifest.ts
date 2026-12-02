@@ -16,6 +16,7 @@ import {
   pluginRelativePathSchema
 } from './plugin-manifest-fields'
 import { validatePluginManifestContributions } from './plugin-manifest-contribution-validation'
+import { serviceContributionSchema } from './plugin-service-manifest'
 
 /**
  * Plugin manifest v1 (`quirky-plugin.json` at the plugin root). The
@@ -33,10 +34,11 @@ const SEMVER_RE =
   /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/
 export const PLUGIN_PANEL_LIMIT = 64
 export const PLUGIN_COMMAND_LIMIT = 256
+export const PLUGIN_SERVICE_LIMIT = 4
 
 // Why: v0 supports only the ">=x.y.z" form. A closed grammar keeps the gate
 // predictable; richer ranges can be added without breaking old manifests.
-const quirkyEngineRangeSchema = z
+export const quirkyEngineRangeSchema = z
   .string()
   .max(64)
   .regex(/^>=\d+\.\d+\.\d+$/, 'must be a ">=x.y.z" version range')
@@ -47,7 +49,9 @@ const panelContributionSchema = z.object({
   /** Lucide icon name rendered in the right-sidebar activity bar. */
   icon: z.string().min(1).max(64).optional(),
   /** HTML entry rendered inside a sandboxed panel frame. */
-  entry: pluginRelativePathSchema
+  entry: pluginRelativePathSchema,
+  /** Where the panel renders; an absent value means `sidebar`. */
+  location: z.enum(['sidebar', 'main']).optional()
 })
 
 const commandContributionSchema = z.object({
@@ -96,6 +100,7 @@ const pluginManifestV1Object = z.object({
   contributes: z
     .object({
       panels: z.array(panelContributionSchema).max(PLUGIN_PANEL_LIMIT).default([]),
+      services: z.array(serviceContributionSchema).max(PLUGIN_SERVICE_LIMIT).optional(),
       commands: z.array(commandContributionSchema).max(PLUGIN_COMMAND_LIMIT).default([]),
       events: z.array(eventContributionSchema).max(PLUGIN_EVENT_SUBSCRIPTION_LIMIT).default([]),
       languagePacks: z

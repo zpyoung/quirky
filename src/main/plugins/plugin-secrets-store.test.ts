@@ -70,6 +70,16 @@ describe('PluginSecretsStore', () => {
     expect(first.get('token')).toEqual({ ok: true, value: null })
   })
 
+  it('lists stored secret names without values and fails on an unreadable vault', async () => {
+    const root = await tempRoot()
+    const store = new PluginSecretsStore(root, 'acme.demo')
+    expect(store.keys()).toEqual({ ok: true, value: [] })
+
+    store.set('HUB_TOKEN', 'a')
+    store.set('OTHER', 'b')
+    expect(store.keys()).toEqual({ ok: true, value: ['HUB_TOKEN', 'OTHER'] })
+  })
+
   it('fails closed without OS encryption and writes no plaintext file', async () => {
     const root = await tempRoot()
     storageMocks.available = false

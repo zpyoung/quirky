@@ -17,13 +17,15 @@ export function useRightSidebarTabRouting({
   activeFolderWorkspaceKey,
   pluginSystemEnabled,
   pluginFetchStatus,
-  installedPluginTabKeys
+  installedPluginTabKeys,
+  openMainPanelTab
 }: {
   visibleItems: ActivityBarItem[]
   activeFolderWorkspaceKey: string | null
   pluginSystemEnabled: boolean
   pluginFetchStatus: PluginPanelsFetchStatus
   installedPluginTabKeys: Set<string>
+  openMainPanelTab?: (tabKey: string) => boolean
 }): RightSidebarTabRouting {
   const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
   const rightSidebarRouteRequestId = useAppStore((s) => s.rightSidebarRouteRequestId)
@@ -84,6 +86,9 @@ export function useRightSidebarTabRouting({
     rememberedFolderTabByWorkspaceKeyRef.current[activeFolderWorkspaceKey] = effectiveTab
   }, [activeFolderWorkspaceKey, effectiveTab, visibleItems])
   const selectActivityTab = (tab: ActiveRightSidebarTab): void => {
+    if (openMainPanelTab?.(tab)) {
+      return
+    }
     if (activeFolderWorkspaceKey) {
       rememberedFolderTabByWorkspaceKeyRef.current[activeFolderWorkspaceKey] = tab
     }
