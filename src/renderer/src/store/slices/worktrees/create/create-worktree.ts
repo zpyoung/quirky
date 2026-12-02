@@ -37,6 +37,8 @@ import {
   type WorktreeCreateAttempt,
   type WorktreeCreateRequest
 } from './worktree-create-payload'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { holdCreatedSidebarWorkspace } from '@/lib/sidebar-pending-layer'
 import {
   notifyWorktreeParentDropped,
@@ -248,6 +250,20 @@ export function createCreateWorktree(
           }
           const { result } = outcome
           showLocalBaseRefRefreshToast(result.localBaseRefRefresh, result.worktree)
+          if (result.portBlockWarning) {
+            toast.warning(
+              translate(
+                'auto.store.slices.worktrees.portRangeFull',
+                'Created without a port block'
+              ),
+              {
+                description: translate(
+                  'auto.store.slices.worktrees.portRangeFullDetail',
+                  'The port range on this host is full, so this workspace has no ports reserved.'
+                )
+              }
+            )
+          }
           if (result.baseFallback) {
             requestWorktreeBaseFallbackNotice(result.baseFallback)
           }

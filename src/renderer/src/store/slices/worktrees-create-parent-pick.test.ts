@@ -100,6 +100,21 @@ describe('createWorktree composer parent pick', () => {
     )
   })
 
+  it('warns when the host has no free port block for the new workspace', async () => {
+    const store = createParentPickStore()
+    mockApi.worktrees.create.mockResolvedValue({
+      worktree: makeWorktree({ id: 'repo1::/path/child', repoId: 'repo1', path: '/path/child' }),
+      portBlockWarning: 'port_range_exhausted'
+    })
+
+    await store.getState().createWorktree('repo1', 'feature', 'origin/main')
+
+    expect(toast.warning).toHaveBeenCalledWith(
+      'Created without a port block',
+      expect.objectContaining({ description: expect.stringContaining('port range') })
+    )
+  })
+
   it('warns when an archived parent pick is dropped before create', async () => {
     const parent = makeWorktree({
       id: 'repo1::/path/parent',

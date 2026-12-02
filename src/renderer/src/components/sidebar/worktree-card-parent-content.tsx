@@ -21,6 +21,8 @@ export function WorktreeCardParentContent({
 }): React.JSX.Element {
   const {
     worktree,
+    repo,
+    hostContextLabel,
     affiliateListMode,
     newCardStyle,
     showStatus,
@@ -97,7 +99,12 @@ export function WorktreeCardParentContent({
         workspaceTitleRenameDisabled={isDeleting || affiliateListMode}
         detailsAfter={
           <>
-            <WorktreeCardHoverFacts worktree={worktree} showTags={cardDetails.tags} />
+            <WorktreeCardHoverFacts
+              worktree={worktree}
+              showTags={cardDetails.tags}
+              projectLabel={repo?.displayName}
+              hostLabel={hostContextLabel}
+            />
             {workspacePorts.length > 0 ? <WorktreeCardPortsDetails ports={workspacePorts} /> : null}
           </>
         }

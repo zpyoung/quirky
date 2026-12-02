@@ -21,7 +21,7 @@ function getLineageSourceLabel(source: string): string {
 
 export function printLineageSummary(
   result: Pick<RuntimeWorktreeCreateResult, 'lineage' | 'workspaceLineage'> &
-    Partial<Pick<RuntimeWorktreeCreateResult, 'warnings'>>,
+    Partial<Pick<RuntimeWorktreeCreateResult, 'warnings' | 'portBlockWarning'>>,
   json: boolean
 ): void {
   if (json) {
@@ -29,6 +29,11 @@ export function printLineageSummary(
   }
   for (const warning of result.warnings ?? []) {
     console.error(`warning: ${warning.message}`)
+  }
+  if (result.portBlockWarning) {
+    console.error(
+      'warning: the port range on this host is full, so this workspace has no port block'
+    )
   }
   if (result.workspaceLineage) {
     const { parentWorkspaceKey, capture } = result.workspaceLineage
