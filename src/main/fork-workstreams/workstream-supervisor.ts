@@ -1,9 +1,10 @@
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
-import { parseWorkspaceKey } from '../../shared/workspace-scope'
 import { buildOrchestratorPreamble } from '../../shared/fork-workstreams/orchestrator-preamble'
+import { RemoteMemberReconciler } from './workstream-remote-member-reconcile'
 import type { OrchestratorPatch } from './workstream-service'
 import type { TerminalWorkerWait } from './workstream-service-ports'
 import type {
+  Member,
   Todo,
   Workstream,
   WorkstreamSummary
@@ -44,6 +45,11 @@ export type SupervisedWorkstreams = {
   onChanged(listener: (id: string) => void): () => void
   appendActivity(id: string, entry: Workstream['activity'][number]): Promise<void>
   updateOrchestrator(id: string, patch: OrchestratorPatch): Promise<Workstream>
+  noteWorktreeRemoved(
+    worktreeId: string,
+    hostId?: string,
+    options?: { changesUnknown?: boolean }
+  ): Promise<void>
 }
 
 /** Where a worker's lifecycle edges reach the escalation that waits on them. */
@@ -93,6 +99,8 @@ export type WorkstreamSupervisorDeps = {
   workerExitReported(args: { runId: string; sessionId: string; exitedAt: number }): boolean
   /** Terminal workers of a Run and whether each waits on a person; absent when none can be observed. */
   terminalWorkersWaiting?(runId: string): Promise<TerminalWorkerWait[]>
+  /** Whether a member's workspace is still on its host; `'unverified'` when the host could not say. */
+  memberExists?(member: Member): Promise<boolean | 'unverified'>
   isShuttingDown(): boolean
   now(): number
   setTimer(run: () => void, delayMs: number): { cancel(): void }
@@ -131,8 +139,19 @@ export class WorkstreamSupervisor {
   private stopChanges: (() => void) | null = null
   private waitingTerminals = new Set<string>()
   private waitPoll: { cancel(): void } | null = null
+  private readonly remoteReconciler: RemoteMemberReconciler | null
 
-  constructor(private readonly deps: WorkstreamSupervisorDeps) {}
+  constructor(private readonly deps: WorkstreamSupervisorDeps) {
+    const { memberExists } = deps
+    this.remoteReconciler = memberExists
+      ? new RemoteMemberReconciler({
+          service: deps.service,
+          memberExists,
+          isShuttingDown: () => deps.isShuttingDown(),
+          now: () => deps.now()
+        })
+      : null
+  }
 
   /** Starts following record changes, for the member-changed wake. */
   async start(): Promise<void> {
@@ -244,19 +263,26 @@ export class WorkstreamSupervisor {
   }
 
   private scheduleTerminalWaitPoll(): void {
-    if (!this.deps.terminalWorkersWaiting || this.waitPoll) {
+    if ((!this.deps.terminalWorkersWaiting && !this.deps.memberExists) || this.waitPoll) {
       return
     }
     this.waitPoll = this.deps.setTimer(() => {
       this.waitPoll = null
       void this.pollTerminalWaits()
         .catch((error: unknown) => console.warn('[workstreams] terminal wait poll failed', error))
+        .then(() => this.reconcileRemoteMembers())
+        .catch((error: unknown) => console.warn('[workstreams] remote member check failed', error))
         .finally(() => {
           if (this.stopChanges) {
             this.scheduleTerminalWaitPoll()
           }
         })
     }, TERMINAL_WAIT_POLL_MS)
+  }
+
+  /** Re-checks members on paired runtimes; see `RemoteMemberReconciler`. */
+  async reconcileRemoteMembers(): Promise<void> {
+    await this.remoteReconciler?.reconcile(() => this.activeRecords())
   }
 
   /** A worker's turn moved on, so a question it was waiting on has been answered where it sits. */
@@ -518,55 +544,5 @@ export class WorkstreamSupervisor {
     return summaries
       .map((summary) => this.recordOrNull(summary.id))
       .filter((record): record is Workstream => record !== null && record.archivedAt === null)
-  }
-}
-
-function memberWorkspaceId(workspaceKey: string): string {
-  const scope = parseWorkspaceKey(workspaceKey)
-  if (scope?.type === 'folder') {
-    return `folder:${scope.folderWorkspaceId}`
-  }
-  return scope?.type === 'worktree' ? scope.worktreeId : workspaceKey
-}
-
-/**
- * A synchronous view of which workspaces hold workers of an active workstream, for the
- * notification gates that cannot wait on the service. The orchestrator's home is not one of them.
- */
-export class WorkstreamMemberIndex {
-  private workspaces = new Set<string>()
-  private stopChanges: (() => void) | null = null
-
-  constructor(
-    private readonly service: Pick<SupervisedWorkstreams, 'list' | 'get' | 'onChanged'>
-  ) {}
-
-  async start(): Promise<void> {
-    this.stopChanges ??= this.service.onChanged(() => void this.refresh())
-    await this.refresh()
-  }
-
-  stop(): void {
-    this.stopChanges?.()
-    this.stopChanges = null
-  }
-
-  /** Accepts a worktree id, a `worktree:` key or a `folder:` key. */
-  isMemberWorkspace(workspaceId: string): boolean {
-    return this.workspaces.has(memberWorkspaceId(workspaceId))
-  }
-
-  private async refresh(): Promise<void> {
-    const next = new Set<string>()
-    for (const summary of await this.service.list({})) {
-      try {
-        for (const member of this.service.get(summary.id).workstream.members) {
-          next.add(memberWorkspaceId(member.workspaceKey))
-        }
-      } catch {
-        // a workstream that vanished between the list and the read has no members to count
-      }
-    }
-    this.workspaces = next
   }
 }

@@ -1,7 +1,9 @@
 import type { WorkstreamService } from './workstream-service'
 
 type RemovalEventSource = {
-  onWorktreeLifecycle(listener: (event: { kind: string; worktreeId: string }) => void): () => void
+  onWorktreeLifecycle(
+    listener: (event: { kind: string; worktreeId: string; hostId?: string }) => void
+  ): () => void
 }
 
 /**
@@ -16,7 +18,7 @@ export function observeWorktreeRemovals(
     if (event.kind !== 'removed') {
       return
     }
-    service.noteWorktreeRemoved(event.worktreeId).catch((error: unknown) => {
+    service.noteWorktreeRemoved(event.worktreeId, event.hostId).catch((error: unknown) => {
       console.warn('[workstreams] could not record a removed member', event.worktreeId, error)
     })
   })

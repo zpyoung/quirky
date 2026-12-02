@@ -12,6 +12,7 @@ import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { setWorkspaceQuietPredicate } from '../runtime/workspace-notification-mute'
 import { setWorkstreamEscalationHandler } from './workstream-escalation-port'
 import { WorkstreamEscalations } from './workstream-escalation'
+import { WorkstreamMemberIndex } from './workstream-member-index'
 import { createMilestoneNotifier } from './workstream-milestone'
 import {
   createWorkstreamRollupPort,
@@ -20,7 +21,6 @@ import {
 } from './workstream-rollup-port'
 import type { WorkstreamService, WorkstreamPorts } from './workstream-service'
 import {
-  WorkstreamMemberIndex,
   WorkstreamSupervisor,
   type OrchestratorRuntime,
   type WorkstreamSignal,
@@ -31,7 +31,11 @@ const STARTUP_CHECK_DELAY_MS = 10_000
 
 type SupervisionPorts = Pick<
   WorkstreamPorts,
-  'sessionWorkspace' | 'launchOrchestrator' | 'mintOrchestratorSessionId' | 'terminalWorkersWaiting'
+  | 'sessionWorkspace'
+  | 'launchOrchestrator'
+  | 'mintOrchestratorSessionId'
+  | 'terminalWorkersWaiting'
+  | 'memberExists'
 >
 
 export type WorkstreamSupervision = {
@@ -208,6 +212,7 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
         escalations: escalationHandler,
         sessionWorkspace: ports.sessionWorkspace,
         terminalWorkersWaiting: ports.terminalWorkersWaiting,
+        memberExists: ports.memberExists,
         workerExitReported: (args) => workerExitReported(runtime, args),
         isShuttingDown: () => quitting,
         now: Date.now,

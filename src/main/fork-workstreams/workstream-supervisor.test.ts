@@ -16,6 +16,7 @@ import {
   getActiveNotificationDeliveryService
 } from '../notifications/notification-delivery-service'
 import { setWorkspaceQuietPredicate } from '../runtime/workspace-notification-mute'
+import { WorkstreamMemberIndex } from './workstream-member-index'
 import { createMilestoneNotifier } from './workstream-milestone'
 import type { TerminalWorkerWait } from './workstream-service-ports'
 import {
@@ -23,7 +24,6 @@ import {
   ORCHESTRATOR_DEATH_SETTLE_MS,
   TERMINAL_WAIT_POLL_MS,
   WORKER_EXIT_GRACE_MS,
-  WorkstreamMemberIndex,
   WorkstreamSupervisor,
   type OrchestratorDeath,
   type OrchestratorPatch,
@@ -112,7 +112,10 @@ function build() {
     exitReported: false,
     workspaceOf: new Map<string, { hostId: string; workspaceKey: WorkspaceKey }>(),
     escalationEdges: new Array<string>(),
-    terminalWaits: new Array<TerminalWorkerWait>()
+    terminalWaits: new Array<TerminalWorkerWait>(),
+    existence: new Map<string, boolean | 'unverified'>(),
+    existenceChecks: new Array<string>(),
+    removals: new Array<{ worktreeId: string; hostId?: string; changesUnknown?: boolean }>()
   }
   let minted = 0
 
@@ -137,6 +140,20 @@ function build() {
       record = { ...record, orchestrator: { ...record.orchestrator, ...patch } }
       emit()
       return Promise.resolve(structuredClone(record))
+    },
+    noteWorktreeRemoved: (
+      worktreeId: string,
+      hostId?: string,
+      options?: { changesUnknown?: boolean }
+    ) => {
+      state.removals.push({ worktreeId, hostId, changesUnknown: options?.changesUnknown })
+      record = {
+        ...record,
+        members: record.members.filter(
+          (member) => member.hostId !== hostId || member.workspaceKey !== `worktree:${worktreeId}`
+        )
+      }
+      return Promise.resolve()
     }
   }
 
@@ -173,6 +190,11 @@ function build() {
     sessionWorkspace: (sessionId) => Promise.resolve(state.workspaceOf.get(sessionId) ?? null),
     workerExitReported: () => state.exitReported,
     terminalWorkersWaiting: () => Promise.resolve(state.terminalWaits),
+    memberExists: (member) => {
+      const key = `${member.hostId}|${member.workspaceKey}`
+      state.existenceChecks.push(key)
+      return Promise.resolve(state.existence.get(key) ?? 'unverified')
+    },
     isShuttingDown: () => state.shuttingDown,
     now: () => clock,
     setTimer: (run, delayMs) => {
@@ -320,6 +342,61 @@ describe('WorkstreamSupervisor signals', () => {
     harness.supervisor.stop()
 
     expect(harness.timers.every((timer) => timer.cancelled)).toBe(true)
+  })
+
+  describe('members on a paired runtime', () => {
+    const REMOTE = 'runtime:env-1'
+    const REMOTE_KEY: WorkspaceKey = 'worktree:remote-wt'
+
+    function addRemoteMember(): void {
+      harness.edit((draft) => {
+        draft.members.push({
+          ...draft.members[0],
+          hostId: REMOTE,
+          workspaceKey: REMOTE_KEY
+        })
+      })
+    }
+
+    it('detaches a member the runtime confirms gone, noting its changes are unknown', async () => {
+      addRemoteMember()
+      harness.state.existence.set(`${REMOTE}|${REMOTE_KEY}`, false)
+      harness.state.existence.set(`local|${UI_WORKSPACE}`, false)
+
+      await harness.supervisor.reconcileRemoteMembers()
+
+      expect(harness.state.removals).toEqual([
+        { worktreeId: 'remote-wt', hostId: REMOTE, changesUnknown: true }
+      ])
+      expect(harness.current().members.map((member) => member.workspaceKey)).toEqual([UI_WORKSPACE])
+    })
+
+    it('leaves a member alone when the runtime is unverified or still has it', async () => {
+      addRemoteMember()
+
+      await harness.supervisor.reconcileRemoteMembers()
+      harness.advance(2 * MINUTE)
+      harness.state.existence.set(`${REMOTE}|${REMOTE_KEY}`, true)
+      await harness.supervisor.reconcileRemoteMembers()
+
+      expect(harness.state.removals).toEqual([])
+      expect(harness.current().members).toHaveLength(2)
+    })
+
+    it('checks at most once a minute', async () => {
+      addRemoteMember()
+      harness.state.existence.set(`${REMOTE}|${REMOTE_KEY}`, true)
+      await harness.supervisor.reconcileRemoteMembers()
+      harness.advance(30_000)
+      await harness.supervisor.reconcileRemoteMembers()
+      harness.advance(31_000)
+      await harness.supervisor.reconcileRemoteMembers()
+
+      expect(harness.state.existenceChecks).toEqual([
+        `${REMOTE}|${REMOTE_KEY}`,
+        `${REMOTE}|${REMOTE_KEY}`
+      ])
+    })
   })
 
   it('wakes on a user todo edit with a line that says what changed', () => {

@@ -11,16 +11,20 @@ const WEB: WorkspaceKey = 'worktree:repo::/w/web'
 const WEB_ID = 'repo::/w/web'
 
 class FakeLifecycleSource {
-  private listeners = new Set<(event: { kind: string; worktreeId: string }) => void>()
+  private listeners = new Set<
+    (event: { kind: string; worktreeId: string; hostId?: string }) => void
+  >()
 
-  onWorktreeLifecycle(listener: (event: { kind: string; worktreeId: string }) => void) {
+  onWorktreeLifecycle(
+    listener: (event: { kind: string; worktreeId: string; hostId?: string }) => void
+  ) {
     this.listeners.add(listener)
     return () => {
       this.listeners.delete(listener)
     }
   }
 
-  emit(event: { kind: string; worktreeId: string }): void {
+  emit(event: { kind: string; worktreeId: string; hostId?: string }): void {
     this.listeners.forEach((listener) => listener(event))
   }
 }
@@ -36,7 +40,10 @@ describe('worktree removal observer', () => {
     rmSync(root, { recursive: true, force: true })
   })
 
-  function build(dirtyFileCount: number | 'unknown' = 0) {
+  function build(
+    dirtyFileCount: number | 'unknown' = 0,
+    readDirtyFileCount: () => number | 'unknown' = () => dirtyFileCount
+  ) {
     const ports: WorkstreamPorts = {
       workspaceDir: () => join(root, 'quirky', 'workspaces'),
       branchPrefix: () => Promise.resolve(null),
@@ -54,7 +61,12 @@ describe('worktree removal observer', () => {
       sessionWorkspace: () => Promise.resolve(null),
       attachDestination: () => Promise.reject(new Error('not used')),
       readMemberEvidence: () =>
-        Promise.resolve({ exists: true, dirtyFileCount, unpushedCommitCount: 0, review: 'none' }),
+        Promise.resolve({
+          exists: true,
+          dirtyFileCount: readDirtyFileCount(),
+          unpushedCommitCount: 0,
+          review: 'none'
+        }),
       liveWorkerCount: () => 0
     }
     return new WorkstreamService({
@@ -149,5 +161,69 @@ describe('worktree removal observer', () => {
     await settle()
 
     expect(service.get(created.id).workstream.members).toHaveLength(1)
+  })
+
+  it('detaches only the member on the host that removed the worktree when two hosts share a key', async () => {
+    const service = build()
+    const source = new FakeLifecycleSource()
+    observeWorktreeRemovals(source, service)
+    const mine = await service.create({ name: 'Local one', orchestratorAgent: 'claude' })
+    const theirs = await service.create({ name: 'Remote one', orchestratorAgent: 'claude' })
+    await service.attachMember(mine.id, { hostId: 'local', workspaceKey: WEB })
+    await service.attachMember(theirs.id, { hostId: 'runtime:env-1', workspaceKey: WEB })
+
+    source.emit({ kind: 'removed', worktreeId: WEB_ID })
+    await settle()
+
+    expect(service.get(mine.id).workstream.members).toEqual([])
+    expect(service.get(theirs.id).workstream.members).toHaveLength(1)
+
+    source.emit({ kind: 'removed', worktreeId: WEB_ID, hostId: 'ssh:other' })
+    await settle()
+    expect(service.get(theirs.id).workstream.members).toHaveLength(1)
+
+    source.emit({ kind: 'removed', worktreeId: WEB_ID, hostId: 'runtime:env-1' })
+    await settle()
+    expect(service.get(theirs.id).workstream.members).toEqual([])
+  })
+
+  it('reports the changes captured before the removal, on the host that was captured', async () => {
+    let afterRemoval = false
+    const service = build(0, () => (afterRemoval ? 0 : 4))
+    const source = new FakeLifecycleSource()
+    observeWorktreeRemovals(source, service)
+    const created = await service.create({ name: 'Checkout tax', orchestratorAgent: 'claude' })
+    await service.attachMember(created.id, { hostId: 'ssh:box', workspaceKey: WEB })
+
+    await service.captureRemovalEvidence({ worktreeId: WEB_ID, hostId: 'ssh:box' })
+    afterRemoval = true
+    source.emit({ kind: 'removed', worktreeId: WEB_ID })
+    await settle()
+
+    const record = service.get(created.id).workstream
+    expect(record.members).toEqual([])
+    expect(record.activity.at(-1)?.summary).toBe(`Removed ${WEB} (4 modified files discarded)`)
+  })
+
+  it('captures nothing for a worktree that is not a member', async () => {
+    let reads = 0
+    const service = build(0, () => (reads += 1))
+    await service.create({ name: 'Checkout tax', orchestratorAgent: 'claude' })
+
+    await service.captureRemovalEvidence({ worktreeId: WEB_ID, hostId: 'local' })
+
+    expect(reads).toBe(0)
+  })
+
+  it('notes a removal seen from another host without claiming a change count', async () => {
+    const service = build(5)
+    const created = await service.create({ name: 'Checkout tax', orchestratorAgent: 'claude' })
+    await service.attachMember(created.id, { hostId: 'runtime:env-1', workspaceKey: WEB })
+
+    await service.noteWorktreeRemoved(WEB_ID, 'runtime:env-1', { changesUnknown: true })
+
+    expect(service.get(created.id).workstream.activity.at(-1)?.summary).toBe(
+      `Removed ${WEB} (discarded changes unknown)`
+    )
   })
 })

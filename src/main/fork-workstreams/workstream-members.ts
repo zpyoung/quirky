@@ -8,7 +8,9 @@ import type {
 import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
 import { parseWorkspaceKey, worktreeWorkspaceKey } from '../../shared/workspace-scope'
 import type { WorkstreamWorkerHooks } from '../runtime/orchestration/workstream-worker-hooks'
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { describeDiscardedChanges } from './workstream-close'
+import { RemovalEvidenceCaptures } from './workstream-removal-evidence'
 import { holdsWorkspace, type WorkstreamRecordBook } from './workstream-record-book'
 import type { WorkstreamPorts } from './workstream-service-ports'
 
@@ -18,6 +20,10 @@ const BRANCH_RESERVATION_TTL_MS = 10 * 60 * 1000
 type BranchReservation = { branch: string; repoIdentity: string; at: number }
 
 type MemberTarget = { hostId: string; workspaceKey: WorkspaceKey }
+
+function sameMember(member: Member, hostId: string, workspaceKey: string): boolean {
+  return member.hostId === hostId && member.workspaceKey === workspaceKey
+}
 
 function branchSuffix(branchBase: string, branch: string): number | null {
   if (branch === branchBase) {
@@ -35,6 +41,7 @@ function branchSuffix(branchBase: string, branch: string): number | null {
  */
 export class WorkstreamMembers {
   private readonly reservations = new Map<string, BranchReservation[]>()
+  private readonly removalCaptures = new RemovalEvidenceCaptures(() => this.book.now().getTime())
 
   constructor(
     private readonly book: WorkstreamRecordBook,
@@ -90,34 +97,73 @@ export class WorkstreamMembers {
   }
 
   /**
+   * Reads what a member's worktree holds just before it is removed by something other than a
+   * close, so `noteWorktreeRemoved` can say what was discarded. Does nothing for a non-member.
+   */
+  async captureRemovalEvidence(target: { worktreeId: string; hostId: string }): Promise<void> {
+    const workspaceKey = worktreeWorkspaceKey(target.worktreeId)
+    const member = this.activeHeldMember({ hostId: target.hostId, workspaceKey })
+    if (!member) {
+      return
+    }
+    const capture = this.removalCaptures.begin(target.hostId, workspaceKey)
+    capture.evidence = await this.ports.readMemberEvidence(member).catch(() => null)
+  }
+
+  /**
    * Records a member's worktree that was removed outside a close, as when an orchestrator deletes
    * one it owns. A removal the close itself made has already dropped the member, so it is skipped.
+   * `hostId` defaults to the host captured before the removal, else this machine. A removal seen
+   * from another host's side has no discarded-change counts to report.
    */
-  async noteWorktreeRemoved(worktreeId: string): Promise<void> {
+  async noteWorktreeRemoved(
+    worktreeId: string,
+    hostId?: string,
+    options: { changesUnknown?: boolean } = {}
+  ): Promise<void> {
     const workspaceKey = worktreeWorkspaceKey(worktreeId)
-    const holders = this.book
-      .all()
-      .filter(
-        (record) =>
-          record.archivedAt === null &&
-          record.ownerHostId === this.book.hostId &&
-          record.members.some((member) => member.workspaceKey === workspaceKey)
-      )
-    for (const holder of holders) {
-      await this.book.serialize(holder.id, async () => {
-        const record = this.book.require(holder.id)
-        const member = record.members.find((entry) => entry.workspaceKey === workspaceKey)
-        if (record.archivedAt !== null || !member) {
-          return
-        }
-        const evidence = await this.ports.readMemberEvidence(member).catch(() => null)
-        const summary = `Removed ${workspaceKey}${describeDiscardedChanges(evidence)}`
-        await this.book.commit(record.id, (draft) => {
-          draft.members = draft.members.filter((entry) => entry.workspaceKey !== workspaceKey)
-          this.book.pushActivity(draft, 'worktree-removed', summary, workspaceKey)
+    const capture = this.removalCaptures.find(workspaceKey, hostId)
+    const removedFrom = hostId ?? capture?.hostId ?? LOCAL_EXECUTION_HOST_ID
+    try {
+      const holders = this.book
+        .all()
+        .filter(
+          (record) =>
+            record.archivedAt === null &&
+            record.ownerHostId === this.book.hostId &&
+            record.members.some((member) => sameMember(member, removedFrom, workspaceKey))
+        )
+      for (const holder of holders) {
+        await this.book.serialize(holder.id, async () => {
+          const record = this.book.require(holder.id)
+          const member = record.members.find((entry) =>
+            sameMember(entry, removedFrom, workspaceKey)
+          )
+          if (record.archivedAt !== null || !member) {
+            return
+          }
+          const evidence =
+            capture?.evidence ??
+            (options.changesUnknown
+              ? null
+              : await this.ports.readMemberEvidence(member).catch(() => null))
+          const note = options.changesUnknown
+            ? ' (discarded changes unknown)'
+            : describeDiscardedChanges(evidence)
+          const summary = `Removed ${workspaceKey}${note}`
+          await this.book.commit(record.id, (draft) => {
+            draft.members = draft.members.filter(
+              (entry) => !sameMember(entry, removedFrom, workspaceKey)
+            )
+            this.book.pushActivity(draft, 'worktree-removed', summary, workspaceKey)
+          })
+          await this.book.logLine(record, summary)
         })
-        await this.book.logLine(record, summary)
-      })
+      }
+    } finally {
+      if (capture) {
+        this.removalCaptures.discard(capture)
+      }
     }
   }
 
@@ -227,6 +273,20 @@ export class WorkstreamMembers {
     return repoId
       ? this.ports.repoIdentity({ hostId: target.hostId, repoId }).catch(() => null)
       : null
+  }
+
+  private activeHeldMember(target: MemberTarget): Member | undefined {
+    for (const record of this.book.all()) {
+      if (record.archivedAt === null && record.ownerHostId === this.book.hostId) {
+        const found = record.members.find((member) =>
+          sameMember(member, target.hostId, target.workspaceKey)
+        )
+        if (found) {
+          return found
+        }
+      }
+    }
+    return undefined
   }
 
   private newMember(

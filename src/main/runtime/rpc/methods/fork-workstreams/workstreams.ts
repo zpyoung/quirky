@@ -314,7 +314,19 @@ export const WORKSTREAM_METHODS = [
     name: 'workstream.escalationAnswer',
     permission: 'workspace',
     params: workstreamEscalationAnswerParams,
-    handler: (params) => getWorkstreamEscalationHandler().answer(params)
+    handler: async (params, context) => {
+      const caller = await callerOf(context, 'workstream.escalationAnswer', params)
+      if (requireWorkstreamService(context.runtime).orchestratedWorkstreamId(caller) !== null) {
+        throw new PublicRpcError(
+          'unauthorized',
+          'orchestrator_cannot_answer_escalation',
+          [],
+          undefined,
+          'An escalation is answered by the user, never by an orchestrator.'
+        )
+      }
+      return getWorkstreamEscalationHandler().answer(params)
+    }
   }),
   defineMethod({
     name: 'workstream.attachFile',

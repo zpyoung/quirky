@@ -40,6 +40,7 @@ import { inspectWorkerTerminal } from '../runtime/rpc/methods/orchestration/work
 import { structuredCallerFor } from '../runtime/rpc/methods/structured-agent-session-gate'
 import { resolveUncommittedStructuredCreate } from '../runtime/rpc/methods/structured-agent-session-precommit-refusal'
 import { bindWorkstreamService } from '../runtime/rpc/methods/fork-workstreams/workstreams'
+import { setBeforeWorktreeRemovalHook } from '../runtime/workspaces/before-worktree-removal-hook'
 import { getOrchestrationMutationExecutor } from '../runtime/rpc/orchestration-mutation-executor'
 import { PublicRpcError } from '../runtime/rpc/public-rpc-error'
 import {
@@ -523,6 +524,7 @@ export function startWorkstreams(
   bindWorkstreamService(runtime, service)
   setWorkstreamWorkerHooks(service.workerHooks())
   observeWorktreeRemovals(runtime, service)
+  setBeforeWorktreeRemovalHook((args) => service.captureRemovalEvidence(args))
   forwardWorkstreamChanges(service, {
     ...(isServeMode ? {} : { send: sendToTrustedUIRenderer }),
     notifyRemoteClients: () => runtime.notifyReposChangedForRemoteClients()
