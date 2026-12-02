@@ -74,7 +74,8 @@ describe('QuirkyRuntimeService', () => {
       'pnpm worktree:setup',
       undefined,
       undefined,
-      undefined
+      undefined,
+      null
     )
     expect(runHook).not.toHaveBeenCalled()
     expect(addWorktree).toHaveBeenCalledWith(
@@ -237,7 +238,8 @@ describe('QuirkyRuntimeService', () => {
       'pnpm worktree:setup',
       undefined,
       { family: 'posix' },
-      undefined
+      undefined,
+      null
     )
     expect(result.setup).toMatchObject({
       runnerScriptPath: 'C:\\repo\\.git\\quirky\\setup-runner.sh',
@@ -319,7 +321,8 @@ describe('QuirkyRuntimeService', () => {
       'pnpm worktree:setup',
       undefined,
       undefined,
-      undefined
+      undefined,
+      null
     )
     expect(runHook).not.toHaveBeenCalled()
     expect(result).toEqual({
@@ -522,7 +525,8 @@ describe('QuirkyRuntimeService', () => {
       'pnpm worktree:setup',
       undefined,
       { family: 'posix' },
-      undefined
+      undefined,
+      null
     )
     expect(runHook).not.toHaveBeenCalled()
     expect(result.setupReceipt).toMatchObject({ state: 'running' })
@@ -585,7 +589,9 @@ describe('QuirkyRuntimeService', () => {
       '/tmp/workspaces/runtime-hook-no-pty',
       expect.objectContaining({ id: 'repo-1' }),
       '/tmp/workspaces/runtime-hook-no-pty',
-      undefined
+      undefined,
+      undefined,
+      null
     )
     expect(result.setupReceipt).toMatchObject({ state: 'running' })
   })

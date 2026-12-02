@@ -24,7 +24,7 @@ describe('registerForkLocalizationCatalogs', () => {
     const englishCatalogs = addResourceBundle.mock.calls
       .filter(([language]) => language === 'en')
       .map(([, , catalog]) => catalog)
-    expect(englishCatalogs).toHaveLength(19)
+    expect(englishCatalogs).toHaveLength(21)
     expect(englishCatalogs).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -57,7 +57,7 @@ describe('registerForkLocalizationCatalogs', () => {
     const spanishCatalogs = addResourceBundle.mock.calls
       .filter(([language]) => language === 'es')
       .map(([, , catalog]) => catalog)
-    expect(spanishCatalogs).toHaveLength(19)
+    expect(spanishCatalogs).toHaveLength(21)
     expect(spanishCatalogs).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ components: expect.any(Object) }),

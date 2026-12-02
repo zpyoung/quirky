@@ -498,7 +498,8 @@ describe('registerWorktreeHandlers – Windows path handling', () => {
       'pnpm install',
       undefined,
       setupShell,
-      undefined
+      undefined,
+      null
     )
     expect(result).toMatchObject({
       setup: {

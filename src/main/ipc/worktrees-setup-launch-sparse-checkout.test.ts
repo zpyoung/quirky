@@ -118,7 +118,8 @@ describe('registerWorktreeHandlers', () => {
       'pnpm worktree:setup',
       undefined,
       undefined,
-      undefined
+      undefined,
+      null
     )
     expect(result).toMatchObject({
       worktree: expect.objectContaining({
@@ -172,7 +173,8 @@ describe('registerWorktreeHandlers', () => {
       'pnpm worktree:setup # worktree',
       undefined,
       undefined,
-      undefined
+      undefined,
+      null
     )
     expect(result).toEqual(
       expect.objectContaining({
