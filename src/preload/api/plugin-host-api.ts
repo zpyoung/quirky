@@ -2,6 +2,7 @@ import type {
   PluginPanelActionOutcome,
   PluginPanelEntry
 } from '../../shared/plugins/plugin-panel-bridge'
+import type { PluginConsentSnapshot } from '../../shared/global-settings-types'
 import type { PluginConsentRequest } from '../../shared/plugins/plugin-consent-request'
 import type { PluginLanguagePackRegistration } from '../../shared/plugins/plugin-language-pack-artifact'
 import type { PluginPanelPush } from '../../shared/plugins/plugin-panel-push'
@@ -53,6 +54,8 @@ export type PluginHostStatus =
 export type PluginHostListEntry = {
   pluginKey: string
   consentFingerprint: string | null
+  /** Absent on a host that predates consent snapshots. */
+  consentSnapshot?: PluginConsentSnapshot | null
   name: string
   version: string
   publisher: string
