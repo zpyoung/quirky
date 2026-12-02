@@ -60,7 +60,9 @@ export async function assemblePtyIpcSpawnEnv(ctx: PtyIpcSpawnState): Promise<voi
   const portBlock =
     args.connectionId || !args.worktreeId || !ctx.deps.store
       ? null
-      : ensurePortBlockForWorkspaceId(ctx.deps.store, args.worktreeId)
+      : ensurePortBlockForWorkspaceId(ctx.deps.store, args.worktreeId, (change) =>
+          ctx.deps.runtime?.notifyWorkspacePortBlockMirrored(change)
+        )
   if (portBlock) {
     ctx.baseEnv = { ...ctx.baseEnv, ...portBlockEnv(portBlock) }
   } else {

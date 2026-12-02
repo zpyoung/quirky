@@ -207,7 +207,11 @@ export abstract class QuirkyRuntimeWithResolveBrowserNetworkExecutionHostForWork
       // A remote connection's ports are not this host's to reserve.
       ...(scope.connectionId || !this.store
         ? {}
-        : portBlockEnv(ensurePortBlockForWorkspaceId(this.store, scope.id)))
+        : portBlockEnv(
+            ensurePortBlockForWorkspaceId(this.store, scope.id, (change) =>
+              this.notifyWorkspacePortBlockMirrored(change)
+            )
+          ))
     }
     if (!scope.folderWorkspace) {
       return env
