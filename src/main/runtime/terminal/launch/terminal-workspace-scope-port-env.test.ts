@@ -7,14 +7,14 @@ function buildEnv(
   scope: { id: string; connectionId: string | null },
   baseEnv: Record<string, string>
 ): Record<string, string> {
-  const build = Reflect.get(
+  const build: unknown = Object.getOwnPropertyDescriptor(
     QuirkyRuntimeWithResolveBrowserNetworkExecutionHostForWorktree.prototype,
     'buildTerminalWorkspaceEnv'
-  )
+  )?.value
   if (typeof build !== 'function') {
     throw new Error('buildTerminalWorkspaceEnv missing')
   }
-  return Reflect.apply(build, { store }, [{ ...scope, folderWorkspace: null }, baseEnv])
+  return build.call({ store }, { ...scope, folderWorkspace: null }, baseEnv)
 }
 
 const inherited = { PORT: '3000', QUIRKY_PORT: '3001', CONDUCTOR_PORT: '3002', KEEP: 'x' }

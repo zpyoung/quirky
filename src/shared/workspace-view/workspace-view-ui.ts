@@ -82,7 +82,7 @@ const HostIdParam = z.custom<ExecutionHostId>(
 )
 
 /** The keys of a saved view's filters; a filter added to WorkspaceRowFilters fails to compile here. */
-const SavedViewFiltersShape = {
+const SavedViewFilterFields = {
   hideSleepingWorkspaces: z.boolean(),
   alwaysShowDefaultBranchWorkspace: FilterToggle,
   hideDefaultBranchWorkspace: z.boolean(),
@@ -100,7 +100,7 @@ export const SavedWorkspaceViewParam = z
     id: z.string().min(1),
     name: z.string().max(SAVED_VIEW_NAME_MAX),
     starred: z.boolean(),
-    filters: z.object(SavedViewFiltersShape).strict(),
+    filters: z.object(SavedViewFilterFields).strict(),
     groupBy: z.enum(WORKSPACE_VIEW_GROUP_BY_VALUES),
     sortBy: z.enum(WORKSPACE_VIEW_SORT_BY_VALUES),
     createdAt: z.number().finite()

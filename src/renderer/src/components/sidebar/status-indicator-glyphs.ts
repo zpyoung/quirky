@@ -1,6 +1,6 @@
 import type { WorktreeStatus } from '@/lib/worktree-status'
 
-export type StatusShape =
+export type StatusGlyphKind =
   | 'spinning-ring'
   | 'pulsing-activity'
   | 'filled-dot'
@@ -11,7 +11,7 @@ export type StatusShape =
   | 'hollow-ring'
   | 'unconfirmed-dot'
 
-export const STATUS_SHAPES: Record<WorktreeStatus, StatusShape> = {
+export const STATUS_GLYPHS: Record<WorktreeStatus, StatusGlyphKind> = {
   working: 'spinning-ring',
   monitoring: 'pulsing-activity',
   permission: 'filled-dot',

@@ -34,6 +34,7 @@ vi.mock('./workspace-details-sheet', () => ({ WorkspaceDetailsSheet: 'WorkspaceD
 import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../src/shared/mobile-desktop-relay-contract'
 import { FakeSession } from '../transport/rpc-session-test-fake'
 import type { Worktree } from '../worktree/workspace-list-types'
+import type { HostScreenController } from './use-host-screen-controller'
 import { INITIAL_MOBILE_VIEW } from '../worktree/workspace-view-settings'
 import { HostScreenOverlays } from './host-screen-overlays'
 
@@ -45,7 +46,10 @@ afterEach(() => {
 })
 
 /** The long-press sheet for `row`. */
-async function renderSheet(row: Partial<Worktree>, actions: object = {}) {
+async function renderSheet(
+  row: Partial<Worktree>,
+  actions: Partial<HostScreenController['actions']> = {}
+) {
   const controller = {
     actions,
     catalog: {},

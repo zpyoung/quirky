@@ -245,7 +245,7 @@ describe('the phone view choice', () => {
     expect(back).toMatchObject({
       activeViewId: 'all',
       groupBy: withViews.groupBy,
-      allViewShape: null
+      allViewLayout: null
     })
   })
 
