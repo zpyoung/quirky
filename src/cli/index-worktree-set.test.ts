@@ -458,4 +458,92 @@ describe('quirky cli worktree awareness', () => {
 
     process.exitCode = priorExitCode
   })
+
+  it('maps repeated --tag/--untag and --archive onto worktree.set', async () => {
+    queueFixtures(
+      callMock,
+      okFixture('req_set_tags', { worktree: buildWorktree('/tmp/repo/child', 'feature/child') })
+    )
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await main(
+      [
+        'worktree',
+        'set',
+        '--worktree',
+        'id:repo::/tmp/repo/child',
+        '--tag',
+        'urgent',
+        '--tag',
+        'release',
+        '--untag',
+        'later',
+        '--archive',
+        '--json'
+      ],
+      '/tmp/repo'
+    )
+
+    expect(callMock.mock.calls[0]?.[1]).toMatchObject({
+      addTags: ['urgent', 'release'],
+      removeTags: ['later'],
+      isArchived: true
+    })
+  })
+
+  it('sends isArchived false for --unarchive and omits tag params when none are passed', async () => {
+    queueFixtures(
+      callMock,
+      okFixture('req_unarchive', { worktree: buildWorktree('/tmp/repo/child', 'feature/child') })
+    )
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await main(
+      ['worktree', 'set', '--worktree', 'id:repo::/tmp/repo/child', '--unarchive', '--json'],
+      '/tmp/repo'
+    )
+
+    expect(callMock.mock.calls[0]?.[1]).toHaveProperty('isArchived', false)
+    expect(JSON.stringify(callMock.mock.calls[0]?.[1])).not.toContain('Tags')
+  })
+
+  it.each([
+    [['--archive', '--unarchive'], 'Choose either --archive or --unarchive'],
+    [['--archive=yes'], '--archive takes no value'],
+    [['--unarchive=false'], '--unarchive takes no value']
+  ])('rejects %j on worktree.set before resolving selectors', async (flags, message) => {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const priorExitCode = process.exitCode
+
+    await main(['worktree', 'set', '--worktree', 'active', ...flags, '--json'], '/tmp/repo')
+
+    expect(callMock).not.toHaveBeenCalled()
+    expect([...logSpy.mock.calls, ...errSpy.mock.calls].flat().join('\n')).toContain(message)
+    expect(process.exitCode).toBe(2)
+
+    process.exitCode = priorExitCode
+  })
+
+  it('prints string and object warnings from worktree.set in text mode', async () => {
+    queueFixtures(
+      callMock,
+      okFixture('req_set_warn', {
+        worktree: buildWorktree('/tmp/repo/child', 'feature/child'),
+        warnings: ['archive_sleep_failed', { code: 'x', message: 'status missing' }]
+      })
+    )
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await main(
+      ['worktree', 'set', '--worktree', 'id:repo::/tmp/repo/child', '--archive'],
+      '/tmp/repo'
+    )
+
+    expect(errSpy.mock.calls.flat()).toEqual([
+      'warning: archive_sleep_failed',
+      'warning: status missing'
+    ])
+  })
 })
