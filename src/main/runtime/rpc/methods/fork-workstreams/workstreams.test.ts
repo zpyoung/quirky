@@ -32,6 +32,7 @@ import { WORKSTREAM_METHODS, bindWorkstreamService } from './workstreams'
 const WORKER_KEY = 'worktree:repo::/w/api' as const
 
 function ports(root: string, workerSessions: Map<string, typeof WORKER_KEY>): WorkstreamPorts {
+  let minted = 0
   return {
     workspaceDir: () => join(root, 'quirky', 'workspaces'),
     branchPrefix: () => Promise.resolve('you'),
@@ -39,7 +40,7 @@ function ports(root: string, workerSessions: Map<string, typeof WORKER_KEY>): Wo
     ensureProjectGroup: () => Promise.resolve('group-1'),
     createFolderWorkspace: () => Promise.resolve({ id: 'fw-1' }),
     removeFolderWorkspace: () => Promise.resolve(),
-    mintOrchestratorSessionId: (agent) => `${agent}_session_1`,
+    mintOrchestratorSessionId: (agent) => `${agent}_session_${(minted += 1)}`,
     createRun: () => 'run_1',
     launchOrchestrator: () => Promise.resolve(),
     stopOrchestrator: () => Promise.resolve(),
@@ -215,6 +216,61 @@ describe('workstream RPC calls', () => {
     expect(service.get(created.id).workstream.members).toMatchObject([
       { workspaceKey: 'folder:docs', ownership: 'attached', addedBy: 'user' }
     ])
+  })
+
+  it('refuses an orchestrator that names another workstream in any mutating call, and still lets it read', async () => {
+    const own = await createWorkstream({ runtime })
+    const other = await createWorkstream({ runtime })
+    const ctx: RpcContext = {
+      runtime,
+      orchestrationCaller: orchestratorCaller(own.orchestrator.agentSessionId ?? '')
+    }
+    const member = { hostId: 'local', workspaceKey: 'folder:docs' }
+    const mutations: [string, Record<string, unknown>][] = [
+      ['workstream.updateSettings', { workerCap: 2 }],
+      ['workstream.attachMember', member],
+      ['workstream.detachMember', member],
+      ['workstream.todoAdd', { text: 'x' }],
+      ['workstream.todoUpdate', { todoId: 'todo_1', state: 'done' }],
+      ['workstream.todoReorder', { todoIds: [] }],
+      ['workstream.log', { text: 'x' }],
+      ['workstream.milestone', { text: 'x' }],
+      ['workstream.attachFile', { workerSessionId: 'claude_worker1', path: 'brief.md' }],
+      ['workstream.closeCommit', { removeWorkspaceKeys: [] }],
+      ['workstream.reopen', {}]
+    ]
+
+    for (const [name, params] of mutations) {
+      await expect(call(name, { id: other.id, ...params }, ctx), name).rejects.toMatchObject({
+        code: 'unauthorized',
+        reason: 'other_workstream'
+      })
+    }
+    await expect(
+      call(
+        'workstream.escalate',
+        {
+          workstreamId: other.id,
+          workerSessionId: 'claude_worker1',
+          question: 'Add a dependency?',
+          options: [{ id: 'yes', label: 'Yes' }]
+        },
+        ctx
+      )
+    ).rejects.toMatchObject({ code: 'unauthorized', reason: 'other_workstream' })
+
+    const untouched = service.get(other.id).workstream
+    expect(untouched.archivedAt).toBeNull()
+    expect(untouched.todos).toEqual([])
+    expect(untouched.settings.workerCap).toBe(4)
+    await expect(call('workstream.get', { id: other.id }, ctx)).resolves.toBeDefined()
+    await expect(call('workstream.closePreview', { id: other.id }, ctx)).resolves.toBeDefined()
+    await expect(
+      call('workstream.updateSettings', { id: own.id, workerCap: 2 }, ctx)
+    ).resolves.toBeDefined()
+    await expect(
+      call('workstream.attachMember', { id: other.id, ...member }, { runtime })
+    ).resolves.toBeDefined()
   })
 
   it('never takes the actor from params', () => {

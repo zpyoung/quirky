@@ -6,8 +6,9 @@ import type {
   WorkstreamActor
 } from '../../shared/fork-workstreams/workstream-types'
 import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
-import { parseWorkspaceKey } from '../../shared/workspace-scope'
+import { parseWorkspaceKey, worktreeWorkspaceKey } from '../../shared/workspace-scope'
 import type { WorkstreamWorkerHooks } from '../runtime/orchestration/workstream-worker-hooks'
+import { describeDiscardedChanges } from './workstream-close'
 import { holdsWorkspace, type WorkstreamRecordBook } from './workstream-record-book'
 import type { WorkstreamPorts } from './workstream-service-ports'
 
@@ -46,16 +47,18 @@ export class WorkstreamMembers {
       if (holdsWorkspace(record, target)) {
         return structuredClone(record)
       }
-      this.book.assertNotInOtherWorkstream(target, id)
-      const repoIdentity = await this.repoIdentityForKey(target)
-      return this.book.commit(id, (draft) => {
-        draft.members.push(this.newMember(target, 'attached', repoIdentity, null, actor))
-        this.book.pushActivity(
-          draft,
-          'member-attached',
-          `Attached ${target.workspaceKey}`,
-          target.workspaceKey
-        )
+      return this.book.claimWorkspace(target, async () => {
+        const repoIdentity = await this.repoIdentityForKey(target)
+        this.book.assertNotInOtherWorkstream(target, id)
+        return this.book.commit(id, (draft) => {
+          draft.members.push(this.newMember(target, 'attached', repoIdentity, null, actor))
+          this.book.pushActivity(
+            draft,
+            'member-attached',
+            `Attached ${target.workspaceKey}`,
+            target.workspaceKey
+          )
+        })
       })
     })
   }
@@ -84,6 +87,38 @@ export class WorkstreamMembers {
       }
       return updated
     })
+  }
+
+  /**
+   * Records a member's worktree that was removed outside a close, as when an orchestrator deletes
+   * one it owns. A removal the close itself made has already dropped the member, so it is skipped.
+   */
+  async noteWorktreeRemoved(worktreeId: string): Promise<void> {
+    const workspaceKey = worktreeWorkspaceKey(worktreeId)
+    const holders = this.book
+      .all()
+      .filter(
+        (record) =>
+          record.archivedAt === null &&
+          record.ownerHostId === this.book.hostId &&
+          record.members.some((member) => member.workspaceKey === workspaceKey)
+      )
+    for (const holder of holders) {
+      await this.book.serialize(holder.id, async () => {
+        const record = this.book.require(holder.id)
+        const member = record.members.find((entry) => entry.workspaceKey === workspaceKey)
+        if (record.archivedAt !== null || !member) {
+          return
+        }
+        const evidence = await this.ports.readMemberEvidence(member).catch(() => null)
+        const summary = `Removed ${workspaceKey}${describeDiscardedChanges(evidence)}`
+        await this.book.commit(record.id, (draft) => {
+          draft.members = draft.members.filter((entry) => entry.workspaceKey !== workspaceKey)
+          this.book.pushActivity(draft, 'worktree-removed', summary, workspaceKey)
+        })
+        await this.book.logLine(record, summary)
+      })
+    }
   }
 
   /** The branch the next owned worktree in this repo should use, held until it is registered. */
@@ -118,26 +153,28 @@ export class WorkstreamMembers {
       if (holdsWorkspace(record, target)) {
         return structuredClone(record)
       }
-      this.book.assertNotInOtherWorkstream(target, id)
-      const reserved = target.branch
-        ? this.pendingReservations(id).find((entry) => entry.branch === target.branch)
-        : undefined
-      const repoIdentity = reserved?.repoIdentity ?? (await this.repoIdentityForKey(target))
-      this.reservations.set(
-        id,
-        (this.reservations.get(id) ?? []).filter((entry) => entry !== reserved)
-      )
-      return this.book.commit(id, (draft) => {
-        draft.members.push(
-          this.newMember(target, 'owned', repoIdentity, target.branch, 'orchestrator')
+      return this.book.claimWorkspace(target, async () => {
+        const reserved = target.branch
+          ? this.pendingReservations(id).find((entry) => entry.branch === target.branch)
+          : undefined
+        const repoIdentity = reserved?.repoIdentity ?? (await this.repoIdentityForKey(target))
+        this.book.assertNotInOtherWorkstream(target, id)
+        this.reservations.set(
+          id,
+          (this.reservations.get(id) ?? []).filter((entry) => entry !== reserved)
         )
-        const where = target.branch ? ` on ${target.branch}` : ''
-        this.book.pushActivity(
-          draft,
-          'worktree-created',
-          `Created ${target.workspaceKey}${where}`,
-          target.workspaceKey
-        )
+        return this.book.commit(id, (draft) => {
+          draft.members.push(
+            this.newMember(target, 'owned', repoIdentity, target.branch, 'orchestrator')
+          )
+          const where = target.branch ? ` on ${target.branch}` : ''
+          this.book.pushActivity(
+            draft,
+            'worktree-created',
+            `Created ${target.workspaceKey}${where}`,
+            target.workspaceKey
+          )
+        })
       })
     })
   }

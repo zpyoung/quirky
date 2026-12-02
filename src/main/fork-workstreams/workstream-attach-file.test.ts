@@ -14,6 +14,7 @@ import {
   MAX_WORKSTREAM_ATTACHMENT_BYTES,
   copyFileIntoWorkspace,
   createLocalAttachDestination,
+  createProviderAttachDestination,
   type AttachFileDestination
 } from './workstream-attach-file'
 
@@ -137,5 +138,65 @@ describe('copyFileIntoWorkspace', () => {
       copyFileIntoWorkspace({ folderPath: folder, path: 'rates.csv', destination })
     ).rejects.toMatchObject({ reason: 'attachment_outside_workstream' })
     expect(readFileSync(target, 'utf8')).toBe('keep')
+  })
+})
+
+describe('SSH attachment git exclude', () => {
+  const EXCLUDE_LINE = '/.quirky/workstream/'
+
+  function fakeHost(files: Record<string, { type: 'file' | 'directory'; content?: string }>) {
+    const provider: Parameters<typeof createProviderAttachDestination>[1] = {
+      createDir: (path) => {
+        files[path] = { type: 'directory' }
+        return Promise.resolve()
+      },
+      writeFileBase64: () => Promise.resolve(),
+      realpath: (path) => Promise.resolve(path),
+      lstat: (path) => Promise.reject(new Error(`ENOENT ${path}`)),
+      stat: (path) => {
+        const entry = files[path]
+        return entry
+          ? Promise.resolve({ size: 0, type: entry.type, mtime: 0 })
+          : Promise.reject(new Error(`ENOENT ${path}`))
+      },
+      readFile: (path) => Promise.resolve({ content: files[path]?.content ?? '', isBinary: false }),
+      writeFile: (path, content) => {
+        files[path] = { type: 'file', content }
+        return Promise.resolve()
+      }
+    }
+    return createProviderAttachDestination('/srv/api', provider)
+  }
+
+  it('adds the line to a checkout whose .git is a directory, once', async () => {
+    const files: Parameters<typeof fakeHost>[0] = {
+      '/srv/api/.git': { type: 'directory' },
+      '/srv/api/.git/info/exclude': { type: 'file', content: '# local\n*.swp' }
+    }
+    const destination = fakeHost(files)
+
+    await destination.excludeFromGit(EXCLUDE_LINE)
+    await destination.excludeFromGit(EXCLUDE_LINE)
+
+    expect(files['/srv/api/.git/info/exclude'].content).toBe(`# local\n*.swp\n${EXCLUDE_LINE}\n`)
+  })
+
+  it('writes to the common directory when the checkout is a linked worktree', async () => {
+    const files: Parameters<typeof fakeHost>[0] = {
+      '/srv/api/.git': { type: 'file', content: 'gitdir: /srv/repo/.git/worktrees/api\n' },
+      '/srv/repo/.git/worktrees/api/commondir': { type: 'file', content: '../..\n' }
+    }
+
+    await fakeHost(files).excludeFromGit(EXCLUDE_LINE)
+
+    expect(files['/srv/repo/.git/info/exclude'].content).toBe(`${EXCLUDE_LINE}\n`)
+  })
+
+  it('skips a workspace that has no git checkout', async () => {
+    const files: Parameters<typeof fakeHost>[0] = {}
+
+    await fakeHost(files).excludeFromGit(EXCLUDE_LINE)
+
+    expect(Object.keys(files)).toEqual([])
   })
 })

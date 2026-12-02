@@ -845,6 +845,35 @@ describe('WorkstreamService', () => {
     })
   })
 
+  describe('concurrent claims', () => {
+    it('lets exactly one of two interleaved attaches of the same workspace win', async () => {
+      const harness = build({
+        repoIdentity: ({ repoId, hostId }) =>
+          new Promise((resolve) => {
+            setTimeout(() => resolve(`repo:${repoId}@${hostId}`), 5)
+          })
+      })
+      const first = await harness.service.create({ name: 'One', orchestratorAgent: 'claude' })
+      const second = await harness.service.create({ name: 'Two', orchestratorAgent: 'claude' })
+      const target = { hostId: 'local', workspaceKey: 'worktree:repo::/w/api' as const }
+
+      const results = await Promise.allSettled([
+        harness.service.attachMember(first.id, target),
+        harness.service.attachMember(second.id, target)
+      ])
+
+      expect(results.map((result) => result.status).toSorted()).toEqual(['fulfilled', 'rejected'])
+      const refused = results.find((result) => result.status === 'rejected')
+      expect(refused).toMatchObject({ reason: { reason: 'workspace_in_other_workstream' } })
+      const holders = [first.id, second.id].filter((id) =>
+        harness.service
+          .get(id)
+          .workstream.members.some((row) => row.workspaceKey === target.workspaceKey)
+      )
+      expect(holders).toHaveLength(1)
+    })
+  })
+
   describe('resolving the caller', () => {
     it('resolves an omitted id from the orchestrator session and takes the actor from it', async () => {
       const harness = build()

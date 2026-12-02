@@ -74,6 +74,17 @@ export class WorkstreamRecordBook {
     return result
   }
 
+  /**
+   * Runs `work` while no other workstream can claim the same workspace. Exclusivity is checked
+   * against committed records, so the check and the commit must sit in one claim.
+   */
+  claimWorkspace<T>(
+    target: { hostId: string; workspaceKey: string },
+    work: () => Promise<T>
+  ): Promise<T> {
+    return this.serialize(`claim:${target.hostId}:${target.workspaceKey}`, work)
+  }
+
   require(id: string): Workstream {
     const record = this.records.get(id)
     if (!record) {

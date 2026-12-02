@@ -50,7 +50,13 @@ import {
 import { createLocalMemberEvidenceReader } from './workstream-close'
 import { createWorkstreamSupervision } from './supervisor-registration'
 import { forwardWorkstreamChanges } from './workstream-ipc-forward'
-import { repoIdentityOnHost, remoteWorktreeExists } from './workstream-host-reads'
+import { observeWorktreeRemovals } from './workstream-removal-observer'
+import { createPeerAttachDestination } from './workstream-host-writes'
+import {
+  remoteFolderExists,
+  remoteWorktreeExists,
+  repoIdentityOnHost
+} from './workstream-host-reads'
 import { WorkstreamService, type WorkstreamPorts } from './workstream-service'
 import type { TerminalWorkerWait } from './workstream-service-ports'
 import type { OrchestratorRuntime } from './workstream-supervisor'
@@ -93,6 +99,10 @@ async function memberExistsOnHost(
 ): Promise<boolean | 'unverified'> {
   const scope = parseWorkspaceKey(member.workspaceKey)
   if (scope?.type === 'folder') {
+    // a paired runtime keeps its own folder catalog; this runtime's list says nothing about it
+    if (parseExecutionHostId(member.hostId)?.kind === 'runtime') {
+      return remoteFolderExists(runtime, member)
+    }
     return runtime.listFolderWorkspaces().some((entry) => entry.id === scope.folderWorkspaceId)
   }
   if (member.hostId === LOCAL_EXECUTION_HOST_ID) {
@@ -147,9 +157,23 @@ async function runWorkerMutation<TParams>(
   )
 }
 
-/** Stops every live worker of the Run, then releases its terminal; returns how many are no longer live. */
-async function releaseLiveWorkers(runtime: QuirkyRuntimeService, runId: string): Promise<number> {
-  const live = liveWorkerRows(runtime, runId)
+function workerWorkspaceKey(worktreeId: string): WorkspaceKey {
+  return isWorkspaceKey(worktreeId) ? worktreeId : worktreeWorkspaceKey(worktreeId)
+}
+
+/**
+ * Stops the live workers of the Run, then releases their terminals; returns how many are no longer
+ * live. `workspaceKeys` narrows it to workers sitting in those workspaces.
+ */
+async function releaseLiveWorkers(
+  runtime: QuirkyRuntimeService,
+  runId: string,
+  workspaceKeys?: readonly string[]
+): Promise<number> {
+  const wanted = workspaceKeys ? new Set<string>(workspaceKeys) : null
+  const live = liveWorkerRows(runtime, runId).filter(
+    (row) => !wanted || (row.worktreeId && wanted.has(workerWorkspaceKey(row.worktreeId)))
+  )
   for (const { dispatchId } of live) {
     try {
       for (const method of ORCHESTRATION_WORKER_STOP_METHODS) {
@@ -180,12 +204,9 @@ async function readTerminalWorkerWaits(
       continue
     }
     const observation = await inspectWorkerTerminal(runtime, db, row.dispatchId)
-    const workspaceKey = isWorkspaceKey(row.worktreeId)
-      ? row.worktreeId
-      : worktreeWorkspaceKey(row.worktreeId)
     waits.push({
       dispatchId: row.dispatchId,
-      workspaceKey,
+      workspaceKey: workerWorkspaceKey(row.worktreeId),
       waiting: observation.exact && Boolean(observation.agentWait)
     })
   }
@@ -326,12 +347,19 @@ async function memberWorkspacePath(
   return (await runtime.showManagedWorktree(selectorFor(workspaceKey))).path
 }
 
-/** Where a worker's workspace is written: this machine, or an SSH target through its provider. */
+/** Where a worker's workspace is written: this machine, an SSH target through its provider, or a paired runtime through its file methods. */
 async function attachDestinationFor(
   runtime: QuirkyRuntimeService,
   member: Parameters<WorkstreamPorts['attachDestination']>[0]
 ): Promise<AttachFileDestination> {
   const host = parseExecutionHostId(member.hostId)
+  if (host?.kind === 'runtime') {
+    const scope = parseWorkspaceKey(member.workspaceKey)
+    return createPeerAttachDestination(runtime, host.environmentId, {
+      selector: selectorFor(member.workspaceKey),
+      folderWorkspaceId: scope?.type === 'folder' ? scope.folderWorkspaceId : null
+    })
+  }
   const root = await memberWorkspacePath(runtime, member.workspaceKey)
   if (host?.kind === 'local') {
     return createLocalAttachDestination(root)
@@ -343,7 +371,7 @@ async function attachDestinationFor(
       'unsupported',
       [],
       undefined,
-      'Files can be attached only to workspaces on this machine or an SSH target.'
+      'Files can be attached only to workspaces on this machine, an SSH target or a paired runtime.'
     )
   }
   return createProviderAttachDestination(root, provider)
@@ -454,7 +482,7 @@ function createWorkstreamPorts(
         return 0
       }
     },
-    releaseWorkers: (runId) => releaseLiveWorkers(runtime, runId),
+    releaseWorkers: (runId, workspaceKeys) => releaseLiveWorkers(runtime, runId, workspaceKeys),
     terminalWorkersWaiting: (runId) => readTerminalWorkerWaits(runtime, runId)
   }
 }
@@ -494,6 +522,7 @@ export function startWorkstreams(
   startedService = service
   bindWorkstreamService(runtime, service)
   setWorkstreamWorkerHooks(service.workerHooks())
+  observeWorktreeRemovals(runtime, service)
   forwardWorkstreamChanges(service, {
     ...(isServeMode ? {} : { send: sendToTrustedUIRenderer }),
     notifyRemoteClients: () => runtime.notifyReposChangedForRemoteClients()

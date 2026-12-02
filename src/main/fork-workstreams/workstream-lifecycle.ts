@@ -8,7 +8,7 @@ import type {
   WorkstreamCreateParams
 } from '../../shared/fork-workstreams/workstream-types'
 import { isWorkspaceAbsenceCandidate } from '../fork-heimdall/orchestration/placement-absence'
-import type { MemberEvidence } from './workstream-close'
+import { describeDiscardedChanges } from './workstream-close'
 import { workstreamError } from './workstream-escalation-port'
 import {
   createWorkstreamFolder,
@@ -25,12 +25,6 @@ const CREATE_LOCK = 'create'
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
-}
-
-function describeDiscarded(evidence: MemberEvidence | null): string {
-  return evidence && typeof evidence.dirtyFileCount === 'number' && evidence.dirtyFileCount > 0
-    ? ` (${evidence.dirtyFileCount} modified files discarded)`
-    : ''
 }
 
 /** The steps that start and end a workstream: create, close and reopen. */
@@ -217,10 +211,18 @@ export class WorkstreamLifecycle {
           { workspaceKeys: attached.map((member) => member.workspaceKey) }
         )
       }
-      const stoppedWorkers = await this.stopLiveWorkers(record)
+      // workers in kept members keep running until every removal has succeeded
+      let stoppedWorkers =
+        toRemove.length > 0
+          ? await this.stopLiveWorkers(
+              record,
+              toRemove.map((member) => member.workspaceKey)
+            )
+          : 0
       for (const member of toRemove) {
         await this.removeOne(record, member)
       }
+      stoppedWorkers += await this.stopLiveWorkers(record)
       const sessionId = this.book.require(id).orchestrator.agentSessionId
       if (sessionId) {
         await this.ports.stopOrchestrator(sessionId).catch((error: unknown) => {
@@ -251,9 +253,12 @@ export class WorkstreamLifecycle {
   }
 
   /** A failed stop never blocks the close: the worktrees are removed with force either way. */
-  private async stopLiveWorkers(record: Workstream): Promise<number> {
+  private async stopLiveWorkers(
+    record: Workstream,
+    workspaceKeys?: readonly string[]
+  ): Promise<number> {
     try {
-      return (await this.ports.releaseWorkers?.(record.runId)) ?? 0
+      return (await this.ports.releaseWorkers?.(record.runId, workspaceKeys)) ?? 0
     } catch (error) {
       console.warn('[workstreams] live workers did not stop cleanly', record.id, error)
       return 0
@@ -268,7 +273,7 @@ export class WorkstreamLifecycle {
         throw error
       }
     })
-    const summary = `Removed ${member.workspaceKey}${describeDiscarded(evidence)}`
+    const summary = `Removed ${member.workspaceKey}${describeDiscardedChanges(evidence)}`
     await this.book.commit(record.id, (draft) => {
       draft.members = draft.members.filter((entry) => entry.workspaceKey !== member.workspaceKey)
       this.book.pushActivity(draft, 'worktree-removed', summary, member.workspaceKey)

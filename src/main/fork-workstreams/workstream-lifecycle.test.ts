@@ -97,14 +97,18 @@ describe('WorkstreamLifecycle close', () => {
     expect(closed.members).toEqual([])
   })
 
-  it('stops the live workers of its Run before removing anything and records how many', async () => {
+  it('stops the workers of a removed member before removing it, the rest after, and records how many', async () => {
     const calls: string[] = []
+    const KEPT: WorkspaceKey = 'worktree:repo::/w/api'
+    const live = new Set<string>([WEB, KEPT])
     const service = new WorkstreamService({
       store: new WorkstreamStore(join(root, 'profile', 'workstreams')),
       ports: testPorts(root, {
-        releaseWorkers: (runId) => {
-          calls.push(`release:${runId}`)
-          return Promise.resolve(2)
+        releaseWorkers: (runId, workspaceKeys) => {
+          const stopped = [...live].filter((key) => !workspaceKeys || workspaceKeys.includes(key))
+          stopped.forEach((key) => live.delete(key))
+          calls.push(`release:${runId}:${workspaceKeys?.join(',') ?? 'all'}`)
+          return Promise.resolve(stopped.length)
         },
         removeMember: (member) => {
           calls.push(`remove:${member.workspaceKey}`)
@@ -118,14 +122,53 @@ describe('WorkstreamLifecycle close', () => {
       workspaceKey: WEB,
       branch: 'b'
     })
+    await service.registerOwnedMember(created.id, {
+      hostId: 'local',
+      workspaceKey: KEPT,
+      branch: 'c'
+    })
 
     const closed = await service.closeCommit(created.id, { removeWorkspaceKeys: [WEB] })
 
-    expect(calls).toEqual(['release:run_1', `remove:${WEB}`])
+    expect(calls).toEqual([`release:run_1:${WEB}`, `remove:${WEB}`, 'release:run_1:all'])
     expect(closed.activity.at(-1)).toMatchObject({
       kind: 'closed',
       summary: 'Workstream closed; stopped 2 live workers'
     })
+  })
+
+  it('leaves the workers of kept members running when a removal fails', async () => {
+    const KEPT: WorkspaceKey = 'worktree:repo::/w/api'
+    const live = new Set<string>([WEB, KEPT])
+    const service = new WorkstreamService({
+      store: new WorkstreamStore(join(root, 'profile', 'workstreams')),
+      ports: testPorts(root, {
+        releaseWorkers: (_runId, workspaceKeys) => {
+          const stopped = [...live].filter((key) => !workspaceKeys || workspaceKeys.includes(key))
+          stopped.forEach((key) => live.delete(key))
+          return Promise.resolve(stopped.length)
+        },
+        removeMember: () => Promise.reject(new Error('git refused'))
+      })
+    })
+    const created = await service.create({ name: 'Checkout tax', orchestratorAgent: 'claude' })
+    await service.registerOwnedMember(created.id, {
+      hostId: 'local',
+      workspaceKey: WEB,
+      branch: 'b'
+    })
+    await service.registerOwnedMember(created.id, {
+      hostId: 'local',
+      workspaceKey: KEPT,
+      branch: 'c'
+    })
+
+    await expect(service.closeCommit(created.id, { removeWorkspaceKeys: [WEB] })).rejects.toThrow(
+      'git refused'
+    )
+
+    expect([...live]).toEqual([KEPT])
+    expect(service.get(created.id).workstream.archivedAt).toBeNull()
   })
 
   it('stops the workers of a kept member too, and closes even when stopping them fails', async () => {
