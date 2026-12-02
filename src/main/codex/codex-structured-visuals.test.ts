@@ -327,7 +327,10 @@ describe('a Codex chat acquisition with shared skills', () => {
     expect(
       connection.calls.find((call) => call.method === 'skills/extraRoots/set')?.params
     ).toEqual({ extraRoots: [TEST_SHARED_SKILL_BUNDLE.skillRoot] })
-    expect(methods).not.toContain('config/read')
+    // the writable-roots read is the only config/read that names a cwd
+    expect(
+      connection.calls.filter((call) => call.method === 'config/read' && call.params?.cwd)
+    ).toEqual([])
     expect(connection.launch.env).not.toHaveProperty(NATIVE_CHAT_SCRATCH_DIR_ENV)
   })
 

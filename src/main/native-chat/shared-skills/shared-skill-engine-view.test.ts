@@ -246,7 +246,8 @@ describe('native identity of a merged skill', () => {
       dir: '/elsewhere/tools-cache/lint',
       displayName: 'tools:lint',
       source: { kind: 'plugin', label: 'tools' },
-      pluginName: 'tools'
+      pluginName: 'tools',
+      nativeTo: []
     })
 
     expect(entryNamed(view([merged, delivered], 'claude'), 'tools:lint')?.state).toBe('pickToUse')
@@ -255,7 +256,7 @@ describe('native identity of a merged skill', () => {
 
 describe('delivered and pick-to-use entries', () => {
   it('delivers a shared non-native skill when the channel exists', () => {
-    expect(entryNamed(view([agentsPdf], 'pi'), 'pdf')?.state).toBe('delivered')
+    expect(entryNamed(view([agentsPdf], 'grok'), 'pdf')?.state).toBe('delivered')
   })
 
   it('makes every non-native skill pick-to-use when the engine has no channel', () => {

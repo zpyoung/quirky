@@ -222,11 +222,10 @@ describe('SkillsPage', () => {
     const discover = vi.fn().mockResolvedValue(discoveryResult(['local-only']))
     const call = vi.fn(
       async (args: { method: string; selector?: string }) =>
-        createCompatibleRuntimeStatusResponseIfNeeded(args) ?? {
-          id: 'skills',
-          ok: true,
-          result: discoveryResult(['remote-only'])
-        }
+        createCompatibleRuntimeStatusResponseIfNeeded(args) ??
+        (args.method === 'settings.get'
+          ? { id: 'settings', ok: true, result: { settings: {} } }
+          : { id: 'skills', ok: true, result: discoveryResult(['remote-only']) })
     )
     Object.defineProperty(window, 'api', {
       configurable: true,
@@ -249,11 +248,10 @@ describe('SkillsPage', () => {
     const discover = vi.fn().mockReturnValue(localScan.promise)
     const call = vi.fn(
       async (args: { method: string; selector?: string }) =>
-        createCompatibleRuntimeStatusResponseIfNeeded(args) ?? {
-          id: 'skills',
-          ok: true,
-          result: discoveryResult(['remote-only'])
-        }
+        createCompatibleRuntimeStatusResponseIfNeeded(args) ??
+        (args.method === 'settings.get'
+          ? { id: 'settings', ok: true, result: { settings: {} } }
+          : { id: 'skills', ok: true, result: discoveryResult(['remote-only']) })
     )
     Object.defineProperty(window, 'api', {
       configurable: true,

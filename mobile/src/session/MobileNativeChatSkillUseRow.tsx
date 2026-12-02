@@ -4,7 +4,7 @@ import { ChevronRight, Sparkles } from 'lucide-react-native'
 import type { AgentJournalSkillUseItem } from '../../../src/shared/agent-session-skill-use-item'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { MobileNativeChatItemSourceContext } from './mobile-native-chat-item-read'
-import { MobileNativeChatSkillFileSheet } from './MobileNativeChatSkillFileSheet'
+import { MobileNativeChatSkillFileSheetContext } from './mobile-native-chat-skill-file-sheet-context'
 import { scaledType } from './mobile-native-chat-message-styles'
 
 export const AGENT_CHOICE_LABEL = "agent's choice"
@@ -21,6 +21,7 @@ export function MobileNativeChatSkillUseRow({
   fontScale?: number
 }): React.JSX.Element {
   const source = useContext(MobileNativeChatItemSourceContext)
+  const renderSkillFileSheet = useContext(MobileNativeChatSkillFileSheetContext)
   const [open, setOpen] = useState(false)
   return (
     <>
@@ -43,15 +44,15 @@ export function MobileNativeChatSkillUseRow({
         {use.origin === 'agent' ? <Text style={styles.tag}>{AGENT_CHOICE_LABEL}</Text> : null}
         <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
       </Pressable>
-      {open ? (
-        <MobileNativeChatSkillFileSheet
-          name={use.name}
-          path={use.path}
-          sourceLabel={use.source?.label ?? null}
-          source={source}
-          onClose={() => setOpen(false)}
-        />
-      ) : null}
+      {open
+        ? renderSkillFileSheet?.({
+            name: use.name,
+            path: use.path,
+            sourceLabel: use.source?.label ?? null,
+            source,
+            onClose: () => setOpen(false)
+          })
+        : null}
     </>
   )
 }

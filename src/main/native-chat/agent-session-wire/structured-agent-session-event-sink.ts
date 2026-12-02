@@ -18,7 +18,7 @@ import {
 } from './structured-agent-session-transition'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
 import { StructuredAgentSessionExitObservation } from './structured-agent-session-exit-observation'
-import type { StructuredAgentSessionToolCallObserver } from './structured-agent-session-shared-skills'
+import type { StructuredAgentSessionToolCallObserver } from './structured-agent-session-tool-call-observer'
 
 export type StructuredAgentSessionSinkAdmission =
   | { accepted: true }

@@ -1,6 +1,7 @@
 // A running chat's fresh view is rebuilt when a read finds it older than the inventory's lifetime,
 // so a skill installed mid-chat shows as pending without any other event.
 
+import { dirname } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { agentSessionRecordFixture } from '../../../shared/agent-session-record.test-fixture'
 import type { SharedSkill, SharedSkillLaunch } from '../../../shared/native-chat-shared-skills'
@@ -111,8 +112,15 @@ describe('StructuredAgentSessionSharedSkills view refresh', () => {
   })
 
   it('keeps Quirky skills pick-to-use on refresh when the launch could not deliver its filtered set', async () => {
+    const bundled = '/app/resources/native-chat-visuals/skills/quirky-chat-visuals/SKILL.md'
     inventoryBuilds.skills = [
-      { ...skillNamed('quirky-chat-visuals'), source: { kind: 'quirky', label: 'Quirky' } }
+      {
+        ...skillNamed('quirky-chat-visuals'),
+        source: { kind: 'quirky', label: 'Quirky' },
+        directoryPath: dirname(bundled),
+        skillFilePath: bundled,
+        copies: [bundled]
+      }
     ]
     const { skills } = runningChat({ quirkyFiltered: true })
 

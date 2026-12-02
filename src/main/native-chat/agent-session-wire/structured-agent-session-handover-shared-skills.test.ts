@@ -187,7 +187,7 @@ describe('picked skills in a handover', () => {
     const { send, skillUseRow } = await chat('claude', 'delivered', 'review')
     const sent = await send('/review the diff', REJECTED)
 
-    expect(skillUseRow(sent.clientMessageId)).toBeUndefined()
+    expect(skillUseRow(sent.clientMessageId)).toBeNull()
   })
 
   it('tells the ledger so the agent is not shown using the skill again that turn', async () => {
