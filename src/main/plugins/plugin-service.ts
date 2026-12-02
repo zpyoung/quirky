@@ -21,6 +21,9 @@ import { PluginAuditLog } from './plugin-audit-log'
 import { executePluginHostCallRequest } from './plugin-host-call-adapter'
 import { PluginContentVerifier } from './plugin-content-integrity'
 import { bindPluginHostServices, type PluginRuntimeDelegate } from './plugin-host-service-bindings'
+import { PluginHostServiceError, type PluginHostServices } from './plugin-host-method-bindings'
+import { PluginPanelPushHub, PLUGIN_PANEL_PUSH_MAX_BYTES } from './plugin-panel-push-hub'
+import { structuredCloneMessageBytes } from '../../shared/plugins/plugin-panel-message-budget'
 import { PluginPanelController } from './plugin-panel-controller'
 import { PluginWorkerController } from './plugin-worker-controller'
 import { PluginServiceHousekeeping } from './plugin-service-housekeeping'
@@ -39,6 +42,13 @@ export type { PluginRuntimeDelegate } from './plugin-host-service-bindings'
 export type { PluginLogLine } from './plugin-log-buffer'
 export type { PluginServiceOptions } from './plugin-service-options'
 
+class PluginServiceNotImplementedError extends Error {
+  readonly code = 'not_implemented'
+  constructor(operation: string) {
+    super(`${operation} is not implemented`)
+  }
+}
+
 export class PluginService {
   readonly options: PluginServiceOptions
   private readonly registry = createPluginExtensionRegistry()
@@ -48,6 +58,7 @@ export class PluginService {
   private readonly contentVerifier = new PluginContentVerifier()
   readonly contentPacks: PluginContentPackRegistry
   readonly panels: PluginPanelController
+  readonly panelPush = new PluginPanelPushHub()
   private readonly changeListeners = new Set<(event: PluginChangeEvent) => void>()
   private readonly housekeeping = new PluginServiceHousekeeping()
   private runtimeDelegate: PluginRuntimeDelegate | null = null
@@ -249,15 +260,50 @@ export class PluginService {
       resolvePolicy: (boundPluginKey) => ({
         grantedCapabilities: this.getGrantedCapabilities(boundPluginKey),
         services: this.runtimeDelegate
-          ? bindPluginHostServices({
-              delegate: this.runtimeDelegate,
-              pluginsDataDir: getPluginsDataDir(this.options.userDataPath),
-              subscribeEvents: (key, events) => this.eventBus.subscribe(key, events)
-            })
+          ? this.bindServices(boundPluginKey, this.runtimeDelegate)
           : null,
         audit: this.audit
       })
     })
+  }
+
+  private bindServices(pluginKey: string, delegate: PluginRuntimeDelegate): PluginHostServices {
+    return {
+      ...bindPluginHostServices({
+        delegate,
+        pluginsDataDir: getPluginsDataDir(this.options.userDataPath),
+        subscribeEvents: (key, events) => this.eventBus.subscribe(key, events)
+      }),
+      invokeOwnCommand: (commandId, args) => this.invokeCommand(pluginKey, commandId, args),
+      publishToPanels: (topic, data) => {
+        if (
+          structuredCloneMessageBytes(data, PLUGIN_PANEL_PUSH_MAX_BYTES) >
+          PLUGIN_PANEL_PUSH_MAX_BYTES
+        ) {
+          throw new PluginHostServiceError('payload_too_large', 'panel push exceeds 1 MiB')
+        }
+        return this.panelPush.publish({ pluginKey, kind: 'publish', topic, data })
+      },
+      openOwnPanel: (panelId) => this.openPanelInRenderer(pluginKey, panelId)
+    }
+  }
+
+  private openPanelInRenderer(pluginKey: string, panelId: string): boolean {
+    const plugin = this.findValidPlugin(pluginKey)
+    if (!plugin?.manifest.contributes.panels.some((panel) => panel.id === panelId)) {
+      throw new PluginHostServiceError('invalid_request', `unknown panel: ${panelId}`)
+    }
+    return this.options.openPanelInRenderer?.(pluginKey, panelId) ?? false
+  }
+
+  /** Restarts one service runner immediately, keeping its backoff count. */
+  async restartService(_pluginKey: string, _serviceId: string): Promise<void> {
+    throw new PluginServiceNotImplementedError('restartService')
+  }
+
+  /** Stores a service secret, then restarts that plugin's services. */
+  async setServiceSecret(_pluginKey: string, _name: string, _value: string): Promise<void> {
+    throw new PluginServiceNotImplementedError('setServiceSecret')
   }
 
   async invokeCommand(pluginKey: string, commandId: string, args?: unknown): Promise<unknown> {

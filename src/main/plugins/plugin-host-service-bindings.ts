@@ -1,6 +1,6 @@
 import type { PluginEventName } from '../../shared/plugins/plugin-manifest'
 import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '../../shared/plugins/plugin-host-api'
-import type { PluginHostServices } from './plugin-host-methods'
+import type { PluginHostRuntimeServices } from './plugin-host-methods'
 import { PluginSecretsStore } from './plugin-secrets-store'
 import { PluginKvStore } from './plugin-storage-store'
 import type { TerminalInputKind } from '../../shared/terminal-input-kind'
@@ -34,7 +34,7 @@ export function bindPluginHostServices(input: {
   delegate: PluginRuntimeDelegate
   pluginsDataDir: string
   subscribeEvents: (pluginKey: string, events: PluginEventName[]) => PluginEventName[]
-}): PluginHostServices {
+}): PluginHostRuntimeServices {
   const { delegate, pluginsDataDir, subscribeEvents } = input
   return {
     resolveActiveWorktreeContext: async () => {

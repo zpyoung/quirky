@@ -95,21 +95,24 @@ const eventsSubscribeParams = z.object({
 })
 const eventsSubscribeResult = z.object({ subscribed: z.array(z.enum(PLUGIN_EVENT_NAMES)) })
 
-const commandsInvokeParams = z.object({ id: z.string().min(1), args: z.unknown().optional() })
+export const commandsInvokeParams = z.object({
+  id: z.string().min(1),
+  args: z.unknown().optional()
+})
 const commandsInvokeResult = z.object({ result: z.unknown() })
 
 const PANEL_TOPIC_MAX_LENGTH = 64
-const panelsPublishParams = z.object({
+export const panelsPublishParams = z.object({
   topic: z.string().min(1).max(PANEL_TOPIC_MAX_LENGTH),
   data: z.unknown()
 })
 const panelsPublishResult = z.object({ delivered: z.number().int().nonnegative() })
 
-const panelsOpenParams = z.object({ panelId: z.string().min(1) })
+export const panelsOpenParams = z.object({ panelId: z.string().min(1) })
 const panelsOpenResult = z.object({ opened: z.boolean() })
 
 export const PLUGIN_SERVICE_FETCH_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const
-const serviceFetchParams = z.object({
+export const serviceFetchParams = z.object({
   serviceId: z.string().min(1),
   path: z.string().regex(/^\/(?!\/)\S*$/, 'must start with a single "/"'),
   init: z
@@ -126,12 +129,15 @@ const serviceFetchResult = z.object({
   body: z.string()
 })
 
-const browserOpenTabParams = z.object({ url: z.string().min(1), activate: z.boolean().optional() })
+export const browserOpenTabParams = z.object({
+  url: z.string().min(1),
+  activate: z.boolean().optional()
+})
 const browserOpenTabResult = z.object({ tabId: z.string().min(1) })
-const browserFocusTabParams = z.object({ tabId: z.string().min(1) })
+export const browserFocusTabParams = z.object({ tabId: z.string().min(1) })
 const browserFocusTabResult = z.object({ focused: z.boolean() })
 
-const shellOpenExternalParams = z.object({ url: z.string().min(1) })
+export const shellOpenExternalParams = z.object({ url: z.string().min(1) })
 const shellOpenExternalResult = z.object({ opened: z.literal(true) })
 
 export type PluginHostMethodSpec = {
@@ -374,17 +380,6 @@ export const PLUGIN_HOST_API_V0: readonly PluginHostMethodSpec[] = [
     result: shellOpenExternalResult
   })
 ]
-
-/** Specs declared here before the main-process handler for them exists. */
-export const PLUGIN_HOST_API_PENDING_HANDLERS: ReadonlySet<string> = new Set([
-  'commands.invoke',
-  'panels.publish',
-  'panels.open',
-  'service.fetch',
-  'browser.openTab',
-  'browser.focusTab',
-  'shell.openExternal'
-])
 
 const SPEC_BY_NAME = new Map(PLUGIN_HOST_API_V0.map((entry) => [entry.name, entry]))
 

@@ -48,6 +48,17 @@ const invokeCommandArgsSchema = z.object({
   args: z.unknown().optional()
 })
 
+const restartServiceArgsSchema = z.object({
+  pluginKey: z.string().min(1),
+  serviceId: z.string().min(1)
+})
+
+const setSecretArgsSchema = z.object({
+  pluginKey: z.string().min(1),
+  name: z.string().min(1),
+  value: z.string()
+})
+
 const installArgsSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('local-path'), path: z.string().min(1) }),
   z.object({
@@ -176,6 +187,20 @@ export function registerPluginHandlers(
     await pluginService.whenReady()
     const parsed = invokeCommandArgsSchema.parse(args)
     return pluginService.invokeCommand(parsed.pluginKey, parsed.commandId, parsed.args)
+  })
+
+  ipcMain.handle('plugins:restartService', async (_event, args: unknown) => {
+    await pluginService.whenReady()
+    const parsed = restartServiceArgsSchema.parse(args)
+    await pluginService.restartService(parsed.pluginKey, parsed.serviceId)
+    return listPluginsForClients(pluginService)
+  })
+
+  ipcMain.handle('plugins:setSecret', async (_event, args: unknown) => {
+    await pluginService.whenReady()
+    const parsed = setSecretArgsSchema.parse(args)
+    await pluginService.setServiceSecret(parsed.pluginKey, parsed.name, parsed.value)
+    return listPluginsForClients(pluginService)
   })
 
   ipcMain.handle('plugins:install', async (_event, args: unknown) => {

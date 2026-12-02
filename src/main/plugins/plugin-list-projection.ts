@@ -30,6 +30,20 @@ export type PluginListPanelEntry = {
   title: string
   icon?: string
   tabKey: `plugin:${string}`
+  location: 'sidebar' | 'main'
+}
+
+export type PluginListServiceEntry = {
+  id: string
+  command: string
+  args: string[]
+  resolvedCommand: string | null
+  env: { name: string; source: 'shell' | 'secret' | 'unset'; pattern: string }[]
+  state: 'stopped' | 'starting' | 'running' | 'restarting' | 'failed'
+  consecutiveFailures: number
+  nextRetryAt: number | null
+  lastError: string | null
+  stderrTail: string[]
 }
 
 export type PluginListStatus =
@@ -64,6 +78,8 @@ export type PluginListEntry = {
     handler: { type: 'built-in'; action: PluginCommandAliasActionId } | { type: 'worker' }
     keybindings: { key: string; when: 'global' | 'worktree' }[]
   }[]
+  /** Filled by the service supervisor; shape pinned by the services projection schema. */
+  services: PluginListServiceEntry[]
   hasWorker: boolean
   vmRecipes: {
     id: string
@@ -112,6 +128,7 @@ export async function buildPluginList(
           capabilities: [],
           panels: [],
           commands: [],
+          services: [],
           hasWorker: false,
           vmRecipes: [],
           restarts: 0
@@ -173,6 +190,7 @@ export async function buildPluginList(
           id: panel.id,
           title: panel.title,
           ...(panel.icon ? { icon: panel.icon } : {}),
+          location: panel.location ?? 'sidebar',
           tabKey: pluginPanelTabKey(plugin.pluginKey, panel.id)
         })),
         commands: service.contentPacks.commands.preview(plugin.pluginKey).map((command) => ({
@@ -182,6 +200,7 @@ export async function buildPluginList(
           handler: command.handler,
           keybindings: command.keybindings
         })),
+        services: [],
         hasWorker: Boolean(plugin.manifest.main),
         vmRecipes: service.contentPacks.vmRecipes.preview(plugin.pluginKey).map(({ recipe }) => ({
           id: recipe.id,
