@@ -1,4 +1,5 @@
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
+import { NOTHING_NEEDS_YOU_TEXT, SHOW_ALL_WORKTREES_LABEL } from './workspace-options-copy'
 import { colors, spacing, typography } from '../theme/mobile-theme'
 import {
   selectHostWorkspaceListState,
@@ -9,6 +10,8 @@ export function HostWorkspaceListStates(
   props: HostWorkspaceListStateInput & {
     search: string
     activeFilterCount: number
+    /** Set while the phone shows Needs you, whose empty list says so and offers the full list. */
+    onShowAll?: () => void
   }
 ) {
   const state = selectHostWorkspaceListState(props)
@@ -33,12 +36,19 @@ export function HostWorkspaceListStates(
     return (
       <View style={styles.centered}>
         <Text style={styles.emptyText}>
-          {props.search
-            ? 'No matching workspaces'
-            : props.activeFilterCount > 0
-              ? 'No workspaces match filters'
-              : 'No workspaces'}
+          {props.onShowAll && !props.search
+            ? NOTHING_NEEDS_YOU_TEXT
+            : props.search
+              ? 'No matching workspaces'
+              : props.activeFilterCount > 0
+                ? 'No workspaces match filters'
+                : 'No workspaces'}
         </Text>
+        {props.onShowAll && !props.search ? (
+          <Pressable onPress={props.onShowAll} accessibilityRole="button">
+            <Text style={styles.catalogErrorDetail}>{SHOW_ALL_WORKTREES_LABEL}</Text>
+          </Pressable>
+        ) : null}
       </View>
     )
   }

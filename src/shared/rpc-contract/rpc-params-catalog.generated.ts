@@ -101,6 +101,7 @@ import {
 } from './agent-session-brainstorm-params'
 import { CurrentRequestsParams } from './agent-session-current-requests-params'
 import { CreateAgentSessionParams, EnsureAgentSessionParams } from './agent-session-params'
+import { ReadSkillFileParams } from './agent-session-read-skill-file-params'
 import { ReadVisualParams } from './agent-session-visual-params'
 import {
   AiVaultListSessionsParams,
@@ -528,8 +529,11 @@ import { WorkerStartParams } from './orchestration-worker-start-params'
 import { WorkerDispatchParams as WorkerDispatchParamsOfOrchestrationWorkerStopParams } from './orchestration-worker-stop-params'
 import {
   PluginInvokeCommandParams,
+  PluginPanelPushSubscribeParams,
   PluginReadPanelEntryParams,
+  PluginRestartServiceParams,
   PluginSetEnabledParams,
+  PluginSetSecretParams,
   PluginsPanelActionParams
 } from './plugins-params'
 import {
@@ -717,6 +721,7 @@ import {
   WorktreeTeardownMissingTerminalsParams
 } from './worktree-params'
 import { WorktreeAdoptProvisionedRoot } from './worktree-provisioned-root-params'
+import { WorktreeTagCreate, WorktreeTagDelete, WorktreeTagUpdate } from './worktree-tag-params'
 import { RepoIconDataUrlsParams } from '../sidebar-list/repo-icon-data-urls-contract'
 import { SidebarInputsReadParams } from '../sidebar-list/sidebar-inputs-feed-contract'
 import { SkillDeleteRequestSchema } from '../skill-delete-contract'
@@ -805,6 +810,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.queuedMessageSend': QueuedMessageActionParams,
   'agentSession.queuedMessageUpdate': QueuedMessageUpdateParams,
   'agentSession.queuedMessagesResume': QueuedMessagesResumeParams,
+  'agentSession.readSkillFile': ReadSkillFileParams,
   'agentSession.readVisual': ReadVisualParams,
   'agentSession.regenerateName': OptionsParams,
   'agentSession.release': HoldParams,
@@ -1328,8 +1334,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'plugins.invokeCommand': PluginInvokeCommandParams,
   'plugins.list': null,
   'plugins.panelAction': PluginsPanelActionParams,
+  'plugins.panelPushSubscribe': PluginPanelPushSubscribeParams,
   'plugins.readPanelEntry': PluginReadPanelEntryParams,
+  'plugins.restartService': PluginRestartServiceParams,
   'plugins.setEnabled': PluginSetEnabledParams,
+  'plugins.setSecret': PluginSetSecretParams,
   'preflight.check': PreflightCheck,
   'preflight.detectAgents': PreflightAgentDetection,
   'preflight.detectRemoteAgents': PreflightDetectRemoteAgents,
@@ -1538,7 +1547,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'worktree.set': WorktreeSet,
   'worktree.show': WorktreeSelectorOfWorktreeParams,
   'worktree.sleep': WorktreeSelectorOfWorktreeParams,
-  'worktree.teardownMissingTerminals': WorktreeTeardownMissingTerminalsParams
+  'worktree.teardownMissingTerminals': WorktreeTeardownMissingTerminalsParams,
+  'worktreeTag.create': WorktreeTagCreate,
+  'worktreeTag.delete': WorktreeTagDelete,
+  'worktreeTag.list': null,
+  'worktreeTag.update': WorktreeTagUpdate
 } as const
 
 // Why: these methods bind a schema the shared contract cannot hold because its value

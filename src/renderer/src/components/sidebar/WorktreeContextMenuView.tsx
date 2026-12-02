@@ -12,8 +12,11 @@ import {
   Copy,
   Bell,
   BellOff,
+  Archive,
+  ArchiveRestore,
   Pencil,
   Pin,
+  Tag,
   PinOff,
   Trash2,
   Unlink,
@@ -29,6 +32,7 @@ import { translate } from '@/i18n/i18n'
 import { useOptionalShortcutLabel } from '@/hooks/useShortcutLabel'
 import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model'
 import { WorktreeGroupMenuItems } from './fork-worktree-groups/WorktreeGroupMenuItems'
+import { worktreeSupportsTags } from './worktree-tags/tag-catalog-store'
 import { WorktreeStatusMenuItems } from './WorktreeStatusMenuItems'
 import { WorktreeContextMenuOverlays } from './WorktreeContextMenuOverlays'
 import {
@@ -52,6 +56,7 @@ import { folderWorkspaceKey, worktreeWorkspaceKey } from '../../../../shared/wor
 
 export default function WorktreeContextMenuView({ model }: { model: WorktreeContextMenuModel }) {
   const {
+    activeContextWorktrees,
     batchDeleteWorktrees,
     children,
     contentClassName,
@@ -75,10 +80,12 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     handleMoveProjectToGroup,
     handleOpenParent,
     handleOpenParentPicker,
+    handleOpenTags,
     handleRemoveParentLink,
     handleRemoveProjectFromGroup,
     handleRename,
     handleSleepSubtree,
+    handleToggleArchive,
     handleTogglePin,
     handleToggleRead,
     hasAnyContextLineage,
@@ -106,6 +113,7 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     workspaceStatuses
   } = model
   const deleteShortcut = useOptionalShortcutLabel('workspace.delete')
+  const allContextArchived = activeContextWorktrees.every((item) => item.isArchived)
   const workstreamWorkspaceKey = folderWorkspaceId
     ? folderWorkspaceKey(folderWorkspaceId)
     : worktreeWorkspaceKey(worktree.id)
@@ -184,6 +192,12 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
               onAssignWorkspaceStatus={handleAssignWorkspaceStatus}
               workspaceStatuses={workspaceStatuses}
             />
+            {activeContextWorktrees.some(worktreeSupportsTags) ? (
+              <DropdownMenuItem onSelect={handleOpenTags} disabled={deletingContext}>
+                <Tag className="size-3.5" />
+                {translate('auto.components.sidebar.WorktreeContextMenu.tags', 'Tags…')}
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuSeparator />
             {!isMultiContext && (
               <>
@@ -294,6 +308,16 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
                 <DropdownMenuSeparator />
               </>
             ) : null}
+            <DropdownMenuItem onSelect={handleToggleArchive} disabled={deletingContext}>
+              {allContextArchived ? (
+                <ArchiveRestore className="size-3.5" />
+              ) : (
+                <Archive className="size-3.5" />
+              )}
+              {allContextArchived
+                ? translate('auto.components.sidebar.WorktreeContextMenu.unarchive', 'Unarchive')
+                : translate('auto.components.sidebar.WorktreeContextMenu.archive', 'Archive')}
+            </DropdownMenuItem>
             <WorkspaceSleepMenuItems
               isMultiContext={isMultiContext}
               sleepLabel={sleepLabel}

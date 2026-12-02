@@ -16,6 +16,8 @@ import { findRepoRowForHostScopedWrite } from '../tracking-repos/repo-update-ope
 import type { WorkspaceAttachmentMutation } from '../../../shared/workspace-attachment-mutation'
 import { normalizeWorkspaceAttachmentUpdate } from '../../../shared/workspace-attachments'
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-inputs-switch'
+import { resolveUnreadSource } from '../../../shared/worktree/unread-source'
+import { folderWorkspacePortBlockKey } from '../../ports/worktree-port-blocks'
 
 export type FolderWorkspaceMutationOperations = {
   state: PersistedState
@@ -138,6 +140,9 @@ export class FolderWorkspacePersistenceOperations {
         | 'comment'
         | 'isArchived'
         | 'isUnread'
+        | 'unreadSource'
+        | 'tags'
+        | 'portBlock'
         | 'isPinned'
         | 'sortOrder'
         | 'manualOrder'
@@ -222,6 +227,32 @@ export class FolderWorkspacePersistenceOperations {
     if (updates.isUnread !== undefined) {
       workspace.isUnread = updates.isUnread
     }
+    if (updates.isUnread !== undefined || updates.unreadSource !== undefined) {
+      const unreadSource = resolveUnreadSource({
+        isUnread: workspace.isUnread,
+        previous: workspace.unreadSource,
+        requested: updates.unreadSource
+      })
+      if (unreadSource) {
+        workspace.unreadSource = unreadSource
+      } else {
+        delete workspace.unreadSource
+      }
+    }
+    if (updates.tags !== undefined) {
+      if (updates.tags.length > 0) {
+        workspace.tags = [...updates.tags]
+      } else {
+        delete workspace.tags
+      }
+    }
+    if ('portBlock' in updates) {
+      if (updates.portBlock) {
+        workspace.portBlock = updates.portBlock
+      } else {
+        delete workspace.portBlock
+      }
+    }
     if (updates.isPinned !== undefined) {
       workspace.isPinned = updates.isPinned
     }
@@ -275,6 +306,7 @@ export class FolderWorkspacePersistenceOperations {
       return false
     }
     removeWorkspaceSessionOwnerEverywhere(this.state, folderWorkspaceKey(id))
+    delete this.state.worktreePortBlocks?.[folderWorkspacePortBlockKey(id)]
     this.removeWorkspaceLineageForFolderParent(id)
     this.pruneMobileClientTabSelections((worktreeId) => worktreeId === folderWorkspaceKey(id))
     this.scheduleSave()

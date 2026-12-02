@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { AgentSessionSlashCommand } from '../../../../../shared/agent-session-wire'
 import {
   brainstormIdeaFrom,
   composerCommandsFor,
@@ -6,7 +7,9 @@ import {
   parsePickerCommand,
   switchArgumentQuery
 } from './composer-commands'
+import { skillPicksIn } from './composer-skill-picks'
 import type { ComposerHarnessRow } from './composer-types'
+import { skillMenuNotes } from './skill-menu-notes'
 import { slashSuggestions, switchSuggestions } from './SuggestionList'
 
 describe('composerCommandsFor', () => {
@@ -150,5 +153,162 @@ describe('/switch', () => {
 
   it('offers nothing for a harness the host cannot run', () => {
     expect(switchSuggestions(harnesses, 'omp')).toEqual([])
+  })
+})
+
+const catalogRow = (
+  name: string,
+  overrides: Partial<AgentSessionSlashCommand> = {}
+): AgentSessionSlashCommand => ({
+  name,
+  kind: 'skill',
+  description: `${name} description`,
+  path: `/skills/${name}/SKILL.md`,
+  source: { kind: 'personal', label: 'Personal' },
+  ...overrides
+})
+
+describe('composerCommandsFor with a unified catalog', () => {
+  const sessionCommands: AgentSessionSlashCommand[] = [
+    catalogRow('pdf', { pickToUse: true }),
+    catalogRow('review', { clash: { paths: ['/a/review/SKILL.md', '/b/review/SKILL.md'] } }),
+    catalogRow('deploy-check', { pending: 'added' })
+  ]
+
+  it('keeps the catalog fields when the host merges the catalog', () => {
+    const commands = composerCommandsFor({ sessionCommands, sharedSkills: true })
+    expect(commands.find((command) => command.name === 'pdf')).toMatchObject({
+      path: '/skills/pdf/SKILL.md',
+      source: { kind: 'personal', label: 'Personal' },
+      pickToUse: true
+    })
+    expect(commands.find((command) => command.name === 'review')?.clash?.paths).toHaveLength(2)
+  })
+
+  it('drops them for a host that does not, so the rows stay plain commands', () => {
+    const commands = composerCommandsFor({ sessionCommands })
+    expect(commands.every((command) => command.source === undefined)).toBe(true)
+    expect(commands.every((command) => command.path === undefined)).toBe(true)
+  })
+})
+
+describe('slashSuggestions for catalog skills', () => {
+  const commands = composerCommandsFor({
+    sessionCommands: [
+      { name: 'compact', kind: 'command', description: 'Free up context' },
+      catalogRow('pdf'),
+      catalogRow('release', { source: { kind: 'project', label: 'Project' } }),
+      catalogRow('deploy-check', { pending: 'added' }),
+      catalogRow('old-skill', { pending: 'removed' })
+    ],
+    sharedSkills: true
+  })
+
+  it('lists commands in their own group before the skills', () => {
+    expect(slashSuggestions(commands, '', new Set()).map((row) => [row.group, row.label])).toEqual([
+      ['Commands', '/compact'],
+      ['Skills', '/pdf'],
+      ['Skills', '/release'],
+      ['Skills', '/old-skill']
+    ])
+  })
+
+  it('makes a skill row that picks by its file and carries its source tag', () => {
+    const row = slashSuggestions(commands, 'release', new Set())[0]
+    expect(row).toMatchObject({
+      source: 'skill',
+      name: 'release',
+      path: '/skills/release/SKILL.md',
+      skillSource: { kind: 'project', label: 'Project' }
+    })
+  })
+
+  it('leaves a skill that only arrives at the next start out of the rows', () => {
+    expect(slashSuggestions(commands, 'deploy', new Set())).toEqual([])
+  })
+
+  it('keeps a skill that leaves at the next start, since this run still loads it', () => {
+    expect(slashSuggestions(commands, 'old', new Set()).map((row) => row.label)).toEqual([
+      '/old-skill'
+    ])
+  })
+
+  it('keeps today’s agent row for a skill the host did not merge', () => {
+    const plain = composerCommandsFor({ sessionCommands: [{ name: 'pdf', kind: 'skill' }] })
+    expect(slashSuggestions(plain, '', new Set())[0]).toMatchObject({
+      source: 'agent',
+      name: 'pdf',
+      tag: 'sent'
+    })
+  })
+})
+
+describe('skillMenuNotes', () => {
+  const rows = (sessionCommands: AgentSessionSlashCommand[]) => {
+    const commands = composerCommandsFor({ sessionCommands, sharedSkills: true })
+    return { commands, items: slashSuggestions(commands, '', new Set()) }
+  }
+
+  it('says nothing when every skill is plain', () => {
+    const { commands, items } = rows([catalogRow('pdf')])
+    expect(skillMenuNotes(commands, items)).toBeNull()
+  })
+
+  it('flags a clash and a pick-to-use row', () => {
+    const { commands, items } = rows([
+      catalogRow('pdf', { pickToUse: true }),
+      catalogRow('review', { clash: { paths: ['/a', '/b'] } })
+    ])
+    expect(skillMenuNotes(commands, items)).toMatchObject({ pickToUse: true, clash: true })
+  })
+
+  it('tells a version-gated pick-to-use row from an engine that never loads skills', () => {
+    const plain = rows([catalogRow('pdf', { pickToUse: true })])
+    expect(skillMenuNotes(plain.commands, plain.items)?.pickToUseReason).toBe('engine')
+    const gated = rows([catalogRow('pdf', { pickToUse: true, pickToUseReason: 'cli-version' })])
+    expect(skillMenuNotes(gated.commands, gated.items)?.pickToUseReason).toBe('cli-version')
+  })
+
+  it('names the skills that arrive and leave at the next start', () => {
+    const { commands, items } = rows([
+      catalogRow('pdf', { pending: 'removed' }),
+      catalogRow('deploy-check', { pending: 'added' })
+    ])
+    expect(skillMenuNotes(commands, items)).toMatchObject({
+      pendingAdded: ['deploy-check'],
+      pendingRemoved: ['pdf']
+    })
+  })
+
+  it('says nothing when no skill row is showing', () => {
+    const { commands } = rows([catalogRow('pdf', { pickToUse: true })])
+    expect(skillMenuNotes(commands, slashSuggestions(commands, 'zzz', new Set()))).toBeNull()
+  })
+})
+
+describe('skillPicksIn', () => {
+  const commands = composerCommandsFor({
+    sessionCommands: [
+      catalogRow('pdf'),
+      catalogRow('release'),
+      catalogRow('deploy-check', { pending: 'added' }),
+      { name: 'compact', kind: 'command' }
+    ],
+    sharedSkills: true
+  })
+
+  it('refs each catalog skill the draft names, once per file', () => {
+    expect(skillPicksIn('/pdf merge these, then /release and /pdf again', commands)).toEqual([
+      { name: 'pdf', path: '/skills/pdf/SKILL.md' },
+      { name: 'release', path: '/skills/release/SKILL.md' }
+    ])
+  })
+
+  it('ignores commands, unknown names and a skill that is not loaded yet', () => {
+    expect(skillPicksIn('/compact /nope /deploy-check x', commands)).toEqual([])
+  })
+
+  it('refs nothing for a draft that names no skill', () => {
+    expect(skillPicksIn('merge the pdf files', commands)).toEqual([])
   })
 })

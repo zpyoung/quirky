@@ -80,6 +80,7 @@ QUIRKY repo set --repo id:<repoId> --external-worktree-visibility show --json
 QUIRKY repo set-base-ref --repo id:<repoId> --ref origin/main --json
 QUIRKY repo search-refs --repo id:<repoId> --query main --limit 10 --json
 QUIRKY worktree list --repo id:<repoId> --json
+QUIRKY worktree list --tag urgent --json
 QUIRKY worktree ps --json
 QUIRKY worktree current --json
 QUIRKY worktree show --worktree <selector> --json
@@ -92,6 +93,12 @@ QUIRKY worktree set --worktree id:<repoId>::<worktreePath> --display-name "My Ta
 QUIRKY worktree set --worktree active --comment "reproduced bug; testing fix" --json
 QUIRKY worktree set --worktree active --workspace-status in-review --json
 QUIRKY worktree set --worktree active --unread --json
+QUIRKY worktree set --worktree active --tag urgent --untag later --json
+QUIRKY worktree set --worktree active --archive --json
+QUIRKY tag list --json
+QUIRKY tag create urgent --color red --json
+QUIRKY tag color urgent grey --json
+QUIRKY tag delete urgent --json
 QUIRKY worktree set --worktree id:<repoId>::<worktreePath> --parent-worktree id:<parentRepoId>::<parentPath> --json
 QUIRKY worktree set --worktree id:<repoId>::<worktreePath> --no-parent --json
 QUIRKY worktree create --repo id:<repoId> --name review-task --pr 123 --json

@@ -5,9 +5,17 @@ import {
   Loader2,
   MoreHorizontal,
   RotateCcw,
+  RefreshCw,
   Trash2
 } from 'lucide-react'
 import type { PluginHostListEntry, PluginHostLogLine } from '../../../../preload/api-types'
+import {
+  ServiceEnvSection,
+  ServiceStatusBadge,
+  restartService,
+  useLiveServices,
+  useRunningSince
+} from './PluginServiceSettings'
 import { translate } from '@/i18n/i18n'
 import { PluginCatalogAvatar } from '../plugin-catalog/PluginCatalogAvatar'
 import { invalidPluginErrorMessage } from './plugin-error-presentation'
@@ -133,6 +141,13 @@ export function PluginSettingsRow({
   onRemoveRequest
 }: PluginSettingsRowProps): React.JSX.Element {
   const status = statusPresentation(plugin)
+  const services = useLiveServices(plugin)
+  const runningSince = useRunningSince(services)
+  const showServices =
+    plugin.status === 'running' ||
+    plugin.status === 'restarting' ||
+    plugin.status === 'idle' ||
+    plugin.status === 'errored'
   const needsReview = plugin.needsReconsent || plugin.status === 'pending'
   const enabled =
     plugin.status === 'running' ||
@@ -195,6 +210,9 @@ export function PluginSettingsRow({
               <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
               {status.label}
             </span>
+            {showServices ? (
+              <ServiceStatusBadge services={services} runningSince={runningSince} />
+            ) : null}
             {busy ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : null}
           </div>
           <p className="mt-0.5 truncate text-xs text-muted-foreground">
@@ -207,6 +225,9 @@ export function PluginSettingsRow({
                 'No description provided.'
               )}
           </p>
+          {showServices ? (
+            <ServiceEnvSection pluginKey={plugin.pluginKey} services={services} />
+          ) : null}
           {plugin.error ? (
             <p className="mt-1.5 flex items-start gap-1.5 text-xs leading-5 text-destructive">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
@@ -251,6 +272,26 @@ export function PluginSettingsRow({
                   ? translate('auto.components.settings.PluginSettingsRow.hideLogs', 'Hide logs')
                   : translate('auto.components.settings.PluginSettingsRow.viewLogs', 'View logs')}
               </DropdownMenuItem>
+              {showServices
+                ? services.map((service) => (
+                    <DropdownMenuItem
+                      key={service.id}
+                      onSelect={() => restartService(plugin.pluginKey, service.id)}
+                    >
+                      <RefreshCw />
+                      {services.length > 1
+                        ? translate(
+                            'auto.components.settings.PluginSettingsRow.restartNamedService',
+                            'Restart {{value0}}',
+                            { value0: service.id }
+                          )
+                        : translate(
+                            'auto.components.settings.PluginSettingsRow.restartService',
+                            'Restart service'
+                          )}
+                    </DropdownMenuItem>
+                  ))
+                : null}
               {plugin.source?.kind === 'marketplace' ? (
                 <DropdownMenuItem onSelect={() => onRollbackRequest(plugin.pluginKey)}>
                   <RotateCcw />

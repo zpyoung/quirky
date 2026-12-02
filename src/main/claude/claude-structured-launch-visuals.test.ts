@@ -1,4 +1,10 @@
-import { createClaudeStructuredLaunchResolver } from '../runtime/structured-agent-launch-composition.test-support'
+import {
+  createClaudeStructuredLaunchResolver,
+  sharedSkillLaunchFixture,
+  TEST_QUIRKY_BUNDLE_LINKS,
+  TEST_SHARED_SKILL_BUNDLE
+} from '../runtime/structured-agent-launch-composition.test-support'
+import type { PrepareSharedSkills } from '../native-chat/shared-skills/shared-skill-launch'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentSessionJournalIdentity } from '../../shared/agent-session-journal-types'
 import { agentSessionRecordFixture } from '../native-chat/agent-session-record-test-fixture'
@@ -30,6 +36,7 @@ const IDENTITY: AgentSessionJournalIdentity = {
 
 function launch(options: {
   prepareVisuals?: (sessionId: string) => Promise<NativeChatVisualsLaunch | null>
+  prepareSharedSkills?: PrepareSharedSkills
   supports?: (flag: ClaudeCliFlag, launch: unknown, budgetMs?: number) => Promise<boolean>
   launchArgs?: string[]
   env?: Record<string, string>
@@ -45,7 +52,8 @@ function launch(options: {
     hasTranscript: async () => false,
     ...(options.attachmentDirectory ? { attachmentDirectory: options.attachmentDirectory } : {}),
     ...(options.supports ? { cliFlags: { supports: options.supports } } : {}),
-    ...(options.prepareVisuals ? { prepareVisuals: options.prepareVisuals } : {})
+    ...(options.prepareVisuals ? { prepareVisuals: options.prepareVisuals } : {}),
+    ...(options.prepareSharedSkills ? { prepareSharedSkills: options.prepareSharedSkills } : {})
   })({ identity: IDENTITY })
 }
 
@@ -145,5 +153,117 @@ describe('a Claude chat launch with inline visuals', () => {
     )
     await launch({ supports })
     expect(supports).toHaveBeenCalledTimes(1)
+  })
+
+  describe('with shared skills', () => {
+    const delivering = () =>
+      vi.fn<PrepareSharedSkills>(async ({ channel }) =>
+        sharedSkillLaunchFixture({ engine: 'claude', channel, delivered: channel === 'claude' })
+      )
+
+    it('adds the bundle folder and its plugins beside the visuals plugin and folder', async () => {
+      const prepareSharedSkills = delivering()
+      const resolved = await launch({
+        prepareVisuals: async () => VISUALS,
+        prepareSharedSkills,
+        supports: async (flag) => flag === CLAUDE_PLUGIN_DIR_FLAG
+      })
+      expect(prepareSharedSkills).toHaveBeenCalledWith(
+        expect.objectContaining({
+          channel: 'claude',
+          quirkySkillsRoot: VISUALS.skill.skillsRoot,
+          accountHomes: { claude: expect.any(String) }
+        })
+      )
+      expect(resolved.options.additionalDirectories).toEqual([
+        VISUALS.folder,
+        TEST_SHARED_SKILL_BUNDLE.claudeAddDir
+      ])
+      expect(resolved.options.plugins).toEqual([
+        { type: 'local', path: VISUALS.skill.pluginDir },
+        ...TEST_SHARED_SKILL_BUNDLE.claudePluginDirs.map((path) => ({ type: 'local', path }))
+      ])
+    })
+
+    it('asks about the plugin flag, and delivers the bundle alone, on a chat without visuals', async () => {
+      const supports = vi.fn(async (flag: ClaudeCliFlag) => flag === CLAUDE_PLUGIN_DIR_FLAG)
+      const resolved = await launch({ prepareSharedSkills: delivering(), supports })
+      expect(supports.mock.calls.map(([flag]) => flag)).toContain(CLAUDE_PLUGIN_DIR_FLAG)
+      expect(resolved.options.additionalDirectories).toEqual([
+        TEST_SHARED_SKILL_BUNDLE.claudeAddDir
+      ])
+      expect(resolved.options.plugins).toEqual(
+        TEST_SHARED_SKILL_BUNDLE.claudePluginDirs.map((path) => ({ type: 'local', path }))
+      )
+    })
+
+    it('hands a CLI that cannot load plugins by path nothing and records the chat as pick-to-use', async () => {
+      const prepareSharedSkills = delivering()
+      const resolved = await launch({
+        prepareVisuals: async () => VISUALS,
+        prepareSharedSkills,
+        supports: async () => false
+      })
+      expect(prepareSharedSkills.mock.calls.map(([input]) => input.channel)).toEqual([
+        'claude',
+        'none'
+      ])
+      expect(prepareSharedSkills.mock.calls[1]?.[0].noChannelReason).toBe('cli-version')
+      expect(resolved.options).not.toHaveProperty('plugins')
+      expect(resolved.options.additionalDirectories).toEqual([VISUALS.folder])
+    })
+
+    it('loads the filtered Quirky plugin instead of the shipped one once a Quirky skill is switched off', async () => {
+      const resolved = await launch({
+        prepareVisuals: async () => VISUALS,
+        prepareSharedSkills: async ({ channel }) =>
+          sharedSkillLaunchFixture({
+            engine: 'claude',
+            channel,
+            delivered: true,
+            quirkyFiltered: 'built'
+          }),
+        supports: async (flag) => flag === CLAUDE_PLUGIN_DIR_FLAG
+      })
+      expect(resolved.options.plugins).toEqual([
+        { type: 'local', path: TEST_QUIRKY_BUNDLE_LINKS.pluginDir },
+        ...TEST_SHARED_SKILL_BUNDLE.claudePluginDirs.map((path) => ({ type: 'local', path }))
+      ])
+    })
+
+    it('loads no Quirky plugin when the filtered set could not be built', async () => {
+      const resolved = await launch({
+        prepareVisuals: async () => VISUALS,
+        prepareSharedSkills: async ({ channel }) =>
+          sharedSkillLaunchFixture({
+            engine: 'claude',
+            channel,
+            delivered: false,
+            quirkyFiltered: 'unbuilt'
+          }),
+        supports: async (flag) => flag === CLAUDE_PLUGIN_DIR_FLAG
+      })
+      expect(resolved.options).not.toHaveProperty('plugins')
+      expect(resolved.env?.[NATIVE_CHAT_SCRATCH_DIR_ENV]).toBe(VISUALS.folder)
+    })
+
+    it('never asks about the plugin flag when nothing is delivered', async () => {
+      const supports = vi.fn(async (_flag: ClaudeCliFlag) => true)
+      await launch({
+        prepareSharedSkills: async ({ channel }) =>
+          sharedSkillLaunchFixture({ engine: 'claude', channel, delivered: false }),
+        supports
+      })
+      expect(supports.mock.calls.map(([flag]) => flag)).not.toContain(CLAUDE_PLUGIN_DIR_FLAG)
+    })
+
+    it('starts the chat without shared skills when none can be prepared', async () => {
+      const resolved = await launch({
+        prepareSharedSkills: async () => null,
+        supports: async () => true
+      })
+      expect(resolved.options).not.toHaveProperty('plugins')
+      expect(resolved.options).not.toHaveProperty('additionalDirectories')
+    })
   })
 })

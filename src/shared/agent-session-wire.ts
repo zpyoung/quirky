@@ -36,6 +36,7 @@ import type { AgentTurnOutcome } from './agent-turn-outcome'
 import type { AgentSessionRecord } from './agent-session-record'
 import type { AgentProviderSessionMetadata } from './agent-session-resume'
 import type { NativeChatSubagentEntry } from './native-chat-types'
+import type { SharedSkillSource } from './native-chat-shared-skills'
 import type { StructuredAgentSessionProjectedStatus } from './structured-agent-session-projection'
 
 export type { AgentSessionHandoffStatus } from './agent-session-handoff-status'
@@ -462,6 +463,17 @@ export type AgentSessionSlashCommand = {
   argumentHint?: string
   /** The skill file the provider selects this skill by; two skills may share a name. */
   path?: string
+  /** Where a unified catalog skill comes from; absent on rows the engine reported itself. */
+  source?: SharedSkillSource
+  /** Another skill shares this name with different content; `paths` lists every copy. */
+  clash?: { paths: string[] }
+  /** The engine has no way to load this skill, so it runs only when the owner picks it. */
+  pickToUse?: true
+  /** Why the engine has no way to load it: it never takes extra skills, or this install's version
+   *  is too old to. Absent from an older host, which clients read as `engine`. */
+  pickToUseReason?: 'engine' | 'cli-version'
+  /** The inventory moved on since the engine's last start: the skill arrives or leaves at the next one. */
+  pending?: 'added' | 'removed'
 }
 
 /** The provider's own command surface, read per session. Additive read-only

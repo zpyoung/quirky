@@ -13,7 +13,8 @@ import type { StructuredAgentSessionAcquireAborts } from './structured-agent-ses
 import { agentSessionFailureWords } from '../../../shared/agent-session-failure-words'
 import type {
   AgentJournalMessageItem,
-  AgentJournalSubmission
+  AgentJournalSubmission,
+  AgentJournalTurnScope
 } from '../../../shared/agent-session-journal-types'
 import { DISPATCH_DOUBT_PERSISTENCE_FAILED } from '../agent-session-journal/journal-dispatch-doubt-reasons'
 import { contextStructuredAgentSessionCurrentWork } from './structured-agent-session-current-work'
@@ -33,11 +34,33 @@ import {
 } from './structured-agent-session-handing-over'
 import {
   attachHarnessHandoff,
+  isConversationalHandoffSend,
   type AttachedHarnessHandoff,
   type HarnessHandoffDelivery
 } from '../harness-switch/harness-switch-handoff-delivery'
+import type { AgentSessionSlashCommand } from '../../../shared/agent-session-wire'
+import type {
+  NativeChatSkillEngine,
+  SharedSkillLaunch,
+  SharedSkillUse
+} from '../../../shared/native-chat-shared-skills'
+import { translateSharedSkillSend } from '../shared-skills/shared-skill-send'
+import { pickedSkillUseItems, type SkillUseLedger } from './structured-agent-session-shared-skills'
+
+/** What a handover reads of the unified skill catalog: the chat's skills, its engine's own `/`
+ *  list, the same list merged for clients, and the turn ledger a skill's use is recorded in. */
+export type AgentSessionHandoverSharedSkills = {
+  engine: (sessionId: string) => NativeChatSkillEngine | undefined
+  launch: (sessionId: string) => SharedSkillLaunch | undefined
+  engineCommands: (sessionId: string) => AgentSessionSlashCommand[] | undefined
+  commands: (sessionId: string) => AgentSessionSlashCommand[] | undefined
+  ledger: SkillUseLedger
+}
 
 export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverContext & {
+  /** Translates skills a message picked into what its engine understands; absent, the body goes
+   *  as written. */
+  sharedSkills?: AgentSessionHandoverSharedSkills
   acquireAborts?: Pick<StructuredAgentSessionAcquireAborts, 'begin'>
   deliveryOrder?: StructuredAgentSessionDeliveryOrder
   workChanged?: () => void
@@ -124,18 +147,30 @@ export async function beginSubmissionHandover(
     dispatch: async () => {
       let outcome: AgentSessionDispatchOutcome | null = null
       let handoff: AttachedHarnessHandoff | null = null
+      let pickedSkills: SharedSkillUse[] = []
       try {
         if (attempt?.signal.aborted) {
           outcome = cancelledDispatch()
         } else if (stillCurrent()) {
           // A child gone since the row: its end settles the row, and nothing reaches the wire.
-          const delivered = carried ? withStoppedHistory(body, carried.messages) : body
-          handoff = await attachHarnessHandoff(
-            ctx,
-            agentJournalSubmissionKey(clientMessageId),
-            body,
-            delivered
-          ).catch(() => null)
+          const translated = translateSkillsForDelivery(ctx, body, carried !== null)
+          pickedSkills = translated.used
+          ctx.sharedSkills?.ledger.recordPicked(
+            ctx.sessionId,
+            turnScope,
+            pickedSkills.map((skill) => skill.path)
+          )
+          const delivered = carried
+            ? withStoppedHistory(translated.body, carried.messages)
+            : translated.body
+          handoff = translated.runsAsSlashCommand
+            ? null
+            : await attachHarnessHandoff(
+                ctx,
+                agentJournalSubmissionKey(clientMessageId),
+                translated.body,
+                delivered
+              ).catch(() => null)
           outcome = await dispatchSafely(
             ctx,
             clientMessageId,
@@ -152,6 +187,7 @@ export async function beginSubmissionHandover(
         await resolveHandover(ctx, clientMessageId, outcome)
         if (outcome?.state === 'accepted' || outcome?.state === 'admitted') {
           await handoff?.markSent()
+          await recordPickedSkills(ctx, clientMessageId, turnScope, pickedSkills)
           await ctx.recordRanOptions?.({
             message: submission.options,
             executed: outcome.ranOptions
@@ -159,6 +195,47 @@ export async function beginSubmissionHandover(
         }
       }
     }
+  }
+}
+
+/** The body the engine receives: picked skills handed over the way the engine can run them. The
+ *  stopped history and a harness handoff are put ahead of it afterwards, so a slash command is
+ *  only kept when nothing will precede it. */
+function translateSkillsForDelivery(
+  ctx: AgentSessionHandoverContext,
+  body: AgentJournalMessageItem,
+  carriesStoppedHistory: boolean
+): { body: AgentJournalMessageItem; used: SharedSkillUse[]; runsAsSlashCommand?: true } {
+  const skills = ctx.sharedSkills
+  const engine = skills?.engine(ctx.sessionId)
+  if (!skills || !engine || !body.skills || body.skills.length === 0) {
+    return { body, used: [] }
+  }
+  const handoffAttaches =
+    ctx.record()?.pendingHandoff !== undefined &&
+    ctx.harnessHandoff !== undefined &&
+    isConversationalHandoffSend(body, skills.commands(ctx.sessionId))
+  return translateSharedSkillSend({
+    engine,
+    body,
+    launch: skills.launch(ctx.sessionId),
+    engineCommands: skills.engineCommands(ctx.sessionId) ?? null,
+    mustPrependContext: carriesStoppedHistory || handoffAttaches
+  })
+}
+
+/** One `skill-use` row per skill the message picked, written once the engine took the message.
+ *  The row is the owner's record, so a failed write never fails the handover. */
+async function recordPickedSkills(
+  ctx: AgentSessionHandoverContext,
+  clientMessageId: string,
+  turnScope: AgentJournalTurnScope,
+  used: readonly SharedSkillUse[]
+): Promise<void> {
+  for (const { identity, body } of pickedSkillUseItems(clientMessageId, used)) {
+    await ctx.journal
+      .appendItem(identity, body, { fence: ctx.fence, turnScope })
+      .catch(() => undefined)
   }
 }
 

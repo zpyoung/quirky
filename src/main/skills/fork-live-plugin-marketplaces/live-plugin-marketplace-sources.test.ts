@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -142,5 +142,21 @@ describe('live Claude plugin skill sources', () => {
     const roots = await discoverLiveClaudePluginSkillSources({ homeDir, cwd })
 
     expect(roots.map((root) => root.path)).toEqual([join(cachePath, 'skills')])
+  })
+
+  it('reads plugin metadata and marketplaces from the given Claude home', async () => {
+    const { root, homeDir, cwd, liveDir } = await fixture()
+    const claudeHome = join(root, 'account', 'claude')
+    await mkdir(dirname(claudeHome), { recursive: true })
+    await rename(join(homeDir, '.claude'), claudeHome)
+    await writeJson(join(claudeHome, 'plugins', 'known_marketplaces.json'), {
+      'quirk-dev': { source: { source: 'directory', path: liveDir }, installLocation: liveDir }
+    })
+    await writeMarketplaceManifest(liveDir, { plugins: [{ name: 'quirk', source: './' }] })
+
+    expect(await discoverLiveClaudePluginSkillSources({ homeDir, cwd })).toEqual([])
+    const roots = await discoverLiveClaudePluginSkillSources({ homeDir, cwd, claudeHome })
+
+    expect(roots.map((entry) => entry.path)).toEqual([join(liveDir, 'skills')])
   })
 })

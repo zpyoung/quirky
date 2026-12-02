@@ -40,6 +40,7 @@ import type * as HostTypes from './structured-agent-session-host-types'
 import { StructuredAgentSessionEventRecovery } from './structured-agent-session-event-recovery'
 import { StructuredAgentSessionBackgroundTaskChannel } from './structured-agent-session-background-task-channel'
 import { StructuredAgentSessionClientDelivery } from './structured-agent-session-client-delivery'
+import { StructuredAgentSessionSharedSkills } from './structured-agent-session-shared-skills'
 import { StructuredAgentSessionConversations } from './structured-agent-session-conversations'
 import {
   createStructuredAgentSessionRestartResume,
@@ -115,6 +116,11 @@ export class StructuredAgentSessionHost {
   private readonly queued = wireStructuredAgentSessionQueuedMessages(this.sessions, () =>
     this.mutationContext()
   )
+  private readonly sharedSkills = new StructuredAgentSessionSharedSkills({
+    deps: () => this.deps,
+    republish: () => this.subscribers.republishCommands(),
+    now: () => this.now()
+  })
   // Every journal publish is activity: the one renewal the idle sweep reads.
   private readonly clientDelivery = new StructuredAgentSessionClientDelivery(
     this.sessions,
@@ -123,7 +129,8 @@ export class StructuredAgentSessionHost {
     this.queued,
     (sessionId) => this.restartResume.onAgentStarted(sessionId),
     (sessionId) => this.backgroundTasks.publish(sessionId),
-    (sessionId) => this.backgroundTasks.read(sessionId)
+    (sessionId) => this.backgroundTasks.read(sessionId),
+    this.sharedSkills
   )
   private readonly subscribers = this.clientDelivery.subscribers
   private readonly tasks = new StructuredAgentSessionTaskQueue()
@@ -141,6 +148,7 @@ export class StructuredAgentSessionHost {
     // Every collaborator reads this copy, so a logger that throws cannot fail what it reports.
     this.deps = deps = sessionLogger.withNeverThrowingLogger(deps)
     this.clientDelivery.watchAtRestCommands(deps.adapter)
+    this.sharedSkills.start()
     this.backgroundTasks = new StructuredAgentSessionBackgroundTaskChannel(
       deps,
       this.sessions,
@@ -153,7 +161,8 @@ export class StructuredAgentSessionHost {
       deps,
       this.sessions,
       (id, e) => this.eventRecovery.recoverAfterSinkFailure(id, e),
-      (expired) => this.lifetime.expireStartup(expired)
+      (expired) => this.lifetime.expireStartup(expired),
+      (sessionId) => this.sharedSkills.toolCallObserver(sessionId)
     )
     this.reconcileLeases = createRestartReconciler({
       store: deps.store,
@@ -174,7 +183,8 @@ export class StructuredAgentSessionHost {
       readiness: (id, child) => this.runtimeState.startupAttempts.readiness(id, child),
       // Put to rest like an idle agent: the stop writes nothing, and the next start is new.
       stopOutgrownAgent: (id) => this.lifetime.stopAgent(id, { cause: 'evict', resting: true }),
-      clientDelivery: this.clientDelivery
+      clientDelivery: this.clientDelivery,
+      sharedSkills: this.sharedSkills
     })
     this.restore = reveal.createStructuredAgentSessionHostRestore(deps, {
       reconcileLeases: this.reconcileLeases,
@@ -480,6 +490,10 @@ export class StructuredAgentSessionHost {
   readCommands = async (sessionId: string) => ({
     commands: await this.clientDelivery.readCommandsSettled(sessionId)
   })
+
+  /** What the chat's skills are now: the registered launch, else the view of a chat that never
+   *  started. Undefined when the host knows of none. */
+  readSharedSkillLaunch = (sessionId: string) => this.sharedSkills.launchFor(sessionId)
 
   /** From the record store, never the session map: an idle-released chat has no map entry. */
   handoffStatus = (sessionId: string) => structuredAgentSessionOwnerStatus(this.deps, sessionId)

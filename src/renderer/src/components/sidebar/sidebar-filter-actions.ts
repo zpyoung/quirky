@@ -1,7 +1,8 @@
 import {
   activeWorkspaceRowFilterKeys,
   NO_WORKSPACE_ROW_FILTERS,
-  type WorkspaceRowFilters
+  type WorkspaceRowFilters,
+  type WorkspaceViewFilters
 } from '../../../../shared/workspace-view/workspace-row-filters'
 import { resolveVisibleWorkspaceHostIds } from '../../../../shared/workspace-view/workspace-host-visibility'
 import type { AppState } from '../../store/types'
@@ -33,10 +34,12 @@ export type SidebarFilterState = {
   alwaysShowDefaultBranchWorkspace?: boolean
   visibleWorkspaceHostIds?: readonly ExecutionHostId[] | null
   workspaceHostScope?: ExecutionHostScope
+  /** Normalized tag names; absent or empty shows every row. */
+  workspaceTagFilter?: readonly string[]
 }
 
 /** The sidebar's store fields as the shared Workspace options filters. */
-export function sidebarWorkspaceRowFilters(state: SidebarFilterState): WorkspaceRowFilters {
+export function sidebarWorkspaceRowFilters(state: SidebarFilterState): WorkspaceViewFilters {
   return {
     hideSleepingWorkspaces: !state.showSleepingWorkspaces,
     alwaysShowDefaultBranchWorkspace: state.alwaysShowDefaultBranchWorkspace,
@@ -49,14 +52,16 @@ export function sidebarWorkspaceRowFilters(state: SidebarFilterState): Workspace
     visibleHostIds: resolveVisibleWorkspaceHostIds(
       state.visibleWorkspaceHostIds,
       state.workspaceHostScope
-    )
+    ),
+    tags: state.workspaceTagFilter ?? []
   }
 }
 
 /** The store fields behind the sidebar filters, for a shallow-compared subscription. */
 export function selectSidebarFilterState(
   state: AppState
-): Pick<AppState, keyof SidebarFilterState> {
+): Pick<AppState, Exclude<keyof SidebarFilterState, 'workspaceTagFilter'>> &
+  Pick<SidebarFilterState, 'workspaceTagFilter'> {
   return {
     showSleepingWorkspaces: state.showSleepingWorkspaces,
     filterRepoIds: state.filterRepoIds,
@@ -68,6 +73,7 @@ export function selectSidebarFilterState(
     alwaysShowDefaultBranchWorkspace: state.alwaysShowDefaultBranchWorkspace,
     visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
     workspaceHostScope: state.workspaceHostScope,
+    workspaceTagFilter: state.workspaceTagFilter,
     ...selectForkFilterChromeState(state)
   }
 }
@@ -90,6 +96,7 @@ export type SidebarFilterSetters = Pick<
   | 'setHideWorkspacesFromOtherDevices'
   | 'setFilterRepoIds'
   | 'setVisibleWorkspaceHostIds'
+  | 'setWorkspaceTagFilter'
 >
 
 /** How each shared filter returns to its default; a new filter fails to compile until listed. */
@@ -118,7 +125,45 @@ const RESET_SIDEBAR_FILTER: Record<
       NO_WORKSPACE_ROW_FILTERS.hideWorkspacesFromOtherDevices
     ),
   filterRepoIds: (store) => store.setFilterRepoIds([...NO_WORKSPACE_ROW_FILTERS.filterRepoIds]),
-  visibleHostIds: (store) => store.setVisibleWorkspaceHostIds(null)
+  visibleHostIds: (store) => store.setVisibleWorkspaceHostIds(null),
+  tags: (store) => store.setWorkspaceTagFilter([...NO_WORKSPACE_ROW_FILTERS.tags])
+}
+
+/** Writes the given filters through to the store; the All view's edit path. */
+export function applySidebarFilterPatch(
+  store: SidebarFilterSetters,
+  patch: Partial<WorkspaceRowFilters>
+): void {
+  if (patch.hideSleepingWorkspaces !== undefined) {
+    store.setShowSleepingWorkspaces(!patch.hideSleepingWorkspaces)
+  }
+  if ('alwaysShowDefaultBranchWorkspace' in patch) {
+    store.setAlwaysShowDefaultBranchWorkspace(patch.alwaysShowDefaultBranchWorkspace !== false)
+  }
+  if (patch.hideDefaultBranchWorkspace !== undefined) {
+    store.setHideDefaultBranchWorkspace(patch.hideDefaultBranchWorkspace)
+  }
+  if (patch.hideAutomationGeneratedWorkspaces !== undefined) {
+    store.setHideAutomationGeneratedWorkspaces(patch.hideAutomationGeneratedWorkspaces)
+  }
+  if (patch.hideCliCreatedWorkspaces !== undefined) {
+    store.setHideCliCreatedWorkspaces(patch.hideCliCreatedWorkspaces)
+  }
+  if (patch.hideDetachedHeadWorkspaces !== undefined) {
+    store.setHideDetachedHeadWorkspaces(patch.hideDetachedHeadWorkspaces)
+  }
+  if (patch.hideWorkspacesFromOtherDevices !== undefined) {
+    store.setHideWorkspacesFromOtherDevices(patch.hideWorkspacesFromOtherDevices)
+  }
+  if (patch.filterRepoIds !== undefined) {
+    store.setFilterRepoIds([...patch.filterRepoIds])
+  }
+  if ('visibleHostIds' in patch) {
+    store.setVisibleWorkspaceHostIds(patch.visibleHostIds ? [...patch.visibleHostIds] : null)
+  }
+  if (patch.tags !== undefined) {
+    store.setWorkspaceTagFilter([...patch.tags])
+  }
 }
 
 /**

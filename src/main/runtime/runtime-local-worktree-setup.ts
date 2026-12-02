@@ -1,5 +1,6 @@
 import type { CreateWorktreeResult, SetupDecision } from '../../shared/worktree/create-types'
 import type { Repo } from '../../shared/repo-types'
+import type { WorktreePortBlock } from '../../shared/worktree/port-block-types'
 import { getEffectiveHooks, loadHooks, runHook } from '../hooks'
 import { createSetupRunnerScript, resolveSetupRunnerShell } from '../worktree-runner-script'
 import { getDefaultTabsLaunch, shouldRunSetupForCreate } from '../effective-hook-config'
@@ -22,6 +23,7 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
   runtimeTarget: { wslDistro?: string } | undefined
   shouldUseSetupRunner: boolean
   warning?: string
+  portBlock?: WorktreePortBlock | null
 }): Promise<{
   setup?: CreateWorktreeResult['setup']
   defaultTabs?: CreateWorktreeResult['defaultTabs']
@@ -66,14 +68,23 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
           hooks.scripts.setup,
           args.runtimeTarget,
           resolveSetupRunnerShell(settings),
-          yamlHooks?.setupAgentStartupPolicy
+          yamlHooks?.setupAgentStartupPolicy,
+          args.portBlock
         )
       } catch (error) {
         console.error(`[hooks] Failed to prepare setup runner for ${worktreePath}:`, error)
       }
     } else {
       didStartInProcessSetupHook = true
-      void runHook('setup', worktreePath, repo, worktreePath, args.runtimeTarget).then((result) => {
+      void runHook(
+        'setup',
+        worktreePath,
+        repo,
+        worktreePath,
+        args.runtimeTarget,
+        undefined,
+        args.portBlock
+      ).then((result) => {
         if (!result.success) {
           console.error(`[hooks] setup hook failed for ${worktreePath}:`, result.output)
         }

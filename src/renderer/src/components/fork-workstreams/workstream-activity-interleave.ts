@@ -40,6 +40,7 @@ function blockObservedAt(
     case 'fork':
     case 'mode':
     case 'plan':
+    case 'skill-use':
     case 'status':
     case 'switch':
     case 'test-result':

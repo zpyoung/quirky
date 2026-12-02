@@ -55,6 +55,6 @@ it.each(ACP_LAUNCH_SPECS)(
     })
     expect(launch.resume).toBeNull()
     expect(launch.spec.dialect).toBe(spec.dialect)
-    expect(launch.args).toEqual(spec.args({ fullAccess: false, pluginDir: null }))
+    expect(launch.args).toEqual(spec.args({ fullAccess: false, pluginDirs: [] }))
   }
 )

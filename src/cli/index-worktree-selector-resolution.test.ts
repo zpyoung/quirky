@@ -275,4 +275,55 @@ describe('quirky cli worktree awareness', () => {
       worktree: 'id:repo::/tmp/repo/feature'
     })
   })
+
+  describe('worktree list --tag', () => {
+    const tagged = { ...buildWorktree('/tmp/repo/a', 'a'), tags: ['Urgent', 'later'] }
+    const other = { ...buildWorktree('/tmp/repo/b', 'b'), tags: ['later'] }
+    const olderHost = buildWorktree('/tmp/repo/c', 'c')
+
+    it('filters rows client-side, case-insensitively, without sending tag to the host', async () => {
+      queueFixtures(callMock, worktreeListFixture([tagged, other, olderHost]))
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+      await main(['worktree', 'list', '--tag', 'urgent', '--json'], '/tmp/repo')
+
+      expect(callMock.mock.calls[0]?.[1]).not.toHaveProperty('tag')
+      const printed = JSON.parse(logSpy.mock.calls[0][0])
+      expect(printed.result.worktrees.map((row: { id: string }) => row.id)).toEqual([tagged.id])
+    })
+
+    it('excludes rows from older hosts and notes it on stderr in text mode only', async () => {
+      queueFixtures(callMock, worktreeListFixture([tagged, olderHost]))
+      vi.spyOn(console, 'log').mockImplementation(() => {})
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+      await main(['worktree', 'list', '--tag', 'urgent'], '/tmp/repo')
+      expect(errSpy).toHaveBeenCalledTimes(1)
+      expect(String(errSpy.mock.calls[0][0])).toContain('do not support tags')
+
+      errSpy.mockClear()
+      queueFixtures(callMock, worktreeListFixture([tagged, olderHost]))
+      await main(['worktree', 'list', '--tag', 'urgent', '--json'], '/tmp/repo')
+      expect(errSpy).not.toHaveBeenCalled()
+    })
+  })
+
+  it('prints portBlock as a port range in worktree show', async () => {
+    queueFixtures(
+      callMock,
+      okFixture('req_show', {
+        worktree: {
+          ...buildWorktree('/tmp/repo/feature', 'feature/foo'),
+          portBlock: { start: 41020, size: 10 }
+        }
+      })
+    )
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await main(['worktree', 'show', '--worktree', 'id:repo::/tmp/repo/feature'], '/tmp/repo')
+
+    const output = String(logSpy.mock.calls[0][0])
+    expect(output).toContain('ports: 41020\u201341029 (PORT=41020)')
+    expect(output).not.toContain('portBlock')
+  })
 })

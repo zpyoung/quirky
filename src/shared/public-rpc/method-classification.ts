@@ -165,6 +165,7 @@ export const NAMESPACE_DEFAULTS: Readonly<Record<string, MethodClass>> = {
   'terminalDaemon.': legacy('terminal-daemon'),
   'workstream.': legacy('workstream'),
   'worktree.': legacy('worktree'),
+  'worktreeTag.': legacy('worktree'),
 
   // Desktop and mobile plumbing an agent has no reason to call.
   'agentSessionAttachment.': internal('chat attachment upload for desktop and mobile clients'),

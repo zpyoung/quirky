@@ -127,6 +127,10 @@ export const SettingsUpdate = z
       .transform((value) => normalizePRBotAuthorOverrides(value))
       .optional(),
     nativeChatPermissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
+    nativeChatUnsharedSkills: z
+      .array(z.string().trim().min(1))
+      .transform((paths) => [...new Set(paths)].slice(0, 2000))
+      .optional(),
     defaultAgentOpensChat: z.boolean().optional(),
     newChatEngine: z
       .object({

@@ -1,12 +1,14 @@
 import { readdir } from 'node:fs/promises'
 import type { Dirent } from 'node:fs'
 import { join } from 'node:path'
+import { z } from 'zod'
 import { PLUGIN_CONTENT_HASH_PATTERN } from '../../shared/plugins/plugin-install-lockfile'
 import {
   PLUGIN_MANIFEST_FILENAME,
   isQualifiedPluginKey,
   parsePluginManifest,
   qualifiedPluginKey,
+  quirkyEngineRangeSchema,
   satisfiesQuirkyEngineRange,
   type PluginManifest
 } from '../../shared/plugins/plugin-manifest'
@@ -22,6 +24,10 @@ import { hashPluginTree } from './plugin-content-hash'
 export { PLUGIN_CURRENT_POINTER_FILENAME } from './plugin-current-pointer'
 
 const INSTALLED_PLUGIN_DISCOVERY_CONCURRENCY = 8
+
+const lenientEngineSchema = z
+  .object({ engines: z.object({ quirky: quirkyEngineRangeSchema }) })
+  .passthrough()
 
 /**
  * Discovery over the hash-addressed install layout:
@@ -98,6 +104,15 @@ async function readManifestDir(
     return {
       rootDir,
       error: `invalid JSON in ${PLUGIN_MANIFEST_FILENAME}: ${error instanceof Error ? error.message : String(error)}`,
+      isDev
+    }
+  }
+  // a newer manifest may use contributions this host cannot parse; report the engine gap first
+  const engine = lenientEngineSchema.safeParse(raw)
+  if (engine.success && !satisfiesQuirkyEngineRange(hostVersion, engine.data.engines.quirky)) {
+    return {
+      rootDir,
+      error: `requires Quirky ${engine.data.engines.quirky} (this is ${hostVersion})`,
       isDev
     }
   }

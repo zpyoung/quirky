@@ -3,7 +3,7 @@ import type { AppState } from '../../store/types'
 import { reconcileTabOrder } from './reconcile-order'
 
 export type VisibleTabRef = {
-  type: 'terminal' | 'editor' | 'agent-session' | 'browser' | 'simulator'
+  type: 'terminal' | 'editor' | 'agent-session' | 'browser' | 'simulator' | 'plugin'
   id: string
   tabId?: string
 }
@@ -48,6 +48,10 @@ export function getGroupVisibleTabOrder(
     if (tab.contentType === 'simulator') {
       return simulatorTabIds.has(tab.id) ? { type: 'simulator', id: tab.id, tabId: tab.id } : null
     }
+    if (tab.contentType === 'plugin') {
+      // Plugin tabs are self-backed: a missing plugin renders a placeholder, never a stale tab.
+      return { type: 'plugin', id: tab.id, tabId: tab.id }
+    }
     if (tab.contentType === 'agent-session') {
       // Structured chat tabs are self-backed: the unified tab is the entity, so none can be stale.
       return { type: 'agent-session', id: tab.entityId, tabId: tab.id }
@@ -71,6 +75,7 @@ export function getGroupVisibleTabOrder(
       editor: new Set<string>(),
       browser: new Set<string>(),
       simulator: new Set<string>(),
+      plugin: new Set<string>(),
       'agent-session': new Set<string>()
     }
     const result: VisibleTabRef[] = []
@@ -106,6 +111,8 @@ export function getGroupVisibleTabOrder(
     editor: editorIds,
     browser: browserIds,
     simulator: simulatorIds,
+    // Why: plugin tabs are keyed by unified tab id like simulators, so they share that id list.
+    plugin: simulatorIds,
     'agent-session': agentSessionIds
   }
   for (const tab of [...declaredTabs, ...groupTabs]) {
@@ -123,7 +130,8 @@ export function getGroupVisibleTabOrder(
         editor: 1,
         browser: 2,
         simulator: 3,
-        'agent-session': 4
+        'agent-session': 4,
+        plugin: 5
       } as const
       if (priority[ref.type] > priority[existing.type]) {
         continue

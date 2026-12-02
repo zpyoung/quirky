@@ -63,6 +63,7 @@ function ports() {
     invalidateResolved: vi.fn(),
     invalidateScan: vi.fn(),
     notifyChanged: vi.fn(),
+    sleepWorktree: vi.fn(async () => undefined),
     showWorktree: vi.fn(async (selector: string) => resolved(selector.replace(/^id:/, '')))
   }
 }

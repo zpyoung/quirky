@@ -29,6 +29,7 @@ describe('which Workspace options show', () => {
       'sortBy',
       'cardLayout',
       'cardProperties',
+      'tags',
       'hideSleepingWorkspaces',
       'hideDefaultBranchWorkspace',
       'hideAutomationGeneratedWorkspaces',
@@ -68,6 +69,32 @@ describe('which Workspace options show', () => {
     expect(keys).toContain('cardDisplay')
     expect(keys).not.toContain('cardLayout')
     expect(keys).not.toContain('cardProperties')
+  })
+})
+
+describe('the Display and Filter menus', () => {
+  it('split every option between them with nothing dropped', () => {
+    const context = {
+      ...LOCAL_ONLY,
+      hasRemoteHosts: true,
+      projectCount: 2,
+      groupBy: 'repo' as const
+    }
+    const all = getShownWorkspaceViewSections(context).flatMap(({ options }) =>
+      options.map((o) => o.key)
+    )
+    const display = getShownWorkspaceViewSections(context, 'display').flatMap(({ options }) =>
+      options.map((o) => o.key)
+    )
+    const filter = getShownWorkspaceViewSections(context, 'filter').flatMap(({ options }) =>
+      options.map((o) => o.key)
+    )
+    expect([...display, ...filter].sort()).toEqual([...all].sort())
+    expect(display).toEqual(
+      expect.arrayContaining(['hosts', 'projects', 'groupBy', 'sortBy', 'cardLayout'])
+    )
+    expect(filter[0]).toBe('tags')
+    expect(filter).not.toContain('groupBy')
   })
 })
 

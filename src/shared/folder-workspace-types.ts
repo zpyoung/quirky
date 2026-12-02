@@ -3,6 +3,8 @@ import type { TaskSourceContext } from './task-source-context'
 import type { TuiAgent } from './tui-agent'
 import type { DiffComment } from './diff-comment-types'
 import type { SmartTier } from './sidebar-list/sort-stamps'
+import type { UnreadSource } from './worktree/unread-source'
+import type { WorktreePortBlock } from './worktree/port-block-types'
 import type {
   WorkspaceCreatorProvenance,
   WorkspaceLinkedItem,
@@ -33,6 +35,12 @@ export type FolderWorkspace = {
   comment: string
   isArchived: boolean
   isUnread: boolean
+  /** See `Worktree.unreadSource`. */
+  unreadSource?: UnreadSource | null
+  /** See `Worktree.tags`. Stored only while non-empty. */
+  tags?: string[]
+  /** See `Worktree.portBlock`. */
+  portBlock?: WorktreePortBlock | null
   isPinned: boolean
   sortOrder: number
   /** User-authored sidebar ordering. Higher values render earlier in Manual sort. */

@@ -5259,6 +5259,18 @@
           "clear": "Clear",
           "deleteTitle": "Select skills to delete"
         },
+        "sharing": {
+          "switchLabel": "Share with other engines",
+          "hint": "Applies to native chats on their next start.",
+          "claudeChats": "Claude chats",
+          "codexChats": "Codex chats",
+          "agentSkillsEngines": "engines that read this folder",
+          "offKept": "Still loads in {{engines}}. Other engines stop getting it on their next start.",
+          "offNoEngines": "Native chats stop getting it on their next start."
+        },
+        "useSkillSharingSettings": {
+          "updateFailed": "Could not update skill sharing on {{host}}."
+        },
         "SkillDetailDialog": {
           "agents": "Agents",
           "updated": "Updated",
@@ -11682,9 +11694,16 @@
             "storage": "Store data in the plugin's own storage folder",
             "secrets": "Store and read secrets in the plugin's own encrypted vault",
             "eventsSubscribe": "Get notified when worktrees are created or removed and when agent status changes",
-            "settingsOwn": "Read and change the plugin's own settings"
+            "settingsOwn": "Read and change the plugin's own settings",
+            "panelInvoke": "Let the plugin's panels run its own commands, open its panels, and receive its updates",
+            "service": "Run its declared background programs on your computer and talk to them",
+            "browserOpen": "Open web pages in browser tabs in Quirky",
+            "shellOpenExternal": "Open links in your default browser or other apps"
           },
-          "decisionFailed": "Could not save the permission decision. Try again."
+          "decisionFailed": "Could not save the permission decision. Try again.",
+          "serviceEnv": "Receive these environment variables",
+          "newRows": "New",
+          "allowedRows": "Already allowed"
         },
         "PluginConsentProvenance": {
           "official": "Official",
@@ -11865,7 +11884,24 @@
           "remove": "Remove",
           "disableLabel": "Disable {{value0}}",
           "enableLabel": "Enable {{value0}}",
-          "invalidPluginError": "The plugin manifest or installed files are invalid. Fix the plugin, then refresh."
+          "invalidPluginError": "The plugin manifest or installed files are invalid. Fix the plugin, then refresh.",
+          "serviceFailingRetry": "Service failing · retry in {{value0}}",
+          "serviceFailing": "Service failing",
+          "serviceStarting": "Service starting",
+          "serviceRunning": "Service running",
+          "serviceRunningUptime": "Service running · {{value0}}",
+          "secretSaved": "Saved. The service is restarting with the new value.",
+          "secretPlaceholder": "Value stored in Quirky's encrypted secrets",
+          "secretFor": "Secret value for {{value0}}",
+          "saveRestart": "Save & restart",
+          "addNamePlaceholder": "Add a name, e.g. HUB_TOKEN",
+          "addNameLabel": "Environment variable name",
+          "addNameValue": "Secret value",
+          "environment": "Environment",
+          "doneOverriding": "Done",
+          "overrideWithSecret": "Override with a secret",
+          "restartNamedService": "Restart {{value0}}",
+          "restartService": "Restart service"
         },
         "PluginVmRecipeConsentPreview": {
           "create": "Create",
@@ -12631,6 +12667,12 @@
           "tailscale": "Tailscale · {{address}}",
           "lan": "Local network · {{address}}",
           "loopback": "This computer · {{address}}"
+        },
+        "PluginServiceEnvList": {
+          "sourceSecret": "Plugin secret (overrides shell)",
+          "sourceShell": "Login shell",
+          "sourceUnset": "Not set",
+          "added": "added"
         }
       },
       "right": {
@@ -16255,6 +16297,11 @@
           "pluginQuickActions": {
             "description": "{{value0}} plugin command",
             "keyword": "plugin command"
+          },
+          "pluginPanelQuickActions": {
+            "title": "{{value0}}: Open {{value1}}",
+            "description": "{{value0}} plugin panel",
+            "keyword": "plugin panel"
           }
         }
       },
@@ -17711,6 +17758,25 @@
           "notNow": "Not now",
           "running": "Importing...",
           "import": "Import from Orca Dev"
+        }
+      },
+      "plugin": {
+        "tab": {
+          "PluginMainTab": {
+            "crashedOnce": "Service {{value0}} crashed.",
+            "crashedTimes": "Service {{value0}} crashed {{value1}} times.",
+            "restarting": "Restarting service {{value0}}...",
+            "starting": "Starting service {{value0}}...",
+            "nextRetry": "Next retry in {{value0}}.",
+            "restartNow": "Restart now",
+            "lastStderr": "Last stderr from {{value0}}",
+            "loading": "Loading plugin...",
+            "notInstalledTitle": "This plugin is not installed",
+            "notInstalledBody": "Install {{value0}} to use this tab, or close it.",
+            "disabledTitle": "{{value0}} is disabled",
+            "disabledBody": "Enable the plugin to show this tab.",
+            "enable": "Enable"
+          }
         }
       }
     },
@@ -19243,6 +19309,16 @@
         "send": "Send",
         "commandBrainstorm": "Start a brainstorm in this chat",
         "commandBrainstormHint": "<idea>",
+        "skillPickToUseNote": "{{engine}} can't load shared skills on its own. Picking one sends the agent a pointer to its SKILL.md; the agent won't choose shared skills by itself.",
+        "skillPickToUseVersionNote": "This {{engine}} version can't load shared skills. Update it to use them without picking.",
+        "skillClashNote": "Hover the copies marker to see both paths.",
+        "skillPendingHead_one": "{{count}} skill change applies on this chat’s next start:",
+        "skillPendingHead_other": "{{count}} skill changes apply on this chat’s next start:",
+        "skillPendingAdded": "added",
+        "skillPendingRemoved": "no longer shared",
+        "skillClashMarker": "{{count}} copies · this engine's runs",
+        "skillClashPaths": "Different skills share this name:",
+        "skillPickToUse": "pick to use",
         "engine": "Engine",
         "engineNone": "No engine",
         "engineFixed": "The engine is set for this chat.",
@@ -19432,6 +19508,12 @@
         "switchFreshAccountGone": "{{to}}'s earlier account is gone",
         "switchFreshTooLarge": "the catch-up was too large for {{to}}",
         "switchedHead": "Switched {{from}} → {{to}}",
+        "skillUsed": "Used skill",
+        "skillAgentChoice": "agent's choice",
+        "skillFileLoading": "Loading the skill…",
+        "skillFileGone": "This skill is no longer available",
+        "skillFileFailed": "Could not read this skill.",
+        "skillFileTruncated": "Showing the start of this file. It is too long to show whole.",
         "switchPending": "{{head}} · handoff goes with your next message",
         "switchFresh": "{{head}} · started a fresh {{to}} session: {{reason}}",
         "switchResumedOne": "{{head}} · resumed {{to}}'s session, handed over {{count}} {{from}} turn",

@@ -27,6 +27,8 @@ type PluginPanelControllerOptions = {
   ) => Promise<PluginPanelActionOutcome>
   log: (pluginKey: string) => (line: string) => void
   panelAdmission?: PluginPanelCallAdmission
+  /** Called on every open; callers must be idempotent. */
+  onPanelOpened?: (pluginKey: string) => void
 }
 
 type LoadedPluginPanel = {
@@ -56,6 +58,7 @@ export class PluginPanelController {
     if (!loaded) {
       return null
     }
+    this.options.onPanelOpened?.(pluginKey)
     return {
       ...loaded.entry,
       sessionToken: this.sessions.issue(ownerKey, loaded.binding)

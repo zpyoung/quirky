@@ -22,6 +22,12 @@ export const WS_B = 'repo1::/path/b'
 export const LEAF_1 = '11111111-1111-4111-8111-111111111111'
 export const LEAF_2 = '22222222-2222-4222-8222-222222222222'
 
+// The source is pinned by workspace-unread-source.test.ts, so these transcripts stay about flags.
+function withoutUnreadSource(updates: Record<string, unknown>): Record<string, unknown> {
+  const { unreadSource: _unreadSource, ...rest } = updates
+  return rest
+}
+
 export type PersistCall = {
   kind: 'worktree' | 'folder'
   id: string
@@ -112,7 +118,7 @@ export function createAttentionStore(options?: {
       folderUpdates.push({
         kind: 'folder',
         id,
-        updates: { ...updates },
+        updates: withoutUnreadSource({ ...updates }),
         ...(opts?.executionHostId ? { executionHostId: opts.executionHostId } : {})
       })
       return true
@@ -142,7 +148,7 @@ export function createAttentionStore(options?: {
         ([, id, updates, executionHostId]): PersistCall => ({
           kind: 'worktree',
           id,
-          updates: { ...updates },
+          updates: withoutUnreadSource({ ...updates }),
           ...(executionHostId ? { executionHostId } : {})
         })
       )

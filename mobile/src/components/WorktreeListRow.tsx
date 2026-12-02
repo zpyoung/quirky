@@ -9,6 +9,8 @@ import type { Worktree } from '../worktree/workspace-list-types'
 import type { WorktreeCardDetails } from '../../../src/shared/worktree/card-properties'
 import { isRemoteExecutionHostId } from '../../../src/shared/execution-host'
 import type { AgentActivityDisplayMode } from '../../../src/shared/ui-chrome-types'
+import { foldTagChips } from '../worktree/tag-chip-fold'
+import { NEEDS_YOU_REASON_LABELS } from '../worktree/workspace-options-copy'
 import { areStructurallyEqual } from '../worktree/structural-equality'
 import { getWorktreeMetaGlyphPresence } from '../worktree/worktree-meta-glyph-presence'
 import { AgentSpinner } from './AgentSpinner'
@@ -74,6 +76,7 @@ function WorktreeListRowComponent({
     .filter(Boolean)
     .join(', ')
   // Why: the desktop's compact card keeps an icon-only glyph for remote projects after the host badge goes.
+  const tagChips = cardDetails.tags ? foldTagChips(item.tags) : null
   const showHostGlyph = !cardDetails.metaRow && isRemoteExecutionHostId(hostId)
 
   return (
@@ -130,6 +133,25 @@ function WorktreeListRowComponent({
           >
             {item.displayName || item.repo}
           </Text>
+          {tagChips && tagChips.shown.length > 0 && (
+            <>
+              {tagChips.shown.map((name) => (
+                <View key={name} style={styles.tagChip}>
+                  <Text style={styles.tagChipText} numberOfLines={1}>
+                    {name}
+                  </Text>
+                </View>
+              ))}
+              {tagChips.hiddenCount > 0 && (
+                <View
+                  style={styles.tagChip}
+                  accessibilityLabel={`${tagChips.hiddenCount} more tags`}
+                >
+                  <Text style={styles.tagChipText}>{`+${tagChips.hiddenCount}`}</Text>
+                </View>
+              )}
+            </>
+          )}
           {cardDetails.pr && item.linkedPR && (
             <View style={styles.prBadge}>
               <GitPullRequest size={10} color={prStateColor(item.linkedPR.state)} />
@@ -145,6 +167,15 @@ function WorktreeListRowComponent({
           )}
           <WorktreeMetaGlyphs presence={getWorktreeMetaGlyphPresence(item, cardDetails)} />
         </View>
+        {item.needsYouReasons && item.needsYouReasons.length > 0 && (
+          <View style={styles.reasonRow}>
+            {item.needsYouReasons.map((reason) => (
+              <View key={reason} style={styles.reasonBadge}>
+                <Text style={styles.reasonBadgeText}>{NEEDS_YOU_REASON_LABELS[reason]}</Text>
+              </View>
+            ))}
+          </View>
+        )}
         {cardDetails.metaRow && (
           <View style={styles.worktreeMetaRow}>
             {lineageDepth > 0 && (
@@ -305,6 +336,34 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle,
     backgroundColor: colors.bgRaised
+  },
+  tagChip: {
+    flexShrink: 1,
+    maxWidth: 84,
+    backgroundColor: colors.bgRaised,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 4
+  },
+  tagChipText: {
+    fontSize: 10,
+    color: colors.textSecondary
+  },
+  reasonRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginTop: 2,
+    gap: spacing.xs
+  },
+  reasonBadge: {
+    backgroundColor: colors.bgRaised,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 4
+  },
+  reasonBadgeText: {
+    fontSize: 10,
+    color: colors.statusAmber
   },
   folderBadge: {
     backgroundColor: colors.bgRaised,

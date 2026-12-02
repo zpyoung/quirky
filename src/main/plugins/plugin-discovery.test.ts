@@ -127,3 +127,62 @@ describe('instructional plugin discovery identity', () => {
     expect(second.consentFingerprint).not.toBe(first.consentFingerprint)
   })
 })
+
+describe('engine gate precedes strict manifest parsing', () => {
+  it('reports an engine mismatch for a newer manifest with unknown contributions', async () => {
+    const pluginsDir = await tempPluginsDir()
+    const devRoot = await tempPluginsDir()
+    await writeFile(
+      join(devRoot, 'quirky-plugin.json'),
+      JSON.stringify({
+        manifestVersion: 1,
+        id: 'future',
+        publisher: 'quirky-samples',
+        name: 'Future',
+        version: '1.0.0',
+        engines: { quirky: '>=9.0.0' },
+        pluginApi: 1,
+        contributes: { hologramPanels: [{ id: 'x' }] },
+        capabilities: [{ kind: 'teleport' }]
+      })
+    )
+
+    const [plugin] = await discoverPlugins({
+      pluginsDir,
+      devPluginPaths: [devRoot],
+      hostVersion: '1.4.0'
+    })
+
+    expect(plugin && isInvalidDiscoveredPlugin(plugin)).toBe(true)
+    expect(plugin && 'error' in plugin ? plugin.error : '').toBe(
+      'requires Quirky >=9.0.0 (this is 1.4.0)'
+    )
+  })
+
+  it('still reports an invalid manifest when the engine is satisfied', async () => {
+    const pluginsDir = await tempPluginsDir()
+    const devRoot = await tempPluginsDir()
+    await writeFile(
+      join(devRoot, 'quirky-plugin.json'),
+      JSON.stringify({
+        manifestVersion: 1,
+        id: 'broken',
+        publisher: 'quirky-samples',
+        name: 'Broken',
+        version: '1.0.0',
+        engines: { quirky: '>=1.0.0' },
+        pluginApi: 1,
+        contributes: { hologramPanels: [{ id: 'x' }] },
+        capabilities: []
+      })
+    )
+
+    const [plugin] = await discoverPlugins({
+      pluginsDir,
+      devPluginPaths: [devRoot],
+      hostVersion: '1.4.0'
+    })
+
+    expect(plugin && 'error' in plugin ? plugin.error : '').toContain('invalid manifest')
+  })
+})

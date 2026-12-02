@@ -34,8 +34,11 @@ function headerTitle(row: GroupHeaderRow): string {
       return row.label ?? 'All'
     case 'pr-status':
       return row.label ?? PR_GROUP_LABELS[row.icon.prGroup]
+    case 'untagged':
+      return row.label ?? 'Untagged'
     case 'project':
     case 'workspace-status':
+    case 'tag':
       return row.label ?? ''
   }
 }
@@ -83,7 +86,11 @@ function drawnRow(
     isArchived: worktree.isArchived,
     isMainWorktree: worktree.isMainWorktree,
     unread: worktree.isUnread,
-    isPinned: worktree.isPinned
+    isPinned: worktree.isPinned,
+    // Absent stays absent: a feed row from a host without tags must not read as untagged-by-choice.
+    ...(worktree.tags !== undefined ? { tags: worktree.tags } : {}),
+    ...(worktree.unreadSource !== undefined ? { unreadSource: worktree.unreadSource } : {}),
+    ...(worktree.portBlock !== undefined ? { portBlock: worktree.portBlock } : {})
   }
 }
 

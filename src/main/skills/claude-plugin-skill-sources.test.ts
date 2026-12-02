@@ -1,6 +1,12 @@
-import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
-import { resolveClaudePluginSkillSources } from './claude-plugin-skill-sources'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  discoverClaudePluginSkillSources,
+  getClaudePluginMetadataPaths,
+  resolveClaudePluginSkillSources
+} from './claude-plugin-skill-sources'
 
 function installedPlugins(installs: Record<string, Record<string, unknown>[]>): string {
   return JSON.stringify({ version: 2, plugins: installs })
@@ -119,5 +125,62 @@ describe('Claude plugin skill sources', () => {
     })
 
     expect(roots[0]?.path).toBe(join('/home/alice/.claude/plugins/cache/compound/new', 'skills'))
+  })
+})
+
+describe('Claude home override', () => {
+  const created: string[] = []
+
+  afterEach(async () => {
+    await Promise.all(created.splice(0).map((path) => rm(path, { recursive: true, force: true })))
+  })
+
+  async function writeFileIn(path: string, content: string): Promise<void> {
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(path, content, 'utf8')
+  }
+
+  it('reads metadata under <homeDir>/.claude when no Claude home is given', () => {
+    expect(getClaudePluginMetadataPaths('/home/me', '/work')).toEqual({
+      installedPlugins: join('/home/me', '.claude', 'plugins', 'installed_plugins.json'),
+      settings: [
+        join('/home/me', '.claude', 'settings.json'),
+        join('/work', '.claude', 'settings.json'),
+        join('/work', '.claude', 'settings.local.json')
+      ]
+    })
+  })
+
+  it('reads user metadata from the given Claude home and project settings from the workspace', () => {
+    expect(
+      getClaudePluginMetadataPaths('/home/me', '/work', undefined, '/accounts/work/claude')
+    ).toEqual({
+      installedPlugins: join('/accounts/work/claude', 'plugins', 'installed_plugins.json'),
+      settings: [
+        join('/accounts/work/claude', 'settings.json'),
+        join('/work', '.claude', 'settings.json'),
+        join('/work', '.claude', 'settings.local.json')
+      ]
+    })
+  })
+
+  it('finds a plugin enabled only in the given Claude home', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'quirky-claude-home-'))
+    created.push(root)
+    const homeDir = join(root, 'home')
+    const claudeHome = join(root, 'account', 'claude')
+    const cwd = join(root, 'workspace')
+    const installPath = join(claudeHome, 'plugins', 'cache', 'market', 'tools', '1.0.0')
+    await mkdir(cwd, { recursive: true })
+    await writeFileIn(
+      join(claudeHome, 'plugins', 'installed_plugins.json'),
+      installedPlugins({ 'tools@market': [{ scope: 'user', installPath }] })
+    )
+    await writeFileIn(join(claudeHome, 'settings.json'), settings({ 'tools@market': true }))
+
+    expect(await discoverClaudePluginSkillSources({ homeDir, cwd })).toEqual([])
+    expect(await discoverClaudePluginSkillSources({ homeDir, cwd, claudeHome })).toEqual([
+      expect.objectContaining({ pluginName: 'tools', path: join(installPath, 'skills') })
+    ])
   })
 })

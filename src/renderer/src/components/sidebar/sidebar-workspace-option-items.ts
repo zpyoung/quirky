@@ -1,7 +1,7 @@
 import type { WorktreeCardProperty } from '../../../../shared/ui-chrome-types'
 import {
   WORKSPACE_AGENT_ACTIVITY_LAYOUT_CHOICES,
-  WORKSPACE_CARD_LAYOUT_CHOICES,
+  DESKTOP_WORKSPACE_CARD_LAYOUT_CHOICES,
   WORKSPACE_CARD_PROPERTY_CHOICES,
   WORKSPACE_GROUP_BY_CHOICES,
   WORKSPACE_PROJECT_ORDER_CHOICES,
@@ -55,7 +55,8 @@ export const GROUP_BY_OPTIONS = localizeChoices<ChoiceId<typeof WORKSPACE_GROUP_
       translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.e029a2d775', 'Status'),
     'pr-status': () =>
       translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.0f9b959b31', 'PR'),
-    repo: projectLabel
+    repo: projectLabel,
+    tag: () => translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.tagGroup', 'Tag')
   }
 )
 
@@ -102,14 +103,14 @@ export const PROJECT_ORDER_OPTIONS = localizeChoices<
   }
 )
 
-export const CARD_LAYOUT_OPTIONS = localizeChoices<ChoiceId<typeof WORKSPACE_CARD_LAYOUT_CHOICES>>(
-  WORKSPACE_CARD_LAYOUT_CHOICES,
-  {
-    detailed: () =>
-      translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.cc17bd443b', 'Detailed'),
-    compact: compactLabel
-  }
-)
+export const CARD_LAYOUT_OPTIONS = localizeChoices<
+  ChoiceId<typeof DESKTOP_WORKSPACE_CARD_LAYOUT_CHOICES>
+>(DESKTOP_WORKSPACE_CARD_LAYOUT_CHOICES, {
+  detailed: () =>
+    translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.cc17bd443b', 'Detailed'),
+  compact: compactLabel,
+  auto: () => translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.layoutAuto', 'Auto')
+})
 
 export const AGENT_ACTIVITY_DISPLAY_OPTIONS = localizeChoices<
   ChoiceId<typeof WORKSPACE_AGENT_ACTIVITY_LAYOUT_CHOICES>
@@ -138,7 +139,8 @@ export const PROPERTY_OPTIONS = localizeChoices<ChoiceId<typeof WORKSPACE_CARD_P
       translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.b64d8bcca0', 'Ports'),
     'inline-agents': () =>
       translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.d7084e8bc8', 'Agent activity'),
-    host: () => translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.host', 'Host')
+    host: () => translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.host', 'Host'),
+    tags: () => translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.tags', 'Tags')
   }
 )
 
@@ -161,6 +163,7 @@ const CARD_DISPLAY_LABELS: Record<
   'inline-agents': () =>
     translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.65a9820bd1', 'Agent statuses'),
   host: () => translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.host', 'Host'),
+  tags: () => translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.tags', 'Tags'),
   branch: (hasProjectGroups) =>
     hasProjectGroups
       ? translate(

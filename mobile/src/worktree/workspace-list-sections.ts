@@ -19,6 +19,11 @@ import {
   PR_GROUP_LABELS,
   PR_GROUP_ORDER
 } from '../../../src/shared/workspace-view/workspace-pr-groups'
+import {
+  compareTagBuckets,
+  getTagBuckets,
+  type TagBucket
+} from '../../../src/shared/sidebar-list/tag-group-keys'
 import type { FilterState, Section, SectionRepo, Worktree } from './workspace-list-types'
 import type {
   WorkspaceGroupBy,
@@ -146,8 +151,27 @@ function phoneRowFacts(
     isDetachedHead: (w) => w.detachedHead === true,
     // Why the guess: #8873's exemption must fail open on hosts that predate isMainWorktree.
     isMainWorktree: (w) => w.isMainWorktree ?? guessDefaultBranchWorkspace(w),
-    isSleeping: (w) => !isWorktreeActive(w)
+    isSleeping: (w) => !isWorktreeActive(w),
+    tags: (w) => w.tags
   }
+}
+
+/** One section per tag, Untagged last; a row sits under each of its tags, and one from a host without tags under Untagged. */
+function buildTagSections(worktrees: readonly Worktree[]): Section[] {
+  const lanes = new Map<string, { bucket: TagBucket; rows: Worktree[] }>()
+  for (const worktree of worktrees) {
+    for (const bucket of getTagBuckets(worktree.tags)) {
+      const lane = lanes.get(bucket.key)
+      if (lane) {
+        lane.rows.push(worktree)
+      } else {
+        lanes.set(bucket.key, { bucket, rows: [worktree] })
+      }
+    }
+  }
+  return [...lanes.values()]
+    .sort((left, right) => compareTagBuckets(left.bucket, right.bucket))
+    .map(({ bucket, rows }) => makeSection(bucket.key, bucket.label ?? 'Untagged', rows))
 }
 
 function orderMainWorktreeFirst(worktrees: Worktree[]): Worktree[] {
@@ -252,6 +276,8 @@ export function buildMobileWorkspacePlan(
             })
           )
         }
+      } else if (groupMode === 'tag') {
+        sections.push(...buildTagSections(canonicalGroupWorktrees))
       } else if (groupMode === 'workspace-status') {
         const renderableWorkspaceStatuses = withDefaultWorkspaceStatuses(workspaceStatuses)
         const byStatus = new Map<string, Worktree[]>()

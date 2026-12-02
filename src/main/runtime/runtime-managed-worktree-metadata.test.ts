@@ -27,6 +27,7 @@ describe('updateRuntimeManagedWorktreeMetadata', () => {
       invalidateResolved: vi.fn(),
       invalidateScan: vi.fn(),
       notifyChanged: vi.fn(),
+      sleepWorktree: vi.fn(async () => undefined),
       showWorktree: vi.fn(async () => worktree as unknown as Worktree)
     }
 
@@ -73,6 +74,7 @@ describe('updateRuntimeManagedWorktreeMetadata', () => {
           invalidateResolved: vi.fn(),
           invalidateScan: vi.fn(),
           notifyChanged: vi.fn(),
+          sleepWorktree: vi.fn(async () => undefined),
           showWorktree: vi.fn(async () => worktree as unknown as Worktree)
         }
       })
@@ -94,6 +96,107 @@ describe('updateRuntimeManagedWorktreeMetadata', () => {
         hostWorktreeTarget({ id: worktree.id, hostId: 'local' }),
         { lastActivityAt: 2 }
       )
+    })
+  })
+
+  describe('archive and tags', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the update only reads id, repoId, hostId and instanceId.
+    const worktree = {
+      id: 'repo-1::/workspace/app',
+      repoId: 'repo-1',
+      hostId: 'local',
+      path: '/workspace/app',
+      instanceId: 'instance-1'
+    } as unknown as ResolvedWorktree
+
+    function run(
+      updates: Parameters<typeof updateRuntimeManagedWorktreeMetadata>[0]['updates'],
+      options: { existing?: Partial<WorktreeMeta>; sleep?: () => Promise<unknown> } = {}
+    ) {
+      const setWorktreeMeta = vi.fn()
+      const assignWorktreeTags = vi.fn(
+        (current: string[] | undefined, change: { add?: string[]; remove?: string[] }) => [
+          ...(current ?? []),
+          ...(change.add ?? [])
+        ]
+      )
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the update only reads these store members.
+      const store = {
+        getRepos: () => [],
+        getWorktreeMeta: () => options.existing,
+        getWorktreeMetaForHost: () => options.existing,
+        setWorktreeMeta,
+        assignWorktreeTags
+      } as unknown as RuntimeStore
+      const sleepWorktree = vi.fn(options.sleep ?? (async () => undefined))
+      const onWarning = vi.fn()
+      const result = updateRuntimeManagedWorktreeMetadata({
+        selector: `id:${worktree.id}`,
+        updates: { ...updates, onWarning },
+        store,
+        ports: {
+          resolveWorktree: vi.fn(async () => worktree),
+          validateParent: vi.fn(),
+          invalidateResolved: vi.fn(),
+          invalidateScan: vi.fn(),
+          notifyChanged: vi.fn(),
+          sleepWorktree,
+          showWorktree: vi.fn(async () => worktree as unknown as Worktree)
+        }
+      })
+      return { result, setWorktreeMeta, sleepWorktree, onWarning, assignWorktreeTags }
+    }
+
+    it('puts the worktree to sleep after saving the archive flag', async () => {
+      const { result, setWorktreeMeta, sleepWorktree } = run({ isArchived: true })
+      await result
+
+      expect(setWorktreeMeta).toHaveBeenCalledWith(expect.anything(), { isArchived: true })
+      expect(sleepWorktree).toHaveBeenCalledWith(worktree.id)
+      expect(setWorktreeMeta.mock.invocationCallOrder[0]).toBeLessThan(
+        sleepWorktree.mock.invocationCallOrder[0]
+      )
+    })
+
+    it('keeps the flag and reports archive_sleep_failed when the sleep fails', async () => {
+      const { result, setWorktreeMeta, onWarning } = run(
+        { isArchived: true },
+        {
+          sleep: async () => {
+            throw new Error('stuck')
+          }
+        }
+      )
+      await result
+
+      expect(setWorktreeMeta).toHaveBeenCalledWith(expect.anything(), { isArchived: true })
+      expect(onWarning).toHaveBeenCalledWith('archive_sleep_failed')
+    })
+
+    it('does not sleep again for an already archived worktree, nor wake one on unarchive', async () => {
+      const again = run({ isArchived: true }, { existing: { isArchived: true } })
+      await again.result
+      expect(again.sleepWorktree).not.toHaveBeenCalled()
+
+      const unarchive = run({ isArchived: false }, { existing: { isArchived: true } })
+      await unarchive.result
+      expect(unarchive.sleepWorktree).not.toHaveBeenCalled()
+    })
+
+    it('writes the tags the catalog resolves for addTags and removeTags', async () => {
+      const { result, setWorktreeMeta, assignWorktreeTags } = run(
+        { addTags: ['urgent'], removeTags: ['old'] },
+        { existing: { tags: ['keep'] } }
+      )
+      await result
+
+      expect(assignWorktreeTags).toHaveBeenCalledWith(['keep'], {
+        add: ['urgent'],
+        remove: ['old']
+      })
+      expect(setWorktreeMeta).toHaveBeenCalledWith(expect.anything(), {
+        tags: ['keep', 'urgent']
+      })
     })
   })
 })

@@ -15,6 +15,7 @@ import { WorkspaceAttachmentsSchema } from '../workspace-attachment-schema'
 import { DiffCommentSchema, MobileDiffReviewSchema } from '../diff-comment-schema'
 import { TaskSourceContextSchema } from '../task-source-context-schema'
 import { isWorkspaceLinkedItemSourceContextMatch } from '../workspace-linked-item-source-context'
+import { UNREAD_SOURCES } from '../worktree/unread-source'
 
 export const OptionalExecutionHostId = z
   .string()
@@ -137,6 +138,11 @@ export const WorktreeSet = WorktreeSelector.extend({
   linkedTaskSourceContext: TaskSourceContextSchema.nullable().optional(),
   isArchived: OptionalBoolean,
   isUnread: OptionalBoolean,
+  // Why salvaged: an unknown source must not fail an unrelated metadata edit.
+  unreadSource: z.enum(UNREAD_SOURCES).optional().catch(undefined),
+  // Why remove wins: a name in both lists is removed, so retries stay idempotent.
+  addTags: z.array(z.string()).optional(),
+  removeTags: z.array(z.string()).optional(),
   isPinned: OptionalBoolean,
   sortOrder: OptionalFiniteNumber,
   manualOrder: OptionalFiniteNumber,

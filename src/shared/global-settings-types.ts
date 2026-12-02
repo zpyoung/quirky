@@ -49,7 +49,15 @@ import type { ApprovalCategory } from './public-rpc/public-method-spec'
 export type { WorktreeVisibilityDefaults } from './repo-types'
 
 /** MiniMax account region used to select the quota endpoint. */
+/** The consent subject the user last approved for one plugin. */
+export type PluginConsentSnapshot = {
+  capabilities: string[]
+  services: { id: string; command: string; args: string[]; env: string[] }[]
+}
+
 export type MiniMaxEndpoint = 'overseas' | 'cn'
+
+export type WorktreeCardLayout = 'detailed' | 'compact' | 'auto'
 
 export type GlobalSettings = GlobalSettingsBase & {
   workspaceDir: string
@@ -253,6 +261,9 @@ export type GlobalSettings = GlobalSettingsBase & {
   nativeChatSessionOptions?: PersistedNativeChatSessionOptions
   /** New chats' permission mode, for agents whose chats offer modes; seeded once from Agent Permissions. */
   nativeChatPermissionMode?: AgentChatPermissionMode
+  /** SKILL.md paths whose "Share with other engines" switch is off. Absent or empty shares every
+   *  skill; each native chat reads it when its engine starts. */
+  nativeChatUnsharedSkills?: string[]
   forkSessionHandoff?: ForkSessionHandoffSettings
   /** Per-agent new-chat defaults chosen alongside that agent's terminal permission mode. */
   agentNativeChatPermissionModes?: Partial<Record<TuiAgent, AgentChatPermissionMode>>
@@ -372,6 +383,8 @@ export type GlobalSettings = GlobalSettingsBase & {
    *  crossing either trust boundary re-prompts before code runs. Absent key =
    *  never consented. */
   pluginConsents: Record<string, string>
+  /** What the user last approved per plugin, so a reconsent dialog can show only what changed. */
+  pluginConsentSnapshots: Record<string, PluginConsentSnapshot>
   /** Local directories loaded as dev-mode plugins (manifest hot-reload). */
   devPluginPaths: string[]
   /** One-shot guard: start Claude Agent Teams hidden for existing profiles without overriding later opt-ins. */
@@ -510,6 +523,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   experimentalWslHosts?: boolean
   /** Compact worktree cards: hide the metadata row when title and branch say the same thing. */
   compactWorktreeCards: boolean
+  /** Card layout choice; absent reads as detailed or compact from `compactWorktreeCards`. Auto is desktop-only. */
+  worktreeCardLayout?: WorktreeCardLayout
   /** Legacy persisted key from the Experimental rollout; new writes use compactWorktreeCards. */
   experimentalCompactWorktreeCards?: boolean
   /** Active non-local runtime environment for client-routed RPC; null keeps local desktop behavior. */

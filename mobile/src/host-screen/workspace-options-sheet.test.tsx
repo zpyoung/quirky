@@ -35,6 +35,7 @@ vi.mock('../components/BottomDrawer', () => ({ BottomDrawer: 'BottomDrawer' }))
 vi.mock('../components/MobileSearchField', () => ({ MobileSearchField: 'MobileSearchField' }))
 
 import { NO_WORKSPACE_ROW_FILTERS } from '../../../src/shared/workspace-view/workspace-row-filters'
+import type { SavedWorkspaceView } from '../../../src/shared/workspace-view/workspace-view-ui'
 import { INITIAL_MOBILE_VIEW } from '../worktree/workspace-view-settings'
 import { WorkspaceOptionsSheet } from './workspace-options-sheet'
 
@@ -45,7 +46,14 @@ afterEach(() => {
   renderer = null
 })
 
-type SheetOptions = { newCardStyle: boolean; hideSleeping: boolean; hasFolderRow?: boolean }
+type SheetOptions = {
+  newCardStyle: boolean
+  hideSleeping: boolean
+  hasFolderRow?: boolean
+  savedViews?: SavedWorkspaceView[]
+  hiddenBuiltinViews?: string[]
+  activeViewId?: string
+}
 
 function buildController(options: SheetOptions) {
   const settings = {
@@ -56,6 +64,7 @@ function buildController(options: SheetOptions) {
     setCardLayout: vi.fn(),
     setFilter: vi.fn(),
     setProjectOrderBy: vi.fn(),
+    switchView: vi.fn(),
     toggleCardProperty: vi.fn(),
     toggleRepoFilter: vi.fn(),
     pendingViewChanges: { pending: [], stale: false }
@@ -63,6 +72,7 @@ function buildController(options: SheetOptions) {
   const controller = {
     activeFilterCount: 0,
     projectOrderBy: 'manual',
+    needsYouCount: 3,
     displayWorktrees: [],
     sectionsResult: {
       uniqueRepos: [
@@ -78,6 +88,9 @@ function buildController(options: SheetOptions) {
         groupBy: 'repo',
         sortBy: 'smart',
         sharesOtherClientFilter: true,
+        savedViews: options.savedViews ?? [],
+        hiddenBuiltinViews: options.hiddenBuiltinViews ?? [],
+        activeViewId: options.activeViewId ?? 'all',
         newCardStyle: options.newCardStyle
       },
       hostLabelById: new Map([['ssh:box', 'Box']]),
@@ -165,6 +178,36 @@ describe('the phone Workspace options sheet', () => {
     expect(shown).not.toContain('Agent activity layout')
   })
 
+  it('lists All, Needs you with its count and the saved views, and switches on a tap', () => {
+    const savedView: SavedWorkspaceView = {
+      id: 'v1',
+      name: 'Release 2.4',
+      starred: true,
+      filters: { ...NO_WORKSPACE_ROW_FILTERS, tags: ['release'] },
+      groupBy: 'tag',
+      sortBy: 'recent',
+      createdAt: 1
+    }
+    const settings = render({
+      newCardStyle: false,
+      hideSleeping: false,
+      savedViews: [savedView]
+    })
+    const shown = texts()
+    for (const label of ['Views', 'All', 'Needs you', '3', 'Release 2.4']) {
+      expect(shown).toContain(label)
+    }
+    press('Release 2.4')
+    expect(settings.switchView).toHaveBeenCalledWith('v1')
+    press('Needs you')
+    expect(settings.switchView).toHaveBeenCalledWith('needs-you')
+  })
+
+  it('leaves out Needs you when the desktop hides it, and the section when no view is left', () => {
+    render({ newCardStyle: false, hideSleeping: false, hiddenBuiltinViews: ['needs-you'] })
+    expect(texts()).not.toContain('Views')
+  })
+
   it('swaps in Card display for the new card style and drops the exemption when nothing sleeps', () => {
     render({ newCardStyle: true, hideSleeping: false })
     const shown = texts()
@@ -217,7 +260,7 @@ describe('the phone Workspace options sheet', () => {
     press('docs')
     expect(settings.toggleRepoFilter).toHaveBeenCalledWith('r2')
     back()
-    press('Show properties, 8')
+    press('Show properties, 9')
     // Ports is the desktop's own; the phone leaves it out.
     expect(texts()).not.toContain('Ports')
     press('Automation')

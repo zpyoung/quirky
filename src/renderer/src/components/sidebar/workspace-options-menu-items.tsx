@@ -1,21 +1,32 @@
 import { Fragment, useMemo, type ComponentType, type JSX } from 'react'
 import { useAppStore } from '@/store'
 import {
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Archive } from 'lucide-react'
+import { ALL_EXECUTION_HOSTS_SCOPE } from '../../../../shared/execution-host'
 import {
+  activeWorkspaceRowFilterKeys,
   countActiveWorkspaceFilters,
   formatActiveFilterLabel
 } from '../../../../shared/workspace-view/workspace-row-filters'
 import { useShallow } from 'zustand/react/shallow'
 import { selectSidebarFilterState, sidebarWorkspaceRowFilters } from './sidebar-filter-actions'
+import { FilterToggleRow } from './FilterToggleRow'
+import { TagsFilterMenuItem } from './worktree-tags/TagsFilterMenuItem'
+import type { WorkspaceViewEditor } from './workspace-views/use-workspace-view-editor'
+import { clearWindowViewFilters } from './workspace-views/workspace-view-actions'
+import { useSaveViewDialogStore } from './workspace-views/use-save-view-dialog'
+import { useWorkspaceViewWindowStore } from './workspace-views/workspace-view-window-store'
 import SidebarRepositoryFilterSection from './SidebarRepositoryFilterSection'
 import { WorkspaceFilterOptionRow } from './workspace-filter-option-row'
 import {
@@ -33,13 +44,17 @@ import {
 } from './worktree-card-option-items'
 import {
   getShownWorkspaceViewSections,
+  type WorkspaceViewMenu,
   type WorkspaceViewOptionKey,
   type WorkspaceViewSection
 } from '../../../../shared/workspace-view/workspace-view-options'
 import { translate } from '@/i18n/i18n'
 import { SidebarGroupByToggle } from './SidebarGroupByToggle'
 import { WorkspaceActivityOptionRow } from './fork-workspace-activity-window/WorkspaceActivityOptionRow'
-import { getForkOnlyFilterCount } from './fork-workspace-activity-window/workspace-filter-chrome'
+import {
+  getForkFilterCount,
+  getForkOnlyFilterCount
+} from './fork-workspace-activity-window/workspace-filter-chrome'
 import { WorkspaceReviewFilterRows } from './fork-workspace-review-filters/WorkspaceReviewFilterRows'
 
 export function useWorkspaceOptionsFilterBadge(): {
@@ -67,40 +82,54 @@ export function useWorkspaceOptionsFilterBadge(): {
 type OptionItemProps = {
   preserveWorkspaceBoardOpen: boolean
   hostOptions: SidebarHostOption[]
+  editor: WorkspaceViewEditor
 }
 
 function HostsOptionItem({
   preserveWorkspaceBoardOpen,
-  hostOptions
+  hostOptions,
+  editor
 }: OptionItemProps): JSX.Element {
-  const setWorkspaceHostScope = useAppStore((s) => s.setWorkspaceHostScope)
-  const visibleWorkspaceHostIds = useAppStore((s) => s.visibleWorkspaceHostIds)
-  const setVisibleWorkspaceHostIds = useAppStore((s) => s.setVisibleWorkspaceHostIds)
+  const visibleWorkspaceHostIds = editor.filters.visibleHostIds
   return (
     <SidebarHostScopeMenuSection
-      hostVisibilityLabel={getSidebarHostVisibilityLabel(visibleWorkspaceHostIds, hostOptions)}
+      hostVisibilityLabel={getSidebarHostVisibilityLabel(
+        visibleWorkspaceHostIds ? [...visibleWorkspaceHostIds] : null,
+        hostOptions
+      )}
       hostOptions={hostOptions}
       preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
-      setWorkspaceHostScope={setWorkspaceHostScope}
-      visibleWorkspaceHostIds={visibleWorkspaceHostIds}
-      setVisibleWorkspaceHostIds={setVisibleWorkspaceHostIds}
+      setWorkspaceHostScope={(scope) =>
+        editor.patchFilters({
+          visibleHostIds: scope === ALL_EXECUTION_HOSTS_SCOPE ? null : [scope]
+        })
+      }
+      visibleWorkspaceHostIds={visibleWorkspaceHostIds ? [...visibleWorkspaceHostIds] : null}
+      setVisibleWorkspaceHostIds={(ids) => editor.patchFilters({ visibleHostIds: ids })}
     />
   )
 }
 
-function GroupByOptionItem(): JSX.Element {
-  const groupBy = useAppStore((s) => s.groupBy)
-  const setGroupBy = useAppStore((s) => s.setGroupBy)
+function ProjectsOptionItem({ preserveWorkspaceBoardOpen, editor }: OptionItemProps): JSX.Element {
+  return (
+    <SidebarRepositoryFilterSection
+      preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
+      filterRepoIds={editor.filters.filterRepoIds}
+      setFilterRepoIds={(ids) => editor.patchFilters({ filterRepoIds: ids })}
+    />
+  )
+}
+
+function GroupByOptionItem({ editor }: OptionItemProps): JSX.Element {
   return (
     <div className="px-2 pt-0.5 pb-1">
-      <SidebarGroupByToggle groupBy={groupBy} setGroupBy={setGroupBy} />
+      <SidebarGroupByToggle groupBy={editor.groupBy} setGroupBy={editor.setGroupBy} />
     </div>
   )
 }
 
-function SortByOptionItem({ preserveWorkspaceBoardOpen }: OptionItemProps): JSX.Element {
-  const sortBy = useAppStore((s) => s.sortBy)
-  const setSortBy = useAppStore((s) => s.setSortBy)
+function SortByOptionItem({ preserveWorkspaceBoardOpen, editor }: OptionItemProps): JSX.Element {
+  const { sortBy, setSortBy } = editor
   const sortLabel = SORT_OPTIONS.find((opt) => opt.id === sortBy)?.label ?? 'Sort'
   return (
     <DropdownMenuSub>
@@ -211,7 +240,10 @@ function ProjectOrderOptionItem({ preserveWorkspaceBoardOpen }: OptionItemProps)
 /** One desktop control per shared option; a new option fails to compile until it has one. */
 const OPTION_ITEMS: Record<WorkspaceViewOptionKey, ComponentType<OptionItemProps>> = {
   hosts: HostsOptionItem,
-  projects: SidebarRepositoryFilterSection,
+  projects: ProjectsOptionItem,
+  tags: ({ editor, preserveWorkspaceBoardOpen }) => (
+    <TagsFilterMenuItem editor={editor} preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen} />
+  ),
   groupBy: GroupByOptionItem,
   sortBy: SortByOptionItem,
   projectOrderBy: ProjectOrderOptionItem,
@@ -219,24 +251,26 @@ const OPTION_ITEMS: Record<WorkspaceViewOptionKey, ComponentType<OptionItemProps
   cardProperties: WorktreeCardPropertiesMenuItem,
   cardDisplay: WorktreeCardDisplayMenuItem,
   hideSleepingWorkspaces: WorkspaceActivityOptionRow,
-  alwaysShowDefaultBranchWorkspace: () => (
-    <WorkspaceFilterOptionRow optionKey="alwaysShowDefaultBranchWorkspace" />
+  alwaysShowDefaultBranchWorkspace: ({ editor }) => (
+    <WorkspaceFilterOptionRow optionKey="alwaysShowDefaultBranchWorkspace" editor={editor} />
   ),
-  hideDefaultBranchWorkspace: () => (
+  hideDefaultBranchWorkspace: ({ editor }) => (
     <>
       <WorkspaceReviewFilterRows />
-      <WorkspaceFilterOptionRow optionKey="hideDefaultBranchWorkspace" />
+      <WorkspaceFilterOptionRow optionKey="hideDefaultBranchWorkspace" editor={editor} />
     </>
   ),
-  hideAutomationGeneratedWorkspaces: () => (
-    <WorkspaceFilterOptionRow optionKey="hideAutomationGeneratedWorkspaces" />
+  hideAutomationGeneratedWorkspaces: ({ editor }) => (
+    <WorkspaceFilterOptionRow optionKey="hideAutomationGeneratedWorkspaces" editor={editor} />
   ),
-  hideCliCreatedWorkspaces: () => <WorkspaceFilterOptionRow optionKey="hideCliCreatedWorkspaces" />,
-  hideWorkspacesFromOtherDevices: () => (
-    <WorkspaceFilterOptionRow optionKey="hideWorkspacesFromOtherDevices" />
+  hideCliCreatedWorkspaces: ({ editor }) => (
+    <WorkspaceFilterOptionRow optionKey="hideCliCreatedWorkspaces" editor={editor} />
   ),
-  hideDetachedHeadWorkspaces: () => (
-    <WorkspaceFilterOptionRow optionKey="hideDetachedHeadWorkspaces" />
+  hideWorkspacesFromOtherDevices: ({ editor }) => (
+    <WorkspaceFilterOptionRow optionKey="hideWorkspacesFromOtherDevices" editor={editor} />
+  ),
+  hideDetachedHeadWorkspaces: ({ editor }) => (
+    <WorkspaceFilterOptionRow optionKey="hideDetachedHeadWorkspaces" editor={editor} />
   )
 }
 
@@ -270,36 +304,86 @@ function SectionHeading({ section }: { section: WorkspaceViewSection }): JSX.Ele
   }
 }
 
+function ArchivedFilterRow(): JSX.Element {
+  const showArchived = useWorkspaceViewWindowStore((s) => s.showArchived)
+  const setShowArchived = useWorkspaceViewWindowStore((s) => s.setShowArchived)
+  return (
+    <FilterToggleRow
+      icon={<Archive className="size-3.5" />}
+      label={translate('auto.components.sidebar.SidebarFilterMenu.hideArchived', 'Hide archived')}
+      checked={!showArchived}
+      onChange={(hide) => setShowArchived(!hide)}
+    />
+  )
+}
+
+function ClearFiltersRow({ editor }: { editor: WorkspaceViewEditor }): JSX.Element {
+  const filterState = useAppStore(useShallow(selectSidebarFilterState))
+  const hasFilters =
+    activeWorkspaceRowFilterKeys(editor.filters).length > 0 || getForkFilterCount(filterState) > 0
+  return (
+    <div className="px-1 pt-1">
+      <DropdownMenuItem
+        disabled={!hasFilters}
+        onSelect={() => clearWindowViewFilters(editor.view)}
+        data-clear-filters=""
+      >
+        <span className="flex flex-1 items-center justify-between gap-3">
+          <span>
+            {translate('auto.components.sidebar.SidebarFilterMenu.clear', 'Clear filters')}
+          </span>
+          <DropdownMenuShortcut>
+            {translate('auto.components.sidebar.SidebarFilterMenu.clearShortcut', 'Esc')}
+          </DropdownMenuShortcut>
+        </span>
+      </DropdownMenuItem>
+    </div>
+  )
+}
+
+function SaveAsViewRow({ editor }: { editor: WorkspaceViewEditor }): JSX.Element {
+  const openSaveDialog = useSaveViewDialogStore((s) => s.setOpen)
+  return (
+    <DropdownMenuItem disabled={editor.disabled} onSelect={() => openSaveDialog(true)}>
+      {translate('auto.components.sidebar.SidebarDisplayMenu.saveAsView', 'Save as view…')}
+    </DropdownMenuItem>
+  )
+}
+
+/** The Display menu shapes the list (show, group, arrange); the Filter menu narrows it. */
 export function WorkspaceOptionsMenuItems({
+  menu,
+  editor,
   preserveWorkspaceBoardOpen = false
 }: {
+  menu: WorkspaceViewMenu
+  editor: WorkspaceViewEditor
   preserveWorkspaceBoardOpen?: boolean
 }): JSX.Element {
   const repoCount = useAppStore((s) => s.repos.length)
-  const groupBy = useAppStore((s) => s.groupBy)
-  const showSleepingWorkspaces = useAppStore((s) => s.showSleepingWorkspaces)
-  const hideWorkspacesFromOtherDevices = useAppStore((s) => s.hideWorkspacesFromOtherDevices)
   const newCardStyle = useAppStore((s) => s.settings?.experimentalNewWorktreeCardStyle === true)
   const runtimeEnvironmentCount = useAppStore((s) => s.runtimeEnvironments.length)
   const runtimeEnvironmentCatalogHydrated = useAppStore((s) => s.runtimeEnvironmentCatalogHydrated)
   const { hostOptions } = useSidebarHostScopeOptions()
-  const sections = getShownWorkspaceViewSections({
-    groupBy,
-    hideSleepingWorkspaces: !showSleepingWorkspaces,
-    hideWorkspacesFromOtherDevices,
-    newCardStyle,
-    hasRemoteHosts: shouldShowHostScopeControls(hostOptions),
-    projectCount: repoCount,
-    mayHaveServerHosts: !runtimeEnvironmentCatalogHydrated || runtimeEnvironmentCount > 0
-  })
+  const sections = getShownWorkspaceViewSections(
+    {
+      groupBy: editor.groupBy,
+      hideSleepingWorkspaces: editor.filters.hideSleepingWorkspaces,
+      hideWorkspacesFromOtherDevices: editor.filters.hideWorkspacesFromOtherDevices,
+      newCardStyle,
+      hasRemoteHosts: shouldShowHostScopeControls(hostOptions),
+      projectCount: repoCount,
+      mayHaveServerHosts: !runtimeEnvironmentCatalogHydrated || runtimeEnvironmentCount > 0
+    },
+    menu
+  )
 
   return (
     <>
       <DropdownMenuLabel className="pb-0 text-sm text-foreground">
-        {translate(
-          'auto.components.sidebar.SidebarWorkspaceOptionsMenu.workspaceOptions',
-          'Workspace options'
-        )}
+        {menu === 'display'
+          ? translate('auto.components.sidebar.SidebarDisplayMenu.title', 'Display')
+          : translate('auto.components.sidebar.SidebarFilterMenu.title', 'Filter')}
       </DropdownMenuLabel>
       {sections.map(({ section, options }, index) => (
         <Fragment key={section}>
@@ -312,11 +396,15 @@ export function WorkspaceOptionsMenuItems({
                 key={option.key}
                 preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
                 hostOptions={hostOptions}
+                editor={editor}
               />
             )
           })}
+          {section === 'filters' ? <ArchivedFilterRow /> : null}
         </Fragment>
       ))}
+      <DropdownMenuSeparator />
+      {menu === 'display' ? <SaveAsViewRow editor={editor} /> : <ClearFiltersRow editor={editor} />}
     </>
   )
 }

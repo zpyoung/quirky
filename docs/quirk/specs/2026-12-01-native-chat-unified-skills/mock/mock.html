@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unified skills mock v1</title>
+<style>
+  :root { --bg:#f6f6f7; --panel:#fff; --fg:#1d1d1f; --muted:#6e6e73; --line:#dcdce0; --accent:#3b6fe0; --warn:#a15c00; --soft:#eef2fd; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  nav.screens { display:flex; flex-wrap:wrap; gap:6px; padding:10px 14px; border-bottom:1px solid var(--line); background:var(--panel); }
+  nav.screens a { padding:4px 10px; border-radius:6px; color:var(--fg); text-decoration:none; border:1px solid var(--line); }
+  nav.screens a.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .wrap { padding:16px 14px 28px; max-width:760px; margin:0 auto; }
+  [data-screen] { display:none; }
+  [data-screen].on { display:block; }
+  .states { display:flex; gap:6px; margin:0 0 12px; flex-wrap:wrap; }
+  .states button { font:inherit; padding:3px 9px; border-radius:999px; border:1px solid var(--line); background:var(--panel); cursor:pointer; }
+  .states button.on { border-color:var(--accent); color:var(--accent); background:var(--soft); }
+  [data-state] { display:none; }
+  [data-state].on { display:block; }
+  h2 { font-size:15px; margin:0 0 4px; }
+  p.lede { margin:0 0 12px; color:var(--muted); }
+  .chatbar { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 12px; display:flex; align-items:center; gap:8px; }
+  .chip { font-size:11px; padding:1px 7px; border-radius:999px; border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+  .chip.engine { color:var(--fg); }
+  .menu { background:var(--panel); border:1px solid var(--line); border-radius:10px; margin:0 0 8px; overflow:hidden; box-shadow:0 4px 14px rgba(0,0,0,.06); }
+  .group { padding:6px 12px 2px; font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); }
+  .row { display:flex; align-items:center; gap:8px; padding:6px 12px; }
+  .row.sel { background:var(--soft); }
+  .row .name { font-family:ui-monospace, Menlo, monospace; font-size:12.5px; }
+  .row .detail { color:var(--muted); flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tag { font-size:11px; padding:1px 6px; border-radius:4px; background:#f0f0f2; color:#46464b; white-space:nowrap; }
+  .tag.clash { background:#fff3e0; color:var(--warn); }
+  .tag.ptr { background:#eef2fd; color:var(--accent); }
+  .note { padding:7px 12px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; background:#fafafb; }
+  .note.top { border-top:0; border-bottom:1px solid var(--line); }
+  .composer { color:var(--muted); flex:1; font-family:ui-monospace, Menlo, monospace; }
+  .composer b { color:var(--fg); font-weight:500; background:var(--soft); padding:0 4px; border-radius:4px; }
+  .msg { margin:10px 0; }
+  .msg.you { text-align:right; }
+  .bubble { display:inline-block; padding:8px 11px; border-radius:12px; background:var(--panel); border:1px solid var(--line); max-width:85%; text-align:left; }
+  .msg.you .bubble { background:var(--soft); border-color:#d6e0fa; }
+  .pill { font-family:ui-monospace, Menlo, monospace; background:#fff; border:1px solid #c9d6f7; border-radius:5px; padding:0 4px; }
+  .used { display:flex; align-items:center; gap:8px; margin:6px 0; padding:6px 10px; border:1px solid var(--line); border-radius:8px; background:var(--panel); cursor:pointer; color:inherit; text-decoration:none; }
+  .used .ico { color:var(--accent); }
+  .used .chev { margin-left:auto; color:var(--muted); }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .kv { display:grid; grid-template-columns:130px 1fr; gap:6px 10px; margin:10px 0; }
+  .kv dt { color:var(--muted); }
+  .kv dd { margin:0; }
+  .switch { display:inline-flex; align-items:center; gap:8px; cursor:pointer; user-select:none; }
+  .switch .track { width:30px; height:18px; border-radius:999px; background:#c7c7cc; position:relative; transition:.15s; }
+  .switch .track::after { content:""; position:absolute; top:2px; left:2px; width:14px; height:14px; border-radius:50%; background:#fff; transition:.15s; }
+  .switch.on .track { background:var(--accent); }
+  .switch.on .track::after { left:14px; }
+  .hint { color:var(--muted); font-size:12px; margin-top:6px; }
+  .list .item { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line); }
+  .list .item:first-child { border-top:0; }
+  .list .item .name { font-family:ui-monospace, Menlo, monospace; }
+  .list .item .grow { flex:1; }
+  .phone { width:360px; max-width:100%; margin:0 auto; background:var(--panel); border:1px solid var(--line); border-radius:26px; padding:14px 12px 16px; }
+  .sheet { border-top:1px solid var(--line); margin-top:12px; padding-top:8px; }
+  .sheet .grab { width:36px; height:4px; border-radius:2px; background:#d1d1d6; margin:0 auto 8px; }
+  .phone .row { padding:8px 4px; }
+  dialog { border:1px solid var(--line); border-radius:12px; padding:0; width:min(520px, 92vw); }
+  dialog header { padding:10px 14px; border-bottom:1px solid var(--line); display:flex; align-items:center; }
+  dialog header button { margin-left:auto; font:inherit; border:0; background:none; cursor:pointer; color:var(--muted); }
+  dialog pre { margin:0; padding:12px 14px; font-size:12px; white-space:pre-wrap; max-height:300px; overflow:auto; }
+  .notin { display:none; margin-top:8px; padding:6px 10px; border:1px dashed var(--line); border-radius:6px; color:var(--muted); }
+</style>
+</head>
+<body>
+<nav class="screens">
+  <a href="#/composer-menu" data-nav="composer-menu">Composer menu</a>
+  <a href="#/transcript" data-nav="transcript">Transcript</a>
+  <a href="#/skill-detail" data-nav="skill-detail">Skills page</a>
+  <a href="#/phone-menu" data-nav="phone-menu">Phone menu</a>
+  <a href="#/phone-transcript" data-nav="phone-transcript">Phone transcript</a>
+</nav>
+<div class="wrap">
+
+<!-- Composer menu -->
+<section data-screen="composer-menu">
+  <h2>Composer skill menu (desktop)</h2>
+  <p class="lede">Typing <code>/</code> in a native chat. Same rows on every engine; Quirky sends each engine its own form.</p>
+  <div class="states">
+    <button data-to="default">Codex chat</button>
+    <button data-to="clash">Name clash</button>
+    <button data-to="fallback">Engine without skill loading</button>
+    <button data-to="pending">Changes pending</button>
+  </div>
+
+  <div data-state="default">
+    <div class="menu" data-pin="menu">
+      <div class="group">Commands</div>
+      <div class="row"><span class="name">/clear</span><span class="detail">Clear the conversation</span></div>
+      <div class="row"><span class="name">/compact</span><span class="detail">Summarize and free context</span></div>
+      <div class="group">Skills</div>
+      <div class="row sel" data-pin="row-plugin"><span class="name">/quirk:brainstorming</span><span class="detail">Explore intent and design before building</span><span class="tag" data-pin="tag-plugin">quirk</span></div>
+      <div class="row" data-pin="row-project"><span class="name">/release</span><span class="detail">Cut a dated release and watch the build</span><span class="tag" data-pin="tag-project">Project</span></div>
+      <div class="row" data-pin="row-personal"><span class="name">/pdf</span><span class="detail">Read, fill and merge PDF files</span><span class="tag" data-pin="tag-personal">Personal</span></div>
+      <div class="row" data-pin="row-quirky"><span class="name">/quirky-chat-visuals</span><span class="detail">Show a chart or mockup inline</span><span class="tag" data-pin="tag-quirky">Quirky</span></div>
+    </div>
+    <div class="chatbar"><span class="chip engine" data-pin="engine-chip">Codex · gpt-5.5</span><span class="composer">/quirk:brain|</span></div>
+  </div>
+
+  <div data-state="clash">
+    <div class="menu">
+      <div class="group">Skills</div>
+      <div class="row sel" data-pin="row-clash"><span class="name">/review</span><span class="detail">Review the open diff for bugs</span><span class="tag">Personal</span><span class="tag clash" data-pin="clash-tag" title="~/.claude/skills/review runs in this Claude chat. ~/.agents/skills/review is a different skill with the same name.">2 copies · this engine's runs</span></div>
+      <div class="row"><span class="name">/pdf</span><span class="detail">Read, fill and merge PDF files</span><span class="tag">Personal</span></div>
+      <div class="note" data-pin="clash-note">Hover <b>2 copies</b> to see both paths. In a Codex chat the ~/.agents copy runs instead.</div>
+    </div>
+    <div class="chatbar"><span class="chip engine">Claude · Opus 5.5</span><span class="composer">/rev|</span></div>
+  </div>
+
+  <div data-state="fallback">
+    <div class="menu">
+      <div class="note top" data-pin="fallback-note">Antigravity can't load shared skills on its own. Picking one sends the agent a pointer to its SKILL.md; the agent won't choose shared skills by itself.</div>
+      <div class="group">Skills</div>
+      <div class="row sel" data-pin="row-pointer"><span class="name">/quirk:brainstorming</span><span class="detail">Explore intent and design before building</span><span class="tag">quirk</span><span class="tag ptr" data-pin="ptr-tag">pick to use</span></div>
+      <div class="row"><span class="name">/pdf</span><span class="detail">Read, fill and merge PDF files</span><span class="tag">Personal</span><span class="tag ptr">pick to use</span></div>
+    </div>
+    <div class="chatbar"><span class="chip engine">Antigravity</span><span class="composer">/|</span></div>
+  </div>
+
+  <div data-state="pending">
+    <div class="menu">
+      <div class="group">Skills</div>
+      <div class="row"><span class="name">/quirk:brainstorming</span><span class="detail">Explore intent and design before building</span><span class="tag">quirk</span></div>
+      <div class="row"><span class="name">/pdf</span><span class="detail">Read, fill and merge PDF files</span><span class="tag">Personal</span></div>
+      <div class="note" data-pin="pending-note">2 skill changes apply on this chat's next start: <b>deploy-check</b> added, <b>pdf</b> no longer shared.</div>
+    </div>
+    <div class="chatbar"><span class="chip engine">pi · sonnet-5.5</span><span class="composer">/|</span></div>
+  </div>
+</section>
+
+<!-- Transcript -->
+<section data-screen="transcript">
+  <h2>Transcript (desktop)</h2>
+  <p class="lede">One "Used skill" row whether you picked the skill or the agent chose it, on every engine.</p>
+  <div class="states">
+    <button data-to="picked">You picked it</button>
+    <button data-to="agent-picked">Agent chose it</button>
+  </div>
+  <div data-state="picked">
+    <div class="msg you"><span class="bubble" data-pin="user-bubble"><span class="pill">/quirk:brainstorming</span> add CSV export to the issues list</span></div>
+    <a class="used" href="#" data-open="skill" data-pin="used-row"><span class="ico">✦</span><span>Used skill <b>quirk:brainstorming</b></span><span class="tag">quirk</span><span class="chev">›</span></a>
+    <div class="msg"><span class="bubble">Let me read how the issues list is built before asking anything.</span></div>
+    <div class="hint">Codex chat. The bubble shows what you typed; on a pointer engine it reads the same.</div>
+  </div>
+  <div data-state="agent-picked">
+    <div class="msg you"><span class="bubble">the export button throws when the list is empty, can you fix it?</span></div>
+    <a class="used" href="#" data-open="skill" data-pin="used-row"><span class="ico">✦</span><span>Used skill <b>systematic-debugging</b></span><span class="tag">Personal</span><span class="chev">›</span></a>
+    <div class="msg"><span class="bubble">Reproducing first: opening the issues list with no rows…</span></div>
+  </div>
+</section>
+
+<!-- Skills page -->
+<section data-screen="skill-detail">
+  <h2>Skills page: sharing switch</h2>
+  <p class="lede">Each skill gets a "Share with other engines" switch. On by default.</p>
+  <div class="states">
+    <button data-to="default">Shared</button>
+    <button data-to="off">Not shared</button>
+  </div>
+  <div data-state="default">
+    <div class="panel">
+      <div class="list" data-pin="skill-list">
+        <div class="item"><span class="name">quirk:brainstorming</span><span class="tag">quirk</span><span class="grow"></span><label class="switch on" data-pin="share-switch" data-toggle><span class="track"></span><span>Share with other engines</span></label></div>
+        <div class="item"><span class="name">pdf</span><span class="tag">Personal · ~/.claude/skills</span><span class="grow"></span><label class="switch on" data-toggle><span class="track"></span><span>Share with other engines</span></label></div>
+        <div class="item"><span class="name">release</span><span class="tag">Project · .agents/skills</span><span class="grow"></span><label class="switch on" data-toggle><span class="track"></span><span>Share with other engines</span></label></div>
+      </div>
+      <div class="hint" data-pin="share-hint">Applies to native chats on their next start. Engines that load a skill from their own folder keep loading it.</div>
+    </div>
+  </div>
+  <div data-state="off">
+    <div class="panel">
+      <div class="list">
+        <div class="item"><span class="name">quirk:brainstorming</span><span class="tag">quirk</span><span class="grow"></span><label class="switch on" data-toggle><span class="track"></span><span>Share with other engines</span></label></div>
+        <div class="item"><span class="name">pdf</span><span class="tag">Personal · ~/.claude/skills</span><span class="grow"></span><label class="switch" data-toggle data-pin="share-switch-off"><span class="track"></span><span>Share with other engines</span></label></div>
+      </div>
+      <div class="hint" data-pin="off-hint"><b>pdf</b> still loads in Claude chats (it lives in ~/.claude/skills). Codex, pi and ACP chats stop getting it on their next start.</div>
+    </div>
+  </div>
+</section>
+
+<!-- Phone menu -->
+<section data-screen="phone-menu">
+  <h2>Phone composer menu</h2>
+  <p class="lede">Same rows and tags; Codex no longer gets raw <code>$name</code> text.</p>
+  <div class="states"><button data-to="default">Codex chat</button></div>
+  <div data-state="default">
+    <div class="phone">
+      <div class="chatbar"><span class="chip engine">Codex</span><span class="composer">/qu|</span></div>
+      <div class="sheet" data-pin="phone-sheet">
+        <div class="grab"></div>
+        <div class="group">Skills</div>
+        <div class="row" data-pin="phone-row"><span class="name">/quirk:brainstorming</span><span class="grow"></span><span class="tag">quirk</span></div>
+        <div class="row"><span class="name">/quirky-chat-visuals</span><span class="grow"></span><span class="tag">Quirky</span></div>
+        <div class="row"><span class="name">/quirk:debugging</span><span class="grow"></span><span class="tag">quirk</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Phone transcript -->
+<section data-screen="phone-transcript">
+  <h2>Phone transcript</h2>
+  <p class="lede">The same "Used skill" row, tap to read the SKILL.md.</p>
+  <div class="states"><button data-to="default">Default</button></div>
+  <div data-state="default">
+    <div class="phone">
+      <div class="msg you"><span class="bubble"><span class="pill">/quirk:brainstorming</span> CSV export</span></div>
+      <a class="used" href="#" data-open="skill" data-pin="phone-used-row"><span class="ico">✦</span><span>Used skill <b>quirk:brainstorming</b></span><span class="chev">›</span></a>
+      <div class="msg"><span class="bubble">Reading the issues list code first.</span></div>
+    </div>
+  </div>
+</section>
+
+<div class="notin" id="notin">Not in this mock.</div>
+</div>
+
+<dialog id="skill">
+  <header><b>quirk:brainstorming</b>&nbsp;<span class="tag">quirk · ~/.claude/plugins/…/skills/brainstorming/SKILL.md</span><button data-close>Close</button></header>
+  <pre>---
+name: brainstorming
+description: Explore intent, requirements and design before implementation.
+---
+
+# Brainstorming Ideas Into Designs
+Help turn ideas into fully formed designs and specs…</pre>
+</dialog>
+
+<script>
+  const screens = [...document.querySelectorAll('[data-screen]')];
+  function route() {
+    const id = location.hash.replace(/^#\//, '') || screens[0].dataset.screen;
+    const target = screens.find((s) => s.dataset.screen === id);
+    document.getElementById('notin').style.display = target ? 'none' : 'block';
+    screens.forEach((s) => s.classList.toggle('on', s === (target || screens[0])));
+    document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === (target || screens[0]).dataset.screen));
+  }
+  screens.forEach((s) => {
+    const buttons = [...s.querySelectorAll('.states button')];
+    const states = [...s.querySelectorAll(':scope > [data-state]')];
+    const show = (id) => {
+      states.forEach((st) => st.classList.toggle('on', st.dataset.state === id));
+      buttons.forEach((b) => b.classList.toggle('on', b.dataset.to === id));
+    };
+    buttons.forEach((b) => b.addEventListener('click', () => show(b.dataset.to)));
+    show(states[0].dataset.state);
+  });
+  document.querySelectorAll('[data-toggle]').forEach((el) => el.addEventListener('click', (e) => { e.preventDefault(); el.classList.toggle('on'); }));
+  const dlg = document.getElementById('skill');
+  document.querySelectorAll('[data-open]').forEach((el) => el.addEventListener('click', (e) => { e.preventDefault(); dlg.showModal(); }));
+  dlg.querySelector('[data-close]').addEventListener('click', () => dlg.close());
+  window.addEventListener('hashchange', route);
+  route();
+</script>
+</body>
+</html>

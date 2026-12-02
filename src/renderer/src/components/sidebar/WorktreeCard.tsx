@@ -3,6 +3,7 @@ import React from 'react'
 import { WorktreeCardSurface } from './worktree-card-surface'
 import type { WorktreeCardProps } from './worktree-card-model'
 import { useWorktreeCardController } from './use-worktree-card-controller'
+import { useNeedsYouReasonBadges } from './workspace-attention/use-needs-you-reason-badges'
 
 export { shouldBeginWorktreeRename } from './worktree-card-model'
 export type { ActiveSurfaceVariant } from './worktree-card-model'
@@ -44,8 +45,11 @@ const WorktreeCard = React.memo(function WorktreeCard({
   onLineageToggle,
   isLineageDropTarget = false,
   affiliateListMode = false,
-  statusPrDisplay = null
+  statusPrDisplay = null,
+  reasonBadges: reasonBadgesProp
 }: ForkWorktreeCardProps): React.JSX.Element {
+  const needsYouReasonBadges = useNeedsYouReasonBadges(worktree)
+  const reasonBadges = reasonBadgesProp !== undefined ? reasonBadgesProp : needsYouReasonBadges
   const card = useWorktreeCardController({
     worktree,
     repo,
@@ -80,7 +84,8 @@ const WorktreeCard = React.memo(function WorktreeCard({
     onLineageToggle,
     isLineageDropTarget,
     affiliateListMode,
-    statusPrDisplay
+    statusPrDisplay,
+    reasonBadges
   })
 
   return <WorktreeCardSurface card={card} />

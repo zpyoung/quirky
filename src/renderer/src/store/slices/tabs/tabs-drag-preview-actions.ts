@@ -62,16 +62,17 @@ function previewActiveSurfacePatch(
       activeTabTypeByWorktree: nextActiveTabTypeByWorktree('browser')
     }
   }
-  if (unifiedTab.contentType === 'simulator') {
+  if (unifiedTab.contentType === 'simulator' || unifiedTab.contentType === 'plugin') {
+    const surfaceType = unifiedTab.contentType
     if (
-      state.activeTabType === 'simulator' &&
-      state.activeTabTypeByWorktree[worktreeId] === 'simulator'
+      state.activeTabType === surfaceType &&
+      state.activeTabTypeByWorktree[worktreeId] === surfaceType
     ) {
       return {}
     }
     return {
-      activeTabType: 'simulator',
-      activeTabTypeByWorktree: nextActiveTabTypeByWorktree('simulator')
+      activeTabType: surfaceType,
+      activeTabTypeByWorktree: nextActiveTabTypeByWorktree(surfaceType)
     }
   }
   if (

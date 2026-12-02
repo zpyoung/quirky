@@ -6,10 +6,10 @@ import {
   DEFAULT_SHOW_SLEEPING_WORKSPACES,
   DEFAULT_STATUS_BAR_ITEMS,
   DEFAULT_WORKTREE_CARD_PROPERTIES,
-  getWorktreeCardModeUpdates,
   normalizeAgentActivityDisplayMode,
   normalizeWorktreeCardProperties
 } from '../../../../../shared/constants'
+import { getWorktreeCardLayoutUpdates } from '../../../../../shared/worktree/card-properties'
 import {
   DEFAULT_USAGE_PERCENTAGE_DISPLAY,
   normalizeUsagePercentageDisplay
@@ -28,6 +28,13 @@ import {
   toPersistedAutomationHostFilter
 } from '../../../../../shared/automation-host-filter'
 import {
+  normalizeHiddenBuiltinViews,
+  normalizePendingTagCatalogOps,
+  normalizeSavedWorkspaceViews,
+  normalizeWorkspaceTagFilter
+} from '../../../../../shared/workspace-view/workspace-view-ui'
+import { sendUiUpdateToActiveHost } from './ui-update-host-compat'
+import {
   clampWorkspaceBoardColumnWidth,
   clampWorkspaceBoardOpacity,
   cloneDefaultWorkspaceStatuses,
@@ -44,7 +51,9 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     groupBy: 'repo',
     // Why: group keys are mode-specific, so clear collapsed state on mode switch — stale keys are meaningless and accumulate.
     setGroupBy: (g) => {
-      window.api.ui.set({ groupBy: g, collapsedGroups: [] }).catch(console.error)
+      sendUiUpdateToActiveHost(window.api.ui.set, { groupBy: g, collapsedGroups: [] }).catch(
+        console.error
+      )
       set({ groupBy: g, collapsedGroups: new Set<string>() })
     },
 
@@ -153,6 +162,18 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
 
     filterRepoIds: [],
     setFilterRepoIds: (ids) => set({ filterRepoIds: ids }),
+    savedWorkspaceViews: [],
+    setSavedWorkspaceViews: (views) =>
+      set({ savedWorkspaceViews: normalizeSavedWorkspaceViews(views) }),
+    workspaceTagFilter: [],
+    setWorkspaceTagFilter: (names) =>
+      set({ workspaceTagFilter: normalizeWorkspaceTagFilter(names) }),
+    hiddenBuiltinViews: [],
+    setHiddenBuiltinViews: (views) =>
+      set({ hiddenBuiltinViews: normalizeHiddenBuiltinViews(views) }),
+    pendingTagCatalogOps: [],
+    setPendingTagCatalogOps: (ops) =>
+      set({ pendingTagCatalogOps: normalizePendingTagCatalogOps(ops) }),
 
     ...createAgentsViewPreferenceActions(set),
 
@@ -172,7 +193,10 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     worktreeCardProperties: [...DEFAULT_WORKTREE_CARD_PROPERTIES],
     _worktreeCardModeDefaulted: true,
     setWorktreeCardMode: (mode) => {
-      const updates = getWorktreeCardModeUpdates(mode)
+      get().setWorktreeCardLayout(mode === 'Compact' ? 'compact' : 'detailed')
+    },
+    setWorktreeCardLayout: (layout) => {
+      const updates = getWorktreeCardLayoutUpdates(layout)
       set((s) => ({
         settings: s.settings ? { ...s.settings, ...updates.settings } : s.settings,
         worktreeCardProperties: updates.ui.worktreeCardProperties,

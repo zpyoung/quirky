@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest'
+import {
+  normalizePendingTagCatalogOps,
+  normalizeSavedWorkspaceViews,
+  normalizeWorkspaceTagFilter,
+  omitUiFieldsUnsupportedByOlderHost,
+  PENDING_TAG_OP_MAX_AGE_MS,
+  SAVED_VIEW_NAME_MAX
+} from './workspace-view-ui'
+
+describe('normalizeSavedWorkspaceViews', () => {
+  it('keeps a valid view and fills every missing field with its default', () => {
+    expect(
+      normalizeSavedWorkspaceViews([
+        { id: 'v1', name: '  Release 2.4  ', starred: true, filters: { tags: ['Release-2.4'] } }
+      ])
+    ).toEqual([
+      expect.objectContaining({
+        id: 'v1',
+        name: 'Release 2.4',
+        starred: true,
+        groupBy: 'repo',
+        sortBy: 'recent',
+        filters: expect.objectContaining({
+          tags: ['release-2.4'],
+          filterRepoIds: [],
+          visibleHostIds: null
+        })
+      })
+    ])
+  })
+
+  it('drops views without an id or name, duplicate ids and the id reserved for All', () => {
+    expect(
+      normalizeSavedWorkspaceViews([
+        { id: '', name: 'No id' },
+        { id: 'v1' },
+        { id: 'v1', name: 'First' },
+        { id: 'v1', name: 'Second' },
+        { id: 'all', name: 'Impostor' },
+        'not a view'
+      ]).map((view) => view.name)
+    ).toEqual(['First'])
+  })
+
+  it('caps the name and falls back from an unknown grouping or sort', () => {
+    const [view] = normalizeSavedWorkspaceViews([
+      { id: 'v', name: 'x'.repeat(SAVED_VIEW_NAME_MAX + 10), groupBy: 'galaxy', sortBy: 'tag' }
+    ])
+    expect(view.name).toHaveLength(SAVED_VIEW_NAME_MAX)
+    expect([view.groupBy, view.sortBy]).toEqual(['repo', 'recent'])
+  })
+
+  it('reads a stored tag grouping', () => {
+    expect(
+      normalizeSavedWorkspaceViews([{ id: 'v', name: 'By tag', groupBy: 'tag' }])[0].groupBy
+    ).toBe('tag')
+  })
+})
+
+describe('normalizeWorkspaceTagFilter', () => {
+  it('keeps distinct normalized names in first-seen order', () => {
+    expect(normalizeWorkspaceTagFilter(['Urgent', ' urgent ', 'Docs', '', 3])).toEqual([
+      'urgent',
+      'docs'
+    ])
+    expect(normalizeWorkspaceTagFilter('urgent')).toEqual([])
+  })
+})
+
+describe('normalizePendingTagCatalogOps', () => {
+  const now = 1_000_000_000_000
+  it('drops ops older than 30 days and malformed ones', () => {
+    const fresh = { op: 'rename' as const, name: 'a', newName: 'b', at: now - 1000 }
+    const stale = { op: 'delete' as const, name: 'c', at: now - PENDING_TAG_OP_MAX_AGE_MS - 1 }
+    expect(
+      normalizePendingTagCatalogOps([fresh, stale, { op: 'explode', name: 'd', at: now }], now)
+    ).toEqual([fresh])
+  })
+})
+
+describe('omitUiFieldsUnsupportedByOlderHost', () => {
+  const update = {
+    sidebarWidth: 280,
+    savedWorkspaceViews: [],
+    workspaceTagFilter: ['urgent'],
+    hiddenBuiltinViews: ['needs-you'],
+    groupBy: 'tag'
+  }
+
+  it('strips the tag-era keys and a tag grouping for a host without tag support', () => {
+    expect(omitUiFieldsUnsupportedByOlderHost(update, false)).toEqual({ sidebarWidth: 280 })
+  })
+
+  it('keeps every other grouping for an older host', () => {
+    expect(omitUiFieldsUnsupportedByOlderHost({ groupBy: 'repo' }, false)).toEqual({
+      groupBy: 'repo'
+    })
+  })
+
+  it('filters tags out of the card properties for an older host and keeps the rest in order', () => {
+    expect(
+      omitUiFieldsUnsupportedByOlderHost(
+        { worktreeCardProperties: ['status', 'tags', 'comment'] },
+        false
+      )
+    ).toEqual({ worktreeCardProperties: ['status', 'comment'] })
+  })
+
+  it('sends everything to a host that advertises tags', () => {
+    expect(omitUiFieldsUnsupportedByOlderHost(update, true)).toEqual(update)
+  })
+})

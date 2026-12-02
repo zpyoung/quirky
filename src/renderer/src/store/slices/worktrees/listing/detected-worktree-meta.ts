@@ -2,6 +2,7 @@ import type { WorkspaceAttachmentMutation } from '../../../../../../shared/works
 import type { AppState } from '../../../types'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspace-types'
 import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
+import type { WorktreeTagMutation } from '../../../../../../shared/worktree-tags/worktree-tag-types'
 import type { DetectedWorktreeListResult, Worktree } from '../../../../../../shared/worktree/types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host'
 import {
@@ -145,32 +146,36 @@ export function findKnownWorktreeById(
 }
 
 export function getFolderWorkspaceMetaUpdates(
-  updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation
+  updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation & WorktreeTagMutation
 ) {
-  const next: Partial<FolderWorkspace> & WorkspaceAttachmentMutation = Object.fromEntries(
-    (
-      [
-        'comment',
-        'isArchived',
-        'isUnread',
-        'isPinned',
-        'sortOrder',
-        'manualOrder',
-        'lastActivityAt',
-        'workspaceStatus',
-        'createdWithAgent',
-        'pendingFirstAgentMessageRename',
-        'firstAgentMessageRenameError',
-        'diffComments',
-        'linkedItems',
-        'linkedItemsBase',
-        'linkedItemsSelectionChanged',
-        'linkedTaskSourceContext'
-      ] as const
+  const next: Partial<FolderWorkspace> & WorkspaceAttachmentMutation & WorktreeTagMutation =
+    Object.fromEntries(
+      (
+        [
+          'comment',
+          'isArchived',
+          'isUnread',
+          'unreadSource',
+          'addTags',
+          'removeTags',
+          'isPinned',
+          'sortOrder',
+          'manualOrder',
+          'lastActivityAt',
+          'workspaceStatus',
+          'createdWithAgent',
+          'pendingFirstAgentMessageRename',
+          'firstAgentMessageRenameError',
+          'diffComments',
+          'linkedItems',
+          'linkedItemsBase',
+          'linkedItemsSelectionChanged',
+          'linkedTaskSourceContext'
+        ] as const
+      )
+        .filter((field) => updates[field] !== undefined)
+        .map((field) => [field, updates[field]])
     )
-      .filter((field) => updates[field] !== undefined)
-      .map((field) => [field, updates[field]])
-  )
   if (updates.displayName !== undefined) {
     next.name = updates.displayName
     next.pendingFirstAgentMessageRename = updates.pendingFirstAgentMessageRename ?? false

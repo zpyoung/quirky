@@ -18,6 +18,11 @@ import {
 import { CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY } from '../../../src/shared/agent-session-runtime-capabilities'
 import { AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY } from '../../../src/shared/agent-session-optional-model-capability'
 import { ASK_SURFACE_CLIENT_CAPABILITY } from '../../../src/shared/fork-ask-question-tool/ask-question-capability'
+import {
+  AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY,
+  AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY,
+  AGENT_SESSION_SKILL_USE_ITEM_CAPABILITY
+} from '../../../src/shared/native-chat-shared-skills'
 import { MOBILE_RUNTIME_CLIENT_CAPABILITIES } from './mobile-runtime-client-capabilities'
 
 /** Mirrors the host's `parseRuntimeClientCapabilities`, which returns an EMPTY list — silently
@@ -43,6 +48,18 @@ describe('mobile runtime client capabilities', () => {
     expect(MOBILE_RUNTIME_CLIENT_CAPABILITIES).toContain(AGENT_SESSION_SWITCH_ITEM_CAPABILITY)
     expect(MOBILE_RUNTIME_CLIENT_CAPABILITIES).not.toContain(
       AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY
+    )
+  })
+
+  it('draws the shared skill catalog and the Used skill row, and claims no host capability', () => {
+    expect(MOBILE_RUNTIME_CLIENT_CAPABILITIES).toEqual(
+      expect.arrayContaining([
+        AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY,
+        AGENT_SESSION_SKILL_USE_ITEM_CAPABILITY
+      ])
+    )
+    expect(MOBILE_RUNTIME_CLIENT_CAPABILITIES).not.toContain(
+      AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY
     )
   })
 

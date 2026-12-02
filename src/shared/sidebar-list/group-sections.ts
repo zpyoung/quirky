@@ -80,56 +80,78 @@ export function appendOrderedGroups(
             repo,
             projectGroupDepth
           }
-        : groupBy === 'workspace-status'
-          ? (() => {
-              const workspaceStatus =
-                getWorkspaceStatusFromGroupKey(key, workspaceStatuses) ??
-                workspaceStatuses[0]?.id ??
-                'in-progress'
-              const definition = workspaceStatuses.find((status) => status.id === workspaceStatus)
-              return {
-                type: 'header' as const,
-                key,
-                label: definition?.label ?? workspaceStatus,
-                count: group.items.length + folderPairs.length,
-                icon: { kind: 'workspace-status' as const, status: workspaceStatus },
-                hostWorktreeCounts: getLaneHostWorktreeCounts(
-                  group.items,
-                  folderPairs,
-                  repoMap,
-                  defaultHostId
-                ),
-                hostWorktreeIds: getLaneHostWorktreeIds(
-                  group.items,
-                  folderPairs,
-                  repoMap,
-                  defaultHostId
-                ),
-                worktreeIds: group.items.map((worktree) => worktree.id)
-              }
-            })()
-          : (() => {
-              const prGroup = key.replace(/^pr:/, '') as PRGroupKey
-              return {
-                type: 'header' as const,
-                key,
-                count: group.items.length + folderPairs.length,
-                icon: { kind: 'pr-status' as const, prGroup },
-                hostWorktreeCounts: getLaneHostWorktreeCounts(
-                  group.items,
-                  folderPairs,
-                  repoMap,
-                  defaultHostId
-                ),
-                hostWorktreeIds: getLaneHostWorktreeIds(
-                  group.items,
-                  folderPairs,
-                  repoMap,
-                  defaultHostId
-                ),
-                worktreeIds: group.items.map((worktree) => worktree.id)
-              }
-            })()
+        : groupBy === 'tag'
+          ? {
+              type: 'header' as const,
+              key,
+              // Why nothing for Untagged: each client names that section in its own language.
+              label: group.label || undefined,
+              count: group.items.length + folderPairs.length,
+              icon: group.label ? { kind: 'tag' as const } : { kind: 'untagged' as const },
+              hostWorktreeCounts: getLaneHostWorktreeCounts(
+                group.items,
+                folderPairs,
+                repoMap,
+                defaultHostId
+              ),
+              hostWorktreeIds: getLaneHostWorktreeIds(
+                group.items,
+                folderPairs,
+                repoMap,
+                defaultHostId
+              ),
+              worktreeIds: group.items.map((worktree) => worktree.id)
+            }
+          : groupBy === 'workspace-status'
+            ? (() => {
+                const workspaceStatus =
+                  getWorkspaceStatusFromGroupKey(key, workspaceStatuses) ??
+                  workspaceStatuses[0]?.id ??
+                  'in-progress'
+                const definition = workspaceStatuses.find((status) => status.id === workspaceStatus)
+                return {
+                  type: 'header' as const,
+                  key,
+                  label: definition?.label ?? workspaceStatus,
+                  count: group.items.length + folderPairs.length,
+                  icon: { kind: 'workspace-status' as const, status: workspaceStatus },
+                  hostWorktreeCounts: getLaneHostWorktreeCounts(
+                    group.items,
+                    folderPairs,
+                    repoMap,
+                    defaultHostId
+                  ),
+                  hostWorktreeIds: getLaneHostWorktreeIds(
+                    group.items,
+                    folderPairs,
+                    repoMap,
+                    defaultHostId
+                  ),
+                  worktreeIds: group.items.map((worktree) => worktree.id)
+                }
+              })()
+            : (() => {
+                const prGroup = key.replace(/^pr:/, '') as PRGroupKey
+                return {
+                  type: 'header' as const,
+                  key,
+                  count: group.items.length + folderPairs.length,
+                  icon: { kind: 'pr-status' as const, prGroup },
+                  hostWorktreeCounts: getLaneHostWorktreeCounts(
+                    group.items,
+                    folderPairs,
+                    repoMap,
+                    defaultHostId
+                  ),
+                  hostWorktreeIds: getLaneHostWorktreeIds(
+                    group.items,
+                    folderPairs,
+                    repoMap,
+                    defaultHostId
+                  ),
+                  worktreeIds: group.items.map((worktree) => worktree.id)
+                }
+              })()
 
     result.push(header)
     if (!isCollapsed) {
@@ -186,7 +208,9 @@ export function appendOrderedGroups(
         hostContextLabelByWorktreeIdentity: mixedWorktreeHostContextLabels
       })
       for (const pair of folderPairs) {
-        result.push(buildFolderWorkspaceRow(pair, projectGroupDepth))
+        result.push(
+          buildFolderWorkspaceRow(pair, projectGroupDepth, groupBy === 'tag' ? key : undefined)
+        )
       }
     }
   }

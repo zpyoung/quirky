@@ -12,6 +12,7 @@ import { SETUP_RUNNER_PATH_ENV_KEYS, getSetupRunnerEnvVars } from './setup-hook-
 import { buildPosixRunnerScript, buildWindowsRunnerScript } from './setup-runner-script-text'
 import type { HookRuntimeTarget } from './hook-runtime-target'
 import type { Repo } from '../shared/repo-types'
+import type { WorktreePortBlock } from '../shared/worktree/port-block-types'
 import type { WorktreeSetupLaunch } from '../shared/worktree/launch-types'
 import type { SetupAgentStartupPolicy } from '../shared/quirky-yaml-hook-types'
 import type { ProjectExecutionRuntimeResolution } from '../shared/project-execution-runtime'
@@ -32,7 +33,8 @@ export function createSetupRunnerScript(
   script: string,
   projectRuntime?: ProjectExecutionRuntimeResolution | HookRuntimeTarget,
   setupShell?: SetupRunnerShell,
-  projectStartupPolicy?: SetupAgentStartupPolicy
+  projectStartupPolicy?: SetupAgentStartupPolicy,
+  portBlock?: WorktreePortBlock | null
 ): WorktreeSetupLaunch {
   return createWorktreeRunnerScript({
     repo,
@@ -44,7 +46,8 @@ export function createSetupRunnerScript(
       repo.hookSettings?.setupAgentStartupPolicy,
       projectStartupPolicy
     ),
-    setupShell
+    setupShell,
+    portBlock
   })
 }
 
@@ -76,6 +79,7 @@ function createWorktreeRunnerScript(args: {
   runtimeTarget?: HookRuntimeTarget
   waitForAgentStartup?: boolean
   setupShell?: SetupRunnerShell
+  portBlock?: WorktreePortBlock | null
 }): WorktreeSetupLaunch {
   const {
     repo,
@@ -84,9 +88,10 @@ function createWorktreeRunnerScript(args: {
     runnerBaseName,
     runtimeTarget,
     waitForAgentStartup,
-    setupShell
+    setupShell,
+    portBlock
   } = args
-  const envVars = getSetupRunnerEnvVars(repo, worktreePath)
+  const envVars = getSetupRunnerEnvVars(repo, worktreePath, portBlock)
   // Why: WSL worktrees are Linux fs even though process.platform is 'win32'; use bash for WSL, .cmd for native Windows.
   const wslWorktree = isWslPath(worktreePath) || Boolean(runtimeTarget?.wslDistro)
   const nativeWindowsWorktree = process.platform === 'win32' && !wslWorktree

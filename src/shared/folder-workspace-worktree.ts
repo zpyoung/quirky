@@ -89,6 +89,11 @@ export function folderWorkspaceToWorktree(folderWorkspace: FolderWorkspace): Wor
     linkedTaskSourceContext: folderWorkspace.linkedTaskSourceContext ?? null,
     isArchived: folderWorkspace.isArchived,
     isUnread: folderWorkspace.isUnread,
+    ...(folderWorkspace.unreadSource !== undefined
+      ? { unreadSource: folderWorkspace.unreadSource }
+      : {}),
+    ...(folderWorkspace.tags !== undefined ? { tags: folderWorkspace.tags } : {}),
+    ...(folderWorkspace.portBlock !== undefined ? { portBlock: folderWorkspace.portBlock } : {}),
     isPinned: folderWorkspace.isPinned,
     sortOrder: folderWorkspace.sortOrder,
     manualOrder: folderWorkspace.manualOrder,

@@ -7,6 +7,11 @@ import type { CreateWorktreeArgsWithSystemProvenance } from '../ipc-context-sche
 import { getFolderWorkspaceInstanceId, mergeFolderWorkspace } from '../folder-workspace-model'
 import { resolveWorktreeCreateDisplayNameRequest } from '../../worktree-display-name'
 import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-worktree-meta'
+import { PORT_RANGE_EXHAUSTED_WARNING } from '../../../../shared/worktree/port-block-types'
+import {
+  ensureWorktreePortBlock,
+  isPortRangeExhausted
+} from '../../../ports/workspace-port-block-assignment'
 
 export function createFolderWorkspace(
   args: CreateWorktreeArgsWithSystemProvenance,
@@ -23,7 +28,8 @@ export function createFolderWorkspace(
     args.cliProvenance?.kind === 'created-by-cli',
     args.nameWasGenerated === true
   )
-  const meta = store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
+  const target = hostWorktreeTargetForRepo(worktreeId, repo)
+  const persistedMeta = store.setWorktreeMeta(target, {
     instanceId,
     ...(store.getProjectHostSetups
       ? getProjectHostSetupWorktreeMeta(store.getProjectHostSetups(), repo)
@@ -59,5 +65,12 @@ export function createFolderWorkspace(
       ? { linkedTaskSourceContext: args.linkedTaskSourceContext }
       : {})
   })
-  return { worktree: mergeFolderWorkspace(repo, worktreeId, meta) }
+  const portBlock = ensureWorktreePortBlock(store, target)
+  const meta = portBlock ? { ...persistedMeta, portBlock } : persistedMeta
+  return {
+    worktree: mergeFolderWorkspace(repo, worktreeId, meta),
+    ...(portBlock === null && isPortRangeExhausted(store)
+      ? { portBlockWarning: PORT_RANGE_EXHAUSTED_WARNING }
+      : {})
+  }
 }

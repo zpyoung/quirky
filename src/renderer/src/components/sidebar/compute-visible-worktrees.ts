@@ -39,6 +39,9 @@ export type VisibleWorktreeOptions = {
   injectLineageAncestors?: boolean
   preserveLineageParentOrder?: boolean
   forcedVisibleWorktreeIds?: readonly string[]
+  workspaceTagFilter?: readonly string[]
+  showArchivedWorkspaces?: boolean
+  onlyWorktreeKeys?: ReadonlySet<string> | null
   workspaceActivity?: WorkspaceActivityFilterContext
   workspaceReview?: WorkspaceReviewFilterContext
   /** The sorted keys are host identities (the stamp sort's), not bare ids, so a same-id pair keeps two ranks. */
@@ -50,8 +53,13 @@ export type VisibleWorktreeOptions = {
 export function computeVisibleWorktrees(
   worktreesByRepo: Record<string, Worktree[]>,
   sortedKeys: readonly string[],
-  opts: VisibleWorktreeOptions
+  options: VisibleWorktreeOptions
 ): Worktree[] {
+  // Needs you shows its whole set, so the global activity and review filters do not narrow it.
+  const opts: VisibleWorktreeOptions =
+    options.onlyWorktreeKeys != null
+      ? { ...options, workspaceActivity: undefined, workspaceReview: undefined }
+      : options
   const rankByKey = getSortedWorktreeRankIndex(sortedKeys)
   const keyOf = opts.sortedByHostIdentity
     ? getWorktreeHostIdentity

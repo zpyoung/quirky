@@ -769,7 +769,8 @@ describe('repo RPC methods', () => {
       creatorProvenance: { kind: 'host' }
     })
     expect(runtime.updateFolderWorkspace).toHaveBeenCalledWith('folder-workspace-1', {
-      comment: 'x'
+      comment: 'x',
+      onWarning: expect.any(Function)
     })
     expect(runtime.deleteFolderWorkspace).toHaveBeenCalledWith('folder-workspace-1')
     expect(runtime.getFolderWorkspacePathStatus).toHaveBeenCalledWith({

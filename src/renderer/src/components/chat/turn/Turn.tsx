@@ -37,6 +37,7 @@ import { ModeMarkerRow } from './ModeMarkerRow'
 import { PlanChip } from './PlanChip'
 import { Prose } from './Prose'
 import { ReasoningRow } from './ReasoningRow'
+import { SkillUseRow } from './SkillUseRow'
 import { SwitchRow } from './SwitchRow'
 import { TurnActionsMenu } from './TurnActionsMenu'
 import { TurnBlockFrame } from './TurnBlockFrame'
@@ -176,6 +177,8 @@ function BlockView({
       return <ForkRow item={block.item} />
     case 'switch':
       return <SwitchRow item={block.item} readFullItem={readFullItem} />
+    case 'skill-use':
+      return <SkillUseRow item={block.item} sessionId={sessionId} target={target} />
     case 'error':
       return <ErrorRow item={block.item} />
     case 'workstream-activity':
@@ -211,6 +214,7 @@ function blockKey(block: ChatBlock, index: number): string {
     case 'fork':
     case 'mode':
     case 'plan':
+    case 'skill-use':
     case 'status':
     case 'switch':
     case 'test-result':
@@ -265,6 +269,7 @@ function rowKindOf(block: ChatBlock): { kind: NativeChatTurnRowKind; durationMs?
     case 'file-change':
     case 'fork':
     case 'mode':
+    case 'skill-use':
     case 'status':
     case 'switch':
     case 'test-result':

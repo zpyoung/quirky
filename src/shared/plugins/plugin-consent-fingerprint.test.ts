@@ -171,3 +171,53 @@ describe('plugin install lockfile consent fingerprints', () => {
     expect(parsed.plugins['quirky-samples.demo']?.resolvedCommit).toBe('a'.repeat(64))
   })
 })
+
+describe('fingerprintPluginConsent services', () => {
+  const hubService = { id: 'hub', command: 'node', args: ['server.js'], env: ['HUB_*'] }
+  const withServices = (
+    service: typeof hubService
+  ): Parameters<typeof fingerprintPluginConsent>[0] => ({
+    main: undefined,
+    capabilities: [workspaceRead],
+    contributes: { services: [service] }
+  })
+
+  it('leaves the fingerprint of a manifest without services unchanged', () => {
+    const expected = `sha256-${createHash('sha256')
+      .update(canonicalizeCapabilitySet([workspaceRead]))
+      .digest('base64')}`
+
+    expect(fingerprintPluginConsent({ main: undefined, capabilities: [workspaceRead] })).toBe(
+      expected
+    )
+    expect(
+      fingerprintPluginConsent({
+        main: undefined,
+        capabilities: [workspaceRead],
+        contributes: { services: [] }
+      })
+    ).toBe(expected)
+  })
+
+  it('changes when a service is added or its id, command, args or env patterns change', () => {
+    const base = fingerprintPluginConsent(withServices(hubService))
+
+    expect(base).not.toBe(
+      fingerprintPluginConsent({ main: undefined, capabilities: [workspaceRead] })
+    )
+    for (const changed of [
+      { ...hubService, id: 'other' },
+      { ...hubService, command: 'bun' },
+      { ...hubService, args: ['other.js'] },
+      { ...hubService, env: ['HUB_*', 'API_KEY'] }
+    ]) {
+      expect(fingerprintPluginConsent(withServices(changed))).not.toBe(base)
+    }
+  })
+
+  it('ignores env pattern order', () => {
+    expect(fingerprintPluginConsent(withServices({ ...hubService, env: ['A_KEY', 'B_KEY'] }))).toBe(
+      fingerprintPluginConsent(withServices({ ...hubService, env: ['B_KEY', 'A_KEY'] }))
+    )
+  })
+})

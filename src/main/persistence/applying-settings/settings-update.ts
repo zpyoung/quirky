@@ -22,6 +22,7 @@ import { normalizeTerminalShortcutPolicy } from '../../../shared/keybindings'
 import { normalizeSourceControlGroupOrder } from '../../../shared/source-control-group-order'
 import { normalizeAppIconId } from '../../../shared/app-icon'
 import { normalizeUiLanguage } from '../../../shared/ui-language'
+import { normalizeWorktreeCardLayout } from '../../../shared/worktree/card-properties'
 import { normalizeWorktreeVisibilityDefaults } from '../../../shared/external-worktree-visibility'
 import { normalizePRBotAuthorOverrides } from '../../../shared/pr-bot-author-overrides'
 import { normalizeMachineName } from '../../../shared/machine-name'
@@ -83,6 +84,9 @@ export function updateSettings(
     sanitizedUpdates.agentNativeChatPermissionModes = normalizeAgentNativeChatPermissionModes(
       updates.agentNativeChatPermissionModes
     )
+  }
+  if ('worktreeCardLayout' in updates) {
+    sanitizedUpdates.worktreeCardLayout = normalizeWorktreeCardLayout(updates.worktreeCardLayout)
   }
   if ('nativeChatAppearance' in updates) {
     sanitizedUpdates.nativeChatAppearance = normalizeNativeChatAppearanceSettings(

@@ -1,7 +1,12 @@
+import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { FileText, Package, Terminal } from 'lucide-react-native'
 import type { NativeChatPickerItem } from '../../../src/shared/native-chat-picker-items'
-import { colors, spacing, typography } from '../theme/mobile-theme'
+import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import {
+  mobileSkillRowMarkers,
+  type MobileComposerMenuNotes
+} from './mobile-native-chat-composer-menu'
 
 /** One row of the composer menu: a `/` command or skill, or a worktree file for `@`. */
 export type ComposerMenuRow = NativeChatPickerItem | { kind: 'file'; id: string; path: string }
@@ -16,14 +21,18 @@ const HEADINGS = { command: 'Commands', skill: 'Skills', file: 'Files' } as cons
 /** The floating card above the composer, grouped and labelled as desktop's `/` menu is. */
 export function MobileNativeChatComposerMenu({
   rows,
+  notes,
   onPick
 }: {
   rows: readonly ComposerMenuRow[]
+  /** Explanations drawn around the skills; absent where the host sends none. */
+  notes?: MobileComposerMenuNotes
   onPick: (row: ComposerMenuRow) => void
 }): React.JSX.Element {
   return (
     <View style={styles.card}>
       <ScrollView keyboardShouldPersistTaps="always" style={styles.scroll}>
+        {notes?.pickToUse ? <Text style={styles.noteTop}>{notes.pickToUse}</Text> : null}
         {rows.map((row, index) => (
           <View key={row.id}>
             {rows[index - 1]?.kind !== row.kind ? (
@@ -32,9 +41,26 @@ export function MobileNativeChatComposerMenu({
             <MenuRow row={row} onPick={onPick} />
           </View>
         ))}
+        {notes?.pending ? <Text style={styles.noteBottom}>{notes.pending}</Text> : null}
       </ScrollView>
     </View>
   )
+}
+
+function rowAccessibilityLabel(row: ComposerMenuRow): string {
+  if (row.kind !== 'skill') {
+    return composerMenuInsertText(row)
+  }
+  const markers = mobileSkillRowMarkers(row)
+  return [
+    row.token,
+    row.location,
+    markers.sourceLabel,
+    markers.clashLabel,
+    markers.pickToUse ? 'pick to use' : null
+  ]
+    .filter(Boolean)
+    .join(', ')
 }
 
 function MenuRow({
@@ -44,18 +70,18 @@ function MenuRow({
   row: ComposerMenuRow
   onPick: (row: ComposerMenuRow) => void
 }): React.JSX.Element {
+  const [showClashPaths, setShowClashPaths] = useState(false)
   const Icon = row.kind === 'skill' ? Package : row.kind === 'command' ? Terminal : FileText
   const description = row.kind === 'file' ? null : row.description
+  const markers = row.kind === 'skill' ? mobileSkillRowMarkers(row) : null
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={
-        row.kind === 'skill' && row.location
-          ? `${row.token}, ${row.location}`
-          : composerMenuInsertText(row)
-      }
+      accessibilityLabel={rowAccessibilityLabel(row)}
+      accessibilityHint={markers?.clashLabel ? 'Long press to show both paths' : undefined}
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
       onPress={() => onPick(row)}
+      onLongPress={markers?.clashLabel ? () => setShowClashPaths((shown) => !shown) : undefined}
     >
       <Icon size={16} color={colors.textSecondary} strokeWidth={2} style={styles.icon} />
       <View style={styles.body}>
@@ -68,7 +94,32 @@ function MenuRow({
               {row.argumentHint}
             </Text>
           ) : null}
+          {markers?.sourceLabel ? (
+            <>
+              <View style={styles.grow} />
+              <Text style={styles.tag} numberOfLines={1}>
+                {markers.sourceLabel}
+              </Text>
+            </>
+          ) : null}
         </View>
+        {markers?.clashLabel || markers?.pickToUse ? (
+          <View style={styles.markerLine}>
+            {markers.clashLabel ? (
+              <Text style={[styles.tag, styles.clashTag]}>{markers.clashLabel}</Text>
+            ) : null}
+            {markers.pickToUse ? (
+              <Text style={[styles.tag, styles.pickToUseTag]}>pick to use</Text>
+            ) : null}
+          </View>
+        ) : null}
+        {showClashPaths
+          ? markers?.clashPaths.map((path) => (
+              <Text key={path} style={styles.clashPath} selectable>
+                {path}
+              </Text>
+            ))
+          : null}
         {description ? (
           <Text style={styles.description} numberOfLines={2}>
             {description}
@@ -144,6 +195,54 @@ const styles = StyleSheet.create({
   description: {
     color: colors.textMuted,
     fontSize: 12.5,
+    lineHeight: 17
+  },
+  grow: {
+    flexGrow: 1
+  },
+  tag: {
+    flexShrink: 0,
+    overflow: 'hidden',
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: radii.row,
+    backgroundColor: colors.bgRaised,
+    color: colors.textSecondary,
+    fontSize: 11
+  },
+  clashTag: {
+    color: colors.statusAmber
+  },
+  pickToUseTag: {
+    color: colors.accent
+  },
+  markerLine: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6
+  },
+  clashPath: {
+    color: colors.textMuted,
+    fontFamily: typography.monoFamily,
+    fontSize: typography.metaSize
+  },
+  noteTop: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.composerBorder,
+    color: colors.textMuted,
+    fontSize: typography.metaSize,
+    lineHeight: 17
+  },
+  noteBottom: {
+    marginTop: spacing.xs,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.composerBorder,
+    color: colors.textMuted,
+    fontSize: typography.metaSize,
     lineHeight: 17
   }
 })

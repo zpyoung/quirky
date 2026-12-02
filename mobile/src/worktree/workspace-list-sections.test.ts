@@ -873,4 +873,41 @@ describe('buildSections', () => {
     expect(sections[0]?.data[0]?.lineageChildCount).toBe(1)
     expect(sections[0]?.data[0]?.lineageCollapsed).toBe(true)
   })
+
+  describe('tags', () => {
+    const group = (rows: Worktree[], filters = NO_WORKSPACE_ROW_FILTERS) =>
+      buildSections(rows, 'name', { ...filters }, '', 'tag', new Set())
+
+    it("groups under each of a row's tags, Untagged last, and puts a row from a host without tags there", () => {
+      const sections = group([
+        worktree({ worktreeId: 'both', tags: ['Release', 'Bug'] }),
+        worktree({ worktreeId: 'release', tags: ['release'] }),
+        worktree({ worktreeId: 'none', tags: [] }),
+        worktree({ worktreeId: 'older' })
+      ])
+      expect(
+        sections.map((section) => [section.title, section.data.map((row) => row.worktreeId)])
+      ).toEqual([
+        ['Bug', ['both']],
+        ['Release', ['both', 'release']],
+        ['Untagged', ['none', 'older']]
+      ])
+    })
+
+    it('keys the same worktree separately in each tag section', () => {
+      const sections = group([worktree({ worktreeId: 'both', tags: ['a', 'b'] })])
+      const keys = sections.flatMap((section) => section.data.map((row) => row.sectionListKey))
+      expect(new Set(keys).size).toBe(2)
+    })
+
+    it('filters by tag and leaves out a row whose host reports no tags', () => {
+      const rows = [
+        worktree({ worktreeId: 'tagged', tags: ['Urgent'] }),
+        worktree({ worktreeId: 'untagged', tags: [] }),
+        worktree({ worktreeId: 'older' })
+      ]
+      const kept = filterWorktrees(rows, { ...NO_WORKSPACE_ROW_FILTERS, tags: ['urgent'] }, '')
+      expect(kept.map((row) => row.worktreeId)).toEqual(['tagged'])
+    })
+  })
 })

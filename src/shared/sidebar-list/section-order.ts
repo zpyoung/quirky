@@ -3,7 +3,7 @@ import type { WorkspaceStatusDefinition, Worktree } from '../worktree/types'
 import type { ProjectSectionModel } from '../project-section-grouping'
 import { ALL_GROUP_KEY } from './group-keys'
 import type { SidebarPRGroupReader, WorktreeGroupBy } from './row-types'
-import { getGroupKeyForWorktree } from './worktree-group-keys'
+import { getGroupKeyForWorktree, getGroupKeysForWorktree } from './worktree-group-keys'
 
 export function getRenderedNaturalAnchorRepoIds({
   groupBy,
@@ -34,6 +34,15 @@ export function getRenderedNaturalAnchorRepoIds({
   if (groupBy === 'repo') {
     for (const worktree of worktrees) {
       renderedRepoIds.add(worktree.repoId)
+    }
+    return renderedRepoIds
+  }
+  if (groupBy === 'tag') {
+    for (const worktree of worktrees) {
+      const keys = getGroupKeysForWorktree(groupBy, worktree, repoMap, prGroupOf, workspaceStatuses)
+      if (keys.some((key) => !collapsedGroups.has(key))) {
+        renderedRepoIds.add(worktree.repoId)
+      }
     }
     return renderedRepoIds
   }

@@ -83,6 +83,7 @@ export const CLI_COMMAND_NAMES = [
   'status',
   'storage',
   'tab',
+  'tag',
   'terminal',
   'terminal-daemon',
   'type',

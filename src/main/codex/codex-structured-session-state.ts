@@ -55,6 +55,10 @@ export type CodexStructuredLaunch = {
   commandEnv?: Record<string, string>
   /** This chat's scratch folder and visuals skill; absent when the chat has no visuals. */
   visuals?: NativeChatVisualsLaunch
+  /** The chat's shared-skill bundle root, handed to the app-server beside Quirky's own skills. */
+  sharedSkillRoot?: string
+  /** Called when the app-server refuses skill roots, so the chat's skills go as pointers. */
+  onSkillRootsRefused?: () => void
 }
 
 /** Turn and item boundaries, timed by when the host received them, never by when a buffered or

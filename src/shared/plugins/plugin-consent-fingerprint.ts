@@ -1,9 +1,14 @@
 import { createHash } from 'node:crypto'
 import { canonicalizeCapabilitySet } from './plugin-capabilities'
 import type { PluginManifest } from './plugin-manifest'
+import type { PluginServiceContribution } from './plugin-service-manifest'
 
 type PluginConsentSubject = Pick<PluginManifest, 'capabilities' | 'main'> & {
-  contributes?: Partial<Pick<PluginManifest['contributes'], 'keybindings' | 'vmRecipes' | 'agents'>>
+  contributes?: Partial<
+    Pick<PluginManifest['contributes'], 'keybindings' | 'vmRecipes' | 'agents'> & {
+      services: Pick<PluginServiceContribution, 'id' | 'command' | 'args' | 'env'>[]
+    }
+  >
 }
 
 export function hasInstructionalPluginContributions(manifest: PluginConsentSubject): boolean {
@@ -32,7 +37,20 @@ export function canonicalizePluginConsent(
   const instructionalIdentity = hasInstructionalPluginContributions(manifest)
     ? `\0instructional-content:${contentIdentity ?? 'unresolved'}`
     : ''
-  return `${capabilities}${workerIdentity}${instructionalIdentity}`
+  // Appended only when non-empty so manifests without services keep their existing fingerprint.
+  const services = manifest.contributes?.services ?? []
+  const serviceIdentity =
+    services.length > 0
+      ? `\0services:${JSON.stringify(
+          services.map((service) => [
+            service.id,
+            service.command,
+            service.args,
+            [...service.env].sort()
+          ])
+        )}`
+      : ''
+  return `${capabilities}${workerIdentity}${instructionalIdentity}${serviceIdentity}`
 }
 
 export function fingerprintPluginConsent(

@@ -37,6 +37,7 @@ export type ChatBlock =
   | { type: 'mode'; item: RenderItemOf<'mode'> }
   | { type: 'fork'; item: RenderItemOf<'fork'> }
   | { type: 'switch'; item: RenderItemOf<'switch'> }
+  | { type: 'skill-use'; item: RenderItemOf<'skill-use'> }
   | { type: 'status'; item: RenderItemOf<'status'> | RenderItemOf<'message'> }
   | { type: 'error'; item: RenderItemOf<'status'> }
   | { type: 'workstream-activity'; entry: ActivityEntry }
@@ -372,6 +373,8 @@ export function projectChatTurns(
         segmentAgent = item.body.toAgent
         switchCount += 1
       }
+    } else if (isKind(item, 'skill-use')) {
+      current(item).turn.blocks.push({ type: 'skill-use', item })
     } else if (isKind(item, 'status')) {
       current(item).turn.blocks.push(
         item.body.failure ? { type: 'error', item } : { type: 'status', item }

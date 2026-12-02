@@ -11,6 +11,7 @@ import {
   structuredAgentSessionSendBody,
   type StructuredAgentSessionAttachment
 } from '../../../src/shared/structured-agent-session-send-mutation'
+import type { AgentJournalSkillRef } from '../../../src/shared/agent-session-journal-types'
 import type { StructuredAgentSessionComposerOptions } from '../../../src/shared/structured-agent-session-composer'
 import type { StructuredAgentSessionState } from '../../../src/shared/structured-agent-session-reducer'
 import type { RpcClient } from '../transport/rpc-client'
@@ -65,6 +66,8 @@ export function useMobileStructuredSendWithOutcome(args: {
   onSendError: MobileNativeChatSendErrorReporter
   /** The chat's own model and effort each send carries; absent for an older host, which takes neither. */
   sendOptions?: () => Readonly<Record<string, string>> | undefined
+  /** The skills the message's leading pick names; empty unless the host takes them. */
+  skillRefs?: (text: string) => readonly AgentJournalSkillRef[]
 }): (
   text: string,
   images?: string[],
@@ -83,6 +86,7 @@ export function useMobileStructuredSendWithOutcome(args: {
     onSendError,
     queueCapable,
     sendOptions,
+    skillRefs,
     sessionId,
     stateRef,
     stopping
@@ -145,7 +149,8 @@ export function useMobileStructuredSendWithOutcome(args: {
         }
       }
       const wireText = nativeChatTextWithFileReferences(text, files)
-      const body = structuredAgentSessionSendBody(wireText, imageAttachments)
+      const skills = skillRefs?.(wireText) ?? []
+      const body = structuredAgentSessionSendBody(wireText, imageAttachments, skills)
       if (body.blocks.length === 0) {
         return 'rejected'
       }
@@ -168,6 +173,7 @@ export function useMobileStructuredSendWithOutcome(args: {
           ? { delivery: 'queue-if-active' as const }
           : {}),
         ...(options ? { options } : {}),
+        ...(skills.length > 0 ? { skills } : {}),
         deadline,
         clientMessageId: send.clientMessageId,
         onAccepted: (cursor) =>
@@ -191,6 +197,7 @@ export function useMobileStructuredSendWithOutcome(args: {
       onSendError,
       queueCapable,
       sendOptions,
+      skillRefs,
       sessionId,
       stateRef,
       stopping

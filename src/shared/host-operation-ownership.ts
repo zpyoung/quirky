@@ -78,7 +78,8 @@ export const HOST_OPERATION_OWNERSHIP = {
   updater: 'host',
   workspacePorts: 'host',
   workstream: 'host',
-  worktree: 'host'
+  worktree: 'host',
+  worktreeTag: 'host'
 } as const satisfies Record<string, HostOperationOwnership>
 
 /** Method overrides for scope-picked forge reads and streams without a subscription name. */

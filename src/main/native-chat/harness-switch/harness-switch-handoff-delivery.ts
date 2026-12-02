@@ -227,18 +227,21 @@ type HandoffSendContext = {
     readCommands?: (sessionId: string) => AgentSessionSlashCommand[] | undefined
     atRestCommands?: { read(record: AgentSessionRecord): AgentSessionSlashCommand[] | undefined }
   }
+  /** The `/` list as clients see it, unified skills included; absent, the adapter's own is read. */
+  sharedSkills?: { commands(sessionId: string): AgentSessionSlashCommand[] | undefined }
   harnessHandoff?: HarnessHandoffDelivery
 }
 
 /**
  * The handoff to put in front of `delivered`, the body a send hands the adapter after any stopped
  * history it carries; null when the chat owes none or this send is not one that takes it.
- * `journaled` is the body the journal keeps, which is what the person typed.
+ * `sent` is the body in the form the engine receives, before that history: what the engine
+ * reads, not the journal's copy of what the person typed, decides whether the send is a command.
  */
 export async function attachHarnessHandoff(
   ctx: HandoffSendContext,
   submissionKey: string,
-  journaled: AgentJournalMessageItem,
+  sent: AgentJournalMessageItem,
   delivered: AgentJournalMessageItem
 ): Promise<AttachedHarnessHandoff | null> {
   const record = ctx.record()
@@ -247,9 +250,10 @@ export async function attachHarnessHandoff(
   if (!record || !pending || !harnessHandoff) {
     return null
   }
-  const commands =
-    ctx.adapter.readCommands?.(ctx.sessionId) ?? ctx.adapter.atRestCommands?.read(record)
-  if (!isConversationalHandoffSend(journaled, commands)) {
+  const commands = ctx.sharedSkills
+    ? ctx.sharedSkills.commands(ctx.sessionId)
+    : (ctx.adapter.readCommands?.(ctx.sessionId) ?? ctx.adapter.atRestCommands?.read(record))
+  if (!isConversationalHandoffSend(sent, commands)) {
     return null
   }
   const target = {

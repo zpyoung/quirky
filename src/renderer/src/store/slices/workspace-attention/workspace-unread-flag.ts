@@ -5,6 +5,8 @@ import {
   findKnownWorktreeById
 } from '../worktrees/listing/detected-worktree-meta'
 import type { ExecutionHostId } from '../../../../../shared/execution-host'
+import type { WorktreeMeta } from '../../../../../shared/worktree/meta-types'
+import { raiseUnreadSource, type UnreadSource } from '../../../../../shared/worktree/unread-source'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspace-types'
 import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspace-execution-host'
 import type { AppState } from '../../types'
@@ -24,18 +26,39 @@ import { tryRuntimeTargetForWorktreeOwner } from '../worktrees/listing/worktree-
 export function markWorkspaceUnreadFlag(
   set: WorkspaceAttentionSet,
   get: WorkspaceAttentionGet,
-  worktreeId: string
+  worktreeId: string,
+  source: UnreadSource
 ): void {
   if (!QUIRKY_SIDEBAR_INPUTS_IS_MAIN) {
-    raiseWorkspaceUnreadFlag(set, get, worktreeId)
+    raiseWorkspaceUnreadFlag(set, get, worktreeId, source)
     return
   }
   // Switch point: the owning host raises the flag from the same news, unless it is older.
   void ownerRaisesUnreadFlag(get(), worktreeId).then((ownerRaises) => {
     if (!ownerRaises) {
-      raiseWorkspaceUnreadFlag(set, get, worktreeId)
+      raiseWorkspaceUnreadFlag(set, get, worktreeId, source)
     }
   })
+}
+
+type UnreadRaise = { flipsFlag: boolean; unreadSource: UnreadSource }
+
+/**
+ * What a raise changes on a row. An unread row with no recorded source keeps it unknown, so a
+ * later bell cannot reclassify a flag an older client set.
+ */
+function planUnreadRaise(
+  row: { isUnread: boolean; unreadSource?: UnreadSource | null },
+  source: UnreadSource
+): UnreadRaise | null {
+  if (!row.isUnread) {
+    return { flipsFlag: true, unreadSource: source }
+  }
+  if (!row.unreadSource) {
+    return null
+  }
+  const unreadSource = raiseUnreadSource(row.unreadSource, source)
+  return unreadSource === row.unreadSource ? null : { flipsFlag: false, unreadSource }
 }
 
 /**
@@ -91,7 +114,8 @@ function folderRowToMark(
 function raiseWorkspaceUnreadFlag(
   set: WorkspaceAttentionSet,
   get: WorkspaceAttentionGet,
-  worktreeId: string
+  worktreeId: string,
+  source: UnreadSource
 ): void {
   const stamp = { lastActivityAt: Date.now() }
   const workspaceScope = parseWorkspaceKey(worktreeId)
@@ -99,45 +123,48 @@ function raiseWorkspaceUnreadFlag(
     const folderWorkspaceId = workspaceScope.folderWorkspaceId
     const state = get()
     const marked = folderRowToMark(state, worktreeId, folderWorkspaceId)
-    if (!marked || marked.isUnread) {
+    const raise = marked ? planUnreadRaise(marked, source) : null
+    if (!marked || !raise) {
       return
     }
+    const updates: Partial<FolderWorkspace> = raise.flipsFlag
+      ? { isUnread: true, unreadSource: raise.unreadSource, ...stamp }
+      : { unreadSource: raise.unreadSource }
     set((s) => ({
       folderWorkspaces: s.folderWorkspaces.map((workspace) =>
-        workspace === marked ? { ...workspace, isUnread: true, ...stamp } : workspace
+        workspace === marked ? { ...workspace, ...updates } : workspace
       ),
-      sortEpoch: s.sortEpoch + 1
+      ...(raise.flipsFlag ? { sortEpoch: s.sortEpoch + 1 } : {})
     }))
     // Why the row's own host: the row flipped here is the owner updateFolderWorkspace writes.
-    void get().updateFolderWorkspace(
-      folderWorkspaceId,
-      { isUnread: true, ...stamp },
-      { executionHostId: getFolderWorkspaceHostId(marked, state.projectGroups) }
-    )
+    void get().updateFolderWorkspace(folderWorkspaceId, updates, {
+      executionHostId: getFolderWorkspaceHostId(marked, state.projectGroups)
+    })
     return
   }
-  let shouldPersist = false
+  const persisted: { updates: Partial<WorktreeMeta> | null } = { updates: null }
   set((s) => {
     const worktree = findKnownWorktreeById(s, worktreeId)
-    if (!worktree || worktree.isUnread) {
+    const raise = worktree ? planUnreadRaise(worktree, source) : null
+    if (!raise) {
       return s
     }
-    shouldPersist = true
-    const nextWorktrees = applyWorktreeUpdates(s.worktreesByRepo, worktreeId, {
-      isUnread: true,
-      ...stamp
-    })
+    const updates = raise.flipsFlag
+      ? { isUnread: true, unreadSource: raise.unreadSource, ...stamp }
+      : { unreadSource: raise.unreadSource }
+    persisted.updates = updates
+    const nextWorktrees = applyWorktreeUpdates(s.worktreesByRepo, worktreeId, updates)
     const nextDetectedWorktrees = applyDetectedWorktreeUpdates(
       s.detectedWorktreesByRepo,
       worktreeId,
-      {
-        isUnread: true,
-        ...stamp
-      }
+      updates
     )
     return {
       ...(nextWorktrees !== s.worktreesByRepo
-        ? { worktreesByRepo: nextWorktrees, sortEpoch: s.sortEpoch + 1 }
+        ? {
+            worktreesByRepo: nextWorktrees,
+            ...(raise.flipsFlag ? { sortEpoch: s.sortEpoch + 1 } : {})
+          }
         : {}),
       ...(nextDetectedWorktrees !== s.detectedWorktreesByRepo
         ? { detectedWorktreesByRepo: nextDetectedWorktrees }
@@ -145,14 +172,14 @@ function raiseWorkspaceUnreadFlag(
     }
   })
 
-  if (!shouldPersist) {
+  if (!persisted.updates) {
     return
   }
 
   persistPassiveWorktreeMetaForOwner(
     get,
     worktreeId,
-    { isUnread: true, ...stamp },
+    persisted.updates,
     'persist unread worktree state'
   )
 }
@@ -182,7 +209,9 @@ export function clearWorkspaceUnreadFlag(
     // Why: flip locally first so repeated reads dedupe on the guard above before the IPC round-trip lands.
     set((s) => ({
       folderWorkspaces: s.folderWorkspaces.map((workspace) =>
-        cleared.includes(workspace) ? { ...workspace, isUnread: false } : workspace
+        cleared.includes(workspace)
+          ? { ...workspace, isUnread: false, unreadSource: null }
+          : workspace
       )
     }))
     for (const workspace of cleared) {
@@ -203,13 +232,15 @@ export function clearWorkspaceUnreadFlag(
     }
     shouldPersist = true
     const nextWorktrees = applyWorktreeUpdates(s.worktreesByRepo, worktreeId, {
-      isUnread: false
+      isUnread: false,
+      unreadSource: null
     })
     const nextDetectedWorktrees = applyDetectedWorktreeUpdates(
       s.detectedWorktreesByRepo,
       worktreeId,
       {
-        isUnread: false
+        isUnread: false,
+        unreadSource: null
       }
     )
     return {

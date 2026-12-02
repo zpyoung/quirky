@@ -250,7 +250,12 @@ export class SortStampsProducer {
     const raised =
       isUnreadNews(event) &&
       !this.sources.isViewing(workspace.worktreeId, paneKey) &&
-      writeUnreadFlag(this.sources.store(), workspace, true)
+      writeUnreadFlag(
+        this.sources.store(),
+        workspace,
+        true,
+        event.kind === 'bell' ? 'bell' : 'agent'
+      )
     // After the raise: whether Done outranks Working depends on the flag this event leaves.
     const isUnread = readWorkspaceRecord(this.sources.store(), workspace)?.isUnread === true
     const current = readSortStamps(this.sources.store(), workspace)

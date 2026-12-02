@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import React, { type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DashboardAgentRow as DashboardAgentRowData } from '@/components/dashboard/useDashboardData'
+import { getExecutionHostLabel } from '../../../../shared/execution-host'
 import type { HostedReviewInfo } from '../../../../shared/hosted-review'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import type { Repo } from '../../../../shared/repo-types'
@@ -382,7 +383,17 @@ describe('WorktreeCard compact hover details', () => {
     expect(markup).toContain('feature/local-branch')
   }, 30_000)
 
-  it('keeps branch identity visible on detailed cards by default', async () => {
+  it('names the host in the hover when the card suppresses its host badge', async () => {
+    const { default: WorktreeCard } = await import('./WorktreeCard')
+
+    const markup = renderToStaticMarkup(
+      <WorktreeCard worktree={makeWorktree()} repo={makeRepo()} isActive={false} />
+    )
+
+    expect(markup).toContain(`Host ${getExecutionHostLabel('local')}`)
+  })
+
+  it('opens one hover with the branch identity on detailed cards by default', async () => {
     settings = { compactWorktreeCards: false }
     worktreeCardProperties = ['status', 'issue', 'linear-issue', 'comment', 'ports']
     const { default: WorktreeCard } = await import('./WorktreeCard')
@@ -395,7 +406,7 @@ describe('WorktreeCard compact hover details', () => {
       />
     )
 
-    expect(markup).not.toContain('data-hover-open-delay="100"')
+    expect(markup.match(/data-hover-open-delay="100"/g)).toHaveLength(1)
     expect(markup).toContain('feature/local-branch')
     expect(markup).toContain('Human title')
   })
@@ -509,7 +520,7 @@ describe('WorktreeCard compact hover details', () => {
     expect(markup.match(/feature\/local-branch/g)).toHaveLength(3)
   })
 
-  it('keeps detailed metadata hover scoped to metadata icons by default', async () => {
+  it('opens one hover over the whole detailed card instead of one per metadata icon', async () => {
     settings = { compactWorktreeCards: false }
     worktreeCardProperties = ['status', 'issue', 'linear-issue', 'comment', 'ports']
     const { default: WorktreeCard } = await import('./WorktreeCard')
@@ -528,10 +539,8 @@ describe('WorktreeCard compact hover details', () => {
     )
 
     expect(markup).toContain('data-worktree-card-meta-row=""')
-    const surfaceTag = markup.match(/<div[^>]*data-worktree-card-surface="true"[^>]*>/)?.[0]
-    expect(surfaceTag).toBeDefined()
-    expect(surfaceTag).not.toContain('data-hover-card-trigger=""')
-    expect(markup.match(/data-hover-open-delay="250"/g)).toHaveLength(1)
+    expect(markup.match(/data-hover-open-delay="100"/g)).toHaveLength(1)
+    expect(markup).not.toContain('data-hover-open-delay="250"')
     expect(markup).toContain('Reviewer handoff note')
   })
 

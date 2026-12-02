@@ -9,6 +9,7 @@ import { splitWorktreeId } from '../../../../shared/worktree/id'
 import { buildCliWorkspaceProvenance } from '../../../../shared/cli-workspace-provenance'
 import { displayNameUpdatePinsLabel } from '../../../../shared/worktree/display-name-provenance'
 import { getWorkspaceStatusWarning } from '../../../../shared/workspace-status-warning'
+import type { WorktreeArchiveWarningCode } from '../../../../shared/runtime-worktree-contracts'
 import { createWorktreeWithStartupAgent } from '../../../agent-launch/startup-agent-worktree-create'
 import { defineMethod } from '../core'
 import { buildManagedWorktreeCreateArgs, worktreeCreateRepoSelector } from './worktree-create-args'
@@ -156,6 +157,7 @@ export const WORKTREE_METHODS = [
     permission: 'workspace',
     params: WorktreeSet,
     handler: async (params, { runtime, clientKind }) => {
+      const archiveWarnings: WorktreeArchiveWarningCode[] = []
       const worktree = await runtime.updateManagedWorktreeMeta(params.worktree, {
         displayName: params.displayName,
         ...(params.displayName !== undefined
@@ -181,6 +183,9 @@ export const WORKTREE_METHODS = [
         comment: params.comment,
         isArchived: params.isArchived,
         isUnread: params.isUnread,
+        unreadSource: params.unreadSource,
+        addTags: params.addTags,
+        removeTags: params.removeTags,
         isPinned: params.isPinned,
         sortOrder: params.sortOrder,
         manualOrder: params.manualOrder,
@@ -206,13 +211,15 @@ export const WORKTREE_METHODS = [
                 parentWorktree: params.parentWorktree,
                 noParent: params.noParent === true
               }
-            : undefined
+            : undefined,
+        onWarning: (code) => archiveWarnings.push(code)
       })
-      const warning = getWorkspaceStatusWarning(
+      const statusWarning = getWorkspaceStatusWarning(
         params.workspaceStatus,
         () => runtime.getUIState().workspaceStatuses
       )
-      return { worktree, ...(warning ? { warnings: [warning] } : {}) }
+      const warnings = [...(statusWarning ? [statusWarning] : []), ...archiveWarnings]
+      return { worktree, ...(warnings.length > 0 ? { warnings } : {}) }
     }
   }),
   defineMethod({

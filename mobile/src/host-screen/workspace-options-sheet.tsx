@@ -22,6 +22,7 @@ import {
 import { resolveWorktreeHostId } from '../worktree/worktree-host-context-labels'
 import { hostScreenStyles as styles } from './host-screen-styles'
 import type { HostScreenController } from './use-host-screen-controller'
+import { WorkspaceViewsSection } from './workspace-views-section'
 import { DrillRow, OptionRowList } from './workspace-option-rows'
 import { OptionPager, useOptionPager, type OptionPagerControls } from './workspace-options-pager'
 import {
@@ -146,6 +147,8 @@ function WorkspaceOptionsContent({
           </Pressable>
         )}
       </View>
+
+      <WorkspaceViewsSection controller={controller} />
 
       {sections.map(({ section, options }) => {
         const sectionLabel = WORKSPACE_VIEW_SECTION_LABELS[section]

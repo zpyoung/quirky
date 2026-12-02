@@ -586,4 +586,25 @@ describe('quirky cli worktree awareness', () => {
       cliProvenanceRequest: {}
     })
   })
+
+  it('prints a warning line in text mode when the port range is full', async () => {
+    queueFixtures(
+      callMock,
+      okFixture('req_create', {
+        worktree: buildWorktree('/tmp/repo/child', 'child', 'abc', 'repo-1'),
+        lineage: null,
+        warnings: [],
+        portBlockWarning: 'port_range_exhausted'
+      })
+    )
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await main(
+      ['worktree', 'create', '--repo', 'id:repo-1', '--name', 'child', '--no-parent'],
+      '/tmp/repo/parent/src'
+    )
+
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('port range'))
+  })
 })

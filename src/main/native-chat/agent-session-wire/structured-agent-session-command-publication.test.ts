@@ -12,6 +12,8 @@ import {
   EMPTY_STRUCTURED_AGENT_SESSION,
   reduceStructuredAgentSession
 } from '../../../shared/structured-agent-session-reducer'
+import type { SharedSkill, SharedSkillLaunch } from '../../../shared/native-chat-shared-skills'
+import { mergeSharedSkillCatalog } from '../shared-skills/shared-skill-catalog'
 import { createTrackedJournalOpener } from '../agent-session-journal/journal-host-database-test-support'
 import { AgentSessionSubscribers } from './structured-agent-session-subscribers'
 import {
@@ -123,6 +125,59 @@ it('delivers catalog changes through existing frames without resending them on o
     })
     coalescer.flush()
     expect(state.commands).toBeNull()
+  } finally {
+    coalescer.dispose()
+    await journals.closeAll()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('does not resend the merged catalog on ordinary publishes, only when a launch or fresh view changes', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'quirky-merged-command-publication-'))
+  const journals = createTrackedJournalOpener()
+  const events: AgentSessionSubscribeEvent[] = []
+  const coalescer = createStructuredAgentSessionEventCoalescer((event) => events.push(event))
+  const skill: SharedSkill = {
+    key: 'key:review',
+    displayName: 'review',
+    frontmatterName: 'review',
+    description: '',
+    source: { kind: 'personal', label: 'Personal' },
+    directoryPath: '/skills/review',
+    skillFilePath: '/skills/review/SKILL.md',
+    copies: ['/skills/review/SKILL.md'],
+    contentHash: 'hash',
+    shared: true
+  }
+  const launch: SharedSkillLaunch = {
+    view: {
+      engine: 'claude',
+      channel: 'claude',
+      entries: [{ skill, state: 'delivered', engineName: 'review' }]
+    },
+    bundle: null,
+    snapshot: { builtAt: 1, entries: [] },
+    deliveryRefused: false
+  }
+  try {
+    const journal = await journals.open({ identity: identityFor(), stateDirectory: root })
+    const sessionId = identityFor().sessionId
+    const engineCommands: AgentSessionSlashCommand[] = [{ name: 'compact', kind: 'command' }]
+    let current: SharedSkillLaunch | undefined = launch
+    const subscribers = new AgentSessionSubscribers({
+      readCommands: () => mergeSharedSkillCatalog(engineCommands, current) ?? undefined
+    })
+    subscribers.open({ id: 'one', sessionId, journal, fence: 7, emit: coalescer.push })
+    for (let i = 0; i < 10; i++) {
+      subscribers.publish(sessionId, journal)
+    }
+    coalescer.flush()
+    expect(events.filter((event) => 'commands' in event)).toHaveLength(1)
+
+    current = { ...launch }
+    subscribers.republishCommands()
+    coalescer.flush()
+    expect(events.filter((event) => 'commands' in event)).toHaveLength(2)
   } finally {
     coalescer.dispose()
     await journals.closeAll()

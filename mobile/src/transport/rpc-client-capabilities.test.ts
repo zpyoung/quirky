@@ -95,7 +95,9 @@ describe('mobile rpc-client capabilities', () => {
       clientCapabilities: expect.arrayContaining([
         'agent-session.structured.v1',
         'agent-session.pending-send-result.v1',
-        'agent-session.structured.claude.v1'
+        'agent-session.structured.claude.v1',
+        'agent-session.shared-skill-catalog.v1',
+        'agent-session.skill-use-item.v1'
       ])
     })
     expect(socket.sent.some((payload) => payload.includes('session.tabs.subscribe'))).toBe(false)

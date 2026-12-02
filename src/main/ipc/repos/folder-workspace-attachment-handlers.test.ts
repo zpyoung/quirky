@@ -119,4 +119,32 @@ describe('folder workspace attachment desktop IPC', () => {
       linkedItems[2]
     ])
   })
+  it('sleeps on the archive transition and accepts a cleared unread source', async () => {
+    const store = createStore()
+    const group = store.createProjectGroup({
+      name: 'Docs',
+      parentPath: testState.dir,
+      createdFrom: 'folder-scan'
+    })
+    const workspace = store.createFolderWorkspace({ projectGroupId: group.id })
+    const sleepManagedWorktree = vi.fn(async () => ({ worktreeId: 'w' }))
+    registerFolderWorkspaceHandlers(new BrowserWindow(), store, {
+      deleteFolderWorkspace: vi.fn(async () => ({ deleted: true })),
+      sleepManagedWorktree
+    })
+    await invoke('folderWorkspaces:update', {
+      folderWorkspaceId: workspace.id,
+      updates: { isUnread: false, unreadSource: null }
+    })
+    await invoke('folderWorkspaces:update', {
+      folderWorkspaceId: workspace.id,
+      updates: { isArchived: true }
+    })
+    await vi.waitFor(() => expect(sleepManagedWorktree).toHaveBeenCalledTimes(1))
+    await invoke('folderWorkspaces:update', {
+      folderWorkspaceId: workspace.id,
+      updates: { isArchived: true }
+    })
+    expect(sleepManagedWorktree).toHaveBeenCalledTimes(1)
+  })
 })

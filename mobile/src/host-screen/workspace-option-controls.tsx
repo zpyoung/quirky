@@ -30,6 +30,8 @@ import {
 import type { HostScreenController } from './use-host-screen-controller'
 import { CheckRow, ChoiceRows, OptionRowList, SwitchRow } from './workspace-option-rows'
 import { choiceLabel, summarizeChecklist } from './workspace-option-values'
+import { WORKSPACE_TAGS_DESKTOP_NOTE } from '../worktree/workspace-options-copy'
+import { normalizeTagName } from '../../../src/shared/worktree-tags/worktree-tag-types'
 
 export type WorkspaceOptionHost = { id: ExecutionHostId; label: string }
 
@@ -53,6 +55,9 @@ export type WorkspaceOptionControl =
     }
 
 const CARD_PROPERTY_CHOICES = phoneCardPropertyChoices(WORKSPACE_CARD_PROPERTY_CHOICES)
+
+// Why no Tag grouping: the phone filters by tag but lists no tag sections.
+const PHONE_GROUP_BY_CHOICES = WORKSPACE_GROUP_BY_CHOICES.filter((choice) => choice.id !== 'tag')
 
 // Why folder rows: the desktop asks whether it has project groups, which the phone does not read;
 // the host lists folder workspaces only under a group, so their rows are that fact as it shows.
@@ -170,6 +175,71 @@ function ProjectsPage({ controller }: WorkspaceOptionProps) {
   )
 }
 
+/** The distinct tags on the rows the phone holds, by normalized name, with the first casing seen. */
+function tagsSeenOnRows(rows: readonly object[]): { key: string; name: string }[] {
+  const seen = new Map<string, string>()
+  for (const row of rows) {
+    if (!('tags' in row) || !Array.isArray(row.tags)) {
+      continue
+    }
+    for (const name of row.tags) {
+      if (typeof name === 'string' && normalizeTagName(name) && !seen.has(normalizeTagName(name))) {
+        seen.set(normalizeTagName(name), name.trim())
+      }
+    }
+  }
+  return [...seen]
+    .map(([key, name]) => ({ key, name }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+function tagsValue({ controller }: WorkspaceOptionProps): string {
+  const selected = controller.state.view.filters.tags ?? []
+  const names = tagsSeenOnRows(controller.state.worktrees)
+    .filter((tag) => selected.includes(tag.key))
+    .map((tag) => tag.name)
+  if (names.length === 0) {
+    return 'Any'
+  }
+  return names.length === 1 ? names[0] : `${names.length} tags`
+}
+
+function TagsPage({ controller }: WorkspaceOptionProps) {
+  const { settings, state } = controller
+  const selected = state.view.filters.tags ?? []
+  const tags = tagsSeenOnRows(state.worktrees)
+  const toggle = (key: string) =>
+    settings.setFilter(
+      'tags',
+      selected.includes(key)
+        ? selected.filter((candidate) => candidate !== key)
+        : [...selected, key]
+    )
+  return (
+    <View style={styles.filterGroup}>
+      <OptionRowList>
+        {[
+          <CheckRow
+            key="any"
+            label="Any tag"
+            checked={selected.length === 0}
+            onPress={() => settings.setFilter('tags', [])}
+          />,
+          ...tags.map((tag) => (
+            <CheckRow
+              key={tag.key}
+              label={tag.name}
+              checked={selected.includes(tag.key)}
+              onPress={() => toggle(tag.key)}
+            />
+          ))
+        ]}
+      </OptionRowList>
+      <Text style={styles.filterSectionLabel}>{WORKSPACE_TAGS_DESKTOP_NOTE}</Text>
+    </View>
+  )
+}
+
 function choicePage<Id extends string>(
   choices: readonly WorkspaceViewChoice<Id>[],
   selected: (controller: HostScreenController) => Id,
@@ -281,12 +351,13 @@ function filterSwitch(
 export const WORKSPACE_OPTION_CONTROLS: Record<WorkspaceViewOptionKey, WorkspaceOptionControl> = {
   hosts: { kind: 'page', value: hostsValue, Page: HostsPage },
   projects: { kind: 'page', value: projectsValue, Page: ProjectsPage },
+  tags: { kind: 'page', value: tagsValue, Page: TagsPage },
   groupBy: {
     kind: 'inline',
     framed: false,
     Row: ({ controller }) => (
       <MobileSegmentedControl
-        segments={WORKSPACE_GROUP_BY_CHOICES.map(({ id, label }) => ({ value: id, label }))}
+        segments={PHONE_GROUP_BY_CHOICES.map(({ id, label }) => ({ value: id, label }))}
         selected={controller.state.view.groupBy}
         onSelect={controller.settings.handleGroupChange}
         fill
