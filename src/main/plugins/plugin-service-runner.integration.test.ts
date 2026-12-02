@@ -211,12 +211,13 @@ describe.runIf(process.platform === 'darwin')('PluginServicePidLedger sweep', ()
     return pid
   }
 
-  it('kills a group whose command line matches the record and spares one that does not', async () => {
+  it('kills a group whose leader command line equals the record and spares near misses', async () => {
     const pluginsDataDir = tempDir()
     mkdirSync(join(pluginsDataDir, PLUGIN_KEY), { recursive: true })
     const ledger = new PluginServicePidLedger(pluginsDataDir, { log: () => undefined })
     const matching = spawnIdle()
-    const mismatched = spawnIdle()
+    const differentArgs = spawnIdle()
+    const suffixed = spawnIdle()
     const base = { supervisorPid: 1, resolvedCommand: process.execPath, startedAt: 0 }
     ledger.add(PLUGIN_KEY, {
       ...base,
@@ -226,15 +227,23 @@ describe.runIf(process.platform === 'darwin')('PluginServicePidLedger sweep', ()
     })
     ledger.add(PLUGIN_KEY, {
       ...base,
-      serviceId: 'mismatch',
-      servicePgid: mismatched,
+      serviceId: 'different-args',
+      servicePgid: differentArgs,
       args: ['-e', 'a different program']
+    })
+    // the recorded line is a strict prefix of the live command line
+    ledger.add(PLUGIN_KEY, {
+      ...base,
+      serviceId: 'suffixed',
+      servicePgid: suffixed,
+      args: ['-e']
     })
 
     await new PluginServicePidLedger(pluginsDataDir, { log: () => undefined }).sweep()
 
     await waitFor(() => !alive(matching))
-    expect(alive(mismatched)).toBe(true)
+    expect(alive(differentArgs)).toBe(true)
+    expect(alive(suffixed)).toBe(true)
     expect(ledger.read(PLUGIN_KEY)).toEqual([])
   }, 30_000)
 })

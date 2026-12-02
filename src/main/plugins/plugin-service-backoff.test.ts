@@ -44,4 +44,15 @@ describe('PluginServiceBackoff', () => {
     backoff.markHealthy(10)
     expect(backoff.recordFailure(10 + SERVICE_HEALTHY_RESET_MS - 1)).toBe(5_000)
   })
+
+  it('does not carry a healthy timestamp into a restarted process', () => {
+    const backoff = new PluginServiceBackoff()
+    backoff.recordFailure(0)
+    backoff.markHealthy(1_000)
+    backoff.clearHealthy()
+    backoff.markHealthy(SERVICE_HEALTHY_RESET_MS)
+    expect(backoff.resetIfHealthy(SERVICE_HEALTHY_RESET_MS + 1)).toBe(false)
+    expect(backoff.consecutiveFailures).toBe(1)
+    expect(backoff.resetIfHealthy(SERVICE_HEALTHY_RESET_MS * 2)).toBe(true)
+  })
 })

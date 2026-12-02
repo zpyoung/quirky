@@ -326,6 +326,7 @@ export class PluginServiceRunner {
       (stream, line) =>
         this.deps.log(stream === 'stderr' ? 'warn' : 'info', `[${service.id}] ${line}`)
     )
+    this.backoff.clearHealthy()
     attempt.process = proc
     proc.onExit((exit) => this.handleExit(attempt, exit))
     const pgid = await proc.groupReported
@@ -426,6 +427,8 @@ export class PluginServiceRunner {
       await attempt.process.stop()
     } catch (error) {
       this.deps.log('error', `service ${this.serviceId}: stop failed: ${String(error)}`)
+      this.lastError = `stop failed: ${error instanceof Error ? error.message : String(error)}`
+      return
     }
     this.deps.ledger.remove(this.deps.pluginKey, this.serviceId)
   }

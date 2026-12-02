@@ -17,13 +17,15 @@ export type PluginServicePidRecord = {
 }
 
 type PluginServicePidLedgerDeps = {
-  /** Command lines of the group's members; empty when the group is gone. */
-  listGroupCommands?: (pgid: number) => Promise<string[]>
+  /** Pid and command line of the group's members; empty when the group is gone. */
+  listGroupCommands?: (pgid: number) => Promise<GroupMember[]>
   killGroup?: (pgid: number) => void
   log?: (message: string) => void
 }
 
-async function listGroupCommandsViaPs(pgid: number): Promise<string[]> {
+type GroupMember = { pid: number; command: string }
+
+async function listGroupCommandsViaPs(pgid: number): Promise<GroupMember[]> {
   const result = await runProcess({
     program: '/bin/ps',
     args: ['-o', 'pid=,command=', '-g', String(pgid)],
@@ -33,11 +35,11 @@ async function listGroupCommandsViaPs(pgid: number): Promise<string[]> {
   if (!result || result.code !== 0) {
     return []
   }
-  const commands: string[] = []
+  const commands: GroupMember[] = []
   for (const line of result.stdout.split('\n')) {
-    const match = /^\s*\d+\s+(.+)$/.exec(line)
-    if (match?.[1]) {
-      commands.push(match[1])
+    const match = /^\s*(\d+)\s+(.+)$/.exec(line)
+    if (match?.[1] && match[2]) {
+      commands.push({ pid: Number(match[1]), command: match[2] })
     }
   }
   return commands
@@ -45,7 +47,7 @@ async function listGroupCommandsViaPs(pgid: number): Promise<string[]> {
 
 /** Records live service process groups so a force-quit Quirky can reap them on the next launch. */
 export class PluginServicePidLedger {
-  private readonly listGroupCommands: (pgid: number) => Promise<string[]>
+  private readonly listGroupCommands: (pgid: number) => Promise<GroupMember[]>
   private readonly killGroup: (pgid: number) => void
   private readonly log: (message: string) => void
 
@@ -95,7 +97,7 @@ export class PluginServicePidLedger {
   }
 
   /**
-   * Kills recorded groups that are still alive and whose members match the recorded command line
+   * Kills recorded groups that are still alive and whose leader's command line equals the recorded one
    * exactly, then drops every record. Must finish before any service starts.
    */
   async sweep(): Promise<void> {
@@ -117,9 +119,10 @@ export class PluginServicePidLedger {
   }
 
   private async sweepRecord(pluginKey: string, record: PluginServicePidRecord): Promise<void> {
-    const expected = [record.resolvedCommand, ...record.args].join(' ')
-    const commands = await this.listGroupCommands(record.servicePgid)
-    if (!commands.some((command) => command.startsWith(expected))) {
+    const expected = normalizeCommandLine([record.resolvedCommand, ...record.args].join(' '))
+    const members = await this.listGroupCommands(record.servicePgid)
+    const leader = members.find((member) => member.pid === record.servicePgid)
+    if (!leader || normalizeCommandLine(leader.command) !== expected) {
       return
     }
     try {
@@ -129,6 +132,10 @@ export class PluginServicePidLedger {
       // the group exited between the listing and the kill
     }
   }
+}
+
+function normalizeCommandLine(command: string): string {
+  return command.trim().split(/\s+/).join(' ')
 }
 
 function isRecord(value: unknown): value is PluginServicePidRecord {
