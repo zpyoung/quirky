@@ -1,1 +1,18 @@
-{}
+{
+  "components": {
+    "fork-workstreams": {
+      "sidebar": {
+        "title": "ワークストリーム",
+        "archive": "アーカイブ済みワークストリーム",
+        "new": "新しいワークストリーム",
+        "expand": "ワークストリームを展開",
+        "collapse": "ワークストリームを折りたたむ",
+        "orchestrator": "オーケストレーター",
+        "orchestratorRestarting": "再起動中",
+        "orchestratorStopped": "停止中",
+        "folderChip": "フォルダー",
+        "unknownRepoChip": "不明"
+      }
+    }
+  }
+}

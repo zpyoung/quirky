@@ -1,0 +1,308 @@
+// @vitest-environment happy-dom
+
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import type { Workstream } from '../../../../shared/fork-workstreams/workstream-types'
+import type { Repo } from '../../../../shared/repo-types'
+import type { Worktree } from '../../../../shared/worktree/types'
+import type { WorkstreamMemberSession } from '@/fork-workstreams/workstream-selectors'
+
+type TestState = {
+  workstreams: Workstream[]
+  rollups: Record<string, { needsYou: number; working: number; done: number }>
+  sessions: Record<string, WorkstreamMemberSession[]>
+  repos: Repo[]
+  worktreesByRepo: Record<string, Worktree[]>
+  folderWorkspaces: never[]
+  collapsedGroups: Set<string>
+  toggleCollapsedGroup: (key: string) => void
+  openModal: (modal: string, data?: Record<string, unknown>) => void
+  setActiveView: (view: string) => void
+  setRightSidebarTab: (tab: string) => void
+  setRightSidebarOpen: (open: boolean) => void
+}
+
+const mocks = vi.hoisted(() => ({
+  state: {},
+  listeners: new Set<() => void>(),
+  openModal: vi.fn(),
+  setActiveView: vi.fn(),
+  setRightSidebarTab: vi.fn(),
+  setRightSidebarOpen: vi.fn(),
+  activateWorktreeFromSidebar: vi.fn(),
+  activateStructuredAgentSessionById: vi.fn()
+}))
+
+vi.mock('@/store', async () => {
+  const { useSyncExternalStore } = await import('react')
+  return {
+    useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
+      useSyncExternalStore(
+        (listener) => {
+          mocks.listeners.add(listener)
+          return () => mocks.listeners.delete(listener)
+        },
+        () => selector(mocks.state)
+      )
+  }
+})
+
+vi.mock('@/fork-workstreams/workstream-selectors', () => ({
+  selectActiveWorkstreams: (state: TestState) => state.workstreams,
+  selectWorkstreamRollup: (state: TestState, id: string) => state.rollups[id],
+  selectWorkstreamMemberSessions: (state: TestState, id: string) => state.sessions[id]
+}))
+
+vi.mock('@/lib/sidebar-worktree-activation', () => ({
+  activateWorktreeFromSidebar: mocks.activateWorktreeFromSidebar
+}))
+
+vi.mock('@/lib/structured-agent-session-tab-activation', () => ({
+  activateStructuredAgentSessionById: mocks.activateStructuredAgentSessionById
+}))
+
+import WorkstreamsSidebarSection from './WorkstreamsSidebarSection'
+
+function repo(id: string, displayName: string): Repo {
+  return { id, path: `/tmp/${id}`, displayName, badgeColor: '#336699', addedAt: 1, kind: 'git' }
+}
+
+function worktree(repoId: string, name: string): Worktree {
+  return {
+    id: `${repoId}::/tmp/${repoId}/${name}`,
+    repoId,
+    path: `/tmp/${repoId}/${name}`,
+    head: 'abc',
+    branch: `refs/heads/${name}`,
+    isBare: false,
+    isMainWorktree: false,
+    displayName: name,
+    comment: '',
+    linkedIssue: null,
+    linkedPR: null,
+    linkedLinearIssue: null,
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 0
+  }
+}
+
+const apiTree = worktree('api', 'tax-calc')
+const webTree = worktree('web', 'tax-ui')
+const webTree2 = worktree('web', 'tax-e2e')
+
+function member(tree: Worktree): Workstream['members'][number] {
+  return {
+    hostId: 'local',
+    workspaceKey: `worktree:${tree.id}`,
+    ownership: 'owned',
+    repoIdentity: null,
+    branch: null,
+    addedAt: '2026-12-01T00:00:00Z',
+    addedBy: 'orchestrator'
+  }
+}
+
+function workstream(): Workstream {
+  return {
+    id: 'ws-1',
+    schemaVersion: 1,
+    name: 'ACME-412 checkout tax',
+    slug: 'acme-412',
+    ownerHostId: 'local',
+    createdAt: '2026-12-01T00:00:00Z',
+    updatedAt: '2026-12-01T00:00:00Z',
+    archivedAt: null,
+    tracker: null,
+    branchBase: 'main',
+    settings: { workerCap: 3, defaultWorkerAgent: null },
+    home: { hostId: 'local', workspaceKey: 'folder:home-1', folderPath: '/tmp/home' },
+    orchestrator: {
+      agent: 'claude',
+      model: null,
+      agentSessionId: 'orch-session',
+      providerSessionId: null,
+      state: 'running',
+      restarts: []
+    },
+    runId: 'run-1',
+    members: [member(webTree), member(apiTree), member(webTree2)],
+    todos: [],
+    activity: []
+  }
+}
+
+function session(tree: Worktree, phase: WorkstreamMemberSession['phase']): WorkstreamMemberSession {
+  return {
+    sessionId: `s-${tree.id}`,
+    paneKey: `pane-${tree.id}`,
+    workspaceKey: `worktree:${tree.id}`,
+    hostId: 'local',
+    label: 'session',
+    agent: 'codex',
+    phase
+  }
+}
+
+function setState(workstreams: Workstream[]): void {
+  const state: TestState = {
+    workstreams,
+    rollups: { 'ws-1': { needsYou: 1, working: 2, done: 1 } },
+    sessions: {
+      'ws-1': [session(webTree, 'needs-you'), session(apiTree, 'done')]
+    },
+    repos: [repo('api', 'api'), repo('web', 'web')],
+    worktreesByRepo: { api: [apiTree], web: [webTree, webTree2] },
+    folderWorkspaces: [],
+    collapsedGroups: new Set<string>(),
+    toggleCollapsedGroup: (key) => {
+      const next = new Set(state.collapsedGroups)
+      if (!next.delete(key)) {
+        next.add(key)
+      }
+      mocks.state = { ...mocks.state, collapsedGroups: next }
+      mocks.listeners.forEach((listener) => listener())
+    },
+    openModal: mocks.openModal,
+    setActiveView: mocks.setActiveView,
+    setRightSidebarTab: mocks.setRightSidebarTab,
+    setRightSidebarOpen: mocks.setRightSidebarOpen
+  }
+  mocks.state = state
+}
+
+const mountedRoots: Root[] = []
+
+async function renderSection(): Promise<HTMLDivElement> {
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  mountedRoots.push(root)
+  await act(async () => {
+    root.render(
+      <TooltipProvider>
+        <WorkstreamsSidebarSection />
+      </TooltipProvider>
+    )
+  })
+  return container
+}
+
+function byTestId(container: ParentNode, id: string): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`))
+}
+
+async function click(element: HTMLElement): Promise<void> {
+  await act(async () => {
+    element.click()
+  })
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mocks.listeners.clear()
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+})
+
+afterEach(() => {
+  for (const root of mountedRoots.splice(0)) {
+    act(() => root.unmount())
+  }
+  document.body.innerHTML = ''
+})
+
+describe('WorkstreamsSidebarSection', () => {
+  it('opens the new-workstream modal from the header plus button', async () => {
+    setState([])
+    const container = await renderSection()
+
+    await click(byTestId(container, 'new-ws-btn')[0])
+
+    expect(mocks.openModal).toHaveBeenCalledWith('new-workstream', {})
+  })
+
+  it('opens the archive view from the header archive button', async () => {
+    setState([])
+    const container = await renderSection()
+
+    await click(container.querySelector<HTMLElement>('button[aria-label="Archived workstreams"]')!)
+
+    expect(mocks.setActiveView).toHaveBeenCalledWith('workstreams-archive')
+  })
+
+  it('shows a muted New workstream row when there are no active workstreams', async () => {
+    setState([])
+    const container = await renderSection()
+
+    const emptyRow = byTestId(container, 'workstreams-empty-row')[0]
+    expect(emptyRow.textContent).toContain('New workstream')
+    expect(byTestId(container, 'ws-group')).toHaveLength(0)
+
+    await click(emptyRow)
+    expect(mocks.openModal).toHaveBeenCalledWith('new-workstream', {})
+  })
+
+  it('renders the roll-up counts on the workstream header', async () => {
+    setState([workstream()])
+    const container = await renderSection()
+
+    expect(byTestId(container, 'ws-rollup-needs-you')[0].textContent).toBe('?1')
+    expect(byTestId(container, 'ws-rollup-working')[0].textContent).toBe('2')
+    expect(byTestId(container, 'ws-rollup-done')[0].textContent).toBe('1')
+  })
+
+  it('groups member rows by repo and labels each with a repo chip', async () => {
+    setState([workstream()])
+    const container = await renderSection()
+
+    const rows = byTestId(container, 'ws-member-row')
+    const chips = byTestId(container, 'ws-member-repo-chip').map((chip) => chip.textContent)
+
+    expect(chips).toEqual(['api', 'web', 'web'])
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining('tax-calc'),
+      expect.stringContaining('tax-e2e'),
+      expect.stringContaining('tax-ui')
+    ])
+    expect(byTestId(container, 'ws-orchestrator-row')).toHaveLength(1)
+  })
+
+  it('hides the orchestrator and member rows when the group is collapsed', async () => {
+    setState([workstream()])
+    const container = await renderSection()
+
+    await click(byTestId(container, 'ws-toggle')[0])
+
+    expect(byTestId(container, 'ws-member-row')).toHaveLength(0)
+    expect(byTestId(container, 'ws-orchestrator-row')).toHaveLength(0)
+    expect(byTestId(container, 'ws-select')).toHaveLength(1)
+  })
+
+  it('selecting the header opens the orchestrator and switches to the workstream tab', async () => {
+    setState([workstream()])
+    const container = await renderSection()
+
+    await click(byTestId(container, 'ws-select')[0])
+
+    expect(mocks.activateWorktreeFromSidebar).toHaveBeenCalledWith('folder:home-1', 'local')
+    expect(mocks.activateStructuredAgentSessionById).toHaveBeenCalledWith({
+      worktreeId: 'folder:home-1',
+      sessionId: 'orch-session'
+    })
+    expect(mocks.setRightSidebarTab).toHaveBeenCalledWith('workstream')
+  })
+
+  it('clicking a member activates that workspace', async () => {
+    setState([workstream()])
+    const container = await renderSection()
+
+    await click(byTestId(container, 'ws-member-row')[0])
+
+    expect(mocks.activateWorktreeFromSidebar).toHaveBeenCalledWith(apiTree.id, 'local')
+    expect(mocks.setRightSidebarTab).not.toHaveBeenCalled()
+  })
+})
