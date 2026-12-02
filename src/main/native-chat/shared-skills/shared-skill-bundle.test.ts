@@ -8,6 +8,7 @@ import {
   realpath,
   rm,
   stat,
+  symlink,
   utimes,
   writeFile
 } from 'node:fs/promises'
@@ -381,6 +382,49 @@ describe('materializeSharedSkillBundle outcomes', () => {
     expect(await readdir(ws.root)).toEqual(['skills', 'state'])
   })
 
+  it('refuses a bundles folder that is a symlink and writes nothing through it', async () => {
+    const ws = await workspace()
+    const elsewhere = join(ws.root, 'elsewhere')
+    await mkdir(elsewhere, { recursive: true, mode: 0o755 })
+    await symlink(elsewhere, join(ws.stateDirectory, 'native-chat-skill-bundles'), 'dir')
+    const skill = await skillOn(ws, 'one', PERSONAL)
+
+    await expect(
+      materializeSharedSkillBundle({
+        stateDirectory: ws.stateDirectory,
+        sessionId: 'session-1',
+        view: view([entry(skill, 'delivered', 'one')])
+      })
+    ).resolves.toBeNull()
+
+    expect(await readdir(elsewhere)).toEqual([])
+    expect((await stat(elsewhere)).mode & 0o777).toBe(0o755)
+    expect(console.warn).toHaveBeenCalled()
+  })
+
+  it('refuses a session folder that is a symlink and leaves its target alone', async () => {
+    const ws = await workspace()
+    const parent = join(ws.stateDirectory, 'native-chat-skill-bundles')
+    const elsewhere = join(ws.root, 'elsewhere')
+    await mkdir(parent, { recursive: true })
+    await mkdir(elsewhere, { recursive: true })
+    await writeFile(join(elsewhere, 'keep.txt'), 'keep', 'utf8')
+    await symlink(elsewhere, join(parent, 'session-1'), 'dir')
+    const skill = await skillOn(ws, 'one', PERSONAL)
+
+    await expect(
+      materializeSharedSkillBundle({
+        stateDirectory: ws.stateDirectory,
+        sessionId: 'session-1',
+        view: view([entry(skill, 'delivered', 'one')])
+      })
+    ).resolves.toBeNull()
+
+    expect(await readdir(elsewhere)).toEqual(['keep.txt'])
+    expect((await lstat(join(parent, 'session-1'))).isSymbolicLink()).toBe(true)
+    expect(await readdir(parent)).toEqual(['session-1'])
+  })
+
   it('never rejects: it logs and returns null when the state folder cannot be used', async () => {
     const ws = await workspace()
     const blocker = join(ws.root, 'not-a-folder')
@@ -505,6 +549,19 @@ describe('sweepSharedSkillBundles', () => {
 
     await expect(stat(folder)).rejects.toMatchObject({ code: 'ENOENT' })
     expect(await readdir(skill.directoryPath)).toEqual(['SKILL.md'])
+  })
+
+  it('does not follow a symlinked bundles folder', async () => {
+    const ws = await workspace()
+    const elsewhere = join(ws.root, 'elsewhere')
+    const victim = join(elsewhere, 'session-gone')
+    await mkdir(victim, { recursive: true })
+    await utimes(victim, LONG_AGO, LONG_AGO)
+    await symlink(elsewhere, join(ws.stateDirectory, 'native-chat-skill-bundles'), 'dir')
+
+    await sweepSharedSkillBundles(ws.stateDirectory, new Set())
+
+    expect((await stat(victim)).isDirectory()).toBe(true)
   })
 
   it('does nothing and does not reject when there is no bundles folder', async () => {

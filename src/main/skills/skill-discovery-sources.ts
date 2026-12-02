@@ -100,6 +100,8 @@ export function buildSkillDiscoverySources(
     providerRootOverrides?: SkillProviderRootOverrides
     /** A Codex home other than `<homeDir>/.codex`: a chat's own account home. */
     codexHome?: string
+    /** A Pi agent home other than `<homeDir>/.pi/agent`: a chat's own account home. */
+    piHome?: string
   } = {}
 ): SkillScanRoot[] {
   const pathApi = args.pathApi ?? { basename, join }
@@ -156,7 +158,7 @@ export function buildSkillDiscoverySources(
     source(
       'home-pi',
       'Pi home',
-      pathApi.join(home, '.pi', 'agent', 'skills'),
+      pathApi.join(args.piHome ?? pathApi.join(home, '.pi', 'agent'), 'skills'),
       'home',
       ['agent-skills'],
       'pi'

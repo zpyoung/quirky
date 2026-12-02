@@ -4,6 +4,7 @@ import type {
   NativeChatSkillEngine,
   SharedSkill,
   SharedSkillChannel,
+  SharedSkillCopyOrigin,
   SharedSkillEngineHomes,
   SharedSkillEngineView,
   SharedSkillInventory,
@@ -63,7 +64,14 @@ export function sharedSkillEngineHomes(input: {
   }
 }
 
-type Contender = { skill: SharedSkill; native: boolean; nativePath: string | undefined }
+type NativeCopy = {
+  native: boolean
+  nativePath: string | undefined
+  /** The copy the engine loads, when the inventory recorded where each copy came from. */
+  origin: SharedSkillCopyOrigin | undefined
+}
+
+type Contender = { skill: SharedSkill } & NativeCopy
 
 function folderOf(skill: SharedSkill, nativePath?: string): string {
   return basename(dirname(nativePath ?? skill.skillFilePath))
@@ -73,33 +81,59 @@ function pluginOf(skill: SharedSkill): string {
   return skill.pluginName ?? skill.source.label
 }
 
+function originPluginOf(origin: SharedSkillCopyOrigin): string {
+  return origin.pluginName ?? origin.source.label
+}
+
 function isQuirky(skill: SharedSkill): boolean {
   return skill.source.kind === 'quirky'
 }
 
-/** Whether `engine` loads some copy itself, and which copy: one under its own roots, else the
- *  canonical copy when the inventory saw it arrive through a symlinked folder or enabled plugin. */
+function loadsOrigin(
+  origin: SharedSkillCopyOrigin,
+  engine: NativeChatSkillEngine,
+  roots: readonly string[]
+): boolean {
+  return (
+    roots.some(
+      (root) =>
+        origin.rootPath === root ||
+        isPathWithin(origin.loadPath, root) ||
+        isPathWithin(origin.path, root)
+    ) ||
+    (engine === 'claude' && origin.pluginHost === 'claude') ||
+    (engine === 'codex' && origin.pluginHost === 'codex')
+  )
+}
+
+/** Whether `engine` loads some copy itself, and which copy: the first recorded origin it reads,
+ *  else one under its own roots, else the canonical copy when the inventory saw it arrive through
+ *  a symlinked folder or enabled plugin. */
 function nativeCopyFor(
   skill: SharedSkill,
   engine: NativeChatSkillEngine,
   roots: readonly string[],
   codexPluginCache: string
-): { native: boolean; nativePath: string | undefined } {
+): NativeCopy {
+  const origin = skill.copyOrigins?.find((candidate) => loadsOrigin(candidate, engine, roots))
+  if (origin) {
+    return { native: true, nativePath: origin.path, origin }
+  }
   const underRoots = skill.copies.find((copy) => roots.some((root) => isPathWithin(copy, root)))
   if (underRoots) {
-    return { native: true, nativePath: underRoots }
+    return { native: true, nativePath: underRoots, origin: undefined }
   }
   if (skill.nativeTo?.includes(engine)) {
-    return { native: true, nativePath: skill.skillFilePath }
+    return { native: true, nativePath: skill.skillFilePath, origin: undefined }
   }
   if (skill.nativeTo === undefined && skill.source.kind === 'plugin') {
     const inCodexCache = skill.copies.some((copy) => isPathWithin(copy, codexPluginCache))
     const owner: NativeChatSkillEngine = inCodexCache ? 'codex' : 'claude'
     if (owner === engine) {
-      return { native: true, nativePath: skill.skillFilePath }
+      return { native: true, nativePath: skill.skillFilePath, origin: undefined }
     }
   }
-  return { native: false, nativePath: undefined }
+  return { native: false, nativePath: undefined, origin: undefined }
 }
 
 function linkNameBase(displayName: string): string {
@@ -123,11 +157,19 @@ function assignLinkNames(skills: readonly SharedSkill[]): Map<string, string> {
   return names
 }
 
-function claudeEngineName(
-  entry: { skill: SharedSkill; state: SharedSkillState; nativePath?: string },
-  linkName: string | undefined
-): string {
-  const { skill, state } = entry
+type EngineNameInput = {
+  skill: SharedSkill
+  state: SharedSkillState
+  nativePath?: string
+  origin?: SharedSkillCopyOrigin
+}
+
+function claudeEngineName(entry: EngineNameInput, linkName: string | undefined): string {
+  const { skill, state, origin } = entry
+  if (state === 'native' && origin) {
+    const folder = basename(dirname(origin.loadPath))
+    return origin.source.kind === 'plugin' ? `${originPluginOf(origin)}:${folder}` : folder
+  }
   if (state === 'native') {
     const folder = folderOf(skill, entry.nativePath)
     return skill.source.kind === 'plugin' ? `${pluginOf(skill)}:${folder}` : folder
@@ -143,7 +185,7 @@ function claudeEngineName(
 
 function engineNameFor(
   engine: NativeChatSkillEngine,
-  entry: { skill: SharedSkill; state: SharedSkillState; nativePath?: string },
+  entry: EngineNameInput,
   linkName: string | undefined
 ): string {
   switch (engine) {
@@ -166,9 +208,15 @@ function engineNameFor(
  *  put two `<plugin>:<skill>` namespaces on one name. */
 function claudePluginNames(contenders: readonly Contender[]): Set<string> {
   return new Set(
-    contenders
-      .filter(({ skill, native }) => native && skill.source.kind === 'plugin')
-      .map(({ skill }) => pluginOf(skill))
+    contenders.flatMap(({ skill, native, origin }) => {
+      if (!native) {
+        return []
+      }
+      if (origin) {
+        return origin.source.kind === 'plugin' ? [originPluginOf(origin)] : []
+      }
+      return skill.source.kind === 'plugin' ? [pluginOf(skill)] : []
+    })
   )
 }
 
@@ -220,6 +268,7 @@ export function sharedSkillEngineView(
     skill: SharedSkill
     state: SharedSkillState
     nativePath: string | undefined
+    origin: SharedSkillCopyOrigin | undefined
     clash: string[] | null
   }[] = []
   for (const group of groups.values()) {
@@ -227,7 +276,7 @@ export function sharedSkillEngineView(
     if (!decided) {
       continue
     }
-    const { skill, native, nativePath } = decided.winner
+    const { skill, native, nativePath, origin } = decided.winner
     const namespaceTaken =
       !native &&
       !isQuirky(skill) &&
@@ -238,7 +287,7 @@ export function sharedSkillEngineView(
       : delivers && !namespaceTaken
         ? 'delivered'
         : 'pickToUse'
-    staged.push({ skill, state, nativePath, clash: decided.clash })
+    staged.push({ skill, state, nativePath, origin, clash: decided.clash })
   }
   staged.sort(
     (left, right) =>
@@ -248,23 +297,25 @@ export function sharedSkillEngineView(
 
   const bundled = staged.filter(({ skill, state }) => state === 'delivered' && !isQuirky(skill))
   const linkNames = assignLinkNames(bundled.map(({ skill }) => skill))
-  const entries = staged.map(({ skill, state, nativePath, clash }): SharedSkillViewEntry => {
-    const linkName =
-      state === 'delivered' && !isQuirky(skill) ? linkNames.get(skill.key) : undefined
-    return {
-      skill,
-      state,
-      engineName: engineNameFor(engine, { skill, state, nativePath }, linkName),
-      ...(engine === 'codex'
-        ? {
-            enginePath:
-              state === 'native' ? (nativePath ?? skill.skillFilePath) : skill.skillFilePath
-          }
-        : {}),
-      ...(state === 'native' && nativePath ? { nativePath } : {}),
-      ...(linkName ? { linkName } : {}),
-      ...(clash ? { clash: { paths: clash } } : {})
+  const entries = staged.map(
+    ({ skill, state, nativePath, origin, clash }): SharedSkillViewEntry => {
+      const linkName =
+        state === 'delivered' && !isQuirky(skill) ? linkNames.get(skill.key) : undefined
+      return {
+        skill,
+        state,
+        engineName: engineNameFor(engine, { skill, state, nativePath, origin }, linkName),
+        ...(engine === 'codex'
+          ? {
+              enginePath:
+                state === 'native' ? (nativePath ?? skill.skillFilePath) : skill.skillFilePath
+            }
+          : {}),
+        ...(state === 'native' && nativePath ? { nativePath } : {}),
+        ...(linkName ? { linkName } : {}),
+        ...(clash ? { clash: { paths: clash } } : {})
+      }
     }
-  })
+  )
   return { engine, channel, entries }
 }

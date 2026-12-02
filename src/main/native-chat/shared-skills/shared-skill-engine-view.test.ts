@@ -1,9 +1,10 @@
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type {
   NativeChatSkillEngine,
   SharedSkill,
   SharedSkillChannel,
+  SharedSkillCopyOrigin,
   SharedSkillEngineHomes,
   SharedSkillInventory,
   SharedSkillSource
@@ -35,6 +36,7 @@ type SkillInput = {
   hash?: string
   copies?: string[]
   nativeTo?: NativeChatSkillEngine[]
+  copyOrigins?: SharedSkillCopyOrigin[]
 }
 
 function skill(input: SkillInput): SharedSkill {
@@ -52,7 +54,8 @@ function skill(input: SkillInput): SharedSkill {
     copies: input.copies ?? [file],
     contentHash: input.hash ?? `hash:${file}`,
     shared: input.shared ?? true,
-    ...(input.nativeTo ? { nativeTo: input.nativeTo } : {})
+    ...(input.nativeTo ? { nativeTo: input.nativeTo } : {}),
+    ...(input.copyOrigins ? { copyOrigins: input.copyOrigins } : {})
   }
 }
 
@@ -161,6 +164,92 @@ describe('native entries', () => {
     expect(entryNamed(claude, 'review:audit')?.state).toBe('delivered')
     expect(entryNamed(codex, 'review:audit')?.state).toBe('native')
     expect(entryNamed(codex, 'tools:lint')?.state).toBe('delivered')
+  })
+})
+
+describe('native identity of a merged skill', () => {
+  const agentsDir = join(HOME, '.agents', 'skills', 'pdf')
+  const pluginDir = join(HOMES.claude, 'plugins', 'cache', 'm', 'tools', '1', 'skills', 'pdf')
+  const agentsFile = join(agentsDir, 'SKILL.md')
+  const pluginFile = join(pluginDir, 'SKILL.md')
+
+  it('names a skill Claude loads through a plugin copy after that plugin and copy', () => {
+    const merged = skill({
+      dir: agentsDir,
+      copies: [agentsFile, pluginFile],
+      nativeTo: ['claude', 'codex'],
+      copyOrigins: [
+        { path: agentsFile, loadPath: agentsFile, source: PERSONAL, rootPath: dirname(agentsDir) },
+        {
+          path: pluginFile,
+          loadPath: pluginFile,
+          source: { kind: 'plugin', label: 'tools' },
+          pluginName: 'tools',
+          rootPath: dirname(pluginDir),
+          pluginHost: 'claude'
+        }
+      ]
+    })
+
+    const claude = entryNamed(view([merged], 'claude'), 'pdf')
+    const codex = entryNamed(view([merged], 'codex'), 'pdf')
+
+    expect(claude).toMatchObject({
+      state: 'native',
+      engineName: 'tools:pdf',
+      nativePath: pluginFile
+    })
+    expect(codex).toMatchObject({ state: 'native', engineName: 'pdf', nativePath: agentsFile })
+    expect(claude?.skill.displayName).toBe('pdf')
+    expect(claude?.skill.skillFilePath).toBe(agentsFile)
+  })
+
+  it('names a skill after the folder Claude sees when a symlink renamed it', () => {
+    const renamed = join(HOMES.claude, 'skills', 'pdf-tool')
+    const merged = skill({
+      dir: agentsDir,
+      nativeTo: ['claude', 'codex'],
+      copyOrigins: [
+        { path: agentsFile, loadPath: agentsFile, source: PERSONAL, rootPath: dirname(agentsDir) },
+        {
+          path: agentsFile,
+          loadPath: join(renamed, 'SKILL.md'),
+          source: PERSONAL,
+          rootPath: dirname(renamed)
+        }
+      ]
+    })
+
+    expect(entryNamed(view([merged], 'claude'), 'pdf')).toMatchObject({
+      state: 'native',
+      engineName: 'pdf-tool'
+    })
+    expect(entryNamed(view([merged], 'codex'), 'pdf')).toMatchObject({ engineName: 'pdf' })
+  })
+
+  it('counts only the plugin the native copy belongs to when reserving Claude namespaces', () => {
+    const merged = skill({
+      dir: agentsDir,
+      copyOrigins: [
+        { path: agentsFile, loadPath: agentsFile, source: PERSONAL, rootPath: dirname(agentsDir) },
+        {
+          path: pluginFile,
+          loadPath: pluginFile,
+          source: { kind: 'plugin', label: 'tools' },
+          pluginName: 'tools',
+          rootPath: dirname(pluginDir),
+          pluginHost: 'claude'
+        }
+      ]
+    })
+    const delivered = skill({
+      dir: '/elsewhere/tools-cache/lint',
+      displayName: 'tools:lint',
+      source: { kind: 'plugin', label: 'tools' },
+      pluginName: 'tools'
+    })
+
+    expect(entryNamed(view([merged, delivered], 'claude'), 'tools:lint')?.state).toBe('pickToUse')
   })
 })
 

@@ -35,6 +35,18 @@ describe('Codex home override', () => {
     )
   })
 
+  it('points the Pi home root at the given home', () => {
+    const roots = buildSkillDiscoverySources({
+      homeDir: HOME,
+      piHome: '/accounts/work/pi',
+      includeCwd: false
+    })
+    expect(pathOf(roots, 'home-pi')).toBe(join('/accounts/work/pi', 'skills'))
+    expect(
+      pathOf(buildSkillDiscoverySources({ homeDir: HOME, includeCwd: false }), 'home-pi')
+    ).toBe(join(HOME, '.pi', 'agent', 'skills'))
+  })
+
   it('leaves every other root where it was', () => {
     const paths = (codexHome?: string) =>
       buildSkillDiscoverySources({
