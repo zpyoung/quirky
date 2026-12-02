@@ -321,6 +321,33 @@ describe('workstream RPC calls', () => {
     expect(seen).toEqual([{ workstreamId: created.id, caller: session }])
   })
 
+  it('refuses an escalation answer from the orchestrator, and passes the user through', async () => {
+    const created = await createWorkstream({ runtime })
+    const answered: unknown[] = []
+    setWorkstreamEscalationHandler({
+      escalate: () => Promise.resolve({ escalationId: 'esc_1' }),
+      answer: (params) => {
+        answered.push(params)
+        return Promise.resolve()
+      }
+    })
+    const params = { escalationId: 'esc_1', optionId: 'yes' }
+
+    await expect(
+      call('workstream.escalationAnswer', params, {
+        runtime,
+        orchestrationCaller: orchestratorCaller(created.orchestrator.agentSessionId ?? '')
+      })
+    ).rejects.toMatchObject({
+      code: 'unauthorized',
+      reason: 'orchestrator_cannot_answer_escalation'
+    })
+    expect(answered).toEqual([])
+
+    await call('workstream.escalationAnswer', params, { runtime })
+    expect(answered).toHaveLength(1)
+  })
+
   it('previews a close commit line by line before anything is removed', async () => {
     const created = await createWorkstream({ runtime })
     await service.registerOwnedMember(created.id, {

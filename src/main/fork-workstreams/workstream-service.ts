@@ -203,8 +203,17 @@ export class WorkstreamService {
   }
 
   /** Detaches and records a member whose worktree was removed outside a close. */
-  noteWorktreeRemoved(worktreeId: string): Promise<void> {
-    return this.members.noteWorktreeRemoved(worktreeId)
+  noteWorktreeRemoved(
+    worktreeId: string,
+    hostId?: string,
+    options?: { changesUnknown?: boolean }
+  ): Promise<void> {
+    return this.members.noteWorktreeRemoved(worktreeId, hostId, options)
+  }
+
+  /** Reads a member worktree's changes just before it is removed, for `noteWorktreeRemoved`. */
+  captureRemovalEvidence(target: { worktreeId: string; hostId: string }): Promise<void> {
+    return this.members.captureRemovalEvidence(target)
   }
 
   allocateBranch(
