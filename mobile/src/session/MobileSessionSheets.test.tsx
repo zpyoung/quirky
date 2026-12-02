@@ -37,6 +37,7 @@ vi.mock('./MobileSessionHeaderMoreActionsSheet', () => ({
   MobileSessionHeaderMoreActionsSheet: () => null
 }))
 vi.mock('./QuickCommandsSheet', () => ({ QuickCommandsSheet: () => null }))
+vi.mock('./MobileNewChatComposer', () => ({ MobileNewChatComposer: () => null }))
 vi.mock('./MobileBrowserTabActionSheet', () => ({ MobileBrowserTabActionSheet: () => null }))
 vi.mock('./mobile-terminal-action-sheet-actions', () => ({
   getMobileTerminalActionSheetActions: () => []

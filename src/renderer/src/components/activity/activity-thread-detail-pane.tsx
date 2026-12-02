@@ -1,6 +1,7 @@
 import React from 'react'
 import { MessageSquareText, TerminalSquare } from 'lucide-react'
-import { AgentTypeIcon } from '@/lib/agent-type-icon'
+import { RowAgentIdentityIcon } from '@/components/sidebar/worktree-agent-row-identity-icon'
+import { activityThreadAgentIdentity } from './activity-thread-agent-identity'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import { EventRepoBadge, ThreadAgentStateIndicator } from './activity-thread-controls'
@@ -44,7 +45,10 @@ export function ActivityThreadDetailPane({
                 <span className="inline-flex shrink-0 items-start gap-1">
                   <ThreadAgentStateIndicator thread={selectedThread} />
                   <span className="inline-flex shrink-0 pt-[3px]">
-                    <AgentTypeIcon agentType={selectedThread.agentType} size={16} />
+                    <RowAgentIdentityIcon
+                      identity={activityThreadAgentIdentity(selectedThread)}
+                      size={16}
+                    />
                   </span>
                 </span>
                 <h2 className="line-clamp-3 break-words text-sm font-semibold leading-snug">

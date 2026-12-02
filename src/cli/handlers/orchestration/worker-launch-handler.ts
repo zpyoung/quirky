@@ -4,6 +4,8 @@ import { getOptionalStringFlag } from '../../flags'
 import { RuntimeClientError } from '../../runtime-client'
 import type { RuntimeStatus } from '../../../shared/runtime-types'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../shared/protocol-version'
+import { AGENT_LAUNCH_CHAT_PROVIDER_RUNTIME_CAPABILITY } from '../../../shared/agent-session-runtime-capabilities'
+import { isChatProviderAgent } from '../../../shared/chat-provider'
 import { callOrchestrationMutation } from './mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from './numeric-flags'
 import { isDevCliInvocation } from './runtime-compatibility'
@@ -25,6 +27,20 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
         throw new RuntimeClientError(
           'incompatible_runtime',
           'The connected Quirky runtime does not support worker model or effort overrides. Update or restart Quirky and try again.'
+        )
+      }
+    }
+    const agent = getOptionalStringFlag(flags, 'agent')
+    const engine = getOptionalStringFlag(flags, 'engine')
+    if (engine && !isChatProviderAgent(agent)) {
+      throw new RuntimeClientError('invalid_argument', '--engine requires --agent chat')
+    }
+    if (isChatProviderAgent(agent)) {
+      const status = await client.call<RuntimeStatus>('status.get')
+      if (!status.result.capabilities?.includes(AGENT_LAUNCH_CHAT_PROVIDER_RUNTIME_CAPABILITY)) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'The connected Quirky runtime cannot start a chat worker. Update or restart Quirky and try again.'
         )
       }
     }
@@ -59,7 +75,8 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       displayName: getOptionalStringFlag(flags, 'display-name'),
       comment: getOptionalStringFlag(flags, 'comment'),
       setup: getOptionalStringFlag(flags, 'setup'),
-      agent: getOptionalStringFlag(flags, 'agent'),
+      agent,
+      ...(engine ? { engine } : {}),
       model,
       effort,
       terminal: getOptionalStringFlag(flags, 'terminal'),

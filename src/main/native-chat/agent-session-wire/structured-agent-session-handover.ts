@@ -31,6 +31,11 @@ import {
   beginStructuredAgentSessionHandover,
   whileStructuredAgentSessionHandingOver
 } from './structured-agent-session-handing-over'
+import {
+  attachHarnessHandoff,
+  type AttachedHarnessHandoff,
+  type HarnessHandoffDelivery
+} from '../harness-switch/harness-switch-handoff-delivery'
 
 export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverContext & {
   acquireAborts?: Pick<StructuredAgentSessionAcquireAborts, 'begin'>
@@ -38,6 +43,8 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   workChanged?: () => void
   /** A message the agent took: a chat keeps, where it has none saved, the options it ran. */
   recordRanOptions?: ReturnType<StructuredAgentSessionRanRecorder>
+  /** Delivers the handoff a harness switch owes the chat's next send; absent, none is delivered. */
+  harnessHandoff?: HarnessHandoffDelivery
 }
 
 /** A handover whose pending row and abort handle are committed: the provider call runs outside the
@@ -115,27 +122,36 @@ export async function beginSubmissionHandover(
       release?.()
     },
     dispatch: async () => {
-      let outcome: AgentSessionDispatchOutcome | null
+      let outcome: AgentSessionDispatchOutcome | null = null
+      let handoff: AttachedHarnessHandoff | null = null
       try {
-        outcome = attempt?.signal.aborted
-          ? cancelledDispatch()
-          : // A child gone since the row: its end settles the row, and nothing reaches the wire.
-            stillCurrent()
-            ? await dispatchSafely(
-                ctx,
-                clientMessageId,
-                carried ? withStoppedHistory(body, carried.messages) : body,
-                requestedAt,
-                submission.options,
-                attempt?.signal
-              )
-            : null
+        if (attempt?.signal.aborted) {
+          outcome = cancelledDispatch()
+        } else if (stillCurrent()) {
+          // A child gone since the row: its end settles the row, and nothing reaches the wire.
+          const delivered = carried ? withStoppedHistory(body, carried.messages) : body
+          handoff = await attachHarnessHandoff(
+            ctx,
+            agentJournalSubmissionKey(clientMessageId),
+            body,
+            delivered
+          ).catch(() => null)
+          outcome = await dispatchSafely(
+            ctx,
+            clientMessageId,
+            handoff?.body ?? delivered,
+            requestedAt,
+            submission.options,
+            attempt?.signal
+          )
+        }
       } finally {
         attempt?.end()
       }
       return async () => {
         await resolveHandover(ctx, clientMessageId, outcome)
         if (outcome?.state === 'accepted' || outcome?.state === 'admitted') {
+          await handoff?.markSent()
           await ctx.recordRanOptions?.({
             message: submission.options,
             executed: outcome.ranOptions

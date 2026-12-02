@@ -38,3 +38,12 @@ export function selectedChoice(
     ? descriptor.kind.choices.find((choice) => choice.value === descriptor.kind.currentValue)
     : undefined
 }
+
+/** The names of the model and effort in force, those the session reports. */
+export function modelAndEffortLabels(snapshot: readonly SessionOptionDescriptor[]): string[] {
+  return ['model', 'effort'].flatMap((id) => {
+    const descriptor = snapshot.find((candidate) => candidate.id === id)
+    const choice = descriptor ? selectedChoice(descriptor) : undefined
+    return choice ? [choice.label] : []
+  })
+}

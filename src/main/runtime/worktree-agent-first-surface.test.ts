@@ -39,7 +39,6 @@ function chatCreateRuntime(args: {
   setupScriptLaunchMode: 'new-tab' | 'split-horizontal'
   withDefaults: boolean
   wait: boolean
-  nativeChat?: true
 }) {
   const path = '/tmp/workspaces/chat-create'
   const baseRepo = store.getRepo('repo-1')
@@ -64,8 +63,7 @@ function chatCreateRuntime(args: {
     getRepos: () => [repo],
     getSettings: () => ({
       ...runtimeStore.getSettings(),
-      setupScriptLaunchMode: args.setupScriptLaunchMode,
-      ...(args.nativeChat ? { experimentalNativeChat: true } : {})
+      setupScriptLaunchMode: args.setupScriptLaunchMode
     })
   })
   const spawn = vi.fn<NonNullable<RuntimePtyController['spawn']>>(async () => {
@@ -157,8 +155,7 @@ describe('host-created workspaces awaiting their agent chat', () => {
     const { runtime, spawn } = chatCreateRuntime({
       setupScriptLaunchMode: 'new-tab',
       withDefaults: false,
-      wait: false,
-      nativeChat: true
+      wait: false
     })
     const { AGENT_LAUNCH_METHODS } = await import('./rpc/methods/agent-launch')
     const method = AGENT_LAUNCH_METHODS.find((entry) => entry.name === 'agent.launch')
@@ -167,6 +164,7 @@ describe('host-created workspaces awaiting their agent chat', () => {
     }
     const params = method.params.parse({
       agent: 'claude',
+      surface: 'chat',
       target: {
         kind: 'create-worktree',
         create: { repo: 'id:repo-1', name: 'chat-create', setupDecision: 'run' }

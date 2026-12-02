@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { buildAgentLaunchRouteInput, type AgentLaunchRouteStore } from './agent-launch-route-input'
 import { getConnectionIdFromState } from './connection-owner-resolution'
-import { planAgentSessionLaunch } from './agent-session-launch-plan'
 
 // Deliberately un-mocked: the defect this pins lives in the owner resolution itself, so a suite
 // that stages `getConnectionIdFromState` cannot catch it. Grok is the agent the answer routes on —
 // only agents whose hook discloses no transcript path read the local-readability input at all.
-const NATIVE_CHAT_SETTINGS = { experimentalNativeChat: true }
 const WORKTREE_ID = 'repo-1::/repo/wt-1'
 const WORKSPACE = { kind: 'git-worktree', worktreeId: WORKTREE_ID, repoId: 'repo-1' } as const
 
@@ -16,7 +14,6 @@ function storeWithAmbiguousWorktreeRows(
   repoConnectionId: string | null
 ): AgentLaunchRouteStore & { repos: unknown[] } {
   return {
-    settings: NATIVE_CHAT_SETTINGS,
     repos: [{ id: 'repo-1', path: '/repo', connectionId: repoConnectionId }],
     worktreesByRepo: {
       'repo-1': [{ id: WORKTREE_ID, repoId: 'repo-1', hostId: null }],
@@ -34,37 +31,30 @@ describe('launch route transcript readability', () => {
     ).toBeUndefined()
   })
 
-  it('falls back to the local repo rather than downgrading native chat to a terminal', () => {
-    const store = storeWithAmbiguousWorktreeRows(null)
-
+  it('falls back to the local repo when the worktree rows disagree', () => {
     expect(
-      buildAgentLaunchRouteInput(store, { agent: 'grok', workspace: WORKSPACE })
-        .nativeChatTranscriptIsLocalReadable
+      buildAgentLaunchRouteInput(storeWithAmbiguousWorktreeRows(null), {
+        agent: 'grok',
+        workspace: WORKSPACE
+      }).nativeChatTranscriptIsLocalReadable
     ).toBe(true)
-    expect(
-      planAgentSessionLaunch(store, { requestId: 'request-1', agent: 'grok', workspace: WORKSPACE })
-        .route
-    ).toBe('terminal-tui')
   })
 
-  it('keeps a remote repo off native chat through the same fallback', () => {
-    const store = storeWithAmbiguousWorktreeRows('build-box')
-
+  it('keeps a remote repo unreadable through the same fallback', () => {
     expect(
-      planAgentSessionLaunch(store, { requestId: 'request-2', agent: 'grok', workspace: WORKSPACE })
-        .route
-    ).toBe('terminal-tui')
+      buildAgentLaunchRouteInput(storeWithAmbiguousWorktreeRows('build-box'), {
+        agent: 'grok',
+        workspace: WORKSPACE
+      }).nativeChatTranscriptIsLocalReadable
+    ).toBe(false)
   })
 
   it('has no repo to fall back to when the workspace names none', () => {
-    const store = storeWithAmbiguousWorktreeRows(null)
-
     expect(
-      planAgentSessionLaunch(store, {
-        requestId: 'request-3',
+      buildAgentLaunchRouteInput(storeWithAmbiguousWorktreeRows(null), {
         agent: 'grok',
         workspace: { kind: 'git-worktree', worktreeId: WORKTREE_ID }
-      }).route
-    ).toBe('terminal-tui')
+      }).nativeChatTranscriptIsLocalReadable
+    ).toBe(false)
   })
 })

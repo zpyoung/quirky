@@ -11,11 +11,7 @@ import type {
   AgentLaunchTarget
 } from '../../shared/agent-launch-intent'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
-import type {
-  readAgentLaunchModeSettings,
-  AgentLaunchModeReceipt,
-  AgentLaunchModeVocabulary
-} from './agent-launch-mode'
+import type { AgentLaunchModeReceipt, AgentLaunchModeVocabulary } from './agent-launch-mode'
 import type {
   AgentLaunchSurfaceFactory,
   AgentLaunchWorkspaceFactory
@@ -30,8 +26,7 @@ import type {
 export type AgentLaunchPublishedSurface = AgentLaunchResult
 
 type AgentLaunchExecutionBase = {
-  runtime: Pick<QuirkyRuntimeService, 'getStructuredAgentSessionCreateSupport'> &
-    Parameters<typeof readAgentLaunchModeSettings>[0]
+  runtime: Pick<QuirkyRuntimeService, 'getStructuredAgentSessionCreateSupport'>
   vocabulary?: AgentLaunchModeVocabulary
   /** False when the calling client cannot show the agent's chat; absent for the host's own callers. */
   callerRendersStructured?: boolean
@@ -46,8 +41,8 @@ export type AgentLaunchSurfaceExecution = AgentLaunchExecutionBase & {
   intent: AgentLaunchIntent
   surfaces: AgentLaunchSurfaceFactory
   workspaces?: AgentLaunchWorkspaceFactory
-  /** Host-internal, never on the wire: settles a terminal agent whatever the chat default says, for
-   *  a caller whose contract is a terminal handle. */
+  /** Host-internal, never on the wire: settles a terminal agent even for a chat request, for a
+   *  caller whose contract is a terminal handle. */
   terminalOnly?: boolean
   /** The launch's own delivery: argv only when the typed line carries it, else a paste. */
   promptPolicy?: undefined

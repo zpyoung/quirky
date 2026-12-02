@@ -49,13 +49,16 @@ export function normalizeRightSidebarRoute(
     tab === 'source-control' ||
     tab === 'checks' ||
     tab === 'ports' ||
+    tab === 'issues' ||
     tab === 'ledger' ||
     tab === 'workstream'
   ) {
+    // Why: Issues replaced the Ledger tab; a persisted 'ledger' selection should land on it.
+    const route = tab === 'ledger' ? 'issues' : tab
     return {
-      rightSidebarTab: tab,
+      rightSidebarTab: route,
       rightSidebarExplorerView:
-        tab === 'explorer' ? normalizeRightSidebarExplorerView(explorerView) : 'files'
+        route === 'explorer' ? normalizeRightSidebarExplorerView(explorerView) : 'files'
     }
   }
   return { rightSidebarTab: 'explorer', rightSidebarExplorerView: 'files' }

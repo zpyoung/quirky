@@ -72,7 +72,7 @@ describe('NativeChatResumeStatusSegment', () => {
     consumeNativeChatResumeOnRestartDialogRequest()
     useAppStore.setState({
       ...useAppStore.getInitialState(),
-      settings: { ...getDefaultSettings(''), experimentalNativeChat: true }
+      settings: getDefaultSettings('')
     })
   })
 
@@ -183,67 +183,19 @@ describe('NativeChatResumeStatusSegment', () => {
     ])
   })
 
-  it('hides when no chat exists and the setting is off, or the host offers nothing', async () => {
-    rpc.mockResolvedValue({ sessions: candidates })
-    useAppStore.setState({
-      settings: { ...getDefaultSettings(''), experimentalNativeChat: false }
-    })
-    await mount()
-    expect(screen.queryByRole('button')).toBeNull()
-    // A machine with no structured chat and the setting off asks the host nothing.
-    expect(rpc).not.toHaveBeenCalled()
-
-    cleanup()
+  it('hides when the host offers nothing', async () => {
     rpc.mockResolvedValue({ sessions: [] })
-    useAppStore.setState({
-      settings: { ...getDefaultSettings(''), experimentalNativeChat: true }
-    })
     await mount()
     expect(screen.queryByRole('button')).toBeNull()
   })
 
-  // The setting picks what new agents open as; chats that already exist keep their offer.
-  it('offers to continue the chats this machine holds while the setting is off', async () => {
+  it('offers to continue the chats this machine holds', async () => {
     rpc.mockResolvedValue({ sessions: candidates })
-    useAppStore.setState({
-      settings: { ...getDefaultSettings(''), experimentalNativeChat: false }
-    })
     stageLocalHost(true)
     await mount()
 
     expect(rpc).toHaveBeenCalledWith(expect.anything(), 'agentSession.restartResumable')
     expect(screen.getByRole('button')).toBeTruthy()
-  })
-
-  // The offer is this machine's runtime's; a paired server's chats are no reason to build it.
-  it("does not ask this machine for an offer over a paired server's chats", async () => {
-    rpc.mockResolvedValue({ sessions: candidates })
-    useAppStore.setState({
-      settings: { ...getDefaultSettings(''), experimentalNativeChat: false },
-      unifiedTabsByWorktree: {
-        'wt-1': [
-          {
-            id: 'agent-session:claude_1',
-            entityId: 'claude_1',
-            groupId: 'group-1',
-            worktreeId: 'wt-1',
-            executionHostId: 'runtime:server-1',
-            contentType: 'agent-session',
-            agentSessionAgent: 'claude',
-            label: 'Claude Chat',
-            customLabel: null,
-            color: null,
-            sortOrder: 0,
-            createdAt: 1
-          }
-        ]
-      }
-    })
-    stageLocalHost(false)
-    await mount()
-
-    expect(rpc).not.toHaveBeenCalled()
-    expect(screen.queryByRole('button')).toBeNull()
   })
 
   it('renders a compact count in icon-only mode', async () => {

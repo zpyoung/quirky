@@ -45,7 +45,6 @@ export type ProspectiveWorkspace = {
 }
 
 export type AgentLaunchRouteStore = {
-  settings?: AgentLaunchRoutingInput['settings']
   /** Each paired host's last status, which carries its capabilities. */
   runtimeStatusByEnvironmentId?: AppState['runtimeStatusByEnvironmentId']
   /** Where each workspace's root is, so a cwd naming it is not read as a custom directory. First
@@ -58,6 +57,7 @@ export type AgentLaunchRouteStore = {
 
 export type AgentLaunchRouteArgs = {
   agent: TuiAgent
+  requestedSurface?: 'chat' | 'terminal'
   workspace: ProspectiveWorkspace
   prompt?: string
   promptDelivery?: NativeChatLaunchPromptDelivery
@@ -136,7 +136,7 @@ export function buildAgentLaunchRouteInput(
   store: AgentLaunchRouteStore,
   args: AgentLaunchRouteArgs
 ): AgentLaunchRoutingInput {
-  const { agent, workspace, tuiCustomization } = args
+  const { agent, workspace, tuiCustomization, requestedSurface } = args
   // The host a chat here would be created on; a workspace the catalog cannot pin to one host has
   // no host to answer for it yet.
   const owner = workspace.worktreeId
@@ -145,7 +145,7 @@ export function buildAgentLaunchRouteInput(
   const executionHostId = owner ?? resolveExecutionHostId(store, workspace)
   return {
     agent,
-    settings: store.settings,
+    ...(requestedSurface ? { requestedSurface } : {}),
     executionHostId,
     hostCapabilities: owner === null ? null : resolveHostCapabilities(store, executionHostId),
     ...(parseExecutionHostId(executionHostId)?.kind === 'runtime'

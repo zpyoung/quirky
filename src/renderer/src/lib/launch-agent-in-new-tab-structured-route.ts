@@ -19,7 +19,7 @@ type StructuredFromNewTab = {
 /**
  * The new-tab launcher's structured route. The owning host, this machine or a paired server,
  * admits the chat before any of it exists here, so its surface is the host's, and its "no" runs
- * the caller's own launch as a terminal unless the caller names what opens instead.
+ * the caller's own launch as a terminal.
  */
 export function launchStructuredAgentFromNewTab(args: {
   plan: AgentSessionLaunchPlan
@@ -27,7 +27,6 @@ export function launchStructuredAgentFromNewTab(args: {
   groupId?: string
   focusIntent?: NativeChatComposerFocusIntent
   beforeSurfaceOpen?: LaunchAgentInNewTabArgs['beforeSurfaceOpen']
-  onHostDeclined?: () => StructuredLaunchTerminal
   openTerminal: (
     terminalPlan: AgentSessionLaunchPlan,
     activate?: false
@@ -48,9 +47,6 @@ export function launchStructuredAgentFromNewTab(args: {
     target: { worktreeId: args.worktreeId },
     ...(args.groupId ? { targetGroupId: args.groupId } : {}),
     onHostDeclined: (_target, activate) => {
-      if (args.onHostDeclined) {
-        return args.onHostDeclined()
-      }
       const terminal = args.openTerminal(
         adoptAgentSessionLaunchVerdict({
           route: 'terminal-tui',

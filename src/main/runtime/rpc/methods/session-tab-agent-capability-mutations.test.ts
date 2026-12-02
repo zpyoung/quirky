@@ -95,10 +95,7 @@ describe('session tab structured capability mutations', () => {
     const expectedToAllowPromptedRow = !DESTRUCTIVE_METHOD_NAMES.has(method.name)
 
     it(`${expectedToAllowPromptedRow ? 'allows' : 'rejects'} ${method.name} on a row an old mobile client was prompted to update`, async () => {
-      const { calls, dispatch } = createFixture([], {
-        clientKind: 'mobile',
-        structuredNativeChatEnabled: true
-      })
+      const { calls, dispatch } = createFixture([], { clientKind: 'mobile' })
 
       const response = await dispatch(method.name, method.params('codex-session'))
 
@@ -110,8 +107,7 @@ describe('session tab structured capability mutations', () => {
 
     it(`${expectedToAllowPromptedRow ? 'allows' : 'rejects'} ${method.name} on a prompted Claude row for a mobile client without the Claude capability`, async () => {
       const { calls, dispatch } = createFixture([STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY], {
-        clientKind: 'mobile',
-        structuredNativeChatEnabled: true
+        clientKind: 'mobile'
       })
 
       const response = await dispatch(method.name, method.params('claude-session'))
@@ -124,14 +120,14 @@ describe('session tab structured capability mutations', () => {
   }
 
   it.each(['session.tabs.close', 'session.tabs.closeLifecycle'] as const)(
-    'allows capable mobile clients to close structured tabs when the experiment is enabled (%s)',
+    'allows capable mobile clients to close structured tabs (%s)',
     async (method) => {
       const snapshot = agentSnapshot()
       const closeMobileSessionTab = vi.fn().mockResolvedValue({ closed: true })
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Dispatcher uses only the methods supplied by this test double.
       const runtime = {
         getRuntimeId: () => 'test-runtime',
-        getClientSettings: vi.fn(() => ({ experimentalNativeChat: true })),
+        getClientSettings: vi.fn(() => ({})),
         listMobileSessionTabs: vi.fn().mockResolvedValue(snapshot),
         closeMobileSessionTab
       } as unknown as QuirkyRuntimeService
@@ -169,7 +165,7 @@ describe('session tab structured capability mutations', () => {
 
 function createFixture(
   capabilities: RuntimeCapability[],
-  options: { clientKind?: 'mobile' | 'runtime'; structuredNativeChatEnabled?: boolean } = {}
+  options: { clientKind?: 'mobile' | 'runtime' } = {}
 ) {
   const snapshot = agentSnapshot()
   const calls = {
@@ -182,11 +178,7 @@ function createFixture(
   const runtime = {
     getRuntimeId: () => 'test-runtime',
     listMobileSessionTabs: vi.fn().mockResolvedValue(snapshot),
-    getClientSettings: () => ({
-      // Why: defaults on, so a fixture that says nothing about the setting exercises capability
-      // gating alone; callers opt into the off case explicitly.
-      experimentalNativeChat: options.structuredNativeChatEnabled !== false
-    }),
+    getClientSettings: () => ({}),
     ...calls
   } as unknown as QuirkyRuntimeService
   const dispatcher = new RpcDispatcher({ runtime, methods: SESSION_TAB_METHODS })

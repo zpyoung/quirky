@@ -6,6 +6,7 @@ import type { AgentType } from '../../../../../shared/agent-status-types'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import { isTuiAgent } from '../../../../../shared/tui-agent-config'
 import { useAppStore } from '@/store'
+import { translate } from '@/i18n/i18n'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import { openStructuredAgentSessionProvisionalTab } from '@/lib/structured-agent-session-launch-surface'
 import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
@@ -41,6 +42,15 @@ import { useStructuredAgentSessionDeliveryNotices } from '@/components/native-ch
 import { useWorkstreamOrchestratorNotice } from '@/components/fork-workstreams/use-workstream-orchestrator-notice'
 import { useStructuredAgentSessionStartFailureFacts } from '@/components/native-chat/use-structured-agent-session-start-failure-facts'
 import { ChatView } from '../ChatView'
+import { BrainstormEmptyState } from '../brainstorm/BrainstormEmptyState'
+import { BrainstormPanel } from '../brainstorm/BrainstormPanel'
+import { BrainstormSpecReviewView } from '../brainstorm/BrainstormSpecReviewView'
+import { BrainstormUxReviewView } from '../brainstorm/BrainstormUxReviewView'
+import {
+  clearBrainstormPending,
+  useBrainstormPending
+} from '../brainstorm/brainstorm-pending-launches'
+import { useBrainstorm } from '../brainstorm/use-brainstorm'
 import { PlanPanel } from '../panels/PlanPanel'
 import { VisualPanel } from '../panels/VisualPanel'
 import { ChatErrorActionsProvider } from '../turn/chat-error-actions'
@@ -52,6 +62,7 @@ import { chatFindGeometry, chatFindScrollDelta } from './chat-find-visibility'
 import { ChatSessionComposer } from './ChatSessionComposer'
 import { useChatFind } from './use-chat-find'
 import { useChatSessionErrorActions } from './use-chat-session-error-actions'
+import { useLiveChatAgent } from './use-live-chat-agent'
 import { useChatSplitShortcut } from './use-chat-split-shortcut'
 import { workspaceImageReaderFor } from './workspace-image-reading'
 
@@ -60,13 +71,19 @@ export type ChatSessionProps = {
   groupId?: string
   sessionId: string
   target: RuntimeClientTarget
+  /** The harness the tab was opened with; the chat's own, after a switch, comes from its status. */
   agent: AgentType
   isVisible: boolean
   /** This pane's split group holds focus; a revealed sibling column must not take the caret. */
   isFocusedGroup: boolean
 }
 
-type OpenPanel = { kind: 'plan'; version: number } | { kind: 'visual'; viewId: string }
+type OpenPanel =
+  | { kind: 'plan'; version: number }
+  | { kind: 'visual'; viewId: string }
+  | { kind: 'brainstorm' }
+
+type BrainstormReview = { kind: 'ux' | 'spec'; stepId: string }
 
 const TRANSCRIPT_SCROLL_SELECTOR = '[data-native-chat-scroll]'
 
@@ -75,7 +92,8 @@ const TRANSCRIPT_SCROLL_SELECTOR = '[data-native-chat-scroll]'
  * `ChatView` with the composer, panels, dock, background tasks and find supplied.
  */
 export function ChatSession(props: ChatSessionProps): React.JSX.Element {
-  const { tabId, groupId, sessionId, target, agent, isVisible, isFocusedGroup } = props
+  const { tabId, groupId, sessionId, target, isVisible, isFocusedGroup } = props
+  const agent = useLiveChatAgent(sessionId, target, props.agent)
   const ownerWorktreeId = useNativeChatTabOwnerWorktreeId(tabId)
   const provisionalLaunch = useNativeChatProvisionalLaunch(ownerWorktreeId, sessionId)
   const hostExecution = useStructuredAgentSessionHostExecution(sessionId, target)
@@ -232,6 +250,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
   const closePanel = useCallback(() => setPanel(null), [])
   const onOpenPlan = useCallback((version: number) => setPanel({ kind: 'plan', version }), [])
   const onOpenVisual = useCallback((viewId: string) => setPanel({ kind: 'visual', viewId }), [])
+  const onOpenBrainstormPanel = useCallback(() => setPanel({ kind: 'brainstorm' }), [])
   const journalItems = useMemo(() => [...controller.journalItems], [controller.journalItems])
   const markdown = useChatMarkdownWiring(tabId)
   const imageRuntimeContext = useNativeChatImageRuntimeContext(tabId)
@@ -256,20 +275,78 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
   })
 
   const onForked = useCallback(
-    (forkedSessionId: string) => {
-      if (ownerWorktreeId === null || !isTuiAgent(agent)) {
+    (forkedSessionId: string, forkedAgent: string = agent) => {
+      if (ownerWorktreeId === null || !isTuiAgent(forkedAgent)) {
         return
       }
       openStructuredAgentSessionProvisionalTab({
         worktreeId: ownerWorktreeId,
         executionHostId: executionHostIdForStructuredTarget(target),
         sessionId: forkedSessionId,
-        agent,
+        agent: forkedAgent,
         afterTabId: tabId
       })
     },
     [agent, ownerWorktreeId, tabId, target]
   )
+
+  const onBrainstormResumedElsewhere = useCallback(
+    (resumedSessionId: string, resumedAgent: string) => {
+      if (ownerWorktreeId === null || !isTuiAgent(resumedAgent)) {
+        return
+      }
+      openStructuredAgentSessionProvisionalTab({
+        worktreeId: ownerWorktreeId,
+        executionHostId: executionHostIdForStructuredTarget(target),
+        sessionId: resumedSessionId,
+        agent: resumedAgent,
+        afterTabId: tabId
+      })
+    },
+    [ownerWorktreeId, tabId, target]
+  )
+  const brainstormBase = useBrainstorm({
+    sessionId,
+    target,
+    agent,
+    journalItems: controller.journalItems,
+    fence: controller.fence,
+    agentLabel,
+    onResumedInNewChat: onBrainstormResumedElsewhere
+  })
+  const [review, setReview] = useState<BrainstormReview | null>(null)
+  const brainstorm = useMemo(
+    () => ({
+      ...brainstormBase,
+      openUxReview: (stepId: string) => setReview({ kind: 'ux', stepId }),
+      openSpecReview: (stepId: string) => setReview({ kind: 'spec', stepId })
+    }),
+    [brainstormBase]
+  )
+  const brainstormState = brainstorm.state
+  const brainstormAwaitsIdea = useBrainstormPending([tabId, sessionId]) && brainstormState === null
+  const startBrainstorm = useCallback(
+    async (idea: string): Promise<boolean> => {
+      const started = await brainstormBase.actions.start(idea)
+      if (started) {
+        clearBrainstormPending(tabId)
+        clearBrainstormPending(sessionId)
+      }
+      return started
+    },
+    [brainstormBase.actions, sessionId, tabId]
+  )
+  const brainstormKey = brainstormState?.brainstormId ?? (brainstormAwaitsIdea ? 'pending' : null)
+  const [panelOpenedFor, setPanelOpenedFor] = useState<string | null>(null)
+  if (brainstormKey !== null && panelOpenedFor !== brainstormKey) {
+    setPanelOpenedFor(brainstormKey)
+    setPanel({ kind: 'brainstorm' })
+  }
+  const activeReview =
+    review !== null && brainstorm.steps.some((entry) => entry.body.stepId === review.stepId)
+      ? review
+      : null
+  const closeReview = useCallback(() => setReview(null), [])
 
   const planPanel =
     panel?.kind === 'plan' ? (
@@ -298,6 +375,15 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
       />
     ) : undefined
 
+  const brainstormPanel =
+    panel?.kind === 'brainstorm' ? <BrainstormPanel onClose={closePanel} /> : undefined
+  const reviewView =
+    activeReview === null || brainstormState === null ? undefined : activeReview.kind === 'ux' ? (
+      <BrainstormUxReviewView stepId={activeReview.stepId} onClose={closeReview} />
+    ) : (
+      <BrainstormSpecReviewView stepId={activeReview.stepId} onClose={closeReview} />
+    )
+
   return (
     <div
       ref={rootRef}
@@ -325,6 +411,19 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
           {...(readWorkspaceImage ? { readWorkspaceImage } : {})}
           planPanel={planPanel}
           visualPanel={visualPanel}
+          brainstorm={brainstorm}
+          brainstormPanel={brainstormPanel}
+          reviewView={reviewView}
+          onOpenBrainstormPanel={onOpenBrainstormPanel}
+          {...(brainstormAwaitsIdea
+            ? {
+                emptyState: <BrainstormEmptyState />,
+                headerTitle: translate(
+                  'components.chat.brainstorm.newBrainstormTitle',
+                  'New brainstorm'
+                )
+              }
+            : {})}
           backgroundTasks={
             <BackgroundTasksPanel
               sessionId={sessionId}
@@ -347,6 +446,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
                   sessionId={sessionId}
                   agent={agent}
                   target={target}
+                  isVisible={isVisible}
                   tabId={tabId}
                   paneKey={paneKey}
                   worktreeId={ownerWorktreeId ?? undefined}
@@ -360,6 +460,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
                   onStop={stopControls.composer.onStop}
                   notices={notices}
                   onError={reportComposerError}
+                  brainstorm={{ awaitingIdea: brainstormAwaitsIdea, start: startBrainstorm }}
                 />
               </>
             )

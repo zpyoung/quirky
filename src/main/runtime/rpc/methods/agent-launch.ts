@@ -47,8 +47,11 @@ import {
 import {
   AgentLaunch,
   AgentLaunchReplay,
-  type AgentLaunchParams
+  type AgentLaunchParams,
+  type AgentLaunchWireParams
 } from '../../../../shared/rpc-contract/agent-launch-params'
+import { isChatProviderAgent } from '../../../../shared/chat-provider'
+import { resolveChatLaunchEngine } from './agent-launch-chat-engine'
 import { agentLaunchSurfaceFactory } from './agent-launch-surfaces'
 import {
   agentLaunchFailureCode,
@@ -196,12 +199,16 @@ function activeAgentLaunchesFor(runtime: QuirkyRuntimeService): Map<string, Acti
 }
 
 async function executeReplaySafeAgentLaunch(
-  params: AgentLaunchParams & { operationId: string },
+  params: AgentLaunchWireParams & { operationId: string },
   context: RpcContext,
   fingerprint: string
 ): Promise<AgentLaunchResult> {
-  // The tab is the host's first act: admission has a cold cost the user should not watch.
-  const early = await publishEarlyTab(params, context)
+  // The tab is the host's first act: admission has a cold cost the user should not watch. A chat
+  // without an engine is a chat, whose tab is the session's, so it never shows one early.
+  const { agent, ...unnamedAgent } = params
+  const early = isChatProviderAgent(agent)
+    ? null
+    : await publishEarlyTab({ ...unnamedAgent, agent }, context)
   let admission: Awaited<ReturnType<typeof admitAgentLaunchOperation>>
   try {
     admission = await admitAgentLaunchOperation(context, params, fingerprint, Date.now())
@@ -233,7 +240,7 @@ async function executeReplaySafeAgentLaunch(
 }
 
 async function executeAdmittedAgentLaunch(
-  params: AgentLaunchParams & { operationId: string },
+  params: AgentLaunchWireParams & { operationId: string },
   context: RpcContext,
   admission: Extract<
     Awaited<ReturnType<typeof admitAgentLaunchOperation>>,
@@ -281,8 +288,10 @@ async function executeAdmittedAgentLaunch(
   return result
 }
 
+/** `params` is the request as the caller sent it: a chat's engine is resolved only once the launch
+ *  is admitted, so a retry replays its recorded answer whatever the settings say by then. */
 function runReplaySafeAgentLaunch(
-  params: AgentLaunchParams & { operationId: string },
+  params: AgentLaunchWireParams & { operationId: string },
   context: RpcContext
 ): Promise<AgentLaunchResult> {
   const callerKey = agentLaunchOperationCallerKey(context)
@@ -312,13 +321,13 @@ export const AGENT_LAUNCH_METHODS = [
     name: 'agent.launchReplay',
     permission: 'workspace',
     params: AgentLaunchReplay,
-    handler: async (params, context): Promise<AgentLaunchResult> => {
+    handler: async (wire, context): Promise<AgentLaunchResult> => {
       if (!supportsAgentLaunch(context)) {
         throw new Error('agent_launch_replay_unsupported')
       }
-      assertAgentLaunchTargetAuthorized(params.target, context)
+      assertAgentLaunchTargetAuthorized(wire.target, context)
       try {
-        return await runReplaySafeAgentLaunch(params, context)
+        return await runReplaySafeAgentLaunch(wire, context)
       } catch (error) {
         // Nested failures cannot authorize another workspace, regardless of their message or code.
         if (error instanceof AgentLaunchExecutionError) {
@@ -343,18 +352,18 @@ export const AGENT_LAUNCH_METHODS = [
     name: 'agent.launch',
     permission: 'workspace',
     params: AgentLaunch,
-    handler: async (params, context): Promise<AgentLaunchResult> => {
+    handler: async (wire, context): Promise<AgentLaunchResult> => {
       if (!supportsAgentLaunch(context)) {
         throw new Error('agent_launch_unsupported')
       }
-      assertAgentLaunchTargetAuthorized(params.target, context)
-      if (!params.operationId) {
-        return runLegacyAgentLaunch(params, context)
+      assertAgentLaunchTargetAuthorized(wire.target, context)
+      if (!wire.operationId) {
+        return runLegacyAgentLaunch(resolveChatLaunchEngine(wire, context.runtime), context)
       }
       return runReplaySafeAgentLaunch(
         {
-          ...params,
-          operationId: params.operationId
+          ...wire,
+          operationId: wire.operationId
         },
         context
       ).catch((error: unknown) => {

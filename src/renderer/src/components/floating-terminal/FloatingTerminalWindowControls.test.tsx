@@ -21,7 +21,8 @@ const mocks = vi.hoisted(() => ({
   setTabBarOrder: vi.fn(),
   queueTabStartupCommand: vi.fn(),
   focusTerminalTabSurface: vi.fn(),
-  launchAgentInNewTab: vi.fn()
+  launchAgentInNewTab: vi.fn(),
+  launchChatInNewTab: vi.fn()
 }))
 
 vi.mock('react', async () => {
@@ -45,6 +46,11 @@ vi.mock('@/lib/focus-terminal-tab-surface', () => ({
 
 vi.mock('@/lib/launch-agent-in-new-tab', () => ({
   launchAgentInNewTab: mocks.launchAgentInNewTab
+}))
+
+vi.mock('@/lib/launch-chat-in-new-tab', () => ({
+  launchChatInNewTab: mocks.launchChatInNewTab,
+  chatLaunchRefusalText: (reason: string) => `refused: ${reason}`
 }))
 
 vi.mock('@/lib/agent-catalog', () => ({
@@ -92,6 +98,9 @@ vi.mock('lucide-react', () => ({
   Minimize2: function Minimize2() {
     return null
   },
+  MessageSquare: function MessageSquare() {
+    return null
+  },
   Minus: function Minus() {
     return null
   }
@@ -133,22 +142,14 @@ function findOnClickByAriaLabel(node: unknown, ariaLabel: string): () => void {
 const NEW_AGENT_TAB_ID = 'floating-agent-tab'
 const EXISTING_TAB_ID = 'floating-existing-tab'
 
-beforeEach(() => {
-  for (const mock of Object.values(mocks)) {
-    mock.mockReset()
-  }
-  mocks.launchAgentInNewTab.mockReturnValue({
-    surface: { kind: 'local-terminal', tabId: NEW_AGENT_TAB_ID },
-    startupPlan: { launchCommand: 'claude', launchConfig: {} },
-    pasteDraftAfterLaunch: false
-  })
-  storeBox.state = {
+function storeStateWith(settings: Record<string, unknown>): Record<string, unknown> {
+  return {
     settings: {
-      defaultTuiAgent: 'claude',
       disabledTuiAgents: [],
       agentCmdOverrides: {},
       agentDefaultArgs: {},
-      agentDefaultEnv: {}
+      agentDefaultEnv: {},
+      ...settings
     },
     createTab: mocks.createTab,
     activateTab: mocks.activateTab,
@@ -158,6 +159,18 @@ beforeEach(() => {
     tabsByWorktree: { [FLOATING_TERMINAL_WORKTREE_ID]: [{ id: EXISTING_TAB_ID }] },
     tabBarOrderByWorktree: { [FLOATING_TERMINAL_WORKTREE_ID]: [EXISTING_TAB_ID] }
   }
+}
+
+beforeEach(() => {
+  for (const mock of Object.values(mocks)) {
+    mock.mockReset()
+  }
+  mocks.launchAgentInNewTab.mockReturnValue({
+    surface: { kind: 'local-terminal', tabId: NEW_AGENT_TAB_ID },
+    startupPlan: { launchCommand: 'claude', launchConfig: {} },
+    pasteDraftAfterLaunch: false
+  })
+  storeBox.state = storeStateWith({ defaultTuiAgent: 'claude' })
 })
 
 afterEach(() => {
@@ -179,6 +192,7 @@ describe('FloatingTerminalWindowControls default-agent launch', () => {
 
     expect(mocks.launchAgentInNewTab).toHaveBeenCalledExactlyOnceWith({
       requestId: expect.any(String),
+      requestedSurface: 'terminal',
       agent: 'claude',
       worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
       launchSource: 'shortcut',
@@ -226,5 +240,50 @@ describe('FloatingTerminalWindowControls default-agent launch', () => {
         workspaceKind: 'floating'
       })
     ).toEqual({ supported: false, blocker: 'runtime-capability-unknown' })
+  })
+})
+
+describe('FloatingTerminalWindowControls when Chat is the default agent', () => {
+  function clickChat(): void {
+    const element = FloatingTerminalWindowControls({
+      maximized: false,
+      onToggleMaximized: vi.fn(),
+      onMinimize: vi.fn()
+    })
+    findOnClickByAriaLabel(element, 'Open Chat in floating workspace')()
+  }
+
+  beforeEach(() => {
+    storeBox.state = storeStateWith({ defaultTuiAgent: 'claude', defaultAgentOpensChat: true })
+    mocks.launchChatInNewTab.mockResolvedValue({ kind: 'opened', tabId: 'chat-tab', launch: {} })
+  })
+
+  it('opens a chat in the floating workspace instead of the default agent', () => {
+    clickChat()
+
+    expect(mocks.launchChatInNewTab).toHaveBeenCalledExactlyOnceWith({
+      worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+      launchSource: 'shortcut'
+    })
+    expect(mocks.launchAgentInNewTab).not.toHaveBeenCalled()
+  })
+
+  it('offers no separate agent button beside it', () => {
+    const element = FloatingTerminalWindowControls({
+      maximized: false,
+      onToggleMaximized: vi.fn(),
+      onMinimize: vi.fn()
+    })
+
+    expect(() => findOnClickByAriaLabel(element, 'Open Claude in floating workspace')).toThrow()
+  })
+
+  it('says why a chat that cannot start here did not, and opens no terminal', async () => {
+    mocks.launchChatInNewTab.mockResolvedValue({ kind: 'refused', reason: 'runtime-capability' })
+
+    clickChat()
+
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith('refused: runtime-capability'))
+    expect(mocks.launchAgentInNewTab).not.toHaveBeenCalled()
   })
 })

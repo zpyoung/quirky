@@ -79,6 +79,26 @@ import {
   AttachmentUploadIdParams,
   AttachmentUploadStartParams
 } from './agent-session-attachment-params'
+import {
+  AgentSessionBrainstormChangeParams,
+  AgentSessionBrainstormCommentParams,
+  AgentSessionBrainstormConfirmEditParams,
+  AgentSessionBrainstormContinueParams,
+  AgentSessionBrainstormDecideParams,
+  AgentSessionBrainstormDraftParams,
+  AgentSessionBrainstormMockParams,
+  AgentSessionBrainstormReadDraftParams,
+  AgentSessionBrainstormReadMockParams,
+  AgentSessionBrainstormReadSpecParams,
+  AgentSessionBrainstormRemindParams,
+  AgentSessionBrainstormReplyParams,
+  AgentSessionBrainstormResumeParams,
+  AgentSessionBrainstormSpecParams,
+  AgentSessionBrainstormStartParams,
+  AgentSessionBrainstormStatusParams,
+  AgentSessionBrainstormStepParams,
+  AgentSessionBrainstormSubmitParams
+} from './agent-session-brainstorm-params'
 import { CurrentRequestsParams } from './agent-session-current-requests-params'
 import { CreateAgentSessionParams, EnsureAgentSessionParams } from './agent-session-params'
 import { ReadVisualParams } from './agent-session-visual-params'
@@ -352,6 +372,32 @@ import {
   HostedReviewCreationEligibility,
   HostedReviewForBranch
 } from './hosted-review-params'
+import {
+  DecisionCreateInputSchema,
+  DecisionGetInputSchema,
+  DecisionListInputSchema,
+  DecisionUpdateInputSchema,
+  IssueClaimInputSchema,
+  IssueCommentInputSchema,
+  IssueCreateInputSchema,
+  IssueLabelListInputSchema,
+  IssueLabelSetInputSchema,
+  IssueLinkInputSchema,
+  IssueListQuerySchema,
+  IssueRefSchema,
+  IssueRelateInputSchema,
+  IssueSettingsGetInputSchema,
+  IssueSettingsInputSchema,
+  IssueStartWorkInputSchema,
+  IssueSummaryQuerySchema,
+  IssueTriageQuerySchema,
+  IssueTriageSeenInputSchema,
+  IssueUndoInputSchema,
+  IssueUpdateInputSchema,
+  IssueViewDeleteInputSchema,
+  IssueViewListInputSchema,
+  IssueViewSaveInputSchema
+} from './issues-params'
 import { JiraFavouriteFilterParams } from './jira-favourite-filter-params'
 import {
   AssignableUsers,
@@ -597,6 +643,7 @@ import {
   QueuedMessageEditHoldParams,
   QueuedMessageUpdateParams
 } from './structured-agent-session-queued-edit-params'
+import { AgentSessionSwitchHarnessParams } from './structured-agent-session-switch-params'
 import { TerminalDaemonRestartSeveredParams } from './terminal-daemon-params'
 import { TerminalAdoptOrphans } from './terminal-orphan-params'
 import { TerminalQuickCommandsUpdate } from './terminal-quick-command-params'
@@ -717,6 +764,24 @@ export const RPC_PARAMS_BY_METHOD = {
   'agent.launchReplay': AgentLaunchReplay,
   'agentSession.acknowledgeAttention': AcknowledgeAttentionParams,
   'agentSession.agents': AgentsParams,
+  'agentSession.brainstorm.change': AgentSessionBrainstormChangeParams,
+  'agentSession.brainstorm.comment': AgentSessionBrainstormCommentParams,
+  'agentSession.brainstorm.confirmEdit': AgentSessionBrainstormConfirmEditParams,
+  'agentSession.brainstorm.continue': AgentSessionBrainstormContinueParams,
+  'agentSession.brainstorm.decide': AgentSessionBrainstormDecideParams,
+  'agentSession.brainstorm.draft': AgentSessionBrainstormDraftParams,
+  'agentSession.brainstorm.mock': AgentSessionBrainstormMockParams,
+  'agentSession.brainstorm.readDraft': AgentSessionBrainstormReadDraftParams,
+  'agentSession.brainstorm.readMock': AgentSessionBrainstormReadMockParams,
+  'agentSession.brainstorm.readSpec': AgentSessionBrainstormReadSpecParams,
+  'agentSession.brainstorm.remind': AgentSessionBrainstormRemindParams,
+  'agentSession.brainstorm.reply': AgentSessionBrainstormReplyParams,
+  'agentSession.brainstorm.resume': AgentSessionBrainstormResumeParams,
+  'agentSession.brainstorm.spec': AgentSessionBrainstormSpecParams,
+  'agentSession.brainstorm.start': AgentSessionBrainstormStartParams,
+  'agentSession.brainstorm.status': AgentSessionBrainstormStatusParams,
+  'agentSession.brainstorm.step': AgentSessionBrainstormStepParams,
+  'agentSession.brainstorm.submit': AgentSessionBrainstormSubmitParams,
   'agentSession.cancel': CancelParams,
   'agentSession.close': OptionsParams,
   'agentSession.commands': OptionsParams,
@@ -758,6 +823,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.subscribeAvailability': AvailabilityParams,
   'agentSession.subscribeStatus': null,
   'agentSession.subscribeTurnCompletions': SubscribeTurnCompletionsParams,
+  'agentSession.switchHarness': AgentSessionSwitchHarnessParams,
   'agentSession.turnDiff': AgentSessionTurnDiffParams,
   'agentSession.unsubscribe': UnsubscribeParams,
   'agentSession.view.close': AgentSessionViewCloseParams,
@@ -1084,6 +1150,30 @@ export const RPC_PARAMS_BY_METHOD = {
   'hostedReview.createStacked': HostedReviewCreate,
   'hostedReview.forBranch': HostedReviewForBranch,
   'hostedReview.getCreationEligibility': HostedReviewCreationEligibility,
+  'issues.claim': IssueClaimInputSchema,
+  'issues.comment': IssueCommentInputSchema,
+  'issues.create': IssueCreateInputSchema,
+  'issues.decisions.create': DecisionCreateInputSchema,
+  'issues.decisions.get': DecisionGetInputSchema,
+  'issues.decisions.list': DecisionListInputSchema,
+  'issues.decisions.update': DecisionUpdateInputSchema,
+  'issues.get': IssueRefSchema,
+  'issues.labels.list': IssueLabelListInputSchema,
+  'issues.labels.set': IssueLabelSetInputSchema,
+  'issues.link': IssueLinkInputSchema,
+  'issues.list': IssueListQuerySchema,
+  'issues.relate': IssueRelateInputSchema,
+  'issues.settings.get': IssueSettingsGetInputSchema,
+  'issues.settings.set': IssueSettingsInputSchema,
+  'issues.startWork': IssueStartWorkInputSchema,
+  'issues.summary': IssueSummaryQuerySchema,
+  'issues.triage': IssueTriageQuerySchema,
+  'issues.triageSeen': IssueTriageSeenInputSchema,
+  'issues.undo': IssueUndoInputSchema,
+  'issues.update': IssueUpdateInputSchema,
+  'issues.views.delete': IssueViewDeleteInputSchema,
+  'issues.views.list': IssueViewListInputSchema,
+  'issues.views.save': IssueViewSaveInputSchema,
   'jira.addIssueComment': IssueCommentOfJiraParams,
   'jira.attachmentImage': AttachmentImage,
   'jira.cancelGenerateIssueSummary': CancelGenerateIssueSummary,

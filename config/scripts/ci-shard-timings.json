@@ -7038,7 +7038,6 @@
       "src/renderer/src/components/settings/mobile-network-interface-selection.test.ts": 56,
       "src/renderer/src/components/settings/mobile-pairing-device-polling.test.ts": 38,
       "src/renderer/src/components/settings/mobile-pane-search.test.ts": 80,
-      "src/renderer/src/components/settings/native-chat-experimental-search-entry.test.ts": 75,
       "src/renderer/src/components/settings/notification-host-pending-save.test.tsx": 1629,
       "src/renderer/src/components/settings/plugin-install-source.test.ts": 227,
       "src/renderer/src/components/settings/provider-account-scope.test.ts": 75,

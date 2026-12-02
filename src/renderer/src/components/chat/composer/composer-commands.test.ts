@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { composerCommandsFor, parsePickerCommand } from './composer-commands'
-import { slashSuggestions } from './SuggestionList'
+import {
+  brainstormIdeaFrom,
+  composerCommandsFor,
+  localCommands,
+  parsePickerCommand,
+  switchArgumentQuery
+} from './composer-commands'
+import type { ComposerHarnessRow } from './composer-types'
+import { slashSuggestions, switchSuggestions } from './SuggestionList'
 
 describe('composerCommandsFor', () => {
   it('lists compact and clear as host commands ahead of the agent commands', () => {
@@ -67,4 +74,81 @@ describe('parsePickerCommand', () => {
       expect(parsePickerCommand(text)).toBeNull()
     }
   )
+})
+
+describe('/brainstorm', () => {
+  it('is a host row that fills its text in, and only where the host serves brainstorms', () => {
+    const without = composerCommandsFor({ conversationCommands: ['clear'] })
+    expect(without.some((command) => command.name === 'brainstorm')).toBe(false)
+    const commands = composerCommandsFor({ conversationCommands: ['clear'], brainstorm: true })
+    const rows = slashSuggestions(commands, 'brain', new Set())
+    expect(rows.map((row) => [row.label, row.source, row.tag])).toEqual([
+      ['/brainstorm <idea>', 'host', 'fills in']
+    ])
+    expect(commands.find((command) => command.name === 'brainstorm')?.insertText).toBe(
+      '/brainstorm '
+    )
+  })
+
+  it('takes the idea after the command, or the first message of a new brainstorm chat', () => {
+    expect(brainstormIdeaFrom('/brainstorm CSV export ', false)).toBe('CSV export')
+    expect(brainstormIdeaFrom('/brainstorm ', false)).toBeNull()
+    expect(brainstormIdeaFrom('why not Parquet?', false)).toBeNull()
+    expect(brainstormIdeaFrom('CSV export', true)).toBe('CSV export')
+    expect(brainstormIdeaFrom('/brainstorm CSV export', true)).toBe('CSV export')
+  })
+})
+
+describe('/switch', () => {
+  const row = (overrides: Partial<ComposerHarnessRow>): ComposerHarnessRow => ({
+    agent: 'codex',
+    label: 'Codex',
+    isCurrent: false,
+    unavailableReason: null,
+    startsOn: 'gpt-6 · high',
+    usedHere: false,
+    ...overrides
+  })
+  const harnesses = [
+    row({ agent: 'claude', label: 'Claude', isCurrent: true }),
+    row({}),
+    row({ agent: 'pi', label: 'pi', startsOn: null }),
+    row({ agent: 'omp', label: 'omp', unavailableReason: 'not installed on build-box' })
+  ]
+
+  it('is one of the composer’s own commands, offered only where a switch can act', () => {
+    expect(localCommands().map((command) => command.name)).toContain('switch')
+    expect(slashSuggestions([], 'swi', new Set(['switch'])).map((row) => row.source)).toEqual([
+      'local'
+    ])
+    expect(slashSuggestions([], 'swi', new Set())).toEqual([])
+  })
+
+  it('reads what was typed after the command as its argument', () => {
+    expect(switchArgumentQuery('switch co')).toBe('co')
+    expect(switchArgumentQuery('switch ')).toBe('')
+    expect(switchArgumentQuery('switch')).toBeNull()
+    expect(switchArgumentQuery('switcher co')).toBeNull()
+    expect(switchArgumentQuery('model co')).toBeNull()
+  })
+
+  it('lists /switch rows for the harnesses a switch can reach, with what each starts on', () => {
+    const rows = switchSuggestions(harnesses, '')
+    expect(rows.map((suggestion) => suggestion.label)).toEqual(['/switch codex', '/switch pi'])
+    expect(rows[0]).toMatchObject({ source: 'switch', agent: 'codex', detail: 'gpt-6 · high' })
+    expect(rows[1]?.detail).toBeUndefined()
+  })
+
+  it('narrows by agent id or name and says when a harness resumes here', () => {
+    expect(switchSuggestions(harnesses, 'co').map((suggestion) => suggestion.label)).toEqual([
+      '/switch codex'
+    ])
+    expect(switchSuggestions(harnesses, 'CODEX')).toHaveLength(1)
+    const resumed = switchSuggestions([row({ usedHere: true })], 'co')
+    expect(resumed[0]?.detail).toBe('last used in this chat')
+  })
+
+  it('offers nothing for a harness the host cannot run', () => {
+    expect(switchSuggestions(harnesses, 'omp')).toEqual([])
+  })
 })

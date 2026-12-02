@@ -72,9 +72,14 @@ export function normalizeRightSidebarTab(tab: unknown): PersistedState['ui']['ri
     tab === 'checks' ||
     tab === 'ports' ||
     tab === 'ledger' ||
-    tab === 'workstream'
+    tab === 'workstream' ||
+    tab === 'issues'
   ) {
     return tab
+  }
+  // Why: Issues replaced the Ledger tab; a persisted 'ledger' selection should land on it.
+  if (tab === 'ledger') {
+    return 'issues'
   }
   // Why: plugin tabs are open-ended `plugin:<publisher>.<id>/<panel>` keys; validate the
   // shape so a persisted plugin tab doesn't reset to Explorer on restart.

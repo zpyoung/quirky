@@ -1,5 +1,4 @@
-import { isNativeChatEnabled } from '../../../shared/structured-native-chat-launch-route'
-import { pickTuiAgent } from '../../../shared/tui-agent-selection'
+import { resolveNewChatEngine } from '../../../shared/chat-provider'
 import { withTimeout } from '../../../shared/promise-timeout-fallback'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
@@ -12,10 +11,8 @@ import {
   ensureDetectedAgentsForTarget,
   readDetectedAgentsForTarget
 } from '@/lib/agent-detection-target-inventory'
-import { workspaceKindForWorktreeId } from '@/lib/agent-launch-route-input'
-import { planAgentSessionLaunch } from '@/lib/agent-session-launch-plan'
-import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
-import { launchAgentInNewTab } from '@/lib/launch-agent-in-new-tab'
+import { openChatTab } from '@/lib/launch-chat-in-new-tab'
+import { listRunnableChatEngines } from '@/lib/runnable-chat-engines'
 
 // Why bounded: detection only decides chat vs shell, so a slow host must not hold the workspace empty.
 const DEFAULT_CHAT_DETECTION_TIMEOUT_MS = 5_000
@@ -28,8 +25,7 @@ function defaultChatDetectionTarget(
   state: AppState,
   worktreeId: string
 ): AgentDetectionTarget | undefined {
-  // Why: a 'blank' default means the user wants workspaces to open without an agent.
-  if (!isNativeChatEnabled(state.settings) || state.settings?.defaultTuiAgent === 'blank') {
+  if (state.settings?.defaultAgentOpensChat !== true) {
     return undefined
   }
   // Why: an unresolved owner is an unknown host, not the local machine.
@@ -58,9 +54,9 @@ export async function loadEmptyWorkspaceDefaultChatDetection(worktreeId: string)
 }
 
 /**
- * When the user's new agent tabs open as chat, an empty workspace opens their default agent as a
- * chat instead of a bare shell. Null means nothing opened and the caller seeds the shell; so does
- * `seedShell` when the host declines the chat, since nobody asked for the agent's terminal.
+ * When Chat is the user's default agent, an empty workspace opens a chat instead of a bare shell.
+ * Null means nothing opened and the caller seeds the shell; so does `seedShell` when the chat is
+ * refused or fails to start, since nobody asked for an agent's terminal.
  */
 export function openDefaultAgentChatInEmptyWorkspace(
   worktreeId: string,
@@ -68,37 +64,24 @@ export function openDefaultAgentChatInEmptyWorkspace(
 ): { primaryTabId: string | null } | null {
   const state = useAppStore.getState()
   const target = defaultChatDetectionTarget(state, worktreeId)
-  if (!target) {
-    return null
-  }
-  const agent = pickTuiAgent(
-    state.settings?.defaultTuiAgent,
-    readDetectedAgentsForTarget(state, target) ?? [],
-    state.settings?.disabledTuiAgents
-  )
-  if (!agent) {
+  if (!target || readDetectedAgentsForTarget(state, target) === null) {
     return null
   }
   // No user gesture: opening this empty workspace is the one action this chat serves.
-  const agentSessionLaunchPlan = planAgentSessionLaunch(state, {
-    requestId: newAgentLaunchRequestId(),
-    agent,
-    workspace: { kind: workspaceKindForWorktreeId(worktreeId), worktreeId }
-  })
-  // Why: an agent that can only open as a TUI here would replace the shell with a process nobody asked for.
-  if (agentSessionLaunchPlan.route === 'terminal-tui') {
+  const result = openChatTab(
+    { worktreeId, launchSource: 'unknown', pendingActivationSpawn: true },
+    resolveNewChatEngine({
+      settings: state.settings ?? {},
+      available: listRunnableChatEngines(state, worktreeId)
+    })
+  )
+  if (result.kind === 'refused') {
     return null
   }
-  const result = launchAgentInNewTab({
-    agent,
-    worktreeId,
-    launchSource: 'unknown',
-    agentSessionLaunchPlan,
-    pendingActivationSpawn: true,
-    onStructuredHostDeclined: () => ({ opened: seedShell() })
+  void result.launch.structuredSettlement?.then((settlement) => {
+    if (settlement.kind === 'failed') {
+      seedShell()
+    }
   })
-  if (!result) {
-    return null
-  }
-  return { primaryTabId: result.surface.kind === 'host-published' ? null : result.surface.tabId }
+  return { primaryTabId: result.tabId }
 }

@@ -1051,7 +1051,8 @@
             "9f83375839": "checks",
             "b37ff4a89a": "ports",
             "ef182dcb12": "search",
-            "fc3095d2ed": "explorer"
+            "fc3095d2ed": "explorer",
+            "ledger": "Ledger"
           },
           "pull": {
             "policy": {
@@ -1909,11 +1910,7 @@
             "d23ae13990": "worktree",
             "f082788cfe": "links",
             "fa72e71f05": "agents",
-            "fe5688b761": "sidebar",
-            "nativeChat": {
-              "description": "Open supported new agents in Chat UI.",
-              "queue": "queue"
-            }
+            "fe5688b761": "sidebar"
           }
         },
         "general": {
@@ -2264,7 +2261,8 @@
           "scopedTo": "{{value0}} visible"
         },
         "SidebarNav": {
-          "9c95e1ce91": "Agents"
+          "9c95e1ce91": "Agents",
+          "ledger": "Ledger"
         },
         "SidebarSettingsHelpMenu": {
           "d396773ef0": "checking"
@@ -2333,7 +2331,8 @@
           "5fc9d1891b": "Deleting…",
           "84a2238242": "Show child workspaces",
           "ebadb7eadb": "{{value0}} {{value1}} child {{value2}}",
-          "ebc5c7dcef": "Hide child workspaces"
+          "ebc5c7dcef": "Hide child workspaces",
+          "openLedger": "Open ledger"
         },
         "WorktreeMetaDialog": {
           "029ea5ec57": "Open GitHub issue",
@@ -3126,6 +3125,12 @@
   },
   "components": {
     "chat": {
+      "brainstorm": {
+        "questionCount_one": "{{count}} question",
+        "questionCount_other": "{{count}} questions",
+        "threadCount_one": "{{count}} comment",
+        "threadCount_other": "{{count}} comments"
+      },
       "turn": {
         "failed": "Turn failed",
         "failedAfter": "Turn failed after {{duration}}",
@@ -3860,20 +3865,214 @@
   },
   "ledger": {
     "chooser": {
+      "catalogError": "Unsupported selected runtime or catalog unavailable: {{error}}",
+      "empty": "No ledgers exist for this runtime.",
+      "loading": "Loading ledger catalog…",
+      "localRuntime": "Local runtime",
+      "open": "Open",
+      "refresh": "Refresh",
+      "runtime": "Ledger runtime",
+      "subtitle": "Attached and detached ledgers for this runtime",
       "summary_one": "{{tier}} · {{count}} entry",
-      "summary_other": "{{tier}} · {{count}} entries"
+      "summary_other": "{{tier}} · {{count}} entries",
+      "title": "Open ledger",
+      "unknownOwner": "Unknown owner"
+    },
+    "confirm": {
+      "cancel": "Cancel",
+      "confirm": "Confirm",
+      "entryRow": "{{id}} · revision {{revision}} · {{title}}",
+      "ledgerRevision": "Ledger revision {{revision}}",
+      "title": "Confirm ledger action"
     },
     "controls": {
+      "archiveSelected": "Archive selected",
+      "archiveSelectedConfirm": "Set {{count}} displayed entries to archived?",
+      "attach": "Attach",
+      "attachConfirm": "Attach {{owner}}? Project attachment asserts the same codebase.",
+      "attachGroup": "Attach group",
+      "attachProject": "Attach project",
+      "attachmentOwner": "Attachment owner",
+      "branchFilter": "Origin branch filter",
+      "branchPlaceholder": "Origin branch",
+      "deleteLedger": "Delete ledger",
+      "deleteLedgerConfirm": "Permanently delete this ledger, every entry body, and all history?",
+      "deleteSelected": "Delete selected",
+      "deleteSelectedConfirm": "Permanently delete {{count}} entries and their histories?",
+      "noLedger": "This owner has no ledger yet.",
+      "open": "Open ledger",
+      "refresh": "Refresh",
+      "resolveSelected": "Resolve selected",
+      "resolveSelectedConfirm": "Set {{count}} displayed entries to resolved?",
+      "reviewFilter": "Review filter",
+      "reviewSelected": "Review ({{count}})",
+      "reviewedAll": "Reviewed: all",
+      "runtimeTitle": "runtime {{runtimeId}} · profile {{profileId}}",
+      "searchEntries": "Search entries",
+      "settings": "Ledger settings",
+      "similarEntries": "Similar entries (advisory):",
+      "sortLabel": "Entry sort",
+      "sortSequence": "Sequence",
+      "sortTitle": "Title",
+      "sortUpdated": "Newest activity",
+      "staleAll": "Stale: all",
+      "staleFilter": "Stale filter",
+      "stateFilter": "Entry state filter",
       "summary_one": "{{tier}} · {{count}} entry · revision {{revision}}",
-      "summary_other": "{{tier}} · {{count}} entries · revision {{revision}}"
+      "summary_other": "{{tier}} · {{count}} entries · revision {{revision}}",
+      "typeFilter": "Entry type filter",
+      "workspaceFilter": "Origin workspace filter",
+      "workspacePlaceholder": "Origin workspace"
     },
     "detail": {
+      "after": "After",
+      "before": "Before",
+      "changedFields": "Changed: {{fields}}",
+      "changedNone": "none",
+      "close": "Close",
+      "contentSection": "Content",
+      "edit": "Edit",
+      "entrySection": "Entry",
+      "fullHistory": "Full history",
+      "historyRevision": "revision {{revision}}",
+      "latestActor": "Latest content actor",
+      "model": "model",
+      "originSection": "Origin",
+      "providerSession": "provider session",
+      "revert": "Revert",
+      "revertLabel": "Revision to revert to",
+      "revertPlaceholder": "Revert to…",
+      "review": "Review",
+      "reviewedBadge": "reviewed",
       "revisionCount_one": "{{count}} revision",
-      "revisionCount_other": "{{count}} revisions"
+      "revisionCount_other": "{{count}} revisions",
+      "revisionOption": "Revision {{revision}}",
+      "summaryLine": "Revision {{revision}} · sequence {{sequence}} · updated {{updated}}"
+    },
+    "fields": {
+      "externalHostPlaceholder": "External host (required)",
+      "externalLocation": "External location",
+      "linePlaceholder": "Line (optional)",
+      "locationBasePlaceholder": "Location base (required)",
+      "pathPlaceholder": "Repository-relative path",
+      "selectPlaceholder": "Select {{field}}"
+    },
+    "form": {
+      "cancel": "Cancel",
+      "create": "Create",
+      "editTitle": "Edit {{id}}",
+      "historicalBase": "Historical {{kind}}: {{id}}",
+      "newTitle": "New ledger entry",
+      "projectBase": "Project: {{name}}",
+      "save": "Save",
+      "saving": "Saving…",
+      "sourceRevision": "Source revision: {{revision}}. Save will be checked against this revision.",
+      "workspaceBase": "Workspace: {{name}}"
+    },
+    "list": {
+      "delete": "Delete {{id}}",
+      "deleteConfirm": "Permanently delete {{id}} and its history?",
+      "edit": "Edit {{id}}",
+      "empty": "No entries match these filters.",
+      "review": "Review {{id}}",
+      "reviewedBadge": "reviewed",
+      "revisionLine": "revision {{revision}} · {{updated}}",
+      "selectEntry": "Select {{id}}"
+    },
+    "page": {
+      "ownerLedgerTitle": "{{ownerName}} ledger",
+      "staleRevisions": "{{message}}. Review the refreshed revisions before confirming again."
+    },
+    "panel": {
+      "allFreshness": "All entries",
+      "allReviews": "All review statuses",
+      "allStates": "All states",
+      "allTypes": "All types",
+      "detached": "Detached",
+      "empty": "No entries match this view.",
+      "failed": "Ledger could not be loaded.",
+      "filedHere": "Filed here",
+      "filedIn": "Filed in",
+      "filters": "Filters",
+      "freshness": "Freshness",
+      "group": "Group",
+      "groupMissing": "This workspace has no group.",
+      "loading": "Loading ledger…",
+      "mutationFailed": "Ledger change failed.",
+      "new": "New",
+      "newEntry": "New entry",
+      "noWorkspace": "Open a workspace to see its ledger.",
+      "notStale": "Not stale",
+      "ownerAmbiguous": "Ledger scope could not be resolved to a single project.",
+      "ownerMissing": "The owning project or group no longer exists.",
+      "project": "Project",
+      "refresh": "Refresh ledger",
+      "retry": "Retry",
+      "review": "Review",
+      "reviewed": "Reviewed",
+      "scope": {
+        "folder": "Folder",
+        "worktree": "Worktree"
+      },
+      "scopeLabel": "Ledger scope",
+      "search": "Search ledger",
+      "searchPlaceholder": "Search title or ID",
+      "stale": "Stale",
+      "state": {
+        "archived": "Archived",
+        "open": "Open",
+        "resolved": "Resolved"
+      },
+      "stateLabel": "State",
+      "title": "Ledger",
+      "triage": "Triage",
+      "type": {
+        "bug": "Bug",
+        "decision": "Decision",
+        "deferred": "Deferred",
+        "proposal": "Proposal",
+        "testGap": "Test gap"
+      },
+      "typeLabel": "Type",
+      "unreviewed": "Unreviewed",
+      "untitled": "Untitled",
+      "workspaceMissing": "This workspace is not live in this runtime."
     },
     "retention": {
       "summary_one": "{{entryCount}} entries across {{count}} ledger will be retained and detached as needed.",
       "summary_other": "{{entryCount}} entries across {{count}} ledgers will be retained and detached as needed."
+    },
+    "tier": {
+      "detachedGroup": "Detached group ledger",
+      "detachedProject": "Detached project ledger"
+    },
+    "triage": {
+      "advisory": "This review is advisory. It never resolves, archives, or otherwise changes entries without an explicit action and confirmation.",
+      "approve": "Approve review",
+      "approveSelected": "Approve review ({{count}})",
+      "archive": "Archive",
+      "bulkDescription": "This bulk action requires confirmation and will use the listed immutable id/revision snapshots.",
+      "cancel": "Cancel",
+      "candidates": "Review candidates",
+      "close": "Close",
+      "confirmArchive": "Confirm archive",
+      "confirmResolve": "Confirm resolve",
+      "confirmRow": "{{id}} · {{title}} · revision {{revision}}",
+      "description": "Advisory triage for the selected runtime, target, and filters. No entries are auto-resolved.",
+      "empty": "No review candidates match these filters.",
+      "evidenceAvailable": "available",
+      "evidenceLine": "Evidence: {{note}}",
+      "fileMissing": "missing",
+      "filePresent": "present",
+      "hiddenSelections": "Some selected entries are no longer displayed; they will not be acted on.",
+      "loading": "Loading review candidates…",
+      "originLine": "Origin baseline: {{baseline}} · observed revision: {{observedRevision}} · observed time: {{observedAt}} · file: {{file}}",
+      "reasonLine": "Reason: {{reason}} · current state: {{state}} · revision {{revision}} · updated {{updated}}",
+      "resolve": "Resolve",
+      "selectEntry": "Select {{id}} revision {{revision}}",
+      "staleBadge": "stale",
+      "title": "Operation review",
+      "unavailable": "unavailable"
     }
   },
   "menu": {
@@ -3902,6 +4101,23 @@
         "probeAgain": "Check again",
         "probeSkippedHosts": "Hosts routed without the connection check (Try anyway):",
         "title": "Browse through SSH workspace hosts"
+      }
+    },
+    "repository": {
+      "ledger": {
+        "keyword": {
+          "bug": "bug",
+          "deferred": "deferred",
+          "ledger": "ledger",
+          "stale": "stale",
+          "triage": "triage"
+        },
+        "loading": "Reading this project’s ledger…",
+        "noLedger": "This project has no ledger yet. File an entry to create one.",
+        "save": "Save",
+        "saved": "Saved",
+        "staleDescription": "How many days without activity before a ledger entry is flagged stale for review.",
+        "staleTitle": "Ledger Staleness"
       }
     },
     "terminal": {

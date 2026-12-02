@@ -7,8 +7,11 @@ import {
   GitPullRequestClosed,
   GitPullRequestDraft
 } from 'lucide-react'
-import { AgentTypeIcon } from '@/lib/agent-type-icon'
-import { formatAgentTypeLabel } from '@/lib/agent-status'
+import { RowAgentIdentityIcon } from '@/components/sidebar/worktree-agent-row-identity-icon'
+import {
+  resolveCardAgentIdentity,
+  rowAgentIdentityLabel
+} from '@/components/sidebar/worktree-agent-row-type'
 import { AgentQuestionIcon } from '@/components/AgentQuestionIcon'
 import { AgentStateDot } from '@/components/AgentStateDot'
 import { RepoIconGlyph } from '@/components/repo/repo-icon'
@@ -85,6 +88,8 @@ function sameCard(a: DashboardCard, b: DashboardCard): boolean {
     a.paneKey === b.paneKey &&
     a.ptyId === b.ptyId &&
     a.agentType === b.agentType &&
+    a.chatProvider === b.chatProvider &&
+    a.model === b.model &&
     a.bucket === b.bucket &&
     a.dotState === b.dotState &&
     a.workingMode === b.workingMode &&
@@ -214,6 +219,7 @@ export const AgentKanbanCard = memo(
     // the best heading left — and then the footer drops it rather than say it
     // twice.
     const heading = card.conversationName ?? card.worktreeName
+    const agentIdentity = resolveCardAgentIdentity(card)
     const worktreeInFooter = card.conversationName !== undefined
 
     return (
@@ -239,7 +245,7 @@ export const AgentKanbanCard = memo(
           <div className="flex w-full items-center gap-1.5">
             {/* Why: a bare <svg> flex item shrinks with the row. */}
             <span className="inline-flex shrink-0">
-              <AgentTypeIcon agentType={card.agentType} size={14} />
+              <RowAgentIdentityIcon identity={agentIdentity} size={14} />
             </span>
             <span
               className={cn(
@@ -265,7 +271,7 @@ export const AgentKanbanCard = memo(
               {card.lastAgentMessage ? (
                 <div className="line-clamp-2 text-xs leading-snug text-foreground/90">
                   <span className="font-medium text-foreground/45">
-                    {formatAgentTypeLabel(card.agentType)}
+                    {rowAgentIdentityLabel(agentIdentity)}
                   </span>{' '}
                   {card.lastAgentMessage}
                 </div>

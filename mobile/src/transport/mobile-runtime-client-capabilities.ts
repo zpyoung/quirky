@@ -4,6 +4,7 @@ import {
   AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY,
   AGENT_SESSION_TURN_ITEM_CAPABILITY,
   AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY,
+  AGENT_SESSION_SWITCH_ITEM_CAPABILITY,
   CLAUDE_STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
   PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY,
   SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY,
@@ -16,6 +17,10 @@ import {
   AGENT_LAUNCH_TAB_CLOSED_CLIENT_CAPABILITY,
   AGENT_LAUNCH_UNSTARTED_TAB_CLIENT_CAPABILITY
 } from '../../../src/shared/agent-launch-runtime-capability'
+import {
+  AGENT_SESSION_BRAINSTORM_CAPABILITY,
+  BRAINSTORM_MOBILE_INTERACTIVE_MOCK_CAPABILITY
+} from '../../../src/shared/agent-session-brainstorm/brainstorm-capability'
 import { AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY } from '../../../src/shared/agent-session-optional-model-capability'
 import { ASK_SURFACE_CLIENT_CAPABILITY } from '../../../src/shared/fork-ask-question-tool/ask-question-capability'
 import { remoteRuntimeClientCapabilities } from '../../../src/shared/remote-runtime-client-capabilities'
@@ -37,6 +42,9 @@ export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilitie
   // Opts into the typed turn record; without it the host sends the legacy status carrier.
   AGENT_SESSION_TURN_ITEM_CAPABILITY,
   AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY,
+  AGENT_SESSION_BRAINSTORM_CAPABILITY,
+  BRAINSTORM_MOBILE_INTERACTIVE_MOCK_CAPABILITY,
+  AGENT_SESSION_SWITCH_ITEM_CAPABILITY,
   // Mobile renders either launch outcome — a structured chat or a terminal agent — so it may ask
   // the host to pick. Without this the host refuses `agent.launch` and every mobile create with an
   // agent stays a PTY.

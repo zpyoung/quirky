@@ -2,6 +2,7 @@ import { Platform } from 'react-native'
 import { useClipboardWriter } from '../platform/clipboard'
 import { Copy, FileText, Globe, RefreshCw, SquareTerminal } from 'lucide-react-native'
 import { MobileSessionHeaderMoreActionsSheet } from './MobileSessionHeaderMoreActionsSheet'
+import { MobileNewChatComposer } from './MobileNewChatComposer'
 import { QuickCommandsSheet } from './QuickCommandsSheet'
 import { triggerSuccess, triggerError } from '../platform/haptics'
 import { ActionSheetModal } from '../components/ActionSheetModal'
@@ -31,6 +32,8 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
     setPendingDiffNotesDelivery,
     showCreateTabDrawer,
     setShowCreateTabDrawer,
+    newChatComposerStart,
+    setNewChatComposerStart,
     showQuickCommands,
     setShowQuickCommands,
     setShowCreateBrowserModal,
@@ -164,6 +167,13 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
               ])
         ]}
         onClose={() => setShowCreateTabDrawer(false)}
+      />
+      <MobileNewChatComposer
+        start={newChatComposerStart}
+        client={client}
+        worktreeId={worktreeId}
+        onClose={() => setNewChatComposerStart(null)}
+        onSend={(engine, chat) => handleCreateTerminal(engine, { chat })}
       />
       <ActionSheetModal
         visible={pendingDiffNotesDelivery !== null}

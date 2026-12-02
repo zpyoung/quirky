@@ -13,8 +13,7 @@ vi.mock('@/lib/agent-launch-route-input', () => ({
 }))
 vi.mock('@/lib/agent-launch-routing', () => ({
   resolveAgentLaunchRoute: mocks.resolveAgentLaunchRoute,
-  structuredAgentLaunchSupported: mocks.structuredAgentLaunchSupported,
-  structuredAgentLaunchDowngrade: () => null
+  structuredAgentLaunchSupported: mocks.structuredAgentLaunchSupported
 }))
 vi.mock('@/lib/structured-agent-launch-settlement', () => ({
   beginStructuredAgentLaunchSettlement: mocks.beginStructuredAgentLaunchSettlement
@@ -92,6 +91,29 @@ describe('planAgentSessionLaunch', () => {
         // The chat is created on the host the route was decided for.
         executionHostId: 'local'
       },
+      hooks
+    )
+  })
+
+  it('carries a draft request to the structured launch', async () => {
+    const plan = planAgentSessionLaunch(store, {
+      requestId: 'request-draft',
+      agent: 'codex',
+      requestedSurface: 'chat',
+      draft: true,
+      workspace: { kind: 'git-worktree', worktreeId: 'wt-1' }
+    })
+
+    expect(plan.draft).toBe(true)
+    expect(mocks.buildAgentLaunchRouteInput).toHaveBeenCalledWith(
+      store,
+      expect.objectContaining({ requestedSurface: 'chat' })
+    )
+    await plan.launch(hooks)
+    expect(mocks.beginStructuredAgentLaunchSettlement).toHaveBeenCalledWith(
+      'wt-1',
+      'codex',
+      { requestId: 'request-draft', executionHostId: 'local', draft: true },
       hooks
     )
   })
@@ -186,35 +208,15 @@ describe('structuredAgentSessionLaunchFeasible', () => {
 
   it.each([true, false])('answers from feasibility alone (supported=%s)', (supported) => {
     mocks.structuredAgentLaunchSupported.mockReturnValue(supported)
-    const settings = { experimentalNativeChat: true }
 
     expect(
       structuredAgentSessionLaunchFeasible(store, {
         agent: 'codex',
-        workspace: { kind: 'git-worktree', worktreeId: 'wt-1' },
-        settings
+        workspace: { kind: 'git-worktree', worktreeId: 'wt-1' }
       })
     ).toBe(supported)
     expect(mocks.resolveAgentLaunchRoute).not.toHaveBeenCalled()
     expect(mocks.beginStructuredAgentLaunchSettlement).not.toHaveBeenCalled()
-  })
-
-  it('builds the input from the named settings, not the store copy', () => {
-    const settings = { experimentalNativeChat: true }
-    structuredAgentSessionLaunchFeasible(store, {
-      agent: 'codex',
-      workspace: { kind: 'git-worktree', worktreeId: 'wt-1' },
-      settings
-    })
-
-    expect(mocks.buildAgentLaunchRouteInput).toHaveBeenCalledWith(store, {
-      agent: 'codex',
-      workspace: { kind: 'git-worktree', worktreeId: 'wt-1' }
-    })
-    // The builder's input carries no settings, so seeing them here proves the named copy won.
-    expect(mocks.structuredAgentLaunchSupported).toHaveBeenCalledWith(
-      expect.objectContaining({ ...ROUTE_INPUT, settings })
-    )
   })
 })
 

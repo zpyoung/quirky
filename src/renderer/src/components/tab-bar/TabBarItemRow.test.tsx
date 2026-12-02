@@ -24,6 +24,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 type TabProps = {
   tab?: { id: string; title: string }
   agent?: string | null
+  chat?: { provider: string; engine: string; model?: string }
   nativeChat?: { sessionId: string; agent: string | undefined }
   isActive: boolean
   isPinned: boolean
@@ -363,12 +364,22 @@ describe('tab strip rows', () => {
     expect(lastRender('session-1').tab?.title).toBe(sessionLabel)
     expect(lastRender('session-1').agent).toBe('codex')
     expect(lastRender('session-1').nativeChat).toEqual({ sessionId: 'session-1', agent: 'codex' })
+    expect(lastRender('session-1').chat).toEqual({ provider: 'chat', engine: 'codex' })
+  })
+
+  it('shows a pre-update default chat label as Chat and keeps a named conversation', () => {
+    renderStrip({ sessionLabel: 'Claude Chat', sessionAgent: 'claude' })
+    expect(lastRender('session-1').tab?.title).toBe('Chat')
+
+    renderStrip({ sessionLabel: 'fix date parser', sessionAgent: 'claude' })
+    expect(lastRender('session-1').tab?.title).toBe('fix date parser')
   })
 
   it('shows no agent for a native chat whose provider is not recorded', () => {
     renderStrip({ sessionLabel: 'Hermes automation deprecation' })
 
     expect(lastRender('session-1').agent).toBeNull()
+    expect(lastRender('session-1').chat).toBeUndefined()
   })
 
   it.each(TAB_IDS)('retires a client-hosted row selection when %s is activated', (tabId) => {

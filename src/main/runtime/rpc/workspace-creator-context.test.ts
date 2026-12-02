@@ -24,4 +24,22 @@ describe('resolveRpcWorkspaceCreatorProvenance', () => {
     ).toEqual({ kind: 'paired-device', deviceId: 'laptop' })
     expect(resolveRpcWorkspaceCreatorProvenance({})).toEqual({ kind: 'host' })
   })
+
+  it("records this host's own desktop renderer as the host", () => {
+    // Mirrors the context src/main/ipc/runtime.ts stamps on every runtime:call.
+    expect(
+      resolveRpcWorkspaceCreatorProvenance({
+        clientId: 'desktop-renderer',
+        caller: { kind: 'desktop' },
+        clientKind: 'runtime',
+        connectionId: 'desktop-ipc:1'
+      })
+    ).toEqual({ kind: 'host' })
+  })
+
+  it('refuses a declared client that is neither paired nor this host', () => {
+    expect(() =>
+      resolveRpcWorkspaceCreatorProvenance({ clientKind: 'runtime', connectionId: 'socket-1' })
+    ).toThrow('authenticated_device_identity_missing')
+  })
 })

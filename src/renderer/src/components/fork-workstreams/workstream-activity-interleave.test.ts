@@ -36,6 +36,10 @@ function turn(key: string, offsetSeconds: number, blocks: ChatBlock[]): ChatTurn
     user: null,
     blocks,
     end: null,
+    agent: 'claude',
+    beforeSwitch: false,
+    switched: false,
+    laterTurns: 0,
     recordRunning: false
   }
 }

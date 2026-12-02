@@ -61,7 +61,6 @@ const settings = {
   agentCmdOverrides: {},
   agentDefaultArgs: {},
   agentDefaultEnv: {},
-  experimentalNativeChat: true,
   nativeChatSessionOptions: {
     codex: {
       model: 'gpt-5.2-codex',

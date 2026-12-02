@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { RpcClient } from '../transport/rpc-client'
 import { FLOATING_WORKSPACE_WORKTREE_ID } from './floating-workspace'
-import { WORKSPACE_ON_OTHER_RUNTIME } from '../../../src/shared/protocol-version'
+import {
+  STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
+  WORKSPACE_ON_OTHER_RUNTIME
+} from '../../../src/shared/protocol-version'
 import {
   loadMobileNewTabAgentOptions,
+  loadMobileNewTabOptions,
   MobileWorkspaceOnOtherRuntimeError
 } from './mobile-new-tab-agent-loader'
 
@@ -162,5 +166,157 @@ describe('mobile new-tab agent loading', () => {
       'repo.list',
       'settings.get'
     ])
+  })
+})
+
+describe('mobile new-tab entries', () => {
+  it('lists Chat first with the host default engine, then the terminal agents', async () => {
+    const client = createClient(async (method) => {
+      if (method === 'settings.get') {
+        return {
+          ok: true,
+          result: {
+            settings: { defaultTuiAgent: 'claude', newChatEngine: { agent: 'codex', model: 'm-1' } }
+          }
+        }
+      }
+      if (method === 'preflight.detectAgents') {
+        return { ok: true, result: ['claude', 'codex'] }
+      }
+      throw new Error(`unexpected request: ${method}`)
+    })
+
+    await expect(
+      loadMobileNewTabOptions({ client, worktreeId: FLOATING_WORKSPACE_WORKTREE_ID })
+    ).resolves.toEqual([
+      {
+        kind: 'chat',
+        label: 'Chat',
+        engines: ['codex', 'claude'],
+        engine: 'codex',
+        model: 'm-1'
+      },
+      { kind: 'agent', agent: 'claude', label: 'Claude' },
+      { kind: 'agent', agent: 'codex', label: 'Codex' }
+    ])
+  })
+
+  it('marks Chat unavailable in a workspace on an SSH host', async () => {
+    const client = createClient(async (method) => {
+      if (method === 'settings.get') {
+        return { ok: true, result: { settings: {} } }
+      }
+      if (method === 'repo.list') {
+        return { ok: true, result: { repos: [{ id: 'repo-1', connectionId: 'ssh-1' }] } }
+      }
+      if (method === 'preflight.detectRemoteAgents') {
+        return { ok: true, result: ['claude'] }
+      }
+      throw new Error(`unexpected request: ${method}`)
+    })
+
+    const options = await loadMobileNewTabOptions({
+      client,
+      worktreeId: 'repo-1::/remote/worktree'
+    })
+
+    expect(options[0]).toMatchObject({ kind: 'chat', engine: null, unavailable: 'ssh' })
+    expect(options.slice(1)).toEqual([{ kind: 'agent', agent: 'claude', label: 'Claude' }])
+  })
+})
+
+describe('mobile new-tab Chat engines from the host registry', () => {
+  const HOST_WITH_REGISTRY = [STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY]
+
+  function registryClient(agents: () => Promise<unknown>, ssh = false) {
+    return createClient(async (method) => {
+      if (method === 'settings.get') {
+        return { ok: true, result: { settings: {} } }
+      }
+      if (method === 'repo.list') {
+        return {
+          ok: true,
+          result: { repos: [{ id: 'repo-1', ...(ssh ? { connectionId: 'ssh-1' } : {}) }] }
+        }
+      }
+      if (method === 'preflight.detectAgents' || method === 'preflight.detectRemoteAgents') {
+        return { ok: true, result: ['claude', 'codex', 'pi'] }
+      }
+      if (method === 'agentSession.agents') {
+        return agents()
+      }
+      throw new Error(`unexpected request: ${method}`)
+    })
+  }
+
+  const registered = async () => ({
+    ok: true,
+    result: {
+      agents: ['claude', 'codex', 'pi'].map((agent) => ({ agent, capabilities: {} }))
+    }
+  })
+
+  it('offers a registered engine beyond Claude and Codex, such as pi', async () => {
+    const client = registryClient(registered)
+
+    const options = await loadMobileNewTabOptions({
+      client,
+      worktreeId: 'repo-1::/work/tree',
+      hostCapabilities: HOST_WITH_REGISTRY
+    })
+
+    expect(options[0]).toMatchObject({ kind: 'chat', engines: ['claude', 'codex', 'pi'] })
+    expect(client.sendRequest.mock.calls.map(([method]) => method)).toContain('agentSession.agents')
+  })
+
+  it('does not ask a host that does not advertise its registry', async () => {
+    const client = registryClient(registered)
+
+    const options = await loadMobileNewTabOptions({
+      client,
+      worktreeId: 'repo-1::/work/tree',
+      hostCapabilities: []
+    })
+
+    expect(options[0]).toMatchObject({ kind: 'chat', engines: ['claude', 'codex'] })
+    expect(client.sendRequest.mock.calls.map(([method]) => method)).not.toContain(
+      'agentSession.agents'
+    )
+  })
+
+  it.each([
+    ['refuses', async () => ({ ok: false, error: { code: 'method_not_found', message: 'no' } })],
+    ['answers with something that is not a list', async () => ({ ok: true, result: 'nope' })],
+    [
+      'fails to answer',
+      async () => {
+        throw new Error('Request timed out')
+      }
+    ]
+  ])('keeps the built-in engines when the host %s', async (_name, agents) => {
+    const client = registryClient(agents)
+
+    const options = await loadMobileNewTabOptions({
+      client,
+      worktreeId: 'repo-1::/work/tree',
+      hostCapabilities: HOST_WITH_REGISTRY
+    })
+
+    expect(options[0]).toMatchObject({ kind: 'chat', engines: ['claude', 'codex'] })
+  })
+
+  it('does not read the registry for a workspace on an SSH host', async () => {
+    const client = registryClient(registered, true)
+
+    const options = await loadMobileNewTabOptions({
+      client,
+      worktreeId: 'repo-1::/remote/worktree',
+      hostCapabilities: HOST_WITH_REGISTRY
+    })
+
+    expect(options[0]).toMatchObject({ kind: 'chat', unavailable: 'ssh' })
+    expect(client.sendRequest.mock.calls.map(([method]) => method)).not.toContain(
+      'agentSession.agents'
+    )
   })
 })

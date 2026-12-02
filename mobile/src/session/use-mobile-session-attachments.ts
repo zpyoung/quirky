@@ -4,7 +4,7 @@ import { useClipboardReader } from '../platform/clipboard'
 import { triggerSelection, triggerError } from '../platform/haptics'
 import {
   hostRefusesOtherRuntimeWorkspace,
-  loadMobileNewTabAgentOptions,
+  loadMobileNewTabOptions,
   MobileWorkspaceOnOtherRuntimeError
 } from './mobile-new-tab-agent-loader'
 import { useMobileSessionImageAttachments } from './use-mobile-session-image-attachments'
@@ -163,10 +163,11 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     setCreateTabAgentOptions([])
 
     void (async () => {
-      const options = await loadMobileNewTabAgentOptions({
+      const options = await loadMobileNewTabOptions({
         client,
         worktreeId,
-        hostRefusesOtherRuntime
+        hostRefusesOtherRuntime,
+        hostCapabilities
       })
       if (stale) {
         return
@@ -188,6 +189,7 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
   }, [
     client,
     connState,
+    hostCapabilities,
     hostRefusesOtherRuntime,
     pendingDiffNotesDelivery,
     showCreateTabDrawer,

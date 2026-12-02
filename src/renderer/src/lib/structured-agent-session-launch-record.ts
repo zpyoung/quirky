@@ -61,6 +61,10 @@ export type StructuredAgentLaunchPersistedRecord = {
   seedOptions?: Readonly<Record<string, string>>
   /** When a failed launch failed; records written by older builds lack it. */
   failedAt?: number
+  /** A draft chat that has not been sent: nothing was created, so a reload restores it as a draft. */
+  draft?: true
+  /** Model and effort picks made on an unsent draft, restored with it after a reload. */
+  heldOptions?: Readonly<Record<string, string>>
 }
 
 /** What survives a reload of an unpublished launch. */
@@ -86,7 +90,8 @@ export function structuredAgentLaunchRecordFor(
     ...(intent.createMessageSupport === undefined
       ? {}
       : { createMessageSupport: intent.createMessageSupport }),
-    ...(pairedSeed ? { seedOptions: pairedSeed } : {})
+    ...(pairedSeed ? { seedOptions: pairedSeed } : {}),
+    ...(intent.createGate ? { draft: true as const } : {})
   }
 }
 
@@ -124,6 +129,8 @@ export function validRecord(value: unknown): value is Omit<
   const options = 'options' in value ? value.options : undefined
   const createMessageSupport =
     'createMessageSupport' in value ? value.createMessageSupport : undefined
+  const draft = 'draft' in value ? value.draft : undefined
+  const heldOptions = 'heldOptions' in value ? value.heldOptions : undefined
   return (
     (executionHostId === undefined ||
       (typeof executionHostId === 'string' && parseExecutionHostId(executionHostId) !== null)) &&
@@ -138,6 +145,8 @@ export function validRecord(value: unknown): value is Omit<
     (firstMessage === undefined || validFirstMessage(firstMessage)) &&
     (options === undefined || isAgentSessionOptions(options)) &&
     (createMessageSupport === undefined || typeof createMessageSupport === 'boolean') &&
+    (draft === undefined || draft === true) &&
+    (heldOptions === undefined || isAgentSessionOptions(heldOptions)) &&
     (resumeFrom === undefined ||
       (typeof resumeFrom === 'object' &&
         resumeFrom !== null &&

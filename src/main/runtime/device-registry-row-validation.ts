@@ -37,6 +37,7 @@ export function normalizeLoadedDeviceRow(device: DeviceEntry): DeviceEntry {
     // Why: a malformed row must degrade to "no background push", never fail the load
     // and strand every paired device.
     pushRegistration: parseMobilePushRegistration(device.pushRegistration),
+    chatProviderIdentity: device.chatProviderIdentity === true ? true : undefined,
     parentDeviceId: typeof device.parentDeviceId === 'string' ? device.parentDeviceId : undefined,
     phoneKey: typeof device.phoneKey === 'string' ? device.phoneKey : undefined,
     credentialRevision:

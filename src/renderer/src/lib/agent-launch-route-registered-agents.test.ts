@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   STRUCTURED_AGENT_SESSION_CLIENT_LAUNCH_MODE_CAPABILITY,
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
@@ -31,7 +31,7 @@ import {
   resetHostStructuredAgentsForTests
 } from '@/runtime/host-structured-agents'
 import type { AgentLaunchRouteStore, ProspectiveWorkspace } from './agent-launch-route-input'
-import { planAgentSessionLaunch } from './agent-session-launch-plan'
+import { structuredAgentSessionLaunchFeasible } from './agent-session-launch-plan'
 
 const STRUCTURED: RuntimeCapability[] = [STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY]
 const REGISTERED: RuntimeCapability[] = [
@@ -45,9 +45,6 @@ const LISTS_GROK = {
     { agent: 'codex', capabilities: {} },
     { agent: 'grok', capabilities: {} }
   ]
-}
-const SETTINGS = {
-  experimentalNativeChat: true
 }
 const LOCAL: ProspectiveWorkspace = { kind: 'git-worktree', repoId: 'repo-1' }
 const PAIRED: ProspectiveWorkspace = { kind: 'git-worktree', runtimeEnvironmentId: 'env-1' }
@@ -67,14 +64,13 @@ function pairedStatus(runtimeId: string): RuntimeEnvironmentStatus {
   }
 }
 
-type RouteSettings = Partial<typeof SETTINGS> &
-  Partial<Pick<GlobalSettings, 'agentCmdOverrides' | 'agentDefaultEnv'>>
+type RouteSettings = Partial<Pick<GlobalSettings, 'agentCmdOverrides' | 'agentDefaultEnv'>>
 
 function store(
   overrides: { settings?: RouteSettings; runtimeId?: string } = {}
 ): AgentLaunchRouteStore {
   const state = {
-    settings: { ...SETTINGS, ...overrides.settings },
+    settings: { ...overrides.settings },
     localDetectedAgentIdsByContext: { host: [] },
     runtimeStatusByEnvironmentId: new Map([['env-1', pairedStatus(overrides.runtimeId ?? 'rt-1')]]),
     worktreesByRepo: {},
@@ -84,8 +80,8 @@ function store(
   return state as unknown as AgentLaunchRouteStore
 }
 
-const routeFor = (appStore: AgentLaunchRouteStore, agent: TuiAgent, workspace = LOCAL) =>
-  planAgentSessionLaunch(appStore, { requestId: 'request-1', agent, workspace }).route
+const canChat = (appStore: AgentLaunchRouteStore, agent: TuiAgent, workspace = LOCAL) =>
+  structuredAgentSessionLaunchFeasible(appStore, { agent, workspace })
 
 beforeEach(() => {
   resetHostStructuredAgentsForTests()
@@ -97,44 +93,34 @@ describe('structured launch of a host-registered agent', () => {
   it('opens an unchosen chat with empty native installation inventory', async () => {
     await loadHostStructuredAgents('local', REGISTERED, null)
 
-    expect(routeFor(store(), 'grok')).toBe('structured-native-chat')
+    expect(canChat(store(), 'grok')).toBe(true)
   })
 
   it('never offers it from a host without the registered-agents capability', async () => {
     await loadHostStructuredAgents('local', REGISTERED, null)
     mocks.readLocalRuntimeCapabilitiesOrUnknown.mockReturnValue(STRUCTURED)
 
-    expect(routeFor(store(), 'grok')).not.toBe('structured-native-chat')
+    expect(canChat(store(), 'grok')).toBe(false)
     // The agents every build ships stay offered there.
-    expect(routeFor(store(), 'claude')).toBe('structured-native-chat')
+    expect(canChat(store(), 'claude')).toBe(true)
   })
 
   it('does not offer it before the host has listed it', () => {
-    expect(routeFor(store(), 'grok')).not.toBe('structured-native-chat')
-    expect(routeFor(store(), 'codex')).toBe('structured-native-chat')
+    expect(canChat(store(), 'grok')).toBe(false)
+    expect(canChat(store(), 'codex')).toBe(true)
   })
 
   it('does not offer an agent the host did not list', async () => {
     await loadHostStructuredAgents('local', REGISTERED, null)
 
-    expect(routeFor(store(), 'gemini')).not.toBe('structured-native-chat')
-  })
-
-  it('keeps the Chat UI switch authoritative', async () => {
-    await loadHostStructuredAgents('local', REGISTERED, null)
-
-    expect(routeFor(store({ settings: { experimentalNativeChat: false } }), 'grok')).not.toBe(
-      'structured-native-chat'
-    )
+    expect(canChat(store(), 'gemini')).toBe(false)
   })
 
   it("reads a paired host's list only from the runtime that gave it", async () => {
     await loadHostStructuredAgents('runtime:env-1', REGISTERED, 'rt-1')
 
-    expect(routeFor(store(), 'grok', PAIRED)).toBe('structured-native-chat')
-    expect(routeFor(store({ runtimeId: 'rt-2' }), 'grok', PAIRED)).not.toBe(
-      'structured-native-chat'
-    )
+    expect(canChat(store(), 'grok', PAIRED)).toBe(true)
+    expect(canChat(store({ runtimeId: 'rt-2' }), 'grok', PAIRED)).toBe(false)
   })
 })
 
@@ -150,43 +136,15 @@ describe('OpenCode with its Command and environment set (live QA run 5)', () => 
         agentDefaultEnv: { opencode: { PATH: '/rig/oc-prefix/bin:/usr/bin:/bin' } }
       }
     })
-  let warn: MockInstance<typeof console.warn>
-  beforeEach(() => {
-    warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  })
-  afterEach(() => {
-    warn.mockRestore()
-  })
 
   it('opens a chat once the local host listed OpenCode', async () => {
     mocks.callRuntimeRpc.mockResolvedValue(LISTS_OPENCODE)
     await loadHostStructuredAgents('local', REGISTERED, null)
 
-    expect(routeFor(withOverrides(), 'opencode')).toBe('structured-native-chat')
+    expect(canChat(withOverrides(), 'opencode')).toBe(true)
   })
 
-  it('says why it opened the terminal chat and asks the host again after a failed startup read', async () => {
-    mocks.callRuntimeRpc.mockRejectedValueOnce(new Error('host not ready'))
-    await loadHostStructuredAgents('local', REGISTERED, null)
-    mocks.callRuntimeRpc.mockResolvedValue(LISTS_OPENCODE)
-
-    // What run 5 saw: the terminal-backed "OpenCode" chat, and no version check on the host.
-    expect(routeFor(withOverrides(), 'opencode')).toBe('terminal-tui')
-    expect(warn).toHaveBeenCalledWith(
-      '[agent-launch-route] opencode opens terminal-tui: agent-without-structured-session ' +
-        '(host local, host agents not learned, host capabilities known)'
-    )
-    await vi.waitFor(() => expect(mocks.callRuntimeRpc).toHaveBeenCalledTimes(2))
-    // The next launch reads the list the re-ask learned.
-    await vi.waitFor(() =>
-      expect(routeFor(withOverrides(), 'opencode')).toBe('structured-native-chat')
-    )
-  })
-
-  it('keeps new agent tabs in terminals while Chat UI is off', () => {
-    expect(routeFor(store({ settings: { experimentalNativeChat: false } }), 'opencode')).toBe(
-      'terminal-tui'
-    )
-    expect(warn).not.toHaveBeenCalled()
+  it('does not offer OpenCode while the host has not listed it', () => {
+    expect(canChat(withOverrides(), 'opencode')).toBe(false)
   })
 })

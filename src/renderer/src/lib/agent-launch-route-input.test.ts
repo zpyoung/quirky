@@ -47,18 +47,15 @@ import {
   type AgentLaunchRouteArgs,
   type AgentLaunchRouteStore
 } from './agent-launch-route-input'
-import {
-  planAgentSessionLaunch,
-  structuredAgentSessionLaunchFeasible
-} from './agent-session-launch-plan'
+import { structuredAgentSessionLaunchFeasible } from './agent-session-launch-plan'
 
-const routeFor = (appStore: AgentLaunchRouteStore, args: AgentLaunchRouteArgs) =>
-  planAgentSessionLaunch(appStore, { ...args, requestId: 'route-check' }).route
 const structuredFeasibleFor = (appStore: AgentLaunchRouteStore, args: AgentLaunchRouteArgs) =>
-  structuredAgentSessionLaunchFeasible(appStore, { ...args, settings: STRUCTURED_SETTINGS })
+  structuredAgentSessionLaunchFeasible(appStore, args)
+/** What a request for a chat here would run as: a chat where the host can, else a terminal. */
+const routeFor = (appStore: AgentLaunchRouteStore, args: AgentLaunchRouteArgs) =>
+  structuredFeasibleFor(appStore, args) ? 'structured-native-chat' : 'terminal-tui'
 
 const STRUCTURED_SETTINGS = {
-  experimentalNativeChat: true,
   agentCmdOverrides: {},
   agentDefaultArgs: {},
   agentDefaultEnv: {}
@@ -105,7 +102,6 @@ describe('buildAgentLaunchRouteInput', () => {
     })
     expect(input).toEqual({
       agent: 'codex',
-      settings: STRUCTURED_SETTINGS,
       executionHostId: 'local',
       hostCapabilities: [STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY],
       workspaceKind: 'git-worktree',
@@ -297,7 +293,6 @@ describe('buildAgentLaunchRouteInput', () => {
   })
 
   // Grok reads its transcript off local disk, so it is the agent the readability answer routes on.
-  const NATIVE_CHAT_SETTINGS = { experimentalNativeChat: true }
   const UNLANDED_WORKSPACE = {
     kind: 'git-worktree',
     worktreeId: 'repo-1::/repo/wt-1',
@@ -309,7 +304,6 @@ describe('buildAgentLaunchRouteInput', () => {
     // reaching the store; an unresolved owner there must not downgrade native chat to a terminal.
     mocks.getConnectionIdFromState.mockReturnValue(undefined)
     const appStore = {
-      settings: NATIVE_CHAT_SETTINGS,
       repos: [{ id: 'repo-1', path: '/repo', connectionId: null }],
       worktreesByRepo: {}
     } as unknown as AgentLaunchRouteStore
@@ -325,7 +319,6 @@ describe('buildAgentLaunchRouteInput', () => {
   it('keeps a worktree on an unresolvable repo off native chat', () => {
     mocks.getConnectionIdFromState.mockReturnValue(undefined)
     const appStore = {
-      settings: NATIVE_CHAT_SETTINGS,
       repos: [],
       worktreesByRepo: {}
     } as unknown as AgentLaunchRouteStore
@@ -337,7 +330,6 @@ describe('buildAgentLaunchRouteInput', () => {
   it('never lets the repo answer over a resolved local worktree owner', () => {
     mocks.getConnectionIdFromState.mockReturnValue(null)
     const appStore = {
-      settings: NATIVE_CHAT_SETTINGS,
       repos: [{ id: 'repo-1', path: '/repo', connectionId: 'build-box' }],
       worktreesByRepo: {}
     } as unknown as AgentLaunchRouteStore

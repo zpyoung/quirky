@@ -171,6 +171,42 @@ describe('forkAgentSessionFromPane', () => {
     )
   })
 
+  it('forks to a terminal agent unless the source pane is shown as a chat', async () => {
+    store.agentStatusByPaneKey = { [`tab-1:${LEAF_ID}`]: { agentType: 'codex' } }
+    store.tabsByWorktree = { 'wt-1': [{ id: 'tab-1', launchAgent: 'codex' }] }
+    const { forkAgentSessionFromPane } = await import('./terminal-agent-session-fork')
+
+    await forkAgentSessionFromPane({
+      pane: makePane('User: compare OAuth options'),
+      tabId: 'tab-1',
+      worktreeId: 'wt-1',
+      groupId: 'group-1'
+    })
+
+    expect(mockLaunchAgentInNewTab.mock.calls[0]?.[0].agentSessionLaunchPlan).toMatchObject({
+      route: 'terminal-tui'
+    })
+  })
+
+  it('forks a pane shown as a chat into a chat', async () => {
+    store.agentStatusByPaneKey = { [`tab-1:${LEAF_ID}`]: { agentType: 'codex' } }
+    const chatTab = { id: 'tab-1', launchAgent: 'codex', viewMode: 'chat' }
+    store.tabsByWorktree = { 'wt-1': [chatTab] }
+    const { forkAgentSessionFromPane } = await import('./terminal-agent-session-fork')
+
+    await forkAgentSessionFromPane({
+      pane: makePane('User: compare OAuth options'),
+      tabId: 'tab-1',
+      worktreeId: 'wt-1',
+      groupId: 'group-1'
+    })
+
+    expect(mockLaunchAgentInNewTab.mock.calls[0]?.[0].agentSessionLaunchPlan).toMatchObject({
+      route: 'structured-native-chat',
+      requestedSurface: 'chat'
+    })
+  })
+
   // A paired server's surface is published by the launcher; a seeding reveal would add a blank
   // host terminal beside the chat or agent terminal.
   it('reveals a paired fork without seeding a surface of its own', async () => {

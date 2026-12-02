@@ -253,7 +253,7 @@ function TerminalContextMenuItems({
           <MessageSquare />
           {translate(
             'components.tab.bar.SortableTabContextMenu.switchToChatView',
-            'Continue in Chat UI'
+            'Continue in Chat'
           )}
         </DropdownMenuItem>
       ) : null}

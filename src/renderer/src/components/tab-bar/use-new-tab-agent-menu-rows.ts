@@ -8,8 +8,8 @@ import { LOCAL_EXECUTION_HOST_ID, parseExecutionHostId } from '../../../../share
 import { lastVerifiedRuntimeStatus } from '../../../../shared/runtime-host-status'
 import { runtimeHostContactForEntry } from '../../../../shared/runtime-host-contact'
 import { isTuiAgent } from '../../../../shared/tui-agent-config'
-import { isNativeChatEnabled } from '../../../../shared/structured-native-chat-launch-route'
 import { useAppStore } from '@/store'
+import { isWebClientLocation } from '@/lib/web-client-location'
 import {
   structuredAgentLaunchSupport,
   type AgentLaunchRoutingInput
@@ -134,8 +134,8 @@ export function useNewTabAgentMenuRows(
   )
   const state = useAppStore.getState()
   const input = buildAgentLaunchRouteInput(state, { agent: 'claude', workspace })
-  const chatEnabled = isNativeChatEnabled(settings)
-  const plain = !chatEnabled || hostChatAnswer(input) === 'no-chats'
+  // Nothing to wait for where no chat can run: the Chat row is disabled and the agents are terminals.
+  const plain = hostChatAnswer(input) === 'no-chats' || isWebClientLocation()
   const local = facts.executionHostId === LOCAL_EXECUTION_HOST_ID
   // Why a branch: a host publishing availability answers every agent from its one health snapshot;
   // an older host shows this client's facts, and the click's admission states the host's refusal.
@@ -237,6 +237,7 @@ export function useNewTabAgentMenuRows(
     settings,
     detectedOnHost: detection.detectedIds,
     chatAgents,
+    isBrowserClient: isWebClientLocation(),
     hostChatAnswer: (agent) => {
       const route = buildAgentLaunchRouteInput(state, { agent, workspace })
       const preliminary = hostChatAnswer(
@@ -250,6 +251,10 @@ export function useNewTabAgentMenuRows(
       // An agent the host could not check keeps this client's facts; the click's admission decides.
       return !verdict || verdict === 'refused' ? 'not-on-host' : preliminary
     }
-  }).map((row) => ({ ...row, executionHostId: parseExecutionHostId(facts.executionHostId)?.id }))
+  }).map((row) =>
+    row.kind === 'chat-unavailable'
+      ? row
+      : { ...row, executionHostId: parseExecutionHostId(facts.executionHostId)?.id }
+  )
   return { state: 'settled', rows, detection }
 }

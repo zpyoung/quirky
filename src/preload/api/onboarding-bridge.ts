@@ -11,5 +11,9 @@ export const onboardingApi = {
     }
   ): Promise<OnboardingState> => ipcRenderer.invoke('onboarding:update', updates),
   getNativeChatUpgradeTipVariant: (): Promise<NativeChatUpgradeTipVariant> =>
-    ipcRenderer.invoke('onboarding:getNativeChatUpgradeTipVariant')
+    ipcRenderer.invoke('onboarding:getNativeChatUpgradeTipVariant'),
+  getChatProviderUpgradeNotice: (): Promise<'default-became-chat' | 'default-unchanged' | null> =>
+    ipcRenderer.invoke('onboarding:getChatProviderUpgradeNotice'),
+  markChatProviderUpgradeNoticeShown: (): Promise<void> =>
+    ipcRenderer.invoke('onboarding:markChatProviderUpgradeNoticeShown')
 } satisfies PreloadApi['onboarding']

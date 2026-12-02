@@ -51,7 +51,8 @@ export const STATIC_RIGHT_SIDEBAR_TABS = [
   'checks',
   'ports',
   'ledger',
-  'workstream'
+  'workstream',
+  'issues'
 ] as const
 
 // Plugin panels are open-ended `plugin:<publisher>.<id>/<panel>` keys, so the
@@ -125,7 +126,8 @@ export const TopLevelViewSchema = z.enum([
   'mobile',
   'heimdall',
   'ledger',
-  'workstreams-archive'
+  'workstreams-archive',
+  'issues'
 ])
 
 export const UiUpdateFields = z

@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ZodObject } from 'zod'
+import { ZodObject, ZodPipe } from 'zod'
 import type { OrchestrationCompatibilityEvidence } from '../../../shared/orchestration-compatibility-evidence'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../shared/orchestration-session-caller-codes'
 import { DeviceRegistry } from '../device-registry'
@@ -98,7 +98,8 @@ describe('orchestration session callers at the dispatch entry', () => {
     const registry = buildRegistry(ORCHESTRATION_METHODS)
     const partyNaming = [...registry.values()]
       .flatMap((method) => {
-        const schema = method.params
+        // a params schema ending in a transform is a pipe; its input side carries the fields
+        const schema = method.params instanceof ZodPipe ? method.params.in : method.params
         return schema instanceof ZodObject
           ? PARTY_NAMING_FIELDS.filter((field) => Object.hasOwn(schema.shape, field)).map(
               (field) => `${method.name} ${field}`
@@ -498,7 +499,7 @@ describe('orchestration session callers at the dispatch entry', () => {
       )
 
     it('resolves a session claim and leaves a request with no claim alone', async () => {
-      expect(SESSION_CALLER_ONLY_METHODS.size).toBe(5)
+      expect(SESSION_CALLER_ONLY_METHODS.size).toBe(11)
       expect(needsOrchestrationCallerResolution(viewRequest())).toBe(false)
       expect(needsOrchestrationCallerResolution(viewRequest(SESSION_X))).toBe(true)
 
@@ -520,6 +521,44 @@ describe('orchestration session callers at the dispatch entry', () => {
       await expect(
         resolveOrchestrationSessionCaller(h.runtime, viewRequest('not-a-session'), undefined)
       ).rejects.toMatchObject({ code: 'session-refused' })
+    })
+  })
+
+  describe('ask.register callers', () => {
+    const askRequest = (sessionId?: string) =>
+      orchestrationRequest(
+        'ask.register',
+        { spec: { questions: [] }, requestId: 'req_1', cwd: '/repo' },
+        sessionId ? { sessionId } : {}
+      )
+
+    it("resolves a native chat's session claim so its ask can be attributed", async () => {
+      expect(needsOrchestrationCallerResolution(askRequest())).toBe(false)
+      expect(needsOrchestrationCallerResolution(askRequest(SESSION_X))).toBe(true)
+
+      const resolved = await resolveOrchestrationSessionCaller(
+        h.runtime,
+        askRequest(SESSION_X),
+        undefined
+      )
+
+      expect(resolved.caller?.sessionId).toBe(SESSION_X)
+    })
+
+    it('lets a refused claim through unattributed instead of failing the ask', async () => {
+      const paired = await resolveOrchestrationSessionCaller(h.runtime, askRequest(SESSION_X), {
+        pairedDeviceId: 'device-1'
+      })
+      const malformed = await resolveOrchestrationSessionCaller(
+        h.runtime,
+        askRequest('not-a-session'),
+        undefined
+      )
+
+      for (const resolved of [paired, malformed]) {
+        expect(resolved.caller).toBeUndefined()
+        expect(resolved.request.orchestrationCompatibilityEvidence?.agentSessionId).toBeUndefined()
+      }
     })
   })
 })

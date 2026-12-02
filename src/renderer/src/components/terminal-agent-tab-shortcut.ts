@@ -1,4 +1,5 @@
 import type { KeybindingActionId, KeybindingOverrides } from '../../../shared/keybindings'
+import type { ChatProviderId } from '../../../shared/chat-provider'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import { useAppStore } from '../store'
 import { readDetectedAgentsForWorktree } from '@/lib/agent-detection-target-inventory'
@@ -10,7 +11,8 @@ import {
 
 export type TerminalAgentTabShortcut = {
   actionId: KeybindingActionId | null
-  agent: TuiAgent | null
+  /** `chat` when Chat is the default agent, so the chord opens a chat instead of an agent. */
+  agent: TuiAgent | ChatProviderId | null
   /** Set when the cached list has no usable agent; settles once the workspace's host answers. */
   pendingAgent?: Promise<TuiAgent | null>
 }
@@ -29,7 +31,8 @@ export function resolveTerminalAgentTabShortcut({
     const agent = resolveDefaultAgentForNewTab({
       defaultTuiAgent: state.settings?.defaultTuiAgent,
       detectedAgentIds: readDetectedAgentsForWorktree(state, activeWorktreeId),
-      disabledTuiAgents: state.settings?.disabledTuiAgents
+      disabledTuiAgents: state.settings?.disabledTuiAgents,
+      defaultAgentOpensChat: state.settings?.defaultAgentOpensChat === true
     })
     // Why: the cached list is empty until the host's probe lands (e.g. a paired server's
     // workspace right after it opens); ask that host instead of reporting no agent.

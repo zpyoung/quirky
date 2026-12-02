@@ -4,6 +4,10 @@ import type { AgentStatusEntry } from '../../../src/shared/agent-status-types'
 import type { TuiAgent } from '../../../src/shared/tui-agent'
 import { isBlankBrowserUrl } from '../browser/browser-url'
 import type { MobileSessionTab } from './mobile-session-route-types'
+import {
+  mobileChatIdentityOf,
+  mobileChatIdentityText
+} from '../components/mobile-chat-provider-identity'
 
 // Why: tab identity + title cleaning uses the same shared glyph/label maps as
 // desktop, so the two platforms do not drift on which titles identify agents.
@@ -63,7 +67,11 @@ export function getMobileSessionTabTitle(tab: MobileSessionTab): string {
     return tab.title || 'File'
   }
   if (tab.type === 'agent-session') {
-    return tab.title || 'Chat'
+    if (tab.title) {
+      return tab.title
+    }
+    const chat = tab.chatProvider === true ? mobileChatIdentityOf(tab) : null
+    return chat ? mobileChatIdentityText(chat) : 'Chat'
   }
   // Why: strip the leading agent status glyph (✳ etc.) once the tab shows the
   // provider icon. Mobile falls back for glyph-only titles because iOS can

@@ -1,3 +1,5 @@
+import { isAgentSessionHandleProvider } from '../../../src/shared/agent-session-provider-handle'
+import { resolveNewChatEngine } from '../../../src/shared/chat-provider'
 import type { TuiAgent } from '../../../src/shared/tui-agent'
 import {
   filterEnabledMobileTuiAgents,
@@ -9,11 +11,125 @@ import {
 export type MobileNewTabAgentSettings = {
   defaultTuiAgent?: TuiAgent | 'blank' | null
   disabledTuiAgents?: unknown
+  newChatEngine?: unknown
+  nativeChatProviders?: unknown
 }
 
 export type MobileNewTabAgentOption = {
   agent: TuiAgent
   label: string
+}
+
+/** The one Chat entry of the New tab list: the engine and model a new chat starts on, or why none can. */
+export type MobileNewTabChatOption = {
+  kind: 'chat'
+  label: 'Chat'
+  /** The engines a chat can run on here, the start engine first; the composer's picker lists them. */
+  engines: readonly TuiAgent[]
+  engine: TuiAgent | null
+  model?: string
+  unavailable?: 'no-engine' | 'ssh'
+}
+
+export type MobileNewTabOption =
+  | MobileNewTabChatOption
+  | ({ kind: 'agent' } & MobileNewTabAgentOption)
+
+function readNewChatEngineSetting(value: unknown): { agent: string; model?: string } | undefined {
+  if (typeof value !== 'object' || value === null) {
+    return undefined
+  }
+  const agent: unknown = Reflect.get(value, 'agent')
+  const model: unknown = Reflect.get(value, 'model')
+  if (typeof agent !== 'string' || agent === '') {
+    return undefined
+  }
+  return typeof model === 'string' && model !== '' ? { agent, model } : { agent }
+}
+
+/** The host's Chat engines choices; an engine set to false is not offered in Chat. */
+export function readNativeChatProviders(value: unknown): Partial<Record<string, boolean>> {
+  const providers: Partial<Record<string, boolean>> = {}
+  if (typeof value !== 'object' || value === null) {
+    return providers
+  }
+  for (const [agent, enabled] of Object.entries(value)) {
+    if (typeof enabled === 'boolean') {
+      providers[agent] = enabled
+    }
+  }
+  return providers
+}
+
+/**
+ * The engines the phone offers a chat on: the enabled detected agents it can open a chat for, as
+ * the New tab list orders them. A host that listed its registered agents decides which of them can
+ * chat. Without that list only Claude, Codex and the engine the owner chose are offered, because
+ * the phone cannot tell which others can.
+ */
+export function mobileNewTabChatEngines(
+  settings: MobileNewTabAgentSettings | null | undefined,
+  detectedAgentIds: Iterable<unknown>,
+  registeredAgentIds?: readonly string[] | null
+): TuiAgent[] {
+  const preferred = readNewChatEngineSetting(settings?.newChatEngine)?.agent
+  const switchedOff = readNativeChatProviders(settings?.nativeChatProviders)
+  return orderMobileNewTabAgents(
+    settings?.defaultTuiAgent,
+    detectedAgentIds,
+    settings?.disabledTuiAgents
+  ).filter(
+    (agent) =>
+      (registeredAgentIds
+        ? registeredAgentIds.includes(agent)
+        : isAgentSessionHandleProvider(agent) || agent === preferred) &&
+      switchedOff[agent] !== false
+  )
+}
+
+/** What the host said beyond the settings: `ssh` marks a workspace on an SSH host, where a chat
+ *  can't run, and `registeredAgentIds` is the agents the host registered, when it listed them. */
+export type MobileNewTabHostFacts = {
+  ssh?: boolean
+  registeredAgentIds?: readonly string[] | null
+}
+
+/** Chat as the first New tab entry. */
+export function buildMobileNewTabChatOption(
+  settings: MobileNewTabAgentSettings | null | undefined,
+  detectedAgentIds: Iterable<unknown> | null,
+  options: MobileNewTabHostFacts = {}
+): MobileNewTabChatOption | null {
+  if (!detectedAgentIds) {
+    return null
+  }
+  const engines = options.ssh
+    ? []
+    : mobileNewTabChatEngines(settings, detectedAgentIds, options.registeredAgentIds)
+  const resolved = resolveNewChatEngine({
+    settings: {
+      newChatEngine: readNewChatEngineSetting(settings?.newChatEngine),
+      nativeChatProviders: readNativeChatProviders(settings?.nativeChatProviders)
+    },
+    available: engines
+  })
+  const engine = engines.find((candidate) => candidate === resolved.engine)
+  if (engine === undefined) {
+    return {
+      kind: 'chat',
+      label: 'Chat',
+      engines,
+      engine: null,
+      unavailable: options.ssh ? 'ssh' : 'no-engine'
+    }
+  }
+  return {
+    kind: 'chat',
+    label: 'Chat',
+    engines: [engine, ...engines.filter((candidate) => candidate !== engine)],
+    engine,
+    ...('model' in resolved && resolved.model ? { model: resolved.model } : {})
+  }
 }
 
 export function orderMobileNewTabAgents(
@@ -48,4 +164,18 @@ export function buildMobileNewTabAgentOptions(
     agent,
     label: MOBILE_TUI_AGENT_LABELS[agent]
   }))
+}
+
+/** Chat first, then the agents that open terminals. */
+export function buildMobileNewTabOptions(
+  settings: MobileNewTabAgentSettings | null | undefined,
+  detectedAgentIds: Iterable<unknown> | null,
+  options: MobileNewTabHostFacts = {}
+): MobileNewTabOption[] {
+  const chat = buildMobileNewTabChatOption(settings, detectedAgentIds, options)
+  if (!chat) {
+    return []
+  }
+  const agents = buildMobileNewTabAgentOptions(settings, detectedAgentIds)
+  return [chat, ...agents.map((agent) => ({ kind: 'agent' as const, ...agent }))]
 }

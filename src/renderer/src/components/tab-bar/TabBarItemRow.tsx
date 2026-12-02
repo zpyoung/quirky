@@ -16,6 +16,16 @@ import {
   useStructuredChatTabNamingFailure
 } from '@/runtime/structured-conversation-name'
 import { agentTypeToIconAgent } from '@/lib/agent-status'
+import { translate } from '@/i18n/i18n'
+import { chatIdentity } from '../../../../shared/chat-provider'
+import { defaultAgentChatLabel } from '../../../../shared/agent-session-chat-label'
+
+/** A pre-update "Claude Chat" label now reads as "Chat"; the badge already names the engine. */
+function chatTabLabel(label: string, engine: string | undefined): string {
+  return engine && label === defaultAgentChatLabel(engine)
+    ? translate('chatProvider.tabTitle', 'Chat')
+    : label
+}
 
 // Why only values and `actions`: anything a tab draws must be a compared prop, or a skipped render shows it stale.
 type TabBarItemRowProps = {
@@ -69,7 +79,13 @@ function TabBarItemRow({
     unifiedTabId: item.unifiedTabId,
     visibleTabId: item.id,
     tabType: item.type,
-    label: getTabDragLabel(item, generatedTabTitlesEnabled),
+    label:
+      item.type === 'agent-session'
+        ? chatTabLabel(
+            getTabDragLabel(item, generatedTabTitlesEnabled),
+            item.data.agentSessionAgent
+          )
+        : getTabDragLabel(item, generatedTabTitlesEnabled),
     iconPath: item.type === 'editor' ? item.data.filePath : undefined,
     color: item.type === 'terminal' ? (item.data.color ?? null) : null
   }
@@ -115,12 +131,13 @@ function TabBarItemRow({
         tab={{
           id: item.id,
           worktreeId,
-          title: conversationName ?? item.data.label,
+          title: conversationName ?? chatTabLabel(item.data.label, nativeChat.agent),
           customTitle: item.data.customLabel,
           color: item.data.color
         }}
         // Why: a chat records its provider, so its title or turn state must never re-identify it.
         agent={agentTypeToIconAgent(nativeChat.agent)}
+        chat={nativeChat.agent ? chatIdentity(nativeChat.agent) : undefined}
         isExpanded={false}
         onActivate={actions.activateAgentSession}
         onToggleExpand={() => {}}

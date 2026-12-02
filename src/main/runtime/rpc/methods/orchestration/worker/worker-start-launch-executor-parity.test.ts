@@ -5,14 +5,10 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  downgradeAgentLaunchModeForHost,
-  type AgentLaunchModeReceipt
-} from '../../../../../agent-launch/agent-launch-mode'
+import type { AgentLaunchModeReceipt } from '../../../../../agent-launch/agent-launch-mode'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db'
-import { WORKER_START_VOCABULARY } from '../../orchestration-worker-start-mode'
 import { structuredWorkerIdentities } from '../../../../structured-worker-identity'
 import type { WorkerEffect } from './worker-topology'
 import { WorkerStartParams } from '../../../../../../shared/rpc-contract/orchestration-worker-start-params'
@@ -31,15 +27,14 @@ const { placeWorkerAgent } = await import('./worker-start-agent-placement')
 const STRUCTURED: AgentLaunchModeReceipt = {
   mode: 'structured',
   preferred: 'structured',
-  reason: 'user_default',
-  detail:
-    'Started a structured chat session worker, the default for new agent tabs in your settings.'
+  reason: 'requested',
+  detail: 'Started a structured chat session worker, as requested.'
 }
 const TERMINAL: AgentLaunchModeReceipt = {
   mode: 'terminal',
   preferred: 'terminal',
   reason: 'user_default',
-  detail: 'Started a terminal agent worker, the default for new agent tabs in your settings.'
+  detail: 'Started Claude in a terminal.'
 }
 const COORDINATOR = { id: 'wt_coord', repoId: 'repo_1' }
 const EXISTING = { id: 'wt_existing', repoId: 'repo_1' }
@@ -180,44 +175,26 @@ describe('a fresh worker through the launch executor', () => {
     expect(placed.structuredSession).not.toBeNull()
   })
 
-  it('starts a worker-<task> terminal in the worktree it created when the host refuses a chat', async () => {
+  it('refuses a chat worker the host cannot run, leaving a shell in the worktree it created', async () => {
     const f = fakes()
     f.runtime.getStructuredAgentSessionCreateSupport.mockResolvedValue({
       supported: false,
       reason: 'agent'
     })
 
-    const placed = await place(f, { mode: STRUCTURED })
+    await expect(place(f, { mode: STRUCTURED })).rejects.toMatchObject({
+      code: 'agent_launch_surface_unavailable',
+      message: "Chat can't start here: the execution host cannot create one here.",
+      workspaceCreated: true
+    })
 
     expect(f.runtime.createManagedWorktree).toHaveBeenCalledWith(
       expect.not.objectContaining({ startupAgent: expect.anything() })
     )
-    expect(f.runtime.createTerminal).toHaveBeenCalledTimes(1)
-    expect(f.runtime.createTerminal).toHaveBeenCalledWith('id:wt_new', {
-      startupAgent: 'claude',
-      launchSource: 'orchestration',
-      title: 'worker-task_1',
+    expect(f.runtime.createTerminal).toHaveBeenCalledExactlyOnceWith('id:wt_new', {
       surfaceOwner: false
     })
-    expect(f.stages).toEqual(['worktree_creating', 'worktree_created', 'terminal_creating'])
-    expect(f.failedStages).toEqual(['worktree_create', 'terminal_create', 'terminal_create'])
-    expect(placed.mode).toEqual(
-      downgradeAgentLaunchModeForHost(
-        STRUCTURED,
-        { supported: false, reason: 'agent' },
-        WORKER_START_VOCABULARY
-      )
-    )
-    expect(placed.mode.reason).toBe('structured_unsupported_on_host')
-    expect(placed).toMatchObject({ terminalHandle: 'term_worker', structuredSession: null })
-    expect(f.effects.at(-1)).toEqual({
-      kind: 'terminal',
-      role: 'agent',
-      action: 'created',
-      id: 'term_worker',
-      surface: 'background',
-      warning: undefined
-    })
+    expect(f.failedStages.at(-1)).toBe('terminal_create')
   })
 
   it('creates a terminal worker’s worktree agent-first: no host question and no surface stage', async () => {

@@ -11,13 +11,13 @@ function makeRequest(method: string, params?: unknown): RpcRequest {
   return { id: 'req-1', authToken: 'tok', method, params }
 }
 
-// The host's own structured-chat setting is off throughout: it is a launch preference, so it must
-// not decide whether chats a paired client opened come back after a restart.
+// The host has no chat setting that could decide whether chats a paired client opened come back
+// after a restart.
 function makeRuntime(): QuirkyRuntimeService {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the runtime members these RPCs read are staged.
   return {
     getRuntimeId: () => 'test-runtime',
-    getClientSettings: vi.fn(() => ({ experimentalNativeChat: false })),
+    getClientSettings: vi.fn(() => ({})),
     restoreStructuredAgentSessionTabs: vi.fn(),
     listMobileSessionTabs: vi.fn().mockResolvedValue(visibleSnapshot())
   } as unknown as QuirkyRuntimeService

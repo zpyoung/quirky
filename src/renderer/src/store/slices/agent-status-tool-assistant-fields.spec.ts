@@ -31,6 +31,25 @@ export function registerAgentStatusToolAssistantFieldsTests(): void {
       expect(entry.lastAssistantMessageIsToolOutput).toBe(true)
     })
 
+    it('keeps the chat marker on the entry beside the engine, and drops it when a later payload omits it', () => {
+      vi.useFakeTimers()
+      const store = createTestStore()
+      store.getState().setAgentStatus('tab-1:1', {
+        state: 'working',
+        prompt: 'Edit the config',
+        agentType: 'claude',
+        chatProvider: true
+      })
+      const entry = store.getState().agentStatusByPaneKey['tab-1:1']
+      expect(entry.chatProvider).toBe(true)
+      expect(entry.agentType).toBe('claude')
+
+      store
+        .getState()
+        .setAgentStatus('tab-1:1', { state: 'working', prompt: 'Edit', agentType: 'claude' })
+      expect(store.getState().agentStatusByPaneKey['tab-1:1'].chatProvider).toBeUndefined()
+    })
+
     it('clears fields to undefined when a later payload omits them', () => {
       vi.useFakeTimers()
       const store = createTestStore()

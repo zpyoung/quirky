@@ -2,7 +2,8 @@ import type { AgentJournalChatMode } from '../../../../../shared/agent-session-j
 import type { RenderItemOf } from '../chat-turns'
 import { translate } from '@/i18n/i18n'
 
-function modeLabel(mode: AgentJournalChatMode): string {
+/** The name a mode goes by in the transcript. */
+export function modeLabel(mode: AgentJournalChatMode): string {
   switch (mode) {
     case 'ask':
       return translate('components.chat.turn.modeAsk', 'Ask')

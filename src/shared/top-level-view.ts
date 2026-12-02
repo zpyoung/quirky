@@ -13,7 +13,8 @@ const TOP_LEVEL_VIEW_LOOKUP: Record<TopLevelView, true> = {
   mobile: true,
   heimdall: true,
   ledger: true,
-  'workstreams-archive': true
+  'workstreams-archive': true,
+  issues: true
 }
 
 export function isTopLevelView(value: unknown): value is TopLevelView {

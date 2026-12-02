@@ -32,6 +32,7 @@ function blockObservedAt(
     case 'workstream-activity':
       return null
     case 'ask':
+    case 'brainstorm-step':
     case 'changes':
     case 'error':
     case 'file-change':
@@ -39,6 +40,7 @@ function blockObservedAt(
     case 'mode':
     case 'plan':
     case 'status':
+    case 'switch':
     case 'test-result':
     case 'visual':
       return block.item.observedAt

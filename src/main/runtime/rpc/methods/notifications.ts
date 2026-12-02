@@ -1,4 +1,5 @@
 import { createNotificationStreamFilter } from './notification-stream-policy'
+import { projectNotificationChatIdentity } from './notifications-chat-identity'
 import { NotificationDismissParams } from '../../../../shared/public-rpc/public-methods/admin'
 import { defineStreamingMethod, defineMethod } from '../core'
 import {
@@ -19,12 +20,13 @@ export const NOTIFICATION_METHODS = [
     name: 'notifications.subscribe',
     permission: 'workspace',
     params: NotificationsSubscribeParams,
-    handler: async (params, { runtime, connectionId }, emit) => {
+    handler: async (params, context, emit) => {
+      const { runtime, connectionId } = context
       const shouldEmit = createNotificationStreamFilter(params?.includeDesktopSuppressed)
       await new Promise<void>((resolve) => {
         const unsubscribe = runtime.onNotificationDispatched((event) => {
           if (shouldEmit(event)) {
-            emit(event)
+            emit(projectNotificationChatIdentity(event, context))
           }
         })
 
@@ -64,12 +66,13 @@ export const NOTIFICATION_METHODS = [
     // Why: returns only notifications with seq > lastSeenSeq. The runtime owns
     // the monotonic seq, so this is the single source of truth for what the
     // client missed while its socket was reaped.
-    handler: async (params, { runtime }) => {
+    handler: async (params, context) => {
+      const { runtime } = context
       const missed = runtime.getMissedNotificationsSince(params.lastSeenSeq, params.epoch)
       return {
-        notifications: missed.filter(
-          createNotificationStreamFilter(params.includeDesktopSuppressed)
-        ),
+        notifications: missed
+          .filter(createNotificationStreamFilter(params.includeDesktopSuppressed))
+          .map((event) => projectNotificationChatIdentity(event, context)),
         epoch: runtime.getMobileNotificationEpoch(),
         ...(params.deliveredPushes
           ? { dismissedPushes: runtime.reconcileDismissedPushes(params.deliveredPushes) }

@@ -250,7 +250,11 @@ export function assertAdoptedConversationUnowned(
     if (record.sessionId === request.sessionId) {
       continue
     }
-    const holdsSameConversation = record.providerHandleChain.some(
+    const chains = [
+      record.providerHandleChain,
+      ...(record.dormantSegments ?? []).map((segment) => segment.providerHandleChain)
+    ]
+    const holdsSameConversation = chains.flat().some(
       (link) =>
         agentSessionProviderHandleRoot(link.handle) === root ||
         // One id from two chat agents that open the same conversations (`opencode`, `opencode2`).

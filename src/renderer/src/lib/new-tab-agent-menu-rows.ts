@@ -1,9 +1,7 @@
-import type { GlobalSettings } from '../../../shared/global-settings-types'
-import {
-  isNativeChatEnabled,
-  type NativeChatDefaultSettings
-} from '../../../shared/structured-native-chat-launch-route'
+import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
+import { resolveNewChatEngine } from '../../../shared/chat-provider'
 import type { ExecutionHostId } from '../../../shared/execution-host'
+import type { GlobalSettings } from '../../../shared/global-settings-types'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import { filterEnabledTuiAgents } from '../../../shared/tui-agent-selection'
 import { orderTabLaunchAgents as orderAgents } from '@/components/tab-bar/tab-agent-launch-options'
@@ -11,18 +9,54 @@ import { orderTabLaunchAgents as orderAgents } from '@/components/tab-bar/tab-ag
 /** What the workspace's machine says about opening an agent as a chat, installation aside. */
 export type HostChatAnswer = 'yes' | 'not-yet-known' | 'ssh' | 'wsl' | 'not-on-host' | 'no-chats'
 
-export type ChatUnavailableReason = 'check-failed' | 'not-installed' | 'ssh' | 'wsl' | 'not-on-host'
+export type ChatUnavailableReason = 'ssh' | 'wsl' | 'browser' | 'not-on-host' | 'check-failed'
 
-export type NewTabAgentMenuRow = (
-  | { kind: 'chat'; agent: TuiAgent }
-  | { kind: 'chat-unavailable'; agent: TuiAgent; reason: ChatUnavailableReason }
-  | { kind: 'cli'; agent: TuiAgent }
-  | { kind: 'terminal'; agent: TuiAgent }
-) & { executionHostId?: ExecutionHostId }
+export type NewTabAgentMenuRow =
+  | {
+      kind: 'chat'
+      /** Null when no engine can run a chat here; the row still opens a chat that says so. */
+      engine: StructuredAgentId | null
+      model?: string
+      executionHostId?: ExecutionHostId
+      /** Opens the chat as a new brainstorm that starts with the first message. */
+      brainstorm?: true
+    }
+  | { kind: 'chat-unavailable'; reason: ChatUnavailableReason }
+  | { kind: 'terminal'; agent: TuiAgent; executionHostId?: ExecutionHostId }
 
-export type NewTabAgentMenuSettings = NativeChatDefaultSettings &
-  Partial<Pick<GlobalSettings, 'defaultTuiAgent' | 'disabledTuiAgents' | 'nativeChatProviders'>>
+export type NewTabAgentMenuSettings = Partial<
+  Pick<
+    GlobalSettings,
+    'defaultTuiAgent' | 'disabledTuiAgents' | 'nativeChatProviders' | 'newChatEngine'
+  >
+>
 
+function unavailableReason(
+  answer: HostChatAnswer,
+  detectedOnHost: readonly TuiAgent[] | null
+): ChatUnavailableReason | null {
+  if (detectedOnHost === null) {
+    return 'check-failed'
+  }
+  switch (answer) {
+    // 'not-on-host' is about one agent's registration, which only narrows the engines.
+    case 'yes':
+    case 'not-on-host':
+      return null
+    case 'not-yet-known':
+      return 'check-failed'
+    case 'no-chats':
+      return 'not-on-host'
+    case 'ssh':
+    case 'wsl':
+      return answer
+  }
+}
+
+/**
+ * One Chat row first, then a terminal row per installed agent. The Chat row names the engine and
+ * model a new chat starts on; where the host can't run chats at all it stays, disabled, with why.
+ */
 export function buildNewTabAgentMenuRows(args: {
   settings: NewTabAgentMenuSettings | null | undefined
   /** The agents detected on the workspace's machine. */
@@ -30,48 +64,53 @@ export function buildNewTabAgentMenuRows(args: {
   /** The agents Quirky can open as a chat. */
   chatAgents: readonly TuiAgent[]
   hostChatAnswer: (agent: TuiAgent) => HostChatAnswer
+  /** The browser client has no host of its own to run a chat on. */
+  isBrowserClient?: boolean
 }): NewTabAgentMenuRow[] {
   const { settings } = args
   const defaultAgent = settings?.defaultTuiAgent
   const installed = filterEnabledTuiAgents(args.detectedOnHost ?? [], settings?.disabledTuiAgents)
-  if (!isNativeChatEnabled(settings) || args.hostChatAnswer('claude') === 'no-chats') {
-    return orderAgents(defaultAgent, installed).map((agent) => ({ kind: 'terminal', agent }))
+  const terminalRows = orderAgents(defaultAgent, installed).map((agent) => ({
+    kind: 'terminal' as const,
+    agent
+  }))
+  // Claude is built in, so its answer is the host's answer for chats as a whole.
+  const reason = args.isBrowserClient
+    ? 'browser'
+    : unavailableReason(args.hostChatAnswer('claude'), args.detectedOnHost)
+  if (reason) {
+    return [{ kind: 'chat-unavailable', reason }, ...terminalRows]
   }
-  const runnable: TuiAgent[] = []
-  const unavailable = new Map<TuiAgent, ChatUnavailableReason>()
-  for (const agent of filterEnabledTuiAgents(args.chatAgents, settings?.disabledTuiAgents)) {
-    // a chat provider the owner switched off stays hidden; an uninstalled one still shows, disabled
-    if (settings?.nativeChatProviders?.[agent] === false) {
-      continue
-    }
-    const answer = args.hostChatAnswer(agent)
-    if (answer === 'yes' && installed.includes(agent)) {
-      runnable.push(agent)
-    } else {
-      unavailable.set(
-        agent,
-        args.detectedOnHost === null
-          ? 'check-failed'
-          : answer === 'yes'
-            ? 'not-installed'
-            : answer === 'not-yet-known'
-              ? 'check-failed'
-              : answer === 'no-chats'
-                ? 'not-on-host'
-                : answer
-      )
-    }
-  }
+  const providers = settings?.nativeChatProviders
+  const runnable = orderAgents(
+    defaultAgent,
+    filterEnabledTuiAgents(args.chatAgents, settings?.disabledTuiAgents).filter(
+      (agent) =>
+        installed.includes(agent) &&
+        providers?.[agent] !== false &&
+        args.hostChatAnswer(agent) === 'yes'
+    )
+  )
+  const resolved = resolveNewChatEngine({
+    settings: {
+      ...(settings?.newChatEngine ? { newChatEngine: settings.newChatEngine } : {}),
+      ...(providers ? { nativeChatProviders: providers } : {})
+    },
+    available: runnable
+  })
   return [
-    ...orderAgents(defaultAgent, runnable).map((agent) => ({ kind: 'chat' as const, agent })),
-    ...orderAgents(defaultAgent, [...unavailable.keys()]).map((agent) => ({
-      kind: 'chat-unavailable' as const,
-      agent,
-      reason: unavailable.get(agent) ?? 'not-on-host'
-    })),
-    ...orderAgents(
-      defaultAgent,
-      installed.filter((agent) => !runnable.includes(agent))
-    ).map((agent) => ({ kind: 'cli' as const, agent }))
+    {
+      kind: 'chat',
+      engine: resolved.engine,
+      ...(resolved.engine !== null && resolved.model ? { model: resolved.model } : {})
+    },
+    ...terminalRows
   ]
+}
+
+/** The New brainstorm row: the Chat row's engine, when one can run a chat here. */
+export function newBrainstormMenuRows(rows: readonly NewTabAgentMenuRow[]): NewTabAgentMenuRow[] {
+  return rows.flatMap((row) =>
+    row.kind === 'chat' && row.engine !== null ? [{ ...row, brainstorm: true as const }] : []
+  )
 }

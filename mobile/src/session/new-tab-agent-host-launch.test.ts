@@ -1,0 +1,119 @@
+import { describe, expect, it, vi } from 'vitest'
+import {
+  AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY
+} from '../../../src/shared/agent-launch-runtime-capability'
+import type { RpcClient } from '../transport/rpc-client'
+import { newChatLaunch, newChatLaunchAttempt } from './mobile-new-chat-launch'
+import { launchNewTabAgentThroughHost } from './new-tab-agent-host-launch'
+import type { PendingSessionSelection } from './pending-session-selection'
+
+// haptics imports react-native, which vitest can't parse
+vi.mock('../platform/haptics', () => ({ triggerSuccess: vi.fn(), triggerError: vi.fn() }))
+
+const CHAT_HOST = [
+  AGENT_LAUNCH_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY
+]
+
+function requestParam(params: unknown, key: string): unknown {
+  return params && typeof params === 'object' && key in params
+    ? Object.getOwnPropertyDescriptor(params, key)?.value
+    : undefined
+}
+
+function chatLaunchHarness(sendRequest: RpcClient['sendRequest']) {
+  const client: RpcClient = {
+    sendRequest,
+    subscribe: () => () => {},
+    updateTerminalSubscriptionViewport: () => {},
+    getState: () => 'connected',
+    getReconnectAttempt: () => 0,
+    getLastConnectedAt: () => null,
+    onStateChange: () => () => {},
+    notifyForeground: () => {},
+    close: () => {}
+  }
+  const onOutcomeUnknown = vi.fn()
+  const reportCreateFailure = vi.fn()
+  const pendingSelectionRef: { current: PendingSessionSelection | null } = { current: null }
+  const launch = (chat: ReturnType<typeof newChatLaunch>) =>
+    launchNewTabAgentThroughHost({
+      client,
+      hostCapabilities: CHAT_HOST,
+      worktreeId: 'wt-1',
+      agent: 'claude',
+      options: { chat },
+      lock: 'lock-1',
+      pendingSelectionRef,
+      fetchSessionTabs: async () => {},
+      getSessionTabs: () => [],
+      showToast: () => {},
+      reportCreateFailure,
+      setCreateError: () => {},
+      onOutcomeUnknown
+    })
+  return { launch, onOutcomeUnknown, reportCreateFailure }
+}
+
+describe('launching a chat from the New tab composer', () => {
+  it('sends a retried submission under the same operation and reservation', async () => {
+    const sendRequest = vi.fn<RpcClient['sendRequest']>(async () => {
+      throw new Error('Request timed out')
+    })
+    const { launch, onOutcomeUnknown } = chatLaunchHarness(sendRequest)
+    const attempt = newChatLaunchAttempt('claude')
+
+    await launch(newChatLaunch({ message: 'hi', attempt }))
+    await launch(newChatLaunch({ message: 'hi', attempt }))
+
+    const [first, second] = sendRequest.mock.calls.map(([, params]) => params)
+    expect(requestParam(first, 'operationId')).toBe(attempt.operationId)
+    expect(second).toEqual(first)
+    expect(requestParam(first, 'sessionId')).toBe(attempt.reservation.sessionId)
+    expect(onOutcomeUnknown).toHaveBeenCalledTimes(2)
+  })
+
+  it('starts a new operation for a submission that names no attempt', async () => {
+    const sendRequest = vi.fn<RpcClient['sendRequest']>(async () => {
+      throw new Error('Request timed out')
+    })
+    const { launch } = chatLaunchHarness(sendRequest)
+
+    await launch(newChatLaunch({ message: 'hi' }))
+    await launch(newChatLaunch({ message: 'hi' }))
+
+    const [first, second] = sendRequest.mock.calls.map(([, params]) => params)
+    expect(requestParam(second, 'operationId')).not.toBe(requestParam(first, 'operationId'))
+    expect(requestParam(second, 'sessionId')).not.toBe(requestParam(first, 'sessionId'))
+  })
+
+  it('reports an unconfirmed launch as unknown, not as a failure the host reported', async () => {
+    const sendRequest = vi.fn<RpcClient['sendRequest']>(async () => {
+      throw new Error('Request timed out')
+    })
+    const { launch, onOutcomeUnknown, reportCreateFailure } = chatLaunchHarness(sendRequest)
+
+    await expect(launch(newChatLaunch({ message: 'hi' }))).resolves.toBe(true)
+
+    expect(onOutcomeUnknown).toHaveBeenCalledTimes(1)
+    expect(reportCreateFailure).not.toHaveBeenCalled()
+  })
+
+  it('reports a refusal the host gave as a failure, not as unknown', async () => {
+    const sendRequest = vi.fn<RpcClient['sendRequest']>(async () => ({
+      id: '1',
+      ok: false,
+      error: { code: 'no_engine', message: 'No chat engine is available on this host.' },
+      _meta: { runtimeId: 'r' }
+    }))
+    const { launch, onOutcomeUnknown, reportCreateFailure } = chatLaunchHarness(sendRequest)
+
+    await launch(newChatLaunch({ message: 'hi' }))
+
+    expect(onOutcomeUnknown).not.toHaveBeenCalled()
+    expect(reportCreateFailure).toHaveBeenCalledWith('No chat engine is available on this host.')
+  })
+})

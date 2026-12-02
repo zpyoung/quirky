@@ -123,6 +123,7 @@ export type UiViewHistory =
   | 'skills'
   | 'mobile'
   | 'ledger'
+  | 'issues'
   | 'heimdall'
   | 'workstreams-archive'
 

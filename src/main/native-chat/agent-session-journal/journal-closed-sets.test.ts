@@ -4,6 +4,7 @@
 // body's closed set at the same version is damage to them ("Unable to load this chat"), where a
 // turn's context usage is dropped instead. This snapshot sits beside the row version so that a
 // change to either is deliberate.
+// A new item kind rides the open `body.kind` path, so its inner closed sets are never read by older builds and need no bump.
 
 import { expect, it } from 'vitest'
 import { z } from 'zod'
@@ -23,6 +24,19 @@ function isClosedValue(value: unknown): value is ClosedValue {
     typeof value === 'number' ||
     typeof value === 'boolean' ||
     value === null
+  )
+}
+
+/** `openEnum`: an enum with `z.string().transform(...)` beside it, so a value a newer host adds
+ *  reads as the fallback. It is open by design and holds no closed set. */
+function isOpenEnum(schema: z.ZodUnion): boolean {
+  const [known, salvage, ...rest] = schema.options
+  return (
+    rest.length === 0 &&
+    known instanceof z.ZodEnum &&
+    salvage instanceof z.ZodPipe &&
+    salvage.in instanceof z.ZodString &&
+    salvage.out instanceof z.ZodTransform
   )
 }
 
@@ -53,6 +67,11 @@ function collectClosedSets(
     collectClosedSets(schema.unwrap(), path, into)
   } else if (schema instanceof z.ZodArray) {
     collectClosedSets(schema.element, `${path}[]`, into)
+  } else if (schema instanceof z.ZodUnion && isOpenEnum(schema)) {
+    // an open enum salvages unknown values, so it holds no closed set
+  } else if (schema instanceof z.ZodPipe && schema.out instanceof z.ZodTransform) {
+    // a transform output names no value, so only what the pipe reads can be closed
+    collectClosedSets(schema.in, path, into)
   } else if (schema instanceof z.ZodUnion) {
     for (const option of schema.options) {
       collectClosedSets(option, path, into)
@@ -103,7 +122,13 @@ const SNAPSHOT = {
     'body.mode': ['accept-edits', 'ask', 'auto', 'full-access', 'plan'],
     'body.previous': ['accept-edits', 'ask', 'auto', 'full-access', 'plan'],
     'body.placement': ['inline', 'pane'],
-    'body.state': ['failed', 'passed', 'running']
+    'body.state': ['answered', 'failed', 'open', 'passed', 'running', 'superseded'],
+    'body.permission.from': ['accept-edits', 'ask', 'auto', 'full-access'],
+    'body.permission.to': ['accept-edits', 'ask', 'auto', 'full-access'],
+    'body.handoff.state': ['fresh-fallback', 'pending', 'sent'],
+    'body.handoff.kind': ['catch-up', 'full'],
+    'body.handoff.reason': ['account-gone', 'catch-up-too-large', 'not-resumable'],
+    'body.origin': ['fork', 'rewind', 'switch']
   },
   catchAll: ['body.blocks[].type', 'body.subject.kind', 'body.threadGoal.state', 'body.kind']
 }

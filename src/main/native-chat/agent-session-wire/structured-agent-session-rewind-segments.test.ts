@@ -1,0 +1,428 @@
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session-journal-types'
+import { AgentSessionJournal } from '../agent-session-journal/journal-store'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
+import { computeAgentSessionPayloadFingerprint } from '../../../shared/agent-session-mutation-envelope'
+import type { AgentSessionRecordStore } from '../../runtime/agent-session-record-store'
+import { openTestAgentSessionRecordStore } from '../../runtime/agent-session-record-store-test-harness'
+import { StructuredAgentSessionHost } from './structured-agent-session-host'
+import { buildPendingHarnessHandoff } from '../harness-switch/harness-switch-handoff-delivery'
+import { segmentOfItem } from '../harness-switch/segment-attribution'
+import type {
+  StructuredAgentSessionAdapter,
+  StructuredAgentSessionAcquireInput,
+  AgentSessionDispatchOutcome
+} from './structured-agent-session-adapter'
+import type { StructuredAgentSessionEventSink } from './structured-agent-session-event-sink'
+import {
+  HOST_TEST_NOW,
+  HOST_TEST_SESSION,
+  HOST_TEST_THREAD,
+  hostTestAttachParams,
+  hostTestMessage,
+  hostTestOperationId,
+  resetHostTestOperationIds
+} from './structured-agent-session-host-test-data'
+import { openTestJournalHostDatabase } from '../agent-session-journal/journal-host-database-test-support'
+import { createStructuredAgentSessionLogger } from './structured-agent-session-logger'
+import { codexProviderHandle } from '../../../shared/agent-session-provider-handle-encoding'
+import { startsWhenPublished } from './structured-agent-session-instant-start.test-support'
+import {
+  AGENT_SESSION_SWITCH_HARNESS_METHOD,
+  type AgentSessionSwitchHarnessParams
+} from '../../../shared/rpc-contract/structured-agent-session-switch-params'
+import { structuredAgentSessionPayloadFingerprint } from '../../../shared/structured-agent-session-mutation'
+import { claudeProviderHandle } from '../../../shared/agent-session-provider-handle-encoding'
+import { claudeAndCodexAgents } from './structured-agent-session-adapter-router-test-support'
+
+const caller = { callerKey: 'desktop' }
+let clock = HOST_TEST_NOW
+let directory: string
+let store: AgentSessionRecordStore
+let host: StructuredAgentSessionHost
+let sink: StructuredAgentSessionEventSink
+const rewind = vi.fn<NonNullable<StructuredAgentSessionAdapter['rewind']>>()
+const recoverRewind = vi.fn<NonNullable<StructuredAgentSessionAdapter['recoverRewind']>>()
+
+beforeEach(async () => {
+  clock = HOST_TEST_NOW
+  resetHostTestOperationIds()
+  rewind.mockReset().mockResolvedValue({ ok: true })
+  recoverRewind.mockReset().mockResolvedValue({ ok: true })
+  directory = await mkdtemp(join(tmpdir(), 'quirky-rewind-segments-'))
+  store = await openTestAgentSessionRecordStore(directory)
+})
+afterEach(async () => {
+  await host.flushAllStreamedEvents()
+  await rm(directory, { recursive: true, force: true })
+})
+
+async function params(itemId: string, epoch?: string) {
+  const expectedEpoch = epoch ?? (await host.journalSnapshot(HOST_TEST_SESSION)).cursor.epoch
+  return {
+    itemId,
+    expectedEpoch,
+    envelope: {
+      sessionId: HOST_TEST_SESSION,
+      clientOperationId: hostTestOperationId(),
+      expectedRuntimeFence: store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence,
+      payloadFingerprint: computeAgentSessionPayloadFingerprint({
+        method: 'agentSession.rewind',
+        sessionId: HOST_TEST_SESSION,
+        fields: { itemId, expectedEpoch }
+      })
+    }
+  }
+}
+
+describe('host rewind across harness segments', () => {
+  const CLAUDE_SESSION = '11111111-1111-4111-8111-111111111111'
+  const CLAUDE_HOME = { variable: 'CLAUDE_CONFIG_DIR', path: '/home/dev/.claude' }
+  const CODEX_HOME = { variable: 'CODEX_HOME', path: '/home/dev/.codex' }
+  const claudeKey = (uuid: string) =>
+    agentJournalItemKey({ provider: 'claude', sessionId: CLAUDE_SESSION, uuid })
+  const codexKey = (turnId: string) =>
+    agentJournalItemKey({
+      provider: 'codex',
+      threadId: HOST_TEST_THREAD,
+      turnId,
+      ordinal: 0
+    })
+  const forkForRewind = vi.fn<NonNullable<StructuredAgentSessionAdapter['forkForRewind']>>()
+
+  /** One host over both agents. `codexRewinds` decides whether Codex declares a native rewind. */
+  async function openChat(startOn: 'claude' | 'codex', codexRewinds: boolean) {
+    forkForRewind.mockReset().mockImplementation(async ({ record }) => ({
+      ok: true,
+      fork: {
+        sessionId: '22222222-2222-4222-8222-222222222222',
+        sourceSessionId: CLAUDE_SESSION,
+        replacesSessionId: record.providerHandleChain.at(-1)?.handle.nativeId ?? CLAUDE_SESSION,
+        materialized: true
+      }
+    }))
+    const base = {
+      supportsCreate: () => true,
+      supportsLocation: () => true,
+      acquire: async (input: StructuredAgentSessionAcquireInput) => {
+        sink = input.events!
+        const claude = input.identity.agent === 'claude'
+        return {
+          process: {
+            hostId: 'local',
+            pid: 4100,
+            processStartTimeMs: HOST_TEST_NOW,
+            spawnToken: input.spawnToken
+          },
+          acquisitionGeneration: `generation-${input.fence}`,
+          link: {
+            linkId: `link-${input.identity.agent}-${input.fence}`,
+            mintedAtFence: input.fence,
+            observedAt: HOST_TEST_NOW,
+            origin: store.getRecord(HOST_TEST_SESSION)?.providerHandleChain.length
+              ? ('resumed' as const)
+              : ('created' as const),
+            handle: claude
+              ? claudeProviderHandle(CLAUDE_SESSION, 'answer-2')
+              : codexProviderHandle(HOST_TEST_THREAD)
+          }
+        }
+      },
+      dispatch: vi.fn(async (): Promise<AgentSessionDispatchOutcome> => ({ state: 'admitted' })),
+      cancelTurn: async () => ({ cancelled: false }),
+      answerPrompt: async () => {},
+      setOption: async () => {},
+      releaseAcquisition: async () => true,
+      closeSession: async () => true
+    }
+    const claudeAdapter = startsWhenPublished(
+      { ...base, rewindSupport: () => ({ supported: true }), forkForRewind },
+      () => host
+    )
+    const codexAdapter = startsWhenPublished(
+      codexRewinds
+        ? { ...base, rewindSupport: () => ({ supported: true }), rewind, recoverRewind }
+        : base,
+      () => host
+    )
+    host = new StructuredAgentSessionHost({
+      agents: claudeAndCodexAgents({ claude: claudeAdapter, codex: codexAdapter }),
+      logger: createStructuredAgentSessionLogger(),
+      store,
+      adapter: codexRewinds ? { ...claudeAdapter, rewind, recoverRewind } : claudeAdapter,
+      journalDatabase: openTestJournalHostDatabase(directory),
+      claimKeyId: 'key',
+      now: () => clock,
+      probeOwner: async () => ({ outcome: 'exit-observed' })
+    })
+    expect(
+      await host.attach(
+        caller,
+        startOn === 'claude'
+          ? hostTestAttachParams(null, {
+              provider: 'claude',
+              agent: 'claude',
+              accountHome: CLAUDE_HOME,
+              providerHandle: { kind: 'claude', sessionId: CLAUDE_SESSION, leafUuid: 'answer-2' }
+            })
+          : hostTestAttachParams(null)
+      )
+    ).toMatchObject({ ok: true })
+  }
+
+  const claudeTurn = (uuid: string, role: 'user' | 'assistant') =>
+    sink.appendItem(
+      { provider: 'claude', sessionId: CLAUDE_SESSION, uuid },
+      { ...hostTestMessage(uuid), role },
+      { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+  const codexTurn = (turnId: string, role: 'user' | 'assistant') =>
+    sink.appendItem(
+      { provider: 'codex', threadId: HOST_TEST_THREAD, turnId, ordinal: 0 },
+      { ...hostTestMessage(turnId), role },
+      { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+
+  async function switchTo(agent: 'claude' | 'codex') {
+    const fields = { agent, interrupt: 'none' as const, carryPrompts: true }
+    const call: AgentSessionSwitchHarnessParams = {
+      envelope: {
+        sessionId: HOST_TEST_SESSION,
+        clientOperationId: hostTestOperationId(),
+        expectedRuntimeFence: store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence,
+        payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+          method: AGENT_SESSION_SWITCH_HARNESS_METHOD,
+          sessionId: HOST_TEST_SESSION,
+          fields
+        })
+      },
+      ...fields
+    }
+    expect(
+      await host.switchHarness(caller, call, {
+        resolveAccountHome: async (id) => (id === 'claude' ? CLAUDE_HOME : CODEX_HOME),
+        accountHomeResolves: async () => true
+      })
+    ).toMatchObject({ status: 'switched' })
+  }
+
+  async function texts() {
+    return (await host.journalSnapshot(HOST_TEST_SESSION)).items.flatMap(({ body }) =>
+      body.kind === 'message' && body.blocks[0]?.type === 'text' ? [body.blocks[0].text] : []
+    )
+  }
+
+  /** A Claude chat with two turns that moved to Codex and ran two Codex turns there. */
+  async function claudeThenCodex() {
+    await openChat('claude', true)
+    claudeTurn('prompt-1', 'user')
+    claudeTurn('answer-1', 'assistant')
+    claudeTurn('prompt-2', 'user')
+    await host.flushStreamedEvents(HOST_TEST_SESSION)
+    await switchTo('codex')
+    codexTurn('codex-1', 'user')
+    codexTurn('codex-1-reply', 'assistant')
+    await host.flushStreamedEvents(HOST_TEST_SESSION)
+  }
+
+  it('returns to the earlier harness through its own rewind and drops the later segment', async () => {
+    await claudeThenCodex()
+    const result = await host.rewind(caller, await params(claudeKey('prompt-2')))
+    expect(result).toMatchObject({ ok: true })
+    expect(forkForRewind).toHaveBeenCalledWith(
+      expect.objectContaining({ beforeMessage: { sessionId: CLAUDE_SESSION, uuid: 'prompt-2' } })
+    )
+    const record = store.getRecord(HOST_TEST_SESSION)!
+    expect(record.provider).toBe('claude')
+    expect(record.dormantSegments ?? []).toEqual([])
+    expect(record.pendingHandoff).toBeUndefined()
+    expect(await texts()).toEqual(['prompt-1', 'answer-1'])
+    expect(
+      (await host.journalSnapshot(HOST_TEST_SESSION)).items.map((i) => i.body.kind)
+    ).not.toContain('switch')
+  })
+
+  it('refuses a stale epoch before moving the chat off its harness', async () => {
+    await claudeThenCodex()
+    const before = store.getRecord(HOST_TEST_SESSION)!
+    expect(
+      await host.rewind(caller, await params(claudeKey('prompt-2'), 'old-epoch'))
+    ).toMatchObject({ ok: false, refusal: { rewindReason: 'stale-epoch' } })
+    expect(store.getRecord(HOST_TEST_SESSION)).toEqual(before)
+  })
+
+  it('starts a harness without native rewind fresh, owed the history up to the turn', async () => {
+    await openChat('codex', false)
+    codexTurn('turn-1', 'user')
+    codexTurn('turn-1-reply', 'assistant')
+    codexTurn('turn-2', 'user')
+    await host.flushStreamedEvents(HOST_TEST_SESSION)
+    await switchTo('claude')
+    claudeTurn('claude-1', 'user')
+    await host.flushStreamedEvents(HOST_TEST_SESSION)
+    const originalSegment = store.getRecord(HOST_TEST_SESSION)!.dormantSegments![0]!.segmentId
+
+    const result = await host.rewind(caller, await params(codexKey('turn-2')))
+
+    expect(result).toMatchObject({ ok: true })
+    const record = store.getRecord(HOST_TEST_SESSION)!
+    expect(record).toMatchObject({ provider: 'codex', liveSegmentId: originalSegment })
+    expect(record.providerHandleChain).toEqual([])
+    expect(record.dormantSegments ?? []).toEqual([])
+    const { items } = await host.journalSnapshot(HOST_TEST_SESSION)
+    expect(await texts()).toEqual(['turn-1', 'turn-1-reply'])
+    const row = items.at(-1)
+    expect(row?.body).toMatchObject({
+      kind: 'switch',
+      origin: 'rewind',
+      toAgent: 'codex',
+      handoff: { state: 'pending' }
+    })
+    expect(record.pendingHandoff).toEqual({
+      switchItemId: row?.itemId,
+      kind: 'full',
+      sinceItemId: null,
+      untilItemId: codexKey('turn-1-reply'),
+      carriedPrompts: [],
+      planDraft: null
+    })
+  })
+
+  it('keeps the turns a fresh rewind retains on the harness it returned to', async () => {
+    await openChat('codex', false)
+    codexTurn('turn-1', 'user')
+    codexTurn('turn-1-reply', 'assistant')
+    codexTurn('turn-2', 'user')
+    await host.flushStreamedEvents(HOST_TEST_SESSION)
+    await switchTo('claude')
+    claudeTurn('claude-1', 'user')
+    await host.flushStreamedEvents(HOST_TEST_SESSION)
+
+    expect(await host.rewind(caller, await params(codexKey('turn-2')))).toMatchObject({ ok: true })
+
+    const record = store.getRecord(HOST_TEST_SESSION)!
+    const { items } = await host.journalSnapshot(HOST_TEST_SESSION)
+    expect(items.at(-1)?.body).toMatchObject({
+      kind: 'switch',
+      fromAgent: 'codex',
+      toAgent: 'codex',
+      fromSegmentId: record.liveSegmentId,
+      toSegmentId: record.liveSegmentId
+    })
+    expect(segmentOfItem(items, record, codexKey('turn-1-reply'))).toMatchObject({
+      agent: 'codex',
+      live: true
+    })
+    const handoff = buildPendingHarnessHandoff({
+      items,
+      pending: record.pendingHandoff!,
+      agent: 'codex',
+      model: undefined,
+      transcriptPath: '/tmp/full.md'
+    })
+    expect(handoff.text).toContain('Codex: turn-1-reply')
+    expect(handoff.text).not.toContain('Claude:')
+  })
+
+  it('drops a dormant segment of the target harness that started after the target turn', async () => {
+    await openChat('claude', true)
+    claudeTurn('prompt-1', 'user')
+    claudeTurn('answer-1', 'assistant')
+    claudeTurn('prompt-2', 'user')
+    await host.flushStreamedEvents(HOST_TEST_SESSION)
+    await switchTo('codex')
+    codexTurn('codex-1', 'user')
+    await host.flushStreamedEvents(HOST_TEST_SESSION)
+    await switchTo('claude')
+    claudeTurn('prompt-3', 'user')
+    await host.flushStreamedEvents(HOST_TEST_SESSION)
+    expect(store.getRecord(HOST_TEST_SESSION)).toMatchObject({ provider: 'claude' })
+    expect(
+      store.getRecord(HOST_TEST_SESSION)!.dormantSegments?.map((segment) => segment.provider)
+    ).toEqual(['codex'])
+
+    expect(await host.rewind(caller, await params(claudeKey('prompt-2')))).toMatchObject({
+      ok: true
+    })
+
+    const record = store.getRecord(HOST_TEST_SESSION)!
+    expect(record.provider).toBe('claude')
+    expect(record.dormantSegments ?? []).toEqual([])
+    expect(record.pendingHandoff).toBeUndefined()
+    expect(await texts()).toEqual(['prompt-1', 'answer-1'])
+    expect(
+      (await host.journalSnapshot(HOST_TEST_SESSION)).items.map((i) => i.body.kind)
+    ).not.toContain('switch')
+  })
+
+  it('leaves the chat on its segments and its journal untouched when the target harness refuses', async () => {
+    await claudeThenCodex()
+    const before = store.getRecord(HOST_TEST_SESSION)!
+    const journalBefore = (await host.journalSnapshot(HOST_TEST_SESSION)).items
+    forkForRewind.mockResolvedValueOnce({ ok: false, reason: 'provider-refused' })
+
+    expect(await host.rewind(caller, await params(claudeKey('prompt-2')))).toMatchObject({
+      ok: false
+    })
+
+    const record = store.getRecord(HOST_TEST_SESSION)!
+    expect(record).toMatchObject({
+      provider: before.provider,
+      liveSegmentId: before.liveSegmentId,
+      accountHome: before.accountHome
+    })
+    expect(record.providerHandleChain).toEqual(before.providerHandleChain)
+    expect(record.dormantSegments).toEqual(before.dormantSegments)
+    expect(record.pendingHandoff).toEqual(before.pendingHandoff)
+    expect((await host.journalSnapshot(HOST_TEST_SESSION)).items).toEqual(journalBefore)
+  })
+
+  it('puts a chat back on its segments when the journal cut of a fresh rewind fails', async () => {
+    await openChat('codex', false)
+    codexTurn('turn-1', 'user')
+    codexTurn('turn-1-reply', 'assistant')
+    codexTurn('turn-2', 'user')
+    await host.flushStreamedEvents(HOST_TEST_SESSION)
+    await switchTo('claude')
+    claudeTurn('claude-1', 'user')
+    await host.flushStreamedEvents(HOST_TEST_SESSION)
+    const before = store.getRecord(HOST_TEST_SESSION)!
+    const journalBefore = (await host.journalSnapshot(HOST_TEST_SESSION)).items
+    const cut = vi
+      .spyOn(AgentSessionJournal.prototype, 'replaceEpochItems')
+      .mockRejectedValueOnce(new Error('journal cut failed'))
+
+    const outcome = await host.rewind(caller, await params(codexKey('turn-2'))).catch(() => null)
+    expect(cut).toHaveBeenCalledOnce()
+    cut.mockRestore()
+
+    expect(outcome?.ok ?? false).toBe(false)
+    const record = store.getRecord(HOST_TEST_SESSION)!
+    expect(record).toMatchObject({
+      provider: 'claude',
+      liveSegmentId: before.liveSegmentId
+    })
+    expect(record.providerHandleChain).toEqual(before.providerHandleChain)
+    expect(record.dormantSegments).toEqual(before.dormantSegments)
+    expect(record.pendingHandoff).toEqual(before.pendingHandoff)
+    expect((await host.journalSnapshot(HOST_TEST_SESSION)).items).toEqual(journalBefore)
+  })
+
+  it('rewinds a native harness through its own rewind when the target is on its segment', async () => {
+    await openChat('codex', true)
+    codexTurn('turn-1', 'user')
+    codexTurn('turn-2', 'user')
+    await host.flushStreamedEvents(HOST_TEST_SESSION)
+    await switchTo('claude')
+    claudeTurn('claude-1', 'user')
+    await host.flushStreamedEvents(HOST_TEST_SESSION)
+    expect(await host.rewind(caller, await params(codexKey('turn-2')))).toMatchObject({ ok: true })
+    expect(rewind).toHaveBeenCalledOnce()
+    expect(store.getRecord(HOST_TEST_SESSION)).toMatchObject({ provider: 'codex' })
+    expect(store.getRecord(HOST_TEST_SESSION)?.dormantSegments ?? []).toEqual([])
+    expect(await texts()).toEqual(['turn-1'])
+  })
+})

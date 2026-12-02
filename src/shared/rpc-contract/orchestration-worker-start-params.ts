@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isChatProviderAgent } from '../chat-provider'
 import { OptionalFiniteNumber, OptionalString, requiredString } from './rpc-param-primitives'
 
 export const OptionalWorkerLaunchPreference = z
@@ -27,6 +28,10 @@ export const WorkerStartParams = z
     setup: z.enum(['run', 'skip', 'inherit']).optional(),
     terminal: OptionalString,
     agent: OptionalString,
+    /** The agent that runs a chat; valid only with `agent: 'chat'`. */
+    engine: OptionalString,
+    /** Set by the `agent: 'chat'` normalization; a worker is a terminal agent without it. */
+    surface: z.literal('chat').optional(),
     model: OptionalWorkerLaunchPreference,
     effort: OptionalWorkerLaunchPreference,
     retryOf: OptionalString,
@@ -34,6 +39,13 @@ export const WorkerStartParams = z
     devMode: z.boolean().optional()
   })
   .superRefine((params, ctx) => {
+    if (params.engine && !isChatProviderAgent(params.agent)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['engine'],
+        message: '--engine is only valid with --agent chat'
+      })
+    }
     if (!params.task && !params.spec) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -59,3 +71,10 @@ export const WorkerStartParams = z
       })
     }
   })
+  // Same normalization as `agent.launch`: both forms of a chat worker read as an engine plus
+  // `surface: 'chat'`; a chat with no engine keeps `agent: 'chat'` for the host to resolve.
+  .transform(({ engine, ...params }) =>
+    isChatProviderAgent(params.agent)
+      ? { ...params, ...(engine ? { agent: engine } : {}), surface: 'chat' as const }
+      : params
+  )

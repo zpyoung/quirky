@@ -270,8 +270,8 @@ describe('SortableTabContextMenu', () => {
   it('does not expose a native/terminal view switch', () => {
     const { container } = renderMenu()
 
-    expect(container.textContent).not.toContain('Continue with Terminal Agent')
-    expect(container.textContent).not.toContain('Continue in Chat UI')
+    expect(container.textContent).not.toMatch(/Continue in .+ terminal/)
+    expect(container.textContent).not.toContain('Continue in Chat')
   })
 
   it('offers the session-history chat/CLI move right above Pin Tab', () => {

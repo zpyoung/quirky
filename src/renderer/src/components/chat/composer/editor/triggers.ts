@@ -1,9 +1,12 @@
 import type { EditorState } from '@codemirror/state'
 import type { Trigger } from './types'
 
+const SWITCH_ARGUMENT = /(^|\s)\/(switch[ \t]+\S*)$/
+
 /**
  * The `@` or `/` trigger under the cursor, or null. Either begins a trigger at the start of the
  * document or after whitespace, never mid-word. A `/` token holding a second `/` is a path, not a command.
+ * The one trigger that spans a space is `/switch <agent>`, so its argument can be completed.
  */
 export function detectTrigger(state: EditorState): Trigger | null {
   const selection = state.selection.main
@@ -13,6 +16,11 @@ export function detectTrigger(state: EditorState): Trigger | null {
   const head = selection.head
   const before = state.doc.sliceString(Math.max(0, head - 512), head)
   const offset = head - before.length
+  const switchArgument = SWITCH_ARGUMENT.exec(before)
+  if (switchArgument) {
+    const [, leading = '', query = ''] = switchArgument
+    return { kind: '/', query, from: offset + switchArgument.index + leading.length, to: head }
+  }
   let start = before.length
   while (start > 0 && !/\s/.test(before[start - 1]!)) {
     start--

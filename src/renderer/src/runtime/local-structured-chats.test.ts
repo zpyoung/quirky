@@ -1,69 +1,48 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ held: false, isWebClient: false }))
+const mocks = vi.hoisted(() => ({ isWebClient: false }))
 
 vi.mock('@/lib/web-client-location', () => ({ isWebClientLocation: () => mocks.isWebClient }))
-vi.mock('@/store', () => ({ useAppStore: { getState: () => ({}) } }))
 vi.mock('./local-structured-session-tabs-sync/inventory-refresh', () => ({
   restoreLocalStructuredSessionTabsOnce: vi.fn(async () => undefined)
 }))
 
 import {
+  localStructuredChatsInUse,
   resetLocalStructuredChatsForTests,
   restoreLocalStructuredChatsAtStartup
 } from './local-structured-chats'
 
-const SETTING_OFF = { experimentalNativeChat: false }
-const SETTING_ON = { experimentalNativeChat: true }
-
 beforeEach(() => {
-  mocks.held = false
   mocks.isWebClient = false
   resetLocalStructuredChatsForTests()
-  vi.stubGlobal('window', {
-    api: {
-      app: {
-        holdsStructuredAgentSessions: async () => mocks.held,
-        onStructuredAgentSessionsHeldChanged: () => () => undefined
-      }
-    }
-  })
 })
 
 describe("startup's restore of this machine's structured chats", () => {
-  it('runs no session-tab census for a default user who never held a chat', async () => {
+  // Chat is always a launchable row, so its chats come back whether or not a launch ever made one.
+  it('restores the chats of a machine that holds none', async () => {
     const step = vi.fn(async () => undefined)
 
-    await restoreLocalStructuredChatsAtStartup(SETTING_OFF, step)
-
-    expect(step).not.toHaveBeenCalled()
-  })
-
-  // Existing chats come back whatever the setting says.
-  it('restores the chats this machine holds with the setting off', async () => {
-    mocks.held = true
-    const step = vi.fn(async () => undefined)
-
-    await restoreLocalStructuredChatsAtStartup(SETTING_OFF, step)
-
-    expect(step).toHaveBeenCalledOnce()
-  })
-
-  it('restores when the setting launches structured chats', async () => {
-    const step = vi.fn(async () => undefined)
-
-    await restoreLocalStructuredChatsAtStartup(SETTING_ON, step)
+    await restoreLocalStructuredChatsAtStartup(step)
 
     expect(step).toHaveBeenCalledOnce()
   })
 
   it('never restores in the browser client', async () => {
     mocks.isWebClient = true
-    mocks.held = true
     const step = vi.fn(async () => undefined)
 
-    await restoreLocalStructuredChatsAtStartup(SETTING_ON, step)
+    await restoreLocalStructuredChatsAtStartup(step)
 
     expect(step).not.toHaveBeenCalled()
+  })
+})
+
+describe('whether this machine mirrors structured chats', () => {
+  it('is on for the desktop app and off for the browser client', async () => {
+    await expect(localStructuredChatsInUse()).resolves.toBe(true)
+
+    mocks.isWebClient = true
+    await expect(localStructuredChatsInUse()).resolves.toBe(false)
   })
 })

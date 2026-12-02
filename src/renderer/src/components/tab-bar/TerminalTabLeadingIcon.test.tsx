@@ -86,4 +86,24 @@ describe('TerminalTabLeadingIcon', () => {
     expect(markup).toContain('data-agent-icon="codex"')
     expect(markup).not.toContain('data-testid="tab-agent-activity-indicator"')
   })
+
+  it('shows a chat as the Chat glyph with its engine as a badge', () => {
+    const markup = renderToStaticMarkup(
+      <TooltipProvider>
+        <TerminalTabLeadingIcon
+          agent="claude"
+          chat={{ provider: 'chat', engine: 'claude' }}
+          activityStatus="working"
+          shell={undefined}
+          showUnreadActivity={false}
+          isActive
+        />
+      </TooltipProvider>
+    )
+
+    expect(markup).toContain('data-agent-icon="chat"')
+    expect(markup).toContain('data-chat-provider-icon="claude"')
+    expect(markup).toContain('data-chat-engine-badge="claude"')
+    expect(markup).toContain('data-agent-activity-status="working"')
+  })
 })

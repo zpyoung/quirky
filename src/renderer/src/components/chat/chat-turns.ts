@@ -32,9 +32,11 @@ export type ChatBlock =
   | { type: 'changes'; item: RenderItemOf<'turn-changes'> }
   | { type: 'plan'; item: RenderItemOf<'plan'> }
   | { type: 'visual'; item: RenderItemOf<'visual'> }
+  | { type: 'brainstorm-step'; item: RenderItemOf<'brainstorm-step'> }
   | { type: 'agents'; agentIds: string[] }
   | { type: 'mode'; item: RenderItemOf<'mode'> }
   | { type: 'fork'; item: RenderItemOf<'fork'> }
+  | { type: 'switch'; item: RenderItemOf<'switch'> }
   | { type: 'status'; item: RenderItemOf<'status'> | RenderItemOf<'message'> }
   | { type: 'error'; item: RenderItemOf<'status'> }
   | { type: 'workstream-activity'; entry: ActivityEntry }
@@ -47,6 +49,14 @@ export type ChatTurn = {
   user: AgentJournalRenderItem | null
   blocks: ChatBlock[]
   end: ChatTurnEnd | null
+  /** The harness that made this turn. */
+  agent: string
+  /** A later switch moved the chat off the harness that made this turn. */
+  beforeSwitch: boolean
+  /** The chat has changed harness at least once, so each turn says which one made it. */
+  switched: boolean
+  /** How many turns follow this one; what a rewind to it would remove. */
+  laterTurns: number
   /** The host's record says the turn is still running, which `end: null` alone cannot tell from
    *  a turn with no record. */
   recordRunning: boolean
@@ -62,6 +72,8 @@ function isKind<K extends AgentJournalItemBody['kind']>(
 type Draft = {
   turn: ChatTurn
   agents: Extract<ChatBlock, { type: 'agents' }> | null
+  /** Switches the chat had made when this turn opened. */
+  switchesBefore: number
 }
 
 /** Whether `next` is a later write of the same identity as `held`: by revision, then by the
@@ -131,13 +143,17 @@ function textOf(blocks: readonly NativeChatBlock[]): string {
  * The journal as turns. A user message opens a turn, and rows before the first one go in a turn
  * with no user. Everything else lands in the open turn in journal order, with one block per
  * identity: tool calls by `callId`, test results by `callId`, plans by version, visuals by view,
- * and changes by turn, each holding its newest revision where it first appeared. Rows a subagent
+ * brainstorm steps by step, and changes by turn, each holding its newest revision where it first
+ * appeared. Rows a subagent
  * produced stay out except the roster blocks that name subagents, which gather into one
  * `agents` block per turn; background tasks have their own panel.
+ *
+ * Each turn also names the harness that made it: the one a switch row before it entered, and before
+ * any switch the one the first switch left, which is `sessionAgent` when the chat never switched.
  */
 export function projectChatTurns(
   items: readonly AgentJournalRenderItem[],
-  _options: { sessionAgent: string }
+  options: { sessionAgent: string }
 ): ChatTurn[] {
   const drafts: Draft[] = []
   const hiddenApprovals = planApprovalIds(items)
@@ -152,6 +168,9 @@ export function projectChatTurns(
     { item: AgentJournalRenderItem; apply: (next: AgentJournalRenderItem) => void }
   >()
 
+  let segmentAgent = firstSwitchSource(items) ?? options.sessionAgent
+  let switchCount = 0
+
   const open = (first: AgentJournalRenderItem, user: AgentJournalRenderItem | null): Draft => {
     const draft: Draft = {
       turn: {
@@ -161,9 +180,14 @@ export function projectChatTurns(
         user,
         blocks: [],
         end: null,
+        agent: segmentAgent,
+        beforeSwitch: false,
+        switched: false,
+        laterTurns: 0,
         recordRunning: false
       },
-      agents: null
+      agents: null,
+      switchesBefore: switchCount
     }
     drafts.push(draft)
     if (user) {
@@ -271,6 +295,15 @@ export function projectChatTurns(
       }
       continue
     }
+    if (isKind(item, 'brainstorm-step')) {
+      const identity = `brainstorm-step:${item.body.brainstormId}:${item.body.stepId}`
+      if (!revise(identity, noCounter, item)) {
+        const block = { type: 'brainstorm-step' as const, item }
+        current(item).turn.blocks.push(block)
+        track('brainstorm-step', identity, item, block)
+      }
+      continue
+    }
     if (!root) {
       continue
     }
@@ -330,6 +363,15 @@ export function projectChatTurns(
       current(item).turn.blocks.push({ type: 'mode', item })
     } else if (isKind(item, 'fork')) {
       current(item).turn.blocks.push({ type: 'fork', item })
+    } else if (isKind(item, 'switch')) {
+      const identity = `switch:${item.itemId}`
+      if (!revise(identity, noCounter, item)) {
+        const block = { type: 'switch' as const, item }
+        current(item).turn.blocks.push(block)
+        track('switch', identity, item, block)
+        segmentAgent = item.body.toAgent
+        switchCount += 1
+      }
     } else if (isKind(item, 'status')) {
       current(item).turn.blocks.push(
         item.body.failure ? { type: 'error', item } : { type: 'status', item }
@@ -346,7 +388,23 @@ export function projectChatTurns(
       draft.turn.startedAt = record.startedAt ?? record.requestedAt ?? draft.turn.at
     }
   }
-  return drafts.map(({ turn }) => ({ ...turn, blocks: foldMarkers(turn.blocks) }))
+  return drafts.map(({ turn, switchesBefore }, index) => ({
+    ...turn,
+    blocks: foldMarkers(turn.blocks),
+    beforeSwitch: switchesBefore < switchCount,
+    switched: switchCount > 0,
+    laterTurns: drafts.length - 1 - index
+  }))
+}
+
+/** The harness the chat started on, named by its first switch row; undefined when it never switched. */
+function firstSwitchSource(items: readonly AgentJournalRenderItem[]): string | undefined {
+  for (const item of items) {
+    if (item.body.kind === 'switch' && isRootAgentJournalItem(item)) {
+      return item.body.fromAgent
+    }
+  }
+  return undefined
 }
 
 /** Adjacent activity blocks (a hidden row between two runs of calls) read as one folded run. */

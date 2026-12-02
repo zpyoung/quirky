@@ -10,6 +10,7 @@ import { installBrowserFindListener } from './preload-runtime-support'
 import { appApi } from './api/app-bridge'
 import { ledgerApi } from './api/ledger-bridge'
 import { workstreamsApi } from './api/workstreams-bridge'
+import { issuesApi } from './api/issues-bridge'
 import { quirkyProfilesApi } from './api/quirky-profiles-bridge'
 import { platformApi } from './api/platform-bridge'
 import { pwshApi } from './api/pwsh-bridge'
@@ -96,6 +97,7 @@ const api = {
   forkSessionHandoff: buildForkSessionHandoffApi(),
   forkSessionInfo: buildForkSessionInfoApi(),
   ledger: ledgerApi,
+  issues: issuesApi,
   app: appApi,
   quirkyProfiles: quirkyProfilesApi,
   platform: platformApi,
