@@ -23,21 +23,22 @@ export function migrateV44(this: OrchestrationDb, current: number): void {
 // SQLite cannot alter a CHECK, so the table is rebuilt from its own stored SQL: every column added
 // by an earlier migration comes along, and so does every index and trigger that named it.
 function widenMessagesTypeCheck(this: OrchestrationDb): void {
-  const table = this.db
+  const tableSql = this.db
     .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'messages'")
-    .get() as { sql: string } | undefined
-  if (!table?.sql.includes(LAST_TYPE)) {
+    .get()?.sql
+  if (typeof tableSql !== 'string' || !tableSql.includes(LAST_TYPE)) {
     throw new Error('messages table has no type CHECK to widen for workstream_signal')
   }
   const dependents = this.db
     .prepare(
       "SELECT sql FROM sqlite_master WHERE tbl_name = 'messages' AND type IN ('index', 'trigger') AND sql IS NOT NULL"
     )
-    .all() as { sql: string }[]
+    .all()
+    .flatMap((row) => (typeof row.sql === 'string' ? [row.sql] : []))
   const sequence = this.db
     .prepare("SELECT seq FROM sqlite_sequence WHERE name = 'messages'")
-    .get() as { seq: number } | undefined
-  const rebuilt = table.sql
+    .get()?.seq
+  const rebuilt = tableSql
     .replace(/^CREATE TABLE\s+(?:IF NOT EXISTS\s+)?"?messages"?/i, 'CREATE TABLE messages_v44')
     .replace(LAST_TYPE, LAST_AND_NEW_TYPE)
   this.db.exec(`
@@ -47,12 +48,12 @@ function widenMessagesTypeCheck(this: OrchestrationDb): void {
     ALTER TABLE messages_v44 RENAME TO messages;
   `)
   for (const dependent of dependents) {
-    this.db.exec(dependent.sql)
+    this.db.exec(dependent)
   }
-  if (sequence) {
+  if (typeof sequence === 'number') {
     // Keeps the AUTOINCREMENT high-water mark, so a deleted tail's sequence numbers are not reused.
     this.db
       .prepare("UPDATE sqlite_sequence SET seq = MAX(seq, ?) WHERE name = 'messages'")
-      .run(sequence.seq)
+      .run(sequence)
   }
 }

@@ -12,6 +12,9 @@ import { ORCHESTRATION_METHODS } from '../../orchestration'
 import { launchFederatedWorkerAgent } from '../federation/federated-worker-agent-launch'
 import { FederationAttachStartParams } from '../federation/federation-start-schema'
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: workerStart reads only the fields each stubbed runtime result supplies.
+const partialRuntimeResult = (value: object): never => value as never
+
 describe('workstream worker branch and membership', () => {
   const coordinatorPaneKey = 'tab_coord:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
   const previousHooks = getWorkstreamWorkerHooks()
@@ -78,32 +81,42 @@ describe('workstream worker branch and membership', () => {
       handle === 'term_worker' ? 'runtime_test:term_worker:1' : null
     )
     vi.spyOn(runtime, 'validateOrchestrationAgentLauncher').mockImplementation(() => {})
-    vi.spyOn(runtime, 'showTerminal').mockResolvedValue({
-      handle: 'term_coord',
-      worktreeId: 'repo::parent',
-      status: 'running'
-    } as never)
-    vi.spyOn(runtime, 'showManagedWorktree').mockResolvedValue({
-      id: 'repo::parent',
-      repoId: 'repo'
-    } as never)
-    vi.spyOn(runtime, 'showRepo').mockResolvedValue({ id: 'repo', kind: 'git' } as never)
-    vi.spyOn(runtime, 'createManagedWorktree').mockResolvedValue({
-      worktree: { id: 'repo::created', repoId: 'repo' },
-      startupTerminal: { spawned: true, handle: 'term_worker' },
-      setupReceipt: {
-        requested: 'run',
-        hookFound: false,
-        startupPolicy: 'start-immediately',
-        state: 'not_configured'
-      }
-    } as never)
+    vi.spyOn(runtime, 'showTerminal').mockResolvedValue(
+      partialRuntimeResult({
+        handle: 'term_coord',
+        worktreeId: 'repo::parent',
+        status: 'running'
+      })
+    )
+    vi.spyOn(runtime, 'showManagedWorktree').mockResolvedValue(
+      partialRuntimeResult({
+        id: 'repo::parent',
+        repoId: 'repo'
+      })
+    )
+    vi.spyOn(runtime, 'showRepo').mockResolvedValue(
+      partialRuntimeResult({ id: 'repo', kind: 'git' })
+    )
+    vi.spyOn(runtime, 'createManagedWorktree').mockResolvedValue(
+      partialRuntimeResult({
+        worktree: { id: 'repo::created', repoId: 'repo' },
+        startupTerminal: { spawned: true, handle: 'term_worker' },
+        setupReceipt: {
+          requested: 'run',
+          hookFound: false,
+          startupPolicy: 'start-immediately',
+          state: 'not_configured'
+        }
+      })
+    )
     vi.spyOn(runtime, 'createTerminal')
-    vi.spyOn(runtime, 'listTerminals').mockResolvedValue({
-      terminals: [{ handle: 'term_worker', title: 'Codex' }],
-      totalCount: 1,
-      truncated: false
-    } as never)
+    vi.spyOn(runtime, 'listTerminals').mockResolvedValue(
+      partialRuntimeResult({
+        terminals: [{ handle: 'term_worker', title: 'Codex' }],
+        totalCount: 1,
+        truncated: false
+      })
+    )
     vi.spyOn(runtime, 'waitForTerminal').mockResolvedValue({
       handle: 'term_worker',
       condition: 'tui-idle',

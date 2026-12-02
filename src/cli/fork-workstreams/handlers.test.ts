@@ -27,10 +27,9 @@ function workstream(overrides: Partial<Workstream> = {}): Workstream {
     },
     branchBase: 'zpyoung/pro-123',
     settings: { workerCap: 4, defaultWorkerAgent: null },
-    // SAFETY: the key is a test fixture string; the brand only exists at the type level.
     home: {
       hostId: 'host-1',
-      workspaceKey: 'folder:home' as Workstream['home']['workspaceKey'],
+      workspaceKey: 'folder:home',
       folderPath: '/home'
     },
     orchestrator: {
@@ -45,7 +44,7 @@ function workstream(overrides: Partial<Workstream> = {}): Workstream {
     members: [
       {
         hostId: 'host-1',
-        workspaceKey: 'folder:m1' as Workstream['home']['workspaceKey'],
+        workspaceKey: 'folder:m1',
         ownership: 'owned',
         repoIdentity: 'quirky',
         branch: 'zpyoung/pro-123/api',

@@ -143,8 +143,7 @@ function createWorld() {
     term_member: MEMBER_WORKTREE
   }
   const showScope = vi.fn(async (selector: string) => ({ id: selector }))
-  // SAFETY: the gate and rpcContextFromTransport read only these members of the runtime.
-  const runtime = {
+  const runtimeDouble = {
     approvalGate,
     activityTrail,
     getTerminalPaneKey: vi.fn((_handle: string): string | null => null),
@@ -158,7 +157,9 @@ function createWorld() {
       }
       return { environmentId: REMOTE_ENVIRONMENT_ID }
     })
-  } as unknown as QuirkyRuntimeService
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate and rpcContextFromTransport read only these members of the runtime.
+  const runtime = runtimeDouble as unknown as QuirkyRuntimeService
   return {
     runtime,
     registered,

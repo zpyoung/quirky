@@ -70,7 +70,8 @@ export function isBoundaryMutation(method: string, params: unknown): boolean {
     case 'legacy-cli':
     case 'unstable':
       return classification.destructive !== undefined
-    default:
+    case 'internal':
+    case undefined:
       return false
   }
 }

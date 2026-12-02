@@ -245,8 +245,12 @@ export function countLiveWorkstreamDispatches(db: OrchestrationDb, runId: string
             AND (worker.state IS NULL OR worker.state IN ${LIVE_WORKER_STATES_SQL})
        )`
     )
-    .get(runId, runId) as { live: number }
-  return row.live
+    .get(runId, runId)
+  const live = row?.live
+  if (typeof live !== 'number') {
+    throw new Error('live workstream dispatch count query returned no count')
+  }
+  return live
 }
 
 /**
