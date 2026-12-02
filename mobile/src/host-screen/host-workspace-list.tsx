@@ -22,6 +22,10 @@ import {
   HostWorkspaceListReopen,
   HostWorkspaceListStates
 } from '../worktree/host-workspace-list-states'
+import {
+  ALL_WORKSPACE_VIEW_ID,
+  BUILTIN_NEEDS_YOU_VIEW_ID
+} from '../../../src/shared/workspace-view/workspace-view-ui'
 import { getWorktreeStatus } from '../worktree/workspace-list-sections'
 import { repoColor } from '../worktree/repo-color'
 import { getWorktreeCardDetails } from '../../../src/shared/worktree/card-properties'
@@ -136,6 +140,11 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
           catalogError={state.catalogError}
           search={state.search}
           activeFilterCount={controller.activeFilterCount}
+          onShowAll={
+            state.view.activeViewId === BUILTIN_NEEDS_YOU_VIEW_ID
+              ? () => settings.switchView(ALL_WORKSPACE_VIEW_ID)
+              : undefined
+          }
         />
       )}
 

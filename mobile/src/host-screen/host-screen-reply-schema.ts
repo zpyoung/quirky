@@ -198,7 +198,10 @@ export const hostViewSettingsSchema = z
         'visibleWorkspaceHostIds',
         z.array(z.string()).nullable()
       ),
-      workspaceHostScope: salvagedOptional('workspaceHostScope', z.string())
+      workspaceHostScope: salvagedOptional('workspaceHostScope', z.string()),
+      // Rows stay opaque: normalizeSavedWorkspaceViews is the reader that drops a view it cannot use.
+      savedWorkspaceViews: salvagedOptional('savedWorkspaceViews', z.array(z.unknown())),
+      hiddenBuiltinViews: salvagedOptional('hiddenBuiltinViews', z.array(z.string()))
     })
   })
   .transform((reply) => reply.ui)

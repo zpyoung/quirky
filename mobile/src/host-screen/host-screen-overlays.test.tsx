@@ -12,7 +12,13 @@ vi.mock('react-native', () => ({
   View: 'View'
 }))
 vi.mock('expo-secure-store', () => ({ WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'when-unlocked' }))
-vi.mock('lucide-react-native', () => ({ Moon: 'Moon', Pin: 'Pin', PinOff: 'PinOff' }))
+vi.mock('lucide-react-native', () => ({
+  Archive: 'Archive',
+  ArchiveRestore: 'ArchiveRestore',
+  Moon: 'Moon',
+  Pin: 'Pin',
+  PinOff: 'PinOff'
+}))
 vi.mock('../agent-history/worktree-navigation-actions', () => ({
   buildWorktreeNavigationActions: () => []
 }))
@@ -39,9 +45,9 @@ afterEach(() => {
 })
 
 /** The long-press sheet for `row`. */
-async function renderSheet(row: Partial<Worktree>) {
+async function renderSheet(row: Partial<Worktree>, actions: object = {}) {
   const controller = {
-    actions: {},
+    actions,
     catalog: {},
     client: new FakeSession('connected'),
     connState: 'connected',
@@ -53,6 +59,7 @@ async function renderSheet(row: Partial<Worktree>) {
     state: {
       actionTarget: { worktreeId: 'wt', repo: 'quirky', branch: 'main', ...row },
       confirmDelete: null,
+      setActionTarget: vi.fn(),
       view: INITIAL_MOBILE_VIEW,
       hostLabelById: new Map(),
       pinnedIds: new Set()
@@ -91,6 +98,26 @@ describe('the workspace long-press sheet', () => {
     expect(await icon({}, 'Pin')).toBe('Pin')
     act(() => renderer?.unmount())
     expect(await icon({ isPinned: true }, 'Unpin')).toBe('PinOff')
+  })
+
+  it('offers Archive, and Unarchive for an archived row, with the matching icon', async () => {
+    const find = async (row: Partial<Worktree>, label: string) =>
+      (await renderSheet(row)).sheet.props.actions.find(
+        (action: { label: string }) => action.label === label
+      )
+    expect((await find({}, 'Archive')).icon).toBe('Archive')
+    act(() => renderer?.unmount())
+    expect((await find({ isArchived: true }, 'Unarchive')).icon).toBe('ArchiveRestore')
+  })
+
+  it('archives the pressed row', async () => {
+    const toggleArchive = vi.fn()
+    const { sheet } = await renderSheet({}, { toggleArchive })
+    const archive = sheet.props.actions.find(
+      (action: { label: string }) => action.label === 'Archive'
+    )
+    archive.onPress()
+    expect(toggleArchive).toHaveBeenCalledWith(expect.objectContaining({ worktreeId: 'wt' }))
   })
 
   it("shows the workspace's details above its actions", async () => {

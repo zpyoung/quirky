@@ -146,6 +146,27 @@ describe('host screen reply schemas', () => {
     expect(parsed.workspaceStatuses).toEqual([{ id: 'active', label: 'Active' }])
   })
 
+  it('reads saved views and hidden built-ins, and leaves a host without them absent', () => {
+    const view = { id: 'v1', name: 'Release 2.4', starred: true }
+    const parsed = hostViewSettingsSchema.parse({
+      ui: { savedWorkspaceViews: [view], hiddenBuiltinViews: ['needs-you'], groupBy: 'tag' }
+    })
+    expect(parsed.savedWorkspaceViews).toEqual([view])
+    expect(parsed.hiddenBuiltinViews).toEqual(['needs-you'])
+    expect(parsed.groupBy).toBe('tag')
+    const older = hostViewSettingsSchema.parse({ ui: { groupBy: 'repo' } })
+    expect(older.savedWorkspaceViews).toBeUndefined()
+    expect(older.hiddenBuiltinViews).toBeUndefined()
+  })
+
+  it('salvages unreadable view fields to absent', () => {
+    const parsed = hostViewSettingsSchema.parse({
+      ui: { savedWorkspaceViews: 'none', hiddenBuiltinViews: [3] }
+    })
+    expect(parsed.savedWorkspaceViews).toBeUndefined()
+    expect(parsed.hiddenBuiltinViews).toBeUndefined()
+  })
+
   it('reads every Workspace options value the desktop mirrors to its phone', () => {
     const ui = {
       hideAutomationGeneratedWorkspaces: true,

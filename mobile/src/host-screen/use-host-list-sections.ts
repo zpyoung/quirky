@@ -8,6 +8,8 @@ import { buildProjectSectionCatalog } from '../worktree/project-section-catalog'
 import { useWorkspaceSections } from '../worktree/use-workspace-sections'
 import { buildFilterRepos, type WorkspaceSectionRepo } from '../worktree/workspace-filter-repos'
 import type { Section, SectionRepo, Worktree } from '../worktree/workspace-list-types'
+import { BUILTIN_NEEDS_YOU_VIEW_ID } from '../../../src/shared/workspace-view/workspace-view-ui'
+import { narrowSectionsToNeedsYou } from '../worktree/phone-needs-you'
 import { rowFiltersForView } from '../worktree/workspace-view-settings'
 import { buildSidebarFeedCatalog } from '../../../src/shared/sidebar-list/sidebar-feed-catalog'
 import { buildHostFeedView } from './host-sidebar-feed-inputs'
@@ -173,6 +175,21 @@ function useFeedHostListSections({
 }
 
 /** Switch point: the list comes from the host's sidebar feed, or the phone builds it itself. */
-export const useHostListSections = QUIRKY_SIDEBAR_INPUTS_IS_MAIN
+const useBaseHostListSections = QUIRKY_SIDEBAR_INPUTS_IS_MAIN
   ? useFeedHostListSections
   : useLegacyHostListSections
+
+/** The base list, cut to the rows that need the user while this phone shows Needs you. */
+export function useHostListSections(inputs: HostListSectionsInputs): HostListSections {
+  const base = useBaseHostListSections(inputs)
+  const showsNeedsYou = inputs.state.view.activeViewId === BUILTIN_NEEDS_YOU_VIEW_ID
+  const sections = useMemo(
+    () => (showsNeedsYou ? narrowSectionsToNeedsYou(base.sections) : base.sections),
+    [base.sections, showsNeedsYou]
+  )
+  const rawSections = useMemo(
+    () => (showsNeedsYou ? narrowSectionsToNeedsYou(base.rawSections) : base.rawSections),
+    [base.rawSections, showsNeedsYou]
+  )
+  return showsNeedsYou ? { ...base, sections, rawSections } : base
+}

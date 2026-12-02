@@ -26,6 +26,7 @@ import { useHostScreenIdentity } from './use-host-screen-identity'
 import { useHostScreenState } from './use-host-screen-state'
 import { useHostViewSettings } from './use-host-view-settings'
 import { countActiveWorkspaceFilters } from '../../../src/shared/workspace-view/workspace-row-filters'
+import { countNeedsYouRows } from '../worktree/phone-needs-you'
 import { useHostWorktreeActions } from './use-host-worktree-actions'
 import { useHostWorktreeCatalog } from './use-host-worktree-catalog'
 import { useHostDisplay } from '../transport/use-host-display'
@@ -151,6 +152,7 @@ export function useHostScreenController({
       ),
     [state.view.filters, uniqueRepos]
   )
+  const needsYouCount = useMemo(() => countNeedsYouRows(displayWorktrees), [displayWorktrees])
   const existingWorktreePaths = useMemo(() => state.worktrees.map((w) => w.path), [state.worktrees])
   const activeWorktreeScroll = useActiveWorktreeScroll(sectionsResult.sections)
 
@@ -178,6 +180,7 @@ export function useHostScreenController({
     isReadOnly: connState === 'auth-failed',
     isWideLayout,
     lastConnectedAt,
+    needsYouCount,
     noticeParam,
     now,
     onHideSidebar,

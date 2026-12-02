@@ -16,6 +16,13 @@ import {
 import { resolveVisibleWorkspaceHostIds } from '../../../src/shared/workspace-view/workspace-host-visibility'
 import type { PersistedUIState } from '../../../src/shared/persisted-ui-state-types'
 import type { WORKSPACE_VIEW_UI_FIELDS } from '../../../src/shared/workspace-view/workspace-view-ui-fields'
+import {
+  ALL_WORKSPACE_VIEW_ID,
+  BUILTIN_NEEDS_YOU_VIEW_ID,
+  normalizeSavedWorkspaceViews,
+  type SavedWorkspaceView
+} from '../../../src/shared/workspace-view/workspace-view-ui'
+import { resolveEffectiveWorkspaceView } from '../../../src/shared/workspace-view/effective-workspace-view'
 import type { FilterState } from './workspace-list-types'
 import type {
   AgentActivityDisplayMode,
@@ -46,10 +53,26 @@ export type WorkspaceViewSettings = {
   >
 >
 
+/** What `ui.get` adds for views; read-only here, because the phone never saves or edits a view. */
+export type HostViewReads = WorkspaceViewSettings & {
+  savedWorkspaceViews?: readonly unknown[]
+  hiddenBuiltinViews?: readonly string[]
+}
+
+/** The list-shaping fields a view decides. */
+export type MobileViewShape = Pick<MobileViewState, 'groupBy' | 'sortBy' | 'filters'>
+
 export type MobileViewState = {
   groupBy: PersistedUIState['groupBy']
   sortBy: PersistedUIState['sortBy']
   filters: FilterState
+  /** The desktop's saved views, as it last reported them. */
+  savedViews: readonly SavedWorkspaceView[]
+  hiddenBuiltinViews: readonly string[]
+  /** This phone's own choice: All, Needs you or a saved view's id. Never written to the host. */
+  activeViewId: string
+  /** The desktop's own group, sort and filters while another view shows over them; null on All. */
+  allViewShape: MobileViewShape | null
   collapsedGroups: readonly string[]
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
   /** Null until the desktop's value is read; the served project list's order stands in. */
@@ -73,6 +96,10 @@ export const INITIAL_MOBILE_VIEW: MobileViewState = {
   groupBy: 'repo',
   sortBy: 'recent',
   filters: NO_WORKSPACE_ROW_FILTERS,
+  savedViews: [],
+  hiddenBuiltinViews: [],
+  activeViewId: ALL_WORKSPACE_VIEW_ID,
+  allViewShape: null,
   collapsedGroups: [],
   workspaceStatuses: DEFAULT_WORKSPACE_STATUSES,
   projectOrderBy: null,
@@ -88,15 +115,21 @@ export const INITIAL_MOBILE_VIEW: MobileViewState = {
  * is a desktop setting, not ui.set state: only setCardLayout patches it, once the host accepted the setting.
  */
 export type MobileViewPatch = Partial<
-  Omit<MobileViewState, 'filters' | 'sharesOtherClientFilter' | 'newCardStyle'>
+  Omit<
+    MobileViewState,
+    | 'filters'
+    | 'sharesOtherClientFilter'
+    | 'newCardStyle'
+    | 'savedViews'
+    | 'hiddenBuiltinViews'
+    | 'activeViewId'
+    | 'allViewShape'
+  >
 > & {
   filters?: Partial<FilterState>
 }
 
-// Why no 'tag': the phone lists no tag sections, so a desktop grouped by tag reads as the phone's own grouping.
-const GROUP_BY_VALUES: readonly string[] = WORKSPACE_GROUP_BY_CHOICES.map(
-  (choice) => choice.id
-).filter((id) => id !== 'tag')
+const GROUP_BY_VALUES: readonly string[] = WORKSPACE_GROUP_BY_CHOICES.map((choice) => choice.id)
 const SORT_BY_VALUES: readonly string[] = WORKSPACE_SORT_BY_CHOICES.map((choice) => choice.id)
 
 function isGroupBy(value: string | undefined): value is PersistedUIState['groupBy'] {
@@ -167,18 +200,63 @@ export function buildWorkspaceViewSettingsUpdate(
   return update
 }
 
+function isViewAvailable(
+  viewId: string,
+  savedViews: readonly SavedWorkspaceView[],
+  hiddenBuiltinViews: readonly string[]
+): boolean {
+  if (viewId === BUILTIN_NEEDS_YOU_VIEW_ID) {
+    return !hiddenBuiltinViews.includes(BUILTIN_NEEDS_YOU_VIEW_ID)
+  }
+  return savedViews.some((view) => view.id === viewId)
+}
+
+/** The list shape a view gives, resolved as the desktop resolves it; the desktop's own shape is kept behind it. */
+function shapeForView(
+  viewId: string,
+  desktop: MobileViewShape,
+  savedViews: readonly SavedWorkspaceView[]
+): MobileViewShape & Pick<MobileViewState, 'allViewShape'> {
+  const effective = resolveEffectiveWorkspaceView(
+    viewId,
+    { ...desktop, filters: { ...desktop.filters, tags: desktop.filters.tags ?? [] }, savedViews },
+    {}
+  )
+  const shown = {
+    groupBy: effective.groupBy,
+    sortBy: effective.sortBy,
+    filters: effective.filters
+  }
+  return viewId === ALL_WORKSPACE_VIEW_ID || effective.viewId === ALL_WORKSPACE_VIEW_ID
+    ? { ...desktop, allViewShape: null }
+    : { ...shown, allViewShape: desktop }
+}
+
+/** Switches this phone to a view; the choice stays on the phone and the host is never told. */
+export function switchMobileView(current: MobileViewState, viewId: string): MobileViewState {
+  const desktop: MobileViewShape = current.allViewShape ?? current
+  const shape = shapeForView(viewId, desktop, current.savedViews)
+  return {
+    ...current,
+    ...shape,
+    activeViewId: shape.allViewShape ? viewId : ALL_WORKSPACE_VIEW_ID
+  }
+}
+
 // Apply a desktop PersistedUIState onto the local view state, leaving any field
 // the desktop hasn't set untouched (so a partial ui.get doesn't clobber).
 export function applyDesktopViewSettings(
   current: MobileViewState,
-  settings: WorkspaceViewSettings
+  settings: HostViewReads
 ): MobileViewState {
   // Why: a partially hydrated desktop settings payload may carry an empty
   // status catalog; mobile must keep renderable groups instead of hiding rows.
   const workspaceStatuses = settings.workspaceStatuses
     ? withDefaultWorkspaceStatuses(settings.workspaceStatuses)
     : current.workspaceStatuses
-  const filters: FilterState = { ...current.filters }
+  // While another view shows, the desktop's values land behind it, never over it.
+  const allShape: MobileViewShape = current.allViewShape ?? current
+  const filters: FilterState = { ...allShape.filters }
   for (const key of WORKSPACE_ROW_FILTER_KEYS) {
     const value = settings[WORKSPACE_ROW_FILTER_UI_FIELDS[key]]
     if (key !== 'visibleHostIds' && key !== 'tags' && value !== undefined) {
@@ -192,10 +270,36 @@ export function applyDesktopViewSettings(
       settings.workspaceHostScope
     )
   }
+  const savedViews =
+    settings.savedWorkspaceViews === undefined
+      ? current.savedViews
+      : normalizeSavedWorkspaceViews(settings.savedWorkspaceViews)
+  const hiddenBuiltinViews = settings.hiddenBuiltinViews ?? current.hiddenBuiltinViews
+  const desktopShape: MobileViewShape = {
+    groupBy: isGroupBy(settings.groupBy) ? settings.groupBy : allShape.groupBy,
+    sortBy: isSortBy(settings.sortBy) ? settings.sortBy : allShape.sortBy,
+    filters
+  }
+  const activeViewId = isViewAvailable(current.activeViewId, savedViews, hiddenBuiltinViews)
+    ? current.activeViewId
+    : ALL_WORKSPACE_VIEW_ID
+  // A view the phone already shows keeps its own edits; only the desktop's shape behind it moves.
+  const shape: Pick<MobileViewState, keyof MobileViewShape | 'allViewShape'> =
+    activeViewId === ALL_WORKSPACE_VIEW_ID
+      ? { ...desktopShape, allViewShape: null }
+      : activeViewId === current.activeViewId && current.allViewShape
+        ? {
+            groupBy: current.groupBy,
+            sortBy: current.sortBy,
+            filters: current.filters,
+            allViewShape: desktopShape
+          }
+        : shapeForView(activeViewId, desktopShape, savedViews)
   return {
-    groupBy: isGroupBy(settings.groupBy) ? settings.groupBy : current.groupBy,
-    sortBy: isSortBy(settings.sortBy) ? settings.sortBy : current.sortBy,
-    filters,
+    ...shape,
+    savedViews,
+    hiddenBuiltinViews,
+    activeViewId,
     collapsedGroups: settings.collapsedGroups ?? current.collapsedGroups,
     workspaceStatuses,
     projectOrderBy: settings.projectOrderBy ?? current.projectOrderBy,
