@@ -1,6 +1,6 @@
 # Plugin API for local web apps
 
-**Status:** Approved
+**Status:** Approved. Tech spec: authored ([tech.md](tech.md)).
 
 Quirky plugins can host an interactive local web app: a full-width workspace tab backed by a long-running service that Quirky supervises. The first consumer is Daily Work Hub, which today needs a separate terminal daemon and a browser tab on `http://127.0.0.1:4892/`. This spec covers all five gaps from the request and ships them in three releases.
 
@@ -72,7 +72,7 @@ A panel or worker can only reach its own plugin's commands, panels and services.
 **Request.** A panel calls `service.fetch('hub-server', '/api/focus')`.
 
 1. The renderer bridge checks the size and rate budget.
-2. The call goes to the main process, or to the serve host over the existing RPC relay when the client is remote.
+2. The call goes to the main process of the host that runs `PluginService`. A `quirky serve` host exposes the same calls over RPC, but no client renders a remote host's plugin panels yet (see Scope).
 3. The host proxy checks three things: the plugin owns `hub-server`, the service is running, and the path starts with `/`.
 4. The proxy sends the HTTP request to `127.0.0.1:4892`, with `Host: 127.0.0.1:4892` and the token header.
 5. The response body, at most 1 MiB, comes back the same way.
@@ -102,13 +102,13 @@ sequenceDiagram
 
 ## Key decisions and rationale
 
-- **The host proxies HTTP rather than letting panels fetch localhost.** Remote clients must work, and a panel loading `127.0.0.1` directly would reach the viewer's machine instead of the serve host. The proxy also sets `Host` and a per-launch token. That closes the DNS-rebinding hole behind the MCP Inspector and Vite advisories, and the panel CSP stays `connect-src 'none'`.
+- **The host proxies HTTP rather than letting panels fetch localhost.** A panel loading `127.0.0.1` directly would reach the viewer's machine instead of the host running the service, which blocks a later remote client. The proxy also sets `Host` and a per-launch token. That closes the DNS-rebinding hole behind the MCP Inspector and Vite advisories, and the panel CSP stays `connect-src 'none'`.
 - **The service is a separate supervised process, not a persistent worker.** The service may be any command, while workers speak Quirky's IPC protocol, fill one of 5 worker slots, and live under a 30 s invoke timeout. HTTP also stays HTTP, so the hub's routes need no per-endpoint wrapping.
 - **There is one capability per feature.** Users can see which parts a plugin actually uses, and adding one later re-prompts for that change alone.
 - **Env comes from the login shell, and plugin secrets override it.** Values already in `~/.zshrc` work as they are, and users without a shell setup can enter them in Quirky.
 - **Restarts never stop for good.** Backoff caps at 5 minutes, so a service that died when Wi-Fi dropped comes back without a click.
 - **The service dies with Quirky, and leftovers are swept on the next launch.** No orphan can hold the port. This is the most common sidecar failure in the research.
-- **The panel entry stays a single HTML file.** It already relays over RPC to remote clients, and a 10 MiB cap fits a single-file Vite build.
+- **The panel entry stays a single HTML file.** The host already serves it over RPC (`plugins.readPanelEntry`), so a future remote client can load it, and a 10 MiB cap fits a single-file Vite build.
 
 ## Behavior and scenarios
 
@@ -161,7 +161,7 @@ sequenceDiagram
 5. **SC-5 Service hangs while still alive**
    - **Given** `hub-server` declares `health.path: "/health"` and its event loop is blocked
    - **When** three health polls in a row (every 30 s, 5 s timeout each) get no 2xx
-   - **Then** Quirky treats it as a crash: SIGTERM to the process group, SIGKILL after 5 s, then a restart under the SC-4 backoff
+   - **Then** Quirky treats it as a crash: SIGTERM to the process group, SIGKILL after 3 s, then a restart under the SC-4 backoff
 
 6. **SC-6 Fixed port already taken**
    - **Given** `hub-server` declares `port: 4892`, and an old terminal-launched hub already listens there
@@ -204,15 +204,15 @@ sequenceDiagram
     - **When** the panel fetches it
     - **Then** the call fails with `payload_too_large`, and the panel receives no partial body
 
-13. **SC-13 Remote client**
+13. **SC-13 Service on a `quirky serve` host**
     - **Given** a client paired with a `quirky serve` host that has Daily Work Hub enabled
     - **When** the user opens the hub tab and clicks a Jira link, and the worker calls `shell.openExternal` with a `file:` URL
-    - **Then** the service runs on the serve host with that host's env, `service.fetch` and pushes travel over the RPC relay, the https link opens in the client's browser, and the `file:` URL is refused with `url_not_allowed`, because the path is on the serve host
+    - **Then** the service runs on the serve host with that host's env, and the host exposes `service.fetch`, the push subscription and panel entries over RPC. No client renders the hub tab yet, so the user sees nothing new on the client until remote plugin rendering ships (deferred). A `shell.openExternal` call with a `file:` URL from a worker on a headless serve host is refused with `url_not_allowed`.
 
 14. **SC-14 Older Quirky**
     - **Given** a plugin with `engines.quirky: ">=2026.1215.0"*`
     - **When** (a) it is installed on Quirky 2026.1129.1; (b) a newer client is paired with a serve host running 2026.1129.1
-    - **Then** (a) the plugin list shows "Requires Quirky 2026.1215.0" instead of an invalid-manifest error; (b) the hub tab stays visible on the client and shows "Update the host to use Daily Work Hub" with both versions
+    - **Then** (a) 2026.1129.1 shipped before this change, so it shows its existing invalid-manifest error. From this release on, discovery checks `engines.quirky` before the strict schema, so a plugin built for a later release shows "Requires Quirky X" here and on every newer host; (b) out of scope until remote plugin rendering ships, because no client shows a remote host's plugin tabs
 
 15. **SC-15 Service starts on panel open**
     - **Given** a service declares `start: "panelOpen"`
@@ -222,7 +222,7 @@ sequenceDiagram
 16. **SC-16 Plugin disabled while its tab is open**
     - **Given** the hub tab is open and `hub-server` is running
     - **When** the user disables the plugin
-    - **Then** the service stops (SIGTERM to the process group, SIGKILL after 5 s), and panels receive `service-status: stopped`. The tab stays open and shows a "Daily Work Hub is disabled" placeholder with an Enable button, the same keep-it-visible rule as the host-update placeholder. Enabling the plugin again remounts the panel.
+    - **Then** the service stops (SIGTERM to the process group, SIGKILL after 3 s), and panels receive `service-status: stopped`. The tab stays open and shows a "Daily Work Hub is disabled" placeholder with an Enable button, the same keep-it-visible rule as the host-update placeholder. Enabling the plugin again remounts the panel.
 
 17. **SC-17 Panel and worker talk without a service**
     - **Given** a plugin with a worker command `refresh` and no service
@@ -258,6 +258,7 @@ The three releases each work on their own:
 **Not in scope:**
 
 - Mobile rendering of plugin UI. The mobile app renders no plugin UI today. This gets a deferred ledger entry.
+- A desktop client rendering a paired `quirky serve` host's plugin panels. No client does this today for any plugin panel. This gets a deferred ledger entry.
 - A scoped `net:fetch` to arbitrary hosts.
 - Streamed response bodies through `service.fetch`. SSE pushes cover streaming.
 - Per-workspace service instances. There is one instance per plugin per host.
@@ -301,8 +302,8 @@ The three releases each work on their own:
 
 **Versioning**
 
-- Plugins gate on `engines.quirky`, and older hosts show "Requires Quirky X". `pluginApi` stays 1, and all changes are additive.
-- Everything works over the remote RPC relay, and the service and its env live on the serve host.
+- Plugins gate on `engines.quirky`. From this release on, discovery checks it before the strict schema, so later additions show "Requires Quirky X". `pluginApi` stays 1, and all changes are additive. (Amended 2026-12-02.)
+- The host side is remote-ready: the service and its env live on the host that runs `PluginService`, and its RPC methods ship. A client rendering a remote host's plugin tabs is deferred. (Amended 2026-12-02.)
 - A newer client paired with an older host shows an "update the host" placeholder.
 - Mobile is out of scope, with a deferred ledger entry.
 
@@ -355,6 +356,10 @@ None came up during discussion. These build-only questions go to the tech spec:
 
 **Status:** Approved
 
-**Amendments:** none yet.
+**Amendments:**
+
+- 2026-12-02. Remote: no client renders a remote host's plugin panels today, so the host side ships remote-ready and client rendering is deferred to a ledger entry. Changes SC-13, SC-14(b), the data flow and the Versioning decisions. Found by the tech-spec review; owner chose this option.
+- 2026-12-02. Old hosts: 2026.1129.1 parses the strict schema before the engines check, so it shows invalid manifest. This release reorders discovery so later additions show "Requires Quirky X". Changes SC-14(a).
+- 2026-12-02. Stop grace: services reuse Quirky's existing parent-death supervisor, which caps the SIGTERM grace at 3 s. SIGKILL comes after 3 s, not 5 s. Changes SC-5, SC-16 and the lifecycle design.
 
 Approved 2026-12-01 in the brainstorm companion.
