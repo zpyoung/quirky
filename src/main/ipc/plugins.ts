@@ -13,7 +13,12 @@ import {
   readPluginLockfile,
   removeInstalledPlugin
 } from '../plugins/plugin-install'
-import { applyPluginConsent, applyPluginEnablement } from '../plugins/plugin-enablement'
+import {
+  applyPluginConsent,
+  applyPluginEnablement,
+  normalizePluginConsentSnapshots
+} from '../plugins/plugin-enablement'
+import { setPluginConsentSnapshotReader } from '../plugins/plugin-list-projection'
 import type { PluginService } from '../plugins/plugin-service'
 import { bindPluginPanelOwnerLifecycle } from '../plugins/plugin-panel-owner-lifecycle'
 import { isQualifiedPluginKey } from '../../shared/plugins/plugin-manifest'
@@ -108,6 +113,10 @@ export function registerPluginHandlers(
   if (runtime) {
     pluginService.setRuntimeDelegate(runtime)
   }
+
+  setPluginConsentSnapshotReader(() =>
+    normalizePluginConsentSnapshots(store.getSettings().pluginConsentSnapshots)
+  )
 
   store.onSettingsChanged((updates) => {
     if ('pluginSystemEnabled' in updates || 'devPluginPaths' in updates) {
@@ -246,11 +255,13 @@ export function registerPluginHandlers(
     const settings = store.getSettings()
     const consents = { ...settings.pluginConsents }
     delete consents[parsed.pluginKey]
+    const snapshots = { ...settings.pluginConsentSnapshots }
+    delete snapshots[parsed.pluginKey]
     const disabledPlugins = normalizePluginIdList(settings.disabledPlugins).filter(
       (pluginKey) => pluginKey !== parsed.pluginKey
     )
     store.updateSettings(
-      { pluginConsents: consents, disabledPlugins },
+      { pluginConsents: consents, pluginConsentSnapshots: snapshots, disabledPlugins },
       { notifyListeners: true, originWebContentsId: event.sender.id }
     )
     await pluginService.refresh()

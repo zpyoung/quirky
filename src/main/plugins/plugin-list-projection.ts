@@ -14,9 +14,21 @@ import {
   isOfficialOrganizationGitSource,
   isOfficialPluginIdentity
 } from '../../shared/plugins/plugin-marketplace'
+import type { PluginConsentSnapshot } from '../../shared/global-settings-types'
+import type { PluginServiceContribution } from '../../shared/plugins/plugin-service-manifest'
 import { mapWithConcurrency } from '../../shared/map-with-concurrency'
 
 const PLUGIN_LIST_PROJECTION_CONCURRENCY = 4
+
+// Why: PluginService options carry no settings reader for snapshots, so the
+// composition root that owns the store injects one instead.
+let readConsentSnapshots: () => Record<string, PluginConsentSnapshot> = () => ({})
+
+export function setPluginConsentSnapshotReader(
+  reader: () => Record<string, PluginConsentSnapshot>
+): void {
+  readConsentSnapshots = reader
+}
 
 /**
  * Wire projection of installed plugins for the renderer and serve RPC.
@@ -59,6 +71,8 @@ export type PluginListEntry = {
   pluginKey: string
   /** Opaque identity of the exact capabilities and worker tier shown for review. */
   consentFingerprint: string | null
+  /** What the user last approved; null when never approved or approved before snapshots existed. */
+  consentSnapshot: PluginConsentSnapshot | null
   name: string
   version: string
   publisher: string
@@ -97,6 +111,33 @@ export type PluginListEntry = {
   }
 }
 
+/** Declared services stand in until the supervisor tracks them, so a plugin
+ *  awaiting consent can still show what it would run. */
+function projectServices(
+  declared: readonly PluginServiceContribution[],
+  live: () => PluginListServiceEntry[]
+): PluginListServiceEntry[] {
+  if (declared.length === 0) {
+    return []
+  }
+  const tracked = live()
+  if (tracked.length > 0) {
+    return tracked
+  }
+  return declared.map((entry) => ({
+    id: entry.id,
+    command: entry.command,
+    args: entry.args,
+    resolvedCommand: null,
+    env: entry.env.map((pattern) => ({ name: pattern, source: 'unset', pattern })),
+    state: 'stopped',
+    consecutiveFailures: 0,
+    nextRetryAt: null,
+    lastError: null,
+    stderrTail: []
+  }))
+}
+
 export async function buildPluginList(
   service: PluginService,
   lock: PluginLockfile
@@ -105,6 +146,7 @@ export async function buildPluginList(
     pluginConsents: service.options.getPluginConsents(),
     disabledPlugins: service.options.getDisabledPlugins()
   }
+  const consentSnapshots = readConsentSnapshots()
   return mapWithConcurrency(
     service.getDiscovered(),
     PLUGIN_LIST_PROJECTION_CONCURRENCY,
@@ -116,6 +158,7 @@ export async function buildPluginList(
         return {
           pluginKey: fallbackKey,
           consentFingerprint: null,
+          consentSnapshot: null,
           name: fallbackKey,
           version: '0.0.0',
           publisher: '',
@@ -170,6 +213,7 @@ export async function buildPluginList(
       return {
         pluginKey: plugin.pluginKey,
         consentFingerprint: plugin.consentFingerprint,
+        consentSnapshot: consentSnapshots[plugin.pluginKey] ?? null,
         name: plugin.manifest.name,
         version: plugin.manifest.version,
         publisher: plugin.manifest.publisher,
@@ -200,10 +244,9 @@ export async function buildPluginList(
           handler: command.handler,
           keybindings: command.keybindings
         })),
-        services:
-          (plugin.manifest.contributes.services ?? []).length > 0
-            ? service.serviceSnapshot(plugin.pluginKey)
-            : [],
+        services: projectServices(plugin.manifest.contributes.services ?? [], () =>
+          service.serviceSnapshot(plugin.pluginKey)
+        ),
         hasWorker: Boolean(plugin.manifest.main),
         vmRecipes: service.contentPacks.vmRecipes.preview(plugin.pluginKey).map(({ recipe }) => ({
           id: recipe.id,

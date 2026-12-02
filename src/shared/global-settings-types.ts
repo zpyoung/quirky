@@ -48,6 +48,12 @@ import type { ApprovalCategory } from './public-rpc/public-method-spec'
 export type { WorktreeVisibilityDefaults } from './repo-types'
 
 /** MiniMax account region used to select the quota endpoint. */
+/** The consent subject the user last approved for one plugin. */
+export type PluginConsentSnapshot = {
+  capabilities: string[]
+  services: { id: string; command: string; args: string[]; env: string[] }[]
+}
+
 export type MiniMaxEndpoint = 'overseas' | 'cn'
 
 export type GlobalSettings = GlobalSettingsBase & {
@@ -367,6 +373,8 @@ export type GlobalSettings = GlobalSettingsBase & {
    *  crossing either trust boundary re-prompts before code runs. Absent key =
    *  never consented. */
   pluginConsents: Record<string, string>
+  /** What the user last approved per plugin, so a reconsent dialog can show only what changed. */
+  pluginConsentSnapshots: Record<string, PluginConsentSnapshot>
   /** Local directories loaded as dev-mode plugins (manifest hot-reload). */
   devPluginPaths: string[]
   /** One-shot guard: start Claude Agent Teams hidden for existing profiles without overriding later opt-ins. */
