@@ -69,6 +69,14 @@ describe('WorktreePortBlocks', () => {
     expect(blocks.get('bad')).toBeNull()
     expect(blocks.allocate('bad')).toEqual({ start: 41000, size: 10 })
   })
+
+  it('ignores an unaligned persisted block so a new block never overlaps it', () => {
+    const { blocks, stored } = createBlocks()
+    stored.legacy = { start: 41001, size: 10 }
+    expect(blocks.get('legacy')).toBeNull()
+    expect(blocks.allocate('a')).toEqual({ start: 41000, size: 10 })
+    expect(blocks.allocate('legacy')).toEqual({ start: 41010, size: 10 })
+  })
 })
 
 describe('port block env', () => {

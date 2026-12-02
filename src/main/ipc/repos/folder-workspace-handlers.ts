@@ -126,13 +126,15 @@ export function registerFolderWorkspaceHandlers(
               tags: store.assignWorktreeTags(existing?.tags, { add: addTags, remove: removeTags })
             }
           : storeUpdates
+      // the store mutates the row `existing` points at, so read the prior flag first
+      const wasArchived = existing?.isArchived === true
       const updated = store.updateFolderWorkspace(args.folderWorkspaceId, updates)
       if (updated) {
         notifyReposChanged(mainWindow)
         if (updates.isArchived !== undefined || updates.tags !== undefined) {
           runtime.notifyReposChangedForRemoteClients?.()
         }
-        if (updates.isArchived === true && existing?.isArchived !== true) {
+        if (updates.isArchived === true && !wasArchived) {
           // Best effort: the flag is saved, and the renderer's own archive flow also sleeps.
           void Promise.resolve()
             .then(() =>

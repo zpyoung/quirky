@@ -24,6 +24,20 @@ function catalogOf(context: WorktreeTagPersistenceContext): Record<string, Workt
   return (context.runtime.state.worktreeTags ??= {})
 }
 
+// tag keys are user text: '__proto__' must act as a plain key, never reach the prototype
+function readTag(catalog: Record<string, WorktreeTag>, key: string): WorktreeTag | undefined {
+  return Object.hasOwn(catalog, key) ? catalog[key] : undefined
+}
+
+function writeTag(catalog: Record<string, WorktreeTag>, key: string, tag: WorktreeTag): void {
+  Object.defineProperty(catalog, key, {
+    value: tag,
+    enumerable: true,
+    writable: true,
+    configurable: true
+  })
+}
+
 /** Every record that can carry tags on this host. Metadata rows may share one object across maps. */
 function taggedRecords(context: WorktreeTagPersistenceContext): TaggedRecord[] {
   const { state } = context.runtime
@@ -85,11 +99,11 @@ export class WorktreeTagPersistence {
     }
     const catalog = catalogOf(context)
     const key = normalizeTagName(name)
-    if (catalog[key]) {
+    if (readTag(catalog, key)) {
       throw new Error('tag_exists')
     }
     const tag: WorktreeTag = { name: name.trim(), color: color ?? null, createdAt: Date.now() }
-    catalog[key] = tag
+    writeTag(catalog, key, tag)
     scheduleSave(context.scheduling)
     return { ...tag }
   }
@@ -102,7 +116,7 @@ export class WorktreeTagPersistence {
     const context = this[worktreeTagPersistenceContext]
     const catalog = catalogOf(context)
     const oldKey = normalizeTagName(name)
-    const existing = catalog[oldKey]
+    const existing = readTag(catalog, oldKey)
     if (!existing) {
       throw new Error('tag_not_found')
     }
@@ -116,7 +130,7 @@ export class WorktreeTagPersistence {
       }
     } else {
       const newKey = normalizeTagName(update.newName)
-      const merged = newKey === oldKey ? undefined : catalog[newKey]
+      const merged = newKey === oldKey ? undefined : readTag(catalog, newKey)
       delete catalog[oldKey]
       if (merged) {
         result = merged
@@ -126,7 +140,7 @@ export class WorktreeTagPersistence {
           color: update.color === undefined ? existing.color : update.color,
           createdAt: existing.createdAt
         }
-        catalog[newKey] = result
+        writeTag(catalog, newKey, result)
       }
       const displayName = result.name
       rewriteAssignments(context, (tags) =>
@@ -142,7 +156,7 @@ export class WorktreeTagPersistence {
     const context = this[worktreeTagPersistenceContext]
     const catalog = catalogOf(context)
     const key = normalizeTagName(name)
-    const hadTag = Boolean(catalog[key])
+    const hadTag = Boolean(readTag(catalog, key))
     delete catalog[key]
     const removedFrom = rewriteAssignments(context, (tags) =>
       tags.filter((tag) => normalizeTagName(tag) !== key)
@@ -178,9 +192,10 @@ export class WorktreeTagPersistence {
       if (removedKeys.has(key)) {
         continue
       }
-      const entry = catalog[key] ?? { name: name.trim(), color: null, createdAt: Date.now() }
-      if (!catalog[key]) {
-        catalog[key] = entry
+      let entry = readTag(catalog, key)
+      if (!entry) {
+        entry = { name: name.trim(), color: null, createdAt: Date.now() }
+        writeTag(catalog, key, entry)
         catalogChanged = true
       }
       next.set(key, entry.name)

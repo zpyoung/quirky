@@ -185,4 +185,20 @@ describe('WorktreeTagPersistence assignment', () => {
     )
     expect(state.worktreeTags?.ok).toBeUndefined()
   })
+  it('treats names that collide with Object.prototype members like any other tag', () => {
+    const { tags } = createTags()
+    for (const name of ['__proto__', 'constructor', 'toString']) {
+      expect(tags.createWorktreeTag(name).name).toBe(name)
+      expect(tags.assignWorktreeTags([], { add: [name] })).toEqual([name])
+    }
+    expect(tags.listWorktreeTags().map((tag) => tag.name)).toEqual([
+      '__proto__',
+      'constructor',
+      'toString'
+    ])
+    expect(Object.getPrototypeOf({})).toBe(Object.prototype)
+    expect(Object.prototype).not.toHaveProperty('name')
+    expect(tags.deleteWorktreeTag('__proto__')).toEqual({ removedFrom: 0 })
+    expect(tags.listWorktreeTags()).toHaveLength(2)
+  })
 })

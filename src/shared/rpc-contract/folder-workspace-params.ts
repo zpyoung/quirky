@@ -58,7 +58,7 @@ export const FolderWorkspaceUpdate = z.object({
       comment: z.string().optional(),
       isArchived: z.boolean().optional(),
       isUnread: z.boolean().optional(),
-      unreadSource: z.enum(UNREAD_SOURCES).optional().catch(undefined),
+      unreadSource: z.enum(UNREAD_SOURCES).nullable().optional().catch(undefined),
       addTags: z.array(z.string()).optional(),
       removeTags: z.array(z.string()).optional(),
       isPinned: z.boolean().optional(),

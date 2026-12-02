@@ -40,7 +40,7 @@ import { getPtyExecutionHost } from '../../../../shared/terminal-execution-host'
 import { WorktreeIdRequiresFullPathError } from '../../runtime-worktree-lineage-resolution'
 import { triggerTerminalSpawnPushTargetMaterialization } from '../../runtime-terminal-spawn-push-target-materialization'
 import { resolveCreatedWorktreeTerminalTarget } from '../../runtime-created-worktree-terminal-target'
-import { portBlockEnv } from '../../../ports/worktree-port-blocks'
+import { PORT_BLOCK_ENV_KEYS, portBlockEnv } from '../../../ports/worktree-port-blocks'
 import { ensurePortBlockForWorkspaceId } from '../../../ports/workspace-port-block-assignment'
 
 // Why: folder and floating workspaces have no worktree row, so no parent, children or lineage.
@@ -196,7 +196,7 @@ export abstract class QuirkyRuntimeWithResolveBrowserNetworkExecutionHostForWork
     agentTeamsEnv?: Record<string, string>
   ): Record<string, string> {
     const cleanBaseEnv = { ...baseEnv }
-    for (const key of AGENT_HOOK_RUNTIME_ENV_KEYS) {
+    for (const key of [...AGENT_HOOK_RUNTIME_ENV_KEYS, ...PORT_BLOCK_ENV_KEYS]) {
       delete cleanBaseEnv[key]
     }
     // Pane identity (QUIRKY_PANE_KEY/TAB_ID/WORKTREE_ID, jcode dir) is stamped by the spawn step from the spawn's ids.
