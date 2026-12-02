@@ -6,16 +6,58 @@ import {
 } from '../../../shared/structured-agent-session-projection'
 import type { OrchestrationSessionCaller } from '../orchestration/orchestration-caller-identity'
 import { getWorkstreamWorkerHooks } from '../orchestration/workstream-worker-hooks'
+import { readAgentSessionRecordStore } from '../orchestration/structured-session-lineage'
+import { lookupQuirkyAgentSession } from '../orchestration/structured-session-mail-address'
+import type { QuirkyRuntimeService } from '../quirky-runtime'
 import { resolveDestructiveForCall } from './destructive-previewers'
+import { recordField, resolveTargetWorktreeId } from './public-call-resolvers'
 
 /** A verified workstream orchestrator, whose writes outside its workstream must ask the user. */
 export type WorkstreamBoundary = { workstreamId: string }
 
+const WORKER_START = 'orchestration.workerStart'
+const TERMINAL_SEND = 'terminal.send'
+// the chat send: its target is a session, not a workspace the params name
+const CHAT_SEND = 'agentSession.send'
+
+// placements that name no existing worktree: new ones are created, `current` is the caller's own
+const WORKER_START_NON_EXISTING_PLACEMENTS: ReadonlySet<string> = new Set([
+  'current',
+  'new-child',
+  'new-top-level'
+])
+
+function stringField(value: unknown, key: string): string | undefined {
+  const field = recordField(value, key)
+  return typeof field === 'string' && field.length > 0 ? field : undefined
+}
+
+/** The existing worktree a worker start places its worker in, when it names one on this host. */
+function workerStartExistingSelector(params: unknown): string | undefined {
+  const selector = stringField(params, 'worktree')
+  if (
+    selector === undefined ||
+    WORKER_START_NON_EXISTING_PLACEMENTS.has(selector) ||
+    stringField(params, 'on') !== undefined
+  ) {
+    return undefined
+  }
+  return selector
+}
+
 /**
- * Whether a method changes state, which is what the boundary guards: a public `mutate` spec or
- * any method carrying a destructive category. Reads are never gated.
+ * Whether a method changes state, which is what the boundary guards: a public `mutate` spec, any
+ * method carrying a destructive category, and the sends the classification calls plain legacy:
+ * typing into a terminal, messaging a chat, and starting a worker in an existing worktree.
+ * Reads are never gated.
  */
-function isMutation(method: string, params: unknown): boolean {
+export function isBoundaryMutation(method: string, params: unknown): boolean {
+  if (method === TERMINAL_SEND || method === CHAT_SEND) {
+    return true
+  }
+  if (method === WORKER_START) {
+    return workerStartExistingSelector(params) !== undefined
+  }
   if (resolveDestructiveForCall(method, params)) {
     return true
   }
@@ -42,10 +84,53 @@ export function workstreamBoundaryFor(
   method: string,
   params: unknown
 ): WorkstreamBoundary | null {
-  if (!caller || !isMutation(method, params)) {
+  if (!caller || !isBoundaryMutation(method, params)) {
     return null
   }
   return getWorkstreamWorkerHooks().workstreamForOrchestratorSession(caller.sessionId)
+}
+
+type BoundaryTargetRuntime = Pick<
+  QuirkyRuntimeService,
+  'showTerminalWorkspaceLaunchScope' | 'getTerminalWorktreeIdForHandle'
+>
+
+function chatSessionWorkspaceId(params: unknown): string | undefined {
+  const sessionId = stringField(recordField(params, 'envelope'), 'sessionId')
+  const store = sessionId === undefined ? null : readAgentSessionRecordStore()
+  if (sessionId === undefined || !store) {
+    return undefined
+  }
+  const found = lookupQuirkyAgentSession(store, sessionId)
+  return found.kind === 'found' ? found.record.location.workspaceId : undefined
+}
+
+/**
+ * The workspace a boundary mutation acts on, or undefined when the params name none that
+ * resolves, which leaves the call unchecked. Sends name their target indirectly: a terminal by
+ * handle, a chat by session; everything else by the params' own worktree fields.
+ */
+export async function resolveBoundaryTarget(
+  runtime: BoundaryTargetRuntime,
+  method: string,
+  params: unknown
+): Promise<string | undefined> {
+  switch (method) {
+    case TERMINAL_SEND: {
+      const handle = stringField(params, 'terminal')
+      return (handle && runtime.getTerminalWorktreeIdForHandle(handle)) || undefined
+    }
+    case CHAT_SEND:
+      return chatSessionWorkspaceId(params)
+    case WORKER_START: {
+      const selector = workerStartExistingSelector(params)
+      return selector === undefined
+        ? undefined
+        : resolveTargetWorktreeId(runtime, { worktree: selector })
+    }
+    default:
+      return resolveTargetWorktreeId(runtime, params)
+  }
 }
 
 /** Whether the target is neither a member nor the home folder of the boundary's workstream. */
