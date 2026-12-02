@@ -12,6 +12,29 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1202.1] - 2026-12-02
+
+### Added
+
+- Workstreams, for one task that spans repos. Start one from a name or from a Jira, Linear, GitHub,
+  GitLab or Quirky issue, and an orchestrator agent creates the worktrees and worker agents it
+  needs, on this machine or a connected host. Workstreams get their own sidebar section above
+  Projects, with counts of workers that need you, are working or are done, and a right-panel tab
+  with todos, sessions and context. You can also attach an existing worktree or folder workspace.
+- The orchestrator keeps a brief, plan and decision log in the workstream's folder, wakes when a
+  worker finishes, asks something or stops, and passes you the decisions it shouldn't make, with a
+  notification. Quirky caps concurrent workers (4 by default) and asks you before an orchestrator's
+  Quirky action changes a workspace outside its workstream. The orchestrator is instructed to open
+  draft PRs only and never merge them.
+- Closing a workstream shows each member's git and PR state so you choose which worktrees it
+  created get removed; attached ones are only detached. Closed workstreams are archived and can be
+  reopened.
+- The `quirky workstream` commands list and show workstreams, manage todos, record decisions and
+  milestones, attach files and escalate questions.
+- The phone app lists workstreams with the same counts, opens the orchestrator chat with a strip of
+  its members, and shows the docs read-only. Creating and closing workstreams stays on desktop, and
+  older phone builds show the members as ordinary workspaces.
+
 ## [2026.1202.0] - 2026-12-02
 
 ### Added
