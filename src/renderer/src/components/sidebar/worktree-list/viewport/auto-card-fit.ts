@@ -7,7 +7,7 @@ export type AutoFitUnit = {
 }
 
 type AutoFitInput = {
-  /** Cards in list order. */
+  /** Cards in list order; a key repeats when one workspace renders in several sections. */
   units: readonly AutoFitUnit[]
   /** Everything that is not a card: headers, notices and the gaps between all rows. */
   fixedHeight: number
@@ -18,7 +18,8 @@ type AutoFitInput = {
 /**
  * The cards that render expanded: they fill the viewport by priority and stop at the first one that
  * would overflow it, so a longer list only ever takes room from the lowest-priority expanded card.
- * When even the all-compact list scrolls, nothing expands.
+ * When even the all-compact list scrolls, nothing expands. A key expands in every section it
+ * renders in, so it is budgeted once for the combined growth of all its occurrences.
  */
 export function fitExpandedCards({
   units,
@@ -32,16 +33,26 @@ export function fitExpandedCards({
   if (total > budget) {
     return expanded
   }
-  const byPriority = units
-    .map((unit, index) => ({ unit, index }))
-    .sort((left, right) => left.unit.tier - right.unit.tier || left.index - right.index)
-  for (const { unit } of byPriority) {
+  const byKey = new Map<string, { tier: number; growth: number }>()
+  for (const unit of units) {
     const growth = Math.max(0, unit.expandedHeight - unit.compactHeight)
+    const existing = byKey.get(unit.key)
+    if (existing) {
+      existing.growth += growth
+      existing.tier = Math.min(existing.tier, unit.tier)
+    } else {
+      byKey.set(unit.key, { tier: unit.tier, growth })
+    }
+  }
+  const byPriority = [...byKey.entries()]
+    .map(([key, entry], index) => ({ key, ...entry, index }))
+    .sort((left, right) => left.tier - right.tier || left.index - right.index)
+  for (const { key, growth } of byPriority) {
     if (total + growth > budget) {
       break
     }
     total += growth
-    expanded.add(unit.key)
+    expanded.add(key)
   }
   return expanded
 }

@@ -22,6 +22,7 @@ import { useWorktreeDocumentDrop } from '../drag/use-document-drop'
 import { useWorktreeLineageDropCommit } from '../drag/use-lineage-drop-commit'
 import { useWorktreeListKeyboardNavigation } from '../navigation/use-keyboard'
 import { useWorktreeListVirtualizer } from './use-virtualizer'
+import { useWindowWorkspaceView } from '../../workspace-views/workspace-view-state'
 import { useAutoCardLayout } from './use-auto-card-layout'
 import { AutoCardLayoutContext } from './auto-card-layout-context'
 import { resolveWorktreeCardLayout } from '../../../../../../shared/worktree/card-properties'
@@ -168,6 +169,11 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     suppressMeasurementAdjustmentUntilRef: scrollSuppression.suppressMeasurementAdjustmentUntilRef
   })
 
+  const workspaceView = useWindowWorkspaceView()
+  const autoViewScope = useMemo(
+    () => JSON.stringify([workspaceView.viewId, workspaceView.filters, workspaceView.sortBy]),
+    [workspaceView.viewId, workspaceView.filters, workspaceView.sortBy]
+  )
   const autoExpandedCardKeys = useAutoCardLayout({
     enabled: !newCardStyle && resolveWorktreeCardLayout(settings) === 'auto',
     renderRows,
@@ -176,7 +182,8 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     scrollRef,
     scrollElement,
     activeWorktreeId,
-    selectedWorktreeIds: props.selectedWorktreeIds
+    selectedWorktreeIds: props.selectedWorktreeIds,
+    viewScope: autoViewScope
   })
 
   usePendingSidebarReveal({
