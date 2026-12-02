@@ -29,6 +29,11 @@ import type { WorkspaceStatusDefinition } from './worktree/types'
 import type { PersistedAutomationHostFilter } from './automation-host-filter'
 import type { PersistedWorkspaceActivityWindowState } from './fork-workspace-activity-window/workspace-activity-window'
 import type { PersistedWorkspaceReviewFilterState } from './fork-workspace-review-filters/workspace-review-filters'
+import type {
+  HiddenBuiltinView,
+  PendingTagCatalogOp,
+  SavedWorkspaceView
+} from './workspace-view/workspace-view-ui'
 
 export type PersistedUIState = {
   jiraSavedFilterState?: JiraSavedFilterState
@@ -45,7 +50,7 @@ export type PersistedUIState = {
   rightSidebarWidth: number
   markdownTocPanelWidth?: number
   combinedDiffFileTreeWidth?: number
-  groupBy: 'none' | 'workspace-status' | 'repo' | 'pr-status'
+  groupBy: 'none' | 'workspace-status' | 'repo' | 'pr-status' | 'tag'
   sortBy: 'name' | 'smart' | 'recent' | 'repo' | 'manual'
   /** Project header ordering in `groupBy: 'repo'`, independent of `sortBy`: 'manual' uses persisted order + header drag, 'recent' by latest visible activity. */
   projectOrderBy: ProjectOrderBy
@@ -110,6 +115,14 @@ export type PersistedUIState = {
   _worktreeCardModeDefaulted?: boolean
   agentActivityDisplayMode?: AgentActivityDisplayMode
   workspaceStatuses?: WorkspaceStatusDefinition[]
+  /** Views every window, paired desktop and phone shares; which one a window shows is per window. */
+  savedWorkspaceViews?: SavedWorkspaceView[]
+  /** Normalized tag names the All view filters on. */
+  workspaceTagFilter?: string[]
+  /** Built-in views removed from the tab strip. */
+  hiddenBuiltinViews?: HiddenBuiltinView[]
+  /** Tag renames, recolors and deletes still owed to hosts that were offline; each side of a pairing keeps its own. */
+  pendingTagCatalogOps?: PendingTagCatalogOp[]
   workspaceBoardOpacity?: number
   workspaceBoardColumnWidth?: number
   syncTaskStatusFromWorkspaceBoard?: boolean
@@ -213,6 +226,8 @@ export type PersistedUIState = {
   _jiraIssueWorktreeCardPropertyDefaulted?: boolean
   /** One-shot backfill flag for 'host', which became a toggleable property after earlier profiles were already stamped. */
   _hostWorktreeCardPropertyDefaulted?: boolean
+  /** One-shot migration flag for adding the default-on Tags card property. */
+  _tagsWorktreeCardPropertyDefaulted?: boolean
   trustedQuirkyHooks?: PersistedTrustedQuirkyHooks
   setupScriptPromptDismissedRepoIds?: string[]
   /** Pet overlay visibility, separate from the experimentalPet settings flag so "Hide pet" is a reversible dismiss; absent = true. */

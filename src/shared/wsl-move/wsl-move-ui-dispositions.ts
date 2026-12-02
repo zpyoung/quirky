@@ -161,6 +161,10 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'workspaceActivityCustomDays',
   'hideCompletedReviewWorkspaces',
   'hidePassingCheckWorkspaces',
+  'savedWorkspaceViews',
+  'workspaceTagFilter',
+  'hiddenBuiltinViews',
+  'pendingTagCatalogOps',
   // One-shot migration flags.
   '_antigravityStatusBarDefaultAdded',
   '_cursorStatusBarDefaultAdded',
@@ -175,6 +179,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   '_minimaxStatusBarDefaultAdded',
   '_portsStatusBarDefaultAdded',
   '_sortBySmartMigrated',
+  '_tagsWorktreeCardPropertyDefaulted',
   '_workspaceStatusesDefaultOrderMigrated',
   '_workspaceStatusesDefaultVisualsMigrated',
   '_workspaceStatusesDefaultWorkflowMigrated',

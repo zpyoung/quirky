@@ -220,7 +220,8 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     virtualizer: virtualization.virtualizer,
     scrollRef,
     activeModal: props.activeModal,
-    markDirectScrollInput
+    markDirectScrollInput,
+    onEscape: props.onEscape
   })
 
   const dropCtx = useWorktreeDropCommitContext({

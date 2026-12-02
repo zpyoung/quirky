@@ -112,11 +112,16 @@ export function appendWorktreeRows(
  *  share a folder id. */
 export function buildFolderWorkspaceRow(
   pair: RenderableFolderWorkspace,
-  groupDepth: number
+  groupDepth: number,
+  /** Set when a folder workspace can list in several sections (tag grouping), so row keys stay unique. */
+  duplicateSectionKey?: string
 ): FolderWorkspaceRow {
+  const identity = getFolderWorkspaceHostIdentity(pair.folderWorkspace)
   return {
     type: 'folder-workspace',
-    key: `folder-workspace:${getFolderWorkspaceHostIdentity(pair.folderWorkspace)}`,
+    key: duplicateSectionKey
+      ? `folder-workspace:${identity}@${duplicateSectionKey}`
+      : `folder-workspace:${identity}`,
     folderWorkspace: pair.folderWorkspace,
     projectGroup: pair.projectGroup,
     depth: 0,

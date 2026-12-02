@@ -50,7 +50,10 @@ export function useVisibleSidebarWorktrees(args: {
     hideWorkspacesFromOtherDevices,
     alwaysShowDefaultBranchWorkspace,
     visibleWorkspaceHostIds,
-    workspaceHostScope
+    workspaceHostScope,
+    workspaceTagFilter,
+    showArchivedWorkspaces,
+    onlyWorktreeKeys
   } = filterState
   const workspaceActivity = useWorkspaceActivityFilter()
   const workspaceReview = useWorkspaceReviewFilter()
@@ -126,6 +129,9 @@ export function useVisibleSidebarWorktrees(args: {
       hideWorkspacesFromOtherDevices,
       pairedDeviceIdsByEnvironment,
       alwaysShowDefaultBranchWorkspace,
+      workspaceTagFilter,
+      showArchivedWorkspaces,
+      onlyWorktreeKeys,
       repoMap,
       workspaceHostScope,
       visibleWorkspaceHostIds,
@@ -155,6 +161,9 @@ export function useVisibleSidebarWorktrees(args: {
     hideDetachedHeadWorkspaces,
     hideWorkspacesFromOtherDevices,
     alwaysShowDefaultBranchWorkspace,
+    workspaceTagFilter,
+    showArchivedWorkspaces,
+    onlyWorktreeKeys,
     workspaceHostScope,
     visibleWorkspaceHostIds,
     defaultHostId,

@@ -9,6 +9,12 @@ import { isExistingPersistedProfile } from '../../../shared/project-order-manual
 import { resolveUsagePercentageDisplayChangeNoticeDismissed } from '../../../shared/usage-percentage-display-change-notice'
 import { normalizePersistedWorkspaceStatuses } from '../../../shared/workspace-statuses'
 import {
+  normalizeHiddenBuiltinViews,
+  normalizePendingTagCatalogOps,
+  normalizeSavedWorkspaceViews,
+  normalizeWorkspaceTagFilter
+} from '../../../shared/workspace-view/workspace-view-ui'
+import {
   normalizeRightSidebarExplorerView,
   normalizeRightSidebarTab,
   normalizeShowDotfilesByWorktree,
@@ -80,6 +86,7 @@ export function normalizeLoadedUiState(
   const expandedCardPropsMigrated = parsed.ui?._expandedWorktreeCardPropertiesDefaulted === true
   const jiraIssueCardPropDefaulted = parsed.ui?._jiraIssueWorktreeCardPropertyDefaulted === true
   const hostCardPropDefaulted = parsed.ui?._hostWorktreeCardPropertyDefaulted === true
+  const tagsCardPropDefaulted = parsed.ui?._tagsWorktreeCardPropertyDefaulted === true
   const hadExperimentOn = readDeprecatedExperimentFlag(parsed)
   const deliberateUncheck =
     hadExperimentOn && Array.isArray(rawCardProps) && !rawCardProps.includes('inline-agents')
@@ -126,7 +133,12 @@ export function normalizeLoadedUiState(
       hostCardPropDefaulted || jiraCandidate.includes('host')
         ? jiraCandidate
         : [...jiraCandidate, 'host' as const]
-    const normalized = normalizeWorktreeCardProperties(hostCandidate)
+    // Why: tags shipped after the host backfill, so profiles it already stamped need their own one-shot.
+    const tagsCandidate =
+      tagsCardPropDefaulted || hostCandidate.includes('tags')
+        ? hostCandidate
+        : [...hostCandidate, 'tags' as const]
+    const normalized = normalizeWorktreeCardProperties(tagsCandidate)
     const changed =
       normalized.length !== rawCardProps.length ||
       normalized.some((property, index) => property !== rawCardProps[index])
@@ -137,7 +149,8 @@ export function normalizeLoadedUiState(
     !inlineAgentsMigrated ||
     !expandedCardPropsMigrated ||
     !jiraIssueCardPropDefaulted ||
-    !hostCardPropDefaulted
+    !hostCardPropDefaulted ||
+    !tagsCardPropDefaulted
   ) {
     markNeedsSave()
   }
@@ -237,6 +250,11 @@ export function normalizeLoadedUiState(
     _inlineAgentsDefaultedForAllUsers: true,
     _expandedWorktreeCardPropertiesDefaulted: true,
     _jiraIssueWorktreeCardPropertyDefaulted: true,
-    _hostWorktreeCardPropertyDefaulted: true
+    _hostWorktreeCardPropertyDefaulted: true,
+    _tagsWorktreeCardPropertyDefaulted: true,
+    savedWorkspaceViews: normalizeSavedWorkspaceViews(parsed.ui?.savedWorkspaceViews),
+    workspaceTagFilter: normalizeWorkspaceTagFilter(parsed.ui?.workspaceTagFilter),
+    hiddenBuiltinViews: normalizeHiddenBuiltinViews(parsed.ui?.hiddenBuiltinViews),
+    pendingTagCatalogOps: normalizePendingTagCatalogOps(parsed.ui?.pendingTagCatalogOps)
   }
 }

@@ -1,0 +1,99 @@
+{
+  "auto": {
+    "components": {
+      "sidebar": {
+        "SidebarWorkspaceOptionsMenu": {
+          "tagGroup": "Tag",
+          "tags": "Tags"
+        },
+        "SidebarFilterMenu": {
+          "hideArchived": "Hide archived",
+          "clear": "Clear filters",
+          "clearShortcut": "Esc",
+          "title": "Filter",
+          "activeLabel": "Filter ({{value0}} active)",
+          "label": "Filter"
+        },
+        "SidebarDisplayMenu": {
+          "saveAsView": "Save as view…",
+          "title": "Display",
+          "label": "Display"
+        },
+        "worktree": {
+          "list": {
+            "groups": {
+              "untagged": "Untagged"
+            }
+          }
+        },
+        "SidebarWorkspaceViewMenus": {
+          "needsYouFixed": "Needs you is built in. Switch to All or a saved view to change this."
+        },
+        "NeedsYouReasonBadges": {
+          "waiting": "Waiting on you",
+          "unread": "Unread",
+          "checksFailing": "Checks failing"
+        },
+        "NeedsYouToggleBadge": {
+          "errored_one": "{{count}} worktree needs you, {{erroredCount}} errored",
+          "errored_other": "{{count}} worktrees need you, {{erroredCount}} errored",
+          "quiet_one": "{{count}} worktree needs you",
+          "quiet_other": "{{count}} worktrees need you"
+        },
+        "NeedsYouEmptyState": {
+          "nothing": "Nothing needs you",
+          "showAll": "Show all worktrees"
+        },
+        "SaveViewDialog": {
+          "title": "Save view",
+          "description": "Saves the filters, grouping and sort showing now. Card layout stays as it is.",
+          "name": "View name",
+          "showAsTab": "Show as a tab",
+          "cancel": "Cancel",
+          "save": "Save view"
+        },
+        "WorkspaceFilterLine": {
+          "filtered": "Filtered:",
+          "removeTag": "Remove tag filter {{name}}",
+          "tagChip": "tag: {{name}}",
+          "otherFilters_one": "{{count}} other filter",
+          "otherFilters_other": "{{count}} other filters",
+          "hidden": "· {{count}} hidden",
+          "deletedTag_one": "The tag {{names}} no longer exists.",
+          "deletedTag_other": "The tags {{names}} no longer exist.",
+          "olderHost": "Some hosts don’t support tags, so the tag filter skips their workspaces.",
+          "archivedHidden": "{{count}} hidden: archived ·",
+          "show": "Show",
+          "archivedShown": "Showing archived ·",
+          "hide": "Hide",
+          "changed": "View changed ·",
+          "saveChanges": "Save",
+          "saveAsNew": "Save as new",
+          "revert": "Revert"
+        },
+        "WorkspaceViewTabs": {
+          "unsavedChanges": "Unsaved changes",
+          "moreViews": "More views",
+          "views": "Views",
+          "needsYou": "Needs you",
+          "showNeedsYou": "Show Needs you tab",
+          "hideNeedsYou": "Hide Needs you tab",
+          "rename": "Rename view…",
+          "unstar": "Remove from tabs",
+          "star": "Show as a tab",
+          "delete": "Delete view",
+          "renameTitle": "Rename view",
+          "renameDescription": "Rename this saved view.",
+          "renameConfirm": "Rename",
+          "all": "All"
+        },
+        "TagsFilterMenuItem": {
+          "any": "Any",
+          "count_other": "{{count}} tags",
+          "tags": "Tags",
+          "empty": "No tags yet. Add one from a workspace’s menu."
+        }
+      }
+    }
+  }
+}

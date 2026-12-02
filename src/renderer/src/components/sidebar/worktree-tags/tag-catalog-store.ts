@@ -1,0 +1,357 @@
+import { useEffect } from 'react'
+import { create } from 'zustand'
+import { useAppStore } from '@/store'
+import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
+import type { AppState } from '@/store/types'
+import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import { parseExecutionHostId } from '../../../../../shared/execution-host'
+import { WORKTREE_TAGS_RUNTIME_CAPABILITY } from '../../../../../shared/worktree-runtime-capabilities'
+import {
+  isValidTagName,
+  normalizeTagName,
+  type WorktreeTag,
+  type WorktreeTagColor,
+  type WorktreeTagMutation
+} from '../../../../../shared/worktree-tags/worktree-tag-types'
+import type { Worktree } from '../../../../../shared/worktree/types'
+import type { PendingTagCatalogOp } from '../../../../../shared/workspace-view/workspace-view-ui'
+import { LOCAL_TAG_HOST_KEY, mergeTagCatalogs, type MergedTag } from './merge-tag-catalogs'
+
+type TagCatalogState = {
+  tagsByHost: Readonly<Record<string, readonly WorktreeTag[]>>
+  /** True once this app's own host has answered, so a view can tell a deleted tag from one not yet listed. */
+  loaded: boolean
+}
+
+export const useTagCatalogStore = create<TagCatalogState>(() => ({ tagsByHost: {}, loaded: false }))
+
+function targetFor(hostKey: string): RuntimeClientTarget {
+  return hostKey === LOCAL_TAG_HOST_KEY
+    ? { kind: 'local' }
+    : { kind: 'environment', environmentId: hostKey }
+}
+
+/** The hosts that can hold tags: this app, and each paired server that advertises tag support. */
+function tagCapableHostKeys(state: AppState): string[] {
+  const keys = [LOCAL_TAG_HOST_KEY]
+  for (const environment of state.runtimeEnvironments) {
+    const capabilities = state.runtimeStatusByEnvironmentId.get(environment.id)?.status
+      ?.capabilities
+    if (capabilities?.includes(WORKTREE_TAGS_RUNTIME_CAPABILITY) === true) {
+      keys.push(environment.id)
+    }
+  }
+  return keys
+}
+
+function setHostTags(hostKey: string, tags: readonly WorktreeTag[]): void {
+  useTagCatalogStore.setState((state) => ({
+    tagsByHost: { ...state.tagsByHost, [hostKey]: tags },
+    loaded: state.loaded || hostKey === LOCAL_TAG_HOST_KEY
+  }))
+}
+
+async function listHostTags(hostKey: string): Promise<readonly WorktreeTag[] | null> {
+  try {
+    const result = await callRuntimeRpc<{ tags: WorktreeTag[] }>(
+      targetFor(hostKey),
+      'worktreeTag.list',
+      {}
+    )
+    return result.tags
+  } catch {
+    // method_not_found and forbidden both mean this host has no tags to offer.
+    return null
+  }
+}
+
+function isTagNotFound(error: unknown): boolean {
+  return error instanceof Error && error.message.includes('tag_not_found')
+}
+
+async function applyOpToHost(hostKey: string, op: PendingTagCatalogOp): Promise<boolean> {
+  const target = targetFor(hostKey)
+  try {
+    if (op.op === 'delete') {
+      await callRuntimeRpc(target, 'worktreeTag.delete', { name: op.name })
+    } else if (op.op === 'rename') {
+      await callRuntimeRpc(target, 'worktreeTag.update', { name: op.name, newName: op.newName })
+    } else {
+      await callRuntimeRpc(target, 'worktreeTag.update', { name: op.name, color: op.color ?? null })
+    }
+    return true
+  } catch (error) {
+    return isTagNotFound(error)
+  }
+}
+
+function recordOp(op: PendingTagCatalogOp): void {
+  const { pendingTagCatalogOps, setPendingTagCatalogOps } = useAppStore.getState()
+  setPendingTagCatalogOps([...pendingTagCatalogOps, op])
+}
+
+function markOpApplied(op: PendingTagCatalogOp, hostKey: string): void {
+  const { pendingTagCatalogOps, setPendingTagCatalogOps } = useAppStore.getState()
+  setPendingTagCatalogOps(
+    pendingTagCatalogOps.map((candidate) =>
+      candidate === op || (candidate.at === op.at && candidate.name === op.name)
+        ? {
+            ...candidate,
+            appliedHostIds: [...new Set([...(candidate.appliedHostIds ?? []), hostKey])]
+          }
+        : candidate
+    )
+  )
+}
+
+/**
+ * Brings one host up to date with the renames, recolors and deletes made while it was away. An op
+ * replays only on a host that still lists the old name, and at most once per host.
+ */
+async function replayPendingOps(hostKey: string, hostTags: readonly WorktreeTag[]): Promise<void> {
+  const names = new Set(hostTags.map((tag) => normalizeTagName(tag.name)))
+  const ops = useAppStore
+    .getState()
+    .pendingTagCatalogOps.filter(
+      (op) => !op.appliedHostIds?.includes(hostKey) && names.has(normalizeTagName(op.name))
+    )
+  for (const op of ops) {
+    if (await applyOpToHost(hostKey, op)) {
+      markOpApplied(op, hostKey)
+    }
+  }
+}
+
+let refreshInFlight: Promise<void> | null = null
+
+/** Re-reads every tag-capable host's catalog, replaying owed catalog ops to each. */
+export function refreshTagCatalog(): Promise<void> {
+  refreshInFlight ??= (async () => {
+    const hostKeys = tagCapableHostKeys(useAppStore.getState())
+    await Promise.all(
+      hostKeys.map(async (hostKey) => {
+        const tags = await listHostTags(hostKey)
+        if (!tags) {
+          return
+        }
+        setHostTags(hostKey, tags)
+        const owed = useAppStore.getState().pendingTagCatalogOps.length > 0
+        if (owed) {
+          await replayPendingOps(hostKey, tags)
+          const refreshed = await listHostTags(hostKey)
+          if (refreshed) {
+            setHostTags(hostKey, refreshed)
+          }
+        }
+      })
+    )
+    const known = new Set(hostKeys)
+    useTagCatalogStore.setState((state) => ({
+      tagsByHost: Object.fromEntries(
+        Object.entries(state.tagsByHost).filter(([hostKey]) => known.has(hostKey))
+      )
+    }))
+  })().finally(() => {
+    refreshInFlight = null
+  })
+  return refreshInFlight
+}
+
+export function selectMergedTags(state: TagCatalogState): MergedTag[] {
+  return mergeTagCatalogs(
+    Object.entries(state.tagsByHost).map(([hostKey, tags]) => ({ hostKey, tags }))
+  )
+}
+
+let mergedCache: { source: TagCatalogState['tagsByHost']; merged: MergedTag[] } | null = null
+
+/** The merged catalog, one array per catalog change so a selector subscription stays stable. */
+export function getMergedTags(): MergedTag[] {
+  const { tagsByHost } = useTagCatalogStore.getState()
+  if (mergedCache?.source !== tagsByHost) {
+    mergedCache = { source: tagsByHost, merged: selectMergedTags(useTagCatalogStore.getState()) }
+  }
+  return mergedCache.merged
+}
+
+/** Every tag across the connected hosts, by name. */
+export function useMergedTagCatalog(): MergedTag[] {
+  useTagCatalogStore((state) => state.tagsByHost)
+  return getMergedTags()
+}
+
+export function useTagCatalogLoaded(): boolean {
+  return useTagCatalogStore((state) => state.loaded)
+}
+
+/** Keeps the catalog current as paired servers connect, so a reconnecting host gets its owed ops. */
+export function useTagCatalogSync(): void {
+  const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
+  const runtimeStatusByEnvironmentId = useAppStore((state) => state.runtimeStatusByEnvironmentId)
+  useEffect(() => {
+    void refreshTagCatalog()
+  }, [runtimeEnvironments, runtimeStatusByEnvironmentId])
+}
+
+/** Why a tag write failed; callers pick the user-facing wording, and `message` carries the host's own. */
+export type TagWriteFailureCode =
+  | 'invalid_tag_name'
+  | 'unsupported_host'
+  | 'host_unreachable'
+  | 'write_failed'
+
+export type TagWriteResult =
+  | { ok: true }
+  | { ok: false; code: TagWriteFailureCode; message?: string }
+
+function failure(error: unknown): TagWriteResult {
+  return {
+    ok: false,
+    code: 'write_failed',
+    message: error instanceof Error ? error.message : String(error)
+  }
+}
+
+/** Creates a tag on this app's own host; an existing name (any casing) is left as is. */
+export async function createTag(
+  name: string,
+  color: WorktreeTagColor | null = null
+): Promise<TagWriteResult> {
+  if (!isValidTagName(name)) {
+    return { ok: false, code: 'invalid_tag_name' }
+  }
+  try {
+    await callRuntimeRpc(targetFor(LOCAL_TAG_HOST_KEY), 'worktreeTag.create', { name, color })
+  } catch (error) {
+    if (!(error instanceof Error && error.message.includes('tag_exists'))) {
+      return failure(error)
+    }
+  }
+  await refreshTagCatalog()
+  return { ok: true }
+}
+
+async function fanOutToHostsHolding(
+  name: string,
+  op: PendingTagCatalogOp
+): Promise<TagWriteResult> {
+  const key = normalizeTagName(name)
+  const { tagsByHost } = useTagCatalogStore.getState()
+  const applied: string[] = []
+  let firstFailure: TagWriteResult | null = null
+  for (const hostKey of tagCapableHostKeys(useAppStore.getState())) {
+    const holds = tagsByHost[hostKey]?.some((tag) => normalizeTagName(tag.name) === key) === true
+    if (!holds) {
+      continue
+    }
+    if (await applyOpToHost(hostKey, op)) {
+      applied.push(hostKey)
+    } else {
+      firstFailure ??= { ok: false, code: 'host_unreachable', message: hostKey }
+    }
+  }
+  recordOp({ ...op, appliedHostIds: applied })
+  await refreshTagCatalog()
+  return firstFailure ?? { ok: true }
+}
+
+export function renameTag(name: string, newName: string): Promise<TagWriteResult> {
+  if (!isValidTagName(newName)) {
+    return Promise.resolve({ ok: false, code: 'invalid_tag_name' })
+  }
+  return fanOutToHostsHolding(name, { op: 'rename', name, newName, at: Date.now() })
+}
+
+export function recolorTag(name: string, color: WorktreeTagColor | null): Promise<TagWriteResult> {
+  return fanOutToHostsHolding(name, { op: 'recolor', name, color, at: Date.now() })
+}
+
+/** Removes the tag from every worktree on every connected host. */
+export function deleteTag(name: string): Promise<TagWriteResult> {
+  return fanOutToHostsHolding(name, { op: 'delete', name, at: Date.now() })
+}
+
+/** Whether the host that owns this row can tag it; a row from an older host carries no `tags`. */
+export function worktreeSupportsTags(worktree: Pick<Worktree, 'tags'>): boolean {
+  return worktree.tags !== undefined
+}
+
+function nextTagNames(current: readonly string[], change: WorktreeTagMutation): string[] {
+  const removed = new Set((change.removeTags ?? []).map(normalizeTagName))
+  const kept = new Map<string, string>()
+  for (const name of [...current, ...(change.addTags ?? [])]) {
+    const key = normalizeTagName(name)
+    if (key && !removed.has(key) && !kept.has(key)) {
+      kept.set(key, name.trim())
+    }
+  }
+  return [...kept.values()].sort((left, right) => left.localeCompare(right))
+}
+
+/**
+ * Adds and removes tags on one worktree or folder workspace, on the host that owns it. A name the
+ * host does not know is created there grey; the merged color is then pushed to it so one tag
+ * reads the same on every host.
+ */
+export async function assignWorktreeTags(
+  worktree: Pick<Worktree, 'id' | 'hostId' | 'tags'>,
+  change: WorktreeTagMutation
+): Promise<TagWriteResult> {
+  if (!worktreeSupportsTags(worktree)) {
+    return { ok: false, code: 'unsupported_host' }
+  }
+  const updates: Parameters<AppState['updateWorktreeMeta']>[1] & WorktreeTagMutation = {
+    tags: nextTagNames(worktree.tags ?? [], change),
+    ...(change.addTags?.length ? { addTags: change.addTags } : {}),
+    ...(change.removeTags?.length ? { removeTags: change.removeTags } : {})
+  }
+  const result = await useAppStore
+    .getState()
+    .updateWorktreeMeta(
+      worktree.id,
+      updates,
+      worktree.hostId ? { executionHostId: worktree.hostId } : undefined
+    )
+  if (!result.ok) {
+    return { ok: false, code: 'write_failed', message: result.error }
+  }
+  await refreshTagCatalog()
+  await pushMergedColorsToHost(worktree.hostId, change.addTags ?? [])
+  return { ok: true }
+}
+
+async function pushMergedColorsToHost(
+  hostId: Worktree['hostId'],
+  addedNames: readonly string[]
+): Promise<void> {
+  const host = parseExecutionHostId(hostId)
+  if (host?.kind !== 'runtime' || addedNames.length === 0) {
+    return
+  }
+  const { tagsByHost } = useTagCatalogStore.getState()
+  for (const name of addedNames) {
+    const merged = getMergedTags().find((tag) => tag.key === normalizeTagName(name))
+    const hostCopy = tagsByHost[host.environmentId]?.find(
+      (tag) => normalizeTagName(tag.name) === merged?.key
+    )
+    if (merged && merged.color !== null && hostCopy && hostCopy.color !== merged.color) {
+      await applyOpToHost(host.environmentId, {
+        op: 'recolor',
+        name: merged.name,
+        color: merged.color,
+        at: 0
+      })
+    }
+  }
+}
+
+/** Applies one change to several worktrees at once, for the bulk bar. */
+export async function assignTagsToWorktrees(
+  worktrees: readonly Pick<Worktree, 'id' | 'hostId' | 'tags'>[],
+  change: WorktreeTagMutation
+): Promise<TagWriteResult> {
+  const results = await Promise.all(
+    worktrees.filter(worktreeSupportsTags).map((worktree) => assignWorktreeTags(worktree, change))
+  )
+  return results.find((result) => !result.ok) ?? { ok: true }
+}

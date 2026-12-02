@@ -28,6 +28,13 @@ import {
   toPersistedAutomationHostFilter
 } from '../../../../../shared/automation-host-filter'
 import {
+  normalizeHiddenBuiltinViews,
+  normalizePendingTagCatalogOps,
+  normalizeSavedWorkspaceViews,
+  normalizeWorkspaceTagFilter
+} from '../../../../../shared/workspace-view/workspace-view-ui'
+import { sendUiUpdateToActiveHost } from './ui-update-host-compat'
+import {
   clampWorkspaceBoardColumnWidth,
   clampWorkspaceBoardOpacity,
   cloneDefaultWorkspaceStatuses,
@@ -44,7 +51,9 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     groupBy: 'repo',
     // Why: group keys are mode-specific, so clear collapsed state on mode switch — stale keys are meaningless and accumulate.
     setGroupBy: (g) => {
-      window.api.ui.set({ groupBy: g, collapsedGroups: [] }).catch(console.error)
+      sendUiUpdateToActiveHost(window.api.ui.set, { groupBy: g, collapsedGroups: [] }).catch(
+        console.error
+      )
       set({ groupBy: g, collapsedGroups: new Set<string>() })
     },
 
@@ -153,6 +162,18 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
 
     filterRepoIds: [],
     setFilterRepoIds: (ids) => set({ filterRepoIds: ids }),
+    savedWorkspaceViews: [],
+    setSavedWorkspaceViews: (views) =>
+      set({ savedWorkspaceViews: normalizeSavedWorkspaceViews(views) }),
+    workspaceTagFilter: [],
+    setWorkspaceTagFilter: (names) =>
+      set({ workspaceTagFilter: normalizeWorkspaceTagFilter(names) }),
+    hiddenBuiltinViews: [],
+    setHiddenBuiltinViews: (views) =>
+      set({ hiddenBuiltinViews: normalizeHiddenBuiltinViews(views) }),
+    pendingTagCatalogOps: [],
+    setPendingTagCatalogOps: (ops) =>
+      set({ pendingTagCatalogOps: normalizePendingTagCatalogOps(ops) }),
 
     ...createAgentsViewPreferenceActions(set),
 

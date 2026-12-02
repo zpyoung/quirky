@@ -1,0 +1,160 @@
+import { useAppStore } from '@/store'
+import { createBrowserUuid } from '@/lib/browser-uuid'
+import {
+  ALL_WORKSPACE_VIEW_ID,
+  BUILTIN_NEEDS_YOU_VIEW_ID,
+  SAVED_VIEW_NAME_MAX,
+  type SavedWorkspaceView
+} from '../../../../../shared/workspace-view/workspace-view-ui'
+import { NO_WORKSPACE_ROW_FILTERS } from '../../../../../shared/workspace-view/workspace-row-filters'
+import type { WorkspaceViewDraft } from '../../../../../shared/workspace-view/effective-workspace-view'
+import {
+  applySidebarFilterPatch,
+  clearSidebarFilters,
+  selectSidebarFilterState
+} from '../sidebar-filter-actions'
+import type { WindowWorkspaceView } from './workspace-view-state'
+import { useWorkspaceViewWindowStore } from './workspace-view-window-store'
+
+function windowStore() {
+  return useWorkspaceViewWindowStore.getState()
+}
+
+export function switchWorkspaceView(viewId: string): void {
+  windowStore().setActiveViewId(viewId)
+}
+
+/** Clears every filter the window is showing: All's stored filters, or a saved view's draft. */
+export function clearWindowViewFilters(
+  view: Pick<WindowWorkspaceView, 'kind' | 'viewId' | 'filters' | 'groupBy' | 'sortBy'>
+): void {
+  if (view.kind === 'needs-you') {
+    return
+  }
+  if (view.kind === 'all') {
+    const state = useAppStore.getState()
+    clearSidebarFilters(selectSidebarFilterState(state), state)
+    return
+  }
+  windowStore().setDraft(view.viewId, {
+    filters: NO_WORKSPACE_ROW_FILTERS,
+    groupBy: view.groupBy,
+    sortBy: view.sortBy
+  })
+}
+
+/** Throws a saved view's unsaved edits away, or on All clears the filters, which is All's only edit. */
+export function revertWindowView(
+  view: Pick<WindowWorkspaceView, 'kind' | 'viewId' | 'filters' | 'groupBy' | 'sortBy'>
+): void {
+  if (view.kind === 'saved') {
+    windowStore().setDraft(view.viewId, undefined)
+    return
+  }
+  clearWindowViewFilters(view)
+}
+
+export function setWindowViewDraft(viewId: string, draft: WorkspaceViewDraft): void {
+  windowStore().setDraft(viewId, draft)
+}
+
+export function applyAllViewFilterPatch(
+  patch: Parameters<typeof applySidebarFilterPatch>[1]
+): void {
+  applySidebarFilterPatch(useAppStore.getState(), patch)
+}
+
+function newViewId(): string {
+  return `view-${createBrowserUuid()}`
+}
+
+/**
+ * Saves the window's current filter, group and sort as a new view and shows it. What the user had
+ * on All moves into the view, so All goes back to unfiltered; a saved view's edits are consumed.
+ */
+export function saveWindowViewAsNew(
+  view: Pick<WindowWorkspaceView, 'kind' | 'viewId' | 'filters' | 'groupBy' | 'sortBy'>,
+  name: string,
+  starred: boolean
+): SavedWorkspaceView | null {
+  const trimmed = name.trim().slice(0, SAVED_VIEW_NAME_MAX)
+  if (!trimmed || view.kind === 'needs-you') {
+    return null
+  }
+  const saved: SavedWorkspaceView = {
+    id: newViewId(),
+    name: trimmed,
+    starred,
+    filters: view.filters,
+    groupBy: view.groupBy,
+    sortBy: view.sortBy,
+    createdAt: Date.now()
+  }
+  const store = useAppStore.getState()
+  store.setSavedWorkspaceViews([...store.savedWorkspaceViews, saved])
+  if (view.kind === 'all') {
+    clearWindowViewFilters(view)
+  } else {
+    windowStore().setDraft(view.viewId, undefined)
+  }
+  windowStore().setActiveViewId(saved.id)
+  return saved
+}
+
+/** Overwrites the showing saved view with the window's edits. */
+export function saveWindowViewChanges(
+  view: Pick<WindowWorkspaceView, 'kind' | 'viewId' | 'filters' | 'groupBy' | 'sortBy'>
+): void {
+  if (view.kind !== 'saved') {
+    return
+  }
+  const store = useAppStore.getState()
+  store.setSavedWorkspaceViews(
+    store.savedWorkspaceViews.map((saved) =>
+      saved.id === view.viewId
+        ? { ...saved, filters: view.filters, groupBy: view.groupBy, sortBy: view.sortBy }
+        : saved
+    )
+  )
+  windowStore().setDraft(view.viewId, undefined)
+}
+
+function updateSavedView(
+  id: string,
+  change: (view: SavedWorkspaceView) => SavedWorkspaceView
+): void {
+  const store = useAppStore.getState()
+  store.setSavedWorkspaceViews(
+    store.savedWorkspaceViews.map((saved) => (saved.id === id ? change(saved) : saved))
+  )
+}
+
+export function renameSavedView(id: string, name: string): void {
+  const trimmed = name.trim().slice(0, SAVED_VIEW_NAME_MAX)
+  if (trimmed) {
+    updateSavedView(id, (saved) => ({ ...saved, name: trimmed }))
+  }
+}
+
+export function setSavedViewStarred(id: string, starred: boolean): void {
+  updateSavedView(id, (saved) => ({ ...saved, starred }))
+}
+
+/** Deletes a saved view; a window showing it returns to All. */
+export function deleteSavedView(id: string): void {
+  const store = useAppStore.getState()
+  store.setSavedWorkspaceViews(store.savedWorkspaceViews.filter((saved) => saved.id !== id))
+  windowStore().setDraft(id, undefined)
+  if (windowStore().activeViewId === id) {
+    windowStore().setActiveViewId(ALL_WORKSPACE_VIEW_ID)
+  }
+}
+
+/** Takes Needs you off the strip; the toggle badge keeps counting. */
+export function setNeedsYouTabHidden(hidden: boolean): void {
+  const store = useAppStore.getState()
+  store.setHiddenBuiltinViews(hidden ? [BUILTIN_NEEDS_YOU_VIEW_ID] : [])
+  if (hidden && windowStore().activeViewId === BUILTIN_NEEDS_YOU_VIEW_ID) {
+    windowStore().setActiveViewId(ALL_WORKSPACE_VIEW_ID)
+  }
+}

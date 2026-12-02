@@ -55,7 +55,8 @@ export const GROUP_BY_OPTIONS = localizeChoices<ChoiceId<typeof WORKSPACE_GROUP_
       translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.e029a2d775', 'Status'),
     'pr-status': () =>
       translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.0f9b959b31', 'PR'),
-    repo: projectLabel
+    repo: projectLabel,
+    tag: () => translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.tagGroup', 'Tag')
   }
 )
 
@@ -138,7 +139,8 @@ export const PROPERTY_OPTIONS = localizeChoices<ChoiceId<typeof WORKSPACE_CARD_P
       translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.b64d8bcca0', 'Ports'),
     'inline-agents': () =>
       translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.d7084e8bc8', 'Agent activity'),
-    host: () => translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.host', 'Host')
+    host: () => translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.host', 'Host'),
+    tags: () => translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.tags', 'Tags')
   }
 )
 
@@ -161,6 +163,7 @@ const CARD_DISPLAY_LABELS: Record<
   'inline-agents': () =>
     translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.65a9820bd1', 'Agent statuses'),
   host: () => translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.host', 'Host'),
+  tags: () => translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.tags', 'Tags'),
   branch: (hasProjectGroups) =>
     hasProjectGroups
       ? translate(

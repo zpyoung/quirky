@@ -7,6 +7,7 @@ import {
   getWorkspaceStatusGroupKey
 } from '../workspace-statuses'
 import { ALL_GROUP_KEY, getPRLaneKey, getProjectGroupHeaderKey } from './group-keys'
+import { getTagBuckets } from './tag-group-keys'
 import { buildProjectGroupingIndex, getProjectGroupingForRepo } from '../project-section-grouping'
 import type { ProjectSectionModel } from '../project-section-grouping'
 import type { SidebarPRGroupReader, WorktreeGroupBy } from './row-types'
@@ -25,6 +26,9 @@ export function getGroupKeyForWorktree(
   }
   if (groupBy === 'workspace-status') {
     return getWorkspaceStatusGroupKey(getWorkspaceStatus(worktree, workspaceStatuses))
+  }
+  if (groupBy === 'tag') {
+    return getTagBuckets(worktree.tags)[0].key
   }
   if (groupBy === 'repo') {
     return getProjectGroupingForRepo(
@@ -55,6 +59,9 @@ export function getGroupKeysForWorktree(
   )
   if (!groupKey) {
     return []
+  }
+  if (groupBy === 'tag') {
+    return getTagBuckets(worktree.tags).map((bucket) => bucket.key)
   }
   if (groupBy !== 'repo') {
     return [groupKey]

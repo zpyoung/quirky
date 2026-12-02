@@ -37,7 +37,13 @@ import { isPairedWebClientWindow } from '@/lib/desktop-window-chrome'
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-inputs-switch'
 import { useWorktreeStatusMutations } from './worktree-list/drag/use-status-mutations'
 import { shouldFiltersHideAllRows } from './sidebar-empty-state-gate'
-import { WorkspaceActivityHiddenCountRow } from './fork-workspace-activity-window/WorkspaceActivityHiddenCountRow'
+import { WorkspaceFilterLine } from './workspace-views/WorkspaceFilterLine'
+import { NeedsYouEmptyState } from './workspace-views/NeedsYouEmptyState'
+import { ALL_WORKSPACE_VIEW_ID } from '../../../../shared/workspace-view/workspace-view-ui'
+import { revertWindowView, switchWorkspaceView } from './workspace-views/workspace-view-actions'
+import { handleWorkspaceViewEscape } from './workspace-views/workspace-view-escape'
+import { countFilterLineRows } from './workspace-views/filter-line-counts'
+import { useWorkspaceViewWindowStore } from './workspace-views/workspace-view-window-store'
 import { buildWorktreeManualOrderCatalog } from './worktree-manual-order-catalog'
 
 type WorktreeListProps = {
@@ -80,9 +86,12 @@ const WorktreeList = React.memo(function WorktreeList({
     () => getActiveSidebarWorkspaceId(activeWorkspaceKey, activeWorktreeId),
     [activeWorkspaceKey, activeWorktreeId]
   )
-  const groupBy = useAppStore((s) => s.groupBy)
+  const { filterState, view, hasFilters, clearFilters, revealWorkspaceFilters } =
+    useSidebarWorktreeFilters()
+  // Why the view's own: a saved view brings its grouping and sort, and Needs you takes All's.
+  const { groupBy, sortBy } = view
+  const showArchivedWorkspaces = useWorkspaceViewWindowStore((s) => s.showArchived)
   const workspaceStatuses = useAppStore((s) => s.workspaceStatuses)
-  const sortBy = useAppStore((s) => s.sortBy)
   const projectOrderBy = useAppStore((s) => s.projectOrderBy)
   const openModal = useAppStore((s) => s.openModal)
   const openSettingsPage = useAppStore((s) => s.openSettingsPage)
@@ -115,8 +124,6 @@ const WorktreeList = React.memo(function WorktreeList({
   )
 
   const agentSendTargetWorktreeId = useAgentSendTargetWorktreeId()
-  const { filterState, hasFilters, clearFilters, revealWorkspaceFilters } =
-    useSidebarWorktreeFilters()
   const manualOrderCatalog = useMemo(
     () => buildWorktreeManualOrderCatalog({ worktrees: allWorktrees, folderWorkspaces }),
     [allWorktrees, folderWorkspaces]
@@ -164,6 +171,17 @@ const WorktreeList = React.memo(function WorktreeList({
     sortBy
   })
   const projectGroupDialogs = useProjectGroupDialogs({ repos, repoMap, projectGroups })
+
+  const handleEscape = useCallback(
+    () =>
+      handleWorkspaceViewEscape({
+        selection,
+        view,
+        revertView: () => revertWindowView(view),
+        switchToAll: () => switchWorkspaceView(ALL_WORKSPACE_VIEW_ID)
+      }),
+    [selection, view]
+  )
 
   const handleImmediateWorktreeActivate = useCallback((worktreeId: string, rowKey?: string) => {
     // Why: re-rendering the virtualized sidebar on the pointer path adds visible latency; mutate the row directly and let store state reconcile after.
@@ -248,6 +266,28 @@ const WorktreeList = React.memo(function WorktreeList({
   })
   const activityHiddenCount =
     (activityHiddenWorktreeCount ?? 0) + visibleScope.activityHiddenFolderCount
+  const filterLineCounts = useMemo(
+    () =>
+      countFilterLineRows({
+        worktrees: allWorktrees,
+        folderWorkspaces,
+        visibleCount: visibleWorktrees.length + visibleScope.visibleFolderWorkspacesForRows.length,
+        hasFilters,
+        tagFilterActive: view.filters.tags.length > 0,
+        showArchived: showArchivedWorkspaces,
+        activityHiddenCount
+      }),
+    [
+      activityHiddenCount,
+      allWorktrees,
+      folderWorkspaces,
+      hasFilters,
+      showArchivedWorkspaces,
+      view.filters.tags.length,
+      visibleScope.visibleFolderWorkspacesForRows.length,
+      visibleWorktrees.length
+    ]
+  )
   const filtersHideAllRows = shouldFiltersHideAllRows({
     hasFilters,
     visibleWorktreeCount: visibleWorktrees.length,
@@ -256,11 +296,14 @@ const WorktreeList = React.memo(function WorktreeList({
     importedWorktreeCardCount: externalWorktreeCards.importedWorktreesByRepo.size
   })
   // Why: when active filters hide every row, the Clear Filters empty state must win over Project Group headers.
+  if (view.kind === 'needs-you' && visibleWorktrees.length === 0) {
+    return <NeedsYouEmptyState />
+  }
   if (rowModel.rows.length === 0 || filtersHideAllRows) {
     return (
       <>
+        <WorkspaceFilterLine view={view} counts={filterLineCounts} />
         <SidebarWorktreeListEmptyState hasFilters={hasFilters} onClearFilters={clearFilters} />
-        <WorkspaceActivityHiddenCountRow count={activityHiddenCount} />
       </>
     )
   }
@@ -285,6 +328,7 @@ const WorktreeList = React.memo(function WorktreeList({
         }}
         onOpenWorktreeVisibility={handleOpenWorktreeVisibility}
       />
+      <WorkspaceFilterLine view={view} counts={filterLineCounts} />
       <VirtualizedWorktreeViewport
         // Why: status headers move during wake (inactive -> active); key only on grouping mode so row identity survives.
         key={`group:${groupBy}:host:${filterState.visibleWorkspaceHostIds?.join(',') ?? 'all'}:lineage`}
@@ -370,8 +414,8 @@ const WorktreeList = React.memo(function WorktreeList({
         onReorderWorktrees={statusMutations.reorderWorktrees}
         scrollOffsetRef={scrollOffsetRef}
         scrollAnchorRef={scrollAnchorRef}
+        onEscape={handleEscape}
       />
-      <WorkspaceActivityHiddenCountRow count={activityHiddenCount} />
     </>
   )
 })

@@ -22,13 +22,23 @@ export const DEFAULT_WORKTREE_CARD_PROPERTIES: WorktreeCardProperty[] = [
   // the Default mode keeps it inline on each card while Compact removes the
   // extra row.
   'inline-agents',
-  'host'
+  'host',
+  'tags'
 ]
 
 // Why: compact cards default to the quiet preset; metadata icons remain opt-in
 // through Show properties instead of appearing automatically.
-export const COMPACT_WORKTREE_CARD_PROPERTIES: WorktreeCardProperty[] = ['status']
-const NORMALIZED_COMPACT_WORKTREE_CARD_PROPERTIES: WorktreeCardProperty[] = ['status', 'unread']
+export const COMPACT_WORKTREE_CARD_PROPERTIES: WorktreeCardProperty[] = ['status', 'tags']
+const NORMALIZED_COMPACT_WORKTREE_CARD_PROPERTIES: WorktreeCardProperty[] = [
+  'status',
+  'unread',
+  'tags'
+]
+const PRE_TAGS_COMPACT_WORKTREE_CARD_PROPERTIES: WorktreeCardProperty[] = ['status']
+const PRE_TAGS_NORMALIZED_COMPACT_WORKTREE_CARD_PROPERTIES: WorktreeCardProperty[] = [
+  'status',
+  'unread'
+]
 
 const LEGACY_COMPACT_WORKTREE_CARD_PROPERTIES_WITH_AUTOMATION: WorktreeCardProperty[] = [
   'status',
@@ -57,7 +67,8 @@ export const WORKTREE_CARD_PROPERTIES = [
   'comment',
   'ports',
   'inline-agents',
-  'host'
+  'host',
+  'tags'
 ] as const satisfies readonly WorktreeCardProperty[]
 
 export function normalizeWorktreeCardProperties(
@@ -98,6 +109,11 @@ export function isDefaultedCompactWorktreeCardProperties(
   return (
     matchesWorktreeCardProperties(properties, COMPACT_WORKTREE_CARD_PROPERTIES) ||
     matchesWorktreeCardProperties(properties, NORMALIZED_COMPACT_WORKTREE_CARD_PROPERTIES) ||
+    matchesWorktreeCardProperties(properties, PRE_TAGS_COMPACT_WORKTREE_CARD_PROPERTIES) ||
+    matchesWorktreeCardProperties(
+      properties,
+      PRE_TAGS_NORMALIZED_COMPACT_WORKTREE_CARD_PROPERTIES
+    ) ||
     matchesWorktreeCardProperties(
       properties,
       LEGACY_COMPACT_WORKTREE_CARD_PROPERTIES_WITH_AUTOMATION
@@ -141,6 +157,8 @@ export type WorktreeCardDetails = {
   ports: boolean
   /** The host badge, which sits in the meta row. */
   host: boolean
+  /** Tag chips on the title line. */
+  tags: boolean
   /** The agent rows under a card; compact cards leave them out. */
   inlineAgents: boolean
 }
@@ -166,6 +184,7 @@ export function getWorktreeCardDetails(
     comment: shows('comment'),
     ports: shows('ports'),
     host: metaRow && shows('host'),
+    tags: shows('tags'),
     inlineAgents: !compactCards && shows('inline-agents')
   }
 }

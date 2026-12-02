@@ -49,6 +49,7 @@ export function buildVisibleWorktreeOptionsFromState(
         )
       : EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
     alwaysShowDefaultBranchWorkspace: state.alwaysShowDefaultBranchWorkspace,
+    workspaceTagFilter: state.workspaceTagFilter,
     repoMap,
     workspaceActivity: getWorkspaceActivityFilterContext(state),
     workspaceReview: getWorkspaceReviewFilterContext(state),

@@ -19,6 +19,8 @@ export type ListMultiSelection<T> = {
   ) => boolean
   /** Right-click inside a 2+ selection acts on all of it; elsewhere it resets to the item. */
   selectForContextMenu: (item: T) => readonly T[]
+  /** Drops the whole selection and its anchor, for Esc. */
+  clearSelection: () => void
 }
 
 // Click/Cmd/Shift multi-select keyed by id over `items` in render order. `getKey` and
@@ -121,11 +123,17 @@ export function useListMultiSelection<T>({
     [getKey, selectedKeys, selectedItems]
   )
 
+  const clearSelection = useCallback(() => {
+    setSelectedKeys(new Set())
+    setSelectionAnchorKey(null)
+  }, [])
+
   return {
     visibleKeys,
     selectedKeys,
     selectedItems,
     updateSelectionForGesture,
-    selectForContextMenu
+    selectForContextMenu,
+    clearSelection
   }
 }

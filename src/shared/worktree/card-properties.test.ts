@@ -27,6 +27,8 @@ describe('worktree card properties', () => {
   it('recognizes only exact defaulted Compact presets', () => {
     expect(isDefaultedCompactWorktreeCardProperties(['status'])).toBe(true)
     expect(isDefaultedCompactWorktreeCardProperties(['status', 'unread'])).toBe(true)
+    expect(isDefaultedCompactWorktreeCardProperties(['status', 'tags'])).toBe(true)
+    expect(isDefaultedCompactWorktreeCardProperties(['status', 'unread', 'tags'])).toBe(true)
     expect(isDefaultedCompactWorktreeCardProperties(['status', 'automation'])).toBe(true)
     expect(isDefaultedCompactWorktreeCardProperties(['status', 'unread', 'automation'])).toBe(true)
     expect(isDefaultedCompactWorktreeCardProperties(['automation', 'status'])).toBe(false)
@@ -35,6 +37,18 @@ describe('worktree card properties', () => {
 })
 
 describe('getWorktreeCardDetails', () => {
+  it('hides tag chips unless the Tags property is chosen, in any layout', () => {
+    for (const compactWorktreeCards of [false, true]) {
+      expect(
+        getWorktreeCardDetails(['status'], { compactWorktreeCards, newCardStyle: false }).tags
+      ).toBe(false)
+      expect(
+        getWorktreeCardDetails(['status', 'tags'], { compactWorktreeCards, newCardStyle: false })
+          .tags
+      ).toBe(true)
+    }
+  })
+
   it('shows each chosen property, and compact cards leave out the host and agent rows', () => {
     const chosen = ['pr', 'host', 'inline-agents'] as const
     expect(
