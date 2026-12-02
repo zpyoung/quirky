@@ -9,7 +9,7 @@ import { i18n } from '../../i18n/i18n'
 
 const mocks = vi.hoisted(() => ({
   state: Object.fromEntries<unknown>([]),
-  bridge: { create: vi.fn() },
+  bridge: { create: vi.fn(), get: vi.fn() },
   closeModal: vi.fn(),
   applyWorkstream: vi.fn(),
   focusWorkstreamHome: vi.fn(),
@@ -225,10 +225,15 @@ describe('NewWorkstreamDialog', () => {
     })
   })
 
+  function bridgeConflict(workstreamId?: string): Error {
+    return Object.assign(new Error('ACME-398 is already linked to a workstream.'), {
+      code: 'conflict',
+      data: { reason: 'tracker_already_linked', ...(workstreamId ? { workstreamId } : {}) }
+    })
+  }
+
   it('shows an inline error and disables Create when the tracker already has a workstream', async () => {
-    mocks.bridge.create.mockRejectedValue(
-      Object.assign(new Error('rejected'), { code: 'tracker_already_linked' })
-    )
+    mocks.bridge.create.mockRejectedValue(bridgeConflict('ws-existing'))
     await renderDialog()
     await pickJiraIssue()
 
@@ -241,6 +246,55 @@ describe('NewWorkstreamDialog', () => {
     )
     expect(buttonByText('Create workstream').disabled).toBe(true)
     expect(mocks.closeModal).not.toHaveBeenCalled()
+  })
+
+  it('opens the workstream named in the error data, by its store name when it is loaded', async () => {
+    mocks.bridge.create.mockRejectedValue(bridgeConflict('ws-existing'))
+    mocks.state = {
+      ...mocks.state,
+      workstreamsById: {
+        'ws-existing': {
+          id: 'ws-existing',
+          name: 'Webhook work',
+          archivedAt: null,
+          tracker: { key: 'OTHER-1' },
+          home: HOME
+        }
+      }
+    }
+    await renderDialog()
+    await pickJiraIssue()
+    await act(async () => {
+      fireEvent.click(buttonByText('Create workstream'))
+    })
+
+    await waitFor(() => expect(buttonByText('Open Webhook work')).toBeTruthy())
+    await act(async () => {
+      fireEvent.click(buttonByText('Open Webhook work'))
+    })
+
+    expect(mocks.closeModal).toHaveBeenCalled()
+    expect(mocks.focusWorkstreamHome).toHaveBeenCalledWith(HOME)
+    expect(mocks.bridge.get).not.toHaveBeenCalled()
+  })
+
+  it('fetches the workstream named in the error data when the store does not have it', async () => {
+    mocks.bridge.create.mockRejectedValue(bridgeConflict('ws-remote'))
+    mocks.bridge.get.mockResolvedValue({ workstream: { id: 'ws-remote', home: HOME } })
+    await renderDialog()
+    await pickJiraIssue()
+    await act(async () => {
+      fireEvent.click(buttonByText('Create workstream'))
+    })
+
+    await waitFor(() => expect(buttonByText('Open ACME-398')).toBeTruthy())
+    await act(async () => {
+      fireEvent.click(buttonByText('Open ACME-398'))
+    })
+
+    expect(mocks.bridge.get).toHaveBeenCalledWith({ id: 'ws-remote' })
+    expect(mocks.closeModal).toHaveBeenCalled()
+    expect(mocks.focusWorkstreamHome).toHaveBeenCalledWith(HOME)
   })
 
   it('recognizes the code when the error only carries it in its message', async () => {
