@@ -238,8 +238,9 @@ export function createPanelBridgeMessageHandler(
       rawAction !== null && getPluginPanelActionLane(rawAction) === 'own-plugin'
         ? ownPluginBudget
         : budget
+    const admittedAt = now()
     const refusal = laneBudget.admit(
-      now(),
+      admittedAt,
       structuredCloneMessageBytes(event.data, laneBudget.maxBytes)
     )
     if (refusal) {
@@ -262,7 +263,10 @@ export function createPanelBridgeMessageHandler(
               : translate(
                   'auto.components.rightSidebar.pluginPanelBridgeHost.tooManyRequests',
                   'Too many requests.'
-                )
+                ),
+          ...(refusal === 'oversized' || laneBudget.retryAfterMs === undefined
+            ? {}
+            : { retryAfterMs: laneBudget.retryAfterMs(admittedAt) })
         })
       }
       return
@@ -300,7 +304,10 @@ export function createPanelBridgeMessageHandler(
                 requestId,
                 ok: false,
                 errorCode: outcome.code,
-                error: outcome.error
+                error: outcome.error,
+                ...(outcome.retryAfterMs === undefined
+                  ? {}
+                  : { retryAfterMs: outcome.retryAfterMs })
               }
         )
       })
