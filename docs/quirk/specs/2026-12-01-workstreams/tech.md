@@ -328,7 +328,7 @@ Folder: `<dirname(settings.workspaceDir)>/workstreams/<slug>/`, which is `~/quir
 **Always**
 
 - Gate every new RPC and UI entry point on `workstreams.v1`. Treat `method_not_found` and `forbidden` from a host as "no workstreams".
-- Use `openEnum` for every enum that crosses the wire.
+- Use `openEnum` for every enum in records and results that crosses the wire. Request-param enums stay closed, so the server rejects unknown input.
 - Key members by `{hostId, workspaceKey}`.
 - Identify the orchestrator by the verified session caller.
 - Write the record before side effects, and record an activity entry for every structural action.
