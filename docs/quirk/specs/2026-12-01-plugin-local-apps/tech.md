@@ -37,7 +37,7 @@ Back-links: [The plugin author's contract](logic.md#the-plugin-authors-contract)
 
 - `src/shared/plugins/plugin-manifest.ts`:
   - `panelContributionSchema` (:44): add `location`.
-  - `contributes` (:96-116): add `services`, which defaults to `[]`.
+  - `contributes` (:96-116): add optional `services`. Consumers read an absent value as `[]`, because a schema default would make every existing `contributes` literal in tests fail to compile.
   - Add `PLUGIN_SERVICE_LIMIT = 4` near `PLUGIN_PANEL_LIMIT` (:34).
 - New `src/shared/plugins/plugin-service-manifest.ts` exports:
   - `serviceContributionSchema`;
@@ -271,7 +271,7 @@ Back-link: [The plugin author's contract](logic.md#the-plugin-authors-contract).
 `SCHEMA:` manifest additions (`src/shared/plugins/plugin-manifest.ts`, `src/shared/plugins/plugin-service-manifest.ts`)
 
 ```
-panelContribution.location?: 'sidebar' | 'main'          // default 'sidebar'
+panelContribution.location?: 'sidebar' | 'main'          // optional; consumers read absent as 'sidebar'
 serviceContribution = {
   id: string /^[a-z0-9][a-z0-9-]{0,39}$/,
   command: string (1..256, no NUL),
@@ -282,7 +282,7 @@ serviceContribution = {
   events?: { path: string /^\/(?!\/)\S*$/ },
   env: string[] (<=64) default []   // each /^[A-Z_][A-Z0-9_]*$/ or /^[A-Z_][A-Z0-9_]{2,}\*$/
 }
-contributes.services: serviceContribution[] (<=4) default []
+contributes.services?: serviceContribution[] (<=4)   // optional; consumers read absent as []
 ```
 
 `SCHEMA:` host methods (`src/shared/plugins/plugin-host-api.ts`)
