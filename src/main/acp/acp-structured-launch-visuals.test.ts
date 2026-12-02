@@ -1,6 +1,7 @@
 import {
   createAcpStructuredLaunchResolver,
   sharedSkillLaunchFixture,
+  TEST_QUIRKY_BUNDLE_LINKS,
   TEST_SHARED_SKILL_BUNDLE
 } from '../runtime/structured-agent-launch-composition.test-support'
 import { describe, expect, it, vi } from 'vitest'
@@ -214,6 +215,71 @@ describe('ACP launch visuals', () => {
         'plugin-dir',
         'none'
       ])
+      expect(prepareSharedSkills.mock.calls[1]?.[0].noChannelReason).toBe('cli-version')
+    })
+
+    describe('once a Quirky skill is switched off', () => {
+      const filtered =
+        (agent: string): PrepareSharedSkills =>
+        async ({ channel }) =>
+          sharedSkillLaunchFixture({
+            engine: nativeChatSkillEngineFor(agent),
+            channel,
+            delivered: true,
+            quirkyFiltered: 'built'
+          })
+
+      it('names the filtered Quirky plugin, not the shipped one, to Grok and OMP', async () => {
+        const grok = await resolve('grok', {
+          deps: { prepareSharedSkills: filtered('grok') }
+        }).launch
+        expect(grok.args).toEqual([
+          'agent',
+          '--plugin-dir',
+          TEST_QUIRKY_BUNDLE_LINKS.pluginDir,
+          '--plugin-dir',
+          TEST_SHARED_SKILL_BUNDLE.pluginDir,
+          'stdio'
+        ])
+        const omp = await resolve('omp', {
+          version: '17.0.5',
+          deps: { prepareSharedSkills: filtered('omp') }
+        }).launch
+        expect(omp.args).toEqual([
+          'acp',
+          '--plugin-dir',
+          TEST_QUIRKY_BUNDLE_LINKS.pluginDir,
+          '--plugin-dir',
+          TEST_SHARED_SKILL_BUNDLE.pluginDir
+        ])
+      })
+
+      it('puts the filtered Quirky skills root in the OpenCode inline config', async () => {
+        const launch = await resolve('opencode', {
+          version: '2.0.14',
+          deps: { prepareSharedSkills: filtered('opencode') }
+        }).launch
+        expect(JSON.parse(launch.env.OPENCODE_CONFIG_CONTENT)).toEqual({
+          skills: {
+            paths: [TEST_QUIRKY_BUNDLE_LINKS.skillRoot, TEST_SHARED_SKILL_BUNDLE.skillRoot]
+          }
+        })
+      })
+
+      it('gives the agent no Quirky skills when the filtered set could not be built', async () => {
+        const launch = await resolve('grok', {
+          deps: {
+            prepareSharedSkills: async ({ channel }) =>
+              sharedSkillLaunchFixture({
+                engine: 'grok',
+                channel,
+                delivered: false,
+                quirkyFiltered: 'unbuilt'
+              })
+          }
+        }).launch
+        expect(launch.args).toEqual(['agent', 'stdio'])
+      })
     })
 
     it('starts the chat without shared skills when none can be prepared', async () => {

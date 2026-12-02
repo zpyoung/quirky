@@ -22,6 +22,8 @@ export type ComposerCommand = {
   clash?: { paths: string[] }
   /** The engine cannot load the skill, so picking it sends a pointer to its file. */
   pickToUse?: true
+  /** Why the engine cannot load it; absent reads as `engine`. */
+  pickToUseReason?: 'engine' | 'cli-version'
   /** The skill arrives or leaves at the chat's next start. */
   pending?: 'added' | 'removed'
 }
@@ -33,6 +35,7 @@ function catalogFields(command: AgentSessionSlashCommand): Partial<ComposerComma
     ...(command.source === undefined ? {} : { source: command.source }),
     ...(command.clash === undefined ? {} : { clash: command.clash }),
     ...(command.pickToUse === undefined ? {} : { pickToUse: command.pickToUse }),
+    ...(command.pickToUseReason === undefined ? {} : { pickToUseReason: command.pickToUseReason }),
     ...(command.pending === undefined ? {} : { pending: command.pending })
   }
 }

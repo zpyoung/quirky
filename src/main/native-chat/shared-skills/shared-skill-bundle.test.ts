@@ -171,6 +171,62 @@ describe('materializeSharedSkillBundle layout', () => {
     ])
   })
 
+  it('adds no Quirky links while every Quirky skill is shared', async () => {
+    const ws = await workspace()
+    const { entries } = await mixedView(ws)
+
+    const bundle = await materializeSharedSkillBundle({
+      stateDirectory: ws.stateDirectory,
+      sessionId: 'session-1',
+      view: view(entries)
+    })
+
+    expect(bundle?.quirky).toBeUndefined()
+  })
+
+  it('links only the Quirky skills still shared into a skills folder and a quirky-native-chat plugin', async () => {
+    const ws = await workspace()
+    const { entries } = await mixedView(ws)
+    const visuals = await skillOn(ws, 'quirky-chat-visuals', QUIRKY)
+
+    const bundle = await materializeSharedSkillBundle({
+      stateDirectory: ws.stateDirectory,
+      sessionId: 'session-1',
+      view: view(entries),
+      quirkySkills: [visuals]
+    })
+
+    const root = join(ws.stateDirectory, 'native-chat-skill-bundles', 'session-1')
+    expect(bundle?.quirky).toEqual({
+      skillRoot: join(root, 'quirky-roots'),
+      pluginDir: join(root, 'quirky-plugin')
+    })
+    expect(await readdir(join(root, 'quirky-roots'))).toEqual(['quirky-chat-visuals'])
+    expect(await readdir(join(root, 'quirky-plugin', 'skills'))).toEqual(['quirky-chat-visuals'])
+    expect(await linkTarget(join(root, 'quirky-roots', 'quirky-chat-visuals'))).toBe(
+      visuals.directoryPath
+    )
+    const manifest = JSON.parse(
+      await readFile(join(root, 'quirky-plugin', '.claude-plugin', 'plugin.json'), 'utf8')
+    )
+    expect(manifest.name).toBe('quirky-native-chat')
+  })
+
+  it('builds an empty Quirky set, and still returns a bundle, when every Quirky skill is switched off', async () => {
+    const ws = await workspace()
+    const standalone = await skillOn(ws, 'pdf', PERSONAL)
+
+    const bundle = await materializeSharedSkillBundle({
+      stateDirectory: ws.stateDirectory,
+      sessionId: 'session-1',
+      view: view([entry(standalone, 'native')]),
+      quirkySkills: []
+    })
+
+    expect(bundle?.quirky).toBeDefined()
+    expect(await readdir(bundle?.quirky?.skillRoot ?? '')).toEqual([])
+  })
+
   it('links skill folders, never a SKILL.md, and every link resolves to a folder', async () => {
     const ws = await workspace()
     const { entries } = await mixedView(ws)

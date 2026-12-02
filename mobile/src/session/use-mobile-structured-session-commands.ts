@@ -29,6 +29,7 @@ const sessionCommandsSchema = z.looseObject({
           .optional()
           .catch(undefined),
         pickToUse: z.literal(true).optional().catch(undefined),
+        pickToUseReason: z.enum(['engine', 'cli-version']).optional().catch(undefined),
         pending: z.enum(['added', 'removed']).optional().catch(undefined)
       })
     )

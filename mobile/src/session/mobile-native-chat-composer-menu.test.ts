@@ -197,6 +197,19 @@ describe('the unified skill catalog', () => {
     })
   })
 
+  it('says the engine version is too old when the host reports that reason', () => {
+    const gated = {
+      ...structured,
+      reported: unified.map((entry) =>
+        entry.pickToUse ? { ...entry, pickToUseReason: 'cli-version' as const } : entry
+      )
+    }
+    const rows = mobileComposerSlashItems({ agent: 'codex', structured: gated, query: '' })
+    expect(mobileComposerMenuNotes({ agent: 'codex', structured: gated, rows }).pickToUse).toBe(
+      "This Codex version can't load shared skills. Update it to use them without picking."
+    )
+  })
+
   it('draws no notes where no skill row shows', () => {
     const rows = mobileComposerSlashItems({ agent: 'codex', structured, query: 'model' })
     expect(mobileComposerMenuNotes({ agent: 'codex', structured, rows })).toEqual({

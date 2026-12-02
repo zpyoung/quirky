@@ -1,6 +1,7 @@
 import {
   createPiRpcLaunchResolver,
   sharedSkillLaunchFixture,
+  TEST_QUIRKY_BUNDLE_LINKS,
   TEST_SHARED_SKILL_BUNDLE
 } from '../runtime/structured-agent-launch-composition.test-support'
 import {
@@ -383,6 +384,38 @@ describe('Pi launch skills and visuals', () => {
     expect(buildPiRpcLaunch(launch).args).toEqual(['--mode', 'rpc', ...(launch.extraArgs ?? [])])
     expect(launch.env?.[NATIVE_CHAT_SCRATCH_DIR_ENV]).toBe(VISUALS.folder)
     expect(launch.envToDelete).not.toContain(NATIVE_CHAT_SCRATCH_DIR_ENV)
+  })
+
+  it('loads the filtered Quirky links, never the shipped folder, once a Quirky skill is switched off', async () => {
+    const prepare = vi.fn<PrepareSharedSkills>(async ({ channel }) =>
+      sharedSkillLaunchFixture({
+        engine: 'pi',
+        channel,
+        delivered: true,
+        quirkyFiltered: 'built'
+      })
+    )
+    const launch = await (await resolverWith({ visuals: true, sharedSkills: prepare }))(identity)
+    expect(launch.extraArgs).toEqual([
+      '--skill',
+      TEST_SHARED_SKILL_BUNDLE.skillRoot,
+      '--skill',
+      TEST_QUIRKY_BUNDLE_LINKS.skillRoot
+    ])
+    expect(launch.env?.[NATIVE_CHAT_SCRATCH_DIR_ENV]).toBe(VISUALS.folder)
+  })
+
+  it('loads no Quirky skills when the filtered set could not be built', async () => {
+    const prepare = vi.fn<PrepareSharedSkills>(async ({ channel }) =>
+      sharedSkillLaunchFixture({
+        engine: 'pi',
+        channel,
+        delivered: false,
+        quirkyFiltered: 'unbuilt'
+      })
+    )
+    const launch = await (await resolverWith({ visuals: true, sharedSkills: prepare }))(identity)
+    expect(launch).not.toHaveProperty('extraArgs')
   })
 
   it('without visuals, drops an inherited scratch folder and loads only the bundle', async () => {

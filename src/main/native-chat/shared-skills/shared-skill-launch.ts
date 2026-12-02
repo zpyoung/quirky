@@ -7,7 +7,9 @@ import type { AgentSessionRecord } from '../../../shared/agent-session-record'
 import {
   nativeChatSkillEngineFor,
   type NativeChatSkillEngine,
+  type SharedSkill,
   type SharedSkillChannel,
+  type SharedSkillPickToUseReason,
   type SharedSkillEngineHomes,
   type SharedSkillEngineView,
   type SharedSkillLaunch
@@ -22,6 +24,9 @@ export type PrepareSharedSkillsInput = {
   /** The folder the engine runs in; null when the chat has no workspace folder to scan. */
   launchDirectory: string | null
   channel: SharedSkillChannel
+  /** Why `channel` is `none` when the engine would otherwise take skills; absent for an engine
+   *  that never does. */
+  noChannelReason?: SharedSkillPickToUseReason
   /** Quirky's own skills folder when the chat has inline visuals, else null. */
   quirkySkillsRoot: string | null
   /** Config folders the engine's resolver already knows better than the record, as Claude's
@@ -76,6 +81,13 @@ function deliversThroughBundle(view: SharedSkillEngineView): boolean {
   )
 }
 
+/** The Quirky skills still shared when some are switched off; null while none is, which leaves the
+ *  engine to load Quirky's skills from the folder they ship in. */
+function filteredQuirkySkills(skills: readonly SharedSkill[]): SharedSkill[] | null {
+  const quirky = skills.filter((skill) => skill.source.kind === 'quirky')
+  return quirky.some((skill) => !skill.shared) ? quirky.filter((skill) => skill.shared) : null
+}
+
 function stateCounts(view: SharedSkillEngineView): string {
   const counts = { native: 0, delivered: 0, pickToUse: 0 }
   for (const { state } of view.entries) {
@@ -108,13 +120,26 @@ export function createSharedSkillPreparer(deps: SharedSkillLaunchDeps): PrepareS
         unsharedSkillPaths: deps.unsharedSkillPaths(),
         quirkySkillsRoot
       })
-      const viewFor = (channel: SharedSkillChannel): SharedSkillEngineView =>
-        sharedSkillEngineView(inventory, engine, channel, homes, launchDirectory, homeDir)
+      const quirkySkills = filteredQuirkySkills(inventory.skills)
+      const viewFor = (channel: SharedSkillChannel): SharedSkillEngineView => {
+        const view = sharedSkillEngineView(
+          inventory,
+          engine,
+          channel,
+          homes,
+          launchDirectory,
+          homeDir
+        )
+        return channel === 'none' && input.noChannelReason
+          ? { ...view, pickToUseReason: input.noChannelReason }
+          : view
+      }
       const materialize = (view: SharedSkillEngineView) =>
         materializeSharedSkillBundle({
           stateDirectory: deps.stateDirectory,
           sessionId: record.sessionId,
-          view
+          view,
+          quirkySkills
         })
       let view = viewFor(input.channel)
       let bundle = await materialize(view)
@@ -125,6 +150,7 @@ export function createSharedSkillPreparer(deps: SharedSkillLaunchDeps): PrepareS
       const launch: SharedSkillLaunch = {
         view,
         bundle,
+        ...(quirkySkills ? { quirkyFiltered: true } : {}),
         snapshot: buildSharedSkillLaunchSnapshot(view),
         deliveryRefused: false
       }

@@ -2,6 +2,8 @@
 // names a path it was shown; the host answers only for a path that is in the session's view, so
 // the call can never read anything else on the host.
 
+import { constants } from 'node:fs'
+import { open, realpath } from 'node:fs/promises'
 import {
   ReadSkillFileParams,
   type AgentSessionReadSkillFileResult
@@ -10,7 +12,7 @@ import type {
   SharedSkillLaunch,
   SharedSkillViewEntry
 } from '../../../../shared/native-chat-shared-skills'
-import { openLocalRegularFile } from '../../../ipc/filesystem/local-regular-file-read'
+import { LOCAL_READ_OPEN_FLAGS } from '../../../ipc/filesystem/local-regular-file-read'
 import {
   sharedSkillBundleLinkPaths,
   sharedSkillEntryPaths
@@ -22,25 +24,51 @@ export const SKILL_FILE_READ_MAX_BYTES = 256 * 1024
 
 const NOT_FOUND = 'not_found'
 
+/** Carries the `not_found` wire code the runtime error mapper passes through to clients. */
+export class SkillFileNotFoundError extends Error {
+  readonly code = NOT_FOUND
+
+  constructor() {
+    super(NOT_FOUND)
+  }
+}
+
 function entryForPath(launch: SharedSkillLaunch, path: string): SharedSkillViewEntry | undefined {
   return launch.view.entries.find((entry) =>
     [...sharedSkillEntryPaths(entry), ...sharedSkillBundleLinkPaths(launch, entry)].includes(path)
   )
 }
 
-/** The head of a SKILL.md the view lists, up to the cap; the file is opened as a regular file only,
- *  so a path swapped for a device or pipe reads as missing. */
+function entryForRealPath(
+  launch: SharedSkillLaunch,
+  path: string
+): SharedSkillViewEntry | undefined {
+  return launch.view.entries.find((entry) => sharedSkillEntryPaths(entry).includes(path))
+}
+
+/** The head of a SKILL.md the view lists, up to the cap. The listed path is resolved at read time
+ *  and the read goes ahead only when the resolved file is one of the view's own SKILL.md files,
+ *  so a file, folder or bundle link swapped after the inventory cannot redirect it. The resolved
+ *  file is opened without following a final link and only as a regular file. */
 export async function readSharedSkillFile(
   launch: SharedSkillLaunch | undefined,
   path: string
 ): Promise<AgentSessionReadSkillFileResult> {
-  const entry = launch ? entryForPath(launch, path) : undefined
-  if (!entry) {
-    throw new Error(NOT_FOUND)
+  if (!launch || !entryForPath(launch, path)) {
+    throw new SkillFileNotFoundError()
   }
   try {
-    const { handle, stats } = await openLocalRegularFile(path)
+    const resolved = await realpath(path)
+    const entry = entryForRealPath(launch, resolved)
+    if (!entry) {
+      throw new SkillFileNotFoundError()
+    }
+    const handle = await open(resolved, LOCAL_READ_OPEN_FLAGS | constants.O_NOFOLLOW)
     try {
+      const stats = await handle.stat()
+      if (!stats.isFile() || (await realpath(resolved)) !== resolved) {
+        throw new SkillFileNotFoundError()
+      }
       const buffer = Buffer.alloc(Math.min(stats.size, SKILL_FILE_READ_MAX_BYTES))
       const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
       return {
@@ -54,7 +82,7 @@ export async function readSharedSkillFile(
       await handle.close()
     }
   } catch {
-    throw new Error(NOT_FOUND)
+    throw new SkillFileNotFoundError()
   }
 }
 

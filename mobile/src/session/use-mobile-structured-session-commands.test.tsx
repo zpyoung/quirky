@@ -116,6 +116,7 @@ describe('useMobileStructuredSessionCommands', () => {
         source: { kind: 'personal', label: 'Personal' },
         clash: { paths: ['/a/SKILL.md', '/b/SKILL.md'] },
         pickToUse: true,
+        pickToUseReason: 'cli-version',
         pending: 'removed'
       },
       { name: 'odd', kind: 'skill' as const, source: { kind: 'elsewhere' }, pending: 'soon' }
@@ -143,6 +144,7 @@ describe('useMobileStructuredSessionCommands', () => {
       source: { kind: 'personal', label: 'Personal' },
       clash: { paths: ['/a/SKILL.md', '/b/SKILL.md'] },
       pickToUse: true,
+      pickToUseReason: 'cli-version',
       pending: 'removed'
     })
     expect(hook!.commands?.[1]).toEqual({ name: 'odd', kind: 'skill' })

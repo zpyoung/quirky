@@ -262,6 +262,13 @@ describe('skillMenuNotes', () => {
     expect(skillMenuNotes(commands, items)).toMatchObject({ pickToUse: true, clash: true })
   })
 
+  it('tells a version-gated pick-to-use row from an engine that never loads skills', () => {
+    const plain = rows([catalogRow('pdf', { pickToUse: true })])
+    expect(skillMenuNotes(plain.commands, plain.items)?.pickToUseReason).toBe('engine')
+    const gated = rows([catalogRow('pdf', { pickToUse: true, pickToUseReason: 'cli-version' })])
+    expect(skillMenuNotes(gated.commands, gated.items)?.pickToUseReason).toBe('cli-version')
+  })
+
   it('names the skills that arrive and leave at the next start', () => {
     const { commands, items } = rows([
       catalogRow('pdf', { pending: 'removed' }),

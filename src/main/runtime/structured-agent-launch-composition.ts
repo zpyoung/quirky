@@ -18,7 +18,8 @@ import {
 import type {
   SharedSkillChannel,
   SharedSkillEngineHomes,
-  SharedSkillLaunch
+  SharedSkillLaunch,
+  SharedSkillPickToUseReason
 } from '../../shared/native-chat-shared-skills'
 import {
   createSharedSkillPreparer,
@@ -67,10 +68,12 @@ export type StructuredAgentLaunchBasis = {
   /** The chat's shared skills as `channel` hands them to the engine, with the bundle built and the
    *  launch recorded in the session registry; null when none are prepared. Memoized per channel, so
    *  the first call's `accountHomes` is the one that counts. A part that learns its channel late
-   *  (a version gate) may ask again with `none`, which replaces the recorded launch. */
+   *  (a version gate) may ask again with `none` and `cli-version`, which replaces the recorded
+   *  launch and tells the menu why its skills are pick-to-use. */
   sharedSkills(
     channel: SharedSkillChannel,
-    accountHomes?: Partial<SharedSkillEngineHomes>
+    accountHomes?: Partial<SharedSkillEngineHomes>,
+    noChannelReason?: SharedSkillPickToUseReason
   ): Promise<SharedSkillLaunch | null>
   /** The engine refused the skills `sharedSkills` handed it. */
   markSharedSkillDeliveryRefused(): void
@@ -178,7 +181,7 @@ async function composedPart<L>(
   const refresh = sources.refreshAfterMissingProgram
   const visuals = once(async () => (await sources.prepareVisuals?.(record.sessionId)) ?? null)
   const launchDirectory = once(() => resolveAgentSessionLaunchDirectory(sources, record))
-  const sharedByChannel = new Map<SharedSkillChannel, Promise<SharedSkillLaunch | null>>()
+  const sharedByChannel = new Map<string, Promise<SharedSkillLaunch | null>>()
   const basis: StructuredAgentLaunchBasis = {
     record,
     launchDirectory,
@@ -186,12 +189,13 @@ async function composedPart<L>(
     launchEnv,
     environment: () => environments.agent(),
     visuals,
-    sharedSkills: (channel, accountHomes) => {
+    sharedSkills: (channel, accountHomes, noChannelReason) => {
       const prepare = sources.prepareSharedSkills
       if (!prepare) {
         return Promise.resolve(null)
       }
-      const known = sharedByChannel.get(channel)
+      const memoKey = `${channel}:${noChannelReason ?? ''}`
+      const known = sharedByChannel.get(memoKey)
       if (known) {
         return known
       }
@@ -200,10 +204,11 @@ async function composedPart<L>(
           record,
           launchDirectory: await launchDirectory(),
           channel,
+          ...(noChannelReason ? { noChannelReason } : {}),
           quirkySkillsRoot: (await visuals())?.skill.skillsRoot ?? null,
           ...(accountHomes ? { accountHomes } : {})
         }))()
-      sharedByChannel.set(channel, prepared)
+      sharedByChannel.set(memoKey, prepared)
       return prepared
     },
     markSharedSkillDeliveryRefused: () =>

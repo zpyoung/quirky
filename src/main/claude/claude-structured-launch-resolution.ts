@@ -32,6 +32,7 @@ import type {
   StructuredAgentLaunchPartResolver
 } from '../runtime/structured-agent-launch-composition'
 import type { SharedSkillLaunch } from '../../shared/native-chat-shared-skills'
+import { quirkySkillDelivery } from '../native-chat/shared-skills/shared-skill-quirky-delivery'
 import { claudeSessionIdForQuirkySession } from './claude-structured-session-id'
 import {
   pendingAgentSessionRewindFork,
@@ -264,8 +265,11 @@ export function claudeStructuredLaunchPart(
       ...(visuals ? [visuals.visuals.folder] : []),
       ...(shared?.bundle ? [shared.bundle.claudeAddDir] : [])
     ]
+    const quirkyPluginDir = visuals?.pluginDir
+      ? (quirkySkillDelivery(visuals.visuals.skill, shared)?.pluginDir ?? null)
+      : null
     const pluginDirs = [
-      ...(visuals?.pluginDir ? [visuals.pluginDir] : []),
+      ...(quirkyPluginDir ? [quirkyPluginDir] : []),
       ...(shared?.bundle?.claudePluginDirs ?? [])
     ]
     return {
@@ -321,7 +325,9 @@ async function resolveClaudeSharedSkills(
   const homes = { claude: launchHome }
   const optimistic = await basis.sharedSkills('claude', homes)
   const delivers = optimistic?.view.entries.some(({ state }) => state === 'delivered') ?? false
-  return delivers && !(await supportsPluginDir()) ? basis.sharedSkills('none', homes) : optimistic
+  return delivers && !(await supportsPluginDir())
+    ? basis.sharedSkills('none', homes, 'cli-version')
+    : optimistic
 }
 
 /** Until Claude writes the rewind's session, each launch forks it from the kept conversation. */

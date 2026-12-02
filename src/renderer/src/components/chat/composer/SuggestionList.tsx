@@ -74,6 +74,7 @@ export type Suggestion =
       skillSource: SharedSkillSource
       clash?: { paths: string[] }
       pickToUse?: true
+      pickToUseReason?: 'engine' | 'cli-version'
     }
 
 const AGENT_GROUPS: readonly { kind: 'command' | 'skill'; group: string }[] = [
@@ -138,7 +139,8 @@ export function slashSuggestions(
             path: command.path,
             skillSource: command.source,
             ...(command.clash ? { clash: command.clash } : {}),
-            ...(command.pickToUse ? { pickToUse: true as const } : {})
+            ...(command.pickToUse ? { pickToUse: true as const } : {}),
+            ...(command.pickToUseReason ? { pickToUseReason: command.pickToUseReason } : {})
           }
         }
         return {
@@ -262,7 +264,9 @@ export function SuggestionList({
   )
   return (
     <div className={frame}>
-      {notes?.pickToUse ? <SkillPickToUseNote engine={engine} /> : null}
+      {notes?.pickToUse ? (
+        <SkillPickToUseNote engine={engine} reason={notes.pickToUseReason} />
+      ) : null}
       <div role="listbox" aria-label={label}>
         {groups.map(({ group, rows }) => (
           <div key={group} role="group" aria-label={group}>

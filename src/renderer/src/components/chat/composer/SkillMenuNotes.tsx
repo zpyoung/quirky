@@ -4,15 +4,28 @@ import { translate } from '@/i18n/i18n'
 
 const NOTE_CLASS = 'rounded-md bg-muted/50 px-2 py-1.5 text-xs text-muted-foreground'
 
-/** Above the skill rows: this engine takes no extra skills, so a pick sends a pointer to the file. */
-export function SkillPickToUseNote({ engine }: { engine: string }): React.JSX.Element {
+/** Above the skill rows: this engine takes no extra skills, so a pick sends a pointer to the file;
+ *  `cli-version` says it is this install's version that cannot. */
+export function SkillPickToUseNote({
+  engine,
+  reason = 'engine'
+}: {
+  engine: string
+  reason?: 'engine' | 'cli-version'
+}): React.JSX.Element {
   return (
     <p role="note" data-skill-menu-note="pick-to-use" className={cn(NOTE_CLASS, 'mb-1')}>
-      {translate(
-        'components.chat.composer.skillPickToUseNote',
-        "{{engine}} can't load shared skills on its own. Picking one sends the agent a pointer to its SKILL.md; the agent won't choose shared skills by itself.",
-        { engine }
-      )}
+      {reason === 'cli-version'
+        ? translate(
+            'components.chat.composer.skillPickToUseVersionNote',
+            "This {{engine}} version can't load shared skills. Update it to use them without picking.",
+            { engine }
+          )
+        : translate(
+            'components.chat.composer.skillPickToUseNote',
+            "{{engine}} can't load shared skills on its own. Picking one sends the agent a pointer to its SKILL.md; the agent won't choose shared skills by itself.",
+            { engine }
+          )}
     </p>
   )
 }

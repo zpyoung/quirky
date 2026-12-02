@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readlink, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readlink, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -143,6 +143,50 @@ describe('preparing a chat engine start for shared skills', () => {
       ['quirky', 'delivered']
     ])
     expect(launch?.bundle).toBeNull()
+  })
+
+  it('delivers Quirky skills through a bundle of only the shared ones once one is switched off', async () => {
+    const h = await harness()
+    const quirkyRoot = join(h.home, 'app', 'skills')
+    const visuals = await skill(quirkyRoot, 'quirky-chat-visuals')
+    const brainstorm = await skill(quirkyRoot, 'quirky-brainstorm')
+    h.unshared.push(join(brainstorm, 'SKILL.md'))
+
+    const launch = await h.prepare({ quirkySkillsRoot: quirkyRoot })
+
+    expect(launch?.quirkyFiltered).toBe(true)
+    expect(launch?.view.entries.map(({ skill }) => skill.displayName)).toEqual([
+      'quirky-chat-visuals'
+    ])
+    expect(await readdir(launch!.bundle!.quirky!.skillRoot)).toEqual(['quirky-chat-visuals'])
+    expect(await readlink(join(launch!.bundle!.quirky!.skillRoot, 'quirky-chat-visuals'))).toBe(
+      visuals
+    )
+    expect(await readdir(join(launch!.bundle!.quirky!.pluginDir, 'skills'))).toEqual([
+      'quirky-chat-visuals'
+    ])
+  })
+
+  it('leaves Quirky skills to the folder they ship in while all of them are shared', async () => {
+    const h = await harness()
+    const quirkyRoot = join(h.home, 'app', 'skills')
+    await skill(quirkyRoot, 'quirky-chat-visuals')
+
+    const launch = await h.prepare({ quirkySkillsRoot: quirkyRoot })
+
+    expect(launch?.quirkyFiltered).toBeUndefined()
+    expect(launch?.bundle?.quirky).toBeUndefined()
+  })
+
+  it('carries why an engine with no channel offers its skills as pick-to-use', async () => {
+    const h = await harness()
+    await skill(join(h.home, '.claude', 'skills'), 'review')
+
+    const gated = await h.prepare({ channel: 'none', noChannelReason: 'cli-version' })
+    expect(gated?.view.pickToUseReason).toBe('cli-version')
+
+    const never = await h.prepare({ channel: 'none' })
+    expect(never?.view.pickToUseReason).toBeUndefined()
   })
 
   it("treats the engine's own account home as native, not delivered", async () => {

@@ -666,6 +666,56 @@ describe('SkillsPage sharing switch', () => {
     })
   })
 
+  it('applies two quick switch changes in turn, so neither replaces the other', async () => {
+    const updates: string[][] = []
+    let releaseFirst: () => void = () => {}
+    const firstSettled = new Promise<void>((resolve) => {
+      releaseFirst = resolve
+    })
+    const call = vi.fn(async (args: { method: string; params?: Record<string, unknown> }) => {
+      if (args.method === 'settings.get') {
+        return {
+          id: 'get',
+          ok: true,
+          result: { settings: { nativeChatUnsharedSkills: [PDF_PATH] } }
+        }
+      }
+      if (args.method === 'settings.update') {
+        const list = args.params?.nativeChatUnsharedSkills
+        updates.push(Array.isArray(list) ? list : [])
+        if (updates.length === 1) {
+          await firstSettled
+        }
+        return { id: 'put', ok: true, result: { settings: args.params ?? {} } }
+      }
+      return (
+        createCompatibleRuntimeStatusResponseIfNeeded(args) ?? {
+          id: 'skills',
+          ok: true,
+          result: sharingSkills()
+        }
+      )
+    })
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: { skills: skillsApi(vi.fn()), runtimeEnvironments: { call } }
+    })
+    setRuntimeOwner('env-1')
+    await renderPage()
+    await flushMicrotasks()
+
+    await act(async () => fireEvent.click(shareSwitch('release')))
+    await act(async () => fireEvent.click(shareSwitch('pdf')))
+    expect(updates).toHaveLength(1)
+    await act(async () => releaseFirst())
+    await flushMicrotasks()
+
+    expect(updates).toEqual([
+      [PDF_PATH, '/home/dev/.agents/skills/release/SKILL.md'],
+      ['/home/dev/.agents/skills/release/SKILL.md']
+    ])
+  })
+
   it('shows no switch while a connected runtime’s list is unknown', async () => {
     const call = vi.fn(async (args: { method: string }) => {
       if (args.method === 'settings.get') {

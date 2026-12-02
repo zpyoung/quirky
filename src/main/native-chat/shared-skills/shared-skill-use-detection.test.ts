@@ -141,6 +141,20 @@ describe('detectSkillUse', () => {
     expect(
       detectSkillUse({
         engine: 'pi',
+        item: toolCall('read', { path: '/unrelated/skills/tidy/SKILL.md' }),
+        launch
+      })
+    ).toBeNull()
+    expect(
+      detectSkillUse({
+        engine: 'pi',
+        item: toolCall('bash', { command: 'cat /unrelated/skills/tidy/SKILL.md' }),
+        launch
+      })
+    ).toBeNull()
+    expect(
+      detectSkillUse({
+        engine: 'pi',
         item: { kind: 'status', text: '/skills/tidy/SKILL.md' },
         launch
       })
@@ -152,6 +166,21 @@ describe('detectSkillUse', () => {
         launch: undefined
       })
     ).toBeNull()
+  })
+})
+
+describe('detectSkillUse path boundaries', () => {
+  it.each([
+    ['a quoted path', 'cat "/skills/tidy/SKILL.md"'],
+    ['a path after whitespace', 'head -5 /skills/tidy/SKILL.md'],
+    ['a path after a newline', 'cd /tmp\n/skills/tidy/SKILL.md'],
+    ['a path after an equals sign', 'FILE=/skills/tidy/SKILL.md ./run'],
+    ['a path in parentheses', '(cat /skills/tidy/SKILL.md)']
+  ])('matches %s', (_label, command) => {
+    const launch = launchOf('pi', [entry('tidy')])
+    expect(
+      detectSkillUse({ engine: 'pi', item: toolCall('bash', { command }), launch })?.name
+    ).toBe('tidy')
   })
 })
 

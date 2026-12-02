@@ -69,6 +69,10 @@ export type SharedSkillChannel =
 
 export type SharedSkillState = 'native' | 'delivered' | 'pickToUse'
 
+/** Why an engine's view has no channel: the engine never takes extra skills (`engine`), or this
+ *  install's version or config is too old or unusable to (`cli-version`). */
+export type SharedSkillPickToUseReason = 'engine' | 'cli-version'
+
 export type SharedSkillViewEntry = {
   skill: SharedSkill
   state: SharedSkillState
@@ -86,6 +90,8 @@ export type SharedSkillViewEntry = {
 export type SharedSkillEngineView = {
   engine: NativeChatSkillEngine
   channel: SharedSkillChannel
+  /** Set when `channel` is `none`; absent reads as `engine`. */
+  pickToUseReason?: SharedSkillPickToUseReason
   entries: SharedSkillViewEntry[]
 }
 
@@ -100,11 +106,18 @@ export type SharedSkillBundle = {
   claudeAddDir: string
   claudePluginDirs: string[]
   pluginDir: string
+  /** Links to only the shared Quirky skills, for a launch where some Quirky skill is switched
+   *  off: a skills folder for engines that scan one, and a Claude plugin named
+   *  `quirky-native-chat`. */
+  quirky?: { skillRoot: string; pluginDir: string }
 }
 
 export type SharedSkillLaunch = {
   view: SharedSkillEngineView
   bundle: SharedSkillBundle | null
+  /** Some Quirky skill is switched off, so the engine gets Quirky's skills only through
+   *  `bundle.quirky`, never through the folder they ship in. */
+  quirkyFiltered?: boolean
   snapshot: SharedSkillLaunchSnapshot
   deliveryRefused: boolean
 }

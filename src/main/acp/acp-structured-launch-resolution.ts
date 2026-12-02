@@ -35,6 +35,7 @@ import {
 } from '../native-chat/agent-session-timeline/provider-timeline-identity'
 import { nativeChatSkillEngineFor } from '../../shared/native-chat-shared-skills'
 import { staticSharedSkillChannel } from '../native-chat/shared-skills/shared-skill-engine-view'
+import { quirkySkillDelivery } from '../native-chat/shared-skills/shared-skill-quirky-delivery'
 import type { StructuredAgentLaunchPartResolver } from '../runtime/structured-agent-launch-composition'
 import { STRUCTURED_CHILD_ENV_TO_DELETE } from '../runtime/structured-session-child-env'
 import {
@@ -253,11 +254,12 @@ export function acpStructuredLaunchPart(
       })
     }
     const bundle = attempted?.bundle ?? null
+    const quirkySkills = visuals ? quirkySkillDelivery(visuals.skill, attempted) : null
     const skill =
-      visuals || bundle
+      quirkySkills || bundle
         ? await loadAcpVisualsSkill(spec, deps, {
             sessionId: identity.sessionId,
-            visuals,
+            quirkySkills,
             bundle,
             version: launchVersion.version,
             env,
@@ -266,7 +268,7 @@ export function acpStructuredLaunchPart(
           })
         : null
     if (delivers && !skill) {
-      await basis.sharedSkills('none')
+      await basis.sharedSkills('none', undefined, 'cli-version')
     }
     const visualsOn = skill ? visuals : null
     // The chat's own mode, as the host decided it for this start; a start naming none asks.

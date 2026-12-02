@@ -4,6 +4,7 @@ import type { Suggestion } from './SuggestionList'
 /** What the `/` menu says about its skills beside the rows. */
 export type SkillMenuNotes = {
   pickToUse: boolean
+  pickToUseReason: 'engine' | 'cli-version'
   clash: boolean
   pendingAdded: string[]
   pendingRemoved: string[]
@@ -25,6 +26,11 @@ export function skillMenuNotes(
   const pending = commands.filter(isCatalogSkill)
   const notes: SkillMenuNotes = {
     pickToUse: rows.some((row) => row.pickToUse === true),
+    pickToUseReason: rows.some(
+      (row) => row.pickToUse === true && row.pickToUseReason === 'cli-version'
+    )
+      ? 'cli-version'
+      : 'engine',
     clash: rows.some((row) => row.clash !== undefined),
     pendingAdded: pending.filter((row) => row.pending === 'added').map((row) => row.name),
     pendingRemoved: pending.filter((row) => row.pending === 'removed').map((row) => row.name)

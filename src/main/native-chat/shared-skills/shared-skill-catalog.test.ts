@@ -12,6 +12,7 @@ import {
   findSharedSkillEntryByPath,
   mergeSharedSkillCatalog,
   projectSharedSkillCatalog,
+  sharedSkillBundleLinkPaths,
   sharedSkillRowPath
 } from './shared-skill-catalog'
 
@@ -149,6 +150,17 @@ describe('mergeSharedSkillCatalog', () => {
     expect(merged?.[0]).not.toHaveProperty('pickToUse')
   })
 
+  it('says why a pick-to-use row cannot be loaded, an engine that never does unless told otherwise', () => {
+    const view = viewOf('claude', [entry('zeta', { state: 'pickToUse' })])
+    expect(mergeSharedSkillCatalog(null, launchOf(view))?.[0]?.pickToUseReason).toBe('engine')
+    expect(
+      mergeSharedSkillCatalog(null, launchOf({ ...view, pickToUseReason: 'cli-version' }))?.[0]
+        ?.pickToUseReason
+    ).toBe('cli-version')
+    const plain = mergeSharedSkillCatalog(null, launchOf(viewOf('claude', [entry('alpha')])))
+    expect(plain?.[0]).not.toHaveProperty('pickToUseReason')
+  })
+
   it('stays unavailable when there is nothing to list', () => {
     expect(mergeSharedSkillCatalog(null, launchOf(viewOf('claude', [])))).toBeNull()
   })
@@ -231,5 +243,35 @@ describe('view lookups', () => {
     expect(findSharedSkillEntryByPath(view, '/nope/SKILL.md')).toBeUndefined()
     expect(sharedSkillRowPath(view, codex)).toBe('/private/deploy/SKILL.md')
     expect(sharedSkillRowPath(viewOf('claude', [codex]), codex)).toBe('/skills/deploy/SKILL.md')
+  })
+})
+
+describe('sharedSkillBundleLinkPaths for Quirky skills', () => {
+  it('names the links in the Quirky skills folder and plugin, only when the bundle has them', () => {
+    const quirky = entry('quirky-chat-visuals')
+    quirky.skill.source = { kind: 'quirky', label: 'Quirky' }
+    quirky.skill.directoryPath = '/app/native-chat-visuals/skills/quirky-chat-visuals'
+    const bundle = {
+      root: '/b',
+      skillRoot: '/b/roots',
+      claudeAddDir: '/b/claude',
+      claudePluginDirs: [],
+      pluginDir: '/b/plugin'
+    }
+    expect(sharedSkillBundleLinkPaths({ bundle }, quirky)).toEqual([])
+    expect(
+      sharedSkillBundleLinkPaths(
+        {
+          bundle: {
+            ...bundle,
+            quirky: { skillRoot: '/b/quirky-roots', pluginDir: '/b/quirky-plugin' }
+          }
+        },
+        quirky
+      )
+    ).toEqual([
+      '/b/quirky-roots/quirky-chat-visuals/SKILL.md',
+      '/b/quirky-plugin/skills/quirky-chat-visuals/SKILL.md'
+    ])
   })
 })

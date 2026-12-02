@@ -12,6 +12,8 @@ import {
 } from './shared-skill-catalog'
 
 const PATH_CONTINUATION = /[\w.-]/u
+const PATH_LEADING = /[\w.\-/~]/u
+const MAX_INPUT_DEPTH = 6
 
 const CLAUDE_SKILL_TOOL = 'Skill'
 
@@ -24,20 +26,21 @@ function agentUse(launch: SharedSkillLaunch, entry: SharedSkillViewEntry): Share
   }
 }
 
-function serializedInput(input: unknown): string {
+function inputStrings(input: unknown, depth = 0): string[] {
   if (typeof input === 'string') {
-    return input
+    return [input]
   }
-  try {
-    return JSON.stringify(input) ?? ''
-  } catch {
-    return ''
+  if (typeof input !== 'object' || input === null || depth >= MAX_INPUT_DEPTH) {
+    return []
   }
+  return Object.values(input).flatMap((value) => inputStrings(value, depth + 1))
 }
 
 function mentionsPath(text: string, path: string): boolean {
   for (let at = text.indexOf(path); at !== -1; at = text.indexOf(path, at + 1)) {
-    if (!PATH_CONTINUATION.test(text.charAt(at + path.length))) {
+    const before = at === 0 ? '' : text.charAt(at - 1)
+    const after = text.charAt(at + path.length)
+    if (!PATH_LEADING.test(before) && !PATH_CONTINUATION.test(after)) {
       return true
     }
   }
@@ -77,13 +80,13 @@ export function detectSkillUse(input: {
       : undefined
     return entry ? agentUse(launch, entry) : null
   }
-  const text = serializedInput(item.input)
-  if (text === '') {
+  const texts = inputStrings(item.input).filter((text) => text !== '')
+  if (texts.length === 0) {
     return null
   }
   const entry = launch.view.entries.find((candidate) =>
     [...sharedSkillEntryPaths(candidate), ...sharedSkillBundleLinkPaths(launch, candidate)].some(
-      (path) => mentionsPath(text, path)
+      (path) => texts.some((text) => mentionsPath(text, path))
     )
   )
   return entry ? agentUse(launch, entry) : null
