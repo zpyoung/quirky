@@ -16211,6 +16211,11 @@
           "pluginQuickActions": {
             "description": "{{value0}} plugin command",
             "keyword": "plugin command"
+          },
+          "pluginPanelQuickActions": {
+            "title": "{{value0}}: Open {{value1}}",
+            "description": "{{value0}} plugin panel",
+            "keyword": "plugin panel"
           }
         }
       },
@@ -17667,6 +17672,25 @@
           "notNow": "Not now",
           "running": "Importing...",
           "import": "Import from Orca Dev"
+        }
+      },
+      "plugin": {
+        "tab": {
+          "PluginMainTab": {
+            "crashedOnce": "Service {{value0}} crashed.",
+            "crashedTimes": "Service {{value0}} crashed {{value1}} times.",
+            "restarting": "Restarting service {{value0}}...",
+            "starting": "Starting service {{value0}}...",
+            "nextRetry": "Next retry in {{value0}}.",
+            "restartNow": "Restart now",
+            "lastStderr": "Last stderr from {{value0}}",
+            "loading": "Loading plugin...",
+            "notInstalledTitle": "This plugin is not installed",
+            "notInstalledBody": "Install {{value0}} to use this tab, or close it.",
+            "disabledTitle": "{{value0}} is disabled",
+            "disabledBody": "Enable the plugin to show this tab.",
+            "enable": "Enable"
+          }
         }
       }
     },

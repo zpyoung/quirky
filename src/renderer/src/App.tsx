@@ -38,6 +38,7 @@ import { useRuntimeGraphSync } from './app-shell/use-runtime-graph-sync'
 import { useWindowVisibilityEffects } from './app-shell/use-window-visibility-effects'
 import { SpaceWindowStatePublisher } from './components/workspace-space/SpaceWindowStatePublisher'
 import { installActiveWorktreeRemovalSuccessor } from './lib/active-worktree-removal-successor'
+import { openPluginPanelFromHost } from './lib/ensure-plugin-tab'
 
 function App(): React.JSX.Element {
   const layout = useAppChromeLayout()
@@ -57,6 +58,14 @@ function App(): React.JSX.Element {
   useGlobalKeybindings({ layout, floatingWorkspace })
   // Why App, not store creation: the Space window mirrors this store's selection but owns none.
   useEffect(() => installActiveWorktreeRemovalSuccessor(), [])
+
+  useEffect(
+    () =>
+      window.api?.plugins?.onOpenPanel?.(({ pluginKey, panelId }) =>
+        openPluginPanelFromHost(pluginKey, panelId)
+      ),
+    []
+  )
 
   // Why: the same vars are set inline on .app-layout below, but portaled surfaces
   // (sheets, dialogs) mount outside it and would otherwise fall back to 0px and

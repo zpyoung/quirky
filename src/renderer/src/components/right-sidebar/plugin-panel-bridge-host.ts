@@ -1,18 +1,28 @@
 import {
   PANEL_ACTION_RESULT_TYPE,
   PANEL_CONTROL_MESSAGE_MAX_BYTES,
+  PANEL_OPEN_LINK_TYPE,
+  PANEL_OWN_PLUGIN_MESSAGE_MAX_BYTES,
+  PANEL_OWN_PLUGIN_RATE_LIMIT,
+  PANEL_PUSH_TYPE,
   looksLikePanelActionRequest,
   parsePanelActionRequest,
   readPanelPongId,
   type PluginPanelActionOutcome,
   type PluginPanelActionResultMessage
 } from '../../../../shared/plugins/plugin-panel-bridge'
+import { getPluginPanelActionLane } from '../../../../shared/plugins/plugin-host-api'
+import type {
+  PluginPanelPush,
+  PluginPanelPushMessage
+} from '../../../../shared/plugins/plugin-panel-push'
 import {
   createPanelControlMessageBudget,
   createPanelMessageBudget,
   structuredCloneMessageBytes,
   type PanelMessageBudget
 } from '../../../../shared/plugins/plugin-panel-message-budget'
+import { z } from 'zod'
 import { translate } from '@/i18n/i18n'
 
 /**
@@ -39,8 +49,12 @@ export type PanelBridgeHostOptions = {
   /** False once the requesting panel document/session has been replaced. */
   isActive?: () => boolean
   onPong?: (pingId: number) => void
-  /** Injectable for tests; defaults to the shared per-plugin budget. */
+  /** Host-lane budget. Injectable for tests; defaults to the shared per-plugin budget. */
   budget?: PanelMessageBudget
+  /** Own-plugin-lane budget: larger and faster, for calls into the plugin's own commands and services. */
+  ownPluginBudget?: PanelMessageBudget
+  /** Opens a link the panel asked for; defaults to the preload bridge. */
+  openLink?: (sessionToken: string, href: string) => Promise<unknown>
   /** Reserved liveness budget; defaults to the shared control-frame budget. */
   controlBudget?: PanelMessageBudget
   now?: () => number
@@ -65,10 +79,117 @@ export function callPanelActionViaPreload(
   return panelAction(call)
 }
 
+/** Relays a panel link request through the preload API; a preload without it drops the link. */
+function openLinkViaPreload(sessionToken: string, href: string): Promise<unknown> {
+  const openLink = window.api?.plugins?.openLink
+  return openLink ? openLink(sessionToken, href) : Promise.resolve(null)
+}
+
+const panelOpenLinkSchema = z.object({
+  type: z.literal(PANEL_OPEN_LINK_TYPE),
+  href: z.string().min(1).max(4096)
+})
+
+const OPENABLE_LINK_PROTOCOLS = new Set(['http:', 'https:', 'file:'])
+
+function readPanelOpenLinkHref(data: unknown): string | null {
+  const parsed = panelOpenLinkSchema.safeParse(data)
+  if (!parsed.success) {
+    return null
+  }
+  try {
+    return OPENABLE_LINK_PROTOCOLS.has(new URL(parsed.data.href).protocol) ? parsed.data.href : null
+  } catch {
+    return null
+  }
+}
+
+function readRawPanelAction(data: unknown): string | null {
+  return typeof data === 'object' &&
+    data !== null &&
+    'action' in data &&
+    typeof data.action === 'string'
+    ? data.action
+    : null
+}
+
+export type PanelPushSenderOptions = {
+  getPanelWindow: () => Window | null
+  isActive?: () => boolean
+  /** Injectable for tests; defaults to requestAnimationFrame. */
+  scheduleFrame?: (callback: () => void) => number
+  cancelFrame?: (handle: number) => void
+}
+
+export type PanelPushSender = {
+  push: (push: PluginPanelPush) => void
+  dispose: () => void
+}
+
+/**
+ * Batches host-to-panel pushes into one message per animation frame, so a chatty service cannot
+ * flood the frame's event loop. Delivery targets whichever frame is mounted when the batch
+ * flushes; a push queued for a frame that has since been replaced is never replayed into the new one.
+ */
+export function createPanelPushSender(options: PanelPushSenderOptions): PanelPushSender {
+  const scheduleFrame = options.scheduleFrame ?? ((callback) => requestAnimationFrame(callback))
+  const cancelFrame = options.cancelFrame ?? ((handle) => cancelAnimationFrame(handle))
+  let queued: PluginPanelPush[] = []
+  let frameHandle: number | null = null
+  let queuedWindow: Window | null = null
+  const flush = (): void => {
+    frameHandle = null
+    const pushes = queued
+    const targetWindow = queuedWindow
+    queued = []
+    queuedWindow = null
+    if (
+      pushes.length === 0 ||
+      options.isActive?.() === false ||
+      !targetWindow ||
+      options.getPanelWindow() !== targetWindow
+    ) {
+      return
+    }
+    const message: PluginPanelPushMessage = { type: PANEL_PUSH_TYPE, pushes }
+    // Why: targetOrigin must be '*' for the same opaque-origin reason as respond().
+    targetWindow.postMessage(message, '*')
+  }
+  return {
+    push(push) {
+      const panelWindow = options.getPanelWindow()
+      if (!panelWindow || options.isActive?.() === false) {
+        return
+      }
+      if (queuedWindow && queuedWindow !== panelWindow) {
+        queued = []
+      }
+      queuedWindow = panelWindow
+      queued.push(push)
+      frameHandle ??= scheduleFrame(flush)
+    },
+    dispose() {
+      if (frameHandle !== null) {
+        cancelFrame(frameHandle)
+        frameHandle = null
+      }
+      queued = []
+      queuedWindow = null
+    }
+  }
+}
+
 export function createPanelBridgeMessageHandler(
   options: PanelBridgeHostOptions
 ): (event: MessageEvent) => void {
   const budget = options.budget ?? createPanelMessageBudget()
+  const ownPluginBudget =
+    options.ownPluginBudget ??
+    createPanelMessageBudget({
+      maxBytes: PANEL_OWN_PLUGIN_MESSAGE_MAX_BYTES,
+      ...PANEL_OWN_PLUGIN_RATE_LIMIT
+    })
+  const openLink = options.openLink ?? openLinkViaPreload
   const controlBudget = options.controlBudget ?? createPanelControlMessageBudget()
   const now = options.now ?? (() => Date.now())
   return (event: MessageEvent): void => {
@@ -112,7 +233,15 @@ export function createPanelBridgeMessageHandler(
     }
     // Budgets run before parsing: a flood of malformed junk must not buy
     // free schema-validation CPU either.
-    const refusal = budget.admit(now(), structuredCloneMessageBytes(event.data, budget.maxBytes))
+    const rawAction = readRawPanelAction(event.data)
+    const laneBudget =
+      rawAction !== null && getPluginPanelActionLane(rawAction) === 'own-plugin'
+        ? ownPluginBudget
+        : budget
+    const refusal = laneBudget.admit(
+      now(),
+      structuredCloneMessageBytes(event.data, laneBudget.maxBytes)
+    )
     if (refusal) {
       const requestId =
         typeof event.data === 'object' && event.data !== null
@@ -136,6 +265,11 @@ export function createPanelBridgeMessageHandler(
                 )
         })
       }
+      return
+    }
+    const linkHref = readPanelOpenLinkHref(event.data)
+    if (linkHref !== null) {
+      openLink(options.sessionToken, linkHref).catch(() => {})
       return
     }
     if (!looksLikePanelActionRequest(event.data)) {

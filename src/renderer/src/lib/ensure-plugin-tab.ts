@@ -1,0 +1,88 @@
+import { useAppStore } from '@/store'
+import { usePluginPanelsStore } from '@/store/plugin-panels'
+import { createBrowserUuid } from './browser-uuid'
+import type { ExecutionHostId } from '../../../shared/execution-host'
+
+type EnsurePluginTabOptions = {
+  targetGroupId?: string
+  /** When true, activate the tab and focus its group (default true). */
+  surfacePane?: boolean
+  executionHostId?: ExecutionHostId
+}
+
+function resolvePanelTitle(tabKey: string): string {
+  for (const plugin of usePluginPanelsStore.getState().plugins) {
+    const panel = plugin.panels.find((entry) => entry.tabKey === tabKey)
+    if (panel) {
+      return panel.title
+    }
+  }
+  return tabKey
+}
+
+/** One tab per plugin panel per workspace: focuses the existing tab instead of creating a duplicate. */
+export function ensurePluginTab(
+  worktreeId: string,
+  tabKey: string,
+  options?: EnsurePluginTabOptions
+): string {
+  const store = useAppStore.getState()
+  const shouldSurface = options?.surfacePane ?? true
+  const existing = (store.unifiedTabsByWorktree[worktreeId] ?? []).find(
+    (tab) =>
+      tab.contentType === 'plugin' &&
+      tab.entityId === tabKey &&
+      (!options?.executionHostId || tab.executionHostId === options.executionHostId)
+  )
+  if (existing) {
+    if (shouldSurface && store.activeWorktreeId === worktreeId) {
+      store.activateTab(existing.id)
+      store.focusGroup(worktreeId, existing.groupId)
+      store.setActiveTabType('plugin', worktreeId)
+    }
+    return existing.id
+  }
+
+  const targetGroupId =
+    options?.targetGroupId ??
+    store.activeGroupIdByWorktree[worktreeId] ??
+    store.groupsByWorktree[worktreeId]?.[0]?.id
+  const tabId = createBrowserUuid()
+  store.createUnifiedTab(worktreeId, 'plugin', {
+    id: tabId,
+    entityId: tabKey,
+    label: resolvePanelTitle(tabKey),
+    activate: shouldSurface,
+    ...(targetGroupId ? { targetGroupId } : {}),
+    ...(options?.executionHostId ? { executionHostId: options.executionHostId } : {})
+  })
+  if (shouldSurface) {
+    store.activateTab(tabId)
+    store.setActiveTabType('plugin', worktreeId)
+    const groupId = store.getTab(tabId)?.groupId
+    if (groupId) {
+      store.focusGroup(worktreeId, groupId)
+    }
+  }
+  return tabId
+}
+
+/** Handles a plugin's own request to surface one of its panels: a tab for main panels, the right sidebar otherwise. */
+export function openPluginPanelFromHost(pluginKey: string, panelId: string): void {
+  const plugin = usePluginPanelsStore
+    .getState()
+    .plugins.find((entry) => entry.pluginKey === pluginKey)
+  const panel = plugin?.panels.find((entry) => entry.id === panelId)
+  if (!panel) {
+    return
+  }
+  const store = useAppStore.getState()
+  if (panel.location === 'main') {
+    if (store.activeWorktreeId) {
+      ensurePluginTab(store.activeWorktreeId, panel.tabKey)
+    }
+    return
+  }
+  store.setRightSidebarOpen(true)
+  store.setRightSidebarTab(panel.tabKey)
+}

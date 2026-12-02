@@ -4,7 +4,7 @@ import {
   createPanelMessageBudget,
   type PanelMessageBudget
 } from '../../../../shared/plugins/plugin-panel-message-budget'
-import { createPanelBridgeMessageHandler } from './plugin-panel-bridge-host'
+import { createPanelBridgeMessageHandler, createPanelPushSender } from './plugin-panel-bridge-host'
 
 type FakePanelWindow = Window & { postMessage: ReturnType<typeof vi.fn> }
 
@@ -326,5 +326,197 @@ describe('createPanelBridgeMessageHandler', () => {
     )
 
     expect(onPong).not.toHaveBeenCalled()
+  })
+})
+
+describe('panel lanes', () => {
+  const OWN_PLUGIN_DATA = {
+    type: 'quirky-panel-action',
+    requestId: 'req-own',
+    action: 'service.fetch',
+    params: { serviceId: 'hub', path: '/items' }
+  }
+
+  it('admits a payload over the host cap when the action is in the own-plugin lane', async () => {
+    const panelWindow = createFakePanelWindow()
+    const { handler, callPanelAction } = createHandler(panelWindow)
+
+    handler(
+      messageEvent(
+        {
+          ...OWN_PLUGIN_DATA,
+          params: { ...OWN_PLUGIN_DATA.params, padding: 'x'.repeat(128 * 1024) }
+        },
+        panelWindow
+      )
+    )
+    await flush()
+
+    expect(callPanelAction).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the host-lane cap for host actions and for unknown actions', () => {
+    const panelWindow = createFakePanelWindow()
+    const { handler, callPanelAction } = createHandler(panelWindow)
+
+    handler(
+      messageEvent({ ...VALID_DATA, params: { padding: 'x'.repeat(128 * 1024) } }, panelWindow)
+    )
+    handler(
+      messageEvent(
+        { ...VALID_DATA, action: 'not.a.real.action', params: { padding: 'x'.repeat(128 * 1024) } },
+        panelWindow
+      )
+    )
+
+    expect(callPanelAction).not.toHaveBeenCalled()
+  })
+
+  it('meters the two lanes separately', () => {
+    const panelWindow = createFakePanelWindow()
+    const callPanelAction = vi.fn().mockResolvedValue({ ok: true, value: null })
+    const handler = createPanelBridgeMessageHandler({
+      sessionToken: SESSION_TOKEN,
+      getPanelWindow: () => panelWindow,
+      callPanelAction,
+      budget: createPanelMessageBudget({ maxMessages: 1 }),
+      ownPluginBudget: createPanelMessageBudget({ maxMessages: 3 })
+    })
+
+    handler(messageEvent(VALID_DATA, panelWindow))
+    handler(messageEvent(VALID_DATA, panelWindow))
+    handler(messageEvent(OWN_PLUGIN_DATA, panelWindow))
+    handler(messageEvent(OWN_PLUGIN_DATA, panelWindow))
+
+    expect(callPanelAction).toHaveBeenCalledTimes(3)
+    expect(panelWindow.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ requestId: 'req-1', errorCode: 'rate_limited' }),
+      '*'
+    )
+  })
+})
+
+describe('panel open-link requests', () => {
+  it('routes an http link through the preload openLink with the session token', () => {
+    const panelWindow = createFakePanelWindow()
+    const openLink = vi.fn().mockResolvedValue(null)
+    const handler = createPanelBridgeMessageHandler({
+      sessionToken: SESSION_TOKEN,
+      getPanelWindow: () => panelWindow,
+      callPanelAction: vi.fn(),
+      openLink
+    })
+
+    handler(
+      messageEvent({ type: 'quirky-panel-open-link', href: 'https://example.com/a' }, panelWindow)
+    )
+
+    expect(openLink).toHaveBeenCalledWith(SESSION_TOKEN, 'https://example.com/a')
+  })
+
+  it('drops links with other protocols and links from another window', () => {
+    const panelWindow = createFakePanelWindow()
+    const openLink = vi.fn().mockResolvedValue(null)
+    const handler = createPanelBridgeMessageHandler({
+      sessionToken: SESSION_TOKEN,
+      getPanelWindow: () => panelWindow,
+      callPanelAction: vi.fn(),
+      openLink
+    })
+
+    handler(
+      messageEvent({ type: 'quirky-panel-open-link', href: 'javascript:alert(1)' }, panelWindow)
+    )
+    handler(
+      messageEvent(
+        { type: 'quirky-panel-open-link', href: 'https://example.com/' },
+        createFakePanelWindow()
+      )
+    )
+
+    expect(openLink).not.toHaveBeenCalled()
+  })
+})
+
+describe('createPanelPushSender', () => {
+  const statusPush = (serviceId: string) =>
+    ({
+      pluginKey: 'acme.hub',
+      kind: 'service-status',
+      serviceId,
+      state: 'running'
+    }) as const
+
+  function createFrameClock(): {
+    scheduleFrame: (callback: () => void) => number
+    runFrame: () => void
+  } {
+    let pending: (() => void) | null = null
+    return {
+      scheduleFrame: (callback) => {
+        pending = callback
+        return 1
+      },
+      runFrame: () => {
+        const callback = pending
+        pending = null
+        callback?.()
+      }
+    }
+  }
+
+  it('coalesces pushes within a frame into one message', () => {
+    const panelWindow = createFakePanelWindow()
+    const clock = createFrameClock()
+    const sender = createPanelPushSender({
+      getPanelWindow: () => panelWindow,
+      scheduleFrame: clock.scheduleFrame
+    })
+
+    sender.push(statusPush('a'))
+    sender.push(statusPush('b'))
+    expect(panelWindow.postMessage).not.toHaveBeenCalled()
+    clock.runFrame()
+
+    expect(panelWindow.postMessage).toHaveBeenCalledTimes(1)
+    expect(panelWindow.postMessage).toHaveBeenCalledWith(
+      { type: 'quirky-panel-push', pushes: [statusPush('a'), statusPush('b')] },
+      '*'
+    )
+  })
+
+  it('posts only to the frame that is current at flush time', () => {
+    const firstWindow = createFakePanelWindow()
+    const secondWindow = createFakePanelWindow()
+    let current: FakePanelWindow = firstWindow
+    const clock = createFrameClock()
+    const sender = createPanelPushSender({
+      getPanelWindow: () => current,
+      scheduleFrame: clock.scheduleFrame
+    })
+
+    sender.push(statusPush('a'))
+    current = secondWindow
+    clock.runFrame()
+
+    expect(firstWindow.postMessage).not.toHaveBeenCalled()
+    expect(secondWindow.postMessage).not.toHaveBeenCalled()
+  })
+
+  it('drops a queued batch once the document is inactive', () => {
+    const panelWindow = createFakePanelWindow()
+    let active = true
+    const clock = createFrameClock()
+    const sender = createPanelPushSender({
+      getPanelWindow: () => panelWindow,
+      isActive: () => active,
+      scheduleFrame: clock.scheduleFrame
+    })
+
+    sender.push(statusPush('a'))
+    active = false
+    clock.runFrame()
+
+    expect(panelWindow.postMessage).not.toHaveBeenCalled()
   })
 })

@@ -43,6 +43,13 @@ export type TabBarItem =
       data: Tab
     }
   | {
+      type: 'plugin'
+      id: string
+      unifiedTabId: string
+      isPinned: boolean
+      data: Tab
+    }
+  | {
       type: 'agent-session'
       id: string
       unifiedTabId: string
@@ -78,6 +85,9 @@ export function getTabDragLabel(item: TabBarItem, generatedTitlesEnabled: boolea
   }
   if (item.type === 'simulator' || item.type === 'agent-session') {
     return item.data.label || 'Mobile Emulator'
+  }
+  if (item.type === 'plugin') {
+    return item.data.label
   }
   return getEditorDisplayLabel(item.data)
 }
@@ -203,6 +213,16 @@ export function buildOrderedTabItems({
       })
       continue
     }
+    if (simulatorTab?.contentType === 'plugin') {
+      items.push({
+        type: 'plugin',
+        id,
+        unifiedTabId: simulatorTab.id,
+        isPinned: simulatorTab.isPinned === true,
+        data: simulatorTab
+      })
+      continue
+    }
     const agentSession = agentSessionMap.get(id)
     if (agentSession) {
       items.push({
@@ -238,6 +258,7 @@ export function findActiveVisibleTabId(
     activeFileId?: string | null
     activeBrowserTabId?: string | null
     activeSimulatorTabId?: string | null
+    activePluginTabId?: string | null
     activeTabType?: WorkspaceVisibleTabType
   }
 ): string | null {
@@ -253,6 +274,9 @@ export function findActiveVisibleTabId(
     }
     if (item.type === 'simulator') {
       return active.activeTabType === 'simulator' && item.id === active.activeSimulatorTabId
+    }
+    if (item.type === 'plugin') {
+      return active.activeTabType === 'plugin' && item.id === active.activePluginTabId
     }
     if (item.type === 'agent-session') {
       // Reachable only from TabGroupPanel, which passes the structured tab's own id; the store's

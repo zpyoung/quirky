@@ -46,6 +46,7 @@ export function useTabBarItemProjection({
     activeFileId,
     activeBrowserTabId,
     activeSimulatorTabId,
+    activePluginTabId,
     activeTabType,
     expandedPaneByTabId
   } = props
@@ -71,7 +72,11 @@ export function useTabBarItemProjection({
   const simulatorTabIds = useMemo(
     () =>
       unifiedTabs
-        .filter((tab) => tab.groupId === resolvedGroupId && tab.contentType === 'simulator')
+        .filter(
+          (tab) =>
+            tab.groupId === resolvedGroupId &&
+            (tab.contentType === 'simulator' || tab.contentType === 'plugin')
+        )
         .map((tab) => tab.id),
     [unifiedTabs, resolvedGroupId]
   )
@@ -127,12 +132,14 @@ export function useTabBarItemProjection({
         activeFileId,
         activeBrowserTabId,
         activeSimulatorTabId,
+        activePluginTabId,
         activeTabType
       }),
     [
       activeBrowserTabId,
       activeFileId,
       activeSimulatorTabId,
+      activePluginTabId,
       activeTabId,
       activeTabType,
       orderedItems

@@ -173,6 +173,20 @@ function TabBarItemRow({
     }
     return <EditorFileTab {...fileTabProps} file={simulatorFile} onMakePermanent={() => {}} />
   }
+  if (item.type === 'plugin') {
+    const pluginFile: OpenFile & { tabId: string } = {
+      id: item.id,
+      tabId: item.id,
+      filePath: item.data.label,
+      relativePath: item.data.label,
+      worktreeId,
+      language: 'plugin',
+      isPreview: false,
+      isDirty: false,
+      mode: 'edit'
+    }
+    return <EditorFileTab {...fileTabProps} file={pluginFile} onMakePermanent={() => {}} />
+  }
   return (
     <EditorFileTab
       {...fileTabProps}
