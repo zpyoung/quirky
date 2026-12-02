@@ -16,10 +16,16 @@ import type { LoopWorktreeSummary } from './fork-loops/loop-types'
 import type { RuntimeListingHostScope } from './runtime-listing-host-scope'
 import type { GitWorktreeInfo, Worktree } from './worktree/types'
 import type { WorkspaceStatusWarning } from './workspace-status-warning'
+import type { UnreadSource } from './worktree/unread-source'
+import type { WorktreePortBlock } from './worktree/port-block-types'
+
+/** The flag was saved but putting the worktree to sleep failed. */
+export type WorktreeArchiveWarningCode = 'archive_sleep_failed'
 
 export type RuntimeWorktreeSetResult = {
   worktree: RuntimeWorktreeRecord
-  /** Older hosts omit warnings; metadata writes still succeed. */
+  /** Older hosts omit warnings; metadata writes still succeed. Hosts with `worktree-archive-sleeps.v1`
+   *  may also send bare `WorktreeArchiveWarningCode` strings here. */
   warnings?: WorkspaceStatusWarning[]
 }
 
@@ -103,6 +109,12 @@ export type RuntimeWorktreePsSummary = {
   isPinned: boolean
   isActive: boolean
   unread: boolean
+  /** Why `unread` is set; null while read. Absent from hosts that do not record it. */
+  unreadSource?: UnreadSource | null
+  /** Host-catalog tag names, sorted. Absent from hosts without tag support, which is not empty. */
+  tags?: string[]
+  /** See `Worktree.portBlock`. Absent from hosts without port blocks. */
+  portBlock?: WorktreePortBlock | null
   liveTerminalCount: number
   hasAttachedPty: boolean
   /**

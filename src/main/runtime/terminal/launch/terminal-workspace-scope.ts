@@ -40,6 +40,8 @@ import { getPtyExecutionHost } from '../../../../shared/terminal-execution-host'
 import { WorktreeIdRequiresFullPathError } from '../../runtime-worktree-lineage-resolution'
 import { triggerTerminalSpawnPushTargetMaterialization } from '../../runtime-terminal-spawn-push-target-materialization'
 import { resolveCreatedWorktreeTerminalTarget } from '../../runtime-created-worktree-terminal-target'
+import { portBlockEnv } from '../../../ports/worktree-port-blocks'
+import { ensurePortBlockForWorkspaceId } from '../../../ports/workspace-port-block-assignment'
 
 // Why: folder and floating workspaces have no worktree row, so no parent, children or lineage.
 function withoutWorktreeLineage(worktree: Worktree): ResolvedWorktree {
@@ -201,7 +203,11 @@ export abstract class QuirkyRuntimeWithResolveBrowserNetworkExecutionHostForWork
     const env = {
       ...cleanBaseEnv,
       ...agentTeamsEnv,
-      ...this.buildAgentHookPtyEnv?.()
+      ...this.buildAgentHookPtyEnv?.(),
+      // A remote connection's ports are not this host's to reserve.
+      ...(scope.connectionId || !this.store
+        ? {}
+        : portBlockEnv(ensurePortBlockForWorkspaceId(this.store, scope.id)))
     }
     if (!scope.folderWorkspace) {
       return env

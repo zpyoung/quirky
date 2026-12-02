@@ -2,6 +2,7 @@ import type { WorkspaceAttachmentMutation } from '../../shared/workspace-attachm
 import type { FolderWorkspace } from '../../shared/folder-workspace-types'
 import type { ProjectGroup } from '../../shared/project-group-types'
 import type { Repo } from '../../shared/repo-types'
+import type { WorktreeArchiveWarningCode } from '../../shared/runtime-worktree-contracts'
 import type {
   FolderWorkspacePathStatus,
   FolderWorkspacePathStatusRequest
@@ -19,6 +20,7 @@ import {
   runtimeVisibleProjectGroups
 } from './runtime-visible-catalog'
 import { folderWorkspaceKey } from '../../shared/workspace-scope'
+import { ensureFolderWorkspacePortBlock } from '../ports/workspace-port-block-assignment'
 import { invalidateAuthorizedRootsCache } from '../ipc/registered-worktree-roots-cache'
 import {
   assertWslMoveProjectWritable,
@@ -45,6 +47,7 @@ type RuntimeProjectGroupDependencies = {
   resolveFolderConnectionId: (workspace: FolderWorkspace) => string | null
   teardownFolderWorkspacePtys: (worktreeId: string, connectionId: string | null) => Promise<void>
   cleanupRemovedFolderWorkspaceState: (worktreeId: string) => void
+  sleepFolderWorkspace: (worktreeId: string) => Promise<unknown>
 }
 
 type FolderWorkspaceUpdates = Partial<
@@ -58,6 +61,7 @@ type FolderWorkspaceUpdates = Partial<
     | 'comment'
     | 'isArchived'
     | 'isUnread'
+    | 'unreadSource'
     | 'isPinned'
     | 'sortOrder'
     | 'manualOrder'
@@ -69,7 +73,12 @@ type FolderWorkspaceUpdates = Partial<
     | 'diffComments'
   >
 > &
-  WorkspaceAttachmentMutation
+  WorkspaceAttachmentMutation & {
+    addTags?: string[]
+    removeTags?: string[]
+    /** Receives `archive_sleep_failed` when the archive flag was saved but the sleep was not. */
+    onWarning?: (code: WorktreeArchiveWarningCode) => void
+  }
 
 export class RuntimeProjectGroupController {
   constructor(private readonly deps: RuntimeProjectGroupDependencies) {}
@@ -245,10 +254,12 @@ export class RuntimeProjectGroupController {
     if (pathRefusal) {
       throw new FolderWorkspaceCreateRefusedError(pathRefusal)
     }
-    const workspace = store.createFolderWorkspace({
+    const created = store.createFolderWorkspace({
       ...input,
       creatorProvenance: input.creatorProvenance ?? { kind: 'host' }
     })
+    ensureFolderWorkspacePortBlock(store, created.id)
+    const workspace = store.getFolderWorkspace?.(created.id) ?? created
     this.deps.notifyReposChanged()
     return workspace
   }
@@ -265,13 +276,24 @@ export class RuntimeProjectGroupController {
 
   async updateFolderWorkspace(
     folderWorkspaceId: string,
-    updates: FolderWorkspaceUpdates
+    requested: FolderWorkspaceUpdates
   ): Promise<FolderWorkspace | null> {
     const store = this.deps.getStore()
     if (!store?.updateFolderWorkspace) {
       throw new Error('runtime_unavailable')
     }
+    const { addTags, removeTags, onWarning, ...baseUpdates } = requested
     const existing = store.getFolderWorkspaces?.().find((entry) => entry.id === folderWorkspaceId)
+    let updates: typeof baseUpdates & Pick<Partial<FolderWorkspace>, 'tags'> = baseUpdates
+    if (addTags?.length || removeTags?.length) {
+      if (!store.assignWorktreeTags) {
+        throw new Error('runtime_unavailable')
+      }
+      updates = {
+        ...updates,
+        tags: store.assignWorktreeTags(existing?.tags, { add: addTags, remove: removeTags })
+      }
+    }
     if (
       existing &&
       isLocalWslMoveRow(existing) &&
@@ -302,6 +324,12 @@ export class RuntimeProjectGroupController {
     const updated = store.updateFolderWorkspace(folderWorkspaceId, updates)
     if (updated) {
       this.deps.notifyReposChanged()
+      if (updates.isArchived === true && existing?.isArchived !== true) {
+        // The flag is already saved, so a failed sleep is reported without undoing it.
+        await this.deps
+          .sleepFolderWorkspace(folderWorkspaceKey(folderWorkspaceId))
+          .catch(() => onWarning?.('archive_sleep_failed'))
+      }
     }
     return updated
   }

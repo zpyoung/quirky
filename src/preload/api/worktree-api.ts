@@ -31,6 +31,7 @@ import type {
 } from '../../shared/worktree/create-types'
 import type { WorkspaceLineage, WorktreeLineage } from '../../shared/worktree/lineage-types'
 import type { WorktreeMeta } from '../../shared/worktree/meta-types'
+import type { WorktreeTagMutation } from '../../shared/worktree-tags/worktree-tag-types'
 import type {
   DetectedWorktreeListResult,
   GitHubPrStartPoint,
@@ -122,7 +123,7 @@ export type WorktreeApi = {
   updateMeta: (args: {
     worktreeId: string
     executionHostId?: ExecutionHostId
-    updates: Partial<WorktreeMeta>
+    updates: Partial<WorktreeMeta> & WorktreeTagMutation
   }) => Promise<Worktree | null>
   listLineage: () => Promise<{
     lineage: Record<string, WorktreeLineage>
@@ -173,6 +174,7 @@ export type FolderWorkspacesApi = {
         | 'comment'
         | 'isArchived'
         | 'isUnread'
+        | 'unreadSource'
         | 'isPinned'
         | 'sortOrder'
         | 'manualOrder'
@@ -183,7 +185,8 @@ export type FolderWorkspacesApi = {
         | 'lastActivityAt'
         | 'diffComments'
       >
-    >
+    > &
+      WorktreeTagMutation
   }) => Promise<FolderWorkspace | null>
   delete: (args: { folderWorkspaceId: string }) => Promise<boolean>
 }

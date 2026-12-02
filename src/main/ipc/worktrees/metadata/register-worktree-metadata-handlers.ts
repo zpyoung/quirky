@@ -32,7 +32,7 @@ export function registerWorktreeMetadataHandlers(context: WorktreeIpcContext): v
       args: {
         worktreeId: string
         executionHostId?: string
-        updates: Partial<WorktreeMeta>
+        updates: Partial<WorktreeMeta> & { addTags?: string[]; removeTags?: string[] }
       }
     ) => {
       const executionHostId =
@@ -52,7 +52,8 @@ export function registerWorktreeMetadataHandlers(context: WorktreeIpcContext): v
       ) {
         return null
       }
-      const validatedUpdates = normalizeLinkedWorkItemFields(args.updates)
+      const { addTags, removeTags, ...requestedUpdates } = args.updates
+      const validatedUpdates = normalizeLinkedWorkItemFields(requestedUpdates)
       const updates =
         validatedUpdates.displayName !== undefined
           ? {
@@ -74,11 +75,37 @@ export function registerWorktreeMetadataHandlers(context: WorktreeIpcContext): v
       if (!target) {
         return null
       }
-      const meta = store.setWorktreeMeta(target, sanitizedUpdates)
+      const existingMeta =
+        store.getWorktreeMetaForHost?.(target.id, target.hostId) ?? store.getWorktreeMeta(target.id)
+      // The host owns port allocation, so a client never writes a block.
+      const { portBlock: _clientPortBlock, ...clientUpdates } = sanitizedUpdates
+      const meta = store.setWorktreeMeta(target, {
+        ...clientUpdates,
+        ...(addTags?.length || removeTags?.length
+          ? {
+              tags: store.assignWorktreeTags(existingMeta?.tags, {
+                add: addTags,
+                remove: removeTags
+              })
+            }
+          : {})
+      })
       // Do NOT notify here: renderer already applied this optimistically; a notification would re-sort the sidebar (bug PR #209).
-      if (args.updates.displayName !== undefined) {
-        // Why: remote clients have no optimistic rename and stopped polling titles, so push a remote-only invalidation; gate on displayName so per-click isUnread updates stay event-free.
+      const archivedNow = args.updates.isArchived === true && existingMeta?.isArchived !== true
+      if (
+        args.updates.displayName !== undefined ||
+        args.updates.isArchived !== undefined ||
+        addTags !== undefined ||
+        removeTags !== undefined
+      ) {
+        // Why: remote clients have no optimistic rename and stopped polling titles, so push a remote-only invalidation; gate on the fields remote rows show so per-click isUnread updates stay event-free.
         runtime.notifyWorktreesChangedForRemoteClients(getRepoIdFromWorktreeId(args.worktreeId))
+      }
+      if (archivedNow) {
+        // Best effort: the flag is saved, and the renderer's own archive flow also sleeps.
+        void Promise.resolve()
+          .then(() => runtime.sleepManagedWorktree(`id:${args.worktreeId}`))
+          .catch(() => undefined)
       }
       return meta
     }

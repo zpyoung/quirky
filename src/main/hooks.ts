@@ -10,6 +10,8 @@ import { dropIncoherentCondaActivationEnv } from './pty/conda-activation-env'
 import type { HookRuntimeTarget } from './hook-runtime-target'
 import type { QuirkyHooks } from '../shared/quirky-yaml-hook-types'
 import type { Repo } from '../shared/repo-types'
+import type { WorktreePortBlock } from '../shared/worktree/port-block-types'
+import { PORT_BLOCK_ENV_KEYS } from './ports/worktree-port-blocks'
 import type { ProjectExecutionRuntimeResolution } from '../shared/project-execution-runtime'
 import { spawn } from 'node:child_process'
 import {
@@ -198,7 +200,8 @@ export function runHook(
   hooksPath?: string,
   _projectRuntime?: ProjectExecutionRuntimeResolution | HookRuntimeTarget,
   /** Deadline override. Production uses HOOK_TIMEOUT; tests use it to exercise the timeout path. */
-  timeoutMs: number = HOOK_TIMEOUT
+  timeoutMs: number = HOOK_TIMEOUT,
+  portBlock?: WorktreePortBlock | null
   // Why (#19334): an absent exitCode means no exit was ever observed. The archive-hook removal
   // gate reads that as `unverifiable` rather than folding it into a zero.
 ): Promise<{ success: boolean; output: string; exitCode?: number }> {
@@ -209,7 +212,15 @@ export function runHook(
     return Promise.resolve({ success: true, output: '' })
   }
 
-  const shellHookEnv: NodeJS.ProcessEnv = { ...process.env, ...getSetupEnvVars(repo, cwd) }
+  const shellHookEnv: NodeJS.ProcessEnv = {
+    ...process.env,
+    ...getSetupEnvVars(repo, cwd, portBlock)
+  }
+  if (!portBlock) {
+    for (const key of PORT_BLOCK_ENV_KEYS) {
+      delete shellHookEnv[key]
+    }
+  }
   dropIncoherentCondaActivationEnv(shellHookEnv)
 
   return new Promise<HookProcessOutcome>((resolve) => {

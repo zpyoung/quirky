@@ -51,7 +51,8 @@ function createController() {
     notifyReposChanged,
     resolveFolderConnectionId: () => null,
     teardownFolderWorkspacePtys: async () => undefined,
-    cleanupRemovedFolderWorkspaceState: () => undefined
+    cleanupRemovedFolderWorkspaceState: () => undefined,
+    sleepFolderWorkspace: async () => undefined
   })
   return { controller, createFolderWorkspace, notifyReposChanged }
 }

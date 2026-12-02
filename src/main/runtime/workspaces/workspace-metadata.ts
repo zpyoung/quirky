@@ -4,11 +4,16 @@ import type { CreateWorktreeResult } from '../../../shared/worktree/create-types
 import type { RemoteFetchResult, RemoteTrackingBase } from '../runtime-remote-fetch-controller'
 import type { WorktreeBaseStatusEvent } from '../../../shared/worktree/base-ref-drift-types'
 import { probeRuntimeWorktreeDrift } from '../runtime-worktree-drift-probe'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type { GitHubPrStartPoint, GitPushTarget } from '../../../shared/worktree/types'
+import type {
+  WorktreeTag,
+  WorktreeTagColor
+} from '../../../shared/worktree-tags/worktree-tag-types'
+import type { RuntimeStore } from '../runtime-store-contract'
 import {
   persistRuntimeManagedWorktreeSortOrder,
-  updateRuntimeManagedWorktreeMetadata
+  updateRuntimeManagedWorktreeMetadata,
+  type ManagedWorktreeMetaUpdates
 } from '../runtime-managed-worktree-metadata'
 import { resolveRuntimeGitHubWorktreeBase } from '../runtime-github-worktree-base'
 import { resolveRuntimeGitLabWorktreeBase } from '../runtime-gitlab-worktree-base'
@@ -115,16 +120,62 @@ export abstract class QuirkyRuntimeWithCreateManagedRemoteWorktree extends Quirk
     })
   }
 
-  async updateManagedWorktreeMeta(
-    worktreeSelector: string,
-    updates: Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
-      pushTarget?: GitPushTarget | null
-      lineage?: {
-        parentWorktree?: string
-        noParent?: boolean
-      }
+  listWorktreeTags(): WorktreeTag[] {
+    return this.requireWorktreeTagStore().listWorktreeTags()
+  }
+
+  createWorktreeTag(name: string, color?: WorktreeTagColor | null): WorktreeTag {
+    return this.requireWorktreeTagStore().createWorktreeTag(name, color)
+  }
+
+  updateWorktreeTag(
+    name: string,
+    update: { newName?: string; color?: WorktreeTagColor | null }
+  ): WorktreeTag {
+    const tag = this.requireWorktreeTagStore().updateWorktreeTag(name, update)
+    this.refreshAfterTagAssignmentsChanged()
+    return tag
+  }
+
+  deleteWorktreeTag(name: string): { removedFrom: number } {
+    const result = this.requireWorktreeTagStore().deleteWorktreeTag(name)
+    this.refreshAfterTagAssignmentsChanged()
+    return result
+  }
+
+  private requireWorktreeTagStore(): Required<
+    Pick<
+      RuntimeStore,
+      'listWorktreeTags' | 'createWorktreeTag' | 'updateWorktreeTag' | 'deleteWorktreeTag'
+    >
+  > {
+    const store = this.store
+    if (
+      !store?.listWorktreeTags ||
+      !store.createWorktreeTag ||
+      !store.updateWorktreeTag ||
+      !store.deleteWorktreeTag
+    ) {
+      throw new Error('runtime_unavailable')
     }
-  ) {
+    return {
+      listWorktreeTags: store.listWorktreeTags.bind(store),
+      createWorktreeTag: store.createWorktreeTag.bind(store),
+      updateWorktreeTag: store.updateWorktreeTag.bind(store),
+      deleteWorktreeTag: store.deleteWorktreeTag.bind(store)
+    }
+  }
+
+  /** A rename or delete rewrote tags on any worktree or folder workspace of this host. */
+  private refreshAfterTagAssignmentsChanged(): void {
+    this.invalidateResolvedWorktreeCache()
+    for (const repoId of new Set(this.store?.getRepos().map((repo) => repo.id))) {
+      this.notifyWorktreesChanged(repoId, { invalidateGitScans: false })
+    }
+    this.notifyReposChanged()
+  }
+
+  async updateManagedWorktreeMeta(worktreeSelector: string, updates: ManagedWorktreeMetaUpdates) {
     if (!this.store) {
       throw new Error('runtime_unavailable')
     }
@@ -133,6 +184,7 @@ export abstract class QuirkyRuntimeWithCreateManagedRemoteWorktree extends Quirk
       updates,
       store: this.store,
       ports: {
+        sleepWorktree: (worktreeId) => this.sleepManagedWorktree(`id:${worktreeId}`),
         resolveWorktree: (selector) => this.resolveWorktreeSelector(selector),
         validateParent: (worktree, parent) => this.worktreeLineage.validateParent(worktree, parent),
         invalidateResolved: () => this.invalidateResolvedWorktreeCache(),

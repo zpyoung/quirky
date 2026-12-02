@@ -11,6 +11,7 @@ import {
   writeWorktreeSortOrder,
   type WorktreeSortOrderRequest
 } from '../persistence/worktree-sort-order-write'
+import type { WorktreeArchiveWarningCode } from '../../shared/runtime-worktree-contracts'
 import type { RuntimeStore } from './runtime-store-contract'
 import {
   isWslMoveSourceHost,
@@ -21,12 +22,19 @@ import {
 import { RuntimeLineageError } from './runtime-worktree-lineage-resolution'
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
 
-type Updates = Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
+export type ManagedWorktreeMetaUpdates = Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
   pushTarget?: GitPushTarget | null
   lineage?: { parentWorktree?: string; noParent?: boolean }
+  addTags?: string[]
+  removeTags?: string[]
+  /** Receives `archive_sleep_failed` when the archive flag was saved but the sleep was not. */
+  onWarning?: (code: WorktreeArchiveWarningCode) => void
 }
 
+type Updates = ManagedWorktreeMetaUpdates
+
 type Ports = {
+  sleepWorktree: (worktreeId: string) => Promise<unknown>
   resolveWorktree: (selector: string) => Promise<ResolvedWorktree>
   validateParent: (worktree: ResolvedWorktree, parent: ResolvedWorktree) => void
   invalidateResolved: () => void
@@ -42,7 +50,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   ports: Ports
 }): Promise<Worktree> {
   const worktree = await args.ports.resolveWorktree(args.selector)
-  const { lineage, ...metaUpdates } = args.updates
+  const { lineage, addTags, removeTags, onWarning, ...metaUpdates } = args.updates
   const previousParentRepoId = lineage
     ? splitWorktreeId(args.store.getWorktreeLineage?.(worktree.id)?.parentWorktreeId ?? '')?.repoId
     : undefined
@@ -127,12 +135,28 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
       createdAt
     })
   }
+  const needsExistingMeta =
+    persisted.isArchived === true || Boolean(addTags?.length) || Boolean(removeTags?.length)
+  const existingMeta = needsExistingMeta
+    ? (args.store.getWorktreeMetaForHost?.(worktree.id, target.hostId) ??
+      args.store.getWorktreeMeta(worktree.id))
+    : undefined
+  if (addTags?.length || removeTags?.length) {
+    if (!args.store.assignWorktreeTags) {
+      throw new Error('runtime_unavailable')
+    }
+    persisted.tags = args.store.assignWorktreeTags(existingMeta?.tags, {
+      add: addTags,
+      remove: removeTags
+    })
+  }
   const metadataUpdates = stripQuirkyProvenanceMetaUpdates(persisted)
   // Why: a resolution snapshot taken before a removal still returns the workspace (#22712).
   if (isRemovedFolderWorkspaceInstance(args.store, worktree.id, executionHostId)) {
     throw new Error('selector_not_found')
   }
   args.store.setWorktreeMeta(target, metadataUpdates)
+  const archivedNow = metadataUpdates.isArchived === true && existingMeta?.isArchived !== true
   // Why: CLI callers need an explicit push for metadata changed outside the renderer's optimistic update path.
   args.ports.invalidateResolved()
   args.ports.notifyChanged(worktree.repoId)
@@ -142,6 +166,12 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
         args.ports.notifyChanged(repoId)
       }
     }
+  }
+  if (archivedNow) {
+    // The flag is already saved, so a failed sleep is reported without undoing it.
+    await args.ports.sleepWorktree(worktree.id).catch(() => {
+      onWarning?.('archive_sleep_failed')
+    })
   }
   return args.ports.showWorktree(`id:${worktree.id}`)
 }

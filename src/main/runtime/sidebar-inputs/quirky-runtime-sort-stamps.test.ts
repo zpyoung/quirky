@@ -19,7 +19,9 @@ function createHeadlessRuntime(
 ) {
   const meta: Record<
     string,
-    Pick<WorktreeMeta, 'lastActivityAt' | 'smartTier' | 'smartAt'> & { isUnread?: boolean }
+    Pick<WorktreeMeta, 'lastActivityAt' | 'smartTier' | 'smartAt' | 'unreadSource'> & {
+      isUnread?: boolean
+    }
   > = {
     [WT]: stored
   }
@@ -131,13 +133,19 @@ describe('host sort stamps on a headless runtime', () => {
         vi.useRealTimers()
       }
     }
-    const { isUnread: boundaryUnread, ...boundary } = stampsAfter(true)
-    const { isUnread: finishUnread, ...finish } = stampsAfter(false)
+    const {
+      isUnread: boundaryUnread,
+      unreadSource: boundarySource,
+      ...boundary
+    } = stampsAfter(true)
+    const { isUnread: finishUnread, unreadSource: finishSource, ...finish } = stampsAfter(false)
     expect(boundary).toEqual(finish)
     expect(boundary).toMatchObject({ smartTier: 'done', smartAt: 76_000 })
     // No client is looking: a finish is news, a clear or a compaction is not.
     expect(finishUnread).toBe(true)
+    expect(finishSource).toBe('agent')
     expect(boundaryUnread).toBeUndefined()
+    expect(boundarySource).toBeUndefined()
   })
 
   it('stamps agent transitions from the attached hook store', () => {
@@ -157,7 +165,8 @@ describe('host sort stamps on a headless runtime', () => {
         lastActivityAt: 70_000,
         smartTier: 'needs-you',
         smartAt: 70_000,
-        isUnread: true
+        isUnread: true,
+        unreadSource: 'agent'
       })
     } finally {
       vi.useRealTimers()

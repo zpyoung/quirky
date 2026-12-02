@@ -148,6 +148,11 @@ import {
 } from '../worktree-name-retirement'
 import { createRetiredNameLookup } from '../../shared/worktree/retired-name-registry'
 import { findPendingWorktreeRemovalConflict } from '../worktree-removal-table'
+import { PORT_RANGE_EXHAUSTED_WARNING } from '../../shared/worktree/port-block-types'
+import {
+  ensureWorktreePortBlock,
+  isPortRangeExhausted
+} from '../ports/workspace-port-block-assignment'
 import { isWslMoveWorktreeBlocked } from '../persistence/moving-wsl-projects/wsl-move-background-backoff'
 import {
   hostWorktreeTarget,
@@ -1605,9 +1610,14 @@ async function performLocalWorktreeCreate(
       : {}),
     ...(args.workspaceStatus !== undefined ? { workspaceStatus: args.workspaceStatus } : {})
   }
-  const { worktree } = timing.timeSync('persist_metadata', () => {
-    const meta = store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), metaUpdates)
-    return { worktree: mergeWorktree(repo.id, created, meta) }
+  const { worktree, portBlock } = timing.timeSync('persist_metadata', () => {
+    const target = hostWorktreeTargetForRepo(worktreeId, repo)
+    const meta = store.setWorktreeMeta(target, metaUpdates)
+    const block = ensureWorktreePortBlock(store, target)
+    return {
+      worktree: mergeWorktree(repo.id, created, block ? { ...meta, portBlock: block } : meta),
+      portBlock: block
+    }
   })
   onWorkspaceCreated?.(worktreeId)
   const { lineage: worktreeLineage, workspaceLineage } = recordWorkspaceLineageForCreatedWorktree(
@@ -1708,7 +1718,8 @@ async function performLocalWorktreeCreate(
           setupScript,
           localWorktreeGitOptionArgs[0],
           resolveSetupRunnerShell(settings),
-          createdYamlHooks?.setupAgentStartupPolicy
+          createdYamlHooks?.setupAgentStartupPolicy,
+          portBlock
         )
       } catch (error) {
         console.error(`[hooks] Failed to prepare setup runner for ${worktreePath}:`, error)
@@ -1785,6 +1796,9 @@ async function performLocalWorktreeCreate(
       : includeCopyWarning
         ? { warning: includeCopyWarning }
         : {}),
+    ...(portBlock === null && isPortRangeExhausted(store)
+      ? { portBlockWarning: PORT_RANGE_EXHAUSTED_WARNING }
+      : {}),
     timing: timing.finish()
   }
 }

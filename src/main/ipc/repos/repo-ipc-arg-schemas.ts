@@ -6,6 +6,7 @@ import { WorkspaceLinkedItemSchema } from '../../../shared/workspace-linked-item
 import { WorkspaceAttachmentsSchema } from '../../../shared/workspace-attachment-schema'
 import { isWorkspaceLinkedItemSourceContextMatch } from '../../../shared/workspace-linked-item-source-context'
 import { DiffCommentSchema } from '../../../shared/diff-comment-schema'
+import { UNREAD_SOURCES } from '../../../shared/worktree/unread-source'
 import { normalizeExecutionHostId } from '../../../shared/execution-host'
 
 export const ProjectGroupCreateArgs = z.object({
@@ -169,6 +170,9 @@ export const FolderWorkspaceUpdateArgs = z.object({
       comment: z.string().optional(),
       isArchived: z.boolean().optional(),
       isUnread: z.boolean().optional(),
+      unreadSource: z.enum(UNREAD_SOURCES).optional(),
+      addTags: z.array(z.string()).optional(),
+      removeTags: z.array(z.string()).optional(),
       isPinned: z.boolean().optional(),
       sortOrder: z.number().finite().optional(),
       manualOrder: z.number().finite().optional(),

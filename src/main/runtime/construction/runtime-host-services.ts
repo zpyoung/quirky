@@ -53,6 +53,8 @@ import { countRepoTerminalsNotKnownExited } from '../project-removal-impact'
 export abstract class QuirkyRuntimeWithPreservedBranchCleanup extends QuirkyRuntimeWithTerminalDrivers {
   declare addRepo: RuntimeRepositoryCommandSurface['addRepo']
   declare cloneRepo: RuntimeRepositoryCommandSurface['cloneRepo']
+  abstract sleepManagedWorktree(worktreeSelector: string): Promise<{ worktreeId: string }>
+
   protected abstract tryGetWorkspaceSessionHostIdForWorktree(
     worktreeId: string
   ): ExecutionHostId | null
@@ -319,6 +321,7 @@ export abstract class QuirkyRuntimeWithPreservedBranchCleanup extends QuirkyRunt
         worktreeId,
         connectionId
       ),
+    sleepFolderWorkspace: (worktreeId) => this.sleepManagedWorktree(`id:${worktreeId}`),
     cleanupRemovedFolderWorkspaceState: (worktreeId) => {
       if (this.store) {
         this.removeWorktreeMetadataAndHistory(this.store, worktreeId)

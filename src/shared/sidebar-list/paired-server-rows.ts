@@ -39,6 +39,9 @@ const PairedServerWorkspaceRowSchema = z
     WorkspaceRowSchema.pick({
       isMainWorktree: true,
       isUnread: true,
+      unreadSource: true,
+      tags: true,
+      portBlock: true,
       instanceId: true,
       lineage: true,
       workspaceStatus: true,
@@ -109,6 +112,9 @@ export function pairedServerRowOfWorktree(
     isPinned: worktree.isPinned,
     isMainWorktree: worktree.isMainWorktree,
     isUnread: worktree.isUnread,
+    unreadSource: worktree.unreadSource,
+    tags: worktree.tags,
+    portBlock: worktree.portBlock,
     instanceId: worktree.instanceId,
     lineage: lineage
       ? {
@@ -164,6 +170,9 @@ const ServerWorktreePsRowSchema = z.object({
   isPinned: z.boolean().catch(false),
   isMainWorktree: z.boolean().catch(false),
   unread: z.boolean().optional().catch(undefined),
+  unreadSource: WorkspaceRowSchema.shape.unreadSource,
+  tags: WorkspaceRowSchema.shape.tags,
+  portBlock: WorkspaceRowSchema.shape.portBlock,
   worktreeInstanceId: z.string().optional().catch(undefined),
   parentWorktreeId: z.string().nullable().optional().catch(undefined),
   lineageWorktreeInstanceId: z.string().optional().catch(undefined),
