@@ -38,7 +38,7 @@ import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-inputs
 import { useWorktreeStatusMutations } from './worktree-list/drag/use-status-mutations'
 import { shouldFiltersHideAllRows } from './sidebar-empty-state-gate'
 import { WorkspaceFilterLine } from './workspace-views/WorkspaceFilterLine'
-import { NeedsYouEmptyState } from './workspace-views/NeedsYouEmptyState'
+import { NeedsYouEmptyState, isNeedsYouViewEmpty } from './workspace-views/NeedsYouEmptyState'
 import { ALL_WORKSPACE_VIEW_ID } from '../../../../shared/workspace-view/workspace-view-ui'
 import { revertWindowView, switchWorkspaceView } from './workspace-views/workspace-view-actions'
 import { handleWorkspaceViewEscape } from './workspace-views/workspace-view-escape'
@@ -297,7 +297,10 @@ const WorktreeList = React.memo(function WorktreeList({
     importedWorktreeCardCount: externalWorktreeCards.importedWorktreesByRepo.size
   })
   // Why: when active filters hide every row, the Clear Filters empty state must win over Project Group headers.
-  if (view.kind === 'needs-you' && visibleWorktrees.length === 0) {
+  if (
+    view.kind === 'needs-you' &&
+    isNeedsYouViewEmpty(visibleWorktrees.length, visibleScope.visibleFolderWorkspacesForRows.length)
+  ) {
     return <NeedsYouEmptyState />
   }
   if (rowModel.rows.length === 0 || filtersHideAllRows) {
