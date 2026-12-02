@@ -187,15 +187,15 @@ describe('worktree removal observer', () => {
     expect(service.get(theirs.id).workstream.members).toEqual([])
   })
 
-  it('reports the changes captured before the removal, on the host that was captured', async () => {
+  it('reports the changes captured before a local removal', async () => {
     let afterRemoval = false
     const service = build(0, () => (afterRemoval ? 0 : 4))
     const source = new FakeLifecycleSource()
     observeWorktreeRemovals(source, service)
     const created = await service.create({ name: 'Checkout tax', orchestratorAgent: 'claude' })
-    await service.attachMember(created.id, { hostId: 'ssh:box', workspaceKey: WEB })
+    await service.attachMember(created.id, { hostId: 'local', workspaceKey: WEB })
 
-    await service.captureRemovalEvidence({ worktreeId: WEB_ID, hostId: 'ssh:box' })
+    await service.captureRemovalEvidence({ worktreeId: WEB_ID, hostId: 'local' })
     afterRemoval = true
     source.emit({ kind: 'removed', worktreeId: WEB_ID })
     await settle()
@@ -203,6 +203,78 @@ describe('worktree removal observer', () => {
     const record = service.get(created.id).workstream
     expect(record.members).toEqual([])
     expect(record.activity.at(-1)?.summary).toBe(`Removed ${WEB} (4 modified files discarded)`)
+  })
+
+  it('never captures a member on another host', async () => {
+    let reads = 0
+    const service = build(0, () => (reads += 1))
+    const source = new FakeLifecycleSource()
+    observeWorktreeRemovals(source, service)
+    const created = await service.create({ name: 'Checkout tax', orchestratorAgent: 'claude' })
+    await service.attachMember(created.id, { hostId: 'ssh:box', workspaceKey: WEB })
+
+    await service.captureRemovalEvidence({ worktreeId: WEB_ID, hostId: 'ssh:box' })
+    source.emit({ kind: 'removed', worktreeId: WEB_ID })
+    await settle()
+
+    expect(reads).toBe(0)
+    expect(service.get(created.id).workstream.members.map((member) => member.hostId)).toEqual([
+      'ssh:box'
+    ])
+  })
+
+  it('does not let a hostless removal detach a member on another host', async () => {
+    const service = build(0)
+    const source = new FakeLifecycleSource()
+    observeWorktreeRemovals(source, service)
+    const created = await service.create({ name: 'Checkout tax', orchestratorAgent: 'claude' })
+    await service.attachMember(created.id, { hostId: 'ssh:box', workspaceKey: WEB })
+    await service.captureRemovalEvidence({ worktreeId: WEB_ID, hostId: 'ssh:box' })
+
+    source.emit({ kind: 'removed', worktreeId: WEB_ID })
+    await settle()
+
+    expect(service.get(created.id).workstream.members).toHaveLength(1)
+  })
+
+  it('drops a capture once its removal is noted, so it cannot describe a later removal', async () => {
+    let dirtyFiles = 4
+    const service = build(0, () => dirtyFiles)
+    const source = new FakeLifecycleSource()
+    observeWorktreeRemovals(source, service)
+    const created = await service.create({ name: 'Checkout tax', orchestratorAgent: 'claude' })
+    await service.attachMember(created.id, { hostId: 'local', workspaceKey: WEB })
+    await service.captureRemovalEvidence({ worktreeId: WEB_ID, hostId: 'local' })
+    source.emit({ kind: 'removed', worktreeId: WEB_ID })
+    await settle()
+
+    dirtyFiles = 1
+    await service.attachMember(created.id, { hostId: 'local', workspaceKey: WEB })
+    source.emit({ kind: 'removed', worktreeId: WEB_ID })
+    await settle()
+
+    expect(service.get(created.id).workstream.activity.at(-1)?.summary).toBe(
+      `Removed ${WEB} (1 modified files discarded)`
+    )
+  })
+
+  it('replaces the capture of a failed removal when the worktree is captured again', async () => {
+    let dirtyFiles = 4
+    const service = build(0, () => dirtyFiles)
+    const source = new FakeLifecycleSource()
+    observeWorktreeRemovals(source, service)
+    const created = await service.create({ name: 'Checkout tax', orchestratorAgent: 'claude' })
+    await service.attachMember(created.id, { hostId: 'local', workspaceKey: WEB })
+    await service.captureRemovalEvidence({ worktreeId: WEB_ID, hostId: 'local' })
+
+    dirtyFiles = 2
+    await service.captureRemovalEvidence({ worktreeId: WEB_ID, hostId: 'local' })
+    source.emit({ kind: 'removed', worktreeId: WEB_ID })
+    await settle()
+
+    expect(service.get(created.id).workstream.activity.at(-1)?.summary).toBe(
+      `Removed ${WEB} (2 modified files discarded)`
+    )
   })
 
   it('captures nothing for a worktree that is not a member', async () => {

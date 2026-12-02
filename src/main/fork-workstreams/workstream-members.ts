@@ -98,9 +98,13 @@ export class WorkstreamMembers {
 
   /**
    * Reads what a member's worktree holds just before it is removed by something other than a
-   * close, so `noteWorktreeRemoved` can say what was discarded. Does nothing for a non-member.
+   * close, so `noteWorktreeRemoved` can say what was discarded. Does nothing for a non-member or
+   * a member on another host, since managed worktree removal only runs locally.
    */
   async captureRemovalEvidence(target: { worktreeId: string; hostId: string }): Promise<void> {
+    if (target.hostId !== LOCAL_EXECUTION_HOST_ID) {
+      return
+    }
     const workspaceKey = worktreeWorkspaceKey(target.worktreeId)
     const member = this.activeHeldMember({ hostId: target.hostId, workspaceKey })
     if (!member) {
@@ -113,8 +117,8 @@ export class WorkstreamMembers {
   /**
    * Records a member's worktree that was removed outside a close, as when an orchestrator deletes
    * one it owns. A removal the close itself made has already dropped the member, so it is skipped.
-   * `hostId` defaults to the host captured before the removal, else this machine. A removal seen
-   * from another host's side has no discarded-change counts to report.
+   * `hostId` defaults to this machine, the only host a hostless removal event can come from. A
+   * removal seen from another host's side has no discarded-change counts to report.
    */
   async noteWorktreeRemoved(
     worktreeId: string,
@@ -122,8 +126,8 @@ export class WorkstreamMembers {
     options: { changesUnknown?: boolean } = {}
   ): Promise<void> {
     const workspaceKey = worktreeWorkspaceKey(worktreeId)
-    const capture = this.removalCaptures.find(workspaceKey, hostId)
-    const removedFrom = hostId ?? capture?.hostId ?? LOCAL_EXECUTION_HOST_ID
+    const removedFrom = hostId ?? LOCAL_EXECUTION_HOST_ID
+    const capture = this.removalCaptures.find(workspaceKey, removedFrom)
     try {
       const holders = this.book
         .all()
