@@ -160,6 +160,12 @@ describe('sweepSupersededOrchestratorTabs', () => {
 
   it('keeps focus on the focused group when an unfocused group shows the stale tab beside its replacement', () => {
     const state = makeState([chatTab('old'), chatTab('new')], { activeTabId: 'agent-session:old' })
+    state.groupsByWorktree = {
+      [HOME]: [
+        ...state.groupsByWorktree[HOME],
+        { id: 'group-2', worktreeId: HOME, activeTabId: null, tabOrder: [] }
+      ]
+    }
     state.activeGroupIdByWorktree = { [HOME]: 'group-2' }
 
     sweepSupersededOrchestratorTabs(() => state, makeWorkstream('new'), new Set(['old']))

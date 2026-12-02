@@ -1,9 +1,9 @@
 import type { WorkstreamService } from './workstream-service'
 
 type RemovalEventSource = {
-  onWorktreeLifecycle(
+  onWorktreeLifecycle?: (
     listener: (event: { kind: string; worktreeId: string; hostId?: string }) => void
-  ): () => void
+  ) => () => void
 }
 
 /**
@@ -14,6 +14,9 @@ export function observeWorktreeRemovals(
   source: RemovalEventSource,
   service: Pick<WorkstreamService, 'noteWorktreeRemoved'>
 ): () => void {
+  if (typeof source.onWorktreeLifecycle !== 'function') {
+    return () => {}
+  }
   return source.onWorktreeLifecycle((event) => {
     if (event.kind !== 'removed') {
       return
