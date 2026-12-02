@@ -7,7 +7,7 @@ import {
   getVisibleTerminalAccessoryKeys
 } from '../terminal/terminal-accessory-layout'
 import type { CustomKey } from '../terminal/terminal-custom-keys'
-import type { MobileNewTabAgentOption } from './mobile-new-tab-agent-options'
+import type { MobileNewTabChatOption, MobileNewTabOption } from './mobile-new-tab-agent-options'
 import { useTerminalLiveInputModePreference } from './use-terminal-live-input-mode-preference'
 import type { AppliedSnapshotMarker } from './session-tab-snapshot-gate'
 import { useWorktreeSessionTabsLoaded } from './use-initial-session-terminal-autocreate'
@@ -89,7 +89,11 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
   const [showQuickCommands, setShowQuickCommands] = useState(false)
   const [createTabAgentLoadState, setCreateTabAgentLoadState] =
     useState<MobileNewTabAgentLoadState>('idle')
-  const [createTabAgentOptions, setCreateTabAgentOptions] = useState<MobileNewTabAgentOption[]>([])
+  const [createTabAgentOptions, setCreateTabAgentOptions] = useState<MobileNewTabOption[]>([])
+  // The Chat entry as it stood when tapped, so the composer outlives the menu's option reload.
+  const [newChatComposerStart, setNewChatComposerStart] = useState<MobileNewTabChatOption | null>(
+    null
+  )
   const [showCreateBrowserModal, setShowCreateBrowserModal] = useState(false)
   const [showHeaderMoreActions, setShowHeaderMoreActions] = useState(false)
   const sessionTabActionTargets = useMobileSessionTabActionTargets()
@@ -194,6 +198,8 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
     setCreateWarningState,
     showCreateTabDrawer,
     setShowCreateTabDrawer,
+    newChatComposerStart,
+    setNewChatComposerStart,
     showQuickCommands,
     setShowQuickCommands,
     createTabAgentLoadState,

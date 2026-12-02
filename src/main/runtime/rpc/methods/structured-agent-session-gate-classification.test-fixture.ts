@@ -76,6 +76,10 @@ export const WORK_METHODS = [
   { method: 'agentSession.queuedMessagesResume', params: { envelope: envelope() } },
   { method: 'agentSession.fork', params: { envelope: envelope() } },
   {
+    method: 'agentSession.switchHarness',
+    params: { envelope: envelope(), agent: 'claude', interrupt: 'none', carryPrompts: true }
+  },
+  {
     method: 'agentSession.view.open',
     params: {
       envelope: envelope(),
@@ -95,6 +99,66 @@ export const WORK_METHODS = [
     params: { envelope: envelope(), viewId: 'view-1', patch: { ops: [] } }
   },
   { method: 'agentSession.view.close', params: { envelope: envelope(), viewId: 'view-1' } },
+  {
+    method: 'agentSession.brainstorm.step',
+    params: { envelope: envelope(), file: '/tmp/step.json' }
+  },
+  { method: 'agentSession.brainstorm.status', params: { envelope: envelope(), text: 'Reading' } },
+  {
+    method: 'agentSession.brainstorm.decide',
+    params: { envelope: envelope(), file: '/tmp/d.json' }
+  },
+  {
+    method: 'agentSession.brainstorm.reply',
+    params: { envelope: envelope(), threadId: 'thread-1', text: 'Done' }
+  },
+  {
+    method: 'agentSession.brainstorm.mock',
+    params: {
+      envelope: envelope(),
+      file: '/tmp/mock.html',
+      version: 1,
+      screensFile: '/tmp/screens.json'
+    }
+  },
+  {
+    method: 'agentSession.brainstorm.spec',
+    params: { envelope: envelope(), file: '/tmp/spec.md' }
+  },
+  { method: 'agentSession.brainstorm.start', params: { envelope: envelope(), idea: 'CSV export' } },
+  {
+    method: 'agentSession.brainstorm.submit',
+    params: {
+      envelope: envelope(),
+      stepId: '0001',
+      answer: { kind: 'approaches', pick: 'client-side' }
+    }
+  },
+  {
+    method: 'agentSession.brainstorm.draft',
+    params: { envelope: envelope(), stepId: '0001', draft: { note: 'x' } }
+  },
+  {
+    method: 'agentSession.brainstorm.comment',
+    params: { envelope: envelope(), blockId: 'step:0001:q1', text: 'Why?' }
+  },
+  {
+    method: 'agentSession.brainstorm.change',
+    params: { envelope: envelope(), decisionId: 'columns', to: 'Every field' }
+  },
+  {
+    method: 'agentSession.brainstorm.confirmEdit',
+    params: { envelope: envelope(), stepId: '0002', decision: 'confirm' }
+  },
+  { method: 'agentSession.brainstorm.continue', params: { envelope: envelope() } },
+  { method: 'agentSession.brainstorm.remind', params: { envelope: envelope() } },
+  { method: 'agentSession.brainstorm.resume', params: { envelope: envelope() } },
+  { method: 'agentSession.brainstorm.readMock', params: { sessionId: SESSION, version: 1 } },
+  { method: 'agentSession.brainstorm.readSpec', params: { sessionId: SESSION } },
+  {
+    method: 'agentSession.brainstorm.readDraft',
+    params: { sessionId: SESSION, stepId: '0001' }
+  },
   {
     method: 'agentSession.rewind',
     params: { envelope: envelope(), itemId: 'chosen', expectedEpoch: 'epoch' }

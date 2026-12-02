@@ -10,11 +10,7 @@ vi.mock('../preflight/agent-detection', () => ({
 }))
 
 const getStructuredAgentSessionCreateSupport = vi.fn(async () => ({ supported: true }))
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub implements the two runtime methods the executor reaches; the chat default is on so a terminal-only launch is proven to ignore it.
-const runtime = {
-  requireStore: () => ({ getSettings: () => ({ experimentalNativeChat: true }) }),
-  getStructuredAgentSessionCreateSupport
-} as unknown as AgentLaunchExecution['runtime']
+const runtime = { getStructuredAgentSessionCreateSupport }
 
 function workspaces(startupTerminalHandle: string | undefined) {
   return {
@@ -55,11 +51,11 @@ describe('terminal-only launches', () => {
     expect(detectInstalledAgents).not.toHaveBeenCalled()
   })
 
-  it('settle as a terminal whatever the chat default says', () => {
+  it('settle as a terminal even when a chat is asked for', () => {
     expect(
       decideAgentLaunchMode({
         placement: { agent: 'claude', workspaceKind: 'git-worktree' },
-        settings: { experimentalNativeChat: true },
+        surface: 'chat',
         terminalOnly: true
       })
     ).toMatchObject({

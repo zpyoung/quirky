@@ -46,12 +46,12 @@ describe('buildOnboardingFolderAgentStartup', () => {
   })
 
   it.each([false, true])(
-    'keeps Chat UI model preferences out of the terminal folder launch (Chat UI %s)',
-    (experimentalNativeChat) => {
+    'keeps chat model preferences out of the terminal folder launch (Chat as default agent %s)',
+    (defaultAgentOpensChat) => {
       const startup = buildStartup({
         ...getDefaultSettings('/tmp/quirky-workspaces'),
         defaultTuiAgent: 'codex',
-        experimentalNativeChat,
+        defaultAgentOpensChat,
         nativeChatSessionOptions: {
           codex: {
             model: 'gpt-5.2-codex',

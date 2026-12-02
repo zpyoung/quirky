@@ -42,7 +42,7 @@ absence included, is a checkpoint.
 
 Model or effort selection does not make a handoff supervised: `quirky-cli`'s
 `worktree create --agent` and `agent launch` take `--model` and `--effort`, and
-open a chat or a terminal per the user's Chat UI setting, as `worker-start` does.
+open a terminal, or a chat with `--agent chat --engine <agent>`, as `worker-start` does.
 Never substitute a non-Quirky subagent tool when Quirky orchestration provenance was
 requested.
 

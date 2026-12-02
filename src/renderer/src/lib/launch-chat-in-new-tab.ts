@@ -1,0 +1,183 @@
+import { resolveNewChatEngine } from '../../../shared/chat-provider'
+import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
+import type { ExecutionHostId } from '../../../shared/execution-host'
+import type { LaunchSource } from '../../../shared/agent-kind'
+import type { StructuredNativeChatBlocker } from '../../../shared/structured-native-chat-launch-route'
+import type { TuiAgent } from '../../../shared/tui-agent'
+import { isTuiAgent } from '../../../shared/tui-agent-config'
+import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
+import {
+  captureNativeChatComposerFocusIntent,
+  type NativeChatComposerFocusIntent
+} from '@/components/native-chat/use-native-chat-composer-reveal-focus'
+import {
+  buildAgentLaunchRouteInput,
+  workspaceKindForWorktreeId
+} from '@/lib/agent-launch-route-input'
+import { loadDetectedAgentsForWorktree } from '@/lib/agent-detection-target-inventory'
+import { structuredAgentLaunchSupport } from '@/lib/agent-launch-routing'
+import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
+import { launchAgentInNewTab, type LaunchAgentInNewTabResult } from '@/lib/launch-agent-in-new-tab'
+import { listRunnableChatEngines } from '@/lib/runnable-chat-engines'
+import {
+  dropStructuredLaunchPicksForRequest,
+  holdStructuredLaunchPicksForRequest
+} from '@/lib/structured-agent-session-launch-registry-request-picks'
+import { isWebClientLocation } from '@/lib/web-client-location'
+
+/** Opens a chat on a built-in engine when none is runnable, so its composer can say why. */
+const NO_ENGINE_PLACEHOLDER: TuiAgent = 'claude'
+
+/** Blockers that say "not yet known" rather than "no": the host's own admission decides those. */
+const UNSETTLED_BLOCKERS: readonly StructuredNativeChatBlocker[] = [
+  'runtime-capability-unknown',
+  'agent-without-structured-session'
+]
+
+export type LaunchChatInNewTabArgs = {
+  worktreeId: string
+  selectedExecutionHostId?: ExecutionHostId
+  /** Omitted: `resolveNewChatEngine` over the engines the workspace's host can run. */
+  engine?: StructuredAgentId
+  /** Wins over the saved New chats model; only meaningful with `engine`. */
+  model?: string
+  prompt?: string
+  groupId?: string
+  promptDelivery?: 'auto-submit' | 'draft' | 'submit-after-ready'
+  launchSource?: LaunchSource
+  onPromptDelivered?: () => void
+  promptKeptByCaller?: true
+  /** Captured by the caller at the action; otherwise captured on entry, before any host wait. */
+  focusIntent?: NativeChatComposerFocusIntent
+  activate?: false
+  pendingActivationSpawn?: boolean
+}
+
+export type LaunchChatResult =
+  | {
+      kind: 'opened'
+      /** Null while the chat's tab waits on its host, as a chat opened with a prompt does. */
+      tabId: string | null
+      launch: NonNullable<LaunchAgentInNewTabResult>
+    }
+  | { kind: 'refused'; reason: StructuredNativeChatBlocker }
+
+export function chatLaunchRefusalText(reason: StructuredNativeChatBlocker): string {
+  switch (reason) {
+    case 'remote-execution-host':
+      return translate(
+        'auto.lib.launchChatInNewTab.refusedRemoteHost',
+        "Chat can't start here: it needs a Quirky host."
+      )
+    case 'project-runtime':
+      return translate(
+        'auto.lib.launchChatInNewTab.refusedProjectRuntime',
+        "Chat can't start here: this project's runtime doesn't support it."
+      )
+    case 'client-capability':
+      return translate(
+        'auto.lib.launchChatInNewTab.refusedClient',
+        "Chat can't start here: this client can't open chats on that host."
+      )
+    default:
+      return translate(
+        'auto.lib.launchChatInNewTab.refusedHost',
+        "Chat can't start here: this host doesn't run chats."
+      )
+  }
+}
+
+/**
+ * Opens a draft Chat tab: the composer picks the engine, and nothing is created on the host until
+ * the first send. Refuses, never falls back to a terminal, when the workspace can't run a chat.
+ */
+export async function launchChatInNewTab(args: LaunchChatInNewTabArgs): Promise<LaunchChatResult> {
+  // Captured before the engine lookup can wait on the host, so focus follows the user's action.
+  const focusIntent = args.focusIntent ?? captureNativeChatComposerFocusIntent()
+  const resolved = await resolveChatEngine(args)
+  return openChatTab({ ...args, focusIntent }, resolved)
+}
+
+/** The launch itself, for a caller that already holds the engine answer and can't wait. */
+export function openChatTab(
+  args: LaunchChatInNewTabArgs,
+  resolved: { engine: StructuredAgentId | null; model?: string }
+): LaunchChatResult {
+  const { worktreeId, focusIntent } = args
+  const agent: TuiAgent =
+    resolved.engine !== null && isTuiAgent(resolved.engine)
+      ? resolved.engine
+      : NO_ENGINE_PLACEHOLDER
+  const refusal = chatRefusalFor(agent, worktreeId)
+  if (refusal) {
+    focusIntent?.cancel()
+    return { kind: 'refused', reason: refusal }
+  }
+  const draft = !args.prompt?.trim()
+  const requestId = newAgentLaunchRequestId()
+  if (resolved.engine !== null && resolved.model) {
+    holdStructuredLaunchPicksForRequest(requestId, { model: resolved.model })
+  }
+  const launch = launchAgentInNewTab({
+    requestId,
+    requestedSurface: 'chat',
+    agent,
+    worktreeId,
+    ...(focusIntent ? { focusIntent } : {}),
+    ...(draft ? { draft: true as const } : {}),
+    ...(args.selectedExecutionHostId
+      ? { selectedExecutionHostId: args.selectedExecutionHostId }
+      : {}),
+    ...(args.prompt !== undefined ? { prompt: args.prompt } : {}),
+    ...(args.groupId ? { groupId: args.groupId } : {}),
+    ...(args.promptDelivery ? { promptDelivery: args.promptDelivery } : {}),
+    ...(args.launchSource ? { launchSource: args.launchSource } : {}),
+    ...(args.onPromptDelivered ? { onPromptDelivered: args.onPromptDelivered } : {}),
+    ...(args.promptKeptByCaller ? { promptKeptByCaller: args.promptKeptByCaller } : {}),
+    ...(args.activate === false ? { activate: false as const } : {}),
+    ...(args.pendingActivationSpawn ? { pendingActivationSpawn: true } : {})
+  })
+  if (!launch) {
+    dropStructuredLaunchPicksForRequest(requestId)
+    return { kind: 'refused', reason: 'runtime-capability' }
+  }
+  const forgetUnclaimedPicks = (): void => dropStructuredLaunchPicksForRequest(requestId)
+  if (launch.structuredSettlement) {
+    void launch.structuredSettlement.then(forgetUnclaimedPicks, forgetUnclaimedPicks)
+  } else {
+    forgetUnclaimedPicks()
+  }
+  const tabId = launch.surface.kind === 'local-chat' ? launch.surface.tabId : null
+  return { kind: 'opened', tabId, launch }
+}
+
+async function resolveChatEngine(
+  args: LaunchChatInNewTabArgs
+): Promise<{ engine: StructuredAgentId | null; model?: string }> {
+  const { settings } = useAppStore.getState()
+  if (args.engine !== undefined) {
+    const saved = settings?.newChatEngine
+    const model = args.model ?? (saved?.agent === args.engine ? saved.model : undefined)
+    return { engine: args.engine, ...(model ? { model } : {}) }
+  }
+  const detected = await loadDetectedAgentsForWorktree(useAppStore.getState(), args.worktreeId)
+  return resolveNewChatEngine({
+    settings: settings ?? {},
+    available: listRunnableChatEngines(useAppStore.getState(), args.worktreeId, detected)
+  })
+}
+
+function chatRefusalFor(agent: TuiAgent, worktreeId: string): StructuredNativeChatBlocker | null {
+  if (isWebClientLocation()) {
+    return 'client-capability'
+  }
+  const support = structuredAgentLaunchSupport(
+    buildAgentLaunchRouteInput(useAppStore.getState(), {
+      agent,
+      requestedSurface: 'chat',
+      workspace: { kind: workspaceKindForWorktreeId(worktreeId), worktreeId }
+    })
+  )
+  return support.supported || UNSETTLED_BLOCKERS.includes(support.blocker) ? null : support.blocker
+}

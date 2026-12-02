@@ -49,7 +49,7 @@ import type { StructuredSessionLaunchDirectorySlice } from './slices/structured-
 import type { StructuredChatSleptAtSlice } from './slices/structured-chat-slept-at'
 import type { WorkspaceAttentionSlice } from './slices/workspace-attention/workspace-attention-contract'
 import type { AsksSlice } from './slices/fork-ask-question-tool/asks'
-import type { LedgerSlice } from './slices/ledger'
+import type { IssuesSlice } from './slices/issues'
 import type { LoopsSlice } from '../fork-loops/loops-slice'
 import type { HeimdallFleetSlice } from './slices/fork-heimdall/fleet'
 
@@ -101,7 +101,7 @@ export type AppState = RepoSlice &
   StructuredSessionLaunchDirectorySlice &
   StructuredChatSleptAtSlice &
   WorkspaceAttentionSlice &
-  LedgerSlice &
+  IssuesSlice &
   AsksSlice &
   LoopsSlice &
   HeimdallFleetSlice

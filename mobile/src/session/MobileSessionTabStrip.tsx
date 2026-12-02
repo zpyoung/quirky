@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { View, Text, ScrollView, Pressable } from 'react-native'
 import { File, FileText, Globe, Plus, SquareTerminal } from 'lucide-react-native'
 import { triggerMediumImpact } from '../platform/haptics'
-import { MobileAgentIcon } from '../components/MobileAgentIcon'
+import { MobileAgentIcon, MobileChatAgentIcon } from '../components/MobileAgentIcon'
 import {
   getMobileSessionTabTitle,
   resolveMobileTerminalTabAgentId
@@ -121,7 +121,12 @@ export function MobileSessionTabStrip({
                 {t.type === 'file' && (
                   <File size={13} color={colors.textSecondary} strokeWidth={2.1} />
                 )}
-                {t.type === 'agent-session' && <MobileAgentIcon agentId={t.agent} size={13} />}
+                {t.type === 'agent-session' &&
+                  (t.chatProvider === true ? (
+                    <MobileChatAgentIcon engine={t.agent} size={13} />
+                  ) : (
+                    <MobileAgentIcon agentId={t.agent} size={13} />
+                  ))}
                 {t.type === 'terminal' &&
                   (() => {
                     const agentId = resolveMobileTerminalTabAgentId(t)

@@ -71,8 +71,11 @@ const CREATE_LAUNCH = {
   target: { kind: 'create-worktree', create: { repo: 'id:repo-1', name: 'task' } }
 }
 
+const CHAT_LAUNCH = { ...CREATE_LAUNCH, surface: 'chat' }
+
 const IDEMPOTENT_CREATE_LAUNCH = {
   agent: 'claude',
+  surface: 'chat',
   target: {
     kind: 'create-worktree' as const,
     create: { repo: 'id:repo-1', name: 'task', clientMutationId: 'launch-1' }
@@ -202,7 +205,7 @@ describe('what agent.launch accepts', () => {
 describe('the worktree factory', () => {
   it('creates a structured launch’s worktree with no startup agent', async () => {
     const runtime = runtimeStub()
-    const result = await launch(CREATE_LAUNCH, runtime)
+    const result = await launch(CHAT_LAUNCH, runtime)
 
     const args = createArgs(runtime)
     expect(args.startupAgent).toBeUndefined()
@@ -269,7 +272,7 @@ describe('the worktree factory', () => {
       )
 
       const result = await (async () => {
-        const pending = launch(CREATE_LAUNCH, runtime)
+        const pending = launch(CHAT_LAUNCH, runtime)
         await vi.runAllTimersAsync()
         return pending
       })()
@@ -299,7 +302,7 @@ describe('the worktree factory', () => {
       return { ok: true as const, value: { sessionId: 'sess-1' } }
     })
 
-    await launch(CREATE_LAUNCH, runtime)
+    await launch(CHAT_LAUNCH, runtime)
 
     expect(order).toEqual(['setup-complete', 'structured-create'])
     expect(runtime.waitForSetupTerminalCompletion).toHaveBeenCalledWith(
@@ -308,8 +311,8 @@ describe('the worktree factory', () => {
     )
   })
 
-  it('keeps agent-first creation for a launch the user wants as a terminal', async () => {
-    const runtime = runtimeStub({ settings: {} })
+  it('keeps agent-first creation for a launch that does not ask for a chat', async () => {
+    const runtime = runtimeStub()
     const result = await launch(CREATE_LAUNCH, runtime)
 
     const args = createArgs(runtime)
@@ -319,7 +322,7 @@ describe('the worktree factory', () => {
   })
 
   it('carries terminal launch inputs into an agent-first worktree create', async () => {
-    const runtime = runtimeStub({ settings: {} })
+    const runtime = runtimeStub()
     await launch(
       {
         ...CREATE_LAUNCH,
@@ -347,43 +350,50 @@ describe('the worktree factory', () => {
         create: { ...CREATE_LAUNCH.target.create, launchSource: 'cli' }
       }
     }
-    const named = runtimeStub({ settings: {} })
+    const named = runtimeStub()
     await launch({ ...createWithSource, launchSource: 'onboarding' }, named)
     expect(createArgs(named)).toMatchObject({ startupLaunchSource: 'onboarding' })
 
-    const unnamed = runtimeStub({ settings: {} })
+    const unnamed = runtimeStub()
     await launch(createWithSource, unnamed)
     expect(createArgs(unnamed)).not.toHaveProperty('startupLaunchSource')
   })
 
   it('preserves an explicit no-arguments value for an agent-first worktree create', async () => {
-    const runtime = runtimeStub({ settings: {} })
+    const runtime = runtimeStub()
     await launch({ ...CREATE_LAUNCH, agentArgs: null }, runtime)
 
     expect(createArgs(runtime)).toHaveProperty('startupAgentArgs', null)
   })
 
-  it('drops a stale startupAgent a caller carried over from worktree.create', async () => {
-    const runtime = runtimeStub()
-    await launch(
-      {
-        agent: 'claude',
-        target: {
-          kind: 'create-worktree',
-          create: {
-            repo: 'id:repo-1',
-            name: 'task',
-            startupAgent: 'codex',
-            startupCommand: 'codex --yolo'
+  it.each([
+    ['a terminal launch re-supplies its own agent', undefined, 'claude'],
+    ['a chat launch carries none', 'chat', undefined]
+  ] as const)(
+    'drops a stale startupAgent a caller carried over from worktree.create: %s',
+    async (_name, surface, expectedAgent) => {
+      const runtime = runtimeStub()
+      await launch(
+        {
+          agent: 'claude',
+          ...(surface ? { surface } : {}),
+          target: {
+            kind: 'create-worktree',
+            create: {
+              repo: 'id:repo-1',
+              name: 'task',
+              startupAgent: 'codex',
+              startupCommand: 'codex --yolo'
+            }
           }
-        }
-      },
-      runtime
-    )
-    const args = createArgs(runtime)
-    expect(args.startupAgent).toBeUndefined()
-    expect(args.startup).toBeUndefined()
-  })
+        },
+        runtime
+      )
+      const args = createArgs(runtime)
+      expect(args.startupAgent).toBe(expectedAgent)
+      expect(args.startup).toBeUndefined()
+    }
+  )
 })
 
 describe('whose window a new workspace moves', () => {
@@ -404,8 +414,14 @@ describe('whose window a new workspace moves', () => {
   ] as const)(
     '%s creates without activating the host, and its setup still runs (%s)',
     async (_name, mode, context) => {
-      const runtime = runtimeStub(mode === 'terminal' ? { settings: {} } : {})
-      await launch(ACTIVATING_CREATE_LAUNCH, runtime, context)
+      const runtime = runtimeStub()
+      await launch(
+        mode === 'chat'
+          ? { ...ACTIVATING_CREATE_LAUNCH, surface: 'chat' }
+          : ACTIVATING_CREATE_LAUNCH,
+        runtime,
+        context
+      )
 
       // Unactivated, the create provisions setup and default tabs in the background.
       expect(createArgs(runtime)).toMatchObject({
@@ -438,7 +454,7 @@ describe('whose window a new workspace moves', () => {
   })
 
   it('still activates a create the CLI asked to activate', async () => {
-    const runtime = runtimeStub({ settings: {} })
+    const runtime = runtimeStub()
     await launch(ACTIVATING_CREATE_LAUNCH, runtime, {})
 
     const args = createArgs(runtime)
@@ -450,7 +466,7 @@ describe('whose window a new workspace moves', () => {
 describe('the structured session factory', () => {
   it('creates the session for the worktree the launch just made, and activates it', async () => {
     const runtime = runtimeStub()
-    const result = await launch(CREATE_LAUNCH, runtime)
+    const result = await launch(CHAT_LAUNCH, runtime)
 
     expect(createStructuredSession).toHaveBeenCalledTimes(1)
     expect(createStructuredSession.mock.calls[0]?.[0]).toMatchObject({
@@ -470,7 +486,7 @@ describe('the structured session factory', () => {
     const runtime = runtimeStub()
     await launch(
       {
-        ...CREATE_LAUNCH,
+        ...CHAT_LAUNCH,
         sessionOptions: { model: 'sonnet', effort: 'high', fastMode: 'yes' }
       },
       runtime
@@ -491,7 +507,7 @@ describe('a create that succeeded but is incomplete', () => {
       createWarning: 'Could not copy untracked files into the new workspace.'
     })
 
-    const result = await launch(CREATE_LAUNCH, runtime)
+    const result = await launch(CHAT_LAUNCH, runtime)
 
     expect(result.outcome.kind).toBe('structured')
     expect(result.warning).toBe('Could not copy untracked files into the new workspace.')
@@ -508,7 +524,7 @@ describe('a create that succeeded but is incomplete', () => {
       ]
     })
 
-    const result = await launch(CREATE_LAUNCH, runtime)
+    const result = await launch(CHAT_LAUNCH, runtime)
 
     expect(result.warning).toBe(
       'Could not copy untracked files into the new workspace. Also the inferred parent contexts conflict.'
@@ -516,13 +532,12 @@ describe('a create that succeeded but is incomplete', () => {
   })
 
   it('carries a create warning onto an agent-first terminal launch', async () => {
-    // settings: {} leaves the structured preference off, so the launch is agent-first and returns
-    // on the cached startup handle - the early path that also had to learn to carry a warning.
+    // Asking for no chat makes the launch agent-first, and it returns on the cached startup handle
+    // - the early path that also had to learn to carry a warning.
     // Wording matters: the producer cannot emit "startup terminal failed" ALONGSIDE a handle —
     // `workspaces/workspace-creation.ts` gates startupTerminal on the spawn having
     // succeeded. An untracked-copy warning is the one that genuinely co-occurs with a handle.
     const runtime = runtimeStub({
-      settings: {},
       createWarning: 'Could not copy untracked files into the new workspace.'
     })
 
@@ -533,51 +548,41 @@ describe('a create that succeeded but is incomplete', () => {
   })
 
   it('combines a create warning with a surface warning instead of dropping one', async () => {
-    // Both are reachable together: the create warns about the untracked copy, the structured
-    // create is then definitively refused, and the terminal it downgrades to warns as well.
-    // `??` kept the first and lost the second with nothing saying so.
+    // Both are reachable together: the create warns about the untracked copy, and the structured
+    // session then warns that it ignored the per-launch arguments. `??` kept the first and lost the
+    // second with nothing saying so.
     const runtime = runtimeStub({
-      createWarning: 'Could not copy untracked files into the new workspace.',
-      terminalWarning: 'No pty was available for the agent.'
-    })
-    createStructuredSession.mockResolvedValueOnce({
-      ok: false,
-      refusal: { code: 'structured_agent_session_unsupported', message: 'no structured host' }
+      createWarning: 'Could not copy untracked files into the new workspace.'
     })
 
-    const result = await launch(CREATE_LAUNCH, runtime)
+    const result = await launch({ ...CHAT_LAUNCH, agentArgs: '--model opus' }, runtime)
 
-    expect(result.outcome).toEqual({ kind: 'terminal', handle: 'term_1' })
+    expect(result.outcome.kind).toBe('structured')
     expect(result.warning).toBe(
-      'Could not copy untracked files into the new workspace. Also no pty was available for the agent.'
+      'Could not copy untracked files into the new workspace. Also started a structured chat session using saved agent Arguments; the per-launch argument override was ignored.'
     )
   })
 
   it('reports no warning when the create had none', async () => {
     const runtime = runtimeStub()
-    const result = await launch(CREATE_LAUNCH, runtime)
+    const result = await launch(CHAT_LAUNCH, runtime)
     expect(result.warning).toBeUndefined()
   })
 })
 
 describe('the terminal factory', () => {
-  it('starts the agent through the runtime launcher when the host refuses a session', async () => {
+  it('refuses a chat the host cannot run, starting no terminal agent in its place', async () => {
     const runtime = runtimeStub({ createSupport: { supported: false, reason: 'wsl' } })
-    const result = await launch(CREATE_LAUNCH, runtime)
-
-    expect(runtime.createTerminal).toHaveBeenCalledWith('id:wt-new', {
-      startupAgent: 'claude',
-      terminalImageViewerSupported: false,
-      // A refused structured session opens its fallback tab as a terminal.
-      viewMode: 'terminal',
-      // A paired device's launch never moves the desktop window.
-      surfaceOwner: false,
-      onPtySpawnDispatched: expect.any(Function)
+    await expect(launch(CHAT_LAUNCH, runtime)).rejects.toMatchObject({
+      code: 'agent_launch_surface_unavailable',
+      message: "Chat can't start here: this workspace runs under WSL."
     })
+
+    expect(runtime.createTerminal).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ startupAgent: 'claude' })
+    )
     expect(createStructuredSession).not.toHaveBeenCalled()
-    expect(result.outcome).toEqual({ kind: 'terminal', handle: 'term_1' })
-    // Never a failed launch, and never a silent downgrade.
-    expect(result.receipt).toMatchObject({ mode: 'terminal', reason: 'wsl_execution_runtime' })
   })
 
   it('takes an existing workspace without creating one', async () => {
@@ -654,7 +659,7 @@ describe('launch inputs that cross the wire', () => {
   }
 
   it('carries agentArgs and cwd through to the terminal create', async () => {
-    const runtime = runtimeStub({ settings: {} })
+    const runtime = runtimeStub()
     await launch(
       { ...EXISTING_LAUNCH, agentArgs: '--model opus', cwd: '/repo/packages/api' },
       runtime
@@ -668,7 +673,7 @@ describe('launch inputs that cross the wire', () => {
   })
 
   it("hands the caller's launch_source to the runtime, which attributes the launch", async () => {
-    const runtime = runtimeStub({ settings: {} })
+    const runtime = runtimeStub()
     await launch({ ...EXISTING_LAUNCH, launchSource: 'source_control_recovery' }, runtime)
 
     // The runtime derives agent_kind and request_kind from the agent it builds, so the handler
@@ -678,7 +683,7 @@ describe('launch inputs that cross the wire', () => {
   })
 
   it('starts the agent anyway when launch_source is one this build has never heard of', async () => {
-    const runtime = runtimeStub({ settings: {} })
+    const runtime = runtimeStub()
     const result = await launch(
       { ...EXISTING_LAUNCH, launchSource: 'a_surface_added_later' },
       runtime
@@ -691,41 +696,44 @@ describe('launch inputs that cross the wire', () => {
   })
 
   it('names no launch source when the caller named none', async () => {
-    const runtime = runtimeStub({ settings: {} })
+    const runtime = runtimeStub()
     await launch(EXISTING_LAUNCH, runtime)
 
     expect(terminalOptions(runtime)).not.toHaveProperty('launchSource')
   })
 
-  it('keeps a structured preference when the cwd names the workspace root', async () => {
+  it('keeps a chat when the cwd names the workspace root', async () => {
     // The scope the handler resolves for the target carries the root the fixture reports.
     const runtime = runtimeStub({})
-    const result = await launch({ ...EXISTING_LAUNCH, cwd: '/tmp/wt-7/' }, runtime)
+    const result = await launch({ ...EXISTING_LAUNCH, surface: 'chat', cwd: '/tmp/wt-7/' }, runtime)
 
     expect(result.outcome.kind).toBe('structured')
     expect(result.receipt).toMatchObject({ mode: 'structured' })
   })
 
-  it('routes a structured preference to a terminal when the launch names a cwd', async () => {
+  it('refuses a chat when the launch names a cwd, rather than starting a terminal', async () => {
     const runtime = runtimeStub({})
-    const result = await launch({ ...EXISTING_LAUNCH, cwd: '/repo/packages/api' }, runtime)
-
-    expect(result.outcome).toEqual({ kind: 'terminal', handle: 'term_1' })
-    expect(result.receipt).toMatchObject({ preferred: 'structured', reason: 'tui_launch_command' })
+    await expect(
+      launch({ ...EXISTING_LAUNCH, surface: 'chat', cwd: '/repo/packages/api' }, runtime)
+    ).rejects.toMatchObject({
+      code: 'agent_launch_surface_unavailable',
+      message: "Chat can't start here: it asks to start in a folder other than its workspace."
+    })
     expect(createStructuredSession).not.toHaveBeenCalled()
   })
 
   it('ignores a caller-supplied root, so a subdirectory cannot claim to be one', async () => {
     const runtime = runtimeStub({})
-    const result = await launch(
-      {
-        ...EXISTING_LAUNCH,
-        target: { ...EXISTING_LAUNCH.target, workspacePath: '/repo/packages/api' },
-        cwd: '/repo/packages/api'
-      },
-      runtime
-    )
-
-    expect(result.receipt).toMatchObject({ mode: 'terminal', reason: 'tui_launch_command' })
+    await expect(
+      launch(
+        {
+          ...EXISTING_LAUNCH,
+          surface: 'chat',
+          target: { ...EXISTING_LAUNCH.target, workspacePath: '/repo/packages/api' },
+          cwd: '/repo/packages/api'
+        },
+        runtime
+      )
+    ).rejects.toMatchObject({ code: 'agent_launch_surface_unavailable' })
   })
 })

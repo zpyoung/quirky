@@ -1,59 +1,49 @@
 /**
- * The exact sentences `orchestration.workerStart` puts in its mode receipt.
+ * The exact sentences `orchestration.workerStart` puts in its mode receipt and in the refusal of a
+ * chat worker it cannot start.
  *
- * These were never pinned: the existing suites assert `toContain` fragments ('terminal agent',
- * 'cannot create'), and the CLI suite asserts a receipt handed to it by a mock rather than one
- * this code produced. Every one of them stayed green against a deliberately corrupted vocabulary,
- * so nothing was actually holding the wording. A dispatch receipt is the only place a
- * structured→terminal downgrade explains itself, so the whole sentence is the contract, not a
- * fragment of it.
+ * The existing suites assert `toContain` fragments, and the CLI suite asserts a receipt handed to
+ * it by a mock rather than one this code produced, so nothing held the wording. A dispatch receipt
+ * is read next to dispatch records, so the whole sentence is the contract, not a fragment of it.
  *
- * Orchestration's module is now a thin adapter over the shared `agent-launch/agent-launch-mode`,
- * so these sentences also pin the adapter's vocabulary: the shared default wording differs for the
- * remote-host and reused-terminal downgrades, and only `WORKER_START_VOCABULARY` restores it.
+ * Orchestration's module is a thin adapter over the shared `agent-launch/agent-launch-mode`, so
+ * these sentences also pin the adapter's vocabulary: the shared default wording differs for the
+ * remote-host and reused-terminal refusals, and only `WORKER_START_VOCABULARY` restores it.
  */
 
 import { describe, expect, it } from 'vitest'
 import {
   decideWorkerStartMode,
-  downgradeWorkerStartModeForHost,
+  refuseUnsupportedWorkerChat,
   type WorkerStartModeReceipt
 } from './orchestration-worker-start-mode'
 
-const STRUCTURED_PREFERENCE = {
-  experimentalNativeChat: true
-} as const
-
-function structuredReceipt(): WorkerStartModeReceipt {
-  const receipt = decideWorkerStartMode({
-    params: { agent: 'claude' },
-    settings: STRUCTURED_PREFERENCE
-  })
+function chatReceipt(): WorkerStartModeReceipt {
+  const receipt = decideWorkerStartMode({ params: { agent: 'claude', surface: 'chat' } })
   expect(receipt.mode).toBe('structured')
   return receipt
 }
 
-function downgradeSentence(why: string): string {
-  return `Your default is a structured chat session, but ${why}; started a terminal agent worker instead.`
+function refusal(why: string): string {
+  return `Chat can't start here: ${why}.`
 }
 
 describe('worker-start mode receipt wording', () => {
-  it('states the settings default when the user has no structured preference', () => {
-    expect(decideWorkerStartMode({ params: { agent: 'claude' }, settings: null })).toEqual({
+  it('says a worker that asked for no chat started in a terminal', () => {
+    expect(decideWorkerStartMode({ params: { agent: 'claude' } })).toEqual({
       mode: 'terminal',
       preferred: 'terminal',
       reason: 'user_default',
-      detail: 'Started a terminal agent worker, the default for new agent tabs in your settings.'
+      detail: 'Started Claude in a terminal.'
     })
   })
 
-  it('states the settings default when the launch is structured', () => {
-    expect(structuredReceipt()).toEqual({
+  it('says a chat worker was started as requested', () => {
+    expect(chatReceipt()).toEqual({
       mode: 'structured',
       preferred: 'structured',
-      reason: 'user_default',
-      detail:
-        'Started a structured chat session worker, the default for new agent tabs in your settings.'
+      reason: 'requested',
+      detail: 'Started a structured chat session worker, as requested.'
     })
   })
 
@@ -61,66 +51,51 @@ describe('worker-start mode receipt wording', () => {
     [
       'remote execution host',
       { agent: 'claude', on: 'server-1' },
-      'remote_execution_host',
       'this worker runs on a remote execution host'
     ],
     [
       'reused terminal',
       { agent: 'claude', terminal: 'term_1' },
-      'reused_terminal',
       '--terminal reuses a running terminal agent'
     ],
     [
       'agent with no structured session',
       { agent: 'gemini' },
-      'agent_without_structured_session',
       'this agent has no structured session'
     ]
-  ])('names the %s downgrade in full', (_label, params, reason, why) => {
-    expect(decideWorkerStartMode({ params, settings: STRUCTURED_PREFERENCE })).toEqual({
-      mode: 'terminal',
-      preferred: 'structured',
-      reason,
-      detail: downgradeSentence(why)
-    })
+  ])('names the %s refusal in full', (_label, params, why) => {
+    expect(() => decideWorkerStartMode({ params: { ...params, surface: 'chat' } })).toThrow(
+      refusal(why)
+    )
   })
 
   it.each([
     [
       'an unanswered host',
       null,
-      'structured_support_unknown',
       'the execution host has not established structured session support'
     ],
     [
       'a host refusal with no reason',
       { supported: false },
-      'structured_unsupported_on_host',
       'the execution host cannot create one here'
     ],
     [
       'a WSL workspace',
       { supported: false, reason: 'wsl' as const },
-      'wsl_execution_runtime',
       'this workspace runs under WSL'
     ],
     [
       'a remote workspace',
       { supported: false, reason: 'remote' as const },
-      'remote_execution_host',
       'this worker runs on a remote execution host'
     ]
-  ])('names %s in full', (_label, support, reason, why) => {
-    expect(downgradeWorkerStartModeForHost(structuredReceipt(), support)).toEqual({
-      mode: 'terminal',
-      preferred: 'structured',
-      reason,
-      detail: downgradeSentence(why)
-    })
+  ])('names %s in full', (_label, support, why) => {
+    expect(() => refuseUnsupportedWorkerChat(chatReceipt(), support)).toThrow(refusal(why))
   })
 
   it('leaves a settled terminal receipt untouched', () => {
-    const terminal = decideWorkerStartMode({ params: { agent: 'claude' }, settings: null })
-    expect(downgradeWorkerStartModeForHost(terminal, null)).toEqual(terminal)
+    const terminal = decideWorkerStartMode({ params: { agent: 'claude' } })
+    expect(refuseUnsupportedWorkerChat(terminal, null)).toEqual(terminal)
   })
 })

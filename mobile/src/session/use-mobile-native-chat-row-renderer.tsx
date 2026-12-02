@@ -1,10 +1,14 @@
 import { useCallback, useMemo } from 'react'
+import { View } from 'react-native'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 import type { NativeChatTurnJournal } from '../../../src/shared/native-chat-turn-membership'
 import type { NativeChatTaskListPredecessors } from '../../../src/shared/native-chat-task-list-history'
 import type { NativeChatResolvedPrompt } from '../../../src/shared/native-chat-resolution-receipt'
 import { isActionableStructuredAgentSessionPrompt } from '../../../src/shared/structured-agent-session-live-turn'
+import { MobileBrainstormStepCard } from './brainstorm/MobileBrainstormStepCard'
+import type { MobileBrainstorm } from './brainstorm/use-mobile-brainstorm'
 import { MobileNativeChatMessage } from './MobileNativeChatMessage'
+import { mobileNativeChatRowId } from './MobileNativeChatScrollHold'
 import { mobileNativeChatUnsentNotices } from './mobile-native-chat-unsent-notices'
 import type { useMobileNativeChatTurnDisclosure } from './use-mobile-native-chat-turn-disclosure'
 
@@ -20,7 +24,8 @@ export function useMobileNativeChatRowRenderer({
   turnJournal,
   agent,
   receipts,
-  actionablePromptIds
+  actionablePromptIds,
+  brainstorm
 }: {
   /** The row's place on the page, kept while older messages join it. */
   rowKeyOf: (message: NativeChatMessage) => string
@@ -35,30 +40,46 @@ export function useMobileNativeChatRowRenderer({
   agent: string | null | undefined
   receipts: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   actionablePromptIds: readonly string[] | undefined
+  /** The chat's brainstorm, whose steps draw as cards by row id and never fold with their turn. */
+  brainstorm?: MobileBrainstorm
 }): ({ item, index }: { item: NativeChatMessage; index: number }) => React.JSX.Element {
   const unsentNotices = useMemo(
     () => mobileNativeChatUnsentNotices(turnJournal, agent),
     [turnJournal, agent]
   )
   return useCallback(
-    ({ item, index }) => (
-      <MobileNativeChatMessage
-        message={item}
-        rowKey={rowKeyOf(item)}
-        // The calls, not the record: a rebuilt record would defeat the row's memo.
-        previousTodoWrite={taskListPredecessors.get(item.id)?.todowrite}
-        previousUpdatePlan={taskListPredecessors.get(item.id)?.update_plan}
-        fontScale={fontScale}
-        onOpenFile={onOpenFile}
-        structuredActivityUi={structuredActivityUi}
-        onToggleTurn={turns.onToggleTurn}
-        unsentNotice={item.unsent ? unsentNotices.get(item.id) : undefined}
-        receipt={receipts?.get(item.id)}
-        awaiting={isActionableStructuredAgentSessionPrompt(item.id, actionablePromptIds)}
-        {...turns.resolveRow(index, item)}
-        runOwner={runOwners.get(item.id)}
-      />
-    ),
+    ({ item, index }) => {
+      const step = brainstorm?.snapshot.steps.get(item.id)
+      if (brainstorm && step) {
+        return (
+          <View testID={mobileNativeChatRowId(rowKeyOf(item))}>
+            <MobileBrainstormStepCard
+              entry={step}
+              actions={brainstorm.actions}
+              workspaceKind={brainstorm.snapshot.state?.workspaceKind}
+            />
+          </View>
+        )
+      }
+      return (
+        <MobileNativeChatMessage
+          message={item}
+          rowKey={rowKeyOf(item)}
+          // The calls, not the record: a rebuilt record would defeat the row's memo.
+          previousTodoWrite={taskListPredecessors.get(item.id)?.todowrite}
+          previousUpdatePlan={taskListPredecessors.get(item.id)?.update_plan}
+          fontScale={fontScale}
+          onOpenFile={onOpenFile}
+          structuredActivityUi={structuredActivityUi}
+          onToggleTurn={turns.onToggleTurn}
+          unsentNotice={item.unsent ? unsentNotices.get(item.id) : undefined}
+          receipt={receipts?.get(item.id)}
+          awaiting={isActionableStructuredAgentSessionPrompt(item.id, actionablePromptIds)}
+          {...turns.resolveRow(index, item)}
+          runOwner={runOwners.get(item.id)}
+        />
+      )
+    },
     [
       rowKeyOf,
       runOwners,
@@ -69,7 +90,8 @@ export function useMobileNativeChatRowRenderer({
       turns,
       unsentNotices,
       receipts,
-      actionablePromptIds
+      actionablePromptIds,
+      brainstorm
     ]
   )
 }

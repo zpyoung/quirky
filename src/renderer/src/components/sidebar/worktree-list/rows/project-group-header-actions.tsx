@@ -1,5 +1,5 @@
 import React from 'react'
-import { BookOpen, Ellipsis, Plus } from 'lucide-react'
+import { CircleDot, Ellipsis, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
@@ -27,7 +27,7 @@ export function ProjectGroupHeaderMenu({
   label,
   onRename,
   onDelete,
-  onOpenLedger
+  onOpenIssues
 }: {
   groupId: string
   /** Owner host of the group row, so rename/delete route to the host that holds it. */
@@ -35,7 +35,7 @@ export function ProjectGroupHeaderMenu({
   label: string
   onRename: (groupId: string, currentName: string, hostId?: ExecutionHostId) => void
   onDelete: (groupId: string, groupName: string, hostId?: ExecutionHostId) => void
-  onOpenLedger?: () => void
+  onOpenIssues?: () => void
 }): React.JSX.Element {
   return (
     <DropdownMenu modal={false}>
@@ -70,10 +70,10 @@ export function ProjectGroupHeaderMenu({
         onClick={stopRepoHeaderMenuEvent}
         onKeyDown={stopRepoHeaderMenuEvent}
       >
-        {onOpenLedger ? (
-          <DropdownMenuItem onSelect={onOpenLedger}>
-            <BookOpen className="size-3.5" />
-            {translate('auto.components.sidebar.WorktreeList.openLedger', 'Open ledger')}
+        {onOpenIssues ? (
+          <DropdownMenuItem onSelect={onOpenIssues}>
+            <CircleDot className="size-3.5" />
+            {translate('auto.components.sidebar.WorktreeList.openIssues', 'Open issues')}
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuItem onSelect={() => onRename(groupId, label, hostId)}>

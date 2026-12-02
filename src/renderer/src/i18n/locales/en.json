@@ -53,6 +53,14 @@
       "rootDescription": "The app shell could not finish rendering. Retry to remount it, or relaunch Quirky if the error persists.",
       "webTitle": "Quirky web hit a renderer error.",
       "webDescription": "Retry the web client or reconnect to the paired runtime."
+    },
+    "chatProviderUpgradeNotice": {
+      "title": "Chat is now its own provider",
+      "defaultUnchanged": "Pick Chat from the New tab menu. Claude, Codex and the other agents always open in a terminal.",
+      "becameChatOnEngine": "Your default agent is now Chat on {{engine}}, so new tabs still open chats. Claude, Codex and the other agents always open in a terminal.",
+      "becameChat": "Your default agent is now Chat, so new tabs still open chats. Claude, Codex and the other agents always open in a terminal.",
+      "openSettings": "Open settings",
+      "gotIt": "Got it"
     }
   },
   "browser": {
@@ -206,8 +214,8 @@
         "searchTemplate": "command template"
       },
       "providers": {
-        "title": "Providers",
-        "description": "Choose which agents open as a chat. Turned off, an installed agent opens in a terminal.",
+        "title": "Chat engines",
+        "description": "Engines offered in Chat’s picker. Doesn’t change what an agent’s own row opens.",
         "searchAgents": "agents",
         "searchCli": "CLI",
         "searchTerminal": "terminal",
@@ -215,11 +223,33 @@
         "installed": "Installed",
         "notInstalled": "Not installed",
         "install": "Install",
-        "toggleLabel": "Open {{value0}} as a chat",
+        "toggleLabel": "Offer {{value0}} in Chat",
         "antigravityDescription": "Antigravity chats run a server Quirky downloads to this host, separate from the agy CLI.",
         "antigravityNotSignedIn": "Not signed in. Chats need an Antigravity sign-in, separate from your agy terminal account.",
         "antigravityAccount": "Account",
         "antigravitySignInNeeded": "Chats need an Antigravity sign-in, separate from your agy terminal account."
+      },
+      "brainstorm": {
+        "saveFailed": "Could not save brainstorm instructions.",
+        "instructionsLabel": "Your brainstorm instructions",
+        "placeholder": "e.g. Always ask how the feature behaves on mobile.",
+        "saveInstructions": "Save instructions",
+        "title": "Brainstorm instructions",
+        "description": "Added to every brainstorm you start, on top of the built-in process. Applies to all agents and projects.",
+        "searchBrainstorm": "brainstorm",
+        "searchSpec": "spec",
+        "searchPrompt": "prompt"
+      },
+      "newChatEngine": {
+        "title": "New chats start on",
+        "description": "Engine and model a new chat opens with. You can change it in the composer before the first send.",
+        "searchEngine": "engine",
+        "searchModel": "model",
+        "searchDefault": "default",
+        "engineLabel": "Engine for new chats",
+        "modelLabel": "Model for new chats",
+        "automatic": "Automatic",
+        "providerDefault": "Default model"
       }
     },
     "terminal": {
@@ -383,6 +413,24 @@
           "bug": "bug",
           "deferred": "deferred"
         }
+      },
+      "issues": {
+        "prefixTaken": "Another project uses this prefix",
+        "title": "Issues",
+        "description": "The ID prefix for this project’s issues, and how many days a Backlog issue can sit untouched before it returns to Triage.",
+        "loading": "Reading this project’s issue settings…",
+        "prefixLabel": "ID prefix",
+        "staleLabel": "Stale after (days)",
+        "save": "Save",
+        "saved": "Saved",
+        "readOnlyHost": "This host needs an update to change issue settings.",
+        "prefixRule": "Use 2 to 6 capital letters or digits, starting with a letter.",
+        "keyword": {
+          "issues": "issues",
+          "prefix": "prefix",
+          "stale": "stale",
+          "triage": "triage"
+        }
       }
     },
     "agents": {
@@ -439,7 +487,8 @@
         "agentMayConfirm": "Agent may confirm",
         "askMe": "Ask me",
         "description": "Choose which actions an agent can confirm on its own and which need your answer first."
-      }
+      },
+      "defaultChat": "Chat"
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "symlink",
@@ -1294,6 +1343,12 @@
       },
       "duplicatePairedServers": {
         "ambiguousSameServer": "{{value0}} and {{value1}} are the same server paired twice. Remove one in Settings > Remote Quirky Servers."
+      },
+      "launchChatInNewTab": {
+        "refusedRemoteHost": "Chat can't start here: it needs a Quirky host.",
+        "refusedProjectRuntime": "Chat can't start here: this project's runtime doesn't support it.",
+        "refusedClient": "Chat can't start here: this client can't open chats on that host.",
+        "refusedHost": "Chat can't start here: this host doesn't run chats."
       }
     },
     "hooks": {
@@ -2221,7 +2276,7 @@
         "untitled": "Untitled chat",
         "listLabel": "Chats that would be resumed",
         "dontAskAgain": "Don't ask again (resume automatically)",
-        "dontAskAgainHint": "You can turn this off in Settings → Experimental → Chat UI.",
+        "dontAskAgainHint": "You can turn this off in Settings → Chat.",
         "continuedOne": "Resumed 1 chat",
         "continuedMany": "Resumed {{value0}} chats",
         "selectAgent": "Resume {{value0}} chat \"{{value1}}\" in {{value2}}",
@@ -3775,16 +3830,17 @@
             "8dea9b5cdf": "No enabled agents",
             "needsServerUpdate": "Update Quirky on this server to list this workspace’s agents",
             "hostUnreachable": "Can’t reach this workspace’s host to list its agents",
-            "chatNotInstalled": "Not installed",
-            "chatNotOverSsh": "No chat over SSH",
             "chatNotInWsl": "No chat in WSL",
             "chatNotOnHost": "No chat on this host",
             "chatCheckFailed": "Couldn’t check chat availability",
             "chatLoading": "Checking chat support…",
             "chatUnavailableAfterSelection": "Couldn't start a {{value0}} chat.",
-            "startChat": "Start a chat with {{value0}}",
-            "cliTag": "(CLI)",
-            "agentsLoading": "Loading agents"
+            "agentsLoading": "Loading agents",
+            "chatRow": "Chat",
+            "startNewChat": "Start a new chat",
+            "chatNoEngine": "No engine installed",
+            "chatNeedsHost": "Needs a Quirky host",
+            "chatNotInBrowser": "Not available in the browser"
           },
           "RecentTabSwitcher": {
             "329638ff6f": "Switch Tab",
@@ -5607,7 +5663,9 @@
           "fee535205b": "Tasks",
           "d599269755": "Hide from sidebar",
           "ledger": "Ledger",
-          "skills": "Skills"
+          "skills": "Skills",
+          "issues": "Issues",
+          "issuesTriageCount": "{{count}} issues to triage"
         },
         "SidebarRepositoryFilterSection": {
           "d3a9c4cea1": "Clear",
@@ -5939,7 +5997,8 @@
           "sidebarRowMissing": "Target no longer exists",
           "failedUnnestWorkspace": "Failed to unnest workspace",
           "hostRepairRequired": "Re-pair required",
-          "openLedger": "Open ledger"
+          "openLedger": "Open ledger",
+          "openIssues": "Open issues"
         },
         "WorktreeMetaDialog": {
           "3db0a2a593": "Cancel",
@@ -7409,10 +7468,6 @@
           "dd6f0a1d45": "Pet",
           "0e89a574ae": "Floating animated pet in the bottom-right corner.",
           "nativeChat": {
-            "title": "Chat UI",
-            "description": "Open supported new agents in Chat UI.",
-            "copy": "Supported new agents open in structured chat. Other agents open in the terminal; existing chats stay available.",
-            "toggleLabel": "Toggle Chat UI",
             "resumeTitle": "Resume working chats automatically after a restart",
             "resumeCopy": "When Quirky quits or installs an update, chats that were working are automatically resumed when Quirky is reopened.",
             "resumeToggleLabel": "Toggle automatic resume after a restart",
@@ -9869,20 +9924,6 @@
             "051203d37c": "pet",
             "6b5a56ac35": "Floating animated pet in the bottom-right corner.",
             "87d99e634b": "Pet",
-            "nativeChat": {
-              "title": "Chat UI",
-              "description": "Open supported new agents in Chat UI.",
-              "grok": "grok",
-              "native": "native",
-              "chat": "chat",
-              "claude": "claude",
-              "codex": "codex",
-              "openclaude": "openclaude",
-              "omp": "omp",
-              "terminal": "terminal",
-              "agent": "agent",
-              "queue": "queue"
-            },
             "agentDashboard": {
               "title": "Agent Dashboard",
               "description": "Kanban board for monitoring agents across worktrees, in-window or as a pop-out.",
@@ -13492,7 +13533,8 @@
             "aiVaultSessionHistory": "Agents",
             "folderWorkspaces": "Attached worktrees",
             "parentPrChecks": "PR Checks",
-            "ledger": "Ledger"
+            "ledger": "Ledger",
+            "issues": "Issues"
           },
           "right": {
             "panel": {
@@ -14074,7 +14116,8 @@
             "loadFailed": "The plugin panel could not be loaded."
           },
           "activityBar": {
-            "error": "Error"
+            "error": "Error",
+            "badgeCount": "{{count}} to triage"
           },
           "AiVaultSessionLimitMenu": {
             "historyDepth": "History depth: {{value0}}",
@@ -14706,7 +14749,8 @@
             "82da3701e7": "Could not build launch command for {{value0}}.",
             "109870e023": "Maximize",
             "b5686fee1e": "Restore",
-            "1e502f1284": "Open"
+            "1e502f1284": "Open",
+            "openChat": "Open Chat in floating workspace"
           }
         }
       },
@@ -18448,7 +18492,15 @@
         "confirmation": "Discard this message and everything after it? The message returns to the composer so you can edit and resend it. File changes on disk are kept.",
         "confirm": "Rewind",
         "cancel": "Cancel",
-        "action": "Rewind to here"
+        "action": "Rewind to here",
+        "laterTurnOne": "The {{count}} turn after it is removed from the chat.",
+        "laterTurnsMany": "The {{count}} turns after it are removed from the chat.",
+        "returnsToAgent": "The chat goes back to {{agent}} at this point.",
+        "discardsFromHere": "Discard this message and everything after it?",
+        "messageReturns": "The message returns to the composer so you can edit and resend it. File changes on disk are kept.",
+        "startsFresh": "For pi or omp turns, or when the old session is gone, the engine starts fresh with the transcript up to this turn.",
+        "titleAgentTurn": "Rewind to this {{agent}} turn?",
+        "confirmAgent": "Rewind to {{agent}}"
       },
       "drop": {
         "messageTitle": "Drop to attach to this message",
@@ -18599,8 +18651,8 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
-          "switchToTerminalView": "Continue with Terminal Agent",
-          "switchToChatView": "Continue in Chat UI",
+          "switchToTerminalView": "Continue in {{engine}} terminal",
+          "switchToChatView": "Continue in Chat",
           "closeTabsToLeft": "Close All Tabs To The Left"
         },
         "BrowserTab": {
@@ -19188,7 +19240,40 @@
         "attachFilesOrImages": "Attach files or images",
         "stop": "Stop",
         "stopEsc": "Stop (Esc)",
-        "send": "Send"
+        "send": "Send",
+        "commandBrainstorm": "Start a brainstorm in this chat",
+        "commandBrainstormHint": "<idea>",
+        "engine": "Engine",
+        "engineNone": "No engine",
+        "engineFixed": "The engine is set for this chat.",
+        "noEngine": "No chat engine is installed here. Install Claude Code or Codex, or turn one on in Settings > Chat engines.",
+        "harnessModelsLoading": "Loading models…",
+        "harnessLastUsedHere": "last used in this chat",
+        "harnessModels": "{{agent}} models",
+        "suggestionsSwitch": "Switch engine",
+        "commandSwitch": "Switch engine",
+        "harnessCurrent": "current",
+        "harnessSignedOut": "signed out, sign in in Accounts",
+        "harnessNotOnHost": "not available on {{host}}",
+        "harnessCheckFailed": "couldn't check on {{host}}",
+        "harnessNotInstalled": "not installed on {{host}}",
+        "switchStays": "The chat stays on {{from}}.",
+        "switchUnconfirmed": "Couldn't confirm the switch. Check the chat's engine.",
+        "switchCouldNotStart": "Couldn't start {{to}}: {{why}}.",
+        "switchNotSignedIn": "not signed in on this host",
+        "switchNotInstalled": "not installed on this host",
+        "switchUnavailable": "not available on this host",
+        "switchSameAgent": "The chat is already on {{to}}.",
+        "switchNoSession": "the chat is not open on the host",
+        "switchUnsupported": "this host can't switch engine",
+        "switchRewinding": "a rewind is still running",
+        "switchStartFailed": "it did not start",
+        "harnessFooter": "Switches now; {{agent}} gets the handoff with your next message.",
+        "harnessPermissionNote": "Permission: {{from}} isn't available on {{agent}}, you'll be in {{to}}.",
+        "harnessLastUsedModel": "Last used model",
+        "harnessDefaultModel": "Default model",
+        "harnessHeading": "Engine",
+        "harnessHeadingHost": "Engine on {{host}}"
       },
       "header": {
         "forkUnsupported": "This agent can't fork a chat.",
@@ -19338,11 +19423,218 @@
         "visualDefaultTitle": "Visual",
         "visualClosed": "{{label}} (closed)",
         "openVisualInPanel": "Open {{label}} in the visual panel",
+        "switchErrorDismiss": "Dismiss",
+        "switchPickAnother": "Pick another engine",
+        "switchOpenAccounts": "Open Accounts",
+        "switchTurnOne": "{{count}} turn",
+        "switchTurnMany": "{{count}} turns",
+        "switchFreshNotResumable": "{{to}}'s earlier session can't be resumed",
+        "switchFreshAccountGone": "{{to}}'s earlier account is gone",
+        "switchFreshTooLarge": "the catch-up was too large for {{to}}",
+        "switchedHead": "Switched {{from}} → {{to}}",
+        "switchPending": "{{head}} · handoff goes with your next message",
+        "switchFresh": "{{head}} · started a fresh {{to}} session: {{reason}}",
+        "switchResumedOne": "{{head}} · resumed {{to}}'s session, handed over {{count}} {{from}} turn",
+        "switchResumedMany": "{{head}} · resumed {{to}}'s session, handed over {{count}} {{from}} turns",
+        "switchTrimmed": "{{head}} · handed over {{included}} of {{total}} turns ({{tokens}} tokens)",
+        "switchHandedOver": "{{head}} · handed over {{turns}} ({{tokens}} tokens)",
+        "switchPermissionNote": "Permission is now {{to}}: {{agent}} has no {{from}}.",
+        "switchHandoffLoading": "Loading the whole handoff…",
+        "switchHandoffCut": "Showing the start of the handoff. The whole text could not be loaded.",
+        "beforeSwitch": "before switch",
+        "actions": "Turn actions",
+        "rewindHere": "Rewind here",
+        "rewindBackTo": "back to {{agent}}",
+        "forkHere": "Fork from here",
+        "forkNewChat": "new {{agent}} chat",
+        "copyTurn": "Copy",
         "reasoning": {
           "thinking": "Thinking…",
           "thought": "Thought",
           "thoughtFor": "Thought for {{duration}}"
         }
+      },
+      "session": {
+        "switchBackgroundSubagent": "Subagent",
+        "switchBackgroundShell": "Shell",
+        "switchBackgroundTask": "Task",
+        "switchPendingTitle": "{{from}} is waiting on you",
+        "switchBackgroundTitle": "Background work will stop",
+        "switchTurnTitle": "{{from}} is still working",
+        "switchWorking": "Switching…",
+        "switchCarryOver": "Switch and carry it over",
+        "switchStop": "Stop and switch",
+        "switchTurnBody": "Stop this turn and switch to {{to}}? What {{from}} has written so far stays in the chat and goes to {{to}}.",
+        "switchBackgroundBody": "Switching to {{to}} stops what {{from}} is running:",
+        "switchRunning": "Will stop",
+        "switchBackgroundNote": "Their results so far go to {{to}}.",
+        "switchPendingBody": "Switching cancels {{from}}'s request. {{to}} gets it as an open item and asks again under its own permissions.",
+        "switchCancel": "Cancel"
+      },
+      "brainstorm": {
+        "headerTitle": "Brainstorm: {{title}}",
+        "recommended": "Recommended",
+        "consPrefix": "Con: {{text}}",
+        "pickHint": "Pick one approach to continue.",
+        "pick": "Pick",
+        "commentOptional": "Comment (optional)",
+        "skipped": "Skipped",
+        "superseded": "Replaced",
+        "collapse": "Collapse",
+        "expand": "Expand",
+        "designProgress": "Design {{index}} of {{total}}",
+        "verdictNeedsChanges": "Needs changes",
+        "verdictLooksRight": "Looks right",
+        "verdictNote": "Add a note for the agent (optional)",
+        "openWorktree": "Open the worktree",
+        "handedOffTitle": "Handed off",
+        "handedOffBody": "{{agent}} is implementing the spec in {{place}}.",
+        "handedOffHere": "this chat",
+        "handedOffNewWorktree": "the new worktree",
+        "handedOffOpen": "Open {{place}}",
+        "changeTitle": "Change \"{{decision}}\"?",
+        "changeCancel": "Cancel",
+        "changeConfirm": "Confirm change",
+        "changeRedoes": "This redoes:",
+        "changeRedoesNothing": "Nothing else is redone.",
+        "emptyTitle": "What do you want to brainstorm?",
+        "emptyBody": "Describe the idea in a sentence or two. The agent reads the project first, then asks its first questions here.",
+        "whereHere": "Continue here",
+        "whereHereDescription": "Read-only lifts and this agent starts implementing in this workspace.",
+        "whereWorktree": "New worktree",
+        "whereWorktreeDescription": "Quirky creates a worktree and starts the agent on the spec. This chat stays as the record.",
+        "processFromSpec": "Implement from the spec",
+        "processFromSpecDescription": "The agent reads the spec and builds it.",
+        "processSdd": "SDD",
+        "processSddDescription": "Subagent-driven development: one subagent per task, reviewed between tasks.",
+        "processExecutingPlans": "executing-plans",
+        "processExecutingPlansDescription": "One session works through a written plan step by step.",
+        "handOffTitle": "Where should implementation happen?",
+        "handOffStart": "Start implementation",
+        "handOffWhere": "Where",
+        "handOffProcessHeading": "How the agent works",
+        "handOffProcess": "Process",
+        "mockThumbnail": "Mock v{{version}}",
+        "mockReviewTitle": "UX review · mock v{{version}}",
+        "skipReview": "Skip review",
+        "openReview": "Open review",
+        "mockCounts": "{{screens}} screens · {{states}} states · {{pins}} pins",
+        "mockPins": "{{pins}} pins",
+        "mockGaps": "{{count}} components have no match in the app yet",
+        "researchSkipped": "Research: skipped (no web search)",
+        "researchRan": "Research ran",
+        "panelLabel": "Brainstorm",
+        "panelTitle": "Brainstorm",
+        "panelClose": "Close brainstorm panel",
+        "stageHeading": "Stage",
+        "railPaused": "paused",
+        "stageNotStarted": "Starts when you send the idea.",
+        "decisionsHeading": "Decisions",
+        "decisionAssumed": "assumed",
+        "decisionOpen": "open",
+        "decisionChanging": "changing",
+        "decisionChange": "Change",
+        "decisionsNone": "None yet.",
+        "pausedUsageLimitResets": "Paused: {{agent}} hit its usage limit (resets {{time}}).",
+        "pausedUsageLimit": "Paused: {{agent}} hit its usage limit.",
+        "pausedExited": "Paused: {{agent}} stopped.",
+        "pausedStartFailed": "Paused: {{agent}} did not start.",
+        "pausedSaved": "Your {{decisions}} decisions, {{threads}} threads and any half-written answer are saved.",
+        "resume": "Resume",
+        "resumeOther": "Resume with another agent",
+        "resumeFromStage": "Picks up from the {{stage}} step",
+        "hidePreviews": "Hide previews",
+        "showPreviews": "Show previews",
+        "previewTitle": "Preview of {{option}}",
+        "contentTitle": "Context for {{prompt}}",
+        "recommendedOption": "Recommended: {{option}}",
+        "questionCount_one": "{{count}} question",
+        "questionCount_other": "{{count}} questions",
+        "skipHint": "Skipping a question is fine; it's logged as open.",
+        "submitting": "Submitting…",
+        "submit": "Submit",
+        "readOnlyChip": "Read-only until hand-off",
+        "chip": "Brainstorm",
+        "showPanel": "Show the brainstorm panel",
+        "openSpecReview": "Open spec review",
+        "specReviewTitle": "Spec review",
+        "backToChat": "Brainstorm chat",
+        "specPathBadge": "{{path}} · local, untracked",
+        "specSignedOff": "Signed off",
+        "continueToHandOff": "Continue to hand-off",
+        "requestChanges": "Request changes",
+        "signOff": "Sign off",
+        "specSignedNote": "Signed specs stay readable; changes now go through Change in the decisions panel.",
+        "waitingForYou": "Waiting for you",
+        "continueWithoutRest": "Continue without the rest",
+        "stepFallback": "Brainstorm: {{title}}",
+        "threadAddressed": "Addressed",
+        "threadNotAddressed": "Not addressed",
+        "threadAgent": "Agent",
+        "threadYou": "You",
+        "threadWaiting": "The agent will reply here.",
+        "threadPlaceholder": "Add a comment",
+        "threadSend": "Comment",
+        "threadOpen": "Comment",
+        "threadCount_one": "{{count}} comment",
+        "threadCount_other": "{{count}} comments",
+        "stalled": "The agent didn't post a step",
+        "remindAgain": "Remind again",
+        "uxReviewTitle": "UX review",
+        "modeLabel": "Mode",
+        "modeInteract": "Interact",
+        "modeComment": "Comment",
+        "viewportLabel": "Width",
+        "viewportDesktop": "Desktop",
+        "viewportPhone": "Phone",
+        "versionLabel": "Mock version",
+        "versionLatest": "v{{version}} (latest)",
+        "versionNumber": "v{{version}}",
+        "showChanges": "Show changes",
+        "screensLabel": "Screens",
+        "skippedStates": "Skipped: {{states}}",
+        "mockLoading": "Loading the mock…",
+        "mockFailed": "This mock could not be loaded.",
+        "mockFrameTitle": "Mock under review",
+        "pinLabel": "Pin {{number}}",
+        "pinsLabel": "Pins",
+        "pinsHeading": "Pins · {{count}}",
+        "pinsEmpty": "No pins yet. Switch to Comment and click anywhere on the mock.",
+        "pinFromVersion": "from v{{version}}",
+        "newPin": "New pin at {{x}}%, {{y}}%",
+        "pinPlaceholder": "What looks off here?",
+        "pinCancel": "Cancel",
+        "pinAdd": "Add pin",
+        "reviewAnswered": "This review has been answered.",
+        "verdictSkipReview": "Skipped review",
+        "skippedCount": "{{count}} skipped",
+        "specChangesRequested": "Changes requested",
+        "editReviewed": "Change reviewed",
+        "eventStart": "Brainstorm: started",
+        "eventSubmit": "Brainstorm: answered step {{step}}",
+        "eventComment": "Brainstorm: commented",
+        "eventEditRequest": "Brainstorm: asked to change a decision",
+        "eventEditConfirmed": "Brainstorm: confirmed the change",
+        "eventEditCancelled": "Brainstorm: cancelled the change",
+        "eventContinue": "Brainstorm: continued without the rest of the research",
+        "eventReminder": "Brainstorm: reminded the agent to post a step",
+        "eventResume": "Brainstorm: resumed",
+        "eventHandOff": "Brainstorm: handed off",
+        "stageContext": "Context",
+        "stageGrayAreas": "Gray areas",
+        "stageQuestions": "Questions",
+        "stageApproaches": "Approaches",
+        "stageUxReview": "UX review",
+        "stageDesign": "Design",
+        "stageSpec": "Spec",
+        "stageHandOff": "Hand-off",
+        "newBrainstormTitle": "New brainstorm"
+      }
+    },
+    "tab-bar": {
+      "quickLaunch": {
+        "newBrainstormTitle": "Turn an idea into a signed-off spec with {{agent}}",
+        "newBrainstorm": "New brainstorm · {{agent}}"
       }
     }
   },
@@ -19461,8 +19753,8 @@
       "intro": "New chats with supported agents now open in the upgraded chat view. To move between chat and CLI, open {{panel}} in the right sidebar:",
       "resumeInNativeChat": "{{action}} opens a supported CLI conversation in native chat.",
       "resumeInCli": "{{action}} copies a Claude or Codex chat into a new CLI session. The original chat stays as it is.",
-      "settingsInstruction": "Manage Chat UI in",
-      "settingsLink": "Settings → Experimental",
+      "settingsInstruction": "Manage Chat in",
+      "settingsLink": "Settings → Chat",
       "gotIt": "Got It"
     },
     "voice": {
@@ -20506,5 +20798,285 @@
       "unavailable": "This workspace is protected or unavailable."
     },
     "rowActions": "Actions for {{name}}"
+  },
+  "chatProvider": {
+    "tabTitle": "Chat"
+  },
+  "issues": {
+    "activity": {
+      "created": "{{who}} filed this · {{age}}",
+      "converted": "Converted from the old ledger · {{age}}",
+      "status": "Moved to {{status}} by {{who}}{{reason}} · {{age}}",
+      "edit": "{{who}} edited {{fields}} · {{age}}",
+      "relation": "{{who}} changed relations · {{age}}",
+      "link": "{{who}} changed linked work · {{age}}",
+      "claim": "{{who}} started work · {{age}}",
+      "undo": "Restored by {{who}} · {{age}}",
+      "title": "Activity",
+      "commentPlaceholder": "Leave a comment…",
+      "commentLabel": "Comment",
+      "comment": "Comment"
+    },
+    "board": {
+      "triageWaiting": "{{count}} waiting",
+      "openInbox": "Open the inbox",
+      "moreClosed": "+{{count}} more",
+      "cancelReason": "Why cancel this issue?"
+    },
+    "conflict": {
+      "fieldTitle": "title",
+      "fieldDescription": "description",
+      "heading": "{{who}} changed the {{field}} while you were editing.",
+      "yours": "Yours",
+      "keepYours": "Keep yours",
+      "takeTheirs": "Take theirs",
+      "someone": "Someone"
+    },
+    "rail": {
+      "editLabels": "Edit labels",
+      "labelSearch": "Find or create a label",
+      "noLabels": "No labels yet",
+      "createLabel": "Create",
+      "duplicateOf": "Duplicate of",
+      "duplicatedBy": "Duplicated by",
+      "blocks": "Blocks",
+      "blockedBy": "Blocked by",
+      "related": "Related",
+      "status": "Status",
+      "priority": "Priority",
+      "kind": "Kind",
+      "labels": "Labels",
+      "location": "Location",
+      "relations": "Relations",
+      "work": "Work",
+      "pullRequest": "PR #{{number}}",
+      "filedBy": "Filed by",
+      "inWorktree": "in {{name}}",
+      "sessionEnded": "Session ended",
+      "openSession": "Open session",
+      "startWork": "Start work…",
+      "cancelWithReason": "Canceled…",
+      "noWorkspace": "No workspace of this project is open here"
+    },
+    "marker": {
+      "checksPassing": "checks passing",
+      "checksFailing": "checks failing",
+      "checksRunning": "checks running",
+      "pullRequestChecks": "PR #{{number}} · {{checks}}",
+      "pullRequest": "PR #{{number}}",
+      "working": "{{agent}} working"
+    },
+    "pane": {
+      "label": "Issue details",
+      "collapse": "Back to side pane",
+      "expand": "Expand to full page",
+      "close": "Close",
+      "title": "Title",
+      "description": "Description",
+      "descriptionPlaceholder": "Add a description…",
+      "resize": "Resize issue pane",
+      "dragToResize": "Drag to resize",
+      "retrySave": "Retry"
+    },
+    "chooser": {
+      "title": "Pick a project",
+      "body": "Open a workspace, or choose a project to see its issues."
+    },
+    "page": {
+      "title": "Issues"
+    },
+    "state": {
+      "loading": "Loading issues"
+    },
+    "empty": {
+      "title": "No issues yet",
+      "body": "Agents file what they notice but don't fix, and it lands in Triage. You can file one yourself too."
+    },
+    "toolbar": {
+      "newIssue": "New issue",
+      "viewMode": "Layout",
+      "list": "List",
+      "board": "Board"
+    },
+    "error": {
+      "remoteTitle": "Can't reach this host",
+      "localTitle": "Can't load issues",
+      "remoteBody": "Issues for this project live on the remote host, which isn't responding. Nothing you saw is lost.",
+      "localBody": "Issues could not be read. Nothing you saw is lost.",
+      "retry": "Retry"
+    },
+    "banner": {
+      "readOnly": "This host needs an update to edit issues"
+    },
+    "views": {
+      "saveCurrent": "Save current view",
+      "namePlaceholder": "View name",
+      "nameLabel": "View name",
+      "save": "Save view",
+      "delete": "Delete view",
+      "active": "Active",
+      "backlog": "Backlog",
+      "agents": "Agents working",
+      "all": "All issues",
+      "triage": "Triage",
+      "decisions": "Decisions",
+      "saved": "Saved views"
+    },
+    "filters": {
+      "kind": "Kind",
+      "priority": "Priority",
+      "label": "Label",
+      "filedBy": "Filed by",
+      "filedByYou": "You",
+      "filedByAgents": "Agents",
+      "worktree": "Worktree"
+    },
+    "list": {
+      "nothingHere": "No issues in this view."
+    },
+    "status": {
+      "triage": "Triage",
+      "backlog": "Backlog",
+      "todo": "Todo",
+      "inProgress": "In Progress",
+      "done": "Done",
+      "canceled": "Canceled"
+    },
+    "kind": {
+      "bug": "Bug",
+      "task": "Task",
+      "testGap": "Test gap",
+      "idea": "Idea"
+    },
+    "priority": {
+      "urgent": "Urgent",
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low",
+      "none": "No priority"
+    },
+    "cancelReason": {
+      "wontDo": "Won't do",
+      "duplicate": "Duplicate",
+      "alreadyFixed": "Already fixed",
+      "cannotReproduce": "Cannot reproduce"
+    },
+    "actor": {
+      "you": "you",
+      "agent": "Agent"
+    },
+    "panel": {
+      "scope": "Issue scope",
+      "thisWorktree": "This worktree",
+      "project": "Project",
+      "newIssue": "New issue",
+      "openPage": "Open in the Issues page",
+      "noWorkspace": "Open a workspace to see its issues.",
+      "emptyWorktree": "Nothing filed or worked on in this worktree.",
+      "emptyProject": "No open issues in this project.",
+      "showProject": "Show the whole project",
+      "triage": "Triage · {{count}}",
+      "hereCount": "Filed or worked here · {{count}}",
+      "openCount": "Open · {{count}}"
+    },
+    "errors": {
+      "unavailable": "Issues unavailable",
+      "viewClosed": "Issues view closed",
+      "nothingToResolve": "Nothing to resolve"
+    },
+    "decisions": {
+      "detail": "Decision details",
+      "supersededBy": "Superseded by…",
+      "title": "Decision title",
+      "context": "Context",
+      "contextPlaceholder": "What led to this decision?",
+      "decision": "Decision",
+      "decisionPlaceholder": "What was decided?",
+      "consequences": "Consequences",
+      "consequencesPlaceholder": "What follows from it?",
+      "supersededByLabel": "Superseded by",
+      "supersedes": "Supersedes",
+      "relatedIssues": "From",
+      "new": "New decision",
+      "newTitlePlaceholder": "Decision title",
+      "create": "Create",
+      "noneSelected": "No decision selected",
+      "conflict": "This decision changed elsewhere, so your edit was not saved. Showing the latest version.",
+      "loading": "Loading decisions…",
+      "heading": "Decisions",
+      "emptyTitle": "No decisions recorded",
+      "emptyBody": "Agents and you can record a decision with its context and consequences. They stay out of issue lists and triage.",
+      "list": "Decisions",
+      "status": {
+        "proposed": "Proposed",
+        "accepted": "Accepted",
+        "rejected": "Rejected",
+        "superseded": "Superseded"
+      }
+    },
+    "triage": {
+      "changeCanceled": "{{id}} canceled, {{reason}}, by {{who}}",
+      "changeDone": "{{id}} closed as Done by {{who}}",
+      "changeAccepted": "{{id}} accepted to {{status}} by {{who}}",
+      "changedByAgents": "Changed by agents",
+      "changedByAgentsCount": "Changed by agents since you looked · {{count}}",
+      "undo": "Undo",
+      "duplicateIdPlaceholder": "Issue ID, e.g. QRK-7",
+      "duplicateIdLabel": "Duplicate of issue ID",
+      "markDuplicate": "Mark duplicate",
+      "staleTag": "Stale · untouched {{count}} days in Backlog",
+      "filedByIn": "Filed by {{who}} in {{name}} · {{age}}",
+      "filedBy": "Filed by {{who}} · {{age}}",
+      "looksLike": "Looks like {{id}} “{{title}}” ({{status}}).",
+      "possibleRegression": "Possible regression.",
+      "keep": "Keep",
+      "accept": "Accept",
+      "priority": "Priority",
+      "duplicate": "Duplicate",
+      "cancel": "Cancel…",
+      "loading": "Loading triage…",
+      "clearTitle": "Triage is clear",
+      "clearBodyChanges": "Nothing waiting. Agents changed {{count}} issues since you last looked.",
+      "clearBody": "Nothing waiting.",
+      "reviewChanges": "Review agent changes",
+      "queueHeading": "Needs a call · {{count}}",
+      "staleBadge": "stale"
+    },
+    "quickCreate": {
+      "duplicates": "This looks like an existing issue; open it instead.",
+      "title": "New issue",
+      "description": "File an issue in one line. It starts in Backlog.",
+      "titlePlaceholder": "Issue title",
+      "titleLabel": "Issue title",
+      "removeLocation": "Remove location",
+      "descriptionPlaceholder": "Description (optional)",
+      "descriptionLabel": "Description",
+      "similar": "Similar: {{id}} “{{title}}” ({{status}}).",
+      "openSimilar": "Open it",
+      "startsInBacklog": "Starts in Backlog",
+      "cancel": "Cancel",
+      "create": "Create",
+      "noTarget": "Open a workspace, or a project in Issues, to file an issue."
+    },
+    "startWork": {
+      "agent": "Agent",
+      "noAgent": "No agent detected",
+      "prompt": "Prompt",
+      "title": "Start work on {{id}}",
+      "description": "Start an agent on this issue in a new worktree, or send it to a session that is already open.",
+      "newWorktree": "New worktree",
+      "existingSession": "Send to open session",
+      "worktree": "Worktree",
+      "sessions": "Open sessions",
+      "noSessions": "No agent is open in this project.",
+      "folderAgent": "Start an agent in this folder",
+      "movesToInProgress": "Moves {{id}} to In Progress",
+      "cancel": "Cancel",
+      "start": "Start",
+      "startInFolder": "Start agent",
+      "send": "Send",
+      "loading": "Start work",
+      "loadingBody": "Loading the issue…"
+    }
   }
 }

@@ -4,6 +4,7 @@ import type { AgentMainAgentStatus } from './main-agent-status'
 import type { ProgramStatusFacet } from './program-status/facet'
 import type { CheckStatus } from './github/pull-request-types'
 import type { AgentChildWorkView } from './agent-status-child-work-view'
+import type { StructuredAgentId } from './agent-session-provider-handle'
 import type { AgentSubagentSnapshot } from './agent-status-subagent-snapshot'
 import type { BaseRefSearchResult, Repo } from './repo-types'
 import type { CreateWorktreeResult, RemoveWorktreeResult } from './worktree/create-types'
@@ -35,6 +36,12 @@ export type RuntimeWorktreeAgentRow = {
   state: AgentStatusState
   workingMode?: AgentWorkingMode
   agentType: AgentType | null
+  /** A structured chat row. Optional on the wire: only readers that opted in get it. */
+  chatProvider?: true
+  /** The agent running a chat row. Sent with `chatProvider`, and the only name for the engine
+   *  once `agentType` is rewritten to `'chat'`. */
+  engine?: StructuredAgentId
+  model?: string
   prompt: string
   taskTitle: string | null
   displayName: string | null

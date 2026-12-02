@@ -30,6 +30,15 @@ import {
 } from './agent-session-provider-context'
 import { isStructuredAgentId } from './agent-session-provider-handle-encoding'
 import {
+  isAgentSessionPendingHandoff,
+  isAgentSessionSegmentId,
+  isPersistedAgentSessionDormantSegment,
+  MAX_AGENT_SESSION_DORMANT_SEGMENTS,
+  type AgentSessionDormantSegment,
+  type AgentSessionPendingHandoff,
+  type AgentSessionSegmentId
+} from './agent-session-segment'
+import {
   isAgentSessionAccountHome,
   MAX_PATH_LENGTH,
   type AgentSessionAccountHome
@@ -163,6 +172,12 @@ export type AgentSessionRecord = {
   /** When the user's Sleep stopped this chat; the next admitted send clears it. */
   sleptAt?: number
   launchArgs?: AgentSessionLaunchArgs
+  /** The segment the top-level fields describe; absent on a chat that never switched harness. */
+  liveSegmentId?: AgentSessionSegmentId
+  /** Earlier segments, oldest first. Never holds the live segment, so a build that predates
+   *  switching and rewrites only the top-level fields cannot desync it. */
+  dormantSegments?: AgentSessionDormantSegment[]
+  pendingHandoff?: AgentSessionPendingHandoff
   lease: AgentSessionLease
   createdAt: number
   updatedAt: number
@@ -330,6 +345,23 @@ function isPersistedAgentSessionLease(value: unknown): value is PersistedAgentSe
   )
 }
 
+function areSegmentFieldsValid(record: Partial<AgentSessionRecord>): boolean {
+  const { liveSegmentId, dormantSegments, pendingHandoff } = record
+  return (
+    (liveSegmentId === undefined || isAgentSessionSegmentId(liveSegmentId)) &&
+    (dormantSegments === undefined ||
+      (Array.isArray(dormantSegments) &&
+        dormantSegments.length <= MAX_AGENT_SESSION_DORMANT_SEGMENTS &&
+        // Stored segments carry stored handles, so each is validated through its decode.
+        dormantSegments.every(
+          (segment) =>
+            isPersistedAgentSessionDormantSegment(segment) &&
+            (liveSegmentId === undefined || segment.segmentId !== liveSegmentId)
+        ))) &&
+    (pendingHandoff === undefined || isAgentSessionPendingHandoff(pendingHandoff))
+  )
+}
+
 /** Stored identity is independent of registrations; availability is checked only at start. */
 export function isPersistedAgentSessionRecord(
   value: unknown
@@ -357,6 +389,7 @@ export function isPersistedAgentSessionRecord(
     (record.conversationName === undefined ||
       isAgentSessionConversationName(record.conversationName)) &&
     (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
+    areSegmentFieldsValid(record) &&
     !Object.hasOwn(record, 'launchEnv') &&
     isPersistedAgentSessionLease(record.lease) &&
     record.lease.sessionId === record.sessionId &&

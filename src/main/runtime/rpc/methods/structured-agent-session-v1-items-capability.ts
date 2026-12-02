@@ -13,6 +13,11 @@ import type {
 } from '../../../../shared/agent-session-wire'
 import { AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY } from '../../../../shared/protocol-version'
 import type { RpcContext } from '../core'
+import {
+  projectBrainstormItem,
+  projectBrainstormItemEvent,
+  projectBrainstormItemHistory
+} from './structured-agent-session-brainstorm-capability'
 
 type V1ItemReader = Pick<RpcContext, 'clientKind' | 'clientCapabilities'>
 
@@ -43,7 +48,7 @@ function projectPage(page: AgentSessionHistoryPage): AgentSessionHistoryPage {
   return items === page.items ? page : { ...page, items }
 }
 
-export function projectV1ItemHistory(
+function v1History(
   ctx: V1ItemReader,
   result: AgentSessionHistoryResult
 ): AgentSessionHistoryResult {
@@ -54,10 +59,7 @@ export function projectV1ItemHistory(
   return page === result.page ? result : { ...result, page }
 }
 
-export function projectV1ItemEvent(
-  ctx: V1ItemReader,
-  event: AgentSessionSubscribeEvent
-): AgentSessionSubscribeEvent {
+function v1Event(ctx: V1ItemReader, event: AgentSessionSubscribeEvent): AgentSessionSubscribeEvent {
   if (readsV1Items(ctx)) {
     return event
   }
@@ -72,13 +74,29 @@ export function projectV1ItemEvent(
   return event
 }
 
+/** Each downgrade answers for its own kinds, so the brainstorm one is chained here, where the
+ *  three boundaries already apply this one. */
+export function projectV1ItemHistory(
+  ctx: V1ItemReader,
+  result: AgentSessionHistoryResult
+): AgentSessionHistoryResult {
+  return projectBrainstormItemHistory(ctx, v1History(ctx, result))
+}
+
+export function projectV1ItemEvent(
+  ctx: V1ItemReader,
+  event: AgentSessionSubscribeEvent
+): AgentSessionSubscribeEvent {
+  return projectBrainstormItemEvent(ctx, v1Event(ctx, event))
+}
+
 /** `agentSession.item`'s reply; null (no such item) passes through. */
 export function projectV1Item(
   ctx: V1ItemReader,
   item: AgentJournalRenderItem | null
 ): AgentJournalRenderItem | null {
   if (item === null || readsV1Items(ctx) || !isV1ChatItemKind(item.body.kind)) {
-    return item
+    return projectBrainstormItem(ctx, item)
   }
   return placeholder(item)
 }

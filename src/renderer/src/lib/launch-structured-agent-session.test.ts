@@ -4,6 +4,7 @@ import { callStructuredAgentSession } from '@/runtime/structured-agent-session-c
 import { useAppStore } from '@/store'
 import {
   createStructuredAgentSessionLaunchIntent,
+  createStructuredLaunchCreateGate,
   launchStructuredAgentSession,
   restoreStructuredAgentSessionLaunchIntent,
   retryStructuredAgentSessionLaunchIntent,
@@ -79,6 +80,112 @@ describe('structured agent session launch', () => {
         .mocked(callStructuredAgentSession)
         .mock.calls.some(([, method]) => method === 'agentSession.create')
     ).toBe(false)
+  })
+
+  describe('a draft chat held by its create gate', () => {
+    function answerCreate(sessionId: string): void {
+      vi.mocked(callStructuredAgentSession).mockImplementation(async (_target, method) =>
+        method === 'agentSession.createSupport'
+          ? { supported: true }
+          : {
+              ok: true,
+              replayed: false,
+              fence: 1,
+              cursor: { epoch: 'epoch-1', sequence: 0 },
+              value: {
+                sessionId,
+                fence: 1,
+                page: {
+                  sessionId: 'session-1',
+                  epoch: 'epoch-1',
+                  direction: 'tail',
+                  items: [],
+                  removedItemIds: [],
+                  submissions: [],
+                  window: {
+                    oldest: null,
+                    newest: null,
+                    nextCursor: { epoch: 'epoch-1', sequence: 0 }
+                  },
+                  liveCursor: { epoch: 'epoch-1', sequence: 0 },
+                  hasOlder: false,
+                  hasNewer: false
+                },
+                unconfirmedClientMessageIds: []
+              }
+            }
+      )
+    }
+    const createCalls = () =>
+      vi
+        .mocked(callStructuredAgentSession)
+        .mock.calls.filter(([, method]) => method === 'agentSession.create')
+
+    it('asks the host about support at once but creates nothing until released', async () => {
+      const intent = createStructuredAgentSessionLaunchIntent('workspace-1', 'codex')
+      answerCreate(intent.sessionId)
+      const gate = createStructuredLaunchCreateGate()
+      intent.createGate = gate
+
+      const launched = launchStructuredAgentSession(intent)
+      await vi.waitFor(() =>
+        expect(
+          vi
+            .mocked(callStructuredAgentSession)
+            .mock.calls.some(([, method]) => method === 'agentSession.createSupport')
+        ).toBe(true)
+      )
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(createCalls()).toHaveLength(0)
+
+      gate.release()
+      await expect(launched).resolves.toMatchObject({ fence: 1 })
+      expect(createCalls()).toHaveLength(1)
+      expect(intent.createGate).toBeUndefined()
+    })
+
+    it('abandons the launch with no create when the gate is cancelled', async () => {
+      const intent = createStructuredAgentSessionLaunchIntent('workspace-1', 'codex')
+      answerCreate(intent.sessionId)
+      const gate = createStructuredLaunchCreateGate()
+      intent.createGate = gate
+
+      const launched = launchStructuredAgentSession(intent)
+      gate.cancel()
+
+      await expect(launched).rejects.toBeInstanceOf(StructuredAgentSessionCreateRefusalError)
+      expect(createCalls()).toHaveLength(0)
+    })
+
+    it('creates at once for a launch with no gate', async () => {
+      const intent = createStructuredAgentSessionLaunchIntent('workspace-1', 'codex')
+      answerCreate(intent.sessionId)
+
+      await launchStructuredAgentSession(intent)
+
+      expect(createCalls()).toHaveLength(1)
+    })
+
+    it('reopens a draft as a draft, holding its create again', () => {
+      const intent = createStructuredAgentSessionLaunchIntent('workspace-1', 'codex')
+      const restored = restoreStructuredAgentSessionLaunchIntent({
+        worktreeId: 'workspace-1',
+        executionHostId: intent.executionHostId,
+        agent: intent.agent,
+        draft: true,
+        ...intent.params.envelope
+      })
+
+      expect(restored.createGate).toBeDefined()
+      expect(
+        restoreStructuredAgentSessionLaunchIntent({
+          worktreeId: 'workspace-1',
+          executionHostId: intent.executionHostId,
+          agent: intent.agent,
+          ...intent.params.envelope
+        }).createGate
+      ).toBeUndefined()
+    })
   })
 
   it('creates a native session with a host-verifiable launch intent', async () => {

@@ -43,6 +43,20 @@ function estimate(usedTokens: number): AgentSessionContextUsage['used'] {
   }
 }
 
+function switchRow(sequence: number, resumed = false): AgentJournalRenderItem {
+  return item(`switch-${sequence}`, sequence, {
+    kind: 'switch',
+    fromAgent: 'claude',
+    toAgent: 'codex',
+    fromSegmentId: 'seg-1',
+    toSegmentId: 'seg-2',
+    resumed,
+    permission: null,
+    handoff: { state: 'pending' },
+    origin: 'switch'
+  })
+}
+
 function turn(sequence: number, contextUsage: AgentSessionContextUsage): AgentJournalRenderItem {
   return item(`turn-${sequence}`, sequence, {
     kind: 'turn',
@@ -173,6 +187,42 @@ describe('selectStructuredAgentContextUsage', () => {
         wholeJournal
       )
     ).toBeNull()
+  })
+})
+
+describe('usage across a harness switch', () => {
+  const before = turn(1, { used: { kind: 'report', ...REPORT }, window: WINDOW })
+
+  it('restarts at a fresh switch, ignoring usage journaled before it', () => {
+    expect(selectStructuredAgentContextUsage([before, switchRow(2)])).toBeNull()
+    expect(latestStructuredAgentContextFacts([before, switchRow(2)])).toEqual({})
+  })
+
+  it('restarts at a resumed switch-back too', () => {
+    expect(selectStructuredAgentContextUsage([before, switchRow(2, true)])).toBeNull()
+  })
+
+  it('fills again from the next usage after the switch, and only that', () => {
+    const after = turn(3, { used: estimate(8_000), window: { tokens: 400_000, capturedAt: 9 } })
+    expect(
+      selectStructuredAgentContextUsage([before, switchRow(2), after, turn(4, {})])
+    ).toMatchObject({ usedTokens: 8_000, windowTokens: 400_000, estimated: true })
+  })
+
+  it('starts from the latest switch when there are several, in any row order', () => {
+    const rows = [
+      before,
+      switchRow(2),
+      turn(3, { used: estimate(8_000), window: WINDOW }),
+      switchRow(4)
+    ]
+    expect(selectStructuredAgentContextUsage(rows)).toBeNull()
+    expect(latestStructuredAgentContextFacts(rows.toReversed())).toEqual({})
+  })
+
+  it('does not let the host whole-journal answer revive the outgoing harness usage', () => {
+    const wholeJournal = { used: estimate(90_000), window: WINDOW }
+    expect(selectStructuredAgentContextUsage([before, switchRow(2)], wholeJournal)).toBeNull()
   })
 })
 

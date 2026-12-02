@@ -30,7 +30,15 @@ import { AcpStructuredPrompts } from './acp-structured-prompts'
 import { asReattachHistory, routeAcpSessionEvent } from './acp-structured-session'
 import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-adapter-deps'
 import type { AcpStructuredTurnsDeps } from './acp-structured-turns'
-import { RequestPermissionResponseSchema } from './generated/acp-protocol.generated'
+import {
+  RequestPermissionResponseSchema,
+  type RequestPermissionResponse
+} from './generated/acp-protocol.generated'
+import {
+  brainstormReadOnlyGate,
+  brainstormReadOnlyGateInstalled
+} from '../native-chat/brainstorm/brainstorm-read-only-gate'
+import { brainstormAcpResponse } from '../native-chat/brainstorm/brainstorm-tool-mapping'
 import { createStructuredAgentSessionLogger } from '../native-chat/agent-session-wire/structured-agent-session-logger'
 
 /** Frames an agent may send before its session exists; past this they are dropped. */
@@ -118,18 +126,38 @@ export async function acquireAcpStructuredSession(input: {
           // is cutting it short: nobody is there to ask.
           return { outcome: { outcome: 'cancelled' } }
         }
-        // Full access never answers a dialect's question, nor an agent that enforces the mode itself.
-        const claimed = spec.dialect.request?.('session/request_permission', request)
-        if (launch.fullAccess && !spec.permissionModeConfig && !claimed) {
-          // Full access: Quirky answers yes for the person, as the agent's own bypass flag would.
-          const allow = request.options.find((option) => option.kind === 'allow_once')
-          if (allow) {
-            return { outcome: { outcome: 'selected', optionId: allow.optionId } }
+        // A read-only brainstorm answers before full access can, which would allow every edit.
+        const gate = brainstormReadOnlyGateInstalled() ? brainstormReadOnlyGate(sessionId) : null
+        const ask = (
+          readOnly: boolean
+        ): RequestPermissionResponse | Promise<RequestPermissionResponse> => {
+          // Full access never answers a dialect's question, nor an agent that enforces the mode itself.
+          const claimed = spec.dialect.request?.('session/request_permission', request)
+          // A read-only brainstorm leaves what its gate cannot prove harmless to the owner.
+          if (launch.fullAccess && !spec.permissionModeConfig && !claimed && !readOnly) {
+            // Full access: Quirky answers yes for the person, as the agent's own bypass flag would.
+            const allow = request.options.find((option) => option.kind === 'allow_once')
+            if (allow) {
+              return { outcome: { outcome: 'selected', optionId: allow.optionId } }
+            }
           }
+          return prompts
+            .handle('session/request_permission', request, context)
+            .then((reply) => RequestPermissionResponseSchema.parse(reply))
         }
-        return prompts
-          .handle('session/request_permission', request, context)
-          .then((reply) => RequestPermissionResponseSchema.parse(reply))
+        return gate
+          ? gate.then((readOnly) => {
+              const answered = readOnly ? brainstormAcpResponse(readOnly, request) : null
+              if (answered?.verdict === 'deny') {
+                deps.logger?.warn('a read-only brainstorm refused a tool call', {
+                  scope: 'brainstorm-gate',
+                  sessionId,
+                  tool: request.toolCall.kind ?? 'unknown'
+                })
+              }
+              return answered?.response ?? ask(readOnly !== null)
+            })
+          : ask(false)
       },
       onRequest: (method, params, context) => prompts.handle(method, params, context),
       onExtensionNotification: (method, params) =>

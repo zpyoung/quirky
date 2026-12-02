@@ -27,7 +27,17 @@ import {
   retireAgentSessionClaimKey
 } from './agent-session-claim-key-retention'
 import type { AgentSessionOwnerProbe } from '../../shared/agent-session-lease-adjudication'
-import type { AgentSessionProviderHandleLink } from '../../shared/agent-session-provider-handle'
+import type {
+  AgentSessionProviderHandleLink,
+  StructuredAgentId
+} from '../../shared/agent-session-provider-handle'
+import type { AgentSessionAccountHome } from '../../shared/agent-session-account-home'
+import {
+  MAX_AGENT_SESSION_DORMANT_SEGMENTS,
+  type AgentSessionDormantSegment,
+  type AgentSessionPendingHandoff
+} from '../../shared/agent-session-segment'
+import { agentSessionLeaseIsReleased } from '../../shared/agent-session-lease-adjudication'
 import {
   agentSessionScopeKey,
   type AgentSessionExecutionLocation,
@@ -223,6 +233,23 @@ export class AgentSessionRecordStore {
     args: AgentSessionFailedPostAcquisitionAttachmentSettlement
   ) => this.transact((draft) => settleFailedAgentSessionPostAcquisitionAttachment(draft, args))
 
+  /**
+   * Makes another agent's segment the chat's live one, in one transaction: the live fields move
+   * into `dormantSegments` and the target's become the record's top-level fields. Refused unless
+   * the lease is released, so the caller has proven the outgoing agent's exit.
+   */
+  switchLiveSegment = (
+    sessionId: string,
+    plan: AgentSessionSegmentSwitchPlan
+  ): Promise<AgentSessionRecord> =>
+    this.mutate(sessionId, (record) => switchAgentSessionLiveSegment(record, plan))
+
+  /** Clears the handoff a send delivered, in the transaction of the journal row that says so. */
+  handoffSentReceipt = (sessionId: string, switchItemId: string): JournalOperationReceipt =>
+    this.transactions.receipt((draft) =>
+      clearAgentSessionPendingHandoff(draft, sessionId, switchItemId)
+    )
+
   renewLease = (args: AgentSessionLeaseRenewal): Promise<AgentSessionRecord> =>
     this.renewLeases([args]).then(([renewed]) => renewed)
 
@@ -383,4 +410,168 @@ export class AgentSessionRecordStore {
     }
     return result
   }
+}
+
+/** What a switch changes on the record; the target is a dormant segment to resume or a new one. */
+export type AgentSessionSegmentSwitchPlan = {
+  /** Names the outgoing segment when the chat has never switched before. */
+  outgoingSegmentId: string
+  /** The last journal item the outgoing segment made. */
+  endedAfterItemId: string | null
+  /** Drops the outgoing segment instead of keeping it, to undo a switch whose target never ran. */
+  discardOutgoing?: true
+  target:
+    | {
+        kind: 'resume'
+        segmentId: string
+        /** Replaces the segment's own when set. */
+        options?: Record<string, string>
+        permissionMode?: string
+      }
+    | {
+        kind: 'fresh'
+        segmentId: string
+        provider: StructuredAgentId
+        accountHome: AgentSessionAccountHome
+        options?: Record<string, string>
+        permissionMode?: string
+        /** Names the provider context boundary, so a Claude session id is derived anew. */
+        contextOperationId: string
+      }
+  pendingHandoff: AgentSessionPendingHandoff | null
+  now: number
+}
+
+export class AgentSessionSegmentSwitchError extends Error {
+  constructor(readonly reason: 'rewind-in-progress' | 'segment-missing') {
+    super(`agent_session_segment_switch_${reason}`)
+    this.name = 'AgentSessionSegmentSwitchError'
+  }
+}
+
+function outgoingSegment(
+  record: AgentSessionRecord,
+  plan: AgentSessionSegmentSwitchPlan
+): AgentSessionDormantSegment {
+  return {
+    segmentId: record.liveSegmentId ?? plan.outgoingSegmentId,
+    provider: record.provider,
+    providerHandleChain: record.providerHandleChain,
+    ...(record.providerContextBoundary
+      ? { providerContextBoundary: record.providerContextBoundary }
+      : {}),
+    accountHome: record.accountHome,
+    ...(record.options ? { options: record.options } : {}),
+    ...(record.permissionMode === undefined ? {} : { permissionMode: record.permissionMode }),
+    ...(record.launchArgs ? { launchArgs: [...record.launchArgs] } : {}),
+    endedAtFence: record.lease.runtimeFence,
+    endedAfterItemId: plan.endedAfterItemId
+  }
+}
+
+/** The record with its live segment moved aside and the plan's target live. The fence is left
+ *  where it is, so it never decreases; the proven link belonged to the outgoing chain. */
+export function switchAgentSessionLiveSegment(
+  record: AgentSessionRecord,
+  plan: AgentSessionSegmentSwitchPlan
+): AgentSessionRecord {
+  const { lease } = record
+  if (!agentSessionLeaseIsReleased(lease) || lease.ownerProcess !== null) {
+    throw agentSessionRefusalError('agent_session_ownership_unknown', { reason: 'leaseMoved' })
+  }
+  if (record.rewind?.phase === 'prepared' || record.rewind?.phase === 'provider-succeeded') {
+    throw new AgentSessionSegmentSwitchError('rewind-in-progress')
+  }
+  const dormant = record.dormantSegments ?? []
+  const { target } = plan
+  const resumed =
+    target.kind === 'resume' ? dormant.find((s) => s.segmentId === target.segmentId) : undefined
+  if (target.kind === 'resume' && !resumed) {
+    throw new AgentSessionSegmentSwitchError('segment-missing')
+  }
+  const kept = dormant.filter((segment) => segment.segmentId !== resumed?.segmentId)
+  const dormantSegments = (
+    plan.discardOutgoing ? kept : [...kept, outgoingSegment(record, plan)]
+  ).slice(-MAX_AGENT_SESSION_DORMANT_SEGMENTS)
+  const {
+    providerContextBoundary: _boundary,
+    options: _options,
+    permissionMode: _permissionMode,
+    launchArgs: _launchArgs,
+    pendingHandoff: _pendingHandoff,
+    ...rest
+  } = record
+  return {
+    ...rest,
+    ...liveSegmentFields(target, resumed, record, plan.now),
+    liveSegmentId: target.segmentId,
+    dormantSegments,
+    ...(plan.pendingHandoff ? { pendingHandoff: plan.pendingHandoff } : {}),
+    lease: { ...lease, provenHandleLinkId: null },
+    updatedAt: plan.now
+  }
+}
+
+type LiveSegmentFields = Pick<
+  AgentSessionRecord,
+  'provider' | 'providerHandleChain' | 'accountHome'
+> &
+  Partial<
+    Pick<
+      AgentSessionRecord,
+      'providerContextBoundary' | 'options' | 'permissionMode' | 'launchArgs'
+    >
+  >
+
+/** The top-level fields of the segment going live: a resumed one keeps its own, a new one starts
+ *  with an empty chain and a boundary of its own. */
+function liveSegmentFields(
+  target: AgentSessionSegmentSwitchPlan['target'],
+  resumed: AgentSessionDormantSegment | undefined,
+  record: AgentSessionRecord,
+  now: number
+): LiveSegmentFields {
+  if (resumed && target.kind === 'resume') {
+    const options = target.options ?? resumed.options
+    const permissionMode = target.permissionMode ?? resumed.permissionMode
+    return {
+      provider: resumed.provider,
+      providerHandleChain: resumed.providerHandleChain,
+      accountHome: resumed.accountHome,
+      ...(resumed.providerContextBoundary
+        ? { providerContextBoundary: resumed.providerContextBoundary }
+        : {}),
+      ...(options ? { options } : {}),
+      ...(permissionMode === undefined ? {} : { permissionMode }),
+      ...(resumed.launchArgs ? { launchArgs: resumed.launchArgs } : {})
+    }
+  }
+  if (target.kind !== 'fresh') {
+    throw new AgentSessionSegmentSwitchError('segment-missing')
+  }
+  return {
+    provider: target.provider,
+    providerHandleChain: [],
+    accountHome: target.accountHome,
+    providerContextBoundary: {
+      operationId: target.contextOperationId,
+      afterFence: record.lease.runtimeFence,
+      clearedAt: now
+    },
+    ...(target.options ? { options: target.options } : {}),
+    ...(target.permissionMode === undefined ? {} : { permissionMode: target.permissionMode })
+  }
+}
+
+function clearAgentSessionPendingHandoff(
+  draft: AgentSessionStoreState,
+  sessionId: string,
+  switchItemId: string
+): void {
+  const record = draft.records.get(sessionId)
+  if (record?.pendingHandoff?.switchItemId !== switchItemId) {
+    return
+  }
+  const { pendingHandoff: _sent, ...rest } = record
+  draft.records.set(sessionId, { ...rest, updatedAt: Date.now() })
 }

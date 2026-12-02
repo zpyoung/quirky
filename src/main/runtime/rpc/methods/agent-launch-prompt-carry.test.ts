@@ -52,7 +52,7 @@ describe('an argv agent’s launch prompt, by what the runtime reports about its
 
   it('pastes it once the agent is ready when the line could not carry it', async () => {
     const { runtime, sendTerminalAgentPrompt } = withPromptWriter(
-      runtimeStub({ settings: {}, lineCarriesPrompt: false })
+      runtimeStub({ lineCarriesPrompt: false })
     )
 
     const result = await launch({ ...EXISTING, prompt: SUBMIT }, runtime)
@@ -63,7 +63,7 @@ describe('an argv agent’s launch prompt, by what the runtime reports about its
 
   it('does not paste a prompt the line already carried', async () => {
     const { runtime, sendTerminalAgentPrompt } = withPromptWriter(
-      runtimeStub({ settings: {}, lineCarriesPrompt: true })
+      runtimeStub({ lineCarriesPrompt: true })
     )
 
     const result = await launch({ ...EXISTING, prompt: SUBMIT }, runtime)
@@ -74,7 +74,7 @@ describe('an argv agent’s launch prompt, by what the runtime reports about its
 
   it('pastes into an agent-first create’s startup terminal when its line could not carry it', async () => {
     const { runtime, sendTerminalAgentPrompt } = withPromptWriter(
-      runtimeStub({ settings: {}, lineCarriesPrompt: false })
+      runtimeStub({ lineCarriesPrompt: false })
     )
 
     const result = await launch(
@@ -96,7 +96,7 @@ describe('an argv agent’s launch prompt, by what the runtime reports about its
 
   it('does not paste into an agent-first create’s startup terminal whose line carried it', async () => {
     const { runtime, sendTerminalAgentPrompt } = withPromptWriter(
-      runtimeStub({ settings: {}, lineCarriesPrompt: true })
+      runtimeStub({ lineCarriesPrompt: true })
     )
 
     await launch(

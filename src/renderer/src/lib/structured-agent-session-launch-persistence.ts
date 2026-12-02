@@ -52,8 +52,10 @@ function load(): void {
             ...(seedOptions ? { seedOptions } : {}),
             executionHostId:
               parseExecutionHostId(value.executionHostId)?.id ?? LOCAL_EXECUTION_HOST_ID,
-            // A renderer reload cannot prove a pending request was delivered.
-            lifecycle: value.lifecycle === 'pending' ? 'visibility-unknown' : value.lifecycle
+            // A renderer reload cannot prove a pending request was delivered, except a draft's:
+            // none was ever sent.
+            lifecycle:
+              value.lifecycle === 'pending' && !value.draft ? 'visibility-unknown' : value.lifecycle
           })
         }
       }
@@ -179,7 +181,29 @@ export function writeStructuredAgentLaunchRecord(
   record: StructuredAgentLaunchPersistedRecord
 ): void {
   load()
-  records.set(record.sessionId, record)
+  // a rewrite from the launch's intent knows nothing of picks; they stay while the draft is unsent
+  const heldOptions = record.draft
+    ? (record.heldOptions ?? records.get(record.sessionId)?.heldOptions)
+    : undefined
+  records.set(record.sessionId, {
+    ...record,
+    ...(heldOptions ? { heldOptions } : {})
+  })
+  writeRecords()
+}
+
+/** Keeps an unsent draft's picks with its record; a no-op once the chat is no longer a draft. */
+export function writeStructuredAgentLaunchDraftPicks(
+  sessionId: string,
+  heldOptions: Readonly<Record<string, string>>
+): void {
+  load()
+  const record = records.get(sessionId)
+  if (!record?.draft) {
+    return
+  }
+  const { heldOptions: _previous, ...rest } = record
+  records.set(sessionId, Object.keys(heldOptions).length > 0 ? { ...rest, heldOptions } : rest)
   writeRecords()
 }
 

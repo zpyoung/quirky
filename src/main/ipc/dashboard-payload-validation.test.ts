@@ -114,6 +114,19 @@ describe('dashboard payload validation', () => {
     ).toBe(true)
   })
 
+  it('accepts a chat card and rejects a malformed chat marker or model', () => {
+    const withCard = (fields: Record<string, unknown>) => ({
+      ...SNAPSHOT,
+      cards: [{ ...SNAPSHOT.cards[0], ...fields }]
+    })
+
+    expect(isDashboardSnapshot(withCard({ chatProvider: true, model: 'Opus 5.5' }))).toBe(true)
+    expect(isDashboardSnapshot(withCard({ chatProvider: false }))).toBe(false)
+    expect(isDashboardSnapshot(withCard({ chatProvider: true, model: 'x'.repeat(10_000) }))).toBe(
+      false
+    )
+  })
+
   it('rejects malformed or unbounded snapshot fields', () => {
     expect(isDashboardSnapshot({ ...SNAPSHOT, generatedAt: Number.NaN })).toBe(false)
     expect(

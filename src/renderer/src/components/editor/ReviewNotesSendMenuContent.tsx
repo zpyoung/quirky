@@ -4,7 +4,12 @@ import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import { QuickLaunchAgentMenuItems } from '@/components/tab-bar/QuickLaunchButton'
 import { AgentStateDot, agentStateLabel } from '@/components/AgentStateDot'
-import { AgentTypeIcon } from '@/lib/agent-type-icon'
+import { RowAgentIdentityIcon } from '@/components/sidebar/worktree-agent-row-identity-icon'
+import {
+  rowAgentIdentityLabel,
+  type RowAgentIdentity
+} from '@/components/sidebar/worktree-agent-row-type'
+import { chatIdentity } from '../../../../shared/chat-provider'
 import {
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -20,7 +25,6 @@ import {
   deriveNotesSendAgentTargets,
   type NotesSendAgentTarget
 } from '@/lib/notes-send-agent-targets'
-import { formatAgentTypeLabel } from '@/lib/agent-status'
 import { useNow } from '@/hooks/use-now'
 import type { DashboardAgentRow as DashboardAgentRowData } from '@/components/dashboard/useDashboardData'
 import { lastEnteredDoneAt } from '@/components/dashboard/agent-finished-timestamp'
@@ -249,6 +253,12 @@ function AgentTargetMenuItem({
   const state = agent ? agentRowDisplayDotState(agent) : 'idle'
   const timeAgo = agent ? formatAgentRelativeTime(agent, now) : null
   const disabledReason = target.status === 'disabled' ? target.disabledReason : undefined
+  const agentType = target.agentType ?? agent?.agentType
+  // Why: a structured-session target is a chat even before its first turn gives it a status row.
+  const identity: RowAgentIdentity | null | undefined =
+    target.messageTarget.kind === 'structured-session' && agentType && agentType !== 'unknown'
+      ? chatIdentity(agentType, agent?.entry.model)
+      : agentType
   const secondaryParts = [
     agentStateLabel(state),
     ...(timeAgo ? [timeAgo] : []),
@@ -271,11 +281,9 @@ function AgentTargetMenuItem({
         className="shrink-0"
         title={disabledReason ? null : undefined}
       />
-      <AgentTypeIcon agentType={target.agentType ?? agent?.agentType} size={14} />
+      <RowAgentIdentityIcon identity={identity} size={14} />
       <span className="grid min-w-0 flex-1 text-left">
-        <span className="truncate">
-          {formatAgentTypeLabel(target.agentType ?? agent?.agentType)}
-        </span>
+        <span className="truncate">{rowAgentIdentityLabel(identity ?? 'unknown')}</span>
         <span className="truncate text-[11px] font-normal text-muted-foreground">
           {secondaryParts.join(' · ')}
         </span>

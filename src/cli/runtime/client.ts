@@ -223,7 +223,7 @@ export class RuntimeClient {
           compatibilityInvocationId:
             orchestrationRequestId ?? this.orchestrationCompatibility.compatibilityInvocationId
         }
-      : method.startsWith('agentSession.view.')
+      : method.startsWith('agentSession.view.') || method === 'ask.register'
         ? {
             orchestrationCompatibilityEvidence:
               this.orchestrationCompatibility.orchestrationCompatibilityEvidence

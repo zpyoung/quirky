@@ -6,8 +6,12 @@ import {
   agentStateProgressLabel,
   type AgentDotState
 } from '@/components/AgentStateDot'
-import { AgentTypeIcon } from '@/lib/agent-type-icon'
-import { formatAgentTypeLabel } from '@/lib/agent-status'
+import { RowAgentIdentityIcon } from '@/components/sidebar/worktree-agent-row-identity-icon'
+import {
+  isChatRowAgentIdentity,
+  resolveRowAgentIdentity,
+  rowAgentIdentityLabel
+} from '@/components/sidebar/worktree-agent-row-type'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DashboardAgentRowMessage } from './DashboardAgentRowMessage'
 import { DashboardAgentRowTrailingControls } from './DashboardAgentRowTrailingControls'
@@ -177,12 +181,17 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   const isLineageChild = lineage?.depth === 1
   const lineageChildCount = lineage?.childCount ?? 0
   const participatesInLineage = isLineageChild || lineageChildCount > 0
+  const identity = resolveRowAgentIdentity(agent.entry, agent.tab, agent.agentType)
+  const identityLabel = rowAgentIdentityLabel(identity)
   const identityTitle =
     lineageChildCount > 0
-      ? `${formatAgentTypeLabel(agent.agentType)} - dispatched ${lineageChildCount} ${
+      ? `${identityLabel} - dispatched ${lineageChildCount} ${
           lineageChildCount === 1 ? 'agent' : 'agents'
         }`
-      : [formatAgentTypeLabel(agent.agentType), model].filter(Boolean).join(' · ')
+      : // Why: a chat's label already carries its model.
+        [identityLabel, isChatRowAgentIdentity(identity) ? undefined : model]
+          .filter(Boolean)
+          .join(' · ')
   // Why: a stop or a failure is a terminal outcome, so surface it in the leading state dot; a
   // failure does so even while subagents still run.
   const dotState: AgentDotState = dotStateOverride ?? agentRowDisplayDotState(agent)
@@ -282,7 +291,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
         {/* Why: subagent rows skip the icon — agentType holds a child's name, which AgentTypeIcon would draw as a misleading letter; nesting conveys identity. */}
         {!hideIdentityIcon && agent.rowSource !== 'subagent' && (
           <span className="inline-flex shrink-0" title={identityTitle}>
-            <AgentTypeIcon agentType={agent.agentType} size={14} />
+            <RowAgentIdentityIcon identity={identity} size={14} />
           </span>
         )}
         {/* Why: interpolate-size:allow-keywords is the only way to animate height to/from auto without measuring in JS; falls back to an instant swap where unsupported. */}

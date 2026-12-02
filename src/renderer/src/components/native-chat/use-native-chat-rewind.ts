@@ -27,10 +27,26 @@ import {
 } from '../../../../shared/agent-session-context-clear'
 import type { AgentJournalCursor } from '../../../../shared/agent-session-journal-types'
 
+/** What a rewind from a turn that crosses a harness switch tells the person before it runs. */
+export type NativeChatRewindScope = {
+  /** The harness that made the turn. */
+  agentLabel: string
+  /** Turns after it that the rewind removes. */
+  laterTurns: number
+  /** The chat is on another harness now, so the rewind also returns it to this one. */
+  returnsToAgent: boolean
+  /** The turn's harness has no native rewind: it starts fresh with the transcript up to the turn. */
+  startsFresh: boolean
+}
+
 export type NativeChatRewindSurface = {
   disabledReason: string | null
   eligibleItemIds?: ReadonlySet<string>
-  request: (itemId: string, confirm: ConfirmationDialogContextValue) => Promise<void>
+  request: (
+    itemId: string,
+    confirm: ConfirmationDialogContextValue,
+    scope?: NativeChatRewindScope
+  ) => Promise<void>
 }
 
 /** How long a confirmed rewind waits for its new conversation before letting go. */
@@ -55,6 +71,80 @@ export type RewindInput = {
     itemId: string
     expectedEpoch: string
   }) => Promise<StructuredAgentSessionWriteOutcome<AgentSessionRewindResult>>
+}
+
+function laterTurnsWords(count: number): string {
+  return count === 1
+    ? translate(
+        'components.native-chat.rewind.laterTurnOne',
+        'The {{count}} turn after it is removed from the chat.',
+        { count }
+      )
+    : translate(
+        'components.native-chat.rewind.laterTurnsMany',
+        'The {{count}} turns after it are removed from the chat.',
+        { count }
+      )
+}
+
+/** The confirmation for a rewind: the plain one, or, with `scope`, one that names the harness and
+ *  the turns it removes and says when the engine starts fresh instead of rewinding natively. */
+function rewindConfirmCopy(scope: NativeChatRewindScope | undefined): {
+  title: string
+  description: string
+  confirmLabel: string
+} {
+  if (!scope) {
+    return {
+      title: translate('components.native-chat.rewind.title', 'Rewind to here?'),
+      description: translate(
+        'components.native-chat.rewind.confirmation',
+        'Discard this message and everything after it? The message returns to the composer so you can edit and resend it. File changes on disk are kept.'
+      ),
+      confirmLabel: translate('components.native-chat.rewind.confirm', 'Rewind')
+    }
+  }
+  const agent = scope.agentLabel
+  const lines = [
+    scope.returnsToAgent
+      ? translate(
+          'components.native-chat.rewind.returnsToAgent',
+          'The chat goes back to {{agent}} at this point.',
+          { agent }
+        )
+      : translate(
+          'components.native-chat.rewind.discardsFromHere',
+          'Discard this message and everything after it?'
+        ),
+    ...(scope.laterTurns > 0 ? [laterTurnsWords(scope.laterTurns)] : []),
+    translate(
+      'components.native-chat.rewind.messageReturns',
+      'The message returns to the composer so you can edit and resend it. File changes on disk are kept.'
+    ),
+    ...(scope.startsFresh
+      ? [
+          translate(
+            'components.native-chat.rewind.startsFresh',
+            'For pi or omp turns, or when the old session is gone, the engine starts fresh with the transcript up to this turn.'
+          )
+        ]
+      : [])
+  ]
+  return {
+    title: scope.returnsToAgent
+      ? translate(
+          'components.native-chat.rewind.titleAgentTurn',
+          'Rewind to this {{agent}} turn?',
+          {
+            agent
+          }
+        )
+      : translate('components.native-chat.rewind.title', 'Rewind to here?'),
+    description: lines.join(' '),
+    confirmLabel: scope.returnsToAgent
+      ? translate('components.native-chat.rewind.confirmAgent', 'Rewind to {{agent}}', { agent })
+      : translate('components.native-chat.rewind.confirm', 'Rewind')
+  }
 }
 
 /** Which rewind check refused; `outcome-unknown` whenever nothing proves the rewind did not run. */
@@ -183,101 +273,102 @@ export function useNativeChatRewind(input: RewindInput) {
     blockedRef.current = pending
   }, [pending])
 
-  const request = useCallback(async (itemId: string, confirm: ConfirmationDialogContextValue) => {
-    const captured = latest.current
-    if (
-      inFlight.current ||
-      blockedRef.current ||
-      blockedReason(captured) ||
-      !isRewindTarget(captured, itemId)
-    ) {
-      return
-    }
-    const expectedEpoch = captured.state.epoch!
-    inFlight.current = true
-    let keepBlocked = false
-    try {
-      const confirmed = await confirm({
-        title: translate('components.native-chat.rewind.title', 'Rewind to here?'),
-        description: translate(
-          'components.native-chat.rewind.confirmation',
-          'Discard this message and everything after it? The message returns to the composer so you can edit and resend it. File changes on disk are kept.'
-        ),
-        confirmLabel: translate('components.native-chat.rewind.confirm', 'Rewind'),
-        cancelLabel: translate('components.native-chat.rewind.cancel', 'Cancel'),
-        confirmVariant: 'destructive',
-        cancelVariant: 'ghost'
-      })
-      const current = latest.current
-      if (!confirmed || !active.current || current.sessionId !== captured.sessionId) {
-        return
-      }
+  const request = useCallback<NativeChatRewindSurface['request']>(
+    async (itemId, confirm, scope) => {
+      const captured = latest.current
       if (
-        current.state.epoch !== expectedEpoch ||
-        current.state.cursor?.sequence !== captured.state.cursor?.sequence
+        inFlight.current ||
+        blockedRef.current ||
+        blockedReason(captured) ||
+        !isRewindTarget(captured, itemId)
       ) {
-        toast.error(nativeChatRewindReasonCopy('stale-epoch'))
         return
       }
-      const blocked = blockedReason(current)
-      if (blocked) {
-        toast.error(blocked)
-        return
-      }
-      blockedRef.current = true
-      setSending(true)
-      const outcome = await current.send({ itemId, expectedEpoch })
-      if (!active.current || latest.current.sessionId !== captured.sessionId) {
-        return
-      }
-      const reset = latest.current.state.epoch !== expectedEpoch
-      const giveBack = () => {
-        if (returnTargetToComposer(captured, itemId)) {
-          latest.current.onMessageReturned?.()
+      const expectedEpoch = captured.state.epoch!
+      inFlight.current = true
+      let keepBlocked = false
+      try {
+        const copy = rewindConfirmCopy(scope)
+        const confirmed = await confirm({
+          title: copy.title,
+          description: copy.description,
+          confirmLabel: copy.confirmLabel,
+          cancelLabel: translate('components.native-chat.rewind.cancel', 'Cancel'),
+          confirmVariant: 'destructive',
+          cancelVariant: 'ghost'
+        })
+        const current = latest.current
+        if (!confirmed || !active.current || current.sessionId !== captured.sessionId) {
+          return
         }
-      }
-      if (outcome.kind === 'done') {
-        giveBack()
-        const caughtUp =
-          reset ||
-          (outcome.value.sequence !== undefined &&
-            (latest.current.state.cursor?.sequence ?? 0) >= outcome.value.sequence)
-        keepBlocked = !caughtUp
-        setAwaiting(
-          caughtUp
-            ? null
-            : {
-                sessionId: captured.sessionId,
-                epoch: expectedEpoch,
-                ...(outcome.value.sequence !== undefined
-                  ? { sequence: outcome.value.sequence }
-                  : {})
-              }
+        if (
+          current.state.epoch !== expectedEpoch ||
+          current.state.cursor?.sequence !== captured.state.cursor?.sequence
+        ) {
+          toast.error(nativeChatRewindReasonCopy('stale-epoch'))
+          return
+        }
+        const blocked = blockedReason(current)
+        if (blocked) {
+          toast.error(blocked)
+          return
+        }
+        blockedRef.current = true
+        setSending(true)
+        const outcome = await current.send({ itemId, expectedEpoch })
+        if (!active.current || latest.current.sessionId !== captured.sessionId) {
+          return
+        }
+        const reset = latest.current.state.epoch !== expectedEpoch
+        const giveBack = () => {
+          if (returnTargetToComposer(captured, itemId)) {
+            latest.current.onMessageReturned?.()
+          }
+        }
+        if (outcome.kind === 'done') {
+          giveBack()
+          const caughtUp =
+            reset ||
+            (outcome.value.sequence !== undefined &&
+              (latest.current.state.cursor?.sequence ?? 0) >= outcome.value.sequence)
+          keepBlocked = !caughtUp
+          setAwaiting(
+            caughtUp
+              ? null
+              : {
+                  sessionId: captured.sessionId,
+                  epoch: expectedEpoch,
+                  ...(outcome.value.sequence !== undefined
+                    ? { sequence: outcome.value.sequence }
+                    : {})
+                }
+          )
+          return
+        }
+        if (outcome.kind === 'dropped') {
+          return
+        }
+        const reason = rewindFailureReason(outcome.failure)
+        // A rewind that may have run must never lose the message; a duplicate draft is harmless.
+        if (reason === 'outcome-unknown') {
+          giveBack()
+        }
+        if (reset) {
+          return
+        }
+        toast.error(
+          reason === 'outcome-unknown' && captured.composerScopeKey
+            ? nativeChatRewindReturnedUnknownCopy()
+            : nativeChatRewindReasonCopy(reason)
         )
-        return
+      } finally {
+        inFlight.current = false
+        blockedRef.current = keepBlocked
+        setSending(false)
       }
-      if (outcome.kind === 'dropped') {
-        return
-      }
-      const reason = rewindFailureReason(outcome.failure)
-      // A rewind that may have run must never lose the message; a duplicate draft is harmless.
-      if (reason === 'outcome-unknown') {
-        giveBack()
-      }
-      if (reset) {
-        return
-      }
-      toast.error(
-        reason === 'outcome-unknown' && captured.composerScopeKey
-          ? nativeChatRewindReturnedUnknownCopy()
-          : nativeChatRewindReasonCopy(reason)
-      )
-    } finally {
-      inFlight.current = false
-      blockedRef.current = keepBlocked
-      setSending(false)
-    }
-  }, [])
+    },
+    []
+  )
   /** Whether a send may go now; one refused during a confirmed rewind says why. */
   const admitsSend = useCallback((): boolean => {
     if (blockedRef.current) {

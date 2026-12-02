@@ -9,6 +9,14 @@
       "rootDescription": "Le shell de l'application n'a pas pu terminer son rendu. Réessayez pour le remonter, ou relancez Quirky si l'erreur persiste.",
       "webTitle": "Quirky web a rencontré une erreur de rendu.",
       "webDescription": "Réessayez le client web ou reconnectez-vous au runtime appairé."
+    },
+    "chatProviderUpgradeNotice": {
+      "title": "Chat est désormais son propre fournisseur",
+      "defaultUnchanged": "Choisissez Chat dans le menu Nouvel onglet. Claude, Codex et les autres agents s'ouvrent toujours dans un terminal.",
+      "becameChatOnEngine": "Votre agent par défaut est désormais Chat sur {{engine}}, donc les nouveaux onglets ouvrent toujours des chats. Claude, Codex et les autres agents s'ouvrent toujours dans un terminal.",
+      "becameChat": "Votre agent par défaut est désormais Chat, donc les nouveaux onglets ouvrent toujours des chats. Claude, Codex et les autres agents s'ouvrent toujours dans un terminal.",
+      "openSettings": "Ouvrir les paramètres",
+      "gotIt": "Compris"
     }
   },
   "browser": {
@@ -142,11 +150,24 @@
         "searchTemplate": "modèle de commande"
       },
       "providers": {
-        "title": "Fournisseurs",
+        "title": "Moteurs de chat",
         "antigravityDescription": "Les chats Antigravity utilisent un serveur qu’Quirky télécharge sur cet hôte, distinct de la CLI agy.",
         "antigravityNotSignedIn": "Non connecté. Les discussions nécessitent une connexion Antigravity, distincte de votre compte agy du terminal.",
         "antigravityAccount": "Compte",
-        "antigravitySignInNeeded": "Les discussions nécessitent une connexion Antigravity, distincte de votre compte agy du terminal."
+        "antigravitySignInNeeded": "Les discussions nécessitent une connexion Antigravity, distincte de votre compte agy du terminal.",
+        "description": "Moteurs proposés dans le sélecteur de Chat. Cela ne change pas ce qu'ouvre la ligne propre à chaque agent.",
+        "toggleLabel": "Proposer {{value0}} dans Chat"
+      },
+      "newChatEngine": {
+        "title": "Les nouveaux chats démarrent avec",
+        "description": "Moteur et modèle avec lesquels un nouveau chat s'ouvre. Vous pouvez les modifier dans le chat avant le premier message.",
+        "searchEngine": "moteur",
+        "searchModel": "modèle",
+        "searchDefault": "par défaut",
+        "engineLabel": "Moteur pour les nouveaux chats",
+        "modelLabel": "Modèle pour les nouveaux chats",
+        "automatic": "Automatique",
+        "providerDefault": "Modèle par défaut"
       }
     },
     "terminal": {
@@ -315,7 +336,8 @@
       "saveFailed": "Impossible d’enregistrer les paramètres des agents. Vérifiez la connexion à l’hôte et réessayez.",
       "hostDefaults": "Paramètres par défaut des nouveaux agents sur l’hôte sélectionné.",
       "save": "Enregistrer",
-      "clearDefault": "Effacer l'agent par défaut"
+      "clearDefault": "Effacer l'agent par défaut",
+      "defaultChat": "Chat"
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "lien symbolique",
@@ -1167,6 +1189,12 @@
       },
       "duplicatePairedServers": {
         "ambiguousSameServer": "{{value0}} et {{value1}} sont le même serveur associé deux fois. Supprimez-en un dans Paramètres > Serveurs Quirky distants."
+      },
+      "launchChatInNewTab": {
+        "refusedRemoteHost": "Le chat ne peut pas démarrer ici : il nécessite un hôte Quirky.",
+        "refusedProjectRuntime": "Le chat ne peut pas démarrer ici : l'environnement d'exécution de ce projet ne le prend pas en charge.",
+        "refusedClient": "Le chat ne peut pas démarrer ici : ce client ne peut pas ouvrir de chats sur cet hôte.",
+        "refusedHost": "Le chat ne peut pas démarrer ici : cet hôte n'exécute pas de chats."
       }
     },
     "hooks": {
@@ -3603,7 +3631,12 @@
             "e518f544b1": "Aucun agent détecté",
             "8dea9b5cdf": "Aucun agent activé",
             "needsServerUpdate": "Mettez à jour Quirky sur ce serveur pour lister les agents de cet espace de travail",
-            "hostUnreachable": "Impossible de joindre l'hôte de cet espace de travail pour lister ses agents"
+            "hostUnreachable": "Impossible de joindre l'hôte de cet espace de travail pour lister ses agents",
+            "chatRow": "Chat",
+            "startNewChat": "Démarrer un nouveau chat",
+            "chatNoEngine": "Aucun moteur installé",
+            "chatNeedsHost": "Nécessite un hôte Quirky",
+            "chatNotInBrowser": "Indisponible dans le navigateur"
           },
           "RecentTabSwitcher": {
             "329638ff6f": "Changer d'onglet",
@@ -7206,8 +7239,6 @@
           "dd6f0a1d45": "Compagnon",
           "0e89a574ae": "Compagnon animé flottant dans le coin inférieur droit.",
           "nativeChat": {
-            "title": "Chat UI",
-            "toggleLabel": "Activer Chat UI",
             "shellEnvNamesLabel": "Variables à transmettre depuis votre shell",
             "shellEnvNamePlaceholder": "Nom de la variable",
             "shellEnvNameAdd": "Ajouter",
@@ -9656,19 +9687,6 @@
             "051203d37c": "animal",
             "6b5a56ac35": "Compagnon animé flottant dans le coin inférieur droit.",
             "87d99e634b": "Compagnon",
-            "nativeChat": {
-              "title": "Chat UI",
-              "grok": "grok",
-              "native": "natif",
-              "chat": "chat",
-              "claude": "claude",
-              "codex": "codex",
-              "openclaude": "openclaude",
-              "omp": "omp",
-              "terminal": "Terminal",
-              "agent": "agent",
-              "queue": "file d'attente"
-            },
             "agentDashboard": {
               "title": "Tableau de bord des agents",
               "description": "Tableau Kanban pour surveiller les agents de tous les worktrees, dans la fenêtre ou en fenêtre indépendante.",
@@ -14491,7 +14509,8 @@
             "82da3701e7": "Impossible de construire la commande de lancement pour {{value0}}.",
             "109870e023": "Agrandir",
             "b5686fee1e": "Restaurer",
-            "1e502f1284": "Ouvert"
+            "1e502f1284": "Ouvert",
+            "openChat": "Ouvrir Chat dans l'espace de travail flottant"
           }
         }
       },
@@ -17279,7 +17298,7 @@
         "untitled": "Discussion sans titre",
         "listLabel": "Des discussions qui reprendraient",
         "dontAskAgain": "Ne plus demander (reprendre automatiquement)",
-        "dontAskAgainHint": "Vous pouvez désactiver cette option dans Paramètres → Expérimental → Chat UI.",
+        "dontAskAgainHint": "Vous pouvez désactiver cette option dans Paramètres → Chat.",
         "continuedOne": "1 chat a été repris",
         "continuedMany": "{{value0}} chats ont été repris",
         "selectAgent": "Reprendre le chat {{value0}} \"{{value1}}\" dans {{value2}}",
@@ -18319,8 +18338,8 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
-          "switchToTerminalView": "Continuer avec l’agent de terminal",
-          "switchToChatView": "Continuer dans l’interface de chat",
+          "switchToTerminalView": "Continuer dans le terminal {{engine}}",
+          "switchToChatView": "Continuer dans Chat",
           "closeTabsToLeft": "Fermer tous les onglets à gauche"
         },
         "BrowserTab": {
@@ -18840,6 +18859,14 @@
       "stepDownload": "Télécharger",
       "stepUnpack": "Décompresser",
       "stepCheck": "Vérifier"
+    },
+    "chat": {
+      "composer": {
+        "engine": "Moteur",
+        "engineNone": "Aucun moteur",
+        "engineFixed": "Le moteur est défini pour ce chat.",
+        "noEngine": "Aucun moteur de chat n'est installé ici. Installez Claude Code ou Codex, ou activez-en un dans Paramètres > Moteurs de chat."
+      }
     }
   },
   "dashboardPopout": {
@@ -18954,8 +18981,8 @@
       "intro": "Les nouveaux chats des agents compatibles utilisent la vue améliorée. Pour alterner entre chat et CLI, ouvrez {{panel}} (barre latérale droite) :",
       "resumeInNativeChat": "{{action}} ouvre une conversation CLI compatible dans le chat natif.",
       "resumeInCli": "{{action}} copie un chat Claude/Codex dans une CLI neuve ; l'original reste intact.",
-      "settingsInstruction": "Gérez Chat UI dans",
-      "settingsLink": "Paramètres → Expérimental",
+      "settingsInstruction": "Gérez Chat dans",
+      "settingsLink": "Paramètres → Chat",
       "gotIt": "Compris",
       "leaveOff": "Laisser désactivé",
       "enableNow": "Activer maintenant",
@@ -19752,5 +19779,8 @@
       "preparingLabel": "Préparation de la mise à jour",
       "preparingAriaLabel": "Préparation de la mise à jour. Cliquez pour développer."
     }
+  },
+  "chatProvider": {
+    "tabTitle": "Chat"
   }
 }

@@ -13,7 +13,7 @@ import {
   structuredLaunchIdentity,
   type StructuredLaunchState
 } from './structured-agent-session-launch-registry'
-import { initialStructuredLaunchSelection } from './structured-agent-session-launch-options'
+import { restoredStructuredLaunchSelection } from './structured-agent-session-launch-options'
 
 export function restorePersistedStructuredLaunchState(
   worktreeId: string,
@@ -39,7 +39,8 @@ export function restorePersistedStructuredLaunchState(
       ...(record.options ? { options: record.options } : {}),
       ...(record.createMessageSupport === undefined
         ? {}
-        : { createMessageSupport: record.createMessageSupport })
+        : { createMessageSupport: record.createMessageSupport }),
+      ...(record.draft && record.lifecycle === 'failed' ? { draft: true as const } : {})
     })
   } catch (error) {
     // A record naming a host no runtime serves cannot be retried anywhere.
@@ -62,7 +63,7 @@ export function restorePersistedStructuredLaunchState(
     cancelled: false,
     onVisibilityChanged: undefined,
     callers,
-    selection: initialStructuredLaunchSelection(intent)
+    selection: restoredStructuredLaunchSelection(intent, record.heldOptions)
   }
   callers.outcome = record.lifecycle === 'failed' ? 'failed' : 'unknown'
   callers.failedAt = record.failedAt

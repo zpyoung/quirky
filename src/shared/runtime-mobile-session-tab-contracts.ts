@@ -110,6 +110,8 @@ export type RuntimeMobileSessionAgentTab = {
   /** An agent the host registered. Beyond Claude and Codex, published only to clients advertising
    *  the registered-agents capability. */
   agent: StructuredAgentId
+  /** Marks a chat tab; sent only to clients declaring the chat identity capability. */
+  chatProvider?: true
   color?: string | null
   isPinned?: boolean
   isActive: boolean

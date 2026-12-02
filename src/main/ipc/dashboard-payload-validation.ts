@@ -251,6 +251,8 @@ function isDashboardCard(value: unknown): boolean {
     isBoundedString(card.paneKey, MAX_ID_LENGTH) &&
     (card.ptyId === null || isBoundedString(card.ptyId, MAX_ID_LENGTH)) &&
     isBoundedString(card.agentType, AGENT_TYPE_MAX_LENGTH) &&
+    (card.chatProvider === undefined || card.chatProvider === true) &&
+    isOptionalBoundedString(card.model, MAX_LABEL_LENGTH) &&
     typeof card.bucket === 'string' &&
     DASHBOARD_BUCKETS.has(card.bucket) &&
     typeof card.dotState === 'string' &&

@@ -5,7 +5,11 @@ import type { ExecutionHostId } from '../../../shared/execution-host'
 import {
   abandonStructuredAgentSessionLaunchIntent,
   createStructuredAgentSessionLaunchIntent,
-  retryStructuredAgentSessionLaunchIntent
+  createStructuredLaunchCreateGate,
+  restoreStructuredAgentSessionLaunchIntent,
+  retryStructuredAgentSessionLaunchIntent,
+  StructuredAgentSessionOwnerUnresolvedError,
+  type StructuredAgentSessionLaunchIntent
 } from '@/lib/launch-structured-agent-session'
 import {
   discardStructuredAgentSessionChatSends,
@@ -26,6 +30,7 @@ import {
 } from '@/lib/structured-agent-session-launch-callers'
 import * as launchDraft from './structured-agent-session-launch-draft'
 import {
+  getPersistedStructuredAgentLaunchRecord,
   getStructuredAgentSessionLaunchLifecycle,
   getStructuredLaunchStateBySessionId,
   markStructuredAgentSessionLaunchCancelled,
@@ -49,8 +54,13 @@ import {
   trackStructuredLaunchConfirmationDeadline
 } from './structured-agent-session-launch-prompt-outcome'
 import { repeatedStructuredLaunchAttempt } from './structured-agent-session-launch-request'
-import { initialStructuredLaunchSelection } from './structured-agent-session-launch-options'
+import {
+  initialStructuredLaunchSelection,
+  restoredStructuredLaunchSelection
+} from './structured-agent-session-launch-options'
 import { releaseStructuredLaunchSource } from './structured-agent-session-launch-source-handoff'
+import { writeStructuredAgentLaunchDraftPicks } from './structured-agent-session-launch-persistence'
+import { takeStructuredLaunchPicksForRequest } from './structured-agent-session-launch-registry-request-picks'
 
 export type { StructuredAgentLaunchOptions, StructuredAgentLaunchReceipt }
 export {
@@ -136,9 +146,13 @@ function resetStructuredLaunchCallers(state: StructuredLaunchState): void {
 function restartStructuredLaunchState(state: StructuredLaunchState): void {
   const wasVisibilityUnknown = state.visibilityUnknown
   if (!wasVisibilityUnknown) {
-    const surfaceAddress = state.intent.surfaceAddress
+    const { surfaceAddress, createGate } = state.intent
     state.intent = retryStructuredAgentSessionLaunchIntent(state.intent)
     state.intent.surfaceAddress = surfaceAddress
+    // a draft that failed before its first send is still a draft when retried
+    if (createGate) {
+      state.intent.createGate = createGate
+    }
   }
   resetStructuredLaunchCallers(state)
   delete state.failure
@@ -219,6 +233,9 @@ function structuredAgentLaunchState(
     options.hostSeedOptions,
     options.activate
   )
+  if (options.draft) {
+    intent.createGate = createStructuredLaunchCreateGate()
+  }
   intent.beforeCreate = options.beforeCreate
   intent.surfaceAddress = options.surfaceAddress
   const text = launchPromptText(options)
@@ -240,7 +257,10 @@ function structuredAgentLaunchState(
     cancelled: false,
     onVisibilityChanged: notifyStructuredLaunchListeners,
     callers,
-    selection: initialStructuredLaunchSelection(intent)
+    selection: {
+      ...initialStructuredLaunchSelection(intent),
+      held: takeStructuredLaunchPicksForRequest(options.requestId)
+    }
   }
   state.onHostSeed = (seedOptions) => adoptPairedHostSeed(state, seedOptions)
   callers.onSettled = () => maybeCleanupLaunchState(state)
@@ -256,6 +276,9 @@ function structuredAgentLaunchState(
   })
   trackStructuredLaunchPromptOutcome(state, caller)
   setStructuredLaunchState(state)
+  if (Object.keys(state.selection.held).length > 0) {
+    writeStructuredAgentLaunchDraftPicks(intent.sessionId, state.selection.held)
+  }
   notifyStructuredLaunchListeners()
   trackLaunchSettlement(state, state.promise)
   return {
@@ -281,6 +304,63 @@ export function cancelStructuredAgentLaunch(worktreeId: string, sessionId: strin
   abandonStructuredAgentSessionLaunchIntent(state.intent)
   notifyStructuredLaunchListeners()
   return true
+}
+
+/**
+ * The live launch of a draft chat. After a reload only its persisted record remains, so this
+ * rebuilds the launch on the same session id, still waiting for its first send. Undefined when
+ * the session is not a draft.
+ */
+export function restoreStructuredDraftLaunch(
+  worktreeId: string,
+  sessionId: string
+): StructuredLaunchState | undefined {
+  const live = getStructuredLaunchStateBySessionId(sessionId)
+  if (live) {
+    return live.intent.createGate ? live : undefined
+  }
+  const record = getPersistedStructuredAgentLaunchRecord(sessionId)
+  if (!record?.draft) {
+    return undefined
+  }
+  let intent: StructuredAgentSessionLaunchIntent
+  try {
+    intent = restoreStructuredAgentSessionLaunchIntent({
+      worktreeId,
+      executionHostId: record.executionHostId,
+      sessionId,
+      agent: record.agent,
+      clientOperationId: record.clientOperationId,
+      payloadFingerprint: record.payloadFingerprint,
+      expectedRuntimeFence: record.expectedRuntimeFence,
+      ...(record.seedOptions ? { seedOptions: record.seedOptions } : {}),
+      draft: true
+    })
+  } catch (error) {
+    if (error instanceof StructuredAgentSessionOwnerUnresolvedError) {
+      return undefined
+    }
+    throw error
+  }
+  const callers = createStructuredLaunchCallerGroup({ kind: 'retry' })
+  const state: StructuredLaunchState = {
+    identity: structuredLaunchIdentity(worktreeId, record.agent),
+    intent: record.surfaceAddress ? { ...intent, surfaceAddress: record.surfaceAddress } : intent,
+    promptDelivery: undefined,
+    promise: Promise.resolve({ sessionId: '', fence: 0 }),
+    visibilityUnknown: false,
+    cancelled: false,
+    onVisibilityChanged: notifyStructuredLaunchListeners,
+    callers,
+    selection: restoredStructuredLaunchSelection(intent, record.heldOptions)
+  }
+  state.onHostSeed = (seedOptions) => adoptPairedHostSeed(state, seedOptions)
+  callers.onSettled = () => maybeCleanupLaunchState(state)
+  setStructuredLaunchState(state)
+  state.promise = publishWithHeldOptions(state, launchAndReconcile(state))
+  trackLaunchSettlement(state, state.promise)
+  notifyStructuredLaunchListeners()
+  return state
 }
 
 export function startStructuredAgentLaunch(

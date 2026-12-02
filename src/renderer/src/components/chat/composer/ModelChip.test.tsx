@@ -4,7 +4,12 @@ import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SessionOptionDescriptor } from '../../../../../shared/native-chat-session-options'
-import type { ComposerSettings } from './composer-types'
+import type {
+  ComposerEngineChoice,
+  ComposerHarnessRow,
+  ComposerHarnessSwitch,
+  ComposerSettings
+} from './composer-types'
 import { ModelChip } from './ModelChip'
 
 const select = (
@@ -233,5 +238,234 @@ describe('ModelChip', () => {
       listeners.forEach((listener) => listener(snapshot))
     })
     expect(screen.getByRole('radio', { name: 'Fable 5.2' })).toHaveAttribute('aria-checked', 'true')
+  })
+})
+
+describe('ModelChip engine choice', () => {
+  const ENGINES = [
+    { id: 'claude', label: 'Claude' },
+    { id: 'codex', label: 'Codex' }
+  ] as const
+  const choice = (overrides: Partial<ComposerEngineChoice> = {}): ComposerEngineChoice => ({
+    engines: [...ENGINES],
+    current: 'claude',
+    locked: false,
+    onPick: vi.fn(),
+    ...overrides
+  })
+
+  function renderWithEngine(engineChoice: ComposerEngineChoice, snapshot = baseSnapshot()) {
+    render(
+      <ModelChip
+        settings={settingsOf(snapshot)}
+        engineChoice={engineChoice}
+        open
+        onOpenChange={() => {}}
+        focusControl={null}
+        notice={null}
+        onPickModel={() => {}}
+        onPickEffort={() => {}}
+      />
+    )
+  }
+
+  it('lists the engines before the model and effort, and picks one', () => {
+    const engineChoice = choice()
+    renderWithEngine(engineChoice)
+
+    const groups = screen
+      .getAllByRole('radiogroup')
+      .map((group) => group.getAttribute('aria-label'))
+    expect(groups.slice(0, 3)).toEqual(['Engine', 'Model', 'Effort'])
+    expect(screen.getByRole('radio', { name: 'Claude' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('radio', { name: 'Codex' }))
+    expect(engineChoice.onPick).toHaveBeenCalledWith('codex')
+  })
+
+  it('names the engine in the chip next to the model and effort in force', () => {
+    renderWithEngine(choice())
+
+    expect(
+      screen.getByRole('button', { name: 'Model and effort: Claude · Opus 5.5 · High' })
+    ).toHaveTextContent('Claude · Opus 5.5 · High')
+  })
+
+  it('shows the engine read-only once the first message has gone', () => {
+    renderWithEngine(choice({ engines: [ENGINES[1]], current: 'codex', locked: true }))
+
+    expect(screen.queryByRole('radiogroup', { name: 'Engine' })).toBeNull()
+    expect(screen.getByText('Codex', { selector: 'p' })).toBeTruthy()
+    expect(screen.getByTitle('The engine is set for this chat.')).toBeTruthy()
+    expect(screen.getByRole('radiogroup', { name: 'Model' })).toBeTruthy()
+  })
+
+  it('still draws the chip, saying there is no engine, when no engine runs the chat', () => {
+    renderWithEngine(choice({ engines: [], current: null }), [])
+
+    expect(screen.getByRole('button', { name: /No engine/ })).toBeTruthy()
+  })
+})
+
+describe('ModelChip harness section', () => {
+  const row = (overrides: Partial<ComposerHarnessRow>): ComposerHarnessRow => ({
+    agent: 'codex',
+    label: 'Codex',
+    isCurrent: false,
+    unavailableReason: null,
+    startsOn: 'gpt-6 · high',
+    usedHere: false,
+    ...overrides
+  })
+
+  function harnessOf(overrides: Partial<ComposerHarnessSwitch> = {}): ComposerHarnessSwitch {
+    return {
+      heading: 'Engine',
+      harnesses: [
+        row({ agent: 'claude', label: 'Claude', isCurrent: true, startsOn: null }),
+        row({ usedHere: true }),
+        row({ agent: 'pi', label: 'pi', startsOn: 'default model' }),
+        row({ agent: 'omp', label: 'omp', unavailableReason: 'not installed on build-box' })
+      ],
+      choicesFor: (agent) =>
+        agent === 'codex'
+          ? {
+              state: 'ready',
+              choices: [
+                { id: 'remembered', label: 'Last used model', lastUsed: true },
+                {
+                  id: 'gpt-6',
+                  label: 'gpt-6 · high',
+                  options: { model: 'gpt-6', effort: 'high' },
+                  lastUsed: false
+                }
+              ]
+            }
+          : { state: 'loading' },
+      footerFor: (agent) => `Switches now; ${agent} gets the handoff with your next message.`,
+      prepare: vi.fn(),
+      switchTo: vi.fn(),
+      ...overrides
+    }
+  }
+
+  function renderWithHarness(
+    harness: ComposerHarnessSwitch | undefined,
+    onOpenChange = vi.fn(),
+    focusControl: 'model' | 'effort' | 'harness' | null = null
+  ) {
+    const settings = settingsOf(baseSnapshot())
+    render(
+      <ModelChip
+        settings={settings}
+        {...(harness ? { harness } : {})}
+        open
+        onOpenChange={onOpenChange}
+        focusControl={focusControl}
+        notice={null}
+        onPickModel={() => {}}
+        onPickEffort={() => {}}
+      />
+    )
+    return { settings, onOpenChange }
+  }
+
+  it('lists the harnesses above the model group with the current one checked', () => {
+    renderWithHarness(harnessOf())
+    const group = screen.getByRole('radiogroup', { name: 'Engine' })
+    expect(screen.getByRole('radio', { name: /^Claude/ })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: /^Codex/ })).toHaveAttribute('aria-checked', 'false')
+    expect(
+      group.compareDocumentPosition(screen.getByRole('radiogroup', { name: 'Model' })) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(screen.getByText('last used in this chat')).toBeTruthy()
+    expect(screen.getByText('default model')).toBeTruthy()
+  })
+
+  it('prefixes the chip with the current harness', () => {
+    renderWithHarness(harnessOf())
+    const chip = screen.getByRole('button', { name: 'Model and effort: Claude · Opus 5.5 · High' })
+    expect(chip).toHaveTextContent('Claude · Opus 5.5 · High')
+  })
+
+  it('switches through the harness, never through setOption, when a model is picked', () => {
+    const harness = harnessOf()
+    const { settings, onOpenChange } = renderWithHarness(harness)
+    fireEvent.click(screen.getByRole('radio', { name: /^Codex/ }))
+    expect(harness.prepare).toHaveBeenCalledWith('codex')
+    expect(
+      screen.getByText('Switches now; codex gets the handoff with your next message.')
+    ).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /gpt-6 · high/ }))
+    expect(harness.switchTo).toHaveBeenCalledWith('codex', { model: 'gpt-6', effort: 'high' })
+    expect(settings.setOption).not.toHaveBeenCalled()
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('leaves the model to the host for the harness’s remembered choice', () => {
+    const harness = harnessOf()
+    renderWithHarness(harness)
+    fireEvent.click(screen.getByRole('radio', { name: /^Codex/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Last used model/ }))
+    expect(harness.switchTo).toHaveBeenCalledWith('codex', undefined)
+  })
+
+  it('says models are loading for a harness whose list has not landed', () => {
+    renderWithHarness(harnessOf())
+    fireEvent.click(screen.getByRole('radio', { name: /^pi/ }))
+    expect(screen.getByRole('status')).toHaveTextContent('Loading models')
+  })
+
+  it('shows a harness the host cannot run with its reason and does not let it be picked', () => {
+    const harness = harnessOf()
+    renderWithHarness(harness)
+    const omp = screen.getByRole('radio', { name: /^omp/ })
+    expect(omp).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByText('not installed on build-box')).toBeTruthy()
+    fireEvent.click(omp)
+    expect(harness.prepare).not.toHaveBeenCalled()
+    expect(screen.queryByRole('group', { name: 'omp models' })).toBeNull()
+  })
+
+  it('headlines a remote host’s list with the host', () => {
+    renderWithHarness(harnessOf({ heading: 'Engine on build-box' }))
+    expect(screen.getByRole('radiogroup', { name: 'Engine on build-box' })).toBeTruthy()
+  })
+
+  it('replaces the read-only engine of a started chat with the switchable list', () => {
+    render(
+      <ModelChip
+        settings={settingsOf(baseSnapshot())}
+        engineChoice={{
+          engines: [{ id: 'claude', label: 'Claude' }],
+          current: 'claude',
+          locked: true,
+          onPick: vi.fn()
+        }}
+        harness={harnessOf()}
+        open
+        onOpenChange={() => {}}
+        focusControl={null}
+        notice={null}
+        onPickModel={() => {}}
+        onPickEffort={() => {}}
+      />
+    )
+    expect(screen.getByRole('radiogroup', { name: 'Engine' })).toBeTruthy()
+    expect(screen.queryByTitle('The engine is set for this chat.')).toBeNull()
+    expect(
+      screen.getByRole('button', { name: 'Model and effort: Claude · Opus 5.5 · High' })
+    ).toBeTruthy()
+  })
+
+  it('shows no harness list where the host offers no switch', () => {
+    renderWithHarness(undefined)
+    expect(screen.queryByRole('radiogroup', { name: 'Engine' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Model and effort: Opus 5.5 · High' })).toBeTruthy()
+  })
+
+  it('focuses the current harness when /switch opens the picker', () => {
+    renderWithHarness(harnessOf(), vi.fn(), 'harness')
+    expect(screen.getByRole('radio', { name: /^Claude/ })).toHaveFocus()
   })
 })

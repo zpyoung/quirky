@@ -38,6 +38,8 @@ export type MobileSessionTab =
       title: string
       sessionId: string
       agent: StructuredAgentId
+      /** Set by a host that read this phone's chat identity capability: the tab is a Chat. */
+      chatProvider?: true
       isActive: boolean
     }
   | {

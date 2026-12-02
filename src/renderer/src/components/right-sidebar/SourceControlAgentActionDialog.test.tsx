@@ -236,13 +236,9 @@ describe('SourceControlAgentActionDialog', () => {
       commandInputTemplate: '{basePrompt}',
       agentArgs: '--model saved'
     }
-    resetStore(
-      {
-        ...settingsWithGlobalRecipe(null),
-        experimentalNativeChat: true
-      },
-      [repoWithSavedRecipe('--model saved', 'build-box', 'ssh:build-box')]
-    )
+    resetStore(settingsWithGlobalRecipe(null), [
+      repoWithSavedRecipe('--model saved', 'build-box', 'ssh:build-box')
+    ])
 
     renderControlledDialog({
       repoId: 'repo-1',
@@ -273,20 +269,14 @@ describe('SourceControlAgentActionDialog', () => {
     expect(mocks.ensureRuntimeDetectedAgents).toHaveBeenCalledWith('env-1', 'repo-1::wt-1')
     expect(mocks.ensureDetectedAgents).not.toHaveBeenCalled()
   })
-  it('omits saved arguments from a structured local launch', async () => {
+  it('keeps saved arguments on a local launch even where a chat could run', async () => {
     setLocalRuntimeCapabilitiesForTests([STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY])
     const recipe = {
       agentId: 'codex' as const,
       commandInputTemplate: '{basePrompt}',
       agentArgs: '--model saved'
     }
-    resetStore(
-      {
-        ...settingsWithGlobalRecipe(recipe),
-        experimentalNativeChat: true
-      },
-      []
-    )
+    resetStore(settingsWithGlobalRecipe(recipe), [])
 
     renderControlledDialog({ savedAgentArgs: recipe.agentArgs })
 
@@ -294,7 +284,7 @@ describe('SourceControlAgentActionDialog', () => {
     expect(mocks.onStart).toHaveBeenCalledWith({
       agent: 'codex',
       commandInput: 'Resolve conflicts.',
-      agentArgs: undefined,
+      agentArgs: '--model saved',
       launchOptions: {}
     })
   })

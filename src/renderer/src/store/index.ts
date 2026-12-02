@@ -51,7 +51,7 @@ import { createStructuredSessionLaunchDirectorySlice } from './slices/structured
 import { createStructuredChatSleptAtSlice } from './slices/structured-chat-slept-at'
 import { createWorkspaceAttentionSlice } from './slices/workspace-attention/workspace-attention-slice'
 import { createAsksSlice } from './slices/fork-ask-question-tool/asks'
-import { createLedgerSlice } from './slices/ledger'
+import { createIssuesSlice } from './slices/issues'
 import { createLoopsSlice } from '@/fork-loops/loops-slice'
 import { createHeimdallFleetSlice } from './slices/fork-heimdall/fleet'
 import { e2eConfig } from '@/lib/e2e-config'
@@ -143,7 +143,7 @@ export const useAppStore = create<AppState>()(
           ...createStructuredSessionLaunchDirectorySlice(...a),
           ...createStructuredChatSleptAtSlice(...a),
           ...createWorkspaceAttentionSlice(...a),
-          ...createLedgerSlice(...a),
+          ...createIssuesSlice(...a),
           ...createAsksSlice(...a),
           ...createLoopsSlice(...a),
           ...createHeimdallFleetSlice(...a)

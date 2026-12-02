@@ -54,6 +54,10 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'agentSession.rewind': destructive('chat-discard-rewind'),
   'agentSession.respondToApproval': destructive('permission-answers'),
   'agentSession.respondToQuestion': destructive('permission-answers'),
+  // An answer the agent acts on, a confirmed decision change, and (as a hand-off answer) the end
+  // of the read-only gate: none can be taken back once the agent has them.
+  'agentSession.brainstorm.submit': destructive('permission-answers'),
+  'agentSession.brainstorm.confirmEdit': destructive('permission-answers'),
   'agentSession.subscribe': internal(CHAT_STREAM),
   'agentSession.subscribeAvailability': internal(CHAT_STREAM),
   'agentSession.subscribeStatus': internal(CHAT_STREAM),
@@ -144,6 +148,7 @@ export const NAMESPACE_DEFAULTS: Readonly<Record<string, MethodClass>> = {
   'host.': legacy('host'),
   'jira.': legacy('jira'),
   'ledger.': legacy('ledger'),
+  'issues.': legacy('issues'),
   'linear.': legacy('linear'),
   'loops:': legacy('loop'),
   'managedServer.': legacy('environment'),

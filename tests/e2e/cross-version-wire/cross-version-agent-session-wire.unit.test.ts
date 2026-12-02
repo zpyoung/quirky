@@ -180,15 +180,11 @@ describe('cross-version structured agent sessions', () => {
     })
   })
 
-  // Released phones ask createSupport whether a launch should be a chat at all, and the host's
-  // setting answered; a client that picks the mode itself advertises that it does.
+  // Released phones ask createSupport whether a launch should be a chat at all; the host now
+  // answers yes wherever a chat can run, as it does for a client that picks the mode itself.
   describe('a client that leaves the launch mode to the host', () => {
     const SEED = { model: 'seeded-model' }
-    const settingOff = (): unknown =>
-      runtimeStub({
-        getClientSettings: () => ({ experimentalStructuredNativeChat: false }),
-        structuredAgentSessionLaunchSeedOptions: () => SEED
-      })
+    const host = (): unknown => runtimeStub({ structuredAgentSessionLaunchSeedOptions: () => SEED })
     // The release's own list, so the day a release ships the launch-mode capability this still
     // describes a client without it.
     const released = (...extra: string[]): RpcClientIdentity => ({
@@ -207,7 +203,7 @@ describe('cross-version structured agent sessions', () => {
         'agentSession.createSupport',
         paramsFor('agentSession.createSupport'),
         client,
-        settingOff()
+        host()
       )
 
     beforeEach(async () => {
@@ -222,21 +218,10 @@ describe('cross-version structured agent sessions', () => {
       }
     })
 
-    it('is refused by a host whose setting is off, exactly as the release refused it', async () => {
+    it('is told a chat can run, with no setting consulted', async () => {
       const replies = await createSupport(current, released())
       expect(replies).toHaveLength(1)
-      expect(replies[0]).toMatchObject({
-        ok: false,
-        error: {
-          message: expect.stringContaining('structured_agent_session_unsupported')
-        }
-      })
-      if (baseline.methodNames.includes('agentSession.createSupport')) {
-        // Older clients read the existing refusal fields and ignore additive error metadata.
-        expect(replies[0]).toMatchObject({
-          error: (await createSupport(baseline, released()))[0]?.error
-        })
-      }
+      expect(replies[0]).toMatchObject({ ok: true, result: { supported: true } })
     })
 
     it('is supported once it picks the mode itself, with the host seed as an extra field', async () => {

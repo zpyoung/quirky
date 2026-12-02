@@ -314,6 +314,7 @@ function agentSessionRow(tab: LayoutContentTab, scope: Scope): RuntimeMobileSess
       defaultAgentChatLabel(agent),
     sessionId: tab.entityId,
     agent,
+    chatProvider: true,
     ...tabProps(tab),
     isActive: scope.activeTabId === tab.id
   }

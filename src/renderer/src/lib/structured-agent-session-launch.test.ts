@@ -111,6 +111,7 @@ import { hasStagedStructuredLaunchPrompt } from './structured-agent-session-laun
 import { resetStructuredAgentLaunchPersistenceForTests } from './structured-agent-session-launch-persistence'
 import { resetStructuredAgentLaunchRegistryForTests } from './structured-agent-session-launch-registry'
 import { getStructuredAgentSessionLaunchSelection } from './structured-agent-session-launch-options'
+import { holdStructuredLaunchPicksForRequest } from './structured-agent-session-launch-registry-request-picks'
 
 function launchIntent(
   worktreeId: string,
@@ -771,6 +772,23 @@ describe('startStructuredAgentLaunch', () => {
     await flushLaunchSettlement()
     expect(getStructuredAgentSessionLaunchSelection(intent.sessionId)?.seed).toEqual({
       model: 'gpt-5.6-luna'
+    })
+  })
+
+  it('starts a prompt-bearing launch with the picks registered for its request', async () => {
+    const worktreeId = 'wt-request-picks'
+    const intent = launchIntent(worktreeId, 'session-request-picks')
+    mocks.createIntent.mockReturnValueOnce(intent)
+    mocks.launch.mockReturnValue(new Promise(() => undefined))
+    holdStructuredLaunchPicksForRequest('request-picks', { model: 'gpt-5.6-sol' })
+
+    startStructuredAgentLaunch(worktreeId, 'codex', {
+      requestId: 'request-picks',
+      prompt: 'review the diff'
+    })
+
+    expect(getStructuredAgentSessionLaunchSelection(intent.sessionId)?.held).toEqual({
+      model: 'gpt-5.6-sol'
     })
   })
 

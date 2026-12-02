@@ -1,4 +1,12 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -22,6 +30,7 @@ import type { AgentSessionJournalIdentity } from '../../shared/agent-session-jou
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import {
   NATIVE_CHAT_VISUALS_SKILL_NAME,
+  nativeChatBrainstormSkillPath,
   resetNativeChatVisualsSkillLocationForTests,
   resolveNativeChatVisualsSkillLocation
 } from './native-chat-visuals-skill-location'
@@ -170,14 +179,35 @@ describe('the bundled skill', () => {
     )
   })
 
+  it('finds the brainstorm skill beside visuals, and keeps loading visuals without it', async () => {
+    const location = await resolveNativeChatVisualsSkillLocation([RESOURCE_DIR])
+    expect(location && nativeChatBrainstormSkillPath(location)).toBe(
+      join(RESOURCE_DIR, 'skills', 'quirky-brainstorm', 'SKILL.md')
+    )
+
+    resetNativeChatVisualsSkillLocationForTests()
+    const visualsOnly = tempDir()
+    mkdirSync(join(visualsOnly, '.claude-plugin'), { recursive: true })
+    writeFileSync(join(visualsOnly, '.claude-plugin', 'plugin.json'), '{}')
+    mkdirSync(join(visualsOnly, 'skills', NATIVE_CHAT_VISUALS_SKILL_NAME), { recursive: true })
+    writeFileSync(join(visualsOnly, 'skills', NATIVE_CHAT_VISUALS_SKILL_NAME, 'SKILL.md'), '')
+    const bare = await resolveNativeChatVisualsSkillLocation([visualsOnly])
+    expect(bare).not.toBeNull()
+    expect(bare && nativeChatBrainstormSkillPath(bare)).toBeNull()
+  })
+
   it('ships every file in the headless server build too', () => {
     const shipped = QUIRKYD_NATIVE_CHAT_VISUALS_ARTIFACTS.map((file) =>
       file.slice('native-chat-visuals/'.length)
     )
     expect(shipped).toEqual([
       '.claude-plugin/plugin.json',
-      `skills/${NATIVE_CHAT_VISUALS_SKILL_NAME}/SKILL.md`
+      `skills/${NATIVE_CHAT_VISUALS_SKILL_NAME}/SKILL.md`,
+      'skills/quirky-brainstorm/SKILL.md'
     ])
+    for (const file of shipped) {
+      expect(existsSync(join(RESOURCE_DIR, file))).toBe(true)
+    }
     const manifest = JSON.parse(readFileSync(join(RESOURCE_DIR, shipped[0]!), 'utf8'))
     expect(manifest.name).toMatch(/^[a-z0-9-]+$/)
   })

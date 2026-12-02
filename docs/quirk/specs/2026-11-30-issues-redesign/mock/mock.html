@@ -1,0 +1,1269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock review</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f6f6f4;
+  --surface: #ffffff;
+  --surface-2: #efefec;
+  --border: #d6d6d0;
+  --text: #1c1c1a;
+  --muted: #62625c;
+  --accent: #2f5fd0;
+  --accent-text: #ffffff;
+  --accent-soft: #e4ebfb;
+  --warn: #8a5a00;
+  --warn-soft: #fbf0d6;
+  --danger: #b3261e;
+  --ok: #1f7a3d;
+  --change: #c2410c;
+  --shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161615;
+    --surface: #1f1f1d;
+    --surface-2: #2a2a27;
+    --border: #3d3d38;
+    --text: #ececE8;
+    --muted: #a5a59d;
+    --accent: #7ba0ff;
+    --accent-text: #0d1424;
+    --accent-soft: #232c45;
+    --warn: #f0c36a;
+    --warn-soft: #3a2f14;
+    --danger: #ff8a80;
+    --ok: #6fd08c;
+    --change: #fb923c;
+    --shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+button, select, textarea { font: inherit; color: inherit; }
+button {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { background: var(--surface-2); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+select { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; }
+[hidden] { display: none !important; }
+
+.app { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.banner {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-bottom: 1px solid var(--border);
+  padding: 6px 12px;
+  font-weight: 600;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.chip {
+  display: inline-block;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 9px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.chip.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; margin-left: -1px; }
+.seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 6px 6px 0; }
+.seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); position: relative; }
+.toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.status { color: var(--muted); font-size: 13px; margin-left: auto; min-height: 1.4em; }
+.status.error { color: var(--danger); }
+
+.body { flex: 1; min-height: 0; display: grid; grid-template-columns: 272px minmax(0, 1fr); }
+.rail {
+  overflow: auto;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  padding: 10px 10px 16px;
+}
+.rail h2 { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 14px 4px 6px; }
+.rail h2:first-child { margin-top: 2px; }
+.rail ul { list-style: none; margin: 0; padding: 0; }
+.screen-item { display: flex; align-items: center; gap: 4px; border-radius: 6px; }
+.screen-item.current { background: var(--accent-soft); }
+.screen-item > button.go {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 6px 8px;
+}
+.screen-item .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { width: 9px; height: 9px; flex: none; border-radius: 50%; border: 2px solid var(--muted); align-self: center; }
+.dot.visited { background: var(--ok); border-color: var(--ok); }
+.count { color: var(--muted); font-size: 12px; margin-left: auto; white-space: nowrap; }
+.mark { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--muted); padding-right: 6px; cursor: pointer; }
+.note { color: var(--muted); font-size: 12px; margin: 2px 8px 4px; }
+.skipped li { margin: 2px 8px; font-size: 12px; color: var(--muted); }
+.pin-row { border: 1px solid var(--border); border-radius: 8px; margin: 0 2px 6px; background: var(--surface); }
+.pin-row.selected { border-color: var(--accent); }
+.pin-row > button.head { width: 100%; text-align: left; border: 0; background: transparent; padding: 6px 8px; display: block; }
+.pin-row .meta { color: var(--muted); font-size: 12px; }
+.badge { font-size: 11px; border-radius: 999px; padding: 0 7px; background: var(--surface-2); border: 1px solid var(--border); margin-left: 4px; white-space: nowrap; }
+.badge.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.badge.ok { color: var(--ok); }
+.thread { padding: 0 8px 8px; }
+.msg { margin-top: 6px; padding: 6px 8px; border-radius: 6px; background: var(--surface-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.agent { background: var(--accent-soft); }
+.msg .who { display: block; font-size: 11px; color: var(--muted); }
+.msg.last-reply { outline: 2px solid var(--ok); }
+
+.stage { position: relative; min-width: 0; min-height: 0; overflow: auto; display: flex; justify-content: center; padding: 12px; background: var(--surface-2); }
+.frame-box { position: relative; width: 100%; max-width: 100%; height: 100%; min-height: 360px; background: #fff; border-radius: 6px; box-shadow: 0 0 0 1px var(--border), 0 1px 4px rgba(0,0,0,0.12); }
+.frame-box.mobile { width: 390px; }
+.frame-box iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; border-radius: 6px; }
+.overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: 6px; }
+.box { position: absolute; pointer-events: none; border-radius: 2px; }
+.box.hover { outline: 2px solid var(--accent); outline-offset: 0; background: rgba(47, 95, 208, 0.08); }
+.box.changed { outline: 2px dashed var(--change); outline-offset: 1px; }
+.box .tag { position: absolute; left: 0; top: -20px; background: var(--accent); color: var(--accent-text); font-size: 11px; line-height: 16px; padding: 1px 6px; border-radius: 3px; white-space: nowrap; }
+.box.changed .tag { background: var(--change); color: #fff; }
+.pin {
+  position: absolute;
+  pointer-events: auto;
+  width: 26px; height: 26px; padding: 0;
+  transform: translate(-50%, -50%);
+  border-radius: 50% 50% 50% 4px;
+  background: var(--accent); color: var(--accent-text); border: 2px solid #fff;
+  font-weight: 700; font-size: 12px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+}
+.pin:hover:not(:disabled) { background: var(--accent); filter: brightness(1.12); }
+.pin.resolved { background: var(--ok); color: #fff; }
+.pin.selected { outline: 3px solid var(--text); }
+.pop {
+  position: absolute;
+  pointer-events: auto;
+  width: min(300px, calc(100% - 16px));
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow);
+  padding: 10px;
+  z-index: 5;
+}
+.pop h3 { margin: 0 0 6px; font-size: 13px; }
+.pop textarea { width: 100%; min-height: 76px; resize: vertical; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
+.pop .row { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; align-items: center; }
+.pop .err { color: var(--danger); font-size: 12px; margin-right: auto; }
+
+.verdict { background: var(--surface); border-top: 1px solid var(--border); padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.verdict .spacer { flex: 1; }
+.verdict .panel { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; }
+.verdict .panel textarea { width: 100%; min-height: 64px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
+.verdict .panel .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.verdict .err { color: var(--danger); }
+.verdict .info { color: var(--muted); }
+
+@media (max-width: 760px) {
+  .body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .rail { max-height: 34vh; border-right: 0; border-bottom: 1px solid var(--border); }
+  .stage { padding: 6px; }
+  .frame-box.mobile { width: 390px; max-width: 100%; }
+  .status { margin-left: 0; flex-basis: 100%; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="banner" id="banner" hidden></div>
+  <header class="bar" id="toolbar">
+    <span class="chip" id="version-chip"></span>
+    <label id="version-wrap" hidden>Version <select id="version-picker" aria-label="Mock version"></select></label>
+    <div class="seg" role="group" aria-label="Mode">
+      <button type="button" id="mode-interact" aria-pressed="true">Interact</button>
+      <button type="button" id="mode-comment" aria-pressed="false">Comment</button>
+    </div>
+    <div class="seg" role="group" aria-label="Viewport">
+      <button type="button" id="vp-desktop" aria-pressed="true">Desktop</button>
+      <button type="button" id="vp-mobile" aria-pressed="false">Mobile 390px</button>
+    </div>
+    <label class="toggle"><input type="checkbox" id="show-changes"> Show changes</label>
+    <div class="seg" role="group" aria-label="State" id="state-switch" hidden></div>
+    <span class="status" id="status" role="status" aria-live="polite"></span>
+  </header>
+  <div class="body">
+    <nav class="rail" id="rail" aria-label="Screens"></nav>
+    <main class="stage">
+      <div class="frame-box" id="frame-box">
+        <iframe id="mock-frame" title="Mock under review"></iframe>
+        <div class="overlay" id="overlay">
+          <div id="layer-changes"></div>
+          <div id="layer-hover"></div>
+          <div id="layer-pins"></div>
+          <div id="layer-pop"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+  <footer class="verdict" id="verdict" hidden></footer>
+</div>
+<script id="quirk-mock-boot" type="application/json">{"mode":"offline","version":1,"latest":1,"versions":[1],"revision":"06c81a26063ac569","screens":{"ui_layer":true,"screens":[{"id":"issues-list","title":"Issues page, list","purpose":"The main home: a project's issues grouped by status, with built-in and saved views in a sidebar and a triage count on the nav.","states":["default","empty","loading","error"],"elements":[{"pin":"nav-issues","label":"Issues nav item with triage count","component":"SidebarNav item + Badge"},{"pin":"views","label":"Built-in and saved views","component":"SidebarNav-style list rows"},{"pin":"save-view","label":"Save current filters as a view","component":"Button"},{"pin":"filter-bar","label":"Filter chips (kind, priority, label, filed by, worktree)","component":"DropdownMenu + Badge"},{"pin":"view-toggle","label":"List / Board toggle","component":"ToggleGroup"},{"pin":"new-issue","label":"New issue button","component":"Button"},{"pin":"status-group","label":"Collapsible status group header","component":"Collapsible"},{"pin":"row","label":"Dense issue row","component":null},{"pin":"live-marker","label":"Agent working / PR open marker","component":null},{"pin":"group-scope","label":"Project / group scope switcher","component":"Select"},{"pin":"empty-cta","label":"Empty state","component":null},{"pin":"error-retry","label":"Host unreachable error with retry","component":"Button"}]},{"id":"issue-detail","title":"Issue open in side pane","purpose":"Read and edit one issue in place without leaving the list: description, activity with comments, and a properties rail.","states":["default","conflict"],"elements":[{"pin":"pane-title","label":"Editable title","component":"Input"},{"pin":"pane-desc","label":"Editable description","component":"Textarea"},{"pin":"activity","label":"Activity feed (comments and changes)","component":null},{"pin":"comment-box","label":"Comment box","component":"Textarea"},{"pin":"prop-status","label":"Status property","component":"Select"},{"pin":"prop-priority","label":"Priority property","component":"Select"},{"pin":"prop-kind","label":"Kind property","component":"Select"},{"pin":"prop-labels","label":"Labels","component":"Popover + Command"},{"pin":"prop-location","label":"Code location (opens file)","component":null},{"pin":"prop-links","label":"Relations (duplicate, related, blocks)","component":null},{"pin":"prop-work","label":"Linked work: worktree, branch, PR, checks","component":null},{"pin":"prop-filed","label":"Filed by, with session link","component":null},{"pin":"start-work","label":"Start work button","component":"Button"},{"pin":"expand","label":"Expand to full page","component":"Button"},{"pin":"conflict-pick","label":"Concurrent edit: pick a value","component":null}]},{"id":"issues-board","title":"Issues page, board","purpose":"The same issues as columns per status; dragging a card changes its status.","states":["default"],"skipped_states":[{"state":"empty","reason":"same empty state as the list view"}],"elements":[{"pin":"column","label":"Status column","component":null},{"pin":"card","label":"Issue card","component":"Card"},{"pin":"view-toggle","label":"List / Board toggle","component":"ToggleGroup"}]},{"id":"triage","title":"Triage inbox","purpose":"Make a keep-or-cancel call on agent filings and stale issues one at a time, and glance at what agents changed.","states":["default","stale","empty"],"elements":[{"pin":"queue","label":"Triage queue with count","component":null},{"pin":"triage-card","label":"Current issue","component":null},{"pin":"actions","label":"Accept / priority / duplicate / cancel with key hints","component":"Button + kbd chips"},{"pin":"dup-hint","label":"Possible duplicate suggestion","component":null},{"pin":"agent-changes","label":"Changed by agents, with undo","component":null},{"pin":"stale-tag","label":"Stale marker and reason","component":"Badge"},{"pin":"inbox-zero","label":"Inbox empty state","component":null}]},{"id":"quick-create","title":"Quick-create","purpose":"File an issue in one line from anywhere, with optional chips and a non-blocking similar-issues hint.","states":["default","similar"],"elements":[{"pin":"qc-title","label":"Title field","component":"Input"},{"pin":"qc-chips","label":"Kind, priority, labels chips","component":"DropdownMenu"},{"pin":"qc-location","label":"Prefilled location","component":"Badge"},{"pin":"qc-desc","label":"Optional description","component":"Textarea"},{"pin":"qc-similar","label":"Similar issues hint","component":null},{"pin":"qc-submit","label":"Create","component":"Button"}]},{"id":"start-work","title":"Start work","purpose":"Turn an issue into work: a new worktree with an agent, or send it to a chat or worktree that's already open.","states":["default","existing"],"elements":[{"pin":"sw-mode","label":"New worktree / existing session","component":"Tabs"},{"pin":"sw-name","label":"Worktree name","component":"Input"},{"pin":"sw-agent","label":"Agent picker","component":"Select"},{"pin":"sw-prompt","label":"Prompt preview","component":"Textarea"},{"pin":"sw-session","label":"Open session list","component":null},{"pin":"sw-go","label":"Start","component":"Button"}]},{"id":"decisions","title":"Decisions","purpose":"The project's decision log: ADR-style records with their own statuses, linked to the issues they came from.","states":["default","empty"],"elements":[{"pin":"dec-list","label":"Decision list","component":null},{"pin":"dec-status","label":"Decision status","component":"Badge"},{"pin":"dec-detail","label":"Context, decision, consequences","component":null},{"pin":"dec-supersede","label":"Superseded-by link","component":null},{"pin":"dec-new","label":"New decision","component":"Button"}]},{"id":"sidebar-panel","title":"Right-sidebar Issues panel","purpose":"A compact list of the current project's issues beside your work, built from the same parts as the page.","states":["default","empty"],"elements":[{"pin":"panel-tab","label":"Issues tab with triage count","component":null},{"pin":"panel-filter","label":"This worktree / whole project filter","component":"ToggleGroup"},{"pin":"panel-row","label":"Compact row","component":null},{"pin":"panel-open-page","label":"Open in page","component":"Button"},{"pin":"panel-new","label":"New issue","component":"Button"}]}]},"changed":[],"mock_html":"\u003c!doctype html>\u003chtml>\u003chead>\u003cmeta charset='utf-8'>\u003cmeta name='viewport' content='width=device-width,initial-scale=1'>\u003ctitle>Issues mock v1\u003c/title>\u003cstyle>\n*{box-sizing:border-box}body{margin:0;font:13px/1.4 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:#222;background:#f6f6f7}\na{color:#3a5bd9;text-decoration:none}.nim{color:#888}.sp{flex:1}\n.screen{display:none}.screen.cur{display:block}\n.screen>[data-state]{display:flex;min-height:100vh}\n.appnav{width:132px;background:#ececee;border-right:1px solid #ddd;padding:10px 6px;display:flex;flex-direction:column;gap:2px}\n.brand{font-weight:600;padding:4px 8px 10px}.nv{padding:5px 8px;border-radius:6px;color:#333;display:flex;justify-content:space-between}.nv.on{background:#dcdce2;font-weight:600}\n.badge{background:#3a5bd9;color:#fff;border-radius:9px;padding:0 6px;font-size:11px}\n.views{width:170px;border-right:1px solid #e3e3e6;padding:10px 6px;display:flex;flex-direction:column;gap:1px;background:#fafafa}\n.scope{font-weight:600;padding:4px 8px 8px}.vw{padding:4px 8px;border-radius:6px;color:#333;display:flex;justify-content:space-between}.vw.on{background:#e6e8f3}\n.vh{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#888;padding:12px 8px 4px;font-weight:600}\n.cnt{color:#999;font-size:12px}.ghost{background:none;border:0;color:#666;cursor:pointer;font:inherit;padding:4px 8px;text-align:left}\n.main{flex:1;min-width:0;position:relative;display:flex;flex-direction:column}\n.tb{display:flex;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid #e3e3e6;background:#fff}\n.tb h1{font-size:14px;margin:0 8px 0 0}.chips{display:flex;gap:4px;flex-wrap:wrap}.chip{border:1px dashed #ccc;border-radius:12px;padding:1px 8px;color:#666;font-size:12px}\n.tog{display:flex;border:1px solid #ddd;border-radius:6px;overflow:hidden}.tog .t{padding:3px 10px;color:#555}.tog .t.on{background:#e6e8f3;color:#222}\n.btn{border:1px solid #d5d5da;background:#fff;border-radius:6px;padding:4px 10px;color:#222;cursor:pointer;font:inherit;display:inline-flex;gap:6px;align-items:center}.btn.pri{background:#3a5bd9;color:#fff;border-color:#3a5bd9}\nkbd{font:11px ui-monospace,monospace;border:1px solid #ccc;border-bottom-width:2px;border-radius:4px;padding:0 4px;color:#555;background:#fafafa}.btn.pri kbd{color:#fff;background:transparent;border-color:#8ea0ea}\n.list{background:#fff;flex:1;overflow:auto}.grp{padding:6px 14px;background:#f3f3f5;font-weight:600;font-size:12px;color:#555;border-bottom:1px solid #eee}\n.row{display:flex;gap:8px;align-items:center;padding:6px 14px;border-bottom:1px solid #f0f0f2;color:#222;white-space:nowrap}.row:hover{background:#f7f8fc}.row.sel{background:#e6e8f3}\n.prio{width:22px;font-size:11px;letter-spacing:-1px}.p-urg{color:#d23c3c;font-weight:700}.p-hi{color:#c77a12}.p-med{color:#888}.p-low{color:#bbb}.p-none{color:#ccc}\n.iid{font:12px ui-monospace,monospace;color:#888;width:54px}.kind{color:#888;width:12px}.ttl{flex:1;overflow:hidden;text-overflow:ellipsis}\n.lbl{border:1px solid #ddd;border-radius:10px;padding:0 7px;font-size:11px;color:#666}.lbl.warn{border-color:#e7b05a;color:#9a6408}.lbl.ok{border-color:#7cc49a;color:#2c7a4b}\n.live{color:#2c9a5b;font-size:11px}.meta{color:#999;font-size:12px;width:90px;text-align:right}.ok{color:#2c7a4b}\n.skel span{display:block;height:10px;width:70%;background:#eee;border-radius:4px}\n.empty{margin:80px auto;text-align:center;max-width:380px;color:#555}.empty h2{font-size:16px;color:#222}.empty.small{margin:30px 12px}\n.split{display:flex;flex:1;min-height:0}.narrow{flex:0 0 38%;border-right:1px solid #e3e3e6}.narrow .meta,.narrow .lbl{display:none}\n.pane{flex:1;display:flex;background:#fff;min-width:0}.content{flex:1;padding:12px 18px;min-width:0}.ph{display:flex;align-items:center}\n.etitle{font-size:16px;margin:8px 0}.edesc{color:#333;padding:6px 0;border-radius:4px}.etitle:hover,.edesc:hover{background:#f7f7f9}\n.activity{margin-top:14px;border-top:1px solid #eee;padding-top:8px;display:flex;flex-direction:column;gap:6px}.ev{color:#777;font-size:12px}.cm{background:#f6f7fb;border-radius:6px;padding:8px}\n.cbox{width:100%;margin-top:10px;min-height:56px;border:1px solid #ddd;border-radius:6px;padding:6px;font:inherit}\n.rail{width:240px;border-left:1px solid #eee;padding:12px;display:flex;flex-direction:column;gap:10px;font-size:12px}\n.prop{display:flex;gap:8px}.prop>span{width:64px;color:#888;flex:none}.code{font:12px ui-monospace,monospace}\n.conflict{border:1px solid #e7b05a;background:#fff8ea;border-radius:6px;padding:8px;margin:6px 0}.cf{display:flex;gap:10px;margin-top:6px}.cf>div{flex:1}\n.board{display:flex;gap:10px;padding:12px;overflow:auto;flex:1}.col{flex:1;min-width:150px;background:#efeff2;border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px}\n.ch{font-weight:600;font-size:12px;color:#555}.card{background:#fff;border:1px solid #e3e3e6;border-radius:6px;padding:8px;color:#222;display:flex;flex-direction:column;gap:4px}\n.tri{display:flex;flex:1}.queue{width:300px;border-right:1px solid #e3e3e6;background:#fff;padding:6px;display:flex;flex-direction:column;gap:2px}\n.qi{padding:6px 8px;border-radius:6px;color:#333;font-size:12px}.qi.on{background:#e6e8f3}.qi.ch{display:flex;align-items:center;gap:6px;color:#555}.qi.ch button{margin-left:auto}\n.tcard{flex:1;padding:24px 30px;background:#fff}.tcard h2{font-size:17px}.dup{background:#f3f6ff;border:1px solid #cdd7fb;border-radius:6px;padding:8px;margin:12px 0}\n.acts{display:flex;gap:8px;align-items:center;margin-top:14px;flex-wrap:wrap}\n.scrim{position:absolute;inset:0;background:rgba(20,20,30,.25);display:flex;align-items:flex-start;justify-content:center;padding-top:70px}\n.dialog{background:#fff;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.2);width:520px;max-width:94%;padding:14px;display:flex;flex-direction:column;gap:8px}\n.dialog h2{font-size:15px;margin:0}.dialog input,.dialog textarea,.sel{border:1px solid #ddd;border-radius:6px;padding:6px;font:inherit}.qtitle{font-size:15px;border:0!important;padding:4px 0!important}\n.dialog label{font-size:12px;color:#777}.dialog textarea{min-height:60px}.sessions{display:flex;flex-direction:column;gap:4px}.srow{padding:6px;border:1px solid #eee;border-radius:6px;color:#333!important;font-size:13px!important}\n.ws{display:flex;flex:1}.term{flex:1;background:#1d1d22;color:#ddd;padding:12px}.term pre{font:12px ui-monospace,monospace;color:#cfd}\n.rpanel{width:300px;background:#fff;border-left:1px solid #ddd;display:flex;flex-direction:column}.rtabs{display:flex;gap:12px;padding:8px 10px;border-bottom:1px solid #eee;color:#777}.rtabs .on{color:#222;font-weight:600}\n.ptools{display:flex;align-items:center;gap:6px;padding:6px 8px}.grp.small{padding:4px 10px;font-size:11px}\n.prow{display:flex;gap:6px;align-items:center;padding:5px 10px;color:#222;border-bottom:1px solid #f2f2f2;white-space:nowrap;font-size:12px}\n#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:6px 12px;border-radius:6px;font-size:12px;display:none}\n@media (max-width:600px){.views,.appnav{display:none}.split{flex-direction:column}.narrow{flex:none;max-height:40vh}.rail{width:auto;border-left:0}.pane{flex-direction:column}.tri{flex-direction:column}.queue{width:auto}.rpanel{width:100%}.ws{flex-direction:column}.meta{display:none}}\n\u003c/style>\u003c/head>\u003cbody>\u003csection data-screen=\"issues-list\" class=\"screen\">\u003cdiv data-state=\"default\">\u003cnav class=\"appnav\">\u003cdiv class=\"brand\">Quirky\u003c/div>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Worktrees\u003c/a>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Chat\u003c/a>\u003ca class=\"nv on\" href=\"#/issues-list\" data-pin=\"nav-issues\">Issues \u003cspan class=\"badge\">4\u003c/span>\u003c/a>\u003ca class=\"nv nim\" href=\"#\">Settings\u003c/a>\u003c/nav>\u003caside class=\"views\" data-pin=\"views\">\u003cdiv class=\"scope\" data-pin=\"group-scope\">quirky ▾\u003c/div>\u003ca class=\"vw\" href=\"#/triage\">Triage\u003cspan class=\"cnt\">4\u003c/span>\u003c/a>\u003ca class=\"vw on\" href=\"#/issues-list\">Active\u003cspan class=\"cnt\">7\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Backlog\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Agents working\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">All issues\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/decisions\">Decisions\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003cdiv class=\"vh\">Saved views\u003c/div>\u003ca class=\"vw nim\" href=\"#\">Flaky tests\u003cspan class=\"cnt\">3\u003c/span>\u003c/a>\u003ca class=\"vw nim\" href=\"#\">Mobile parity\u003cspan class=\"cnt\">5\u003c/span>\u003c/a>\u003cbutton class=\"ghost\" data-pin=\"save-view\">+ Save current view\u003c/button>\u003c/aside>\u003cmain class=\"main\">\u003cdiv class=\"tb\">\u003ch1>Active\u003c/h1>\u003cdiv class=\"chips\" data-pin=\"filter-bar\">\u003cspan class=\"chip\">Kind\u003c/span>\u003cspan class=\"chip\">Priority\u003c/span>\u003cspan class=\"chip\">Label\u003c/span>\u003cspan class=\"chip\">Filed by\u003c/span>\u003cspan class=\"chip\">Worktree\u003c/span>\u003c/div>\u003cdiv class=\"sp\">\u003c/div>\u003cdiv class=\"tog\" data-pin=\"view-toggle\">\u003ca class=\"t on\" href=\"#/issues-list\">List\u003c/a>\u003ca class=\"t\" href=\"#/issues-board\">Board\u003c/a>\u003c/div>\u003ca class=\"btn pri\" href=\"#/quick-create\" data-pin=\"new-issue\">New issue \u003ckbd>⌘⇧I\u003c/kbd>\u003c/a>\u003c/div>\u003cdiv class=\"list\">\u003cdiv class=\"grp\" data-pin=\"status-group\">\u003cspan class=\"caret\">▾\u003c/span> In Progress \u003cspan class=\"cnt\">2\u003c/span>\u003c/div>\u003ca class=\"row\" href=\"#/issue-detail\" data-pin=\"row\">\u003cspan class=\"prio p-urg\">!!!\u003c/span>\u003cspan class=\"iid\">QRK-41\u003c/span>\u003cspan class=\"kind\" title=\"Bug\">●\u003c/span>\u003cspan class=\"ttl\">Reattach quarantine armed on 1 of 4 PTY-swap paths\u003c/span>\u003cspan class=\"lbl\">pty\u003c/span>\u003cspan class=\"live\" data-pin=\"live-marker\">⬤ PR #812 · checks passing\u003c/span>\u003cspan class=\"meta\">Claude · 2d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-hi\">▮▮▮\u003c/span>\u003cspan class=\"iid\">QRK-44\u003c/span>\u003cspan class=\"kind\" title=\"Bug\">●\u003c/span>\u003cspan class=\"ttl\">ask-services pulls electron into the node-only graph\u003c/span>\u003cspan class=\"lbl\">build\u003c/span>\u003cspan class=\"live\">⬤ Codex working\u003c/span>\u003cspan class=\"meta\">Codex · 1d\u003c/span>\u003c/a>\u003cdiv class=\"grp\">\u003cspan class=\"caret\">▾\u003c/span> Todo \u003cspan class=\"cnt\">3\u003c/span>\u003c/div>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-med\">▮▮\u003c/span>\u003cspan class=\"iid\">QRK-38\u003c/span>\u003cspan class=\"kind\" title=\"Task\">○\u003c/span>\u003cspan class=\"ttl\">Evaluate whether focused handoffs open transcript refs\u003c/span>\u003cspan class=\"lbl\">handoff\u003c/span>\u003cspan class=\"meta\">you · 6d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-med\">▮▮\u003c/span>\u003cspan class=\"iid\">QRK-35\u003c/span>\u003cspan class=\"kind\" title=\"Test gap\">◐\u003c/span>\u003cspan class=\"ttl\">Composer IME deferral and remount untested in fork shape\u003c/span>\u003cspan class=\"lbl\">composer\u003c/span>\u003cspan class=\"lbl\">tests\u003c/span>\u003cspan class=\"meta\">Claude · 4d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-low\">▮\u003c/span>\u003cspan class=\"iid\">QRK-39\u003c/span>\u003cspan class=\"kind\" title=\"Test gap\">◐\u003c/span>\u003cspan class=\"ttl\">tabs-terminal-dock host-mirror assertions flake alone\u003c/span>\u003cspan class=\"lbl\">tests\u003c/span>\u003cspan class=\"meta\">Claude · 4d\u003c/span>\u003c/a>\u003cdiv class=\"grp\">\u003cspan class=\"caret\">▾\u003c/span> Backlog \u003cspan class=\"cnt\">2\u003c/span>\u003c/div>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-low\">▮\u003c/span>\u003cspan class=\"iid\">QRK-22\u003c/span>\u003cspan class=\"kind\" title=\"Idea\">◇\u003c/span>\u003cspan class=\"ttl\">Group worktree list by linked issue\u003c/span>\u003cspan class=\"lbl\">worktrees\u003c/span>\u003cspan class=\"meta\">you · 12d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-none\">–\u003c/span>\u003cspan class=\"iid\">QRK-19\u003c/span>\u003cspan class=\"kind\" title=\"Task\">○\u003c/span>\u003cspan class=\"ttl\">Declare upstream-owned files touched by the ledger PR\u003c/span>\u003cspan class=\"lbl\">upstream\u003c/span>\u003cspan class=\"meta\">Claude · 15d\u003c/span>\u003c/a>\u003cdiv class=\"grp\">\u003cspan class=\"caret\">▸\u003c/span> Done \u003cspan class=\"cnt\">23\u003c/span>\u003c/div>\u003c/div>\u003c/main>\u003c/div>\u003cdiv data-state=\"empty\">\u003cnav class=\"appnav\">\u003cdiv class=\"brand\">Quirky\u003c/div>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Worktrees\u003c/a>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Chat\u003c/a>\u003ca class=\"nv on\" href=\"#/issues-list\" data-pin=\"nav-issues\">Issues \u003cspan class=\"badge\">4\u003c/span>\u003c/a>\u003ca class=\"nv nim\" href=\"#\">Settings\u003c/a>\u003c/nav>\u003caside class=\"views\" data-pin=\"views\">\u003cdiv class=\"scope\" data-pin=\"group-scope\">quirky ▾\u003c/div>\u003ca class=\"vw\" href=\"#/triage\">Triage\u003cspan class=\"cnt\">4\u003c/span>\u003c/a>\u003ca class=\"vw on\" href=\"#/issues-list\">Active\u003cspan class=\"cnt\">7\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Backlog\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Agents working\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">All issues\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/decisions\">Decisions\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003cdiv class=\"vh\">Saved views\u003c/div>\u003ca class=\"vw nim\" href=\"#\">Flaky tests\u003cspan class=\"cnt\">3\u003c/span>\u003c/a>\u003ca class=\"vw nim\" href=\"#\">Mobile parity\u003cspan class=\"cnt\">5\u003c/span>\u003c/a>\u003cbutton class=\"ghost\" data-pin=\"save-view\">+ Save current view\u003c/button>\u003c/aside>\u003cmain class=\"main\">\u003cdiv class=\"tb\">\u003ch1>Active\u003c/h1>\u003cdiv class=\"chips\" data-pin=\"filter-bar\">\u003cspan class=\"chip\">Kind\u003c/span>\u003cspan class=\"chip\">Priority\u003c/span>\u003cspan class=\"chip\">Label\u003c/span>\u003cspan class=\"chip\">Filed by\u003c/span>\u003cspan class=\"chip\">Worktree\u003c/span>\u003c/div>\u003cdiv class=\"sp\">\u003c/div>\u003cdiv class=\"tog\" data-pin=\"view-toggle\">\u003ca class=\"t on\" href=\"#/issues-list\">List\u003c/a>\u003ca class=\"t\" href=\"#/issues-board\">Board\u003c/a>\u003c/div>\u003ca class=\"btn pri\" href=\"#/quick-create\" data-pin=\"new-issue\">New issue \u003ckbd>⌘⇧I\u003c/kbd>\u003c/a>\u003c/div>\u003cdiv class=\"empty\" data-pin=\"empty-cta\">\u003ch2>No issues yet\u003c/h2>\u003cp>Agents file what they notice but don't fix, and it lands in Triage. You can file one yourself too.\u003c/p>\u003ca class=\"btn pri\" href=\"#/quick-create\">New issue\u003c/a>\u003c/div>\u003c/main>\u003c/div>\u003cdiv data-state=\"loading\">\u003cnav class=\"appnav\">\u003cdiv class=\"brand\">Quirky\u003c/div>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Worktrees\u003c/a>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Chat\u003c/a>\u003ca class=\"nv on\" href=\"#/issues-list\" data-pin=\"nav-issues\">Issues \u003cspan class=\"badge\">4\u003c/span>\u003c/a>\u003ca class=\"nv nim\" href=\"#\">Settings\u003c/a>\u003c/nav>\u003caside class=\"views\" data-pin=\"views\">\u003cdiv class=\"scope\" data-pin=\"group-scope\">quirky ▾\u003c/div>\u003ca class=\"vw\" href=\"#/triage\">Triage\u003cspan class=\"cnt\">4\u003c/span>\u003c/a>\u003ca class=\"vw on\" href=\"#/issues-list\">Active\u003cspan class=\"cnt\">7\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Backlog\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Agents working\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">All issues\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/decisions\">Decisions\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003cdiv class=\"vh\">Saved views\u003c/div>\u003ca class=\"vw nim\" href=\"#\">Flaky tests\u003cspan class=\"cnt\">3\u003c/span>\u003c/a>\u003ca class=\"vw nim\" href=\"#\">Mobile parity\u003cspan class=\"cnt\">5\u003c/span>\u003c/a>\u003cbutton class=\"ghost\" data-pin=\"save-view\">+ Save current view\u003c/button>\u003c/aside>\u003cmain class=\"main\">\u003cdiv class=\"tb\">\u003ch1>Active\u003c/h1>\u003cdiv class=\"chips\" data-pin=\"filter-bar\">\u003cspan class=\"chip\">Kind\u003c/span>\u003cspan class=\"chip\">Priority\u003c/span>\u003cspan class=\"chip\">Label\u003c/span>\u003cspan class=\"chip\">Filed by\u003c/span>\u003cspan class=\"chip\">Worktree\u003c/span>\u003c/div>\u003cdiv class=\"sp\">\u003c/div>\u003cdiv class=\"tog\" data-pin=\"view-toggle\">\u003ca class=\"t on\" href=\"#/issues-list\">List\u003c/a>\u003ca class=\"t\" href=\"#/issues-board\">Board\u003c/a>\u003c/div>\u003ca class=\"btn pri\" href=\"#/quick-create\" data-pin=\"new-issue\">New issue \u003ckbd>⌘⇧I\u003c/kbd>\u003c/a>\u003c/div>\u003cdiv class=\"list\">\u003cdiv class=\"row skel\">\u003cspan>\u003c/span>\u003c/div>\u003cdiv class=\"row skel\">\u003cspan>\u003c/span>\u003c/div>\u003cdiv class=\"row skel\">\u003cspan>\u003c/span>\u003c/div>\u003cdiv class=\"row skel\">\u003cspan>\u003c/span>\u003c/div>\u003cdiv class=\"row skel\">\u003cspan>\u003c/span>\u003c/div>\u003cdiv class=\"row skel\">\u003cspan>\u003c/span>\u003c/div>\u003cdiv class=\"row skel\">\u003cspan>\u003c/span>\u003c/div>\u003c/div>\u003c/main>\u003c/div>\u003cdiv data-state=\"error\">\u003cnav class=\"appnav\">\u003cdiv class=\"brand\">Quirky\u003c/div>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Worktrees\u003c/a>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Chat\u003c/a>\u003ca class=\"nv on\" href=\"#/issues-list\" data-pin=\"nav-issues\">Issues \u003cspan class=\"badge\">4\u003c/span>\u003c/a>\u003ca class=\"nv nim\" href=\"#\">Settings\u003c/a>\u003c/nav>\u003caside class=\"views\" data-pin=\"views\">\u003cdiv class=\"scope\" data-pin=\"group-scope\">quirky ▾\u003c/div>\u003ca class=\"vw\" href=\"#/triage\">Triage\u003cspan class=\"cnt\">4\u003c/span>\u003c/a>\u003ca class=\"vw on\" href=\"#/issues-list\">Active\u003cspan class=\"cnt\">7\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Backlog\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Agents working\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">All issues\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/decisions\">Decisions\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003cdiv class=\"vh\">Saved views\u003c/div>\u003ca class=\"vw nim\" href=\"#\">Flaky tests\u003cspan class=\"cnt\">3\u003c/span>\u003c/a>\u003ca class=\"vw nim\" href=\"#\">Mobile parity\u003cspan class=\"cnt\">5\u003c/span>\u003c/a>\u003cbutton class=\"ghost\" data-pin=\"save-view\">+ Save current view\u003c/button>\u003c/aside>\u003cmain class=\"main\">\u003cdiv class=\"tb\">\u003ch1>Active\u003c/h1>\u003cdiv class=\"chips\" data-pin=\"filter-bar\">\u003cspan class=\"chip\">Kind\u003c/span>\u003cspan class=\"chip\">Priority\u003c/span>\u003cspan class=\"chip\">Label\u003c/span>\u003cspan class=\"chip\">Filed by\u003c/span>\u003cspan class=\"chip\">Worktree\u003c/span>\u003c/div>\u003cdiv class=\"sp\">\u003c/div>\u003cdiv class=\"tog\" data-pin=\"view-toggle\">\u003ca class=\"t on\" href=\"#/issues-list\">List\u003c/a>\u003ca class=\"t\" href=\"#/issues-board\">Board\u003c/a>\u003c/div>\u003ca class=\"btn pri\" href=\"#/quick-create\" data-pin=\"new-issue\">New issue \u003ckbd>⌘⇧I\u003c/kbd>\u003c/a>\u003c/div>\u003cdiv class=\"empty\">\u003ch2>Can't reach mac-studio\u003c/h2>\u003cp>Issues for this project live on the remote host, which isn't responding. Nothing you saw is lost.\u003c/p>\u003cbutton class=\"btn\" data-pin=\"error-retry\" onclick=\"toast('Retrying…')\">Retry\u003c/button>\u003c/div>\u003c/main>\u003c/div>\u003c/section>\u003csection data-screen=\"issue-detail\" class=\"screen\">\u003cdiv data-state=\"default\">\u003cnav class=\"appnav\">\u003cdiv class=\"brand\">Quirky\u003c/div>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Worktrees\u003c/a>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Chat\u003c/a>\u003ca class=\"nv on\" href=\"#/issues-list\" data-pin=\"nav-issues\">Issues \u003cspan class=\"badge\">4\u003c/span>\u003c/a>\u003ca class=\"nv nim\" href=\"#\">Settings\u003c/a>\u003c/nav>\u003caside class=\"views\" data-pin=\"views\">\u003cdiv class=\"scope\" data-pin=\"group-scope\">quirky ▾\u003c/div>\u003ca class=\"vw\" href=\"#/triage\">Triage\u003cspan class=\"cnt\">4\u003c/span>\u003c/a>\u003ca class=\"vw on\" href=\"#/issues-list\">Active\u003cspan class=\"cnt\">7\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Backlog\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Agents working\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">All issues\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/decisions\">Decisions\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003cdiv class=\"vh\">Saved views\u003c/div>\u003ca class=\"vw nim\" href=\"#\">Flaky tests\u003cspan class=\"cnt\">3\u003c/span>\u003c/a>\u003ca class=\"vw nim\" href=\"#\">Mobile parity\u003cspan class=\"cnt\">5\u003c/span>\u003c/a>\u003cbutton class=\"ghost\" data-pin=\"save-view\">+ Save current view\u003c/button>\u003c/aside>\u003cmain class=\"main\">\u003cdiv class=\"tb\">\u003ch1>Active\u003c/h1>\u003cdiv class=\"chips\" data-pin=\"filter-bar\">\u003cspan class=\"chip\">Kind\u003c/span>\u003cspan class=\"chip\">Priority\u003c/span>\u003cspan class=\"chip\">Label\u003c/span>\u003cspan class=\"chip\">Filed by\u003c/span>\u003cspan class=\"chip\">Worktree\u003c/span>\u003c/div>\u003cdiv class=\"sp\">\u003c/div>\u003cdiv class=\"tog\" data-pin=\"view-toggle\">\u003ca class=\"t on\" href=\"#/issues-list\">List\u003c/a>\u003ca class=\"t\" href=\"#/issues-board\">Board\u003c/a>\u003c/div>\u003ca class=\"btn pri\" href=\"#/quick-create\" data-pin=\"new-issue\">New issue \u003ckbd>⌘⇧I\u003c/kbd>\u003c/a>\u003c/div>\u003cdiv class=\"split\">\u003cdiv class=\"list narrow\">\u003cdiv class=\"grp\">\u003cspan class=\"caret\">▾\u003c/span> In Progress \u003cspan class=\"cnt\">2\u003c/span>\u003c/div>\u003ca class=\"row sel\" href=\"#/issue-detail\">\u003cspan class=\"prio p-urg\">!!!\u003c/span>\u003cspan class=\"iid\">QRK-41\u003c/span>\u003cspan class=\"kind\" title=\"Bug\">●\u003c/span>\u003cspan class=\"ttl\">Reattach quarantine armed on 1 of 4 PTY-swap paths\u003c/span>\u003cspan class=\"lbl\">pty\u003c/span>\u003cspan class=\"live\">⬤ PR\u003c/span>\u003cspan class=\"meta\">Claude · 2d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-hi\">▮▮▮\u003c/span>\u003cspan class=\"iid\">QRK-44\u003c/span>\u003cspan class=\"kind\" title=\"Bug\">●\u003c/span>\u003cspan class=\"ttl\">ask-services pulls electron into the node-only graph\u003c/span>\u003cspan class=\"lbl\">build\u003c/span>\u003cspan class=\"live\">⬤ Codex working\u003c/span>\u003cspan class=\"meta\">Codex · 1d\u003c/span>\u003c/a>\u003cdiv class=\"grp\">\u003cspan class=\"caret\">▾\u003c/span> Todo \u003cspan class=\"cnt\">3\u003c/span>\u003c/div>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-med\">▮▮\u003c/span>\u003cspan class=\"iid\">QRK-38\u003c/span>\u003cspan class=\"kind\" title=\"Task\">○\u003c/span>\u003cspan class=\"ttl\">Evaluate whether focused handoffs open transcript refs\u003c/span>\u003cspan class=\"lbl\">handoff\u003c/span>\u003cspan class=\"meta\">you · 6d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-med\">▮▮\u003c/span>\u003cspan class=\"iid\">QRK-35\u003c/span>\u003cspan class=\"kind\" title=\"Test gap\">◐\u003c/span>\u003cspan class=\"ttl\">Composer IME deferral and remount untested in fork shape\u003c/span>\u003cspan class=\"lbl\">composer\u003c/span>\u003cspan class=\"lbl\">tests\u003c/span>\u003cspan class=\"meta\">Claude · 4d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-low\">▮\u003c/span>\u003cspan class=\"iid\">QRK-39\u003c/span>\u003cspan class=\"kind\" title=\"Test gap\">◐\u003c/span>\u003cspan class=\"ttl\">tabs-terminal-dock host-mirror assertions flake alone\u003c/span>\u003cspan class=\"lbl\">tests\u003c/span>\u003cspan class=\"meta\">Claude · 4d\u003c/span>\u003c/a>\u003cdiv class=\"grp\">\u003cspan class=\"caret\">▾\u003c/span> Backlog \u003cspan class=\"cnt\">2\u003c/span>\u003c/div>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-low\">▮\u003c/span>\u003cspan class=\"iid\">QRK-22\u003c/span>\u003cspan class=\"kind\" title=\"Idea\">◇\u003c/span>\u003cspan class=\"ttl\">Group worktree list by linked issue\u003c/span>\u003cspan class=\"lbl\">worktrees\u003c/span>\u003cspan class=\"meta\">you · 12d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-none\">–\u003c/span>\u003cspan class=\"iid\">QRK-19\u003c/span>\u003cspan class=\"kind\" title=\"Task\">○\u003c/span>\u003cspan class=\"ttl\">Declare upstream-owned files touched by the ledger PR\u003c/span>\u003cspan class=\"lbl\">upstream\u003c/span>\u003cspan class=\"meta\">Claude · 15d\u003c/span>\u003c/a>\u003cdiv class=\"grp\">\u003cspan class=\"caret\">▸\u003c/span> Done \u003cspan class=\"cnt\">23\u003c/span>\u003c/div>\u003c/div>\u003cdiv class=\"pane\">\n\u003cdiv class=\"content\">\n \u003cdiv class=\"ph\">\u003cspan class=\"iid\">QRK-41\u003c/span>\u003cspan class=\"sp\">\u003c/span>\u003cbutton class=\"ghost\" data-pin=\"expand\" onclick=\"toast('Expanded to full page (not in this mock)')\">⤢ Expand\u003c/button>\u003ca class=\"ghost\" href=\"#/issues-list\">✕\u003c/a>\u003c/div>\n \u003ch2 class=\"etitle\" contenteditable data-pin=\"pane-title\">Reattach quarantine armed on 1 of 4 PTY-swap paths\u003c/h2>\n \u003cdiv class=\"edesc\" contenteditable data-pin=\"pane-desc\">Only the reconnect path arms the quarantine. Fork-restore, takeover and composer sends swap the PTY without it, so a late write can land in the new terminal.\u003c/div>\n \u003cdiv class=\"activity\" data-pin=\"activity\">\n  \u003cdiv class=\"ev\">● Claude filed this · 2d\u003c/div>\n  \u003cdiv class=\"ev\">Moved to \u003cb>Todo\u003c/b> by you · 2d\u003c/div>\n  \u003cdiv class=\"cm\">\u003cb>Codex\u003c/b> · 1d\u003cbr>Seen again in mobile-structured-send: composer path, same symptom. Commenting instead of filing a duplicate of this.\u003c/div>\n  \u003cdiv class=\"ev\">Moved to \u003cb>In Progress\u003c/b> by Claude, worktree qrk-41-reattach-quarantine · 6h\u003c/div>\n  \u003cdiv class=\"ev\">Linked \u003cb>PR #812\u003c/b> · 1h\u003c/div>\n \u003c/div>\n \u003ctextarea class=\"cbox\" placeholder=\"Leave a comment…\" data-pin=\"comment-box\">\u003c/textarea>\n\u003c/div>\n\u003caside class=\"rail\">\n \u003cdiv class=\"prop\" data-pin=\"prop-status\">\u003cspan>Status\u003c/span>\u003cb>◔ In Progress\u003c/b>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-priority\">\u003cspan>Priority\u003c/span>\u003cb class=\"p-urg\">!!! Urgent\u003c/b>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-kind\">\u003cspan>Kind\u003c/span>\u003cb>● Bug\u003c/b>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-labels\">\u003cspan>Labels\u003c/span>\u003cb>\u003cspan class=\"lbl\">pty\u003c/span> \u003cspan class=\"lbl nim\">+\u003c/span>\u003c/b>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-location\">\u003cspan>Location\u003c/span>\u003ca class=\"code\" href=\"#\">src/main/pty/reattach.ts:88\u003c/a>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-links\">\u003cspan>Relations\u003c/span>\u003cdiv>\u003cdiv>blocks \u003ca href=\"#\">QRK-35\u003c/a>\u003c/div>\u003cdiv>related \u003ca href=\"#\">QRK-12\u003c/a>\u003c/div>\u003c/div>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-work\">\u003cspan>Work\u003c/span>\u003cdiv>\u003cdiv>⎇ qrk-41-reattach-quarantine\u003c/div>\u003cdiv>\u003ca href=\"#\">PR #812\u003c/a> · \u003cspan class=\"ok\">checks passing\u003c/span>\u003c/div>\u003cdiv class=\"nim\">Claude in qrk-41-… · working\u003c/div>\u003c/div>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-filed\">\u003cspan>Filed by\u003c/span>\u003cdiv>Claude (opus) in ledger-feature-redesign\u003cbr>\u003ca href=\"#\">Open session ↗\u003c/a> · 2d ago\u003c/div>\u003c/div>\n \u003ca class=\"btn\" href=\"#/start-work\" data-pin=\"start-work\">Start work…\u003c/a>\n\u003c/aside>\u003c/div>\u003c/div>\u003c/main>\u003c/div>\u003cdiv data-state=\"conflict\">\u003cnav class=\"appnav\">\u003cdiv class=\"brand\">Quirky\u003c/div>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Worktrees\u003c/a>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Chat\u003c/a>\u003ca class=\"nv on\" href=\"#/issues-list\" data-pin=\"nav-issues\">Issues \u003cspan class=\"badge\">4\u003c/span>\u003c/a>\u003ca class=\"nv nim\" href=\"#\">Settings\u003c/a>\u003c/nav>\u003caside class=\"views\" data-pin=\"views\">\u003cdiv class=\"scope\" data-pin=\"group-scope\">quirky ▾\u003c/div>\u003ca class=\"vw\" href=\"#/triage\">Triage\u003cspan class=\"cnt\">4\u003c/span>\u003c/a>\u003ca class=\"vw on\" href=\"#/issues-list\">Active\u003cspan class=\"cnt\">7\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Backlog\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Agents working\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">All issues\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/decisions\">Decisions\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003cdiv class=\"vh\">Saved views\u003c/div>\u003ca class=\"vw nim\" href=\"#\">Flaky tests\u003cspan class=\"cnt\">3\u003c/span>\u003c/a>\u003ca class=\"vw nim\" href=\"#\">Mobile parity\u003cspan class=\"cnt\">5\u003c/span>\u003c/a>\u003cbutton class=\"ghost\" data-pin=\"save-view\">+ Save current view\u003c/button>\u003c/aside>\u003cmain class=\"main\">\u003cdiv class=\"tb\">\u003ch1>Active\u003c/h1>\u003cdiv class=\"chips\" data-pin=\"filter-bar\">\u003cspan class=\"chip\">Kind\u003c/span>\u003cspan class=\"chip\">Priority\u003c/span>\u003cspan class=\"chip\">Label\u003c/span>\u003cspan class=\"chip\">Filed by\u003c/span>\u003cspan class=\"chip\">Worktree\u003c/span>\u003c/div>\u003cdiv class=\"sp\">\u003c/div>\u003cdiv class=\"tog\" data-pin=\"view-toggle\">\u003ca class=\"t on\" href=\"#/issues-list\">List\u003c/a>\u003ca class=\"t\" href=\"#/issues-board\">Board\u003c/a>\u003c/div>\u003ca class=\"btn pri\" href=\"#/quick-create\" data-pin=\"new-issue\">New issue \u003ckbd>⌘⇧I\u003c/kbd>\u003c/a>\u003c/div>\u003cdiv class=\"split\">\u003cdiv class=\"list narrow\">\u003cdiv class=\"grp\">\u003cspan class=\"caret\">▾\u003c/span> In Progress \u003cspan class=\"cnt\">2\u003c/span>\u003c/div>\u003ca class=\"row sel\" href=\"#/issue-detail\">\u003cspan class=\"prio p-urg\">!!!\u003c/span>\u003cspan class=\"iid\">QRK-41\u003c/span>\u003cspan class=\"kind\" title=\"Bug\">●\u003c/span>\u003cspan class=\"ttl\">Reattach quarantine armed on 1 of 4 PTY-swap paths\u003c/span>\u003cspan class=\"lbl\">pty\u003c/span>\u003cspan class=\"live\">⬤ PR\u003c/span>\u003cspan class=\"meta\">Claude · 2d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-hi\">▮▮▮\u003c/span>\u003cspan class=\"iid\">QRK-44\u003c/span>\u003cspan class=\"kind\" title=\"Bug\">●\u003c/span>\u003cspan class=\"ttl\">ask-services pulls electron into the node-only graph\u003c/span>\u003cspan class=\"lbl\">build\u003c/span>\u003cspan class=\"live\">⬤ Codex working\u003c/span>\u003cspan class=\"meta\">Codex · 1d\u003c/span>\u003c/a>\u003cdiv class=\"grp\">\u003cspan class=\"caret\">▾\u003c/span> Todo \u003cspan class=\"cnt\">3\u003c/span>\u003c/div>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-med\">▮▮\u003c/span>\u003cspan class=\"iid\">QRK-38\u003c/span>\u003cspan class=\"kind\" title=\"Task\">○\u003c/span>\u003cspan class=\"ttl\">Evaluate whether focused handoffs open transcript refs\u003c/span>\u003cspan class=\"lbl\">handoff\u003c/span>\u003cspan class=\"meta\">you · 6d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-med\">▮▮\u003c/span>\u003cspan class=\"iid\">QRK-35\u003c/span>\u003cspan class=\"kind\" title=\"Test gap\">◐\u003c/span>\u003cspan class=\"ttl\">Composer IME deferral and remount untested in fork shape\u003c/span>\u003cspan class=\"lbl\">composer\u003c/span>\u003cspan class=\"lbl\">tests\u003c/span>\u003cspan class=\"meta\">Claude · 4d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-low\">▮\u003c/span>\u003cspan class=\"iid\">QRK-39\u003c/span>\u003cspan class=\"kind\" title=\"Test gap\">◐\u003c/span>\u003cspan class=\"ttl\">tabs-terminal-dock host-mirror assertions flake alone\u003c/span>\u003cspan class=\"lbl\">tests\u003c/span>\u003cspan class=\"meta\">Claude · 4d\u003c/span>\u003c/a>\u003cdiv class=\"grp\">\u003cspan class=\"caret\">▾\u003c/span> Backlog \u003cspan class=\"cnt\">2\u003c/span>\u003c/div>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-low\">▮\u003c/span>\u003cspan class=\"iid\">QRK-22\u003c/span>\u003cspan class=\"kind\" title=\"Idea\">◇\u003c/span>\u003cspan class=\"ttl\">Group worktree list by linked issue\u003c/span>\u003cspan class=\"lbl\">worktrees\u003c/span>\u003cspan class=\"meta\">you · 12d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-none\">–\u003c/span>\u003cspan class=\"iid\">QRK-19\u003c/span>\u003cspan class=\"kind\" title=\"Task\">○\u003c/span>\u003cspan class=\"ttl\">Declare upstream-owned files touched by the ledger PR\u003c/span>\u003cspan class=\"lbl\">upstream\u003c/span>\u003cspan class=\"meta\">Claude · 15d\u003c/span>\u003c/a>\u003cdiv class=\"grp\">\u003cspan class=\"caret\">▸\u003c/span> Done \u003cspan class=\"cnt\">23\u003c/span>\u003c/div>\u003c/div>\u003cdiv class=\"pane\">\n\u003cdiv class=\"content\">\n \u003cdiv class=\"ph\">\u003cspan class=\"iid\">QRK-41\u003c/span>\u003cspan class=\"sp\">\u003c/span>\u003cbutton class=\"ghost\" data-pin=\"expand\" onclick=\"toast('Expanded to full page (not in this mock)')\">⤢ Expand\u003c/button>\u003ca class=\"ghost\" href=\"#/issues-list\">✕\u003c/a>\u003c/div>\n \u003ch2 class=\"etitle\" contenteditable data-pin=\"pane-title\">Reattach quarantine armed on 1 of 4 PTY-swap paths\u003c/h2>\n \u003cdiv class=\"conflict\" data-pin=\"conflict-pick\">\u003cb>Claude changed the description while you were editing.\u003c/b>\u003cdiv class=\"cf\">\u003cdiv>\u003cspan class=\"nim\">Yours\u003c/span>\u003cp>Only reconnect arms it. Three paths don't.\u003c/p>\u003cbutton class=\"btn\" onclick=\"toast('Kept yours')\">Keep yours\u003c/button>\u003c/div>\u003cdiv>\u003cspan class=\"nim\">Claude's\u003c/span>\u003cp>Only the reconnect path arms the quarantine; fork-restore, takeover and composer sends don't.\u003c/p>\u003cbutton class=\"btn\" onclick=\"toast('Took Claude\\'s')\">Take theirs\u003c/button>\u003c/div>\u003c/div>\u003c/div>\u003cdiv class=\"edesc\" contenteditable data-pin=\"pane-desc\">Only the reconnect path arms the quarantine. Fork-restore, takeover and composer sends swap the PTY without it, so a late write can land in the new terminal.\u003c/div>\n \u003cdiv class=\"activity\" data-pin=\"activity\">\n  \u003cdiv class=\"ev\">● Claude filed this · 2d\u003c/div>\n  \u003cdiv class=\"ev\">Moved to \u003cb>Todo\u003c/b> by you · 2d\u003c/div>\n  \u003cdiv class=\"cm\">\u003cb>Codex\u003c/b> · 1d\u003cbr>Seen again in mobile-structured-send: composer path, same symptom. Commenting instead of filing a duplicate of this.\u003c/div>\n  \u003cdiv class=\"ev\">Moved to \u003cb>In Progress\u003c/b> by Claude, worktree qrk-41-reattach-quarantine · 6h\u003c/div>\n  \u003cdiv class=\"ev\">Linked \u003cb>PR #812\u003c/b> · 1h\u003c/div>\n \u003c/div>\n \u003ctextarea class=\"cbox\" placeholder=\"Leave a comment…\" data-pin=\"comment-box\">\u003c/textarea>\n\u003c/div>\n\u003caside class=\"rail\">\n \u003cdiv class=\"prop\" data-pin=\"prop-status\">\u003cspan>Status\u003c/span>\u003cb>◔ In Progress\u003c/b>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-priority\">\u003cspan>Priority\u003c/span>\u003cb class=\"p-urg\">!!! Urgent\u003c/b>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-kind\">\u003cspan>Kind\u003c/span>\u003cb>● Bug\u003c/b>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-labels\">\u003cspan>Labels\u003c/span>\u003cb>\u003cspan class=\"lbl\">pty\u003c/span> \u003cspan class=\"lbl nim\">+\u003c/span>\u003c/b>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-location\">\u003cspan>Location\u003c/span>\u003ca class=\"code\" href=\"#\">src/main/pty/reattach.ts:88\u003c/a>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-links\">\u003cspan>Relations\u003c/span>\u003cdiv>\u003cdiv>blocks \u003ca href=\"#\">QRK-35\u003c/a>\u003c/div>\u003cdiv>related \u003ca href=\"#\">QRK-12\u003c/a>\u003c/div>\u003c/div>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-work\">\u003cspan>Work\u003c/span>\u003cdiv>\u003cdiv>⎇ qrk-41-reattach-quarantine\u003c/div>\u003cdiv>\u003ca href=\"#\">PR #812\u003c/a> · \u003cspan class=\"ok\">checks passing\u003c/span>\u003c/div>\u003cdiv class=\"nim\">Claude in qrk-41-… · working\u003c/div>\u003c/div>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-filed\">\u003cspan>Filed by\u003c/span>\u003cdiv>Claude (opus) in ledger-feature-redesign\u003cbr>\u003ca href=\"#\">Open session ↗\u003c/a> · 2d ago\u003c/div>\u003c/div>\n \u003ca class=\"btn\" href=\"#/start-work\" data-pin=\"start-work\">Start work…\u003c/a>\n\u003c/aside>\u003c/div>\u003c/div>\u003c/main>\u003c/div>\u003c/section>\u003csection data-screen=\"issues-board\" class=\"screen\">\u003cdiv data-state=\"default\">\u003cnav class=\"appnav\">\u003cdiv class=\"brand\">Quirky\u003c/div>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Worktrees\u003c/a>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Chat\u003c/a>\u003ca class=\"nv on\" href=\"#/issues-list\" data-pin=\"nav-issues\">Issues \u003cspan class=\"badge\">4\u003c/span>\u003c/a>\u003ca class=\"nv nim\" href=\"#\">Settings\u003c/a>\u003c/nav>\u003caside class=\"views\" data-pin=\"views\">\u003cdiv class=\"scope\" data-pin=\"group-scope\">quirky ▾\u003c/div>\u003ca class=\"vw\" href=\"#/triage\">Triage\u003cspan class=\"cnt\">4\u003c/span>\u003c/a>\u003ca class=\"vw on\" href=\"#/issues-list\">Active\u003cspan class=\"cnt\">7\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Backlog\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Agents working\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">All issues\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/decisions\">Decisions\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003cdiv class=\"vh\">Saved views\u003c/div>\u003ca class=\"vw nim\" href=\"#\">Flaky tests\u003cspan class=\"cnt\">3\u003c/span>\u003c/a>\u003ca class=\"vw nim\" href=\"#\">Mobile parity\u003cspan class=\"cnt\">5\u003c/span>\u003c/a>\u003cbutton class=\"ghost\" data-pin=\"save-view\">+ Save current view\u003c/button>\u003c/aside>\u003cmain class=\"main\">\u003cdiv class=\"tb\">\u003ch1>Active\u003c/h1>\u003cdiv class=\"chips\" data-pin=\"filter-bar\">\u003cspan class=\"chip\">Kind\u003c/span>\u003cspan class=\"chip\">Priority\u003c/span>\u003cspan class=\"chip\">Label\u003c/span>\u003cspan class=\"chip\">Filed by\u003c/span>\u003cspan class=\"chip\">Worktree\u003c/span>\u003c/div>\u003cdiv class=\"sp\">\u003c/div>\u003cdiv class=\"tog\" data-pin=\"view-toggle\">\u003ca class=\"t\" href=\"#/issues-list\">List\u003c/a>\u003ca class=\"t on\" href=\"#/issues-board\">Board\u003c/a>\u003c/div>\u003ca class=\"btn pri\" href=\"#/quick-create\" data-pin=\"new-issue\">New issue \u003ckbd>⌘⇧I\u003c/kbd>\u003c/a>\u003c/div>\u003cdiv class=\"board\">\u003cdiv class=\"col\">\u003cdiv class=\"ch\">Triage \u003cspan class=\"cnt\">\u003c/span>\u003c/div>\u003ca class=\"card\" href=\"#/triage\">\u003cdiv class=\"iid\">4 waiting\u003c/div>\u003cdiv class=\"nim\">Open the inbox\u003c/div>\u003c/a>\u003c/div>\u003cdiv class=\"col\">\u003cdiv class=\"ch\">Backlog \u003cspan class=\"cnt\">2\u003c/span>\u003c/div>\u003ca class=\"card\" href=\"#/issue-detail\">\u003cdiv>\u003cspan class=\"prio p-low\">▮\u003c/span> \u003cspan class=\"iid\">QRK-22\u003c/span>\u003c/div>\u003cdiv>Group worktree list by linked issue\u003c/div>\u003cdiv class=\"nim\">you · 12d\u003c/div>\u003c/a>\u003ca class=\"card\" href=\"#/issue-detail\">\u003cdiv>\u003cspan class=\"prio p-none\">–\u003c/span> \u003cspan class=\"iid\">QRK-19\u003c/span>\u003c/div>\u003cdiv>Declare upstream-owned files touched by the ledger PR\u003c/div>\u003cdiv class=\"nim\">Claude · 15d\u003c/div>\u003c/a>\u003c/div>\u003cdiv class=\"col\" data-pin=\"column\">\u003cdiv class=\"ch\">Todo \u003cspan class=\"cnt\">3\u003c/span>\u003c/div>\u003ca class=\"card\" href=\"#/issue-detail\" data-pin=\"card\">\u003cdiv>\u003cspan class=\"prio p-med\">▮▮\u003c/span> \u003cspan class=\"iid\">QRK-38\u003c/span>\u003c/div>\u003cdiv>Evaluate whether focused handoffs open transcript refs\u003c/div>\u003cdiv class=\"nim\">you · 6d\u003c/div>\u003c/a>\u003ca class=\"card\" href=\"#/issue-detail\">\u003cdiv>\u003cspan class=\"prio p-med\">▮▮\u003c/span> \u003cspan class=\"iid\">QRK-35\u003c/span>\u003c/div>\u003cdiv>Composer IME deferral and remount untested in fork shape\u003c/div>\u003cdiv class=\"nim\">Claude · 4d\u003c/div>\u003c/a>\u003ca class=\"card\" href=\"#/issue-detail\">\u003cdiv>\u003cspan class=\"prio p-low\">▮\u003c/span> \u003cspan class=\"iid\">QRK-39\u003c/span>\u003c/div>\u003cdiv>tabs-terminal-dock host-mirror assertions flake alone\u003c/div>\u003cdiv class=\"nim\">Claude · 4d\u003c/div>\u003c/a>\u003c/div>\u003cdiv class=\"col\">\u003cdiv class=\"ch\">In Progress \u003cspan class=\"cnt\">2\u003c/span>\u003c/div>\u003ca class=\"card\" href=\"#/issue-detail\">\u003cdiv>\u003cspan class=\"prio p-urg\">!!!\u003c/span> \u003cspan class=\"iid\">QRK-41\u003c/span>\u003c/div>\u003cdiv>Reattach quarantine armed on 1 of 4 PTY-swap paths\u003c/div>\u003cdiv class=\"nim\">Claude · 2d\u003c/div>\u003c/a>\u003ca class=\"card\" href=\"#/issue-detail\">\u003cdiv>\u003cspan class=\"prio p-hi\">▮▮▮\u003c/span> \u003cspan class=\"iid\">QRK-44\u003c/span>\u003c/div>\u003cdiv>ask-services pulls electron into the node-only graph\u003c/div>\u003cdiv class=\"nim\">Codex · 1d\u003c/div>\u003c/a>\u003c/div>\u003cdiv class=\"col\">\u003cdiv class=\"ch\">Done \u003cspan class=\"cnt\">\u003c/span>\u003c/div>\u003cdiv class=\"card nim\">23 issues\u003c/div>\u003c/div>\u003c/div>\u003c/main>\u003c/div>\u003c/section>\u003csection data-screen=\"triage\" class=\"screen\">\u003cdiv data-state=\"default\">\u003cnav class=\"appnav\">\u003cdiv class=\"brand\">Quirky\u003c/div>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Worktrees\u003c/a>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Chat\u003c/a>\u003ca class=\"nv on\" href=\"#/issues-list\" data-pin=\"nav-issues\">Issues \u003cspan class=\"badge\">4\u003c/span>\u003c/a>\u003ca class=\"nv nim\" href=\"#\">Settings\u003c/a>\u003c/nav>\u003caside class=\"views\" data-pin=\"views\">\u003cdiv class=\"scope\" data-pin=\"group-scope\">quirky ▾\u003c/div>\u003ca class=\"vw on\" href=\"#/triage\">Triage\u003cspan class=\"cnt\">4\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Active\u003cspan class=\"cnt\">7\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Backlog\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Agents working\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">All issues\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/decisions\">Decisions\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003cdiv class=\"vh\">Saved views\u003c/div>\u003ca class=\"vw nim\" href=\"#\">Flaky tests\u003cspan class=\"cnt\">3\u003c/span>\u003c/a>\u003ca class=\"vw nim\" href=\"#\">Mobile parity\u003cspan class=\"cnt\">5\u003c/span>\u003c/a>\u003cbutton class=\"ghost\" data-pin=\"save-view\">+ Save current view\u003c/button>\u003c/aside>\u003cmain class=\"main\">\u003cdiv class=\"tri\">\n\u003cdiv class=\"queue\" data-pin=\"queue\">\u003cdiv class=\"vh\">Needs a call · 4\u003c/div>\n \u003ca class=\"qi on\" href=\"#/triage\">● QRK-47 Remote install lock flakes on first pair\u003c/a>\n \u003ca class=\"qi\" href=\"#/triage\">◐ QRK-48 No test for bridge reply chunking\u003c/a>\n \u003ca class=\"qi\" href=\"#/triage\">● QRK-49 Stale comment in agent-activity-bridge\u003c/a>\n \u003ca class=\"qi\" href=\"#/triage\">○ QRK-14 Retire terminal-spawn ledger \u003cspan class=\"lbl\">stale\u003c/span>\u003c/a>\n \u003cdiv class=\"vh\" data-pin=\"agent-changes\">Changed by agents since you looked · 3\u003c/div>\n \u003cdiv class=\"qi ch\">✓ QRK-30 closed \u003cb>Done\u003c/b> by Claude · PR #806 \u003cbutton class=\"ghost\" onclick=\"toast('Reopened QRK-30')\">Undo\u003c/button>\u003c/div>\n \u003cdiv class=\"qi ch\">→ QRK-35 accepted to \u003cb>Todo\u003c/b> by Codex \u003cbutton class=\"ghost\" onclick=\"toast('Moved QRK-35 back to Triage')\">Undo\u003c/button>\u003c/div>\n \u003cdiv class=\"qi ch\">✕ QRK-26 canceled \u003cb>already fixed\u003c/b> by Claude \u003cbutton class=\"ghost\" onclick=\"toast('Restored QRK-26')\">Undo\u003c/button>\u003c/div>\n\u003c/div>\n\u003cdiv class=\"tcard\" data-pin=\"triage-card\">\u003cspan class=\"lbl\">Filed by Codex in mobile-watch · 3h\u003c/span>\n \u003ch2>Remote install lock flakes on first pair\u003c/h2>\n \u003cp>The first pairing after a fresh install times out on the install lock about 1 in 5 runs; a retry passes.\u003c/p>\n \u003cdiv class=\"code\">src/main/runtime/remote-install-lock.ts:142\u003c/div>\n \u003cdiv class=\"dup\" data-pin=\"dup-hint\">Looks like \u003ca href=\"#/issue-detail\">QRK-7\u003c/a> “Remote install lock flake” (Done 9d ago). Possible regression. \u003cbutton class=\"ghost\" onclick=\"toast('Marked duplicate of QRK-7')\">Mark duplicate\u003c/button>\u003c/div>\n \u003cdiv class=\"acts\" data-pin=\"actions\">\n  \u003cbutton class=\"btn pri\" onclick=\"nextTriage('Accepted to Backlog')\">\u003ckbd>A\u003c/kbd> Accept\u003c/button>\n  \u003cbutton class=\"btn\" onclick=\"toast('Priority picker (not in this mock)')\">\u003ckbd>P\u003c/kbd> Priority\u003c/button>\n  \u003cbutton class=\"btn\" onclick=\"nextTriage('Marked duplicate')\">\u003ckbd>D\u003c/kbd> Duplicate\u003c/button>\n  \u003cbutton class=\"btn\" onclick=\"nextTriage('Canceled')\">\u003ckbd>C\u003c/kbd> Cancel…\u003c/button>\n \u003c/div>\n\u003c/div>\u003c/div>\u003c/main>\u003c/div>\u003cdiv data-state=\"stale\">\u003cnav class=\"appnav\">\u003cdiv class=\"brand\">Quirky\u003c/div>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Worktrees\u003c/a>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Chat\u003c/a>\u003ca class=\"nv on\" href=\"#/issues-list\" data-pin=\"nav-issues\">Issues \u003cspan class=\"badge\">4\u003c/span>\u003c/a>\u003ca class=\"nv nim\" href=\"#\">Settings\u003c/a>\u003c/nav>\u003caside class=\"views\" data-pin=\"views\">\u003cdiv class=\"scope\" data-pin=\"group-scope\">quirky ▾\u003c/div>\u003ca class=\"vw on\" href=\"#/triage\">Triage\u003cspan class=\"cnt\">4\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Active\u003cspan class=\"cnt\">7\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Backlog\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Agents working\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">All issues\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/decisions\">Decisions\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003cdiv class=\"vh\">Saved views\u003c/div>\u003ca class=\"vw nim\" href=\"#\">Flaky tests\u003cspan class=\"cnt\">3\u003c/span>\u003c/a>\u003ca class=\"vw nim\" href=\"#\">Mobile parity\u003cspan class=\"cnt\">5\u003c/span>\u003c/a>\u003cbutton class=\"ghost\" data-pin=\"save-view\">+ Save current view\u003c/button>\u003c/aside>\u003cmain class=\"main\">\u003cdiv class=\"tri\">\n\u003cdiv class=\"queue\" data-pin=\"queue\">\u003cdiv class=\"vh\">Needs a call · 4\u003c/div>\n \u003ca class=\"qi\" href=\"#/triage\">● QRK-47 Remote install lock flakes on first pair\u003c/a>\n \u003ca class=\"qi\" href=\"#/triage\">◐ QRK-48 No test for bridge reply chunking\u003c/a>\n \u003ca class=\"qi\" href=\"#/triage\">● QRK-49 Stale comment in agent-activity-bridge\u003c/a>\n \u003ca class=\"qi on\" href=\"#/triage\">○ QRK-14 Retire terminal-spawn ledger \u003cspan class=\"lbl\">stale\u003c/span>\u003c/a>\n \u003cdiv class=\"vh\" data-pin=\"agent-changes\">Changed by agents since you looked · 3\u003c/div>\n \u003cdiv class=\"qi ch\">✓ QRK-30 closed \u003cb>Done\u003c/b> by Claude · PR #806 \u003cbutton class=\"ghost\" onclick=\"toast('Reopened QRK-30')\">Undo\u003c/button>\u003c/div>\n \u003cdiv class=\"qi ch\">→ QRK-35 accepted to \u003cb>Todo\u003c/b> by Codex \u003cbutton class=\"ghost\" onclick=\"toast('Moved QRK-35 back to Triage')\">Undo\u003c/button>\u003c/div>\n \u003cdiv class=\"qi ch\">✕ QRK-26 canceled \u003cb>already fixed\u003c/b> by Claude \u003cbutton class=\"ghost\" onclick=\"toast('Restored QRK-26')\">Undo\u003c/button>\u003c/div>\n\u003c/div>\n\u003cdiv class=\"tcard\" data-pin=\"triage-card\">\u003cspan class=\"lbl warn\" data-pin=\"stale-tag\">Stale · untouched 94 days in Backlog\u003c/span>\n \u003ch2>Retire terminal-spawn ledger\u003c/h2>\n \u003cp>The terminal-spawn bookkeeping duplicates the PTY registry. Nobody has touched this since it was filed.\u003c/p>\n \u003cdiv class=\"code\">src/main/runtime/remote-install-lock.ts:142\u003c/div>\n \n \u003cdiv class=\"acts\" data-pin=\"actions\">\n  \u003cbutton class=\"btn pri\" onclick=\"nextTriage('Accepted to Backlog')\">\u003ckbd>A\u003c/kbd> Keep\u003c/button>\n  \u003cbutton class=\"btn\" onclick=\"toast('Priority picker (not in this mock)')\">\u003ckbd>P\u003c/kbd> Priority\u003c/button>\n  \u003cbutton class=\"btn\" onclick=\"nextTriage('Marked duplicate')\">\u003ckbd>D\u003c/kbd> Duplicate\u003c/button>\n  \u003cbutton class=\"btn\" onclick=\"nextTriage('Canceled')\">\u003ckbd>C\u003c/kbd> Cancel…\u003c/button>\n \u003c/div>\n\u003c/div>\u003c/div>\u003c/main>\u003c/div>\u003cdiv data-state=\"empty\">\u003cnav class=\"appnav\">\u003cdiv class=\"brand\">Quirky\u003c/div>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Worktrees\u003c/a>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Chat\u003c/a>\u003ca class=\"nv on\" href=\"#/issues-list\" data-pin=\"nav-issues\">Issues \u003cspan class=\"badge\">4\u003c/span>\u003c/a>\u003ca class=\"nv nim\" href=\"#\">Settings\u003c/a>\u003c/nav>\u003caside class=\"views\" data-pin=\"views\">\u003cdiv class=\"scope\" data-pin=\"group-scope\">quirky ▾\u003c/div>\u003ca class=\"vw on\" href=\"#/triage\">Triage\u003cspan class=\"cnt\">4\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Active\u003cspan class=\"cnt\">7\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Backlog\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Agents working\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">All issues\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/decisions\">Decisions\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003cdiv class=\"vh\">Saved views\u003c/div>\u003ca class=\"vw nim\" href=\"#\">Flaky tests\u003cspan class=\"cnt\">3\u003c/span>\u003c/a>\u003ca class=\"vw nim\" href=\"#\">Mobile parity\u003cspan class=\"cnt\">5\u003c/span>\u003c/a>\u003cbutton class=\"ghost\" data-pin=\"save-view\">+ Save current view\u003c/button>\u003c/aside>\u003cmain class=\"main\">\u003cdiv class=\"empty\" data-pin=\"inbox-zero\">\u003ch2>Triage is clear\u003c/h2>\u003cp>Nothing waiting. Agents changed 3 issues since you last looked.\u003c/p>\u003ca class=\"btn\" href=\"#/triage\">Review agent changes\u003c/a>\u003c/div>\u003c/main>\u003c/div>\u003c/section>\u003csection data-screen=\"quick-create\" class=\"screen\">\u003cdiv data-state=\"default\">\u003cnav class=\"appnav\">\u003cdiv class=\"brand\">Quirky\u003c/div>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Worktrees\u003c/a>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Chat\u003c/a>\u003ca class=\"nv on\" href=\"#/issues-list\" data-pin=\"nav-issues\">Issues \u003cspan class=\"badge\">4\u003c/span>\u003c/a>\u003ca class=\"nv nim\" href=\"#\">Settings\u003c/a>\u003c/nav>\u003caside class=\"views\" data-pin=\"views\">\u003cdiv class=\"scope\" data-pin=\"group-scope\">quirky ▾\u003c/div>\u003ca class=\"vw\" href=\"#/triage\">Triage\u003cspan class=\"cnt\">4\u003c/span>\u003c/a>\u003ca class=\"vw on\" href=\"#/issues-list\">Active\u003cspan class=\"cnt\">7\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Backlog\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Agents working\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">All issues\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/decisions\">Decisions\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003cdiv class=\"vh\">Saved views\u003c/div>\u003ca class=\"vw nim\" href=\"#\">Flaky tests\u003cspan class=\"cnt\">3\u003c/span>\u003c/a>\u003ca class=\"vw nim\" href=\"#\">Mobile parity\u003cspan class=\"cnt\">5\u003c/span>\u003c/a>\u003cbutton class=\"ghost\" data-pin=\"save-view\">+ Save current view\u003c/button>\u003c/aside>\u003cmain class=\"main\">\u003cdiv class=\"tb\">\u003ch1>Active\u003c/h1>\u003cdiv class=\"chips\" data-pin=\"filter-bar\">\u003cspan class=\"chip\">Kind\u003c/span>\u003cspan class=\"chip\">Priority\u003c/span>\u003cspan class=\"chip\">Label\u003c/span>\u003cspan class=\"chip\">Filed by\u003c/span>\u003cspan class=\"chip\">Worktree\u003c/span>\u003c/div>\u003cdiv class=\"sp\">\u003c/div>\u003cdiv class=\"tog\" data-pin=\"view-toggle\">\u003ca class=\"t on\" href=\"#/issues-list\">List\u003c/a>\u003ca class=\"t\" href=\"#/issues-board\">Board\u003c/a>\u003c/div>\u003ca class=\"btn pri\" href=\"#/quick-create\" data-pin=\"new-issue\">New issue \u003ckbd>⌘⇧I\u003c/kbd>\u003c/a>\u003c/div>\u003cdiv class=\"list\">\u003cdiv class=\"grp\" data-pin=\"status-group\">\u003cspan class=\"caret\">▾\u003c/span> In Progress \u003cspan class=\"cnt\">2\u003c/span>\u003c/div>\u003ca class=\"row\" href=\"#/issue-detail\" data-pin=\"row\">\u003cspan class=\"prio p-urg\">!!!\u003c/span>\u003cspan class=\"iid\">QRK-41\u003c/span>\u003cspan class=\"kind\" title=\"Bug\">●\u003c/span>\u003cspan class=\"ttl\">Reattach quarantine armed on 1 of 4 PTY-swap paths\u003c/span>\u003cspan class=\"lbl\">pty\u003c/span>\u003cspan class=\"live\" data-pin=\"live-marker\">⬤ PR #812 · checks passing\u003c/span>\u003cspan class=\"meta\">Claude · 2d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-hi\">▮▮▮\u003c/span>\u003cspan class=\"iid\">QRK-44\u003c/span>\u003cspan class=\"kind\" title=\"Bug\">●\u003c/span>\u003cspan class=\"ttl\">ask-services pulls electron into the node-only graph\u003c/span>\u003cspan class=\"lbl\">build\u003c/span>\u003cspan class=\"live\">⬤ Codex working\u003c/span>\u003cspan class=\"meta\">Codex · 1d\u003c/span>\u003c/a>\u003cdiv class=\"grp\">\u003cspan class=\"caret\">▾\u003c/span> Todo \u003cspan class=\"cnt\">3\u003c/span>\u003c/div>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-med\">▮▮\u003c/span>\u003cspan class=\"iid\">QRK-38\u003c/span>\u003cspan class=\"kind\" title=\"Task\">○\u003c/span>\u003cspan class=\"ttl\">Evaluate whether focused handoffs open transcript refs\u003c/span>\u003cspan class=\"lbl\">handoff\u003c/span>\u003cspan class=\"meta\">you · 6d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-med\">▮▮\u003c/span>\u003cspan class=\"iid\">QRK-35\u003c/span>\u003cspan class=\"kind\" title=\"Test gap\">◐\u003c/span>\u003cspan class=\"ttl\">Composer IME deferral and remount untested in fork shape\u003c/span>\u003cspan class=\"lbl\">composer\u003c/span>\u003cspan class=\"lbl\">tests\u003c/span>\u003cspan class=\"meta\">Claude · 4d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-low\">▮\u003c/span>\u003cspan class=\"iid\">QRK-39\u003c/span>\u003cspan class=\"kind\" title=\"Test gap\">◐\u003c/span>\u003cspan class=\"ttl\">tabs-terminal-dock host-mirror assertions flake alone\u003c/span>\u003cspan class=\"lbl\">tests\u003c/span>\u003cspan class=\"meta\">Claude · 4d\u003c/span>\u003c/a>\u003cdiv class=\"grp\">\u003cspan class=\"caret\">▾\u003c/span> Backlog \u003cspan class=\"cnt\">2\u003c/span>\u003c/div>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-low\">▮\u003c/span>\u003cspan class=\"iid\">QRK-22\u003c/span>\u003cspan class=\"kind\" title=\"Idea\">◇\u003c/span>\u003cspan class=\"ttl\">Group worktree list by linked issue\u003c/span>\u003cspan class=\"lbl\">worktrees\u003c/span>\u003cspan class=\"meta\">you · 12d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-none\">–\u003c/span>\u003cspan class=\"iid\">QRK-19\u003c/span>\u003cspan class=\"kind\" title=\"Task\">○\u003c/span>\u003cspan class=\"ttl\">Declare upstream-owned files touched by the ledger PR\u003c/span>\u003cspan class=\"lbl\">upstream\u003c/span>\u003cspan class=\"meta\">Claude · 15d\u003c/span>\u003c/a>\u003cdiv class=\"grp\">\u003cspan class=\"caret\">▸\u003c/span> Done \u003cspan class=\"cnt\">23\u003c/span>\u003c/div>\u003c/div>\u003cdiv class=\"scrim\">\n\u003cdiv class=\"dialog\" data-pin=\"qc\">\n \u003cinput class=\"qtitle\" placeholder=\"Issue title\" value=\"\" data-pin=\"qc-title\">\n \u003cdiv class=\"chips\" data-pin=\"qc-chips\">\u003cspan class=\"chip\">● Bug ▾\u003c/span>\u003cspan class=\"chip\">▮▮ Medium ▾\u003c/span>\u003cspan class=\"chip\">+ Label\u003c/span>\u003c/div>\n \u003cdiv data-pin=\"qc-location\">\u003cspan class=\"lbl\">src/renderer/src/components/ledger/LedgerPanel.tsx:140\u003c/span>\u003c/div>\n \u003ctextarea placeholder=\"Description (optional)\" data-pin=\"qc-desc\">\u003c/textarea>\n \n \u003cdiv class=\"acts\">\u003cspan class=\"nim\">Starts in Backlog\u003c/span>\u003cspan class=\"sp\">\u003c/span>\u003ca class=\"btn\" href=\"#/issues-list\">Cancel\u003c/a>\u003cbutton class=\"btn pri\" data-pin=\"qc-submit\" onclick=\"toast('Created QRK-50 in Backlog')\">Create \u003ckbd>↵\u003c/kbd>\u003c/button>\u003c/div>\n\u003c/div>\u003c/div>\u003c/main>\u003c/div>\u003cdiv data-state=\"similar\">\u003cnav class=\"appnav\">\u003cdiv class=\"brand\">Quirky\u003c/div>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Worktrees\u003c/a>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Chat\u003c/a>\u003ca class=\"nv on\" href=\"#/issues-list\" data-pin=\"nav-issues\">Issues \u003cspan class=\"badge\">4\u003c/span>\u003c/a>\u003ca class=\"nv nim\" href=\"#\">Settings\u003c/a>\u003c/nav>\u003caside class=\"views\" data-pin=\"views\">\u003cdiv class=\"scope\" data-pin=\"group-scope\">quirky ▾\u003c/div>\u003ca class=\"vw\" href=\"#/triage\">Triage\u003cspan class=\"cnt\">4\u003c/span>\u003c/a>\u003ca class=\"vw on\" href=\"#/issues-list\">Active\u003cspan class=\"cnt\">7\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Backlog\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Agents working\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">All issues\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/decisions\">Decisions\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003cdiv class=\"vh\">Saved views\u003c/div>\u003ca class=\"vw nim\" href=\"#\">Flaky tests\u003cspan class=\"cnt\">3\u003c/span>\u003c/a>\u003ca class=\"vw nim\" href=\"#\">Mobile parity\u003cspan class=\"cnt\">5\u003c/span>\u003c/a>\u003cbutton class=\"ghost\" data-pin=\"save-view\">+ Save current view\u003c/button>\u003c/aside>\u003cmain class=\"main\">\u003cdiv class=\"tb\">\u003ch1>Active\u003c/h1>\u003cdiv class=\"chips\" data-pin=\"filter-bar\">\u003cspan class=\"chip\">Kind\u003c/span>\u003cspan class=\"chip\">Priority\u003c/span>\u003cspan class=\"chip\">Label\u003c/span>\u003cspan class=\"chip\">Filed by\u003c/span>\u003cspan class=\"chip\">Worktree\u003c/span>\u003c/div>\u003cdiv class=\"sp\">\u003c/div>\u003cdiv class=\"tog\" data-pin=\"view-toggle\">\u003ca class=\"t on\" href=\"#/issues-list\">List\u003c/a>\u003ca class=\"t\" href=\"#/issues-board\">Board\u003c/a>\u003c/div>\u003ca class=\"btn pri\" href=\"#/quick-create\" data-pin=\"new-issue\">New issue \u003ckbd>⌘⇧I\u003c/kbd>\u003c/a>\u003c/div>\u003cdiv class=\"list\">\u003cdiv class=\"grp\" data-pin=\"status-group\">\u003cspan class=\"caret\">▾\u003c/span> In Progress \u003cspan class=\"cnt\">2\u003c/span>\u003c/div>\u003ca class=\"row\" href=\"#/issue-detail\" data-pin=\"row\">\u003cspan class=\"prio p-urg\">!!!\u003c/span>\u003cspan class=\"iid\">QRK-41\u003c/span>\u003cspan class=\"kind\" title=\"Bug\">●\u003c/span>\u003cspan class=\"ttl\">Reattach quarantine armed on 1 of 4 PTY-swap paths\u003c/span>\u003cspan class=\"lbl\">pty\u003c/span>\u003cspan class=\"live\" data-pin=\"live-marker\">⬤ PR #812 · checks passing\u003c/span>\u003cspan class=\"meta\">Claude · 2d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-hi\">▮▮▮\u003c/span>\u003cspan class=\"iid\">QRK-44\u003c/span>\u003cspan class=\"kind\" title=\"Bug\">●\u003c/span>\u003cspan class=\"ttl\">ask-services pulls electron into the node-only graph\u003c/span>\u003cspan class=\"lbl\">build\u003c/span>\u003cspan class=\"live\">⬤ Codex working\u003c/span>\u003cspan class=\"meta\">Codex · 1d\u003c/span>\u003c/a>\u003cdiv class=\"grp\">\u003cspan class=\"caret\">▾\u003c/span> Todo \u003cspan class=\"cnt\">3\u003c/span>\u003c/div>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-med\">▮▮\u003c/span>\u003cspan class=\"iid\">QRK-38\u003c/span>\u003cspan class=\"kind\" title=\"Task\">○\u003c/span>\u003cspan class=\"ttl\">Evaluate whether focused handoffs open transcript refs\u003c/span>\u003cspan class=\"lbl\">handoff\u003c/span>\u003cspan class=\"meta\">you · 6d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-med\">▮▮\u003c/span>\u003cspan class=\"iid\">QRK-35\u003c/span>\u003cspan class=\"kind\" title=\"Test gap\">◐\u003c/span>\u003cspan class=\"ttl\">Composer IME deferral and remount untested in fork shape\u003c/span>\u003cspan class=\"lbl\">composer\u003c/span>\u003cspan class=\"lbl\">tests\u003c/span>\u003cspan class=\"meta\">Claude · 4d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-low\">▮\u003c/span>\u003cspan class=\"iid\">QRK-39\u003c/span>\u003cspan class=\"kind\" title=\"Test gap\">◐\u003c/span>\u003cspan class=\"ttl\">tabs-terminal-dock host-mirror assertions flake alone\u003c/span>\u003cspan class=\"lbl\">tests\u003c/span>\u003cspan class=\"meta\">Claude · 4d\u003c/span>\u003c/a>\u003cdiv class=\"grp\">\u003cspan class=\"caret\">▾\u003c/span> Backlog \u003cspan class=\"cnt\">2\u003c/span>\u003c/div>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-low\">▮\u003c/span>\u003cspan class=\"iid\">QRK-22\u003c/span>\u003cspan class=\"kind\" title=\"Idea\">◇\u003c/span>\u003cspan class=\"ttl\">Group worktree list by linked issue\u003c/span>\u003cspan class=\"lbl\">worktrees\u003c/span>\u003cspan class=\"meta\">you · 12d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-none\">–\u003c/span>\u003cspan class=\"iid\">QRK-19\u003c/span>\u003cspan class=\"kind\" title=\"Task\">○\u003c/span>\u003cspan class=\"ttl\">Declare upstream-owned files touched by the ledger PR\u003c/span>\u003cspan class=\"lbl\">upstream\u003c/span>\u003cspan class=\"meta\">Claude · 15d\u003c/span>\u003c/a>\u003cdiv class=\"grp\">\u003cspan class=\"caret\">▸\u003c/span> Done \u003cspan class=\"cnt\">23\u003c/span>\u003c/div>\u003c/div>\u003cdiv class=\"scrim\">\n\u003cdiv class=\"dialog\" data-pin=\"qc\">\n \u003cinput class=\"qtitle\" placeholder=\"Issue title\" value=\"Ledger panel loses filters on workspace switch\" data-pin=\"qc-title\">\n \u003cdiv class=\"chips\" data-pin=\"qc-chips\">\u003cspan class=\"chip\">● Bug ▾\u003c/span>\u003cspan class=\"chip\">▮▮ Medium ▾\u003c/span>\u003cspan class=\"chip\">+ Label\u003c/span>\u003c/div>\n \u003cdiv data-pin=\"qc-location\">\u003cspan class=\"lbl\">src/renderer/src/components/ledger/LedgerPanel.tsx:140\u003c/span>\u003c/div>\n \u003ctextarea placeholder=\"Description (optional)\" data-pin=\"qc-desc\">\u003c/textarea>\n \u003cdiv class=\"dup\" data-pin=\"qc-similar\">Similar: \u003ca href=\"#/issue-detail\">QRK-33\u003c/a> “Panel filters reset when the worktree changes” (Todo). \u003cbutton class=\"ghost\" onclick=\"toast('Opened QRK-33')\">Open it\u003c/button>\u003c/div>\n \u003cdiv class=\"acts\">\u003cspan class=\"nim\">Starts in Backlog\u003c/span>\u003cspan class=\"sp\">\u003c/span>\u003ca class=\"btn\" href=\"#/issues-list\">Cancel\u003c/a>\u003cbutton class=\"btn pri\" data-pin=\"qc-submit\" onclick=\"toast('Created QRK-50 in Backlog')\">Create \u003ckbd>↵\u003c/kbd>\u003c/button>\u003c/div>\n\u003c/div>\u003c/div>\u003c/main>\u003c/div>\u003c/section>\u003csection data-screen=\"start-work\" class=\"screen\">\u003cdiv data-state=\"default\">\u003cnav class=\"appnav\">\u003cdiv class=\"brand\">Quirky\u003c/div>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Worktrees\u003c/a>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Chat\u003c/a>\u003ca class=\"nv on\" href=\"#/issues-list\" data-pin=\"nav-issues\">Issues \u003cspan class=\"badge\">4\u003c/span>\u003c/a>\u003ca class=\"nv nim\" href=\"#\">Settings\u003c/a>\u003c/nav>\u003caside class=\"views\" data-pin=\"views\">\u003cdiv class=\"scope\" data-pin=\"group-scope\">quirky ▾\u003c/div>\u003ca class=\"vw\" href=\"#/triage\">Triage\u003cspan class=\"cnt\">4\u003c/span>\u003c/a>\u003ca class=\"vw on\" href=\"#/issues-list\">Active\u003cspan class=\"cnt\">7\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Backlog\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Agents working\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">All issues\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/decisions\">Decisions\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003cdiv class=\"vh\">Saved views\u003c/div>\u003ca class=\"vw nim\" href=\"#\">Flaky tests\u003cspan class=\"cnt\">3\u003c/span>\u003c/a>\u003ca class=\"vw nim\" href=\"#\">Mobile parity\u003cspan class=\"cnt\">5\u003c/span>\u003c/a>\u003cbutton class=\"ghost\" data-pin=\"save-view\">+ Save current view\u003c/button>\u003c/aside>\u003cmain class=\"main\">\u003cdiv class=\"tb\">\u003ch1>Active\u003c/h1>\u003cdiv class=\"chips\" data-pin=\"filter-bar\">\u003cspan class=\"chip\">Kind\u003c/span>\u003cspan class=\"chip\">Priority\u003c/span>\u003cspan class=\"chip\">Label\u003c/span>\u003cspan class=\"chip\">Filed by\u003c/span>\u003cspan class=\"chip\">Worktree\u003c/span>\u003c/div>\u003cdiv class=\"sp\">\u003c/div>\u003cdiv class=\"tog\" data-pin=\"view-toggle\">\u003ca class=\"t on\" href=\"#/issues-list\">List\u003c/a>\u003ca class=\"t\" href=\"#/issues-board\">Board\u003c/a>\u003c/div>\u003ca class=\"btn pri\" href=\"#/quick-create\" data-pin=\"new-issue\">New issue \u003ckbd>⌘⇧I\u003c/kbd>\u003c/a>\u003c/div>\u003cdiv class=\"split\">\u003cdiv class=\"list narrow\">\u003cdiv class=\"grp\">\u003cspan class=\"caret\">▾\u003c/span> In Progress \u003cspan class=\"cnt\">2\u003c/span>\u003c/div>\u003ca class=\"row sel\" href=\"#/issue-detail\">\u003cspan class=\"prio p-urg\">!!!\u003c/span>\u003cspan class=\"iid\">QRK-41\u003c/span>\u003cspan class=\"kind\" title=\"Bug\">●\u003c/span>\u003cspan class=\"ttl\">Reattach quarantine armed on 1 of 4 PTY-swap paths\u003c/span>\u003cspan class=\"lbl\">pty\u003c/span>\u003cspan class=\"live\">⬤ PR\u003c/span>\u003cspan class=\"meta\">Claude · 2d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-hi\">▮▮▮\u003c/span>\u003cspan class=\"iid\">QRK-44\u003c/span>\u003cspan class=\"kind\" title=\"Bug\">●\u003c/span>\u003cspan class=\"ttl\">ask-services pulls electron into the node-only graph\u003c/span>\u003cspan class=\"lbl\">build\u003c/span>\u003cspan class=\"live\">⬤ Codex working\u003c/span>\u003cspan class=\"meta\">Codex · 1d\u003c/span>\u003c/a>\u003cdiv class=\"grp\">\u003cspan class=\"caret\">▾\u003c/span> Todo \u003cspan class=\"cnt\">3\u003c/span>\u003c/div>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-med\">▮▮\u003c/span>\u003cspan class=\"iid\">QRK-38\u003c/span>\u003cspan class=\"kind\" title=\"Task\">○\u003c/span>\u003cspan class=\"ttl\">Evaluate whether focused handoffs open transcript refs\u003c/span>\u003cspan class=\"lbl\">handoff\u003c/span>\u003cspan class=\"meta\">you · 6d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-med\">▮▮\u003c/span>\u003cspan class=\"iid\">QRK-35\u003c/span>\u003cspan class=\"kind\" title=\"Test gap\">◐\u003c/span>\u003cspan class=\"ttl\">Composer IME deferral and remount untested in fork shape\u003c/span>\u003cspan class=\"lbl\">composer\u003c/span>\u003cspan class=\"lbl\">tests\u003c/span>\u003cspan class=\"meta\">Claude · 4d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-low\">▮\u003c/span>\u003cspan class=\"iid\">QRK-39\u003c/span>\u003cspan class=\"kind\" title=\"Test gap\">◐\u003c/span>\u003cspan class=\"ttl\">tabs-terminal-dock host-mirror assertions flake alone\u003c/span>\u003cspan class=\"lbl\">tests\u003c/span>\u003cspan class=\"meta\">Claude · 4d\u003c/span>\u003c/a>\u003cdiv class=\"grp\">\u003cspan class=\"caret\">▾\u003c/span> Backlog \u003cspan class=\"cnt\">2\u003c/span>\u003c/div>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-low\">▮\u003c/span>\u003cspan class=\"iid\">QRK-22\u003c/span>\u003cspan class=\"kind\" title=\"Idea\">◇\u003c/span>\u003cspan class=\"ttl\">Group worktree list by linked issue\u003c/span>\u003cspan class=\"lbl\">worktrees\u003c/span>\u003cspan class=\"meta\">you · 12d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-none\">–\u003c/span>\u003cspan class=\"iid\">QRK-19\u003c/span>\u003cspan class=\"kind\" title=\"Task\">○\u003c/span>\u003cspan class=\"ttl\">Declare upstream-owned files touched by the ledger PR\u003c/span>\u003cspan class=\"lbl\">upstream\u003c/span>\u003cspan class=\"meta\">Claude · 15d\u003c/span>\u003c/a>\u003cdiv class=\"grp\">\u003cspan class=\"caret\">▸\u003c/span> Done \u003cspan class=\"cnt\">23\u003c/span>\u003c/div>\u003c/div>\u003cdiv class=\"pane\">\n\u003cdiv class=\"content\">\n \u003cdiv class=\"ph\">\u003cspan class=\"iid\">QRK-41\u003c/span>\u003cspan class=\"sp\">\u003c/span>\u003cbutton class=\"ghost\" data-pin=\"expand\" onclick=\"toast('Expanded to full page (not in this mock)')\">⤢ Expand\u003c/button>\u003ca class=\"ghost\" href=\"#/issues-list\">✕\u003c/a>\u003c/div>\n \u003ch2 class=\"etitle\" contenteditable data-pin=\"pane-title\">Reattach quarantine armed on 1 of 4 PTY-swap paths\u003c/h2>\n \u003cdiv class=\"edesc\" contenteditable data-pin=\"pane-desc\">Only the reconnect path arms the quarantine. Fork-restore, takeover and composer sends swap the PTY without it, so a late write can land in the new terminal.\u003c/div>\n \u003cdiv class=\"activity\" data-pin=\"activity\">\n  \u003cdiv class=\"ev\">● Claude filed this · 2d\u003c/div>\n  \u003cdiv class=\"ev\">Moved to \u003cb>Todo\u003c/b> by you · 2d\u003c/div>\n  \u003cdiv class=\"cm\">\u003cb>Codex\u003c/b> · 1d\u003cbr>Seen again in mobile-structured-send: composer path, same symptom. Commenting instead of filing a duplicate of this.\u003c/div>\n  \u003cdiv class=\"ev\">Moved to \u003cb>In Progress\u003c/b> by Claude, worktree qrk-41-reattach-quarantine · 6h\u003c/div>\n  \u003cdiv class=\"ev\">Linked \u003cb>PR #812\u003c/b> · 1h\u003c/div>\n \u003c/div>\n \u003ctextarea class=\"cbox\" placeholder=\"Leave a comment…\" data-pin=\"comment-box\">\u003c/textarea>\n\u003c/div>\n\u003caside class=\"rail\">\n \u003cdiv class=\"prop\" data-pin=\"prop-status\">\u003cspan>Status\u003c/span>\u003cb>◔ In Progress\u003c/b>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-priority\">\u003cspan>Priority\u003c/span>\u003cb class=\"p-urg\">!!! Urgent\u003c/b>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-kind\">\u003cspan>Kind\u003c/span>\u003cb>● Bug\u003c/b>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-labels\">\u003cspan>Labels\u003c/span>\u003cb>\u003cspan class=\"lbl\">pty\u003c/span> \u003cspan class=\"lbl nim\">+\u003c/span>\u003c/b>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-location\">\u003cspan>Location\u003c/span>\u003ca class=\"code\" href=\"#\">src/main/pty/reattach.ts:88\u003c/a>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-links\">\u003cspan>Relations\u003c/span>\u003cdiv>\u003cdiv>blocks \u003ca href=\"#\">QRK-35\u003c/a>\u003c/div>\u003cdiv>related \u003ca href=\"#\">QRK-12\u003c/a>\u003c/div>\u003c/div>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-work\">\u003cspan>Work\u003c/span>\u003cdiv>\u003cdiv>⎇ qrk-41-reattach-quarantine\u003c/div>\u003cdiv>\u003ca href=\"#\">PR #812\u003c/a> · \u003cspan class=\"ok\">checks passing\u003c/span>\u003c/div>\u003cdiv class=\"nim\">Claude in qrk-41-… · working\u003c/div>\u003c/div>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-filed\">\u003cspan>Filed by\u003c/span>\u003cdiv>Claude (opus) in ledger-feature-redesign\u003cbr>\u003ca href=\"#\">Open session ↗\u003c/a> · 2d ago\u003c/div>\u003c/div>\n \u003ca class=\"btn\" href=\"#/start-work\" data-pin=\"start-work\">Start work…\u003c/a>\n\u003c/aside>\u003c/div>\u003c/div>\u003cdiv class=\"scrim\">\n\u003cdiv class=\"dialog\">\u003ch2>Start work on QRK-38\u003c/h2>\n \u003cdiv class=\"tog\" data-pin=\"sw-mode\">\u003ca class=\"t on\" href=\"#/start-work\">New worktree\u003c/a>\u003ca class=\"t\" href=\"#/start-work\" onclick=\"setState('existing')\">Send to open session\u003c/a>\u003c/div>\n \u003clabel>Worktree\u003c/label>\u003cinput value=\"qrk-38-focused-handoffs\" data-pin=\"sw-name\">\n \u003clabel>Agent\u003c/label>\u003cdiv class=\"sel\" data-pin=\"sw-agent\">Claude Code (opus) ▾\u003c/div>\n \u003clabel>Prompt\u003c/label>\u003ctextarea data-pin=\"sw-prompt\">Work on QRK-38: Evaluate whether focused handoffs open transcript references.\n(full issue text and comments included)\u003c/textarea>\n \u003cdiv class=\"acts\">\u003cspan class=\"nim\">Moves QRK-38 to In Progress\u003c/span>\u003cspan class=\"sp\">\u003c/span>\u003ca class=\"btn\" href=\"#/issue-detail\">Cancel\u003c/a>\u003cbutton class=\"btn pri\" data-pin=\"sw-go\" onclick=\"toast('Created qrk-38-focused-handoffs and started Claude')\">Start\u003c/button>\u003c/div>\n\u003c/div>\u003c/div>\u003c/main>\u003c/div>\u003cdiv data-state=\"existing\">\u003cnav class=\"appnav\">\u003cdiv class=\"brand\">Quirky\u003c/div>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Worktrees\u003c/a>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Chat\u003c/a>\u003ca class=\"nv on\" href=\"#/issues-list\" data-pin=\"nav-issues\">Issues \u003cspan class=\"badge\">4\u003c/span>\u003c/a>\u003ca class=\"nv nim\" href=\"#\">Settings\u003c/a>\u003c/nav>\u003caside class=\"views\" data-pin=\"views\">\u003cdiv class=\"scope\" data-pin=\"group-scope\">quirky ▾\u003c/div>\u003ca class=\"vw\" href=\"#/triage\">Triage\u003cspan class=\"cnt\">4\u003c/span>\u003c/a>\u003ca class=\"vw on\" href=\"#/issues-list\">Active\u003cspan class=\"cnt\">7\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Backlog\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Agents working\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">All issues\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/decisions\">Decisions\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003cdiv class=\"vh\">Saved views\u003c/div>\u003ca class=\"vw nim\" href=\"#\">Flaky tests\u003cspan class=\"cnt\">3\u003c/span>\u003c/a>\u003ca class=\"vw nim\" href=\"#\">Mobile parity\u003cspan class=\"cnt\">5\u003c/span>\u003c/a>\u003cbutton class=\"ghost\" data-pin=\"save-view\">+ Save current view\u003c/button>\u003c/aside>\u003cmain class=\"main\">\u003cdiv class=\"tb\">\u003ch1>Active\u003c/h1>\u003cdiv class=\"chips\" data-pin=\"filter-bar\">\u003cspan class=\"chip\">Kind\u003c/span>\u003cspan class=\"chip\">Priority\u003c/span>\u003cspan class=\"chip\">Label\u003c/span>\u003cspan class=\"chip\">Filed by\u003c/span>\u003cspan class=\"chip\">Worktree\u003c/span>\u003c/div>\u003cdiv class=\"sp\">\u003c/div>\u003cdiv class=\"tog\" data-pin=\"view-toggle\">\u003ca class=\"t on\" href=\"#/issues-list\">List\u003c/a>\u003ca class=\"t\" href=\"#/issues-board\">Board\u003c/a>\u003c/div>\u003ca class=\"btn pri\" href=\"#/quick-create\" data-pin=\"new-issue\">New issue \u003ckbd>⌘⇧I\u003c/kbd>\u003c/a>\u003c/div>\u003cdiv class=\"split\">\u003cdiv class=\"list narrow\">\u003cdiv class=\"grp\">\u003cspan class=\"caret\">▾\u003c/span> In Progress \u003cspan class=\"cnt\">2\u003c/span>\u003c/div>\u003ca class=\"row sel\" href=\"#/issue-detail\">\u003cspan class=\"prio p-urg\">!!!\u003c/span>\u003cspan class=\"iid\">QRK-41\u003c/span>\u003cspan class=\"kind\" title=\"Bug\">●\u003c/span>\u003cspan class=\"ttl\">Reattach quarantine armed on 1 of 4 PTY-swap paths\u003c/span>\u003cspan class=\"lbl\">pty\u003c/span>\u003cspan class=\"live\">⬤ PR\u003c/span>\u003cspan class=\"meta\">Claude · 2d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-hi\">▮▮▮\u003c/span>\u003cspan class=\"iid\">QRK-44\u003c/span>\u003cspan class=\"kind\" title=\"Bug\">●\u003c/span>\u003cspan class=\"ttl\">ask-services pulls electron into the node-only graph\u003c/span>\u003cspan class=\"lbl\">build\u003c/span>\u003cspan class=\"live\">⬤ Codex working\u003c/span>\u003cspan class=\"meta\">Codex · 1d\u003c/span>\u003c/a>\u003cdiv class=\"grp\">\u003cspan class=\"caret\">▾\u003c/span> Todo \u003cspan class=\"cnt\">3\u003c/span>\u003c/div>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-med\">▮▮\u003c/span>\u003cspan class=\"iid\">QRK-38\u003c/span>\u003cspan class=\"kind\" title=\"Task\">○\u003c/span>\u003cspan class=\"ttl\">Evaluate whether focused handoffs open transcript refs\u003c/span>\u003cspan class=\"lbl\">handoff\u003c/span>\u003cspan class=\"meta\">you · 6d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-med\">▮▮\u003c/span>\u003cspan class=\"iid\">QRK-35\u003c/span>\u003cspan class=\"kind\" title=\"Test gap\">◐\u003c/span>\u003cspan class=\"ttl\">Composer IME deferral and remount untested in fork shape\u003c/span>\u003cspan class=\"lbl\">composer\u003c/span>\u003cspan class=\"lbl\">tests\u003c/span>\u003cspan class=\"meta\">Claude · 4d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-low\">▮\u003c/span>\u003cspan class=\"iid\">QRK-39\u003c/span>\u003cspan class=\"kind\" title=\"Test gap\">◐\u003c/span>\u003cspan class=\"ttl\">tabs-terminal-dock host-mirror assertions flake alone\u003c/span>\u003cspan class=\"lbl\">tests\u003c/span>\u003cspan class=\"meta\">Claude · 4d\u003c/span>\u003c/a>\u003cdiv class=\"grp\">\u003cspan class=\"caret\">▾\u003c/span> Backlog \u003cspan class=\"cnt\">2\u003c/span>\u003c/div>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-low\">▮\u003c/span>\u003cspan class=\"iid\">QRK-22\u003c/span>\u003cspan class=\"kind\" title=\"Idea\">◇\u003c/span>\u003cspan class=\"ttl\">Group worktree list by linked issue\u003c/span>\u003cspan class=\"lbl\">worktrees\u003c/span>\u003cspan class=\"meta\">you · 12d\u003c/span>\u003c/a>\u003ca class=\"row\" href=\"#/issue-detail\">\u003cspan class=\"prio p-none\">–\u003c/span>\u003cspan class=\"iid\">QRK-19\u003c/span>\u003cspan class=\"kind\" title=\"Task\">○\u003c/span>\u003cspan class=\"ttl\">Declare upstream-owned files touched by the ledger PR\u003c/span>\u003cspan class=\"lbl\">upstream\u003c/span>\u003cspan class=\"meta\">Claude · 15d\u003c/span>\u003c/a>\u003cdiv class=\"grp\">\u003cspan class=\"caret\">▸\u003c/span> Done \u003cspan class=\"cnt\">23\u003c/span>\u003c/div>\u003c/div>\u003cdiv class=\"pane\">\n\u003cdiv class=\"content\">\n \u003cdiv class=\"ph\">\u003cspan class=\"iid\">QRK-41\u003c/span>\u003cspan class=\"sp\">\u003c/span>\u003cbutton class=\"ghost\" data-pin=\"expand\" onclick=\"toast('Expanded to full page (not in this mock)')\">⤢ Expand\u003c/button>\u003ca class=\"ghost\" href=\"#/issues-list\">✕\u003c/a>\u003c/div>\n \u003ch2 class=\"etitle\" contenteditable data-pin=\"pane-title\">Reattach quarantine armed on 1 of 4 PTY-swap paths\u003c/h2>\n \u003cdiv class=\"edesc\" contenteditable data-pin=\"pane-desc\">Only the reconnect path arms the quarantine. Fork-restore, takeover and composer sends swap the PTY without it, so a late write can land in the new terminal.\u003c/div>\n \u003cdiv class=\"activity\" data-pin=\"activity\">\n  \u003cdiv class=\"ev\">● Claude filed this · 2d\u003c/div>\n  \u003cdiv class=\"ev\">Moved to \u003cb>Todo\u003c/b> by you · 2d\u003c/div>\n  \u003cdiv class=\"cm\">\u003cb>Codex\u003c/b> · 1d\u003cbr>Seen again in mobile-structured-send: composer path, same symptom. Commenting instead of filing a duplicate of this.\u003c/div>\n  \u003cdiv class=\"ev\">Moved to \u003cb>In Progress\u003c/b> by Claude, worktree qrk-41-reattach-quarantine · 6h\u003c/div>\n  \u003cdiv class=\"ev\">Linked \u003cb>PR #812\u003c/b> · 1h\u003c/div>\n \u003c/div>\n \u003ctextarea class=\"cbox\" placeholder=\"Leave a comment…\" data-pin=\"comment-box\">\u003c/textarea>\n\u003c/div>\n\u003caside class=\"rail\">\n \u003cdiv class=\"prop\" data-pin=\"prop-status\">\u003cspan>Status\u003c/span>\u003cb>◔ In Progress\u003c/b>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-priority\">\u003cspan>Priority\u003c/span>\u003cb class=\"p-urg\">!!! Urgent\u003c/b>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-kind\">\u003cspan>Kind\u003c/span>\u003cb>● Bug\u003c/b>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-labels\">\u003cspan>Labels\u003c/span>\u003cb>\u003cspan class=\"lbl\">pty\u003c/span> \u003cspan class=\"lbl nim\">+\u003c/span>\u003c/b>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-location\">\u003cspan>Location\u003c/span>\u003ca class=\"code\" href=\"#\">src/main/pty/reattach.ts:88\u003c/a>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-links\">\u003cspan>Relations\u003c/span>\u003cdiv>\u003cdiv>blocks \u003ca href=\"#\">QRK-35\u003c/a>\u003c/div>\u003cdiv>related \u003ca href=\"#\">QRK-12\u003c/a>\u003c/div>\u003c/div>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-work\">\u003cspan>Work\u003c/span>\u003cdiv>\u003cdiv>⎇ qrk-41-reattach-quarantine\u003c/div>\u003cdiv>\u003ca href=\"#\">PR #812\u003c/a> · \u003cspan class=\"ok\">checks passing\u003c/span>\u003c/div>\u003cdiv class=\"nim\">Claude in qrk-41-… · working\u003c/div>\u003c/div>\u003c/div>\n \u003cdiv class=\"prop\" data-pin=\"prop-filed\">\u003cspan>Filed by\u003c/span>\u003cdiv>Claude (opus) in ledger-feature-redesign\u003cbr>\u003ca href=\"#\">Open session ↗\u003c/a> · 2d ago\u003c/div>\u003c/div>\n \u003ca class=\"btn\" href=\"#/start-work\" data-pin=\"start-work\">Start work…\u003c/a>\n\u003c/aside>\u003c/div>\u003c/div>\u003cdiv class=\"scrim\">\n\u003cdiv class=\"dialog\">\u003ch2>Start work on QRK-38\u003c/h2>\n \u003cdiv class=\"tog\" data-pin=\"sw-mode\">\u003ca class=\"t\" href=\"#/start-work\">New worktree\u003c/a>\u003ca class=\"t on\" href=\"#/start-work\">Send to open session\u003c/a>\u003c/div>\n \u003cdiv class=\"sessions\" data-pin=\"sw-session\">\n  \u003clabel class=\"srow\">\u003cinput type=\"radio\" name=\"s\" checked> Claude · ledger-feature-redesign · idle\u003c/label>\n  \u003clabel class=\"srow\">\u003cinput type=\"radio\" name=\"s\"> Codex · mobile-watch · working\u003c/label>\n  \u003clabel class=\"srow\">\u003cinput type=\"radio\" name=\"s\"> Chat · “handoff ideas” · idle\u003c/label>\n \u003c/div>\n \u003cdiv class=\"acts\">\u003cspan class=\"nim\">Moves QRK-38 to In Progress\u003c/span>\u003cspan class=\"sp\">\u003c/span>\u003ca class=\"btn\" href=\"#/issue-detail\">Cancel\u003c/a>\u003cbutton class=\"btn pri\" data-pin=\"sw-go\" onclick=\"toast('Sent QRK-38 to Claude in ledger-feature-redesign')\">Send\u003c/button>\u003c/div>\n\u003c/div>\u003c/div>\u003c/main>\u003c/div>\u003c/section>\u003csection data-screen=\"decisions\" class=\"screen\">\u003cdiv data-state=\"default\">\u003cnav class=\"appnav\">\u003cdiv class=\"brand\">Quirky\u003c/div>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Worktrees\u003c/a>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Chat\u003c/a>\u003ca class=\"nv on\" href=\"#/issues-list\" data-pin=\"nav-issues\">Issues \u003cspan class=\"badge\">4\u003c/span>\u003c/a>\u003ca class=\"nv nim\" href=\"#\">Settings\u003c/a>\u003c/nav>\u003caside class=\"views\" data-pin=\"views\">\u003cdiv class=\"scope\" data-pin=\"group-scope\">quirky ▾\u003c/div>\u003ca class=\"vw\" href=\"#/triage\">Triage\u003cspan class=\"cnt\">4\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Active\u003cspan class=\"cnt\">7\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Backlog\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Agents working\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">All issues\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003ca class=\"vw on\" href=\"#/decisions\">Decisions\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003cdiv class=\"vh\">Saved views\u003c/div>\u003ca class=\"vw nim\" href=\"#\">Flaky tests\u003cspan class=\"cnt\">3\u003c/span>\u003c/a>\u003ca class=\"vw nim\" href=\"#\">Mobile parity\u003cspan class=\"cnt\">5\u003c/span>\u003c/a>\u003cbutton class=\"ghost\" data-pin=\"save-view\">+ Save current view\u003c/button>\u003c/aside>\u003cmain class=\"main\">\n\u003cdiv class=\"tb\">\u003ch1>Decisions\u003c/h1>\u003cdiv class=\"sp\">\u003c/div>\u003cbutton class=\"btn pri\" data-pin=\"dec-new\" onclick=\"toast('New decision (not in this mock)')\">New decision\u003c/button>\u003c/div>\n\u003cdiv class=\"split\">\u003cdiv class=\"list narrow\" data-pin=\"dec-list\">\n \u003ca class=\"row sel\" href=\"#/decisions\">\u003cspan class=\"iid\">QRK-D3\u003c/span>\u003cspan class=\"ttl\">Ledger is the only surface for typed observations\u003c/span>\u003cspan class=\"lbl ok\" data-pin=\"dec-status\">Accepted\u003c/span>\u003c/a>\n \u003ca class=\"row\" href=\"#/decisions\">\u003cspan class=\"iid\">QRK-D2\u003c/span>\u003cspan class=\"ttl\">Issues keyed per project, groups are views\u003c/span>\u003cspan class=\"lbl\">Proposed\u003c/span>\u003c/a>\n \u003ca class=\"row\" href=\"#/decisions\">\u003cspan class=\"iid\">QRK-D1\u003c/span>\u003cspan class=\"ttl\">Markdown backlog files are the record\u003c/span>\u003cspan class=\"lbl nim\">Superseded\u003c/span>\u003c/a>\n\u003c/div>\n\u003cdiv class=\"pane\">\u003cdiv class=\"content\" data-pin=\"dec-detail\">\u003ch2>Ledger is the only surface for typed observations\u003c/h2>\n \u003ch3>Context\u003c/h3>\u003cp>BUGS.md, DEFERRED.md and TEST_BACKLOG.md drifted from what agents actually knew.\u003c/p>\n \u003ch3>Decision\u003c/h3>\u003cp>Agents file into the ledger; markdown files are read-only history.\u003c/p>\n \u003ch3>Consequences\u003c/h3>\u003cp>Markdown skills that write backlog files must not be used.\u003c/p>\n \u003cdiv data-pin=\"dec-supersede\">Supersedes \u003ca href=\"#/decisions\">QRK-D1\u003c/a> · from \u003ca href=\"#/issue-detail\">QRK-19\u003c/a>\u003c/div>\u003c/div>\u003c/div>\u003c/div>\u003c/main>\u003c/div>\u003cdiv data-state=\"empty\">\u003cnav class=\"appnav\">\u003cdiv class=\"brand\">Quirky\u003c/div>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Worktrees\u003c/a>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Chat\u003c/a>\u003ca class=\"nv on\" href=\"#/issues-list\" data-pin=\"nav-issues\">Issues \u003cspan class=\"badge\">4\u003c/span>\u003c/a>\u003ca class=\"nv nim\" href=\"#\">Settings\u003c/a>\u003c/nav>\u003caside class=\"views\" data-pin=\"views\">\u003cdiv class=\"scope\" data-pin=\"group-scope\">quirky ▾\u003c/div>\u003ca class=\"vw\" href=\"#/triage\">Triage\u003cspan class=\"cnt\">4\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Active\u003cspan class=\"cnt\">7\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Backlog\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">Agents working\u003cspan class=\"cnt\">2\u003c/span>\u003c/a>\u003ca class=\"vw\" href=\"#/issues-list\">All issues\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003ca class=\"vw on\" href=\"#/decisions\">Decisions\u003cspan class=\"cnt\">\u003c/span>\u003c/a>\u003cdiv class=\"vh\">Saved views\u003c/div>\u003ca class=\"vw nim\" href=\"#\">Flaky tests\u003cspan class=\"cnt\">3\u003c/span>\u003c/a>\u003ca class=\"vw nim\" href=\"#\">Mobile parity\u003cspan class=\"cnt\">5\u003c/span>\u003c/a>\u003cbutton class=\"ghost\" data-pin=\"save-view\">+ Save current view\u003c/button>\u003c/aside>\u003cmain class=\"main\">\u003cdiv class=\"tb\">\u003ch1>Decisions\u003c/h1>\u003c/div>\u003cdiv class=\"empty\">\u003ch2>No decisions recorded\u003c/h2>\u003cp>Agents and you can record a decision with its context and consequences. They stay out of issue lists and triage.\u003c/p>\u003cbutton class=\"btn pri\" onclick=\"toast('New decision (not in this mock)')\">New decision\u003c/button>\u003c/div>\u003c/main>\u003c/div>\u003c/section>\u003csection data-screen=\"sidebar-panel\" class=\"screen\">\u003cdiv data-state=\"default\">\u003cdiv class=\"ws\">\u003cnav class=\"appnav\">\u003cdiv class=\"brand\">Quirky\u003c/div>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Worktrees\u003c/a>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Chat\u003c/a>\u003ca class=\"nv\" href=\"#/issues-list\" data-pin=\"nav-issues\">Issues \u003cspan class=\"badge\">4\u003c/span>\u003c/a>\u003ca class=\"nv nim\" href=\"#\">Settings\u003c/a>\u003c/nav>\u003cmain class=\"term\">\u003cdiv class=\"nim\">claude — ledger-feature-redesign\u003c/div>\u003cpre>› Implementing the issue store…\n  ✓ src/main/issues/issue-store.ts\n  ✓ filed QRK-49 (stale comment in agent-activity-bridge)\u003c/pre>\u003c/main>\n\u003caside class=\"rpanel\">\u003cdiv class=\"rtabs\">\u003cspan>Files\u003c/span>\u003cspan>Git\u003c/span>\u003cspan class=\"on\" data-pin=\"panel-tab\">Issues \u003cspan class=\"badge\">4\u003c/span>\u003c/span>\u003c/div>\n\u003cdiv class=\"ptools\">\u003cdiv class=\"tog\" data-pin=\"panel-filter\">\u003ca class=\"t on\" href=\"#/sidebar-panel\">This worktree\u003c/a>\u003ca class=\"t\" href=\"#/sidebar-panel\">Project\u003c/a>\u003c/div>\u003cspan class=\"sp\">\u003c/span>\u003ca class=\"ghost\" href=\"#/quick-create\" data-pin=\"panel-new\">+\u003c/a>\u003ca class=\"ghost\" href=\"#/issues-list\" data-pin=\"panel-open-page\">⤢\u003c/a>\u003c/div>\n\u003cdiv class=\"grp small\">Triage · 1\u003c/div>\u003ca class=\"prow\" href=\"#/triage\">\u003cspan class=\"prio p-med\">▮▮\u003c/span>\u003cspan class=\"iid\">QRK-49\u003c/span>\u003cspan class=\"ttl\">Stale comment in agent-activity-bridge\u003c/span>\u003c/a>\u003cdiv class=\"grp small\">Filed or worked here · 5\u003c/div>\u003ca class=\"prow\" href=\"#/issue-detail\" data-pin=\"panel-row\">\u003cspan class=\"prio p-urg\">!!!\u003c/span>\u003cspan class=\"iid\">QRK-41\u003c/span>\u003cspan class=\"ttl\">Reattach quarantine armed on 1 of 4 PTY-swap paths\u003c/span>\u003c/a>\u003ca class=\"prow\" href=\"#/issue-detail\" >\u003cspan class=\"prio p-hi\">▮▮▮\u003c/span>\u003cspan class=\"iid\">QRK-44\u003c/span>\u003cspan class=\"ttl\">ask-services pulls electron into the node-only graph\u003c/span>\u003c/a>\u003ca class=\"prow\" href=\"#/issue-detail\" >\u003cspan class=\"prio p-med\">▮▮\u003c/span>\u003cspan class=\"iid\">QRK-38\u003c/span>\u003cspan class=\"ttl\">Evaluate whether focused handoffs open transcript refs\u003c/span>\u003c/a>\u003ca class=\"prow\" href=\"#/issue-detail\" >\u003cspan class=\"prio p-med\">▮▮\u003c/span>\u003cspan class=\"iid\">QRK-35\u003c/span>\u003cspan class=\"ttl\">Composer IME deferral and remount untested in fork shape\u003c/span>\u003c/a>\u003ca class=\"prow\" href=\"#/issue-detail\" >\u003cspan class=\"prio p-low\">▮\u003c/span>\u003cspan class=\"iid\">QRK-39\u003c/span>\u003cspan class=\"ttl\">tabs-terminal-dock host-mirror assertions flake alone\u003c/span>\u003c/a>\u003c/aside>\u003c/div>\u003c/div>\u003cdiv data-state=\"empty\">\u003cdiv class=\"ws\">\u003cnav class=\"appnav\">\u003cdiv class=\"brand\">Quirky\u003c/div>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Worktrees\u003c/a>\u003ca class=\"nv\" href=\"#/sidebar-panel\">Chat\u003c/a>\u003ca class=\"nv\" href=\"#/issues-list\" data-pin=\"nav-issues\">Issues \u003cspan class=\"badge\">4\u003c/span>\u003c/a>\u003ca class=\"nv nim\" href=\"#\">Settings\u003c/a>\u003c/nav>\u003cmain class=\"term\">\u003cdiv class=\"nim\">claude — ledger-feature-redesign\u003c/div>\u003cpre>› Implementing the issue store…\n  ✓ src/main/issues/issue-store.ts\n  ✓ filed QRK-49 (stale comment in agent-activity-bridge)\u003c/pre>\u003c/main>\n\u003caside class=\"rpanel\">\u003cdiv class=\"rtabs\">\u003cspan>Files\u003c/span>\u003cspan>Git\u003c/span>\u003cspan class=\"on\" data-pin=\"panel-tab\">Issues \u003cspan class=\"badge\">4\u003c/span>\u003c/span>\u003c/div>\n\u003cdiv class=\"ptools\">\u003cdiv class=\"tog\" data-pin=\"panel-filter\">\u003ca class=\"t on\" href=\"#/sidebar-panel\">This worktree\u003c/a>\u003ca class=\"t\" href=\"#/sidebar-panel\">Project\u003c/a>\u003c/div>\u003cspan class=\"sp\">\u003c/span>\u003ca class=\"ghost\" href=\"#/quick-create\" data-pin=\"panel-new\">+\u003c/a>\u003ca class=\"ghost\" href=\"#/issues-list\" data-pin=\"panel-open-page\">⤢\u003c/a>\u003c/div>\n\u003cdiv class=\"empty small\">\u003cp>Nothing filed or worked on in this worktree.\u003c/p>\u003ca class=\"btn\" href=\"#/sidebar-panel\">Show the whole project\u003c/a>\u003c/div>\u003c/aside>\u003c/div>\u003c/div>\u003c/section>\u003cdiv id='toast'>\u003c/div>\u003cscript>\nfunction route(){var id=(location.hash.replace(/^#\\/?/,'')||'issues-list');var s=document.querySelector('[data-screen=\"'+id+'\"]');\n if(!s){s=document.querySelector('[data-screen=\"issues-list\"]');toast('Not in this mock');}\n document.querySelectorAll('[data-screen]').forEach(function(e){e.classList.toggle('cur',e===s)});}\nfunction toast(t){var e=document.getElementById('toast');e.textContent=t;e.style.display='block';clearTimeout(window._t);window._t=setTimeout(function(){e.style.display='none'},1800)}\nfunction nextTriage(t){toast(t+' · next issue')}\nfunction setState(){}\ndocument.querySelectorAll('[data-screen]').forEach(function(s){var st=[].filter.call(s.querySelectorAll('[data-state]'),function(e){return e.closest('[data-screen]')===s});st.forEach(function(e,i){if(i>0)e.hidden=true})});\ndocument.querySelectorAll('a[href=\"#\"]').forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();toast('Not in this mock')})});\nwindow.addEventListener('hashchange',route);route();\n\u003c/script>\u003c/body>\u003c/html>"}</script>
+<script>/**
+ * Pure logic for the mock review harness. Loaded two ways: inlined as a classic script in
+ * mock-harness.html (exposes `QuirkMockCore`) and `require`d by app/scripts/check-harness.ts.
+ * No DOM access, no network, so every rule here is testable from Node.
+ */
+(function (root) {
+  'use strict'
+
+  var PIN_ID = /^mock:v([1-9][0-9]{0,3})\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,40})\/([a-z0-9][a-z0-9._-]{0,79})\/x([0-9]{1,3})-y([0-9]{1,3})$/
+
+  function clampPct(n) {
+    var v = Math.round(Number(n))
+    if (!isFinite(v)) return 0
+    return Math.max(0, Math.min(100, v))
+  }
+
+  /** Parses a pin block id into its parts, or returns null for anything that is not exactly a pin id. */
+  function parsePinId(id) {
+    if (typeof id !== 'string') return null
+    var m = PIN_ID.exec(id)
+    if (!m) return null
+    var x = Number(m[5])
+    var y = Number(m[6])
+    if (x > 100 || y > 100) return null
+    return { version: Number(m[1]), screen: m[2], state: m[3], pin: m[4], x: x, y: y }
+  }
+
+  /** Builds a pin block id; offsets are rounded and clamped to 0-100, anything else invalid throws. */
+  function formatPinId(p) {
+    var id = 'mock:v' + p.version + '/' + p.screen + '/' + p.state + '/' + p.pin + '/x' + clampPct(p.x) + '-y' + clampPct(p.y)
+    if (!parsePinId(id)) throw new Error('invalid pin id parts: ' + id)
+    return id
+  }
+
+  /**
+   * Decides how a pin is shown while `viewed` is on screen.
+   *   draw        its own version: drawn at the element plus offset
+   *   reanchored  older version and the element key still exists: drawn there with a "from vN" badge
+   *   orphaned    older version and the key is gone: listed, never drawn on another element
+   *   hidden      newer than the version viewed (or than the latest)
+   * `keys` is the set (or array) of data-pin keys present in the pin's screen and state in the viewed version.
+   */
+  function placePin(pin, viewed, latest, keys) {
+    if (pin.version > viewed || pin.version > latest) return 'hidden'
+    if (pin.version === viewed) return 'draw'
+    var present = keys instanceof Set ? keys.has(pin.pin) : Array.isArray(keys) && keys.indexOf(pin.pin) !== -1
+    return present ? 'reanchored' : 'orphaned'
+  }
+
+  /**
+   * Placement of a pin from the viewed version's own screen inventory. A pin of an older version whose
+   * screen or state the viewed version no longer lists is orphaned. When the screen and state exist,
+   * `keysFor(screen, state)` returns the data-pin keys rendered there (array or Set), or null when that
+   * screen is not rendered right now, which leaves the pin `unknown`: neither orphaned nor drawn.
+   */
+  function classifyPin(pin, viewed, latest, doc, keysFor) {
+    if (pin.version > viewed || pin.version > latest) return 'hidden'
+    if (pin.version === viewed) return 'draw'
+    var screen = screenList(doc).filter(function (s) { return s.id === pin.screen })[0]
+    if (!screen || !Array.isArray(screen.states) || screen.states.indexOf(pin.state) === -1) return 'orphaned'
+    var keys = keysFor(pin.screen, pin.state)
+    if (keys === null || keys === undefined) return 'unknown'
+    return placePin(pin, viewed, latest, keys)
+  }
+
+  /**
+   * The data-pin keys a pin's screen and state offers for classification, as a Set, or null for "cannot
+   * tell yet". `keys` is the array of keys found in the viewed document, or null when no element for the
+   * screen exists there. A missing screen element is only evidence of absence once the viewed document
+   * has loaded and the pin's screen is the one on show; before that, or for another screen, it is unknown.
+   */
+  function viewedKeys(loaded, currentScreen, screenId, keys) {
+    if (keys !== null && keys !== undefined) return new Set(keys)
+    return loaded && currentScreen === screenId ? new Set() : null
+  }
+
+  /**
+   * The elements of a screen that carry data-pin for `state`: the screen element itself (when it has a
+   * data-pin) followed by its descendants. `descendants` is every `[data-pin]` node inside `scr`.
+   */
+  function pinNodes(scr, state, descendants) {
+    var all = [scr].concat(Array.prototype.slice.call(descendants))
+    return all.filter(function (p) {
+      if (p.getAttribute('data-pin') === null) return false
+      var st = p.closest('[data-state]')
+      if (!st || st === scr || !scr.contains(st)) return true
+      return !state || st.getAttribute('data-state') === state
+    })
+  }
+
+  function screenList(doc) {
+    if (Array.isArray(doc)) return doc
+    return doc && Array.isArray(doc.screens) ? doc.screens : []
+  }
+
+  function isKnownScreen(doc, id) {
+    return screenList(doc).some(function (s) { return s.id === id })
+  }
+
+  /** Inventory screen ids not yet visited, in inventory order. */
+  function unvisitedScreens(doc, visited) {
+    var seen = visited instanceof Set ? visited : new Set(visited || [])
+    return screenList(doc)
+      .map(function (s) { return s.id })
+      .filter(function (id) { return !seen.has(id) })
+  }
+
+  /** Elements with no repo component while the repo has a UI layer. */
+  function deriveGaps(doc) {
+    if (!doc || doc.ui_layer !== true) return []
+    var gaps = []
+    screenList(doc).forEach(function (s) {
+      ;(s.elements || []).forEach(function (e) {
+        if (e.component === null) gaps.push({ screen: s.id, pin: e.pin, label: e.label })
+      })
+    })
+    return gaps
+  }
+
+  /** Screen id named by `#/<id>`; an empty hash is the first screen, an unknown id is returned as is. */
+  function currentScreenId(hash, doc) {
+    var h = String(hash || '').replace(/^#/, '').replace(/^\//, '')
+    var id = h.split(/[/?]/)[0]
+    try {
+      id = decodeURIComponent(id)
+    } catch (e) {
+      // keep the raw text
+    }
+    if (id) return id
+    var screens = screenList(doc)
+    return screens.length ? screens[0].id : null
+  }
+
+  var RAW_TEXT = { script: 1, style: 1, textarea: 1, title: 1, xmp: 1, iframe: 1, noembed: 1, noframes: 1, noscript: 1 }
+
+  /**
+   * Inserts <base href="about:srcdoc"> as the first child of the mock's real <head>. Comments, raw-text
+   * elements (script, style, ...) and quoted attribute values are skipped, so `<head>` text inside them is
+   * never mistaken for the head. With no head before the body, one is created right after <html>, else
+   * after the doctype, else at the start.
+   */
+  function withBase(html) {
+    var base = '<base href="about:srcdoc">'
+    var len = html.length
+    var i = 0
+    var doctypeEnd = 0
+    var htmlEnd = -1
+    var sawTag = false
+    while (i < len) {
+      var lt = html.indexOf('<', i)
+      if (lt === -1) break
+      var next = html.charAt(lt + 1)
+      if (html.substr(lt, 4) === '<!--') {
+        var close = html.indexOf('-->', lt + 2)
+        i = close === -1 ? len : close + 3
+        continue
+      }
+      if (next === '!' || next === '?' || next === '/') {
+        var gt = html.indexOf('>', lt + 2)
+        if (next === '!' && !sawTag && gt !== -1 && /^<!doctype/i.test(html.substr(lt, 9))) doctypeEnd = gt + 1
+        i = gt === -1 ? len : gt + 1
+        continue
+      }
+      if (!/[a-zA-Z]/.test(next)) {
+        i = lt + 1
+        continue
+      }
+      var j = lt + 1
+      while (j < len && !/[\s/>]/.test(html.charAt(j))) j += 1
+      var name = html.slice(lt + 1, j).toLowerCase()
+      while (j < len && html.charAt(j) !== '>') {
+        if (html.charAt(j) === '=') {
+          j += 1
+          while (j < len && /\s/.test(html.charAt(j))) j += 1
+          var q = html.charAt(j)
+          if (q === '"' || q === "'") {
+            var endQuote = html.indexOf(q, j + 1)
+            j = endQuote === -1 ? len : endQuote + 1
+          }
+          continue
+        }
+        j += 1
+      }
+      var tagEnd = j < len ? j + 1 : len
+      sawTag = true
+      if (name === 'head') return html.slice(0, tagEnd) + base + html.slice(tagEnd)
+      if (name === 'body' || name === 'frameset') break
+      if (name === 'html' && htmlEnd === -1) htmlEnd = tagEnd
+      i = tagEnd
+      if (RAW_TEXT[name] === 1) {
+        var closer = new RegExp('</' + name + '(?=[\\s/>])', 'ig')
+        closer.lastIndex = tagEnd
+        var found = closer.exec(html)
+        i = found ? found.index : len
+      }
+    }
+    var pos = htmlEnd !== -1 ? htmlEnd : doctypeEnd
+    return html.slice(0, pos) + '<head>' + base + '</head>' + html.slice(pos)
+  }
+
+  /**
+   * Whether the version registered under `boot.version` was replaced after this page was served. Only
+   * app mode compares, and only when both sides carry a revision.
+   */
+  function isStale(boot, snap) {
+    if (!boot || boot.mode !== 'app' || !snap || !snap.mocks || !snap.mocks.revisions) return false
+    var current = snap.mocks.revisions[String(boot.version)]
+    return typeof boot.revision === 'string' && typeof current === 'string' && current !== boot.revision
+  }
+
+  /** Whether comment mode and the verdict bar are allowed for this boot and snapshot. */
+  function canReview(boot, snap) {
+    if (!boot || boot.mode !== 'app' || !snap || !snap.step) return false
+    if (isStale(boot, snap)) return false
+    if (snap.step_state !== 'open') return false
+    if (snap.step.kind !== 'mock-review' || snap.step.version !== boot.version) return false
+    return !!snap.mocks && snap.mocks.latest === boot.version
+  }
+
+  /** Integer percentage offset of a point inside a box, clamped to 0-100. */
+  function offsetPct(rect, clientX, clientY) {
+    if (!rect.width || !rect.height) return { x: 0, y: 0 }
+    return {
+      x: clampPct(((clientX - rect.left) / rect.width) * 100),
+      y: clampPct(((clientY - rect.top) / rect.height) * 100),
+    }
+  }
+
+  function lastAgentMessage(thread) {
+    var msgs = (thread && thread.messages) || []
+    for (var i = msgs.length - 1; i >= 0; i -= 1) if (msgs[i].from === 'agent') return msgs[i]
+    return null
+  }
+
+  var api = {
+    parsePinId: parsePinId,
+    formatPinId: formatPinId,
+    placePin: placePin,
+    classifyPin: classifyPin,
+    viewedKeys: viewedKeys,
+    pinNodes: pinNodes,
+    isStale: isStale,
+    isKnownScreen: isKnownScreen,
+    unvisitedScreens: unvisitedScreens,
+    deriveGaps: deriveGaps,
+    currentScreenId: currentScreenId,
+    withBase: withBase,
+    canReview: canReview,
+    offsetPct: offsetPct,
+    lastAgentMessage: lastAgentMessage,
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = api
+  else root.QuirkMockCore = api
+})(typeof globalThis !== 'undefined' ? globalThis : this)
+</script>
+<script>
+(function () {
+  'use strict'
+  var Core = window.QuirkMockCore
+  var bootNode = document.querySelector('script[type="application/json"]')
+  var boot = null
+  try { boot = JSON.parse(bootNode.textContent) } catch (e) { boot = null }
+  var $ = function (id) { return document.getElementById(id) }
+
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag)
+    Object.keys(attrs || {}).forEach(function (k) {
+      var v = attrs[k]
+      if (v === null || v === undefined || v === false) return
+      if (k === 'class') n.className = v
+      else if (k === 'text') n.textContent = v
+      else if (k.slice(0, 2) === 'on') n.addEventListener(k.slice(2), v)
+      else n.setAttribute(k, v === true ? '' : v)
+    })
+    ;(kids || []).forEach(function (c) {
+      if (c === null || c === undefined || c === false) return
+      n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c)
+    })
+    return n
+  }
+  function clear(n) { while (n.firstChild) n.removeChild(n.firstChild) }
+
+  if (!boot || !boot.screens) {
+    document.body.insertBefore(el('p', { text: 'This page needs a mock to review. It was opened without one.', style: 'padding:16px' }), document.body.firstChild)
+    return
+  }
+
+  var appMode = boot.mode === 'app' && !!boot.token
+  var screens = boot.screens.screens || []
+  var uiLayer = boot.screens.ui_layer === true
+  var changed = new Set(boot.changed || [])
+  var gaps = Core.deriveGaps(boot.screens)
+  var frame = $('mock-frame')
+  var frameBox = $('frame-box')
+
+  var S = {
+    mode: 'interact',
+    viewport: 'desktop',
+    showChanges: false,
+    screenId: Core.currentScreenId('', boot.screens),
+    states: {},
+    visited: new Set(),
+    marks: new Set(),
+    snap: null,
+    paused: false,
+    openThread: null,
+    note: null,
+    panel: null,
+    changesText: '',
+    submitting: false,
+    verdictError: '',
+    notice: '',
+    noticeError: false,
+  }
+  var inner = null
+  var hoverEl = null
+  var dotPos = {}
+  var noticeTimer = null
+  var frameTick = 0
+
+  var visitedKey = 'quirk-mock-visited-v' + boot.version
+  try {
+    var saved = JSON.parse(sessionStorage.getItem(visitedKey) || '[]')
+    if (Array.isArray(saved)) saved.forEach(function (id) { S.visited.add(id) })
+  } catch (e) { /* storage can be unavailable; visited then lives for this page only */ }
+  function saveVisited() {
+    try { sessionStorage.setItem(visitedKey, JSON.stringify(Array.from(S.visited))) } catch (e) { /* see above */ }
+  }
+
+  // ---- derived values -------------------------------------------------------
+  function screenById(id) {
+    for (var i = 0; i < screens.length; i += 1) if (screens[i].id === id) return screens[i]
+    return null
+  }
+  function currentState() {
+    var s = screenById(S.screenId)
+    if (!s || !s.states || !s.states.length) return null
+    return S.states[s.id] || s.states[0]
+  }
+  function latestVersion() {
+    return S.snap && S.snap.mocks && S.snap.mocks.latest ? S.snap.mocks.latest : boot.latest
+  }
+  function versionList() {
+    var v = S.snap && S.snap.mocks && S.snap.mocks.versions ? S.snap.mocks.versions : boot.versions
+    return v && v.length ? v : [boot.version]
+  }
+  function canReview() { return Core.canReview(boot, S.snap) }
+  function staleVersion() { return Core.isStale(boot, S.snap) }
+  function readOnlyVersion() { return appMode && S.snap !== null && boot.version !== latestVersion() }
+
+  // ---- inner document lookups (attribute compares avoid selector escaping) ----
+  function findAttr(nodes, attr, value) {
+    for (var i = 0; i < nodes.length; i += 1) if (nodes[i].getAttribute(attr) === value) return nodes[i]
+    return null
+  }
+  function screenEl(id) {
+    return inner ? findAttr(inner.doc.querySelectorAll('[data-screen]'), 'data-screen', id) : null
+  }
+  function stateEls(scr) {
+    return Array.prototype.filter.call(scr.querySelectorAll('[data-state]'), function (e) { return e.closest('[data-screen]') === scr })
+  }
+  /** Elements keyed with data-pin in a screen and state, or null when the screen is not in the DOM. */
+  function pinEls(screenId, state) {
+    var scr = screenEl(screenId)
+    if (!scr) return null
+    var states = stateEls(scr)
+    if (states.length && state && !findAttr(states, 'data-state', state)) return []
+    return Core.pinNodes(scr, state, scr.querySelectorAll('[data-pin]'))
+  }
+  function visibleBox(node) {
+    var r = node.getBoundingClientRect()
+    return r.width > 0 || r.height > 0 ? r : null
+  }
+  function inventoryLabel(key) {
+    var s = screenById(S.screenId)
+    var elements = (s && s.elements) || []
+    for (var i = 0; i < elements.length; i += 1) {
+      if (elements[i].pin !== key) continue
+      if (uiLayer) return elements[i].component === null ? 'gap' : elements[i].component
+      return elements[i].label
+    }
+    return ''
+  }
+
+  // ---- pins -----------------------------------------------------------------
+  /** Every thread that is a pin, with its placement relative to the version on screen. */
+  function pinThreads() {
+    var out = []
+    var threads = (S.snap && S.snap.threads) || []
+    var n = 0
+    threads.forEach(function (t) {
+      var pin = Core.parsePinId(t.block_id)
+      if (!pin) return
+      n += 1
+      var placement = Core.classifyPin(pin, boot.version, latestVersion(), boot.screens, function (screenId, state) {
+        var els = pinEls(screenId, state)
+        return Core.viewedKeys(!!inner, S.screenId, screenId, els === null ? null : els.map(function (e) { return e.getAttribute('data-pin') }))
+      })
+      out.push({ n: n, thread: t, pin: pin, placement: placement })
+    })
+    return out.filter(function (p) { return p.placement !== 'hidden' })
+  }
+
+  function renderOverlay() {
+    var changesLayer = $('layer-changes')
+    var pinsLayer = $('layer-pins')
+    clear(changesLayer)
+    clear(pinsLayer)
+    dotPos = {}
+    if (!inner) return
+    if (S.showChanges) {
+      Array.prototype.forEach.call(inner.doc.querySelectorAll('[data-pin]'), function (node) {
+        if (!changed.has(node.getAttribute('data-pin'))) return
+        var r = visibleBox(node)
+        if (!r) return
+        changesLayer.appendChild(el('div', { class: 'box changed', style: 'left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px' }, [el('span', { class: 'tag', text: 'changed' })]))
+      })
+    }
+    if (appMode) {
+      var state = currentState()
+      pinThreads().forEach(function (p) {
+        if (p.placement !== 'draw' && p.placement !== 'reanchored') return
+        if (p.pin.screen !== S.screenId || (state && p.pin.state !== state)) return
+        var els = pinEls(p.pin.screen, p.pin.state) || []
+        var target = null
+        for (var i = 0; i < els.length; i += 1) {
+          if (els[i].getAttribute('data-pin') === p.pin.pin && visibleBox(els[i])) { target = els[i]; break }
+        }
+        if (!target) return
+        var r = target.getBoundingClientRect()
+        var left = r.left + (p.pin.x / 100) * r.width
+        var top = r.top + (p.pin.y / 100) * r.height
+        dotPos[p.thread.id] = { left: left, top: top }
+        var cls = 'pin' + (p.thread.resolution ? ' resolved' : '') + (S.openThread === p.thread.id ? ' selected' : '')
+        pinsLayer.appendChild(el('button', {
+          type: 'button',
+          class: cls,
+          style: 'left:' + left + 'px;top:' + top + 'px',
+          'aria-label': 'Pin ' + p.n + (p.thread.resolution ? ' (resolved)' : ''),
+          onclick: function (ev) { ev.stopPropagation(); selectThread(p.thread.id, false) },
+          text: String(p.n),
+        }))
+      })
+    }
+    renderThreadPop()
+  }
+
+  function messageNode(m, isLastReply) {
+    return el('div', { class: 'msg ' + (m.from === 'agent' ? 'agent' : 'user') + (isLastReply ? ' last-reply' : '') }, [
+      el('span', { class: 'who', text: m.from === 'agent' ? 'Agent' : 'You' }),
+      el('span', { text: String(m.text) }),
+    ])
+  }
+  function threadBody(p) {
+    var reply = Core.lastAgentMessage(p.thread)
+    var wrap = el('div', { class: 'thread' })
+    if (p.thread.resolution) {
+      wrap.appendChild(el('div', { class: 'meta', text: 'Resolved' + (typeof p.thread.resolution === 'string' ? ': ' + p.thread.resolution : '') }))
+      if (reply) wrap.appendChild(messageNode(reply, true))
+      var rest = p.thread.messages.filter(function (m) { return m !== reply })
+      rest.forEach(function (m) { wrap.appendChild(messageNode(m, false)) })
+    } else {
+      p.thread.messages.forEach(function (m) { wrap.appendChild(messageNode(m, false)) })
+    }
+    return wrap
+  }
+
+  function renderThreadPop() {
+    var layer = $('layer-pop')
+    layer.querySelectorAll('.pop.thread-pop').forEach(function (n) { n.parentNode.removeChild(n) })
+    if (!S.openThread || !dotPos[S.openThread]) return
+    var p = pinThreads().filter(function (x) { return x.thread.id === S.openThread })[0]
+    if (!p) return
+    var at = dotPos[S.openThread]
+    var boxW = frameBox.clientWidth
+    var left = Math.max(8, Math.min(at.left, boxW - 308))
+    var pop = el('div', { class: 'pop thread-pop', style: 'left:' + left + 'px;top:' + (at.top + 16) + 'px' }, [
+      el('h3', { text: 'Pin ' + p.n + ' on ' + p.pin.pin }),
+      el('div', { class: 'meta', text: p.placement === 'reanchored' ? 'Placed in v' + p.pin.version + ', shown on the same element here' : 'v' + p.pin.version }),
+      threadBody(p),
+      el('div', { class: 'row' }, [el('button', { type: 'button', text: 'Close', onclick: function () { S.openThread = null; renderOverlay(); renderRail() } })]),
+    ])
+    layer.appendChild(pop)
+  }
+
+  var noteShown = null
+  var noteUi = null
+  var NOTE_CLOSED_REASON = 'This review is no longer open for comments. Your text is kept so you can copy it.'
+
+  function syncNoteGate() {
+    if (!noteUi) return
+    var open = canReview()
+    noteUi.send.disabled = !open || noteUi.busy
+    if (!open) noteUi.err.textContent = NOTE_CLOSED_REASON
+    else if (noteUi.err.textContent === NOTE_CLOSED_REASON) noteUi.err.textContent = ''
+  }
+
+  function renderNote() {
+    var layer = $('layer-pop')
+    if (S.note && S.note === noteShown && layer.querySelector('.pop.note-pop')) { syncNoteGate(); return }
+    noteUi = null
+    layer.querySelectorAll('.pop.note-pop').forEach(function (n) { n.parentNode.removeChild(n) })
+    noteShown = S.note
+    if (!S.note) return
+    var note = S.note
+    var boxW = frameBox.clientWidth
+    var left = Math.max(8, Math.min(note.x, boxW - 308))
+    var area = el('textarea', { 'aria-label': 'Comment', placeholder: 'What should change here?' })
+    var err = el('span', { class: 'err' })
+    var send = el('button', { type: 'button', class: 'primary', text: 'Send' })
+    var cancel = el('button', { type: 'button', text: 'Cancel', onclick: function () { S.note = null; renderNote() } })
+    var ui = { send: send, err: err, busy: false }
+    send.addEventListener('click', function () {
+      if (!canReview()) { syncNoteGate(); return }
+      var text = area.value.trim()
+      if (!text) { err.textContent = 'Write a comment first.'; return }
+      ui.busy = true
+      send.disabled = true
+      cancel.disabled = true
+      err.textContent = ''
+      postEvent('comment', { block_id: note.blockId, text: text }, {}).then(function (result) {
+        ui.busy = false
+        if (result === 'ok') {
+          S.note = null
+          renderNote()
+          setNotice('Comment sent.', false)
+          pollNow()
+        } else {
+          cancel.disabled = false
+          err.textContent = 'Could not send. Try again.'
+          syncNoteGate()
+        }
+      })
+    })
+    var pop = el('div', { class: 'pop note-pop', style: 'left:' + left + 'px;top:' + (note.y + 10) + 'px', role: 'dialog', 'aria-label': 'New comment' }, [
+      el('h3', { text: 'Comment on ' + note.label }),
+      area,
+      el('div', { class: 'row' }, [err, cancel, send]),
+    ])
+    layer.appendChild(pop)
+    noteUi = ui
+    syncNoteGate()
+    area.focus()
+  }
+
+  function selectThread(id, navigate) {
+    S.openThread = S.openThread === id && !navigate ? null : id
+    var p = pinThreads().filter(function (x) { return x.thread.id === id })[0]
+    if (navigate && p && inner && p.placement !== 'orphaned') {
+      var s = screenById(p.pin.screen)
+      if (s && s.states.indexOf(p.pin.state) !== -1) S.states[s.id] = p.pin.state
+      if (p.pin.screen !== S.screenId) {
+        goToScreen(p.pin.screen)
+        S.openThread = id
+      }
+    }
+    renderAll()
+  }
+
+  // ---- hover and click in the mock -----------------------------------------
+  function commentAllowed() { return S.mode === 'comment' && canReview() }
+
+  function onInnerMove(ev) {
+    if (!commentAllowed()) return clearHover()
+    var node = ev.target && ev.target.closest ? ev.target.closest('[data-pin]') : null
+    if (node === hoverEl) return
+    hoverEl = node
+    paintHover()
+  }
+  function clearHover() {
+    if (!hoverEl) return
+    hoverEl = null
+    paintHover()
+  }
+  function paintHover() {
+    var layer = $('layer-hover')
+    clear(layer)
+    if (!hoverEl || !hoverEl.isConnected) return
+    var r = visibleBox(hoverEl)
+    if (!r) return
+    var label = inventoryLabel(hoverEl.getAttribute('data-pin'))
+    layer.appendChild(el('div', { class: 'box hover', style: 'left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px' }, [label ? el('span', { class: 'tag', text: label }) : null]))
+  }
+  function onInnerClick(ev) {
+    if (!commentAllowed()) return
+    ev.preventDefault()
+    ev.stopPropagation()
+    var node = ev.target && ev.target.closest ? ev.target.closest('[data-pin]') : null
+    if (!node) {
+      setNotice('This element has no pin key, so it cannot take a comment. Hover to see which elements can.', true)
+      return
+    }
+    var state = currentState()
+    if (!screenById(S.screenId) || !state) {
+      setNotice('Open a screen from the rail first. Comments need a screen and state from the inventory.', true)
+      return
+    }
+    var r = node.getBoundingClientRect()
+    var off = Core.offsetPct(r, ev.clientX, ev.clientY)
+    var blockId
+    try {
+      blockId = Core.formatPinId({ version: boot.version, screen: S.screenId, state: state, pin: node.getAttribute('data-pin'), x: off.x, y: off.y })
+    } catch (e) {
+      setNotice('This element\'s pin key is not valid, so it cannot take a comment.', true)
+      return
+    }
+    S.openThread = null
+    S.note = { blockId: blockId, x: ev.clientX, y: ev.clientY, label: inventoryLabel(node.getAttribute('data-pin')) || node.getAttribute('data-pin') }
+    renderOverlay()
+    renderNote()
+  }
+
+  // ---- inner frame wiring ---------------------------------------------------
+  function applyStates() {
+    var scr = screenEl(S.screenId)
+    if (!scr) return
+    var cur = currentState()
+    stateEls(scr).forEach(function (node) {
+      var hide = node.getAttribute('data-state') !== cur
+      if (node.hidden !== hide) node.hidden = hide
+    })
+  }
+  function refreshFrame() {
+    frameTick = 0
+    if (!inner) return
+    applyStates()
+    renderOverlay()
+    paintHover()
+    renderRail()
+  }
+  function scheduleRefresh() {
+    if (frameTick) return
+    frameTick = requestAnimationFrame(refreshFrame)
+  }
+  function onInnerHash() {
+    if (!inner) return
+    var nextId = Core.currentScreenId(inner.win.location.hash, boot.screens)
+    var moved = nextId !== S.screenId
+    S.screenId = nextId
+    if (Core.isKnownScreen(boot.screens, S.screenId) && !S.visited.has(S.screenId)) {
+      S.visited.add(S.screenId)
+      saveVisited()
+    }
+    if (moved) {
+      S.note = null
+      S.openThread = null
+    }
+    hoverEl = null
+    renderAll()
+  }
+  function goToScreen(id) {
+    if (!inner) return
+    inner.win.location.hash = '#/' + id
+    onInnerHash()
+  }
+  function attach() {
+    var win = frame.contentWindow
+    var doc = null
+    try { doc = frame.contentDocument } catch (e) { doc = null }
+    if (!doc || !doc.documentElement) {
+      inner = null
+      setNotice('The mock document could not be read, so review tools are unavailable.', true)
+      return
+    }
+    inner = { win: win, doc: doc }
+    var style = doc.createElement('style')
+    style.textContent = '[hidden]{display:none !important}'
+    ;(doc.head || doc.documentElement).appendChild(style)
+    win.addEventListener('hashchange', onInnerHash)
+    win.addEventListener('resize', scheduleRefresh)
+    doc.addEventListener('scroll', scheduleRefresh, true)
+    doc.addEventListener('click', onInnerClick, true)
+    doc.addEventListener('mousemove', onInnerMove, true)
+    doc.documentElement.addEventListener('mouseleave', clearHover)
+    if (win.MutationObserver && doc.body) new win.MutationObserver(scheduleRefresh).observe(doc.body, { childList: true, subtree: true })
+    onInnerHash()
+  }
+
+  // ---- rail -----------------------------------------------------------------
+  function pinCountFor(list, id) {
+    return list.filter(function (p) { return p.pin.screen === id }).length
+  }
+  function renderRail() {
+    var rail = $('rail')
+    var list = appMode ? pinThreads() : []
+    var reviewing = canReview()
+    clear(rail)
+    rail.appendChild(el('h2', { text: 'Screens' }))
+    var ul = el('ul')
+    screens.forEach(function (s) {
+      var seen = S.visited.has(s.id)
+      var count = pinCountFor(list, s.id)
+      var item = el('li', { class: 'screen-item' + (s.id === S.screenId ? ' current' : '') }, [
+        el('button', { type: 'button', class: 'go', 'aria-current': s.id === S.screenId ? 'page' : null, onclick: function () { goToScreen(s.id) } }, [
+          el('span', { class: 'dot' + (seen ? ' visited' : ''), title: seen ? 'Visited' : 'Not visited' }),
+          el('span', { class: 'title', text: s.title }),
+          el('span', { class: 'count', text: (seen ? 'visited' : 'not visited') + (appMode ? ', ' + count + (count === 1 ? ' pin' : ' pins') : '') }),
+        ]),
+      ])
+      if (reviewing) {
+        var box = el('input', { type: 'checkbox', 'aria-label': 'Mark ' + s.title + ' as reviewed' })
+        box.checked = S.marks.has(s.id)
+        box.addEventListener('change', function () { if (box.checked) S.marks.add(s.id); else S.marks.delete(s.id) })
+        item.appendChild(el('label', { class: 'mark', title: 'Mark this screen as reviewed' }, [box, 'ok']))
+      }
+      ul.appendChild(item)
+    })
+    rail.appendChild(ul)
+
+    var cur = screenById(S.screenId)
+    if (!cur && S.screenId) {
+      rail.appendChild(el('p', { class: 'note' }, [el('span', { class: 'chip warn', text: 'Screen "' + S.screenId + '" is not in the inventory' })]))
+    }
+    if (cur && cur.skipped_states && cur.skipped_states.length) {
+      rail.appendChild(el('h2', { text: 'Skipped states here' }))
+      rail.appendChild(el('ul', { class: 'skipped' }, cur.skipped_states.map(function (k) { return el('li', { text: k.state + ': ' + k.reason }) })))
+    }
+    var gapsHere = gaps.filter(function (g) { return g.screen === S.screenId })
+    if (gapsHere.length) {
+      rail.appendChild(el('h2', { text: 'Gaps on this screen' }))
+      rail.appendChild(el('ul', { class: 'skipped' }, gapsHere.map(function (g) { return el('li', { text: g.label + ': no matching component' }) })))
+    }
+
+    if (appMode && list.length) {
+      var orphaned = list.filter(function (p) { return p.placement === 'orphaned' })
+      var placed = list.filter(function (p) { return p.placement !== 'orphaned' })
+      if (placed.length) {
+        rail.appendChild(el('h2', { text: 'Pins' }))
+        placed.forEach(function (p) { rail.appendChild(pinRow(p)) })
+      }
+      if (orphaned.length) {
+        rail.appendChild(el('h2', { text: 'Orphaned pins' }))
+        orphaned.forEach(function (p) { rail.appendChild(pinRow(p)) })
+      }
+    }
+  }
+  function pinRow(p) {
+    var open = S.openThread === p.thread.id
+    var first = p.thread.messages[0]
+    var badges = []
+    if (p.thread.resolution) badges.push(el('span', { class: 'badge ok', text: 'resolved' }))
+    if (p.placement === 'reanchored') badges.push(el('span', { class: 'badge', text: 'from v' + p.pin.version }))
+    if (p.placement === 'orphaned') badges.push(el('span', { class: 'badge warn', text: 'element removed in v' + boot.version }))
+    var screen = screenById(p.pin.screen)
+    var head = el('button', { type: 'button', class: 'head', 'aria-expanded': open ? 'true' : 'false', onclick: function () { selectThread(p.thread.id, true) } }, [
+      el('strong', { text: 'Pin ' + p.n }),
+      ' ',
+      el('span', { class: 'meta', text: (screen ? screen.title : p.pin.screen) + ' / ' + p.pin.state + ' / ' + p.pin.pin }),
+      ...badges,
+      el('div', { text: first ? String(first.text).slice(0, 90) : '' }),
+    ])
+    var row = el('div', { class: 'pin-row' + (open ? ' selected' : '') }, [head])
+    var reply = p.thread.resolution ? Core.lastAgentMessage(p.thread) : null
+    if (open) row.appendChild(threadBody(p))
+    else if (reply) row.appendChild(el('div', { class: 'thread' }, [messageNode(reply, true)]))
+    return row
+  }
+
+  // ---- toolbar, banner, verdict bar ----------------------------------------
+  function setNotice(text, isError) {
+    S.notice = text
+    S.noticeError = !!isError
+    clearTimeout(noticeTimer)
+    renderStatus()
+    if (text) noticeTimer = setTimeout(function () { S.notice = ''; renderStatus() }, 6000)
+  }
+  function renderStatus() {
+    var node = $('status')
+    var text = S.paused ? 'Lost contact with the companion, retrying' : S.notice
+    node.textContent = text
+    node.className = 'status' + (S.paused || S.noticeError ? ' error' : '')
+  }
+  function pressed(id, on) { $(id).setAttribute('aria-pressed', on ? 'true' : 'false') }
+
+  function renderToolbar() {
+    $('version-chip').textContent = 'Mock v' + boot.version + (!appMode || boot.version === latestVersion() ? '' : ' (not latest)')
+    var wrap = $('version-wrap')
+    var picker = $('version-picker')
+    if (appMode) {
+      wrap.hidden = false
+      clear(picker)
+      var latest = latestVersion()
+      versionList().forEach(function (v) {
+        var o = el('option', { value: String(v), text: 'v' + v + (v === latest ? ' (latest)' : '') })
+        if (v === boot.version) o.selected = true
+        picker.appendChild(o)
+      })
+    }
+    var reviewing = canReview()
+    if (!reviewing && S.mode === 'comment') { S.mode = 'interact'; clearHover() }
+    pressed('mode-interact', S.mode === 'interact')
+    pressed('mode-comment', S.mode === 'comment')
+    var cm = $('mode-comment')
+    cm.hidden = !appMode
+    cm.disabled = !reviewing
+    cm.title = reviewing ? 'Click an element to pin a comment' : (readOnlyVersion() ? 'Only the latest version takes comments' : 'Comments are open while a review is waiting on you')
+    pressed('vp-desktop', S.viewport === 'desktop')
+    pressed('vp-mobile', S.viewport === 'mobile')
+    frameBox.className = 'frame-box' + (S.viewport === 'mobile' ? ' mobile' : '')
+    var sw = $('state-switch')
+    clear(sw)
+    var s = screenById(S.screenId)
+    if (s && s.states && s.states.length > 1) {
+      sw.hidden = false
+      s.states.forEach(function (st) {
+        sw.appendChild(el('button', { type: 'button', 'aria-pressed': currentState() === st ? 'true' : 'false', onclick: function () { S.states[s.id] = st; S.note = null; renderAll() }, text: st }))
+      })
+    } else sw.hidden = true
+    renderStatus()
+  }
+
+  function renderBanner() {
+    var b = $('banner')
+    clear(b)
+    if (!appMode) {
+      b.hidden = false
+      b.appendChild(el('span', { text: 'Mock v' + boot.version + ' · not the product' }))
+    } else if (staleVersion()) {
+      b.hidden = false
+      b.appendChild(el('span', { role: 'alert', text: 'This version was updated \u2014 reload to review it' }))
+      b.appendChild(el('button', { type: 'button', text: 'Reload', onclick: function () { window.location.reload() } }))
+    } else if (readOnlyVersion()) {
+      b.hidden = false
+      var latest = latestVersion()
+      b.appendChild(el('span', { text: 'v' + boot.version + ' is read-only. New comments go on v' + latest + '.' }))
+      b.appendChild(el('button', { type: 'button', text: 'Go to v' + latest, onclick: function () { goToVersion(latest) } }))
+    } else b.hidden = true
+  }
+  function goToVersion(v) {
+    window.location.href = '/_quirk/mock/' + encodeURIComponent(String(v)) + '?t=' + encodeURIComponent(boot.token)
+  }
+
+  var verdictSig = ''
+  function renderVerdict() {
+    var bar = $('verdict')
+    if (!appMode) { bar.hidden = true; return }
+    var reviewing = canReview()
+    var unvisited = Core.unvisitedScreens(boot.screens, S.visited)
+    var sig = JSON.stringify([reviewing, S.panel, S.submitting, S.verdictError, unvisited])
+    if (sig === verdictSig) return
+    verdictSig = sig
+    var typing = document.activeElement && bar.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA'
+      ? { start: document.activeElement.selectionStart, end: document.activeElement.selectionEnd }
+      : null
+    clear(bar)
+    if (!reviewing) {
+      bar.hidden = true
+      return
+    }
+    bar.hidden = false
+    bar.appendChild(el('strong', { text: 'Your verdict' }))
+    var busy = S.submitting
+    bar.appendChild(el('button', { type: 'button', class: 'primary', disabled: busy, text: 'Looks right', onclick: onLooksRight }))
+    bar.appendChild(el('button', { type: 'button', disabled: busy, text: 'Needs changes', onclick: function () { S.panel = 'changes'; S.verdictError = ''; renderVerdict() } }))
+    bar.appendChild(el('span', { class: 'spacer' }))
+    bar.appendChild(el('button', { type: 'button', disabled: busy, text: 'Skip review', onclick: function () { submitVerdict('skip', null) } }))
+    if (S.verdictError) bar.appendChild(el('span', { class: 'err', role: 'alert', text: S.verdictError }))
+    if (S.panel === 'confirm') {
+      var names = unvisited.map(function (id) { var s = screenById(id); return s ? s.title : id })
+      bar.appendChild(el('div', { class: 'panel' }, [
+        el('div', { text: 'You have not opened ' + names.join(', ') + '. Sign off anyway?' }),
+        el('div', { class: 'row' }, [
+          el('button', { type: 'button', class: 'primary', disabled: busy, text: 'Confirm: looks right', onclick: function () { submitVerdict('looks-right', null) } }),
+          el('button', { type: 'button', disabled: busy, text: 'Keep reviewing', onclick: function () { S.panel = null; renderVerdict() } }),
+        ]),
+      ]))
+    }
+    if (S.panel === 'changes') {
+      var area = el('textarea', { 'aria-label': 'Overall comment (optional)', placeholder: 'Overall comment (optional)' })
+      area.value = S.changesText
+      area.addEventListener('input', function () { S.changesText = area.value })
+      if (typing) {
+        queueMicrotask(function () {
+          area.focus()
+          area.setSelectionRange(typing.start, typing.end)
+        })
+      }
+      bar.appendChild(el('div', { class: 'panel' }, [
+        area,
+        el('div', { class: 'row' }, [
+          el('button', { type: 'button', class: 'primary', disabled: busy, text: 'Send: needs changes', onclick: function () { submitVerdict('needs-changes', S.changesText.trim()) } }),
+          el('button', { type: 'button', disabled: busy, text: 'Cancel', onclick: function () { S.panel = null; renderVerdict() } }),
+        ]),
+      ]))
+    }
+  }
+  function onLooksRight() {
+    S.verdictError = ''
+    if (Core.unvisitedScreens(boot.screens, S.visited).length) { S.panel = 'confirm'; renderVerdict() } else submitVerdict('looks-right', null)
+  }
+  function submitVerdict(verdict, comment) {
+    if (S.submitting || !canReview()) return
+    var ids = screens.map(function (s) { return s.id })
+    var payload = {
+      verdict: verdict,
+      visited: ids.filter(function (id) { return S.visited.has(id) }),
+      marks: ids.filter(function (id) { return S.marks.has(id) }),
+    }
+    if (comment) payload.comment = comment
+    S.submitting = true
+    S.verdictError = ''
+    renderVerdict()
+    var step = S.snap.step
+    postEvent('submit', payload, { nonce: step.nonce, step: step.id }).then(function (result) {
+      S.submitting = false
+      if (result === 'ok') {
+        S.panel = null
+        setNotice('Verdict sent.', false)
+      } else if (result === 'superseded') {
+        S.panel = null
+        S.verdictError = 'That review was replaced by a newer one. Refreshing.'
+      } else S.verdictError = 'Could not send the verdict. Try again.'
+      renderVerdict()
+      pollNow()
+    })
+  }
+
+  function renderAll() {
+    renderToolbar()
+    renderBanner()
+    applyStates()
+    renderRail()
+    renderOverlay()
+    renderNote()
+    paintHover()
+    renderVerdict()
+  }
+
+  // ---- companion transport (same-origin app endpoints only) ------------------
+  function uuid() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID()
+    return 'c-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2)
+  }
+  /** Posts one event, retrying network errors with the same client_id so the server can dedupe. */
+  function postEvent(type, payload, scope) {
+    var body = { client_id: uuid(), type: type, payload: payload }
+    if (scope.nonce) body.nonce = scope.nonce
+    if (scope.step) body.step = scope.step
+    var text = JSON.stringify(body)
+    function attempt(n) {
+      return fetch('/_quirk/app/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Quirk-Token': boot.token },
+        body: text,
+      }).then(function (r) {
+        if (r.status === 409) return 'superseded'
+        return r.ok ? 'ok' : 'error'
+      }, function () {
+        if (n >= 3) return 'error'
+        return new Promise(function (resolve) { setTimeout(resolve, 200 * (n + 1)) }).then(function () { return attempt(n + 1) })
+      })
+    }
+    return attempt(0)
+  }
+
+  var rev = ''
+  var failures = 0
+  var inflight = false
+  var pollTimer = null
+  function pollDelay() {
+    return failures < 3 ? 1000 : Math.min(5000, 1000 * Math.pow(2, failures - 2))
+  }
+  function poll() {
+    if (inflight) return
+    inflight = true
+    fetch('/_quirk/app/snapshot?rev=' + encodeURIComponent(rev), { cache: 'no-store' })
+      .then(function (r) {
+        if (r.status === 200) {
+          return r.json().then(function (snap) {
+            rev = String(snap.rev)
+            S.snap = snap
+            renderAll()
+          })
+        }
+        if (r.status !== 204) throw new Error('snapshot ' + r.status)
+        return null
+      })
+      .then(function () {
+        var recovered = failures > 0
+        failures = 0
+        if (S.paused || recovered) { S.paused = false; renderStatus() }
+      })
+      .catch(function () {
+        failures += 1
+        if (failures >= 3 && !S.paused) { S.paused = true; renderStatus() }
+      })
+      .then(function () {
+        inflight = false
+        clearTimeout(pollTimer)
+        pollTimer = setTimeout(poll, pollDelay())
+      })
+  }
+  function pollNow() {
+    if (!appMode) return
+    clearTimeout(pollTimer)
+    poll()
+  }
+
+  // ---- controls ------------------------------------------------------------
+  $('mode-interact').addEventListener('click', function () { S.mode = 'interact'; clearHover(); renderToolbar() })
+  $('mode-comment').addEventListener('click', function () { if (canReview()) { S.mode = 'comment'; renderToolbar() } })
+  $('vp-desktop').addEventListener('click', function () { S.viewport = 'desktop'; renderToolbar(); scheduleRefresh() })
+  $('vp-mobile').addEventListener('click', function () { S.viewport = 'mobile'; renderToolbar(); scheduleRefresh() })
+  $('show-changes').addEventListener('change', function (ev) {
+    S.showChanges = ev.target.checked
+    if (S.showChanges && !changed.size) setNotice('Nothing was recorded as changed in this version.', false)
+    renderOverlay()
+  })
+  $('version-picker').addEventListener('change', function (ev) {
+    var v = Number(ev.target.value)
+    if (v !== boot.version) goToVersion(v)
+  })
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && (S.note || S.openThread)) { S.note = null; S.openThread = null; renderNote(); renderOverlay(); renderRail() }
+  })
+  window.addEventListener('resize', scheduleRefresh)
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') pollNow() })
+
+  frame.addEventListener('load', attach)
+  frame.srcdoc = Core.withBase(String(boot.mock_html || ''))
+  renderAll()
+  if (appMode) poll()
+})()
+</script>
+</body>
+</html>

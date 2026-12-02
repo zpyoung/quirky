@@ -27,6 +27,9 @@ export type MobileNotificationDispatchEvent = {
   source: 'agent-task-complete' | 'terminal-bell' | 'test' | 'plugin' | 'pending-ask'
   title: string
   body: string
+  /** The same alert worded as Chat, for a reader that declared the chat identity capability; the
+   *  top-level title and body keep naming the engine. Present only for chat rows. */
+  chatProviderVariant?: { title: string; body: string }
   worktreeId?: string
   /** See `NotificationDispatchRequest.executionHost`; old phones ignore it and open the desktop's. */
   executionHost?: `runtime:${string}`

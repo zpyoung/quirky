@@ -3,6 +3,8 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { ContextMenuItem } from '@/components/ui/context-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
+import { formatAgentTypeLabel } from '../../../../shared/agent-type-label'
+import type { AgentType } from '../../../../shared/agent-status-types'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { ResumeInNewCliTooltipText } from './ai-vault-session-cli-fork-copy'
 
@@ -14,6 +16,7 @@ export function AiVaultSessionSurfaceSwitchMenuItems({
   chatPending,
   onResumeInNewChat,
   onResumeInNewCli,
+  engine,
   cliPending = false
 }: {
   action: 'resume' | 'switch'
@@ -22,6 +25,8 @@ export function AiVaultSessionSurfaceSwitchMenuItems({
   chatPending?: boolean
   onResumeInNewChat?: (event: Event) => void
   onResumeInNewCli?: (event: Event) => void
+  /** The agent a switch to the terminal continues in. */
+  engine?: AgentType
   cliPending?: boolean
 }): React.JSX.Element {
   const Item = menuKind === 'context' ? ContextMenuItem : DropdownMenuItem
@@ -41,7 +46,7 @@ export function AiVaultSessionSurfaceSwitchMenuItems({
               )
             : translate(
                 'components.tab.bar.SortableTabContextMenu.switchToChatView',
-                'Continue in Chat UI'
+                'Continue in Chat'
               )}
         </Item>
       ) : null}
@@ -61,7 +66,8 @@ export function AiVaultSessionSurfaceSwitchMenuItems({
                   )
                 : translate(
                     'components.tab.bar.SortableTabContextMenu.switchToTerminalView',
-                    'Continue with Terminal Agent'
+                    'Continue in {{engine}} terminal',
+                    { engine: formatAgentTypeLabel(engine) }
                   )}
             </Item>
           </TooltipTrigger>

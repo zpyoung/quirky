@@ -19,6 +19,8 @@ import { useMobileBridgeChatPromptWrites } from './use-mobile-bridge-chat-prompt
 import { useMobileNativeChatActiveResolution } from './use-mobile-native-chat-active-resolution'
 import { useMobileNativeChatPromptCards } from './use-mobile-native-chat-prompt-cards'
 import { mobileNativeChatScopeKey } from './mobile-native-chat-scope-key'
+import { useMobileStructuredSessionLiveAgent } from './use-mobile-structured-session-live-agent'
+import { useHostDescriptor } from '../transport/host-descriptor-store'
 
 export type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
 
@@ -77,6 +79,18 @@ export function useMobileNativeChatController(args: {
     streamScopeKey,
     toggleTabChatView
   } = useMobileNativeChatActiveResolution(args)
+  // A chat can change harness after its tab was made, so the host's live answer outranks the tab.
+  const chatAgent = useMobileStructuredSessionLiveAgent({
+    client,
+    sessionId: activeChatStructured ? activeChatSessionId : null,
+    enabled:
+      activeChatStructured &&
+      connState === 'connected' &&
+      (agentSessionHostSupport?.statusFeed === true ||
+        agentSessionHostSupport?.switchHarness === true),
+    tabAgent: activeChatAgent
+  })
+  const hostName = useHostDescriptor(hostId)?.machineName ?? 'this host'
 
   // The lane runs before the drafts hook (fixed hook order); Edit's composer
   // append reaches the drafts state through this ref, set below once they exist.
@@ -86,7 +100,7 @@ export function useMobileNativeChatController(args: {
     useMobileNativeChatSessionLane({
       client,
       structured: activeChatStructured,
-      agent: activeChatAgent,
+      agent: chatAgent,
       resolvedAgent: activeChatResolution?.agent ?? null,
       transcriptPath: activeChatResolution?.transcriptPath ?? null,
       sessionId: activeChatSessionId,
@@ -218,7 +232,7 @@ export function useMobileNativeChatController(args: {
   })
 
   const structuredNativeChatSend = useMobileStructuredNativeChatSendBridge({
-    agent: activeChatResolution?.agent,
+    agent: chatAgent ?? undefined,
     sendStructured: structuredNativeChat.sendWithOutcome,
     captureSendOrigin,
     clearDraftForSend,
@@ -231,7 +245,7 @@ export function useMobileNativeChatController(args: {
       client,
       activeChatStructured,
       activeSessionTabId,
-      agent: activeChatResolution?.agent ?? null,
+      agent: chatAgent,
       dispatchCommand: handleNativeChatDispatchCommand,
       hostId,
       isTabChatView,
@@ -245,6 +259,13 @@ export function useMobileNativeChatController(args: {
         pendingId: structuredNativeChat.pendingOptionId,
         setOption: structuredNativeChat.setStructuredOption,
         invokeAction: structuredNativeChat.invokeStructuredOption
+      },
+      harness: {
+        hostSupport: agentSessionHostSupport,
+        hostName,
+        sessionId: activeChatSessionId,
+        switchHarness: structuredNativeChat.switchHarness,
+        onNotice: onSendError
       },
       toggleTabChatView,
       worktreeId
@@ -277,7 +298,7 @@ export function useMobileNativeChatController(args: {
     toggleTabChatView,
     showNativeChat,
     showNativeChatRef,
-    nativeChatAgent: activeChatResolution?.agent ?? null,
+    nativeChatAgent: chatAgent,
     chatComposerText,
     setChatComposerText,
     getChatComposerEditGeneration,

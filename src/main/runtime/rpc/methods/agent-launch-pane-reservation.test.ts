@@ -20,7 +20,6 @@ import { RpcDispatcher } from '../dispatcher'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 import {
   CAPABLE_CLIENT,
-  STRUCTURED_PREFERENCE,
   methodNamed,
   rpcContext,
   runtimeStub,
@@ -44,7 +43,6 @@ const LEAF_ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301'
 const PANE_KEY = `${TAB_ID}:${LEAF_ID}`
 
 /** No structured preference, so every launch here settles as a terminal unless it says otherwise. */
-const TERMINAL_ONLY = {}
 
 const EXISTING_LAUNCH = { agent: 'claude', target: { kind: 'existing', worktree: 'id:wt-7' } }
 const CREATE_LAUNCH = {
@@ -66,7 +64,7 @@ function terminalOptions(runtime: RuntimeStub): Record<string, unknown> {
 
 describe('a launch into an existing workspace', () => {
   it('creates the terminal under the pane the caller reserved', async () => {
-    const runtime = runtimeStub({ settings: TERMINAL_ONLY })
+    const runtime = runtimeStub()
 
     await launch({ ...EXISTING_LAUNCH, paneKey: PANE_KEY }, runtime)
 
@@ -81,7 +79,7 @@ describe('a launch into an existing workspace', () => {
   // that cannot open never stops it.
   it('starts a reserved pane with no operation id even when the launch record cannot open', async () => {
     setAgentLaunchRecordStore(null)
-    const runtime = runtimeStub({ settings: TERMINAL_ONLY })
+    const runtime = runtimeStub()
 
     const result = await launch({ ...EXISTING_LAUNCH, paneKey: PANE_KEY }, runtime)
 
@@ -92,7 +90,7 @@ describe('a launch into an existing workspace', () => {
 
   it('leaves the pane to the runtime when the caller reserved none', async () => {
     // Every shipped caller sends nothing; its options must not gain a key.
-    const runtime = runtimeStub({ settings: TERMINAL_ONLY })
+    const runtime = runtimeStub()
 
     await launch(EXISTING_LAUNCH, runtime)
 
@@ -101,30 +99,27 @@ describe('a launch into an existing workspace', () => {
     expect(terminalOptions(runtime)).not.toHaveProperty('requireFreshPane')
   })
 
-  it('keeps the reservation through a downgrade from structured to terminal', async () => {
-    const runtime = runtimeStub({
-      settings: STRUCTURED_PREFERENCE,
-      createSupport: { supported: false, reason: 'wsl' }
-    })
+  it('refuses a chat the host cannot run, starting no terminal in the reserved pane', async () => {
+    const runtime = runtimeStub({ createSupport: { supported: false, reason: 'wsl' } })
 
-    const result = await launch({ ...EXISTING_LAUNCH, paneKey: PANE_KEY }, runtime)
-
-    expect(result.receipt).toMatchObject({ mode: 'terminal' })
-    expect(terminalOptions(runtime)).toMatchObject({ tabId: TAB_ID, leafId: LEAF_ID })
+    await expect(
+      launch({ ...EXISTING_LAUNCH, surface: 'chat', paneKey: PANE_KEY }, runtime)
+    ).rejects.toMatchObject({ code: 'agent_launch_surface_unavailable' })
+    expect(runtime.createTerminal).not.toHaveBeenCalled()
   })
 
   it('creates no terminal for a launch the host settles as a chat', async () => {
     // The reservation simply goes unused; the structured outcome tells the caller to burn it.
-    const runtime = runtimeStub({ settings: STRUCTURED_PREFERENCE })
+    const runtime = runtimeStub()
 
-    const result = await launch({ ...EXISTING_LAUNCH, paneKey: PANE_KEY }, runtime)
+    const result = await launch({ ...EXISTING_LAUNCH, surface: 'chat', paneKey: PANE_KEY }, runtime)
 
     expect(result.outcome.kind).toBe('structured')
     expect(runtime.createTerminal).not.toHaveBeenCalled()
   })
 
   it('creates no terminal when it reuses a running one', async () => {
-    const runtime = runtimeStub({ settings: TERMINAL_ONLY })
+    const runtime = runtimeStub()
 
     const result = await launch(
       { ...EXISTING_LAUNCH, paneKey: PANE_KEY, reuseTerminal: { handle: 'term_live' } },
@@ -141,7 +136,7 @@ describe('a reserved pane that is already live', () => {
   // but here would report an agent that never started and paste into whatever runs there.
   it('refuses the launch and delivers no prompt', async () => {
     // An agent that takes its prompt as a paste after start, so a missing refusal would reach it.
-    const runtime = runtimeStub({ settings: TERMINAL_ONLY, terminalPaneAlreadyLive: true })
+    const runtime = runtimeStub({ terminalPaneAlreadyLive: true })
     const prompt = {
       waitForTerminal: vi.fn(async () => ({ satisfied: true })),
       sendTerminalAgentPrompt: vi.fn(async () => true)
@@ -164,7 +159,7 @@ describe('a reserved pane that is already live', () => {
   })
 
   it('launches normally when the runtime spawned a fresh pane', async () => {
-    const runtime = runtimeStub({ settings: TERMINAL_ONLY, terminalPaneKey: PANE_KEY })
+    const runtime = runtimeStub({ terminalPaneKey: PANE_KEY })
 
     const result = await launch({ ...EXISTING_LAUNCH, paneKey: PANE_KEY }, runtime)
 
@@ -174,7 +169,7 @@ describe('a reserved pane that is already live', () => {
 
 describe('a launch that creates its workspace', () => {
   it('carries the reservation to the startup terminal the create spawns', async () => {
-    const runtime = runtimeStub({ settings: TERMINAL_ONLY })
+    const runtime = runtimeStub()
 
     await launch({ ...CREATE_LAUNCH, paneKey: PANE_KEY }, runtime)
 
@@ -184,7 +179,7 @@ describe('a launch that creates its workspace', () => {
   })
 
   it('sends no startup pane when the caller reserved none', async () => {
-    const runtime = runtimeStub({ settings: TERMINAL_ONLY })
+    const runtime = runtimeStub()
 
     await launch(CREATE_LAUNCH, runtime)
 
@@ -194,7 +189,7 @@ describe('a launch that creates its workspace', () => {
   it('keeps the reservation out of the worktree.create payload', async () => {
     // A sibling of the payload, like the other startup inputs: it names this launch's pane, not
     // something a `worktree.create` caller can ask for.
-    const runtime = runtimeStub({ settings: TERMINAL_ONLY })
+    const runtime = runtimeStub()
 
     await launch({ ...CREATE_LAUNCH, paneKey: PANE_KEY }, runtime)
 
@@ -259,15 +254,15 @@ describe('a live-pane refusal under a named operation', () => {
 
   it('records the refusal as a failure, so a retry is answered rather than left unknown', async () => {
     const params = { ...EXISTING_LAUNCH, paneKey: PANE_KEY, operationId: OPERATION_ID }
-    await expect(
-      launch(params, runtimeStub({ settings: TERMINAL_ONLY, terminalPaneAlreadyLive: true }))
-    ).rejects.toThrow('agent_launch_pane_already_live')
+    await expect(launch(params, runtimeStub({ terminalPaneAlreadyLive: true }))).rejects.toThrow(
+      'agent_launch_pane_already_live'
+    )
     expect(outcomeOf(OPERATION_ID)).toMatchObject({
       status: 'failed',
       code: 'agent_launch_pane_already_live'
     })
 
-    const retry = runtimeStub({ settings: TERMINAL_ONLY })
+    const retry = runtimeStub()
     await expect(launch(params, retry)).rejects.toThrow('agent_launch_pane_already_live')
     expect(retry.createTerminal).not.toHaveBeenCalled()
   })
@@ -275,14 +270,14 @@ describe('a live-pane refusal under a named operation', () => {
   it('repeats a coded refusal in its own words on a retry', async () => {
     const params = { ...EXISTING_LAUNCH, operationId: OPERATION_ID }
     const words = 'No agent was started. WSL is not available.'
-    const first = runtimeStub({ settings: TERMINAL_ONLY })
+    const first = runtimeStub()
     first.createTerminal.mockRejectedValue(new OrchestrationError('repair_required', words))
     await expect(launch(params, first)).rejects.toThrow(words)
-    await expect(launch(params, runtimeStub({ settings: TERMINAL_ONLY }))).rejects.toThrow(words)
+    await expect(launch(params, runtimeStub())).rejects.toThrow(words)
   })
 
   it('answers agent.launchReplay with the refusal code, not operation_unknown', async () => {
-    const runtime = runtimeStub({ settings: TERMINAL_ONLY, terminalPaneAlreadyLive: true })
+    const runtime = runtimeStub({ terminalPaneAlreadyLive: true })
     const params = AGENT_LAUNCH_REPLAY.params.parse({
       ...EXISTING_LAUNCH,
       paneKey: PANE_KEY,
@@ -299,7 +294,7 @@ describe('a live-pane refusal under a named operation', () => {
   })
 
   it('leaves a create-worktree launch unknown, because its workspace was already created', async () => {
-    const runtime = runtimeStub({ settings: TERMINAL_ONLY, terminalPaneAlreadyLive: true })
+    const runtime = runtimeStub({ terminalPaneAlreadyLive: true })
     // No startup terminal came back, so the launch builds its own in the new workspace.
     runtime.createManagedWorktree.mockResolvedValueOnce({
       worktree: { id: 'wt-new' },

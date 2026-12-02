@@ -30,6 +30,8 @@ import { AgentSessionContextUsageSchema } from './agent-session-context-usage-sc
 import { AgentJournalThreadGoalStateSchema } from './agent-session-journal-thread-goal-schema'
 import { AgentSessionFailureFactSchema } from './agent-session-failure-fact-schema'
 import { V1_CHAT_ITEM_ARMS } from './agent-session-journal-v1-items'
+import { BRAINSTORM_ITEM_ARMS } from './agent-session-brainstorm/brainstorm-journal-items'
+import { AGENT_JOURNAL_SWITCH_ITEM_ARM } from './agent-session-switch-item'
 import { knownTags, openDiscriminatedUnion } from './agent-session-journal-open-union'
 import type {
   AgentJournalItemBody,
@@ -282,7 +284,9 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     contextUsage: AgentSessionContextUsageSchema.optional(),
     providerTurnId: z.string().min(1).optional()
   }),
-  ...V1_CHAT_ITEM_ARMS
+  ...V1_CHAT_ITEM_ARMS,
+  ...BRAINSTORM_ITEM_ARMS,
+  AGENT_JOURNAL_SWITCH_ITEM_ARM
 ])
 
 /** Every body kind this build knows; a body of another kind is kept as-is and drawn by nobody. */

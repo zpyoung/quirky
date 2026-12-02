@@ -16,7 +16,8 @@ vi.mock('@/lib/agent-catalog', () => ({
   AgentIcon: () => {
     agentIconRender()
     return <span data-testid="agent-icon" />
-  }
+  },
+  ChatProviderIcon: () => <span data-testid="chat-provider-icon" />
 }))
 
 vi.mock('@/components/AgentStateDot', () => ({
@@ -67,6 +68,17 @@ function renderCard(props: {
 }
 
 describe('AgentKanbanCard', () => {
+  it('shows a chat card as Chat on its engine, with the Chat icon', () => {
+    renderCard({
+      card: card({ chatProvider: true, model: 'Opus 5.5', lastAgentMessage: 'Done.' }),
+      now: 2_000
+    })
+
+    expect(screen.getByTestId('chat-provider-icon')).toBeInTheDocument()
+    expect(screen.queryByTestId('agent-icon')).not.toBeInTheDocument()
+    expect(screen.getByText('Chat · Claude Opus 5.5')).toBeInTheDocument()
+  })
+
   beforeEach(async () => {
     await i18n.changeLanguage('en')
   })

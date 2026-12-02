@@ -17,6 +17,8 @@ export type DeviceEntry = {
   // Why: survives a desktop restart so the host can keep pushing without the phone
   // re-registering. Absent on every registry written before background push existed.
   pushRegistration?: MobilePushRegistration
+  // Why: the phone's last connection declared it words chat rows as Chat; absent on every older row means the engine label.
+  chatProviderIdentity?: true
   // Why: a phone relayed by a paired desktop is that desktop's child; it dies with the parent's grant.
   parentDeviceId?: string
   phoneKey?: string

@@ -94,12 +94,31 @@ describe('structured attention mobile delivery', () => {
         source: 'agent-task-complete',
         title: 'quirky / feature - Claude needs input',
         body: 'May I run the migration?',
+        chatProviderVariant: {
+          title: 'quirky / feature - Chat · Claude needs input',
+          body: 'May I run the migration?'
+        },
         worktreeId: SCOPE.workspaceId,
         notificationId: key,
         attentionKey: key,
         agentState: 'blocked'
       }
     ])
+  })
+
+  it('adds the model to the Chat wording while the engine wording stays the top-level title', () => {
+    const h = harness()
+    h.delivery.deliver(completion('success'), { ...SUMMARY, model: 'Opus 5.5' })
+    expect(h.sent[0]).toMatchObject({
+      title: 'quirky / feature - Claude finished',
+      chatProviderVariant: { title: 'quirky / feature - Chat · Claude Opus 5.5 finished' }
+    })
+  })
+
+  it('has no Chat wording when the host has no summary naming the engine', () => {
+    const h = harness()
+    h.delivery.deliver(PROMPT, undefined)
+    expect(h.sent[0]).not.toHaveProperty('chatProviderVariant')
   })
 
   it('words a settled turn by its outcome, and a failure as a failure even while a prompt waits', () => {

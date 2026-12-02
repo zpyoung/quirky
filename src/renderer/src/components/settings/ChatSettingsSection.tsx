@@ -1,9 +1,12 @@
+import { useCallback, useRef } from 'react'
 import { translate } from '@/i18n/i18n'
+import { BrainstormInstructionsSetting } from './BrainstormInstructionsSetting'
 import { AppearanceChatSection } from './AppearanceChatSection'
 import { ChatBehaviorSetting } from './ChatBehaviorSetting'
 import { ChatNamingSetting } from './ChatNamingSetting'
 import { NativeChatInlineVisualsSetting } from './NativeChatInlineVisualsSetting'
 import { NativeChatProvidersSetting } from './NativeChatProvidersSetting'
+import { NewChatEngineSetting } from './NewChatEngineSetting'
 import { SettingsSection } from './SettingsSection'
 import { SettingsSubsectionHeader } from './SettingsFormControls'
 import { matchesSettingsSearch } from './settings-search'
@@ -35,11 +38,16 @@ export function ChatSettingsSection({
   searchEntries: SettingsSearchEntry[]
   showDesktopOnlySettings: boolean
   isMounted: boolean
-}): React.JSX.Element | null {
+}): React.JSX.Element {
   const query = useAppStore((state) => state.settingsSearchQuery)
-  if (settings.experimentalNativeChat !== true) {
-    return null
-  }
+  const unsaved = useRef({ names: false, instructions: false })
+  const reportUnsaved = useCallback(
+    (part: 'names' | 'instructions', dirty: boolean) => {
+      unsaved.current[part] = dirty
+      onChatPromptDirtyChange?.(unsaved.current.names || unsaved.current.instructions)
+    },
+    [onChatPromptDirtyChange]
+  )
   const title = translate('settings.appearance.chat.title', 'Chat')
   const appearanceTitle = translate('auto.components.settings.Settings.2b4474780a', 'Appearance')
   const showAllBehavior = matchesSettingsSearch(query, [
@@ -75,6 +83,13 @@ export function ChatSettingsSection({
             </section>
           ) : null}
           {showDesktopOnlySettings ? (
+            <NewChatEngineSetting
+              settings={settings}
+              updateSettings={updateSettings}
+              forceVisible={matchesSettingsSearch(query, [{ title }])}
+            />
+          ) : null}
+          {showDesktopOnlySettings ? (
             <NativeChatProvidersSetting
               settings={settings}
               updateSettings={updateSettings}
@@ -99,7 +114,18 @@ export function ChatSettingsSection({
               settings={settings}
               updateSettings={updateSettings}
               writeSourceControlAiSettings={writeSourceControlAiSettings}
-              onDirtyChange={onChatPromptDirtyChange}
+              onDirtyChange={(dirty) => reportUnsaved('names', dirty)}
+              forceVisible={
+                matchesSettingsSearch(query, [{ title }]) || hasUnsavedChatPromptChanges
+              }
+            />
+          ) : null}
+          {showDesktopOnlySettings ? (
+            <BrainstormInstructionsSetting
+              key={`brainstorm-instructions-${chatPromptDiscardSignal}`}
+              settings={settings}
+              updateSettings={updateSettings}
+              onDirtyChange={(dirty) => reportUnsaved('instructions', dirty)}
               forceVisible={
                 matchesSettingsSearch(query, [{ title }]) || hasUnsavedChatPromptChanges
               }

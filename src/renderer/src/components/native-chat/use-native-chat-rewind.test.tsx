@@ -101,6 +101,71 @@ describe('structured chat rewind', () => {
     expect(toastError).not.toHaveBeenCalled()
   })
 
+  it('names the harness and the turns it removes when the rewind crosses a switch', async () => {
+    const props = input()
+    const confirm = vi.fn().mockResolvedValue(true)
+    const view = render(props)
+    await act(() =>
+      view.result.current.request('user', confirm, {
+        agentLabel: 'Claude',
+        laterTurns: 6,
+        returnsToAgent: true,
+        startsFresh: false
+      })
+    )
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Rewind to this Claude turn?',
+        confirmLabel: 'Rewind to Claude',
+        confirmVariant: 'destructive',
+        description: expect.stringContaining(
+          'The chat goes back to Claude at this point. The 6 turns after it are removed from the chat.'
+        )
+      })
+    )
+    const { description } = confirm.mock.calls[0]?.[0] ?? {}
+    expect(description).not.toMatch(/starts fresh/)
+    expect(props.send).toHaveBeenCalledWith({ itemId: 'user', expectedEpoch: 'old' })
+  })
+
+  it('says the engine starts fresh when its turn cannot be rewound natively', async () => {
+    const confirm = vi.fn().mockResolvedValue(false)
+    const view = render(input())
+    await act(() =>
+      view.result.current.request('user', confirm, {
+        agentLabel: 'omp',
+        laterTurns: 1,
+        returnsToAgent: true,
+        startsFresh: true
+      })
+    )
+    const { description } = confirm.mock.calls[0]?.[0] ?? {}
+    expect(description).toContain('The 1 turn after it is removed from the chat.')
+    expect(description).toContain(
+      'For pi or omp turns, or when the old session is gone, the engine starts fresh with the transcript up to this turn.'
+    )
+  })
+
+  it('keeps the plain wording for a turn on the harness the chat is on, with no turns after it', async () => {
+    const confirm = vi.fn().mockResolvedValue(false)
+    const view = render(input())
+    await act(() =>
+      view.result.current.request('user', confirm, {
+        agentLabel: 'Codex',
+        laterTurns: 0,
+        returnsToAgent: false,
+        startsFresh: false
+      })
+    )
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Rewind to here?',
+        confirmLabel: 'Rewind',
+        description: expect.not.stringContaining('turns after it')
+      })
+    )
+  })
+
   it('offers rewind only after the clear, including when its divider is off the loaded page', async () => {
     const props = input()
     const clear = {

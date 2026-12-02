@@ -167,6 +167,15 @@ export function registerRuntimeClientIpcBridge(
     if (event.type === 'sidebarInputsChanged') {
       return
     }
+    if (event.type === 'issuesChanged') {
+      useAppStore
+        .getState()
+        .applyIssuesChanged(environmentId, {
+          projectKeys: event.projectKeys,
+          revision: event.revision
+        })
+      return
+    }
     // Older hosts broadcast local/CLI activation without an address; that is not this viewer's intent.
     if (!event.navigation || !navigationTargetsClients(event.navigation)) {
       return

@@ -1,4 +1,7 @@
-import { forwardRef, useMemo } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from '../../../../../shared/agent-session-brainstorm/brainstorm-capability'
+import { resolveNewChatEngine } from '../../../../../shared/chat-provider'
 import { isAgentSessionConversationCommand } from '../../../../../shared/agent-session-conversation-command'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import type { AgentType } from '../../../../../shared/agent-status-types'
@@ -9,21 +12,93 @@ import type { useStructuredAgentSession } from '@/components/native-chat/use-str
 import { NativeChatPromptSlotNotices } from '@/components/native-chat/NativeChatComposerNotices'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
+import { readDetectedAgentsForWorktree } from '@/lib/agent-detection-target-inventory'
+import { listRunnableChatEngines } from '@/lib/runnable-chat-engines'
+import { switchStructuredDraftEngine } from '@/lib/structured-agent-session-draft-launch'
+import { useStructuredAgentSessionLaunchDraft } from '@/lib/structured-agent-session-launch-registry'
 import {
   useHostStructuredAgent,
   useStructuredAgentAcceptsImages
 } from '@/runtime/use-host-structured-agent'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/native-chat-composer-draft-store'
+import { useStructuredAgentSessionHostCapability } from '@/runtime/structured-agent-session-host-capability'
 import { Composer } from '../composer/Composer'
-import { composerCommandsFor, type ComposerCommand } from '../composer/composer-commands'
+import {
+  brainstormIdeaFrom,
+  composerCommandsFor,
+  type ComposerCommand
+} from '../composer/composer-commands'
 import type {
+  ComposerEngineChoice,
   ComposerHandle,
   ComposerQueueMove,
   ComposerSubmit,
   ComposerWorkspace
 } from '../composer/composer-types'
+import { useComposerHarnessSwitch } from '../composer/use-composer-harness-switch'
+import { SwitchErrorRow } from '../turn/SwitchErrorRow'
+import { SwitchConfirmDialog } from './SwitchConfirmDialog'
 
 type Controller = ReturnType<typeof useStructuredAgentSession>
+
+const NO_ENGINES: readonly string[] = []
+
+/**
+ * The engine picker of a chat: open to the engines this workspace's host can run until the first
+ * message, then the chat's engine shown and fixed. `noEngine` is a draft with nothing to run on.
+ */
+function useChatEngineChoice(args: {
+  sessionId: string
+  agent: AgentType
+  worktreeId: string | undefined
+}): { engineChoice: ComposerEngineChoice; noEngine: boolean; engineUnresolved: boolean } {
+  const { sessionId, agent, worktreeId } = args
+  const draft = useStructuredAgentSessionLaunchDraft(sessionId)
+  const runnable = useAppStore(
+    useShallow((state) =>
+      draft && worktreeId ? listRunnableChatEngines(state, worktreeId) : NO_ENGINES
+    )
+  )
+  // An inventory that has not loaded is not "no engine": the tab's own engine stands until it does.
+  const inventoryKnown = useAppStore((state) =>
+    draft && worktreeId ? readDetectedAgentsForWorktree(state, worktreeId) !== null : true
+  )
+  const settings = useAppStore((state) => state.settings)
+  const listed = draft && inventoryKnown ? runnable : [agent]
+  const current = listed.some((engine) => engine === agent) ? agent : null
+  const replacement =
+    draft && inventoryKnown && current === null && runnable.length > 0
+      ? resolveNewChatEngine({ settings: settings ?? {}, available: runnable }).engine
+      : null
+  useEffect(() => {
+    if (replacement !== null && worktreeId) {
+      switchStructuredDraftEngine({ worktreeId, sessionId, engine: replacement })
+    }
+  }, [replacement, sessionId, worktreeId])
+  const engineChoice: ComposerEngineChoice = {
+    engines: listed.map((id) => ({ id, label: structuredAgentLabel(id) })),
+    current,
+    locked: !draft,
+    onPick: (engine) => {
+      if (worktreeId) {
+        switchStructuredDraftEngine({ worktreeId, sessionId, engine })
+      }
+    }
+  }
+  return {
+    engineChoice,
+    noEngine: draft && inventoryKnown && runnable.length === 0,
+    engineUnresolved: draft && current === null
+  }
+}
+
+function noEngineMessage(): string {
+  return translate(
+    'components.chat.composer.noEngine',
+    'No chat engine is installed here. Install Claude Code or Codex, or turn one on in Settings > Chat engines.'
+  )
+}
 
 /** Why a paired chat's files can't upload yet: its host has not created the chat. */
 function sessionAttachmentNotReadyNotice(agent: AgentType, starting: boolean): string {
@@ -46,6 +121,8 @@ export type ChatSessionComposerProps = {
   sessionId: string
   agent: AgentType
   target: RuntimeClientTarget
+  /** The pane is on screen; only then does the composer keep the host's agent health stream open. */
+  isVisible?: boolean
   tabId: string
   paneKey: string
   /** The workspace the tab belongs to, which `@` file search reads. */
@@ -69,6 +146,9 @@ export type ChatSessionComposerProps = {
   onStop: (() => void) | undefined
   notices: readonly NativeChatComposerNotice[]
   onError: (message: string | null, detail?: NativeChatComposerErrorDetail) => void
+  /** Starts a brainstorm from an idea. `awaitingIdea` is a New brainstorm chat whose first message
+   *  is that idea. */
+  brainstorm?: { awaitingIdea: boolean; start: (idea: string) => Promise<boolean> }
 }
 
 /**
@@ -83,6 +163,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       sessionId,
       agent,
       target,
+      isVisible = true,
       tabId,
       paneKey,
       worktreeId,
@@ -95,20 +176,47 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       working,
       onStop,
       notices,
-      onError
+      onError,
+      brainstorm
     } = props
+    const composerHandle = useRef<ComposerHandle>(null)
+    useImperativeHandle(
+      ref,
+      () => ({
+        focus: () => composerHandle.current?.focus(),
+        openHarnessPicker: () => composerHandle.current?.openHarnessPicker?.()
+      }),
+      []
+    )
+    const { harness, confirm, failure } = useComposerHarnessSwitch({
+      controller,
+      sessionId,
+      agent,
+      target,
+      isVisible
+    })
+    const { engineChoice, noEngine, engineUnresolved } = useChatEngineChoice({
+      sessionId,
+      agent,
+      worktreeId
+    })
     const hostAgent = useHostStructuredAgent(target, agent)
     const acceptsImages = useStructuredAgentAcceptsImages(target, agent, controller.acceptsImages)
     const planModeAvailable = hostAgent?.capabilities.planMode === true
     const runtimeEnvironmentId = target.kind === 'local' ? null : (target.environmentId ?? null)
 
+    const hostServesBrainstorm = useStructuredAgentSessionHostCapability(
+      target,
+      AGENT_SESSION_BRAINSTORM_CAPABILITY
+    )
     const commands = useMemo(
       () =>
         composerCommandsFor({
           conversationCommands: controller.conversationCommands,
-          sessionCommands: controller.sessionCommands
+          sessionCommands: controller.sessionCommands,
+          brainstorm: hostServesBrainstorm
         }),
-      [controller.conversationCommands, controller.sessionCommands]
+      [controller.conversationCommands, controller.sessionCommands, hostServesBrainstorm]
     )
     const settings = useMemo(
       () => ({ surface: controller.optionSurface, setOption: controller.setStructuredOption }),
@@ -149,11 +257,25 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
     )
 
     const onSubmit: ComposerSubmit = (text, attachments, options) => {
+      if (noEngine) {
+        onError(noEngineMessage())
+        return false
+      }
+      if (engineUnresolved) {
+        return false
+      }
       if (sendBlockedReason !== null) {
         onError(sendBlockedReason)
         return false
       }
       onError(null)
+      const idea =
+        brainstorm && hostServesBrainstorm && attachments.length === 0
+          ? brainstormIdeaFrom(text, brainstorm.awaitingIdea)
+          : null
+      if (brainstorm && idea !== null) {
+        return starting ? false : brainstorm.start(idea)
+      }
       const steer = options?.intent === 'steer'
       return sendThroughLaunch(text, attachments.length > 0, () => {
         const sent = controller.send(text, attachments)
@@ -175,17 +297,40 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       })
     }
 
+    const allNotices = noEngine
+      ? [
+          {
+            key: 'no-engine',
+            kind: 'host' as const,
+            tone: 'warning' as const,
+            text: noEngineMessage()
+          },
+          ...notices
+        ]
+      : notices
+
     return (
       <>
-        <NativeChatPromptSlotNotices notices={notices} />
+        <NativeChatPromptSlotNotices notices={allNotices} />
+        {failure ? (
+          <div className="mx-auto w-full max-w-(--chat-content-max-width) px-3 pt-2 sm:px-4">
+            <SwitchErrorRow
+              text={failure.text}
+              onPickAnother={() => composerHandle.current?.openHarnessPicker?.()}
+              onOpenAccounts={failure.openAccounts}
+              onDismiss={failure.dismiss}
+            />
+          </div>
+        ) : null}
         <Composer
-          ref={ref}
+          ref={composerHandle}
           mode="chat"
           onSubmit={onSubmit}
           queue={queue}
           settings={settings}
+          engineChoice={engineChoice}
           draftScopeKey={structuredAgentSessionDraftScopeKey(sessionId)}
-          disabled={unavailableHint !== undefined}
+          disabled={unavailableHint !== undefined || noEngine || engineUnresolved}
           acceptsImages={acceptsImages}
           commands={commands}
           onRunCommand={onRunCommand}
@@ -196,7 +341,9 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           queueMove={queueMove}
           workspace={workspace}
           agentLabel={structuredAgentLabel(agent)}
+          {...(harness && engineChoice.locked ? { harness } : {})}
         />
+        {confirm ? <SwitchConfirmDialog {...confirm} /> : null}
       </>
     )
   }

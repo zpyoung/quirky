@@ -48,8 +48,7 @@ const AGENT_LAUNCH_REPLAY = methodNamed(AGENT_LAUNCH_METHODS, 'agent.launchRepla
 // The ledger admits against `Date.now()`, so the id must be dated now.
 const OPERATION_ID = `${Date.now()}-000000000000000000000000000000ee`
 const PANE_KEY = '9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d:3f2504e0-4f89-41d3-9a0c-0305e82c3301'
-// No structured preference: every launch here is a terminal agent, the surface a restart outlives.
-const TERMINAL_ONLY = {}
+// No chat is asked for: every launch here is a terminal agent, the surface a restart outlives.
 const PROMPTED_LAUNCH = {
   agent: 'claude',
   target: { kind: 'existing', worktree: 'id:wt-7' },
@@ -88,7 +87,6 @@ function hostRuntime(adoptedPanes?: Record<string, string>) {
   return Object.assign(
     // The paste path: the carry rule leaves this prompt for after the agent is ready.
     runtimeStub({
-      settings: TERMINAL_ONLY,
       terminalPaneKey: PANE_KEY,
       adoptedPanes,
       lineCarriesPrompt: false

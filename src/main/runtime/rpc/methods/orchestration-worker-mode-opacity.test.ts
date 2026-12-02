@@ -62,14 +62,6 @@ vi.mock('./orchestration-structured-worker-session', async (importOriginal) => (
   discardStructuredWorkerSession: async () => {}
 }))
 
-const STRUCTURED_DEFAULT = {
-  experimentalNativeChat: true,
-  agentCmdOverrides: {},
-  agentDefaultArgs: {},
-  agentDefaultEnv: {}
-}
-const TERMINAL_DEFAULT = { ...STRUCTURED_DEFAULT, experimentalNativeChat: false }
-
 /** A coordinator that IS a structured session: registry identity plus a live durable record. */
 function installStructuredCoordinator(handle: string, sessionId: string): string {
   const paneKey = mintStructuredWorkerPaneKey(sessionId)
@@ -174,13 +166,7 @@ describe('a worker cannot tell which mode it is running in', () => {
     vi.restoreAllMocks()
   })
 
-  async function startWorker(args: {
-    settings: Record<string, unknown>
-    from: string
-    coordinatorPaneKey: string
-  }) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: mode selection reads only getSettings; all worker execution surfaces are stubbed below.
-    vi.spyOn(runtime, 'requireStore').mockReturnValue({ getSettings: () => args.settings } as never)
+  async function startWorker(args: { chat: boolean; from: string; coordinatorPaneKey: string }) {
     const runId = db.createRun({
       objective: 'mode opacity',
       coordinatorHandle: args.from,
@@ -190,12 +176,13 @@ describe('a worker cannot tell which mode it is running in', () => {
     const method = ORCHESTRATION_METHODS.find(
       (candidate) => candidate.name === 'orchestration.workerStart'
     )!
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler answers untyped; the assertions below read only these fields.
     const result = (await method.handler(
       method.params!.parse({
         task: task.id,
         from: args.from,
         worktree: 'current',
-        agent: 'claude'
+        ...(args.chat ? { agent: 'chat', engine: 'claude' } : { agent: 'claude' })
       }),
       { runtime }
     )) as { state: string; dispatchId: string; mode: { mode: string } }
@@ -210,12 +197,12 @@ describe('a worker cannot tell which mode it is running in', () => {
     } as never)
 
     const structured = await startWorker({
-      settings: STRUCTURED_DEFAULT,
+      chat: true,
       from: 'term_coord',
       coordinatorPaneKey
     })
     const terminal = await startWorker({
-      settings: TERMINAL_DEFAULT,
+      chat: false,
       from: 'term_coord',
       coordinatorPaneKey
     })
@@ -253,7 +240,7 @@ describe('a worker cannot tell which mode it is running in', () => {
       .mockRejectedValue(new Error('no_active_terminal'))
 
     const result = await startWorker({
-      settings: TERMINAL_DEFAULT,
+      chat: false,
       from: 'structworker_coord',
       coordinatorPaneKey: paneKey
     })
@@ -277,7 +264,7 @@ describe('a worker cannot tell which mode it is running in', () => {
       status: 'running'
     } as never)
     const started = await startWorker({
-      settings: STRUCTURED_DEFAULT,
+      chat: true,
       from: 'term_coord',
       coordinatorPaneKey
     })
@@ -309,7 +296,7 @@ describe('a worker cannot tell which mode it is running in', () => {
       status: 'running'
     } as never)
     const started = await startWorker({
-      settings: STRUCTURED_DEFAULT,
+      chat: true,
       from: 'term_coord',
       coordinatorPaneKey
     })

@@ -25,8 +25,7 @@ const upstream = vi.hoisted(() => ({
     preferred: 'terminal',
     reason: 'user_default',
     detail: 'test mode'
-  })),
-  readWorkerStartModeSettings: vi.fn(() => null)
+  }))
 }))
 
 vi.mock('../../runtime/rpc/methods/orchestration/worker/local-worker-start', () => ({
@@ -79,8 +78,7 @@ vi.mock('../../runtime/rpc/methods/orchestration/worker/worker-start-prompt-budg
   assertWorkerStartTaskSpecWithinPromptBudget: upstream.assertPromptBudget
 }))
 vi.mock('../../runtime/rpc/methods/orchestration-worker-start-mode', () => ({
-  decideWorkerStartMode: upstream.decideWorkerStartMode,
-  readWorkerStartModeSettings: upstream.readWorkerStartModeSettings
+  decideWorkerStartMode: upstream.decideWorkerStartMode
 }))
 
 const IDENTITY = {

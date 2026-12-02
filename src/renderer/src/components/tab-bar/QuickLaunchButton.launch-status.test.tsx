@@ -5,6 +5,8 @@ import { cleanup, fireEvent, render, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StructuredLaunchState } from '@/lib/structured-agent-session-launch-registry'
 import type { StructuredLaunchAttempt } from '@/lib/structured-agent-session-launch-request'
+import type { NewTabAgentMenuRow } from '@/lib/new-tab-agent-menu-rows'
+import type { UseDetectedAgentsResult } from '@/hooks/useDetectedAgents'
 
 vi.mock('@/hooks/useDetectedAgents', () => ({
   useDetectedAgents: () => ({ detectedIds: ['claude', 'codex'] })
@@ -31,7 +33,10 @@ vi.mock('@/lib/agent-catalog', () => ({
     { id: 'claude', label: 'Claude' },
     { id: 'codex', label: 'Codex' }
   ],
-  AgentIcon: ({ agent }: { agent: string }) => <span>{agent}</span>
+  AgentIcon: ({ agent }: { agent: string }) => <span>{agent}</span>,
+  ChatProviderIcon: ({ engine }: { engine: string | null }) => (
+    <span data-chat-icon={engine ?? 'plain'} />
+  )
 }))
 vi.mock('@/components/ui/dropdown-menu', () => ({
   DropdownMenuItem: ({
@@ -44,6 +49,7 @@ vi.mock('@/components/ui/dropdown-menu', () => ({
       {children}
     </div>
   ),
+  DropdownMenuSeparator: () => <hr />,
   DropdownMenuShortcut: ({ children }: { children: ReactNode }) => <span>{children}</span>
 }))
 vi.mock('@/i18n/i18n', () => ({
@@ -57,6 +63,11 @@ vi.mock('sonner', () => ({
   toast: { error: toastError, message: toastMessage, success: vi.fn() }
 }))
 vi.mock('@/lib/launch-agent-in-new-tab', () => ({ launchAgentInNewTab: launchMock }))
+const chatLaunchMock = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/launch-chat-in-new-tab', () => ({
+  launchChatInNewTab: chatLaunchMock,
+  chatLaunchRefusalText: () => 'refused'
+}))
 
 type DivProps = { disabled?: boolean; title?: string; onSelect?: () => void }
 
@@ -69,6 +80,23 @@ import {
 } from '@/lib/structured-agent-session-launch-registry'
 
 const WORKTREE_ID = 'worktree-1'
+
+const DETECTION: UseDetectedAgentsResult = {
+  detectedIds: ['claude', 'codex'],
+  detectionFailed: false,
+  needsServerUpdate: false,
+  isLoading: false,
+  isRefreshing: false,
+  refresh: async () => ['claude', 'codex']
+}
+
+function showRows(rows: NewTabAgentMenuRow[]): void {
+  vi.spyOn(menuRows, 'useNewTabAgentMenuRows').mockReturnValue({
+    state: 'settled',
+    rows,
+    detection: DETECTION
+  })
+}
 
 it('gives static/search no agent actions while loading, retaining settings and generic terminal', () => {
   const model = vi
@@ -122,7 +150,7 @@ it('shows the existing inventory failure alongside truthful disabled chat rows',
       runLaunch={vi.fn()}
       model={{
         state: 'settled',
-        rows: [{ kind: 'chat-unavailable', agent: 'claude', reason: 'check-failed' }],
+        rows: [{ kind: 'chat-unavailable', reason: 'check-failed' }],
         detection: {
           detectedIds: null,
           detectionFailed: true,
@@ -136,6 +164,7 @@ it('shows the existing inventory failure alongside truthful disabled chat rows',
   )
   expect(document.body.textContent).toContain('reach this workspace')
   expect(document.body.textContent).toContain('Couldn’t check chat availability')
+  expect(document.querySelector('[data-chat-icon="plain"]')).not.toBeNull()
   expect(document.querySelector('[title]')).toBeNull()
 })
 
@@ -189,12 +218,24 @@ function agentRowDisabled(label: string): string | null | undefined {
     ?.getAttribute('aria-disabled')
 }
 
+const TERMINAL_ROWS: NewTabAgentMenuRow[] = [
+  { kind: 'chat', engine: 'claude' },
+  { kind: 'terminal', agent: 'claude' },
+  { kind: 'terminal', agent: 'codex' }
+]
+
 describe('QuickLaunchAgentMenuItems launches', () => {
   beforeEach(() => {
     localStorage.clear()
     resetStructuredAgentLaunchRegistryForTests()
+    chatLaunchMock.mockReset()
+    launchMock.mockClear()
+    showRows(TERMINAL_ROWS)
   })
-  afterEach(cleanup)
+  afterEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+  })
 
   // Each pick is its own request, so a chat starting, failing or retrying never blocks one.
   it('keeps every agent launchable while chats start, fail or retry', () => {
@@ -248,24 +289,21 @@ describe('QuickLaunchAgentMenuItems launches', () => {
   })
 
   // Why: the notes menu holds what it sent until this result, so a second send leaves them out.
-  it('opens the CLI once with notes from the row button, then the row itself starts a chat', async () => {
-    const model = vi.spyOn(menuRows, 'useNewTabAgentMenuRows').mockReturnValueOnce({
-      state: 'settled',
-      rows: [{ kind: 'chat', agent: 'codex', executionHostId: 'runtime:server' }],
-      detection: {
-        detectedIds: ['codex'],
-        detectionFailed: false,
-        needsServerUpdate: false,
-        isLoading: false,
-        isRefreshing: false,
-        refresh: async () => ['codex']
-      }
-    })
+  it('hands the notes to an agent terminal and to a new chat alike', async () => {
+    showRows([
+      { kind: 'chat', engine: 'codex', executionHostId: 'runtime:server' },
+      { kind: 'terminal', agent: 'codex', executionHostId: 'runtime:server' }
+    ])
     launchMock.mockReset()
     const delivery = Promise.resolve({ delivered: true, failureNotified: false })
     launchMock.mockReturnValue({
       surface: { kind: 'host-published' },
       promptDeliveryResult: delivery
+    })
+    chatLaunchMock.mockResolvedValue({
+      kind: 'opened',
+      tabId: null,
+      launch: { surface: { kind: 'host-published' }, promptDeliveryResult: delivery }
     })
     const onPromptHandedOff = vi.fn()
 
@@ -279,31 +317,81 @@ describe('QuickLaunchAgentMenuItems launches', () => {
         onPromptHandedOff={onPromptHandedOff}
       />
     )
-    model.mockRestore()
-    const terminalButton = document.querySelector<HTMLButtonElement>(
-      'button[title="Launch Codex in a new terminal"]'
-    )!
-    terminalButton.focus()
-    fireEvent.click(terminalButton)
-    terminalButton.blur()
+    fireEvent.click(document.querySelector('[title="Launch Codex in a new terminal"]')!)
 
     expect(launchMock).toHaveBeenCalledOnce()
     expect(launchMock.mock.calls[0][0]).toMatchObject({
       requestedSurface: 'terminal',
-      selectedExecutionHostId: 'runtime:server'
+      selectedExecutionHostId: 'runtime:server',
+      prompt: 'review notes',
+      promptDelivery: 'submit-after-ready',
+      promptKeptByCaller: true,
+      groupId: 'group-1'
     })
-    expect(launchMock.mock.calls.at(-1)?.[0].prompt).toBe('review notes')
-    expect(launchMock.mock.calls.at(-1)?.[0].promptDelivery).toBe('submit-after-ready')
-    expect(launchMock.mock.calls.at(-1)?.[0].promptKeptByCaller).toBe(true)
-    expect(launchMock.mock.calls.at(-1)?.[0].groupId).toBe('group-1')
     expect(onPromptHandedOff).toHaveBeenCalledOnce()
     await expect(onPromptHandedOff.mock.calls[0][0]).resolves.toEqual({ delivered: true })
-    fireEvent.click(document.querySelector('[title="Start a chat with Codex"]')!)
-    expect(launchMock).toHaveBeenCalledTimes(2)
-    expect(launchMock.mock.calls[1][0]).toMatchObject({
-      requestedSurface: 'chat',
-      selectedExecutionHostId: 'runtime:server'
+
+    fireEvent.click(document.querySelector('[title="Start a new chat"]')!)
+    expect(launchMock).toHaveBeenCalledOnce()
+    expect(chatLaunchMock).toHaveBeenCalledOnce()
+    expect(chatLaunchMock.mock.calls[0][0]).toMatchObject({
+      worktreeId: WORKTREE_ID,
+      groupId: 'group-1',
+      engine: 'codex',
+      selectedExecutionHostId: 'runtime:server',
+      prompt: 'review notes',
+      promptDelivery: 'submit-after-ready',
+      promptKeptByCaller: true
     })
+    await vi.waitFor(() => expect(onPromptHandedOff).toHaveBeenCalledTimes(2))
+  })
+
+  it('opens a chat on the engine the row names, with no prompt by default', () => {
+    chatLaunchMock.mockResolvedValue({ kind: 'refused', reason: 'remote-execution-host' })
+    render(
+      <QuickLaunchAgentMenuItems
+        worktreeId={WORKTREE_ID}
+        groupId="group-1"
+        onFocusTerminal={vi.fn()}
+      />
+    )
+
+    fireEvent.click(document.querySelector('[title="Start a new chat"]')!)
+
+    expect(chatLaunchMock).toHaveBeenCalledOnce()
+    const args = chatLaunchMock.mock.calls[0][0]
+    expect(args).toMatchObject({ worktreeId: WORKTREE_ID, engine: 'claude' })
+    expect(args).not.toHaveProperty('prompt')
+    expect(launchMock).not.toHaveBeenCalled()
+  })
+
+  it('draws the Chat row icon with the row engine as its badge', () => {
+    render(
+      <QuickLaunchAgentMenuItems
+        worktreeId={WORKTREE_ID}
+        groupId="group-1"
+        onFocusTerminal={vi.fn()}
+      />
+    )
+
+    const chatRow = document.querySelector('[title="Start a new chat"]')
+    expect(chatRow?.querySelector('[data-chat-icon="claude"]')).not.toBeNull()
+  })
+
+  it('says why a chat that cannot start here did not', async () => {
+    chatLaunchMock.mockResolvedValue({ kind: 'refused', reason: 'remote-execution-host' })
+    toastError.mockClear()
+    render(
+      <QuickLaunchAgentMenuItems
+        worktreeId={WORKTREE_ID}
+        groupId="group-1"
+        onFocusTerminal={vi.fn()}
+      />
+    )
+
+    fireEvent.click(document.querySelector('[title="Start a new chat"]')!)
+
+    await vi.waitFor(() => expect(toastError).toHaveBeenCalledWith('refused'))
   })
 
   // The notes keep their text, so they are the one place that says it did not go.

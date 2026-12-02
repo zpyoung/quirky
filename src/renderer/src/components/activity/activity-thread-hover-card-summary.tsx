@@ -3,8 +3,9 @@ import { Cloud, Copy, FolderGit2, GitBranch, Laptop, LocateFixed, Server } from 
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { RepoBadgeMark } from '@/components/repo/RepoBadgeLabel'
-import { AgentTypeIcon } from '@/lib/agent-type-icon'
-import { formatAgentTypeLabel } from '@/lib/agent-status'
+import { RowAgentIdentityIcon } from '@/components/sidebar/worktree-agent-row-identity-icon'
+import { rowAgentIdentityLabel } from '@/components/sidebar/worktree-agent-row-type'
+import { activityThreadAgentIdentity } from './activity-thread-agent-identity'
 import { getWorktreeGitIdentityDisplay } from '../../../../shared/worktree/git-identity-display'
 import { jumpToWorktreeFromSidebar } from '@/lib/worktree-jump-navigation'
 import { translate } from '@/i18n/i18n'
@@ -114,16 +115,18 @@ export function ActivityThreadHoverCardSummary({
     }
   }, [worktree.path])
 
+  const agentIdentity = activityThreadAgentIdentity(thread)
+
   return (
     <>
       <div className="space-y-1.5 border-b border-border/40 pb-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5">
             <span className="inline-flex shrink-0">
-              <AgentTypeIcon agentType={thread.agentType} size={14} />
+              <RowAgentIdentityIcon identity={agentIdentity} size={14} />
             </span>
             <span className="truncate text-[12px] font-semibold text-foreground">
-              {formatAgentTypeLabel(thread.agentType)}
+              {rowAgentIdentityLabel(agentIdentity)}
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground">

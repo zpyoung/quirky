@@ -198,6 +198,21 @@ export class DeviceRegistry {
     )
   }
 
+  /** Records whether the phone's current connection renders chat rows as Chat; a no-op when unchanged. */
+  setChatProviderIdentity(deviceId: string, declared: boolean): boolean {
+    const device = this.getDevice(deviceId)
+    if (device?.scope !== 'mobile') {
+      return false
+    }
+    if ((device.chatProviderIdentity === true) === declared) {
+      return true
+    }
+    return this.replaceRow(deviceId, (row) => {
+      const { chatProviderIdentity: _dropped, ...rest } = row
+      return declared ? { ...rest, chatProviderIdentity: true } : rest
+    })
+  }
+
   listDevices(): readonly DeviceEntry[] {
     return this.devices
   }

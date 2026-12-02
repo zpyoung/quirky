@@ -1,7 +1,7 @@
 import { Check } from 'lucide-react'
 import type { TuiAgent } from '../../../../shared/tui-agent'
 import type { AgentCatalogEntry } from '@/lib/agent-catalog'
-import { AgentIcon } from '@/lib/agent-catalog'
+import { AgentIcon, ChatProviderIcon } from '@/lib/agent-catalog'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import { SettingsSubsectionHeader } from './SettingsFormControls'
@@ -41,6 +41,7 @@ export function AgentDefaultSetting({
   enabledDetectedAgents,
   catalog,
   description,
+  chat,
   onSetDefault
 }: {
   defaultAgent: TuiAgent | 'blank' | null
@@ -48,12 +49,16 @@ export function AgentDefaultSetting({
   enabledDetectedAgents: AgentCatalogEntry[]
   catalog: AgentCatalogEntry[]
   description: string
+  /** Offered where Chat can be the default agent; selecting it leaves the stored agent alone. */
+  chat?: { selected: boolean; onSelect: () => void }
   onSetDefault: (agent: TuiAgent | 'blank' | null) => void
 }): React.JSX.Element {
   const storedDefaultAgent =
     defaultAgent !== null && defaultAgent !== 'blank'
       ? catalog.find((agent) => agent.id === defaultAgent)
       : undefined
+  const chatSelected = chat?.selected === true
+  const autoActive = !chatSelected && defaultAgent === null
   const defaultAgentPills =
     storedDefaultAgent && !enabledDetectedAgents.some((agent) => agent.id === storedDefaultAgent.id)
       ? [...enabledDetectedAgents, storedDefaultAgent]
@@ -67,14 +72,21 @@ export function AgentDefaultSetting({
       />
       <div className="flex flex-wrap gap-2">
         <DefaultAgentPill
-          active={defaultAgent === null}
-          onClick={() => onSetDefault(defaultAgent === null ? 'blank' : null)}
+          active={autoActive}
+          onClick={() => onSetDefault(autoActive ? 'blank' : null)}
         >
-          {defaultAgent === null && <Check className="size-3.5" />}
+          {autoActive && <Check className="size-3.5" />}
           {translate('auto.components.settings.AgentsPane.92033495ff', 'Auto')}
         </DefaultAgentPill>
+        {chat ? (
+          <DefaultAgentPill active={chatSelected} onClick={chat.onSelect}>
+            <ChatProviderIcon engine={null} size={14} />
+            {translate('settings.agents.defaultChat', 'Chat')}
+            {chatSelected && <Check className="size-3.5" />}
+          </DefaultAgentPill>
+        ) : null}
         {defaultAgentPills.map((agent) => {
-          const isActive = defaultAgent === agent.id
+          const isActive = !chatSelected && defaultAgent === agent.id
           const isUndetected = detectedIds !== null && !detectedIds.has(agent.id)
           return (
             <DefaultAgentPill

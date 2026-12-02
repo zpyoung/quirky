@@ -30,15 +30,14 @@ import {
   resolveRuntimeNavigationTarget
 } from '../../../../shared/runtime-navigation'
 import { makePaneKey, parsePaneKey } from '../../../../shared/stable-pane-id'
-import { workspaceKindForWorktreeId } from '../../../../shared/workspace-launch-kind'
 import { trackRunningAgentLaunchPane } from '../../../agent-launch/agent-launch-pane-attachment'
 import type { AgentLaunchPaneVerdict } from '../../../../shared/agent-launch-pane-verdict'
-import {
-  decideAgentLaunchMode,
-  readAgentLaunchModeSettings
-} from '../../../agent-launch/agent-launch-mode'
 import type { RpcContext } from '../core'
-import type { AgentLaunchParams } from '../../../../shared/rpc-contract/agent-launch-params'
+import type {
+  AgentLaunchParams,
+  AgentLaunchWireParams
+} from '../../../../shared/rpc-contract/agent-launch-params'
+import { isChatProviderAgent } from '../../../../shared/chat-provider'
 import { agentLaunchOperationCallerKey } from './agent-launch-replay'
 
 /** Whether a launch may move the host window at all: a paired device's launch moves only its own
@@ -140,7 +139,7 @@ export function publishEarlyTab(
 }
 
 export async function publishAgentLaunchTabEarly(
-  params: AgentLaunchParams,
+  params: AgentLaunchWireParams,
   context: RpcContext
 ): Promise<EarlyAgentLaunchTab | null> {
   const runtime = context.runtime
@@ -149,6 +148,7 @@ export async function publishAgentLaunchTabEarly(
     params.reuseTerminal ||
     // An explicit chat's tab is the session's; a refusal is answered after admission, not here.
     params.surface === 'chat' ||
+    isChatProviderAgent(params.agent) ||
     !readsEarlyLaunchTab(context) ||
     !runtime.canPublishAgentLaunchTab() ||
     // A running pane is attached to, never launched into; this launch is refused and must not
@@ -162,21 +162,6 @@ export async function publishAgentLaunchTabEarly(
     workspace = await runtime.showTerminalWorkspaceLaunchScope(params.target.worktree)
   } catch {
     // The launch resolves it again after admission and answers for it there.
-    return null
-  }
-  const settings = readAgentLaunchModeSettings(runtime, params.nativeChatDefault)
-  const preflight = decideAgentLaunchMode({
-    placement: {
-      agent: params.agent,
-      workspaceKind: workspaceKindForWorktreeId(workspace.id),
-      workspacePath: workspace.path,
-      ...(params.cwd ? { cwd: params.cwd } : {})
-    },
-    settings,
-    ...(params.surface ? { surface: params.surface } : {})
-  })
-  // A chat's tab is the session's; it appears when the session is created.
-  if (preflight.mode !== 'terminal') {
     return null
   }
   const paneKey = params.paneKey ?? makePaneKey(randomUUID(), randomUUID())

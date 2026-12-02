@@ -175,7 +175,7 @@ describe('capability gating', () => {
     }
     // Bump deliberately: the whole agentSession.* surface is behind the structured capability,
     // so an additive method is invisible to old clients and needs no protocol bump.
-    expect(STRUCTURED_AGENT_SESSION_METHODS).toHaveLength(47)
+    expect(STRUCTURED_AGENT_SESSION_METHODS).toHaveLength(66)
   })
 
   it('hides the surface from a declared client that did not advertise it', async () => {
@@ -310,10 +310,8 @@ describe('capability gating', () => {
     })
   })
 
-  it('serves a capable mobile client whatever the host structured-chat setting says', async () => {
-    const response = await call('agentSession.send', sendParams(), STRUCTURED_MOBILE_CLIENT, {
-      getClientSettings: () => ({ experimentalNativeChat: false })
-    })
+  it('serves a capable mobile client', async () => {
+    const response = await call('agentSession.send', sendParams(), STRUCTURED_MOBILE_CLIENT)
     expect(response).toMatchObject({ ok: true })
     expect(hostCalls.send).toHaveBeenCalledTimes(1)
   })

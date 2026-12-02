@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { STRUCTURED_AGENT_IDS } from './structured-agent-ids'
 import {
   STRUCTURED_AGENT_RUNTIME_METADATA,
   structuredAgentRuntimeMetadata
@@ -36,5 +37,11 @@ describe('structured agent metadata without adapter implementations', () => {
       STRUCTURED_AGENT_RUNTIME_METADATA.every((metadata) => !('createAdapter' in metadata))
     ).toBe(true)
     expect(structuredAgentRuntimeMetadata('cursor')).toBeNull()
+  })
+
+  it('keeps the literal id list equal to the catalog, in the same order', () => {
+    expect(STRUCTURED_AGENT_IDS).toEqual(
+      STRUCTURED_AGENT_RUNTIME_METADATA.map(({ definition }) => definition.agent)
+    )
   })
 })

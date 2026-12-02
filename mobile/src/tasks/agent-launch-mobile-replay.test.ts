@@ -36,6 +36,10 @@ const { AGENT_LAUNCH_METHODS } = await import('../../../src/main/runtime/rpc/met
 let directory: string
 let store: AgentSessionRecordStore
 
+function requestingChat(params: unknown): unknown {
+  return typeof params === 'object' && params !== null ? { ...params, surface: 'chat' } : params
+}
+
 beforeEach(async () => {
   createStructuredSession.mockReset()
   createStructuredSession.mockResolvedValue({ ok: true, value: { sessionId: 'session-1' } })
@@ -74,13 +78,14 @@ function mobileLaunch(
   const client = {
     getState: () => 'connected',
     sendRequest: async (method: string, params: unknown) => {
-      attempts.push(params)
+      const chatParams = requestingChat(params)
+      attempts.push(chatParams)
       const dispatcher = dispatchers[args.restartAfterReply && attempts.length > 1 ? 1 : 0]!
       const response = await dispatcher.dispatch({
         id: `request-${attempts.length}`,
         authToken: 'token',
         method,
-        params
+        params: chatParams
       })
       if (attempts.length === 1 && args.loseFirstReplyAfterMs !== undefined) {
         const later = Date.now() + args.loseFirstReplyAfterMs

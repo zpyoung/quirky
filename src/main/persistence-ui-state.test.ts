@@ -346,16 +346,13 @@ describe('Store', () => {
     expect(store.getUI().rightSidebarTab).toBe('checks')
   })
 
-  it('persists and hydrates the Ledger sidebar tab across restarts', async () => {
+  it('hydrates a persisted Ledger sidebar tab as the Issues tab', async () => {
     const store = await createStore()
     store.updateUI({ rightSidebarTab: 'ledger' })
     store.flush()
 
-    const persisted = JSON.parse(readPersistedStateJson(dataFile())) as PersistedState
-    expect(persisted.ui.rightSidebarTab).toBe('ledger')
-
     const restoredStore = await createStore()
-    expect(restoredStore.getUI().rightSidebarTab).toBe('ledger')
+    expect(restoredStore.getUI().rightSidebarTab).toBe('issues')
   })
 
   it('preserves explicit rightSidebarExplorerView in persisted UI', async () => {

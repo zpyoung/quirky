@@ -175,16 +175,16 @@ describe('TerminalContextMenu', () => {
     expect(onContinueAgentSessionInNewSession).toHaveBeenCalledTimes(1)
   })
 
-  it('offers Continue in Chat UI only where the pane has a conversation to resume', () => {
+  it('offers Continue in Chat only where the pane has a conversation to resume', () => {
     renderMenu()
     expect(
-      items.list.some((item) => childrenText(item.children).includes('Continue in Chat UI'))
+      items.list.some((item) => childrenText(item.children).includes('Continue in Chat'))
     ).toBe(false)
 
     const onResumeInChat = vi.fn()
     renderMenu({ canResumeInChat: true, onResumeInChat })
     const resume = items.list.find((item) =>
-      childrenText(item.children).includes('Continue in Chat UI')
+      childrenText(item.children).includes('Continue in Chat')
     )
     expect(resume).toBeDefined()
     resume?.onSelect?.()

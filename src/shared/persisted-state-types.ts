@@ -137,4 +137,6 @@ export type PersistedState = {
   codexResetCreditAttemptLedger?: CodexResetCreditAttemptLedger
   /** Main-owned, decided once on the first load of the upgrade; never derived from live settings. */
   nativeChatUpgradeTipAudience?: NativeChatUpgradeTipAudience
+  /** Main-owned one-time notice for a profile that had Chat UI on; absent once nothing was owed. */
+  chatProviderUpgradeNotice?: 'default-became-chat' | 'default-unchanged' | 'shown'
 }

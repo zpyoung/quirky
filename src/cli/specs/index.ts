@@ -24,6 +24,7 @@ import { JIRA_COMMAND_SPECS } from './jira'
 import { LINEAR_COMMAND_SPECS } from './linear'
 import { VM_COMMAND_SPECS } from './vm'
 import { SKILL_COMMAND_SPECS } from './skills'
+import { ISSUE_COMMAND_SPECS } from './issue'
 import { LEDGER_COMMAND_SPECS } from './ledger'
 import { SEARCH_COMMAND_SPECS } from './search'
 import { PROFILE_STATE_COMMAND_SPECS } from './profile-state'
@@ -36,6 +37,7 @@ import { PUBLIC_CLI_COMMAND_SPECS } from './public-cli'
 import { buildGeneratedCommands } from '../public-cli/generated-commands'
 import { PUBLIC_METHOD_SPECS } from '../../shared/public-rpc/public-methods'
 import { VIEW_COMMAND_SPECS } from './view'
+import { BRAINSTORM_COMMAND_SPECS } from './brainstorm'
 
 const HAND_WRITTEN_COMMAND_SPECS: CommandSpec[] = [
   ...CORE_COMMAND_SPECS,
@@ -66,9 +68,11 @@ const HAND_WRITTEN_COMMAND_SPECS: CommandSpec[] = [
   ...EMULATOR_COMMAND_SPECS,
   ...SKILL_COMMAND_SPECS,
   ...LEDGER_COMMAND_SPECS,
+  ...ISSUE_COMMAND_SPECS,
   ...SEARCH_COMMAND_SPECS,
   ...PROFILE_STATE_COMMAND_SPECS,
   ...VIEW_COMMAND_SPECS,
+  ...BRAINSTORM_COMMAND_SPECS,
   ...PUBLIC_CLI_COMMAND_SPECS,
   ...EVENTS_COMMAND_SPECS,
   ...CHAT_COMMAND_SPECS,

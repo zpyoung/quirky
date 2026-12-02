@@ -28,7 +28,8 @@ import { translate } from '@/i18n/i18n'
 import { matchesRepositoryIdentitySearch } from './repository-identity-search'
 import { RepositoryWorktreeDefaultsSection } from './RepositoryWorktreeDefaultsSection'
 import { RepositoryJiraProjectSection } from './RepositoryJiraProjectSection'
-import { RepositoryLedgerSection } from './RepositoryLedgerSection'
+import { RepositoryIssuesSection } from './RepositoryIssuesSection'
+import { REPOSITORY_ISSUES_SETTING_TITLE } from './repository-issues-search-entries'
 import { getRepoOwnerWorktreeVisibilityDefaults } from '../../store/worktree-visibility-defaults-by-host'
 export { getRepositoryPaneSearchEntries }
 export { matchesRepositoryIdentitySearch } from './repository-identity-search'
@@ -194,7 +195,9 @@ export function RepositoryPane({
   const symlinkEntries = allEntries.filter((entry) => entry.title === 'Worktree Shared Paths')
   const sourceControlAiEntries = allEntries.filter((entry) => entry.title === 'Git AI Author')
   const hostSetupEntries = allEntries.filter((entry) => entry.title === 'Available Hosts')
-  const ledgerStalenessEntries = allEntries.filter((entry) => entry.title === 'Ledger Staleness')
+  const issuesSettingsEntries = allEntries.filter(
+    (entry) => entry.title === REPOSITORY_ISSUES_SETTING_TITLE
+  )
 
   const hooksSection =
     !isFolder && (forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, hooksEntries)) ? (
@@ -340,8 +343,8 @@ export function RepositoryPane({
             />
 
             {forceFullPaneForRepoMatch ||
-            matchesSettingsSearch(searchQuery, ledgerStalenessEntries) ? (
-              <RepositoryLedgerSection repo={repo} forceVisible={forceFullPaneForRepoMatch} />
+            matchesSettingsSearch(searchQuery, issuesSettingsEntries) ? (
+              <RepositoryIssuesSection repo={repo} forceVisible={forceFullPaneForRepoMatch} />
             ) : null}
           </>
         ) : null}

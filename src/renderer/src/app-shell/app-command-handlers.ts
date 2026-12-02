@@ -369,7 +369,9 @@ const STORE_FACTORIES: Partial<Record<KeybindingActionId, HandlerFactory>> = {
     return context.claim('view.tasks', () => store.openTaskPage())
   },
   'view.ledger': (context) => () =>
-    context.claim('view.ledger', () => useAppStore.getState().openLedgerPage()),
+    context.claim('view.ledger', () => useAppStore.getState().openIssuesPage()),
+  'issues.create': (context) => () =>
+    context.claim('issues.create', () => useAppStore.getState().requestIssueQuickCreate()),
   'sidebar.right.toggle': (context) => () =>
     context.canRevealRightSidebar
       ? context.claim('sidebar.right.toggle', () => context.state.actions.toggleRightSidebar())

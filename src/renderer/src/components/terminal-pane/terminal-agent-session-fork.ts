@@ -32,6 +32,8 @@ export type PreparedAgentSessionFork = {
   agent: TuiAgent | null
   worktreeId: string
   pane: ManagedPane
+  /** The source pane is shown as a chat, so the fork opens as one too. */
+  sourceIsChat?: true
 }
 
 function buildForkWorkspaceName(sourceName: string): string {
@@ -97,9 +99,8 @@ export function prepareAgentSessionForkFromPane({
   const paneKey = makePaneKey(tabId, pane.leafId)
   const state = useAppStore.getState()
   const sourceAgent = resolveTuiAgent(state.agentStatusByPaneKey[paneKey]?.agentType)
-  const tabAgent = resolveTuiAgent(
-    state.tabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)?.launchAgent
-  )
+  const sourceTab = state.tabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)
+  const tabAgent = resolveTuiAgent(sourceTab?.launchAgent)
   const agent = sourceAgent ?? tabAgent
   // Why: v1 is a context fork, not a process clone. Capturing scrollback keeps
   // SSH and local panes on the same path because both expose xterm state here.
@@ -124,7 +125,8 @@ export function prepareAgentSessionForkFromPane({
     prompt,
     agent,
     worktreeId,
-    pane
+    pane,
+    ...(sourceTab?.viewMode === 'chat' ? { sourceIsChat: true as const } : {})
   }
 }
 
@@ -260,6 +262,7 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
   const agentSessionLaunchPlan = planAgentSessionLaunch(useAppStore.getState(), {
     requestId: newAgentLaunchRequestId(),
     agent: fork.agent,
+    ...(fork.sourceIsChat ? { requestedSurface: 'chat' as const } : {}),
     workspace: { kind: 'git-worktree', worktreeId: forkWorktreeId },
     prompt: fork.prompt,
     promptDelivery: 'draft'

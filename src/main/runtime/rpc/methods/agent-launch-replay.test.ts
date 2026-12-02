@@ -50,14 +50,18 @@ type StructuredCreateReply =
  *  rather than inferred. */
 const attachOperationIds: string[] = []
 const attachCallerKeys: string[] = []
+const createdChats: { agent: string; options?: Readonly<Record<string, string>> }[] = []
 
 const createStructuredSession = vi.fn(
   async (args: {
     caller: { callerKey: string }
     envelope: { clientOperationId: string }
+    agent: string
+    options?: Readonly<Record<string, string>>
   }): Promise<StructuredCreateReply> => {
     attachOperationIds.push(args.envelope.clientOperationId)
     attachCallerKeys.push(args.caller.callerKey)
+    createdChats.push({ agent: args.agent, ...(args.options ? { options: args.options } : {}) })
     return { ok: true, value: { sessionId: 'sess-1' } }
   }
 )
@@ -66,6 +70,8 @@ vi.mock('./structured-agent-session-create', () => ({
   createStructuredAgentSessionForWorktree: (args: {
     caller: { callerKey: string }
     envelope: { clientOperationId: string }
+    agent: string
+    options?: Readonly<Record<string, string>>
   }) => createStructuredSession(args)
 }))
 
@@ -98,6 +104,7 @@ type LaunchParams = AgentLaunchFingerprintInput & { operationId?: string }
 function createLaunch(overrides: Partial<LaunchParams> = {}): LaunchParams {
   return {
     agent: 'claude',
+    surface: 'chat',
     target: { kind: 'create-worktree', create: { repo: 'id:repo-1', name: 'task' } },
     ...overrides
   }
@@ -122,6 +129,7 @@ function rowFor(operationId: string): AgentSessionOperationRow | undefined {
 beforeEach(async () => {
   attachOperationIds.length = 0
   attachCallerKeys.length = 0
+  createdChats.length = 0
   createStructuredSession.mockClear()
   directory = await mkdtemp(join(tmpdir(), 'quirky-agent-launch-replay-'))
   store = await openTestAgentSessionRecordStore(directory)
@@ -179,6 +187,37 @@ describe('exactly one execution per launch operation', () => {
     ])
     expect(claims.filter((claim) => claim.claim === 'won')).toHaveLength(1)
     expect(claims.filter((claim) => claim.claim === 'lost')).toHaveLength(1)
+  })
+})
+
+describe('a chat launched without an engine', () => {
+  function hostWithChatEngine(agent: string) {
+    const runtime = runtimeStub()
+    runtime.requireStore.mockReturnValue({ getSettings: () => ({ newChatEngine: { agent } }) })
+    return runtime
+  }
+
+  it('replays the recorded answer on its first engine after New chats start on changes', async () => {
+    const params = createLaunch({ agent: 'chat', operationId: OPERATION_ID })
+    const first = await launch(params, hostWithChatEngine('codex'))
+
+    const replayRuntime = hostWithChatEngine('claude')
+    await expect(launch(params, replayRuntime)).resolves.toEqual(first)
+
+    expect(createdChats).toEqual([{ agent: 'codex' }])
+    expect(rowFor(OPERATION_ID)?.outcome.status).toBe('succeeded')
+  })
+
+  it('replays a request with a reserved session id after the engine it named changes', async () => {
+    const params = createLaunch({
+      agent: 'chat',
+      operationId: OPERATION_ID,
+      sessionId: 'codex_9b1deb4d_3b7d_4bad_9bdd_2b0d7b3dcb6d'
+    })
+    const first = await launch(params, hostWithChatEngine('codex'))
+
+    await expect(launch(params, hostWithChatEngine('claude'))).resolves.toEqual(first)
+    expect(createdChats).toHaveLength(1)
   })
 })
 
@@ -263,13 +302,9 @@ describe('a replay answers from the record', () => {
     })
     const first = await launch(params, runtime)
 
-    // The settings that produced the receipt move underneath the replay. A recomputed answer would
-    // now say the user prefers a terminal; the recorded one still says what actually ran.
-    const movedSettings = runtimeStub({
-      settings: {
-        experimentalNativeChat: false
-      }
-    })
+    // The host that produced the receipt is gone underneath the replay. A recomputed answer would
+    // run the launch again; the recorded one still says what actually ran.
+    const movedSettings = runtimeStub({ createSupport: { supported: false, reason: 'agent' } })
     const replayed = await launch(params, movedSettings, PAIRED_CLIENT)
 
     expect(replayed).toEqual(first)
@@ -445,10 +480,11 @@ describe('the recorded row stays readable by a build that predates it', () => {
     await launch(
       createLaunch({
         agent: 'codex',
+        surface: 'terminal',
         operationId: OPERATION_ID,
         target: { kind: 'existing', worktree: 'id:wt-7' }
       }),
-      runtimeStub({ createSupport: { supported: false, reason: 'agent' } })
+      runtimeStub()
     )
 
     const file: { operations: Record<string, { outcome: Record<string, unknown> }> } =
