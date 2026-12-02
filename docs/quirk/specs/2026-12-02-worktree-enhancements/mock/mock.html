@@ -1,0 +1,1269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock review</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f6f6f4;
+  --surface: #ffffff;
+  --surface-2: #efefec;
+  --border: #d6d6d0;
+  --text: #1c1c1a;
+  --muted: #62625c;
+  --accent: #2f5fd0;
+  --accent-text: #ffffff;
+  --accent-soft: #e4ebfb;
+  --warn: #8a5a00;
+  --warn-soft: #fbf0d6;
+  --danger: #b3261e;
+  --ok: #1f7a3d;
+  --change: #c2410c;
+  --shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161615;
+    --surface: #1f1f1d;
+    --surface-2: #2a2a27;
+    --border: #3d3d38;
+    --text: #ececE8;
+    --muted: #a5a59d;
+    --accent: #7ba0ff;
+    --accent-text: #0d1424;
+    --accent-soft: #232c45;
+    --warn: #f0c36a;
+    --warn-soft: #3a2f14;
+    --danger: #ff8a80;
+    --ok: #6fd08c;
+    --change: #fb923c;
+    --shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+button, select, textarea { font: inherit; color: inherit; }
+button {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { background: var(--surface-2); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+select { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; }
+[hidden] { display: none !important; }
+
+.app { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.banner {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-bottom: 1px solid var(--border);
+  padding: 6px 12px;
+  font-weight: 600;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.chip {
+  display: inline-block;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 9px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.chip.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; margin-left: -1px; }
+.seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 6px 6px 0; }
+.seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); position: relative; }
+.toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.status { color: var(--muted); font-size: 13px; margin-left: auto; min-height: 1.4em; }
+.status.error { color: var(--danger); }
+
+.body { flex: 1; min-height: 0; display: grid; grid-template-columns: 272px minmax(0, 1fr); }
+.rail {
+  overflow: auto;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  padding: 10px 10px 16px;
+}
+.rail h2 { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 14px 4px 6px; }
+.rail h2:first-child { margin-top: 2px; }
+.rail ul { list-style: none; margin: 0; padding: 0; }
+.screen-item { display: flex; align-items: center; gap: 4px; border-radius: 6px; }
+.screen-item.current { background: var(--accent-soft); }
+.screen-item > button.go {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 6px 8px;
+}
+.screen-item .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { width: 9px; height: 9px; flex: none; border-radius: 50%; border: 2px solid var(--muted); align-self: center; }
+.dot.visited { background: var(--ok); border-color: var(--ok); }
+.count { color: var(--muted); font-size: 12px; margin-left: auto; white-space: nowrap; }
+.mark { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--muted); padding-right: 6px; cursor: pointer; }
+.note { color: var(--muted); font-size: 12px; margin: 2px 8px 4px; }
+.skipped li { margin: 2px 8px; font-size: 12px; color: var(--muted); }
+.pin-row { border: 1px solid var(--border); border-radius: 8px; margin: 0 2px 6px; background: var(--surface); }
+.pin-row.selected { border-color: var(--accent); }
+.pin-row > button.head { width: 100%; text-align: left; border: 0; background: transparent; padding: 6px 8px; display: block; }
+.pin-row .meta { color: var(--muted); font-size: 12px; }
+.badge { font-size: 11px; border-radius: 999px; padding: 0 7px; background: var(--surface-2); border: 1px solid var(--border); margin-left: 4px; white-space: nowrap; }
+.badge.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.badge.ok { color: var(--ok); }
+.thread { padding: 0 8px 8px; }
+.msg { margin-top: 6px; padding: 6px 8px; border-radius: 6px; background: var(--surface-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.agent { background: var(--accent-soft); }
+.msg .who { display: block; font-size: 11px; color: var(--muted); }
+.msg.last-reply { outline: 2px solid var(--ok); }
+
+.stage { position: relative; min-width: 0; min-height: 0; overflow: auto; display: flex; justify-content: center; padding: 12px; background: var(--surface-2); }
+.frame-box { position: relative; width: 100%; max-width: 100%; height: 100%; min-height: 360px; background: #fff; border-radius: 6px; box-shadow: 0 0 0 1px var(--border), 0 1px 4px rgba(0,0,0,0.12); }
+.frame-box.mobile { width: 390px; }
+.frame-box iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; border-radius: 6px; }
+.overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: 6px; }
+.box { position: absolute; pointer-events: none; border-radius: 2px; }
+.box.hover { outline: 2px solid var(--accent); outline-offset: 0; background: rgba(47, 95, 208, 0.08); }
+.box.changed { outline: 2px dashed var(--change); outline-offset: 1px; }
+.box .tag { position: absolute; left: 0; top: -20px; background: var(--accent); color: var(--accent-text); font-size: 11px; line-height: 16px; padding: 1px 6px; border-radius: 3px; white-space: nowrap; }
+.box.changed .tag { background: var(--change); color: #fff; }
+.pin {
+  position: absolute;
+  pointer-events: auto;
+  width: 26px; height: 26px; padding: 0;
+  transform: translate(-50%, -50%);
+  border-radius: 50% 50% 50% 4px;
+  background: var(--accent); color: var(--accent-text); border: 2px solid #fff;
+  font-weight: 700; font-size: 12px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+}
+.pin:hover:not(:disabled) { background: var(--accent); filter: brightness(1.12); }
+.pin.resolved { background: var(--ok); color: #fff; }
+.pin.selected { outline: 3px solid var(--text); }
+.pop {
+  position: absolute;
+  pointer-events: auto;
+  width: min(300px, calc(100% - 16px));
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow);
+  padding: 10px;
+  z-index: 5;
+}
+.pop h3 { margin: 0 0 6px; font-size: 13px; }
+.pop textarea { width: 100%; min-height: 76px; resize: vertical; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
+.pop .row { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; align-items: center; }
+.pop .err { color: var(--danger); font-size: 12px; margin-right: auto; }
+
+.verdict { background: var(--surface); border-top: 1px solid var(--border); padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.verdict .spacer { flex: 1; }
+.verdict .panel { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; }
+.verdict .panel textarea { width: 100%; min-height: 64px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
+.verdict .panel .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.verdict .err { color: var(--danger); }
+.verdict .info { color: var(--muted); }
+
+@media (max-width: 760px) {
+  .body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .rail { max-height: 34vh; border-right: 0; border-bottom: 1px solid var(--border); }
+  .stage { padding: 6px; }
+  .frame-box.mobile { width: 390px; max-width: 100%; }
+  .status { margin-left: 0; flex-basis: 100%; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="banner" id="banner" hidden></div>
+  <header class="bar" id="toolbar">
+    <span class="chip" id="version-chip"></span>
+    <label id="version-wrap" hidden>Version <select id="version-picker" aria-label="Mock version"></select></label>
+    <div class="seg" role="group" aria-label="Mode">
+      <button type="button" id="mode-interact" aria-pressed="true">Interact</button>
+      <button type="button" id="mode-comment" aria-pressed="false">Comment</button>
+    </div>
+    <div class="seg" role="group" aria-label="Viewport">
+      <button type="button" id="vp-desktop" aria-pressed="true">Desktop</button>
+      <button type="button" id="vp-mobile" aria-pressed="false">Mobile 390px</button>
+    </div>
+    <label class="toggle"><input type="checkbox" id="show-changes"> Show changes</label>
+    <div class="seg" role="group" aria-label="State" id="state-switch" hidden></div>
+    <span class="status" id="status" role="status" aria-live="polite"></span>
+  </header>
+  <div class="body">
+    <nav class="rail" id="rail" aria-label="Screens"></nav>
+    <main class="stage">
+      <div class="frame-box" id="frame-box">
+        <iframe id="mock-frame" title="Mock under review"></iframe>
+        <div class="overlay" id="overlay">
+          <div id="layer-changes"></div>
+          <div id="layer-hover"></div>
+          <div id="layer-pins"></div>
+          <div id="layer-pop"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+  <footer class="verdict" id="verdict" hidden></footer>
+</div>
+<script id="quirk-mock-boot" type="application/json">{"mode":"offline","version":3,"latest":3,"versions":[3],"revision":"395f68be2fb4b679","screens":{"ui_layer":true,"screens":[{"id":"sidebar","title":"Workspaces sidebar, All","purpose":"Today's card list with view tabs, tag chips, state shapes, tinted folded counts and the cleanup footer.","states":["default","filtered","selected"],"skipped_states":[{"state":"empty","reason":"unchanged: today's No projects empty state stays"},{"state":"loading","reason":"unchanged: today's list loading and host-connecting fallbacks stay"},{"state":"error","reason":"unchanged: host disconnects are handled by today's SSH chip and fallback listing"}],"elements":[{"pin":"view-strip","label":"View tab strip","component":"Tabs"},{"pin":"view-tab-all","label":"All tab","component":"Tabs"},{"pin":"view-tab-needs-you","label":"Needs you tab and count","component":"Tabs"},{"pin":"view-tab-saved","label":"Saved view tab (starred)","component":"Tabs"},{"pin":"view-overflow","label":"More views chevron","component":"DropdownMenu"},{"pin":"display-btn","label":"Display menu button","component":"DropdownMenu"},{"pin":"filter-btn","label":"Filter menu button","component":"DropdownMenu"},{"pin":"group-header","label":"Project group header with attention count","component":null},{"pin":"card","label":"Worktree card","component":"WorktreeCard"},{"pin":"state-mark","label":"State shape in the status slot","component":"WorktreeCardStatusSlot"},{"pin":"tag-chip","label":"Tag chip on the title line","component":null},{"pin":"tag-overflow","label":"+N tag overflow","component":null},{"pin":"children-chip","label":"Folded children count, tinted","component":null},{"pin":"filter-line","label":"Filter line with hidden count","component":null},{"pin":"hidden-note","label":"N hidden: archived · Show","component":null},{"pin":"bulk-bar","label":"Bulk bar","component":null},{"pin":"cleanup-footer","label":"Cleanup footer line","component":null}]},{"id":"needs-you","title":"Needs you view","purpose":"Worktrees waiting on you, unread, or with failing checks, across projects and hosts.","states":["default","empty"],"elements":[{"pin":"view-tab-needs-you","label":"Needs you tab (active)","component":"Tabs"},{"pin":"reason","label":"Why it's here (waiting, unread, checks failing)","component":"Badge"},{"pin":"card","label":"Worktree card","component":"WorktreeCard"},{"pin":"empty-state","label":"Nothing needs you · Show all","component":null}]},{"id":"saved-view","title":"Saved view with unsaved changes","purpose":"A starred view after a filter tweak: dot on the tab and Save, Save as new, Revert.","states":["default","changed"],"elements":[{"pin":"view-tab-saved","label":"Saved view tab with dot","component":"Tabs"},{"pin":"changed-line","label":"Changed line: Save, Save as new, Revert","component":null},{"pin":"save-dialog","label":"Save view dialog","component":"Dialog"}]},{"id":"menus","title":"Display and Filter menus","purpose":"Today's single options menu split in two.","states":["display","filter"],"elements":[{"pin":"display-menu","label":"Display menu","component":"DropdownMenu"},{"pin":"group-by","label":"Group by (adds Tag)","component":"DropdownMenu"},{"pin":"save-as-view","label":"Save as view…","component":"DropdownMenu"},{"pin":"layout-auto","label":"Card layout: Auto","component":"DropdownMenu"},{"pin":"filter-menu","label":"Filter menu","component":"DropdownMenu"},{"pin":"filter-tags","label":"Tags filter list","component":"Checkbox"},{"pin":"hide-toggles","label":"Hide toggles (incl. archived)","component":"FilterToggleRow"},{"pin":"clear-filters","label":"Clear filters · Esc","component":"Button"}]},{"id":"card-actions","title":"Card menu, Tags popover and hover details","purpose":"Tagging and archiving a worktree, and seeing everything about it on hover.","states":["menu","tags","hover"],"elements":[{"pin":"context-menu","label":"Card context menu with Tags… and Archive","component":"ContextMenu"},{"pin":"tags-popover","label":"Tags popover: search, checkboxes, Create","component":"Popover"},{"pin":"swatches","label":"Tag color swatches (8 plus grey)","component":null},{"pin":"hover-card","label":"Hover details with tags, state in words, last activity, port block","component":"HoverCard"}]},{"id":"collapsed","title":"Sidebar collapsed","purpose":"The Needs you count on the titlebar sidebar toggle.","states":["errored","waiting","quiet"],"elements":[{"pin":"toggle-badge","label":"Count on the sidebar toggle","component":null},{"pin":"toggle-tooltip","label":"Tooltip naming what waits","component":"Tooltip"}]},{"id":"cleanup","title":"Clean up workspaces","purpose":"Today's dialog opened from the footer, with readable reasons.","states":["default"],"elements":[{"pin":"candidate-row","label":"Candidate with a plain-text reason","component":"WorkspaceCleanupDialog"},{"pin":"delete-selected","label":"Delete selected","component":"Button"}]},{"id":"mobile","title":"Phone: workspace list and options","purpose":"Tag chips on phone cards, views and a tag filter in the Workspace options sheet.","states":["list","options"],"elements":[{"pin":"phone-card","label":"Phone card with tag chips","component":"HostScreen row"},{"pin":"phone-views","label":"Views in the options sheet","component":null},{"pin":"phone-tag-filter","label":"Tag filter in the options sheet","component":null}]}]},"changed":["card","layout-auto","display-menu","group-header"],"mock_html":"\u003c!doctype html>\n\u003chtml lang=\"en\">\u003chead>\u003cmeta charset=\"utf-8\">\u003cmeta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n\u003ctitle>Workspaces sidebar\u003c/title>\n\u003cstyle>\n:root{--bg:#141416;--sb:#1d1d20;--ct:#18181a;--tx:#e7e7ea;--mu:#9c9ca5;--mu2:#7a7a83;--bd:#2d2d32;--hov:#27272b;--sel:#2c2c32;--pop:#242428;--ac:#4c8dff;--am:#e8a73a;--rd:#ef5350;--gn:#4cb782;--shadow:0 8px 28px rgba(0,0,0,.5)}\n@media (prefers-color-scheme:light){:root{--bg:#e9e9ec;--sb:#f4f4f6;--ct:#ececef;--tx:#1d1d21;--mu:#62626b;--mu2:#8a8a93;--bd:#d6d6db;--hov:#e8e8ec;--sel:#e3e3e8;--pop:#fff;--ac:#2f6fe0;--am:#b9770e;--rd:#d32f2f;--gn:#23895a;--shadow:0 8px 24px rgba(0,0,0,.18)}}\n*{box-sizing:border-box}\n[hidden]{display:none!important}\nbody{margin:0;background:var(--bg);color:var(--tx);font:13px/1.35 -apple-system,BlinkMacSystemFont,\"Segoe UI\",system-ui,sans-serif;padding:16px}\na{color:inherit;text-decoration:none}\nbutton{font:inherit;color:inherit}\n.win{width:min(100%,860px);height:var(--wh,700px);margin:0 auto;border:1px solid var(--bd);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;background:var(--ct);position:relative}\n.tb{height:38px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--sb);border-bottom:1px solid var(--bd);position:relative}\n.tl{display:flex;gap:7px;margin-right:6px}.tl i{width:12px;height:12px;border-radius:50%;background:#ff5f57}.tl i:nth-child(2){background:#febc2e}.tl i:nth-child(3){background:#28c840}\n.tgl{position:relative;width:28px;height:26px;border-radius:6px;display:grid;place-items:center;color:var(--mu)}.tgl:hover{background:var(--hov)}\n.tgl .b{position:absolute;top:-2px;right:-4px;min-width:15px;height:15px;border-radius:8px;font-size:10px;font-weight:700;display:grid;place-items:center;color:#fff;padding:0 4px}\n.b.am,.cnt.am{background:var(--am)}.b.rd,.cnt.rd{background:var(--rd)}\n.tip{position:absolute;top:38px;left:92px;background:var(--pop);border:1px solid var(--bd);border-radius:6px;padding:5px 9px;font-size:12px;box-shadow:var(--shadow);z-index:5;white-space:nowrap}\n.body{flex:1;display:flex;min-height:0;position:relative}\n.sb{width:280px;flex:none;background:var(--sb);border-right:1px solid var(--bd);display:flex;flex-direction:column;position:relative;min-height:0}\n.center{flex:1;display:grid;place-items:center;color:var(--mu2);font-size:12px}\n.hd{padding:8px 8px 0;border-bottom:1px solid var(--bd)}\n.hb{display:flex;gap:4px;align-items:center;margin-bottom:6px}.hb .sp{flex:1}\n.btn{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border-radius:6px;border:1px solid var(--bd);background:transparent;font-size:12px;cursor:pointer;color:var(--tx)}\n.btn:hover{background:var(--hov)}.btn.on{border-color:var(--ac);color:var(--ac)}.btn.pri{background:var(--ac);border-color:var(--ac);color:#fff}\n.btn.pri:hover{filter:brightness(1.1)}\n.tabs{display:flex;gap:2px;align-items:center}\n.tab{display:inline-flex;align-items:center;gap:4px;padding:5px 7px 6px;font-size:12px;color:var(--mu);border-bottom:2px solid transparent;white-space:nowrap;cursor:pointer}\n.tab:hover{color:var(--tx)}.tab.on{color:var(--tx);border-bottom-color:var(--ac)}.tab.ov{margin-left:auto;padding:5px 4px 6px}\n.cnt{display:inline-grid;place-items:center;min-width:16px;height:15px;padding:0 4px;border-radius:8px;font-size:10px;font-weight:700;color:#fff}\n.dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--ac)}\n.list{flex:1;overflow:auto;padding:4px 0}\n.line{margin:6px 8px 2px;font-size:11.5px;color:var(--mu);display:flex;gap:6px;align-items:center;flex-wrap:wrap}\n.line a,.line button{color:var(--ac);background:none;border:0;padding:0;cursor:pointer;font-size:11.5px}\n.line .x{color:var(--mu)}\nkbd{font:10px ui-monospace,monospace;border:1px solid var(--bd);border-radius:4px;padding:0 4px;color:var(--mu)}\n.changed{margin:6px 8px;padding:6px 8px;border:1px solid var(--bd);border-radius:6px;background:var(--hov);font-size:11.5px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}\n.changed a,.changed button{color:var(--ac);background:none;border:0;padding:0;cursor:pointer;font-size:11.5px}\n.proj{display:flex;align-items:center;gap:7px;padding:10px 12px 4px;font-weight:600;font-size:13px}\n.proj .n{margin-left:auto;color:var(--mu2);font-weight:400;font-size:11px}\n.grp{display:flex;align-items:center;gap:6px;padding:7px 12px;color:var(--mu);font-size:12px;cursor:pointer}.grp .cnt{margin-left:auto}\n.card{display:flex;gap:8px;padding:7px 12px;cursor:default;position:relative;border-left:2px solid transparent}\n.card:hover{background:var(--hov)}.card.sel{background:var(--sel);border-left-color:var(--mu)}.card.ctx{background:var(--hov);border-left-color:var(--ac)}\n.g{flex:none;width:16px;height:16px;margin-top:1px}.g svg{display:block;width:16px;height:16px}\n.cb{flex:1;min-width:0}\n.l1{display:flex;align-items:center;gap:5px;min-width:0}\n.nm{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0}.nm.un{font-weight:700}\n.tag{flex:none;font-size:10.5px;line-height:15px;padding:0 5px;border-radius:4px;color:var(--c);background:color-mix(in srgb,var(--c) 18%,transparent);white-space:nowrap}\n.tag.ov{color:var(--mu);background:color-mix(in srgb,var(--mu) 18%,transparent)}\n.more{margin-left:auto;flex:none;opacity:0;padding:0 4px;border-radius:4px;color:var(--mu);cursor:pointer}.card:hover .more,.card.ctx .more{opacity:1}\n.l2{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:11.5px;color:var(--mu);min-width:0}\n.hc{flex:none;max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px;border:1px solid var(--bd);border-radius:4px;background:color-mix(in srgb,var(--mu) 10%,transparent);font-size:11px;line-height:16px}\n.br{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}\n.kids{flex:none;margin-left:auto;font-size:10.5px;padding:0 6px;border-radius:4px;line-height:15px;color:var(--c);background:color-mix(in srgb,var(--c) 20%,transparent)}\n.why{flex:none;margin-left:auto;font-size:10.5px;padding:0 6px;border-radius:4px;line-height:15px;color:var(--c);background:color-mix(in srgb,var(--c) 20%,transparent);white-space:nowrap}\ndetails.ags{margin-top:4px}\ndetails.ags summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;border:1px solid var(--bd);border-radius:5px;padding:2px 8px;font-size:11.5px;color:var(--mu)}\ndetails.ags summary::-webkit-details-marker{display:none}\ndetails.ags summary:after{content:\"\\2304\";font-size:12px}\n.ag{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:11.5px;color:var(--mu);min-width:0}\n.ag .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ag .tm{flex:none;color:var(--mu2);font-size:11px}\n.ag svg{flex:none;width:12px;height:12px}.ag .st{flex:none;color:#e5733c;font-size:13px;line-height:12px;width:12px;text-align:center}\n.foot{flex:none;border-top:1px solid var(--bd);padding:7px 12px;font-size:11.5px;color:var(--mu)}.foot a{color:var(--ac)}\n.bulk{flex:none;border-top:1px solid var(--bd);background:var(--pop);padding:8px;display:flex;gap:2px;align-items:center;flex-wrap:wrap;font-size:12px}\n.bulk b{font-weight:600;margin-right:4px}.bulk a{padding:2px 6px;border-radius:5px;color:var(--ac)}.bulk a:hover{background:var(--hov)}.bulk .x{margin-left:auto;color:var(--mu)}\n.pop{position:absolute;background:var(--pop);border:1px solid var(--bd);border-radius:8px;box-shadow:var(--shadow);z-index:6;font-size:12.5px}\n.mi{display:flex;align-items:center;gap:8px;padding:5px 10px;border-radius:5px;margin:0 4px;cursor:pointer;white-space:nowrap}.mi:hover{background:var(--hov)}.mi .ch{margin-left:auto;color:var(--mu2)}\n.mi.dng{color:var(--rd)}.sep{height:1px;background:var(--bd);margin:4px 0}\n.mh{padding:7px 10px 3px;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--mu2)}\n.pills{display:flex;flex-wrap:wrap;gap:4px;padding:2px 10px 4px}\n.pill{padding:1px 8px;border:1px solid var(--bd);border-radius:10px;font-size:11.5px;color:var(--mu);cursor:pointer}.pill.on{border-color:var(--ac);color:var(--ac);background:color-mix(in srgb,var(--ac) 14%,transparent)}\n.mi input,.row input{accent-color:var(--ac);margin:0;pointer-events:none}\n.mi .dt{width:8px;height:8px;border-radius:50%;background:var(--c)}\n.tog{display:flex;align-items:center;gap:8px;padding:3px 10px;font-size:12px;color:var(--tx)}\n.sw{margin-left:auto;width:24px;height:14px;border-radius:7px;background:var(--bd);position:relative;flex:none}.sw:after{content:\"\";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:var(--mu)}.sw.on{background:var(--ac)}.sw.on:after{left:12px;background:#fff}\n.swatches{display:flex;gap:6px;padding:4px 10px 8px}.swatches i{width:16px;height:16px;border-radius:50%;background:var(--c);cursor:pointer}.swatches i.on{outline:2px solid var(--tx);outline-offset:1px}\n.inp{margin:6px 8px;height:26px;border:1px solid var(--ac);border-radius:6px;background:transparent;padding:0 8px;display:flex;align-items:center;font-size:12.5px}\n.hv{position:absolute;left:292px;top:96px;width:330px;padding:12px;z-index:6}\n.hv dl{margin:8px 0 0;display:grid;grid-template-columns:78px 1fr;gap:5px 8px;font-size:12px}.hv dt{color:var(--mu2)}.hv dd{margin:0}\n.ovl{position:absolute;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:8;padding:12px}\n.dlg{width:min(100%,420px);background:var(--pop);border:1px solid var(--bd);border-radius:10px;box-shadow:var(--shadow);padding:16px}\n.dlg h3{margin:0 0 4px;font-size:15px}.dlg p{margin:0 0 10px;color:var(--mu);font-size:12px}\n.row{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--bd)}.row.dis{color:var(--mu2)}\n.row small{display:block;color:var(--mu);font-size:11.5px}.row.dis small{color:var(--am)}\n.acts{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}\n.fld{display:block;font-size:12px;margin:8px 0}.fld input[type=text]{display:block;width:100%;margin-top:4px;height:28px;border:1px solid var(--bd);border-radius:6px;background:transparent;color:var(--tx);padding:0 8px;font:inherit}\n.hint{color:var(--mu);font-size:11.5px}\n.empty{text-align:center;padding:48px 20px;color:var(--mu)}.empty b{display:block;color:var(--tx);font-size:14px;margin-bottom:10px}\n.note{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:var(--pop);border:1px solid var(--bd);border-radius:6px;padding:5px 10px;font-size:12px;z-index:20;box-shadow:var(--shadow)}\n.others{width:min(100%,860px);margin:14px auto 0;font-size:11px;color:var(--mu2);display:flex;flex-wrap:wrap;gap:4px 10px}.others a:hover{color:var(--ac)}\n.phone{width:min(100%,390px);height:760px;margin:0 auto;border:1px solid var(--bd);border-radius:22px;overflow:hidden;background:var(--sb);position:relative;display:flex;flex-direction:column}\n.ph{display:flex;align-items:center;padding:14px 14px 8px;gap:8px}.ph h2{margin:0;font-size:17px;flex:1}\n.ph .btn{height:30px}\n.phone .list{padding-bottom:12px}.phone .card{padding:10px 14px}\n.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--pop);border-radius:16px 16px 0 0;padding:12px 16px 18px;box-shadow:var(--shadow);max-height:88%;overflow:auto;z-index:9}\n.sheet h3{margin:2px 0 8px;font-size:15px}.sheet .mh{padding-left:0}\n.sheet label,.sheet .vr{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--bd);font-size:14px}\n.sheet input{accent-color:var(--ac);width:16px;height:16px;margin:0}.sheet .vr span.v{margin-left:auto;color:var(--mu)}\n.scrim{position:absolute;inset:0;background:rgba(0,0,0,.5);z-index:8}\n.ib{position:relative;width:26px;height:26px;border-radius:6px;display:grid;place-items:center;color:var(--mu);cursor:pointer}.ib:hover{background:var(--hov);color:var(--tx)}.ib.on{color:var(--ac)}.ib svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}\n.ib .fb{position:absolute;top:0;right:0;min-width:13px;height:13px;border-radius:7px;background:#14b8a6;color:#fff;font-size:9px;font-weight:700;display:grid;place-items:center;padding:0 3px}\n.ttl{margin:0 0 0 4px;font-size:13px;font-weight:600}\n.hb{margin-bottom:4px}\n.card.cc{align-items:center;gap:7px;padding:3px 10px 3px 26px;min-height:26px;overflow:hidden;font-size:12.5px}\n.cc .g{margin:0}.cc .nm{font-weight:400}.cc .nm.un{font-weight:700}\n.cc .rt{margin-left:auto;display:flex;gap:5px;align-items:center;flex:none}.cc .rt .kids,.cc .rt .why{margin:0}\n.star{color:var(--am);font-size:12px;line-height:1}\n.cc .more{position:absolute;right:4px;top:3px;background:var(--hov);margin:0}\n.proj.c{padding:9px 12px 3px;font-size:12.5px}.proj.c svg{color:var(--mu)}\n.phone .card.cc{padding:7px 14px 7px 26px}\n.demo{width:min(100%,860px);margin:10px auto 0;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:11.5px;color:var(--mu)}\n.demo .seg{display:inline-flex;border:1px solid var(--bd);border-radius:6px;overflow:hidden}.demo .seg a{padding:2px 9px;cursor:pointer}.demo .seg a.on{background:var(--ac);color:#fff}\n.demo .btn{height:22px;font-size:11.5px}\n.pdesc{padding:0 10px 4px;font-size:11px;color:var(--mu2)}\n.spin{transform-origin:8px 8px;animation:sp 1s linear infinite}.pulse{transform-origin:8px 8px;animation:pl 1.6s ease-in-out infinite}\n@keyframes sp{to{transform:rotate(360deg)}}@keyframes pl{50%{opacity:.35;transform:scale(1.25)}}\n@media (prefers-reduced-motion:reduce){.spin,.pulse{animation:none}}\n@media (max-width:520px){body{padding:8px}.win{height:640px;border-radius:8px}.center{display:none}.sb{width:100%;border-right:0}.hv{left:10px;right:10px;top:150px;width:auto}.tip{left:70px}.phone{height:720px}}\n\u003c/style>\u003c/head>\n\u003cbody>\n\u003cdiv id=\"app\">\u003c/div>\n\u003cscript>\nconst app=document.getElementById('app');\nlet used=new Set(),AL=new Set(),LAYOUT='compact',WINH=700,EXTRA=false,GOPEN=false,overList=false,pendFit=false;\nconst P=k=>AL.has(k)&&!used.has(k)?(used.add(k),' data-pin=\"'+k+'\"'):'';\nconst AV={sidebar:'view-strip view-tab-all view-tab-needs-you view-tab-saved view-overflow display-btn filter-btn group-header card state-mark tag-chip tag-overflow children-chip filter-line hidden-note bulk-bar cleanup-footer',\n'needs-you':'view-tab-needs-you reason card empty-state','saved-view':'view-tab-saved changed-line save-dialog',\nmenus:'layout-auto display-menu group-by save-as-view filter-menu filter-tags hide-toggles clear-filters',\n'card-actions':'context-menu tags-popover swatches hover-card',collapsed:'toggle-badge toggle-tooltip',cleanup:'candidate-row delete-selected',\nmobile:'phone-card phone-views phone-tag-filter'};\nconst st=(name,screen,fn)=>{used=new Set();AL=new Set(AV[screen].split(' '));return '\u003cdiv data-state=\"'+name+'\">'+fn()+'\u003c/div>'};\nconst TC={urgent:'#ef5350','release-2.4':null,'needs-design':'#a78bfa','flaky-ci':null};\nconst tcol=t=>TC[t]||'var(--mu)';\nconst svg=(b,col,lbl)=>'\u003cspan class=\"g\" role=\"img\" aria-label=\"'+lbl+'\" style=\"color:'+col+'\">\u003csvg viewBox=\"0 0 16 16\">'+b+'\u003c/svg>\u003c/span>';\nconst ring=(x,w)=>'\u003ccircle cx=\"8\" cy=\"8\" r=\"5.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"'+(w||2)+'\" '+(x||'')+'/>';\nconst GL={\nworking:['Working','var(--ac)','\u003ccircle cx=\"8\" cy=\"8\" r=\"5.5\" fill=\"none\" stroke=\"currentColor\" stroke-opacity=\".25\" stroke-width=\"2\"/>\u003cpath class=\"spin\" d=\"M8 2.5a5.5 5.5 0 0 1 5.5 5.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/>'],\npermission:['Needs permission','var(--am)','\u003ccircle cx=\"8\" cy=\"8\" r=\"5\" fill=\"currentColor\"/>'],\nfailed:['Failed','var(--rd)',ring('stroke-dasharray=\"13 4.3\" stroke-linecap=\"round\" transform=\"rotate(-70 8 8)\"')],\ninterrupted:['Interrupted','var(--mu)',ring('stroke-dasharray=\"28 6.5\" stroke-linecap=\"round\" transform=\"rotate(-60 8 8)\"')],\ndone:['Done','var(--gn)',ring()+'\u003cpath d=\"M5.3 8.2l1.9 1.9 3.5-4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>'],\ninactive:['Inactive','var(--mu2)',ring('',1.5)],\nsleeping:['Sleeping','var(--mu)',ring('stroke-dasharray=\"2.2 2.6\" stroke-linecap=\"round\"',1.6)],\nmonitoring:['Monitoring','var(--ac)','\u003ccircle class=\"pulse\" cx=\"8\" cy=\"8\" r=\"3.2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\"/>']};\nconst glyph=s=>{const g=GL[s];return svg(g[2],g[1],g[0])};\nconst mini=k=>k==='done'?'\u003csvg viewBox=\"0 0 16 16\" style=\"color:var(--gn)\" aria-label=\"Done\">'+ring('',2).replace('stroke-width=\"2\"','stroke-width=\"2.4\"')+'\u003c/svg>':k==='perm'?'\u003csvg viewBox=\"0 0 16 16\" style=\"color:var(--am)\" aria-label=\"Needs permission\">\u003ccircle cx=\"8\" cy=\"8\" r=\"5\" fill=\"currentColor\"/>\u003c/svg>':'\u003cspan class=\"st\" aria-hidden=\"true\">✺\u003c/span>';\nconst H={L:'Local Mac',R:'ovh-runner (SSH)'};\nconst CARDS={\nnw:{n:'new-worktree',s:'working',h:'L',b:'new-worktree',tg:[]},\nrn:{n:'release-notes',s:'inactive',h:'L',b:'release-notes',tg:['release-2.4']},\nma:{n:'master',s:'permission',h:'L',b:'master',pin:1,tg:[],ag:[['perm','Asking to run git push','3m']],why:['Waiting on you','var(--am)'],detail:'Needs permission \\u2014 Claude is asking to run git push',la:'3 min ago'},\nmn:{n:'main',s:'inactive',h:'L',b:'main',pin:1,la:'2 days ago'},\nst:{n:'sidebar-tags',s:'working',h:'L',b:'zpyoung/sidebar-tags',tg:['needs-design'],ag:[['done','update the tag chip spec &amp; mock','22m'],['star','Review: chip overflow rules','4m'],['star','Run vitest sidebar-tags','1m']],agn:3,open:1},\nrq:{n:'retry-queue',s:'permission',h:'L',b:'zpyoung/retry-queue',tg:['urgent','release-2.4','flaky-ci','needs-design'],show:1,pr:'#412 Retry queue backoff \\u00B7 checks failing',ports:'Ports 41010\\u201341019 (PORT=41010)',detail:'Needs permission \\u2014 Claude is asking to run pnpm test',la:'6 min ago',ag:[['perm','Asking to run pnpm test','6m']],why:['Waiting on you','var(--am)']},\nec:{n:'export-csv',s:'done',h:'L',b:'zpyoung/export-csv',tg:['release-2.4'],kids:['2 children','var(--am)']},\ndr:{n:'docs-refresh',s:'interrupted',h:'L',b:'docs-refresh'},\noe:{n:'old-experiment',s:'inactive',h:'L',b:'old-experiment'},\nfe:{n:'fix-e2e-tests-2',s:'failed',h:'R',b:'fix-e2e-tests-2',tg:['urgent','flaky-ci'],show:2,cshow:1,ag:[['star','Read: /src/tests/e2e/auth.spec.ts','21m']],agn:2,why:['Checks failing','var(--rd)']},\ntr:{n:'token-rotation',s:'monitoring',h:'R',b:'token-rotation'},\nsa:{n:'spike-auth',s:'sleeping',h:'R',b:'spike-auth',tg:['needs-design']},\nur:{n:'ui-review-notes',s:'done',h:'L',b:'zpyoung/ui-review-notes',un:1,why:['Unread','var(--ac)']}};\nfunction card(k,o){o=o||{};const c=CARDS[k];const tg=c.tg||[];const mode=o.mode||(LAYOUT==='auto'?'compact':LAYOUT);const cmp=mode==='compact';const show=cmp?Math.min(c.show||tg.length,c.cshow||99):(c.show||tg.length);\n let ch=tg.slice(0,show).map(t=>'\u003ca class=\"tag\" href=\"#/sidebar/filtered\"'+P('tag-chip')+' style=\"--c:'+tcol(t)+'\">'+t+'\u003c/a>').join('');\n if(tg.length>show)ch+='\u003cspan class=\"tag ov\"'+P('tag-overflow')+' title=\"'+tg.slice(show).join(', ')+'\">+'+(tg.length-show)+'\u003c/span>';\n let ag='';\n if(c.ag){const rows=c.ag.map(a=>'\u003cdiv class=\"ag\">'+mini(a[0])+(a[0]==='done'?'\u003cspan class=\"st\">✺\u003c/span>':'')+'\u003cspan class=\"t\">'+a[1]+'\u003c/span>\u003cspan class=\"tm\">'+a[2]+'\u003c/span>\u003c/div>').join('');\n  ag=c.agn?'\u003cdetails class=\"ags\"'+(c.open?' open':'')+'>\u003csummary>'+c.agn+' agents\u003c/summary>'+rows+'\u003c/details>':rows}\n const tail=c.kids&&!o.nokids?'\u003ca class=\"kids\"'+P('children-chip')+' style=\"--c:'+c.kids[1]+'\" href=\"#/sidebar\" title=\"A hidden child waits on you\">'+c.kids[0]+'\u003c/a>':(o.why&&c.why?'\u003cspan class=\"why\"'+P('reason')+' style=\"--c:'+c.why[1]+'\">'+c.why[0]+'\u003c/span>':'');\n if(cmp){const slot=c.un?svg('\u003cpath d=\"M4 11V7a4 4 0 0 1 8 0v4l1 1.5H3zM6.5 13.5a1.6 1.6 0 0 0 3 0\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\" stroke-linejoin=\"round\"/>','var(--ac)','Unread'):glyph(c.s);\n  return '\u003cdiv class=\"card cc'+(o.sel?' sel':'')+(o.ctx?' ctx':'')+'\"'+P(AL.has('phone-card')?'phone-card':'card')+' data-wt=\"'+k+'\"'+(o.why?' data-why=\"1\"':'')+'>\u003cspan'+P('state-mark')+'>'+slot+'\u003c/span>\u003cspan class=\"nm'+(c.un?' un':'')+'\">'+c.n+'\u003c/span>'+ch+'\u003cspan class=\"rt\">'+tail+(c.pin?'\u003cspan class=\"star\" aria-label=\"Pinned\" title=\"Pinned\">\\u2605\u003c/span>':'')+'\u003c/span>\u003ca class=\"more\" href=\"#/card-actions/menu\" aria-label=\"Card actions\">\\u2026\u003c/a>\u003c/div>'}\n return '\u003cdiv class=\"card'+(o.sel?' sel':'')+(o.ctx?' ctx':'')+'\"'+P(AL.has('phone-card')?'phone-card':'card')+' data-wt=\"'+k+'\"'+(o.why?' data-why=\"1\"':'')+'>\u003cspan'+P('state-mark')+'>'+glyph(c.s)+'\u003c/span>\u003cdiv class=\"cb\">\u003cdiv class=\"l1\">\u003cspan class=\"nm'+(c.un?' un':'')+'\">'+c.n+(c.pin?' \u003cspan class=\"star\">\\u2605\u003c/span>':'')+'\u003c/span>'+ch+'\u003ca class=\"more\" href=\"#/card-actions/menu\" aria-label=\"Card actions\">…\u003c/a>\u003c/div>\u003cdiv class=\"l2\">\u003cspan class=\"hc\">'+H[c.h]+'\u003c/span>\u003cspan class=\"br\">'+c.b+'\u003c/span>'+tail+'\u003c/div>'+ag+'\u003c/div>\u003c/div>'}\nconst proj=(n,c)=>LAYOUT!=='detailed'?'\u003cdiv class=\"proj c\" data-p=\"'+n+'\">\u003csvg width=\"14\" height=\"14\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\" stroke-linejoin=\"round\">\u003cpath d=\"M2 4.5A1 1 0 0 1 3 3.5h3l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z\"/>\u003c/svg>'+n+'\u003cspan class=\"n\">'+c+'\u003c/span>\u003c/div>':'\u003cdiv class=\"proj\" data-p=\"'+n+'\">\u003csvg width=\"14\" height=\"14\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\">\u003ccircle cx=\"8\" cy=\"8\" r=\"6\"/>\u003ccircle cx=\"8\" cy=\"8\" r=\"2.4\" fill=\"currentColor\"/>\u003c/svg>'+n+'\u003cspan class=\"n\">'+c+'\u003c/span>\u003c/div>';\nconst grp=()=>'\u003cdiv class=\"grp\" data-fold'+P('group-header')+' title=\"Click to fold or unfold\">'+(GOPEN?'\\u25BE':'\\u25B8')+' Release 2.4 '+(GOPEN?'':'\u003cspan class=\"cnt am\">1\u003c/span>')+'\u003c/div>'+(GOPEN?card('rn'):'');\nconst ICON={tgl:'\u003csvg width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\">\u003crect x=\"2\" y=\"3\" width=\"12\" height=\"10\" rx=\"2\"/>\u003cpath d=\"M6.2 3v10\"/>\u003c/svg>'};\nfunction tabs(on,o){o=o||{};\n return '\u003cdiv class=\"tabs\" role=\"tablist\"'+P('view-strip')+'>\u003ca class=\"tab'+(on==='all'?' on':'')+'\" role=\"tab\" href=\"#/sidebar\"'+P('view-tab-all')+'>All\u003c/a>'+\n '\u003ca class=\"tab'+(on==='needs'?' on':'')+'\" role=\"tab\" href=\"#/needs-you\"'+P('view-tab-needs-you')+'>Needs you \u003cspan class=\"cnt rd\" title=\"1 errored\">4\u003c/span>\u003c/a>'+\n '\u003ca class=\"tab'+(on==='saved'?' on':'')+'\" role=\"tab\" href=\"#/saved-view\"'+P('view-tab-saved')+'>\u003cspan style=\"color:var(--am)\">★\u003c/span> Release 2.4'+(o.dot?' \u003cspan class=\"dot\" title=\"Unsaved changes\" aria-label=\"Unsaved changes\">\u003c/span>':'')+'\u003c/a>'+\n '\u003ca class=\"tab ov\" data-nim role=\"button\" aria-label=\"More views\"'+P('view-overflow')+'>⌄\u003c/a>\u003c/div>'}\nfunction sb(o){o=o||{};\n const ic=(d,l,x)=>'\u003ca class=\"ib\" aria-label=\"'+l+'\" title=\"'+l+'\" '+(x||'data-nim')+'>\u003csvg viewBox=\"0 0 16 16\">'+d+'\u003c/svg>\u003c/a>';\n const hd='\u003cdiv class=\"hd\">\u003cdiv class=\"hb\">\u003ch2 class=\"ttl\">Projects\u003c/h2>\u003cspan class=\"sp\">\u003c/span>'+\n ic('\u003cpath d=\"M4 11V7a4 4 0 0 1 8 0v4l1 1.5H3zM6.5 14a1.6 1.6 0 0 0 3 0\"/>','Notifications')+\n '\u003ca class=\"ib\" href=\"#/menus/display\" aria-label=\"Display\" title=\"Display\"'+P('display-btn')+'>\u003csvg viewBox=\"0 0 16 16\">\u003cpath d=\"M2 5h7M12 5h2M2 11h2M7 11h7\"/>\u003ccircle cx=\"10.5\" cy=\"5\" r=\"1.5\"/>\u003ccircle cx=\"5.5\" cy=\"11\" r=\"1.5\"/>\u003c/svg>\u003c/a>'+\n '\u003ca class=\"ib'+(o.fon?' on':'')+'\" href=\"#/menus/filter\" aria-label=\"Filter\" title=\"Filter\"'+P('filter-btn')+'>\u003csvg viewBox=\"0 0 16 16\">\u003cpath d=\"M2 3h12l-4.5 5.5V13l-3-1.5V8.5z\"/>\u003c/svg>'+(o.fon?'\u003cspan class=\"fb\" aria-label=\"1 active filter\">1\u003c/span>':'')+'\u003c/a>'+\n ic('\u003cpath d=\"M2 4.5A1 1 0 0 1 3 3.5h3l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1zM8 7.5v3M6.5 9h3\"/>','New project group')+\n ic('\u003cpath d=\"M8 3v10M3 8h10\"/>','New workspace')+'\u003c/div>'+tabs(o.tab||'all',o)+'\u003c/div>';\n return '\u003caside class=\"sb\">'+hd+'\u003cdiv class=\"list\">\u003cdiv class=\"li\">'+(o.top||'')+(o.list||'')+'\u003c/div>\u003c/div>'+(o.bulk||'')+(o.foot||'')+(o.pop||'')+'\u003c/aside>'}\nfunction win(side,o){o=o||{};\n const tg='\u003ca class=\"tgl\" href=\"'+(o.collapsed?'#/sidebar':'#/collapsed/errored')+'\" aria-label=\"Toggle sidebar\">'+ICON.tgl+(o.badge?'\u003cspan class=\"b '+(o.badge[1])+'\"'+P('toggle-badge')+'>'+o.badge[0]+'\u003c/span>':'')+'\u003c/a>';\n return '\u003cdiv class=\"win\">\u003cdiv class=\"tb\">\u003cspan class=\"tl\">\u003ci>\u003c/i>\u003ci>\u003c/i>\u003ci>\u003c/i>\u003c/span>'+tg+'\u003cspan class=\"hint\">Quirky\u003c/span>'+(o.tip?'\u003cdiv class=\"tip\" role=\"tooltip\"'+P('toggle-tooltip')+'>'+o.tip+'\u003c/div>':'')+'\u003c/div>\u003cdiv class=\"body\">'+(o.collapsed?'':side)+'\u003cdiv class=\"center\">'+(o.collapsed?'Select a worktree':'')+'\u003c/div>'+(o.over||'')+'\u003c/div>\u003cdiv class=\"note\" hidden>Not in this mock\u003c/div>\u003c/div>'}\nconst ALL=(o)=>{o=o||{};const s=o.sel||[];const f=k=>card(k,{sel:s.includes(k),ctx:o.ctx===k});\n return proj('AI Agent',1)+f('ma')+proj('quirky',6)+f('mn')+f('st')+f('rq')+f('ec')+f('dr')+f('oe')+(EXTRA?f('nw'):'')+grp()+proj('harbor-api',3)+f('fe')+f('tr')+f('sa')};\nconst FOOT=()=>'\u003cdiv class=\"foot\"'+P('cleanup-footer')+'>3 worktrees can be deleted · \u003ca href=\"#/cleanup\">Review\u003c/a>\u003c/div>';\n\nconst menuBack=(o)=>sb(Object.assign({list:ALL()},o));\n\nfunction build(){\nconst sidebar=\n st('default','sidebar',()=>win(sb({list:ALL(),foot:FOOT()})))+\n st('filtered','sidebar',()=>win(sb({fon:1,top:'\u003cdiv class=\"line\"'+P('filter-line')+'>\u003cspan>Filtered: tag: urgent\u003c/span>\u003ca href=\"#/sidebar\" class=\"x\" aria-label=\"Remove filter\">×\u003c/a>\u003cspan>· 4 hidden\u003c/span>\u003ca href=\"#/sidebar\" style=\"margin-left:auto\">Clear\u003c/a>\u003c/div>\u003cdiv class=\"line\"'+P('hidden-note')+'>\u003cspan>2 hidden: archived · \u003c/span>\u003ca data-nim>Show\u003c/a>\u003cspan style=\"margin-left:auto\">\u003ckbd>Esc\u003c/kbd> clears\u003c/span>\u003c/div>',list:proj('quirky',1)+card('rq')+proj('harbor-api',1)+card('fe')})))+\n st('selected','sidebar',()=>win(sb({list:ALL({sel:['st','rq','ec']}),bulk:'\u003cdiv class=\"bulk\"'+P('bulk-bar')+'>\u003cb>3 selected\u003c/b>\u003ca href=\"#/card-actions/tags\">Tag\u003c/a>\u003ca data-nim>Group\u003c/a>\u003ca data-nim>Status\u003c/a>\u003ca data-nim>Sleep\u003c/a>\u003ca data-nim>Archive\u003c/a>\u003ca class=\"x\" href=\"#/sidebar\" aria-label=\"Clear selection\">×\u003c/a>\u003c/div>'})));\n/* ---------- needs-you ---------- */\nconst nyList=()=>proj('AI Agent',1)+card('ma',{why:1})+proj('quirky',2)+card('rq',{why:1})+card('ur',{why:1})+proj('harbor-api',1)+card('fe',{why:1});\nconst needs=\n st('default','needs-you',()=>win(sb({tab:'needs',list:nyList()})))+\n st('empty','needs-you',()=>win(sb({tab:'needs',list:'\u003cdiv class=\"empty\"'+P('empty-state')+'>\u003cb>Nothing needs you\u003c/b>\u003ca class=\"btn\" href=\"#/sidebar\">Show all worktrees\u003c/a>\u003c/div>'})));\n/* ---------- saved-view ---------- */\nconst svList=()=>proj('quirky',3)+card('st')+card('rq')+card('ec');\nconst saveDlg=()=>'\u003cdiv class=\"ovl\" id=\"svdlg\" hidden>\u003cdiv class=\"dlg\" role=\"dialog\" aria-label=\"Save view\"'+P('save-dialog')+'>\u003ch3>Save view\u003c/h3>\u003cp>Saves filter, grouping and sort\u003c/p>\u003clabel class=\"fld\">Name\u003cinput type=\"text\" value=\"Release 2.4 urgent\">\u003c/label>\u003clabel class=\"fld\" style=\"display:flex;gap:8px;align-items:center\">\u003cinput type=\"checkbox\" checked style=\"accent-color:var(--ac)\"> Show as a tab\u003c/label>\u003cdiv class=\"acts\">\u003cbutton class=\"btn\" data-act=\"closedlg\">Cancel\u003c/button>\u003ca class=\"btn pri\" href=\"#/saved-view/default\">Save view\u003c/a>\u003c/div>\u003c/div>\u003c/div>';\nconst saved=\n st('default','saved-view',()=>win(sb({tab:'saved',top:'\u003cdiv class=\"line\">\u003cspan>Filtered: tag: release-2.4\u003c/span>\u003cspan>· 6 hidden\u003c/span>\u003c/div>',list:svList()})))+\n st('changed','saved-view',()=>win(sb({tab:'saved',dot:1,top:'\u003cdiv class=\"changed\"'+P('changed-line')+'>\u003cspan>Release 2.4 has unsaved changes\u003c/span>\u003ca href=\"#/saved-view/default\">Save\u003c/a>\u003cbutton data-act=\"savedlg\">Save as new\u003c/button>\u003ca href=\"#/saved-view/default\">Revert\u003c/a>\u003c/div>\u003cdiv class=\"line\">\u003cspan>Filtered: tag: release-2.4 · hide: passing checks\u003c/span>\u003c/div>',list:proj('quirky',2)+card('st')+card('rq')}),{over:saveDlg()}));\n/* ---------- menus ---------- */\nconst pills=(a,on)=>'\u003cdiv class=\"pills\">'+a.map(x=>'\u003cspan class=\"pill'+(x===on?' on':'')+'\">'+x+'\u003c/span>').join('')+'\u003c/div>';\nconst tgl=(l,on)=>'\u003cdiv class=\"tog\">\u003cspan>'+l+'\u003c/span>\u003cspan class=\"sw'+(on?' on':'')+'\">\u003c/span>\u003c/div>';\nconst ck=(l,on,c)=>'\u003ca class=\"mi\" href=\"#/sidebar/filtered\">\u003cinput type=\"checkbox\"'+(on?' checked':'')+'>'+(c?'\u003ci class=\"dt\" style=\"--c:'+c+'\">\u003c/i>':'')+l+'\u003c/a>';\nconst display=()=>'\u003cdiv class=\"pop\" style=\"left:8px;top:44px;width:264px;padding:4px 0\"'+P('display-menu')+'>'+\n '\u003cdiv class=\"mh\"'+P('group-by')+'>Group by\u003c/div>'+pills(['None','Status','PR','Project','Tag'],'Project')+\n '\u003cdiv class=\"mh\">Sort by\u003c/div>'+pills(['Name','Agent activity','Recent','Project','Manual'],'Recent')+\n '\u003cdiv class=\"mh\">Project order\u003c/div>'+pills(['Manual','Name'],'Manual')+\n '\u003cdiv class=\"mh\">Card layout\u003c/div>'+'\u003cdiv class=\"pills\">'+['detailed','compact','auto'].map(x=>'\u003ca class=\"pill'+(x===LAYOUT?' on':'')+'\" data-layout=\"'+x+'\"'+(x==='auto'?P('layout-auto'):'')+'>'+x[0].toUpperCase()+x.slice(1)+'\u003c/a>').join('')+'\u003c/div>\u003cdiv class=\"pdesc\">Auto: expands cards while the list fits without scrolling\u003c/div>'+\n '\u003ca class=\"mi\" data-nim>Properties…\u003cspan class=\"ch\">›\u003c/span>\u003c/a>\u003cdiv class=\"mh\">Show\u003c/div>'+\n '\u003cdiv class=\"mi\">\u003cinput type=\"checkbox\" checked>Hosts\u003c/div>\u003cdiv class=\"mi\">\u003cinput type=\"checkbox\" checked>Projects\u003c/div>\u003cdiv class=\"sep\">\u003c/div>'+\n '\u003ca class=\"mi\" data-act=\"savedlg\"'+P('save-as-view')+'>Save as view…\u003c/a>\u003c/div>';\nconst filter=()=>'\u003cdiv class=\"pop\" style=\"left:8px;top:44px;width:264px;max-height:590px;overflow:auto;padding:4px 0\"'+P('filter-menu')+'>'+\n '\u003cdiv class=\"mh\">Tags\u003c/div>\u003cdiv'+P('filter-tags')+'>'+ck('urgent',0,'#ef5350')+ck('release-2.4',0,'var(--mu)')+ck('needs-design',0,'#a78bfa')+ck('flaky-ci',0,'var(--mu)')+'\u003c/div>'+\n '\u003cdiv class=\"mh\">Groups\u003c/div>'+pills(['Release 2.4','Ungrouped'])+\n '\u003cdiv class=\"mh\">Projects\u003c/div>'+pills(['quirky','harbor-api'])+\n '\u003cdiv class=\"mh\">Status\u003c/div>'+pills(['Working','Needs permission','Failed','Done','Sleeping'])+\n '\u003cdiv class=\"mh\">Activity window\u003c/div>'+pills(['Any','24h','7d','30d'],'Any')+\n '\u003cdiv class=\"mh\">Hide\u003c/div>\u003cdiv'+P('hide-toggles')+'>'+[['sleeping',0],['default branch',0],['automation-created',0],['CLI-created',0],['other clients',0],['detached HEAD',0],['archived',1],['completed reviews',0],['passing checks',0]].map(x=>tgl(x[0],x[1])).join('')+'\u003c/div>'+\n '\u003cdiv class=\"sep\">\u003c/div>\u003ca class=\"mi\" href=\"#/sidebar\"'+P('clear-filters')+'>Clear filters\u003cspan class=\"ch\">\u003ckbd>Esc\u003c/kbd>\u003c/span>\u003c/a>\u003c/div>';\nconst menus=st('display','menus',()=>win(sb({list:ALL(),fon:0,pop:display()})))+st('filter','menus',()=>win(sb({list:ALL(),pop:filter()})));\n/* ---------- card-actions ---------- */\nconst ctxItems=[['Edit details…'],['Rename'],['Tags…','#/card-actions/tags'],['Status',0,1],['Open in',0,1],['Copy path'],['Copy worktree name'],['Pin'],['Mark unread'],['Group',0,1],['Parent',0,1],['Sleep'],['Archive'],'-',['Delete…',0,0,1]];\nconst ctx=()=>'\u003cdiv class=\"pop\" style=\"left:70px;top:150px;width:200px;padding:4px 0\"'+P('context-menu')+'>'+ctxItems.map(i=>i==='-'?'\u003cdiv class=\"sep\">\u003c/div>':'\u003ca class=\"mi'+(i[3]?' dng':'')+'\"'+(i[1]?' href=\"'+i[1]+'\"':' data-nim')+'>'+i[0]+(i[2]?'\u003cspan class=\"ch\">›\u003c/span>':'')+'\u003c/a>').join('')+'\u003c/div>';\nconst SW=['var(--mu)','#ef5350','#f0803c','#e8a73a','#4cb782','#26a69a','#4c8dff','#a78bfa','#ec6aa8'];\nconst tagsPop=()=>'\u003cdiv class=\"pop\" style=\"left:60px;top:150px;width:212px;padding:2px 0\"'+P('tags-popover')+'>\u003cdiv class=\"inp\">blocked\u003c/div>'+\n '\u003cdiv class=\"mi\">\u003cinput type=\"checkbox\" checked>\u003ci class=\"dt\" style=\"--c:#ef5350\">\u003c/i>urgent\u003c/div>\u003cdiv class=\"mi\">\u003cinput type=\"checkbox\" checked>\u003ci class=\"dt\" style=\"--c:var(--mu)\">\u003c/i>release-2.4\u003c/div>'+\n '\u003cdiv class=\"mi\">\u003cinput type=\"checkbox\" id=\"mx\">\u003ci class=\"dt\" style=\"--c:#a78bfa\">\u003c/i>needs-design\u003cspan class=\"ch hint\">some\u003c/span>\u003c/div>\u003cdiv class=\"mi\">\u003cinput type=\"checkbox\">\u003ci class=\"dt\" style=\"--c:var(--mu)\">\u003c/i>flaky-ci\u003c/div>'+\n '\u003cdiv class=\"sep\">\u003c/div>\u003ca class=\"mi\" data-nim style=\"color:var(--ac)\">+ Create \"blocked\"\u003c/a>\u003cdiv class=\"mh\">Color\u003c/div>\u003cdiv class=\"swatches\"'+P('swatches')+'>'+SW.map((c,i)=>'\u003ci style=\"--c:'+c+'\"'+(i?'':' class=\"on\"')+'>\u003c/i>').join('')+'\u003c/div>\u003c/div>';\nconst hover=()=>'\u003cdiv class=\"pop hv\"'+P('hover-card')+'>\u003cb style=\"font-size:13.5px\">retry-queue\u003c/b>\u003cdl>\u003cdt>Branch\u003c/dt>\u003cdd>zpyoung/retry-queue\u003c/dd>\u003cdt>Project\u003c/dt>\u003cdd>quirky\u003c/dd>\u003cdt>Host\u003c/dt>\u003cdd>Local Mac\u003c/dd>\u003cdt>Status\u003c/dt>\u003cdd style=\"color:var(--am)\">Needs permission — Claude is asking to run pnpm test\u003c/dd>\u003cdt>Tags\u003c/dt>\u003cdd>\u003cspan class=\"tag\" style=\"--c:#ef5350\">urgent\u003c/span> \u003cspan class=\"tag\" style=\"--c:var(--mu)\">release-2.4\u003c/span> \u003cspan class=\"tag\" style=\"--c:var(--mu)\">flaky-ci\u003c/span>\u003c/dd>\u003cdt>PR\u003c/dt>\u003cdd>#412 Retry queue backoff · \u003cspan style=\"color:var(--rd)\">checks failing\u003c/span>\u003c/dd>\u003cdt>Last activity\u003c/dt>\u003cdd>6 min ago\u003c/dd>\u003cdt>Ports\u003c/dt>\u003cdd>Ports 41010–41019 (PORT=41010)\u003c/dd>\u003c/dl>\u003c/div>';\nconst cact=\n st('menu','card-actions',()=>win(sb({list:ALL({ctx:'rq'}),pop:ctx()})))+\n st('tags','card-actions',()=>win(sb({list:ALL({ctx:'rq'}),pop:tagsPop()})))+\n st('hover','card-actions',()=>win(sb({list:ALL({ctx:'rq'})}),{over:hover()}));\n/* ---------- collapsed ---------- */\nconst col=(b,tip)=>win('',{collapsed:1,badge:b,tip:tip});\nconst collapsed=st('errored','collapsed',()=>col(['4','rd'],'4 worktrees need you, 1 errored'))+st('waiting','collapsed',()=>col(['2','am'],'2 worktrees need you'))+st('quiet','collapsed',()=>col(null,null));\n/* ---------- cleanup ---------- */\nconst crow=(n,r,dis,first)=>'\u003clabel class=\"row'+(dis?' dis':'')+'\"'+(first?P('candidate-row'):'')+'>\u003cinput type=\"checkbox\"'+(dis?' disabled':' checked data-c')+'>\u003cspan>\u003cb>'+n+'\u003c/b>\u003csmall>'+r+'\u003c/small>\u003c/span>\u003c/label>';\nconst cleanup=st('default','cleanup',()=>win(sb({list:ALL(),foot:'\u003cdiv class=\"foot\">3 worktrees can be deleted · Review\u003c/div>'}),{over:'\u003cdiv class=\"ovl\">\u003cdiv class=\"dlg\" role=\"dialog\" aria-label=\"Clean up workspaces\">\u003ch3>Clean up workspaces\u003c/h3>\u003cp>Worktrees that are safe to remove.\u003c/p>'+crow('old-experiment','Archived 9 days ago, nothing unpushed',0,1)+crow('spike-auth','Idle 34 days, clean')+crow('release-notes','Has 2 unpushed commits',1)+'\u003cdiv class=\"acts\">\u003ca class=\"btn\" href=\"#/sidebar\">Cancel\u003c/a>\u003cbutton class=\"btn pri\"'+P('delete-selected')+' id=\"delsel\" data-nim>Delete selected (2)\u003c/button>\u003c/div>\u003c/div>\u003c/div>'}));\n/* ---------- mobile ---------- */\nconst mcards=()=>[['st',{nokids:1}],['rq'],['ec'],['fe'],['sa']].map(x=>card(x[0],Object.assign({mode:'compact'},x[1]))).join('');\nconst phoneHead='\u003cdiv class=\"ph\">\u003ch2>Workspaces\u003c/h2>\u003ca class=\"btn\" href=\"#/mobile/options\" aria-label=\"Workspace options\">Options\u003c/a>\u003c/div>';\nconst mlist=phoneHead+'\u003cdiv class=\"list\">'+mcards()+'\u003c/div>';\nconst vr=(n,on,x)=>'\u003clabel>\u003cinput type=\"radio\" name=\"v\"'+(on?' checked':'')+'>'+n+(x?' \u003cspan class=\"cnt rd\">'+x+'\u003c/span>':'')+'\u003c/label>';\nconst mtg=(n,c)=>'\u003clabel>\u003cinput type=\"checkbox\">\u003ci class=\"dt\" style=\"--c:'+c+';width:9px;height:9px;border-radius:50%;background:var(--c);display:inline-block\">\u003c/i>'+n+'\u003c/label>';\nconst mobile=\n st('list','mobile',()=>'\u003cdiv class=\"phone\">'+mlist+'\u003c/div>')+\n st('options','mobile',()=>'\u003cdiv class=\"phone\">'+mlist+'\u003ca class=\"scrim\" href=\"#/mobile/list\" aria-label=\"Close\">\u003c/a>\u003cdiv class=\"sheet\" role=\"dialog\" aria-label=\"Workspace options\">\u003ch3>Workspace options\u003c/h3>\u003cdiv class=\"mh\">Views\u003c/div>\u003cdiv'+P('phone-views')+'>'+vr('All',1)+vr('Needs you',0,'3')+vr('Release 2.4')+'\u003c/div>\u003cdiv class=\"mh\" style=\"margin-top:8px\">Tags\u003c/div>\u003cdiv'+P('phone-tag-filter')+'>'+mtg('urgent','#ef5350')+mtg('release-2.4','var(--mu)')+mtg('needs-design','#a78bfa')+mtg('flaky-ci','var(--mu)')+'\u003c/div>\u003cdiv class=\"mh\" style=\"margin-top:8px\">Display\u003c/div>\u003cdiv class=\"vr\">Group by\u003cspan class=\"v\">Project ›\u003c/span>\u003c/div>\u003cdiv class=\"vr\">Sort by\u003cspan class=\"v\">Recent ›\u003c/span>\u003c/div>\u003cp class=\"hint\">Create and edit tags on desktop\u003c/p>\u003c/div>\u003c/div>');\n/* ---------- assemble ---------- */\nconst SCR={sidebar,'needs-you':needs,'saved-view':saved,menus,'card-actions':cact,collapsed,cleanup,mobile};\napp.innerHTML=Object.keys(SCR).map(k=>'\u003csection data-screen=\"'+k+'\" hidden>'+SCR[k]+'\u003c/section>').join('')+\n '\u003cdiv class=\"demo\" id=\"demo\" hidden>\u003cspan>Auto demo \\u00B7 Sidebar height:\u003c/span>\u003cspan class=\"seg\">'+[['Short',480],['Medium',700],['Tall',1000]].map(x=>'\u003ca data-wh=\"'+x[1]+'\" class=\"'+(WINH===x[1]?'on':'')+'\">'+x[0]+'\u003c/a>').join('')+'\u003c/span>\u003cbutton class=\"btn\" data-add>Add worktree\u003c/button>\u003c/div>'+\n '\u003cnav class=\"others\" aria-label=\"Other screens\">\u003cspan>Other screens:\u003c/span>'+[['sidebar','Sidebar'],['needs-you','Needs you'],['needs-you/empty','Needs you (empty)'],['saved-view','Saved view'],['saved-view/changed','Saved view (changed)'],['menus/display','Display'],['menus/filter','Filter'],['card-actions/menu','Card menu'],['card-actions/tags','Tags'],['card-actions/hover','Hover details'],['sidebar/filtered','Filtered'],['sidebar/selected','Selected'],['collapsed/errored','Collapsed'],['collapsed/waiting','Collapsed (waiting)'],['collapsed/quiet','Collapsed (quiet)'],['cleanup','Clean up'],['mobile/list','Mobile'],['mobile/options','Mobile options']].map(x=>'\u003ca href=\"#/'+x[0]+'\">'+x[1]+'\u003c/a>').join('')+'\u003c/nav>';\n\n}\nfunction route(){\n const p=location.hash.replace(/^#\\/?/,'').split('/');\n const ss=[...document.querySelectorAll('[data-screen]')];\n const s=ss.find(x=>x.dataset.screen===p[0])||ss[0];\n ss.forEach(x=>x.hidden=x!==s);\n const sts=[...s.querySelectorAll(':scope>[data-state]')];\n const cur=sts.find(x=>x.dataset.state===p[1])||sts[0];\n sts.forEach(x=>x.hidden=x!==cur);\n document.querySelectorAll('#svdlg').forEach(d=>d.hidden=true);\n window.scrollTo(0,0);\n const dm=document.getElementById('demo');if(dm)dm.hidden=LAYOUT!=='auto'||p[0]==='mobile'||p[0]==='collapsed';\n fit();\n}\nconst NEED=k=>{const c=CARDS[k];return !!(c.why||c.un)};\nfunction detail(el){const sa=AL;AL=new Set();const k=el.dataset.wt;const n=(()=>{const t=document.createElement('div');t.innerHTML=card(k,{mode:'detailed',sel:el.classList.contains('sel'),ctx:el.classList.contains('ctx'),why:!!el.dataset.why});return t.firstElementChild})();AL=sa;\n const M={card:n,'state-mark':n.firstElementChild,'tag-chip':n.querySelector('a.tag'),'tag-overflow':n.querySelector('.tag.ov'),'children-chip':n.querySelector('.kids'),reason:n.querySelector('.why')};\n el.querySelectorAll('[data-pin]').forEach(p=>{const t=M[p.dataset.pin];if(t&&!t.dataset.pin)t.dataset.pin=p.dataset.pin});\n if(el.dataset.pin&&!n.dataset.pin)n.dataset.pin=el.dataset.pin;return n}\nfunction fit(){\n if(LAYOUT!=='auto')return;\n const list=document.querySelector('[data-screen]:not([hidden]) > [data-state]:not([hidden]) .win .list');\n if(!list)return;\n if(overList){pendFit=true;return}\n pendFit=false;\n const li=list.firstElementChild;\n li.querySelectorAll('.card').forEach(c=>{if(c._cmp)c.replaceWith(c._cmp)});\n const fits=()=>li.offsetHeight+8+24\u003c=list.clientHeight;\n const rank=el=>el.classList.contains('sel')?0:NEED(el.dataset.wt)?1:CARDS[el.dataset.wt].s==='working'?2:3;\n const order=[...li.querySelectorAll('.card')].map((el,i)=>[rank(el),i,el]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);\n for(const o of order){const el=o[2],n=detail(el);el.replaceWith(n);n._cmp=el;if(!fits()){n.replaceWith(el);break}}\n}\ndocument.addEventListener('mouseover',e=>{overList=!!(e.target.closest&&e.target.closest('.win .list'));if(!overList&&pendFit)fit()});\ndocument.addEventListener('mouseout',e=>{if(!e.relatedTarget){overList=false;if(pendFit)fit()}});\nfunction nim(el){const w=el.closest('.win')||el.closest('.phone');if(!w)return;let n=w.querySelector('.note');if(!n){n=document.createElement('div');n.className='note';n.textContent='Not in this mock';w.appendChild(n)}n.hidden=false;clearTimeout(n._t);n._t=setTimeout(()=>n.hidden=true,1800)}\nfunction curState(){return document.querySelector('[data-screen]:not([hidden]) > [data-state]:not([hidden])')}\ndocument.addEventListener('click',e=>{\n const t=e.target;\n const fo=t.closest('[data-fold]');if(fo){GOPEN=!GOPEN;build();route();return}\n if(t.closest('[data-add]')){EXTRA=true;build();route();return}\n const wh=t.closest('[data-wh]');if(wh){WINH=+wh.dataset.wh;document.documentElement.style.setProperty('--wh',WINH+'px');build();route();return}\n const lay=t.closest('[data-layout]');\n if(lay){LAYOUT=lay.dataset.layout;build();route();return}\n const a=t.closest('[data-act]');\n if(a){const st=a.closest('[data-state]');\n  if(a.dataset.act==='savedlg'){\n   if(!(location.hash||'').startsWith('#/saved-view/changed')){location.hash='#/saved-view/changed';setTimeout(()=>{const d=document.querySelector('[data-screen=\"saved-view\"] #svdlg');if(d)d.hidden=false},0)}\n   else{const d=st.querySelector('#svdlg');if(d)d.hidden=false}\n  }else if(a.dataset.act==='closedlg'){const d=document.querySelector('[data-screen=\"saved-view\"] #svdlg');if(d)d.hidden=true}\n  e.preventDefault();return}\n const n=t.closest('[data-nim]');\n if(n){e.preventDefault();nim(n);return}\n const c=t.closest('.card');\n if(c&&!t.closest('a')&&!t.closest('summary')){\n  const s=curState();\n  if(e.metaKey||e.ctrlKey){e.preventDefault();if(s&&s.dataset.state!=='selected'&&s.parentNode.dataset.screen==='sidebar'){location.hash='#/sidebar/selected';return}}\n  if(s&&s.dataset.state==='selected'){c.classList.toggle('sel');const k=s.querySelectorAll('.card.sel').length;const b=s.querySelector('.bulk b');if(b)b.textContent=k+' selected'}\n }\n});\ndocument.addEventListener('contextmenu',e=>{if(e.target.closest('.card')){e.preventDefault();location.hash='#/card-actions/menu'}});\ndocument.addEventListener('keydown',e=>{if(e.key==='Escape'){const d=document.querySelector('#svdlg:not([hidden])');if(d){d.hidden=true;return}const h=location.hash;if(/^#\\/(menus|card-actions|sidebar\\/(filtered|selected))/.test(h)||h==='#/cleanup')location.hash='#/sidebar';else if(h.startsWith('#/mobile/options'))location.hash='#/mobile/list'}});\ndocument.addEventListener('change',e=>{if(e.target.matches('[data-c]')){const n=document.querySelectorAll('[data-c]:checked').length;const b=document.querySelector('#delsel');if(b){b.textContent='Delete selected ('+n+')';b.disabled=!n}}});\nlet hT,hC;\nfunction hvHtml(k,pj){const c=CARDS[k];const tg=(c.tg||[]).map(t=>'\u003cspan class=\"tag\" style=\"--c:'+tcol(t)+'\">'+t+'\u003c/span>').join(' ');\n return '\u003cb style=\"font-size:13.5px\">'+c.n+'\u003c/b>\u003cdl>\u003cdt>Branch\u003c/dt>\u003cdd>'+c.b+'\u003c/dd>\u003cdt>Project\u003c/dt>\u003cdd>'+pj+'\u003c/dd>\u003cdt>Host\u003c/dt>\u003cdd>'+H[c.h]+'\u003c/dd>\u003cdt>Status\u003c/dt>\u003cdd>'+(c.detail||GL[c.s][0])+'\u003c/dd>'+(tg?'\u003cdt>Tags\u003c/dt>\u003cdd>'+tg+'\u003c/dd>':'')+(c.pr?'\u003cdt>PR\u003c/dt>\u003cdd>'+c.pr+'\u003c/dd>':'')+'\u003cdt>Last activity\u003c/dt>\u003cdd>'+(c.la||'12 min ago')+'\u003c/dd>'+(c.ports?'\u003cdt>Ports\u003c/dt>\u003cdd>'+c.ports+'\u003c/dd>':'')+'\u003c/dl>'}\nfunction showHv(c){const body=c.closest('.body');if(!body||body.querySelector('.pop,.ovl'))return;\n let p=c.previousElementSibling;while(p&&!p.dataset.p)p=p.previousElementSibling;\n const bt=body.getBoundingClientRect(),ct=c.getBoundingClientRect();\n const d=document.createElement('div');d.className='pop hv hvlive';d.innerHTML=hvHtml(c.dataset.wt,p?p.dataset.p:'');\n d.style.top=Math.max(8,Math.min(ct.top-bt.top,bt.height-260))+'px';body.appendChild(d)}\ndocument.addEventListener('mouseover',e=>{const c=e.target.closest&&e.target.closest('.sb .card');if(c===hC)return;hC=c;clearTimeout(hT);document.querySelectorAll('.hvlive').forEach(x=>x.remove());if(c)hT=setTimeout(()=>showHv(c),400)});\ndocument.addEventListener('mouseleave',()=>{clearTimeout(hT);hC=null;document.querySelectorAll('.hvlive').forEach(x=>x.remove())});\nwindow.addEventListener('hashchange',route);build();route();\n\u003c/script>\n\u003c/body>\u003c/html>\n"}</script>
+<script>/**
+ * Pure logic for the mock review harness. Loaded two ways: inlined as a classic script in
+ * mock-harness.html (exposes `QuirkMockCore`) and `require`d by app/scripts/check-harness.ts.
+ * No DOM access, no network, so every rule here is testable from Node.
+ */
+(function (root) {
+  'use strict'
+
+  var PIN_ID = /^mock:v([1-9][0-9]{0,3})\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,40})\/([a-z0-9][a-z0-9._-]{0,79})\/x([0-9]{1,3})-y([0-9]{1,3})$/
+
+  function clampPct(n) {
+    var v = Math.round(Number(n))
+    if (!isFinite(v)) return 0
+    return Math.max(0, Math.min(100, v))
+  }
+
+  /** Parses a pin block id into its parts, or returns null for anything that is not exactly a pin id. */
+  function parsePinId(id) {
+    if (typeof id !== 'string') return null
+    var m = PIN_ID.exec(id)
+    if (!m) return null
+    var x = Number(m[5])
+    var y = Number(m[6])
+    if (x > 100 || y > 100) return null
+    return { version: Number(m[1]), screen: m[2], state: m[3], pin: m[4], x: x, y: y }
+  }
+
+  /** Builds a pin block id; offsets are rounded and clamped to 0-100, anything else invalid throws. */
+  function formatPinId(p) {
+    var id = 'mock:v' + p.version + '/' + p.screen + '/' + p.state + '/' + p.pin + '/x' + clampPct(p.x) + '-y' + clampPct(p.y)
+    if (!parsePinId(id)) throw new Error('invalid pin id parts: ' + id)
+    return id
+  }
+
+  /**
+   * Decides how a pin is shown while `viewed` is on screen.
+   *   draw        its own version: drawn at the element plus offset
+   *   reanchored  older version and the element key still exists: drawn there with a "from vN" badge
+   *   orphaned    older version and the key is gone: listed, never drawn on another element
+   *   hidden      newer than the version viewed (or than the latest)
+   * `keys` is the set (or array) of data-pin keys present in the pin's screen and state in the viewed version.
+   */
+  function placePin(pin, viewed, latest, keys) {
+    if (pin.version > viewed || pin.version > latest) return 'hidden'
+    if (pin.version === viewed) return 'draw'
+    var present = keys instanceof Set ? keys.has(pin.pin) : Array.isArray(keys) && keys.indexOf(pin.pin) !== -1
+    return present ? 'reanchored' : 'orphaned'
+  }
+
+  /**
+   * Placement of a pin from the viewed version's own screen inventory. A pin of an older version whose
+   * screen or state the viewed version no longer lists is orphaned. When the screen and state exist,
+   * `keysFor(screen, state)` returns the data-pin keys rendered there (array or Set), or null when that
+   * screen is not rendered right now, which leaves the pin `unknown`: neither orphaned nor drawn.
+   */
+  function classifyPin(pin, viewed, latest, doc, keysFor) {
+    if (pin.version > viewed || pin.version > latest) return 'hidden'
+    if (pin.version === viewed) return 'draw'
+    var screen = screenList(doc).filter(function (s) { return s.id === pin.screen })[0]
+    if (!screen || !Array.isArray(screen.states) || screen.states.indexOf(pin.state) === -1) return 'orphaned'
+    var keys = keysFor(pin.screen, pin.state)
+    if (keys === null || keys === undefined) return 'unknown'
+    return placePin(pin, viewed, latest, keys)
+  }
+
+  /**
+   * The data-pin keys a pin's screen and state offers for classification, as a Set, or null for "cannot
+   * tell yet". `keys` is the array of keys found in the viewed document, or null when no element for the
+   * screen exists there. A missing screen element is only evidence of absence once the viewed document
+   * has loaded and the pin's screen is the one on show; before that, or for another screen, it is unknown.
+   */
+  function viewedKeys(loaded, currentScreen, screenId, keys) {
+    if (keys !== null && keys !== undefined) return new Set(keys)
+    return loaded && currentScreen === screenId ? new Set() : null
+  }
+
+  /**
+   * The elements of a screen that carry data-pin for `state`: the screen element itself (when it has a
+   * data-pin) followed by its descendants. `descendants` is every `[data-pin]` node inside `scr`.
+   */
+  function pinNodes(scr, state, descendants) {
+    var all = [scr].concat(Array.prototype.slice.call(descendants))
+    return all.filter(function (p) {
+      if (p.getAttribute('data-pin') === null) return false
+      var st = p.closest('[data-state]')
+      if (!st || st === scr || !scr.contains(st)) return true
+      return !state || st.getAttribute('data-state') === state
+    })
+  }
+
+  function screenList(doc) {
+    if (Array.isArray(doc)) return doc
+    return doc && Array.isArray(doc.screens) ? doc.screens : []
+  }
+
+  function isKnownScreen(doc, id) {
+    return screenList(doc).some(function (s) { return s.id === id })
+  }
+
+  /** Inventory screen ids not yet visited, in inventory order. */
+  function unvisitedScreens(doc, visited) {
+    var seen = visited instanceof Set ? visited : new Set(visited || [])
+    return screenList(doc)
+      .map(function (s) { return s.id })
+      .filter(function (id) { return !seen.has(id) })
+  }
+
+  /** Elements with no repo component while the repo has a UI layer. */
+  function deriveGaps(doc) {
+    if (!doc || doc.ui_layer !== true) return []
+    var gaps = []
+    screenList(doc).forEach(function (s) {
+      ;(s.elements || []).forEach(function (e) {
+        if (e.component === null) gaps.push({ screen: s.id, pin: e.pin, label: e.label })
+      })
+    })
+    return gaps
+  }
+
+  /** Screen id named by `#/<id>`; an empty hash is the first screen, an unknown id is returned as is. */
+  function currentScreenId(hash, doc) {
+    var h = String(hash || '').replace(/^#/, '').replace(/^\//, '')
+    var id = h.split(/[/?]/)[0]
+    try {
+      id = decodeURIComponent(id)
+    } catch (e) {
+      // keep the raw text
+    }
+    if (id) return id
+    var screens = screenList(doc)
+    return screens.length ? screens[0].id : null
+  }
+
+  var RAW_TEXT = { script: 1, style: 1, textarea: 1, title: 1, xmp: 1, iframe: 1, noembed: 1, noframes: 1, noscript: 1 }
+
+  /**
+   * Inserts <base href="about:srcdoc"> as the first child of the mock's real <head>. Comments, raw-text
+   * elements (script, style, ...) and quoted attribute values are skipped, so `<head>` text inside them is
+   * never mistaken for the head. With no head before the body, one is created right after <html>, else
+   * after the doctype, else at the start.
+   */
+  function withBase(html) {
+    var base = '<base href="about:srcdoc">'
+    var len = html.length
+    var i = 0
+    var doctypeEnd = 0
+    var htmlEnd = -1
+    var sawTag = false
+    while (i < len) {
+      var lt = html.indexOf('<', i)
+      if (lt === -1) break
+      var next = html.charAt(lt + 1)
+      if (html.substr(lt, 4) === '<!--') {
+        var close = html.indexOf('-->', lt + 2)
+        i = close === -1 ? len : close + 3
+        continue
+      }
+      if (next === '!' || next === '?' || next === '/') {
+        var gt = html.indexOf('>', lt + 2)
+        if (next === '!' && !sawTag && gt !== -1 && /^<!doctype/i.test(html.substr(lt, 9))) doctypeEnd = gt + 1
+        i = gt === -1 ? len : gt + 1
+        continue
+      }
+      if (!/[a-zA-Z]/.test(next)) {
+        i = lt + 1
+        continue
+      }
+      var j = lt + 1
+      while (j < len && !/[\s/>]/.test(html.charAt(j))) j += 1
+      var name = html.slice(lt + 1, j).toLowerCase()
+      while (j < len && html.charAt(j) !== '>') {
+        if (html.charAt(j) === '=') {
+          j += 1
+          while (j < len && /\s/.test(html.charAt(j))) j += 1
+          var q = html.charAt(j)
+          if (q === '"' || q === "'") {
+            var endQuote = html.indexOf(q, j + 1)
+            j = endQuote === -1 ? len : endQuote + 1
+          }
+          continue
+        }
+        j += 1
+      }
+      var tagEnd = j < len ? j + 1 : len
+      sawTag = true
+      if (name === 'head') return html.slice(0, tagEnd) + base + html.slice(tagEnd)
+      if (name === 'body' || name === 'frameset') break
+      if (name === 'html' && htmlEnd === -1) htmlEnd = tagEnd
+      i = tagEnd
+      if (RAW_TEXT[name] === 1) {
+        var closer = new RegExp('</' + name + '(?=[\\s/>])', 'ig')
+        closer.lastIndex = tagEnd
+        var found = closer.exec(html)
+        i = found ? found.index : len
+      }
+    }
+    var pos = htmlEnd !== -1 ? htmlEnd : doctypeEnd
+    return html.slice(0, pos) + '<head>' + base + '</head>' + html.slice(pos)
+  }
+
+  /**
+   * Whether the version registered under `boot.version` was replaced after this page was served. Only
+   * app mode compares, and only when both sides carry a revision.
+   */
+  function isStale(boot, snap) {
+    if (!boot || boot.mode !== 'app' || !snap || !snap.mocks || !snap.mocks.revisions) return false
+    var current = snap.mocks.revisions[String(boot.version)]
+    return typeof boot.revision === 'string' && typeof current === 'string' && current !== boot.revision
+  }
+
+  /** Whether comment mode and the verdict bar are allowed for this boot and snapshot. */
+  function canReview(boot, snap) {
+    if (!boot || boot.mode !== 'app' || !snap || !snap.step) return false
+    if (isStale(boot, snap)) return false
+    if (snap.step_state !== 'open') return false
+    if (snap.step.kind !== 'mock-review' || snap.step.version !== boot.version) return false
+    return !!snap.mocks && snap.mocks.latest === boot.version
+  }
+
+  /** Integer percentage offset of a point inside a box, clamped to 0-100. */
+  function offsetPct(rect, clientX, clientY) {
+    if (!rect.width || !rect.height) return { x: 0, y: 0 }
+    return {
+      x: clampPct(((clientX - rect.left) / rect.width) * 100),
+      y: clampPct(((clientY - rect.top) / rect.height) * 100),
+    }
+  }
+
+  function lastAgentMessage(thread) {
+    var msgs = (thread && thread.messages) || []
+    for (var i = msgs.length - 1; i >= 0; i -= 1) if (msgs[i].from === 'agent') return msgs[i]
+    return null
+  }
+
+  var api = {
+    parsePinId: parsePinId,
+    formatPinId: formatPinId,
+    placePin: placePin,
+    classifyPin: classifyPin,
+    viewedKeys: viewedKeys,
+    pinNodes: pinNodes,
+    isStale: isStale,
+    isKnownScreen: isKnownScreen,
+    unvisitedScreens: unvisitedScreens,
+    deriveGaps: deriveGaps,
+    currentScreenId: currentScreenId,
+    withBase: withBase,
+    canReview: canReview,
+    offsetPct: offsetPct,
+    lastAgentMessage: lastAgentMessage,
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = api
+  else root.QuirkMockCore = api
+})(typeof globalThis !== 'undefined' ? globalThis : this)
+</script>
+<script>
+(function () {
+  'use strict'
+  var Core = window.QuirkMockCore
+  var bootNode = document.querySelector('script[type="application/json"]')
+  var boot = null
+  try { boot = JSON.parse(bootNode.textContent) } catch (e) { boot = null }
+  var $ = function (id) { return document.getElementById(id) }
+
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag)
+    Object.keys(attrs || {}).forEach(function (k) {
+      var v = attrs[k]
+      if (v === null || v === undefined || v === false) return
+      if (k === 'class') n.className = v
+      else if (k === 'text') n.textContent = v
+      else if (k.slice(0, 2) === 'on') n.addEventListener(k.slice(2), v)
+      else n.setAttribute(k, v === true ? '' : v)
+    })
+    ;(kids || []).forEach(function (c) {
+      if (c === null || c === undefined || c === false) return
+      n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c)
+    })
+    return n
+  }
+  function clear(n) { while (n.firstChild) n.removeChild(n.firstChild) }
+
+  if (!boot || !boot.screens) {
+    document.body.insertBefore(el('p', { text: 'This page needs a mock to review. It was opened without one.', style: 'padding:16px' }), document.body.firstChild)
+    return
+  }
+
+  var appMode = boot.mode === 'app' && !!boot.token
+  var screens = boot.screens.screens || []
+  var uiLayer = boot.screens.ui_layer === true
+  var changed = new Set(boot.changed || [])
+  var gaps = Core.deriveGaps(boot.screens)
+  var frame = $('mock-frame')
+  var frameBox = $('frame-box')
+
+  var S = {
+    mode: 'interact',
+    viewport: 'desktop',
+    showChanges: false,
+    screenId: Core.currentScreenId('', boot.screens),
+    states: {},
+    visited: new Set(),
+    marks: new Set(),
+    snap: null,
+    paused: false,
+    openThread: null,
+    note: null,
+    panel: null,
+    changesText: '',
+    submitting: false,
+    verdictError: '',
+    notice: '',
+    noticeError: false,
+  }
+  var inner = null
+  var hoverEl = null
+  var dotPos = {}
+  var noticeTimer = null
+  var frameTick = 0
+
+  var visitedKey = 'quirk-mock-visited-v' + boot.version
+  try {
+    var saved = JSON.parse(sessionStorage.getItem(visitedKey) || '[]')
+    if (Array.isArray(saved)) saved.forEach(function (id) { S.visited.add(id) })
+  } catch (e) { /* storage can be unavailable; visited then lives for this page only */ }
+  function saveVisited() {
+    try { sessionStorage.setItem(visitedKey, JSON.stringify(Array.from(S.visited))) } catch (e) { /* see above */ }
+  }
+
+  // ---- derived values -------------------------------------------------------
+  function screenById(id) {
+    for (var i = 0; i < screens.length; i += 1) if (screens[i].id === id) return screens[i]
+    return null
+  }
+  function currentState() {
+    var s = screenById(S.screenId)
+    if (!s || !s.states || !s.states.length) return null
+    return S.states[s.id] || s.states[0]
+  }
+  function latestVersion() {
+    return S.snap && S.snap.mocks && S.snap.mocks.latest ? S.snap.mocks.latest : boot.latest
+  }
+  function versionList() {
+    var v = S.snap && S.snap.mocks && S.snap.mocks.versions ? S.snap.mocks.versions : boot.versions
+    return v && v.length ? v : [boot.version]
+  }
+  function canReview() { return Core.canReview(boot, S.snap) }
+  function staleVersion() { return Core.isStale(boot, S.snap) }
+  function readOnlyVersion() { return appMode && S.snap !== null && boot.version !== latestVersion() }
+
+  // ---- inner document lookups (attribute compares avoid selector escaping) ----
+  function findAttr(nodes, attr, value) {
+    for (var i = 0; i < nodes.length; i += 1) if (nodes[i].getAttribute(attr) === value) return nodes[i]
+    return null
+  }
+  function screenEl(id) {
+    return inner ? findAttr(inner.doc.querySelectorAll('[data-screen]'), 'data-screen', id) : null
+  }
+  function stateEls(scr) {
+    return Array.prototype.filter.call(scr.querySelectorAll('[data-state]'), function (e) { return e.closest('[data-screen]') === scr })
+  }
+  /** Elements keyed with data-pin in a screen and state, or null when the screen is not in the DOM. */
+  function pinEls(screenId, state) {
+    var scr = screenEl(screenId)
+    if (!scr) return null
+    var states = stateEls(scr)
+    if (states.length && state && !findAttr(states, 'data-state', state)) return []
+    return Core.pinNodes(scr, state, scr.querySelectorAll('[data-pin]'))
+  }
+  function visibleBox(node) {
+    var r = node.getBoundingClientRect()
+    return r.width > 0 || r.height > 0 ? r : null
+  }
+  function inventoryLabel(key) {
+    var s = screenById(S.screenId)
+    var elements = (s && s.elements) || []
+    for (var i = 0; i < elements.length; i += 1) {
+      if (elements[i].pin !== key) continue
+      if (uiLayer) return elements[i].component === null ? 'gap' : elements[i].component
+      return elements[i].label
+    }
+    return ''
+  }
+
+  // ---- pins -----------------------------------------------------------------
+  /** Every thread that is a pin, with its placement relative to the version on screen. */
+  function pinThreads() {
+    var out = []
+    var threads = (S.snap && S.snap.threads) || []
+    var n = 0
+    threads.forEach(function (t) {
+      var pin = Core.parsePinId(t.block_id)
+      if (!pin) return
+      n += 1
+      var placement = Core.classifyPin(pin, boot.version, latestVersion(), boot.screens, function (screenId, state) {
+        var els = pinEls(screenId, state)
+        return Core.viewedKeys(!!inner, S.screenId, screenId, els === null ? null : els.map(function (e) { return e.getAttribute('data-pin') }))
+      })
+      out.push({ n: n, thread: t, pin: pin, placement: placement })
+    })
+    return out.filter(function (p) { return p.placement !== 'hidden' })
+  }
+
+  function renderOverlay() {
+    var changesLayer = $('layer-changes')
+    var pinsLayer = $('layer-pins')
+    clear(changesLayer)
+    clear(pinsLayer)
+    dotPos = {}
+    if (!inner) return
+    if (S.showChanges) {
+      Array.prototype.forEach.call(inner.doc.querySelectorAll('[data-pin]'), function (node) {
+        if (!changed.has(node.getAttribute('data-pin'))) return
+        var r = visibleBox(node)
+        if (!r) return
+        changesLayer.appendChild(el('div', { class: 'box changed', style: 'left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px' }, [el('span', { class: 'tag', text: 'changed' })]))
+      })
+    }
+    if (appMode) {
+      var state = currentState()
+      pinThreads().forEach(function (p) {
+        if (p.placement !== 'draw' && p.placement !== 'reanchored') return
+        if (p.pin.screen !== S.screenId || (state && p.pin.state !== state)) return
+        var els = pinEls(p.pin.screen, p.pin.state) || []
+        var target = null
+        for (var i = 0; i < els.length; i += 1) {
+          if (els[i].getAttribute('data-pin') === p.pin.pin && visibleBox(els[i])) { target = els[i]; break }
+        }
+        if (!target) return
+        var r = target.getBoundingClientRect()
+        var left = r.left + (p.pin.x / 100) * r.width
+        var top = r.top + (p.pin.y / 100) * r.height
+        dotPos[p.thread.id] = { left: left, top: top }
+        var cls = 'pin' + (p.thread.resolution ? ' resolved' : '') + (S.openThread === p.thread.id ? ' selected' : '')
+        pinsLayer.appendChild(el('button', {
+          type: 'button',
+          class: cls,
+          style: 'left:' + left + 'px;top:' + top + 'px',
+          'aria-label': 'Pin ' + p.n + (p.thread.resolution ? ' (resolved)' : ''),
+          onclick: function (ev) { ev.stopPropagation(); selectThread(p.thread.id, false) },
+          text: String(p.n),
+        }))
+      })
+    }
+    renderThreadPop()
+  }
+
+  function messageNode(m, isLastReply) {
+    return el('div', { class: 'msg ' + (m.from === 'agent' ? 'agent' : 'user') + (isLastReply ? ' last-reply' : '') }, [
+      el('span', { class: 'who', text: m.from === 'agent' ? 'Agent' : 'You' }),
+      el('span', { text: String(m.text) }),
+    ])
+  }
+  function threadBody(p) {
+    var reply = Core.lastAgentMessage(p.thread)
+    var wrap = el('div', { class: 'thread' })
+    if (p.thread.resolution) {
+      wrap.appendChild(el('div', { class: 'meta', text: 'Resolved' + (typeof p.thread.resolution === 'string' ? ': ' + p.thread.resolution : '') }))
+      if (reply) wrap.appendChild(messageNode(reply, true))
+      var rest = p.thread.messages.filter(function (m) { return m !== reply })
+      rest.forEach(function (m) { wrap.appendChild(messageNode(m, false)) })
+    } else {
+      p.thread.messages.forEach(function (m) { wrap.appendChild(messageNode(m, false)) })
+    }
+    return wrap
+  }
+
+  function renderThreadPop() {
+    var layer = $('layer-pop')
+    layer.querySelectorAll('.pop.thread-pop').forEach(function (n) { n.parentNode.removeChild(n) })
+    if (!S.openThread || !dotPos[S.openThread]) return
+    var p = pinThreads().filter(function (x) { return x.thread.id === S.openThread })[0]
+    if (!p) return
+    var at = dotPos[S.openThread]
+    var boxW = frameBox.clientWidth
+    var left = Math.max(8, Math.min(at.left, boxW - 308))
+    var pop = el('div', { class: 'pop thread-pop', style: 'left:' + left + 'px;top:' + (at.top + 16) + 'px' }, [
+      el('h3', { text: 'Pin ' + p.n + ' on ' + p.pin.pin }),
+      el('div', { class: 'meta', text: p.placement === 'reanchored' ? 'Placed in v' + p.pin.version + ', shown on the same element here' : 'v' + p.pin.version }),
+      threadBody(p),
+      el('div', { class: 'row' }, [el('button', { type: 'button', text: 'Close', onclick: function () { S.openThread = null; renderOverlay(); renderRail() } })]),
+    ])
+    layer.appendChild(pop)
+  }
+
+  var noteShown = null
+  var noteUi = null
+  var NOTE_CLOSED_REASON = 'This review is no longer open for comments. Your text is kept so you can copy it.'
+
+  function syncNoteGate() {
+    if (!noteUi) return
+    var open = canReview()
+    noteUi.send.disabled = !open || noteUi.busy
+    if (!open) noteUi.err.textContent = NOTE_CLOSED_REASON
+    else if (noteUi.err.textContent === NOTE_CLOSED_REASON) noteUi.err.textContent = ''
+  }
+
+  function renderNote() {
+    var layer = $('layer-pop')
+    if (S.note && S.note === noteShown && layer.querySelector('.pop.note-pop')) { syncNoteGate(); return }
+    noteUi = null
+    layer.querySelectorAll('.pop.note-pop').forEach(function (n) { n.parentNode.removeChild(n) })
+    noteShown = S.note
+    if (!S.note) return
+    var note = S.note
+    var boxW = frameBox.clientWidth
+    var left = Math.max(8, Math.min(note.x, boxW - 308))
+    var area = el('textarea', { 'aria-label': 'Comment', placeholder: 'What should change here?' })
+    var err = el('span', { class: 'err' })
+    var send = el('button', { type: 'button', class: 'primary', text: 'Send' })
+    var cancel = el('button', { type: 'button', text: 'Cancel', onclick: function () { S.note = null; renderNote() } })
+    var ui = { send: send, err: err, busy: false }
+    send.addEventListener('click', function () {
+      if (!canReview()) { syncNoteGate(); return }
+      var text = area.value.trim()
+      if (!text) { err.textContent = 'Write a comment first.'; return }
+      ui.busy = true
+      send.disabled = true
+      cancel.disabled = true
+      err.textContent = ''
+      postEvent('comment', { block_id: note.blockId, text: text }, {}).then(function (result) {
+        ui.busy = false
+        if (result === 'ok') {
+          S.note = null
+          renderNote()
+          setNotice('Comment sent.', false)
+          pollNow()
+        } else {
+          cancel.disabled = false
+          err.textContent = 'Could not send. Try again.'
+          syncNoteGate()
+        }
+      })
+    })
+    var pop = el('div', { class: 'pop note-pop', style: 'left:' + left + 'px;top:' + (note.y + 10) + 'px', role: 'dialog', 'aria-label': 'New comment' }, [
+      el('h3', { text: 'Comment on ' + note.label }),
+      area,
+      el('div', { class: 'row' }, [err, cancel, send]),
+    ])
+    layer.appendChild(pop)
+    noteUi = ui
+    syncNoteGate()
+    area.focus()
+  }
+
+  function selectThread(id, navigate) {
+    S.openThread = S.openThread === id && !navigate ? null : id
+    var p = pinThreads().filter(function (x) { return x.thread.id === id })[0]
+    if (navigate && p && inner && p.placement !== 'orphaned') {
+      var s = screenById(p.pin.screen)
+      if (s && s.states.indexOf(p.pin.state) !== -1) S.states[s.id] = p.pin.state
+      if (p.pin.screen !== S.screenId) {
+        goToScreen(p.pin.screen)
+        S.openThread = id
+      }
+    }
+    renderAll()
+  }
+
+  // ---- hover and click in the mock -----------------------------------------
+  function commentAllowed() { return S.mode === 'comment' && canReview() }
+
+  function onInnerMove(ev) {
+    if (!commentAllowed()) return clearHover()
+    var node = ev.target && ev.target.closest ? ev.target.closest('[data-pin]') : null
+    if (node === hoverEl) return
+    hoverEl = node
+    paintHover()
+  }
+  function clearHover() {
+    if (!hoverEl) return
+    hoverEl = null
+    paintHover()
+  }
+  function paintHover() {
+    var layer = $('layer-hover')
+    clear(layer)
+    if (!hoverEl || !hoverEl.isConnected) return
+    var r = visibleBox(hoverEl)
+    if (!r) return
+    var label = inventoryLabel(hoverEl.getAttribute('data-pin'))
+    layer.appendChild(el('div', { class: 'box hover', style: 'left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px' }, [label ? el('span', { class: 'tag', text: label }) : null]))
+  }
+  function onInnerClick(ev) {
+    if (!commentAllowed()) return
+    ev.preventDefault()
+    ev.stopPropagation()
+    var node = ev.target && ev.target.closest ? ev.target.closest('[data-pin]') : null
+    if (!node) {
+      setNotice('This element has no pin key, so it cannot take a comment. Hover to see which elements can.', true)
+      return
+    }
+    var state = currentState()
+    if (!screenById(S.screenId) || !state) {
+      setNotice('Open a screen from the rail first. Comments need a screen and state from the inventory.', true)
+      return
+    }
+    var r = node.getBoundingClientRect()
+    var off = Core.offsetPct(r, ev.clientX, ev.clientY)
+    var blockId
+    try {
+      blockId = Core.formatPinId({ version: boot.version, screen: S.screenId, state: state, pin: node.getAttribute('data-pin'), x: off.x, y: off.y })
+    } catch (e) {
+      setNotice('This element\'s pin key is not valid, so it cannot take a comment.', true)
+      return
+    }
+    S.openThread = null
+    S.note = { blockId: blockId, x: ev.clientX, y: ev.clientY, label: inventoryLabel(node.getAttribute('data-pin')) || node.getAttribute('data-pin') }
+    renderOverlay()
+    renderNote()
+  }
+
+  // ---- inner frame wiring ---------------------------------------------------
+  function applyStates() {
+    var scr = screenEl(S.screenId)
+    if (!scr) return
+    var cur = currentState()
+    stateEls(scr).forEach(function (node) {
+      var hide = node.getAttribute('data-state') !== cur
+      if (node.hidden !== hide) node.hidden = hide
+    })
+  }
+  function refreshFrame() {
+    frameTick = 0
+    if (!inner) return
+    applyStates()
+    renderOverlay()
+    paintHover()
+    renderRail()
+  }
+  function scheduleRefresh() {
+    if (frameTick) return
+    frameTick = requestAnimationFrame(refreshFrame)
+  }
+  function onInnerHash() {
+    if (!inner) return
+    var nextId = Core.currentScreenId(inner.win.location.hash, boot.screens)
+    var moved = nextId !== S.screenId
+    S.screenId = nextId
+    if (Core.isKnownScreen(boot.screens, S.screenId) && !S.visited.has(S.screenId)) {
+      S.visited.add(S.screenId)
+      saveVisited()
+    }
+    if (moved) {
+      S.note = null
+      S.openThread = null
+    }
+    hoverEl = null
+    renderAll()
+  }
+  function goToScreen(id) {
+    if (!inner) return
+    inner.win.location.hash = '#/' + id
+    onInnerHash()
+  }
+  function attach() {
+    var win = frame.contentWindow
+    var doc = null
+    try { doc = frame.contentDocument } catch (e) { doc = null }
+    if (!doc || !doc.documentElement) {
+      inner = null
+      setNotice('The mock document could not be read, so review tools are unavailable.', true)
+      return
+    }
+    inner = { win: win, doc: doc }
+    var style = doc.createElement('style')
+    style.textContent = '[hidden]{display:none !important}'
+    ;(doc.head || doc.documentElement).appendChild(style)
+    win.addEventListener('hashchange', onInnerHash)
+    win.addEventListener('resize', scheduleRefresh)
+    doc.addEventListener('scroll', scheduleRefresh, true)
+    doc.addEventListener('click', onInnerClick, true)
+    doc.addEventListener('mousemove', onInnerMove, true)
+    doc.documentElement.addEventListener('mouseleave', clearHover)
+    if (win.MutationObserver && doc.body) new win.MutationObserver(scheduleRefresh).observe(doc.body, { childList: true, subtree: true })
+    onInnerHash()
+  }
+
+  // ---- rail -----------------------------------------------------------------
+  function pinCountFor(list, id) {
+    return list.filter(function (p) { return p.pin.screen === id }).length
+  }
+  function renderRail() {
+    var rail = $('rail')
+    var list = appMode ? pinThreads() : []
+    var reviewing = canReview()
+    clear(rail)
+    rail.appendChild(el('h2', { text: 'Screens' }))
+    var ul = el('ul')
+    screens.forEach(function (s) {
+      var seen = S.visited.has(s.id)
+      var count = pinCountFor(list, s.id)
+      var item = el('li', { class: 'screen-item' + (s.id === S.screenId ? ' current' : '') }, [
+        el('button', { type: 'button', class: 'go', 'aria-current': s.id === S.screenId ? 'page' : null, onclick: function () { goToScreen(s.id) } }, [
+          el('span', { class: 'dot' + (seen ? ' visited' : ''), title: seen ? 'Visited' : 'Not visited' }),
+          el('span', { class: 'title', text: s.title }),
+          el('span', { class: 'count', text: (seen ? 'visited' : 'not visited') + (appMode ? ', ' + count + (count === 1 ? ' pin' : ' pins') : '') }),
+        ]),
+      ])
+      if (reviewing) {
+        var box = el('input', { type: 'checkbox', 'aria-label': 'Mark ' + s.title + ' as reviewed' })
+        box.checked = S.marks.has(s.id)
+        box.addEventListener('change', function () { if (box.checked) S.marks.add(s.id); else S.marks.delete(s.id) })
+        item.appendChild(el('label', { class: 'mark', title: 'Mark this screen as reviewed' }, [box, 'ok']))
+      }
+      ul.appendChild(item)
+    })
+    rail.appendChild(ul)
+
+    var cur = screenById(S.screenId)
+    if (!cur && S.screenId) {
+      rail.appendChild(el('p', { class: 'note' }, [el('span', { class: 'chip warn', text: 'Screen "' + S.screenId + '" is not in the inventory' })]))
+    }
+    if (cur && cur.skipped_states && cur.skipped_states.length) {
+      rail.appendChild(el('h2', { text: 'Skipped states here' }))
+      rail.appendChild(el('ul', { class: 'skipped' }, cur.skipped_states.map(function (k) { return el('li', { text: k.state + ': ' + k.reason }) })))
+    }
+    var gapsHere = gaps.filter(function (g) { return g.screen === S.screenId })
+    if (gapsHere.length) {
+      rail.appendChild(el('h2', { text: 'Gaps on this screen' }))
+      rail.appendChild(el('ul', { class: 'skipped' }, gapsHere.map(function (g) { return el('li', { text: g.label + ': no matching component' }) })))
+    }
+
+    if (appMode && list.length) {
+      var orphaned = list.filter(function (p) { return p.placement === 'orphaned' })
+      var placed = list.filter(function (p) { return p.placement !== 'orphaned' })
+      if (placed.length) {
+        rail.appendChild(el('h2', { text: 'Pins' }))
+        placed.forEach(function (p) { rail.appendChild(pinRow(p)) })
+      }
+      if (orphaned.length) {
+        rail.appendChild(el('h2', { text: 'Orphaned pins' }))
+        orphaned.forEach(function (p) { rail.appendChild(pinRow(p)) })
+      }
+    }
+  }
+  function pinRow(p) {
+    var open = S.openThread === p.thread.id
+    var first = p.thread.messages[0]
+    var badges = []
+    if (p.thread.resolution) badges.push(el('span', { class: 'badge ok', text: 'resolved' }))
+    if (p.placement === 'reanchored') badges.push(el('span', { class: 'badge', text: 'from v' + p.pin.version }))
+    if (p.placement === 'orphaned') badges.push(el('span', { class: 'badge warn', text: 'element removed in v' + boot.version }))
+    var screen = screenById(p.pin.screen)
+    var head = el('button', { type: 'button', class: 'head', 'aria-expanded': open ? 'true' : 'false', onclick: function () { selectThread(p.thread.id, true) } }, [
+      el('strong', { text: 'Pin ' + p.n }),
+      ' ',
+      el('span', { class: 'meta', text: (screen ? screen.title : p.pin.screen) + ' / ' + p.pin.state + ' / ' + p.pin.pin }),
+      ...badges,
+      el('div', { text: first ? String(first.text).slice(0, 90) : '' }),
+    ])
+    var row = el('div', { class: 'pin-row' + (open ? ' selected' : '') }, [head])
+    var reply = p.thread.resolution ? Core.lastAgentMessage(p.thread) : null
+    if (open) row.appendChild(threadBody(p))
+    else if (reply) row.appendChild(el('div', { class: 'thread' }, [messageNode(reply, true)]))
+    return row
+  }
+
+  // ---- toolbar, banner, verdict bar ----------------------------------------
+  function setNotice(text, isError) {
+    S.notice = text
+    S.noticeError = !!isError
+    clearTimeout(noticeTimer)
+    renderStatus()
+    if (text) noticeTimer = setTimeout(function () { S.notice = ''; renderStatus() }, 6000)
+  }
+  function renderStatus() {
+    var node = $('status')
+    var text = S.paused ? 'Lost contact with the companion, retrying' : S.notice
+    node.textContent = text
+    node.className = 'status' + (S.paused || S.noticeError ? ' error' : '')
+  }
+  function pressed(id, on) { $(id).setAttribute('aria-pressed', on ? 'true' : 'false') }
+
+  function renderToolbar() {
+    $('version-chip').textContent = 'Mock v' + boot.version + (!appMode || boot.version === latestVersion() ? '' : ' (not latest)')
+    var wrap = $('version-wrap')
+    var picker = $('version-picker')
+    if (appMode) {
+      wrap.hidden = false
+      clear(picker)
+      var latest = latestVersion()
+      versionList().forEach(function (v) {
+        var o = el('option', { value: String(v), text: 'v' + v + (v === latest ? ' (latest)' : '') })
+        if (v === boot.version) o.selected = true
+        picker.appendChild(o)
+      })
+    }
+    var reviewing = canReview()
+    if (!reviewing && S.mode === 'comment') { S.mode = 'interact'; clearHover() }
+    pressed('mode-interact', S.mode === 'interact')
+    pressed('mode-comment', S.mode === 'comment')
+    var cm = $('mode-comment')
+    cm.hidden = !appMode
+    cm.disabled = !reviewing
+    cm.title = reviewing ? 'Click an element to pin a comment' : (readOnlyVersion() ? 'Only the latest version takes comments' : 'Comments are open while a review is waiting on you')
+    pressed('vp-desktop', S.viewport === 'desktop')
+    pressed('vp-mobile', S.viewport === 'mobile')
+    frameBox.className = 'frame-box' + (S.viewport === 'mobile' ? ' mobile' : '')
+    var sw = $('state-switch')
+    clear(sw)
+    var s = screenById(S.screenId)
+    if (s && s.states && s.states.length > 1) {
+      sw.hidden = false
+      s.states.forEach(function (st) {
+        sw.appendChild(el('button', { type: 'button', 'aria-pressed': currentState() === st ? 'true' : 'false', onclick: function () { S.states[s.id] = st; S.note = null; renderAll() }, text: st }))
+      })
+    } else sw.hidden = true
+    renderStatus()
+  }
+
+  function renderBanner() {
+    var b = $('banner')
+    clear(b)
+    if (!appMode) {
+      b.hidden = false
+      b.appendChild(el('span', { text: 'Mock v' + boot.version + ' · not the product' }))
+    } else if (staleVersion()) {
+      b.hidden = false
+      b.appendChild(el('span', { role: 'alert', text: 'This version was updated \u2014 reload to review it' }))
+      b.appendChild(el('button', { type: 'button', text: 'Reload', onclick: function () { window.location.reload() } }))
+    } else if (readOnlyVersion()) {
+      b.hidden = false
+      var latest = latestVersion()
+      b.appendChild(el('span', { text: 'v' + boot.version + ' is read-only. New comments go on v' + latest + '.' }))
+      b.appendChild(el('button', { type: 'button', text: 'Go to v' + latest, onclick: function () { goToVersion(latest) } }))
+    } else b.hidden = true
+  }
+  function goToVersion(v) {
+    window.location.href = '/_quirk/mock/' + encodeURIComponent(String(v)) + '?t=' + encodeURIComponent(boot.token)
+  }
+
+  var verdictSig = ''
+  function renderVerdict() {
+    var bar = $('verdict')
+    if (!appMode) { bar.hidden = true; return }
+    var reviewing = canReview()
+    var unvisited = Core.unvisitedScreens(boot.screens, S.visited)
+    var sig = JSON.stringify([reviewing, S.panel, S.submitting, S.verdictError, unvisited])
+    if (sig === verdictSig) return
+    verdictSig = sig
+    var typing = document.activeElement && bar.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA'
+      ? { start: document.activeElement.selectionStart, end: document.activeElement.selectionEnd }
+      : null
+    clear(bar)
+    if (!reviewing) {
+      bar.hidden = true
+      return
+    }
+    bar.hidden = false
+    bar.appendChild(el('strong', { text: 'Your verdict' }))
+    var busy = S.submitting
+    bar.appendChild(el('button', { type: 'button', class: 'primary', disabled: busy, text: 'Looks right', onclick: onLooksRight }))
+    bar.appendChild(el('button', { type: 'button', disabled: busy, text: 'Needs changes', onclick: function () { S.panel = 'changes'; S.verdictError = ''; renderVerdict() } }))
+    bar.appendChild(el('span', { class: 'spacer' }))
+    bar.appendChild(el('button', { type: 'button', disabled: busy, text: 'Skip review', onclick: function () { submitVerdict('skip', null) } }))
+    if (S.verdictError) bar.appendChild(el('span', { class: 'err', role: 'alert', text: S.verdictError }))
+    if (S.panel === 'confirm') {
+      var names = unvisited.map(function (id) { var s = screenById(id); return s ? s.title : id })
+      bar.appendChild(el('div', { class: 'panel' }, [
+        el('div', { text: 'You have not opened ' + names.join(', ') + '. Sign off anyway?' }),
+        el('div', { class: 'row' }, [
+          el('button', { type: 'button', class: 'primary', disabled: busy, text: 'Confirm: looks right', onclick: function () { submitVerdict('looks-right', null) } }),
+          el('button', { type: 'button', disabled: busy, text: 'Keep reviewing', onclick: function () { S.panel = null; renderVerdict() } }),
+        ]),
+      ]))
+    }
+    if (S.panel === 'changes') {
+      var area = el('textarea', { 'aria-label': 'Overall comment (optional)', placeholder: 'Overall comment (optional)' })
+      area.value = S.changesText
+      area.addEventListener('input', function () { S.changesText = area.value })
+      if (typing) {
+        queueMicrotask(function () {
+          area.focus()
+          area.setSelectionRange(typing.start, typing.end)
+        })
+      }
+      bar.appendChild(el('div', { class: 'panel' }, [
+        area,
+        el('div', { class: 'row' }, [
+          el('button', { type: 'button', class: 'primary', disabled: busy, text: 'Send: needs changes', onclick: function () { submitVerdict('needs-changes', S.changesText.trim()) } }),
+          el('button', { type: 'button', disabled: busy, text: 'Cancel', onclick: function () { S.panel = null; renderVerdict() } }),
+        ]),
+      ]))
+    }
+  }
+  function onLooksRight() {
+    S.verdictError = ''
+    if (Core.unvisitedScreens(boot.screens, S.visited).length) { S.panel = 'confirm'; renderVerdict() } else submitVerdict('looks-right', null)
+  }
+  function submitVerdict(verdict, comment) {
+    if (S.submitting || !canReview()) return
+    var ids = screens.map(function (s) { return s.id })
+    var payload = {
+      verdict: verdict,
+      visited: ids.filter(function (id) { return S.visited.has(id) }),
+      marks: ids.filter(function (id) { return S.marks.has(id) }),
+    }
+    if (comment) payload.comment = comment
+    S.submitting = true
+    S.verdictError = ''
+    renderVerdict()
+    var step = S.snap.step
+    postEvent('submit', payload, { nonce: step.nonce, step: step.id }).then(function (result) {
+      S.submitting = false
+      if (result === 'ok') {
+        S.panel = null
+        setNotice('Verdict sent.', false)
+      } else if (result === 'superseded') {
+        S.panel = null
+        S.verdictError = 'That review was replaced by a newer one. Refreshing.'
+      } else S.verdictError = 'Could not send the verdict. Try again.'
+      renderVerdict()
+      pollNow()
+    })
+  }
+
+  function renderAll() {
+    renderToolbar()
+    renderBanner()
+    applyStates()
+    renderRail()
+    renderOverlay()
+    renderNote()
+    paintHover()
+    renderVerdict()
+  }
+
+  // ---- companion transport (same-origin app endpoints only) ------------------
+  function uuid() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID()
+    return 'c-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2)
+  }
+  /** Posts one event, retrying network errors with the same client_id so the server can dedupe. */
+  function postEvent(type, payload, scope) {
+    var body = { client_id: uuid(), type: type, payload: payload }
+    if (scope.nonce) body.nonce = scope.nonce
+    if (scope.step) body.step = scope.step
+    var text = JSON.stringify(body)
+    function attempt(n) {
+      return fetch('/_quirk/app/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Quirk-Token': boot.token },
+        body: text,
+      }).then(function (r) {
+        if (r.status === 409) return 'superseded'
+        return r.ok ? 'ok' : 'error'
+      }, function () {
+        if (n >= 3) return 'error'
+        return new Promise(function (resolve) { setTimeout(resolve, 200 * (n + 1)) }).then(function () { return attempt(n + 1) })
+      })
+    }
+    return attempt(0)
+  }
+
+  var rev = ''
+  var failures = 0
+  var inflight = false
+  var pollTimer = null
+  function pollDelay() {
+    return failures < 3 ? 1000 : Math.min(5000, 1000 * Math.pow(2, failures - 2))
+  }
+  function poll() {
+    if (inflight) return
+    inflight = true
+    fetch('/_quirk/app/snapshot?rev=' + encodeURIComponent(rev), { cache: 'no-store' })
+      .then(function (r) {
+        if (r.status === 200) {
+          return r.json().then(function (snap) {
+            rev = String(snap.rev)
+            S.snap = snap
+            renderAll()
+          })
+        }
+        if (r.status !== 204) throw new Error('snapshot ' + r.status)
+        return null
+      })
+      .then(function () {
+        var recovered = failures > 0
+        failures = 0
+        if (S.paused || recovered) { S.paused = false; renderStatus() }
+      })
+      .catch(function () {
+        failures += 1
+        if (failures >= 3 && !S.paused) { S.paused = true; renderStatus() }
+      })
+      .then(function () {
+        inflight = false
+        clearTimeout(pollTimer)
+        pollTimer = setTimeout(poll, pollDelay())
+      })
+  }
+  function pollNow() {
+    if (!appMode) return
+    clearTimeout(pollTimer)
+    poll()
+  }
+
+  // ---- controls ------------------------------------------------------------
+  $('mode-interact').addEventListener('click', function () { S.mode = 'interact'; clearHover(); renderToolbar() })
+  $('mode-comment').addEventListener('click', function () { if (canReview()) { S.mode = 'comment'; renderToolbar() } })
+  $('vp-desktop').addEventListener('click', function () { S.viewport = 'desktop'; renderToolbar(); scheduleRefresh() })
+  $('vp-mobile').addEventListener('click', function () { S.viewport = 'mobile'; renderToolbar(); scheduleRefresh() })
+  $('show-changes').addEventListener('change', function (ev) {
+    S.showChanges = ev.target.checked
+    if (S.showChanges && !changed.size) setNotice('Nothing was recorded as changed in this version.', false)
+    renderOverlay()
+  })
+  $('version-picker').addEventListener('change', function (ev) {
+    var v = Number(ev.target.value)
+    if (v !== boot.version) goToVersion(v)
+  })
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && (S.note || S.openThread)) { S.note = null; S.openThread = null; renderNote(); renderOverlay(); renderRail() }
+  })
+  window.addEventListener('resize', scheduleRefresh)
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') pollNow() })
+
+  frame.addEventListener('load', attach)
+  frame.srcdoc = Core.withBase(String(boot.mock_html || ''))
+  renderAll()
+  if (appMode) poll()
+})()
+</script>
+</body>
+</html>
