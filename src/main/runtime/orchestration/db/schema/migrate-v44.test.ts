@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import Database from '../../../../sqlite/sync-database'
+import Database, { type SqliteStatement } from '../../../../sqlite/sync-database'
 import { selectOrchestrationPointerBatch } from '../../mailbox-pointer-eligibility'
 import { SCHEMA_VERSION } from '../contract-constants'
 import { OrchestrationDb } from '../orchestration-db'
@@ -10,27 +10,45 @@ import { dropDerivedDeliverySchema } from './derived-delivery-test-fixture'
 
 const COORDINATOR_PANE = 'tab_coord:11111111-1111-4111-8111-111111111111'
 
+function columnValues(rows: Record<string, unknown>[], column: string): unknown[] {
+  return rows.map((row) => row[column])
+}
+
+function singleSql(statement: SqliteStatement): string {
+  const sql = statement.get()?.sql
+  if (typeof sql !== 'string') {
+    throw new Error('expected one stored SQL statement')
+  }
+  return sql
+}
+
 /** Turns a current database back into the shape a v43 build left: no workstream column, old type CHECK. */
 function downgradeToV43(raw: Database): void {
   dropDerivedDeliverySchema(raw)
   raw.exec('ALTER TABLE runs DROP COLUMN workstream_id')
-  const table = raw
-    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'messages'")
-    .get() as { sql: string }
-  const indexes = raw
-    .prepare(
-      "SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'messages' AND sql IS NOT NULL"
-    )
-    .all() as { sql: string }[]
+  const tableSql = singleSql(
+    raw.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'messages'")
+  )
+  const indexes = columnValues(
+    raw
+      .prepare(
+        "SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'messages' AND sql IS NOT NULL"
+      )
+      .all(),
+    'sql'
+  )
   raw.exec('DROP TRIGGER IF EXISTS trg_messages_route_coordinator_mail')
   raw.exec(`
-    ${table.sql.replace('CREATE TABLE messages', 'CREATE TABLE messages_v43').replace(", 'workstream_signal'", '')};
+    ${tableSql.replace('CREATE TABLE messages', 'CREATE TABLE messages_v43').replace(", 'workstream_signal'", '')};
     INSERT INTO messages_v43 SELECT * FROM messages;
     DROP TABLE messages;
     ALTER TABLE messages_v43 RENAME TO messages;
   `)
   for (const index of indexes) {
-    raw.exec(index.sql)
+    if (typeof index !== 'string') {
+      throw new Error('expected index SQL')
+    }
+    raw.exec(index)
   }
   raw.pragma('user_version = 43')
 }
@@ -78,11 +96,9 @@ describe('orchestration schema v44', () => {
     return { runId: run.id, sequences }
   }
   function messagesSql(db: OrchestrationDb): string {
-    return (
-      db.db
-        .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'messages'")
-        .get() as { sql: string }
-    ).sql
+    return singleSql(
+      db.db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'messages'")
+    )
   }
 
   it('adds a null workstream column to a v43 database and keeps its rows', () => {
@@ -95,11 +111,10 @@ describe('orchestration schema v44', () => {
     expect(db.hasColumn('runs', 'workstream_id')).toBe(true)
     expect(db.getRun(runId)?.workstream_id).toBeNull()
     expect(
-      (
-        db.db.prepare('SELECT sequence FROM messages ORDER BY sequence').all() as {
-          sequence: number
-        }[]
-      ).map((row) => row.sequence)
+      columnValues(
+        db.db.prepare('SELECT sequence FROM messages ORDER BY sequence').all(),
+        'sequence'
+      )
     ).toEqual(sequences)
   })
 
@@ -118,11 +133,12 @@ describe('orchestration schema v44', () => {
 
     expect(messagesSql(db)).toContain("'workstream_signal'")
     expect(signal.sequence).toBeGreaterThan(Math.max(...sequences))
-    const indexes = (
+    const indexes = columnValues(
       db.db
         .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'messages'")
-        .all() as { name: string }[]
-    ).map((row) => row.name)
+        .all(),
+      'name'
+    )
     expect(indexes).toEqual(expect.arrayContaining(['idx_messages_id', 'idx_inbox', 'idx_thread']))
   })
 
