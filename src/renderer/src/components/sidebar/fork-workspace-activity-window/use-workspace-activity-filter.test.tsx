@@ -86,10 +86,11 @@ describe('useWorkspaceActivityFilter', () => {
 
     it('ignores the store window and follows the source on rerender', () => {
       useAppStore.setState({ workspaceActivityWindow: 'week' })
+      const initialWindow = widenWindow('all')
       const { result, rerender } = renderHook(
         (window: 'all' | 'month') =>
           useWorkspaceActivityFilter({ workspaceActivityWindow: window }),
-        { initialProps: 'all' as 'all' | 'month' }
+        { initialProps: initialWindow }
       )
       expect(result.current.workspaceActivityWindow).toBe('all')
 
@@ -121,3 +122,7 @@ describe('useWorkspaceActivityFilter', () => {
     })
   })
 })
+
+function widenWindow(window: 'all' | 'month'): 'all' | 'month' {
+  return window
+}

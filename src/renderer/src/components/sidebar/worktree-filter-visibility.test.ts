@@ -87,8 +87,8 @@ describe('worktreePassesSidebarFilters on a saved view', () => {
   })
 
   it('reports a row hidden by the view’s project filter while the global filters are empty', () => {
-    mocks.getState.mockReturnValue({
-      ...(stateWithLocalScopedTwins() as object),
+    mocks.getState.mockReturnValue(
+      Object.assign({}, stateWithLocalScopedTwins(), {
       workspaceHostScope: 'all',
       visibleWorkspaceHostIds: null,
       savedWorkspaceViews: [
@@ -103,7 +103,8 @@ describe('worktreePassesSidebarFilters on a saved view', () => {
           createdAt: 0
         }
       ]
-    })
+      })
+    )
 
     expect(worktreePassesSidebarFilters(TWIN_ID)).toBe(true)
     useWorkspaceViewWindowStore.setState({ activeViewId: 'view-1', drafts: {} })

@@ -12,16 +12,21 @@ import {
   useHostSupportsViewActivityFilters
 } from './ui-update-host-compat'
 
-const mocks = vi.hoisted(() => ({
+const mocks = vi.hoisted(() => {
+  const nullable = <T,>(value: T | null): T | null => value
+  const environment = nullable<{ id: string }>({ id: 'env-1' })
+  const cached = nullable<boolean>(null)
+  return {
   pairedWeb: false,
-  environment: { id: 'env-1' } as { id: string } | null,
+  environment,
   supported: new Set<string>(),
   failingProbes: new Set<string>(),
   supportedByEnvironment: new Map<string, Set<string>>(),
   probeGates: new Map<string, Promise<void>>(),
   statusListeners: new Set<() => void>(),
-  cached: null as boolean | null
-}))
+  cached
+  }
+})
 
 vi.mock('@/lib/desktop-window-chrome', () => ({
   isPairedWebClientWindow: () => mocks.pairedWeb
