@@ -29,6 +29,19 @@ describe('getMostUrgentPromptCacheStartedAt', () => {
 
     expect(startedAt).toBe(300)
   })
+
+  it("counts the worktree's native chat panes but not its other unified tabs", () => {
+    const startedAt = getMostUrgentPromptCacheStartedAt(
+      [{ id: 'tab-1' }],
+      { 'tab-1:pane-a': 300, 'chat-1:pane-a': 200, 'editor-1:pane-a': 100 },
+      [
+        { id: 'chat-1', contentType: 'agent-session', agentSessionAgent: 'claude' },
+        { id: 'editor-1', contentType: 'editor' }
+      ]
+    )
+
+    expect(startedAt).toBe(200)
+  })
 })
 
 describe('getPromptCacheCountdownForPane', () => {

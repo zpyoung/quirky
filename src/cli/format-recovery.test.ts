@@ -94,6 +94,19 @@ describe('worktree selector recovery', () => {
     expect(output).toContain('a bare repository id is not a worktree id')
   })
 
+  it('blames --repo, not the creation keyword, when worker-start creates a worktree', () => {
+    const output = formatCliError(selectorNotFound(), {
+      commandPath: ['orchestration', 'worker-start'],
+      worktreeSelector: 'new-top-level',
+      repoSelector: 'path:/repos/customcheckout'
+    })
+
+    expect(output).toContain(
+      'No Quirky repo matched the repo selector "path:/repos/customcheckout"'
+    )
+    expect(output).not.toContain('worktree selector')
+  })
+
   it('carries the same recovery into the --json failure envelope', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
 

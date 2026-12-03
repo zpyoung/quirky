@@ -9,7 +9,8 @@ import type { AskStreamEvent, AskStreamFrameInput } from './ask-stream-frame-sch
 
 export type MobileAsk = {
   askId: string
-  paneKey: string
+  /** Null for global asks (native chat, brain, handoff) that belong to a worktree but dock to no pane. */
+  paneKey: string | null
   worktreeId: string
   status: AskStatus
   spec: AskSpec
@@ -44,10 +45,10 @@ function askFromEvent(
   previous: MobileAsk | undefined,
   arrival: number
 ): MobileAsk | null {
-  // Handoff asks have no pane, and without a worktree there is no session to show the card in.
+  // without a worktree there is no session to show the card in
   const worktreeId = event.worktreeId ?? previous?.worktreeId
-  const paneKey = event.paneKey ?? previous?.paneKey
-  if (!worktreeId || !paneKey) {
+  const paneKey = event.paneKey ?? previous?.paneKey ?? null
+  if (!worktreeId) {
     return null
   }
   let spec = previous?.spec
@@ -152,14 +153,19 @@ export function applyAskStreamFrame(
   }
 }
 
-/** The ask each pane of `worktreeId` is currently showing: its earliest-registered live ask. */
+/** The ask each pane of `worktreeId` is currently showing (its earliest-registered live ask), plus every live global ask. */
 export function currentLiveAsksForWorktree(
   state: AskRegistryState,
   worktreeId: string
 ): MobileAsk[] {
   const earliestByPane = new Map<string, MobileAsk>()
+  const global: MobileAsk[] = []
   for (const ask of state.asks.values()) {
     if (ask.worktreeId !== worktreeId || isTerminalAskStatus(ask.status)) {
+      continue
+    }
+    if (ask.paneKey === null) {
+      global.push(ask)
       continue
     }
     const held = earliestByPane.get(ask.paneKey)
@@ -167,7 +173,7 @@ export function currentLiveAsksForWorktree(
       earliestByPane.set(ask.paneKey, ask)
     }
   }
-  return [...earliestByPane.values()].sort((a, b) => a.arrival - b.arrival)
+  return [...earliestByPane.values(), ...global].sort((a, b) => a.arrival - b.arrival)
 }
 
 /** Asks of this worktree that finished, newest first, for the collapsed summary. */

@@ -1,8 +1,12 @@
 import { useCallback, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { unwrapRuntimeRpcResult } from '@/runtime/runtime-rpc-result'
-import type { AskCardModel as StoredAskCard } from '@/store/slices/fork-ask-question-tool/asks'
+import {
+  selectChatPaneHeadAsks,
+  type AskCardModel as StoredAskCard
+} from '@/store/slices/fork-ask-question-tool/asks'
 import { Card } from '@/components/ui/card'
 import { SecuritySurface } from '@/components/ui/security-surface'
 import type { AskAnswers } from '../../../../shared/fork-ask-question-tool/ask-answer-envelope'
@@ -68,18 +72,19 @@ function GlobalAskItem({ entry }: GlobalAskItemProps): React.JSX.Element | null 
 }
 
 /**
- * Asks with no terminal pane to dock to (the brain, scripts, remote callers, approvals for their
- * actions) as a card stack that leaves the rest of the app usable. Rendered inside the app-level
- * notification stack.
+ * Asks with no terminal pane to dock to (the brain, scripts, remote callers, chat sessions,
+ * approvals for their actions) as a card stack that leaves the rest of the app usable. Rendered
+ * inside the app-level notification stack.
  */
 export function GlobalAskPrompt(): React.JSX.Element | null {
   const globalAsks = useAppStore((state) => state.globalAsks)
-  if (globalAsks.length === 0) {
+  const chatPaneAsks = useAppStore(useShallow(selectChatPaneHeadAsks))
+  if (globalAsks.length === 0 && chatPaneAsks.length === 0) {
     return null
   }
   return (
     <>
-      {globalAsks.map((entry) => (
+      {[...globalAsks, ...chatPaneAsks].map((entry) => (
         <GlobalAskItem key={entry.askId} entry={entry} />
       ))}
     </>

@@ -2,6 +2,7 @@ import type {
   SessionOptionDescriptor,
   SessionOptionSelectChoice
 } from '../../../src/shared/native-chat-session-options'
+import { effortChangeNoticeEnglish } from '../../../src/shared/native-chat-picker-rules'
 
 export type PriorEffort = Pick<SessionOptionSelectChoice, 'value' | 'label'>
 
@@ -40,9 +41,9 @@ export function effortCarryNotice(
     return null
   }
   const kind = snapshot.find((descriptor) => descriptor.id === 'model')?.kind
-  const modelLabel =
+  const model =
     kind?.type === 'select'
-      ? (kind.choices.find((choice) => choice.value === carry.model)?.label ?? 'this model')
-      : 'this model'
-  return `Effort is ${effort.label} for ${modelLabel}`
+      ? (kind.choices.find((choice) => choice.value === carry.model)?.label ?? null)
+      : null
+  return effortChangeNoticeEnglish({ effort: effort.label, model })
 }

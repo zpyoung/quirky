@@ -1,20 +1,34 @@
+import type { AgentSessionContextUsage } from '../../../../../shared/agent-session-context-usage'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../../../shared/agent-session-turn-record'
 
-/** How long Claude keeps a prompt cache warm after the turn that wrote it. */
-export const CLAUDE_CACHE_TTL_MS = 300_000
 const WARNING_MS = 60_000
 
+/** Cached prompt tokens a turn's responses used, or null when it records no cache facts. */
+function cachedTokens(facts: AgentSessionContextUsage | undefined): number | null {
+  if (facts?.promptCache) {
+    return facts.promptCache.tokens
+  }
+  // older hosts write the cache only inside the estimate, which a `/context` report later replaces
+  const used = facts?.used
+  return used?.kind === 'estimate'
+    ? used.usage.cacheReadInputTokens + used.usage.cacheCreationInputTokens
+    : null
+}
+
 /**
- * Milliseconds left on the cache of the newest turn of the session's own agent (subagent turns are skipped), or null when there is nothing to count:
- * not Claude, no settled turn since the latest harness switch, no cached tokens in its context usage, or the cache has expired.
+ * Milliseconds left on the prompt cache of the session's own agent (subagent turns are skipped), counted
+ * `ttlMs` from the end of the newest turn that reached the model, or null when there is nothing to count:
+ * not Claude, a turn still running, no such turn since the latest harness switch, no cached tokens, or the
+ * cache has expired.
  */
 export function cacheMsRemaining(
   items: readonly AgentJournalRenderItem[],
   sessionAgent: string,
-  now: number
+  now: number,
+  ttlMs: number
 ): number | null {
-  if (sessionAgent !== 'claude') {
+  if (sessionAgent !== 'claude' || ttlMs <= 0) {
     return null
   }
   for (let index = items.length - 1; index >= 0; index -= 1) {
@@ -29,12 +43,15 @@ export function cacheMsRemaining(
     if (!turn) {
       continue
     }
-    const used = turn.contextUsage?.used
-    if (turn.completedAt === undefined || used?.kind !== 'estimate') {
+    if (turn.completedAt === undefined) {
       return null
     }
-    const cached = used.usage.cacheReadInputTokens + used.usage.cacheCreationInputTokens
-    const left = turn.completedAt + CLAUDE_CACHE_TTL_MS - now
+    const cached = cachedTokens(turn.contextUsage)
+    if (cached === null) {
+      // a turn that never reached the model, such as a local command, leaves the earlier cache running
+      continue
+    }
+    const left = turn.completedAt + ttlMs - now
     return cached > 0 && left > 0 ? left : null
   }
   return null

@@ -58,7 +58,8 @@ describe('cross-version host descriptor in the pairing offer', () => {
 
   it('an old client pairs with a new host and drops the descriptor', () => {
     const url = current.encodePairingOffer({ ...BASE_OFFER, hostDescriptor: DESCRIPTOR })
-    expect(released.parsePairingCode(url)).toEqual(BASE_OFFER)
+    // The deep-link scheme is OS-level, not wire: the released parser only knows its own.
+    expect(released.parsePairingCode(url.replace('quirky://', 'orca://'))).toEqual(BASE_OFFER)
     expect(current.parsePairingCode(url)).toEqual({ ...BASE_OFFER, hostDescriptor: DESCRIPTOR })
   })
 
