@@ -13,6 +13,7 @@ import { useNativeChatInteractiveSend } from '../../native-chat/use-native-chat-
 import { isTerminalInputQuarantined } from '../terminal-input-quarantine'
 import { submitToTerminalAgent } from './terminal-dock-submit'
 import { useTerminalInputQuarantined } from './use-terminal-input-quarantined'
+import { usePtySwapDraftHold } from './use-pty-swap-draft-hold'
 
 export type TerminalDockComposerProps = {
   ref: Ref<ComposerHandle>
@@ -27,7 +28,7 @@ export type TerminalDockComposerProps = {
 /**
  * The composer under an agent terminal. It types straight into the agent's PTY, with the same
  * editor, attachments and IME handling as the chat, and holds sends while the terminal's input is
- * quarantined after a re-attach.
+ * quarantined after a re-attach, and once for a draft written before the pane's PTY was swapped.
  */
 export function TerminalDockComposer({
   ref,
@@ -40,6 +41,7 @@ export function TerminalDockComposer({
   const working = useAppStore((state) => state.agentStatusByPaneKey[paneKey]?.state === 'working')
   const quarantined = useTerminalInputQuarantined(terminalTabId)
   const interactiveSend = useNativeChatInteractiveSend(terminalTabId, paneKey, targetPtyId, agent)
+  const holdSendAfterPtySwap = usePtySwapDraftHold(paneKey, targetPtyId)
   const resolveTarget = useCallback((): NativeChatResolvedTarget | null => {
     if (!targetPtyId || isTerminalInputQuarantined(terminalTabId)) {
       return null
@@ -50,8 +52,13 @@ export function TerminalDockComposer({
     () => ({ paneKey, terminalTabId, agent, targetPtyId, resolveTarget }),
     [agent, paneKey, resolveTarget, targetPtyId, terminalTabId]
   )
-  const onSubmit: ComposerSubmit = (text, attachments) =>
-    submitToTerminalAgent({ agent, target: resolveTarget(), text, attachments })
+  const onSubmit: ComposerSubmit = (text, attachments) => {
+    const target = resolveTarget()
+    if (target && holdSendAfterPtySwap()) {
+      return false
+    }
+    return submitToTerminalAgent({ agent, target, text, attachments })
+  }
 
   return (
     <Composer

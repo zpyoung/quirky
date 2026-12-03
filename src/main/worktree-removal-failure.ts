@@ -1,24 +1,41 @@
 import { deleteBranchOfUnregisteredWorktree } from './git/worktree-removal'
-import { isCheckoutRegistered, isUnregisteredRemovalLeftover } from './worktree-removal-leftover'
+import {
+  directoryIdentity,
+  isCheckoutRegistered,
+  isUnregisteredRemovalLeftover,
+  RemovalLeftoverInUseError,
+  stopProcessesHint
+} from './worktree-removal-leftover'
 import type { WorktreeRemovalFailure, WorktreeRemovalRecord } from './worktree-removal-records'
 import { worktreeCheckoutExists } from './worktree-removal-table'
 
 /**
  * The failure to keep for a delete that failed after Git dropped the registration with the
  * checkout still on disk, once the rest of the delete's Git side ran; undefined otherwise.
+ * `ownLeftover` vouches that the folder there is the one the delete was removing, so a later
+ * Delete may remove it too.
  */
 export async function failureLeftByGit(
   record: WorktreeRemovalRecord,
   error: unknown,
-  cleanupPushTargetRemote: (() => Promise<void>) | undefined
+  cleanupPushTargetRemote: (() => Promise<void>) | undefined,
+  ownLeftover = false
 ): Promise<WorktreeRemovalFailure | undefined> {
   if (!(await isCheckoutLeftUnregistered(record))) {
     return undefined
   }
-  const failure = {
-    message: error instanceof Error ? error.message : String(error),
-    failedAt: Date.now()
-  }
+  const message = error instanceof Error ? error.message : String(error)
+  const leftover = ownLeftover ? await directoryIdentity(record.worktreePath) : undefined
+  const failure: WorktreeRemovalFailure = leftover
+    ? {
+        message:
+          error instanceof RemovalLeftoverInUseError
+            ? message
+            : `${message}${await stopProcessesHint(record.worktreePath)}`,
+        failedAt: Date.now(),
+        leftover
+      }
+    : { message, failedAt: Date.now() }
   await finishGitSideOfFailedRemoval(record, cleanupPushTargetRemote)
   return failure
 }
@@ -26,7 +43,7 @@ export async function failureLeftByGit(
 /**
  * What the delete's finish would have done once Git let go of the checkout, run in the same
  * operation: the branch per the recorded choice and the push-target remote. Deletes no files, so
- * the failed record owes only the folder, which the user removes.
+ * the failed record owes only the folder, which Delete removes.
  */
 async function finishGitSideOfFailedRemoval(
   record: WorktreeRemovalRecord,

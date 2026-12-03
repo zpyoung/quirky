@@ -34,6 +34,11 @@ export type WorktreeRemovalRecord = {
 export type WorktreeRemovalFailure = {
   message: string
   failedAt: number
+  /**
+   * Identity of the folder Git was deleting when it failed, which Delete may then remove; absent
+   * when the failure cannot vouch that the folder at the path is that one.
+   */
+  leftover?: string
 }
 
 type PersistedWorktreeRemovalRecords = {
@@ -49,9 +54,14 @@ function parseFailure(value: unknown): WorktreeRemovalFailure | null | undefined
   if (value === undefined) {
     return undefined
   }
-  return isRecord(value) && typeof value.message === 'string' && typeof value.failedAt === 'number'
-    ? { message: value.message, failedAt: value.failedAt }
-    : null
+  if (!isRecord(value) || typeof value.message !== 'string' || typeof value.failedAt !== 'number') {
+    return null
+  }
+  return {
+    message: value.message,
+    failedAt: value.failedAt,
+    ...(typeof value.leftover === 'string' ? { leftover: value.leftover } : {})
+  }
 }
 
 function parseRecord(value: unknown): WorktreeRemovalRecord | null {

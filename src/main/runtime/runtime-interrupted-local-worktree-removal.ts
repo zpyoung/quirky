@@ -16,8 +16,11 @@ import { areWorktreePathsEqual } from '../git/worktree-path-comparison'
 import { getLocalProjectWorktreeGitOptions } from '../project-runtime-git-options'
 import { findRegisteredDeletableWorktree } from '../worktree-removal-safety'
 import {
+  assertOnlyRemovalLeftoverAtPath,
   assertUnregisteredCheckoutGone,
-  differentCheckoutAtPathError
+  differentCheckoutAtPathError,
+  RemovalLeftoverInUseError,
+  removeUnregisteredRemovalLeftover
 } from '../worktree-removal-leftover'
 import { CLIENT_REMOVAL_HOME, getPathOps } from '../worktree-removal-home-guard'
 import { removeStaleLocalWorktreeRegistration } from '../local-worktree-removal-recovery'
@@ -40,6 +43,8 @@ type InterruptedWorktreeRemovalHost = {
   preservedBranchCleanup: Pick<RuntimePreservedBranchCleanup, 'preserveHead' | 'remember'>
   /** A retry's teardown: terminals opened in the folder before the user removed it. */
   stopPtys?: () => Promise<void>
+  /** A retry's leftover: identity of the folder the failed delete left, which Delete removes. */
+  leftover?: string
   /** Drops the worktree's host state (metadata, history, caches), as every removal path does. */
   purge: (record: WorktreeRemovalRecord) => void
   onRemoved: (record: WorktreeRemovalRecord) => void
@@ -58,11 +63,15 @@ export function interruptedLocalWorktreeRemovalJob(
       record.worktreeId,
       LOCAL_EXECUTION_HOST_ID
     )?.pushTarget
+  let gitDeletingCheckout = false
   return {
     run: async (stopSignal) => {
       const removedPushTarget = resolveRemovedPushTarget()
       const result = await finishInterruptedLocalWorktreeRemoval({
         record,
+        onGitDelete: () => {
+          gitDeletingCheckout = true
+        },
         store: host.store,
         stopSignal,
         removedPushTarget,
@@ -73,6 +82,7 @@ export function interruptedLocalWorktreeRemovalJob(
         },
         closeWatchers: host.closeWatchers,
         stopPtys: host.stopPtys,
+        leftover: host.leftover,
         preserveBranchHead: (result, fallbackHead) =>
           host.preservedBranchCleanup.preserveHead(result, fallbackHead),
         // remember() clears the cleanup target when no branch was preserved.
@@ -91,6 +101,8 @@ export function interruptedLocalWorktreeRemovalJob(
       return result
     },
     publish: () => host.publish(record.repoId),
+    failureLeavesOwnLeftover: (error) =>
+      gitDeletingCheckout || error instanceof RemovalLeftoverInUseError,
     cleanupPushTargetRemote: async () => {
       const repo = host.store.getRepo(record.repoId)
       if (repo) {
@@ -114,6 +126,8 @@ type InterruptedLocalWorktreeRemovalArgs = Pick<
   record: WorktreeRemovalRecord
   acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
   stopPtys?: () => Promise<void>
+  leftover: string | undefined
+  onGitDelete: () => void
   stopSignal: AbortSignal
 }
 
@@ -121,7 +135,8 @@ type InterruptedLocalWorktreeRemovalArgs = Pick<
  * Finishes a removal a quit or crash interrupted, or a failed one whose folder the user removed.
  * What is left comes from Git and disk, not the record: a checkout Git registers is deleted by Git
  * with the recorded choices, or only unregistered when its `.git` is gone; a folder Git no longer
- * registers is refused, never deleted; with the folder gone, the rest of the delete finishes.
+ * registers is refused unless it is the recorded leftover of a failed delete, which a retry deletes;
+ * with the folder gone, the rest of the delete finishes.
  */
 async function finishInterruptedLocalWorktreeRemoval(
   args: InterruptedLocalWorktreeRemovalArgs
@@ -177,9 +192,13 @@ async function finishInterruptedLocalWorktreeRemoval(
     })
     deletable = undefined
   }
+  // Only where Git did the removal itself: a checkout it merely unregistered above keeps its files.
+  const leftover = registered ? undefined : args.leftover
   // Before the teardown, so a refused folder keeps its terminals and watchers.
   if (!deletable) {
-    await assertUnregisteredCheckoutGone(record.worktreePath, worktrees)
+    await (leftover
+      ? assertOnlyRemovalLeftoverAtPath(record, leftover, worktrees)
+      : assertUnregisteredCheckoutGone(record.worktreePath, worktrees))
   }
   const gate = await args.acquireWatcherRemoval(record.worktreePath)
   if (args.stopPtys) {
@@ -191,11 +210,20 @@ async function finishInterruptedLocalWorktreeRemoval(
     }
   }
   if (deletable) {
+    args.onGitDelete()
     return finishRuntimeLocalWorktreeRemoval(finishArgs, deletable, gate, args.stopSignal)
   }
   let result: RemoveWorktreeResult
   let removed = false
   try {
+    if (leftover) {
+      // Listed again: a worktree registered inside the folder during the teardown would go with it.
+      await removeUnregisteredRemovalLeftover(
+        record,
+        leftover,
+        await listWorktreesStrict(repo.path, localOptions)
+      )
+    }
     result = await finishUnregisteredWorktreeRemoval(
       repo.path,
       record.worktreePath,

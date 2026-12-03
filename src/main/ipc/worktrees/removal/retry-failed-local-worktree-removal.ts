@@ -24,7 +24,7 @@ export function retryFailedLocalWorktreeRemoval(
   removalHostId: ExecutionHostId
 ): Promise<RemoveWorktreeResult> | undefined {
   const { store, runtime, options } = context
-  return retryFailedWorktreeRemoval(args.worktreeId, removalHostId, (record) =>
+  return retryFailedWorktreeRemoval(args.worktreeId, removalHostId, (record, failure) =>
     interruptedLocalWorktreeRemovalJob(record, {
       store,
       acquireWatcherRemoval: (path) => runtime.acquireFileWatcherRemoval(path),
@@ -33,6 +33,7 @@ export function retryFailedLocalWorktreeRemoval(
         stopPtysForDestructiveWorktreeRemoval(runtime, record.worktreeId, {
           allowUnverifiedStop: args.allowUnverifiedPtyStop
         }),
+      leftover: failure?.leftover,
       preservedBranchCleanup: {
         preserveHead: preserveBranchHeadFallback,
         remember: (worktreeId, _hostId, result, fallbackHead, pushTarget) =>

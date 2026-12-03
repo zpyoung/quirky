@@ -2,7 +2,7 @@
 // registration even when it cannot delete a file, so Quirky must keep the leftover listed and
 // retryable itself. macOS only: `chflags uchg` is the portable way to make a file undeletable for
 // the file's owner; worktree-failed-removal.test.ts covers the same rules with Git mocked.
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -122,8 +122,11 @@ function jobHost(purged: string[], stopPtys = vi.fn(async () => {}), pushTarget?
 async function deleteRow(purged: string[], stopPtys = vi.fn(async () => {})): Promise<unknown> {
   const listed = await listWorktreesStrict(repoPath)
   const retried = await retryFailedRemovalUnlessRegistered(worktreeId, worktreePath, listed, () =>
-    retryFailedWorktreeRemoval(worktreeId, 'local', (record) =>
-      interruptedLocalWorktreeRemovalJob(record, jobHost(purged, stopPtys))
+    retryFailedWorktreeRemoval(worktreeId, 'local', (record, failure) =>
+      interruptedLocalWorktreeRemovalJob(record, {
+        ...jobHost(purged, stopPtys),
+        leftover: failure?.leftover
+      })
     )
   ).catch((reason: unknown) => reason)
   if (retried !== true) {
@@ -267,8 +270,49 @@ describe.skipIf(process.platform !== 'darwin')('a worktree delete Git fails part
     expect(await listedRows()).toHaveLength(1)
   })
 
-  it('Delete refuses while the leftover is there, and finishes metadata and record once the user removed it', async () => {
+  it('Delete removes the folder the failed delete left, after the teardown, and finishes metadata and record', async () => {
     await failInSession()
+    await setImmutable(false)
+    const purged: string[] = []
+    const stopPtys = vi.fn(async () => {
+      expect(existsSync(lockedFile)).toBe(true)
+    })
+
+    expect(await deleteRow(purged, stopPtys)).toBeUndefined()
+
+    expect(stopPtys).toHaveBeenCalledTimes(1)
+    expect(existsSync(worktreePath)).toBe(false)
+    expect(await git(['branch', '--list', 'feature'])).toBe('')
+    expect(purged).toEqual([worktreeId])
+    expect(await readWorktreeRemovalRecords(recordsDir)).toEqual([])
+    expect(await listedRows()).toEqual([])
+  })
+
+  it('Delete names a process still working in the leftover when it cannot remove it, and works once it stops', async () => {
+    await failInSession()
+    const holder = spawn('sleep', ['30'], { cwd: join(worktreePath, 'node_modules') })
+    try {
+      const purged: string[] = []
+
+      const error = String(await deleteRow(purged))
+
+      expect(error).toContain(`Could not delete the folder left at ${worktreePath}`)
+      expect(error).toContain(`sleep (pid ${holder.pid})`)
+      expect(existsSync(lockedFile)).toBe(true)
+      expect(purged).toEqual([])
+      expect(await listedRows()).toEqual([{ path: worktreePath, removalError: error.slice(7) }])
+    } finally {
+      holder.kill()
+    }
+    await setImmutable(false)
+
+    expect(await deleteRow([])).toBeUndefined()
+    expect(existsSync(worktreePath)).toBe(false)
+    expect(await readWorktreeRemovalRecords(recordsDir)).toEqual([])
+  })
+
+  it('Delete refuses a leftover it cannot vouch for, and finishes once the user removed it', async () => {
+    await failStartupFinish()
     await setImmutable(false)
     const purged: string[] = []
     const stopPtys = vi.fn(async () => {})
@@ -276,20 +320,14 @@ describe.skipIf(process.platform !== 'darwin')('a worktree delete Git fails part
     expect(String(await deleteRow(purged, stopPtys))).toBe(`Error: ${refusal()}`)
     expect(existsSync(lockedFile)).toBe(true)
     expect(stopPtys).not.toHaveBeenCalled()
-    expect(purged).toEqual([])
-    expect(await listedRows()).toEqual([
-      { path: worktreePath, removalError: expect.stringMatching(/Operation not permitted/) }
-    ])
 
     await rm(worktreePath, { recursive: true })
     expect(await deleteRow(purged, stopPtys)).toBeUndefined()
 
     expect(stopPtys).toHaveBeenCalledTimes(1)
     expect(removeHostTree).not.toHaveBeenCalled()
-    expect(await git(['branch', '--list', 'feature'])).toBe('')
     expect(purged).toEqual([worktreeId])
     expect(await readWorktreeRemovalRecords(recordsDir)).toEqual([])
-    expect(await listedRows()).toEqual([])
   })
 
   it('Delete deletes nothing in an ordinary folder the user put in place of the leftover', async () => {
