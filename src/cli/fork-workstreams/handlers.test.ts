@@ -549,9 +549,48 @@ describe('quirky workstream liaison commands', () => {
     expect(rpcCalls()).toEqual([['workstream.decisionList', { state: 'settled' }]])
     const output = String(log.mock.calls[0]?.[0])
     expect(output).toContain('#1  waiting-on-you  floor:irreversible  dec_1  Use the v2 API?')
-    expect(output).toContain('answer: yes (liaison, citing rule_1)')
+    expect(output).toContain('answer: yes: Use it (liaison, citing rule_1)')
     expect(output).toContain('rule_1  Prefer the existing endpoint')
     expect(output).not.toContain('rule_2')
+  })
+
+  it('decision list shows the original and presented wording and labels the answer from the set the user saw', async () => {
+    primeCapabilities(LIAISON_CAPABILITIES)
+    callMock.mockResolvedValueOnce(
+      response({
+        decisions: [
+          decision({
+            state: 'settled',
+            presented: {
+              question: 'Ship the new endpoint today?',
+              options: [
+                { id: 'go', label: 'Ship today' },
+                { id: 'wait', label: 'Hold' }
+              ]
+            },
+            settlement: {
+              by: 'user',
+              optionId: 'go',
+              text: null,
+              precedentId: null,
+              reopened: false,
+              at: '2026-12-03T00:00:00.000Z'
+            }
+          })
+        ],
+        rules: []
+      })
+    )
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await WORKSTREAM_HANDLERS['workstream decision list'](context([]))
+
+    const output = String(log.mock.calls[0]?.[0])
+    expect(output).toContain('dec_1  Use the v2 API?')
+    expect(output).toContain('presented as: Ship the new endpoint today?')
+    expect(output).toContain('yes: Use it')
+    expect(output).toContain('go: Ship today')
+    expect(output).toContain('answer: go: Ship today (user)')
   })
 
   it('decision list prints the raw envelope with --json', async () => {

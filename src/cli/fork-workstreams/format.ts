@@ -1,5 +1,6 @@
 import type {
   Decision,
+  DecisionOption,
   DecisionSettlement,
   StandingRule
 } from '../../shared/fork-workstreams/workstream-decision-types'
@@ -97,11 +98,31 @@ function oneLine(text: string): string {
   return text.replace(/\s+/g, ' ').trim()
 }
 
-function describeSettlement(settlement: DecisionSettlement): string {
-  const answer = settlement.optionId ?? settlement.text ?? 'no answer'
+function describeSettlement(settlement: DecisionSettlement, seen: DecisionOption[]): string {
+  const chosen =
+    settlement.optionId === null
+      ? null
+      : (seen.find((option) => option.id === settlement.optionId) ?? null)
+  const answer = chosen
+    ? `${chosen.id}: ${chosen.label}`
+    : (settlement.optionId ?? settlement.text ?? 'no answer')
   const cited = settlement.precedentId === null ? '' : `, citing ${settlement.precedentId}`
   const reopened = settlement.reopened ? ', reopened' : ''
   return `${oneLine(answer)} (${settlement.by}${cited}${reopened})`
+}
+
+function optionLines(options: DecisionOption[], indent: string): string[] {
+  return options.map((option) => `${indent}${option.id}: ${oneLine(option.label)}`)
+}
+
+function sameOptions(left: DecisionOption[], right: DecisionOption[]): boolean {
+  return (
+    left.length === right.length &&
+    left.every((option, index) => {
+      const other = right[index]
+      return other !== undefined && option.id === other.id && option.label === other.label
+    })
+  )
 }
 
 export function formatDecision(verb: string, decision: Decision): string {
@@ -126,11 +147,20 @@ export function formatDecisionList(result: {
     lines.push(
       `  #${decision.number}  ${decision.state}${floor}${retired}  ${decision.id}  ${oneLine(decision.question)}`
     )
-    for (const option of decision.options) {
-      lines.push(`      ${option.id}: ${oneLine(option.label)}`)
+    const { presented } = decision
+    if (presented !== null && presented.question !== decision.question) {
+      lines.push(`      presented as: ${oneLine(presented.question)}`)
+    }
+    const optionsDiffer = presented !== null && !sameOptions(presented.options, decision.options)
+    if (presented !== null && optionsDiffer) {
+      lines.push('      options asked:', ...optionLines(decision.options, '        '))
+      lines.push('      options presented:', ...optionLines(presented.options, '        '))
+    } else {
+      lines.push(...optionLines(decision.options, '      '))
     }
     if (decision.settlement !== null) {
-      lines.push(`      answer: ${describeSettlement(decision.settlement)}`)
+      const seen = presented?.options ?? decision.options
+      lines.push(`      answer: ${describeSettlement(decision.settlement, seen)}`)
     }
   }
   lines.push('', 'Standing rules:')

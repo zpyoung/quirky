@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   bridge: { list: vi.fn(), get: vi.fn(), reopen: vi.fn() },
   applyWorkstream: vi.fn(),
   setActiveView: vi.fn(),
-  focusWorkstreamHome: vi.fn(),
+  openWorkstreamHome: vi.fn(),
   revealInFileManager: vi.fn()
 }))
 
@@ -29,8 +29,11 @@ vi.mock('@/lib/reveal-in-file-manager', () => ({
   revealInFileManager: mocks.revealInFileManager
 }))
 
+vi.mock('./workstream-home-navigation', () => ({
+  openWorkstreamHome: mocks.openWorkstreamHome
+}))
+
 vi.mock('./WorkstreamBreadcrumb', () => ({
-  focusWorkstreamHome: mocks.focusWorkstreamHome,
   workstreamRepoLabel: (identity: string | null) => identity?.split('/').pop() ?? null
 }))
 
@@ -99,7 +102,9 @@ describe('WorkstreamArchivePage', () => {
       workstream: { members: [{ repoIdentity: 'github.com/acme/api' }] },
       liveWorkerCount: 0
     })
-    mocks.bridge.reopen.mockResolvedValue({ workstream: { home: summary('ws-1', 'x').home } })
+    mocks.bridge.reopen.mockResolvedValue({
+      workstream: { id: 'ws-1', home: summary('ws-1', 'x').home }
+    })
     mocks.applyWorkstream.mockResolvedValue(undefined)
     mocks.state = {
       applyWorkstream: mocks.applyWorkstream,
@@ -144,7 +149,7 @@ describe('WorkstreamArchivePage', () => {
     expect(mocks.bridge.list).toHaveBeenLastCalledWith({ archived: true, query: 'refund' })
   })
 
-  it('reopens a workstream and focuses its home', async () => {
+  it('reopens a workstream and lands on its front door', async () => {
     await renderPage()
     await waitFor(() => expect(document.body.textContent).toContain('ACME-377 refund webhooks'))
 
@@ -153,7 +158,9 @@ describe('WorkstreamArchivePage', () => {
     })
 
     expect(mocks.bridge.reopen).toHaveBeenCalledWith({ id: 'ws-1' })
-    expect(mocks.focusWorkstreamHome).toHaveBeenCalledWith(summary('ws-1', 'x').home)
+    expect(mocks.openWorkstreamHome).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'ws-1', home: summary('ws-1', 'x').home })
+    )
     expect(document.body.textContent).not.toContain('ACME-377 refund webhooks')
   })
 

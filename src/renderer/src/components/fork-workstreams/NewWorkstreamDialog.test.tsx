@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   bridge: { create: vi.fn(), get: vi.fn() },
   closeModal: vi.fn(),
   applyWorkstream: vi.fn(),
-  focusWorkstreamHome: vi.fn(),
+  openWorkstreamHome: vi.fn(),
   issuesGet: vi.fn(),
   issuesUpdate: vi.fn(),
   issuesStartWork: vi.fn(),
@@ -41,8 +41,8 @@ vi.mock('@/runtime/runtime-issues-client', () => ({
   issuesStartWork: mocks.issuesStartWork
 }))
 
-vi.mock('./WorkstreamBreadcrumb', () => ({
-  focusWorkstreamHome: mocks.focusWorkstreamHome
+vi.mock('./workstream-home-navigation', () => ({
+  openWorkstreamHome: mocks.openWorkstreamHome
 }))
 
 vi.mock('@/hooks/useDetectedAgents', () => ({
@@ -213,7 +213,7 @@ describe('NewWorkstreamDialog', () => {
       orchestratorAgent: 'claude'
     })
     expect(mocks.closeModal).toHaveBeenCalled()
-    expect(mocks.focusWorkstreamHome).toHaveBeenCalledWith(HOME)
+    expect(mocks.openWorkstreamHome).toHaveBeenCalledWith(expect.objectContaining({ home: HOME }))
   })
 
   it('creates from a matched tracker item and shows its preview', async () => {
@@ -287,7 +287,7 @@ describe('NewWorkstreamDialog', () => {
     })
 
     expect(mocks.closeModal).toHaveBeenCalled()
-    expect(mocks.focusWorkstreamHome).toHaveBeenCalledWith(HOME)
+    expect(mocks.openWorkstreamHome).toHaveBeenCalledWith(expect.objectContaining({ home: HOME }))
     expect(mocks.bridge.get).not.toHaveBeenCalled()
   })
 
@@ -307,7 +307,7 @@ describe('NewWorkstreamDialog', () => {
 
     expect(mocks.bridge.get).toHaveBeenCalledWith({ id: 'ws-remote' })
     expect(mocks.closeModal).toHaveBeenCalled()
-    expect(mocks.focusWorkstreamHome).toHaveBeenCalledWith(HOME)
+    expect(mocks.openWorkstreamHome).toHaveBeenCalledWith(expect.objectContaining({ home: HOME }))
   })
 
   it('recognizes the code when the error only carries it in its message', async () => {
@@ -346,7 +346,7 @@ describe('NewWorkstreamDialog', () => {
     })
 
     expect(mocks.closeModal).toHaveBeenCalled()
-    expect(mocks.focusWorkstreamHome).toHaveBeenCalledWith(HOME)
+    expect(mocks.openWorkstreamHome).toHaveBeenCalledWith(expect.objectContaining({ home: HOME }))
     expect(mocks.bridge.create).not.toHaveBeenCalled()
   })
 
