@@ -89,20 +89,20 @@ describe('worktreePassesSidebarFilters on a saved view', () => {
   it('reports a row hidden by the view’s project filter while the global filters are empty', () => {
     mocks.getState.mockReturnValue(
       Object.assign({}, stateWithLocalScopedTwins(), {
-      workspaceHostScope: 'all',
-      visibleWorkspaceHostIds: null,
-      savedWorkspaceViews: [
-        {
-          id: 'view-1',
-          name: 'Other project',
-          starred: false,
-          filters: { ...NO_WORKSPACE_ROW_FILTERS, filterRepoIds: ['other-repo'] },
-          activityFilters: DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS,
-          groupBy: 'none',
-          sortBy: 'recent',
-          createdAt: 0
-        }
-      ]
+        workspaceHostScope: 'all',
+        visibleWorkspaceHostIds: null,
+        savedWorkspaceViews: [
+          {
+            id: 'view-1',
+            name: 'Other project',
+            starred: false,
+            filters: { ...NO_WORKSPACE_ROW_FILTERS, filterRepoIds: ['other-repo'] },
+            activityFilters: DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS,
+            groupBy: 'none',
+            sortBy: 'recent',
+            createdAt: 0
+          }
+        ]
       })
     )
 
