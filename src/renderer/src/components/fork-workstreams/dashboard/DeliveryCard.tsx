@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { GitBranch } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
@@ -12,10 +13,15 @@ import {
 } from '@/components/sidebar/WorkspaceReviewChecksIndicator'
 import type { Workstream } from '../../../../../shared/fork-workstreams/workstream-types'
 import type { Repo } from '../../../../../shared/repo-types'
+import { selectWorkstreamHomeHostId } from '@/fork-workstreams/workstream-selectors'
 import { parseWorkspaceKey } from '../../../../../shared/workspace-scope'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { buildWorkstreamMemberRows } from '../workstream-sidebar-rows'
-import { summarizeDeliveryReviews, useMemberBranchReviews } from './use-member-branch-review'
+import {
+  resolveMemberCheckout,
+  summarizeDeliveryReviews,
+  useMemberBranchReviews
+} from './use-member-branch-review'
 
 export type DeliveryRowModel = {
   key: string
@@ -35,6 +41,7 @@ export function useWorkstreamDeliveryRows(
   const repos = useAppStore((s) => s.repos)
   const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
   const folderWorkspaces = useAppStore((s) => s.folderWorkspaces)
+  const ownerEnvironmentById = useAppStore((s) => s.workstreamOwnerEnvironmentById)
   const baseRows = useMemo(() => {
     const repoById = new Map<string, Repo>(repos.map((repo) => [repo.id, repo]))
     const worktreeById = new Map<string, Worktree>()
@@ -56,17 +63,30 @@ export function useWorkstreamDeliveryRows(
           candidate.workspaceKey === row.workspaceKey && candidate.hostId === row.hostId
       )
       const scope = parseWorkspaceKey(row.workspaceKey)
-      const worktree =
-        scope?.type === 'worktree' ? (worktreeById.get(scope.worktreeId) ?? null) : null
+      const { worktree, repo } =
+        scope?.type === 'worktree'
+          ? resolveMemberCheckout({
+              worktreeId: scope.worktreeId,
+              memberHostId: row.hostId,
+              ownerHostId: ownerEnvironmentById?.[workstream.id]
+                ? selectWorkstreamHomeHostId(
+                    { workstreamOwnerEnvironmentById: ownerEnvironmentById },
+                    workstream
+                  )
+                : null,
+              worktreesByRepo,
+              repos
+            })
+          : { worktree: null, repo: undefined }
       return {
         key: row.key,
-        repoName: row.repoName,
+        repoName: repo?.displayName ?? row.repoName,
         branch: member?.branch ?? null,
         worktree,
-        repo: worktree ? repoById.get(worktree.repoId) : undefined
+        repo
       }
     })
-  }, [workstream, sessions, repos, worktreesByRepo, folderWorkspaces])
+  }, [workstream, sessions, repos, worktreesByRepo, folderWorkspaces, ownerEnvironmentById])
   const branchReviews = useMemberBranchReviews(baseRows)
   return useMemo(
     () =>
@@ -102,6 +122,17 @@ function ReviewChecksStatus({
   return (
     <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
       <WorkspaceReviewChecksIndicator summary={summary} className="size-3.5" />
+      {branchReview ? (
+        <span>
+          {branchReview.provider === 'gitlab' ? '!' : '#'}
+          {branchReview.number}
+        </span>
+      ) : null}
+      {branchReview?.state === 'draft' ? (
+        <Badge variant="outline">
+          {translate('components.fork-workstreams.dashboard.deliveryReviewDraft', 'Draft')}
+        </Badge>
+      ) : null}
       {workspaceReviewChecksLabel(summary)}
     </span>
   )

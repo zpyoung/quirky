@@ -38,6 +38,7 @@
         "deliveryTitle": "デリバリー",
         "deliveryEmpty": "リポジトリはまだありません。",
         "deliveryNoPr": "PR なし",
+        "deliveryReviewDraft": "ドラフト",
         "emptyHint": "まだ何もありません。オーケストレーターは計画に合わせて ToDo とワーカーを追加します。伝えたいことはリエゾンに話してください。",
         "detailTitle": "決定 #{{number}}",
         "detailSettledBy": "決定者",

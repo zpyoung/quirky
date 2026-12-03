@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { WorktreeCardPrDisplay } from '@/components/sidebar/worktree-card-pr-display'
+import type { Repo } from '../../../../../shared/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 
 vi.mock('@/store', () => ({ useAppStore: vi.fn() }))
 
-import { summarizeDeliveryReviews } from './use-member-branch-review'
+import { resolveMemberCheckout, summarizeDeliveryReviews } from './use-member-branch-review'
 
 function worktreeWith(overrides: Record<string, unknown> = {}): Worktree {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attachment summaries read only link metadata from a worktree.
@@ -62,5 +63,54 @@ describe('summarizeDeliveryReviews', () => {
     })
 
     expect(summarizeDeliveryReviews(attached, DRAFT, {}).total).toBe(2)
+  })
+})
+
+describe('resolveMemberCheckout', () => {
+  function repoOn(executionHostId: string): Repo {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: host resolution reads only id and executionHostId.
+    return { id: 'repo-1', executionHostId } as Repo
+  }
+  const hostA = worktreeWith({ hostId: 'runtime:a' })
+  const hostB = worktreeWith({ hostId: 'runtime:b' })
+  const worktreesByRepo = { 'repo-1': [hostA, hostB] }
+  const repos = [repoOn('runtime:a'), repoOn('runtime:b')]
+
+  it('resolves the worktree and repo on the member host when ids collide', () => {
+    const target = resolveMemberCheckout({
+      worktreeId: hostA.id,
+      memberHostId: 'runtime:b',
+      ownerHostId: null,
+      worktreesByRepo,
+      repos
+    })
+
+    expect(target.worktree).toBe(hostB)
+    expect(target.repo).toBe(repos[1])
+  })
+
+  it('moves a paired local claim to the owning host', () => {
+    const target = resolveMemberCheckout({
+      worktreeId: hostA.id,
+      memberHostId: 'local',
+      ownerHostId: 'runtime:a',
+      worktreesByRepo,
+      repos
+    })
+
+    expect(target.worktree).toBe(hostA)
+    expect(target.repo).toBe(repos[0])
+  })
+
+  it('finds nothing when the host does not own the worktree', () => {
+    const target = resolveMemberCheckout({
+      worktreeId: hostA.id,
+      memberHostId: 'runtime:c',
+      ownerHostId: null,
+      worktreesByRepo,
+      repos
+    })
+
+    expect(target.worktree).toBeNull()
   })
 })

@@ -38,6 +38,7 @@
         "deliveryTitle": "Delivery",
         "deliveryEmpty": "No repositories yet.",
         "deliveryNoPr": "no PR yet",
+        "deliveryReviewDraft": "Draft",
         "emptyHint": "Nothing here yet. The orchestrator adds todos and workers as it plans. Tell the liaison anything you want it to know.",
         "detailTitle": "Decision #{{number}}",
         "detailSettledBy": "Settled by",

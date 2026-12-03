@@ -38,6 +38,7 @@
         "deliveryTitle": "전달",
         "deliveryEmpty": "아직 저장소가 없습니다.",
         "deliveryNoPr": "아직 PR 없음",
+        "deliveryReviewDraft": "초안",
         "emptyHint": "아직 아무것도 없습니다. 오케스트레이터가 계획하면서 할 일과 작업자를 추가합니다. 알려 주고 싶은 내용은 연락 담당에게 말해 주세요.",
         "detailTitle": "결정 #{{number}}",
         "detailSettledBy": "결정한 주체",

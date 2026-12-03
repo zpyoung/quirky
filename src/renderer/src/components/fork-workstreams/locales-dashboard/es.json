@@ -38,6 +38,7 @@
         "deliveryTitle": "Entrega",
         "deliveryEmpty": "Aún no hay repositorios.",
         "deliveryNoPr": "aún sin PR",
+        "deliveryReviewDraft": "Borrador",
         "emptyHint": "Aún no hay nada aquí. El orquestador añade tareas y trabajadores a medida que planifica. Cuéntale al enlace lo que quieras que sepa.",
         "detailTitle": "Decisión n.º {{number}}",
         "detailSettledBy": "Resuelta por",

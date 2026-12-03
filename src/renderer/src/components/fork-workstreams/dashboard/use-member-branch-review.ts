@@ -7,7 +7,13 @@ import { resolveWorkspaceReview } from '@/components/sidebar/fork-workspace-revi
 import { isWebClient } from '@/components/sidebar/worktree-card-model'
 import type { WorktreeCardPrDisplay } from '@/components/sidebar/worktree-card-pr-display'
 import { getHostedReviewCacheKey } from '@/store/slices/hosted-review-cache-identity'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host'
+import { findIndexedWorktreeOwnerForHost } from '@/lib/worktree-runtime-owner-index'
+import { findRepoForHost } from '@/store/slices/repo-host-identity'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId
+} from '../../../../../shared/execution-host'
 import { isFolderRepo } from '../../../../../shared/repo-kind'
 import type { Repo } from '../../../../../shared/repo-types'
 import {
@@ -24,6 +30,33 @@ import { getWorktreeGitIdentityDisplay } from '../../../../../shared/worktree/gi
 import type { Worktree, WorkspaceAttachment } from '../../../../../shared/worktree/types'
 
 export type MemberBranchTarget = { worktree: Worktree | null; repo: Repo | undefined }
+
+/**
+ * The worktree and repo a member claim points at, resolved on the host that owns the checkout so
+ * two hosts exposing the same worktree id never answer for each other. A paired host serializes
+ * its own claims as local, so those take the owning host the client selects.
+ */
+export function resolveMemberCheckout(args: {
+  worktreeId: string
+  memberHostId: string
+  ownerHostId: string | null
+  worktreesByRepo: Record<string, readonly Worktree[]>
+  repos: readonly Repo[]
+}): MemberBranchTarget {
+  const { worktreeId, memberHostId, ownerHostId, worktreesByRepo, repos } = args
+  const hostId = normalizeExecutionHostId(
+    ownerHostId && memberHostId === LOCAL_EXECUTION_HOST_ID ? ownerHostId : memberHostId
+  )
+  const owner = hostId ? findIndexedWorktreeOwnerForHost(worktreesByRepo, worktreeId, hostId) : null
+  const worktree = owner ? worktreesByRepo[owner.repoId]?.find((item) => item === owner) : undefined
+  if (!worktree || !hostId) {
+    return { worktree: null, repo: undefined }
+  }
+  return {
+    worktree,
+    repo: findRepoForHost(repos, worktree.repoId, { hostId }) ?? undefined
+  }
+}
 
 type BranchLookup = {
   worktree: Worktree
