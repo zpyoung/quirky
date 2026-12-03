@@ -10,11 +10,14 @@ import type {
 import type { Workstream } from '../../../../shared/fork-workstreams/workstream-types'
 import { i18n } from '../../i18n/i18n'
 
-const mocks = vi.hoisted(() => ({
-  state: {} as Record<string, unknown>,
-  openDecisionDetail: vi.fn(),
-  runWorkstreamMutation: vi.fn()
-}))
+const mocks = vi.hoisted(() => {
+  const state: Record<string, unknown> = {}
+  return {
+    state,
+    openDecisionDetail: vi.fn(),
+    runWorkstreamMutation: vi.fn()
+  }
+})
 
 vi.mock('@/store', () => ({
   useAppStore: (selector: (state: Record<string, unknown>) => unknown) => selector(mocks.state)
