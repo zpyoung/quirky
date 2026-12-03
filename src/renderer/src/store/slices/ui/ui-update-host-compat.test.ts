@@ -13,18 +13,18 @@ import {
 } from './ui-update-host-compat'
 
 const mocks = vi.hoisted(() => {
-  const nullable = <T,>(value: T | null): T | null => value
+  const nullable = <T>(value: T | null): T | null => value
   const environment = nullable<{ id: string }>({ id: 'env-1' })
   const cached = nullable<boolean>(null)
   return {
-  pairedWeb: false,
-  environment,
-  supported: new Set<string>(),
-  failingProbes: new Set<string>(),
-  supportedByEnvironment: new Map<string, Set<string>>(),
-  probeGates: new Map<string, Promise<void>>(),
-  statusListeners: new Set<() => void>(),
-  cached
+    pairedWeb: false,
+    environment,
+    supported: new Set<string>(),
+    failingProbes: new Set<string>(),
+    supportedByEnvironment: new Map<string, Set<string>>(),
+    probeGates: new Map<string, Promise<void>>(),
+    statusListeners: new Set<() => void>(),
+    cached
   }
 })
 
@@ -176,13 +176,21 @@ describe('useHostSupportsViewActivityFilters', () => {
     await waitFor(() => expect(result.current).toBe(false))
   })
 
-  it('stays true when the probe fails', async () => {
+  it('turns false when the probe for the active environment fails', async () => {
     mocks.pairedWeb = true
     mocks.failingProbes = new Set([WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY])
 
     const { result } = renderHook(() => useHostSupportsViewActivityFilters())
 
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    await waitFor(() => expect(result.current).toBe(false))
+  })
+
+  it('stays true for a desktop window even when the capability probe would fail', async () => {
+    mocks.failingProbes = new Set([WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY])
+
+    const { result } = renderHook(() => useHostSupportsViewActivityFilters())
+
+    await act(async () => {})
     expect(result.current).toBe(true)
   })
 

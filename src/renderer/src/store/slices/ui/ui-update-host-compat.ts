@@ -43,18 +43,19 @@ function probeHostSupportsViewActivityFilters(environmentId: string): Promise<bo
   if (cached !== null) {
     return Promise.resolve(cached)
   }
-  // a failed probe says nothing about the host, so the saved-view controls stay enabled
+  // matches the save-time probe: an unanswered probe would let edits look savable that get dropped
   return runtimeEnvironmentSupportsCapability(
     environmentId,
     WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY
-  ).catch(() => true)
+  ).catch(() => false)
 }
 
 /**
  * Whether the host this window saves views to stores a view's activity filters. True for a desktop
- * window, and for a paired web client until the active environment's probe says otherwise. The
- * answer belongs to the environment it was probed for, so switching or pairing an environment
- * re-probes and shows true meanwhile instead of the previous host's answer.
+ * window, and for a paired web client until the active environment's probe answers; a failed probe
+ * counts as unsupported, as it does when saving. The answer belongs to the environment it was probed
+ * for, so switching or pairing an environment re-probes and shows true meanwhile instead of the
+ * previous host's answer.
  */
 export function useHostSupportsViewActivityFilters(): boolean {
   const paired = isPairedWebClientWindow()
