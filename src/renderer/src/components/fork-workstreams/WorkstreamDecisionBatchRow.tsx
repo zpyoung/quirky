@@ -18,6 +18,7 @@ import type {
 } from '../../../../shared/fork-workstreams/workstream-decision-types'
 
 const RULE_PRECEDENT_PREFIX = 'rule_'
+const WITHDRAWN_TEXT_PREFIX = 'Withdrawn:'
 
 export type DecisionAnswer = { optionId?: string; text?: string }
 
@@ -27,6 +28,30 @@ export function formatDecisionTime(iso: string): string {
   return Number.isNaN(date.getTime())
     ? ''
     : date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+}
+
+/** A settlement the host wrote when the worker resolved its own request; the liaison chose nothing. */
+export function isWithdrawnSettlement(settlement: DecisionSettlement | null): boolean {
+  return (
+    settlement?.by === 'liaison' &&
+    settlement.optionId === null &&
+    settlement.precedentId === null &&
+    settlement.text?.startsWith(WITHDRAWN_TEXT_PREFIX) === true
+  )
+}
+
+/** A decision whose worker withdrew the request, so no answer or precedent exists to show or reopen. */
+export function isWithdrawnDecision(decision: Decision): boolean {
+  return (
+    decision.state === 'settled' && decision.retired && isWithdrawnSettlement(decision.settlement)
+  )
+}
+
+export function withdrawnDecisionLabel(): string {
+  return translate(
+    'components.fork-workstreams.dashboard.withdrawn',
+    'Withdrawn — the worker resolved it'
+  )
 }
 
 /**
@@ -207,23 +232,30 @@ function SettledForYouLine({
   decision: Decision
   onOpenDetail: () => void
 }): React.JSX.Element {
-  const answer = decisionAnswerLabel(decision)
+  const withdrawn = isWithdrawnDecision(decision)
+  const answer = withdrawn ? null : decisionAnswerLabel(decision)
   return (
     <div
       role="status"
       data-testid="settled-for-you-line"
+      data-withdrawn={withdrawn ? 'true' : 'false'}
       className="flex min-w-0 items-center gap-2 text-xs text-chat-foreground-faint"
     >
       <Check aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
       <span className="min-w-0 truncate">
         <b className="font-semibold text-chat-foreground">
-          {translate('components.fork-workstreams.dashboard.batchSettledForYou', 'Settled for you')}
+          {withdrawn
+            ? withdrawnDecisionLabel()
+            : translate(
+                'components.fork-workstreams.dashboard.batchSettledForYou',
+                'Settled for you'
+              )}
         </b>
         {` · ${decision.presented?.question ?? decision.question}`}
         {answer
           ? ` ${translate('components.fork-workstreams.dashboard.settledAnswer', '→ {{answer}}', { answer })}`
           : ''}
-        {` · ${settledByLiaisonLabel(decision)}`}
+        {withdrawn ? '' : ` · ${settledByLiaisonLabel(decision)}`}
       </span>
       <Button type="button" variant="link" size="xs" onClick={onOpenDetail}>
         {translate('components.fork-workstreams.dashboard.details', 'Details')}
@@ -294,6 +326,64 @@ export function WorkstreamSettledForYouRow({
         onOpenDetail={() => openDecisionDetail(workstreamId, decision.id)}
       />
     </div>
+  )
+}
+
+/**
+ * Every decision waiting on you as an answerable card, for when the liaison is not running and
+ * its chat is not there to carry the batch. Answers go to the host that owns the workstream.
+ */
+export function WorkstreamEscalationCards({
+  workstreamId
+}: {
+  workstreamId: string
+}): React.JSX.Element | null {
+  const decisions = useAppStore((state) => state.workstreamsById[workstreamId]?.decisions)
+  const openDecisionDetail = useAppStore((state) => state.openDecisionDetail)
+  const action = useWorkstreamMutationAction(workstreamId)
+  const waiting = useMemo(
+    () =>
+      (decisions ?? [])
+        .filter((decision) => decision.state === 'waiting-on-you')
+        .sort((a, b) => a.number - b.number),
+    [decisions]
+  )
+  if (waiting.length === 0) {
+    return null
+  }
+  return (
+    <section
+      data-testid="escalation-cards"
+      aria-label={translate(
+        'components.fork-workstreams.dashboard.batchNeedYou',
+        '{{count}} decisions need you',
+        { count: waiting.length }
+      )}
+      className="flex flex-col gap-2"
+    >
+      {waiting.map((decision, index) => (
+        <div
+          key={decision.id}
+          data-testid="escalation-card"
+          className="rounded-lg border border-border bg-card px-3 py-2 text-sm"
+        >
+          <WaitingDecision
+            decision={decision}
+            index={index}
+            disabled={action.pending}
+            onAnswer={(target, value) => {
+              void action.run('decisionAnswer', {
+                id: workstreamId,
+                decisionId: target.id,
+                ...value
+              })
+            }}
+            onOpenDetail={() => openDecisionDetail(workstreamId, decision.id)}
+          />
+        </div>
+      ))}
+      <DecisionActionError error={action.error} />
+    </section>
   )
 }
 

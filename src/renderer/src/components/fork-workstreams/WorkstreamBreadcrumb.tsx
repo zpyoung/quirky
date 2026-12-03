@@ -9,6 +9,7 @@ import { isStructuredTab } from '../../../../shared/structured-agent-session-tab
 import { worktreeWorkspaceKey } from '../../../../shared/workspace-scope'
 import {
   selectWorkstreamHasDashboard,
+  selectWorkstreamHomeHostId,
   selectWorkstreamIdForWorkspace
 } from '../../fork-workstreams/workstream-selectors'
 import { openWorkstreamHome } from './workstream-home-navigation'
@@ -39,9 +40,44 @@ type BreadcrumbTarget = {
   trailing: string | null
 }
 
+/**
+ * Paired hosts serialize their own local host in each record's claims; this re-addresses those
+ * claims to the environment the record came from, so they match the host the client selects.
+ */
+function claimsOnOwningHosts(
+  workstreamsById: Record<string, Workstream>,
+  ownerEnvironmentById: Record<string, string> | undefined
+): Record<string, Workstream> {
+  if (!ownerEnvironmentById || Object.keys(ownerEnvironmentById).length === 0) {
+    return workstreamsById
+  }
+  return Object.fromEntries(
+    Object.entries(workstreamsById).map(([id, workstream]) => {
+      if (!ownerEnvironmentById[id]) {
+        return [id, workstream]
+      }
+      const ownerHostId = selectWorkstreamHomeHostId(
+        { workstreamOwnerEnvironmentById: ownerEnvironmentById },
+        workstream
+      )
+      return [
+        id,
+        {
+          ...workstream,
+          home: { ...workstream.home, hostId: ownerHostId },
+          members: workstream.members.map((member) =>
+            member.hostId === LOCAL_EXECUTION_HOST_ID ? { ...member, hostId: ownerHostId } : member
+          )
+        }
+      ]
+    })
+  )
+}
+
 /** Strip above the workspace body whose chip leads from a member workspace, or the orchestrator's chat, back to its workstream. */
 export function WorkstreamBreadcrumb(): React.JSX.Element | null {
-  const workstreamsById = useAppStore((s) => s.workstreamsById)
+  const rawWorkstreamsById = useAppStore((s) => s.workstreamsById)
+  const ownerEnvironmentById = useAppStore((s) => s.workstreamOwnerEnvironmentById)
   const activeWorkspaceKey = useAppStore((s) => s.activeWorkspaceKey)
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
@@ -53,6 +89,10 @@ export function WorkstreamBreadcrumb(): React.JSX.Element | null {
   const workspaceKey =
     activeWorkspaceKey ?? (activeWorktreeId ? worktreeWorkspaceKey(activeWorktreeId) : null)
   const hostId = activeHostId ?? LOCAL_EXECUTION_HOST_ID
+  const workstreamsById = useMemo(
+    () => claimsOnOwningHosts(rawWorkstreamsById, ownerEnvironmentById),
+    [rawWorkstreamsById, ownerEnvironmentById]
+  )
 
   const workstream = useMemo(() => {
     if (!workspaceKey) {

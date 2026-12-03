@@ -5,17 +5,17 @@ import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import type { WorkstreamMemberSession } from '@/fork-workstreams/workstream-selectors'
 import { useWorkspaceReferenceDetails } from '@/components/sidebar/use-workspace-reference-details'
+import type { WorktreeCardPrDisplay } from '@/components/sidebar/worktree-card-pr-display'
 import {
   WorkspaceReviewChecksIndicator,
   workspaceReviewChecksLabel
 } from '@/components/sidebar/WorkspaceReviewChecksIndicator'
 import type { Workstream } from '../../../../../shared/fork-workstreams/workstream-types'
 import type { Repo } from '../../../../../shared/repo-types'
-import { getWorkspaceAttachments } from '../../../../../shared/workspace-attachments'
-import { summarizeWorkspaceReviewChecks } from '../../../../../shared/workspace-review-checks'
 import { parseWorkspaceKey } from '../../../../../shared/workspace-scope'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { buildWorkstreamMemberRows } from '../workstream-sidebar-rows'
+import { summarizeDeliveryReviews, useMemberBranchReviews } from './use-member-branch-review'
 
 export type DeliveryRowModel = {
   key: string
@@ -23,10 +23,11 @@ export type DeliveryRowModel = {
   branch: string | null
   worktree: Worktree | null
   repo: Repo | undefined
+  branchReview: WorktreeCardPrDisplay | null
   reviewCount: number
 }
 
-/** One row per member workspace with its repo, branch and the reviews attached to its worktree. */
+/** One row per member workspace with its repo, branch and the reviews attached to or open on its branch. */
 export function useWorkstreamDeliveryRows(
   workstream: Workstream,
   sessions: readonly WorkstreamMemberSession[]
@@ -34,7 +35,7 @@ export function useWorkstreamDeliveryRows(
   const repos = useAppStore((s) => s.repos)
   const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
   const folderWorkspaces = useAppStore((s) => s.folderWorkspaces)
-  return useMemo(() => {
+  const baseRows = useMemo(() => {
     const repoById = new Map<string, Repo>(repos.map((repo) => [repo.id, repo]))
     const worktreeById = new Map<string, Worktree>()
     for (const worktrees of Object.values(worktreesByRepo)) {
@@ -49,7 +50,7 @@ export function useWorkstreamDeliveryRows(
       worktreeById,
       folderWorkspaces
     })
-    return memberRows.map((row): DeliveryRowModel => {
+    return memberRows.map((row): Omit<DeliveryRowModel, 'branchReview' | 'reviewCount'> => {
       const member = workstream.members.find(
         (candidate) =>
           candidate.workspaceKey === row.workspaceKey && candidate.hostId === row.hostId
@@ -62,24 +63,35 @@ export function useWorkstreamDeliveryRows(
         repoName: row.repoName,
         branch: member?.branch ?? null,
         worktree,
-        repo: worktree ? repoById.get(worktree.repoId) : undefined,
-        reviewCount: worktree
-          ? summarizeWorkspaceReviewChecks(getWorkspaceAttachments(worktree), {}).total
-          : 0
+        repo: worktree ? repoById.get(worktree.repoId) : undefined
       }
     })
   }, [workstream, sessions, repos, worktreesByRepo, folderWorkspaces])
+  const branchReviews = useMemberBranchReviews(baseRows)
+  return useMemo(
+    () =>
+      baseRows.map((row, index): DeliveryRowModel => ({
+        ...row,
+        branchReview: branchReviews[index] ?? null,
+        reviewCount: row.worktree
+          ? summarizeDeliveryReviews(row.worktree, branchReviews[index] ?? null, {}).total
+          : 0
+      })),
+    [baseRows, branchReviews]
+  )
 }
 
 function ReviewChecksStatus({
   worktree,
-  repo
+  repo,
+  branchReview
 }: {
   worktree: Worktree
   repo: Repo | undefined
+  branchReview: WorktreeCardPrDisplay | null
 }): React.JSX.Element {
-  const details = useWorkspaceReferenceDetails(worktree, repo, null, true)
-  const summary = summarizeWorkspaceReviewChecks(getWorkspaceAttachments(worktree), details)
+  const details = useWorkspaceReferenceDetails(worktree, repo, branchReview, true)
+  const summary = summarizeDeliveryReviews(worktree, branchReview, details)
   if (summary.total === 0) {
     return (
       <span className="shrink-0 text-xs text-muted-foreground">
@@ -130,7 +142,11 @@ export function DeliveryCard({ rows }: { rows: readonly DeliveryRowModel[] }): R
                   ) : null}
                 </span>
                 {row.worktree ? (
-                  <ReviewChecksStatus worktree={row.worktree} repo={row.repo} />
+                  <ReviewChecksStatus
+                    worktree={row.worktree}
+                    repo={row.repo}
+                    branchReview={row.branchReview}
+                  />
                 ) : (
                   <span className="shrink-0 text-xs text-muted-foreground">
                     {translate('components.fork-workstreams.dashboard.deliveryNoPr', 'no PR yet')}

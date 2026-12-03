@@ -108,6 +108,33 @@ describe('WorkstreamBreadcrumb', () => {
     expect(mocks.openWorkstreamHome).toHaveBeenCalledWith(expect.objectContaining({ id: 'ws_a' }))
   })
 
+  it('keeps the breadcrumb on a paired host whose record serialized its own local host', async () => {
+    mocks.state = {
+      ...mocks.state,
+      workstreamOwnerEnvironmentById: { ws_a: 'env-1' },
+      activeWorkspaceExecutionHostId: 'runtime:env-1'
+    }
+    const container = await renderBreadcrumb()
+
+    const chip = container.querySelector('button')
+    expect(chip?.textContent).toContain('Checkout tax')
+    expect(chip?.textContent).toContain('/ alpha')
+    await act(async () => {
+      chip?.click()
+    })
+    expect(mocks.openWorkstreamHome).toHaveBeenCalledWith(expect.objectContaining({ id: 'ws_a' }))
+  })
+
+  it('shows nothing for a paired workstream’s member while another host is selected', async () => {
+    mocks.state = {
+      ...mocks.state,
+      workstreamOwnerEnvironmentById: { ws_a: 'env-1' },
+      activeWorkspaceExecutionHostId: 'local'
+    }
+
+    expect((await renderBreadcrumb()).querySelector('button')).toBeNull()
+  })
+
   it('renders nothing on the workstream home or on an unrelated workspace', async () => {
     mocks.state = { ...mocks.state, activeWorkspaceKey: 'folder:home-1', activeWorktreeId: null }
     expect((await renderBreadcrumb()).querySelector('button')).toBeNull()

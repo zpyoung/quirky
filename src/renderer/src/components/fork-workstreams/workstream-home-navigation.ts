@@ -1,6 +1,9 @@
 import { activateAndRevealWorkspace } from '@/lib/worktree-activation'
 import { useAppStore } from '@/store'
-import { selectWorkstreamHasDashboard } from '@/fork-workstreams/workstream-selectors'
+import {
+  selectWorkstreamHasDashboard,
+  selectWorkstreamHomeHostId
+} from '@/fork-workstreams/workstream-selectors'
 import { normalizeExecutionHostId } from '../../../../shared/execution-host'
 import type { WorkstreamHome } from '../../../../shared/fork-workstreams/workstream-types'
 import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
@@ -18,17 +21,23 @@ export function focusWorkstreamHome(home: WorkstreamHome): boolean {
 
 /**
  * Lands on the workstream's front door: its dashboard when the liaison is on and its host
- * advertises `workstream-liaison.v1`, otherwise `fallback` (default: its home workspace).
+ * advertises `workstream-liaison.v1`, otherwise `fallback` (default: its home workspace on the host that owns it).
  * False when nothing opened.
  */
 export function openWorkstreamHome(
   workstream: { id: string; home: WorkstreamHome },
-  fallback: () => boolean = () => focusWorkstreamHome(workstream.home)
+  fallback?: () => boolean
 ): boolean {
   const state = useAppStore.getState()
   if (selectWorkstreamHasDashboard(state, workstream.id)) {
     state.openWorkstreamDashboard(workstream.id)
     return true
   }
-  return fallback()
+  if (fallback) {
+    return fallback()
+  }
+  return focusWorkstreamHome({
+    ...workstream.home,
+    hostId: selectWorkstreamHomeHostId(state, workstream)
+  })
 }
