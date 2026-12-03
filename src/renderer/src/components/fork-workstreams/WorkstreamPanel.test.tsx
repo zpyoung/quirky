@@ -65,10 +65,6 @@ vi.mock('@/lib/worktree-activation', () => ({
 
 vi.mock('@/lib/reveal-terminal-pane', () => ({ revealTerminalPane: mocks.revealTerminalPane }))
 
-vi.mock('@/lib/worktree-runtime-owner', () => ({
-  runtimeEnvironmentIdWithLegacyFallbackUnlessTwin: () => null
-}))
-
 function todo(id: string, state: Todo['state'], ownerSessionId: string | null = null): Todo {
   return {
     id,
