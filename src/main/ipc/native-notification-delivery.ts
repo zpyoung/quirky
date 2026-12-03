@@ -81,11 +81,31 @@ export function deliverNativeNotification(
   // Why: a structured chat has no PTY pane. Its pane key's leaf is a synthetic id minted from
   // the session, so focusTerminal would hunt a split-layout leaf that does not exist; the
   // unified tab id in the same key is what reveals the chat.
-  const chatTarget = args.surface === 'agent-session' ? paneTarget : null
+  // A workstream decision notice that falls back to one asking agent is raised without a surface flag.
+  const chatTarget =
+    args.surface === 'agent-session' || (args.source === 'pending-ask' && args.workstreamId)
+      ? paneTarget
+      : null
+  const dashboardWorkstreamId =
+    args.source === 'workstream-decisions' && args.workstreamId ? args.workstreamId : null
   // Why: only a "repoId::worktreePath" id has a repo to activate. Folder and floating workspaces have
   // none; a pane reveal shows its workspace where it lives on its own, so it still binds the click.
   const repoId = worktreeId?.includes('::') ? getRepoIdFromWorktreeId(worktreeId) : null
-  if (worktreeId && (repoId !== null || paneTarget)) {
+  if (dashboardWorkstreamId) {
+    clickHandler = () => {
+      release()
+      const win = getTrustedUIRendererWindow()
+      if (!win || win.isDestroyed()) {
+        return
+      }
+      if (process.platform === 'darwin' && !isBackgroundLaunch()) {
+        app.focus({ steal: true })
+      }
+      safelyRevealWindow(win)
+      win.webContents.send('ui:openWorkstreamDashboard', { workstreamId: dashboardWorkstreamId })
+    }
+    notification.on('click', clickHandler)
+  } else if (worktreeId && (repoId !== null || paneTarget)) {
     clickHandler = () => {
       release()
       const win = getTrustedUIRendererWindow()

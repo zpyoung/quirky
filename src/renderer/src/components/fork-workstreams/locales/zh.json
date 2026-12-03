@@ -1,1 +1,9 @@
-{}
+{
+  "components": {
+    "fork-workstreams": {
+      "workstreams": {
+        "orchestrator": "编排器"
+      }
+    }
+  }
+}

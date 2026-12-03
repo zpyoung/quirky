@@ -252,6 +252,7 @@ export type UiCommandEventApi = {
       userInitiated?: boolean
     }) => void
   ) => () => void
+  onOpenWorkstreamDashboard?: (callback: (data: { workstreamId: string }) => void) => () => void
   onCloseSessionTab: (callback: (data: { tabId: string; worktreeId: string }) => void) => () => void
   onSessionTabCloseRequest: (callback: (request: SessionTabCloseRequest) => void) => () => void
   respondSessionTabClose: (response: SessionTabCloseResponse) => void

@@ -149,6 +149,15 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
     )
   )
 
+  // Why: an in-place renderer reload can leave an older preload without this channel.
+  if (window.api.ui.onOpenWorkstreamDashboard) {
+    unsubs.push(
+      window.api.ui.onOpenWorkstreamDashboard(({ workstreamId }) => {
+        useAppStore.getState().openWorkstreamDashboard(workstreamId)
+      })
+    )
+  }
+
   unsubs.push(
     window.api.ui.onFocusEditorTab(({ tabId, worktreeId, userInitiated }) => {
       const localTabId = resolveWindowTabIdForHostTab(worktreeId, tabId)

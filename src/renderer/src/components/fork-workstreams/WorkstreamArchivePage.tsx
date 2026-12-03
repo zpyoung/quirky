@@ -8,7 +8,8 @@ import { useAppStore } from '@/store'
 import { normalizeExecutionHostId } from '../../../../shared/execution-host'
 import type { WorkstreamSummary } from '../../../../shared/fork-workstreams/workstream-types'
 import { getWorkstreamsBridge } from '../../fork-workstreams/workstreams-bridge-access'
-import { focusWorkstreamHome, workstreamRepoLabel } from './WorkstreamBreadcrumb'
+import { workstreamRepoLabel } from './WorkstreamBreadcrumb'
+import { openWorkstreamHome } from './workstream-home-navigation'
 
 const SEARCH_DEBOUNCE_MS = 250
 
@@ -161,7 +162,7 @@ export default function WorkstreamArchivePage(): React.JSX.Element {
       setListing((current) =>
         current ? { ...current, items: current.items.filter((summary) => summary.id !== id) } : null
       )
-      if (!focusWorkstreamHome(workstream.home)) {
+      if (!openWorkstreamHome(workstream)) {
         setActiveView('terminal')
       }
     } catch {
