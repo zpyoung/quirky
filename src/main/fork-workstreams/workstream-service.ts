@@ -40,10 +40,13 @@ export type OrchestratorPatch = Partial<
   Pick<WorkstreamOrchestrator, 'agentSessionId' | 'providerSessionId' | 'state' | 'restarts'>
 >
 
-/** The liaison fields a supervisor may change; the agent, model and Run stay as created. */
+/**
+ * The liaison fields a supervisor may change; the agent, model and Run stay as created. With
+ * `expect`, the patch applies only while the liaison still sits on that Run and session.
+ */
 export type LiaisonPatch = Partial<
   Pick<WorkstreamLiaison, 'agentSessionId' | 'providerSessionId' | 'state' | 'restarts'>
->
+> & { expect?: { runId: string; agentSessionId: string | null } }
 
 type MemberTarget = { hostId: string; workspaceKey: WorkspaceKey }
 
@@ -219,29 +222,40 @@ export class WorkstreamService {
     })
   }
 
-  /** Records where the liaison runs now, for the supervisor's resume and restart. */
+  /**
+   * Records where the liaison runs now, for the supervisor's resume and restart. A patch whose
+   * `expect` no longer matches leaves the record as it is and announces nothing.
+   */
   updateLiaison(id: string, patch: LiaisonPatch): Promise<Workstream> {
+    let applied = false
     return this.book.mutate(
       id,
       (draft) => {
-        if (!draft.liaison) {
+        const { liaison } = draft
+        const { expect } = patch
+        if (
+          !liaison ||
+          (expect !== undefined &&
+            (liaison.runId !== expect.runId || liaison.agentSessionId !== expect.agentSessionId))
+        ) {
           return
         }
+        applied = true
         if (patch.agentSessionId !== undefined) {
-          draft.liaison.agentSessionId = patch.agentSessionId
+          liaison.agentSessionId = patch.agentSessionId
         }
         if (patch.providerSessionId !== undefined) {
-          draft.liaison.providerSessionId = patch.providerSessionId
+          liaison.providerSessionId = patch.providerSessionId
         }
         if (patch.state !== undefined) {
-          draft.liaison.state = patch.state
+          liaison.state = patch.state
         }
         if (patch.restarts !== undefined) {
-          draft.liaison.restarts = [...patch.restarts]
+          liaison.restarts = [...patch.restarts]
         }
       },
       () => {
-        if (patch.state !== undefined) {
+        if (applied && patch.state !== undefined) {
           notifyLiaisonState(id, patch.state)
         }
       }
@@ -456,12 +470,16 @@ export class WorkstreamService {
         'A directive needs text.'
       )
     }
+    const summary = `Liaison directive: ${firstLine(text)}`
+    await this.book.mutate(id, (draft) => {
+      this.book.pushActivity(draft, 'milestone', summary, null)
+    })
     this.signals.send(
       id,
       {
         kind: 'liaison-directive',
         subject: randomUUID(),
-        summary: `Liaison directive: ${firstLine(text)}`,
+        summary,
         by: 'liaison',
         envelope: this.signals.envelope('liaison-directive', text, input.refs)
       },

@@ -253,7 +253,7 @@ export class WorkstreamLiaisonSignals {
       {
         kind: 'orchestrator-report',
         subject: randomUUID(),
-        summary: `Orchestrator report: ${firstLine(text)}`,
+        summary: 'Orchestrator report',
         envelope: this.envelope('orchestrator-report', text, refs)
       },
       'liaison'

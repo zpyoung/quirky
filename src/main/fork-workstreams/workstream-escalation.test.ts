@@ -109,6 +109,7 @@ describe('WorkstreamEscalations', () => {
   let members: Set<string>
   let liaison: 'running' | 'stopped' | null
   let decisionRequests: { params: WorkstreamDecisionRequestParams; caller: WorkstreamCaller }[]
+  let withdrawnWorkers: string[]
 
   beforeEach(() => {
     db = new AskDb(':memory:')
@@ -121,6 +122,7 @@ describe('WorkstreamEscalations', () => {
     members = new Set([WORKER])
     liaison = null
     decisionRequests = []
+    withdrawnWorkers = []
     registry.onAskChanged((event) => events.push(event))
     escalations = new WorkstreamEscalations({
       workstreams: {
@@ -146,6 +148,10 @@ describe('WorkstreamEscalations', () => {
         request: (params, caller) => {
           decisionRequests.push({ params, caller })
           return Promise.resolve({ decision: filedDecision() })
+        },
+        withdrawForWorker: (workerSessionId) => {
+          withdrawnWorkers.push(workerSessionId)
+          return Promise.resolve()
         }
       }
     })
@@ -228,6 +234,13 @@ describe('WorkstreamEscalations', () => {
     expect(events).toEqual([])
     expect(notices).toEqual([])
     expect(escalations.openWorkerSessionIds('ws1')).toEqual([])
+  })
+
+  it('withdraws the worker decisions in the ledger when the worker resolves its request or ends', () => {
+    escalations.workerResolved(WORKER)
+    escalations.workerEnded(WORKER)
+
+    expect(withdrawnWorkers).toEqual([WORKER, WORKER])
   })
 
   it.each(['stopped', null] as const)(

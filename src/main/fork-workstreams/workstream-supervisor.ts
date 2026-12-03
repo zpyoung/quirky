@@ -33,6 +33,12 @@ const DEDUPED_SIGNAL_KINDS: ReadonlySet<WorkstreamSignalKind> = new Set([
   'member-changed'
 ])
 
+/** What the supervisor needs beyond the shared ports. */
+export type SupervisorDeps = WorkstreamSupervisorDeps & {
+  /** Whether the structured session record exists; null while the session store is not open. */
+  sessionRecordExists?(sessionId: string): boolean | null
+}
+
 export type {
   EscalationWorkerLifecycle,
   LiaisonPatch,
@@ -78,7 +84,7 @@ export class WorkstreamSupervisor {
   private readonly remoteReconciler: RemoteMemberReconciler | null
   private readonly agentRestart: AgentRestart
 
-  constructor(private readonly deps: WorkstreamSupervisorDeps) {
+  constructor(private readonly deps: SupervisorDeps) {
     this.agentRestart = new AgentRestart(deps)
     const { memberExists } = deps
     this.remoteReconciler = memberExists
@@ -125,7 +131,7 @@ export class WorkstreamSupervisor {
     if (!record || record.archivedAt !== null) {
       return
     }
-    const runId = target === 'liaison' ? record.liaison?.runId : record.runId
+    const runId = target === 'liaison' ? this.liaisonRunId(record) : record.runId
     if (!runId) {
       return
     }
@@ -145,6 +151,14 @@ export class WorkstreamSupervisor {
     } catch (error) {
       console.warn(`[workstreams] could not wake the ${target}`, workstreamId, error)
     }
+  }
+
+  /** A disabled or stopped liaison has no one to read the wake, and a delivery would start it outside its restart guard. */
+  private liaisonRunId(record: Workstream): string | undefined {
+    const { liaison } = record
+    return record.settings.liaisonEnabled === true && liaison && liaison.state !== 'stopped'
+      ? liaison.runId
+      : undefined
   }
 
   /** The service's user todo edit hook; `null` is a reorder. */
@@ -283,7 +297,10 @@ export class WorkstreamSupervisor {
       }
       const liaisonSessionId = record.liaison?.agentSessionId
       if (liaisonSessionId && record.liaison?.state !== 'stopped') {
-        await this.restartIfDead(record.id, liaisonSessionId, 'liaison')
+        const interruptedLaunch =
+          record.liaison?.state === 'starting' &&
+          this.deps.sessionRecordExists?.(liaisonSessionId) === false
+        await this.restartIfDead(record.id, liaisonSessionId, 'liaison', interruptedLaunch)
       }
     }
   }
@@ -300,10 +317,12 @@ export class WorkstreamSupervisor {
     })
   }
 
+  /** `interruptedLaunch`: the session was persisted as starting but never created, so no death evidence will ever exist. */
   private async restartIfDead(
     workstreamId: string,
     sessionId: string,
-    role: WorkstreamAgentRole
+    role: WorkstreamAgentRole,
+    interruptedLaunch = false
   ): Promise<void> {
     const restartKey = `${role}|${workstreamId}`
     if (this.deps.isShuttingDown() || this.restarting.has(restartKey)) {
@@ -321,9 +340,11 @@ export class WorkstreamSupervisor {
     ) {
       return
     }
-    const death = this.deps.orchestrator.deathOf(sessionId)
-    if (!death.dead || death.ownedElsewhere) {
-      return
+    if (!interruptedLaunch) {
+      const death = this.deps.orchestrator.deathOf(sessionId)
+      if (!death.dead || death.ownedElsewhere) {
+        return
+      }
     }
     this.restarting.add(restartKey)
     try {

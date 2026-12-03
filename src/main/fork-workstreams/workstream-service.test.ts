@@ -977,6 +977,7 @@ describe('WorkstreamService', () => {
       ])
       expect(harness.signals[0].signal.subject).not.toBe(harness.signals[1].signal.subject)
       expect(harness.signals[0].signal.envelope?.body).toBe('Tests are green')
+      expect(harness.signals[0].signal.summary).toBe('Orchestrator report')
       expect(harness.milestones).toEqual([])
     })
 
@@ -1059,6 +1060,10 @@ describe('WorkstreamService', () => {
           by: 'liaison',
           envelope: { body: 'Hold the release', refs: { todoIds: ['todo1'], workerSessionIds: [] } }
         }
+      })
+      expect(harness.service.get(created.id).workstream.activity.at(-1)).toMatchObject({
+        kind: 'milestone',
+        summary: 'Liaison directive: Hold the release'
       })
     })
 

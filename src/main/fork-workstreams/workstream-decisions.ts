@@ -4,8 +4,7 @@ import type { AskRegistryEvent } from '../../shared/fork-ask-question-tool/ask-q
 import type {
   Decision,
   LiaisonSignal,
-  LiaisonSignalKind,
-  StandingRule
+  LiaisonSignalKind
 } from '../../shared/fork-workstreams/workstream-decision-types'
 import {
   liaisonRouting,
@@ -39,7 +38,6 @@ import {
   enforceDecisionCap,
   findReplayedRequest,
   findDecision,
-  invalidArgument,
   newDecision,
   oneLine,
   presentedOptions,
@@ -48,9 +46,17 @@ import {
   requireState,
   retirePrecedent,
   ruleSignal,
+  settlementMatches,
   settlementOf,
+  userAnswerOf,
   type UserAnswer
 } from './workstream-decision-records'
+import {
+  addStandingRule,
+  removeStandingRule,
+  WorkerDecisionWithdrawals,
+  type RuleEditHost
+} from './workstream-decision-ledger-edits'
 import { readAnswer } from './workstream-escalation'
 import { workstreamError, type WorkstreamCaller } from './workstream-escalation-port'
 
@@ -76,13 +82,18 @@ export type WorkstreamDecisionsDeps = Omit<DecisionAskDeps, 'workstreams'> & {
 export class WorkstreamDecisions {
   private readonly asks: DecisionAsks
   private readonly settling = new Map<string, Promise<void>>()
+  private readonly withdrawals: WorkerDecisionWithdrawals
   private stopListening: (() => void) | null = null
 
   constructor(private readonly deps: WorkstreamDecisionsDeps) {
     this.asks = new DecisionAsks(deps)
+    this.withdrawals = new WorkerDecisionWithdrawals(deps, this.asks)
   }
 
-  /** Listens at once; resolves after asks that ended while nobody listened are settled. */
+  /**
+   * Listens at once; resolves after asks that ended while nobody listened are settled and decisions
+   * a liaison transition left half moved are routed to where they belong now.
+   */
   async start(restored: readonly { askId: string; requestId: string }[] = []): Promise<void> {
     for (const row of restored) {
       this.asks.adopt(row.askId, row.requestId)
@@ -91,6 +102,7 @@ export class WorkstreamDecisions {
     await this.asks.reconcileEnded((workstreamId, decisionId, answer) =>
       this.settleFromUser(workstreamId, decisionId, answer)
     )
+    await this.asks.reconcileRouting((workstream) => this.withdrawals.watchUnfinished(workstream))
   }
 
   stop(): void {
@@ -115,10 +127,17 @@ export class WorkstreamDecisions {
     const decisionId = `dec_${randomUUID()}`
     const toLiaison = routing === 'liaison' && floor === null
     const target: DecisionTarget = routing === 'liaison' ? 'liaison' : 'orchestrator'
+    this.withdrawals.watch(params.workerSessionId)
     const ask = toLiaison ? null : await this.asks.register(workstream, decisionId, target, params)
     const batchId = ask && target === 'liaison' ? this.asks.joinBatch(workstreamId) : null
     const createdAt = new Date(this.deps.now()).toISOString()
+    const outcome: { replayedId: string | null } = { replayedId: null }
     const updated = await this.commitAsked(workstreamId, ask?.askId ?? null, (draft) => {
+      const earlier = findReplayedRequest(draft, params)
+      if (earlier) {
+        outcome.replayedId = earlier.id
+        return
+      }
       const decision = newDecision(draft, params, {
         decisionId,
         floor,
@@ -132,6 +151,10 @@ export class WorkstreamDecisions {
       this.pushActivity(draft, 'decision-requested', summary, decision.id)
       enforceDecisionCap(draft)
     })
+    if (outcome.replayedId !== null) {
+      this.asks.discardUnlessRecorded(workstreamId, ask?.askId ?? null)
+      return { decision: findDecision(updated, outcome.replayedId) }
+    }
     const decision = findDecision(updated, decisionId)
     if (toLiaison) {
       if (updated.liaison?.state === 'running') {
@@ -181,7 +204,7 @@ export class WorkstreamDecisions {
       enforceDecisionCap(draft, decision.id)
     })
     const decision = findDecision(updated, params.decisionId)
-    const summary = `Decision ${decision.number} settled by the liaison: ${choice.label}`
+    const summary = `Decision ${decision.number} settled by the liaison`
     this.signalDecision(workstreamId, 'orchestrator', 'decision-answered', decision, summary, {
       by: 'liaison',
       answer: choice
@@ -237,13 +260,19 @@ export class WorkstreamDecisions {
     const decision = this.find(workstreamId, params.decisionId)
     requireState(decision, 'waiting-on-you')
     const choice = readChoice(decision, params)
-    if (decision.askId !== null && this.asks.answer(decision.askId, choice)) {
-      await this.settling.get(decision.id)
+    if (decision.askId !== null) {
+      await this.settleThroughAsk(workstreamId, decision.id, decision.askId, choice)
     }
     if (this.find(workstreamId, decision.id).state === 'waiting-on-you') {
       await this.settleFromUser(workstreamId, decision.id, choice)
     }
-    return { decision: this.find(workstreamId, decision.id) }
+    const settled = this.find(workstreamId, decision.id)
+    if (!settlementMatches(settled.settlement, choice)) {
+      throw workstreamError('decision_state', 'That decision was answered another way first.', {
+        state: settled.state
+      })
+    }
+    return { decision: settled }
   }
 
   async reopen(
@@ -267,7 +296,7 @@ export class WorkstreamDecisions {
       enforceDecisionCap(draft, decision.id)
     })
     const decision = findDecision(updated, params.decisionId)
-    const summary = `You corrected decision ${decision.number}: ${choice.label}`
+    const summary = `You corrected decision ${decision.number}`
     this.signalDecision(workstreamId, 'orchestrator', 'decision-corrected', decision, summary, {
       by: 'user',
       answer: choice
@@ -293,27 +322,14 @@ export class WorkstreamDecisions {
   ): Promise<WorkstreamRuleAddResult> {
     const workstreamId = this.deps.workstreams.resolveId(params.id, caller)
     const role = this.assertRole(workstreamId, caller, ['user', 'liaison'])
-    const text = params.text.trim()
-    if (!text) {
-      throw invalidArgument('A rule needs some text.')
-    }
-    const rule: StandingRule = {
-      id: `rule_${randomUUID()}`,
-      text,
-      createdBy: role === 'liaison' ? 'liaison' : 'user',
-      fromDecisionId: params.fromDecisionId ?? null,
-      createdAt: this.isoNow(),
-      removedAt: null
-    }
-    await this.deps.workstreams.mutate(workstreamId, (draft) => {
-      if (params.fromDecisionId !== undefined) {
-        findDecision(draft, params.fromDecisionId)
-      }
-      draft.rules = [...(draft.rules ?? []), rule]
-      this.pushActivity(draft, 'rule-changed', `Rule added: ${oneLine(text)}`, rule.id)
-    })
+    const rule = await addStandingRule(
+      this.ruleEdits(),
+      workstreamId,
+      role === 'liaison' ? 'liaison' : 'user',
+      params
+    )
     if (role === 'user') {
-      this.send(workstreamId, 'liaison', ruleSignal(rule, `Rule added: ${text}`))
+      this.send(workstreamId, 'liaison', ruleSignal(rule, `Rule added: ${rule.text}`))
     }
     return { rule }
   }
@@ -321,25 +337,19 @@ export class WorkstreamDecisions {
   async removeRule(params: WorkstreamRuleRemoveParams, caller: WorkstreamCaller): Promise<void> {
     const workstreamId = this.deps.workstreams.resolveId(params.id, caller)
     const role = this.assertRole(workstreamId, caller, ['user', 'liaison'])
-    const outcome: { rule: StandingRule | null } = { rule: null }
-    await this.deps.workstreams.mutate(workstreamId, (draft) => {
-      const rule = (draft.rules ?? []).find((candidate) => candidate.id === params.ruleId)
-      if (!rule) {
-        throw workstreamError('rule_not_found', 'That rule does not exist.', {
-          ruleId: params.ruleId
-        })
-      }
-      rule.removedAt ??= this.isoNow()
-      outcome.rule = { ...rule }
-      this.pushActivity(draft, 'rule-changed', `Rule removed: ${oneLine(rule.text)}`, rule.id)
-    })
-    if (role === 'user' && outcome.rule !== null) {
-      this.send(
-        workstreamId,
-        'liaison',
-        ruleSignal(outcome.rule, `Rule removed: ${outcome.rule.text}`)
-      )
+    const rule = await removeStandingRule(this.ruleEdits(), workstreamId, params.ruleId)
+    if (role === 'user') {
+      this.send(workstreamId, 'liaison', ruleSignal(rule, `Rule removed: ${rule.text}`))
     }
+  }
+
+  /**
+   * A worker resolved its own request or ended: its unfinished decisions are settled as withdrawn,
+   * as a liaison settlement reading `Withdrawn: the worker resolved it` on a retired decision, so
+   * the history stays and it can never be cited as a precedent.
+   */
+  withdrawForWorker(workerSessionId: string): Promise<void> {
+    return this.withdrawals.withdraw(workerSessionId)
   }
 
   /** The liaison is gone: its queue and its asks fall back to the orchestrator's chat. */
@@ -372,12 +382,42 @@ export class WorkstreamDecisions {
     }
   }
 
+  /**
+   * Answers through the decision's ask. When the registry already holds an answer the ledger takes
+   * that one, never the caller's, so a losing answer cannot replace the winner's.
+   */
+  private async settleThroughAsk(
+    workstreamId: string,
+    decisionId: string,
+    askId: string,
+    choice: UserAnswer
+  ): Promise<void> {
+    if (this.asks.answer(askId, choice)) {
+      await this.settling.get(decisionId)
+      return
+    }
+    const ended = await this.asks.endedOutcome(askId)
+    if (ended?.answer) {
+      await this.settleFromUser(workstreamId, decisionId, ended.answer)
+    } else if (ended) {
+      await this.settling.get(decisionId)
+      await this.asks.release({ workstreamId, decisionId }, askId)
+    }
+  }
+
+  private ruleEdits(): RuleEditHost {
+    return {
+      mutate: (id, change) => this.deps.workstreams.mutate(id, change),
+      now: () => this.isoNow()
+    }
+  }
+
   private find(workstreamId: string, decisionId: string): Decision {
     return findDecision(this.deps.workstreams.get(workstreamId).workstream, decisionId)
   }
 
   private signalRequested(workstreamId: string, decision: Decision): void {
-    const summary = `Decision ${decision.number} needs a settlement: ${decision.question}`
+    const summary = `Decision ${decision.number} needs a settlement`
     this.signalDecision(workstreamId, 'liaison', 'decision-requested', decision, summary)
   }
 
@@ -445,11 +485,7 @@ export class WorkstreamDecisions {
       event.status === 'answered' || event.status === 'partial' ? readAnswer(event) : null
     const work = (
       answer
-        ? this.settleFromUser(owner.workstreamId, owner.decisionId, {
-            optionId: answer.optionId ?? null,
-            text: answer.text ?? null,
-            label: answer.label
-          })
+        ? this.settleFromUser(owner.workstreamId, owner.decisionId, userAnswerOf(answer))
         : this.asks.release(owner, event.askId)
     ).finally(() => {
       this.settling.delete(owner.decisionId)
@@ -491,7 +527,7 @@ export class WorkstreamDecisions {
     }
     const decision = findDecision(updated, decisionId)
     this.asks.retireNotice(updated, workstreamId, outcome.settled)
-    const summary = `You answered decision ${decision.number}: ${answer.label}`
+    const summary = `You answered decision ${decision.number}`
     for (const target of ['orchestrator', 'liaison'] as const) {
       this.signalDecision(workstreamId, target, 'decision-answered', decision, summary, {
         by: 'user',

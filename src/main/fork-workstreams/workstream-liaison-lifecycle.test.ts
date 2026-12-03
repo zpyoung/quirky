@@ -298,4 +298,31 @@ describe('WorkstreamLiaisonLifecycle', () => {
       [created.id, 'stopped']
     ])
   })
+
+  it('applies a liaison patch only while the expected Run and session hold, and announces nothing otherwise', async () => {
+    const service = build()
+    const created = await service.create({ name: 'Checkout tax', orchestratorAgent: 'claude' })
+    const runId = created.liaison?.runId ?? ''
+    states.length = 0
+
+    const stale = await service.updateLiaison(created.id, {
+      state: 'stopped',
+      expect: { runId, agentSessionId: 'liaison_other' }
+    })
+    const otherRun = await service.updateLiaison(created.id, {
+      state: 'stopped',
+      expect: { runId: 'run_other', agentSessionId: created.liaison?.agentSessionId ?? null }
+    })
+
+    expect([stale.liaison?.state, otherRun.liaison?.state]).toEqual(['running', 'running'])
+    expect(states).toEqual([])
+
+    const held = await service.updateLiaison(created.id, {
+      state: 'stopped',
+      expect: { runId, agentSessionId: created.liaison?.agentSessionId ?? null }
+    })
+
+    expect(held.liaison?.state).toBe('stopped')
+    expect(states).toEqual([[created.id, 'stopped']])
+  })
 })

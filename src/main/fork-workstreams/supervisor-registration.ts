@@ -292,6 +292,10 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
         terminalWorkersWaiting: ports.terminalWorkersWaiting,
         memberExists: ports.memberExists,
         workerExitReported: (args) => workerExitReported(runtime, args),
+        sessionRecordExists: (sessionId) => {
+          const store = readAgentSessionRecordStore()
+          return store ? store.getRecord(sessionId) !== null : null
+        },
         isShuttingDown: () => quitting,
         now: Date.now,
         setTimer: (run, delayMs) => {
@@ -355,7 +359,19 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
         )
       })
       void supervisor.start().then(watchWhenActive)
-      const startupCheck = setTimeout(() => void supervisor.checkAll(), STARTUP_CHECK_DELAY_MS)
+      const checkWhenSessionStoreOpen = async (): Promise<void> => {
+        if ((await service.list({})).length > 0) {
+          await runtime.openAgentSessionRecordStore()
+        }
+        await supervisor.checkAll()
+      }
+      const startupCheck = setTimeout(
+        () =>
+          void checkWhenSessionStoreOpen().catch((error: unknown) =>
+            console.warn('[workstreams] startup supervision check failed', error)
+          ),
+        STARTUP_CHECK_DELAY_MS
+      )
       startupCheck.unref()
     }
   }
