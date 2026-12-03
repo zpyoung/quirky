@@ -29,7 +29,9 @@
         "context": "上下文",
         "openFolder": "打开文件夹",
         "notInWorkstream": "此工作区不属于任何工作流。",
-        "close": "关闭工作流…"
+        "close": "关闭工作流…",
+        "turnOnLiaison": "开启联络员",
+        "turnOnLiaisonFailed": "无法开启联络员"
       }
     }
   }

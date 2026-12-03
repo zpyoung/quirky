@@ -18,6 +18,10 @@ const mocks = vi.hoisted(
     openFile: MockFn
     todoUpdate: MockFn
     todoAdd: MockFn
+    setLiaisonEnabled: MockFn
+    applyWorkstream: MockFn
+    openWorkstreamDashboard: MockFn
+    liaisonCapable: boolean
     activateAndRevealWorkspace: MockFn
     revealTerminalPane: MockFn
   } => ({
@@ -27,6 +31,10 @@ const mocks = vi.hoisted(
     openFile: vi.fn(),
     todoUpdate: vi.fn(),
     todoAdd: vi.fn(),
+    setLiaisonEnabled: vi.fn(),
+    applyWorkstream: vi.fn(),
+    openWorkstreamDashboard: vi.fn(),
+    liaisonCapable: true,
     activateAndRevealWorkspace: vi.fn(),
     revealTerminalPane: vi.fn()
   })
@@ -51,12 +59,17 @@ vi.mock('@/fork-workstreams/workstream-selectors', async () => {
       Array.from(buildWorkstreamDiversion(Object.values(state.workstreamsById), hostId)).find(
         ([key]) => key === workspaceKey
       )?.[1] ?? null,
-    selectWorkstreamMemberSessions: () => mocks.sessions
+    selectWorkstreamMemberSessions: () => mocks.sessions,
+    selectWorkstreamLiaisonCapable: () => mocks.liaisonCapable
   }
 })
 
 vi.mock('@/fork-workstreams/workstreams-bridge-access', () => ({
-  getWorkstreamsBridge: () => ({ todoUpdate: mocks.todoUpdate, todoAdd: mocks.todoAdd })
+  getWorkstreamsBridge: () => ({
+    todoUpdate: mocks.todoUpdate,
+    todoAdd: mocks.todoAdd,
+    setLiaisonEnabled: mocks.setLiaisonEnabled
+  })
 }))
 
 vi.mock('@/lib/worktree-activation', () => ({
@@ -162,7 +175,19 @@ function setState(activeWorktreeId: string | null, activeWorkspaceKey: string | 
     activeWorkspaceKey,
     activeWorkspaceExecutionHostId: 'local',
     openModal: mocks.openModal,
-    openFile: mocks.openFile
+    openFile: mocks.openFile,
+    applyWorkstream: mocks.applyWorkstream,
+    openWorkstreamDashboard: mocks.openWorkstreamDashboard
+  }
+}
+
+function setLiaisonEnabledInState(enabled: boolean): void {
+  const current = workstream()
+  mocks.state = {
+    ...mocks.state,
+    workstreamsById: {
+      'ws-1': { ...current, settings: { ...current.settings, liaisonEnabled: enabled } }
+    }
   }
 }
 
@@ -206,6 +231,10 @@ describe('WorkstreamPanel', () => {
     mocks.openFile.mockReset()
     mocks.todoUpdate.mockReset().mockResolvedValue({})
     mocks.todoAdd.mockReset().mockResolvedValue({})
+    mocks.setLiaisonEnabled.mockReset().mockResolvedValue({})
+    mocks.applyWorkstream.mockReset().mockResolvedValue(undefined)
+    mocks.openWorkstreamDashboard.mockReset()
+    mocks.liaisonCapable = true
     mocks.activateAndRevealWorkspace.mockReset().mockReturnValue({ primaryTabId: null })
     mocks.revealTerminalPane.mockReset().mockReturnValue(true)
   })
@@ -307,6 +336,49 @@ describe('WorkstreamPanel', () => {
         mode: 'edit'
       })
     )
+  })
+
+  it('turns the liaison on and then opens the dashboard', async () => {
+    const container = await render(<WorkstreamPanel />)
+
+    await act(async () => {
+      buttonByText(container, 'Turn on liaison').click()
+    })
+
+    expect(mocks.setLiaisonEnabled).toHaveBeenCalledWith({ id: 'ws-1', enabled: true })
+    expect(mocks.applyWorkstream).toHaveBeenCalledWith('ws-1')
+    expect(mocks.openWorkstreamDashboard).toHaveBeenCalledWith('ws-1')
+    expect(mocks.setLiaisonEnabled.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.openWorkstreamDashboard.mock.invocationCallOrder[0]
+    )
+  })
+
+  it('keeps the dashboard closed and shows an error when turning the liaison on fails', async () => {
+    mocks.setLiaisonEnabled.mockRejectedValue(new Error('refused'))
+    const container = await render(<WorkstreamPanel />)
+
+    await act(async () => {
+      buttonByText(container, 'Turn on liaison').click()
+    })
+
+    expect(mocks.openWorkstreamDashboard).not.toHaveBeenCalled()
+    expect(container.textContent).toContain('Couldn’t turn on the liaison')
+  })
+
+  it('hides the turn-on control once the liaison is on', async () => {
+    setLiaisonEnabledInState(true)
+
+    const container = await render(<WorkstreamPanel />)
+
+    expect(container.textContent).not.toContain('Turn on liaison')
+  })
+
+  it('hides the turn-on control when the owning host cannot run the liaison', async () => {
+    mocks.liaisonCapable = false
+
+    const container = await render(<WorkstreamPanel />)
+
+    expect(container.textContent).not.toContain('Turn on liaison')
   })
 
   it('opens the close-workstream modal with the workstream id', async () => {

@@ -29,7 +29,9 @@
         "context": "コンテキスト",
         "openFolder": "フォルダーを開く",
         "notInWorkstream": "このワークスペースはワークストリームに含まれていません。",
-        "close": "ワークストリームを閉じる…"
+        "close": "ワークストリームを閉じる…",
+        "turnOnLiaison": "リエゾンをオンにする",
+        "turnOnLiaisonFailed": "リエゾンをオンにできませんでした"
       }
     }
   }
