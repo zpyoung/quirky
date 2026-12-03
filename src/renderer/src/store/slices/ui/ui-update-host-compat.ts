@@ -26,14 +26,17 @@ async function uiUpdateForPairedHost(update: UiUpdate): Promise<UiUpdate> {
   if (!environment) {
     return update
   }
-  const [supportsTags, supportsViewActivityFilters] = await Promise.all(
-    [WORKTREE_TAGS_RUNTIME_CAPABILITY, WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY].map(
-      (capability) =>
-        runtimeEnvironmentSupportsCapability(environment.id, capability).catch(() => false)
-    )
-  )
+  const [supportsTags, supportsViewActivityFilters] = await Promise.all([
+    runtimeEnvironmentSupportsCapability(environment.id, WORKTREE_TAGS_RUNTIME_CAPABILITY).catch(
+      () => false
+    ),
+    probeHostSupportsViewActivityFilters(environment.id)
+  ])
   return omitUiFieldsUnsupportedByOlderHost(update, supportsTags, supportsViewActivityFilters)
 }
+
+/** The last answer each paired host gave, so a transient probe failure keeps that answer. */
+const confirmedViewActivityFiltersSupport = new Map<string, boolean>()
 
 function probeHostSupportsViewActivityFilters(environmentId: string): Promise<boolean> {
   const cached = readCachedRuntimeEnvironmentCapability(
@@ -41,19 +44,27 @@ function probeHostSupportsViewActivityFilters(environmentId: string): Promise<bo
     WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY
   )
   if (cached !== null) {
+    confirmedViewActivityFiltersSupport.set(environmentId, cached)
     return Promise.resolve(cached)
   }
-  // matches the save-time probe: an unanswered probe would let edits look savable that get dropped
   return runtimeEnvironmentSupportsCapability(
     environmentId,
     WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY
-  ).catch(() => false)
+  ).then(
+    (supported) => {
+      confirmedViewActivityFiltersSupport.set(environmentId, supported)
+      return supported
+    },
+    // the controls and the save share this answer, so an edit the menu allowed is never trimmed
+    () => confirmedViewActivityFiltersSupport.get(environmentId) ?? false
+  )
 }
 
 /**
  * Whether the host this window saves views to stores a view's activity filters. True for a desktop
- * window, and for a paired web client until the active environment's probe answers; a failed probe
- * counts as unsupported, as it does when saving. The answer belongs to the environment it was probed
+ * window, and for a paired web client until the active environment's probe answers. A failed probe
+ * keeps that host's last confirmed answer, or counts as unsupported if there is none, exactly as the
+ * save path decides. The answer belongs to the environment it was probed
  * for, so switching or pairing an environment re-probes and shows true meanwhile instead of the
  * previous host's answer.
  */

@@ -74,9 +74,12 @@ export function getPublishedVisibleWorktreeShortcutTargets():
 /** The store with the sort and host scope this window's view shows, so the fallbacks number what the sidebar renders. */
 function withWindowViewScope(state: AppState): AppState {
   const filters = resolveWindowSidebarFilterStateFromState(state)
+  const view = resolveWindowWorkspaceViewFromState(state)
   return {
     ...state,
-    sortBy: resolveWindowWorkspaceViewFromState(state).sortBy,
+    sortBy: view.sortBy,
+    groupBy: view.groupBy,
+    filterRepoIds: [...filters.filterRepoIds],
     workspaceHostScope: filters.workspaceHostScope ?? state.workspaceHostScope,
     visibleWorkspaceHostIds: filters.visibleWorkspaceHostIds
       ? [...filters.visibleWorkspaceHostIds]

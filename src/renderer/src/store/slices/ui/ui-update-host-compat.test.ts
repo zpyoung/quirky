@@ -118,8 +118,10 @@ describe('sendUiUpdateToActiveHost', () => {
     expect(sentViews(send)[0]).not.toHaveProperty('activityFilters')
   })
 
-  it('treats a failed capability probe as unsupported', async () => {
+  it('treats a failed capability probe as unsupported for a host never confirmed', async () => {
     mocks.pairedWeb = true
+    // a fresh id: confirmed answers are remembered per environment across tests
+    mocks.environment = { id: 'env-never-confirmed' }
     mocks.supported = new Set([WORKTREE_TAGS_RUNTIME_CAPABILITY])
     mocks.failingProbes = new Set([WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY])
     const send = vi.fn().mockResolvedValue(undefined)
@@ -127,6 +129,22 @@ describe('sendUiUpdateToActiveHost', () => {
     await sendUiUpdateToActiveHost(send, savedViewsUpdate())
 
     expect(sentViews(send)[0]).not.toHaveProperty('activityFilters')
+  })
+
+  it('keeps the activity filters when a probe fails for a host that confirmed the capability', async () => {
+    mocks.pairedWeb = true
+    mocks.environment = { id: 'env-confirmed-then-flaky' }
+    mocks.supported = new Set([
+      WORKTREE_TAGS_RUNTIME_CAPABILITY,
+      WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY
+    ])
+    await sendUiUpdateToActiveHost(vi.fn().mockResolvedValue(undefined), savedViewsUpdate())
+    mocks.failingProbes = new Set([WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY])
+    const send = vi.fn().mockResolvedValue(undefined)
+
+    await sendUiUpdateToActiveHost(send, savedViewsUpdate())
+
+    expect(sentViews(send)[0]).toHaveProperty('activityFilters')
   })
 
   it('sends nothing to a paired host that has neither capability and only saved views to write', async () => {
@@ -176,8 +194,9 @@ describe('useHostSupportsViewActivityFilters', () => {
     await waitFor(() => expect(result.current).toBe(false))
   })
 
-  it('turns false when the probe for the active environment fails', async () => {
+  it('turns false when the probe for a never-confirmed environment fails', async () => {
     mocks.pairedWeb = true
+    mocks.environment = { id: 'env-hook-never-confirmed' }
     mocks.failingProbes = new Set([WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY])
 
     const { result } = renderHook(() => useHostSupportsViewActivityFilters())
