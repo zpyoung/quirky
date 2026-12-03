@@ -167,6 +167,8 @@ class FakeAskRegistry implements EscalationAskRegistry {
     return () => this.listeners.delete(listener)
   }
 
+  touch: EscalationAskRegistry['touch'] = () => undefined
+
   getAnswer: EscalationAskRegistry['getAnswer'] = (askId) => {
     const ask = this.asks.find((candidate) => candidate.askId === askId)
     return Promise.resolve(ask ? { status: ask.status, answers: ask.answers } : null)
@@ -1704,6 +1706,28 @@ describe('WorkstreamDecisions', () => {
       expect(notices.map((notice) => notice.notificationId)).toEqual([
         `ask-pending-${repaired.askId}`
       ])
+    })
+
+    it('repairs a fallback decision on the orchestrator pane even after the liaison is running again', async () => {
+      store.liaison = liaisonIn('stopped')
+      const asked = await request('Other?')
+      store.liaison = liaisonIn('running')
+      decisions.stop()
+      registry.finishUnheard(asked.askId ?? '', 'unavailable')
+      notices.length = 0
+
+      await decisions.start()
+
+      const repaired = byId(asked.id)
+      expect(repaired).toMatchObject({ state: 'waiting-on-you', batchId: null })
+      expect(repaired.askId).not.toBe(asked.askId)
+      expect(registry.live()).toEqual([
+        expect.objectContaining({ askId: repaired.askId, paneKey: paneKey(ORCHESTRATOR) })
+      ])
+      expect(notices.map((notice) => notice.notificationId)).toEqual([
+        `ask-pending-${repaired.askId}`
+      ])
+      expect(timers.filter((timer) => !timer.cancelled)).toEqual([])
     })
 
     it('puts the repaired decision into the batch its neighbour still holds open', async () => {

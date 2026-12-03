@@ -147,6 +147,7 @@ export class DecisionAsks {
       return
     }
     this.open.set(askId, owner)
+    this.deps.registry.touch(askId)
     this.batches.adoptUnsent(owner)
   }
 
@@ -246,10 +247,19 @@ export class DecisionAsks {
     )
   }
 
-  /** True when the record no longer routes to `target` or its seat sits on another pane than the prepared ask, so the ask must be registered again. */
-  seatChanged(draft: Workstream, target: DecisionTarget, ask: AskedDecision | null): boolean {
+  /**
+   * True when the record no longer routes to `target` or its seat sits on another pane than the
+   * prepared ask, so the ask must be registered again. A pinned ask stays on its seat whatever the
+   * routing says.
+   */
+  seatChanged(
+    draft: Workstream,
+    target: DecisionTarget,
+    ask: AskedDecision | null,
+    pinned = false
+  ): boolean {
     return (
-      routingTarget(draft) !== target ||
+      (!pinned && routingTarget(draft) !== target) ||
       (ask !== null && this.resolvedPane(draft, target) !== ask.paneKey)
     )
   }
@@ -354,6 +364,7 @@ export class DecisionAsks {
   /**
    * A waiting decision with no ask, from an ask that ended or a move a crash cut short, gets a new
    * ask on the pane its routing names now, and so a new or re-armed batch if that is the liaison's.
+   * One that sat on the orchestrator stays there, since a fallback ask holds its pane until answered.
    */
   private async reanchorUnasked(workstreamId: string): Promise<void> {
     const { workstream } = this.deps.workstreams.get(workstreamId)
@@ -361,10 +372,11 @@ export class DecisionAsks {
       (decision) => decision.state === 'waiting-on-you' && decision.askId === null
     )
     for (const decision of unasked) {
-      await this.reanchor(workstreamId, decision.id)
+      await this.reanchor(workstreamId, decision.id, decision.batchId === null)
     }
+    const followed = unasked.filter((decision) => decision.batchId !== null)
     const open = this.batches.openBatchId(workstreamId)
-    if (unasked.length > 0 && open !== null && !this.deps.canMove(workstreamId)) {
+    if (followed.length > 0 && open !== null && !this.deps.canMove(workstreamId)) {
       await this.batches.send(workstreamId, open)
     }
   }
@@ -487,7 +499,11 @@ export class DecisionAsks {
    * first, so nothing can answer it afterwards; when it already holds an answer, that answer
    * settles the decision and nothing moves.
    */
-  private async reanchor(workstreamId: string, decisionId: string): Promise<void> {
+  private async reanchor(
+    workstreamId: string,
+    decisionId: string,
+    stayOnOrchestrator = false
+  ): Promise<void> {
     for (let attempt = 0; attempt < MAX_REANCHOR_ATTEMPTS; attempt += 1) {
       const { workstream } = this.deps.workstreams.get(workstreamId)
       const decision = findDecision(workstream, decisionId)
@@ -500,7 +516,7 @@ export class DecisionAsks {
       ) {
         return
       }
-      const target = routingTarget(workstream)
+      const target = stayOnOrchestrator ? 'orchestrator' : routingTarget(workstream)
       const ask = await this.register(
         workstream,
         decision.id,
@@ -517,7 +533,7 @@ export class DecisionAsks {
           if (current.state !== 'waiting-on-you' || current.askId !== decision.askId) {
             return
           }
-          if (this.seatChanged(draft, target, ask)) {
+          if (this.seatChanged(draft, target, ask, stayOnOrchestrator)) {
             outcome.result = 'rerouted'
             return
           }
