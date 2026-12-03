@@ -84,6 +84,7 @@ function sessionId(value: string) {
 }
 
 const ORCHESTRATOR_SESSION = sessionId('orchestrator-session-1')
+const LIAISON_SESSION = sessionId('liaison-session-1')
 
 function orchestratorCaller(
   overrides: Partial<OrchestrationSessionCaller> = {}
@@ -99,11 +100,23 @@ function orchestratorCaller(
   }
 }
 
+function liaisonCaller(): OrchestrationSessionCaller {
+  return orchestratorCaller({
+    address: `quirky_session_id:${LIAISON_SESSION}`,
+    quirkySessionId: LIAISON_SESSION,
+    sessionId: LIAISON_SESSION
+  })
+}
+
 function installHooks(overrides: Partial<WorkstreamWorkerHooks> = {}): WorkstreamWorkerHooks {
   const hooks: WorkstreamWorkerHooks = {
     workstreamForRun: () => null,
-    workstreamForOrchestratorSession: (id) =>
-      id === ORCHESTRATOR_SESSION ? { workstreamId: WORKSTREAM_ID } : null,
+    workstreamForOrchestratorSession: (id) => {
+      if (id === ORCHESTRATOR_SESSION) {
+        return { workstreamId: WORKSTREAM_ID, role: 'orchestrator' }
+      }
+      return id === LIAISON_SESSION ? { workstreamId: WORKSTREAM_ID, role: 'liaison' } : null
+    },
     allocateBranch: () => Promise.resolve('branch'),
     registerOwnedMember: () => Promise.resolve(),
     isMemberOrHome: (_workstreamId, target) => target.worktreeId === MEMBER_WORKTREE,
@@ -662,6 +675,65 @@ describe('workstream boundary gate', () => {
 
       await expect(gated).resolves.toMatchObject({ name: 'git.push' })
       expect(world.requireSpy).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('the workstream liaison', () => {
+    it.each([
+      ['workstream.decisionSettle', { decisionId: 'dec_1', precedentId: 'dec_0', optionId: 'yes' }],
+      ['workstream.decisionPass', { decisionId: 'dec_1' }],
+      ['workstream.directive', { text: 'Hold the release' }],
+      ['workstream.ruleAdd', { text: 'Prefer the existing endpoint' }]
+    ])('does not force approval for %s', async (method, params) => {
+      const world = createWorld()
+
+      const legacy = gate(world, method, {}, liaisonCaller(), params)
+      const opted = gate(world, method, { publicContract: 1 }, liaisonCaller(), params)
+
+      expect(legacy).toBeNull()
+      await expect(opted).resolves.toMatchObject({ name: method })
+      expect(world.requireSpy).not.toHaveBeenCalled()
+    })
+
+    it.each(CATEGORY_METHODS)(
+      'forces approval for %s against a workspace outside its workstream, like the orchestrator',
+      async (category, method, extra) => {
+        const world = createWorld()
+
+        const gated = gate(world, method, extra, liaisonCaller())
+        await flush()
+        world.answer(true)
+
+        await expect(gated).resolves.toMatchObject({ name: method })
+        expect(world.requireSpy).toHaveBeenCalledTimes(1)
+        expect(world.requireSpy.mock.calls[0][0]).toBe(category)
+        expect(world.policyForSpy).not.toHaveBeenCalled()
+      }
+    )
+
+    it('leaves a mutation against a member workspace to the normal policy', async () => {
+      const world = createWorld()
+
+      const gated = gate(world, 'git.push', { publicContract: 1, confirm: true }, liaisonCaller(), {
+        worktreeId: MEMBER_WORKTREE
+      })
+
+      await expect(gated).resolves.toMatchObject({ name: 'git.push' })
+      expect(world.requireSpy).not.toHaveBeenCalled()
+      expect(world.policyForSpy).toHaveBeenCalledWith('file-overwrite-delete')
+    })
+
+    it('asks in the liaison own chat pane', async () => {
+      const world = createWorld()
+
+      const gated = gate(world, 'git.push', { publicContract: 1, confirm: true }, liaisonCaller())
+      await flush()
+      world.answer(true)
+      await gated
+
+      expect(world.registered[0]?.paneKey).toBe(
+        structuredAgentSessionPaneKey(structuredAgentSessionTabId(LIAISON_SESSION), LIAISON_SESSION)
+      )
     })
   })
 

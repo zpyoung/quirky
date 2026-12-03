@@ -15,6 +15,21 @@ import {
   workstreamSummarySchema
 } from './workstream-schema'
 
+/** Gated on `workstream-liaison.v1`. */
+export const WORKSTREAM_LIAISON_RPC_METHODS = [
+  'workstream.decisionRequest',
+  'workstream.decisionSettle',
+  'workstream.decisionPass',
+  'workstream.decisionAnswer',
+  'workstream.decisionReopen',
+  'workstream.decisionList',
+  'workstream.report',
+  'workstream.directive',
+  'workstream.ruleAdd',
+  'workstream.ruleRemove',
+  'workstream.setLiaisonEnabled'
+] as const
+
 export const WORKSTREAM_RPC_METHODS = [
   'workstream.list',
   'workstream.get',
@@ -33,37 +48,24 @@ export const WORKSTREAM_RPC_METHODS = [
   'workstream.attachFile',
   'workstream.closePreview',
   'workstream.closeCommit',
-  'workstream.reopen'
-] as const
-
-/** Gated on `workstream-liaison.v1`; spread into the list above when the handlers are registered. */
-export const WORKSTREAM_LIAISON_RPC_METHODS = [
-  'workstream.decisionRequest',
-  'workstream.decisionSettle',
-  'workstream.decisionPass',
-  'workstream.decisionAnswer',
-  'workstream.decisionReopen',
-  'workstream.decisionList',
-  'workstream.report',
-  'workstream.directive',
-  'workstream.ruleAdd',
-  'workstream.ruleRemove',
-  'workstream.setLiaisonEnabled'
+  'workstream.reopen',
+  ...WORKSTREAM_LIAISON_RPC_METHODS
 ] as const
 
 export type WorkstreamRpcMethod = (typeof WORKSTREAM_RPC_METHODS)[number]
+
+export const WORKSTREAM_LIAISON_MOBILE_RPC_METHODS = [
+  'workstream.decisionAnswer',
+  'workstream.decisionReopen'
+] as const
 
 /** The subset a paired phone may call. */
 export const WORKSTREAM_MOBILE_RPC_METHODS = [
   'workstream.list',
   'workstream.get',
   'workstream.readDoc',
-  'workstream.escalationAnswer'
-] as const
-
-export const WORKSTREAM_LIAISON_MOBILE_RPC_METHODS = [
-  'workstream.decisionAnswer',
-  'workstream.decisionReopen'
+  'workstream.escalationAnswer',
+  ...WORKSTREAM_LIAISON_MOBILE_RPC_METHODS
 ] as const
 
 export const WORKSTREAM_ERROR_CODES = [

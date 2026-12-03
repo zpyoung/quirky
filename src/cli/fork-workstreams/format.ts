@@ -1,4 +1,9 @@
 import type {
+  Decision,
+  DecisionSettlement,
+  StandingRule
+} from '../../shared/fork-workstreams/workstream-decision-types'
+import type {
   Todo,
   Workstream,
   WorkstreamSummary
@@ -86,4 +91,55 @@ export function formatEscalation(result: { escalationId: string }): string {
 
 export function formatAttachedFile(result: { destinationPath: string }): string {
   return `Attached: ${result.destinationPath}`
+}
+
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, ' ').trim()
+}
+
+function describeSettlement(settlement: DecisionSettlement): string {
+  const answer = settlement.optionId ?? settlement.text ?? 'no answer'
+  const cited = settlement.precedentId === null ? '' : `, citing ${settlement.precedentId}`
+  const reopened = settlement.reopened ? ', reopened' : ''
+  return `${oneLine(answer)} (${settlement.by}${cited}${reopened})`
+}
+
+export function formatDecision(verb: string, decision: Decision): string {
+  return `${verb} decision ${decision.number} (${decision.id}): ${decision.state}.`
+}
+
+export function formatRule(verb: string, rule: StandingRule): string {
+  return `${verb} ${rule.id}: ${oneLine(rule.text)}`
+}
+
+export function formatDecisionList(result: {
+  decisions: Decision[]
+  rules: StandingRule[]
+}): string {
+  const lines = ['Decisions:']
+  if (result.decisions.length === 0) {
+    lines.push('  none')
+  }
+  for (const decision of result.decisions) {
+    const floor = decision.floor === null ? '' : `  floor:${decision.floor}`
+    const retired = decision.retired ? '  retired' : ''
+    lines.push(
+      `  #${decision.number}  ${decision.state}${floor}${retired}  ${decision.id}  ${oneLine(decision.question)}`
+    )
+    for (const option of decision.options) {
+      lines.push(`      ${option.id}: ${oneLine(option.label)}`)
+    }
+    if (decision.settlement !== null) {
+      lines.push(`      answer: ${describeSettlement(decision.settlement)}`)
+    }
+  }
+  lines.push('', 'Standing rules:')
+  const active = result.rules.filter((rule) => rule.removedAt === null)
+  if (active.length === 0) {
+    lines.push('  none')
+  }
+  for (const rule of active) {
+    lines.push(`  ${rule.id}  ${oneLine(rule.text)}`)
+  }
+  return lines.join('\n')
 }
