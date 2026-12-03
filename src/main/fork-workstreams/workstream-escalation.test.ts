@@ -16,6 +16,7 @@ import {
 import { workstreamError } from './workstream-escalation-port'
 import {
   WorkstreamEscalations,
+  escalationAskRegistry,
   escalationRequestId,
   type EscalationNotice
 } from './workstream-escalation'
@@ -136,7 +137,7 @@ describe('WorkstreamEscalations', () => {
           return Promise.resolve()
         }
       },
-      registry,
+      registry: escalationAskRegistry(() => registry),
       signal: (workstreamId, signal) => signals.push({ workstreamId, signal }),
       notify: (notice) => notices.push(notice),
       dismissNotice: (askId) => dismissed.push(askId),

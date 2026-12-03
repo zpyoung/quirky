@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: one suite drives the whole decision ledger through a shared fake registry and store, so callers, settlement, restoration and caps stay readable together. */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AskAnswers, AskStatus } from '../../shared/fork-ask-question-tool/ask-answer-envelope'
 import type {
@@ -126,6 +127,7 @@ type FakeAsk = {
   paneKey: string | null
   spec: AskSpec
   status: AskStatus
+  answers?: AskAnswers
 }
 
 /** Mirrors the registry: events are synchronous and a request id keeps its first row, even once that is over. */
@@ -164,6 +166,21 @@ class FakeAskRegistry implements EscalationAskRegistry {
     return () => this.listeners.delete(listener)
   }
 
+  getAnswer: EscalationAskRegistry['getAnswer'] = (askId) => {
+    const ask = this.asks.find((candidate) => candidate.askId === askId)
+    return Promise.resolve(ask ? { status: ask.status, answers: ask.answers } : null)
+  }
+
+  /** Ends an ask the way a registry does while no listener is attached. */
+  finishUnheard(askId: string, status: AskStatus, answers: AskAnswers = {}): void {
+    const listeners = [...this.listeners]
+    this.listeners.clear()
+    this.finish(askId, status, answers)
+    for (const listener of listeners) {
+      this.listeners.add(listener)
+    }
+  }
+
   decline(askId: string): void {
     this.finish(askId, 'declined')
   }
@@ -178,6 +195,7 @@ class FakeAskRegistry implements EscalationAskRegistry {
       return false
     }
     ask.status = status
+    ask.answers = answers
     const event: AskRegistryEvent = {
       seq: this.asks.length,
       epoch: 'epoch',
@@ -208,7 +226,7 @@ describe('WorkstreamDecisions', () => {
   let canMove: boolean
   let failMutations: number
 
-  beforeEach(() => {
+  beforeEach(async () => {
     store = workstream()
     registry = new FakeAskRegistry()
     signals = []
@@ -221,6 +239,7 @@ describe('WorkstreamDecisions', () => {
       workstreams: {
         get: () => ({ workstream: structuredClone(store) }),
         resolveId: (id) => id ?? 'ws1',
+        activeIds: () => Promise.resolve([store.id]),
         mutate: (_id, change) => {
           if (failMutations > 0) {
             failMutations -= 1
@@ -252,7 +271,9 @@ describe('WorkstreamDecisions', () => {
           ? 'orchestrator'
           : caller.agentSessionId === LIAISON
             ? 'liaison'
-            : 'user',
+            : caller.agentSessionId === null
+              ? 'user'
+              : 'agent',
       now: () => NOW,
       setTimer: (fn, ms) => {
         const timer = { fn, ms, cancelled: false }
@@ -262,7 +283,7 @@ describe('WorkstreamDecisions', () => {
         }
       }
     })
-    decisions.start()
+    await decisions.start()
   })
 
   afterEach(() => {
@@ -826,6 +847,26 @@ describe('WorkstreamDecisions', () => {
   })
 
   describe('callers', () => {
+    it('refuses an agent session that runs neither role the user-only methods', async () => {
+      const asked = await request('Drop it?', { floor: 'irreversible' })
+      const unrelated: WorkstreamCaller = { agentSessionId: 'claude_unrelated_1' }
+
+      const calls = [
+        () => decisions.answer({ id: 'ws1', decisionId: asked.id, optionId: 'helper' }, unrelated),
+        () => decisions.reopen({ id: 'ws1', decisionId: asked.id, optionId: 'helper' }, unrelated),
+        () => decisions.addRule({ text: 'Prefer small helpers' }, unrelated),
+        () => decisions.removeRule({ ruleId: 'r' }, unrelated)
+      ]
+      for (const call of calls) {
+        await expect(call()).rejects.toMatchObject({
+          reason: 'caller_not_allowed',
+          data: { role: 'agent' }
+        })
+      }
+      expect(byId(asked.id).state).toBe('waiting-on-you')
+      expect(store.rules).toEqual([])
+    })
+
     it('refuses each method for the wrong role and names the role', async () => {
       const refusals: [string, () => Promise<unknown>, string][] = [
         ['request', () => decisions.request({ question: 'q', options: [] }, AS_LIAISON), 'liaison'],
@@ -990,12 +1031,53 @@ describe('WorkstreamDecisions', () => {
     it('adopts an open decision ask left across a restart and settles it', async () => {
       const asked = await request('Drop it?', { floor: 'irreversible' })
       decisions.stop()
-      decisions.start([{ askId: asked.askId ?? '', requestId: decisionRequestId('ws1', asked.id) }])
+      await decisions.start([
+        { askId: asked.askId ?? '', requestId: decisionRequestId('ws1', asked.id) }
+      ])
 
       registry.answer(asked.askId ?? '', { answer: { value: 'helper', source: 'option' } }, [])
       await flush()
 
       expect(byId(asked.id).state).toBe('settled')
+    })
+
+    it('settles a decision whose ask was answered while nobody listened', async () => {
+      const asked = await request('Drop it?', { floor: 'irreversible' })
+      decisions.stop()
+      registry.finishUnheard(asked.askId ?? '', 'answered', {
+        answer: { value: 'allow', source: 'option' }
+      })
+
+      await decisions.start()
+
+      expect(byId(asked.id)).toMatchObject({
+        state: 'settled',
+        askId: null,
+        settlement: { by: 'user', optionId: 'allow', reopened: false }
+      })
+      expect(signals.map((entry) => [entry.target, entry.signal.kind])).toEqual([
+        ['orchestrator', 'decision-answered'],
+        ['liaison', 'decision-answered']
+      ])
+    })
+
+    it('clears the ask of a decision whose ask ended unanswered while nobody listened', async () => {
+      const asked = await request('Drop it?', { floor: 'irreversible' })
+      decisions.stop()
+      registry.finishUnheard(asked.askId ?? '', 'declined')
+
+      await decisions.start()
+
+      expect(byId(asked.id)).toMatchObject({ state: 'waiting-on-you', askId: null })
+    })
+
+    it('leaves a decision whose ask is still open alone at startup', async () => {
+      const asked = await request('Drop it?', { floor: 'irreversible' })
+      decisions.stop()
+
+      await decisions.start()
+
+      expect(byId(asked.id)).toMatchObject({ state: 'waiting-on-you', askId: asked.askId })
     })
 
     it('moves a restored re-anchored ask on to the next generation', async () => {
@@ -1004,7 +1086,9 @@ describe('WorkstreamDecisions', () => {
       await decisions.onLiaisonStopped('ws1')
       const restoredAsk = byId(asked.id).askId ?? ''
       decisions.stop()
-      decisions.start([{ askId: restoredAsk, requestId: decisionRequestId('ws1', asked.id, 1) }])
+      await decisions.start([
+        { askId: restoredAsk, requestId: decisionRequestId('ws1', asked.id, 1) }
+      ])
       store.decisions = store.decisions?.map((decision) => ({ ...decision, batchId: 'batch_x' }))
 
       await decisions.onLiaisonStopped('ws1')
@@ -1030,7 +1114,7 @@ describe('WorkstreamDecisions', () => {
         { paneKey: null, worktreeId: null },
         { requestId: 'workstream-escalation:ws1:worker_1:req' }
       )
-      decisions.start([{ askId, requestId: 'workstream-escalation:ws1:worker_1:req' }])
+      await decisions.start([{ askId, requestId: 'workstream-escalation:ws1:worker_1:req' }])
 
       registry.answer(askId, { answer: { value: 'x', source: 'other' } }, [])
       await flush()

@@ -152,6 +152,15 @@ export class WorkstreamService {
     return record?.liaison?.agentSessionId === caller.agentSessionId ? 'liaison' : 'user'
   }
 
+  /** Authorization role: the user only when no verified agent session is attached, so an unrelated agent is never the user. */
+  roleFor(id: string, caller: WorkstreamCaller): WorkstreamActor | 'agent' {
+    if (caller.agentSessionId === null) {
+      return 'user'
+    }
+    const actor = this.actorFor(id, caller)
+    return actor === 'user' ? 'agent' : actor
+  }
+
   // lifecycle
 
   create(input: WorkstreamCreateParams): Promise<Workstream> {
@@ -543,7 +552,7 @@ export class WorkstreamService {
   }
 
   private assertCallerIs(id: string, caller: WorkstreamCaller, allowed: WorkstreamActor): void {
-    const role = this.actorFor(id, caller)
+    const role = this.roleFor(id, caller)
     if (role !== allowed) {
       throw workstreamError(
         'caller_not_allowed',
