@@ -35,6 +35,7 @@ export function runtimeStub(overrides: Record<string, unknown> = {}): unknown {
       read([])
       return () => {}
     },
+    requireStore: () => ({ getSettings: () => ({}) }),
     registerSubscriptionCleanup: subscriptions.register.bind(subscriptions),
     registerOwnedSubscriptionCleanup: subscriptions.registerOwned.bind(subscriptions),
     cleanupSubscription: subscriptions.cleanup.bind(subscriptions),
@@ -78,7 +79,7 @@ export async function expectDeclaredSurfaceExecutes(
 ): Promise<void> {
   const retirement = vi.fn()
   const runtime = runtimeStub({ retireStructuredAttention: retirement })
-  for (const { method, hostMethod, result, clientCapability } of STRUCTURED_CALLS) {
+  for (const { method, hostMethod, result, clientCapability, refusal } of STRUCTURED_CALLS) {
     const atRestCreate =
       method === 'agentSession.create' &&
       build.capabilities.includes(AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY) &&
@@ -120,6 +121,12 @@ export async function expectDeclaredSurfaceExecutes(
     }
     if (method === 'agentSession.acknowledgeAttention') {
       expect(retirement).toHaveBeenCalledExactlyOnceWith(ATTENTION_READ)
+    }
+    if (refusal) {
+      expect(replies, `${build.label}: ${method} must refuse exactly once`).toMatchObject([
+        { ok: false, error: { message: expect.stringContaining(refusal) } }
+      ])
+      continue
     }
     for (const reply of replies) {
       expect(
