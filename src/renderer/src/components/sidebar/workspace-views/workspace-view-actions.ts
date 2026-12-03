@@ -1,5 +1,8 @@
 import { useAppStore } from '@/store'
-import { syncHideSleepingToActivityWindow } from '../../../../../shared/fork-workspace-view-filters/workspace-view-activity-filters'
+import {
+  DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS,
+  syncHideSleepingToActivityWindow
+} from '../../../../../shared/fork-workspace-view-filters/workspace-view-activity-filters'
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import {
   ALL_WORKSPACE_VIEW_ID,
@@ -30,7 +33,10 @@ export function switchWorkspaceView(viewId: string): void {
 
 /** Clears every filter the window is showing: All's stored filters, or a saved view's draft. */
 export function clearWindowViewFilters(
-  view: Pick<WindowWorkspaceView, 'kind' | 'viewId' | 'filters' | 'groupBy' | 'sortBy'>
+  view: Pick<
+    WindowWorkspaceView,
+    'kind' | 'viewId' | 'filters' | 'activityFilters' | 'groupBy' | 'sortBy'
+  >
 ): void {
   if (view.kind === 'needs-you') {
     return
@@ -38,10 +44,12 @@ export function clearWindowViewFilters(
   if (view.kind === 'all') {
     const state = useAppStore.getState()
     clearSidebarFilters(selectSidebarFilterState(state), state)
+    windowStore().setShowArchived(false)
     return
   }
   windowStore().setDraft(view.viewId, {
     filters: NO_WORKSPACE_ROW_FILTERS,
+    activityFilters: DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS,
     groupBy: view.groupBy,
     sortBy: view.sortBy
   })
@@ -49,7 +57,10 @@ export function clearWindowViewFilters(
 
 /** Resets one filter on the window's showing view, leaving the others. */
 export function clearOneWindowViewFilter(
-  view: Pick<WindowWorkspaceView, 'kind' | 'viewId' | 'filters' | 'groupBy' | 'sortBy'>,
+  view: Pick<
+    WindowWorkspaceView,
+    'kind' | 'viewId' | 'filters' | 'activityFilters' | 'groupBy' | 'sortBy'
+  >,
   key: keyof WorkspaceRowFilters
 ): void {
   if (view.kind === 'needs-you') {
@@ -60,8 +71,17 @@ export function clearOneWindowViewFilter(
     applySidebarFilterPatch(useAppStore.getState(), reset)
     return
   }
+  // live-only is the window behind the hide-sleeping filter, so resetting one resets the other
+  const activityFilters =
+    key === 'hideSleepingWorkspaces' && view.activityFilters.activityWindow === 'live-only'
+      ? {
+          ...view.activityFilters,
+          activityWindow: DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS.activityWindow
+        }
+      : view.activityFilters
   windowStore().setDraft(view.viewId, {
     filters: { ...view.filters, ...reset },
+    activityFilters,
     groupBy: view.groupBy,
     sortBy: view.sortBy
   })
@@ -69,7 +89,10 @@ export function clearOneWindowViewFilter(
 
 /** Throws a saved view's unsaved edits away, or on All clears the filters, which is All's only edit. */
 export function revertWindowView(
-  view: Pick<WindowWorkspaceView, 'kind' | 'viewId' | 'filters' | 'groupBy' | 'sortBy'>
+  view: Pick<
+    WindowWorkspaceView,
+    'kind' | 'viewId' | 'filters' | 'activityFilters' | 'groupBy' | 'sortBy'
+  >
 ): void {
   if (view.kind === 'saved') {
     windowStore().setDraft(view.viewId, undefined)

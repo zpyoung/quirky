@@ -105,9 +105,11 @@ function editorFor(context: WorkspaceViewOptionContext): WorkspaceViewEditor {
     },
     disabled: false,
     filters,
+    activityFilters: DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS,
     groupBy: context.groupBy,
     sortBy: 'name',
     patchFilters: noop,
+    patchActivityFilters: noop,
     setGroupBy: noop,
     setSortBy: noop
   }
