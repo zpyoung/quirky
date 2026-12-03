@@ -29,7 +29,9 @@
         "context": "Context",
         "openFolder": "Open folder",
         "notInWorkstream": "This workspace is not part of a workstream.",
-        "close": "Close workstream…"
+        "close": "Close workstream…",
+        "turnOnLiaison": "Turn on liaison",
+        "turnOnLiaisonFailed": "Couldn’t turn on the liaison"
       }
     }
   }

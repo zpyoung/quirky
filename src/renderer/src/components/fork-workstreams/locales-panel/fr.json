@@ -29,7 +29,9 @@
         "context": "Contexte",
         "openFolder": "Ouvrir le dossier",
         "notInWorkstream": "Cet espace de travail ne fait partie d’aucun flux de travail.",
-        "close": "Fermer le flux de travail…"
+        "close": "Fermer le flux de travail…",
+        "turnOnLiaison": "Activer la liaison",
+        "turnOnLiaisonFailed": "Impossible d’activer la liaison"
       }
     }
   }
