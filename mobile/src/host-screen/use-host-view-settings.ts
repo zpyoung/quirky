@@ -38,7 +38,10 @@ import {
   ALL_WORKSPACE_VIEW_ID,
   omitUiFieldsUnsupportedByOlderHost
 } from '../../../src/shared/workspace-view/workspace-view-ui'
-import { WORKTREE_TAGS_RUNTIME_CAPABILITY } from '../../../src/shared/worktree-runtime-capabilities'
+import {
+  WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY,
+  WORKTREE_TAGS_RUNTIME_CAPABILITY
+} from '../../../src/shared/worktree-runtime-capabilities'
 import type { FilterState } from '../worktree/workspace-list-types'
 
 function omitViewListLayout(patch: MobileViewPatch): MobileViewPatch {
@@ -59,6 +62,9 @@ export function useHostViewSettings(args: {
 }) {
   const { client, connState, state, hostCapabilities = NO_HOST_CAPABILITIES } = args
   const hostSupportsTags = hostCapabilities.includes(WORKTREE_TAGS_RUNTIME_CAPABILITY)
+  const hostSupportsViewActivityFilters = hostCapabilities.includes(
+    WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY
+  )
   const { clientRef, setActionError, setShowPinnedInGroups, setView, viewRef } = state
 
   const localEditsRef = useRef(0)
@@ -157,7 +163,8 @@ export function useHostViewSettings(args: {
         previous.activeViewId === ALL_WORKSPACE_VIEW_ID ? patch : omitViewListLayout(patch)
       const payload: WorkspaceViewSettings = omitUiFieldsUnsupportedByOlderHost(
         buildWorkspaceViewSettingsUpdate(hostPatch, next, options),
-        hostSupportsTags
+        hostSupportsTags,
+        hostSupportsViewActivityFilters
       )
       if (Object.keys(payload).length === 0) {
         return
@@ -172,7 +179,14 @@ export function useHostViewSettings(args: {
         // Best-effort: view settings are a convenience preference.
       })
     },
-    [client, applyViewState, pendingChanges, refused, hostSupportsTags]
+    [
+      client,
+      applyViewState,
+      pendingChanges,
+      refused,
+      hostSupportsTags,
+      hostSupportsViewActivityFilters
+    ]
   )
 
   const switchView = useCallback(
