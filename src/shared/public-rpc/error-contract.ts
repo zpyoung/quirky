@@ -28,7 +28,9 @@ export const EXIT_CODE: Record<StableErrorCode, 1 | 2 | 3 | 4 | 5 | 6> = {
 /** A suggested follow-up command an agent can run after a failure. */
 export type NextStep = { command: string; why: string }
 
-const STABLE_CODES: ReadonlySet<string> = new Set(Object.keys(EXIT_CODE))
+function isStableErrorCode(code: string): code is StableErrorCode {
+  return Object.hasOwn(EXIT_CODE, code)
+}
 
 const LEGACY_CODE_TO_STABLE: Readonly<Record<string, { code: StableErrorCode; reason?: string }>> =
   {
@@ -69,8 +71,8 @@ export function normalizeErrorCode(code: string): { code: StableErrorCode; reaso
   if (legacy) {
     return { code: legacy.code, reason: legacy.reason ?? code }
   }
-  if (STABLE_CODES.has(code)) {
-    return { code: code as StableErrorCode, reason: code }
+  if (isStableErrorCode(code)) {
+    return { code, reason: code }
   }
   return { code: 'internal', reason: code }
 }
