@@ -10,17 +10,21 @@ import type {
 import type { Workstream } from '../../../../../shared/fork-workstreams/workstream-types'
 import type { WorkstreamMemberSession } from '@/fork-workstreams/workstream-selectors'
 
-const mocks = vi.hoisted(() => ({
-  state: {} as Record<string, unknown>,
-  listeners: new Set<() => void>(),
-  setActiveView: vi.fn(),
-  openStandingRules: vi.fn(),
-  openDecisionDetail: vi.fn(),
-  runWorkstreamMutation: vi.fn(),
-  chatProps: vi.fn(),
-  rollup: { needsYou: 0, working: 0, done: 0 },
-  sessions: [] as WorkstreamMemberSession[]
-}))
+const mocks = vi.hoisted(() => {
+  const state: Record<string, unknown> = {}
+  const sessions: WorkstreamMemberSession[] = []
+  return {
+    state,
+    listeners: new Set<() => void>(),
+    setActiveView: vi.fn(),
+    openStandingRules: vi.fn(),
+    openDecisionDetail: vi.fn(),
+    runWorkstreamMutation: vi.fn(),
+    chatProps: vi.fn(),
+    rollup: { needsYou: 0, working: 0, done: 0 },
+    sessions
+  }
+})
 
 vi.mock('@/store', async () => {
   const { useSyncExternalStore } = await import('react')

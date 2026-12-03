@@ -11,10 +11,13 @@ import { WorkstreamDashboardScreen } from './WorkstreamDashboardScreen'
 import { WorkstreamListSection } from './WorkstreamListSection'
 import type { WorkstreamEntry } from './use-workstreams'
 
-const mocks = vi.hoisted(() => ({
-  entries: [] as WorkstreamEntry[],
-  answerWorkstreamDecision: vi.fn()
-}))
+const mocks = vi.hoisted(() => {
+  const entries: WorkstreamEntry[] = []
+  return {
+    entries,
+    answerWorkstreamDecision: vi.fn()
+  }
+})
 
 vi.mock('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',

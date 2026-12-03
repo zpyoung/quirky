@@ -164,7 +164,7 @@ export const WORKSTREAM_METHODS = [
     params: workstreamGetParams,
     handler: async (params, context) => {
       const service = requireWorkstreamService(context.runtime)
-      const shown = await service.get(
+      const shown = service.get(
         service.resolveId(params.id, await callerOf(context, 'workstream.get', params))
       )
       return { ...shown, workstream: projectWorkstreamForWire(shown.workstream) }
