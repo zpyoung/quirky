@@ -1123,6 +1123,7 @@ jobs:
         (needs.quirkyd-template.result == 'skipped' && needs.cut.outputs.ships_quirkyd_template == 'false'))
     # Why: the actual mac build runs in release-mac-build.yml.
     runs-on: ubuntu-latest
+    timeout-minutes: 95
     permissions:
       actions: write
       contents: read
@@ -1148,6 +1149,21 @@ jobs:
           RELEASE_MAC_BUILD_REF: ${{ github.ref_name }}
           RELEASE_MAC_BUILD_RELEASE_RUN_ID: ${{ github.run_id }}
           RELEASE_MAC_BUILD_JAVASCRIPT_SOURCE_SHA: ${{ needs.release-javascript.outputs.supported == 'true' && needs.release-javascript.outputs.source_sha || '' }}
+          RELEASE_MAC_BUILD_TAG: ${{ needs.cut.outputs.tag }}
+          RELEASE_MAC_BUILD_WORKFLOW: release-mac-build.yml
+
+      # Why here and not only in verify-mac-build: a failed child must fail this job, so
+      # `gh run rerun --failed` re-dispatches a fresh mac build instead of re-checking the old one.
+      - name: Wait for the dispatched macOS release build
+        run: node config/scripts/run-release-mac-build-workflow.mjs wait
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_MAC_BUILD_REF: ${{ github.ref_name }}
+          RELEASE_MAC_BUILD_RELEASE_RUN_ID: ${{ github.run_id }}
+          RELEASE_MAC_BUILD_RUN_ID: ${{ steps.dispatch.outputs.run_id }}
+          RELEASE_MAC_BUILD_WORKFLOW_SHA: ${{ steps.dispatch.outputs.workflow_sha }}
+          RELEASE_MAC_BUILD_RUN_ATTEMPT: ${{ steps.dispatch.outputs.run_attempt }}
+          RELEASE_MAC_BUILD_WAIT_DEADLINE_MS: ${{ steps.dispatch.outputs.wait_deadline_ms }}
           RELEASE_MAC_BUILD_TAG: ${{ needs.cut.outputs.tag }}
           RELEASE_MAC_BUILD_WORKFLOW: release-mac-build.yml
 

@@ -65,10 +65,6 @@ vi.mock('@/lib/worktree-activation', () => ({
 
 vi.mock('@/lib/reveal-terminal-pane', () => ({ revealTerminalPane: mocks.revealTerminalPane }))
 
-vi.mock('@/lib/worktree-runtime-owner', () => ({
-  runtimeEnvironmentIdWithLegacyFallbackUnlessTwin: () => null
-}))
-
 function todo(id: string, state: Todo['state'], ownerSessionId: string | null = null): Todo {
   return {
     id,
@@ -225,6 +221,32 @@ describe('WorkstreamPanel', () => {
     expect(container.textContent).toContain('ACME-412 checkout tax')
     expect(container.textContent).toContain('Workers 3 of 4')
     expect(container.textContent).toContain('ACME-412 · Charge sales tax at checkout')
+  })
+
+  it('opens the linked Quirky issue on the issues page of the home project group', async () => {
+    const openIssuesPage = vi.fn()
+    const selectIssue = vi.fn()
+    const base = workstream()
+    mocks.state = {
+      ...mocks.state,
+      openIssuesPage,
+      selectIssue,
+      workstreamsById: {
+        'ws-1': {
+          ...base,
+          tracker: { provider: 'quirky', key: 'QRK-3', url: '', title: 'Link the issue' },
+          home: { ...base.home, projectGroupId: 'group-1' }
+        }
+      }
+    }
+    const container = await render(<WorkstreamPanel />)
+
+    await act(async () => {
+      buttonByText(container, 'QRK-3 · Link the issue').click()
+    })
+
+    expect(selectIssue).toHaveBeenCalledWith(expect.any(String), 'QRK-3')
+    expect(openIssuesPage).toHaveBeenCalledWith({ target: { group: 'group-1' } })
   })
 
   it('shows todo progress and a waiting-on-you todo for an owner with a pending ask', async () => {

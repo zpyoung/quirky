@@ -115,7 +115,8 @@ function createOrchestratorRuntime(
   return {
     deathOf: (sessionId) => {
       const evidence = readAgentSessionRecordStore()?.getRecord(sessionId)?.lease.deathEvidence
-      return evidence
+      // a close the host asked for (Stop, interrupt) leaves the chat idle and resumable
+      return evidence && !evidence.hostClosed
         ? { dead: true, ownedElsewhere: isAgentSessionQuirkyStopCause(evidence.runtimeEnd) }
         : { dead: false }
     },

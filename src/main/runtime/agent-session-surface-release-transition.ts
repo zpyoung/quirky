@@ -37,6 +37,8 @@ export function releaseAgentSessionOwnerAfterSurfaceClose(args: {
   exitObservedAt?: number
   /** Why the provider exited, when the host saw it die on its own. */
   exitReason?: string
+  /** The host asked the provider to end, as opposed to it dying on its own. */
+  hostClosed?: boolean
 }): AgentSessionRecord {
   const { record } = args
   assertFence(record.lease, args.expectedFence)
@@ -58,7 +60,8 @@ export function releaseAgentSessionOwnerAfterSurfaceClose(args: {
         ? args.exitReason.slice(0, MAX_AGENT_SESSION_DEATH_DETAIL_CHARS)
         : 'the last surface holding this session released it',
       observedAt: args.exitObservedAt ?? args.now,
-      ownerFence: record.lease.runtimeFence
+      ownerFence: record.lease.runtimeFence,
+      ...(args.hostClosed ? { hostClosed: true as const } : {})
     }
   })
 }

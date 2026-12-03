@@ -1,5 +1,7 @@
 import type { TerminalTab } from '../../../../shared/terminal-tab-types'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
+import { isStructuredTab } from '../../../../shared/structured-agent-session-tab'
+import type { Tab } from '../../../../shared/tab-types'
 
 export type PromptCacheCountdownSelection = {
   startedAt: number
@@ -11,14 +13,21 @@ function getCacheTimerTabId(key: string): string | null {
   return separator > 0 ? key.slice(0, separator) : null
 }
 
+/** The oldest running cache start among the worktree's terminal panes and native chat panes. */
 export function getMostUrgentPromptCacheStartedAt(
   tabs: readonly Pick<TerminalTab, 'id'>[] | undefined,
-  cacheTimerByKey: Record<string, number | null>
+  cacheTimerByKey: Record<string, number | null>,
+  unifiedTabs: readonly Pick<Tab, 'id' | 'contentType' | 'agentSessionAgent'>[] = []
 ): number | null {
-  if (!tabs || tabs.length === 0) {
+  const tabIds = new Set(tabs?.map((tab) => tab.id))
+  for (const tab of unifiedTabs) {
+    if (isStructuredTab(tab)) {
+      tabIds.add(tab.id)
+    }
+  }
+  if (tabIds.size === 0) {
     return null
   }
-  const tabIds = new Set(tabs.map((tab) => tab.id))
   let oldest: number | null = null
   for (const [key, startedAt] of Object.entries(cacheTimerByKey)) {
     if (startedAt == null) {

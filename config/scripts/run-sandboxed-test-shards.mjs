@@ -58,9 +58,7 @@ const IMAGE_CONTEXT_ROOTS = [
   // install-electron-package-binary.mjs re-exports its zip extractor from here.
   'src/shared/zip-extractor-command.ts',
   // Workspace packages: pnpm install links them, and image-build scripts import @quirky/process-host.
-  'src/packages',
-  'native/windows-registry/package.json',
-  'native/windows-security/package.json'
+  'src/packages'
 ]
 
 /** The real-shell contracts the unit shards exclude, run serially. */

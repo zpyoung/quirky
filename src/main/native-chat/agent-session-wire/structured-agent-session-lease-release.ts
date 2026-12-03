@@ -26,6 +26,7 @@ export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
   now: number
   exitObservedAt?: number
   exitReason?: string
+  hostClosed?: boolean
 }): Promise<AgentSessionRecord> {
   const record = input.store.getRecord(input.sessionId)
   if (
@@ -40,6 +41,7 @@ export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
     expectedFence: input.expectedFence,
     now: input.now,
     ...(input.exitObservedAt === undefined ? {} : { exitObservedAt: input.exitObservedAt }),
-    ...(input.exitReason ? { exitReason: input.exitReason } : {})
+    ...(input.exitReason ? { exitReason: input.exitReason } : {}),
+    ...(input.hostClosed ? { hostClosed: true } : {})
   })
 }

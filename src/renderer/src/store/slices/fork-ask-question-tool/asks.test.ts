@@ -3,9 +3,14 @@ import { create } from 'zustand'
 import type { AskRegistryEvent } from '../../../../../shared/fork-ask-question-tool/ask-question-schema'
 import type { RuntimeRpcResponse } from '../../../../../shared/runtime-rpc-envelope'
 import {
+  structuredAgentSessionPaneKey,
+  structuredAgentSessionTabId
+} from '../../../../../shared/structured-agent-session-projection'
+import {
   ASK_DISMISS_DELAY_MS,
   ASK_EVENT_BUFFER_LIMIT,
   createAsksSlice,
+  selectChatPaneHeadAsks,
   selectHeadAsk,
   selectPendingAskCount,
   type AsksSlice
@@ -180,6 +185,28 @@ describe('asks slice', () => {
       )
 
     expect(selectPendingAskCount(store.getState())).toBe(1)
+  })
+
+  it("surfaces only the head of each chat session's pane for the global stack", async () => {
+    const store = await hydratedStore()
+    const chatPane = structuredAgentSessionPaneKey(
+      structuredAgentSessionTabId('claude_orchestrator'),
+      'claude_orchestrator'
+    )
+
+    store
+      .getState()
+      .applyAskRegistryEvent(makeEvent({ askId: 'ask-chat-1', paneKey: chatPane, seq: 1 }))
+    store
+      .getState()
+      .applyAskRegistryEvent(makeEvent({ askId: 'ask-chat-2', paneKey: chatPane, seq: 2 }))
+    store
+      .getState()
+      .applyAskRegistryEvent(makeEvent({ askId: 'ask-terminal', paneKey: 'tab-1:leaf-1', seq: 3 }))
+
+    expect(selectChatPaneHeadAsks(store.getState()).map((card) => card.askId)).toEqual([
+      'ask-chat-1'
+    ])
   })
 })
 

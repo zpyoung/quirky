@@ -12,6 +12,13 @@ describe('RuntimeRpcEnvelopeSchema', () => {
     expect(parsed.success).toBe(true)
   })
 
+  it('accepts the success frame of a method that returns nothing', () => {
+    const frame: unknown = JSON.parse(
+      JSON.stringify({ id: 'req-1', ok: true, result: undefined, _meta: { runtimeId: 'r' } })
+    )
+    expect(RuntimeRpcEnvelopeSchema.safeParse(frame).success).toBe(true)
+  })
+
   it('accepts and strips additive future success fields', () => {
     const parsed = RuntimeRpcEnvelopeSchema.safeParse({
       id: 'req-1',
