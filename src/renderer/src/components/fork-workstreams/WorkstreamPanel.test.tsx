@@ -16,8 +16,6 @@ const mocks = vi.hoisted(
     sessions: unknown[]
     openModal: MockFn
     openFile: MockFn
-    todoUpdate: MockFn
-    todoAdd: MockFn
     runWorkstreamMutation: MockFn
     openWorkstreamDashboard: MockFn
     liaisonCapable: boolean
@@ -28,8 +26,6 @@ const mocks = vi.hoisted(
     sessions: [],
     openModal: vi.fn(),
     openFile: vi.fn(),
-    todoUpdate: vi.fn(),
-    todoAdd: vi.fn(),
     runWorkstreamMutation: vi.fn(),
     openWorkstreamDashboard: vi.fn(),
     liaisonCapable: true,
@@ -58,16 +54,10 @@ vi.mock('@/fork-workstreams/workstream-selectors', async () => {
         ([key]) => key === workspaceKey
       )?.[1] ?? null,
     selectWorkstreamMemberSessions: () => mocks.sessions,
+    selectWorkstreamHomeHostId: (_state: unknown, ws: Workstream) => ws.home.hostId,
     selectWorkstreamLiaisonCapable: () => mocks.liaisonCapable
   }
 })
-
-vi.mock('@/fork-workstreams/workstreams-bridge-access', () => ({
-  getWorkstreamsBridge: () => ({
-    todoUpdate: mocks.todoUpdate,
-    todoAdd: mocks.todoAdd
-  })
-}))
 
 vi.mock('@/lib/worktree-activation', () => ({
   activateAndRevealWorkspace: mocks.activateAndRevealWorkspace
@@ -226,8 +216,6 @@ describe('WorkstreamPanel', () => {
     setState('wt-a', 'worktree:wt-a')
     mocks.openModal.mockReset()
     mocks.openFile.mockReset()
-    mocks.todoUpdate.mockReset().mockResolvedValue({})
-    mocks.todoAdd.mockReset().mockResolvedValue({})
     mocks.runWorkstreamMutation.mockReset().mockResolvedValue({})
     mocks.openWorkstreamDashboard.mockReset()
     mocks.liaisonCapable = true
@@ -261,17 +249,21 @@ describe('WorkstreamPanel', () => {
     ).toBe('waiting-on-you')
   })
 
-  it('toggles a todo done through todoUpdate', async () => {
+  it('toggles a todo done through runWorkstreamMutation', async () => {
     const container = await render(<WorkstreamPanel />)
 
     await act(async () => {
       container.querySelector<HTMLButtonElement>('button[aria-label="Todo t5"]')?.click()
     })
 
-    expect(mocks.todoUpdate).toHaveBeenCalledWith({ id: 'ws-1', todoId: 't5', state: 'done' })
+    expect(mocks.runWorkstreamMutation).toHaveBeenCalledWith('ws-1', 'todoUpdate', {
+      id: 'ws-1',
+      todoId: 't5',
+      state: 'done'
+    })
   })
 
-  it('adds a todo through todoAdd', async () => {
+  it('adds a todo through runWorkstreamMutation', async () => {
     const container = await render(<WorkstreamPanel />)
     await act(async () => {
       buttonByText(container, 'Add a todo for the orchestrator').click()
@@ -292,7 +284,10 @@ describe('WorkstreamPanel', () => {
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     })
 
-    expect(mocks.todoAdd).toHaveBeenCalledWith({ id: 'ws-1', text: 'Link the PRs' })
+    expect(mocks.runWorkstreamMutation).toHaveBeenCalledWith('ws-1', 'todoAdd', {
+      id: 'ws-1',
+      text: 'Link the PRs'
+    })
   })
 
   it('lists the orchestrator once and each worker session with its needs-you state', async () => {

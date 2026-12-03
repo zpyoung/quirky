@@ -40,23 +40,24 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/store', async () => {
   const { useSyncExternalStore } = await import('react')
-  return {
-    useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
-      useSyncExternalStore(
-        (listener) => {
-          mocks.listeners.add(listener)
-          return () => mocks.listeners.delete(listener)
-        },
-        () => selector(mocks.state)
-      )
-  }
+  const useAppStore = (selector: (state: Record<string, unknown>) => unknown) =>
+    useSyncExternalStore(
+      (listener) => {
+        mocks.listeners.add(listener)
+        return () => mocks.listeners.delete(listener)
+      },
+      () => selector(mocks.state)
+    )
+  useAppStore.getState = () => mocks.state
+  return { useAppStore }
 })
 
 vi.mock('@/fork-workstreams/workstream-selectors', () => ({
   selectActiveWorkstreams: (state: TestState) => state.workstreams,
   selectWorkstreamRollup: (state: TestState, id: string) => state.rollups[id],
   selectWorkstreamMemberSessions: (state: TestState, id: string) => state.sessions[id],
-  selectWorkstreamHasDashboard: (state: TestState, id: string) => state.dashboardIds.includes(id)
+  selectWorkstreamHasDashboard: (state: TestState, id: string) => state.dashboardIds.includes(id),
+  selectWorkstreamHomeHostId: (_state: TestState, ws: Workstream) => ws.home.hostId
 }))
 
 vi.mock('@/lib/sidebar-worktree-activation', () => ({

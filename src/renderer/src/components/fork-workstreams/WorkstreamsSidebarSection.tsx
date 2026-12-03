@@ -6,6 +6,7 @@ import { activateStructuredAgentSessionById } from '@/lib/structured-agent-sessi
 import {
   selectActiveWorkstreams,
   selectWorkstreamHasDashboard,
+  selectWorkstreamHomeHostId,
   selectWorkstreamMemberSessions,
   selectWorkstreamRollup
 } from '@/fork-workstreams/workstream-selectors'
@@ -43,7 +44,10 @@ export function openWorkstreamOrchestrator(
   }
 ): void {
   const { home, orchestrator } = workstream
-  activateWorkspace(home.workspaceKey, home.hostId)
+  activateWorkspace(
+    home.workspaceKey,
+    selectWorkstreamHomeHostId(useAppStore.getState(), workstream)
+  )
   if (orchestrator.agentSessionId) {
     activateStructuredAgentSessionById({
       worktreeId: workspaceIdFromKey(home.workspaceKey),
