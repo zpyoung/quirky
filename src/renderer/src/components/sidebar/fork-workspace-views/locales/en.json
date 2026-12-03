@@ -8,6 +8,7 @@
         },
         "SidebarFilterMenu": {
           "hideArchived": "Hide archived",
+          "updateHostForViewFilters": "Update the host to save these filters in a view",
           "clear": "Clear filters",
           "clearShortcut": "Esc",
           "title": "Filter",
