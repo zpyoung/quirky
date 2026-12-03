@@ -42,6 +42,7 @@ export type ChatBlock =
   | { type: 'error'; item: RenderItemOf<'status'> }
   | { type: 'workstream-activity'; entry: ActivityEntry }
   | { type: 'workstream-decision-batch'; workstreamId: string; batchId: string }
+  | { type: 'workstream-settled-for-you'; workstreamId: string; decisionId: string }
 
 export type ChatTurn = {
   key: string

@@ -17,6 +17,7 @@ import type { WorkspaceImage } from './panels/view-render/view-runtime'
 import { ChatHeader, type ChatHeaderStatus } from './header/ChatHeader'
 import {
   interleaveDecisionBatches,
+  interleaveLiaisonSettlements,
   interleaveWorkstreamActivity,
   workstreamForLiaisonSession,
   workstreamForOrchestratorSession
@@ -137,7 +138,17 @@ export function ChatView({
       ? interleaveWorkstreamActivity(projected, workstreamActivity, journalItems)
       : projected
     return liaisonWorkstreamId && liaisonDecisions
-      ? interleaveDecisionBatches(withActivity, liaisonWorkstreamId, liaisonDecisions, journalItems)
+      ? interleaveLiaisonSettlements(
+          interleaveDecisionBatches(
+            withActivity,
+            liaisonWorkstreamId,
+            liaisonDecisions,
+            journalItems
+          ),
+          liaisonWorkstreamId,
+          liaisonDecisions,
+          journalItems
+        )
       : withActivity
   }, [journalItems, agent, workstreamActivity, liaisonWorkstreamId, liaisonDecisions])
   const hostServesV1ChatMethods = useStructuredAgentSessionHostCapability(

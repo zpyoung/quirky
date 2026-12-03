@@ -19,7 +19,10 @@ import {
 } from '@/runtime/structured-agent-session-client'
 import { translate } from '@/i18n/i18n'
 import { WorkstreamActivityRow } from '../../fork-workstreams/WorkstreamActivityRow'
-import { WorkstreamDecisionBatchRow } from '../../fork-workstreams/WorkstreamDecisionBatchRow'
+import {
+  WorkstreamDecisionBatchRow,
+  WorkstreamSettledForYouRow
+} from '../../fork-workstreams/WorkstreamDecisionBatchRow'
 import { parseBrainstormEventTurn } from '../../../../../shared/agent-session-brainstorm/brainstorm-events'
 import { NativeChatRewindAction } from '../../native-chat/NativeChatRewindAction'
 import { brainstormEventSummary } from '../brainstorm/brainstorm-event-summary'
@@ -188,6 +191,13 @@ function BlockView({
       return (
         <WorkstreamDecisionBatchRow workstreamId={block.workstreamId} batchId={block.batchId} />
       )
+    case 'workstream-settled-for-you':
+      return (
+        <WorkstreamSettledForYouRow
+          workstreamId={block.workstreamId}
+          decisionId={block.decisionId}
+        />
+      )
     case 'status':
       return (
         <div className="text-xs text-chat-foreground-faint">
@@ -214,6 +224,8 @@ function blockKey(block: ChatBlock, index: number): string {
       return `workstream-activity-${block.entry.at}-${block.entry.kind}-${index}`
     case 'workstream-decision-batch':
       return `workstream-decision-batch-${block.workstreamId}-${block.batchId}`
+    case 'workstream-settled-for-you':
+      return `workstream-settled-for-you-${block.workstreamId}-${block.decisionId}`
     case 'ask':
     case 'changes':
     case 'error':
@@ -284,6 +296,7 @@ function rowKindOf(block: ChatBlock): { kind: NativeChatTurnRowKind; durationMs?
     case 'agents':
     case 'workstream-activity':
     case 'workstream-decision-batch':
+    case 'workstream-settled-for-you':
       return { kind: 'card' }
   }
 }

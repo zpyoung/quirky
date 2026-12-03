@@ -78,7 +78,7 @@ function ReviewChecksStatus({
   worktree: Worktree
   repo: Repo | undefined
 }): React.JSX.Element {
-  const details = useWorkspaceReferenceDetails(worktree, repo, null, false)
+  const details = useWorkspaceReferenceDetails(worktree, repo, null, true)
   const summary = summarizeWorkspaceReviewChecks(getWorkspaceAttachments(worktree), details)
   if (summary.total === 0) {
     return (

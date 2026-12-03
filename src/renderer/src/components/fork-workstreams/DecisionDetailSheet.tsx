@@ -12,6 +12,7 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import type {
   Decision,
+  DecisionOption,
   DecisionSettlement,
   StandingRule
 } from '../../../../shared/fork-workstreams/workstream-decision-types'
@@ -325,6 +326,22 @@ function floorReason(decision: Decision): string {
     : translate('components.fork-workstreams.dashboard.detailChangesScope', 'Changes scope')
 }
 
+function OptionList({ options }: { options: readonly DecisionOption[] }): React.JSX.Element | null {
+  if (options.length === 0) {
+    return null
+  }
+  return (
+    <ul className="flex flex-col gap-1 text-muted-foreground">
+      {options.map((option) => (
+        <li key={option.id}>
+          <span className="text-foreground">{option.label}</span>
+          {option.description ? ` · ${option.description}` : null}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function RequestSection({
   workstream,
   decision,
@@ -334,19 +351,43 @@ function RequestSection({
   decision: Decision
   workerLabels: readonly string[]
 }): React.JSX.Element {
-  const shown = decision.presented ?? { question: decision.question, options: decision.options }
+  const { presented } = decision
   const refs = [
     ...workstream.todos
       .filter((todo) => decision.refs.todoIds.includes(todo.id))
       .map((todo) => todo.text),
     ...workerLabels
   ]
+  const waiting = decision.state === 'waiting-on-you'
   return (
     <section
       data-testid="decision-request"
       className="flex flex-col gap-2 rounded-lg border border-border/50 p-3 text-sm"
     >
-      <p className="font-medium">{shown.question}</p>
+      {presented ? (
+        <div data-testid="decision-request-original" className="flex flex-col gap-1">
+          <h3 className="font-semibold">
+            {translate(
+              'components.fork-workstreams.dashboard.detailOriginalRequest',
+              'Original request'
+            )}
+          </h3>
+          <p className="font-medium">{decision.question}</p>
+          <OptionList options={decision.options} />
+        </div>
+      ) : null}
+      <div data-testid="decision-request-presented" className="flex flex-col gap-1">
+        {presented ? (
+          <h3 className="font-semibold">
+            {translate(
+              'components.fork-workstreams.dashboard.detailPresentedRequest',
+              'As presented to you'
+            )}
+          </h3>
+        ) : null}
+        <p className="font-medium">{presented?.question ?? decision.question}</p>
+        {waiting ? null : <OptionList options={presented?.options ?? decision.options} />}
+      </div>
       {decision.floor !== null ? (
         <div className="flex flex-col gap-1">
           <Badge variant="secondary" data-testid="decision-floor-badge" className="self-start">
@@ -362,16 +403,6 @@ function RequestSection({
             )}
           </p>
         </div>
-      ) : null}
-      {decision.state !== 'waiting-on-you' && shown.options.length > 0 ? (
-        <ul className="flex flex-col gap-1 text-muted-foreground">
-          {shown.options.map((option) => (
-            <li key={option.id}>
-              <span className="text-foreground">{option.label}</span>
-              {option.description ? ` · ${option.description}` : null}
-            </li>
-          ))}
-        </ul>
       ) : null}
       {refs.length > 0 ? (
         <p className="text-muted-foreground">

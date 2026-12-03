@@ -65,6 +65,8 @@
         "detailFromOrchestrator": "オーケストレーターから",
         "detailFromWorker": "ワーカーから",
         "detailRefs": "{{items}} に関連",
+        "detailOriginalRequest": "元のリクエスト",
+        "detailPresentedRequest": "あなたに提示された内容",
         "detailSettled": "解決済み",
         "detailAnswer": "回答",
         "detailByLiaison": "リエゾン、{{time}}",

@@ -23,7 +23,10 @@ vi.mock('@/store', () => ({
   useAppStore: (selector: (state: Record<string, unknown>) => unknown) => selector(mocks.state)
 }))
 
-import { WorkstreamDecisionBatchRow } from './WorkstreamDecisionBatchRow'
+import {
+  WorkstreamDecisionBatchRow,
+  WorkstreamSettledForYouRow
+} from './WorkstreamDecisionBatchRow'
 
 const OPTIONS = [
   { id: 'helper', label: 'Write a local helper' },
@@ -171,40 +174,19 @@ describe('WorkstreamDecisionBatchRow', () => {
     })
   })
 
-  it('lists what the liaison settled since the previous batch, each linking to its detail', async () => {
-    const earlierBatch = decision(1, {
-      batchId: 'batch-1',
-      sentAt: '2026-12-03T12:00:00.000Z',
-      state: 'settled',
-      settlement: settlement('2026-12-03T12:10:00.000Z', { by: 'user', precedentId: null })
-    })
-    const settledBefore = decision(2, {
+  it('leaves liaison settlements to their own chat lines', async () => {
+    const settledByLiaison = decision(7, {
       batchId: null,
       sentAt: null,
       state: 'settled',
-      settlement: settlement('2026-12-03T11:30:00.000Z')
-    })
-    const settledSince = decision(7, {
-      batchId: null,
-      sentAt: null,
-      state: 'settled',
-      question: 'Retry the devbox SSH copy?',
       settlement: settlement('2026-12-03T14:30:00.000Z', { optionId: 'helper' })
     })
-    const container = await renderRow([earlierBatch, settledBefore, settledSince, decision(8)])
+    const container = await renderRow([settledByLiaison, decision(8)])
 
-    const lines = container.querySelectorAll('[data-testid="settled-for-you-line"]')
-    expect(lines).toHaveLength(1)
-    expect(lines[0].textContent).toContain('Settled for you')
-    expect(lines[0].textContent).toContain('Retry the devbox SSH copy?')
-    expect(lines[0].textContent).toContain('→ Write a local helper')
-
-    const details = lines[0].querySelector('button')
-    await click(details ?? undefined)
-    expect(mocks.openDecisionDetail).toHaveBeenCalledWith('ws-1', 'dec_7')
+    expect(container.querySelectorAll('[data-testid="settled-for-you-line"]')).toHaveLength(0)
   })
 
-  it('renders nothing once the batch is answered and nothing was settled for you', async () => {
+  it('renders nothing once the batch is answered', async () => {
     const container = await renderRow([
       decision(8, {
         state: 'settled',
@@ -213,5 +195,92 @@ describe('WorkstreamDecisionBatchRow', () => {
     ])
 
     expect(container.querySelector('[data-testid="decision-batch-row"]')).toBeNull()
+  })
+})
+
+describe('WorkstreamSettledForYouRow', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    await i18n.changeLanguage('en')
+  })
+
+  afterEach(async () => {
+    await act(async () => {
+      for (const root of mounted.splice(0)) {
+        root.unmount()
+      }
+    })
+    document.body.innerHTML = ''
+  })
+
+  async function renderSettled(decisions: Decision[], decisionId: string): Promise<HTMLElement> {
+    mocks.state = {
+      workstreamsById: { 'ws-1': workstream(decisions) },
+      openDecisionDetail: mocks.openDecisionDetail,
+      runWorkstreamMutation: mocks.runWorkstreamMutation
+    }
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    mounted.push(root)
+    await act(async () => {
+      root.render(<WorkstreamSettledForYouRow workstreamId="ws-1" decisionId={decisionId} />)
+    })
+    return container
+  }
+
+  it('shows the quiet settled line with its answer and a link to the detail', async () => {
+    const container = await renderSettled(
+      [
+        decision(7, {
+          batchId: null,
+          sentAt: null,
+          state: 'settled',
+          question: 'Retry the devbox SSH copy?',
+          settlement: settlement('2026-12-03T14:30:00.000Z', { optionId: 'helper' })
+        })
+      ],
+      'dec_7'
+    )
+
+    const line = container.querySelector('[data-testid="settled-for-you-line"]')
+    expect(line?.textContent).toContain('Settled for you')
+    expect(line?.textContent).toContain('Retry the devbox SSH copy?')
+    expect(line?.textContent).toContain('→ Write a local helper')
+    await click(line?.querySelector('button') ?? undefined)
+    expect(mocks.openDecisionDetail).toHaveBeenCalledWith('ws-1', 'dec_7')
+  })
+
+  it('renders nothing once you reopen and answer it yourself', async () => {
+    const container = await renderSettled(
+      [
+        decision(7, {
+          state: 'settled',
+          settlement: settlement('2026-12-03T15:00:00.000Z', { by: 'user', reopened: true })
+        })
+      ],
+      'dec_7'
+    )
+
+    expect(container.querySelector('[data-testid="settled-for-you-line"]')).toBeNull()
+  })
+
+  it('words an answer the liaison settled from a presented rewrite with the presented label', async () => {
+    const container = await renderSettled(
+      [
+        decision(7, {
+          state: 'settled',
+          presented: {
+            question: 'Use a local half-even helper?',
+            options: [{ id: 'local', label: 'Write the helper' }]
+          },
+          settlement: settlement('2026-12-03T14:30:00.000Z', { optionId: 'local' })
+        })
+      ],
+      'dec_7'
+    )
+
+    expect(container.textContent).toContain('Use a local half-even helper?')
+    expect(container.textContent).toContain('→ Write the helper')
   })
 })

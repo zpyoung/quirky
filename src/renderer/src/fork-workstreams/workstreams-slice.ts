@@ -37,6 +37,8 @@ export type WorkstreamsSlice = {
   /** Active (non-archived) workstreams from this host and from paired hosts that advertise them. */
   workstreamsById: Record<string, Workstream>
   liveWorkerCountById: Record<string, number>
+  /** Paired runtime environment that serves each workstream; ids absent here belong to this host. */
+  workstreamOwnerEnvironmentById: Record<string, string>
   /** True once the first hydration settled, including when no bridge exists. */
   workstreamsHydrated: boolean
   hydrateWorkstreams: () => Promise<void>
@@ -178,6 +180,16 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
     }
   }
 
+  function publishOwners(): void {
+    const next = Object.fromEntries(ownerEnvironmentById)
+    const current = get().workstreamOwnerEnvironmentById
+    const ids = Object.keys(next)
+    if (ids.length === Object.keys(current).length && ids.every((id) => current[id] === next[id])) {
+      return
+    }
+    set({ workstreamOwnerEnvironmentById: next })
+  }
+
   function markPushed(id: string): void {
     for (const pushed of pendingHydrations) {
       pushed.add(id)
@@ -223,6 +235,7 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
       return { workstreamsById, liveWorkerCountById }
     })
     rememberReplacedSessions(before, get().workstreamsById)
+    publishOwners()
   }
 
   async function readLocal(): Promise<WorkstreamWithLiveWorkers[] | null> {
@@ -245,6 +258,7 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
   return {
     workstreamsById: {},
     liveWorkerCountById: {},
+    workstreamOwnerEnvironmentById: {},
     workstreamsHydrated: false,
     hydrateWorkstreams: async () => {
       const pushedDuringHydration = new Set<string>()
@@ -300,6 +314,7 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
         }
         if (fetched.workstream.archivedAt !== null) {
           ownerEnvironmentById.delete(id)
+          publishOwners()
         }
       } catch {
         // an id this host does not own (or cannot reach) leaves the store as it was
@@ -324,6 +339,7 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
         liveWorkerCountById: withoutKey(state.liveWorkerCountById, id)
       }))
       rememberReplacedSessions(before, get().workstreamsById)
+      publishOwners()
     },
     sweepOrchestratorTabs,
     activeWorkstreamDashboardId: null,

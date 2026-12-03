@@ -453,6 +453,24 @@ describe('workstreams slice', () => {
       expect(store.getState().workstreamsById.ws_remote.name).toBe('new')
     })
 
+    it('publishes the owning environment of a paired workstream and drops it on removal', async () => {
+      runtimeRpc.callRuntimeRpc.mockImplementation(async (_target, method: string) =>
+        method === 'workstream.list'
+          ? { workstreams: [{ id: 'ws_remote', archivedAt: null }] }
+          : got(makeWorkstream('ws_remote'))
+      )
+      installBridge(makeBridge([makeWorkstream('ws_local')]).bridge)
+      const store = pairEnvironment()
+
+      await store.getState().hydrateWorkstreams()
+
+      expect(store.getState().workstreamOwnerEnvironmentById).toEqual({ ws_remote: 'env-1' })
+
+      store.getState().removeWorkstreamFromStore('ws_remote')
+
+      expect(store.getState().workstreamOwnerEnvironmentById).toEqual({})
+    })
+
     it('does not refetch when the owning host rejects the mutation', async () => {
       const remote = makeWorkstream('ws_remote')
       runtimeRpc.callRuntimeRpc.mockImplementation(async (_target, method: string) =>

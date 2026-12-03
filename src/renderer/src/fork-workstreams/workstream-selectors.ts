@@ -2,7 +2,7 @@ import type { WorkspaceKey } from '../../../shared/folder-workspace-types'
 import type { ProjectGroup } from '../../../shared/project-group-types'
 import { isTerminalAskStatus } from '../../../shared/fork-ask-question-tool/ask-answer-envelope'
 import { formatAgentTypeLabel } from '../../../shared/agent-type-label'
-import { parseExecutionHostId } from '../../../shared/execution-host'
+import { parseExecutionHostId, toRuntimeExecutionHostId } from '../../../shared/execution-host'
 import { WORKSTREAM_LIAISON_RUNTIME_CAPABILITY } from '../../../shared/fork-workstreams/liaison-capability'
 import type {
   Decision,
@@ -459,9 +459,25 @@ export function selectWorkstreamLiaisonCapable(
   )
 }
 
+export type WorkstreamOwnerState = Partial<Pick<AppState, 'workstreamOwnerEnvironmentById'>>
+
+/**
+ * The host id that locates the workstream's home from this client. A paired host serializes its
+ * own local host as the record's home, so the environment the record was hydrated from stands in.
+ */
+export function selectWorkstreamHomeHostId(
+  state: WorkstreamOwnerState,
+  workstream: Pick<Workstream, 'id' | 'home'>
+): string {
+  const environmentId = state.workstreamOwnerEnvironmentById?.[workstream.id]
+  return environmentId ? toRuntimeExecutionHostId(environmentId) : workstream.home.hostId
+}
+
 /** Whether the workstream opens its dashboard instead of the orchestrator: capable host and liaison switched on. */
 export function selectWorkstreamHasDashboard(
-  state: WorkstreamsSelectorState & Pick<AppState, 'runtimeStatusByEnvironmentId'>,
+  state: WorkstreamsSelectorState &
+    WorkstreamOwnerState &
+    Pick<AppState, 'runtimeStatusByEnvironmentId'>,
   workstreamId: string
 ): boolean {
   const workstream = workstreamsByIdOf(state)[workstreamId]
@@ -469,6 +485,6 @@ export function selectWorkstreamHasDashboard(
     workstream !== undefined &&
     workstream.archivedAt === null &&
     workstream.settings.liaisonEnabled === true &&
-    selectWorkstreamLiaisonCapable(state, workstream.home.hostId)
+    selectWorkstreamLiaisonCapable(state, selectWorkstreamHomeHostId(state, workstream))
   )
 }
