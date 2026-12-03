@@ -58,9 +58,11 @@ export function commitAgentSessionFounding(
   }
   assertReservedTabUnheld(state, request)
   const founded = foundAgentSessionRecord(request, request)
-  const record = request.adoptedHandleLink
-    ? { ...founded, providerHandleChain: [request.adoptedHandleLink] }
-    : founded
+  const record = {
+    ...founded,
+    ...(request.adoptedHandleLink ? { providerHandleChain: [request.adoptedHandleLink] } : {}),
+    ...request.foundingSeed
+  }
   const operationRow = {
     ...decision.row,
     outcome: { status: 'succeeded' as const, sessionId: request.sessionId }

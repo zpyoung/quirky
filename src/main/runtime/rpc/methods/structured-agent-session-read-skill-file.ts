@@ -17,6 +17,7 @@ import {
   sharedSkillBundleLinkPaths,
   sharedSkillEntryPaths
 } from '../../../native-chat/shared-skills/shared-skill-catalog'
+import { sharedSkillFileId } from '../../../native-chat/shared-skills/shared-skill-file-identity'
 import { defineMethod } from '../core'
 import { requireInstalledStructuredHost } from './structured-agent-session-gate'
 
@@ -49,7 +50,9 @@ function entryForRealPath(
 /** The head of a SKILL.md the view lists, up to the cap. The listed path is resolved at read time
  *  and the read goes ahead only when the resolved file is one of the view's own SKILL.md files,
  *  so a file, folder or bundle link swapped after the inventory cannot redirect it. The resolved
- *  file is opened without following a final link and only as a regular file. */
+ *  file is opened without following a final link and only as a regular file, and only when the
+ *  opened file is the one that path named at launch, so a folder above it swapped between the
+ *  check and the open cannot redirect it either. A SKILL.md replaced since launch is refused. */
 export async function readSharedSkillFile(
   launch: SharedSkillLaunch | undefined,
   path: string
@@ -65,18 +68,23 @@ export async function readSharedSkillFile(
     }
     const handle = await open(resolved, LOCAL_READ_OPEN_FLAGS | constants.O_NOFOLLOW)
     try {
-      const stats = await handle.stat()
-      if (!stats.isFile() || (await realpath(resolved)) !== resolved) {
+      const stats = await handle.stat({ bigint: true })
+      if (
+        !stats.isFile() ||
+        launch.fileIds?.get(resolved) !== sharedSkillFileId(stats) ||
+        (await realpath(resolved)) !== resolved
+      ) {
         throw new SkillFileNotFoundError()
       }
-      const buffer = Buffer.alloc(Math.min(stats.size, SKILL_FILE_READ_MAX_BYTES))
+      const size = Number(stats.size)
+      const buffer = Buffer.alloc(Math.min(size, SKILL_FILE_READ_MAX_BYTES))
       const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
       return {
         name: entry.skill.displayName,
         path,
         source: entry.skill.source,
         content: buffer.subarray(0, bytesRead).toString('utf8'),
-        truncated: stats.size > SKILL_FILE_READ_MAX_BYTES
+        truncated: size > SKILL_FILE_READ_MAX_BYTES
       }
     } finally {
       await handle.close()

@@ -51,6 +51,11 @@ import type { AgentSessionStoreState } from './agent-session-store-state'
 import { agentSessionRecordIdentityFields } from './agent-session-record-founding'
 import { agentSessionAccountHomesEqual } from '../../shared/agent-session-account-home'
 
+export type AgentSessionFoundingSeed = Pick<
+  AgentSessionRecord,
+  'accountHome' | 'liveSegmentId' | 'dormantSegments' | 'pendingHandoff'
+>
+
 export type AgentSessionReserveRequest = {
   /** Host-resolved floating directory committed with the first owner reservation. */
   launchDirectory?: string
@@ -72,6 +77,9 @@ export type AgentSessionReserveRequest = {
   /** Set only when this create adopts an existing provider conversation. Seeds the handle chain so
    *  the adapter resumes; without it a new record has never proved a thread and starts a fresh one. */
   adoptedHandleLink?: AgentSessionProviderHandleLink
+  /** Record state a founding writes in the same transaction as the record, so a crash cannot
+   *  leave the chat without it. Reservations ignore it. */
+  foundingSeed?: AgentSessionFoundingSeed
   /** Null when the session does not exist yet; otherwise the fence the caller last observed. */
   expectedFence: number | null
   /** A supplier is invoked only when this operation wins a new reservation. */

@@ -11,9 +11,9 @@ import { segmentOfItem } from '../../../native-chat/harness-switch/segment-attri
 import {
   forkStructuredAgentSession,
   type StructuredAgentSessionForkCreateInput,
-  type StructuredAgentSessionForkPorts,
-  type StructuredAgentSessionForkSeedInput
+  type StructuredAgentSessionForkPorts
 } from './structured-agent-session-fork'
+import type { AgentSessionFoundingSeed } from '../../agent-session-reservation-admission'
 
 const SOURCE: AgentSessionRecord = {
   schemaVersion: 2,
@@ -48,8 +48,7 @@ const SOURCE: AgentSessionRecord = {
   updatedAt: 1
 }
 
-type CreatedFork = StructuredAgentSessionForkCreateInput &
-  Partial<Omit<StructuredAgentSessionForkSeedInput, 'sessionId'>>
+type CreatedFork = StructuredAgentSessionForkCreateInput & Partial<AgentSessionFoundingSeed>
 
 function ports(overrides: Partial<StructuredAgentSessionForkPorts> = {}) {
   const created: CreatedFork[] = []
@@ -60,12 +59,8 @@ function ports(overrides: Partial<StructuredAgentSessionForkPorts> = {}) {
     copy: async () => ({ providerSessionId: 'copy-1' }),
     history: async () => [],
     create: async (input) => {
-      created.push(input)
+      created.push({ ...input, ...input.seed })
     },
-    seed: async ({ sessionId, ...state }) => {
-      Object.assign(created.find((entry) => entry.sessionId === sessionId) ?? {}, state)
-    },
-    discard: vi.fn(async () => undefined),
     exists: () => false,
     rename: vi.fn(async () => undefined),
     newSessionId: () => 'omp_fork',
@@ -451,66 +446,33 @@ describe('agentSession.fork', () => {
     describe('recording the handoff a seeded fork owes', () => {
       const items = [said('u1', 'user', 'question'), said('a1', 'assistant', 'answer')]
 
-      it('never reports success, and discards the chat, when the seed cannot be recorded', async () => {
-        const { value } = ports({
-          canCopy: () => false,
-          history: async () => items,
-          exists: () => true,
-          seed: async () => {
-            throw new Error('EIO')
-          }
+      it('writes the handoff with the create, so a chat the create left durable already owes it', async () => {
+        const create = vi.fn(async () => {
+          throw new Error('tab unconfirmed')
         })
-        await expect(
-          forkStructuredAgentSession(value, { sessionId: SOURCE.sessionId, title: 'Fork' })
-        ).resolves.toEqual({ ok: false, reason: 'failed' })
-        expect(value.discard).toHaveBeenCalledWith('omp_fork')
-        expect(value.rename).not.toHaveBeenCalled()
-      })
-
-      it('still answers failed when the discard itself fails', async () => {
         const { value } = ports({
           canCopy: () => false,
           history: async () => items,
-          seed: async () => {
-            throw new Error('EIO')
-          },
-          discard: async () => {
-            throw new Error('close failed')
-          }
-        })
-        await expect(
-          forkStructuredAgentSession(value, { sessionId: SOURCE.sessionId })
-        ).resolves.toEqual({ ok: false, reason: 'failed' })
-      })
-
-      it('seeds a chat the create left durable even when it then refused', async () => {
-        const seed = vi.fn(async () => undefined)
-        const { value } = ports({
-          canCopy: () => false,
-          history: async () => items,
-          create: async () => {
-            throw new Error('tab unconfirmed')
-          },
-          exists: () => true,
-          seed
+          create,
+          exists: () => true
         })
         await expect(
           forkStructuredAgentSession(value, { sessionId: SOURCE.sessionId })
         ).resolves.toEqual({ ok: true, sessionId: 'omp_fork' })
-        expect(seed).toHaveBeenCalledWith(
+        expect(create).toHaveBeenCalledWith(
           expect.objectContaining({
             sessionId: 'omp_fork',
-            pendingHandoff: expect.objectContaining({ untilItemId: key('a1') })
+            seed: expect.objectContaining({
+              pendingHandoff: expect.objectContaining({ untilItemId: key('a1') })
+            })
           })
         )
       })
 
-      it('does not seed or discard a native copy', async () => {
-        const seed = vi.fn(async () => undefined)
-        const { value } = ports({ seed })
+      it('does not seed a native copy', async () => {
+        const { value, created } = ports()
         await forkStructuredAgentSession(value, { sessionId: SOURCE.sessionId })
-        expect(seed).not.toHaveBeenCalled()
-        expect(value.discard).not.toHaveBeenCalled()
+        expect(created[0]?.seed).toBeUndefined()
       })
     })
 

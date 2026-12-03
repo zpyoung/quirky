@@ -28,6 +28,7 @@ import {
   type StructuredAgentId
 } from '../../../../shared/agent-session-provider-handle'
 import type { AgentSessionRecord } from '../../../../shared/agent-session-record'
+import type { AgentSessionFoundingSeed } from '../../agent-session-reservation-admission'
 import type {
   AgentSessionDormantSegment,
   AgentSessionPendingHandoff
@@ -41,7 +42,6 @@ import {
   type AgentSessionForkResult
 } from '../../../../shared/rpc-contract/structured-agent-session-params'
 import { createStructuredAgentSessionId } from '../../../../shared/structured-agent-session-create'
-import { closeStructuredAgentSessionChild } from '../../structured-agent-session-close'
 import { copyStructuredChatRecordConversation } from '../../../ai-vault/structured-chat-conversation-copy'
 import type { JournalReplacementItem } from '../../../native-chat/agent-session-journal/journal-epoch-replacement'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-host'
@@ -72,16 +72,8 @@ export type StructuredAgentSessionForkCreateInput = {
   providerSessionId?: string
   segment?: StructuredAgentSessionForkSegment
   openingItems: JournalReplacementItem[]
-}
-
-/** The record state a seeded fork needs before its first send, which the create path cannot carry. */
-export type StructuredAgentSessionForkSeedInput = {
-  sessionId: string
-  accountHome: AgentSessionAccountHome
-  liveSegmentId: string
-  pendingHandoff?: AgentSessionPendingHandoff
-  /** Earlier harnesses named in the opening history; none can be resumed. */
-  dormantSegments: AgentSessionDormantSegment[]
+  /** A seeded fork's segments and owed handoff, written with the record so no crash splits them. */
+  seed?: AgentSessionFoundingSeed
 }
 
 /** What a fork needs from the host and the create path, so the decision order is testable alone. */
@@ -96,13 +88,9 @@ export type StructuredAgentSessionForkPorts = {
   history: (sessionId: string) => Promise<readonly AgentJournalRenderItem[]>
   /**
    * Creates the chat, its journal opening with `openingItems`. With `providerSessionId` it adopts
-   * that copy. Without, it starts empty on `segment`, and `seed` must follow before it is offered.
+   * that copy. Without, it starts empty on `segment`, its record carrying `seed`.
    */
   create: (input: StructuredAgentSessionForkCreateInput) => Promise<void>
-  /** Records on a created chat the segments and handoff its seeded history owes its first send. */
-  seed: (input: StructuredAgentSessionForkSeedInput) => Promise<void>
-  /** Closes a created chat that cannot be offered, so it does not linger as an unseeded one. */
-  discard: (sessionId: string) => Promise<void>
   /** Whether a record for the new chat exists now. */
   exists: (sessionId: string) => boolean
   rename: (sessionId: string, title: string) => Promise<void>
@@ -326,32 +314,25 @@ export async function forkStructuredAgentSession(
         params.fromItemId,
         origin?.segmentId ?? null
       )
-      const { openingItems, ...seedState } = seeded
+      const { openingItems, liveSegmentId, dormantSegments, pendingHandoff } = seeded
       const { accountHome } = source
-      await ports
-        .create({
-          sessionId: newSessionId,
-          record,
-          segment: {
-            agent: source.provider,
-            accountHome,
-            ...(source.options ? { options: source.options } : {}),
-            ...(source.permissionMode ? { permissionMode: source.permissionMode } : {})
-          },
-          openingItems
-        })
-        .catch((error: unknown) => {
-          // a refusal after the durable create leaves a chat that still needs its seed
-          if (!ports.exists(newSessionId)) {
-            throw error
-          }
-        })
-      try {
-        await ports.seed({ sessionId: newSessionId, accountHome, ...seedState })
-      } catch {
-        await ports.discard(newSessionId).catch(() => undefined)
-        return { ok: false, reason: 'failed' }
-      }
+      await ports.create({
+        sessionId: newSessionId,
+        record,
+        segment: {
+          agent: source.provider,
+          accountHome,
+          ...(source.options ? { options: source.options } : {}),
+          ...(source.permissionMode ? { permissionMode: source.permissionMode } : {})
+        },
+        openingItems,
+        seed: {
+          accountHome,
+          liveSegmentId,
+          ...(dormantSegments.length ? { dormantSegments } : {}),
+          ...(pendingHandoff ? { pendingHandoff } : {})
+        }
+      })
     }
   } catch {
     // A refusal after the durable create (its tab unconfirmed) leaves a usable chat: that is the answer.
@@ -437,25 +418,16 @@ function hostPorts(
       const result = await commitStructuredAgentSessionCreate({
         runtime: ctx.runtime,
         caller,
-        prepared: { ...prepared, openingItems: input.openingItems },
+        prepared: {
+          ...prepared,
+          openingItems: input.openingItems,
+          ...(input.seed ? { foundingSeed: input.seed } : {})
+        },
         activate: true
       })
       if (!result.ok) {
         throw new Error(result.refusal.message)
       }
-    },
-    seed: async (input) => {
-      // the chat is at rest until its first send, so nothing runs between the create and this
-      await store.transitionHandoff(input.sessionId, (created) => ({
-        ...created,
-        accountHome: input.accountHome,
-        liveSegmentId: input.liveSegmentId,
-        ...(input.dormantSegments.length ? { dormantSegments: input.dormantSegments } : {}),
-        ...(input.pendingHandoff ? { pendingHandoff: input.pendingHandoff } : {})
-      }))
-    },
-    discard: async (sessionId) => {
-      await closeStructuredAgentSessionChild(sessionId, { runtime: ctx.runtime })
     },
     exists: (sessionId) => store.getRecord(sessionId) !== null,
     rename: async (sessionId, title) => {

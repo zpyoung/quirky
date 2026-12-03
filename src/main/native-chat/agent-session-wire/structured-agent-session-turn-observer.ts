@@ -9,6 +9,7 @@
 // WHY ASYNC: a snapshot walks the work tree. Nothing here sits on a write's path: a commit is
 // scanned synchronously for what is new, and the git work and the follow-up write run after it.
 
+import { realpath } from 'node:fs/promises'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalCursor,
@@ -31,6 +32,10 @@ import {
   turnChangesIdentity
 } from '../agent-session-timeline/turn-changes-item'
 import { editedPathsOfItem, editToolFiles } from '../agent-session-timeline/turn-edit-tool-paths'
+import {
+  attributeTurnChanges,
+  turnWriteEvidence
+} from '../agent-session-timeline/turn-changes-attribution'
 import { resolveAgentSessionLaunchDirectory } from '../../runtime/agent-session-launch-directory'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
@@ -66,7 +71,7 @@ export type StructuredAgentSessionTurnObserverDeps = {
 }
 
 type TurnBefore =
-  | { kind: 'tree'; directory: string; tree: string }
+  | { kind: 'tree'; directory: string; tree: string; head?: string }
   | { kind: 'plain-folder'; directory: string }
   | { kind: 'failed'; reason: string }
   | { kind: 'none' }
@@ -239,7 +244,7 @@ export class StructuredAgentSessionTurnObserver {
     }
     const snapshot = await (this.deps.snapshot ?? snapshotWorkspaceTree)(workspace.directory)
     if ('tree' in snapshot) {
-      return { kind: 'tree', directory: workspace.directory, tree: snapshot.tree }
+      return { kind: 'tree', directory: workspace.directory, ...snapshot }
     }
     if ('failed' in snapshot) {
       return { kind: 'failed', reason: snapshot.failed }
@@ -265,10 +270,11 @@ export class StructuredAgentSessionTurnObserver {
       return
     }
     const scope: AgentJournalTurnScope = { kind: 'turn', turnItemId }
+    const items = this.turnItems(state, turnItemId)
     if (before.kind === 'plain-folder') {
       const body = editToolTurnChanges(
         watched.turnId,
-        editToolFiles(this.editedPaths(state, turnItemId), before.directory)
+        editToolFiles(items.flatMap(editedPathsOfItem), before.directory)
       )
       if (body) {
         await this.append(sessionId, state, turnChangesIdentity(watched.turnId), body, scope)
@@ -285,13 +291,10 @@ export class StructuredAgentSessionTurnObserver {
     if (after.tree === before.tree) {
       return
     }
+    const changes = this.deps.changes ?? listTreeChanges
     let files: TurnChangesFile[]
     try {
-      files = await (this.deps.changes ?? listTreeChanges)(
-        before.directory,
-        before.tree,
-        after.tree
-      )
+      files = await changes(before.directory, before.tree, after.tree)
     } catch (error) {
       this.warnSnapshotFailed(
         sessionId,
@@ -300,23 +303,47 @@ export class StructuredAgentSessionTurnObserver {
       )
       return
     }
-    const body = gitTreeTurnChanges(watched.turnId, before.tree, after.tree, files)
+    const evidence = turnWriteEvidence(items)
+    const headChanges = new Set<string>()
+    if (
+      before.head !== undefined &&
+      after.head !== undefined &&
+      before.head !== after.head &&
+      evidence.writesBeyondEditTools &&
+      !evidence.mayMoveHead
+    ) {
+      // unreadable, the move attributes nothing away: the card errs toward listing a file
+      const moved = await changes(before.directory, before.head, after.head).catch(() => [])
+      for (const file of moved) {
+        headChanges.add(file.path)
+        if (file.oldPath !== undefined) {
+          headChanges.add(file.oldPath)
+        }
+      }
+    }
+    const roots = [before.directory, await realpath(before.directory).catch(() => before.directory)]
+    const body = gitTreeTurnChanges(
+      watched.turnId,
+      before.tree,
+      after.tree,
+      attributeTurnChanges(files, evidence, roots, headChanges)
+    )
     if (body) {
       await this.append(sessionId, state, turnChangesIdentity(watched.turnId), body, scope)
     }
   }
 
-  private editedPaths(state: SessionState, turnItemId: string): string[] {
-    const paths: string[] = []
+  private turnItems(state: SessionState, turnItemId: string): AgentJournalItemBody[] {
+    const items: AgentJournalItemBody[] = []
     state.journalRef.deref()?.visitItemsWithLinkage((_itemId, _sequence, body, attribution) => {
       if (
         attribution.turnScope?.kind === 'turn' &&
         attribution.turnScope.turnItemId === turnItemId
       ) {
-        paths.push(...editedPathsOfItem(body))
+        items.push(body)
       }
     })
-    return paths
+    return items
   }
 
   private warnSnapshotFailed(sessionId: string, turnId: string, reason: string): void {
