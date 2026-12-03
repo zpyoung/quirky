@@ -54,6 +54,13 @@ import { ActivityTrailStore } from './activity-trail/activity-trail-store'
 import { ApprovalGate, readAgentApprovalPolicySetting } from './approvals/approval-gate'
 import { PublicEventBus } from './public-events/public-event-bus'
 import { installPublicEventSources } from './public-events/public-event-sources'
+import { registerAgentMentionTerminalSource } from './agent-mentions/agent-mention-terminal-source'
+import {
+  AgentMentionTerminalPings,
+  agentMentionPingPromptOptions
+} from './agent-mentions/agent-mention-terminal-pings'
+import { listAgentMentionTerminalPanes } from './agent-mentions/agent-mention-terminal-panes'
+import { makePaneKey } from '../../shared/stable-pane-id'
 
 // Switch point: a window-fed build keeps no sidebar facts layer.
 const QuirkyRuntimeSidebarBase: typeof QuirkyRuntimeWithAgentTransitions =
@@ -122,6 +129,34 @@ class QuirkyRuntimeService extends QuirkyRuntimeSidebarBase {
     readPolicy: () => readAgentApprovalPolicySetting(this.store),
     registry: () => this.getAskServices().registry
   })
+
+  /** Terminal agents as @mention targets; the mention directory reads the registered source. */
+  readonly unregisterAgentMentionTerminalSource = registerAgentMentionTerminalSource(
+    new AgentMentionTerminalPings({
+      listPanes: () =>
+        listAgentMentionTerminalPanes({
+          leaves: this.leaves.values(),
+          handleOf: (leaf) => this.issueHandle(leaf),
+          agentOf: (leaf, ptyId) => {
+            const pty = this.ptysById.get(ptyId)
+            const paneKey = makePaneKey(leaf.tabId, leaf.leafId)
+            return this.resolvePaneAgentIdentityField(
+              pty?.launchAgent,
+              pty?.foregroundAgent,
+              null,
+              paneKey
+            ).agentIdentity
+          },
+          nameOf: (leaf) =>
+            this.getSavedPaneTitle(leaf.worktreeId, leaf.tabId, leaf.leafId) ??
+            (this.tabs.get(leaf.tabId)?.title?.trim() || null)
+        }),
+      isSettledForDelivery: (pane) => this.isAgentSettledForDelivery(pane),
+      typePrompt: ({ terminalHandle, text, pingId }) =>
+        this.sendTerminalAgentPrompt(terminalHandle, text, agentMentionPingPromptOptions(pingId)),
+      log: (message, detail) => console.warn(message, detail)
+    })
+  )
 
   private async selectReferenceCatalogWorkspace(selector: string, cwd?: string) {
     const catalog = listReferenceWorkspaces(
