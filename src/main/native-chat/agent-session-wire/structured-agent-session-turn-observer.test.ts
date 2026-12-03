@@ -144,6 +144,11 @@ describe('turn observer', () => {
     await observer.idle()
     writeFileSync(join(dir, 'app.ts'), 'one\ntwo\n')
     writeFileSync(join(dir, 'fresh.ts'), 'x\n')
+    journal.tool('shell-1', 't1', {
+      name: 'Bash',
+      input: { command: 'node generate.js' },
+      state: 'completed'
+    })
     journal.turn('t1', 'completed')
     observer.observe(SESSION, journal)
     await observer.idle()
@@ -167,6 +172,66 @@ describe('turn observer', () => {
     ).toEqual({
       kind: 'turn',
       turnItemId: 'turn-item-t1'
+    })
+  })
+
+  it('lists nothing for a read-only turn while another session commits into the worktree', async () => {
+    const { dir, git } = repo()
+    const { observer } = observerFor({ directory: dir, kind: 'git-worktree' })
+    const journal = startedJournal(observer)
+
+    journal.turn('t1', 'running')
+    observer.observe(SESSION, journal)
+    await observer.idle()
+    journal.tool('shell-1', 't1', {
+      name: 'Bash',
+      input: { command: 'git status --short 2>&1 | head -20' },
+      state: 'completed'
+    })
+    writeFileSync(join(dir, 'theirs.ts'), 'merged\n')
+    git('add', 'theirs.ts')
+    git('commit', '--quiet', '-m', 'other session')
+    writeFileSync(join(dir, 'app.ts'), 'their uncommitted edit\n')
+    journal.turn('t1', 'completed')
+    observer.observe(SESSION, journal)
+    await observer.idle()
+
+    expect(journal.bodiesOfKind('turn-changes')).toEqual([])
+  })
+
+  it('keeps its own edits and drops files a HEAD move it did not make brought in', async () => {
+    const { dir, git } = repo()
+    const { observer } = observerFor({ directory: dir, kind: 'git-worktree' })
+    const journal = startedJournal(observer)
+
+    journal.turn('t1', 'running')
+    observer.observe(SESSION, journal)
+    await observer.idle()
+    writeFileSync(join(dir, 'app.ts'), 'one\nmine\n')
+    writeFileSync(join(dir, 'generated.ts'), 'mine\n')
+    journal.tool('edit-1', 't1', {
+      name: 'Edit',
+      input: { file_path: join(dir, 'app.ts') },
+      state: 'completed'
+    })
+    journal.tool('shell-1', 't1', {
+      name: 'Bash',
+      input: { command: 'node generate.js' },
+      state: 'completed'
+    })
+    writeFileSync(join(dir, 'theirs.ts'), 'merged\n')
+    git('add', 'theirs.ts')
+    git('commit', '--quiet', '-m', 'other session')
+    journal.turn('t1', 'completed')
+    observer.observe(SESSION, journal)
+    await observer.idle()
+
+    const [changes] = journal.bodiesOfKind('turn-changes')
+    expect(changes).toMatchObject({
+      files: [
+        { path: 'app.ts', status: 'modified' },
+        { path: 'generated.ts', status: 'added' }
+      ]
     })
   })
 

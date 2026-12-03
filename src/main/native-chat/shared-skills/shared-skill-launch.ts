@@ -18,6 +18,7 @@ import { buildSharedSkillInventory } from './shared-skill-inventory'
 import { buildSharedSkillLaunchSnapshot, materializeSharedSkillBundle } from './shared-skill-bundle'
 import { sharedSkillEngineHomes, sharedSkillEngineView } from './shared-skill-engine-view'
 import { withoutQuirkyDelivery } from './shared-skill-quirky-delivery'
+import { sharedSkillFileIds } from './shared-skill-file-identity'
 import type { SharedSkillSessionRegistry } from './shared-skill-session-registry'
 
 export type PrepareSharedSkillsInput = {
@@ -156,7 +157,8 @@ export function createSharedSkillPreparer(deps: SharedSkillLaunchDeps): PrepareS
         bundle,
         ...(quirkySkills ? { quirkyFiltered: true } : {}),
         snapshot: buildSharedSkillLaunchSnapshot(view),
-        deliveryRefused: false
+        deliveryRefused: false,
+        fileIds: await sharedSkillFileIds(view)
       }
       deps.registry.set(record.sessionId, launch)
       console.info(

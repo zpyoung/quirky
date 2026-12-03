@@ -5,7 +5,11 @@ import type { TurnChangesFile } from '../../shared/agent-session-journal-v1-item
 import { extractExecError } from './exec-error'
 import { gitExecFileAsync } from './runner'
 
-export type WorkspaceTreeSnapshot = { tree: string } | { notGit: true } | { failed: string }
+/** `head` is the commit HEAD named when the tree was written; absent before the first commit. */
+export type WorkspaceTreeSnapshot =
+  | { tree: string; head?: string }
+  | { notGit: true }
+  | { failed: string }
 
 const NOT_A_REPOSITORY = /not a git repository/i
 const TREE_ID = /^[0-9a-f]{40,64}$/
@@ -43,15 +47,18 @@ export async function snapshotWorkspaceTree(cwd: string): Promise<WorkspaceTreeS
     }
     scratch = await mkdtemp(join(tmpdir(), 'quirky-turn-tree-'))
     const env = { ...process.env, GIT_INDEX_FILE: join(scratch, 'index') }
-    const born = await gitExecFileAsync(['rev-parse', '--verify', '--quiet', 'HEAD'], { cwd })
-      .then(() => true)
-      .catch(() => false)
-    if (born) {
-      await gitExecFileAsync(['read-tree', 'HEAD'], { cwd, env })
+    const head = await gitExecFileAsync(['rev-parse', '--verify', '--quiet', 'HEAD'], { cwd })
+      .then(({ stdout }) => stdout.trim())
+      .catch(() => '')
+    if (head !== '') {
+      await gitExecFileAsync(['read-tree', head], { cwd, env })
     }
     await gitExecFileAsync(['add', '-A'], { cwd, env })
     const tree = (await gitExecFileAsync(['write-tree'], { cwd, env })).stdout.trim()
-    return TREE_ID.test(tree) ? { tree } : { failed: 'git write-tree returned no tree id' }
+    if (!TREE_ID.test(tree)) {
+      return { failed: 'git write-tree returned no tree id' }
+    }
+    return TREE_ID.test(head) ? { tree, head } : { tree }
   } catch (error) {
     return { failed: failureText(error) }
   } finally {

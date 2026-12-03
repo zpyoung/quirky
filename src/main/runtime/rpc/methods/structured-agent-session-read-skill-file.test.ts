@@ -1,8 +1,9 @@
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { SharedSkill, SharedSkillLaunch } from '../../../../shared/native-chat-shared-skills'
+import { sharedSkillFileIds } from '../../../native-chat/shared-skills/shared-skill-file-identity'
 import { mapRuntimeError } from '../errors'
 import {
   readSharedSkillFile,
@@ -34,12 +35,13 @@ beforeEach(async () => {
     contentHash: 'hash',
     shared: true
   }
+  const view: SharedSkillLaunch['view'] = {
+    engine: 'pi',
+    channel: 'pi-skill',
+    entries: [{ skill, state: 'delivered', engineName: 'skill:review', linkName: 'review' }]
+  }
   launch = {
-    view: {
-      engine: 'pi',
-      channel: 'pi-skill',
-      entries: [{ skill, state: 'delivered', engineName: 'skill:review', linkName: 'review' }]
-    },
+    view,
     bundle: {
       root: join(root, 'bundle'),
       skillRoot: join(root, 'bundle', 'roots'),
@@ -48,7 +50,8 @@ beforeEach(async () => {
       pluginDir: join(root, 'bundle', 'plugin')
     },
     snapshot: { builtAt: 1, entries: [] },
-    deliveryRefused: false
+    deliveryRefused: false,
+    fileIds: await sharedSkillFileIds(view)
   }
 })
 
@@ -120,6 +123,13 @@ describe('readSharedSkillFile', () => {
     await writeFile(join(elsewhere, 'SKILL.md'), 'elsewhere', 'utf8')
     await rm(join(root, 'skills', 'review'), { recursive: true })
     await symlink(elsewhere, join(root, 'skills', 'review'), 'dir')
+    await expect(readSharedSkillFile(launch, skillFile)).rejects.toThrow('not_found')
+  })
+
+  it('refuses a file other than the one the listed path named at launch', async () => {
+    await rename(join(root, 'skills', 'review'), join(root, 'skills', 'moved'))
+    await mkdir(join(root, 'skills', 'review'))
+    await writeFile(skillFile, 'not the launched file', 'utf8')
     await expect(readSharedSkillFile(launch, skillFile)).rejects.toThrow('not_found')
   })
 
