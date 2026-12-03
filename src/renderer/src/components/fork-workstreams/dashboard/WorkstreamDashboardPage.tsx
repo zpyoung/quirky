@@ -20,6 +20,8 @@ import type { Decision } from '../../../../../shared/fork-workstreams/workstream
 import type { Workstream } from '../../../../../shared/fork-workstreams/workstream-types'
 import { isStructuredTab } from '../../../../../shared/structured-agent-session-tab'
 import { structuredAgentSessionTabId } from '../../../../../shared/structured-agent-session-projection'
+import { DecisionDetailSheet } from '../DecisionDetailSheet'
+import { StandingRulesSheet } from '../StandingRulesSheet'
 import { openWorkstreamOrchestrator } from '../WorkstreamsSidebarSection'
 import type { WorkstreamTodoOwner } from '../WorkstreamTodos'
 import { workspaceIdFromKey } from '../workstream-sidebar-rows'
@@ -102,6 +104,8 @@ function WorkstreamDashboard({ workstream }: { workstream: Workstream }): React.
   const setRightSidebarTab = useAppStore((s) => s.setRightSidebarTab)
   const openStandingRules = useAppStore((s) => s.openStandingRules)
   const openDecisionDetail = useAppStore((s) => s.openDecisionDetail)
+  const sheet = useAppStore((s) => s.workstreamDashboardSheet ?? null)
+  const closeSheet = useAppStore((s) => s.closeWorkstreamDashboardSheet)
   const deliveryRows = useWorkstreamDeliveryRows(workstream, sessions)
 
   const orchestratorSessionId = workstream.orchestrator.agentSessionId
@@ -128,8 +132,8 @@ function WorkstreamDashboard({ workstream }: { workstream: Workstream }): React.
     return byId
   }, [sessions, pendingAsksByPaneKey, orchestratorSessionId])
 
-  const workerLabelsFor = (decision: Decision): string[] =>
-    decision.refs.workerSessionIds.flatMap((sessionId) => {
+  const workerLabelsFor = (decision: Decision | undefined): string[] =>
+    (decision?.refs.workerSessionIds ?? []).flatMap((sessionId) => {
       const label = sessions.find((session) => session.sessionId === sessionId)?.label
       return label ? [label] : []
     })
@@ -198,6 +202,19 @@ function WorkstreamDashboard({ workstream }: { workstream: Workstream }): React.
           </div>
         )}
       </div>
+      {sheet?.kind === 'decision' && sheet.workstreamId === id ? (
+        <DecisionDetailSheet
+          workstreamId={id}
+          decisionId={sheet.decisionId}
+          workerLabels={workerLabelsFor(
+            (workstream.decisions ?? []).find((decision) => decision.id === sheet.decisionId)
+          )}
+          onClose={closeSheet}
+        />
+      ) : null}
+      {sheet?.kind === 'rules' && sheet.workstreamId === id ? (
+        <StandingRulesSheet workstreamId={id} onClose={closeSheet} />
+      ) : null}
     </section>
   )
 }

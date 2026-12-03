@@ -19,6 +19,7 @@ import {
 } from '@/runtime/structured-agent-session-client'
 import { translate } from '@/i18n/i18n'
 import { WorkstreamActivityRow } from '../../fork-workstreams/WorkstreamActivityRow'
+import { WorkstreamDecisionBatchRow } from '../../fork-workstreams/WorkstreamDecisionBatchRow'
 import { parseBrainstormEventTurn } from '../../../../../shared/agent-session-brainstorm/brainstorm-events'
 import { NativeChatRewindAction } from '../../native-chat/NativeChatRewindAction'
 import { brainstormEventSummary } from '../brainstorm/brainstorm-event-summary'
@@ -183,6 +184,10 @@ function BlockView({
       return <ErrorRow item={block.item} />
     case 'workstream-activity':
       return <WorkstreamActivityRow entry={block.entry} />
+    case 'workstream-decision-batch':
+      return (
+        <WorkstreamDecisionBatchRow workstreamId={block.workstreamId} batchId={block.batchId} />
+      )
     case 'status':
       return (
         <div className="text-xs text-chat-foreground-faint">
@@ -207,6 +212,8 @@ function blockKey(block: ChatBlock, index: number): string {
       return `agents-${index}`
     case 'workstream-activity':
       return `workstream-activity-${block.entry.at}-${block.entry.kind}-${index}`
+    case 'workstream-decision-batch':
+      return `workstream-decision-batch-${block.workstreamId}-${block.batchId}`
     case 'ask':
     case 'changes':
     case 'error':
@@ -276,6 +283,7 @@ function rowKindOf(block: ChatBlock): { kind: NativeChatTurnRowKind; durationMs?
     case 'visual':
     case 'agents':
     case 'workstream-activity':
+    case 'workstream-decision-batch':
       return { kind: 'card' }
   }
 }

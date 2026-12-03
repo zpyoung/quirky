@@ -16,7 +16,9 @@ import type {
 import type { WorkspaceImage } from './panels/view-render/view-runtime'
 import { ChatHeader, type ChatHeaderStatus } from './header/ChatHeader'
 import {
+  interleaveDecisionBatches,
   interleaveWorkstreamActivity,
+  workstreamForLiaisonSession,
   workstreamForOrchestratorSession
 } from '../fork-workstreams/workstream-activity-interleave'
 import { useChatModelLabel } from './header/use-chat-model-label'
@@ -123,12 +125,21 @@ export function ChatView({
     workstreamForOrchestratorSession(state.workstreamsById, sessionId)
   )
   const workstreamActivity = orchestratedWorkstream?.activity
+  const liaisonWorkstreamId = useAppStore(
+    (state) => workstreamForLiaisonSession(state.workstreamsById, sessionId)?.id
+  )
+  const liaisonDecisions = useAppStore((state) =>
+    liaisonWorkstreamId ? state.workstreamsById[liaisonWorkstreamId]?.decisions : undefined
+  )
   const turns = useMemo(() => {
     const projected = projectChatTurns(journalItems, { sessionAgent: agent })
-    return workstreamActivity
+    const withActivity = workstreamActivity
       ? interleaveWorkstreamActivity(projected, workstreamActivity, journalItems)
       : projected
-  }, [journalItems, agent, workstreamActivity])
+    return liaisonWorkstreamId && liaisonDecisions
+      ? interleaveDecisionBatches(withActivity, liaisonWorkstreamId, liaisonDecisions, journalItems)
+      : withActivity
+  }, [journalItems, agent, workstreamActivity, liaisonWorkstreamId, liaisonDecisions])
   const hostServesV1ChatMethods = useStructuredAgentSessionHostCapability(
     target,
     AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY

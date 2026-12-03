@@ -5,10 +5,14 @@ import type {
   OrchestratorState,
   Workstream
 } from '../../../../shared/fork-workstreams/workstream-types'
+import type { Decision } from '../../../../shared/fork-workstreams/workstream-decision-types'
 import type { ChatBlock, ChatTurn } from '../chat/chat-turns'
 import { workstreamOrchestratorNotice } from './use-workstream-orchestrator-notice'
 import {
+  interleaveDecisionBatches,
   interleaveWorkstreamActivity,
+  sentDecisionBatches,
+  workstreamForLiaisonSession,
   workstreamForOrchestratorSession
 } from './workstream-activity-interleave'
 
@@ -52,9 +56,11 @@ function describeBlocks(blocks: readonly ChatBlock[]): string[] {
   return blocks.map((block) =>
     block.type === 'workstream-activity'
       ? `activity:${block.entry.summary}`
-      : block.type === 'prose'
-        ? block.itemId
-        : block.type
+      : block.type === 'workstream-decision-batch'
+        ? `batch:${block.batchId}`
+        : block.type === 'prose'
+          ? block.itemId
+          : block.type
   )
 }
 
@@ -196,5 +202,107 @@ describe('workstreamOrchestratorNotice', () => {
 
   it('is absent for a chat that is no workstream orchestrator', () => {
     expect(workstreamOrchestratorNotice(null)).toBeNull()
+  })
+})
+
+function batchedDecision(id: string, batchId: string | null, sentOffset: number | null): Decision {
+  return {
+    id,
+    number: 1,
+    question: 'Question?',
+    options: [],
+    presented: null,
+    refs: { todoIds: [], workerSessionIds: [] },
+    floor: null,
+    source: { kind: 'orchestrator', workerSessionId: null, requestId: null },
+    state: 'waiting-on-you',
+    askId: null,
+    batchId,
+    sentAt: sentOffset === null ? null : at(sentOffset),
+    settlement: null,
+    history: [],
+    retired: false,
+    createdAt: at(0),
+    updatedAt: at(0)
+  }
+}
+
+describe('workstreamForLiaisonSession', () => {
+  const liaison = {
+    agent: 'claude',
+    model: null,
+    agentSessionId: 'liaison',
+    providerSessionId: null,
+    runId: 'run-1',
+    state: 'running' as const,
+    restarts: []
+  }
+
+  it('finds the workstream only for its liaison session, never for its orchestrator', () => {
+    const byId = { 'ws-1': { ...workstream('running'), liaison } }
+    expect(workstreamForLiaisonSession(byId, 'liaison')).toBe(byId['ws-1'])
+    expect(workstreamForLiaisonSession(byId, 'orch')).toBeNull()
+    expect(workstreamForLiaisonSession({ 'ws-1': workstream('running') }, 'liaison')).toBeNull()
+  })
+
+  it('ignores archived workstreams', () => {
+    const byId = { 'ws-1': { ...workstream('running'), liaison, archivedAt: at(0) } }
+    expect(workstreamForLiaisonSession(byId, 'liaison')).toBeNull()
+  })
+})
+
+describe('sentDecisionBatches', () => {
+  it('lists each sent batch once at its earliest send time, oldest first', () => {
+    const batches = sentDecisionBatches([
+      batchedDecision('d1', 'b2', 80),
+      batchedDecision('d2', 'b1', 20),
+      batchedDecision('d3', 'b2', 70),
+      batchedDecision('d4', 'b3', null),
+      batchedDecision('d5', null, null)
+    ])
+    expect(batches).toEqual([
+      { batchId: 'b1', sentAt: at(20) },
+      { batchId: 'b2', sentAt: at(70) }
+    ])
+  })
+})
+
+describe('interleaveDecisionBatches', () => {
+  const items = [journalItem('a', 10), journalItem('b', 30)]
+
+  it('places a sent batch among the liaison chat blocks at its send time', () => {
+    const turns = [turn('t1', 0, [prose('a'), prose('b')])]
+    const [result] = interleaveDecisionBatches(
+      turns,
+      'ws-1',
+      [batchedDecision('d1', 'b1', 20)],
+      items
+    )
+    expect(describeBlocks(result.blocks)).toEqual(['a', 'batch:b1', 'b'])
+    expect(result.blocks[1]).toEqual({
+      type: 'workstream-decision-batch',
+      workstreamId: 'ws-1',
+      batchId: 'b1'
+    })
+  })
+
+  it('routes each batch to the turn that was open when it was sent', () => {
+    const turns = [turn('t1', 0, [prose('a')]), turn('t2', 100, [prose('c')])]
+    const result = interleaveDecisionBatches(
+      turns,
+      'ws-1',
+      [batchedDecision('d1', 'b1', 50), batchedDecision('d2', 'b2', 150)],
+      [journalItem('a', 10), journalItem('c', 110)]
+    )
+    expect(describeBlocks(result[0].blocks)).toEqual(['a', 'batch:b1'])
+    expect(describeBlocks(result[1].blocks)).toEqual(['c', 'batch:b2'])
+  })
+
+  it('leaves the turns untouched when nothing was sent, as in any non-liaison chat', () => {
+    const turns = [turn('t1', 0, [prose('a')])]
+    expect(interleaveDecisionBatches(turns, 'ws-1', [], items)).toBe(turns)
+    expect(
+      interleaveDecisionBatches(turns, 'ws-1', [batchedDecision('d1', 'b1', null)], items)
+    ).toBe(turns)
   })
 })
