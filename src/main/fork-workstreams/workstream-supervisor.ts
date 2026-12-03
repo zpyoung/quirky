@@ -1,109 +1,46 @@
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
+import { buildLiaisonPreamble } from '../../shared/fork-workstreams/liaison-preamble'
 import { buildOrchestratorPreamble } from '../../shared/fork-workstreams/orchestrator-preamble'
+import type { LiaisonSignal } from '../../shared/fork-workstreams/workstream-decision-types'
+import type { Todo, Workstream } from '../../shared/fork-workstreams/workstream-types'
 import { RemoteMemberReconciler } from './workstream-remote-member-reconcile'
-import type { OrchestratorPatch } from './workstream-service'
-import type { TerminalWorkerWait } from './workstream-service-ports'
 import type {
-  Member,
-  Todo,
-  Workstream,
-  WorkstreamSummary
-} from '../../shared/fork-workstreams/workstream-types'
+  EscalationWorkerLifecycle,
+  LiaisonPatch,
+  OrchestratorDeath,
+  OrchestratorPatch,
+  OrchestratorRuntime,
+  SupervisedWorkstreams,
+  TerminalWorkerWait,
+  WorkstreamAgentRole,
+  WorkstreamSignal,
+  WorkstreamSignalKind,
+  WorkstreamSignalMailbox,
+  WorkstreamSignalTarget,
+  WorkstreamSupervisorDeps
+} from './workstream-service-ports'
 
-export type WorkstreamSignalKind =
-  | 'worker-needs-input'
-  | 'worker-stopped'
-  | 'todo-changed'
-  | 'escalation-settled'
-  | 'member-changed'
+/** The kinds #768 already sends, which collapse into an unread wake with the same subject. */
+const DEDUPED_SIGNAL_KINDS: ReadonlySet<WorkstreamSignalKind> = new Set([
+  'worker-needs-input',
+  'worker-stopped',
+  'todo-changed',
+  'escalation-settled',
+  'member-changed'
+])
 
-/** What a wake tells the orchestrator: ids and one line, never a transcript. */
-export type WorkstreamSignal = {
-  kind: WorkstreamSignalKind
-  /** What the signal is about, so a repeat of the same news can collapse into the unread one. */
-  subject: string
-  summary: string
-  /** Who settled an escalation. */
-  by?: 'user' | 'worker'
-  answer?: { optionId?: string; text?: string }
-}
-
-/** The orchestrator's durable mailbox, where a wake lands and is later read. */
-export type WorkstreamSignalMailbox = {
-  /** Writes the wake to the workstream Run's coordinator and returns the message id. */
-  enqueue(args: { runId: string; workstreamId: string; signal: WorkstreamSignal }): string
-  /** True while the coordinator has not read the message. */
-  isUnread(messageId: string): boolean
-}
-
-export type { OrchestratorPatch }
-
-/** The slice of `WorkstreamService` the supervisor works through. */
-export type SupervisedWorkstreams = {
-  list(params: { archived?: boolean }): Promise<WorkstreamSummary[]>
-  get(id: string): { workstream: Workstream }
-  onChanged(listener: (id: string) => void): () => void
-  appendActivity(id: string, entry: Workstream['activity'][number]): Promise<void>
-  updateOrchestrator(id: string, patch: OrchestratorPatch): Promise<Workstream>
-  noteWorktreeRemoved(
-    worktreeId: string,
-    hostId?: string,
-    options?: { changesUnknown?: boolean }
-  ): Promise<void>
-}
-
-/** Where a worker's lifecycle edges reach the escalation that waits on them. */
-export type EscalationWorkerLifecycle = {
-  workerResolved(sessionId: string): void
-  workerEnded(sessionId: string): void
-}
-
-export type OrchestratorDeath =
-  | { dead: false }
-  /** `ownedElsewhere`: the quit and update restart-resume flow handles this one. */
-  | { dead: true; ownedElsewhere: boolean }
-
-export type OrchestratorRuntime = {
-  deathOf(sessionId: string): OrchestratorDeath
-  /** The provider conversation the session ran, which a resume continues. */
-  providerConversationOf(sessionId: string): string | null
-  mintSessionId(agent: string): string
-  /** Points the Run's coordinator at the session before it starts, so its first call finds the Run. */
-  rebindCoordinator(runId: string, sessionId: string): void
-  resume(args: {
-    agent: string
-    model: string | null
-    homeWorkspaceKey: WorkspaceKey
-    sessionId: string
-    providerSessionId: string
-  }): Promise<void>
-  launchFresh(args: {
-    agent: string
-    model: string | null
-    homeWorkspaceKey: WorkspaceKey
-    sessionId: string
-    prompt: string
-  }): Promise<void>
-}
-
-export type WorkstreamSupervisorDeps = {
-  service: SupervisedWorkstreams
-  mailbox: WorkstreamSignalMailbox
-  orchestrator: OrchestratorRuntime
-  escalations: EscalationWorkerLifecycle
-  /** The workspace a session runs in, as the workstream record keys it. */
-  sessionWorkspace(
-    sessionId: string
-  ): Promise<{ hostId: string; workspaceKey: WorkspaceKey } | null>
-  /** True when a member worker's exit was already reported to the Run, so no signal is owed. */
-  workerExitReported(args: { runId: string; sessionId: string; exitedAt: number }): boolean
-  /** Terminal workers of a Run and whether each waits on a person; absent when none can be observed. */
-  terminalWorkersWaiting?(runId: string): Promise<TerminalWorkerWait[]>
-  /** Whether a member's workspace is still on its host; `'unverified'` when the host could not say. */
-  memberExists?(member: Member): Promise<boolean | 'unverified'>
-  isShuttingDown(): boolean
-  now(): number
-  setTimer(run: () => void, delayMs: number): { cancel(): void }
+export type {
+  EscalationWorkerLifecycle,
+  LiaisonPatch,
+  OrchestratorDeath,
+  OrchestratorPatch,
+  OrchestratorRuntime,
+  SupervisedWorkstreams,
+  WorkstreamSignal,
+  WorkstreamSignalKind,
+  WorkstreamSignalMailbox,
+  WorkstreamSignalTarget,
+  WorkstreamSupervisorDeps
 }
 
 export const MAX_ORCHESTRATOR_RESTARTS = 3
@@ -127,9 +64,9 @@ function todoSignalSummary(todo: Todo | null): string {
 }
 
 /**
- * Turns what happens around a workstream into wakes for its orchestrator and keeps the
- * orchestrator itself alive: worker and user events become `workstream_signal` mail, and a dead
- * orchestrator session is resumed, else replaced, within a restart budget.
+ * Turns what happens around a workstream into wakes for its orchestrator and liaison and keeps
+ * both alive: worker and user events become `workstream_signal` mail, and a dead session of either
+ * is resumed, else replaced, within its own restart budget.
  */
 export class WorkstreamSupervisor {
   private readonly unreadByKey = new Map<string, string>()
@@ -173,24 +110,39 @@ export class WorkstreamSupervisor {
     this.pendingExitTimers.clear()
   }
 
-  /** Enqueues a wake unless an earlier one for the same `(kind, subject)` is still unread. */
-  signal(workstreamId: string, signal: WorkstreamSignal): void {
+  /**
+   * Enqueues a wake for the orchestrator, or for the liaison on its own Run. The #768 kinds are
+   * skipped while an earlier one for the same `(kind, subject)` is still unread; every other kind
+   * is distinct news.
+   */
+  signal(
+    workstreamId: string,
+    signal: WorkstreamSignal | LiaisonSignal,
+    target: WorkstreamSignalTarget = 'orchestrator'
+  ): void {
     const record = this.recordOrNull(workstreamId)
     if (!record || record.archivedAt !== null) {
       return
     }
-    const key = `${record.runId}|${signal.kind}|${signal.subject}`
-    const earlier = this.unreadByKey.get(key)
-    if (earlier !== undefined && this.deps.mailbox.isUnread(earlier)) {
+    const runId = target === 'liaison' ? record.liaison?.runId : record.runId
+    if (!runId) {
       return
     }
+    const deduped = DEDUPED_SIGNAL_KINDS.has(signal.kind)
+    const key = `${runId}|${signal.kind}|${signal.subject}`
+    if (deduped) {
+      const earlier = this.unreadByKey.get(key)
+      if (earlier !== undefined && this.deps.mailbox.isUnread(earlier)) {
+        return
+      }
+    }
     try {
-      this.unreadByKey.set(
-        key,
-        this.deps.mailbox.enqueue({ runId: record.runId, workstreamId, signal })
-      )
+      const messageId = this.deps.mailbox.enqueue({ runId, workstreamId, signal })
+      if (deduped) {
+        this.unreadByKey.set(key, messageId)
+      }
     } catch (error) {
-      console.warn('[workstreams] could not wake the orchestrator', workstreamId, error)
+      console.warn(`[workstreams] could not wake the ${target}`, workstreamId, error)
     }
   }
 
@@ -290,17 +242,22 @@ export class WorkstreamSupervisor {
     this.deps.escalations.workerResolved(sessionId)
   }
 
-  /** A session died: settle escalations on a worker, watch for an unreported exit, or restart an orchestrator. */
+  /** A session died: settle escalations on a worker, watch for an unreported exit, or restart an orchestrator or liaison. */
   async onSessionDeath(sessionId: string): Promise<void> {
     this.deps.escalations.workerEnded(sessionId)
     const exitedAt = this.deps.now()
-    const orchestrated = (await this.activeRecords()).find(
-      (record) => record.orchestrator.agentSessionId === sessionId
-    )
-    if (orchestrated) {
+    const actives = await this.activeRecords()
+    const orchestrated = actives.find((record) => record.orchestrator.agentSessionId === sessionId)
+    const liaised = actives.find((record) => record.liaison?.agentSessionId === sessionId)
+    const supervised = orchestrated
+      ? { record: orchestrated, role: 'orchestrator' as const }
+      : liaised
+        ? { record: liaised, role: 'liaison' as const }
+        : null
+    if (supervised) {
       const timer = this.deps.setTimer(() => {
         this.pendingExitTimers.delete(timer)
-        void this.restartIfDead(orchestrated.id, sessionId)
+        void this.restartIfDead(supervised.record.id, sessionId, supervised.role)
       }, ORCHESTRATOR_DEATH_SETTLE_MS)
       this.pendingExitTimers.add(timer)
       return
@@ -316,12 +273,16 @@ export class WorkstreamSupervisor {
     this.pendingExitTimers.add(timer)
   }
 
-  /** On app start: every active workstream whose orchestrator is already dead gets the same treatment. */
+  /** On app start: every active workstream whose orchestrator or liaison is already dead gets the same treatment. */
   async checkAll(): Promise<void> {
     for (const record of await this.activeRecords()) {
       const sessionId = record.orchestrator.agentSessionId
       if (sessionId && record.orchestrator.state !== 'stopped') {
-        await this.restartIfDead(record.id, sessionId)
+        await this.restartIfDead(record.id, sessionId, 'orchestrator')
+      }
+      const liaisonSessionId = record.liaison?.agentSessionId
+      if (liaisonSessionId && record.liaison?.state !== 'stopped') {
+        await this.restartIfDead(record.id, liaisonSessionId, 'liaison')
       }
     }
   }
@@ -338,17 +299,24 @@ export class WorkstreamSupervisor {
     })
   }
 
-  private async restartIfDead(workstreamId: string, sessionId: string): Promise<void> {
-    const update = this.deps.service.updateOrchestrator.bind(this.deps.service)
-    if (this.deps.isShuttingDown() || this.restarting.has(workstreamId)) {
+  private async restartIfDead(
+    workstreamId: string,
+    sessionId: string,
+    role: WorkstreamAgentRole
+  ): Promise<void> {
+    const restartKey = `${role}|${workstreamId}`
+    if (this.deps.isShuttingDown() || this.restarting.has(restartKey)) {
       return
     }
     const record = this.recordOrNull(workstreamId)
+    const current = record ? this.agentOf(record, role) : null
     if (
       !record ||
+      !current ||
       record.archivedAt !== null ||
-      record.orchestrator.agentSessionId !== sessionId ||
-      record.orchestrator.state === 'stopped'
+      current.agentSessionId !== sessionId ||
+      current.state === 'stopped' ||
+      (role === 'liaison' && record.settings.liaisonEnabled !== true)
     ) {
       return
     }
@@ -356,37 +324,51 @@ export class WorkstreamSupervisor {
     if (!death.dead || death.ownedElsewhere) {
       return
     }
-    this.restarting.add(workstreamId)
+    this.restarting.add(restartKey)
     try {
-      await this.restart(record, update)
+      await this.restart(record, role)
     } catch (error) {
-      console.warn('[workstreams] orchestrator restart failed', workstreamId, error)
+      console.warn(`[workstreams] ${role} restart failed`, workstreamId, error)
     } finally {
-      this.restarting.delete(workstreamId)
+      this.restarting.delete(restartKey)
     }
   }
 
-  private async restart(
+  private agentOf(
     record: Workstream,
-    update: SupervisedWorkstreams['updateOrchestrator']
-  ): Promise<void> {
+    role: WorkstreamAgentRole
+  ): { agent: string; model: string | null; agentSessionId: string | null; state: string } | null {
+    return role === 'orchestrator' ? record.orchestrator : (record.liaison ?? null)
+  }
+
+  private async restart(record: Workstream, role: WorkstreamAgentRole): Promise<void> {
+    const target = role === 'orchestrator' ? record.orchestrator : record.liaison
+    if (!target) {
+      return
+    }
+    const runId = role === 'orchestrator' ? record.runId : (record.liaison?.runId ?? '')
+    const update = (patch: OrchestratorPatch): Promise<Workstream> =>
+      role === 'orchestrator'
+        ? this.deps.service.updateOrchestrator(record.id, patch)
+        : this.deps.service.updateLiaison(record.id, patch)
+    const activity = role === 'orchestrator' ? 'orchestrator-restarted' : 'liaison-restarted'
     const now = this.deps.now()
-    const recent = record.orchestrator.restarts.filter(
+    const recent = target.restarts.filter(
       (at) => now - Date.parse(at) < ORCHESTRATOR_RESTART_WINDOW_MS
     )
     if (recent.length >= MAX_ORCHESTRATOR_RESTARTS) {
-      await update(record.id, { state: 'stopped', restarts: recent })
+      await update({ state: 'stopped', restarts: recent })
       await this.note(
         record.id,
-        'orchestrator-restarted',
-        `The orchestrator stopped ${MAX_ORCHESTRATOR_RESTARTS} times in ${ORCHESTRATOR_RESTART_WINDOW_MS / 60_000} minutes, so it was left stopped`
+        activity,
+        `The ${role} stopped ${MAX_ORCHESTRATOR_RESTARTS} times in ${ORCHESTRATOR_RESTART_WINDOW_MS / 60_000} minutes, so it was left stopped`
       )
       return
     }
     const restarts = [...recent, new Date(now).toISOString()]
-    const { agent, model, agentSessionId } = record.orchestrator
+    const { agent, model, agentSessionId } = target
     const homeWorkspaceKey = record.home.workspaceKey
-    await update(record.id, { state: 'restarting', restarts })
+    await update({ state: 'restarting', restarts })
 
     const providerSessionId = agentSessionId
       ? this.deps.orchestrator.providerConversationOf(agentSessionId)
@@ -395,62 +377,71 @@ export class WorkstreamSupervisor {
     if (providerSessionId) {
       const sessionId = this.deps.orchestrator.mintSessionId(agent)
       try {
-        this.deps.orchestrator.rebindCoordinator(record.runId, sessionId)
+        this.deps.orchestrator.rebindCoordinator(runId, sessionId)
         await this.deps.orchestrator.resume({
           agent,
           model,
           homeWorkspaceKey,
           sessionId,
-          providerSessionId
+          providerSessionId,
+          ...(role === 'liaison' ? { role } : {})
         })
         resumed = { sessionId, providerSessionId }
       } catch (error) {
-        console.warn('[workstreams] orchestrator resume failed', record.id, errorMessage(error))
+        console.warn(`[workstreams] ${role} resume failed`, record.id, errorMessage(error))
       }
     }
     if (resumed) {
-      await update(record.id, {
+      await update({
         agentSessionId: resumed.sessionId,
         providerSessionId: resumed.providerSessionId,
         state: 'running'
       })
-      await this.note(record.id, 'orchestrator-restarted', 'The orchestrator was resumed')
+      await this.note(record.id, activity, `The ${role} was resumed`)
       return
     }
     const sessionId = this.deps.orchestrator.mintSessionId(agent)
     try {
-      this.deps.orchestrator.rebindCoordinator(record.runId, sessionId)
+      this.deps.orchestrator.rebindCoordinator(runId, sessionId)
       await this.deps.orchestrator.launchFresh({
         agent,
         model,
         homeWorkspaceKey,
         sessionId,
-        prompt: buildOrchestratorPreamble({
-          workstreamName: record.name,
-          folderPath: record.home.folderPath,
-          mode: 'restart',
-          workerCap: record.settings.workerCap
-        })
+        prompt: this.restartPreamble(record, role),
+        ...(role === 'liaison' ? { role } : {})
       })
     } catch (error) {
-      await update(record.id, {
-        agentSessionId: sessionId,
-        providerSessionId: null,
-        state: 'stopped'
-      })
+      await update({ agentSessionId: sessionId, providerSessionId: null, state: 'stopped' })
       await this.note(
         record.id,
-        'orchestrator-restarted',
-        `The orchestrator could not be restarted: ${errorMessage(error)}`
+        activity,
+        `The ${role} could not be restarted: ${errorMessage(error)}`
       )
       return
     }
-    await update(record.id, {
-      agentSessionId: sessionId,
-      providerSessionId: null,
-      state: 'running'
-    })
-    await this.note(record.id, 'orchestrator-restarted', 'A fresh orchestrator took over')
+    await update({ agentSessionId: sessionId, providerSessionId: null, state: 'running' })
+    await this.note(
+      record.id,
+      activity,
+      role === 'orchestrator' ? 'A fresh orchestrator took over' : 'A fresh liaison took over'
+    )
+  }
+
+  private restartPreamble(record: Workstream, role: WorkstreamAgentRole): string {
+    return role === 'orchestrator'
+      ? buildOrchestratorPreamble({
+          workstreamName: record.name,
+          folderPath: record.home.folderPath,
+          mode: 'restart',
+          workerCap: record.settings.workerCap,
+          liaison: record.settings.liaisonEnabled ?? false
+        })
+      : buildLiaisonPreamble({
+          workstreamName: record.name,
+          folderPath: record.home.folderPath,
+          mode: 'restart'
+        })
   }
 
   private async note(
@@ -515,7 +506,13 @@ export class WorkstreamSupervisor {
     sessionId: string
   ): Promise<{ id: string; workspaceKey: WorkspaceKey } | null> {
     const actives = await this.activeRecords()
-    if (actives.some((record) => record.orchestrator.agentSessionId === sessionId)) {
+    if (
+      actives.some(
+        (record) =>
+          record.orchestrator.agentSessionId === sessionId ||
+          record.liaison?.agentSessionId === sessionId
+      )
+    ) {
       return null
     }
     const workspace = await this.deps.sessionWorkspace(sessionId)

@@ -19,6 +19,7 @@ import {
 } from './workstream-folder'
 import type { WorkstreamRecordBook } from './workstream-record-book'
 import type { WorkstreamPorts } from './workstream-service-ports'
+import { WorkstreamLiaisonLifecycle, notifyLiaisonState } from './workstream-liaison-lifecycle'
 import { createWorkstreamId } from './workstream-store'
 
 const CREATE_LOCK = 'create'
@@ -29,10 +30,14 @@ function errorMessage(error: unknown): string {
 
 /** The steps that start and end a workstream: create, close and reopen. */
 export class WorkstreamLifecycle {
+  readonly liaison: WorkstreamLiaisonLifecycle
+
   constructor(
     private readonly book: WorkstreamRecordBook,
     private readonly ports: WorkstreamPorts
-  ) {}
+  ) {
+    this.liaison = new WorkstreamLiaisonLifecycle(book, ports)
+  }
 
   create(input: WorkstreamCreateParams): Promise<Workstream> {
     return this.book.serialize(CREATE_LOCK, () => this.createLocked(input))
@@ -109,7 +114,7 @@ export class WorkstreamLifecycle {
           await this.ports.branchPrefix(folder.folderPath),
           folder.slug
         ),
-        settings: { workerCap: 4, defaultWorkerAgent: null },
+        settings: { workerCap: 4, defaultWorkerAgent: null, liaisonEnabled: true },
         home: {
           hostId: this.book.hostId,
           workspaceKey: folderWorkspaceKey(home.id),
@@ -138,7 +143,10 @@ export class WorkstreamLifecycle {
     }
     const id = createdId
     const brief = await readWorkstreamDoc(folder.folderPath, 'brief')
-    await this.book.serialize(id, () => this.launchOrchestrator(id, 'fresh', brief.trim()))
+    await this.book.serialize(id, async () => {
+      await this.launchOrchestrator(id, 'fresh', brief.trim())
+      await this.liaison.launch(id, 'fresh')
+    })
     return structuredClone(this.book.require(id))
   }
 
@@ -167,7 +175,8 @@ export class WorkstreamLifecycle {
       workstreamName: record.name,
       folderPath: record.home.folderPath,
       mode,
-      workerCap: record.settings.workerCap
+      workerCap: record.settings.workerCap,
+      liaison: record.settings.liaisonEnabled ?? false
     })
     try {
       await this.ports.launchOrchestrator({
@@ -223,13 +232,16 @@ export class WorkstreamLifecycle {
         await this.removeOne(record, member)
       }
       stoppedWorkers += await this.stopLiveWorkers(record)
-      const sessionId = this.book.require(id).orchestrator.agentSessionId
+      const current = this.book.require(id)
+      const sessionId = current.orchestrator.agentSessionId
       if (sessionId) {
         await this.ports.stopOrchestrator(sessionId).catch((error: unknown) => {
           console.warn('[workstreams] orchestrator did not stop cleanly', id, error)
         })
       }
-      return this.book.commit(id, (draft) => {
+      await this.liaison.closeSession(current.liaison?.agentSessionId ?? null)
+      const liaisonWasLive = (current.liaison?.state ?? 'stopped') !== 'stopped'
+      const closed = await this.book.commit(id, (draft) => {
         for (const member of draft.members) {
           this.book.pushActivity(
             draft,
@@ -239,6 +251,9 @@ export class WorkstreamLifecycle {
           )
         }
         draft.orchestrator.state = 'stopped'
+        if (draft.liaison) {
+          draft.liaison.state = 'stopped'
+        }
         draft.archivedAt = this.book.now().toISOString()
         this.book.pushActivity(
           draft,
@@ -249,6 +264,10 @@ export class WorkstreamLifecycle {
           null
         )
       })
+      if (liaisonWasLive) {
+        notifyLiaisonState(id, 'stopped')
+      }
+      return closed
     })
   }
 
@@ -336,6 +355,9 @@ export class WorkstreamLifecycle {
         this.book.pushActivity(draft, 'reopened', 'Workstream reopened', null)
       })
       await this.launchOrchestrator(id, 'reopen', '')
+      if (this.book.require(id).settings.liaisonEnabled === true) {
+        await this.liaison.launch(id, 'reopen')
+      }
       return structuredClone(this.book.require(id))
     })
   }

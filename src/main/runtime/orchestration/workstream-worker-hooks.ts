@@ -6,13 +6,21 @@ import type { WorkspaceKey } from '../../../shared/folder-workspace-types'
  */
 export type WorkstreamWorkerHooks = {
   workstreamForRun(runId: string): { workstreamId: string; workerCap: number } | null
-  workstreamForOrchestratorSession(agentSessionId: string): { workstreamId: string } | null
+  /** The workstream a verified session runs, and which of its two agents the session is. */
+  workstreamForOrchestratorSession(agentSessionId: string): {
+    workstreamId: string
+    role?: 'orchestrator' | 'liaison'
+  } | null
   allocateBranch(workstreamId: string, repo: { hostId: string; repoId: string }): Promise<string>
   registerOwnedMember(
     workstreamId: string,
     member: { hostId: string; workspaceKey: WorkspaceKey; branch: string | null }
   ): Promise<void>
   isMemberOrHome(workstreamId: string, target: { hostId: string; worktreeId: string }): boolean
+  /** Whether the Run belongs to a workstream's liaison, which may never start workers. */
+  isLiaisonRun?(runId: string): boolean
+  /** A client, meaning the person, sent a message into a chat; agent-to-agent sends never arrive here. */
+  onClientChatSend?(input: { sessionId: string; text: string }): void
 }
 
 const noopWorkstreamWorkerHooks: WorkstreamWorkerHooks = {
@@ -21,7 +29,9 @@ const noopWorkstreamWorkerHooks: WorkstreamWorkerHooks = {
   allocateBranch: () =>
     Promise.reject(new Error('allocateBranch called with no workstream hooks installed')),
   registerOwnedMember: () => Promise.resolve(),
-  isMemberOrHome: () => true
+  isMemberOrHome: () => true,
+  isLiaisonRun: () => false,
+  onClientChatSend: () => undefined
 }
 
 let installedHooks: WorkstreamWorkerHooks = noopWorkstreamWorkerHooks

@@ -248,16 +248,26 @@ export class WorkstreamMembers {
   }
 
   /** The port the orchestration runtime and public gate call, backed by these rules. */
-  hooks(): WorkstreamWorkerHooks {
+  hooks(): Omit<WorkstreamWorkerHooks, 'onClientChatSend'> {
     return {
       workstreamForRun: (runId) => {
         const found = this.book.findByRun(runId)
         return found ? { workstreamId: found.id, workerCap: found.settings.workerCap } : null
       },
       workstreamForOrchestratorSession: (agentSessionId) => {
-        const found = this.book.findByOrchestratorSession(agentSessionId)
-        return found ? { workstreamId: found.id } : null
+        const orchestrated = this.book.findByOrchestratorSession(agentSessionId)
+        if (orchestrated) {
+          return { workstreamId: orchestrated.id, role: 'orchestrator' }
+        }
+        const liaised = this.book
+          .all()
+          .find(
+            (record) =>
+              record.archivedAt === null && record.liaison?.agentSessionId === agentSessionId
+          )
+        return liaised ? { workstreamId: liaised.id, role: 'liaison' } : null
       },
+      isLiaisonRun: (runId) => this.book.all().some((record) => record.liaison?.runId === runId),
       allocateBranch: async (workstreamId, repo) =>
         (await this.allocateBranch(workstreamId, repo)).branch,
       registerOwnedMember: async (workstreamId, member) => {

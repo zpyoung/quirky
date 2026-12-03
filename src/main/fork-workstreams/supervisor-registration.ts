@@ -24,6 +24,7 @@ import {
   WorkstreamSupervisor,
   type OrchestratorRuntime,
   type WorkstreamSignal,
+  type WorkstreamSignalKind,
   type WorkstreamSignalMailbox
 } from './workstream-supervisor'
 
@@ -69,6 +70,15 @@ function readAgentRows(runtime: QuirkyRuntimeService): RollupAgentRow[] {
     }))
 }
 
+const NORMAL_PRIORITY_SIGNAL_KINDS: ReadonlySet<WorkstreamSignalKind> = new Set([
+  'todo-changed',
+  'decision-answered',
+  'orchestrator-report',
+  'user-messaged-orchestrator',
+  'rule-changed',
+  'liaison-changed'
+])
+
 function createMailbox(runtime: QuirkyRuntimeService): WorkstreamSignalMailbox {
   return {
     enqueue: ({ runId, workstreamId, signal }) => {
@@ -78,9 +88,10 @@ function createMailbox(runtime: QuirkyRuntimeService): WorkstreamSignalMailbox {
         subject: `Workstream signal: ${signal.kind}`,
         body: signal.summary,
         type: 'workstream_signal',
-        priority: signal.kind === 'todo-changed' ? 'normal' : 'high',
+        priority: NORMAL_PRIORITY_SIGNAL_KINDS.has(signal.kind) ? 'normal' : 'high',
         payload: JSON.stringify(signal satisfies WorkstreamSignal),
-        runId
+        runId,
+        ...(signal.envelope?.threadId ? { threadId: signal.envelope.threadId } : {})
       })
       runtime.notifyMessageArrived(message.to_handle, message.type)
       return message.id
@@ -225,6 +236,9 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
 
       setWorkstreamEscalationHandler(escalationHandler)
       service.setUserTodoChangeHandler(supervisor.onUserTodoChange)
+      service.setSignalHandler((workstreamId, signal, target) =>
+        supervisor.signal(workstreamId, signal, target)
+      )
       service.setMilestoneHandler(
         createMilestoneNotifier({
           sender: () => getActiveNotificationDeliveryService(),
