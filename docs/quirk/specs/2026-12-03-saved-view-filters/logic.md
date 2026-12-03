@@ -13,7 +13,7 @@ A saved view already stores group, sort and the row filters (projects, hosts, ta
 
 So a view saved as "This week" with Hide merged/closed reviews on doesn't keep either one. Switching to All still shows only this week with merged reviews hidden, and changing the window inside "This week" changes every view, with no Changed mark and nothing to revert.
 
-The Cmd+1–9 path has a related bug. It reads the global filter settings for every filter, so on a saved view with a project filter the numbers can point at rows the sidebar doesn't show.
+A related bug: the paths that ask "is this row visible?" without the mounted sidebar read the global filter settings for every filter. Those paths are the collapsed-sidebar Cmd+1–9 fallback, hidden-workspace notification muting, the jump-to-workspace hidden check, and the child-workspaces toggle. On a saved view with a project filter they disagree with what the sidebar shows.
 
 ## Conceptual model
 
@@ -104,10 +104,10 @@ Edits flow back by view:
    - **When** the user switches between them
    - **Then** the Filter button shows 2 on the saved view and no count on All. Hide archived never counts.
 
-9. **SC-9: Cmd+1–9 follows the view**
+9. **SC-9: Everything that asks "is this row visible?" follows the view**
    - **Given** a saved view filtered to one project, while All shows three projects
-   - **When** the user presses Cmd+1 on the saved view
-   - **Then** it opens the first row the saved view shows, never a row from a project the view hides
+   - **When** the user presses Cmd+1 with the sidebar collapsed, a workspace in a hidden project rings, or the user jumps to a workspace from the activity thread
+   - **Then** Cmd+1 opens the first row the saved view shows. The notification mute follows the view's filters, keeping its existing exemption: project and host filters never mute, so lineage parents and other-host rows still notify. The jump reports "hidden by sidebar filters" exactly when the view hides it.
 
 10. **SC-10: Folder workspaces**
     - **Given** a saved view with activity Week and Hide merged/closed reviews on
@@ -117,7 +117,7 @@ Edits flow back by view:
 11. **SC-11: A paired client on an older host**
     - **Given** a paired client connected to a host that doesn't advertise support for the new filter group
     - **When** the user changes one of the four in a saved view, then renames and stars the view
-    - **Then** the change applies in the window, but Save can't store it. The Filter menu says the host needs an update to save these filters, and the rename and star save normally.
+    - **Then** the four rows are read-only in that saved view, and the Filter menu says the host needs an update to save these filters. Rename, star and the row filters save normally.
 
 12. **SC-12: An older client writing to a newer host**
     - **Given** a newer host whose view "This week" holds activity Week, and an older paired client that doesn't know the new group
@@ -216,6 +216,11 @@ Not in scope:
 
 ## Status & amendments
 
-**Status:** Approved
+**Status:** Approved. Tech spec: authored (crosses the shared, renderer and main subsystems), see [tech.md](tech.md).
 
-**Amendments:** none
+**Amendments:**
+
+- 2026-12-03, from the tech-spec code survey. These correct three factual claims. No locked decision changes.
+  - The Cmd+1–9 claim in "The problem this fixes" overstated the bug. While the sidebar is mounted, Cmd+1–9 already reads the rows the sidebar shows for the view. The paths that ignore the view are the ones that don't use the sidebar's list: the unmounted-sidebar fallback for Cmd+1–9, hidden-workspace notification muting, the "hidden by sidebar filters" check when jumping to a workspace, and the child-workspaces toggle. SC-9 now covers all of them. SC-9 also keeps notification muting's existing exemption for project and host filters.
+  - SC-7: today Needs you already ignores the activity window and review toggles for git worktrees. Only folder workspaces in Needs you are still trimmed by the activity window, and that gets fixed.
+  - SC-11: on an older host, the four rows in a saved view are read-only and show the update note. Before, edits applied in the window but couldn't be saved. That kept an unsaveable draft open, and Save would have dropped the edit. The locked decision is unchanged: the filters can't be saved into a view there, and the menu says so.
