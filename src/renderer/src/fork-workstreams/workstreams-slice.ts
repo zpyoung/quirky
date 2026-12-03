@@ -22,6 +22,11 @@ export type NewWorkstreamModalData = {
 /** Data for the `close-workstream` modal. */
 export type CloseWorkstreamModalData = { workstreamId: string }
 
+/** The sheet open over the workstream dashboard, if any. */
+export type WorkstreamDashboardSheet =
+  | { kind: 'decision'; workstreamId: string; decisionId: string }
+  | { kind: 'rules'; workstreamId: string }
+
 export type WorkstreamsSlice = {
   /** Active (non-archived) workstreams from this host and from paired hosts that advertise them. */
   workstreamsById: Record<string, Workstream>
@@ -34,6 +39,13 @@ export type WorkstreamsSlice = {
   removeWorkstreamFromStore: (id: string) => void
   /** Closes chat tabs of replaced orchestrator sessions in each workstream's home workspace. */
   sweepOrchestratorTabs: () => void
+  /** The workstream the `workstream-dashboard` view shows; not persisted, so a restart falls back to the terminal view. */
+  activeWorkstreamDashboardId: string | null
+  openWorkstreamDashboard: (workstreamId: string) => void
+  workstreamDashboardSheet: WorkstreamDashboardSheet | null
+  openDecisionDetail: (workstreamId: string, decisionId: string) => void
+  openStandingRules: (workstreamId: string) => void
+  closeWorkstreamDashboardSheet: () => void
 }
 
 type WorkstreamsSet = Parameters<StateCreator<AppState, [], [], WorkstreamsSlice>>[0]
@@ -87,25 +99,46 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
   const pendingHydrations = new Set<Set<string>>()
   // survives archive so a reopened workstream still knows which session tabs are stale
   const priorOrchestratorSessionIds = new Map<string, Set<string>>()
+  const priorLiaisonSessionIds = new Map<string, Set<string>>()
+
+  function rememberReplaced(
+    prior: Map<string, Set<string>>,
+    before: Record<string, Workstream>,
+    after: Record<string, Workstream>,
+    sessionIdOf: (workstream: Workstream) => string | null
+  ): void {
+    for (const [id, workstream] of Object.entries(before)) {
+      const sessionId = sessionIdOf(workstream)
+      if (sessionId && sessionId !== (after[id] ? sessionIdOf(after[id]) : null)) {
+        const ids = prior.get(id) ?? new Set<string>()
+        ids.add(sessionId)
+        prior.set(id, ids)
+      }
+    }
+    for (const [id, workstream] of Object.entries(after)) {
+      const sessionId = sessionIdOf(workstream)
+      if (sessionId) {
+        prior.get(id)?.delete(sessionId)
+      }
+    }
+  }
 
   function rememberReplacedSessions(
     before: Record<string, Workstream>,
     after: Record<string, Workstream>
   ): void {
-    for (const [id, workstream] of Object.entries(before)) {
-      const sessionId = workstream.orchestrator.agentSessionId
-      if (sessionId && sessionId !== after[id]?.orchestrator.agentSessionId) {
-        const prior = priorOrchestratorSessionIds.get(id) ?? new Set<string>()
-        prior.add(sessionId)
-        priorOrchestratorSessionIds.set(id, prior)
-      }
-    }
-    for (const [id, workstream] of Object.entries(after)) {
-      const sessionId = workstream.orchestrator.agentSessionId
-      if (sessionId) {
-        priorOrchestratorSessionIds.get(id)?.delete(sessionId)
-      }
-    }
+    rememberReplaced(
+      priorOrchestratorSessionIds,
+      before,
+      after,
+      (workstream) => workstream.orchestrator.agentSessionId
+    )
+    rememberReplaced(
+      priorLiaisonSessionIds,
+      before,
+      after,
+      (workstream) => workstream.liaison?.agentSessionId ?? null
+    )
   }
 
   function sweepOrchestratorTabs(): void {
@@ -113,6 +146,19 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
       const prior = priorOrchestratorSessionIds.get(workstream.id)
       if (prior && prior.size > 0) {
         sweepSupersededOrchestratorTabs(get, workstream, prior)
+      }
+      const liaisonSessionId = workstream.liaison?.agentSessionId
+      const priorLiaison = priorLiaisonSessionIds.get(workstream.id)
+      if (liaisonSessionId && priorLiaison && priorLiaison.size > 0) {
+        // the sweep keys on the orchestrator field, so the liaison's session stands in for it
+        sweepSupersededOrchestratorTabs(
+          get,
+          {
+            ...workstream,
+            orchestrator: { ...workstream.orchestrator, agentSessionId: liaisonSessionId }
+          },
+          priorLiaison
+        )
       }
     }
   }
@@ -254,6 +300,17 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
       }))
       rememberReplacedSessions(before, get().workstreamsById)
     },
-    sweepOrchestratorTabs
+    sweepOrchestratorTabs,
+    activeWorkstreamDashboardId: null,
+    openWorkstreamDashboard: (workstreamId) => {
+      set({ activeWorkstreamDashboardId: workstreamId, workstreamDashboardSheet: null })
+      get().setActiveView('workstream-dashboard')
+    },
+    workstreamDashboardSheet: null,
+    openDecisionDetail: (workstreamId, decisionId) =>
+      set({ workstreamDashboardSheet: { kind: 'decision', workstreamId, decisionId } }),
+    openStandingRules: (workstreamId) =>
+      set({ workstreamDashboardSheet: { kind: 'rules', workstreamId } }),
+    closeWorkstreamDashboardSheet: () => set({ workstreamDashboardSheet: null })
   }
 }
