@@ -74,6 +74,11 @@ import {
 import { AgentLaunch, AgentLaunchReplay } from './agent-launch-params'
 import { AgentLaunchSettingsMutation } from './agent-launch-settings-params'
 import {
+  AgentMentionListParams,
+  AgentMentionRenameParams,
+  AgentMentionSendParams
+} from './agent-mention-params'
+import {
   AttachmentReadParams,
   AttachmentUploadAppendParams,
   AttachmentUploadIdParams,
@@ -767,6 +772,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.zcodePlanSaveApiKey': UsageCredentialApiKeyParams,
   'agent.launch': AgentLaunch,
   'agent.launchReplay': AgentLaunchReplay,
+  'agentMention.list': AgentMentionListParams,
+  'agentMention.rename': AgentMentionRenameParams,
+  'agentMention.send': AgentMentionSendParams,
   'agentSession.acknowledgeAttention': AcknowledgeAttentionParams,
   'agentSession.agents': AgentsParams,
   'agentSession.brainstorm.change': AgentSessionBrainstormChangeParams,

@@ -84,7 +84,8 @@ export const SESSION_CALLER_ONLY_METHODS: ReadonlySet<string> = new Set([
   'agentSession.brainstorm.decide',
   'agentSession.brainstorm.reply',
   'agentSession.brainstorm.mock',
-  'agentSession.brainstorm.spec'
+  'agentSession.brainstorm.spec',
+  'agentMention.send'
 ])
 
 /**

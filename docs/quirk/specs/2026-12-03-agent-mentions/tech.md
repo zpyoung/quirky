@@ -1,0 +1,257 @@
+# Agent @mentions: tech spec (QRK-47)
+
+**Status:** Contract published for the UI, PTY and mobile workers. Backend core lands on the same branch.
+
+One agent chat pings another by a short handle: `@neon check the failing test`. The pinged agent gets the text as a real turn, attributed to the sender, and its reply comes back. This is v1 of group chat between agents; rooms are out of scope, but handles, the resolver and delivery are built so a room can reuse them.
+
+Paths are relative to the repo root. Symbol names are the anchors.
+
+## Decisions this spec builds on
+
+These were made by the user and are not reopened here.
+
+- Every agent gets an auto-assigned short handle, unique on the host and renamable by the user.
+- The pinged agent receives the message text as a turn, never a mailbox pointer.
+- v1 covers structured chats and PTY agents on one host. Cross-host is out.
+- A ping the **user** types in chat A gives only the target a turn. A's agent is not dispatched, A's transcript shows the outgoing ping, and the target's reply lands in A as a display-only item.
+- A ping an **agent** sends through the CLI gets its reply delivered back to that agent as a turn.
+- Agent-to-agent pings have a loop guard.
+- Mobile renders pings and replies in v1; composing is a follow-up. Old clients must not break.
+
+## Units
+
+1. **Contract** (this commit): shared types, RPC params, capability ids, turn text. Everything below codes against it.
+2. **Backend core** (`src/main/runtime/agent-mentions/`): handle allocation and storage, resolver, send path, reply routing, loop guard, RPC methods, CLI.
+3. **Desktop composer** (UI worker): `@` completion from `agentMention.list`, send through `agentMention.send`, and rows for `mention` items and attributed ping turns.
+4. **PTY delivery** (PTY worker): registers an `AgentMentionTerminalSource` so terminal agents get handles and receive pings.
+5. **Mobile rendering** (mobile worker): rows for `mention` items and ping turns, and the client capability.
+
+## Handles
+
+Defined in `src/shared/agent-mention-handle.ts`.
+
+**Format.** Lowercase ASCII letters, digits and single inner hyphens, starting with a letter, 2 to 24 characters: `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`. Input is normalized before checking: trimmed, one leading `@` dropped, lowercased. So `@Neon` and `neon` name the same handle. `normalizeAgentMentionHandle(input)` returns the handle or null; `agentMentionHandleProblem(input)` returns `'format' | 'reserved' | null` for error text.
+
+**Reserved names.** `RESERVED_AGENT_MENTION_HANDLES` holds every orchestration group name (`all`, `idle`, `worktree` and each agent-name group in `src/main/runtime/orchestration/groups.ts`), every launchable agent id, and a few words a reader would take as a role (`user`, `me`, `you`, `here`, `everyone`, `quirky`, `coordinator`, `run`, `dispatch`). A test pins that every group name in `groups.ts` is reserved, so `@all` can never mean a chat. Allocation never picks a reserved name and rename refuses one.
+
+**Pool.** `AGENT_MENTION_HANDLE_POOL` is the single-word names in `src/shared/marine-creatures.ts` of 3 to 10 letters, lowercased, minus reserved names. `selectAgentMentionHandle(taken, random)` picks an untaken name at random; once every base name is taken it moves to `name-2`, then `name-3`, and so on.
+
+**Uniqueness.** Case-insensitive across every handle this host holds: structured chats (open or closed) and live terminal agents. A closed chat keeps its handle, so reopening it restores the same name.
+
+### Where handles live
+
+- **Structured chats:** `AgentSessionRecord.mentionHandle?: string`, on the record of the conversation's `/clear` lineage root (`canonicalQuirkySessionId`). The root id is what orchestration already calls the conversation, so the handle survives `/clear` and restarts with no copying. Read it with `readAgentMentionHandle(record)`, which returns null for a value this build cannot validate. The record validator does not check the field, so a handle a newer build wrote never makes a record unreadable.
+- **Terminal agents:** held in memory by the backend, keyed by terminal handle, unique against structured handles. The PTY worker supplies the list of terminal agents through the hook below. Persisting terminal handles is left to that worker.
+
+### Allocation and rename
+
+- A structured chat gets its handle the first time the directory reads it: on `agentMention.list`, on any resolve, and right after `agentSession.create`. Existing chats are backfilled the same way, so there is no migration.
+- Allocation runs inside one record-store transaction (`AgentSessionRecordStore.assignMentionHandle`), so two allocations can't pick the same name.
+- Rename (`agentMention.rename`) normalizes, then refuses a bad format (`mention_handle_invalid`), a reserved name (`mention_handle_reserved`) or a name another agent holds (`mention_handle_taken`). Renaming to the agent's own current handle succeeds without a write.
+
+### PTY hook
+
+`src/main/runtime/agent-mentions/agent-mention-terminal-source.ts`:
+
+```ts
+export type AgentMentionTerminalAgent = {
+  terminalHandle: string
+  agent: string | null
+  name: string | null
+  workspaceId: string | null
+}
+export type AgentMentionTerminalDelivery = 'accepted' | 'pending'
+export type AgentMentionTerminalSource = {
+  list(): readonly AgentMentionTerminalAgent[]
+  deliver(input: {
+    terminalHandle: string
+    text: string
+    pingId: string
+  }): Promise<AgentMentionTerminalDelivery>
+}
+export function registerAgentMentionTerminalSource(source: AgentMentionTerminalSource): () => void
+```
+
+The backend assigns each listed terminal a handle, formats the turn text (below), and calls `deliver` with it. Until a source is registered, terminal agents are not listed and a ping or reply to one is refused with `mention_target_unsupported`.
+
+## Resolver
+
+`resolveAgentMention(to)` in `src/main/runtime/agent-mentions/agent-mention-directory.ts` accepts `@handle`, a bare handle, or a `quirky_session_id:<id>` address, and returns an `AgentMentionTarget` (below) or a refusal:
+
+- `mention_handle_unknown`: no agent holds that handle.
+- `mention_target_unreachable`: the chat was closed, runs on another host, or lost its worker identity. Reachability is `structuredSessionMailReach`, the same rule orchestration mail uses.
+
+**Orchestration routing.** `quirky orchestration send --to @neon` works without a Run. Before group routing, `send-methods.ts` rewrites an `@name` that is not reserved and resolves to a handle into `quirky_session_id:<root id>`, and from there it is ordinary session mail. Group names are reserved, so `@all` always stays a group. An `@name` that is neither a group nor a handle falls through to group routing exactly as before.
+
+## RPC
+
+Namespace `agentMention`, permission `workspace`. Params live in `src/shared/rpc-contract/agent-mention-params.ts` and result types in `src/shared/agent-mention-types.ts`. A host serving these methods advertises the runtime capability **`agent-mention.v1`** (`AGENT_MENTION_RUNTIME_CAPABILITY`). A client checks it before showing `@` completion.
+
+```ts
+type AgentMentionTarget = {
+  handle: string
+  kind: 'structured' | 'terminal'
+  sessionId: string | null // lineage root: the conversation's Quirky session id
+  liveSessionId: string | null // the session the chat runs in now
+  terminalHandle: string | null
+  agent: string | null // provider / agent id
+  name: string | null // conversation name or terminal title
+  workspaceId: string | null
+}
+```
+
+| Method                | Params                                                                                                           | Result                                                                      |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `agentMention.list`   | `{ workspaceId?: string }`                                                                                       | `{ agents: AgentMentionTarget[] }`, reachable agents only, sorted by handle |
+| `agentMention.rename` | `{ sessionId: string, handle: string }` or `{ terminalHandle: string, handle: string }`                          | `{ target: AgentMentionTarget }`                                            |
+| `agentMention.send`   | `{ to: string, text: string, replyTo?: string, fromSessionId?: string, fromTerminal?: string, pingId?: string }` | `AgentMentionSendResult`                                                    |
+
+```ts
+type AgentMentionSendResult = {
+  pingId: string
+  hop: number
+  origin: 'user' | 'agent'
+  to: AgentMentionTarget
+  delivery: 'accepted' | 'pending' | 'queued' | 'shown'
+}
+```
+
+**Who sent it.** `agentMention.send` is in `SESSION_CALLER_ONLY_METHODS`, so a CLI running in a structured chat is resolved to its session at the dispatch entry, and that request is agent-originated from that session. A request with `fromTerminal` is agent-originated from that terminal. A request with neither, carrying `fromSessionId`, is user-originated from that chat: that is the desktop composer (and later mobile). `pingId` is optional; a client that retries passes the same one, and the turn send replays instead of sending twice.
+
+`delivery`: `accepted` or `pending` is the target's turn send outcome; `queued` means the target was busy and holds it as a queued card; `shown` means a display-only reply was written into the origin chat.
+
+**Refusal codes** (thrown as `AgentSessionViewError`, which the dispatcher forwards with its code): `mention_handle_invalid`, `mention_handle_reserved`, `mention_handle_taken`, `mention_handle_unknown`, `mention_target_unreachable`, `mention_target_unsupported`, `mention_self`, `mention_text_empty`, `mention_sender_unknown`, `mention_reply_unknown`, `mention_loop_guard`, `mention_rate_limited`, `mention_undelivered`.
+
+Mobile binds none of these in v1; the mobile worker adds `agentMention.list` to `runtime-rpc-mobile-agent-session-methods.ts` when composing ships.
+
+## Journal items
+
+### Outgoing ping and display-only reply: the `mention` item
+
+`src/shared/agent-session-mention-item.ts`:
+
+```ts
+type AgentMentionPeer = {
+  handle: string
+  sessionId: string | null
+  terminalHandle: string | null
+  agent: string | null
+  name: string | null
+}
+type AgentJournalMentionItem = {
+  kind: 'mention'
+  direction: 'outgoing' | 'incoming'
+  pingId: string
+  replyTo?: string // the ping this one answers
+  origin: 'user' | 'agent' // who wrote the text
+  peer: AgentMentionPeer // outgoing: the target; incoming: the replier
+  text: string // at most AGENT_MENTION_TEXT_MAX_LENGTH (16k) characters
+  hop: number
+  delivery?: 'accepted' | 'pending' | 'queued' // outgoing only
+}
+```
+
+- **Outgoing** is written into the sender's chat (its live session) for every ping and reply a structured chat sends, user or agent. Identity `{ provider: 'quirky', clientMessageId: 'mention:<pingId>' }`.
+- **Incoming** is the display-only reply to a user-originated ping, written into the origin chat. Identity `mention-in:<pingId>`. It is never sent to the provider and never starts a turn.
+- Both are host-written outside any provider event, the way `quirky view` writes `visual` items, scoped to the running turn when there is one.
+
+**Old clients.** A client that does not advertise **`agent-session.mention-item.v1`** (`AGENT_SESSION_MENTION_ITEM_CAPABILITY`) gets a status row in place of each `mention` item at the RPC boundary: `To @neon: <text>` or `@neon replied: <text>`. The journal keeps the canonical body. The UI and mobile workers add the capability to their client lists once their rows render.
+
+### Ping turn in the target: an attributed message
+
+The target's turn is an ordinary `message` item, `role: 'user'`, whose text is the provider-facing template below, with `from` set:
+
+```ts
+from: {
+  kind: 'agent',
+  senders: [{ party, name: '@alpha' }],  // the sending chat or terminal
+  orchestration: {
+    message: 'ping',
+    pingId: string,
+    replyTo: string | null,
+    hop: number,
+    origin: 'user' | 'agent',
+    handle: string            // the sender's handle
+  }
+}
+```
+
+`readAgentMessageSource` reads `orchestration` with a salvaged union, so a build without the `ping` kind reads it as null and still shows the sender. No capability is needed.
+
+## Turn text
+
+`formatAgentMentionTurn` in `src/shared/agent-mention-turn-text.ts` is the only writer. `from` never reaches the provider, so the text itself says who sent it and how to answer.
+
+Agent-originated ping:
+
+```
+[Quirky ping from @alpha (claude chat "Fix login")]
+
+<text>
+
+Reply with: quirky chat ping @alpha --reply-to ping_abc --text "<your reply>"
+```
+
+User-originated ping:
+
+```
+[Quirky ping from the user, sent from @alpha (claude chat "Fix login")]
+
+<text>
+
+Your reply is shown to the user in that chat. Reply with: quirky chat ping @alpha --reply-to ping_abc --text "<your reply>"
+```
+
+Reply delivered to an agent:
+
+```
+[Quirky reply from @neon (codex chat "Tests") to your ping ping_abc]
+
+<text>
+
+To answer: quirky chat ping @neon --reply-to ping_def --text "<your message>"
+```
+
+The parenthetical drops what is unknown: no name gives `(claude chat)`, no agent gives `(chat)`.
+
+## Reply routing
+
+A send with `replyTo` names the ping it answers. The backend finds that ping's record: first in an in-memory ledger of recent pings, then as the `mention:<pingId>` outgoing item in the journals of the original sender's lineage. The ping must have been sent by the agent the reply goes to and received by the replier; otherwise `mention_reply_unknown`.
+
+- Original ping was **user-originated**: the reply is written into the origin chat as an `incoming` `mention` item. No turn starts there. Result `delivery: 'shown'`.
+- Original ping was **agent-originated**: the reply is delivered to the original sender as a turn, as any ping is.
+- Either way the replier's chat gets an `outgoing` item with `replyTo` set.
+
+## Loop guard
+
+Agent-originated sends only; a person's sends are never refused by it.
+
+- **Hops.** A user's ping has hop 0. A reply has the hop of the ping it answers plus one. A fresh agent ping (no `replyTo`) from a chat that received a ping in the last 10 minutes has that ping's hop plus one; otherwise hop 1. A send whose hop would exceed **6** is refused with `mention_loop_guard`.
+- **Rate.** At most **8** sends from one agent to the same target, and **30** from one agent in total, in any 60 seconds. Past that, `mention_rate_limited`.
+
+Both refusals tell the agent to stop and ask the user. The state is in memory: a restart resets it, which errs toward delivering.
+
+## CLI
+
+One verb family under `quirky chat`, because a ping is chat traffic, not orchestration mail. `quirky orchestration send --to @neon` also works (see Resolver) but sends mail, which arrives as a pointer; agents are told to use `chat ping`.
+
+| Command                                                                         | Does                                                                                                                     |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `quirky chat ping <to> [<text>] [--text <text>] [--reply-to <pingId>] [--json]` | Sends a ping as the calling agent. `<to>` is `@handle`, a handle, or a session address. Prints the ping id and delivery. |
+| `quirky chat handles [--workspace <selector>] [--json]`                         | Lists mentionable agents: handle, kind, agent, name, session id.                                                         |
+| `quirky chat handle <target> <new-handle> [--json]`                             | Renames a handle. `<target>` is a session id, `@handle`, or terminal handle.                                             |
+
+The calling agent is identified by `QUIRKY_AGENT_SESSION_ID` (structured) or `QUIRKY_TERMINAL_HANDLE` (PTY), as orchestration commands are. `chat ping` with neither is refused: a person pings from the composer. The skill guide `skill-guides/quirky-cli.md` documents the three commands.
+
+## Mixed versions
+
+- New record field, journal item kind and message-source kind are all optional and read tolerantly; none bumps a schema version.
+- New RPC methods are behind `agent-mention.v1`. An old host lacks them; a new client hides `@` completion there.
+- An old client gets `mention` items as status rows and ping turns as attributed messages.
+- Folder workspaces and git worktrees are treated alike: handles hang off session records and terminal handles, never off a worktree.
+
+## Left to other workers
+
+- **UI:** `@` completion and send in `src/renderer/src/components/chat/composer/**`; rows for `mention` items and ping turns; advertising `agent-session.mention-item.v1` in the desktop, web and remote client capability lists.
+- **PTY:** implementing and registering `AgentMentionTerminalSource`.
+- **Mobile:** rows, the client capability in `mobile/src/transport/mobile-runtime-client-capabilities.ts`, and later `agentMention.*` in the mobile binding.

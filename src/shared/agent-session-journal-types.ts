@@ -24,6 +24,7 @@ import type { AgentJournalV1ChatItem } from './agent-session-journal-v1-items'
 import type { AgentJournalBrainstormItem } from './agent-session-brainstorm/brainstorm-journal-items'
 import type { AgentJournalSkillUseItem } from './agent-session-skill-use-item'
 import type { AgentJournalSwitchItem } from './agent-session-switch-item'
+import type { AgentJournalMentionItem } from './agent-session-mention-item'
 
 export { type AgentType }
 
@@ -385,6 +386,7 @@ export type AgentJournalItemBody =
   | AgentJournalBrainstormItem
   | AgentJournalSwitchItem
   | AgentJournalSkillUseItem
+  | AgentJournalMentionItem
 
 /** Agent work, versus a backgrounded shell or command task. Classified once by
  *  the producer, which holds the provider vocabulary, so no reader re-derives it. */

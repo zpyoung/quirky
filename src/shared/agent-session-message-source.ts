@@ -38,8 +38,24 @@ export type OrchestrationTaskMessage = Readonly<{
   dispatchId: string
 }>
 
+/** A ping one agent sent another by handle, delivered as the target's turn. */
+export type AgentMentionPingMessage = Readonly<{
+  message: 'ping'
+  pingId: string
+  /** The ping this one answers; null for a fresh ping. */
+  replyTo: string | null
+  hop: number
+  /** Who wrote the text: the person at the sending chat's composer, or its agent. */
+  origin: 'user' | 'agent'
+  /** The sender's handle, as it was when sent. */
+  handle: string
+}>
+
 /** What Quirky delivers for other agents, one shape per message kind. */
-export type OrchestrationAgentMessage = OrchestrationMailNotice | OrchestrationTaskMessage
+export type OrchestrationAgentMessage =
+  | OrchestrationMailNotice
+  | OrchestrationTaskMessage
+  | AgentMentionPingMessage
 
 export type AgentMessageSource = Readonly<{
   kind: 'agent'
@@ -81,6 +97,15 @@ const taskSchema = z.object({
   dispatchId: z.string()
 })
 
+const pingSchema = z.object({
+  message: z.literal('ping'),
+  pingId: z.string().min(1),
+  replyTo: z.string().min(1).nullable(),
+  hop: z.number().int().nonnegative(),
+  origin: z.enum(['user', 'agent']),
+  handle: z.string().min(1)
+})
+
 const senderSchema = z.object({
   party: z.object({
     address: z.string().min(1),
@@ -97,7 +122,7 @@ const sourceSchema = z.object({
   senders: salvagedField('senders', salvagingArray(senderSchema), () => []),
   orchestration: salvagedOptional(
     'orchestration',
-    z.discriminatedUnion('message', [mailNoticeSchema, taskSchema])
+    z.discriminatedUnion('message', [mailNoticeSchema, taskSchema, pingSchema])
   ).transform((orchestration) => orchestration ?? null)
 })
 
