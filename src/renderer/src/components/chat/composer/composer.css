@@ -112,3 +112,7 @@
 .composer-cm .cm-composer-pill-icon {
   color: var(--muted-foreground);
 }
+
+.composer-cm .cm-composer-pill-agent {
+  font-weight: 500;
+}

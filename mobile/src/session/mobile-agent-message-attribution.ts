@@ -4,6 +4,8 @@ import {
   agentMessageSendersShown,
   type AgentMessageSource
 } from '../../../src/shared/agent-session-message-source'
+import type { NativeChatBlock } from '../../../src/shared/native-chat-types'
+import { readNativeChatPingTurn } from '../../../src/shared/native-chat-ping-turn'
 
 const UNNAMED_SENDER = 'an agent'
 
@@ -30,4 +32,22 @@ export function agentMessageAttribution(
   // One name per sender, repeats included: two senders that share a name are still two.
   const names = shown.map((sender) => sender.name ?? UNNAMED_SENDER)
   return `${lead} ${names.length > 0 ? names.join(', ') : UNNAMED_SENDER}${more > 0 ? ` +${more}` : ''}`
+}
+
+/** A ping turn's words as its sender wrote them, without the wrapper the pinged agent reads. */
+export function agentMessageProse(
+  blocks: NativeChatBlock[],
+  source: AgentMessageSource | undefined
+): NativeChatBlock[] {
+  if (source?.orchestration?.message !== 'ping') {
+    return blocks
+  }
+  return blocks.map((block) =>
+    block.type === 'text'
+      ? {
+          ...block,
+          text: readNativeChatPingTurn({ from: source, text: block.text })?.text ?? block.text
+        }
+      : block
+  )
 }

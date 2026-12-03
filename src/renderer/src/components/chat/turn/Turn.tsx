@@ -38,6 +38,9 @@ import { PlanChip } from './PlanChip'
 import { Prose } from './Prose'
 import { ReasoningRow } from './ReasoningRow'
 import { SkillUseRow } from './SkillUseRow'
+import { MentionRow } from './MentionRow'
+import { PingTurnMessage } from './PingTurnMessage'
+import { readNativeChatPingTurn } from '../../../../../shared/native-chat-ping-turn'
 import { SwitchRow } from './SwitchRow'
 import { TurnActionsMenu } from './TurnActionsMenu'
 import { TurnBlockFrame } from './TurnBlockFrame'
@@ -74,6 +77,10 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
     return null
   }
   const { text, images } = userText(user.body)
+  const ping = readNativeChatPingTurn({ from: user.body.from, text })
+  if (ping) {
+    return <PingTurnMessage ping={ping} />
+  }
   const brainstormEvent = parseBrainstormEventTurn(text)
   if (brainstormEvent) {
     return (
@@ -179,6 +186,8 @@ function BlockView({
       return <SwitchRow item={block.item} readFullItem={readFullItem} />
     case 'skill-use':
       return <SkillUseRow item={block.item} sessionId={sessionId} target={target} />
+    case 'mention':
+      return <MentionRow item={block.item} />
     case 'error':
       return <ErrorRow item={block.item} />
     case 'workstream-activity':
@@ -214,6 +223,7 @@ function blockKey(block: ChatBlock, index: number): string {
     case 'fork':
     case 'mode':
     case 'plan':
+    case 'mention':
     case 'skill-use':
     case 'status':
     case 'switch':
@@ -269,6 +279,7 @@ function rowKindOf(block: ChatBlock): { kind: NativeChatTurnRowKind; durationMs?
     case 'file-change':
     case 'fork':
     case 'mode':
+    case 'mention':
     case 'skill-use':
     case 'status':
     case 'switch':

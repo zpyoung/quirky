@@ -23,6 +23,7 @@ import {
   AGENT_SESSION_SKILL_USE_ITEM_CAPABILITY
 } from '../../../shared/native-chat-shared-skills'
 import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from '../../../shared/agent-session-brainstorm/brainstorm-capability'
+import { AGENT_SESSION_MENTION_ITEM_CAPABILITY } from '../../../shared/agent-session-mention-item'
 import { AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY } from '../../../shared/agent-session-background-task-child-views-capability'
 import { TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY } from '../../../shared/terminal-quick-command-capabilities'
 
@@ -37,6 +38,7 @@ export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
   AGENT_SESSION_SWITCH_ITEM_CAPABILITY,
   AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY,
   AGENT_SESSION_SKILL_USE_ITEM_CAPABILITY,
+  AGENT_SESSION_MENTION_ITEM_CAPABILITY,
   // The desktop's chat components: queued cards show their images, and Edit keeps them.
   AGENT_SESSION_QUEUED_IMAGE_CARDS_CLIENT_CAPABILITY,
   AGENT_SESSION_SNAPSHOT_CATCH_UP_CLIENT_CAPABILITY,

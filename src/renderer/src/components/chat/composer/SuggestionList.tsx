@@ -1,7 +1,9 @@
-import { File } from 'lucide-react'
+import { AtSign, File } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import type { SharedSkillSource } from '../../../../../shared/native-chat-shared-skills'
+import type { AgentMentionTarget } from '../../../../../shared/agent-mention-types'
+import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import {
   isCatalogSkill,
   localCommands,
@@ -61,6 +63,15 @@ export type Suggestion =
       tag: string
       source: 'switch'
       agent: string
+    }
+  | {
+      id: string
+      group: string
+      label: string
+      detail?: string
+      tag?: string
+      source: 'mention'
+      handle: string
     }
   | {
       id: string
@@ -199,6 +210,25 @@ export function switchArgumentSuggestions(
   return harness ? switchSuggestions(harness.harnesses, argument) : []
 }
 
+/** The `@` rows for other agents: each handle with its engine and chat name. */
+export function agentMentionSuggestions(agents: readonly AgentMentionTarget[]): Suggestion[] {
+  return agents.map((agent): Suggestion => {
+    const engine = agent.agent ? structuredAgentLabel(agent.agent) : null
+    const detail = [engine, agent.name].filter((part) => part !== null && part !== '').join(' · ')
+    return {
+      id: `mention:${agent.handle}`,
+      group: translate('components.chat.composer.suggestionsAgents', 'Agents'),
+      label: `@${agent.handle}`,
+      ...(detail ? { detail } : {}),
+      ...(agent.kind === 'terminal'
+        ? { tag: translate('components.chat.composer.mentionTerminalTag', 'terminal') }
+        : {}),
+      source: 'mention',
+      handle: agent.handle
+    }
+  })
+}
+
 export function fileSuggestions(paths: readonly string[]): Suggestion[] {
   return paths.map((path) => ({
     id: `file:${path}`,
@@ -285,6 +315,8 @@ export function SuggestionList({
               >
                 {item.source === 'file' ? (
                   <File className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                ) : item.source === 'mention' ? (
+                  <AtSign className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
                 ) : null}
                 <span className="shrink-0 truncate">{item.label}</span>
                 {item.source !== 'file' && item.detail ? (

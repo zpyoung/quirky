@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parsePills, pillText } from './pills'
+import { parsePills, pillText, rememberAgentPillHandles } from './pills'
 
 describe('file pill serialisation', () => {
   it.each(['src/a b/c d.ts', '"quoted".ts', 'dir/say "hi" now.ts', 'back\\slash dir/x.ts'])(
@@ -46,5 +46,17 @@ describe('skill pills', () => {
     expect(parsePills('/quirk:brainstorming idea').map((p) => p.pill)).toEqual([
       { kind: 'command', name: 'quirk:brainstorming' }
     ])
+  })
+})
+
+describe('agent pills', () => {
+  it('reads @handle text back as an agent pill once the handle is listed, and as a file before', () => {
+    const text = `${pillText({ kind: 'agent', handle: 'reef' })}check the tests`
+    expect(parsePills(text).map((p) => p.pill)).toEqual([{ kind: 'file', path: 'reef' }])
+
+    rememberAgentPillHandles(['reef'])
+
+    expect(parsePills(text).map((p) => p.pill)).toEqual([{ kind: 'agent', handle: 'reef' }])
+    expect(parsePills('@reef.ts ').map((p) => p.pill)).toEqual([{ kind: 'file', path: 'reef.ts' }])
   })
 })

@@ -13,6 +13,7 @@ import { formatElapsed } from '../turn/elapsed'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session-journal-types'
 import { cacheExpiresSoon, cacheMsRemaining, formatCacheClock } from './cache-timer'
 import { useClock } from './use-clock'
+import { ChatHandleField } from './ChatHandleField'
 
 export type ChatHeaderStatus =
   | { kind: 'working'; startedAt: number | null }
@@ -129,8 +130,8 @@ function TitleField({
 }
 
 /**
- * The row above the transcript: the chat's title (click to rename when a setter is wired), the
- * harness and model it runs, its status, the context window in use, Claude's cache timer, and Fork where the host supports it.
+ * The row above the transcript: the chat's title (click to rename when a setter is wired), its
+ * ping handle, the harness and model it runs, its status, the context window in use, Claude's cache timer, and Fork where the host supports it.
  */
 export function ChatHeader({
   title,
@@ -197,6 +198,7 @@ export function ChatHeader({
       <h2 className="min-w-0 flex-1 text-sm font-semibold text-foreground">
         <TitleField title={title || agentLabel} onRename={onRename} />
       </h2>
+      <ChatHandleField target={target} sessionId={sessionId} />
       <span className="shrink-0" data-chat-header-agent="" title={agentLabel}>
         {modelLabel ? `${agentLabel} · ${modelLabel}` : agentLabel}
       </span>

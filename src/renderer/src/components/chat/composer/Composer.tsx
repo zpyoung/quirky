@@ -39,7 +39,9 @@ import { ModeChip } from './ModeChip'
 import { ModelChip } from './ModelChip'
 import { usePickerNotices } from './picker-notice'
 import { skillMenuNotes } from './skill-menu-notes'
+import { agentsMatchingMention } from './composer-agent-mentions'
 import {
+  agentMentionSuggestions,
   fileSuggestions,
   slashSuggestions,
   SuggestionList,
@@ -89,6 +91,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     quarantineReason = 'Input is paused while the terminal reconnects.',
     queueMove,
     workspace,
+    mentions,
     sendKey = 'enter',
     agentLabel = 'the agent'
   },
@@ -311,12 +314,22 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
 
   const listKey = trigger ? `${trigger.kind}:${trigger.from}` : null
   const listOpen = trigger !== null && listKey !== dismissed
+  const mentionListKey = listOpen && trigger.kind === '@' ? listKey : null
+  const refreshMentions = mentions?.refresh
+  useEffect(() => {
+    if (mentionListKey !== null) {
+      refreshMentions?.()
+    }
+  }, [mentionListKey, refreshMentions])
   const items: Suggestion[] = !listOpen
     ? []
     : trigger.kind === '@'
-      ? workspace
-        ? fileSuggestions(search.items)
-        : []
+      ? [
+          ...(mentions
+            ? agentMentionSuggestions(agentsMatchingMention(mentions.agents, trigger.query))
+            : []),
+          ...(workspace ? fileSuggestions(search.items) : [])
+        ]
       : (switchArgumentSuggestions(trigger.query, harness) ??
         slashSuggestions(slashCommands, trigger.query, localCommands))
   const switchListOpen =
@@ -347,6 +360,10 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
   const choose = (item: Suggestion) => {
     if (item.source === 'file') {
       editor.current?.insertPill({ kind: 'file', path: item.path })
+      return
+    }
+    if (item.source === 'mention') {
+      editor.current?.insertPill({ kind: 'agent', handle: item.handle })
       return
     }
     if (item.source === 'agent') {
@@ -424,7 +441,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     ? sendKey === 'mod-enter'
       ? 'Queue a follow-up… (Cmd+Enter queues, Shift+Cmd+Enter steers)'
       : 'Queue a follow-up… (Enter queues, Cmd+Enter steers)'
-    : `Message ${agentLabel}… (/ for commands${workspace ? ', @ for files' : ''})`
+    : `Message ${agentLabel}… (/ for commands${mentions ? (workspace ? ', @ for agents and files' : ', @ for agents') : workspace ? ', @ for files' : ''})`
 
   const lastQueued = queue?.cards.at(-1)
 
@@ -437,15 +454,19 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
             active={active}
             label={
               trigger?.kind === '@'
-                ? translate('components.chat.composer.suggestionsFiles', 'Files')
+                ? mentions
+                  ? translate('components.chat.composer.suggestionsMentions', 'Agents and files')
+                  : translate('components.chat.composer.suggestionsFiles', 'Files')
                 : translate('components.chat.composer.suggestionsCommands', 'Commands')
             }
             empty={
               trigger?.kind === '@'
-                ? 'No matching files'
+                ? mentions
+                  ? 'No matching agents or files'
+                  : 'No matching files'
                 : `No commands match "/${trigger?.query ?? ''}". Enter sends it as text.`
             }
-            {...(trigger?.kind === '@' && search.unavailable
+            {...(trigger?.kind === '@' && search.unavailable && !mentions
               ? { unavailable: 'File search unavailable' }
               : {})}
             notes={menuNotes}

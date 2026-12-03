@@ -33,11 +33,19 @@ import {
 import type {
   ComposerEngineChoice,
   ComposerHandle,
+  ComposerMentions,
   ComposerQueueMove,
   ComposerSubmit,
   ComposerWorkspace
 } from '../composer/composer-types'
 import { skillPicksIn } from '../composer/composer-skill-picks'
+import {
+  isOwnAgent,
+  leadingAgentMentions,
+  sendComposerAgentMentions
+} from '../composer/composer-agent-mentions'
+import { createAgentMentionPingId, sendAgentMention } from '@/runtime/agent-mention-client'
+import { useAgentMentionDirectory } from './use-agent-mention-directory'
 import { useComposerHarnessSwitch } from '../composer/use-composer-harness-switch'
 import { SwitchErrorRow } from '../turn/SwitchErrorRow'
 import { SwitchConfirmDialog } from './SwitchConfirmDialog'
@@ -234,6 +242,36 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       () => ({ surface: controller.optionSurface, setOption: controller.setStructuredOption }),
       [controller.optionSurface, controller.setStructuredOption]
     )
+    const directory = useAgentMentionDirectory(target, sessionId)
+    const mentionPingIds = useRef(new Map<string, string>())
+    const { refresh: refreshMentions } = directory
+    const mentions = useMemo<ComposerMentions | undefined>(
+      () =>
+        directory.supported
+          ? {
+              agents: directory.agents.filter((entry) => !isOwnAgent(entry, sessionId)),
+              refresh: () => void refreshMentions()
+            }
+          : undefined,
+      [directory.agents, directory.supported, refreshMentions, sessionId]
+    )
+    const pingAgents = async (text: string): Promise<boolean | null> => {
+      const listed = await refreshMentions()
+      const addressed = leadingAgentMentions(text, new Set(listed.map((entry) => entry.handle)))
+      if (addressed === null) {
+        return null
+      }
+      const outcome = await sendComposerAgentMentions({
+        mentions: addressed,
+        fromSessionId: sessionId,
+        pingIds: mentionPingIds.current,
+        createPingId: createAgentMentionPingId,
+        send: (request) => sendAgentMention(target, request)
+      })
+      onError(outcome.ok ? null : outcome.message)
+      return outcome.ok
+    }
+
     const queueMove = useMemo<ComposerQueueMove>(
       () => ({ target, sessionId, fence: controller.fence }),
       [controller.fence, sessionId, target]
@@ -268,14 +306,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       ]
     )
 
-    const onSubmit: ComposerSubmit = (text, attachments, options) => {
-      if (noEngine) {
-        onError(noEngineMessage())
-        return false
-      }
-      if (engineUnresolved) {
-        return false
-      }
+    const sendToChat: ComposerSubmit = (text, attachments, options) => {
       if (sendBlockedReason !== null) {
         onError(sendBlockedReason)
         return false
@@ -300,6 +331,32 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
         }
         return sent
       })
+    }
+    const onSubmit: ComposerSubmit = (text, attachments, options) => {
+      if (noEngine) {
+        onError(noEngineMessage())
+        return false
+      }
+      if (engineUnresolved) {
+        return false
+      }
+      if (!directory.supported || !text.trimStart().startsWith('@')) {
+        return sendToChat(text, attachments, options)
+      }
+      if (attachments.length > 0) {
+        const known = new Set(directory.agents.map((entry) => entry.handle))
+        if (leadingAgentMentions(text, known) !== null) {
+          onError(
+            translate(
+              'components.chat.composer.mentionTextOnly',
+              'A ping carries text only. Remove the attachments to send it.'
+            )
+          )
+          return false
+        }
+        return sendToChat(text, attachments, options)
+      }
+      return pingAgents(text).then((pinged) => pinged ?? sendToChat(text, attachments, options))
     }
     const onRunCommand = (command: ComposerCommand): void => {
       if (!isAgentSessionConversationCommand(command.name)) {
@@ -356,6 +413,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           {...(onStop ? { onStop } : {})}
           queueMove={queueMove}
           workspace={workspace}
+          {...(mentions ? { mentions } : {})}
           agentLabel={structuredAgentLabel(agent)}
           {...(harness && engineChoice.locked ? { harness } : {})}
         />

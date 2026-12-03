@@ -53,7 +53,11 @@ import { MobileNativeChatSubagentGroup } from './MobileNativeChatSubagentGroup'
 import { ToolRun } from './MobileNativeChatToolRun'
 import type { NativeChatTurnStatus } from './use-mobile-native-chat-turn-status'
 import { styles } from './mobile-native-chat-message-styles'
-import { agentMessageAttribution, agentMessageLead } from './mobile-agent-message-attribution'
+import {
+  agentMessageAttribution,
+  agentMessageLead,
+  agentMessageProse
+} from './mobile-agent-message-attribution'
 import { MobileNativeChatVisualContext } from './mobile-native-chat-visual-context'
 import { useMobileNativeChatFullMessage } from './MobileNativeChatFullContent'
 import { MobileNativeChatPacedProse } from './MobileNativeChatPacedProse'
@@ -199,7 +203,9 @@ function MobileNativeChatMessageImpl({
   }, [run, fontScale, activeTurnIsWorking, openReasoning, onToggleReasoning, onOpenFile, openSheet])
   // A roster draws as its group row, which replaces its frozen sentence. A thought heading a
   // run draws inside the run, so its words are not this row's prose.
-  const drawnProse = isReasoning ? [] : withoutSubagentGroupTwins(prose)
+  const drawnProse = isReasoning
+    ? []
+    : withoutSubagentGroupTwins(agentMessageProse(prose, message.from))
   // The agent did not write a system row: its words draw as a notice or a faint aside.
   const isSystem = message.role === 'system'
   const showToolRun = tools.length > 0

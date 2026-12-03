@@ -19356,7 +19356,17 @@
         "captionUnreported": "Not reported",
         "captionNotAvailable": "Not available right now",
         "effortChangedForThisModel": "Effort is {{effort}} for this model",
-        "effortChanged": "Effort is {{effort}} for {{model}}"
+        "effortChanged": "Effort is {{effort}} for {{model}}",
+        "mentionUnknown": "No agent is called @{{handle}}.",
+        "mentionUnreachable": "@{{handle}} can't be reached: its chat is closed or runs on another host.",
+        "mentionUnsupported": "@{{handle}} can't take pings yet.",
+        "mentionSelf": "@{{handle}} is this chat. Write to it without the mention, or ping another agent.",
+        "mentionEmpty": "Write a message after @{{handle}}.",
+        "mentionFailed": "Could not ping @{{handle}}: {{message}}",
+        "suggestionsMentions": "Agents and files",
+        "suggestionsAgents": "Agents",
+        "mentionTerminalTag": "terminal",
+        "mentionTextOnly": "A ping carries text only. Remove the attachments to send it."
       },
       "header": {
         "forkUnsupported": "This agent can't fork a chat.",
@@ -19377,7 +19387,14 @@
         "cacheClock": "Cache {{clock}}",
         "forkWhenTurnEnds": "Available when the turn ends",
         "forkThisChat": "Fork this chat",
-        "fork": "Fork"
+        "fork": "Fork",
+        "handleInvalid": "A handle is 2 to 24 lowercase letters, digits or single hyphens, starting with a letter.",
+        "handleReserved": "@{{handle}} is reserved. Pick another handle.",
+        "handleTaken": "Another agent already goes by @{{handle}}.",
+        "handleRenameFailed": "Could not rename: {{message}}",
+        "chatHandle": "Chat handle",
+        "renameHandle": "Rename handle: @{{handle}}",
+        "handleTitle": "Other agents ping this chat as @{{handle}}. Click to rename."
       },
       "markdown": {
         "copied": "Copied",
@@ -19541,7 +19558,17 @@
           "thinking": "Thinking…",
           "thought": "Thought",
           "thoughtFor": "Thought for {{duration}}"
-        }
+        },
+        "mentionDelivered": "delivered",
+        "mentionPending": "sending",
+        "mentionQueued": "queued behind its current turn",
+        "mentionAgentReplyTo": "Agent replied to @{{handle}}",
+        "mentionReplyTo": "Reply to @{{handle}}",
+        "mentionAgentTo": "Agent pinged @{{handle}}",
+        "mentionTo": "To @{{handle}}",
+        "mentionReplied": "@{{handle}} replied",
+        "pingFrom": "Ping from @{{handle}}",
+        "replyFrom": "Reply from @{{handle}}"
       },
       "session": {
         "switchBackgroundSubagent": "Subagent",

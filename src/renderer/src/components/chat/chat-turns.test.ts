@@ -569,3 +569,80 @@ describe('projectChatTurns with skill uses', () => {
     expect(turn?.blocks.at(-1)).toMatchObject({ type: 'skill-use', item: { itemId: 's1' } })
   })
 })
+
+describe('projectChatTurns with pings', () => {
+  beforeEach(() => {
+    sequence = 0
+  })
+
+  const peer = { handle: 'neon', sessionId: 's2', terminalHandle: null, agent: 'codex', name: null }
+  const mention = (
+    itemId: string,
+    direction: 'outgoing' | 'incoming',
+    extra: { revision?: number; delivery?: 'accepted' | 'pending' | 'queued' } = {}
+  ) =>
+    row(
+      itemId,
+      {
+        kind: 'mention',
+        direction,
+        pingId: 'ping_abcdefgh',
+        origin: 'user',
+        peer,
+        text: direction === 'outgoing' ? 'check the failing test' : 'it passes now',
+        hop: direction === 'outgoing' ? 0 : 1,
+        ...(extra.delivery ? { delivery: extra.delivery } : {})
+      },
+      extra.revision === undefined ? {} : { revision: extra.revision }
+    )
+
+  it('draws a user ping and its reply as blocks of the open turn without opening one', () => {
+    const turns = projectChatTurns(
+      [user('u1'), reply('a1', 'Done.'), mention('m1', 'outgoing'), mention('m2', 'incoming')],
+      options
+    )
+
+    expect(turns).toHaveLength(1)
+    expect(turns[0]?.blocks.map((block) => block.type)).toEqual(['prose', 'mention', 'mention'])
+  })
+
+  it('keeps a ping revised with its delivery once, where it first appeared', () => {
+    const turns = projectChatTurns(
+      [
+        user('u1'),
+        mention('m1', 'outgoing', { delivery: 'pending' }),
+        reply('a1', 'Done.'),
+        mention('m1', 'outgoing', { revision: 2, delivery: 'accepted' })
+      ],
+      options
+    )
+
+    const blocks = turns[0]?.blocks ?? []
+    expect(blocks.map((block) => block.type)).toEqual(['mention', 'prose'])
+    expect(blocks[0]).toMatchObject({ item: { body: { delivery: 'accepted' } } })
+  })
+
+  it('opens a turn for a ping another chat sent, keeping its sender on the user row', () => {
+    const ping = row('p1', {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: '[Quirky ping from @alpha (claude chat)]\n\nhi' }],
+      from: {
+        kind: 'agent',
+        senders: [],
+        orchestration: {
+          message: 'ping',
+          pingId: 'ping_abcdefgh',
+          replyTo: null,
+          hop: 1,
+          origin: 'agent',
+          handle: 'alpha'
+        }
+      }
+    })
+    const turns = projectChatTurns([ping, reply('a1', 'On it.')], options)
+
+    expect(turns).toHaveLength(1)
+    expect(turns[0]?.user?.itemId).toBe('p1')
+  })
+})
