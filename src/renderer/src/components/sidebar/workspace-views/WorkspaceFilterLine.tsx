@@ -2,6 +2,7 @@ import React from 'react'
 import { X } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { useHostSupportsViewActivityFilters } from '@/store/slices/ui/ui-update-host-compat'
 import { isWorkspaceViewActivityFiltersActive } from '../../../../../shared/fork-workspace-view-filters/workspace-view-activity-filters'
 import {
   activeWorkspaceRowFilterKeys,
@@ -32,16 +33,19 @@ export type WorkspaceFilterLineCounts = {
 
 function FilterLineAction({
   onClick,
+  disabled = false,
   children
 }: {
   onClick: () => void
+  disabled?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="rounded px-1 font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      disabled={disabled}
+      className="rounded px-1 font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50 disabled:hover:no-underline"
     >
       {children}
     </button>
@@ -105,6 +109,7 @@ export function WorkspaceFilterLine({
   const catalog = useMergedTagCatalog()
   const { patchActivityFilters } = useWorkspaceViewEditor()
   const openSaveDialog = useSaveViewDialogStore((s) => s.setOpen)
+  const hostSupportsViewActivityFilters = useHostSupportsViewActivityFilters()
   if (view.kind === 'needs-you') {
     return null
   }
@@ -112,6 +117,7 @@ export function WorkspaceFilterLine({
   const filterKeys = activeWorkspaceRowFilterKeys(view.filters)
   const otherFilterKeys = filterKeys.filter((key) => key !== 'tags')
   const hasFilters = filterKeys.length > 0
+  const activityFiltersLocked = !hostSupportsViewActivityFilters && view.kind === 'saved'
   const showArchived = !view.activityFilters.hideArchivedWorkspaces
   const hasAnyFilter = hasFilters || isWorkspaceViewActivityFiltersActive(view.activityFilters)
   const lines: React.ReactNode[] = []
@@ -213,7 +219,10 @@ export function WorkspaceFilterLine({
             { count: counts.hiddenArchived }
           )}
         </span>
-        <FilterLineAction onClick={() => patchActivityFilters({ hideArchivedWorkspaces: false })}>
+        <FilterLineAction
+          disabled={activityFiltersLocked}
+          onClick={() => patchActivityFilters({ hideArchivedWorkspaces: false })}
+        >
           {translate('auto.components.sidebar.WorkspaceFilterLine.show', 'Show')}
         </FilterLineAction>
       </div>
@@ -227,7 +236,10 @@ export function WorkspaceFilterLine({
             'Showing archived ·'
           )}
         </span>
-        <FilterLineAction onClick={() => patchActivityFilters({ hideArchivedWorkspaces: true })}>
+        <FilterLineAction
+          disabled={activityFiltersLocked}
+          onClick={() => patchActivityFilters({ hideArchivedWorkspaces: true })}
+        >
           {translate('auto.components.sidebar.WorkspaceFilterLine.hide', 'Hide')}
         </FilterLineAction>
       </div>
@@ -238,8 +250,9 @@ export function WorkspaceFilterLine({
       <div key="activity" data-filter-note="activity-window" className="flex items-center gap-1">
         <button
           type="button"
+          disabled={activityFiltersLocked}
           onClick={() => patchActivityFilters({ activityWindow: 'all' })}
-          className="text-left hover:text-foreground"
+          className="text-left enabled:hover:text-foreground"
         >
           {translate(
             'auto.components.sidebar.WorkspaceActivityHiddenCountRow.hidden',
