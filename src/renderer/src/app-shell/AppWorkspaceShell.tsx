@@ -1,4 +1,4 @@
-import { Suspense, useRef } from 'react'
+import { Suspense, useEffect, useRef } from 'react'
 import { lazyWithRetry as lazy } from '@/lib/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
@@ -10,6 +10,7 @@ import { IssueStartWorkDialog } from '../components/issues/IssueStartWorkDialog'
 import { IssuesTriageBadgeRetainer } from '../components/issues/IssuesTriageBadgeRetainer'
 import { FloatingTerminalToggleButton } from '../components/floating-terminal/FloatingTerminalToggleButton'
 import { WorkstreamBreadcrumb } from '../components/fork-workstreams/WorkstreamBreadcrumb'
+import { openWorkstreamOrchestrator } from '../components/fork-workstreams/WorkstreamsSidebarSection'
 import { TerminalWorkbenchContainer } from '../components/TerminalWorkbenchContainer'
 import type { VirtualizedScrollAnchor } from '../hooks/useVirtualizedScrollAnchor'
 import { TitlebarLeftControls } from './TitlebarLeftControls'
@@ -31,6 +32,9 @@ const WorkspaceSpacePage = lazy(() => import('../components/workspace-space/Work
 const MobilePage = lazy(() => import('../components/mobile/MobilePage'))
 const WorkstreamArchivePage = lazy(
   () => import('../components/fork-workstreams/WorkstreamArchivePage')
+)
+const WorkstreamDashboardPage = lazy(
+  () => import('../components/fork-workstreams/dashboard/WorkstreamDashboardPage')
 )
 const IssuesPage = lazy(() => import('../components/issues/IssuesPage'))
 const Terminal = lazy(() => import('../components/Terminal'))
@@ -73,6 +77,29 @@ function WorktreeSidebar({
   )
 }
 
+/** Shows the dashboard only while its workstream still has the liaison on; otherwise opens the orchestrator chat. */
+function WorkstreamDashboardRoute(): React.JSX.Element | null {
+  const workstream = useAppStore((s) =>
+    s.activeWorkstreamDashboardId ? s.workstreamsById[s.activeWorkstreamDashboardId] : undefined
+  )
+  const setActiveView = useAppStore((s) => s.setActiveView)
+  const setRightSidebarOpen = useAppStore((s) => s.setRightSidebarOpen)
+  const setRightSidebarTab = useAppStore((s) => s.setRightSidebarTab)
+  const liaisonSwitchedOff =
+    workstream !== undefined &&
+    workstream.archivedAt === null &&
+    workstream.settings.liaisonEnabled !== true
+
+  useEffect(() => {
+    if (workstream && liaisonSwitchedOff) {
+      setActiveView('terminal')
+      openWorkstreamOrchestrator(workstream, { setRightSidebarOpen, setRightSidebarTab })
+    }
+  }, [workstream, liaisonSwitchedOff, setActiveView, setRightSidebarOpen, setRightSidebarTab])
+
+  return liaisonSwitchedOff ? null : <WorkstreamDashboardPage />
+}
+
 function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element {
   const { activeView, activeWorktreeId, activePendingCreationId, creationLayoutActive } = layout
   const issuesPageData = useAppStore((s) => s.issuesPageData)
@@ -91,6 +118,7 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
         <IssuesPage {...issuesPageData} />
       ) : null}
       {activeView === 'workstreams-archive' ? <WorkstreamArchivePage /> : null}
+      {activeView === 'workstream-dashboard' ? <WorkstreamDashboardRoute /> : null}
       {activeView === 'terminal' && creationLayoutActive && activePendingCreationId ? (
         <WorktreeCreationPanel
           creationId={activePendingCreationId}

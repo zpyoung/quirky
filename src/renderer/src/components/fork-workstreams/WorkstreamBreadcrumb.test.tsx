@@ -7,15 +7,15 @@ import type { Workstream } from '../../../../shared/fork-workstreams/workstream-
 
 const mocks = vi.hoisted(() => ({
   state: Object.fromEntries<unknown>([]),
-  activateAndRevealWorkspace: vi.fn()
+  openWorkstreamHome: vi.fn()
 }))
 
 vi.mock('@/store', () => ({
   useAppStore: (selector: (state: Record<string, unknown>) => unknown) => selector(mocks.state)
 }))
 
-vi.mock('@/lib/worktree-activation', () => ({
-  activateAndRevealWorkspace: mocks.activateAndRevealWorkspace
+vi.mock('./workstream-home-navigation', () => ({
+  openWorkstreamHome: mocks.openWorkstreamHome
 }))
 
 import { WorkstreamBreadcrumb } from './WorkstreamBreadcrumb'
@@ -80,7 +80,10 @@ describe('WorkstreamBreadcrumb', () => {
       activeWorkspaceKey: 'worktree:wt-alpha',
       activeWorktreeId: 'wt-alpha',
       activeWorkspaceExecutionHostId: null,
-      repos: []
+      repos: [],
+      unifiedTabsByWorktree: {},
+      groupsByWorktree: {},
+      activeGroupIdByWorktree: {}
     }
   })
 
@@ -102,10 +105,34 @@ describe('WorkstreamBreadcrumb', () => {
     await act(async () => {
       chip?.click()
     })
-    expect(mocks.activateAndRevealWorkspace).toHaveBeenCalledWith(
-      'folder:home-1',
-      expect.anything()
-    )
+    expect(mocks.openWorkstreamHome).toHaveBeenCalledWith(expect.objectContaining({ id: 'ws_a' }))
+  })
+
+  it('keeps the breadcrumb on a paired host whose record serialized its own local host', async () => {
+    mocks.state = {
+      ...mocks.state,
+      workstreamOwnerEnvironmentById: { ws_a: 'env-1' },
+      activeWorkspaceExecutionHostId: 'runtime:env-1'
+    }
+    const container = await renderBreadcrumb()
+
+    const chip = container.querySelector('button')
+    expect(chip?.textContent).toContain('Checkout tax')
+    expect(chip?.textContent).toContain('/ alpha')
+    await act(async () => {
+      chip?.click()
+    })
+    expect(mocks.openWorkstreamHome).toHaveBeenCalledWith(expect.objectContaining({ id: 'ws_a' }))
+  })
+
+  it('shows nothing for a paired workstream’s member while another host is selected', async () => {
+    mocks.state = {
+      ...mocks.state,
+      workstreamOwnerEnvironmentById: { ws_a: 'env-1' },
+      activeWorkspaceExecutionHostId: 'local'
+    }
+
+    expect((await renderBreadcrumb()).querySelector('button')).toBeNull()
   })
 
   it('renders nothing on the workstream home or on an unrelated workspace', async () => {
@@ -114,5 +141,57 @@ describe('WorkstreamBreadcrumb', () => {
 
     mocks.state = { ...mocks.state, activeWorkspaceKey: 'worktree:wt-other' }
     expect((await renderBreadcrumb()).querySelector('button')).toBeNull()
+  })
+
+  describe('on the orchestrator chat', () => {
+    function orchestratorFocused(liaisonEnabled: boolean, focusedTabEntityId = 'session-1'): void {
+      const base = workstream()
+      mocks.state = {
+        ...mocks.state,
+        workstreamsById: {
+          ws_a: {
+            ...base,
+            settings: { ...base.settings, liaisonEnabled },
+            orchestrator: { ...base.orchestrator, agentSessionId: 'session-1' }
+          }
+        },
+        activeWorkspaceKey: 'folder:home-1',
+        activeWorktreeId: null,
+        unifiedTabsByWorktree: {
+          'folder:home-1': [
+            {
+              id: 'tab-chat',
+              groupId: 'g1',
+              contentType: 'agent-session',
+              agentSessionAgent: 'claude',
+              entityId: focusedTabEntityId
+            }
+          ]
+        },
+        groupsByWorktree: { 'folder:home-1': [{ id: 'g1', activeTabId: 'tab-chat' }] },
+        activeGroupIdByWorktree: { 'folder:home-1': 'g1' }
+      }
+    }
+
+    it('links back to the dashboard as "<workstream> / Orchestrator" when the liaison is on', async () => {
+      orchestratorFocused(true)
+      const container = await renderBreadcrumb()
+
+      const chip = container.querySelector('button')
+      expect(chip?.textContent).toContain('Checkout tax')
+      expect(chip?.textContent).toContain('/ Orchestrator')
+      await act(async () => {
+        chip?.click()
+      })
+      expect(mocks.openWorkstreamHome).toHaveBeenCalledWith(expect.objectContaining({ id: 'ws_a' }))
+    })
+
+    it('renders nothing without the liaison or when another chat is focused', async () => {
+      orchestratorFocused(false)
+      expect((await renderBreadcrumb()).querySelector('button')).toBeNull()
+
+      orchestratorFocused(true, 'session-other')
+      expect((await renderBreadcrumb()).querySelector('button')).toBeNull()
+    })
   })
 })

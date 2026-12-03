@@ -2,12 +2,33 @@ import { z } from 'zod'
 import type { WorkspaceKey } from '../folder-workspace-types'
 import { isWorkspaceKey } from '../workspace-scope'
 import {
+  decisionSchema,
+  standingRuleSchema,
+  DECISION_FLOOR_VALUES,
+  DECISION_STATE_VALUES
+} from './workstream-decision-schema'
+import {
   closePreviewSchema,
   trackerRefSchema,
   workerCapSchema,
   workstreamSchema,
   workstreamSummarySchema
 } from './workstream-schema'
+
+/** Gated on `workstream-liaison.v1`. */
+export const WORKSTREAM_LIAISON_RPC_METHODS = [
+  'workstream.decisionRequest',
+  'workstream.decisionSettle',
+  'workstream.decisionPass',
+  'workstream.decisionAnswer',
+  'workstream.decisionReopen',
+  'workstream.decisionList',
+  'workstream.report',
+  'workstream.directive',
+  'workstream.ruleAdd',
+  'workstream.ruleRemove',
+  'workstream.setLiaisonEnabled'
+] as const
 
 export const WORKSTREAM_RPC_METHODS = [
   'workstream.list',
@@ -27,17 +48,24 @@ export const WORKSTREAM_RPC_METHODS = [
   'workstream.attachFile',
   'workstream.closePreview',
   'workstream.closeCommit',
-  'workstream.reopen'
+  'workstream.reopen',
+  ...WORKSTREAM_LIAISON_RPC_METHODS
 ] as const
 
 export type WorkstreamRpcMethod = (typeof WORKSTREAM_RPC_METHODS)[number]
+
+export const WORKSTREAM_LIAISON_MOBILE_RPC_METHODS = [
+  'workstream.decisionAnswer',
+  'workstream.decisionReopen'
+] as const
 
 /** The subset a paired phone may call. */
 export const WORKSTREAM_MOBILE_RPC_METHODS = [
   'workstream.list',
   'workstream.get',
   'workstream.readDoc',
-  'workstream.escalationAnswer'
+  'workstream.escalationAnswer',
+  ...WORKSTREAM_LIAISON_MOBILE_RPC_METHODS
 ] as const
 
 export const WORKSTREAM_ERROR_CODES = [
@@ -57,7 +85,15 @@ export const WORKSTREAM_ERROR_CODES = [
   'workstream_worker_cap',
   'attachment_outside_workstream',
   'attachment_too_large',
-  'attachment_source_missing'
+  'attachment_source_missing',
+  'decision_not_found',
+  'decision_state',
+  'decision_on_floor',
+  'precedent_not_allowed',
+  'rule_not_found',
+  'caller_not_allowed',
+  'liaison_not_enabled',
+  'liaison_cannot_start_workers'
 ] as const
 
 export type WorkstreamErrorCode = (typeof WORKSTREAM_ERROR_CODES)[number]
@@ -143,7 +179,8 @@ export const workstreamEscalateParams = z.object({
   question: z.string(),
   options: z.array(
     z.object({ id: z.string(), label: z.string(), description: z.string().optional() })
-  )
+  ),
+  floor: z.enum(DECISION_FLOOR_VALUES).optional()
 })
 export const workstreamEscalateResult = z.object({ escalationId: z.string() })
 
@@ -172,3 +209,94 @@ export const workstreamCloseCommitResult = workstreamResult
 
 export const workstreamReopenParams = idParams
 export const workstreamReopenResult = workstreamResult
+
+const liaisonRefsParam = z
+  .object({
+    todoIds: z.array(z.string()).optional(),
+    workerSessionIds: z.array(z.string()).optional()
+  })
+  .optional()
+const decisionOptionParam = z.object({
+  id: z.string(),
+  label: z.string(),
+  description: z.string().optional()
+})
+const decisionResult = z.object({ decision: decisionSchema })
+
+export const workstreamDecisionRequestParams = z.object({
+  id: optionalIdParam,
+  question: z.string(),
+  options: z.array(decisionOptionParam),
+  refs: liaisonRefsParam,
+  floor: z.enum(DECISION_FLOOR_VALUES).optional(),
+  workerSessionId: z.string().optional(),
+  requestId: z.string().optional()
+})
+export const workstreamDecisionRequestResult = decisionResult
+
+export const workstreamDecisionSettleParams = z.object({
+  id: optionalIdParam,
+  decisionId: z.string(),
+  optionId: z.string().optional(),
+  text: z.string().optional(),
+  precedentId: z.string()
+})
+export const workstreamDecisionSettleResult = decisionResult
+
+export const workstreamDecisionPassParams = z.object({
+  id: optionalIdParam,
+  decisionId: z.string(),
+  question: z.string().optional(),
+  options: z.array(decisionOptionParam).optional()
+})
+export const workstreamDecisionPassResult = decisionResult
+
+export const workstreamDecisionAnswerParams = z.object({
+  id: z.string(),
+  decisionId: z.string(),
+  optionId: z.string().optional(),
+  text: z.string().optional()
+})
+export const workstreamDecisionAnswerResult = decisionResult
+export const workstreamDecisionReopenParams = workstreamDecisionAnswerParams
+export const workstreamDecisionReopenResult = decisionResult
+
+export const workstreamDecisionListParams = z.object({
+  id: optionalIdParam,
+  state: z.enum(DECISION_STATE_VALUES).optional()
+})
+export const workstreamDecisionListResult = z.object({
+  decisions: z.array(decisionSchema),
+  rules: z.array(standingRuleSchema)
+})
+
+export const workstreamReportParams = z.object({
+  id: optionalIdParam,
+  text: z.string(),
+  milestone: z.boolean().optional(),
+  refs: liaisonRefsParam
+})
+export const workstreamReportResult = z.void()
+
+export const workstreamDirectiveParams = z.object({
+  id: optionalIdParam,
+  text: z.string(),
+  refs: liaisonRefsParam
+})
+export const workstreamDirectiveResult = z.void()
+
+export const workstreamRuleAddParams = z.object({
+  id: optionalIdParam,
+  text: z.string(),
+  fromDecisionId: z.string().optional()
+})
+export const workstreamRuleAddResult = z.object({ rule: standingRuleSchema })
+
+export const workstreamRuleRemoveParams = z.object({ id: optionalIdParam, ruleId: z.string() })
+export const workstreamRuleRemoveResult = z.void()
+
+export const workstreamSetLiaisonEnabledParams = z.object({
+  id: z.string(),
+  enabled: z.boolean()
+})
+export const workstreamSetLiaisonEnabledResult = workstreamResult

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Archive, FileText, FolderOpen, GitBranch, Workflow } from 'lucide-react'
 import { LOCAL_EXECUTION_HOST_ID, parseExecutionHostId } from '../../../../shared/execution-host'
 import { formatAgentTypeLabel } from '../../../../shared/agent-type-label'
@@ -10,9 +10,12 @@ import type {
   WorkstreamDocKind
 } from '../../../../shared/fork-workstreams/workstream-types'
 import { AgentStateDot, type AgentDotState } from '@/components/AgentStateDot'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import {
+  selectWorkstreamHomeHostId,
+  selectWorkstreamLiaisonCapable,
   selectWorkstreamMemberSessions,
   type WorkstreamMemberSession
 } from '@/fork-workstreams/workstream-selectors'
@@ -179,6 +182,39 @@ function PanelRow({
   )
 }
 
+function LiaisonOptIn({ workstreamId }: { workstreamId: string }): React.JSX.Element {
+  const [pending, setPending] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  const turnOn = (): void => {
+    setPending(true)
+    setFailed(false)
+    // the mutation refetches the record from its owner, so the dashboard never opens onto stale settings
+    useAppStore
+      .getState()
+      .runWorkstreamMutation(workstreamId, 'setLiaisonEnabled', { id: workstreamId, enabled: true })
+      .then(() => useAppStore.getState().openWorkstreamDashboard(workstreamId))
+      .catch(() => setFailed(true))
+      .finally(() => setPending(false))
+  }
+
+  return (
+    <div className="mt-2 flex flex-col items-start gap-1.5">
+      <Button type="button" variant="outline" size="sm" disabled={pending} onClick={turnOn}>
+        {translate('components.fork-workstreams.panel.turnOnLiaison', 'Turn on liaison')}
+      </Button>
+      {failed ? (
+        <Badge variant="destructive" role="alert">
+          {translate(
+            'components.fork-workstreams.panel.turnOnLiaisonFailed',
+            'Couldn’t turn on the liaison'
+          )}
+        </Badge>
+      ) : null}
+    </div>
+  )
+}
+
 function WorkstreamHeader({
   workstream,
   liveWorkerCount
@@ -188,6 +224,9 @@ function WorkstreamHeader({
 }): React.JSX.Element {
   const { tracker, settings } = workstream
   const cap = settings.workerCap
+  const liaisonCapable = useAppStore((state) =>
+    selectWorkstreamLiaisonCapable(state, selectWorkstreamHomeHostId(state, workstream))
+  )
   const openIssuesPage = useAppStore((state) => state.openIssuesPage)
   const selectIssue = useAppStore((state) => state.selectIssue)
   const openQuirkyIssue = (issueKey: string): void => {
@@ -252,6 +291,9 @@ function WorkstreamHeader({
           className="h-1"
         />
       </div>
+      {liaisonCapable && settings.liaisonEnabled !== true ? (
+        <LiaisonOptIn workstreamId={workstream.id} />
+      ) : null}
     </header>
   )
 }

@@ -5,8 +5,9 @@ import type { NativeChatComposerNotice } from '../native-chat/native-chat-compos
 import { workstreamForOrchestratorSession } from './workstream-activity-interleave'
 
 /**
- * The notice above the composer while this chat's workstream has no live orchestrator, or null
- * for any other chat. The bridge has no restart call, so a stopped orchestrator gets text only.
+ * The notice above the composer for a workstream's orchestrator chat, or null for any other chat.
+ * A restarting or stopped orchestrator takes priority over the liaison hint. The bridge has no
+ * restart call, so a stopped orchestrator gets text only.
  */
 export function workstreamOrchestratorNotice(
   workstream: Workstream | null
@@ -30,6 +31,17 @@ export function workstreamOrchestratorNotice(
       text: translate(
         'components.fork-workstreams.chat.orchestratorStopped',
         "The orchestrator's session ended and Quirky stopped restarting it. Workers keep running."
+      )
+    }
+  }
+  if (workstream?.settings.liaisonEnabled === true) {
+    return {
+      key: 'workstream-orchestrator-liaison-hint',
+      kind: 'host',
+      tone: 'muted',
+      text: translate(
+        'components.fork-workstreams.dashboard.composerHint',
+        'Message the orchestrator directly… (the liaison sees what you say here)'
       )
     }
   }

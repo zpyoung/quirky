@@ -31,6 +31,8 @@ export type MobileNotificationDispatchEvent = {
    *  top-level title and body keep naming the engine. Present only for chat rows. */
   chatProviderVariant?: { title: string; body: string }
   worktreeId?: string
+  /** See `NotificationDispatchRequest.workstreamId`; old phones ignore it and open the session. */
+  workstreamId?: string
   /** See `NotificationDispatchRequest.executionHost`; old phones ignore it and open the desktop's. */
   executionHost?: `runtime:${string}`
   notificationId?: string

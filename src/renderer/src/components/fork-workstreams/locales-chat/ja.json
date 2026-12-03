@@ -17,7 +17,13 @@
         "activityEscalationSettled": "エスカレーションに回答しました",
         "activityMilestone": "マイルストーン",
         "activityClosed": "ワークストリームを閉じました",
-        "activityReopened": "ワークストリームを再開しました"
+        "activityReopened": "ワークストリームを再開しました",
+        "activityDecisionRequested": "判断を求めました",
+        "activityDecisionSettled": "判断を確定しました",
+        "activityDecisionReopened": "判断を再検討しました",
+        "activityRuleChanged": "常設ルールを変更しました",
+        "activityLiaisonRestarted": "連絡役を再起動しました",
+        "activityLiaisonToggled": "連絡役をオンまたはオフにしました"
       }
     }
   }

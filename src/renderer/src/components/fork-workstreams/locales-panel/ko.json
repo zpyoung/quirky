@@ -29,7 +29,9 @@
         "context": "컨텍스트",
         "openFolder": "폴더 열기",
         "notInWorkstream": "이 작업 공간은 워크스트림에 속해 있지 않습니다.",
-        "close": "워크스트림 닫기…"
+        "close": "워크스트림 닫기…",
+        "turnOnLiaison": "연락 담당 켜기",
+        "turnOnLiaisonFailed": "연락 담당을 켤 수 없습니다"
       }
     }
   }

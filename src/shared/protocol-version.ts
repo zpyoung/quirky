@@ -15,6 +15,7 @@ import {
 } from './fork-heimdall/capability'
 import { LOOPS_RUNTIME_CAPABILITY } from './fork-loops/capability'
 import { WORKSTREAMS_RUNTIME_CAPABILITY } from './fork-workstreams/capability'
+import { WORKSTREAM_LIAISON_RUNTIME_CAPABILITY } from './fork-workstreams/liaison-capability'
 import { ACCOUNT_RUNTIME_CAPABILITIES } from './account-runtime-capabilities'
 import * as agentLaunchCapabilities from './agent-launch-runtime-capability'
 import {
@@ -196,6 +197,7 @@ export const RUNTIME_CAPABILITIES = [
   ASK_REGISTRY_RUNTIME_CAPABILITY,
   LOOPS_RUNTIME_CAPABILITY,
   WORKSTREAMS_RUNTIME_CAPABILITY,
+  WORKSTREAM_LIAISON_RUNTIME_CAPABILITY,
   ...AI_VAULT_RUNTIME_CAPABILITIES
 ] as const
 

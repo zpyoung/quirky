@@ -66,8 +66,10 @@ function isQuietAgentAlert(request: NotificationDispatchRequest): boolean {
 // the phone's push contract has no milestone source; a plugin-style alert is its closest fit
 function mobileSourceFor(
   source: NotificationDispatchRequest['source']
-): Exclude<NotificationDispatchRequest['source'], 'workstream-milestone'> | 'plugin' {
-  return source === 'workstream-milestone' ? 'plugin' : source
+):
+  | Exclude<NotificationDispatchRequest['source'], 'workstream-milestone' | 'workstream-decisions'>
+  | 'plugin' {
+  return source === 'workstream-milestone' || source === 'workstream-decisions' ? 'plugin' : source
 }
 
 export function createNotificationDeliveryService(
@@ -120,7 +122,9 @@ export function createNotificationDeliveryService(
 
       // pending-ask text already ran through translate() in the renderer; skip rebuilding it here
       const notificationOptions =
-        (request.source === 'pending-ask' || request.source === 'workstream-milestone') &&
+        (request.source === 'pending-ask' ||
+          request.source === 'workstream-milestone' ||
+          request.source === 'workstream-decisions') &&
         request.title &&
         request.body
           ? { title: request.title, body: request.body }
@@ -153,6 +157,7 @@ export function createNotificationDeliveryService(
             title: notificationOptions.title,
             body: notificationOptions.body,
             worktreeId: request.worktreeId,
+            ...(request.workstreamId ? { workstreamId: request.workstreamId } : {}),
             ...(request.executionHost ? { executionHost: request.executionHost } : {}),
             ...(request.notificationId ? { notificationId: request.notificationId } : {}),
             // Why: background push needs the agent's real state to pick "needs input"

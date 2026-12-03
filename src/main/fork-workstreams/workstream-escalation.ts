@@ -6,9 +6,13 @@ import type {
   AskRegistryEvent,
   AskSpec
 } from '../../shared/fork-ask-question-tool/ask-question-schema'
+import { DECISION_REQUEST_ID_PREFIX } from '../../shared/fork-workstreams/workstream-decision-types'
+import { liaisonRouting } from '../../shared/fork-workstreams/workstream-decision-rules'
 import type {
   ActivityEntry,
   Workstream,
+  WorkstreamDecisionRequestParams,
+  WorkstreamDecisionResult,
   WorkstreamEscalateParams,
   WorkstreamEscalateResult,
   WorkstreamEscalationAnswerParams
@@ -18,7 +22,12 @@ import {
   structuredAgentSessionTabId
 } from '../../shared/structured-agent-session-projection'
 import { PublicRpcError } from '../runtime/rpc/public-rpc-error'
-import type { AskOrigin, AskRegisterOptions } from '../fork-ask-question-tool/ask-registry'
+import type {
+  AskOrigin,
+  AskRegisterOptions,
+  AskRegistry
+} from '../fork-ask-question-tool/ask-registry'
+import { findReplayedRequest } from './workstream-decision-records'
 import {
   workstreamError,
   type WorkstreamCaller,
@@ -26,7 +35,7 @@ import {
 } from './workstream-escalation-port'
 import type { EscalationWorkerLifecycle, WorkstreamSignal } from './workstream-supervisor'
 
-const ANSWER_QUESTION_ID = 'answer'
+export const ANSWER_QUESTION_ID = 'answer'
 const REQUEST_ID_PREFIX = 'workstream-escalation'
 
 /** The slice of the ask registry an escalation lives in. */
@@ -39,6 +48,34 @@ export type EscalationAskRegistry = {
   answer(askId: string, answers: AskAnswers, skipped: string[]): { committed: boolean }
   cancel(askId: string, by: 'user' | 'agent' | 'interrupt'): { committed: boolean }
   onAskChanged(listener: (event: AskRegistryEvent) => void): () => void
+  /** The stored outcome of an ask, or null when the registry has no record of it. */
+  getAnswer(askId: string): Promise<{ status: AskStatus; answers?: AskAnswers } | null>
+  /** Marks a restored ask as owned, so a newer ask on its pane does not replace it. */
+  touch(askId: string): void
+}
+
+/** Adapts the ask registry to the slice escalations and decisions use; the registry is opened on first use. */
+export function escalationAskRegistry(
+  source: () => Pick<AskRegistry, 'register' | 'answer' | 'cancel' | 'onAskChanged' | 'waitChunk'>
+): EscalationAskRegistry {
+  return {
+    register: (spec, origin, options) => source().register(spec, origin, options),
+    answer: (askId, answers, skipped) => source().answer(askId, answers, skipped),
+    cancel: (askId, by) => source().cancel(askId, by),
+    onAskChanged: (listener) => source().onAskChanged(listener),
+    // a zero-length wait is the registry's only way to mark a restored ask as picked up
+    touch: (askId) => {
+      source()
+        .waitChunk(askId, 0, AbortSignal.abort())
+        .catch(() => undefined)
+    },
+    getAnswer: async (askId) => {
+      const envelope = await source().waitChunk(askId, 0, AbortSignal.abort())
+      return 'answers' in envelope
+        ? { status: envelope.status, answers: envelope.answers }
+        : { status: envelope.status }
+    }
+  }
 }
 
 export type EscalationWorkstreams = {
@@ -65,12 +102,23 @@ export type WorkstreamEscalationDeps = {
   /** Retires the notification of an escalation that is over, on every device. */
   dismissNotice(askId: string): void
   now(): number
+  /** The decision ledger; set, it takes a worker's question while the liaison is running. */
+  decisions?: {
+    request(
+      params: WorkstreamDecisionRequestParams,
+      caller: WorkstreamCaller
+    ): Promise<WorkstreamDecisionResult>
+    /** Settles the worker's unfinished decisions as withdrawn. */
+    withdrawForWorker(workerSessionId: string): Promise<void>
+  }
 }
 
 type OpenEscalation = {
   askId: string
   workstreamId: string
   workerSessionId: string
+  /** The worker's own id for the request, which a retry repeats; null for a request restored without one. */
+  requestId: string | null
   /** Set before the ask is cancelled for a worker that moved on, so its settlement reads as the worker's. */
   settledBy: 'worker' | null
 }
@@ -83,13 +131,13 @@ export function escalationRequestId(
   return [REQUEST_ID_PREFIX, workstreamId, workerSessionId, requestId].join(':')
 }
 
-/** Reads a restored escalation's owners back off the request id it was registered under. */
+/** Reads a restored escalation's owners and the worker's request id back off the request id it was registered under. */
 export function parseEscalationRequestId(
   requestId: string
-): { workstreamId: string; workerSessionId: string } | null {
-  const [prefix, workstreamId, workerSessionId] = requestId.split(':')
+): { workstreamId: string; workerSessionId: string; requestId: string | null } | null {
+  const [prefix, workstreamId, workerSessionId, ...rest] = requestId.split(':')
   return prefix === REQUEST_ID_PREFIX && workstreamId && workerSessionId
-    ? { workstreamId, workerSessionId }
+    ? { workstreamId, workerSessionId, requestId: rest.length > 0 ? rest.join(':') : null }
     : null
 }
 
@@ -119,10 +167,16 @@ function buildSpec(params: WorkstreamEscalateParams): AskSpec {
   return { questions: [question] }
 }
 
-function readAnswer(
+export function readAnswer(
   event: AskRegistryEvent
 ): { optionId?: string; text?: string; label: string } | null {
-  const answer = event.result?.answers[ANSWER_QUESTION_ID]
+  return readStoredAnswer(event.result?.answers)
+}
+
+export function readStoredAnswer(
+  answers: AskAnswers | undefined
+): { optionId?: string; text?: string; label: string } | null {
+  const answer = answers?.[ANSWER_QUESTION_ID]
   if (!answer || !('value' in answer) || typeof answer.value !== 'string') {
     return null
   }
@@ -151,15 +205,21 @@ export class WorkstreamEscalations
   implements WorkstreamEscalationHandler, EscalationWorkerLifecycle
 {
   private readonly open = new Map<string, OpenEscalation>()
+  // a retry of a request still being routed joins it, so one request never publishes an ask on both routes
+  private readonly routing = new Map<string, Promise<WorkstreamEscalateResult>>()
   private stopListening: (() => void) | null = null
 
   constructor(private readonly deps: WorkstreamEscalationDeps) {}
 
   start(restored: readonly { askId: string; requestId: string }[] = []): void {
     for (const row of restored) {
+      if (row.requestId.startsWith(`${DECISION_REQUEST_ID_PREFIX}:`)) {
+        continue
+      }
       const owners = parseEscalationRequestId(row.requestId)
       if (owners) {
         this.open.set(row.askId, { askId: row.askId, ...owners, settledBy: null })
+        this.deps.registry.touch(row.askId)
       }
     }
     this.stopListening ??= this.deps.registry.onAskChanged((event) => this.onAskChanged(event))
@@ -184,6 +244,27 @@ export class WorkstreamEscalations
     const { workstreams } = this.deps
     const workstreamId = workstreams.resolveId(params.workstreamId, caller)
     await workstreams.assertWorkerMember(workstreamId, params.workerSessionId)
+    if (params.requestId === undefined) {
+      return this.route(workstreamId, params, caller)
+    }
+    const flightKey = escalationRequestId(workstreamId, params.workerSessionId, params.requestId)
+    const inFlight = this.routing.get(flightKey)
+    if (inFlight) {
+      return inFlight
+    }
+    const routed = this.route(workstreamId, params, caller).finally(() => {
+      this.routing.delete(flightKey)
+    })
+    this.routing.set(flightKey, routed)
+    return routed
+  }
+
+  private async route(
+    workstreamId: string,
+    params: WorkstreamEscalateParams,
+    caller: WorkstreamCaller
+  ): Promise<WorkstreamEscalateResult> {
+    const { workstreams } = this.deps
     const { workstream } = workstreams.get(workstreamId)
     const orchestratorSession = workstream.orchestrator.agentSessionId
     if (!orchestratorSession) {
@@ -191,6 +272,22 @@ export class WorkstreamEscalations
         'workstream_not_found',
         'This workstream has no orchestrator to ask through.'
       )
+    }
+    const asDecision: WorkstreamDecisionRequestParams = {
+      id: workstreamId,
+      question: params.question,
+      options: params.options,
+      workerSessionId: params.workerSessionId,
+      ...(params.requestId === undefined ? {} : { requestId: params.requestId }),
+      ...(params.floor === undefined ? {} : { floor: params.floor })
+    }
+    const earlier = this.filedAlready(workstream, asDecision)
+    if (earlier !== null) {
+      return { escalationId: earlier }
+    }
+    if (this.deps.decisions && liaisonRouting(workstream) === 'liaison') {
+      const { decision } = await this.deps.decisions.request(asDecision, caller)
+      return { escalationId: decision.id }
     }
     const paneKey = orchestratorPaneKey(orchestratorSession)
     const { askId } = await this.deps.registry.register(
@@ -207,10 +304,16 @@ export class WorkstreamEscalations
     if (this.open.has(askId)) {
       return { escalationId: askId }
     }
+    const filedMeanwhile = findReplayedRequest(workstreams.get(workstreamId).workstream, asDecision)
+    if (filedMeanwhile) {
+      this.deps.registry.cancel(askId, 'agent')
+      return { escalationId: filedMeanwhile.id }
+    }
     this.open.set(askId, {
       askId,
       workstreamId,
       workerSessionId: params.workerSessionId,
+      requestId: params.requestId ?? null,
       settledBy: null
     })
     await this.record(
@@ -227,6 +330,25 @@ export class WorkstreamEscalations
       paneKey
     })
     return { escalationId: askId }
+  }
+
+  /** The id a worker's request already has as a ledger decision or an open escalation, so a retry across a liaison toggle files nothing twice. */
+  private filedAlready(
+    workstream: Workstream,
+    params: WorkstreamDecisionRequestParams
+  ): string | null {
+    const decision = findReplayedRequest(workstream, params)
+    if (decision) {
+      return decision.id
+    }
+    const open = [...this.open.values()].find(
+      (entry) =>
+        entry.workstreamId === workstream.id &&
+        entry.workerSessionId === params.workerSessionId &&
+        params.requestId !== undefined &&
+        entry.requestId === params.requestId
+    )
+    return open?.askId ?? null
   }
 
   async answer(params: WorkstreamEscalationAnswerParams): Promise<void> {
@@ -275,6 +397,9 @@ export class WorkstreamEscalations
         this.deps.registry.cancel(entry.askId, 'agent')
       }
     }
+    this.deps.decisions?.withdrawForWorker(sessionId).catch((error: unknown) => {
+      console.warn('[workstreams] could not withdraw decisions of a worker', sessionId, error)
+    })
   }
 
   private onAskChanged(event: AskRegistryEvent): void {

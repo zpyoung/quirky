@@ -1,5 +1,5 @@
-import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
-import type { RpcCallerIdentity } from '../../rpc-caller-identity'
+import { defineMethod, defineStreamingMethod } from '../../core'
+import { hasUserTransportProvenance } from '../../user-transport-provenance'
 import { isTerminalAskStatus } from '../../../../../shared/fork-ask-question-tool/ask-answer-envelope'
 import {
   ASK_DEFAULT_CHUNK_MS,
@@ -10,6 +10,7 @@ import {
 } from '../../../../../shared/fork-ask-question-tool/ask-question-schema'
 import type { AskDb } from '../../../../fork-ask-question-tool/ask-db'
 import { isApprovalRequestId } from '../../../approvals/approval-gate'
+import { DECISION_REQUEST_ID_PREFIX } from '../../../../../shared/fork-workstreams/workstream-decision-types'
 import { PublicRpcError } from '../../public-rpc-error'
 import { validateAskAnswerSubmission } from '../../../../../shared/fork-ask-question-tool/ask-answer-validation'
 import { registryEventFromRow } from './ask-envelope-from-row'
@@ -64,18 +65,6 @@ function buildPendingSnapshot(
 }
 
 let askSubscriptionSeq = 0
-
-/**
- * An approval releases a gated mutation, so only the user's own apps may grant it: the desktop UI
- * or their paired phone. A CLI over a pairing code is also a paired device but pairs with the
- * runtime scope, so only the mobile scope counts.
- */
-function isUserApprovalAnswerer(
-  caller: RpcCallerIdentity | undefined,
-  clientKind: RpcContext['clientKind']
-): boolean {
-  return caller?.kind === 'desktop' || (caller?.kind === 'paired-device' && clientKind === 'mobile')
-}
 
 export const ASK_METHODS = [
   defineMethod({
@@ -168,19 +157,35 @@ export const ASK_METHODS = [
       if (!row || isTerminalAskStatus(row.status)) {
         return { committed: false }
       }
-      if (isApprovalRequestId(row.request_id) && !isUserApprovalAnswerer(caller, clientKind)) {
-        throw new PublicRpcError(
-          'unauthorized',
-          'approval_requires_user',
-          [
-            {
-              command: 'wait for the user to answer in Quirky',
-              why: 'approval prompts cannot be answered by an agent or CLI'
-            }
-          ],
-          undefined,
-          'This is an approval prompt; only the user can answer it in the Quirky app.'
-        )
+      if (!hasUserTransportProvenance(caller, clientKind)) {
+        if (isApprovalRequestId(row.request_id)) {
+          throw new PublicRpcError(
+            'unauthorized',
+            'approval_requires_user',
+            [
+              {
+                command: 'wait for the user to answer in Quirky',
+                why: 'approval prompts cannot be answered by an agent or CLI'
+              }
+            ],
+            undefined,
+            'This is an approval prompt; only the user can answer it in the Quirky app.'
+          )
+        }
+        if (row.request_id.startsWith(`${DECISION_REQUEST_ID_PREFIX}:`)) {
+          throw new PublicRpcError(
+            'unauthorized',
+            'decision_requires_user',
+            [
+              {
+                command: 'wait for the user to answer in Quirky',
+                why: 'workstream decisions cannot be answered by an agent or CLI'
+              }
+            ],
+            undefined,
+            'This is a workstream decision; only the user can answer it in the Quirky app.'
+          )
+        }
       }
       const spec = JSON.parse(row.spec_json) as AskSpec
       const validation = validateAskAnswerSubmission(spec, params.answers, params.skipped)
@@ -222,9 +227,26 @@ export const ASK_METHODS = [
     name: 'ask.cancel',
     permission: 'workspace',
     params: AskCancelParams,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime, caller, clientKind }) => {
       const { db, registry } = runtime.getAskServices()
       const row = db.getAsk(params.askId)
+      if (
+        row?.request_id.startsWith(`${DECISION_REQUEST_ID_PREFIX}:`) &&
+        !hasUserTransportProvenance(caller, clientKind)
+      ) {
+        throw new PublicRpcError(
+          'unauthorized',
+          'decision_requires_user',
+          [
+            {
+              command: 'wait for the user to answer in Quirky',
+              why: 'workstream decisions cannot be cancelled by an agent or CLI'
+            }
+          ],
+          undefined,
+          'This is a workstream decision; only the user can cancel it in the Quirky app.'
+        )
+      }
       if (row?.origin === 'handoff') {
         return cancelHandoff(runtime, db, params.askId)
       }

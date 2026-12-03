@@ -72,4 +72,39 @@ describe('buildOrchestratorPreamble', () => {
     expect(text).not.toContain('z'.repeat(200))
     expect(text).toContain('"/tmp/x y"')
   })
+
+  describe('liaison instructions', () => {
+    const base = {
+      workstreamName: 'Checkout tax',
+      folderPath: '/tmp/workstreams/checkout-tax',
+      mode: 'fresh',
+      workerCap: 4
+    } as const
+
+    it('leaves the output unchanged when liaison is false or absent', () => {
+      const absent = buildOrchestratorPreamble(base)
+      expect(buildOrchestratorPreamble({ ...base, liaison: false })).toBe(absent)
+      expect(absent).not.toContain('decision request')
+    })
+
+    it('replaces the legacy escalate and milestone line with the liaison instructions when liaison is true', () => {
+      const legacy = buildOrchestratorPreamble(base)
+      const text = buildOrchestratorPreamble({ ...base, liaison: true })
+      expect(legacy).toContain('Escalate decisions you should not make yourself')
+      expect(text).not.toContain('Escalate decisions you should not make yourself')
+      expect(text).toContain('quirky workstream decision request')
+      expect(text).toContain('--floor scope-change')
+      expect(text).toContain('--floor irreversible')
+      expect(text).toContain('quirky workstream report --milestone')
+      expect(text).toContain('never address the user directly')
+      expect(text).toContain('liaison-changed')
+    })
+
+    it('falls back to escalate and milestone when the liaison is disabled', () => {
+      const text = buildOrchestratorPreamble({ ...base, liaison: true })
+      const wake = text.split('\n').find((line) => line.includes('liaison-changed')) ?? ''
+      expect(wake).toContain('quirky workstream escalate')
+      expect(wake).toContain('quirky workstream milestone')
+    })
+  })
 })

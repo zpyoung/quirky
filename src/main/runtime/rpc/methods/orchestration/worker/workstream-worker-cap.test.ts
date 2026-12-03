@@ -8,6 +8,9 @@ import {
   setWorkstreamWorkerHooks,
   type WorkstreamWorkerHooks
 } from '../../../../orchestration/workstream-worker-hooks'
+import type { OrchestrationSessionCaller } from '../../../../orchestration/orchestration-caller-identity'
+import { formatQuirkySessionAddress } from '../../../../../../shared/quirky-session-address'
+import { testQuirkySessionId } from '../../../../../../shared/quirky-session-address-test-fixture'
 import { ORCHESTRATION_METHODS } from '../../orchestration'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: workerStart reads only the fields each stubbed runtime result supplies.
@@ -57,7 +60,7 @@ describe('workstream worker cap', () => {
       .run(state, dispatchId)
   }
 
-  function prepareStart() {
+  function prepareStart(orchestrationCaller?: OrchestrationSessionCaller) {
     const task = db.createTask({ spec: 'capped task', runId })
     const method = ORCHESTRATION_METHODS.find(
       (candidate) => candidate.name === 'orchestration.workerStart'
@@ -72,7 +75,11 @@ describe('workstream worker cap', () => {
       name: 'capped-worker',
       agent: 'codex'
     })
-    return { task, start: () => method.handler(params, { runtime }) }
+    return {
+      task,
+      start: () =>
+        method.handler(params, { runtime, ...(orchestrationCaller && { orchestrationCaller }) })
+    }
   }
 
   beforeEach(() => {
@@ -174,6 +181,59 @@ describe('workstream worker cap', () => {
     expect(db.getTask(task.id)?.status).toBe('ready')
     expect(db.getDispatchContext(task.id)).toBeUndefined()
     expect(countLiveWorkstreamDispatches(db, runId)).toBe(4)
+  })
+
+  it('refuses a start from a liaison Run before any worktree, terminal or row exists', async () => {
+    setWorkstreamWorkerHooks({
+      ...previousHooks,
+      isLiaisonRun: (id) => id === runId
+    })
+
+    const { task, start } = prepareStart()
+
+    await expect(start()).rejects.toMatchObject({
+      reason: 'liaison_cannot_start_workers',
+      data: expect.objectContaining({ effectsApplied: false })
+    })
+    expect(runtime.createManagedWorktree).not.toHaveBeenCalled()
+    expect(runtime.createTerminal).not.toHaveBeenCalled()
+    expect(runtime.sendTerminalAgentPrompt).not.toHaveBeenCalled()
+    expect(db.getTask(task.id)?.status).toBe('ready')
+    expect(db.getDispatchContext(task.id)).toBeUndefined()
+    expect(countLiveWorkstreamDispatches(db, runId)).toBe(0)
+  })
+
+  it('refuses a start from a liaison session bound to an ordinary Run, whatever the Run id', async () => {
+    const liaisonSession = testQuirkySessionId('4a7c1e92-3b5d-4f08-9e61-c2d8a0b73f15')
+    const ordinaryRun = db.createRun({
+      objective: 'rebound ordinary run',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorQuirkySessionId: liaisonSession
+    })
+    setWorkstreamWorkerHooks({
+      ...previousHooks,
+      workstreamForOrchestratorSession: (id) =>
+        id === liaisonSession ? { workstreamId: 'ws_1', role: 'liaison' } : null
+    })
+
+    const { task, start } = prepareStart({
+      address: formatQuirkySessionAddress(liaisonSession),
+      terminalHandle: null,
+      paneKey: null,
+      quirkySessionId: liaisonSession,
+      sessionId: liaisonSession,
+      workspaceId: 'fw-1'
+    })
+
+    await expect(start()).rejects.toMatchObject({
+      reason: 'liaison_cannot_start_workers',
+      data: expect.objectContaining({ effectsApplied: false })
+    })
+    expect(runtime.createManagedWorktree).not.toHaveBeenCalled()
+    expect(runtime.createTerminal).not.toHaveBeenCalled()
+    expect(db.getTask(task.id)?.status).toBe('ready')
+    expect(countLiveWorkstreamDispatches(db, ordinaryRun.id)).toBe(0)
   })
 
   it('admits the start that takes the last slot', async () => {

@@ -132,6 +132,28 @@ describe('createNotificationDeliveryService', () => {
     )
   })
 
+  it('hands a decision batch to the phone with its workstream, and leaves the key off otherwise', () => {
+    const harness = makeHarness(makeSettings())
+    const service = createNotificationDeliveryService(harness.deps)
+    service.dispatch(
+      makeRequest({
+        source: 'workstream-decisions',
+        notificationId: 'workstream-decisions:ws-1:b1',
+        attentionKey: 'workstream-decision:workstream-decisions:ws-1:b1',
+        workstreamId: 'ws-1',
+        title: '2 decisions need you',
+        body: 'Open the workstream.'
+      })
+    )
+    service.dispatch(makeRequest({ source: 'pending-ask', title: 'Pending', body: 'Waiting.' }))
+
+    expect(harness.dispatchMobileNotification).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ source: 'plugin', workstreamId: 'ws-1' })
+    )
+    expect(harness.dispatchMobileNotification.mock.calls[1]?.[0]).not.toHaveProperty('workstreamId')
+  })
+
   it('keeps the desktop source gates distinct per source', () => {
     const harness = makeHarness(makeSettings({ terminalBell: false }))
     const service = createNotificationDeliveryService(harness.deps)

@@ -60,7 +60,7 @@ import {
 } from './workstream-host-reads'
 import { fetchTrackerBrief } from './workstream-tracker-brief'
 import { WorkstreamService, type WorkstreamPorts } from './workstream-service'
-import type { TerminalWorkerWait } from './workstream-service-ports'
+import type { TerminalWorkerWait, WorkstreamAgentRole } from './workstream-service-ports'
 import type { OrchestratorRuntime } from './workstream-supervisor'
 import { WorkstreamStore, workstreamDirectoryForDataFile } from './workstream-store'
 
@@ -214,19 +214,23 @@ async function readTerminalWorkerWaits(
   return waits
 }
 
-/** Names the orchestrator's chat after its workstream, so its tab and header do not show the launch prompt. */
-async function nameOrchestratorChat(
+/** Names an agent's chat after its workstream, so its tab and header do not show the launch prompt. */
+async function nameWorkstreamChat(
   workstreamName: string | null,
-  sessionId: string
+  sessionId: string,
+  role: WorkstreamAgentRole
 ): Promise<void> {
   const store = getStructuredAgentSessionHost()?.deps.store
   if (!store || !workstreamName) {
     return
   }
   try {
-    await store.setConversationName(sessionId, workstreamName)
+    await store.setConversationName(
+      sessionId,
+      role === 'liaison' ? `${workstreamName} · Liaison` : workstreamName
+    )
   } catch (error) {
-    console.warn('[workstreams] could not name the orchestrator chat', sessionId, error)
+    console.warn('[workstreams] could not name the chat', sessionId, error)
   }
 }
 
@@ -236,8 +240,9 @@ async function launchOrchestratorInProcess(
   workstreamNameFor: WorkstreamNameLookup
 ): Promise<void> {
   const { agent } = args
+  const role = args.role ?? 'orchestrator'
   if (!isTuiAgent(agent)) {
-    throw new Error(`Unsupported orchestrator agent: ${agent}`)
+    throw new Error(`Unsupported ${role} agent: ${agent}`)
   }
   const scope = await runtime.showTerminalWorkspaceLaunchScope(selectorFor(args.homeWorkspaceKey))
   const intent: AgentLaunchIntent = {
@@ -253,7 +258,7 @@ async function launchOrchestratorInProcess(
     sessionId: args.sessionId,
     surface: 'chat'
   }
-  // a host-initiated launch has no calling client; the orchestrator's tab must not take focus
+  // a host-initiated launch has no calling client; the agent's tab must not take focus
   const context: RpcContext = { runtime }
   const result = await executeAgentLaunch({
     runtime,
@@ -265,12 +270,12 @@ async function launchOrchestratorInProcess(
     workspaces: agentLaunchWorkspaceFactory(context, agent)
   })
   if (result.outcome.kind !== 'structured') {
-    throw new Error('The orchestrator needs a chat session, but the agent launched as a terminal.')
+    throw new Error(`The ${role} needs a chat session, but the agent launched as a terminal.`)
   }
-  await nameOrchestratorChat(await workstreamNameFor(args.homeWorkspaceKey), args.sessionId)
+  await nameWorkstreamChat(await workstreamNameFor(args.homeWorkspaceKey), args.sessionId, role)
 }
 
-/** Continues the provider conversation of a dead orchestrator as a new chat in the home folder. */
+/** Continues the provider conversation of a dead orchestrator or liaison as a new chat in the home folder. */
 async function resumeOrchestratorInProcess(
   runtime: QuirkyRuntimeService,
   args: Parameters<OrchestratorRuntime['resume']>[0],
@@ -295,7 +300,7 @@ async function resumeOrchestratorInProcess(
       ...(options ? { options } : {})
     })
   }
-  // a host-initiated create has no calling client; the orchestrator's tab must not take focus
+  // a host-initiated create has no calling client; the agent's tab must not take focus
   const caller = structuredCallerFor({ runtime })
   const prepared = await resolveUncommittedStructuredCreate(() =>
     prepareStructuredAgentSessionCreateForWorktree({
@@ -328,7 +333,11 @@ async function resumeOrchestratorInProcess(
   if (!result.ok) {
     throw new Error(result.refusal.message)
   }
-  await nameOrchestratorChat(await workstreamNameFor(args.homeWorkspaceKey), args.sessionId)
+  await nameWorkstreamChat(
+    await workstreamNameFor(args.homeWorkspaceKey),
+    args.sessionId,
+    args.role ?? 'orchestrator'
+  )
 }
 
 async function memberWorkspacePath(
@@ -429,7 +438,7 @@ function createWorkstreamPorts(
         coordinatorHandle: null,
         coordinatorPaneKey: null,
         coordinatorQuirkySessionId: coordinatorSessionId,
-        workstreamId
+        ...(workstreamId === undefined ? {} : { workstreamId })
       }).id
     },
     launchOrchestrator: (args) => launchOrchestratorInProcess(runtime, args, workstreamNameFor),

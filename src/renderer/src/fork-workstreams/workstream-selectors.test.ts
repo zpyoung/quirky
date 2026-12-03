@@ -1,12 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentStatusEntry } from '../../../shared/agent-status-types'
+import type {
+  Decision,
+  StandingRule
+} from '../../../shared/fork-workstreams/workstream-decision-types'
 import type { Workstream } from '../../../shared/fork-workstreams/workstream-types'
+import type { RuntimeEnvironmentStatus } from '../../../shared/runtime-host-status'
 import { makePaneKey } from '../../../shared/stable-pane-id'
 import type { TerminalTab } from '../../../shared/terminal-tab-types'
 import {
   isWorkstreamHomeProjectGroup,
+  selectActiveRules,
   selectActiveWorkstreams,
   selectDivertedWorkspaceKeys,
+  selectLiaisonState,
+  selectWaitingDecisionCount,
+  selectWorkstreamDecisions,
+  selectWorkstreamHasDashboard,
+  selectWorkstreamHomeHostId,
+  selectWorkstreamLiaisonCapable,
   selectWorkstreamHomeGroupIds,
   selectWorkstreamIdForWorkspace,
   selectWorkstreamMemberSessions,
@@ -15,6 +27,41 @@ import {
 } from './workstream-selectors'
 
 const NOW = 1_000_000_000
+
+function decision(number: number, overrides: Partial<Decision> = {}): Decision {
+  const at = `2026-12-03T10:${String(number).padStart(2, '0')}:00.000Z`
+  return {
+    id: `dec_${number}`,
+    number,
+    question: `Question ${number}?`,
+    options: [],
+    presented: null,
+    refs: { todoIds: [], workerSessionIds: [] },
+    floor: null,
+    source: { kind: 'orchestrator', workerSessionId: null, requestId: null },
+    state: 'settled',
+    askId: null,
+    batchId: null,
+    sentAt: null,
+    settlement: { by: 'user', optionId: null, text: 'yes', precedentId: null, reopened: false, at },
+    history: [],
+    retired: false,
+    createdAt: at,
+    updatedAt: at,
+    ...overrides
+  }
+}
+
+function rule(id: string, removedAt: string | null): StandingRule {
+  return {
+    id,
+    text: id,
+    createdBy: 'user',
+    fromDecisionId: null,
+    createdAt: '2026-12-03T09:00:00.000Z',
+    removedAt
+  }
+}
 const LEAF_A = '11111111-1111-4111-8111-111111111111'
 const LEAF_B = '22222222-2222-4222-8222-222222222222'
 const PANE_A = makePaneKey('tab-a', LEAF_A)
@@ -330,6 +377,134 @@ describe('workstream selectors', () => {
           new Set()
         )
       ).toBe(false)
+    })
+  })
+
+  describe('liaison selectors', () => {
+    it('lists decisions waiting on you first, then the 20 most recently settled', () => {
+      const settled = Array.from({ length: 22 }, (_, index) => decision(index + 1))
+      const waiting = [
+        decision(30, { state: 'waiting-on-you', settlement: null }),
+        decision(25, { state: 'waiting-on-you', settlement: null })
+      ]
+      const awaiting = decision(40, { state: 'awaiting-liaison', settlement: null })
+      const state = {
+        workstreamsById: {
+          'ws-1': makeWorkstream('ws-1', { decisions: [...settled, ...waiting, awaiting] })
+        }
+      }
+
+      const listed = selectWorkstreamDecisions(state, 'ws-1')
+
+      expect(listed.map((d) => d.number).slice(0, 2)).toEqual([25, 30])
+      expect(listed).toHaveLength(22)
+      expect(listed.slice(2).map((d) => d.number)).toEqual(
+        Array.from({ length: 20 }, (_, index) => 22 - index)
+      )
+      expect(selectWorkstreamDecisions(state, 'ws-1')).toBe(listed)
+    })
+
+    it('counts only decisions waiting on you', () => {
+      const state = {
+        workstreamsById: {
+          'ws-1': makeWorkstream('ws-1', {
+            decisions: [
+              decision(1),
+              decision(2, { state: 'waiting-on-you', settlement: null }),
+              decision(3, { state: 'awaiting-liaison', settlement: null })
+            ]
+          })
+        }
+      }
+
+      expect(selectWaitingDecisionCount(state, 'ws-1')).toBe(1)
+      expect(selectWaitingDecisionCount(state, 'missing')).toBe(0)
+    })
+
+    it('excludes removed standing rules', () => {
+      const state = {
+        workstreamsById: {
+          'ws-1': makeWorkstream('ws-1', {
+            rules: [rule('rule_a', null), rule('rule_b', '2026-12-03T11:00:00.000Z')]
+          })
+        }
+      }
+
+      expect(selectActiveRules(state, 'ws-1').map((r) => r.id)).toEqual(['rule_a'])
+      expect(selectActiveRules(state, 'missing')).toEqual([])
+    })
+
+    it('reports disabled unless the workstream has the liaison switched on', () => {
+      const liaison = {
+        agent: 'claude',
+        model: null,
+        agentSessionId: 'liaison-1',
+        providerSessionId: null,
+        runId: 'run-1',
+        state: 'stopped' as const,
+        restarts: []
+      }
+      const state = {
+        workstreamsById: {
+          off: makeWorkstream('off', { liaison }),
+          on: makeWorkstream('on', {
+            settings: { workerCap: 4, defaultWorkerAgent: null, liaisonEnabled: true },
+            liaison
+          }),
+          booting: makeWorkstream('booting', {
+            settings: { workerCap: 4, defaultWorkerAgent: null, liaisonEnabled: true }
+          })
+        }
+      }
+
+      expect(selectLiaisonState(state, 'off')).toBe('disabled')
+      expect(selectLiaisonState(state, 'on')).toBe('stopped')
+      expect(selectLiaisonState(state, 'booting')).toBe('starting')
+      expect(selectLiaisonState(state, 'missing')).toBe('disabled')
+    })
+
+    it('reads the liaison capability from the owning runtime host', () => {
+      const status = (capabilities: string[]) =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the selector reads only `status.capabilities` from a host status.
+        ({ status: { capabilities }, checkedAt: 1 }) as unknown as RuntimeEnvironmentStatus
+      const state = {
+        runtimeStatusByEnvironmentId: new Map([
+          ['env-new', status(['workstream-liaison.v1'])],
+          ['env-old', status(['workstreams.v1'])]
+        ])
+      }
+
+      expect(selectWorkstreamLiaisonCapable(state, 'local')).toBe(true)
+      expect(selectWorkstreamLiaisonCapable(state, 'runtime:env-new')).toBe(true)
+      expect(selectWorkstreamLiaisonCapable(state, 'runtime:env-old')).toBe(false)
+      expect(selectWorkstreamLiaisonCapable(state, 'ssh:box')).toBe(false)
+    })
+
+    it('locates a paired record by its owning environment, not the home host it serialized', () => {
+      const status = (capabilities: string[]) =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the selector reads only `status.capabilities` from a host status.
+        ({ status: { capabilities }, checkedAt: 1 }) as unknown as RuntimeEnvironmentStatus
+      const on = { workerCap: 4, defaultWorkerAgent: null, liaisonEnabled: true }
+      const state = {
+        workstreamsById: {
+          paired: makeWorkstream('paired', { settings: on }),
+          legacy: makeWorkstream('legacy', { settings: on }),
+          mine: makeWorkstream('mine', { settings: on })
+        },
+        workstreamOwnerEnvironmentById: { paired: 'env-new', legacy: 'env-old' },
+        runtimeStatusByEnvironmentId: new Map([
+          ['env-new', status(['workstream-liaison.v1'])],
+          ['env-old', status(['workstreams.v1'])]
+        ])
+      }
+
+      expect(selectWorkstreamHomeHostId(state, state.workstreamsById.paired)).toBe(
+        'runtime:env-new'
+      )
+      expect(selectWorkstreamHomeHostId(state, state.workstreamsById.mine)).toBe('local')
+      expect(selectWorkstreamHasDashboard(state, 'paired')).toBe(true)
+      expect(selectWorkstreamHasDashboard(state, 'legacy')).toBe(false)
+      expect(selectWorkstreamHasDashboard(state, 'mine')).toBe(true)
     })
   })
 })

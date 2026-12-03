@@ -224,6 +224,12 @@ export const uiTerminalAndSessionTabsApi = {
     ipcRenderer.on('ui:focusEditorTab', listener)
     return () => ipcRenderer.removeListener('ui:focusEditorTab', listener)
   },
+  onOpenWorkstreamDashboard: (callback: (data: { workstreamId: string }) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: { workstreamId: string }) =>
+      callback(data)
+    ipcRenderer.on('ui:openWorkstreamDashboard', listener)
+    return () => ipcRenderer.removeListener('ui:openWorkstreamDashboard', listener)
+  },
   onCloseSessionTab: (
     callback: (data: { tabId: string; worktreeId: string }) => void
   ): (() => void) => {

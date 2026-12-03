@@ -126,6 +126,7 @@ export type UiViewHistory =
   | 'issues'
   | 'heimdall'
   | 'workstreams-archive'
+  | 'workstream-dashboard'
 
 export type UISliceCore = {
   sidebarOpen: boolean

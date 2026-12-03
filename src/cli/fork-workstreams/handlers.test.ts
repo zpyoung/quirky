@@ -1,5 +1,10 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { WORKSTREAMS_RUNTIME_CAPABILITY } from '../../shared/fork-workstreams/capability'
+import { WORKSTREAM_LIAISON_RUNTIME_CAPABILITY } from '../../shared/fork-workstreams/liaison-capability'
+import type {
+  Decision,
+  StandingRule
+} from '../../shared/fork-workstreams/workstream-decision-types'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import { exitCodeFor } from '../public-cli/exit-codes'
 import { COMMAND_SPECS } from '../specs'
@@ -357,6 +362,434 @@ describe('quirky workstream RPC mapping', () => {
     await WORKSTREAM_HANDLERS['workstream list'](context([]))
 
     expect(rpcCalls()).toEqual([['workstream.list', {}]])
+  })
+})
+
+const LIAISON_CAPABILITIES = [WORKSTREAMS_RUNTIME_CAPABILITY, WORKSTREAM_LIAISON_RUNTIME_CAPABILITY]
+
+function decision(overrides: Partial<Decision> = {}): Decision {
+  return {
+    id: 'dec_1',
+    number: 1,
+    question: 'Use the v2 API?',
+    options: [
+      { id: 'yes', label: 'Use it' },
+      { id: 'no', label: 'Keep v1' }
+    ],
+    presented: null,
+    refs: { todoIds: [], workerSessionIds: [] },
+    floor: null,
+    source: { kind: 'orchestrator', workerSessionId: null, requestId: null },
+    state: 'awaiting-liaison',
+    askId: null,
+    batchId: null,
+    sentAt: null,
+    settlement: null,
+    history: [],
+    retired: false,
+    createdAt: '2026-12-03T00:00:00.000Z',
+    updatedAt: '2026-12-03T00:00:00.000Z',
+    ...overrides
+  }
+}
+
+function rule(overrides: Partial<StandingRule> = {}): StandingRule {
+  return {
+    id: 'rule_1',
+    text: 'Prefer the existing endpoint',
+    createdBy: 'user',
+    fromDecisionId: null,
+    createdAt: '2026-12-03T00:00:00.000Z',
+    removedAt: null,
+    ...overrides
+  }
+}
+
+describe('quirky workstream liaison commands', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+  })
+
+  it('decision request parses options, refs, and the floor, keeping --worker out of the escalation source', async () => {
+    primeCapabilities(LIAISON_CAPABILITIES)
+    callMock.mockResolvedValueOnce(response({ decision: decision() }))
+
+    await WORKSTREAM_HANDLERS['workstream decision request'](
+      context([
+        ['question', 'Use the v2 API?'],
+        ['option', ['yes=Use it', 'no=Keep v1'].join('\u0000')],
+        ['todo', ['todo-1', 'todo-2'].join('\u0000')],
+        ['worker', 'worker-1'],
+        ['floor', 'scope-change'],
+        ['request', 'req-1']
+      ])
+    )
+
+    expect(rpcCalls()).toEqual([
+      [
+        'workstream.decisionRequest',
+        {
+          question: 'Use the v2 API?',
+          options: [
+            { id: 'yes', label: 'Use it' },
+            { id: 'no', label: 'Keep v1' }
+          ],
+          refs: { todoIds: ['todo-1', 'todo-2'], workerSessionIds: ['worker-1'] },
+          floor: 'scope-change',
+          requestId: 'req-1'
+        }
+      ]
+    ])
+  })
+
+  it('decision request sends no options for a free-text question', async () => {
+    primeCapabilities(LIAISON_CAPABILITIES)
+    callMock.mockResolvedValueOnce(response({ decision: decision() }))
+
+    await WORKSTREAM_HANDLERS['workstream decision request'](context([['question', 'Why?']]))
+
+    expect(rpcCalls()).toEqual([['workstream.decisionRequest', { question: 'Why?', options: [] }]])
+  })
+
+  it('decision settle sends the option or text with its precedent', async () => {
+    primeCapabilities(LIAISON_CAPABILITIES)
+    callMock.mockResolvedValueOnce(response({ decision: decision({ state: 'settled' }) }))
+    primeCapabilities(LIAISON_CAPABILITIES)
+    callMock.mockResolvedValueOnce(response({ decision: decision({ state: 'settled' }) }))
+
+    await WORKSTREAM_HANDLERS['workstream decision settle'](
+      context([
+        ['decision-id', 'dec_1'],
+        ['option', 'yes'],
+        ['precedent', 'dec_0']
+      ])
+    )
+    await WORKSTREAM_HANDLERS['workstream decision settle'](
+      context([
+        ['decision-id', 'dec_2'],
+        ['text', 'Use v2'],
+        ['precedent', 'rule_1'],
+        ['id', 'ws-1']
+      ])
+    )
+
+    expect(rpcCalls()).toEqual([
+      ['workstream.decisionSettle', { decisionId: 'dec_1', optionId: 'yes', precedentId: 'dec_0' }],
+      [
+        'workstream.decisionSettle',
+        { id: 'ws-1', decisionId: 'dec_2', text: 'Use v2', precedentId: 'rule_1' }
+      ]
+    ])
+  })
+
+  it('decision pass sends an optional rewrite', async () => {
+    primeCapabilities(LIAISON_CAPABILITIES)
+    callMock.mockResolvedValueOnce(response({ decision: decision({ state: 'waiting-on-you' }) }))
+
+    await WORKSTREAM_HANDLERS['workstream decision pass'](
+      context([
+        ['decision-id', 'dec_1'],
+        ['question', 'Ship v2 this week?'],
+        ['option', ['y=Ship', 'n=Wait'].join('\u0000')]
+      ])
+    )
+
+    expect(rpcCalls()).toEqual([
+      [
+        'workstream.decisionPass',
+        {
+          decisionId: 'dec_1',
+          question: 'Ship v2 this week?',
+          options: [
+            { id: 'y', label: 'Ship' },
+            { id: 'n', label: 'Wait' }
+          ]
+        }
+      ]
+    ])
+  })
+
+  it('decision pass without a rewrite sends only the decision id', async () => {
+    primeCapabilities(LIAISON_CAPABILITIES)
+    callMock.mockResolvedValueOnce(response({ decision: decision({ state: 'waiting-on-you' }) }))
+
+    await WORKSTREAM_HANDLERS['workstream decision pass'](context([['decision-id', 'dec_1']]))
+
+    expect(rpcCalls()).toEqual([['workstream.decisionPass', { decisionId: 'dec_1' }]])
+  })
+
+  it('decision list filters by state and prints a table of decisions and active rules', async () => {
+    primeCapabilities(LIAISON_CAPABILITIES)
+    callMock.mockResolvedValueOnce(
+      response({
+        decisions: [
+          decision({ floor: 'irreversible', state: 'waiting-on-you' }),
+          decision({
+            id: 'dec_2',
+            number: 2,
+            state: 'settled',
+            settlement: {
+              by: 'liaison',
+              optionId: 'yes',
+              text: null,
+              precedentId: 'rule_1',
+              reopened: false,
+              at: '2026-12-03T00:00:00.000Z'
+            }
+          })
+        ],
+        rules: [rule(), rule({ id: 'rule_2', text: 'Gone', removedAt: '2026-12-03T01:00:00.000Z' })]
+      })
+    )
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await WORKSTREAM_HANDLERS['workstream decision list'](context([['state', 'settled']]))
+
+    expect(rpcCalls()).toEqual([['workstream.decisionList', { state: 'settled' }]])
+    const output = String(log.mock.calls[0]?.[0])
+    expect(output).toContain('#1  waiting-on-you  floor:irreversible  dec_1  Use the v2 API?')
+    expect(output).toContain('answer: yes: Use it (liaison, citing rule_1)')
+    expect(output).toContain('rule_1  Prefer the existing endpoint')
+    expect(output).not.toContain('rule_2')
+  })
+
+  it('decision list shows the original and presented wording and labels the answer from the set the user saw', async () => {
+    primeCapabilities(LIAISON_CAPABILITIES)
+    callMock.mockResolvedValueOnce(
+      response({
+        decisions: [
+          decision({
+            state: 'settled',
+            presented: {
+              question: 'Ship the new endpoint today?',
+              options: [
+                { id: 'go', label: 'Ship today' },
+                { id: 'wait', label: 'Hold' }
+              ]
+            },
+            settlement: {
+              by: 'user',
+              optionId: 'go',
+              text: null,
+              precedentId: null,
+              reopened: false,
+              at: '2026-12-03T00:00:00.000Z'
+            }
+          })
+        ],
+        rules: []
+      })
+    )
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await WORKSTREAM_HANDLERS['workstream decision list'](context([]))
+
+    const output = String(log.mock.calls[0]?.[0])
+    expect(output).toContain('dec_1  Use the v2 API?')
+    expect(output).toContain('presented as: Ship the new endpoint today?')
+    expect(output).toContain('yes: Use it')
+    expect(output).toContain('go: Ship today')
+    expect(output).toContain('answer: go: Ship today (user)')
+  })
+
+  it('decision list prints the raw envelope with --json', async () => {
+    primeCapabilities(LIAISON_CAPABILITIES)
+    const listed = response({ decisions: [decision()], rules: [] })
+    callMock.mockResolvedValueOnce(listed)
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await WORKSTREAM_HANDLERS['workstream decision list'](context([], { json: true }))
+
+    expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toEqual(listed)
+  })
+
+  it('report sends the milestone flag and todo refs', async () => {
+    primeCapabilities(LIAISON_CAPABILITIES)
+    callMock.mockResolvedValueOnce(response(undefined))
+    primeCapabilities(LIAISON_CAPABILITIES)
+    callMock.mockResolvedValueOnce(response(undefined))
+
+    await WORKSTREAM_HANDLERS['workstream report'](
+      context([
+        ['text', 'API merged'],
+        ['milestone', true],
+        ['todo', 'todo-1']
+      ])
+    )
+    await WORKSTREAM_HANDLERS['workstream report'](context([['text', 'Still going']]))
+
+    expect(rpcCalls()).toEqual([
+      ['workstream.report', { text: 'API merged', milestone: true, refs: { todoIds: ['todo-1'] } }],
+      ['workstream.report', { text: 'Still going' }]
+    ])
+  })
+
+  it('directive sends the text and todo refs', async () => {
+    primeCapabilities(LIAISON_CAPABILITIES)
+    callMock.mockResolvedValueOnce(response(undefined))
+
+    await WORKSTREAM_HANDLERS['workstream directive'](
+      context([
+        ['text', 'Hold the release'],
+        ['todo', ['todo-1', 'todo-2'].join('\u0000')]
+      ])
+    )
+
+    expect(rpcCalls()).toEqual([
+      [
+        'workstream.directive',
+        { text: 'Hold the release', refs: { todoIds: ['todo-1', 'todo-2'] } }
+      ]
+    ])
+  })
+
+  it('rule add and remove send the text, origin decision, and rule id', async () => {
+    primeCapabilities(LIAISON_CAPABILITIES)
+    callMock.mockResolvedValueOnce(response({ rule: rule() }))
+    primeCapabilities(LIAISON_CAPABILITIES)
+    callMock.mockResolvedValueOnce(response(undefined))
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await WORKSTREAM_HANDLERS['workstream rule add'](
+      context([
+        ['text', 'Prefer the existing endpoint'],
+        ['from', 'dec_1'],
+        ['id', 'ws-1']
+      ])
+    )
+    await WORKSTREAM_HANDLERS['workstream rule rm'](
+      context([
+        ['rule-id', 'rule_1'],
+        ['id', 'ws-1']
+      ])
+    )
+
+    expect(rpcCalls()).toEqual([
+      [
+        'workstream.ruleAdd',
+        { id: 'ws-1', text: 'Prefer the existing endpoint', fromDecisionId: 'dec_1' }
+      ],
+      ['workstream.ruleRemove', { id: 'ws-1', ruleId: 'rule_1' }]
+    ])
+    expect(String(log.mock.calls[0]?.[0])).toContain('rule_1')
+  })
+
+  it('escalate sends --floor and needs the liaison capability only when it is used', async () => {
+    primeCapabilities(LIAISON_CAPABILITIES)
+    callMock.mockResolvedValueOnce(response({ escalationId: 'esc-1' }))
+
+    await WORKSTREAM_HANDLERS['workstream escalate'](
+      context([...ESCALATE_FLAGS, ['floor', 'irreversible']])
+    )
+
+    expect(rpcCalls()).toEqual([
+      [
+        'workstream.escalate',
+        {
+          workerSessionId: 'worker-1',
+          question: 'Overwrite?',
+          options: [
+            { id: 'a', label: 'Allow' },
+            { id: 'd', label: 'Deny' }
+          ],
+          floor: 'irreversible'
+        }
+      ]
+    ])
+
+    callMock.mockReset()
+    primeCapabilities()
+    await expect(
+      WORKSTREAM_HANDLERS['workstream escalate'](
+        context([...ESCALATE_FLAGS, ['floor', 'irreversible']])
+      )
+    ).rejects.toMatchObject({
+      code: 'incompatible_runtime',
+      message: expect.stringContaining('liaison')
+    })
+    expect(rpcCalls()).toEqual([])
+
+    callMock.mockReset()
+    primeCapabilities()
+    callMock.mockResolvedValueOnce(response({ escalationId: 'esc-2' }))
+    await WORKSTREAM_HANDLERS['workstream escalate'](context(ESCALATE_FLAGS))
+    expect(rpcCalls()).toHaveLength(1)
+  })
+
+  it.each<[string, string, [string, string | boolean][]]>([
+    ['decision request without a question', 'workstream decision request', []],
+    [
+      'decision request with a malformed option',
+      'workstream decision request',
+      [
+        ['question', 'Use v2?'],
+        ['option', 'yes']
+      ]
+    ],
+    [
+      'decision request with an unknown floor',
+      'workstream decision request',
+      [
+        ['question', 'Use v2?'],
+        ['floor', 'whenever']
+      ]
+    ],
+    [
+      'decision settle with neither option nor text',
+      'workstream decision settle',
+      [
+        ['decision-id', 'dec_1'],
+        ['precedent', 'dec_0']
+      ]
+    ],
+    [
+      'decision settle with both option and text',
+      'workstream decision settle',
+      [
+        ['decision-id', 'dec_1'],
+        ['option', 'yes'],
+        ['text', 'Use v2'],
+        ['precedent', 'dec_0']
+      ]
+    ],
+    [
+      'decision settle without a precedent',
+      'workstream decision settle',
+      [
+        ['decision-id', 'dec_1'],
+        ['option', 'yes']
+      ]
+    ],
+    ['decision list with an unknown state', 'workstream decision list', [['state', 'open']]],
+    ['report without text', 'workstream report', []],
+    ['directive without text', 'workstream directive', []],
+    ['rule add without text', 'workstream rule add', []],
+    ['rule rm without an id', 'workstream rule rm', []]
+  ])('%s exits 2 without contacting the app', async (_name, command, flags) => {
+    const failure = await WORKSTREAM_HANDLERS[command](context(flags)).catch(
+      (error: unknown) => error
+    )
+
+    expect(failure).toMatchObject({ code: 'invalid_argument' })
+    expect(exitCodeFor(failure)).toBe(2)
+    expect(callMock).not.toHaveBeenCalled()
+  })
+
+  it('refuses every liaison command when the runtime has workstreams but no liaison', async () => {
+    for (const command of ['workstream decision list', 'workstream report', 'workstream rule rm']) {
+      callMock.mockReset()
+      primeCapabilities()
+
+      await expect(
+        WORKSTREAM_HANDLERS[command](
+          context([
+            ['text', 'x'],
+            ['rule-id', 'rule_1']
+          ])
+        )
+      ).rejects.toMatchObject({ code: 'incompatible_runtime' })
+      expect(rpcCalls()).toEqual([])
+    }
   })
 })
 

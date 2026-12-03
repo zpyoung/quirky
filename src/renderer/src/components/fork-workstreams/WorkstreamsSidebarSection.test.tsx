@@ -13,6 +13,7 @@ type TestState = {
   workstreams: Workstream[]
   rollups: Record<string, { needsYou: number; working: number; done: number }>
   sessions: Record<string, WorkstreamMemberSession[]>
+  dashboardIds: string[]
   repos: Repo[]
   worktreesByRepo: Record<string, Worktree[]>
   folderWorkspaces: never[]
@@ -22,6 +23,7 @@ type TestState = {
   setActiveView: (view: string) => void
   setRightSidebarTab: (tab: string) => void
   setRightSidebarOpen: (open: boolean) => void
+  openWorkstreamDashboard: (workstreamId: string) => void
 }
 
 const mocks = vi.hoisted(() => ({
@@ -31,28 +33,31 @@ const mocks = vi.hoisted(() => ({
   setActiveView: vi.fn(),
   setRightSidebarTab: vi.fn(),
   setRightSidebarOpen: vi.fn(),
+  openWorkstreamDashboard: vi.fn(),
   activateWorktreeFromSidebar: vi.fn(),
   activateStructuredAgentSessionById: vi.fn()
 }))
 
 vi.mock('@/store', async () => {
   const { useSyncExternalStore } = await import('react')
-  return {
-    useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
-      useSyncExternalStore(
-        (listener) => {
-          mocks.listeners.add(listener)
-          return () => mocks.listeners.delete(listener)
-        },
-        () => selector(mocks.state)
-      )
-  }
+  const useAppStore = (selector: (state: Record<string, unknown>) => unknown) =>
+    useSyncExternalStore(
+      (listener) => {
+        mocks.listeners.add(listener)
+        return () => mocks.listeners.delete(listener)
+      },
+      () => selector(mocks.state)
+    )
+  useAppStore.getState = () => mocks.state
+  return { useAppStore }
 })
 
 vi.mock('@/fork-workstreams/workstream-selectors', () => ({
   selectActiveWorkstreams: (state: TestState) => state.workstreams,
   selectWorkstreamRollup: (state: TestState, id: string) => state.rollups[id],
-  selectWorkstreamMemberSessions: (state: TestState, id: string) => state.sessions[id]
+  selectWorkstreamMemberSessions: (state: TestState, id: string) => state.sessions[id],
+  selectWorkstreamHasDashboard: (state: TestState, id: string) => state.dashboardIds.includes(id),
+  selectWorkstreamHomeHostId: (_state: TestState, ws: Workstream) => ws.home.hostId
 }))
 
 vi.mock('@/lib/sidebar-worktree-activation', () => ({
@@ -148,7 +153,7 @@ function session(tree: Worktree, phase: WorkstreamMemberSession['phase']): Works
   }
 }
 
-function setState(workstreams: Workstream[]): void {
+function setState(workstreams: Workstream[], dashboardIds: string[] = []): void {
   const state: TestState = {
     workstreams,
     rollups: { 'ws-1': { needsYou: 1, working: 2, done: 1 } },
@@ -157,6 +162,7 @@ function setState(workstreams: Workstream[]): void {
     },
     repos: [repo('api', 'api'), repo('web', 'web')],
     worktreesByRepo: { api: [apiTree], web: [webTree, webTree2] },
+    dashboardIds,
     folderWorkspaces: [],
     collapsedGroups: new Set<string>(),
     toggleCollapsedGroup: (key) => {
@@ -170,7 +176,8 @@ function setState(workstreams: Workstream[]): void {
     openModal: mocks.openModal,
     setActiveView: mocks.setActiveView,
     setRightSidebarTab: mocks.setRightSidebarTab,
-    setRightSidebarOpen: mocks.setRightSidebarOpen
+    setRightSidebarOpen: mocks.setRightSidebarOpen,
+    openWorkstreamDashboard: mocks.openWorkstreamDashboard
   }
   mocks.state = state
 }
@@ -289,6 +296,30 @@ describe('WorkstreamsSidebarSection', () => {
     await click(byTestId(container, 'ws-select')[0])
 
     expect(mocks.activateWorktreeFromSidebar).toHaveBeenCalledWith('folder:home-1', 'local')
+    expect(mocks.activateStructuredAgentSessionById).toHaveBeenCalledWith({
+      worktreeId: 'folder:home-1',
+      sessionId: 'orch-session'
+    })
+    expect(mocks.setRightSidebarTab).toHaveBeenCalledWith('workstream')
+  })
+
+  it('selecting the header opens the dashboard when the liaison is on and the host supports it', async () => {
+    setState([workstream()], ['ws-1'])
+    const container = await renderSection()
+
+    await click(byTestId(container, 'ws-select')[0])
+
+    expect(mocks.openWorkstreamDashboard).toHaveBeenCalledWith('ws-1')
+    expect(mocks.activateWorktreeFromSidebar).not.toHaveBeenCalled()
+  })
+
+  it('the orchestrator row still steps into the orchestrator when the dashboard exists', async () => {
+    setState([workstream()], ['ws-1'])
+    const container = await renderSection()
+
+    await click(byTestId(container, 'ws-orchestrator-row')[0])
+
+    expect(mocks.openWorkstreamDashboard).not.toHaveBeenCalled()
     expect(mocks.activateStructuredAgentSessionById).toHaveBeenCalledWith({
       worktreeId: 'folder:home-1',
       sessionId: 'orch-session'

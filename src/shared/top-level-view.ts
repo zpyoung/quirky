@@ -14,6 +14,7 @@ const TOP_LEVEL_VIEW_LOOKUP: Record<TopLevelView, true> = {
   heimdall: true,
   ledger: true,
   'workstreams-archive': true,
+  'workstream-dashboard': true,
   issues: true
 }
 

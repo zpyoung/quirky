@@ -1,4 +1,10 @@
 import type {
+  Decision,
+  DecisionOption,
+  DecisionSettlement,
+  StandingRule
+} from '../../shared/fork-workstreams/workstream-decision-types'
+import type {
   Todo,
   Workstream,
   WorkstreamSummary
@@ -86,4 +92,84 @@ export function formatEscalation(result: { escalationId: string }): string {
 
 export function formatAttachedFile(result: { destinationPath: string }): string {
   return `Attached: ${result.destinationPath}`
+}
+
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, ' ').trim()
+}
+
+function describeSettlement(settlement: DecisionSettlement, seen: DecisionOption[]): string {
+  const chosen =
+    settlement.optionId === null
+      ? null
+      : (seen.find((option) => option.id === settlement.optionId) ?? null)
+  const answer = chosen
+    ? `${chosen.id}: ${chosen.label}`
+    : (settlement.optionId ?? settlement.text ?? 'no answer')
+  const cited = settlement.precedentId === null ? '' : `, citing ${settlement.precedentId}`
+  const reopened = settlement.reopened ? ', reopened' : ''
+  return `${oneLine(answer)} (${settlement.by}${cited}${reopened})`
+}
+
+function optionLines(options: DecisionOption[], indent: string): string[] {
+  return options.map((option) => `${indent}${option.id}: ${oneLine(option.label)}`)
+}
+
+function sameOptions(left: DecisionOption[], right: DecisionOption[]): boolean {
+  return (
+    left.length === right.length &&
+    left.every((option, index) => {
+      const other = right[index]
+      return other !== undefined && option.id === other.id && option.label === other.label
+    })
+  )
+}
+
+export function formatDecision(verb: string, decision: Decision): string {
+  return `${verb} decision ${decision.number} (${decision.id}): ${decision.state}.`
+}
+
+export function formatRule(verb: string, rule: StandingRule): string {
+  return `${verb} ${rule.id}: ${oneLine(rule.text)}`
+}
+
+export function formatDecisionList(result: {
+  decisions: Decision[]
+  rules: StandingRule[]
+}): string {
+  const lines = ['Decisions:']
+  if (result.decisions.length === 0) {
+    lines.push('  none')
+  }
+  for (const decision of result.decisions) {
+    const floor = decision.floor === null ? '' : `  floor:${decision.floor}`
+    const retired = decision.retired ? '  retired' : ''
+    lines.push(
+      `  #${decision.number}  ${decision.state}${floor}${retired}  ${decision.id}  ${oneLine(decision.question)}`
+    )
+    const { presented } = decision
+    if (presented !== null && presented.question !== decision.question) {
+      lines.push(`      presented as: ${oneLine(presented.question)}`)
+    }
+    const optionsDiffer = presented !== null && !sameOptions(presented.options, decision.options)
+    if (presented !== null && optionsDiffer) {
+      lines.push('      options asked:', ...optionLines(decision.options, '        '))
+      lines.push('      options presented:', ...optionLines(presented.options, '        '))
+    } else {
+      lines.push(...optionLines(decision.options, '      '))
+    }
+    if (decision.settlement !== null) {
+      const seen = presented?.options ?? decision.options
+      lines.push(`      answer: ${describeSettlement(decision.settlement, seen)}`)
+    }
+  }
+  lines.push('', 'Standing rules:')
+  const active = result.rules.filter((rule) => rule.removedAt === null)
+  if (active.length === 0) {
+    lines.push('  none')
+  }
+  for (const rule of active) {
+    lines.push(`  ${rule.id}  ${oneLine(rule.text)}`)
+  }
+  return lines.join('\n')
 }

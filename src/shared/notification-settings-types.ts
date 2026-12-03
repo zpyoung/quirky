@@ -33,6 +33,7 @@ export type NotificationEventSource =
   | 'terminal-bell'
   | 'pending-ask'
   | 'workstream-milestone'
+  | 'workstream-decisions'
   | 'test'
 
 export type StructuredNotificationRead = StructuredAttentionRead & {
@@ -45,6 +46,8 @@ export type NotificationDispatchRequest = {
   /** Why: useful for fast native failures, but macOS can still drop notifications after 'show'. */
   requireDisplayConfirmation?: boolean
   worktreeId?: string
+  /** The workstream whose dashboard a tap opens on a phone that advertises `workstream-liaison.v1`. */
+  workstreamId?: string
   /** Configured notification source; independent of physical execution location. */
   notificationSourceId?: NotificationSourceId
   /** The server the workspace runs on, so a paired phone opens it there; absent for this desktop's own work. */
@@ -68,9 +71,9 @@ export type NotificationDispatchRequest = {
   agentLastAssistantMessage?: string
   /** The verdict on the turn this notification reports, which picks its wording. */
   agentTurnOutcome?: AgentTurnOutcome
-  /** Read only for sources 'pending-ask' and 'workstream-milestone', whose text is built by their
-   *  sender. Every other source must leave these unset: it builds its own title/body in
-   *  buildNotificationOptions, which does not read these fields at all. */
+  /** Read only for sources 'pending-ask', 'workstream-milestone' and 'workstream-decisions', whose
+   *  text is built by their sender. Every other source must leave these unset: it builds its own
+   *  title/body in buildNotificationOptions, which does not read these fields at all. */
   title?: string
   body?: string
   /**

@@ -29,7 +29,9 @@
         "context": "Contexto",
         "openFolder": "Abrir carpeta",
         "notInWorkstream": "Este espacio de trabajo no forma parte de un flujo de trabajo.",
-        "close": "Cerrar flujo de trabajo…"
+        "close": "Cerrar flujo de trabajo…",
+        "turnOnLiaison": "Activar el enlace",
+        "turnOnLiaisonFailed": "No se pudo activar el enlace"
       }
     }
   }

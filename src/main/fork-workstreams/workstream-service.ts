@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
+import type { WorkstreamLiaison } from '../../shared/fork-workstreams/workstream-decision-types'
 import { MAX_WORKER_CAP, MIN_WORKER_CAP } from '../../shared/fork-workstreams/workstream-schema'
 import type {
   ActivityEntry,
@@ -9,7 +11,9 @@ import type {
   WorkstreamActor,
   WorkstreamOrchestrator,
   WorkstreamCreateParams,
+  WorkstreamDirectiveParams,
   WorkstreamDocKind,
+  WorkstreamReportParams,
   WorkstreamSummary
 } from '../../shared/fork-workstreams/workstream-types'
 import { PublicRpcError } from '../runtime/rpc/public-rpc-error'
@@ -18,9 +22,14 @@ import { buildClosePreview } from './workstream-close'
 import { workstreamError, type WorkstreamCaller } from './workstream-escalation-port'
 import { readWorkstreamDoc, appendWorkstreamLog } from './workstream-folder'
 import { WorkstreamLifecycle } from './workstream-lifecycle'
+import {
+  WorkstreamLiaisonSignals,
+  firstLine,
+  notifyLiaisonState
+} from './workstream-liaison-lifecycle'
 import { WorkstreamMembers } from './workstream-members'
 import { WorkstreamRecordBook } from './workstream-record-book'
-import type { WorkstreamServiceOptions } from './workstream-service-ports'
+import type { WorkstreamServiceOptions, WorkstreamSignalSender } from './workstream-service-ports'
 import { appendTodo, patchTodo, reorderTodos, type TodoPatch } from './workstream-todos'
 import type { WorkstreamWorkerHooks } from '../runtime/orchestration/workstream-worker-hooks'
 
@@ -30,6 +39,15 @@ export type { WorkstreamPorts, WorkstreamServiceOptions } from './workstream-ser
 export type OrchestratorPatch = Partial<
   Pick<WorkstreamOrchestrator, 'agentSessionId' | 'providerSessionId' | 'state' | 'restarts'>
 >
+
+/**
+ * The liaison fields a supervisor may change; the agent, model and Run stay as created. With
+ * `expect`, the patch applies only while the liaison still sits on that Run and session, and with
+ * `expect.enabled` only while it is still turned on.
+ */
+export type LiaisonPatch = Partial<
+  Pick<WorkstreamLiaison, 'agentSessionId' | 'providerSessionId' | 'state' | 'restarts'>
+> & { expect?: { runId: string; agentSessionId: string | null; enabled?: true } }
 
 type MemberTarget = { hostId: string; workspaceKey: WorkspaceKey }
 
@@ -44,6 +62,7 @@ export class WorkstreamService {
   private readonly lifecycle: WorkstreamLifecycle
   private userTodoChange: ((workstreamId: string, todo: Todo | null) => void) | undefined
   private milestoneListener: ((workstream: Workstream, text: string) => void) | undefined
+  private readonly signals: WorkstreamLiaisonSignals
 
   constructor(private readonly options: WorkstreamServiceOptions) {
     this.book = new WorkstreamRecordBook(options.store, options)
@@ -51,6 +70,7 @@ export class WorkstreamService {
     this.lifecycle = new WorkstreamLifecycle(this.book, options.ports)
     this.userTodoChange = options.onUserTodoChange
     this.milestoneListener = options.onMilestone
+    this.signals = new WorkstreamLiaisonSignals(this.book, options.onSignal)
   }
 
   /** Subscribes to record changes; the listener gets the changed workstream's id. */
@@ -66,6 +86,10 @@ export class WorkstreamService {
 
   setMilestoneHandler(handler: ((workstream: Workstream, text: string) => void) | undefined): void {
     this.milestoneListener = handler
+  }
+
+  setSignalHandler(handler: WorkstreamSignalSender | undefined): void {
+    this.signals.setSender(handler)
   }
 
   // reads
@@ -98,14 +122,12 @@ export class WorkstreamService {
     return await readWorkstreamDoc(this.book.requireOwned(id).home.folderPath, doc)
   }
 
-  /** Resolves an omitted id from the verified orchestrator session, else returns the one given. */
+  /** Resolves an omitted id from the verified orchestrator or liaison session, else returns the one given. */
   resolveId(id: string | undefined, caller: WorkstreamCaller): string {
     if (id !== undefined) {
       return id
     }
-    const found = caller.agentSessionId
-      ? this.book.findByOrchestratorSession(caller.agentSessionId)
-      : undefined
+    const found = caller.agentSessionId ? this.findByAgentSession(caller.agentSessionId) : undefined
     if (!found) {
       throw workstreamError(
         'workstream_not_found',
@@ -115,19 +137,32 @@ export class WorkstreamService {
     return found.id
   }
 
-  /** The id of the active workstream this verified session orchestrates, or null when it runs none. */
+  /** The id of the active workstream this verified session orchestrates or liaises for, or null when it runs none. */
   orchestratedWorkstreamId(caller: WorkstreamCaller): string | null {
     return caller.agentSessionId
-      ? (this.book.findByOrchestratorSession(caller.agentSessionId)?.id ?? null)
+      ? (this.findByAgentSession(caller.agentSessionId)?.id ?? null)
       : null
   }
 
-  /** `orchestrator` only for the verified session that runs this workstream. */
+  /** `orchestrator` or `liaison` only for the verified session that runs that role in this workstream. */
   actorFor(id: string, caller: WorkstreamCaller): WorkstreamActor {
-    const session = this.book.all().find((record) => record.id === id)?.orchestrator.agentSessionId
-    return caller.agentSessionId !== null && session === caller.agentSessionId
-      ? 'orchestrator'
-      : 'user'
+    const record = this.book.all().find((entry) => entry.id === id)
+    if (caller.agentSessionId === null) {
+      return 'user'
+    }
+    if (record?.orchestrator.agentSessionId === caller.agentSessionId) {
+      return 'orchestrator'
+    }
+    return record?.liaison?.agentSessionId === caller.agentSessionId ? 'liaison' : 'user'
+  }
+
+  /** Authorization role: the user only when no verified agent session is attached, so an unrelated agent is never the user. */
+  roleFor(id: string, caller: WorkstreamCaller): WorkstreamActor | 'agent' {
+    if (caller.agentSessionId === null) {
+      return 'user'
+    }
+    const actor = this.actorFor(id, caller)
+    return actor === 'user' ? 'agent' : actor
   }
 
   // lifecycle
@@ -188,6 +223,84 @@ export class WorkstreamService {
     })
   }
 
+  /**
+   * Records where the liaison runs now, for the supervisor's resume and restart. A patch whose
+   * `expect` no longer matches leaves the record as it is and announces nothing.
+   */
+  updateLiaison(id: string, patch: LiaisonPatch): Promise<Workstream> {
+    let applied = false
+    return this.book.mutate(
+      id,
+      (draft) => {
+        const { liaison } = draft
+        const { expect } = patch
+        if (
+          !liaison ||
+          (expect !== undefined &&
+            (liaison.runId !== expect.runId ||
+              liaison.agentSessionId !== expect.agentSessionId ||
+              (expect.enabled === true && draft.settings.liaisonEnabled !== true)))
+        ) {
+          return
+        }
+        applied = true
+        if (patch.agentSessionId !== undefined) {
+          liaison.agentSessionId = patch.agentSessionId
+        }
+        if (patch.providerSessionId !== undefined) {
+          liaison.providerSessionId = patch.providerSessionId
+        }
+        if (patch.state !== undefined) {
+          liaison.state = patch.state
+        }
+        if (patch.restarts !== undefined) {
+          liaison.restarts = [...patch.restarts]
+        }
+      },
+      () => {
+        if (applied && patch.state !== undefined) {
+          notifyLiaisonState(id, patch.state)
+        }
+      }
+    )
+  }
+
+  /**
+   * Turns the liaison on or off, for the user only. Turning it on creates its Run and session when
+   * it has none; turning it off closes the session and keeps the decisions and rules. The
+   * orchestrator is told either way.
+   */
+  async setLiaisonEnabled(
+    id: string,
+    enabled: boolean,
+    caller: WorkstreamCaller = { agentSessionId: null }
+  ): Promise<Workstream> {
+    this.assertCallerIs(id, caller, 'user')
+    const { workstream, changed } = await this.lifecycle.liaison.setEnabled(id, enabled)
+    if (changed) {
+      this.signals.send(
+        id,
+        {
+          kind: 'liaison-changed',
+          subject: randomUUID(),
+          summary: enabled ? 'The user turned the liaison on' : 'The user turned the liaison off',
+          by: 'user',
+          envelope: this.signals.envelope('liaison-changed', JSON.stringify({ enabled }))
+        },
+        'orchestrator'
+      )
+    }
+    return workstream
+  }
+
+  /**
+   * Startup repair for a liaison that is enabled but has no seat. Launches only if the current
+   * record still asks for one, and never changes the setting.
+   */
+  recoverMissingLiaisonSeat(id: string): Promise<boolean> {
+    return this.lifecycle.liaison.recoverMissingSeat(id)
+  }
+
   // members and branches
 
   attachMember(
@@ -232,7 +345,10 @@ export class WorkstreamService {
 
   /** The port the orchestration runtime and public gate call, backed by this service. */
   workerHooks(): WorkstreamWorkerHooks {
-    return this.members.hooks()
+    return {
+      ...this.members.hooks(),
+      onClientChatSend: (input) => this.signals.userMessagedOrchestrator(input)
+    }
   }
 
   // todos and activity
@@ -291,6 +407,11 @@ export class WorkstreamService {
     )
   }
 
+  /** Applies a change to the record under its lock and persists it; the decision ledger writes through this. */
+  mutate(id: string, change: (draft: Workstream) => void): Promise<Workstream> {
+    return this.book.mutate(id, change)
+  }
+
   /** Appends an activity entry, subject to the same owner and archive rules as any mutation. */
   async appendActivity(id: string, entry: ActivityEntry): Promise<void> {
     await this.book.mutate(id, (draft) => {
@@ -309,6 +430,75 @@ export class WorkstreamService {
   }
 
   async milestone(id: string, text: string): Promise<void> {
+    await this.recordMilestone(id, text)
+    this.signals.orchestratorReport(id, text)
+  }
+
+  /**
+   * The orchestrator's progress report. A running liaison is woken with the full text; without
+   * one the report lands in the activity feed instead, so it is never lost. A milestone report
+   * also notifies, as `milestone` does.
+   */
+  async report(id: string, input: WorkstreamReportParams, caller: WorkstreamCaller): Promise<void> {
+    this.book.requireActive(id)
+    this.assertCallerIs(id, caller, 'orchestrator')
+    const text = input.text.trim()
+    if (!text) {
+      throw new PublicRpcError(
+        'invalid_argument',
+        'invalid_argument',
+        [],
+        undefined,
+        'A report needs text.'
+      )
+    }
+    const listening = this.signals.liaisonIsRunning(id)
+    this.signals.orchestratorReport(id, text, input.refs)
+    if (input.milestone === true) {
+      await this.recordMilestone(id, text)
+    } else if (!listening) {
+      await this.book.mutate(id, (draft) => {
+        this.book.pushActivity(draft, 'milestone', text, null)
+      })
+    }
+  }
+
+  /** The liaison's instruction to the orchestrator, delivered as a high-priority wake. */
+  async directive(
+    id: string,
+    input: WorkstreamDirectiveParams,
+    caller: WorkstreamCaller
+  ): Promise<void> {
+    this.book.requireActive(id)
+    this.assertCallerIs(id, caller, 'liaison')
+    const text = input.text.trim()
+    if (!text) {
+      throw new PublicRpcError(
+        'invalid_argument',
+        'invalid_argument',
+        [],
+        undefined,
+        'A directive needs text.'
+      )
+    }
+    const summary = `Liaison directive: ${firstLine(text)}`
+    await this.book.mutate(id, (draft) => {
+      this.book.pushActivity(draft, 'milestone', summary, null)
+    })
+    this.signals.send(
+      id,
+      {
+        kind: 'liaison-directive',
+        subject: randomUUID(),
+        summary,
+        by: 'liaison',
+        envelope: this.signals.envelope('liaison-directive', text, input.refs)
+      },
+      'orchestrator'
+    )
+  }
+
+  private async recordMilestone(id: string, text: string): Promise<void> {
     const updated = await this.book.mutate(id, (draft) => {
       this.book.pushActivity(draft, 'milestone', text, null)
     })
@@ -376,6 +566,29 @@ export class WorkstreamService {
 
   private liveWorkerCount(record: Workstream): number {
     return this.options.ports.liveWorkerCount(record.runId)
+  }
+
+  private findByAgentSession(agentSessionId: string): Workstream | undefined {
+    return (
+      this.book.findByOrchestratorSession(agentSessionId) ??
+      this.book
+        .all()
+        .find(
+          (record) =>
+            record.archivedAt === null && record.liaison?.agentSessionId === agentSessionId
+        )
+    )
+  }
+
+  private assertCallerIs(id: string, caller: WorkstreamCaller, allowed: WorkstreamActor): void {
+    const role = this.roleFor(id, caller)
+    if (role !== allowed) {
+      throw workstreamError(
+        'caller_not_allowed',
+        `Only the ${allowed} can do this, and the caller is the ${role}.`,
+        { role }
+      )
+    }
   }
 
   private notifyUserTodo(id: string, by: WorkstreamActor, todo: Todo | null): void {

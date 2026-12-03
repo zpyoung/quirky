@@ -1,7 +1,16 @@
 import type { z } from 'zod'
 import { WORKSTREAMS_RUNTIME_CAPABILITY } from '../../shared/fork-workstreams/capability'
+import { WORKSTREAM_LIAISON_RUNTIME_CAPABILITY } from '../../shared/fork-workstreams/liaison-capability'
 import {
   workstreamAttachFileParams,
+  workstreamDecisionListParams,
+  workstreamDecisionPassParams,
+  workstreamDecisionRequestParams,
+  workstreamDecisionSettleParams,
+  workstreamDirectiveParams,
+  workstreamReportParams,
+  workstreamRuleAddParams,
+  workstreamRuleRemoveParams,
   workstreamEscalateParams,
   workstreamGetParams,
   workstreamListParams,
@@ -13,6 +22,9 @@ import {
 } from '../../shared/fork-workstreams/workstream-rpc-contract'
 import type {
   WorkstreamAttachFileResult,
+  WorkstreamDecisionListResult,
+  WorkstreamDecisionResult,
+  WorkstreamRuleAddResult,
   WorkstreamEscalateParams,
   WorkstreamEscalateResult,
   WorkstreamGetResult,
@@ -27,7 +39,10 @@ import { printResult } from '../format'
 import { RuntimeClientError } from '../runtime/types'
 import {
   formatAttachedFile,
+  formatDecision,
+  formatDecisionList,
   formatEscalation,
+  formatRule,
   formatWorkstreamChange,
   formatWorkstreamDetail,
   formatWorkstreamList
@@ -41,12 +56,22 @@ function invalid(message: string): RuntimeClientError {
   return new RuntimeClientError('invalid_argument', message)
 }
 
-async function requireWorkstreamsCapability(context: HandlerContext): Promise<void> {
+async function requireWorkstreamsCapability(
+  context: HandlerContext,
+  options: { liaison?: boolean } = {}
+): Promise<void> {
   const status = await context.client.call<RuntimeStatus>('status.get')
-  if (!status.result.capabilities?.includes(WORKSTREAMS_RUNTIME_CAPABILITY)) {
+  const capabilities = status.result.capabilities
+  if (!capabilities?.includes(WORKSTREAMS_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
       'This Quirky version does not support workstreams. Update or restart Quirky and try again.'
+    )
+  }
+  if (options.liaison && !capabilities.includes(WORKSTREAM_LIAISON_RUNTIME_CAPABILITY)) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Quirky version does not support the workstream liaison. Update or restart Quirky and try again.'
     )
   }
 }
@@ -77,6 +102,77 @@ function parseEscalationOption(raw: string): { id: string; label: string } {
   return { id, label }
 }
 
+function optionalRepeated(flags: Flags, name: string): string[] | undefined {
+  const values = getRepeatedStringFlag(flags, name)
+  return values.length === 0 ? undefined : values
+}
+
+function optionalRefs(flags: Flags, names: { todoIds?: string; workerSessionIds?: string }) {
+  const todoIds = names.todoIds === undefined ? undefined : optionalRepeated(flags, names.todoIds)
+  const workerSessionIds =
+    names.workerSessionIds === undefined
+      ? undefined
+      : optionalRepeated(flags, names.workerSessionIds)
+  if (todoIds === undefined && workerSessionIds === undefined) {
+    return {}
+  }
+  return {
+    refs: {
+      ...(todoIds === undefined ? {} : { todoIds }),
+      ...(workerSessionIds === undefined ? {} : { workerSessionIds })
+    }
+  }
+}
+
+function optionalFlag(flags: Flags, name: string, key: string): Record<string, string> {
+  const value = getOptionalStringFlag(flags, name)
+  return value === undefined ? {} : { [key]: value }
+}
+
+function parseDecisionOptions(flags: Flags): { id: string; label: string }[] {
+  const options = getRepeatedStringFlag(flags, 'option').map(parseEscalationOption)
+  if (new Set(options.map((option) => option.id)).size !== options.length) {
+    throw invalid('Each --option needs a distinct id')
+  }
+  return options
+}
+
+function buildDecisionRequestParams(flags: Flags) {
+  return parseParams(workstreamDecisionRequestParams, {
+    ...optionalIdParam(flags),
+    question: getRequiredStringFlag(flags, 'question'),
+    options: parseDecisionOptions(flags),
+    ...optionalRefs(flags, { todoIds: 'todo', workerSessionIds: 'worker' }),
+    ...optionalFlag(flags, 'floor', 'floor'),
+    ...optionalFlag(flags, 'request', 'requestId')
+  })
+}
+
+function buildDecisionSettleParams(flags: Flags) {
+  const optionId = getOptionalStringFlag(flags, 'option')
+  const text = getOptionalStringFlag(flags, 'text')
+  if ((optionId === undefined) === (text === undefined)) {
+    throw invalid('Pass exactly one of --option <id> or --text <text>')
+  }
+  return parseParams(workstreamDecisionSettleParams, {
+    ...optionalIdParam(flags),
+    decisionId: getRequiredStringFlag(flags, 'decision-id'),
+    ...(optionId === undefined ? {} : { optionId }),
+    ...(text === undefined ? {} : { text }),
+    precedentId: getRequiredStringFlag(flags, 'precedent')
+  })
+}
+
+function buildDecisionPassParams(flags: Flags) {
+  const options = parseDecisionOptions(flags)
+  return parseParams(workstreamDecisionPassParams, {
+    ...optionalIdParam(flags),
+    decisionId: getRequiredStringFlag(flags, 'decision-id'),
+    ...optionalFlag(flags, 'question', 'question'),
+    ...(options.length === 0 ? {} : { options })
+  })
+}
+
 function buildEscalateParams(flags: Flags): WorkstreamEscalateParams {
   const options = getRepeatedStringFlag(flags, 'option').map(parseEscalationOption)
   if (options.length < MIN_ESCALATION_OPTIONS) {
@@ -88,6 +184,7 @@ function buildEscalateParams(flags: Flags): WorkstreamEscalateParams {
   const workstreamId = getOptionalStringFlag(flags, 'id')
   const requestId = getOptionalStringFlag(flags, 'request')
   return parseParams(workstreamEscalateParams, {
+    ...optionalFlag(flags, 'floor', 'floor'),
     ...(workstreamId === undefined ? {} : { workstreamId }),
     workerSessionId: getRequiredStringFlag(flags, 'worker'),
     ...(requestId === undefined ? {} : { requestId }),
@@ -180,7 +277,7 @@ export const WORKSTREAM_HANDLERS: Record<string, CommandHandler> = {
   },
   'workstream escalate': async (context) => {
     const params = buildEscalateParams(context.flags)
-    await requireWorkstreamsCapability(context)
+    await requireWorkstreamsCapability(context, { liaison: params.floor !== undefined })
     const response = await context.client.call<WorkstreamEscalateResult>(
       'workstream.escalate',
       params
@@ -206,6 +303,88 @@ export const WORKSTREAM_HANDLERS: Record<string, CommandHandler> = {
       params
     )
     printResult(response, context.json, formatAttachedFile)
+  },
+  'workstream decision request': async (context) => {
+    const params = buildDecisionRequestParams(context.flags)
+    await requireWorkstreamsCapability(context, { liaison: true })
+    const response = await context.client.call<WorkstreamDecisionResult>(
+      'workstream.decisionRequest',
+      params
+    )
+    printResult(response, context.json, (result) => formatDecision('Requested', result.decision))
+  },
+  'workstream decision settle': async (context) => {
+    const params = buildDecisionSettleParams(context.flags)
+    await requireWorkstreamsCapability(context, { liaison: true })
+    const response = await context.client.call<WorkstreamDecisionResult>(
+      'workstream.decisionSettle',
+      params
+    )
+    printResult(response, context.json, (result) => formatDecision('Settled', result.decision))
+  },
+  'workstream decision pass': async (context) => {
+    const params = buildDecisionPassParams(context.flags)
+    await requireWorkstreamsCapability(context, { liaison: true })
+    const response = await context.client.call<WorkstreamDecisionResult>(
+      'workstream.decisionPass',
+      params
+    )
+    printResult(response, context.json, (result) => formatDecision('Passed', result.decision))
+  },
+  'workstream decision list': async (context) => {
+    const params = parseParams(workstreamDecisionListParams, {
+      ...optionalIdParam(context.flags),
+      ...optionalFlag(context.flags, 'state', 'state')
+    })
+    await requireWorkstreamsCapability(context, { liaison: true })
+    const response = await context.client.call<WorkstreamDecisionListResult>(
+      'workstream.decisionList',
+      params
+    )
+    printResult(response, context.json, formatDecisionList)
+  },
+  'workstream report': async (context) => {
+    const params = parseParams(workstreamReportParams, {
+      ...optionalIdParam(context.flags),
+      text: getRequiredStringFlag(context.flags, 'text'),
+      ...(context.flags.get('milestone') === true ? { milestone: true } : {}),
+      ...optionalRefs(context.flags, { todoIds: 'todo' })
+    })
+    await requireWorkstreamsCapability(context, { liaison: true })
+    const response = await context.client.call<void>('workstream.report', params)
+    printResult(response, context.json, () => 'Reported.')
+  },
+  'workstream directive': async (context) => {
+    const params = parseParams(workstreamDirectiveParams, {
+      ...optionalIdParam(context.flags),
+      text: getRequiredStringFlag(context.flags, 'text'),
+      ...optionalRefs(context.flags, { todoIds: 'todo' })
+    })
+    await requireWorkstreamsCapability(context, { liaison: true })
+    const response = await context.client.call<void>('workstream.directive', params)
+    printResult(response, context.json, () => 'Directive sent.')
+  },
+  'workstream rule add': async (context) => {
+    const params = parseParams(workstreamRuleAddParams, {
+      ...optionalIdParam(context.flags),
+      text: getRequiredStringFlag(context.flags, 'text'),
+      ...optionalFlag(context.flags, 'from', 'fromDecisionId')
+    })
+    await requireWorkstreamsCapability(context, { liaison: true })
+    const response = await context.client.call<WorkstreamRuleAddResult>(
+      'workstream.ruleAdd',
+      params
+    )
+    printResult(response, context.json, (result) => formatRule('Added rule', result.rule))
+  },
+  'workstream rule rm': async (context) => {
+    const params = parseParams(workstreamRuleRemoveParams, {
+      ...optionalIdParam(context.flags),
+      ruleId: getRequiredStringFlag(context.flags, 'rule-id')
+    })
+    await requireWorkstreamsCapability(context, { liaison: true })
+    const response = await context.client.call<void>('workstream.ruleRemove', params)
+    printResult(response, context.json, () => 'Rule removed.')
   },
   'workstream list': async (context) => {
     const archived = context.flags.get('archived')

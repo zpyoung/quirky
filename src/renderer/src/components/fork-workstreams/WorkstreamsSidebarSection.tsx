@@ -5,6 +5,8 @@ import { activateWorktreeFromSidebar } from '@/lib/sidebar-worktree-activation'
 import { activateStructuredAgentSessionById } from '@/lib/structured-agent-session-tab-activation'
 import {
   selectActiveWorkstreams,
+  selectWorkstreamHasDashboard,
+  selectWorkstreamHomeHostId,
   selectWorkstreamMemberSessions,
   selectWorkstreamRollup
 } from '@/fork-workstreams/workstream-selectors'
@@ -31,6 +33,29 @@ function activateWorkspace(workspaceKey: string, hostId: string): void {
     workspaceIdFromKey(workspaceKey),
     normalizeExecutionHostId(hostId) ?? undefined
   )
+}
+
+/** Brings the orchestrator's chat to the front in the workstream's home workspace and opens the Workstream tab. */
+export function openWorkstreamOrchestrator(
+  workstream: Workstream,
+  rightSidebar: {
+    setRightSidebarOpen: (open: boolean) => void
+    setRightSidebarTab: (tab: 'workstream') => void
+  }
+): void {
+  const { home, orchestrator } = workstream
+  activateWorkspace(
+    home.workspaceKey,
+    selectWorkstreamHomeHostId(useAppStore.getState(), workstream)
+  )
+  if (orchestrator.agentSessionId) {
+    activateStructuredAgentSessionById({
+      worktreeId: workspaceIdFromKey(home.workspaceKey),
+      sessionId: orchestrator.agentSessionId
+    })
+  }
+  rightSidebar.setRightSidebarOpen(true)
+  rightSidebar.setRightSidebarTab('workstream')
 }
 
 function WorkstreamGroup({ workstream }: { workstream: Workstream }): React.JSX.Element {
@@ -61,18 +86,17 @@ function WorkstreamGroup({ workstream }: { workstream: Workstream }): React.JSX.
     })
   }, [workstream, sessions, repos, worktreesByRepo, folderWorkspaces])
 
-  const openOrchestrator = useCallback(() => {
-    const { home, orchestrator } = workstream
-    activateWorkspace(home.workspaceKey, home.hostId)
-    if (orchestrator.agentSessionId) {
-      activateStructuredAgentSessionById({
-        worktreeId: workspaceIdFromKey(home.workspaceKey),
-        sessionId: orchestrator.agentSessionId
-      })
-    }
-    setRightSidebarOpen(true)
-    setRightSidebarTab('workstream')
-  }, [workstream, setRightSidebarOpen, setRightSidebarTab])
+  const hasDashboard = useAppStore((s) => selectWorkstreamHasDashboard(s, workstream.id))
+  const openWorkstreamDashboard = useAppStore((s) => s.openWorkstreamDashboard)
+
+  const openOrchestrator = useCallback(
+    () => openWorkstreamOrchestrator(workstream, { setRightSidebarOpen, setRightSidebarTab }),
+    [workstream, setRightSidebarOpen, setRightSidebarTab]
+  )
+  const openWorkstream = useCallback(
+    () => (hasDashboard ? openWorkstreamDashboard(workstream.id) : openOrchestrator()),
+    [hasDashboard, openWorkstreamDashboard, openOrchestrator, workstream.id]
+  )
 
   return (
     <div data-testid="ws-group" data-workstream-id={workstream.id}>
@@ -80,7 +104,7 @@ function WorkstreamGroup({ workstream }: { workstream: Workstream }): React.JSX.
         name={workstream.name}
         rollup={rollup}
         collapsed={collapsed}
-        onSelect={openOrchestrator}
+        onSelect={openWorkstream}
         onToggle={() => toggleCollapsedGroup(collapseKeyFor(workstream.id))}
       />
       {!collapsed && (
