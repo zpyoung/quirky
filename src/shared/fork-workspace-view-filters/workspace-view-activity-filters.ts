@@ -43,20 +43,25 @@ function readBoolean(value: unknown, fallback: boolean): boolean {
 
 /**
  * A stored view's activity group with every missing or malformed field at its default. A view
- * saved before the group existed derives its window from the hide-sleeping row filter.
+ * saved before the group existed (missing or not an object) derives its window from the
+ * hide-sleeping row filter; inside an existing group a malformed window is just the default.
  */
 export function normalizeWorkspaceViewActivityFilters(
   value: unknown,
   legacyHideSleeping: boolean
 ): WorkspaceViewActivityFilters {
-  const raw = isRecord(value) ? value : {}
   const defaults = DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS
+  if (!isRecord(value)) {
+    return {
+      ...defaults,
+      activityWindow: legacyHideSleeping ? 'live-only' : defaults.activityWindow
+    }
+  }
+  const raw = value
   return {
     activityWindow: isWorkspaceActivityWindow(raw.activityWindow)
       ? raw.activityWindow
-      : legacyHideSleeping
-        ? 'live-only'
-        : defaults.activityWindow,
+      : defaults.activityWindow,
     activityCustomDays: isValidWorkspaceActivityCustomDays(raw.activityCustomDays)
       ? raw.activityCustomDays
       : defaults.activityCustomDays,

@@ -37,6 +37,13 @@ describe('normalizeWorkspaceViewActivityFilters', () => {
     ).toBe('week')
   })
 
+  it('defaults a malformed window inside an existing group regardless of the legacy filter', () => {
+    expect(
+      normalizeWorkspaceViewActivityFilters({ activityWindow: 'invalid' }, true).activityWindow
+    ).toBe('all')
+    expect(normalizeWorkspaceViewActivityFilters({}, true).activityWindow).toBe('all')
+  })
+
   it('falls back field by field when one value is malformed', () => {
     expect(
       normalizeWorkspaceViewActivityFilters(
