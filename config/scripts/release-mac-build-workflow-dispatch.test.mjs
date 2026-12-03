@@ -193,9 +193,12 @@ const splitRun = {
   conclusion: 'success'
 }
 
+const noEarlierRuns = jsonResponse(200, { workflow_runs: [] })
+
 describe('release mac build split dispatch and verification', () => {
   it('waits for the exact dispatched run metadata to become consistent', async () => {
     const { fetch, requests } = createGitHubFetch([
+      noEarlierRuns,
       jsonResponse(200, { workflow_run_id: 123 }),
       jsonResponse(200, { ...splitRun, display_title: 'Release macOS Build', run_attempt: 0 }),
       jsonResponse(200, splitRun)
@@ -205,8 +208,8 @@ describe('release mac build split dispatch and verification', () => {
     await expect(
       executeReleaseMacBuildMode('dispatch', splitEnvironment, { fetch, sleep, appendOutput })
     ).resolves.toMatchObject({ id: 123 })
-    expect(requests.map((request) => request.method)).toEqual(['POST', 'GET', 'GET'])
-    expect(requests.slice(1).map((request) => request.path)).toEqual([
+    expect(requests.map((request) => request.method)).toEqual(['GET', 'POST', 'GET', 'GET'])
+    expect(requests.slice(2).map((request) => request.path)).toEqual([
       '/repos/stablyai/orca/actions/runs/123',
       '/repos/stablyai/orca/actions/runs/123'
     ])
@@ -216,6 +219,7 @@ describe('release mac build split dispatch and verification', () => {
 
   it('rejects persistently mismatched metadata without redispatching or recording outputs', async () => {
     const { fetch, requests } = createGitHubFetch([
+      noEarlierRuns,
       jsonResponse(200, { workflow_run_id: 123 }),
       ...Array.from({ length: 7 }, () =>
         jsonResponse(200, { ...splitRun, display_title: 'Another release' })
@@ -231,9 +235,56 @@ describe('release mac build split dispatch and verification', () => {
     expect(appendOutput).not.toHaveBeenCalled()
   })
 
+  it('retries a read-after-write 404 for the run it just dispatched', async () => {
+    const { fetch, requests } = createGitHubFetch([
+      noEarlierRuns,
+      jsonResponse(200, { workflow_run_id: 123 }),
+      jsonResponse(404, { message: 'Not Found' }),
+      jsonResponse(200, splitRun)
+    ])
+    const sleep = vi.fn()
+    const appendOutput = vi.fn()
+    await expect(
+      executeReleaseMacBuildMode('dispatch', splitEnvironment, { fetch, sleep, appendOutput })
+    ).resolves.toMatchObject({ id: 123 })
+    expect(requests.filter((request) => request.method === 'POST')).toHaveLength(1)
+    expect(sleep).toHaveBeenCalledWith(5_000)
+    expect(appendOutput).toHaveBeenCalledOnce()
+  })
+
+  it("cancels this release run's live mac builds before dispatching a fresh one", async () => {
+    const title = splitRun.display_title
+    const { fetch, requests } = createGitHubFetch([
+      jsonResponse(200, {
+        workflow_runs: [
+          { id: 100, display_title: title, status: 'in_progress' },
+          { id: 101, display_title: title, status: 'queued' },
+          { id: 102, display_title: title, status: 'completed' },
+          { id: 103, display_title: 'Mac release build v1.2.3-rc.4 (778)', status: 'in_progress' }
+        ]
+      }),
+      jsonResponse(202, {}),
+      jsonResponse(409, { message: 'Cannot cancel a workflow run that is completed.' }),
+      jsonResponse(200, { workflow_run_id: 123 }),
+      jsonResponse(200, splitRun)
+    ])
+    await executeReleaseMacBuildMode('dispatch', splitEnvironment, {
+      fetch,
+      appendOutput: vi.fn()
+    })
+    expect(requests.map((request) => `${request.method} ${request.path}`)).toEqual([
+      'GET /repos/stablyai/orca/actions/workflows/release-mac-build.yml/runs',
+      'POST /repos/stablyai/orca/actions/runs/100/cancel',
+      'POST /repos/stablyai/orca/actions/runs/101/cancel',
+      'POST /repos/stablyai/orca/actions/workflows/release-mac-build.yml/dispatches',
+      'GET /repos/stablyai/orca/actions/runs/123'
+    ])
+  })
+
   it('returns a live run identity without holding a runner while macOS builds', async () => {
     const live = { ...splitRun, status: 'in_progress', conclusion: null }
     const { fetch, requests } = createGitHubFetch([
+      noEarlierRuns,
       jsonResponse(200, { workflow_run_id: 123, html_url: live.html_url }),
       jsonResponse(200, live)
     ])
@@ -244,8 +295,8 @@ describe('release mac build split dispatch and verification', () => {
       now: () => Date.parse('2026-06-30T12:00:00Z')
     })
     expect(result.status).toBe('in_progress')
-    expect(requests.map((request) => request.method)).toEqual(['POST', 'GET'])
-    expect(requests[0].headers['X-GitHub-Api-Version']).toBe('2026-03-10')
+    expect(requests.map((request) => request.method)).toEqual(['GET', 'POST', 'GET'])
+    expect(requests[1].headers['X-GitHub-Api-Version']).toBe('2026-03-10')
     expect(appendOutput).toHaveBeenCalledWith(
       splitEnvironment.GITHUB_OUTPUT,
       `run_id=123\nworkflow_sha=${splitRun.head_sha}\nrun_attempt=1\nwait_deadline_ms=${splitEnvironment.RELEASE_MAC_BUILD_WAIT_DEADLINE_MS}\n`
@@ -256,6 +307,7 @@ describe('release mac build split dispatch and verification', () => {
     'fails closed when a dispatch response cannot identify its exact child: %j',
     async (response) => {
       const { fetch, requests } = createGitHubFetch([
+        noEarlierRuns,
         jsonResponse(response == null ? 204 : 200, response),
         jsonResponse(200, { workflow_runs: [splitRun] })
       ])
@@ -267,7 +319,7 @@ describe('release mac build split dispatch and verification', () => {
           now: () => Date.parse('2026-06-30T12:00:00Z')
         })
       ).rejects.toThrow(/refusing ambiguous discovery/)
-      expect(requests.map((request) => request.method)).toEqual(['POST'])
+      expect(requests.map((request) => request.method)).toEqual(['GET', 'POST'])
       expect(appendOutput).not.toHaveBeenCalled()
     }
   )
