@@ -71,6 +71,7 @@ import type { SharedSkillSessionRegistry } from '../native-chat/shared-skills/sh
 import { resolveNativeChatVisualsSkillLocation } from '../native-chat/native-chat-visuals-skill-location'
 import type { StructuredAgentSessionSharedSkillsDeps } from '../native-chat/agent-session-wire/structured-agent-session-shared-skills'
 import type { GlobalSettings } from '../../shared/global-settings-types'
+import type { DirectoryEnvironmentResolver } from './direnv-directory-environment'
 
 /** Whether this profile holds a structured chat: a record or tab in the journal database. */
 export function hasPersistedStructuredAgentSessionStore(
@@ -129,6 +130,9 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   resolveAgentFullAccess?: (agent: string) => boolean
   /** The user's per-agent environment overlay from settings, laid over every agent's base env. */
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
+  /** A chat's launch folder's own environment changes. Wired by the real hosts only, so a test
+   *  runtime never runs the user's direnv. */
+  resolveDirectoryEnvironment?: DirectoryEnvironmentResolver
   /** The settings a per-agent Command override is read from, for the same agents. */
   resolveAgentCommandSettings?: () => StructuredAgentCommandSettings
   resolveEnvironment?: () => Promise<NodeJS.ProcessEnv>
