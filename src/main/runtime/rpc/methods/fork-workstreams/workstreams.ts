@@ -1,4 +1,15 @@
 import {
+  workstreamDecisionAnswerParams,
+  workstreamDecisionListParams,
+  workstreamDecisionPassParams,
+  workstreamDecisionReopenParams,
+  workstreamDecisionRequestParams,
+  workstreamDecisionSettleParams,
+  workstreamDirectiveParams,
+  workstreamReportParams,
+  workstreamRuleAddParams,
+  workstreamRuleRemoveParams,
+  workstreamSetLiaisonEnabledParams,
   workstreamAttachFileParams,
   workstreamAttachMemberParams,
   workstreamCloseCommitParams,
@@ -20,6 +31,7 @@ import {
 } from '../../../../../shared/fork-workstreams/workstream-rpc-contract'
 import { projectWorkstreamForWire } from '../../../../../shared/fork-workstreams/workstream-activity-wire'
 import type { RuntimeConstructionServices } from '../../../construction/runtime-construction-services'
+import { getWorkstreamDecisions } from '../../../../fork-workstreams/workstream-decisions'
 import { getWorkstreamEscalationHandler } from '../../../../fork-workstreams/workstream-escalation-port'
 import type { WorkstreamCaller } from '../../../../fork-workstreams/workstream-escalation-port'
 import type { WorkstreamService } from '../../../../fork-workstreams/workstream-service'
@@ -108,6 +120,30 @@ async function resolveMutationTarget(
   return { service, caller, id }
 }
 
+/** `resolveMutationTarget` for params that carry the optional workstream `id`. */
+function targetOf(context: RpcContext, method: string, params: { id?: string }) {
+  return resolveMutationTarget(context, method, params, params.id)
+}
+
+/** The answer to a decision is the user's: neither the orchestrator nor the liaison may give it. */
+async function resolveUserDecisionCaller(
+  context: RpcContext,
+  method: string,
+  params: unknown
+): Promise<WorkstreamCaller> {
+  const caller = await callerOf(context, method, params)
+  if (requireWorkstreamService(context.runtime).orchestratedWorkstreamId(caller) !== null) {
+    throw new PublicRpcError(
+      'unauthorized',
+      'agent_cannot_answer_decision',
+      [],
+      undefined,
+      'A decision is answered by the user, never by an orchestrator or a liaison.'
+    )
+  }
+  return caller
+}
+
 /**
  * RPC surface of the workstream service. Calls an orchestrator makes about its own workstream omit
  * `id`; it is then resolved from the verified session, and the actor recorded for a todo is
@@ -155,12 +191,7 @@ export const WORKSTREAM_METHODS = [
     permission: 'workspace',
     params: workstreamUpdateSettingsParams,
     handler: async (params, context) => {
-      const { service, id } = await resolveMutationTarget(
-        context,
-        'workstream.updateSettings',
-        params,
-        params.id
-      )
+      const { service, id } = await targetOf(context, 'workstream.updateSettings', params)
       return { workstream: projectWorkstreamForWire(await service.updateSettings(id, params)) }
     }
   }),
@@ -169,12 +200,7 @@ export const WORKSTREAM_METHODS = [
     permission: 'workspace',
     params: workstreamAttachMemberParams,
     handler: async (params, context) => {
-      const { service, caller } = await resolveMutationTarget(
-        context,
-        'workstream.attachMember',
-        params,
-        params.id
-      )
+      const { service, caller } = await targetOf(context, 'workstream.attachMember', params)
       const actor = service.actorFor(params.id, caller)
       if (actor === 'orchestrator') {
         // attaching is the user's call; an orchestrator creates owned members through worker-start
@@ -202,12 +228,7 @@ export const WORKSTREAM_METHODS = [
     permission: 'workspace',
     params: workstreamDetachMemberParams,
     handler: async (params, context) => {
-      const { service, id } = await resolveMutationTarget(
-        context,
-        'workstream.detachMember',
-        params,
-        params.id
-      )
+      const { service, id } = await targetOf(context, 'workstream.detachMember', params)
       return {
         workstream: projectWorkstreamForWire(
           await service.detachMember(id, {
@@ -223,12 +244,7 @@ export const WORKSTREAM_METHODS = [
     permission: 'workspace',
     params: workstreamTodoAddParams,
     handler: async (params, context) => {
-      const { service, caller, id } = await resolveMutationTarget(
-        context,
-        'workstream.todoAdd',
-        params,
-        params.id
-      )
+      const { service, caller, id } = await targetOf(context, 'workstream.todoAdd', params)
       return {
         workstream: projectWorkstreamForWire(
           await service.addTodo(id, {
@@ -244,12 +260,7 @@ export const WORKSTREAM_METHODS = [
     permission: 'workspace',
     params: workstreamTodoUpdateParams,
     handler: async (params, context) => {
-      const { service, caller, id } = await resolveMutationTarget(
-        context,
-        'workstream.todoUpdate',
-        params,
-        params.id
-      )
+      const { service, caller, id } = await targetOf(context, 'workstream.todoUpdate', params)
       return {
         workstream: projectWorkstreamForWire(
           await service.updateTodo(
@@ -267,12 +278,7 @@ export const WORKSTREAM_METHODS = [
     permission: 'workspace',
     params: workstreamTodoReorderParams,
     handler: async (params, context) => {
-      const { service, caller, id } = await resolveMutationTarget(
-        context,
-        'workstream.todoReorder',
-        params,
-        params.id
-      )
+      const { service, caller, id } = await targetOf(context, 'workstream.todoReorder', params)
       return {
         workstream: projectWorkstreamForWire(
           await service.reorderTodos(id, params.todoIds, service.actorFor(id, caller))
@@ -285,12 +291,7 @@ export const WORKSTREAM_METHODS = [
     permission: 'workspace',
     params: workstreamLogParams,
     handler: async (params, context) => {
-      const { service, id } = await resolveMutationTarget(
-        context,
-        'workstream.log',
-        params,
-        params.id
-      )
+      const { service, id } = await targetOf(context, 'workstream.log', params)
       await service.log(id, params.text)
     }
   }),
@@ -299,12 +300,7 @@ export const WORKSTREAM_METHODS = [
     permission: 'workspace',
     params: workstreamMilestoneParams,
     handler: async (params, context) => {
-      const { service, id } = await resolveMutationTarget(
-        context,
-        'workstream.milestone',
-        params,
-        params.id
-      )
+      const { service, id } = await targetOf(context, 'workstream.milestone', params)
       await service.milestone(id, params.text)
     }
   }),
@@ -345,12 +341,7 @@ export const WORKSTREAM_METHODS = [
     permission: 'workspace',
     params: workstreamAttachFileParams,
     handler: async (params, context) => {
-      const { service, id } = await resolveMutationTarget(
-        context,
-        'workstream.attachFile',
-        params,
-        params.id
-      )
+      const { service, id } = await targetOf(context, 'workstream.attachFile', params)
       return service.attachFile(id, params)
     }
   }),
@@ -365,12 +356,7 @@ export const WORKSTREAM_METHODS = [
     permission: 'workspace',
     params: workstreamCloseCommitParams,
     handler: async (params, context) => {
-      const { service, id } = await resolveMutationTarget(
-        context,
-        'workstream.closeCommit',
-        params,
-        params.id
-      )
+      const { service, id } = await targetOf(context, 'workstream.closeCommit', params)
       return { workstream: projectWorkstreamForWire(await service.closeCommit(id, params)) }
     }
   }),
@@ -379,13 +365,115 @@ export const WORKSTREAM_METHODS = [
     permission: 'workspace',
     params: workstreamReopenParams,
     handler: async (params, context) => {
-      const { service, id } = await resolveMutationTarget(
-        context,
-        'workstream.reopen',
-        params,
-        params.id
-      )
+      const { service, id } = await targetOf(context, 'workstream.reopen', params)
       return { workstream: projectWorkstreamForWire(await service.reopen(id)) }
+    }
+  }),
+  defineMethod({
+    name: 'workstream.decisionRequest',
+    permission: 'workspace',
+    params: workstreamDecisionRequestParams,
+    handler: async (params, context) => {
+      const { caller, id } = await targetOf(context, 'workstream.decisionRequest', params)
+      return getWorkstreamDecisions().request({ ...params, id }, caller)
+    }
+  }),
+  defineMethod({
+    name: 'workstream.decisionSettle',
+    permission: 'workspace',
+    params: workstreamDecisionSettleParams,
+    handler: async (params, context) => {
+      const { caller, id } = await targetOf(context, 'workstream.decisionSettle', params)
+      return getWorkstreamDecisions().settle({ ...params, id }, caller)
+    }
+  }),
+  defineMethod({
+    name: 'workstream.decisionPass',
+    permission: 'workspace',
+    params: workstreamDecisionPassParams,
+    handler: async (params, context) => {
+      const { caller, id } = await targetOf(context, 'workstream.decisionPass', params)
+      return getWorkstreamDecisions().pass({ ...params, id }, caller)
+    }
+  }),
+  defineMethod({
+    name: 'workstream.decisionAnswer',
+    permission: 'workspace',
+    params: workstreamDecisionAnswerParams,
+    handler: async (params, context) => {
+      const caller = await resolveUserDecisionCaller(context, 'workstream.decisionAnswer', params)
+      return getWorkstreamDecisions().answer(params, caller)
+    }
+  }),
+  defineMethod({
+    name: 'workstream.decisionReopen',
+    permission: 'workspace',
+    params: workstreamDecisionReopenParams,
+    handler: async (params, context) => {
+      const caller = await resolveUserDecisionCaller(context, 'workstream.decisionReopen', params)
+      return getWorkstreamDecisions().reopen(params, caller)
+    }
+  }),
+  defineMethod({
+    name: 'workstream.decisionList',
+    permission: 'workspace',
+    params: workstreamDecisionListParams,
+    handler: async (params, context) => {
+      const caller = await callerOf(context, 'workstream.decisionList', params)
+      return getWorkstreamDecisions().list(params, caller)
+    }
+  }),
+  defineMethod({
+    name: 'workstream.report',
+    permission: 'workspace',
+    params: workstreamReportParams,
+    handler: async (params, context) => {
+      const { service, caller, id } = await targetOf(context, 'workstream.report', params)
+      await service.report(id, params, caller)
+    }
+  }),
+  defineMethod({
+    name: 'workstream.directive',
+    permission: 'workspace',
+    params: workstreamDirectiveParams,
+    handler: async (params, context) => {
+      const { service, caller, id } = await targetOf(context, 'workstream.directive', params)
+      await service.directive(id, params, caller)
+    }
+  }),
+  defineMethod({
+    name: 'workstream.ruleAdd',
+    permission: 'workspace',
+    params: workstreamRuleAddParams,
+    handler: async (params, context) => {
+      const { caller, id } = await targetOf(context, 'workstream.ruleAdd', params)
+      return getWorkstreamDecisions().addRule({ ...params, id }, caller)
+    }
+  }),
+  defineMethod({
+    name: 'workstream.ruleRemove',
+    permission: 'workspace',
+    params: workstreamRuleRemoveParams,
+    handler: async (params, context) => {
+      const { caller, id } = await targetOf(context, 'workstream.ruleRemove', params)
+      await getWorkstreamDecisions().removeRule({ ...params, id }, caller)
+    }
+  }),
+  defineMethod({
+    name: 'workstream.setLiaisonEnabled',
+    permission: 'workspace',
+    params: workstreamSetLiaisonEnabledParams,
+    handler: async (params, context) => {
+      const { service, caller, id } = await targetOf(
+        context,
+        'workstream.setLiaisonEnabled',
+        params
+      )
+      return {
+        workstream: projectWorkstreamForWire(
+          await service.setLiaisonEnabled(id, params.enabled, caller)
+        )
+      }
     }
   })
 ]

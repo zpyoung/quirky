@@ -373,6 +373,11 @@ export class WorkstreamService {
     )
   }
 
+  /** Applies a change to the record under its lock and persists it; the decision ledger writes through this. */
+  mutate(id: string, change: (draft: Workstream) => void): Promise<Workstream> {
+    return this.book.mutate(id, change)
+  }
+
   /** Appends an activity entry, subject to the same owner and archive rules as any mutation. */
   async appendActivity(id: string, entry: ActivityEntry): Promise<void> {
     await this.book.mutate(id, (draft) => {
