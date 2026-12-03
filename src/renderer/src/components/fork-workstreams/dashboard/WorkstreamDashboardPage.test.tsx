@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   setActiveView: vi.fn(),
   openStandingRules: vi.fn(),
   openDecisionDetail: vi.fn(),
-  setLiaisonEnabled: vi.fn(),
+  runWorkstreamMutation: vi.fn(),
   chatProps: vi.fn(),
   rollup: { needsYou: 0, working: 0, done: 0 },
   sessions: [] as WorkstreamMemberSession[]
@@ -179,7 +179,8 @@ function setState(ws: Workstream | null): void {
     setRightSidebarOpen: vi.fn(),
     setRightSidebarTab: vi.fn(),
     openStandingRules: mocks.openStandingRules,
-    openDecisionDetail: mocks.openDecisionDetail
+    openDecisionDetail: mocks.openDecisionDetail,
+    runWorkstreamMutation: mocks.runWorkstreamMutation
   }
 }
 
@@ -205,15 +206,14 @@ beforeEach(() => {
   mocks.listeners.clear()
   mocks.rollup = { needsYou: 0, working: 2, done: 1 }
   mocks.sessions = []
-  mocks.setLiaisonEnabled.mockResolvedValue({})
+  mocks.runWorkstreamMutation.mockResolvedValue({})
   Object.defineProperty(window, 'api', {
     configurable: true,
     value: {
       workstreams: {
         list: vi.fn(),
         get: vi.fn(),
-        onChanged: vi.fn(),
-        setLiaisonEnabled: mocks.setLiaisonEnabled
+        onChanged: vi.fn()
       }
     }
   })
@@ -294,7 +294,10 @@ describe('WorkstreamDashboardPage', () => {
       banner.querySelector('button')!.click()
     })
 
-    expect(mocks.setLiaisonEnabled).toHaveBeenCalledWith({ id: 'ws-1', enabled: true })
+    expect(mocks.runWorkstreamMutation).toHaveBeenCalledWith('ws-1', 'setLiaisonEnabled', {
+      id: 'ws-1',
+      enabled: true
+    })
   })
 
   it('shows a hint instead of the cards when nothing exists yet', async () => {

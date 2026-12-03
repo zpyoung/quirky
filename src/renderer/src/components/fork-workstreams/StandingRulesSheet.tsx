@@ -6,7 +6,7 @@ import { selectActiveRules } from '@/fork-workstreams/workstream-selectors'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import type { StandingRule } from '../../../../shared/fork-workstreams/workstream-decision-types'
-import { DecisionActionError, useWorkstreamBridgeAction } from './WorkstreamDecisionBatchRow'
+import { DecisionActionError, useWorkstreamMutationAction } from './WorkstreamDecisionBatchRow'
 
 function RuleRow({
   rule,
@@ -49,20 +49,18 @@ export function StandingRulesSheet({
   const rules = useAppStore((state) => selectActiveRules(state, workstreamId))
   const decisions = useAppStore((state) => state.workstreamsById[workstreamId]?.decisions)
   const [text, setText] = useState('')
-  const action = useWorkstreamBridgeAction()
+  const action = useWorkstreamMutationAction(workstreamId)
   const trimmed = text.trim()
 
   const add = (): void => {
     if (trimmed === '' || action.pending) {
       return
     }
-    void action
-      .run((bridge) => bridge.ruleAdd({ id: workstreamId, text: trimmed }))
-      .then((ok) => {
-        if (ok) {
-          setText('')
-        }
-      })
+    void action.run('ruleAdd', { id: workstreamId, text: trimmed }).then((ok) => {
+      if (ok) {
+        setText('')
+      }
+    })
   }
 
   return (
@@ -109,9 +107,7 @@ export function StandingRulesSheet({
                     }
                     disabled={action.pending}
                     onRemove={() => {
-                      void action.run((bridge) =>
-                        bridge.ruleRemove({ id: workstreamId, ruleId: rule.id })
-                      )
+                      void action.run('ruleRemove', { id: workstreamId, ruleId: rule.id })
                     }}
                   />
                 ))}
