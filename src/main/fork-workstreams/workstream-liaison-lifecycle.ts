@@ -166,6 +166,27 @@ export class WorkstreamLiaisonLifecycle {
     })
   }
 
+  /**
+   * Launches the seat of a liaison that is enabled but has none. The record is judged inside the
+   * lock, so a disable or archive queued ahead wins; the enabled setting is never written here.
+   */
+  recoverMissingSeat(id: string): Promise<boolean> {
+    return this.book.serialize(id, async () => {
+      const record = this.book.all().find((entry) => entry.id === id)
+      if (
+        !record ||
+        record.ownerHostId !== this.book.hostId ||
+        record.archivedAt !== null ||
+        record.settings.liaisonEnabled !== true ||
+        record.liaison
+      ) {
+        return false
+      }
+      await this.launch(id, 'fresh')
+      return true
+    })
+  }
+
   /** Closes the liaison's session at workstream close; the caller records the stopped state. */
   closeSession(sessionId: string | null): Promise<void> {
     if (!sessionId) {

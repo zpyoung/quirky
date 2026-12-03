@@ -111,6 +111,7 @@ describe('WorkstreamEscalations', () => {
   let decisionRequests: { params: WorkstreamDecisionRequestParams; caller: WorkstreamCaller }[]
   let withdrawnWorkers: string[]
   let ledger: Decision[]
+  let holdDecisionFiling: Promise<void>
 
   beforeEach(() => {
     db = new AskDb(':memory:')
@@ -125,6 +126,7 @@ describe('WorkstreamEscalations', () => {
     decisionRequests = []
     withdrawnWorkers = []
     ledger = []
+    holdDecisionFiling = Promise.resolve()
     registry.onAskChanged((event) => events.push(event))
     escalations = new WorkstreamEscalations({
       workstreams: {
@@ -149,7 +151,7 @@ describe('WorkstreamEscalations', () => {
       decisions: {
         request: (params, caller) => {
           decisionRequests.push({ params, caller })
-          return Promise.resolve({ decision: filedDecision() })
+          return holdDecisionFiling.then(() => ({ decision: filedDecision() }))
         },
         withdrawForWorker: (workerSessionId) => {
           withdrawnWorkers.push(workerSessionId)
@@ -247,6 +249,28 @@ describe('WorkstreamEscalations', () => {
     expect(retried).toBe(first)
     expect(decisionRequests).toEqual([])
     expect(notices).toHaveLength(1)
+  })
+
+  it('joins a retry to the request still being filed, so no ask is published on the other route', async () => {
+    liaison = 'running'
+    let release = (): void => undefined
+    holdDecisionFiling = new Promise<void>((resolve) => {
+      release = resolve
+    })
+
+    const first = escalate('req-9')
+    await settled()
+    liaison = null
+    const retried = escalate('req-9')
+    await settled()
+
+    expect(events).toEqual([])
+    expect(notices).toEqual([])
+    release()
+    expect(await first).toBe('dec_filed')
+    expect(await retried).toBe('dec_filed')
+    expect(decisionRequests).toHaveLength(1)
+    expect(events).toEqual([])
   })
 
   it('returns the filed decision, not a new ask, when a retry arrives after the liaison stopped', async () => {

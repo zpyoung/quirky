@@ -37,7 +37,7 @@ const DEDUPED_SIGNAL_KINDS: ReadonlySet<WorkstreamSignalKind> = new Set([
 export type SupervisorDeps = WorkstreamSupervisorDeps & {
   /** Whether the structured session record exists; null while the session store is not open. */
   sessionRecordExists?(sessionId: string): boolean | null
-  /** Starts the liaison of a workstream that is enabled but never got a liaison seat persisted. */
+  /** Starts the liaison of a workstream that is enabled but never got a seat; the setting is never changed, and nothing starts if the record no longer asks for one. */
   launchMissingLiaison?(workstreamId: string): Promise<void>
 }
 

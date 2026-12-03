@@ -284,6 +284,63 @@ describe('WorkstreamLiaisonLifecycle', () => {
     expect(reopened.liaison?.state).toBe('stopped')
   })
 
+  describe('recovering a missing seat', () => {
+    async function seatless(): Promise<{ service: WorkstreamService; id: string }> {
+      const created = await build().create({ name: 'Checkout tax', orchestratorAgent: 'claude' })
+      await rewrite(created.id, (draft) => {
+        delete draft.liaison
+      })
+      launches.length = 0
+      runs.length = 0
+      states.length = 0
+      return { service: build(), id: created.id }
+    }
+
+    it('launches a seat for an enabled workstream without touching the setting', async () => {
+      const { service, id } = await seatless()
+
+      const launched = await service.recoverMissingLiaisonSeat(id)
+
+      expect(launched).toBe(true)
+      expect(launches.map((args) => args.role)).toEqual(['liaison'])
+      const after = service.get(id).workstream
+      expect(after.settings.liaisonEnabled).toBe(true)
+      expect(after.liaison?.state).toBe('running')
+      expect(after.activity.map((entry) => entry.kind)).not.toContain('liaison-toggled')
+    })
+
+    it('launches nothing when a disable is queued ahead of the repair, and leaves it disabled', async () => {
+      const { service, id } = await seatless()
+
+      const disabling = service.setLiaisonEnabled(id, false)
+      const launched = await service.recoverMissingLiaisonSeat(id)
+      await disabling
+
+      expect(launched).toBe(false)
+      expect(launches).toEqual([])
+      expect(runs).toEqual([])
+      expect(service.get(id).workstream.settings.liaisonEnabled).toBe(false)
+    })
+
+    it('launches nothing when the workstream already has a seat or is archived', async () => {
+      const service = build()
+      const created = await service.create({ name: 'Checkout tax', orchestratorAgent: 'claude' })
+      launches.length = 0
+
+      expect(await service.recoverMissingLiaisonSeat(created.id)).toBe(false)
+
+      await service.setLiaisonEnabled(created.id, false)
+      await service.closeCommit(created.id, { removeWorkspaceKeys: [] })
+      await rewrite(created.id, (draft) => {
+        delete draft.liaison
+        draft.settings.liaisonEnabled = true
+      })
+
+      expect(await build().recoverMissingLiaisonSeat(created.id)).toBe(false)
+      expect(launches).toEqual([])
+    })
+  })
+
   it('tells the listener when a supervisor settles the liaison as running or stopped, and not while it restarts', async () => {
     const service = build()
     const created = await service.create({ name: 'Checkout tax', orchestratorAgent: 'claude' })

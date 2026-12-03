@@ -298,7 +298,7 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
           return store ? store.getRecord(sessionId) !== null : null
         },
         launchMissingLiaison: async (workstreamId) => {
-          await service.setLiaisonEnabled(workstreamId, true)
+          await service.recoverMissingLiaisonSeat(workstreamId)
         },
         isShuttingDown: () => quitting,
         now: Date.now,

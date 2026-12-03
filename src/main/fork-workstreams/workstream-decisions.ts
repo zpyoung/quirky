@@ -151,7 +151,7 @@ export class WorkstreamDecisions {
           outcome.replayedId = earlier.id
           return
         }
-        if (routingTarget(draft) !== target) {
+        if (this.asks.seatChanged(draft, target, ask)) {
           outcome.rerouted = true
           return
         }
@@ -242,7 +242,7 @@ export class WorkstreamDecisions {
       const updated = await this.commitAsked(workstreamId, ask.askId, (draft) => {
         const decision = findDecision(draft, params.decisionId)
         requireState(decision, 'awaiting-liaison')
-        if (routingTarget(draft) !== target) {
+        if (this.asks.seatChanged(draft, target, ask)) {
           outcome.rerouted = true
           return
         }

@@ -116,13 +116,14 @@ export class AgentRestart {
       ) {
         return
       }
-      const taken = await committed({
-        agentSessionId: resumed.sessionId,
-        providerSessionId: resumed.providerSessionId,
-        state: 'running'
-      })
+      const taken = await this.attachReplacement(record.id, role, resumed.sessionId, () =>
+        committed({
+          agentSessionId: resumed.sessionId,
+          providerSessionId: resumed.providerSessionId,
+          state: 'running'
+        })
+      )
       if (!taken) {
-        await this.closeReplacement(record.id, role, resumed.sessionId)
         return
       }
       await this.note(record.id, activity, `The ${role} was resumed`)
@@ -158,13 +159,10 @@ export class AgentRestart {
     if (!(await this.keepReplacement(record.id, role, agentSessionId, sessionId, update))) {
       return
     }
-    const taken = await committed({
-      agentSessionId: sessionId,
-      providerSessionId: null,
-      state: 'running'
-    })
+    const taken = await this.attachReplacement(record.id, role, sessionId, () =>
+      committed({ agentSessionId: sessionId, providerSessionId: null, state: 'running' })
+    )
     if (!taken) {
-      await this.closeReplacement(record.id, role, sessionId)
       return
     }
     await this.note(
@@ -201,6 +199,24 @@ export class AgentRestart {
       await update({ state: 'stopped' })
     }
     return false
+  }
+
+  /** Runs the final commit; the replacement closes unless the commit confirms, including when it rejects (archived). */
+  private async attachReplacement(
+    workstreamId: string,
+    role: WorkstreamAgentRole,
+    replacementSessionId: string,
+    commit: () => Promise<boolean>
+  ): Promise<boolean> {
+    let confirmed = false
+    try {
+      confirmed = await commit()
+    } finally {
+      if (!confirmed) {
+        await this.closeReplacement(workstreamId, role, replacementSessionId)
+      }
+    }
+    return confirmed
   }
 
   private closeReplacement(

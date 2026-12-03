@@ -1073,14 +1073,24 @@ describe('WorkstreamDecisions', () => {
       ])
     })
 
-    it('clears the ask of a decision whose ask ended unanswered while nobody listened', async () => {
+    it('gives a decision whose ask ended unanswered while nobody listened a new ask and a re-armed batch', async () => {
       const asked = await request('Drop it?', { floor: 'irreversible' })
       decisions.stop()
       registry.finishUnheard(asked.askId ?? '', 'declined')
 
       await decisions.start()
 
-      expect(byId(asked.id)).toMatchObject({ state: 'waiting-on-you', askId: null })
+      const repaired = byId(asked.id)
+      expect(repaired.state).toBe('waiting-on-you')
+      expect(repaired.askId).not.toBeNull()
+      expect(repaired.askId).not.toBe(asked.askId)
+      expect(repaired.batchId).not.toBeNull()
+      expect(repaired.sentAt).toBeNull()
+      expect(registry.live()).toEqual([
+        expect.objectContaining({ askId: repaired.askId, paneKey: paneKey(LIAISON) })
+      ])
+      const armed = timers.filter((timer) => !timer.cancelled)
+      expect(armed.map((timer) => timer.ms)).toEqual([DECISION_BATCH_WINDOW_MS])
     })
 
     it('leaves a decision whose ask is still open alone at startup', async () => {
@@ -1672,6 +1682,81 @@ describe('WorkstreamDecisions', () => {
 
         expect(byId(queued.id).state).toBe('awaiting-liaison')
       })
+    })
+  })
+
+  describe('repairing unanswered decisions at startup', () => {
+    it('gives a decision on the orchestrator route a new ask when its ask ended while nobody listened', async () => {
+      store.liaison = liaisonIn('stopped')
+      const asked = await request('Other?')
+      decisions.stop()
+      registry.finishUnheard(asked.askId ?? '', 'declined')
+      notices.length = 0
+
+      await decisions.start()
+
+      const repaired = byId(asked.id)
+      expect(repaired).toMatchObject({ state: 'waiting-on-you', batchId: null })
+      expect(repaired.askId).not.toBe(asked.askId)
+      expect(registry.live()).toEqual([
+        expect.objectContaining({ askId: repaired.askId, paneKey: paneKey(ORCHESTRATOR) })
+      ])
+      expect(notices.map((notice) => notice.notificationId)).toEqual([
+        `ask-pending-${repaired.askId}`
+      ])
+    })
+
+    it('puts the repaired decision into the batch its neighbour still holds open', async () => {
+      const kept = await request('Keep?', { floor: 'irreversible' })
+      const lost = await request('Lost?', { floor: 'irreversible' })
+      expect(byId(lost.id).batchId).toBe(byId(kept.id).batchId)
+      decisions.stop()
+      registry.finishUnheard(lost.askId ?? '', 'unavailable')
+
+      await decisions.start([
+        { askId: kept.askId ?? '', requestId: decisionRequestId('ws1', kept.id) }
+      ])
+
+      expect(byId(lost.id).askId).not.toBeNull()
+      expect(byId(lost.id).batchId).toBe(byId(kept.id).batchId)
+      expect(byId(lost.id).sentAt).toBeNull()
+      expect(timers.filter((timer) => !timer.cancelled)).toHaveLength(1)
+      expect(registry.live()).toHaveLength(2)
+    })
+
+    it('leaves a decision that still holds a live ask alone', async () => {
+      const asked = await request('Keep?', { floor: 'irreversible' })
+      decisions.stop()
+
+      await decisions.start([
+        { askId: asked.askId ?? '', requestId: decisionRequestId('ws1', asked.id) }
+      ])
+
+      expect(byId(asked.id).askId).toBe(asked.askId)
+      expect(registry.asks).toHaveLength(1)
+    })
+  })
+
+  describe('attaching a prepared ask', () => {
+    it('registers again on the replacement liaison pane when the seat changed while the filing waited', async () => {
+      let openGate: () => void = () => undefined
+      mutationGate = new Promise<void>((resolve) => {
+        openGate = resolve
+      })
+
+      const filing = request('Drop it?', { floor: 'irreversible' })
+      await flush()
+      const stale = registry.live()
+      expect(stale).toEqual([expect.objectContaining({ paneKey: paneKey(LIAISON) })])
+      store.liaison = { ...liaisonIn('running'), agentSessionId: 'claude_liaison_2' }
+      openGate()
+      const filed = await filing
+
+      const attached = byId(filed.id)
+      expect(registry.asks.find((ask) => ask.askId === stale[0]?.askId)?.status).toBe('unavailable')
+      expect(registry.live()).toEqual([
+        expect.objectContaining({ askId: attached.askId, paneKey: paneKey('claude_liaison_2') })
+      ])
     })
   })
 
