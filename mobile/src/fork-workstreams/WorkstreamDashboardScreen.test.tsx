@@ -1,0 +1,334 @@
+import { createElement } from 'react'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { WORKSTREAM_LIAISON_RUNTIME_CAPABILITY } from '../../../src/shared/fork-workstreams/liaison-capability'
+import type {
+  Decision,
+  WorkstreamLiaison
+} from '../../../src/shared/fork-workstreams/workstream-decision-types'
+import type { RpcClient } from '../transport/rpc-client'
+import { WorkstreamDashboardScreen } from './WorkstreamDashboardScreen'
+import { WorkstreamListSection } from './WorkstreamListSection'
+import type { WorkstreamEntry } from './use-workstreams'
+
+const mocks = vi.hoisted(() => ({
+  entries: [] as WorkstreamEntry[],
+  answerWorkstreamDecision: vi.fn()
+}))
+
+vi.mock('react-native', () => ({
+  ActivityIndicator: 'ActivityIndicator',
+  Pressable: 'Pressable',
+  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
+  Text: 'Text',
+  TextInput: 'TextInput',
+  View: 'View'
+}))
+vi.mock('lucide-react-native', () => ({
+  ChevronLeft: 'ChevronLeft',
+  ChevronRight: 'ChevronRight',
+  CircleCheck: 'CircleCheck',
+  CircleHelp: 'CircleHelp'
+}))
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 })
+}))
+vi.mock('../platform/haptics', () => ({
+  triggerError: () => {},
+  triggerSelection: () => {}
+}))
+vi.mock('../platform/keyboard-occlusion', () => ({
+  useSoftKeyboard: () => ({ height: 0, visible: false })
+}))
+vi.mock('./use-workstreams', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./use-workstreams')>()),
+  useWorkstreams: () => mocks.entries,
+  answerWorkstreamDecision: mocks.answerWorkstreamDecision
+}))
+vi.mock('../session/MobileNativeChatOverlay', () => ({
+  MobileNativeChatOverlay: 'MobileNativeChatOverlay'
+}))
+vi.mock('../session/use-mobile-native-chat-controller', () => ({
+  useMobileNativeChatController: () => ({
+    nativeChatAgent: 'claude',
+    nativeChatCommandRefusalCauses: null,
+    nativeChatSessionOptions: null,
+    nativeChatSkillCatalogRef: { current: undefined },
+    handleNativeChatSendWithOutcome: async () => 'accepted',
+    readSeededLaunchDraft: () => null
+  })
+}))
+vi.mock('../session/use-mobile-native-chat-send-error', () => ({
+  useMobileNativeChatSendError: () => ({
+    message: null,
+    show: () => {},
+    clear: () => {},
+    keepWhile: () => {},
+    bannerMountedRef: { current: false }
+  })
+}))
+vi.mock('../session/use-mobile-native-chat-file-attachments', () => ({
+  useMobileNativeChatFileAttachments: () => ({
+    files: [],
+    attachFiles: async () => {},
+    removeFiles: () => {}
+  })
+}))
+vi.mock('../session/use-mobile-native-chat-image-attachments', () => ({
+  useMobileNativeChatImageAttachments: () => ({
+    attachments: [],
+    isAttaching: false,
+    attachImage: async () => {},
+    removeAttachment: () => {},
+    sendNativeChat: async () => true
+  })
+}))
+vi.mock('../session/use-mobile-native-chat-structured-composer', () => ({
+  useMobileNativeChatStructuredComposer: () => null
+}))
+vi.mock('../session/use-mobile-send-completion-generation', () => ({
+  useMobileSendCompletionGeneration: () => () => 0
+}))
+
+const CAPABLE = [WORKSTREAM_LIAISON_RUNTIME_CAPABILITY]
+const AT = '2026-12-03T10:00:00.000Z'
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answering is mocked above, so the screen only passes this client through.
+const client = { sendRequest: vi.fn() } as unknown as RpcClient
+
+const liaison: WorkstreamLiaison = {
+  agent: 'claude',
+  model: null,
+  agentSessionId: 'sess-liaison',
+  providerSessionId: null,
+  runId: 'run-1',
+  state: 'running',
+  restarts: []
+}
+
+function decision(number: number, question: string): Decision {
+  return {
+    id: `dec_${number}`,
+    number,
+    question,
+    options: [
+      { id: 'opt-helper', label: 'Write the helper' },
+      { id: 'opt-allow', label: 'Allow decimal.js' }
+    ],
+    presented: null,
+    refs: { todoIds: [], workerSessionIds: [] },
+    floor: null,
+    source: { kind: 'orchestrator', workerSessionId: null, requestId: null },
+    state: 'waiting-on-you',
+    askId: `ask_${number}`,
+    batchId: 'batch_1',
+    sentAt: AT,
+    settlement: null,
+    history: [],
+    retired: false,
+    createdAt: AT,
+    updatedAt: AT
+  }
+}
+
+function entry(overrides: Partial<WorkstreamEntry> = {}): WorkstreamEntry {
+  return {
+    summary: {
+      id: 'ws_1',
+      name: 'ACME-412 checkout tax',
+      tracker: null,
+      archivedAt: null,
+      rollup: { needsYou: 0, working: 3, done: 2 },
+      liveWorkerCount: 3,
+      home: { hostId: 'local', workspaceKey: 'worktree:wt-home', folderPath: '/tmp/home' },
+      orchestrator: { agentSessionId: 'sess-orch', state: 'running' }
+    },
+    members: [],
+    todos: [],
+    decisions: [],
+    rules: [],
+    liaison,
+    liaisonEnabled: true,
+    liaisonCapable: true,
+    ...overrides
+  }
+}
+
+let tree: ReactTestRenderer
+
+function renderScreen(hostCapabilities: readonly string[] = CAPABLE): void {
+  act(() => {
+    tree = create(
+      createElement(WorkstreamDashboardScreen, {
+        client,
+        connState: 'connected',
+        hostId: 'host-1',
+        hostCapabilities,
+        workstreamId: 'ws_1',
+        title: 'Workstream',
+        onBack: () => {}
+      })
+    )
+  })
+}
+
+const isHost = (node: { type: unknown }, name: string): boolean => node.type === name
+
+function shows(text: string): boolean {
+  return (
+    tree.root.findAll((node) => isHost(node, 'Text') && node.props.children === text).length > 0
+  )
+}
+
+function chatOverlays() {
+  return tree.root.findAll((node) => isHost(node, 'MobileNativeChatOverlay'))
+}
+
+function pressByLabel(label: string): void {
+  const target = tree.root.find(
+    (node) => isHost(node, 'Pressable') && node.props.accessibilityLabel === label
+  )
+  act(() => target.props.onPress())
+}
+
+beforeEach(() => {
+  mocks.answerWorkstreamDecision.mockReset()
+  mocks.answerWorkstreamDecision.mockResolvedValue({ kind: 'answered', decision: decision(1, '') })
+})
+
+afterEach(() => {
+  act(() => tree.unmount())
+})
+
+describe('WorkstreamDashboardScreen', () => {
+  it('shows the status summary and the liaison chat when nothing needs you', () => {
+    mocks.entries = [
+      entry({
+        todos: [
+          {
+            id: 't1',
+            text: 'Rate lookup',
+            state: 'done',
+            ownerSessionId: null,
+            createdBy: 'user',
+            createdAt: AT,
+            updatedAt: AT
+          },
+          {
+            id: 't2',
+            text: 'Totals',
+            state: 'open',
+            ownerSessionId: null,
+            createdBy: 'user',
+            createdAt: AT,
+            updatedAt: AT
+          }
+        ]
+      })
+    ]
+    renderScreen()
+
+    expect(shows('ACME-412 checkout tax')).toBe(true)
+    expect(shows('3')).toBe(true)
+    expect(shows('1 / 2')).toBe(true)
+    expect(shows('need you')).toBe(true)
+    expect(
+      tree.root.findAll((node) => isHost(node, 'Text') && /^\d of \d$/.test(node.props.children))
+    ).toHaveLength(0)
+    const [chat] = chatOverlays()
+    expect(chat.props.sessionId).toBe('sess-liaison')
+  })
+
+  it('answers the first of two waiting decisions with its id and the chosen option', async () => {
+    mocks.entries = [
+      entry({
+        summary: { ...entry().summary, rollup: { needsYou: 2, working: 1, done: 0 } },
+        decisions: [decision(1, 'Add decimal.js to web?'), decision(2, 'Rename the helper?')]
+      })
+    ]
+    renderScreen()
+
+    expect(shows('1 of 2')).toBe(true)
+    expect(shows('Add decimal.js to web?')).toBe(true)
+    expect(shows('2 need you')).toBe(true)
+
+    await act(async () => {
+      pressByLabel('Allow decimal.js')
+    })
+
+    expect(mocks.answerWorkstreamDecision).toHaveBeenCalledTimes(1)
+    expect(mocks.answerWorkstreamDecision).toHaveBeenCalledWith(client, {
+      id: 'ws_1',
+      decisionId: 'dec_1',
+      optionId: 'opt-allow'
+    })
+    expect(shows('Add decimal.js to web?')).toBe(false)
+    expect(shows('Rename the helper?')).toBe(true)
+    expect(shows('1 of 1')).toBe(true)
+  })
+
+  it('moves to the next decision without answering', () => {
+    mocks.entries = [entry({ decisions: [decision(1, 'First?'), decision(2, 'Second?')] })]
+    renderScreen()
+
+    pressByLabel('Next decision')
+
+    expect(shows('2 of 2')).toBe(true)
+    expect(shows('Second?')).toBe(true)
+    expect(mocks.answerWorkstreamDecision).not.toHaveBeenCalled()
+  })
+
+  it('keeps the decision and says so when the answer is not delivered', async () => {
+    mocks.answerWorkstreamDecision.mockResolvedValue({ kind: 'failed' })
+    mocks.entries = [entry({ decisions: [decision(1, 'Add decimal.js to web?')] })]
+    renderScreen()
+
+    await act(async () => {
+      pressByLabel('Write the helper')
+    })
+
+    expect(shows('Add decimal.js to web?')).toBe(true)
+    expect(shows('Could not send your answer. Try again.')).toBe(true)
+  })
+
+  it('shows a notice instead of the chat on a host without the liaison', () => {
+    mocks.entries = []
+    renderScreen([])
+
+    expect(shows('This desktop does not support the workstream dashboard.')).toBe(true)
+    expect(chatOverlays()).toHaveLength(0)
+  })
+})
+
+describe('WorkstreamListSection rows', () => {
+  function renderList(entries: WorkstreamEntry[]) {
+    const onOpen = vi.fn()
+    const onOpenDashboard = vi.fn()
+    act(() => {
+      tree = create(createElement(WorkstreamListSection, { entries, onOpen, onOpenDashboard }))
+    })
+    pressByLabel('Open workstream ACME-412 checkout tax')
+    return { onOpen, onOpenDashboard }
+  }
+
+  it('opens the dashboard when the host has the liaison on for the workstream', () => {
+    const { onOpen, onOpenDashboard } = renderList([entry()])
+
+    expect(onOpenDashboard).toHaveBeenCalledTimes(1)
+    expect(onOpen).not.toHaveBeenCalled()
+  })
+
+  it('keeps the home session when the host lacks the liaison', () => {
+    const { onOpen, onOpenDashboard } = renderList([entry({ liaisonCapable: false })])
+
+    expect(onOpen).toHaveBeenCalledTimes(1)
+    expect(onOpenDashboard).not.toHaveBeenCalled()
+  })
+
+  it('keeps the home session when the liaison is off for the workstream', () => {
+    const { onOpen, onOpenDashboard } = renderList([entry({ liaisonEnabled: false })])
+
+    expect(onOpen).toHaveBeenCalledTimes(1)
+    expect(onOpenDashboard).not.toHaveBeenCalled()
+  })
+})

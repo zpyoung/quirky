@@ -122,6 +122,14 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
     },
     [actions, displayWorktrees, hostId, state.repoHostIdByRepoId]
   )
+  const openWorkstreamDashboard = useCallback(
+    ({ summary }: WorkstreamEntry) => {
+      actions.navigateFromHostList(
+        `/h/${encodeURIComponent(hostId ?? '')}/workstream/${encodeURIComponent(summary.id)}?name=${encodeURIComponent(summary.name)}`
+      )
+    },
+    [actions, hostId]
+  )
   const { pending } = settings.pendingViewChanges
   // A collapse the desktop has not answered spins on its header.
   const pendingCollapseKeys = useMemo(
@@ -216,7 +224,11 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
           ref={activeWorktreeScroll.sectionListRef}
           sections={sections}
           ListHeaderComponent={
-            <WorkstreamListSection entries={workstreams} onOpen={openWorkstream} />
+            <WorkstreamListSection
+              entries={workstreams}
+              onOpen={openWorkstream}
+              onOpenDashboard={openWorkstreamDashboard}
+            />
           }
           keyExtractor={(w) => w.sectionListKey ?? getWorktreeRowIdentity(w)}
           stickySectionHeadersEnabled={false}

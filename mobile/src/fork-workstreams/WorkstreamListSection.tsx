@@ -2,7 +2,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { ChevronRight, CircleCheck, CircleHelp } from 'lucide-react-native'
 import type { WorkstreamRollup } from '../../../src/shared/fork-workstreams/workstream-types'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
-import type { WorkstreamEntry } from './use-workstreams'
+import { opensLiaisonDashboard, type WorkstreamEntry } from './use-workstreams'
 
 export type WorkstreamPhase = 'needs-you' | 'working' | 'done' | 'idle'
 
@@ -44,13 +44,19 @@ function rollupLine(rollup: WorkstreamRollup): { text: string; needsYou: boolean
   ]
 }
 
-/** The Workstreams section at the top of a host's workspace list; nothing when there are none. */
+/**
+ * The Workstreams section at the top of a host's workspace list; nothing when there are none. A row
+ * opens the liaison dashboard when the host has the liaison on for it and the caller can route
+ * there; every other row opens the workstream's home session.
+ */
 export function WorkstreamListSection({
   entries,
-  onOpen
+  onOpen,
+  onOpenDashboard
 }: {
   entries: readonly WorkstreamEntry[]
   onOpen: (entry: WorkstreamEntry) => void
+  onOpenDashboard?: (entry: WorkstreamEntry) => void
 }) {
   if (entries.length === 0) {
     return null
@@ -69,7 +75,11 @@ export function WorkstreamListSection({
             accessibilityRole="button"
             accessibilityLabel={`Open workstream ${summary.name}`}
             style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
-            onPress={() => onOpen(entry)}
+            onPress={() =>
+              onOpenDashboard && opensLiaisonDashboard(entry)
+                ? onOpenDashboard(entry)
+                : onOpen(entry)
+            }
           >
             <View style={styles.glyph}>
               <WorkstreamStatusGlyph phase={phaseOfRollup(summary.rollup)} />
