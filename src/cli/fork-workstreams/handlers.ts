@@ -377,7 +377,7 @@ export const WORKSTREAM_HANDLERS: Record<string, CommandHandler> = {
     )
     printResult(response, context.json, (result) => formatRule('Added rule', result.rule))
   },
-  'workstream rule remove': async (context) => {
+  'workstream rule rm': async (context) => {
     const params = parseParams(workstreamRuleRemoveParams, {
       ...optionalIdParam(context.flags),
       ruleId: getRequiredStringFlag(context.flags, 'rule-id')

@@ -11,6 +11,7 @@ import type { Workstream } from '../../../../../shared/fork-workstreams/workstre
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { WorkstreamMemberSession } from '@/fork-workstreams/workstream-selectors'
 import type { WorktreeCardPrDisplay } from '@/components/sidebar/worktree-card-pr-display'
+import { TooltipProvider } from '@/components/ui/tooltip'
 
 const mocks = vi.hoisted(() => {
   const state: Record<string, unknown> = {}
@@ -210,7 +211,11 @@ async function renderPage(): Promise<HTMLDivElement> {
   const root = createRoot(container)
   mountedRoots.push(root)
   await act(async () => {
-    root.render(<WorkstreamDashboardPage />)
+    root.render(
+      <TooltipProvider>
+        <WorkstreamDashboardPage />
+      </TooltipProvider>
+    )
   })
   return container
 }

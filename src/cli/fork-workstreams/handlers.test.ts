@@ -657,7 +657,7 @@ describe('quirky workstream liaison commands', () => {
         ['id', 'ws-1']
       ])
     )
-    await WORKSTREAM_HANDLERS['workstream rule remove'](
+    await WORKSTREAM_HANDLERS['workstream rule rm'](
       context([
         ['rule-id', 'rule_1'],
         ['id', 'ws-1']
@@ -764,7 +764,7 @@ describe('quirky workstream liaison commands', () => {
     ['report without text', 'workstream report', []],
     ['directive without text', 'workstream directive', []],
     ['rule add without text', 'workstream rule add', []],
-    ['rule remove without an id', 'workstream rule remove', []]
+    ['rule rm without an id', 'workstream rule rm', []]
   ])('%s exits 2 without contacting the app', async (_name, command, flags) => {
     const failure = await WORKSTREAM_HANDLERS[command](context(flags)).catch(
       (error: unknown) => error
@@ -776,11 +776,7 @@ describe('quirky workstream liaison commands', () => {
   })
 
   it('refuses every liaison command when the runtime has workstreams but no liaison', async () => {
-    for (const command of [
-      'workstream decision list',
-      'workstream report',
-      'workstream rule remove'
-    ]) {
+    for (const command of ['workstream decision list', 'workstream report', 'workstream rule rm']) {
       callMock.mockReset()
       primeCapabilities()
 

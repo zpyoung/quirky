@@ -120,7 +120,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'workstream report',
       'workstream directive',
       'workstream rule add',
-      'workstream rule remove',
+      'workstream rule rm',
       'workstream list'
     ],
     load: async () => (await import('./fork-workstreams/handlers.js')).WORKSTREAM_HANDLERS

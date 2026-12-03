@@ -255,7 +255,7 @@ quirky workstream decision list [--state awaiting-liaison|waiting-on-you|settled
 quirky workstream report "<text>" [--milestone] [--todo <id>]...
 quirky workstream directive "<text>" [--todo <id>]...
 quirky workstream rule add "<text>" [--from <decisionId>]
-quirky workstream rule remove <ruleId>
+quirky workstream rule rm <ruleId>
 ```
 
 The orchestrator preamble (with `liaison: true`) names `decision request`, `report` and `milestone`, and tells it never to address the user. It must pass `--floor scope-change` for changes to scope or acceptance criteria, and `--floor irreversible` when a worker's question says the action is irreversible. The liaison preamble names `decision list|settle|pass`, `directive` and `rule add`. It says a settle must cite a precedent id, that new or uncertain decisions are passed, and that "from now on…" statements from you become rules.

@@ -236,6 +236,7 @@ export class DecisionAsks {
     )
     this.open.set(askId, { workstreamId: workstream.id, decisionId })
     this.panes.set(askId, paneKey)
+    this.generations.set(decisionId, Math.max(this.generations.get(decisionId) ?? 0, generation))
     return { askId, paneKey }
   }
 

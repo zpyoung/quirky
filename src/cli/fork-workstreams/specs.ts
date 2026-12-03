@@ -186,13 +186,13 @@ export const WORKSTREAM_COMMAND_SPECS: CommandSpec[] = [
     examples: ['quirky workstream rule add "Prefer the existing endpoint over a new one"']
   },
   {
-    path: ['workstream', 'rule', 'remove'],
+    path: ['workstream', 'rule', 'rm'],
     summary: 'Remove a standing rule',
-    usage: 'quirky workstream rule remove <ruleId> [--id <id>] [--json]',
+    usage: 'quirky workstream rule rm <ruleId> [--id <id>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'rule-id'],
     positionalArgs: ['rule-id'],
     notes: ['The rule stays readable in the history; it stops applying.', ID_NOTE],
-    examples: ['quirky workstream rule remove rule_1']
+    examples: ['quirky workstream rule rm rule_1']
   },
   {
     path: ['workstream', 'list'],
