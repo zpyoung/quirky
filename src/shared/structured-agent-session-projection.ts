@@ -262,8 +262,15 @@ export function projectStructuredItemToNativeChat(
 
 export type StructuredAgentSessionProjectedStatus = 'working' | 'attention' | 'idle'
 
+const STRUCTURED_AGENT_SESSION_TAB_ID_PREFIX = 'structured-agent-session-'
+
 export function structuredAgentSessionTabId(sessionId: string): string {
-  return `structured-agent-session-${sessionId}`
+  return `${STRUCTURED_AGENT_SESSION_TAB_ID_PREFIX}${sessionId}`
+}
+
+/** Whether a pane key names a chat session, as main builds one from `structuredAgentSessionTabId`. */
+export function isStructuredAgentSessionPaneKey(paneKey: string): boolean {
+  return paneKey.startsWith(STRUCTURED_AGENT_SESSION_TAB_ID_PREFIX)
 }
 
 /** A prompt waiting on the user, unless the host's scope says an ended generation raised it:
