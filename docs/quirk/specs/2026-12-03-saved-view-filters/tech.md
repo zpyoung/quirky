@@ -38,7 +38,7 @@ export const WorkspaceViewActivityFiltersParam   // zod object, .strict(), all f
 SCHEMA: changes in `src/shared/workspace-view/workspace-view-ui.ts`
 
 ```
-SavedWorkspaceView        += activityFilters: WorkspaceViewActivityFilters   // always present after normalize
+SavedWorkspaceView        += activityFilters?: WorkspaceViewActivityFilters  // optional in the type so existing fixtures compile; normalizeSavedWorkspaceViews always fills it
 SavedWorkspaceViewParam   += activityFilters: WorkspaceViewActivityFiltersParam.optional()
 ```
 
@@ -46,7 +46,10 @@ SCHEMA: change in `src/shared/workspace-view/effective-workspace-view.ts`
 
 ```
 WorkspaceViewState += activityFilters: WorkspaceViewActivityFilters
+PersistedWorkspaceViewInputs = Omit<WorkspaceViewState, 'activityFilters'> & { activityFilters?: WorkspaceViewActivityFilters; savedViews }
 ```
+
+The phone calls `resolveEffectiveWorkspaceView` without `activityFilters`. When it's absent, All resolves to `DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS`. A saved view whose `activityFilters` is absent resolves through `normalizeWorkspaceViewActivityFilters(undefined, saved.filters.hideSleepingWorkspaces)`.
 
 CONFIG: `src/shared/worktree-runtime-capabilities.ts`
 
