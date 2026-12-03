@@ -227,9 +227,26 @@ export const ASK_METHODS = [
     name: 'ask.cancel',
     permission: 'workspace',
     params: AskCancelParams,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime, caller, clientKind }) => {
       const { db, registry } = runtime.getAskServices()
       const row = db.getAsk(params.askId)
+      if (
+        row?.request_id.startsWith(`${DECISION_REQUEST_ID_PREFIX}:`) &&
+        !hasUserTransportProvenance(caller, clientKind)
+      ) {
+        throw new PublicRpcError(
+          'unauthorized',
+          'decision_requires_user',
+          [
+            {
+              command: 'wait for the user to answer in Quirky',
+              why: 'workstream decisions cannot be cancelled by an agent or CLI'
+            }
+          ],
+          undefined,
+          'This is a workstream decision; only the user can cancel it in the Quirky app.'
+        )
+      }
       if (row?.origin === 'handoff') {
         return cancelHandoff(runtime, db, params.askId)
       }

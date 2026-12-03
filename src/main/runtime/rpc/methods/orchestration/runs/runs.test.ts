@@ -3,6 +3,13 @@ import type { RpcContext } from '../../../core'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type { OrchestrationDb } from '../../../../orchestration/db'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
+import {
+  getWorkstreamWorkerHooks,
+  setWorkstreamWorkerHooks
+} from '../../../../orchestration/workstream-worker-hooks'
+import type { OrchestrationSessionCaller } from '../../../../orchestration/orchestration-caller-identity'
+import { formatQuirkySessionAddress } from '../../../../../../shared/quirky-session-address'
+import { testQuirkySessionId } from '../../../../../../shared/quirky-session-address-test-fixture'
 
 describe('orchestration RPC methods', () => {
   const h = createOrchestrationRpcHarness()
@@ -201,6 +208,127 @@ describe('orchestration RPC methods', () => {
       })
 
       await fenced
+    })
+  })
+
+  describe('workstream-owned Runs', () => {
+    const originalHooks = getWorkstreamWorkerHooks()
+    const orchestratorSession = testQuirkySessionId('0b6f2d14-8c3a-4e57-9d10-5a1e7c4b9f22')
+    const liaisonSession = testQuirkySessionId('4a7c1e92-3b5d-4f08-9e61-c2d8a0b73f15')
+    const oldPane = 'tab_old:11111111-1111-4111-8111-111111111111'
+
+    function sessionCaller(sessionId: typeof liaisonSession): OrchestrationSessionCaller {
+      return {
+        address: formatQuirkySessionAddress(sessionId),
+        terminalHandle: null,
+        paneKey: null,
+        quirkySessionId: sessionId,
+        sessionId,
+        workspaceId: 'fw-1'
+      }
+    }
+
+    function installHooks(workstreamRunId: string, liaisonRunId?: string): void {
+      setWorkstreamWorkerHooks({
+        ...originalHooks,
+        workstreamForRun: (id) =>
+          id === workstreamRunId ? { workstreamId: 'ws_1', workerCap: 4 } : null,
+        workstreamForOrchestratorSession: (id) =>
+          id === liaisonSession
+            ? { workstreamId: 'ws_1', role: 'liaison' }
+            : id === orchestratorSession
+              ? { workstreamId: 'ws_1', role: 'orchestrator' }
+              : null,
+        isLiaisonRun: (id) => id === liaisonRunId
+      })
+    }
+
+    afterEach(() => {
+      setWorkstreamWorkerHooks(originalHooks)
+    })
+
+    it('refuses a liaison session binding the orchestrator Run and leaves its coordinator alone', async () => {
+      setup(false)
+      const workstreamRun = db.createRun({
+        objective: 'workstream',
+        coordinatorHandle: null,
+        coordinatorPaneKey: null,
+        coordinatorQuirkySessionId: orchestratorSession
+      })
+      installHooks(workstreamRun.id)
+
+      await expect(
+        h.call(
+          'orchestration.runUse',
+          { id: workstreamRun.id, from: 'term_liaison' },
+          { ...ctx, orchestrationCaller: sessionCaller(liaisonSession) }
+        )
+      ).rejects.toMatchObject({
+        reason: 'caller_not_allowed',
+        data: expect.objectContaining({ effectsApplied: false })
+      })
+      expect(db.getRun(workstreamRun.id)?.coordinator_quirky_session_id).toBe(orchestratorSession)
+    })
+
+    it('refuses a liaison session moving onto another Run or creating one', async () => {
+      setup(false)
+      const ordinary = db.createRun({
+        objective: 'ordinary',
+        coordinatorHandle: 'term_old',
+        coordinatorPaneKey: oldPane
+      })
+      installHooks('run_none')
+      const liaisonCtx = { ...ctx, orchestrationCaller: sessionCaller(liaisonSession) }
+
+      await expect(
+        h.call('orchestration.runUse', { id: ordinary.id, from: 'term_liaison' }, liaisonCtx)
+      ).rejects.toMatchObject({ reason: 'caller_not_allowed' })
+      await expect(
+        h.call('orchestration.runCreate', { objective: 'drift', from: 'term_liaison' }, liaisonCtx)
+      ).rejects.toMatchObject({ reason: 'caller_not_allowed' })
+      expect(db.listRuns().runs.filter((run) => run.legacy === 0)).toHaveLength(1)
+    })
+
+    it('refuses any other caller binding a workstream or liaison Run it does not coordinate', async () => {
+      setup(false)
+      vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
+        handle === 'term_old' ? oldPane : 'tab_new:22222222-2222-4222-9222-222222222222'
+      )
+      const workstreamRun = db.createRun({
+        objective: 'workstream',
+        coordinatorHandle: 'term_old',
+        coordinatorPaneKey: oldPane
+      })
+      const liaisonRun = db.createRun({
+        objective: 'liaison',
+        coordinatorHandle: null,
+        coordinatorPaneKey: null,
+        coordinatorQuirkySessionId: liaisonSession
+      })
+      installHooks(workstreamRun.id, liaisonRun.id)
+
+      await expect(
+        call('orchestration.runUse', { id: workstreamRun.id, from: 'term_new' })
+      ).rejects.toMatchObject({ reason: 'caller_not_allowed' })
+      await expect(
+        call('orchestration.runUse', { id: liaisonRun.id, from: 'term_new' })
+      ).rejects.toMatchObject({ reason: 'caller_not_allowed' })
+      expect(db.getRun(workstreamRun.id)?.coordinator_pane_key).toBe(oldPane)
+    })
+
+    it('lets the recorded coordinator re-bind its own workstream Run', async () => {
+      setup(false)
+      vi.spyOn(runtime, 'getTerminalPaneKey').mockReturnValue(oldPane)
+      const workstreamRun = db.createRun({
+        objective: 'workstream',
+        coordinatorHandle: 'term_old',
+        coordinatorPaneKey: oldPane
+      })
+      installHooks(workstreamRun.id)
+
+      await expect(
+        call('orchestration.runUse', { id: workstreamRun.id, from: 'term_old' })
+      ).resolves.toMatchObject({ run: { id: workstreamRun.id } })
     })
   })
 
