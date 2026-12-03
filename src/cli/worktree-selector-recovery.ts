@@ -53,3 +53,21 @@ export function worktreeSelectorRecovery(selector: string): WorktreeSelectorReco
     ]
   }
 }
+
+/** `worker-start --worktree` values that create a workspace instead of naming one. */
+export function isWorktreeCreationKeyword(selector: string): boolean {
+  return selector === 'new-child' || selector === 'new-top-level'
+}
+
+/** Recovery for a `selector_not_found` the runtime raised for `--repo` while creating a worktree. */
+export function repoSelectorRecovery(selector: string): WorktreeSelectorRecovery {
+  return {
+    selector,
+    validSelectorForms: [],
+    suggestions: [],
+    nextSteps: [
+      `No Quirky repo matched the repo selector "${selector}".`,
+      'List the exact values with `quirky repo list --json`.'
+    ]
+  }
+}

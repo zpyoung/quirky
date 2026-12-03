@@ -58,8 +58,16 @@ export type AgentSessionContextUsed =
   /** Compaction, a conversation reset or a model change: unknown until a response or report restates it. */
   | { kind: 'unknown'; capturedAt: number }
 
+/** Prompt-cache tokens the newest main-thread response read or wrote. Kept apart from `used`
+ *  because a `/context` report replaces that part and carries no cache accounting. */
+export type AgentSessionPromptCache = {
+  tokens: number
+  capturedAt: number
+}
+
 /** Context facts on a turn row. An absent part says nothing. */
 export type AgentSessionContextUsage = {
   window?: AgentSessionContextWindow
   used?: AgentSessionContextUsed
+  promptCache?: AgentSessionPromptCache
 }

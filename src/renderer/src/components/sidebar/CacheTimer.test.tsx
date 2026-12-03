@@ -13,6 +13,7 @@ type MockState = {
     promptCacheTtlMs?: number
   }
   tabsByWorktree: Record<string, { id: string }[]>
+  unifiedTabsByWorktree: Record<string, { id: string }[]>
 }
 
 let mockState: MockState
@@ -42,6 +43,9 @@ describe('usePromptCacheCountdownStartedAt', () => {
       },
       tabsByWorktree: {
         'wt-1': [{ id: 'tab-1' }]
+      },
+      unifiedTabsByWorktree: {
+        'wt-1': [{ id: 'chat-1' }]
       }
     }
   })
@@ -84,7 +88,8 @@ describe('usePromptCacheCountdownStartedAt', () => {
     expect(scanMocks.getMostUrgentPromptCacheStartedAt).toHaveBeenCalledTimes(1)
     expect(scanMocks.getMostUrgentPromptCacheStartedAt).toHaveBeenCalledWith(
       mockState.tabsByWorktree['wt-1'],
-      mockState.cacheTimerByKey
+      mockState.cacheTimerByKey,
+      mockState.unifiedTabsByWorktree['wt-1']
     )
   })
 })

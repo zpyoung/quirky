@@ -46,7 +46,8 @@ const Used = z.discriminatedUnion('kind', [
 
 export const AgentSessionContextUsageSchema = z.object({
   window: z.object({ tokens: WindowTokens, capturedAt: CapturedAt }).optional(),
-  used: Used.optional()
+  used: Used.optional(),
+  promptCache: z.object({ tokens: TokenCount, capturedAt: CapturedAt }).optional()
 })
 
 export function isAdmissibleAgentSessionContextUsage(

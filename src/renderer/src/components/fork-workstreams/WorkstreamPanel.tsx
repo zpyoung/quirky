@@ -23,6 +23,7 @@ import { cn } from '@/lib/utils'
 import { revealTerminalPane } from '@/lib/reveal-terminal-pane'
 import { activateAndRevealWorkspace } from '@/lib/worktree-activation'
 import { useAppStore } from '@/store'
+import { issuesTargetKey } from '@/store/slices/issues'
 import { useFocusedWorkstreamId } from './workstream-activity-item'
 import { WorkstreamTodos, type WorkstreamTodoOwner } from './WorkstreamTodos'
 
@@ -187,6 +188,19 @@ function WorkstreamHeader({
 }): React.JSX.Element {
   const { tracker, settings } = workstream
   const cap = settings.workerCap
+  const openIssuesPage = useAppStore((state) => state.openIssuesPage)
+  const selectIssue = useAppStore((state) => state.selectIssue)
+  const openQuirkyIssue = (issueKey: string): void => {
+    const groupId = workstream.home.projectGroupId
+    if (!groupId) {
+      openIssuesPage()
+      return
+    }
+    // the dialog links issues from the local store, so the page opens on the local host
+    const target = { group: groupId }
+    selectIssue(issuesTargetKey(undefined, target), issueKey)
+    openIssuesPage({ target })
+  }
   return (
     <header className="border-b border-border px-3 py-3">
       <div className="flex items-center gap-2">
@@ -204,6 +218,14 @@ function WorkstreamHeader({
         <button
           type="button"
           onClick={() => void window.api.shell.openUrl(tracker.url)}
+          className="mt-1.5 block max-w-full truncate rounded text-left text-[11px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          {tracker.key} · {tracker.title}
+        </button>
+      ) : tracker?.provider === 'quirky' ? (
+        <button
+          type="button"
+          onClick={() => openQuirkyIssue(tracker.key)}
           className="mt-1.5 block max-w-full truncate rounded text-left text-[11px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
           {tracker.key} · {tracker.title}

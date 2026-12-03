@@ -12,7 +12,11 @@ import {
 import { automationOwnerConflictRecovery } from './automation-owner-conflict-recovery'
 import { rawCliErrorCode } from './public-cli/exit-codes'
 import { quoteCliCommandArgument } from './shell-command-quote'
-import { worktreeSelectorRecovery } from './worktree-selector-recovery'
+import {
+  isWorktreeCreationKeyword,
+  repoSelectorRecovery,
+  worktreeSelectorRecovery
+} from './worktree-selector-recovery'
 import { selectorAmbiguityRecovery } from './selector-ambiguity-recovery'
 import type { RuntimeRpcFailure } from './runtime-client'
 import { RuntimeClientError, RuntimeRpcFailureError } from './runtime/types'
@@ -73,6 +77,10 @@ function contextRecovery(
   context: CliErrorContext
 ): ContextRecovery | undefined {
   if (code === 'selector_not_found' && context.worktreeSelector) {
+    // a creation keyword names no workspace, so the unresolved selector can only be --repo
+    if (isWorktreeCreationKeyword(context.worktreeSelector)) {
+      return context.repoSelector ? repoSelectorRecovery(context.repoSelector) : undefined
+    }
     return worktreeSelectorRecovery(context.worktreeSelector)
   }
   if (code === 'selector_ambiguous') {
