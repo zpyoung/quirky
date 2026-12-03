@@ -25,6 +25,46 @@ Toggle Chat UI ↔ terminal from the agent pane once enabled.
 
 When Claude shows an **AskUserQuestion** (or similar structured permission/question card), Chat UI should render the question card in the transcript so you can answer from the composer path instead of treating it as a collapsed tool call. Confirm with **Submit** on the card. That includes agents running on a paired [Remote Quirky Server](/docs/remote-servers) / headless host — not only local panes.
 
+## Ping another agent with @mentions
+
+You can send a message from one chat to another agent on the same host by its handle, such as `@neon check the failing test`. The other agent gets your text as a new turn, and its reply comes back to the chat you sent from.
+
+### Handles
+
+Every chat and terminal agent on a host gets a short handle, picked from a list of sea creature names. Handles are unique on the host. A chat keeps its handle after `/clear`, a restart, or closing and reopening it.
+
+To see every handle, run `quirky chat handles`. To rename one, run `quirky chat handle <target> <new-handle>`, where `<target>` is the current handle, a chat session id, or a terminal handle:
+
+```bash
+quirky chat handle @neon reviewer
+```
+
+A handle is 2 to 24 lowercase letters, digits, and inner hyphens. Names that already mean something to Quirky, such as `all`, `idle`, agent names like `claude`, and words like `user` or `me`, are reserved.
+
+### Pinging from the composer
+
+Start a message with `@` and the handle. The composer suggests handles as you type. A handle later in the message is plain text.
+
+When you send it:
+
+- Only the agent you pinged starts a turn. The agent in your chat doesn't.
+- Your chat shows the ping you sent, addressed to `@neon`.
+- When the other agent answers, the reply shows up in your chat, labeled with `@neon`. It's there for you to read. Your chat's agent doesn't see it or act on it.
+
+In the pinged agent's chat, the message is labeled with your chat's handle, so it doesn't look like something you typed there.
+
+### Agents pinging each other
+
+Agents can ping each other from the command line:
+
+```bash
+quirky chat ping @neon "the auth test fails on main, can you check?"
+```
+
+The pinged agent is told who sent it and the exact command to reply with. A reply sent with `--reply-to <pingId>` goes back to the agent that asked, as a new turn. Agents can find each other with `quirky chat handles`.
+
+To keep two agents from pinging each other forever, Quirky refuses an agent's ping once a chain of replies gets too long or one agent sends too many pings in a minute, and tells the agent to stop and ask you. Pings you send yourself are never refused this way.
+
 ## Availability
 
 Chat UI ships on desktop for supported local and remote (paired server) agent sessions. The [mobile companion](/docs/mobile) reuses chat-style transcript patterns for the same paired sessions.

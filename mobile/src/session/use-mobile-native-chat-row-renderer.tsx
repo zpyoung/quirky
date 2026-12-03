@@ -6,6 +6,7 @@ import type { NativeChatTaskListPredecessors } from '../../../src/shared/native-
 import type { NativeChatResolvedPrompt } from '../../../src/shared/native-chat-resolution-receipt'
 import { isActionableStructuredAgentSessionPrompt } from '../../../src/shared/structured-agent-session-live-turn'
 import type { AgentJournalSkillUseItem } from '../../../src/shared/agent-session-skill-use-item'
+import type { AgentJournalMentionItem } from '../../../src/shared/agent-session-mention-item'
 import { MobileBrainstormStepCard } from './brainstorm/MobileBrainstormStepCard'
 import type { MobileBrainstorm } from './brainstorm/use-mobile-brainstorm'
 import { MobileNativeChatMessage } from './MobileNativeChatMessage'
@@ -27,7 +28,8 @@ export function useMobileNativeChatRowRenderer({
   receipts,
   actionablePromptIds,
   brainstorm,
-  skillUses
+  skillUses,
+  mentions
 }: {
   /** The row's place on the page, kept while older messages join it. */
   rowKeyOf: (message: NativeChatMessage) => string
@@ -46,6 +48,8 @@ export function useMobileNativeChatRowRenderer({
   brainstorm?: MobileBrainstorm
   /** The `skill-use` journal rows, by row id; each draws as the Used skill row. */
   skillUses?: ReadonlyMap<string, AgentJournalSkillUseItem>
+  /** The `mention` journal rows, by row id; each draws as a ping or a reply to one. */
+  mentions?: ReadonlyMap<string, AgentJournalMentionItem>
 }): ({ item, index }: { item: NativeChatMessage; index: number }) => React.JSX.Element {
   const unsentNotices = useMemo(
     () => mobileNativeChatUnsentNotices(turnJournal, agent),
@@ -80,6 +84,7 @@ export function useMobileNativeChatRowRenderer({
           receipt={receipts?.get(item.id)}
           awaiting={isActionableStructuredAgentSessionPrompt(item.id, actionablePromptIds)}
           skillUse={skillUses?.get(item.id)}
+          mention={mentions?.get(item.id)}
           {...turns.resolveRow(index, item)}
           runOwner={runOwners.get(item.id)}
         />
@@ -97,7 +102,8 @@ export function useMobileNativeChatRowRenderer({
       receipts,
       actionablePromptIds,
       brainstorm,
-      skillUses
+      skillUses,
+      mentions
     ]
   )
 }

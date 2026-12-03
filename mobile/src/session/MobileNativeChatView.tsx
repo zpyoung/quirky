@@ -59,6 +59,7 @@ import { MobileNativeChatScrollHold } from './MobileNativeChatScrollHold'
 import { MobileNativeChatRowList } from './MobileNativeChatRowList'
 import { useMobileNativeChatRowRenderer } from './use-mobile-native-chat-row-renderer'
 import { selectMobileSkillUses } from './mobile-native-chat-skill-use'
+import { selectMobileMentions } from './mobile-native-chat-mentions'
 import type { MobileNativeChatStatus } from './use-mobile-native-chat-session'
 import type { OlderPagePhase } from './use-mobile-older-page-loader'
 
@@ -325,6 +326,7 @@ export function MobileNativeChatView({
   const disclosures = useMobileNativeChatDisclosures(sendSurfaceId)
   const taskListPredecessors = useMemo(() => nativeChatTaskListPredecessors(data), [data])
   const skillUses = useMemo(() => selectMobileSkillUses(turnJournal?.items), [turnJournal?.items])
+  const mentions = useMemo(() => selectMobileMentions(turnJournal?.items), [turnJournal?.items])
   const renderItem = useMobileNativeChatRowRenderer({
     rowKeyOf: rowKeys.keyOf,
     runOwners: rowKeys.runOwners,
@@ -338,7 +340,8 @@ export function MobileNativeChatView({
     receipts,
     actionablePromptIds,
     brainstorm,
-    skillUses
+    skillUses,
+    mentions
   })
 
   const liveStatus =
