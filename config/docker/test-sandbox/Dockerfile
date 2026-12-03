@@ -3,7 +3,7 @@ ARG BASE_IMAGE=ubuntu:24.04
 FROM ${BASE_IMAGE}
 
 ARG NODE_MAJOR=24
-ARG PNPM_VERSION=12.0.0
+ARG PNPM_VERSION=12.14.0
 ARG NODE_GYP_VERSION=11.5.0
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -94,8 +94,6 @@ COPY --chown=runner:runner config/pnpmfile.cjs ./config/pnpmfile.cjs
 COPY --chown=runner:runner config/patches ./config/patches
 # Why: pnpm-workspace.yaml lists these packages, so install fails without their manifests.
 COPY --chown=runner:runner src/packages ./src/packages
-COPY --chown=runner:runner native/windows-registry/package.json ./native/windows-registry/package.json
-COPY --chown=runner:runner native/windows-security/package.json ./native/windows-security/package.json
 
 RUN pnpm install --no-frozen-lockfile --no-prefer-frozen-lockfile --ignore-scripts
 

@@ -198,17 +198,17 @@ visibility is derived separately from whether it still leads the transcript.
 
 Code lives in three trees, each with fork subdirectories:
 
-- `src/renderer/src/components/native-chat/` — UI and renderer data hooks. Fork
-  subdirs: `fork-agent-composer/` (the composer core, by far the largest),
-  `fork-native-chat-relay/` (the live-session read window and tail, paging, and
-  the runtime-owner transport), `fork-native-chat-session-options/`,
-  `fork-native-chat-width/`, `fork-native-chat-coloring/`.
+- `src/renderer/src/components/native-chat/` — renderer data hooks, send and draft
+  plumbing. Fork subdirs: `fork-native-chat-relay/` (the live-session read window
+  and tail, paging, and the runtime-owner transport), `fork-input-quarantine/`,
+  `fork-skill-plugin-attribution/`. The chat UI itself is
+  `src/renderer/src/components/chat/` (§10).
 - `src/main/native-chat/` — transcript resolution, watching, per-agent decoding.
   Fork subdir: `fork-native-chat-session-options/`. Related:
   `src/main/ipc/native-chat.ts`.
 - `src/shared/native-chat-*.ts` — cross-process contracts: message model, merge,
   streaming, agent support/profiles, ask/answer, slash commands, session options.
-  Fork siblings sit in `src/shared/fork-native-chat-{session-options,coloring,width}/`
+  Fork siblings sit in `src/shared/fork-native-chat-{session-options,coloring}/`
   and do **not** match the `native-chat-*.ts` glob.
 
 ## 5. Main-process side: producing messages
@@ -538,111 +538,51 @@ No effort path edits the transcript or provider session file.
 
 ## 10. Rendering layer
 
-Mounted by `NativeChatView` (default export). It branches on `mode` first:
-`'structured'` goes to `NativeChatStructuredSession` (§13); otherwise
-`NativeChatBridgeView` resolves the agent/session through `NativeChatSessionGate`
-and renders `NativeChatResolvedView`.
+`NativeChatView` (default export, `native-chat/NativeChatView.tsx`) wraps the pane's
+file-drop surface around `ChatSession` (`components/chat/session/ChatSession.tsx`).
+`ChatSession` builds the structured session controller (§13) and hands it to
+`ChatView` together with the composer, panels, agent dock, background tasks and
+find bar. `ChatView` draws what the controller holds; beyond answers to asks and
+comments from a Changes card, it sends nothing itself.
 
-| Component                                           | Role                                                                                                                                            |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NativeChatMessageList`                             | Scroll container; autoscroll, pagination trigger, "jump to latest". `MessageRow` renders each message.                                          |
-| `NativeChatComposer`                                | Thin host wrapper over the shared composer core (`fork-agent-composer/AgentComposer`).                                                          |
-| `NativeChatSessionOptionPickers`                    | Model and effort pills (§9), mounted inside the composer's actions row.                                                                         |
-| `NativeChatInteractiveCard`                         | Dispatches to the two cards below. A question replaces the composer because it supplies its own answer input; an approval renders alongside it. |
-| `NativeChatQuestionCard` / `NativeChatApprovalCard` | The question and approval renderers.                                                                                                            |
-| `NativeChatToolRun`                                 | Collapsible tool-call/result summary, with category glyphs and dots.                                                                            |
-| `NativeChatDiffView`                                | Colored file-edit diffs (git-decoration tokens).                                                                                                |
-| `NativeChatCopyButton`                              | Hover copy control on message rows.                                                                                                             |
-| `NativeChatEmptyState`                              | `loading` / `empty` / `error` / `not-agent` states.                                                                                             |
-| `NativeChatOrchestrationPausedNotice`               | Banner above the conversation when orchestration dispatch is paused.                                                                            |
-| `NativeChatAutocompleteMenus`                       | Slash-command & skill picker, mention hints.                                                                                                    |
+The live desktop renderer is `src/renderer/src/components/chat/`:
 
-The composer's own field and action row live in `fork-agent-composer/` as
-`AgentComposerField.tsx` and `AgentComposerActions.tsx` — Tier-2 forked copies
-(`FORK-COPY-OF` headers) of the former `NativeChatComposerField.tsx` /
-`NativeChatComposerActions.tsx`, which no longer exist. They were made
-host-agnostic so the terminal dock could mount the same composer (§12).
+| Component                              | Role                                                                                                                      |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `ChatView`                             | The chat surface: header, turn list, agent dock, and slots for the composer, panels, background tasks and find bar.       |
+| `ChatHeader` (`header/`)               | Title (rename), harness and model, status, context window in use, Claude's cache timer, and Fork where the host has it.   |
+| `ChatTurnList` (`turn/`)               | The turns, oldest first; remembers which settled turns the reader opened and marks the latest one.                        |
+| `Turn` (`turn/`)                       | One turn: the owner's message, then the agent's blocks in order and a `TurnFooter`. Interim work folds into a `TurnStub`. |
+| `Activity` (`turn/`)                   | A run of tool calls folded into one summary line (`activity-summary.ts`) that opens to one row per call.                  |
+| `Prose` (`turn/`)                      | Agent text on `ChatMarkdown`; links and file chips open through the chat, `::quirky-visual` lines draw as visuals.        |
+| `ReasoningRow` (`turn/`)               | A two-line tail while reasoning streams, then a "Thought for Ns" disclosure.                                              |
+| `AskRow` (`turn/`)                     | An approval or question: answer controls while it can be answered, a one-line record after.                               |
+| `ChangesCard`, `AgentsCard` (`cards/`) | What a turn changed (with `DiffPane` patches and line comments), and the subagents it ran.                                |
+| `ChatMarkdown` (`markdown/`)           | The transcript's markdown renderer: code blocks, Mermaid, math, data blocks, path and image chips.                        |
+| `DirectiveVisual` (`visuals/`)         | An inline visual inside a reply, in a sandboxed `DirectiveVisualFrame`.                                                   |
+| `PlanPanel`, `AgentDock` (`panels/`)   | Plan versions with Approve / Keep planning, and the strip of running subagents not already on a visible Agents card.      |
+| `Composer` (`composer/`)               | The CodeMirror composer. `chat` mode is mounted by `ChatSessionComposer`; `terminal` mode is the terminal dock (§12).     |
+| `ChatFindBar` (`session/`)             | Find in the transcript.                                                                                                   |
 
-### Width and horizontal layout — `fork-native-chat-width`
+`chat-turns.ts` turns the session journal into turns: a user message opens a turn,
+and every other row lands in the open turn in journal order.
 
-Native Chat does not measure its width in JavaScript. The portal wrapper uses
-`absolute inset-0`, and `NativeChatView` uses `w-full`, so the outer chat surface
-always fills the owning terminal split pane.
+### Width and horizontal layout
 
-The transcript and composer then establish the same centered readable column:
-their outer region supplies horizontal padding (`px-3`, or `sm:px-4`), and their
-content uses `mx-auto w-full` plus the configured width class.
+The transcript, composer, agent dock and background-task strip share one centered
+column: `mx-auto w-full max-w-(--chat-content-max-width)` with `px-3 sm:px-4`
+padding. `--chat-content-max-width` is a fixed `46rem` token in
+`src/renderer/src/assets/main.css`; there is no width setting. Owner messages are
+right-aligned bubbles capped at `max-w-[80%]` of the column.
 
-The cap is user-selectable. `nativeChatWidth` holds one of four named tiers, which
-`fork-native-chat-width/native-chat-width.ts` maps to a Tailwind token:
+### Color tokens
 
-| Tier          | Class        | Cap                                    |
-| ------------- | ------------ | -------------------------------------- |
-| `narrow`      | `max-w-2xl`  | `42rem` (`672px`)                      |
-| `comfortable` | `max-w-4xl`  | `56rem` (`896px`) — default            |
-| `wide`        | `max-w-6xl`  | `72rem` (`1152px`)                     |
-| `full`        | `max-w-none` | uncapped; fills the pane minus padding |
-
-The resulting base width is:
-
-```text
-content width = min(pane width - 2 × horizontal padding, tier cap)
-```
-
-The setting is global rather than per-pane, so every open chat pane changes
-together. Two controls write it — a `Select` in Settings → Experimental
-(`settings/fork-native-chat-width/NativeChatWidthSetting.tsx`) and an inline
-`DropdownMenu` (`NativeChatWidthMenu`) in the pane header. All four column sites —
-`NativeChatMessageList`, `NativeChatQuestionCard`, `NativeChatApprovalCard`, and
-`AgentComposerField` — read it through `useNativeChatWidthClassName`, whose
-resolver falls back to `comfortable` for settings that are still loading or
-predate the feature.
-
-Horizontal padding is `0.75rem` per side below the `sm` viewport breakpoint and
-`1rem` per side at or above it. Tailwind breakpoints follow the application
-viewport, not the individual split-pane width, so a narrow split in a wide
-window still receives `sm:px-4`. On a wide pane the unused space is divided
-evenly by `mx-auto` — which becomes a no-op at the `full` tier.
-
-Assistant rows can use the full readable column. User bubbles and their delivery
-errors are capped at `85%` of it (`max-w-[85%]`) and right-aligned, so they track
-whichever tier is active.
-
-Chat font zoom applies CSS `zoom` only to the transcript content container. It
-scales the transcript's text and layout together; the composer retains its
-unscaled column. Width and zoom are orthogonal and compose without special
-casing — zoom is per-pane and in-session, width is global and persisted.
-
-Question and approval cards use a subtly different nesting: `mx-auto w-full
-px-3 sm:px-4` and the width class sit on the same element. Because the padding is
-inside the capped box, their inner card content is narrower by the horizontal
-padding at any capped tier. In narrow panes their inner edges still align with
-the transcript and composer.
-
-### Role styling and color — `fork-native-chat-coloring`
-
-In `MessageRow`: `user` → right-aligned bubble; `assistant` → left-aligned prose
-via `CommentMarkdown` (variant `"document"`) with hover copy/scroll controls;
-`reasoning` → italic left-border aside; `system` → small muted text. A typing
-indicator (three bouncing dots) shows while `working`.
-
-The user bubble and reasoning aside get their classes from
-`fork-native-chat-coloring/native-chat-message-coloring.ts` — the bubble is
-`bg-chat-user-surface`, the aside's border is tinted from `--tool-search`, neither
-is a stock shadcn token.
-
-The rest of the feature:
-
-- `native-chat-tool-category-glyphs.tsx` renders a category glyph and colored dot
-  before each tool line and run summary in `NativeChatToolRun`, driven by the
-  classifier in `src/shared/fork-native-chat-coloring/native-chat-tool-category.ts`
-  (read / write / exec / search / net).
-- `CommentMarkdown`'s `highlightCode` prop turns on `rehype-highlight` and applies
-  the `native-chat-code` class.
-- `src/renderer/src/assets/fork-native-chat-coloring.css` defines the `--tool-*`,
-  `--code-accent*` and `--chat-user-surface` tokens for both themes, plus a
-  chat-scoped `--hljs-*` set — necessary because the rich-markdown editor's own
-  hljs rules are scoped to a wrapper chat never renders.
+`src/renderer/src/assets/fork-native-chat-coloring.css` defines the `--tool-*`,
+`--code-accent*` and `--chat-user-surface` tokens for both themes, plus a
+chat-scoped `--hljs-*` set for code highlighting. `chat/markdown/chat-markdown.css`
+uses the code-accent tokens. The chat canvas itself uses `bg-chat-canvas` and
+`text-chat-foreground`; the chat design-token lint rules (`.oxlintrc.json`) apply to
+`components/chat/**` and `components/native-chat/**`.
 
 Everything else is built on shadcn primitives
 (`src/renderer/src/components/ui/`) + Lucide icons + Tailwind design tokens (see
@@ -808,41 +748,36 @@ yet**; that is its own pass, not something to infer from the sections above.
 
 Cited by file and symbol; grep the symbol rather than trusting a line number.
 
-| Concern                               | File                                                                                             | Start at                                                                         |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| Message / session contract            | `src/shared/native-chat-types.ts`                                                                | `NativeChatMessage`, `NATIVE_CHAT_SOURCE_PRIORITY`                               |
-| Id-dedup merge + windowing            | `src/shared/native-chat-merge.ts`                                                                | `createNativeChatMerger`, `boundNativeChatWindow`                                |
-| Streaming-bubble derivation           | `src/shared/native-chat-streaming.ts`                                                            | `deriveNativeChatStreamingText`                                                  |
-| Agent support / format mapping        | `src/shared/native-chat-agent-support.ts`                                                        | `NATIVE_CHAT_SUPPORTED_AGENT_LIST`, `resolveNativeChatTranscriptAgent`           |
-| IPC handlers + push payloads          | `src/main/ipc/native-chat.ts`                                                                    | `registerNativeChatHandlers`, `NativeChatAppendedPayload`, `DESKTOP_READ_WINDOW` |
-| Transcript resolve + subscribe        | `src/main/native-chat/transcript-watch.ts`                                                       | `subscribeNativeChatTranscript`                                                  |
-| Watcher engine                        | `src/main/native-chat/transcript-watch-engine.ts`                                                | `installTranscriptWatcher`                                                       |
-| Windowed tail read + decoder dispatch | `src/main/native-chat/transcript-tail-reader.ts`                                                 | `nativeChatLineDecoderForAgent`                                                  |
-| Per-agent decoders                    | `src/main/native-chat/transcript-line-decoders-{claude,codex,grok,omp}.ts`                       | —                                                                                |
-| Live session hook (the live one)      | `src/renderer/src/components/native-chat/fork-native-chat-relay/use-native-chat-live-session.ts` | `useNativeChatLiveSession`                                                       |
-| notFound retry policy                 | `.../fork-native-chat-relay/native-chat-read-retry.ts`                                           | `NOTFOUND_RETRY_WINDOW_MS`                                                       |
-| Hook status → session status          | `.../native-chat/native-chat-live-status.ts`                                                     | `liveStatusOverride`                                                             |
-| Availability gate                     | `.../native-chat/native-chat-availability.ts`                                                    | `canToggleNativeChat`                                                            |
-| Structured availability               | `src/renderer/src/lib/structured-native-chat-availability.ts`                                    | `canUseStructuredNativeChat`                                                     |
-| Send façade                           | `.../native-chat/native-chat-runtime-send.ts`                                                    | `sendNativeChatMessage`                                                          |
-| Send sequencing                       | `.../native-chat/fork-agent-composer/native-chat-body-send.ts`                                   | `enqueueNativeChatBodySend`                                                      |
-| Clear behavior                        | `src/shared/agent-tui-input-clear.ts`                                                            | `buildAgentTuiClearInputForText`                                                 |
-| Send outcome                          | `.../fork-agent-composer/native-chat-send-outcome.ts`                                            | `SendOutcome`, `submitAndObserve`                                                |
-| Send tier                             | `.../fork-agent-composer/composer-send-tier.ts`                                                  | `resolveComposerSendTier`                                                        |
-| Transcript session options            | `src/main/native-chat/fork-native-chat-session-options/transcript-session-options.ts`            | `nativeChatSessionOptionDecoderForAgent`                                         |
-| Companion wire shape                  | `src/shared/fork-native-chat-session-options/native-chat-transcript-companion.ts`                | `NativeChatTranscriptCompanion`                                                  |
-| Session-option catalogs               | `src/shared/agent-session-option-catalog{,-claude-codex,-grok}.ts`                               | —                                                                                |
-| Live option read/surface              | `.../native-chat/use-native-chat-session-options.ts`                                             | `useNativeChatSessionOptions`                                                    |
-| Optimistic pending cache              | `.../native-chat/native-chat-pending.ts`                                                         | `appendPendingSendCache`                                                         |
-| Top-level view                        | `.../native-chat/NativeChatView.tsx`                                                             | `NativeChatView`                                                                 |
-| Composer core                         | `.../native-chat/fork-agent-composer/AgentComposer.tsx`                                          | `useAgentComposerCoreState`                                                      |
-| Tool coloring                         | `.../native-chat/fork-native-chat-coloring/native-chat-tool-category-glyphs.tsx`                 | `NativeChatToolCategoryDots`                                                     |
-| Width tiers                           | `.../native-chat/fork-native-chat-width/native-chat-width.ts`                                    | `nativeChatWidthClassName`                                                       |
-| Width hook                            | `.../fork-native-chat-width/use-native-chat-width.ts`                                            | `useNativeChatWidthClassName`                                                    |
-| Settings card                         | `src/renderer/src/components/settings/NativeChatExperimentalSetting.tsx`                         | —                                                                                |
-| Initial view-mode decision            | `src/renderer/src/lib/native-chat-initial-view-mode.ts`                                          | `decideInitialAgentTabViewMode`                                                  |
-| Pane mount                            | `src/renderer/src/components/terminal-pane/TerminalPane.tsx`                                     | `effectiveChatViewMode`                                                          |
-| Terminal dock                         | `src/renderer/src/components/terminal-pane/fork-terminal-dock/TerminalDock.tsx`                  | `TerminalDock`                                                                   |
+| Concern                               | File                                                                                  | Start at                                                                         |
+| ------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Message / session contract            | `src/shared/native-chat-types.ts`                                                     | `NativeChatMessage`, `NATIVE_CHAT_SOURCE_PRIORITY`                               |
+| Id-dedup merge + windowing            | `src/shared/native-chat-merge.ts`                                                     | `createNativeChatMerger`, `boundNativeChatWindow`                                |
+| Streaming-bubble derivation           | `src/shared/native-chat-streaming.ts`                                                 | `deriveNativeChatStreamingText`                                                  |
+| Agent support / format mapping        | `src/shared/native-chat-agent-support.ts`                                             | `NATIVE_CHAT_SUPPORTED_AGENT_LIST`, `resolveNativeChatTranscriptAgent`           |
+| IPC handlers + push payloads          | `src/main/ipc/native-chat.ts`                                                         | `registerNativeChatHandlers`, `NativeChatAppendedPayload`, `DESKTOP_READ_WINDOW` |
+| Transcript resolve + subscribe        | `src/main/native-chat/transcript-watch.ts`                                            | `subscribeNativeChatTranscript`                                                  |
+| Watcher engine                        | `src/main/native-chat/transcript-watch-engine.ts`                                     | `installTranscriptWatcher`                                                       |
+| Windowed tail read + decoder dispatch | `src/main/native-chat/transcript-tail-reader.ts`                                      | `nativeChatLineDecoderForAgent`                                                  |
+| Per-agent decoders                    | `src/main/native-chat/transcript-line-decoders-{claude,codex,grok,omp}.ts`            | —                                                                                |
+| notFound retry policy                 | `.../fork-native-chat-relay/native-chat-read-retry.ts`                                | `NOTFOUND_RETRY_WINDOW_MS`                                                       |
+| Hook status → session status          | `.../native-chat/native-chat-live-status.ts`                                          | `liveStatusOverride`                                                             |
+| Send façade                           | `.../native-chat/native-chat-runtime-send.ts`                                         | `sendNativeChatMessage`                                                          |
+| Send sequencing                       | `.../native-chat/pty-send/native-chat-body-send.ts`                                   | `enqueueNativeChatBodySend`                                                      |
+| Clear behavior                        | `src/shared/agent-tui-input-clear.ts`                                                 | `buildAgentTuiClearInputForText`                                                 |
+| Send outcome                          | `.../native-chat/pty-send/native-chat-send-outcome.ts`                                | `SendOutcome`, `submitAndObserve`                                                |
+| Transcript session options            | `src/main/native-chat/fork-native-chat-session-options/transcript-session-options.ts` | `nativeChatSessionOptionDecoderForAgent`                                         |
+| Companion wire shape                  | `src/shared/fork-native-chat-session-options/native-chat-transcript-companion.ts`     | `NativeChatTranscriptCompanion`                                                  |
+| Session-option catalogs               | `src/shared/agent-session-option-catalog{,-claude-codex,-grok}.ts`                    | —                                                                                |
+| Optimistic pending cache              | `.../native-chat/native-chat-pending.ts`                                              | `appendPendingSendCache`                                                         |
+| Top-level view                        | `.../native-chat/NativeChatView.tsx`                                                  | `NativeChatView`                                                                 |
+| Structured chat mount                 | `src/renderer/src/components/chat/session/ChatSession.tsx`                            | `ChatSession`                                                                    |
+| Chat surface                          | `src/renderer/src/components/chat/ChatView.tsx`                                       | `ChatView`                                                                       |
+| Journal → turns                       | `src/renderer/src/components/chat/chat-turns.ts`                                      | —                                                                                |
+| Turn rendering                        | `src/renderer/src/components/chat/turn/Turn.tsx`                                      | `Turn` (blocks in `turn/`)                                                       |
+| Composer                              | `src/renderer/src/components/chat/composer/Composer.tsx`                              | `Composer`                                                                       |
+| Chat markdown                         | `src/renderer/src/components/chat/markdown/ChatMarkdown.tsx`                          | `ChatMarkdown`                                                                   |
+| Pane mount                            | `src/renderer/src/components/terminal-pane/TerminalPane.tsx`                          | `effectiveChatViewMode`                                                          |
+| Terminal dock                         | `src/renderer/src/components/terminal-pane/fork-terminal-dock/TerminalDock.tsx`       | `TerminalDock`                                                                   |
 
 ## 17. Related docs
 

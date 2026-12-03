@@ -37,7 +37,7 @@ export function MobileNativeChatGroupedThought({
 }
 
 /** A reasoning row, collapsed to its headline; its text mounts only once opened. Desktop parity:
- *  `NativeChatReasoningRow`. */
+ *  `ReasoningRow` in `components/chat/turn/`. */
 export function MobileNativeChatReasoningRow({
   message,
   markdown,

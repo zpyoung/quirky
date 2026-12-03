@@ -22,7 +22,6 @@ import { detectLanguage } from '@/lib/language-detect'
 import { cn } from '@/lib/utils'
 import { revealTerminalPane } from '@/lib/reveal-terminal-pane'
 import { activateAndRevealWorkspace } from '@/lib/worktree-activation'
-import { runtimeEnvironmentIdWithLegacyFallbackUnlessTwin } from '@/lib/worktree-runtime-owner'
 import { useAppStore } from '@/store'
 import { useFocusedWorkstreamId } from './workstream-activity-item'
 import { WorkstreamTodos, type WorkstreamTodoOwner } from './WorkstreamTodos'
@@ -106,15 +105,12 @@ function openDoc(workstream: Workstream, fileName: string): void {
     return
   }
   const filePath = `${home.folderPath}/${fileName}`
-  const state = useAppStore.getState()
-  state.openFile({
+  const host = parseExecutionHostId(home.hostId)
+  useAppStore.getState().openFile({
     filePath,
     relativePath: fileName,
     worktreeId: home.workspaceKey,
-    runtimeEnvironmentId: runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(
-      state,
-      home.workspaceKey
-    ),
+    runtimeEnvironmentId: host?.kind === 'runtime' ? host.environmentId : null,
     language: detectLanguage(filePath),
     mode: 'edit'
   })

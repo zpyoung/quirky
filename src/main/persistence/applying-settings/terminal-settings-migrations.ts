@@ -173,7 +173,7 @@ const LEGACY_TERMINAL_DEFAULTS: Partial<Record<keyof GlobalSettings, unknown>> =
   terminalDividerColorLight: LEGACY_TERMINAL_DIVIDER_LIGHT
 }
 
-/** True when a terminal theme or divider setting still holds the old Orca default, so it counts as unset. */
+/** True when a terminal theme or divider setting still holds the pre-graphite default, so it counts as unset. */
 export function isLegacyTerminalDefaultSetting(key: keyof GlobalSettings, value: unknown): boolean {
   return Object.hasOwn(LEGACY_TERMINAL_DEFAULTS, key) && LEGACY_TERMINAL_DEFAULTS[key] === value
 }
@@ -191,7 +191,7 @@ type TerminalGraphiteSettings = Pick<
 >
 
 /**
- * Moves each terminal theme and divider key still on the old Orca default to Quirky Graphite,
+ * Moves each terminal theme and divider key still on the pre-graphite default to Quirky Graphite,
  * once per profile. Any other value is a user choice and survives; the marker stops a later
  * pick of the old theme from being moved again.
  */
