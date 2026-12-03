@@ -38,6 +38,7 @@
         "deliveryTitle": "交付",
         "deliveryEmpty": "暂无仓库。",
         "deliveryNoPr": "暂无 PR",
+        "deliveryReviewDraft": "草稿",
         "emptyHint": "这里还没有内容。协调器会在规划过程中添加待办和工作者。你想让它知道的事，直接告诉联络员。",
         "detailTitle": "决策 #{{number}}",
         "detailSettledBy": "决定者",

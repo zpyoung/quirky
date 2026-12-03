@@ -38,6 +38,7 @@
         "deliveryTitle": "Livraison",
         "deliveryEmpty": "Aucun dépôt pour l’instant.",
         "deliveryNoPr": "pas encore de PR",
+        "deliveryReviewDraft": "Brouillon",
         "emptyHint": "Rien ici pour l’instant. L’orchestrateur ajoute des tâches et des workers au fil de sa planification. Dites à la liaison tout ce qu’elle doit savoir.",
         "detailTitle": "Décision n° {{number}}",
         "detailSettledBy": "Tranchée par",
