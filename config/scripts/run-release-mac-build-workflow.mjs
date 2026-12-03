@@ -82,16 +82,45 @@ export function assertReleaseMacBuildRunIdentity(run, options, expected) {
 async function readDispatchedReleaseMacBuildRun(api, options, runId, deps) {
   const sleep = deps.sleep ?? sleepMilliseconds
   for (let attempt = 0; ; attempt += 1) {
-    const run = await api.request('GET', `/repos/${api.owner}/${api.repo}/actions/runs/${runId}`)
     try {
+      const run = await api.request('GET', `/repos/${api.owner}/${api.repo}/actions/runs/${runId}`)
       return assertReleaseMacBuildRunIdentity(run, options, { id: runId })
     } catch (error) {
-      if (attempt >= 6) {
+      if (attempt >= 6 || (error.status != null && error.status !== 404)) {
         throw error
       }
-      // GitHub can return incomplete metadata immediately after dispatch.
+      // GitHub can 404 the run or return incomplete metadata immediately after dispatch.
       console.log(`Waiting for dispatched mac release build ${runId} metadata to settle.`)
       await sleep(5_000)
+    }
+  }
+}
+
+/**
+ * Cancels this release run's earlier mac builds that are still queued or running, so a re-run's
+ * fresh dispatch never races an orphan from a failed attempt to upload to the same draft.
+ */
+export async function cancelEarlierReleaseMacBuildRuns(api, options) {
+  const expectedTitle = expectedReleaseMacBuildRunTitle(options)
+  const response = await api.request(
+    'GET',
+    `/repos/${api.owner}/${api.repo}/actions/workflows/${encodeURIComponent(
+      options.workflow
+    )}/runs?event=workflow_dispatch&per_page=100`
+  )
+  const workflowRuns = Array.isArray(response?.workflow_runs) ? response.workflow_runs : []
+  const liveRuns = workflowRuns.filter(
+    (run) => run.display_title === expectedTitle && run.status !== 'completed'
+  )
+  for (const run of liveRuns) {
+    try {
+      await api.request('POST', `/repos/${api.owner}/${api.repo}/actions/runs/${run.id}/cancel`)
+      console.log(`Cancelled earlier mac release build ${run.id} for this release run.`)
+    } catch (error) {
+      // 409: the run finished between the list and the cancel.
+      if (error.status !== 409) {
+        throw error
+      }
     }
   }
 }
@@ -234,9 +263,11 @@ export function createGitHubApiClient(options, deps = {}) {
       const data = text.length > 0 ? JSON.parse(text) : null
 
       if (!response.ok) {
-        throw new Error(
+        const error = new Error(
           `GitHub API ${method} ${path} failed with ${response.status}: ${formatApiError(data)}`
         )
+        error.status = response.status
+        throw error
       }
 
       return data
@@ -297,6 +328,7 @@ export async function executeReleaseMacBuildMode(mode, env = process.env, deps =
   }
   if (mode === 'dispatch') {
     const output = requiredEnv(env.GITHUB_OUTPUT, 'GITHUB_OUTPUT')
+    await cancelEarlierReleaseMacBuildRuns(createGitHubApiClient(options, deps), options)
     const dispatched = await startReleaseMacBuildWorkflow(options, {
       ...deps,
       requireDirectRunId: true
