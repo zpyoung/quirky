@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import {
+  selectWorkstreamHomeHostId,
   selectWorkstreamLiaisonCapable,
   selectWorkstreamMemberSessions,
   type WorkstreamMemberSession
@@ -227,7 +228,7 @@ function WorkstreamHeader({
   const { tracker, settings } = workstream
   const cap = settings.workerCap
   const liaisonCapable = useAppStore((state) =>
-    selectWorkstreamLiaisonCapable(state, workstream.home.hostId)
+    selectWorkstreamLiaisonCapable(state, selectWorkstreamHomeHostId(state, workstream))
   )
   return (
     <header className="border-b border-border px-3 py-3">
