@@ -16,7 +16,6 @@ import type {
   DecisionOption,
   DecisionSettlement
 } from '../../../../shared/fork-workstreams/workstream-decision-types'
-import { sentDecisionBatches } from './workstream-activity-interleave'
 
 const RULE_PRECEDENT_PREFIX = 'rule_'
 
@@ -30,7 +29,10 @@ export function formatDecisionTime(iso: string): string {
     : date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
 }
 
-/** The words of a settlement's answer: the chosen option's label, else the free text. */
+/**
+ * The words of a settlement's answer: the chosen option's label, else the free text. The option is
+ * looked up in the set the user saw (the presented rewrite when there is one), then in the original.
+ */
 export function decisionAnswerLabel(
   decision: Decision,
   settlement: DecisionSettlement | null = decision.settlement
@@ -38,8 +40,10 @@ export function decisionAnswerLabel(
   if (!settlement) {
     return null
   }
-  const options = decision.presented?.options ?? decision.options
-  const option = settlement.optionId ? options.find((o) => o.id === settlement.optionId) : undefined
+  const chosen = settlement.optionId
+  const option = chosen
+    ? [...(decision.presented?.options ?? []), ...decision.options].find((o) => o.id === chosen)
+    : undefined
   return option?.label ?? settlement.text
 }
 
@@ -196,32 +200,6 @@ function settledByLiaisonLabel(decision: Decision): string {
       )
 }
 
-/**
- * The liaison-settled decisions this batch's row reports: those settled since the previous batch
- * was sent, up to this batch. The latest batch also takes anything settled after it.
- */
-export function settledForYouInBatch(decisions: readonly Decision[], batchId: string): Decision[] {
-  const batches = sentDecisionBatches(decisions)
-  const index = batches.findIndex((batch) => batch.batchId === batchId)
-  if (index === -1) {
-    return []
-  }
-  const from = index > 0 ? Date.parse(batches[index - 1].sentAt) : Number.NEGATIVE_INFINITY
-  const to =
-    index < batches.length - 1 ? Date.parse(batches[index].sentAt) : Number.POSITIVE_INFINITY
-  return decisions
-    .flatMap((decision) => {
-      const settlement = decision.settlement
-      if (decision.state !== 'settled' || settlement?.by !== 'liaison') {
-        return []
-      }
-      const at = Date.parse(settlement.at)
-      return at > from && at <= to ? [{ decision, at }] : []
-    })
-    .sort((a, b) => a.at - b.at || a.decision.number - b.decision.number)
-    .map(({ decision }) => decision)
-}
-
 function SettledForYouLine({
   decision,
   onOpenDetail
@@ -294,10 +272,32 @@ function WaitingDecision({
   )
 }
 
-/**
- * A sent decision batch in the liaison's chat: the decisions that still need you, each answerable
- * in place, then quiet lines for what the liaison settled for you since the previous batch.
- */
+/** The quiet chat line for one decision the liaison settled for you. */
+export function WorkstreamSettledForYouRow({
+  workstreamId,
+  decisionId
+}: {
+  workstreamId: string
+  decisionId: string
+}): React.JSX.Element | null {
+  const decision = useAppStore((state) =>
+    state.workstreamsById[workstreamId]?.decisions?.find((candidate) => candidate.id === decisionId)
+  )
+  const openDecisionDetail = useAppStore((state) => state.openDecisionDetail)
+  if (!decision || decision.state !== 'settled' || decision.settlement?.by !== 'liaison') {
+    return null
+  }
+  return (
+    <div data-chat-row="workstream-settled-for-you" className="min-w-0">
+      <SettledForYouLine
+        decision={decision}
+        onOpenDetail={() => openDecisionDetail(workstreamId, decision.id)}
+      />
+    </div>
+  )
+}
+
+/** A sent decision batch in the liaison's chat: the decisions that still need you, each answerable in place. */
 export function WorkstreamDecisionBatchRow({
   workstreamId,
   batchId
@@ -308,16 +308,14 @@ export function WorkstreamDecisionBatchRow({
   const decisions = useAppStore((state) => state.workstreamsById[workstreamId]?.decisions)
   const openDecisionDetail = useAppStore((state) => state.openDecisionDetail)
   const action = useWorkstreamMutationAction(workstreamId)
-  const { waiting, settledForYou } = useMemo(
-    () => ({
-      waiting: (decisions ?? [])
+  const waiting = useMemo(
+    () =>
+      (decisions ?? [])
         .filter((decision) => decision.batchId === batchId && decision.state === 'waiting-on-you')
         .sort((a, b) => a.number - b.number),
-      settledForYou: settledForYouInBatch(decisions ?? [], batchId)
-    }),
     [decisions, batchId]
   )
-  if (waiting.length === 0 && settledForYou.length === 0) {
+  if (waiting.length === 0) {
     return null
   }
   const answer = (decision: Decision, value: DecisionAnswer): void => {
@@ -329,39 +327,30 @@ export function WorkstreamDecisionBatchRow({
       data-testid="decision-batch-row"
       className="flex min-w-0 flex-col gap-2"
     >
-      {waiting.length > 0 ? (
-        <section
-          data-testid="decision-batch"
-          className="flex flex-col gap-3 rounded-lg border border-border bg-card px-3 py-2 text-sm"
-        >
-          <h3 className="flex items-center gap-2 font-semibold">
-            <CircleHelp aria-hidden="true" className="size-4 shrink-0 text-primary" />
-            {translate(
-              'components.fork-workstreams.dashboard.batchNeedYou',
-              '{{count}} decisions need you',
-              { count: waiting.length }
-            )}
-          </h3>
-          {waiting.map((decision, index) => (
-            <WaitingDecision
-              key={decision.id}
-              decision={decision}
-              index={index}
-              disabled={action.pending}
-              onAnswer={answer}
-              onOpenDetail={() => openDecisionDetail(workstreamId, decision.id)}
-            />
-          ))}
-          <DecisionActionError error={action.error} />
-        </section>
-      ) : null}
-      {settledForYou.map((decision) => (
-        <SettledForYouLine
-          key={decision.id}
-          decision={decision}
-          onOpenDetail={() => openDecisionDetail(workstreamId, decision.id)}
-        />
-      ))}
+      <section
+        data-testid="decision-batch"
+        className="flex flex-col gap-3 rounded-lg border border-border bg-card px-3 py-2 text-sm"
+      >
+        <h3 className="flex items-center gap-2 font-semibold">
+          <CircleHelp aria-hidden="true" className="size-4 shrink-0 text-primary" />
+          {translate(
+            'components.fork-workstreams.dashboard.batchNeedYou',
+            '{{count}} decisions need you',
+            { count: waiting.length }
+          )}
+        </h3>
+        {waiting.map((decision, index) => (
+          <WaitingDecision
+            key={decision.id}
+            decision={decision}
+            index={index}
+            disabled={action.pending}
+            onAnswer={answer}
+            onOpenDetail={() => openDecisionDetail(workstreamId, decision.id)}
+          />
+        ))}
+        <DecisionActionError error={action.error} />
+      </section>
     </div>
   )
 }

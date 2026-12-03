@@ -6,6 +6,7 @@ import {
   selectWaitingDecisionCount,
   selectActiveRules,
   selectWorkstreamDecisions,
+  selectWorkstreamHomeHostId,
   selectWorkstreamMemberSessions,
   selectWorkstreamRollup
 } from '@/fork-workstreams/workstream-selectors'
@@ -132,14 +133,25 @@ function WorkstreamDashboard({ workstream }: { workstream: Workstream }): React.
     return byId
   }, [sessions, pendingAsksByPaneKey, orchestratorSessionId])
 
-  const workerLabelsFor = (decision: Decision | undefined): string[] =>
-    (decision?.refs.workerSessionIds ?? []).flatMap((sessionId) => {
+  const homeHostId = useAppStore((s) => selectWorkstreamHomeHostId(s, workstream))
+
+  const workerLabelsFor = (decision: Decision | undefined): string[] => {
+    // an escalation raised without worker refs still names its source worker
+    const sessionIds = new Set([
+      ...(decision?.refs.workerSessionIds ?? []),
+      ...(decision?.source.workerSessionId ? [decision.source.workerSessionId] : [])
+    ])
+    return [...sessionIds].flatMap((sessionId) => {
       const label = sessions.find((session) => session.sessionId === sessionId)?.label
       return label ? [label] : []
     })
+  }
 
   const openOrchestrator = (): void =>
-    openWorkstreamOrchestrator(workstream, { setRightSidebarOpen, setRightSidebarTab })
+    openWorkstreamOrchestrator(
+      { ...workstream, home: { ...workstream.home, hostId: homeHostId } },
+      { setRightSidebarOpen, setRightSidebarTab }
+    )
 
   const todosDone = workstream.todos.filter((todo) => todo.state === 'done').length
   const prCount = deliveryRows.filter((row) => row.reviewCount > 0).length

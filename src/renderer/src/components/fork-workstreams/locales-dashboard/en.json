@@ -65,6 +65,8 @@
         "detailFromOrchestrator": "From the orchestrator",
         "detailFromWorker": "From a worker",
         "detailRefs": "Refers to {{items}}",
+        "detailOriginalRequest": "Original request",
+        "detailPresentedRequest": "As presented to you",
         "detailSettled": "Settled",
         "detailAnswer": "Answer",
         "detailByLiaison": "Liaison, {{time}}",

@@ -65,6 +65,8 @@
         "detailFromOrchestrator": "来自协调器",
         "detailFromWorker": "来自工作者",
         "detailRefs": "涉及 {{items}}",
+        "detailOriginalRequest": "原始请求",
+        "detailPresentedRequest": "呈现给你的内容",
         "detailSettled": "已解决",
         "detailAnswer": "答复",
         "detailByLiaison": "联络员，{{time}}",

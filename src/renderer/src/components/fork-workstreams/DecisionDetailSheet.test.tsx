@@ -198,6 +198,37 @@ describe('DecisionDetailSheet', () => {
     expect(document.body.querySelectorAll('[data-testid="decision-thread-entry"]')).toHaveLength(2)
   })
 
+  it('shows the original request and the presented rewrite, with the answer from the options you saw', async () => {
+    const rewritten = decision(7, {
+      question: 'Skip the flaky e2e retry in CI?',
+      presented: {
+        question: 'Drop the retry that hides the flake?',
+        options: [{ id: 'drop', label: 'Drop the retry' }]
+      },
+      settlement: settlement({ by: 'user', optionId: 'drop', precedentId: null })
+    })
+    await renderSheet([rewritten], 'dec_7')
+
+    const original = document.body.querySelector('[data-testid="decision-request-original"]')
+    const presented = document.body.querySelector('[data-testid="decision-request-presented"]')
+    expect(original?.textContent).toContain('Original request')
+    expect(original?.textContent).toContain('Skip the flaky e2e retry in CI?')
+    expect(original?.textContent).toContain('Skip the retry')
+    expect(presented?.textContent).toContain('As presented to you')
+    expect(presented?.textContent).toContain('Drop the retry that hides the flake?')
+    expect(presented?.textContent).toContain('Drop the retry')
+    expect(
+      document.body.querySelector('[data-testid="decision-settlement"]')?.textContent
+    ).toContain('Drop the retry')
+  })
+
+  it('shows a single unlabeled request when nothing was rewritten', async () => {
+    await renderSheet([decision(7)], 'dec_7')
+
+    expect(document.body.querySelector('[data-testid="decision-request-original"]')).toBeNull()
+    expect(text()).not.toContain('As presented to you')
+  })
+
   it('marks a floor decision as always coming to you without any settled wording', async () => {
     const floor = decision(9, {
       state: 'waiting-on-you',

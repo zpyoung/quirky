@@ -8,6 +8,7 @@ import type {
   WorkstreamLiaison
 } from '../../../../../shared/fork-workstreams/workstream-decision-types'
 import type { Workstream } from '../../../../../shared/fork-workstreams/workstream-types'
+import type { Worktree } from '../../../../../shared/worktree/types'
 import type { WorkstreamMemberSession } from '@/fork-workstreams/workstream-selectors'
 
 const mocks = vi.hoisted(() => {
@@ -20,6 +21,8 @@ const mocks = vi.hoisted(() => {
     openStandingRules: vi.fn(),
     openDecisionDetail: vi.fn(),
     runWorkstreamMutation: vi.fn(),
+    openWorkstreamOrchestrator: vi.fn((..._args: unknown[]) => undefined),
+    referenceDetails: vi.fn((..._args: unknown[]) => ({})),
     chatProps: vi.fn(),
     rollup: { needsYou: 0, working: 0, done: 0 },
     sessions
@@ -54,10 +57,12 @@ vi.mock('@/components/chat/session/ChatSession', () => ({
 }))
 
 vi.mock('@/components/sidebar/use-workspace-reference-details', () => ({
-  useWorkspaceReferenceDetails: () => ({})
+  useWorkspaceReferenceDetails: (...args: unknown[]) => mocks.referenceDetails(...args)
 }))
 
-vi.mock('../WorkstreamsSidebarSection', () => ({ openWorkstreamOrchestrator: vi.fn() }))
+vi.mock('../WorkstreamsSidebarSection', () => ({
+  openWorkstreamOrchestrator: (...args: unknown[]) => mocks.openWorkstreamOrchestrator(...args)
+}))
 
 import WorkstreamDashboardPage from './WorkstreamDashboardPage'
 
@@ -157,7 +162,7 @@ function workstream(overrides: Partial<Workstream> = {}): Workstream {
   }
 }
 
-function setState(ws: Workstream | null): void {
+function setState(ws: Workstream | null, extra: Record<string, unknown> = {}): void {
   mocks.state = {
     activeWorkstreamDashboardId: ws ? ws.id : 'gone',
     workstreamsById: ws ? { [ws.id]: ws } : {},
@@ -184,7 +189,8 @@ function setState(ws: Workstream | null): void {
     setRightSidebarTab: vi.fn(),
     openStandingRules: mocks.openStandingRules,
     openDecisionDetail: mocks.openDecisionDetail,
-    runWorkstreamMutation: mocks.runWorkstreamMutation
+    runWorkstreamMutation: mocks.runWorkstreamMutation,
+    ...extra
   }
 }
 
@@ -311,6 +317,78 @@ describe('WorkstreamDashboardPage', () => {
     expect(byTestId(container, 'dashboard-empty-hint')).toHaveLength(1)
     expect(byTestId(container, 'decisions-card')).toHaveLength(0)
     expect(byTestId(container, 'chat-session')).toHaveLength(1)
+  })
+
+  it('opens a paired record’s orchestrator on its owning environment, not the home host it serialized', async () => {
+    setState(workstream(), { workstreamOwnerEnvironmentById: { 'ws-1': 'env-1' } })
+    const container = await renderPage()
+
+    const open = Array.from(container.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Open orchestrator'
+    )
+    await act(async () => {
+      open?.click()
+    })
+
+    expect(mocks.openWorkstreamOrchestrator).toHaveBeenCalledTimes(1)
+    expect(mocks.openWorkstreamOrchestrator.mock.calls[0][0]).toMatchObject({
+      home: { hostId: 'runtime:env-1', workspaceKey: 'folder:home-1' }
+    })
+  })
+
+  it('marks the todo a waiting decision refers to as waiting on you', async () => {
+    setState(
+      workstream({
+        todos: [
+          {
+            id: 't2',
+            text: 'Tax row in order summary',
+            state: 'in-progress',
+            ownerSessionId: 'sess-ui',
+            createdBy: 'orchestrator',
+            createdAt: '2026-12-01T00:00:00Z',
+            updatedAt: '2026-12-01T00:00:00Z'
+          }
+        ],
+        decisions: [
+          decision(2, {
+            state: 'waiting-on-you',
+            settlement: null,
+            refs: { todoIds: ['t2'], workerSessionIds: [] }
+          })
+        ]
+      })
+    )
+    const container = await renderPage()
+
+    const box = container.querySelector<HTMLElement>(
+      'button[aria-label="Tax row in order summary"]'
+    )
+    expect(box?.dataset.todoVisual).toBe('waiting-on-you')
+  })
+
+  it('reads review checks for a delivery row as soon as the card shows', async () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the delivery row reads only `id` and `repoId` from a worktree.
+    const worktree = { id: 'repo-1::/tmp/wt', repoId: 'repo-1' } as Worktree
+    setState(
+      workstream({
+        members: [
+          {
+            hostId: 'local',
+            workspaceKey: `worktree:${worktree.id}`,
+            ownership: 'owned',
+            repoIdentity: 'repo-1',
+            branch: 'feature',
+            addedAt: '2026-12-01T00:00:00Z',
+            addedBy: 'orchestrator'
+          }
+        ]
+      }),
+      { worktreesByRepo: { 'repo-1': [worktree] } }
+    )
+    await renderPage()
+
+    expect(mocks.referenceDetails).toHaveBeenCalledWith(worktree, undefined, null, true)
   })
 
   it('falls back to the terminal view when the workstream is unknown', async () => {

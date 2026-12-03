@@ -10,7 +10,9 @@ import type { ChatBlock, ChatTurn } from '../chat/chat-turns'
 import { workstreamOrchestratorNotice } from './use-workstream-orchestrator-notice'
 import {
   interleaveDecisionBatches,
+  interleaveLiaisonSettlements,
   interleaveWorkstreamActivity,
+  liaisonSettledDecisions,
   sentDecisionBatches,
   workstreamForLiaisonSession,
   workstreamForOrchestratorSession
@@ -58,9 +60,11 @@ function describeBlocks(blocks: readonly ChatBlock[]): string[] {
       ? `activity:${block.entry.summary}`
       : block.type === 'workstream-decision-batch'
         ? `batch:${block.batchId}`
-        : block.type === 'prose'
-          ? block.itemId
-          : block.type
+        : block.type === 'workstream-settled-for-you'
+          ? `settled:${block.decisionId}`
+          : block.type === 'prose'
+            ? block.itemId
+            : block.type
   )
 }
 
@@ -304,5 +308,68 @@ describe('interleaveDecisionBatches', () => {
     expect(
       interleaveDecisionBatches(turns, 'ws-1', [batchedDecision('d1', 'b1', null)], items)
     ).toBe(turns)
+  })
+})
+
+describe('interleaveLiaisonSettlements', () => {
+  const items = [journalItem('a', 10), journalItem('b', 30)]
+
+  function settledBy(
+    id: string,
+    by: 'user' | 'liaison',
+    offsetSeconds: number,
+    overrides: Partial<Decision> = {}
+  ): Decision {
+    return {
+      ...batchedDecision(id, null, null),
+      state: 'settled',
+      settlement: {
+        by,
+        optionId: null,
+        text: 'yes',
+        precedentId: null,
+        reopened: false,
+        at: at(offsetSeconds)
+      },
+      ...overrides
+    }
+  }
+
+  it('places a quiet line at the settlement time even when no batch was ever sent', () => {
+    const turns = [turn('t1', 0, [prose('a'), prose('b')])]
+    const [result] = interleaveLiaisonSettlements(
+      turns,
+      'ws-1',
+      [settledBy('d1', 'liaison', 20)],
+      items
+    )
+
+    expect(describeBlocks(result.blocks)).toEqual(['a', 'settled:d1', 'b'])
+    expect(result.blocks[1]).toEqual({
+      type: 'workstream-settled-for-you',
+      workstreamId: 'ws-1',
+      decisionId: 'd1'
+    })
+  })
+
+  it('skips decisions you settled and ones still open', () => {
+    const turns = [turn('t1', 0, [prose('a')])]
+    const decisions = [
+      settledBy('d1', 'user', 20),
+      { ...settledBy('d2', 'liaison', 20), state: 'waiting-on-you' as const, settlement: null }
+    ]
+
+    expect(liaisonSettledDecisions(decisions)).toEqual([])
+    expect(interleaveLiaisonSettlements(turns, 'ws-1', decisions, items)).toBe(turns)
+  })
+
+  it('orders settlements by time then decision number', () => {
+    const later = settledBy('d1', 'liaison', 50, { number: 1 })
+    const earlier = settledBy('d2', 'liaison', 40, { number: 2 })
+
+    expect(liaisonSettledDecisions([later, earlier]).map((decision) => decision.id)).toEqual([
+      'd2',
+      'd1'
+    ])
   })
 })

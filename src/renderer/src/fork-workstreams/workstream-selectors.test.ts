@@ -16,6 +16,8 @@ import {
   selectLiaisonState,
   selectWaitingDecisionCount,
   selectWorkstreamDecisions,
+  selectWorkstreamHasDashboard,
+  selectWorkstreamHomeHostId,
   selectWorkstreamLiaisonCapable,
   selectWorkstreamHomeGroupIds,
   selectWorkstreamIdForWorkspace,
@@ -476,6 +478,33 @@ describe('workstream selectors', () => {
       expect(selectWorkstreamLiaisonCapable(state, 'runtime:env-new')).toBe(true)
       expect(selectWorkstreamLiaisonCapable(state, 'runtime:env-old')).toBe(false)
       expect(selectWorkstreamLiaisonCapable(state, 'ssh:box')).toBe(false)
+    })
+
+    it('locates a paired record by its owning environment, not the home host it serialized', () => {
+      const status = (capabilities: string[]) =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the selector reads only `status.capabilities` from a host status.
+        ({ status: { capabilities }, checkedAt: 1 }) as unknown as RuntimeEnvironmentStatus
+      const on = { workerCap: 4, defaultWorkerAgent: null, liaisonEnabled: true }
+      const state = {
+        workstreamsById: {
+          paired: makeWorkstream('paired', { settings: on }),
+          legacy: makeWorkstream('legacy', { settings: on }),
+          mine: makeWorkstream('mine', { settings: on })
+        },
+        workstreamOwnerEnvironmentById: { paired: 'env-new', legacy: 'env-old' },
+        runtimeStatusByEnvironmentId: new Map([
+          ['env-new', status(['workstream-liaison.v1'])],
+          ['env-old', status(['workstreams.v1'])]
+        ])
+      }
+
+      expect(selectWorkstreamHomeHostId(state, state.workstreamsById.paired)).toBe(
+        'runtime:env-new'
+      )
+      expect(selectWorkstreamHomeHostId(state, state.workstreamsById.mine)).toBe('local')
+      expect(selectWorkstreamHasDashboard(state, 'paired')).toBe(true)
+      expect(selectWorkstreamHasDashboard(state, 'legacy')).toBe(false)
+      expect(selectWorkstreamHasDashboard(state, 'mine')).toBe(true)
     })
   })
 })

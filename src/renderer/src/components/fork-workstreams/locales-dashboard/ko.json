@@ -65,6 +65,8 @@
         "detailFromOrchestrator": "오케스트레이터에서",
         "detailFromWorker": "작업자에서",
         "detailRefs": "{{items}} 관련",
+        "detailOriginalRequest": "원래 요청",
+        "detailPresentedRequest": "나에게 표시된 내용",
         "detailSettled": "해결됨",
         "detailAnswer": "답변",
         "detailByLiaison": "연락 담당, {{time}}",

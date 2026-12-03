@@ -46,6 +46,7 @@ function blockObservedAt(
     case 'agents':
     case 'workstream-activity':
     case 'workstream-decision-batch':
+    case 'workstream-settled-for-you':
       return null
     case 'ask':
     case 'brainstorm-step':
@@ -173,6 +174,41 @@ export function interleaveDecisionBatches(
     sentDecisionBatches(decisions).map((batch) => ({
       at: Date.parse(batch.sentAt),
       block: { type: 'workstream-decision-batch', workstreamId, batchId: batch.batchId }
+    })),
+    journalItems
+  )
+}
+
+/** The decisions the liaison settled for you, in settlement order. */
+export function liaisonSettledDecisions(decisions: readonly Decision[]): Decision[] {
+  return decisions
+    .flatMap((decision) => {
+      const settlement = decision.settlement
+      if (decision.state !== 'settled' || settlement?.by !== 'liaison') {
+        return []
+      }
+      const at = Date.parse(settlement.at)
+      return Number.isFinite(at) ? [{ decision, at }] : []
+    })
+    .sort((a, b) => a.at - b.at || a.decision.number - b.decision.number)
+    .map(({ decision }) => decision)
+}
+
+/**
+ * Places one quiet line per liaison settlement among the liaison chat's blocks, at its settlement
+ * time, whether or not any batch was ever sent.
+ */
+export function interleaveLiaisonSettlements(
+  turns: readonly ChatTurn[],
+  workstreamId: string,
+  decisions: readonly Decision[],
+  journalItems: readonly Pick<AgentJournalRenderItem, 'itemId' | 'observedAt'>[]
+): readonly ChatTurn[] {
+  return interleaveTimedBlocks(
+    turns,
+    liaisonSettledDecisions(decisions).map((decision) => ({
+      at: Date.parse(decision.settlement?.at ?? decision.updatedAt),
+      block: { type: 'workstream-settled-for-you', workstreamId, decisionId: decision.id }
     })),
     journalItems
   )

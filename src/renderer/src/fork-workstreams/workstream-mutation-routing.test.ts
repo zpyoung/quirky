@@ -45,6 +45,36 @@ describe('dispatchWorkstreamMutation', () => {
     expect(runtimeRpc.callRuntimeRpc).not.toHaveBeenCalled()
   })
 
+  it('sends a remote-owned todo edit to the owning environment, not the bridge', async () => {
+    const todoUpdate = vi.fn()
+    runtimeRpc.callRuntimeRpc.mockResolvedValue({ workstream: { id: 'ws_remote' } })
+
+    await dispatchWorkstreamMutation('env-1', bridgeWith({ todoUpdate }), 'todoUpdate', {
+      id: 'ws_remote',
+      todoId: 't1',
+      state: 'done'
+    })
+
+    expect(runtimeRpc.callRuntimeRpc).toHaveBeenCalledWith(
+      { kind: 'environment', environmentId: 'env-1' },
+      'workstream.todoUpdate',
+      { id: 'ws_remote', todoId: 't1', state: 'done' }
+    )
+    expect(todoUpdate).not.toHaveBeenCalled()
+  })
+
+  it('sends a locally owned todo add through the bridge', async () => {
+    const todoAdd = vi.fn().mockResolvedValue({ workstream: { id: 'ws_local' } })
+
+    await dispatchWorkstreamMutation(null, bridgeWith({ todoAdd }), 'todoAdd', {
+      id: 'ws_local',
+      text: 'Link the PRs'
+    })
+
+    expect(todoAdd).toHaveBeenCalledWith({ id: 'ws_local', text: 'Link the PRs' })
+    expect(runtimeRpc.callRuntimeRpc).not.toHaveBeenCalled()
+  })
+
   it('rejects a locally owned mutation when the window has no bridge', async () => {
     await expect(
       dispatchWorkstreamMutation(null, null, 'setLiaisonEnabled', { id: 'ws_local', enabled: true })

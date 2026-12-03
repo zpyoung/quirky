@@ -6,13 +6,15 @@ import type {
   WorkstreamRuleAddParams,
   WorkstreamRuleAddResult,
   WorkstreamRuleRemoveParams,
-  WorkstreamSetLiaisonEnabledParams
+  WorkstreamSetLiaisonEnabledParams,
+  WorkstreamTodoAddParams,
+  WorkstreamTodoUpdateParams
 } from '../../../shared/fork-workstreams/workstream-types'
 import type { WorkstreamRpcMethod } from '../../../shared/fork-workstreams/workstream-rpc-contract'
 import type { WorkstreamsBridge } from '../../../shared/fork-workstreams/workstreams-bridge-contract'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 
-/** Params and result of each liaison-feature mutation, identical on the bridge and on the wire. */
+/** Params and result of each owner-routed mutation, identical on the bridge and on the wire. */
 export type WorkstreamMutationShapes = {
   setLiaisonEnabled: {
     params: WorkstreamSetLiaisonEnabledParams
@@ -22,6 +24,8 @@ export type WorkstreamMutationShapes = {
   decisionReopen: { params: WorkstreamDecisionReopenParams; result: WorkstreamDecisionResult }
   ruleAdd: { params: WorkstreamRuleAddParams; result: WorkstreamRuleAddResult }
   ruleRemove: { params: WorkstreamRuleRemoveParams; result: void }
+  todoAdd: { params: WorkstreamTodoAddParams; result: WorkstreamMutationResult }
+  todoUpdate: { params: WorkstreamTodoUpdateParams; result: WorkstreamMutationResult }
 }
 
 export type WorkstreamMutationMethod = keyof WorkstreamMutationShapes
@@ -37,7 +41,9 @@ const RPC_METHOD_BY_MUTATION = {
   decisionAnswer: 'workstream.decisionAnswer',
   decisionReopen: 'workstream.decisionReopen',
   ruleAdd: 'workstream.ruleAdd',
-  ruleRemove: 'workstream.ruleRemove'
+  ruleRemove: 'workstream.ruleRemove',
+  todoAdd: 'workstream.todoAdd',
+  todoUpdate: 'workstream.todoUpdate'
 } as const satisfies Record<WorkstreamMutationMethod, WorkstreamRpcMethod>
 
 const LOCAL_MUTATION_CALLERS: {
@@ -50,7 +56,9 @@ const LOCAL_MUTATION_CALLERS: {
   decisionAnswer: (bridge, params) => bridge.decisionAnswer(params),
   decisionReopen: (bridge, params) => bridge.decisionReopen(params),
   ruleAdd: (bridge, params) => bridge.ruleAdd(params),
-  ruleRemove: (bridge, params) => bridge.ruleRemove(params)
+  ruleRemove: (bridge, params) => bridge.ruleRemove(params),
+  todoAdd: (bridge, params) => bridge.todoAdd(params),
+  todoUpdate: (bridge, params) => bridge.todoUpdate(params)
 }
 
 /** This window has no preload workstreams bridge to carry a mutation for a locally owned record. */
