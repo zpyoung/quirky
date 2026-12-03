@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
@@ -24,13 +24,17 @@ type RegistryLike = {
 
 let ReleasedRegistry: new (userDataPath: string) => RegistryLike
 let releasedCapabilities: readonly string[]
+let releasedRegistryFilename: string
 
 beforeAll(async () => {
   const checkout = await materializeReleaseCheckout(PRE_EPHEMERAL_REF)
-  const [registryModule, protocolModule] = await Promise.all([
+  const [registryModule, protocolModule, filesModule] = await Promise.all([
     importReleaseCheckoutModule(checkout, 'src/main/runtime/device-registry.ts'),
-    importReleaseCheckoutModule(checkout, 'src/shared/protocol-version.ts')
+    importReleaseCheckoutModule(checkout, 'src/shared/protocol-version.ts'),
+    importReleaseCheckoutModule(checkout, 'src/main/runtime/mobile-pairing-files.ts')
   ])
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pinned release's registry filename; a changed shape fails the readFileSync below.
+  releasedRegistryFilename = filesModule.DEVICE_REGISTRY_FILENAME as string
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pinned release's DeviceRegistry class; a changed shape fails the assertions below.
   ReleasedRegistry = registryModule.DeviceRegistry as typeof ReleasedRegistry
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pinned release's capability list; a changed shape fails the assertion below.
@@ -50,11 +54,16 @@ describe('cross-version: session-only browser rows', () => {
     const keyB64 = Buffer.from(nacl.sign.keyPair().publicKey).toString('base64')
     const session = current.forkDeviceKey(legacy.deviceId, keyB64, 'Tab', { ephemeral: true })
 
+    // The rename changed the registry filename; hand the released build its own name for the same rows.
+    copyFileSync(
+      join(userDataPath, DEVICE_REGISTRY_FILENAME),
+      join(userDataPath, releasedRegistryFilename)
+    )
     const released = new ReleasedRegistry(userDataPath)
     expect(released.validateToken(legacy.token)?.deviceId).toBe(legacy.deviceId)
     released.updateLastSeen(legacy.deviceId)
     const rows: DeviceEntry[] = JSON.parse(
-      readFileSync(join(userDataPath, DEVICE_REGISTRY_FILENAME), 'utf8')
+      readFileSync(join(userDataPath, releasedRegistryFilename), 'utf8')
     )
     expect(rows.find((row) => row.deviceId === session.deviceId)).toMatchObject({
       ephemeral: true,
