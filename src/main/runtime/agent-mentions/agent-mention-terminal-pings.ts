@@ -1,0 +1,237 @@
+import type { AgentStatus } from '../../../shared/agent-detection'
+import { AGENT_MENTION_ERROR_CODES as CODES } from '../../../shared/agent-mention-types'
+import type { RuntimeAgentPromptWriteOptions } from '../runtime-terminal-contracts'
+import { AgentMentionError } from './agent-mention-error'
+import type {
+  AgentMentionTerminalAgent,
+  AgentMentionTerminalDelivery,
+  AgentMentionTerminalSource
+} from './agent-mention-terminal-source'
+
+/** A live pane running an agent the host has identified, as the runtime sees it right now. */
+export type AgentMentionTerminalPane = AgentMentionTerminalAgent & {
+  tabId: string
+  leafId: string
+  ptyId: string
+  agent: string
+  status: AgentStatus
+}
+
+export type AgentMentionTerminalPingDeps = {
+  /** Panes whose agent identity the host published (never from a title) and whose agent is live. */
+  listPanes(): readonly AgentMentionTerminalPane[]
+  /** The same settled-to-type gate mailbox pointer delivery uses. */
+  isSettledForDelivery(pane: AgentMentionTerminalPane): boolean
+  /** Types `text` into the agent's composer as one prompt and submits it. */
+  typePrompt(input: { terminalHandle: string; text: string; pingId: string }): Promise<unknown>
+  now?: () => number
+  log?: (message: string, detail: Record<string, unknown>) => void
+}
+
+type HeldPing = { pingId: string; text: string; ptyId: string; agent: string }
+
+type TerminalState = {
+  held: HeldPing[]
+  typing: boolean
+  lastTypedAt: number | null
+  sawBusySinceTyped: boolean
+}
+
+export const AGENT_MENTION_TERMINAL_POLL_MS = 1_000
+/** After typing, the next ping waits for the agent to have shown a turn, or this long at most. */
+export const AGENT_MENTION_TERMINAL_TURN_FALLBACK_MS = 15_000
+const TYPED_PING_MEMORY = 1_000
+
+/** How a ping is typed: the agent-prompt path, so multi-line text arrives as one bracketed paste. */
+export function agentMentionPingPromptOptions(pingId: string): RuntimeAgentPromptWriteOptions {
+  return { inputKind: 'driving', acceptQueued: true, observationTimeoutMs: 0, requestId: pingId }
+}
+
+/**
+ * Terminal agents as ping targets. A ping is typed only into an idle, settled agent; otherwise it is
+ * held, in order, until that agent is idle again, and dropped if the pane or its agent goes away so
+ * it can never land in a shell or in a different agent. Each ping id is typed at most once.
+ */
+export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
+  private readonly terminals = new Map<string, TerminalState>()
+  private readonly typed = new Set<string>()
+  private timer: ReturnType<typeof setInterval> | null = null
+
+  constructor(private readonly deps: AgentMentionTerminalPingDeps) {}
+
+  list(): readonly AgentMentionTerminalAgent[] {
+    return this.deps.listPanes().map((pane) => ({
+      terminalHandle: pane.terminalHandle,
+      agent: pane.agent,
+      name: pane.name,
+      workspaceId: pane.workspaceId
+    }))
+  }
+
+  async deliver(input: {
+    terminalHandle: string
+    text: string
+    pingId: string
+  }): Promise<AgentMentionTerminalDelivery> {
+    if (this.typed.has(input.pingId)) {
+      return 'accepted'
+    }
+    const existing = this.terminals.get(input.terminalHandle)
+    if (existing?.held.some((ping) => ping.pingId === input.pingId)) {
+      return 'pending'
+    }
+    const pane = this.paneFor(input.terminalHandle)
+    if (!pane) {
+      throw new AgentMentionError(
+        CODES.targetUnreachable,
+        `Terminal ${input.terminalHandle} is no longer running an agent. Nothing was sent.`
+      )
+    }
+    const state = existing ?? this.stateFor(input.terminalHandle)
+    if (state.held.some((held) => held.ptyId !== pane.ptyId || held.agent !== pane.agent)) {
+      this.dropHeld(input.terminalHandle, state, 'agent replaced')
+    }
+    const ping = { pingId: input.pingId, text: input.text, ptyId: pane.ptyId, agent: pane.agent }
+    state.held.push(ping)
+    if (state.held[0] === ping && this.canTypeNow(state, pane)) {
+      try {
+        await this.typeHead(input.terminalHandle, state)
+      } catch (error) {
+        throw new AgentMentionError(
+          CODES.undelivered,
+          `The ping could not be typed into ${input.terminalHandle}: ${errorText(error)}`
+        )
+      }
+      this.ensurePolling()
+      return 'accepted'
+    }
+    this.ensurePolling()
+    return 'pending'
+  }
+
+  /** Offers held pings to every terminal that has some; the poll calls it, tests may too. */
+  async flushHeld(): Promise<void> {
+    const panes = new Map(this.deps.listPanes().map((pane) => [pane.terminalHandle, pane]))
+    for (const [terminalHandle, state] of this.terminals) {
+      if (state.typing) {
+        continue
+      }
+      const pane = panes.get(terminalHandle)
+      if (pane && pane.status !== 'idle') {
+        state.sawBusySinceTyped = true
+      }
+      if (state.held.length === 0) {
+        if (!this.isHoldingAfterTyping(state)) {
+          this.terminals.delete(terminalHandle)
+        }
+        continue
+      }
+      const head = state.held[0]
+      if (!pane || pane.ptyId !== head.ptyId || pane.agent !== head.agent) {
+        this.dropHeld(terminalHandle, state, pane ? 'agent replaced' : 'agent gone')
+        continue
+      }
+      if (!this.canTypeNow(state, pane)) {
+        continue
+      }
+      await this.typeHead(terminalHandle, state).catch((error: unknown) => {
+        this.deps.log?.('[agent-mention] held ping could not be typed', {
+          terminalHandle,
+          error: errorText(error)
+        })
+      })
+    }
+    this.stopPollingIfIdle()
+  }
+
+  private canTypeNow(state: TerminalState, pane: AgentMentionTerminalPane): boolean {
+    if (state.typing || pane.status !== 'idle') {
+      return false
+    }
+    if (this.isHoldingAfterTyping(state)) {
+      return false
+    }
+    return this.deps.isSettledForDelivery(pane)
+  }
+
+  private isHoldingAfterTyping(state: TerminalState): boolean {
+    return (
+      state.lastTypedAt !== null &&
+      !state.sawBusySinceTyped &&
+      this.now() - state.lastTypedAt < AGENT_MENTION_TERMINAL_TURN_FALLBACK_MS
+    )
+  }
+
+  private async typeHead(terminalHandle: string, state: TerminalState): Promise<void> {
+    const ping = state.held.shift()
+    if (!ping) {
+      return
+    }
+    state.typing = true
+    this.rememberTyped(ping.pingId)
+    try {
+      await this.deps.typePrompt({ terminalHandle, text: ping.text, pingId: ping.pingId })
+    } finally {
+      state.typing = false
+      state.lastTypedAt = this.now()
+      state.sawBusySinceTyped = false
+    }
+  }
+
+  private dropHeld(terminalHandle: string, state: TerminalState, reason: string): void {
+    this.deps.log?.('[agent-mention] dropped held pings', {
+      terminalHandle,
+      reason,
+      pingIds: state.held.map((ping) => ping.pingId)
+    })
+    state.held = []
+  }
+
+  private paneFor(terminalHandle: string): AgentMentionTerminalPane | null {
+    return this.deps.listPanes().find((pane) => pane.terminalHandle === terminalHandle) ?? null
+  }
+
+  private stateFor(terminalHandle: string): TerminalState {
+    const state: TerminalState = {
+      held: [],
+      typing: false,
+      lastTypedAt: null,
+      sawBusySinceTyped: false
+    }
+    this.terminals.set(terminalHandle, state)
+    return state
+  }
+
+  private rememberTyped(pingId: string): void {
+    this.typed.add(pingId)
+    if (this.typed.size > TYPED_PING_MEMORY) {
+      const oldest = this.typed.values().next().value
+      if (oldest !== undefined) {
+        this.typed.delete(oldest)
+      }
+    }
+  }
+
+  private ensurePolling(): void {
+    if (this.timer) {
+      return
+    }
+    this.timer = setInterval(() => void this.flushHeld(), AGENT_MENTION_TERMINAL_POLL_MS)
+    this.timer.unref?.()
+  }
+
+  private stopPollingIfIdle(): void {
+    if (this.timer && this.terminals.size === 0) {
+      clearInterval(this.timer)
+      this.timer = null
+    }
+  }
+
+  private now(): number {
+    return this.deps.now?.() ?? Date.now()
+  }
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
