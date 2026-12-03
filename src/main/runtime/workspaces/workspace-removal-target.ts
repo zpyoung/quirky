@@ -89,8 +89,8 @@ export abstract class QuirkyRuntimeWithResolveWorktreeRemovalTarget extends Quir
 
   /**
    * Delete on a local delete that failed after Git dropped the registration, while Git's listing
-   * still does not register the path: refuses while the folder is there, else finishes that removal.
-   * True when it did.
+   * still does not register the path: refuses while a folder other than its leftover is there, else
+   * finishes that removal. True when it did.
    */
   protected async retryFailedRemoval(
     route: { kind: string },
@@ -105,13 +105,14 @@ export abstract class QuirkyRuntimeWithResolveWorktreeRemovalTarget extends Quir
     const hostId = parseExecutionHostId(options.hostId)?.id
     const allowUnverifiedPtyStop = options.allowUnverifiedPtyStop === true
     return retryFailedRemovalUnlessRegistered(target.id, target.path, registeredWorktrees, () =>
-      retryFailedWorktreeRemoval(target.id, hostId, (record) =>
+      retryFailedWorktreeRemoval(target.id, hostId, (record, failure) =>
         interruptedLocalWorktreeRemovalJob(record, {
           ...this.localRemovalJobHost(store),
           stopPtys: () =>
             this.stopPtysForDestructiveWorktreeRemoval(record.worktreeId, {
               allowUnverifiedStop: allowUnverifiedPtyStop
-            })
+            }),
+          leftover: failure?.leftover
         })
       )
     )
