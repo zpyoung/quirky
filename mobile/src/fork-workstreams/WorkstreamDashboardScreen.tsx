@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View
+} from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft } from 'lucide-react-native'
 import { isStructuredAgentId } from '../../../src/shared/agent-session-provider-handle'
@@ -34,8 +42,13 @@ const ignoreBlur = (): void => {}
 const ignoreFileOpen = (): void => {}
 const noConnectionId = async (): Promise<string | null> => null
 
+/** A batched decision is the liaison's to hold until its batch is sent; an unbatched one is answerable at once. */
 function isWaitingOnYou(decision: Decision): boolean {
-  return decision.state === 'waiting-on-you' && !decision.retired
+  return (
+    decision.state === 'waiting-on-you' &&
+    !decision.retired &&
+    (decision.batchId === null || decision.sentAt !== null)
+  )
 }
 
 function chatNotice(entry: WorkstreamEntry): string | null {
@@ -400,6 +413,12 @@ export function WorkstreamDashboardScreen({
   const capable = hostSupportsWorkstreamLiaison(hostCapabilities)
   const needsYou = entry === null ? 0 : needsYouCount(entry)
   const notice = entry === null ? null : chatNotice(entry)
+  const answerOwnsKeyboard = keyboard.visible && answerFocused
+  const decisionAreaStyle = answerOwnsKeyboard
+    ? [styles.decisionAreaFocused, { paddingBottom: keyboard.height }]
+    : keyboard.visible
+      ? styles.hidden
+      : styles.decisionArea
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + spacing.sm }]}>
@@ -432,7 +451,7 @@ export function WorkstreamDashboardScreen({
         </View>
       ) : (
         <>
-          <View style={keyboard.visible && !answerFocused ? styles.hidden : undefined}>
+          <ScrollView style={decisionAreaStyle} keyboardShouldPersistTaps="handled">
             <StatusSummary entry={entry} />
             <DecisionCards
               client={client}
@@ -441,8 +460,8 @@ export function WorkstreamDashboardScreen({
               todos={entry.todos}
               onAnswerFocusChange={setAnswerFocused}
             />
-          </View>
-          <View style={styles.chat}>
+          </ScrollView>
+          <View style={answerOwnsKeyboard ? styles.hidden : styles.chat}>
             {notice !== null || entry.liaison === null || entry.liaison.agentSessionId === null ? (
               <View style={styles.centered}>
                 <Text style={styles.notice}>{notice ?? 'The liaison is starting.'}</Text>
@@ -467,10 +486,7 @@ export function WorkstreamDashboardScreen({
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bgBase
-  },
+  container: { flex: 1, backgroundColor: colors.bgBase },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -523,13 +539,8 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.textPrimary
   },
-  tileLabel: {
-    fontSize: typography.metaSize,
-    color: colors.textMuted
-  },
-  needsYou: {
-    color: colors.statusAmber
-  },
+  tileLabel: { fontSize: typography.metaSize, color: colors.textMuted },
+  needsYou: { color: colors.statusAmber },
   card: {
     marginHorizontal: spacing.lg,
     marginBottom: spacing.md,
@@ -552,10 +563,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.textPrimary
   },
-  context: {
-    fontSize: typography.metaSize,
-    color: colors.textSecondary
-  },
+  context: { fontSize: typography.metaSize, color: colors.textSecondary },
   options: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -569,16 +577,9 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle,
     backgroundColor: colors.bgRaised
   },
-  optionPressed: {
-    borderColor: colors.accent
-  },
-  optionDisabled: {
-    opacity: 0.5
-  },
-  optionLabel: {
-    fontSize: typography.bodySize,
-    color: colors.textPrimary
-  },
+  optionPressed: { borderColor: colors.accent },
+  optionDisabled: { opacity: 0.5 },
+  optionLabel: { fontSize: typography.bodySize, color: colors.textPrimary },
   textAnswer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -594,24 +595,13 @@ const styles = StyleSheet.create({
     fontSize: typography.bodySize,
     color: colors.textPrimary
   },
-  error: {
-    fontSize: typography.metaSize,
-    color: colors.statusRed
-  },
-  next: {
-    alignSelf: 'flex-start',
-    paddingVertical: spacing.xs
-  },
-  nextLabel: {
-    fontSize: typography.bodySize,
-    color: colors.accent
-  },
-  hidden: {
-    display: 'none'
-  },
-  chat: {
-    flex: 1
-  },
+  error: { fontSize: typography.metaSize, color: colors.statusRed },
+  next: { alignSelf: 'flex-start', paddingVertical: spacing.xs },
+  nextLabel: { fontSize: typography.bodySize, color: colors.accent },
+  hidden: { display: 'none' },
+  decisionArea: { flexGrow: 0 },
+  decisionAreaFocused: { flex: 1 },
+  chat: { flex: 1 },
   centered: {
     flex: 1,
     alignItems: 'center',
