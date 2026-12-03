@@ -953,7 +953,7 @@ describe('WorkstreamDecisions', () => {
         expect.objectContaining({
           askId: byId(asked.id).askId,
           paneKey: paneKey(ORCHESTRATOR),
-          requestId: decisionRequestId('ws1', asked.id, NOW)
+          requestId: decisionRequestId('ws1', asked.id, 1)
         })
       ])
 
@@ -1004,7 +1004,7 @@ describe('WorkstreamDecisions', () => {
       expect(registry.asks.find((ask) => ask.askId === firstAsk)?.status).toBe('unavailable')
       expect(registry.live().find((ask) => ask.askId === byId(floored.id).askId)).toMatchObject({
         paneKey: paneKey('claude_liaison_2'),
-        requestId: decisionRequestId('ws1', floored.id, NOW)
+        requestId: decisionRequestId('ws1', floored.id, 1)
       })
       expect(byId(onOrchestrator.id).askId).toBe(orchestratorAsk)
       expect(byId(floored.id).state).toBe('waiting-on-you')
