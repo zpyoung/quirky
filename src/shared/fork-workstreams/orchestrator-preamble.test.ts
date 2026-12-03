@@ -87,14 +87,24 @@ describe('buildOrchestratorPreamble', () => {
       expect(absent).not.toContain('decision request')
     })
 
-    it('adds the decision, floor and report instructions when liaison is true', () => {
+    it('replaces the legacy escalate and milestone line with the liaison instructions when liaison is true', () => {
+      const legacy = buildOrchestratorPreamble(base)
       const text = buildOrchestratorPreamble({ ...base, liaison: true })
-      expect(text.startsWith(buildOrchestratorPreamble(base))).toBe(true)
+      expect(legacy).toContain('Escalate decisions you should not make yourself')
+      expect(text).not.toContain('Escalate decisions you should not make yourself')
       expect(text).toContain('quirky workstream decision request')
       expect(text).toContain('--floor scope-change')
       expect(text).toContain('--floor irreversible')
       expect(text).toContain('quirky workstream report --milestone')
       expect(text).toContain('never address the user directly')
+      expect(text).toContain('liaison-changed')
+    })
+
+    it('falls back to escalate and milestone when the liaison is disabled', () => {
+      const text = buildOrchestratorPreamble({ ...base, liaison: true })
+      const wake = text.split('\n').find((line) => line.includes('liaison-changed')) ?? ''
+      expect(wake).toContain('quirky workstream escalate')
+      expect(wake).toContain('quirky workstream milestone')
     })
   })
 })

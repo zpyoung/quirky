@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { WorkspaceKey } from '../folder-workspace-types'
 import { isWorkspaceKey } from '../workspace-scope'
-import { openEnum } from '../zod-salvage'
+import { hostUnionArms, openEnum } from '../zod-salvage'
 import {
   decisionSchema,
   standingRuleSchema,
@@ -10,6 +10,7 @@ import {
 import type {
   ActivityEntry,
   ClosePreview,
+  LiaisonActivityKind,
   Member,
   Todo,
   TrackerRef,
@@ -55,12 +56,21 @@ export const ACTIVITY_KIND_VALUES = [
   'liaison-restarted',
   'liaison-toggled'
 ] as const
+export const LIAISON_ACTIVITY_KIND_VALUES = hostUnionArms<LiaisonActivityKind>({
+  'decision-requested': true,
+  'decision-settled': true,
+  'decision-reopened': true,
+  'rule-changed': true,
+  'liaison-restarted': true,
+  'liaison-toggled': true
+})
 export const WORKSTREAM_DOC_VALUES = ['brief', 'plan', 'log'] as const
 
 const actorSchema = openEnum(WORKSTREAM_ACTOR_VALUES, 'orchestrator')
 const todoStateSchema = openEnum(TODO_STATE_VALUES, 'open')
 const orchestratorStateSchema = openEnum(ORCHESTRATOR_STATE_VALUES, 'stopped')
 const activityKindSchema = openEnum(ACTIVITY_KIND_VALUES, 'milestone')
+const liaisonActivityKindSchema = openEnum(LIAISON_ACTIVITY_KIND_VALUES, undefined)
 
 /** Integer 1..16; an absent value takes the default so older records keep loading. */
 export const workerCapSchema = z.number().int().min(MIN_WORKER_CAP).max(MAX_WORKER_CAP)
@@ -97,7 +107,8 @@ export const activityEntrySchema: z.ZodType<ActivityEntry, unknown> = z.looseObj
   at: isoTimestampSchema,
   kind: activityKindSchema,
   summary: z.string(),
-  subject: z.string().nullable()
+  subject: z.string().nullable(),
+  liaisonKind: liaisonActivityKindSchema.optional().catch(undefined)
 })
 
 const homeSchema = z.looseObject({
