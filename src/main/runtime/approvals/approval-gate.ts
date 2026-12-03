@@ -20,7 +20,12 @@ export type ApprovalRegistry = Pick<AskRegistry, 'register' | 'waitChunk' | 'can
 
 export type ApprovalRequestOptions = {
   worktreeId?: string | null
-  /** The pane whose card should show the question; without one nothing renders it until it times out. */
+  /**
+   * The pane whose card should show the question. Null joins the global ask stack that
+   * GlobalAskPrompt renders (mobile shows these when they carry a worktreeId). A key no
+   * surface docks, such as a chat pane, has no card of its own and relies on GlobalAskPrompt
+   * also surfacing chat-session pane asks.
+   */
   paneKey?: string | null
   /** Aborts the wait, and cancels the question, when the requesting client goes away. */
   signal?: AbortSignal
