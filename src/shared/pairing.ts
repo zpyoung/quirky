@@ -37,6 +37,9 @@ export function decodePairingOffer(url: string): PairingOffer {
   return decodePairingBase64(code)
 }
 
+// Hosts released before the rename still hand out orca:// pairing links.
+const PAIRING_URL_PROTOCOLS = ['quirky:', 'orca:']
+
 function extractPairingCodeFromUrl(url: string): string | null {
   let parsed: URL
   try {
@@ -46,7 +49,7 @@ function extractPairingCodeFromUrl(url: string): string | null {
   }
   // Why: prefix checks accepted routes like `quirky://pairing?...`; only the
   // pairing deep-link host may carry runtime auth material.
-  if (parsed.protocol !== 'quirky:' || parsed.hostname !== 'pair') {
+  if (!PAIRING_URL_PROTOCOLS.includes(parsed.protocol) || parsed.hostname !== 'pair') {
     return null
   }
   if (parsed.pathname !== '' && parsed.pathname !== '/') {
@@ -71,7 +74,8 @@ export function parsePairingCode(input: string): PairingOffer | null {
     return null
   }
   try {
-    if (trimmed.toLowerCase().startsWith('quirky://')) {
+    const lowered = trimmed.toLowerCase()
+    if (lowered.startsWith('quirky://') || lowered.startsWith('orca://')) {
       return decodePairingOffer(trimmed)
     }
     return decodePairingBase64(trimmed)

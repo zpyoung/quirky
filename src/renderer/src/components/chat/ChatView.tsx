@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useAppStore } from '@/store'
@@ -250,12 +250,26 @@ export function ChatView({
         element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_BOTTOM_PX
     }
   }, [])
-  useLayoutEffect(() => {
+  const transcriptColumn = useRef<HTMLDivElement | null>(null)
+  const pinToBottom = useCallback(() => {
     const element = scroller.current
     if (element && stuckToBottom.current) {
       element.scrollTop = element.scrollHeight
     }
-  }, [journalItems])
+  }, [])
+  useLayoutEffect(() => pinToBottom(), [journalItems, pinToBottom])
+  useEffect(() => {
+    const column = transcriptColumn.current
+    const viewport = scroller.current
+    if (!column || !viewport || typeof ResizeObserver === 'undefined') {
+      return
+    }
+    // content also grows after it mounts, such as an inline visual reporting its height
+    const observer = new ResizeObserver(() => pinToBottom())
+    observer.observe(column)
+    observer.observe(viewport)
+    return () => observer.disconnect()
+  }, [pinToBottom])
   useLayoutEffect(() => {
     const element = scroller.current
     if (element && heightBelowTop.current !== null) {
@@ -330,6 +344,7 @@ export function ChatView({
                   className="chat-view-list h-full overflow-y-auto scrollbar-sleek"
                 >
                   <div
+                    ref={transcriptColumn}
                     data-native-chat-transcript-column=""
                     className="mx-auto flex w-full max-w-(--chat-content-max-width) flex-col gap-4 px-3 py-4 sm:px-4"
                   >

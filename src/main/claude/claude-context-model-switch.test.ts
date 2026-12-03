@@ -4,6 +4,7 @@ import { readAgentJournalTurn } from '../../shared/agent-session-turn-record'
 import { bindClaudeContextUsageCapture } from './claude-context-usage'
 import {
   assistantFrame,
+  frame,
   initFrame,
   resultFrame,
   setup,
@@ -295,6 +296,42 @@ describe('the context ring across a model change', () => {
     s.handle(userFrame('turn-c', 9_000))
     s.handle(assistantFrame('reply-c', 10_000, 170_000, undefined, SONNET))
     expect(s.ring()).toMatchObject({ usedTokens: 170_000, windowTokens: 200_000, percentage: 85 })
+    s.translator.dispose()
+  })
+})
+
+describe('the prompt-cache fact', () => {
+  it("survives the settled turn's report, which replaces the estimate that also carried it", async () => {
+    const s = session(SONNET)
+    s.handle(userFrame('turn-a', 1_000))
+    s.handle(
+      frame(
+        {
+          type: 'assistant',
+          uuid: 'reply-a',
+          message: {
+            role: 'assistant',
+            model: SONNET,
+            content: [{ type: 'text', text: 'reply-a' }],
+            usage: {
+              input_tokens: 10_000,
+              cache_creation_input_tokens: 0,
+              cache_read_input_tokens: 40_000,
+              output_tokens: 4
+            }
+          }
+        },
+        2_000
+      )
+    )
+    s.handle(resultFrame(3_000, { [SONNET]: { contextWindow: 200_000 } }))
+    await s.reply(answer(SONNET, 91_000, 200_000))
+    expect(s.turnRow('turn-a')?.body).toMatchObject({
+      contextUsage: {
+        used: { kind: 'report' },
+        promptCache: { tokens: 40_000, capturedAt: 2_000 }
+      }
+    })
     s.translator.dispose()
   })
 })

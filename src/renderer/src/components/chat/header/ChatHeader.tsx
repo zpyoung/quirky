@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
 import type { StructuredAgentContextUsage } from '../../../../../shared/structured-agent-session-context-usage'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import { forkStructuredAgentSession } from '@/runtime/structured-agent-session-v1-chat-client'
@@ -167,7 +168,10 @@ export function ChatHeader({
 }): React.JSX.Element {
   const [cacheWarm, setCacheWarm] = useState(false)
   const now = useClock(status.kind === 'working' || cacheWarm, journalItems)
-  const cacheMsLeft = cacheMsRemaining(journalItems, sessionAgent, now)
+  const cacheTtlMs = useAppStore((state) =>
+    state.settings?.promptCacheTimerEnabled ? state.settings.promptCacheTtlMs : 0
+  )
+  const cacheMsLeft = cacheMsRemaining(journalItems, sessionAgent, now, cacheTtlMs)
   const cacheTicking = cacheMsLeft !== null
   useEffect(() => {
     setCacheWarm(cacheTicking)

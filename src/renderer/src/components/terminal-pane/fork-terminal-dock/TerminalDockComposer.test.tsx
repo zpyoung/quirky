@@ -13,6 +13,8 @@ type MockState = {
   sendNativeChatTypedCommand: ReturnType<typeof vi.fn>
   sendWithImages: ReturnType<typeof vi.fn>
   composer: { current: ComposerProps | null }
+  draftText: { current: string }
+  toastInfo: ReturnType<typeof vi.fn>
 }
 
 const mocks = vi.hoisted((): MockState => ({
@@ -21,7 +23,9 @@ const mocks = vi.hoisted((): MockState => ({
   sendNativeChatMessage: vi.fn(),
   sendNativeChatTypedCommand: vi.fn(),
   sendWithImages: vi.fn(),
-  composer: { current: null }
+  composer: { current: null },
+  draftText: { current: '' },
+  toastInfo: vi.fn()
 }))
 
 vi.mock('../../../store', () => ({
@@ -41,6 +45,12 @@ vi.mock('../../native-chat/native-chat-runtime-send', () => ({
 vi.mock('../../native-chat/native-chat-runtime-image-send', () => ({
   sendNativeChatMessageWithImageAttachments: mocks.sendWithImages
 }))
+// the hold reads the shared draft store; only its text matters here
+vi.mock('../../native-chat/native-chat-composer-draft-store', () => ({
+  readNativeChatComposerDraft: () => ({ text: mocks.draftText.current, images: [] }),
+  subscribeToNativeChatComposerDraft: () => () => {}
+}))
+vi.mock('sonner', () => ({ toast: { info: mocks.toastInfo } }))
 vi.mock('../../chat/composer/Composer', () => ({
   Composer: (props: ComposerProps) => {
     mocks.composer.current = props
@@ -71,6 +81,7 @@ describe('TerminalDockComposer', () => {
   beforeEach(() => {
     mocks.status.state = 'waiting'
     mocks.composer.current = null
+    mocks.draftText.current = ''
     vi.clearAllMocks()
     mocks.sendNativeChatMessage.mockReset().mockImplementation((_target, _text, options) => {
       options.onDeliverySettled(true)
@@ -131,6 +142,33 @@ describe('TerminalDockComposer', () => {
     await submit('ls')
 
     expect(mocks.sendNativeChatMessage).toHaveBeenCalledTimes(1)
+  })
+
+  it('holds the first send of a draft written before the pane’s pty was swapped, then sends', async () => {
+    const { rerender } = render(<TerminalDockComposer {...baseProps} />)
+    mocks.draftText.current = 'run the tests'
+
+    rerender(<TerminalDockComposer {...baseProps} targetPtyId="pty-2" />)
+
+    await expect(submit('run the tests')).resolves.toBe(false)
+    expect(mocks.sendNativeChatMessage).not.toHaveBeenCalled()
+    expect(mocks.toastInfo).toHaveBeenCalledTimes(1)
+    await expect(submit('run the tests')).resolves.toBe(true)
+    expect(mocks.sendNativeChatMessage).toHaveBeenCalledExactlyOnceWith(
+      { terminalTabId: 'tab-1', ptyId: 'pty-2' },
+      'run the tests',
+      expect.any(Object)
+    )
+  })
+
+  it('sends a draft started after the pty swap at once', async () => {
+    const { rerender } = render(<TerminalDockComposer {...baseProps} />)
+
+    rerender(<TerminalDockComposer {...baseProps} targetPtyId="pty-2" />)
+    mocks.draftText.current = 'ls'
+
+    await expect(submit('ls')).resolves.toBe(true)
+    expect(mocks.toastInfo).not.toHaveBeenCalled()
   })
 
   it('keeps the draft when the terminal has no pty', async () => {

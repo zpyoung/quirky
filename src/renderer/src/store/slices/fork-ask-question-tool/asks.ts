@@ -11,6 +11,7 @@ import {
   type AskStatus
 } from '../../../../../shared/fork-ask-question-tool/ask-answer-envelope'
 import type { RuntimeRpcResponse } from '../../../../../shared/runtime-rpc-envelope'
+import { isStructuredAgentSessionPaneKey } from '../../../../../shared/structured-agent-session-projection'
 import { unwrapRuntimeRpcResult } from '@/runtime/runtime-rpc-result'
 
 /** Normalized per-ask state the card renders (tech.md § C8). Validation stays in the shared schema module. */
@@ -299,6 +300,23 @@ export function selectHeadAsk(
   paneKey: string | null
 ): AskCardModel | null {
   return paneKey ? (state.pendingAsksByPaneKey[paneKey]?.[0] ?? null) : null
+}
+
+/**
+ * The head ask of each chat session's pane. No surface docks an ask to a chat pane, so the global
+ * stack shows these: a workstream orchestrator's approvals and its workers' escalations.
+ */
+export function selectChatPaneHeadAsks(
+  state: Pick<AsksSlice, 'pendingAsksByPaneKey'>
+): AskCardModel[] {
+  const heads: AskCardModel[] = []
+  for (const [paneKey, bucket] of Object.entries(state.pendingAsksByPaneKey)) {
+    const head = bucket[0]
+    if (head && isStructuredAgentSessionPaneKey(paneKey)) {
+      heads.push(head)
+    }
+  }
+  return heads
 }
 
 /** Non-terminal asks across every pane; the sidebar badge reads this. */

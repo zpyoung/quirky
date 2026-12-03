@@ -15,11 +15,6 @@ import {
   NATIVE_CHAT_VISUAL_THEME_TYPE
 } from '../../../../../shared/native-chat-visual-shell'
 
-const openHttpLink = vi.fn()
-vi.mock('@/lib/http-link-routing', () => ({
-  openHttpLink: (...args: unknown[]) => openHttpLink(...args)
-}))
-
 import { DirectiveVisualFrame } from './DirectiveVisualFrame'
 import { acquireWebviewsDragPassthrough } from '../../browser-pane/host-guest/webview-drag-passthrough'
 
@@ -106,11 +101,15 @@ function setUserActivation(isActive: boolean): void {
   })
 }
 
+const openUrl = vi.fn(async () => undefined)
+
 beforeEach(() => {
-  openHttpLink.mockReset()
+  openUrl.mockClear()
+  vi.stubGlobal('api', { shell: { openUrl } })
 })
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   vi.useRealTimers()
   cleanup()
   document.documentElement.classList.remove('dark')
@@ -191,24 +190,24 @@ describe('DirectiveVisualFrame', () => {
 
     setUserActivation(true)
     post(link, frame.contentWindow)
-    expect(openHttpLink).not.toHaveBeenCalled()
+    expect(openUrl).not.toHaveBeenCalled()
 
     frame.tabIndex = 0
     frame.focus()
     setUserActivation(false)
     post(link, frame.contentWindow)
-    expect(openHttpLink).not.toHaveBeenCalled()
+    expect(openUrl).not.toHaveBeenCalled()
 
     setUserActivation(true)
     post(link, window)
     post({ ...link, url: 'javascript:alert(1)' }, frame.contentWindow)
-    expect(openHttpLink).not.toHaveBeenCalled()
+    expect(openUrl).not.toHaveBeenCalled()
 
     post(link, frame.contentWindow)
-    expect(openHttpLink).toHaveBeenCalledWith('https://example.com/', { forceSystemBrowser: true })
+    expect(openUrl).toHaveBeenCalledWith('https://example.com/')
     // A burst of requests opens at most one page.
     post(link, frame.contentWindow)
-    expect(openHttpLink).toHaveBeenCalledTimes(1)
+    expect(openUrl).toHaveBeenCalledTimes(1)
   })
 
   it('keeps the visual through a later load it answers, as for an in-page link in WebKit', async () => {

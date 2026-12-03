@@ -5,7 +5,11 @@ import { normalizeLocalBranchRef } from './git/worktree-operation-options'
 import { acquireWatcherRemovalGate, type WatcherRemovalGate } from './ipc/watcher-removal-gate'
 import { runWorktreeChangeInvalidators } from './ipc/worktree-change-invalidators'
 import { parseWslPath } from './wsl'
-import { readWorktreeRemovalRecords, type WorktreeRemovalRecord } from './worktree-removal-records'
+import {
+  readWorktreeRemovalRecords,
+  type WorktreeRemovalFailure,
+  type WorktreeRemovalRecord
+} from './worktree-removal-records'
 import { failureLeftByGit } from './worktree-removal-failure'
 import { differentCheckoutAtPathError, isCheckoutRegistered } from './worktree-removal-leftover'
 import {
@@ -24,6 +28,8 @@ export type BackgroundWorktreeRemovalJob = {
   publish: () => void
   /** The push-target remote cleanup a finished delete runs; also run when Git fails partway. */
   cleanupPushTargetRemote?: () => Promise<void>
+  /** Whether the folder a failure of this job leaves is the one it was deleting. */
+  failureLeavesOwnLeftover?: (error: unknown) => boolean
 }
 
 type RemovalSettlement = {
@@ -153,20 +159,28 @@ export function startBackgroundWorktreeRemoval(
     requestedAt: Date.now()
   }
   const settlement = addPendingRemoval(record)
-  runBackgroundWorktreeRemoval(record, args, persistWorktreeRemovalRecords())
+  // A registered checkout: what a failure leaves is what Git was deleting.
+  runBackgroundWorktreeRemoval(
+    record,
+    { failureLeavesOwnLeftover: () => true, ...args },
+    persistWorktreeRemovalRecords()
+  )
   publishSafely(args.publish)
   return settlement.result
 }
 
 /**
- * Delete on a failed delete whose folder is gone and that Git's current listing still does not
- * register: finishes the recorded removal with the choices the user made the first time, or joins
- * the one another request started while this one listed Git. Undefined when neither.
+ * Delete on a failed delete that Git's current listing still does not register: finishes the
+ * recorded removal, its leftover folder included, with the choices the user made the first time, or
+ * joins the one another request started while this one listed Git. Undefined when neither.
  */
 export function retryFailedWorktreeRemoval(
   worktreeId: string,
   hostId: ExecutionHostId | undefined,
-  jobFor: (record: WorktreeRemovalRecord) => BackgroundWorktreeRemovalJob
+  jobFor: (
+    record: WorktreeRemovalRecord,
+    failure: WorktreeRemovalFailure | undefined
+  ) => BackgroundWorktreeRemovalJob
 ): Promise<RemoveWorktreeResult> | undefined {
   const failed =
     (hostId ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID
@@ -175,9 +189,9 @@ export function retryFailedWorktreeRemoval(
   if (!failed) {
     return waitForPendingWorktreeRemoval(worktreeId, hostId)
   }
-  const { failure: _failure, ...record } = failed
+  const { failure, ...record } = failed
   const settlement = addPendingRemoval(record)
-  const job = jobFor(record)
+  const job = jobFor(record, failure)
   const leftoverOnly: BackgroundWorktreeRemovalJob = {
     ...job,
     run: async (stopSignal) => {
@@ -260,7 +274,12 @@ async function settleBackgroundWorktreeRemoval(
     settle = (settlement) => settlement.reject(error)
     // Why: Git drops the registration even when it fails to delete the checkout, and Quirky lists
     // workspaces from Git, so without the record the leftover would vanish with no way to retry.
-    failure = await failureLeftByGit(record, error, job.cleanupPushTargetRemote)
+    failure = await failureLeftByGit(
+      record,
+      error,
+      job.cleanupPushTargetRemote,
+      job.failureLeavesOwnLeftover?.(error) === true
+    )
   } finally {
     // A resumed job that ended before taking its own gate still holds the fence loading gave it.
     releaseStartupRemovalFence(record.worktreeId)

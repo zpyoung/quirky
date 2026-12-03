@@ -23,7 +23,8 @@ const Success = z
   .object({
     id: z.string(),
     ok: z.literal(true),
-    result: z.unknown(),
+    // a void method's result is undefined, which JSON drops from the frame
+    result: z.unknown().optional(),
     _meta: MetaSuccess
   })
   .strip()

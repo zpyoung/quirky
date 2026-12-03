@@ -12,6 +12,49 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1203.0] - 2026-12-03
+
+### Fixed
+
+- Deleting a workspace that failed partway, because a process kept writing into its folder, can
+  now be retried. Delete removes the leftover folder Git already unregistered, as long as it is
+  still the same folder. If something is still running inside it, the error names the process.
+- A message drafted in the docked terminal composer before the pane's shell was replaced is held
+  on its first send, with a note explaining why, so it can't go to the replacement by mistake.
+
+## [2026.1202.2] - 2026-12-02
+
+### Added
+
+- Quirky issue start-work takes an optional revision check, so a workstream can't reopen an issue
+  that was completed between reading it and starting work on it.
+
+### Fixed
+
+- Interrupting or stopping a workstream orchestrator's chat turn no longer restarts it or replaces
+  it with a fresh orchestrator. The session stays idle with its conversation intact, and a real
+  crash still restarts it.
+- Workstream boundary approvals and worker escalations now show in the floating question stack.
+  Before, they were attached to the orchestrator's chat pane, which no surface displayed, so the
+  orchestrator waited 10 minutes and gave up.
+- `quirky workstream log`, `milestone` and escalation answers no longer fail with
+  `invalid_runtime_response` (and no longer duplicate log rows on retry). Hosts now always send a
+  result, and clients accept one that is missing, so mixed versions work in both directions.
+- Questions from native chats and other asks with no pane now reach the phone, in their worktree.
+- The workstream panel header opens a linked Quirky issue on the Issues page.
+- `worker-start --worktree new-top-level` with a repo selector that doesn't match now says the repo
+  wasn't found, instead of blaming `new-top-level`.
+- The Changes card in shared worktrees lists only files the turn plausibly wrote, a host crash can
+  no longer leave a seeded fork without its handoff, and skill file reads are pinned to the files
+  listed at launch.
+- The native chat prompt-cache timer shows again in the header and the sidebar card, the transcript
+  stays pinned to the bottom as it grows, and model picker captions are translated.
+- A failed release mac build can be re-run cleanly, and a brief 404 right after dispatch no longer
+  fails the release.
+- Pairing accepts `orca://` links from hosts released before the rename, and the legacy relay
+  bridge recognizes pre-rename relays again.
+- Lint gates pass again, and the test sandbox image no longer copies removed packages.
+
 ## [2026.1202.1] - 2026-12-02
 
 ### Added

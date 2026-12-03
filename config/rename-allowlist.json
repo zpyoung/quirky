@@ -4,7 +4,8 @@
     "LICENSE",
     "CHANGELOG.md",
     "docs/quirk/specs/2026-11-24-orca-based-quirky/**",
-  "docs/quirk/specs/2026-11-25-native-chat-port/**",
+    "docs/quirk/specs/2026-11-25-native-chat-port/**",
+    "docs/quirk/specs/2026-11-25-graphite-theme/**",
     "src/main/import-from-orca/**",
     "src/shared/repo-config-paths.ts",
     "src/shared/repo-config-paths.test.ts",
@@ -18,7 +19,8 @@
     "pnpm-lock.yaml",
     "mobile/pnpm-lock.yaml",
     "src/main/agent-hooks/sibling-app-hook-commands.ts",
-    "src/main/agent-hooks/sibling-app-hook-commands.test.ts"
+    "src/main/agent-hooks/sibling-app-hook-commands.test.ts",
+    "tests/e2e/cross-version-wire/**"
   ],
   "keepTokens": [
     "stablyai/orca",
@@ -45,6 +47,22 @@
     {
       "path": "src/main/startup/gpu-lifecycle.ts",
       "match": "Includes code from Orca"
+    },
+    {
+      "path": "config/scripts/workspace-source-exports.mjs",
+      "match": "legacyOrcaSource"
+    },
+    {
+      "path": "src/main/ssh/legacy-relay/ssh-relay-sentinel.ts",
+      "match": "ORCA-RELAY v"
+    },
+    {
+      "path": "src/shared/pairing.ts",
+      "match": "orca://"
+    },
+    {
+      "path": "src/shared/pairing.ts",
+      "match": "'orca:'"
     }
   ]
 }

@@ -191,7 +191,10 @@
       }
     },
     {
-      "files": ["src/renderer/src/components/native-chat/**/*.{ts,tsx}"],
+      "files": [
+        "src/renderer/src/components/native-chat/**/*.{ts,tsx}",
+        "src/renderer/src/components/chat/**/*.{ts,tsx}"
+      ],
       "rules": {
         "native-chat-design-tokens/no-arbitrary-font-size": "error",
         "native-chat-design-tokens/no-softened-foreground": "error",

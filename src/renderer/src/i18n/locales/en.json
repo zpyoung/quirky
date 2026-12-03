@@ -19349,7 +19349,14 @@
         "harnessLastUsedModel": "Last used model",
         "harnessDefaultModel": "Default model",
         "harnessHeading": "Engine",
-        "harnessHeadingHost": "Engine on {{host}}"
+        "harnessHeadingHost": "Engine on {{host}}",
+        "captionAvailableAfterStart": "Available once the session starts",
+        "captionSetWhenSessionStarts": "Set when the session starts",
+        "captionUnconfirmed": "Sent, not confirmed",
+        "captionUnreported": "Not reported",
+        "captionNotAvailable": "Not available right now",
+        "effortChangedForThisModel": "Effort is {{effort}} for this model",
+        "effortChanged": "Effort is {{effort}} for {{model}}"
       },
       "header": {
         "forkUnsupported": "This agent can't fork a chat.",
@@ -20378,7 +20385,8 @@
       "cancel": "Cancel",
       "confirm": "Restart and end processes"
     },
-    "restartedInputNotSent": "The terminal restarted while you were typing, so some input may not have reached it. Check the new shell before typing it again."
+    "restartedInputNotSent": "The terminal restarted while you were typing, so some input may not have reached it. Check the new shell before typing it again.",
+    "dockDraftHeldAfterPtySwap": "This terminal was replaced after you wrote the message, so it was not sent. Check what is running there, then send it again."
   },
   "fileExplorer": {
     "root": {

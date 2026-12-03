@@ -123,6 +123,50 @@ export function sendParams(
   })
 }
 
+const VIEW_SPEC = { title: 't', root: { type: 'markdown', props: { text: 'x' } } }
+
+/** Fields of each mutation added after the gate was last extended; the envelope fingerprints them. */
+const ADDED_MUTATION_FIELDS: Record<string, Record<string, unknown>> = {
+  'agentSession.fork': {},
+  'agentSession.queuedMessageMove': { messageId: 'queued-1', toIndex: 0 },
+  'agentSession.switchHarness': { agent: 'claude', interrupt: 'none', carryPrompts: true },
+  'agentSession.view.open': { spec: VIEW_SPEC },
+  'agentSession.view.update': { viewId: 'view-1', spec: VIEW_SPEC },
+  'agentSession.view.patch': { viewId: 'view-1', patch: { ops: [] } },
+  'agentSession.view.close': { viewId: 'view-1' },
+  'agentSession.brainstorm.step': { file: '/tmp/step.json' },
+  'agentSession.brainstorm.status': { text: 'Reading' },
+  'agentSession.brainstorm.decide': { file: '/tmp/d.json' },
+  'agentSession.brainstorm.reply': { threadId: 'thread-1', text: 'Done' },
+  'agentSession.brainstorm.mock': {
+    file: '/tmp/mock.html',
+    version: 1,
+    screensFile: '/tmp/screens.json'
+  },
+  'agentSession.brainstorm.spec': { file: '/tmp/spec.md' },
+  'agentSession.brainstorm.start': { idea: 'CSV export' },
+  'agentSession.brainstorm.submit': {
+    stepId: '0001',
+    answer: { kind: 'approaches', pick: 'client-side' }
+  },
+  'agentSession.brainstorm.draft': { stepId: '0001', draft: { note: 'x' } },
+  'agentSession.brainstorm.comment': { blockId: 'step:0001:q1', text: 'Why?' },
+  'agentSession.brainstorm.change': { decisionId: 'columns', to: 'Every field' },
+  'agentSession.brainstorm.confirmEdit': { stepId: '0002', decision: 'confirm' },
+  'agentSession.brainstorm.continue': {},
+  'agentSession.brainstorm.remind': {},
+  'agentSession.brainstorm.resume': {}
+}
+
+const ADDED_READ_PARAMS: Record<string, Record<string, unknown>> = {
+  'agentSession.readSkillFile': { sessionId: SESSION, path: 'skills/demo/SKILL.md' },
+  'agentSession.turnDiff': { sessionId: SESSION, turnId: 'turn-1', path: 'src/a.ts' },
+  'agentSession.view.get': { sessionId: SESSION, viewId: 'view-1' },
+  'agentSession.brainstorm.readMock': { sessionId: SESSION, version: 1 },
+  'agentSession.brainstorm.readSpec': { sessionId: SESSION },
+  'agentSession.brainstorm.readDraft': { sessionId: SESSION, stepId: '0001' }
+}
+
 /** Schema-valid params per method; values only need to survive validation. */
 export function paramsFor(method: string): unknown {
   const fence = 1
@@ -176,10 +220,6 @@ export function paramsFor(method: string): unknown {
       const fields = { key: 'model', value: 'gpt-5' }
       return { envelope: envelope({ method, fields, fence }), ...fields }
     }
-    case 'agentSession.threadGoal': {
-      const fields = { change: { kind: 'set', objective: 'Ship the parser' } }
-      return { envelope: envelope({ method, fields, fence }), ...fields }
-    }
     case 'agentSession.history':
       return { sessionId: SESSION, direction: 'tail' }
     case ITEM_DETAIL_METHOD:
@@ -207,7 +247,12 @@ export function paramsFor(method: string): unknown {
       return {}
     case 'agentSession.continueInterrupted':
       return { sessionId: SESSION, turnItemId: 'legacy:codex:s:turn-1' }
-    default:
-      return { sessionId: SESSION }
+    default: {
+      const fields = ADDED_MUTATION_FIELDS[method]
+      if (fields) {
+        return { envelope: envelope({ method, fields, fence }), ...fields }
+      }
+      return ADDED_READ_PARAMS[method] ?? { sessionId: SESSION }
+    }
   }
 }

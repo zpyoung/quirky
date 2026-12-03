@@ -383,6 +383,7 @@ describe('NewWorkstreamDialog', () => {
     })
     expect(mocks.issuesStartWork).toHaveBeenCalledWith(expect.objectContaining({ kind: 'local' }), {
       id: 'QRK-12',
+      ifRevision: 3,
       agent: 'codex',
       session: { agentSessionId: 'session-1' },
       sessionLabel: 'QRK-12 Fix reattach · orchestrator'

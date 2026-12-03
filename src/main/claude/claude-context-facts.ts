@@ -10,7 +10,8 @@ import {
   MAX_CONTEXT_MODEL_ID_CHARS,
   type AgentSessionContextReport,
   type AgentSessionContextUsage,
-  type AgentSessionContextWindow
+  type AgentSessionContextWindow,
+  type AgentSessionPromptCache
 } from '../../shared/agent-session-context-usage'
 import type { AgentJournalItemIdentity } from '../../shared/agent-session-journal-types'
 import type { StructuredAgentSessionEventSink } from '../native-chat/agent-session-wire/structured-agent-session-event-sink'
@@ -55,6 +56,8 @@ export class ClaudeContextFacts {
   private journalMayLackWindow = true
   /** The last response fact written, so a response's per-block frames revise its row once. */
   private lastResponse: string | null = null
+  /** The turn whose row already holds a prompt-cache fact, so a held estimate adds one at most once. */
+  private promptCacheTurn: string | null = null
   private readonly requestListeners = new Set<(target: ClaudeContextReportTarget) => void>()
 
   constructor(
@@ -118,6 +121,10 @@ export class ClaudeContextFacts {
     if (!usage || contextTokensFromUsage(usage) === 0) {
       return
     }
+    const promptCache = {
+      tokens: usage.cacheReadInputTokens + usage.cacheCreationInputTokens,
+      capturedAt: observedAt
+    }
     const named = claudeText(response?.model)
     const model = named && named.length <= MAX_CONTEXT_MODEL_ID_CHARS ? named : null
     if (model) {
@@ -129,12 +136,14 @@ export class ClaudeContextFacts {
     if (this.servedModel === STALE) {
       // Only a written model's name says which window serves now; anything else waits for the report.
       if (!hint) {
+        this.writePromptCacheOnce(promptCache)
         return
       }
       window = hint
       this.servedModel = null
     } else if (model && this.servedModel !== null && model !== this.servedModel) {
       // An approved plan hands the turn to another model mid-turn; only a response says so.
+      this.writePromptCacheOnce(promptCache)
       this.modelMayHaveChanged(observedAt)
       return
     }
@@ -144,12 +153,17 @@ export class ClaudeContextFacts {
       return
     }
     this.lastResponse = dedupe
+    this.promptCacheTurn = this.turn.id
     const windowIfNoneHeld = !window && this.journalMayLackWindow ? hint : null
     if (window || windowIfNoneHeld) {
       this.journalMayLackWindow = false
     }
     this.write(
-      { used: { kind: 'estimate', usage, capturedAt: observedAt }, ...(window ? { window } : {}) },
+      {
+        used: { kind: 'estimate', usage, capturedAt: observedAt },
+        promptCache,
+        ...(window ? { window } : {})
+      },
       windowIfNoneHeld ?? undefined
     )
   }
@@ -206,6 +220,14 @@ export class ClaudeContextFacts {
 
   dispose(): void {
     this.requestListeners.clear()
+  }
+
+  /** While estimates are held the turn still needs the cache fact its header countdown reads. */
+  private writePromptCacheOnce(promptCache: AgentSessionPromptCache): void {
+    if (this.promptCacheTurn !== this.turn.id) {
+      this.promptCacheTurn = this.turn.id
+      this.write({ promptCache })
+    }
   }
 
   /** The open turn's row, else the newest turn the journal holds when the write runs. */

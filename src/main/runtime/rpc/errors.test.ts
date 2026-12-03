@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mapRuntimeError } from './errors'
+import { mapRuntimeError, successResponse } from './errors'
 import {
   AUTOMATION_OWNER_CONFLICT_CODES,
   AutomationOwnerConflictError
@@ -389,5 +389,12 @@ describe('thrown agent-session refusals', () => {
     expect(
       'code' in agentSessionRefusalError('agent_session_conflict', { reason: 'claimConflicted' })
     ).toBe(false)
+  })
+})
+
+describe('successResponse', () => {
+  it('keeps the result key on the wire when a void handler resolves undefined', () => {
+    const frame = JSON.parse(JSON.stringify(successResponse('1', { runtimeId: 'r' }, undefined)))
+    expect(frame).toHaveProperty('result', null)
   })
 })

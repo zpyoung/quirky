@@ -7,7 +7,7 @@ export type AgentActivityEntry = {
   method: string
   summary: string
   workspaceId?: string
-  /** Set when the host knows which tab the call touched; main does not send it today. */
+  /** Set when the host knows which tab the call touched. */
   tabId?: string
   at: number
 }

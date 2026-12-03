@@ -50,8 +50,13 @@ require `HEAD` to be the branch `main`.
 
 ```sh
 LAST_PUBLISHED_TAG=$(gh release list --repo zpyoung/quirky --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName')
+git fetch origin "refs/tags/${LAST_PUBLISHED_TAG}:refs/tags/${LAST_PUBLISHED_TAG}"
 git log --no-merges --format='%H%x09%an%x09%s' "$LAST_PUBLISHED_TAG"..HEAD
 ```
+
+Fetch the tag by name, because release-cut creates it on GitHub and `git fetch origin main` doesn't
+bring it in, so the range would fail as an unknown revision. Keep the braces: zsh reads
+`$LAST_PUBLISHED_TAG:refs` as a `:r` modifier.
 
 Exclude two classes from the range:
 
@@ -225,6 +230,11 @@ show as skipped never ran and say nothing about the cause. Then classify it:
 
 A re-run replays the run's original commit and workflow file, so it can only clear transient or
 account-side causes. If the rerun fails the same way, treat the cause as a repo defect.
+
+Re-run release-cut, never the `Release macOS Build` child run. A failed child fails release-cut's
+`build-mac` job, so `--failed` re-runs it, cancels any child still running, and dispatches a fresh
+mac build. `verify-mac-build` accepts only the exact run and attempt `build-mac` dispatched, so a
+re-run of the child itself never counts.
 
 **Fixing a repo defect.** The fix goes through a PR, never a direct push:
 

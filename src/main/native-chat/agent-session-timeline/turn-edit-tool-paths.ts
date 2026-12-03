@@ -19,6 +19,11 @@ const PATCH_FILE_HEADER = /^\*\*\* (?:Update|Add|Delete) File: (.+)$/gm
 const BRACKETED_PATH = /^\[([^\]#\n]+)(?:#[^\]\n]*)?\]/gm
 const MULTI_FILE_DIFF_PATH = /^\d+ files$/
 
+/** Whether a tool call's name is one of the edit tools whose paths `editedPathsOfItem` reads. */
+export function isEditToolName(name: string): boolean {
+  return EDIT_TOOL_NAMES.has(name.toLowerCase())
+}
+
 function stringField(record: Record<string, unknown>, keys: readonly string[]): string | undefined {
   for (const key of keys) {
     const value = record[key]
@@ -45,11 +50,7 @@ export function editedPathsOfItem(body: AgentJournalItemBody): string[] {
     // Codex names a multi-file change by its count, which is no path.
     return MULTI_FILE_DIFF_PATH.test(body.path) ? [] : [body.path]
   }
-  if (
-    body.kind !== 'tool-call' ||
-    body.state !== 'completed' ||
-    !EDIT_TOOL_NAMES.has(body.name.toLowerCase())
-  ) {
+  if (body.kind !== 'tool-call' || body.state !== 'completed' || !isEditToolName(body.name)) {
     return []
   }
   const { input } = body

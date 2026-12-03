@@ -28,6 +28,7 @@ import {
 import { agentSessionPinnedLaunchDirectory } from '../../runtime/agent-session-record-launch-directory'
 import { mergeSharedSkillCatalog } from '../shared-skills/shared-skill-catalog'
 import { buildSharedSkillLaunchSnapshot } from '../shared-skills/shared-skill-bundle'
+import { sharedSkillFileIds } from '../shared-skills/shared-skill-file-identity'
 import {
   sharedSkillEngineHomes,
   sharedSkillEngineView,
@@ -421,6 +422,7 @@ export class StructuredAgentSessionSharedSkills {
     if (this.signatures.get(sessionId) === signature && this.hasViewFor(sessionId, launch)) {
       return
     }
+    const fileIds = launch ? null : await sharedSkillFileIds(view)
     this.signatures.set(sessionId, signature)
     if (launch) {
       this.local.delete(sessionId)
@@ -431,7 +433,8 @@ export class StructuredAgentSessionSharedSkills {
         view,
         bundle: null,
         snapshot: buildSharedSkillLaunchSnapshot(view, this.clock()),
-        deliveryRefused: false
+        deliveryRefused: false,
+        ...(fileIds ? { fileIds } : {})
       })
     }
     this.host.republish()

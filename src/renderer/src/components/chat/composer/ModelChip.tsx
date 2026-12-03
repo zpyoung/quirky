@@ -22,6 +22,7 @@ import type {
   ComposerSettings
 } from './composer-types'
 import { HarnessSection } from './HarnessSection'
+import { settingCaptionText } from './picker-caption-text'
 import { modelPopoverControls, selectedChoice } from './settings-options'
 
 const ROW_CLASS =
@@ -122,7 +123,7 @@ export function PickerCaption({
 }): React.JSX.Element | null {
   const caption = settingCaption(descriptor)
   return caption ? (
-    <p className="px-2 pt-0.5 pb-1 text-xs text-muted-foreground">{caption}</p>
+    <p className="px-2 pt-0.5 pb-1 text-xs text-muted-foreground">{settingCaptionText(caption)}</p>
   ) : null
 }
 

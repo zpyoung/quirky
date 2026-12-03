@@ -32,6 +32,7 @@ import type { JournalReplacementItem } from '../agent-session-journal/journal-ep
 import { readAgentSessionHydrationPage } from './agent-session-history-page'
 import { resolveAgentSessionReplayOutcome } from './structured-agent-session-replay-outcome'
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session-execution-options'
+import type { AgentSessionFoundingSeed } from '../../runtime/agent-session-reservation-admission'
 
 export type StructuredAgentSessionCreateOptions = {
   firstMessage?: { clientMessageId: string; body: AgentJournalMessageItem }
@@ -42,6 +43,8 @@ export type StructuredAgentSessionCreateOptions = {
   publishTab?: () => Promise<void>
   /** Rows the new journal starts with, ahead of any adopted history. */
   openingItems?: readonly JournalReplacementItem[]
+  /** Record state written with the record itself; see `AgentSessionReserveRequest`. */
+  foundingSeed?: AgentSessionFoundingSeed
 }
 
 /** Founds a chat and its opening message; only the delivery loop acquires the agent. */
@@ -109,25 +112,28 @@ async function foundConversation(
   if (!prior && isFloatingWorkspaceId(params.location.workspaceId) && !launchDirectory) {
     throw new Error('floating_agent_session_launch_directory_unavailable')
   }
-  const request = reserveRequestFor({
-    sessionId,
-    params,
-    models: prior ? undefined : options.catalogModels,
-    callerKey,
-    fingerprint: params.envelope.payloadFingerprint,
-    now: context.now(),
-    authority: {
-      ...(launchDirectory ? { launchDirectory } : {}),
-      spawnToken: () => {
-        throw new Error('founding_must_not_reserve_a_spawn')
-      },
-      claimKeyId: deps.claimKeyId,
-      handoffOperationId: null,
-      probe: { outcome: 'pid-absent' },
-      ...(await pinnedAgentSessionLaunchArgs(deps.resolveLaunchArgs, params)),
-      ...(await pinnedAgentSessionLaunchEnv(deps.resolveLaunchEnv, params))
-    }
-  })
+  const request = {
+    ...reserveRequestFor({
+      sessionId,
+      params,
+      models: prior ? undefined : options.catalogModels,
+      callerKey,
+      fingerprint: params.envelope.payloadFingerprint,
+      now: context.now(),
+      authority: {
+        ...(launchDirectory ? { launchDirectory } : {}),
+        spawnToken: () => {
+          throw new Error('founding_must_not_reserve_a_spawn')
+        },
+        claimKeyId: deps.claimKeyId,
+        handoffOperationId: null,
+        probe: { outcome: 'pid-absent' },
+        ...(await pinnedAgentSessionLaunchArgs(deps.resolveLaunchArgs, params)),
+        ...(await pinnedAgentSessionLaunchEnv(deps.resolveLaunchEnv, params))
+      }
+    }),
+    ...(options.foundingSeed ? { foundingSeed: options.foundingSeed } : {})
+  }
   const candidate = store.founding.prepare(request)
   if (!hostCanStartRecord(deps, candidate.record)) {
     return {

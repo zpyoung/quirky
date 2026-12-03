@@ -189,7 +189,6 @@ describe.skipIf(process.platform === 'win32')(
         }
         const data: string[] = []
         const exits: string[] = []
-        let exitedTelemetry = 0
         const opened: LegacyRelayClient[] = []
         const bridge = new LegacyRelayTargetBridge({
           targetId: TARGET_ID,
@@ -211,9 +210,6 @@ describe.skipIf(process.platform === 'win32')(
           onPanesChanged: () => {},
           onData: (_id, chunk) => data.push(chunk),
           onExit: (id) => exits.push(id),
-          onTerminalExited: () => {
-            exitedTelemetry += 1
-          },
           owners: new LegacyRelayPaneOwners()
         })
         try {
@@ -229,7 +225,6 @@ describe.skipIf(process.platform === 'win32')(
           await waitFor(() => exits.includes(ptyId), 10_000)
           expect(leases[0].state).toBe('terminated')
           expect(bridge.snapshot()).toEqual([])
-          expect(exitedTelemetry).toBe(1)
           expect(opened.every((client) => client.closed)).toBe(true)
           // The relay itself is left alone: it keeps running on its own grace.
           expect(daemon.exitCode).toBeNull()

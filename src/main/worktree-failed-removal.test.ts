@@ -1,6 +1,6 @@
 // A delete that fails after Git dropped the checkout's registration: the leftover stays listed with
 // the error until the checkout disappears, Git registers a checkout there again, or its repo leaves
-// Quirky; Delete refuses while the folder is on disk. Git is mocked
+// Quirky; Delete removes only the folder the failed delete left. Git is mocked
 // here so this runs on every platform; the real-Git version is in
 // runtime/runtime-failed-local-worktree-removal.test.ts.
 import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises'
@@ -338,8 +338,21 @@ describe('a delete that fails after Git dropped the registration', () => {
     )
   })
 
-  it('Delete refuses while the folder is on disk: nothing runs, the record and row stay', async () => {
+  it('Delete runs the recorded removal for the very folder the failed delete left', async () => {
     await failRemoval()
+    const retry = vi.fn(() => Promise.resolve({}))
+
+    await expect(
+      retryFailedRemovalUnlessRegistered(worktreeId, checkout, [mainWorktree], retry)
+    ).resolves.toBe(true)
+
+    expect(retry).toHaveBeenCalledTimes(1)
+  })
+
+  it('Delete refuses a folder put in place of the leftover: nothing runs, the record and row stay', async () => {
+    await failRemoval()
+    await rm(checkout, { recursive: true })
+    await mkdir(join(checkout, 'node_modules'), { recursive: true })
     const retry = vi.fn()
 
     await expect(

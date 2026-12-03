@@ -120,6 +120,9 @@ export type SharedSkillLaunch = {
   quirkyFiltered?: boolean
   snapshot: SharedSkillLaunchSnapshot
   deliveryRefused: boolean
+  /** Host-only: `dev:ino` of the file each SKILL.md path the view lists named when the launch was
+   *  built, so a read can prove it opened that same file. */
+  fileIds?: ReadonlyMap<string, string>
 }
 
 export type SharedSkillUse = {

@@ -96,42 +96,52 @@ export function resolveBaselineReleaseRef(): string {
   return latest
 }
 
-const UPSTREAM_RELEASE_URL = 'https://github.com/stablyai/orca.git'
-const UPSTREAM_STABLE_TAG = /^v\d+\.\d+\.\d+$/
+// Pre-fork releases live in these repos, never in this one's tags: upstream's stable and rc
+// tags, and the Orca fork's own `-rc.N.zyNN` builds.
+const LEGACY_RELEASE_REMOTES = [
+  'https://github.com/stablyai/orca.git',
+  'https://github.com/zpyoung/orca.git'
+]
+const LEGACY_RELEASE_TAG = /^v1\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/
 
 /**
- * Upstream's suites pin upstream stable tags, which this fork never pushes. Fetches just that tag
- * into refs/remotes, outside refs/tags, so the fork's own tag-based baseline selection never sees it.
+ * Fetches a pre-fork release tag into refs/remotes, outside refs/tags, so the baseline selection
+ * above never sees it. Tries each legacy remote until one has the tag.
  */
-function resolveUpstreamStableTag(ref: string): string | null {
-  if (!UPSTREAM_STABLE_TAG.test(ref)) {
+function resolveLegacyReleaseTag(ref: string): string | null {
+  if (!LEGACY_RELEASE_TAG.test(ref)) {
     return null
   }
-  const local = `refs/remotes/upstream-releases/${ref}`
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  const local = `refs/remotes/legacy-releases/${ref}`
+  const resolveLocal = (): string | null => {
     try {
       return git(['rev-parse', '--verify', '--quiet', `${local}^{commit}`])
     } catch {
-      // Not fetched yet, or a concurrent worker still holds the ref lock.
-    }
-    try {
-      git(['fetch', '--no-tags', '--quiet', UPSTREAM_RELEASE_URL, `+refs/tags/${ref}:${local}`])
-    } catch {
-      // Retried: parallel test files can race on the same ref update.
+      return null
     }
   }
-  try {
-    return git(['rev-parse', '--verify', '--quiet', `${local}^{commit}`])
-  } catch {
-    return null
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const cached = resolveLocal()
+    if (cached) {
+      return cached
+    }
+    for (const remote of LEGACY_RELEASE_REMOTES) {
+      try {
+        git(['fetch', '--no-tags', '--quiet', remote, `+refs/tags/${ref}:${local}`])
+        break
+      } catch {
+        // Wrong remote for this tag, or parallel test files racing on the same ref update.
+      }
+    }
   }
+  return resolveLocal()
 }
 
-function resolveCommit(ref: string): string {
+export function resolveCommit(ref: string): string {
   try {
     return git(['rev-parse', `${ref}^{commit}`])
   } catch (error) {
-    const upstream = resolveUpstreamStableTag(ref)
+    const upstream = resolveLegacyReleaseTag(ref)
     if (upstream) {
       return upstream
     }

@@ -1,0 +1,103 @@
+import type { AgentJournalItemBody } from '../../../shared/agent-session-journal-types'
+import type { TurnChangesFile } from '../../../shared/agent-session-journal-v1-items'
+import { isReadOnlyShellCommand } from './read-only-shell-command'
+import { shellCommandOf } from './test-result-derivation'
+import { editedPathsOfItem, editToolFiles, isEditToolName } from './turn-edit-tool-paths'
+
+const READ_ONLY_TOOL_NAMES = new Set([
+  'askuserquestion',
+  'enterplanmode',
+  'exitplanmode',
+  'find',
+  'glob',
+  'grep',
+  'ls',
+  'read',
+  'skill',
+  'think',
+  'todoread',
+  'todowrite',
+  'toolsearch',
+  'view',
+  'web_fetch',
+  'web_search',
+  'webfetch',
+  'websearch'
+])
+
+const GIT_INVOCATION = /(?:^|[\s;&|(/])git(?=\s)/
+
+/** What a turn's own rows say about which files it may have written. */
+export type TurnWriteEvidence = {
+  /** Paths the turn's edit tools and diffs name, as written by the agent. */
+  editedPaths: string[]
+  /** A call ran that can write files no edit tool names: a shell command not known to only read,
+   *  or a tool this host cannot classify. */
+  writesBeyondEditTools: boolean
+  /** One of those shell commands runs git, so the turn may have moved HEAD itself. */
+  mayMoveHead: boolean
+}
+
+/** Reads the write evidence from every row the turn owns. */
+export function turnWriteEvidence(items: readonly AgentJournalItemBody[]): TurnWriteEvidence {
+  const evidence: TurnWriteEvidence = {
+    editedPaths: [],
+    writesBeyondEditTools: false,
+    mayMoveHead: false
+  }
+  for (const body of items) {
+    const edited = editedPathsOfItem(body)
+    if (edited.length > 0) {
+      evidence.editedPaths.push(...edited)
+      continue
+    }
+    if (body.kind !== 'tool-call') {
+      continue
+    }
+    if (isEditToolName(body.name)) {
+      // a completed edit whose path this host cannot read still wrote something
+      evidence.writesBeyondEditTools ||= body.state === 'completed'
+      continue
+    }
+    if (READ_ONLY_TOOL_NAMES.has(body.name.toLowerCase())) {
+      continue
+    }
+    const command = shellCommandOf(body)
+    if (command !== null && isReadOnlyShellCommand(command)) {
+      continue
+    }
+    evidence.writesBeyondEditTools = true
+    evidence.mayMoveHead ||= command !== null && GIT_INVOCATION.test(command)
+  }
+  return evidence
+}
+
+/**
+ * Narrows the files two whole-workspace snapshots differ in to the ones this turn plausibly
+ * changed, because a worktree shared with other sessions changes under the turn too. A file an
+ * edit tool named always stays. Without a call that can write beyond edit tools nothing else does,
+ * so a read-only turn lists nothing. Otherwise a file stays unless HEAD moved during the turn,
+ * the turn ran no git itself, and the move is what changed it.
+ *
+ * `roots` are the workspace directory spellings an agent may have named paths under (the
+ * directory and its realpath); `headChanges` holds both paths of each file the HEAD move changed.
+ */
+export function attributeTurnChanges(
+  files: readonly TurnChangesFile[],
+  evidence: TurnWriteEvidence,
+  roots: readonly string[],
+  headChanges: ReadonlySet<string>
+): TurnChangesFile[] {
+  const edited = new Set(
+    roots.flatMap((root) => editToolFiles(evidence.editedPaths, root).map((file) => file.path))
+  )
+  return files.filter((file) => {
+    if (edited.has(file.path) || (file.oldPath !== undefined && edited.has(file.oldPath))) {
+      return true
+    }
+    if (!evidence.writesBeyondEditTools) {
+      return false
+    }
+    return evidence.mayMoveHead || !headChanges.has(file.path)
+  })
+}
