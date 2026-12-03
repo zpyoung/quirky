@@ -1,6 +1,6 @@
 # Workstream liaison: one voice between you and the orchestrator
 
-**Status:** Draft (2026-12-03), awaiting review
+**Status:** Approved (2026-12-03)
 
 ## Status & amendments
 
