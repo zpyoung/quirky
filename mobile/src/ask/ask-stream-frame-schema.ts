@@ -28,7 +28,8 @@ const askRegistryEventSchema = z.looseObject({
   partial: z.record(z.string(), askPartialDraftSchema).optional(),
   result: z.looseObject({ summary: z.string(), skipped: z.array(z.string()) }).optional(),
   worktreeId: z.string().nullable().optional(),
-  createdAt: z.string().optional()
+  createdAt: z.string().optional(),
+  origin: z.string().optional()
 })
 
 export type AskStreamEvent = z.infer<typeof askRegistryEventSchema>

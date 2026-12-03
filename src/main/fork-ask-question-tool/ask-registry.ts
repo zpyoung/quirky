@@ -137,7 +137,8 @@ export class AskRegistry {
         status: 'registered',
         spec,
         worktreeId: row.worktree_id,
-        createdAt: row.created_at
+        createdAt: row.created_at,
+        origin: row.origin
       })
     }
     return { askId: live.askId }
@@ -214,7 +215,8 @@ export class AskRegistry {
       spec: live.spec,
       partial: filtered,
       worktreeId: row.worktree_id,
-      createdAt: row.created_at
+      createdAt: row.created_at,
+      origin: row.origin
     })
   }
 
@@ -427,7 +429,8 @@ export class AskRegistry {
       status,
       result,
       worktreeId: row.worktree_id,
-      createdAt: row.created_at
+      createdAt: row.created_at,
+      origin: row.origin
     })
     for (const release of live.waiters) {
       release(envelope)
@@ -458,7 +461,8 @@ export class AskRegistry {
       status: 'registered',
       spec: next.spec,
       worktreeId: nextRow.worktree_id,
-      createdAt: nextRow.created_at
+      createdAt: nextRow.created_at,
+      origin: nextRow.origin
     })
   }
 

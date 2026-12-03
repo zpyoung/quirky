@@ -9,7 +9,7 @@ import type { AskStreamEvent, AskStreamFrameInput } from './ask-stream-frame-sch
 
 export type MobileAsk = {
   askId: string
-  /** Null for global asks (native chat, brain, handoff) that belong to a worktree but dock to no pane. */
+  /** Null for a pane-less `cli` ask (native chat, brain) that belongs to a worktree but docks to no pane. */
   paneKey: string | null
   worktreeId: string
   status: AskStatus
@@ -49,6 +49,10 @@ function askFromEvent(
   const worktreeId = event.worktreeId ?? previous?.worktreeId
   const paneKey = event.paneKey ?? previous?.paneKey ?? null
   if (!worktreeId) {
+    return null
+  }
+  // a handoff ask is the coordinator's to answer, and a host that omits origin can't rule one out
+  if (paneKey === null && event.origin !== 'cli') {
     return null
   }
   let spec = previous?.spec

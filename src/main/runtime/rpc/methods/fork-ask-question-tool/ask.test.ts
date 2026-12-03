@@ -224,6 +224,18 @@ describe('ask.* RPC methods', () => {
 
       expect(result).toEqual({ status: 'unavailable', reason: expect.any(String) })
     })
+
+    it('registers for a phone that shows worktree asks, but not for an older phone', async () => {
+      // older phones advertise only the pane capability and drop pane-less asks
+      h.roster.recordConnectionCapabilities('conn_old_phone', [ASK_SURFACE_CAPABILITY])
+      expect(await registerFromChat('req_chat_3')).toMatchObject({ status: 'unavailable' })
+
+      h.roster.recordConnectionCapabilities('conn_phone', [
+        ASK_SURFACE_CAPABILITY,
+        'ask.worktree-surface.v1'
+      ])
+      expect(await registerFromChat('req_chat_4')).toEqual({ askId: expect.any(String) })
+    })
   })
 
   describe('answer validation (C4)', () => {

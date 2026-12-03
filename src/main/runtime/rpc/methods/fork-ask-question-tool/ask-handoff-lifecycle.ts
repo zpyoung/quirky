@@ -171,7 +171,8 @@ function commitHandoffTerminal(
     status,
     result,
     worktreeId: row.worktree_id,
-    createdAt: row.created_at
+    createdAt: row.created_at,
+    origin: row.origin
   })
   runtime.getAskServices().registry.releaseCommittedExternally(askId)
   closeHandoffQuestion(runtime, row)
@@ -416,6 +417,7 @@ export function updatePartialHandoff(
     spec,
     partial: filtered,
     worktreeId: updated.worktree_id,
-    createdAt: updated.created_at
+    createdAt: updated.created_at,
+    origin: updated.origin
   })
 }

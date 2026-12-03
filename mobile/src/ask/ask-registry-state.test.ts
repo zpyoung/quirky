@@ -86,14 +86,23 @@ describe('ask registry state', () => {
     const state = apply(
       EMPTY_ASK_REGISTRY_STATE,
       { type: 'event', event: event({ askId: 'p1', seq: 1 }) },
-      { type: 'event', event: event({ askId: 'g1', seq: 2, paneKey: null }) },
-      { type: 'event', event: event({ askId: 'g2', seq: 3, paneKey: null }) }
+      { type: 'event', event: event({ askId: 'g1', seq: 2, paneKey: null, origin: 'cli' }) },
+      { type: 'event', event: event({ askId: 'g2', seq: 3, paneKey: null, origin: 'cli' }) }
     )
     expect(currentLiveAsksForWorktree(state, 'wt-1').map((ask) => ask.askId)).toEqual([
       'p1',
       'g1',
       'g2'
     ])
+  })
+
+  it('drops no-pane handoff asks, and no-pane asks from a host that sends no origin', () => {
+    const state = apply(
+      EMPTY_ASK_REGISTRY_STATE,
+      { type: 'event', event: event({ askId: 'h1', paneKey: null, origin: 'handoff' }) },
+      { type: 'event', event: event({ askId: 'u1', seq: 2, paneKey: null }) }
+    )
+    expect(state.asks.size).toBe(0)
   })
 
   it('drops an ask whose spec the shared validator rejects', () => {
