@@ -3,10 +3,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
+import { LIAISON_ENVELOPE_BODY_MAX } from '../../shared/fork-workstreams/workstream-decision-types'
+import type { LiaisonSignal } from '../../shared/fork-workstreams/workstream-decision-types'
 import type { Todo, TrackerRef, Workstream } from '../../shared/fork-workstreams/workstream-types'
 import type { MemberEvidence } from './workstream-close'
 import { WorkstreamService, type WorkstreamPorts } from './workstream-service'
 import { WorkstreamStore } from './workstream-store'
+import type { WorkstreamSignal } from './workstream-supervisor'
 
 type LaunchArgs = Parameters<WorkstreamPorts['launchOrchestrator']>[0]
 
@@ -30,12 +33,18 @@ type HarnessState = {
   launches: LaunchArgs[]
   removed: string[]
   stopped: string[]
-  runs: { coordinatorSessionId: string; workstreamId: string; runId: string }[]
+  runs: { coordinatorSessionId: string; workstreamId?: string; runId: string }[]
   existing: Set<string>
   sessionWorkspaces: Map<string, { hostId: string; workspaceKey: WorkspaceKey }>
   attached: { path: string; destinationRoot: string }[]
   evidence: Map<string, MemberEvidence>
   todoChanges: { id: string; todo: Todo | null }[]
+  signals: {
+    id: string
+    signal: WorkstreamSignal | LiaisonSignal
+    target: 'orchestrator' | 'liaison'
+  }[]
+  milestones: string[]
 }
 
 type Harness = HarnessState & { service: WorkstreamService }
@@ -71,7 +80,9 @@ describe('WorkstreamService', () => {
       sessionWorkspaces: new Map(),
       attached: [],
       evidence: new Map(),
-      todoChanges: []
+      todoChanges: [],
+      signals: [],
+      milestones: []
     }
     const ports: WorkstreamPorts = {
       workspaceDir: () => join(root, 'quirky', 'workspaces'),
@@ -120,7 +131,9 @@ describe('WorkstreamService', () => {
       store,
       ports,
       ...(options.hostId ? { hostId: options.hostId } : {}),
-      onUserTodoChange: (id, todo) => harness.todoChanges.push({ id, todo })
+      onUserTodoChange: (id, todo) => harness.todoChanges.push({ id, todo }),
+      onMilestone: (_workstream, text) => harness.milestones.push(text),
+      onSignal: (id, signal, target) => harness.signals.push({ id, signal, target })
     })
     return { ...harness, service }
   }
@@ -162,13 +175,22 @@ describe('WorkstreamService', () => {
           runId: created.runId,
           workstreamId: created.id,
           coordinatorSessionId: created.orchestrator.agentSessionId
+        },
+        {
+          runId: created.liaison?.runId,
+          workstreamId: undefined,
+          coordinatorSessionId: created.liaison?.agentSessionId
         }
       ])
-      expect(harness.launches).toHaveLength(1)
+      expect(harness.launches).toHaveLength(2)
       expect(harness.launches[0]).toMatchObject({
         agent: 'claude',
         homeWorkspaceKey: created.home.workspaceKey,
         sessionId: created.orchestrator.agentSessionId
+      })
+      expect(harness.launches[1]).toMatchObject({
+        sessionId: created.liaison?.agentSessionId,
+        role: 'liaison'
       })
       expect(harness.launches[0].prompt).toContain('You are the orchestrator for a workstream')
       expect(harness.launches[0].prompt).toContain('Tax per region.')
@@ -198,7 +220,7 @@ describe('WorkstreamService', () => {
       const watching = build(
         {
           launchOrchestrator: () => {
-            seenOnDisk = new WorkstreamStore(harness.store.directory).loadAll()[0]
+            seenOnDisk ??= new WorkstreamStore(harness.store.directory).loadAll()[0]
             return Promise.resolve()
           }
         },
@@ -399,7 +421,11 @@ describe('WorkstreamService', () => {
         defaultWorkerAgent: 'codex'
       })
 
-      expect(updated.settings).toEqual({ workerCap: 8, defaultWorkerAgent: 'codex' })
+      expect(updated.settings).toEqual({
+        workerCap: 8,
+        defaultWorkerAgent: 'codex',
+        liaisonEnabled: true
+      })
     })
   })
 
@@ -591,7 +617,10 @@ describe('WorkstreamService', () => {
       const closed = await harness.service.closeCommit(created.id, { removeWorkspaceKeys: [api] })
 
       expect(harness.removed).toEqual([api])
-      expect(harness.stopped).toEqual([created.orchestrator.agentSessionId])
+      expect(harness.stopped).toEqual([
+        created.orchestrator.agentSessionId,
+        created.liaison?.agentSessionId
+      ])
       expect(closed.archivedAt).not.toBeNull()
       expect(closed.orchestrator.state).toBe('stopped')
       expect(closed.members.map((row) => row.workspaceKey)).toEqual([web, docs])
@@ -670,11 +699,11 @@ describe('WorkstreamService', () => {
       expect(reopened.runId).not.toBe(created.runId)
       expect(reopened.orchestrator.state).toBe('running')
       expect(reopened.orchestrator.agentSessionId).not.toBe(created.orchestrator.agentSessionId)
-      expect(harness.runs.at(-1)).toMatchObject({
+      expect(harness.runs.at(-2)).toMatchObject({
         runId: reopened.runId,
         coordinatorSessionId: reopened.orchestrator.agentSessionId
       })
-      expect(harness.launches.at(-1)?.prompt).toContain('replacing an earlier one')
+      expect(harness.launches.at(-2)?.prompt).toContain('replacing an earlier one')
       expect(harness.service.workerHooks().workstreamForRun(created.runId)).toBeNull()
       expect(harness.service.workerHooks().workstreamForRun(reopened.runId)).toEqual({
         workstreamId: created.id,
@@ -783,9 +812,7 @@ describe('WorkstreamService', () => {
       })
       expect(
         hooks.workstreamForOrchestratorSession(created.orchestrator.agentSessionId ?? '')
-      ).toEqual({
-        workstreamId: created.id
-      })
+      ).toEqual({ workstreamId: created.id, role: 'orchestrator' })
       expect(hooks.workstreamForRun('run_other')).toBeNull()
       await harness.service.closeCommit(created.id, { removeWorkspaceKeys: [] })
       expect(hooks.workstreamForRun(created.runId)).toBeNull()
@@ -893,6 +920,167 @@ describe('WorkstreamService', () => {
       expect(() => harness.service.resolveId(undefined, { agentSessionId: null })).toThrowError(
         /does not orchestrate/
       )
+    })
+  })
+
+  describe('liaison', () => {
+    const asOrchestrator = (workstream: Workstream) => ({
+      agentSessionId: workstream.orchestrator.agentSessionId
+    })
+    const asLiaison = (workstream: Workstream) => ({
+      agentSessionId: workstream.liaison?.agentSessionId ?? null
+    })
+    const user = { agentSessionId: null }
+
+    it('knows the liaison session as the liaison, and resolves an omitted id from it', async () => {
+      const harness = build()
+      const created = await createAcme(harness)
+
+      expect(harness.service.actorFor(created.id, asLiaison(created))).toBe('liaison')
+      expect(harness.service.actorFor(created.id, asOrchestrator(created))).toBe('orchestrator')
+      expect(harness.service.actorFor(created.id, { agentSessionId: 'claude_other' })).toBe('user')
+      expect(harness.service.resolveId(undefined, asLiaison(created))).toBe(created.id)
+      expect(harness.service.orchestratedWorkstreamId(asLiaison(created))).toBe(created.id)
+    })
+
+    it('resolves both sessions through the hook, and a liaison Run apart from the workstream Run', async () => {
+      const harness = build()
+      const created = await createAcme(harness)
+      const hooks = harness.service.workerHooks()
+
+      expect(hooks.workstreamForOrchestratorSession(created.liaison?.agentSessionId ?? '')).toEqual(
+        {
+          workstreamId: created.id,
+          role: 'liaison'
+        }
+      )
+      expect(hooks.isLiaisonRun?.(created.liaison?.runId ?? '')).toBe(true)
+      expect(hooks.isLiaisonRun?.(created.runId)).toBe(false)
+      expect(hooks.workstreamForRun(created.liaison?.runId ?? '')).toBeNull()
+    })
+
+    it('lets only the orchestrator report, and wakes the running liaison with a fresh subject each time', async () => {
+      const harness = build()
+      const created = await createAcme(harness)
+
+      for (const caller of [asLiaison(created), user]) {
+        await expect(
+          harness.service.report(created.id, { text: 'Tests are green' }, caller)
+        ).rejects.toMatchObject({ reason: 'caller_not_allowed' })
+      }
+      await harness.service.report(created.id, { text: 'Tests are green' }, asOrchestrator(created))
+      await harness.service.report(created.id, { text: 'Tests are green' }, asOrchestrator(created))
+
+      expect(harness.signals.map((entry) => [entry.target, entry.signal.kind])).toEqual([
+        ['liaison', 'orchestrator-report'],
+        ['liaison', 'orchestrator-report']
+      ])
+      expect(harness.signals[0].signal.subject).not.toBe(harness.signals[1].signal.subject)
+      expect(harness.signals[0].signal.envelope?.body).toBe('Tests are green')
+      expect(harness.milestones).toEqual([])
+    })
+
+    it('caps the report body in the envelope', async () => {
+      const harness = build()
+      const created = await createAcme(harness)
+
+      await harness.service.report(
+        created.id,
+        { text: 'x'.repeat(LIAISON_ENVELOPE_BODY_MAX + 500) },
+        asOrchestrator(created)
+      )
+
+      expect(harness.signals[0].signal.envelope?.body).toHaveLength(LIAISON_ENVELOPE_BODY_MAX)
+      expect(harness.signals[0].signal.summary.length).toBeLessThan(200)
+    })
+
+    it('treats a milestone report as a milestone as well, and wakes the liaison for a plain milestone', async () => {
+      const harness = build()
+      const created = await createAcme(harness)
+
+      await harness.service.report(
+        created.id,
+        { text: 'First PR is open', milestone: true },
+        asOrchestrator(created)
+      )
+      await harness.service.milestone(created.id, 'Second PR is open')
+
+      expect(harness.milestones).toEqual(['First PR is open', 'Second PR is open'])
+      expect(harness.signals.map((entry) => entry.signal.envelope?.body)).toEqual([
+        'First PR is open',
+        'Second PR is open'
+      ])
+      expect(
+        harness.service.get(created.id).workstream.activity.map((entry) => entry.summary)
+      ).toEqual(expect.arrayContaining(['First PR is open', 'Second PR is open']))
+    })
+
+    it('keeps a report in the activity feed when the liaison is not running', async () => {
+      const harness = build()
+      const created = await createAcme(harness)
+      await harness.service.updateLiaison(created.id, { state: 'stopped' })
+
+      await harness.service.report(created.id, { text: 'Halfway there' }, asOrchestrator(created))
+      await harness.service.report(
+        created.id,
+        { text: 'Branch is merged', milestone: true },
+        asOrchestrator(created)
+      )
+
+      expect(harness.signals).toEqual([])
+      expect(harness.milestones).toEqual(['Branch is merged'])
+      const summaries = harness.service
+        .get(created.id)
+        .workstream.activity.filter((entry) => entry.kind === 'milestone')
+        .map((entry) => entry.summary)
+      expect(summaries).toEqual(['Halfway there', 'Branch is merged'])
+    })
+
+    it('lets only the liaison direct the orchestrator, with a high-priority directive', async () => {
+      const harness = build()
+      const created = await createAcme(harness)
+
+      for (const caller of [asOrchestrator(created), user]) {
+        await expect(
+          harness.service.directive(created.id, { text: 'Hold the release' }, caller)
+        ).rejects.toMatchObject({ reason: 'caller_not_allowed' })
+      }
+      await harness.service.directive(
+        created.id,
+        { text: 'Hold the release', refs: { todoIds: ['todo1'] } },
+        asLiaison(created)
+      )
+
+      expect(harness.signals).toHaveLength(1)
+      expect(harness.signals[0]).toMatchObject({
+        target: 'orchestrator',
+        signal: {
+          kind: 'liaison-directive',
+          by: 'liaison',
+          envelope: { body: 'Hold the release', refs: { todoIds: ['todo1'], workerSessionIds: [] } }
+        }
+      })
+    })
+
+    it('lets only the user turn the liaison on or off, and tells the orchestrator', async () => {
+      const harness = build()
+      const created = await createAcme(harness)
+
+      for (const caller of [asOrchestrator(created), asLiaison(created)]) {
+        await expect(
+          harness.service.setLiaisonEnabled(created.id, false, caller)
+        ).rejects.toMatchObject({ reason: 'caller_not_allowed' })
+      }
+      expect(harness.service.get(created.id).workstream.settings.liaisonEnabled).toBe(true)
+
+      const off = await harness.service.setLiaisonEnabled(created.id, false, user)
+      await harness.service.setLiaisonEnabled(created.id, false, user)
+
+      expect(off.settings.liaisonEnabled).toBe(false)
+      expect(harness.signals.map((entry) => [entry.target, entry.signal.kind])).toEqual([
+        ['orchestrator', 'liaison-changed']
+      ])
+      expect(off.activity.at(-1)?.kind).toBe('liaison-toggled')
     })
   })
 

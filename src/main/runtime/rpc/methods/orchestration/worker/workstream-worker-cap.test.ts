@@ -176,6 +176,26 @@ describe('workstream worker cap', () => {
     expect(countLiveWorkstreamDispatches(db, runId)).toBe(4)
   })
 
+  it('refuses a start from a liaison Run before any worktree, terminal or row exists', async () => {
+    setWorkstreamWorkerHooks({
+      ...previousHooks,
+      isLiaisonRun: (id) => id === runId
+    })
+
+    const { task, start } = prepareStart()
+
+    await expect(start()).rejects.toMatchObject({
+      reason: 'liaison_cannot_start_workers',
+      data: expect.objectContaining({ effectsApplied: false })
+    })
+    expect(runtime.createManagedWorktree).not.toHaveBeenCalled()
+    expect(runtime.createTerminal).not.toHaveBeenCalled()
+    expect(runtime.sendTerminalAgentPrompt).not.toHaveBeenCalled()
+    expect(db.getTask(task.id)?.status).toBe('ready')
+    expect(db.getDispatchContext(task.id)).toBeUndefined()
+    expect(countLiveWorkstreamDispatches(db, runId)).toBe(0)
+  })
+
   it('admits the start that takes the last slot', async () => {
     for (let i = 0; i < 3; i += 1) {
       seedDispatch()

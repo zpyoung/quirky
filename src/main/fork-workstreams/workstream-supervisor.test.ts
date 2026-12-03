@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
+import { buildLiaisonPreamble } from '../../shared/fork-workstreams/liaison-preamble'
 import { buildOrchestratorPreamble } from '../../shared/fork-workstreams/orchestrator-preamble'
 import type {
   ActivityEntry,
@@ -25,6 +26,7 @@ import {
   TERMINAL_WAIT_POLL_MS,
   WORKER_EXIT_GRACE_MS,
   WorkstreamSupervisor,
+  type LiaisonPatch,
   type OrchestratorDeath,
   type OrchestratorPatch,
   type WorkstreamSignal
@@ -33,6 +35,8 @@ import {
 const HOME: WorkspaceKey = 'folder:home1'
 const UI_WORKSPACE: WorkspaceKey = 'worktree:wt-ui'
 const MINUTE = 60_000
+const LIAISON_SESSION = 'liaison_0'
+const LIAISON_RUN = 'liaison_run'
 
 function baseWorkstream(): Workstream {
   return {
@@ -106,6 +110,11 @@ function build() {
     fresh: new Array<{ sessionId: string; prompt: string }>(),
     rebinds: new Array<string>()
   }
+  const liaisonCalls = {
+    resume: new Array<{ sessionId: string; providerSessionId: string }>(),
+    fresh: new Array<{ sessionId: string; prompt: string }>(),
+    rebinds: new Array<string>()
+  }
   const state = {
     resumeFails: false,
     shuttingDown: false,
@@ -141,6 +150,14 @@ function build() {
       emit()
       return Promise.resolve(structuredClone(record))
     },
+    updateLiaison: (_id: string, patch: LiaisonPatch) => {
+      record = {
+        ...record,
+        liaison: record.liaison ? { ...record.liaison, ...patch } : record.liaison
+      }
+      emit()
+      return Promise.resolve(structuredClone(record))
+    },
     noteWorktreeRemoved: (
       worktreeId: string,
       hostId?: string,
@@ -169,17 +186,25 @@ function build() {
     },
     orchestrator: {
       deathOf: (sessionId) => deadSessions.get(sessionId) ?? { dead: false },
-      providerConversationOf: (sessionId) => (sessionId === 'orch_0' ? 'provider-conv-1' : null),
+      providerConversationOf: (sessionId) =>
+        sessionId === 'orch_0'
+          ? 'provider-conv-1'
+          : sessionId === LIAISON_SESSION
+            ? 'provider-liaison-1'
+            : null,
       mintSessionId: () => `orch_${(minted += 1)}`,
-      rebindCoordinator: (_runId, sessionId) => {
-        orchestratorCalls.rebinds.push(sessionId)
+      rebindCoordinator: (runId, sessionId) => {
+        const calls = runId === LIAISON_RUN ? liaisonCalls : orchestratorCalls
+        calls.rebinds.push(sessionId)
       },
-      resume: ({ sessionId, providerSessionId }) => {
-        orchestratorCalls.resume.push({ sessionId, providerSessionId })
+      resume: ({ sessionId, providerSessionId, role }) => {
+        const calls = role === 'liaison' ? liaisonCalls : orchestratorCalls
+        calls.resume.push({ sessionId, providerSessionId })
         return state.resumeFails ? Promise.reject(new Error('refused')) : Promise.resolve()
       },
-      launchFresh: ({ sessionId, prompt }) => {
-        orchestratorCalls.fresh.push({ sessionId, prompt })
+      launchFresh: ({ sessionId, prompt, role }) => {
+        const calls = role === 'liaison' ? liaisonCalls : orchestratorCalls
+        calls.fresh.push({ sessionId, prompt })
         return Promise.resolve()
       }
     },
@@ -215,6 +240,7 @@ function build() {
     timers,
     deadSessions,
     orchestratorCalls,
+    liaisonCalls,
     state,
     current: () => record,
     advance: (ms: number) => {
@@ -232,6 +258,22 @@ function build() {
       const draft = structuredClone(record)
       change(draft)
       record = draft
+      emit()
+    },
+    enableLiaison: () => {
+      record = {
+        ...record,
+        settings: { ...record.settings, liaisonEnabled: true },
+        liaison: {
+          agent: 'claude',
+          model: null,
+          agentSessionId: LIAISON_SESSION,
+          providerSessionId: null,
+          runId: LIAISON_RUN,
+          state: 'running',
+          restarts: []
+        }
+      }
       emit()
     }
   }
@@ -588,6 +630,192 @@ describe('WorkstreamSupervisor orchestrator supervision', () => {
     await harness.supervisor.checkAll()
 
     expect(harness.orchestratorCalls.resume).toHaveLength(1)
+  })
+})
+
+describe('WorkstreamSupervisor liaison', () => {
+  let harness: Harness
+
+  async function liaisonDies(): Promise<void> {
+    const session = harness.current().liaison?.agentSessionId ?? ''
+    harness.deadSessions.set(session, { dead: true, ownedElsewhere: false })
+    await harness.supervisor.onSessionDeath(session)
+    await harness.fireTimers()
+  }
+
+  beforeEach(() => {
+    harness = build()
+    harness.enableLiaison()
+  })
+
+  it('resumes the liaison conversation and rebinds only the liaison Run', async () => {
+    await liaisonDies()
+
+    expect(harness.liaisonCalls.resume).toEqual([
+      { sessionId: 'orch_1', providerSessionId: 'provider-liaison-1' }
+    ])
+    expect(harness.liaisonCalls.rebinds).toEqual(['orch_1'])
+    expect(harness.current().liaison).toMatchObject({
+      agentSessionId: 'orch_1',
+      providerSessionId: 'provider-liaison-1',
+      state: 'running'
+    })
+    expect(harness.current().liaison?.restarts).toHaveLength(1)
+    expect(harness.current().activity.at(-1)).toMatchObject({ kind: 'liaison-restarted' })
+    expect(harness.orchestratorCalls.rebinds).toEqual([])
+    expect(harness.current().orchestrator.agentSessionId).toBe('orch_0')
+  })
+
+  it('starts a fresh liaison with the restart preamble when the resume fails', async () => {
+    harness.state.resumeFails = true
+
+    await liaisonDies()
+
+    expect(harness.liaisonCalls.fresh).toEqual([
+      {
+        sessionId: 'orch_2',
+        prompt: buildLiaisonPreamble({
+          workstreamName: 'ACME-412 checkout tax',
+          folderPath: '/tmp/home',
+          mode: 'restart'
+        })
+      }
+    ])
+    expect(harness.current().liaison).toMatchObject({
+      agentSessionId: 'orch_2',
+      providerSessionId: null,
+      state: 'running'
+    })
+    expect(harness.orchestratorCalls.fresh).toEqual([])
+  })
+
+  it('leaves the liaison stopped after the fourth death inside ten minutes', async () => {
+    for (let death = 0; death < MAX_ORCHESTRATOR_RESTARTS; death += 1) {
+      await liaisonDies()
+      expect(harness.current().liaison?.state).toBe('running')
+      harness.advance(MINUTE)
+    }
+
+    await liaisonDies()
+
+    expect(harness.current().liaison?.state).toBe('stopped')
+    expect(harness.liaisonCalls.rebinds).toHaveLength(MAX_ORCHESTRATOR_RESTARTS)
+    expect(harness.current().activity.at(-1)).toMatchObject({ kind: 'liaison-restarted' })
+  })
+
+  it('counts the two budgets apart, and restarts the orchestrator without touching the liaison', async () => {
+    for (let death = 0; death < MAX_ORCHESTRATOR_RESTARTS; death += 1) {
+      await liaisonDies()
+    }
+    const orchestratorSession = harness.current().orchestrator.agentSessionId ?? ''
+    harness.deadSessions.set(orchestratorSession, { dead: true, ownedElsewhere: false })
+
+    await harness.supervisor.onSessionDeath(orchestratorSession)
+    await harness.fireTimers()
+
+    expect(harness.current().orchestrator.state).toBe('running')
+    expect(harness.current().orchestrator.restarts).toHaveLength(1)
+    expect(harness.current().liaison?.restarts).toHaveLength(MAX_ORCHESTRATOR_RESTARTS)
+  })
+
+  it('does not restart a liaison that was turned off or already stopped', async () => {
+    harness.edit((draft) => {
+      draft.settings.liaisonEnabled = false
+    })
+    await liaisonDies()
+    harness.edit((draft) => {
+      draft.settings.liaisonEnabled = true
+      if (draft.liaison) {
+        draft.liaison.state = 'stopped'
+      }
+    })
+    await liaisonDies()
+
+    expect(harness.liaisonCalls.resume).toEqual([])
+    expect(harness.liaisonCalls.fresh).toEqual([])
+  })
+
+  it('checks a dead liaison at app start', async () => {
+    harness.deadSessions.set(LIAISON_SESSION, { dead: true, ownedElsewhere: false })
+
+    await harness.supervisor.checkAll()
+
+    expect(harness.liaisonCalls.resume).toHaveLength(1)
+    expect(harness.orchestratorCalls.resume).toEqual([])
+  })
+
+  it('never takes the liaison or the orchestrator for a member worker', async () => {
+    harness.state.workspaceOf.set(LIAISON_SESSION, { hostId: 'local', workspaceKey: UI_WORKSPACE })
+    harness.state.workspaceOf.set('orch_0', { hostId: 'local', workspaceKey: UI_WORKSPACE })
+
+    await harness.supervisor.onWorkerNeedsInput(LIAISON_SESSION)
+    await harness.supervisor.onWorkerNeedsInput('orch_0')
+
+    expect(harness.messages).toEqual([])
+  })
+
+  describe('signals', () => {
+    it('delivers a liaison signal to the liaison Run and an orchestrator signal to the workstream Run', () => {
+      harness.supervisor.signal(
+        'ws1',
+        { kind: 'orchestrator-report', subject: 'r1', summary: 'Report: done' },
+        'liaison'
+      )
+      harness.supervisor.signal('ws1', {
+        kind: 'liaison-directive',
+        subject: 'd1',
+        summary: 'Directive: hold'
+      })
+
+      expect(harness.messages.map((message) => [message.runId, message.signal.kind])).toEqual([
+        [LIAISON_RUN, 'orchestrator-report'],
+        ['run1', 'liaison-directive']
+      ])
+    })
+
+    it('does nothing for the liaison when the workstream has no liaison Run', () => {
+      const bare = build()
+
+      bare.supervisor.signal(
+        'ws1',
+        { kind: 'orchestrator-report', subject: 'r1', summary: 'Report: done' },
+        'liaison'
+      )
+
+      expect(bare.messages).toEqual([])
+    })
+
+    it('keeps distinct liaison messages with the same subject, and still collapses the #768 kinds', () => {
+      const report = { kind: 'orchestrator-report', subject: 'same', summary: 'Report' } as const
+      harness.supervisor.signal('ws1', report, 'liaison')
+      harness.supervisor.signal('ws1', report, 'liaison')
+      const wake = { kind: 'worker-needs-input', subject: 'w1', summary: 'Needs input' } as const
+      harness.supervisor.signal('ws1', wake)
+      harness.supervisor.signal('ws1', wake)
+
+      expect(harness.messages.map((message) => message.signal.kind)).toEqual([
+        'orchestrator-report',
+        'orchestrator-report',
+        'worker-needs-input'
+      ])
+    })
+
+    it('carries the envelope through to the mailbox', () => {
+      const envelope = {
+        kind: 'decision-requested',
+        threadId: 'dec_1',
+        refs: { todoIds: [], workerSessionIds: [], decisionIds: ['dec_1'] },
+        body: 'Which branch?'
+      }
+
+      harness.supervisor.signal(
+        'ws1',
+        { kind: 'decision-requested', subject: 'dec_1', summary: 'Decision 1', envelope },
+        'liaison'
+      )
+
+      expect(harness.messages[0].signal.envelope).toEqual(envelope)
+    })
   })
 })
 
