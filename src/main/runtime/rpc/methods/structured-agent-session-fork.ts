@@ -8,7 +8,6 @@
 // client hides Fork when the host does not advertise `agent-session.v1-chat-methods.v1`.
 
 import { randomUUID } from 'node:crypto'
-import { agentForksThroughChat } from '../../../../shared/agent-resume-argv'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session-account-home'
 import {
   agentJournalItemKey,
@@ -44,6 +43,7 @@ import {
 import { createStructuredAgentSessionId } from '../../../../shared/structured-agent-session-create'
 import { copyStructuredChatRecordConversation } from '../../../ai-vault/structured-chat-conversation-copy'
 import type { JournalReplacementItem } from '../../../native-chat/agent-session-journal/journal-epoch-replacement'
+import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/structured-agent-session-adapter'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-host'
 import { segmentOfItem } from '../../../native-chat/harness-switch/segment-attribution'
 import { structuredAgentRuntimeMetadata } from '../../structured-agent-runtime-metadata'
@@ -346,6 +346,18 @@ export async function forkStructuredAgentSession(
   return { ok: true, sessionId: newSessionId }
 }
 
+/** Whether a fork of `record` copies its provider conversation: the chat has one, and its agent's
+ *  adapter copies conversations in-chat. */
+export function structuredChatCopiesConversation(
+  adapter: Pick<StructuredAgentSessionAdapter, 'copiesConversation'>,
+  record: AgentSessionRecord
+): boolean {
+  return (
+    (adapter.copiesConversation?.(record.provider) ?? false) &&
+    agentSessionProviderHandleChainHead(record.providerHandleChain) !== null
+  )
+}
+
 function hostPorts(
   host: StructuredAgentSessionHost,
   ctx: RpcContext
@@ -354,9 +366,7 @@ function hostPorts(
   return {
     record: (sessionId) => store.getRecord(sessionId),
     isWorking: (sessionId) => host.isWorking(sessionId),
-    canCopy: (record) =>
-      agentForksThroughChat(record.provider) &&
-      agentSessionProviderHandleChainHead(record.providerHandleChain) !== null,
+    canCopy: (record) => structuredChatCopiesConversation(host.deps.adapter, record),
     copy: async (record) => {
       const history = structuredAgentRuntimeMetadata(record.provider)?.sessionHistory
       const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
