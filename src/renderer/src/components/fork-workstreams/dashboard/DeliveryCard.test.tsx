@@ -102,6 +102,37 @@ describe('resolveMemberCheckout', () => {
     expect(target.repo).toBe(repos[0])
   })
 
+  it('resolves a paired nested SSH claim inside its owner and ignores a client-local twin', () => {
+    const twin = worktreeWith({ hostId: 'ssh:box' })
+    const nested = worktreeWith({ hostId: 'ssh:box', runtimeOwnerEnvironmentId: 'a' })
+    const twinRepo = { ...repoOn('ssh:box'), connectionId: 'box' }
+    const nestedRepo = { ...repoOn('runtime:a'), connectionId: 'box' }
+    const target = resolveMemberCheckout({
+      worktreeId: nested.id,
+      memberHostId: 'ssh:box',
+      ownerHostId: 'runtime:a',
+      worktreesByRepo: { 'repo-1': [twin, nested] },
+      repos: [twinRepo, nestedRepo]
+    })
+
+    expect(target.worktree).toBe(nested)
+    expect(target.repo).toBe(nestedRepo)
+  })
+
+  it('finds nothing for a paired nested SSH claim when only a client-local twin exists', () => {
+    const twin = worktreeWith({ hostId: 'ssh:box' })
+    const target = resolveMemberCheckout({
+      worktreeId: twin.id,
+      memberHostId: 'ssh:box',
+      ownerHostId: 'runtime:a',
+      worktreesByRepo: { 'repo-1': [twin] },
+      repos: [{ ...repoOn('ssh:box'), connectionId: 'box' }]
+    })
+
+    expect(target.worktree).toBeNull()
+    expect(target.repo).toBeUndefined()
+  })
+
   it('finds nothing when the host does not own the worktree', () => {
     const target = resolveMemberCheckout({
       worktreeId: hostA.id,

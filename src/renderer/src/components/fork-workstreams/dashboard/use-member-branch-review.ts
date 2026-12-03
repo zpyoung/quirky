@@ -12,7 +12,9 @@ import { findRepoForHost } from '@/store/slices/repo-host-identity'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
-  normalizeExecutionHostId
+  normalizeExecutionHostId,
+  normalizeHostPart,
+  parseExecutionHostId
 } from '../../../../../shared/execution-host'
 import { isFolderRepo } from '../../../../../shared/repo-kind'
 import type { Repo } from '../../../../../shared/repo-types'
@@ -31,10 +33,47 @@ import type { Worktree, WorkspaceAttachment } from '../../../../../shared/worktr
 
 export type MemberBranchTarget = { worktree: Worktree | null; repo: Repo | undefined }
 
+function getSshTargetId(hostId: string | undefined): string | null {
+  const parsed = parseExecutionHostId(hostId)
+  return parsed?.kind === 'ssh' ? parsed.targetId : null
+}
+
+function resolveNestedSshCheckout(args: {
+  worktreeId: string
+  sshTargetId: string
+  runtimeHostId: string
+  runtimeEnvironmentId: string
+  worktreesByRepo: Record<string, readonly Worktree[]>
+  repos: readonly Repo[]
+}): MemberBranchTarget {
+  const { worktreeId, sshTargetId, runtimeHostId, runtimeEnvironmentId, worktreesByRepo, repos } =
+    args
+  for (const worktrees of Object.values(worktreesByRepo)) {
+    for (const worktree of worktrees) {
+      if (
+        worktree.id !== worktreeId ||
+        worktree.runtimeOwnerEnvironmentId !== runtimeEnvironmentId ||
+        getSshTargetId(worktree.hostId) !== sshTargetId
+      ) {
+        continue
+      }
+      const repo = repos.find(
+        (candidate) =>
+          candidate.id === worktree.repoId &&
+          getRepoExecutionHostId(candidate) === runtimeHostId &&
+          normalizeHostPart(candidate.connectionId) === sshTargetId
+      )
+      return { worktree, repo }
+    }
+  }
+  return { worktree: null, repo: undefined }
+}
+
 /**
  * The worktree and repo a member claim points at, resolved on the host that owns the checkout so
  * two hosts exposing the same worktree id never answer for each other. A paired host serializes
- * its own claims as local, so those take the owning host the client selects.
+ * its own claims as local, so those take the owning host the client selects; its nested SSH
+ * claims resolve only inside that owner, never to a client-local SSH twin.
  */
 export function resolveMemberCheckout(args: {
   worktreeId: string
@@ -44,6 +83,18 @@ export function resolveMemberCheckout(args: {
   repos: readonly Repo[]
 }): MemberBranchTarget {
   const { worktreeId, memberHostId, ownerHostId, worktreesByRepo, repos } = args
+  const ownerHost = parseExecutionHostId(ownerHostId)
+  const memberHost = parseExecutionHostId(memberHostId)
+  if (ownerHost?.kind === 'runtime' && memberHost?.kind === 'ssh') {
+    return resolveNestedSshCheckout({
+      worktreeId,
+      sshTargetId: memberHost.targetId,
+      runtimeHostId: ownerHost.id,
+      runtimeEnvironmentId: ownerHost.environmentId,
+      worktreesByRepo,
+      repos
+    })
+  }
   const hostId = normalizeExecutionHostId(
     ownerHostId && memberHostId === LOCAL_EXECUTION_HOST_ID ? ownerHostId : memberHostId
   )
