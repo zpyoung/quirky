@@ -1,4 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { NO_WORKSPACE_ROW_FILTERS } from '../../../../shared/workspace-view/workspace-row-filters'
+import { DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS } from '../../../../shared/fork-workspace-view-filters/workspace-view-activity-filters'
+import { useWorkspaceViewWindowStore } from './workspace-views/workspace-view-window-store'
 import type { Worktree } from '../../../../shared/worktree/types'
 
 const mocks = vi.hoisted(() => ({ getState: vi.fn() }))
@@ -75,5 +78,35 @@ describe('worktreePassesSidebarFilters', () => {
 
     expect(worktreePassesSidebarFilters(TWIN_ID, 'ssh:beta')).toBe(true)
     expect(worktreePassesSidebarFilters(TWIN_ID, 'local')).toBe(false)
+  })
+})
+
+describe('worktreePassesSidebarFilters on a saved view', () => {
+  afterEach(() => {
+    useWorkspaceViewWindowStore.setState({ activeViewId: 'all', drafts: {} })
+  })
+
+  it('reports a row hidden by the view’s project filter while the global filters are empty', () => {
+    mocks.getState.mockReturnValue({
+      ...(stateWithLocalScopedTwins() as object),
+      workspaceHostScope: 'all',
+      visibleWorkspaceHostIds: null,
+      savedWorkspaceViews: [
+        {
+          id: 'view-1',
+          name: 'Other project',
+          starred: false,
+          filters: { ...NO_WORKSPACE_ROW_FILTERS, filterRepoIds: ['other-repo'] },
+          activityFilters: DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS,
+          groupBy: 'none',
+          sortBy: 'recent',
+          createdAt: 0
+        }
+      ]
+    })
+
+    expect(worktreePassesSidebarFilters(TWIN_ID)).toBe(true)
+    useWorkspaceViewWindowStore.setState({ activeViewId: 'view-1', drafts: {} })
+    expect(worktreePassesSidebarFilters(TWIN_ID)).toBe(false)
   })
 })
