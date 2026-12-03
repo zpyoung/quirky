@@ -40,7 +40,7 @@ export const workstreamLiaisonSchema: z.ZodType<WorkstreamLiaison, unknown> = z.
 })
 
 export const decisionSettlementSchema: z.ZodType<DecisionSettlement, unknown> = z.looseObject({
-  by: openEnum(DECISION_SETTLER_VALUES, 'user'),
+  by: openEnum(DECISION_SETTLER_VALUES, 'liaison'),
   optionId: z.string().nullable(),
   text: z.string().nullable(),
   precedentId: z.string().nullable(),

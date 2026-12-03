@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { precedentAllows } from './workstream-decision-rules'
 import { workstreamSchema } from './workstream-schema'
 
 function validRecord() {
@@ -142,8 +143,37 @@ describe('workstreamSchema', () => {
     const parsed = workstreamSchema.parse(record)
     expect(parsed.decisions?.[0]?.floor).toBe('irreversible')
     expect(parsed.decisions?.[0]?.state).toBe('waiting-on-you')
-    expect(parsed.decisions?.[0]?.settlement?.by).toBe('user')
+    expect(parsed.decisions?.[0]?.settlement?.by).toBe('liaison')
     expect(parsed.members[0]?.addedBy).toBe('orchestrator')
+  })
+
+  it('never takes a precedent from a settler this build does not know', () => {
+    const record = {
+      ...validRecord(),
+      decisions: [
+        {
+          ...validDecision(),
+          id: 'dec_prior',
+          floor: null,
+          retired: false,
+          settlement: { ...validSettlement(), by: 'future-agent' }
+        },
+        {
+          ...validDecision(),
+          id: 'dec_target',
+          number: 2,
+          state: 'waiting-on-you',
+          settlement: null
+        }
+      ]
+    }
+    const parsed = workstreamSchema.parse(record)
+    const [prior, target] = parsed.decisions ?? []
+    if (!prior || !target) {
+      throw new Error('expected two parsed decisions')
+    }
+    expect(prior.settlement?.by).toBe('liaison')
+    expect(precedentAllows(parsed, target, 'dec_prior')).toBe(false)
   })
 
   it('accepts the liaison actor and falls back for an unknown liaison state', () => {

@@ -63,11 +63,23 @@ export type ActivityKind =
   | 'liaison-restarted'
   | 'liaison-toggled'
 
+export type LiaisonActivityKind = Extract<
+  ActivityKind,
+  | 'decision-requested'
+  | 'decision-settled'
+  | 'decision-reopened'
+  | 'rule-changed'
+  | 'liaison-restarted'
+  | 'liaison-toggled'
+>
+
 export type ActivityEntry = {
   at: string
   kind: ActivityKind
   summary: string
   subject: string | null
+  /** Set on the wire when `kind` was projected to `milestone` so an older client never meets a kind it cannot draw. */
+  liaisonKind?: LiaisonActivityKind
 }
 
 export type OrchestratorState = 'starting' | 'running' | 'restarting' | 'stopped'

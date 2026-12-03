@@ -181,6 +181,27 @@ describe('workstream RPC calls', () => {
     expect(workstreamGetResult.parse(shown).workstream.id).toBe(created.id)
   })
 
+  it('sends a liaison activity kind as a milestone with the real kind alongside, and stores it unchanged', async () => {
+    const created = await createWorkstream({ runtime })
+    await service.appendActivity(created.id, {
+      at: '2026-12-03T00:00:00.000Z',
+      kind: 'decision-requested',
+      summary: 'Which approach?',
+      subject: 'dec_1'
+    })
+
+    const shown = workstreamGetResult.parse(
+      await call('workstream.get', { id: created.id }, { runtime })
+    )
+
+    expect(shown.workstream.activity.at(-1)).toMatchObject({
+      kind: 'milestone',
+      liaisonKind: 'decision-requested',
+      summary: 'Which approach?'
+    })
+    expect(service.get(created.id).workstream.activity.at(-1)?.kind).toBe('decision-requested')
+  })
+
   it('records a todo as the user when the caller is not the orchestrator, and wakes for it', async () => {
     const created = await createWorkstream({ runtime })
 

@@ -44,6 +44,8 @@ const GLYPH_BY_KIND: Record<ActivityKind, LucideIcon> = {
   'liaison-toggled': ToggleRight
 }
 
+const KNOWN_ACTIVITY_KINDS: ReadonlySet<string> = new Set(Object.keys(GLYPH_BY_KIND))
+
 function verbOf(kind: ActivityKind): string {
   switch (kind) {
     case 'worktree-created':
@@ -127,17 +129,19 @@ function verbOf(kind: ActivityKind): string {
 
 /** A quiet line in the orchestrator's chat where the workstream did something. */
 export function WorkstreamActivityRow({ entry }: { entry: ActivityEntry }): React.JSX.Element {
-  const Glyph = GLYPH_BY_KIND[entry.kind]
+  const requested = entry.liaisonKind ?? entry.kind
+  const kind: ActivityKind = KNOWN_ACTIVITY_KINDS.has(requested) ? requested : 'milestone'
+  const Glyph = GLYPH_BY_KIND[kind]
   return (
     <div
       role="status"
       data-chat-row="workstream-activity"
-      data-activity-kind={entry.kind}
+      data-activity-kind={kind}
       className="flex min-w-0 items-center gap-2 text-xs text-chat-foreground-faint"
     >
       <Glyph aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
       <span className="min-w-0 truncate">
-        <b className="font-semibold text-chat-foreground">{verbOf(entry.kind)}</b>
+        <b className="font-semibold text-chat-foreground">{verbOf(kind)}</b>
         {entry.summary !== '' && <span>{` ${entry.summary}`}</span>}
       </span>
     </div>

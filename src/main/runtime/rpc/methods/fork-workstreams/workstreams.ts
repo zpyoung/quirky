@@ -18,6 +18,7 @@ import {
   workstreamTodoUpdateParams,
   workstreamUpdateSettingsParams
 } from '../../../../../shared/fork-workstreams/workstream-rpc-contract'
+import { projectWorkstreamForWire } from '../../../../../shared/fork-workstreams/workstream-activity-wire'
 import type { RuntimeConstructionServices } from '../../../construction/runtime-construction-services'
 import { getWorkstreamEscalationHandler } from '../../../../fork-workstreams/workstream-escalation-port'
 import type { WorkstreamCaller } from '../../../../fork-workstreams/workstream-escalation-port'
@@ -127,9 +128,10 @@ export const WORKSTREAM_METHODS = [
     params: workstreamGetParams,
     handler: async (params, context) => {
       const service = requireWorkstreamService(context.runtime)
-      return service.get(
+      const shown = await service.get(
         service.resolveId(params.id, await callerOf(context, 'workstream.get', params))
       )
+      return { ...shown, workstream: projectWorkstreamForWire(shown.workstream) }
     }
   }),
   defineMethod({
@@ -145,7 +147,7 @@ export const WORKSTREAM_METHODS = [
     permission: 'workspace',
     params: workstreamCreateParams,
     handler: async (params, { runtime }) => ({
-      workstream: await requireWorkstreamService(runtime).create(params)
+      workstream: projectWorkstreamForWire(await requireWorkstreamService(runtime).create(params))
     })
   }),
   defineMethod({
@@ -159,7 +161,7 @@ export const WORKSTREAM_METHODS = [
         params,
         params.id
       )
-      return { workstream: await service.updateSettings(id, params) }
+      return { workstream: projectWorkstreamForWire(await service.updateSettings(id, params)) }
     }
   }),
   defineMethod({
@@ -185,10 +187,12 @@ export const WORKSTREAM_METHODS = [
         )
       }
       return {
-        workstream: await service.attachMember(
-          params.id,
-          { hostId: params.hostId, workspaceKey: params.workspaceKey },
-          actor
+        workstream: projectWorkstreamForWire(
+          await service.attachMember(
+            params.id,
+            { hostId: params.hostId, workspaceKey: params.workspaceKey },
+            actor
+          )
         )
       }
     }
@@ -205,10 +209,12 @@ export const WORKSTREAM_METHODS = [
         params.id
       )
       return {
-        workstream: await service.detachMember(id, {
-          hostId: params.hostId,
-          workspaceKey: params.workspaceKey
-        })
+        workstream: projectWorkstreamForWire(
+          await service.detachMember(id, {
+            hostId: params.hostId,
+            workspaceKey: params.workspaceKey
+          })
+        )
       }
     }
   }),
@@ -224,10 +230,12 @@ export const WORKSTREAM_METHODS = [
         params.id
       )
       return {
-        workstream: await service.addTodo(id, {
-          text: params.text,
-          by: service.actorFor(id, caller)
-        })
+        workstream: projectWorkstreamForWire(
+          await service.addTodo(id, {
+            text: params.text,
+            by: service.actorFor(id, caller)
+          })
+        )
       }
     }
   }),
@@ -243,11 +251,13 @@ export const WORKSTREAM_METHODS = [
         params.id
       )
       return {
-        workstream: await service.updateTodo(
-          id,
-          params.todoId,
-          { text: params.text, state: params.state, ownerSessionId: params.ownerSessionId },
-          service.actorFor(id, caller)
+        workstream: projectWorkstreamForWire(
+          await service.updateTodo(
+            id,
+            params.todoId,
+            { text: params.text, state: params.state, ownerSessionId: params.ownerSessionId },
+            service.actorFor(id, caller)
+          )
         )
       }
     }
@@ -264,7 +274,9 @@ export const WORKSTREAM_METHODS = [
         params.id
       )
       return {
-        workstream: await service.reorderTodos(id, params.todoIds, service.actorFor(id, caller))
+        workstream: projectWorkstreamForWire(
+          await service.reorderTodos(id, params.todoIds, service.actorFor(id, caller))
+        )
       }
     }
   }),
@@ -359,7 +371,7 @@ export const WORKSTREAM_METHODS = [
         params,
         params.id
       )
-      return { workstream: await service.closeCommit(id, params) }
+      return { workstream: projectWorkstreamForWire(await service.closeCommit(id, params)) }
     }
   }),
   defineMethod({
@@ -373,7 +385,7 @@ export const WORKSTREAM_METHODS = [
         params,
         params.id
       )
-      return { workstream: await service.reopen(id) }
+      return { workstream: projectWorkstreamForWire(await service.reopen(id)) }
     }
   })
 ]
