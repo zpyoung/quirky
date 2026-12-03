@@ -14,6 +14,12 @@ import type { OrchestrationDb } from '../../../../orchestration/db'
 import { getWorkstreamWorkerHooks } from '../../../../orchestration/workstream-worker-hooks'
 import { worktreeWorkspaceKey } from '../../../../../../shared/workspace-scope'
 import type { WorkerEffect, WorkerSetupReceipt } from './worker-topology'
+import type { WorkerCreationSource } from './worker-creation-source'
+
+/** Whether a created worktree joined its workstream; `registered: false` names why it did not. */
+export type WorkstreamMembershipReceipt =
+  | { workstreamId: string; registered: true }
+  | { workstreamId: string; registered: false; reason: string }
 
 /** Records a worktree this start created as owned by the workstream; a failure never fails the start. */
 export async function registerWorkstreamOwnedWorktree(args: {
@@ -21,13 +27,14 @@ export async function registerWorkstreamOwnedWorktree(args: {
   hostId: string
   worktreeId: string
   branch: string | null
-}): Promise<void> {
+}): Promise<WorkstreamMembershipReceipt> {
   try {
     await getWorkstreamWorkerHooks().registerOwnedMember(args.workstreamId, {
       hostId: args.hostId,
       workspaceKey: worktreeWorkspaceKey(args.worktreeId),
       branch: args.branch
     })
+    return { workstreamId: args.workstreamId, registered: true }
   } catch (error) {
     console.warn(
       '[orchestration] workstream member not registered',
@@ -35,6 +42,11 @@ export async function registerWorkstreamOwnedWorktree(args: {
       args.worktreeId,
       error
     )
+    return {
+      workstreamId: args.workstreamId,
+      registered: false,
+      reason: error instanceof Error ? error.message : String(error)
+    }
   }
 }
 
@@ -42,13 +54,8 @@ export async function createWorkerWorktree(args: {
   runtime: QuirkyRuntimeService
   db: OrchestrationDb
   dispatchId: string
-  requestedWorktree: string
-  coordinatorWorktree: Pick<
-    Awaited<ReturnType<QuirkyRuntimeService['showManagedWorktree']>>,
-    'id' | 'repoId'
-  >
+  source: WorkerCreationSource
   params: {
-    repo?: string
     name?: string
     baseBranch?: string
     displayName?: string
@@ -74,11 +81,11 @@ export async function createWorkerWorktree(args: {
   terminalHandle: string | undefined
   setupReceipt: WorkerSetupReceipt
 }> {
-  const { runtime, db, dispatchId, requestedWorktree, coordinatorWorktree, params, effects } = args
+  const { runtime, db, dispatchId, source, params, effects } = args
   const setupDecision = params.setup ?? 'run'
   db.recordWorkerStage({ dispatchId, stage: 'worktree_creating', effects })
   const created = await runtime.createManagedWorktree({
-    repoSelector: params.repo ?? coordinatorWorktree.repoId,
+    repoSelector: source.repoSelector,
     name: params.name as string,
     baseBranch: params.baseBranch,
     ...(args.branch ? { branchNameOverride: args.branch } : {}),
@@ -102,15 +109,15 @@ export async function createWorkerWorktree(args: {
       : {}),
     activate: false,
     lineage: {
-      parentWorktree: requestedWorktree === 'new-child' ? coordinatorWorktree.id : undefined,
-      noParent: requestedWorktree === 'new-top-level',
+      parentWorktree: source.parentWorktreeId,
+      noParent: source.parentWorktreeId === undefined,
       callerTerminalHandle: params.from
     }
   })
   const terminalHandle = created.startupTerminal?.handle
   effects.push({
     kind: 'worktree',
-    action: requestedWorktree === 'new-child' ? 'created_child' : 'created_top_level',
+    action: source.parentWorktreeId ? 'created_child' : 'created_top_level',
     id: created.worktree.id
   })
   db.recordWorkerStage({

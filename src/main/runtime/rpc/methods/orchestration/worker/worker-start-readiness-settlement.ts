@@ -5,6 +5,7 @@ import type { WorkerStartModeReceipt } from '../../orchestration-worker-start-mo
 import { deliverWorkerDispatchPreamble } from './deliver-worker-dispatch-preamble'
 import { chatAssigneeSessionId } from '../../../../orchestration/chat-assignee'
 import type { OrchestrationWorkerLaunchReceipt } from './worker-launch-preferences'
+import type { WorkstreamMembershipReceipt } from './worker-worktree-creation'
 import {
   describeUnobservedWorkerTurnStart,
   observeWorkerTurnStart,
@@ -46,6 +47,8 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   readinessDeadline: number
   effects: WorkerEffect[]
   terminalRevealWarning: string | undefined
+  /** Present when the start created a worktree for a workstream; reports whether it joined. */
+  workstreamMembership?: WorkstreamMembershipReceipt
   /** Keeps the caller's failure receipt naming the stage that actually failed. */
   onStage: (stage: 'dispatch_input' | 'turn_observation') => void
 }): Promise<unknown> {
@@ -136,7 +139,8 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
           : [`quirky terminal read --terminal ${terminalHandle} --screen`]),
         `quirky orchestration worker-abandon --dispatch ${args.dispatchId} --json`
       ],
-      ...(args.terminalRevealWarning ? { warning: args.terminalRevealWarning } : {})
+      ...(args.terminalRevealWarning ? { warning: args.terminalRevealWarning } : {}),
+      ...(args.workstreamMembership ? { workstreamMembership: args.workstreamMembership } : {})
     }
   }
   const worker = alreadySettled
@@ -162,6 +166,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     effects,
     ...(deliveredPrompt ? { prompt: deliveredPrompt } : {}),
     residualResources: [],
-    ...(args.terminalRevealWarning ? { warning: args.terminalRevealWarning } : {})
+    ...(args.terminalRevealWarning ? { warning: args.terminalRevealWarning } : {}),
+    ...(args.workstreamMembership ? { workstreamMembership: args.workstreamMembership } : {})
   }
 }

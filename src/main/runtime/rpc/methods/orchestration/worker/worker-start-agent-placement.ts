@@ -32,6 +32,7 @@ import {
   type WorkerSetupReceipt
 } from './worker-topology'
 import { createWorkerWorktree } from './worker-worktree-creation'
+import type { WorkerCreationSource } from './worker-creation-source'
 
 /** Only what the placement itself reads. The runtime's own worktree accessors are untyped, so
  *  naming the two fields keeps `any` out of this module's unions. */
@@ -54,9 +55,8 @@ type WorkerAgentPlacementArgs = {
   dispatchId: string
   taskId: string
   params: WorkerStartInput
-  requestedWorktree: string
-  /** The coordinator's worktree, present only when this start creates one. */
-  creationWorktree: PlacedWorktree | undefined
+  /** The repo and parent of the worktree this start creates; absent when it creates none. */
+  creationSource: WorkerCreationSource | undefined
   /** The already-resolved placement, present only when this start does not create one. */
   resolvedWorktree: PlacedWorktree | undefined
   /** Decided before the dispatch record; for an existing worktree, already settled on its host. */
@@ -84,7 +84,7 @@ export const EXISTING_WORKTREE_SETUP: WorkerSetupReceipt = {
 export async function placeWorkerAgent(
   args: WorkerAgentPlacementArgs
 ): Promise<WorkerAgentPlacement> {
-  const existing = args.creationWorktree ? undefined : requireWorktree(args.resolvedWorktree)
+  const existing = args.creationSource ? undefined : requireWorktree(args.resolvedWorktree)
   if (existing && args.params.terminal) {
     args.effects.push({
       kind: 'terminal',
@@ -144,8 +144,7 @@ async function launchWorkerAgent(
             runtime: args.runtime,
             db: args.db,
             dispatchId: args.dispatchId,
-            requestedWorktree: args.requestedWorktree,
-            coordinatorWorktree: requireWorktree(args.creationWorktree),
+            source: requireCreationSource(args.creationSource),
             params: args.params,
             agent,
             // The executor withholds the startup agent exactly when the worker is to be a session.
@@ -231,6 +230,13 @@ function workerSurfaceFactory(
       return { handle: terminal.handle, ...(terminal.warning ? { warning: terminal.warning } : {}) }
     }
   }
+}
+
+function requireCreationSource(source: WorkerCreationSource | undefined): WorkerCreationSource {
+  if (!source) {
+    throw new Error('Worker topology did not resolve where to create the worktree.')
+  }
+  return source
 }
 
 function requireWorktree(worktree: PlacedWorktree | undefined): PlacedWorktree {

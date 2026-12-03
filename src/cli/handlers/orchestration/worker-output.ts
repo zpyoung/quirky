@@ -15,6 +15,7 @@ export type WorkerStartReceipt = {
   failedStage?: string
   lastError?: string
   warning?: string
+  workstreamMembership?: { workstreamId: string; registered: boolean; reason?: string }
   effects?: unknown[]
   residualResources?: unknown[]
   nextCommands?: string[]
@@ -31,6 +32,11 @@ export function formatWorkerStart(value: WorkerStartReceipt): string {
     lines.push(`${value.failedStage ?? 'start'}: ${value.lastError}`)
   } else if (value.warning) {
     lines.push(`Warning: ${value.warning}`)
+  }
+  if (value.workstreamMembership?.registered === false) {
+    lines.push(
+      `Warning: the new worktree did not join workstream ${value.workstreamMembership.workstreamId}: ${value.workstreamMembership.reason ?? 'unknown reason'}`
+    )
   }
   if (value.state !== 'ready' && (value.state === 'outcome_unknown' || value.effects?.length)) {
     lines.push(`Effects: ${JSON.stringify(value.effects ?? [])}`)

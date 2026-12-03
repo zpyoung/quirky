@@ -33,7 +33,11 @@ import { recordCreatedWorkerTerminalCustody } from './created-worker-terminal-cu
 import { tearDownFailedWorkerStart } from './failed-worker-start-teardown'
 import { releaseRetriedWorkerTerminal } from './retried-worker-terminal-release'
 import { requireWorkerAuthority, type WorkerEffect } from './worker-topology'
-import { registerWorkstreamOwnedWorktree } from './worker-worktree-creation'
+import {
+  registerWorkstreamOwnedWorktree,
+  type WorkstreamMembershipReceipt
+} from './worker-worktree-creation'
+import { resolveWorkerCreationSource } from './worker-creation-source'
 import { getWorkstreamWorkerHooks } from '../../../../orchestration/workstream-worker-hooks'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host'
 import { prepareLocalWorkerStart } from './worker-start-validation'
@@ -59,32 +63,36 @@ export async function startLocalWorker(args: {
   const chat = terminal ? chatAssigneeOf(terminal) : null
   const requestedWorktree = params.worktree ?? 'current'
   const createsWorktree = requestedWorktree === 'new-child' || requestedWorktree === 'new-top-level'
-  const launchParams = await resolveWorkerConfiguredAgentParams(runtime, params, async () => {
-    const callerWorkspaceId = await resolveDispatchCallerWorktreeId(
-      runtime,
-      params.from,
-      callerSession
-    )
-    const parent = createsWorktree
-      ? await runtime.showManagedWorktree(`id:${callerWorkspaceId}`)
-      : undefined
-    return createsWorktree
-      ? { repo: params.repo ?? parent?.repoId }
+  const coordinatorWorktreeId = await resolveDispatchCallerWorktreeId(
+    runtime,
+    params.from,
+    callerSession
+  )
+  const creationSource = createsWorktree
+    ? await resolveWorkerCreationSource({
+        runtime,
+        coordinatorWorkspaceId: coordinatorWorktreeId,
+        requestedWorktree,
+        repo: params.repo
+      })
+    : undefined
+  const launchParams = await resolveWorkerConfiguredAgentParams(runtime, params, async () =>
+    creationSource
+      ? { repo: creationSource.repoSelector }
       : {
-          worktree: requestedWorktree === 'current' ? `id:${callerWorkspaceId}` : requestedWorktree
+          worktree:
+            requestedWorktree === 'current' ? `id:${coordinatorWorktreeId}` : requestedWorktree
         }
-  })
+  )
   let openCodeModelLaunchSupported = false
   if (!createsWorktree && launchParams.agent === 'opencode' && launchParams.model) {
-    const callerWorkspaceId = await resolveDispatchCallerWorktreeId(
-      runtime,
-      params.from,
-      callerSession
-    )
     openCodeModelLaunchSupported = await probeWorkerOpenCodeModelLaunchSupport(
       runtime,
       launchParams,
-      { worktree: requestedWorktree === 'current' ? `id:${callerWorkspaceId}` : requestedWorktree }
+      {
+        worktree:
+          requestedWorktree === 'current' ? `id:${coordinatorWorktreeId}` : requestedWorktree
+      }
     )
   }
 
@@ -95,25 +103,17 @@ export async function startLocalWorker(args: {
     openCodeModelLaunchSupported
   })
 
-  const coordinatorWorktreeId = await resolveDispatchCallerWorktreeId(
-    runtime,
-    params.from,
-    callerSession
-  )
-  const creationWorktree = createsWorktree
-    ? await runtime.showManagedWorktree(`id:${coordinatorWorktreeId}`)
-    : undefined
-  if (creationWorktree) {
+  if (creationSource) {
     await assertOrchestrationWorktreeCreationSupported({
       runtime,
-      repoSelector: params.repo ?? creationWorktree.repoId,
+      repoSelector: creationSource.repoSelector,
       existingPlacement: 'current or an exact existing folder workspace'
     })
   }
-  const workstream = creationWorktree ? getWorkstreamWorkerHooks().workstreamForRun(run.id) : null
+  const workstream = creationSource ? getWorkstreamWorkerHooks().workstreamForRun(run.id) : null
   let workstreamWorktree: { workstreamId: string; hostId: string; branch: string } | undefined
-  if (workstream && creationWorktree) {
-    const repo = await runtime.showRepo(params.repo ?? creationWorktree.repoId)
+  if (workstream && creationSource) {
+    const repo = await runtime.showRepo(creationSource.repoSelector)
     const hostId = getRepoExecutionHostId(repo)
     workstreamWorktree = {
       workstreamId: workstream.workstreamId,
@@ -125,7 +125,7 @@ export async function startLocalWorker(args: {
     }
   }
   let resolvedWorktree: Awaited<ReturnType<typeof placeWorkerAgent>>['worktree'] | undefined =
-    creationWorktree
+    creationSource
       ? undefined
       : requestedWorktree === 'current'
         ? await runtime.showManagedTerminalWorkspace(`id:${coordinatorWorktreeId}`)
@@ -148,7 +148,7 @@ export async function startLocalWorker(args: {
     mode,
     resolvedWorktreeId: resolvedWorktree?.id ?? null,
     name: params.name ?? null,
-    repo: params.repo ?? creationWorktree?.repoId ?? null,
+    repo: creationSource?.repoSelector ?? null,
     baseBranch: params.baseBranch ?? null,
     terminal: params.terminal ?? null,
     agent: agent ?? null,
@@ -193,6 +193,7 @@ export async function startLocalWorker(args: {
   }
   let terminalHandle = params.terminal
   let placed: Awaited<ReturnType<typeof placeWorkerAgent>> | undefined
+  let workstreamMembership: WorkstreamMembershipReceipt | undefined
   let failedStage = 'terminal_create'
   try {
     placed = await placeWorkerAgent({
@@ -201,8 +202,7 @@ export async function startLocalWorker(args: {
       dispatchId: started.dispatch.id,
       taskId: task.id,
       params,
-      requestedWorktree,
-      creationWorktree,
+      creationSource,
       resolvedWorktree,
       mode,
       agent,
@@ -214,7 +214,7 @@ export async function startLocalWorker(args: {
       }
     })
     if (workstreamWorktree) {
-      await registerWorkstreamOwnedWorktree({
+      workstreamMembership = await registerWorkstreamOwnedWorktree({
         ...workstreamWorktree,
         worktreeId: placed.worktree.id
       })
@@ -310,6 +310,7 @@ export async function startLocalWorker(args: {
       readinessDeadline,
       effects,
       terminalRevealWarning: placed.warning,
+      ...(workstreamMembership ? { workstreamMembership } : {}),
       onStage: (stage) => {
         failedStage = stage
       }

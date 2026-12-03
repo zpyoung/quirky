@@ -36,7 +36,7 @@ const TERMINAL: AgentLaunchModeReceipt = {
   reason: 'user_default',
   detail: 'Started Claude in a terminal.'
 }
-const COORDINATOR = { id: 'wt_coord', repoId: 'repo_1' }
+const CHILD_SOURCE = { repoSelector: 'repo_1', parentWorktreeId: 'wt_coord' }
 const EXISTING = { id: 'wt_existing', repoId: 'repo_1' }
 
 function fakes() {
@@ -85,8 +85,7 @@ function place(
       ...(args.existing ? {} : { name: 'child' }),
       ...(args.terminal ? { terminal: args.terminal } : {})
     }),
-    requestedWorktree: args.existing ? 'id:wt_existing' : 'new-child',
-    creationWorktree: args.existing ? undefined : COORDINATOR,
+    creationSource: args.existing ? undefined : CHILD_SOURCE,
     resolvedWorktree: args.existing ? EXISTING : undefined,
     mode: args.mode,
     agent: args.terminal ? undefined : 'claude',
