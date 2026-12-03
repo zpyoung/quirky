@@ -2,7 +2,8 @@ import { AtSign, CornerDownLeft } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { NativeChatPingTurn } from '../../../../../shared/native-chat-ping-turn'
 
-function caption({ ping }: NativeChatPingTurn): string {
+/** "Ping from @x" or "Reply from @x". */
+export function pingTurnCaption({ ping }: NativeChatPingTurn): string {
   return ping.replyTo === null
     ? translate('components.chat.turn.pingFrom', 'Ping from @{{handle}}', { handle: ping.handle })
     : translate('components.chat.turn.replyFrom', 'Reply from @{{handle}}', { handle: ping.handle })
@@ -22,7 +23,7 @@ export function PingTurnMessage({ ping }: { ping: NativeChatPingTurn }): React.J
     >
       <div className="flex items-center gap-1 text-2xs text-chat-foreground-faint">
         <Icon className="size-3 shrink-0" aria-hidden="true" />
-        <span>{caption(ping)}</span>
+        <span>{pingTurnCaption(ping)}</span>
       </div>
       <div className="max-w-[80%] rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground [overflow-wrap:anywhere]">
         <p className="whitespace-pre-wrap">{ping.text}</p>

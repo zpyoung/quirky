@@ -125,7 +125,7 @@ function QueuedMessageCardContents({
             accessibilityLabel="Delete this queued message"
             style={({ pressed }) => [
               styles.iconAction,
-              card.command && styles.lastIconAction,
+              (card.command || card.ping) && styles.lastIconAction,
               pressed && styles.pressed,
               busy && styles.disabled
             ]}
@@ -134,8 +134,8 @@ function QueuedMessageCardContents({
           >
             <Trash2 size={14} color={colors.textPrimary} strokeWidth={2} />
           </Pressable>
-          {/* The menu holds only Edit, which a command does not take. */}
-          {card.command ? null : (
+          {/* The menu holds only Edit, which a command or a ping does not take. */}
+          {card.command || card.ping ? null : (
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ disabled: editBlocked }}

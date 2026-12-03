@@ -12,6 +12,8 @@ import {
   queuedMessageMoveFailureText
 } from '@/runtime/structured-agent-session-queue-move-client'
 import { queuedMessageCardSteers } from '@/components/native-chat/structured-agent-session-queued-cards'
+import { readNativeChatPingTurn } from '../../../../../shared/native-chat-ping-turn'
+import { pingTurnCaption } from '../turn/PingTurnMessage'
 import type { ComposerQueue, ComposerQueueMove } from './composer-types'
 
 /**
@@ -113,6 +115,8 @@ export function QueuedList({
           const busy = pending !== null
           const steers = queuedMessageCardSteers(card)
           const editing = editor?.messageId === card.messageId ? editor : undefined
+          const ping = readNativeChatPingTurn({ from: card.from, text: card.text })
+          const text = ping?.text ?? card.text
           const caption =
             card.state === 'returned'
               ? (card.returnedReason ?? 'Not sent')
@@ -171,8 +175,13 @@ export function QueuedList({
                     <ListEnd className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
                   )}
                   <div className="min-w-0 flex-1">
-                    <p className="truncate" title={card.text}>
-                      {card.text ||
+                    {ping ? (
+                      <p className="truncate text-xs text-muted-foreground">
+                        {pingTurnCaption(ping)}
+                      </p>
+                    ) : null}
+                    <p className="truncate" title={text}>
+                      {text ||
                         (card.images
                           ? translate(
                               'components.chat.composer.queueImageCount',
@@ -208,7 +217,7 @@ export function QueuedList({
                             : translate('components.chat.composer.queueSendNow', 'Send now')}
                         </Button>
                       )}
-                      {queue.editCapable && !card.command ? (
+                      {queue.editCapable && !card.command && !ping ? (
                         <Button
                           type="button"
                           variant="ghost"

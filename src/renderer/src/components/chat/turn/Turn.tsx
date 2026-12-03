@@ -63,9 +63,14 @@ function userText(message: AgentJournalMessageItem): { text: string; images: str
   return { text, images }
 }
 
-/** The turn as plain text for Copy: the owner's message, then the agent's prose. */
+function userCopyText(message: AgentJournalMessageItem): string {
+  const { text } = userText(message)
+  return readNativeChatPingTurn({ from: message.from, text })?.text ?? text
+}
+
+/** The turn as plain text for Copy: the owner's message (a ping's own words), then the agent's prose. */
 function turnCopyText(turn: ChatTurn): string {
-  const user = turn.user?.body.kind === 'message' ? userText(turn.user.body).text : ''
+  const user = turn.user?.body.kind === 'message' ? userCopyText(turn.user.body) : ''
   const prose = turn.blocks.flatMap((block) => (block.type === 'prose' ? [block.text] : []))
   return [user, ...prose].filter((part) => part !== '').join('\n\n')
 }

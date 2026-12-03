@@ -194,6 +194,10 @@ export function useMobileStructuredQueuedMessageControls(args: {
   )
   const edit = useCallback<MobileQueuedMessageEdit>(
     async (messageId, onCopied) => {
+      const card = cards.find((candidate) => candidate.messageId === messageId)
+      if (card?.ping) {
+        return false
+      }
       if (args.editCapable) {
         if (!args.enabled) {
           onSendError('Reconnect to edit.')
@@ -201,7 +205,6 @@ export function useMobileStructuredQueuedMessageControls(args: {
         }
         return beginInlineEdit(messageId)
       }
-      const card = cards.find((candidate) => candidate.messageId === messageId)
       // Copy-first: the text is in the composer before any RPC can fail, so no
       // Delete outcome — including a lost answer — can lose it. A failed Delete
       // leaves the card beside the copy, visibly, never a silent duplicate. No

@@ -19,11 +19,12 @@ import {
   type AgentSessionQueuedMessage
 } from '../../../src/shared/agent-session-wire'
 import { readAgentMessageSource } from '../../../src/shared/agent-session-message-source'
-import { agentMessageAttribution } from './mobile-agent-message-attribution'
+import { readNativeChatPingTurn } from '../../../src/shared/native-chat-ping-turn'
+import { agentMessageAttribution, agentMessageLead } from './mobile-agent-message-attribution'
 
 export type MobileQueuedMessageCard = {
   messageId: string
-  /** The draft's text blocks joined for display and for Edit's composer copy. */
+  /** The draft's text blocks joined for display and for Edit's composer copy; a ping's own words. */
   text: string
   state: 'waiting' | 'returned'
   paused: boolean
@@ -36,6 +37,8 @@ export type MobileQueuedMessageCard = {
   attribution: string | null
   /** A conversation command such as /compact: it never steers into a running turn. */
   command?: true
+  /** Another agent's ping: it takes no edit, since its text shows without the wrapper it sends with. */
+  ping?: true
   /** A command card while the agent works: it offers no send until the agent is idle. */
   waitsForAgent?: true
 }
@@ -135,16 +138,22 @@ export function mobileQueuedMessageCards(
           : behindReturned
             ? 'Waiting — a message ahead needs attention'
             : null
+    const source = readAgentMessageSource(draft.body.from)
+    const text = queuedMessageBodyText(draft.body)
+    const ping = readNativeChatPingTurn({ from: source, text })
     cards.push({
       messageId: draft.messageId,
-      text: queuedMessageBodyText(draft.body),
+      text: ping?.text ?? text,
       state: draft.state,
       paused,
       needsAttention:
         draft.state === 'returned' ||
         (paused && draft.pausedReason === QUEUED_MESSAGE_PAUSED_SEND_FAILED),
       caption,
-      attribution: agentMessageAttribution('From', readAgentMessageSource(draft.body.from)),
+      attribution: ping
+        ? `${agentMessageLead(source)} @${ping.ping.handle}`
+        : agentMessageAttribution('From', source),
+      ...(ping ? { ping: true as const } : {}),
       ...(draft.body.command !== undefined
         ? {
             command: true as const,

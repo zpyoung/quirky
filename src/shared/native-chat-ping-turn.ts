@@ -13,6 +13,11 @@ export type NativeChatPingTurn = {
   text: string
 }
 
+/** Whether a message is another agent's ping, whose text carries the wrapper its agent reads. */
+export function isNativeChatPing(from: unknown): boolean {
+  return readAgentMessageSource(from)?.orchestration?.message === 'ping'
+}
+
 /** The ping a user-role message carries, with its text unwrapped; null for any other message. */
 export function readNativeChatPingTurn(message: {
   from?: unknown
