@@ -1,0 +1,229 @@
+import {
+  LIAISON_ENVELOPE_BODY_MAX,
+  MAX_WORKSTREAM_DECISIONS,
+  type Decision,
+  type DecisionOption,
+  type DecisionSettlement,
+  type LiaisonSignal,
+  type StandingRule
+} from '../../shared/fork-workstreams/workstream-decision-types'
+import { nextDecisionNumber } from '../../shared/fork-workstreams/workstream-decision-rules'
+import type {
+  Workstream,
+  WorkstreamDecisionRequestParams
+} from '../../shared/fork-workstreams/workstream-types'
+import { PublicRpcError } from '../runtime/rpc/public-rpc-error'
+import { workstreamError } from './workstream-escalation-port'
+
+export type UserAnswer = { optionId: string | null; text: string | null; label: string }
+
+const ONE_LINE_MAX = 160
+
+export function oneLine(text: string, max = ONE_LINE_MAX): string {
+  const flat = text.replace(/\s+/g, ' ').trim()
+  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat
+}
+
+export function presentedQuestion(decision: Decision): string {
+  return decision.presented?.question ?? decision.question
+}
+
+export function presentedOptions(decision: Decision): DecisionOption[] {
+  return decision.presented?.options ?? decision.options
+}
+
+export function invalidArgument(message: string): PublicRpcError {
+  return new PublicRpcError('invalid_argument', 'invalid_argument', [], undefined, message)
+}
+
+export function readChoice(
+  decision: Decision,
+  params: { optionId?: string; text?: string }
+): UserAnswer {
+  const text = params.text?.trim()
+  if (params.optionId === undefined && !text) {
+    throw invalidArgument('Answer with an option or some text.')
+  }
+  if (params.optionId !== undefined) {
+    const option = presentedOptions(decision).find((candidate) => candidate.id === params.optionId)
+    if (!option) {
+      throw invalidArgument('That option is not one of the decision’s options.')
+    }
+    return { optionId: option.id, text: null, label: option.label }
+  }
+  return { optionId: null, text: text ?? '', label: text ?? '' }
+}
+
+export function findDecision(record: Workstream, decisionId: string): Decision {
+  const decision = (record.decisions ?? []).find((candidate) => candidate.id === decisionId)
+  if (!decision) {
+    throw workstreamError('decision_not_found', 'That decision does not exist.', { decisionId })
+  }
+  return decision
+}
+
+export function requireState(decision: Decision, state: Decision['state']): void {
+  if (decision.state !== state) {
+    throw workstreamError('decision_state', `That decision is ${decision.state}.`, {
+      state: decision.state
+    })
+  }
+}
+
+export function settlementOf(
+  by: DecisionSettlement['by'],
+  choice: UserAnswer,
+  precedentId: string | null,
+  reopened: boolean,
+  at: string
+): DecisionSettlement {
+  return { by, optionId: choice.optionId, text: choice.text, precedentId, reopened, at }
+}
+
+/** The decision a request files; `decisionId` is minted by the caller because the ask is named after it. */
+export function newDecision(
+  draft: Workstream,
+  params: WorkstreamDecisionRequestParams,
+  filed: {
+    decisionId: string
+    floor: Decision['floor']
+    toLiaison: boolean
+    askId: string | null
+    batchId: string | null
+    createdAt: string
+  }
+): Decision {
+  return {
+    id: filed.decisionId,
+    number: nextDecisionNumber(draft),
+    question: params.question,
+    options: params.options.map((option) => ({ ...option })),
+    presented: null,
+    refs: {
+      todoIds: [...(params.refs?.todoIds ?? [])],
+      workerSessionIds: [...(params.refs?.workerSessionIds ?? [])]
+    },
+    floor: filed.floor,
+    source: {
+      kind:
+        params.workerSessionId !== undefined || params.requestId !== undefined
+          ? 'worker-escalation'
+          : 'orchestrator',
+      workerSessionId: params.workerSessionId ?? null,
+      requestId: params.requestId ?? null
+    },
+    state: filed.toLiaison ? 'awaiting-liaison' : 'waiting-on-you',
+    askId: filed.askId,
+    batchId: filed.batchId,
+    sentAt: null,
+    settlement: null,
+    history: [],
+    retired: false,
+    createdAt: filed.createdAt,
+    updatedAt: filed.createdAt
+  }
+}
+
+export function answerPayload(answer: { optionId: string | null; text: string | null }): {
+  optionId?: string
+  text?: string
+} {
+  return {
+    ...(answer.optionId === null ? {} : { optionId: answer.optionId }),
+    ...(answer.text === null ? {} : { text: answer.text })
+  }
+}
+
+function isCitedPrecedent(record: Workstream, decision: Decision): boolean {
+  return (
+    decision.retired === false &&
+    (record.decisions ?? []).some((other) => other.settlement?.precedentId === decision.id)
+  )
+}
+
+/**
+ * Drops the oldest settled decisions that no live settlement leans on; unsettled ones and `keepId`
+ * are never dropped. The highest-numbered decision is never dropped either: numbers come from the
+ * retained maximum, so keeping it is what stops a number from being handed out twice.
+ */
+export function enforceDecisionCap(draft: Workstream, keepId?: string): void {
+  const decisions = draft.decisions ?? []
+  const highest = Math.max(0, ...decisions.map((decision) => decision.number))
+  while (decisions.length > MAX_WORKSTREAM_DECISIONS) {
+    const index = decisions.findIndex(
+      (decision) =>
+        decision.state === 'settled' &&
+        decision.id !== keepId &&
+        decision.number !== highest &&
+        !isCitedPrecedent(draft, decision)
+    )
+    if (index === -1) {
+      return
+    }
+    decisions.splice(index, 1)
+  }
+}
+
+export function findReplayedRequest(
+  workstream: Workstream,
+  params: WorkstreamDecisionRequestParams
+): Decision | null {
+  if (params.workerSessionId === undefined || params.requestId === undefined) {
+    return null
+  }
+  return (
+    (workstream.decisions ?? []).find(
+      (decision) =>
+        decision.source.workerSessionId === params.workerSessionId &&
+        decision.source.requestId === params.requestId
+    ) ?? null
+  )
+}
+
+export function decisionEnvelope(
+  kind: string,
+  decision: Decision,
+  body: string
+): LiaisonSignal['envelope'] {
+  return {
+    kind,
+    threadId: decision.id,
+    refs: { ...decision.refs, decisionIds: [decision.id] },
+    body: body.slice(0, LIAISON_ENVELOPE_BODY_MAX)
+  }
+}
+
+export function ruleSignal(
+  rule: Pick<StandingRule, 'id' | 'text'>,
+  summary: string
+): LiaisonSignal {
+  return {
+    kind: 'rule-changed',
+    subject: rule.id,
+    summary: oneLine(summary),
+    by: 'user',
+    envelope: {
+      kind: 'rule-changed',
+      threadId: null,
+      refs: { todoIds: [], workerSessionIds: [], decisionIds: [] },
+      body: summary.slice(0, LIAISON_ENVELOPE_BODY_MAX)
+    }
+  }
+}
+
+export function retirePrecedent(draft: Workstream, replaced: DecisionSettlement, at: string): void {
+  if (replaced.precedentId === null) {
+    return
+  }
+  const decision = (draft.decisions ?? []).find(
+    (candidate) => candidate.id === replaced.precedentId
+  )
+  if (decision) {
+    decision.retired = true
+    return
+  }
+  const rule = (draft.rules ?? []).find((candidate) => candidate.id === replaced.precedentId)
+  if (rule) {
+    rule.removedAt ??= at
+  }
+}

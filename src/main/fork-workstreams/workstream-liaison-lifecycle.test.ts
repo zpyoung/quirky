@@ -8,7 +8,12 @@ import type {
   StandingRule
 } from '../../shared/fork-workstreams/workstream-decision-types'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
-import { setLiaisonStateListener, type LiaisonStateListener } from './workstream-liaison-lifecycle'
+import {
+  setLiaisonStateListener,
+  setReplacementSessionStopper,
+  stopReplacementSession,
+  type LiaisonStateListener
+} from './workstream-liaison-lifecycle'
 import { WorkstreamService, type WorkstreamPorts } from './workstream-service'
 import { WorkstreamStore } from './workstream-store'
 
@@ -69,6 +74,7 @@ describe('WorkstreamLiaisonLifecycle', () => {
 
   afterEach(() => {
     setLiaisonStateListener(null)
+    setReplacementSessionStopper(null)
     rmSync(root, { recursive: true, force: true })
   })
 
@@ -198,6 +204,14 @@ describe('WorkstreamLiaisonLifecycle', () => {
     expect(off.decisions).toEqual([DECISION])
     expect(off.rules).toEqual([RULE])
     expect(states).toEqual([[created.id, 'stopped']])
+  })
+
+  it('closes an unwanted replacement session through the port the service was built with', async () => {
+    build()
+
+    await stopReplacementSession('claude_replacement')
+
+    expect(stopped).toEqual(['claude_replacement'])
   })
 
   it('creates the Run and launches when a workstream without a liaison turns it on', async () => {

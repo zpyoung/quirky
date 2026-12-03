@@ -3,14 +3,12 @@ import { isTerminalAskStatus } from '../../shared/fork-ask-question-tool/ask-ans
 import type { AskRegistryEvent } from '../../shared/fork-ask-question-tool/ask-question-schema'
 import type {
   Decision,
-  DecisionSettlement,
   LiaisonSignal,
   LiaisonSignalKind,
   StandingRule
 } from '../../shared/fork-workstreams/workstream-decision-types'
 import {
   liaisonRouting,
-  nextDecisionNumber,
   precedentAllows
 } from '../../shared/fork-workstreams/workstream-decision-rules'
 import type {
@@ -30,13 +28,19 @@ import type {
 } from '../../shared/fork-workstreams/workstream-types'
 import {
   DecisionAsks,
+  decisionRequestId,
+  type DecisionAskDeps,
+  type DecisionNotice,
+  type DecisionTarget
+} from './workstream-decision-asks'
+import {
   answerPayload,
   decisionEnvelope,
-  decisionRequestId,
   enforceDecisionCap,
   findReplayedRequest,
   findDecision,
   invalidArgument,
+  newDecision,
   oneLine,
   presentedOptions,
   presentedQuestion,
@@ -44,11 +48,9 @@ import {
   requireState,
   retirePrecedent,
   ruleSignal,
-  type DecisionAskDeps,
-  type DecisionNotice,
-  type DecisionTarget,
+  settlementOf,
   type UserAnswer
-} from './workstream-decision-asks'
+} from './workstream-decision-records'
 import { readAnswer } from './workstream-escalation'
 import { workstreamError, type WorkstreamCaller } from './workstream-escalation-port'
 
@@ -63,16 +65,6 @@ export type WorkstreamDecisionsDeps = Omit<DecisionAskDeps, 'workstreams'> & {
   }
   signal(workstreamId: string, target: DecisionTarget, s: LiaisonSignal): void
   roleOf(workstreamId: string, caller: WorkstreamCaller): DecisionRole
-}
-
-function settlementOf(
-  by: DecisionSettlement['by'],
-  choice: UserAnswer,
-  precedentId: string | null,
-  reopened: boolean,
-  at: string
-): DecisionSettlement {
-  return { by, optionId: choice.optionId, text: choice.text, precedentId, reopened, at }
 }
 
 /**
@@ -121,37 +113,15 @@ export class WorkstreamDecisions {
     const ask = toLiaison ? null : await this.asks.register(workstream, decisionId, target, params)
     const batchId = ask && target === 'liaison' ? this.asks.joinBatch(workstreamId) : null
     const createdAt = new Date(this.deps.now()).toISOString()
-    const build = (draft: Workstream): Decision => ({
-      id: decisionId,
-      number: nextDecisionNumber(draft),
-      question: params.question,
-      options: params.options.map((option) => ({ ...option })),
-      presented: null,
-      refs: {
-        todoIds: [...(params.refs?.todoIds ?? [])],
-        workerSessionIds: [...(params.refs?.workerSessionIds ?? [])]
-      },
-      floor,
-      source: {
-        kind:
-          params.workerSessionId !== undefined || params.requestId !== undefined
-            ? 'worker-escalation'
-            : 'orchestrator',
-        workerSessionId: params.workerSessionId ?? null,
-        requestId: params.requestId ?? null
-      },
-      state: toLiaison ? 'awaiting-liaison' : 'waiting-on-you',
-      askId: ask?.askId ?? null,
-      batchId,
-      sentAt: null,
-      settlement: null,
-      history: [],
-      retired: false,
-      createdAt,
-      updatedAt: createdAt
-    })
     const updated = await this.commitAsked(workstreamId, ask?.askId ?? null, (draft) => {
-      const decision = build(draft)
+      const decision = newDecision(draft, params, {
+        decisionId,
+        floor,
+        toLiaison,
+        askId: ask?.askId ?? null,
+        batchId,
+        createdAt
+      })
       draft.decisions = [...(draft.decisions ?? []), decision]
       const summary = `Decision ${decision.number} requested: ${oneLine(decision.question)}`
       this.pushActivity(draft, 'decision-requested', summary, decision.id)
@@ -203,6 +173,7 @@ export class WorkstreamDecisions {
       decision.updatedAt = this.isoNow()
       const summary = `Decision ${decision.number} settled by the liaison: ${oneLine(choice.label)}`
       this.pushActivity(draft, 'decision-settled', summary, decision.id)
+      enforceDecisionCap(draft, decision.id)
     })
     const decision = findDecision(updated, params.decisionId)
     const summary = `Decision ${decision.number} settled by the liaison: ${choice.label}`
@@ -261,10 +232,12 @@ export class WorkstreamDecisions {
     const decision = this.find(workstreamId, params.decisionId)
     requireState(decision, 'waiting-on-you')
     const choice = readChoice(decision, params)
-    const committed = decision.askId !== null && this.asks.answer(decision.askId, choice)
-    await (committed
-      ? this.settling.get(decision.id)
-      : this.settleFromUser(workstreamId, decision.id, choice))
+    if (decision.askId !== null && this.asks.answer(decision.askId, choice)) {
+      await this.settling.get(decision.id)
+    }
+    if (this.find(workstreamId, decision.id).state === 'waiting-on-you') {
+      await this.settleFromUser(workstreamId, decision.id, choice)
+    }
     return { decision: this.find(workstreamId, decision.id) }
   }
 
@@ -286,6 +259,7 @@ export class WorkstreamDecisions {
       decision.updatedAt = this.isoNow()
       const summary = `Decision ${decision.number} reopened: ${oneLine(choice.label)}`
       this.pushActivity(draft, 'decision-reopened', summary, decision.id)
+      enforceDecisionCap(draft, decision.id)
     })
     const decision = findDecision(updated, params.decisionId)
     const summary = `You corrected decision ${decision.number}: ${choice.label}`
@@ -368,17 +342,18 @@ export class WorkstreamDecisions {
     await this.asks.fallBack(workstreamId)
   }
 
-  onLiaisonRunning(workstreamId: string): Promise<void> {
+  /** The liaison runs, perhaps as a replacement: its queue is signalled and asks on a dead pane move over. */
+  async onLiaisonRunning(workstreamId: string): Promise<void> {
     const { workstream } = this.deps.workstreams.get(workstreamId)
     for (const decision of workstream.decisions ?? []) {
       if (decision.state === 'awaiting-liaison') {
         this.signalRequested(workstreamId, decision)
       }
     }
-    return Promise.resolve()
+    await this.asks.moveToLiaisonPane(workstreamId)
   }
 
-  /** Records a decision that has an ask, withdrawing the ask when the record refuses it. */
+  /** Records a decision that has an ask, withdrawing the ask unless the record already holds it for a decision. */
   private async commitAsked(
     workstreamId: string,
     askId: string | null,
@@ -387,7 +362,7 @@ export class WorkstreamDecisions {
     try {
       return await this.deps.workstreams.mutate(workstreamId, change)
     } catch (error) {
-      this.asks.discard(askId)
+      this.asks.discardUnlessRecorded(workstreamId, askId)
       throw error
     }
   }
@@ -471,13 +446,12 @@ export class WorkstreamDecisions {
             label: answer.label
           })
         : this.asks.release(owner, event.askId)
-    )
-      .catch((error: unknown) => {
-        console.warn('[workstreams] could not settle a decision ask', owner.decisionId, error)
-      })
-      .finally(() => {
-        this.settling.delete(owner.decisionId)
-      })
+    ).finally(() => {
+      this.settling.delete(owner.decisionId)
+    })
+    work.catch((error: unknown) => {
+      console.warn('[workstreams] could not settle a decision ask', owner.decisionId, error)
+    })
     this.settling.set(owner.decisionId, work)
   }
 
@@ -505,6 +479,7 @@ export class WorkstreamDecisions {
         `Decision ${decision.number} answered: ${oneLine(answer.label)}`,
         decision.id
       )
+      enforceDecisionCap(draft, decision.id)
     })
     if (outcome.settled === null) {
       return

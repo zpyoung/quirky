@@ -40,7 +40,7 @@ export async function sendStructuredAgentSessionForClient(
     userSend: true,
     queuedImageCards: readsQueuedImageCards(context)
   })
-  if (result.ok && isPersonSend(context)) {
+  if (result.ok && !result.replayed && isPersonSend(context)) {
     getWorkstreamWorkerHooks().onClientChatSend?.({
       sessionId: params.envelope.sessionId,
       text: messageText(params.body)

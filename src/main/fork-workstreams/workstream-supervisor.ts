@@ -1,8 +1,12 @@
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
-import { buildLiaisonPreamble } from '../../shared/fork-workstreams/liaison-preamble'
-import { buildOrchestratorPreamble } from '../../shared/fork-workstreams/orchestrator-preamble'
 import type { LiaisonSignal } from '../../shared/fork-workstreams/workstream-decision-types'
 import type { Todo, Workstream } from '../../shared/fork-workstreams/workstream-types'
+import {
+  AgentRestart,
+  MAX_ORCHESTRATOR_RESTARTS,
+  ORCHESTRATOR_RESTART_WINDOW_MS,
+  agentOf
+} from './workstream-agent-restart'
 import { RemoteMemberReconciler } from './workstream-remote-member-reconcile'
 import type {
   EscalationWorkerLifecycle,
@@ -43,16 +47,11 @@ export type {
   WorkstreamSupervisorDeps
 }
 
-export const MAX_ORCHESTRATOR_RESTARTS = 3
-export const ORCHESTRATOR_RESTART_WINDOW_MS = 10 * 60_000
+export { MAX_ORCHESTRATOR_RESTARTS, ORCHESTRATOR_RESTART_WINDOW_MS }
 export const WORKER_EXIT_GRACE_MS = 5_000
 export const TERMINAL_WAIT_POLL_MS = 15_000
 /** Lets a deliberate close finish archiving before its exit reads as a death. */
 export const ORCHESTRATOR_DEATH_SETTLE_MS = 2_000
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
 
 function todoSignalSummary(todo: Todo | null): string {
   if (todo === null) {
@@ -77,8 +76,10 @@ export class WorkstreamSupervisor {
   private waitingTerminals = new Set<string>()
   private waitPoll: { cancel(): void } | null = null
   private readonly remoteReconciler: RemoteMemberReconciler | null
+  private readonly agentRestart: AgentRestart
 
   constructor(private readonly deps: WorkstreamSupervisorDeps) {
+    this.agentRestart = new AgentRestart(deps)
     const { memberExists } = deps
     this.remoteReconciler = memberExists
       ? new RemoteMemberReconciler({
@@ -309,7 +310,7 @@ export class WorkstreamSupervisor {
       return
     }
     const record = this.recordOrNull(workstreamId)
-    const current = record ? this.agentOf(record, role) : null
+    const current = record ? agentOf(record, role) : null
     if (
       !record ||
       !current ||
@@ -326,138 +327,11 @@ export class WorkstreamSupervisor {
     }
     this.restarting.add(restartKey)
     try {
-      await this.restart(record, role)
+      await this.agentRestart.run(record, role)
     } catch (error) {
       console.warn(`[workstreams] ${role} restart failed`, workstreamId, error)
     } finally {
       this.restarting.delete(restartKey)
-    }
-  }
-
-  private agentOf(
-    record: Workstream,
-    role: WorkstreamAgentRole
-  ): { agent: string; model: string | null; agentSessionId: string | null; state: string } | null {
-    return role === 'orchestrator' ? record.orchestrator : (record.liaison ?? null)
-  }
-
-  private async restart(record: Workstream, role: WorkstreamAgentRole): Promise<void> {
-    const target = role === 'orchestrator' ? record.orchestrator : record.liaison
-    if (!target) {
-      return
-    }
-    const runId = role === 'orchestrator' ? record.runId : (record.liaison?.runId ?? '')
-    const update = (patch: OrchestratorPatch): Promise<Workstream> =>
-      role === 'orchestrator'
-        ? this.deps.service.updateOrchestrator(record.id, patch)
-        : this.deps.service.updateLiaison(record.id, patch)
-    const activity = role === 'orchestrator' ? 'orchestrator-restarted' : 'liaison-restarted'
-    const now = this.deps.now()
-    const recent = target.restarts.filter(
-      (at) => now - Date.parse(at) < ORCHESTRATOR_RESTART_WINDOW_MS
-    )
-    if (recent.length >= MAX_ORCHESTRATOR_RESTARTS) {
-      await update({ state: 'stopped', restarts: recent })
-      await this.note(
-        record.id,
-        activity,
-        `The ${role} stopped ${MAX_ORCHESTRATOR_RESTARTS} times in ${ORCHESTRATOR_RESTART_WINDOW_MS / 60_000} minutes, so it was left stopped`
-      )
-      return
-    }
-    const restarts = [...recent, new Date(now).toISOString()]
-    const { agent, model, agentSessionId } = target
-    const homeWorkspaceKey = record.home.workspaceKey
-    await update({ state: 'restarting', restarts })
-
-    const providerSessionId = agentSessionId
-      ? this.deps.orchestrator.providerConversationOf(agentSessionId)
-      : null
-    let resumed: { sessionId: string; providerSessionId: string } | null = null
-    if (providerSessionId) {
-      const sessionId = this.deps.orchestrator.mintSessionId(agent)
-      try {
-        this.deps.orchestrator.rebindCoordinator(runId, sessionId)
-        await this.deps.orchestrator.resume({
-          agent,
-          model,
-          homeWorkspaceKey,
-          sessionId,
-          providerSessionId,
-          ...(role === 'liaison' ? { role } : {})
-        })
-        resumed = { sessionId, providerSessionId }
-      } catch (error) {
-        console.warn(`[workstreams] ${role} resume failed`, record.id, errorMessage(error))
-      }
-    }
-    if (resumed) {
-      await update({
-        agentSessionId: resumed.sessionId,
-        providerSessionId: resumed.providerSessionId,
-        state: 'running'
-      })
-      await this.note(record.id, activity, `The ${role} was resumed`)
-      return
-    }
-    const sessionId = this.deps.orchestrator.mintSessionId(agent)
-    try {
-      this.deps.orchestrator.rebindCoordinator(runId, sessionId)
-      await this.deps.orchestrator.launchFresh({
-        agent,
-        model,
-        homeWorkspaceKey,
-        sessionId,
-        prompt: this.restartPreamble(record, role),
-        ...(role === 'liaison' ? { role } : {})
-      })
-    } catch (error) {
-      await update({ agentSessionId: sessionId, providerSessionId: null, state: 'stopped' })
-      await this.note(
-        record.id,
-        activity,
-        `The ${role} could not be restarted: ${errorMessage(error)}`
-      )
-      return
-    }
-    await update({ agentSessionId: sessionId, providerSessionId: null, state: 'running' })
-    await this.note(
-      record.id,
-      activity,
-      role === 'orchestrator' ? 'A fresh orchestrator took over' : 'A fresh liaison took over'
-    )
-  }
-
-  private restartPreamble(record: Workstream, role: WorkstreamAgentRole): string {
-    return role === 'orchestrator'
-      ? buildOrchestratorPreamble({
-          workstreamName: record.name,
-          folderPath: record.home.folderPath,
-          mode: 'restart',
-          workerCap: record.settings.workerCap,
-          liaison: record.settings.liaisonEnabled ?? false
-        })
-      : buildLiaisonPreamble({
-          workstreamName: record.name,
-          folderPath: record.home.folderPath,
-          mode: 'restart'
-        })
-  }
-
-  private async note(
-    workstreamId: string,
-    kind: Workstream['activity'][number]['kind'],
-    summary: string
-  ): Promise<void> {
-    try {
-      await this.deps.service.appendActivity(workstreamId, {
-        at: new Date(this.deps.now()).toISOString(),
-        kind,
-        summary,
-        subject: null
-      })
-    } catch (error) {
-      console.warn('[workstreams] could not record activity', workstreamId, error)
     }
   }
 
