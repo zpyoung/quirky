@@ -112,6 +112,21 @@ QUIRKY chat history <session> --limit 20 --json
 - `chat history` pages backwards: when `hasOlder` is true, pass `--before <nextBefore>` for the next page.
 - `chat list`, `cancel`, `rewind`, `clear`, `resume` and `options get|set` also exist. `rewind` and `clear` need `--yes`.
 
+## Pinging another agent
+
+```text
+QUIRKY chat handles --json
+QUIRKY chat ping @neon "the auth test fails on main, can you check?" --json
+QUIRKY chat ping @alpha --reply-to <pingId> --text "fixed in 3f2a1c" --json
+QUIRKY chat handle @neon reviewer --json
+```
+
+- Every chat and terminal agent on this host has a short `@handle`. `chat handles` lists them.
+- `chat ping` sends as the agent you are running in. The target gets your text as a turn, with the exact `--reply-to` command to answer you. A busy target holds it until its turn ends.
+- When you are pinged, answer with the command the ping names. If the person sent the ping, your reply is shown in their chat; if an agent sent it, the reply reaches that agent as a turn.
+- Quirky refuses pings that bounce between agents too many times (`mention_loop_guard`) or too fast (`mention_rate_limited`). On either, stop pinging and ask the user.
+- `orchestration send --to @neon` also works, but it sends orchestration mail, which arrives as a pointer to `orchestration check`. Use `chat ping` to talk to another agent.
+
 ## Settings, notifications, plugins, files
 
 ```text

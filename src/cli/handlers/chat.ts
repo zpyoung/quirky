@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import type { z } from 'zod'
-import { resolveCurrentAgentWorkspaceSelector } from '../agent-workspace-selector'
 import type { CommandHandler, HandlerContext } from '../dispatch'
 import {
   getOptionalPositiveIntegerFlag,
@@ -8,9 +7,9 @@ import {
   getRequiredStringFlag
 } from '../flags'
 import { printResult } from '../format'
+import { resolveWorkspaceIdFlag, resolveWorkspaceSelector } from './chat-workspace-selector'
 import { waitForEvent } from '../public-cli/wait-for-event'
 import { RuntimeClientError, type RuntimeRpcSuccess } from '../runtime/types'
-import { getRequiredWorktreeSelector } from '../selectors'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../shared/agent-session-create-capabilities'
 import { ChatHistoryResultSchema } from '../../shared/public-rpc/public-methods/chat'
 import { StructuredAgent } from '../../shared/rpc-contract/structured-agent-session-params'
@@ -73,13 +72,6 @@ function printFields(
   from?: RuntimeRpcSuccess<unknown>
 ): void {
   printResult(from ? { ...from, result } : localResponse(result), ctx.json, formatFields)
-}
-
-async function resolveWorkspaceSelector(ctx: HandlerContext): Promise<string> {
-  const value = getRequiredStringFlag(ctx.flags, 'workspace')
-  return value === 'current' || value === 'active'
-    ? resolveCurrentAgentWorkspaceSelector(ctx.cwd, ctx.client)
-    : getRequiredWorktreeSelector(ctx.flags, 'workspace', ctx.cwd, ctx.client)
 }
 
 function parseAgent(flags: Map<string, string | boolean>): string {
@@ -252,16 +244,7 @@ function describeHistoryItem(
 
 export const CHAT_HANDLERS: Record<string, CommandHandler> = {
   'chat list': async (ctx) => {
-    const selector = ctx.flags.has('workspace') ? await resolveWorkspaceSelector(ctx) : undefined
-    const workspaceId = selector?.startsWith('id:')
-      ? selector.slice('id:'.length)
-      : selector === undefined
-        ? undefined
-        : (
-            await ctx.client.call<{ worktree: { id: string } }>('worktree.show', {
-              worktree: selector
-            })
-          ).result.worktree.id
+    const workspaceId = await resolveWorkspaceIdFlag(ctx)
     const rows = (await readStatusSessions(ctx.client))
       .filter((session) => workspaceId === undefined || session.workspaceId === workspaceId)
       .map((session) => ({

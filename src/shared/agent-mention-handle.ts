@@ -3,17 +3,17 @@
 
 import { MARINE_CREATURES } from './marine-creatures'
 import { TUI_AGENT_DISPLAY_NAMES } from './tui-agent-display-names'
+import {
+  ORCHESTRATION_AGENT_NAME_GROUPS,
+  ORCHESTRATION_FIXED_GROUP_NAMES
+} from './orchestration-agent-name-groups'
 
 export const AGENT_MENTION_HANDLE_MIN_LENGTH = 2
 export const AGENT_MENTION_HANDLE_MAX_LENGTH = 24
 
 const HANDLE_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/
 
-const GROUP_AND_ROLE_WORDS = [
-  'all',
-  'idle',
-  'worktree',
-  'mimo',
+const ROLE_WORDS = [
   'user',
   'me',
   'you',
@@ -27,12 +27,13 @@ const GROUP_AND_ROLE_WORDS = [
 
 /**
  * Names a handle may never take, because a reader would take them for something else: every
- * orchestration group address (`groups.ts` pins its own names against this set in a test), every
- * agent id Quirky launches, and words that read as a role.
+ * orchestration group address, every agent id Quirky launches, and words that read as a role.
  */
 export const RESERVED_AGENT_MENTION_HANDLES: ReadonlySet<string> = new Set([
-  ...GROUP_AND_ROLE_WORDS,
-  ...Object.keys(TUI_AGENT_DISPLAY_NAMES)
+  ...ORCHESTRATION_FIXED_GROUP_NAMES,
+  ...ORCHESTRATION_AGENT_NAME_GROUPS,
+  ...Object.keys(TUI_AGENT_DISPLAY_NAMES),
+  ...ROLE_WORDS
 ])
 
 export type AgentMentionHandleProblem = 'format' | 'reserved'

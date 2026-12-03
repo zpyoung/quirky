@@ -32,7 +32,7 @@ Defined in `src/shared/agent-mention-handle.ts`.
 
 **Format.** Lowercase ASCII letters, digits and single inner hyphens, starting with a letter, 2 to 24 characters: `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`. Input is normalized before checking: trimmed, one leading `@` dropped, lowercased. So `@Neon` and `neon` name the same handle. `normalizeAgentMentionHandle(input)` returns the handle or null; `agentMentionHandleProblem(input)` returns `'format' | 'reserved' | null` for error text.
 
-**Reserved names.** `RESERVED_AGENT_MENTION_HANDLES` holds every orchestration group name (`all`, `idle`, `worktree` and each agent-name group in `src/main/runtime/orchestration/groups.ts`), every launchable agent id, and a few words a reader would take as a role (`user`, `me`, `you`, `here`, `everyone`, `quirky`, `coordinator`, `run`, `dispatch`). A test pins that every group name in `groups.ts` is reserved, so `@all` can never mean a chat. Allocation never picks a reserved name and rename refuses one.
+**Reserved names.** `RESERVED_AGENT_MENTION_HANDLES` holds every orchestration group name, every launchable agent id (`TUI_AGENT_DISPLAY_NAMES`), and a few words a reader would take as a role (`user`, `me`, `you`, `here`, `everyone`, `quirky`, `coordinator`, `run`, `dispatch`). The group names come from `src/shared/orchestration-agent-name-groups.ts`, which `groups.ts` also reads, so a new group is reserved the moment it exists and `@all` can never mean a chat. Allocation never picks a reserved name and rename refuses one.
 
 **Pool.** `AGENT_MENTION_HANDLE_POOL` is the single-word names in `src/shared/marine-creatures.ts` of 3 to 10 letters, lowercased, minus reserved names. `selectAgentMentionHandle(taken, random)` picks an untaken name at random; once every base name is taken it moves to `name-2`, then `name-3`, and so on.
 
@@ -241,7 +241,7 @@ One verb family under `quirky chat`, because a ping is chat traffic, not orchest
 | `quirky chat handles [--workspace <selector>] [--json]`                         | Lists mentionable agents: handle, kind, agent, name, session id.                                                         |
 | `quirky chat handle <target> <new-handle> [--json]`                             | Renames a handle. `<target>` is a session id, `@handle`, or terminal handle.                                             |
 
-The calling agent is identified by `QUIRKY_AGENT_SESSION_ID` (structured) or `QUIRKY_TERMINAL_HANDLE` (PTY), as orchestration commands are. `chat ping` with neither is refused: a person pings from the composer. The skill guide `skill-guides/quirky-cli.md` documents the three commands.
+The calling agent is identified by `QUIRKY_AGENT_SESSION_ID` (structured) or `QUIRKY_TERMINAL_HANDLE` (PTY), as orchestration commands are. `chat ping` with neither is refused: a person pings from the composer. The CLI skill guide documents the three commands in `skill-guides/quirky-cli/references/agent-api.md`.
 
 ## Mixed versions
 
