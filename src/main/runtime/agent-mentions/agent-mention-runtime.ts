@@ -14,6 +14,7 @@ import { StructuredAgentSessionMentionWriteRefused } from '../../native-chat/age
 import type { OrchestrationDb } from '../orchestration/db'
 import type { QuirkyRuntimeService } from '../quirky-runtime'
 import { sendAgentTurn } from '../orchestration/send-agent-turn'
+import { localOrchestrationCliCommand } from '../orchestration/cli-command'
 import { structuredSessionMailReach } from '../orchestration/structured-session-mail-address'
 import { resolveLineageRunningSession } from '../orchestration/structured-session-lineage'
 import { AgentMentionDirectory } from './agent-mention-directory'
@@ -133,7 +134,8 @@ export function agentMentionService(db: () => OrchestrationDb | null): AgentMent
       reach: (store, record) => structuredSessionMailReach(store, record, orchestrationDb()),
       terminals: agentMentionTerminalSource
     }),
-    host: createAgentMentionHostPort()
+    host: createAgentMentionHostPort(),
+    cliCommand: localOrchestrationCliCommand
   })
   return service
 }

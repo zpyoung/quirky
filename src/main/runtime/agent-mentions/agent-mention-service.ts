@@ -80,6 +80,8 @@ export type AgentMentionServiceDeps = {
   host: AgentMentionHostPort
   guard?: AgentMentionLoopGuard
   newPingId?: () => string
+  /** The CLI command the pinged agent is told to reply with. */
+  cliCommand?: () => string
 }
 
 export function newAgentMentionPingId(now = Date.now()): string {
@@ -272,6 +274,7 @@ export class AgentMentionService {
     origin: AgentMentionOrigin
   }): Promise<AgentMentionTurnDelivery> {
     const turnText = formatAgentMentionTurn({
+      cliCommand: this.deps.cliCommand?.() ?? 'quirky',
       sender: {
         handle: ping.from.handle,
         agent: ping.from.agent,

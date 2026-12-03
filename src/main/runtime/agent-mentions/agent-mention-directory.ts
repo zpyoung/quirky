@@ -275,12 +275,17 @@ export class AgentMentionDirectory {
       return
     }
     const terminalHandles = new Set(this.terminalHandles.values())
-    await store.assignMentionHandle(
-      root,
-      (taken, current) =>
-        current ??
-        selectAgentMentionHandle(new Set([...taken, ...terminalHandles]), this.deps.random)
-    )
+    // a store a newer Quirky wrote refuses writes; its chats just go unlisted until they have one
+    await store
+      .assignMentionHandle(
+        root,
+        (taken, current) =>
+          current ??
+          selectAgentMentionHandle(new Set([...taken, ...terminalHandles]), this.deps.random)
+      )
+      .catch((error: unknown) => {
+        console.warn('[agent-mention] handle not assigned', root, error)
+      })
   }
 
   private listTerminals(

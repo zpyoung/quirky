@@ -214,6 +214,8 @@ To answer: quirky chat ping @neon --reply-to ping_def --text "<your message>"
 
 The parenthetical drops what is unknown: no name gives `(claude chat)`, no agent gives `(chat)`.
 
+The command is the host's own CLI name (`localOrchestrationCliCommand`): `quirky`, or `quirky-dev` from a dev build. A client that shows the sender's words without the wrapper calls `unwrapAgentMentionTurnText` from the same module rather than matching the template itself.
+
 ## Reply routing
 
 A send with `replyTo` names the ping it answers. The backend finds that ping's record: first in an in-memory ledger of recent pings, then as the `mention:<pingId>` outgoing item in the journals of the original sender's lineage. The ping must have been sent by the agent the reply goes to and received by the replier; otherwise `mention_reply_unknown`.
