@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => {
 vi.mock('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',
   Pressable: 'Pressable',
+  ScrollView: 'ScrollView',
   StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
   Text: 'Text',
   TextInput: 'TextInput',
@@ -208,7 +209,15 @@ function shows(text: string): boolean {
   )
 }
 
+function decisionArea() {
+  return tree.root.find((node) => isHost(node, 'ScrollView'))
+}
+
 function decisionAreaIsHidden(): boolean {
+  return decisionArea().props.style?.display === 'none'
+}
+
+function chatIsHidden(): boolean {
   return (
     tree.root.findAll((node) => isHost(node, 'View') && node.props.style?.display === 'none')
       .length > 0
@@ -364,6 +373,55 @@ describe('WorkstreamDashboardScreen', () => {
     act(() => answerInput().props.onBlur())
 
     expect(decisionAreaIsHidden()).toBe(true)
+  })
+
+  it('scrolls the decision area above the keyboard while its answer field is focused', () => {
+    mocks.entries = [entry({ decisions: [textDecision(1, 'A long question?')] })]
+    renderScreen()
+    act(() => answerInput().props.onFocus())
+    mocks.keyboard = { height: 300, visible: true }
+    rerenderScreen()
+
+    const area = decisionArea()
+    expect(area.props.keyboardShouldPersistTaps).toBe('handled')
+    expect(area.props.style).toEqual([{ flex: 1 }, { paddingBottom: 300 }])
+    expect(chatIsHidden()).toBe(true)
+    expect(chatOverlays()).toHaveLength(1)
+  })
+
+  it('keeps the chat visible while the keyboard is closed', () => {
+    mocks.entries = [entry({ decisions: [textDecision(1, 'First?')] })]
+    renderScreen()
+
+    expect(chatIsHidden()).toBe(false)
+    expect(decisionArea().props.keyboardShouldPersistTaps).toBe('handled')
+  })
+
+  it('holds a batched decision until its batch is sent', () => {
+    mocks.entries = [entry({ decisions: [{ ...decision(1, 'Held in the batch?'), sentAt: null }] })]
+    renderScreen()
+
+    expect(shows('Held in the batch?')).toBe(false)
+    expect(shows('0')).toBe(true)
+    expect(shows('1 need you')).toBe(false)
+
+    mocks.entries = [entry({ decisions: [decision(1, 'Held in the batch?')] })]
+    rerenderScreen()
+
+    expect(shows('Held in the batch?')).toBe(true)
+    expect(shows('1 need you')).toBe(true)
+  })
+
+  it('answers an unbatched fallback decision at once', () => {
+    mocks.entries = [
+      entry({
+        decisions: [{ ...decision(1, 'Fallback?'), batchId: null, sentAt: null }]
+      })
+    ]
+    renderScreen()
+
+    expect(shows('Fallback?')).toBe(true)
+    expect(shows('1 need you')).toBe(true)
   })
 
   it('counts a waiting decision as needing you when the worker roll-up has none', () => {
