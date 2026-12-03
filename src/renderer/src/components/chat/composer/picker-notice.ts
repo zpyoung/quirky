@@ -5,6 +5,7 @@ import type { SessionOptionDescriptor } from '../../../../../shared/native-chat-
 import type { PickerCommandName } from './composer-commands'
 import type { ComposerSettings } from './composer-types'
 import { selectedChoice } from './settings-options'
+import { effortChangeNoticeText } from './picker-caption-text'
 
 type Choice = { value: string; label: string }
 
@@ -31,8 +32,10 @@ function reportedEffortNotice(
   if (!prior || !reported || reported.value === prior.value) {
     return null
   }
-  const model = currentChoice(snapshot, 'model')?.label ?? 'this model'
-  return `Effort is ${reported.label} for ${model}`
+  return effortChangeNoticeText({
+    effort: reported.label,
+    model: currentChoice(snapshot, 'model')?.label ?? null
+  })
 }
 
 /**
@@ -66,7 +69,7 @@ export function usePickerNotices(settings: ComposerSettings | undefined): {
       }
       const { write, notice } = carryEffort(current.prior, snapshot)
       if (!current.dismissed) {
-        setModelNotice(notice)
+        setModelNotice(notice ? effortChangeNoticeText(notice) : null)
       }
       if (write === null) {
         current.phase = 'settled'

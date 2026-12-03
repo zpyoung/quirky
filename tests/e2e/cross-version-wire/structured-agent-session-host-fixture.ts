@@ -63,6 +63,7 @@ export function structuredHostStub(
     queuedMessageSend: vi.fn(async () => ({ ok: true, replayed: false })),
     queuedMessageDelete: vi.fn(async () => ({ ok: true, replayed: false })),
     queuedMessagesResume: vi.fn(async () => ({ ok: true, replayed: false })),
+    queuedMessageMove: vi.fn(async () => ({ ok: true, replayed: false })),
     queuedMessageUpdate: vi.fn(async () => ({ ok: true, replayed: false })),
     queuedMessageEditHold: vi.fn(async () => ({
       status: 'held' as const,
@@ -96,6 +97,14 @@ export function structuredHostStub(
     history: vi.fn(() => ({ ok: true, page: { items: [] } })),
     readCurrentRequests: vi.fn(() => ({ json: '[]', nextCursor: null })),
     sessionAgent: vi.fn(() => null),
+    switchHarness: vi.fn(async () => ({ ok: false, refusal: { code: 'agent_session_conflict' } })),
+    readSharedSkillLaunch: vi.fn(() => ({ view: { entries: [] } })),
+    readItemBody: vi.fn(() => null),
+    brainstormStart: vi.fn(async () => ({ ok: true, brainstormId: 'brainstorm-1' })),
+    brainstormOwnerAction: vi.fn(async () => ({ ok: true })),
+    brainstormReadMock: vi.fn(async () => ({ html: '<p>mock</p>', screens: [] })),
+    brainstormReadSpec: vi.fn(async () => ({ markdown: '# Spec', path: 'spec.md' })),
+    brainstormReadDraft: vi.fn(async () => ({ draft: null })),
     journalSnapshot: vi.fn(() => ({
       sessionId,
       cursor: { epoch: 'epoch-a', sequence: 0 },
@@ -129,6 +138,13 @@ export function installableHost(
     deps: {
       modelCatalog: { read: hostCalls.modelCatalog },
       store: { getRecord: () => null, getOperationRow: () => null }
+    },
+    brainstorms: {
+      start: hostCalls.brainstormStart,
+      ownerAction: hostCalls.brainstormOwnerAction,
+      readMock: hostCalls.brainstormReadMock,
+      readSpec: hostCalls.brainstormReadSpec,
+      readDraft: hostCalls.brainstormReadDraft
     },
     restartResume: {
       list: hostCalls.restartResumableList,

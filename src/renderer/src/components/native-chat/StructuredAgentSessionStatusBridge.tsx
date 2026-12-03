@@ -313,6 +313,19 @@ function projectStatus(
   )
 }
 
+/** A settled Claude chat's prompt-cache countdown for the sidebar, started when the session went idle
+ *  just as a terminal Claude pane's starts on its idle edge; the countdown view applies the user's TTL. */
+function projectPromptCacheTimer(paneKey: string, summary: AgentSessionStatusSummary | null): void {
+  const startedAt =
+    summary?.agent === 'claude' && summary.status === 'idle'
+      ? (summary.statusStartedAt ?? null)
+      : null
+  const store = useAppStore.getState()
+  if (startedAt !== null || store.cacheTimerByKey[paneKey] != null) {
+    store.setCacheTimerStartedAt(paneKey, startedAt)
+  }
+}
+
 /** Reads the chat's status from the host recorded on its tab; a chat no host can be named for has
  *  none to read. */
 function StructuredAgentSessionStatusProjection({
@@ -343,6 +356,9 @@ function StructuredAgentSessionOwnedStatusProjection({
   useEffect(() => {
     projectStatus(tab, summary, observation, launchFailedAt)
   }, [summary, observation, tab, launchFailedAt])
+  useEffect(() => {
+    projectPromptCacheTimer(structuredAgentSessionPaneKey(tab.id, tab.entityId), summary)
+  }, [summary, tab.id, tab.entityId])
   const launchDirectory = summary?.launchDirectory
   useEffect(() => {
     // Why local only: a remote host's path is in its syntax, and floating chats only run locally.
@@ -359,8 +375,11 @@ function StructuredAgentSessionOwnedStatusProjection({
     [tab.entityId, tab.id]
   )
   useEffect(
-    () => () =>
-      useAppStore.getState().removeAgentStatus(structuredAgentSessionPaneKey(tab.id, tab.entityId)),
+    () => () => {
+      const paneKey = structuredAgentSessionPaneKey(tab.id, tab.entityId)
+      useAppStore.getState().removeAgentStatus(paneKey)
+      projectPromptCacheTimer(paneKey, null)
+    },
     [tab.entityId, tab.id]
   )
   return null

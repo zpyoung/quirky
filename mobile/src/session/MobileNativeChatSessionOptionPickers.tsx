@@ -15,6 +15,7 @@ import {
   PICKER_PLAN_MODE_VALUE,
   pickerModeRows,
   pickerModelList,
+  SETTING_CAPTION_ENGLISH,
   settingCaption
 } from '../../../src/shared/native-chat-picker-rules'
 import {
@@ -174,7 +175,8 @@ export function MobileNativeChatSessionOptionPickers({
       ? effortCarryNotice(carry, snapshot)
       : null
 
-  const modeCaption = permission ? settingCaption(permission) : null
+  const modeCaptionKind = permission ? settingCaption(permission) : null
+  const modeCaption = modeCaptionKind ? SETTING_CAPTION_ENGLISH[modeCaptionKind] : null
   const modeLocked = busy || permission?.settable === false
 
   const backToModels = drawer === 'harness' ? optionsPageId : undefined
@@ -372,7 +374,8 @@ export function MobileNativeChatSessionOptionPickers({
 }
 
 function captionsOf(descriptor: SessionOptionDescriptor, extra: readonly (string | null)[] = []) {
-  const caption = descriptor.action ? null : settingCaption(descriptor)
+  const kind = descriptor.action ? null : settingCaption(descriptor)
+  const caption = kind ? SETTING_CAPTION_ENGLISH[kind] : null
   return [caption, ...extra].filter((line): line is string => line !== null)
 }
 
