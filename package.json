@@ -8,9 +8,6 @@
     "quirky": "./out/cli/index.js",
     "quirky-dev": "./config/scripts/quirky-dev.mjs"
   },
-  "workspaces": [
-    "src/packages/*"
-  ],
   "main": "./out/main/index.js",
   "scripts": {
     "install:release": "pnpm install --frozen-lockfile --cpu=current,x64,arm64",
@@ -356,10 +353,6 @@
     "sherpa-onnx-darwin-arm64": "1.12.37",
     "sherpa-onnx-darwin-x64": "1.12.37"
   },
-  "overrides": {
-    "katex@>=0.11.0 <0.18.2": "0.18.10",
-    "monaco-editor>dompurify": "3.4.16"
-  },
   "lint-staged": {
     "*.{ts,tsx,js,jsx,mjs,mts,cts}": [
       "oxlint",
@@ -374,77 +367,6 @@
     "node": "24"
   },
   "packageManager": "pnpm@12.14.0+sha512.c18ba6d87993d3d164cb5e8948f32b2c06ee854487e06cd8d86781342fb3e5bb4634367034711e86802baa9c37bea906ce1929ad08d70884c97d801df13389a6",
-  "packageExtensions": {
-    "@testing-library/jest-dom": {
-      "dependencies": {
-        "@types/aria-query": "^5.0.1"
-      },
-      "peerDependencies": {
-        "vitest": "*"
-      },
-      "peerDependenciesMeta": {
-        "vitest": {
-          "optional": true
-        }
-      }
-    },
-    "@tiptap/extension-list": {
-      "dependencies": {
-        "prosemirror-model": "^1.0.0"
-      }
-    },
-    "electron-vite": {
-      "peerDependencies": {
-        "electron": "*"
-      }
-    },
-    "electron-updater": {
-      "peerDependencies": {
-        "electron": "*"
-      },
-      "peerDependenciesMeta": {
-        "electron": {
-          "optional": true
-        }
-      }
-    },
-    "mermaid": {
-      "dependencies": {
-        "@iconify/types": "^2.0.0",
-        "@types/d3-selection": "^3.0.0",
-        "type-fest": "^5.0.0"
-      }
-    },
-    "playwright-core": {
-      "peerDependencies": {
-        "electron": "*"
-      },
-      "peerDependenciesMeta": {
-        "electron": {
-          "optional": true
-        }
-      }
-    },
-    "remark-parse": {
-      "dependencies": {
-        "vfile": "^6.0.0"
-      }
-    }
-  },
-  "patchedDependencies": {
-    "@xterm/addon-image@0.10.0-beta.301": "config/patches/@xterm__addon-image@0.10.0-beta.301.patch",
-    "node-pty@1.1.0": "config/patches/node-pty@1.1.0.patch",
-    "@xterm/addon-ligatures@0.11.0-beta.301": "config/patches/@xterm__addon-ligatures@0.11.0-beta.301.patch",
-    "@xterm/addon-webgl@0.20.0-beta.300": "config/patches/@xterm__addon-webgl@0.20.0-beta.300.patch",
-    "@xterm/addon-search@0.17.0-beta.301": "config/patches/@xterm__addon-search@0.17.0-beta.301.patch",
-    "@xterm/addon-serialize@0.15.0-beta.301": "config/patches/@xterm__addon-serialize@0.15.0-beta.301.patch",
-    "@xterm/xterm@6.1.0-beta.304": "config/patches/@xterm__xterm@6.1.0-beta.304.patch",
-    "lint-staged@16.4.0": "config/patches/lint-staged@16.4.0.patch",
-    "i18next-cli@1.74.2": "config/patches/i18next-cli@1.74.2.patch",
-    "ws@8.22.0": "config/patches/ws@8.22.0.patch",
-    "oxlint-plugin-anti-slop@github:dmmulroy/anti-slop#c44ef22ca116d0ba62a3ff663a0bd13a3f3fa40b": "config/patches/oxlint-plugin-anti-slop@0.1.2.patch",
-    "monaco-editor@0.55.1": "config/patches/monaco-editor@0.55.1.patch"
-  },
   "reactDoctor": {
     "ignore": {
       "overrides": [
