@@ -4,6 +4,16 @@ last_released_commit: 98b5867f0bd06ac1ea7b9cd22c43fc8ef15dda73
 
 # Changelog
 
+## [2026.1203.0] - 2026-12-03
+
+### Fixed
+
+- Deleting a workspace that failed partway, because a process kept writing into its folder, can
+  now be retried. Delete removes the leftover folder Git already unregistered, as long as it is
+  still the same folder. If something is still running inside it, the error names the process.
+- A message drafted in the docked terminal composer before the pane's shell was replaced is held
+  on its first send, with a note explaining why, so it can't go to the replacement by mistake.
+
 Changes to Quirky, an independent app. The entries below predate Quirky's own versioning: they
 come from [`zpyoung/orca`](https://github.com/zpyoung/orca), the personal build Quirky's code grew
 out of, and their sync lines refer to the [`stablyai/orca`](https://github.com/stablyai/orca)
