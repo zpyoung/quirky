@@ -20,11 +20,32 @@ vi.mock('@/components/sidebar/worktree-filter-visibility', () => ({
 }))
 vi.mock('sonner', () => ({ toast: { warning: mocks.warning } }))
 
+import { NO_WORKSPACE_ROW_FILTERS } from '../../../shared/workspace-view/workspace-row-filters'
+import { useWorkspaceViewWindowStore } from '@/components/sidebar/workspace-views/workspace-view-window-store'
 import { jumpToWorktreeFromSidebar } from './worktree-jump-navigation'
+
+function showSavedView(filterRepoIds: string[]): void {
+  mocks.getState.mockReturnValue({
+    ...mocks.getState(),
+    savedWorkspaceViews: [
+      {
+        id: 'view-1',
+        name: 'Saved',
+        starred: false,
+        filters: { ...NO_WORKSPACE_ROW_FILTERS, filterRepoIds },
+        groupBy: 'none',
+        sortBy: 'recent',
+        createdAt: 0
+      }
+    ]
+  })
+  useWorkspaceViewWindowStore.setState({ activeViewId: 'view-1', drafts: {} })
+}
 
 describe('worktree jump navigation', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    useWorkspaceViewWindowStore.setState({ activeViewId: 'all', drafts: {} })
     mocks.activateAndRevealWorkspace.mockReturnValue({ primaryTabId: null })
     mocks.getVisibleWorktreeShortcutTargets.mockReturnValue([])
     mocks.worktreePassesSidebarFilters.mockReturnValue(false)
@@ -149,5 +170,23 @@ describe('worktree jump navigation', () => {
     mocks.activateAndRevealWorkspace.mockReturnValue(false)
 
     expect(jumpToWorktreeFromSidebar('folder:folder-1')).toBe(false)
+  })
+
+  it('follows the window view: a saved view without filters does not blame the global ones', () => {
+    showSavedView([])
+
+    expect(jumpToWorktreeFromSidebar('repo::/target')).toBe(true)
+
+    expect(mocks.worktreePassesSidebarFilters).not.toHaveBeenCalled()
+    expect(mocks.warning).not.toHaveBeenCalled()
+  })
+
+  it('follows the window view: a saved view filter blames itself while the globals are empty', () => {
+    mocks.getState.mockReturnValue({ ...mocks.getState(), filterRepoIds: [] })
+    showSavedView(['other-repo'])
+
+    expect(jumpToWorktreeFromSidebar('repo::/target')).toBe(true)
+
+    expect(mocks.warning).toHaveBeenCalledOnce()
   })
 })
