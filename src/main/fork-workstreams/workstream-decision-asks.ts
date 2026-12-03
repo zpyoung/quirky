@@ -3,10 +3,9 @@ import {
   type AskAnswer
 } from '../../shared/fork-ask-question-tool/ask-answer-envelope'
 import type { AskQuestion, AskSpec } from '../../shared/fork-ask-question-tool/ask-question-schema'
-import {
-  DECISION_REQUEST_ID_PREFIX,
-  type Decision,
-  type DecisionOption
+import type {
+  Decision,
+  DecisionOption
 } from '../../shared/fork-workstreams/workstream-decision-types'
 import {
   decisionsInBatch,
@@ -14,6 +13,13 @@ import {
 } from '../../shared/fork-workstreams/workstream-decision-rules'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import { batchNotificationId, DecisionBatches } from './workstream-decision-batches'
+import {
+  askNotificationId,
+  decisionRequestId,
+  parseDecisionRequestId,
+  parseGeneration,
+  type OpenAsk
+} from './workstream-decision-request-ids'
 import {
   findDecision,
   presentedOptions,
@@ -26,6 +32,9 @@ import {
   readStoredAnswer,
   type EscalationAskRegistry
 } from './workstream-escalation'
+
+export { decisionRequestId, parseDecisionRequestId }
+export type { OpenAsk }
 
 export type DecisionTarget = 'orchestrator' | 'liaison'
 
@@ -60,44 +69,11 @@ export type DecisionAskDeps = {
   setTimer(fn: () => void, ms: number): () => void
 }
 
-export type OpenAsk = { workstreamId: string; decisionId: string }
-type AskedDecision = { askId: string; paneKey: string | null }
+export type AskedDecision = { askId: string; paneKey: string | null }
 type ShownQuestion = {
   question: string
   options: DecisionOption[]
   workerSessionId?: string | undefined
-}
-
-const GENERATION_SEGMENT = /^r\d+$/
-
-/** The first ask of a decision has no generation; each re-anchor needs a new one because the registry is idempotent on the request id. */
-export function decisionRequestId(
-  workstreamId: string,
-  decisionId: string,
-  generation = 0
-): string {
-  const base = [DECISION_REQUEST_ID_PREFIX, workstreamId, decisionId]
-  return (generation > 0 ? [...base, `r${generation}`] : base).join(':')
-}
-
-export function parseDecisionRequestId(requestId: string): OpenAsk | null {
-  const [prefix, workstreamId, decisionId, generation, ...rest] = requestId.split(':')
-  const wellFormed =
-    prefix === DECISION_REQUEST_ID_PREFIX &&
-    workstreamId &&
-    decisionId &&
-    rest.length === 0 &&
-    (generation === undefined || GENERATION_SEGMENT.test(generation))
-  return wellFormed ? { workstreamId, decisionId } : null
-}
-
-function parseGeneration(requestId: string): number {
-  const segment = requestId.split(':')[3]
-  return segment === undefined ? 0 : Number(segment.slice(1))
-}
-
-export function askNotificationId(askId: string): string {
-  return `ask-pending-${askId}`
 }
 
 function buildAskSpec(shown: ShownQuestion): AskSpec {
@@ -251,9 +227,7 @@ export class DecisionAsks {
     shown: ShownQuestion,
     generation = 0
   ): Promise<AskedDecision> {
-    const paneKey =
-      this.deps.paneKeyFor(workstream, target) ??
-      this.deps.paneKeyFor(workstream, target === 'liaison' ? 'orchestrator' : 'liaison')
+    const paneKey = this.resolvedPane(workstream, target)
     const { askId } = await this.deps.registry.register(
       buildAskSpec(shown),
       { paneKey, worktreeId: workstream.home.workspaceKey },
@@ -262,6 +236,22 @@ export class DecisionAsks {
     this.open.set(askId, { workstreamId: workstream.id, decisionId })
     this.panes.set(askId, paneKey)
     return { askId, paneKey }
+  }
+
+  /** The pane an ask for `target` lands on: that seat's, or the other seat's when it has none. */
+  private resolvedPane(workstream: Workstream, target: DecisionTarget): string | null {
+    return (
+      this.deps.paneKeyFor(workstream, target) ??
+      this.deps.paneKeyFor(workstream, target === 'liaison' ? 'orchestrator' : 'liaison')
+    )
+  }
+
+  /** True when the record no longer routes to `target` or its seat sits on another pane than the prepared ask, so the ask must be registered again. */
+  seatChanged(draft: Workstream, target: DecisionTarget, ask: AskedDecision | null): boolean {
+    return (
+      routingTarget(draft) !== target ||
+      (ask !== null && this.resolvedPane(draft, target) !== ask.paneKey)
+    )
   }
 
   /** Cancels the ask of a decision that is over without an answer; the cancel is not read as the user declining. */
@@ -354,9 +344,28 @@ export class DecisionAsks {
         if (liaisonRouting(workstream) === 'fallback') {
           await this.fallBack(workstreamId)
         }
+        await this.reanchorUnasked(workstreamId)
       } catch (error) {
         console.warn('[workstreams] could not route decisions at startup', workstreamId, error)
       }
+    }
+  }
+
+  /**
+   * A waiting decision with no ask, from an ask that ended or a move a crash cut short, gets a new
+   * ask on the pane its routing names now, and so a new or re-armed batch if that is the liaison's.
+   */
+  private async reanchorUnasked(workstreamId: string): Promise<void> {
+    const { workstream } = this.deps.workstreams.get(workstreamId)
+    const unasked = (workstream.decisions ?? []).filter(
+      (decision) => decision.state === 'waiting-on-you' && decision.askId === null
+    )
+    for (const decision of unasked) {
+      await this.reanchor(workstreamId, decision.id)
+    }
+    const open = this.batches.openBatchId(workstreamId)
+    if (unasked.length > 0 && open !== null && !this.deps.canMove(workstreamId)) {
+      await this.batches.send(workstreamId, open)
     }
   }
 
@@ -428,40 +437,49 @@ export class DecisionAsks {
   }
 
   private async moveToFallback(workstreamId: string, decisionId: string): Promise<void> {
-    const { workstream } = this.deps.workstreams.get(workstreamId)
-    const decision = findDecision(workstream, decisionId)
-    if (decision.state !== 'awaiting-liaison') {
-      return
-    }
-    const ask = await this.register(
-      workstream,
-      decision.id,
-      'orchestrator',
-      this.shownOf(decision),
-      this.nextGeneration(decision)
-    )
-    const outcome = { moved: false }
-    let updated: Workstream
-    try {
-      updated = await this.deps.workstreams.mutate(workstreamId, (draft) => {
-        const current = findDecision(draft, decisionId)
-        if (current.state !== 'awaiting-liaison' || routingTarget(draft) !== 'orchestrator') {
-          return
-        }
-        outcome.moved = true
-        current.state = 'waiting-on-you'
-        current.askId = ask.askId
-        current.updatedAt = new Date(this.deps.now()).toISOString()
-      })
-    } catch (error) {
-      this.discardUnlessRecorded(workstreamId, ask.askId)
-      throw error
-    }
-    if (!outcome.moved) {
+    for (let attempt = 0; attempt < MAX_REANCHOR_ATTEMPTS; attempt += 1) {
+      const { workstream } = this.deps.workstreams.get(workstreamId)
+      const decision = findDecision(workstream, decisionId)
+      if (decision.state !== 'awaiting-liaison') {
+        return
+      }
+      const ask = await this.register(
+        workstream,
+        decision.id,
+        'orchestrator',
+        this.shownOf(decision),
+        this.nextGeneration(decision)
+      )
+      const outcome: { result: 'moved' | 'stale' | 'rerouted' } = { result: 'stale' }
+      let updated: Workstream
+      try {
+        updated = await this.deps.workstreams.mutate(workstreamId, (draft) => {
+          const current = findDecision(draft, decisionId)
+          if (current.state !== 'awaiting-liaison') {
+            return
+          }
+          if (this.seatChanged(draft, 'orchestrator', ask)) {
+            outcome.result = routingTarget(draft) === 'orchestrator' ? 'rerouted' : 'stale'
+            return
+          }
+          outcome.result = 'moved'
+          current.state = 'waiting-on-you'
+          current.askId = ask.askId
+          current.updatedAt = new Date(this.deps.now()).toISOString()
+        })
+      } catch (error) {
+        this.discardUnlessRecorded(workstreamId, ask.askId)
+        throw error
+      }
+      if (outcome.result === 'moved') {
+        this.notifyAsk(updated, findDecision(updated, decisionId), ask)
+        return
+      }
       this.cancelQuietly(ask.askId)
-      return
+      if (outcome.result === 'stale') {
+        return
+      }
     }
-    this.notifyAsk(updated, findDecision(updated, decisionId), ask)
   }
 
   /**
@@ -499,7 +517,7 @@ export class DecisionAsks {
           if (current.state !== 'waiting-on-you' || current.askId !== decision.askId) {
             return
           }
-          if (routingTarget(draft) !== target) {
+          if (this.seatChanged(draft, target, ask)) {
             outcome.result = 'rerouted'
             return
           }

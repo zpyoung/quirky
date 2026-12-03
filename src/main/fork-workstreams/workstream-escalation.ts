@@ -197,6 +197,8 @@ export class WorkstreamEscalations
   implements WorkstreamEscalationHandler, EscalationWorkerLifecycle
 {
   private readonly open = new Map<string, OpenEscalation>()
+  // a retry of a request still being routed joins it, so one request never publishes an ask on both routes
+  private readonly routing = new Map<string, Promise<WorkstreamEscalateResult>>()
   private stopListening: (() => void) | null = null
 
   constructor(private readonly deps: WorkstreamEscalationDeps) {}
@@ -233,6 +235,27 @@ export class WorkstreamEscalations
     const { workstreams } = this.deps
     const workstreamId = workstreams.resolveId(params.workstreamId, caller)
     await workstreams.assertWorkerMember(workstreamId, params.workerSessionId)
+    if (params.requestId === undefined) {
+      return this.route(workstreamId, params, caller)
+    }
+    const flightKey = escalationRequestId(workstreamId, params.workerSessionId, params.requestId)
+    const inFlight = this.routing.get(flightKey)
+    if (inFlight) {
+      return inFlight
+    }
+    const routed = this.route(workstreamId, params, caller).finally(() => {
+      this.routing.delete(flightKey)
+    })
+    this.routing.set(flightKey, routed)
+    return routed
+  }
+
+  private async route(
+    workstreamId: string,
+    params: WorkstreamEscalateParams,
+    caller: WorkstreamCaller
+  ): Promise<WorkstreamEscalateResult> {
+    const { workstreams } = this.deps
     const { workstream } = workstreams.get(workstreamId)
     const orchestratorSession = workstream.orchestrator.agentSessionId
     if (!orchestratorSession) {

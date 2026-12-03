@@ -293,6 +293,14 @@ export class WorkstreamService {
     return workstream
   }
 
+  /**
+   * Startup repair for a liaison that is enabled but has no seat. Launches only if the current
+   * record still asks for one, and never changes the setting.
+   */
+  recoverMissingLiaisonSeat(id: string): Promise<boolean> {
+    return this.lifecycle.liaison.recoverMissingSeat(id)
+  }
+
   // members and branches
 
   attachMember(
