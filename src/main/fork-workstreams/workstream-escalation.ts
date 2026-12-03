@@ -50,6 +50,8 @@ export type EscalationAskRegistry = {
   onAskChanged(listener: (event: AskRegistryEvent) => void): () => void
   /** The stored outcome of an ask, or null when the registry has no record of it. */
   getAnswer(askId: string): Promise<{ status: AskStatus; answers?: AskAnswers } | null>
+  /** Marks a restored ask as owned, so a newer ask on its pane does not replace it. */
+  touch(askId: string): void
 }
 
 /** Adapts the ask registry to the slice escalations and decisions use; the registry is opened on first use. */
@@ -61,6 +63,12 @@ export function escalationAskRegistry(
     answer: (askId, answers, skipped) => source().answer(askId, answers, skipped),
     cancel: (askId, by) => source().cancel(askId, by),
     onAskChanged: (listener) => source().onAskChanged(listener),
+    // a zero-length wait is the registry's only way to mark a restored ask as picked up
+    touch: (askId) => {
+      source()
+        .waitChunk(askId, 0, AbortSignal.abort())
+        .catch(() => undefined)
+    },
     getAnswer: async (askId) => {
       const envelope = await source().waitChunk(askId, 0, AbortSignal.abort())
       return 'answers' in envelope
@@ -211,6 +219,7 @@ export class WorkstreamEscalations
       const owners = parseEscalationRequestId(row.requestId)
       if (owners) {
         this.open.set(row.askId, { askId: row.askId, ...owners, settledBy: null })
+        this.deps.registry.touch(row.askId)
       }
     }
     this.stopListening ??= this.deps.registry.onAskChanged((event) => this.onAskChanged(event))
