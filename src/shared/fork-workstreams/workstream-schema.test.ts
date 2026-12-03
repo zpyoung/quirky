@@ -62,10 +62,118 @@ function validRecord() {
   }
 }
 
+function validSettlement() {
+  return {
+    by: 'user',
+    optionId: 'a',
+    text: null,
+    precedentId: null,
+    reopened: false,
+    at: '2026-12-03T00:00:00.000Z'
+  }
+}
+
+function validDecision() {
+  return {
+    id: 'dec_01J0000000000000000000000',
+    number: 1,
+    question: 'Which approach?',
+    options: [{ id: 'a', label: 'A' }],
+    presented: null,
+    refs: { todoIds: [], workerSessionIds: [] },
+    floor: null,
+    source: { kind: 'orchestrator', workerSessionId: null, requestId: null },
+    state: 'settled',
+    askId: null,
+    batchId: null,
+    sentAt: null,
+    settlement: validSettlement(),
+    history: [],
+    retired: false,
+    createdAt: '2026-12-03T00:00:00.000Z',
+    updatedAt: '2026-12-03T00:00:00.000Z'
+  }
+}
+
+function validRule() {
+  return {
+    id: 'rule_01J0000000000000000000000',
+    text: 'Prefer small PRs',
+    createdBy: 'user',
+    fromDecisionId: null,
+    createdAt: '2026-12-03T00:00:00.000Z',
+    removedAt: null
+  }
+}
+
 describe('workstreamSchema', () => {
-  it('round-trips a full valid record', () => {
+  it('round-trips a full valid record, adding the liaison defaults', () => {
     const record = validRecord()
-    expect(workstreamSchema.parse(record)).toEqual(record)
+    expect(workstreamSchema.parse(record)).toEqual({
+      ...record,
+      settings: { ...record.settings, liaisonEnabled: false },
+      liaison: null,
+      decisions: [],
+      rules: []
+    })
+  })
+
+  it('loads a record written before the liaison with empty ledger defaults', () => {
+    const parsed = workstreamSchema.parse(validRecord())
+    expect(parsed.decisions).toEqual([])
+    expect(parsed.rules).toEqual([])
+    expect(parsed.liaison).toBeNull()
+    expect(parsed.settings.liaisonEnabled).toBe(false)
+  })
+
+  it('falls back to the safe value for an unknown floor, state and actor', () => {
+    const record = {
+      ...validRecord(),
+      decisions: [
+        {
+          ...validDecision(),
+          floor: 'xyz',
+          state: 'queued',
+          settlement: { ...validSettlement(), by: 'robot' }
+        }
+      ],
+      members: [{ ...validRecord().members[0], addedBy: 'robot' }]
+    }
+    const parsed = workstreamSchema.parse(record)
+    expect(parsed.decisions?.[0]?.floor).toBe('irreversible')
+    expect(parsed.decisions?.[0]?.state).toBe('waiting-on-you')
+    expect(parsed.decisions?.[0]?.settlement?.by).toBe('user')
+    expect(parsed.members[0]?.addedBy).toBe('orchestrator')
+  })
+
+  it('accepts the liaison actor and falls back for an unknown liaison state', () => {
+    const record = {
+      ...validRecord(),
+      liaison: {
+        agent: 'claude',
+        model: null,
+        agentSessionId: null,
+        providerSessionId: null,
+        runId: 'run2',
+        state: 'hibernating',
+        restarts: []
+      },
+      todos: [{ ...validRecord().todos[0], createdBy: 'liaison' }]
+    }
+    const parsed = workstreamSchema.parse(record)
+    expect(parsed.liaison?.state).toBe('stopped')
+    expect(parsed.todos[0]?.createdBy).toBe('liaison')
+  })
+
+  it('keeps unknown fields on decisions, rules and the liaison through a parse', () => {
+    const record = {
+      ...validRecord(),
+      decisions: [{ ...validDecision(), futureField: 'kept' }],
+      rules: [{ ...validRule(), futureField: 'kept' }]
+    }
+    const parsed = workstreamSchema.parse(record)
+    expect(parsed.decisions?.[0]).toMatchObject({ futureField: 'kept' })
+    expect(parsed.rules?.[0]).toMatchObject({ futureField: 'kept' })
   })
 
   it('accepts unknown top-level fields and unknown enum values', () => {

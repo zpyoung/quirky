@@ -1,6 +1,15 @@
 import type { WorkspaceKey } from '../folder-workspace-types'
+import type {
+  Decision,
+  DecisionFloor,
+  DecisionOption,
+  DecisionRefs,
+  DecisionState,
+  StandingRule,
+  WorkstreamLiaison
+} from './workstream-decision-types'
 
-export type WorkstreamActor = 'user' | 'orchestrator'
+export type WorkstreamActor = 'user' | 'orchestrator' | 'liaison'
 
 export type TrackerRef = {
   provider: 'jira' | 'linear' | 'github' | 'gitlab' | 'quirky'
@@ -47,6 +56,12 @@ export type ActivityKind =
   | 'milestone'
   | 'closed'
   | 'reopened'
+  | 'decision-requested'
+  | 'decision-settled'
+  | 'decision-reopened'
+  | 'rule-changed'
+  | 'liaison-restarted'
+  | 'liaison-toggled'
 
 export type ActivityEntry = {
   at: string
@@ -77,6 +92,8 @@ export type WorkstreamHome = {
 export type WorkstreamSettings = {
   workerCap: number
   defaultWorkerAgent: string | null
+  /** Absent on records written before the liaison existed; read as false. */
+  liaisonEnabled?: boolean
 }
 
 export type Workstream = {
@@ -97,6 +114,10 @@ export type Workstream = {
   members: Member[]
   todos: Todo[]
   activity: ActivityEntry[]
+  /** The liaison fields are absent on records written before the liaison existed; the schema fills defaults on read. */
+  liaison?: WorkstreamLiaison | null
+  decisions?: Decision[]
+  rules?: StandingRule[]
 }
 
 export type ClosePreviewReview = 'none' | 'open' | 'draft' | 'merged' | 'closed' | 'unknown'
@@ -177,6 +198,7 @@ export type WorkstreamEscalateParams = {
   requestId?: string
   question: string
   options: WorkstreamEscalateOption[]
+  floor?: DecisionFloor
 }
 export type WorkstreamEscalateResult = { escalationId: string }
 
@@ -195,3 +217,51 @@ export type WorkstreamAttachFileResult = { destinationPath: string }
 
 export type WorkstreamIdParams = { id: string }
 export type WorkstreamCloseCommitParams = { id: string; removeWorkspaceKeys: string[] }
+
+export type WorkstreamDecisionRequestParams = {
+  id?: string
+  question: string
+  options: DecisionOption[]
+  refs?: Partial<DecisionRefs>
+  floor?: DecisionFloor
+  workerSessionId?: string
+  requestId?: string
+}
+export type WorkstreamDecisionSettleParams = {
+  id?: string
+  decisionId: string
+  optionId?: string
+  text?: string
+  precedentId: string
+}
+export type WorkstreamDecisionPassParams = {
+  id?: string
+  decisionId: string
+  question?: string
+  options?: DecisionOption[]
+}
+export type WorkstreamDecisionAnswerParams = {
+  id: string
+  decisionId: string
+  optionId?: string
+  text?: string
+}
+export type WorkstreamDecisionReopenParams = WorkstreamDecisionAnswerParams
+export type WorkstreamDecisionListParams = { id?: string; state?: DecisionState }
+export type WorkstreamDecisionResult = { decision: Decision }
+export type WorkstreamDecisionListResult = { decisions: Decision[]; rules: StandingRule[] }
+export type WorkstreamReportParams = {
+  id?: string
+  text: string
+  milestone?: boolean
+  refs?: Partial<DecisionRefs>
+}
+export type WorkstreamDirectiveParams = {
+  id?: string
+  text: string
+  refs?: Partial<DecisionRefs>
+}
+export type WorkstreamRuleAddParams = { id?: string; text: string; fromDecisionId?: string }
+export type WorkstreamRuleAddResult = { rule: StandingRule }
+export type WorkstreamRuleRemoveParams = { id?: string; ruleId: string }
+export type WorkstreamSetLiaisonEnabledParams = { id: string; enabled: boolean }

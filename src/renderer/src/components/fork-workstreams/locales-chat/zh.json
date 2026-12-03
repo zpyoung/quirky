@@ -17,7 +17,13 @@
         "activityEscalationSettled": "升级已回复",
         "activityMilestone": "里程碑",
         "activityClosed": "已关闭工作流",
-        "activityReopened": "已重新打开工作流"
+        "activityReopened": "已重新打开工作流",
+        "activityDecisionRequested": "请求了一项决策",
+        "activityDecisionSettled": "已确定一项决策",
+        "activityDecisionReopened": "已重新打开一项决策",
+        "activityRuleChanged": "已更改常设规则",
+        "activityLiaisonRestarted": "已重启联络员",
+        "activityLiaisonToggled": "已开启或关闭联络员"
       }
     }
   }

@@ -72,4 +72,29 @@ describe('buildOrchestratorPreamble', () => {
     expect(text).not.toContain('z'.repeat(200))
     expect(text).toContain('"/tmp/x y"')
   })
+
+  describe('liaison instructions', () => {
+    const base = {
+      workstreamName: 'Checkout tax',
+      folderPath: '/tmp/workstreams/checkout-tax',
+      mode: 'fresh',
+      workerCap: 4
+    } as const
+
+    it('leaves the output unchanged when liaison is false or absent', () => {
+      const absent = buildOrchestratorPreamble(base)
+      expect(buildOrchestratorPreamble({ ...base, liaison: false })).toBe(absent)
+      expect(absent).not.toContain('decision request')
+    })
+
+    it('adds the decision, floor and report instructions when liaison is true', () => {
+      const text = buildOrchestratorPreamble({ ...base, liaison: true })
+      expect(text.startsWith(buildOrchestratorPreamble(base))).toBe(true)
+      expect(text).toContain('quirky workstream decision request')
+      expect(text).toContain('--floor scope-change')
+      expect(text).toContain('--floor irreversible')
+      expect(text).toContain('quirky workstream report --milestone')
+      expect(text).toContain('never address the user directly')
+    })
+  })
 })

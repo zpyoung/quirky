@@ -17,7 +17,13 @@
         "activityEscalationSettled": "Escalation answered",
         "activityMilestone": "Milestone",
         "activityClosed": "Closed workstream",
-        "activityReopened": "Reopened workstream"
+        "activityReopened": "Reopened workstream",
+        "activityDecisionRequested": "Asked for a decision",
+        "activityDecisionSettled": "Settled a decision",
+        "activityDecisionReopened": "Reopened a decision",
+        "activityRuleChanged": "Changed a standing rule",
+        "activityLiaisonRestarted": "Restarted the liaison",
+        "activityLiaisonToggled": "Turned the liaison on or off"
       }
     }
   }

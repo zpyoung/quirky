@@ -17,7 +17,13 @@
         "activityEscalationSettled": "Escalade traitée",
         "activityMilestone": "Jalon",
         "activityClosed": "Workstream clôturé",
-        "activityReopened": "Workstream rouvert"
+        "activityReopened": "Workstream rouvert",
+        "activityDecisionRequested": "A demandé une décision",
+        "activityDecisionSettled": "A tranché une décision",
+        "activityDecisionReopened": "A rouvert une décision",
+        "activityRuleChanged": "A modifié une règle permanente",
+        "activityLiaisonRestarted": "A redémarré la liaison",
+        "activityLiaisonToggled": "A activé ou désactivé la liaison"
       }
     }
   }

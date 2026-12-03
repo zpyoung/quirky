@@ -17,7 +17,13 @@
         "activityEscalationSettled": "Escalación respondida",
         "activityMilestone": "Hito",
         "activityClosed": "Workstream cerrado",
-        "activityReopened": "Workstream reabierto"
+        "activityReopened": "Workstream reabierto",
+        "activityDecisionRequested": "Pidió una decisión",
+        "activityDecisionSettled": "Resolvió una decisión",
+        "activityDecisionReopened": "Reabrió una decisión",
+        "activityRuleChanged": "Cambió una regla permanente",
+        "activityLiaisonRestarted": "Reinició al enlace",
+        "activityLiaisonToggled": "Activó o desactivó al enlace"
       }
     }
   }
