@@ -43,6 +43,7 @@ import { createCodexStructuredNotificationRetry } from './codex-structured-notif
 import { acquireCodexStructuredSession } from './codex-structured-session-acquire'
 import { startCodexTerminalStopProbe } from './codex-background-terminals'
 import { codexBackgroundTaskStops, stopCodexBackgroundTasks } from './codex-background-task-stops'
+import { CodexConversationCopies } from './codex-conversation-copy'
 import {
   answerCodexStructuredPrompt,
   cancelCodexStructuredTurn
@@ -59,9 +60,19 @@ export class CodexStructuredSessionAdapter implements StructuredAgentSessionAdap
   private readonly acquisitions = new CodexAcquisitionRegistry()
   private readonly notificationRetries: ReturnType<typeof createCodexStructuredNotificationRetry>
   private readonly teardown: CodexStructuredSessionTeardown
+  private readonly copies: CodexConversationCopies | null
 
   constructor(private readonly deps: CodexStructuredSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
+    this.copies = deps.readLaunch
+      ? new CodexConversationCopies({
+          readLaunch: deps.readLaunch,
+          ...(deps.runAppServerSession ? { runSession: deps.runAppServerSession } : {})
+        })
+      : null
+    if (this.copies) {
+      this.copyConversation = this.copies.copy
+    }
     this.notificationRetries = createCodexStructuredNotificationRetry({
       sessionFor: (sessionId) => this.sessions.get(sessionId),
       translate: (sessionId, session, method, params, observedAt, dispatchSequenceAtReceipt) =>
@@ -90,6 +101,8 @@ export class CodexStructuredSessionAdapter implements StructuredAgentSessionAdap
     this.sessions.get(sessionId)?.skillReport?.read()
 
   readonly atRestCommands: CodexStructuredSessionAdapterDeps['atRestCommands']
+
+  copyConversation?: StructuredAgentSessionAdapter['copyConversation']
 
   acquire = (input: StructuredAgentSessionAcquireInput): Promise<AgentSessionAcquisition> =>
     acquireCodexStructuredSession({
@@ -318,7 +331,14 @@ export class CodexStructuredSessionAdapter implements StructuredAgentSessionAdap
     this.teardown.close(sessionId)
   forceCloseSession = (sessionId: string): Promise<boolean> => this.teardown.forceClose(sessionId)
   disposeSession = (sessionId: string): Promise<boolean> => this.teardown.close(sessionId)
-  closeAll = (): Promise<void> => this.teardown.closeAll()
+  closeAll = async (): Promise<void> => {
+    const copies = this.copies?.closeAll()
+    try {
+      await this.teardown.closeAll()
+    } finally {
+      await copies
+    }
+  }
   releaseAcquisition = (input: { sessionId: string }): Promise<boolean> =>
     this.teardown.close(input.sessionId)
   hasOwnedAcquisition = (sessionId: string): boolean =>
