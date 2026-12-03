@@ -54,7 +54,7 @@ import {
 import { readAnswer } from './workstream-escalation'
 import { workstreamError, type WorkstreamCaller } from './workstream-escalation-port'
 
-type DecisionRole = 'user' | 'orchestrator' | 'liaison'
+type DecisionRole = 'user' | 'orchestrator' | 'liaison' | 'agent'
 
 export type { DecisionNotice, DecisionTarget }
 export { decisionRequestId }
@@ -64,6 +64,7 @@ export type WorkstreamDecisionsDeps = Omit<DecisionAskDeps, 'workstreams'> & {
     resolveId(id: string | undefined, caller: WorkstreamCaller): string
   }
   signal(workstreamId: string, target: DecisionTarget, s: LiaisonSignal): void
+  /** `agent` is any verified agent session that runs neither role here; only a caller with no agent session is the user. */
   roleOf(workstreamId: string, caller: WorkstreamCaller): DecisionRole
 }
 
@@ -81,11 +82,15 @@ export class WorkstreamDecisions {
     this.asks = new DecisionAsks(deps)
   }
 
-  start(restored: readonly { askId: string; requestId: string }[] = []): void {
+  /** Listens at once; resolves after asks that ended while nobody listened are settled. */
+  async start(restored: readonly { askId: string; requestId: string }[] = []): Promise<void> {
     for (const row of restored) {
       this.asks.adopt(row.askId, row.requestId)
     }
     this.stopListening ??= this.deps.registry.onAskChanged((event) => this.onAskChanged(event))
+    await this.asks.reconcileEnded((workstreamId, decisionId, answer) =>
+      this.settleFromUser(workstreamId, decisionId, answer)
+    )
   }
 
   stop(): void {

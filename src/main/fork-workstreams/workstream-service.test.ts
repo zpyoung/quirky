@@ -1073,6 +1073,13 @@ describe('WorkstreamService', () => {
       }
       expect(harness.service.get(created.id).workstream.settings.liaisonEnabled).toBe(true)
 
+      await expect(
+        harness.service.setLiaisonEnabled(created.id, false, { agentSessionId: 'claude_other' })
+      ).rejects.toMatchObject({ reason: 'caller_not_allowed', data: { role: 'agent' } })
+      expect(harness.service.roleFor(created.id, { agentSessionId: 'claude_other' })).toBe('agent')
+      expect(harness.service.roleFor(created.id, user)).toBe('user')
+      expect(harness.service.get(created.id).workstream.settings.liaisonEnabled).toBe(true)
+
       const off = await harness.service.setLiaisonEnabled(created.id, false, user)
       await harness.service.setLiaisonEnabled(created.id, false, user)
 

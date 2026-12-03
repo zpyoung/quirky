@@ -17,7 +17,7 @@ import { setWorkspaceQuietPredicate } from '../runtime/workspace-notification-mu
 import { setWorkstreamEscalationHandler } from './workstream-escalation-port'
 import { WorkstreamDecisions, setWorkstreamDecisions } from './workstream-decisions'
 import type { DecisionNotice, DecisionTarget } from './workstream-decisions'
-import { WorkstreamEscalations, type EscalationAskRegistry } from './workstream-escalation'
+import { WorkstreamEscalations, escalationAskRegistry } from './workstream-escalation'
 import { setLiaisonStateListener } from './workstream-liaison-lifecycle'
 import { WorkstreamMemberIndex } from './workstream-member-index'
 import { createMilestoneNotifier } from './workstream-milestone'
@@ -237,19 +237,13 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
       app.on('before-quit', () => {
         quitting = true
       })
-      const registry: EscalationAskRegistry = {
-        register: (spec, origin, options) =>
-          runtime.getAskServices().registry.register(spec, origin, options),
-        answer: (askId, answers, skipped) =>
-          runtime.getAskServices().registry.answer(askId, answers, skipped),
-        cancel: (askId, by) => runtime.getAskServices().registry.cancel(askId, by),
-        onAskChanged: (listener) => runtime.getAskServices().registry.onAskChanged(listener)
-      }
+      const registry = escalationAskRegistry(() => runtime.getAskServices().registry)
       const decisions = new WorkstreamDecisions({
         workstreams: {
           get: (id) => service.get(id),
           resolveId: (id, caller) => service.resolveId(id, caller),
-          mutate: (id, change) => service.mutate(id, change)
+          mutate: (id, change) => service.mutate(id, change),
+          activeIds: async () => (await service.list({})).map((summary) => summary.id)
         },
         registry,
         signal: (workstreamId, target, signal) => supervisor.signal(workstreamId, signal, target),
@@ -257,7 +251,7 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
         dismissNotice: (notificationId) => dismissNotification(runtime, notificationId),
         canMove: (workstreamId) => workstreamCanMove(runtime, rollup, service, workstreamId),
         paneKeyFor: decisionPaneKey,
-        roleOf: (workstreamId, caller) => service.actorFor(workstreamId, caller),
+        roleOf: (workstreamId, caller) => service.roleFor(workstreamId, caller),
         now: Date.now,
         setTimer: (run, delayMs) => {
           const timer = setTimeout(run, delayMs)
@@ -343,9 +337,13 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
           .listPending()
           .map((row) => ({ askId: row.ask_id, requestId: row.request_id }))
         escalationHandler.start(pending)
-        decisions.start(
-          pending.filter((row) => row.requestId.startsWith(`${DECISION_REQUEST_ID_PREFIX}:`))
-        )
+        decisions
+          .start(
+            pending.filter((row) => row.requestId.startsWith(`${DECISION_REQUEST_ID_PREFIX}:`))
+          )
+          .catch((error: unknown) =>
+            console.warn('[workstreams] could not reconcile decision asks', error)
+          )
         runtime.publicEvents.subscribe((event) => forwardWorkerEdges(supervisor, event))
         const store = await runtime.openAgentSessionRecordStore()
         store.onDeathEvidence((sessionId) => void supervisor.onSessionDeath(sessionId))

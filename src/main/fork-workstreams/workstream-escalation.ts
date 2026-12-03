@@ -22,7 +22,11 @@ import {
   structuredAgentSessionTabId
 } from '../../shared/structured-agent-session-projection'
 import { PublicRpcError } from '../runtime/rpc/public-rpc-error'
-import type { AskOrigin, AskRegisterOptions } from '../fork-ask-question-tool/ask-registry'
+import type {
+  AskOrigin,
+  AskRegisterOptions,
+  AskRegistry
+} from '../fork-ask-question-tool/ask-registry'
 import {
   workstreamError,
   type WorkstreamCaller,
@@ -43,6 +47,26 @@ export type EscalationAskRegistry = {
   answer(askId: string, answers: AskAnswers, skipped: string[]): { committed: boolean }
   cancel(askId: string, by: 'user' | 'agent' | 'interrupt'): { committed: boolean }
   onAskChanged(listener: (event: AskRegistryEvent) => void): () => void
+  /** The stored outcome of an ask, or null when the registry has no record of it. */
+  getAnswer(askId: string): Promise<{ status: AskStatus; answers?: AskAnswers } | null>
+}
+
+/** Adapts the ask registry to the slice escalations and decisions use; the registry is opened on first use. */
+export function escalationAskRegistry(
+  source: () => Pick<AskRegistry, 'register' | 'answer' | 'cancel' | 'onAskChanged' | 'waitChunk'>
+): EscalationAskRegistry {
+  return {
+    register: (spec, origin, options) => source().register(spec, origin, options),
+    answer: (askId, answers, skipped) => source().answer(askId, answers, skipped),
+    cancel: (askId, by) => source().cancel(askId, by),
+    onAskChanged: (listener) => source().onAskChanged(listener),
+    getAnswer: async (askId) => {
+      const envelope = await source().waitChunk(askId, 0, AbortSignal.abort())
+      return 'answers' in envelope
+        ? { status: envelope.status, answers: envelope.answers }
+        : { status: envelope.status }
+    }
+  }
 }
 
 export type EscalationWorkstreams = {
@@ -133,7 +157,13 @@ function buildSpec(params: WorkstreamEscalateParams): AskSpec {
 export function readAnswer(
   event: AskRegistryEvent
 ): { optionId?: string; text?: string; label: string } | null {
-  const answer = event.result?.answers[ANSWER_QUESTION_ID]
+  return readStoredAnswer(event.result?.answers)
+}
+
+export function readStoredAnswer(
+  answers: AskAnswers | undefined
+): { optionId?: string; text?: string; label: string } | null {
+  const answer = answers?.[ANSWER_QUESTION_ID]
   if (!answer || !('value' in answer) || typeof answer.value !== 'string') {
     return null
   }

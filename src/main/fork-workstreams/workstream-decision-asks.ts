@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import type { AskAnswer } from '../../shared/fork-ask-question-tool/ask-answer-envelope'
+import {
+  isTerminalAskStatus,
+  type AskAnswer
+} from '../../shared/fork-ask-question-tool/ask-answer-envelope'
 import type { AskQuestion, AskSpec } from '../../shared/fork-ask-question-tool/ask-question-schema'
 import {
   DECISION_BATCH_WINDOW_MS,
@@ -17,7 +20,11 @@ import {
   requireState,
   type UserAnswer
 } from './workstream-decision-records'
-import { ANSWER_QUESTION_ID, type EscalationAskRegistry } from './workstream-escalation'
+import {
+  ANSWER_QUESTION_ID,
+  readStoredAnswer,
+  type EscalationAskRegistry
+} from './workstream-escalation'
 
 export type DecisionTarget = 'orchestrator' | 'liaison'
 
@@ -36,6 +43,8 @@ export type DecisionAskDeps = {
   workstreams: {
     get(id: string): { workstream: Workstream }
     mutate(id: string, change: (draft: Workstream) => void): Promise<Workstream>
+    /** The ids of the workstreams that are not archived. */
+    activeIds(): Promise<string[]>
   }
   registry: EscalationAskRegistry
   notify(notice: DecisionNotice): void
@@ -166,6 +175,39 @@ export class DecisionAsks {
       }
     })
     this.deps.dismissNotice(askNotificationId(askId))
+  }
+
+  /** Settles each waiting decision whose ask ended before anyone was listening; an ask that ended unanswered just loses its ask. */
+  async reconcileEnded(
+    settle: (workstreamId: string, decisionId: string, answer: UserAnswer) => Promise<void>
+  ): Promise<void> {
+    for (const workstreamId of await this.deps.workstreams.activeIds()) {
+      const { workstream } = this.deps.workstreams.get(workstreamId)
+      for (const decision of workstream.decisions ?? []) {
+        if (decision.state !== 'waiting-on-you' || decision.askId === null) {
+          continue
+        }
+        try {
+          const stored = await this.deps.registry.getAnswer(decision.askId)
+          if (!stored || !isTerminalAskStatus(stored.status)) {
+            continue
+          }
+          const answer =
+            stored.status === 'answered' || stored.status === 'partial'
+              ? readStoredAnswer(stored.answers)
+              : null
+          await (answer
+            ? settle(workstreamId, decision.id, {
+                optionId: answer.optionId ?? null,
+                text: answer.text ?? null,
+                label: answer.label
+              })
+            : this.release({ workstreamId, decisionId: decision.id }, decision.askId))
+        } catch (error) {
+          console.warn('[workstreams] could not reconcile a decision ask', decision.id, error)
+        }
+      }
+    }
   }
 
   stop(): void {
