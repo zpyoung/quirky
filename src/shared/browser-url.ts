@@ -1,4 +1,5 @@
 import { QUIRKY_BROWSER_BLANK_URL } from './constants'
+import { isHttpDefaultLocalHostname, isPrivateIpv4 } from './http-default-local-host'
 
 const LOCAL_ADDRESS_PATTERN =
   /^(?:localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[[0-9a-f:]+\])(?::\d+)?(?:[/?#].*)?$/i
@@ -64,7 +65,7 @@ function isValidDnsName(name: string): boolean {
     )
 }
 
-/** Avoids parsing a dotted host and port as a scheme; .localhost defaults to HTTP. */
+/** Avoids parsing a dotted host and port as a scheme; .localhost and private IPv4 default to HTTP. */
 function classifySchemeLessDomainPortAddress(input: string): URL | null {
   const match = /^([^\s/\\:@?#]+):\d+(?:[/?#].*)?$/.exec(input)
   if (!match || !match[1].includes('.')) {
@@ -76,7 +77,10 @@ function classifySchemeLessDomainPortAddress(input: string): URL | null {
     if (!isValidDnsName(hostname)) {
       return null
     }
-    return hostname.endsWith('.localhost') ? new URL(`http://${input}`) : url
+    // The parser drops a default port, so an empty one here means the input named 443.
+    return url.port !== '' && isHttpDefaultLocalHostname(hostname)
+      ? new URL(`http://${input}`)
+      : url
   } catch {
     return null
   }
@@ -323,7 +327,9 @@ export function normalizeBrowserNavigationUrl(
     try {
       const withScheme = new URL(`https://${trimmed}`)
       if (!searchEnabled || !looksLikeSearchQuery(trimmed)) {
-        return withScheme.toString()
+        return isPrivateIpv4(withScheme.hostname)
+          ? new URL(`http://${trimmed}`).toString()
+          : withScheme.toString()
       }
     } catch {
       // Not a valid URL even with https:// prefix
