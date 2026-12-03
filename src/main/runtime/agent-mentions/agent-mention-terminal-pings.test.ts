@@ -41,13 +41,28 @@ function harness() {
     name: 'Fix login',
     workspaceId: 'repo::/w'
   }
-  const state = { pane: pane as AgentMentionTerminalPane | null, settled: true, now: 0 }
-  const typed: { terminalHandle: string; text: string; pingId: string }[] = []
+  const state: {
+    pane: AgentMentionTerminalPane | null
+    settled: boolean
+    now: number
+    failNext: 'before-write' | 'after-write' | null
+  } = { pane, settled: true, now: 0, failNext: null }
+  const typed: { terminalHandle: string; text: string; pingId: string | undefined }[] = []
   const pings = new AgentMentionTerminalPings({
     listPanes: () => (state.pane ? [state.pane] : []),
     isSettledForDelivery: () => state.settled,
-    typePrompt: async (input) => {
-      typed.push(input)
+    // mirrors writeTerminalAgentPrompt: beforeWrite fires just ahead of the first pty write
+    typePrompt: async ({ terminalHandle, text, options }) => {
+      const failure = state.failNext
+      state.failNext = null
+      if (failure === 'before-write') {
+        throw new Error('terminal_not_writable')
+      }
+      await options.beforeWrite?.(pane.ptyId)
+      typed.push({ terminalHandle, text, pingId: options.requestId })
+      if (failure === 'after-write') {
+        throw new Error('terminal_not_writable')
+      }
     },
     now: () => state.now
   })
@@ -167,6 +182,36 @@ describe('AgentMentionTerminalPings.deliver', () => {
     state.now += AGENT_MENTION_TERMINAL_TURN_FALLBACK_MS
     await pings.flushHeld()
     expect(typed.map((input) => input.pingId)).toEqual(['ping_1', 'ping_2', 'ping_3'])
+  })
+
+  it('lets a retry type a ping whose first attempt was refused before any write', async () => {
+    const { pings, typed, state } = harness()
+    state.failNext = 'before-write'
+    await expect(
+      pings.deliver({ terminalHandle: 'term_a', text: 'hi', pingId: 'ping_1' })
+    ).rejects.toMatchObject({ code: 'mention_undelivered' })
+    expect(typed).toEqual([])
+
+    await expect(
+      pings.deliver({ terminalHandle: 'term_a', text: 'hi', pingId: 'ping_1' })
+    ).resolves.toBe('accepted')
+    await pings.flushHeld()
+    expect(typed.map((input) => input.pingId)).toEqual(['ping_1'])
+  })
+
+  it('never retypes a ping whose failed attempt may have reached the pane', async () => {
+    const { pings, typed, state } = harness()
+    state.failNext = 'after-write'
+    await expect(
+      pings.deliver({ terminalHandle: 'term_a', text: 'hi', pingId: 'ping_1' })
+    ).rejects.toMatchObject({ code: 'mention_undelivered' })
+
+    await expect(
+      pings.deliver({ terminalHandle: 'term_a', text: 'hi', pingId: 'ping_1' })
+    ).resolves.toBe('accepted')
+    state.now += AGENT_MENTION_TERMINAL_TURN_FALLBACK_MS
+    await pings.flushHeld()
+    expect(typed.map((input) => input.pingId)).toEqual(['ping_1'])
   })
 
   it('types a multi-line turn as one driving agent prompt', async () => {

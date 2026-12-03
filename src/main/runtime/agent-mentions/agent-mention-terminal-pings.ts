@@ -22,8 +22,12 @@ export type AgentMentionTerminalPingDeps = {
   listPanes(): readonly AgentMentionTerminalPane[]
   /** The same settled-to-type gate mailbox pointer delivery uses. */
   isSettledForDelivery(pane: AgentMentionTerminalPane): boolean
-  /** Types `text` into the agent's composer as one prompt and submits it. */
-  typePrompt(input: { terminalHandle: string; text: string; pingId: string }): Promise<unknown>
+  /** Types `text` into the agent's composer as one prompt and submits it, honoring `options`. */
+  typePrompt(input: {
+    terminalHandle: string
+    text: string
+    options: RuntimeAgentPromptWriteOptions
+  }): Promise<unknown>
   now?: () => number
   log?: (message: string, detail: Record<string, unknown>) => void
 }
@@ -50,7 +54,8 @@ export function agentMentionPingPromptOptions(pingId: string): RuntimeAgentPromp
 /**
  * Terminal agents as ping targets. A ping is typed only into an idle, settled agent; otherwise it is
  * held, in order, until that agent is idle again, and dropped if the pane or its agent goes away so
- * it can never land in a shell or in a different agent. Each ping id is typed at most once.
+ * it can never land in a shell or in a different agent. Each ping id is typed at most once; a
+ * refusal that came before any byte was written does not count, so a retry can still type it.
  */
 export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
   private readonly terminals = new Map<string, TerminalState>()
@@ -169,12 +174,30 @@ export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
     }
     state.typing = true
     this.rememberTyped(ping.pingId)
+    let mayHaveWritten = false
+    const base = agentMentionPingPromptOptions(ping.pingId)
+    const options: RuntimeAgentPromptWriteOptions = {
+      ...base,
+      beforeWrite: async (ptyId) => {
+        mayHaveWritten = true
+        await base.beforeWrite?.(ptyId)
+      }
+    }
     try {
-      await this.deps.typePrompt({ terminalHandle, text: ping.text, pingId: ping.pingId })
+      await this.deps.typePrompt({ terminalHandle, text: ping.text, options })
+      mayHaveWritten = true
+    } catch (error) {
+      // beforeWrite runs just ahead of the first pty write, so a refusal before it typed nothing
+      if (!mayHaveWritten) {
+        this.typed.delete(ping.pingId)
+      }
+      throw error
     } finally {
       state.typing = false
-      state.lastTypedAt = this.now()
-      state.sawBusySinceTyped = false
+      if (mayHaveWritten) {
+        state.lastTypedAt = this.now()
+        state.sawBusySinceTyped = false
+      }
     }
   }
 

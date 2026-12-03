@@ -55,10 +55,7 @@ import { ApprovalGate, readAgentApprovalPolicySetting } from './approvals/approv
 import { PublicEventBus } from './public-events/public-event-bus'
 import { installPublicEventSources } from './public-events/public-event-sources'
 import { registerAgentMentionTerminalSource } from './agent-mentions/agent-mention-terminal-source'
-import {
-  AgentMentionTerminalPings,
-  agentMentionPingPromptOptions
-} from './agent-mentions/agent-mention-terminal-pings'
+import { AgentMentionTerminalPings } from './agent-mentions/agent-mention-terminal-pings'
 import { listAgentMentionTerminalPanes } from './agent-mentions/agent-mention-terminal-panes'
 import { makePaneKey } from '../../shared/stable-pane-id'
 
@@ -152,8 +149,8 @@ class QuirkyRuntimeService extends QuirkyRuntimeSidebarBase {
             (this.tabs.get(leaf.tabId)?.title?.trim() || null)
         }),
       isSettledForDelivery: (pane) => this.isAgentSettledForDelivery(pane),
-      typePrompt: ({ terminalHandle, text, pingId }) =>
-        this.sendTerminalAgentPrompt(terminalHandle, text, agentMentionPingPromptOptions(pingId)),
+      typePrompt: ({ terminalHandle, text, options }) =>
+        this.sendTerminalAgentPrompt(terminalHandle, text, options),
       log: (message, detail) => console.warn(message, detail)
     })
   )
