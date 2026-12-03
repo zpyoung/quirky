@@ -1,6 +1,6 @@
 # Workstream liaison: one voice between you and the orchestrator
 
-**Status:** Approved (2026-12-03)
+**Status:** Approved (2026-12-03) · Tech spec: authored (crosses main, renderer, shared, CLI and mobile)
 
 ## Status & amendments
 
