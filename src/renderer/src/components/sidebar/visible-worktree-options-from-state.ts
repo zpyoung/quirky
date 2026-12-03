@@ -14,7 +14,10 @@ import type { VisibleWorktreeOptions } from './compute-visible-worktrees'
 import { selectWorkspaceActivityFilterInputs } from './fork-workspace-activity-window/workspace-activity-filter-context'
 import { hydrateWorkspaceActivityWindow } from '../../../../shared/fork-workspace-activity-window/workspace-activity-window'
 import type { WorkspaceReviewFilterContext } from './fork-workspace-review-filters/workspace-review-filter'
-import { resolveWindowSidebarFilterStateFromState } from './workspace-views/workspace-view-window-resolution'
+import {
+  resolveWindowSidebarFilterStateFromState,
+  resolveWindowWorkspaceViewFromState
+} from './workspace-views/workspace-view-window-resolution'
 
 /**
  * Read the store into the filter inputs `computeVisibleWorktrees` decides from.
@@ -82,6 +85,6 @@ export function buildVisibleWorktreeOptionsFromState(
     visibleWorkspaceHostIds: filters.visibleWorkspaceHostIds,
     defaultHostId: getSettingsFocusedExecutionHostId(state.settings),
     worktreeLineageById: state.worktreeLineageById,
-    preserveLineageParentOrder: state.sortBy === 'manual'
+    preserveLineageParentOrder: resolveWindowWorkspaceViewFromState(state).sortBy === 'manual'
   }
 }
