@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => {
   const entries: WorkstreamEntry[] = []
   return {
     entries,
+    keyboard: { height: 0, visible: false },
     answerWorkstreamDecision: vi.fn()
   }
 })
@@ -41,7 +42,7 @@ vi.mock('../platform/haptics', () => ({
   triggerSelection: () => {}
 }))
 vi.mock('../platform/keyboard-occlusion', () => ({
-  useSoftKeyboard: () => ({ height: 0, visible: false })
+  useSoftKeyboard: () => mocks.keyboard
 }))
 vi.mock('./use-workstreams', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./use-workstreams')>()),
@@ -207,6 +208,13 @@ function shows(text: string): boolean {
   )
 }
 
+function decisionAreaIsHidden(): boolean {
+  return (
+    tree.root.findAll((node) => isHost(node, 'View') && node.props.style?.display === 'none')
+      .length > 0
+  )
+}
+
 function chatOverlays() {
   return tree.root.findAll((node) => isHost(node, 'MobileNativeChatOverlay'))
 }
@@ -219,6 +227,7 @@ function pressByLabel(label: string): void {
 }
 
 beforeEach(() => {
+  mocks.keyboard = { height: 0, visible: false }
   mocks.answerWorkstreamDecision.mockReset()
   mocks.answerWorkstreamDecision.mockResolvedValue({ kind: 'answered', decision: decision(1, '') })
 })
@@ -332,6 +341,29 @@ describe('WorkstreamDashboardScreen', () => {
     expect(shows('Second?')).toBe(true)
     expect(answerInput().props.value).toBe('')
     expect(sendIsDisabled()).toBe(true)
+  })
+
+  it('collapses the decision area for the chat composer keyboard', () => {
+    mocks.entries = [entry({ decisions: [textDecision(1, 'First?')] })]
+    mocks.keyboard = { height: 300, visible: true }
+    renderScreen()
+
+    expect(decisionAreaIsHidden()).toBe(true)
+  })
+
+  it('keeps the decision area while its own answer field is focused', () => {
+    mocks.entries = [entry({ decisions: [textDecision(1, 'First?')] })]
+    renderScreen()
+    act(() => answerInput().props.onFocus())
+    mocks.keyboard = { height: 300, visible: true }
+    rerenderScreen()
+
+    expect(decisionAreaIsHidden()).toBe(false)
+    expect(shows('First?')).toBe(true)
+
+    act(() => answerInput().props.onBlur())
+
+    expect(decisionAreaIsHidden()).toBe(true)
   })
 
   it('counts a waiting decision as needing you when the worker roll-up has none', () => {

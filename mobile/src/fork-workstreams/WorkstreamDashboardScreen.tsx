@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft } from 'lucide-react-native'
@@ -93,12 +93,14 @@ function DecisionCards({
   client,
   workstreamId,
   decisions,
-  todos
+  todos,
+  onAnswerFocusChange
 }: {
   client: RpcClient | null
   workstreamId: string
   decisions: readonly Decision[]
   todos: readonly Todo[]
+  onAnswerFocusChange: (focused: boolean) => void
 }) {
   // Decision id to the `updatedAt` it was answered at, so a reopen shows it again.
   const [answered, setAnswered] = useState<Readonly<Record<string, string>>>({})
@@ -121,6 +123,7 @@ function DecisionCards({
       todos={todos}
       position={position}
       total={waiting.length}
+      onAnswerFocusChange={onAnswerFocusChange}
       onAnswered={() =>
         setAnswered((previous) => ({ ...previous, [decision.id]: decision.updatedAt }))
       }
@@ -137,6 +140,7 @@ function DecisionCard({
   todos,
   position,
   total,
+  onAnswerFocusChange,
   onAnswered,
   onNext
 }: {
@@ -146,6 +150,7 @@ function DecisionCard({
   todos: readonly Todo[]
   position: number
   total: number
+  onAnswerFocusChange: (focused: boolean) => void
   onAnswered: () => void
   onNext: () => void
 }) {
@@ -155,6 +160,8 @@ function DecisionCard({
   const question = decision.presented?.question ?? decision.question
   const options = decision.presented?.options ?? decision.options
   const context = contextLine(decision, todos)
+
+  useEffect(() => () => onAnswerFocusChange(false), [onAnswerFocusChange])
 
   const answer = async (reply: { optionId: string } | { text: string }): Promise<void> => {
     if (client === null || busy) {
@@ -215,6 +222,8 @@ function DecisionCard({
             placeholder="Your answer"
             placeholderTextColor={colors.textMuted}
             onChangeText={setDraft}
+            onFocus={() => onAnswerFocusChange(true)}
+            onBlur={() => onAnswerFocusChange(false)}
           />
           <Pressable
             accessibilityRole="button"
@@ -385,6 +394,7 @@ export function WorkstreamDashboardScreen({
 }) {
   const insets = useSafeAreaInsets()
   const keyboard = useSoftKeyboard()
+  const [answerFocused, setAnswerFocused] = useState(false)
   const entries = useWorkstreams({ client, connState, hostCapabilities })
   const entry = entries.find(({ summary }) => summary.id === workstreamId) ?? null
   const capable = hostSupportsWorkstreamLiaison(hostCapabilities)
@@ -422,13 +432,14 @@ export function WorkstreamDashboardScreen({
         </View>
       ) : (
         <>
-          <View style={keyboard.visible ? styles.hidden : undefined}>
+          <View style={keyboard.visible && !answerFocused ? styles.hidden : undefined}>
             <StatusSummary entry={entry} />
             <DecisionCards
               client={client}
               workstreamId={entry.summary.id}
               decisions={entry.decisions}
               todos={entry.todos}
+              onAnswerFocusChange={setAnswerFocused}
             />
           </View>
           <View style={styles.chat}>
