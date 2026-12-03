@@ -21,6 +21,7 @@ import {
   importReleaseCheckoutModule,
   materializeReleaseCheckout,
   REPO_ROOT,
+  resolveCommit,
   type CheckoutLockOptions,
   type CheckoutStagingContext,
   type ReleaseCheckout
@@ -352,7 +353,7 @@ describe('release checkout materialization', () => {
       [firstRef, 'HEAD'],
       [secondRef, 'v1.4.191-rc.0.zy01']
     ]) {
-      const commit = git(['rev-parse', `${revision}^{commit}`])
+      const commit = resolveCommit(revision)
       git(['update-ref', ref, commit, '0'.repeat(40)])
       temporaryRefs.push({ ref, commit })
     }

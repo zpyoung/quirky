@@ -105,7 +105,10 @@ async function prepareExtractedTree(
   workspacePaths: string[],
   packageImports: PackageImports
 ): Promise<void> {
-  const resolver = workspacePaths.length > 0 ? createWorkspaceSourceResolver(root) : null
+  const resolver =
+    workspacePaths.length > 0
+      ? createWorkspaceSourceResolver(root, { legacyOrcaSource: true })
+      : null
   const rendererRoot = join(root, 'src', 'renderer', 'src')
   const walk = async (directory: string): Promise<void> => {
     for (const entry of await readdir(directory, { withFileTypes: true })) {

@@ -57,7 +57,16 @@ function packageExports(manifest, metadata) {
   return entries
 }
 
-export function createWorkspaceSourceResolver(root = process.cwd()) {
+/**
+ * Maps workspace package specifiers to their in-repo source files.
+ * `legacyOrcaSource` also honors the `orca-source` condition that releases cut before
+ * the Quirky rename carry, so a release checkout resolves against its own packages.
+ */
+export function createWorkspaceSourceResolver(
+  root = process.cwd(),
+  { legacyOrcaSource = false } = {}
+) {
+  const sourceConditions = legacyOrcaSource ? ['quirky-source', 'orca-source'] : ['quirky-source']
   root = realpathSync(root)
   const packages = new Map()
   const sources = new Map()
@@ -68,15 +77,15 @@ export function createWorkspaceSourceResolver(root = process.cwd()) {
     }
     packages.set(metadata.name, { manifest, native: manifest.startsWith('native/') })
     for (const [key, conditions] of packageExports(manifest, metadata)) {
-      if (
-        !conditions ||
-        typeof conditions !== 'object' ||
-        !Object.hasOwn(conditions, 'quirky-source')
-      ) {
+      const condition =
+        conditions && typeof conditions === 'object'
+          ? sourceConditions.find((name) => Object.hasOwn(conditions, name))
+          : undefined
+      if (!condition) {
         continue
       }
       const specifier = metadata.name + (key === '.' ? '' : key.slice(1))
-      sources.set(specifier, sourceTarget(root, manifest, conditions['quirky-source']))
+      sources.set(specifier, sourceTarget(root, manifest, conditions[condition]))
     }
   }
   return {
