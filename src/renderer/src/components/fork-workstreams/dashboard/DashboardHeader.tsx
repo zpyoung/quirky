@@ -3,8 +3,8 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
-import { getWorkstreamsBridge } from '@/fork-workstreams/workstreams-bridge-access'
 import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
 import type { Workstream } from '../../../../../shared/fork-workstreams/workstream-types'
 
 /** Name, tracker and branch chips, the liaison switch, and the rules and orchestrator entry points. */
@@ -20,16 +20,12 @@ export function DashboardHeader({
   onOpenOrchestrator: () => void
 }): React.JSX.Element {
   const [pending, setPending] = useState(false)
+  const runWorkstreamMutation = useAppStore((state) => state.runWorkstreamMutation)
   const liaisonOn = workstream.settings.liaisonEnabled === true
 
   const toggleLiaison = (enabled: boolean): void => {
-    const bridge = getWorkstreamsBridge()
-    if (!bridge) {
-      return
-    }
     setPending(true)
-    bridge
-      .setLiaisonEnabled({ id: workstream.id, enabled })
+    runWorkstreamMutation(workstream.id, 'setLiaisonEnabled', { id: workstream.id, enabled })
       .catch((error: unknown) =>
         toast.error(
           translate(

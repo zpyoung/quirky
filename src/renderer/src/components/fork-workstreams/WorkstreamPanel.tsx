@@ -18,7 +18,6 @@ import {
   selectWorkstreamMemberSessions,
   type WorkstreamMemberSession
 } from '@/fork-workstreams/workstream-selectors'
-import { getWorkstreamsBridge } from '@/fork-workstreams/workstreams-bridge-access'
 import type { CloseWorkstreamModalData } from '@/fork-workstreams/workstreams-slice'
 import { translate } from '@/i18n/i18n'
 import { detectLanguage } from '@/lib/language-detect'
@@ -190,16 +189,12 @@ function LiaisonOptIn({ workstreamId }: { workstreamId: string }): React.JSX.Ele
   const [failed, setFailed] = useState(false)
 
   const turnOn = (): void => {
-    const bridge = getWorkstreamsBridge()
-    if (!bridge) {
-      return
-    }
     setPending(true)
     setFailed(false)
-    bridge
-      .setLiaisonEnabled({ id: workstreamId, enabled: true })
-      // the change event refetches asynchronously; wait so the dashboard never opens onto stale settings
-      .then(() => useAppStore.getState().applyWorkstream(workstreamId))
+    // the mutation refetches the record from its owner, so the dashboard never opens onto stale settings
+    useAppStore
+      .getState()
+      .runWorkstreamMutation(workstreamId, 'setLiaisonEnabled', { id: workstreamId, enabled: true })
       .then(() => useAppStore.getState().openWorkstreamDashboard(workstreamId))
       .catch(() => setFailed(true))
       .finally(() => setPending(false))

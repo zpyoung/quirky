@@ -21,7 +21,7 @@ import {
   DecisionAnswerControls,
   decisionAnswerLabel,
   formatDecisionTime,
-  useWorkstreamBridgeAction,
+  useWorkstreamMutationAction,
   type DecisionAnswer
 } from './WorkstreamDecisionBatchRow'
 
@@ -248,13 +248,11 @@ function ReopenSection({
   decision: Decision
 }): React.JSX.Element {
   const [choosing, setChoosing] = useState(false)
-  const action = useWorkstreamBridgeAction()
+  const action = useWorkstreamMutationAction(workstreamId)
   const shown = decision.presented ?? { question: decision.question, options: decision.options }
   const reopen = (answer: DecisionAnswer): void => {
     void action
-      .run((bridge) =>
-        bridge.decisionReopen({ id: workstreamId, decisionId: decision.id, ...answer })
-      )
+      .run('decisionReopen', { id: workstreamId, decisionId: decision.id, ...answer })
       .then((ok) => {
         if (ok) {
           setChoosing(false)
@@ -297,7 +295,7 @@ function WaitingSection({
   workstreamId: string
   decision: Decision
 }): React.JSX.Element {
-  const action = useWorkstreamBridgeAction()
+  const action = useWorkstreamMutationAction(workstreamId)
   const shown = decision.presented ?? { question: decision.question, options: decision.options }
   return (
     <section data-testid="decision-waiting" className="flex flex-col gap-2 text-sm">
@@ -309,9 +307,11 @@ function WaitingSection({
         allowText={shown.options.length === 0}
         disabled={action.pending}
         onAnswer={(answer) => {
-          void action.run((bridge) =>
-            bridge.decisionAnswer({ id: workstreamId, decisionId: decision.id, ...answer })
-          )
+          void action.run('decisionAnswer', {
+            id: workstreamId,
+            decisionId: decision.id,
+            ...answer
+          })
         }}
       />
       <DecisionActionError error={action.error} />

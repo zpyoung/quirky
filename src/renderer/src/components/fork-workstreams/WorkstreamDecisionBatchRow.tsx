@@ -3,7 +3,11 @@ import { Check, CircleHelp } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { getWorkstreamsBridge } from '@/fork-workstreams/workstreams-bridge-access'
+import {
+  WorkstreamBridgeUnavailableError,
+  type WorkstreamMutationMethod,
+  type WorkstreamMutationParams
+} from '@/fork-workstreams/workstream-mutation-routing'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/lib/ipc-error'
 import { useAppStore } from '@/store'
@@ -12,7 +16,6 @@ import type {
   DecisionOption,
   DecisionSettlement
 } from '../../../../shared/fork-workstreams/workstream-decision-types'
-import type { WorkstreamsBridge } from '../../../../shared/fork-workstreams/workstreams-bridge-contract'
 import { sentDecisionBatches } from './workstream-activity-interleave'
 
 const RULE_PRECEDENT_PREFIX = 'rule_'
@@ -41,48 +44,51 @@ export function decisionAnswerLabel(
 }
 
 /**
- * Runs one workstreams-bridge call at a time and keeps its failure as text for the caller to show
- * inline. `run` resolves true when the call succeeded.
+ * Runs one mutation at a time against the host that owns the workstream and keeps its failure as
+ * text for the caller to show inline. `run` resolves true when the call succeeded.
  */
-export function useWorkstreamBridgeAction(): {
+export function useWorkstreamMutationAction(workstreamId: string): {
   pending: boolean
   error: string | null
-  run: (action: (bridge: WorkstreamsBridge) => Promise<unknown>) => Promise<boolean>
+  run: <M extends WorkstreamMutationMethod>(
+    method: M,
+    params: WorkstreamMutationParams<M>
+  ) => Promise<boolean>
 } {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const runWorkstreamMutation = useAppStore((state) => state.runWorkstreamMutation)
   const run = useCallback(
-    async (action: (bridge: WorkstreamsBridge) => Promise<unknown>): Promise<boolean> => {
-      const bridge = getWorkstreamsBridge()
-      if (!bridge) {
-        setError(
-          translate(
-            'components.fork-workstreams.dashboard.bridgeUnavailable',
-            'Quirky can’t reach the workstream service right now.'
-          )
-        )
-        return false
-      }
+    async <M extends WorkstreamMutationMethod>(
+      method: M,
+      params: WorkstreamMutationParams<M>
+    ): Promise<boolean> => {
       setPending(true)
       setError(null)
       try {
-        await action(bridge)
+        await runWorkstreamMutation(workstreamId, method, params)
         return true
       } catch (caught) {
         setError(
-          readIpcErrorDetail(caught) ?? (caught instanceof Error ? caught.message : String(caught))
+          caught instanceof WorkstreamBridgeUnavailableError
+            ? translate(
+                'components.fork-workstreams.dashboard.bridgeUnavailable',
+                'Quirky can’t reach the workstream service right now.'
+              )
+            : (readIpcErrorDetail(caught) ??
+                (caught instanceof Error ? caught.message : String(caught)))
         )
         return false
       } finally {
         setPending(false)
       }
     },
-    []
+    [runWorkstreamMutation, workstreamId]
   )
   return { pending, error, run }
 }
 
-/** A failed bridge call, shown where the action was taken instead of as a toast. */
+/** A failed mutation, shown where the action was taken instead of as a toast. */
 export function DecisionActionError({ error }: { error: string | null }): React.JSX.Element | null {
   if (error === null) {
     return null
@@ -301,7 +307,7 @@ export function WorkstreamDecisionBatchRow({
 }): React.JSX.Element | null {
   const decisions = useAppStore((state) => state.workstreamsById[workstreamId]?.decisions)
   const openDecisionDetail = useAppStore((state) => state.openDecisionDetail)
-  const action = useWorkstreamBridgeAction()
+  const action = useWorkstreamMutationAction(workstreamId)
   const { waiting, settledForYou } = useMemo(
     () => ({
       waiting: (decisions ?? [])
@@ -315,9 +321,7 @@ export function WorkstreamDecisionBatchRow({
     return null
   }
   const answer = (decision: Decision, value: DecisionAnswer): void => {
-    void action.run((bridge) =>
-      bridge.decisionAnswer({ id: workstreamId, decisionId: decision.id, ...value })
-    )
+    void action.run('decisionAnswer', { id: workstreamId, decisionId: decision.id, ...value })
   }
   return (
     <div

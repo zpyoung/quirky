@@ -2,21 +2,17 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { AlertTriangle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { getWorkstreamsBridge } from '@/fork-workstreams/workstreams-bridge-access'
 import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
 
 /** Shown while the liaison is switched on but stopped; Restart asks the owning host to relaunch it. */
 export function LiaisonDownBanner({ workstreamId }: { workstreamId: string }): React.JSX.Element {
   const [pending, setPending] = useState(false)
+  const runWorkstreamMutation = useAppStore((state) => state.runWorkstreamMutation)
 
   const restart = (): void => {
-    const bridge = getWorkstreamsBridge()
-    if (!bridge) {
-      return
-    }
     setPending(true)
-    bridge
-      .setLiaisonEnabled({ id: workstreamId, enabled: true })
+    runWorkstreamMutation(workstreamId, 'setLiaisonEnabled', { id: workstreamId, enabled: true })
       .catch((error: unknown) =>
         toast.error(
           translate(

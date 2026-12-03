@@ -13,15 +13,11 @@ import { i18n } from '../../i18n/i18n'
 const mocks = vi.hoisted(() => ({
   state: {} as Record<string, unknown>,
   openDecisionDetail: vi.fn(),
-  bridge: { decisionAnswer: vi.fn() }
+  runWorkstreamMutation: vi.fn()
 }))
 
 vi.mock('@/store', () => ({
   useAppStore: (selector: (state: Record<string, unknown>) => unknown) => selector(mocks.state)
-}))
-
-vi.mock('@/fork-workstreams/workstreams-bridge-access', () => ({
-  getWorkstreamsBridge: () => mocks.bridge
 }))
 
 import { WorkstreamDecisionBatchRow } from './WorkstreamDecisionBatchRow'
@@ -102,7 +98,8 @@ const mounted: Root[] = []
 async function renderRow(decisions: Decision[], batchId = 'batch-2'): Promise<HTMLElement> {
   mocks.state = {
     workstreamsById: { 'ws-1': workstream(decisions) },
-    openDecisionDetail: mocks.openDecisionDetail
+    openDecisionDetail: mocks.openDecisionDetail,
+    runWorkstreamMutation: mocks.runWorkstreamMutation
   }
   const container = document.createElement('div')
   document.body.appendChild(container)
@@ -132,7 +129,7 @@ async function click(button: HTMLButtonElement | undefined): Promise<void> {
 describe('WorkstreamDecisionBatchRow', () => {
   beforeEach(async () => {
     vi.clearAllMocks()
-    mocks.bridge.decisionAnswer.mockResolvedValue({})
+    mocks.runWorkstreamMutation.mockResolvedValue({})
     await i18n.changeLanguage('en')
   })
 
@@ -164,7 +161,7 @@ describe('WorkstreamDecisionBatchRow', () => {
 
     await click(buttonsByText(container, 'Allow decimal.js')[1])
 
-    expect(mocks.bridge.decisionAnswer).toHaveBeenCalledWith({
+    expect(mocks.runWorkstreamMutation).toHaveBeenCalledWith('ws-1', 'decisionAnswer', {
       id: 'ws-1',
       decisionId: 'dec_9',
       optionId: 'allow'

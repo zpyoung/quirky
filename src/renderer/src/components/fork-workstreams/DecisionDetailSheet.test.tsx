@@ -13,18 +13,11 @@ import { i18n } from '../../i18n/i18n'
 const mocks = vi.hoisted(() => ({
   state: {} as Record<string, unknown>,
   openDecisionDetail: vi.fn(),
-  bridge: {
-    decisionAnswer: vi.fn(),
-    decisionReopen: vi.fn()
-  }
+  runWorkstreamMutation: vi.fn()
 }))
 
 vi.mock('@/store', () => ({
   useAppStore: (selector: (state: Record<string, unknown>) => unknown) => selector(mocks.state)
-}))
-
-vi.mock('@/fork-workstreams/workstreams-bridge-access', () => ({
-  getWorkstreamsBridge: () => mocks.bridge
 }))
 
 import { DecisionDetailSheet } from './DecisionDetailSheet'
@@ -114,7 +107,8 @@ const mounted: Root[] = []
 async function renderSheet(decisions: Decision[], decisionId: string): Promise<void> {
   mocks.state = {
     workstreamsById: { 'ws-1': workstream(decisions) },
-    openDecisionDetail: mocks.openDecisionDetail
+    openDecisionDetail: mocks.openDecisionDetail,
+    runWorkstreamMutation: mocks.runWorkstreamMutation
   }
   const container = document.createElement('div')
   document.body.appendChild(container)
@@ -154,8 +148,7 @@ const text = (): string => document.body.textContent ?? ''
 describe('DecisionDetailSheet', () => {
   beforeEach(async () => {
     vi.clearAllMocks()
-    mocks.bridge.decisionAnswer.mockResolvedValue({})
-    mocks.bridge.decisionReopen.mockResolvedValue({})
+    mocks.runWorkstreamMutation.mockResolvedValue({})
     await i18n.changeLanguage('en')
   })
 
@@ -224,7 +217,7 @@ describe('DecisionDetailSheet', () => {
     await click(buttonByText('Reopen'))
     await click(buttonByText('Keep retrying'))
 
-    expect(mocks.bridge.decisionReopen).toHaveBeenCalledWith({
+    expect(mocks.runWorkstreamMutation).toHaveBeenCalledWith('ws-1', 'decisionReopen', {
       id: 'ws-1',
       decisionId: 'dec_7',
       optionId: 'keep'
@@ -237,15 +230,15 @@ describe('DecisionDetailSheet', () => {
 
     await click(buttonByText('Skip the retry'))
 
-    expect(mocks.bridge.decisionAnswer).toHaveBeenCalledWith({
+    expect(mocks.runWorkstreamMutation).toHaveBeenCalledWith('ws-1', 'decisionAnswer', {
       id: 'ws-1',
       decisionId: 'dec_8',
       optionId: 'skip'
     })
   })
 
-  it('shows a bridge failure inline', async () => {
-    mocks.bridge.decisionAnswer.mockRejectedValue(new Error('decision_state'))
+  it('shows a mutation failure inline', async () => {
+    mocks.runWorkstreamMutation.mockRejectedValue(new Error('decision_state'))
     const waiting = decision(8, { state: 'waiting-on-you', settlement: null })
     await renderSheet([waiting], 'dec_8')
 

@@ -5,6 +5,12 @@ import type { IssueStatus } from '../../../shared/issues/issue-types'
 import type { AppState } from '../store/types'
 import { sweepSupersededOrchestratorTabs } from './workstream-orchestrator-tabs'
 import {
+  dispatchWorkstreamMutation,
+  type WorkstreamMutationMethod,
+  type WorkstreamMutationParams,
+  type WorkstreamMutationResultOf
+} from './workstream-mutation-routing'
+import {
   getWorkstreamsBridge,
   readRuntimeWorkstream,
   readRuntimeWorkstreams,
@@ -36,6 +42,15 @@ export type WorkstreamsSlice = {
   hydrateWorkstreams: () => Promise<void>
   /** Refetches one workstream from its owning host; archived ones leave the store. */
   applyWorkstream: (id: string) => Promise<void>
+  /**
+   * Sends a mutation to the host that owns the workstream (a paired host or this one), then
+   * refetches the record from that host. Rejects with the host's error.
+   */
+  runWorkstreamMutation: <M extends WorkstreamMutationMethod>(
+    id: string,
+    method: M,
+    params: WorkstreamMutationParams<M>
+  ) => Promise<WorkstreamMutationResultOf<M>>
   removeWorkstreamFromStore: (id: string) => void
   /** Closes chat tabs of replaced orchestrator sessions in each workstream's home workspace. */
   sweepOrchestratorTabs: () => void
@@ -289,6 +304,16 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
       } catch {
         // an id this host does not own (or cannot reach) leaves the store as it was
       }
+    },
+    runWorkstreamMutation: async (id, method, params) => {
+      const result = await dispatchWorkstreamMutation(
+        ownerEnvironmentById.get(id) ?? null,
+        getWorkstreamsBridge(),
+        method,
+        params
+      )
+      await get().applyWorkstream(id)
+      return result
     },
     removeWorkstreamFromStore: (id) => {
       markPushed(id)

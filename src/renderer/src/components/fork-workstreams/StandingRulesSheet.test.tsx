@@ -12,15 +12,11 @@ import { i18n } from '../../i18n/i18n'
 
 const mocks = vi.hoisted(() => ({
   state: {} as Record<string, unknown>,
-  bridge: { ruleAdd: vi.fn(), ruleRemove: vi.fn() }
+  runWorkstreamMutation: vi.fn()
 }))
 
 vi.mock('@/store', () => ({
   useAppStore: (selector: (state: Record<string, unknown>) => unknown) => selector(mocks.state)
-}))
-
-vi.mock('@/fork-workstreams/workstreams-bridge-access', () => ({
-  getWorkstreamsBridge: () => mocks.bridge
 }))
 
 import { StandingRulesSheet } from './StandingRulesSheet'
@@ -93,7 +89,10 @@ function workstream(rules: StandingRule[], decisions: Decision[] = []): Workstre
 const mounted: Root[] = []
 
 async function renderSheet(rules: StandingRule[], decisions: Decision[] = []): Promise<void> {
-  mocks.state = { workstreamsById: { 'ws-1': workstream(rules, decisions) } }
+  mocks.state = {
+    workstreamsById: { 'ws-1': workstream(rules, decisions) },
+    runWorkstreamMutation: mocks.runWorkstreamMutation
+  }
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
@@ -129,8 +128,7 @@ async function typeInto(input: HTMLInputElement, value: string): Promise<void> {
 describe('StandingRulesSheet', () => {
   beforeEach(async () => {
     vi.clearAllMocks()
-    mocks.bridge.ruleAdd.mockResolvedValue({})
-    mocks.bridge.ruleRemove.mockResolvedValue(undefined)
+    mocks.runWorkstreamMutation.mockResolvedValue(undefined)
     await i18n.changeLanguage('en')
   })
 
@@ -182,7 +180,10 @@ describe('StandingRulesSheet', () => {
     await typeInto(input, '  api work before web  ')
     await click(buttonByText('Add'))
 
-    expect(mocks.bridge.ruleAdd).toHaveBeenCalledWith({ id: 'ws-1', text: 'api work before web' })
+    expect(mocks.runWorkstreamMutation).toHaveBeenCalledWith('ws-1', 'ruleAdd', {
+      id: 'ws-1',
+      text: 'api work before web'
+    })
     expect(input.value).toBe('')
   })
 
@@ -191,6 +192,9 @@ describe('StandingRulesSheet', () => {
 
     await click(buttonByText('Remove'))
 
-    expect(mocks.bridge.ruleRemove).toHaveBeenCalledWith({ id: 'ws-1', ruleId: 'rule_1' })
+    expect(mocks.runWorkstreamMutation).toHaveBeenCalledWith('ws-1', 'ruleRemove', {
+      id: 'ws-1',
+      ruleId: 'rule_1'
+    })
   })
 })
