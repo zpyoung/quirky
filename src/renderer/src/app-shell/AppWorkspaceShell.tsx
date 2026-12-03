@@ -32,6 +32,9 @@ const MobilePage = lazy(() => import('../components/mobile/MobilePage'))
 const WorkstreamArchivePage = lazy(
   () => import('../components/fork-workstreams/WorkstreamArchivePage')
 )
+const WorkstreamDashboardPage = lazy(
+  () => import('../components/fork-workstreams/dashboard/WorkstreamDashboardPage')
+)
 const IssuesPage = lazy(() => import('../components/issues/IssuesPage'))
 const Terminal = lazy(() => import('../components/Terminal'))
 
@@ -91,6 +94,7 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
         <IssuesPage {...issuesPageData} />
       ) : null}
       {activeView === 'workstreams-archive' ? <WorkstreamArchivePage /> : null}
+      {activeView === 'workstream-dashboard' ? <WorkstreamDashboardPage /> : null}
       {activeView === 'terminal' && creationLayoutActive && activePendingCreationId ? (
         <WorktreeCreationPanel
           creationId={activePendingCreationId}

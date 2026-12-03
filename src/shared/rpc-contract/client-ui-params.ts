@@ -131,6 +131,7 @@ export const TopLevelViewSchema = z.enum([
   'heimdall',
   'ledger',
   'workstreams-archive',
+  'workstream-dashboard',
   'issues'
 ])
 

@@ -137,3 +137,4 @@ export type TopLevelView =
   | 'issues'
   | 'heimdall'
   | 'workstreams-archive'
+  | 'workstream-dashboard'
