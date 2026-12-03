@@ -17,6 +17,7 @@ import {
   getActiveNotificationDeliveryService
 } from '../notifications/notification-delivery-service'
 import { setWorkspaceQuietPredicate } from '../runtime/workspace-notification-mute'
+import { setReplacementSessionStopper } from './workstream-liaison-lifecycle'
 import { WorkstreamMemberIndex } from './workstream-member-index'
 import { createMilestoneNotifier } from './workstream-milestone'
 import type { TerminalWorkerWait } from './workstream-service-ports'
@@ -124,9 +125,11 @@ function build() {
     terminalWaits: new Array<TerminalWorkerWait>(),
     existence: new Map<string, boolean | 'unverified'>(),
     existenceChecks: new Array<string>(),
-    removals: new Array<{ worktreeId: string; hostId?: string; changesUnknown?: boolean }>()
+    removals: new Array<{ worktreeId: string; hostId?: string; changesUnknown?: boolean }>(),
+    stopped: new Array<string>()
   }
   let minted = 0
+  let whileLaunching: (() => void) | null = null
 
   const service = {
     list: () => Promise.resolve(record.archivedAt === null ? [summaryOf(record)] : []),
@@ -174,6 +177,11 @@ function build() {
     }
   }
 
+  setReplacementSessionStopper((sessionId) => {
+    state.stopped.push(sessionId)
+    return Promise.resolve()
+  })
+
   const supervisor = new WorkstreamSupervisor({
     service,
     mailbox: {
@@ -200,11 +208,13 @@ function build() {
       resume: ({ sessionId, providerSessionId, role }) => {
         const calls = role === 'liaison' ? liaisonCalls : orchestratorCalls
         calls.resume.push({ sessionId, providerSessionId })
+        whileLaunching?.()
         return state.resumeFails ? Promise.reject(new Error('refused')) : Promise.resolve()
       },
       launchFresh: ({ sessionId, prompt, role }) => {
         const calls = role === 'liaison' ? liaisonCalls : orchestratorCalls
         calls.fresh.push({ sessionId, prompt })
+        whileLaunching?.()
         return Promise.resolve()
       }
     },
@@ -243,6 +253,9 @@ function build() {
     liaisonCalls,
     state,
     current: () => record,
+    duringLaunch: (change: () => void) => {
+      whileLaunching = change
+    },
     advance: (ms: number) => {
       clock += ms
     },
@@ -733,6 +746,66 @@ describe('WorkstreamSupervisor liaison', () => {
 
     expect(harness.liaisonCalls.resume).toEqual([])
     expect(harness.liaisonCalls.fresh).toEqual([])
+  })
+
+  describe('a replacement that is no longer wanted', () => {
+    it.each([
+      ['resumed', false],
+      ['started fresh', true]
+    ])('stops a liaison %s when it was turned off meanwhile', async (_name, resumeFails) => {
+      harness.state.resumeFails = resumeFails
+      harness.duringLaunch(() =>
+        harness.edit((draft) => {
+          draft.settings.liaisonEnabled = false
+          if (draft.liaison) {
+            draft.liaison.state = 'stopped'
+          }
+        })
+      )
+
+      await liaisonDies()
+
+      expect(harness.state.stopped).toHaveLength(1)
+      expect(harness.current().liaison).toMatchObject({
+        agentSessionId: LIAISON_SESSION,
+        state: 'stopped'
+      })
+      expect(harness.current().activity.map((entry) => entry.kind)).not.toContain(
+        'liaison-restarted'
+      )
+    })
+
+    it('stops the replacement of a workstream archived meanwhile', async () => {
+      harness.duringLaunch(() =>
+        harness.edit((draft) => {
+          draft.archivedAt = '2026-12-02T10:01:00.000Z'
+        })
+      )
+
+      await liaisonDies()
+
+      expect(harness.state.stopped).toEqual(['orch_1'])
+      expect(harness.current().liaison?.state).toBe('stopped')
+    })
+
+    it('stops the replacement when another liaison took the seat, and leaves that one alone', async () => {
+      harness.duringLaunch(() =>
+        harness.edit((draft) => {
+          if (draft.liaison) {
+            draft.liaison.agentSessionId = 'liaison_other'
+            draft.liaison.state = 'running'
+          }
+        })
+      )
+
+      await liaisonDies()
+
+      expect(harness.state.stopped).toEqual(['orch_1'])
+      expect(harness.current().liaison).toMatchObject({
+        agentSessionId: 'liaison_other',
+        state: 'running'
+      })
+    })
   })
 
   it('checks a dead liaison at app start', async () => {

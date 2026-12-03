@@ -10,6 +10,7 @@ import {
 } from '../../../../../shared/fork-ask-question-tool/ask-question-schema'
 import type { AskDb } from '../../../../fork-ask-question-tool/ask-db'
 import { isApprovalRequestId } from '../../../approvals/approval-gate'
+import { DECISION_REQUEST_ID_PREFIX } from '../../../../../shared/fork-workstreams/workstream-decision-types'
 import { PublicRpcError } from '../../public-rpc-error'
 import { validateAskAnswerSubmission } from '../../../../../shared/fork-ask-question-tool/ask-answer-validation'
 import { registryEventFromRow } from './ask-envelope-from-row'
@@ -168,19 +169,35 @@ export const ASK_METHODS = [
       if (!row || isTerminalAskStatus(row.status)) {
         return { committed: false }
       }
-      if (isApprovalRequestId(row.request_id) && !isUserApprovalAnswerer(caller, clientKind)) {
-        throw new PublicRpcError(
-          'unauthorized',
-          'approval_requires_user',
-          [
-            {
-              command: 'wait for the user to answer in Quirky',
-              why: 'approval prompts cannot be answered by an agent or CLI'
-            }
-          ],
-          undefined,
-          'This is an approval prompt; only the user can answer it in the Quirky app.'
-        )
+      if (!isUserApprovalAnswerer(caller, clientKind)) {
+        if (isApprovalRequestId(row.request_id)) {
+          throw new PublicRpcError(
+            'unauthorized',
+            'approval_requires_user',
+            [
+              {
+                command: 'wait for the user to answer in Quirky',
+                why: 'approval prompts cannot be answered by an agent or CLI'
+              }
+            ],
+            undefined,
+            'This is an approval prompt; only the user can answer it in the Quirky app.'
+          )
+        }
+        if (row.request_id.startsWith(`${DECISION_REQUEST_ID_PREFIX}:`)) {
+          throw new PublicRpcError(
+            'unauthorized',
+            'decision_requires_user',
+            [
+              {
+                command: 'wait for the user to answer in Quirky',
+                why: 'workstream decisions cannot be answered by an agent or CLI'
+              }
+            ],
+            undefined,
+            'This is a workstream decision; only the user can answer it in the Quirky app.'
+          )
+        }
       }
       const spec = JSON.parse(row.spec_json) as AskSpec
       const validation = validateAskAnswerSubmission(spec, params.answers, params.skipped)

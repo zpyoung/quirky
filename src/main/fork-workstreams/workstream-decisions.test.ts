@@ -206,6 +206,7 @@ describe('WorkstreamDecisions', () => {
   let dismissed: string[]
   let timers: { fn: () => void; ms: number; cancelled: boolean }[]
   let canMove: boolean
+  let failMutations: number
 
   beforeEach(() => {
     store = workstream()
@@ -215,11 +216,16 @@ describe('WorkstreamDecisions', () => {
     dismissed = []
     timers = []
     canMove = true
+    failMutations = 0
     decisions = new WorkstreamDecisions({
       workstreams: {
         get: () => ({ workstream: structuredClone(store) }),
         resolveId: (id) => id ?? 'ws1',
         mutate: (_id, change) => {
+          if (failMutations > 0) {
+            failMutations -= 1
+            return Promise.reject(new Error('disk full'))
+          }
           const draft = structuredClone(store)
           try {
             change(draft)
@@ -235,7 +241,12 @@ describe('WorkstreamDecisions', () => {
       notify: (notice) => notices.push(notice),
       dismissNotice: (notificationId) => dismissed.push(notificationId),
       canMove: () => canMove,
-      paneKeyFor: (_record, target) => paneKey(target === 'liaison' ? LIAISON : ORCHESTRATOR),
+      paneKeyFor: (record, target) =>
+        paneKey(
+          target === 'liaison'
+            ? (record.liaison?.agentSessionId ?? LIAISON)
+            : (record.orchestrator.agentSessionId ?? ORCHESTRATOR)
+        ),
       roleOf: (_id, caller) =>
         caller.agentSessionId === ORCHESTRATOR
           ? 'orchestrator'
@@ -501,7 +512,8 @@ describe('WorkstreamDecisions', () => {
       expect(notices[0]).toMatchObject({
         title: '2 decisions need you',
         notificationId: `workstream-decisions:ws1:${byId(first.id).batchId}`,
-        worktreeId: 'folder:home1'
+        worktreeId: 'folder:home1',
+        workstream: { workstreamId: 'ws1', hostId: 'local' }
       })
       expect(byId(first.id).sentAt).not.toBeNull()
       expect(byId(first.id).batchId).toBe(byId(second.id).batchId)
@@ -550,6 +562,22 @@ describe('WorkstreamDecisions', () => {
       await decisions.answer({ id: 'ws1', decisionId: second.id, optionId: 'allow' }, AS_USER)
 
       expect(dismissed).toEqual([notificationId])
+    })
+
+    it('keeps the one live ask when two identical passes race', async () => {
+      const asked = await request()
+
+      const results = await Promise.allSettled([
+        decisions.pass({ decisionId: asked.id }, AS_LIAISON),
+        decisions.pass({ decisionId: asked.id }, AS_LIAISON)
+      ])
+
+      expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected'])
+      expect(results.find((result) => result.status === 'rejected')).toMatchObject({
+        reason: { reason: 'decision_state' }
+      })
+      expect(byId(asked.id).state).toBe('waiting-on-you')
+      expect(registry.live().map((ask) => ask.askId)).toEqual([byId(asked.id).askId])
     })
 
     it('refuses to pass a decision that is not awaiting the liaison', async () => {
@@ -639,6 +667,25 @@ describe('WorkstreamDecisions', () => {
         decisions.answer({ id: 'ws1', decisionId: floored.id, optionId: 'nope' }, AS_USER)
       ).rejects.toMatchObject({ reason: 'invalid_argument' })
       expect(byId(floored.id).state).toBe('waiting-on-you')
+    })
+
+    it('reports a settlement that could not be saved, and settles when the answer is retried', async () => {
+      const asked = await request('Drop it?', { floor: 'irreversible' })
+      failMutations = 1
+
+      await expect(
+        decisions.answer({ id: 'ws1', decisionId: asked.id, optionId: 'helper' }, AS_USER)
+      ).rejects.toThrow('disk full')
+
+      expect(registry.live()).toEqual([])
+      expect(byId(asked.id).state).toBe('waiting-on-you')
+
+      const { decision } = await decisions.answer(
+        { id: 'ws1', decisionId: asked.id, optionId: 'helper' },
+        AS_USER
+      )
+
+      expect(decision).toMatchObject({ state: 'settled', settlement: { by: 'user' } })
     })
 
     it('dismisses the per-ask notification in the fallback', async () => {
@@ -886,6 +933,47 @@ describe('WorkstreamDecisions', () => {
       expect(timers.every((timer) => timer.cancelled)).toBe(true)
     })
 
+    it('moves an ask left on a dead liaison pane to the replacement, and leaves orchestrator asks', async () => {
+      const floored = await request('Drop it?', { floor: 'irreversible' })
+      const firstAsk = byId(floored.id).askId
+      store.liaison = liaisonIn('stopped')
+      const onOrchestrator = await request('Other?')
+      const orchestratorAsk = byId(onOrchestrator.id).askId
+      store.liaison = { ...liaisonIn('running'), agentSessionId: 'claude_liaison_2' }
+
+      await decisions.onLiaisonRunning('ws1')
+      await flush()
+
+      expect(byId(floored.id).askId).not.toBe(firstAsk)
+      expect(byId(floored.id).batchId).not.toBeNull()
+      expect(registry.asks.find((ask) => ask.askId === firstAsk)?.status).toBe('unavailable')
+      expect(registry.live().find((ask) => ask.askId === byId(floored.id).askId)).toMatchObject({
+        paneKey: paneKey('claude_liaison_2'),
+        requestId: decisionRequestId('ws1', floored.id, 1)
+      })
+      expect(byId(onOrchestrator.id).askId).toBe(orchestratorAsk)
+      expect(byId(floored.id).state).toBe('waiting-on-you')
+
+      await decisions.onLiaisonRunning('ws1')
+      expect(registry.live()).toHaveLength(2)
+      await decisions.answer({ id: 'ws1', decisionId: floored.id, optionId: 'helper' }, AS_USER)
+      expect(byId(floored.id).state).toBe('settled')
+    })
+
+    it('retires the sent batch notice and sends the moved ask in a new batch', async () => {
+      canMove = false
+      const asked = await request('Drop it?', { floor: 'irreversible' })
+      const sentNotice = notices[0]?.notificationId
+      store.liaison = { ...liaisonIn('running'), agentSessionId: 'claude_liaison_2' }
+
+      await decisions.onLiaisonRunning('ws1')
+
+      expect(dismissed).toContain(sentNotice)
+      expect(notices).toHaveLength(2)
+      expect(notices[1]).toMatchObject({ paneKey: paneKey('claude_liaison_2') })
+      expect(notices[1]?.notificationId).toBe(`workstream-decisions:ws1:${byId(asked.id).batchId}`)
+    })
+
     it('signals the liaison again for each decision still awaiting it once it runs', async () => {
       const first = await request('first')
       const second = await request('second')
@@ -994,6 +1082,46 @@ describe('WorkstreamDecisions', () => {
       await request('one more')
 
       expect(store.decisions).toHaveLength(MAX_WORKSTREAM_DECISIONS + 1)
+    })
+  })
+
+  describe('cap on transitions', () => {
+    const settledSeeds = (count: number, from = 1): Decision[] =>
+      Array.from({ length: count }, (_, index) => seededDecision(from + index))
+
+    it('prunes once an answer makes a decision evictable, keeping the one just settled', async () => {
+      store = workstream({
+        decisions: [
+          ...settledSeeds(MAX_WORKSTREAM_DECISIONS),
+          seededDecision(MAX_WORKSTREAM_DECISIONS + 1, {
+            state: 'waiting-on-you',
+            settlement: null
+          })
+        ]
+      })
+
+      await decisions.answer(
+        { id: 'ws1', decisionId: `dec_seed_${MAX_WORKSTREAM_DECISIONS + 1}`, text: 'go' },
+        AS_USER
+      )
+
+      expect(store.decisions).toHaveLength(MAX_WORKSTREAM_DECISIONS)
+      expect(byId(`dec_seed_${MAX_WORKSTREAM_DECISIONS + 1}`).state).toBe('settled')
+      expect(store.decisions?.some((decision) => decision.id === 'dec_seed_1')).toBe(false)
+    })
+
+    it('never prunes the highest-numbered decision, so a number is not handed out twice', async () => {
+      store = workstream({
+        decisions: [seededDecision(900), ...settledSeeds(MAX_WORKSTREAM_DECISIONS)]
+      })
+
+      await decisions.reopen({ id: 'ws1', decisionId: 'dec_seed_2', text: 'changed' }, AS_USER)
+
+      expect(store.decisions).toHaveLength(MAX_WORKSTREAM_DECISIONS)
+      expect(byId('dec_seed_900').number).toBe(900)
+      expect(store.decisions?.some((decision) => decision.id === 'dec_seed_1')).toBe(false)
+      const next = await request('after pruning')
+      expect(next.number).toBe(901)
     })
   })
 

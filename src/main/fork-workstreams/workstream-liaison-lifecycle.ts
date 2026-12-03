@@ -38,6 +38,19 @@ export function notifyLiaisonState(workstreamId: string, state: LiaisonState): v
   }
 }
 
+let replacementSessionStopper: ((sessionId: string) => Promise<void>) | null = null
+
+export function setReplacementSessionStopper(
+  stopper: ((sessionId: string) => Promise<void>) | null
+): void {
+  replacementSessionStopper = stopper
+}
+
+/** Closes a session a restart started and the workstream no longer wants, through the stop port the lifecycle uses. */
+export function stopReplacementSession(sessionId: string): Promise<void> {
+  return replacementSessionStopper?.(sessionId) ?? Promise.resolve()
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
@@ -50,7 +63,9 @@ export class WorkstreamLiaisonLifecycle {
   constructor(
     private readonly book: WorkstreamRecordBook,
     private readonly ports: WorkstreamPorts
-  ) {}
+  ) {
+    setReplacementSessionStopper((sessionId) => ports.stopOrchestrator(sessionId))
+  }
 
   /**
    * Starts a liaison on a new Run and settles its state; a failed start leaves it `stopped` so the

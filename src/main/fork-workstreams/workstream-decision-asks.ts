@@ -4,22 +4,20 @@ import type { AskQuestion, AskSpec } from '../../shared/fork-ask-question-tool/a
 import {
   DECISION_BATCH_WINDOW_MS,
   DECISION_REQUEST_ID_PREFIX,
-  LIAISON_ENVELOPE_BODY_MAX,
-  MAX_WORKSTREAM_DECISIONS,
   type Decision,
-  type DecisionOption,
-  type DecisionSettlement,
-  type LiaisonSignal,
-  type StandingRule
+  type DecisionOption
 } from '../../shared/fork-workstreams/workstream-decision-types'
 import { decisionsInBatch } from '../../shared/fork-workstreams/workstream-decision-rules'
-import type {
-  Workstream,
-  WorkstreamDecisionRequestParams
-} from '../../shared/fork-workstreams/workstream-types'
-import { PublicRpcError } from '../runtime/rpc/public-rpc-error'
+import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
+import {
+  findDecision,
+  oneLine,
+  presentedOptions,
+  presentedQuestion,
+  requireState,
+  type UserAnswer
+} from './workstream-decision-records'
 import { ANSWER_QUESTION_ID, type EscalationAskRegistry } from './workstream-escalation'
-import { workstreamError } from './workstream-escalation-port'
 
 export type DecisionTarget = 'orchestrator' | 'liaison'
 
@@ -29,6 +27,8 @@ export type DecisionNotice = {
   body: string
   worktreeId: string
   paneKey: string
+  /** Where a tap opens the workstream dashboard; set on a batch, which spans several decisions. */
+  workstream?: { workstreamId: string; hostId: string }
 }
 
 /** What the asks and their batches need from the host; the ledger adds callers and signals. */
@@ -49,7 +49,6 @@ export type DecisionAskDeps = {
 }
 
 export type OpenAsk = { workstreamId: string; decisionId: string }
-export type UserAnswer = { optionId: string | null; text: string | null; label: string }
 type OpenBatch = { batchId: string; openedAt: number; cancel: () => void }
 type AskedDecision = { askId: string; paneKey: string | null }
 type ShownQuestion = {
@@ -94,21 +93,6 @@ export function askNotificationId(askId: string): string {
   return `ask-pending-${askId}`
 }
 
-const ONE_LINE_MAX = 160
-
-export function oneLine(text: string, max = ONE_LINE_MAX): string {
-  const flat = text.replace(/\s+/g, ' ').trim()
-  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat
-}
-
-export function presentedQuestion(decision: Decision): string {
-  return decision.presented?.question ?? decision.question
-}
-
-export function presentedOptions(decision: Decision): DecisionOption[] {
-  return decision.presented?.options ?? decision.options
-}
-
 function buildAskSpec(shown: ShownQuestion): AskSpec {
   const common = {
     id: ANSWER_QUESTION_ID,
@@ -131,44 +115,6 @@ function buildAskSpec(shown: ShownQuestion): AskSpec {
   return { questions: [asked] }
 }
 
-export function invalidArgument(message: string): PublicRpcError {
-  return new PublicRpcError('invalid_argument', 'invalid_argument', [], undefined, message)
-}
-
-export function readChoice(
-  decision: Decision,
-  params: { optionId?: string; text?: string }
-): UserAnswer {
-  const text = params.text?.trim()
-  if (params.optionId === undefined && !text) {
-    throw invalidArgument('Answer with an option or some text.')
-  }
-  if (params.optionId !== undefined) {
-    const option = presentedOptions(decision).find((candidate) => candidate.id === params.optionId)
-    if (!option) {
-      throw invalidArgument('That option is not one of the decision’s options.')
-    }
-    return { optionId: option.id, text: null, label: option.label }
-  }
-  return { optionId: null, text: text ?? '', label: text ?? '' }
-}
-
-export function findDecision(record: Workstream, decisionId: string): Decision {
-  const decision = (record.decisions ?? []).find((candidate) => candidate.id === decisionId)
-  if (!decision) {
-    throw workstreamError('decision_not_found', 'That decision does not exist.', { decisionId })
-  }
-  return decision
-}
-
-export function requireState(decision: Decision, state: Decision['state']): void {
-  if (decision.state !== state) {
-    throw workstreamError('decision_state', `That decision is ${decision.state}.`, {
-      state: decision.state
-    })
-  }
-}
-
 /**
  * Each waiting decision's ask and the batches that announce them. Asks on the liaison pane join a
  * batch; asks on the orchestrator pane notify one by one.
@@ -178,6 +124,7 @@ export class DecisionAsks {
   private readonly batches = new Map<string, OpenBatch>()
   private readonly reanchoring = new Set<string>()
   private readonly generations = new Map<string, number>()
+  private readonly panes = new Map<string, string | null>()
 
   constructor(private readonly deps: DecisionAskDeps) {}
 
@@ -244,13 +191,24 @@ export class DecisionAsks {
       { requestId: decisionRequestId(workstream.id, decisionId, generation) }
     )
     this.open.set(askId, { workstreamId: workstream.id, decisionId })
+    this.panes.set(askId, paneKey)
     return { askId, paneKey }
   }
 
-  /** Cancels an ask whose decision never got recorded. */
-  discard(askId: string | null): void {
-    if (askId !== null) {
-      this.cancelQuietly(askId)
+  /** Cancels an ask whose decision never got recorded; a request id is shared, so a decision that holds the ask keeps it. */
+  discardUnlessRecorded(workstreamId: string, askId: string | null): void {
+    if (askId === null || this.isRecorded(workstreamId, askId)) {
+      return
+    }
+    this.cancelQuietly(askId)
+  }
+
+  private isRecorded(workstreamId: string, askId: string): boolean {
+    try {
+      const { workstream } = this.deps.workstreams.get(workstreamId)
+      return (workstream.decisions ?? []).some((decision) => decision.askId === askId)
+    } catch {
+      return false
     }
   }
 
@@ -314,6 +272,35 @@ export class DecisionAsks {
     }
   }
 
+  /** A new liaison session sits on a new pane: asks left on the dead liaison's pane move to it. */
+  async moveToLiaisonPane(workstreamId: string): Promise<void> {
+    const { workstream } = this.deps.workstreams.get(workstreamId)
+    const pane = this.deps.paneKeyFor(workstream, 'liaison')
+    const stale = (workstream.decisions ?? []).filter(
+      (decision) =>
+        decision.state === 'waiting-on-you' &&
+        decision.askId !== null &&
+        decision.batchId !== null &&
+        this.panes.get(decision.askId) !== pane
+    )
+    if (pane === null || stale.length === 0) {
+      return
+    }
+    const sentBatches = new Set(
+      stale.flatMap((decision) => (decision.sentAt === null ? [] : (decision.batchId ?? [])))
+    )
+    for (const decision of stale) {
+      await this.reanchor(workstreamId, decision.id, 'liaison')
+    }
+    for (const batchId of sentBatches) {
+      this.deps.dismissNotice(batchNotificationId(workstreamId, batchId))
+    }
+    const open = this.batches.get(workstreamId)
+    if (open && !this.deps.canMove(workstreamId)) {
+      await this.sendBatch(workstreamId, open.batchId)
+    }
+  }
+
   private cancelQuietly(askId: string): void {
     this.reanchoring.add(askId)
     try {
@@ -356,13 +343,17 @@ export class DecisionAsks {
         current.updatedAt = new Date(this.deps.now()).toISOString()
       })
     } catch (error) {
-      this.discard(ask.askId)
+      this.discardUnlessRecorded(workstreamId, ask.askId)
       throw error
     }
     this.notifyAsk(updated, findDecision(updated, decisionId), ask)
   }
 
-  private async reanchor(workstreamId: string, decisionId: string): Promise<void> {
+  private async reanchor(
+    workstreamId: string,
+    decisionId: string,
+    target: DecisionTarget = 'orchestrator'
+  ): Promise<void> {
     const { workstream } = this.deps.workstreams.get(workstreamId)
     const decision = findDecision(workstream, decisionId)
     const generation = this.nextGeneration(decision)
@@ -372,18 +363,21 @@ export class DecisionAsks {
     const ask = await this.register(
       workstream,
       decision.id,
-      'orchestrator',
+      target,
       this.shownOf(decision),
       generation
     )
+    const batchId = target === 'liaison' ? this.joinBatch(workstreamId) : null
     const updated = await this.deps.workstreams.mutate(workstreamId, (draft) => {
       const current = findDecision(draft, decisionId)
       current.askId = ask.askId
-      current.batchId = null
+      current.batchId = batchId
       current.sentAt = null
       current.updatedAt = new Date(this.deps.now()).toISOString()
     })
-    this.notifyAsk(updated, findDecision(updated, decisionId), ask)
+    if (target === 'orchestrator') {
+      this.notifyAsk(updated, findDecision(updated, decisionId), ask)
+    }
   }
 
   // after a restart with no live ask, earlier generations may exist, so a clock reading cannot collide with them
@@ -463,102 +457,8 @@ export class DecisionAsks {
       paneKey:
         this.deps.paneKeyFor(updated, 'liaison') ??
         this.deps.paneKeyFor(updated, 'orchestrator') ??
-        ''
+        '',
+      workstream: { workstreamId, hostId: updated.home.hostId }
     })
-  }
-}
-
-export function answerPayload(answer: { optionId: string | null; text: string | null }): {
-  optionId?: string
-  text?: string
-} {
-  return {
-    ...(answer.optionId === null ? {} : { optionId: answer.optionId }),
-    ...(answer.text === null ? {} : { text: answer.text })
-  }
-}
-
-function isCitedPrecedent(record: Workstream, decision: Decision): boolean {
-  return (
-    decision.retired === false &&
-    (record.decisions ?? []).some((other) => other.settlement?.precedentId === decision.id)
-  )
-}
-
-/** Drops the oldest settled decisions that no live settlement leans on; unsettled ones are never dropped. */
-export function enforceDecisionCap(draft: Workstream): void {
-  const decisions = draft.decisions ?? []
-  while (decisions.length > MAX_WORKSTREAM_DECISIONS) {
-    const index = decisions.findIndex(
-      (decision) => decision.state === 'settled' && !isCitedPrecedent(draft, decision)
-    )
-    if (index === -1) {
-      return
-    }
-    decisions.splice(index, 1)
-  }
-}
-
-export function findReplayedRequest(
-  workstream: Workstream,
-  params: WorkstreamDecisionRequestParams
-): Decision | null {
-  if (params.workerSessionId === undefined || params.requestId === undefined) {
-    return null
-  }
-  return (
-    (workstream.decisions ?? []).find(
-      (decision) =>
-        decision.source.workerSessionId === params.workerSessionId &&
-        decision.source.requestId === params.requestId
-    ) ?? null
-  )
-}
-
-export function decisionEnvelope(
-  kind: string,
-  decision: Decision,
-  body: string
-): LiaisonSignal['envelope'] {
-  return {
-    kind,
-    threadId: decision.id,
-    refs: { ...decision.refs, decisionIds: [decision.id] },
-    body: body.slice(0, LIAISON_ENVELOPE_BODY_MAX)
-  }
-}
-
-export function ruleSignal(
-  rule: Pick<StandingRule, 'id' | 'text'>,
-  summary: string
-): LiaisonSignal {
-  return {
-    kind: 'rule-changed',
-    subject: rule.id,
-    summary: oneLine(summary),
-    by: 'user',
-    envelope: {
-      kind: 'rule-changed',
-      threadId: null,
-      refs: { todoIds: [], workerSessionIds: [], decisionIds: [] },
-      body: summary.slice(0, LIAISON_ENVELOPE_BODY_MAX)
-    }
-  }
-}
-
-export function retirePrecedent(draft: Workstream, replaced: DecisionSettlement, at: string): void {
-  if (replaced.precedentId === null) {
-    return
-  }
-  const decision = (draft.decisions ?? []).find(
-    (candidate) => candidate.id === replaced.precedentId
-  )
-  if (decision) {
-    decision.retired = true
-    return
-  }
-  const rule = (draft.rules ?? []).find((candidate) => candidate.id === replaced.precedentId)
-  if (rule) {
-    rule.removedAt ??= at
   }
 }
