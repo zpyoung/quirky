@@ -103,7 +103,7 @@ CONTRACT:
 
 ```
 omitUiFieldsUnsupportedByOlderHost<T extends object>(update: T, hostSupportsTags: boolean,
-  hostSupportsViewActivityFilters: boolean): Partial<T>
+  hostSupportsViewActivityFilters = true): Partial<T>
 ```
 
 When `hostSupportsViewActivityFilters` is false and `update.savedWorkspaceViews` is an array, the result carries `omitSavedViewActivityFilters(update.savedWorkspaceViews)`. Tag trimming is unchanged, and it runs first: a host without tags support drops `savedWorkspaceViews` entirely.
