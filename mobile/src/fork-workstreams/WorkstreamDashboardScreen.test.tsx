@@ -90,6 +90,8 @@ vi.mock('../session/use-mobile-send-completion-generation', () => ({
   useMobileSendCompletionGeneration: () => () => 0
 }))
 
+const isHost = (node: { type: unknown }, name: string): boolean => node.type === name
+
 const CAPABLE = [WORKSTREAM_LIAISON_RUNTIME_CAPABILITY]
 const AT = '2026-12-03T10:00:00.000Z'
 
@@ -156,23 +158,45 @@ function entry(overrides: Partial<WorkstreamEntry> = {}): WorkstreamEntry {
 
 let tree: ReactTestRenderer
 
-function renderScreen(hostCapabilities: readonly string[] = CAPABLE): void {
-  act(() => {
-    tree = create(
-      createElement(WorkstreamDashboardScreen, {
-        client,
-        connState: 'connected',
-        hostId: 'host-1',
-        hostCapabilities,
-        workstreamId: 'ws_1',
-        title: 'Workstream',
-        onBack: () => {}
-      })
-    )
+function screenElement(hostCapabilities: readonly string[]) {
+  return createElement(WorkstreamDashboardScreen, {
+    client,
+    connState: 'connected',
+    hostId: 'host-1',
+    hostCapabilities,
+    workstreamId: 'ws_1',
+    title: 'Workstream',
+    onBack: () => {}
   })
 }
 
-const isHost = (node: { type: unknown }, name: string): boolean => node.type === name
+function renderScreen(hostCapabilities: readonly string[] = CAPABLE): void {
+  act(() => {
+    tree = create(screenElement(hostCapabilities))
+  })
+}
+
+function rerenderScreen(): void {
+  act(() => tree.update(screenElement(CAPABLE)))
+}
+
+function textDecision(number: number, question: string): Decision {
+  return { ...decision(number, question), options: [] }
+}
+
+function answerInput() {
+  return tree.root.find((node) => isHost(node, 'TextInput'))
+}
+
+function typeAnswer(text: string): void {
+  act(() => answerInput().props.onChangeText(text))
+}
+
+function sendIsDisabled(): boolean {
+  return tree.root.find(
+    (node) => isHost(node, 'Pressable') && node.props.accessibilityLabel === 'Send answer'
+  ).props.disabled
+}
 
 function shows(text: string): boolean {
   return (
@@ -242,7 +266,7 @@ describe('WorkstreamDashboardScreen', () => {
   it('answers the first of two waiting decisions with its id and the chosen option', async () => {
     mocks.entries = [
       entry({
-        summary: { ...entry().summary, rollup: { needsYou: 2, working: 1, done: 0 } },
+        summary: { ...entry().summary, rollup: { needsYou: 0, working: 1, done: 0 } },
         decisions: [decision(1, 'Add decimal.js to web?'), decision(2, 'Rename the helper?')]
       })
     ]
@@ -276,6 +300,44 @@ describe('WorkstreamDashboardScreen', () => {
     expect(shows('2 of 2')).toBe(true)
     expect(shows('Second?')).toBe(true)
     expect(mocks.answerWorkstreamDecision).not.toHaveBeenCalled()
+  })
+
+  it('starts the next decision with an empty draft instead of the previous text', () => {
+    mocks.entries = [entry({ decisions: [textDecision(1, 'First?'), textDecision(2, 'Second?')] })]
+    renderScreen()
+
+    typeAnswer('answer for the first')
+    expect(answerInput().props.value).toBe('answer for the first')
+    expect(sendIsDisabled()).toBe(false)
+
+    pressByLabel('Next decision')
+
+    expect(shows('Second?')).toBe(true)
+    expect(answerInput().props.value).toBe('')
+    expect(sendIsDisabled()).toBe(true)
+    expect(mocks.answerWorkstreamDecision).not.toHaveBeenCalled()
+  })
+
+  it('resets the draft when a poll removes the decision being answered', () => {
+    mocks.entries = [entry({ decisions: [textDecision(1, 'First?'), textDecision(2, 'Second?')] })]
+    renderScreen()
+    typeAnswer('answer for the first')
+
+    mocks.entries = [entry({ decisions: [textDecision(2, 'Second?')] })]
+    rerenderScreen()
+
+    expect(shows('Second?')).toBe(true)
+    expect(answerInput().props.value).toBe('')
+    expect(sendIsDisabled()).toBe(true)
+  })
+
+  it('counts a waiting decision as needing you when the worker roll-up has none', () => {
+    mocks.entries = [entry({ decisions: [decision(1, 'Add decimal.js to web?')] })]
+    renderScreen()
+
+    expect(shows('1 need you')).toBe(true)
+    expect(shows('1')).toBe(true)
+    expect(shows('0')).toBe(false)
   })
 
   it('keeps the decision and says so when the answer is not delivered', async () => {

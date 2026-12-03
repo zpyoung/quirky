@@ -52,11 +52,16 @@ function chatNotice(entry: WorkstreamEntry): string | null {
   return null
 }
 
+function needsYouCount(entry: WorkstreamEntry): number {
+  return entry.summary.rollup.needsYou + entry.decisions.filter(isWaitingOnYou).length
+}
+
 function StatusSummary({ entry }: { entry: WorkstreamEntry }) {
   const { rollup } = entry.summary
+  const needsYou = needsYouCount(entry)
   const todosDone = entry.todos.filter((todo) => todo.state === 'done').length
   const tiles = [
-    { label: 'need you', value: `${rollup.needsYou}`, needsYou: rollup.needsYou > 0 },
+    { label: 'need you', value: `${needsYou}`, needsYou: needsYou > 0 },
     { label: 'working', value: `${rollup.working}`, needsYou: false },
     { label: 'todos done', value: `${todosDone} / ${entry.todos.length}`, needsYou: false }
   ]
@@ -98,9 +103,6 @@ function DecisionCards({
   // Decision id to the `updatedAt` it was answered at, so a reopen shows it again.
   const [answered, setAnswered] = useState<Readonly<Record<string, string>>>({})
   const [index, setIndex] = useState(0)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [draft, setDraft] = useState('')
   const waiting = decisions.filter(
     (decision) => isWaitingOnYou(decision) && answered[decision.id] !== decision.updatedAt
   )
@@ -109,6 +111,47 @@ function DecisionCards({
   }
   const position = Math.min(index, waiting.length - 1)
   const decision = waiting[position]
+
+  return (
+    <DecisionCard
+      key={decision.id}
+      client={client}
+      workstreamId={workstreamId}
+      decision={decision}
+      todos={todos}
+      position={position}
+      total={waiting.length}
+      onAnswered={() =>
+        setAnswered((previous) => ({ ...previous, [decision.id]: decision.updatedAt }))
+      }
+      onNext={() => setIndex((position + 1) % waiting.length)}
+    />
+  )
+}
+
+/** One decision's card; keyed by decision id so its draft, busy and error state never cross decisions. */
+function DecisionCard({
+  client,
+  workstreamId,
+  decision,
+  todos,
+  position,
+  total,
+  onAnswered,
+  onNext
+}: {
+  client: RpcClient | null
+  workstreamId: string
+  decision: Decision
+  todos: readonly Todo[]
+  position: number
+  total: number
+  onAnswered: () => void
+  onNext: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [draft, setDraft] = useState('')
   const question = decision.presented?.question ?? decision.question
   const options = decision.presented?.options ?? decision.options
   const context = contextLine(decision, todos)
@@ -128,7 +171,7 @@ function DecisionCards({
     if (result.kind === 'answered') {
       triggerSelection()
       setDraft('')
-      setAnswered((previous) => ({ ...previous, [decision.id]: decision.updatedAt }))
+      onAnswered()
       return
     }
     triggerError()
@@ -141,7 +184,7 @@ function DecisionCards({
 
   return (
     <View style={styles.card}>
-      <Text style={styles.cardKicker}>{`${position + 1} of ${waiting.length}`}</Text>
+      <Text style={styles.cardKicker}>{`${position + 1} of ${total}`}</Text>
       <Text style={styles.question}>{question}</Text>
       {context !== '' ? <Text style={styles.context}>{context}</Text> : null}
       {options.length > 0 ? (
@@ -185,15 +228,12 @@ function DecisionCards({
         </View>
       )}
       {error !== null ? <Text style={styles.error}>{error}</Text> : null}
-      {waiting.length > 1 ? (
+      {total > 1 ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Next decision"
           style={styles.next}
-          onPress={() => {
-            setError(null)
-            setIndex((position + 1) % waiting.length)
-          }}
+          onPress={onNext}
         >
           <Text style={styles.nextLabel}>Next →</Text>
         </Pressable>
@@ -348,7 +388,7 @@ export function WorkstreamDashboardScreen({
   const entries = useWorkstreams({ client, connState, hostCapabilities })
   const entry = entries.find(({ summary }) => summary.id === workstreamId) ?? null
   const capable = hostSupportsWorkstreamLiaison(hostCapabilities)
-  const waitingCount = entry?.decisions.filter(isWaitingOnYou).length ?? 0
+  const needsYou = entry === null ? 0 : needsYouCount(entry)
   const notice = entry === null ? null : chatNotice(entry)
 
   return (
@@ -366,9 +406,9 @@ export function WorkstreamDashboardScreen({
         <Text style={styles.heading} numberOfLines={1}>
           {entry?.summary.name ?? title}
         </Text>
-        {waitingCount > 0 ? (
+        {needsYou > 0 ? (
           <View style={styles.chip}>
-            <Text style={styles.chipLabel}>{`${waitingCount} need you`}</Text>
+            <Text style={styles.chipLabel}>{`${needsYou} need you`}</Text>
           </View>
         ) : null}
       </View>
