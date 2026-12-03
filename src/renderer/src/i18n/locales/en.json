@@ -19349,7 +19349,14 @@
         "harnessLastUsedModel": "Last used model",
         "harnessDefaultModel": "Default model",
         "harnessHeading": "Engine",
-        "harnessHeadingHost": "Engine on {{host}}"
+        "harnessHeadingHost": "Engine on {{host}}",
+        "captionAvailableAfterStart": "Available once the session starts",
+        "captionSetWhenSessionStarts": "Set when the session starts",
+        "captionUnconfirmed": "Sent, not confirmed",
+        "captionUnreported": "Not reported",
+        "captionNotAvailable": "Not available right now",
+        "effortChangedForThisModel": "Effort is {{effort}} for this model",
+        "effortChanged": "Effort is {{effort}} for {{model}}"
       },
       "header": {
         "forkUnsupported": "This agent can't fork a chat.",
