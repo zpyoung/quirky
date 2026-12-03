@@ -128,7 +128,8 @@ function build() {
     existence: new Map<string, boolean | 'unverified'>(),
     existenceChecks: new Array<string>(),
     removals: new Array<{ worktreeId: string; hostId?: string; changesUnknown?: boolean }>(),
-    stopped: new Array<string>()
+    stopped: new Array<string>(),
+    launchedLiaison: new Array<string>()
   }
   let minted = 0
   let whileLaunching: (() => void) | null = null
@@ -160,7 +161,8 @@ function build() {
       const seatHeld =
         expected === undefined ||
         (record.liaison?.runId === expected.runId &&
-          record.liaison.agentSessionId === expected.agentSessionId)
+          record.liaison.agentSessionId === expected.agentSessionId &&
+          (expected.enabled !== true || record.settings.liaisonEnabled === true))
       if (seatHeld) {
         record = {
           ...record,
@@ -234,6 +236,10 @@ function build() {
     sessionWorkspace: (sessionId) => Promise.resolve(state.workspaceOf.get(sessionId) ?? null),
     workerExitReported: () => state.exitReported,
     sessionRecordExists: (sessionId) => state.sessionRecords.get(sessionId) ?? null,
+    launchMissingLiaison: (id) => {
+      state.launchedLiaison.push(id)
+      return Promise.resolve()
+    },
     terminalWorkersWaiting: () => Promise.resolve(state.terminalWaits),
     memberExists: (member) => {
       const key = `${member.hostId}|${member.workspaceKey}`
@@ -785,6 +791,29 @@ describe('WorkstreamSupervisor liaison', () => {
       )
     })
 
+    it('stops the replacement when the liaison is turned off after the check and before the commit', async () => {
+      const update = harness.service.updateLiaison
+      harness.service.updateLiaison = (id: string, patch: LiaisonPatch) => {
+        if (patch.state === 'running') {
+          harness.edit((draft) => {
+            draft.settings.liaisonEnabled = false
+            if (draft.liaison) {
+              draft.liaison.state = 'stopped'
+            }
+          })
+        }
+        return update(id, patch)
+      }
+
+      await liaisonDies()
+
+      expect(harness.state.stopped).toEqual(['orch_1'])
+      expect(harness.current().liaison).toMatchObject({
+        agentSessionId: LIAISON_SESSION,
+        state: 'stopped'
+      })
+    })
+
     it('stops the replacement of a workstream archived meanwhile', async () => {
       harness.duringLaunch(() =>
         harness.edit((draft) => {
@@ -818,6 +847,16 @@ describe('WorkstreamSupervisor liaison', () => {
     })
   })
 
+  it('starts the liaison of a workstream that was enabled before any seat was saved, at app start', async () => {
+    harness.edit((draft) => {
+      draft.liaison = null
+    })
+
+    await harness.supervisor.checkAll()
+
+    expect(harness.state.launchedLiaison).toEqual(['ws1'])
+  })
+
   it('checks a dead liaison at app start', async () => {
     harness.deadSessions.set(LIAISON_SESSION, { dead: true, ownedElsewhere: false })
 
@@ -827,7 +866,7 @@ describe('WorkstreamSupervisor liaison', () => {
     expect(harness.orchestratorCalls.resume).toEqual([])
   })
 
-  describe('a liaison persisted as starting', () => {
+  describe('a liaison persisted before its session existed', () => {
     beforeEach(() => {
       harness.edit((draft) => {
         if (draft.liaison) {
@@ -836,18 +875,26 @@ describe('WorkstreamSupervisor liaison', () => {
       })
     })
 
-    it('is restarted at app start when its session was never created', async () => {
-      harness.state.sessionRecords.set(LIAISON_SESSION, false)
+    it.each(['starting', 'restarting', 'running'] as const)(
+      'is restarted at app start when its session was never created, as %s',
+      async (liaisonState) => {
+        harness.edit((draft) => {
+          if (draft.liaison) {
+            draft.liaison.state = liaisonState
+          }
+        })
+        harness.state.sessionRecords.set(LIAISON_SESSION, false)
 
-      await harness.supervisor.checkAll()
+        await harness.supervisor.checkAll()
 
-      expect(harness.liaisonCalls.resume.length + harness.liaisonCalls.fresh.length).toBe(1)
-      expect(harness.current().liaison).toMatchObject({
-        agentSessionId: 'orch_1',
-        state: 'running'
-      })
-      expect(harness.current().liaison?.restarts).toHaveLength(1)
-    })
+        expect(harness.liaisonCalls.resume.length + harness.liaisonCalls.fresh.length).toBe(1)
+        expect(harness.current().liaison).toMatchObject({
+          agentSessionId: 'orch_1',
+          state: 'running'
+        })
+        expect(harness.current().liaison?.restarts).toHaveLength(1)
+      }
+    )
 
     it('is left stopped when the restart fails too', async () => {
       harness.state.sessionRecords.set(LIAISON_SESSION, false)

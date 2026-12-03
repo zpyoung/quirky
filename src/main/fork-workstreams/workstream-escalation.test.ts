@@ -110,6 +110,7 @@ describe('WorkstreamEscalations', () => {
   let liaison: 'running' | 'stopped' | null
   let decisionRequests: { params: WorkstreamDecisionRequestParams; caller: WorkstreamCaller }[]
   let withdrawnWorkers: string[]
+  let ledger: Decision[]
 
   beforeEach(() => {
     db = new AskDb(':memory:')
@@ -123,10 +124,11 @@ describe('WorkstreamEscalations', () => {
     liaison = null
     decisionRequests = []
     withdrawnWorkers = []
+    ledger = []
     registry.onAskChanged((event) => events.push(event))
     escalations = new WorkstreamEscalations({
       workstreams: {
-        get: () => ({ workstream: record(liaison) }),
+        get: () => ({ workstream: { ...record(liaison), decisions: ledger } }),
         resolveId: (id) => id ?? 'ws1',
         assertWorkerMember: (_id, workerSessionId) =>
           members.has(workerSessionId)
@@ -234,6 +236,32 @@ describe('WorkstreamEscalations', () => {
     expect(events).toEqual([])
     expect(notices).toEqual([])
     expect(escalations.openWorkerSessionIds('ws1')).toEqual([])
+  })
+
+  it('returns the open escalation, not a decision, when a retry arrives after the liaison started', async () => {
+    const first = await escalate('req-3')
+    liaison = 'running'
+
+    const retried = await escalate('req-3')
+
+    expect(retried).toBe(first)
+    expect(decisionRequests).toEqual([])
+    expect(notices).toHaveLength(1)
+  })
+
+  it('returns the filed decision, not a new ask, when a retry arrives after the liaison stopped', async () => {
+    ledger = [
+      {
+        ...filedDecision(),
+        source: { kind: 'worker-escalation', workerSessionId: WORKER, requestId: 'req-4' }
+      }
+    ]
+
+    const retried = await escalate('req-4')
+
+    expect(retried).toBe('dec_filed')
+    expect(events).toEqual([])
+    expect(notices).toEqual([])
   })
 
   it('withdraws the worker decisions in the ledger when the worker resolves its request or ends', () => {
@@ -374,6 +402,19 @@ describe('WorkstreamEscalations', () => {
 
     expect(events.at(-1)).toMatchObject({ askId: escalationId, status: 'declined' })
     expect(escalations.openWorkerSessionIds('ws1')).toEqual([])
+  })
+
+  it('knows the worker request id of an escalation left pending across a restart', async () => {
+    const requestId = escalationRequestId('ws1', WORKER, 'req:9')
+    const { askId } = await registry.register(
+      { questions: [{ id: 'answer', type: 'text', question: 'Still there?' }] },
+      { paneKey: null, worktreeId: null },
+      { requestId }
+    )
+    escalations.start([{ askId, requestId }])
+
+    expect(await escalate('req:9')).toBe(askId)
+    expect(notices).toEqual([])
   })
 
   it('adopts an escalation left pending across a restart', async () => {

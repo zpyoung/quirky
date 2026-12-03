@@ -28,7 +28,7 @@ export function agentOf(record: Workstream, role: WorkstreamAgentRole): Restarti
   return role === 'orchestrator' ? record.orchestrator : (record.liaison ?? null)
 }
 
-/** True when the record's liaison is on the expected Run and session, i.e. a compare-and-set patch took effect. */
+/** True when the record's liaison is on the expected Run and session and still enabled, i.e. a compare-and-set patch took effect. */
 function holdsSeat(
   record: Workstream,
   role: WorkstreamAgentRole,
@@ -37,7 +37,9 @@ function holdsSeat(
 ): boolean {
   return (
     role === 'orchestrator' ||
-    (record.liaison?.runId === runId && record.liaison.agentSessionId === sessionId)
+    (record.settings.liaisonEnabled === true &&
+      record.liaison?.runId === runId &&
+      record.liaison.agentSessionId === sessionId)
   )
 }
 
@@ -60,7 +62,7 @@ export class AgentRestart {
         ? this.deps.service.updateOrchestrator(record.id, patch)
         : this.deps.service.updateLiaison(record.id, {
             ...patch,
-            expect: { runId, agentSessionId: expectedSessionId }
+            expect: { runId, agentSessionId: expectedSessionId, enabled: true }
           })
     const committed = async (patch: OrchestratorPatch): Promise<boolean> =>
       holdsSeat(await update(patch), role, runId, patch.agentSessionId ?? expectedSessionId)

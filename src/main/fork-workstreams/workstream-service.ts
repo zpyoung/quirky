@@ -42,11 +42,12 @@ export type OrchestratorPatch = Partial<
 
 /**
  * The liaison fields a supervisor may change; the agent, model and Run stay as created. With
- * `expect`, the patch applies only while the liaison still sits on that Run and session.
+ * `expect`, the patch applies only while the liaison still sits on that Run and session, and with
+ * `expect.enabled` only while it is still turned on.
  */
 export type LiaisonPatch = Partial<
   Pick<WorkstreamLiaison, 'agentSessionId' | 'providerSessionId' | 'state' | 'restarts'>
-> & { expect?: { runId: string; agentSessionId: string | null } }
+> & { expect?: { runId: string; agentSessionId: string | null; enabled?: true } }
 
 type MemberTarget = { hostId: string; workspaceKey: WorkspaceKey }
 
@@ -236,7 +237,9 @@ export class WorkstreamService {
         if (
           !liaison ||
           (expect !== undefined &&
-            (liaison.runId !== expect.runId || liaison.agentSessionId !== expect.agentSessionId))
+            (liaison.runId !== expect.runId ||
+              liaison.agentSessionId !== expect.agentSessionId ||
+              (expect.enabled === true && draft.settings.liaisonEnabled !== true)))
         ) {
           return
         }

@@ -1,11 +1,9 @@
-import { randomUUID } from 'node:crypto'
 import {
   isTerminalAskStatus,
   type AskAnswer
 } from '../../shared/fork-ask-question-tool/ask-answer-envelope'
 import type { AskQuestion, AskSpec } from '../../shared/fork-ask-question-tool/ask-question-schema'
 import {
-  DECISION_BATCH_WINDOW_MS,
   DECISION_REQUEST_ID_PREFIX,
   type Decision,
   type DecisionOption
@@ -15,12 +13,11 @@ import {
   liaisonRouting
 } from '../../shared/fork-workstreams/workstream-decision-rules'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
+import { batchNotificationId, DecisionBatches } from './workstream-decision-batches'
 import {
   findDecision,
-  oneLine,
   presentedOptions,
   presentedQuestion,
-  requireState,
   userAnswerOf,
   type UserAnswer
 } from './workstream-decision-records'
@@ -40,6 +37,8 @@ export type DecisionNotice = {
   paneKey: string
   /** Where a tap opens the workstream dashboard; set on a batch, which spans several decisions. */
   workstream?: { workstreamId: string; hostId: string }
+  /** `agent-session` when `paneKey` is a structured chat, which a tap reveals by its tab instead of focusing a terminal leaf. */
+  surface?: 'agent-session'
 }
 
 /** What the asks and their batches need from the host; the ledger adds callers and signals. */
@@ -62,7 +61,6 @@ export type DecisionAskDeps = {
 }
 
 export type OpenAsk = { workstreamId: string; decisionId: string }
-type OpenBatch = { batchId: string; openedAt: number; cancel: () => void }
 type AskedDecision = { askId: string; paneKey: string | null }
 type ShownQuestion = {
   question: string
@@ -98,10 +96,6 @@ function parseGeneration(requestId: string): number {
   return segment === undefined ? 0 : Number(segment.slice(1))
 }
 
-export function batchNotificationId(workstreamId: string, batchId: string): string {
-  return `workstream-decisions:${workstreamId}:${batchId}`
-}
-
 export function askNotificationId(askId: string): string {
   return `ask-pending-${askId}`
 }
@@ -128,30 +122,56 @@ function buildAskSpec(shown: ShownQuestion): AskSpec {
   return { questions: [asked] }
 }
 
+/** Settles a waiting decision from a user's answer while it still holds `expectedAskId`; the ledger owns the write. */
+export type SettleFromUser = (
+  workstreamId: string,
+  decisionId: string,
+  answer: UserAnswer,
+  expectedAskId: string | null
+) => Promise<void>
+
+const MAX_REANCHOR_ATTEMPTS = 3
+
+/** The pane a decision's ask belongs on now: the liaison's only while it is enabled and not stopped. */
+export function routingTarget(record: Workstream): DecisionTarget {
+  return liaisonRouting(record) === 'liaison' ? 'liaison' : 'orchestrator'
+}
+
 /**
  * Each waiting decision's ask and the batches that announce them. Asks on the liaison pane join a
- * batch; asks on the orchestrator pane notify one by one.
+ * batch; asks on the orchestrator pane notify one by one. An ask is only ever swapped for another
+ * through a compare-and-set on the decision's current ask id, after the old ask has ended.
  */
 export class DecisionAsks {
   private readonly open = new Map<string, OpenAsk>()
-  private readonly batches = new Map<string, OpenBatch>()
+  private readonly batches: DecisionBatches
   private readonly reanchoring = new Set<string>()
   private readonly generations = new Map<string, number>()
   private readonly panes = new Map<string, string | null>()
 
-  constructor(private readonly deps: DecisionAskDeps) {}
+  constructor(
+    private readonly deps: DecisionAskDeps,
+    private readonly settle: SettleFromUser
+  ) {
+    this.batches = new DecisionBatches(deps)
+  }
 
+  /** Takes over an ask left across a restart. An ask no decision holds was registered but never recorded, so it is cancelled. */
   adopt(askId: string, requestId: string): void {
     const owner = parseDecisionRequestId(requestId)
     if (!owner) {
       return
     }
-    this.open.set(askId, owner)
     this.generations.set(
       owner.decisionId,
       Math.max(this.generations.get(owner.decisionId) ?? 0, parseGeneration(requestId))
     )
-    this.adoptUnsentBatch(owner)
+    if (!this.isRecorded(owner.workstreamId, askId)) {
+      this.cancelQuietly(askId)
+      return
+    }
+    this.open.set(askId, owner)
+    this.batches.adoptUnsent(owner)
   }
 
   /** Takes a finished ask's owner, or nothing when the ask was cancelled to move it. */
@@ -198,9 +218,7 @@ export class DecisionAsks {
   }
 
   /** Settles each waiting decision whose ask ended before anyone was listening; an ask that ended unanswered just loses its ask. */
-  async reconcileEnded(
-    settle: (workstreamId: string, decisionId: string, answer: UserAnswer) => Promise<void>
-  ): Promise<void> {
+  async reconcileEnded(): Promise<void> {
     for (const workstreamId of await this.deps.workstreams.activeIds()) {
       const { workstream } = this.deps.workstreams.get(workstreamId)
       for (const decision of workstream.decisions ?? []) {
@@ -213,7 +231,7 @@ export class DecisionAsks {
             continue
           }
           await (ended.answer
-            ? settle(workstreamId, decision.id, ended.answer)
+            ? this.settle(workstreamId, decision.id, ended.answer, decision.askId)
             : this.release({ workstreamId, decisionId: decision.id }, decision.askId))
         } catch (error) {
           console.warn('[workstreams] could not reconcile a decision ask', decision.id, error)
@@ -223,10 +241,7 @@ export class DecisionAsks {
   }
 
   stop(): void {
-    for (const batch of this.batches.values()) {
-      batch.cancel()
-    }
-    this.batches.clear()
+    this.batches.stop()
   }
 
   async register(
@@ -272,8 +287,7 @@ export class DecisionAsks {
   }
 
   joinBatch(workstreamId: string): string {
-    return (this.batches.get(workstreamId) ?? this.openBatch(workstreamId, `batch_${randomUUID()}`))
-      .batchId
+    return this.batches.join(workstreamId)
   }
 
   /** Announces a decision that now waits on the user, sending its batch at once when nothing can move. */
@@ -286,7 +300,7 @@ export class DecisionAsks {
     if (target === 'orchestrator') {
       this.notifyAsk(workstream, decision, ask)
     } else if (decision.batchId !== null && !this.deps.canMove(workstream.id)) {
-      await this.sendBatch(workstream.id, decision.batchId)
+      await this.batches.send(workstream.id, decision.batchId)
     }
   }
 
@@ -307,7 +321,7 @@ export class DecisionAsks {
       return
     }
     this.deps.dismissNotice(batchNotificationId(workstreamId, batchId))
-    this.dropOpenBatch(workstreamId, batchId)
+    this.batches.drop(workstreamId, batchId)
   }
 
   /** The liaison is gone: queued decisions and liaison-pane asks move to the orchestrator's chat. */
@@ -325,7 +339,7 @@ export class DecisionAsks {
         await this.reanchor(workstreamId, decision.id)
       }
     }
-    this.dropOpenBatch(workstreamId)
+    this.batches.drop(workstreamId)
     for (const batchId of sentBatches) {
       this.deps.dismissNotice(batchNotificationId(workstreamId, batchId))
     }
@@ -364,21 +378,30 @@ export class DecisionAsks {
       stale.flatMap((decision) => (decision.sentAt === null ? [] : (decision.batchId ?? [])))
     )
     for (const decision of stale) {
-      await this.reanchor(workstreamId, decision.id, 'liaison')
+      await this.reanchor(workstreamId, decision.id)
     }
     for (const batchId of sentBatches) {
       this.deps.dismissNotice(batchNotificationId(workstreamId, batchId))
     }
-    const open = this.batches.get(workstreamId)
-    if (open && !this.deps.canMove(workstreamId)) {
-      await this.sendBatch(workstreamId, open.batchId)
+    const open = this.batches.openBatchId(workstreamId)
+    if (open !== null && !this.deps.canMove(workstreamId)) {
+      await this.batches.send(workstreamId, open)
     }
   }
 
-  private cancelQuietly(askId: string): void {
+  /** Each ask gets a request id of its own, because the registry is idempotent on it and would hand back an ended ask. */
+  nextGeneration(decision: Decision): number {
+    const known = this.generations.get(decision.id)
+    // with no generation known after a restart, earlier ones may exist, so a clock reading cannot collide with them
+    const next = known === undefined ? this.deps.now() : known + 1
+    this.generations.set(decision.id, next)
+    return next
+  }
+
+  private cancelQuietly(askId: string): boolean {
     this.reanchoring.add(askId)
     try {
-      this.deps.registry.cancel(askId, 'agent')
+      return this.deps.registry.cancel(askId, 'agent').committed
     } finally {
       this.reanchoring.delete(askId)
       this.open.delete(askId)
@@ -391,7 +414,8 @@ export class DecisionAsks {
       title: `${workstream.name}: a decision needs you`,
       body: presentedQuestion(decision),
       worktreeId: workstream.home.workspaceKey,
-      paneKey: ask.paneKey ?? ''
+      paneKey: ask.paneKey ?? '',
+      surface: 'agent-session'
     })
   }
 
@@ -406,54 +430,27 @@ export class DecisionAsks {
   private async moveToFallback(workstreamId: string, decisionId: string): Promise<void> {
     const { workstream } = this.deps.workstreams.get(workstreamId)
     const decision = findDecision(workstream, decisionId)
-    const ask = await this.register(workstream, decision.id, 'orchestrator', this.shownOf(decision))
-    let updated: Workstream
-    try {
-      updated = await this.deps.workstreams.mutate(workstreamId, (draft) => {
-        const current = findDecision(draft, decisionId)
-        requireState(current, 'awaiting-liaison')
-        current.state = 'waiting-on-you'
-        current.askId = ask.askId
-        current.updatedAt = new Date(this.deps.now()).toISOString()
-      })
-    } catch (error) {
-      this.discardUnlessRecorded(workstreamId, ask.askId)
-      throw error
-    }
-    this.notifyAsk(updated, findDecision(updated, decisionId), ask)
-  }
-
-  private async reanchor(
-    workstreamId: string,
-    decisionId: string,
-    target: DecisionTarget = 'orchestrator'
-  ): Promise<void> {
-    const { workstream } = this.deps.workstreams.get(workstreamId)
-    const decision = findDecision(workstream, decisionId)
-    const generation = this.nextGeneration(decision)
-    if (decision.askId !== null) {
-      this.cancelQuietly(decision.askId)
+    if (decision.state !== 'awaiting-liaison') {
+      return
     }
     const ask = await this.register(
       workstream,
       decision.id,
-      target,
+      'orchestrator',
       this.shownOf(decision),
-      generation
+      this.nextGeneration(decision)
     )
-    const batchId = target === 'liaison' ? this.joinBatch(workstreamId) : null
     const outcome = { moved: false }
     let updated: Workstream
     try {
       updated = await this.deps.workstreams.mutate(workstreamId, (draft) => {
         const current = findDecision(draft, decisionId)
-        if (current.state !== 'waiting-on-you' || current.askId !== decision.askId) {
+        if (current.state !== 'awaiting-liaison' || routingTarget(draft) !== 'orchestrator') {
           return
         }
         outcome.moved = true
+        current.state = 'waiting-on-you'
         current.askId = ask.askId
-        current.batchId = batchId
-        current.sentAt = null
         current.updatedAt = new Date(this.deps.now()).toISOString()
       })
     } catch (error) {
@@ -464,90 +461,85 @@ export class DecisionAsks {
       this.cancelQuietly(ask.askId)
       return
     }
-    if (target === 'orchestrator') {
-      this.notifyAsk(updated, findDecision(updated, decisionId), ask)
-    }
+    this.notifyAsk(updated, findDecision(updated, decisionId), ask)
   }
 
-  // after a restart with no live ask, earlier generations may exist, so a clock reading cannot collide with them
-  private nextGeneration(decision: Decision): number {
-    const known = this.generations.get(decision.id)
-    const next = known !== undefined ? known + 1 : decision.askId === null ? this.deps.now() : 1
-    this.generations.set(decision.id, next)
-    return next
-  }
-
-  private openBatch(workstreamId: string, batchId: string): OpenBatch {
-    const batch: OpenBatch = {
-      batchId,
-      openedAt: this.deps.now(),
-      cancel: this.deps.setTimer(() => {
-        void this.sendBatch(workstreamId, batchId)
-      }, DECISION_BATCH_WINDOW_MS)
-    }
-    this.batches.set(workstreamId, batch)
-    return batch
-  }
-
-  private dropOpenBatch(workstreamId: string, batchId?: string): void {
-    const open = this.batches.get(workstreamId)
-    if (open && (batchId === undefined || open.batchId === batchId)) {
-      open.cancel()
-      this.batches.delete(workstreamId)
-    }
-  }
-
-  private adoptUnsentBatch(owner: OpenAsk): void {
-    try {
-      const decision = findDecision(
-        this.deps.workstreams.get(owner.workstreamId).workstream,
-        owner.decisionId
-      )
-      if (
-        decision.batchId !== null &&
-        decision.sentAt === null &&
-        !this.batches.has(owner.workstreamId)
-      ) {
-        this.openBatch(owner.workstreamId, decision.batchId)
+  /**
+   * Gives a waiting decision a new ask on the pane its routing names now. The old ask is closed
+   * first, so nothing can answer it afterwards; when it already holds an answer, that answer
+   * settles the decision and nothing moves.
+   */
+  private async reanchor(workstreamId: string, decisionId: string): Promise<void> {
+    for (let attempt = 0; attempt < MAX_REANCHOR_ATTEMPTS; attempt += 1) {
+      const { workstream } = this.deps.workstreams.get(workstreamId)
+      const decision = findDecision(workstream, decisionId)
+      if (decision.state !== 'waiting-on-you') {
+        return
       }
-    } catch (error) {
-      console.warn('[workstreams] could not adopt a decision batch', owner.workstreamId, error)
+      if (
+        decision.askId !== null &&
+        !(await this.closeAsk(workstreamId, decisionId, decision.askId))
+      ) {
+        return
+      }
+      const target = routingTarget(workstream)
+      const ask = await this.register(
+        workstream,
+        decision.id,
+        target,
+        this.shownOf(decision),
+        this.nextGeneration(decision)
+      )
+      const batchId = target === 'liaison' ? this.batches.join(workstreamId) : null
+      const outcome: { result: 'moved' | 'stale' | 'rerouted' } = { result: 'stale' }
+      let updated: Workstream
+      try {
+        updated = await this.deps.workstreams.mutate(workstreamId, (draft) => {
+          const current = findDecision(draft, decisionId)
+          if (current.state !== 'waiting-on-you' || current.askId !== decision.askId) {
+            return
+          }
+          if (routingTarget(draft) !== target) {
+            outcome.result = 'rerouted'
+            return
+          }
+          outcome.result = 'moved'
+          current.askId = ask.askId
+          current.batchId = batchId
+          current.sentAt = null
+          current.updatedAt = new Date(this.deps.now()).toISOString()
+        })
+      } catch (error) {
+        this.discardUnlessRecorded(workstreamId, ask.askId)
+        throw error
+      }
+      if (outcome.result === 'moved') {
+        if (target === 'orchestrator') {
+          this.notifyAsk(updated, findDecision(updated, decisionId), ask)
+        }
+        return
+      }
+      this.cancelQuietly(ask.askId)
+      if (outcome.result === 'stale') {
+        return
+      }
     }
   }
 
-  private async sendBatch(workstreamId: string, batchId: string): Promise<void> {
-    if (this.batches.get(workstreamId)?.batchId !== batchId) {
-      return
+  /** True once the decision's ask is over and unanswered; an answer it already holds settles the decision and gives false. */
+  private async closeAsk(
+    workstreamId: string,
+    decisionId: string,
+    askId: string
+  ): Promise<boolean> {
+    if (this.cancelQuietly(askId)) {
+      return true
     }
-    this.dropOpenBatch(workstreamId)
-    const stamped: Decision[] = []
-    let updated: Workstream
-    try {
-      updated = await this.deps.workstreams.mutate(workstreamId, (draft) => {
-        for (const decision of decisionsInBatch(draft, batchId)) {
-          if (decision.state === 'waiting-on-you' && decision.sentAt === null) {
-            decision.sentAt = new Date(this.deps.now()).toISOString()
-            stamped.push(decision)
-          }
-        }
-      })
-    } catch (error) {
-      console.warn('[workstreams] could not send a decision batch', workstreamId, error)
-      return
+    const ended = await this.endedOutcome(askId)
+    if (!ended?.answer) {
+      return true
     }
-    if (stamped.length === 0) {
-      return
-    }
-    this.deps.notify({
-      notificationId: batchNotificationId(workstreamId, batchId),
-      title: stamped.length === 1 ? '1 decision needs you' : `${stamped.length} decisions need you`,
-      body: oneLine(stamped.map((decision) => presentedQuestion(decision)).join(' · '), 240),
-      worktreeId: updated.home.workspaceKey,
-      paneKey:
-        this.deps.paneKeyFor(updated, 'liaison') ??
-        this.deps.paneKeyFor(updated, 'orchestrator') ??
-        '',
-      workstream: { workstreamId, hostId: updated.home.hostId }
-    })
+    await this.settle(workstreamId, decisionId, ended.answer, askId)
+    return false
   }
 }

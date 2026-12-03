@@ -8,6 +8,7 @@ import type {
 import {
   DECISION_BATCH_WINDOW_MS,
   DECISION_REQUEST_ID_PREFIX,
+  LIAISON_ENVELOPE_BODY_MAX,
   MAX_WORKSTREAM_DECISIONS,
   type Decision,
   type LiaisonSignal,
@@ -421,7 +422,9 @@ describe('WorkstreamDecisions', () => {
       expect(notices).toEqual([
         expect.objectContaining({
           notificationId: `ask-pending-${decision.askId}`,
-          body: 'Add decimal.js?'
+          body: 'Add decimal.js?',
+          paneKey: paneKey(ORCHESTRATOR),
+          surface: 'agent-session'
         })
       ])
     })
@@ -541,6 +544,7 @@ describe('WorkstreamDecisions', () => {
         worktreeId: 'folder:home1',
         workstream: { workstreamId: 'ws1', hostId: 'local' }
       })
+      expect(notices[0]).not.toHaveProperty('surface')
       expect(byId(first.id).sentAt).not.toBeNull()
       expect(byId(first.id).batchId).toBe(byId(second.id).batchId)
       expect(byId(first.id).presented?.question).toBe('First, reworded')
@@ -924,7 +928,10 @@ describe('WorkstreamDecisions', () => {
       const live = registry.live()
       expect(live.map((ask) => ask.paneKey)).toEqual([paneKey(ORCHESTRATOR), paneKey(ORCHESTRATOR)])
       expect(live.map((ask) => ask.requestId).sort()).toEqual(
-        [decisionRequestId('ws1', queued.id), decisionRequestId('ws1', waiting.id, 1)].sort()
+        [
+          decisionRequestId('ws1', queued.id, NOW),
+          decisionRequestId('ws1', waiting.id, NOW + 1)
+        ].sort()
       )
       expect(notices.map((notice) => notice.notificationId).sort()).toEqual(
         [byId(queued.id).askId, byId(waiting.id).askId].map((id) => `ask-pending-${id}`).sort()
@@ -944,7 +951,7 @@ describe('WorkstreamDecisions', () => {
         expect.objectContaining({
           askId: byId(asked.id).askId,
           paneKey: paneKey(ORCHESTRATOR),
-          requestId: `${decisionRequestId('ws1', asked.id)}:r1`
+          requestId: decisionRequestId('ws1', asked.id, NOW)
         })
       ])
 
@@ -995,7 +1002,7 @@ describe('WorkstreamDecisions', () => {
       expect(registry.asks.find((ask) => ask.askId === firstAsk)?.status).toBe('unavailable')
       expect(registry.live().find((ask) => ask.askId === byId(floored.id).askId)).toMatchObject({
         paneKey: paneKey('claude_liaison_2'),
-        requestId: decisionRequestId('ws1', floored.id, 1)
+        requestId: decisionRequestId('ws1', floored.id, NOW)
       })
       expect(byId(onOrchestrator.id).askId).toBe(orchestratorAsk)
       expect(byId(floored.id).state).toBe('waiting-on-you')
@@ -1280,7 +1287,7 @@ describe('WorkstreamDecisions', () => {
       expect(signals[0]?.signal).toMatchObject({
         summary: `You answered decision ${asked.number}`,
         answer: { optionId: 'allow' },
-        envelope: { body: 'Drop it?\nAllow decimal.js' }
+        envelope: { body: 'Allow decimal.js\nDrop it?' }
       })
       expect(store.activity.at(-1)?.summary).toContain('Allow decimal.js')
     })
@@ -1296,7 +1303,7 @@ describe('WorkstreamDecisions', () => {
       )
       await flush()
 
-      expect(signals[0]?.signal.envelope?.body).toBe('Drop it?\nAllow decimal.js')
+      expect(signals[0]?.signal.envelope?.body).toBe('Allow decimal.js\nDrop it?')
     })
 
     describe('a losing answer', () => {
@@ -1357,6 +1364,164 @@ describe('WorkstreamDecisions', () => {
         expect(store.decisions).toHaveLength(1)
         expect(registry.live().map((ask) => ask.askId)).toEqual([both[0].decision.askId])
         expect(registry.asks).toHaveLength(2)
+      })
+    })
+
+    describe('races between an answer, a re-anchor, a request and the liaison toggle', () => {
+      const SPEC: AskSpec = { questions: [{ id: 'answer', type: 'text', question: 'Orphan?' }] }
+
+      it('settles from the first answer when the liaison is disabled before the answer is retried', async () => {
+        const asked = await request('Drop it?', { floor: 'irreversible' })
+        failMutations = 1
+        await expect(
+          decisions.answer({ id: 'ws1', decisionId: asked.id, optionId: 'helper' }, AS_USER)
+        ).rejects.toThrow('disk full')
+
+        store.liaison = liaisonIn('stopped')
+        await decisions.onLiaisonStopped('ws1')
+
+        expect(byId(asked.id)).toMatchObject({
+          state: 'settled',
+          askId: null,
+          settlement: { by: 'user', optionId: 'helper' }
+        })
+        expect(registry.live()).toEqual([])
+        await expect(
+          decisions.answer({ id: 'ws1', decisionId: asked.id, optionId: 'allow' }, AS_USER)
+        ).rejects.toMatchObject({ reason: 'decision_state' })
+        expect(byId(asked.id).settlement).toMatchObject({ optionId: 'helper' })
+      })
+
+      it('answers on the replacement ask when the ask moved while the answer was being placed', async () => {
+        const asked = await request('Drop it?', { floor: 'irreversible' })
+        const firstAsk = asked.askId ?? ''
+        registry.finishUnheard(firstAsk, 'declined')
+        const original = registry.getAnswer
+        let openGate: () => void = () => undefined
+        const gate = new Promise<void>((resolve) => {
+          openGate = resolve
+        })
+        let reads = 0
+        registry.getAnswer = async (askId) => {
+          reads += 1
+          if (reads === 1) {
+            await gate
+          }
+          return original(askId)
+        }
+        const answering = decisions.answer(
+          { id: 'ws1', decisionId: asked.id, optionId: 'helper' },
+          AS_USER
+        )
+        store.liaison = liaisonIn('stopped')
+        await decisions.onLiaisonStopped('ws1')
+        const replacement = byId(asked.id).askId
+
+        openGate()
+        await answering
+
+        expect(replacement).not.toBe(firstAsk)
+        expect(registry.answered.at(-1)?.askId).toBe(replacement)
+        expect(byId(asked.id)).toMatchObject({ state: 'settled', askId: null })
+        expect(registry.live()).toEqual([])
+      })
+
+      it('files a decision on the fallback when the liaison stops while the filing waits for the record', async () => {
+        const release = holdWrites()
+        const filing = decisions.request(
+          { question: 'Add decimal.js?', options: OPTIONS },
+          AS_ORCHESTRATOR
+        )
+        await flush()
+        store.liaison = liaisonIn('stopped')
+        release()
+
+        const { decision } = await filing
+
+        expect(decision).toMatchObject({ state: 'waiting-on-you', batchId: null })
+        expect(registry.live()).toEqual([
+          expect.objectContaining({ askId: decision.askId, paneKey: paneKey(ORCHESTRATOR) })
+        ])
+        expect(notices).toHaveLength(1)
+        expect(signals).toEqual([])
+      })
+
+      it('moves a passed decision to the fallback when the liaison stops while the pass waits for the record', async () => {
+        const asked = await request()
+        const release = holdWrites()
+        const passing = decisions.pass({ decisionId: asked.id }, AS_LIAISON)
+        await flush()
+        store.liaison = liaisonIn('stopped')
+        release()
+
+        const { decision } = await passing
+
+        expect(decision.state).toBe('waiting-on-you')
+        expect(registry.asks.map((ask) => ask.status)).toEqual(['unavailable', 'registered'])
+        expect(registry.live()).toEqual([
+          expect.objectContaining({ askId: decision.askId, paneKey: paneKey(ORCHESTRATOR) })
+        ])
+        expect(notices).toHaveLength(1)
+      })
+
+      it('keeps one live ask on the right pane when the liaison stops while an ask is moving to a new liaison pane', async () => {
+        const asked = await request('Drop it?', { floor: 'irreversible' })
+        store.liaison = { ...liaisonIn('running'), agentSessionId: 'claude_liaison_2' }
+        const release = holdWrites()
+        const moving = decisions.onLiaisonRunning('ws1')
+        await flush()
+        store.liaison = liaisonIn('stopped')
+        release()
+        await moving
+
+        expect(registry.live()).toEqual([
+          expect.objectContaining({ askId: byId(asked.id).askId, paneKey: paneKey(ORCHESTRATOR) })
+        ])
+        expect(byId(asked.id)).toMatchObject({ state: 'waiting-on-you' })
+      })
+
+      it('withdraws a worker decision that was still waiting for the record when the worker ended', async () => {
+        const release = holdWrites()
+        const filing = decisions.request(workerParams(), AS_ORCHESTRATOR)
+        await flush()
+        const withdrawing = decisions.withdrawForWorker('worker_1')
+        release()
+        const [{ decision }] = await Promise.all([filing, withdrawing])
+
+        expect(byId(decision.id)).toMatchObject({
+          state: 'settled',
+          retired: true,
+          settlement: { text: 'Withdrawn: the worker resolved it' }
+        })
+      })
+
+      it('cancels a restored ask that no decision holds, without settling anything', async () => {
+        const requestId = decisionRequestId('ws1', 'dec_never_recorded')
+        const { askId } = await registry.register(
+          SPEC,
+          { paneKey: paneKey(ORCHESTRATOR), worktreeId: null },
+          { requestId }
+        )
+        decisions.stop()
+
+        await decisions.start([{ askId, requestId }])
+
+        expect(registry.live()).toEqual([])
+        expect(signals).toEqual([])
+        expect(store.activity).toEqual([])
+      })
+
+      it('keeps the chosen option label in the wake when the question is longer than the envelope', async () => {
+        const asked = await request('Why? '.repeat(LIAISON_ENVELOPE_BODY_MAX), {
+          floor: 'irreversible'
+        })
+        signals.length = 0
+
+        await decisions.answer({ id: 'ws1', decisionId: asked.id, optionId: 'allow' }, AS_USER)
+
+        const body = signals[0]?.signal.envelope?.body ?? ''
+        expect(body.startsWith('Allow decimal.js\nWhy?')).toBe(true)
+        expect(body).toHaveLength(LIAISON_ENVELOPE_BODY_MAX)
       })
     })
 
