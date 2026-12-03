@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentStatus } from '../../../shared/agent-detection'
 import { formatAgentMentionTurn } from '../../../shared/agent-mention-turn-text'
+import { TERMINAL_INPUT_TOO_LARGE_ERROR } from '../../../shared/terminal-input'
 import {
+  AGENT_MENTION_HELD_PING_MAX_ATTEMPTS,
   AGENT_MENTION_TERMINAL_TURN_FALLBACK_MS,
   AgentMentionTerminalPings,
   agentMentionPingPromptOptions,
@@ -45,31 +47,35 @@ function harness() {
     pane: AgentMentionTerminalPane | null
     settled: boolean
     now: number
-    failNext: 'before-write' | 'after-write' | null
-  } = { pane, settled: true, now: 0, failNext: null }
+    failures: ('before-write' | 'after-write')[]
+    refusal: string
+    calls: number
+  } = { pane, settled: true, now: 0, failures: [], refusal: 'terminal_not_writable', calls: 0 }
   const typed: { terminalHandle: string; text: string; pingId: string | undefined }[] = []
+  const logs: { message: string; detail: Record<string, unknown> }[] = []
   const pings = new AgentMentionTerminalPings({
     listPanes: () => (state.pane ? [state.pane] : []),
     isSettledForDelivery: () => state.settled,
     // mirrors writeTerminalAgentPrompt: beforeWrite fires just ahead of the first pty write
     typePrompt: async ({ terminalHandle, text, options }) => {
-      const failure = state.failNext
-      state.failNext = null
+      state.calls += 1
+      const failure = state.failures.shift()
       if (failure === 'before-write') {
-        throw new Error('terminal_not_writable')
+        throw new Error(state.refusal)
       }
       await options.beforeWrite?.(pane.ptyId)
       typed.push({ terminalHandle, text, pingId: options.requestId })
       if (failure === 'after-write') {
-        throw new Error('terminal_not_writable')
+        throw new Error(state.refusal)
       }
     },
-    now: () => state.now
+    now: () => state.now,
+    log: (message, detail) => logs.push({ message, detail })
   })
   const setStatus = (status: AgentStatus): void => {
     state.pane = { ...pane, ...state.pane, status }
   }
-  return { pings, state, typed, setStatus }
+  return { pings, state, typed, logs, setStatus }
 }
 
 describe('listAgentMentionTerminalPanes', () => {
@@ -186,7 +192,7 @@ describe('AgentMentionTerminalPings.deliver', () => {
 
   it('lets a retry type a ping whose first attempt was refused before any write', async () => {
     const { pings, typed, state } = harness()
-    state.failNext = 'before-write'
+    state.failures.push('before-write')
     await expect(
       pings.deliver({ terminalHandle: 'term_a', text: 'hi', pingId: 'ping_1' })
     ).rejects.toMatchObject({ code: 'mention_undelivered' })
@@ -201,7 +207,7 @@ describe('AgentMentionTerminalPings.deliver', () => {
 
   it('never retypes a ping whose failed attempt may have reached the pane', async () => {
     const { pings, typed, state } = harness()
-    state.failNext = 'after-write'
+    state.failures.push('after-write')
     await expect(
       pings.deliver({ terminalHandle: 'term_a', text: 'hi', pingId: 'ping_1' })
     ).rejects.toMatchObject({ code: 'mention_undelivered' })
@@ -212,6 +218,73 @@ describe('AgentMentionTerminalPings.deliver', () => {
     state.now += AGENT_MENTION_TERMINAL_TURN_FALLBACK_MS
     await pings.flushHeld()
     expect(typed.map((input) => input.pingId)).toEqual(['ping_1'])
+  })
+
+  it('re-holds a held ping refused before any write and types it once, in order, on a later poll', async () => {
+    const { pings, typed, state, setStatus } = harness()
+    setStatus('working')
+    await pings.deliver({ terminalHandle: 'term_a', text: 'one', pingId: 'ping_1' })
+    await pings.deliver({ terminalHandle: 'term_a', text: 'two', pingId: 'ping_2' })
+    setStatus('idle')
+    state.failures.push('before-write')
+    await pings.flushHeld()
+    expect(typed).toEqual([])
+    await expect(
+      pings.deliver({ terminalHandle: 'term_a', text: 'one', pingId: 'ping_1' })
+    ).resolves.toBe('pending')
+
+    // backed off: the very next poll leaves it held
+    await pings.flushHeld()
+    expect(state.calls).toBe(1)
+
+    state.now += 60_000
+    await pings.flushHeld()
+    await pings.flushHeld()
+    expect(typed.map((input) => input.pingId)).toEqual(['ping_1'])
+
+    setStatus('working')
+    await pings.flushHeld()
+    setStatus('idle')
+    await pings.flushHeld()
+    expect(typed.map((input) => input.pingId)).toEqual(['ping_1', 'ping_2'])
+  })
+
+  it('drops a held ping on a permanent refusal without retrying it', async () => {
+    const { pings, typed, state, logs, setStatus } = harness()
+    setStatus('working')
+    await pings.deliver({ terminalHandle: 'term_a', text: 'hi', pingId: 'ping_1' })
+    setStatus('idle')
+    state.refusal = TERMINAL_INPUT_TOO_LARGE_ERROR
+    state.failures.push('before-write')
+    await pings.flushHeld()
+    state.now += 60_000
+    await pings.flushHeld()
+    expect(state.calls).toBe(1)
+    expect(typed).toEqual([])
+    expect(logs.map((log) => log.detail)).toContainEqual(
+      expect.objectContaining({ pingId: 'ping_1', refusal: TERMINAL_INPUT_TOO_LARGE_ERROR })
+    )
+  })
+
+  it('drops a held ping with a warning once its pre-write refusals reach the cap', async () => {
+    const { pings, typed, state, logs, setStatus } = harness()
+    setStatus('working')
+    await pings.deliver({ terminalHandle: 'term_a', text: 'hi', pingId: 'ping_1' })
+    setStatus('idle')
+    state.failures.push(...Array.from({ length: 10 }, () => 'before-write' as const))
+    for (let poll = 0; poll < AGENT_MENTION_HELD_PING_MAX_ATTEMPTS + 2; poll += 1) {
+      await pings.flushHeld()
+      state.now += 60_000
+    }
+    expect(state.calls).toBe(AGENT_MENTION_HELD_PING_MAX_ATTEMPTS)
+    expect(typed).toEqual([])
+    expect(logs.map((log) => log.detail)).toContainEqual(
+      expect.objectContaining({
+        pingId: 'ping_1',
+        refusal: 'terminal_not_writable',
+        attempts: AGENT_MENTION_HELD_PING_MAX_ATTEMPTS
+      })
+    )
   })
 
   it('types a multi-line turn as one driving agent prompt', async () => {

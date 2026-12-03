@@ -1,5 +1,6 @@
 import type { AgentStatus } from '../../../shared/agent-detection'
 import { AGENT_MENTION_ERROR_CODES as CODES } from '../../../shared/agent-mention-types'
+import { TERMINAL_INPUT_TOO_LARGE_ERROR } from '../../../shared/terminal-input'
 import type { RuntimeAgentPromptWriteOptions } from '../runtime-terminal-contracts'
 import { AgentMentionError } from './agent-mention-error'
 import type {
@@ -32,7 +33,15 @@ export type AgentMentionTerminalPingDeps = {
   log?: (message: string, detail: Record<string, unknown>) => void
 }
 
-type HeldPing = { pingId: string; text: string; ptyId: string; agent: string }
+type HeldPing = {
+  pingId: string
+  text: string
+  ptyId: string
+  agent: string
+  /** Held attempts refused before any write; `retryAt` backs the next one off. */
+  refusals: number
+  retryAt: number
+}
 
 type TerminalState = {
   held: HeldPing[]
@@ -45,6 +54,9 @@ export const AGENT_MENTION_TERMINAL_POLL_MS = 1_000
 /** After typing, the next ping waits for the agent to have shown a turn, or this long at most. */
 export const AGENT_MENTION_TERMINAL_TURN_FALLBACK_MS = 15_000
 const TYPED_PING_MEMORY = 1_000
+/** A held ping refused this many times before any write is dropped, with a warning. */
+export const AGENT_MENTION_HELD_PING_MAX_ATTEMPTS = 5
+const PERMANENT_REFUSALS = new Set([TERMINAL_INPUT_TOO_LARGE_ERROR])
 
 /** How a ping is typed: the agent-prompt path, so multi-line text arrives as one bracketed paste. */
 export function agentMentionPingPromptOptions(pingId: string): RuntimeAgentPromptWriteOptions {
@@ -55,7 +67,8 @@ export function agentMentionPingPromptOptions(pingId: string): RuntimeAgentPromp
  * Terminal agents as ping targets. A ping is typed only into an idle, settled agent; otherwise it is
  * held, in order, until that agent is idle again, and dropped if the pane or its agent goes away so
  * it can never land in a shell or in a different agent. Each ping id is typed at most once; a
- * refusal that came before any byte was written does not count, so a retry can still type it.
+ * refusal that came before any byte was written does not count, so a retry can still type it, and
+ * a held ping refused that way goes back to the head of its queue for a bounded, backed-off retry.
  */
 export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
   private readonly terminals = new Map<string, TerminalState>()
@@ -96,11 +109,18 @@ export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
     if (state.held.some((held) => held.ptyId !== pane.ptyId || held.agent !== pane.agent)) {
       this.dropHeld(input.terminalHandle, state, 'agent replaced')
     }
-    const ping = { pingId: input.pingId, text: input.text, ptyId: pane.ptyId, agent: pane.agent }
+    const ping: HeldPing = {
+      pingId: input.pingId,
+      text: input.text,
+      ptyId: pane.ptyId,
+      agent: pane.agent,
+      refusals: 0,
+      retryAt: 0
+    }
     state.held.push(ping)
     if (state.held[0] === ping && this.canTypeNow(state, pane)) {
       try {
-        await this.typeHead(input.terminalHandle, state)
+        await this.typeHead(input.terminalHandle, state, 'direct')
       } catch (error) {
         throw new AgentMentionError(
           CODES.undelivered,
@@ -136,10 +156,10 @@ export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
         this.dropHeld(terminalHandle, state, pane ? 'agent replaced' : 'agent gone')
         continue
       }
-      if (!this.canTypeNow(state, pane)) {
+      if (this.now() < head.retryAt || !this.canTypeNow(state, pane)) {
         continue
       }
-      await this.typeHead(terminalHandle, state).catch((error: unknown) => {
+      await this.typeHead(terminalHandle, state, 'held').catch((error: unknown) => {
         this.deps.log?.('[agent-mention] held ping could not be typed', {
           terminalHandle,
           error: errorText(error)
@@ -167,7 +187,15 @@ export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
     )
   }
 
-  private async typeHead(terminalHandle: string, state: TerminalState): Promise<void> {
+  /**
+   * Types the head ping. A `direct` pre-write refusal is the sender's to retry, so it is thrown; a
+   * `held` one is re-held instead, because that sender was already told `pending`.
+   */
+  private async typeHead(
+    terminalHandle: string,
+    state: TerminalState,
+    origin: 'direct' | 'held'
+  ): Promise<void> {
     const ping = state.held.shift()
     if (!ping) {
       return
@@ -190,6 +218,10 @@ export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
       // beforeWrite runs just ahead of the first pty write, so a refusal before it typed nothing
       if (!mayHaveWritten) {
         this.typed.delete(ping.pingId)
+        if (origin === 'held') {
+          this.reholdRefused(terminalHandle, state, ping, error)
+          return
+        }
       }
       throw error
     } finally {
@@ -199,6 +231,27 @@ export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
         state.sawBusySinceTyped = false
       }
     }
+  }
+
+  private reholdRefused(
+    terminalHandle: string,
+    state: TerminalState,
+    ping: HeldPing,
+    error: unknown
+  ): void {
+    const refusal = errorText(error)
+    const refusals = ping.refusals + 1
+    if (PERMANENT_REFUSALS.has(refusal) || refusals >= AGENT_MENTION_HELD_PING_MAX_ATTEMPTS) {
+      this.deps.log?.('[agent-mention] dropped a held ping it could not type', {
+        terminalHandle,
+        pingId: ping.pingId,
+        refusal,
+        attempts: refusals
+      })
+      return
+    }
+    const backoffMs = AGENT_MENTION_TERMINAL_POLL_MS * 2 ** refusals
+    state.held.unshift({ ...ping, refusals, retryAt: this.now() + backoffMs })
   }
 
   private dropHeld(terminalHandle: string, state: TerminalState, reason: string): void {
