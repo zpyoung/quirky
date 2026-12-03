@@ -39,11 +39,15 @@ import { HEIMDALL_ENROLLMENT_REFUSAL_ERROR_CODE } from '../../../shared/fork-hei
 import { LoopErrorCodeSchema } from '../../../shared/fork-loops/loop-types'
 import { WORKTREE_TAG_ERROR_CODES } from '../../../shared/worktree-tags/worktree-tag-types'
 
+/**
+ * Builds a success frame that always carries a `result` key. Void handlers
+ * resolve undefined, which JSON.stringify drops; older clients require the key.
+ */
 export function successResponse(id: string, meta: RpcEnvelopeMeta, result: unknown): RpcSuccess {
   return {
     id,
     ok: true,
-    result,
+    result: result === undefined ? null : result,
     _meta: meta
   }
 }
