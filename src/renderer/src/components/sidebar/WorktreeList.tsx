@@ -41,7 +41,6 @@ import { ALL_WORKSPACE_VIEW_ID } from '../../../../shared/workspace-view/workspa
 import { revertWindowView, switchWorkspaceView } from './workspace-views/workspace-view-actions'
 import { handleWorkspaceViewEscape } from './workspace-views/workspace-view-escape'
 import { countFilterLineRows } from './workspace-views/filter-line-counts'
-import { useWorkspaceViewWindowStore } from './workspace-views/workspace-view-window-store'
 import { WorktreeBulkBar } from './worktree-list/bulk/WorktreeBulkBar'
 import { buildWorktreeManualOrderCatalog } from './worktree-manual-order-catalog'
 
@@ -89,7 +88,7 @@ const WorktreeList = React.memo(function WorktreeList({
     useSidebarWorktreeFilters()
   // Why the view's own: a saved view brings its grouping and sort, and Needs you takes All's.
   const { groupBy, sortBy } = view
-  const showArchivedWorkspaces = useWorkspaceViewWindowStore((s) => s.showArchived)
+  const showArchivedWorkspaces = !view.activityFilters.hideArchivedWorkspaces
   const workspaceStatuses = useAppStore((s) => s.workspaceStatuses)
   const projectOrderBy = useAppStore((s) => s.projectOrderBy)
   const openModal = useAppStore((s) => s.openModal)

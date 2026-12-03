@@ -65,4 +65,59 @@ describe('useWorkspaceActivityFilter', () => {
     act(() => vi.advanceTimersByTime(WORKSPACE_ACTIVITY_CUTOFF_TICK_MS * 2))
     expect(result.current).toBe(first)
   })
+
+  describe('with a source', () => {
+    it('takes the window and custom days from the source, the rest from the store', () => {
+      useAppStore.setState({ workspaceActivityWindow: 'all', activeWorktreeId: 'wt-1' })
+      const { result } = renderHook(() =>
+        useWorkspaceActivityFilter({
+          workspaceActivityWindow: 'custom',
+          workspaceActivityCustomDays: 14
+        })
+      )
+
+      expect(result.current.workspaceActivityWindow).toBe('custom')
+      expect(result.current.workspaceActivityCustomDays).toBe(14)
+      expect(result.current.selectedWorkspaceId).toBe('wt-1')
+      expect(result.current.lastVisitedAtByWorktreeId).toBe(
+        useAppStore.getState().lastVisitedAtByWorktreeId
+      )
+    })
+
+    it('ignores the store window and follows the source on rerender', () => {
+      useAppStore.setState({ workspaceActivityWindow: 'week' })
+      const { result, rerender } = renderHook(
+        (window: 'all' | 'month') =>
+          useWorkspaceActivityFilter({ workspaceActivityWindow: window }),
+        { initialProps: 'all' as 'all' | 'month' }
+      )
+      expect(result.current.workspaceActivityWindow).toBe('all')
+
+      rerender('month')
+      expect(result.current.workspaceActivityWindow).toBe('month')
+    })
+
+    it('ticks the cutoff clock only while the source window is time-based', () => {
+      useAppStore.setState({ workspaceActivityWindow: 'all' })
+      const { result } = renderHook(() =>
+        useWorkspaceActivityFilter({ workspaceActivityWindow: 'today' })
+      )
+      expect(result.current.now).toBe(1_000)
+
+      act(() => vi.advanceTimersByTime(WORKSPACE_ACTIVITY_CUTOFF_TICK_MS))
+      expect(result.current.now).toBe(1_000 + WORKSPACE_ACTIVITY_CUTOFF_TICK_MS)
+    })
+
+    it('does not tick when the store is time-based but the source is not', () => {
+      useAppStore.setState({ workspaceActivityWindow: 'today' })
+      const { result } = renderHook(() =>
+        useWorkspaceActivityFilter({ workspaceActivityWindow: 'all' })
+      )
+      const first = result.current
+
+      act(() => vi.advanceTimersByTime(WORKSPACE_ACTIVITY_CUTOFF_TICK_MS * 2))
+      expect(result.current).toBe(first)
+      expect(result.current.now).toBe(0)
+    })
+  })
 })

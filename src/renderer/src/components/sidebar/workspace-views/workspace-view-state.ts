@@ -18,8 +18,14 @@ import {
   BUILTIN_NEEDS_YOU_VIEW_ID,
   type SavedWorkspaceView
 } from '../../../../../shared/workspace-view/workspace-view-ui'
-import type { WorkspaceViewActivityFilters } from '../../../../../shared/fork-workspace-view-filters/workspace-view-activity-filters'
-import { selectForkFilterChromeState } from '../fork-workspace-activity-window/workspace-filter-chrome'
+import {
+  DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS,
+  type WorkspaceViewActivityFilters
+} from '../../../../../shared/fork-workspace-view-filters/workspace-view-activity-filters'
+import {
+  selectForkFilterChromeState,
+  type ForkFilterChromeState
+} from '../fork-workspace-activity-window/workspace-filter-chrome'
 import {
   selectSidebarFilterState,
   sidebarWorkspaceRowFilters,
@@ -32,13 +38,30 @@ import { useWorkspaceViewWindowStore } from './workspace-view-window-store'
 const NO_SAVED_VIEWS: readonly SavedWorkspaceView[] = []
 const NO_NEEDS_YOU_MEMBERS: ReadonlyMap<string, NeedsYouEntry> = new Map()
 
-/** The sidebar's filter fields with one view's filters laid over them. */
-export function applyViewFiltersToFilterState<State extends SidebarFilterState>(
+/** The sidebar's activity window and review-flag fields with one view's activity group laid over them. */
+export function applyViewActivityFiltersToFilterState<State extends ForkFilterChromeState>(
   state: State,
-  filters: WorkspaceViewFilters
+  activityFilters: WorkspaceViewActivityFilters
 ): State {
   return {
     ...state,
+    workspaceActivityWindow: activityFilters.activityWindow,
+    workspaceActivityCustomDays: activityFilters.activityCustomDays,
+    hideCompletedReviewWorkspaces: activityFilters.hideCompletedReviewWorkspaces,
+    hidePassingCheckWorkspaces: activityFilters.hidePassingCheckWorkspaces
+  }
+}
+
+/** The sidebar's filter fields with one view's filters and activity group laid over them. */
+export function applyViewFiltersToFilterState<
+  State extends SidebarFilterState & ForkFilterChromeState
+>(
+  state: State,
+  filters: WorkspaceViewFilters,
+  activityFilters: WorkspaceViewActivityFilters
+): State {
+  return {
+    ...applyViewActivityFiltersToFilterState(state, activityFilters),
     showSleepingWorkspaces: !filters.hideSleepingWorkspaces,
     alwaysShowDefaultBranchWorkspace: filters.alwaysShowDefaultBranchWorkspace,
     hideDefaultBranchWorkspace: filters.hideDefaultBranchWorkspace,
@@ -158,28 +181,36 @@ export function useWindowWorkspaceView(): WindowWorkspaceView {
  * The list model's filter state for this window: the store's fields with the showing view's
  * filters over them, plus the Needs you membership and the archived toggle.
  */
-export function useWindowFilterState<State extends SidebarFilterState>(
+export function useWindowFilterState<State extends SidebarFilterState & ForkFilterChromeState>(
   storeFilterState: State,
   view: WindowWorkspaceView
-): State & { onlyWorktreeKeys?: ReadonlySet<string> | null; showArchivedWorkspaces?: boolean } {
+): State &
+  ForkFilterChromeState & {
+    onlyWorktreeKeys?: ReadonlySet<string> | null
+    showArchivedWorkspaces?: boolean
+  } {
   // Why only in Needs you: the set reads agent, PR and ask state, which no other view needs.
   const needsYou = useAppStore((s) =>
     view.kind === 'needs-you' ? selectNeedsYouSet(s) : NO_NEEDS_YOU_MEMBERS
   )
-  const showArchivedWorkspaces = useWorkspaceViewWindowStore((s) => s.showArchived)
+  const { activityFilters } = view
   return useMemo(() => {
-    // Why All keeps the store's own fields: only the deleted-tag sweep can differ from them.
+    // Why All keeps the store's row fields: only the deleted-tag sweep can differ from them.
     const withView =
       view.kind === 'all'
-        ? { ...storeFilterState, workspaceTagFilter: view.filters.tags }
+        ? {
+            ...applyViewActivityFiltersToFilterState(storeFilterState, activityFilters),
+            workspaceTagFilter: view.filters.tags
+          }
         : applyViewFiltersToFilterState(
             storeFilterState,
-            view.kind === 'needs-you' ? NO_WORKSPACE_ROW_FILTERS : view.filters
+            view.kind === 'needs-you' ? NO_WORKSPACE_ROW_FILTERS : view.filters,
+            view.kind === 'needs-you' ? DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS : activityFilters
           )
     return {
       ...withView,
       onlyWorktreeKeys: view.viewId === BUILTIN_NEEDS_YOU_VIEW_ID ? new Set(needsYou.keys()) : null,
-      showArchivedWorkspaces
+      showArchivedWorkspaces: !activityFilters.hideArchivedWorkspaces
     }
-  }, [needsYou, showArchivedWorkspaces, storeFilterState, view.filters, view.kind, view.viewId])
+  }, [activityFilters, needsYou, storeFilterState, view.filters, view.kind, view.viewId])
 }
