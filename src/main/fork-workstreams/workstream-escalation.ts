@@ -6,9 +6,13 @@ import type {
   AskRegistryEvent,
   AskSpec
 } from '../../shared/fork-ask-question-tool/ask-question-schema'
+import { DECISION_REQUEST_ID_PREFIX } from '../../shared/fork-workstreams/workstream-decision-types'
+import { liaisonRouting } from '../../shared/fork-workstreams/workstream-decision-rules'
 import type {
   ActivityEntry,
   Workstream,
+  WorkstreamDecisionRequestParams,
+  WorkstreamDecisionResult,
   WorkstreamEscalateParams,
   WorkstreamEscalateResult,
   WorkstreamEscalationAnswerParams
@@ -26,7 +30,7 @@ import {
 } from './workstream-escalation-port'
 import type { EscalationWorkerLifecycle, WorkstreamSignal } from './workstream-supervisor'
 
-const ANSWER_QUESTION_ID = 'answer'
+export const ANSWER_QUESTION_ID = 'answer'
 const REQUEST_ID_PREFIX = 'workstream-escalation'
 
 /** The slice of the ask registry an escalation lives in. */
@@ -65,6 +69,13 @@ export type WorkstreamEscalationDeps = {
   /** Retires the notification of an escalation that is over, on every device. */
   dismissNotice(askId: string): void
   now(): number
+  /** The decision ledger; set, it takes a worker's question while the liaison is running. */
+  decisions?: {
+    request(
+      params: WorkstreamDecisionRequestParams,
+      caller: WorkstreamCaller
+    ): Promise<WorkstreamDecisionResult>
+  }
 }
 
 type OpenEscalation = {
@@ -119,7 +130,7 @@ function buildSpec(params: WorkstreamEscalateParams): AskSpec {
   return { questions: [question] }
 }
 
-function readAnswer(
+export function readAnswer(
   event: AskRegistryEvent
 ): { optionId?: string; text?: string; label: string } | null {
   const answer = event.result?.answers[ANSWER_QUESTION_ID]
@@ -157,6 +168,9 @@ export class WorkstreamEscalations
 
   start(restored: readonly { askId: string; requestId: string }[] = []): void {
     for (const row of restored) {
+      if (row.requestId.startsWith(`${DECISION_REQUEST_ID_PREFIX}:`)) {
+        continue
+      }
       const owners = parseEscalationRequestId(row.requestId)
       if (owners) {
         this.open.set(row.askId, { askId: row.askId, ...owners, settledBy: null })
@@ -191,6 +205,20 @@ export class WorkstreamEscalations
         'workstream_not_found',
         'This workstream has no orchestrator to ask through.'
       )
+    }
+    if (this.deps.decisions && liaisonRouting(workstream) === 'liaison') {
+      const { decision } = await this.deps.decisions.request(
+        {
+          id: workstreamId,
+          question: params.question,
+          options: params.options,
+          workerSessionId: params.workerSessionId,
+          ...(params.requestId === undefined ? {} : { requestId: params.requestId }),
+          ...(params.floor === undefined ? {} : { floor: params.floor })
+        },
+        caller
+      )
+      return { escalationId: decision.id }
     }
     const paneKey = orchestratorPaneKey(orchestratorSession)
     const { askId } = await this.deps.registry.register(

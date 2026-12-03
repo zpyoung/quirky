@@ -33,6 +33,7 @@ export type NotificationEventSource =
   | 'terminal-bell'
   | 'pending-ask'
   | 'workstream-milestone'
+  | 'workstream-decisions'
   | 'test'
 
 export type StructuredNotificationRead = StructuredAttentionRead & {
@@ -68,9 +69,9 @@ export type NotificationDispatchRequest = {
   agentLastAssistantMessage?: string
   /** The verdict on the turn this notification reports, which picks its wording. */
   agentTurnOutcome?: AgentTurnOutcome
-  /** Read only for sources 'pending-ask' and 'workstream-milestone', whose text is built by their
-   *  sender. Every other source must leave these unset: it builds its own title/body in
-   *  buildNotificationOptions, which does not read these fields at all. */
+  /** Read only for sources 'pending-ask', 'workstream-milestone' and 'workstream-decisions', whose
+   *  text is built by their sender. Every other source must leave these unset: it builds its own
+   *  title/body in buildNotificationOptions, which does not read these fields at all. */
   title?: string
   body?: string
   /**

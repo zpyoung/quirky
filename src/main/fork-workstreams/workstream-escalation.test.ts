@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AskDb } from '../fork-ask-question-tool/ask-db'
 import { AskRegistry } from '../fork-ask-question-tool/ask-registry'
 import type { AskRegistryEvent } from '../../shared/fork-ask-question-tool/ask-question-schema'
-import type { ActivityEntry, Workstream } from '../../shared/fork-workstreams/workstream-types'
+import type {
+  ActivityEntry,
+  Workstream,
+  WorkstreamDecisionRequestParams
+} from '../../shared/fork-workstreams/workstream-types'
+import type { Decision } from '../../shared/fork-workstreams/workstream-decision-types'
+import type { WorkstreamCaller } from './workstream-escalation-port'
 import {
   structuredAgentSessionPaneKey,
   structuredAgentSessionTabId
@@ -18,7 +24,7 @@ import type { WorkstreamSignal } from './workstream-supervisor'
 const ORCHESTRATOR = 'claude_orchestrator_1'
 const WORKER = 'claude_worker_ui'
 
-function record(): Workstream {
+function record(liaison: 'running' | 'stopped' | null = null): Workstream {
   return {
     id: 'ws1',
     schemaVersion: 1,
@@ -30,7 +36,7 @@ function record(): Workstream {
     archivedAt: null,
     tracker: null,
     branchBase: 'you/acme-412',
-    settings: { workerCap: 4, defaultWorkerAgent: null },
+    settings: { workerCap: 4, defaultWorkerAgent: null, liaisonEnabled: liaison !== null },
     home: { hostId: 'local', workspaceKey: 'folder:home1', folderPath: '/tmp/home' },
     orchestrator: {
       agent: 'claude',
@@ -43,7 +49,41 @@ function record(): Workstream {
     runId: 'run1',
     members: [],
     todos: [],
-    activity: []
+    activity: [],
+    liaison:
+      liaison === null
+        ? null
+        : {
+            agent: 'claude',
+            model: null,
+            agentSessionId: 'claude_liaison_1',
+            providerSessionId: null,
+            runId: 'run2',
+            state: liaison,
+            restarts: []
+          }
+  }
+}
+
+function filedDecision(): Decision {
+  return {
+    id: 'dec_filed',
+    number: 1,
+    question: 'tax-ui wants to add decimal.js',
+    options: [],
+    presented: null,
+    refs: { todoIds: [], workerSessionIds: [] },
+    floor: null,
+    source: { kind: 'worker-escalation', workerSessionId: WORKER, requestId: null },
+    state: 'awaiting-liaison',
+    askId: null,
+    batchId: null,
+    sentAt: null,
+    settlement: null,
+    history: [],
+    retired: false,
+    createdAt: '2026-12-02T10:00:00.000Z',
+    updatedAt: '2026-12-02T10:00:00.000Z'
   }
 }
 
@@ -66,6 +106,8 @@ describe('WorkstreamEscalations', () => {
   let dismissed: string[]
   let events: AskRegistryEvent[]
   let members: Set<string>
+  let liaison: 'running' | 'stopped' | null
+  let decisionRequests: { params: WorkstreamDecisionRequestParams; caller: WorkstreamCaller }[]
 
   beforeEach(() => {
     db = new AskDb(':memory:')
@@ -76,10 +118,12 @@ describe('WorkstreamEscalations', () => {
     dismissed = []
     events = []
     members = new Set([WORKER])
+    liaison = null
+    decisionRequests = []
     registry.onAskChanged((event) => events.push(event))
     escalations = new WorkstreamEscalations({
       workstreams: {
-        get: () => ({ workstream: record() }),
+        get: () => ({ workstream: record(liaison) }),
         resolveId: (id) => id ?? 'ws1',
         assertWorkerMember: (_id, workerSessionId) =>
           members.has(workerSessionId)
@@ -96,7 +140,13 @@ describe('WorkstreamEscalations', () => {
       signal: (workstreamId, signal) => signals.push({ workstreamId, signal }),
       notify: (notice) => notices.push(notice),
       dismissNotice: (askId) => dismissed.push(askId),
-      now: () => Date.parse('2026-12-02T10:00:00.000Z')
+      now: () => Date.parse('2026-12-02T10:00:00.000Z'),
+      decisions: {
+        request: (params, caller) => {
+          decisionRequests.push({ params, caller })
+          return Promise.resolve({ decision: filedDecision() })
+        }
+      }
     })
     escalations.start()
   })
@@ -144,6 +194,70 @@ describe('WorkstreamEscalations', () => {
     ])
     expect(activity.map((entry) => entry.kind)).toEqual(['escalated'])
     expect(escalations.openWorkerSessionIds('ws1')).toEqual([WORKER])
+  })
+
+  it('files a decision instead of an ask while the liaison is running', async () => {
+    liaison = 'running'
+
+    const { escalationId } = await escalations.escalate(
+      {
+        workerSessionId: WORKER,
+        requestId: 'req-7',
+        question: 'tax-ui wants to add decimal.js',
+        options: OPTIONS,
+        floor: 'scope-change'
+      },
+      { agentSessionId: ORCHESTRATOR }
+    )
+
+    expect(escalationId).toBe('dec_filed')
+    expect(decisionRequests).toEqual([
+      {
+        params: {
+          id: 'ws1',
+          question: 'tax-ui wants to add decimal.js',
+          options: OPTIONS,
+          workerSessionId: WORKER,
+          requestId: 'req-7',
+          floor: 'scope-change'
+        },
+        caller: { agentSessionId: ORCHESTRATOR }
+      }
+    ])
+    expect(events).toEqual([])
+    expect(notices).toEqual([])
+    expect(escalations.openWorkerSessionIds('ws1')).toEqual([])
+  })
+
+  it.each(['stopped', null] as const)(
+    'registers the escalation ask as before when the liaison is %s',
+    async (state) => {
+      liaison = state
+
+      const escalationId = await escalate()
+
+      expect(decisionRequests).toEqual([])
+      expect(events.find((event) => event.askId === escalationId)).toMatchObject({
+        status: 'registered'
+      })
+      expect(notices).toHaveLength(1)
+    }
+  )
+
+  it('leaves a decision ask to the decision ledger', async () => {
+    const { askId } = await registry.register(
+      { questions: [{ id: 'answer', type: 'text', question: 'Drop it?' }] },
+      { paneKey: null, worktreeId: null },
+      { requestId: 'workstream-decision:ws1:dec_1' }
+    )
+    escalations.start([{ askId, requestId: 'workstream-decision:ws1:dec_1' }])
+
+    registry.answer(askId, { answer: { value: 'yes', source: 'other' } }, [])
+    await settled()
+
+    expect(signals).toEqual([])
+    expect(dismissed).toEqual([])
+    expect(activity).toEqual([])
   })
 
   it('refuses a worker that is not a member', async () => {
