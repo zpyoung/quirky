@@ -185,6 +185,7 @@ export type IssueLinkInput = z.infer<typeof IssueLinkInputSchema>
 export const IssueStartWorkInputSchema = z.object({
   id: IssueIdString,
   target: IssueTargetSchema.optional(),
+  ifRevision: z.number().int().optional(),
   agent: z.string().min(1),
   session: IssueSessionRefSchema,
   sessionLabel: z.string(),

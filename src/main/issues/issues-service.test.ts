@@ -233,6 +233,26 @@ describe('status rules', () => {
     expect(error.code).toBe('conflict')
     expect(error.details?.current).toMatchObject({ description: 'first' })
   })
+
+  it('refuses to start work on an issue that changed since ifRevision was read', async () => {
+    const { service } = setup()
+    const issue = await file(service, 'Completed meanwhile')
+    await service.update({ id: issue.id, status: 'done' }, HUMAN)
+    const error = await rejection(
+      service.startWork(
+        {
+          id: issue.id,
+          ifRevision: issue.revision,
+          agent: 'claude',
+          session: { terminalHandle: 't1' },
+          sessionLabel: 'Claude'
+        },
+        HUMAN
+      )
+    )
+    expect(error.code).toBe('conflict')
+    expect(error.details?.current).toMatchObject({ status: 'done' })
+  })
 })
 
 describe('relations', () => {
