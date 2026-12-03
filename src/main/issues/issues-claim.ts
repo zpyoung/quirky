@@ -78,6 +78,9 @@ export function startWorkOnIssue(
   if (!input.agent) {
     throw new IssuesError('invalid_argument', 'An agent is required to start work')
   }
+  if (input.ifRevision !== undefined && input.ifRevision !== issue.revision) {
+    throw new IssuesError('conflict', 'Issue was changed by someone else', { current: issue })
+  }
   const worktreeId = input.worktree?.worktreeId ?? input.session.worktreeId
   const worker: IssueActor = {
     kind: 'agent',

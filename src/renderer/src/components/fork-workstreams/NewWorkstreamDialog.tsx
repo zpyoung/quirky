@@ -181,6 +181,7 @@ async function recordWorkstreamOnIssue(
     if (agentSessionId && OPEN_ISSUE_STATUSES.has(current.status)) {
       await issuesStartWork(client, {
         id: issue.id,
+        ifRevision: current.revision,
         agent,
         session: { agentSessionId },
         sessionLabel: `${workstream.name} · orchestrator`
