@@ -33,7 +33,11 @@ export function usePromptCacheCountdownStartedAt(worktreeId: string, active = tr
       return [
         enabled,
         ttlMs,
-        getMostUrgentPromptCacheStartedAt(s.tabsByWorktree[worktreeId], s.cacheTimerByKey)
+        getMostUrgentPromptCacheStartedAt(
+          s.tabsByWorktree[worktreeId],
+          s.cacheTimerByKey,
+          s.unifiedTabsByWorktree[worktreeId]
+        )
       ] as const
     })
   )

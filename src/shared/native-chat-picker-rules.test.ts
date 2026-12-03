@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   carryEffort,
-  disabledReasonText,
   effortPresentation,
   effortShortLabel,
   matchPickerCommandArgument,
@@ -148,14 +147,14 @@ describe('carryEffort', () => {
 
   it('steps down to the nearest lower level and says so', () => {
     expect(carryEffort({ value: 'max', label: 'Max' }, snapshot('low', ['low', 'medium']))).toEqual(
-      { write: 'medium', notice: 'Effort is MEDIUM for Sonnet 5.5' }
+      { write: 'medium', notice: { effort: 'MEDIUM', model: 'Sonnet 5.5' } }
     )
   })
 
   it('takes the lowest level when every offered level is above the prior', () => {
     expect(
       carryEffort({ value: 'low', label: 'Low' }, snapshot('high', ['medium', 'high']))
-    ).toEqual({ write: 'medium', notice: 'Effort is MEDIUM for Sonnet 5.5' })
+    ).toEqual({ write: 'medium', notice: { effort: 'MEDIUM', model: 'Sonnet 5.5' } })
   })
 
   it('takes the lowest level for a prior value off the ladder', () => {
@@ -297,22 +296,19 @@ describe('settingCaption', () => {
   it('explains why a locked control is locked', () => {
     expect(
       settingCaption({ ...base, settable: false, disabledReason: 'set-when-session-starts' })
-    ).toBe('Set when the session starts')
-    expect(settingCaption({ ...base, settable: false })).toBe('Not available right now')
-    expect(disabledReasonText('available-after-session-start')).toBe(
-      'Available once the session starts'
-    )
+    ).toBe('set-when-session-starts')
+    expect(settingCaption({ ...base, settable: false })).toBe('not-available')
   })
 
   it('flags a terminal value that was sent but never read back', () => {
     expect(settingCaption({ ...base, valueSource: 'dispatched', transport: 'catalog' })).toBe(
-      'Sent, not confirmed'
+      'unconfirmed'
     )
     expect(settingCaption({ ...base, valueSource: 'dispatched' })).toBeNull()
   })
 
   it('flags an unreported value and stays quiet otherwise', () => {
-    expect(settingCaption({ ...base, valueSource: 'unknown' })).toBe('Not reported')
+    expect(settingCaption({ ...base, valueSource: 'unknown' })).toBe('unreported')
     expect(settingCaption(base)).toBeNull()
   })
 })

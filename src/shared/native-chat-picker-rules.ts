@@ -6,7 +6,6 @@ import {
   sessionOptionDispatchUnconfirmed,
   sessionOptionValueMarker,
   type SessionOptionDescriptor,
-  type SessionOptionDisabledReason,
   type SessionOptionSelectChoice
 } from './native-chat-session-options'
 
@@ -21,7 +20,10 @@ export type PickerModeRow = {
   checked: boolean
 }
 
-export type EffortCarry = { write: string | null; notice: string | null }
+/** An effort the agent now runs that the user did not pick; `model` is null when the snapshot names none. */
+export type EffortChangeNotice = { effort: string; model: string | null }
+
+export type EffortCarry = { write: string | null; notice: EffortChangeNotice | null }
 
 type PickerSnapshot = readonly SessionOptionDescriptor[]
 type SelectKind = Extract<SessionOptionDescriptor['kind'], { type: 'select' }>
@@ -151,8 +153,10 @@ export function carryEffort(
       ? lowest
       : (offeredByRank.findLast((choice) => ladderRank(choice.value) <= priorRank) ?? lowest))
   const write = target.value === select.kind.currentValue ? null : target.value
-  const modelLabel = selectedLabel(snapshot, 'model') ?? 'this model'
-  const notice = target.value === prior.value ? null : `Effort is ${target.label} for ${modelLabel}`
+  const notice =
+    target.value === prior.value
+      ? null
+      : { effort: target.label, model: selectedLabel(snapshot, 'model') ?? null }
   return { write, notice }
 }
 
@@ -255,25 +259,41 @@ export function modeChipLabel(
     : { label: 'Mode', iconName: 'Hand', warning: false }
 }
 
-/** The line shown under a control that cannot be changed or whose value is unverified; null when
- *  there is nothing to say. */
-export function settingCaption(descriptor: SessionOptionDescriptor): string | null {
+/** Why the line under a control is shown: it cannot be changed, or its value is unverified. */
+export type SettingCaptionKind =
+  | 'available-after-session-start'
+  | 'set-when-session-starts'
+  | 'not-available'
+  | 'unconfirmed'
+  | 'unreported'
+
+/** The caption under a control that cannot be changed or whose value is unverified, as a kind each
+ *  surface words in its own language; null when there is nothing to say. */
+export function settingCaption(descriptor: SessionOptionDescriptor): SettingCaptionKind | null {
   if (!descriptor.settable) {
-    return disabledReasonText(descriptor.disabledReason)
+    return descriptor.disabledReason === 'available-after-session-start' ||
+      descriptor.disabledReason === 'set-when-session-starts'
+      ? descriptor.disabledReason
+      : 'not-available'
   }
   if (sessionOptionDispatchUnconfirmed(descriptor)) {
-    return 'Sent, not confirmed'
+    return 'unconfirmed'
   }
-  return sessionOptionValueMarker(descriptor) === 'unreported' ? 'Not reported' : null
+  return sessionOptionValueMarker(descriptor) === 'unreported' ? 'unreported' : null
 }
 
-export function disabledReasonText(reason: SessionOptionDisabledReason | undefined): string {
-  if (reason === 'available-after-session-start') {
-    return 'Available once the session starts'
-  }
-  return reason === 'set-when-session-starts'
-    ? 'Set when the session starts'
-    : 'Not available right now'
+/** English wording for surfaces without a translation catalog. */
+export const SETTING_CAPTION_ENGLISH: Record<SettingCaptionKind, string> = {
+  'available-after-session-start': 'Available once the session starts',
+  'set-when-session-starts': 'Set when the session starts',
+  'not-available': 'Not available right now',
+  unconfirmed: 'Sent, not confirmed',
+  unreported: 'Not reported'
+}
+
+/** English wording of an effort change, for surfaces without a translation catalog. */
+export function effortChangeNoticeEnglish({ effort, model }: EffortChangeNotice): string {
+  return `Effort is ${effort} for ${model ?? 'this model'}`
 }
 
 function commandChoices(
