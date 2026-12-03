@@ -35,50 +35,72 @@ async function uiUpdateForPairedHost(update: UiUpdate): Promise<UiUpdate> {
   return omitUiFieldsUnsupportedByOlderHost(update, supportsTags, supportsViewActivityFilters)
 }
 
-async function pairedHostSupportsViewActivityFilters(): Promise<boolean> {
-  const { requireActiveEnvironmentOrNull } =
-    await import('../../../web/preload-api/web-runtime-session')
-  const environment = requireActiveEnvironmentOrNull()
-  if (!environment) {
-    return true
-  }
+function probeHostSupportsViewActivityFilters(environmentId: string): Promise<boolean> {
   const cached = readCachedRuntimeEnvironmentCapability(
-    environment.id,
+    environmentId,
     WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY
   )
   if (cached !== null) {
-    return cached
+    return Promise.resolve(cached)
   }
   // a failed probe says nothing about the host, so the saved-view controls stay enabled
   return runtimeEnvironmentSupportsCapability(
-    environment.id,
+    environmentId,
     WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY
   ).catch(() => true)
 }
 
 /**
  * Whether the host this window saves views to stores a view's activity filters. True for a desktop
- * window and until a paired host's probe says otherwise. It re-renders on the first answer only,
- * because the capability cache has no subscription.
+ * window, and for a paired web client until the active environment's probe says otherwise. The
+ * answer belongs to the environment it was probed for, so switching or pairing an environment
+ * re-probes and shows true meanwhile instead of the previous host's answer.
  */
 export function useHostSupportsViewActivityFilters(): boolean {
   const paired = isPairedWebClientWindow()
-  const [supported, setSupported] = useState(true)
+  const [environmentId, setEnvironmentId] = useState<string | null>(null)
+  const [answer, setAnswer] = useState<{ environmentId: string; supported: boolean } | null>(null)
+
   useEffect(() => {
     if (!paired) {
       return
     }
     let cancelled = false
-    void pairedHostSupportsViewActivityFilters().then((answer) => {
+    let unsubscribe: (() => void) | null = null
+    void import('../../../web/preload-api/web-runtime-session').then(
+      ({ requireActiveEnvironmentOrNull, subscribeWebRuntimeStatus }) => {
+        if (cancelled) {
+          return
+        }
+        const syncEnvironment = (): void => {
+          setEnvironmentId(requireActiveEnvironmentOrNull()?.id ?? null)
+        }
+        syncEnvironment()
+        unsubscribe = subscribeWebRuntimeStatus(syncEnvironment)
+      }
+    )
+    return () => {
+      cancelled = true
+      unsubscribe?.()
+    }
+  }, [paired])
+
+  useEffect(() => {
+    if (!paired || environmentId === null) {
+      return
+    }
+    let cancelled = false
+    void probeHostSupportsViewActivityFilters(environmentId).then((supported) => {
       if (!cancelled) {
-        setSupported(answer)
+        setAnswer({ environmentId, supported })
       }
     })
     return () => {
       cancelled = true
     }
-  }, [paired])
-  return !paired || supported
+  }, [paired, environmentId])
+
+  return !paired || answer?.environmentId !== environmentId || answer.supported
 }
 
 /**

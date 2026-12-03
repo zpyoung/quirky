@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY,
@@ -17,6 +17,9 @@ const mocks = vi.hoisted(() => ({
   environment: { id: 'env-1' } as { id: string } | null,
   supported: new Set<string>(),
   failingProbes: new Set<string>(),
+  supportedByEnvironment: new Map<string, Set<string>>(),
+  probeGates: new Map<string, Promise<void>>(),
+  statusListeners: new Set<() => void>(),
   cached: null as boolean | null
 }))
 
@@ -25,15 +28,22 @@ vi.mock('@/lib/desktop-window-chrome', () => ({
 }))
 
 vi.mock('../../../web/preload-api/web-runtime-session', () => ({
-  requireActiveEnvironmentOrNull: () => mocks.environment
+  requireActiveEnvironmentOrNull: () => mocks.environment,
+  subscribeWebRuntimeStatus: (listener: () => void) => {
+    mocks.statusListeners.add(listener)
+    return () => mocks.statusListeners.delete(listener)
+  }
 }))
 
 vi.mock('../../../runtime/runtime-rpc-client', () => ({
   readCachedRuntimeEnvironmentCapability: () => mocks.cached,
-  runtimeEnvironmentSupportsCapability: (_environmentId: string, capability: string) =>
-    mocks.failingProbes.has(capability)
-      ? Promise.reject(new Error('probe failed'))
-      : Promise.resolve(mocks.supported.has(capability))
+  runtimeEnvironmentSupportsCapability: async (environmentId: string, capability: string) => {
+    await mocks.probeGates.get(environmentId)
+    if (mocks.failingProbes.has(capability)) {
+      throw new Error('probe failed')
+    }
+    return (mocks.supportedByEnvironment.get(environmentId) ?? mocks.supported).has(capability)
+  }
 }))
 
 type UiUpdate = Parameters<typeof sendUiUpdateToActiveHost>[1]
@@ -52,8 +62,20 @@ beforeEach(() => {
   mocks.environment = { id: 'env-1' }
   mocks.supported = new Set()
   mocks.failingProbes = new Set()
+  mocks.supportedByEnvironment = new Map()
+  mocks.probeGates = new Map()
+  mocks.statusListeners = new Set()
   mocks.cached = null
 })
+
+async function switchActiveEnvironment(environment: { id: string } | null): Promise<void> {
+  mocks.environment = environment
+  await act(async () => {
+    for (const listener of mocks.statusListeners) {
+      listener()
+    }
+  })
+}
 
 describe('sendUiUpdateToActiveHost', () => {
   it('sends a desktop window update unchanged and at once', async () => {
@@ -157,5 +179,68 @@ describe('useHostSupportsViewActivityFilters', () => {
 
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(result.current).toBe(true)
+  })
+
+  it('re-probes when the active environment changes and shows true while the new probe is pending', async () => {
+    mocks.pairedWeb = true
+    mocks.supportedByEnvironment.set('env-1', new Set())
+    mocks.supportedByEnvironment.set(
+      'env-2',
+      new Set([WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY])
+    )
+    let releaseProbe: () => void = () => {}
+    const { result } = renderHook(() => useHostSupportsViewActivityFilters())
+    await waitFor(() => expect(result.current).toBe(false))
+    mocks.probeGates.set(
+      'env-2',
+      new Promise<void>((resolve) => {
+        releaseProbe = resolve
+      })
+    )
+
+    await switchActiveEnvironment({ id: 'env-2' })
+
+    expect(result.current).toBe(true)
+    await act(async () => releaseProbe())
+    expect(result.current).toBe(true)
+  })
+
+  it('turns false when the active environment changes to a host without the capability', async () => {
+    mocks.pairedWeb = true
+    mocks.supportedByEnvironment.set(
+      'env-1',
+      new Set([WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY])
+    )
+    mocks.supportedByEnvironment.set('env-2', new Set())
+    const { result } = renderHook(() => useHostSupportsViewActivityFilters())
+    await waitFor(() => expect(mocks.statusListeners.size).toBe(1))
+    await act(async () => {})
+    expect(result.current).toBe(true)
+
+    await switchActiveEnvironment({ id: 'env-2' })
+
+    await waitFor(() => expect(result.current).toBe(false))
+  })
+
+  it('probes an environment paired after the hook mounted', async () => {
+    mocks.pairedWeb = true
+    mocks.environment = null
+    const { result } = renderHook(() => useHostSupportsViewActivityFilters())
+    await waitFor(() => expect(mocks.statusListeners.size).toBe(1))
+    expect(result.current).toBe(true)
+
+    await switchActiveEnvironment({ id: 'env-1' })
+
+    await waitFor(() => expect(result.current).toBe(false))
+  })
+
+  it('stops listening for environment changes on unmount', async () => {
+    mocks.pairedWeb = true
+    const { unmount } = renderHook(() => useHostSupportsViewActivityFilters())
+    await waitFor(() => expect(mocks.statusListeners.size).toBe(1))
+
+    unmount()
+
+    expect(mocks.statusListeners.size).toBe(0)
   })
 })
