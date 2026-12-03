@@ -311,21 +311,16 @@ describe.skipIf(process.platform !== 'darwin')('a worktree delete Git fails part
     expect(await readWorktreeRemovalRecords(recordsDir)).toEqual([])
   })
 
-  it('Delete refuses a leftover it cannot vouch for, and finishes once the user removed it', async () => {
+  it('Delete removes the leftover of a startup finish Git failed on, as for one in session', async () => {
     await failStartupFinish()
     await setImmutable(false)
     const purged: string[] = []
     const stopPtys = vi.fn(async () => {})
 
-    expect(String(await deleteRow(purged, stopPtys))).toBe(`Error: ${refusal()}`)
-    expect(existsSync(lockedFile)).toBe(true)
-    expect(stopPtys).not.toHaveBeenCalled()
-
-    await rm(worktreePath, { recursive: true })
     expect(await deleteRow(purged, stopPtys)).toBeUndefined()
 
     expect(stopPtys).toHaveBeenCalledTimes(1)
-    expect(removeHostTree).not.toHaveBeenCalled()
+    expect(existsSync(worktreePath)).toBe(false)
     expect(purged).toEqual([worktreeId])
     expect(await readWorktreeRemovalRecords(recordsDir)).toEqual([])
   })
