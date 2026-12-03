@@ -27,6 +27,8 @@ export type PreparedBrowserHistoryEntry = {
   lowerTitle: string
   /** Host with scheme and a leading "www." stripped, lowercased. */
   lowerHost: string
+  /** The host as visited, www. kept, for queries typed with www. */
+  lowerRawHost: string
   /** visitCount contribution, fixed at prepare time. */
   frecencyBase: number
 }
@@ -43,18 +45,26 @@ const preparedHistoryCache = new WeakMap<
   readonly PreparedBrowserHistoryEntry[]
 >()
 
-/** Host with scheme and a leading "www." stripped, lowercased; empty when the URL won't parse. */
-export function historyHost(url: string): string {
+function historyRawHost(url: string): string {
   try {
-    return new URL(url).host.toLowerCase().replace(/^www\./, '')
+    return new URL(url).host.toLowerCase()
   } catch {
     return ''
   }
 }
 
+function stripWww(host: string): string {
+  return host.replace(/^www\./, '')
+}
+
+/** Host with scheme and a leading "www." stripped, lowercased; empty when the URL won't parse. */
+export function historyHost(url: string): string {
+  return stripWww(historyRawHost(url))
+}
+
 /** Detail text for a history row: host, path, query and fragment, no scheme or "www.". */
 export function formatBrowserHistoryUrl(url: string): string {
-  return formatBrowserPaletteUrl(url).replace(/^www\./, '')
+  return stripWww(formatBrowserPaletteUrl(url))
 }
 
 // Why prepare: the naive scorer lowercases every url and title on every
@@ -66,13 +76,17 @@ export function prepareBrowserHistoryEntries(
   if (cached) {
     return cached
   }
-  const prepared = entries.map((entry) => ({
-    entry,
-    lowerUrl: entry.url.toLowerCase(),
-    lowerTitle: entry.title.toLowerCase(),
-    lowerHost: historyHost(entry.url),
-    frecencyBase: Math.min(entry.visitCount, MAX_VISIT_COUNT_BONUS)
-  }))
+  const prepared = entries.map((entry) => {
+    const lowerRawHost = historyRawHost(entry.url)
+    return {
+      entry,
+      lowerUrl: entry.url.toLowerCase(),
+      lowerTitle: entry.title.toLowerCase(),
+      lowerHost: stripWww(lowerRawHost),
+      lowerRawHost,
+      frecencyBase: Math.min(entry.visitCount, MAX_VISIT_COUNT_BONUS)
+    }
+  })
   preparedHistoryCache.set(entries, prepared)
   return prepared
 }
@@ -88,17 +102,21 @@ function frecencyScore(prepared: PreparedBrowserHistoryEntry, now: number): numb
 
 function matchTier(
   prepared: PreparedBrowserHistoryEntry,
-  lowerQuery: string
+  lowerQuery: string,
+  queryHasWww: boolean
 ): BrowserHistoryMatchTier | null {
+  // Why the raw host for www. queries: stripping the query instead would let every non-www host
+  // sharing the rest of the prefix outrank the www site the user is typing.
+  const host = queryHasWww ? prepared.lowerRawHost : prepared.lowerHost
   // A workspace-doc entry's url is a filesystem path, so it has no host: a path
   // prefix is as deliberate as a host prefix and earns the same top tier.
-  const prefixTarget = prepared.lowerHost === '' ? prepared.lowerUrl : prepared.lowerHost
+  const prefixTarget = host === '' ? prepared.lowerUrl : host
   // Preserve the address-bar's long-standing behavior for fully-qualified
   // input (e.g. `https://github.com`), while still ranking bare hosts by host.
   if (prefixTarget.startsWith(lowerQuery) || prepared.lowerUrl.startsWith(lowerQuery)) {
     return 'host-prefix'
   }
-  if (prepared.lowerHost.includes(lowerQuery)) {
+  if (host.includes(lowerQuery)) {
     return 'host-substring'
   }
   if (prepared.lowerTitle.includes(lowerQuery)) {
@@ -125,9 +143,10 @@ export function matchBrowserHistory({
   if (lowerQuery === '' || limit <= 0 || prepared.length === 0) {
     return NO_MATCHES
   }
+  const queryHasWww = lowerQuery.startsWith('www.')
   const matches: BrowserHistoryMatch[] = []
   for (const candidate of prepared) {
-    const tier = matchTier(candidate, lowerQuery)
+    const tier = matchTier(candidate, lowerQuery, queryHasWww)
     if (tier === null || (tier === 'url-tail' && !includeUrlTail)) {
       continue
     }
