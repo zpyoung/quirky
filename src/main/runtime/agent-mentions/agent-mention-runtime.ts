@@ -1,0 +1,167 @@
+// Binds the mention service to this process: the agent-session host for chats, the registered
+// terminal source for PTY agents, and the orchestration database for reachability.
+
+import { createHash } from 'node:crypto'
+import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
+import { AGENT_MENTION_ERROR_CODES as CODES } from '../../../shared/agent-mention-types'
+import {
+  incomingMentionItemIdentity,
+  outgoingMentionItemIdentity,
+  type AgentJournalMentionItem
+} from '../../../shared/agent-session-mention-item'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/structured-agent-session-registry'
+import { StructuredAgentSessionMentionWriteRefused } from '../../native-chat/agent-session-wire/structured-agent-session-mentions'
+import type { OrchestrationDb } from '../orchestration/db'
+import type { QuirkyRuntimeService } from '../quirky-runtime'
+import { sendAgentTurn } from '../orchestration/send-agent-turn'
+import { structuredSessionMailReach } from '../orchestration/structured-session-mail-address'
+import { resolveLineageRunningSession } from '../orchestration/structured-session-lineage'
+import { AgentMentionDirectory } from './agent-mention-directory'
+import { AgentMentionError } from './agent-mention-error'
+import {
+  AgentMentionService,
+  type AgentMentionHostPort,
+  type AgentMentionTurnDelivery
+} from './agent-mention-service'
+import { agentMentionTerminalSource } from './agent-mention-terminal-source'
+
+/** The host's `<13-digit ms>-<32 hex>` shape, stable per ping so a retried send replays. */
+export function agentMentionOperationId(pingId: string): string {
+  const stamped = /^ping_(\d{13})_/.exec(pingId)?.[1]
+  const ms = stamped ?? String(Date.now()).padStart(13, '0')
+  return `${ms}-${createHash('sha256').update(pingId).digest('hex').slice(0, 32)}`
+}
+
+function requireHost() {
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    throw new AgentMentionError(
+      CODES.undelivered,
+      'This Quirky is not running its agent-session host. Nothing was sent.'
+    )
+  }
+  return host
+}
+
+function mentionIdentity(body: AgentJournalMentionItem) {
+  return body.direction === 'incoming'
+    ? incomingMentionItemIdentity(body.pingId)
+    : outgoingMentionItemIdentity(body.pingId)
+}
+
+export function createAgentMentionHostPort(): AgentMentionHostPort {
+  return {
+    async sendTurn({ sessionId, body, pingId, callerKey }): Promise<AgentMentionTurnDelivery> {
+      const host = requireHost()
+      const outcome = await sendAgentTurn({
+        kind: 'structured-session',
+        host,
+        sessionId,
+        callerKey,
+        turn: {
+          body,
+          // as a person's message is: a busy chat holds it as a queued card
+          delivery: 'queue',
+          operationId: agentMentionOperationId(pingId),
+          expectedRuntimeFence: host.deps.store.getRecord(sessionId)?.lease.runtimeFence ?? 0
+        }
+      })
+      switch (outcome.kind) {
+        case 'refused':
+          throw new AgentMentionError(
+            CODES.undelivered,
+            `The ping was refused: ${outcome.refusal.message}`
+          )
+        case 'queued':
+          return 'queued'
+        case 'sent': {
+          const state = outcome.submission?.dispatchState
+          if (state === 'rejected') {
+            throw new AgentMentionError(CODES.undelivered, 'The chat rejected the ping.')
+          }
+          return state === 'accepted' ? 'accepted' : 'pending'
+        }
+      }
+    },
+
+    async sendTerminal({ terminalHandle, text, pingId }) {
+      const source = agentMentionTerminalSource()
+      if (!source) {
+        throw new AgentMentionError(
+          CODES.targetUnsupported,
+          'This Quirky cannot deliver pings to terminal agents yet. Nothing was sent.'
+        )
+      }
+      return source.deliver({ terminalHandle, text, pingId })
+    },
+
+    async writeMention(sessionId, body) {
+      try {
+        await requireHost().writeMention(sessionId, mentionIdentity(body), body)
+      } catch (error) {
+        if (error instanceof StructuredAgentSessionMentionWriteRefused) {
+          throw new AgentMentionError(CODES.undelivered, error.message)
+        }
+        throw error
+      }
+    },
+
+    async findOutgoingMention(rootSessionId, pingId) {
+      const host = requireHost()
+      const key = agentJournalItemKey(outgoingMentionItemIdentity(pingId))
+      for (const sessionId of resolveLineageRunningSession(host.deps.store, rootSessionId)
+        .lineage) {
+        const body = await host.readItemBody(sessionId, key).catch(() => null)
+        if (body?.kind === 'mention') {
+          return body
+        }
+      }
+      return null
+    }
+  }
+}
+
+let service: AgentMentionService | null = null
+let orchestrationDb: () => OrchestrationDb | null = () => null
+
+/** The process's mention service; `db` reads the orchestration database reachability is judged by. */
+export function agentMentionService(db: () => OrchestrationDb | null): AgentMentionService {
+  orchestrationDb = db
+  service ??= new AgentMentionService({
+    directory: new AgentMentionDirectory({
+      store: () => getStructuredAgentSessionHost()?.deps.store ?? null,
+      reach: (store, record) => structuredSessionMailReach(store, record, orchestrationDb()),
+      terminals: agentMentionTerminalSource
+    }),
+    host: createAgentMentionHostPort()
+  })
+  return service
+}
+
+/** The mention service bound to `runtime`'s orchestration database, null while it cannot open. */
+export function agentMentionServiceFor(
+  runtime: Pick<QuirkyRuntimeService, 'getOrchestrationDb'>
+): AgentMentionService {
+  return agentMentionService(() => {
+    try {
+      return runtime.getOrchestrationDb()
+    } catch {
+      return null
+    }
+  })
+}
+
+/** Wraps a chat create so the new chat has a handle before anyone lists it. */
+export function allocatingAgentMentionHandle<
+  P extends { envelope: { sessionId: string } },
+  C extends { runtime: Pick<QuirkyRuntimeService, 'getOrchestrationDb'> },
+  R
+>(create: (params: P, ctx: C) => Promise<R>): (params: P, ctx: C) => Promise<R> {
+  return async (params, ctx) => {
+    const created = await create(params, ctx)
+    void agentMentionServiceFor(ctx.runtime)
+      .directory.describeSession(params.envelope.sessionId)
+      .catch(() => undefined)
+    return created
+  }
+}

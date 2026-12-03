@@ -15,12 +15,8 @@ import type {
   AgentMentionSendResult
 } from '../../../../shared/agent-mention-types'
 import { AgentMentionError } from '../../agent-mentions/agent-mention-error'
-import {
-  listAgentMentionTargets,
-  renameAgentMentionHandle,
-  sendAgentMention,
-  type AgentMentionSender
-} from '../../agent-mentions/agent-mention-service'
+import type { AgentMentionSender } from '../../agent-mentions/agent-mention-service'
+import { agentMentionServiceFor } from '../../agent-mentions/agent-mention-runtime'
 import { defineMethod, type RpcContext } from '../core'
 import { ensureStructuredHostInstalled } from './structured-agent-session-gate'
 
@@ -50,7 +46,7 @@ export const AGENT_MENTION_METHODS = [
     params: AgentMentionListParams,
     handler: async (params, ctx): Promise<AgentMentionListResult> => {
       await ensureStructuredHostInstalled(ctx)
-      return listAgentMentionTargets(params)
+      return agentMentionServiceFor(ctx.runtime).list(params)
     }
   }),
   defineMethod({
@@ -59,7 +55,7 @@ export const AGENT_MENTION_METHODS = [
     params: AgentMentionRenameParams,
     handler: async (params, ctx): Promise<AgentMentionRenameResult> => {
       await ensureStructuredHostInstalled(ctx)
-      return renameAgentMentionHandle(params)
+      return agentMentionServiceFor(ctx.runtime).rename(params)
     }
   }),
   defineMethod({
@@ -68,7 +64,7 @@ export const AGENT_MENTION_METHODS = [
     params: AgentMentionSendParams,
     handler: async (params, ctx): Promise<AgentMentionSendResult> => {
       await ensureStructuredHostInstalled(ctx)
-      return sendAgentMention({
+      return agentMentionServiceFor(ctx.runtime).send({
         sender: senderOf(ctx, params),
         to: params.to,
         text: params.text,

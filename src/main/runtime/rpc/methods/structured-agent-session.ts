@@ -33,6 +33,11 @@ import {
   projectSkillUseItemEvent,
   projectSkillUseItemHistory
 } from './structured-agent-session-skill-use-item-capability'
+import { allocatingAgentMentionHandle } from '../../agent-mentions/agent-mention-runtime'
+import {
+  projectMentionItemEvent,
+  projectMentionItemHistory
+} from './structured-agent-session-mention-item-capability'
 import { defineMethod, defineStreamingMethod } from '../core'
 import {
   ensureStructuredHostInstalled as ensureHostInstalled,
@@ -142,9 +147,11 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     name: 'agentSession.create',
     permission: 'workspace',
     params: CreateParams,
-    handler: QUIRKY_LAYOUT_OWNER_IS_MAIN
-      ? refusingStructuredAgentSessionCreatesClosedFirst(handleStructuredAgentSessionCreate)
-      : handleStructuredAgentSessionCreate
+    handler: allocatingAgentMentionHandle(
+      QUIRKY_LAYOUT_OWNER_IS_MAIN
+        ? refusingStructuredAgentSessionCreatesClosedFirst(handleStructuredAgentSessionCreate)
+        : handleStructuredAgentSessionCreate
+    )
   }),
   defineMethod({
     name: 'agentSession.ensure',
@@ -244,19 +251,22 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     params: HistoryParams,
     handler: async (params, ctx) => {
       const host = await requireInstalledHost(ctx, params.sessionId)
-      return projectSkillUseItemHistory(
+      return projectMentionItemHistory(
         ctx,
-        projectSwitchItemHistory(
+        projectSkillUseItemHistory(
           ctx,
-          projectV1ItemHistory(
+          projectSwitchItemHistory(
             ctx,
-            projectTurnItemHistory(
-              projectQueuedImageCardHistory(
-                projectBackgroundTaskHistory(await host.history(params), ctx),
-                ctx
-              ),
+            projectV1ItemHistory(
               ctx,
-              host.sessionAgent(params.sessionId)
+              projectTurnItemHistory(
+                projectQueuedImageCardHistory(
+                  projectBackgroundTaskHistory(await host.history(params), ctx),
+                  ctx
+                ),
+                ctx,
+                host.sessionAgent(params.sessionId)
+              )
             )
           )
         )
@@ -288,16 +298,19 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
           emit(
             projectCommandsEvent(
               ctx,
-              projectSkillUseItemEvent(
+              projectMentionItemEvent(
                 ctx,
-                projectSwitchItemEvent(
+                projectSkillUseItemEvent(
                   ctx,
-                  projectV1ItemEvent(
+                  projectSwitchItemEvent(
                     ctx,
-                    projectTurnItemEvent(
-                      projectBackgroundTaskEvent(event, ctx),
+                    projectV1ItemEvent(
                       ctx,
-                      host.sessionAgent(params.sessionId)
+                      projectTurnItemEvent(
+                        projectBackgroundTaskEvent(event, ctx),
+                        ctx,
+                        host.sessionAgent(params.sessionId)
+                      )
                     )
                   )
                 )

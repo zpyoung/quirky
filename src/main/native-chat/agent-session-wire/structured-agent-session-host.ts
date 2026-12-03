@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto'
+import type { AgentJournalItemIdentity } from '../../../shared/agent-session-journal-types'
+import type { AgentJournalMentionItem } from '../../../shared/agent-session-mention-item'
+import { writeStructuredAgentSessionMention } from './structured-agent-session-mentions'
 import type { AgentSessionRewindParams } from '../../../shared/agent-session-rewind'
 import type {
   AgentSessionSwitchHarnessParams,
@@ -529,6 +532,20 @@ export class StructuredAgentSessionHost {
     this.visuals.close(sessionId, (await this.lifetime.conversation(sessionId)).journal, input)
   readView = async (sessionId: string, input: VisualViewInput) =>
     this.visuals.read((await this.lifetime.conversation(sessionId)).journal, input)
+
+  /** A `mention` item written outside any provider event; a closed chat is opened to write it. */
+  writeMention = async (
+    sessionId: string,
+    identity: AgentJournalItemIdentity,
+    body: AgentJournalMentionItem
+  ) =>
+    writeStructuredAgentSessionMention({
+      store: this.deps.store,
+      sessionId,
+      journal: (await this.lifetime.conversation(sessionId)).journal,
+      identity,
+      body
+    })
 
   /** One item's body by its journal key, without reducing the whole timeline. */
   readItemBody = async (sessionId: string, itemId: string) =>
