@@ -147,6 +147,20 @@ describe('sendUiUpdateToActiveHost', () => {
     expect(sentViews(send)[0]).toHaveProperty('activityFilters')
   })
 
+  it('re-probes a cached unsupported answer so an upgraded host keeps the activity filters', async () => {
+    mocks.pairedWeb = true
+    mocks.cached = false
+    mocks.supported = new Set([
+      WORKTREE_TAGS_RUNTIME_CAPABILITY,
+      WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY
+    ])
+    const send = vi.fn().mockResolvedValue(undefined)
+
+    await sendUiUpdateToActiveHost(send, savedViewsUpdate())
+
+    expect(sentViews(send)[0]).toHaveProperty('activityFilters')
+  })
+
   it('sends nothing to a paired host that has neither capability and only saved views to write', async () => {
     mocks.pairedWeb = true
     const send = vi.fn().mockResolvedValue(undefined)

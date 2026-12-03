@@ -43,9 +43,10 @@ function probeHostSupportsViewActivityFilters(environmentId: string): Promise<bo
     environmentId,
     WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY
   )
-  if (cached !== null) {
-    confirmedViewActivityFiltersSupport.set(environmentId, cached)
-    return Promise.resolve(cached)
+  // a cached "no" goes back to the probe, which refreshes it so an in-place host upgrade is seen
+  if (cached === true) {
+    confirmedViewActivityFiltersSupport.set(environmentId, true)
+    return Promise.resolve(true)
   }
   return runtimeEnvironmentSupportsCapability(
     environmentId,
