@@ -8,10 +8,14 @@ import type {
 } from '../../../../quirky-runtime'
 import {
   hasRunBindingKey,
+  runBoundToCoordinator,
   type OrchestrationCallerIdentity,
+  type OrchestrationCoordinatorKey,
   type OrchestrationSessionCaller
 } from '../../../../orchestration/orchestration-caller-identity'
 import { resolveDeclaredCallerParty } from '../../../../orchestration/orchestration-party'
+import { getWorkstreamWorkerHooks } from '../../../../orchestration/workstream-worker-hooks'
+import { workstreamError } from '../../../../../fork-workstreams/workstream-escalation-port'
 
 export type RunScopeParams = {
   runId?: string
@@ -76,6 +80,38 @@ export type OrchestrationCallerParams = {
    * without asserting elsewhere reopens the hole this helper exists to close.
    */
   evidenceAssertedByCaller?: boolean
+}
+
+/**
+ * Keeps workstream coordinator bindings under the workstream lifecycle: a liaison session never
+ * changes its binding, and nobody binds to a workstream or liaison Run it does not already coordinate.
+ */
+export function assertPublicRunBindingAllowed(
+  callerSession: OrchestrationSessionCaller | undefined,
+  caller: OrchestrationCoordinatorKey,
+  run?: RunRow
+): void {
+  const hooks = getWorkstreamWorkerHooks()
+  if (
+    callerSession &&
+    hooks.workstreamForOrchestratorSession(callerSession.sessionId)?.role === 'liaison'
+  ) {
+    throw workstreamError(
+      'caller_not_allowed',
+      'A workstream liaison cannot change its Run binding. No effects were applied.',
+      { effectsApplied: false }
+    )
+  }
+  if (!run || runBoundToCoordinator(run, caller)) {
+    return
+  }
+  if (hooks.workstreamForRun(run.id) || hooks.isLiaisonRun?.(run.id)) {
+    throw workstreamError(
+      'caller_not_allowed',
+      `Run ${run.id} belongs to a workstream; only the workstream lifecycle changes its coordinator. No effects were applied.`,
+      { effectsApplied: false }
+    )
+  }
 }
 
 /** Resolve the caller's identity and, by default, attest its declared handle. */

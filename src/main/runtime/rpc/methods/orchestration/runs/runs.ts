@@ -1,6 +1,10 @@
 import { defineMethod } from '../../../core'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { assertCallerHandleMatchesEvidence, resolveOrchestrationCaller } from './run-scope'
+import {
+  assertCallerHandleMatchesEvidence,
+  assertPublicRunBindingAllowed,
+  resolveOrchestrationCaller
+} from './run-scope'
 import { exposeRun } from './run-receipt'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import type { OrchestrationCallerIdentity } from '../../../../orchestration/orchestration-caller-identity'
@@ -37,6 +41,7 @@ export const ORCHESTRATION_RUN_METHODS = [
         callerSession: orchestrationCaller,
         requireStablePane: true
       })
+      assertPublicRunBindingAllowed(orchestrationCaller, caller)
       const db = runtime.getOrchestrationDb()
       const priorRun = db.getCurrentRunForCoordinator(caller)
       const run = db.createRun({
@@ -88,6 +93,7 @@ export const ORCHESTRATION_RUN_METHODS = [
       }
       assertCallerHandleMatchesEvidence(runtime, params.from, orchestrationCompatibilityEvidence)
       const db = runtime.getOrchestrationDb()
+      assertPublicRunBindingAllowed(orchestrationCaller, caller, db.getRun(params.id))
       const priorRun = db.getCurrentRunForCoordinator(caller)
       const run = db.bindRun({
         runId: params.id,

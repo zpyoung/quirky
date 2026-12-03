@@ -301,6 +301,29 @@ describe('ask.* RPC methods', () => {
       expect(h.askDb.getAsk(askId)?.status).toBe('registered')
     })
 
+    it('refuses a cancel from an agent or CLI and leaves the ask pending', async () => {
+      const askId = await registerDecisionAsk()
+
+      await expect(h.call('ask.cancel', { askId }, { caller: LOCAL_CLI })).rejects.toMatchObject({
+        code: 'unauthorized',
+        reason: 'decision_requires_user'
+      })
+      await expect(h.call('ask.cancel', { askId })).rejects.toMatchObject({
+        code: 'unauthorized',
+        reason: 'decision_requires_user'
+      })
+
+      expect(h.askDb.getAsk(askId)?.status).toBe('registered')
+    })
+
+    it('accepts a cancel from the desktop app', async () => {
+      const askId = await registerDecisionAsk()
+
+      await h.call('ask.cancel', { askId }, { caller: DESKTOP })
+
+      expect(h.askDb.getAsk(askId)?.status).not.toBe('registered')
+    })
+
     it('accepts the answer from the desktop app', async () => {
       const askId = await registerDecisionAsk()
 

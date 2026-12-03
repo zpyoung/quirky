@@ -410,7 +410,7 @@ describe('quirky workstream liaison commands', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
   })
 
-  it('decision request parses options, refs, the floor, and the relayed worker into the request schema', async () => {
+  it('decision request parses options, refs, and the floor, keeping --worker out of the escalation source', async () => {
     primeCapabilities(LIAISON_CAPABILITIES)
     callMock.mockResolvedValueOnce(response({ decision: decision() }))
 
@@ -436,7 +436,6 @@ describe('quirky workstream liaison commands', () => {
           ],
           refs: { todoIds: ['todo-1', 'todo-2'], workerSessionIds: ['worker-1'] },
           floor: 'scope-change',
-          workerSessionId: 'worker-1',
           requestId: 'req-1'
         }
       ]

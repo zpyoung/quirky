@@ -138,14 +138,12 @@ function parseDecisionOptions(flags: Flags): { id: string; label: string }[] {
 }
 
 function buildDecisionRequestParams(flags: Flags) {
-  const workers = getRepeatedStringFlag(flags, 'worker')
   return parseParams(workstreamDecisionRequestParams, {
     ...optionalIdParam(flags),
     question: getRequiredStringFlag(flags, 'question'),
     options: parseDecisionOptions(flags),
     ...optionalRefs(flags, { todoIds: 'todo', workerSessionIds: 'worker' }),
     ...optionalFlag(flags, 'floor', 'floor'),
-    ...(workers[0] === undefined ? {} : { workerSessionId: workers[0] }),
     ...optionalFlag(flags, 'request', 'requestId')
   })
 }
