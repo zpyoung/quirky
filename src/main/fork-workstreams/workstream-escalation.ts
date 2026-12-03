@@ -99,6 +99,8 @@ export type WorkstreamEscalationDeps = {
       params: WorkstreamDecisionRequestParams,
       caller: WorkstreamCaller
     ): Promise<WorkstreamDecisionResult>
+    /** Settles the worker's unfinished decisions as withdrawn. */
+    withdrawForWorker(workerSessionId: string): Promise<void>
   }
 }
 
@@ -333,6 +335,9 @@ export class WorkstreamEscalations
         this.deps.registry.cancel(entry.askId, 'agent')
       }
     }
+    this.deps.decisions?.withdrawForWorker(sessionId).catch((error: unknown) => {
+      console.warn('[workstreams] could not withdraw decisions of a worker', sessionId, error)
+    })
   }
 
   private onAskChanged(event: AskRegistryEvent): void {

@@ -118,6 +118,8 @@ function build() {
   }
   const state = {
     resumeFails: false,
+    freshFails: false,
+    sessionRecords: new Map<string, boolean>(),
     shuttingDown: false,
     exitReported: false,
     workspaceOf: new Map<string, { hostId: string; workspaceKey: WorkspaceKey }>(),
@@ -154,11 +156,18 @@ function build() {
       return Promise.resolve(structuredClone(record))
     },
     updateLiaison: (_id: string, patch: LiaisonPatch) => {
-      record = {
-        ...record,
-        liaison: record.liaison ? { ...record.liaison, ...patch } : record.liaison
+      const { expect: expected, ...fields } = patch
+      const seatHeld =
+        expected === undefined ||
+        (record.liaison?.runId === expected.runId &&
+          record.liaison.agentSessionId === expected.agentSessionId)
+      if (seatHeld) {
+        record = {
+          ...record,
+          liaison: record.liaison ? { ...record.liaison, ...fields } : record.liaison
+        }
+        emit()
       }
-      emit()
       return Promise.resolve(structuredClone(record))
     },
     noteWorktreeRemoved: (
@@ -215,7 +224,7 @@ function build() {
         const calls = role === 'liaison' ? liaisonCalls : orchestratorCalls
         calls.fresh.push({ sessionId, prompt })
         whileLaunching?.()
-        return Promise.resolve()
+        return state.freshFails ? Promise.reject(new Error('refused')) : Promise.resolve()
       }
     },
     escalations: {
@@ -224,6 +233,7 @@ function build() {
     },
     sessionWorkspace: (sessionId) => Promise.resolve(state.workspaceOf.get(sessionId) ?? null),
     workerExitReported: () => state.exitReported,
+    sessionRecordExists: (sessionId) => state.sessionRecords.get(sessionId) ?? null,
     terminalWorkersWaiting: () => Promise.resolve(state.terminalWaits),
     memberExists: (member) => {
       const key = `${member.hostId}|${member.workspaceKey}`
@@ -817,6 +827,93 @@ describe('WorkstreamSupervisor liaison', () => {
     expect(harness.orchestratorCalls.resume).toEqual([])
   })
 
+  describe('a liaison persisted as starting', () => {
+    beforeEach(() => {
+      harness.edit((draft) => {
+        if (draft.liaison) {
+          draft.liaison.state = 'starting'
+        }
+      })
+    })
+
+    it('is restarted at app start when its session was never created', async () => {
+      harness.state.sessionRecords.set(LIAISON_SESSION, false)
+
+      await harness.supervisor.checkAll()
+
+      expect(harness.liaisonCalls.resume.length + harness.liaisonCalls.fresh.length).toBe(1)
+      expect(harness.current().liaison).toMatchObject({
+        agentSessionId: 'orch_1',
+        state: 'running'
+      })
+      expect(harness.current().liaison?.restarts).toHaveLength(1)
+    })
+
+    it('is left stopped when the restart fails too', async () => {
+      harness.state.sessionRecords.set(LIAISON_SESSION, false)
+      harness.state.resumeFails = true
+      harness.state.freshFails = true
+
+      await harness.supervisor.checkAll()
+
+      expect(harness.current().liaison?.state).toBe('stopped')
+    })
+
+    it.each([
+      ['exists', true],
+      ['cannot be read yet', null]
+    ])('is left alone when its session record %s', async (_name, exists) => {
+      if (exists !== null) {
+        harness.state.sessionRecords.set(LIAISON_SESSION, exists)
+      }
+
+      await harness.supervisor.checkAll()
+
+      expect(harness.liaisonCalls.resume).toEqual([])
+      expect(harness.liaisonCalls.fresh).toEqual([])
+      expect(harness.current().liaison?.state).toBe('starting')
+    })
+
+    it('is not restarted when the liaison is disabled', async () => {
+      harness.state.sessionRecords.set(LIAISON_SESSION, false)
+      harness.edit((draft) => {
+        draft.settings.liaisonEnabled = false
+      })
+
+      await harness.supervisor.checkAll()
+
+      expect(harness.liaisonCalls.fresh).toEqual([])
+      expect(harness.liaisonCalls.resume).toEqual([])
+    })
+  })
+
+  it('does not overwrite a newer liaison when a stale automatic restart fails', async () => {
+    harness.state.resumeFails = true
+    harness.state.freshFails = true
+    harness.duringLaunch(() =>
+      harness.edit((draft) => {
+        if (draft.liaison) {
+          draft.liaison = {
+            ...draft.liaison,
+            agentSessionId: 'liaison_new',
+            runId: 'liaison_run_2',
+            state: 'running',
+            restarts: []
+          }
+        }
+      })
+    )
+
+    await liaisonDies()
+
+    expect(harness.current().liaison).toMatchObject({
+      agentSessionId: 'liaison_new',
+      runId: 'liaison_run_2',
+      state: 'running'
+    })
+    expect(harness.current().activity.map((entry) => entry.kind)).not.toContain('liaison-restarted')
+  })
+
   it('never takes the liaison or the orchestrator for a member worker', async () => {
     harness.state.workspaceOf.set(LIAISON_SESSION, { hostId: 'local', workspaceKey: UI_WORKSPACE })
     harness.state.workspaceOf.set('orch_0', { hostId: 'local', workspaceKey: UI_WORKSPACE })
@@ -845,6 +942,34 @@ describe('WorkstreamSupervisor liaison', () => {
         ['run1', 'liaison-directive']
       ])
     })
+
+    it.each(['stopped', 'disabled'] as const)(
+      'drops a wake for a liaison that is %s, and delivers it again once it runs',
+      (way) => {
+        const wake = { kind: 'decision-answered', subject: 'd1', summary: 'Decision 1' } as const
+        harness.edit((draft) => {
+          if (way === 'disabled') {
+            draft.settings.liaisonEnabled = false
+          } else if (draft.liaison) {
+            draft.liaison.state = 'stopped'
+          }
+        })
+
+        harness.supervisor.signal('ws1', wake, 'liaison')
+
+        expect(harness.messages).toEqual([])
+
+        harness.edit((draft) => {
+          draft.settings.liaisonEnabled = true
+          if (draft.liaison) {
+            draft.liaison.state = 'running'
+          }
+        })
+        harness.supervisor.signal('ws1', wake, 'liaison')
+
+        expect(harness.messages.map((message) => message.runId)).toEqual([LIAISON_RUN])
+      }
+    )
 
     it('does nothing for the liaison when the workstream has no liaison Run', () => {
       const bare = build()

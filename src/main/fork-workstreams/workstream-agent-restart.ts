@@ -28,6 +28,19 @@ export function agentOf(record: Workstream, role: WorkstreamAgentRole): Restarti
   return role === 'orchestrator' ? record.orchestrator : (record.liaison ?? null)
 }
 
+/** True when the record's liaison is on the expected Run and session, i.e. a compare-and-set patch took effect. */
+function holdsSeat(
+  record: Workstream,
+  role: WorkstreamAgentRole,
+  runId: string,
+  sessionId: string | null
+): boolean {
+  return (
+    role === 'orchestrator' ||
+    (record.liaison?.runId === runId && record.liaison.agentSessionId === sessionId)
+  )
+}
+
 /**
  * Brings a dead orchestrator or liaison back: resumed when its conversation can be, else replaced,
  * within a budget of restarts. A replacement is committed only while the workstream still wants it.
@@ -41,17 +54,25 @@ export class AgentRestart {
       return
     }
     const runId = role === 'orchestrator' ? record.runId : (record.liaison?.runId ?? '')
+    const expectedSessionId = target.agentSessionId
     const update = (patch: OrchestratorPatch): Promise<Workstream> =>
       role === 'orchestrator'
         ? this.deps.service.updateOrchestrator(record.id, patch)
-        : this.deps.service.updateLiaison(record.id, patch)
+        : this.deps.service.updateLiaison(record.id, {
+            ...patch,
+            expect: { runId, agentSessionId: expectedSessionId }
+          })
+    const committed = async (patch: OrchestratorPatch): Promise<boolean> =>
+      holdsSeat(await update(patch), role, runId, patch.agentSessionId ?? expectedSessionId)
     const activity = role === 'orchestrator' ? 'orchestrator-restarted' : 'liaison-restarted'
     const now = this.deps.now()
     const recent = target.restarts.filter(
       (at) => now - Date.parse(at) < ORCHESTRATOR_RESTART_WINDOW_MS
     )
     if (recent.length >= MAX_ORCHESTRATOR_RESTARTS) {
-      await update({ state: 'stopped', restarts: recent })
+      if (!(await committed({ state: 'stopped', restarts: recent }))) {
+        return
+      }
       await this.note(
         record.id,
         activity,
@@ -62,7 +83,9 @@ export class AgentRestart {
     const restarts = [...recent, new Date(now).toISOString()]
     const { agent, model, agentSessionId } = target
     const homeWorkspaceKey = record.home.workspaceKey
-    await update({ state: 'restarting', restarts })
+    if (!(await committed({ state: 'restarting', restarts }))) {
+      return
+    }
 
     const providerSessionId = agentSessionId
       ? this.deps.orchestrator.providerConversationOf(agentSessionId)
@@ -91,11 +114,15 @@ export class AgentRestart {
       ) {
         return
       }
-      await update({
+      const taken = await committed({
         agentSessionId: resumed.sessionId,
         providerSessionId: resumed.providerSessionId,
         state: 'running'
       })
+      if (!taken) {
+        await this.closeReplacement(record.id, role, resumed.sessionId)
+        return
+      }
       await this.note(record.id, activity, `The ${role} was resumed`)
       return
     }
@@ -111,7 +138,14 @@ export class AgentRestart {
         ...(role === 'liaison' ? { role } : {})
       })
     } catch (error) {
-      await update({ agentSessionId: sessionId, providerSessionId: null, state: 'stopped' })
+      const failed = {
+        agentSessionId: sessionId,
+        providerSessionId: null,
+        state: 'stopped'
+      } as const
+      if (!(await committed(failed))) {
+        return
+      }
       await this.note(
         record.id,
         activity,
@@ -122,7 +156,15 @@ export class AgentRestart {
     if (!(await this.keepReplacement(record.id, role, agentSessionId, sessionId, update))) {
       return
     }
-    await update({ agentSessionId: sessionId, providerSessionId: null, state: 'running' })
+    const taken = await committed({
+      agentSessionId: sessionId,
+      providerSessionId: null,
+      state: 'running'
+    })
+    if (!taken) {
+      await this.closeReplacement(record.id, role, sessionId)
+      return
+    }
     await this.note(
       record.id,
       activity,
@@ -152,13 +194,21 @@ export class AgentRestart {
     if (wanted) {
       return true
     }
-    await stopReplacementSession(replacementSessionId).catch((error: unknown) => {
-      console.warn(`[workstreams] ${role} replacement did not stop cleanly`, workstreamId, error)
-    })
+    await this.closeReplacement(workstreamId, role, replacementSessionId)
     if (seatUnchanged && current.state !== 'stopped') {
       await update({ state: 'stopped' })
     }
     return false
+  }
+
+  private closeReplacement(
+    workstreamId: string,
+    role: WorkstreamAgentRole,
+    sessionId: string
+  ): Promise<void> {
+    return stopReplacementSession(sessionId).catch((error: unknown) => {
+      console.warn(`[workstreams] ${role} replacement did not stop cleanly`, workstreamId, error)
+    })
   }
 
   private recordOrNull(id: string): Workstream | null {

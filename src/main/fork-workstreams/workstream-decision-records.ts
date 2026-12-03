@@ -124,6 +124,27 @@ export function newDecision(
   }
 }
 
+/** The answer a registry read yields (`readAnswer` / `readStoredAnswer`), in the shape a settlement takes. */
+export function userAnswerOf(read: {
+  optionId?: string
+  text?: string
+  label: string
+}): UserAnswer {
+  return { optionId: read.optionId ?? null, text: read.text ?? null, label: read.label }
+}
+
+/** True when a settlement records the same choice as `choice`. */
+export function settlementMatches(
+  settlement: DecisionSettlement | null,
+  choice: UserAnswer
+): boolean {
+  return (
+    settlement !== null &&
+    settlement.optionId === choice.optionId &&
+    settlement.text === choice.text
+  )
+}
+
 export function answerPayload(answer: { optionId: string | null; text: string | null }): {
   optionId?: string
   text?: string

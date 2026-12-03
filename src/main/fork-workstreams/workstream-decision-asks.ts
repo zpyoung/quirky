@@ -10,7 +10,10 @@ import {
   type Decision,
   type DecisionOption
 } from '../../shared/fork-workstreams/workstream-decision-types'
-import { decisionsInBatch } from '../../shared/fork-workstreams/workstream-decision-rules'
+import {
+  decisionsInBatch,
+  liaisonRouting
+} from '../../shared/fork-workstreams/workstream-decision-rules'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import {
   findDecision,
@@ -18,6 +21,7 @@ import {
   presentedOptions,
   presentedQuestion,
   requireState,
+  userAnswerOf,
   type UserAnswer
 } from './workstream-decision-records'
 import {
@@ -161,7 +165,7 @@ export class DecisionAsks {
   answer(askId: string, choice: UserAnswer): boolean {
     const answer: AskAnswer =
       choice.optionId !== null
-        ? { value: choice.optionId, source: 'option' }
+        ? { value: choice.optionId, label: choice.label, source: 'option' }
         : { value: choice.text ?? '', source: 'other' }
     return this.deps.registry.answer(askId, { [ANSWER_QUESTION_ID]: answer }, []).committed
   }
@@ -177,6 +181,22 @@ export class DecisionAsks {
     this.deps.dismissNotice(askNotificationId(askId))
   }
 
+  /**
+   * What the registry holds for an ask that is over; null while it is still open or unknown to the
+   * registry. `answer` is null for an ask that ended without one.
+   */
+  async endedOutcome(askId: string): Promise<{ answer: UserAnswer | null } | null> {
+    const stored = await this.deps.registry.getAnswer(askId)
+    if (!stored || !isTerminalAskStatus(stored.status)) {
+      return null
+    }
+    const read =
+      stored.status === 'answered' || stored.status === 'partial'
+        ? readStoredAnswer(stored.answers)
+        : null
+    return { answer: read ? userAnswerOf(read) : null }
+  }
+
   /** Settles each waiting decision whose ask ended before anyone was listening; an ask that ended unanswered just loses its ask. */
   async reconcileEnded(
     settle: (workstreamId: string, decisionId: string, answer: UserAnswer) => Promise<void>
@@ -188,20 +208,12 @@ export class DecisionAsks {
           continue
         }
         try {
-          const stored = await this.deps.registry.getAnswer(decision.askId)
-          if (!stored || !isTerminalAskStatus(stored.status)) {
+          const ended = await this.endedOutcome(decision.askId)
+          if (!ended) {
             continue
           }
-          const answer =
-            stored.status === 'answered' || stored.status === 'partial'
-              ? readStoredAnswer(stored.answers)
-              : null
-          await (answer
-            ? settle(workstreamId, decision.id, {
-                optionId: answer.optionId ?? null,
-                text: answer.text ?? null,
-                label: answer.label
-              })
+          await (ended.answer
+            ? settle(workstreamId, decision.id, ended.answer)
             : this.release({ workstreamId, decisionId: decision.id }, decision.askId))
         } catch (error) {
           console.warn('[workstreams] could not reconcile a decision ask', decision.id, error)
@@ -235,6 +247,11 @@ export class DecisionAsks {
     this.open.set(askId, { workstreamId: workstream.id, decisionId })
     this.panes.set(askId, paneKey)
     return { askId, paneKey }
+  }
+
+  /** Cancels the ask of a decision that is over without an answer; the cancel is not read as the user declining. */
+  withdraw(askId: string): void {
+    this.cancelQuietly(askId)
   }
 
   /** Cancels an ask whose decision never got recorded; a request id is shared, so a decision that holds the ask keeps it. */
@@ -311,6 +328,21 @@ export class DecisionAsks {
     this.dropOpenBatch(workstreamId)
     for (const batchId of sentBatches) {
       this.deps.dismissNotice(batchNotificationId(workstreamId, batchId))
+    }
+  }
+
+  /** Routes each active workstream's decisions to where the liaison's state says they belong; safe to repeat after a partial move. */
+  async reconcileRouting(seen: (workstream: Workstream) => void): Promise<void> {
+    for (const workstreamId of await this.deps.workstreams.activeIds()) {
+      try {
+        const { workstream } = this.deps.workstreams.get(workstreamId)
+        seen(workstream)
+        if (liaisonRouting(workstream) === 'fallback') {
+          await this.fallBack(workstreamId)
+        }
+      } catch (error) {
+        console.warn('[workstreams] could not route decisions at startup', workstreamId, error)
+      }
     }
   }
 
@@ -410,13 +442,28 @@ export class DecisionAsks {
       generation
     )
     const batchId = target === 'liaison' ? this.joinBatch(workstreamId) : null
-    const updated = await this.deps.workstreams.mutate(workstreamId, (draft) => {
-      const current = findDecision(draft, decisionId)
-      current.askId = ask.askId
-      current.batchId = batchId
-      current.sentAt = null
-      current.updatedAt = new Date(this.deps.now()).toISOString()
-    })
+    const outcome = { moved: false }
+    let updated: Workstream
+    try {
+      updated = await this.deps.workstreams.mutate(workstreamId, (draft) => {
+        const current = findDecision(draft, decisionId)
+        if (current.state !== 'waiting-on-you' || current.askId !== decision.askId) {
+          return
+        }
+        outcome.moved = true
+        current.askId = ask.askId
+        current.batchId = batchId
+        current.sentAt = null
+        current.updatedAt = new Date(this.deps.now()).toISOString()
+      })
+    } catch (error) {
+      this.discardUnlessRecorded(workstreamId, ask.askId)
+      throw error
+    }
+    if (!outcome.moved) {
+      this.cancelQuietly(ask.askId)
+      return
+    }
     if (target === 'orchestrator') {
       this.notifyAsk(updated, findDecision(updated, decisionId), ask)
     }
