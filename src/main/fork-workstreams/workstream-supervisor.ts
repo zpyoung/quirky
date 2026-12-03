@@ -37,6 +37,8 @@ const DEDUPED_SIGNAL_KINDS: ReadonlySet<WorkstreamSignalKind> = new Set([
 export type SupervisorDeps = WorkstreamSupervisorDeps & {
   /** Whether the structured session record exists; null while the session store is not open. */
   sessionRecordExists?(sessionId: string): boolean | null
+  /** Starts the liaison of a workstream that is enabled but never got a liaison seat persisted. */
+  launchMissingLiaison?(workstreamId: string): Promise<void>
 }
 
 export type {
@@ -297,10 +299,10 @@ export class WorkstreamSupervisor {
       }
       const liaisonSessionId = record.liaison?.agentSessionId
       if (liaisonSessionId && record.liaison?.state !== 'stopped') {
-        const interruptedLaunch =
-          record.liaison?.state === 'starting' &&
-          this.deps.sessionRecordExists?.(liaisonSessionId) === false
-        await this.restartIfDead(record.id, liaisonSessionId, 'liaison', interruptedLaunch)
+        const sessionNeverCreated = this.deps.sessionRecordExists?.(liaisonSessionId) === false
+        await this.restartIfDead(record.id, liaisonSessionId, 'liaison', sessionNeverCreated)
+      } else if (record.settings.liaisonEnabled === true && !record.liaison) {
+        await this.launchMissingLiaison(record.id)
       }
     }
   }
@@ -317,7 +319,15 @@ export class WorkstreamSupervisor {
     })
   }
 
-  /** `interruptedLaunch`: the session was persisted as starting but never created, so no death evidence will ever exist. */
+  private async launchMissingLiaison(workstreamId: string): Promise<void> {
+    try {
+      await this.deps.launchMissingLiaison?.(workstreamId)
+    } catch (error) {
+      console.warn('[workstreams] could not start the liaison', workstreamId, error)
+    }
+  }
+
+  /** `interruptedLaunch`: the session was persisted, as starting or restarting, but never created, so no death evidence will ever exist. */
   private async restartIfDead(
     workstreamId: string,
     sessionId: string,

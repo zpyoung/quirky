@@ -5,12 +5,17 @@ import {
   type DecisionOption,
   type DecisionSettlement,
   type LiaisonSignal,
+  type LiaisonSignalKind,
   type StandingRule
 } from '../../shared/fork-workstreams/workstream-decision-types'
-import { nextDecisionNumber } from '../../shared/fork-workstreams/workstream-decision-rules'
+import {
+  nextDecisionNumber,
+  precedentAllows
+} from '../../shared/fork-workstreams/workstream-decision-rules'
 import type {
   Workstream,
-  WorkstreamDecisionRequestParams
+  WorkstreamDecisionRequestParams,
+  WorkstreamDecisionSettleParams
 } from '../../shared/fork-workstreams/workstream-types'
 import { PublicRpcError } from '../runtime/rpc/public-rpc-error'
 import { workstreamError } from './workstream-escalation-port'
@@ -214,6 +219,24 @@ export function decisionEnvelope(
   }
 }
 
+/** The wake for a decision event. An answer's label leads the body, so the envelope's cut can only trim the question. */
+export function decisionSignal(
+  kind: LiaisonSignalKind,
+  decision: Decision,
+  summary: string,
+  extra: { by?: 'user' | 'liaison'; answer?: UserAnswer } = {}
+): LiaisonSignal {
+  const body = extra.answer ? `${extra.answer.label}\n${decision.question}` : decision.question
+  return {
+    kind,
+    subject: decision.id,
+    summary: oneLine(summary),
+    ...(extra.by ? { by: extra.by } : {}),
+    ...(extra.answer ? { answer: answerPayload(extra.answer) } : {}),
+    envelope: decisionEnvelope(kind, decision, body)
+  }
+}
+
 export function ruleSignal(
   rule: Pick<StandingRule, 'id' | 'text'>,
   summary: string
@@ -247,4 +270,59 @@ export function retirePrecedent(draft: Workstream, replaced: DecisionSettlement,
   if (rule) {
     rule.removedAt ??= at
   }
+}
+
+/** Settles a decision for the liaison on a user answer or a standing rule it cites; a floor decision is never the liaison's to settle. */
+export function settleByLiaison(
+  draft: Workstream,
+  params: WorkstreamDecisionSettleParams,
+  choice: UserAnswer,
+  at: string
+): void {
+  const decision = findDecision(draft, params.decisionId)
+  if (decision.floor !== null) {
+    throw workstreamError(
+      'decision_on_floor',
+      'That decision needs you; the liaison cannot settle it.',
+      {
+        floor: decision.floor
+      }
+    )
+  }
+  requireState(decision, 'awaiting-liaison')
+  if (!precedentAllows(draft, decision, params.precedentId)) {
+    throw workstreamError(
+      'precedent_not_allowed',
+      'Cite one of your earlier answers or a standing rule.',
+      {
+        precedentId: params.precedentId
+      }
+    )
+  }
+  decision.state = 'settled'
+  decision.settlement = settlementOf('liaison', choice, params.precedentId, false, at)
+  decision.updatedAt = at
+  const summary = `Decision ${decision.number} settled by the liaison: ${oneLine(choice.label)}`
+  draft.activity.push({ at, kind: 'decision-settled', summary, subject: decision.id })
+  enforceDecisionCap(draft, decision.id)
+}
+
+/** Replaces a settled decision's settlement with the user's correction, keeping the old one in its history. */
+export function reopenDecision(
+  draft: Workstream,
+  decisionId: string,
+  choice: UserAnswer,
+  at: string
+): void {
+  const decision = findDecision(draft, decisionId)
+  requireState(decision, 'settled')
+  if (decision.settlement) {
+    decision.history = [...decision.history, decision.settlement]
+    retirePrecedent(draft, decision.settlement, at)
+  }
+  decision.settlement = settlementOf('user', choice, null, true, at)
+  decision.updatedAt = at
+  const summary = `Decision ${decision.number} reopened: ${oneLine(choice.label)}`
+  draft.activity.push({ at, kind: 'decision-reopened', summary, subject: decision.id })
+  enforceDecisionCap(draft, decision.id)
 }

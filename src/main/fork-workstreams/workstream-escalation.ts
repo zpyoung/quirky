@@ -27,6 +27,7 @@ import type {
   AskRegisterOptions,
   AskRegistry
 } from '../fork-ask-question-tool/ask-registry'
+import { findReplayedRequest } from './workstream-decision-records'
 import {
   workstreamError,
   type WorkstreamCaller,
@@ -108,6 +109,8 @@ type OpenEscalation = {
   askId: string
   workstreamId: string
   workerSessionId: string
+  /** The worker's own id for the request, which a retry repeats; null for a request restored without one. */
+  requestId: string | null
   /** Set before the ask is cancelled for a worker that moved on, so its settlement reads as the worker's. */
   settledBy: 'worker' | null
 }
@@ -120,13 +123,13 @@ export function escalationRequestId(
   return [REQUEST_ID_PREFIX, workstreamId, workerSessionId, requestId].join(':')
 }
 
-/** Reads a restored escalation's owners back off the request id it was registered under. */
+/** Reads a restored escalation's owners and the worker's request id back off the request id it was registered under. */
 export function parseEscalationRequestId(
   requestId: string
-): { workstreamId: string; workerSessionId: string } | null {
-  const [prefix, workstreamId, workerSessionId] = requestId.split(':')
+): { workstreamId: string; workerSessionId: string; requestId: string | null } | null {
+  const [prefix, workstreamId, workerSessionId, ...rest] = requestId.split(':')
   return prefix === REQUEST_ID_PREFIX && workstreamId && workerSessionId
-    ? { workstreamId, workerSessionId }
+    ? { workstreamId, workerSessionId, requestId: rest.length > 0 ? rest.join(':') : null }
     : null
 }
 
@@ -238,18 +241,20 @@ export class WorkstreamEscalations
         'This workstream has no orchestrator to ask through.'
       )
     }
+    const asDecision: WorkstreamDecisionRequestParams = {
+      id: workstreamId,
+      question: params.question,
+      options: params.options,
+      workerSessionId: params.workerSessionId,
+      ...(params.requestId === undefined ? {} : { requestId: params.requestId }),
+      ...(params.floor === undefined ? {} : { floor: params.floor })
+    }
+    const earlier = this.filedAlready(workstream, asDecision)
+    if (earlier !== null) {
+      return { escalationId: earlier }
+    }
     if (this.deps.decisions && liaisonRouting(workstream) === 'liaison') {
-      const { decision } = await this.deps.decisions.request(
-        {
-          id: workstreamId,
-          question: params.question,
-          options: params.options,
-          workerSessionId: params.workerSessionId,
-          ...(params.requestId === undefined ? {} : { requestId: params.requestId }),
-          ...(params.floor === undefined ? {} : { floor: params.floor })
-        },
-        caller
-      )
+      const { decision } = await this.deps.decisions.request(asDecision, caller)
       return { escalationId: decision.id }
     }
     const paneKey = orchestratorPaneKey(orchestratorSession)
@@ -267,10 +272,16 @@ export class WorkstreamEscalations
     if (this.open.has(askId)) {
       return { escalationId: askId }
     }
+    const filedMeanwhile = findReplayedRequest(workstreams.get(workstreamId).workstream, asDecision)
+    if (filedMeanwhile) {
+      this.deps.registry.cancel(askId, 'agent')
+      return { escalationId: filedMeanwhile.id }
+    }
     this.open.set(askId, {
       askId,
       workstreamId,
       workerSessionId: params.workerSessionId,
+      requestId: params.requestId ?? null,
       settledBy: null
     })
     await this.record(
@@ -287,6 +298,25 @@ export class WorkstreamEscalations
       paneKey
     })
     return { escalationId: askId }
+  }
+
+  /** The id a worker's request already has as a ledger decision or an open escalation, so a retry across a liaison toggle files nothing twice. */
+  private filedAlready(
+    workstream: Workstream,
+    params: WorkstreamDecisionRequestParams
+  ): string | null {
+    const decision = findReplayedRequest(workstream, params)
+    if (decision) {
+      return decision.id
+    }
+    const open = [...this.open.values()].find(
+      (entry) =>
+        entry.workstreamId === workstream.id &&
+        entry.workerSessionId === params.workerSessionId &&
+        params.requestId !== undefined &&
+        entry.requestId === params.requestId
+    )
+    return open?.askId ?? null
   }
 
   async answer(params: WorkstreamEscalationAnswerParams): Promise<void> {

@@ -1094,6 +1094,28 @@ describe('WorkstreamService', () => {
       ])
       expect(off.activity.at(-1)?.kind).toBe('liaison-toggled')
     })
+
+    it('refuses a replacement seat for a liaison that was turned off meanwhile', async () => {
+      const harness = build()
+      const created = await createAcme(harness)
+      const seat = harness.service.get(created.id).workstream.liaison
+      await harness.service.setLiaisonEnabled(created.id, false, user)
+
+      const updated = await harness.service.updateLiaison(created.id, {
+        agentSessionId: 'liaison_replacement',
+        state: 'running',
+        expect: {
+          runId: seat?.runId ?? '',
+          agentSessionId: seat?.agentSessionId ?? null,
+          enabled: true
+        }
+      })
+
+      expect(updated.liaison).toMatchObject({
+        agentSessionId: seat?.agentSessionId,
+        state: 'stopped'
+      })
+    })
   })
 
   describe('list', () => {

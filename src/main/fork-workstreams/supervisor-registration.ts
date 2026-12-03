@@ -100,6 +100,7 @@ function dispatchDecisionNotice(notice: DecisionNotice): void {
       worktreeId: notice.worktreeId,
       paneKey: notice.paneKey,
       ...(notice.workstream ? { workstreamId: notice.workstream.workstreamId } : {}),
+      ...(notice.surface ? { surface: notice.surface } : {}),
       isActiveWorktree: false
     })
   ).catch((error) => console.warn('[workstreams] decision notification failed', error))
@@ -295,6 +296,9 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
         sessionRecordExists: (sessionId) => {
           const store = readAgentSessionRecordStore()
           return store ? store.getRecord(sessionId) !== null : null
+        },
+        launchMissingLiaison: async (workstreamId) => {
+          await service.setLiaisonEnabled(workstreamId, true)
         },
         isShuttingDown: () => quitting,
         now: Date.now,

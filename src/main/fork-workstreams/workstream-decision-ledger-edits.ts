@@ -94,6 +94,7 @@ const WITHDRAWN_BY_WORKER = 'Withdrawn: the worker resolved it'
  */
 export class WorkerDecisionWithdrawals {
   private readonly workers = new Set<string>()
+  private readonly filings = new Map<string, Set<Promise<void>>>()
 
   constructor(
     private readonly deps: Pick<DecisionAskDeps, 'workstreams' | 'now'>,
@@ -105,6 +106,27 @@ export class WorkerDecisionWithdrawals {
     if (workerSessionId !== undefined) {
       this.workers.add(workerSessionId)
     }
+  }
+
+  /** Watches the worker and holds its withdrawal until this filing has committed, so a decision queued behind a lock is still withdrawn. */
+  hold(workerSessionId: string | undefined, filing: Promise<unknown>): void {
+    if (workerSessionId === undefined) {
+      return
+    }
+    this.workers.add(workerSessionId)
+    const pending = this.filings.get(workerSessionId) ?? new Set<Promise<void>>()
+    this.filings.set(workerSessionId, pending)
+    const done: Promise<void> = filing.then(
+      () => undefined,
+      () => undefined
+    )
+    pending.add(done)
+    void done.then(() => {
+      pending.delete(done)
+      if (pending.size === 0 && this.filings.get(workerSessionId) === pending) {
+        this.filings.delete(workerSessionId)
+      }
+    })
   }
 
   watchUnfinished(workstream: Workstream): void {
@@ -124,6 +146,7 @@ export class WorkerDecisionWithdrawals {
       decision.source.workerSessionId === workerSessionId &&
       (requestId === undefined || decision.source.requestId === requestId)
     try {
+      await Promise.all(this.filings.get(workerSessionId) ?? new Set<Promise<void>>())
       for (const workstreamId of await this.deps.workstreams.activeIds()) {
         const { workstream } = this.deps.workstreams.get(workstreamId)
         if ((workstream.decisions ?? []).some(unfinished)) {

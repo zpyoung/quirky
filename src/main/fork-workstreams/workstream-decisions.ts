@@ -6,10 +6,6 @@ import type {
   LiaisonSignal,
   LiaisonSignalKind
 } from '../../shared/fork-workstreams/workstream-decision-types'
-import {
-  liaisonRouting,
-  precedentAllows
-} from '../../shared/fork-workstreams/workstream-decision-rules'
 import type {
   ActivityKind,
   Workstream,
@@ -28,13 +24,13 @@ import type {
 import {
   DecisionAsks,
   decisionRequestId,
+  routingTarget,
   type DecisionAskDeps,
   type DecisionNotice,
   type DecisionTarget
 } from './workstream-decision-asks'
 import {
-  answerPayload,
-  decisionEnvelope,
+  decisionSignal,
   enforceDecisionCap,
   findReplayedRequest,
   findDecision,
@@ -43,9 +39,10 @@ import {
   presentedOptions,
   presentedQuestion,
   readChoice,
+  reopenDecision,
   requireState,
-  retirePrecedent,
   ruleSignal,
+  settleByLiaison,
   settlementMatches,
   settlementOf,
   userAnswerOf,
@@ -86,22 +83,23 @@ export class WorkstreamDecisions {
   private stopListening: (() => void) | null = null
 
   constructor(private readonly deps: WorkstreamDecisionsDeps) {
-    this.asks = new DecisionAsks(deps)
+    this.asks = new DecisionAsks(deps, (workstreamId, decisionId, answer, expectedAskId) =>
+      this.settleFromUser(workstreamId, decisionId, answer, expectedAskId)
+    )
     this.withdrawals = new WorkerDecisionWithdrawals(deps, this.asks)
   }
 
   /**
    * Listens at once; resolves after asks that ended while nobody listened are settled and decisions
-   * a liaison transition left half moved are routed to where they belong now.
+   * a liaison transition left half moved are routed to where they belong now. A restored ask that
+   * no decision holds is cancelled.
    */
   async start(restored: readonly { askId: string; requestId: string }[] = []): Promise<void> {
     for (const row of restored) {
       this.asks.adopt(row.askId, row.requestId)
     }
     this.stopListening ??= this.deps.registry.onAskChanged((event) => this.onAskChanged(event))
-    await this.asks.reconcileEnded((workstreamId, decisionId, answer) =>
-      this.settleFromUser(workstreamId, decisionId, answer)
-    )
+    await this.asks.reconcileEnded()
     await this.asks.reconcileRouting((workstream) => this.withdrawals.watchUnfinished(workstream))
   }
 
@@ -111,59 +109,83 @@ export class WorkstreamDecisions {
     this.asks.stop()
   }
 
-  async request(
+  /** Files a decision; a worker's own withdrawal waits for the filing, so a worker that ended meanwhile is not asked about. */
+  request(
+    params: WorkstreamDecisionRequestParams,
+    caller: WorkstreamCaller
+  ): Promise<WorkstreamDecisionResult> {
+    const filing = this.file(params, caller)
+    this.withdrawals.hold(params.workerSessionId, filing)
+    return filing
+  }
+
+  /** Routing is read again inside the commit; a filing prepared for a route the liaison has left starts over on the new one. */
+  private async file(
     params: WorkstreamDecisionRequestParams,
     caller: WorkstreamCaller
   ): Promise<WorkstreamDecisionResult> {
     const workstreamId = this.deps.workstreams.resolveId(params.id, caller)
     this.assertRole(workstreamId, caller, ['orchestrator'])
-    const { workstream } = this.deps.workstreams.get(workstreamId)
-    const replayed = findReplayedRequest(workstream, params)
-    if (replayed) {
-      return { decision: replayed }
-    }
     const floor = params.floor ?? null
-    const routing = liaisonRouting(workstream)
-    const decisionId = `dec_${randomUUID()}`
-    const toLiaison = routing === 'liaison' && floor === null
-    const target: DecisionTarget = routing === 'liaison' ? 'liaison' : 'orchestrator'
-    this.withdrawals.watch(params.workerSessionId)
-    const ask = toLiaison ? null : await this.asks.register(workstream, decisionId, target, params)
-    const batchId = ask && target === 'liaison' ? this.asks.joinBatch(workstreamId) : null
-    const createdAt = new Date(this.deps.now()).toISOString()
-    const outcome: { replayedId: string | null } = { replayedId: null }
-    const updated = await this.commitAsked(workstreamId, ask?.askId ?? null, (draft) => {
-      const earlier = findReplayedRequest(draft, params)
-      if (earlier) {
-        outcome.replayedId = earlier.id
-        return
+    for (;;) {
+      const { workstream } = this.deps.workstreams.get(workstreamId)
+      const replayed = findReplayedRequest(workstream, params)
+      if (replayed) {
+        return { decision: replayed }
       }
-      const decision = newDecision(draft, params, {
-        decisionId,
-        floor,
-        toLiaison,
-        askId: ask?.askId ?? null,
-        batchId,
-        createdAt
+      const target = routingTarget(workstream)
+      const decisionId = `dec_${randomUUID()}`
+      const toLiaison = target === 'liaison' && floor === null
+      const ask = toLiaison
+        ? null
+        : await this.asks.register(workstream, decisionId, target, params)
+      const batchId = ask && target === 'liaison' ? this.asks.joinBatch(workstreamId) : null
+      const createdAt = new Date(this.deps.now()).toISOString()
+      const outcome: { replayedId: string | null; rerouted: boolean } = {
+        replayedId: null,
+        rerouted: false
+      }
+      const updated = await this.commitAsked(workstreamId, ask?.askId ?? null, (draft) => {
+        const earlier = findReplayedRequest(draft, params)
+        if (earlier) {
+          outcome.replayedId = earlier.id
+          return
+        }
+        if (routingTarget(draft) !== target) {
+          outcome.rerouted = true
+          return
+        }
+        const decision = newDecision(draft, params, {
+          decisionId,
+          floor,
+          toLiaison,
+          askId: ask?.askId ?? null,
+          batchId,
+          createdAt
+        })
+        draft.decisions = [...(draft.decisions ?? []), decision]
+        const summary = `Decision ${decision.number} requested: ${oneLine(decision.question)}`
+        this.pushActivity(draft, 'decision-requested', summary, decision.id)
+        enforceDecisionCap(draft)
       })
-      draft.decisions = [...(draft.decisions ?? []), decision]
-      const summary = `Decision ${decision.number} requested: ${oneLine(decision.question)}`
-      this.pushActivity(draft, 'decision-requested', summary, decision.id)
-      enforceDecisionCap(draft)
-    })
-    if (outcome.replayedId !== null) {
-      this.asks.discardUnlessRecorded(workstreamId, ask?.askId ?? null)
-      return { decision: findDecision(updated, outcome.replayedId) }
-    }
-    const decision = findDecision(updated, decisionId)
-    if (toLiaison) {
-      if (updated.liaison?.state === 'running') {
-        this.signalRequested(workstreamId, decision)
+      if (outcome.rerouted) {
+        this.asks.discardUnlessRecorded(workstreamId, ask?.askId ?? null)
+        continue
       }
-    } else if (ask) {
-      await this.asks.announce(updated, decision, ask, target)
+      if (outcome.replayedId !== null) {
+        this.asks.discardUnlessRecorded(workstreamId, ask?.askId ?? null)
+        return { decision: findDecision(updated, outcome.replayedId) }
+      }
+      const decision = findDecision(updated, decisionId)
+      if (toLiaison) {
+        if (updated.liaison?.state === 'running') {
+          this.signalRequested(workstreamId, decision)
+        }
+      } else if (ask) {
+        await this.asks.announce(updated, decision, ask, target)
+      }
+      return { decision }
     }
-    return { decision }
   }
 
   async settle(
@@ -173,36 +195,9 @@ export class WorkstreamDecisions {
     const workstreamId = this.deps.workstreams.resolveId(params.id, caller)
     this.assertRole(workstreamId, caller, ['liaison'])
     const choice = readChoice(this.find(workstreamId, params.decisionId), params)
-    const updated = await this.deps.workstreams.mutate(workstreamId, (draft) => {
-      const decision = findDecision(draft, params.decisionId)
-      if (decision.floor !== null) {
-        throw workstreamError(
-          'decision_on_floor',
-          'That decision needs you; the liaison cannot settle it.',
-          { floor: decision.floor }
-        )
-      }
-      requireState(decision, 'awaiting-liaison')
-      if (!precedentAllows(draft, decision, params.precedentId)) {
-        throw workstreamError(
-          'precedent_not_allowed',
-          'Cite one of your earlier answers or a standing rule.',
-          { precedentId: params.precedentId }
-        )
-      }
-      decision.state = 'settled'
-      decision.settlement = settlementOf(
-        'liaison',
-        choice,
-        params.precedentId,
-        false,
-        this.isoNow()
-      )
-      decision.updatedAt = this.isoNow()
-      const summary = `Decision ${decision.number} settled by the liaison: ${oneLine(choice.label)}`
-      this.pushActivity(draft, 'decision-settled', summary, decision.id)
-      enforceDecisionCap(draft, decision.id)
-    })
+    const updated = await this.deps.workstreams.mutate(workstreamId, (draft) =>
+      settleByLiaison(draft, params, choice, this.isoNow())
+    )
     const decision = findDecision(updated, params.decisionId)
     const summary = `Decision ${decision.number} settled by the liaison`
     this.signalDecision(workstreamId, 'orchestrator', 'decision-answered', decision, summary, {
@@ -218,61 +213,84 @@ export class WorkstreamDecisions {
   ): Promise<WorkstreamDecisionResult> {
     const workstreamId = this.deps.workstreams.resolveId(params.id, caller)
     this.assertRole(workstreamId, caller, ['liaison'])
-    const { workstream } = this.deps.workstreams.get(workstreamId)
-    const current = findDecision(workstream, params.decisionId)
-    requireState(current, 'awaiting-liaison')
-    const presented =
-      params.question !== undefined || params.options !== undefined
-        ? {
-            question: params.question ?? current.question,
-            options: (params.options ?? current.options).map((option) => ({ ...option }))
-          }
-        : null
-    const target: DecisionTarget =
-      liaisonRouting(workstream) === 'liaison' ? 'liaison' : 'orchestrator'
-    const shown = { ...current, presented }
-    const ask = await this.asks.register(workstream, current.id, target, {
-      question: presentedQuestion(shown),
-      options: presentedOptions(shown),
-      workerSessionId: current.source.workerSessionId ?? undefined
-    })
-    const batchId = target === 'liaison' ? this.asks.joinBatch(workstreamId) : null
-    const updated = await this.commitAsked(workstreamId, ask.askId, (draft) => {
-      const decision = findDecision(draft, params.decisionId)
-      requireState(decision, 'awaiting-liaison')
-      decision.state = 'waiting-on-you'
-      decision.presented = presented
-      decision.askId = ask.askId
-      decision.batchId = batchId
-      decision.updatedAt = this.isoNow()
-    })
-    const decision = findDecision(updated, params.decisionId)
-    await this.asks.announce(updated, decision, ask, target)
-    return { decision }
+    for (;;) {
+      const { workstream } = this.deps.workstreams.get(workstreamId)
+      const current = findDecision(workstream, params.decisionId)
+      requireState(current, 'awaiting-liaison')
+      const presented =
+        params.question !== undefined || params.options !== undefined
+          ? {
+              question: params.question ?? current.question,
+              options: (params.options ?? current.options).map((option) => ({ ...option }))
+            }
+          : null
+      const target = routingTarget(workstream)
+      const shown = { ...current, presented }
+      const ask = await this.asks.register(
+        workstream,
+        current.id,
+        target,
+        {
+          question: presentedQuestion(shown),
+          options: presentedOptions(shown),
+          workerSessionId: current.source.workerSessionId ?? undefined
+        },
+        this.asks.nextGeneration(current)
+      )
+      const batchId = target === 'liaison' ? this.asks.joinBatch(workstreamId) : null
+      const outcome = { rerouted: false }
+      const updated = await this.commitAsked(workstreamId, ask.askId, (draft) => {
+        const decision = findDecision(draft, params.decisionId)
+        requireState(decision, 'awaiting-liaison')
+        if (routingTarget(draft) !== target) {
+          outcome.rerouted = true
+          return
+        }
+        decision.state = 'waiting-on-you'
+        decision.presented = presented
+        decision.askId = ask.askId
+        decision.batchId = batchId
+        decision.updatedAt = this.isoNow()
+      })
+      if (outcome.rerouted) {
+        this.asks.discardUnlessRecorded(workstreamId, ask.askId)
+        continue
+      }
+      const decision = findDecision(updated, params.decisionId)
+      await this.asks.announce(updated, decision, ask, target)
+      return { decision }
+    }
   }
 
+  /** An answer follows the decision's ask as it moves; it settles directly only while the decision holds no ask. */
   async answer(
     params: WorkstreamDecisionAnswerParams,
     caller: WorkstreamCaller
   ): Promise<WorkstreamDecisionResult> {
     const workstreamId = this.deps.workstreams.resolveId(params.id, caller)
     this.assertRole(workstreamId, caller, ['user'])
-    const decision = this.find(workstreamId, params.decisionId)
-    requireState(decision, 'waiting-on-you')
-    const choice = readChoice(decision, params)
-    if (decision.askId !== null) {
-      await this.settleThroughAsk(workstreamId, decision.id, decision.askId, choice)
+    for (;;) {
+      const decision = this.find(workstreamId, params.decisionId)
+      requireState(decision, 'waiting-on-you')
+      const choice = readChoice(decision, params)
+      if (decision.askId !== null) {
+        await this.settleThroughAsk(workstreamId, decision.id, decision.askId, choice)
+      }
+      let after = this.find(workstreamId, decision.id)
+      if (after.state === 'waiting-on-you' && after.askId === decision.askId) {
+        await this.settleFromUser(workstreamId, decision.id, choice, decision.askId)
+        after = this.find(workstreamId, decision.id)
+      }
+      if (after.state === 'waiting-on-you') {
+        continue
+      }
+      if (!settlementMatches(after.settlement, choice)) {
+        throw workstreamError('decision_state', 'That decision was answered another way first.', {
+          state: after.state
+        })
+      }
+      return { decision: after }
     }
-    if (this.find(workstreamId, decision.id).state === 'waiting-on-you') {
-      await this.settleFromUser(workstreamId, decision.id, choice)
-    }
-    const settled = this.find(workstreamId, decision.id)
-    if (!settlementMatches(settled.settlement, choice)) {
-      throw workstreamError('decision_state', 'That decision was answered another way first.', {
-        state: settled.state
-      })
-    }
-    return { decision: settled }
   }
 
   async reopen(
@@ -282,19 +300,9 @@ export class WorkstreamDecisions {
     const workstreamId = this.deps.workstreams.resolveId(params.id, caller)
     this.assertRole(workstreamId, caller, ['user'])
     const choice = readChoice(this.find(workstreamId, params.decisionId), params)
-    const updated = await this.deps.workstreams.mutate(workstreamId, (draft) => {
-      const decision = findDecision(draft, params.decisionId)
-      requireState(decision, 'settled')
-      if (decision.settlement) {
-        decision.history = [...decision.history, decision.settlement]
-        retirePrecedent(draft, decision.settlement, this.isoNow())
-      }
-      decision.settlement = settlementOf('user', choice, null, true, this.isoNow())
-      decision.updatedAt = this.isoNow()
-      const summary = `Decision ${decision.number} reopened: ${oneLine(choice.label)}`
-      this.pushActivity(draft, 'decision-reopened', summary, decision.id)
-      enforceDecisionCap(draft, decision.id)
-    })
+    const updated = await this.deps.workstreams.mutate(workstreamId, (draft) =>
+      reopenDecision(draft, params.decisionId, choice, this.isoNow())
+    )
     const decision = findDecision(updated, params.decisionId)
     const summary = `You corrected decision ${decision.number}`
     this.signalDecision(workstreamId, 'orchestrator', 'decision-corrected', decision, summary, {
@@ -393,14 +401,14 @@ export class WorkstreamDecisions {
     choice: UserAnswer
   ): Promise<void> {
     if (this.asks.answer(askId, choice)) {
-      await this.settling.get(decisionId)
+      await this.settling.get(askId)
       return
     }
     const ended = await this.asks.endedOutcome(askId)
     if (ended?.answer) {
-      await this.settleFromUser(workstreamId, decisionId, ended.answer)
+      await this.settleFromUser(workstreamId, decisionId, ended.answer, askId)
     } else if (ended) {
-      await this.settling.get(decisionId)
+      await this.settling.get(askId)
       await this.asks.release({ workstreamId, decisionId }, askId)
     }
   }
@@ -429,15 +437,7 @@ export class WorkstreamDecisions {
     summary: string,
     extra: { by?: 'user' | 'liaison'; answer?: UserAnswer } = {}
   ): void {
-    const body = extra.answer ? `${decision.question}\n${extra.answer.label}` : decision.question
-    this.send(workstreamId, target, {
-      kind,
-      subject: decision.id,
-      summary: oneLine(summary),
-      ...(extra.by ? { by: extra.by } : {}),
-      ...(extra.answer ? { answer: answerPayload(extra.answer) } : {}),
-      envelope: decisionEnvelope(kind, decision, body)
-    })
+    this.send(workstreamId, target, decisionSignal(kind, decision, summary, extra))
   }
 
   private assertRole(
@@ -485,28 +485,35 @@ export class WorkstreamDecisions {
       event.status === 'answered' || event.status === 'partial' ? readAnswer(event) : null
     const work = (
       answer
-        ? this.settleFromUser(owner.workstreamId, owner.decisionId, userAnswerOf(answer))
+        ? this.settleFromUser(
+            owner.workstreamId,
+            owner.decisionId,
+            userAnswerOf(answer),
+            event.askId
+          )
         : this.asks.release(owner, event.askId)
     ).finally(() => {
-      this.settling.delete(owner.decisionId)
+      this.settling.delete(event.askId)
     })
     work.catch((error: unknown) => {
       console.warn('[workstreams] could not settle a decision ask', owner.decisionId, error)
     })
-    this.settling.set(owner.decisionId, work)
+    this.settling.set(event.askId, work)
   }
 
+  /** Settles only a decision that still holds `expectedAskId`, then closes whatever ask it held. */
   private async settleFromUser(
     workstreamId: string,
     decisionId: string,
-    answer: UserAnswer
+    answer: UserAnswer,
+    expectedAskId: string | null
   ): Promise<void> {
     const outcome: { settled: { askId: string | null; batchId: string | null } | null } = {
       settled: null
     }
     const updated = await this.deps.workstreams.mutate(workstreamId, (draft) => {
       const decision = (draft.decisions ?? []).find((candidate) => candidate.id === decisionId)
-      if (!decision || decision.state !== 'waiting-on-you') {
+      if (!decision || decision.state !== 'waiting-on-you' || decision.askId !== expectedAskId) {
         return
       }
       outcome.settled = { askId: decision.askId, batchId: decision.batchId }
@@ -526,6 +533,9 @@ export class WorkstreamDecisions {
       return
     }
     const decision = findDecision(updated, decisionId)
+    if (outcome.settled.askId !== null) {
+      this.asks.withdraw(outcome.settled.askId)
+    }
     this.asks.retireNotice(updated, workstreamId, outcome.settled)
     const summary = `You answered decision ${decision.number}`
     for (const target of ['orchestrator', 'liaison'] as const) {
