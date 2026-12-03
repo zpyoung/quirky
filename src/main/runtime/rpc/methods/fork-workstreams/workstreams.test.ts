@@ -462,6 +462,7 @@ describe('workstream RPC calls', () => {
       orchestrator: RpcContext
       liaison: RpcContext
       user: RpcContext
+      terminalAgent: RpcContext
     }> {
       const created = await createWorkstream({ runtime })
       const liaisonSession = created.liaison?.agentSessionId ?? ''
@@ -473,7 +474,8 @@ describe('workstream RPC calls', () => {
           orchestrationCaller: orchestratorCaller(created.orchestrator.agentSessionId ?? '')
         },
         liaison: { runtime, orchestrationCaller: orchestratorCaller(liaisonSession) },
-        user: { runtime }
+        user: { runtime, caller: { kind: 'desktop' } },
+        terminalAgent: { runtime, caller: { kind: 'local-cli' } }
       }
     }
 
@@ -570,11 +572,11 @@ describe('workstream RPC calls', () => {
     it('refuses a decision answer or reopen from the orchestrator and from the liaison, and takes it from the user', async () => {
       const { calls, ledger } = recordingLedger()
       setWorkstreamDecisions(ledger)
-      const { created, orchestrator, liaison, user } = await createWithLiaison()
+      const { created, orchestrator, liaison, user, terminalAgent } = await createWithLiaison()
       const params = { id: created.id, decisionId: 'dec_1', optionId: 'yes' }
 
       for (const method of ['workstream.decisionAnswer', 'workstream.decisionReopen']) {
-        for (const agent of [orchestrator, liaison]) {
+        for (const agent of [orchestrator, liaison, terminalAgent, { runtime }]) {
           await expect(call(method, params, agent), method).rejects.toMatchObject({
             code: 'unauthorized',
             reason: 'agent_cannot_answer_decision'
@@ -584,6 +586,56 @@ describe('workstream RPC calls', () => {
       }
 
       expect(calls.map((entry) => entry.method)).toEqual(['answer', 'reopen'])
+    })
+
+    it('takes a decision answer from a paired phone and refuses one from a paired CLI', async () => {
+      const { calls, ledger } = recordingLedger()
+      setWorkstreamDecisions(ledger)
+      const { created } = await createWithLiaison()
+      const params = { id: created.id, decisionId: 'dec_1', optionId: 'yes' }
+      const device = { kind: 'paired-device', deviceId: 'device_1' } as const
+
+      await expect(
+        call('workstream.decisionAnswer', params, { runtime, caller: device, clientKind: 'mobile' })
+      ).resolves.toBeDefined()
+      await expect(
+        call('workstream.decisionAnswer', params, {
+          runtime,
+          caller: device,
+          clientKind: 'runtime'
+        })
+      ).rejects.toMatchObject({ code: 'unauthorized', reason: 'agent_cannot_answer_decision' })
+
+      expect(calls.map((entry) => entry.method)).toEqual(['answer'])
+    })
+
+    it('leaves a user-side rule change to the user and the liaison, refusing a terminal agent and the orchestrator', async () => {
+      const { calls, ledger } = recordingLedger()
+      setWorkstreamDecisions(ledger)
+      const { created, orchestrator, liaison, user, terminalAgent } = await createWithLiaison()
+      const refused = { code: 'unauthorized', reason: 'caller_not_allowed' }
+
+      for (const agent of [orchestrator, terminalAgent, { runtime }]) {
+        await expect(
+          call('workstream.ruleAdd', { id: created.id, text: 'x' }, agent)
+        ).rejects.toMatchObject(refused)
+        await expect(
+          call('workstream.ruleRemove', { id: created.id, ruleId: 'rule_1' }, agent)
+        ).rejects.toMatchObject(refused)
+      }
+      expect(calls).toEqual([])
+
+      await call('workstream.ruleAdd', { id: created.id, text: 'x' }, liaison)
+      await call('workstream.ruleRemove', { id: created.id, ruleId: 'rule_1' }, liaison)
+      await call('workstream.ruleAdd', { id: created.id, text: 'x' }, user)
+      await call('workstream.ruleRemove', { id: created.id, ruleId: 'rule_1' }, user)
+
+      expect(calls.map((entry) => entry.method)).toEqual([
+        'addRule',
+        'removeRule',
+        'addRule',
+        'removeRule'
+      ])
     })
 
     it('refuses an orchestrator or liaison that names another workstream in a liaison mutation', async () => {
@@ -652,21 +704,43 @@ describe('workstream RPC calls', () => {
     })
 
     it('lets only the user turn the liaison on or off, and returns the projected record', async () => {
-      const { created, orchestrator, liaison, user } = await createWithLiaison()
+      const { created, orchestrator, liaison, user, terminalAgent } = await createWithLiaison()
       const refused = { code: 'unauthorized', reason: 'caller_not_allowed' }
+      const enable = vi.spyOn(service, 'setLiaisonEnabled').mockResolvedValue(created)
 
-      for (const agent of [orchestrator, liaison]) {
+      for (const agent of [orchestrator, liaison, terminalAgent, { runtime }]) {
         await expect(
           call('workstream.setLiaisonEnabled', { id: created.id, enabled: false }, agent)
         ).rejects.toMatchObject(refused)
       }
-      const enable = vi.spyOn(service, 'setLiaisonEnabled').mockResolvedValue(created)
+      expect(enable).not.toHaveBeenCalled()
       const result = workstreamSetLiaisonEnabledResult.parse(
         await call('workstream.setLiaisonEnabled', { id: created.id, enabled: false }, user)
       )
 
       expect(enable).toHaveBeenCalledWith(created.id, false, { agentSessionId: null })
       expect(result.workstream.id).toBe(created.id)
+    })
+
+    it('refuses a membership change from the liaison, and takes the same change from the user', async () => {
+      const { created, liaison, user } = await createWithLiaison()
+      const params = { id: created.id, hostId: 'local', workspaceKey: 'folder:docs' }
+
+      await expect(call('workstream.attachMember', params, liaison)).rejects.toMatchObject({
+        code: 'unauthorized',
+        reason: 'liaison_cannot_attach'
+      })
+      expect(service.get(created.id).workstream.members).toEqual([])
+
+      await call('workstream.attachMember', params, user)
+      await expect(call('workstream.detachMember', params, liaison)).rejects.toMatchObject({
+        code: 'unauthorized',
+        reason: 'liaison_cannot_detach'
+      })
+      expect(service.get(created.id).workstream.members).toHaveLength(1)
+
+      await call('workstream.detachMember', params, user)
+      expect(service.get(created.id).workstream.members).toEqual([])
     })
 
     it('answers liaison_not_enabled when no ledger is installed', async () => {

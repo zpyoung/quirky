@@ -60,7 +60,11 @@ export const ORCHESTRATION_WORKER_START_METHODS = [
           'worker-start requires the coordinator terminal currently bound to the Task Run.'
         )
       }
-      if (getWorkstreamWorkerHooks().isLiaisonRun?.(run.id)) {
+      const hooks = getWorkstreamWorkerHooks()
+      const callerIsLiaison = orchestrationCaller
+        ? hooks.workstreamForOrchestratorSession(orchestrationCaller.sessionId)?.role === 'liaison'
+        : false
+      if (callerIsLiaison || hooks.isLiaisonRun?.(run.id)) {
         throw workstreamError(
           'liaison_cannot_start_workers',
           'A liaison cannot start workers. Send the request to the orchestrator with `quirky workstream directive`. No effects were applied.',

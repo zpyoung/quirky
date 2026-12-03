@@ -32,12 +32,16 @@ import {
 import { projectWorkstreamForWire } from '../../../../../shared/fork-workstreams/workstream-activity-wire'
 import type { RuntimeConstructionServices } from '../../../construction/runtime-construction-services'
 import { getWorkstreamDecisions } from '../../../../fork-workstreams/workstream-decisions'
-import { getWorkstreamEscalationHandler } from '../../../../fork-workstreams/workstream-escalation-port'
+import {
+  getWorkstreamEscalationHandler,
+  workstreamError
+} from '../../../../fork-workstreams/workstream-escalation-port'
 import type { WorkstreamCaller } from '../../../../fork-workstreams/workstream-escalation-port'
 import type { WorkstreamService } from '../../../../fork-workstreams/workstream-service'
 import { defineMethod, type RpcContext } from '../../core'
 import { resolveBoundaryCaller } from '../../orchestration-session-caller'
 import { PublicRpcError } from '../../public-rpc-error'
+import { hasUserTransportProvenance } from '../../user-transport-provenance'
 
 // keyed by the root runtime class so mixin layers below QuirkyRuntimeService can look it up
 const workstreamServices = new WeakMap<RuntimeConstructionServices, WorkstreamService>()
@@ -125,6 +129,13 @@ function targetOf(context: RpcContext, method: string, params: { id?: string }) 
   return resolveMutationTarget(context, method, params, params.id)
 }
 
+/** Refuses any call whose transport does not prove a person; an agent's own session claim never does. */
+function assertUserTransport(context: RpcContext): void {
+  if (!hasUserTransportProvenance(context.caller, context.clientKind)) {
+    throw workstreamError('caller_not_allowed', 'Only the user can do this.', { role: 'agent' })
+  }
+}
+
 /** The answer to a decision is the user's: neither the orchestrator nor the liaison may give it. */
 async function resolveUserDecisionCaller(
   context: RpcContext,
@@ -139,6 +150,15 @@ async function resolveUserDecisionCaller(
       [],
       undefined,
       'A decision is answered by the user, never by an orchestrator or a liaison.'
+    )
+  }
+  if (!hasUserTransportProvenance(context.caller, context.clientKind)) {
+    throw new PublicRpcError(
+      'unauthorized',
+      'agent_cannot_answer_decision',
+      [],
+      undefined,
+      'A decision is answered by the user in the Quirky app.'
     )
   }
   return caller
@@ -212,6 +232,15 @@ export const WORKSTREAM_METHODS = [
           'An orchestrator cannot attach workspaces to its own workstream.'
         )
       }
+      if (actor === 'liaison') {
+        throw new PublicRpcError(
+          'unauthorized',
+          'liaison_cannot_attach',
+          [],
+          { workstreamId: params.id },
+          'A liaison cannot attach workspaces to its workstream.'
+        )
+      }
       return {
         workstream: projectWorkstreamForWire(
           await service.attachMember(
@@ -228,7 +257,16 @@ export const WORKSTREAM_METHODS = [
     permission: 'workspace',
     params: workstreamDetachMemberParams,
     handler: async (params, context) => {
-      const { service, id } = await targetOf(context, 'workstream.detachMember', params)
+      const { service, caller, id } = await targetOf(context, 'workstream.detachMember', params)
+      if (service.actorFor(id, caller) === 'liaison') {
+        throw new PublicRpcError(
+          'unauthorized',
+          'liaison_cannot_detach',
+          [],
+          { workstreamId: id },
+          'A liaison cannot detach workspaces from its workstream.'
+        )
+      }
       return {
         workstream: projectWorkstreamForWire(
           await service.detachMember(id, {
@@ -446,7 +484,10 @@ export const WORKSTREAM_METHODS = [
     permission: 'workspace',
     params: workstreamRuleAddParams,
     handler: async (params, context) => {
-      const { caller, id } = await targetOf(context, 'workstream.ruleAdd', params)
+      const { service, caller, id } = await targetOf(context, 'workstream.ruleAdd', params)
+      if (service.actorFor(id, caller) !== 'liaison') {
+        assertUserTransport(context)
+      }
       return getWorkstreamDecisions().addRule({ ...params, id }, caller)
     }
   }),
@@ -455,7 +496,10 @@ export const WORKSTREAM_METHODS = [
     permission: 'workspace',
     params: workstreamRuleRemoveParams,
     handler: async (params, context) => {
-      const { caller, id } = await targetOf(context, 'workstream.ruleRemove', params)
+      const { service, caller, id } = await targetOf(context, 'workstream.ruleRemove', params)
+      if (service.actorFor(id, caller) !== 'liaison') {
+        assertUserTransport(context)
+      }
       await getWorkstreamDecisions().removeRule({ ...params, id }, caller)
     }
   }),
@@ -464,6 +508,7 @@ export const WORKSTREAM_METHODS = [
     permission: 'workspace',
     params: workstreamSetLiaisonEnabledParams,
     handler: async (params, context) => {
+      assertUserTransport(context)
       const { service, caller, id } = await targetOf(
         context,
         'workstream.setLiaisonEnabled',

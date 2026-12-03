@@ -7,16 +7,9 @@ import type { StructuredAgentSessionHost } from '../../../native-chat/agent-sess
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../../../native-chat/agent-session-wire/structured-agent-session-send-settlement'
 import { getWorkstreamWorkerHooks } from '../../orchestration/workstream-worker-hooks'
 import type { RpcContext } from '../core'
+import { hasUserTransportProvenance } from '../user-transport-provenance'
 import { requireStructuredSessionHost, structuredCallerFor } from './structured-agent-session-gate'
 import { readsQueuedImageCards } from './structured-agent-session-queued-image-capability'
-
-/** An agent's send names its session, verified or not; only a client with no such claim is the person. */
-function isPersonSend(context: RpcContext): boolean {
-  return (
-    context.orchestrationCaller === undefined &&
-    context.orchestrationCompatibilityEvidence?.agentSessionId === undefined
-  )
-}
 
 function messageText(body: Parameters<StructuredAgentSessionHost['send']>[1]['body']): string {
   return body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
@@ -40,7 +33,11 @@ export async function sendStructuredAgentSessionForClient(
     userSend: true,
     queuedImageCards: readsQueuedImageCards(context)
   })
-  if (result.ok && !result.replayed && isPersonSend(context)) {
+  if (
+    result.ok &&
+    !result.replayed &&
+    hasUserTransportProvenance(context.caller, context.clientKind)
+  ) {
     getWorkstreamWorkerHooks().onClientChatSend?.({
       sessionId: params.envelope.sessionId,
       text: messageText(params.body)

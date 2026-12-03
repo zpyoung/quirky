@@ -1,5 +1,5 @@
-import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
-import type { RpcCallerIdentity } from '../../rpc-caller-identity'
+import { defineMethod, defineStreamingMethod } from '../../core'
+import { hasUserTransportProvenance } from '../../user-transport-provenance'
 import { isTerminalAskStatus } from '../../../../../shared/fork-ask-question-tool/ask-answer-envelope'
 import {
   ASK_DEFAULT_CHUNK_MS,
@@ -65,18 +65,6 @@ function buildPendingSnapshot(
 }
 
 let askSubscriptionSeq = 0
-
-/**
- * An approval releases a gated mutation, so only the user's own apps may grant it: the desktop UI
- * or their paired phone. A CLI over a pairing code is also a paired device but pairs with the
- * runtime scope, so only the mobile scope counts.
- */
-function isUserApprovalAnswerer(
-  caller: RpcCallerIdentity | undefined,
-  clientKind: RpcContext['clientKind']
-): boolean {
-  return caller?.kind === 'desktop' || (caller?.kind === 'paired-device' && clientKind === 'mobile')
-}
 
 export const ASK_METHODS = [
   defineMethod({
@@ -169,7 +157,7 @@ export const ASK_METHODS = [
       if (!row || isTerminalAskStatus(row.status)) {
         return { committed: false }
       }
-      if (!isUserApprovalAnswerer(caller, clientKind)) {
+      if (!hasUserTransportProvenance(caller, clientKind)) {
         if (isApprovalRequestId(row.request_id)) {
           throw new PublicRpcError(
             'unauthorized',
