@@ -3,6 +3,7 @@ import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NO_WORKSPACE_ROW_FILTERS } from '../../../../shared/workspace-view/workspace-row-filters'
+import { DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS } from '../../../../shared/fork-workspace-view-filters/workspace-view-activity-filters'
 import type { WorkspaceViewEditor } from './workspace-views/use-workspace-view-editor'
 import {
   WORKSPACE_GROUP_BY_CHOICES,
@@ -91,10 +92,16 @@ function editorFor(context: WorkspaceViewOptionContext): WorkspaceViewEditor {
       filters,
       groupBy: context.groupBy,
       sortBy: 'name',
+      activityFilters: DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS,
       isChanged: false,
       canSave: false,
       deletedTags: [],
-      persisted: { filters, groupBy: context.groupBy, sortBy: 'name' }
+      persisted: {
+        filters,
+        groupBy: context.groupBy,
+        sortBy: 'name',
+        activityFilters: DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS
+      }
     },
     disabled: false,
     filters,

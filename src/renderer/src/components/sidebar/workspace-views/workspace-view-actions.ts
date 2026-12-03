@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { syncHideSleepingToActivityWindow } from '../../../../../shared/fork-workspace-view-filters/workspace-view-activity-filters'
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import {
   ALL_WORKSPACE_VIEW_ID,
@@ -96,7 +97,10 @@ function newViewId(): string {
  * on All moves into the view, so All goes back to unfiltered; a saved view's edits are consumed.
  */
 export function saveWindowViewAsNew(
-  view: Pick<WindowWorkspaceView, 'kind' | 'viewId' | 'filters' | 'groupBy' | 'sortBy'>,
+  view: Pick<
+    WindowWorkspaceView,
+    'kind' | 'viewId' | 'filters' | 'activityFilters' | 'groupBy' | 'sortBy'
+  >,
   name: string,
   starred: boolean
 ): SavedWorkspaceView | null {
@@ -108,7 +112,8 @@ export function saveWindowViewAsNew(
     id: newViewId(),
     name: trimmed,
     starred,
-    filters: view.filters,
+    filters: syncHideSleepingToActivityWindow(view.filters, view.activityFilters),
+    activityFilters: view.activityFilters,
     groupBy: view.groupBy,
     sortBy: view.sortBy,
     createdAt: Date.now()
@@ -126,7 +131,10 @@ export function saveWindowViewAsNew(
 
 /** Overwrites the showing saved view with the window's edits. */
 export function saveWindowViewChanges(
-  view: Pick<WindowWorkspaceView, 'kind' | 'viewId' | 'filters' | 'groupBy' | 'sortBy'>
+  view: Pick<
+    WindowWorkspaceView,
+    'kind' | 'viewId' | 'filters' | 'activityFilters' | 'groupBy' | 'sortBy'
+  >
 ): void {
   if (view.kind !== 'saved') {
     return
@@ -135,7 +143,13 @@ export function saveWindowViewChanges(
   store.setSavedWorkspaceViews(
     store.savedWorkspaceViews.map((saved) =>
       saved.id === view.viewId
-        ? { ...saved, filters: view.filters, groupBy: view.groupBy, sortBy: view.sortBy }
+        ? {
+            ...saved,
+            filters: syncHideSleepingToActivityWindow(view.filters, view.activityFilters),
+            activityFilters: view.activityFilters,
+            groupBy: view.groupBy,
+            sortBy: view.sortBy
+          }
         : saved
     )
   )

@@ -2,6 +2,13 @@ import { z } from 'zod'
 import { parseExecutionHostId, type ExecutionHostId } from '../execution-host'
 import type { PersistedUIState } from '../persisted-ui-state-types'
 import {
+  normalizeWorkspaceViewActivityFilters,
+  omitSavedViewActivityFilters,
+  syncHideSleepingToActivityWindow,
+  WorkspaceViewActivityFiltersParam,
+  type WorkspaceViewActivityFilters
+} from '../fork-workspace-view-filters/workspace-view-activity-filters'
+import {
   WORKTREE_TAG_COLORS,
   normalizeTagName,
   type WorktreeTagColor
@@ -57,6 +64,8 @@ export type SavedWorkspaceView = {
   name: string
   starred: boolean
   filters: WorkspaceViewFilters
+  /** Optional so older fixtures and the phone compile; normalizeSavedWorkspaceViews always fills it. */
+  activityFilters?: WorkspaceViewActivityFilters
   groupBy: WorkspaceViewGroupBy
   sortBy: WorkspaceViewSortBy
   createdAt: number
@@ -101,6 +110,7 @@ export const SavedWorkspaceViewParam = z
     name: z.string().max(SAVED_VIEW_NAME_MAX),
     starred: z.boolean(),
     filters: z.object(SavedViewFilterFields).strict(),
+    activityFilters: WorkspaceViewActivityFiltersParam.optional(),
     groupBy: z.enum(WORKSPACE_VIEW_GROUP_BY_VALUES),
     sortBy: z.enum(WORKSPACE_VIEW_SORT_BY_VALUES),
     createdAt: z.number().finite()
@@ -136,14 +146,16 @@ export const TAG_CAPABILITY_UI_KEYS = [
 /**
  * The `ui.set` payload a host that never advertised worktree-tags.v1 can accept: its strict schema
  * rejects the new keys, a `tag` grouping and a `tags` card property, and one unknown value fails
- * the whole call.
+ * the whole call. A host that lacks only the activity-filters capability still takes saved views,
+ * minus that group.
  */
 export function omitUiFieldsUnsupportedByOlderHost<T extends object>(
   update: T,
-  hostSupportsTags: boolean
+  hostSupportsTags: boolean,
+  hostSupportsViewActivityFilters = true
 ): Partial<T> {
   if (hostSupportsTags) {
-    return update
+    return hostSupportsViewActivityFilters ? update : omitViewActivityFilters(update)
   }
   const kept: Partial<T> = {}
   for (const [key, value] of Object.entries(update)) {
@@ -160,6 +172,14 @@ export function omitUiFieldsUnsupportedByOlderHost<T extends object>(
     Object.assign(kept, { [key]: cardProperties })
   }
   return kept
+}
+
+function omitViewActivityFilters<T extends object>(update: T): Partial<T> {
+  const views = Object.entries(update).find(([key]) => key === 'savedWorkspaceViews')?.[1]
+  if (!Array.isArray(views)) {
+    return update
+  }
+  return { ...update, savedWorkspaceViews: omitSavedViewActivityFilters(views) }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -237,11 +257,17 @@ export function normalizeSavedWorkspaceViews(value: unknown): SavedWorkspaceView
       continue
     }
     seen.add(entry.id)
+    const rowFilters = normalizeSavedViewFilters(entry.filters)
+    const activityFilters = normalizeWorkspaceViewActivityFilters(
+      entry.activityFilters,
+      rowFilters.hideSleepingWorkspaces
+    )
     views.push({
       id: entry.id,
       name,
       starred: entry.starred === true,
-      filters: normalizeSavedViewFilters(entry.filters),
+      filters: syncHideSleepingToActivityWindow(rowFilters, activityFilters),
+      activityFilters,
       groupBy: oneOf(WORKSPACE_VIEW_GROUP_BY_VALUES, entry.groupBy, 'repo'),
       sortBy: oneOf(WORKSPACE_VIEW_SORT_BY_VALUES, entry.sortBy, 'recent'),
       createdAt:

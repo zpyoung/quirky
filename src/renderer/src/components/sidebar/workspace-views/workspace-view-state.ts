@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
+import { hydrateWorkspaceActivityWindow } from '../../../../../shared/fork-workspace-activity-window/workspace-activity-window'
 import { workspaceHostScopeForVisibleHosts } from '../../../../../shared/workspace-view/workspace-host-visibility'
 import {
   resolveEffectiveWorkspaceView,
@@ -17,6 +18,8 @@ import {
   BUILTIN_NEEDS_YOU_VIEW_ID,
   type SavedWorkspaceView
 } from '../../../../../shared/workspace-view/workspace-view-ui'
+import type { WorkspaceViewActivityFilters } from '../../../../../shared/fork-workspace-view-filters/workspace-view-activity-filters'
+import { selectForkFilterChromeState } from '../fork-workspace-activity-window/workspace-filter-chrome'
 import {
   selectSidebarFilterState,
   sidebarWorkspaceRowFilters,
@@ -88,14 +91,45 @@ export function useWindowWorkspaceView(): WindowWorkspaceView {
   const sortBy = useAppStore((s) => s.sortBy)
   const savedViews = useAppStore((s) => s.savedWorkspaceViews ?? NO_SAVED_VIEWS)
   const activeViewId = useWorkspaceViewWindowStore((s) => s.activeViewId)
+  const showArchived = useWorkspaceViewWindowStore((s) => s.showArchived)
   const drafts = useWorkspaceViewWindowStore((s) => s.drafts)
   const catalog = useMergedTagCatalog()
   const catalogLoaded = useTagCatalogLoaded()
   const knownTagKeys = useMemo(() => new Set(catalog.map((tag) => tag.key)), [catalog])
   const persistedFilters = useMemo(() => sidebarWorkspaceRowFilters(filterState), [filterState])
+  const {
+    workspaceActivityWindow,
+    workspaceActivityCustomDays,
+    hideCompletedReviewWorkspaces,
+    hidePassingCheckWorkspaces
+  } = useAppStore(useShallow(selectForkFilterChromeState))
+  const persistedActivityFilters = useMemo<WorkspaceViewActivityFilters>(() => {
+    const {
+      workspaceActivityWindow: activityWindow,
+      workspaceActivityCustomDays: activityCustomDays
+    } = hydrateWorkspaceActivityWindow({ workspaceActivityWindow, workspaceActivityCustomDays })
+    return {
+      activityWindow,
+      activityCustomDays,
+      hideCompletedReviewWorkspaces: hideCompletedReviewWorkspaces === true,
+      hidePassingCheckWorkspaces: hidePassingCheckWorkspaces === true,
+      hideArchivedWorkspaces: !showArchived
+    }
+  }, [
+    hideCompletedReviewWorkspaces,
+    hidePassingCheckWorkspaces,
+    showArchived,
+    workspaceActivityCustomDays,
+    workspaceActivityWindow
+  ])
 
   return useMemo(() => {
-    const persisted: WorkspaceViewState = { filters: persistedFilters, groupBy, sortBy }
+    const persisted: WorkspaceViewState = {
+      filters: persistedFilters,
+      activityFilters: persistedActivityFilters,
+      groupBy,
+      sortBy
+    }
     const resolved = resolveEffectiveWorkspaceView(
       activeViewId,
       { ...persisted, savedViews },
@@ -113,6 +147,7 @@ export function useWindowWorkspaceView(): WindowWorkspaceView {
     drafts,
     groupBy,
     knownTagKeys,
+    persistedActivityFilters,
     persistedFilters,
     savedViews,
     sortBy
