@@ -99,6 +99,7 @@ function dispatchDecisionNotice(notice: DecisionNotice): void {
       attentionKey: `workstream-decision:${notice.notificationId}`,
       worktreeId: notice.worktreeId,
       paneKey: notice.paneKey,
+      ...(notice.workstream ? { workstreamId: notice.workstream.workstreamId } : {}),
       isActiveWorktree: false
     })
   ).catch((error) => console.warn('[workstreams] decision notification failed', error))
