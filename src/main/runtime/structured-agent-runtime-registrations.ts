@@ -47,6 +47,11 @@ export type {
 
 function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredAgentRuntimeAdapter {
   const { deps, followUps, host } = context
+  const sources = structuredAgentLaunchSources(context)
+  const part = codexStructuredLaunchPart({
+    resolveLaunchArgs: () => deps.resolveLaunchArgs('codex'),
+    ...(deps.resolveCodexCommand ? { resolveCommand: deps.resolveCodexCommand } : {})
+  })
   return new CodexStructuredSessionAdapter({
     resolveAccountKind: deps.resolveCodexAccountKind,
     atRestCommands: createCodexAtRestSkillCatalog({
@@ -60,16 +65,10 @@ function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredA
       ...(deps.resolveCodexCommand ? { resolveCommand: deps.resolveCodexCommand } : {})
     }),
     resolveLaunch: withSupportedCodexCli(
-      composeStructuredLaunch(
-        CODEX_STRUCTURED_AGENT,
-        structuredAgentLaunchSources(context),
-        codexStructuredLaunchPart({
-          resolveLaunchArgs: () => deps.resolveLaunchArgs('codex'),
-          ...(deps.resolveCodexCommand ? { resolveCommand: deps.resolveCodexCommand } : {})
-        })
-      ),
+      composeStructuredLaunch(CODEX_STRUCTURED_AGENT, sources, part),
       deps.readCodexInstallation
     ),
+    readLaunch: composeStructuredLaunchRead(CODEX_STRUCTURED_AGENT, sources, part),
     ...(deps.openCodexConnection ? { openConnection: deps.openCodexConnection } : {}),
     ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),
     modelCatalog: agentModelCatalogStore,
