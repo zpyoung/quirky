@@ -3,7 +3,10 @@ import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NO_WORKSPACE_ROW_FILTERS } from '../../../../shared/workspace-view/workspace-row-filters'
-import { DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS } from '../../../../shared/fork-workspace-view-filters/workspace-view-activity-filters'
+import {
+  DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS,
+  type WorkspaceViewActivityFilters
+} from '../../../../shared/fork-workspace-view-filters/workspace-view-activity-filters'
 import type { WorkspaceViewEditor } from './workspace-views/use-workspace-view-editor'
 import {
   WORKSPACE_GROUP_BY_CHOICES,
@@ -19,7 +22,7 @@ import {
 const mocks = vi.hoisted(() => {
   const state: Record<string, unknown> = {}
   const hostOptions: { id: string }[] = []
-  return { state, hostOptions }
+  return { state, hostOptions, hostSupportsViewActivityFilters: true }
 })
 
 vi.mock('@/store', () => ({
@@ -29,6 +32,9 @@ vi.mock('@/store', () => ({
   )
 }))
 
+vi.mock('@/store/slices/ui/ui-update-host-compat', () => ({
+  useHostSupportsViewActivityFilters: () => mocks.hostSupportsViewActivityFilters
+}))
 vi.mock('./use-sidebar-host-scope-options', () => ({
   useSidebarHostScopeOptions: () => ({ hostOptions: mocks.hostOptions, hostScopeOptions: [] })
 }))
@@ -78,8 +84,16 @@ const BASE_CONTEXT: WorkspaceViewOptionContext = {
   mayHaveServerHosts: false
 }
 
-function editorFor(context: WorkspaceViewOptionContext): WorkspaceViewEditor {
+function editorFor(
+  context: WorkspaceViewOptionContext,
+  overrides: {
+    kind?: 'all' | 'saved'
+    activityFilters?: WorkspaceViewActivityFilters
+    patchActivityFilters?: WorkspaceViewEditor['patchActivityFilters']
+  } = {}
+): WorkspaceViewEditor {
   const noop = vi.fn()
+  const activityFilters = overrides.activityFilters ?? DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS
   const filters = {
     ...NO_WORKSPACE_ROW_FILTERS,
     hideSleepingWorkspaces: context.hideSleepingWorkspaces,
@@ -87,12 +101,12 @@ function editorFor(context: WorkspaceViewOptionContext): WorkspaceViewEditor {
   }
   return {
     view: {
-      viewId: 'all',
-      kind: 'all',
+      viewId: overrides.kind === 'saved' ? 'view-1' : 'all',
+      kind: overrides.kind ?? 'all',
       filters,
       groupBy: context.groupBy,
       sortBy: 'name',
-      activityFilters: DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS,
+      activityFilters,
       isChanged: false,
       canSave: false,
       deletedTags: [],
@@ -105,18 +119,20 @@ function editorFor(context: WorkspaceViewOptionContext): WorkspaceViewEditor {
     },
     disabled: false,
     filters,
-    activityFilters: DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS,
+    activityFilters,
     groupBy: context.groupBy,
     sortBy: 'name',
     patchFilters: noop,
-    patchActivityFilters: noop,
+    patchActivityFilters: overrides.patchActivityFilters ?? noop,
     setGroupBy: noop,
     setSortBy: noop
   }
 }
 
-function renderMenus(context: WorkspaceViewOptionContext): void {
-  const editor = editorFor(context)
+function renderMenus(
+  context: WorkspaceViewOptionContext,
+  editor: WorkspaceViewEditor = editorFor(context)
+): void {
   act(() =>
     root.render(
       <>
@@ -174,6 +190,7 @@ let container: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
+  mocks.hostSupportsViewActivityFilters = true
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -250,5 +267,66 @@ describe('Workspace options menu renders from the shared option list', () => {
     setState(BASE_CONTEXT, false)
     renderMenus(BASE_CONTEXT)
     expect(renderedOptionKeys()).toContain('hideWorkspacesFromOtherDevices')
+  })
+})
+
+describe('Filter menu activity controls follow the window view editor', () => {
+  const switchByLabel = (label: string): HTMLButtonElement => {
+    const row = [...container.querySelectorAll<HTMLButtonElement>('button[role="switch"]')].find(
+      (button) => button.textContent?.includes(label)
+    )
+    if (!row) {
+      throw new Error(`no switch labelled ${label}`)
+    }
+    return row
+  }
+
+  it('shows Hide archived from the editor and writes through patchActivityFilters', () => {
+    setState(BASE_CONTEXT)
+    const patchActivityFilters = vi.fn()
+    renderMenus(
+      BASE_CONTEXT,
+      editorFor(BASE_CONTEXT, {
+        activityFilters: {
+          ...DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS,
+          hideArchivedWorkspaces: false
+        },
+        patchActivityFilters
+      })
+    )
+    const row = switchByLabel('Hide archived')
+    expect(row.getAttribute('aria-checked')).toBe('false')
+    act(() => row.click())
+    expect(patchActivityFilters).toHaveBeenCalledWith({ hideArchivedWorkspaces: true })
+  })
+
+  it('writes both review toggles through patchActivityFilters', () => {
+    setState(BASE_CONTEXT)
+    const patchActivityFilters = vi.fn()
+    renderMenus(BASE_CONTEXT, editorFor(BASE_CONTEXT, { patchActivityFilters }))
+    act(() => switchByLabel('Hide merged/closed reviews').click())
+    act(() => switchByLabel('Hide passing checks').click())
+    expect(patchActivityFilters).toHaveBeenNthCalledWith(1, {
+      hideCompletedReviewWorkspaces: true
+    })
+    expect(patchActivityFilters).toHaveBeenNthCalledWith(2, { hidePassingCheckWorkspaces: true })
+  })
+
+  it('locks the activity rows and explains why on a saved view the host cannot store', () => {
+    setState(BASE_CONTEXT)
+    mocks.hostSupportsViewActivityFilters = false
+    renderMenus(BASE_CONTEXT, editorFor(BASE_CONTEXT, { kind: 'saved' }))
+    for (const label of ['Hide merged/closed reviews', 'Hide passing checks', 'Hide archived']) {
+      expect(switchByLabel(label).closest('fieldset')?.disabled).toBe(true)
+    }
+    expect(container.textContent).toContain('Update the host to save these filters in a view')
+  })
+
+  it('leaves All editable when the host lacks the capability', () => {
+    setState(BASE_CONTEXT)
+    mocks.hostSupportsViewActivityFilters = false
+    renderMenus(BASE_CONTEXT)
+    expect(container.querySelector('fieldset')).toBeNull()
+    expect(container.textContent).not.toContain('Update the host to save these filters')
   })
 })
