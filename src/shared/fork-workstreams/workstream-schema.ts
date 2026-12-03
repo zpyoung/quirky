@@ -2,6 +2,11 @@ import { z } from 'zod'
 import type { WorkspaceKey } from '../folder-workspace-types'
 import { isWorkspaceKey } from '../workspace-scope'
 import { openEnum } from '../zod-salvage'
+import {
+  decisionSchema,
+  standingRuleSchema,
+  workstreamLiaisonSchema
+} from './workstream-decision-schema'
 import type {
   ActivityEntry,
   ClosePreview,
@@ -25,7 +30,7 @@ const workspaceKeySchema = z.custom<WorkspaceKey>(
 
 const isoTimestampSchema = z.string()
 
-export const WORKSTREAM_ACTOR_VALUES = ['user', 'orchestrator'] as const
+export const WORKSTREAM_ACTOR_VALUES = ['user', 'orchestrator', 'liaison'] as const
 export const TODO_STATE_VALUES = ['open', 'in-progress', 'done'] as const
 export const ORCHESTRATOR_STATE_VALUES = ['starting', 'running', 'restarting', 'stopped'] as const
 export const ACTIVITY_KIND_VALUES = [
@@ -42,7 +47,13 @@ export const ACTIVITY_KIND_VALUES = [
   'escalation-settled',
   'milestone',
   'closed',
-  'reopened'
+  'reopened',
+  'decision-requested',
+  'decision-settled',
+  'decision-reopened',
+  'rule-changed',
+  'liaison-restarted',
+  'liaison-toggled'
 ] as const
 export const WORKSTREAM_DOC_VALUES = ['brief', 'plan', 'log'] as const
 
@@ -109,7 +120,8 @@ export const workstreamSchema: z.ZodType<Workstream, unknown> = z.looseObject({
   branchBase: z.string(),
   settings: z.looseObject({
     workerCap: workerCapSchema.default(DEFAULT_WORKER_CAP),
-    defaultWorkerAgent: z.string().nullable()
+    defaultWorkerAgent: z.string().nullable(),
+    liaisonEnabled: z.boolean().default(false)
   }),
   home: homeSchema,
   orchestrator: z.looseObject({
@@ -123,7 +135,10 @@ export const workstreamSchema: z.ZodType<Workstream, unknown> = z.looseObject({
   runId: z.string(),
   members: z.array(memberSchema),
   todos: z.array(todoSchema),
-  activity: z.array(activityEntrySchema).max(MAX_WORKSTREAM_ACTIVITY)
+  activity: z.array(activityEntrySchema).max(MAX_WORKSTREAM_ACTIVITY),
+  liaison: workstreamLiaisonSchema.nullable().default(null),
+  decisions: z.array(decisionSchema).default([]),
+  rules: z.array(standingRuleSchema).default([])
 })
 
 const countSchema = z.number().int().min(0)

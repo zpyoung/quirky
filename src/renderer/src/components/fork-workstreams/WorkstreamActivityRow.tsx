@@ -8,6 +8,9 @@ import {
   GitPullRequest,
   Link,
   RotateCw,
+  Scale,
+  ToggleRight,
+  Undo2,
   Unlink,
   Workflow,
   type LucideIcon
@@ -32,7 +35,13 @@ const GLYPH_BY_KIND: Record<ActivityKind, LucideIcon> = {
   'member-detached': Unlink,
   escalated: CircleHelp,
   closed: Archive,
-  reopened: ArchiveRestore
+  reopened: ArchiveRestore,
+  'decision-requested': CircleHelp,
+  'decision-settled': Check,
+  'decision-reopened': Undo2,
+  'rule-changed': Scale,
+  'liaison-restarted': RotateCw,
+  'liaison-toggled': ToggleRight
 }
 
 function verbOf(kind: ActivityKind): string {
@@ -83,6 +92,36 @@ function verbOf(kind: ActivityKind): string {
       return translate('components.fork-workstreams.chat.activityClosed', 'Closed workstream')
     case 'reopened':
       return translate('components.fork-workstreams.chat.activityReopened', 'Reopened workstream')
+    case 'decision-requested':
+      return translate(
+        'components.fork-workstreams.chat.activityDecisionRequested',
+        'Asked for a decision'
+      )
+    case 'decision-settled':
+      return translate(
+        'components.fork-workstreams.chat.activityDecisionSettled',
+        'Settled a decision'
+      )
+    case 'decision-reopened':
+      return translate(
+        'components.fork-workstreams.chat.activityDecisionReopened',
+        'Reopened a decision'
+      )
+    case 'rule-changed':
+      return translate(
+        'components.fork-workstreams.chat.activityRuleChanged',
+        'Changed a standing rule'
+      )
+    case 'liaison-restarted':
+      return translate(
+        'components.fork-workstreams.chat.activityLiaisonRestarted',
+        'Restarted the liaison'
+      )
+    case 'liaison-toggled':
+      return translate(
+        'components.fork-workstreams.chat.activityLiaisonToggled',
+        'Turned the liaison on or off'
+      )
   }
 }
 

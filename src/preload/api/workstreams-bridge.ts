@@ -33,6 +33,12 @@ export const workstreamsApi: WorkstreamsBridge = {
   closeCommit: (params) => call('workstream.closeCommit', params),
   reopen: (params) => call('workstream.reopen', params),
   escalationAnswer: (params) => call('workstream.escalationAnswer', params),
+  decisionList: (params) => call('workstream.decisionList', params),
+  decisionAnswer: (params) => call('workstream.decisionAnswer', params),
+  decisionReopen: (params) => call('workstream.decisionReopen', params),
+  ruleAdd: (params) => call('workstream.ruleAdd', params),
+  ruleRemove: (params) => call('workstream.ruleRemove', params),
+  setLiaisonEnabled: (params) => call('workstream.setLiaisonEnabled', params),
   onChanged: (callback) => {
     const handler = (_event: Electron.IpcRendererEvent, payload: { id: string }): void =>
       callback(payload)
