@@ -12,6 +12,33 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1203.1] - 2026-12-03
+
+### Added
+
+- Workstreams can have a liaison: a second agent that becomes your entry point to the workstream
+  and talks to the orchestrator for you. It's on for new workstreams. For an existing one, turn it
+  on from the Workstream panel.
+- The liaison gathers decisions that need you into one batch with a single notification. It
+  settles a decision on its own only when you already answered the same thing in that workstream,
+  or a standing rule you gave it covers it, and it shows which answer or rule it relied on. Scope
+  changes and anything marked irreversible always come to you. You can reopen any decision it
+  settled, and the earlier answer it used is never reused.
+- With the liaison on, the workstream opens on a dashboard: the liaison chat beside Decisions,
+  Progress, Team and Delivery. Decision detail and Standing rules open as side sheets. Quirky
+  Mobile gets a condensed version, with waiting decisions first.
+- New `quirky workstream decision`, `report`, `directive` and `rule` commands give the orchestrator
+  and the liaison their side of the protocol.
+
+### Changed
+
+- If the liaison is off or not running, decisions reach you one at a time as escalation cards in
+  the orchestrator chat, as before. Clients that predate the liaison keep the previous workstream
+  home.
+- Answering, reopening or cancelling a decision, editing standing rules and switching the liaison
+  are limited to you, on this Mac or your paired phone. Agents and command-line scripts are
+  refused.
+
 ## [2026.1203.0] - 2026-12-03
 
 ### Fixed
