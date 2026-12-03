@@ -31,6 +31,10 @@ import type { StructuredAgentAdapterContext } from './structured-agent-runtime-r
 import { sealStructuredSessionChild } from './structured-session-child-env'
 import type { WorktreePortBlock } from '../../shared/worktree/port-block-types'
 import { applyPortBlockEnv } from '../ports/worktree-port-blocks'
+import {
+  applyDirectoryEnvironment,
+  type DirectoryEnvironmentResolver
+} from './direnv-directory-environment'
 
 /** Where a launch's shared inputs come from. */
 export type StructuredAgentLaunchSources = {
@@ -43,6 +47,9 @@ export type StructuredAgentLaunchSources = {
   resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
   /** The user's per-agent environment overlay from settings. */
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
+  /** What the launch directory's own environment (its direnv `.envrc`) changes; laid over both
+   *  environments, under the user's overlay. Absent, the folder changes nothing. */
+  resolveDirectoryEnvironment?: DirectoryEnvironmentResolver
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   prepareVisuals?: PrepareNativeChatVisuals
   /** Prepares the chat's shared skills for one engine start; absent, no engine gets any. */
@@ -177,14 +184,25 @@ async function composedPart<L>(
 ): Promise<StructuredAgentLaunchPart<L> & { cwd: string }> {
   const record = admittedRecord(definition, sources.store, identity.sessionId)
   const launchEnv = once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {})
-  const readEnvironments = () => ({
-    base: once(sources.resolveBaseEnvironment),
-    agent: once(() => sources.resolveAgentEnvironment(definition.agent))
-  })
+  const launchDirectory = once(() => resolveAgentSessionLaunchDirectory(sources, record))
+  const readEnvironments = () => {
+    const base = once(sources.resolveBaseEnvironment)
+    const resolveDirectory = sources.resolveDirectoryEnvironment
+    const directoryDiff = once(async () =>
+      resolveDirectory ? await resolveDirectory(await launchDirectory(), await base()) : null
+    )
+    return {
+      base: once(async () => applyDirectoryEnvironment(await base(), await directoryDiff())),
+      agent: once(async () => {
+        const diff = await directoryDiff()
+        const agent = await sources.resolveAgentEnvironment(definition.agent)
+        return diff ? { ...applyDirectoryEnvironment(agent, diff), ...launchEnv() } : agent
+      })
+    }
+  }
   let environments = readEnvironments()
   const refresh = sources.refreshAfterMissingProgram
   const visuals = once(async () => (await sources.prepareVisuals?.(record.sessionId)) ?? null)
-  const launchDirectory = once(() => resolveAgentSessionLaunchDirectory(sources, record))
   const sharedByChannel = new Map<string, Promise<SharedSkillLaunch | null>>()
   const basis: StructuredAgentLaunchBasis = {
     record,
@@ -305,6 +323,9 @@ export function structuredAgentLaunchSources(
     resolveAgentEnvironment: context.environment.resolveAgentEnvironment,
     refreshAfterMissingProgram: context.environment.refreshAfterMissingProgram,
     ...(deps.resolveAgentLaunchEnv ? { resolveAgentLaunchEnv: deps.resolveAgentLaunchEnv } : {}),
+    ...(deps.resolveDirectoryEnvironment
+      ? { resolveDirectoryEnvironment: deps.resolveDirectoryEnvironment }
+      : {}),
     ...(deps.resolveAgentCommandSettings
       ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
       : {}),

@@ -439,6 +439,36 @@ describe('claude structured launch resolution', () => {
     expect(launch.env?.SHELL_ONLY_MARKER).toBe('from-shell')
   })
 
+  it("lays its folder's direnv changes over the inherited env, under the configured overlay", async () => {
+    const resolveDirectoryEnvironment = vi.fn(async () => ({
+      ENABLE_FEATURE: 'true',
+      SHELL_ONLY_MARKER: null,
+      OVERLAID: 'from-folder'
+    }))
+    const launch = await createClaudeStructuredLaunchResolver({
+      resolveLaunchArgs: () => [],
+      store: { getRecord: () => record(), pinLaunchDirectory: vi.fn() },
+      resolveWorkspacePath: async (id) => `/repos/${id}`,
+      resolveCommand: () => '/usr/local/bin/claude',
+      resolveAuthPolicy: () => ({ account: 'system' }),
+      resolveEnv: () => ({ OVERLAID: 'from-settings' }),
+      resolveInheritedEnv: async () => ({
+        PATH: '/shell/bin',
+        ENABLE_FEATURE: 'false',
+        SHELL_ONLY_MARKER: 'from-shell'
+      }),
+      resolveDirectoryEnvironment
+    })({ identity: IDENTITY })
+
+    expect(resolveDirectoryEnvironment).toHaveBeenCalledWith(
+      '/repos/workspace-1',
+      expect.objectContaining({ ENABLE_FEATURE: 'false' })
+    )
+    expect(launch.env?.ENABLE_FEATURE).toBe('true')
+    expect(launch.env).not.toHaveProperty('SHELL_ONLY_MARKER')
+    expect(launch.env?.OVERLAID).toBe('from-settings')
+  })
+
   it('drops an inherited CLAUDE_CONFIG_DIR so the record stays the only Claude home the pin sees', async () => {
     const launch = await createClaudeStructuredLaunchResolver({
       resolveLaunchArgs: () => [],

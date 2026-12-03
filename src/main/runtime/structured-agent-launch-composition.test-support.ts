@@ -115,6 +115,7 @@ export type LaunchTestSources = Pick<StructuredAgentLaunchSources, 'store'> & {
   prepareSharedSkills?: PrepareSharedSkills
   markSharedSkillDeliveryRefused?: (sessionId: string) => void
   refreshAfterMissingProgram?: (askedAt: number) => Promise<void>
+  resolveDirectoryEnvironment?: StructuredAgentLaunchSources['resolveDirectoryEnvironment']
 }
 
 function definedEnv(env: NodeJS.ProcessEnv): Record<string, string> {
@@ -143,6 +144,9 @@ function launchSources(deps: LaunchTestSources): StructuredAgentLaunchSources {
       : {}),
     ...(deps.refreshAfterMissingProgram
       ? { refreshAfterMissingProgram: deps.refreshAfterMissingProgram }
+      : {}),
+    ...(deps.resolveDirectoryEnvironment
+      ? { resolveDirectoryEnvironment: deps.resolveDirectoryEnvironment }
       : {})
   }
 }

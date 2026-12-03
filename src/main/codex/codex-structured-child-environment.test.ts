@@ -80,6 +80,33 @@ describe('the Codex child environment', () => {
     })
   })
 
+  it("lays its folder's direnv changes over the shell env, under the user's Codex overlay", async () => {
+    const record = agentSessionRecordFixture({
+      sessionId: 'folder-env-session',
+      provider: 'codex',
+      accountHome: { variable: 'CODEX_HOME', path: '/pinned/home' }
+    })
+    const launch = await createCodexStructuredLaunchResolver({
+      store: { getRecord: () => record, pinLaunchDirectory: vi.fn() },
+      resolveEnvironment: async () => ({ ENABLE_FEATURE: 'false', SHELL_ONLY: 'shell' }),
+      resolveLaunchEnv: () => ({ OVERLAID: 'from-settings' }),
+      resolveDirectoryEnvironment: async () => ({
+        ENABLE_FEATURE: 'true',
+        SHELL_ONLY: null,
+        OVERLAID: 'from-folder'
+      }),
+      resolveCommand: () => 'codex',
+      resolveLaunchArgs: () => []
+    })({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a launch reads only the session id of its identity here.
+      identity: { sessionId: record.sessionId } as AgentSessionJournalIdentity
+    })
+
+    expect(launch.env.ENABLE_FEATURE).toBe('true')
+    expect(launch.env).not.toHaveProperty('SHELL_ONLY')
+    expect(launch.env.OVERLAID).toBe('from-settings')
+  })
+
   it('names every session by its id, and adds the handle only for a registered worker', () => {
     const sessionId = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d'
     expect(sealed(sessionId)).toEqual({
