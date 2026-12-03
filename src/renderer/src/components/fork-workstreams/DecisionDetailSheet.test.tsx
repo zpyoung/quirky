@@ -24,6 +24,7 @@ vi.mock('@/store', () => ({
 }))
 
 import { DecisionDetailSheet } from './DecisionDetailSheet'
+import { WorkstreamSettledForYouRow } from './WorkstreamDecisionBatchRow'
 
 const OPTIONS = [
   { id: 'skip', label: 'Skip the retry' },
@@ -175,6 +176,58 @@ describe('DecisionDetailSheet', () => {
     expect(mocks.openDecisionDetail).toHaveBeenCalledWith('ws-1', 'dec_3')
     expect(buttonByText('Reopen')).toBeTruthy()
     expect(document.body.querySelectorAll('[data-testid="decision-thread-entry"]')).toHaveLength(1)
+  })
+
+  describe('a worker decision that was withdrawn', () => {
+    const withdrawn = decision(9, {
+      retired: true,
+      source: { kind: 'worker-escalation', workerSessionId: 'sess-1', requestId: 'req-1' },
+      settlement: settlement({
+        optionId: null,
+        text: 'Withdrawn: the worker resolved it',
+        precedentId: null
+      })
+    })
+
+    it('reads as withdrawn in the sheet, with no precedent, answer or Reopen', async () => {
+      await renderSheet([withdrawn], 'dec_9')
+
+      const section = document.body.querySelector('[data-testid="decision-settlement"]')
+      expect(section?.textContent).toContain('Withdrawn — the worker resolved it')
+      expect(section?.getAttribute('data-withdrawn')).toBe('true')
+      expect(text()).not.toContain('Precedent')
+      expect(text()).not.toContain('Settled by')
+      expect(document.body.querySelector('[data-testid="decision-reopen"]')).toBeNull()
+      expect(
+        document.body.querySelector('[data-testid="decision-thread-entry"]')?.textContent
+      ).toContain('Withdrawn — the worker resolved it')
+    })
+
+    it('reads as withdrawn in the liaison chat’s quiet line', async () => {
+      mocks.state = {
+        workstreamsById: { 'ws-1': workstream([withdrawn]) },
+        openDecisionDetail: mocks.openDecisionDetail
+      }
+      const container = document.createElement('div')
+      document.body.appendChild(container)
+      const root = createRoot(container)
+      mounted.push(root)
+      await act(async () => {
+        root.render(<WorkstreamSettledForYouRow workstreamId="ws-1" decisionId="dec_9" />)
+      })
+
+      const line = container.querySelector('[data-testid="settled-for-you-line"]')
+      expect(line?.textContent).toContain('Withdrawn — the worker resolved it')
+      expect(line?.textContent).not.toContain('Settled for you')
+      expect(line?.textContent).not.toContain('from your answer')
+    })
+
+    it('keeps an ordinary liaison settlement’s precedent and Reopen', async () => {
+      await renderSheet([precedent, decision(7)], 'dec_7')
+
+      expect(text()).toContain('Precedent')
+      expect(buttonByText('Reopen')).toBeTruthy()
+    })
   })
 
   it('shows the new answer, the replaced one and the retired precedent after a reopen', async () => {

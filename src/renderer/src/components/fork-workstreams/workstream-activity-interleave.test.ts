@@ -352,6 +352,22 @@ describe('interleaveLiaisonSettlements', () => {
     })
   })
 
+  it('keeps a withdrawn worker decision as a quiet line so it can read as withdrawn', () => {
+    const withdrawn = settledBy('d1', 'liaison', 20, {
+      retired: true,
+      settlement: {
+        by: 'liaison',
+        optionId: null,
+        text: 'Withdrawn: the worker resolved it',
+        precedentId: null,
+        reopened: false,
+        at: at(20)
+      }
+    })
+
+    expect(liaisonSettledDecisions([withdrawn]).map((decision) => decision.id)).toEqual(['d1'])
+  })
+
   it('skips decisions you settled and ones still open', () => {
     const turns = [turn('t1', 0, [prose('a')])]
     const decisions = [

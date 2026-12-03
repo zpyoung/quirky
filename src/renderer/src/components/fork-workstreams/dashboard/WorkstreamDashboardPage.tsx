@@ -23,6 +23,7 @@ import { isStructuredTab } from '../../../../../shared/structured-agent-session-
 import { structuredAgentSessionTabId } from '../../../../../shared/structured-agent-session-projection'
 import { DecisionDetailSheet } from '../DecisionDetailSheet'
 import { StandingRulesSheet } from '../StandingRulesSheet'
+import { WorkstreamEscalationCards } from '../WorkstreamDecisionBatchRow'
 import { openWorkstreamOrchestrator } from '../WorkstreamsSidebarSection'
 import type { WorkstreamTodoOwner } from '../WorkstreamTodos'
 import { workspaceIdFromKey } from '../workstream-sidebar-rows'
@@ -175,7 +176,12 @@ function WorkstreamDashboard({ workstream }: { workstream: Workstream }): React.
         onOpenRules={() => openStandingRules(id)}
         onOpenOrchestrator={openOrchestrator}
       />
-      {liaisonState === 'stopped' ? <LiaisonDownBanner workstreamId={id} /> : null}
+      {liaisonState === 'stopped' ? (
+        <>
+          <LiaisonDownBanner workstreamId={id} />
+          <WorkstreamEscalationCards workstreamId={id} />
+        </>
+      ) : null}
       <DashboardStatusStrip
         needsYou={rollup.needsYou + waitingCount}
         working={rollup.working}

@@ -22,6 +22,8 @@ import {
   DecisionAnswerControls,
   decisionAnswerLabel,
   formatDecisionTime,
+  isWithdrawnDecision,
+  withdrawnDecisionLabel,
   useWorkstreamMutationAction,
   type DecisionAnswer
 } from './WorkstreamDecisionBatchRow'
@@ -111,6 +113,27 @@ function PrecedentValue({
       </Button>
       {retired}
     </span>
+  )
+}
+
+function WithdrawnSection({ settlement }: { settlement: DecisionSettlement }): React.JSX.Element {
+  return (
+    <section
+      data-testid="decision-settlement"
+      data-withdrawn="true"
+      className="flex flex-col gap-1 rounded-lg border border-border/50 p-3 text-sm"
+    >
+      <h3 className="font-semibold">{withdrawnDecisionLabel()}</h3>
+      <p className="text-muted-foreground">
+        {translate(
+          'components.fork-workstreams.dashboard.detailWithdrawnAt',
+          'Withdrawn at {{time}}',
+          {
+            time: formatDecisionTime(settlement.at)
+          }
+        )}
+      </p>
+    </section>
   )
 }
 
@@ -222,17 +245,23 @@ function ThreadSection({ decision }: { decision: Decision }): React.JSX.Element 
           const answer = decisionAnswerLabel(decision, settlement) ?? ''
           return (
             <li key={`${settlement.at}-${index}`} data-testid="decision-thread-entry">
-              {settlement.reopened
+              {settlement === decision.settlement && isWithdrawnDecision(decision)
                 ? translate(
-                    'components.fork-workstreams.dashboard.detailThreadReopened',
-                    '{{time}} · You reopened and answered “{{answer}}”',
-                    { time, answer }
+                    'components.fork-workstreams.dashboard.detailThreadWithdrawn',
+                    '{{time}} · Withdrawn — the worker resolved it',
+                    { time }
                   )
-                : translate(
-                    'components.fork-workstreams.dashboard.detailThreadAnswered',
-                    '{{time}} · {{who}} answered “{{answer}}”',
-                    { time, who: whoLabel(settlement), answer }
-                  )}
+                : settlement.reopened
+                  ? translate(
+                      'components.fork-workstreams.dashboard.detailThreadReopened',
+                      '{{time}} · You reopened and answered “{{answer}}”',
+                      { time, answer }
+                    )
+                  : translate(
+                      'components.fork-workstreams.dashboard.detailThreadAnswered',
+                      '{{time}} · {{who}} answered “{{answer}}”',
+                      { time, who: whoLabel(settlement), answer }
+                    )}
             </li>
           )
         })}
@@ -487,14 +516,18 @@ export function DecisionDetailSheet({
               </p>
             ) : null}
             {decision.state === 'settled' && decision.settlement ? (
-              <>
-                <SettlementSection
-                  workstream={workstream}
-                  decision={decision}
-                  settlement={decision.settlement}
-                />
-                <ReopenSection workstreamId={workstream.id} decision={decision} />
-              </>
+              isWithdrawnDecision(decision) ? (
+                <WithdrawnSection settlement={decision.settlement} />
+              ) : (
+                <>
+                  <SettlementSection
+                    workstream={workstream}
+                    decision={decision}
+                    settlement={decision.settlement}
+                  />
+                  <ReopenSection workstreamId={workstream.id} decision={decision} />
+                </>
+              )
             ) : null}
             <ThreadSection decision={decision} />
           </div>

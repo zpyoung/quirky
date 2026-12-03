@@ -4,6 +4,7 @@ import type { WorkstreamHome } from '../../../../shared/fork-workstreams/workstr
 const mocks = vi.hoisted(() => ({
   state: { openWorkstreamDashboard: vi.fn() },
   hasDashboard: vi.fn(),
+  ownerEnvironmentById: Object.fromEntries<string>([]),
   activateAndRevealWorkspace: vi.fn()
 }))
 
@@ -12,7 +13,14 @@ vi.mock('@/store', () => ({
 }))
 
 vi.mock('@/fork-workstreams/workstream-selectors', () => ({
-  selectWorkstreamHasDashboard: mocks.hasDashboard
+  selectWorkstreamHasDashboard: mocks.hasDashboard,
+  selectWorkstreamHomeHostId: (
+    _state: unknown,
+    workstream: { id: string; home: { hostId: string } }
+  ) =>
+    mocks.ownerEnvironmentById[workstream.id]
+      ? `runtime:${mocks.ownerEnvironmentById[workstream.id]}`
+      : workstream.home.hostId
 }))
 
 vi.mock('@/lib/worktree-activation', () => ({
@@ -31,6 +39,7 @@ const WORKSTREAM = { id: 'ws-1', home: HOME }
 describe('openWorkstreamHome', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.ownerEnvironmentById = {}
     mocks.activateAndRevealWorkspace.mockReturnValue(true)
   })
 
@@ -53,6 +62,17 @@ describe('openWorkstreamHome', () => {
       'folder:home-1',
       expect.anything()
     )
+  })
+
+  it('focuses a paired workstream’s home on the environment that owns it', () => {
+    mocks.hasDashboard.mockReturnValue(false)
+    mocks.ownerEnvironmentById = { 'ws-1': 'env-1' }
+
+    expect(openWorkstreamHome(WORKSTREAM)).toBe(true)
+
+    expect(mocks.activateAndRevealWorkspace).toHaveBeenCalledWith('folder:home-1', {
+      executionHostId: 'runtime:env-1'
+    })
   })
 
   it('hands back to a caller-supplied fallback instead of the home workspace', () => {

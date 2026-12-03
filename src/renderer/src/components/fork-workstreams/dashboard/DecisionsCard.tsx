@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { translate } from '@/i18n/i18n'
 import type { Decision } from '../../../../../shared/fork-workstreams/workstream-decision-types'
+import { isWithdrawnDecision, withdrawnDecisionLabel } from '../WorkstreamDecisionBatchRow'
 
 const RULE_PRECEDENT_PREFIX = 'rule_'
 
@@ -24,6 +25,9 @@ function formatTime(iso: string): string {
 }
 
 function settlerLabel(decision: Decision): string {
+  if (isWithdrawnDecision(decision)) {
+    return withdrawnDecisionLabel()
+  }
   const { settlement } = decision
   const time = formatTime(settlement?.at ?? decision.updatedAt)
   if (settlement?.by === 'liaison') {
@@ -77,8 +81,9 @@ function SettledRow({
   decision: Decision
   onOpenDetail: () => void
 }): React.JSX.Element {
-  const answer = settledAnswer(decision)
-  const byLiaison = decision.settlement?.by === 'liaison'
+  const withdrawn = isWithdrawnDecision(decision)
+  const answer = withdrawn ? null : settledAnswer(decision)
+  const byLiaison = decision.settlement?.by === 'liaison' && !withdrawn
   return (
     <li
       data-testid="decision-row"

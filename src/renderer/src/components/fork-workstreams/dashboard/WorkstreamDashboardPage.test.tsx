@@ -10,10 +10,12 @@ import type {
 import type { Workstream } from '../../../../../shared/fork-workstreams/workstream-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { WorkstreamMemberSession } from '@/fork-workstreams/workstream-selectors'
+import type { WorktreeCardPrDisplay } from '@/components/sidebar/worktree-card-pr-display'
 
 const mocks = vi.hoisted(() => {
   const state: Record<string, unknown> = {}
   const sessions: WorkstreamMemberSession[] = []
+  const branch: { review: WorktreeCardPrDisplay | null } = { review: null }
   return {
     state,
     listeners: new Set<() => void>(),
@@ -23,6 +25,7 @@ const mocks = vi.hoisted(() => {
     runWorkstreamMutation: vi.fn(),
     openWorkstreamOrchestrator: vi.fn((..._args: unknown[]) => undefined),
     referenceDetails: vi.fn((..._args: unknown[]) => ({})),
+    branch,
     chatProps: vi.fn(),
     rollup: { needsYou: 0, working: 0, done: 0 },
     sessions
@@ -58,6 +61,11 @@ vi.mock('@/components/chat/session/ChatSession', () => ({
 
 vi.mock('@/components/sidebar/use-workspace-reference-details', () => ({
   useWorkspaceReferenceDetails: (...args: unknown[]) => mocks.referenceDetails(...args)
+}))
+
+vi.mock('./use-member-branch-review', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useMemberBranchReviews: (targets: readonly unknown[]) => targets.map(() => mocks.branch.review)
 }))
 
 vi.mock('../WorkstreamsSidebarSection', () => ({
@@ -216,6 +224,7 @@ beforeEach(() => {
   mocks.listeners.clear()
   mocks.rollup = { needsYou: 0, working: 2, done: 1 }
   mocks.sessions = []
+  mocks.branch.review = null
   mocks.runWorkstreamMutation.mockResolvedValue({})
   Object.defineProperty(window, 'api', {
     configurable: true,
@@ -389,6 +398,121 @@ describe('WorkstreamDashboardPage', () => {
     await renderPage()
 
     expect(mocks.referenceDetails).toHaveBeenCalledWith(worktree, undefined, null, true)
+  })
+
+  it('shows waiting decisions as answerable cards under the banner while the liaison is down', async () => {
+    setState(
+      workstream({
+        liaison: liaison('stopped'),
+        decisions: [
+          decision(1),
+          decision(2, {
+            state: 'waiting-on-you',
+            settlement: null,
+            options: [
+              { id: 'yes', label: 'Yes' },
+              { id: 'no', label: 'No' }
+            ]
+          })
+        ]
+      })
+    )
+    const container = await renderPage()
+
+    const cards = byTestId(container, 'escalation-card')
+    expect(cards).toHaveLength(1)
+    expect(cards[0].textContent).toContain('Question 2?')
+    const no = Array.from(cards[0].querySelectorAll('button')).find(
+      (button) => button.textContent === 'No'
+    )
+    await act(async () => {
+      no?.click()
+    })
+
+    expect(mocks.runWorkstreamMutation).toHaveBeenCalledWith('ws-1', 'decisionAnswer', {
+      id: 'ws-1',
+      decisionId: 'dec_2',
+      optionId: 'no'
+    })
+  })
+
+  it('shows no escalation cards while the liaison is running', async () => {
+    setState(
+      workstream({
+        decisions: [decision(2, { state: 'waiting-on-you', settlement: null })]
+      })
+    )
+    const container = await renderPage()
+
+    expect(byTestId(container, 'escalation-card')).toHaveLength(0)
+  })
+
+  it('lists a withdrawn worker decision as withdrawn, without precedent copy or Reopen', async () => {
+    setState(
+      workstream({
+        decisions: [
+          decision(4, {
+            retired: true,
+            source: { kind: 'worker-escalation', workerSessionId: 'sess-1', requestId: 'req-1' },
+            settlement: {
+              by: 'liaison',
+              optionId: null,
+              text: 'Withdrawn: the worker resolved it',
+              precedentId: null,
+              reopened: false,
+              at: '2026-12-03T11:02:00.000Z'
+            }
+          })
+        ]
+      })
+    )
+    const container = await renderPage()
+
+    const row = byTestId(container, 'decision-row')[0]
+    expect(row.textContent).toContain('Withdrawn — the worker resolved it')
+    expect(row.textContent).not.toContain('from your answer')
+    expect(row.textContent).not.toContain('→')
+    expect(row.querySelector('button')?.textContent).toBe('Details')
+  })
+
+  it('counts a draft PR found on the member branch and passes it as the primary review', async () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the delivery row reads only `id` and `repoId` from a worktree.
+    const worktree = { id: 'repo-1::/tmp/wt', repoId: 'repo-1' } as Worktree
+    mocks.branch.review = {
+      provider: 'github',
+      number: 42,
+      title: 'Tax rows',
+      state: 'draft',
+      url: 'https://github.com/acme/shop/pull/42',
+      status: 'success'
+    }
+    setState(
+      workstream({
+        members: [
+          {
+            hostId: 'local',
+            workspaceKey: `worktree:${worktree.id}`,
+            ownership: 'owned',
+            repoIdentity: 'repo-1',
+            branch: 'feature',
+            addedAt: '2026-12-01T00:00:00Z',
+            addedBy: 'orchestrator'
+          }
+        ]
+      }),
+      { worktreesByRepo: { 'repo-1': [worktree] } }
+    )
+    const container = await renderPage()
+
+    const row = byTestId(container, 'delivery-row')[0]
+    expect(row.textContent).not.toContain('no PR yet')
+    expect(row.textContent).toContain('Reviews: 1')
+    expect(mocks.referenceDetails).toHaveBeenCalledWith(
+      worktree,
+      undefined,
+      mocks.branch.review,
+      true
+    )
   })
 
   it('falls back to the terminal view when the workstream is unknown', async () => {
