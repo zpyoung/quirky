@@ -36,7 +36,7 @@ import {
 
 function buildNoUiUnavailableReason(attribution: AskAttribution, fromChat: boolean): string {
   if (fromChat) {
-    return "no Quirky desktop window is open to show this chat's question"
+    return "no Quirky desktop window or phone is open to show this chat's question"
   }
   return attribution.anyIdentityClaimed
     ? 'no attached UI and no active orchestration run to hand off to'

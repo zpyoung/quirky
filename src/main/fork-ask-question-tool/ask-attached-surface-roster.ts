@@ -1,4 +1,7 @@
-import { ASK_SURFACE_CLIENT_CAPABILITY } from '../../shared/fork-ask-question-tool/ask-question-capability'
+import {
+  ASK_SURFACE_CLIENT_CAPABILITY,
+  ASK_WORKTREE_SURFACE_CLIENT_CAPABILITY
+} from '../../shared/fork-ask-question-tool/ask-question-capability'
 import type { RuntimeCapability } from '../../shared/protocol-version'
 
 export type AskAttachedSurfaceRosterHost = {
@@ -128,11 +131,20 @@ export class AskAttachedSurfaceRoster {
   }
 
   /**
-   * True when some attached surface renders pane-less asks. Only the local desktop's global ask
-   * stack does; a phone shows an ask only inside the pane that asked.
+   * True when some attached surface renders a pane-less ask that carries a worktree: the local
+   * desktop's global ask stack, or a live connection (a phone) that shows such asks in that
+   * worktree's session.
    */
   hasGlobalAskSurface(): boolean {
-    return this.host.hasLocalRendererWindow()
+    if (this.host.hasLocalRendererWindow()) {
+      return true
+    }
+    for (const capabilities of this.capabilitiesByConnection.values()) {
+      if (capabilities.includes(ASK_WORKTREE_SURFACE_CLIENT_CAPABILITY)) {
+        return true
+      }
+    }
+    return false
   }
 
   /** True when the local renderer, or a live connection that both owns and can render it, holds `paneKey`. */

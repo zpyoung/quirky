@@ -54,7 +54,8 @@ export function registryEventFromRow(row: AskRow, epoch: string): AskRegistryEve
     paneKey: row.pane_key,
     status: row.status,
     worktreeId: row.worktree_id,
-    createdAt: row.created_at
+    createdAt: row.created_at,
+    origin: row.origin
   }
   if (isTerminalAskStatus(row.status)) {
     return { ...base, result: resultFromRow(row) }
