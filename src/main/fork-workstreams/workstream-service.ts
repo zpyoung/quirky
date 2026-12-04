@@ -1,12 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import type { WorkstreamLiaison } from '../../shared/fork-workstreams/workstream-decision-types'
-import {
-  LIAISON_SUMMARY_PART_MAX,
-  LIAISON_SUMMARY_VERSION_CAP,
-  liaisonSummaryInputSchema
-} from '../../shared/fork-workstreams/liaison-summary-schema'
-import type { LiaisonSummaryVersion } from '../../shared/fork-workstreams/liaison-summary-types'
 import { MAX_WORKER_CAP, MIN_WORKER_CAP } from '../../shared/fork-workstreams/workstream-schema'
 import type {
   ActivityEntry,
@@ -31,11 +25,9 @@ import { buildClosePreview } from './workstream-close'
 import { workstreamError, type WorkstreamCaller } from './workstream-escalation-port'
 import { readWorkstreamDoc, appendWorkstreamLog } from './workstream-folder'
 import { WorkstreamLifecycle } from './workstream-lifecycle'
-import {
-  WorkstreamLiaisonSignals,
-  firstLine,
-  notifyLiaisonState
-} from './workstream-liaison-lifecycle'
+import { WorkstreamLiaisonSignals, notifyLiaisonState } from './workstream-liaison-lifecycle'
+import { markLiaisonSummarySeen, setLiaisonSummary } from './workstream-liaison-summary'
+import { deliverLiaisonDirective, recordOrchestratorReport } from './workstream-liaison-reports'
 import { WorkstreamMembers } from './workstream-members'
 import { WorkstreamRecordBook } from './workstream-record-book'
 import type { WorkstreamServiceOptions, WorkstreamSignalSender } from './workstream-service-ports'
@@ -451,26 +443,15 @@ export class WorkstreamService {
   async report(id: string, input: WorkstreamReportParams, caller: WorkstreamCaller): Promise<void> {
     this.book.requireActive(id)
     this.assertCallerIs(id, caller, 'orchestrator')
-    const text = input.text.trim()
-    if (!text) {
-      throw new PublicRpcError(
-        'invalid_argument',
-        'invalid_argument',
-        [],
-        undefined,
-        'A report needs text.'
-      )
-    }
-    const listening = this.signals.liaisonIsRunning(id)
-    this.signals.orchestratorReport(id, text, input.refs)
-    await (input.milestone === true
-      ? this.recordMilestone(id, text)
-      : this.book.mutate(id, (draft) => {
-          draft.lastOrchestratorReportAt = this.book.now().toISOString()
-          if (!listening) {
-            this.book.pushActivity(draft, 'milestone', text, null)
-          }
-        }))
+    await recordOrchestratorReport(
+      {
+        book: this.book,
+        signals: this.signals,
+        recordMilestone: (milestoneId, text) => this.recordMilestone(milestoneId, text)
+      },
+      id,
+      input
+    )
   }
 
   /** The liaison's instruction to the orchestrator, delivered as a high-priority wake. */
@@ -481,31 +462,7 @@ export class WorkstreamService {
   ): Promise<void> {
     this.book.requireActive(id)
     this.assertCallerIs(id, caller, 'liaison')
-    const text = input.text.trim()
-    if (!text) {
-      throw new PublicRpcError(
-        'invalid_argument',
-        'invalid_argument',
-        [],
-        undefined,
-        'A directive needs text.'
-      )
-    }
-    const summary = `Liaison directive: ${firstLine(text)}`
-    await this.book.mutate(id, (draft) => {
-      this.book.pushActivity(draft, 'milestone', summary, null)
-    })
-    this.signals.send(
-      id,
-      {
-        kind: 'liaison-directive',
-        subject: randomUUID(),
-        summary,
-        by: 'liaison',
-        envelope: this.signals.envelope('liaison-directive', text, input.refs)
-      },
-      'orchestrator'
-    )
+    await deliverLiaisonDirective({ book: this.book, signals: this.signals }, id, input)
   }
 
   private async recordMilestone(id: string, text: string): Promise<void> {
@@ -520,78 +477,23 @@ export class WorkstreamService {
    * The liaison's rewrite of the workstream summary, stored as a new version. A rewrite whose
    * three parts equal the newest version's changes nothing and answers `stored: false`.
    */
-  async summarySet(
+  summarySet(
     id: string,
     input: WorkstreamSummarySetParams,
     caller: WorkstreamCaller
   ): Promise<WorkstreamSummarySetResult> {
-    const assertLiaisonMayWrite = (): Workstream => {
-      const record = this.book.requireActive(id)
-      this.assertCallerIs(id, caller, 'liaison')
-      if (record.settings.liaisonEnabled !== true) {
-        throw workstreamError('liaison_not_enabled', 'The workstream liaison is turned off.')
-      }
-      return record
-    }
-    assertLiaisonMayWrite()
-    const parsed = liaisonSummaryInputSchema.safeParse(input)
-    if (!parsed.success) {
-      throw workstreamError(
-        'summary_invalid',
-        `The summary needs Where things stand and Next, and each part can be at most ${LIAISON_SUMMARY_PART_MAX} characters.`
-      )
-    }
-    const parts = parsed.data
-    const sameAsLatest = (versions: readonly LiaisonSummaryVersion[]): boolean => {
-      const latest = versions.at(-1)
-      return (
-        latest !== undefined &&
-        latest.whereThingsStand === parts.whereThingsStand &&
-        latest.next === parts.next &&
-        latest.risks === parts.risks
-      )
-    }
-    // checks run again inside the queue because a disable, a replacement or an identical write may land first
-    return this.book.serialize(id, async () => {
-      const current = assertLiaisonMayWrite()
-      const versions = current.liaisonSummaries ?? []
-      if (sameAsLatest(versions)) {
-        return { workstream: structuredClone(current), stored: false }
-      }
-      const workstream = await this.book.commit(id, (draft) => {
-        const written: LiaisonSummaryVersion = {
-          ...parts,
-          version: (versions.at(-1)?.version ?? 0) + 1,
-          reason: versions.length === 0 ? 'first-report' : input.reason,
-          writtenAt: this.book.now().toISOString()
-        }
-        draft.liaisonSummaries = [...versions, written].slice(-LIAISON_SUMMARY_VERSION_CAP)
-      })
-      return { workstream, stored: true }
-    })
+    return setLiaisonSummary(this.book, id, input, () => this.assertCallerIs(id, caller, 'liaison'))
   }
 
   /**
    * Moves the user's seen marker forward to `input.version`, capped at the newest version. The
    * marker never decreases. The RPC layer restricts the caller to user transport.
    */
-  async summaryMarkSeen(
+  summaryMarkSeen(
     id: string,
     input: Pick<WorkstreamSummaryMarkSeenParams, 'version'>
   ): Promise<{ workstream: Workstream }> {
-    const nextSeen = (record: Workstream): number =>
-      Math.max(
-        record.liaisonSummarySeenVersion ?? 0,
-        Math.min(input.version, record.liaisonSummaries?.at(-1)?.version ?? 0)
-      )
-    const current = this.book.requireActive(id)
-    if (nextSeen(current) === (current.liaisonSummarySeenVersion ?? 0)) {
-      return { workstream: structuredClone(current) }
-    }
-    const workstream = await this.book.mutate(id, (draft) => {
-      draft.liaisonSummarySeenVersion = nextSeen(draft)
-    })
-    return { workstream }
+    return markLiaisonSummarySeen(this.book, id, input)
   }
 
   // attached files
