@@ -592,6 +592,7 @@ describe('peer cards', () => {
   it('carries the peer, who asked, the model and the usage, kept after the preset is gone (SC-15, SC-18)', async () => {
     const savedPeers = [NEON, FABLE]
     rig = createConsultRig({ savedPeers })
+    rig.addRecord(LEAD, { options: { model: 'claude-opus-5-5' } })
     service = createConsultService(rig.ports)
     await consult(['fable'])
     rig.answer('peer-1', replied('the lock is released early'))
@@ -602,6 +603,7 @@ describe('peer cards', () => {
       peerKey: 'saved:fable-id',
       peerSessionId: 'peer-1',
       askedBy: 'lead',
+      askedByLabel: 'Opus',
       peer: {
         name: 'fable',
         agent: 'claude',

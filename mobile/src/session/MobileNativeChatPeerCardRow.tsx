@@ -220,7 +220,9 @@ export function MobileNativeChatPeerCardRow({
   const usage = peerUsageText(body.usage)
   const reply = body.reply ?? ''
   const askedBy =
-    body.askedBy === 'owner' ? 'asked by you' : `asked by ${consult?.leadLabel ?? 'the lead'}`
+    body.askedBy === 'owner'
+      ? 'asked by you'
+      : `asked by ${body.askedByLabel ?? consult?.leadLabel ?? 'the lead'}`
   const openSession = consult?.openPeerSession
   // the row may draw a card its slot's message doesn't name, so the sheet is handed this card's words
   const openDetails = () =>

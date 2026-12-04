@@ -6,6 +6,7 @@ import type {
   AgentJournalTurnScope
 } from '../../../shared/agent-session-journal-types'
 import { switchItemAgentLabel } from '../../../shared/agent-session-switch-item'
+import { consultLeadLabel } from '../../../shared/consult/consult-lead-label'
 import {
   CONSULT_PEER_TURN_TIMEOUT_MS,
   resolveConsultBudgetPerMessage
@@ -175,14 +176,13 @@ export class ConsultEngine {
       return
     }
     consult.status = 'asking'
-    const lead = this.ports.store.getRecord(consult.leadSessionId)
     void askToExceedBudget({
       journal,
       fence: () => this.ports.fence(consult.leadSessionId),
       turnScope: consult.turnScope,
       leadSessionId: consult.leadSessionId,
       consultId: consult.consultId,
-      leadLabel: lead ? switchItemAgentLabel(lead.provider) : 'The agent',
+      leadLabel: this.leadLabel(consult.leadSessionId),
       peerNames: [...consult.runs.values()].map((run) => run.peer.name),
       brief: consult.brief,
       now: this.ports.now,
@@ -307,6 +307,9 @@ export class ConsultEngine {
         harnessVersion: null
       },
       askedBy: consult.askedBy,
+      ...(consult.askedBy === 'lead'
+        ? { askedByLabel: this.leadLabel(consult.leadSessionId) }
+        : {}),
       brief: consult.brief,
       debate: consult.debate ?? null,
       state: 'running',
@@ -353,6 +356,12 @@ export class ConsultEngine {
       await this.afterSettled(consult)
     }
     notifyConsultChanged(consult)
+  }
+
+  /** The lead's short model name, read when a card or question is written. */
+  private leadLabel(leadSessionId: string): string {
+    const lead = this.ports.store.getRecord(leadSessionId)
+    return lead ? consultLeadLabel(lead.provider, lead.options?.model) : 'The agent'
   }
 
   /** The card's peer with the effort its session ran at, where it named none of its own. */

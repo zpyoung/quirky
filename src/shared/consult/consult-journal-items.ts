@@ -50,6 +50,9 @@ export type AgentJournalPeerCardItem = {
   peerKey?: string
   peer: AgentSessionPeerSnapshot
   askedBy: 'lead' | 'owner'
+  /** The lead's short model name for "asked by <lead>". Absent on items an older host wrote, and
+   *  on an owner's consult. */
+  askedByLabel?: string
   brief: string
   debate: { debateId: string; round: number; check: boolean } | null
   state: PeerCardState
@@ -120,6 +123,7 @@ export const CONSULT_ITEM_ARMS = [
     peerKey: Id.optional(),
     peer: PeerSnapshot,
     askedBy: openEnum(['lead', 'owner'] as const, 'lead'),
+    askedByLabel: z.string().optional(),
     brief: z.string(),
     debate: z.object({ debateId: Id, round: Count, check: z.boolean() }).nullable(),
     state: openEnum(PEER_CARD_STATES, 'incomplete'),
