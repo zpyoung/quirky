@@ -7,6 +7,11 @@ import {
 import { brainstormReadOnlyGateNow } from '../native-chat/brainstorm/brainstorm-read-only-gate'
 import { brainstormInputFromClaudeTool } from '../native-chat/brainstorm/brainstorm-tool-mapping'
 import { createStructuredAgentSessionLogger } from '../native-chat/agent-session-wire/structured-agent-session-logger'
+import {
+  AVATAR_TOOL_DENY_REASON,
+  AVATAR_TOOL_FULL_NAME,
+  isAvatarSession
+} from '../avatar/avatar-launch-binding'
 import type { ClaudePromptRegistry } from './claude-structured-prompt-replies'
 import type { ClaudeStructuredSessionEvent } from './claude-structured-session-state'
 import {
@@ -67,6 +72,35 @@ function gateBrainstormReadOnly(sessionId: string, inner: CanUseTool): CanUseToo
       }
       return inner(toolName, input, options)
     })
+  }
+}
+
+/**
+ * The avatar's session may call only its `quirky` tool, which the gate inside it checks, so that
+ * call is allowed without a prompt; every other tool is denied. Any other chat reaches `inner`.
+ */
+function gateAvatarTools(sessionId: string, inner: CanUseTool): CanUseTool {
+  return (toolName, input, options) => {
+    if (!isAvatarSession(sessionId)) {
+      return inner(toolName, input, options)
+    }
+    if (toolName === AVATAR_TOOL_FULL_NAME) {
+      return Promise.resolve({
+        behavior: 'allow',
+        updatedInput: input,
+        toolUseID: options.toolUseID
+      } satisfies PermissionResult)
+    }
+    createStructuredAgentSessionLogger().warn('the avatar was refused a tool', {
+      scope: 'avatar-gate',
+      sessionId,
+      toolName
+    })
+    return Promise.resolve({
+      behavior: 'deny',
+      message: AVATAR_TOOL_DENY_REASON,
+      toolUseID: options.toolUseID
+    } satisfies PermissionResult)
   }
 }
 
@@ -133,7 +167,10 @@ export function buildClaudePermissionCallbacks(deps: ClaudePermissionCallbackDep
   const onUserDialog: OnUserDialog = () => Promise.resolve({ behavior: 'cancelled' })
 
   return {
-    canUseTool: gateBrainstormReadOnly(deps.sessionId, bridgeClaudeAsk(deps.sessionId, canUseTool)),
+    canUseTool: gateAvatarTools(
+      deps.sessionId,
+      gateBrainstormReadOnly(deps.sessionId, bridgeClaudeAsk(deps.sessionId, canUseTool))
+    ),
     onUserDialog
   }
 }
