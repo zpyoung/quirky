@@ -69,10 +69,28 @@ describe('splitting peers from the brief', () => {
     })
   })
 
-  it('starts the brief at a harness/model whose harness the roster does not offer', () => {
-    expect(splitConsultWords(['neon', 'claude/opus', 'or', 'not?'], ROSTER).brief).toBe(
-      'claude/opus or not?'
+  it('starts the brief at a slashed word that names no known harness', () => {
+    expect(splitConsultWords(['neon', 'src/main/lock.ts', 'is', 'racy?'], ROSTER).brief).toBe(
+      'src/main/lock.ts is racy?'
     )
+  })
+
+  it.each([
+    ['a known harness that cannot be a peer', ['pi/x', 'is it safe?'], ROSTER],
+    [
+      'an eligible harness unavailable on this host',
+      ['neon', 'codex/gpt-6', 'is it safe?'],
+      [NEON, { ...CODEX_AD_HOC, unavailableReason: 'Codex is not installed' }]
+    ]
+  ] as const)('exits unavailable for %s instead of starting the brief', (_label, words, roster) => {
+    let thrown: unknown
+    try {
+      splitConsultWords(words, roster)
+    } catch (error) {
+      thrown = error
+    }
+    expect(thrown).toBeInstanceOf(RuntimeClientError)
+    expect(exitCodeFor(thrown)).toBe(6)
   })
 
   it('names the word it could not resolve when no peer leads', () => {
