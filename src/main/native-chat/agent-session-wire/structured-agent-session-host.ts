@@ -536,6 +536,10 @@ export class StructuredAgentSessionHost {
   readView = async (sessionId: string, input: VisualViewInput) =>
     this.visuals.read((await this.lifetime.conversation(sessionId)).journal, input)
 
+  /** A chat's journal, opened at rest when closed: where consults write the lead's items. */
+  conversationJournal = async (sessionId: string) =>
+    (await this.lifetime.conversation(sessionId)).journal
+
   /** One item's body by its journal key, without reducing the whole timeline. */
   readItemBody = async (sessionId: string, itemId: string) =>
     (await this.lifetime.conversation(sessionId)).journal.itemBody(itemId)

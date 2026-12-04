@@ -286,8 +286,12 @@ export async function createStructuredAgentSessionForWorktree(args: {
   tabId?: string
   /** Create without starting the agent; its first message starts it. */
   atRest?: true
-  /** Record state written with the record; only an at-rest create can carry it. */
-  foundingSeed?: PreparedStructuredAgentSessionCreate['foundingSeed']
+  /** Record state written with the record; only an at-rest create can carry it. The account home
+   *  is the one the create resolves. */
+  foundingSeed?: Omit<
+    NonNullable<PreparedStructuredAgentSessionCreate['foundingSeed']>,
+    'accountHome'
+  >
   /** False creates a chat with no tab, such as a consult's peer. */
   publishTab?: false
 }): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
@@ -310,7 +314,14 @@ export async function createStructuredAgentSessionForWorktree(args: {
     caller: args.caller,
     prepared: {
       ...prepared,
-      ...(args.foundingSeed ? { foundingSeed: args.foundingSeed } : {}),
+      ...(args.foundingSeed
+        ? {
+            foundingSeed: {
+              accountHome: prepared.attachParams.accountHome,
+              ...args.foundingSeed
+            }
+          }
+        : {}),
       ...(args.publishTab === false ? { tab: null } : {})
     },
     activate: args.activate
