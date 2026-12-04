@@ -125,7 +125,7 @@ export class AcpTimelineTranslator {
       return []
     }
     const events = this.start(prompt.turn, at)
-    if (usage) {
+    if (usage && !prompt.compaction) {
       const join = { thread: this.options.sessionId, turn: prompt.turn }
       events.push(...this.context.promptOutput(usage.outputTokens, at, join))
     }

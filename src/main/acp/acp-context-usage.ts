@@ -1,5 +1,8 @@
 import { z } from 'zod'
-import type { AgentSessionContextUsage } from '../../shared/agent-session-context-usage'
+import type {
+  AgentSessionContextUsage,
+  AgentSessionTokenUsage
+} from '../../shared/agent-session-context-usage'
 import type {
   ProviderTimelineEvent,
   ProviderTimelineJoin
@@ -9,8 +12,8 @@ import type { SessionUpdate, UsageUpdate } from './generated/acp-protocol.genera
 
 export class AcpContextTimeline {
   private window?: { tokens: number; capturedAt: number }
-  /** The context size the agent last reported, which a prompt's output restates. */
-  private used?: number
+  /** The context usage the agent last reported, which a prompt's output restates. */
+  private used?: AgentSessionTokenUsage
 
   models(
     models: unknown,
@@ -24,6 +27,9 @@ export class AcpContextTimeline {
 
   update(usage: AgentSessionContextUsage, join: ProviderTimelineJoin): ProviderTimelineEvent[] {
     this.window = usage.window ?? this.window
+    if (usage.used) {
+      this.used = usage.used.kind === 'estimate' ? usage.used.usage : undefined
+    }
     return [
       {
         type: 'context.usage',
@@ -35,7 +41,12 @@ export class AcpContextTimeline {
 
   noteUpdate(update: SessionUpdate | undefined): void {
     if (update?.sessionUpdate === 'usage_update') {
-      this.used = update.used
+      this.used = {
+        inputTokens: update.used,
+        cacheReadInputTokens: 0,
+        cacheCreationInputTokens: 0,
+        outputTokens: 0
+      }
     }
   }
 
@@ -54,12 +65,7 @@ export class AcpContextTimeline {
         used: {
           kind: 'estimate',
           capturedAt: at,
-          usage: {
-            inputTokens: this.used,
-            cacheReadInputTokens: 0,
-            cacheCreationInputTokens: 0,
-            outputTokens
-          }
+          usage: { ...this.used, outputTokens }
         }
       },
       join
