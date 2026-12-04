@@ -3,6 +3,10 @@
 **Status:** Draft. Authored because the work crosses the engine, CLI, wire, renderer and mobile.
 **Logic spec:** [logic.md](logic.md). It owns behavior and the reasons for it. This document owns where the code goes and what must hold.
 
+## Overview
+
+This document maps the consult and debate feature onto the codebase: where each unit goes, the contracts and shapes that units share, what must not change, and how it is tested. Behavior, scenarios and the reasons for them are in the logic spec.
+
 All paths are relative to the repo root. Line numbers come from the codebase survey on 2026-12-04 and drift, so search by symbol name first.
 
 ## Architecture
@@ -47,7 +51,7 @@ ResolvedPeer = { key: string; name: string; agent; model; effort; color: PeerCol
 
 - `key` is `saved:<peerId>` or `ad-hoc:<agent>/<model>`. It is the identity of "one session per chat and peer".
 - An ad hoc peer's `name` is `<agent>/<model>`. Its color is a deterministic hash of `key` over the 8 tokens.
-- Peer names match `REGEX:` `^[a-z0-9][a-z0-9_-]{0,31}$` and must not equal any harness id. The shared source is the keys of `TUI_AGENT_CONFIG` (`src/shared/tui-agent-config.ts:356`, checked with `isTuiAgent` at :363), which main and shared code can import. The renderer's `getAgentCatalog()` is not importable from `src/shared`.
+- Peer names match `REGEX:` `^[a-z0-9][a-z0-9_-]{0,31}$`. On create and rename they must not equal any harness id. The shared source is the keys of `TUI_AGENT_CONFIG` (`src/shared/tui-agent-config.ts:356`, checked with `isTuiAgent` at :363), which main and shared code can import. The renderer's `getAgentCatalog()` is not importable from `src/shared`.
 
 `CONFIG:` new keys in `GlobalSettings` (`src/shared/global-settings-types.ts`), defaults in `src/shared/default-global-settings.ts`:
 
@@ -87,7 +91,7 @@ AgentSessionPeerOf = {
 ```
 
 - It is written atomically at creation through `AgentSessionFoundingSeed` (`src/main/runtime/agent-session-reservation-admission.ts:54`). Widen that `Pick<AgentSessionRecord, ...>` to include `peerOf`, and make the reservation-admission path that persists the seed write it. `debate` isn't seeded: it's set later with `AgentSessionRecordStore.mutate`.
-- Stored form: `src/main/runtime/agent-session-record-stored-form.ts` and `agent-session-record-rows.ts`. The field is optional, so the record schema version doesn't change.
+- Stored form: `src/shared/agent-session-record-stored-form.ts` and `src/main/runtime/agent-session-record-rows.ts`. The field is optional, so the record schema version doesn't change.
 
 ### Debate state on the lead record
 
@@ -126,6 +130,14 @@ AgentJournalDebateRoundItem = { kind: 'debate-round'; debateId; peerName; topic;
 AgentJournalOpenPointItem = { kind: 'open-point'; openPointId; peerName; text: string;
   source: 'lead' | 'owner' | 'debate-check'; sourceItemId: string | null;
   state: 'open' | 'sided-lead' | 'sided-peer' | 'dismissed'; resolvedAt: number | null; deliveredToLead: boolean }
+```
+
+`CONFIG:` downgrade text, used for clients without the capability and by `v1ChatItemText`:
+
+```
+peer-card     running: "<peer> is replying…"   replied: "<peer> replied: <reply, first 300 chars>"   failed: "<peer> failed: <detail>"   incomplete: "<peer> replied (incomplete): <reply, first 300 chars>"
+debate-round  "Debate with <peer> · round <round> of <rounds> (<state>)"
+open-point    open: "Open: <text>"   sided-lead: "Resolved: sided with the lead on <text>"   sided-peer: "Resolved: sided with <peer> on <text>"   dismissed: "Dismissed: <text>"
 ```
 
 `CONTRACT:` item identities. Each one is revised in place by re-appending the same identity.
@@ -189,11 +201,19 @@ parseDebateCheckReply(text: string): { kind: 'confirm' } | { kind: 'disputes'; p
 
 Back-links: [Lead-started consults](logic.md#lead-started-consults), [Failures](logic.md#failures) (SC-6 to SC-12, SC-32).
 
-`SCHEMA:` `src/shared/rpc-contract/consult-params.ts`. Model it on `agent-session-brainstorm-params.ts`: not `.strict()`, with a `MutationEnvelope` where a mutation needs one.
+`SCHEMA:` `src/shared/rpc-contract/consult-params.ts`. Model it on `src/shared/rpc-contract/agent-session-brainstorm-params.ts`, and keep it not `.strict()`.
+
+- **Mutating methods** take `envelope: MutationEnvelope` in addition to `leadSessionId`. These are `start`, `openPoint`, `ownerSend`, `retry`, `stopPeer`, `startFresh`, `markOpen`, `resolve`, `continueToLead`, `debate.start`, `debate.control` and `debate.saveDecision`.
+- **Reads** take no envelope. These are `wait` and `roster`.
+- `requestId` on `start` is the envelope's idempotency key, so it is dropped as a separate field.
+- `PeerRefOrName = PeerRef | { kind: 'name'; name: string }` is defined in `src/shared/consult/consult-saved-peer.ts`. A name resolves against saved peers first, then the `harness/model` form.
+
+`SCHEMA:` method shapes (mutating methods also carry `envelope`):
 
 ```
-agentSession.consult.start      { leadSessionId; peers: PeerRefOrName[]; brief: string; fresh?: boolean; effort?: string; requestId: string }
-                                 -> { consultId } | refused { reason: 'budget-declined' | 'peer-unknown' | 'peer-unavailable' | 'peer-ineligible' | 'caller-is-peer' }
+agentSession.consult.start      { leadSessionId; peers: PeerRefOrName[]; brief: string; fresh?: boolean; effort?: string }
+                                 -> { consultId } | refused { reason: 'peer-unknown' | 'peer-unavailable' | 'peer-ineligible' | 'caller-is-peer' }
+                                 // start never blocks: when the budget is exceeded it mints consultId, posts the budget question, and returns at once
 agentSession.consult.wait       { consultId; chunkMs? } -> ConsultEnvelope
 agentSession.consult.openPoint  { leadSessionId; peer: string; text: string } -> { openPointId }
 agentSession.consult.ownerSend  { leadSessionId; text: string; images?: ...same as a normal send } -> { consultId }
@@ -210,7 +230,7 @@ agentSession.consult.roster     { leadSessionId } -> { peers: Array<ResolvedPeer
 
 ConsultEnvelope = { status: 'pending'; consultId; instruction: `quirky consult wait --id ${consultId}` }
                 | { status: 'done'; consultId; replies: Array<{ peer: string; state: 'replied' | 'failed' | 'incomplete'; reply: string | null; failure: string | null }> }
-                | { status: 'declined'; consultId: null; reason: 'budget-declined' }
+                | { status: 'declined'; consultId; reason: 'budget-declined' }   // only from consult.wait, after the owner picks Continue without
 ```
 
 ## Code references by area
@@ -245,13 +265,35 @@ New directory `src/main/native-chat/consult/`. One responsibility per file:
 Existing code these build on:
 
 - Creating a peer session:
-  - Call `createStructuredAgentSessionForWorktree` (`src/main/runtime/rpc/methods/structured-agent-session-create.ts:277`) with `activate: false`, `options: { model, effort, permissionMode: 'ask' }`, a founding seed carrying `peerOf`, and a **new** argument `publishTab: false`. That argument makes `PreparedStructuredAgentSessionCreate.tab` null (line 44), so no tab is published (lines 214 and 238). The caller key is `consult:<leadSessionId>`.
+  - Call `createStructuredAgentSessionForWorktree` (`src/main/runtime/rpc/methods/structured-agent-session-create.ts:277`) with `activate: false`, `atRest: true`, and `options: { model, effort, permissionMode: 'ask' }`. The caller key is `consult:<leadSessionId>`. Add two new arguments:
+    - `foundingSeed?: AgentSessionFoundingSeed`, forwarded into the at-rest record creation. Today the function accepts no seed, and the non-at-rest `host.attach` path can't carry one, so peers must use `atRest: true`. The first brief starts the agent.
+    - `publishTab: false`, which makes `PreparedStructuredAgentSessionCreate.tab` null (line 44), so no tab is published (lines 214 and 238).
+  - `commitAgentSessionFounding` (`src/main/runtime/agent-session-founding-admission.ts:21`) unconditionally calls `setAgentSessionTabVisibility(..., true)` at line 75. Skip that call when `request.foundingSeed?.peerOf` is set, so the at-rest create doesn't make a visible tab entry.
   - Use the lead's worktree selector. Folder workspaces resolve through `resolveStructuredAgentSessionLocation` (`src/main/runtime/session-tabs/structured-session-create-support.ts:84`).
   - Use `createStructuredWorkerSession` (`src/main/runtime/rpc/methods/orchestration-structured-worker-session.ts:82`) as the template for envelope and fence handling. Don't reuse its worker identity.
 - Sending a brief: `sendAgentTurn` (`src/main/runtime/orchestration/send-agent-turn.ts:102`) with `delivery: 'queue'` and `body.from = { kind: 'agent', senders: [{ party: <lead party>, name: <lead label> }], orchestration: null }` (`src/shared/agent-session-message-source.ts`). If `OrchestrationPartyIdentity` can't name a non-orchestration session without a pane key, add an optional `consultLead` sender field instead. Don't widen `kind`.
-- Waiting for the turn: subscribe with `host.subscribeTurnCompletions({ id, emit })` before sending, and resolve on the completion whose turn holds the sent message. An absent outcome means unknown. In that case read the snapshot.
+- Waiting for the turn: before sending, subscribe to **both** of these:
+  - `host.subscribeTurnCompletions({ id, emit })`, for turns with a recorded outcome.
+  - `host.subscribe({ id, sessionId, emit })`, watching the `turn` lifecycle item (`AgentJournalTurnLifecycle`, `src/shared/agent-session-journal-types.ts:273`) for the sent message's turn.
+
+  The completion feed suppresses turns with no outcome (`structured-agent-session-turn-completion-feed.ts:213-217`), so it alone would hang until the timeout. Resolve on whichever arrives first:
+  - a completion event, or
+  - the lifecycle item reaching a non-running state (`isRunningAgentJournalTurn` false, `src/shared/agent-session-turn-record.ts:30`).
+
+  Then read the snapshot. An absent outcome is classified by the failure mapping below.
+
+- Live activity (SC-16): from the same `host.subscribe` stream, take the newest root `tool-call` item of the running turn and render it as one line ("reading <target>", reusing the verb/target formatting of `toolLine` in `handoff-builder.ts:288`).
+  - Re-append the peer card with that `activity`, at most once per second per card.
+  - Set `activity` to null when the turn ends.
+  - The "Opus is waiting for N peers" line isn't stored. Desktop and phone derive it from the count of `peer-card` items in state `running` within the current lead turn.
 - Reading the final reply: `host.journalSnapshot(sessionId)`. Take the newest root `message` item with `role: 'assistant'` inside that turn, and join its text blocks. There's no existing helper, so this goes in `peer-turn-runner.ts`.
-- Usage: read `AgentJournalTurnLifecycle.contextUsage` (`src/shared/agent-session-journal-types.ts:295`) after the completion event, and tolerate it being absent. `costUsd` stays null unless a harness reports cost.
+- Usage: read `AgentJournalTurnLifecycle.contextUsage` (`src/shared/agent-session-journal-types.ts:295`; shape in `src/shared/agent-session-context-usage.ts`) after the turn ends, and tolerate it being absent. Map it to `usage` by the kind of `used`:
+  - **`estimate`:** `inputTokens = inputTokens + cacheCreationInputTokens + cacheReadInputTokens`, and `outputTokens = outputTokens`.
+  - **`report`:** `inputTokens = usedTokens`, and `outputTokens = 0`. The card shows only the total for this kind.
+  - **`unknown`, or `contextUsage` absent:** `usage = null`.
+
+  `costUsd` stays null unless a harness reports cost. The context-limit heuristic compares this same `inputTokens` against `window`, and when `window` is absent the heuristic never fires.
+
 - Cancelling: `host.cancel(caller, { envelope, turnId })` (`structured-agent-session-host-mutations.ts:125`).
 - Timeouts: `CONFIG:` `CONSULT_PEER_TURN_TIMEOUT_MS = 15 * 60_000`, in `src/shared/consult/consult-limits.ts`. A peer turn that hasn't completed by then is cancelled and recorded as `timed-out`. The same limit applies to each debate turn. The CLI's chunked wait is independent of it: `consult.wait` returns `pending` at each chunk until the consult reaches `done`.
 - Failure mapping, in `peer-turn-runner.ts`. It reads the completion's `outcome` (`AgentJournalTurnOutcome`, `src/shared/agent-turn-outcome.ts`) and the turn's status-row `failure` fact (`AgentSessionFailureFactSchema`, `src/shared/agent-session-failure-fact-schema.ts`; kinds in `src/shared/agent-session-failure.ts`):
@@ -282,7 +324,7 @@ All enforcement keys on `record.peerOf` being present and not retired.
 - **Claude Code:**
   - Widen `ClaudeStructuredSdkOptions` (`src/main/claude/claude-structured-launch-resolution.ts:47`) to include `tools`, `strictMcpConfig` and `mcpServers`.
   - In the options assembly (about lines 276-300), a peer branch applied **last** sets `CONFIG:` `tools: ['Read','Grep','Glob']`, `settingSources: []`, `strictMcpConfig: true`, `mcpServers: {}`, and omits `plugins` and `additionalDirectories`.
-  - Add `tools`, `allowed-tools`, `disallowed-tools`, `mcp-config`, `strict-mcp-config`, `settings` and `plugin-dir` to `OWNED_FLAGS` (`claude-structured-launch-args.ts:4`), so user-configured arguments can't re-add tools.
+  - Don't touch the global `OWNED_FLAGS` (`claude-structured-launch-args.ts:4`). Normal chats rely on user `--settings`, `--mcp-config` and `--plugin-dir` arguments, and on `claude-structured-spawn-options.ts:76-80` detecting `--settings`. Instead, the peer branch ignores the user's configured agent arguments entirely (`configured.extraArgs` and `launchArgs`), so nothing can re-add tools.
   - `claudeStructuredSpawnOptions` (`claude-structured-spawn-options.ts:49`) must not re-add `settings` beyond `fastMode` for peers.
   - As a backstop, add a `gatePeerReadOnly(sessionId, inner)` wrapper outside `gateBrainstormReadOnly` at `claude-structured-inbound-control.ts:135`. It allows `Read`, `Grep` and `Glob` and denies everything else, including `AskUserQuestion`, with the SC-30 message.
 - **ACP:**
@@ -291,7 +333,7 @@ All enforcement keys on `record.peerOf` being present and not retired.
   - Full-access auto-yes (line 131) never applies to peers.
 - **Shared policy:**
   - In `src/shared/agent-session-brainstorm/brainstorm-read-only-policy.ts`, export the existing `readOnlyBash`.
-  - Add `peerToolDecision(input: { tool: 'read' | 'search' | 'edit' | 'write' | 'bash' | 'other'; command?: string }): 'allow' | 'deny'`. Reads and searches are allowed, bash is allowed only when `readOnlyBash` is true and the command isn't a `quirky` command, and everything else is denied.
+  - Add `peerToolDecision(input: { tool: 'read' | 'search' | 'edit' | 'write' | 'bash' | 'other'; command?: string }): 'allow' | 'deny'`. Reads and searches are allowed. Bash is allowed only when `readOnlyBash` is true **and** no segment of `shellSegments(command)` starts with `quirky` or a path ending in `/quirky` (`readOnlyBash` itself admits `quirky view`, `quirky brainstorm` and `quirky skills` segments through `QUIRKY_READ_GROUPS`). Everything else is denied.
   - Keep it in this file, because it shares the private parser.
 - **Codex:**
   - Add a fourth arm to the policy union in `src/main/codex/codex-structured-permission-policy.ts`: `CONFIG:` `{ approvalPolicy: 'never', sandbox: 'read-only', approvalsReviewer: <same as ask> }`.
@@ -310,7 +352,9 @@ Back-link: [Lead-started consults](logic.md#lead-started-consults) (SC-11).
 - Wire it in three places, each only for non-peer sessions:
   - **Claude:** a lead wrapper in the `canUseTool` chain for tool `Bash`.
   - **ACP:** in `onPermission`, before `prompts.handle`, answer `allow_once`.
-  - **Codex:** a pre-step in `deliverCodexServerRequest` that answers `item/commandExecution/requestApproval` with `accept` through `prepareCodexPromptAnswer` and `answerCodexPrompt` (`codex-structured-prompt-replies.ts`).
+  - **Codex:** a pre-step in `deliverCodexServerRequest` (`src/main/codex/codex-structured-provider-events.ts:64`), placed next to `bridgeCodexUserInput` and before `disposeCodexServerRequest`. It answers `item/commandExecution/requestApproval` directly with `session.connection.respond(request.id, { decision: 'accept' })` and returns `{ accepted: true }`.
+    - No prompt is registered, so no card is journaled. `prepareCodexPromptAnswer` and `answerCodexPrompt` can't be used, because they need a registered `CodexPendingPrompt`.
+    - The peer decline pre-step in the read-only section uses the same direct-respond shape, with `{ decision: 'decline' }`.
 
 ### RPC methods
 
@@ -366,7 +410,12 @@ Back-link: [Key decisions and why](logic.md#key-decisions-and-why) item 2.
   - running the command in the background to keep working
   - naming accepted and rejected points, and filing `open-point`
 - List it in `src/shared/quirkyd-artifacts.ts:177-181`. Delivery is automatic through `src/main/native-chat/native-chat-visuals-delivery.ts`.
-- **Peers don't get the visuals plugin:** the Claude peer branch omits `plugins`. ACP and Codex peers must also skip `withNativeChatVisualsEnv`.
+- **Peers get no visuals and no shared skills.** In each launch resolution, short-circuit `basis.visuals()` and `basis.sharedSkills(...)` for peer records, so `visuals` is null and there's no shared skill root, skill env or plugin dir:
+  - **Claude:** `src/main/claude/claude-structured-launch-resolution.ts:326`.
+  - **Codex:** `src/main/codex/codex-structured-launch-resolution.ts:97-99`. This also keeps peers out of `withCodexVisualsThreadConfig`'s writable roots and the `QUIRKY_CHAT_SCRATCH_DIR` command env (`codex-structured-visuals.ts:147-153`, `codex-structured-session-start.ts:93-96`).
+  - **ACP:** `src/main/acp/acp-structured-launch-resolution.ts:238-295`, including `loadAcpVisualsSkill`'s `pluginDirs` and `skill.env`.
+
+  Skipping only `withNativeChatVisualsEnv` isn't enough.
 
 ### Engine: debate
 
@@ -400,14 +449,25 @@ Back-link: [Hosts, phone and other chat features](logic.md#hosts-phone-and-other
 - **Fork (SC-40):**
   - `forkStructuredAgentSession` (`src/main/runtime/rpc/methods/structured-agent-session-fork.ts:281`) must not copy `debate` into the fork's founding seed. Copy the `pendingHandoff` handling at line 220.
   - Peers are found by `leadSessionId`, so the fork has none.
+  - In the native-copy branch (`ports.canCopy(record)`, line 296), the fork seeds only `[forkOpeningItem]` (line 302) and imports the provider's native transcript. That would drop every consult item, so append the source journal's `peer-card`, `debate-round` and `open-point` items up to `fromItemId` to `openingItems`, after the fork opening item. They keep their bodies but take new identities scoped to the fork. The non-copy branch already replays journal items and needs no change.
 - **Harness switch (SC-38):** in `handoff-builder.ts` `transcriptRows` (lines 179-203):
   - Add a `peer-card` branch rendering `<peer name> (peer) replied: <reply>`.
   - Ignore debate-round items.
   - Add an `Open points (unresolved):` block to `renderPinnedSection` (line 136), fed from open-point items in state `open`. This needs a new `pinned.openPoints` field on `HarnessHandoffInput`.
   - Peer records are keyed by lead session id, so they survive the switch.
 - **Compaction (SC-40):** nothing to do. Journal items aren't touched by `runStructuredCompaction`.
-- **Peer records stay out of other session surfaces:** saved-listing seeds (`structuredLaunchSeedOnSavedListing`), readable-session restore, restart reconcile, and the sidebar session lists all skip records with `peerOf`. Without this, a peer could gain a tab through a side door. The tests must cover each.
-- **Peer tab close (SC-14, SC-17):** the normal `closeStructuredAgentSessionTab` path (`src/main/runtime/session-tabs/structured-session-tab-close.ts:40`) keeps the record and journal. The next consult reacquires the conversation. No change is needed, except that the consult service must not treat a closed child as retired.
+- **Peer records stay out of other session surfaces:** filter records with `peerOf` out of each of these. Without this, a peer could gain a tab through a side door, and the tests must cover each:
+  - `host.listSessionTabs()` (`src/main/native-chat/agent-session-wire/structured-agent-session-host-tabs.ts:84`)
+  - the status feed behind `agentSession.subscribeStatus` (`host.subscribeStatus`, `structured-agent-session-host.ts:552`)
+  - the readable-session restorer
+  - the sidebar session lists
+
+  Restart reconcile (`structured-agent-session-restart-reconcile.ts`) must **not** skip peers. It settles their leases like any record.
+
+- **Peer tab close (SC-14, SC-17):** add a peer branch to `closeStructuredAgentSessionTab` (`src/main/runtime/session-tabs/structured-session-tab-close.ts:40`).
+  - When the record has a non-retired `peerOf`, it hides the tab (`setSessionTabVisibility(false)`) and retires the snapshot tab **without** calling `host.close`.
+  - Today `host.close` (lines 60-62) stops the child, so closing a peer tab would cut short a running peer turn.
+  - The consult service never treats a hidden tab as retired.
 
 ### Desktop UI
 
@@ -428,7 +488,7 @@ Back-links: [Screens](logic.md#screens), [Peer cards and sessions](logic.md#peer
 - **Transcript:**
   - Add block types `peer-card`, `debate-round` and `open-point` to `ChatBlock` (`R/chat/chat-turns.ts:25`), and project them with `revise`/`track` keyed by item identity (the switch branch at about line 369 is the model).
   - Handle the new types in `Turn.tsx` `BlockView`, `blockKey` and `rowKindOf`. An open point in state `open` is `pending-ask`.
-  - Handle them in `workstream-activity-interleave.ts:~61`.
+  - Handle them in `src/renderer/src/components/fork-workstreams/workstream-activity-interleave.ts:~61`.
   - **New rows:**
     - `R/chat/turn/PeerCardRow.tsx` uses `Card` with its `header` slot (`R/chat/cards/Card.tsx:7`), the tooltip for provenance, and a failed state modeled on `ErrorRow.tsx`.
     - `DebateRoundRow.tsx` is modeled on `ModeMarkerRow.tsx`.
@@ -436,8 +496,12 @@ Back-links: [Screens](logic.md#screens), [Peer cards and sessions](logic.md#peer
   - Actions go through `ChatTurnEnv` (`R/chat/turn/chat-turn-env.ts`).
 - **Peer tab:**
   - Open it with `openStructuredAgentSessionProvisionalTab` (`src/renderer/src/lib/structured-agent-session-launch-surface.ts:140`) with `afterTabId` set to the lead tab and the label "<peer> (peer of <chat>)", after `agentSession.reveal` (`src/main/runtime/rpc/methods/structured-agent-session-reveal.ts`).
-  - `ChatSession.tsx:437` passes no composer when the attach result reports a peer. Expose `peerOf` (lead id, peer name) on `AgentSessionAttachResult`.
-  - Pass a `NativeChatComposerNotice` with a Start fresh `action` instead. Add a `peer` notice kind in `native-chat-composer-notice.ts:15`.
+  - **How a tab learns it's a peer:** expose `peer: { leadSessionId, name } | null` on the `agentSession.options` result, which every opened tab reads (the mobile structured session hook does too).
+    - `AgentSessionAttachResult` isn't enough, because a revealed tab never calls create or attach.
+    - Older hosts omit the field, which means not a peer.
+  - **Peer composer slot:** `ChatSession.tsx:437` passes, in place of `ChatSessionComposer`, a small `PeerSessionFooter` that renders `NativeChatPromptSlotNotices` with the peer notice. Omitting the composer would otherwise also drop the notices slot it hosts (`ChatSessionComposer.tsx:330`).
+  - The notice is a `NativeChatComposerNotice` with a Start fresh `action`. Add a `peer` notice kind in `src/renderer/src/components/native-chat/native-chat-composer-notice.ts:15`.
+  - Add an optional `label` parameter to `openStructuredAgentSessionProvisionalTab` for the "<peer> (peer of <chat>)" title.
   - Gate `composerReady` and `useNativeChatComposerRevealFocus` (lines 217-226).
 - **Colors:** add `--peer-1` through `--peer-8` to `src/renderer/src/assets/main.css`, with light and dark values, plus a "Peer colors" section in `docs/STYLEGUIDE.md`. They must not reuse the `--tool-*` hues.
   - Contrast-test them like `graphite-token-contrast.test.ts`.
@@ -459,9 +523,11 @@ Back-link: [Saved peers and the @@ picker](logic.md#saved-peers-and-the--picker)
 - Normalize the new keys:
   - On load: `src/main/persistence/loading-store/normalize-loaded-global-settings.ts`, following `terminalQuickCommands` at line 144.
   - On write: `src/main/persistence/applying-settings/settings-update.ts`, following `terminalQuickCommands` at about line 108 and `nestedWorkerMaxDepth` at line 78.
-  - The normalizer, `normalizeSavedPeers`, lives in `src/shared/consult/consult-saved-peer.ts`. It drops invalid names, duplicates, ineligible agents and unknown colors.
+  - The normalizer, `normalizeSavedPeers`, lives in `src/shared/consult/consult-saved-peer.ts`. It drops entries whose name fails the syntax regex, duplicate names, ineligible agents and unknown colors.
+  - It **doesn't** drop a peer whose name now collides with a harness id. The collision check (`isTuiAgent(name)`) runs only on create and rename in Settings > Peers.
+  - A saved peer that collides after an upgrade stays usable as `@@name`, and Settings shows a "rename this peer" notice on its row (SC-5).
 - **Renderer-writable only:** `consultBudgetPerMessage` and `consultPeers`, as with `nestedWorkerMaxDepth` (`src/shared/global-settings-types.ts:290-293`). The mechanism is omission: leave both keys **out of** the `SettingsUpdate` zod schema (`src/shared/rpc-contract/client-settings-params.ts:88`), so an agent can't raise its own cap or add peers through `quirky settings update`. `debateDefaultRounds` may go in the schema.
-- **Phone access:** project the three keys to clients in `src/main/runtime/rpc/methods/client-ui.ts:113-124`, so the phone reads saved peers.
+- **Phone access:** project the three keys to clients in `src/main/runtime/runtime-client-settings.ts` and `runtime-client-settings-shape.ts`, the `settings.get` projection, so the phone reads saved peers.
 
 ### Phone
 
@@ -471,8 +537,7 @@ Back-link: [Hosts, phone and other chat features](logic.md#hosts-phone-and-other
   - Menu rows go in `mobile-native-chat-composer-menu.ts` and `MobileNativeChatComposerMenu.tsx`.
   - Roster rows reuse `useMobileHarnessSwitchRoster` and `defaultModelLabel` for the ad hoc entries.
 - **`/debate`:** add it to the shared slash registry (`structuredSessionSlashCommands`, `src/shared/structured-agent-session-composer`), so desktop and phone list it.
-  - Sends that parse as `@@` or `/debate` route to the consult RPCs in `use-mobile-native-chat-message-send.ts:53`.
-  - Classify them in `mobile-native-chat-send-classification.ts:27`.
+  - Sends that parse as `@@` or `/debate` route to the consult RPCs in the structured send path, `mobile/src/session/use-mobile-structured-send-with-outcome.ts`, with command parsing in `mobile/src/session/mobile-structured-composer-command.ts`. The `use-mobile-native-chat-message-send.ts` and `mobile-native-chat-send-classification.ts` hooks serve terminal chats and must not be used.
 - **Rows:** follow the skill-use precedent.
   - A selector `mobile/src/session/mobile-native-chat-consult-items.ts`.
   - Rows `MobileNativeChatPeerCardRow.tsx`, `MobileNativeChatDebateRoundRow.tsx` and `MobileNativeChatOpenPointRow.tsx`, wired through `use-mobile-native-chat-row-renderer.tsx:49-82` and `MobileNativeChatMessage.tsx`.
@@ -481,6 +546,50 @@ Back-link: [Hosts, phone and other chat features](logic.md#hosts-phone-and-other
 - **Peer tab:** a normal structured tab whose composer is hidden when the attach result reports `peerOf`. Copy the composer-lock handling covered by `MobileNativeChatView.composer-lock.test.ts`.
 - **Colors:** mobile theme equivalents of the 8 peer colors go in `mobile/src/theme/mobile-theme`.
 - **Settings:** Settings > Peers isn't built on the phone.
+
+## Decisions Locked coverage
+
+Back-link: [Decisions Locked](logic.md#decisions-locked). Each locked area is implemented by the following sections:
+
+- **Scope:**
+  - Desktop UI
+  - Phone
+  - Non-goals
+- **Trigger and turn-taking:**
+  - `@@` mention grammar
+  - Engine: consult service
+  - Engine: debate
+  - Desktop UI
+- **Peer context and memory:**
+  - `consult-context-builder.ts` in Engine: consult service
+  - `peerOf.lastContextItemId`
+  - Peer tab close
+- **Timeline presentation:**
+  - Journal items in the lead's journal
+  - Desktop UI
+  - Phone
+- **Limits, failures and permissions:**
+  - Engine: read-only peers
+  - `consult-budget.ts`
+  - Failure mapping
+  - Peer eligibility
+- **Peer identity and provenance:**
+  - Saved peers and settings
+  - `peerOf.peer` snapshot
+  - `modelChangedFrom`
+- **Authority and dissent:**
+  - `open-point` items
+  - Debate check reply format
+  - Engine: debate
+- **Roster independence:**
+  - Peers can't consult
+  - `peerToolDecision`
+  - The debate peer brief carries third-peer cards
+- **Approach and design:**
+  - Architecture
+  - Engine: lead auto-approve
+  - Engine: lifecycle hooks
+  - Capability
 
 ## DO-NOT-CHANGE fences
 
@@ -507,6 +616,7 @@ Back-link: [Hosts, phone and other chat features](logic.md#hosts-phone-and-other
 - If `OrchestrationPartyIdentity` can't name the lead without orchestration state, propose the `from` field change before making it.
 - If the Codex app-server rejects `sandbox: 'read-only'` in `thread/start`, stop. That is a feasibility escalation against SC-29.
 - If omp's ACP permission traffic doesn't cover every write and command, stop. That is a release gate in SC-31.
+- If a Codex lead under its `workspace-write` sandbox can't reach the Quirky runtime socket to run `quirky consult`, stop and escalate. Verify it with the real-CLI Codex test before building the Codex lead path, since the `quirky ask` path from Codex leads is the precedent to check.
 - How to present per-consult cost when no harness reports it. The default is to show tokens only.
 
 **Never:**
