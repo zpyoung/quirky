@@ -9,8 +9,11 @@
 // whatever its params claim, as `ask.answer` refuses it.
 //
 // A session whose record carries `peerOf`, retired or not, is refused on every lead-side call.
+// An owner write is fenced on the tab it came from: the lead's own, or a peer tab of that lead.
 // The service owns every consult; these methods resolve the caller and map refusals to errors.
 
+import { agentSessionRefusalError } from '../../../../shared/agent-session-wire-refusals'
+import type { AgentSessionMutationEnvelope } from '../../../../shared/agent-session-wire'
 import { LedgerError } from '../../../../shared/ledger'
 import {
   AgentSessionConsultContinueToLeadParams,
@@ -118,24 +121,56 @@ function ownerCaller(ctx: RpcContext): ConsultCaller {
   return { kind: 'owner' }
 }
 
+/**
+ * Admits an owner write whose envelope names the lead or one of the lead's peers (retired
+ * included), at that session's current runtime fence.
+ */
+function requireOwnerEnvelope(
+  host: StructuredAgentSessionHost,
+  leadSessionId: string,
+  envelope: AgentSessionMutationEnvelope
+): void {
+  const record = host.deps.store.getRecord(envelope.sessionId)
+  const servesLead =
+    envelope.sessionId === leadSessionId || record?.peerOf?.leadSessionId === leadSessionId
+  if (!record || !servesLead) {
+    throw new LedgerError(
+      'session-refused',
+      "This tab doesn't belong to that chat. Nothing was changed."
+    )
+  }
+  const currentFence = record.lease.runtimeFence
+  if (envelope.expectedRuntimeFence !== currentFence) {
+    throw agentSessionRefusalError(
+      'agent_session_checkpoint_stale',
+      { reason: 'fenceStale', currentFence },
+      'The chat moved on since this was asked for. Try again.'
+    )
+  }
+}
+
 function ownerOrLeadCaller(
   ctx: RpcContext,
   host: StructuredAgentSessionHost,
-  leadSessionId: string
+  params: { leadSessionId: string; envelope: AgentSessionMutationEnvelope }
 ): ConsultCaller {
-  return hasUserTransportProvenance(ctx.caller, ctx.clientKind)
-    ? { kind: 'owner' }
-    : leadCaller(ctx, host, leadSessionId)
+  if (!hasUserTransportProvenance(ctx.caller, ctx.clientKind)) {
+    return leadCaller(ctx, host, params.leadSessionId)
+  }
+  requireOwnerEnvelope(host, params.leadSessionId, params.envelope)
+  return { kind: 'owner' }
 }
 
 /** The consult service for `leadSessionId`, gated on the structured capability before the owner
- *  check, with the owner as caller. */
+ *  check, with the owner as caller once the envelope is admitted. */
 async function ownerConsults(
   ctx: RpcContext,
-  leadSessionId: string
+  params: { leadSessionId: string; envelope: AgentSessionMutationEnvelope }
 ): Promise<{ consults: ConsultService; caller: ConsultCaller }> {
-  const host = await requireInstalledStructuredHost(ctx, leadSessionId)
-  return { consults: host.consults, caller: ownerCaller(ctx) }
+  const host = await requireInstalledStructuredHost(ctx, params.leadSessionId)
+  const caller = ownerCaller(ctx)
+  requireOwnerEnvelope(host, params.leadSessionId, params.envelope)
+  return { consults: host.consults, caller }
 }
 
 export const STRUCTURED_AGENT_SESSION_CONSULT_METHODS = [
@@ -185,7 +220,7 @@ export const STRUCTURED_AGENT_SESSION_CONSULT_METHODS = [
     // the lead's CLI stops its own consult's peers when interrupted
     handler: async (params, ctx) => {
       const host = await requireInstalledStructuredHost(ctx, params.leadSessionId)
-      const caller = ownerOrLeadCaller(ctx, host, params.leadSessionId)
+      const caller = ownerOrLeadCaller(ctx, host, params)
       settle(await host.consults.stopPeer(params, caller))
       return { ok: true as const }
     }
@@ -197,7 +232,9 @@ export const STRUCTURED_AGENT_SESSION_CONSULT_METHODS = [
     // the lead's CLI reads saved names to tell `<peer>...` from `<brief>`
     handler: async (params, ctx) => {
       const host = await requireInstalledStructuredHost(ctx, params.leadSessionId)
-      const caller = ownerOrLeadCaller(ctx, host, params.leadSessionId)
+      const caller = hasUserTransportProvenance(ctx.caller, ctx.clientKind)
+        ? ({ kind: 'owner' } as const)
+        : leadCaller(ctx, host, params.leadSessionId)
       const { peers } = settle(await host.consults.roster(params, caller))
       return { peers }
     }
@@ -207,7 +244,7 @@ export const STRUCTURED_AGENT_SESSION_CONSULT_METHODS = [
     permission: 'workspace',
     params: AgentSessionConsultOwnerSendParams,
     handler: async (params, ctx) => {
-      const owner = await ownerConsults(ctx, params.leadSessionId)
+      const owner = await ownerConsults(ctx, params)
       const { consultId } = settle(await owner.consults.ownerSend(params, owner.caller))
       return { consultId }
     }
@@ -217,7 +254,7 @@ export const STRUCTURED_AGENT_SESSION_CONSULT_METHODS = [
     permission: 'workspace',
     params: AgentSessionConsultRetryParams,
     handler: async (params, ctx) => {
-      const owner = await ownerConsults(ctx, params.leadSessionId)
+      const owner = await ownerConsults(ctx, params)
       settle(await owner.consults.retry(params, owner.caller))
       return { ok: true as const }
     }
@@ -227,7 +264,7 @@ export const STRUCTURED_AGENT_SESSION_CONSULT_METHODS = [
     permission: 'workspace',
     params: AgentSessionConsultStartFreshParams,
     handler: async (params, ctx) => {
-      const owner = await ownerConsults(ctx, params.leadSessionId)
+      const owner = await ownerConsults(ctx, params)
       settle(await owner.consults.startFresh(params, owner.caller))
       return { ok: true as const }
     }
@@ -237,7 +274,7 @@ export const STRUCTURED_AGENT_SESSION_CONSULT_METHODS = [
     permission: 'workspace',
     params: AgentSessionConsultMarkOpenParams,
     handler: async (params, ctx) => {
-      const owner = await ownerConsults(ctx, params.leadSessionId)
+      const owner = await ownerConsults(ctx, params)
       const { openPointId } = settle(await owner.consults.markOpen(params, owner.caller))
       return { openPointId }
     }
@@ -247,7 +284,7 @@ export const STRUCTURED_AGENT_SESSION_CONSULT_METHODS = [
     permission: 'workspace',
     params: AgentSessionConsultResolveParams,
     handler: async (params, ctx) => {
-      const owner = await ownerConsults(ctx, params.leadSessionId)
+      const owner = await ownerConsults(ctx, params)
       settle(await owner.consults.resolve(params, owner.caller))
       return { ok: true as const }
     }
@@ -257,7 +294,7 @@ export const STRUCTURED_AGENT_SESSION_CONSULT_METHODS = [
     permission: 'workspace',
     params: AgentSessionConsultContinueToLeadParams,
     handler: async (params, ctx) => {
-      const owner = await ownerConsults(ctx, params.leadSessionId)
+      const owner = await ownerConsults(ctx, params)
       settle(await owner.consults.continueToLead(params, owner.caller))
       return { ok: true as const }
     }
@@ -267,7 +304,7 @@ export const STRUCTURED_AGENT_SESSION_CONSULT_METHODS = [
     permission: 'workspace',
     params: AgentSessionConsultDebateStartParams,
     handler: async (params, ctx) => {
-      const owner = await ownerConsults(ctx, params.leadSessionId)
+      const owner = await ownerConsults(ctx, params)
       const { debateId } = settle(await owner.consults.debateStart(params, owner.caller))
       return { debateId }
     }
@@ -277,7 +314,7 @@ export const STRUCTURED_AGENT_SESSION_CONSULT_METHODS = [
     permission: 'workspace',
     params: AgentSessionConsultDebateControlParams,
     handler: async (params, ctx) => {
-      const owner = await ownerConsults(ctx, params.leadSessionId)
+      const owner = await ownerConsults(ctx, params)
       settle(await owner.consults.debateControl(params, owner.caller))
       return { ok: true as const }
     }
@@ -287,7 +324,7 @@ export const STRUCTURED_AGENT_SESSION_CONSULT_METHODS = [
     permission: 'workspace',
     params: AgentSessionConsultDebateSaveDecisionParams,
     handler: async (params, ctx) => {
-      const owner = await ownerConsults(ctx, params.leadSessionId)
+      const owner = await ownerConsults(ctx, params)
       const { decisionId } = settle(await owner.consults.debateSaveDecision(params, owner.caller))
       return { decisionId }
     }

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { isAgentSessionRefusalError } from '../../../../shared/agent-session-wire-refusals'
 import { LedgerError } from '../../../../shared/ledger'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-runtime-capabilities'
 import type { AgentSessionPeerOf } from '../../../../shared/consult/consult-peer-record'
@@ -78,16 +79,22 @@ function fakeConsults(): FakeConsults {
 
 let consults: FakeConsults
 let peerOfBySession: Record<string, AgentSessionPeerOf>
+let fenceBySession: Record<string, number>
 
 beforeEach(() => {
   consults = fakeConsults()
   peerOfBySession = { [PEER]: PEER_OF }
+  fenceBySession = {}
   const host = {
     sessionAgent: () => 'claude',
     consults,
     deps: {
       store: {
-        getRecord: (sessionId: string) => ({ sessionId, peerOf: peerOfBySession[sessionId] })
+        getRecord: (sessionId: string) => ({
+          sessionId,
+          peerOf: peerOfBySession[sessionId],
+          lease: { runtimeFence: fenceBySession[sessionId] ?? 1 }
+        })
       }
     }
   }
@@ -120,21 +127,36 @@ function contextFor(caller: Caller): RpcContext {
   } as unknown as RpcContext
 }
 
-async function run(name: string, caller: Caller): Promise<unknown> {
+async function run(
+  name: string,
+  caller: Caller,
+  envelope: { sessionId?: string; expectedRuntimeFence?: number } = {}
+): Promise<unknown> {
   const method = eraseRpcMethods(STRUCTURED_AGENT_SESSION_CONSULT_METHODS).find(
     (each) => each.name === name
   )
   if (!method?.params) {
     throw new Error(`no method ${name}`)
   }
-  return method.handler(method.params.parse(PARAMS[name]), contextFor(caller))
+  const params = PARAMS[name]
+  const withEnvelope =
+    params !== null && typeof params === 'object' && 'envelope' in params
+      ? { ...params, envelope: { ...Object(params.envelope), ...envelope } }
+      : params
+  return method.handler(method.params.parse(withEnvelope), contextFor(caller))
+}
+
+async function rejection(promise: Promise<unknown>): Promise<unknown> {
+  return promise.then(
+    () => {
+      throw new Error('expected a refusal')
+    },
+    (caught: unknown) => caught
+  )
 }
 
 async function refusal(promise: Promise<unknown>): Promise<LedgerError> {
-  const error = await promise.then(
-    () => null,
-    (caught: unknown) => caught
-  )
+  const error = await rejection(promise)
   if (!(error instanceof LedgerError)) {
     throw new Error('expected a LedgerError')
   }
@@ -293,6 +315,60 @@ describe('the owner-side methods', () => {
   it.each(OWNER_OR_LEAD)('%s refuses a chat acting for another lead', async (name) => {
     expect((await refusal(run(name, 'other-chat'))).code).toBe('session-refused')
     untouched()
+  })
+})
+
+describe('the owner envelope', () => {
+  const OWNER_WRITES = [...OWNER_ONLY, 'agentSession.consult.stopPeer']
+
+  it.each(OWNER_WRITES)('%s admits a peer tab of this lead at the peer fence', async (name) => {
+    peerOfBySession[PEER] = { ...PEER_OF, leadSessionId: LEAD }
+    fenceBySession[PEER] = 4
+
+    await run(name, 'desktop', { sessionId: PEER, expectedRuntimeFence: 4 })
+
+    expect(serviceCallFor(name)).toHaveBeenCalledWith(expect.anything(), { kind: 'owner' })
+  })
+
+  it('admits a retired peer tab of this lead, so its own Start fresh still lands', async () => {
+    peerOfBySession[PEER] = { ...PEER_OF, leadSessionId: LEAD, retiredAt: 9 }
+
+    await run('agentSession.consult.startFresh', 'desktop', { sessionId: PEER })
+
+    expect(consults.startFresh).toHaveBeenCalled()
+  })
+
+  it.each(OWNER_WRITES)('%s refuses a peer tab of another lead', async (name) => {
+    expect((await refusal(run(name, 'desktop', { sessionId: PEER }))).code).toBe('session-refused')
+    untouched()
+  })
+
+  it.each(OWNER_WRITES)('%s refuses an unrelated chat', async (name) => {
+    expect((await refusal(run(name, 'phone', { sessionId: OTHER }))).code).toBe('session-refused')
+    untouched()
+  })
+
+  it.each(OWNER_WRITES)('%s refuses a stale fence on the session it names', async (name) => {
+    fenceBySession[LEAD] = 3
+
+    const error = await rejection(run(name, 'desktop', { expectedRuntimeFence: 2 }))
+
+    expect(isAgentSessionRefusalError(error) && error.refusal.details).toEqual({
+      reason: 'fenceStale',
+      currentFence: 3
+    })
+    untouched()
+  })
+
+  it('leaves the lead CLI stopping its own peers unfenced', async () => {
+    fenceBySession[LEAD] = 7
+
+    await run('agentSession.consult.stopPeer', 'lead', { expectedRuntimeFence: 1 })
+
+    expect(consults.stopPeer).toHaveBeenCalledWith(expect.anything(), {
+      kind: 'agent',
+      sessionId: LEAD
+    })
   })
 })
 
