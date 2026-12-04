@@ -617,6 +617,21 @@ describe('peer cards', () => {
     })
   })
 
+  it('records the effort a peer with none ran at, as its harness resolved it (SC-15)', async () => {
+    rig = createConsultRig({ savedPeers: [NEON, FABLE] })
+    service = createConsultService(rig.ports)
+    await consult(['fable'])
+    const peer = rig.records.get('peer-1')
+    if (!peer) {
+      throw new Error('peer-1 was never created')
+    }
+    rig.records.set('peer-1', { ...peer, options: { model: 'claude-fable-5-2', effort: 'medium' } })
+    rig.answer('peer-1', replied('ok'))
+    await flush()
+    expect(rig.cards()[0]?.peer.effort).toBe('medium')
+    expect(rig.records.get('peer-1')?.peerOf?.peer.effort).toBeNull()
+  })
+
   it('shows what a running peer does, and clears it when the peer settles (SC-16)', async () => {
     await consult(['neon'])
     rig.pendingTurns[0]?.request.onActivity?.('reading reattach.ts')

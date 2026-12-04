@@ -328,8 +328,10 @@ export class ConsultEngine {
   ): Promise<void> {
     run.stop = null
     const finishedAt = this.ports.now()
+    const card = run.card ?? this.cardFor(consult, run, startedAt)
     run.card = {
-      ...(run.card ?? this.cardFor(consult, run, startedAt)),
+      ...card,
+      peer: this.ranPeer(card.peer, run.sessionId),
       state: result.state,
       activity: null,
       reply: result.reply,
@@ -351,6 +353,16 @@ export class ConsultEngine {
       await this.afterSettled(consult)
     }
     notifyConsultChanged(consult)
+  }
+
+  /** The card's peer with the effort its session ran at, where it named none of its own. */
+  private ranPeer(
+    peer: ConsultPeerCard['peer'],
+    sessionId: string | null
+  ): ConsultPeerCard['peer'] {
+    const ranEffort =
+      sessionId === null ? undefined : this.ports.store.getRecord(sessionId)?.options?.effort
+    return peer.effort === null && ranEffort ? { ...peer, effort: ranEffort } : peer
   }
 
   /** What the lead is owed once every peer settled. */
