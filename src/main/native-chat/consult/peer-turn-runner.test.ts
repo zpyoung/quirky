@@ -333,6 +333,22 @@ describe('runPeerTurn', () => {
     })
   })
 
+  it('keeps waiting on a slow cancel once the stopped turn has opened', async () => {
+    vi.useFakeTimers()
+    const rig = fakeHost()
+    const stop = new AbortController()
+    const result = run(rig.host, { stop: stop.signal })
+    await vi.advanceTimersByTimeAsync(0)
+    stop.abort()
+    await vi.advanceTimersByTimeAsync(0)
+    rig.turn({})
+    rig.reply('so far')
+    // past the 30s open grace, short of the turn timeout
+    await vi.advanceTimersByTimeAsync(40_000)
+    rig.turn({ state: 'completed', outcome: 'cancellation' })
+    await expect(result).resolves.toMatchObject({ state: 'incomplete', reply: 'so far' })
+  })
+
   it('never sends a brief stopped before it went out', async () => {
     const rig = fakeHost()
     const send = vi.spyOn(rig.host, 'sendTurn')

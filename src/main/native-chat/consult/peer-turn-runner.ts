@@ -311,6 +311,10 @@ class PeerTurnWatch {
     }
     this.turnId = found.turn.turnId
     const items = turnItems(snapshot.items, found.item.itemId)
+    if (this.openGrace) {
+      clearTimeout(this.openGrace)
+      this.openGrace = null
+    }
     if (found.turn.state === 'running' && this.cancelWhenOpened) {
       this.cancelWhenOpened = false
       void this.cancelOpenedTurn(found.turn.turnId)
