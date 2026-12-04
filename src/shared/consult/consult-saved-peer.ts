@@ -88,6 +88,14 @@ export function peerNameCollidesWithHarness(name: string): boolean {
   return isTuiAgent(name)
 }
 
+/** `quirky consult <name>` would run these subcommands instead of consulting the peer. Checked on
+ *  create and rename only, like a harness collision. */
+const CONSULT_SUBCOMMAND_NAMES: ReadonlySet<string> = new Set(['wait', 'open-point'])
+
+export function peerNameIsConsultSubcommand(name: string): boolean {
+  return CONSULT_SUBCOMMAND_NAMES.has(name)
+}
+
 export function resolveSavedPeer(peer: SavedPeer): ResolvedPeer {
   const key = savedPeerKey(peer.id)
   return {

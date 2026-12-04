@@ -18623,6 +18623,7 @@
         "nameRequired": "Ponle un nombre al par.",
         "nameSyntax": "Usa de 1 a 32 letras minúsculas, dígitos, guiones o guiones bajos, empezando por una letra o un dígito.",
         "nameIsHarness": "\"{{name}}\" es el nombre de un harness, así que @@{{name}} sería ambiguo. Elige otro nombre.",
+        "nameIsSubcommand": "\"{{name}}\" es un comando de quirky consult, así que no puede nombrar a un par. Elige otro nombre.",
         "nameTaken": "Otro par ya tiene este nombre.",
         "searchTitle": "Pares",
         "searchDescription": "Pares de harness y modelo guardados con los que un chat puede consultar o debatir.",
