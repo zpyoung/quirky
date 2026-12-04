@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { agentSessionFailureFact } from '../../../shared/agent-session-failure'
+import {
+  agentSessionFailureFact,
+  type UnreadAgentSessionFailureFact
+} from '../../../shared/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session-failure-words'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session-record'
 import { refuseUnclassified } from '../../../shared/agent-session-wire-refusals'
@@ -103,7 +106,7 @@ function fakeHost(options: { refuse?: boolean; busy?: boolean } = {}) {
         role: 'assistant',
         blocks: [{ type: 'text', text }]
       }),
-    reject: (reason: string, rejection?: unknown): void => {
+    reject: (reason: string, rejection?: UnreadAgentSessionFailureFact): void => {
       submissions = [
         {
           clientMessageId: MESSAGE_ID,
