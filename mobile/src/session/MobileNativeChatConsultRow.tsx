@@ -28,7 +28,9 @@ export function MobileNativeChatConsultRow({
         />
       )
     case 'debate-round':
-      return <MobileNativeChatDebateRoundRow item={row.item} fontScale={fontScale} />
+      return (
+        <MobileNativeChatDebateRoundRow item={row.item} latest={row.latest} fontScale={fontScale} />
+      )
     case 'open-point':
       return <MobileNativeChatOpenPointRow item={row.item} fontScale={fontScale} />
   }

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { foldMobileNativeChatMessages } from './mobile-native-chat-render-data'
@@ -22,6 +22,8 @@ import {
   useMobileNativeChatReplyReveals
 } from './mobile-native-chat-reply-reveals'
 import { MobileNativeChatRowOverlaysHost } from './MobileNativeChatRowOverlaysHost'
+import { MobileNativeChatSaveDecisionSheet } from './MobileNativeChatSaveDecisionSheet'
+import type { ConsultItemOf } from './mobile-native-chat-consult-items'
 import { tuiAgentDisplayName } from '../../../src/shared/tui-agent-display-names'
 import {
   MobileNativeChatConsultContext,
@@ -135,6 +137,11 @@ export function MobileNativeChatOverlay({
     [itemSource, fullContent.detail]
   )
   const consultActions = controller.nativeChatConsult?.actions ?? null
+  // held with its chat, so switching chats never shows another chat's debate in the sheet
+  const [savingDecision, setSavingDecision] = useState<{
+    round: ConsultItemOf<'debate-round'>
+    surfaceId: string
+  } | null>(null)
   const consult = useMemo<MobileNativeChatConsult | null>(
     () =>
       consultActions
@@ -142,10 +149,11 @@ export function MobileNativeChatOverlay({
             actions: consultActions,
             leadLabel: tuiAgentDisplayName(agent) ?? (agent === '' ? 'the lead' : agent),
             openPeerSession: onOpenPeerSession ?? null,
+            openSaveDecision: (round) => setSavingDecision({ round, surfaceId: sendSurfaceId }),
             reportError: onConsultError ?? (() => {})
           }
         : null,
-    [agent, consultActions, onConsultError, onOpenPeerSession]
+    [agent, consultActions, onConsultError, onOpenPeerSession, sendSurfaceId]
   )
   if (!controller.showNativeChat) {
     return null
@@ -232,6 +240,16 @@ export function MobileNativeChatOverlay({
           </MobileNativeChatSkillFileSheetContext.Provider>
         </MobileNativeChatVisualContext.Provider>
       </View>
+      {consult && savingDecision?.surfaceId === sendSurfaceId ? (
+        <MobileNativeChatSaveDecisionSheet
+          round={savingDecision.round}
+          items={controller.nativeChatTurnJournal?.items ?? []}
+          leadLabel={consult.leadLabel}
+          actions={consult.actions}
+          reportError={consult.reportError}
+          onClose={() => setSavingDecision(null)}
+        />
+      ) : null}
     </MobileNativeChatRowOverlaysHost>
   )
 }

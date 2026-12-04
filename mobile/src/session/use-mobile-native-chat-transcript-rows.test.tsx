@@ -5,6 +5,7 @@ import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 import type { NativeChatSettledTurns } from '../../../src/shared/native-chat-turn-status'
 import { useMobileNativeChatTurnDisclosure } from './use-mobile-native-chat-turn-disclosure'
 import { Harness, Result, userMessage } from './use-mobile-native-chat-turn-disclosure.test-fixture'
+import type { AgentJournalRenderItem } from '../../../src/shared/agent-session-journal-types'
 
 function PromptHarness({
   messages,
@@ -186,6 +187,52 @@ describe('how the structured lane draws its rows, as desktop does', () => {
         createElement(PromptHarness, {
           messages: [userMessage('u1'), toolRow('a1')],
           promptPending
+        })
+      )
+    })
+    const { disclosure } = renderer!.root.findByType(Result).props
+    expect(disclosure.liveFooter?.ending).toBe(ending)
+  })
+
+  function openPoint(revisions: readonly ('open' | 'dismissed')[]): AgentJournalRenderItem[] {
+    return revisions.map((state, index) => ({
+      itemId: 'point-1',
+      revision: index + 1,
+      sequence: index + 10,
+      observedAt: 1,
+      body: {
+        kind: 'open-point',
+        openPointId: 'p1',
+        peerName: 'neon',
+        text: 'the renew holds the lock throughout',
+        source: 'lead',
+        sourceItemId: null,
+        state,
+        resolvedAt: null,
+        deliveredToLead: false
+      }
+    }))
+  }
+
+  // the projection draws a consult item as a system row carrying the item's id
+  const marker: NativeChatMessage = {
+    id: 'point-1',
+    role: 'system',
+    blocks: [{ type: 'text', text: 'Open: the renew holds the lock throughout' }],
+    timestamp: null,
+    source: 'transcript'
+  }
+
+  it.each([
+    ['still open', 'waiting', ['open'] as const],
+    ['dismissed since', 'running', ['open', 'dismissed'] as const]
+  ])('an Open marker %s leaves its running turn %s, as on desktop', (_name, ending, states) => {
+    act(() => {
+      renderer = create(
+        createElement(Harness, {
+          messages: [userMessage('u1'), toolRow('a1'), marker],
+          enabled: true,
+          turnJournal: { items: openPoint(states), submissions: [] }
         })
       )
     })

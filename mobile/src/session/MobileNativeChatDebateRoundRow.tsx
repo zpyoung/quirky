@@ -4,6 +4,9 @@ import { colors, spacing, typography } from '../theme/mobile-theme'
 import { MobileNativeChatConsultContext } from './mobile-native-chat-consult-context'
 import type { ConsultItemOf } from './mobile-native-chat-consult-items'
 import { scaledType } from './mobile-native-chat-message-styles'
+import { ConsultRowButton } from './MobileNativeChatConsultRowButton'
+
+const NO_PROJECT = 'This workspace has no Quirky project to file a decision in.'
 
 type DebateRoundItem = ConsultItemOf<'debate-round'>
 
@@ -23,14 +26,18 @@ function stateWords(state: DebateRoundItem['body']['state']): string | null {
 }
 
 /**
- * The marker a debate round starts under: who debates whom and which round of how many. Its
- * controls sit above the composer while the debate runs, not on the marker.
+ * The marker a debate round starts under: who debates whom and which round of how many, and on a
+ * finished debate's newest round, Save as decision. Its running controls sit above the composer,
+ * not on the marker.
  */
 export function MobileNativeChatDebateRoundRow({
   item,
+  latest = false,
   fontScale = 1
 }: {
   item: DebateRoundItem
+  /** The debate's newest round, which carries Save as decision once it finished. */
+  latest?: boolean
   fontScale?: number
 }): React.JSX.Element {
   const consult = useContext(MobileNativeChatConsultContext)
@@ -51,6 +58,20 @@ export function MobileNativeChatDebateRoundRow({
           {`Saved as decision ${decision.decisionId}`}
         </Text>
       ) : null}
+      {latest && consult && state === 'finished' && decision.state !== 'saved' ? (
+        <View style={styles.save}>
+          <ConsultRowButton
+            label="Save as decision"
+            disabled={decision.state === 'unavailable'}
+            onPress={() => consult.openSaveDecision(item)}
+          />
+          {decision.state === 'unavailable' ? (
+            <Text style={[styles.note, scaledType(typography.metaSize, fontScale)]}>
+              {decision.reason ?? NO_PROJECT}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
     </View>
   )
 }
@@ -60,5 +81,6 @@ const styles = StyleSheet.create({
   divider: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   rule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.borderSubtle },
   label: { flexShrink: 1, color: colors.textMuted, textAlign: 'center' },
-  note: { color: colors.textMuted, textAlign: 'center' }
+  note: { color: colors.textMuted, textAlign: 'center' },
+  save: { alignItems: 'center', gap: spacing.xs }
 })
