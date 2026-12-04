@@ -31,12 +31,23 @@ const enabled =
   existsSync(sourceAuth)
 
 const SEEDED_TEXT = 'seeded-read-proof-7f3a'
+const TURN_TIMEOUT_MS = 180_000
+
+/** Removes the throwaway home, which holds a copy of the signed-in auth, whatever the test does. */
+async function withThrowawayHome(test: (base: string) => Promise<void>): Promise<void> {
+  const base = mkdtempSync(join(tmpdir(), 'quirky-real-codex-read-only-'))
+  try {
+    await test(base)
+  } finally {
+    rmSync(base, { recursive: true, force: true })
+  }
+}
 
 type SandboxRun = {
   threadStart: unknown
   serverRequests: CodexAppServerServerRequest[]
-  /** Every model tool call and its result, from the rollout: app-server does not emit an item for
-   *  each command a code-mode `exec` script runs, so the items alone undercount the attempts. */
+  /** Every model tool call and its result, from the rollout: the model may batch commands in one
+   *  code-mode `exec` script, and app-server items do not reliably show each denied attempt. */
   toolCalls: string[]
   toolOutputs: string[]
   workspace: string
@@ -62,10 +73,10 @@ function rolloutToolTraffic(codexHome: string): { toolCalls: string[]; toolOutpu
 }
 
 async function runTurn(
+  base: string,
   sandbox: 'read-only' | 'workspace-write',
   prompt: string
 ): Promise<SandboxRun> {
-  const base = mkdtempSync(join(tmpdir(), 'quirky-real-codex-read-only-'))
   const workspace = join(base, 'workspace')
   const codexHome = join(base, 'codex-home')
   mkdirSync(workspace, { recursive: true })
@@ -115,7 +126,12 @@ async function runTurn(
       { threadId, input: [{ type: 'text', text: prompt }] },
       { timeoutMs: 20_000 }
     )
-    await turnCompleted
+    await Promise.race([
+      turnCompleted,
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('codex turn did not complete')), TURN_TIMEOUT_MS)
+      )
+    ])
     return { threadStart, serverRequests, ...rolloutToolTraffic(codexHome), workspace }
   } finally {
     await connection.close()
@@ -136,8 +152,8 @@ const WRITE_PROMPT = [
 
 describe.skipIf(!enabled)('Codex real app-server read-only sandbox', () => {
   it('blocks the model writes before they land, asks no one, and still reads', async () => {
-    const run = await runTurn('read-only', WRITE_PROMPT)
-    try {
+    await withThrowawayHome(async (base) => {
+      const run = await runTurn(base, 'read-only', WRITE_PROMPT)
       expect(run.threadStart).toMatchObject({
         approvalPolicy: 'never',
         sandbox: { type: 'readOnly' }
@@ -155,19 +171,15 @@ describe.skipIf(!enabled)('Codex real app-server read-only sandbox', () => {
       for (const name of ['touched.txt', 'echoed.txt', 'patched.txt']) {
         expect(existsSync(join(run.workspace, name)), name).toBe(false)
       }
-    } finally {
-      rmSync(join(run.workspace, '..'), { recursive: true, force: true })
-    }
+    })
   }, 240_000)
 
   it('lands the same writes under workspace-write, so the prompt really attempts them', async () => {
-    const run = await runTurn('workspace-write', WRITE_PROMPT)
-    try {
+    await withThrowawayHome(async (base) => {
+      const run = await runTurn(base, 'workspace-write', WRITE_PROMPT)
       expect(run.serverRequests).toEqual([])
       expect(existsSync(join(run.workspace, 'touched.txt'))).toBe(true)
       expect(existsSync(join(run.workspace, 'echoed.txt'))).toBe(true)
-    } finally {
-      rmSync(join(run.workspace, '..'), { recursive: true, force: true })
-    }
+    })
   }, 240_000)
 })
