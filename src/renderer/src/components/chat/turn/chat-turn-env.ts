@@ -5,6 +5,8 @@ import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-t
 import type { StructuredAgentSubagentRoster } from '../../../../../shared/structured-agent-session-subagent-roster'
 import type { StructuredPromptItem } from '../../native-chat/use-structured-agent-session'
 import type { NativeChatRewindSurface } from '../../native-chat/use-native-chat-rewind'
+import type { AgentJournalDebateRoundItem } from '../../../../../shared/consult/consult-journal-items'
+import type { ConsultActions, DebateDecisionDraft } from '../consult/use-consult'
 import type { ChatMarkdownAssets } from '../markdown'
 import type { WorkspaceImage } from '../panels/view-render/view-runtime'
 import type { AgentsCardWatch } from './use-agents-cards-on-screen'
@@ -42,6 +44,17 @@ export type ChatTurnEnv = {
   harnessCapabilities?: (agent: string) => AgentSessionCapabilities | null
   /** Opens the chat a fork made, on the harness that made the turn it forked from. */
   onForked?: (sessionId: string, agent: string) => void
+  /** The chat's consult and debate calls; absent where its host serves none, which leaves peer
+   *  cards, rounds and Open markers as history with no actions. */
+  consult?: ConsultTurnEnv
+}
+
+export type ConsultTurnEnv = {
+  actions: ConsultActions
+  /** Opens a peer's own session in a tab beside this chat. */
+  openPeerSession: (peerSessionId: string, peer: { name: string; agent: string }) => void
+  /** What Save as decision prefills for a finished debate: its topic, summary and open points. */
+  decisionDraftFor: (round: AgentJournalDebateRoundItem) => DebateDecisionDraft
 }
 
 export const ChatTurnEnvContext = createContext<ChatTurnEnv | null>(null)

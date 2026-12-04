@@ -20,7 +20,7 @@ import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
 } from '@/components/native-chat/native-chat-composer-draft-store'
-import { AttachButton, SendButton, StopButton } from './controls'
+import { AttachButton, DebateButton, SendButton, StopButton } from './controls'
 import { ComposerEditor } from './editor/ComposerEditor'
 import type { ComposerEditorHandle, NavKey, Trigger } from './editor/types'
 import { useComposerDraftText } from './composer-draft'
@@ -41,12 +41,15 @@ import { usePickerNotices } from './picker-notice'
 import { skillMenuNotes } from './skill-menu-notes'
 import {
   fileSuggestions,
+  isPickable,
+  pickableIndex,
   slashSuggestions,
   SuggestionList,
   switchArgumentSuggestions,
   type Suggestion
 } from './SuggestionList'
 import { useComposerAttachments } from './use-composer-attachments'
+import { usePeerSuggestions } from './use-peer-suggestions'
 import './composer.css'
 
 const NO_COMMANDS: readonly ComposerCommand[] = []
@@ -81,6 +84,8 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     onRunCommand,
     planModeAvailable = false,
     harness,
+    peers,
+    debate,
     autoFocus = false,
     working = false,
     canStop = false,
@@ -311,14 +316,22 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
 
   const listKey = trigger ? `${trigger.kind}:${trigger.from}` : null
   const listOpen = trigger !== null && listKey !== dismissed
+  const peerItems = usePeerSuggestions({
+    source: peers,
+    open: listOpen && trigger.kind === '@@',
+    query: trigger?.kind === '@@' ? trigger.query : ''
+  })
   const items: Suggestion[] = !listOpen
     ? []
-    : trigger.kind === '@'
-      ? workspace
-        ? fileSuggestions(search.items)
-        : []
-      : (switchArgumentSuggestions(trigger.query, harness) ??
-        slashSuggestions(slashCommands, trigger.query, localCommands))
+    : trigger.kind === '@@'
+      ? peerItems
+      : trigger.kind === '@'
+        ? workspace
+          ? fileSuggestions(search.items)
+          : []
+        : (switchArgumentSuggestions(trigger.query, harness) ??
+          slashSuggestions(slashCommands, trigger.query, localCommands))
+  const activeRow = pickableIndex(items, Math.min(active, Math.max(items.length - 1, 0)))
   const switchListOpen =
     listOpen && trigger.kind === '/' && switchArgumentQuery(trigger.query) !== null
   const menuNotes =
@@ -345,6 +358,17 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
   }
 
   const choose = (item: Suggestion) => {
+    if (item.source === 'note' || !isPickable(item)) {
+      return
+    }
+    if (item.source === 'peer') {
+      if (item.insert === 'pill') {
+        editor.current?.insertPill({ kind: 'peer', token: item.token })
+      } else if (trigger) {
+        editor.current?.insertText(`@@${item.token}`, { from: trigger.from, to: trigger.to })
+      }
+      return
+    }
     if (item.source === 'file') {
       editor.current?.insertPill({ kind: 'file', path: item.path })
       return
@@ -391,21 +415,27 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
       setDismissed(listKey)
       return true
     }
-    if (items.length === 0) {
+    if (!items.some(isPickable)) {
       return false
     }
     if (key === 'up' || key === 'down') {
-      setActive((current) => (current + (key === 'down' ? 1 : -1) + items.length) % items.length)
+      const step = key === 'down' ? 1 : -1
+      setActive(pickableIndex(items, (activeRow + step + items.length) % items.length, step))
       return true
     }
-    const picked = items[Math.min(active, items.length - 1)]
-    if (picked) {
+    const picked = items[activeRow]
+    if (picked && isPickable(picked)) {
       choose(picked)
     }
     return true
   }
 
-  const trackTrigger = (next: Trigger | null) => {
+  const trackTrigger = (detected: Trigger | null) => {
+    // without a peer picker `@@x` reads as the file trigger it was before peers existed
+    const next =
+      detected?.kind === '@@' && peers === undefined
+        ? { ...detected, kind: '@' as const, query: `@${detected.query}` }
+        : detected
     setTrigger(next)
     if (next === null) {
       setDismissed(null)
@@ -434,16 +464,20 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
         {listOpen ? (
           <SuggestionList
             items={items}
-            active={active}
+            active={activeRow}
             label={
-              trigger?.kind === '@'
-                ? translate('components.chat.composer.suggestionsFiles', 'Files')
-                : translate('components.chat.composer.suggestionsCommands', 'Commands')
+              trigger?.kind === '@@'
+                ? translate('components.chat.composer.suggestionsPeers', 'Peers')
+                : trigger?.kind === '@'
+                  ? translate('components.chat.composer.suggestionsFiles', 'Files')
+                  : translate('components.chat.composer.suggestionsCommands', 'Commands')
             }
             empty={
-              trigger?.kind === '@'
-                ? 'No matching files'
-                : `No commands match "/${trigger?.query ?? ''}". Enter sends it as text.`
+              trigger?.kind === '@@'
+                ? translate('components.chat.composer.peersEmpty', 'No peers to pick')
+                : trigger?.kind === '@'
+                  ? 'No matching files'
+                  : `No commands match "/${trigger?.query ?? ''}". Enter sends it as text.`
             }
             {...(trigger?.kind === '@' && search.unavailable
               ? { unavailable: 'File search unavailable' }
@@ -554,6 +588,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
                 />
               </>
             ) : null}
+            {chat && debate ? <DebateButton disabled={disabled} onOpen={debate.open} /> : null}
             <span className="flex-1" />
             {chat && working && canStop ? <StopButton onStop={stop} /> : null}
             <SendButton

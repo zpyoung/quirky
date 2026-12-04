@@ -77,6 +77,24 @@ export type Suggestion =
       pickToUseReason?: 'engine' | 'cli-version'
     }
 
+/** Whether a click, Enter or Tab on the row does anything; notes and disabled peers are inert. */
+export function isPickable(item: Suggestion): boolean {
+  return item.source !== 'note' && !(item.source === 'peer' && item.disabledReason !== undefined)
+}
+
+/** The row Enter would pick: `active` when pickable, else the next pickable one, else `active`. */
+export function pickableIndex(items: readonly Suggestion[], active: number, step = 1): number {
+  const size = items.length
+  for (let offset = 0; offset < size; offset++) {
+    const index = (((active + offset * step) % size) + size) % size
+    const item = items[index]
+    if (item && isPickable(item)) {
+      return index
+    }
+  }
+  return active
+}
+
 const AGENT_GROUPS: readonly { kind: 'command' | 'skill'; group: string }[] = [
   { kind: 'command', group: 'Commands' },
   { kind: 'skill', group: 'Skills' }
@@ -271,43 +289,63 @@ export function SuggestionList({
         {groups.map(({ group, rows }) => (
           <div key={group} role="group" aria-label={group}>
             <p className="px-2 pt-1 pb-0.5 text-xs font-medium text-muted-foreground">{group}</p>
-            {rows.map(({ item, index }) => (
-              <div
-                key={item.id}
-                role="option"
-                aria-selected={index === active}
-                className={cn(
-                  'flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-sm',
-                  index === active && 'bg-accent text-accent-foreground'
-                )}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => onPick(item)}
-              >
-                {item.source === 'file' ? (
-                  <File className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                ) : null}
-                <span className="shrink-0 truncate">{item.label}</span>
-                {item.source !== 'file' && item.detail ? (
-                  <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-                    {item.detail}
-                  </span>
-                ) : (
-                  <span className="flex-1" />
-                )}
-                {item.tag ? (
-                  <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">
-                    {item.tag}
-                  </span>
-                ) : null}
-                {item.source === 'skill' ? (
-                  <SkillRowMarkers
-                    source={item.skillSource}
-                    clash={item.clash}
-                    pickToUse={item.pickToUse === true}
-                  />
-                ) : null}
-              </div>
-            ))}
+            {rows.map(({ item, index }) =>
+              item.source === 'note' ? (
+                <p
+                  key={item.id}
+                  role="presentation"
+                  className="px-2 py-1 text-xs text-muted-foreground"
+                >
+                  {item.label}
+                </p>
+              ) : (
+                <div
+                  key={item.id}
+                  role="option"
+                  aria-selected={index === active}
+                  aria-disabled={isPickable(item) ? undefined : true}
+                  className={cn(
+                    'flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-sm',
+                    isPickable(item) ? 'cursor-pointer' : 'cursor-not-allowed opacity-60',
+                    index === active && isPickable(item) && 'bg-accent text-accent-foreground'
+                  )}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    if (isPickable(item)) {
+                      onPick(item)
+                    }
+                  }}
+                >
+                  {item.source === 'file' ? (
+                    <File className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                  ) : null}
+                  <span className="shrink-0 truncate">{item.label}</span>
+                  {item.source !== 'file' && item.detail ? (
+                    <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                      {item.detail}
+                    </span>
+                  ) : (
+                    <span className="flex-1" />
+                  )}
+                  {item.source === 'peer' && item.disabledReason ? (
+                    <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">
+                      {item.disabledReason}
+                    </span>
+                  ) : item.tag ? (
+                    <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">
+                      {item.tag}
+                    </span>
+                  ) : null}
+                  {item.source === 'skill' ? (
+                    <SkillRowMarkers
+                      source={item.skillSource}
+                      clash={item.clash}
+                      pickToUse={item.pickToUse === true}
+                    />
+                  ) : null}
+                </div>
+              )
+            )}
           </div>
         ))}
       </div>

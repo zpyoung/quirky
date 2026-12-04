@@ -116,6 +116,33 @@ describe('structuredSessionSlashCommands', () => {
   })
 })
 
+describe('structuredSessionSlashCommands /debate', () => {
+  const names = (commands: readonly { name: string }[]) => commands.map(({ name }) => name)
+
+  it('is absent unless the host serves consults', () => {
+    expect(names(structuredSessionSlashCommands('codex', ['clear'], undefined))).not.toContain(
+      'debate'
+    )
+    expect(
+      names(structuredSessionSlashCommands('codex', ['clear'], undefined, { consult: false }))
+    ).not.toContain('debate')
+    expect(
+      names(structuredSessionSlashCommands('codex', ['clear'], undefined, { consult: true }))
+    ).toContain('debate')
+  })
+
+  it('wins over an agent command of the same name and is never claimed by the host guard', () => {
+    const offered = structuredSessionSlashCommands(
+      'opencode',
+      [],
+      [{ name: 'debate', kind: 'command' }],
+      { consult: true }
+    )
+    expect(offered.filter(({ name }) => name === 'debate')).toHaveLength(1)
+    expect(isStructuredAgentSessionComposerCommand('/debate @@neon topic', 'codex')).toBe(false)
+  })
+})
+
 describe('isStructuredAgentSessionComposerCommand', () => {
   // The menu hides TUI-only commands, but the guard must still claim a typed one
   // so it is answered here instead of sent to the model as prose.
