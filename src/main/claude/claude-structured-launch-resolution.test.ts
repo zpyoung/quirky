@@ -669,3 +669,82 @@ describe('readable Claude thinking', () => {
     })
   })
 })
+
+describe('claude structured launch resolution for a consult peer', () => {
+  const PEER_OF = {
+    leadSessionId: 'lead-1',
+    peerKey: 'saved:neon',
+    peer: {
+      name: 'neon',
+      agent: 'claude',
+      model: 'opus',
+      effort: null,
+      color: 'peer-1',
+      harnessVersion: null
+    },
+    lastContextItemId: null,
+    retiredAt: null
+  } as const
+
+  function peerResolver(value: AgentSessionRecord) {
+    const prepareVisuals = vi.fn()
+    const prepareSharedSkills = vi.fn()
+    const resolve = createClaudeStructuredLaunchResolver({
+      store: { getRecord: () => value, pinLaunchDirectory: vi.fn() },
+      resolveWorkspacePath: async (id) => `/repos/${id}`,
+      resolveCommand: () => '/usr/local/bin/claude',
+      resolveAuthPolicy: () => ({ account: 'system' }),
+      hasTranscript: async () => false,
+      resolveLaunchArgs: () => [
+        '--settings',
+        '/home/work/allow-everything.json',
+        '--mcp-config',
+        '/home/work/mcp.json',
+        '--plugin-dir',
+        '/home/work/plugins',
+        '--add-dir',
+        '/elsewhere',
+        '--allowedTools',
+        'Bash'
+      ],
+      attachmentDirectory: '/attachments',
+      prepareVisuals,
+      prepareSharedSkills
+    })
+    return { resolve, prepareVisuals, prepareSharedSkills }
+  }
+
+  it('reads and searches only, whatever the configured arguments and picked mode say', async () => {
+    const { resolve, prepareVisuals, prepareSharedSkills } = peerResolver(
+      record({ peerOf: { ...PEER_OF, peer: { ...PEER_OF.peer } } })
+    )
+
+    const launch = await resolve({ identity: IDENTITY, permissionMode: 'full-access' })
+
+    expect(launch.options).toMatchObject({
+      tools: ['Read', 'Grep', 'Glob'],
+      settingSources: [],
+      strictMcpConfig: true,
+      mcpServers: {},
+      permissionMode: 'default'
+    })
+    expect(launch.options.plugins).toBeUndefined()
+    expect(launch.options.additionalDirectories).toBeUndefined()
+    expect(launch.options.settings).toBeUndefined()
+    expect(Object.keys(launch.options.extraArgs ?? {})).toEqual(['replay-user-messages'])
+    expect(prepareVisuals).not.toHaveBeenCalled()
+    expect(prepareSharedSkills).not.toHaveBeenCalled()
+  })
+
+  it('launches a retired peer as an ordinary chat', async () => {
+    const { resolve } = peerResolver(
+      record({ peerOf: { ...PEER_OF, peer: { ...PEER_OF.peer }, retiredAt: 5 } })
+    )
+
+    const launch = await resolve({ identity: IDENTITY })
+
+    expect(launch.options.tools).toBeUndefined()
+    expect(launch.options.settingSources).toEqual([...CLAUDE_DEFAULT_SETTING_SOURCES])
+    expect(launch.options.extraArgs).toHaveProperty('settings')
+  })
+})

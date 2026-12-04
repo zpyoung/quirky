@@ -38,6 +38,8 @@ import {
   pendingAgentSessionRewindFork,
   type AgentSessionRewindFork
 } from '../../shared/agent-session-rewind'
+import { isLivePeer } from '../../shared/consult/consult-peer-record'
+import { consultPeerLaunchBasis } from '../native-chat/consult-peer-session-gate'
 
 export { claudeSessionIdForQuirkySession }
 
@@ -62,6 +64,9 @@ export type ClaudeStructuredSdkOptions = Pick<
   | 'resume'
   | 'resumeSessionAt'
   | 'forkSession'
+  | 'tools'
+  | 'strictMcpConfig'
+  | 'mcpServers'
 >
 
 /**
@@ -89,6 +94,22 @@ const CLAUDE_PERMISSION_MODES = {
 } as const satisfies Record<Exclude<AgentChatPermissionMode, 'full-access'>, PermissionMode>
 
 /** Full access is the owned CLI flag: the SDK's typed bypass emits a flag older binaries reject. */
+/**
+ * A consult peer reads and searches, and nothing else: no shell, edits, MCP servers, plugins or
+ * the owner's settings. Applied last over the launch options, so no configured argument re-adds one.
+ */
+export function claudePeerReadOnlyOptions(): Pick<
+  ClaudeStructuredSdkOptions,
+  'tools' | 'settingSources' | 'strictMcpConfig' | 'mcpServers'
+> {
+  return {
+    tools: ['Read', 'Grep', 'Glob'],
+    settingSources: [],
+    strictMcpConfig: true,
+    mcpServers: {}
+  }
+}
+
 export function claudeStructuredPermissionOptions(
   mode: AgentChatPermissionMode
 ): Pick<ClaudeStructuredSdkOptions, 'permissionMode' | 'extraArgs'> {
@@ -172,8 +193,10 @@ export async function resolveClaudeStructuredInvocation(
 export function claudeStructuredLaunchPart(
   deps: ClaudeStructuredLaunchPartDeps
 ): StructuredAgentLaunchPartResolver<ClaudeStructuredLaunch> {
-  return async (basis, identity) => {
+  return async (launchBasis, identity) => {
+    const basis = consultPeerLaunchBasis(launchBasis)
     const { record } = basis
+    const peer = isLivePeer(record.peerOf)
     const accountHome = requireLegacyAgentSessionAccountHome(record.accountHome)
     const router = getClaudeProfileRouter()
     // A Claude record's chain holds only Claude handles; the launch admission refuses anything else.
@@ -214,7 +237,9 @@ export function claudeStructuredLaunchPart(
       record.sessionId,
       probeLaunch
     )
-    const configured = claudeStructuredLaunchArgs(await deps.resolveLaunchArgs())
+    const configured = peer
+      ? claudeStructuredLaunchArgs([])
+      : claudeStructuredLaunchArgs(await deps.resolveLaunchArgs())
     const { thinkingDisplayArgs, visuals, supportsPluginDir } = await launchFlags
     const permission = claudeStructuredPermissionOptions(basis.permissionMode ?? 'ask')
     // A start that failed before its first turn wrote no transcript, and `--resume` of an absent
@@ -279,8 +304,8 @@ export function claudeStructuredLaunchPart(
         options: {
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,
-          ...(additionalDirectories.length ? { additionalDirectories } : {}),
-          ...(pluginDirs.length
+          ...(additionalDirectories.length && !peer ? { additionalDirectories } : {}),
+          ...(pluginDirs.length && !peer
             ? { plugins: pluginDirs.map((path) => ({ type: 'local' as const, path })) }
             : {}),
           extraArgs: {
@@ -292,7 +317,8 @@ export function claudeStructuredLaunchPart(
           // Claude owns where a resumed conversation continues; the stored leaf is Quirky's bookkeeping.
           ...(resumesTranscript
             ? { resume: providerSessionId }
-            : { sessionId: providerSessionId, ...(fork ? claudeRewindForkOptions(fork) : {}) })
+            : { sessionId: providerSessionId, ...(fork ? claudeRewindForkOptions(fork) : {}) }),
+          ...(peer ? claudePeerReadOnlyOptions() : {})
         },
         claudeConfigDir: launchHome,
         providerSessionId,

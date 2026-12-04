@@ -46,6 +46,7 @@ import {
 import type { AcpLaunchSpec } from './acp-launch-specs'
 import { acpSessionNotRestoredItem } from './acp-session-reopen-failure'
 import { loadAcpVisualsSkill, type AcpLaunchVisualsDeps } from './acp-structured-launch-visuals'
+import { consultPeerLaunchBasis } from '../native-chat/consult-peer-session-gate'
 
 export type AcpStructuredLaunch = {
   spec: AcpLaunchSpec
@@ -217,7 +218,8 @@ export function acpStructuredLaunchPart(
   spec: AcpLaunchSpec,
   deps: AcpStructuredLaunchPartDeps
 ): StructuredAgentLaunchPartResolver<AcpStructuredLaunch> {
-  return async (basis, identity) => {
+  return async (launchBasis, identity) => {
+    const basis = consultPeerLaunchBasis(launchBasis)
     const { record } = basis
     const { env, envToDelete, command } = await resolveAcpLaunchInvocation(
       spec,

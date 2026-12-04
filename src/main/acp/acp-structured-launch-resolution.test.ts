@@ -116,6 +116,43 @@ describe('ACP launch resolution', () => {
     expect((await start('ask')).args).not.toContain('--always-approve')
   })
 
+  it('launches a consult peer asking, with no visuals or shared skills, whatever the mode', async () => {
+    const prepareVisuals = vi.fn()
+    const prepareSharedSkills = vi.fn()
+    const peer = grokRecord({
+      peerOf: {
+        leadSessionId: 'lead-1',
+        peerKey: 'ad-hoc:grok/grok-4',
+        peer: {
+          name: 'grok/grok-4',
+          agent: 'grok',
+          model: 'grok-4',
+          effort: null,
+          color: 'peer-2',
+          harnessVersion: null
+        },
+        lastContextItemId: null,
+        retiredAt: null
+      }
+    })
+    const resolve = createAcpStructuredLaunchResolver(GROK, {
+      store: { getRecord: () => peer, pinLaunchDirectory: vi.fn() },
+      readJournal: () => null,
+      resolveWorkspacePath: async () => '/repo/worktree',
+      resolveEnvironment: async () => ({ PATH: '/usr/bin', HOME: '/home/user' }),
+      resolveCommand: (command) => `/resolved/${command}`,
+      prepareVisuals,
+      prepareSharedSkills
+    })
+
+    const launch = await resolve({ identity, spawnToken: 'token', permissionMode: 'full-access' })
+
+    expect(launch.fullAccess).toBe(false)
+    expect(launch.args).not.toContain('--always-approve')
+    expect(prepareVisuals).not.toHaveBeenCalled()
+    expect(prepareSharedSkills).not.toHaveBeenCalled()
+  })
+
   // A chat's mode is its only full-access path, so an ACP agent with no modes would always ask.
   it.each(ACP_LAUNCH_SPECS.map((spec) => spec.agent))(
     'gives %s chats a Full access mode',
