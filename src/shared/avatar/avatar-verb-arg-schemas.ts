@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { BudgetPolicySchema } from '../fork-heimdall/budget'
+import { AutomationSchedulerOwnerSchema } from '../fork-heimdall/watcher-types'
 import {
   OBJECTIVE_GATES_MAX,
   OBJECTIVE_TEXT_MAX_LENGTH,
@@ -80,6 +81,19 @@ export const AvatarPrecheckArgs = z
   .object({
     command: NonEmpty,
     timeoutSeconds: z.number().int().positive().optional()
+  })
+  .strict()
+
+/**
+ * The watcher owner fence `heimdall:command` checks, with plain strings where the method's own
+ * schema uses custom types: the tool's JSON schema can't carry those, and the method re-checks them.
+ */
+export const AvatarWatcherOwnerFenceArgs = z
+  .object({
+    executionHostId: NonEmpty,
+    schedulerOwner: AutomationSchedulerOwnerSchema,
+    workspaceKey: NonEmpty,
+    revision: z.number().int().nonnegative()
   })
   .strict()
 

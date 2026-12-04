@@ -1,0 +1,84 @@
+import type {
+  AvatarTurnOrigin,
+  HoldReleaseOutcome,
+  InboxItemState,
+  ScreenContext
+} from '../../shared/avatar/avatar-types'
+
+export const AVATAR_GATE_ERROR_CODES = [
+  'caller_not_allowed',
+  'avatar_verb_refused',
+  'avatar_rule_refused',
+  'avatar_merge_not_allowed',
+  'avatar_floor_declined',
+  'avatar_floor_timed_out',
+  'avatar_target_unresolved',
+  'avatar_use_settle',
+  'avatar_cannot_settle',
+  'host_not_paired',
+  'invalid_args'
+] as const
+export type AvatarGateErrorCode = (typeof AVATAR_GATE_ERROR_CODES)[number]
+
+/** A refusal from the gate. The tool returns it to the avatar as `{ok: false, error}`. */
+export class AvatarGateError extends Error {
+  readonly code: AvatarGateErrorCode
+  readonly detail: Record<string, unknown> | undefined
+
+  constructor(code: AvatarGateErrorCode, message: string, detail?: Record<string, unknown>) {
+    super(message)
+    this.name = 'AvatarGateError'
+    this.code = code
+    this.detail = detail
+  }
+}
+
+/** The turn the avatar is in, as the runtime tracked its start. */
+export type AvatarTurnContext = {
+  turnId: string
+  origin: AvatarTurnOrigin
+  batchId: string | null
+  /** Your message's text on a user turn, without the screen-context envelope. */
+  userText: string | null
+  screenContext: ScreenContext | null
+  /** `avatarTargetKey`s of the targets the waking batch's items reference. */
+  batchTargetKeys: string[]
+}
+
+/** What the gate reads about the avatar session. `AvatarRuntime` implements it. */
+export type AvatarSessionPort = {
+  currentSessionId(): string | null
+  currentTurn(): AvatarTurnContext | null
+}
+
+/**
+ * Releases held items, local or mirrored from a paired host. Settlement and `avatar.answer`
+ * release holds only through this port; `AvatarHold` implements it.
+ */
+export type AvatarHoldPort = {
+  release(
+    itemIds: string[],
+    outcome: HoldReleaseOutcome
+  ): Promise<{ items: { itemId: string; state: InboxItemState | null }[] }>
+}
+
+/** One call of the `quirky` tool. `host` is a saved paired environment id; absent means this host. */
+export type AvatarToolCall = { verb: string; args: unknown; host?: string }
+
+export type AvatarGateResult = { result: unknown; checkId?: string }
+
+/**
+ * Decides whether each avatar verb call runs, is refused, or holds for you, then runs it. Every
+ * avatar call goes through `invoke` inside main; nothing reaches it over a socket.
+ */
+export class AvatarGate {
+  async invoke(sessionId: string, call: AvatarToolCall): Promise<AvatarGateResult> {
+    throw new AvatarGateError(
+      'avatar_verb_refused',
+      `The avatar gate is not ready for ${call.verb} (session ${sessionId}).`
+    )
+  }
+
+  /** Drops the cached scope of a finished turn. */
+  endTurn(_turnId: string): void {}
+}

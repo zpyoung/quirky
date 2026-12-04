@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { WatcherOwnerFenceSchema } from '../fork-heimdall/fleet-types'
 import { LoopPresetSchema } from '../fork-loops/loop-types'
 import { avatarTargetSchema, ruleScopeSchema } from './avatar-schema'
 import { ACTION_RULE_EFFECT_VALUES, AVATAR_RULE_KIND_VALUES } from './avatar-types'
@@ -15,6 +14,7 @@ import {
   AvatarLoopConfigArgs,
   AvatarLoopEditPatchArgs,
   AvatarPrecheckArgs,
+  AvatarWatcherOwnerFenceArgs,
   HEIMDALL_STOPPING_KINDS,
   LoopArgs,
   NonEmpty,
@@ -257,7 +257,7 @@ const STEER_VERBS = [
     args: z
       .object({
         watcherId: NonEmpty,
-        expectedOwner: WatcherOwnerFenceSchema,
+        expectedOwner: AvatarWatcherOwnerFenceArgs,
         command: AvatarHeimdallCommandArgs
       })
       .strict(),
