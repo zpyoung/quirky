@@ -185,8 +185,9 @@ function ComposerNotice({
 
 /**
  * The Dashboard's "Ask the liaison" line: the liaison's newest reply above a one-line input that
- * sends to the liaison session only. While the liaison is off or stopped the input is replaced, so
- * nothing typed here ever reaches another agent.
+ * sends to the liaison session, or, on a host that serves consults, to the liaison's consult or
+ * debate when the draft names a peer with `@@` or starts with `/debate`. While the liaison is off or
+ * stopped the input is replaced, so nothing typed here reaches another chat.
  */
 export function DockedLiaisonComposer({
   workstream
