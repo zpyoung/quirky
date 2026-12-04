@@ -34,6 +34,7 @@ import {
 import { decodeTranscriptStream } from '../transcript-stream-lines'
 import { readOpenCodeNativeChatTranscriptFull } from '../transcript-opencode'
 import { boundSubagentEntryId } from '../subagent-entry-id-bounds'
+import { codexInheritedRolloutSegments } from '../../codex/codex-rollout-history-base'
 import { createLegacyIdentityTracker } from './journal-legacy-identity'
 import { createPiTranscriptCollector } from './journal-pi-active-branch'
 import { createNewestItemWindow } from './journal-newest-item-window'
@@ -243,37 +244,58 @@ async function decodeReplacementItems(input: {
       ? createPiTranscriptCollector(toItem, (line, lineIndex) => tracker.identify(line, lineIndex))
       : null
   let lineIndex = 0
+  const decodeRecord =
+    (observed: boolean) =>
+    (line: string, fallbackId: string): null => {
+      if (observed) {
+        source?.observe(line)
+      }
+      const currentLineIndex = lineIndex
+      lineIndex += 1
+      if (pi) {
+        pi.record(line, fallbackId, currentLineIndex)
+        return null
+      }
+      const message = decode(line, fallbackId)
+      if (message) {
+        retained.push(
+          toItem(
+            message,
+            input.decodedMessageIdentities
+              ? {
+                  provider: 'legacy',
+                  agent: input.agent,
+                  sessionId: input.sessionId,
+                  recordId: message.id
+                }
+              : tracker.identify(line, currentLineIndex)
+          )
+        )
+      }
+      return null
+    }
   try {
+    // A Codex fork's rollout holds only its own records; the parent history it was forked from is
+    // read first, and is not the adopted source the observer checks.
+    const inherited =
+      input.transcriptAgent === 'codex' ? await codexInheritedRolloutSegments(input.filePath) : []
+    for (const segment of inherited) {
+      if (segment.endByteOffset > 0) {
+        await decodeTranscriptStream(
+          createReadStream(segment.filePath, { end: segment.endByteOffset - 1 }),
+          segment.filePath,
+          0,
+          decodeRecord(false),
+          true,
+          MAX_LEGACY_IMPORT_RECORD_BYTES
+        )
+      }
+    }
     const { consumedBytes } = await decodeTranscriptStream(
       createReadStream(input.filePath),
       input.filePath,
       0,
-      (line, fallbackId) => {
-        source?.observe(line)
-        const currentLineIndex = lineIndex
-        lineIndex += 1
-        if (pi) {
-          pi.record(line, fallbackId, currentLineIndex)
-          return null
-        }
-        const message = decode(line, fallbackId)
-        if (message) {
-          retained.push(
-            toItem(
-              message,
-              input.decodedMessageIdentities
-                ? {
-                    provider: 'legacy',
-                    agent: input.agent,
-                    sessionId: input.sessionId,
-                    recordId: message.id
-                  }
-                : tracker.identify(line, currentLineIndex)
-            )
-          )
-        }
-        return null
-      },
+      decodeRecord(true),
       true,
       MAX_LEGACY_IMPORT_RECORD_BYTES
     )
