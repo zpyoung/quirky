@@ -736,15 +736,17 @@ describe('claude structured launch resolution for a consult peer', () => {
     expect(prepareSharedSkills).not.toHaveBeenCalled()
   })
 
-  it('launches a retired peer as an ordinary chat', async () => {
+  it('relaunches a retired peer still read-only', async () => {
     const { resolve } = peerResolver(
       record({ peerOf: { ...PEER_OF, peer: { ...PEER_OF.peer }, retiredAt: 5 } })
     )
 
-    const launch = await resolve({ identity: IDENTITY })
+    const launch = await resolve({ identity: IDENTITY, permissionMode: 'full-access' })
 
-    expect(launch.options.tools).toBeUndefined()
-    expect(launch.options.settingSources).toEqual([...CLAUDE_DEFAULT_SETTING_SOURCES])
-    expect(launch.options.extraArgs).toHaveProperty('settings')
+    expect(launch.options).toMatchObject({
+      tools: ['Read', 'Grep', 'Glob'],
+      settingSources: [],
+      permissionMode: 'default'
+    })
   })
 })

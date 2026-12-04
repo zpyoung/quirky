@@ -4,6 +4,7 @@ import {
   normalizeSavedPeers,
   peerColorForKey,
   peerNameCollidesWithHarness,
+  peerNameIsConsultSubcommand,
   resolvePeerRef,
   type SavedPeer
 } from './consult-saved-peer'
@@ -33,6 +34,12 @@ describe('peer names', () => {
     expect(peerNameCollidesWithHarness('claude')).toBe(true)
     expect(peerNameCollidesWithHarness('codex')).toBe(true)
     expect(peerNameCollidesWithHarness('neon')).toBe(false)
+  })
+
+  it('reserves the consult subcommands', () => {
+    expect(peerNameIsConsultSubcommand('wait')).toBe(true)
+    expect(peerNameIsConsultSubcommand('open-point')).toBe(true)
+    expect(peerNameIsConsultSubcommand('waiter')).toBe(false)
   })
 })
 

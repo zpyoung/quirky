@@ -19130,6 +19130,7 @@
         "nameRequired": "Give the peer a name.",
         "nameSyntax": "Use 1 to 32 lowercase letters, digits, dashes, or underscores, starting with a letter or digit.",
         "nameIsHarness": "\"{{name}}\" is a harness name, so @@{{name}} would be ambiguous. Pick another name.",
+        "nameIsSubcommand": "\"{{name}}\" is a quirky consult command, so it can't name a peer. Pick another name.",
         "nameTaken": "Another peer already has this name.",
         "searchTitle": "Peers",
         "searchDescription": "Saved harness and model pairs a chat can consult or debate with.",
@@ -19803,6 +19804,7 @@
       },
       "consult": {
         "peerSessionNotice": "Read-only peer session. To ask {{peer}} something, use @@{{peer}} in the main chat. Closing this tab hides it and keeps the session.",
+        "peerSessionEnded": "{{peer}}'s session ended. The next consult to {{peer}} starts a fresh session.",
         "startFresh": "Start fresh",
         "decisionTitle": "Title",
         "decisionContext": "Context",

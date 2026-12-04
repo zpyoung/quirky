@@ -452,36 +452,42 @@ describe('codex launch Quirky skills', () => {
     expect(launch.env).not.toHaveProperty(NATIVE_CHAT_SCRATCH_DIR_ENV)
   })
 
-  it('gives a consult peer a read-only sandbox and no visuals or shared skills, whatever the mode', async () => {
-    const prepareVisuals = vi.fn()
-    const peer = record({
-      peerOf: {
-        leadSessionId: 'lead-1',
-        peerKey: 'saved:neon',
-        peer: {
-          name: 'neon',
-          agent: 'codex',
-          model: 'gpt-5',
-          effort: null,
-          color: 'peer-1',
-          harnessVersion: null
-        },
-        lastContextItemId: null,
-        retiredAt: null
-      }
-    })
-    const resolved = resolveWith(undefined, peer, { prepareVisuals, permissionMode: 'full-access' })
-    const launch = await resolved.launch
+  it.each([null, 7])(
+    'gives a consult peer a read-only sandbox and no visuals or shared skills, whatever the mode (retiredAt %s)',
+    async (retiredAt) => {
+      const prepareVisuals = vi.fn()
+      const peer = record({
+        peerOf: {
+          leadSessionId: 'lead-1',
+          peerKey: 'saved:neon',
+          peer: {
+            name: 'neon',
+            agent: 'codex',
+            model: 'gpt-5',
+            effort: null,
+            color: 'peer-1',
+            harnessVersion: null
+          },
+          lastContextItemId: null,
+          retiredAt
+        }
+      })
+      const resolved = resolveWith(undefined, peer, {
+        prepareVisuals,
+        permissionMode: 'full-access'
+      })
+      const launch = await resolved.launch
 
-    expect(launch.permissionPolicy).toEqual({
-      approvalPolicy: 'never',
-      sandbox: 'read-only',
-      approvalsReviewer: 'user'
-    })
-    expect(launch).not.toHaveProperty('visuals')
-    expect(launch).not.toHaveProperty('sharedSkillRoot')
-    expect(launch.env).not.toHaveProperty(NATIVE_CHAT_SCRATCH_DIR_ENV)
-    expect(prepareVisuals).not.toHaveBeenCalled()
-    expect(resolved.prepareSharedSkills).not.toHaveBeenCalled()
-  })
+      expect(launch.permissionPolicy).toEqual({
+        approvalPolicy: 'never',
+        sandbox: 'read-only',
+        approvalsReviewer: 'user'
+      })
+      expect(launch).not.toHaveProperty('visuals')
+      expect(launch).not.toHaveProperty('sharedSkillRoot')
+      expect(launch.env).not.toHaveProperty(NATIVE_CHAT_SCRATCH_DIR_ENV)
+      expect(prepareVisuals).not.toHaveBeenCalled()
+      expect(resolved.prepareSharedSkills).not.toHaveBeenCalled()
+    }
+  )
 })

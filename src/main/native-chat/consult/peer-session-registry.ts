@@ -88,17 +88,18 @@ export class PeerSessionRegistry {
     )
   }
 
-  /** Ends the peer's session so the next consult starts a new one. */
-  async retire(sessionId: string): Promise<void> {
-    const record = this.deps.store.getRecord(sessionId)
-    if (!isLivePeer(record?.peerOf)) {
-      return
+  /** Ends the peer's session so the next consult starts a new one. Serialized with `acquire`, so
+   *  no brief reaches the session between its child stopping and its retirement. */
+  retire(sessionId: string): Promise<void> {
+    const peerOf = this.deps.store.getRecord(sessionId)?.peerOf
+    if (!isLivePeer(peerOf)) {
+      return Promise.resolve()
     }
-    await this.deps.store.updatePeerOf(sessionId, (peerOf) => ({
-      ...peerOf,
-      retiredAt: this.deps.now()
-    }))
-    await this.deps.closeChild(sessionId)
+    return runKeyedSerializedOperation(
+      this.acquiring,
+      `${peerOf.leadSessionId}\u0000${peerOf.peerKey}`,
+      () => this.retireNow(sessionId)
+    )
   }
 
   /** Ends every live peer session of a lead. */
@@ -136,7 +137,7 @@ export class PeerSessionRegistry {
       }
     }
     if (live) {
-      await this.retire(live.sessionId)
+      await this.retireNow(live.sessionId)
     }
     const lead = this.deps.store.getRecord(leadSessionId)
     if (!lead) {
@@ -177,6 +178,18 @@ export class PeerSessionRegistry {
           previousModel !== null && previousModel !== peer.model ? previousModel : null
       }
     }
+  }
+
+  // the child stops first: a retired record with a running child would be a peer no one can stop
+  private async retireNow(sessionId: string): Promise<void> {
+    if (!isLivePeer(this.deps.store.getRecord(sessionId)?.peerOf)) {
+      return
+    }
+    await this.deps.closeChild(sessionId)
+    await this.deps.store.updatePeerOf(sessionId, (peerOf) => ({
+      ...peerOf,
+      retiredAt: this.deps.now()
+    }))
   }
 
   private newestRetired(leadSessionId: string, peerKey: string): ConsultRecord | null {

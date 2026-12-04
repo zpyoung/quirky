@@ -3,6 +3,7 @@ import { readInjectedAgentSessionId } from '../../shared/agent-session-caller-en
 import { AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY } from '../../shared/consult/consult-capability'
 import { resolvePeerRef } from '../../shared/consult/consult-saved-peer'
 import { ASK_MAX_CHUNK_MS } from '../../shared/fork-ask-question-tool/ask-question-schema'
+import { isTuiAgent } from '../../shared/tui-agent-config'
 import type {
   AgentSessionConsultOpenPointResult,
   AgentSessionConsultRosterResult,
@@ -102,23 +103,42 @@ export type ConsultTarget = { peers: { name: string; key: string }[]; brief: str
 
 type RosterPeer = AgentSessionConsultRosterResult['peers'][number]
 
-/** A saved peer's name, or `harness/model` for a harness the roster offers ad hoc. */
+/**
+ * A saved peer's name, or `harness/model` for a harness the roster offers ad hoc. A known harness
+ * the roster doesn't offer, or offers as unavailable here, is refused rather than read as the brief.
+ */
 function peerKeyFor(word: string, roster: readonly RosterPeer[]): string | undefined {
   const saved = roster.find((peer) => peer.saved && peer.name === word)
   if (saved) {
     return saved.key
   }
   const adHoc = resolvePeerRef({ kind: 'name', name: word }, [])
-  // the roster's ad hoc rows are one per harness, with an empty model
-  return adHoc &&
-    roster.some((peer) => !peer.saved && peer.model === '' && peer.agent === adHoc.agent)
-    ? adHoc.key
-    : undefined
+  if (!adHoc || !isTuiAgent(adHoc.agent)) {
+    return undefined
+  }
+  // the roster's ad hoc rows are one per eligible harness, with an empty model
+  const harness = roster.find(
+    (peer) => !peer.saved && peer.model === '' && peer.agent === adHoc.agent
+  )
+  if (!harness) {
+    throw new RuntimeClientError(
+      'unavailable',
+      `${adHoc.agent} can't be a peer: Quirky can't keep it read-only. Nothing was sent.`
+    )
+  }
+  if (harness.unavailableReason !== null) {
+    throw new RuntimeClientError(
+      'unavailable',
+      `${adHoc.agent} isn't available as a peer on this host: ${harness.unavailableReason}. Nothing was sent.`
+    )
+  }
+  return adHoc.key
 }
 
 /**
  * Splits `<peer>... <brief>`: every leading word that names a saved peer or a `harness/model` is a
- * peer, and the first word that names neither starts the brief.
+ * peer, and the first word that names neither starts the brief. A leading `harness/model` of a
+ * known harness that can't be a peer here throws `unavailable`.
  */
 export function splitConsultWords(
   words: readonly string[],

@@ -2,7 +2,10 @@
 // charged to the owner message that was newest when it started, so one finishing after the next
 // owner message never charges that message. A failed peer is refunded; a Retry is free.
 
-import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  parseAgentJournalItemKey
+} from '../../../shared/agent-session-journal-item-key'
 import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
 import type {
   AgentJournalQuestionItem,
@@ -125,11 +128,28 @@ export type BudgetQuestionInput = {
  * chat, and resolves with the answer. A dismissed question and a stopped turn both read as
  * Continue without.
  */
+const BUDGET_QUESTION_PREFIX = 'consult-budget:'
+
+function budgetQuestionIdentity(consultId: string) {
+  return { provider: 'quirky' as const, clientMessageId: `${BUDGET_QUESTION_PREFIX}${consultId}` }
+}
+
+/** The lead journal item that asks about a consult past the budget. */
+export function budgetQuestionItemId(consultId: string): string {
+  return agentJournalItemKey(budgetQuestionIdentity(consultId))
+}
+
+/** The consult a lead journal item asks the budget question for; null for any other item. */
+export function budgetQuestionConsultId(itemId: string): string | null {
+  const identity = parseAgentJournalItemKey(itemId)
+  return identity?.provider === 'quirky' &&
+    identity.clientMessageId.startsWith(BUDGET_QUESTION_PREFIX)
+    ? identity.clientMessageId.slice(BUDGET_QUESTION_PREFIX.length)
+    : null
+}
+
 export async function askToExceedBudget(input: BudgetQuestionInput): Promise<BudgetQuestionAnswer> {
-  const identity = {
-    provider: 'quirky' as const,
-    clientMessageId: `consult-budget:${input.consultId}`
-  }
+  const identity = budgetQuestionIdentity(input.consultId)
   const itemId = agentJournalItemKey(identity)
   const names = input.peerNames.join(', ')
   const question: AgentJournalQuestionItem = {
@@ -153,9 +173,13 @@ export async function askToExceedBudget(input: BudgetQuestionInput): Promise<Bud
   const answered = new Promise<BudgetQuestionAnswer>((resolve) => {
     settle = resolve
   })
-  const release = registerHostQuestion(input.leadSessionId, itemId, (optionId) =>
+  const release = registerHostQuestion(input.leadSessionId, itemId, (optionId) => {
+    if (optionId === null) {
+      void dismiss()
+      return
+    }
     settle(optionId === BUDGET_ALLOW_OPTION_ID ? 'allow' : 'continue-without')
-  )
+  })
   const dismiss = async (): Promise<void> => {
     release()
     const current = input.journal.itemBody(itemId)

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AgentSessionOptionsResult } from '../../../../../shared/agent-session-wire'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/structured-agent-session-client'
@@ -6,19 +6,35 @@ import { callStructuredAgentSession } from '@/runtime/structured-agent-session-c
 export type PeerSessionFacts = NonNullable<AgentSessionOptionsResult['peer']>
 
 /**
- * Whether the session serves as another chat's peer, by the host's options answer: the peer
- * when it does, null when it doesn't or the host predates peers, undefined until the host answers.
- * Read once per session, since a session never becomes or stops being a peer.
+ * Whether the session is or was another chat's peer, by the host's options answer: the peer when
+ * it is, null when it isn't or the host predates peers, undefined until the host answers. A live
+ * peer is read again when its tab is shown and on `refresh`, since Start fresh retires it.
  */
 export function usePeerSession(
   target: RuntimeClientTarget,
   sessionId: string,
-  enabled: boolean
-): PeerSessionFacts | null | undefined {
+  enabled: boolean,
+  isVisible: boolean
+): { peer: PeerSessionFacts | null | undefined; refresh: () => void } {
   const [answer, setAnswer] = useState<{
     sessionId: string
     peer: PeerSessionFacts | null
   } | null>(null)
+  const [generation, setGeneration] = useState(0)
+  const refresh = useCallback(() => setGeneration((value) => value + 1), [])
+  const peer = answer?.sessionId === sessionId ? answer.peer : undefined
+  const livePeer = peer ? !peer.retired : false
+  const livePeerRef = useRef(livePeer)
+  useEffect(() => {
+    livePeerRef.current = livePeer
+  }, [livePeer])
+
+  useEffect(() => {
+    if (isVisible && livePeerRef.current) {
+      refresh()
+    }
+  }, [isVisible, refresh])
+
   useEffect(() => {
     if (!enabled) {
       return
@@ -32,20 +48,17 @@ export function usePeerSession(
           setAnswer({ sessionId, peer: result.peer ?? null })
         }
       })
-      // a failed read is no evidence of a peer; the chat keeps its composer
+      // a failed first read is no evidence of a peer; a failed re-read keeps what the host said
       .catch(() => {
         if (current) {
-          setAnswer({ sessionId, peer: null })
+          setAnswer((previous) =>
+            previous?.sessionId === sessionId ? previous : { sessionId, peer: null }
+          )
         }
       })
     return () => {
       current = false
     }
-  }, [enabled, sessionId, target])
-  return answer?.sessionId === sessionId ? answer.peer : undefined
-}
-
-/** The peer's key when the host names it, which Start fresh from the peer's own tab needs. */
-export function peerSessionKey(peer: PeerSessionFacts): string | null {
-  return 'peerKey' in peer && typeof peer.peerKey === 'string' ? peer.peerKey : null
+  }, [enabled, generation, sessionId, target])
+  return { peer, refresh }
 }

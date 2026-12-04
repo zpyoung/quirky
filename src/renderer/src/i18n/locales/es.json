@@ -18623,6 +18623,7 @@
         "nameRequired": "Ponle un nombre al par.",
         "nameSyntax": "Usa de 1 a 32 letras minúsculas, dígitos, guiones o guiones bajos, empezando por una letra o un dígito.",
         "nameIsHarness": "\"{{name}}\" es el nombre de un harness, así que @@{{name}} sería ambiguo. Elige otro nombre.",
+        "nameIsSubcommand": "\"{{name}}\" es un comando de quirky consult, así que no puede nombrar a un par. Elige otro nombre.",
         "nameTaken": "Otro par ya tiene este nombre.",
         "searchTitle": "Pares",
         "searchDescription": "Pares de harness y modelo guardados con los que un chat puede consultar o debatir.",
@@ -18833,6 +18834,7 @@
       },
       "consult": {
         "peerSessionNotice": "Sesión de par de solo lectura. Para preguntarle algo a {{peer}}, usa @@{{peer}} en el chat principal. Cerrar esta pestaña la oculta y conserva la sesión.",
+        "peerSessionEnded": "La sesión de {{peer}} terminó. La próxima consulta a {{peer}} inicia una sesión nueva.",
         "startFresh": "Empezar de nuevo",
         "decisionTitle": "Título",
         "decisionContext": "Contexto",

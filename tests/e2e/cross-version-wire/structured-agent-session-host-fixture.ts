@@ -1,4 +1,5 @@
-import { vi } from 'vitest'
+import { expect, vi } from 'vitest'
+import { AGENT_SESSION_CONSULT_ITEMS_CAPABILITY } from '../../../src/shared/consult/consult-capability'
 import type { StructuredAgentSessionAdapter } from '../../../src/main/native-chat/agent-session-wire/structured-agent-session-adapter'
 import { startsWhenPublished } from '../../../src/main/native-chat/agent-session-wire/structured-agent-session-instant-start.test-support'
 import type { AgentSessionRecordStore } from '../../../src/main/runtime/agent-session-record-store'
@@ -185,6 +186,101 @@ export const turnItemSkew = {
         { ...TURN_ROW, body: { kind: 'status', turnLifecycle: TURN } }
       ],
       [[...current.capabilities], { ...TURN_ROW, body: { kind: 'turn', ...TURN } }]
+    ] as const
+  }
+}
+
+const CONSULT_ROW = { revision: 1, sequence: 1, observedAt: 1 }
+const CONSULT_BODIES = [
+  {
+    kind: 'peer-card',
+    consultId: 'consult-1',
+    peerKey: 'saved:peer-1',
+    peerSessionId: 'peer-session-1',
+    peer: {
+      name: 'fable',
+      agent: 'claude',
+      model: 'claude-fable-5-2',
+      effort: null,
+      color: 'peer-2',
+      harnessVersion: null
+    },
+    askedBy: 'lead',
+    brief: 'Is it safe?',
+    debate: null,
+    state: 'replied',
+    activity: null,
+    reply: 'not safe, renewLease releases the lock',
+    failure: null,
+    usage: null,
+    modelChangedFrom: null,
+    startedAt: 1,
+    finishedAt: 2
+  },
+  {
+    kind: 'debate-round',
+    debateId: 'debate-1',
+    peerName: 'neon',
+    topic: 'Locks',
+    round: 2,
+    rounds: 3,
+    state: 'running',
+    summaryItemId: null,
+    decision: { state: 'unavailable', decisionId: null, reason: null }
+  },
+  {
+    kind: 'open-point',
+    openPointId: 'point-1',
+    peerName: 'neon',
+    text: 'the renew holds the lock',
+    source: 'lead',
+    sourceItemId: null,
+    state: 'open',
+    resolvedAt: null,
+    deliveredToLead: false
+  }
+] as const
+
+/** A peer card, a debate round and an open point in the lead's journal, and what each skew is
+ *  published. The old client is the baseline's list minus the consult-items capability, so the
+ *  downgrade stays exercised after a release ships it. */
+export const consultItemSkew = {
+  install(sessionId: string, workspaceId: string): void {
+    const host = structuredHostStub(sessionId, workspaceId)
+    const items = CONSULT_BODIES.map((body, index) => ({
+      ...CONSULT_ROW,
+      itemId: `consult-item-${index}`,
+      body
+    }))
+    host.history.mockReturnValue({ ok: true, page: { items } })
+    setStructuredAgentSessionHost(installableHost(host))
+  },
+  clients(
+    baseline: { capabilities: readonly string[] },
+    current: { capabilities: readonly string[] }
+  ) {
+    const old = baseline.capabilities.filter((c) => c !== AGENT_SESSION_CONSULT_ITEMS_CAPABILITY)
+    return [
+      [
+        [...old, STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY],
+        [
+          'fable replied: not safe, renewLease releases the lock',
+          'Debate with neon · round 2 of 3 (running)',
+          expect.stringContaining('the renew holds the lock')
+        ].map((text, index) => ({
+          ...CONSULT_ROW,
+          itemId: `consult-item-${index}`,
+          body: { kind: 'status', text, tone: 'muted' }
+        }))
+      ],
+      [
+        [...current.capabilities, AGENT_SESSION_CONSULT_ITEMS_CAPABILITY],
+        CONSULT_BODIES.map((body, index) => ({
+          ...CONSULT_ROW,
+          itemId: `consult-item-${index}`,
+          body
+        }))
+      ]
     ] as const
   }
 }

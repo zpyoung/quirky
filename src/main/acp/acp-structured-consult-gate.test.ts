@@ -123,13 +123,15 @@ describe('the consult peer gate on ACP requests', () => {
     expect(await hasPromptRow(rig)).toBe(false)
   })
 
-  it('reads the record at each request, so a retired peer is gated no longer', async () => {
+  it('reads the record at each request, and a retired peer stays gated', async () => {
     const rig = await runningTurn(true)
     const editCall = { kind: 'edit', locations: [{ path: '/workspace/project/src/app.ts' }] }
 
     expect(await permission(rig, 3, editCall)).toMatchObject(REFUSED)
     peerOf = livePeer(10)
-    expect(await permission(rig, 4, editCall)).toMatchObject(ALLOWED)
+    expect(await permission(rig, 4, editCall)).toMatchObject(REFUSED)
+    peerOf = undefined
+    expect(await permission(rig, 5, editCall)).toMatchObject(ALLOWED)
   })
 
   it("answers the agent's question with the consulted text, opening no card", async () => {

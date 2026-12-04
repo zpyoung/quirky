@@ -253,8 +253,8 @@ describe('Claude consult permissions', () => {
     expect(control.prompts.find('Bash')).toBeNull()
   })
 
-  it('reads the peer record at each call, so a retired peer is gated no longer', async () => {
-    let current = peerOf(null)
+  it('reads the peer record at each call, and a retired peer stays gated', async () => {
+    let current: ReturnType<typeof peerOf> | undefined = peerOf(null)
     installConsultPeerSource(() => current)
     const control = callbacksFor()
     const signal = new AbortController().signal
@@ -262,7 +262,12 @@ describe('Claude consult permissions', () => {
       control.canUseTool('Edit', {}, permissionOptions('perm-a', 'tool-a', signal))
     ).resolves.toMatchObject({ behavior: 'deny' })
     current = peerOf(1)
-    void control.canUseTool('Edit', {}, permissionOptions('perm-b', 'tool-b', signal))
+    await expect(
+      control.canUseTool('Edit', {}, permissionOptions('perm-b', 'tool-b', signal))
+    ).resolves.toMatchObject({ behavior: 'deny' })
+    expect(control.emit).not.toHaveBeenCalled()
+    current = undefined
+    void control.canUseTool('Edit', {}, permissionOptions('perm-c', 'tool-c', signal))
     expect(control.emit).toHaveBeenCalledWith(expect.objectContaining({ type: 'prompt' }))
   })
 

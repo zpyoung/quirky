@@ -18791,6 +18791,7 @@
         "nameRequired": "Donnez un nom au pair.",
         "nameSyntax": "Utilisez de 1 à 32 lettres minuscules, chiffres, tirets ou tirets bas, en commençant par une lettre ou un chiffre.",
         "nameIsHarness": "« {{name}} » est un nom de harness, donc @@{{name}} serait ambigu. Choisissez un autre nom.",
+        "nameIsSubcommand": "« {{name}} » est une commande de quirky consult et ne peut donc pas nommer un pair. Choisissez un autre nom.",
         "nameTaken": "Un autre pair porte déjà ce nom.",
         "searchTitle": "Pairs",
         "searchDescription": "Paires harness et modèle enregistrées qu’un chat peut consulter ou avec lesquelles il peut débattre.",
@@ -18949,6 +18950,7 @@
       },
       "consult": {
         "peerSessionNotice": "Session de pair en lecture seule. Pour interroger {{peer}}, utilisez @@{{peer}} dans le chat principal. Fermer cet onglet le masque et conserve la session.",
+        "peerSessionEnded": "La session de {{peer}} est terminée. La prochaine consultation de {{peer}} démarre une nouvelle session.",
         "startFresh": "Repartir de zéro",
         "decisionTitle": "Titre",
         "decisionContext": "Contexte",

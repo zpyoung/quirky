@@ -18687,6 +18687,7 @@
         "nameRequired": "请为对等方命名。",
         "nameSyntax": "请使用 1 到 32 个小写字母、数字、短横线或下划线,并以字母或数字开头。",
         "nameIsHarness": "“{{name}}”是 harness 名称,@@{{name}} 会产生歧义。请换一个名称。",
+        "nameIsSubcommand": "“{{name}}”是 quirky consult 的命令,不能用作对等方名称。请换一个名称。",
         "nameTaken": "已有另一个对等方使用此名称。",
         "searchTitle": "对等方",
         "searchDescription": "聊天可用于咨询或辩论的已保存 harness 与模型组合。",
@@ -18845,6 +18846,7 @@
       },
       "consult": {
         "peerSessionNotice": "只读的对等方会话。要向 {{peer}} 提问,请在主聊天中使用 @@{{peer}}。关闭此标签页只会将其隐藏,会话会保留。",
+        "peerSessionEnded": "{{peer}} 的会话已结束。下次咨询 {{peer}} 时会开始新的会话。",
         "startFresh": "重新开始",
         "decisionTitle": "标题",
         "decisionContext": "背景",

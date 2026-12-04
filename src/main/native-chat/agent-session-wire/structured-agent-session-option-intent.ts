@@ -14,7 +14,7 @@ import {
 } from './structured-agent-session-pick-reply'
 import { pickAgentSessionOption } from '../../runtime/agent-session-record-options'
 import { isAgentSessionRefusalError } from '../../../shared/agent-session-wire-refusals'
-import { isLivePeer } from '../../../shared/consult/consult-peer-record'
+import { isConsultPeerRecord } from '../consult-peer-session-gate'
 
 /** Whether the agent takes this pick: a permission mode it offers, or an option key it names. */
 function acceptsOptionPick(
@@ -73,7 +73,7 @@ export async function recordStructuredAgentSessionOptionIntent(
       )
     }
   }
-  if (input.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID && isLivePeer(record.peerOf)) {
+  if (input.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID && isConsultPeerRecord(record.peerOf)) {
     return {
       ok: false,
       refusal: refuse(

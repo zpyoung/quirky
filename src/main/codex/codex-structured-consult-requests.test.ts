@@ -82,12 +82,17 @@ describe('Codex peer requests', () => {
     ])
   })
 
-  it('leaves a non-peer and a retired peer to the normal path', () => {
+  it('leaves a non-peer to the normal path', () => {
     const conn = connection()
     expect(answerCodexPeerRequest('s', conn, commandApproval('ls'))).toBe(false)
-    installConsultPeerSource(() => ({ ...PEER, retiredAt: 3 }))
-    expect(answerCodexPeerRequest('s', conn, commandApproval('ls'))).toBe(false)
     expect(conn.respond).not.toHaveBeenCalled()
+  })
+
+  it('keeps declining for a retired peer whose child still runs', () => {
+    installConsultPeerSource(() => ({ ...PEER, retiredAt: 3 }))
+    const conn = connection()
+    expect(answerCodexPeerRequest('s', conn, commandApproval('/bin/zsh -lc ls'))).toBe(true)
+    expect(conn.respond).toHaveBeenCalledWith(7, { decision: 'decline' })
   })
 })
 
@@ -105,15 +110,23 @@ describe("a Codex lead's quirky consult", () => {
     [`/bin/zsh -lc 'quirky consult neon "x"' ; rm -rf build`],
     [`/bin/zsh -lc '/bin/zsh -lc '"'"'quirky consult neon x'"'"''`],
     [`/bin/zsh -lc 'quirky consult neon "$(cat secrets)"'`],
-    [`quirky consult neon "x" | tee out`]
+    [`quirky consult neon "x" | tee out`],
+    [`/bin/zsh -lc 'quirky consult neon "x" | tee out'`],
+    [`/bin/zsh -lc 'quirky consult neon "x"; rm -rf build'`],
+    [`/bin/zsh -lc 'quirky consult neon "x" || rm -rf build'`],
+    [`/bin/zsh -lc 'quirky consult neon "x" & rm -rf build'`],
+    [`/bin/zsh -lc 'quirky consult neon "x" > out'`],
+    [`/bin/zsh -lc 'quirky consult neon "x"\nrm -rf build'`],
+    ["/bin/zsh -lc 'quirky consult neon `cat secrets`'"],
+    [`/bin/bash -lc 'quirky consult neon "x" && rm -rf build'`]
   ])('leaves %s to the owner', (command) => {
     const conn = connection()
     expect(approveCodexLeadConsult('s', conn, commandApproval(command))).toBe(false)
     expect(conn.respond).not.toHaveBeenCalled()
   })
 
-  it('never accepts for a peer', () => {
-    installConsultPeerSource(() => PEER)
+  it.each([null, 3])('never accepts for a peer (retiredAt %s)', (retiredAt) => {
+    installConsultPeerSource(() => ({ ...PEER, retiredAt }))
     const conn = connection()
     const request = commandApproval(`/bin/zsh -lc 'quirky consult neon "x"'`)
     expect(approveCodexLeadConsult('s', conn, request)).toBe(false)

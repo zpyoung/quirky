@@ -5,6 +5,9 @@ import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session-journa
 import { parsePeerMentions } from '../../../shared/consult/consult-peer-mention'
 import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
 import { openPointIdentity } from '../../../shared/consult/consult-journal-items'
+import { budgetQuestionItemId } from './consult-budget'
+import { forgetConsultLeadDelivery } from './consult-lead-delivery'
+import { answerHostQuestion } from './host-question-prompts'
 import type { ConsultHostPorts } from './consult-host-ports'
 import { consultRoster, savedPeersFrom } from './consult-peer-roster'
 import { refusal, type Consult, type Refusal } from './consult-model'
@@ -23,7 +26,12 @@ export type HostConsultService = ConsultService & {
   engine: ConsultEngine
   /** Stops every consult in flight for a lead, as a rewind needs before it runs. */
   cancelInFlight: (leadSessionId: string) => Promise<void>
+  /** Stops and forgets every consult of a lead whose chat closed, with its budget question and
+   *  any `@@` still waiting for it. */
+  closeLead: (leadSessionId: string) => Promise<void>
 }
+
+const WAIT_NOT_YOURS = 'Only the chat that started a consult waits on it.'
 
 export function createConsultService(ports: ConsultHostPorts): HostConsultService {
   const engine = new ConsultEngine(ports)
@@ -32,6 +40,7 @@ export function createConsultService(ports: ConsultHostPorts): HostConsultServic
     leadSessionId: string,
     consultId: string
   ): { ok: true; consult: Consult } | Refusal => {
+    engine.sweep()
     const consult = engine.consults.get(consultId)
     return consult && consult.leadSessionId === leadSessionId
       ? { ok: true, consult }
@@ -48,9 +57,20 @@ export function createConsultService(ports: ConsultHostPorts): HostConsultServic
     cancelInFlight: async (leadSessionId) => {
       for (const consult of engine.consults.values()) {
         if (consult.leadSessionId === leadSessionId) {
-          consult.runs.forEach((run) => run.stop?.abort())
+          consult.runs.forEach((run) => engine.stopRun(run))
         }
       }
+    },
+
+    closeLead: async (leadSessionId) => {
+      await service.cancelInFlight(leadSessionId)
+      for (const consult of engine.consults.values()) {
+        if (consult.leadSessionId === leadSessionId && consult.status === 'asking') {
+          answerHostQuestion(leadSessionId, budgetQuestionItemId(consult.consultId), null)
+        }
+      }
+      engine.forgetLead(leadSessionId)
+      forgetConsultLeadDelivery(leadSessionId)
     },
 
     start: async (params, caller) => {
@@ -84,15 +104,23 @@ export function createConsultService(ports: ConsultHostPorts): HostConsultServic
     },
 
     wait: async (params, caller) => {
+      if (caller.kind !== 'agent') {
+        return refusal('conflict', WAIT_NOT_YOURS)
+      }
+      const refused = engine.callerRefusal(caller, caller.sessionId)
+      if (refused) {
+        return refused
+      }
+      engine.sweep()
       const consult = engine.consults.get(params.consultId)
       if (!consult) {
-        return refusal('not-found', 'No such consult.')
+        return refusal(
+          'not-found',
+          `No consult ${params.consultId} on this host: it ended when Quirky restarted, or long ago.`
+        )
       }
-      if (caller.kind === 'agent') {
-        const refused = engine.callerRefusal(caller, consult.leadSessionId)
-        if (refused) {
-          return refused
-        }
+      if (consult.leadSessionId !== caller.sessionId || consult.askedBy !== 'lead') {
+        return refusal('conflict', WAIT_NOT_YOURS)
       }
       return { ok: true, ...(await waitForConsultEnvelope(consult, params.chunkMs, ports.now)) }
     },
@@ -157,9 +185,14 @@ export function createConsultService(ports: ConsultHostPorts): HostConsultServic
         }
       })
       // Owner consults are not charged, but they reset the lead's count, as any owner message does.
-      void engine.leadQueue.whenIdle(params.leadSessionId, async () => {
-        engine.launch(consult, [])
-      })
+      void engine.leadQueue
+        .whenIdle(params.leadSessionId, async () => {
+          // a chat closed while this waited has forgotten it
+          if (engine.consults.get(consult.consultId) === consult) {
+            engine.launch(consult, [])
+          }
+        })
+        .catch((error: unknown) => engine.warn('an @@ message could not start', consult, error))
       return { ok: true, consultId: consult.consultId }
     },
 
@@ -176,8 +209,10 @@ export function createConsultService(ports: ConsultHostPorts): HostConsultServic
         return refusal('conflict', 'That peer has nothing to retry.')
       }
       owned.consult.status = 'running'
+      owned.consult.settledAt = null
       // A Retry is free: it is never charged.
       run.charge = null
+      run.stopRequested = false
       void engine.runPeer(owned.consult, run)
       return { ok: true }
     },
@@ -194,7 +229,10 @@ export function createConsultService(ports: ConsultHostPorts): HostConsultServic
       if (!mayActOn(caller, owned.consult)) {
         return refusal('conflict', 'The chat can stop only consults it started.')
       }
-      owned.consult.runs.get(params.peerKey)?.stop?.abort()
+      const run = owned.consult.runs.get(params.peerKey)
+      if (run) {
+        engine.stopRun(run)
+      }
       return { ok: true }
     },
 
@@ -211,7 +249,7 @@ export function createConsultService(ports: ConsultHostPorts): HostConsultServic
         for (const consult of engine.consults.values()) {
           consult.runs.forEach((run) => {
             if (run.sessionId === live.sessionId) {
-              run.stop?.abort()
+              engine.stopRun(run)
             }
           })
         }

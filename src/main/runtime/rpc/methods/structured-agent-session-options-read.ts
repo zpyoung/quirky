@@ -102,8 +102,13 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
       const peerOf = host.deps.store.getRecord(params.sessionId)?.peerOf
       return {
         ...result,
-        peer: isLivePeer(peerOf)
-          ? { leadSessionId: peerOf.leadSessionId, name: peerOf.peer.name }
+        peer: peerOf
+          ? {
+              leadSessionId: peerOf.leadSessionId,
+              name: peerOf.peer.name,
+              peerKey: peerOf.peerKey,
+              retired: !isLivePeer(peerOf)
+            }
           : null
       }
     }
