@@ -6,6 +6,7 @@ import type {
 import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
 import { detectLanguage } from '@/lib/language-detect'
 import { activateAndRevealWorkspace } from '@/lib/worktree-activation'
+import { selectWorkstreamHomeHostId } from '@/fork-workstreams/workstream-selectors'
 import { useAppStore } from '@/store'
 
 /** The markdown files every workstream keeps in its home folder. */
@@ -27,15 +28,17 @@ export function activateWorkspaceKey(workspaceKey: string, hostId: string): bool
   )
 }
 
-/** Opens one of the workstream's home-folder docs in the editor, in the home workspace. */
-export function openDoc(workstream: Workstream, fileName: string): void {
+/** Opens one of the workstream's home-folder docs in the editor, in the home workspace on the host that owns it. */
+export function openDoc(workstream: Pick<Workstream, 'id' | 'home'>, fileName: string): void {
   const { home } = workstream
-  if (!activateWorkspaceKey(home.workspaceKey, home.hostId)) {
+  const state = useAppStore.getState()
+  const hostId = selectWorkstreamHomeHostId(state, workstream)
+  if (!activateWorkspaceKey(home.workspaceKey, hostId)) {
     return
   }
   const filePath = `${home.folderPath}/${fileName}`
-  const host = parseExecutionHostId(home.hostId)
-  useAppStore.getState().openFile({
+  const host = parseExecutionHostId(hostId)
+  state.openFile({
     filePath,
     relativePath: fileName,
     worktreeId: home.workspaceKey,

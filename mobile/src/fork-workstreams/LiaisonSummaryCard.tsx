@@ -122,14 +122,16 @@ export function LiaisonSummaryCard({
       ) : null}
       {PART_LABELS.map(({ part, label }) => {
         const text = latest[part]
-        if (part === 'risks' && text === '') {
+        const isChanged = changed.includes(part)
+        if (part === 'risks' && text === '' && !isChanged) {
           return null
         }
-        const isChanged = changed.includes(part)
         return (
           <View key={part} style={[styles.part, isChanged && styles.partChanged]}>
             <Text style={styles.partLabel}>{isChanged ? `${label} · changed` : label}</Text>
-            <Text style={styles.partText}>{text}</Text>
+            <Text style={text === '' ? styles.partEmpty : styles.partText}>
+              {text === '' ? 'None' : text}
+            </Text>
           </View>
         )
       })}
@@ -183,6 +185,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5
   },
   partText: { fontSize: typography.bodySize, color: colors.textPrimary },
+  partEmpty: { fontSize: typography.bodySize, color: colors.textMuted },
   footer: {
     flexDirection: 'row',
     alignItems: 'center',

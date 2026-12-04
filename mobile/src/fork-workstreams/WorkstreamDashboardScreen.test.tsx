@@ -694,6 +694,23 @@ describe('LiaisonSummaryCard on the Dashboard segment', () => {
     expect(shows('1 change since you looked')).toBe(true)
   })
 
+  it('keeps a cleared Risks part visible as changed until it is seen', () => {
+    mocks.entries = [
+      entry({
+        liaisonSummaries: [
+          summaryVersion(1, { risks: 'Ordering is untested' }),
+          summaryVersion(2, { whereThingsStand: 'Stand v1', next: 'Next v1' })
+        ],
+        liaisonSummarySeenVersion: 1
+      })
+    ]
+    renderScreen(CAPABLE_WITH_SUMMARY)
+
+    expect(shows('Risks · changed')).toBe(true)
+    expect(shows('None')).toBe(true)
+    expect(shows('1 change since you looked')).toBe(true)
+  })
+
   it('marks the latest version seen and shows Up to date', async () => {
     mocks.entries = [
       entry({
