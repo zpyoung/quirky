@@ -18907,7 +18907,15 @@
         "cardAria": "{{peer}} からの返信",
         "modelChanged": "{{peer}} は {{model}} を使用するようになりました",
         "incompleteStopped": "未完了: あなたが停止しました",
-        "incomplete": "未完了"
+        "incomplete": "未完了",
+        "refusedPeerUnknown": "その名前の保存済みピアはありません。",
+        "refusedPeerUnavailable": "そのピアのハーネスはこのホストでは利用できません。",
+        "refusedPeerIneligible": "そのハーネスはピアにできません。Quirky が読み取り専用に保てないためです。",
+        "refusedCallerIsPeer": "ピアは相談を開始できません。",
+        "refusedNotFound": "その相談または討論はこのホストにもうありません。",
+        "refusedConflict": "その間に変更されました。もう一度お試しください。",
+        "refusedUnavailable": "このホストの相談機能に接続できませんでした。",
+        "notStarted": "このチャットはまだ起動中です。開いてからもう一度お試しください。"
       },
       "turn": {
         "peerWaiting": "{{agent}} は 1 件のピアを待っています",

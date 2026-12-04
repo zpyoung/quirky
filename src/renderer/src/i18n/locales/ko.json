@@ -18907,7 +18907,15 @@
         "cardAria": "{{peer}}의 답변",
         "modelChanged": "{{peer}}이(가) 이제 {{model}}을(를) 사용합니다",
         "incompleteStopped": "미완료: 직접 중지했습니다",
-        "incomplete": "미완료"
+        "incomplete": "미완료",
+        "refusedPeerUnknown": "그 이름의 저장된 피어가 없습니다.",
+        "refusedPeerUnavailable": "그 피어의 하네스는 이 호스트에서 사용할 수 없습니다.",
+        "refusedPeerIneligible": "그 하네스는 피어가 될 수 없습니다. Quirky가 읽기 전용으로 유지할 수 없습니다.",
+        "refusedCallerIsPeer": "피어는 상담을 시작할 수 없습니다.",
+        "refusedNotFound": "그 상담 또는 토론은 더 이상 이 호스트에 없습니다.",
+        "refusedConflict": "그 사이에 변경되었습니다. 다시 시도하세요.",
+        "refusedUnavailable": "이 호스트의 상담 기능에 연결할 수 없습니다.",
+        "notStarted": "이 채팅은 아직 시작 중입니다. 열린 후 다시 시도하세요."
       },
       "turn": {
         "peerWaiting": "{{agent}}이(가) 피어 1명을 기다리는 중",

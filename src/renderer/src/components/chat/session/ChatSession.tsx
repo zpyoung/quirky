@@ -222,7 +222,6 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
     sessionId,
     target,
     fence: controller.fence,
-    agentLabel,
     ...(peer ? { leadSessionId: peer.leadSessionId } : {})
   })
   const peerKeyOfTab = peer ? peerSessionKey(peer) : null

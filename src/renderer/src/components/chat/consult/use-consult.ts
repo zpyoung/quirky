@@ -16,7 +16,7 @@ import type {
   AgentSessionConsultStopPeerResult
 } from '../../../../../shared/rpc-contract/consult-params'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
-import { useStructuredAgentSessionMutate } from '@/components/native-chat/use-structured-agent-session-mutate'
+import { callConsult } from './consult-call'
 import { useStructuredAgentSessionHostCapability } from '@/runtime/structured-agent-session-host-capability'
 
 const METHOD = 'agentSession.consult'
@@ -61,11 +61,10 @@ export function useConsult(args: {
   sessionId: string
   target: RuntimeClientTarget
   fence: number | null
-  agentLabel: string
   /** The chat whose consults these are, when it is not `sessionId` itself. */
   leadSessionId?: string
 }): ConsultController {
-  const { sessionId, target, fence, agentLabel } = args
+  const { sessionId, target, fence } = args
   const leadSessionId = args.leadSessionId ?? sessionId
   const served = useStructuredAgentSessionHostCapability(
     target,
@@ -75,16 +74,16 @@ export function useConsult(args: {
   useEffect(() => {
     stateRef.current = { fence }
   }, [fence])
-  const { mutate } = useStructuredAgentSessionMutate({
-    sessionId,
-    target,
-    stateRef,
-    agentName: agentLabel,
-    enabled: served
-  })
   const actions = useMemo<ConsultActions>(() => {
+    // the fence is read at press time, so a write never targets a runtime the chat replaced
     const call = async <T>(name: string, fields: Record<string, unknown>): Promise<T | null> =>
-      mutate<T>(`${METHOD}.${name}`, `${METHOD}.${name}`, { leadSessionId, ...fields })
+      callConsult<T>({
+        target,
+        sessionId,
+        fence: stateRef.current.fence,
+        method: `${METHOD}.${name}`,
+        fields: { leadSessionId, ...fields }
+      })
     const took = async <T>(name: string, fields: Record<string, unknown>): Promise<boolean> =>
       (await call<T>(name, fields)) !== null
     return {
@@ -123,6 +122,6 @@ export function useConsult(args: {
           })
         )?.decisionId ?? null
     }
-  }, [leadSessionId, mutate])
+  }, [leadSessionId, sessionId, target])
   return useMemo(() => ({ served, actions }), [actions, served])
 }

@@ -19011,7 +19011,15 @@
         "cardAria": "Réponse de {{peer}}",
         "modelChanged": "{{peer}} utilise désormais {{model}}",
         "incompleteStopped": "Incomplet : vous l’avez arrêté",
-        "incomplete": "Incomplet"
+        "incomplete": "Incomplet",
+        "refusedPeerUnknown": "Aucun pair enregistré ne porte ce nom.",
+        "refusedPeerUnavailable": "Le harness de ce pair n’est pas disponible sur cet hôte.",
+        "refusedPeerIneligible": "Ce harness ne peut pas être un pair : Quirky ne peut pas le garder en lecture seule.",
+        "refusedCallerIsPeer": "Les pairs ne peuvent pas lancer de consultations.",
+        "refusedNotFound": "Cette consultation ou ce débat n’est plus sur cet hôte.",
+        "refusedConflict": "Cela a changé entre-temps. Réessayez.",
+        "refusedUnavailable": "Impossible d’accéder aux consultations sur cet hôte.",
+        "notStarted": "Ce chat démarre encore. Réessayez une fois qu’il est ouvert."
       },
       "turn": {
         "peerWaiting": "{{agent}} attend 1 pair",

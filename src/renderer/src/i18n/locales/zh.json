@@ -18907,7 +18907,15 @@
         "cardAria": "{{peer}} 的回复",
         "modelChanged": "{{peer}} 现在使用 {{model}}",
         "incompleteStopped": "未完成:你已将其停止",
-        "incomplete": "未完成"
+        "incomplete": "未完成",
+        "refusedPeerUnknown": "没有使用该名称的已保存同伴。",
+        "refusedPeerUnavailable": "该同伴的 harness 在此主机上不可用。",
+        "refusedPeerIneligible": "该 harness 不能作为同伴：Quirky 无法保持其只读。",
+        "refusedCallerIsPeer": "同伴不能发起咨询。",
+        "refusedNotFound": "该咨询或辩论已不在此主机上。",
+        "refusedConflict": "期间已发生变化。请重试。",
+        "refusedUnavailable": "无法连接此主机上的咨询功能。",
+        "notStarted": "此聊天仍在启动。打开后请重试。"
       },
       "turn": {
         "peerWaiting": "{{agent}} 正在等待 1 个对等方",

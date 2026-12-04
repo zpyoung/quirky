@@ -18895,7 +18895,15 @@
         "cardAria": "Respuesta de {{peer}}",
         "modelChanged": "{{peer}} ahora usa {{model}}",
         "incompleteStopped": "Incompleto: lo detuviste",
-        "incomplete": "Incompleto"
+        "incomplete": "Incompleto",
+        "refusedPeerUnknown": "Ningún par guardado tiene ese nombre.",
+        "refusedPeerUnavailable": "El harness de ese par no está disponible en este host.",
+        "refusedPeerIneligible": "Ese harness no puede ser un par: Quirky no puede mantenerlo en solo lectura.",
+        "refusedCallerIsPeer": "Los pares no pueden iniciar consultas.",
+        "refusedNotFound": "Esa consulta o debate ya no está en este host.",
+        "refusedConflict": "Eso cambió mientras tanto. Inténtalo de nuevo.",
+        "refusedUnavailable": "No se pudo acceder a las consultas en este host.",
+        "notStarted": "Este chat aún se está iniciando. Inténtalo de nuevo cuando se haya abierto."
       },
       "turn": {
         "peerWaiting": "{{agent}} está esperando a 1 par",

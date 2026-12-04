@@ -36,7 +36,18 @@ export function useConsultTurnEnv(args: {
       if (worktreeId === null || !isTuiAgent(peer.agent)) {
         return
       }
-      const agent = peer.agent
+      // the labelled tab exists before reveal publishes one, which would otherwise take its place
+      openStructuredAgentSessionProvisionalTab({
+        worktreeId,
+        executionHostId: executionHostIdForStructuredTarget(target),
+        sessionId: peerSessionId,
+        agent: peer.agent,
+        afterTabId: tabId,
+        label: translate('components.chat.consult.peerTabLabel', '{{peer}} (peer of {{chat}})', {
+          peer: peer.name,
+          chat: chatLabel
+        })
+      })
       void callStructuredAgentSession<RevealReply>(target, 'agentSession.reveal', {
         sessionId: peerSessionId
       })
@@ -44,18 +55,6 @@ export function useConsultTurnEnv(args: {
           if (reply?.ok !== true) {
             throw new Error('not revealed')
           }
-          openStructuredAgentSessionProvisionalTab({
-            worktreeId,
-            executionHostId: executionHostIdForStructuredTarget(target),
-            sessionId: peerSessionId,
-            agent,
-            afterTabId: tabId,
-            label: translate(
-              'components.chat.consult.peerTabLabel',
-              '{{peer}} (peer of {{chat}})',
-              { peer: peer.name, chat: chatLabel }
-            )
-          })
         })
         .catch(() => {
           toast.error(

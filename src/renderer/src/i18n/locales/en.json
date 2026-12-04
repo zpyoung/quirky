@@ -19865,7 +19865,15 @@
         "cardAria": "Reply from {{peer}}",
         "modelChanged": "{{peer}} now uses {{model}}",
         "incompleteStopped": "Incomplete: you stopped it",
-        "incomplete": "Incomplete"
+        "incomplete": "Incomplete",
+        "refusedPeerUnknown": "No saved peer has that name.",
+        "refusedPeerUnavailable": "That peer's harness isn't available on this host.",
+        "refusedPeerIneligible": "That harness can't be a peer: Quirky can't keep it read-only.",
+        "refusedCallerIsPeer": "Peers can't start consults.",
+        "refusedNotFound": "That consult or debate is no longer on this host.",
+        "refusedConflict": "That changed in the meantime. Try again.",
+        "refusedUnavailable": "Couldn't reach consults on this host.",
+        "notStarted": "This chat is still starting. Try again once it has opened."
       }
     },
     "tab-bar": {
