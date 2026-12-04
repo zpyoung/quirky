@@ -38,8 +38,10 @@ import {
   pendingAgentSessionRewindFork,
   type AgentSessionRewindFork
 } from '../../shared/agent-session-rewind'
-import { isLivePeer } from '../../shared/consult/consult-peer-record'
-import { consultPeerLaunchBasis } from '../native-chat/consult-peer-session-gate'
+import {
+  consultPeerLaunchBasis,
+  isConsultPeerRecord
+} from '../native-chat/consult-peer-session-gate'
 
 export { claudeSessionIdForQuirkySession }
 
@@ -196,7 +198,7 @@ export function claudeStructuredLaunchPart(
   return async (launchBasis, identity) => {
     const basis = consultPeerLaunchBasis(launchBasis)
     const { record } = basis
-    const peer = isLivePeer(record.peerOf)
+    const peer = isConsultPeerRecord(record.peerOf)
     const accountHome = requireLegacyAgentSessionAccountHome(record.accountHome)
     const router = getClaudeProfileRouter()
     // A Claude record's chain holds only Claude handles; the launch admission refuses anything else.

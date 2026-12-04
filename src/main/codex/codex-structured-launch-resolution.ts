@@ -16,8 +16,10 @@ import {
   CODEX_PEER_READ_ONLY_POLICY,
   codexStructuredPermissionPolicy
 } from './codex-structured-permission-policy'
-import { isLivePeer } from '../../shared/consult/consult-peer-record'
-import { consultPeerLaunchBasis } from '../native-chat/consult-peer-session-gate'
+import {
+  consultPeerLaunchBasis,
+  isConsultPeerRecord
+} from '../native-chat/consult-peer-session-gate'
 import { codexStructuredLaunchArgs } from './codex-structured-launch-args'
 import { quirkySkillDelivery } from '../native-chat/shared-skills/shared-skill-quirky-delivery'
 import {
@@ -120,7 +122,7 @@ export function codexStructuredLaunchPart(
         // forked or adopted head names a conversation Codex held.
         ...(resumeThreadId && head?.origin === 'created' ? { supersedeIfUnsaved: true } : {}),
         // States every posture outright: a resume inherits the last one for any field left absent.
-        permissionPolicy: isLivePeer(record.peerOf)
+        permissionPolicy: isConsultPeerRecord(record.peerOf)
           ? CODEX_PEER_READ_ONLY_POLICY
           : codexStructuredPermissionPolicy(basis.permissionMode ?? 'ask'),
         ...(model ? { model } : {}),
