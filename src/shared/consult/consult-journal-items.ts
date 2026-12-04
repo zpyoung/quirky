@@ -45,6 +45,9 @@ export type AgentJournalPeerCardItem = {
   kind: 'peer-card'
   consultId: string
   peerSessionId: string
+  /** `ResolvedPeer.key`, which Retry, Stop and Start fresh name. Absent on items an older host
+   *  wrote. */
+  peerKey?: string
   peer: AgentSessionPeerSnapshot
   askedBy: 'lead' | 'owner'
   brief: string
@@ -114,6 +117,7 @@ export const CONSULT_ITEM_ARMS = [
     kind: z.literal('peer-card'),
     consultId: Id,
     peerSessionId: Id,
+    peerKey: Id.optional(),
     peer: PeerSnapshot,
     askedBy: openEnum(['lead', 'owner'] as const, 'lead'),
     brief: z.string(),
