@@ -1184,6 +1184,58 @@ describe('WorkstreamService', () => {
         expect(harness.service.get(created.id).workstream.updatedAt).toBe(before.updatedAt)
       })
 
+      it('stores one version and broadcasts once for concurrent identical rewrites', async () => {
+        const harness = build()
+        const created = await createAcme(harness)
+        const input = { ...parts, reason: 'report' as const }
+        const changes: string[] = []
+        harness.service.onChanged((changedId) => changes.push(changedId))
+
+        const results = await Promise.all([
+          harness.service.summarySet(created.id, input, asLiaison(created)),
+          harness.service.summarySet(created.id, input, asLiaison(created))
+        ])
+
+        expect(results.map((result) => result.stored)).toEqual([true, false])
+        expect(harness.service.get(created.id).workstream.liaisonSummaries).toHaveLength(1)
+        expect(changes).toEqual([created.id])
+      })
+
+      it('refuses a write queued behind turning the liaison off', async () => {
+        const harness = build()
+        const created = await createAcme(harness)
+
+        const disabling = harness.service.setLiaisonEnabled(created.id, false, user)
+        const writing = harness.service.summarySet(
+          created.id,
+          { ...parts, reason: 'report' },
+          asLiaison(created)
+        )
+
+        await disabling
+        await expect(writing).rejects.toMatchObject({ reason: 'liaison_not_enabled' })
+        expect(harness.service.get(created.id).workstream.liaisonSummaries ?? []).toEqual([])
+      })
+
+      it('refuses a write queued behind a liaison replacement', async () => {
+        const harness = build()
+        const created = await createAcme(harness)
+        const stale = asLiaison(created)
+
+        const replacing = harness.service.updateLiaison(created.id, {
+          agentSessionId: 'claude_replacement'
+        })
+        const writing = harness.service.summarySet(
+          created.id,
+          { ...parts, reason: 'report' },
+          stale
+        )
+
+        await replacing
+        await expect(writing).rejects.toMatchObject({ reason: 'caller_not_allowed' })
+        expect(harness.service.get(created.id).workstream.liaisonSummaries ?? []).toEqual([])
+      })
+
       it('drops the oldest versions beyond the cap and keeps numbering upward', async () => {
         const harness = build()
         const created = await createAcme(harness)

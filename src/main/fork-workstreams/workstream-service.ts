@@ -525,11 +525,15 @@ export class WorkstreamService {
     input: WorkstreamSummarySetParams,
     caller: WorkstreamCaller
   ): Promise<WorkstreamSummarySetResult> {
-    const current = this.book.requireActive(id)
-    this.assertCallerIs(id, caller, 'liaison')
-    if (current.settings.liaisonEnabled !== true) {
-      throw workstreamError('liaison_not_enabled', 'The workstream liaison is turned off.')
+    const assertLiaisonMayWrite = (): Workstream => {
+      const record = this.book.requireActive(id)
+      this.assertCallerIs(id, caller, 'liaison')
+      if (record.settings.liaisonEnabled !== true) {
+        throw workstreamError('liaison_not_enabled', 'The workstream liaison is turned off.')
+      }
+      return record
     }
+    assertLiaisonMayWrite()
     const parsed = liaisonSummaryInputSchema.safeParse(input)
     if (!parsed.success) {
       throw workstreamError(
@@ -547,25 +551,24 @@ export class WorkstreamService {
         latest.risks === parts.risks
       )
     }
-    if (sameAsLatest(current.liaisonSummaries ?? [])) {
-      return { workstream: structuredClone(current), stored: false }
-    }
-    let stored = false
-    const workstream = await this.book.mutate(id, (draft) => {
-      const versions = draft.liaisonSummaries ?? []
+    // checks run again inside the queue because a disable, a replacement or an identical write may land first
+    return this.book.serialize(id, async () => {
+      const current = assertLiaisonMayWrite()
+      const versions = current.liaisonSummaries ?? []
       if (sameAsLatest(versions)) {
-        return
+        return { workstream: structuredClone(current), stored: false }
       }
-      stored = true
-      const written: LiaisonSummaryVersion = {
-        ...parts,
-        version: (versions.at(-1)?.version ?? 0) + 1,
-        reason: versions.length === 0 ? 'first-report' : input.reason,
-        writtenAt: this.book.now().toISOString()
-      }
-      draft.liaisonSummaries = [...versions, written].slice(-LIAISON_SUMMARY_VERSION_CAP)
+      const workstream = await this.book.commit(id, (draft) => {
+        const written: LiaisonSummaryVersion = {
+          ...parts,
+          version: (versions.at(-1)?.version ?? 0) + 1,
+          reason: versions.length === 0 ? 'first-report' : input.reason,
+          writtenAt: this.book.now().toISOString()
+        }
+        draft.liaisonSummaries = [...versions, written].slice(-LIAISON_SUMMARY_VERSION_CAP)
+      })
+      return { workstream, stored: true }
     })
-    return { workstream, stored }
   }
 
   /**
