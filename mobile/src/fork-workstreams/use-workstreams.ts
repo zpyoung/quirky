@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { WORKSTREAMS_RUNTIME_CAPABILITY } from '../../../src/shared/fork-workstreams/capability'
 import { WORKSTREAM_LIAISON_RUNTIME_CAPABILITY } from '../../../src/shared/fork-workstreams/liaison-capability'
+import { WORKSTREAM_LIAISON_SUMMARY_RUNTIME_CAPABILITY } from '../../../src/shared/fork-workstreams/liaison-summary-capability'
+import type { LiaisonSummaryVersion } from '../../../src/shared/fork-workstreams/liaison-summary-types'
 import {
   workstreamDecisionAnswerResult,
   workstreamGetResult,
   workstreamListResult,
-  workstreamReadDocResult
+  workstreamReadDocResult,
+  workstreamSummaryMarkSeenResult
 } from '../../../src/shared/fork-workstreams/workstream-rpc-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host'
 import type { WorkspaceKey } from '../../../src/shared/folder-workspace-types'
@@ -19,7 +22,8 @@ import type {
   Todo,
   WorkstreamDecisionAnswerParams,
   WorkstreamDocKind,
-  WorkstreamSummary
+  WorkstreamSummary,
+  WorkstreamSummaryMarkSeenParams
 } from '../../../src/shared/fork-workstreams/workstream-types'
 import { readHostMethodReply } from '../host-screen/host-sidebar-feed-operations'
 import type { RpcClient } from '../transport/rpc-client'
@@ -62,6 +66,16 @@ const workstreamDecisionAnswerRun = bindDeferredRpcOperation(
   })
 )
 
+const workstreamSummaryMarkSeenRun = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'workstream.summaryMarkSeen-or-skip',
+    method: 'workstream.summaryMarkSeen',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('workstream-summary-seen', workstreamSummaryMarkSeenResult)
+  })
+)
+
 const workstreamDocRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'workstream.readDoc-or-skip',
@@ -86,10 +100,26 @@ export type WorkstreamEntry = {
   liaisonEnabled: boolean
   /** The host advertises `workstream-liaison.v1`. */
   liaisonCapable: boolean
+  /** Oldest first; empty on a host that predates the summary. */
+  liaisonSummaries: readonly LiaisonSummaryVersion[]
+  liaisonSummarySeenVersion: number
+  lastOrchestratorReportAt: string | null
+  /** The orchestrator's chat session and its agent, once the host has started it. */
+  orchestratorSessionId: string | null
+  orchestratorAgent: string | null
+  /** The host advertises `workstream-liaison-summary.v1`. */
+  liaisonSummaryCapable: boolean
 }
+
+type WorkstreamHostCapabilities = { liaisonCapable: boolean; liaisonSummaryCapable: boolean }
 
 export type WorkstreamDecisionAnswerRead =
   | { kind: 'answered'; decision: Decision }
+  | { kind: 'unavailable' }
+  | { kind: 'failed' }
+
+export type WorkstreamSummaryMarkSeenRead =
+  | { kind: 'answered' }
   | { kind: 'unavailable' }
   | { kind: 'failed' }
 
@@ -108,14 +138,18 @@ export function hostSupportsWorkstreamLiaison(hostCapabilities: readonly string[
   return hostCapabilities.includes(WORKSTREAM_LIAISON_RUNTIME_CAPABILITY)
 }
 
-/** Whether a list row opens the liaison dashboard instead of the workstream's home session. */
+export function hostSupportsWorkstreamLiaisonSummary(hostCapabilities: readonly string[]): boolean {
+  return hostCapabilities.includes(WORKSTREAM_LIAISON_SUMMARY_RUNTIME_CAPABILITY)
+}
+
+/** Whether a list row opens the dashboard screen instead of the workstream's home session. */
 export function opensLiaisonDashboard(entry: WorkstreamEntry): boolean {
-  return entry.liaisonCapable && entry.liaisonEnabled
+  return entry.liaisonCapable
 }
 
 async function readEntries(
   client: RpcClient,
-  liaisonCapable: boolean
+  capabilities: WorkstreamHostCapabilities
 ): Promise<{ kind: 'answered'; entries: WorkstreamEntry[] } | { kind: 'unavailable' | 'failed' }> {
   const listed = readHostMethodReply(
     await workstreamListRead.request(client, {}),
@@ -140,7 +174,12 @@ async function readEntries(
           rules: [],
           liaison: null,
           liaisonEnabled: false,
-          liaisonCapable
+          liaisonSummaries: [],
+          liaisonSummarySeenVersion: 0,
+          lastOrchestratorReportAt: null,
+          orchestratorSessionId: null,
+          orchestratorAgent: null,
+          ...capabilities
         }
       }
       const { workstream } = record.value
@@ -152,7 +191,12 @@ async function readEntries(
         rules: workstream.rules ?? [],
         liaison: workstream.liaison ?? null,
         liaisonEnabled: workstream.settings.liaisonEnabled ?? false,
-        liaisonCapable
+        liaisonSummaries: workstream.liaisonSummaries ?? [],
+        liaisonSummarySeenVersion: workstream.liaisonSummarySeenVersion ?? 0,
+        lastOrchestratorReportAt: workstream.lastOrchestratorReportAt ?? null,
+        orchestratorSessionId: workstream.orchestrator.agentSessionId,
+        orchestratorAgent: workstream.orchestrator.agent,
+        ...capabilities
       }
     })
   )
@@ -172,6 +216,7 @@ export function useWorkstreams(args: {
   const { client, connState, hostCapabilities } = args
   const supported = hostSupportsWorkstreams(hostCapabilities)
   const liaisonCapable = hostSupportsWorkstreamLiaison(hostCapabilities)
+  const liaisonSummaryCapable = hostSupportsWorkstreamLiaisonSummary(hostCapabilities)
   const [entries, setEntries] = useState<readonly WorkstreamEntry[]>(NO_ENTRIES)
   const clientRef = useRef(client)
   clientRef.current = client
@@ -183,9 +228,11 @@ export function useWorkstreams(args: {
     }
     let stopped = false
     const refresh = async () => {
-      const read = await readEntries(client, liaisonCapable).catch(() => ({
-        kind: 'failed' as const
-      }))
+      const read = await readEntries(client, { liaisonCapable, liaisonSummaryCapable }).catch(
+        () => ({
+          kind: 'failed' as const
+        })
+      )
       if (stopped || clientRef.current !== client) {
         return
       }
@@ -201,7 +248,7 @@ export function useWorkstreams(args: {
       stopped = true
       clearInterval(timer)
     }
-  }, [client, connState, supported, liaisonCapable])
+  }, [client, connState, supported, liaisonCapable, liaisonSummaryCapable])
 
   return entries
 }
@@ -234,6 +281,22 @@ export async function answerWorkstreamDecision(
       workstreamDecisionAnswerRun.interpret
     )
     return reply.kind === 'answered' ? { kind: 'answered', decision: reply.value.decision } : reply
+  } catch {
+    return { kind: 'failed' }
+  }
+}
+
+/** Records the newest summary version you have seen; the host keeps the marker for every device. */
+export async function markWorkstreamSummarySeen(
+  client: RpcClient,
+  params: WorkstreamSummaryMarkSeenParams
+): Promise<WorkstreamSummaryMarkSeenRead> {
+  try {
+    const reply = readHostMethodReply(
+      await workstreamSummaryMarkSeenRun.request(client, params),
+      workstreamSummaryMarkSeenRun.interpret
+    )
+    return reply.kind === 'answered' ? { kind: 'answered' } : reply
   } catch {
     return { kind: 'failed' }
   }
