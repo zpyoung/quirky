@@ -21,6 +21,7 @@ import type {
   WorkstreamRuleAddResult,
   WorkstreamRuleRemoveParams,
   WorkstreamSetLiaisonEnabledParams,
+  WorkstreamSummaryMarkSeenParams,
   WorkstreamTodoAddParams,
   WorkstreamTodoReorderParams,
   WorkstreamTodoUpdateParams,
@@ -53,5 +54,6 @@ export type WorkstreamsBridge = {
   setLiaisonEnabled: (
     params: WorkstreamSetLiaisonEnabledParams
   ) => Promise<WorkstreamMutationResult>
+  summaryMarkSeen: (params: WorkstreamSummaryMarkSeenParams) => Promise<WorkstreamMutationResult>
   onChanged: (callback: (event: { id: string }) => void) => () => void
 }

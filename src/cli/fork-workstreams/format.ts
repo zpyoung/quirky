@@ -129,6 +129,14 @@ export function formatDecision(verb: string, decision: Decision): string {
   return `${verb} decision ${decision.number} (${decision.id}): ${decision.state}.`
 }
 
+export function formatSummarySet(result: { workstream: Workstream; stored: boolean }): string {
+  const latest = result.workstream.liaisonSummaries?.at(-1)
+  if (!result.stored) {
+    return `Summary unchanged${latest ? `: it already matches version ${latest.version}` : ''}.`
+  }
+  return `Summary updated${latest ? ` to version ${latest.version} (${latest.reason})` : ''}.`
+}
+
 export function formatRule(verb: string, rule: StandingRule): string {
   return `${verb} ${rule.id}: ${oneLine(rule.text)}`
 }

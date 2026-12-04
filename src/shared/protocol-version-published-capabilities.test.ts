@@ -174,7 +174,8 @@ const PUBLISHED_RUNTIME_CAPABILITIES = [
   'worktree.visibility-defaults.v1',
   'worktree.visibility-source-defaults.v1',
   'workstreams.v1',
-  'workstream-liaison.v1'
+  'workstream-liaison.v1',
+  'workstream-liaison-summary.v1'
 ]
 
 describe('RUNTIME_CAPABILITIES', () => {
