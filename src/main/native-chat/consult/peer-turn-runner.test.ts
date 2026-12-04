@@ -179,6 +179,24 @@ describe('runPeerTurn', () => {
     })
   })
 
+  it('settles a turn Claude opened before echoing the brief, anchored to no submission', async () => {
+    const rig = fakeHost()
+    const result = run(rig.host)
+    await settle()
+    rig.write(
+      USER_ITEM,
+      { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'brief' }] },
+      false
+    )
+    rig.turn({ userItemId: TURN_ITEM })
+    rig.reply('four calls, not three')
+    rig.turn({ userItemId: TURN_ITEM, state: 'completed', outcome: 'success' })
+    await expect(result).resolves.toMatchObject({
+      state: 'replied',
+      reply: 'four calls, not three'
+    })
+  })
+
   it('resolves on the completion edge even when the lifecycle row is not yet revised', async () => {
     const rig = fakeHost()
     const result = run(rig.host)

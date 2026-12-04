@@ -8,6 +8,7 @@ import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem,
   AgentJournalSnapshot,
+  AgentJournalSubmission,
   AgentJournalTurnLifecycle,
   AgentJournalTurnOutcome
 } from '../../../shared/agent-session-journal-types'
@@ -310,7 +311,7 @@ class PeerTurnWatch {
       this.finish(failed('unavailable', rejected.reason ?? 'The peer could not take the brief.'))
       return
     }
-    const found = findTurn(snapshot.items, key)
+    const found = findTurn(snapshot.items, snapshot.submissions, key)
     if (!found) {
       if (this.completions.has(key)) {
         this.finish(failed('crashed', 'The peer ended without starting a turn.'))
@@ -425,15 +426,32 @@ class PeerTurnWatch {
 
 function findTurn(
   items: readonly AgentJournalRenderItem[],
+  submissions: readonly AgentJournalSubmission[],
   submissionKey: string
 ): { item: AgentJournalRenderItem; turn: AgentJournalTurnLifecycle } | null {
-  for (const item of items) {
+  const turns = items.flatMap((item) => {
     const turn = readAgentJournalTurn(item.body)
-    if (turn?.userItemId === submissionKey) {
-      return { item, turn }
-    }
+    return turn ? [{ item, turn }] : []
+  })
+  const keyed = turns.find(({ turn }) => turn.userItemId === submissionKey)
+  if (keyed) {
+    return keyed
   }
-  return null
+  // Claude can open a turn before the CLI echoes the send, anchoring it to no submission; sends run
+  // one at a time, so the first such turn after this brief is the brief's own
+  const briefSequence = items.find((item) => item.itemId === submissionKey)?.sequence
+  if (briefSequence === undefined) {
+    return null
+  }
+  const submissionKeys = new Set(
+    submissions.map((submission) => agentJournalSubmissionKey(submission.clientMessageId))
+  )
+  return (
+    turns.find(
+      ({ item, turn }) =>
+        item.sequence > briefSequence && !submissionKeys.has(turn.userItemId ?? '')
+    ) ?? null
+  )
 }
 
 function turnItems(
