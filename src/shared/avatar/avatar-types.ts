@@ -159,6 +159,8 @@ export type AvatarSessionState = {
   /** Epoch ms of each restart inside the budget window. */
   restarts: number[]
   turnOriginsByTurnId: Record<string, AvatarTurnOriginRecord>
+  /** Batch id of each wake sent and not yet matched to its turn, keyed by the send's `clientMessageId`. */
+  pendingWakes: Record<string, string>
   updatedAt: number
 }
 
