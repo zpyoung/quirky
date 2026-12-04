@@ -2,6 +2,7 @@ import type {
   AgentSessionModelCatalogResult,
   AgentSessionModelOption
 } from '../../../src/shared/agent-session-wire'
+import type { DebateDecisionDraft } from '../../../src/shared/consult/consult-debate-decision-draft'
 import type { PeerRefOrName } from '../../../src/shared/consult/consult-saved-peer'
 import {
   CONSULT_REFUSAL_REASONS,
@@ -45,6 +46,7 @@ export type MobileConsultActions = {
   resolve: (openPointId: string, resolution: OpenPointResolution) => Promise<MobileConsultOutcome>
   continueToLead: (consultId: string) => Promise<MobileConsultOutcome>
   debateControl: (debateId: string, action: DebateControlAction) => Promise<MobileConsultOutcome>
+  saveDecision: (debateId: string, draft: DebateDecisionDraft) => Promise<MobileConsultOutcome>
 }
 
 const NOT_STARTED = 'This chat is still starting. Try again once it has opened.'
@@ -140,7 +142,8 @@ export function createMobileConsultActions(source: {
       call('markOpen', { peerCardItemId, ...(text === undefined ? {} : { text }) }),
     resolve: (openPointId, resolution) => call('resolve', { openPointId, resolution }),
     continueToLead: (consultId) => call('continueToLead', { consultId }),
-    debateControl: (debateId, action) => call('debate.control', { debateId, action })
+    debateControl: (debateId, action) => call('debate.control', { debateId, action }),
+    saveDecision: (debateId, draft) => call('debate.saveDecision', { debateId, ...draft })
   }
 }
 

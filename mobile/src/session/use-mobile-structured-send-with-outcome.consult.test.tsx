@@ -44,7 +44,8 @@ function consultActions(): MobileConsultActions {
     markOpen: vi.fn(accepted),
     resolve: vi.fn(accepted),
     continueToLead: vi.fn(accepted),
-    debateControl: vi.fn(accepted)
+    debateControl: vi.fn(accepted),
+    saveDecision: vi.fn(accepted)
   }
 }
 
