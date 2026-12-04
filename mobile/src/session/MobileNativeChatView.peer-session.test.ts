@@ -65,5 +65,8 @@ describe('MobileNativeChatView: a peer session tab', () => {
 
     await update({ structuredActivityUi: true, peerSession: peer })
     expect([drawn('Composer'), drawn('PeerSessionBanner')]).toEqual([0, 1])
+
+    await update({ structuredActivityUi: true, peerSession: { ...peer, retired: true } })
+    expect([drawn('Composer'), drawn('PeerSessionBanner')]).toEqual([0, 1])
   })
 })
