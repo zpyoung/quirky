@@ -690,4 +690,78 @@ describe('buildHarnessHandoff', () => {
       expect(handoff.trimmed).toBe(false)
     })
   })
+  describe('consult items', () => {
+    function peerCard(itemId: string, reply: string | null): AgentJournalRenderItem {
+      return item(itemId, {
+        kind: 'peer-card',
+        consultId: 'consult-1',
+        peerSessionId: 'peer-session',
+        peer: {
+          name: 'neon',
+          agent: 'codex',
+          model: 'gpt-5',
+          effort: null,
+          color: 'peer-1',
+          harnessVersion: null
+        },
+        askedBy: 'lead',
+        brief: 'does the renew hold the lock?',
+        debate: null,
+        state: reply === null ? 'running' : 'replied',
+        activity: null,
+        reply,
+        failure: null,
+        usage: null,
+        modelChangedFrom: null,
+        startedAt: 1,
+        finishedAt: reply === null ? null : 2
+      })
+    }
+
+    it('attributes a peer reply to the peer, skips running cards and debate rounds, and keeps other rows unchanged', () => {
+      const plain = [...exchange(1)]
+      const items = [
+        ...plain,
+        peerCard('card-1', 'The renew holds the lock throughout.'),
+        peerCard('card-2', null),
+        item('round-1', {
+          kind: 'debate-round',
+          debateId: 'debate-1',
+          peerName: 'neon',
+          topic: 'locks',
+          round: 1,
+          rounds: 3,
+          state: 'running',
+          summaryItemId: null,
+          decision: { state: 'available', decisionId: null, reason: null }
+        })
+      ]
+
+      const handoff = buildHarnessHandoff(input(items))
+
+      expect(handoff.text).toBe(
+        `${buildHarnessHandoff(input(plain)).text}\nneon (peer) replied: The renew holds the lock throughout.`
+      )
+    })
+
+    it('pins unresolved open points after the other pinned items', () => {
+      const handoff = buildHarnessHandoff(
+        input(exchange(1), {
+          pinned: {
+            approvedPlan: null,
+            openTodos: ['Tests'],
+            planDraft: null,
+            carriedPrompts: [],
+            openPoints: ['neon: invalidate on fetch?']
+          }
+        })
+      )
+
+      expect(
+        handoff.text.startsWith(
+          'Open todos (agreed):\n  - Tests\n\nOpen points (unresolved):\n  - neon: invalidate on fetch?\n\n'
+        )
+      ).toBe(true)
+    })
+  })
 })

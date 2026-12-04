@@ -117,6 +117,13 @@ function openTodos(items: readonly AgentJournalRenderItem[]): string[] {
   return []
 }
 
+/** Open markers still open, as the handoff pins them. */
+function unresolvedOpenPoints(items: readonly AgentJournalRenderItem[]): string[] {
+  return items.flatMap(({ body }) =>
+    body.kind === 'open-point' && body.state === 'open' ? [`${body.peerName}: ${body.text}`] : []
+  )
+}
+
 /** The handoff `pending` owes, from the journal items it reads. `exclude` keeps out the send the
  *  handoff rides in front of, which the dispatch adds itself. */
 export function buildPendingHarnessHandoff(input: {
@@ -138,7 +145,8 @@ export function buildPendingHarnessHandoff(input: {
       approvedPlan: approvedPlanText(items),
       openTodos: openTodos(items),
       planDraft: input.pending.planDraft?.text ?? null,
-      carriedPrompts: input.pending.carriedPrompts
+      carriedPrompts: input.pending.carriedPrompts,
+      openPoints: unresolvedOpenPoints(items)
     },
     agentLabel: switchItemAgentLabel,
     attachmentPath: (block) => block.path ?? null,
