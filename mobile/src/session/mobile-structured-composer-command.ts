@@ -10,10 +10,9 @@ import {
 import { structuredAgentSessionCommandHostRefusalCause } from '../../../src/shared/structured-agent-session-command-refusal-cause'
 import { agentSessionWriteNoticeEnglish } from '../../../src/shared/agent-session-refusal-notice'
 import {
-  isDebateDraft,
-  parseDebateCommand
-} from '../../../src/shared/consult/consult-debate-command'
-import { parsePeerMentions } from '../../../src/shared/consult/consult-peer-mention'
+  consultSendRoute,
+  type ConsultSendRoute
+} from '../../../src/shared/consult/consult-send-route'
 import type { RpcClient } from '../transport/rpc-client'
 import type { MobileConsultActions } from './mobile-native-chat-consult-actions'
 import type { MobileNativeChatSendOutcome } from './mobile-native-chat-send'
@@ -119,8 +118,7 @@ export async function dispatchMobileStructuredCommand(input: {
 
 /** Where a structured send goes when the chat's host serves consults; null for an ordinary send. */
 export type MobileConsultSendRoute =
-  | { kind: 'debate'; debate: NonNullable<ReturnType<typeof parseDebateCommand>> }
-  | { kind: 'owner-send' }
+  | Exclude<ConsultSendRoute, { kind: 'refused' }>
   | { kind: 'refused'; error: string }
 
 /** A `/debate` draft starts a debate, or is refused when malformed, never sent to the lead as text;
@@ -129,19 +127,17 @@ export function mobileConsultSendRoute(
   text: string,
   hasAttachments: boolean
 ): MobileConsultSendRoute | null {
-  if (isDebateDraft(text)) {
-    const debate = parseDebateCommand(text)
-    if (debate === null) {
-      return {
-        kind: 'refused',
-        error: 'Use /debate @@peer [rounds] <topic>, with a topic after the peer.'
-      }
-    }
-    return hasAttachments
-      ? { kind: 'refused', error: 'Remove attachments to start a debate.' }
-      : { kind: 'debate', debate }
+  const route = consultSendRoute(text, hasAttachments)
+  if (route?.kind !== 'refused') {
+    return route
   }
-  return parsePeerMentions(text).mentions.length > 0 ? { kind: 'owner-send' } : null
+  return {
+    kind: 'refused',
+    error:
+      route.reason === 'debate-usage'
+        ? 'Use /debate @@peer [rounds] <topic>, with a topic after the peer.'
+        : 'Remove attachments to start a debate.'
+  }
 }
 
 /** Sends a consult-routed draft. Both calls return at once; the host queues them behind a busy lead,

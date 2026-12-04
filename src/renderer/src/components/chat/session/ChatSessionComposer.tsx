@@ -25,17 +25,14 @@ import {
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/native-chat-composer-draft-store'
 import { useStructuredAgentSessionHostCapability } from '@/runtime/structured-agent-session-host-capability'
 import { Composer } from '../composer/Composer'
-import { parsePeerMentions } from '../../../../../shared/consult/consult-peer-mention'
-import {
-  isDebateDraft,
-  parseDebateCommand
-} from '../../../../../shared/consult/consult-debate-command'
+import { consultSendRoute } from '../../../../../shared/consult/consult-send-route'
 import {
   brainstormIdeaFrom,
   composerCommandsFor,
   type ComposerCommand
 } from '../composer/composer-commands'
 import { DebateSheet } from '../consult/DebateSheet'
+import { sendConsultRoute } from '../consult/consult-route-send'
 import type { ConsultController } from '../consult/use-consult'
 import type { PeerPickerSource } from '../composer/use-peer-suggestions'
 import type {
@@ -307,35 +304,18 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       if (brainstorm && idea !== null) {
         return starting ? false : brainstorm.start(idea)
       }
-      if (consult?.served) {
-        if (isDebateDraft(text)) {
-          const debate = parseDebateCommand(text)
-          if (debate === null) {
-            onError(
-              translate(
-                'components.chat.composer.debateUsage',
-                'Use /debate @@peer [rounds] <topic>, with a topic after the peer.'
-              )
-            )
-            return false
-          }
-          if (attachments.length > 0) {
-            onError(
-              translate(
-                'components.chat.composer.debateNoImages',
-                'Remove the images to start a debate'
-              )
-            )
-            return false
-          }
-          return consult.actions.debateStart(debate)
-        }
-        if (parsePeerMentions(text).mentions.length > 0) {
-          return consult.actions.ownerSend(
-            text,
-            attachments.map((attachment) => ({ type: 'image-ref' as const, path: attachment.path }))
-          )
-        }
+      const route = consult?.served ? consultSendRoute(text, attachments.length > 0) : null
+      if (consult && route) {
+        return sendConsultRoute({
+          route,
+          text,
+          images: attachments.map((attachment) => ({
+            type: 'image-ref' as const,
+            path: attachment.path
+          })),
+          actions: consult.actions,
+          onError
+        })
       }
       const steer = options?.intent === 'steer'
       const skills = hostSharesSkills ? skillPicksIn(text, commands) : []
