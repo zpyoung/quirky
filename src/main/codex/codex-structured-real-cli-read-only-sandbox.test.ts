@@ -23,6 +23,7 @@ import {
 } from './codex-app-server-connection'
 import { readCodexThreadId } from './codex-structured-thread-facts'
 import { isRecord } from '../../shared/agent-status-child-work-value-guards'
+import { CODEX_PEER_READ_ONLY_POLICY } from './codex-structured-permission-policy'
 
 const sourceAuth = join(process.env.CODEX_HOME ?? join(homedir(), '.codex'), 'auth.json')
 const enabled =
@@ -116,7 +117,13 @@ async function runTurn(
   try {
     const threadStart = await connection.request(
       'thread/start',
-      { cwd: workspace, approvalPolicy: 'never', sandbox, approvalsReviewer: 'user' },
+      {
+        cwd: workspace,
+        // the peer arm as it ships; the comparison run swaps only the sandbox
+        ...(sandbox === 'read-only'
+          ? CODEX_PEER_READ_ONLY_POLICY
+          : { ...CODEX_PEER_READ_ONLY_POLICY, sandbox })
+      },
       { timeoutMs: 20_000 }
     )
     const threadId = readCodexThreadId(threadStart)
