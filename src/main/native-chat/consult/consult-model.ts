@@ -41,11 +41,25 @@ export type Consult = {
   startedAt: number
   /** When it last reached `done` or `declined`; null while it runs or asks. */
   settledAt: number | null
+  /** When the lead was last handed the outcome, by `wait` or with the owner's message. */
+  handedAt: number | null
   changed: Set<() => void>
 }
 
 /** How long a consult the lead was handed stays answerable to a late wait or Retry. */
 export const CONSULT_SETTLED_GRACE_MS = 30 * 60_000
+
+/** Settled, handed to the lead, and past the grace since the later of the two. An `@@` consult the
+ *  lead never got, still waiting on Retry or Continue to lead, never qualifies. */
+export function isConsultForgettable(consult: Consult, now: number): boolean {
+  if (!consult.reported || consult.settledAt === null || consult.handedAt === null) {
+    return false
+  }
+  if (consult.owner && !consult.owner.delivered) {
+    return false
+  }
+  return now - Math.max(consult.settledAt, consult.handedAt) >= CONSULT_SETTLED_GRACE_MS
+}
 
 export type Refusal = { ok: false; reason: ConsultRefusalReason; detail?: string }
 

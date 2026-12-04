@@ -12,6 +12,7 @@ import {
 } from './consult-service.test-support'
 import { createConsultService, type HostConsultService } from './consult-service'
 import { CONSULT_SETTLED_GRACE_MS } from './consult-model'
+import { refuseUnclassified } from '../../../shared/agent-session-wire-refusals'
 import { attachConsultContext, forgetConsultLeadDelivery } from './consult-lead-delivery'
 
 let rig: ConsultRig
@@ -389,17 +390,57 @@ describe('failures, retry and stop', () => {
     await flush()
     rig.answer('peer-1', replied('second try'))
     await flush()
-    // the Retry starts the grace again
+    // the Retry starts the grace again; a stop of a settled peer only looks the consult up
+    const lookUp = () =>
+      service.stopPeer(
+        { envelope: envelope(), leadSessionId: LEAD, consultId, peerKey: 'saved:neon-id' },
+        owner
+      )
     rig.advance(CONSULT_SETTLED_GRACE_MS - 1)
-    await expect(service.wait({ consultId, chunkMs: 5 }, lead)).resolves.toMatchObject({
-      status: 'done',
-      replies: [{ reply: 'second try' }]
-    })
+    await expect(lookUp()).resolves.toEqual({ ok: true })
     rig.advance(1)
+    await expect(lookUp()).resolves.toMatchObject({ ok: false, reason: 'not-found' })
+  })
+
+  it('starts the grace when the lead is handed the replies, however late it waits', async () => {
+    const consultId = await consult(['neon'])
+    rig.answer('peer-1', failed('crashed'))
+    await flush()
+    rig.advance(CONSULT_SETTLED_GRACE_MS * 2)
     await expect(service.wait({ consultId, chunkMs: 5 }, lead)).resolves.toMatchObject({
-      ok: false,
-      reason: 'not-found'
+      status: 'done'
     })
+    rig.advance(CONSULT_SETTLED_GRACE_MS - 1)
+    await expect(
+      service.retry(
+        { envelope: envelope(), leadSessionId: LEAD, consultId, peerKey: 'saved:neon-id' },
+        owner
+      )
+    ).resolves.toEqual({ ok: true })
+  })
+
+  it('keeps an @@ consult whose replies could not reach the lead', async () => {
+    rig.ports.turns.sendTurn = async () => ({
+      kind: 'refused',
+      refusal: refuseUnclassified('agent_session_conflict', 'The chat is closed.')
+    })
+    const sent = await service.ownerSend(
+      { envelope: envelope(), leadSessionId: LEAD, text: '@@neon thoughts?' },
+      owner
+    )
+    await vi.waitFor(() => expect(rig.pendingTurns).toHaveLength(1))
+    rig.answer('peer-1', replied('neon thinks so'))
+    await flush()
+    rig.advance(CONSULT_SETTLED_GRACE_MS * 4)
+    if (!sent.ok) {
+      throw new Error('ownerSend refused')
+    }
+    await expect(
+      service.continueToLead(
+        { envelope: envelope(), leadSessionId: LEAD, consultId: sent.consultId },
+        owner
+      )
+    ).resolves.toEqual({ ok: true })
   })
 
   it('never forgets an @@ consult still waiting on Retry or Continue to lead', async () => {

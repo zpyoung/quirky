@@ -33,8 +33,8 @@ import {
 } from './consult-lead-delivery'
 import { ConsultLeadQueue } from './consult-lead-queue'
 import {
-  CONSULT_SETTLED_GRACE_MS,
   consultCallerKey,
+  isConsultForgettable,
   notifyConsultChanged,
   refusal,
   type Consult,
@@ -148,6 +148,7 @@ export class ConsultEngine {
       owner: input.owner ?? null,
       startedAt: this.ports.now(),
       settledAt: null,
+      handedAt: null,
       changed: new Set()
     }
     this.sweep()
@@ -200,8 +201,6 @@ export class ConsultEngine {
           return
         }
         consult.status = 'declined'
-        // a declined consult has nothing more to hand over than its wait envelope
-        consult.reported = true
         consult.settledAt = this.ports.now()
         this.log(consult, null, 'declined', 0)
         notifyConsultChanged(consult)
@@ -386,11 +385,7 @@ export class ConsultEngine {
   sweep(): void {
     const now = this.ports.now()
     for (const consult of this.consults.values()) {
-      if (
-        consult.reported &&
-        consult.settledAt !== null &&
-        now - consult.settledAt >= CONSULT_SETTLED_GRACE_MS
-      ) {
+      if (isConsultForgettable(consult, now)) {
         this.forget(consult.consultId)
       }
     }
@@ -428,6 +423,7 @@ export class ConsultEngine {
     }
     owner.delivered = true
     consult.reported = true
+    consult.handedAt = this.ports.now()
     queueOwnerConsultDelivery(consult.leadSessionId, {
       consultId: consult.consultId,
       ownerText: owner.text,
@@ -454,6 +450,7 @@ export class ConsultEngine {
       }))
     if (sent.kind === 'refused') {
       owner.delivered = false
+      consult.reported = false
       dropOwnerConsultDelivery(consult.leadSessionId, consult.consultId)
       this.warn('an owner consult could not reach the lead', consult, sent.refusal.message)
     }
