@@ -221,7 +221,8 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
     target,
     sessionId,
     provisionalLaunch.transportEnabled,
-    isVisible
+    isVisible,
+    hostExecution.optionStamp
   )
   const consult = useConsult({
     sessionId,

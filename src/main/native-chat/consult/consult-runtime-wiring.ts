@@ -77,6 +77,7 @@ function consultHostPorts(
         await store.transitionHandoff(sessionId, (record) =>
           record.peerOf ? { ...record, peerOf: update(record.peerOf) } : record
         )
+        host.publishRecordNotes(sessionId)
       }
     },
     journal: (sessionId) => host.conversationJournal(sessionId),

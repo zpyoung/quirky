@@ -70,7 +70,7 @@ export function structuredAgentSessionStatusSummary({
     ...(providerSession ? { providerSession } : {}),
     ...(launchDirectory ? { launchDirectory } : {}),
     ...structuredSummaryConversationNaming(record, namingFailure),
-    ...(typeof record?.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {}),
+    ...structuredSummaryRecordMarks(record),
     updatedAt: journal.lastActivityAt() || now()
   }
 }
@@ -99,11 +99,27 @@ export function renamedStructuredStatusSummary(
   sessionId: string
 ): AgentSessionStatusSummary | null {
   const record = deps.getRecord(sessionId)
-  const { conversationName: _name, namingError: _error, sleptAt: _sleptAt, ...rest } = previous
+  const {
+    conversationName: _name,
+    namingError: _error,
+    sleptAt: _sleptAt,
+    peerRetiredAt: _peerRetiredAt,
+    ...rest
+  } = previous
   const summary = {
     ...rest,
     ...structuredSummaryConversationNaming(record, deps.namingFailure?.(sessionId)),
-    ...(typeof record?.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {})
+    ...structuredSummaryRecordMarks(record)
   }
   return structuredStatusSummariesEqual(previous, summary) ? null : summary
+}
+
+function structuredSummaryRecordMarks(
+  record: AgentSessionRecord | null
+): Pick<AgentSessionStatusSummary, 'sleptAt' | 'peerRetiredAt'> {
+  const peerRetiredAt = record?.peerOf?.retiredAt
+  return {
+    ...(typeof record?.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {}),
+    ...(typeof peerRetiredAt === 'number' ? { peerRetiredAt } : {})
+  }
 }

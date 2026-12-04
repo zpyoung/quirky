@@ -8,13 +8,15 @@ export type PeerSessionFacts = NonNullable<AgentSessionOptionsResult['peer']>
 /**
  * Whether the session is or was another chat's peer, by the host's options answer: the peer when
  * it is, null when it isn't or the host predates peers, undefined until the host answers. A live
- * peer is read again when its tab is shown and on `refresh`, since Start fresh retires it.
+ * peer is read again when its tab is shown, when the host status's `optionStamp` moves and on
+ * `refresh`, since a Start fresh from any surface retires it.
  */
 export function usePeerSession(
   target: RuntimeClientTarget,
   sessionId: string,
   enabled: boolean,
-  isVisible: boolean
+  isVisible: boolean,
+  optionStamp: string
 ): { peer: PeerSessionFacts | null | undefined; refresh: () => void } {
   const [answer, setAnswer] = useState<{
     sessionId: string
@@ -34,6 +36,12 @@ export function usePeerSession(
       refresh()
     }
   }, [isVisible, refresh])
+
+  useEffect(() => {
+    if (livePeerRef.current) {
+      refresh()
+    }
+  }, [optionStamp, refresh])
 
   useEffect(() => {
     if (!enabled) {

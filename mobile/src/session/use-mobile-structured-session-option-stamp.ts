@@ -4,7 +4,8 @@ import { mobileStructuredSessionStatusFeed } from './mobile-structured-session-s
 
 const noSubscription = (): (() => void) => () => {}
 
-/** The host status's option values as one stamp; another device's pick moves it, off `enabled` never. */
+/** The host status's option values as one stamp; another device's pick or the peer's retirement
+ *  moves it, off `enabled` never. */
 export function useMobileStructuredSessionOptionStamp(args: {
   client: RpcClient | null
   sessionId: string | null
@@ -18,7 +19,7 @@ export function useMobileStructuredSessionOptionStamp(args: {
   )
   const readStamp = (): string => {
     const summary = feed && sessionId ? feed.getSnapshot().get(sessionId) : undefined
-    return `${summary?.model ?? ''}|${summary?.permissionMode ?? ''}`
+    return `${summary?.model ?? ''}|${summary?.permissionMode ?? ''}|${summary?.peerRetiredAt ?? ''}`
   }
   return useSyncExternalStore(subscribe, readStamp, readStamp)
 }
