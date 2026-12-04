@@ -113,11 +113,16 @@ export class PeerSessionRegistry {
   }
 
   /** Where the peer's next catch-up starts. */
-  /** A card's peer with the effort its session ran at, where it named none of its own. */
+  /** A card's peer as its turn ran: the effort its session resolved where it named none, and the
+   *  harness version a launch probed after the session was founded. */
   ranPeer(peer: AgentSessionPeerOf['peer'], sessionId: string | null): AgentSessionPeerOf['peer'] {
     const ranEffort =
       sessionId === null ? undefined : this.deps.store.getRecord(sessionId)?.options?.effort
-    return peer.effort === null && ranEffort ? { ...peer, effort: ranEffort } : peer
+    return {
+      ...peer,
+      effort: peer.effort ?? ranEffort ?? null,
+      harnessVersion: peer.harnessVersion ?? this.deps.harnessVersion?.(peer.agent) ?? null
+    }
   }
 
   async setLastContextItemId(sessionId: string, itemId: string | null): Promise<void> {

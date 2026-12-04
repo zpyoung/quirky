@@ -68,6 +68,7 @@ export class ConsultEngine {
       store: ports.store,
       create: ports.createPeer,
       closeChild: ports.closePeerChild,
+      harnessVersion: (agent) => ports.harnessVersion?.(agent) ?? null,
       now: ports.now
     })
     this.budget = new ConsultBudget(() =>

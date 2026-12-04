@@ -23,6 +23,7 @@ import { consultCallerKey } from './consult-model'
 import { settleConsultsAfterRestart } from './consult-restart-reconcile'
 import { createConsultService } from './consult-service'
 import { createConsultSessionLifecycle } from './consult-session-lifecycle-hooks'
+import { observedAgentCliVersion } from '../../agent-cli-observed-versions'
 
 const wired = new WeakSet<StructuredAgentSessionHost>()
 
@@ -122,6 +123,7 @@ function consultHostPorts(
     isWorking: (sessionId) => host.isWorking(sessionId),
     settings: () => runtime.requireStore().getSettings(),
     availability: readAvailability,
+    harnessVersion: observedAgentCliVersion,
     createPeer: async ({ leadSessionId, workspaceId, peer, effort, peerOf }) => {
       const sessionId = randomUUID()
       const created = await createStructuredAgentSessionForWorktree({

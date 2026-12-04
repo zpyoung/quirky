@@ -634,6 +634,19 @@ describe('peer cards', () => {
     expect(rig.records.get('peer-1')?.peerOf?.peer.effort).toBeNull()
   })
 
+  it('names the harness version a launch probed, even after the session was founded (SC-15)', async () => {
+    rig = createConsultRig({ savedPeers: [NEON, FABLE] })
+    let probed: string | null = null
+    rig.ports.harnessVersion = (agent) => (agent === 'claude' ? probed : null)
+    service = createConsultService(rig.ports)
+    await consult(['fable'])
+    expect(rig.records.get('peer-1')?.peerOf?.peer.harnessVersion).toBeNull()
+    probed = '2.1.280'
+    rig.answer('peer-1', replied('ok'))
+    await flush()
+    expect(rig.cards()[0]?.peer.harnessVersion).toBe('2.1.280')
+  })
+
   it('shows what a running peer does, and clears it when the peer settles (SC-16)', async () => {
     await consult(['neon'])
     rig.pendingTurns[0]?.request.onActivity?.('reading reattach.ts')
