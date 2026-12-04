@@ -12,6 +12,32 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1204.1] - 2026-12-04
+
+### Added
+
+- A workstream's liaison now writes a short summary of where things stand, what's next and any
+  risks. It sits at the top of the workstream's dashboard, shows its age and which parts changed,
+  can be marked as seen, and keeps a history of up to 50 versions with word-level differences. The
+  liaison can write it with `quirky workstream summary set`.
+
+### Changed
+
+- A workstream's sidebar child row is now Dashboard. It opens one page with Dashboard, Liaison and
+  Orchestrator tabs, with a message box for the liaison and a card of the workstream's docs on the
+  dashboard. The liaison and orchestrator sessions no longer appear as separate tabs in the tab
+  bar. The row counts what needs you first, then what's working, then what's idle.
+- Quirky Mobile shows the same Dashboard, Liaison and Orchestrator views, including the summary and
+  mark as seen. This needs an updated Quirky Mobile and host.
+
+### Fixed
+
+- Antigravity chats no longer ask you to install Antigravity on a machine that already has the
+  `agy` CLI. When neither Quirky's server release nor a pinned copy is there, a chat runs on `agy`
+  1.5.0 or newer, with `agy`'s own permission modes, and shares your `agy` sign-in.
+- Brief, plan and log links on a remote workstream's dashboard now open on the machine that owns
+  the workstream instead of this one.
+
 ## [2026.1204.0] - 2026-12-04
 
 ### Changed
