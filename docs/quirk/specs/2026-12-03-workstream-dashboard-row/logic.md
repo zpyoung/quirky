@@ -1,6 +1,6 @@
 # Workstream dashboard row: one row, three tabs, the liaison in front
 
-**Status:** Approved (2026-12-03)
+**Status:** Approved (2026-12-03) · Tech spec: authored (crosses main, renderer, shared, CLI and mobile)
 
 ## Status & amendments
 
