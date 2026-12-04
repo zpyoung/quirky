@@ -80,7 +80,7 @@ export function DebateButton({
       variant="ghost"
       size="xs"
       className="shrink-0"
-      title={translate('components.chat.composer.debateTitle', 'Debate a peer on a topic')}
+      title={translate('components.chat.composer.debateButtonHint', 'Debate a peer on a topic')}
       disabled={disabled}
       onClick={onOpen}
     >

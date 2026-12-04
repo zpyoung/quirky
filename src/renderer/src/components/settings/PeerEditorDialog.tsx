@@ -147,7 +147,7 @@ export function PeerEditorDialog({
               value={draft.name}
               maxLength={64}
               autoFocus
-              placeholder="reviewer"
+              placeholder={translate('components.settings.peers.namePlaceholder', 'reviewer')}
               aria-invalid={touched && nameProblem !== null}
               onChange={(event) => update({ name: event.target.value })}
             />
