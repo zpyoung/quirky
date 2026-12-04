@@ -34,6 +34,7 @@ import {
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { structuredAgentSessionClosedBeforeCreate } from './structured-agent-session-close-before-create'
 import { structuredLaunchSeedOnSavedListing } from '../../session-tabs/structured-launch-seed-listing'
+import { consultPeerAdmissionModels } from '../../agent-session-record-options'
 
 export type PreparedStructuredAgentSessionCreate = {
   host: StructuredAgentSessionHost
@@ -322,7 +323,10 @@ export async function createStructuredAgentSessionForWorktree(args: {
             }
           }
         : {}),
-      ...(args.publishTab === false ? { tab: null } : {})
+      ...(args.publishTab === false ? { tab: null } : {}),
+      ...(args.foundingSeed?.peerOf && prepared.catalogModels
+        ? { catalogModels: consultPeerAdmissionModels(prepared.catalogModels) }
+        : {})
     },
     activate: args.activate
   })
