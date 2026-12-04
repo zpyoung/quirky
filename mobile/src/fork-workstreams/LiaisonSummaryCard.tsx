@@ -8,6 +8,7 @@ import type {
   LiaisonSummaryPart,
   LiaisonSummaryStamp
 } from '../../../src/shared/fork-workstreams/liaison-summary-types'
+import { useNow } from '../hooks/use-now'
 import { triggerError, triggerSelection } from '../platform/haptics'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import type { RpcClient } from '../transport/rpc-client'
@@ -58,6 +59,7 @@ export function LiaisonSummaryCard({
   const [markedVersion, setMarkedVersion] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const now = useNow()
   if (!entry.liaisonSummaryCapable || !entry.liaisonEnabled) {
     return null
   }
@@ -75,7 +77,7 @@ export function LiaisonSummaryCard({
     lastOrchestratorReportAt: entry.lastOrchestratorReportAt,
     liaisonRunning: entry.liaison !== null && entry.liaison.state !== 'stopped'
   })
-  const line = stamp.kind === 'none' ? null : stampLine(stamp, Date.now())
+  const line = stamp.kind === 'none' ? null : stampLine(stamp, now)
   const changed = changedSummaryParts(
     versions,
     Math.max(entry.liaisonSummarySeenVersion, markedVersion)
