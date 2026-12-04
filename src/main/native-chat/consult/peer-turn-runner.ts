@@ -85,6 +85,8 @@ export type PeerTurnRequest = {
 
 const CONTEXT_LIMIT_SHARE = 0.95
 const DEFAULT_ACTIVITY_INTERVAL_MS = 1_000
+/** How long a stopped brief's turn may take to open before the stop is taken as final. */
+const STOPPED_TURN_OPEN_GRACE_MS = 30_000
 
 let subscriptionSequence = 0
 
@@ -94,6 +96,9 @@ export async function runPeerTurn(request: PeerTurnRequest): Promise<PeerTurnRes
   const fence = request.host.fence(request.sessionId)
   if (fence === null) {
     return failed('unavailable', 'The peer session no longer exists.')
+  }
+  if (request.stop?.aborted) {
+    return failed('stopped', 'Stopped.')
   }
   const watch = new PeerTurnWatch(request)
   await watch.start()
@@ -144,6 +149,9 @@ class PeerTurnWatch {
   private resolve: ((result: PeerTurnResult) => void) | null = null
   private result: PeerTurnResult | null = null
   private stopRequested = false
+  /** Stopped before its turn opened: cancel the turn as soon as it does. */
+  private cancelWhenOpened = false
+  private openGrace: ReturnType<typeof setTimeout> | null = null
   private timedOut = false
   private evaluating: Promise<void> | null = null
   private reevaluate = false
@@ -227,6 +235,9 @@ class PeerTurnWatch {
     if (this.pendingActivity) {
       clearTimeout(this.pendingActivity)
     }
+    if (this.openGrace) {
+      clearTimeout(this.openGrace)
+    }
     this.disposers.forEach((dispose) => dispose())
     this.disposers = []
   }
@@ -239,11 +250,18 @@ class PeerTurnWatch {
       return
     }
     if (this.turnId === null) {
-      // No turn opened yet: nothing reached the peer to stop.
-      this.finish(this.interruptedResult(null, null))
+      // the brief was sent, so its turn is still to open: cancel it then, or it runs unobserved
+      this.cancelWhenOpened = true
+      this.openGrace ??= setTimeout(() => {
+        this.finish(this.interruptedResult(null, null))
+      }, STOPPED_TURN_OPEN_GRACE_MS)
       return
     }
-    await this.request.host.cancelTurn(this.request.sessionId, this.turnId).catch(() => undefined)
+    await this.cancelOpenedTurn(this.turnId)
+  }
+
+  private async cancelOpenedTurn(turnId: string): Promise<void> {
+    await this.request.host.cancelTurn(this.request.sessionId, turnId).catch(() => undefined)
     this.poke()
   }
 
@@ -293,6 +311,10 @@ class PeerTurnWatch {
     }
     this.turnId = found.turn.turnId
     const items = turnItems(snapshot.items, found.item.itemId)
+    if (found.turn.state === 'running' && this.cancelWhenOpened) {
+      this.cancelWhenOpened = false
+      void this.cancelOpenedTurn(found.turn.turnId)
+    }
     if (found.turn.state === 'running' && this.completed() === null) {
       this.reportActivity(currentActivity(items))
       return

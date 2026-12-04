@@ -315,6 +315,36 @@ describe('runPeerTurn', () => {
     })
   })
 
+  it('cancels the turn of a brief stopped before its turn opened, once it opens', async () => {
+    const rig = fakeHost()
+    const stop = new AbortController()
+    const result = run(rig.host, { stop: stop.signal })
+    await settle()
+    stop.abort()
+    await settle()
+    expect(rig.cancelled).toEqual([])
+    rig.turn({})
+    await settle()
+    expect(rig.cancelled).toEqual(['turn-1'])
+    rig.turn({ state: 'completed', outcome: 'cancellation' })
+    await expect(result).resolves.toMatchObject({
+      state: 'failed',
+      failure: { reason: 'stopped' }
+    })
+  })
+
+  it('never sends a brief stopped before it went out', async () => {
+    const rig = fakeHost()
+    const send = vi.spyOn(rig.host, 'sendTurn')
+    const stop = new AbortController()
+    stop.abort()
+    await expect(run(rig.host, { stop: stop.signal })).resolves.toMatchObject({
+      state: 'failed',
+      failure: { reason: 'stopped' }
+    })
+    expect(send).not.toHaveBeenCalled()
+  })
+
   it('reads a refused or rejected brief as unavailable', async () => {
     const refused = fakeHost({ refuse: true })
     await expect(run(refused.host)).resolves.toMatchObject({
