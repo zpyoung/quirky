@@ -20,6 +20,7 @@ import { useClientHostedBrowserRows } from '@/lib/pane-manager/client-hosted-bro
 import { resolveClientHostedBrowserRowStripGroupId } from '../tab-bar/client-hosted-browser-row-strip-placement'
 import { useEditorGroupFileDropOwner } from '../editor/use-editor-group-file-drop-owner'
 import { cn } from '@/lib/utils'
+import { useHiddenSessionTabGuard } from '@/fork-workstreams/use-hidden-session-tab-guard'
 import { PluginMainTab } from '../plugin-tab/PluginMainTab'
 
 const EditorPanel = lazy(() => import('../editor/EditorPanel'))
@@ -71,6 +72,7 @@ export default function TabGroupPanel({
   const rightSidebarOpen = useAppStore((state) => state.rightSidebarOpen)
   const sidebarOpen = useAppStore((state) => state.sidebarOpen)
   const model = useTabGroupWorkspaceModel({ groupId, worktreeId })
+  useHiddenSessionTabGuard({ groupId, worktreeId })
   const {
     activeTab,
     agentSessionItems,

@@ -3,6 +3,7 @@ import type { Workstream } from '../../../shared/fork-workstreams/workstream-typ
 import type { RuntimeEnvironmentStatus } from '../../../shared/runtime-host-status'
 import {
   isWorkstreamSessionTab,
+  resolveHiddenActiveTabReplacementId,
   resolveVisibleActiveTab,
   selectWorkstreamSessionIds,
   type WorkstreamSessionTabsState
@@ -229,5 +230,41 @@ describe('resolveVisibleActiveTab', () => {
   it('is empty without an active tab', () => {
     expect(resolve(null)).toBeNull()
     expect(resolve('missing')).toBeNull()
+  })
+})
+
+describe('resolveHiddenActiveTabReplacementId', () => {
+  const hidden = new Set(['orch-a'])
+  const tabs = new Map([
+    ['t-orch', { id: 't-orch', contentType: 'agent-session' as const, entityId: 'orch-a' }],
+    ['t-file', { id: 't-file', contentType: 'editor' as const, entityId: 'file-1' }],
+    ['t-term', { id: 't-term', contentType: 'terminal' as const, entityId: 'term-1' }]
+  ])
+  const tabOrder = ['t-term', 't-orch', 't-file']
+
+  function replacementFor(activeTabId: string | null, tabById = tabs) {
+    return resolveHiddenActiveTabReplacementId({
+      tabOrder,
+      tabById,
+      activeTabId,
+      workstreamSessionIds: hidden
+    })
+  }
+
+  it('names the next visible tab when the active tab is hidden', () => {
+    expect(replacementFor('t-orch')).toBe('t-file')
+  })
+
+  it('is empty while the active tab is visible', () => {
+    expect(replacementFor('t-term')).toBeNull()
+  })
+
+  it('is empty without an active tab', () => {
+    expect(replacementFor(null)).toBeNull()
+    expect(replacementFor('missing')).toBeNull()
+  })
+
+  it('is empty when only hidden tabs remain', () => {
+    expect(replacementFor('t-orch', new Map([['t-orch', tabs.get('t-orch')!]]))).toBeNull()
   })
 })

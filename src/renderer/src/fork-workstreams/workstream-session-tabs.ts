@@ -112,3 +112,22 @@ export function resolveVisibleActiveTab<T extends Pick<Tab, 'contentType' | 'ent
   }
   return null
 }
+
+/**
+ * The tab a group should switch to when its active tab is a hidden workstream session: the nearest
+ * visible tab. Null when the active tab is already visible or no visible tab remains.
+ */
+export function resolveHiddenActiveTabReplacementId<
+  T extends Pick<Tab, 'id' | 'contentType' | 'entityId'>
+>(args: {
+  tabOrder: readonly string[]
+  tabById: ReadonlyMap<string, T>
+  activeTabId: string | null
+  workstreamSessionIds: ReadonlySet<string>
+}): string | null {
+  const active = args.activeTabId === null ? undefined : args.tabById.get(args.activeTabId)
+  if (!active || !isWorkstreamSessionTab(active, args.workstreamSessionIds)) {
+    return null
+  }
+  return resolveVisibleActiveTab(args)?.id ?? null
+}
