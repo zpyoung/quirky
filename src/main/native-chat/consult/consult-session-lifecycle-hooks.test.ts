@@ -12,6 +12,7 @@ import type {
   AgentSessionStatusEvent,
   AgentSessionStatusSummary
 } from '../../../shared/agent-session-wire'
+import type { AgentStatusStructuredSessionSubject } from '../../../shared/agent-status-subject'
 import { openPointIdentity } from '../../../shared/consult/consult-journal-items'
 import type { AgentSessionPeerOf } from '../../../shared/consult/consult-peer-record'
 import type { SavedPeer } from '../../../shared/consult/consult-saved-peer'
@@ -22,7 +23,11 @@ import {
 } from '../../runtime/rpc/methods/structured-agent-session-fork'
 import { createStructuredAgentSessionTabSurface } from '../agent-session-wire/structured-agent-session-host-tabs'
 import { createStructuredAgentSessionLogger } from '../agent-session-wire/structured-agent-session-logger'
-import { forgetConsultLeadDelivery } from './consult-lead-delivery'
+import {
+  attachConsultContext,
+  forgetConsultLeadDelivery,
+  queueLeadNote
+} from './consult-lead-delivery'
 import { createConsultService, type HostConsultService } from './consult-service'
 import {
   createConsultRig,
@@ -34,9 +39,11 @@ import {
 } from './consult-service.test-support'
 import {
   createConsultSessionLifecycle,
+  endClosedChatTabSession,
   forkedConsultItems,
-  tabCloseKeepsSession,
-  withoutPeerStatus
+  withoutPeerRows,
+  withoutPeerStatus,
+  type ChatTabCloseHost
 } from './consult-session-lifecycle-hooks'
 
 let rig: ConsultRig
@@ -175,8 +182,17 @@ describe('rewind', () => {
     expect(rig.records.get(LEAD)?.debate).toBeUndefined()
     expect(rig.closed).toEqual([])
 
+    queueLeadNote(LEAD, 'consult:cut', 'a reply from the cut branch')
     await rewind.afterRewind()
 
+    const next = {
+      kind: 'message' as const,
+      role: 'user' as const,
+      blocks: [{ type: 'text' as const, text: 'go on' }]
+    }
+    expect(
+      attachConsultContext({ sessionId: LEAD, journal: rig.leadJournal, fence: 1 }, next, next)
+    ).toBeNull()
     expect(rig.closed).toEqual(['peer-2'])
     expect(rig.records.get('peer-2')?.peerOf?.retiredAt).not.toBeNull()
     expect(rig.records.get('peer-1')?.peerOf?.retiredAt).toBeNull()
@@ -235,13 +251,24 @@ describe('fork', () => {
       { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'fork here' }] },
       4
     ),
-    item('quirky:late-card', { ...card, consultId: 'c2' }, 5)
+    item(
+      'quirky:running-card',
+      { ...card, consultId: 'c3', state: 'running', reply: null, finishedAt: null },
+      5
+    ),
+    item(
+      'quirky:u3',
+      { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'later' }] },
+      6
+    ),
+    item('quirky:late-card', { ...card, consultId: 'c2' }, 7)
   ]
 
-  it('copies consult items up to the fork point with fork-scoped identities (SC-40)', () => {
+  it('copies consult items through the fork turn with fork-scoped identities, settling running ones (SC-40)', () => {
     const copied = forkedConsultItems(sourceItems, 'quirky:u2', 'fork-1')
 
-    expect(copied.map((each) => each.body.kind)).toEqual(['peer-card', 'open-point'])
+    expect(copied.map((each) => each.body.kind)).toEqual(['peer-card', 'open-point', 'peer-card'])
+    expect(copied[2]?.body).toMatchObject({ state: 'failed', failure: { reason: 'stopped' } })
     expect(copied[0]?.identity).toEqual({
       provider: 'quirky',
       clientMessageId: 'fork:fork-1:quirky:card'
@@ -294,27 +321,70 @@ describe('fork', () => {
     expect(copied?.openingItems.map((each) => each.body.kind)).toEqual([
       'fork',
       'peer-card',
-      'open-point'
+      'open-point',
+      'peer-card'
     ])
     expect(copied?.seed).toBeUndefined()
     expect(seeded?.seed).not.toHaveProperty('debate')
     expect(seeded?.seed).not.toHaveProperty('peerOf')
-    expect(seeded?.openingItems.map((each) => each.body.kind)).toContain('peer-card')
+    // both branches keep the same cards: those through the end of the fork turn
+    const seededCards = seeded?.openingItems.filter((each) => each.body.kind === 'peer-card')
+    expect(seededCards?.map((each) => each.body)).toEqual(
+      copied?.openingItems.filter((each) => each.body.kind === 'peer-card').map((each) => each.body)
+    )
     expect(service.engine.registry.livePeers('fork-1')).toEqual([])
   })
 })
 
 describe('peer tab close', () => {
-  it('hides a live peer tab without ending its session, so the next consult reuses it (SC-14, SC-17)', async () => {
+  function closingHost(peerOf?: AgentSessionPeerOf) {
+    const closed: string[] = []
+    const leadClosed = vi.fn(async () => undefined)
+    const host: ChatTabCloseHost = {
+      deps: {
+        store: { getRecord: () => (peerOf ? { peerOf } : {}) },
+        logger: { warn: vi.fn() }
+      },
+      consultLifecycle: { beforeRewind: vi.fn(), leadClosed },
+      close: async (sessionId) => {
+        closed.push(sessionId)
+      }
+    }
+    return { host, closed, leadClosed }
+  }
+
+  it('hides a live peer tab without ending its session or stopping its turn (SC-14)', async () => {
+    const { host, closed, leadClosed } = closingHost(PEER_OF)
+
+    await endClosedChatTabSession(host, 'peer-1', 'user-close')
+
+    expect(closed).toEqual([])
+    expect(leadClosed).not.toHaveBeenCalled()
+  })
+
+  it("closes a lead's session and stops its consults, and a retired peer's like any chat", async () => {
+    const lead = closingHost()
+    const retired = closingHost({ ...PEER_OF, retiredAt: 5 })
+
+    await endClosedChatTabSession(lead.host, LEAD, 'user-close')
+    await endClosedChatTabSession(retired.host, 'peer-1', 'evict')
+
+    expect(lead.closed).toEqual([LEAD])
+    expect(lead.leadClosed).toHaveBeenCalledWith(LEAD)
+    expect(retired.closed).toEqual(['peer-1'])
+    expect(retired.leadClosed).not.toHaveBeenCalled()
+  })
+
+  it('keeps the session of a closed peer tab, so the next consult reuses it (SC-17)', async () => {
     await consult('neon', 'first')
     rig.answer('peer-1', replied('one'))
     await flush()
+    const { host } = closingHost()
+    host.deps.store.getRecord = (sessionId) => rig.records.get(sessionId) ?? null
 
-    expect(tabCloseKeepsSession(rig.records.get('peer-1'))).toBe(true)
-    expect(tabCloseKeepsSession(rig.records.get(LEAD))).toBe(false)
-    expect(tabCloseKeepsSession({ peerOf: { ...PEER_OF, retiredAt: 5 } })).toBe(false)
-
+    await endClosedChatTabSession(host, 'peer-1', 'user-close')
     await consult('neon', 'follow-up')
+
     expect(rig.pendingTurns.map((turn) => turn.request.sessionId)).toEqual(['peer-1'])
     expect(rig.created).toEqual(['peer-1'])
   })
@@ -358,6 +428,33 @@ describe('peer records stay out of other session surfaces', () => {
       { type: 'snapshot', sessions: [summary(LEAD)], namingActiveSessionIds: [LEAD] },
       { type: 'status', session: summary(LEAD) }
     ])
+  })
+
+  it('publishes no sidebar row for a peer session', () => {
+    const published: string[] = []
+    const forgotten: string[] = []
+    const sink = withoutPeerRows(
+      {
+        publish: (_summary, subject) => published.push(subject.sessionId),
+        forget: (subject) => forgotten.push(subject.sessionId)
+      },
+      getRecord
+    )
+    const subject = (sessionId: string): AgentStatusStructuredSessionSubject => ({
+      kind: 'structured-session',
+      sessionId,
+      executionHostId: 'local',
+      wslDistro: null,
+      workspaceId: 'workspace-1',
+      workspaceKind: 'folder'
+    })
+
+    sink?.publish(summary('peer-1'), subject('peer-1'))
+    sink?.publish(summary(LEAD), subject(LEAD))
+    sink?.forget(subject('peer-1'))
+
+    expect(published).toEqual([LEAD])
+    expect(forgotten).toEqual(['peer-1'])
   })
 
   it('lists no chat tab for a peer session, open or not', () => {

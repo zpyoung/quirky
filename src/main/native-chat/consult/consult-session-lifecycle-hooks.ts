@@ -2,15 +2,21 @@
 // cut, a fork carries the cards as history with no peers, a closed peer tab keeps its session, and
 // peer sessions stay out of every surface that would give them a tab.
 
+import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalItemBody,
   type AgentJournalRenderItem
 } from '../../../shared/agent-session-journal-types'
 import type { AgentSessionStatusEvent } from '../../../shared/agent-session-wire'
 import { openPointIdentity } from '../../../shared/consult/consult-journal-items'
 import { isLivePeer, type AgentSessionPeerOf } from '../../../shared/consult/consult-peer-record'
 import type { JournalReplacementItem } from '../agent-session-journal/journal-epoch-replacement'
+import type { StructuredAgentSessionCloseCause } from '../agent-session-wire/structured-agent-session-host-lifetime'
+import type { StructuredAgentSessionLogger } from '../agent-session-wire/structured-agent-session-logger'
 import type { StructuredAgentSessionStatusSubscriber } from '../agent-session-wire/structured-agent-session-status-feed-deps'
+import type { StructuredAgentSessionStatusSink } from '../agent-session-wire/structured-agent-session-status-ownership'
+import { forgetConsultLeadDelivery } from './consult-lead-delivery'
 import type { HostConsultService } from './consult-service'
 
 type PeerRecordLookup = (sessionId: string) => { peerOf?: AgentSessionPeerOf } | null
@@ -58,6 +64,30 @@ export function withoutPeerStatus(
   }
 }
 
+/** The agent-status sink sidebar rows come from, publishing no row for a peer session. */
+export function withoutPeerRows(
+  sink: StructuredAgentSessionStatusSink | undefined,
+  getRecord: PeerRecordLookup
+): StructuredAgentSessionStatusSink | undefined {
+  if (!sink) {
+    return undefined
+  }
+  // bound, not spread: a sink may keep its methods on a prototype
+  const { publishChildWork, readChildWork, readChildWorkRecords, readChildWorkHandles } = sink
+  return {
+    publish: (summary, subject) => {
+      if (!isPeerRecord(getRecord(subject.sessionId))) {
+        sink.publish(summary, subject)
+      }
+    },
+    forget: (subject) => sink.forget(subject),
+    ...(publishChildWork ? { publishChildWork: publishChildWork.bind(sink) } : {}),
+    ...(readChildWork ? { readChildWork: readChildWork.bind(sink) } : {}),
+    ...(readChildWorkRecords ? { readChildWorkRecords: readChildWorkRecords.bind(sink) } : {}),
+    ...(readChildWorkHandles ? { readChildWorkHandles: readChildWorkHandles.bind(sink) } : {})
+  }
+}
+
 /** Closing a live peer's tab only hides it: its session, and any turn it runs, carries on. */
 export function tabCloseKeepsSession(
   record: { peerOf?: AgentSessionPeerOf } | null | undefined
@@ -65,11 +95,61 @@ export function tabCloseKeepsSession(
   return isLivePeer(record?.peerOf)
 }
 
+/** A consult item as a fork keeps it: nothing in the fork will finish a card or round that was
+ *  still running, so it is settled as stopped. */
+export function settledForFork(body: AgentJournalItemBody): AgentJournalItemBody {
+  if (body.kind === 'peer-card' && body.state === 'running') {
+    return {
+      ...body,
+      state: body.reply ? 'incomplete' : 'failed',
+      activity: null,
+      failure: { reason: 'stopped', detail: 'The chat was forked while this ran.', resetsAt: null },
+      finishedAt: body.finishedAt ?? body.startedAt
+    }
+  }
+  if (body.kind === 'debate-round' && body.state !== 'finished' && body.state !== 'stopped') {
+    return { ...body, state: 'stopped' }
+  }
+  return body
+}
+
+/** What closing a chat tab reads of the chat host. */
+export type ChatTabCloseHost = {
+  deps: {
+    store: { getRecord: (sessionId: string) => { peerOf?: AgentSessionPeerOf } | null }
+    logger: Pick<StructuredAgentSessionLogger, 'warn'>
+  }
+  consultLifecycle: ConsultSessionLifecycle | null
+  close?: (sessionId: string, cause: StructuredAgentSessionCloseCause) => Promise<unknown>
+}
+
+/** Ends the session behind a chat tab that was just hidden: a live peer's carries on, since only
+ *  Start fresh ends it; a lead's owner close also stops its consults, without the tab waiting. */
+export async function endClosedChatTabSession(
+  host: ChatTabCloseHost,
+  sessionId: string,
+  cause: StructuredAgentSessionCloseCause
+): Promise<void> {
+  if (tabCloseKeepsSession(host.deps.store.getRecord(sessionId))) {
+    return
+  }
+  if (cause === 'user-close' && host.consultLifecycle) {
+    void host.consultLifecycle.leadClosed(sessionId).catch((error: unknown) => {
+      host.deps.logger.warn('consults of a closed chat could not be stopped', {
+        scope: 'consult',
+        sessionId,
+        error
+      })
+    })
+  }
+  await host.close?.(sessionId, cause)
+}
+
 /**
- * The lead's peer cards, debate rounds and Open markers up to `fromItemId`, for a fork that copies
- * the provider conversation natively and so replays no journal. Each takes an identity scoped to
- * the fork, so nothing in the source chat ever revises it; an Open marker's id moves with it, so
- * the fork resolves its own copy.
+ * The lead's peer cards, debate rounds and Open markers through the end of the turn `fromItemId`
+ * is in (the stretch a seeded fork replays), for a fork that copies the provider conversation
+ * natively and so replays no journal. Each takes an identity scoped to the fork, so nothing in the
+ * source chat ever revises it; an Open marker's id moves with it, so the fork resolves its own copy.
  */
 export function forkedConsultItems(
   items: readonly AgentJournalRenderItem[],
@@ -77,9 +157,15 @@ export function forkedConsultItems(
   forkSessionId: string
 ): JournalReplacementItem[] {
   const from = fromItemId ? items.findIndex((item) => item.itemId === fromItemId) : -1
-  const kept = from === -1 ? items : items.slice(0, from + 1)
-  return kept.flatMap((item): JournalReplacementItem[] => {
-    const { body } = item
+  let end = from === -1 ? items.length : from + 1
+  const opensTurn = (item: AgentJournalRenderItem): boolean =>
+    isRootAgentJournalItem(item) &&
+    ((item.body.kind === 'message' && item.body.role === 'user') || item.body.kind === 'switch')
+  for (let next = items[end]; from !== -1 && next && !opensTurn(next); next = items[end]) {
+    end += 1
+  }
+  return items.slice(0, end).flatMap((item): JournalReplacementItem[] => {
+    const body = settledForFork(item.body)
     const base = {
       observedAt: item.observedAt,
       turnScope: AGENT_JOURNAL_THREAD_SCOPE,
@@ -158,6 +244,8 @@ export function createConsultSessionLifecycle(
       await service.cancelInFlight(leadSessionId)
       return {
         afterRewind: async () => {
+          // replies or notes queued for the lead may belong to the cut branch
+          forgetConsultLeadDelivery(leadSessionId)
           for (const sessionId of cutPeers) {
             const peerOf = engine.ports.store.getRecord(sessionId)?.peerOf
             if (isLivePeer(peerOf) && peerOf.leadSessionId === leadSessionId) {

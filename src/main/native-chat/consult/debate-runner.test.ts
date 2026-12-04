@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session-journal-types'
 import type { SavedPeer } from '../../../shared/consult/consult-saved-peer'
+import { createStructuredAgentSessionId } from '../../../shared/structured-agent-session-create'
+import { newestOwnerMessageId } from './consult-budget'
+import { leadMessageSource } from './consult-context-builder'
 import { attachConsultContext, forgetConsultLeadDelivery } from './consult-lead-delivery'
 import { createConsultService, type HostConsultService } from './consult-service'
 import {
@@ -126,6 +129,24 @@ async function runToCheck(rounds: number): Promise<void> {
 }
 
 describe('DebateRunner', () => {
+  it("names a sender on the lead's debate sends, so they never count as owner messages", async () => {
+    await startDebate(2)
+    await vi.waitFor(() => expect(waiting(LEAD)).toBeDefined())
+    const body = waiting(LEAD)?.body
+    if (!body) {
+      throw new Error('no lead turn waits')
+    }
+    expect(body.from).toMatchObject({ kind: 'agent' })
+    expect(
+      newestOwnerMessageId([{ itemId: 'x', revision: 1, sequence: 1, observedAt: 1, body }])
+    ).toBeNull()
+    // peers are created with a bare UUID, leads with an agent-prefixed id; both must name a sender
+    const uuid = '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0'
+    for (const id of [createStructuredAgentSessionId('claude', () => uuid), uuid]) {
+      expect(leadMessageSource(id, 'neon (debate)')).not.toBeNull()
+    }
+  })
+
   it('starts at once with a round marker and queues the lead turn with the instruction (SC-21)', async () => {
     rig.setWorking(true)
     const debateId = await startDebate(3)
@@ -425,6 +446,18 @@ describe('Save as decision', () => {
       reason: 'Workspace project is missing or ambiguous'
     })
     expect(await save(debateId)).toMatchObject({ ok: false, reason: 'unavailable' })
+    expect(rig.savedDecisions).toEqual([])
+  })
+
+  it('refuses to save a debate that was stopped after an earlier round finished (SC-27)', async () => {
+    const debateId = await startDebate(3)
+    await answer(LEAD, 'lead opening')
+    await answer('peer-1', 'neon rebuttal')
+    await vi.waitFor(() => expect(rig.debateRounds()).toHaveLength(2))
+    await control(debateId, 'stop')
+
+    expect(rig.debateRounds().map((round) => round.state)).toEqual(['finished', 'stopped'])
+    expect(await save(debateId)).toMatchObject({ ok: false, reason: 'not-found' })
     expect(rig.savedDecisions).toEqual([])
   })
 

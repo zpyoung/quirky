@@ -225,10 +225,12 @@ export class DebateRunner {
         : `Debate with ${debate.peer.name} · round ${debate.round} of ${debate.rounds}: your turn.`
     const deliveryId = `debate:${debate.debateId}:${ports.randomId()}`
     queueLeadContextForWords(leadSessionId, { id: deliveryId, words, context: instruction })
-    const from = leadMessageSource(
-      this.engine.registry.findLive(leadSessionId, debate.peer.key)?.sessionId ?? leadSessionId,
-      `${debate.peer.name} (debate)`
-    )
+    // a source keeps the runner's own sends from counting as owner messages
+    const senderName = `${debate.peer.name} (debate)`
+    const peerSessionId = this.engine.registry.findLive(leadSessionId, debate.peer.key)?.sessionId
+    const from =
+      (peerSessionId ? leadMessageSource(peerSessionId, senderName) : null) ??
+      leadMessageSource(leadSessionId, senderName)
     debate.leadStop = new AbortController()
     try {
       const result = await runPeerTurn({

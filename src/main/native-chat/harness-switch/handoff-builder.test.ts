@@ -5,6 +5,7 @@ import type {
 } from '../../../shared/agent-session-journal-types'
 import { estimateHandoffTokens } from '../../../shared/handoff-token-estimate'
 import { buildHarnessHandoff, type HarnessHandoffInput } from './handoff-builder'
+import { buildPendingHarnessHandoff } from './harness-switch-handoff-delivery'
 
 const TRANSCRIPT_PATH = '/state/chat-scratch/abc/handoffs/switch-1.md'
 const LABELS: Record<string, string> = { claude: 'Claude', codex: 'Codex', pi: 'Pi' }
@@ -718,7 +719,7 @@ describe('buildHarnessHandoff', () => {
       })
     }
 
-    it('attributes a peer reply to the peer, skips running cards and debate rounds, and keeps other rows unchanged', () => {
+    it('attributes a peer reply to the peer, skips running cards and debate rounds, and keeps other rows unchanged (SC-38)', () => {
       const plain = [...exchange(1)]
       const items = [
         ...plain,
@@ -744,7 +745,7 @@ describe('buildHarnessHandoff', () => {
       )
     })
 
-    it('pins unresolved open points after the other pinned items', () => {
+    it('pins unresolved open points after the other pinned items (SC-38)', () => {
       const handoff = buildHarnessHandoff(
         input(exchange(1), {
           pinned: {
@@ -762,6 +763,41 @@ describe('buildHarnessHandoff', () => {
           'Open todos (agreed):\n  - Tests\n\nOpen points (unresolved):\n  - neon: invalidate on fetch?\n\n'
         )
       ).toBe(true)
+    })
+    it('pins only the open markers still open when a harness switch hands over (SC-38)', () => {
+      const point = (itemId: string, text: string, state: 'open' | 'dismissed') =>
+        item(itemId, {
+          kind: 'open-point',
+          openPointId: itemId,
+          peerName: 'neon',
+          text,
+          source: 'lead',
+          sourceItemId: null,
+          state,
+          resolvedAt: null,
+          deliveredToLead: false
+        })
+      const handoff = buildPendingHarnessHandoff({
+        items: [
+          ...exchange(1),
+          point('p1', 'invalidate on fetch?', 'open'),
+          point('p2', 'old', 'dismissed')
+        ],
+        pending: {
+          switchItemId: 'switch-1',
+          kind: 'full',
+          sinceItemId: null,
+          untilItemId: null,
+          carriedPrompts: [],
+          planDraft: null
+        },
+        agent: 'codex',
+        model: undefined,
+        transcriptPath: TRANSCRIPT_PATH
+      })
+
+      expect(handoff.text).toContain('Open points (unresolved):\n  - neon: invalidate on fetch?')
+      expect(handoff.text).not.toContain('old')
     })
   })
 })

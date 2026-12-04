@@ -16,7 +16,7 @@ import { getRuntimeBrowserPageRegistry } from '../runtime-browser-page-registry'
 import { applyBrowserSessionTabSelection } from '../browser-session-tab-selection-snapshot'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { StructuredAgentSessionCloseCause } from '../../native-chat/agent-session-wire/structured-agent-session-host-lifetime'
-import { tabCloseKeepsSession } from '../../native-chat/consult/consult-session-lifecycle-hooks'
+import { endClosedChatTabSession } from '../../native-chat/consult/consult-session-lifecycle-hooks'
 import { retireStructuredAgentSessionTabFrom } from '../structured-agent-session-tab-retirement'
 import { chatTabId, withChatTabChanges, type ChatTabChange } from '../agent-session-tab-layout'
 import { savedSessionId } from '../saved-structured-agent-session-restoration'
@@ -43,7 +43,6 @@ export abstract class QuirkyRuntimeWithCloseStructuredAgentSessionTab extends Qu
     cause: StructuredAgentSessionCloseCause
   ): Promise<void> {
     const host = getStructuredAgentSessionHost()
-    const keepsSession = tabCloseKeepsSession(host?.deps.store.getRecord(tab.sessionId))
     if (host) {
       if (typeof host.setSessionTabVisibility === 'function') {
         // The restore index is bookkeeping: one that cannot be written (a newer Quirky's records, a
@@ -59,22 +58,8 @@ export abstract class QuirkyRuntimeWithCloseStructuredAgentSessionTab extends Qu
     }
     // Retire durable visibility and the runtime snapshot before stopping the provider.
     this.retireStructuredAgentSessionTabFromSnapshot(tab.sessionId)
-    // a peer's turn must outlive its hidden tab; only Start fresh ends its session
-    if (keepsSession) {
-      return
-    }
-    if (cause === 'user-close' && host?.consultLifecycle) {
-      // stopping its peers may take a while, and the tab must not wait for it
-      void host.consultLifecycle.leadClosed(tab.sessionId).catch((error: unknown) => {
-        host.deps.logger.warn('consults of a closed chat could not be stopped', {
-          scope: 'consult',
-          sessionId: tab.sessionId,
-          error
-        })
-      })
-    }
-    if (typeof host?.close === 'function') {
-      await host.close(tab.sessionId, cause)
+    if (host) {
+      await endClosedChatTabSession(host, tab.sessionId, cause)
     }
   }
 

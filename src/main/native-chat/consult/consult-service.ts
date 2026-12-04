@@ -1,7 +1,10 @@
 // The host side of `agentSession.consult.*`: one method per RPC, each checking who may call it
 // before the consult runs and the debate runner own the work.
 
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session-journal-types'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalRenderItem
+} from '../../../shared/agent-session-journal-types'
 import { parsePeerMentions } from '../../../shared/consult/consult-peer-mention'
 import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
 import { openPointIdentity } from '../../../shared/consult/consult-journal-items'
@@ -441,15 +444,18 @@ export function createConsultService(ports: ConsultHostPorts): HostConsultServic
     if (debates.running(params.leadSessionId)?.debateId === params.debateId) {
       return refusal('conflict', 'The debate is still running.')
     }
-    const closing = (await engine.writer.journal(params.leadSessionId))
-      .snapshot()
-      .items.findLast(
-        (item) =>
-          item.body.kind === 'debate-round' &&
-          item.body.debateId === params.debateId &&
-          item.body.state === 'finished'
-      )
-    if (closing?.body.kind !== 'debate-round') {
+    let closing: AgentJournalRenderItem | undefined
+    for (const item of (await engine.writer.journal(params.leadSessionId)).snapshot().items) {
+      if (
+        item.body.kind === 'debate-round' &&
+        item.body.debateId === params.debateId &&
+        (closing?.body.kind !== 'debate-round' || item.body.round > closing.body.round)
+      ) {
+        closing = item
+      }
+    }
+    // a stopped debate's earlier rounds read finished too, so only its newest round decides
+    if (closing?.body.kind !== 'debate-round' || closing.body.state !== 'finished') {
       return refusal('not-found', 'No finished debate with that id in this chat.')
     }
     const round = closing.body

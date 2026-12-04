@@ -45,7 +45,10 @@ import { createStructuredAgentSessionId } from '../../../../shared/structured-ag
 import { copyStructuredChatRecordConversation } from '../../../ai-vault/structured-chat-conversation-copy'
 import type { JournalReplacementItem } from '../../../native-chat/agent-session-journal/journal-epoch-replacement'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-host'
-import { forkedConsultItems } from '../../../native-chat/consult/consult-session-lifecycle-hooks'
+import {
+  forkedConsultItems,
+  settledForFork
+} from '../../../native-chat/consult/consult-session-lifecycle-hooks'
 import { segmentOfItem } from '../../../native-chat/harness-switch/segment-attribution'
 import { structuredAgentRuntimeMetadata } from '../../structured-agent-runtime-metadata'
 import { defineMethod, type RpcContext } from '../core'
@@ -151,7 +154,7 @@ function seededHistory(
                     fromSegmentId: segmentOf(item.body.fromSegmentId),
                     toSegmentId: segmentOf(item.body.toSegmentId)
                   }
-                : item.body,
+                : settledForFork(item.body),
             observedAt: item.observedAt,
             ...(item.turnScope ? { turnScope: item.turnScope } : {}),
             ownerFence: 0,
