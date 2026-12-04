@@ -29,6 +29,7 @@ import { callRuntimeEnvironment } from '../ipc/runtime-environments/runtime-envi
 import { mainProcessState as state } from './main-process-state'
 import { forwardRuntimeAskEventsToRenderer } from '../fork-ask-question-tool/ask-ipc-forward'
 import { startHeimdall } from '../fork-heimdall/registration'
+import { bindHostedReviewVerbStore } from '../avatar/hosted-review-verbs'
 import { wireHeimdallFleetWindows } from '../fork-heimdall/fleet-ipc-forward'
 import { startLoops } from '../fork-loops/registration'
 import { startWorkstreams } from '../fork-workstreams/registration'
@@ -165,6 +166,7 @@ export function initializeMainProcessRuntime(): QuirkyRuntimeService {
   }
   forwardRuntimeAskEventsToRenderer(runtime, () => state.mainWindow, getDashboardPopoutWindow)
   state.heimdall = startHeimdall(runtime, store, state.isServeMode)
+  bindHostedReviewVerbStore(runtime, store)
   wireHeimdallFleetWindows(runtime, () => state.mainWindow)
   state.loops = startLoops(runtime, store, state.isServeMode)
   startWorkstreams(runtime, store, state.isServeMode)
