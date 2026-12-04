@@ -139,7 +139,8 @@ function failed(
 class PeerTurnWatch {
   private submissionKey: string | null = null
   private turnId: string | null = null
-  private completed: AgentJournalTurnOutcome | null = null
+  private readonly completions = new Map<string, AgentJournalTurnOutcome>()
+  private completionsSeen = 0
   private resolve: ((result: PeerTurnResult) => void) | null = null
   private result: PeerTurnResult | null = null
   private stopRequested = false
@@ -153,6 +154,13 @@ class PeerTurnWatch {
   private disposers: (() => void)[] = []
 
   constructor(private readonly request: PeerTurnRequest) {}
+
+  private completed(): AgentJournalTurnOutcome | null {
+    const byTurn = this.turnId === null ? undefined : this.completions.get(this.turnId)
+    const bySubmission =
+      this.submissionKey === null ? undefined : this.completions.get(this.submissionKey)
+    return byTurn ?? bySubmission ?? null
+  }
 
   private now(): number {
     return this.request.now?.() ?? Date.now()
@@ -170,10 +178,9 @@ class PeerTurnWatch {
           ) {
             return
           }
-          const { turnId, outcome } = event.completion
-          if (turnId === this.turnId || turnId === this.submissionKey) {
-            this.completed = outcome
-          }
+          // the edge can land before the snapshot names this brief's turn, so keep every one
+          this.completions.set(event.completion.turnId, event.completion.outcome)
+          this.completionsSeen += 1
           this.poke()
         }
       })
@@ -262,7 +269,12 @@ class PeerTurnWatch {
     if (key === null || this.result) {
       return
     }
+    const completionsBefore = this.completionsSeen
     const snapshot = await this.request.host.journalSnapshot(this.request.sessionId)
+    if (this.completionsSeen !== completionsBefore) {
+      // a snapshot read before the completion edge can predate the turn's last rows
+      return this.evaluate()
+    }
     const rejected = snapshot.submissions.find(
       (submission) =>
         agentJournalSubmissionKey(submission.clientMessageId) === key &&
@@ -274,14 +286,14 @@ class PeerTurnWatch {
     }
     const found = findTurn(snapshot.items, key)
     if (!found) {
-      if (this.completed !== null) {
+      if (this.completions.has(key)) {
         this.finish(failed('crashed', 'The peer ended without starting a turn.'))
       }
       return
     }
     this.turnId = found.turn.turnId
     const items = turnItems(snapshot.items, found.item.itemId)
-    if (found.turn.state === 'running' && this.completed === null) {
+    if (found.turn.state === 'running' && this.completed() === null) {
       this.reportActivity(currentActivity(items))
       return
     }
@@ -294,7 +306,7 @@ class PeerTurnWatch {
   ): PeerTurnResult {
     const reply = finalReply(items)
     const usage = peerUsage(turn.contextUsage)
-    const outcome = turn.outcome ?? this.completed ?? undefined
+    const outcome = turn.outcome ?? this.completed() ?? undefined
     if (this.timedOut) {
       return failed('timed-out', 'The peer did not finish in time.', { usage })
     }
