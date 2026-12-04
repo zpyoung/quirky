@@ -169,6 +169,8 @@ export const NAMESPACE_DEFAULTS: Readonly<Record<string, MethodClass>> = {
 
   // Desktop and mobile plumbing an agent has no reason to call.
   'agentSessionAttachment.': internal('chat attachment upload for desktop and mobile clients'),
+  'avatar.': internal('avatar state for the desktop, phone and quirky avatar commands'),
+  'avatarInbox.': internal('avatar inbox mirroring between paired desktops'),
   'desktopBrowserBridge.': internal('desktop browser bridge handshake'),
   'layout.': internal('window layout stream and commands'),
   'mobileRelay.': internal('mobile relay projection'),

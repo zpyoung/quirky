@@ -32,6 +32,9 @@ import { startHeimdall } from '../fork-heimdall/registration'
 import { wireHeimdallFleetWindows } from '../fork-heimdall/fleet-ipc-forward'
 import { startLoops } from '../fork-loops/registration'
 import { startWorkstreams } from '../fork-workstreams/registration'
+import { AvatarDatabase } from '../avatar/avatar-database'
+import { createAvatarStores } from '../avatar/avatar-stores'
+import { bindAvatarStores } from '../runtime/rpc/methods/avatar'
 import { startClaudeSuppressionVerdictPublisher } from '../fork-ask-question-tool/claude-suppression-verdict-publisher'
 import { getDashboardPopoutWindow } from '../window/dashboard-popout-window'
 import {
@@ -168,6 +171,10 @@ export function initializeMainProcessRuntime(): QuirkyRuntimeService {
   wireHeimdallFleetWindows(runtime, () => state.mainWindow)
   state.loops = startLoops(runtime, store, state.isServeMode)
   startWorkstreams(runtime, store, state.isServeMode)
+  bindAvatarStores(
+    runtime,
+    createAvatarStores(new AvatarDatabase(() => store.getProfileStorageDirectory()))
+  )
   startClaudeSuppressionVerdictPublisher({
     store,
     ipcMain,

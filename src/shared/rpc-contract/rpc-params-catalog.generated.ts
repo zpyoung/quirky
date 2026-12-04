@@ -140,6 +140,7 @@ import {
   AutomationRuns,
   AutomationUpdate
 } from './automation-params'
+import { AvatarLogParams, AvatarRulesParams } from './avatar-params'
 import { CertificateProceed } from './browser-core-params'
 import { MouseClick } from './browser-extras-params'
 import { BrowserIdentitySet, ProfileCreate } from './browser-identity-params'
@@ -874,6 +875,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'automation.runs': AutomationRuns,
   'automation.show': AutomationId,
   'automation.update': AutomationUpdate,
+  'avatar.log': AvatarLogParams,
+  'avatar.rules': AvatarRulesParams,
   'browser.back': BrowserTarget,
   'browser.capture.start': BrowserTarget,
   'browser.capture.stop': BrowserTarget,
