@@ -175,13 +175,64 @@ describe('workstream worker branch and membership', () => {
 
     const result = await startViaHandler()
 
-    expect(result).toMatchObject({ state: 'ready' })
+    expect(result).toMatchObject({
+      state: 'ready',
+      workstreamMembership: {
+        workstreamId: 'ws_1',
+        registered: false,
+        reason: 'workstream store offline'
+      }
+    })
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining('workstream member not registered'),
       'ws_1',
       'repo::created',
       expect.any(Error)
     )
+  })
+
+  describe('from an orchestrator in its folder workspace', () => {
+    beforeEach(() => {
+      vi.mocked(runtime.showTerminal).mockResolvedValue(
+        partialRuntimeResult({ handle: 'term_coord', worktreeId: 'folder:home', status: 'running' })
+      )
+    })
+
+    it.each(['new-top-level', 'new-child'])(
+      'creates a %s worktree in the named repo and registers it as owned',
+      async (worktree) => {
+        installWorkstreamHooks()
+
+        const result = await startViaHandler({ worktree, repo: 'repo' })
+
+        expect(result).toMatchObject({
+          state: 'ready',
+          workstreamMembership: { workstreamId: 'ws_1', registered: true }
+        })
+        // a folder has no worktree record, so looking one up was the selector_not_found
+        expect(runtime.showManagedWorktree).not.toHaveBeenCalled()
+        expect(runtime.createManagedWorktree).toHaveBeenCalledWith(
+          expect.objectContaining({
+            repoSelector: 'repo',
+            branchNameOverride: 'you/acme-412',
+            lineage: expect.objectContaining({ parentWorktree: undefined, noParent: true })
+          })
+        )
+        expect(registerOwnedMember).toHaveBeenCalledWith('ws_1', {
+          hostId: 'local',
+          workspaceKey: 'worktree:repo::created',
+          branch: 'you/acme-412'
+        })
+      }
+    )
+
+    it('refuses without --repo before any effect', async () => {
+      installWorkstreamHooks()
+
+      await expect(startViaHandler()).rejects.toMatchObject({ code: 'invalid_argument' })
+      expect(allocateBranch).not.toHaveBeenCalled()
+      expect(runtime.createManagedWorktree).not.toHaveBeenCalled()
+    })
   })
 
   it('leaves a Run outside any workstream on the host-derived branch', async () => {

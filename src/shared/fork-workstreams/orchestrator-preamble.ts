@@ -30,7 +30,7 @@ export function buildOrchestratorPreamble(input: {
     '- Read brief.md, plan.md and log.md in your folder first.',
     '- Run `quirky workstream show` to see members, todos and activity.',
     '- Keep todos current with `quirky workstream todo`, and record decisions with `quirky workstream log`.',
-    '- Start workers with `quirky orchestration worker-start`. Give each worker a self-contained brief, because it cannot see this conversation. Use `quirky workstream attach-file` to hand a worker a file from your folder.',
+    '- Start workers with `quirky orchestration worker-start --worktree new-top-level --repo <repo>`. Your folder is not a git repo, so always name the repo. Give each worker a self-contained brief, because it cannot see this conversation. Use `quirky workstream attach-file` to hand a worker a file from your folder.',
     `- Run at most ${input.workerCap} workers at once (the worker cap is ${input.workerCap}).`,
     '- Use `quirky orchestration check` to read worker state, then end your turn instead of polling. Quirky wakes you when something changes.',
     ...(liaison

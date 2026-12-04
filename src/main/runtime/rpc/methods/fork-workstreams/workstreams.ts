@@ -39,7 +39,7 @@ import {
 import type { WorkstreamCaller } from '../../../../fork-workstreams/workstream-escalation-port'
 import type { WorkstreamService } from '../../../../fork-workstreams/workstream-service'
 import { defineMethod, type RpcContext } from '../../core'
-import { resolveBoundaryCaller } from '../../orchestration-session-caller'
+import { resolveWorkstreamCaller } from './workstream-rpc-caller'
 import { PublicRpcError } from '../../public-rpc-error'
 import { hasUserTransportProvenance } from '../../user-transport-provenance'
 
@@ -68,37 +68,6 @@ export function requireWorkstreamService(runtime: RuntimeConstructionServices): 
 }
 
 /**
- * The verified orchestration session behind a call; a self-declared hint never counts. The
- * dispatcher resolves the session caller for orchestration methods only, so a workstream method
- * verifies the claimed session itself with the same resolver the workstream boundary uses.
- */
-async function callerOf(
-  context: RpcContext,
-  method: string,
-  params: unknown
-): Promise<WorkstreamCaller> {
-  if (context.orchestrationCaller) {
-    return { agentSessionId: context.orchestrationCaller.sessionId }
-  }
-  const evidence = context.orchestrationCompatibilityEvidence
-  if (evidence?.agentSessionId === undefined) {
-    return { agentSessionId: null }
-  }
-  const caller = await resolveBoundaryCaller(
-    context.runtime,
-    {
-      id: `workstream-${method}`,
-      authToken: '',
-      method,
-      params,
-      orchestrationCompatibilityEvidence: evidence
-    },
-    context.pairedDeviceId === undefined ? undefined : { pairedDeviceId: context.pairedDeviceId }
-  )
-  return { agentSessionId: caller?.sessionId ?? null }
-}
-
-/**
  * Resolves the workstream a mutating call acts on and refuses an orchestrator that names another
  * one: those params carry a workstream id, so the public gate never resolves a target for them.
  */
@@ -109,7 +78,7 @@ async function resolveMutationTarget(
   requestedId: string | undefined
 ): Promise<{ service: WorkstreamService; caller: WorkstreamCaller; id: string }> {
   const service = requireWorkstreamService(context.runtime)
-  const caller = await callerOf(context, method, params)
+  const caller = await resolveWorkstreamCaller(context, method, params)
   const id = service.resolveId(requestedId, caller)
   const own = service.orchestratedWorkstreamId(caller)
   if (own !== null && own !== id) {
@@ -142,7 +111,7 @@ async function resolveUserDecisionCaller(
   method: string,
   params: unknown
 ): Promise<WorkstreamCaller> {
-  const caller = await callerOf(context, method, params)
+  const caller = await resolveWorkstreamCaller(context, method, params)
   if (requireWorkstreamService(context.runtime).orchestratedWorkstreamId(caller) !== null) {
     throw new PublicRpcError(
       'unauthorized',
@@ -185,7 +154,10 @@ export const WORKSTREAM_METHODS = [
     handler: async (params, context) => {
       const service = requireWorkstreamService(context.runtime)
       const shown = service.get(
-        service.resolveId(params.id, await callerOf(context, 'workstream.get', params))
+        service.resolveId(
+          params.id,
+          await resolveWorkstreamCaller(context, 'workstream.get', params)
+        )
       )
       return { ...shown, workstream: projectWorkstreamForWire(shown.workstream) }
     }
@@ -361,7 +333,7 @@ export const WORKSTREAM_METHODS = [
     permission: 'workspace',
     params: workstreamEscalationAnswerParams,
     handler: async (params, context) => {
-      const caller = await callerOf(context, 'workstream.escalationAnswer', params)
+      const caller = await resolveWorkstreamCaller(context, 'workstream.escalationAnswer', params)
       if (requireWorkstreamService(context.runtime).orchestratedWorkstreamId(caller) !== null) {
         throw new PublicRpcError(
           'unauthorized',
@@ -457,7 +429,7 @@ export const WORKSTREAM_METHODS = [
     permission: 'workspace',
     params: workstreamDecisionListParams,
     handler: async (params, context) => {
-      const caller = await callerOf(context, 'workstream.decisionList', params)
+      const caller = await resolveWorkstreamCaller(context, 'workstream.decisionList', params)
       return getWorkstreamDecisions().list(params, caller)
     }
   }),
