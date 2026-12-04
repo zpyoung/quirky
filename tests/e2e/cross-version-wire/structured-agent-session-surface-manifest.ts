@@ -155,7 +155,50 @@ const ADDED_MUTATION_FIELDS: Record<string, Record<string, unknown>> = {
   'agentSession.brainstorm.confirmEdit': { stepId: '0002', decision: 'confirm' },
   'agentSession.brainstorm.continue': {},
   'agentSession.brainstorm.remind': {},
-  'agentSession.brainstorm.resume': {}
+  'agentSession.brainstorm.resume': {},
+  'agentSession.consult.start': {
+    leadSessionId: SESSION,
+    peers: [{ kind: 'name', name: 'neon' }],
+    brief: 'Is this safe?'
+  },
+  'agentSession.consult.openPoint': { leadSessionId: SESSION, peer: 'neon', text: 'disputed' },
+  'agentSession.consult.stopPeer': {
+    leadSessionId: SESSION,
+    consultId: 'consult-1',
+    peerKey: 'saved:peer-1'
+  },
+  'agentSession.consult.ownerSend': { leadSessionId: SESSION, text: '@@neon is this safe?' },
+  'agentSession.consult.retry': {
+    leadSessionId: SESSION,
+    consultId: 'consult-1',
+    peerKey: 'saved:peer-1'
+  },
+  'agentSession.consult.startFresh': { leadSessionId: SESSION, peerKey: 'saved:peer-1' },
+  'agentSession.consult.markOpen': { leadSessionId: SESSION, peerCardItemId: 'item-1' },
+  'agentSession.consult.resolve': {
+    leadSessionId: SESSION,
+    openPointId: 'point-1',
+    resolution: 'dismissed'
+  },
+  'agentSession.consult.continueToLead': { leadSessionId: SESSION, consultId: 'consult-1' },
+  'agentSession.consult.debate.start': {
+    leadSessionId: SESSION,
+    peer: { kind: 'name', name: 'neon' },
+    topic: 'Locks'
+  },
+  'agentSession.consult.debate.control': {
+    leadSessionId: SESSION,
+    debateId: 'debate-1',
+    action: 'wrap-up'
+  },
+  'agentSession.consult.debate.saveDecision': {
+    leadSessionId: SESSION,
+    debateId: 'debate-1',
+    title: 'Keep the lock',
+    context: 'c',
+    decision: 'd',
+    consequences: 'q'
+  }
 }
 
 const ADDED_READ_PARAMS: Record<string, Record<string, unknown>> = {
@@ -164,7 +207,9 @@ const ADDED_READ_PARAMS: Record<string, Record<string, unknown>> = {
   'agentSession.view.get': { sessionId: SESSION, viewId: 'view-1' },
   'agentSession.brainstorm.readMock': { sessionId: SESSION, version: 1 },
   'agentSession.brainstorm.readSpec': { sessionId: SESSION },
-  'agentSession.brainstorm.readDraft': { sessionId: SESSION, stepId: '0001' }
+  'agentSession.brainstorm.readDraft': { sessionId: SESSION, stepId: '0001' },
+  'agentSession.consult.wait': { consultId: 'consult-1' },
+  'agentSession.consult.roster': { leadSessionId: SESSION }
 }
 
 /** Schema-valid params per method; values only need to survive validation. */
