@@ -2,6 +2,8 @@ import { File } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import type { SharedSkillSource } from '../../../../../shared/native-chat-shared-skills'
+import type { PeerColorToken } from '../../../../../shared/consult/consult-saved-peer'
+import { PEER_SWATCH_CLASS } from '../consult/peer-color-classes'
 import {
   isCatalogSkill,
   localCommands,
@@ -86,6 +88,8 @@ export type Suggestion =
       token: string
       insert: 'pill' | 'text'
       disabledReason?: string
+      /** A saved peer's color; ad hoc and model rows have none. */
+      color?: PeerColorToken
     }
   | {
       id: string
@@ -337,6 +341,12 @@ export function SuggestionList({
                 >
                   {item.source === 'file' ? (
                     <File className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                  ) : null}
+                  {item.source === 'peer' && item.color ? (
+                    <span
+                      aria-hidden="true"
+                      className={cn('size-2 shrink-0 rounded-full', PEER_SWATCH_CLASS[item.color])}
+                    />
                   ) : null}
                   <span className="shrink-0 truncate">{item.label}</span>
                   {item.source !== 'file' && item.detail ? (

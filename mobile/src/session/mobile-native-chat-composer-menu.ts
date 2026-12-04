@@ -10,6 +10,7 @@ import {
   rankSavedPeers
 } from '../../../src/shared/consult/consult-peer-roster'
 import type { ConsultRosterPeer } from '../../../src/shared/rpc-contract/consult-params'
+import type { PeerColorToken } from '../../../src/shared/consult/consult-saved-peer'
 import { getNativeChatAgentProfile } from '../../../src/shared/native-chat-agent-profiles'
 import {
   buildNativeChatPickerItems,
@@ -219,6 +220,8 @@ export type MobilePeerMenuRow =
       disabledReason: string | null
       /** The token is a harness waiting for its model, so the mention stays open. */
       open: boolean
+      /** A saved peer's color; null on ad hoc and model rows. */
+      color: PeerColorToken | null
     }
   | { kind: 'peer-note'; id: string; heading: string; text: string }
 
@@ -276,7 +279,8 @@ export function mobileComposerPeerItems(input: {
     token: peer.name,
     detail: [peer.agent, peer.model, peer.effort].filter(Boolean).join(' · '),
     disabledReason: peer.unavailableReason,
-    open: false
+    open: false,
+    color: peer.color
   }))
   const adHoc = harnesses.map((peer): MobilePeerMenuRow => ({
     kind: 'peer',
@@ -285,7 +289,8 @@ export function mobileComposerPeerItems(input: {
     token: `${peer.agent}/`,
     detail: 'pick a model',
     disabledReason: peer.unavailableReason,
-    open: true
+    open: true,
+    color: null
   }))
   return [
     ...(saved.length > 0
@@ -329,6 +334,7 @@ function peerModelRows(
       token: `${agent}/${model.id}`,
       detail: model.label && model.label !== model.id ? model.label : null,
       disabledReason: null,
-      open: false
+      open: false,
+      color: null
     }))
 }

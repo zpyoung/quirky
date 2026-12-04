@@ -343,6 +343,11 @@ describe('mobileComposerPeerItems', () => {
     expect(listed.filter((row) => row.kind === 'peer' && row.open).length).toBe(2)
   })
 
+  it("marks a saved peer's row with its color and leaves the ad hoc rows without one", () => {
+    const listed = rows('', [saved('sol', { color: 'peer-6' }), adHoc('omp')])
+    expect(listed.map((row) => (row.kind === 'peer' ? row.color : null))).toEqual(['peer-6', null])
+  })
+
   it('greys out a peer whose harness is not on this host, with the reason (SC-3)', () => {
     const [fable] = rows('', [
       saved('fable', { unavailableReason: "Claude Code isn't installed on this host" })

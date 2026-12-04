@@ -33,6 +33,7 @@ function savedPeerRows(peers: readonly ConsultRosterPeer[], query: string): Sugg
     source: 'peer',
     token: peer.name,
     insert: 'pill',
+    color: peer.color,
     ...(peer.unavailableReason === null ? {} : { disabledReason: peer.unavailableReason })
   }))
   return rows.length > 0
