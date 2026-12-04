@@ -48,8 +48,10 @@ import {
 import type { AcpLaunchSpec } from './acp-launch-specs'
 import { acpSessionNotRestoredItem } from './acp-session-reopen-failure'
 import { loadAcpVisualsSkill, type AcpLaunchVisualsDeps } from './acp-structured-launch-visuals'
-import { consultPeerLaunchBasis } from '../native-chat/consult-peer-session-gate'
-import { isLivePeer } from '../../shared/consult/consult-peer-record'
+import {
+  consultPeerLaunchBasis,
+  isConsultPeerRecord
+} from '../native-chat/consult-peer-session-gate'
 
 export type AcpStructuredLaunch = {
   spec: AcpLaunchSpec
@@ -280,7 +282,7 @@ export function acpStructuredLaunchPart(
     const fullAccess = basis.permissionMode === 'full-access'
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     const readOnlyPeer =
-      isLivePeer(record.peerOf) && spec.readOnlyPeerConfig !== undefined
+      isConsultPeerRecord(record.peerOf) && spec.readOnlyPeerConfig !== undefined
         ? {
             configPath: await writeReadOnlyPeerConfig(
               deps.dataDirectory,

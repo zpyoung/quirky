@@ -162,11 +162,11 @@ describe('ACP launch resolution', () => {
     const OMP = acpLaunchSpecFor('omp')!
     const dataDirectory = mkdtempSync(join(tmpdir(), 'quirky-omp-peer-'))
     try {
-      const ompRecord = (peer: boolean): AgentSessionRecord => ({
+      const ompRecord = (retiredAt?: number | null): AgentSessionRecord => ({
         ...grokRecord(),
         provider: 'omp',
         accountHome: { variable: 'PI_CODING_AGENT_DIR', path: '/home/user/.omp/agent' },
-        ...(peer
+        ...(retiredAt !== undefined
           ? {
               peerOf: {
                 leadSessionId: 'lead-1',
@@ -180,7 +180,7 @@ describe('ACP launch resolution', () => {
                   harnessVersion: null
                 },
                 lastContextItemId: null,
-                retiredAt: null
+                retiredAt
               }
             }
           : {})
@@ -196,11 +196,12 @@ describe('ACP launch resolution', () => {
           dataDirectory
         })({ identity: { ...identity, agent: 'omp' } })
 
-      const peer = await launchOf(ompRecord(true))
+      const peerArgs = (await launchOf(ompRecord(null))).args
       const configPath = join(dataDirectory, 'consult-peers', 'omp-read-only.yml')
-      expect(peer.args).toEqual(['acp', ...OMP_READ_ONLY_PEER_ARGS, '--config', configPath])
+      expect(peerArgs).toEqual(['acp', ...OMP_READ_ONLY_PEER_ARGS, '--config', configPath])
       expect(readFileSync(configPath, 'utf8')).toBe(OMP_READ_ONLY_PEER_CONFIG)
-      expect((await launchOf(ompRecord(false))).args).toEqual(['acp'])
+      expect((await launchOf(ompRecord(9))).args).toEqual(peerArgs)
+      expect((await launchOf(ompRecord())).args).toEqual(['acp'])
     } finally {
       rmSync(dataDirectory, { recursive: true, force: true })
     }

@@ -9,7 +9,7 @@ import {
   type AgentChatPermissionMode
 } from '../../../shared/agent-chat-permission-mode'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
-import { isLivePeer } from '../../../shared/consult/consult-peer-record'
+import { isConsultPeerRecord } from '../consult-peer-session-gate'
 
 /** Saved catalog only, so a start never waits on a listing; for the chat's own folder, as its
  *  options read names its default. */
@@ -43,7 +43,7 @@ export async function structuredAgentSessionLaunchPermission(
   if (!support || !deps.agents.definition(record.provider)) {
     return null
   }
-  if (isLivePeer(record.peerOf)) {
+  if (isConsultPeerRecord(record.peerOf)) {
     return 'ask'
   }
   const intent = record.permissionMode
