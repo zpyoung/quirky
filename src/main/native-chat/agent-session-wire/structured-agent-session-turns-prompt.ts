@@ -9,10 +9,11 @@ import {
   type AgentSessionPromptResponse,
   type AgentSessionQuestionAnswer
 } from '../../../shared/agent-session-question-answer'
-import type {
-  AgentJournalApprovalItem,
-  AgentJournalQuestionItem,
-  AgentJournalResolution
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalApprovalItem,
+  type AgentJournalQuestionItem,
+  type AgentJournalResolution
 } from '../../../shared/agent-session-journal-types'
 import {
   refuse,
@@ -28,6 +29,7 @@ import type { JournalRow } from '../agent-session-journal/journal-row-schema'
 import { settledPrompt, validatePendingPrompt } from './structured-agent-session-prompt-state'
 import { contextStructuredAgentSessionCurrentWork } from './structured-agent-session-current-work'
 import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-session-turns'
+import { answerHostQuestion, isHostQuestion } from '../consult/host-question-prompts'
 
 export type AgentSessionPromptRequest = {
   itemId: string
@@ -100,6 +102,9 @@ export async function performPrompt(
     return held ? { ok: true, value: held } : validated
   }
   const { prompt } = validated
+  if (isHostQuestion(ctx.sessionId, input.itemId)) {
+    return answerHostOwnedPrompt(ctx, input, prompt)
+  }
   const work = contextStructuredAgentSessionCurrentWork(ctx)
   if (!work.isCurrentItem(input.itemId)) {
     // The agent that asked has ended: an answer would reach whichever agent runs now, or none.
@@ -179,6 +184,36 @@ export async function performPrompt(
     ok: true,
     value: { itemId: appended.itemId, revision: appended.revision, resolution }
   }
+}
+
+/** A question Quirky asked, not the agent: answered in the journal and routed to its asker, so no
+ *  adapter or live agent is involved. */
+async function answerHostOwnedPrompt(
+  ctx: AgentSessionTurnContext,
+  input: AgentSessionPromptRequest,
+  prompt: AgentJournalApprovalItem | AgentJournalQuestionItem
+): Promise<TurnOutcome<AgentSessionPromptResult>> {
+  const choice = readPromptChoice(prompt, input)
+  const identity = parseAgentJournalItemKey(input.itemId)
+  if (!choice || !identity) {
+    return invalid('optionRejected', `The answer does not match item ${input.itemId}.`)
+  }
+  const resolution: AgentJournalResolution = {
+    state: 'resolved',
+    selectedOptionId: choice.selectedOptionId,
+    ...(choice.response.kind === 'answers' ? { answers: choice.response.answers } : {}),
+    resolvedBy: ctx.resolvedBy,
+    resolvedAt: ctx.now()
+  }
+  const raised = ctx.journal.snapshot().items.find((item) => item.itemId === input.itemId)
+  const appended = await ctx.journal.appendItem(
+    identity,
+    { ...prompt, resolution },
+    { fence: ctx.fence, turnScope: raised?.turnScope ?? AGENT_JOURNAL_THREAD_SCOPE },
+    ctx.operationReceipt
+  )
+  answerHostQuestion(ctx.sessionId, input.itemId, choice.selectedOptionId)
+  return { ok: true, value: { itemId: appended.itemId, revision: appended.revision, resolution } }
 }
 
 /** The answer a resolved prompt row carries, the one its writer was accepted with. */
