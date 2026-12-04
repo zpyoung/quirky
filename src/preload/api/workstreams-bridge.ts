@@ -39,6 +39,7 @@ export const workstreamsApi: WorkstreamsBridge = {
   ruleAdd: (params) => call('workstream.ruleAdd', params),
   ruleRemove: (params) => call('workstream.ruleRemove', params),
   setLiaisonEnabled: (params) => call('workstream.setLiaisonEnabled', params),
+  summaryMarkSeen: (params) => call('workstream.summaryMarkSeen', params),
   onChanged: (callback) => {
     const handler = (_event: Electron.IpcRendererEvent, payload: { id: string }): void =>
       callback(payload)

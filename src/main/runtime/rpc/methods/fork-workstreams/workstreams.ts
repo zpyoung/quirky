@@ -10,6 +10,8 @@ import {
   workstreamRuleAddParams,
   workstreamRuleRemoveParams,
   workstreamSetLiaisonEnabledParams,
+  workstreamSummaryMarkSeenParams,
+  workstreamSummarySetParams,
   workstreamAttachFileParams,
   workstreamAttachMemberParams,
   workstreamCloseCommitParams,
@@ -473,6 +475,27 @@ export const WORKSTREAM_METHODS = [
         assertUserTransport(context)
       }
       await getWorkstreamDecisions().removeRule({ ...params, id }, caller)
+    }
+  }),
+  defineMethod({
+    name: 'workstream.summarySet',
+    permission: 'workspace',
+    params: workstreamSummarySetParams,
+    handler: async (params, context) => {
+      const { service, caller, id } = await targetOf(context, 'workstream.summarySet', params)
+      const { workstream, stored } = await service.summarySet(id, params, caller)
+      return { workstream: projectWorkstreamForWire(workstream), stored }
+    }
+  }),
+  defineMethod({
+    name: 'workstream.summaryMarkSeen',
+    permission: 'workspace',
+    params: workstreamSummaryMarkSeenParams,
+    handler: async (params, context) => {
+      assertUserTransport(context)
+      const { service, id } = await targetOf(context, 'workstream.summaryMarkSeen', params)
+      const { workstream } = await service.summaryMarkSeen(id, params)
+      return { workstream: projectWorkstreamForWire(workstream) }
     }
   }),
   defineMethod({

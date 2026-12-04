@@ -151,9 +151,11 @@ describe('mobile RPC allowlist', () => {
     }
   })
 
-  it('lets the phone answer and reopen decisions and nothing else the liaison adds', () => {
+  it('lets the phone answer and reopen decisions and mark the summary seen, and nothing else the liaison adds', () => {
     const allowed = mobileRpcAllowlist()
     const registered = registeredRuntimeMethods()
+    expect(allowed.has('workstream.summaryMarkSeen')).toBe(true)
+    expect(allowed.has('workstream.summarySet')).toBe(false)
     for (const method of WORKSTREAM_LIAISON_RPC_METHODS) {
       const mobile = WORKSTREAM_LIAISON_MOBILE_RPC_METHODS.some((entry) => entry === method)
       expect(allowed.has(method), method).toBe(mobile)

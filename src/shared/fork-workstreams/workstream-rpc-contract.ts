@@ -7,6 +7,7 @@ import {
   DECISION_FLOOR_VALUES,
   DECISION_STATE_VALUES
 } from './workstream-decision-schema'
+import { LIAISON_SUMMARY_CALLER_REASON_VALUES } from './liaison-summary-schema'
 import {
   closePreviewSchema,
   trackerRefSchema,
@@ -27,7 +28,9 @@ export const WORKSTREAM_LIAISON_RPC_METHODS = [
   'workstream.directive',
   'workstream.ruleAdd',
   'workstream.ruleRemove',
-  'workstream.setLiaisonEnabled'
+  'workstream.setLiaisonEnabled',
+  'workstream.summarySet',
+  'workstream.summaryMarkSeen'
 ] as const
 
 export const WORKSTREAM_RPC_METHODS = [
@@ -56,7 +59,8 @@ export type WorkstreamRpcMethod = (typeof WORKSTREAM_RPC_METHODS)[number]
 
 export const WORKSTREAM_LIAISON_MOBILE_RPC_METHODS = [
   'workstream.decisionAnswer',
-  'workstream.decisionReopen'
+  'workstream.decisionReopen',
+  'workstream.summaryMarkSeen'
 ] as const
 
 /** The subset a paired phone may call. */
@@ -93,7 +97,8 @@ export const WORKSTREAM_ERROR_CODES = [
   'rule_not_found',
   'caller_not_allowed',
   'liaison_not_enabled',
-  'liaison_cannot_start_workers'
+  'liaison_cannot_start_workers',
+  'summary_invalid'
 ] as const
 
 export type WorkstreamErrorCode = (typeof WORKSTREAM_ERROR_CODES)[number]
@@ -300,3 +305,21 @@ export const workstreamSetLiaisonEnabledParams = z.object({
   enabled: z.boolean()
 })
 export const workstreamSetLiaisonEnabledResult = workstreamResult
+
+export const workstreamSummarySetParams = z.object({
+  id: optionalIdParam,
+  whereThingsStand: z.string(),
+  next: z.string(),
+  risks: z.string().optional(),
+  reason: z.enum(LIAISON_SUMMARY_CALLER_REASON_VALUES)
+})
+export const workstreamSummarySetResult = z.object({
+  workstream: workstreamSchema,
+  stored: z.boolean()
+})
+
+export const workstreamSummaryMarkSeenParams = z.object({
+  id: z.string(),
+  version: z.number().int().min(0)
+})
+export const workstreamSummaryMarkSeenResult = workstreamResult

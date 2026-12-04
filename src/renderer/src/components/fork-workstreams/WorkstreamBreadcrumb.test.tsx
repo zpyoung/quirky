@@ -80,10 +80,7 @@ describe('WorkstreamBreadcrumb', () => {
       activeWorkspaceKey: 'worktree:wt-alpha',
       activeWorktreeId: 'wt-alpha',
       activeWorkspaceExecutionHostId: null,
-      repos: [],
-      unifiedTabsByWorktree: {},
-      groupsByWorktree: {},
-      activeGroupIdByWorktree: {}
+      repos: []
     }
   })
 
@@ -143,8 +140,8 @@ describe('WorkstreamBreadcrumb', () => {
     expect((await renderBreadcrumb()).querySelector('button')).toBeNull()
   })
 
-  describe('on the orchestrator chat', () => {
-    function orchestratorFocused(liaisonEnabled: boolean, focusedTabEntityId = 'session-1'): void {
+  describe('in the home workspace', () => {
+    function inHome(liaisonEnabled: boolean): void {
       const base = workstream()
       mocks.state = {
         ...mocks.state,
@@ -164,7 +161,7 @@ describe('WorkstreamBreadcrumb', () => {
               groupId: 'g1',
               contentType: 'agent-session',
               agentSessionAgent: 'claude',
-              entityId: focusedTabEntityId
+              entityId: 'session-1'
             }
           ]
         },
@@ -173,25 +170,13 @@ describe('WorkstreamBreadcrumb', () => {
       }
     }
 
-    it('links back to the dashboard as "<workstream> / Orchestrator" when the liaison is on', async () => {
-      orchestratorFocused(true)
-      const container = await renderBreadcrumb()
+    it.each([true, false])(
+      'renders nothing with the orchestrator chat focused (liaison on: %s)',
+      async (liaisonEnabled) => {
+        inHome(liaisonEnabled)
 
-      const chip = container.querySelector('button')
-      expect(chip?.textContent).toContain('Checkout tax')
-      expect(chip?.textContent).toContain('/ Orchestrator')
-      await act(async () => {
-        chip?.click()
-      })
-      expect(mocks.openWorkstreamHome).toHaveBeenCalledWith(expect.objectContaining({ id: 'ws_a' }))
-    })
-
-    it('renders nothing without the liaison or when another chat is focused', async () => {
-      orchestratorFocused(false)
-      expect((await renderBreadcrumb()).querySelector('button')).toBeNull()
-
-      orchestratorFocused(true, 'session-other')
-      expect((await renderBreadcrumb()).querySelector('button')).toBeNull()
-    })
+        expect((await renderBreadcrumb()).querySelector('button')).toBeNull()
+      }
+    )
   })
 })

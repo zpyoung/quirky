@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
   Pressable,
@@ -13,21 +13,14 @@ import { ChevronLeft } from 'lucide-react-native'
 import { isStructuredAgentId } from '../../../src/shared/agent-session-provider-handle'
 import type { Decision } from '../../../src/shared/fork-workstreams/workstream-decision-types'
 import type { Todo } from '../../../src/shared/fork-workstreams/workstream-types'
+import { MobileSegmentedControl, type MobileSegment } from '../components/MobileSegmentedControl'
 import { triggerError, triggerSelection } from '../platform/haptics'
 import { useSoftKeyboard } from '../platform/keyboard-occlusion'
-import type { MobileNativeChatTab } from '../session/mobile-native-chat-eligibility'
-import { mobileNativeChatScopeKey } from '../session/mobile-native-chat-scope-key'
-import { structuredAgentSessionHostSupport } from '../session/mobile-structured-agent-session-host-support'
-import { MobileNativeChatOverlay } from '../session/MobileNativeChatOverlay'
-import { useMobileNativeChatController } from '../session/use-mobile-native-chat-controller'
-import { useMobileNativeChatFileAttachments } from '../session/use-mobile-native-chat-file-attachments'
-import { useMobileNativeChatImageAttachments } from '../session/use-mobile-native-chat-image-attachments'
-import { useMobileNativeChatSendError } from '../session/use-mobile-native-chat-send-error'
-import { useMobileNativeChatStructuredComposer } from '../session/use-mobile-native-chat-structured-composer'
-import { useMobileSendCompletionGeneration } from '../session/use-mobile-send-completion-generation'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
+import { LiaisonSummaryCard } from './LiaisonSummaryCard'
+import { OrchestratorSegment, WorkstreamSessionChat } from './WorkstreamSessionChat'
 import { phaseOfRollup, WorkstreamStatusGlyph } from './WorkstreamListSection'
 import {
   answerWorkstreamDecision,
@@ -37,10 +30,7 @@ import {
   type WorkstreamEntry
 } from './use-workstreams'
 
-const ignoreToast = (): void => {}
-const ignoreBlur = (): void => {}
-const ignoreFileOpen = (): void => {}
-const noConnectionId = async (): Promise<string | null> => null
+type DashboardSegment = 'dashboard' | 'liaison' | 'orchestrator'
 
 /** A batched decision is the liaison's to hold until its batch is sent; an unbatched one is answerable at once. */
 function isWaitingOnYou(decision: Decision): boolean {
@@ -63,6 +53,17 @@ function chatNotice(entry: WorkstreamEntry): string | null {
     return 'This phone cannot show the liaison chat.'
   }
   return null
+}
+
+function segmentsOf(entry: WorkstreamEntry | null): readonly MobileSegment<DashboardSegment>[] {
+  return [
+    { value: 'dashboard', label: 'Dashboard' },
+    {
+      value: 'liaison',
+      label: entry !== null && !entry.liaisonEnabled ? 'Liaison · off' : 'Liaison'
+    },
+    { value: 'orchestrator', label: 'Orchestrator', muted: true }
+  ]
 }
 
 function needsYouCount(entry: WorkstreamEntry): number {
@@ -265,130 +266,10 @@ function DecisionCard({
 }
 
 /**
- * The liaison's chat on the session's own data hooks, with the composer of a structured chat. The
- * workstream home's worktree scopes its drafts and file search; it has no terminal, so the
- * terminal-only inputs are inert.
- */
-function LiaisonChat({
-  client,
-  connState,
-  hostId,
-  hostCapabilities,
-  worktreeId,
-  sessionId,
-  agent,
-  keyboardInset
-}: {
-  client: RpcClient | null
-  connState: ConnectionState
-  hostId: string
-  hostCapabilities: readonly string[]
-  worktreeId: string
-  sessionId: string
-  agent: string
-  keyboardInset: number
-}) {
-  const tabId = `liaison:${sessionId}`
-  const scopeKey = mobileNativeChatScopeKey(hostId, worktreeId, tabId)
-  const tab = useMemo<MobileNativeChatTab>(
-    () => ({ type: 'agent-session', sessionId, agent }),
-    [sessionId, agent]
-  )
-  const agentSessionHostSupport = useMemo(
-    () => structuredAgentSessionHostSupport(hostCapabilities),
-    [hostCapabilities]
-  )
-  const activeHandleRef = useRef<string | null>(null)
-  const deviceTokenRef = useRef<string | null>(null)
-  const sendError = useMobileNativeChatSendError({ scopeKey, showToast: ignoreToast })
-  const controller = useMobileNativeChatController({
-    client,
-    hostId,
-    worktreeId,
-    activeSessionTab: tab,
-    activeSessionTabId: tabId,
-    activeHandleRef,
-    deviceTokenRef,
-    nativeChatTranscriptIsLocalReadable: false,
-    nativeChatInputLeaseReady: false,
-    connState,
-    agentSessionHostSupport,
-    onSendError: sendError.show,
-    onSendResolved: sendError.clear
-  })
-  sendError.bannerMountedRef.current = true
-  sendError.keepWhile(controller.nativeChatCommandRefusalCauses)
-  const connected = connState === 'connected'
-  const files = useMobileNativeChatFileAttachments({
-    client,
-    sessionId,
-    scopeKey,
-    enabled: connected,
-    showToast: ignoreToast
-  })
-  const images = useMobileNativeChatImageAttachments({
-    client,
-    agent: controller.nativeChatAgent,
-    activeHandleRef,
-    deviceTokenRef,
-    getActiveWorktreeConnectionId: noConnectionId,
-    connState,
-    scopeKey,
-    enabled: connected,
-    structuredNativeChat: true,
-    files: files.files,
-    onFilesSent: files.removeFiles,
-    showToast: ignoreToast,
-    onSendError: sendError.show,
-    baseSend: controller.handleNativeChatSendWithOutcome,
-    readSeededLaunchDraft: controller.readSeededLaunchDraft,
-    onAttachSuccess: triggerSelection,
-    onError: triggerError
-  })
-  const structuredComposer = useMobileNativeChatStructuredComposer({
-    client,
-    hostId,
-    sessionId,
-    structured: true,
-    connected,
-    acceptsFiles: agentSessionHostSupport.phoneAttachments,
-    conversationCommands: controller.nativeChatSessionOptions?.controller.conversationCommands,
-    sharedSkills: agentSessionHostSupport.sharedSkills === true,
-    consult: agentSessionHostSupport.consult === true,
-    skillCatalogRef: controller.nativeChatSkillCatalogRef,
-    files
-  })
-  const getSendCompletionGeneration = useMobileSendCompletionGeneration({
-    onBlur: ignoreBlur,
-    surfaceKey: scopeKey ?? ''
-  })
-  return (
-    <MobileNativeChatOverlay
-      controller={controller}
-      onOpenFile={ignoreFileOpen}
-      images={images}
-      structuredComposer={structuredComposer}
-      onMicPress={undefined}
-      micActive={false}
-      dictationMode={undefined}
-      onMicPressIn={ignoreBlur}
-      onMicPressOut={ignoreBlur}
-      inputLockReason={connected ? null : 'disconnected'}
-      sendErrorMessage={sendError.message}
-      onClearSendError={sendError.clear}
-      sendSurfaceId={scopeKey ?? ''}
-      sessionId={sessionId}
-      getSendCompletionGeneration={getSendCompletionGeneration}
-      keyboardInset={keyboardInset}
-      onConsultError={sendError.show}
-    />
-  )
-}
-
-/**
- * The phone's condensed view of a workstream: what needs you, the decisions waiting on you one at a
- * time, and the liaison chat. A host without the liaison shows a notice, and its list rows never
- * open this screen.
+ * The phone's condensed view of a workstream, in three segments: the Dashboard (the liaison's
+ * summary, what needs you, the decisions waiting on you one at a time), the liaison chat, and the
+ * orchestrator chat. A host without the liaison shows a notice, and its list rows never open this
+ * screen.
  */
 export function WorkstreamDashboardScreen({
   client,
@@ -410,6 +291,7 @@ export function WorkstreamDashboardScreen({
   const insets = useSafeAreaInsets()
   const keyboard = useSoftKeyboard()
   const [answerFocused, setAnswerFocused] = useState(false)
+  const [segment, setSegment] = useState<DashboardSegment>('dashboard')
   const entries = useWorkstreams({ client, connState, hostCapabilities })
   const entry = entries.find(({ summary }) => summary.id === workstreamId) ?? null
   const capable = hostSupportsWorkstreamLiaison(hostCapabilities)
@@ -453,34 +335,74 @@ export function WorkstreamDashboardScreen({
         </View>
       ) : (
         <>
-          <ScrollView style={decisionAreaStyle} keyboardShouldPersistTaps="handled">
-            <StatusSummary entry={entry} />
-            <DecisionCards
-              client={client}
-              workstreamId={entry.summary.id}
-              decisions={entry.decisions}
-              todos={entry.todos}
-              onAnswerFocusChange={setAnswerFocused}
-            />
-          </ScrollView>
-          <View style={answerOwnsKeyboard ? styles.hidden : styles.chat}>
-            {notice !== null || entry.liaison === null || entry.liaison.agentSessionId === null ? (
-              <View style={styles.centered}>
-                <Text style={styles.notice}>{notice ?? 'The liaison is starting.'}</Text>
+          <MobileSegmentedControl
+            segments={segmentsOf(entry)}
+            selected={segment}
+            onSelect={setSegment}
+            testIDPrefix="workstream-segment-"
+            fill
+            style={styles.segments}
+          />
+          {segment === 'dashboard' ? (
+            <>
+              <ScrollView style={decisionAreaStyle} keyboardShouldPersistTaps="handled">
+                <LiaisonSummaryCard client={client} entry={entry} />
+                <StatusSummary entry={entry} />
+                <DecisionCards
+                  client={client}
+                  workstreamId={entry.summary.id}
+                  decisions={entry.decisions}
+                  todos={entry.todos}
+                  onAnswerFocusChange={setAnswerFocused}
+                />
+              </ScrollView>
+              <View style={answerOwnsKeyboard ? styles.hidden : styles.askArea}>
+                {notice !== null ? (
+                  <Text style={styles.notice}>{notice}</Text>
+                ) : (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Ask the liaison"
+                    style={styles.askComposer}
+                    onPress={() => setSegment('liaison')}
+                  >
+                    <Text style={styles.askPlaceholder}>Ask the liaison…</Text>
+                  </Pressable>
+                )}
               </View>
-            ) : (
-              <LiaisonChat
-                client={client}
-                connState={connState}
-                hostId={hostId}
-                hostCapabilities={hostCapabilities}
-                worktreeId={worktreeIdOfWorkspaceKey(entry.summary.home.workspaceKey)}
-                sessionId={entry.liaison.agentSessionId}
-                agent={entry.liaison.agent}
-                keyboardInset={keyboard.height}
-              />
-            )}
-          </View>
+            </>
+          ) : segment === 'liaison' ? (
+            <View style={styles.chat}>
+              {notice !== null ||
+              entry.liaison === null ||
+              entry.liaison.agentSessionId === null ? (
+                <View style={styles.centered}>
+                  <Text style={styles.notice}>{notice ?? 'The liaison is starting.'}</Text>
+                </View>
+              ) : (
+                <WorkstreamSessionChat
+                  client={client}
+                  connState={connState}
+                  hostId={hostId}
+                  hostCapabilities={hostCapabilities}
+                  worktreeId={worktreeIdOfWorkspaceKey(entry.summary.home.workspaceKey)}
+                  role="liaison"
+                  sessionId={entry.liaison.agentSessionId}
+                  agent={entry.liaison.agent}
+                  keyboardInset={keyboard.height}
+                />
+              )}
+            </View>
+          ) : (
+            <OrchestratorSegment
+              client={client}
+              connState={connState}
+              hostId={hostId}
+              hostCapabilities={hostCapabilities}
+              entry={entry}
+              keyboardInset={keyboard.height}
+            />
+          )}
         </>
       )}
     </View>
@@ -601,9 +523,20 @@ const styles = StyleSheet.create({
   next: { alignSelf: 'flex-start', paddingVertical: spacing.xs },
   nextLabel: { fontSize: typography.bodySize, color: colors.accent },
   hidden: { display: 'none' },
-  decisionArea: { flexGrow: 0 },
+  decisionArea: { flex: 1 },
   decisionAreaFocused: { flex: 1 },
   chat: { flex: 1 },
+  segments: { marginHorizontal: spacing.lg, marginBottom: spacing.md },
+  askArea: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
+  askComposer: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+    borderRadius: radii.input,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.bgPanel
+  },
+  askPlaceholder: { fontSize: typography.bodySize, color: colors.textMuted },
   centered: {
     flex: 1,
     alignItems: 'center',

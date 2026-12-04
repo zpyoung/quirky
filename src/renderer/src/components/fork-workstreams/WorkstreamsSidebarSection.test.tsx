@@ -7,12 +7,16 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import type { Workstream } from '../../../../shared/fork-workstreams/workstream-types'
 import type { Repo } from '../../../../shared/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
-import type { WorkstreamMemberSession } from '@/fork-workstreams/workstream-selectors'
+import type {
+  WorkstreamMemberSession,
+  WorkstreamRowSignal
+} from '@/fork-workstreams/workstream-selectors'
 
 type TestState = {
   workstreams: Workstream[]
   rollups: Record<string, { needsYou: number; working: number; done: number }>
   sessions: Record<string, WorkstreamMemberSession[]>
+  signals: Record<string, WorkstreamRowSignal>
   dashboardIds: string[]
   repos: Repo[]
   worktreesByRepo: Record<string, Worktree[]>
@@ -35,7 +39,10 @@ const mocks = vi.hoisted(() => ({
   setRightSidebarOpen: vi.fn(),
   openWorkstreamDashboard: vi.fn(),
   activateWorktreeFromSidebar: vi.fn(),
-  activateStructuredAgentSessionById: vi.fn()
+  activateStructuredAgentSessionById: vi.fn(),
+  activateAndRevealWorkspace: vi.fn(),
+  // useSyncExternalStore loops on a fresh snapshot each read; the real selector returns constants
+  idleSignal: { kind: 'idle' } as const
 }))
 
 vi.mock('@/store', async () => {
@@ -57,11 +64,17 @@ vi.mock('@/fork-workstreams/workstream-selectors', () => ({
   selectWorkstreamRollup: (state: TestState, id: string) => state.rollups[id],
   selectWorkstreamMemberSessions: (state: TestState, id: string) => state.sessions[id],
   selectWorkstreamHasDashboard: (state: TestState, id: string) => state.dashboardIds.includes(id),
+  selectWorkstreamRowSignal: (state: TestState, ws: Workstream) =>
+    state.signals[ws.id] ?? mocks.idleSignal,
   selectWorkstreamHomeHostId: (_state: TestState, ws: Workstream) => ws.home.hostId
 }))
 
 vi.mock('@/lib/sidebar-worktree-activation', () => ({
   activateWorktreeFromSidebar: mocks.activateWorktreeFromSidebar
+}))
+
+vi.mock('@/lib/worktree-activation', () => ({
+  activateAndRevealWorkspace: mocks.activateAndRevealWorkspace
 }))
 
 vi.mock('@/lib/structured-agent-session-tab-activation', () => ({
@@ -153,8 +166,13 @@ function session(tree: Worktree, phase: WorkstreamMemberSession['phase']): Works
   }
 }
 
-function setState(workstreams: Workstream[], dashboardIds: string[] = []): void {
+function setState(
+  workstreams: Workstream[],
+  dashboardIds: string[] = [],
+  signals: Record<string, WorkstreamRowSignal> = {}
+): void {
   const state: TestState = {
+    signals,
     workstreams,
     rollups: { 'ws-1': { needsYou: 1, working: 2, done: 1 } },
     sessions: {
@@ -275,7 +293,7 @@ describe('WorkstreamsSidebarSection', () => {
       expect.stringContaining('tax-e2e'),
       expect.stringContaining('tax-ui')
     ])
-    expect(byTestId(container, 'ws-orchestrator-row')).toHaveLength(1)
+    expect(byTestId(container, 'ws-dashboard-row')).toHaveLength(1)
   })
 
   it('hides the orchestrator and member rows when the group is collapsed', async () => {
@@ -285,11 +303,11 @@ describe('WorkstreamsSidebarSection', () => {
     await click(byTestId(container, 'ws-toggle')[0])
 
     expect(byTestId(container, 'ws-member-row')).toHaveLength(0)
-    expect(byTestId(container, 'ws-orchestrator-row')).toHaveLength(0)
+    expect(byTestId(container, 'ws-dashboard-row')).toHaveLength(0)
     expect(byTestId(container, 'ws-select')).toHaveLength(1)
   })
 
-  it('selecting the header opens the orchestrator and switches to the workstream tab', async () => {
+  it('selecting the header opens the orchestrator on a host without the liaison', async () => {
     setState([workstream()])
     const container = await renderSection()
 
@@ -301,9 +319,10 @@ describe('WorkstreamsSidebarSection', () => {
       sessionId: 'orch-session'
     })
     expect(mocks.setRightSidebarTab).toHaveBeenCalledWith('workstream')
+    expect(mocks.openWorkstreamDashboard).not.toHaveBeenCalled()
   })
 
-  it('selecting the header opens the dashboard when the liaison is on and the host supports it', async () => {
+  it('selecting the header opens the dashboard on a host that supports it, with the liaison on or off', async () => {
     setState([workstream()], ['ws-1'])
     const container = await renderSection()
 
@@ -313,18 +332,71 @@ describe('WorkstreamsSidebarSection', () => {
     expect(mocks.activateWorktreeFromSidebar).not.toHaveBeenCalled()
   })
 
-  it('the orchestrator row still steps into the orchestrator when the dashboard exists', async () => {
-    setState([workstream()], ['ws-1'])
-    const container = await renderSection()
+  describe('the dashboard row', () => {
+    it('reads dashboard and opens the dashboard on a capable host', async () => {
+      setState([workstream()], ['ws-1'])
+      const container = await renderSection()
 
-    await click(byTestId(container, 'ws-orchestrator-row')[0])
+      const row = byTestId(container, 'ws-dashboard-row')[0]
+      expect(row.textContent).toContain('dashboard')
+      expect(row.textContent).not.toContain('orchestrator')
+      await click(row)
 
-    expect(mocks.openWorkstreamDashboard).not.toHaveBeenCalled()
-    expect(mocks.activateStructuredAgentSessionById).toHaveBeenCalledWith({
-      worktreeId: 'folder:home-1',
-      sessionId: 'orch-session'
+      expect(mocks.openWorkstreamDashboard).toHaveBeenCalledWith('ws-1')
+      expect(mocks.activateStructuredAgentSessionById).not.toHaveBeenCalled()
+      expect(mocks.setRightSidebarTab).not.toHaveBeenCalled()
     })
-    expect(mocks.setRightSidebarTab).toHaveBeenCalledWith('workstream')
+
+    it('reads orchestrator and steps into the orchestrator on a host without the liaison', async () => {
+      setState([workstream()])
+      const container = await renderSection()
+
+      const row = byTestId(container, 'ws-dashboard-row')[0]
+      expect(row.textContent).toContain('orchestrator')
+      await click(row)
+
+      expect(mocks.openWorkstreamDashboard).not.toHaveBeenCalled()
+      expect(mocks.activateStructuredAgentSessionById).toHaveBeenCalledWith({
+        worktreeId: 'folder:home-1',
+        sessionId: 'orch-session'
+      })
+      expect(mocks.setRightSidebarTab).toHaveBeenCalledWith('workstream')
+    })
+
+    it('shows the count of what waits on you', async () => {
+      setState([workstream()], ['ws-1'], { 'ws-1': { kind: 'needs-you', count: 2 } })
+      const container = await renderSection()
+
+      const signal = byTestId(byTestId(container, 'ws-dashboard-row')[0], 'ws-row-signal')[0]
+      expect(signal.dataset.signal).toBe('needs-you')
+      expect(signal.textContent).toBe('2')
+      expect(signal.getAttribute('aria-label')).toBe('2 waiting on you')
+    })
+
+    it('marks a liaison that is on but not running', async () => {
+      setState([workstream()], ['ws-1'], { 'ws-1': { kind: 'liaison-down' } })
+      const container = await renderSection()
+
+      const signal = byTestId(container, 'ws-row-signal')[0]
+      expect(signal.dataset.signal).toBe('liaison-down')
+      expect(signal.getAttribute('aria-label')).toBe('liaison not running')
+    })
+
+    it('shows a spinner while the workstream is working', async () => {
+      setState([workstream()], ['ws-1'], { 'ws-1': { kind: 'working' } })
+      const container = await renderSection()
+
+      const signal = byTestId(container, 'ws-row-signal')[0]
+      expect(signal.dataset.signal).toBe('working')
+      expect(signal.querySelector('[data-agent-spinner]')).not.toBeNull()
+    })
+
+    it('shows nothing when the workstream is idle', async () => {
+      setState([workstream()], ['ws-1'], { 'ws-1': { kind: 'idle' } })
+      const container = await renderSection()
+
+      expect(byTestId(container, 'ws-row-signal')).toHaveLength(0)
+    })
   })
 
   it('clicking a member activates that workspace', async () => {

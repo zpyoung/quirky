@@ -3,23 +3,24 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
+import { selectWorkstreamHomeHostId } from '@/fork-workstreams/workstream-selectors'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import type { Workstream } from '../../../../../shared/fork-workstreams/workstream-types'
+import { focusWorkstreamHome } from '../workstream-home-navigation'
 
-/** Name, tracker and branch chips, the liaison switch, and the rules and orchestrator entry points. */
+/** Name, tracker and branch chips, the liaison switch, and the standing rules and home folder entry points. */
 export function DashboardHeader({
   workstream,
   ruleCount,
-  onOpenRules,
-  onOpenOrchestrator
+  onOpenRules
 }: {
   workstream: Workstream
   ruleCount: number
   onOpenRules: () => void
-  onOpenOrchestrator: () => void
 }): React.JSX.Element {
   const [pending, setPending] = useState(false)
+  const homeHostId = useAppStore((state) => selectWorkstreamHomeHostId(state, workstream))
   const runWorkstreamMutation = useAppStore((state) => state.runWorkstreamMutation)
   const liaisonOn = workstream.settings.liaisonEnabled === true
 
@@ -71,8 +72,13 @@ export function DashboardHeader({
           }
         )}
       </Button>
-      <Button type="button" variant="outline" size="sm" onClick={onOpenOrchestrator}>
-        {translate('components.fork-workstreams.dashboard.openOrchestrator', 'Open orchestrator')}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => focusWorkstreamHome({ ...workstream.home, hostId: homeHostId })}
+      >
+        {translate('components.fork-workstreams.panel.openFolder', 'Open folder')}
       </Button>
     </header>
   )

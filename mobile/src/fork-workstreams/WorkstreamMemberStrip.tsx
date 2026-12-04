@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { FileText, Workflow } from 'lucide-react-native'
+import { FileText } from 'lucide-react-native'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host'
 import type { WorkspaceKey } from '../../../src/shared/folder-workspace-types'
 import { useRouteHandoff } from '../navigation/route-handoff'
@@ -69,13 +69,12 @@ type Chip = {
   key: string
   label: string
   phase: WorkstreamPhase
-  orchestrator: boolean
   href: string
   current: boolean
 }
 
 /**
- * Orchestrator, members and docs of the workstream this session belongs to, drawn above the
+ * Members and docs of the workstream this session belongs to, drawn above the
  * session. Nothing for a workspace that is in no workstream, or on a host without them.
  */
 export function WorkstreamMemberStrip({
@@ -103,19 +102,17 @@ export function WorkstreamMemberStrip({
     }
     const rowByKey = new Map(rows.map((row) => [workspaceKeyOfRow(row.worktreeId), row]))
     const currentKey = workspaceKeyOfRow(worktreeId)
-    const { summary, members } = entry
+    const { members } = entry
     const toChip = (
       claim: { hostId: string; workspaceKey: WorkspaceKey },
-      fallbackLabel: string,
-      orchestrator: boolean
+      fallbackLabel: string
     ): Chip => {
       const row = rowByKey.get(claim.workspaceKey)
       const name = row?.displayName || fallbackLabel
       return {
         key: `${claim.hostId}:${claim.workspaceKey}`,
-        label: orchestrator ? 'orchestrator' : name,
-        phase: orchestrator ? 'idle' : phaseOfRow(row),
-        orchestrator,
+        label: name,
+        phase: phaseOfRow(row),
         href: workstreamSessionHref({
           hostId,
           workspaceKey: claim.workspaceKey,
@@ -125,12 +122,9 @@ export function WorkstreamMemberStrip({
         current: claim.hostId === executionHostId && claim.workspaceKey === currentKey
       }
     }
-    return [
-      toChip(summary.home, summary.name, true),
-      ...members.map((member) =>
-        toChip(member, member.branch ?? member.workspaceKey.replace(/^[a-z]+:/, ''), false)
-      )
-    ]
+    return members.map((member) =>
+      toChip(member, member.branch ?? member.workspaceKey.replace(/^[a-z]+:/, ''))
+    )
   }, [entry, rows, worktreeId, hostId, executionHostId])
 
   if (!entry) {
@@ -157,11 +151,7 @@ export function WorkstreamMemberStrip({
               }
             }}
           >
-            {chip.orchestrator ? (
-              <Workflow size={14} color={colors.accent} />
-            ) : (
-              <WorkstreamStatusGlyph phase={chip.phase} size={14} />
-            )}
+            <WorkstreamStatusGlyph phase={chip.phase} size={14} />
             <Text style={styles.chipLabel} numberOfLines={1}>
               {chip.label}
             </Text>

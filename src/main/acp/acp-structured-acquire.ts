@@ -155,7 +155,7 @@ export async function acquireAcpStructuredSession(input: {
           // Full access never answers a dialect's question, nor an agent that enforces the mode itself.
           const claimed = spec.dialect.request?.('session/request_permission', request)
           // A read-only brainstorm leaves what its gate cannot prove harmless to the owner.
-          if (launch.fullAccess && !spec.permissionModeConfig && !claimed && !readOnly) {
+          if (launch.fullAccess && !launch.spec.permissionModeConfig && !claimed && !readOnly) {
             // Full access: Quirky answers yes for the person, as the agent's own bypass flag would.
             const allow = request.options.find((option) => option.kind === 'allow_once')
             if (allow) {

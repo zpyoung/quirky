@@ -1,7 +1,7 @@
 // How Quirky starts each ACP agent, as data: adding an agent is one more row (plus a dialect when it
 // speaks protocol extensions). Nothing outside `acp-dialects/` branches on an agent's name.
 
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import type { AcpDialect } from './acp-dialects/acp-dialect'
 import { GROK_ACP_DIALECT } from './acp-dialects/grok-dialect'
 import { OMP_ACP_DIALECT } from './acp-dialects/omp-dialect'
@@ -129,6 +129,21 @@ export const OMP_READ_ONLY_PEER_ARGS = [
 /** Loaded after the workspace's own `.omp/config.yml`, which could otherwise let bash run unasked. */
 export const OMP_READ_ONLY_PEER_CONFIG = 'tools:\n  approval:\n    bash: prompt\n'
 
+/** How a launch of the alternate program differs from the spec's own: the releases it runs a chat
+ *  on, its arguments and its permission modes. */
+export type AcpAlternateProgram = Pick<
+  AcpLaunchSpec,
+  'command' | 'args' | 'permissionModeConfig'
+> & {
+  supportsVersion(version: string): boolean
+}
+
+/** The spec as a launch of `command` runs it: the alternate program's when it resolved to that. */
+export function acpLaunchSpecForProgram(spec: AcpLaunchSpec, command: string): AcpLaunchSpec {
+  const alternate = spec.alternateProgram
+  return alternate && basename(command) === alternate.command ? { ...spec, ...alternate } : spec
+}
+
 export type AcpLaunchSpec = {
   /** The Quirky agent id, which names the agent's records, its catalog label and its settings. */
   agent: TuiAgent
@@ -167,6 +182,9 @@ export type AcpLaunchSpec = {
    *  installed release before PATH and never installs one. A spec with one names no
    *  `supportsVersion`. */
   managedRuntime?: ManagedRuntime
+  /** Another program on PATH that serves the agent's chats, run when neither the managed release nor
+   *  a copy of `command` is there. Only a spec with `managedRuntime` names one. */
+  alternateProgram?: AcpAlternateProgram
   /** The agent's `mode` config option value per chat permission mode, through which it enforces
    *  the mode itself; Quirky then answers none of its permission requests for the person. */
   permissionModeConfig?: {
@@ -337,8 +355,8 @@ const ANTIGRAVITY_SESSION_HISTORY: StructuredAgentSessionHistory = {
   parseResumeArgs: () => null
 }
 
-// Google's Antigravity ACP server, which Quirky installs (the `agy` CLI has no ACP mode). Its chats
-// sign in to a folder of their own on each host; an `agy` login is not theirs.
+// Google's Antigravity ACP server, which Quirky installs, else the `agy` CLI's own `acp` server. The
+// installed server signs in to a folder of its own on each host; `agy` uses the person's login.
 export const ANTIGRAVITY_LAUNCH_SPEC = {
   agent: 'antigravity',
   command: ANTIGRAVITY_ACP_COMMAND,
@@ -358,8 +376,17 @@ export const ANTIGRAVITY_LAUNCH_SPEC = {
     answered: answerAntigravityChatAuth
   },
   account: antigravityChatAccount,
-  installDirectories: () => [],
+  installDirectories: ({ homePath }) => [join(homePath, '.local', 'bin')],
   managedRuntime: ANTIGRAVITY_ACP_RUNTIME,
+  alternateProgram: {
+    command: 'agy',
+    // It has no yolo mode; its own flag approves everything, as the server's yolo would.
+    args: ({ fullAccess }) => ['acp', ...(fullAccess ? ['--dangerously-skip-permissions'] : [])],
+    permissionModeConfig: {
+      values: { ask: 'default', 'accept-edits': 'accept-edits', 'full-access': 'default' }
+    },
+    supportsVersion: (version) => isStableCliVersionFrom(version, '1.5.0')
+  },
   // Its yolo mode still asks the person questions and administrative reviews.
   permissionModeConfig: {
     values: { ask: 'default', 'accept-edits': 'auto_edit', 'full-access': 'yolo' }
