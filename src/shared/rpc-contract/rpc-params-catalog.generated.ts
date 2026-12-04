@@ -385,6 +385,11 @@ import {
   HostedReviewForBranch
 } from './hosted-review-params'
 import {
+  HostedReviewChecks,
+  HostedReviewFailures,
+  HostedReviewMerge
+} from './hosted-review-verb-params'
+import {
   DecisionCreateInputSchema,
   DecisionGetInputSchema,
   DecisionListInputSchema,
@@ -1165,10 +1170,14 @@ export const RPC_PARAMS_BY_METHOD = {
   'heimdall:unsubscribe': HeimdallUnsubscribeRequestSchema,
   'host.gitBash.isAvailable': null,
   'host.platform': null,
+  'hostedReview.checks': HostedReviewChecks,
   'hostedReview.create': HostedReviewCreate,
   'hostedReview.createStacked': HostedReviewCreate,
+  'hostedReview.failures': HostedReviewFailures,
   'hostedReview.forBranch': HostedReviewForBranch,
   'hostedReview.getCreationEligibility': HostedReviewCreationEligibility,
+  'hostedReview.merge': HostedReviewMerge,
+  'hostedReview.show': HostedReviewChecks,
   'issues.claim': IssueClaimInputSchema,
   'issues.comment': IssueCommentInputSchema,
   'issues.create': IssueCreateInputSchema,

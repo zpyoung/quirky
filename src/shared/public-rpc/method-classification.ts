@@ -111,6 +111,11 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'projectGroup.delete': destructive('workspace-delete'),
   'github.project.deleteIssueCommentBySlug': destructive('workspace-delete'),
 
+  'hostedReview.show': legacy('review'),
+  'hostedReview.checks': legacy('review'),
+  'hostedReview.failures': legacy('review'),
+  'hostedReview.merge': legacy('review'),
+
   'ssh.getState': legacy('host'),
   'ssh.listTargetSummaries': legacy('host'),
 

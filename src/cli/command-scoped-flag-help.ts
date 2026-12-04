@@ -2,6 +2,9 @@
 const FILE_OPEN_FOCUS_HELP =
   "--focus                Bring the user to the file (switches Quirky's window to its worktree)"
 
+const REVIEW_HOST_HELP =
+  '--host <host>          The host that owns the worktree: local, ssh:<id>, runtime:<id> or a name from quirky host list'
+
 /** Per-command flag help, kept out of the shared help chain it would crowd. */
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'reference add': {
@@ -90,6 +93,17 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
       '--version <n>          Mock version, counting up from 1; the latest version is replaced',
     screens: '--screens <path>       Screen inventory JSON inside the chat scratch folder',
     changed: '--changed <path>       JSON of the pin keys this version changed'
+  },
+  'review show': { host: REVIEW_HOST_HELP },
+  'review checks': { host: REVIEW_HOST_HELP },
+  'review failures': {
+    host: REVIEW_HOST_HELP,
+    'max-lines': '--max-lines <n>        Lines kept from each job log (default 200, maximum 400)'
+  },
+  'review merge': {
+    host: REVIEW_HOST_HELP,
+    method: '--method <method>      merge, squash or rebase; omit for the repository default',
+    yes: '--yes                  Confirm the merge; without it the command only previews'
   },
   search: {
     query: '--query <text>         Search text; also accepted as the positional argument',
