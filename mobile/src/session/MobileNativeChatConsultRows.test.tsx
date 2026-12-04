@@ -33,6 +33,7 @@ vi.mock('./MobileNativeChatProse', () => ({ Prose: 'Prose' }))
 import { MobileNativeChatDebateControls } from './MobileNativeChatDebateControls'
 import { MobileNativeChatOpenPointRow } from './MobileNativeChatOpenPointRow'
 import { MobileNativeChatPeerCardRow } from './MobileNativeChatPeerCardRow'
+import { MobileNativeChatPeerSessionBanner } from './MobileNativeChatPeerSessionBanner'
 
 function renderItem<B extends AgentJournalRenderItem['body']>(itemId: string, body: B) {
   return { itemId, revision: 1, sequence: 1, observedAt: 1, body }
@@ -349,5 +350,42 @@ describe('MobileNativeChatDebateControls', () => {
     )
 
     expect(labels(root)).toEqual(['+1 round', 'Stop'])
+  })
+})
+
+// The banner reads the options answer's peer: Start fresh while live, "session ended" once retired.
+describe('MobileNativeChatPeerSessionBanner', () => {
+  const peer = { leadSessionId: 'lead', name: 'fable', peerKey: 'saved:fable', retired: false }
+
+  function text(root: ReactTestInstance): string {
+    return root
+      .findAll((node) => hostType(node) === 'Text')
+      .map((node) => node.props.children)
+      .join(' ')
+  }
+
+  it('offers Start fresh for a live peer and starts it fresh by its key (SC-17)', async () => {
+    const { actions, consult, openActions } = setup()
+    const root = await mount(
+      createElement(MobileNativeChatPeerSessionBanner, { peer }),
+      consult,
+      openActions
+    )
+
+    expect(text(root)).toContain('Read-only peer session')
+    await press(root, 'Start fresh')
+    expect(actions.startFresh).toHaveBeenCalledWith('saved:fable')
+  })
+
+  it('says a retired peer session ended and offers nothing to press', async () => {
+    const { consult, openActions } = setup()
+    const root = await mount(
+      createElement(MobileNativeChatPeerSessionBanner, { peer: { ...peer, retired: true } }),
+      consult,
+      openActions
+    )
+
+    expect(text(root)).toContain('This fable session ended')
+    expect(labels(root)).toEqual([])
   })
 })
