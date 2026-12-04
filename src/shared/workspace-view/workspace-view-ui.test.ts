@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import { DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS } from '../fork-workspace-view-filters/workspace-view-activity-filters'
 import {
   normalizePendingTagCatalogOps,
   normalizeSavedWorkspaceViews,
   normalizeWorkspaceTagFilter,
   omitUiFieldsUnsupportedByOlderHost,
   PENDING_TAG_OP_MAX_AGE_MS,
-  SAVED_VIEW_NAME_MAX
+  SAVED_VIEW_NAME_MAX,
+  SavedWorkspaceViewParam
 } from './workspace-view-ui'
 
 describe('normalizeSavedWorkspaceViews', () => {
@@ -51,10 +53,68 @@ describe('normalizeSavedWorkspaceViews', () => {
     expect([view.groupBy, view.sortBy]).toEqual(['repo', 'recent'])
   })
 
+  it('fills the activity group with defaults for a view that has none', () => {
+    expect(normalizeSavedWorkspaceViews([{ id: 'v', name: 'Old' }])[0].activityFilters).toEqual(
+      DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS
+    )
+  })
+
+  it('derives a Live only window from a legacy hide-sleeping view', () => {
+    const [view] = normalizeSavedWorkspaceViews([
+      { id: 'v', name: 'Old', filters: { hideSleepingWorkspaces: true } }
+    ])
+    expect(view.activityFilters?.activityWindow).toBe('live-only')
+    expect(view.filters.hideSleepingWorkspaces).toBe(true)
+  })
+
+  it('keeps a stored activity group and lets its window win over a conflicting hide-sleeping', () => {
+    const [view] = normalizeSavedWorkspaceViews([
+      {
+        id: 'v',
+        name: 'Stale',
+        filters: { hideSleepingWorkspaces: true },
+        activityFilters: {
+          ...DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS,
+          activityWindow: 'week',
+          hideArchivedWorkspaces: false
+        }
+      }
+    ])
+    expect(view.activityFilters).toEqual({
+      ...DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS,
+      activityWindow: 'week',
+      hideArchivedWorkspaces: false
+    })
+    expect(view.filters.hideSleepingWorkspaces).toBe(false)
+  })
+
   it('reads a stored tag grouping', () => {
     expect(
       normalizeSavedWorkspaceViews([{ id: 'v', name: 'By tag', groupBy: 'tag' }])[0].groupBy
     ).toBe('tag')
+  })
+})
+
+describe('SavedWorkspaceViewParam', () => {
+  const view = normalizeSavedWorkspaceViews([{ id: 'v', name: 'View' }])[0]
+
+  it('accepts a view with the activity group or without it', () => {
+    expect(SavedWorkspaceViewParam.safeParse(view).success).toBe(true)
+    const { activityFilters: _omitted, ...withoutGroup } = view
+    expect(SavedWorkspaceViewParam.safeParse(withoutGroup).success).toBe(true)
+  })
+
+  it('rejects a partial or unknown-keyed activity group', () => {
+    expect(
+      SavedWorkspaceViewParam.safeParse({ ...view, activityFilters: { activityWindow: 'week' } })
+        .success
+    ).toBe(false)
+    expect(
+      SavedWorkspaceViewParam.safeParse({
+        ...view,
+        activityFilters: { ...DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS, extra: true }
+      }).success
+    ).toBe(false)
   })
 })
 
@@ -109,5 +169,35 @@ describe('omitUiFieldsUnsupportedByOlderHost', () => {
 
   it('sends everything to a host that advertises tags', () => {
     expect(omitUiFieldsUnsupportedByOlderHost(update, true)).toEqual(update)
+  })
+
+  describe('activity filters', () => {
+    const group = { ...DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS, activityWindow: 'week' as const }
+    const views = [{ id: 'a', name: 'A', activityFilters: group, groupBy: 'repo' }, { id: 'b' }]
+    const withViews = { sidebarWidth: 280, savedWorkspaceViews: views }
+
+    it('strips the group from each view when only the activity capability is missing', () => {
+      expect(omitUiFieldsUnsupportedByOlderHost(withViews, true, false)).toEqual({
+        sidebarWidth: 280,
+        savedWorkspaceViews: [{ id: 'a', name: 'A', groupBy: 'repo' }, { id: 'b' }]
+      })
+    })
+
+    it('keeps the group by default and when the host supports it', () => {
+      expect(omitUiFieldsUnsupportedByOlderHost(withViews, true)).toEqual(withViews)
+      expect(omitUiFieldsUnsupportedByOlderHost(withViews, true, true)).toEqual(withViews)
+    })
+
+    it('still drops saved views entirely for a host without tags support', () => {
+      expect(omitUiFieldsUnsupportedByOlderHost(withViews, false, false)).toEqual({
+        sidebarWidth: 280
+      })
+    })
+
+    it('leaves an update with no saved views untouched', () => {
+      expect(omitUiFieldsUnsupportedByOlderHost({ sidebarWidth: 280 }, true, false)).toEqual({
+        sidebarWidth: 280
+      })
+    })
   })
 })

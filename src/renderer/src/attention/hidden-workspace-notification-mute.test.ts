@@ -8,6 +8,14 @@ import { createTerminalAttentionSurface } from '@/components/terminal-pane/termi
 import { createStructuredAttentionSurface } from '@/components/native-chat/structured-attention-surface'
 import { createTabsSliceMockApi } from '../store/slices/tabs-slice-test-harness'
 import { createTestStore, makeWorktree, TEST_REPO } from '../store/slices/store-test-helpers'
+import { ALL_WORKSPACE_VIEW_ID } from '../../../shared/workspace-view/workspace-view-ui'
+import {
+  DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS,
+  type WorkspaceViewActivityFilters
+} from '../../../shared/fork-workspace-view-filters/workspace-view-activity-filters'
+import { NO_WORKSPACE_ROW_FILTERS } from '../../../shared/workspace-view/workspace-row-filters'
+import type { WorkspaceViewFilters } from '../../../shared/workspace-view/workspace-row-filters'
+import { useWorkspaceViewWindowStore } from '@/components/sidebar/workspace-views/workspace-view-window-store'
 import { isWorkspaceNotificationMutedBySidebarFilters } from './hidden-workspace-notification-mute'
 
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
@@ -39,7 +47,29 @@ function muted(workspaceId: string): boolean {
   return isWorkspaceNotificationMutedBySidebarFilters(store.getState(), workspaceId)
 }
 
+function showSavedView(
+  filters: Partial<WorkspaceViewFilters>,
+  activityFilters: Partial<WorkspaceViewActivityFilters> = {}
+): void {
+  store.setState({
+    savedWorkspaceViews: [
+      {
+        id: 'view-1',
+        name: 'Saved',
+        starred: false,
+        filters: { ...NO_WORKSPACE_ROW_FILTERS, ...filters },
+        activityFilters: { ...DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS, ...activityFilters },
+        groupBy: 'none',
+        sortBy: 'recent',
+        createdAt: 0
+      }
+    ]
+  })
+  useWorkspaceViewWindowStore.setState({ activeViewId: 'view-1', drafts: {} })
+}
+
 beforeEach(() => {
+  useWorkspaceViewWindowStore.setState({ activeViewId: ALL_WORKSPACE_VIEW_ID, drafts: {} })
   store = createTestStore()
   store.setState({
     repos: [TEST_REPO],
@@ -136,6 +166,34 @@ describe('isWorkspaceNotificationMutedBySidebarFilters', () => {
 
   it('ignores the project filter, which is not a Filters switch', () => {
     store.setState({ hideCliCreatedWorkspaces: false, filterRepoIds: ['other-repo'] })
+    expect(muted(PLAIN_ID)).toBe(false)
+  })
+})
+
+describe('isWorkspaceNotificationMutedBySidebarFilters on a saved view', () => {
+  beforeEach(() => {
+    store.setState({ hideCliCreatedWorkspaces: false })
+  })
+
+  it('mutes what the view hides while the global switches are off', () => {
+    showSavedView({ hideCliCreatedWorkspaces: true })
+    expect(muted(CLI_ID)).toBe(true)
+    expect(muted(PLAIN_ID)).toBe(false)
+  })
+
+  it('notifies for what the global switches hide but the view shows', () => {
+    store.setState({ hideCliCreatedWorkspaces: true })
+    showSavedView({})
+    expect(muted(CLI_ID)).toBe(false)
+  })
+
+  it('mutes a workspace outside the view’s activity window', () => {
+    showSavedView({}, { activityWindow: 'week' })
+    expect(muted(PLAIN_ID)).toBe(true)
+  })
+
+  it('still ignores the view’s project filter', () => {
+    showSavedView({ filterRepoIds: ['other-repo'] })
     expect(muted(PLAIN_ID)).toBe(false)
   })
 })

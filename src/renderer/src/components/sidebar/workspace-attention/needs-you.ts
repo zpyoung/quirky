@@ -3,7 +3,7 @@ import { folderWorkspaceToWorktree } from '../../../../../shared/folder-workspac
 import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { toNeedsYouEntry, type NeedsYouEntry } from '../../../../../shared/workspace-view/needs-you'
-import { getAllWorktreesFromState } from '@/store/selectors'
+import { getIndexedAllWorktrees } from '@/store/worktree-repo-index'
 import type { AppState } from '@/store/types'
 import { selectWorktreeAgentActivitySummary } from '../worktree-agent-activity-summary'
 import { getWorkspaceReviewCacheEntries } from '../fork-workspace-review-filters/workspace-review-filter'
@@ -105,7 +105,7 @@ export function selectNeedsYouSet(
   }
   const members = new Map<string, NeedsYouEntry>()
   const rows = [
-    ...getAllWorktreesFromState(state),
+    ...getIndexedAllWorktrees(state.worktreesByRepo),
     ...(state.folderWorkspaces ?? []).map(folderWorkspaceToWorktree)
   ]
   for (const worktree of rows) {

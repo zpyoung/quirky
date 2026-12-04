@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { getDefaultPersistedState } from '../../../shared/constants'
 import type { PersistedState } from '../../../shared/persisted-state-types'
+import type { SavedWorkspaceView } from '../../../shared/workspace-view/workspace-view-ui'
+import type { WorkspaceViewActivityFilters } from '../../../shared/fork-workspace-view-filters/workspace-view-activity-filters'
 import { getPersistedUI } from './ui-state-read'
 import { updatePersistedUI, type UIUpdateOperations } from './ui-state-update'
 
@@ -74,5 +76,108 @@ describe('workspace view UI state', () => {
       ]
     })
     expect(state.ui.pendingTagCatalogOps?.map((op) => op.name)).toEqual(['a'])
+  })
+
+  describe('saved-view activity filters from an older writer', () => {
+    const storedGroup: WorkspaceViewActivityFilters = {
+      activityWindow: 'week',
+      activityCustomDays: 30,
+      hideCompletedReviewWorkspaces: true,
+      hidePassingCheckWorkspaces: false,
+      hideArchivedWorkspaces: false
+    }
+
+    function savedView(
+      id: string,
+      activityFilters?: WorkspaceViewActivityFilters
+    ): SavedWorkspaceView {
+      return {
+        id,
+        name: id,
+        starred: false,
+        filters: {
+          hideSleepingWorkspaces: false,
+          hideDefaultBranchWorkspace: false,
+          hideAutomationGeneratedWorkspaces: false,
+          hideCliCreatedWorkspaces: false,
+          hideDetachedHeadWorkspaces: false,
+          hideWorkspacesFromOtherDevices: false,
+          filterRepoIds: [],
+          visibleHostIds: null,
+          tags: []
+        },
+        ...(activityFilters ? { activityFilters } : {}),
+        groupBy: 'repo',
+        sortBy: 'recent',
+        createdAt: 1
+      }
+    }
+
+    function stateWithStoredViews(): PersistedState {
+      const state = getDefaultPersistedState('/home/test')
+      updatePersistedUI(operationsFor(state), {
+        savedWorkspaceViews: [savedView('v1', storedGroup), savedView('v2', storedGroup)]
+      })
+      return state
+    }
+
+    it('keeps the stored group when the incoming view omits the key', () => {
+      const state = stateWithStoredViews()
+
+      updatePersistedUI(operationsFor(state), {
+        savedWorkspaceViews: [{ ...savedView('v1'), name: 'Renamed' }]
+      })
+
+      expect(state.ui.savedWorkspaceViews).toHaveLength(1)
+      expect(state.ui.savedWorkspaceViews?.[0]).toMatchObject({
+        id: 'v1',
+        name: 'Renamed',
+        activityFilters: storedGroup
+      })
+    })
+
+    it('replaces the stored group when the incoming view carries one', () => {
+      const state = stateWithStoredViews()
+      const replacement: WorkspaceViewActivityFilters = {
+        ...storedGroup,
+        activityWindow: 'today',
+        hideArchivedWorkspaces: true
+      }
+
+      updatePersistedUI(operationsFor(state), {
+        savedWorkspaceViews: [savedView('v1', replacement)]
+      })
+
+      expect(state.ui.savedWorkspaceViews?.[0]?.activityFilters).toEqual(replacement)
+    })
+
+    it('leaves a view with an unknown id at the defaults', () => {
+      const state = stateWithStoredViews()
+
+      updatePersistedUI(operationsFor(state), {
+        savedWorkspaceViews: [savedView('v1'), savedView('v3')]
+      })
+
+      expect(state.ui.savedWorkspaceViews?.map((view) => view.id)).toEqual(['v1', 'v3'])
+      expect(state.ui.savedWorkspaceViews?.[0]?.activityFilters).toEqual(storedGroup)
+      expect(state.ui.savedWorkspaceViews?.[1]?.activityFilters).toEqual({
+        activityWindow: 'all',
+        activityCustomDays: 30,
+        hideCompletedReviewWorkspaces: false,
+        hidePassingCheckWorkspaces: false,
+        hideArchivedWorkspaces: true
+      })
+    })
+
+    it('keeps the stored list when the update carries no views', () => {
+      const state = stateWithStoredViews()
+
+      updatePersistedUI(operationsFor(state), { hiddenBuiltinViews: ['needs-you'] })
+
+      expect(state.ui.savedWorkspaceViews?.map((view) => view.activityFilters)).toEqual([
+        storedGroup,
+        storedGroup
+      ])
+    })
   })
 })

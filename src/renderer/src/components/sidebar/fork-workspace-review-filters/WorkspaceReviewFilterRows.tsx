@@ -1,13 +1,10 @@
 import { CheckCheck, GitMerge } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store'
 import { FilterToggleRow } from '../FilterToggleRow'
+import type { ActivityFiltersEditor } from '../fork-workspace-activity-window/WorkspaceActivityWindowControl'
 
-export function WorkspaceReviewFilterRows() {
-  const hideCompleted = useAppStore((state) => state.hideCompletedReviewWorkspaces)
-  const setHideCompleted = useAppStore((state) => state.setHideCompletedReviewWorkspaces)
-  const hidePassing = useAppStore((state) => state.hidePassingCheckWorkspaces)
-  const setHidePassing = useAppStore((state) => state.setHidePassingCheckWorkspaces)
+export function WorkspaceReviewFilterRows({ editor }: { editor: ActivityFiltersEditor }) {
+  const { hideCompletedReviewWorkspaces, hidePassingCheckWorkspaces } = editor.activityFilters
 
   return (
     <>
@@ -17,8 +14,8 @@ export function WorkspaceReviewFilterRows() {
           'auto.components.sidebar.WorkspaceReviewFilterRows.hideCompleted',
           'Hide merged/closed reviews'
         )}
-        checked={hideCompleted}
-        onChange={setHideCompleted}
+        checked={hideCompletedReviewWorkspaces}
+        onChange={(hide) => editor.patchActivityFilters({ hideCompletedReviewWorkspaces: hide })}
       />
       <FilterToggleRow
         icon={<CheckCheck className="size-3.5" />}
@@ -26,8 +23,8 @@ export function WorkspaceReviewFilterRows() {
           'auto.components.sidebar.WorkspaceReviewFilterRows.hidePassing',
           'Hide passing checks'
         )}
-        checked={hidePassing}
-        onChange={setHidePassing}
+        checked={hidePassingCheckWorkspaces}
+        onChange={(hide) => editor.patchActivityFilters({ hidePassingCheckWorkspaces: hide })}
       />
     </>
   )

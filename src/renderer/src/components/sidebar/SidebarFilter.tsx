@@ -27,12 +27,65 @@ import {
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { FilterToggleRow } from './FilterToggleRow'
-import { WorkspaceActivityWindowControl } from './fork-workspace-activity-window/WorkspaceActivityWindowControl'
+import {
+  WorkspaceActivityWindowControl,
+  type ActivityFiltersEditor
+} from './fork-workspace-activity-window/WorkspaceActivityWindowControl'
+import { useWorkspaceViewWindowStore } from './workspace-views/workspace-view-window-store'
 import { WorkspaceReviewFilterRows } from './fork-workspace-review-filters/WorkspaceReviewFilterRows'
 import { searchRepos } from '@/lib/repo-search'
 import { clearSidebarFilters, selectSidebarFilterState } from './sidebar-filter-actions'
 import { useWorkspaceOptionsFilterBadge } from './workspace-options-menu-items'
 import { translate } from '@/i18n/i18n'
+
+/** The legacy menu edits the shared Workspace options directly, whichever view the window shows. */
+function useSharedActivityFiltersEditor(): ActivityFiltersEditor {
+  const activityWindow = useAppStore((s) => s.workspaceActivityWindow)
+  const activityCustomDays = useAppStore((s) => s.workspaceActivityCustomDays)
+  const hideCompletedReviewWorkspaces = useAppStore((s) => s.hideCompletedReviewWorkspaces)
+  const hidePassingCheckWorkspaces = useAppStore((s) => s.hidePassingCheckWorkspaces)
+  const showArchived = useWorkspaceViewWindowStore((s) => s.showArchived)
+  const setActivityWindow = useAppStore((s) => s.setWorkspaceActivityWindow)
+  const setActivityCustomDays = useAppStore((s) => s.setWorkspaceActivityCustomDays)
+  const setHideCompletedReview = useAppStore((s) => s.setHideCompletedReviewWorkspaces)
+  const setHidePassingCheck = useAppStore((s) => s.setHidePassingCheckWorkspaces)
+  return useMemo(
+    () => ({
+      activityFilters: {
+        activityWindow,
+        activityCustomDays,
+        hideCompletedReviewWorkspaces,
+        hidePassingCheckWorkspaces,
+        hideArchivedWorkspaces: !showArchived
+      },
+      patchActivityFilters: (patch) => {
+        if (patch.activityWindow !== undefined) {
+          setActivityWindow(patch.activityWindow)
+        }
+        if (patch.activityCustomDays !== undefined) {
+          setActivityCustomDays(patch.activityCustomDays)
+        }
+        if (patch.hideCompletedReviewWorkspaces !== undefined) {
+          setHideCompletedReview(patch.hideCompletedReviewWorkspaces)
+        }
+        if (patch.hidePassingCheckWorkspaces !== undefined) {
+          setHidePassingCheck(patch.hidePassingCheckWorkspaces)
+        }
+      }
+    }),
+    [
+      activityWindow,
+      activityCustomDays,
+      hideCompletedReviewWorkspaces,
+      hidePassingCheckWorkspaces,
+      showArchived,
+      setActivityWindow,
+      setActivityCustomDays,
+      setHideCompletedReview,
+      setHidePassingCheck
+    ]
+  )
+}
 
 type SidebarFilterProps = {
   preserveWorkspaceBoardOpen?: boolean
@@ -66,6 +119,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
   const setFilterRepoIds = useAppStore((s) => s.setFilterRepoIds)
   const repos = useAppStore((s) => s.repos)
   const addRepo = useAppStore((s) => s.addRepo)
+  const activityEditor = useSharedActivityFiltersEditor()
 
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -181,7 +235,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
         className="w-72"
         data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
       >
-        <WorkspaceActivityWindowControl />
+        <WorkspaceActivityWindowControl editor={activityEditor} />
         {/* Why gated: the exemption only has an effect while sleeping workspaces
             are being swept, so it stays hidden until its parent row is on. */}
         {!showSleepingWorkspaces && (
@@ -200,7 +254,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
             onChange={setAlwaysShowDefaultBranchWorkspace}
           />
         )}
-        <WorkspaceReviewFilterRows />
+        <WorkspaceReviewFilterRows editor={activityEditor} />
         <FilterToggleRow
           icon={<GitBranch className="size-3.5" />}
           label={translate(

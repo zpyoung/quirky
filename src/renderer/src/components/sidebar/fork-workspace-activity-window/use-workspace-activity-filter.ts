@@ -2,6 +2,8 @@ import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import { useNow } from '@/hooks/use-now'
+import { hydrateWorkspaceActivityWindow } from '../../../../../shared/fork-workspace-activity-window/workspace-activity-window'
+import type { ForkFilterChromeState } from './workspace-filter-chrome'
 import {
   workspaceActivityWindowDays,
   type WorkspaceActivityFilterContext
@@ -17,18 +19,24 @@ export const WORKSPACE_ACTIVITY_CUTOFF_TICK_MS = 60_000
 
 /**
  * Referentially stable activity context for the sidebar visibility memos: it changes only when
- * one of its inputs changes or, for a time-based window, when the cutoff clock ticks.
+ * one of its inputs changes or, for a time-based window, when the cutoff clock ticks. The window
+ * and custom days come from `source` when given (a view's), otherwise from the store.
  */
-export function useWorkspaceActivityFilter(): WorkspaceActivityFilterContext {
+export function useWorkspaceActivityFilter(
+  source?: Pick<ForkFilterChromeState, 'workspaceActivityWindow' | 'workspaceActivityCustomDays'>
+): WorkspaceActivityFilterContext {
   const inputs = useAppStore(useShallow(selectWorkspaceActivityFilterInputs))
+  const { workspaceActivityWindow, workspaceActivityCustomDays } = source
+    ? hydrateWorkspaceActivityWindow(source)
+    : inputs
   const timeBased =
-    workspaceActivityWindowDays(
-      inputs.workspaceActivityWindow,
-      inputs.workspaceActivityCustomDays
-    ) !== null
+    workspaceActivityWindowDays(workspaceActivityWindow, workspaceActivityCustomDays) !== null
   const tick = useNow(WORKSPACE_ACTIVITY_CUTOFF_TICK_MS, timeBased)
   // Why: `now` only feeds a cutoff, so a window without one pins it and stays identity-stable
   // across the shared clock's unrelated ticks. The clock catches up one frame after enabling.
   const now = timeBased ? tick : 0
-  return useMemo(() => ({ ...inputs, now }), [inputs, now])
+  return useMemo(
+    () => ({ ...inputs, workspaceActivityWindow, workspaceActivityCustomDays, now }),
+    [inputs, workspaceActivityWindow, workspaceActivityCustomDays, now]
+  )
 }

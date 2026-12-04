@@ -9,13 +9,11 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import { useShallow } from 'zustand/react/shallow'
+import { countActiveWorkspaceViewActivityFilters } from '../../../../shared/fork-workspace-view-filters/workspace-view-activity-filters'
 import {
   countActiveWorkspaceFilters,
   formatActiveFilterBadge
 } from '../../../../shared/workspace-view/workspace-row-filters'
-import { selectSidebarFilterState } from './sidebar-filter-actions'
-import { getForkOnlyFilterCount } from './fork-workspace-activity-window/workspace-filter-chrome'
 import { OptionsFilterCountBadge } from './options-filter-count-badge'
 import { WorkspaceOptionsMenuItems } from './workspace-options-menu-items'
 import {
@@ -38,7 +36,6 @@ function disabledTooltip(): string {
 
 /** The Filter button's active count, from the filters the window is showing. */
 function useFilterMenuCount(editor: WorkspaceViewEditor): number {
-  const filterState = useAppStore(useShallow(selectSidebarFilterState))
   const repos = useAppStore((s) => s.repos)
   return useMemo(
     () =>
@@ -47,8 +44,8 @@ function useFilterMenuCount(editor: WorkspaceViewEditor): number {
         : countActiveWorkspaceFilters(
             editor.filters,
             repos.map((repo) => repo.id)
-          ) + getForkOnlyFilterCount(filterState),
-    [editor.disabled, editor.filters, filterState, repos]
+          ) + countActiveWorkspaceViewActivityFilters(editor.activityFilters),
+    [editor.disabled, editor.filters, editor.activityFilters, repos]
   )
 }
 

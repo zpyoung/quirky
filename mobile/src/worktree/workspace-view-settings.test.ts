@@ -1,4 +1,5 @@
 import { NO_WORKSPACE_ROW_FILTERS } from '../../../src/shared/workspace-view/workspace-row-filters'
+import { DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS } from '../../../src/shared/fork-workspace-view-filters/workspace-view-activity-filters'
 import { describe, expect, it } from 'vitest'
 import type { SavedWorkspaceView } from '../../../src/shared/workspace-view/workspace-view-ui'
 import { DEFAULT_WORKSPACE_STATUSES } from '../../../src/shared/workspace-statuses'
@@ -226,6 +227,7 @@ describe('the phone view choice', () => {
     name: 'Release 2.4',
     starred: false,
     filters: { ...NO_WORKSPACE_ROW_FILTERS, tags: ['release'] },
+    activityFilters: DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS,
     groupBy: 'tag',
     sortBy: 'name',
     createdAt: 1
