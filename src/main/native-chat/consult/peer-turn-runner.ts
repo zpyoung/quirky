@@ -18,6 +18,7 @@ import { readAgentJournalTurn } from '../../../shared/agent-session-turn-record'
 import { classifyDispatchRejection } from '../../../shared/structured-agent-session-dispatch-rejection'
 import type { SubmissionRejectionKind } from '../../../shared/agent-session-failure'
 import { readAgentSessionUsageLimit } from '../../../shared/agent-session-usage-limit'
+import { peerUsage, sessionCostBefore } from './peer-turn-usage'
 import type { AgentJournalPeerCardItem } from '../../../shared/consult/consult-journal-items'
 import {
   NATIVE_CHAT_TOOL_ROW_VERB_COPY,
@@ -355,15 +356,18 @@ class PeerTurnWatch {
       this.reportActivity(currentActivity(items))
       return
     }
-    this.finish(this.classify(found.turn, items))
+    this.finish(
+      this.classify(found.turn, items, sessionCostBefore(snapshot.items, found.item.sequence))
+    )
   }
 
   private classify(
     turn: AgentJournalTurnLifecycle,
-    items: readonly AgentJournalRenderItem[]
+    items: readonly AgentJournalRenderItem[],
+    costBefore: number | undefined
   ): PeerTurnResult {
     const reply = finalReply(items)
-    const usage = peerUsage(turn.contextUsage)
+    const usage = peerUsage(turn.contextUsage, costBefore)
     const outcome = turn.outcome ?? this.completed() ?? undefined
     if (this.timedOut) {
       return failed('timed-out', 'The peer did not finish in time.', { usage })
@@ -524,28 +528,6 @@ function usageLimitOf(items: readonly AgentJournalRenderItem[]): { resetsAt?: nu
     }
   }
   return null
-}
-
-/** Tokens a card shows: an estimate counts every input token the model read; a report only its
- *  total. Null when the harness said nothing usable. */
-export function peerUsage(contextUsage: AgentSessionContextUsage | undefined): PeerUsage | null {
-  const used = contextUsage?.used
-  switch (used?.kind) {
-    case 'estimate':
-      return {
-        inputTokens:
-          used.usage.inputTokens +
-          used.usage.cacheCreationInputTokens +
-          used.usage.cacheReadInputTokens,
-        outputTokens: used.usage.outputTokens,
-        costUsd: null
-      }
-    case 'report':
-      return { inputTokens: used.usedTokens, outputTokens: 0, costUsd: null }
-    case 'unknown':
-    case undefined:
-      return null
-  }
 }
 
 function reachedContextLimit(contextUsage: AgentSessionContextUsage | undefined): boolean {

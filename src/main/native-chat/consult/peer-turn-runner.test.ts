@@ -16,6 +16,7 @@ import type {
 } from '../../../shared/agent-session-journal-types'
 import type { AgentSessionTurnCompletionEvent } from '../../../shared/agent-session-turn-completion-wire'
 import { runPeerTurn, type PeerTurnHost } from './peer-turn-runner'
+import { peerUsage } from './peer-turn-usage'
 
 const SESSION = 'peer-session'
 const MESSAGE_ID = 'brief-1'
@@ -387,6 +388,46 @@ describe('runPeerTurn', () => {
       failure: { reason: 'stopped' }
     })
     expect(send).not.toHaveBeenCalled()
+  })
+
+  it("costs the turn at its share of the session's running total (SC-15)", async () => {
+    const used = {
+      kind: 'estimate' as const,
+      usage: {
+        inputTokens: 10,
+        cacheCreationInputTokens: 0,
+        cacheReadInputTokens: 0,
+        outputTokens: 5
+      },
+      capturedAt: 1
+    }
+    const rig = fakeHost()
+    // an earlier brief's turn, which the session's total already counted
+    rig.write(
+      'earlier-turn',
+      {
+        kind: 'turn',
+        turnId: 'turn-0',
+        state: 'completed',
+        contextUsage: { sessionCost: { usd: 0.5, capturedAt: 0 } }
+      },
+      false
+    )
+    const result = run(rig.host)
+    await settle()
+    rig.turn({})
+    rig.reply('ok')
+    rig.turn({
+      state: 'completed',
+      outcome: 'success',
+      contextUsage: { used, sessionCost: { usd: 0.75, capturedAt: 1 } }
+    })
+    await expect(result).resolves.toMatchObject({
+      usage: { inputTokens: 10, outputTokens: 5, costUsd: 0.25 }
+    })
+    // a total below the earlier one is a restarted count
+    expect(peerUsage({ used, sessionCost: { usd: 0.25, capturedAt: 1 } }, 0.5)?.costUsd).toBe(0.25)
+    expect(peerUsage({ used }, 0.5)?.costUsd).toBeNull()
   })
 
   it('reads a refused or rejected brief as unavailable', async () => {

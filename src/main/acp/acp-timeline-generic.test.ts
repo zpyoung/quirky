@@ -116,10 +116,15 @@ describe('generic ACP translation', () => {
     expect(applyPatch(oldText, diff.patch.head)).toBe(newText)
   })
 
-  it('keeps context occupancy from usage_update and takes only output tokens from the prompt usage', async () => {
+  it('keeps context occupancy and the session cost from usage_update, and only output tokens from the prompt usage', async () => {
     const { rig, translator, apply, update } = await genericRig()
     apply(translator.openPrompt('send-1', 1000).events)
-    update({ sessionUpdate: 'usage_update', used: 42, size: 100 })
+    update({
+      sessionUpdate: 'usage_update',
+      used: 42,
+      size: 100,
+      cost: { amount: 0.12, currency: 'USD' }
+    })
     apply(
       translator.promptResult(
         'send-1',
@@ -138,6 +143,7 @@ describe('generic ACP translation', () => {
     )
     const turn = (await rig.turns())[0]!
     expect(turn.contextUsage?.window).toEqual({ tokens: 100, capturedAt: 1100 })
+    expect(turn.contextUsage?.sessionCost).toEqual({ usd: 0.12, capturedAt: 1100 })
     expect(turn.contextUsage?.used).toMatchObject({
       kind: 'estimate',
       usage: {

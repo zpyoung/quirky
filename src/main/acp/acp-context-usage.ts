@@ -82,7 +82,11 @@ export class AcpContextTimeline {
 }
 
 export function acpWindowUsage(update: UsageUpdate, at: number): AgentSessionContextUsage {
+  const cost = update.cost
   return {
+    ...(cost && cost.currency === 'USD' && cost.amount >= 0
+      ? { sessionCost: { usd: cost.amount, capturedAt: at } }
+      : {}),
     window: { tokens: update.size, capturedAt: at },
     used: {
       kind: 'estimate',
