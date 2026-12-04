@@ -20,9 +20,9 @@ export function focusWorkstreamHome(home: WorkstreamHome): boolean {
 }
 
 /**
- * Lands on the workstream's front door: its dashboard when the liaison is on and its host
- * advertises `workstream-liaison.v1`, otherwise `fallback` (default: its home workspace on the host that owns it).
- * False when nothing opened.
+ * Lands on the workstream's front door: its dashboard on the Dashboard tab when its host advertises
+ * `workstream-liaison.v1` (whether or not the liaison is switched on), otherwise `fallback` (default:
+ * its home workspace on the host that owns it). False when nothing opened.
  */
 export function openWorkstreamHome(
   workstream: { id: string; home: WorkstreamHome },
