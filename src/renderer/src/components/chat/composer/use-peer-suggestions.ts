@@ -7,7 +7,11 @@ import type {
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/structured-agent-session-client'
 import { useAppStore } from '@/store'
-import { buildPeerSuggestions, type PeerHarnessOption } from './peer-suggestions'
+import {
+  adHocHarnessesOfRoster,
+  buildPeerSuggestions,
+  type PeerHarnessOption
+} from './peer-suggestions'
 import type { Suggestion } from './SuggestionList'
 import { harnessUnavailableWords, useHostHarnessCatalog } from './use-host-harness-catalog'
 
@@ -83,14 +87,11 @@ export function usePeerSuggestions(args: {
   const catalog = useHostHarnessCatalog(target, { hold: active })
   const peers = useConsultRoster(source, active)
   const harnesses = useMemo<PeerHarnessOption[]>(() => {
-    const hostRows = peers.filter((entry) => !entry.saved && entry.model === '')
+    const hostRows = adHocHarnessesOfRoster(peers)
     if (hostRows.length > 0) {
-      return hostRows.map((entry) => ({
-        agent: entry.agent,
-        unavailableReason: entry.unavailableReason
-      }))
+      return hostRows
     }
-    // a failed roster read leaves no host rows, so the harness list stands in
+    // a failed roster read, or a host that predates ad hoc rows, leaves none, so the harness list stands in
     return catalog.harnesses.map((harness) => ({
       agent: harness.agent,
       unavailableReason:

@@ -68,6 +68,16 @@ describe('detectPeerMentionTrigger', () => {
   it('does not trigger inside fenced code or on a diff hunk header', () => {
     expect(detectPeerMentionTrigger('```\n@@ne', 8)).toBeNull()
     expect(detectPeerMentionTrigger('@@ -12,4', 8)).toBeNull()
+    expect(detectPeerMentionTrigger('@@ -12,4 +12,6 @@', 17)).toBeNull()
+    expect(detectPeerMentionTrigger('see\n@@ -1 +1 @@', 15)).toBeNull()
+  })
+
+  it('still opens after a hunk header once the owner starts a new mention', () => {
+    expect(detectPeerMentionTrigger('@@ -12,4 +12,6 @@ ask @@', 24)).toEqual({
+      query: '',
+      from: 22,
+      to: 24
+    })
   })
 
   it('reads only the text before the caret', () => {

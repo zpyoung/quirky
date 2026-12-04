@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentSessionModelOption } from '../../../../../shared/agent-session-wire'
 import type { ConsultRosterPeer } from '../../../../../shared/rpc-contract/consult-params'
-import { buildPeerSuggestions, rankSavedPeers } from './peer-suggestions'
+import { adHocHarnessesOfRoster, buildPeerSuggestions, rankSavedPeers } from './peer-suggestions'
 import { isPickable } from './SuggestionList'
 
 const peer = (name: string, extra: Partial<ConsultRosterPeer> = {}): ConsultRosterPeer => ({
@@ -15,6 +15,17 @@ const peer = (name: string, extra: Partial<ConsultRosterPeer> = {}): ConsultRost
   unavailableReason: null,
   ...extra
 })
+
+const adHocRow = (agent: 'claude' | 'codex' | 'omp', unavailableReason: string | null = null) =>
+  peer(`${agent}/`, {
+    key: `ad-hoc:${agent}/`,
+    agent,
+    model: '',
+    effort: null,
+    color: 'peer-4',
+    saved: false,
+    unavailableReason
+  })
 
 const model = (id: string): AgentSessionModelOption => ({
   id,
@@ -57,10 +68,38 @@ describe('buildPeerSuggestions', () => {
     expect(neon && isPickable(neon)).toBe(false)
   })
 
-  it('shows the save-one hint above the ad hoc group when nothing is saved', () => {
-    const rows = buildPeerSuggestions({ ...base, query: '', peers: [peer('x', { saved: false })] })
-    expect(rows.map((r) => r.source)).toEqual(['note', 'peer'])
-    expect(rows[0]?.label).toContain('No saved peers yet')
+  it('shows the save-one hint above the ad hoc group when nothing is saved (SC-4)', () => {
+    const roster = [adHocRow('claude')]
+    const rows = buildPeerSuggestions({
+      ...base,
+      query: '',
+      peers: roster,
+      harnesses: adHocHarnessesOfRoster(roster)
+    })
+    expect(rows.map((r) => [r.source, r.label])).toEqual([
+      ['note', 'No saved peers yet · save one in Settings'],
+      ['peer', '@@claude/']
+    ])
+  })
+
+  it('takes the ad hoc rows from the host roster, keeping its unavailable reason', () => {
+    const roster = [
+      peer('sol'),
+      adHocRow('omp'),
+      adHocRow('codex', "Codex isn't installed on this host"),
+      peer('codex/gpt-6', { key: 'ad-hoc:codex/gpt-6', agent: 'codex', saved: false })
+    ]
+    const rows = buildPeerSuggestions({
+      ...base,
+      query: '',
+      peers: roster,
+      harnesses: adHocHarnessesOfRoster(roster)
+    })
+    expect(rows.map((r) => [r.label, isPickable(r)])).toEqual([
+      ['@@sol', true],
+      ['@@omp/', true],
+      ['@@codex/', false]
+    ])
   })
 
   it('offers only eligible harnesses ad hoc, disabling an unavailable one with its reason', () => {

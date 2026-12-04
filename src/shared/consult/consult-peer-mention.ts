@@ -11,6 +11,8 @@ const PARTIAL_MENTION = /(?:^|\s)@@((?:[a-z0-9][a-z0-9_-]{0,31}(?:\/[A-Za-z0-9._
 
 const FENCE_LINE = /^ {0,3}```/
 
+const HUNK_HEADER = /^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@$/
+
 export type PeerMention = { token: string; from: number; to: number }
 
 /** The [start, end) ranges of fenced code blocks, an unclosed fence running to the end. */
@@ -46,7 +48,8 @@ function insideFence(ranges: [number, number][], position: number): boolean {
 
 /**
  * The `@@` query being typed at the caret, for the picker. `from` is the `@@`, `to` the caret.
- * Null when the caret is not right after a mention in progress, including inside fenced code.
+ * Null when the caret is not right after a mention in progress, including inside fenced code and
+ * right after the closing `@@` of a pasted diff hunk header.
  * Callers check this before the single-`@` file trigger, which it takes precedence over.
  */
 export function detectPeerMentionTrigger(
@@ -62,6 +65,10 @@ export function detectPeerMentionTrigger(
   }
   const query = match[1] ?? ''
   const from = caret - query.length - 2
+  const lineStart = text.lastIndexOf('\n', from - 1) + 1
+  if (query === '' && HUNK_HEADER.test(text.slice(lineStart, caret))) {
+    return null
+  }
   return insideFence(fencedRanges(text), from) ? null : { query, from, to: caret }
 }
 
