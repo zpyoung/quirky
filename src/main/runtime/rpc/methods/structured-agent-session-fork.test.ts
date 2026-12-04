@@ -61,6 +61,7 @@ function ports(overrides: Partial<StructuredAgentSessionForkPorts> = {}) {
     isWorking: async () => false,
     canCopy: () => true,
     copy: async () => ({ providerSessionId: 'copy-1' }),
+    discardCopy: vi.fn(async () => true),
     history: async () => [],
     create: async (input) => {
       created.push({ ...input, ...input.seed })
@@ -68,6 +69,7 @@ function ports(overrides: Partial<StructuredAgentSessionForkPorts> = {}) {
     exists: () => false,
     rename: vi.fn(async () => undefined),
     newSessionId: () => 'omp_fork',
+    warn: vi.fn(),
     ...overrides
   }
   return { value, created }
@@ -117,6 +119,72 @@ describe('agentSession.fork', () => {
       ok: false,
       reason: 'failed'
     })
+  })
+
+  it('logs why the fork failed', async () => {
+    const refusal = new Error('agent_session_operation_invalid')
+    const { value } = ports({
+      create: async () => {
+        throw refusal
+      }
+    })
+    await forkStructuredAgentSession(value, { sessionId: SOURCE.sessionId })
+    expect(value.warn).toHaveBeenCalledWith(
+      'forking a chat failed',
+      expect.objectContaining({ sessionId: SOURCE.sessionId, error: refusal })
+    )
+  })
+
+  it('deletes the copy when the create fails after copying', async () => {
+    const copy = { providerSessionId: 'copy-1', filePath: '/home/.claude/projects/p/copy-1.jsonl' }
+    const { value } = ports({
+      copy: async () => copy,
+      create: async () => {
+        throw new Error('refused')
+      }
+    })
+    await expect(
+      forkStructuredAgentSession(value, { sessionId: SOURCE.sessionId })
+    ).resolves.toEqual({ ok: false, reason: 'failed' })
+    expect(value.discardCopy).toHaveBeenCalledWith(SOURCE, copy)
+  })
+
+  it('still answers failed, and logs, when deleting the copy throws', async () => {
+    const cleanup = new Error('delete failed')
+    const { value } = ports({
+      create: async () => {
+        throw new Error('refused')
+      },
+      discardCopy: async () => {
+        throw cleanup
+      }
+    })
+    await expect(
+      forkStructuredAgentSession(value, { sessionId: SOURCE.sessionId })
+    ).resolves.toEqual({ ok: false, reason: 'failed' })
+    expect(value.warn).toHaveBeenCalledWith(
+      "deleting a failed fork's conversation copy failed",
+      expect.objectContaining({ copySessionId: 'copy-1', error: cleanup })
+    )
+  })
+
+  it('keeps the copy a durable chat adopted, and deletes nothing when the copy itself failed', async () => {
+    const adopted = ports({
+      create: async () => {
+        throw new Error('tab unconfirmed')
+      },
+      exists: () => true
+    })
+    await forkStructuredAgentSession(adopted.value, { sessionId: SOURCE.sessionId })
+    expect(adopted.value.discardCopy).not.toHaveBeenCalled()
+
+    const uncopied = ports({
+      copy: async () => {
+        throw new Error('boom')
+      }
+    })
+    await forkStructuredAgentSession(uncopied.value, { sessionId: SOURCE.sessionId })
+    expect(uncopied.value.discardCopy).not.toHaveBeenCalled()
   })
 
   it('keeps a chat the create left durable even when it then refused', async () => {

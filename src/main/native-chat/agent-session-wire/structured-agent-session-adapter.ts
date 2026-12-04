@@ -410,6 +410,15 @@ export type StructuredAgentSessionAdapter = StructuredAgentSessionAdapterStop & 
     providerSessionId: string
     accountHome: AgentSessionAccountHome
   }): Promise<AiVaultConversationCopy>
+  /** Deletes `copy`, a conversation `copyConversation` made that no chat adopted, so a fork that
+   *  failed after copying leaves no stray conversation in the agent's history. Answers whether the
+   *  copy is gone: false when this agent or its installed version cannot delete one. Absent where
+   *  the agent has no in-chat copy. */
+  deleteConversationCopy?(input: {
+    identity: AgentSessionJournalIdentity
+    copy: AiVaultConversationCopy
+    accountHome: AgentSessionAccountHome
+  }): Promise<boolean>
   /** Whether `agent`'s chats can copy their conversation through `copyConversation`. Answered by a
    *  router over several agents; an adapter for one agent shows it by having `copyConversation`. */
   copiesConversation?(agent: string): boolean

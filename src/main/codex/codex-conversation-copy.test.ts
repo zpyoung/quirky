@@ -156,3 +156,42 @@ describe('copying a Codex chat conversation', () => {
     await expect(copy).rejects.toThrow('Codex could not copy')
   })
 })
+
+describe('deleting a Codex conversation copy a fork left behind', () => {
+  const deletion = {
+    identity: input.identity,
+    copy: { sessionId: 'thread-copy', filePath: '/homes/a/sessions/rollout-thread-copy.jsonl' },
+    accountHome: HOME
+  }
+
+  it('deletes the copied thread through its own app-server under the chat home', async () => {
+    const server = copyServer(() => ({}))
+    const adapter = adapterFor(fakeCodex(), {}, [], {
+      readLaunch,
+      runAppServerSession: server.runSession
+    })
+
+    await expect(adapter.deleteConversationCopy?.(deletion)).resolves.toBe(true)
+    expect(server.calls).toEqual([
+      {
+        invocation: expect.objectContaining({
+          env: { PATH: '/bin', CODEX_HOME: HOME.path },
+          treeKillOnFinish: true
+        }),
+        method: 'thread/delete',
+        params: { threadId: 'thread-copy' }
+      }
+    ])
+  })
+
+  it('keeps the copy when the installed Codex has no thread/delete', async () => {
+    const adapter = adapterFor(fakeCodex(), {}, [], {
+      readLaunch,
+      runAppServerSession: copyServer(() => {
+        throw new CodexAppServerUnsupportedError('no thread/delete')
+      }).runSession
+    })
+
+    await expect(adapter.deleteConversationCopy?.(deletion)).resolves.toBe(false)
+  })
+})

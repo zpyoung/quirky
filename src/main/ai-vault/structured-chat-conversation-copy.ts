@@ -1,7 +1,9 @@
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import { agentForksThroughChat } from '../../shared/agent-resume-argv'
 import { agentSessionProviderHandleChainHead } from '../../shared/agent-session-provider-handle'
+import type { AgentSessionJournalIdentity } from '../../shared/agent-session-journal-types'
 import type {
+  AiVaultConversationCopy,
   AiVaultPrepareSessionResumeArgs,
   AiVaultPrepareSessionResumeResult
 } from '../../shared/ai-vault-resume-preparation'
@@ -40,14 +42,7 @@ export async function copyStructuredChatRecordConversation(
     throw new Error('This chat cannot be copied to a new CLI.')
   }
   const forkedSession = await copy.call(host.deps.adapter, {
-    identity: {
-      sessionId: record.sessionId,
-      workspaceId: record.location.workspaceId,
-      hostId: record.location.executionHostId,
-      agent: record.provider,
-      providerHandle:
-        agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle ?? null
-    },
+    identity: recordJournalIdentity(record),
     providerSessionId,
     accountHome: record.accountHome
   })
@@ -69,5 +64,32 @@ export async function copyStructuredChatRecordConversation(
       // The chat's own agent, not the row's: an OpenCode 2 row's chat runs `opencode`.
       agent: record.provider
     }
+  }
+}
+
+/** Deletes `copy`, a copy of `record`'s conversation no chat adopted, through the agent that made
+ *  it. Answers whether it is gone: false when the agent cannot delete one. */
+export async function deleteStructuredChatRecordConversationCopy(
+  record: AgentSessionRecord,
+  copy: AiVaultConversationCopy
+): Promise<boolean> {
+  const adapter = getStructuredAgentSessionHost()?.deps.adapter
+  if (!adapter?.deleteConversationCopy) {
+    return false
+  }
+  return adapter.deleteConversationCopy({
+    identity: recordJournalIdentity(record),
+    copy,
+    accountHome: record.accountHome
+  })
+}
+
+function recordJournalIdentity(record: AgentSessionRecord): AgentSessionJournalIdentity {
+  return {
+    sessionId: record.sessionId,
+    workspaceId: record.location.workspaceId,
+    hostId: record.location.executionHostId,
+    agent: record.provider,
+    providerHandle: agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle ?? null
   }
 }

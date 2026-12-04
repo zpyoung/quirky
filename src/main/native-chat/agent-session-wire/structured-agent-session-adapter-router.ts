@@ -182,6 +182,12 @@ export class StructuredAgentSessionAdapterRouter implements StructuredAgentSessi
     return adapter.copyConversation(input)
   }
 
+  deleteConversationCopy: NonNullable<StructuredAgentSessionAdapter['deleteConversationCopy']> = (
+    input
+  ) =>
+    this.requireAgent(input.identity).adapter.deleteConversationCopy?.(input) ??
+    Promise.resolve(false)
+
   closeSession = (sessionId: string): Promise<boolean> =>
     this.stopSession(sessionId, (adapter) => adapter.closeSession)
 

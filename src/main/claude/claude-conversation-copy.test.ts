@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { copyClaudeConversation } from './claude-conversation-copy'
+import { claudeDeleteConversationCopy, copyClaudeConversation } from './claude-conversation-copy'
 
 let root: string
 let home: string
@@ -71,5 +71,36 @@ describe('copyClaudeConversation', () => {
         claudeConfigDirs: [join(root, 'other-account')]
       })
     ).rejects.toThrow('No Claude home holds this conversation.')
+  })
+})
+
+describe('claudeDeleteConversationCopy', () => {
+  const deletion = (copy: { sessionId: string; filePath?: string }) =>
+    claudeDeleteConversationCopy({
+      identity: {
+        sessionId: 'chat-1',
+        workspaceId: 'workspace-1',
+        hostId: 'local',
+        agent: 'claude',
+        providerHandle: null
+      },
+      copy,
+      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: home }
+    })
+
+  it("removes the copy's transcript and leaves the original", async () => {
+    const copy = await copyClaudeConversation({
+      providerSessionId: source,
+      claudeConfigDirs: [home]
+    })
+
+    await expect(deletion(copy)).resolves.toBe(true)
+    expect(await readdir(project)).toEqual([`${source}.jsonl`])
+  })
+
+  it('deletes nothing for a path not named for the copy', async () => {
+    await expect(deletion({ sessionId: randomUUID(), filePath: path })).resolves.toBe(false)
+    await expect(deletion({ sessionId: source })).resolves.toBe(false)
+    expect(await readFile(path, 'utf8')).toBe(original)
   })
 })

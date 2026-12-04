@@ -5,7 +5,8 @@ import { isLegacyAgentSessionAccountHome } from '../../shared/agent-session-acco
 import { waitForPromiseWithSignal } from '../../shared/abort-signal-reason'
 import {
   isCodexAppServerUnsupportedError,
-  runCodexAppServerSession
+  runCodexAppServerSession,
+  type CodexAppServerRpc
 } from './codex-app-server-session'
 import type { CodexStructuredLaunch } from './codex-structured-session-state'
 
@@ -17,10 +18,59 @@ export type CodexConversationCopyDeps = {
 }
 
 type CopyInput = Parameters<NonNullable<StructuredAgentSessionAdapter['copyConversation']>>[0]
+type DeleteInput = Parameters<
+  NonNullable<StructuredAgentSessionAdapter['deleteConversationCopy']>
+>[0]
 
 class CodexCopyAccountMismatchError extends Error {
   constructor() {
     super('Select the account this chat uses before copying its conversation.')
+  }
+}
+
+/** Runs `body` on a short-lived app-server of the chat's own launch (binary, args, cwd, env) under
+ *  the chat's Codex home, refusing when the chat's account is no longer the one selected. */
+async function onCopyAppServer<T>(
+  deps: CodexConversationCopyDeps,
+  input: Pick<CopyInput, 'identity' | 'accountHome'>,
+  options: { timeoutMs: number; signal: AbortSignal },
+  body: (rpc: CodexAppServerRpc) => Promise<T>
+): Promise<T> {
+  const { signal } = options
+  signal.throwIfAborted()
+  const home = input.accountHome
+  const launch = await waitForPromiseWithSignal(deps.readLaunch(input.identity), signal)
+  if (
+    !isLegacyAgentSessionAccountHome(home) ||
+    home.variable !== 'CODEX_HOME' ||
+    launch.codexHome !== home.path
+  ) {
+    throw new CodexCopyAccountMismatchError()
+  }
+  signal.throwIfAborted()
+  return (deps.runSession ?? runCodexAppServerSession)(
+    {
+      command: launch.command,
+      args: launch.args,
+      cwd: launch.cwd,
+      cliPath: launch.command,
+      env: { ...launch.env, CODEX_HOME: home.path },
+      envToDelete: launch.envToDelete,
+      timeoutMs: options.timeoutMs,
+      signal,
+      // Thread load can start plugin and MCP children that would outlive a root-only stop.
+      treeKillOnFinish: true
+    },
+    body
+  )
+}
+
+function copySignal(options: { timeoutMs?: number; signal?: AbortSignal }) {
+  const timeoutMs = options.timeoutMs ?? CODEX_CONVERSATION_COPY_TIMEOUT_MS
+  const timeout = AbortSignal.timeout(timeoutMs)
+  return {
+    timeoutMs,
+    signal: options.signal ? AbortSignal.any([timeout, options.signal]) : timeout
   }
 }
 
@@ -34,39 +84,13 @@ export async function copyCodexConversation(
   input: CopyInput,
   options: { timeoutMs?: number; signal?: AbortSignal } = {}
 ): Promise<AiVaultConversationCopy> {
-  const timeout = AbortSignal.timeout(options.timeoutMs ?? CODEX_CONVERSATION_COPY_TIMEOUT_MS)
-  const signal = options.signal ? AbortSignal.any([timeout, options.signal]) : timeout
   try {
-    signal.throwIfAborted()
-    const home = input.accountHome
-    const launch = await waitForPromiseWithSignal(deps.readLaunch(input.identity), signal)
-    if (
-      !isLegacyAgentSessionAccountHome(home) ||
-      home.variable !== 'CODEX_HOME' ||
-      launch.codexHome !== home.path
-    ) {
-      throw new CodexCopyAccountMismatchError()
-    }
-    signal.throwIfAborted()
-    const result = await (deps.runSession ?? runCodexAppServerSession)(
-      {
-        command: launch.command,
-        args: launch.args,
-        cwd: launch.cwd,
-        cliPath: launch.command,
-        env: { ...launch.env, CODEX_HOME: home.path },
-        envToDelete: launch.envToDelete,
-        timeoutMs: options.timeoutMs ?? CODEX_CONVERSATION_COPY_TIMEOUT_MS,
-        signal,
-        // Thread load can start plugin and MCP children that would outlive a root-only stop.
-        treeKillOnFinish: true
-      },
-      (rpc) =>
-        rpc.request('thread/fork', {
-          threadId: input.providerSessionId,
-          ephemeral: false,
-          excludeTurns: true
-        })
+    const result = await onCopyAppServer(deps, input, copySignal(options), (rpc) =>
+      rpc.request('thread/fork', {
+        threadId: input.providerSessionId,
+        ephemeral: false,
+        excludeTurns: true
+      })
     )
     return forkedThread(result, input.providerSessionId)
   } catch (error) {
@@ -79,6 +103,29 @@ export async function copyCodexConversation(
         : 'Codex could not copy this chat.',
       { cause: error }
     )
+  }
+}
+
+/**
+ * Deletes a thread `copyCodexConversation` made, through Codex's own `thread/delete` on a
+ * short-lived app-server, so Codex's thread index stays consistent with its rollouts. Answers
+ * false, deleting nothing, when the installed Codex has no `thread/delete`.
+ */
+export async function deleteCodexConversationCopy(
+  deps: CodexConversationCopyDeps,
+  input: DeleteInput,
+  options: { timeoutMs?: number; signal?: AbortSignal } = {}
+): Promise<boolean> {
+  try {
+    await onCopyAppServer(deps, input, copySignal(options), (rpc) =>
+      rpc.request('thread/delete', { threadId: input.copy.sessionId })
+    )
+    return true
+  } catch (error) {
+    if (isCodexAppServerUnsupportedError(error)) {
+      return false
+    }
+    throw error
   }
 }
 
@@ -109,13 +156,18 @@ export class CodexConversationCopies {
 
   constructor(private readonly deps: CodexConversationCopyDeps) {}
 
-  copy: NonNullable<StructuredAgentSessionAdapter['copyConversation']> = async (input) => {
-    const copy = copyCodexConversation(this.deps, input, { signal: this.shutdown.signal })
-    this.pending.add(copy)
+  copy: NonNullable<StructuredAgentSessionAdapter['copyConversation']> = (input) =>
+    this.track(copyCodexConversation(this.deps, input, { signal: this.shutdown.signal }))
+
+  deleteCopy: NonNullable<StructuredAgentSessionAdapter['deleteConversationCopy']> = (input) =>
+    this.track(deleteCodexConversationCopy(this.deps, input, { signal: this.shutdown.signal }))
+
+  private async track<T>(work: Promise<T>): Promise<T> {
+    this.pending.add(work)
     try {
-      return await copy
+      return await work
     } finally {
-      this.pending.delete(copy)
+      this.pending.delete(work)
     }
   }
 

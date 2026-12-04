@@ -1,4 +1,5 @@
-import { join } from 'node:path'
+import { rm } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import type { AiVaultConversationCopy } from '../../shared/ai-vault-resume-preparation'
 import type { StructuredAgentSessionAdapter } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import { resolveSessionFilePath } from '../native-chat/session-file-resolver'
@@ -34,3 +35,15 @@ export const claudeCopyConversation: NonNullable<
   StructuredAgentSessionAdapter['copyConversation']
 > = ({ providerSessionId, accountHome }) =>
   copyClaudeConversation({ providerSessionId, claudeConfigDirs: claudeConfigDirsFor(accountHome) })
+
+/** Removes the transcript a copy wrote. Only a file named for the copy's own session is removed, so
+ *  a copy answered without its transcript, or with any other path, deletes nothing. */
+export const claudeDeleteConversationCopy: NonNullable<
+  StructuredAgentSessionAdapter['deleteConversationCopy']
+> = async ({ copy }) => {
+  if (!copy.filePath || basename(copy.filePath) !== `${copy.sessionId}.jsonl`) {
+    return false
+  }
+  await rm(copy.filePath, { force: true })
+  return true
+}

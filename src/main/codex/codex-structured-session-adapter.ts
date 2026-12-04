@@ -72,6 +72,7 @@ export class CodexStructuredSessionAdapter implements StructuredAgentSessionAdap
       : null
     if (this.copies) {
       this.copyConversation = this.copies.copy
+      this.deleteConversationCopy = this.copies.deleteCopy
     }
     this.notificationRetries = createCodexStructuredNotificationRetry({
       sessionFor: (sessionId) => this.sessions.get(sessionId),
@@ -103,6 +104,8 @@ export class CodexStructuredSessionAdapter implements StructuredAgentSessionAdap
   readonly atRestCommands: CodexStructuredSessionAdapterDeps['atRestCommands']
 
   copyConversation?: StructuredAgentSessionAdapter['copyConversation']
+
+  deleteConversationCopy?: StructuredAgentSessionAdapter['deleteConversationCopy']
 
   acquire = (input: StructuredAgentSessionAcquireInput): Promise<AgentSessionAcquisition> =>
     acquireCodexStructuredSession({
