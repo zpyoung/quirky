@@ -4,6 +4,7 @@ import { MobileNativeChatImageViewer } from './MobileNativeChatImageViewer'
 import { MobileNativeChatMessageActionsSheet } from './MobileNativeChatMessageActionsSheet'
 import {
   MobileNativeChatRowOverlaysContext,
+  type MobileNativeChatMessageDetails,
   type MobileNativeChatViewedImage
 } from './mobile-native-chat-row-overlays'
 import {
@@ -24,11 +25,13 @@ export function MobileNativeChatRowOverlaysHost({
   const [shown, setShown] = useMobileNativeChatConversationState<{
     image?: MobileNativeChatViewedImage
     actionsFor?: NativeChatMessage
+    details?: MobileNativeChatMessageDetails
   }>(conversation)
   const overlays = useMemo(
     () => ({
       openImage: (image: MobileNativeChatViewedImage) => setShown({ image }),
-      openActions: (actionsFor: NativeChatMessage) => setShown({ actionsFor })
+      openActions: (actionsFor: NativeChatMessage, details?: MobileNativeChatMessageDetails) =>
+        setShown(details ? { actionsFor, details } : { actionsFor })
     }),
     [setShown]
   )
@@ -38,7 +41,11 @@ export function MobileNativeChatRowOverlaysHost({
     return shown?.image ? (
       <MobileNativeChatImageViewer {...shown.image} onClose={close} />
     ) : shown?.actionsFor ? (
-      <MobileNativeChatMessageActionsSheet message={shown.actionsFor} onClose={close} />
+      <MobileNativeChatMessageActionsSheet
+        message={shown.actionsFor}
+        {...(shown.details ? { details: shown.details } : {})}
+        onClose={close}
+      />
     ) : null
   }, [shown, setShown])
   return (

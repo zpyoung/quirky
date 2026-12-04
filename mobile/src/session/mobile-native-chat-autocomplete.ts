@@ -1,8 +1,10 @@
-// Why: the composer offers two kinds of autocomplete — `@file` mentions and
+// Why: the composer offers three kinds of autocomplete — `@@peer` mentions, `@file` mentions and
 // `/slash` commands. Detection is pure (text + cursor → active trigger) so it's
 // unit-testable and the composer stays a thin view over it.
 
-export type AutocompleteKind = 'file' | 'slash'
+import { detectPeerMentionTrigger } from '../../../src/shared/consult/consult-peer-mention'
+
+export type AutocompleteKind = 'peer' | 'file' | 'slash'
 
 export type AutocompleteTrigger = {
   kind: AutocompleteKind
@@ -16,15 +18,19 @@ export type AutocompleteTrigger = {
 
 const TOKEN_CHAR = /[^\s]/
 
-/** Detect an active autocomplete trigger at the cursor. A `@` mention triggers
- *  anywhere it follows whitespace/start; a `/` command only at the very start of
- *  the input (slash commands are line-leading). Returns null when the cursor is
+/** Detect an active autocomplete trigger at the cursor. A `@@` peer mention is read by the shared
+ *  grammar first; a `@` mention triggers anywhere it follows whitespace/start; a `/` command only at
+ *  the very start of the input (slash commands are line-leading). Returns null when the cursor is
  *  not inside such a token. */
 export function detectAutocompleteTrigger(
   text: string,
   cursor: number
 ): AutocompleteTrigger | null {
   const pos = Math.max(0, Math.min(cursor, text.length))
+  const peer = detectPeerMentionTrigger(text, pos)
+  if (peer) {
+    return { kind: 'peer', query: peer.query, start: peer.from, end: peer.to }
+  }
   // Walk left from the cursor over non-whitespace token chars to find the trigger.
   let i = pos - 1
   while (i >= 0 && TOKEN_CHAR.test(text[i]!)) {
@@ -52,6 +58,10 @@ export function detectAutocompleteTrigger(
   if (/\s/.test(query)) {
     return null
   }
+  // a `@@` the peer grammar refused, such as a diff hunk header, is not a file mention either
+  if (triggerChar === '@' && query.startsWith('@')) {
+    return null
+  }
   return {
     kind: triggerChar === '@' ? 'file' : 'slash',
     query,
@@ -61,13 +71,15 @@ export function detectAutocompleteTrigger(
 }
 
 /** Replace the trigger span with `value`, leaving a trailing space and the
- *  cursor after it. Returns the new text and the new cursor position. */
+ *  cursor after it, unless `open` keeps the token going for its next part.
+ *  Returns the new text and the new cursor position. */
 export function applyAutocomplete(
   text: string,
   trigger: AutocompleteTrigger,
-  value: string
+  value: string,
+  options?: { open?: boolean }
 ): { text: string; cursor: number } {
-  const inserted = `${value} `
+  const inserted = options?.open === true ? value : `${value} `
   const next = text.slice(0, trigger.start) + inserted + text.slice(trigger.end)
   return { text: next, cursor: trigger.start + inserted.length }
 }

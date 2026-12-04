@@ -51,6 +51,10 @@ import { useMobileStructuredBackgroundTasks } from './use-mobile-structured-back
 import { useMobileStructuredSends } from './use-mobile-structured-sends'
 import { sharedSkillRefsForSend } from './mobile-shared-skill-send-refs'
 import {
+  createMobileConsultActions,
+  type MobileConsultActions
+} from './mobile-native-chat-consult-actions'
+import {
   requestMobileHarnessSwitch,
   type MobileHarnessSwitchMode
 } from './mobile-native-chat-harness-switch'
@@ -197,6 +201,20 @@ export function useMobileStructuredAgentSession(
       sendsSkillRefs ? sharedSkillRefsForSend(text, skillCatalogRef?.current) : [],
     [sendsSkillRefs, skillCatalogRef]
   )
+  const consultServed = hostSupport?.consult === true
+  const leadSessionId = options.peerSession?.leadSessionId ?? sessionId
+  const consultActions = useMemo<MobileConsultActions | null>(
+    () =>
+      consultServed && client && sessionId && leadSessionId
+        ? createMobileConsultActions({
+            client,
+            sessionId,
+            leadSessionId,
+            fence: () => stateRef.current.fence
+          })
+        : null,
+    [client, consultServed, leadSessionId, sessionId, stateRef]
+  )
   const sendWithOutcome = useMobileStructuredSendWithOutcome({
     agent,
     client,
@@ -212,7 +230,9 @@ export function useMobileStructuredAgentSession(
     controller: sendController,
     onSendError,
     sendOptions: hostSupport?.sendOptions === true ? options.sendSelection : undefined,
-    skillRefs
+    skillRefs,
+    // a peer's tab has no composer; its own sends never route to the chat it serves
+    consult: options.peerSession ? null : consultActions
   })
   const turnIndicator = useMemo(
     () => ({
@@ -311,6 +331,7 @@ export function useMobileStructuredAgentSession(
 
   return {
     ...options,
+    consultActions,
     visualSource,
     switchHarness,
     imagePreviewsByMessageId: sends.imagePreviewsByMessageId,

@@ -1,3 +1,5 @@
+import type { MobileConsultActions } from './mobile-native-chat-consult-actions'
+import type { MobilePeerSession } from './mobile-native-chat-peer-session'
 import type { StructuredMobileSendAttachment } from './use-mobile-structured-send-with-outcome'
 import type { MobileSessionView } from '../storage/session-view-preferences'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
@@ -47,6 +49,12 @@ export type MobileNativeChatController = {
   nativeChatVisualSource: MobileNativeChatVisualSource | null
   /** The same chat, where its host serves whole items; null before that host. */
   nativeChatItemSource: MobileNativeChatVisualSource | null
+  /** Structured lane: the owner's consult calls (null where the host serves none), and whether the
+   *  chat serves another as its peer (undefined until the host says). */
+  nativeChatConsult: {
+    actions: MobileConsultActions | null
+    peerSession: MobilePeerSession | null | undefined
+  } | null
   nativeChatAgentWorking: boolean
   /** What labels the live turn's one indicator row; null off the structured lane. */
   nativeChatTurnIndicator: NativeChatLiveTurnIndicator | null

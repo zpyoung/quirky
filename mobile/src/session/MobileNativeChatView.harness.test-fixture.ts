@@ -34,6 +34,7 @@ export type Overrides = {
   error?: string
   readFailedFinally?: boolean
   actionablePromptIds?: readonly string[]
+  peerSession?: Parameters<typeof MobileNativeChatView>[0]['peerSession']
 }
 
 export function assistantTurn(id: string, text: string): NativeChatMessage {

@@ -16,10 +16,9 @@ import {
 } from '../consult/peer-color-classes'
 import {
   peerCardPeerKey,
-  peerFailureText,
-  peerUsageText,
   shortModelName
-} from '../consult/peer-card-facts'
+} from '../../../../../shared/consult/consult-peer-card-facts'
+import { peerFailureText, peerUsageText } from '../consult/peer-card-facts'
 import { ChatMarkdown } from '../markdown'
 import { useChatTurnEnv, type ConsultTurnEnv } from './chat-turn-env'
 import { formatElapsed } from './elapsed'

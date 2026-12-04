@@ -2,15 +2,15 @@ import { translate } from '@/i18n/i18n'
 import type { AgentSessionModelOption } from '../../../../../shared/agent-session-wire'
 import { isPeerEligibleAgent } from '../../../../../shared/consult/consult-peer-eligibility'
 import type { ConsultRosterPeer } from '../../../../../shared/rpc-contract/consult-params'
+import {
+  isAdHocHarnessRow,
+  isSpellablePeerModel,
+  rankSavedPeers
+} from '../../../../../shared/consult/consult-peer-roster'
 import type { Suggestion } from './SuggestionList'
 
 /** A harness an ad hoc peer can run on; `unavailableReason` is the picker's words, null when it can. */
 export type PeerHarnessOption = { agent: string; unavailableReason: string | null }
-
-/** The host's row for a harness the owner can consult ad hoc: unsaved and not yet bound to a model. */
-export function isAdHocHarnessRow(peer: ConsultRosterPeer): boolean {
-  return !peer.saved && peer.model === ''
-}
 
 /** The ad hoc harnesses the host's roster offers, with the host's wording for an unavailable one. */
 export function adHocHarnessesOfRoster(peers: readonly ConsultRosterPeer[]): PeerHarnessOption[] {
@@ -18,26 +18,6 @@ export function adHocHarnessesOfRoster(peers: readonly ConsultRosterPeer[]): Pee
     agent: peer.agent,
     unavailableReason: peer.unavailableReason
   }))
-}
-
-/** The model ids the `@@<harness>/<model>` grammar can spell. */
-const SPELLABLE_MODEL = /^[A-Za-z0-9._:-]*[A-Za-z0-9]$/
-
-/** Saved peers ordered by how well they match `query`: name prefix, then name substring, then the
- *  rest. Never filters, so `@@s` still offers every peer; ties keep their saved order. */
-export function rankSavedPeers<T extends { name: string }>(
-  peers: readonly T[],
-  query: string
-): T[] {
-  const wanted = query.toLowerCase()
-  const tier = (name: string): number => {
-    const lower = name.toLowerCase()
-    return lower.startsWith(wanted) ? 0 : lower.includes(wanted) ? 1 : 2
-  }
-  return peers
-    .map((peer, index) => ({ peer, index, tier: tier(peer.name) }))
-    .sort((a, b) => a.tier - b.tier || a.index - b.index)
-    .map(({ peer }) => peer)
 }
 
 function savedPeerRows(peers: readonly ConsultRosterPeer[], query: string): Suggestion[] {
@@ -110,7 +90,7 @@ function modelRows(
   }
   const wanted = typedModel.toLowerCase()
   return models
-    .filter((model) => SPELLABLE_MODEL.test(model.id))
+    .filter((model) => isSpellablePeerModel(model.id))
     .filter((model) => model.id.toLowerCase().includes(wanted))
     .map((model): Suggestion => ({
       id: `peer:model:${agent}/${model.id}`,
