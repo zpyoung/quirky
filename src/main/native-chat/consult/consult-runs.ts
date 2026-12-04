@@ -232,22 +232,32 @@ export class ConsultEngine {
       modelChangedFrom: session.modelChangedFrom ?? run.card?.modelChangedFrom ?? null
     }
     await this.writeCard(consult, run)
-    const result = await runKeyedSerializedOperation(this.peerTurns, session.sessionId, async () =>
-      runPeerTurn({
-        host: this.ports.turns,
-        sessionId: session.sessionId,
-        callerKey: consultCallerKey(consult.leadSessionId),
-        body: await this.briefFor(consult, session.sessionId, session.peerOf.peer),
-        operationId: mintAgentSessionOperationId(this.ports.now()),
-        timeoutMs: CONSULT_PEER_TURN_TIMEOUT_MS,
-        stop: stop.signal,
-        onActivity: (activity) => {
-          if (run.card?.state === 'running') {
-            run.card = { ...run.card, activity }
-            void this.writeCard(consult, run).catch(() => undefined)
+    const result = await runKeyedSerializedOperation(
+      this.peerTurns,
+      session.sessionId,
+      async () => {
+        const brief = await this.briefFor(consult, session.sessionId, session.peerOf.peer)
+        const turn = await runPeerTurn({
+          host: this.ports.turns,
+          sessionId: session.sessionId,
+          callerKey: consultCallerKey(consult.leadSessionId),
+          body: brief.body,
+          operationId: mintAgentSessionOperationId(this.ports.now()),
+          timeoutMs: CONSULT_PEER_TURN_TIMEOUT_MS,
+          stop: stop.signal,
+          onActivity: (activity) => {
+            if (run.card?.state === 'running') {
+              run.card = { ...run.card, activity }
+              void this.writeCard(consult, run).catch(() => undefined)
+            }
           }
+        })
+        // a failed brief may never have reached the peer, so its next catch-up starts where this one did
+        if (turn.state !== 'failed' && brief.lastContextItemId !== undefined) {
+          await this.registry.setLastContextItemId(session.sessionId, brief.lastContextItemId)
         }
-      })
+        return turn
+      }
     ).catch((error: unknown): PeerTurnResult => ({
       state: 'failed',
       reply: null,
@@ -320,14 +330,14 @@ export class ConsultEngine {
 
   /** What the lead is owed once every peer settled. */
   private async afterSettled(consult: Consult): Promise<void> {
-    if (consult.owner) {
-      if (!consult.owner.delivered && this.allReplied(consult)) {
+    if (consult.owner && !consult.owner.delivered) {
+      if (this.allReplied(consult)) {
         await this.deliverOwnerConsult(consult)
       }
       return
     }
     if (consult.reported) {
-      // A Retry after the lead stopped waiting: its reply rides the lead's next send.
+      // A Retry after the lead was handed the replies: its reply rides the lead's next send.
       queueLeadNote(
         consult.leadSessionId,
         `consult:${consult.consultId}`,
@@ -385,7 +395,7 @@ export class ConsultEngine {
     consult: Consult,
     peerSessionId: string,
     peer: { agent: ResolvedPeer['agent']; model: string }
-  ): Promise<AgentJournalMessageItem> {
+  ): Promise<{ body: AgentJournalMessageItem; lastContextItemId?: string | null }> {
     const lead = this.ports.store.getRecord(consult.leadSessionId)
     const from = leadMessageSource(
       consult.leadSessionId,
@@ -398,7 +408,7 @@ export class ConsultEngine {
       ...(from ? { from } : {})
     })
     if (!consult.owner) {
-      return message(consult.brief)
+      return { body: message(consult.brief) }
     }
     const journal = await this.ports.journal(consult.leadSessionId)
     const target = {
@@ -416,8 +426,7 @@ export class ConsultEngine {
     if (context.fullTranscript !== null) {
       await writeHandoffTranscript({ ...target, text: context.fullTranscript }).catch(() => null)
     }
-    await this.registry.setLastContextItemId(peerSessionId, context.lastContextItemId)
-    return message(context.text)
+    return { body: message(context.text), lastContextItemId: context.lastContextItemId }
   }
 
   async writeCard(consult: Consult, run: PeerRun): Promise<void> {
