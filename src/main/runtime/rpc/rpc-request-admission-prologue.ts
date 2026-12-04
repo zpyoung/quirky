@@ -19,6 +19,7 @@ import {
   type RpcCallerScope
 } from './rpc-caller-scope'
 import { gatePublicContract } from './public-contract-gate'
+import { refuseAvatarBoundary } from './avatar-input-boundary'
 import { PublicRpcError } from './public-rpc-error'
 import {
   needsBoundaryCallerResolution,
@@ -48,6 +49,10 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
   const denial = denyRpcMethodForCaller(callerScope, rawRequest.method, method?.permission)
   if (denial) {
     return reject(errorResponse(rawRequest.id, meta, 'forbidden', denial))
+  }
+  const avatarRefusal = refuseAvatarBoundary(rawRequest, options)
+  if (avatarRefusal) {
+    return reject(errorResponse(rawRequest.id, meta, 'caller_not_allowed', avatarRefusal))
   }
   if (!method) {
     return reject(

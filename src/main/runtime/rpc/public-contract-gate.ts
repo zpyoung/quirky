@@ -10,6 +10,7 @@ import type {
 } from '../../../shared/public-rpc/public-method-spec'
 import { publicSpecForMethod } from '../../../shared/public-rpc/public-methods'
 import type { OrchestrationSessionCaller } from '../orchestration/orchestration-caller-identity'
+import { currentAvatarSessionId } from '../../avatar/avatar-session-identity'
 import { getWorkstreamWorkerHooks } from '../orchestration/workstream-worker-hooks'
 import type { QuirkyRuntimeService } from '../quirky-runtime'
 import type { RpcContext, RpcMethod, RpcRequest, RpcStreamingMethod } from './core'
@@ -62,7 +63,18 @@ export function readCallerHint(raw: unknown): CallerHint {
   return parsed.success ? parsed.data : {}
 }
 
-function attributedFromHint(hint: CallerHint): AttributedCaller {
+/** Admission refuses a hint naming the avatar; this keeps any other path from labeling a call as it. */
+function withoutAvatarSession(hint: CallerHint): CallerHint {
+  const avatarSessionId = currentAvatarSessionId()
+  if (avatarSessionId === null || hint.agentSessionId?.trim() !== avatarSessionId) {
+    return hint
+  }
+  const { agentSessionId: _avatarSessionId, ...unattributed } = hint
+  return unattributed
+}
+
+function attributedFromHint(claimed: CallerHint): AttributedCaller {
+  const hint = withoutAvatarSession(claimed)
   const worktreeId = hint.worktreeId ? { worktreeId: clip(hint.worktreeId) } : {}
   const agentSessionId = hint.agentSessionId ? { agentSessionId: clip(hint.agentSessionId) } : {}
   if (hint.role === 'brain') {
