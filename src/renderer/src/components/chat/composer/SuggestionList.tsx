@@ -76,6 +76,25 @@ export type Suggestion =
       pickToUse?: true
       pickToUseReason?: 'engine' | 'cli-version'
     }
+  | {
+      id: string
+      group: string
+      label: string
+      detail?: string
+      tag?: string
+      source: 'peer'
+      token: string
+      insert: 'pill' | 'text'
+      disabledReason?: string
+    }
+  | {
+      id: string
+      group: string
+      label: string
+      detail?: string
+      tag?: string
+      source: 'note'
+    }
 
 /** Whether a click, Enter or Tab on the row does anything; notes and disabled peers are inert. */
 export function isPickable(item: Suggestion): boolean {
