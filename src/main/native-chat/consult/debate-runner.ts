@@ -21,9 +21,19 @@ import {
 import type { ResolvedPeer } from '../../../shared/consult/consult-saved-peer'
 import { mintAgentSessionOperationId } from '../../runtime/orchestration/structured-pointer-operation-id'
 import { leadMessageSource } from './consult-context-builder'
-import { dropOwnerConsultDelivery, queueLeadContextForWords } from './consult-lead-delivery'
+import {
+  dropOwnerConsultDelivery,
+  queueLeadContextForWords,
+  queueLeadNote
+} from './consult-lead-delivery'
 import { consultCallerKey, type Consult, type PeerRun } from './consult-model'
 import type { ConsultEngine } from './consult-runs'
+import {
+  debateCheckBrief,
+  debateRoundInstruction,
+  debateSummaryInstruction,
+  ownerSection
+} from './debate-prompts'
 import { runPeerTurn } from './peer-turn-runner'
 
 type DebateTurn = { reply: string; itemId: string | null }
@@ -60,8 +70,6 @@ export type DebateStartInput = {
 
 export type DebateControlAction = 'wrap-up' | 'stop' | 'add-round'
 
-const LEAD_TURN_DETAIL = 'no file edits while the debate runs'
-
 function wake(debate: ActiveDebate): void {
   debate.wakers.forEach((waker) => waker())
 }
@@ -73,10 +81,6 @@ function isOwnerMessage(item: AgentJournalRenderItem): boolean {
     item.body.role === 'user' &&
     readAgentMessageSource(item.body.from) === undefined
   )
-}
-
-function ownerSection(owner: readonly string[]): string[] {
-  return owner.length > 0 ? [`The owner added:\n${owner.join('\n\n')}`] : []
 }
 
 function textOf(body: AgentJournalMessageItem): string {
@@ -183,7 +187,7 @@ export class DebateRunner {
         const lead = await this.leadTurn(
           debate,
           'lead-turn',
-          this.roundInstruction(debate, await this.ownerInterjections(debate, debate.shownToLead))
+          debateRoundInstruction(debate, await this.ownerInterjections(debate, debate.shownToLead))
         )
         if (!lead) {
           return await this.end(debate)
@@ -207,12 +211,12 @@ export class DebateRunner {
       const summary = await this.leadTurn(
         debate,
         'summary',
-        this.summaryInstruction(debate, await this.ownerInterjections(debate, debate.shownToLead))
+        debateSummaryInstruction(debate, await this.ownerInterjections(debate, debate.shownToLead))
       )
       if (!summary) {
         return await this.end(debate)
       }
-      const check = await this.peerTurn(debate, true, this.checkBrief(debate, summary.reply))
+      const check = await this.peerTurn(debate, true, debateCheckBrief(debate.topic, summary.reply))
       if (!check) {
         return await this.end(debate)
       }
@@ -369,31 +373,6 @@ export class DebateRunner {
     })
   }
 
-  private roundInstruction(debate: ActiveDebate, owner: string[]): string {
-    const opening =
-      debate.peerTurn === null
-        ? 'Open the debate with your position.'
-        : `${debate.peer.name}'s latest turn:\n${debate.peerTurn}`
-    return [
-      `You are debating ${debate.peer.name} on: ${debate.topic}`,
-      `This is round ${debate.round} of ${debate.rounds}. ${opening}`,
-      ...ownerSection(owner),
-      `Answer ${debate.peer.name} directly and cite evidence over agreement. Make ${LEAD_TURN_DETAIL}.`
-    ].join('\n\n')
-  }
-
-  private summaryInstruction(debate: ActiveDebate, owner: string[]): string {
-    return [
-      `The debate with ${debate.peer.name} on "${debate.topic}" is over.`,
-      ...(debate.peerTurn !== null && debate.leadTurn !== null
-        ? [`${debate.peer.name}'s last turn:\n${debate.peerTurn}`]
-        : []),
-      ...ownerSection(owner),
-      'Write a closing summary of what you agreed on and what is still open.',
-      `Record each point still open with \`quirky consult open-point ${debate.peer.name} "<point>"\`. Make ${LEAD_TURN_DETAIL}.`
-    ].join('\n\n')
-  }
-
   /** The lead's latest turn, then what the peer hasn't seen since its last turn: replies from
    *  other peers the lead consulted, and the owner's interjections. */
   private async peerBrief(debate: ActiveDebate): Promise<string> {
@@ -444,17 +423,6 @@ export class DebateRunner {
     return owner
   }
 
-  private checkBrief(debate: ActiveDebate, summary: string): string {
-    return [
-      `The debate on "${debate.topic}" is over. This is the closing summary:`,
-      summary,
-      'Check that it represents your positions fairly. Answer in exactly one of two forms and nothing else:',
-      'CONFIRM',
-      'or one line for each point the summary misrepresents:',
-      'DISPUTE: <the point as you see it>'
-    ].join('\n\n')
-  }
-
   /** Each dispute line becomes an Open marker; a reply in neither form creates none. */
   private async recordCheck(debate: ActiveDebate, check: DebateTurn): Promise<void> {
     const parsed = parseDebateCheckReply(check.reply)
@@ -500,6 +468,15 @@ export class DebateRunner {
   }
 
   private async clear(debate: ActiveDebate): Promise<void> {
+    // owner messages taken after the lead's last instruction reach it on its next send instead
+    const unseen = await this.ownerInterjections(debate, debate.shownToLead).catch(() => [])
+    if (unseen.length > 0) {
+      queueLeadNote(
+        debate.leadSessionId,
+        `debate:${debate.debateId}:owner`,
+        `While the debate with ${debate.peer.name} ran, the owner added:\n${unseen.join('\n\n')}`
+      )
+    }
     if (this.active.get(debate.leadSessionId) === debate) {
       this.active.delete(debate.leadSessionId)
     }

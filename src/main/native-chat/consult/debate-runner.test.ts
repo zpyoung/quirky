@@ -272,6 +272,35 @@ describe('DebateRunner', () => {
     expect(toLead).toContain('round 2 of 2')
   })
 
+  it("hands an interjection the lead's turns no longer carried to its next send (SC-23)", async () => {
+    const nextSend = (): string => {
+      const body: AgentJournalMessageItem = {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'what now?' }]
+      }
+      const attached = attachConsultContext(
+        { sessionId: LEAD, journal: rig.leadJournal, fence: 1 },
+        body,
+        body
+      )
+      return attached ? words(attached.body) : ''
+    }
+    await startDebate(1)
+    await runToCheck(1)
+    await rig.ownerMessage('Also weigh the memory cost')
+    await answer('peer-1', 'CONFIRM')
+    await vi.waitFor(() => expect(rig.records.get(LEAD)?.debate).toBeUndefined())
+    expect(nextSend()).toContain('Also weigh the memory cost')
+
+    forgetConsultLeadDelivery(LEAD)
+    const debateId = await startDebate(2)
+    await answer(LEAD, 'lead opening')
+    await rig.ownerMessage('Stop after this')
+    await control(debateId, 'stop')
+    expect(nextSend()).toContain('Stop after this')
+  })
+
   it("carries a third peer's reply into the debate peer's next brief (SC-25)", async () => {
     await startDebate(2)
     await answer(LEAD, 'lead opening')
