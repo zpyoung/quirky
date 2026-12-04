@@ -15,7 +15,10 @@ export class StructuredConversationCommandController {
   readonly pending = new Map<string, { key: string; count: number }>()
   constructor(
     private readonly context: () => StructuredAgentSessionMutationContext,
-    private readonly host: Pick<StructuredAgentSessionHost, 'waitForSendSettlement'>
+    private readonly host: Pick<
+      StructuredAgentSessionHost,
+      'waitForSendSettlement' | 'consultLifecycle'
+    >
   ) {}
   /** Whether a clear is in flight is read as the send arrives; it refuses only a first run, so an
    *  id with a recorded answer by the send's turn gets that answer, behind the clear. */
@@ -23,9 +26,16 @@ export class StructuredConversationCommandController {
     caller: StructuredAgentSessionCaller,
     params: Parameters<typeof sendStructuredAgentSessionTurn>[2]
   ): ReturnType<typeof sendStructuredAgentSessionTurn> =>
-    sendStructuredAgentSessionTurn(this.context(), caller, params, {
-      clearInFlight: this.pending.has(params.envelope.sessionId)
-    })
+    sendStructuredAgentSessionTurn(
+      this.context(),
+      caller,
+      {
+        ...params,
+        debateInterjection: () =>
+          this.host.consultLifecycle?.debateRunning(params.envelope.sessionId) === true
+      },
+      { clearInFlight: this.pending.has(params.envelope.sessionId) }
+    )
 
   run = (caller: StructuredAgentSessionCaller, params: ConversationCommandParams) => {
     if (params.command === 'compact') {

@@ -265,6 +265,11 @@ describe('DebateRunner', () => {
     expect(brief).toContain('Assume up to 40 worktrees per repo')
     expect(rig.records.get(LEAD)?.debate).toMatchObject({ round: 1, rounds: 2 })
     expect(rig.leadJournal.items().some((item) => item.body.kind === 'question')).toBe(false)
+    await answer('peer-2', 'neon rebuttal')
+    // the interjection never ran a lead turn of its own, so the lead's next turn carries it
+    const toLead = await deliveredToLead()
+    expect(toLead).toContain('Assume up to 40 worktrees per repo')
+    expect(toLead).toContain('round 2 of 2')
   })
 
   it("carries a third peer's reply into the debate peer's next brief (SC-25)", async () => {
@@ -352,17 +357,16 @@ describe('DebateRunner', () => {
     expect(rig.records.get(LEAD)?.debate?.phase).toBe('summary')
   })
 
-  it('stops a debate paused on a failed lead turn (SC-28)', async () => {
-    const debateId = await startDebate(1)
+  it('ends a debate as stopped when a lead turn fails, as a lead turn has no Retry (SC-28)', async () => {
+    await startDebate(2)
     await vi.waitFor(() => expect(waiting(LEAD)).toBeDefined())
     rig.answer(LEAD, failed('crashed'))
     await flush()
-    expect(rig.records.get(LEAD)?.debate?.phase).toBe('paused')
 
-    await control(debateId, 'stop')
-
+    await vi.waitFor(() => expect(rig.records.get(LEAD)?.debate).toBeUndefined())
     expect(rig.debateRounds()[0]?.state).toBe('stopped')
-    expect(rig.records.get(LEAD)?.debate).toBeUndefined()
+    expect(service.debates.running(LEAD)).toBeNull()
+    expect(waiting('peer-1')).toBeUndefined()
   })
 
   it('refuses a second debate in the same chat and a debate started by the agent (SC-21)', async () => {

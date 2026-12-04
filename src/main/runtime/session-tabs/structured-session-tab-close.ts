@@ -16,7 +16,6 @@ import { getRuntimeBrowserPageRegistry } from '../runtime-browser-page-registry'
 import { applyBrowserSessionTabSelection } from '../browser-session-tab-selection-snapshot'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { StructuredAgentSessionCloseCause } from '../../native-chat/agent-session-wire/structured-agent-session-host-lifetime'
-import { endClosedChatTabSession } from '../../native-chat/consult/consult-session-lifecycle-hooks'
 import { retireStructuredAgentSessionTabFrom } from '../structured-agent-session-tab-retirement'
 import { chatTabId, withChatTabChanges, type ChatTabChange } from '../agent-session-tab-layout'
 import { savedSessionId } from '../saved-structured-agent-session-restoration'
@@ -58,8 +57,8 @@ export abstract class QuirkyRuntimeWithCloseStructuredAgentSessionTab extends Qu
     }
     // Retire durable visibility and the runtime snapshot before stopping the provider.
     this.retireStructuredAgentSessionTabFromSnapshot(tab.sessionId)
-    if (host) {
-      await endClosedChatTabSession(host, tab.sessionId, cause)
+    if (typeof host?.close === 'function') {
+      await host.close(tab.sessionId, cause)
     }
   }
 

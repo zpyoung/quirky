@@ -43,6 +43,8 @@ type ActiveDebate = {
   peerTurn: string | null
   /** Lead journal items the peer has already been shown: other peers' cards and owner messages. */
   shownToPeer: Set<string>
+  /** Owner messages the lead has already been shown; an interjection never reaches its agent. */
+  shownToLead: Set<string>
   leadStop: AbortController | null
   peerConsult: Consult | null
   wakers: Set<() => void>
@@ -71,6 +73,10 @@ function isOwnerMessage(item: AgentJournalRenderItem): boolean {
     item.body.role === 'user' &&
     readAgentMessageSource(item.body.from) === undefined
   )
+}
+
+function ownerSection(owner: readonly string[]): string[] {
+  return owner.length > 0 ? [`The owner added:\n${owner.join('\n\n')}`] : []
 }
 
 function textOf(body: AgentJournalMessageItem): string {
@@ -106,15 +112,25 @@ export class DebateRunner {
       leadTurn: null,
       peerTurn: null,
       shownToPeer: new Set(),
+      shownToLead: new Set(),
       leadStop: null,
       peerConsult: null,
       wakers: new Set(),
       done: Promise.resolve()
     }
-    const journal = await this.engine.writer.journal(input.leadSessionId)
-    journal.snapshot().items.forEach((item) => debate.shownToPeer.add(item.itemId))
+    // claimed before any await, so a second start in the same chat sees this one
     this.active.set(input.leadSessionId, debate)
-    await this.persist(debate)
+    try {
+      const journal = await this.engine.writer.journal(input.leadSessionId)
+      for (const item of journal.snapshot().items) {
+        debate.shownToPeer.add(item.itemId)
+        debate.shownToLead.add(item.itemId)
+      }
+      await this.persist(debate)
+    } catch (error) {
+      this.active.delete(input.leadSessionId)
+      throw error
+    }
     debate.done = this.drive(debate)
     return debate.debateId
   }
@@ -164,7 +180,11 @@ export class DebateRunner {
     try {
       await this.writeRound(debate, 'running')
       for (;;) {
-        const lead = await this.leadTurn(debate, 'lead-turn', this.roundInstruction(debate))
+        const lead = await this.leadTurn(
+          debate,
+          'lead-turn',
+          this.roundInstruction(debate, await this.ownerInterjections(debate, debate.shownToLead))
+        )
         if (!lead) {
           return await this.end(debate)
         }
@@ -184,7 +204,11 @@ export class DebateRunner {
         debate.round += 1
         await this.writeRound(debate, 'running')
       }
-      const summary = await this.leadTurn(debate, 'summary', this.summaryInstruction(debate))
+      const summary = await this.leadTurn(
+        debate,
+        'summary',
+        this.summaryInstruction(debate, await this.ownerInterjections(debate, debate.shownToLead))
+      )
       if (!summary) {
         return await this.end(debate)
       }
@@ -206,7 +230,7 @@ export class DebateRunner {
     }
   }
 
-  /** One lead turn; a failed one pauses the debate until it is stopped. Null once stopped. */
+  /** One lead turn; a failed or cancelled one ends the debate, as it has no Retry. Null then. */
   private async leadTurn(
     debate: ActiveDebate,
     phase: 'lead-turn' | 'summary',
@@ -257,9 +281,7 @@ export class DebateRunner {
       debate.leadStop = null
       dropOwnerConsultDelivery(leadSessionId, deliveryId)
     }
-    // no retry action exists for a lead turn, so a failed one waits for Stop
-    await this.pause(debate)
-    await this.until(debate, () => debate.stopped)
+    debate.stopped = true
     return null
   }
 
@@ -347,7 +369,7 @@ export class DebateRunner {
     })
   }
 
-  private roundInstruction(debate: ActiveDebate): string {
+  private roundInstruction(debate: ActiveDebate, owner: string[]): string {
     const opening =
       debate.peerTurn === null
         ? 'Open the debate with your position.'
@@ -355,16 +377,18 @@ export class DebateRunner {
     return [
       `You are debating ${debate.peer.name} on: ${debate.topic}`,
       `This is round ${debate.round} of ${debate.rounds}. ${opening}`,
+      ...ownerSection(owner),
       `Answer ${debate.peer.name} directly and cite evidence over agreement. Make ${LEAD_TURN_DETAIL}.`
     ].join('\n\n')
   }
 
-  private summaryInstruction(debate: ActiveDebate): string {
+  private summaryInstruction(debate: ActiveDebate, owner: string[]): string {
     return [
       `The debate with ${debate.peer.name} on "${debate.topic}" is over.`,
       ...(debate.peerTurn !== null && debate.leadTurn !== null
         ? [`${debate.peer.name}'s last turn:\n${debate.peerTurn}`]
         : []),
+      ...ownerSection(owner),
       'Write a closing summary of what you agreed on and what is still open.',
       `Record each point still open with \`quirky consult open-point ${debate.peer.name} "<point>"\`. Make ${LEAD_TURN_DETAIL}.`
     ].join('\n\n')
@@ -402,9 +426,22 @@ export class DebateRunner {
       ...(thirdPeers.length > 0
         ? [`Other peers ${leadLabel} consulted since your last turn:\n${thirdPeers.join('\n\n')}`]
         : []),
-      ...(owner.length > 0 ? [`The owner added:\n${owner.join('\n\n')}`] : []),
+      ...ownerSection(owner),
       'Reply with your position and cite evidence. Make no file edits.'
     ].join('\n\n')
+  }
+
+  /** The owner's messages in the lead chat that `shown` does not hold yet, marking them shown. */
+  private async ownerInterjections(debate: ActiveDebate, shown: Set<string>): Promise<string[]> {
+    const journal = await this.engine.writer.journal(debate.leadSessionId)
+    const owner: string[] = []
+    for (const item of journal.snapshot().items) {
+      if (!shown.has(item.itemId) && item.body.kind === 'message' && isOwnerMessage(item)) {
+        owner.push(textOf(item.body))
+        shown.add(item.itemId)
+      }
+    }
+    return owner
   }
 
   private checkBrief(debate: ActiveDebate, summary: string): string {

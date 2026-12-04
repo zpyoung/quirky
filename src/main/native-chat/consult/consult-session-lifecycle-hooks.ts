@@ -113,27 +113,29 @@ export function settledForFork(body: AgentJournalItemBody): AgentJournalItemBody
   return body
 }
 
-/** What closing a chat tab reads of the chat host. */
+/** What closing a chat reads of the chat host. */
 export type ChatTabCloseHost = {
   deps: {
     store: { getRecord: (sessionId: string) => { peerOf?: AgentSessionPeerOf } | null }
     logger: Pick<StructuredAgentSessionLogger, 'warn'>
   }
   consultLifecycle: ConsultSessionLifecycle | null
-  close?: (sessionId: string, cause: StructuredAgentSessionCloseCause) => Promise<unknown>
 }
 
-/** Ends the session behind a chat tab that was just hidden: a live peer's carries on, since only
- *  Start fresh ends it; a lead's owner close also stops its consults, without the tab waiting. */
+/** Closes a chat's session: an owner's close of a live peer's tab leaves it running, since only
+ *  Start fresh ends it, and an owner's close of a lead also stops its consults, without waiting. */
 export async function endClosedChatTabSession(
   host: ChatTabCloseHost,
   sessionId: string,
-  cause: StructuredAgentSessionCloseCause
+  cause: StructuredAgentSessionCloseCause,
+  closeSession: (sessionId: string, cause: StructuredAgentSessionCloseCause) => Promise<void>
 ): Promise<void> {
-  if (tabCloseKeepsSession(host.deps.store.getRecord(sessionId))) {
+  // an evict still closes a live peer's child: retiring a peer stops it that way
+  const record = host.deps.store.getRecord(sessionId)
+  if (cause === 'user-close' && tabCloseKeepsSession(record)) {
     return
   }
-  if (cause === 'user-close' && host.consultLifecycle) {
+  if (cause === 'user-close' && host.consultLifecycle && !isPeerRecord(record)) {
     void host.consultLifecycle.leadClosed(sessionId).catch((error: unknown) => {
       host.deps.logger.warn('consults of a closed chat could not be stopped', {
         scope: 'consult',
@@ -142,7 +144,7 @@ export async function endClosedChatTabSession(
       })
     })
   }
-  await host.close?.(sessionId, cause)
+  await closeSession(sessionId, cause)
 }
 
 /**
@@ -206,6 +208,8 @@ export type ConsultSessionLifecycle = {
   ) => Promise<{ afterRewind: () => Promise<void> }>
   /** The lead's chat was closed by its owner. */
   leadClosed: (leadSessionId: string) => Promise<void>
+  /** A debate runs in the chat, so an owner's message there is an interjection, not a turn. */
+  debateRunning: (leadSessionId: string) => boolean
 }
 
 /** Runs a lead's rewind between the consult hooks: cancelled first, cut peers retired after. */
@@ -223,10 +227,11 @@ export async function rewindWithConsults<R extends { ok: boolean }>(
 }
 
 export function createConsultSessionLifecycle(
-  service: Pick<HostConsultService, 'engine' | 'cancelInFlight' | 'closeLead'>
+  service: Pick<HostConsultService, 'engine' | 'debates' | 'cancelInFlight' | 'closeLead'>
 ): ConsultSessionLifecycle {
   const { engine } = service
   return {
+    debateRunning: (leadSessionId) => service.debates.running(leadSessionId) !== null,
     beforeRewind: async (leadSessionId, cutItemId) => {
       if (isPeerRecord(engine.ports.store.getRecord(leadSessionId))) {
         return { afterRewind: async () => undefined }

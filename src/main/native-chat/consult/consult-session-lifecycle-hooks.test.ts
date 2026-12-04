@@ -345,18 +345,18 @@ describe('peer tab close', () => {
         store: { getRecord: () => (peerOf ? { peerOf } : {}) },
         logger: { warn: vi.fn() }
       },
-      consultLifecycle: { beforeRewind: vi.fn(), leadClosed },
-      close: async (sessionId) => {
-        closed.push(sessionId)
-      }
+      consultLifecycle: { beforeRewind: vi.fn(), leadClosed, debateRunning: () => false }
     }
-    return { host, closed, leadClosed }
+    const close = async (sessionId: string): Promise<void> => {
+      closed.push(sessionId)
+    }
+    return { host, closed, leadClosed, close }
   }
 
   it('hides a live peer tab without ending its session or stopping its turn (SC-14)', async () => {
-    const { host, closed, leadClosed } = closingHost(PEER_OF)
+    const { host, closed, leadClosed, close } = closingHost(PEER_OF)
 
-    await endClosedChatTabSession(host, 'peer-1', 'user-close')
+    await endClosedChatTabSession(host, 'peer-1', 'user-close', close)
 
     expect(closed).toEqual([])
     expect(leadClosed).not.toHaveBeenCalled()
@@ -365,24 +365,28 @@ describe('peer tab close', () => {
   it("closes a lead's session and stops its consults, and a retired peer's like any chat", async () => {
     const lead = closingHost()
     const retired = closingHost({ ...PEER_OF, retiredAt: 5 })
+    const retiring = closingHost(PEER_OF)
 
-    await endClosedChatTabSession(lead.host, LEAD, 'user-close')
-    await endClosedChatTabSession(retired.host, 'peer-1', 'evict')
+    await endClosedChatTabSession(lead.host, LEAD, 'user-close', lead.close)
+    await endClosedChatTabSession(retired.host, 'peer-1', 'user-close', retired.close)
+    // retiring a peer stops its child with an evict while its record is still live
+    await endClosedChatTabSession(retiring.host, 'peer-1', 'evict', retiring.close)
 
     expect(lead.closed).toEqual([LEAD])
     expect(lead.leadClosed).toHaveBeenCalledWith(LEAD)
     expect(retired.closed).toEqual(['peer-1'])
     expect(retired.leadClosed).not.toHaveBeenCalled()
+    expect(retiring.closed).toEqual(['peer-1'])
   })
 
   it('keeps the session of a closed peer tab, so the next consult reuses it (SC-17)', async () => {
     await consult('neon', 'first')
     rig.answer('peer-1', replied('one'))
     await flush()
-    const { host } = closingHost()
+    const { host, close } = closingHost()
     host.deps.store.getRecord = (sessionId) => rig.records.get(sessionId) ?? null
 
-    await endClosedChatTabSession(host, 'peer-1', 'user-close')
+    await endClosedChatTabSession(host, 'peer-1', 'user-close', close)
     await consult('neon', 'follow-up')
 
     expect(rig.pendingTurns.map((turn) => turn.request.sessionId)).toEqual(['peer-1'])
