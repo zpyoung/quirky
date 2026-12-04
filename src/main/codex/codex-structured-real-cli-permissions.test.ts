@@ -7,6 +7,7 @@ import { resolveCodexCommand } from '../codex-cli/command'
 import { openCodexAppServerConnection } from './codex-app-server-connection'
 import { codexStructuredPermissionPolicy } from './codex-structured-permission-policy'
 import { openCodexThread } from './codex-structured-thread-open'
+import { readCodexThreadId } from './codex-structured-thread-facts'
 
 const enabled = process.env.QUIRKY_REAL_CODEX_CLI_TEST === '1'
 
@@ -75,6 +76,43 @@ describe.skipIf(!enabled)('Codex real app-server permissions', () => {
       rmSync(base, { recursive: true, force: true })
     }
   }, 120_000)
+
+  it('accepts a read-only, never-asking thread over a full-access home config', async () => {
+    const base = mkdtempSync(join(tmpdir(), 'quirky-real-codex-read-only-'))
+    const cwd = join(base, 'workspace')
+    const codexHome = join(base, 'codex-home')
+    try {
+      mkdirSync(cwd, { recursive: true })
+      mkdirSync(codexHome, { recursive: true })
+      writeFileSync(
+        join(codexHome, 'config.toml'),
+        'approval_policy = "on-request"\nsandbox_mode = "danger-full-access"\n'
+      )
+      const connection = await openCodexAppServerConnection({
+        command: resolveCodexCommand(),
+        args: ['app-server'],
+        cwd,
+        env: { HOME: base, CODEX_HOME: codexHome }
+      })
+      try {
+        const started = await connection.request(
+          'thread/start',
+          { cwd, approvalPolicy: 'never', sandbox: 'read-only', approvalsReviewer: 'user' },
+          { timeoutMs: 20_000 }
+        )
+        expect(readCodexThreadId(started)).toBeTruthy()
+        expect(started).toMatchObject({
+          approvalPolicy: 'never',
+          sandbox: { type: 'readOnly' },
+          approvalsReviewer: 'user'
+        })
+      } finally {
+        await connection.close()
+      }
+    } finally {
+      rmSync(base, { recursive: true, force: true })
+    }
+  }, 60_000)
 })
 
 function effectivePolicy(mode: AgentChatPermissionMode) {
