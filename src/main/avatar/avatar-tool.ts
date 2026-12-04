@@ -52,7 +52,7 @@ function toolText(output: AvatarToolOutput): {
  */
 export function createAvatarToolServer(
   sessionId: string,
-  gate: AvatarGate
+  gate: Pick<AvatarGate, 'invoke'>
 ): McpSdkServerConfigWithInstance {
   return createSdkMcpServer({
     name: AVATAR_TOOL_SERVER_NAME,

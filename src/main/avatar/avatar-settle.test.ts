@@ -1,0 +1,363 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { InboxItem } from '../../shared/avatar/avatar-types'
+import { AvatarDatabase } from './avatar-database'
+import { AvatarGateError } from './avatar-gate'
+import { REMOTE_HOST, inboxItem } from './avatar-gate.test-fixture'
+import type { AvatarItemActionRunner } from './avatar-item-actions'
+import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
+import { AvatarSettlement, AvatarSettlementError } from './avatar-settle'
+import { createAvatarStores, type AvatarStores } from './avatar-stores'
+
+type Call = { hostId: string; method: string; params: unknown }
+
+const OWNER_FENCE = {
+  executionHostId: 'local',
+  schedulerOwner: 'local_host_service',
+  workspaceKey: 'local::w',
+  revision: 2
+}
+
+/** Answers the reads settlement makes and records every call, reads included. */
+function recordingRunner(): {
+  calls: Call[]
+  run: AvatarItemActionRunner
+  actions: () => string[]
+} {
+  const calls: Call[] = []
+  const run: AvatarItemActionRunner = async (hostId, method, params) => {
+    calls.push({ hostId, method, params })
+    switch (method) {
+      case 'ask.snapshot':
+        return {
+          asks: [
+            {
+              askId: 'ask_1',
+              spec: {
+                questions: [
+                  {
+                    id: 'q',
+                    type: 'select',
+                    options: [
+                      { id: 'keep', label: 'Keep' },
+                      { id: 'drop', label: 'Drop' }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      case 'ask.answer':
+        return { committed: true }
+      case 'heimdall:detail':
+        return {
+          watcher: { ownerFence: OWNER_FENCE },
+          ledger: {
+            entries: [
+              {
+                kind: 'escalation',
+                escalationId: 'esc_1',
+                approvalScope: { actionKind: 'merge', contentIdentity: 'sha', evidenceKey: 'ev' }
+              }
+            ]
+          }
+        }
+      case 'loops:get':
+        return { pauseReason: 'cap-iterations', config: { caps: { maxIterations: 10 } } }
+      default:
+        return { ok: true }
+    }
+  }
+  const actions = (): string[] =>
+    calls
+      .filter((call) => !['ask.snapshot', 'heimdall:detail', 'loops:get'].includes(call.method))
+      .map((call) => call.method)
+  return { calls, run, actions }
+}
+
+let stores: AvatarStores
+let runner: ReturnType<typeof recordingRunner>
+let releases: { itemIds: string[]; outcome: string }[]
+let settlement: AvatarSettlement
+
+beforeEach(() => {
+  stores = createAvatarStores(new AvatarDatabase(':memory:'))
+  runner = recordingRunner()
+  releases = []
+  settlement = new AvatarSettlement({
+    stores,
+    rpc: { call: runner.run, isPairedHost: () => true, pairedHostIds: () => [REMOTE_HOST] },
+    hold: {
+      release: vi.fn(async (itemIds: string[], outcome: string) => {
+        releases.push({ itemIds, outcome })
+        return { items: [] }
+      })
+    }
+  })
+})
+
+function confirmedRule(): string {
+  return stores.rules.add(
+    {
+      text: 'answer routine questions',
+      kind: 'judgment',
+      action: null,
+      scope: { kind: 'global', id: null }
+    },
+    'user'
+  ).id
+}
+
+function save(overrides: Partial<InboxItem> & Pick<InboxItem, 'kind' | 'holdKey'>): InboxItem {
+  return stores.inbox.save(inboxItem(overrides))
+}
+
+const SETTLE_CASES: {
+  item: Pick<InboxItem, 'kind' | 'holdKey'>
+  answer: object
+  actions: string[]
+}[] = [
+  {
+    item: { kind: 'ask', holdKey: 'ask:local:ask_1' },
+    answer: { optionId: 'keep' },
+    actions: ['ask.answer']
+  },
+  {
+    item: { kind: 'heimdall-escalation', holdKey: 'heimdall:w_1:esc_1' },
+    answer: { text: 'retry once' },
+    actions: ['heimdall:command']
+  },
+  {
+    item: { kind: 'loop-cap', holdKey: 'loop:loop_1:cap-reached' },
+    answer: { optionId: 'extend' },
+    actions: ['loops:resume']
+  },
+  {
+    item: { kind: 'loop-paused', holdKey: 'loop:loop_1:paused' },
+    answer: { optionId: 'resume' },
+    actions: ['loops:resume']
+  },
+  { item: { kind: 'failed', holdKey: 'automation:run_1' }, answer: { text: 'noted' }, actions: [] }
+]
+
+describe('avatar_settle', () => {
+  for (const { item, answer, actions } of SETTLE_CASES) {
+    it(`runs the ${item.kind} action locally, marks it settled and releases the hold`, async () => {
+      const saved = save(item)
+      const ruleId = confirmedRule()
+      const result = await settlement.run(
+        'avatar_settle',
+        { itemId: saved.id, ruleId, answer },
+        { sessionId: 's', turn: null }
+      )
+      expect(runner.actions()).toEqual(actions)
+      expect(runner.calls.every((call) => call.hostId === AVATAR_LOCAL_HOST_ID)).toBe(true)
+      expect(result).toMatchObject({ item: { state: 'settled', settledBy: { ruleId } } })
+      expect(releases).toEqual([{ itemIds: [saved.id], outcome: 'settled' }])
+      expect(stores.log.list().map((entry) => entry.kind)).toEqual(['settled-for-you'])
+    })
+  }
+
+  it('grants more iterations for a loop that stopped at its iteration cap', async () => {
+    const saved = save({ kind: 'loop-cap', holdKey: 'loop:loop_1:cap-reached' })
+    await settlement.run(
+      'avatar_settle',
+      { itemId: saved.id, ruleId: confirmedRule(), answer: { text: '4' } },
+      { sessionId: 's', turn: null }
+    )
+    expect(runner.calls.find((call) => call.method === 'loops:resume')?.params).toEqual({
+      loopId: 'loop_1',
+      addIterations: 4
+    })
+  })
+
+  it('forwards only the table action for remote ask, escalation and loop items', async () => {
+    const ruleId = confirmedRule()
+    for (const { item, answer } of SETTLE_CASES.slice(0, 4)) {
+      const saved = save({ ...item, hostId: REMOTE_HOST })
+      await settlement.run(
+        'avatar_settle',
+        { itemId: saved.id, ruleId, answer },
+        { sessionId: 's', turn: null }
+      )
+    }
+    expect(runner.calls.every((call) => call.hostId === REMOTE_HOST)).toBe(true)
+    expect(runner.actions()).toEqual([
+      'ask.answer',
+      'heimdall:command',
+      'loops:resume',
+      'loops:resume'
+    ])
+    const escalation = runner.calls.find((call) => call.method === 'heimdall:command')
+    expect(escalation?.params).toMatchObject({
+      expectedOwner: OWNER_FENCE,
+      command: { kind: 'answer-escalation', escalationId: 'esc_1', body: 'retry once' }
+    })
+  })
+
+  it('SC-4: refuses floor items and your kinds, and runs nothing', async () => {
+    const ruleId = confirmedRule()
+    const refused: InboxItem[] = [
+      save({ kind: 'ask', holdKey: 'ask:local:ask_1', floor: 'irreversible' }),
+      save({ kind: 'workstream-decision', holdKey: 'wsdec:ws_1:dec_1' }),
+      save({ kind: 'workstream-escalation', holdKey: 'wsesc:ask_2' }),
+      save({ kind: 'heimdall-approval', holdKey: 'heimdall:w_1:esc_1', floor: null })
+    ]
+    for (const item of refused) {
+      const error = await settlement
+        .run(
+          'avatar_settle',
+          { itemId: item.id, ruleId, answer: { optionId: 'yes' } },
+          { sessionId: 's', turn: null }
+        )
+        .catch((caught: unknown) => caught)
+      expect(error).toBeInstanceOf(AvatarGateError)
+      expect(error instanceof AvatarGateError ? error.code : null).toBe('avatar_cannot_settle')
+    }
+    expect(runner.calls).toEqual([])
+    expect(refused.map((item) => stores.inbox.get(item.id)?.state)).toEqual([
+      'held',
+      'held',
+      'held',
+      'held'
+    ])
+  })
+
+  it('leaves the item as it was when the action fails', async () => {
+    const saved = save({ kind: 'loop-paused', holdKey: 'loop:loop_1:paused' })
+    const failing = new AvatarSettlement({
+      stores,
+      rpc: {
+        call: async () => {
+          throw new Error('loop service down')
+        },
+        isPairedHost: () => false,
+        pairedHostIds: () => []
+      },
+      hold: { release: vi.fn(async () => ({ items: [] })) }
+    })
+    await expect(
+      failing.run(
+        'avatar_settle',
+        { itemId: saved.id, ruleId: confirmedRule(), answer: {} },
+        { sessionId: 's', turn: null }
+      )
+    ).rejects.toThrow('loop service down')
+    expect(stores.inbox.get(saved.id)?.state).toBe('held')
+  })
+})
+
+describe('avatar.answer', () => {
+  const ANSWER_CASES: {
+    item: Pick<InboxItem, 'kind' | 'holdKey'>
+    answer: object
+    method: string
+    params: object
+  }[] = [
+    {
+      item: { kind: 'workstream-decision', holdKey: 'wsdec:ws_1:dec_1' },
+      answer: { optionId: 'a' },
+      method: 'workstream.decisionAnswer',
+      params: { id: 'ws_1', decisionId: 'dec_1', optionId: 'a' }
+    },
+    {
+      item: { kind: 'workstream-escalation', holdKey: 'wsesc:ask_2' },
+      answer: { text: 'use the staging db' },
+      method: 'workstream.escalationAnswer',
+      params: { escalationId: 'ask_2', text: 'use the staging db' }
+    },
+    {
+      item: { kind: 'heimdall-approval', holdKey: 'heimdall:w_1:esc_1' },
+      answer: { optionId: 'yes' },
+      method: 'heimdall:command',
+      params: {
+        command: {
+          kind: 'approve',
+          scope: { actionKind: 'merge', contentIdentity: 'sha', evidenceKey: 'ev' }
+        }
+      }
+    },
+    {
+      item: { kind: 'loop-cap', holdKey: 'loop:loop_1:cap-reached' },
+      answer: { optionId: 'stop' },
+      method: 'loops:stop',
+      params: { loopId: 'loop_1', mode: 'after-iteration' }
+    }
+  ]
+
+  for (const { item, answer, method, params } of ANSWER_CASES) {
+    it(`runs your ${item.kind} answer as ${method} and resolves the item`, async () => {
+      const saved = save(item)
+      const result = await settlement.answer({ itemId: saved.id, ...answer }, runner.run)
+      expect(runner.actions()).toEqual([method])
+      expect(runner.calls.find((call) => call.method === method)?.params).toMatchObject(params)
+      expect(result.item.state).toBe('resolved')
+      expect(releases).toEqual([{ itemIds: [saved.id], outcome: 'resolved-elsewhere' }])
+    })
+  }
+
+  it('accepts a direct item', async () => {
+    const saved = save({ kind: 'loop-paused', holdKey: 'loop:loop_1:paused', state: 'direct' })
+    const result = await settlement.answer({ itemId: saved.id, optionId: 'resume' }, runner.run)
+    expect(result.item.state).toBe('resolved')
+    expect(runner.actions()).toEqual(['loops:resume'])
+  })
+
+  it('answers remote decisions, escalations and approvals on their source host and forwards nothing', async () => {
+    for (const { item, answer } of ANSWER_CASES.slice(0, 3)) {
+      const saved = save({ ...item, hostId: REMOTE_HOST })
+      const error = await settlement
+        .answer({ itemId: saved.id, ...answer }, runner.run)
+        .catch((caught: unknown) => caught)
+      expect(error).toBeInstanceOf(AvatarSettlementError)
+      expect(error instanceof AvatarSettlementError ? [error.code, error.data] : null).toEqual([
+        'item_answer_on_source',
+        { hostId: REMOTE_HOST }
+      ])
+      expect(stores.inbox.get(saved.id)?.state).toBe('held')
+    }
+    expect(runner.calls).toEqual([])
+  })
+
+  it('forwards a remote ask answer to its host', async () => {
+    const saved = save({
+      kind: 'ask',
+      holdKey: `ask:${REMOTE_HOST}:ask_1`,
+      hostId: REMOTE_HOST,
+      state: 'direct'
+    })
+    await settlement.answer({ itemId: saved.id, optionId: 'drop' }, runner.run)
+    expect(runner.calls.map((call) => [call.hostId, call.method])).toEqual([
+      [REMOTE_HOST, 'ask.snapshot'],
+      [REMOTE_HOST, 'ask.answer']
+    ])
+  })
+})
+
+describe('avatar.reopen', () => {
+  it('opens a reopened item with the original words and undoes nothing', async () => {
+    const ruleId = confirmedRule()
+    const saved = save({
+      kind: 'loop-paused',
+      holdKey: 'loop:loop_1:paused',
+      originalText: 'loop paused: flaky test'
+    })
+    await settlement.run(
+      'avatar_settle',
+      { itemId: saved.id, ruleId, answer: {} },
+      { sessionId: 's', turn: null }
+    )
+    const callsBefore = runner.calls.length
+
+    const { item } = settlement.reopen({ itemId: saved.id })
+
+    expect(item).toMatchObject({
+      kind: 'reopened',
+      originalText: 'loop paused: flaky test',
+      state: 'direct'
+    })
+    expect(runner.calls).toHaveLength(callsBefore)
+    expect(stores.inbox.get(saved.id)?.state).toBe('settled')
+    expect(stores.rules.get(ruleId)?.state).toBe('active')
+  })
+})
