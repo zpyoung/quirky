@@ -45,6 +45,7 @@ import type {
 } from './ui-chrome-types'
 import type { WorktreeVisibilityDefaults } from './repo-types'
 import type { ApprovalCategory } from './public-rpc/public-method-spec'
+import type { SavedPeer } from './consult/consult-saved-peer'
 
 export type { WorktreeVisibilityDefaults } from './repo-types'
 
@@ -291,6 +292,14 @@ export type GlobalSettings = GlobalSettingsBase & {
    *  Renderer-writable only: omitted from the SettingsUpdate RPC schema so a worker
    *  cannot raise its own cap via `quirky settings update`. */
   nestedWorkerMaxDepth?: number
+  /** Settings > Peers. Renderer-writable only, like `nestedWorkerMaxDepth`, so an agent cannot
+   *  add a peer through `quirky settings update`. */
+  consultPeers?: SavedPeer[]
+  /** Consults a lead may start per owner message, 1..20. Renderer-writable only, so an agent
+   *  cannot raise its own cap. */
+  consultBudgetPerMessage?: number
+  /** Rounds a `/debate` runs when it names none, 1..10. */
+  debateDefaultRounds?: number
   /** Only toggles the sidebar shortcut; Skills stay reachable from Settings. */
   showSkillsButton?: boolean
   /** Only toggles the sidebar shortcut; Quirky Mobile stays reachable from Settings. */

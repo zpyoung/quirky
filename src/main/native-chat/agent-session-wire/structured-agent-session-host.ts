@@ -63,6 +63,10 @@ import {
 import { sleepStructuredAgentSessionWorkspace } from './structured-agent-session-workspace-sleep'
 import { BRAINSTORM_CALLER_KEY, createHostBrainstorms } from '../brainstorm/brainstorm-host-wiring'
 import type { BrainstormAgentLaunch } from '../brainstorm/brainstorm-host-types'
+import {
+  UNAVAILABLE_CONSULT_SERVICE,
+  type ConsultService
+} from '../consult/consult-service-contract'
 import { installBrainstormReadOnlyGateSource } from '../brainstorm/brainstorm-read-only-gate'
 import {
   createStructuredAgentSessionOperationId,
@@ -97,6 +101,8 @@ export class StructuredAgentSessionHost {
     },
     agentLaunch: (request) => this.brainstormAgentLaunch(request)
   })
+  /** The consults and debates of chats here; what `agentSession.consult.*` calls. */
+  consults: ConsultService = UNAVAILABLE_CONSULT_SERVICE
   /** Set by the brainstorm RPC methods per request: only they hold the context `agent.launch` needs. */
   brainstormAgentLaunch: BrainstormAgentLaunch = () =>
     Promise.reject(new Error('A brainstorm can launch an agent only from an RPC request.'))

@@ -12,6 +12,7 @@ import { normalizePRBotAuthorOverrides } from '../pr-bot-author-overrides'
 import { WorktreeVisibilityDefaultsUpdate } from './worktree-visibility-defaults-params'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-chat-permission-mode'
 import { isStructuredAgentId } from '../agent-session-provider-handle-encoding'
+import { DEBATE_ROUNDS_MAX, DEBATE_ROUNDS_MIN } from '../consult/consult-limits'
 
 export const TaskProviderParam = z.custom<TaskProvider>(isTaskProvider, {
   message: 'Unknown task provider'
@@ -132,6 +133,8 @@ export const SettingsUpdate = z
       .transform((paths) => [...new Set(paths)].slice(0, 2000))
       .optional(),
     defaultAgentOpensChat: z.boolean().optional(),
+    // consultPeers and consultBudgetPerMessage are left out on purpose: renderer-writable only
+    debateDefaultRounds: z.number().int().min(DEBATE_ROUNDS_MIN).max(DEBATE_ROUNDS_MAX).optional(),
     newChatEngine: z
       .object({
         agent: z.string().refine(isStructuredAgentId, 'Not a structured agent id'),

@@ -31,6 +31,7 @@ import { AgentJournalThreadGoalStateSchema } from './agent-session-journal-threa
 import { AgentSessionFailureFactSchema } from './agent-session-failure-fact-schema'
 import { V1_CHAT_ITEM_ARMS } from './agent-session-journal-v1-items'
 import { BRAINSTORM_ITEM_ARMS } from './agent-session-brainstorm/brainstorm-journal-items'
+import { CONSULT_ITEM_ARMS } from './consult/consult-journal-items'
 import { AGENT_JOURNAL_SKILL_USE_ITEM_ARM } from './agent-session-skill-use-item'
 import { AGENT_JOURNAL_SWITCH_ITEM_ARM } from './agent-session-switch-item'
 import { knownTags, openDiscriminatedUnion } from './agent-session-journal-open-union'
@@ -287,6 +288,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
   }),
   ...V1_CHAT_ITEM_ARMS,
   ...BRAINSTORM_ITEM_ARMS,
+  ...CONSULT_ITEM_ARMS,
   AGENT_JOURNAL_SWITCH_ITEM_ARM,
   AGENT_JOURNAL_SKILL_USE_ITEM_ARM
 ])
