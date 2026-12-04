@@ -183,6 +183,8 @@ export class ConsultEngine {
       leadSessionId: consult.leadSessionId,
       consultId: consult.consultId,
       leadLabel: this.leadLabel(consult.leadSessionId),
+      used: this.budget.used(consult.leadSessionId, ownerMessageId),
+      cap: this.budget.limit(),
       peerNames: [...consult.runs.values()].map((run) => run.peer.name),
       brief: consult.brief,
       now: this.ports.now,
@@ -334,7 +336,7 @@ export class ConsultEngine {
     const card = run.card ?? this.cardFor(consult, run, startedAt)
     run.card = {
       ...card,
-      peer: this.ranPeer(card.peer, run.sessionId),
+      peer: this.registry.ranPeer(card.peer, run.sessionId),
       state: result.state,
       activity: null,
       reply: result.reply,
@@ -362,16 +364,6 @@ export class ConsultEngine {
   private leadLabel(leadSessionId: string): string {
     const lead = this.ports.store.getRecord(leadSessionId)
     return lead ? consultLeadLabel(lead.provider, lead.options?.model) : 'The agent'
-  }
-
-  /** The card's peer with the effort its session ran at, where it named none of its own. */
-  private ranPeer(
-    peer: ConsultPeerCard['peer'],
-    sessionId: string | null
-  ): ConsultPeerCard['peer'] {
-    const ranEffort =
-      sessionId === null ? undefined : this.ports.store.getRecord(sessionId)?.options?.effort
-    return peer.effort === null && ranEffort ? { ...peer, effort: ranEffort } : peer
   }
 
   /** What the lead is owed once every peer settled. */
