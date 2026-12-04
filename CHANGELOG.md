@@ -12,6 +12,31 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1204.0] - 2026-12-04
+
+### Changed
+
+- Saved worktree views now remember every Filter menu setting, including the activity window, Hide
+  merged/closed reviews, Hide passing checks and Hide archived. Changing one of them inside a view
+  marks it Changed, with Save and Revert, and no longer changes your other views. Views saved before
+  this release open with review filters off and archived hidden, and keep Live only if they hid
+  sleeping workspaces. A host that needs updating shows these four as read-only in saved views.
+
+### Fixed
+
+- Cmd+1–9 with the sidebar collapsed, hidden-workspace notification muting, the "hidden by sidebar
+  filters" check and the child-workspaces toggle now follow the saved view on screen.
+- Needs you no longer trims folder workspaces by the activity window.
+- Workstream orchestrators can start workers in new worktrees again, and the worktrees a workstream
+  creates now show up in its group. If adding one to the group fails, the command says so.
+- Workstream orchestrators are no longer refused when they file a workstream report.
+- Native chats now pick up the direnv environment of the folder they start in. Quirky never allows
+  an `.envrc` for you, and it starts the chat without that environment, with a warning, if direnv is
+  missing, refuses the file, fails or takes longer than 3 seconds.
+- Questions asked by a native chat now reach your phone, even when the phone is the only thing
+  connected that can answer. Handoff questions meant for the coordinator stay off it. This needs an
+  updated Quirky Mobile.
+
 ## [2026.1203.1] - 2026-12-03
 
 ### Added
