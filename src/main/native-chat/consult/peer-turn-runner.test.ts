@@ -26,7 +26,7 @@ const LOCATION: AgentSessionExecutionLocation = {
 }
 
 // A host whose journal the test writes; every write is announced like a journal publish.
-function fakeHost(options: { refuse?: boolean } = {}) {
+function fakeHost(options: { refuse?: boolean; busy?: boolean } = {}) {
   let items: AgentJournalRenderItem[] = []
   let submissions: AgentJournalSubmission[] = []
   let sequence = 0
@@ -41,7 +41,13 @@ function fakeHost(options: { refuse?: boolean } = {}) {
             kind: 'refused',
             refusal: refuseUnclassified('agent_session_conflict', 'Claude Code is signed out.')
           }
-        : { kind: 'sent', clientMessageId: MESSAGE_ID, submission: undefined },
+        : options.busy
+          ? {
+              kind: 'queued',
+              clientMessageId: MESSAGE_ID,
+              queued: { messageId: MESSAGE_ID, position: 1, state: 'waiting' }
+            }
+          : { kind: 'sent', clientMessageId: MESSAGE_ID, submission: undefined },
     subscribe: async ({ emit }) => {
       const listener = (): void => emit({ type: 'batch' })
       journalListeners.add(listener)
@@ -397,5 +403,40 @@ describe('runPeerTurn', () => {
     await result
     expect(activity[0]).toMatch(/^reading .*reattach\.ts$/)
     expect(activity.at(-1)).toBeNull()
+  })
+  describe('queued delivery, as a debate lead turn uses', () => {
+    it('follows a send queued behind the active turn to its reply', async () => {
+      const rig = fakeHost({ busy: true })
+      const result = run(rig.host, { delivery: 'queue' })
+      await settle()
+      rig.turn({})
+      rig.reply('my position')
+      rig.turn({ state: 'completed', outcome: 'success' })
+
+      await expect(result).resolves.toMatchObject({ state: 'replied', reply: 'my position' })
+    })
+
+    it('still refuses a busy session for a brief sent now', async () => {
+      const rig = fakeHost({ busy: true })
+
+      await expect(run(rig.host)).resolves.toMatchObject({
+        state: 'failed',
+        failure: { reason: 'crashed' }
+      })
+    })
+
+    it('never times out a turn sent with no timeout', async () => {
+      vi.useFakeTimers()
+      const rig = fakeHost()
+      const result = run(rig.host, { timeoutMs: undefined, delivery: 'queue' })
+      await settle()
+      rig.turn({})
+      await vi.advanceTimersByTimeAsync(24 * 60 * 60_000)
+      expect(rig.cancelled).toEqual([])
+      rig.reply('late but whole')
+      rig.turn({ state: 'completed', outcome: 'success' })
+
+      await expect(result).resolves.toMatchObject({ state: 'replied', reply: 'late but whole' })
+    })
   })
 })

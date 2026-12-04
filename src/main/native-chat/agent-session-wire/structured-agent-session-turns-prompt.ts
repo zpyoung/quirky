@@ -29,7 +29,8 @@ import type { JournalRow } from '../agent-session-journal/journal-row-schema'
 import { settledPrompt, validatePendingPrompt } from './structured-agent-session-prompt-state'
 import { contextStructuredAgentSessionCurrentWork } from './structured-agent-session-current-work'
 import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-session-turns'
-import { answerHostQuestion, isHostQuestion } from '../consult/host-question-prompts'
+import { answerHostQuestion } from '../consult/host-question-prompts'
+import { isHostOwnedQuestion } from '../consult/consult-budget'
 
 export type AgentSessionPromptRequest = {
   itemId: string
@@ -102,7 +103,7 @@ export async function performPrompt(
     return held ? { ok: true, value: held } : validated
   }
   const { prompt } = validated
-  if (isHostQuestion(ctx.sessionId, input.itemId)) {
+  if (isHostOwnedQuestion(ctx.sessionId, input.itemId)) {
     return answerHostOwnedPrompt(ctx, input, prompt)
   }
   const work = contextStructuredAgentSessionCurrentWork(ctx)

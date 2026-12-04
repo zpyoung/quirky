@@ -44,6 +44,8 @@ export type Consult = {
   /** When the lead was last handed the outcome, by `wait` or with the owner's message. */
   handedAt: number | null
   changed: Set<() => void>
+  /** The debate turn this consult is; null for an ordinary consult. */
+  debate?: AgentJournalPeerCardItem['debate']
 }
 
 /** How long a consult the lead was handed stays answerable to a late wait or Retry. */

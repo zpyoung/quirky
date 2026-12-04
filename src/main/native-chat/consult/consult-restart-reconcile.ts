@@ -1,24 +1,34 @@
 // What a restart leaves of consults in lead chats: cards whose peer turn no process watches any more,
-// and budget questions no consult waits on. Both are settled so the chat shows no work in flight.
+// budget questions no consult waits on, and debates no process drives. All are settled so the chat
+// shows no work in flight.
 
 import type { AgentJournalRenderItem } from '../../../shared/agent-session-journal-types'
+import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
+import { debateRoundIdentity } from '../../../shared/consult/consult-journal-items'
 import { budgetQuestionConsultId } from './consult-budget'
 import type { ConsultEngine } from './consult-runs'
 
 const RESTARTED_DETAIL = 'Quirky restarted.'
 
-/** Settles every running card and pending budget question in the chats that have peers, except
- *  those of consults this process started. Never throws: a lead it cannot open is logged. */
-export async function settleConsultsAfterRestart(engine: ConsultEngine): Promise<void> {
+/** Settles every running card and pending budget question in the chats that have peers, and every
+ *  debate no process drives any more, except those this process started. Never throws: a lead it
+ *  cannot open is logged. A budget question in a chat with no peer yet is settled when answered. */
+export async function settleConsultsAfterRestart(
+  engine: ConsultEngine,
+  isDebateDriven: (leadSessionId: string) => boolean = () => false
+): Promise<void> {
   const { store, logger } = engine.ports
-  const leads = new Set(
-    store.listRecords().flatMap((record) => (record.peerOf ? [record.peerOf.leadSessionId] : []))
-  )
+  const records = store.listRecords()
+  const leads = new Set([
+    ...records.flatMap((record) => (record.peerOf ? [record.peerOf.leadSessionId] : [])),
+    ...records.flatMap((record) => (record.debate ? [record.sessionId] : []))
+  ])
   for (const leadSessionId of leads) {
     if (!store.getRecord(leadSessionId)) {
       continue
     }
     try {
+      await settleDebate(engine, leadSessionId, isDebateDriven)
       const journal = await engine.writer.journal(leadSessionId)
       for (const item of journal.snapshot().items) {
         await settleItem(engine, leadSessionId, item)
@@ -31,6 +41,23 @@ export async function settleConsultsAfterRestart(engine: ConsultEngine): Promise
       })
     }
   }
+}
+
+async function settleDebate(
+  engine: ConsultEngine,
+  leadSessionId: string,
+  isDebateDriven: (leadSessionId: string) => boolean
+): Promise<void> {
+  const debate = engine.ports.store.getRecord(leadSessionId)?.debate
+  if (!debate || isDebateDriven(leadSessionId)) {
+    return
+  }
+  const roundItemId = agentJournalItemKey(debateRoundIdentity(debate.debateId, debate.round))
+  const round = await engine.writer.readItem(leadSessionId, roundItemId)
+  if (round?.body.kind === 'debate-round') {
+    await engine.writer.revise(leadSessionId, roundItemId, { ...round.body, state: 'stopped' })
+  }
+  await engine.ports.store.updateDebate(leadSessionId, undefined)
 }
 
 async function settleItem(

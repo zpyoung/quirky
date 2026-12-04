@@ -52,7 +52,9 @@ function record(sessionId: string, fields: Partial<ConsultRecord>): ConsultRecor
   return { sessionId, provider: 'claude', location: location(), ...fields }
 }
 
-export function createConsultRig(options: { savedPeers?: SavedPeer[]; budget?: number } = {}) {
+export function createConsultRig(
+  options: { savedPeers?: SavedPeer[]; budget?: number; debateDefaultRounds?: number } = {}
+) {
   const records = new Map<string, ConsultRecord>([[LEAD, record(LEAD, {})]])
   const journals = new Map<string, AgentJournalRenderItem[]>()
   const pendingTurns: PendingTurn[] = []
@@ -64,6 +66,8 @@ export function createConsultRig(options: { savedPeers?: SavedPeer[]; budget?: n
   let now = 1_000
   let working = false
   let runningLeadTurn: string | null = null
+  let decisionUnavailable: string | null = null
+  const savedDecisions: { workspaceId: string; title: string }[] = []
 
   const journal = (
     sessionId: string
@@ -107,6 +111,13 @@ export function createConsultRig(options: { savedPeers?: SavedPeer[]; budget?: n
         if (current?.peerOf) {
           records.set(sessionId, { ...current, peerOf: update(current.peerOf) })
         }
+      },
+      updateDebate: async (sessionId, debate) => {
+        const current = records.get(sessionId)
+        if (current) {
+          const { debate: _previous, ...rest } = current
+          records.set(sessionId, debate ? { ...rest, debate } : rest)
+        }
       }
     },
     journal: async (sessionId) => journal(sessionId),
@@ -131,7 +142,8 @@ export function createConsultRig(options: { savedPeers?: SavedPeer[]; budget?: n
     isWorking: async () => working,
     settings: () => ({
       consultPeers: options.savedPeers ?? [],
-      consultBudgetPerMessage: options.budget ?? 3
+      consultBudgetPerMessage: options.budget ?? 3,
+      debateDefaultRounds: options.debateDefaultRounds
     }),
     availability: (agent) =>
       agent === 'codex' ? { agent, state: 'refused', reason: 'not-installed' } : null,
@@ -144,6 +156,13 @@ export function createConsultRig(options: { savedPeers?: SavedPeer[]; budget?: n
     closePeerChild: async (sessionId) => {
       closed.push(sessionId)
     },
+    decisions: {
+      unavailableReason: async () => decisionUnavailable,
+      create: async ({ workspaceId, title }) => {
+        savedDecisions.push({ workspaceId, title })
+        return { decisionId: `D-${savedDecisions.length}` }
+      }
+    },
     stateDirectory: () => '/tmp/consult-rig'
   }
 
@@ -155,6 +174,14 @@ export function createConsultRig(options: { savedPeers?: SavedPeer[]; budget?: n
     leadSends,
     pendingTurns,
     leadJournal: journal(LEAD),
+    savedDecisions,
+    setDecisionUnavailable: (reason: string | null) => {
+      decisionUnavailable = reason
+    },
+    debateRounds: () =>
+      journal(LEAD)
+        .items()
+        .flatMap((item) => (item.body.kind === 'debate-round' ? [item.body] : [])),
     addRecord: (sessionId: string, fields: Partial<ConsultRecord>) =>
       records.set(sessionId, record(sessionId, fields)),
     ownerMessage: async (text: string) =>

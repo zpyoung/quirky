@@ -74,7 +74,10 @@ export type PeerTurnRequest = {
   callerKey: string
   body: AgentJournalMessageItem
   operationId: string
-  timeoutMs: number
+  /** No timeout when absent, as for a lead turn that may wait on the owner. */
+  timeoutMs?: number
+  /** `queue` waits behind the session's active turn; `now` refuses a busy session. */
+  delivery?: 'now' | 'queue'
   /** The peer's current activity, at most once per `activityIntervalMs`; null once the turn ends. */
   onActivity?: (activity: string | null) => void
   activityIntervalMs?: number
@@ -108,7 +111,7 @@ export async function runPeerTurn(request: PeerTurnRequest): Promise<PeerTurnRes
       callerKey: request.callerKey,
       turn: {
         body: request.body,
-        delivery: 'now',
+        delivery: request.delivery ?? 'now',
         operationId: request.operationId,
         expectedRuntimeFence: fence
       }
@@ -117,7 +120,9 @@ export async function runPeerTurn(request: PeerTurnRequest): Promise<PeerTurnRes
       return failed('unavailable', sent.refusal.message)
     }
     if (sent.kind === 'queued') {
-      return failed('crashed', 'The peer was busy with another brief.')
+      return request.delivery === 'queue'
+        ? await watch.settled(agentJournalSubmissionKey(sent.clientMessageId))
+        : failed('crashed', 'The peer was busy with another brief.')
     }
     if (sent.submission?.dispatchState === 'rejected') {
       return failed('unavailable', sent.submission.reason ?? 'The peer could not take the brief.')
@@ -207,10 +212,13 @@ class PeerTurnWatch {
     const promise = new Promise<PeerTurnResult>((resolve) => {
       this.resolve = resolve
     })
-    this.timer = setTimeout(() => {
-      this.timedOut = true
-      void this.cancel()
-    }, this.request.timeoutMs)
+    const { timeoutMs } = this.request
+    if (timeoutMs !== undefined) {
+      this.timer = setTimeout(() => {
+        this.timedOut = true
+        void this.cancel()
+      }, timeoutMs)
+    }
     const { stop } = this.request
     if (stop) {
       const onStop = (): void => {

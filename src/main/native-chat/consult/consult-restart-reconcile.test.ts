@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentSessionPeerOf } from '../../../shared/consult/consult-peer-record'
-import { peerCardIdentity } from '../../../shared/consult/consult-journal-items'
+import {
+  debateRoundIdentity,
+  peerCardIdentity
+} from '../../../shared/consult/consult-journal-items'
 import {
   createConsultRig,
   LEAD,
@@ -115,5 +118,41 @@ describe('settleConsultsAfterRestart', () => {
     expect(byConsult.get(live.ok ? live.consultId : '')?.state).toBe('running')
     const question = rig.leadJournal.items().find((item) => item.body.kind === 'question')?.body
     expect(question).toMatchObject({ resolution: { state: 'cancelled', selectedOptionId: null } })
+  })
+  it('stops a debate no process drives and clears it from the lead record', async () => {
+    rig = createConsultRig()
+    const service = createConsultService(rig.ports)
+    rig.addRecord(LEAD, {
+      debate: {
+        debateId: 'old-debate',
+        peerKey: 'saved:neon-id',
+        topic: 'caches',
+        round: 2,
+        rounds: 3,
+        phase: 'peer-turn',
+        wrapUp: false,
+        startedAt: 1
+      }
+    })
+    await rig.leadJournal.appendItem(
+      debateRoundIdentity('old-debate', 2),
+      {
+        kind: 'debate-round',
+        debateId: 'old-debate',
+        peerName: 'neon',
+        topic: 'caches',
+        round: 2,
+        rounds: 3,
+        state: 'running',
+        summaryItemId: null,
+        decision: { state: 'unavailable', decisionId: null, reason: null }
+      },
+      THREAD
+    )
+
+    await settleConsultsAfterRestart(service.engine)
+
+    expect(rig.debateRounds()).toEqual([expect.objectContaining({ round: 2, state: 'stopped' })])
+    expect(rig.records.get(LEAD)?.debate).toBeUndefined()
   })
 })

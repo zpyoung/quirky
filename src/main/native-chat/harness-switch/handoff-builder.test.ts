@@ -5,6 +5,7 @@ import type {
 } from '../../../shared/agent-session-journal-types'
 import { estimateHandoffTokens } from '../../../shared/handoff-token-estimate'
 import { buildHarnessHandoff, type HarnessHandoffInput } from './handoff-builder'
+import { buildPendingHarnessHandoff } from './harness-switch-handoff-delivery'
 
 const TRANSCRIPT_PATH = '/state/chat-scratch/abc/handoffs/switch-1.md'
 const LABELS: Record<string, string> = { claude: 'Claude', codex: 'Codex', pi: 'Pi' }
@@ -688,6 +689,115 @@ describe('buildHarnessHandoff', () => {
       const handoff = buildHarnessHandoff(input(items, { budgetTokens: tokens }))
 
       expect(handoff.trimmed).toBe(false)
+    })
+  })
+  describe('consult items', () => {
+    function peerCard(itemId: string, reply: string | null): AgentJournalRenderItem {
+      return item(itemId, {
+        kind: 'peer-card',
+        consultId: 'consult-1',
+        peerSessionId: 'peer-session',
+        peer: {
+          name: 'neon',
+          agent: 'codex',
+          model: 'gpt-5',
+          effort: null,
+          color: 'peer-1',
+          harnessVersion: null
+        },
+        askedBy: 'lead',
+        brief: 'does the renew hold the lock?',
+        debate: null,
+        state: reply === null ? 'running' : 'replied',
+        activity: null,
+        reply,
+        failure: null,
+        usage: null,
+        modelChangedFrom: null,
+        startedAt: 1,
+        finishedAt: reply === null ? null : 2
+      })
+    }
+
+    it('attributes a peer reply to the peer, skips running cards and debate rounds, and keeps other rows unchanged (SC-38)', () => {
+      const plain = [...exchange(1)]
+      const items = [
+        ...plain,
+        peerCard('card-1', 'The renew holds the lock throughout.'),
+        peerCard('card-2', null),
+        item('round-1', {
+          kind: 'debate-round',
+          debateId: 'debate-1',
+          peerName: 'neon',
+          topic: 'locks',
+          round: 1,
+          rounds: 3,
+          state: 'running',
+          summaryItemId: null,
+          decision: { state: 'available', decisionId: null, reason: null }
+        })
+      ]
+
+      const handoff = buildHarnessHandoff(input(items))
+
+      expect(handoff.text).toBe(
+        `${buildHarnessHandoff(input(plain)).text}\nneon (peer) replied: The renew holds the lock throughout.`
+      )
+    })
+
+    it('pins unresolved open points after the other pinned items (SC-38)', () => {
+      const handoff = buildHarnessHandoff(
+        input(exchange(1), {
+          pinned: {
+            approvedPlan: null,
+            openTodos: ['Tests'],
+            planDraft: null,
+            carriedPrompts: [],
+            openPoints: ['neon: invalidate on fetch?']
+          }
+        })
+      )
+
+      expect(
+        handoff.text.startsWith(
+          'Open todos (agreed):\n  - Tests\n\nOpen points (unresolved):\n  - neon: invalidate on fetch?\n\n'
+        )
+      ).toBe(true)
+    })
+    it('pins only the open markers still open when a harness switch hands over (SC-38)', () => {
+      const point = (itemId: string, text: string, state: 'open' | 'dismissed') =>
+        item(itemId, {
+          kind: 'open-point',
+          openPointId: itemId,
+          peerName: 'neon',
+          text,
+          source: 'lead',
+          sourceItemId: null,
+          state,
+          resolvedAt: null,
+          deliveredToLead: false
+        })
+      const handoff = buildPendingHarnessHandoff({
+        items: [
+          ...exchange(1),
+          point('p1', 'invalidate on fetch?', 'open'),
+          point('p2', 'old', 'dismissed')
+        ],
+        pending: {
+          switchItemId: 'switch-1',
+          kind: 'full',
+          sinceItemId: null,
+          untilItemId: null,
+          carriedPrompts: [],
+          planDraft: null
+        },
+        agent: 'codex',
+        model: undefined,
+        transcriptPath: TRANSCRIPT_PATH
+      })
+
+      expect(handoff.text).toContain('Open points (unresolved):\n  - neon: invalidate on fetch?')
+      expect(handoff.text).not.toContain('old')
     })
   })
 })

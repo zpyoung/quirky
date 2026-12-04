@@ -1,4 +1,5 @@
 import type { AgentSessionRecordStore } from '../../runtime/agent-session-record-store'
+import { isPeerRecord, withoutPeerRows } from '../consult/consult-session-lifecycle-hooks'
 import {
   deferredStructuredAgentSessionLogger,
   type StructuredAgentSessionLogger
@@ -64,10 +65,18 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
     replacedRuntime: (sessionId) => args.deps().store.replacedRuntime(sessionId),
     now: args.now,
     logger: deferredStructuredAgentSessionLogger(() => args.deps().logger),
-    onStatusChanged: (summary, options) => args.deps().onSessionStatusChanged?.(summary, options),
+    // a peer is headless: no sidebar row, no workspace rename, no mail from its status
+    onStatusChanged: (summary, options) => {
+      if (!isPeerRecord(args.deps().store.getRecord(summary.sessionId))) {
+        args.deps().onSessionStatusChanged?.(summary, options)
+      }
+    },
     // Resolved per call for the same reason the other deps are: the host builds this feed in a
     // field initializer, before its constructor parameters are assigned.
-    statusSink: () => args.deps().statusSink,
+    statusSink: () =>
+      withoutPeerRows(args.deps().statusSink, (sessionId) =>
+        args.deps().store.getRecord(sessionId)
+      ),
     namingActiveSessionIds: () => args.deps().conversationNaming?.activeSessionIds() ?? [],
     namingFailure: (sessionId) => args.deps().conversationNaming?.failure(sessionId),
     ...(args.onAgentStarted ? { onAgentStarted: args.onAgentStarted } : {}),
