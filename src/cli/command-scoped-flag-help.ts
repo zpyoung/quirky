@@ -60,6 +60,15 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     unread: '--unread               Mark the workspace unread in the sidebar',
     read: '--read                 Mark the workspace read, clearing the unread dot'
   },
+  consult: {
+    fresh: "--fresh                End the named peers' sessions and start new ones",
+    effort: '--effort <effort>      Reasoning effort for the peers this consult starts',
+    'chunk-ms': '--chunk-ms <ms>        How long to wait for replies before printing pending'
+  },
+  'consult wait': {
+    id: '--id <consultId>       The consult id the started or pending line printed',
+    'chunk-ms': '--chunk-ms <ms>        How long to wait for replies before printing pending'
+  },
   'brainstorm step': {
     file: '--file <path>          Step JSON inside the chat scratch folder'
   },

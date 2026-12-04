@@ -1,5 +1,6 @@
 import { specPaths, type CommandSpec } from '../args'
 import { ASK_COMMAND_SPECS } from '../fork-ask-question-tool/specs'
+import { CONSULT_COMMAND_SPECS } from '../consult/specs'
 import { HEIMDALL_COMMAND_SPECS } from '../fork-heimdall/specs'
 import { LOOP_COMMAND_SPECS } from '../fork-loops/specs'
 import { WORKSTREAM_COMMAND_SPECS } from '../fork-workstreams/specs'
@@ -45,6 +46,7 @@ const HAND_WRITTEN_COMMAND_SPECS: CommandSpec[] = [
   ...REFERENCE_COMMAND_SPECS,
   ...TAG_COMMAND_SPECS,
   ...ASK_COMMAND_SPECS,
+  ...CONSULT_COMMAND_SPECS,
   ...HEIMDALL_COMMAND_SPECS,
   ...LOOP_COMMAND_SPECS,
   ...WORKSTREAM_COMMAND_SPECS,

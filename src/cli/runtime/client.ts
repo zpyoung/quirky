@@ -55,10 +55,19 @@ const LONG_POLL_CLIENT_GRACE_MS = 10_000
 const PUBLIC_APPROVAL_CLIENT_TIMEOUT_MS = 600_000 + 30_000
 
 /** Whether a public-contract call to this method can park on a user approval before it answers. */
+const CONSULT_LEAD_METHODS: ReadonlySet<string> = new Set([
+  'agentSession.consult.start',
+  'agentSession.consult.wait',
+  'agentSession.consult.openPoint',
+  'agentSession.consult.stopPeer',
+  'agentSession.consult.roster'
+])
+
 /** Non-orchestration methods whose host resolves the calling chat from QUIRKY_AGENT_SESSION_ID. */
 function sendsSessionEvidence(method: string): boolean {
   return (
     method.startsWith('agentSession.view.') ||
+    CONSULT_LEAD_METHODS.has(method) ||
     method.startsWith('workstream.') ||
     method === 'ask.register' ||
     method === 'worktree.create'

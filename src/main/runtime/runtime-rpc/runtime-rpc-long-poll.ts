@@ -59,7 +59,11 @@ export function classifyRuntimeLongPoll(request: RpcRequest): RuntimeLongPollCla
   if (request.method === 'browser.clientHost.attach') {
     return 'browser-host'
   }
-  if (request.method === 'terminal.wait' || request.method === 'ask.wait') {
+  if (
+    request.method === 'terminal.wait' ||
+    request.method === 'ask.wait' ||
+    request.method === 'agentSession.consult.wait'
+  ) {
     return 'wait'
   }
   // Agent-prompt submission waits for the PTY's lifecycle transition (up to
