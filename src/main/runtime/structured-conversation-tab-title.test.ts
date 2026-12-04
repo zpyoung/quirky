@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../shared/runtime-types'
 import {
   retitleStructuredConversationTab,
+  structuredConversationTabName,
   titleStructuredConversationTabs
 } from './structured-conversation-tab-title'
 
@@ -44,5 +45,36 @@ describe('structured conversation tab title', () => {
     expect(titleStructuredConversationTabs(projected, () => null).tabs[0]).toMatchObject({
       title: 'Claude Chat'
     })
+  })
+
+  it('names a consult peer tab after the chat it serves, not as a default chat', () => {
+    const records: Record<
+      string,
+      NonNullable<ReturnType<Parameters<typeof structuredConversationTabName>[2]>>
+    > = {
+      lead: { provider: 'claude', conversationName: 'retry loop', location: { workspaceId: 'w' } },
+      peer: {
+        provider: 'omp',
+        location: { workspaceId: 'w' },
+        peerOf: {
+          leadSessionId: 'lead',
+          peerKey: 'saved:neon',
+          peer: {
+            name: 'neon',
+            agent: 'omp',
+            model: 'm',
+            effort: null,
+            color: 'peer-1',
+            harnessVersion: null
+          },
+          lastContextItemId: null,
+          retiredAt: null
+        }
+      }
+    }
+    const getRecord = (id: string) => records[id]
+    expect(structuredConversationTabName('peer', 'w', getRecord)).toBe('neon (peer of retry loop)')
+    expect(structuredConversationTabName('lead', 'w', getRecord)).toBe('retry loop')
+    expect(structuredConversationTabName('peer', 'other', getRecord)).toBeNull()
   })
 })
