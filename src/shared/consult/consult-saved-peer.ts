@@ -27,6 +27,8 @@ export const PEER_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/
 
 /** Keeps an ad hoc key and name, `<agent>/<model>`, inside the record's 512-character fields. */
 export const PEER_MODEL_MAX_LENGTH = 256
+/** The longest effort a message's execution options carry. */
+export const PEER_EFFORT_MAX_LENGTH = 64
 
 export type SavedPeer = {
   id: string

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   PEER_COLOR_TOKENS,
+  PEER_EFFORT_MAX_LENGTH,
   PEER_MODEL_MAX_LENGTH,
   peerColorForKey,
   savedPeerKey,
@@ -224,7 +225,22 @@ export function PeerEditorDialog({
             )}
           </div>
 
-          {efforts.length > 0 || (draft.effort !== DEFAULT_EFFORT && agentChosen) ? (
+          {agentChosen && efforts.length === 0 && model !== '' ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="peer-effort">
+                {translate('components.settings.peers.effort', 'Effort')}
+              </Label>
+              <Input
+                id="peer-effort"
+                value={draft.effort === DEFAULT_EFFORT ? '' : draft.effort}
+                maxLength={PEER_EFFORT_MAX_LENGTH}
+                placeholder={translate('components.settings.peers.effortDefault', 'Default')}
+                onChange={(event) =>
+                  update({ effort: event.target.value.trim() || DEFAULT_EFFORT })
+                }
+              />
+            </div>
+          ) : efforts.length > 0 ? (
             <div className="space-y-1.5">
               <Label>{translate('components.settings.peers.effort', 'Effort')}</Label>
               <Select value={draft.effort} onValueChange={(effort) => update({ effort })}>
