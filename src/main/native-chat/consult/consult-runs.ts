@@ -308,7 +308,7 @@ export class ConsultEngine {
       },
       askedBy: consult.askedBy,
       brief: consult.brief,
-      debate: null,
+      debate: consult.debate ?? null,
       state: 'running',
       activity: null,
       reply: null,

@@ -36,6 +36,19 @@ export function queueOwnerConsultDelivery(
   ownerDeliveries.set(leadSessionId, [...(ownerDeliveries.get(leadSessionId) ?? []), delivery])
 }
 
+/** Puts `context` ahead of the lead send whose words are exactly `words`, as a debate turn's
+ *  instruction rides a short message the chat shows. */
+export function queueLeadContextForWords(
+  leadSessionId: string,
+  delivery: { id: string; words: string; context: string }
+): void {
+  queueOwnerConsultDelivery(leadSessionId, {
+    consultId: delivery.id,
+    ownerText: delivery.words,
+    replies: delivery.context
+  })
+}
+
 /** Drops replies a send no longer carries, such as one refused before it reached the lead. */
 export function dropOwnerConsultDelivery(leadSessionId: string, consultId: string): void {
   const kept = (ownerDeliveries.get(leadSessionId) ?? []).filter(

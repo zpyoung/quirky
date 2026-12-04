@@ -3,11 +3,12 @@
 // every decision so a Start fresh is never undone by a stale copy.
 
 import type { AgentSessionRecord } from '../../../shared/agent-session-record'
+import type { AgentSessionDebate } from '../../../shared/consult/consult-debate-state'
 
 /** What consults read of a session record. */
 export type ConsultRecord = Pick<
   AgentSessionRecord,
-  'sessionId' | 'provider' | 'location' | 'peerOf' | 'conversationName'
+  'sessionId' | 'provider' | 'location' | 'peerOf' | 'conversationName' | 'debate'
 >
 import { isLivePeer, type AgentSessionPeerOf } from '../../../shared/consult/consult-peer-record'
 import type { ResolvedPeer } from '../../../shared/consult/consult-saved-peer'
@@ -21,6 +22,8 @@ export type PeerSessionStore = {
     sessionId: string,
     update: (peerOf: AgentSessionPeerOf) => AgentSessionPeerOf
   ): Promise<void>
+  /** Sets or, with undefined, clears a lead record's `debate` under the store's serialization. */
+  updateDebate(sessionId: string, debate: AgentSessionDebate | undefined): Promise<void>
 }
 
 export type PeerSessionCreate = (input: {
