@@ -27,10 +27,12 @@ import { useStructuredAgentSessionHostCapability } from '@/runtime/structured-ag
 import { Composer } from '../composer/Composer'
 import { parsePeerMentions } from '../../../../../shared/consult/consult-peer-mention'
 import {
+  isDebateDraft,
+  parseDebateCommand
+} from '../../../../../shared/consult/consult-debate-command'
+import {
   brainstormIdeaFrom,
   composerCommandsFor,
-  isDebateDraft,
-  parseDebateCommand,
   type ComposerCommand
 } from '../composer/composer-commands'
 import { DebateSheet } from '../consult/DebateSheet'

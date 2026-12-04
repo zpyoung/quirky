@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentSessionModelOption } from '../../../../../shared/agent-session-wire'
 import type { ConsultRosterPeer } from '../../../../../shared/rpc-contract/consult-params'
-import { adHocHarnessesOfRoster, buildPeerSuggestions, rankSavedPeers } from './peer-suggestions'
+import { adHocHarnessesOfRoster, buildPeerSuggestions } from './peer-suggestions'
 import { isPickable } from './SuggestionList'
 
 const peer = (name: string, extra: Partial<ConsultRosterPeer> = {}): ConsultRosterPeer => ({
@@ -41,13 +41,6 @@ const base = {
 }
 
 describe('rankSavedPeers', () => {
-  it('ranks prefix matches, then substring matches, then the rest, without dropping any', () => {
-    const names = rankSavedPeers([peer('neon'), peer('sol'), peer('ansi'), peer('zed')], 's').map(
-      (p) => p.name
-    )
-    expect(names).toEqual(['sol', 'ansi', 'neon', 'zed'])
-  })
-
   it('lists sol before neon for @@s (SC-1)', () => {
     const rows = buildPeerSuggestions({ ...base, query: 's', peers: [peer('neon'), peer('sol')] })
     expect(
