@@ -1,0 +1,1269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock review</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f6f6f4;
+  --surface: #ffffff;
+  --surface-2: #efefec;
+  --border: #d6d6d0;
+  --text: #1c1c1a;
+  --muted: #62625c;
+  --accent: #2f5fd0;
+  --accent-text: #ffffff;
+  --accent-soft: #e4ebfb;
+  --warn: #8a5a00;
+  --warn-soft: #fbf0d6;
+  --danger: #b3261e;
+  --ok: #1f7a3d;
+  --change: #c2410c;
+  --shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161615;
+    --surface: #1f1f1d;
+    --surface-2: #2a2a27;
+    --border: #3d3d38;
+    --text: #ececE8;
+    --muted: #a5a59d;
+    --accent: #7ba0ff;
+    --accent-text: #0d1424;
+    --accent-soft: #232c45;
+    --warn: #f0c36a;
+    --warn-soft: #3a2f14;
+    --danger: #ff8a80;
+    --ok: #6fd08c;
+    --change: #fb923c;
+    --shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+button, select, textarea { font: inherit; color: inherit; }
+button {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { background: var(--surface-2); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+select { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; }
+[hidden] { display: none !important; }
+
+.app { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.banner {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-bottom: 1px solid var(--border);
+  padding: 6px 12px;
+  font-weight: 600;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.chip {
+  display: inline-block;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 9px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.chip.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; margin-left: -1px; }
+.seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 6px 6px 0; }
+.seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); position: relative; }
+.toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.status { color: var(--muted); font-size: 13px; margin-left: auto; min-height: 1.4em; }
+.status.error { color: var(--danger); }
+
+.body { flex: 1; min-height: 0; display: grid; grid-template-columns: 272px minmax(0, 1fr); }
+.rail {
+  overflow: auto;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  padding: 10px 10px 16px;
+}
+.rail h2 { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 14px 4px 6px; }
+.rail h2:first-child { margin-top: 2px; }
+.rail ul { list-style: none; margin: 0; padding: 0; }
+.screen-item { display: flex; align-items: center; gap: 4px; border-radius: 6px; }
+.screen-item.current { background: var(--accent-soft); }
+.screen-item > button.go {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 6px 8px;
+}
+.screen-item .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { width: 9px; height: 9px; flex: none; border-radius: 50%; border: 2px solid var(--muted); align-self: center; }
+.dot.visited { background: var(--ok); border-color: var(--ok); }
+.count { color: var(--muted); font-size: 12px; margin-left: auto; white-space: nowrap; }
+.mark { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--muted); padding-right: 6px; cursor: pointer; }
+.note { color: var(--muted); font-size: 12px; margin: 2px 8px 4px; }
+.skipped li { margin: 2px 8px; font-size: 12px; color: var(--muted); }
+.pin-row { border: 1px solid var(--border); border-radius: 8px; margin: 0 2px 6px; background: var(--surface); }
+.pin-row.selected { border-color: var(--accent); }
+.pin-row > button.head { width: 100%; text-align: left; border: 0; background: transparent; padding: 6px 8px; display: block; }
+.pin-row .meta { color: var(--muted); font-size: 12px; }
+.badge { font-size: 11px; border-radius: 999px; padding: 0 7px; background: var(--surface-2); border: 1px solid var(--border); margin-left: 4px; white-space: nowrap; }
+.badge.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.badge.ok { color: var(--ok); }
+.thread { padding: 0 8px 8px; }
+.msg { margin-top: 6px; padding: 6px 8px; border-radius: 6px; background: var(--surface-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.agent { background: var(--accent-soft); }
+.msg .who { display: block; font-size: 11px; color: var(--muted); }
+.msg.last-reply { outline: 2px solid var(--ok); }
+
+.stage { position: relative; min-width: 0; min-height: 0; overflow: auto; display: flex; justify-content: center; padding: 12px; background: var(--surface-2); }
+.frame-box { position: relative; width: 100%; max-width: 100%; height: 100%; min-height: 360px; background: #fff; border-radius: 6px; box-shadow: 0 0 0 1px var(--border), 0 1px 4px rgba(0,0,0,0.12); }
+.frame-box.mobile { width: 390px; }
+.frame-box iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; border-radius: 6px; }
+.overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: 6px; }
+.box { position: absolute; pointer-events: none; border-radius: 2px; }
+.box.hover { outline: 2px solid var(--accent); outline-offset: 0; background: rgba(47, 95, 208, 0.08); }
+.box.changed { outline: 2px dashed var(--change); outline-offset: 1px; }
+.box .tag { position: absolute; left: 0; top: -20px; background: var(--accent); color: var(--accent-text); font-size: 11px; line-height: 16px; padding: 1px 6px; border-radius: 3px; white-space: nowrap; }
+.box.changed .tag { background: var(--change); color: #fff; }
+.pin {
+  position: absolute;
+  pointer-events: auto;
+  width: 26px; height: 26px; padding: 0;
+  transform: translate(-50%, -50%);
+  border-radius: 50% 50% 50% 4px;
+  background: var(--accent); color: var(--accent-text); border: 2px solid #fff;
+  font-weight: 700; font-size: 12px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+}
+.pin:hover:not(:disabled) { background: var(--accent); filter: brightness(1.12); }
+.pin.resolved { background: var(--ok); color: #fff; }
+.pin.selected { outline: 3px solid var(--text); }
+.pop {
+  position: absolute;
+  pointer-events: auto;
+  width: min(300px, calc(100% - 16px));
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow);
+  padding: 10px;
+  z-index: 5;
+}
+.pop h3 { margin: 0 0 6px; font-size: 13px; }
+.pop textarea { width: 100%; min-height: 76px; resize: vertical; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
+.pop .row { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; align-items: center; }
+.pop .err { color: var(--danger); font-size: 12px; margin-right: auto; }
+
+.verdict { background: var(--surface); border-top: 1px solid var(--border); padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.verdict .spacer { flex: 1; }
+.verdict .panel { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; }
+.verdict .panel textarea { width: 100%; min-height: 64px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
+.verdict .panel .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.verdict .err { color: var(--danger); }
+.verdict .info { color: var(--muted); }
+
+@media (max-width: 760px) {
+  .body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .rail { max-height: 34vh; border-right: 0; border-bottom: 1px solid var(--border); }
+  .stage { padding: 6px; }
+  .frame-box.mobile { width: 390px; max-width: 100%; }
+  .status { margin-left: 0; flex-basis: 100%; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="banner" id="banner" hidden></div>
+  <header class="bar" id="toolbar">
+    <span class="chip" id="version-chip"></span>
+    <label id="version-wrap" hidden>Version <select id="version-picker" aria-label="Mock version"></select></label>
+    <div class="seg" role="group" aria-label="Mode">
+      <button type="button" id="mode-interact" aria-pressed="true">Interact</button>
+      <button type="button" id="mode-comment" aria-pressed="false">Comment</button>
+    </div>
+    <div class="seg" role="group" aria-label="Viewport">
+      <button type="button" id="vp-desktop" aria-pressed="true">Desktop</button>
+      <button type="button" id="vp-mobile" aria-pressed="false">Mobile 390px</button>
+    </div>
+    <label class="toggle"><input type="checkbox" id="show-changes"> Show changes</label>
+    <div class="seg" role="group" aria-label="State" id="state-switch" hidden></div>
+    <span class="status" id="status" role="status" aria-live="polite"></span>
+  </header>
+  <div class="body">
+    <nav class="rail" id="rail" aria-label="Screens"></nav>
+    <main class="stage">
+      <div class="frame-box" id="frame-box">
+        <iframe id="mock-frame" title="Mock under review"></iframe>
+        <div class="overlay" id="overlay">
+          <div id="layer-changes"></div>
+          <div id="layer-hover"></div>
+          <div id="layer-pins"></div>
+          <div id="layer-pop"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+  <footer class="verdict" id="verdict" hidden></footer>
+</div>
+<script id="quirk-mock-boot" type="application/json">{"mode":"offline","version":1,"latest":1,"versions":[1],"revision":"407ee7a34c259df1","screens":{"ui_layer":true,"screens":[{"id":"dashboard","title":"Dashboard tab","purpose":"The workstream's home: the liaison's summary, derived status cards, and a docked composer to talk to the liaison without leaving.","states":["default","needs-you","empty","liaison-off","liaison-down"],"skipped_states":[{"state":"loading","reason":"the workstream record is already in the renderer store when the row is clicked"}],"elements":[{"pin":"sidebar.dashboard-row","label":"dashboard row (renamed orchestrator row)","component":"WorkstreamOrchestratorRow"},{"pin":"sidebar.row-status","label":"Row status: needs-you count, spinner or nothing","component":"Badge"},{"pin":"sidebar.worker-rows","label":"Worker rows (unchanged)","component":"WorkstreamMemberRow"},{"pin":"header","label":"Header with ticket, branch, liaison switch, rules","component":"DashboardHeader"},{"pin":"switcher","label":"Dashboard / Liaison / Orchestrator switcher","component":"Tabs"},{"pin":"summary","label":"Liaison summary: Where things stand, Next, Risks","component":null},{"pin":"summary.stamp","label":"Summary age stamp (fresh, behind, stale)","component":null},{"pin":"summary.changed","label":"Changed-since-you-looked highlight and Mark seen","component":null},{"pin":"summary.history","label":"History link","component":"Button"},{"pin":"status-strip","label":"Status strip","component":"DashboardStatusStrip"},{"pin":"decisions","label":"Decisions","component":"DecisionsCard"},{"pin":"progress","label":"Progress","component":"ProgressCard"},{"pin":"team","label":"Team","component":"TeamCard"},{"pin":"delivery","label":"Delivery","component":"DeliveryCard"},{"pin":"docs-links","label":"Brief, plan and log links (moved from the right panel)","component":null},{"pin":"composer","label":"Docked 'Ask the liaison' composer","component":null},{"pin":"composer.latest-reply","label":"Liaison's latest reply above the composer","component":null},{"pin":"banner","label":"Liaison isn't running banner","component":"LiaisonDownBanner"},{"pin":"escalations","label":"Escalation cards when the liaison is off or down","component":"DecisionsCard"},{"pin":"turn-on","label":"Turn on liaison in place of the composer","component":"Button"},{"pin":"restart","label":"Restart liaison in place of the composer","component":"Button"}]},{"id":"liaison","title":"Liaison tab","purpose":"The full liaison conversation: directives, summaries of reports, decision batches.","states":["default","liaison-off","liaison-down"],"skipped_states":[{"state":"empty","reason":"the liaison greets you as soon as the workstream starts"}],"elements":[{"pin":"switcher","label":"Switcher","component":"Tabs"},{"pin":"transcript","label":"Liaison transcript","component":"ChatSession"},{"pin":"decision-batch","label":"Decision batch row in the chat","component":"DecisionsCard"},{"pin":"liaison.composer","label":"Composer","component":"ChatSession"},{"pin":"liaison.off-notice","label":"The liaison is off, Turn on","component":null},{"pin":"liaison.restart","label":"Restart liaison","component":"Button"}]},{"id":"orchestrator","title":"Orchestrator tab","purpose":"Step in and talk to the orchestrator directly; rarely used.","states":["default","restarting"],"skipped_states":[{"state":"empty","reason":"the orchestrator always has its brief hand-off"}],"elements":[{"pin":"switcher","label":"Switcher with muted Orchestrator tab and status dot","component":"Tabs"},{"pin":"orch.protocol-rows","label":"Protocol rows (directive, report, decision request)","component":"ChatSession"},{"pin":"orch.hint","label":"Composer hint: the liaison sees what you say here","component":"ChatSession"}]},{"id":"summary-history","title":"Summary history","purpose":"Earlier versions of the liaison's summary, newest first, with what changed in each.","states":["default"],"skipped_states":[{"state":"empty","reason":"the History link only appears once a second version exists"}],"elements":[{"pin":"history.list","label":"Version list","component":"Sheet"},{"pin":"history.diff","label":"What changed in a version","component":null}]},{"id":"old-host","title":"Host without liaison support","purpose":"A workstream on a host that predates the liaison keeps today's orchestrator row and chat.","states":["default"],"elements":[{"pin":"sidebar.orchestrator-row","label":"orchestrator row (unchanged)","component":"WorkstreamOrchestratorRow"}]},{"id":"mobile","title":"Quirky Mobile workstream","purpose":"The same three tabs on the phone as a segmented control.","states":["default","needs-you"],"elements":[{"pin":"m.segmented","label":"Dashboard / Liaison / Orchestrator segmented control","component":"MobileSegmentedControl"},{"pin":"m.summary","label":"Liaison summary","component":null},{"pin":"m.status","label":"Status summary","component":"WorkstreamDashboardScreen"},{"pin":"m.decision-card","label":"One decision card at a time","component":"WorkstreamDashboardScreen"},{"pin":"m.composer","label":"Ask the liaison composer","component":null},{"pin":"m.chat","label":"Liaison chat","component":"WorkstreamDashboardScreen"},{"pin":"m.orch-hint","label":"Orchestrator composer hint","component":null}]}]},"changed":[],"mock_html":"\u003c!DOCTYPE html>\u003chtml>\u003chead>\u003cmeta charset=\"utf-8\">\u003cmeta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\u003ctitle>Workstream dashboard row mock\u003c/title>\u003cstyle>\n*{box-sizing:border-box}body{margin:0;font:13px/1.45 -apple-system,system-ui,sans-serif;color:#1f2328;background:#f6f7f8}\na{color:inherit;text-decoration:none}\n.app{display:flex;min-height:640px;background:#fff}\n.side{width:230px;flex:none;background:#f0f1f3;border-right:1px solid #dcdfe3;padding:10px 6px}\n.side h6{margin:4px 8px 6px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#6a717b;display:flex;justify-content:space-between}\n.row{display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:5px;color:#333}\n.row.sel{background:#dde3ea}\n.row.child{padding-left:24px}\n.row .r{margin-left:auto}\n.dot{width:7px;height:7px;border-radius:50%;background:#9aa1aa;display:inline-block}\n.count{background:#c27a00;color:#fff;border-radius:9px;padding:0 6px;font-size:11px;font-weight:600}\n.spin{width:10px;height:10px;border:2px solid #9ab;border-top-color:#2f6feb;border-radius:50%;display:inline-block;animation:sp 1s linear infinite}\n@keyframes sp{to{transform:rotate(360deg)}}\n.main{flex:1;display:flex;flex-direction:column;min-width:0}\n.hdr{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid #e3e5e8}\n.hdr b{font-size:14px}.muted{color:#6a717b}.small{font-size:11px}\n.sw{margin-left:auto;display:flex;align-items:center;gap:6px}\n.toggle{width:28px;height:16px;border-radius:8px;background:#2f6feb;position:relative;display:inline-block}\n.toggle:after{content:'';position:absolute;right:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#fff}\n.toggle.off{background:#bfc4ca}.toggle.off:after{right:auto;left:2px}\n.btn{border:1px solid #cfd3d8;border-radius:5px;padding:3px 9px;background:#fff;cursor:pointer;font:inherit;display:inline-block}\n.btn.pri{background:#2f6feb;color:#fff;border-color:#2f6feb}\n.tabs{display:flex;gap:2px;padding:6px 12px;border-bottom:1px solid #e3e5e8}\n.tab{padding:4px 12px;border-radius:5px;color:#333}\n.tab.on{background:#e8ecf1;font-weight:600}\n.tab.quiet{color:#9aa1aa;margin-left:auto}\n.tab .dot{margin-left:5px}\n.body{flex:1;overflow:auto;padding:14px 16px;display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:start}\n.card{border:1px solid #e3e5e8;border-radius:7px;padding:10px 12px;background:#fff}\n.card h4{margin:0 0 6px;font-size:12px;color:#444;display:flex;justify-content:space-between;align-items:center}\n.full{grid-column:1/-1}\n.summary{border-style:dashed;background:#fbfbfc}\n.summary p{margin:3px 0}.summary .lbl{font-weight:600;margin-right:6px}\n.chg{border-left:3px solid #2f6feb;padding-left:7px;background:#eef3fd}\n.stale{color:#b42318}.behind{color:#c27a00}\n.strip{display:flex;gap:18px}.strip span b{font-size:15px;display:block}\nul.l{margin:0;padding-left:16px}ul.l li{margin:2px 0}\n.dec{border:1px solid #f0d9a8;background:#fff9ec;border-radius:6px;padding:7px 9px;margin:6px 0}\n.dec .opts{display:flex;gap:6px;margin-top:5px;flex-wrap:wrap}\n.banner{background:#fdecec;border:1px solid #f3c1c1;color:#7a1f1f;border-radius:6px;padding:8px 12px}\n.dock{border-top:1px solid #e3e5e8;padding:8px 16px;background:#fafbfc}\n.reply{color:#444;margin-bottom:6px}.reply b{color:#222}\n.input{border:1px solid #cfd3d8;border-radius:6px;padding:7px 10px;color:#9aa1aa;background:#fff;display:flex;justify-content:space-between}\n.chat{flex:1;padding:14px 18px;overflow:auto;max-width:760px}\n.msg{margin:8px 0}.msg .who{font-size:11px;color:#6a717b}\n.msg.you{text-align:right}.msg.you .bub{background:#e8f0fe;display:inline-block}\n.bub{border-radius:8px;padding:7px 10px;background:#f3f4f6;display:inline-block;max-width:560px;text-align:left}\n.proto{font-size:12px;border:1px solid #e3e5e8;border-radius:5px;padding:4px 8px;margin:5px 0;color:#444;background:#fafafa}\n.proto .k{font-weight:600;color:#2f6feb;margin-right:6px;text-transform:uppercase;font-size:10px}\n.sheet{position:fixed;inset:0;background:rgba(0,0,0,.25);display:flex;justify-content:flex-end}\n.sheet .pane{width:420px;max-width:100%;background:#fff;padding:16px;overflow:auto}\n.ver{border:1px solid #e3e5e8;border-radius:6px;padding:8px 10px;margin:8px 0}\n.ins{background:#e6f4ea}.del{background:#fdecec;text-decoration:line-through}\n.nim{margin:10px 0;padding:6px 10px;border:1px dashed #cfd3d8;border-radius:5px;color:#6a717b;display:none}\n.phone{width:390px;max-width:100%;margin:0 auto;border:1px solid #dcdfe3;border-radius:22px;background:#fff;min-height:700px;display:flex;flex-direction:column;overflow:hidden}\n.phone .top{padding:14px 16px 8px;border-bottom:1px solid #eee}\n.seg{display:flex;background:#eef0f2;border-radius:8px;padding:2px;margin-top:8px}\n.seg a{flex:1;text-align:center;padding:5px 0;border-radius:6px;font-size:12px}\n.seg a.on{background:#fff;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.1)}\n.seg a.quiet{color:#9aa1aa}\n.pbody{flex:1;padding:12px 14px;overflow:auto}\n.ppanel{display:none}.ppanel.on{display:block}\n@media (max-width:640px){.app{flex-direction:column}.side{width:auto}.body{grid-template-columns:1fr}.tab{padding:4px 7px}}\n\u003c/style>\u003c/head>\u003cbody>\n\u003cdiv class=\"nim\" id=\"nim\">Not in this mock: \u003cspan id=\"nimw\">\u003c/span>. \u003ca class=\"btn small\" href=\"#/dashboard\">Back to Dashboard\u003c/a>\u003c/div>\n\u003csection data-screen=\"dashboard\">\u003cdiv data-state=\"default\">\u003cdiv class=\"app\">\u003caside class=\"side\">\u003ch6>Workstreams \u003cspan>⌫ +\u003c/span>\u003c/h6>\n\u003cdiv class=\"row\">▾ \u003cspan class=\"dot\">\u003c/span> QRK-47 Group chat\u003c/div>\n\u003ca href=\"#/dashboard\" class=\"row child sel\" data-pin=\"sidebar.dashboard-row\">\u003cspan class=\"muted\">▦\u003c/span>dashboard\u003cspan class=\"r\" data-pin=\"sidebar.row-status\">\u003cspan class=\"spin\">\u003c/span>\u003c/span>\u003c/a>\n\u003cdiv data-pin=\"sidebar.worker-rows\">\n\u003cdiv class=\"row child\">\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span>group-chat-api\u003cspan class=\"r small muted\">worker\u003c/span>\u003c/div>\n\u003cdiv class=\"row child\">\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span>group-chat-ui\u003cspan class=\"r small muted\">worker\u003c/span>\u003c/div>\u003c/div>\n\u003cdiv class=\"row\" style=\"margin-top:14px\">▸ \u003cspan class=\"dot\">\u003c/span> QRK-52 Release notes\u003c/div>\n\u003c/aside>\u003csection class=\"main\">\u003cdiv class=\"hdr\" data-pin=\"header\">\u003cb>QRK-47 Group chat\u003c/b>\u003cspan class=\"muted small\">quirky · zpyoung/qrk-47-group-chat\u003c/span>\n\u003cspan class=\"sw\">\u003cspan class=\"small muted\">Liaison\u003c/span>\u003cspan class=\"toggle \">\u003c/span>\u003ca class=\"btn small\" href=\"#/nim-rules\">Rules\u003c/a>\u003c/span>\u003c/div>\u003cnav class=\"tabs\" data-pin=\"switcher\">\u003ca class=\"tab on \" href=\"#/dashboard\" data-pin=\"switcher.dashboard\">Dashboard\u003c/a>\n\u003ca class=\"tab\" href=\"#/liaison\" data-pin=\"switcher.liaison\">Liaison\u003c/a>\n\u003ca class=\"tab quiet\" href=\"#/orchestrator\" data-pin=\"switcher.orchestrator\">Orchestrator\u003c/a>\u003c/nav>\u003cdiv class=\"body\">\u003cdiv class=\"card full summary\" data-pin=\"summary\">\u003ch4>Summary\n\u003cspan>\u003cspan class=\"small muted\" data-pin=\"summary.stamp\">liaison · updated 12m ago\u003c/span> · \u003ca class=\"small\" href=\"#/summary-history\" data-pin=\"summary.history\">History\u003c/a>\u003c/span>\u003c/h4>\n\u003cdiv class=\"small\" data-pin=\"summary.changed\" style=\"margin-bottom:6px;color:#2f6feb\">2 changes since you looked · \u003ca class=\"btn small\" href=\"javascript:void(0)\" onclick=\"this.closest('.summary').querySelectorAll('.chg').forEach(e=>e.classList.remove('chg'));this.parentNode.textContent='Up to date'\">Mark seen\u003c/a>\u003c/div>\n\u003cp class=\"chg\">\u003cspan class=\"lbl\">Where things stand\u003c/span>Message model and API merged (PR #801). Composer UI is about half done on group-chat-ui.\u003c/p>\n\u003cp class=\"chg\">\u003cspan class=\"lbl\">Next\u003c/span>Open the UI PR once you answer #5, then add e2e coverage for message ordering.\u003c/p>\n\u003cp>\u003cspan class=\"lbl\">Risks\u003c/span>Ordering after a reconnect isn't tested yet.\u003c/p>\u003c/div>\u003cdiv class=\"card full\" data-pin=\"status-strip\">\u003cdiv class=\"strip\">\u003cspan>\u003cb style=\"color:#1f2328\">0\u003c/b>\u003cspan class=\"small muted\">need you\u003c/span>\u003c/span>\u003cspan>\u003cb>2\u003c/b>\u003cspan class=\"small muted\">working\u003c/span>\u003c/span>\u003cspan>\u003cb>4\u003c/b>\u003cspan class=\"small muted\">todos done\u003c/span>\u003c/span>\u003cspan>\u003cb>1\u003c/b>\u003cspan class=\"small muted\">PR open\u003c/span>\u003c/span>\u003c/div>\u003c/div>\u003cdiv class=\"card\" data-pin=\"decisions\">\u003ch4>Decisions \u003cspan class=\"small muted\">0 waiting\u003c/span>\u003c/h4>\n\u003cul class=\"l small\">\u003cli>#3 Keep chat history per project · \u003cspan class=\"muted\">you\u003c/span>\u003c/li>\u003cli>#4 Use SSE for fan-out · \u003cspan class=\"muted\">settled for you, from #2\u003c/span> \u003ca class=\"small\" href=\"#/nim-reopen\">Reopen\u003c/a>\u003c/li>\u003c/ul>\u003c/div>\u003cdiv class=\"card\" data-pin=\"progress\">\u003ch4>Progress \u003cspan class=\"small muted\">4 of 7\u003c/span>\u003c/h4>\n\u003cul class=\"l small\">\u003cli>✓ Message model\u003c/li>\u003cli>✓ Chat API endpoints\u003c/li>\u003cli>✓ SSE fan-out\u003c/li>\u003cli>✓ Persist history\u003c/li>\u003cli>◐ Composer UI · group-chat-ui\u003c/li>\u003cli>☐ Typing indicators · waiting on #5\u003c/li>\u003cli>☐ e2e message ordering\u003c/li>\u003c/ul>\u003c/div>\u003cdiv class=\"card\" data-pin=\"team\">\u003ch4>Team\u003c/h4>\u003cul class=\"l small\" style=\"list-style:none;padding:0\">\n\u003cli>\u003cspan class=\"spin\">\u003c/span> orchestrator · working\u003c/li>\u003cli>\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span> liaison · idle\u003c/li>\u003cli>\u003cspan class=\"spin\">\u003c/span> group-chat-ui · working\u003c/li>\u003cli>\u003cspan class=\"dot\">\u003c/span> group-chat-api · done\u003c/li>\u003c/ul>\u003c/div>\u003cdiv class=\"card\" data-pin=\"delivery\">\u003ch4>Delivery\u003c/h4>\u003cul class=\"l small\">\u003cli>quirky · qrk-47-group-chat-api · PR #801 merged\u003c/li>\u003cli>quirky · qrk-47-group-chat-ui · no PR yet\u003c/li>\u003c/ul>\u003c/div>\u003cdiv class=\"card\" data-pin=\"docs-links\">\u003ch4>Workstream docs\u003c/h4>\u003cdiv class=\"small\">\u003ca class=\"btn small\" href=\"#/nim-doc\">brief.md\u003c/a> \u003ca class=\"btn small\" href=\"#/nim-doc\">plan.md\u003c/a> \u003ca class=\"btn small\" href=\"#/nim-doc\">log.md\u003c/a>\u003c/div>\u003c/div>\u003c/div>\u003cdiv class=\"dock\">\u003cdiv class=\"reply\" data-pin=\"composer.latest-reply\">\u003cb>Liaison:\u003c/b> API is merged. I've batched two decisions for you; #5 is holding the composer work. \u003ca class=\"small muted\" href=\"#/liaison\">Open chat →\u003c/a>\u003c/div>\n\u003cdiv class=\"input\" data-pin=\"composer\">\u003cspan>Ask the liaison…\u003c/span>\u003cspan>⏎\u003c/span>\u003c/div>\u003c/div>\u003c/section>\u003c/div>\u003c/div>\u003cdiv data-state=\"needs-you\">\u003cdiv class=\"app\">\u003caside class=\"side\">\u003ch6>Workstreams \u003cspan>⌫ +\u003c/span>\u003c/h6>\n\u003cdiv class=\"row\">▾ \u003cspan class=\"dot\">\u003c/span> QRK-47 Group chat\u003c/div>\n\u003ca href=\"#/dashboard\" class=\"row child sel\" data-pin=\"sidebar.dashboard-row\">\u003cspan class=\"muted\">▦\u003c/span>dashboard\u003cspan class=\"r\" data-pin=\"sidebar.row-status\">\u003cspan class=\"count\">2\u003c/span>\u003c/span>\u003c/a>\n\u003cdiv data-pin=\"sidebar.worker-rows\">\n\u003cdiv class=\"row child\">\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span>group-chat-api\u003cspan class=\"r small muted\">worker\u003c/span>\u003c/div>\n\u003cdiv class=\"row child\">\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span>group-chat-ui\u003cspan class=\"r small muted\">worker\u003c/span>\u003c/div>\u003c/div>\n\u003cdiv class=\"row\" style=\"margin-top:14px\">▸ \u003cspan class=\"dot\">\u003c/span> QRK-52 Release notes\u003c/div>\n\u003c/aside>\u003csection class=\"main\">\u003cdiv class=\"hdr\" data-pin=\"header\">\u003cb>QRK-47 Group chat\u003c/b>\u003cspan class=\"muted small\">quirky · zpyoung/qrk-47-group-chat\u003c/span>\n\u003cspan class=\"sw\">\u003cspan class=\"small muted\">Liaison\u003c/span>\u003cspan class=\"toggle \">\u003c/span>\u003ca class=\"btn small\" href=\"#/nim-rules\">Rules\u003c/a>\u003c/span>\u003c/div>\u003cnav class=\"tabs\" data-pin=\"switcher\">\u003ca class=\"tab on \" href=\"#/dashboard\" data-pin=\"switcher.dashboard\">Dashboard\u003c/a>\n\u003ca class=\"tab\" href=\"#/liaison\" data-pin=\"switcher.liaison\">Liaison\u003c/a>\n\u003ca class=\"tab quiet\" href=\"#/orchestrator\" data-pin=\"switcher.orchestrator\">Orchestrator\u003c/a>\u003c/nav>\u003cdiv class=\"body\">\u003cdiv class=\"card full summary\" data-pin=\"summary\">\u003ch4>Summary\n\u003cspan>\u003cspan class=\"small muted\" data-pin=\"summary.stamp\">\u003cspan class=\"behind\">liaison · updated 40m ago · behind a newer orchestrator report\u003c/span>\u003c/span> · \u003ca class=\"small\" href=\"#/summary-history\" data-pin=\"summary.history\">History\u003c/a>\u003c/span>\u003c/h4>\n\u003cdiv class=\"small muted\" data-pin=\"summary.changed\" style=\"margin-bottom:6px\">Up to date\u003c/div>\n\u003cp>\u003cspan class=\"lbl\">Where things stand\u003c/span>Message model and API merged (PR #801). Composer UI is about half done on group-chat-ui.\u003c/p>\n\u003cp>\u003cspan class=\"lbl\">Next\u003c/span>Open the UI PR once you answer #5, then add e2e coverage for message ordering.\u003c/p>\n\u003cp>\u003cspan class=\"lbl\">Risks\u003c/span>Ordering after a reconnect isn't tested yet.\u003c/p>\u003c/div>\u003cdiv class=\"card full\" data-pin=\"status-strip\">\u003cdiv class=\"strip\">\u003cspan>\u003cb style=\"color:#c27a00\">2\u003c/b>\u003cspan class=\"small muted\">need you\u003c/span>\u003c/span>\u003cspan>\u003cb>1\u003c/b>\u003cspan class=\"small muted\">working\u003c/span>\u003c/span>\u003cspan>\u003cb>4\u003c/b>\u003cspan class=\"small muted\">todos done\u003c/span>\u003c/span>\u003cspan>\u003cb>1\u003c/b>\u003cspan class=\"small muted\">PR open\u003c/span>\u003c/span>\u003c/div>\u003c/div>\u003cdiv class=\"card\" data-pin=\"decisions\">\u003ch4>Decisions \u003cspan class=\"count\">2\u003c/span>\u003c/h4>\n\u003cdiv class=\"dec\">\u003cb>#5 Show typing indicators to the whole group?\u003c/b>\u003cdiv class=\"small muted\">blocks group-chat-ui\u003c/div>\u003cdiv class=\"opts\">\u003ca class=\"btn small\" href=\"#/nim-answer\">Yes, everyone\u003c/a>\u003ca class=\"btn small\" href=\"#/nim-answer\">Only in DMs\u003c/a>\u003ca class=\"btn small\" href=\"#/nim-answer\">Not yet\u003c/a>\u003c/div>\u003c/div>\n\u003cdiv class=\"dec\">\u003cb>#6 Add a dependency on nanoid for message ids?\u003c/b>\u003cdiv class=\"small muted\">your rule: no new dependencies without asking\u003c/div>\u003cdiv class=\"opts\">\u003ca class=\"btn small\" href=\"#/nim-answer\">Add nanoid\u003c/a>\u003ca class=\"btn small\" href=\"#/nim-answer\">Use crypto.randomUUID\u003c/a>\u003c/div>\u003c/div>\u003c/div>\u003cdiv class=\"card\" data-pin=\"progress\">\u003ch4>Progress \u003cspan class=\"small muted\">4 of 7\u003c/span>\u003c/h4>\n\u003cul class=\"l small\">\u003cli>✓ Message model\u003c/li>\u003cli>✓ Chat API endpoints\u003c/li>\u003cli>✓ SSE fan-out\u003c/li>\u003cli>✓ Persist history\u003c/li>\u003cli>◐ Composer UI · group-chat-ui\u003c/li>\u003cli>☐ Typing indicators · waiting on #5\u003c/li>\u003cli>☐ e2e message ordering\u003c/li>\u003c/ul>\u003c/div>\u003cdiv class=\"card\" data-pin=\"team\">\u003ch4>Team\u003c/h4>\u003cul class=\"l small\" style=\"list-style:none;padding:0\">\n\u003cli>\u003cspan class=\"spin\">\u003c/span> orchestrator · working\u003c/li>\u003cli>\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span> liaison · idle\u003c/li>\u003cli>\u003cspan class=\"spin\">\u003c/span> group-chat-ui · working\u003c/li>\u003cli>\u003cspan class=\"dot\">\u003c/span> group-chat-api · done\u003c/li>\u003c/ul>\u003c/div>\u003cdiv class=\"card\" data-pin=\"delivery\">\u003ch4>Delivery\u003c/h4>\u003cul class=\"l small\">\u003cli>quirky · qrk-47-group-chat-api · PR #801 merged\u003c/li>\u003cli>quirky · qrk-47-group-chat-ui · no PR yet\u003c/li>\u003c/ul>\u003c/div>\u003cdiv class=\"card\" data-pin=\"docs-links\">\u003ch4>Workstream docs\u003c/h4>\u003cdiv class=\"small\">\u003ca class=\"btn small\" href=\"#/nim-doc\">brief.md\u003c/a> \u003ca class=\"btn small\" href=\"#/nim-doc\">plan.md\u003c/a> \u003ca class=\"btn small\" href=\"#/nim-doc\">log.md\u003c/a>\u003c/div>\u003c/div>\u003c/div>\u003cdiv class=\"dock\">\u003cdiv class=\"reply\" data-pin=\"composer.latest-reply\">\u003cb>Liaison:\u003c/b> API is merged. I've batched two decisions for you; #5 is holding the composer work. \u003ca class=\"small muted\" href=\"#/liaison\">Open chat →\u003c/a>\u003c/div>\n\u003cdiv class=\"input\" data-pin=\"composer\">\u003cspan>Ask the liaison…\u003c/span>\u003cspan>⏎\u003c/span>\u003c/div>\u003c/div>\u003c/section>\u003c/div>\u003c/div>\u003cdiv data-state=\"empty\">\u003cdiv class=\"app\">\u003caside class=\"side\">\u003ch6>Workstreams \u003cspan>⌫ +\u003c/span>\u003c/h6>\n\u003cdiv class=\"row\">▾ \u003cspan class=\"dot\">\u003c/span> QRK-47 Group chat\u003c/div>\n\u003ca href=\"#/dashboard\" class=\"row child sel\" data-pin=\"sidebar.dashboard-row\">\u003cspan class=\"muted\">▦\u003c/span>dashboard\u003cspan class=\"r\" data-pin=\"sidebar.row-status\">\u003cspan class=\"spin\">\u003c/span>\u003c/span>\u003c/a>\n\u003cdiv data-pin=\"sidebar.worker-rows\">\n\u003cdiv class=\"row child\">\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span>group-chat-api\u003cspan class=\"r small muted\">worker\u003c/span>\u003c/div>\n\u003cdiv class=\"row child\">\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span>group-chat-ui\u003cspan class=\"r small muted\">worker\u003c/span>\u003c/div>\u003c/div>\n\u003cdiv class=\"row\" style=\"margin-top:14px\">▸ \u003cspan class=\"dot\">\u003c/span> QRK-52 Release notes\u003c/div>\n\u003c/aside>\u003csection class=\"main\">\u003cdiv class=\"hdr\" data-pin=\"header\">\u003cb>QRK-47 Group chat\u003c/b>\u003cspan class=\"muted small\">quirky · zpyoung/qrk-47-group-chat\u003c/span>\n\u003cspan class=\"sw\">\u003cspan class=\"small muted\">Liaison\u003c/span>\u003cspan class=\"toggle \">\u003c/span>\u003ca class=\"btn small\" href=\"#/nim-rules\">Rules\u003c/a>\u003c/span>\u003c/div>\u003cnav class=\"tabs\" data-pin=\"switcher\">\u003ca class=\"tab on \" href=\"#/dashboard\" data-pin=\"switcher.dashboard\">Dashboard\u003c/a>\n\u003ca class=\"tab\" href=\"#/liaison\" data-pin=\"switcher.liaison\">Liaison\u003c/a>\n\u003ca class=\"tab quiet\" href=\"#/orchestrator\" data-pin=\"switcher.orchestrator\">Orchestrator\u003c/a>\u003c/nav>\u003cdiv class=\"body\">\u003cdiv class=\"card full summary\" data-pin=\"summary\">\u003ch4>Summary \u003cspan class=\"small muted\" data-pin=\"summary.stamp\">no summary yet\u003c/span>\u003c/h4>\n\u003cp class=\"muted\">The liaison writes a summary after the orchestrator's first report.\u003c/p>\u003c/div>\u003cdiv class=\"card full\" data-pin=\"status-strip\">\u003cdiv class=\"strip\">\u003cspan>\u003cb style=\"color:#1f2328\">0\u003c/b>\u003cspan class=\"small muted\">need you\u003c/span>\u003c/span>\u003cspan>\u003cb>1\u003c/b>\u003cspan class=\"small muted\">working\u003c/span>\u003c/span>\u003cspan>\u003cb>0\u003c/b>\u003cspan class=\"small muted\">todos done\u003c/span>\u003c/span>\u003cspan>\u003cb>1\u003c/b>\u003cspan class=\"small muted\">PR open\u003c/span>\u003c/span>\u003c/div>\u003c/div>\u003cdiv class=\"card\" data-pin=\"decisions\">\u003ch4>Decisions\u003c/h4>\u003cspan class=\"small muted\">None yet\u003c/span>\u003c/div>\u003cdiv class=\"card\" data-pin=\"progress\">\u003ch4>Progress\u003c/h4>\u003cspan class=\"small muted\">The orchestrator is reading the brief\u003c/span>\u003c/div>\u003cdiv class=\"card\" data-pin=\"docs-links\">\u003ch4>Workstream docs\u003c/h4>\u003cdiv class=\"small\">\u003ca class=\"btn small\" href=\"#/nim-doc\">brief.md\u003c/a> \u003ca class=\"btn small\" href=\"#/nim-doc\">plan.md\u003c/a> \u003ca class=\"btn small\" href=\"#/nim-doc\">log.md\u003c/a>\u003c/div>\u003c/div>\u003c/div>\u003cdiv class=\"dock\">\u003cdiv class=\"reply\" data-pin=\"composer.latest-reply\">\u003cb>Liaison:\u003c/b> Hi. I've handed your brief to the orchestrator and I'll summarize here once it reports. Tell me anything you want it to know.\u003c/div>\n\u003cdiv class=\"input\" data-pin=\"composer\">\u003cspan>Ask the liaison…\u003c/span>\u003cspan>⏎\u003c/span>\u003c/div>\u003c/div>\u003c/section>\u003c/div>\u003c/div>\u003cdiv data-state=\"liaison-off\">\u003cdiv class=\"app\">\u003caside class=\"side\">\u003ch6>Workstreams \u003cspan>⌫ +\u003c/span>\u003c/h6>\n\u003cdiv class=\"row\">▾ \u003cspan class=\"dot\">\u003c/span> QRK-47 Group chat\u003c/div>\n\u003ca href=\"#/dashboard\" class=\"row child sel\" data-pin=\"sidebar.dashboard-row\">\u003cspan class=\"muted\">▦\u003c/span>dashboard\u003cspan class=\"r\" data-pin=\"sidebar.row-status\">\u003cspan class=\"count\">2\u003c/span>\u003c/span>\u003c/a>\n\u003cdiv data-pin=\"sidebar.worker-rows\">\n\u003cdiv class=\"row child\">\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span>group-chat-api\u003cspan class=\"r small muted\">worker\u003c/span>\u003c/div>\n\u003cdiv class=\"row child\">\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span>group-chat-ui\u003cspan class=\"r small muted\">worker\u003c/span>\u003c/div>\u003c/div>\n\u003cdiv class=\"row\" style=\"margin-top:14px\">▸ \u003cspan class=\"dot\">\u003c/span> QRK-52 Release notes\u003c/div>\n\u003c/aside>\u003csection class=\"main\">\u003cdiv class=\"hdr\" data-pin=\"header\">\u003cb>QRK-47 Group chat\u003c/b>\u003cspan class=\"muted small\">quirky · zpyoung/qrk-47-group-chat\u003c/span>\n\u003cspan class=\"sw\">\u003cspan class=\"small muted\">Liaison\u003c/span>\u003cspan class=\"toggle off\">\u003c/span>\u003ca class=\"btn small\" href=\"#/nim-rules\">Rules\u003c/a>\u003c/span>\u003c/div>\u003cnav class=\"tabs\" data-pin=\"switcher\">\u003ca class=\"tab on \" href=\"#/dashboard\" data-pin=\"switcher.dashboard\">Dashboard\u003c/a>\n\u003ca class=\"tab\" href=\"#/liaison\" data-pin=\"switcher.liaison\">Liaison \u003cspan class=\"small muted\">· off\u003c/span>\u003c/a>\n\u003ca class=\"tab quiet\" href=\"#/orchestrator\" data-pin=\"switcher.orchestrator\">Orchestrator\u003c/a>\u003c/nav>\u003cdiv class=\"body\">\u003cdiv class=\"card full\" data-pin=\"status-strip\">\u003cdiv class=\"strip\">\u003cspan>\u003cb style=\"color:#c27a00\">2\u003c/b>\u003cspan class=\"small muted\">need you\u003c/span>\u003c/span>\u003cspan>\u003cb>1\u003c/b>\u003cspan class=\"small muted\">working\u003c/span>\u003c/span>\u003cspan>\u003cb>4\u003c/b>\u003cspan class=\"small muted\">todos done\u003c/span>\u003c/span>\u003cspan>\u003cb>1\u003c/b>\u003cspan class=\"small muted\">PR open\u003c/span>\u003c/span>\u003c/div>\u003c/div>\u003cdiv class=\"card\" data-pin=\"escalations\">\u003ch4>Waiting on you (escalations) \u003cspan class=\"count\">2\u003c/span>\u003c/h4>\n\u003cdiv class=\"dec\">\u003cb>#5 Show typing indicators to the whole group?\u003c/b>\u003cdiv class=\"small muted\">blocks group-chat-ui\u003c/div>\u003cdiv class=\"opts\">\u003ca class=\"btn small\" href=\"#/nim-answer\">Yes, everyone\u003c/a>\u003ca class=\"btn small\" href=\"#/nim-answer\">Only in DMs\u003c/a>\u003ca class=\"btn small\" href=\"#/nim-answer\">Not yet\u003c/a>\u003c/div>\u003c/div>\n\u003cdiv class=\"dec\">\u003cb>#6 Add a dependency on nanoid for message ids?\u003c/b>\u003cdiv class=\"small muted\">your rule: no new dependencies without asking\u003c/div>\u003cdiv class=\"opts\">\u003ca class=\"btn small\" href=\"#/nim-answer\">Add nanoid\u003c/a>\u003ca class=\"btn small\" href=\"#/nim-answer\">Use crypto.randomUUID\u003c/a>\u003c/div>\u003c/div>\u003c/div>\u003cdiv class=\"card\" data-pin=\"progress\">\u003ch4>Progress \u003cspan class=\"small muted\">4 of 7\u003c/span>\u003c/h4>\n\u003cul class=\"l small\">\u003cli>✓ Message model\u003c/li>\u003cli>✓ Chat API endpoints\u003c/li>\u003cli>✓ SSE fan-out\u003c/li>\u003cli>✓ Persist history\u003c/li>\u003cli>◐ Composer UI · group-chat-ui\u003c/li>\u003cli>☐ Typing indicators · waiting on #5\u003c/li>\u003cli>☐ e2e message ordering\u003c/li>\u003c/ul>\u003c/div>\u003cdiv class=\"card\" data-pin=\"team\">\u003ch4>Team\u003c/h4>\u003cul class=\"l small\" style=\"list-style:none;padding:0\">\n\u003cli>\u003cspan class=\"spin\">\u003c/span> orchestrator · working\u003c/li>\u003cli>\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span> liaison · idle\u003c/li>\u003cli>\u003cspan class=\"spin\">\u003c/span> group-chat-ui · working\u003c/li>\u003cli>\u003cspan class=\"dot\">\u003c/span> group-chat-api · done\u003c/li>\u003c/ul>\u003c/div>\u003cdiv class=\"card\" data-pin=\"delivery\">\u003ch4>Delivery\u003c/h4>\u003cul class=\"l small\">\u003cli>quirky · qrk-47-group-chat-api · PR #801 merged\u003c/li>\u003cli>quirky · qrk-47-group-chat-ui · no PR yet\u003c/li>\u003c/ul>\u003c/div>\u003cdiv class=\"card\" data-pin=\"docs-links\">\u003ch4>Workstream docs\u003c/h4>\u003cdiv class=\"small\">\u003ca class=\"btn small\" href=\"#/nim-doc\">brief.md\u003c/a> \u003ca class=\"btn small\" href=\"#/nim-doc\">plan.md\u003c/a> \u003ca class=\"btn small\" href=\"#/nim-doc\">log.md\u003c/a>\u003c/div>\u003c/div>\u003c/div>\u003cdiv class=\"dock\">\u003cdiv class=\"input\" data-pin=\"turn-on\" style=\"color:#444\">\u003cspan>The liaison is off for this workstream. Decisions come to you one at a time.\u003c/span>\u003ca class=\"btn pri small\" href=\"#/nim-turn-on\">Turn on\u003c/a>\u003c/div>\u003c/div>\u003c/section>\u003c/div>\u003c/div>\u003cdiv data-state=\"liaison-down\">\u003cdiv class=\"app\">\u003caside class=\"side\">\u003ch6>Workstreams \u003cspan>⌫ +\u003c/span>\u003c/h6>\n\u003cdiv class=\"row\">▾ \u003cspan class=\"dot\">\u003c/span> QRK-47 Group chat\u003c/div>\n\u003ca href=\"#/dashboard\" class=\"row child sel\" data-pin=\"sidebar.dashboard-row\">\u003cspan class=\"muted\">▦\u003c/span>dashboard\u003cspan class=\"r\" data-pin=\"sidebar.row-status\">\u003cspan class=\"count\" style=\"background:#b42318\">!\u003c/span>\u003c/span>\u003c/a>\n\u003cdiv data-pin=\"sidebar.worker-rows\">\n\u003cdiv class=\"row child\">\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span>group-chat-api\u003cspan class=\"r small muted\">worker\u003c/span>\u003c/div>\n\u003cdiv class=\"row child\">\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span>group-chat-ui\u003cspan class=\"r small muted\">worker\u003c/span>\u003c/div>\u003c/div>\n\u003cdiv class=\"row\" style=\"margin-top:14px\">▸ \u003cspan class=\"dot\">\u003c/span> QRK-52 Release notes\u003c/div>\n\u003c/aside>\u003csection class=\"main\">\u003cdiv class=\"hdr\" data-pin=\"header\">\u003cb>QRK-47 Group chat\u003c/b>\u003cspan class=\"muted small\">quirky · zpyoung/qrk-47-group-chat\u003c/span>\n\u003cspan class=\"sw\">\u003cspan class=\"small muted\">Liaison\u003c/span>\u003cspan class=\"toggle \">\u003c/span>\u003ca class=\"btn small\" href=\"#/nim-rules\">Rules\u003c/a>\u003c/span>\u003c/div>\u003cnav class=\"tabs\" data-pin=\"switcher\">\u003ca class=\"tab on \" href=\"#/dashboard\" data-pin=\"switcher.dashboard\">Dashboard\u003c/a>\n\u003ca class=\"tab\" href=\"#/liaison\" data-pin=\"switcher.liaison\">Liaison \u003cspan class=\"small muted\">· not running\u003c/span>\u003c/a>\n\u003ca class=\"tab quiet\" href=\"#/orchestrator\" data-pin=\"switcher.orchestrator\">Orchestrator\u003c/a>\u003c/nav>\u003cdiv class=\"body\">\u003cdiv class=\"banner full\" data-pin=\"banner\">The liaison isn't running. Decisions reach you one at a time until it's back.\u003c/div>\u003cdiv class=\"card full summary\" data-pin=\"summary\">\u003ch4>Summary\n\u003cspan>\u003cspan class=\"small muted\" data-pin=\"summary.stamp\">\u003cspan class=\"stale\">liaison isn't running · last updated 2h ago\u003c/span>\u003c/span> · \u003ca class=\"small\" href=\"#/summary-history\" data-pin=\"summary.history\">History\u003c/a>\u003c/span>\u003c/h4>\n\u003cdiv class=\"small muted\" data-pin=\"summary.changed\" style=\"margin-bottom:6px\">Up to date\u003c/div>\n\u003cp>\u003cspan class=\"lbl\">Where things stand\u003c/span>Message model and API merged (PR #801). Composer UI is about half done on group-chat-ui.\u003c/p>\n\u003cp>\u003cspan class=\"lbl\">Next\u003c/span>Open the UI PR once you answer #5, then add e2e coverage for message ordering.\u003c/p>\n\u003cp>\u003cspan class=\"lbl\">Risks\u003c/span>Ordering after a reconnect isn't tested yet.\u003c/p>\u003c/div>\u003cdiv class=\"card full\" data-pin=\"status-strip\">\u003cdiv class=\"strip\">\u003cspan>\u003cb style=\"color:#c27a00\">2\u003c/b>\u003cspan class=\"small muted\">need you\u003c/span>\u003c/span>\u003cspan>\u003cb>1\u003c/b>\u003cspan class=\"small muted\">working\u003c/span>\u003c/span>\u003cspan>\u003cb>4\u003c/b>\u003cspan class=\"small muted\">todos done\u003c/span>\u003c/span>\u003cspan>\u003cb>1\u003c/b>\u003cspan class=\"small muted\">PR open\u003c/span>\u003c/span>\u003c/div>\u003c/div>\u003cdiv class=\"card\" data-pin=\"escalations\">\u003ch4>Waiting on you (escalations) \u003cspan class=\"count\">2\u003c/span>\u003c/h4>\n\u003cdiv class=\"dec\">\u003cb>#5 Show typing indicators to the whole group?\u003c/b>\u003cdiv class=\"small muted\">blocks group-chat-ui\u003c/div>\u003cdiv class=\"opts\">\u003ca class=\"btn small\" href=\"#/nim-answer\">Yes, everyone\u003c/a>\u003ca class=\"btn small\" href=\"#/nim-answer\">Only in DMs\u003c/a>\u003ca class=\"btn small\" href=\"#/nim-answer\">Not yet\u003c/a>\u003c/div>\u003c/div>\n\u003cdiv class=\"dec\">\u003cb>#6 Add a dependency on nanoid for message ids?\u003c/b>\u003cdiv class=\"small muted\">your rule: no new dependencies without asking\u003c/div>\u003cdiv class=\"opts\">\u003ca class=\"btn small\" href=\"#/nim-answer\">Add nanoid\u003c/a>\u003ca class=\"btn small\" href=\"#/nim-answer\">Use crypto.randomUUID\u003c/a>\u003c/div>\u003c/div>\u003c/div>\u003cdiv class=\"card\" data-pin=\"progress\">\u003ch4>Progress \u003cspan class=\"small muted\">4 of 7\u003c/span>\u003c/h4>\n\u003cul class=\"l small\">\u003cli>✓ Message model\u003c/li>\u003cli>✓ Chat API endpoints\u003c/li>\u003cli>✓ SSE fan-out\u003c/li>\u003cli>✓ Persist history\u003c/li>\u003cli>◐ Composer UI · group-chat-ui\u003c/li>\u003cli>☐ Typing indicators · waiting on #5\u003c/li>\u003cli>☐ e2e message ordering\u003c/li>\u003c/ul>\u003c/div>\u003cdiv class=\"card\" data-pin=\"team\">\u003ch4>Team\u003c/h4>\u003cul class=\"l small\" style=\"list-style:none;padding:0\">\n\u003cli>\u003cspan class=\"spin\">\u003c/span> orchestrator · working\u003c/li>\u003cli>\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span> liaison · idle\u003c/li>\u003cli>\u003cspan class=\"spin\">\u003c/span> group-chat-ui · working\u003c/li>\u003cli>\u003cspan class=\"dot\">\u003c/span> group-chat-api · done\u003c/li>\u003c/ul>\u003c/div>\u003cdiv class=\"card\" data-pin=\"delivery\">\u003ch4>Delivery\u003c/h4>\u003cul class=\"l small\">\u003cli>quirky · qrk-47-group-chat-api · PR #801 merged\u003c/li>\u003cli>quirky · qrk-47-group-chat-ui · no PR yet\u003c/li>\u003c/ul>\u003c/div>\u003cdiv class=\"card\" data-pin=\"docs-links\">\u003ch4>Workstream docs\u003c/h4>\u003cdiv class=\"small\">\u003ca class=\"btn small\" href=\"#/nim-doc\">brief.md\u003c/a> \u003ca class=\"btn small\" href=\"#/nim-doc\">plan.md\u003c/a> \u003ca class=\"btn small\" href=\"#/nim-doc\">log.md\u003c/a>\u003c/div>\u003c/div>\u003c/div>\u003cdiv class=\"dock\">\u003cdiv class=\"input\" data-pin=\"restart\" style=\"color:#444\">\u003cspan>The liaison isn't running. Nothing you type is sent until it's back.\u003c/span>\u003cspan>\u003ca class=\"btn pri small\" href=\"#/nim-restart\">Restart liaison\u003c/a> \u003ca class=\"btn small\" href=\"#/orchestrator\">Orchestrator\u003c/a>\u003c/span>\u003c/div>\u003c/div>\u003c/section>\u003c/div>\u003c/div>\u003c/section>\n\u003csection data-screen=\"liaison\">\u003cdiv data-state=\"default\">\u003cdiv class=\"app\">\u003caside class=\"side\">\u003ch6>Workstreams \u003cspan>⌫ +\u003c/span>\u003c/h6>\n\u003cdiv class=\"row\">▾ \u003cspan class=\"dot\">\u003c/span> QRK-47 Group chat\u003c/div>\n\u003ca href=\"#/dashboard\" class=\"row child sel\" data-pin=\"sidebar.dashboard-row\">\u003cspan class=\"muted\">▦\u003c/span>dashboard\u003cspan class=\"r\" data-pin=\"sidebar.row-status\">\u003cspan class=\"count\">2\u003c/span>\u003c/span>\u003c/a>\n\u003cdiv data-pin=\"sidebar.worker-rows\">\n\u003cdiv class=\"row child\">\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span>group-chat-api\u003cspan class=\"r small muted\">worker\u003c/span>\u003c/div>\n\u003cdiv class=\"row child\">\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span>group-chat-ui\u003cspan class=\"r small muted\">worker\u003c/span>\u003c/div>\u003c/div>\n\u003cdiv class=\"row\" style=\"margin-top:14px\">▸ \u003cspan class=\"dot\">\u003c/span> QRK-52 Release notes\u003c/div>\n\u003c/aside>\u003csection class=\"main\">\u003cdiv class=\"hdr\" data-pin=\"header\">\u003cb>QRK-47 Group chat\u003c/b>\u003cspan class=\"muted small\">quirky · zpyoung/qrk-47-group-chat\u003c/span>\n\u003cspan class=\"sw\">\u003cspan class=\"small muted\">Liaison\u003c/span>\u003cspan class=\"toggle \">\u003c/span>\u003ca class=\"btn small\" href=\"#/nim-rules\">Rules\u003c/a>\u003c/span>\u003c/div>\u003cnav class=\"tabs\" data-pin=\"switcher\">\u003ca class=\"tab \" href=\"#/dashboard\" data-pin=\"switcher.dashboard\">Dashboard\u003c/a>\n\u003ca class=\"tab on\" href=\"#/liaison\" data-pin=\"switcher.liaison\">Liaison\u003c/a>\n\u003ca class=\"tab quiet\" href=\"#/orchestrator\" data-pin=\"switcher.orchestrator\">Orchestrator\u003c/a>\u003c/nav>\u003cdiv class=\"chat\" data-pin=\"transcript\">\n\u003cdiv class=\"msg\">\u003cdiv class=\"who\">Liaison · 9:02\u003c/div>\u003cdiv class=\"bub\">Hi. I've handed your brief to the orchestrator. I'll keep the dashboard summary current and bring you decisions in batches.\u003c/div>\u003c/div>\n\u003cdiv class=\"msg you\">\u003cdiv class=\"who\">You · 9:10\u003c/div>\u003cdiv class=\"bub\">From now on, API work before UI.\u003c/div>\u003c/div>\n\u003cdiv class=\"msg\">\u003cdiv class=\"who\">Liaison · 9:10\u003c/div>\u003cdiv class=\"bub\">Saved as a standing rule and told the orchestrator to reorder.\u003c/div>\u003c/div>\n\u003cdiv class=\"msg\">\u003cdiv class=\"who\">Liaison · 11:48\u003c/div>\u003cdiv class=\"bub\">API is merged (PR #801). I updated the summary. Two decisions need you:\u003c/div>\n\u003cdiv class=\"dec\" data-pin=\"decision-batch\" style=\"max-width:520px\">\u003cb>#5 Show typing indicators to the whole group?\u003c/b>\u003cdiv class=\"opts\">\u003ca class=\"btn small\" href=\"#/nim-answer\">Yes, everyone\u003c/a>\u003ca class=\"btn small\" href=\"#/nim-answer\">Only in DMs\u003c/a>\u003ca class=\"btn small\" href=\"#/nim-answer\">Not yet\u003c/a>\u003c/div>\n\u003cdiv style=\"margin-top:6px\">\u003cb>#6 Add nanoid for message ids?\u003c/b>\u003c/div>\u003cdiv class=\"opts\">\u003ca class=\"btn small\" href=\"#/nim-answer\">Add nanoid\u003c/a>\u003ca class=\"btn small\" href=\"#/nim-answer\">Use crypto.randomUUID\u003c/a>\u003c/div>\u003c/div>\u003c/div>\n\u003c/div>\u003cdiv class=\"dock\">\u003cdiv class=\"input\" data-pin=\"liaison.composer\">\u003cspan>Message the liaison…\u003c/span>\u003cspan>⏎\u003c/span>\u003c/div>\u003c/div>\u003c/section>\u003c/div>\u003c/div>\u003cdiv data-state=\"liaison-off\">\u003cdiv class=\"app\">\u003caside class=\"side\">\u003ch6>Workstreams \u003cspan>⌫ +\u003c/span>\u003c/h6>\n\u003cdiv class=\"row\">▾ \u003cspan class=\"dot\">\u003c/span> QRK-47 Group chat\u003c/div>\n\u003ca href=\"#/dashboard\" class=\"row child sel\" data-pin=\"sidebar.dashboard-row\">\u003cspan class=\"muted\">▦\u003c/span>dashboard\u003cspan class=\"r\" data-pin=\"sidebar.row-status\">\u003cspan class=\"count\">2\u003c/span>\u003c/span>\u003c/a>\n\u003cdiv data-pin=\"sidebar.worker-rows\">\n\u003cdiv class=\"row child\">\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span>group-chat-api\u003cspan class=\"r small muted\">worker\u003c/span>\u003c/div>\n\u003cdiv class=\"row child\">\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span>group-chat-ui\u003cspan class=\"r small muted\">worker\u003c/span>\u003c/div>\u003c/div>\n\u003cdiv class=\"row\" style=\"margin-top:14px\">▸ \u003cspan class=\"dot\">\u003c/span> QRK-52 Release notes\u003c/div>\n\u003c/aside>\u003csection class=\"main\">\u003cdiv class=\"hdr\" data-pin=\"header\">\u003cb>QRK-47 Group chat\u003c/b>\u003cspan class=\"muted small\">quirky · zpyoung/qrk-47-group-chat\u003c/span>\n\u003cspan class=\"sw\">\u003cspan class=\"small muted\">Liaison\u003c/span>\u003cspan class=\"toggle off\">\u003c/span>\u003ca class=\"btn small\" href=\"#/nim-rules\">Rules\u003c/a>\u003c/span>\u003c/div>\u003cnav class=\"tabs\" data-pin=\"switcher\">\u003ca class=\"tab \" href=\"#/dashboard\" data-pin=\"switcher.dashboard\">Dashboard\u003c/a>\n\u003ca class=\"tab on\" href=\"#/liaison\" data-pin=\"switcher.liaison\">Liaison \u003cspan class=\"small muted\">· off\u003c/span>\u003c/a>\n\u003ca class=\"tab quiet\" href=\"#/orchestrator\" data-pin=\"switcher.orchestrator\">Orchestrator\u003c/a>\u003c/nav>\u003cdiv class=\"chat\">\u003cdiv class=\"card\" data-pin=\"liaison.off-notice\" style=\"max-width:480px\">\u003cb>The liaison is off for this workstream.\u003c/b>\u003cp class=\"small muted\">Turn it on to talk to the workstream through one agent, get decisions in batches, and keep a summary on the Dashboard. Your earlier rules and decisions are kept.\u003c/p>\u003ca class=\"btn pri small\" href=\"#/nim-turn-on\">Turn on liaison\u003c/a>\u003c/div>\u003c/div>\u003c/section>\u003c/div>\u003c/div>\u003cdiv data-state=\"liaison-down\">\u003cdiv class=\"app\">\u003caside class=\"side\">\u003ch6>Workstreams \u003cspan>⌫ +\u003c/span>\u003c/h6>\n\u003cdiv class=\"row\">▾ \u003cspan class=\"dot\">\u003c/span> QRK-47 Group chat\u003c/div>\n\u003ca href=\"#/dashboard\" class=\"row child sel\" data-pin=\"sidebar.dashboard-row\">\u003cspan class=\"muted\">▦\u003c/span>dashboard\u003cspan class=\"r\" data-pin=\"sidebar.row-status\">\u003cspan class=\"count\" style=\"background:#b42318\">!\u003c/span>\u003c/span>\u003c/a>\n\u003cdiv data-pin=\"sidebar.worker-rows\">\n\u003cdiv class=\"row child\">\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span>group-chat-api\u003cspan class=\"r small muted\">worker\u003c/span>\u003c/div>\n\u003cdiv class=\"row child\">\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span>group-chat-ui\u003cspan class=\"r small muted\">worker\u003c/span>\u003c/div>\u003c/div>\n\u003cdiv class=\"row\" style=\"margin-top:14px\">▸ \u003cspan class=\"dot\">\u003c/span> QRK-52 Release notes\u003c/div>\n\u003c/aside>\u003csection class=\"main\">\u003cdiv class=\"hdr\" data-pin=\"header\">\u003cb>QRK-47 Group chat\u003c/b>\u003cspan class=\"muted small\">quirky · zpyoung/qrk-47-group-chat\u003c/span>\n\u003cspan class=\"sw\">\u003cspan class=\"small muted\">Liaison\u003c/span>\u003cspan class=\"toggle \">\u003c/span>\u003ca class=\"btn small\" href=\"#/nim-rules\">Rules\u003c/a>\u003c/span>\u003c/div>\u003cnav class=\"tabs\" data-pin=\"switcher\">\u003ca class=\"tab \" href=\"#/dashboard\" data-pin=\"switcher.dashboard\">Dashboard\u003c/a>\n\u003ca class=\"tab on\" href=\"#/liaison\" data-pin=\"switcher.liaison\">Liaison \u003cspan class=\"small muted\">· not running\u003c/span>\u003c/a>\n\u003ca class=\"tab quiet\" href=\"#/orchestrator\" data-pin=\"switcher.orchestrator\">Orchestrator\u003c/a>\u003c/nav>\u003cdiv class=\"chat\" data-pin=\"transcript\" style=\"opacity:.6\">\n\u003cdiv class=\"msg\">\u003cdiv class=\"who\">Liaison · 9:02\u003c/div>\u003cdiv class=\"bub\">Hi. I've handed your brief to the orchestrator. I'll keep the dashboard summary current and bring you decisions in batches.\u003c/div>\u003c/div>\n\u003cdiv class=\"msg you\">\u003cdiv class=\"who\">You · 9:10\u003c/div>\u003cdiv class=\"bub\">From now on, API work before UI.\u003c/div>\u003c/div>\n\u003cdiv class=\"msg\">\u003cdiv class=\"who\">Liaison · 9:10\u003c/div>\u003cdiv class=\"bub\">Saved as a standing rule and told the orchestrator to reorder.\u003c/div>\u003c/div>\n\u003cdiv class=\"msg\">\u003cdiv class=\"who\">Liaison · 11:48\u003c/div>\u003cdiv class=\"bub\">API is merged (PR #801). I updated the summary. Two decisions need you:\u003c/div>\n\u003cdiv class=\"dec\" data-pin=\"decision-batch\" style=\"max-width:520px\">\u003cb>#5 Show typing indicators to the whole group?\u003c/b>\u003cdiv class=\"opts\">\u003ca class=\"btn small\" href=\"#/nim-answer\">Yes, everyone\u003c/a>\u003ca class=\"btn small\" href=\"#/nim-answer\">Only in DMs\u003c/a>\u003ca class=\"btn small\" href=\"#/nim-answer\">Not yet\u003c/a>\u003c/div>\n\u003cdiv style=\"margin-top:6px\">\u003cb>#6 Add nanoid for message ids?\u003c/b>\u003c/div>\u003cdiv class=\"opts\">\u003ca class=\"btn small\" href=\"#/nim-answer\">Add nanoid\u003c/a>\u003ca class=\"btn small\" href=\"#/nim-answer\">Use crypto.randomUUID\u003c/a>\u003c/div>\u003c/div>\u003c/div>\n\u003c/div>\u003cdiv class=\"dock\">\u003cdiv class=\"input\" data-pin=\"liaison.restart\" style=\"color:#444\">\u003cspan>The liaison isn't running.\u003c/span>\u003ca class=\"btn pri small\" href=\"#/nim-restart\">Restart liaison\u003c/a>\u003c/div>\u003c/div>\u003c/section>\u003c/div>\u003c/div>\u003c/section>\n\u003csection data-screen=\"orchestrator\">\u003cdiv data-state=\"default\">\u003cdiv class=\"app\">\u003caside class=\"side\">\u003ch6>Workstreams \u003cspan>⌫ +\u003c/span>\u003c/h6>\n\u003cdiv class=\"row\">▾ \u003cspan class=\"dot\">\u003c/span> QRK-47 Group chat\u003c/div>\n\u003ca href=\"#/dashboard\" class=\"row child sel\" data-pin=\"sidebar.dashboard-row\">\u003cspan class=\"muted\">▦\u003c/span>dashboard\u003cspan class=\"r\" data-pin=\"sidebar.row-status\">\u003cspan class=\"spin\">\u003c/span>\u003c/span>\u003c/a>\n\u003cdiv data-pin=\"sidebar.worker-rows\">\n\u003cdiv class=\"row child\">\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span>group-chat-api\u003cspan class=\"r small muted\">worker\u003c/span>\u003c/div>\n\u003cdiv class=\"row child\">\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span>group-chat-ui\u003cspan class=\"r small muted\">worker\u003c/span>\u003c/div>\u003c/div>\n\u003cdiv class=\"row\" style=\"margin-top:14px\">▸ \u003cspan class=\"dot\">\u003c/span> QRK-52 Release notes\u003c/div>\n\u003c/aside>\u003csection class=\"main\">\u003cdiv class=\"hdr\" data-pin=\"header\">\u003cb>QRK-47 Group chat\u003c/b>\u003cspan class=\"muted small\">quirky · zpyoung/qrk-47-group-chat\u003c/span>\n\u003cspan class=\"sw\">\u003cspan class=\"small muted\">Liaison\u003c/span>\u003cspan class=\"toggle \">\u003c/span>\u003ca class=\"btn small\" href=\"#/nim-rules\">Rules\u003c/a>\u003c/span>\u003c/div>\u003cnav class=\"tabs\" data-pin=\"switcher\">\u003ca class=\"tab \" href=\"#/dashboard\" data-pin=\"switcher.dashboard\">Dashboard\u003c/a>\n\u003ca class=\"tab\" href=\"#/liaison\" data-pin=\"switcher.liaison\">Liaison\u003c/a>\n\u003ca class=\"tab quiet on\" href=\"#/orchestrator\" data-pin=\"switcher.orchestrator\">Orchestrator\u003c/a>\u003c/nav>\u003cdiv class=\"chat\" data-pin=\"orch.protocol-rows\">\n\u003cdiv class=\"proto\">\u003cspan class=\"k\">directive\u003c/span>From the liaison: API work before UI (rule from the user).\u003c/div>\n\u003cdiv class=\"proto\">\u003cspan class=\"k\">report\u003c/span>Merged group-chat-api, PR #801. Composer UI in progress.\u003c/div>\n\u003cdiv class=\"proto\">\u003cspan class=\"k\">decision request\u003c/span>#5 Show typing indicators to the whole group? (refs group-chat-ui)\u003c/div>\n\u003cdiv class=\"msg\">\u003cdiv class=\"who\">Orchestrator · 11:47\u003c/div>\u003cdiv class=\"bub\">group-chat-ui is continuing on the composer while #5 is open.\u003c/div>\u003c/div>\u003c/div>\n\u003cdiv class=\"dock\">\u003cdiv class=\"input\" data-pin=\"orch.hint\">\u003cspan>Message the orchestrator directly… (the liaison sees what you say here)\u003c/span>\u003cspan>⏎\u003c/span>\u003c/div>\u003c/div>\u003c/section>\u003c/div>\u003c/div>\u003cdiv data-state=\"restarting\">\u003cdiv class=\"app\">\u003caside class=\"side\">\u003ch6>Workstreams \u003cspan>⌫ +\u003c/span>\u003c/h6>\n\u003cdiv class=\"row\">▾ \u003cspan class=\"dot\">\u003c/span> QRK-47 Group chat\u003c/div>\n\u003ca href=\"#/dashboard\" class=\"row child sel\" data-pin=\"sidebar.dashboard-row\">\u003cspan class=\"muted\">▦\u003c/span>dashboard\u003cspan class=\"r\" data-pin=\"sidebar.row-status\">\u003cspan class=\"spin\">\u003c/span>\u003c/span>\u003c/a>\n\u003cdiv data-pin=\"sidebar.worker-rows\">\n\u003cdiv class=\"row child\">\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span>group-chat-api\u003cspan class=\"r small muted\">worker\u003c/span>\u003c/div>\n\u003cdiv class=\"row child\">\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span>group-chat-ui\u003cspan class=\"r small muted\">worker\u003c/span>\u003c/div>\u003c/div>\n\u003cdiv class=\"row\" style=\"margin-top:14px\">▸ \u003cspan class=\"dot\">\u003c/span> QRK-52 Release notes\u003c/div>\n\u003c/aside>\u003csection class=\"main\">\u003cdiv class=\"hdr\" data-pin=\"header\">\u003cb>QRK-47 Group chat\u003c/b>\u003cspan class=\"muted small\">quirky · zpyoung/qrk-47-group-chat\u003c/span>\n\u003cspan class=\"sw\">\u003cspan class=\"small muted\">Liaison\u003c/span>\u003cspan class=\"toggle \">\u003c/span>\u003ca class=\"btn small\" href=\"#/nim-rules\">Rules\u003c/a>\u003c/span>\u003c/div>\u003cnav class=\"tabs\" data-pin=\"switcher\">\u003ca class=\"tab \" href=\"#/dashboard\" data-pin=\"switcher.dashboard\">Dashboard\u003c/a>\n\u003ca class=\"tab\" href=\"#/liaison\" data-pin=\"switcher.liaison\">Liaison\u003c/a>\n\u003ca class=\"tab quiet on\" href=\"#/orchestrator\" data-pin=\"switcher.orchestrator\">Orchestrator\u003cspan class=\"dot\" style=\"background:#c27a00\">\u003c/span>\u003c/a>\u003c/nav>\u003cdiv class=\"chat\">\u003cdiv class=\"banner\" style=\"background:#fff6e5;border-color:#f0d9a8;color:#6b4a00\">The orchestrator is restarting. It picks up from the workstream record.\u003c/div>\u003c/div>\u003cdiv class=\"chat\" data-pin=\"orch.protocol-rows\" style=\"opacity:.6\">\n\u003cdiv class=\"proto\">\u003cspan class=\"k\">directive\u003c/span>From the liaison: API work before UI (rule from the user).\u003c/div>\n\u003cdiv class=\"proto\">\u003cspan class=\"k\">report\u003c/span>Merged group-chat-api, PR #801. Composer UI in progress.\u003c/div>\n\u003cdiv class=\"proto\">\u003cspan class=\"k\">decision request\u003c/span>#5 Show typing indicators to the whole group? (refs group-chat-ui)\u003c/div>\n\u003cdiv class=\"msg\">\u003cdiv class=\"who\">Orchestrator · 11:47\u003c/div>\u003cdiv class=\"bub\">group-chat-ui is continuing on the composer while #5 is open.\u003c/div>\u003c/div>\u003c/div>\u003c/section>\u003c/div>\u003c/div>\u003c/section>\n\u003csection data-screen=\"summary-history\">\u003cdiv data-state=\"default\">\u003cdiv class=\"app\">\u003caside class=\"side\">\u003ch6>Workstreams \u003cspan>⌫ +\u003c/span>\u003c/h6>\n\u003cdiv class=\"row\">▾ \u003cspan class=\"dot\">\u003c/span> QRK-47 Group chat\u003c/div>\n\u003ca href=\"#/dashboard\" class=\"row child sel\" data-pin=\"sidebar.dashboard-row\">\u003cspan class=\"muted\">▦\u003c/span>dashboard\u003cspan class=\"r\" data-pin=\"sidebar.row-status\">\u003cspan class=\"spin\">\u003c/span>\u003c/span>\u003c/a>\n\u003cdiv data-pin=\"sidebar.worker-rows\">\n\u003cdiv class=\"row child\">\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span>group-chat-api\u003cspan class=\"r small muted\">worker\u003c/span>\u003c/div>\n\u003cdiv class=\"row child\">\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span>group-chat-ui\u003cspan class=\"r small muted\">worker\u003c/span>\u003c/div>\u003c/div>\n\u003cdiv class=\"row\" style=\"margin-top:14px\">▸ \u003cspan class=\"dot\">\u003c/span> QRK-52 Release notes\u003c/div>\n\u003c/aside>\u003csection class=\"main\">\u003cdiv class=\"hdr\" data-pin=\"header\">\u003cb>QRK-47 Group chat\u003c/b>\u003cspan class=\"muted small\">quirky · zpyoung/qrk-47-group-chat\u003c/span>\n\u003cspan class=\"sw\">\u003cspan class=\"small muted\">Liaison\u003c/span>\u003cspan class=\"toggle \">\u003c/span>\u003ca class=\"btn small\" href=\"#/nim-rules\">Rules\u003c/a>\u003c/span>\u003c/div>\u003cnav class=\"tabs\" data-pin=\"switcher\">\u003ca class=\"tab on \" href=\"#/dashboard\" data-pin=\"switcher.dashboard\">Dashboard\u003c/a>\n\u003ca class=\"tab\" href=\"#/liaison\" data-pin=\"switcher.liaison\">Liaison\u003c/a>\n\u003ca class=\"tab quiet\" href=\"#/orchestrator\" data-pin=\"switcher.orchestrator\">Orchestrator\u003c/a>\u003c/nav>\u003cdiv class=\"body\">\u003cdiv class=\"card full summary\" data-pin=\"summary\">\u003ch4>Summary\n\u003cspan>\u003cspan class=\"small muted\" data-pin=\"summary.stamp\">liaison · updated 12m ago\u003c/span> · \u003ca class=\"small\" href=\"#/summary-history\" data-pin=\"summary.history\">History\u003c/a>\u003c/span>\u003c/h4>\n\u003cdiv class=\"small\" data-pin=\"summary.changed\" style=\"margin-bottom:6px;color:#2f6feb\">2 changes since you looked · \u003ca class=\"btn small\" href=\"javascript:void(0)\" onclick=\"this.closest('.summary').querySelectorAll('.chg').forEach(e=>e.classList.remove('chg'));this.parentNode.textContent='Up to date'\">Mark seen\u003c/a>\u003c/div>\n\u003cp class=\"chg\">\u003cspan class=\"lbl\">Where things stand\u003c/span>Message model and API merged (PR #801). Composer UI is about half done on group-chat-ui.\u003c/p>\n\u003cp class=\"chg\">\u003cspan class=\"lbl\">Next\u003c/span>Open the UI PR once you answer #5, then add e2e coverage for message ordering.\u003c/p>\n\u003cp>\u003cspan class=\"lbl\">Risks\u003c/span>Ordering after a reconnect isn't tested yet.\u003c/p>\u003c/div>\u003c/div>\u003c/section>\u003c/div>\u003cdiv class=\"sheet\">\u003cdiv class=\"pane\" data-pin=\"history.list\">\u003cdiv style=\"display:flex;justify-content:space-between\">\u003cb>Summary history\u003c/b>\u003ca class=\"btn small\" href=\"#/dashboard\">Close\u003c/a>\u003c/div>\n\u003cdiv class=\"ver\">\u003cdiv class=\"small muted\">Today 11:48 · after orchestrator report\u003c/div>\u003cdiv class=\"small\" data-pin=\"history.diff\">\u003cb>Where things stand\u003c/b> \u003cspan class=\"del\">API endpoints in review.\u003c/span> \u003cspan class=\"ins\">Message model and API merged (PR #801).\u003c/span>\u003cbr>\u003cb>Next\u003c/b> \u003cspan class=\"del\">Merge the API PR.\u003c/span> \u003cspan class=\"ins\">Open the UI PR once you answer #5.\u003c/span>\u003c/div>\u003c/div>\n\u003cdiv class=\"ver\">\u003cdiv class=\"small muted\">Today 10:15 · you asked\u003c/div>\u003cdiv class=\"small\">Where things stand: API endpoints in review. Next: Merge the API PR. Risks: Ordering after a reconnect isn't tested yet.\u003c/div>\u003c/div>\n\u003cdiv class=\"ver\">\u003cdiv class=\"small muted\">Today 9:30 · first report\u003c/div>\u003cdiv class=\"small\">Where things stand: Orchestrator split the work into api and ui. Next: Message model.\u003c/div>\u003c/div>\u003c/div>\u003c/div>\u003c/div>\u003c/section>\n\u003csection data-screen=\"old-host\">\u003cdiv data-state=\"default\">\u003cdiv class=\"app\">\u003caside class=\"side\">\u003ch6>Workstreams \u003cspan>⌫ +\u003c/span>\u003c/h6>\n\u003cdiv class=\"row\">▾ \u003cspan class=\"dot\">\u003c/span> QRK-47 Group chat\u003c/div>\n\u003ca href=\"#/dashboard\" class=\"row child sel\" data-pin=\"sidebar.orchestrator-row\">\u003cspan class=\"muted\">⌬\u003c/span>orchestrator\u003cspan class=\"r\" data-pin=\"sidebar.row-status\">\u003cspan class=\"spin\">\u003c/span>\u003c/span>\u003c/a>\n\u003cdiv data-pin=\"sidebar.worker-rows\">\n\u003cdiv class=\"row child\">\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span>group-chat-api\u003cspan class=\"r small muted\">worker\u003c/span>\u003c/div>\n\u003cdiv class=\"row child\">\u003cspan class=\"dot\" style=\"background:#2f6feb\">\u003c/span>group-chat-ui\u003cspan class=\"r small muted\">worker\u003c/span>\u003c/div>\u003c/div>\n\u003cdiv class=\"row\" style=\"margin-top:14px\">▸ \u003cspan class=\"dot\">\u003c/span> QRK-52 Release notes\u003c/div>\n\u003c/aside>\u003csection class=\"main\">\u003cdiv class=\"hdr\">\u003cb>Orchestrator\u003c/b>\u003cspan class=\"muted small\">QRK-47 Group chat · host doesn't support the liaison\u003c/span>\u003c/div>\n\u003cdiv class=\"chat\">\u003cdiv class=\"msg\">\u003cdiv class=\"who\">Orchestrator\u003c/div>\u003cdiv class=\"bub\">Working on the composer UI. I'll ask you when I need a decision.\u003c/div>\u003c/div>\u003c/div>\n\u003cdiv class=\"dock\">\u003cdiv class=\"input\">\u003cspan>Message the orchestrator…\u003c/span>\u003cspan>⏎\u003c/span>\u003c/div>\u003c/div>\u003c/section>\u003c/div>\u003c/div>\u003c/section>\n\u003csection data-screen=\"mobile\">\u003cdiv data-state=\"default\">\u003cdiv class=\"phone\">\u003cdiv class=\"top\">\u003cdiv class=\"small muted\">‹ Workstreams\u003c/div>\u003cb>QRK-47 Group chat\u003c/b>\n\u003cdiv class=\"seg\" data-pin=\"m.segmented\">\u003ca class=\"on\" href=\"javascript:void(0)\" onclick=\"mseg(this,'d')\">Dashboard\u003c/a>\u003ca href=\"javascript:void(0)\" onclick=\"mseg(this,'l')\">Liaison\u003c/a>\u003ca class=\"quiet\" href=\"javascript:void(0)\" onclick=\"mseg(this,'o')\">Orchestrator\u003c/a>\u003c/div>\u003c/div>\n\u003cdiv class=\"pbody\">\u003cdiv class=\"ppanel on\" data-panel=\"d\">\n\u003cdiv class=\"card summary\" data-pin=\"m.summary\" style=\"margin-bottom:10px\">\u003cdiv class=\"small muted\">liaison · updated 12m ago\u003c/div>\u003cp>\u003cb>Where things stand\u003c/b> Message model and API merged. Composer UI half done.\u003c/p>\u003cp>\u003cb>Next\u003c/b> UI PR after you answer #5.\u003c/p>\u003cp>\u003cb>Risks\u003c/b> Reconnect ordering untested.\u003c/p>\u003c/div>\n\u003cdiv class=\"card\" data-pin=\"m.status\" style=\"margin-bottom:10px\">\u003cb style=\"color:#1f2328\">All moving\u003c/b> \u003cspan class=\"small muted\">· 2 working · 4 of 7 done\u003c/span>\u003c/div>\n\n\u003cdiv class=\"input\" data-pin=\"m.composer\" style=\"margin-top:10px\">\u003cspan>Ask the liaison…\u003c/span>\u003cspan>⏎\u003c/span>\u003c/div>\u003c/div>\u003cdiv class=\"ppanel\" data-panel=\"l\" data-pin=\"m.chat\">\u003cdiv class=\"msg\">\u003cdiv class=\"who\">Liaison · 11:48\u003c/div>\u003cdiv class=\"bub\">API is merged. Two decisions need you.\u003c/div>\u003c/div>\u003cdiv class=\"msg you\">\u003cdiv class=\"who\">You\u003c/div>\u003cdiv class=\"bub\">Hold the UI PR until tomorrow.\u003c/div>\u003c/div>\u003cdiv class=\"input\" style=\"margin-top:10px\">\u003cspan>Message the liaison…\u003c/span>\u003cspan>⏎\u003c/span>\u003c/div>\u003c/div>\u003cdiv class=\"ppanel\" data-panel=\"o\">\u003cdiv class=\"proto\">\u003cspan class=\"k\">report\u003c/span>Merged group-chat-api, PR #801.\u003c/div>\u003cdiv class=\"input\" data-pin=\"m.orch-hint\" style=\"margin-top:10px\">\u003cspan>Message the orchestrator directly… (the liaison sees this)\u003c/span>\u003c/div>\u003c/div>\u003c/div>\u003c/div>\u003c/div>\u003cdiv data-state=\"needs-you\">\u003cdiv class=\"phone\">\u003cdiv class=\"top\">\u003cdiv class=\"small muted\">‹ Workstreams\u003c/div>\u003cb>QRK-47 Group chat\u003c/b>\n\u003cdiv class=\"seg\" data-pin=\"m.segmented\">\u003ca class=\"on\" href=\"javascript:void(0)\" onclick=\"mseg(this,'d')\">Dashboard\u003c/a>\u003ca href=\"javascript:void(0)\" onclick=\"mseg(this,'l')\">Liaison\u003c/a>\u003ca class=\"quiet\" href=\"javascript:void(0)\" onclick=\"mseg(this,'o')\">Orchestrator\u003c/a>\u003c/div>\u003c/div>\n\u003cdiv class=\"pbody\">\u003cdiv class=\"ppanel on\" data-panel=\"d\">\n\u003cdiv class=\"card summary\" data-pin=\"m.summary\" style=\"margin-bottom:10px\">\u003cdiv class=\"small muted\">liaison · updated 12m ago\u003c/div>\u003cp>\u003cb>Where things stand\u003c/b> Message model and API merged. Composer UI half done.\u003c/p>\u003cp>\u003cb>Next\u003c/b> UI PR after you answer #5.\u003c/p>\u003cp>\u003cb>Risks\u003c/b> Reconnect ordering untested.\u003c/p>\u003c/div>\n\u003cdiv class=\"card\" data-pin=\"m.status\" style=\"margin-bottom:10px\">\u003cb style=\"color:#c27a00\">2 need you\u003c/b> \u003cspan class=\"small muted\">· 2 working · 4 of 7 done\u003c/span>\u003c/div>\n\u003cdiv class=\"dec\" data-pin=\"m.decision-card\">\u003cdiv class=\"small muted\">1 of 2\u003c/div>\u003cb>#5 Show typing indicators to the whole group?\u003c/b>\u003cdiv class=\"opts\">\u003ca class=\"btn small\" href=\"#/nim-answer\">Yes, everyone\u003c/a>\u003ca class=\"btn small\" href=\"#/nim-answer\">Only in DMs\u003c/a>\u003ca class=\"btn small\" href=\"#/nim-answer\">Not yet\u003c/a>\u003c/div>\u003c/div>\n\u003cdiv class=\"input\" data-pin=\"m.composer\" style=\"margin-top:10px\">\u003cspan>Ask the liaison…\u003c/span>\u003cspan>⏎\u003c/span>\u003c/div>\u003c/div>\u003cdiv class=\"ppanel\" data-panel=\"l\" data-pin=\"m.chat\">\u003cdiv class=\"msg\">\u003cdiv class=\"who\">Liaison · 11:48\u003c/div>\u003cdiv class=\"bub\">API is merged. Two decisions need you.\u003c/div>\u003c/div>\u003cdiv class=\"msg you\">\u003cdiv class=\"who\">You\u003c/div>\u003cdiv class=\"bub\">Hold the UI PR until tomorrow.\u003c/div>\u003c/div>\u003cdiv class=\"input\" style=\"margin-top:10px\">\u003cspan>Message the liaison…\u003c/span>\u003cspan>⏎\u003c/span>\u003c/div>\u003c/div>\u003cdiv class=\"ppanel\" data-panel=\"o\">\u003cdiv class=\"proto\">\u003cspan class=\"k\">report\u003c/span>Merged group-chat-api, PR #801.\u003c/div>\u003cdiv class=\"input\" data-pin=\"m.orch-hint\" style=\"margin-top:10px\">\u003cspan>Message the orchestrator directly… (the liaison sees this)\u003c/span>\u003c/div>\u003c/div>\u003c/div>\u003c/div>\u003c/div>\u003c/section>\n\u003cscript>\nfunction mseg(a,k){var p=a.closest('.phone');p.querySelectorAll('.seg a').forEach(function(x){x.classList.toggle('on',x===a)});p.querySelectorAll('.ppanel').forEach(function(x){x.classList.toggle('on',x.dataset.panel===k)})}\nfunction nim(){var h=location.hash.replace('#/','');var n=document.getElementById('nim');if(h.indexOf('nim-')===0){n.style.display='block';document.getElementById('nimw').textContent=h.slice(4).replace('-',' ')}else{n.style.display='none'}}\nwindow.addEventListener('hashchange',nim);nim();\n\u003c/script>\u003c/body>\u003c/html>"}</script>
+<script>/**
+ * Pure logic for the mock review harness. Loaded two ways: inlined as a classic script in
+ * mock-harness.html (exposes `QuirkMockCore`) and `require`d by app/scripts/check-harness.ts.
+ * No DOM access, no network, so every rule here is testable from Node.
+ */
+(function (root) {
+  'use strict'
+
+  var PIN_ID = /^mock:v([1-9][0-9]{0,3})\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,40})\/([a-z0-9][a-z0-9._-]{0,79})\/x([0-9]{1,3})-y([0-9]{1,3})$/
+
+  function clampPct(n) {
+    var v = Math.round(Number(n))
+    if (!isFinite(v)) return 0
+    return Math.max(0, Math.min(100, v))
+  }
+
+  /** Parses a pin block id into its parts, or returns null for anything that is not exactly a pin id. */
+  function parsePinId(id) {
+    if (typeof id !== 'string') return null
+    var m = PIN_ID.exec(id)
+    if (!m) return null
+    var x = Number(m[5])
+    var y = Number(m[6])
+    if (x > 100 || y > 100) return null
+    return { version: Number(m[1]), screen: m[2], state: m[3], pin: m[4], x: x, y: y }
+  }
+
+  /** Builds a pin block id; offsets are rounded and clamped to 0-100, anything else invalid throws. */
+  function formatPinId(p) {
+    var id = 'mock:v' + p.version + '/' + p.screen + '/' + p.state + '/' + p.pin + '/x' + clampPct(p.x) + '-y' + clampPct(p.y)
+    if (!parsePinId(id)) throw new Error('invalid pin id parts: ' + id)
+    return id
+  }
+
+  /**
+   * Decides how a pin is shown while `viewed` is on screen.
+   *   draw        its own version: drawn at the element plus offset
+   *   reanchored  older version and the element key still exists: drawn there with a "from vN" badge
+   *   orphaned    older version and the key is gone: listed, never drawn on another element
+   *   hidden      newer than the version viewed (or than the latest)
+   * `keys` is the set (or array) of data-pin keys present in the pin's screen and state in the viewed version.
+   */
+  function placePin(pin, viewed, latest, keys) {
+    if (pin.version > viewed || pin.version > latest) return 'hidden'
+    if (pin.version === viewed) return 'draw'
+    var present = keys instanceof Set ? keys.has(pin.pin) : Array.isArray(keys) && keys.indexOf(pin.pin) !== -1
+    return present ? 'reanchored' : 'orphaned'
+  }
+
+  /**
+   * Placement of a pin from the viewed version's own screen inventory. A pin of an older version whose
+   * screen or state the viewed version no longer lists is orphaned. When the screen and state exist,
+   * `keysFor(screen, state)` returns the data-pin keys rendered there (array or Set), or null when that
+   * screen is not rendered right now, which leaves the pin `unknown`: neither orphaned nor drawn.
+   */
+  function classifyPin(pin, viewed, latest, doc, keysFor) {
+    if (pin.version > viewed || pin.version > latest) return 'hidden'
+    if (pin.version === viewed) return 'draw'
+    var screen = screenList(doc).filter(function (s) { return s.id === pin.screen })[0]
+    if (!screen || !Array.isArray(screen.states) || screen.states.indexOf(pin.state) === -1) return 'orphaned'
+    var keys = keysFor(pin.screen, pin.state)
+    if (keys === null || keys === undefined) return 'unknown'
+    return placePin(pin, viewed, latest, keys)
+  }
+
+  /**
+   * The data-pin keys a pin's screen and state offers for classification, as a Set, or null for "cannot
+   * tell yet". `keys` is the array of keys found in the viewed document, or null when no element for the
+   * screen exists there. A missing screen element is only evidence of absence once the viewed document
+   * has loaded and the pin's screen is the one on show; before that, or for another screen, it is unknown.
+   */
+  function viewedKeys(loaded, currentScreen, screenId, keys) {
+    if (keys !== null && keys !== undefined) return new Set(keys)
+    return loaded && currentScreen === screenId ? new Set() : null
+  }
+
+  /**
+   * The elements of a screen that carry data-pin for `state`: the screen element itself (when it has a
+   * data-pin) followed by its descendants. `descendants` is every `[data-pin]` node inside `scr`.
+   */
+  function pinNodes(scr, state, descendants) {
+    var all = [scr].concat(Array.prototype.slice.call(descendants))
+    return all.filter(function (p) {
+      if (p.getAttribute('data-pin') === null) return false
+      var st = p.closest('[data-state]')
+      if (!st || st === scr || !scr.contains(st)) return true
+      return !state || st.getAttribute('data-state') === state
+    })
+  }
+
+  function screenList(doc) {
+    if (Array.isArray(doc)) return doc
+    return doc && Array.isArray(doc.screens) ? doc.screens : []
+  }
+
+  function isKnownScreen(doc, id) {
+    return screenList(doc).some(function (s) { return s.id === id })
+  }
+
+  /** Inventory screen ids not yet visited, in inventory order. */
+  function unvisitedScreens(doc, visited) {
+    var seen = visited instanceof Set ? visited : new Set(visited || [])
+    return screenList(doc)
+      .map(function (s) { return s.id })
+      .filter(function (id) { return !seen.has(id) })
+  }
+
+  /** Elements with no repo component while the repo has a UI layer. */
+  function deriveGaps(doc) {
+    if (!doc || doc.ui_layer !== true) return []
+    var gaps = []
+    screenList(doc).forEach(function (s) {
+      ;(s.elements || []).forEach(function (e) {
+        if (e.component === null) gaps.push({ screen: s.id, pin: e.pin, label: e.label })
+      })
+    })
+    return gaps
+  }
+
+  /** Screen id named by `#/<id>`; an empty hash is the first screen, an unknown id is returned as is. */
+  function currentScreenId(hash, doc) {
+    var h = String(hash || '').replace(/^#/, '').replace(/^\//, '')
+    var id = h.split(/[/?]/)[0]
+    try {
+      id = decodeURIComponent(id)
+    } catch (e) {
+      // keep the raw text
+    }
+    if (id) return id
+    var screens = screenList(doc)
+    return screens.length ? screens[0].id : null
+  }
+
+  var RAW_TEXT = { script: 1, style: 1, textarea: 1, title: 1, xmp: 1, iframe: 1, noembed: 1, noframes: 1, noscript: 1 }
+
+  /**
+   * Inserts <base href="about:srcdoc"> as the first child of the mock's real <head>. Comments, raw-text
+   * elements (script, style, ...) and quoted attribute values are skipped, so `<head>` text inside them is
+   * never mistaken for the head. With no head before the body, one is created right after <html>, else
+   * after the doctype, else at the start.
+   */
+  function withBase(html) {
+    var base = '<base href="about:srcdoc">'
+    var len = html.length
+    var i = 0
+    var doctypeEnd = 0
+    var htmlEnd = -1
+    var sawTag = false
+    while (i < len) {
+      var lt = html.indexOf('<', i)
+      if (lt === -1) break
+      var next = html.charAt(lt + 1)
+      if (html.substr(lt, 4) === '<!--') {
+        var close = html.indexOf('-->', lt + 2)
+        i = close === -1 ? len : close + 3
+        continue
+      }
+      if (next === '!' || next === '?' || next === '/') {
+        var gt = html.indexOf('>', lt + 2)
+        if (next === '!' && !sawTag && gt !== -1 && /^<!doctype/i.test(html.substr(lt, 9))) doctypeEnd = gt + 1
+        i = gt === -1 ? len : gt + 1
+        continue
+      }
+      if (!/[a-zA-Z]/.test(next)) {
+        i = lt + 1
+        continue
+      }
+      var j = lt + 1
+      while (j < len && !/[\s/>]/.test(html.charAt(j))) j += 1
+      var name = html.slice(lt + 1, j).toLowerCase()
+      while (j < len && html.charAt(j) !== '>') {
+        if (html.charAt(j) === '=') {
+          j += 1
+          while (j < len && /\s/.test(html.charAt(j))) j += 1
+          var q = html.charAt(j)
+          if (q === '"' || q === "'") {
+            var endQuote = html.indexOf(q, j + 1)
+            j = endQuote === -1 ? len : endQuote + 1
+          }
+          continue
+        }
+        j += 1
+      }
+      var tagEnd = j < len ? j + 1 : len
+      sawTag = true
+      if (name === 'head') return html.slice(0, tagEnd) + base + html.slice(tagEnd)
+      if (name === 'body' || name === 'frameset') break
+      if (name === 'html' && htmlEnd === -1) htmlEnd = tagEnd
+      i = tagEnd
+      if (RAW_TEXT[name] === 1) {
+        var closer = new RegExp('</' + name + '(?=[\\s/>])', 'ig')
+        closer.lastIndex = tagEnd
+        var found = closer.exec(html)
+        i = found ? found.index : len
+      }
+    }
+    var pos = htmlEnd !== -1 ? htmlEnd : doctypeEnd
+    return html.slice(0, pos) + '<head>' + base + '</head>' + html.slice(pos)
+  }
+
+  /**
+   * Whether the version registered under `boot.version` was replaced after this page was served. Only
+   * app mode compares, and only when both sides carry a revision.
+   */
+  function isStale(boot, snap) {
+    if (!boot || boot.mode !== 'app' || !snap || !snap.mocks || !snap.mocks.revisions) return false
+    var current = snap.mocks.revisions[String(boot.version)]
+    return typeof boot.revision === 'string' && typeof current === 'string' && current !== boot.revision
+  }
+
+  /** Whether comment mode and the verdict bar are allowed for this boot and snapshot. */
+  function canReview(boot, snap) {
+    if (!boot || boot.mode !== 'app' || !snap || !snap.step) return false
+    if (isStale(boot, snap)) return false
+    if (snap.step_state !== 'open') return false
+    if (snap.step.kind !== 'mock-review' || snap.step.version !== boot.version) return false
+    return !!snap.mocks && snap.mocks.latest === boot.version
+  }
+
+  /** Integer percentage offset of a point inside a box, clamped to 0-100. */
+  function offsetPct(rect, clientX, clientY) {
+    if (!rect.width || !rect.height) return { x: 0, y: 0 }
+    return {
+      x: clampPct(((clientX - rect.left) / rect.width) * 100),
+      y: clampPct(((clientY - rect.top) / rect.height) * 100),
+    }
+  }
+
+  function lastAgentMessage(thread) {
+    var msgs = (thread && thread.messages) || []
+    for (var i = msgs.length - 1; i >= 0; i -= 1) if (msgs[i].from === 'agent') return msgs[i]
+    return null
+  }
+
+  var api = {
+    parsePinId: parsePinId,
+    formatPinId: formatPinId,
+    placePin: placePin,
+    classifyPin: classifyPin,
+    viewedKeys: viewedKeys,
+    pinNodes: pinNodes,
+    isStale: isStale,
+    isKnownScreen: isKnownScreen,
+    unvisitedScreens: unvisitedScreens,
+    deriveGaps: deriveGaps,
+    currentScreenId: currentScreenId,
+    withBase: withBase,
+    canReview: canReview,
+    offsetPct: offsetPct,
+    lastAgentMessage: lastAgentMessage,
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = api
+  else root.QuirkMockCore = api
+})(typeof globalThis !== 'undefined' ? globalThis : this)
+</script>
+<script>
+(function () {
+  'use strict'
+  var Core = window.QuirkMockCore
+  var bootNode = document.querySelector('script[type="application/json"]')
+  var boot = null
+  try { boot = JSON.parse(bootNode.textContent) } catch (e) { boot = null }
+  var $ = function (id) { return document.getElementById(id) }
+
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag)
+    Object.keys(attrs || {}).forEach(function (k) {
+      var v = attrs[k]
+      if (v === null || v === undefined || v === false) return
+      if (k === 'class') n.className = v
+      else if (k === 'text') n.textContent = v
+      else if (k.slice(0, 2) === 'on') n.addEventListener(k.slice(2), v)
+      else n.setAttribute(k, v === true ? '' : v)
+    })
+    ;(kids || []).forEach(function (c) {
+      if (c === null || c === undefined || c === false) return
+      n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c)
+    })
+    return n
+  }
+  function clear(n) { while (n.firstChild) n.removeChild(n.firstChild) }
+
+  if (!boot || !boot.screens) {
+    document.body.insertBefore(el('p', { text: 'This page needs a mock to review. It was opened without one.', style: 'padding:16px' }), document.body.firstChild)
+    return
+  }
+
+  var appMode = boot.mode === 'app' && !!boot.token
+  var screens = boot.screens.screens || []
+  var uiLayer = boot.screens.ui_layer === true
+  var changed = new Set(boot.changed || [])
+  var gaps = Core.deriveGaps(boot.screens)
+  var frame = $('mock-frame')
+  var frameBox = $('frame-box')
+
+  var S = {
+    mode: 'interact',
+    viewport: 'desktop',
+    showChanges: false,
+    screenId: Core.currentScreenId('', boot.screens),
+    states: {},
+    visited: new Set(),
+    marks: new Set(),
+    snap: null,
+    paused: false,
+    openThread: null,
+    note: null,
+    panel: null,
+    changesText: '',
+    submitting: false,
+    verdictError: '',
+    notice: '',
+    noticeError: false,
+  }
+  var inner = null
+  var hoverEl = null
+  var dotPos = {}
+  var noticeTimer = null
+  var frameTick = 0
+
+  var visitedKey = 'quirk-mock-visited-v' + boot.version
+  try {
+    var saved = JSON.parse(sessionStorage.getItem(visitedKey) || '[]')
+    if (Array.isArray(saved)) saved.forEach(function (id) { S.visited.add(id) })
+  } catch (e) { /* storage can be unavailable; visited then lives for this page only */ }
+  function saveVisited() {
+    try { sessionStorage.setItem(visitedKey, JSON.stringify(Array.from(S.visited))) } catch (e) { /* see above */ }
+  }
+
+  // ---- derived values -------------------------------------------------------
+  function screenById(id) {
+    for (var i = 0; i < screens.length; i += 1) if (screens[i].id === id) return screens[i]
+    return null
+  }
+  function currentState() {
+    var s = screenById(S.screenId)
+    if (!s || !s.states || !s.states.length) return null
+    return S.states[s.id] || s.states[0]
+  }
+  function latestVersion() {
+    return S.snap && S.snap.mocks && S.snap.mocks.latest ? S.snap.mocks.latest : boot.latest
+  }
+  function versionList() {
+    var v = S.snap && S.snap.mocks && S.snap.mocks.versions ? S.snap.mocks.versions : boot.versions
+    return v && v.length ? v : [boot.version]
+  }
+  function canReview() { return Core.canReview(boot, S.snap) }
+  function staleVersion() { return Core.isStale(boot, S.snap) }
+  function readOnlyVersion() { return appMode && S.snap !== null && boot.version !== latestVersion() }
+
+  // ---- inner document lookups (attribute compares avoid selector escaping) ----
+  function findAttr(nodes, attr, value) {
+    for (var i = 0; i < nodes.length; i += 1) if (nodes[i].getAttribute(attr) === value) return nodes[i]
+    return null
+  }
+  function screenEl(id) {
+    return inner ? findAttr(inner.doc.querySelectorAll('[data-screen]'), 'data-screen', id) : null
+  }
+  function stateEls(scr) {
+    return Array.prototype.filter.call(scr.querySelectorAll('[data-state]'), function (e) { return e.closest('[data-screen]') === scr })
+  }
+  /** Elements keyed with data-pin in a screen and state, or null when the screen is not in the DOM. */
+  function pinEls(screenId, state) {
+    var scr = screenEl(screenId)
+    if (!scr) return null
+    var states = stateEls(scr)
+    if (states.length && state && !findAttr(states, 'data-state', state)) return []
+    return Core.pinNodes(scr, state, scr.querySelectorAll('[data-pin]'))
+  }
+  function visibleBox(node) {
+    var r = node.getBoundingClientRect()
+    return r.width > 0 || r.height > 0 ? r : null
+  }
+  function inventoryLabel(key) {
+    var s = screenById(S.screenId)
+    var elements = (s && s.elements) || []
+    for (var i = 0; i < elements.length; i += 1) {
+      if (elements[i].pin !== key) continue
+      if (uiLayer) return elements[i].component === null ? 'gap' : elements[i].component
+      return elements[i].label
+    }
+    return ''
+  }
+
+  // ---- pins -----------------------------------------------------------------
+  /** Every thread that is a pin, with its placement relative to the version on screen. */
+  function pinThreads() {
+    var out = []
+    var threads = (S.snap && S.snap.threads) || []
+    var n = 0
+    threads.forEach(function (t) {
+      var pin = Core.parsePinId(t.block_id)
+      if (!pin) return
+      n += 1
+      var placement = Core.classifyPin(pin, boot.version, latestVersion(), boot.screens, function (screenId, state) {
+        var els = pinEls(screenId, state)
+        return Core.viewedKeys(!!inner, S.screenId, screenId, els === null ? null : els.map(function (e) { return e.getAttribute('data-pin') }))
+      })
+      out.push({ n: n, thread: t, pin: pin, placement: placement })
+    })
+    return out.filter(function (p) { return p.placement !== 'hidden' })
+  }
+
+  function renderOverlay() {
+    var changesLayer = $('layer-changes')
+    var pinsLayer = $('layer-pins')
+    clear(changesLayer)
+    clear(pinsLayer)
+    dotPos = {}
+    if (!inner) return
+    if (S.showChanges) {
+      Array.prototype.forEach.call(inner.doc.querySelectorAll('[data-pin]'), function (node) {
+        if (!changed.has(node.getAttribute('data-pin'))) return
+        var r = visibleBox(node)
+        if (!r) return
+        changesLayer.appendChild(el('div', { class: 'box changed', style: 'left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px' }, [el('span', { class: 'tag', text: 'changed' })]))
+      })
+    }
+    if (appMode) {
+      var state = currentState()
+      pinThreads().forEach(function (p) {
+        if (p.placement !== 'draw' && p.placement !== 'reanchored') return
+        if (p.pin.screen !== S.screenId || (state && p.pin.state !== state)) return
+        var els = pinEls(p.pin.screen, p.pin.state) || []
+        var target = null
+        for (var i = 0; i < els.length; i += 1) {
+          if (els[i].getAttribute('data-pin') === p.pin.pin && visibleBox(els[i])) { target = els[i]; break }
+        }
+        if (!target) return
+        var r = target.getBoundingClientRect()
+        var left = r.left + (p.pin.x / 100) * r.width
+        var top = r.top + (p.pin.y / 100) * r.height
+        dotPos[p.thread.id] = { left: left, top: top }
+        var cls = 'pin' + (p.thread.resolution ? ' resolved' : '') + (S.openThread === p.thread.id ? ' selected' : '')
+        pinsLayer.appendChild(el('button', {
+          type: 'button',
+          class: cls,
+          style: 'left:' + left + 'px;top:' + top + 'px',
+          'aria-label': 'Pin ' + p.n + (p.thread.resolution ? ' (resolved)' : ''),
+          onclick: function (ev) { ev.stopPropagation(); selectThread(p.thread.id, false) },
+          text: String(p.n),
+        }))
+      })
+    }
+    renderThreadPop()
+  }
+
+  function messageNode(m, isLastReply) {
+    return el('div', { class: 'msg ' + (m.from === 'agent' ? 'agent' : 'user') + (isLastReply ? ' last-reply' : '') }, [
+      el('span', { class: 'who', text: m.from === 'agent' ? 'Agent' : 'You' }),
+      el('span', { text: String(m.text) }),
+    ])
+  }
+  function threadBody(p) {
+    var reply = Core.lastAgentMessage(p.thread)
+    var wrap = el('div', { class: 'thread' })
+    if (p.thread.resolution) {
+      wrap.appendChild(el('div', { class: 'meta', text: 'Resolved' + (typeof p.thread.resolution === 'string' ? ': ' + p.thread.resolution : '') }))
+      if (reply) wrap.appendChild(messageNode(reply, true))
+      var rest = p.thread.messages.filter(function (m) { return m !== reply })
+      rest.forEach(function (m) { wrap.appendChild(messageNode(m, false)) })
+    } else {
+      p.thread.messages.forEach(function (m) { wrap.appendChild(messageNode(m, false)) })
+    }
+    return wrap
+  }
+
+  function renderThreadPop() {
+    var layer = $('layer-pop')
+    layer.querySelectorAll('.pop.thread-pop').forEach(function (n) { n.parentNode.removeChild(n) })
+    if (!S.openThread || !dotPos[S.openThread]) return
+    var p = pinThreads().filter(function (x) { return x.thread.id === S.openThread })[0]
+    if (!p) return
+    var at = dotPos[S.openThread]
+    var boxW = frameBox.clientWidth
+    var left = Math.max(8, Math.min(at.left, boxW - 308))
+    var pop = el('div', { class: 'pop thread-pop', style: 'left:' + left + 'px;top:' + (at.top + 16) + 'px' }, [
+      el('h3', { text: 'Pin ' + p.n + ' on ' + p.pin.pin }),
+      el('div', { class: 'meta', text: p.placement === 'reanchored' ? 'Placed in v' + p.pin.version + ', shown on the same element here' : 'v' + p.pin.version }),
+      threadBody(p),
+      el('div', { class: 'row' }, [el('button', { type: 'button', text: 'Close', onclick: function () { S.openThread = null; renderOverlay(); renderRail() } })]),
+    ])
+    layer.appendChild(pop)
+  }
+
+  var noteShown = null
+  var noteUi = null
+  var NOTE_CLOSED_REASON = 'This review is no longer open for comments. Your text is kept so you can copy it.'
+
+  function syncNoteGate() {
+    if (!noteUi) return
+    var open = canReview()
+    noteUi.send.disabled = !open || noteUi.busy
+    if (!open) noteUi.err.textContent = NOTE_CLOSED_REASON
+    else if (noteUi.err.textContent === NOTE_CLOSED_REASON) noteUi.err.textContent = ''
+  }
+
+  function renderNote() {
+    var layer = $('layer-pop')
+    if (S.note && S.note === noteShown && layer.querySelector('.pop.note-pop')) { syncNoteGate(); return }
+    noteUi = null
+    layer.querySelectorAll('.pop.note-pop').forEach(function (n) { n.parentNode.removeChild(n) })
+    noteShown = S.note
+    if (!S.note) return
+    var note = S.note
+    var boxW = frameBox.clientWidth
+    var left = Math.max(8, Math.min(note.x, boxW - 308))
+    var area = el('textarea', { 'aria-label': 'Comment', placeholder: 'What should change here?' })
+    var err = el('span', { class: 'err' })
+    var send = el('button', { type: 'button', class: 'primary', text: 'Send' })
+    var cancel = el('button', { type: 'button', text: 'Cancel', onclick: function () { S.note = null; renderNote() } })
+    var ui = { send: send, err: err, busy: false }
+    send.addEventListener('click', function () {
+      if (!canReview()) { syncNoteGate(); return }
+      var text = area.value.trim()
+      if (!text) { err.textContent = 'Write a comment first.'; return }
+      ui.busy = true
+      send.disabled = true
+      cancel.disabled = true
+      err.textContent = ''
+      postEvent('comment', { block_id: note.blockId, text: text }, {}).then(function (result) {
+        ui.busy = false
+        if (result === 'ok') {
+          S.note = null
+          renderNote()
+          setNotice('Comment sent.', false)
+          pollNow()
+        } else {
+          cancel.disabled = false
+          err.textContent = 'Could not send. Try again.'
+          syncNoteGate()
+        }
+      })
+    })
+    var pop = el('div', { class: 'pop note-pop', style: 'left:' + left + 'px;top:' + (note.y + 10) + 'px', role: 'dialog', 'aria-label': 'New comment' }, [
+      el('h3', { text: 'Comment on ' + note.label }),
+      area,
+      el('div', { class: 'row' }, [err, cancel, send]),
+    ])
+    layer.appendChild(pop)
+    noteUi = ui
+    syncNoteGate()
+    area.focus()
+  }
+
+  function selectThread(id, navigate) {
+    S.openThread = S.openThread === id && !navigate ? null : id
+    var p = pinThreads().filter(function (x) { return x.thread.id === id })[0]
+    if (navigate && p && inner && p.placement !== 'orphaned') {
+      var s = screenById(p.pin.screen)
+      if (s && s.states.indexOf(p.pin.state) !== -1) S.states[s.id] = p.pin.state
+      if (p.pin.screen !== S.screenId) {
+        goToScreen(p.pin.screen)
+        S.openThread = id
+      }
+    }
+    renderAll()
+  }
+
+  // ---- hover and click in the mock -----------------------------------------
+  function commentAllowed() { return S.mode === 'comment' && canReview() }
+
+  function onInnerMove(ev) {
+    if (!commentAllowed()) return clearHover()
+    var node = ev.target && ev.target.closest ? ev.target.closest('[data-pin]') : null
+    if (node === hoverEl) return
+    hoverEl = node
+    paintHover()
+  }
+  function clearHover() {
+    if (!hoverEl) return
+    hoverEl = null
+    paintHover()
+  }
+  function paintHover() {
+    var layer = $('layer-hover')
+    clear(layer)
+    if (!hoverEl || !hoverEl.isConnected) return
+    var r = visibleBox(hoverEl)
+    if (!r) return
+    var label = inventoryLabel(hoverEl.getAttribute('data-pin'))
+    layer.appendChild(el('div', { class: 'box hover', style: 'left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px' }, [label ? el('span', { class: 'tag', text: label }) : null]))
+  }
+  function onInnerClick(ev) {
+    if (!commentAllowed()) return
+    ev.preventDefault()
+    ev.stopPropagation()
+    var node = ev.target && ev.target.closest ? ev.target.closest('[data-pin]') : null
+    if (!node) {
+      setNotice('This element has no pin key, so it cannot take a comment. Hover to see which elements can.', true)
+      return
+    }
+    var state = currentState()
+    if (!screenById(S.screenId) || !state) {
+      setNotice('Open a screen from the rail first. Comments need a screen and state from the inventory.', true)
+      return
+    }
+    var r = node.getBoundingClientRect()
+    var off = Core.offsetPct(r, ev.clientX, ev.clientY)
+    var blockId
+    try {
+      blockId = Core.formatPinId({ version: boot.version, screen: S.screenId, state: state, pin: node.getAttribute('data-pin'), x: off.x, y: off.y })
+    } catch (e) {
+      setNotice('This element\'s pin key is not valid, so it cannot take a comment.', true)
+      return
+    }
+    S.openThread = null
+    S.note = { blockId: blockId, x: ev.clientX, y: ev.clientY, label: inventoryLabel(node.getAttribute('data-pin')) || node.getAttribute('data-pin') }
+    renderOverlay()
+    renderNote()
+  }
+
+  // ---- inner frame wiring ---------------------------------------------------
+  function applyStates() {
+    var scr = screenEl(S.screenId)
+    if (!scr) return
+    var cur = currentState()
+    stateEls(scr).forEach(function (node) {
+      var hide = node.getAttribute('data-state') !== cur
+      if (node.hidden !== hide) node.hidden = hide
+    })
+  }
+  function refreshFrame() {
+    frameTick = 0
+    if (!inner) return
+    applyStates()
+    renderOverlay()
+    paintHover()
+    renderRail()
+  }
+  function scheduleRefresh() {
+    if (frameTick) return
+    frameTick = requestAnimationFrame(refreshFrame)
+  }
+  function onInnerHash() {
+    if (!inner) return
+    var nextId = Core.currentScreenId(inner.win.location.hash, boot.screens)
+    var moved = nextId !== S.screenId
+    S.screenId = nextId
+    if (Core.isKnownScreen(boot.screens, S.screenId) && !S.visited.has(S.screenId)) {
+      S.visited.add(S.screenId)
+      saveVisited()
+    }
+    if (moved) {
+      S.note = null
+      S.openThread = null
+    }
+    hoverEl = null
+    renderAll()
+  }
+  function goToScreen(id) {
+    if (!inner) return
+    inner.win.location.hash = '#/' + id
+    onInnerHash()
+  }
+  function attach() {
+    var win = frame.contentWindow
+    var doc = null
+    try { doc = frame.contentDocument } catch (e) { doc = null }
+    if (!doc || !doc.documentElement) {
+      inner = null
+      setNotice('The mock document could not be read, so review tools are unavailable.', true)
+      return
+    }
+    inner = { win: win, doc: doc }
+    var style = doc.createElement('style')
+    style.textContent = '[hidden]{display:none !important}'
+    ;(doc.head || doc.documentElement).appendChild(style)
+    win.addEventListener('hashchange', onInnerHash)
+    win.addEventListener('resize', scheduleRefresh)
+    doc.addEventListener('scroll', scheduleRefresh, true)
+    doc.addEventListener('click', onInnerClick, true)
+    doc.addEventListener('mousemove', onInnerMove, true)
+    doc.documentElement.addEventListener('mouseleave', clearHover)
+    if (win.MutationObserver && doc.body) new win.MutationObserver(scheduleRefresh).observe(doc.body, { childList: true, subtree: true })
+    onInnerHash()
+  }
+
+  // ---- rail -----------------------------------------------------------------
+  function pinCountFor(list, id) {
+    return list.filter(function (p) { return p.pin.screen === id }).length
+  }
+  function renderRail() {
+    var rail = $('rail')
+    var list = appMode ? pinThreads() : []
+    var reviewing = canReview()
+    clear(rail)
+    rail.appendChild(el('h2', { text: 'Screens' }))
+    var ul = el('ul')
+    screens.forEach(function (s) {
+      var seen = S.visited.has(s.id)
+      var count = pinCountFor(list, s.id)
+      var item = el('li', { class: 'screen-item' + (s.id === S.screenId ? ' current' : '') }, [
+        el('button', { type: 'button', class: 'go', 'aria-current': s.id === S.screenId ? 'page' : null, onclick: function () { goToScreen(s.id) } }, [
+          el('span', { class: 'dot' + (seen ? ' visited' : ''), title: seen ? 'Visited' : 'Not visited' }),
+          el('span', { class: 'title', text: s.title }),
+          el('span', { class: 'count', text: (seen ? 'visited' : 'not visited') + (appMode ? ', ' + count + (count === 1 ? ' pin' : ' pins') : '') }),
+        ]),
+      ])
+      if (reviewing) {
+        var box = el('input', { type: 'checkbox', 'aria-label': 'Mark ' + s.title + ' as reviewed' })
+        box.checked = S.marks.has(s.id)
+        box.addEventListener('change', function () { if (box.checked) S.marks.add(s.id); else S.marks.delete(s.id) })
+        item.appendChild(el('label', { class: 'mark', title: 'Mark this screen as reviewed' }, [box, 'ok']))
+      }
+      ul.appendChild(item)
+    })
+    rail.appendChild(ul)
+
+    var cur = screenById(S.screenId)
+    if (!cur && S.screenId) {
+      rail.appendChild(el('p', { class: 'note' }, [el('span', { class: 'chip warn', text: 'Screen "' + S.screenId + '" is not in the inventory' })]))
+    }
+    if (cur && cur.skipped_states && cur.skipped_states.length) {
+      rail.appendChild(el('h2', { text: 'Skipped states here' }))
+      rail.appendChild(el('ul', { class: 'skipped' }, cur.skipped_states.map(function (k) { return el('li', { text: k.state + ': ' + k.reason }) })))
+    }
+    var gapsHere = gaps.filter(function (g) { return g.screen === S.screenId })
+    if (gapsHere.length) {
+      rail.appendChild(el('h2', { text: 'Gaps on this screen' }))
+      rail.appendChild(el('ul', { class: 'skipped' }, gapsHere.map(function (g) { return el('li', { text: g.label + ': no matching component' }) })))
+    }
+
+    if (appMode && list.length) {
+      var orphaned = list.filter(function (p) { return p.placement === 'orphaned' })
+      var placed = list.filter(function (p) { return p.placement !== 'orphaned' })
+      if (placed.length) {
+        rail.appendChild(el('h2', { text: 'Pins' }))
+        placed.forEach(function (p) { rail.appendChild(pinRow(p)) })
+      }
+      if (orphaned.length) {
+        rail.appendChild(el('h2', { text: 'Orphaned pins' }))
+        orphaned.forEach(function (p) { rail.appendChild(pinRow(p)) })
+      }
+    }
+  }
+  function pinRow(p) {
+    var open = S.openThread === p.thread.id
+    var first = p.thread.messages[0]
+    var badges = []
+    if (p.thread.resolution) badges.push(el('span', { class: 'badge ok', text: 'resolved' }))
+    if (p.placement === 'reanchored') badges.push(el('span', { class: 'badge', text: 'from v' + p.pin.version }))
+    if (p.placement === 'orphaned') badges.push(el('span', { class: 'badge warn', text: 'element removed in v' + boot.version }))
+    var screen = screenById(p.pin.screen)
+    var head = el('button', { type: 'button', class: 'head', 'aria-expanded': open ? 'true' : 'false', onclick: function () { selectThread(p.thread.id, true) } }, [
+      el('strong', { text: 'Pin ' + p.n }),
+      ' ',
+      el('span', { class: 'meta', text: (screen ? screen.title : p.pin.screen) + ' / ' + p.pin.state + ' / ' + p.pin.pin }),
+      ...badges,
+      el('div', { text: first ? String(first.text).slice(0, 90) : '' }),
+    ])
+    var row = el('div', { class: 'pin-row' + (open ? ' selected' : '') }, [head])
+    var reply = p.thread.resolution ? Core.lastAgentMessage(p.thread) : null
+    if (open) row.appendChild(threadBody(p))
+    else if (reply) row.appendChild(el('div', { class: 'thread' }, [messageNode(reply, true)]))
+    return row
+  }
+
+  // ---- toolbar, banner, verdict bar ----------------------------------------
+  function setNotice(text, isError) {
+    S.notice = text
+    S.noticeError = !!isError
+    clearTimeout(noticeTimer)
+    renderStatus()
+    if (text) noticeTimer = setTimeout(function () { S.notice = ''; renderStatus() }, 6000)
+  }
+  function renderStatus() {
+    var node = $('status')
+    var text = S.paused ? 'Lost contact with the companion, retrying' : S.notice
+    node.textContent = text
+    node.className = 'status' + (S.paused || S.noticeError ? ' error' : '')
+  }
+  function pressed(id, on) { $(id).setAttribute('aria-pressed', on ? 'true' : 'false') }
+
+  function renderToolbar() {
+    $('version-chip').textContent = 'Mock v' + boot.version + (!appMode || boot.version === latestVersion() ? '' : ' (not latest)')
+    var wrap = $('version-wrap')
+    var picker = $('version-picker')
+    if (appMode) {
+      wrap.hidden = false
+      clear(picker)
+      var latest = latestVersion()
+      versionList().forEach(function (v) {
+        var o = el('option', { value: String(v), text: 'v' + v + (v === latest ? ' (latest)' : '') })
+        if (v === boot.version) o.selected = true
+        picker.appendChild(o)
+      })
+    }
+    var reviewing = canReview()
+    if (!reviewing && S.mode === 'comment') { S.mode = 'interact'; clearHover() }
+    pressed('mode-interact', S.mode === 'interact')
+    pressed('mode-comment', S.mode === 'comment')
+    var cm = $('mode-comment')
+    cm.hidden = !appMode
+    cm.disabled = !reviewing
+    cm.title = reviewing ? 'Click an element to pin a comment' : (readOnlyVersion() ? 'Only the latest version takes comments' : 'Comments are open while a review is waiting on you')
+    pressed('vp-desktop', S.viewport === 'desktop')
+    pressed('vp-mobile', S.viewport === 'mobile')
+    frameBox.className = 'frame-box' + (S.viewport === 'mobile' ? ' mobile' : '')
+    var sw = $('state-switch')
+    clear(sw)
+    var s = screenById(S.screenId)
+    if (s && s.states && s.states.length > 1) {
+      sw.hidden = false
+      s.states.forEach(function (st) {
+        sw.appendChild(el('button', { type: 'button', 'aria-pressed': currentState() === st ? 'true' : 'false', onclick: function () { S.states[s.id] = st; S.note = null; renderAll() }, text: st }))
+      })
+    } else sw.hidden = true
+    renderStatus()
+  }
+
+  function renderBanner() {
+    var b = $('banner')
+    clear(b)
+    if (!appMode) {
+      b.hidden = false
+      b.appendChild(el('span', { text: 'Mock v' + boot.version + ' · not the product' }))
+    } else if (staleVersion()) {
+      b.hidden = false
+      b.appendChild(el('span', { role: 'alert', text: 'This version was updated \u2014 reload to review it' }))
+      b.appendChild(el('button', { type: 'button', text: 'Reload', onclick: function () { window.location.reload() } }))
+    } else if (readOnlyVersion()) {
+      b.hidden = false
+      var latest = latestVersion()
+      b.appendChild(el('span', { text: 'v' + boot.version + ' is read-only. New comments go on v' + latest + '.' }))
+      b.appendChild(el('button', { type: 'button', text: 'Go to v' + latest, onclick: function () { goToVersion(latest) } }))
+    } else b.hidden = true
+  }
+  function goToVersion(v) {
+    window.location.href = '/_quirk/mock/' + encodeURIComponent(String(v)) + '?t=' + encodeURIComponent(boot.token)
+  }
+
+  var verdictSig = ''
+  function renderVerdict() {
+    var bar = $('verdict')
+    if (!appMode) { bar.hidden = true; return }
+    var reviewing = canReview()
+    var unvisited = Core.unvisitedScreens(boot.screens, S.visited)
+    var sig = JSON.stringify([reviewing, S.panel, S.submitting, S.verdictError, unvisited])
+    if (sig === verdictSig) return
+    verdictSig = sig
+    var typing = document.activeElement && bar.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA'
+      ? { start: document.activeElement.selectionStart, end: document.activeElement.selectionEnd }
+      : null
+    clear(bar)
+    if (!reviewing) {
+      bar.hidden = true
+      return
+    }
+    bar.hidden = false
+    bar.appendChild(el('strong', { text: 'Your verdict' }))
+    var busy = S.submitting
+    bar.appendChild(el('button', { type: 'button', class: 'primary', disabled: busy, text: 'Looks right', onclick: onLooksRight }))
+    bar.appendChild(el('button', { type: 'button', disabled: busy, text: 'Needs changes', onclick: function () { S.panel = 'changes'; S.verdictError = ''; renderVerdict() } }))
+    bar.appendChild(el('span', { class: 'spacer' }))
+    bar.appendChild(el('button', { type: 'button', disabled: busy, text: 'Skip review', onclick: function () { submitVerdict('skip', null) } }))
+    if (S.verdictError) bar.appendChild(el('span', { class: 'err', role: 'alert', text: S.verdictError }))
+    if (S.panel === 'confirm') {
+      var names = unvisited.map(function (id) { var s = screenById(id); return s ? s.title : id })
+      bar.appendChild(el('div', { class: 'panel' }, [
+        el('div', { text: 'You have not opened ' + names.join(', ') + '. Sign off anyway?' }),
+        el('div', { class: 'row' }, [
+          el('button', { type: 'button', class: 'primary', disabled: busy, text: 'Confirm: looks right', onclick: function () { submitVerdict('looks-right', null) } }),
+          el('button', { type: 'button', disabled: busy, text: 'Keep reviewing', onclick: function () { S.panel = null; renderVerdict() } }),
+        ]),
+      ]))
+    }
+    if (S.panel === 'changes') {
+      var area = el('textarea', { 'aria-label': 'Overall comment (optional)', placeholder: 'Overall comment (optional)' })
+      area.value = S.changesText
+      area.addEventListener('input', function () { S.changesText = area.value })
+      if (typing) {
+        queueMicrotask(function () {
+          area.focus()
+          area.setSelectionRange(typing.start, typing.end)
+        })
+      }
+      bar.appendChild(el('div', { class: 'panel' }, [
+        area,
+        el('div', { class: 'row' }, [
+          el('button', { type: 'button', class: 'primary', disabled: busy, text: 'Send: needs changes', onclick: function () { submitVerdict('needs-changes', S.changesText.trim()) } }),
+          el('button', { type: 'button', disabled: busy, text: 'Cancel', onclick: function () { S.panel = null; renderVerdict() } }),
+        ]),
+      ]))
+    }
+  }
+  function onLooksRight() {
+    S.verdictError = ''
+    if (Core.unvisitedScreens(boot.screens, S.visited).length) { S.panel = 'confirm'; renderVerdict() } else submitVerdict('looks-right', null)
+  }
+  function submitVerdict(verdict, comment) {
+    if (S.submitting || !canReview()) return
+    var ids = screens.map(function (s) { return s.id })
+    var payload = {
+      verdict: verdict,
+      visited: ids.filter(function (id) { return S.visited.has(id) }),
+      marks: ids.filter(function (id) { return S.marks.has(id) }),
+    }
+    if (comment) payload.comment = comment
+    S.submitting = true
+    S.verdictError = ''
+    renderVerdict()
+    var step = S.snap.step
+    postEvent('submit', payload, { nonce: step.nonce, step: step.id }).then(function (result) {
+      S.submitting = false
+      if (result === 'ok') {
+        S.panel = null
+        setNotice('Verdict sent.', false)
+      } else if (result === 'superseded') {
+        S.panel = null
+        S.verdictError = 'That review was replaced by a newer one. Refreshing.'
+      } else S.verdictError = 'Could not send the verdict. Try again.'
+      renderVerdict()
+      pollNow()
+    })
+  }
+
+  function renderAll() {
+    renderToolbar()
+    renderBanner()
+    applyStates()
+    renderRail()
+    renderOverlay()
+    renderNote()
+    paintHover()
+    renderVerdict()
+  }
+
+  // ---- companion transport (same-origin app endpoints only) ------------------
+  function uuid() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID()
+    return 'c-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2)
+  }
+  /** Posts one event, retrying network errors with the same client_id so the server can dedupe. */
+  function postEvent(type, payload, scope) {
+    var body = { client_id: uuid(), type: type, payload: payload }
+    if (scope.nonce) body.nonce = scope.nonce
+    if (scope.step) body.step = scope.step
+    var text = JSON.stringify(body)
+    function attempt(n) {
+      return fetch('/_quirk/app/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Quirk-Token': boot.token },
+        body: text,
+      }).then(function (r) {
+        if (r.status === 409) return 'superseded'
+        return r.ok ? 'ok' : 'error'
+      }, function () {
+        if (n >= 3) return 'error'
+        return new Promise(function (resolve) { setTimeout(resolve, 200 * (n + 1)) }).then(function () { return attempt(n + 1) })
+      })
+    }
+    return attempt(0)
+  }
+
+  var rev = ''
+  var failures = 0
+  var inflight = false
+  var pollTimer = null
+  function pollDelay() {
+    return failures < 3 ? 1000 : Math.min(5000, 1000 * Math.pow(2, failures - 2))
+  }
+  function poll() {
+    if (inflight) return
+    inflight = true
+    fetch('/_quirk/app/snapshot?rev=' + encodeURIComponent(rev), { cache: 'no-store' })
+      .then(function (r) {
+        if (r.status === 200) {
+          return r.json().then(function (snap) {
+            rev = String(snap.rev)
+            S.snap = snap
+            renderAll()
+          })
+        }
+        if (r.status !== 204) throw new Error('snapshot ' + r.status)
+        return null
+      })
+      .then(function () {
+        var recovered = failures > 0
+        failures = 0
+        if (S.paused || recovered) { S.paused = false; renderStatus() }
+      })
+      .catch(function () {
+        failures += 1
+        if (failures >= 3 && !S.paused) { S.paused = true; renderStatus() }
+      })
+      .then(function () {
+        inflight = false
+        clearTimeout(pollTimer)
+        pollTimer = setTimeout(poll, pollDelay())
+      })
+  }
+  function pollNow() {
+    if (!appMode) return
+    clearTimeout(pollTimer)
+    poll()
+  }
+
+  // ---- controls ------------------------------------------------------------
+  $('mode-interact').addEventListener('click', function () { S.mode = 'interact'; clearHover(); renderToolbar() })
+  $('mode-comment').addEventListener('click', function () { if (canReview()) { S.mode = 'comment'; renderToolbar() } })
+  $('vp-desktop').addEventListener('click', function () { S.viewport = 'desktop'; renderToolbar(); scheduleRefresh() })
+  $('vp-mobile').addEventListener('click', function () { S.viewport = 'mobile'; renderToolbar(); scheduleRefresh() })
+  $('show-changes').addEventListener('change', function (ev) {
+    S.showChanges = ev.target.checked
+    if (S.showChanges && !changed.size) setNotice('Nothing was recorded as changed in this version.', false)
+    renderOverlay()
+  })
+  $('version-picker').addEventListener('change', function (ev) {
+    var v = Number(ev.target.value)
+    if (v !== boot.version) goToVersion(v)
+  })
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && (S.note || S.openThread)) { S.note = null; S.openThread = null; renderNote(); renderOverlay(); renderRail() }
+  })
+  window.addEventListener('resize', scheduleRefresh)
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') pollNow() })
+
+  frame.addEventListener('load', attach)
+  frame.srcdoc = Core.withBase(String(boot.mock_html || ''))
+  renderAll()
+  if (appMode) poll()
+})()
+</script>
+</body>
+</html>

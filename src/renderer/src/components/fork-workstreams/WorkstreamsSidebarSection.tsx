@@ -8,7 +8,8 @@ import {
   selectWorkstreamHasDashboard,
   selectWorkstreamHomeHostId,
   selectWorkstreamMemberSessions,
-  selectWorkstreamRollup
+  selectWorkstreamRollup,
+  selectWorkstreamRowSignal
 } from '@/fork-workstreams/workstream-selectors'
 import { normalizeExecutionHostId } from '../../../../shared/execution-host'
 import type { Workstream } from '../../../../shared/fork-workstreams/workstream-types'
@@ -16,13 +17,14 @@ import type { Repo } from '../../../../shared/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import {
   WorkstreamHeaderRow,
+  WorkstreamDashboardRow,
   WorkstreamMemberRow,
-  WorkstreamOrchestratorRow,
   WorkstreamsEmptyRow,
   WorkstreamsSectionHeader,
   buildWorkstreamMemberRows,
   workspaceIdFromKey
 } from './workstream-sidebar-rows'
+import { openWorkstreamHome } from './workstream-home-navigation'
 
 function collapseKeyFor(workstreamId: string): string {
   return `workstream:${workstreamId}`
@@ -87,15 +89,15 @@ function WorkstreamGroup({ workstream }: { workstream: Workstream }): React.JSX.
   }, [workstream, sessions, repos, worktreesByRepo, folderWorkspaces])
 
   const hasDashboard = useAppStore((s) => selectWorkstreamHasDashboard(s, workstream.id))
-  const openWorkstreamDashboard = useAppStore((s) => s.openWorkstreamDashboard)
+  const signal = useAppStore((s) => selectWorkstreamRowSignal(s, workstream))
 
-  const openOrchestrator = useCallback(
-    () => openWorkstreamOrchestrator(workstream, { setRightSidebarOpen, setRightSidebarTab }),
-    [workstream, setRightSidebarOpen, setRightSidebarTab]
-  )
   const openWorkstream = useCallback(
-    () => (hasDashboard ? openWorkstreamDashboard(workstream.id) : openOrchestrator()),
-    [hasDashboard, openWorkstreamDashboard, openOrchestrator, workstream.id]
+    () =>
+      openWorkstreamHome(workstream, () => {
+        openWorkstreamOrchestrator(workstream, { setRightSidebarOpen, setRightSidebarTab })
+        return true
+      }),
+    [workstream, setRightSidebarOpen, setRightSidebarTab]
   )
 
   return (
@@ -109,9 +111,14 @@ function WorkstreamGroup({ workstream }: { workstream: Workstream }): React.JSX.
       />
       {!collapsed && (
         <>
-          <WorkstreamOrchestratorRow
-            state={workstream.orchestrator.state}
-            onSelect={openOrchestrator}
+          <WorkstreamDashboardRow
+            signal={signal}
+            label={
+              hasDashboard
+                ? translate('components.fork-workstreams.sidebar.dashboard', 'dashboard')
+                : translate('components.fork-workstreams.sidebar.orchestrator', 'orchestrator')
+            }
+            onSelect={openWorkstream}
           />
           {memberRows.map((model) => (
             <WorkstreamMemberRow

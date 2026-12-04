@@ -1,6 +1,7 @@
 import type { z } from 'zod'
 import { WORKSTREAMS_RUNTIME_CAPABILITY } from '../../shared/fork-workstreams/capability'
 import { WORKSTREAM_LIAISON_RUNTIME_CAPABILITY } from '../../shared/fork-workstreams/liaison-capability'
+import { WORKSTREAM_LIAISON_SUMMARY_RUNTIME_CAPABILITY } from '../../shared/fork-workstreams/liaison-summary-capability'
 import {
   workstreamAttachFileParams,
   workstreamDecisionListParams,
@@ -11,6 +12,7 @@ import {
   workstreamReportParams,
   workstreamRuleAddParams,
   workstreamRuleRemoveParams,
+  workstreamSummarySetParams,
   workstreamEscalateParams,
   workstreamGetParams,
   workstreamListParams,
@@ -30,6 +32,7 @@ import type {
   WorkstreamGetResult,
   WorkstreamListResult,
   WorkstreamMutationResult,
+  WorkstreamSummarySetResult,
   WorkstreamTodoUpdateParams
 } from '../../shared/fork-workstreams/workstream-types'
 import type { RuntimeStatus } from '../../shared/runtime-types'
@@ -43,6 +46,7 @@ import {
   formatDecisionList,
   formatEscalation,
   formatRule,
+  formatSummarySet,
   formatWorkstreamChange,
   formatWorkstreamDetail,
   formatWorkstreamList
@@ -58,7 +62,7 @@ function invalid(message: string): RuntimeClientError {
 
 async function requireWorkstreamsCapability(
   context: HandlerContext,
-  options: { liaison?: boolean } = {}
+  options: { liaison?: boolean; liaisonSummary?: boolean } = {}
 ): Promise<void> {
   const status = await context.client.call<RuntimeStatus>('status.get')
   const capabilities = status.result.capabilities
@@ -72,6 +76,15 @@ async function requireWorkstreamsCapability(
     throw new RuntimeClientError(
       'incompatible_runtime',
       'This Quirky version does not support the workstream liaison. Update or restart Quirky and try again.'
+    )
+  }
+  if (
+    options.liaisonSummary &&
+    !capabilities.includes(WORKSTREAM_LIAISON_SUMMARY_RUNTIME_CAPABILITY)
+  ) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Quirky version does not support the workstream liaison summary. Update or restart Quirky and try again.'
     )
   }
 }
@@ -363,6 +376,21 @@ export const WORKSTREAM_HANDLERS: Record<string, CommandHandler> = {
     await requireWorkstreamsCapability(context, { liaison: true })
     const response = await context.client.call<void>('workstream.directive', params)
     printResult(response, context.json, () => 'Directive sent.')
+  },
+  'workstream summary set': async (context) => {
+    const params = parseParams(workstreamSummarySetParams, {
+      ...optionalIdParam(context.flags),
+      whereThingsStand: getRequiredStringFlag(context.flags, 'stand'),
+      next: getRequiredStringFlag(context.flags, 'next'),
+      ...optionalFlag(context.flags, 'risks', 'risks'),
+      reason: getRequiredStringFlag(context.flags, 'reason')
+    })
+    await requireWorkstreamsCapability(context, { liaison: true, liaisonSummary: true })
+    const response = await context.client.call<WorkstreamSummarySetResult>(
+      'workstream.summarySet',
+      params
+    )
+    printResult(response, context.json, formatSummarySet)
   },
   'workstream rule add': async (context) => {
     const params = parseParams(workstreamRuleAddParams, {

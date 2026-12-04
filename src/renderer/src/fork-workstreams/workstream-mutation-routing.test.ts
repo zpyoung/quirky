@@ -75,6 +75,35 @@ describe('dispatchWorkstreamMutation', () => {
     expect(runtimeRpc.callRuntimeRpc).not.toHaveBeenCalled()
   })
 
+  it('sends a remote-owned summary mark-seen to the owning environment, not the bridge', async () => {
+    const summaryMarkSeen = vi.fn()
+    runtimeRpc.callRuntimeRpc.mockResolvedValue({ workstream: { id: 'ws_remote' } })
+
+    await dispatchWorkstreamMutation('env-1', bridgeWith({ summaryMarkSeen }), 'summaryMarkSeen', {
+      id: 'ws_remote',
+      version: 3
+    })
+
+    expect(runtimeRpc.callRuntimeRpc).toHaveBeenCalledWith(
+      { kind: 'environment', environmentId: 'env-1' },
+      'workstream.summaryMarkSeen',
+      { id: 'ws_remote', version: 3 }
+    )
+    expect(summaryMarkSeen).not.toHaveBeenCalled()
+  })
+
+  it('sends a locally owned summary mark-seen through the bridge', async () => {
+    const summaryMarkSeen = vi.fn().mockResolvedValue({ workstream: { id: 'ws_local' } })
+
+    await dispatchWorkstreamMutation(null, bridgeWith({ summaryMarkSeen }), 'summaryMarkSeen', {
+      id: 'ws_local',
+      version: 3
+    })
+
+    expect(summaryMarkSeen).toHaveBeenCalledWith({ id: 'ws_local', version: 3 })
+    expect(runtimeRpc.callRuntimeRpc).not.toHaveBeenCalled()
+  })
+
   it('rejects a locally owned mutation when the window has no bridge', async () => {
     await expect(
       dispatchWorkstreamMutation(null, null, 'setLiaisonEnabled', { id: 'ws_local', enabled: true })

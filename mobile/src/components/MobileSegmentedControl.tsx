@@ -1,7 +1,12 @@
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 
-export type MobileSegment<Value extends string> = { value: Value; label: string }
+export type MobileSegment<Value extends string> = {
+  value: Value
+  label: string
+  /** Drawn in the muted text color but still selectable, for a de-emphasized option. */
+  muted?: boolean
+}
 
 type Props<Value extends string> = {
   segments: readonly MobileSegment<Value>[]
@@ -44,7 +49,11 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
             ]}
           >
             <Text
-              style={[styles.segmentText, active && styles.segmentTextActive]}
+              style={[
+                styles.segmentText,
+                segment.muted && styles.segmentTextMuted,
+                active && styles.segmentTextActive
+              ]}
               numberOfLines={1}
             >
               {segment.label}
@@ -73,5 +82,6 @@ const styles = StyleSheet.create({
   segmentActive: { backgroundColor: colors.bgRaised },
   disabled: { opacity: 0.5 },
   segmentText: { fontSize: typography.metaSize, color: colors.textSecondary, fontWeight: '600' },
+  segmentTextMuted: { color: colors.textMuted },
   segmentTextActive: { color: colors.textPrimary }
 })
