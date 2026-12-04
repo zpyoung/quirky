@@ -33,6 +33,7 @@ import {
 } from './consult-lead-delivery'
 import { ConsultLeadQueue } from './consult-lead-queue'
 import {
+  CONSULT_SETTLED_GRACE_MS,
   consultCallerKey,
   notifyConsultChanged,
   refusal,
@@ -124,7 +125,15 @@ export class ConsultEngine {
   }): Consult {
     const runs = input.peers.map((peer): [string, PeerRun] => [
       peer.key,
-      { peer, sessionId: null, card: null, stop: null, charge: null, fresh: input.fresh }
+      {
+        peer,
+        sessionId: null,
+        card: null,
+        stop: null,
+        charge: null,
+        fresh: input.fresh,
+        stopRequested: false
+      }
     ])
     const consult: Consult = {
       consultId: this.ports.randomId(),
@@ -138,8 +147,10 @@ export class ConsultEngine {
       reported: false,
       owner: input.owner ?? null,
       startedAt: this.ports.now(),
+      settledAt: null,
       changed: new Set()
     }
+    this.sweep()
     this.consults.set(consult.consultId, consult)
     this.byOperation.set(`${input.leadSessionId}\u0000${input.operationId}`, consult.consultId)
     this.ports.logger.warn('consult started', {
@@ -189,6 +200,9 @@ export class ConsultEngine {
           return
         }
         consult.status = 'declined'
+        // a declined consult has nothing more to hand over than its wait envelope
+        consult.reported = true
+        consult.settledAt = this.ports.now()
         this.log(consult, null, 'declined', 0)
         notifyConsultChanged(consult)
       })
@@ -196,6 +210,7 @@ export class ConsultEngine {
 
   launch(consult: Consult, charges: readonly ConsultBudgetCharge[]): void {
     consult.status = 'running'
+    consult.settledAt = null
     let index = 0
     for (const run of consult.runs.values()) {
       run.charge = charges[index] ?? null
@@ -208,6 +223,16 @@ export class ConsultEngine {
   /** One peer's turn for this consult, from its session to its final card. */
   async runPeer(consult: Consult, run: PeerRun): Promise<void> {
     const startedAt = this.ports.now()
+    if (run.stopRequested) {
+      run.stopRequested = false
+      await this.finishRun(consult, run, startedAt, {
+        state: 'failed',
+        reply: null,
+        usage: null,
+        failure: { reason: 'stopped', detail: 'Stopped.', resetsAt: null }
+      })
+      return
+    }
     const stop = new AbortController()
     run.stop = stop
     const acquired = await this.registry
@@ -323,6 +348,7 @@ export class ConsultEngine {
     this.log(consult, run.peer.key, result.state, finishedAt - startedAt)
     if ([...consult.runs.values()].every((each) => each.stop === null && each.card !== null)) {
       consult.status = 'done'
+      consult.settledAt = finishedAt
       await this.afterSettled(consult)
     }
     notifyConsultChanged(consult)
@@ -343,6 +369,49 @@ export class ConsultEngine {
         `consult:${consult.consultId}`,
         repliesText(consult, this.ports.now)
       )
+    }
+  }
+
+  /** Stops a peer now, or before it starts when its turn has not begun. */
+  stopRun(run: PeerRun): void {
+    if (run.stop) {
+      run.stop.abort()
+    } else if (run.card === null) {
+      run.stopRequested = true
+    }
+  }
+
+  /** Forgets consults the lead was handed and no late wait or Retry needs any more. An `@@` consult
+   *  still waiting on Retry or Continue to lead is never handed over, so it stays. */
+  sweep(): void {
+    const now = this.ports.now()
+    for (const consult of this.consults.values()) {
+      if (
+        consult.reported &&
+        consult.settledAt !== null &&
+        now - consult.settledAt >= CONSULT_SETTLED_GRACE_MS
+      ) {
+        this.forget(consult.consultId)
+      }
+    }
+  }
+
+  /** Forgets every consult of a lead, as when its chat closes. */
+  forgetLead(leadSessionId: string): void {
+    for (const consult of this.consults.values()) {
+      if (consult.leadSessionId === leadSessionId) {
+        this.forget(consult.consultId)
+      }
+    }
+    this.budget.forget(leadSessionId)
+  }
+
+  private forget(consultId: string): void {
+    this.consults.delete(consultId)
+    for (const [operation, id] of this.byOperation) {
+      if (id === consultId) {
+        this.byOperation.delete(operation)
+      }
     }
   }
 
@@ -446,7 +515,7 @@ export class ConsultEngine {
     })
   }
 
-  private warn(message: string, consult: Consult, error: unknown): void {
+  warn(message: string, consult: Consult, error: unknown): void {
     this.ports.logger.warn(message, {
       scope: 'consult',
       consultId: consult.consultId,

@@ -11,6 +11,7 @@ import {
   type ConsultRig
 } from './consult-service.test-support'
 import { createConsultService, type HostConsultService } from './consult-service'
+import { CONSULT_SETTLED_GRACE_MS } from './consult-model'
 import { attachConsultContext, forgetConsultLeadDelivery } from './consult-lead-delivery'
 
 let rig: ConsultRig
@@ -224,6 +225,39 @@ describe('lead-started consults', () => {
     expect(rig.created).toEqual(['peer-1'])
   })
 
+  it('answers a wait only to the chat that started the consult', async () => {
+    const consultId = await consult(['neon'])
+    rig.addRecord('other-chat', {})
+    const other = { kind: 'agent' as const, sessionId: 'other-chat' }
+    await expect(service.wait({ consultId, chunkMs: 5 }, owner)).resolves.toMatchObject({
+      ok: false,
+      reason: 'conflict'
+    })
+    await expect(service.wait({ consultId, chunkMs: 5 }, other)).resolves.toMatchObject({
+      ok: false,
+      reason: 'conflict'
+    })
+    const sent = await service.ownerSend(
+      { envelope: envelope(), leadSessionId: LEAD, text: '@@fable thoughts?' },
+      owner
+    )
+    if (!sent.ok) {
+      throw new Error('ownerSend refused')
+    }
+    await expect(
+      service.wait({ consultId: sent.consultId, chunkMs: 5 }, lead)
+    ).resolves.toMatchObject({ ok: false, reason: 'conflict' })
+    await expect(service.wait({ consultId: 'gone', chunkMs: 5 }, lead)).resolves.toMatchObject({
+      ok: false,
+      reason: 'not-found',
+      detail: expect.stringContaining('restarted')
+    })
+    await expect(service.wait({ consultId, chunkMs: 5 }, lead)).resolves.toMatchObject({
+      ok: true,
+      status: 'pending'
+    })
+  })
+
   it('runs in a folder workspace exactly as in a worktree (SC-35)', async () => {
     rig.addRecord(LEAD, {
       location: location({ workspaceId: 'folder:notes', workspaceKind: 'folder' })
@@ -302,8 +336,15 @@ describe('failures, retry and stop', () => {
     })
   })
 
-  it('lets the lead stop only consults it started', async () => {
+  it('lets the lead stop only consults it started, and never a peer', async () => {
     const consultId = await consult(['fable'])
+    const peer = { kind: 'agent' as const, sessionId: 'peer-1' }
+    await expect(
+      service.stopPeer(
+        { envelope: envelope(), leadSessionId: LEAD, consultId, peerKey: 'saved:fable-id' },
+        peer
+      )
+    ).resolves.toMatchObject({ ok: false, reason: 'caller-is-peer' })
     await expect(
       service.stopPeer(
         { envelope: envelope(), leadSessionId: LEAD, consultId, peerKey: 'saved:fable-id' },
@@ -312,6 +353,73 @@ describe('failures, retry and stop', () => {
     ).resolves.toEqual({ ok: true })
     await flush()
     expect(rig.cards()[0]?.state).toBe('incomplete')
+
+    const sent = await service.ownerSend(
+      { envelope: envelope(), leadSessionId: LEAD, text: '@@neon thoughts?' },
+      owner
+    )
+    if (!sent.ok) {
+      throw new Error('ownerSend refused')
+    }
+    await expect(
+      service.stopPeer(
+        {
+          envelope: envelope(),
+          leadSessionId: LEAD,
+          consultId: sent.consultId,
+          peerKey: 'saved:neon-id'
+        },
+        lead
+      )
+    ).resolves.toMatchObject({ ok: false, reason: 'conflict' })
+  })
+
+  it('keeps a consult the lead was handed for a late wait or Retry, then forgets it', async () => {
+    const consultId = await consult(['neon'])
+    rig.answer('peer-1', failed('crashed'))
+    await flush()
+    await service.wait({ consultId, chunkMs: 5 }, lead)
+    rig.advance(CONSULT_SETTLED_GRACE_MS - 1)
+    await expect(
+      service.retry(
+        { envelope: envelope(), leadSessionId: LEAD, consultId, peerKey: 'saved:neon-id' },
+        owner
+      )
+    ).resolves.toEqual({ ok: true })
+    await flush()
+    rig.answer('peer-1', replied('second try'))
+    await flush()
+    // the Retry starts the grace again
+    rig.advance(CONSULT_SETTLED_GRACE_MS - 1)
+    await expect(service.wait({ consultId, chunkMs: 5 }, lead)).resolves.toMatchObject({
+      status: 'done',
+      replies: [{ reply: 'second try' }]
+    })
+    rig.advance(1)
+    await expect(service.wait({ consultId, chunkMs: 5 }, lead)).resolves.toMatchObject({
+      ok: false,
+      reason: 'not-found'
+    })
+  })
+
+  it('never forgets an @@ consult still waiting on Retry or Continue to lead', async () => {
+    const sent = await service.ownerSend(
+      { envelope: envelope(), leadSessionId: LEAD, text: '@@neon thoughts?' },
+      owner
+    )
+    await vi.waitFor(() => expect(rig.pendingTurns).toHaveLength(1))
+    rig.answer('peer-1', failed('crashed'))
+    await flush()
+    rig.advance(CONSULT_SETTLED_GRACE_MS * 4)
+    if (!sent.ok) {
+      throw new Error('ownerSend refused')
+    }
+    await expect(
+      service.continueToLead(
+        { envelope: envelope(), leadSessionId: LEAD, consultId: sent.consultId },
+        owner
+      )
+    ).resolves.toEqual({ ok: true })
   })
 })
 
@@ -400,6 +508,35 @@ describe('owner-started consults', () => {
     expect(rig.leadSends).toEqual(['@@neon @@fable thoughts?'])
   })
 
+  it('returns at once behind a busy lead, and a peer stopped before it starts never runs', async () => {
+    rig.setWorking(true)
+    const sent = await service.ownerSend(
+      { envelope: envelope(), leadSessionId: LEAD, text: '@@fable is it safe?' },
+      owner
+    )
+    if (!sent.ok) {
+      throw new Error('ownerSend refused')
+    }
+    await expect(
+      service.stopPeer(
+        {
+          envelope: envelope(),
+          leadSessionId: LEAD,
+          consultId: sent.consultId,
+          peerKey: 'saved:fable-id'
+        },
+        owner
+      )
+    ).resolves.toEqual({ ok: true })
+    rig.setWorking(false)
+    rig.completeLeadTurn('success')
+    await vi.waitFor(() =>
+      expect(rig.cards()[0]).toMatchObject({ state: 'failed', failure: { reason: 'stopped' } })
+    )
+    expect(rig.created).toEqual([])
+    expect(rig.pendingTurns).toEqual([])
+  })
+
   it('refuses an @@ message that names no saved or ad hoc peer', async () => {
     await expect(
       service.ownerSend(
@@ -407,6 +544,46 @@ describe('owner-started consults', () => {
         owner
       )
     ).resolves.toMatchObject({ ok: false, reason: 'peer-unknown' })
+  })
+})
+
+describe('peer cards', () => {
+  it('carries the peer, who asked, the model and the usage, kept after the preset is gone (SC-15, SC-18)', async () => {
+    const savedPeers = [NEON, FABLE]
+    rig = createConsultRig({ savedPeers })
+    service = createConsultService(rig.ports)
+    await consult(['fable'])
+    rig.answer('peer-1', replied('the lock is released early'))
+    await flush()
+    savedPeers.splice(1, 1)
+    expect(rig.cards()[0]).toMatchObject({
+      kind: 'peer-card',
+      peerKey: 'saved:fable-id',
+      peerSessionId: 'peer-1',
+      askedBy: 'lead',
+      peer: {
+        name: 'fable',
+        agent: 'claude',
+        model: 'claude-fable-5-2',
+        color: 'peer-3',
+        harnessVersion: null
+      },
+      state: 'replied',
+      reply: 'the lock is released early',
+      usage: { inputTokens: 10, outputTokens: 5, costUsd: null },
+      startedAt: expect.any(Number),
+      finishedAt: expect.any(Number)
+    })
+  })
+
+  it('shows what a running peer does, and clears it when the peer settles (SC-16)', async () => {
+    await consult(['neon'])
+    rig.pendingTurns[0]?.request.onActivity?.('reading reattach.ts')
+    await flush()
+    expect(rig.cards()[0]).toMatchObject({ state: 'running', activity: 'reading reattach.ts' })
+    rig.answer('peer-1', replied('safe'))
+    await flush()
+    expect(rig.cards()[0]).toMatchObject({ state: 'replied', activity: null })
   })
 })
 
@@ -444,6 +621,35 @@ describe('peer sessions', () => {
       peer: { model: 'claude-fable-6' },
       modelChangedFrom: 'claude-fable-5-2'
     })
+  })
+})
+
+describe('closing the lead', () => {
+  it('stops its peers, dismisses its budget question, drops a queued @@ and forgets it all', async () => {
+    setup({ budget: 1 })
+    const running = await consult(['fable'])
+    const asking = await consult(['neon'])
+    expect(rig.leadJournal.items().some((item) => item.body.kind === 'question')).toBe(true)
+    rig.setWorking(true)
+    await service.ownerSend(
+      { envelope: envelope(), leadSessionId: LEAD, text: '@@neon queued?' },
+      owner
+    )
+    await service.closeLead(LEAD)
+    await flush()
+    expect(rig.cards()[0]?.state).toBe('incomplete')
+    const question = rig.leadJournal.items().find((item) => item.body.kind === 'question')?.body
+    expect(question).toMatchObject({ resolution: { state: 'cancelled' } })
+    for (const consultId of [running, asking]) {
+      await expect(service.wait({ consultId, chunkMs: 5 }, lead)).resolves.toMatchObject({
+        ok: false,
+        reason: 'not-found'
+      })
+    }
+    rig.setWorking(false)
+    rig.completeLeadTurn('success')
+    await flush()
+    expect(rig.created).toEqual(['peer-1'])
   })
 })
 
@@ -516,6 +722,20 @@ describe('open points', () => {
 })
 
 describe('roster', () => {
+  it('answers the lead itself, and refuses a peer or another chat', async () => {
+    await consult(['neon'])
+    rig.addRecord('other-chat', {})
+    await expect(service.roster({ leadSessionId: LEAD }, lead)).resolves.toMatchObject({
+      ok: true
+    })
+    await expect(
+      service.roster({ leadSessionId: LEAD }, { kind: 'agent', sessionId: 'peer-1' })
+    ).resolves.toMatchObject({ ok: false, reason: 'caller-is-peer' })
+    await expect(
+      service.roster({ leadSessionId: LEAD }, { kind: 'agent', sessionId: 'other-chat' })
+    ).resolves.toMatchObject({ ok: false, reason: 'conflict' })
+  })
+
   it('lists saved peers then one ad hoc row per eligible harness, with why one is unavailable', async () => {
     const roster = await service.roster({ leadSessionId: LEAD }, owner)
     expect(roster).toMatchObject({ ok: true })

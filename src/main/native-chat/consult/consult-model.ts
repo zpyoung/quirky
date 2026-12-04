@@ -21,6 +21,8 @@ export type PeerRun = {
   /** Charged against the budget; refunded if the peer fails. */
   charge: ConsultBudgetCharge | null
   fresh: boolean
+  /** Stopped before its turn began, as while an `@@` waits for the lead: it never starts. */
+  stopRequested: boolean
 }
 
 export type Consult = {
@@ -37,8 +39,13 @@ export type Consult = {
   reported: boolean
   owner: { text: string; images: AgentJournalMessageItem['blocks']; delivered: boolean } | null
   startedAt: number
+  /** When it last reached `done` or `declined`; null while it runs or asks. */
+  settledAt: number | null
   changed: Set<() => void>
 }
+
+/** How long a consult the lead was handed stays answerable to a late wait or Retry. */
+export const CONSULT_SETTLED_GRACE_MS = 30 * 60_000
 
 export type Refusal = { ok: false; reason: ConsultRefusalReason; detail?: string }
 
