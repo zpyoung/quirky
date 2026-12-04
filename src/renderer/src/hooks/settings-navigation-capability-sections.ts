@@ -8,6 +8,7 @@ import { getLinearAgentSkillPaneSearchEntries } from '@/components/settings/line
 import { getMobileSettingsPaneSearchEntries } from '@/components/settings/mobile-settings-search'
 import { QuirkyLogoSettingsIcon } from '@/components/settings/quirky-logo-settings-icon'
 import { getOrchestrationPaneSearchEntries } from '@/components/settings/orchestration-search'
+import { getPeersPaneSearchEntries } from '@/components/settings/peers-search'
 import { getVoicePaneSearchEntries } from '@/components/settings/voice-pane-search'
 import { translate } from '@/i18n/i18n'
 import type { SettingsNavSection } from '@/lib/settings-navigation-types'
@@ -19,7 +20,8 @@ import {
   Network,
   SlidersHorizontal,
   Smartphone,
-  UserCog
+  UserCog,
+  Users
 } from 'lucide-react'
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
 
@@ -72,6 +74,17 @@ export function buildCapabilitySettingsSections({
       searchEntries: getOrchestrationPaneSearchEntries({
         includeNestedWorkerDepth: !isWebClient
       }),
+      group: 'capabilities'
+    },
+    {
+      id: 'peers',
+      title: translate('components.settings.peers.navTitle', 'Peers'),
+      description: translate(
+        'components.settings.peers.navDescription',
+        'Named models a chat can consult or debate with.'
+      ),
+      icon: Users,
+      searchEntries: getPeersPaneSearchEntries(),
       group: 'capabilities'
     },
     // Why: only surfaced once Linear is connected — a capability that needs a
