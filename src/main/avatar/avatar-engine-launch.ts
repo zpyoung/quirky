@@ -22,7 +22,10 @@ export function engineEligible(agent: string): boolean {
 }
 
 /** A fresh profile for one launch of the avatar's session; each launch gets its own server instance. */
-export function avatarToolProfile(sessionId: string, gate: AvatarGate): AvatarToolProfile {
+export function avatarToolProfile(
+  sessionId: string,
+  gate: Pick<AvatarGate, 'invoke' | 'endTurn'>
+): AvatarToolProfile {
   return {
     tools: [],
     mcpServers: { quirky: createAvatarToolServer(sessionId, gate) },

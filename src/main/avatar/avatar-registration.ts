@@ -29,6 +29,13 @@ import type { AvatarStores } from './avatar-stores'
 // the structured host and Claude auth are wired after this runs, as the workstream supervisor waits too
 const AVATAR_STARTUP_DELAY_MS = 10_000
 
+function requireGate(gate: AvatarGate | null): AvatarGate {
+  if (!gate) {
+    throw new Error('The avatar gate is not ready.')
+  }
+  return gate
+}
+
 function avatarSettings(store: Store): AvatarSettings {
   return store.getSettings().avatar ?? DEFAULT_AVATAR_SETTINGS
 }
@@ -129,6 +136,8 @@ export function startAvatar(
   if (isServeMode) {
     return null
   }
+  // the gate reads the runtime as its session, so the runtime reaches the gate through this binding
+  let gate: AvatarGate | null = null
   const avatar = new AvatarRuntime({
     settings: () => avatarSettings(store),
     setEnabledSetting: (enabled) => {
@@ -139,8 +148,12 @@ export function startAvatar(
     stateFile: createAvatarSessionStateFile(() => store.getProfileStorageDirectory()),
     host: () => installedHost(runtime),
     launcher: createAvatarLauncher(runtime, store),
-    gate: new AvatarGate()
+    gate: {
+      invoke: (sessionId, call) => requireGate(gate).invoke(sessionId, call),
+      endTurn: (turnId) => gate?.endTurn(turnId)
+    }
   })
+  gate = new AvatarGate()
   bindAvatarLaunch(avatar.launchBinding())
   bindAvatarRuntime(runtime, avatar)
   store.onSettingsChanged((updates) => {

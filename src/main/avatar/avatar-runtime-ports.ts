@@ -65,6 +65,9 @@ export type AvatarRuntimeLogger = {
   warn(message: string, fields: Record<string, unknown>): void
 }
 
+/** What the runtime uses of the gate; narrow so startup can bind a gate built with the runtime as its session. */
+export type AvatarRuntimeGate = Pick<AvatarGate, 'invoke' | 'endTurn'>
+
 export type AvatarRuntimeDeps = {
   settings: () => AvatarSettings
   setEnabledSetting: (enabled: boolean) => void
@@ -73,7 +76,7 @@ export type AvatarRuntimeDeps = {
   stateFile: AvatarSessionStatePort
   host: () => Promise<AvatarSessionHost>
   launcher: AvatarLauncher
-  gate: AvatarGate
+  gate: AvatarRuntimeGate
   presence?: AvatarPresencePort
   now?: () => number
   setTimer?: (run: () => void, delayMs: number) => () => void
