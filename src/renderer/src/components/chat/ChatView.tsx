@@ -31,7 +31,7 @@ import {
 import { BrainstormReadOnlyChip } from './brainstorm/BrainstormReadOnlyChip'
 import { BrainstormTranscriptFooter } from './brainstorm/BrainstormTranscriptFooter'
 import { projectChatTurns } from './chat-turns'
-import { ChatTurnEnvContext, type ChatTurnEnv } from './turn/chat-turn-env'
+import { ChatTurnEnvContext, type ChatTurnEnv, type ConsultTurnEnv } from './turn/chat-turn-env'
 import { AgentDock } from './panels/AgentDock'
 import { ChatTurnList } from './turn/ChatTurnList'
 import { useAgentsCardsOnScreen } from './turn/use-agents-cards-on-screen'
@@ -71,12 +71,15 @@ export type ChatViewProps = {
   /** The workspace that owns the chat, which inline visual links and previews route through. */
   worktreeId?: string | null
   readWorkspaceImage?: (relativePath: string) => Promise<WorkspaceImage>
+  /** The chat's consult and debate actions, which its peer cards, rounds and Open markers use. */
+  consult?: ConsultTurnEnv
   /** The agent-session tab showing this chat. It names the workspace links and files resolve in
    *  and the tab whose title Rename edits; without it both are off and the title is read-only. */
   tabId?: string
 }
 
-function useTabTitle(tabId: string | undefined): string | undefined {
+/** The title the chat's tab shows, or undefined where no tab names it. */
+export function useTabTitle(tabId: string | undefined): string | undefined {
   return useAppStore((state) => {
     if (tabId === undefined) {
       return undefined
@@ -118,6 +121,7 @@ export function ChatView({
   workspaceRoot,
   worktreeId,
   readWorkspaceImage,
+  consult,
   tabId
 }: ChatViewProps): React.JSX.Element {
   const { journalItems, prompts, send, respond, cancel, turnId, rewind, subagentRoster } =
@@ -200,10 +204,12 @@ export function ChatView({
       watchAgentsCard: agentsCards.watch,
       liveAgent: agent,
       harnessCapabilities,
-      onForked
+      onForked,
+      consult
     }),
     [
       agent,
+      consult,
       agentsCards.watch,
       answerableAskIds,
       cancel,

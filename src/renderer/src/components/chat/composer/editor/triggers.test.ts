@@ -27,4 +27,20 @@ describe('detectTrigger', () => {
     expect(triggerAtEnd('/model opus')).toBeNull()
     expect(triggerAtEnd('a/switch co')).toBeNull()
   })
+
+  it('opens the peer picker on @@ ahead of the file picker, and keeps a single @ for files', () => {
+    expect(triggerAtEnd('ask @@ne')).toEqual({ kind: '@@', query: 'ne', from: 4, to: 8 })
+    expect(triggerAtEnd('ask @@codex/gp')).toEqual({
+      kind: '@@',
+      query: 'codex/gp',
+      from: 4,
+      to: 14
+    })
+    expect(triggerAtEnd('ask @ne')).toEqual({ kind: '@', query: 'ne', from: 4, to: 7 })
+  })
+
+  it('ignores a diff hunk header and @@ inside a fence', () => {
+    expect(triggerAtEnd('@@ -12,4 +12,6 @@')).toBeNull()
+    expect(triggerAtEnd('```\n@@ne')).toBeNull()
+  })
 })

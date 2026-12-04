@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import { ArrowUp, Paperclip, Square } from 'lucide-react'
+import { ArrowUp, MessagesSquare, Paperclip, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
 export function AttachButton({
@@ -63,6 +63,31 @@ export function SendButton({
       onClick={onSend}
     >
       <ArrowUp />
+    </Button>
+  )
+}
+
+export function DebateButton({
+  disabled,
+  onOpen
+}: {
+  disabled: boolean
+  onOpen: () => void
+}): React.JSX.Element {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="xs"
+      className="shrink-0"
+      title={translate('components.chat.composer.debateTitle', 'Debate a peer on a topic')}
+      disabled={disabled}
+      onClick={onOpen}
+    >
+      <MessagesSquare />
+      <span className="hidden @md/toolbar:inline">
+        {translate('components.chat.composer.debate', 'Debate')}
+      </span>
     </Button>
   )
 }

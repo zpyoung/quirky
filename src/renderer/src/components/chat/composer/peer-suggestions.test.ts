@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest'
+import type { AgentSessionModelOption } from '../../../../../shared/agent-session-wire'
+import type { ConsultRosterPeer } from '../../../../../shared/rpc-contract/consult-params'
+import { buildPeerSuggestions, rankSavedPeers } from './peer-suggestions'
+import { isPickable } from './SuggestionList'
+
+const peer = (name: string, extra: Partial<ConsultRosterPeer> = {}): ConsultRosterPeer => ({
+  key: `saved:${name}`,
+  name,
+  agent: 'omp',
+  model: `${name}-1`,
+  effort: 'xhigh',
+  color: 'peer-1',
+  saved: true,
+  unavailableReason: null,
+  ...extra
+})
+
+const model = (id: string): AgentSessionModelOption => ({
+  id,
+  label: id,
+  isDefault: false,
+  efforts: []
+})
+
+const base = {
+  harnesses: [{ agent: 'claude', unavailableReason: null }],
+  modelsOf: () => null,
+  catalogSettled: () => true
+}
+
+describe('rankSavedPeers', () => {
+  it('ranks prefix matches, then substring matches, then the rest, without dropping any', () => {
+    const names = rankSavedPeers([peer('neon'), peer('sol'), peer('ansi'), peer('zed')], 's').map(
+      (p) => p.name
+    )
+    expect(names).toEqual(['sol', 'ansi', 'neon', 'zed'])
+  })
+
+  it('lists sol before neon for @@s (SC-1)', () => {
+    const rows = buildPeerSuggestions({ ...base, query: 's', peers: [peer('neon'), peer('sol')] })
+    expect(
+      rows.filter((r) => r.source === 'peer' && r.insert === 'pill').map((r) => r.label)
+    ).toEqual(['@@sol', '@@neon'])
+  })
+})
+
+describe('buildPeerSuggestions', () => {
+  it('describes a saved peer as harness · model · effort and disables an unavailable one', () => {
+    const rows = buildPeerSuggestions({
+      ...base,
+      query: '',
+      peers: [peer('sol'), peer('neon', { unavailableReason: "omp isn't installed on this host" })]
+    })
+    expect(rows[0]).toMatchObject({ detail: 'omp · sol-1 · xhigh' })
+    const neon = rows[1]
+    expect(neon && isPickable(neon)).toBe(false)
+  })
+
+  it('shows the save-one hint above the ad hoc group when nothing is saved', () => {
+    const rows = buildPeerSuggestions({ ...base, query: '', peers: [peer('x', { saved: false })] })
+    expect(rows.map((r) => r.source)).toEqual(['note', 'peer'])
+    expect(rows[0]?.label).toContain('No saved peers yet')
+  })
+
+  it('offers only eligible harnesses ad hoc, disabling an unavailable one with its reason', () => {
+    const rows = buildPeerSuggestions({
+      ...base,
+      query: '',
+      peers: [],
+      harnesses: [
+        { agent: 'claude', unavailableReason: "Claude Code isn't installed on this host" },
+        { agent: 'codex', unavailableReason: null },
+        { agent: 'pi', unavailableReason: null }
+      ]
+    })
+    const adHoc = rows.filter((r) => r.source === 'peer')
+    expect(adHoc.map((r) => r.label)).toEqual(['@@claude/', '@@codex/'])
+    expect(adHoc.map(isPickable)).toEqual([false, true])
+    expect(adHoc[1]).toMatchObject({ insert: 'text', token: 'codex/' })
+  })
+
+  it('lists a harness models once the query holds a slash, dropping ids the grammar cannot spell', () => {
+    const rows = buildPeerSuggestions({
+      ...base,
+      query: 'claude/op',
+      peers: [peer('sol')],
+      modelsOf: () => [model('opus-4.1'), model('opus 5'), model('sonnet'), model('opus-')]
+    })
+    expect(rows.map((r) => [r.label, r.source === 'peer' ? r.insert : null])).toEqual([
+      ['@@claude/opus-4.1', 'pill']
+    ])
+  })
+
+  it('shows a loading row until the catalog settles, then an empty note', () => {
+    const query = 'claude/'
+    const loading = buildPeerSuggestions({ ...base, query, peers: [], catalogSettled: () => false })
+    expect(loading.map((r) => r.source)).toEqual(['note'])
+    expect(loading.every((r) => !isPickable(r))).toBe(true)
+    expect(buildPeerSuggestions({ ...base, query, peers: [] })[0]?.label).toContain('No models')
+  })
+})
