@@ -22,6 +22,7 @@ import type { ConsultHostPorts } from './consult-host-ports'
 import { consultCallerKey } from './consult-model'
 import { settleConsultsAfterRestart } from './consult-restart-reconcile'
 import { createConsultService } from './consult-service'
+import { createConsultSessionLifecycle } from './consult-session-lifecycle-hooks'
 
 const wired = new WeakSet<StructuredAgentSessionHost>()
 
@@ -34,10 +35,13 @@ export function installHostConsults(runtime: QuirkyRuntimeService): void {
   wired.add(host)
   const service = createConsultService(consultHostPorts(runtime, host))
   host.consults = service
+  host.consultLifecycle = createConsultSessionLifecycle(service)
   // after the leases settle, so the lead journals it revises admit this process's writes
   void host
     .reconcileRestartLeases()
-    .then(() => settleConsultsAfterRestart(service.engine))
+    .then(() =>
+      settleConsultsAfterRestart(service.engine, (lead) => service.debates.running(lead) !== null)
+    )
     .catch((error: unknown) =>
       host.deps.logger.warn('consults could not be settled after a restart', {
         scope: 'consult',

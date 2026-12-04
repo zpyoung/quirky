@@ -30,6 +30,20 @@ export type HostConsultService = ConsultService & {
   closeLead: (leadSessionId: string) => Promise<void>
 }
 
+/** Resolves once no peer of the consult is still working. */
+function runsSettled(consult: Consult): Promise<void> {
+  return new Promise((resolve) => {
+    const check = (): void => {
+      if ([...consult.runs.values()].every((run) => run.stop === null)) {
+        consult.changed.delete(check)
+        resolve()
+      }
+    }
+    consult.changed.add(check)
+    check()
+  })
+}
+
 const WAIT_NOT_YOURS = 'Only the chat that started a consult waits on it.'
 
 export function createConsultService(ports: ConsultHostPorts): HostConsultService {
@@ -59,20 +73,22 @@ export function createConsultService(ports: ConsultHostPorts): HostConsultServic
 
     cancelInFlight: async (leadSessionId) => {
       await debates.stop(leadSessionId)
+      const settling: Promise<void>[] = []
       for (const consult of engine.consults.values()) {
-        if (consult.leadSessionId === leadSessionId) {
-          consult.runs.forEach((run) => engine.stopRun(run))
+        if (consult.leadSessionId !== leadSessionId) {
+          continue
         }
+        if (consult.status === 'asking') {
+          answerHostQuestion(leadSessionId, budgetQuestionItemId(consult.consultId), null)
+        }
+        consult.runs.forEach((run) => engine.stopRun(run))
+        settling.push(runsSettled(consult))
       }
+      await Promise.all(settling)
     },
 
     closeLead: async (leadSessionId) => {
       await service.cancelInFlight(leadSessionId)
-      for (const consult of engine.consults.values()) {
-        if (consult.leadSessionId === leadSessionId && consult.status === 'asking') {
-          answerHostQuestion(leadSessionId, budgetQuestionItemId(consult.consultId), null)
-        }
-      }
       engine.forgetLead(leadSessionId)
       forgetConsultLeadDelivery(leadSessionId)
     },

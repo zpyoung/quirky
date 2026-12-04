@@ -67,6 +67,12 @@ import {
   UNAVAILABLE_CONSULT_SERVICE,
   type ConsultService
 } from '../consult/consult-service-contract'
+import {
+  rewindWithConsults,
+  withoutPeerStatus,
+  type ConsultSessionLifecycle
+} from '../consult/consult-session-lifecycle-hooks'
+import type { StructuredAgentSessionStatusSubscriber } from './structured-agent-session-status-feed-deps'
 import { installBrainstormReadOnlyGateSource } from '../brainstorm/brainstorm-read-only-gate'
 import {
   createStructuredAgentSessionOperationId,
@@ -103,6 +109,8 @@ export class StructuredAgentSessionHost {
   })
   /** The consults and debates of chats here; what `agentSession.consult.*` calls. */
   consults: ConsultService = UNAVAILABLE_CONSULT_SERVICE
+  /** What a rewind and an owner's close tell consults; null until installed. */
+  consultLifecycle: ConsultSessionLifecycle | null = null
   /** Set by the brainstorm RPC methods per request: only they hold the context `agent.launch` needs. */
   brainstormAgentLaunch: BrainstormAgentLaunch = () =>
     Promise.reject(new Error('A brainstorm can launch an agent only from an RPC request.'))
@@ -448,7 +456,9 @@ export class StructuredAgentSessionHost {
   readOptions = this.mutations.readOptions
 
   rewind = (caller: HostTypes.StructuredAgentSessionCaller, params: AgentSessionRewindParams) =>
-    rewindStructuredAgentSession(this.mutationContext(), this.attachContext(), caller, params)
+    rewindWithConsults(this.consultLifecycle, params, () =>
+      rewindStructuredAgentSession(this.mutationContext(), this.attachContext(), caller, params)
+    )
 
   private readonly switchAnswers = new Map<string, AgentSessionSwitchHarnessResult>()
 
@@ -559,7 +569,10 @@ export class StructuredAgentSessionHost {
   unsubscribe = (sessionId: string, id: string): void => this.subscribers.close(sessionId, id)
 
   /** Every session's projected status for session lists; unlike `subscribe`, retains nothing. */
-  subscribeStatus = this.clientDelivery.subscribeStatus
+  subscribeStatus = (subscriber: StructuredAgentSessionStatusSubscriber): (() => void) =>
+    this.clientDelivery.subscribeStatus(
+      withoutPeerStatus(subscriber, (sessionId) => this.deps.store.getRecord(sessionId))
+    )
   publishConversationName = this.clientDelivery.publishConversationName
   regenerateConversationName = (sessionId: string): boolean =>
     this.deps.conversationNaming?.regenerate(sessionId) ?? false
