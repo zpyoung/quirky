@@ -103,7 +103,7 @@ function fakeHost(options: { refuse?: boolean; busy?: boolean } = {}) {
         role: 'assistant',
         blocks: [{ type: 'text', text }]
       }),
-    reject: (reason: string): void => {
+    reject: (reason: string, rejection?: unknown): void => {
       submissions = [
         {
           clientMessageId: MESSAGE_ID,
@@ -112,6 +112,7 @@ function fakeHost(options: { refuse?: boolean; busy?: boolean } = {}) {
           dispatchState: 'rejected',
           providerItemId: null,
           reason,
+          ...(rejection === undefined ? {} : { rejection }),
           submittedAt: 0,
           resolvedAt: 0
         }
@@ -398,6 +399,25 @@ describe('runPeerTurn', () => {
     await expect(result).resolves.toMatchObject({
       failure: { reason: 'unavailable', detail: 'The agent could not start.' }
     })
+  })
+
+  it('reads a harness that died while starting as crashed, and a missing one as unavailable', async () => {
+    const started = fakeHost()
+    const crashed = run(started.host)
+    await settle()
+    started.reject(
+      'Codex stopped before it finished starting.',
+      agentSessionFailureFact('providerStartFailed')
+    )
+    await expect(crashed).resolves.toMatchObject({
+      failure: { reason: 'crashed', detail: 'Codex stopped before it finished starting.' }
+    })
+
+    const missing = fakeHost()
+    const unavailable = run(missing.host)
+    await settle()
+    missing.reject('Codex is not installed.', agentSessionFailureFact('cliMissing'))
+    await expect(unavailable).resolves.toMatchObject({ failure: { reason: 'unavailable' } })
   })
 
   it('reports the newest tool call as activity and clears it when the turn ends', async () => {

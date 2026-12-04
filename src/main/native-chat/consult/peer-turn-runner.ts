@@ -15,6 +15,8 @@ import type {
 import type { AgentSessionContextUsage } from '../../../shared/agent-session-context-usage'
 import type { AgentSessionTurnCompletionEvent } from '../../../shared/agent-session-turn-completion-wire'
 import { readAgentJournalTurn } from '../../../shared/agent-session-turn-record'
+import { classifyDispatchRejection } from '../../../shared/structured-agent-session-dispatch-rejection'
+import type { SubmissionRejectionKind } from '../../../shared/agent-session-failure'
 import { readAgentSessionUsageLimit } from '../../../shared/agent-session-usage-limit'
 import type { AgentJournalPeerCardItem } from '../../../shared/consult/consult-journal-items'
 import {
@@ -126,12 +128,28 @@ export async function runPeerTurn(request: PeerTurnRequest): Promise<PeerTurnRes
         : failed('crashed', 'The peer was busy with another brief.')
     }
     if (sent.submission?.dispatchState === 'rejected') {
-      return failed('unavailable', sent.submission.reason ?? 'The peer could not take the brief.')
+      return failed(
+        rejectionFailureReason(sent.submission),
+        sent.submission.reason ?? 'The peer could not take the brief.'
+      )
     }
     return await watch.settled(agentJournalSubmissionKey(sent.clientMessageId))
   } finally {
     watch.dispose()
   }
+}
+
+/** Rejections that mean the installed harness died starting, not that it can't run here. */
+const START_CRASH_KINDS: ReadonlySet<SubmissionRejectionKind> = new Set<SubmissionRejectionKind>([
+  'providerStartFailed',
+  'startFailed',
+  'restartFailed',
+  'providerExited'
+])
+
+function rejectionFailureReason(submission: AgentJournalSubmission): PeerFailure['reason'] {
+  const { kind } = classifyDispatchRejection(submission)
+  return kind !== undefined && START_CRASH_KINDS.has(kind) ? 'crashed' : 'unavailable'
 }
 
 function failed(
@@ -308,7 +326,12 @@ class PeerTurnWatch {
         submission.dispatchState === 'rejected'
     )
     if (rejected) {
-      this.finish(failed('unavailable', rejected.reason ?? 'The peer could not take the brief.'))
+      this.finish(
+        failed(
+          rejectionFailureReason(rejected),
+          rejected.reason ?? 'The peer could not take the brief.'
+        )
+      )
       return
     }
     const found = findTurn(snapshot.items, snapshot.submissions, key)
