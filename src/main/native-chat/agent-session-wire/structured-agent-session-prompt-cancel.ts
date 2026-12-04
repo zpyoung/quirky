@@ -17,6 +17,7 @@ import {
 import { cardCancelNotSavedRefusal, stopNotSaved } from './structured-agent-session-stop-acceptance'
 import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-session-turns'
 import { contextStructuredAgentSessionCurrentWork } from './structured-agent-session-current-work'
+import { answerHostQuestion, isHostQuestion } from '../consult/host-question-prompts'
 
 type CancelOutcome = TurnOutcome<AgentSessionCancelResult>
 type PendingPrompt = Extract<PendingPromptValidation, { ok: true }>
@@ -32,6 +33,9 @@ export async function cancelStructuredAgentSessionPrompt(
   const validated = validatePendingPrompt(ctx, input.prompt)
   if (!validated.ok) {
     return answerCancelOfSettledPrompt(ctx, input, validated)
+  }
+  if (isHostQuestion(ctx.sessionId, validated.item.itemId)) {
+    return cancelHostQuestion(ctx, input, validated)
   }
   const route = ctx.adapter.routePromptCancel?.({
     sessionId: ctx.sessionId,
@@ -63,6 +67,24 @@ export async function cancelStructuredAgentSessionPrompt(
   // takes the provider's request with it; a Stop that ends nothing must answer the request itself.
   const dismissed = await dismissPrompt(ctx, validated, !stopped.endsSession)
   return dismissed.ok ? cancelled : dismissed
+}
+
+/** A question Quirky asked, not the agent: dismissed in the journal and answered to its asker as
+ *  no choice. The agent's turn goes on, and its adapter never hears of the card. */
+async function cancelHostQuestion(
+  ctx: AgentSessionTurnContext,
+  input: { turnId?: string },
+  pending: PendingPrompt
+): Promise<CancelOutcome> {
+  const dismissed = await dismissPrompt(ctx, pending, null)
+  if (!dismissed.ok) {
+    return dismissed
+  }
+  answerHostQuestion(ctx.sessionId, pending.item.itemId, null)
+  return {
+    ok: true,
+    value: { ...(input.turnId ? { turnId: input.turnId } : {}), cancelled: true }
+  }
 }
 
 /** A card an ended generation raised: no live provider holds it, so it is dismissed in the journal

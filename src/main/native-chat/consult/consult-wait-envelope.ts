@@ -38,9 +38,12 @@ export async function waitForConsultEnvelope(
   }
   switch (consult.status) {
     case 'declined':
+      consult.reported = true
+      consult.handedAt = now()
       return { status: 'declined', consultId: consult.consultId, reason: 'budget-declined' }
     case 'done':
       consult.reported = true
+      consult.handedAt = now()
       return {
         status: 'done',
         consultId: consult.consultId,
