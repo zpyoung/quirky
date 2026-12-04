@@ -286,11 +286,19 @@ describe("agentSession.options' peer", () => {
   })
 
   it.each([
-    ['a serving peer', () => peerOf(null), { leadSessionId: 'session-lead', name: 'fable' }],
-    // a tab left open on a retired peer must stop offering itself as one
-    ['a retired peer', () => peerOf(5), null],
+    [
+      'a serving peer',
+      () => peerOf(null),
+      { leadSessionId: 'session-lead', name: 'fable', peerKey: 'saved:peer-1', retired: false }
+    ],
+    // a retired peer's tab still must not grow a composer, so it stays a peer, marked retired
+    [
+      'a retired peer',
+      () => peerOf(5),
+      { leadSessionId: 'session-lead', name: 'fable', peerKey: 'saved:peer-1', retired: true }
+    ],
     ['an ordinary chat', () => undefined, null]
-  ] as const)('names the lead chat for %s only', async (_label, makePeerOf, expected) => {
+  ] as const)('describes the peer for %s', async (_label, makePeerOf, expected) => {
     const peer = makePeerOf()
     record = { ...agentSessionRecordFixture(), ...(peer ? { peerOf: peer } : {}) }
 

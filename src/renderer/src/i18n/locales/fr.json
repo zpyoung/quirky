@@ -18949,6 +18949,7 @@
       },
       "consult": {
         "peerSessionNotice": "Session de pair en lecture seule. Pour interroger {{peer}}, utilisez @@{{peer}} dans le chat principal. Fermer cet onglet le masque et conserve la session.",
+        "peerSessionEnded": "La session de {{peer}} est terminée. La prochaine consultation de {{peer}} démarre une nouvelle session.",
         "startFresh": "Repartir de zéro",
         "decisionTitle": "Titre",
         "decisionContext": "Contexte",

@@ -6,19 +6,30 @@ import { translate } from '@/i18n/i18n'
 /**
  * What a peer session's tab shows where a chat's composer goes: the chat's own notices plus one
  * saying the session is a read-only peer, reached through `@@<name>` in the chat it serves, with
- * Start fresh where the host can end it.
+ * Start fresh where the host can end it. A retired peer's tab says its session ended instead.
  */
 export function PeerSessionFooter({
   notices,
   peerName,
+  retired,
   onStartFresh
 }: {
   notices: readonly NativeChatComposerNotice[]
   peerName: string
+  retired: boolean
   onStartFresh: (() => Promise<boolean>) | undefined
 }): React.JSX.Element {
   const [starting, setStarting] = useState(false)
-  const peerNotice: NativeChatComposerNotice = {
+  const endedNotice: NativeChatComposerNotice = {
+    key: 'peer-session',
+    kind: 'peer',
+    text: translate(
+      'components.chat.consult.peerSessionEnded',
+      "{{peer}}'s session ended. The next consult to {{peer}} starts a fresh session.",
+      { peer: peerName }
+    )
+  }
+  const liveNotice: NativeChatComposerNotice = {
     key: 'peer-session',
     kind: 'peer',
     text: translate(
@@ -41,7 +52,7 @@ export function PeerSessionFooter({
   }
   return (
     <div className="pb-3" data-peer-session-footer>
-      <NativeChatPromptSlotNotices notices={[peerNotice, ...notices]} />
+      <NativeChatPromptSlotNotices notices={[retired ? endedNotice : liveNotice, ...notices]} />
     </div>
   )
 }

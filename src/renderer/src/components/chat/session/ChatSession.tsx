@@ -45,7 +45,7 @@ import { ChatView, useTabTitle } from '../ChatView'
 import { PeerSessionFooter } from '../consult/PeerSessionFooter'
 import { useConsult } from '../consult/use-consult'
 import { useConsultTurnEnv } from '../consult/use-consult-turn-env'
-import { peerSessionKey, usePeerSession } from '../consult/use-peer-session'
+import { usePeerSession } from '../consult/use-peer-session'
 import { BrainstormEmptyState } from '../brainstorm/BrainstormEmptyState'
 import { BrainstormPanel } from '../brainstorm/BrainstormPanel'
 import { BrainstormSpecReviewView } from '../brainstorm/BrainstormSpecReviewView'
@@ -217,14 +217,18 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
     notices.push(orchestratorNotice)
   }
 
-  const peer = usePeerSession(target, sessionId, provisionalLaunch.transportEnabled)
+  const { peer, refresh: refreshPeer } = usePeerSession(
+    target,
+    sessionId,
+    provisionalLaunch.transportEnabled,
+    isVisible
+  )
   const consult = useConsult({
     sessionId,
     target,
     fence: controller.fence,
     ...(peer ? { leadSessionId: peer.leadSessionId } : {})
   })
-  const peerKeyOfTab = peer ? peerSessionKey(peer) : null
   const chatLabel = useTabTitle(tabId) ?? agentLabel
   const consultTurnEnv = useConsultTurnEnv({
     consult,
@@ -464,9 +468,16 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
               <PeerSessionFooter
                 notices={notices}
                 peerName={peer.name}
+                retired={peer.retired}
                 onStartFresh={
-                  consult.served && peerKeyOfTab !== null
-                    ? () => consult.actions.startFresh(peerKeyOfTab)
+                  consult.served && !peer.retired
+                    ? async () => {
+                        const took = await consult.actions.startFresh(peer.peerKey)
+                        if (took) {
+                          refreshPeer()
+                        }
+                        return took
+                      }
                     : undefined
                 }
               />

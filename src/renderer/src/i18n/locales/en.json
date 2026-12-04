@@ -19803,6 +19803,7 @@
       },
       "consult": {
         "peerSessionNotice": "Read-only peer session. To ask {{peer}} something, use @@{{peer}} in the main chat. Closing this tab hides it and keeps the session.",
+        "peerSessionEnded": "{{peer}}'s session ended. The next consult to {{peer}} starts a fresh session.",
         "startFresh": "Start fresh",
         "decisionTitle": "Title",
         "decisionContext": "Context",

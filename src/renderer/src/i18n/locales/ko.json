@@ -18845,6 +18845,7 @@
       },
       "consult": {
         "peerSessionNotice": "읽기 전용 피어 세션입니다. {{peer}}에게 질문하려면 메인 채팅에서 @@{{peer}}를 사용하세요. 이 탭을 닫으면 숨겨지며 세션은 유지됩니다.",
+        "peerSessionEnded": "{{peer}}의 세션이 종료되었습니다. 다음에 {{peer}}에게 상의하면 새 세션이 시작됩니다.",
         "startFresh": "새로 시작",
         "decisionTitle": "제목",
         "decisionContext": "맥락",

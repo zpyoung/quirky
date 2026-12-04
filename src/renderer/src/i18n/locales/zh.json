@@ -18845,6 +18845,7 @@
       },
       "consult": {
         "peerSessionNotice": "只读的对等方会话。要向 {{peer}} 提问,请在主聊天中使用 @@{{peer}}。关闭此标签页只会将其隐藏,会话会保留。",
+        "peerSessionEnded": "{{peer}} 的会话已结束。下次咨询 {{peer}} 时会开始新的会话。",
         "startFresh": "重新开始",
         "decisionTitle": "标题",
         "decisionContext": "背景",

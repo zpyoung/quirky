@@ -18845,6 +18845,7 @@
       },
       "consult": {
         "peerSessionNotice": "読み取り専用のピアセッションです。{{peer}} に質問するには、メインのチャットで @@{{peer}} を使ってください。このタブを閉じると非表示になり、セッションは保持されます。",
+        "peerSessionEnded": "{{peer}} のセッションは終了しました。次に {{peer}} に相談すると新しいセッションが始まります。",
         "startFresh": "新しく始める",
         "decisionTitle": "タイトル",
         "decisionContext": "背景",
