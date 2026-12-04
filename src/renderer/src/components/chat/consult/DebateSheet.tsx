@@ -73,7 +73,7 @@ function DebateForm({
   const defaultRounds = resolveDebateDefaultRounds(
     useAppStore((state) => state.settings?.debateDefaultRounds)
   )
-  const peers = useConsultRoster(source, true).peers.filter((peer) => peer.saved)
+  const peers = useConsultRoster(source, true).filter((peer) => peer.saved)
   const [peerName, setPeerName] = useState('')
   const [rounds, setRounds] = useState(String(defaultRounds))
   const [topic, setTopic] = useState('')

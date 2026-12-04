@@ -22,13 +22,12 @@ const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 
 /**
  * The chat's consult roster, read each time `active` turns true. If the read fails, saved peers
- * come from Settings with their availability unknown, so a refusal comes from the host instead;
- * `fromHost` says whether the host answered.
+ * come from Settings with their availability unknown, so a refusal comes from the host instead.
  */
 export function useConsultRoster(
   source: PeerPickerSource | undefined,
   active: boolean
-): { peers: readonly ConsultRosterPeer[]; fromHost: boolean } {
+): readonly ConsultRosterPeer[] {
   const target = source?.target ?? LOCAL_TARGET
   const sessionId = source?.sessionId
   const savedInSettings = useAppStore((state) => state.settings?.consultPeers)
@@ -59,26 +58,23 @@ export function useConsultRoster(
     }
   }, [active, sessionId, target])
 
-  return useMemo(
+  const peers = useMemo<readonly ConsultRosterPeer[]>(
     () =>
-      roster === null
-        ? {
-            peers: (savedInSettings ?? []).map((peer) => ({
-              ...resolveSavedPeer(peer),
-              unavailableReason: null
-            })),
-            fromHost: false
-          }
-        : { peers: roster, fromHost: true },
+      roster ??
+      (savedInSettings ?? []).map((peer) => ({
+        ...resolveSavedPeer(peer),
+        unavailableReason: null
+      })),
     [roster, savedInSettings]
   )
+  return peers
 }
 
 /**
  * The `@@` picker rows for `query`. Reads the chat's roster each time the picker opens; if the read
- * fails, saved peers come from Settings with their availability unknown and the host's harness
- * list stands in for its ad hoc rows. Idle (no rows, no reads) unless `source` is given and `open`
- * is true.
+ * fails, saved peers come from Settings with their availability unknown. Ad hoc harness rows come
+ * from the roster (`saved === false`, no model). Idle (no rows, no reads)
+ * unless `source` is given and `open` is true.
  */
 export function usePeerSuggestions(args: {
   source: PeerPickerSource | undefined
@@ -89,11 +85,13 @@ export function usePeerSuggestions(args: {
   const active = source !== undefined && open
   const target = source?.target ?? LOCAL_TARGET
   const catalog = useHostHarnessCatalog(target, { hold: active })
-  const { peers, fromHost } = useConsultRoster(source, active)
+  const peers = useConsultRoster(source, active)
   const harnesses = useMemo<PeerHarnessOption[]>(() => {
-    if (fromHost) {
-      return adHocHarnessesOfRoster(peers)
+    const hostRows = adHocHarnessesOfRoster(peers)
+    if (hostRows.length > 0) {
+      return hostRows
     }
+    // a failed roster read, or a host that predates ad hoc rows, leaves none, so the harness list stands in
     return catalog.harnesses.map((harness) => ({
       agent: harness.agent,
       unavailableReason:
@@ -101,7 +99,7 @@ export function usePeerSuggestions(args: {
           ? null
           : harnessUnavailableWords(harness.reason, catalog.hostLabel)
     }))
-  }, [fromHost, peers, catalog.harnesses, catalog.hostLabel])
+  }, [peers, catalog.harnesses, catalog.hostLabel])
 
   const slash = query.indexOf('/')
   const modelAgent = slash !== -1 ? query.slice(0, slash) : null
