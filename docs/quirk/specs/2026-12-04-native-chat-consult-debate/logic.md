@@ -147,7 +147,7 @@ The owner wants this for three things:
 15. **SC-15: What a peer card shows**
     - **Given** a reply from fable
     - **When** it lands in the chat
-    - **Then** the card is in fable's color (from the STYLEGUIDE.md accent palette: customizable on saved peers, deterministic for ad hoc peers) with "fable · asked by Opus", the short model name, open session, Start fresh, Mark open, and that consult's tokens and cost when the harness reports them; hovering the model on desktop (or tapping it on phone) shows the exact model id, effort and harness version when reported; the reply text is shown in full
+    - **Then** the card is in fable's color (from a new eight-color peer palette added to STYLEGUIDE.md: customizable on saved peers, deterministic for ad hoc peers) with "fable · asked by Opus", the short model name, open session, Start fresh, Mark open, and that consult's tokens and cost when the harness reports them; hovering the model on desktop (or tapping it on phone) shows the exact model id, effort and harness version when reported; the reply text is shown in full
     - **Screen states:**
 
       | Element        | Shown                                                                |
@@ -230,7 +230,7 @@ The owner wants this for three things:
 27. **SC-27: Save as decision**
     - **Given** a finished debate in a workspace with a Quirky project/issue store
     - **When** the owner clicks Save as decision
-    - **Then** a prefilled sheet (title, context, decision, consequences from the summary and open points) lets the owner confirm and files a Quirky decision record; the button changes to the saved decision id so it can't be filed twice; in a standalone folder workspace with no project store, the button is disabled with a note
+    - **Then** a prefilled sheet (title, context, decision, consequences from the summary and open points) lets the owner confirm and files a Quirky decision record; the button changes to the saved decision id so it can't be filed twice; in a workspace the issue store can't resolve (a git worktree with no project, or an ambiguous one), the button is disabled with a note; folder workspaces always have a store
 
 28. **SC-28: A debate turn fails**
     - **Given** a running debate
@@ -446,7 +446,7 @@ Open questions from mocked elements with no existing component:
 - The lead names what it accepts and rejects and why, citing evidence over agreement, and files unresolved points via `quirky consult open-point` (backed by the owner's Mark open button on any peer card).
 - Unresolved disagreement becomes an Open marker that doesn't block.
 - A debate closes with the lead's summary and a fixed-format check from the peer, either "confirm" or one dispute line per point. Each dispute line becomes an Open marker. Peers never run consult commands, even on the check turn.
-- A finished debate leaves its summary in the chat, with a Save as decision action (prefilled confirmation sheet, disabled when no project store exists).
+- A finished debate leaves its summary in the chat, with a Save as decision action (prefilled confirmation sheet, disabled when the workspace has no resolvable issue store).
 
 **Roster independence**
 
@@ -514,9 +514,10 @@ Open questions from mocked elements with no existing component:
 
 ## Status & amendments
 
-**Status:** Approved
+**Status:** Approved · Tech spec: [tech.md](tech.md) (authored: crosses engine, CLI, wire, renderer and mobile)
 
 **Amendments:**
 
 - 2026-12-04: Review pass against the codebase closed 10 gaps before tech spec: defined the Open marker producer (`quirky consult open-point` + Mark open + debate-check correction), decoupled peer tab close from session reset (Start fresh resets; tab close hides), tightened read-only enforcement (Claude `disallowedTools`, verified ACP allowlist, whitelist vs Codex sandbox distinction), aligned older-client degradation with the host capability-downgrade pattern and standard question items for budget asks, added `@@` diff-header safety and follow-up catch-up context, split debate Wrap up vs Stop, clarified Retry / budget / Save-as-decision / harness-switch / rewind / compaction / mobile provenance behaviors, and fixed the inverted Forge #23 citation in Key Decision #1.
 - 2026-12-04: Second review pass. Closed the remaining read-only hole: Claude Code peers have no shell, so the owner's or repo's Claude permission rules can't let a peer write. Replaced the peer's open-point carve-out and free-text correction guessing with a fixed-format check reply that the host parses, so peers never run consult commands. Named the verified peer harnesses and made omp's verification a release gate. Made /debate queue behind a busy lead the same way @@ does. Replaced the hard-coded reserved-name list with "any harness Quirky knows". Listed every place the scenarios supersede or add to the mock. Moved harness mechanics into tech-spec notes. Closing a peer's tab now only hides it, which reverses the owner's brainstorm call; the owner confirmed this by asking for the update.
+- 2026-12-04: Tech spec survey corrected two facts. STYLEGUIDE.md has no categorical accent palette, so SC-15's peer colors come from a new eight-color peer palette added to it. Folder workspaces always have an issue store (`folder:<id>`), so SC-27's disabled Save as decision applies to git worktrees whose project is missing or ambiguous, not to folders. Behavior is otherwise unchanged.
