@@ -12,6 +12,7 @@ import type { AgentSessionTurnCompletionEvent } from '../../../shared/agent-sess
 import type { SavedPeer } from '../../../shared/consult/consult-saved-peer'
 import type { ConsultHostPorts } from './consult-host-ports'
 import type { ConsultJournal } from './consult-journal-writer'
+import type { ConsultLeadDeliveryContext } from './consult-lead-delivery'
 import type { PeerTurnRequest, PeerTurnResult } from './peer-turn-runner'
 import type { ConsultRecord } from './peer-session-registry'
 
@@ -66,7 +67,8 @@ export function createConsultRig(options: { savedPeers?: SavedPeer[]; budget?: n
 
   const journal = (
     sessionId: string
-  ): ConsultJournal & { items: () => AgentJournalRenderItem[] } => ({
+  ): ConsultJournal &
+    ConsultLeadDeliveryContext['journal'] & { items: () => AgentJournalRenderItem[] } => ({
     items: () => journals.get(sessionId) ?? [],
     appendItem: async (identity, body, appendOptions) => {
       const items = journals.get(sessionId) ?? []
@@ -84,6 +86,11 @@ export function createConsultRig(options: { savedPeers?: SavedPeer[]; budget?: n
       journals.set(sessionId, index === -1 ? [...items, item] : items.with(index, item))
     },
     snapshot: () => ({ items: journals.get(sessionId) ?? [] }),
+    visitItems: (visit) =>
+      (journals.get(sessionId) ?? []).forEach((item) =>
+        visit(item.itemId, item.sequence, item.body)
+      ),
+    item: (itemId) => journals.get(sessionId)?.find((item) => item.itemId === itemId) ?? null,
     itemBody: (itemId) => journals.get(sessionId)?.find((item) => item.itemId === itemId)?.body,
     runningTurn: () => (runningLeadTurn ? { item: { itemId: runningLeadTurn } } : null)
   })

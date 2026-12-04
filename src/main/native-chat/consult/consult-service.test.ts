@@ -11,7 +11,7 @@ import {
   type ConsultRig
 } from './consult-service.test-support'
 import { createConsultService, type HostConsultService } from './consult-service'
-import { attachConsultContext } from './consult-lead-delivery'
+import { attachConsultContext, forgetConsultLeadDelivery } from './consult-lead-delivery'
 
 let rig: ConsultRig
 let service: HostConsultService
@@ -80,11 +80,13 @@ async function consult(
 }
 
 beforeEach(() => {
+  // the lead's pending deliveries outlive a service, as they do across a host's services
+  forgetConsultLeadDelivery(LEAD)
   setup()
 })
 
 describe('lead-started consults', () => {
-  it('fans out in parallel and lands each card in finish order (SC-6)', async () => {
+  it('fans out in parallel, one card per peer, replies in finish order (SC-6)', async () => {
     rig.setRunningLeadTurn('lead-turn-item')
     const consultId = await consult(['neon', 'fable'])
     expect(rig.created).toHaveLength(2)
@@ -163,6 +165,7 @@ describe('lead-started consults', () => {
     }
     const first = await service.start(params, lead)
     const second = await service.start(params, lead)
+    await flush()
     expect(second).toEqual(first)
     expect(rig.created).toHaveLength(1)
   })

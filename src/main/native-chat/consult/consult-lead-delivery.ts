@@ -54,10 +54,17 @@ export function queueLeadNote(leadSessionId: string, id: string, text: string): 
   leadNotes.set(leadSessionId, [...notes, { id, text }])
 }
 
+/** Drops everything a lead is owed, for a chat that ended or was rewound past it. */
+export function forgetConsultLeadDelivery(leadSessionId: string): void {
+  ownerDeliveries.delete(leadSessionId)
+  leadNotes.delete(leadSessionId)
+}
+
 export type ConsultLeadDeliveryContext = {
   sessionId: string
   journal: {
-    snapshot(): { items: AgentJournalRenderItem[] }
+    visitItems(visit: (itemId: string, sequence: number, body: AgentJournalItemBody) => void): void
+    item(itemId: string): Pick<AgentJournalRenderItem, 'turnScope'> | null
     appendItem(
       identity: AgentJournalItemIdentity,
       body: AgentJournalItemBody,
@@ -110,6 +117,19 @@ export function attachConsultContext(
   sent: AgentJournalMessageItem,
   delivered: AgentJournalMessageItem
 ): AttachedConsultContext | null {
+  try {
+    return consultContextFor(ctx, sent, delivered)
+  } catch {
+    // every chat's sends pass through here; a consult fault must never fail one
+    return null
+  }
+}
+
+function consultContextFor(
+  ctx: ConsultLeadDeliveryContext,
+  sent: AgentJournalMessageItem,
+  delivered: AgentJournalMessageItem
+): AttachedConsultContext | null {
   if (!isConversationalHandoffSend(sent, undefined)) {
     return null
   }
@@ -118,13 +138,15 @@ export function attachConsultContext(
     (delivery) => delivery.ownerText === words
   )
   const notes = leadNotes.get(ctx.sessionId) ?? []
-  const resolved = ctx.journal.snapshot().items.flatMap((item) => {
+  const found: { sequence: number; body: AgentJournalOpenPointItem; line: string }[] = []
+  ctx.journal.visitItems((_itemId, sequence, body) => {
     const line =
-      item.body.kind === 'open-point' && !item.body.deliveredToLead
-        ? openPointResolutionLine(item.body)
-        : null
-    return line && item.body.kind === 'open-point' ? [{ body: item.body, line }] : []
+      body.kind === 'open-point' && !body.deliveredToLead ? openPointResolutionLine(body) : null
+    if (line && body.kind === 'open-point') {
+      found.push({ sequence, body, line })
+    }
   })
+  const resolved = found.toSorted((a, b) => a.sequence - b.sequence)
   const sections = [
     ...(owner ? [owner.replies] : []),
     ...notes.map((note) => note.text),
@@ -152,9 +174,7 @@ export function attachConsultContext(
       }
       for (const { body } of resolved) {
         const identity = openPointIdentity(body.openPointId)
-        const current = ctx.journal
-          .snapshot()
-          .items.find((item) => item.itemId === agentJournalItemKey(identity))
+        const current = ctx.journal.item(agentJournalItemKey(identity))
         await ctx.journal
           .appendItem(
             identity,
