@@ -43,7 +43,7 @@ import {
   NATIVE_CHAT_SCRATCH_DIR_ENV,
   withNativeChatVisualsEnv
 } from '../native-chat/native-chat-visuals-delivery'
-import type { AcpLaunchSpec } from './acp-launch-specs'
+import { acpLaunchSpecForProgram, type AcpLaunchSpec } from './acp-launch-specs'
 import { acpSessionNotRestoredItem } from './acp-session-reopen-failure'
 import { loadAcpVisualsSkill, type AcpLaunchVisualsDeps } from './acp-structured-launch-visuals'
 
@@ -102,8 +102,8 @@ export type AcpLaunchInvocationDeps = {
 
 /** The binary a launch with `env` spawns: the applicable Command setting when set, else the stock
  *  binary from PATH, then the agent's own install directories. A spec with a managed runtime runs
- *  its installed release before those, and a copy from them only beside every pinned member; the
- *  bare name when none qualifies. A create's version check resolves through here too, so it asks
+ *  its installed release before those, and a copy from them only beside every pinned member, then
+ *  its alternate program from the same search; the bare name when none qualifies. A create's version check resolves through here too, so it asks
  *  about the same file. A null `dataDirectory` skips the installed release. */
 export function resolveAcpLaunchCommand(
   spec: AcpLaunchSpec,
@@ -120,13 +120,13 @@ export function resolveAcpLaunchCommand(
     .filter((entry): entry is string => Boolean(entry))
     .join(delimiter)
   const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
-  const resolve = (searchPath: string) =>
+  const resolve = (searchPath: string, command = spec.command) =>
     resolveStructuredAgentCommand(
       spec.agent,
       settings,
       { pathEnv: searchPath, homePath },
       {
-        command: spec.command,
+        command,
         ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
       }
     )
@@ -141,7 +141,13 @@ export function resolveAcpLaunchCommand(
     return resolve(release.folder)
   }
   const found = resolve(pathEnv)
-  return (found !== spec.command && copyBesidePinnedMembers(found, pin)) || spec.command
+  const copy = found !== spec.command && copyBesidePinnedMembers(found, pin)
+  if (copy) {
+    return copy
+  }
+  const alternate = spec.alternateProgram?.command
+  const foundAlternate = alternate ? resolve(pathEnv, alternate) : null
+  return foundAlternate && foundAlternate !== alternate ? foundAlternate : spec.command
 }
 
 /** Whether `command` is a release the spec runs a structured chat on (true when it names none),
@@ -234,6 +240,7 @@ export function acpStructuredLaunchPart(
         dataDirectory: deps.dataDirectory
       }
     )
+    const program = acpLaunchSpecForProgram(spec, command)
     const cwd = await basis.launchDirectory()
     const visuals = spec.visualsSkill ? await basis.visuals() : null
     // Asked for the agent's own channel first: the release check below can still take it away.
@@ -243,7 +250,7 @@ export function acpStructuredLaunchPart(
     const delivers = attempted?.view.entries.some(({ state }) => state === 'delivered') ?? false
     // Again at every launch: the binary on PATH may have changed since the chat was created.
     const launchVersion = await probeAcpLaunchVersion(
-      spec,
+      program,
       { command, cwd, env },
       visuals !== null || delivers,
       deps.probeVersion
@@ -276,9 +283,9 @@ export function acpStructuredLaunchPart(
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     return {
       launch: {
-        spec,
+        spec: program,
         command,
-        args: spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [] }),
+        args: program.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [] }),
         fullAccess,
         resume: head
           ? {
