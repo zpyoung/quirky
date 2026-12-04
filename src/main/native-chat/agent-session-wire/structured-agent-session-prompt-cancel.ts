@@ -17,7 +17,8 @@ import {
 import { cardCancelNotSavedRefusal, stopNotSaved } from './structured-agent-session-stop-acceptance'
 import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-session-turns'
 import { contextStructuredAgentSessionCurrentWork } from './structured-agent-session-current-work'
-import { answerHostQuestion, isHostQuestion } from '../consult/host-question-prompts'
+import { answerHostQuestion } from '../consult/host-question-prompts'
+import { isHostOwnedQuestion } from '../consult/consult-budget'
 
 type CancelOutcome = TurnOutcome<AgentSessionCancelResult>
 type PendingPrompt = Extract<PendingPromptValidation, { ok: true }>
@@ -34,7 +35,7 @@ export async function cancelStructuredAgentSessionPrompt(
   if (!validated.ok) {
     return answerCancelOfSettledPrompt(ctx, input, validated)
   }
-  if (isHostQuestion(ctx.sessionId, validated.item.itemId)) {
+  if (isHostOwnedQuestion(ctx.sessionId, validated.item.itemId)) {
     return cancelHostQuestion(ctx, input, validated)
   }
   const route = ctx.adapter.routePromptCancel?.({

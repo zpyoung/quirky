@@ -14,7 +14,7 @@ import type {
 } from '../../../shared/agent-session-journal-types'
 import { readAgentMessageSource } from '../../../shared/agent-session-message-source'
 import type { ConsultJournal } from './consult-journal-writer'
-import { registerHostQuestion } from './host-question-prompts'
+import { isHostQuestion, registerHostQuestion } from './host-question-prompts'
 import type { PeerTurnHost } from './peer-turn-runner'
 
 /** One peer's share of a consult, as charged; a refund names it back. */
@@ -146,6 +146,12 @@ export function budgetQuestionConsultId(itemId: string): string | null {
     identity.clientMessageId.startsWith(BUDGET_QUESTION_PREFIX)
     ? identity.clientMessageId.slice(BUDGET_QUESTION_PREFIX.length)
     : null
+}
+
+/** A question Quirky asked rather than the agent: one an asker waits on, or a budget question whose
+ *  consult a restart ended. Its answer never reaches the agent's adapter. */
+export function isHostOwnedQuestion(sessionId: string, itemId: string): boolean {
+  return isHostQuestion(sessionId, itemId) || budgetQuestionConsultId(itemId) !== null
 }
 
 export async function askToExceedBudget(input: BudgetQuestionInput): Promise<BudgetQuestionAnswer> {
