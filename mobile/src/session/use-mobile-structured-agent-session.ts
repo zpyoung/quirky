@@ -203,18 +203,32 @@ export function useMobileStructuredAgentSession(
   )
   const consultServed = hostSupport?.consult === true
   const leadSessionId = options.peerSession?.leadSessionId ?? sessionId
-  const consultActions = useMemo<MobileConsultActions | null>(
-    () =>
-      consultServed && client && sessionId && leadSessionId
-        ? createMobileConsultActions({
-            client,
-            sessionId,
-            leadSessionId,
-            fence: () => stateRef.current.fence
-          })
-        : null,
-    [client, consultServed, leadSessionId, sessionId, stateRef]
-  )
+  const servesAsPeer = options.peerSession != null
+  const { refreshPeerSession } = options
+  const consultActions = useMemo<MobileConsultActions | null>(() => {
+    if (!consultServed || !client || !sessionId || !leadSessionId) {
+      return null
+    }
+    const actions = createMobileConsultActions({
+      client,
+      sessionId,
+      leadSessionId,
+      fence: () => stateRef.current.fence
+    })
+    if (!servesAsPeer) {
+      return actions
+    }
+    return {
+      ...actions,
+      startFresh: async (peerKey) => {
+        const outcome = await actions.startFresh(peerKey)
+        if (outcome.status === 'accepted') {
+          refreshPeerSession()
+        }
+        return outcome
+      }
+    }
+  }, [client, consultServed, leadSessionId, refreshPeerSession, servesAsPeer, sessionId, stateRef])
   const sendWithOutcome = useMobileStructuredSendWithOutcome({
     agent,
     client,

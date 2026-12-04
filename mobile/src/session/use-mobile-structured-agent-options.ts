@@ -85,6 +85,8 @@ export function useMobileStructuredAgentOptions(args: {
     sessionId: string
     peer: MobilePeerSession | null
   } | null>(null)
+  const [peerReads, setPeerReads] = useState(0)
+  const refreshPeerSession = useCallback(() => setPeerReads((count) => count + 1), [])
   const [imageSupport, setImageSupport] = useState<{
     sessionId: string
     acceptsImages: boolean | undefined
@@ -176,6 +178,7 @@ export function useMobileStructuredAgentOptions(args: {
     optionCatalog,
     optionStamp,
     listingsLanded,
+    peerReads,
     sessionId,
     fence,
     updateOptionState
@@ -328,6 +331,8 @@ export function useMobileStructuredAgentOptions(args: {
     invokeStructuredOption,
     sendSelection,
     /** The chat serves another as its peer; null when it doesn't, undefined until the host says. */
-    peerSession: peerAnswer?.sessionId === sessionId ? peerAnswer.peer : undefined
+    peerSession: peerAnswer?.sessionId === sessionId ? peerAnswer.peer : undefined,
+    /** Reads the options answer again, as a Start fresh from this peer's own tab retires it. */
+    refreshPeerSession
   }
 }
