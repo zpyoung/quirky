@@ -76,6 +76,20 @@ export type Suggestion =
       pickToUse?: true
       pickToUseReason?: 'engine' | 'cli-version'
     }
+  | {
+      id: string
+      group: string
+      label: string
+      detail?: string
+      tag?: string
+      source: 'peer'
+      /** The mention without its `@@`: a saved name, `<harness>/` or `<harness>/<model>`. */
+      token: string
+      /** `pill` completes the mention; `text` types `<harness>/` so the owner can pick a model. */
+      insert: 'pill' | 'text'
+      disabledReason?: string
+    }
+  | { id: string; group: string; label: string; detail?: never; tag?: never; source: 'note' }
 
 /** Whether a click, Enter or Tab on the row does anything; notes and disabled peers are inert. */
 export function isPickable(item: Suggestion): boolean {
