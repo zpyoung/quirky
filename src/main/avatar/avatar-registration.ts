@@ -1,0 +1,177 @@
+import { randomUUID } from 'node:crypto'
+import { app } from 'electron'
+import { DEFAULT_AVATAR_SETTINGS, type AvatarSettings } from '../../shared/avatar/avatar-types'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../shared/agent-chat-permission-mode'
+import { agentSessionProviderHandleChainHead } from '../../shared/agent-session-provider-handle'
+import { isAgentSessionQuirkyStopCause } from '../../shared/agent-session-quirky-stop'
+import type { WorkspaceKey } from '../../shared/folder-workspace-types'
+import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
+import { isWorkspaceKey } from '../../shared/workspace-scope'
+import {
+  hostChatWorkspaceSelector,
+  launchHostChat,
+  resumeHostChat
+} from '../agent-launch/host-chat-launch'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
+import type { Store } from '../persistence'
+import { readAgentSessionRecordStore } from '../runtime/orchestration/structured-session-lineage'
+import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import { bindAvatarRuntime } from '../runtime/rpc/methods/avatar'
+import { onStructuredAgentSessionHostInstalled } from '../runtime/structured-agent-session-runtime'
+import { AvatarGate } from './avatar-gate'
+import { ensureAvatarHome, AVATAR_HOME_NAME } from './avatar-home'
+import { bindAvatarLaunch } from './avatar-launch-binding'
+import { AvatarRuntime } from './avatar-runtime'
+import type { AvatarLauncher, AvatarSessionHost } from './avatar-runtime-ports'
+import { createAvatarSessionStateFile } from './avatar-session-state-file'
+import type { AvatarStores } from './avatar-stores'
+
+// the structured host and Claude auth are wired after this runs, as the workstream supervisor waits too
+const AVATAR_STARTUP_DELAY_MS = 10_000
+
+function requireGate(gate: AvatarGate | null): AvatarGate {
+  if (!gate) {
+    throw new Error('The avatar gate is not ready.')
+  }
+  return gate
+}
+
+function avatarSettings(store: Store): AvatarSettings {
+  return store.getSettings().avatar ?? DEFAULT_AVATAR_SETTINGS
+}
+
+function workspaceKeyOf(value: string): WorkspaceKey {
+  if (!isWorkspaceKey(value)) {
+    throw new Error(`Not a workspace key: ${value}`)
+  }
+  return value
+}
+
+async function installedHost(runtime: QuirkyRuntimeService): Promise<AvatarSessionHost> {
+  await runtime.ensureStructuredAgentSessionHost()
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    throw new Error('The agent session host is not installed.')
+  }
+  return host
+}
+
+async function nameAvatarChat(sessionId: string): Promise<void> {
+  try {
+    await getStructuredAgentSessionHost()?.deps.store.setConversationName(
+      sessionId,
+      AVATAR_HOME_NAME
+    )
+  } catch (error) {
+    console.warn('[avatar] could not name the chat', sessionId, error)
+  }
+}
+
+function createAvatarLauncher(runtime: QuirkyRuntimeService, store: Store): AvatarLauncher {
+  return {
+    ensureHome: () => ensureAvatarHome(runtime, store.getProfileStorageDirectory()),
+    mintSessionId: () => createStructuredAgentSessionId('claude', randomUUID),
+    launch: async ({ home, sessionId, prompt, model }) => {
+      const launched = await launchHostChat(runtime, {
+        agent: 'claude',
+        workspaceKey: home.workspaceKey,
+        prompt,
+        sessionId,
+        sessionOptions: {
+          [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: 'ask',
+          ...(model ? { model } : {})
+        },
+        role: 'avatar'
+      })
+      await nameAvatarChat(sessionId)
+      return launched
+    },
+    resume: async ({ home, sessionId, providerSessionId, model }) => {
+      await resumeHostChat(runtime, {
+        agent: 'claude',
+        workspaceKey: home.workspaceKey,
+        sessionId,
+        providerSessionId,
+        model
+      })
+      await nameAvatarChat(sessionId)
+    },
+    providerConversationOf: (sessionId) => {
+      const record = readAgentSessionRecordStore()?.getRecord(sessionId)
+      const head = record ? agentSessionProviderHandleChainHead(record.providerHandleChain) : null
+      return head?.handle.nativeId ?? null
+    },
+    sessionHealth: (sessionId) => {
+      const record = readAgentSessionRecordStore()?.getRecord(sessionId)
+      if (!record) {
+        return 'missing'
+      }
+      const evidence = record.lease.deathEvidence
+      // a host close leaves the chat idle and resumable; a Quirky quit ends it with the app
+      return evidence && !evidence.hostClosed && !isAgentSessionQuirkyStopCause(evidence.runtimeEnd)
+        ? 'crashed'
+        : 'alive'
+    },
+    onDeath: async (listener) =>
+      (await runtime.openAgentSessionRecordStore()).onDeathEvidence(listener),
+    worktreeIdOf: async (homeWorkspaceKey) =>
+      (
+        await runtime.showTerminalWorkspaceLaunchScope(
+          hostChatWorkspaceSelector(workspaceKeyOf(homeWorkspaceKey))
+        )
+      ).id
+  }
+}
+
+/**
+ * Builds the avatar runtime on a desktop host and starts it when the `avatar` setting is on.
+ * Headless `quirky serve` gets none: the avatar lives on the desktop. Inert while the setting is off.
+ */
+export function startAvatar(
+  runtime: QuirkyRuntimeService,
+  store: Store,
+  stores: AvatarStores,
+  isServeMode: boolean
+): AvatarRuntime | null {
+  if (isServeMode) {
+    return null
+  }
+  // the gate reads the runtime as its session, so the runtime reaches the gate through this binding
+  let gate: AvatarGate | null = null
+  const avatar = new AvatarRuntime({
+    settings: () => avatarSettings(store),
+    setEnabledSetting: (enabled) => {
+      store.updateSettings({ avatar: { ...avatarSettings(store), enabled } })
+    },
+    isDesktopHost: true,
+    stores,
+    stateFile: createAvatarSessionStateFile(() => store.getProfileStorageDirectory()),
+    host: () => installedHost(runtime),
+    launcher: createAvatarLauncher(runtime, store),
+    gate: {
+      invoke: (sessionId, call) => requireGate(gate).invoke(sessionId, call),
+      endTurn: (turnId) => gate?.endTurn(turnId)
+    }
+  })
+  gate = new AvatarGate()
+  bindAvatarLaunch(avatar.launchBinding())
+  bindAvatarRuntime(runtime, avatar)
+  store.onSettingsChanged((updates) => {
+    if (updates.avatar !== undefined) {
+      void avatar
+        .reconcile()
+        .catch((error: unknown) =>
+          console.warn('[avatar] could not apply the avatar setting', error)
+        )
+    }
+  })
+  onStructuredAgentSessionHostInstalled(() => avatar.hostInstalled())
+  app.once('will-quit', () => avatar.dispose())
+  if (avatarSettings(store).enabled) {
+    const timer = setTimeout(() => {
+      void avatar.start().catch((error: unknown) => console.warn('[avatar] could not start', error))
+    }, AVATAR_STARTUP_DELAY_MS)
+    timer.unref()
+  }
+  return avatar
+}

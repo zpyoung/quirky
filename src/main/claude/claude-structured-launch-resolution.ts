@@ -38,6 +38,7 @@ import {
   pendingAgentSessionRewindFork,
   type AgentSessionRewindFork
 } from '../../shared/agent-session-rewind'
+import { resolveAvatarToolProfile } from '../avatar/avatar-launch-binding'
 
 export { claudeSessionIdForQuirkySession }
 
@@ -62,6 +63,9 @@ export type ClaudeStructuredSdkOptions = Pick<
   | 'resume'
   | 'resumeSessionAt'
   | 'forkSession'
+  | 'tools'
+  | 'mcpServers'
+  | 'strictMcpConfig'
 >
 
 /**
@@ -197,6 +201,7 @@ export function claudeStructuredLaunchPart(
             active.pendingClear ? record.providerContextBoundary?.operationId : undefined
           )
     const continuesChain = head?.nativeId === providerSessionId
+    const avatar = resolveAvatarToolProfile(record)
     const cwd = await basis.launchDirectory()
     const envDeps: ClaudeEnvDeps & Pick<ClaudeStructuredLaunchPartDeps, 'resolveAuthPolicy'> = {
       ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
@@ -210,13 +215,20 @@ export function claudeStructuredLaunchPart(
     // Asked as soon as the spawn's cwd and PATH are known, so it overlaps what is left to resolve.
     const probeLaunch = { command: sources.command, cwd, env: claudeProbeEnv(sources) }
     const launchFlags = resolveClaudeLaunchFlags(
-      { ...(deps.cliFlags ? { cliFlags: deps.cliFlags } : {}), prepareVisuals: basis.visuals },
+      {
+        ...(deps.cliFlags ? { cliFlags: deps.cliFlags } : {}),
+        ...(avatar ? {} : { prepareVisuals: basis.visuals })
+      },
       record.sessionId,
       probeLaunch
     )
-    const configured = claudeStructuredLaunchArgs(await deps.resolveLaunchArgs())
+    const configured = avatar
+      ? { extraArgs: {}, additionalDirectories: [] }
+      : claudeStructuredLaunchArgs(await deps.resolveLaunchArgs())
     const { thinkingDisplayArgs, visuals, supportsPluginDir } = await launchFlags
-    const permission = claudeStructuredPermissionOptions(basis.permissionMode ?? 'ask')
+    const permission = claudeStructuredPermissionOptions(
+      avatar ? 'ask' : (basis.permissionMode ?? 'ask')
+    )
     // A start that failed before its first turn wrote no transcript, and `--resume` of an absent
     // one exits; launch that id fresh instead. With a transcript, `--session-id` would collide.
     const leafUuid = head && continuesChain ? claudeProviderHandleLeafUuid(head) : null
@@ -258,10 +270,12 @@ export function claudeStructuredLaunchPart(
         hasTranscript: deps.hasTranscript
       })
     }
-    const shared = await resolveClaudeSharedSkills(basis, supportsPluginDir, launchHome)
+    const shared = avatar
+      ? null
+      : await resolveClaudeSharedSkills(basis, supportsPluginDir, launchHome)
     const additionalDirectories = [
       ...configured.additionalDirectories,
-      ...(deps.attachmentDirectory ? [deps.attachmentDirectory] : []),
+      ...(deps.attachmentDirectory && !avatar ? [deps.attachmentDirectory] : []),
       ...(visuals ? [visuals.visuals.folder] : []),
       ...(shared?.bundle ? [shared.bundle.claudeAddDir] : [])
     ]
@@ -292,7 +306,9 @@ export function claudeStructuredLaunchPart(
           // Claude owns where a resumed conversation continues; the stored leaf is Quirky's bookkeeping.
           ...(resumesTranscript
             ? { resume: providerSessionId }
-            : { sessionId: providerSessionId, ...(fork ? claudeRewindForkOptions(fork) : {}) })
+            : { sessionId: providerSessionId, ...(fork ? claudeRewindForkOptions(fork) : {}) }),
+          // last, so the avatar's empty setting sources replace the base's user, project and local
+          ...avatar
         },
         claudeConfigDir: launchHome,
         providerSessionId,

@@ -63,6 +63,8 @@ export const avatarSessionStateSchema: z.ZodType<AvatarSessionState, unknown> = 
       batchId: z.string().nullable()
     })
   ),
+  // state written before the field existed has no wakes in flight
+  pendingWakes: z.record(z.string(), z.string()).catch({}),
   updatedAt: z.number()
 })
 

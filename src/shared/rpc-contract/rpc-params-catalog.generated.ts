@@ -146,7 +146,8 @@ import {
   AvatarReopenParams,
   AvatarRuleConfirmParams,
   AvatarRuleRemoveParams,
-  AvatarRulesParams
+  AvatarRulesParams,
+  AvatarSetEnabledParams
 } from './avatar-params'
 import { CertificateProceed } from './browser-core-params'
 import { MouseClick } from './browser-extras-params'
@@ -893,6 +894,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'avatar.ruleConfirm': AvatarRuleConfirmParams,
   'avatar.ruleRemove': AvatarRuleRemoveParams,
   'avatar.rules': AvatarRulesParams,
+  'avatar.setEnabled': AvatarSetEnabledParams,
+  'avatar.thread': AvatarRulesParams,
   'browser.back': BrowserTarget,
   'browser.capture.start': BrowserTarget,
   'browser.capture.stop': BrowserTarget,

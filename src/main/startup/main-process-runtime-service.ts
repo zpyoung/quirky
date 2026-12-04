@@ -37,6 +37,7 @@ import { AvatarDatabase } from '../avatar/avatar-database'
 import { createAvatarStores } from '../avatar/avatar-stores'
 import { bindAvatarStores } from '../runtime/rpc/methods/avatar'
 import { bindAvatarUserMethods } from '../avatar/avatar-authority'
+import { startAvatar } from '../avatar/avatar-registration'
 import { startClaudeSuppressionVerdictPublisher } from '../fork-ask-question-tool/claude-suppression-verdict-publisher'
 import { getDashboardPopoutWindow } from '../window/dashboard-popout-window'
 import {
@@ -179,6 +180,7 @@ export function initializeMainProcessRuntime(): QuirkyRuntimeService {
   )
   bindAvatarStores(runtime, avatarStores)
   bindAvatarUserMethods(runtime, { stores: avatarStores, userDataPath: getCanonicalUserDataPath })
+  startAvatar(runtime, store, avatarStores, state.isServeMode)
   startClaudeSuppressionVerdictPublisher({
     store,
     ipcMain,

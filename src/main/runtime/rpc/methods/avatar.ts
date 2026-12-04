@@ -5,12 +5,16 @@ import {
   AvatarRuleConfirmParams,
   AvatarRuleRemoveParams,
   AvatarRulesParams,
+  AvatarSetEnabledParams,
+  AvatarThreadParams,
   type AvatarAnswerResult,
   type AvatarLogResult,
   type AvatarReopenResult,
   type AvatarRuleConfirmResult,
   type AvatarRulesResult,
-  type AvatarRpcErrorCode
+  type AvatarRpcErrorCode,
+  type AvatarSetEnabledResult,
+  type AvatarThreadResult
 } from '../../../../shared/rpc-contract/avatar-params'
 import type { StableErrorCode } from '../../../../shared/public-rpc/error-contract'
 import type { StandingRule } from '../../../../shared/fork-workstreams/workstream-decision-types'
@@ -19,6 +23,7 @@ import type { AvatarStores } from '../../../avatar/avatar-stores'
 import type { AvatarItemActionRunner } from '../../../avatar/avatar-item-actions'
 import { AvatarRpcCallError } from '../../../avatar/avatar-rpc-port'
 import { AvatarSettlementError, type AvatarSettlement } from '../../../avatar/avatar-settle'
+import type { AvatarRuntime } from '../../../avatar/avatar-runtime'
 import { defineMethod, type RpcContext } from '../core'
 import { PublicRpcError } from '../public-rpc-error'
 import { hasUserTransportProvenance } from '../user-transport-provenance'
@@ -76,6 +81,30 @@ function requireUserBinding(runtime: RuntimeConstructionServices): AvatarUserBin
   return binding
 }
 
+const avatarRuntimes = new WeakMap<RuntimeConstructionServices, AvatarRuntime>()
+
+export function bindAvatarRuntime(
+  runtime: RuntimeConstructionServices,
+  avatar: AvatarRuntime
+): void {
+  avatarRuntimes.set(runtime, avatar)
+}
+
+/** The avatar's session lives only on a desktop host; anywhere else it reads as disabled. */
+function requireAvatarRuntime(runtime: RuntimeConstructionServices): AvatarRuntime {
+  const avatar = avatarRuntimes.get(runtime)
+  if (!avatar) {
+    throw new PublicRpcError(
+      'unavailable',
+      'avatar_disabled',
+      [],
+      undefined,
+      'The avatar runs only on a desktop host.'
+    )
+  }
+  return avatar
+}
+
 /** Read-only avatar state is open to you (desktop or paired phone), local scripts, and the avatar. */
 function assertAvatarReader(context: Pick<RpcContext, 'caller' | 'clientKind'>): void {
   if (hasUserTransportProvenance(context.caller, context.clientKind)) {
@@ -93,7 +122,7 @@ function assertAvatarReader(context: Pick<RpcContext, 'caller' | 'clientKind'>):
   )
 }
 
-/** Avatar mutations are yours alone: the desktop UI or your paired phone. */
+/** The avatar's chat, switch, items and rules are yours alone: the desktop UI or your paired phone. */
 function assertAvatarUser(context: Pick<RpcContext, 'caller' | 'clientKind'>): void {
   if (!hasUserTransportProvenance(context.caller, context.clientKind)) {
     throw new PublicRpcError(
@@ -101,7 +130,7 @@ function assertAvatarUser(context: Pick<RpcContext, 'caller' | 'clientKind'>): v
       'caller_not_allowed',
       [],
       undefined,
-      'Only the user can change avatar items and rules.'
+      'Only the user can do this.'
     )
   }
 }
@@ -167,7 +196,7 @@ async function workstreamRules(
   })
 }
 
-/** Store-backed reads of the avatar's log and rules, and your answers to its items and rules. Live session state belongs to the avatar runtime. */
+/** Store-backed reads of the avatar's log and rules, your answers to its items and rules, and its chat and on/off switch from the avatar runtime. */
 export const AVATAR_METHODS = [
   defineMethod({
     name: 'avatar.log',
@@ -226,6 +255,36 @@ export const AVATAR_METHODS = [
       assertAvatarUser(context)
       const binding = requireUserBinding(context.runtime)
       await asPublicError(() => binding.settlement.removeRuleForUser(params))
+    }
+  }),
+  defineMethod({
+    name: 'avatar.thread',
+    permission: 'workspace',
+    params: AvatarThreadParams,
+    handler: async (_params, context): Promise<AvatarThreadResult> => {
+      assertAvatarUser(context)
+      const avatar = requireAvatarRuntime(context.runtime)
+      const thread = await avatar.thread()
+      if (thread) {
+        return thread
+      }
+      const { downReason } = avatar.state()
+      throw new PublicRpcError(
+        'unavailable',
+        downReason === 'no-eligible-engine' ? 'no_eligible_engine' : 'avatar_disabled',
+        [],
+        { downReason },
+        'The avatar has no chat right now.'
+      )
+    }
+  }),
+  defineMethod({
+    name: 'avatar.setEnabled',
+    permission: 'workspace',
+    params: AvatarSetEnabledParams,
+    handler: async (params, context): Promise<AvatarSetEnabledResult> => {
+      assertAvatarUser(context)
+      await requireAvatarRuntime(context.runtime).setEnabled(params.enabled)
     }
   })
 ]
