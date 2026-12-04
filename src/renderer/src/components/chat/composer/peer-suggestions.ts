@@ -4,6 +4,7 @@ import { isPeerEligibleAgent } from '../../../../../shared/consult/consult-peer-
 import type { ConsultRosterPeer } from '../../../../../shared/rpc-contract/consult-params'
 import {
   isAdHocHarnessRow,
+  isSpellablePeerModel,
   rankSavedPeers
 } from '../../../../../shared/consult/consult-peer-roster'
 import type { Suggestion } from './SuggestionList'
@@ -18,9 +19,6 @@ export function adHocHarnessesOfRoster(peers: readonly ConsultRosterPeer[]): Pee
     unavailableReason: peer.unavailableReason
   }))
 }
-
-/** The model ids the `@@<harness>/<model>` grammar can spell. */
-const SPELLABLE_MODEL = /^[A-Za-z0-9._:-]*[A-Za-z0-9]$/
 
 function savedPeerRows(peers: readonly ConsultRosterPeer[], query: string): Suggestion[] {
   const group = translate('components.chat.composer.peerGroupSaved', 'Saved peers')
@@ -92,7 +90,7 @@ function modelRows(
   }
   const wanted = typedModel.toLowerCase()
   return models
-    .filter((model) => SPELLABLE_MODEL.test(model.id))
+    .filter((model) => isSpellablePeerModel(model.id))
     .filter((model) => model.id.toLowerCase().includes(wanted))
     .map((model): Suggestion => ({
       id: `peer:model:${agent}/${model.id}`,

@@ -354,6 +354,7 @@ function LiaisonChat({
     acceptsFiles: agentSessionHostSupport.phoneAttachments,
     conversationCommands: controller.nativeChatSessionOptions?.controller.conversationCommands,
     sharedSkills: agentSessionHostSupport.sharedSkills === true,
+    consult: agentSessionHostSupport.consult === true,
     skillCatalogRef: controller.nativeChatSkillCatalogRef,
     files
   })
@@ -379,6 +380,7 @@ function LiaisonChat({
       sessionId={sessionId}
       getSendCompletionGeneration={getSendCompletionGeneration}
       keyboardInset={keyboardInset}
+      onConsultError={sendError.show}
     />
   )
 }

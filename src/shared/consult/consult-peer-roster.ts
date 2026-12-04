@@ -24,3 +24,11 @@ export function rankSavedPeers<T extends { name: string }>(
     .sort((a, b) => a.tier - b.tier || a.index - b.index)
     .map(({ peer }) => peer)
 }
+
+/** The model ids the `@@<harness>/<model>` grammar can spell. */
+const SPELLABLE_MODEL = /^[A-Za-z0-9._:-]*[A-Za-z0-9]$/
+
+/** Whether `@@<harness>/<model>` can name this model id, so the picker may offer it. */
+export function isSpellablePeerModel(modelId: string): boolean {
+  return SPELLABLE_MODEL.test(modelId)
+}

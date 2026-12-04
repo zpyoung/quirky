@@ -166,5 +166,6 @@ export async function dispatchMobileConsultSend(input: {
     return 'accepted'
   }
   input.onError(outcome.message)
-  return outcome.status === 'unknown' ? 'unknown' : 'rejected'
+  // nothing is drawn for a consult send the host didn't confirm, so its draft comes back as a command's does
+  return 'rejected'
 }

@@ -4,7 +4,10 @@ import type {
   AgentJournalRenderItem
 } from '../../../src/shared/agent-session-journal-types'
 import type { AgentJournalPeerCardItem } from '../../../src/shared/consult/consult-journal-items'
+import { mergeItems } from '../../../src/shared/structured-agent-session-history-state'
+import { projectStructuredAgentSessionMessages } from '../../../src/shared/structured-agent-session-message-projection'
 import { selectMobileConsultRows } from './mobile-native-chat-consult-items'
+import { foldMobileNativeChatMessages } from './mobile-native-chat-render-data'
 
 function item(
   itemId: string,
@@ -124,5 +127,35 @@ describe('selectMobileConsultRows', () => {
       return row?.kind === 'debate-round' && row.latest
     }
     expect([latest('r1'), latest('r2')]).toEqual([false, true])
+  })
+
+  it('keys each consult row to the one transcript row the phone draws for its item', () => {
+    const first = [owner(1), card('neon', 2, { state: 'running' }), round('r1', 3, 1)]
+    const revised = mergeItems(first, [{ ...card('neon', 2, { reply: 'done' }), revision: 2 }], [])
+    const drawn = foldMobileNativeChatMessages(
+      projectStructuredAgentSessionMessages(revised, [], []),
+      'claude'
+    )
+    const rows = selectMobileConsultRows(revised)
+
+    const consultRows = drawn.filter((message) => rows.has(message.id))
+    expect(consultRows.map((message) => [message.id, message.role])).toEqual([
+      ['neon', 'system'],
+      ['r1', 'system']
+    ])
+    const neon = rows.get('neon')
+    expect(neon?.kind === 'peer-card' && neon.item.body.reply).toBe('done')
+  })
+
+  it('keeps a row object while its item is unchanged, so a memoized row is not redrawn', () => {
+    const neon = card('neon', 2, { finishedAt: 10 })
+    const before = selectMobileConsultRows([owner(1), neon])
+    const after = selectMobileConsultRows([
+      owner(1),
+      neon,
+      item('prose', 3, { kind: 'message', role: 'assistant', blocks: [] })
+    ])
+
+    expect(after.get('neon')).toBe(before.get('neon'))
   })
 })

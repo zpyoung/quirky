@@ -222,8 +222,16 @@ export function MobileNativeChatPeerCardRow({
   const askedBy =
     body.askedBy === 'owner' ? 'asked by you' : `asked by ${consult?.leadLabel ?? 'the lead'}`
   const openSession = consult?.openPeerSession
+  // the row may draw a card its slot's message doesn't name, so the sheet is handed this card's words
+  const openDetails = () =>
+    openActions(message, {
+      title: body.peer.name,
+      message: peerProvenanceText(body.peer),
+      copyText: reply
+    })
   return (
-    <View
+    <Pressable
+      onLongPress={openDetails}
       style={[
         styles.card,
         { borderLeftColor: color },
@@ -248,13 +256,7 @@ export function MobileNativeChatPeerCardRow({
           accessibilityHint="Shows the exact model, effort and harness version"
           hitSlop={6}
           style={({ pressed }) => [styles.badge, pressed && styles.pressed]}
-          onPress={() =>
-            openActions(message, {
-              title: body.peer.name,
-              message: peerProvenanceText(body.peer),
-              copyText: reply
-            })
-          }
+          onPress={openDetails}
         >
           <Text style={styles.badgeText} numberOfLines={1}>
             {`${body.peer.agent}/${shortModelName(body.peer.model)}`}
@@ -296,7 +298,7 @@ export function MobileNativeChatPeerCardRow({
       {body.state === 'running' ? null : (
         <SettledActions item={item} peerKey={peerKey} continueToLead={continueToLead} />
       )}
-    </View>
+    </Pressable>
   )
 }
 

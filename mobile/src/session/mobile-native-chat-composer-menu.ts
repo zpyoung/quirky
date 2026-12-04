@@ -4,7 +4,11 @@ import type {
   AgentSessionSlashCommand
 } from '../../../src/shared/agent-session-wire'
 import { isPeerEligibleAgent } from '../../../src/shared/consult/consult-peer-eligibility'
-import { isAdHocHarnessRow, rankSavedPeers } from '../../../src/shared/consult/consult-peer-roster'
+import {
+  isAdHocHarnessRow,
+  isSpellablePeerModel,
+  rankSavedPeers
+} from '../../../src/shared/consult/consult-peer-roster'
 import type { ConsultRosterPeer } from '../../../src/shared/rpc-contract/consult-params'
 import { getNativeChatAgentProfile } from '../../../src/shared/native-chat-agent-profiles'
 import {
@@ -221,9 +225,6 @@ export type MobilePeerMenuRow =
 const SAVED_HEADING = 'Saved peers'
 const AD_HOC_HEADING = 'Ad hoc on this host'
 
-/** The model ids the `@@<harness>/<model>` grammar can spell. */
-const SPELLABLE_MODEL = /^[A-Za-z0-9._:-]*[A-Za-z0-9]$/
-
 /** A harness's models, as the menu reads them: undefined while loading, null when none came. */
 export type MobilePeerModels = readonly AgentSessionModelOption[] | null | undefined
 
@@ -319,7 +320,7 @@ function peerModelRows(
   }
   const wanted = typedModel.toLowerCase()
   return models
-    .filter((model) => SPELLABLE_MODEL.test(model.id) && model.id.toLowerCase().includes(wanted))
+    .filter((model) => isSpellablePeerModel(model.id) && model.id.toLowerCase().includes(wanted))
     .slice(0, MENU_ROWS_PER_GROUP)
     .map((model): MobilePeerMenuRow => ({
       kind: 'peer',

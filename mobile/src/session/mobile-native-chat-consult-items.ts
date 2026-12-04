@@ -29,6 +29,22 @@ export type MobileConsultRow =
     }
   | { kind: 'open-point'; item: ConsultItemOf<'open-point'> }
 
+// unchanged journal items keep their objects, so their rows do too and a memoized row stays put
+const heldRows = new WeakMap<AgentJournalRenderItem, Map<string, MobileConsultRow>>()
+
+function heldRow(
+  item: AgentJournalRenderItem,
+  flag: boolean,
+  make: () => MobileConsultRow
+): MobileConsultRow {
+  const held = heldRows.get(item) ?? new Map<string, MobileConsultRow>()
+  heldRows.set(item, held)
+  const key = String(flag)
+  const row = held.get(key) ?? make()
+  held.set(key, row)
+  return row
+}
+
 function isKind<K extends AgentJournalItemBody['kind']>(
   item: AgentJournalRenderItem,
   kind: K
@@ -59,37 +75,45 @@ export function selectMobileConsultRows(
       lastLeadSequence = Math.max(lastLeadSequence, item.sequence)
     }
   }
-  const rows = new Map<string, MobileConsultRow>()
   const cards: ConsultItemOf<'peer-card'>[] = []
   const latestRound = new Map<string, string>()
   for (const [rowId, item] of newest) {
     if (isKind(item, 'peer-card')) {
       cards.push(item)
     } else if (isKind(item, 'debate-round')) {
-      rows.set(rowId, { kind: 'debate-round', item, latest: false })
       latestRound.set(item.body.debateId, rowId)
-    } else if (isKind(item, 'open-point')) {
-      rows.set(rowId, { kind: 'open-point', item })
     }
   }
-  for (const rowId of latestRound.values()) {
-    const row = rows.get(rowId)
-    if (row?.kind === 'debate-round') {
-      rows.set(rowId, { ...row, latest: true })
-    }
-  }
+  const latest = new Set(latestRound.values())
   const slots = cards.map((card) => card.itemId)
   const stacked = [...cards]
   stackPeerCardsInFinishOrder(stacked, (card) => card)
   const paused = new Set(
     pausedOwnerConsultCards(cards, (card) => card, lastLeadSequence).map((card) => card.itemId)
   )
-  stacked.forEach((item, index) => {
-    const slot = slots[index]
-    if (slot !== undefined) {
-      rows.set(slot, { kind: 'peer-card', item, continueToLead: paused.has(item.itemId) })
+  const drawnIn = new Map(slots.map((slot, index) => [slot, stacked[index]]))
+  const rows = new Map<string, MobileConsultRow>()
+  for (const [rowId, item] of newest) {
+    const drawn = drawnIn.get(rowId)
+    if (drawn) {
+      const continueToLead = paused.has(drawn.itemId)
+      rows.set(
+        rowId,
+        heldRow(drawn, continueToLead, () => ({ kind: 'peer-card', item: drawn, continueToLead }))
+      )
+    } else if (isKind(item, 'debate-round')) {
+      const isLatest = latest.has(rowId)
+      rows.set(
+        rowId,
+        heldRow(item, isLatest, () => ({ kind: 'debate-round', item, latest: isLatest }))
+      )
+    } else if (isKind(item, 'open-point')) {
+      rows.set(
+        rowId,
+        heldRow(item, false, () => ({ kind: 'open-point', item }))
+      )
     }
-  })
+  }
   return rows
 }
 

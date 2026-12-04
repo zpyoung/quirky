@@ -143,7 +143,7 @@ describe('useMobileStructuredSendWithOutcome with consults', () => {
     expect(sendRequest).not.toHaveBeenCalled()
   })
 
-  it('shows the host refusal and reports a send it could not confirm as unknown', async () => {
+  it('shows the host refusal, and hands back the draft of a send it could not confirm', async () => {
     const consult = consultActions()
     vi.mocked(consult.ownerSend)
       .mockResolvedValueOnce({ status: 'refused', message: 'No saved peer has that name.' })
@@ -152,7 +152,8 @@ describe('useMobileStructuredSendWithOutcome with consults', () => {
 
     expect(await run('@@nobody hi')).toBe('rejected')
     expect(onSendError).toHaveBeenLastCalledWith('No saved peer has that name.')
-    expect(await run('@@nobody hi')).toBe('unknown')
+    expect(await run('@@nobody hi')).toBe('rejected')
+    expect(onSendError).toHaveBeenLastCalledWith('not confirmed')
   })
 
   it('sends a draft with no mention, and any draft where the host serves no consults, to the lead', async () => {
