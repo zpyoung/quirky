@@ -183,6 +183,16 @@ export const STRUCTURED_AGENT_SESSION_LOGGER_REQUIRED =
  */
 const pendingTeardown = new Set<InstalledRuntime>()
 
+const hostInstalledListeners = new Set<() => void>()
+
+/** Told each time a host is installed: a new host carries none of the previous one's subscribers. */
+export function onStructuredAgentSessionHostInstalled(listener: () => void): () => void {
+  hostInstalledListeners.add(listener)
+  return () => {
+    hostInstalledListeners.delete(listener)
+  }
+}
+
 export function ensureStructuredAgentSessionHost(
   deps: StructuredAgentSessionRuntimeDeps
 ): Promise<StructuredAgentSessionHost> {
@@ -442,6 +452,13 @@ async function installOnJournal(
   } catch (error) {
     stopCommands()
     throw error
+  }
+  for (const listener of hostInstalledListeners) {
+    try {
+      listener()
+    } catch (error) {
+      host.deps.logger.warn('a host-installed listener threw', { scope: 'host-install', error })
+    }
   }
   return {
     host,

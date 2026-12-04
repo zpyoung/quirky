@@ -103,6 +103,9 @@ export const PAIRED_DESKTOP_METHODS = [
   'settings.updateTerminalQuickCommands',
   'terminal.getAutoRestoreFit',
   'terminal.setAutoRestoreFit',
+  // The avatar runs on the Mac; the phone opens its chat and turns it on or off there.
+  'avatar.setEnabled',
+  'avatar.thread',
   // Switch point: the per-section collapse write, the sidebar feed and its icons exist only with QUIRKY_SIDEBAR_INPUTS=main.
   ...(QUIRKY_SIDEBAR_INPUTS_IS_MAIN
     ? (['ui.setCollapsed', 'sidebarInputs.read', 'sidebarInputs.repoIcons'] as const)
