@@ -112,7 +112,7 @@ export function resolvePublicCaller(
   }
 }
 
-function destructiveSpecFor(method: string, params: unknown): DestructiveSpec | undefined {
+export function destructiveSpecFor(method: string, params: unknown): DestructiveSpec | undefined {
   const resolved = resolveDestructiveForCall(method, params)
   if (resolved) {
     return resolved
@@ -126,7 +126,7 @@ function destructiveSpecFor(method: string, params: unknown): DestructiveSpec | 
     : undefined
 }
 
-function approvalCategoryFor(
+export function approvalCategoryFor(
   method: string,
   params: unknown,
   destructive: DestructiveSpec | undefined

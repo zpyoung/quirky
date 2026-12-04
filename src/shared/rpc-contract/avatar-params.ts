@@ -92,7 +92,9 @@ export const AVATAR_RPC_ERROR_CODES = [
   'caller_not_allowed',
   'item_not_found',
   'item_state',
+  'item_answer_on_source',
   'rule_not_found',
+  'rule_scope',
   'avatar_cannot_settle',
   'avatar_disabled',
   'no_eligible_engine'

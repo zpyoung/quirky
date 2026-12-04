@@ -1,0 +1,390 @@
+import { z } from 'zod'
+import { ruleScopeSchema, avatarTargetSchema } from '../../shared/avatar/avatar-schema'
+import { scopeSpecificity, settleRefusal } from '../../shared/avatar/avatar-rules'
+import {
+  ACTION_RULE_EFFECT_VALUES,
+  AVATAR_RULE_KIND_VALUES,
+  AVATAR_UNSETTLEABLE_KINDS,
+  type AvatarDirective,
+  type AvatarRule,
+  type InboxItem,
+  type InboxItemState,
+  type RuleScope
+} from '../../shared/avatar/avatar-types'
+import type { AvatarRpcErrorCode } from '../../shared/rpc-contract/avatar-params'
+import { createTimeOrderedId } from '../time-ordered-id'
+import {
+  AvatarGateError,
+  type AvatarHoldPort,
+  type AvatarInHostPort,
+  type AvatarTurnContext
+} from './avatar-gate'
+import {
+  AvatarItemActionError,
+  isForwardedKind,
+  runItemAction,
+  type AvatarItemActionRunner,
+  type AvatarItemAnswer
+} from './avatar-item-actions'
+import { AVATAR_LOCAL_HOST_ID, isLocalAvatarHost, type AvatarRpcPort } from './avatar-rpc-port'
+import type { AvatarStores } from './avatar-stores'
+
+/** A refusal of one of your `avatar.*` calls; the RPC layer turns it into a wire error. */
+export class AvatarSettlementError extends Error {
+  constructor(
+    readonly code: AvatarRpcErrorCode,
+    message: string,
+    readonly data?: Record<string, unknown>
+  ) {
+    super(message)
+    this.name = 'AvatarSettlementError'
+  }
+}
+
+export type AvatarSettlementDeps = {
+  stores: AvatarStores
+  /** The avatar's own way to methods, used by `avatar_settle`. */
+  rpc: AvatarRpcPort
+  hold: AvatarHoldPort
+  /** Builds and sends a batch; absent until the inbox runs, and `avatar_pass` is refused meanwhile. */
+  pass?: (args: { itemIds: string[]; summary?: string }) => Promise<{ batchId: string }>
+  /** Sends text to a workstream's running liaison; throws when it isn't running. */
+  messageLiaison?: (workstreamId: string, text: string) => Promise<void>
+  now?: () => number
+}
+
+const ANSWERABLE_STATES: readonly InboxItemState[] = [
+  'direct',
+  'held',
+  'batched',
+  'delivered-direct'
+]
+
+const SettleArgs = z.object({
+  itemId: z.string(),
+  ruleId: z.string(),
+  answer: z.object({ optionId: z.string().optional(), text: z.string().optional() })
+})
+const PassArgs = z.object({ itemIds: z.array(z.string()), summary: z.string().optional() })
+const RuleAddArgs = z.object({
+  text: z.string(),
+  kind: z.enum(AVATAR_RULE_KIND_VALUES),
+  action: z.object({ verb: z.string(), effect: z.enum(ACTION_RULE_EFFECT_VALUES) }).optional(),
+  scope: ruleScopeSchema
+})
+const RuleRemoveArgs = z.object({ ruleId: z.string() })
+const DirectiveArgs = z.object({
+  text: z.string(),
+  until: z.string().optional(),
+  target: avatarTargetSchema.optional()
+})
+const LiaisonArgs = z.object({ workstreamId: z.string(), text: z.string() })
+
+function isSourceOnlyKind(kind: InboxItem['kind']): boolean {
+  return AVATAR_UNSETTLEABLE_KINDS.some((sourceOnly) => sourceOnly === kind)
+}
+
+function cannotSettle(reason: string, detail: Record<string, unknown> = {}): AvatarGateError {
+  return new AvatarGateError('avatar_cannot_settle', `The avatar can't settle this: ${reason}.`, {
+    reason,
+    ...detail
+  })
+}
+
+/** True when `next` covers the same ground as `current` or less. */
+function scopeNarrowsOrEquals(current: RuleScope, next: RuleScope): boolean {
+  if (next.kind === current.kind) {
+    return next.id === current.id
+  }
+  return scopeSpecificity(next) > scopeSpecificity(current)
+}
+
+/**
+ * Settlement and rules: the avatar's in-host verbs once the gate has passed them, and your
+ * `avatar.answer|reopen|ruleConfirm|ruleRemove`. Holds are released only through the hold port.
+ */
+export class AvatarSettlement implements AvatarInHostPort {
+  private readonly now: () => number
+
+  constructor(private readonly deps: AvatarSettlementDeps) {
+    this.now = deps.now ?? Date.now
+  }
+
+  ruleForRemoval(ruleId: string): AvatarRule | null {
+    return this.deps.stores.rules.get(ruleId)
+  }
+
+  itemForSettle(itemId: string): InboxItem | null {
+    return this.deps.stores.inbox.get(itemId)
+  }
+
+  async run(
+    verb: string,
+    args: unknown,
+    _context: { sessionId: string; turn: AvatarTurnContext | null }
+  ): Promise<unknown> {
+    switch (verb) {
+      case 'avatar_settle':
+        return this.settle(SettleArgs.parse(args))
+      case 'avatar_pass': {
+        if (this.deps.pass === undefined) {
+          throw new AvatarGateError(
+            'avatar_verb_refused',
+            'The inbox is not running, so nothing can be passed.'
+          )
+        }
+        return this.deps.pass(PassArgs.parse(args))
+      }
+      case 'avatar_rule_add':
+        return this.addRule(RuleAddArgs.parse(args))
+      case 'avatar_rule_remove':
+        return this.removeRule(RuleRemoveArgs.parse(args).ruleId)
+      case 'avatar_directive':
+        return this.addDirective(DirectiveArgs.parse(args))
+      case 'liaison_message': {
+        const { workstreamId, text } = LiaisonArgs.parse(args)
+        if (this.deps.messageLiaison === undefined) {
+          throw new AvatarGateError(
+            'avatar_verb_refused',
+            "That workstream's liaison isn't running."
+          )
+        }
+        await this.deps.messageLiaison(workstreamId, text)
+        return { sent: true }
+      }
+      default:
+        throw new AvatarGateError('avatar_verb_refused', `${verb} is not an in-host verb.`)
+    }
+  }
+
+  /**
+   * Answers an open item under a confirmed rule the avatar cites. Your kinds and floor items are
+   * never settled, and a remote item's action is forwarded only for kinds the settle table lists.
+   * On a failed action the item stays as it was.
+   */
+  private async settle(args: z.infer<typeof SettleArgs>): Promise<{ item: InboxItem }> {
+    const { stores } = this.deps
+    const item = stores.inbox.get(args.itemId)
+    if (item === null) {
+      throw cannotSettle('item-not-found', { itemId: args.itemId })
+    }
+    const rule = stores.rules.get(args.ruleId)
+    if (rule === null) {
+      throw cannotSettle('rule-not-found', { ruleId: args.ruleId })
+    }
+    const refusal = settleRefusal(rule, item)
+    if (refusal !== null) {
+      throw cannotSettle(refusal, { itemId: item.id, ruleId: rule.id })
+    }
+    if (
+      !isLocalAvatarHost(item.hostId) &&
+      !isForwardedKind(item.kind) &&
+      item.kind !== 'failed' &&
+      item.kind !== 'finished'
+    ) {
+      throw cannotSettle('not-forwarded', { itemId: item.id })
+    }
+    let actions: string[]
+    try {
+      actions = await runItemAction(
+        (hostId, method, params) => this.deps.rpc.call(hostId, method, params),
+        item,
+        args.answer,
+        'settle'
+      )
+    } catch (error) {
+      if (error instanceof AvatarItemActionError) {
+        throw cannotSettle(error.reason, { itemId: item.id })
+      }
+      throw error
+    }
+    const [settled] = stores.inbox.transition([item.id], ['held', 'batched'], (current) => ({
+      ...current,
+      state: 'settled',
+      settledBy: { ruleId: rule.id, actions }
+    }))
+    await this.deps.hold.release([item.id], 'settled')
+    stores.log.append({
+      kind: 'settled-for-you',
+      target: null,
+      body: { itemId: item.id, ruleId: rule.id, actions, answer: args.answer }
+    })
+    return { item: settled ?? item }
+  }
+
+  private addRule(args: z.infer<typeof RuleAddArgs>): { rule: AvatarRule } {
+    const rule = this.deps.stores.rules.add(
+      { text: args.text, kind: args.kind, action: args.action ?? null, scope: args.scope },
+      'avatar'
+    )
+    this.deps.stores.log.append({
+      kind: 'action',
+      target: null,
+      body: { verb: 'avatar_rule_add', ruleId: rule.id, state: rule.state }
+    })
+    return { rule }
+  }
+
+  private removeRule(ruleId: string): { removed: true } {
+    const removed = this.deps.stores.rules.remove(ruleId)
+    if (removed === null) {
+      throw new AvatarGateError('avatar_verb_refused', `No live rule ${ruleId}.`, { ruleId })
+    }
+    this.deps.stores.log.append({
+      kind: 'action',
+      target: null,
+      body: { verb: 'avatar_rule_remove', ruleId }
+    })
+    return { removed: true }
+  }
+
+  private addDirective(args: z.infer<typeof DirectiveArgs>): { directive: AvatarDirective } {
+    const until = args.until === undefined ? null : Date.parse(args.until)
+    const directive = this.deps.stores.directives.add({
+      text: args.text,
+      until: until !== null && Number.isFinite(until) ? until : null,
+      target: args.target ?? null
+    })
+    this.deps.stores.log.append({
+      kind: 'directive',
+      target: directive.target,
+      body: { directiveId: directive.id, text: directive.text, until: directive.until }
+    })
+    return { directive }
+  }
+
+  /**
+   * Your answer to an item, from the pane or the phone. Runs the kind's action with your caller
+   * through `run`; a remote workstream decision, workstream escalation or watcher approval is
+   * answered on its source host instead, and this returns `item_answer_on_source`.
+   */
+  async answer(
+    params: { itemId: string } & AvatarItemAnswer,
+    run: AvatarItemActionRunner
+  ): Promise<{ item: InboxItem }> {
+    const { stores } = this.deps
+    const item = this.requireItem(params.itemId)
+    if (item.kind !== 'reopened' && !ANSWERABLE_STATES.includes(item.state)) {
+      throw new AvatarSettlementError('item_state', 'That item is already settled or resolved.', {
+        state: item.state
+      })
+    }
+    if (!isLocalAvatarHost(item.hostId) && isSourceOnlyKind(item.kind)) {
+      throw new AvatarSettlementError(
+        'item_answer_on_source',
+        'Answer this on the host it came from.',
+        { hostId: item.hostId }
+      )
+    }
+    const answer: AvatarItemAnswer = {
+      ...(params.optionId === undefined ? {} : { optionId: params.optionId }),
+      ...(params.text === undefined ? {} : { text: params.text })
+    }
+    let actions: string[]
+    try {
+      actions = await runItemAction(run, item, answer, 'user')
+    } catch (error) {
+      if (error instanceof AvatarItemActionError) {
+        throw new AvatarSettlementError('item_state', error.message, { reason: error.reason })
+      }
+      throw error
+    }
+    const [resolved] = stores.inbox.transition(
+      [item.id],
+      item.kind === 'reopened' ? [item.state] : ANSWERABLE_STATES,
+      (current) => ({ ...current, state: 'resolved' })
+    )
+    if (item.state === 'held') {
+      await this.deps.hold.release([item.id], 'resolved-elsewhere')
+    }
+    stores.log.append({
+      kind: 'user-acted',
+      target: null,
+      body: { itemId: item.id, kind: item.kind, actions, answer }
+    })
+    return { item: resolved ?? item }
+  }
+
+  /**
+   * Reopens an item the avatar settled: a new `reopened` item carries the original words and the
+   * actions taken, and your answer, if any, is logged for the next wake. Nothing is undone and the
+   * cited rule stays.
+   */
+  reopen(params: { itemId: string } & AvatarItemAnswer): { item: InboxItem } {
+    const { stores } = this.deps
+    const original = this.requireItem(params.itemId)
+    if (original.state !== 'settled') {
+      throw new AvatarSettlementError(
+        'item_state',
+        'Only an item the avatar settled can be reopened.',
+        {
+          state: original.state
+        }
+      )
+    }
+    const now = this.now()
+    const answered = params.optionId !== undefined || params.text !== undefined
+    const reopened = stores.inbox.save({
+      id: createTimeOrderedId('itm_', now),
+      hostId: AVATAR_LOCAL_HOST_ID,
+      remoteItemId: null,
+      kind: 'reopened',
+      source: { kind: 'reopened', id: original.id },
+      originalText: original.originalText,
+      summary: `Settled under rule ${original.settledBy?.ruleId ?? 'unknown'}: ${(original.settledBy?.actions ?? []).join(', ') || 'no action'}`,
+      floor: null,
+      blocked: false,
+      informational: false,
+      holdKey: `reopened:${original.id}`,
+      directNotice: null,
+      deadlineAt: now,
+      state: answered ? 'resolved' : 'direct',
+      batchId: null,
+      settledBy: original.settledBy,
+      createdAt: now,
+      updatedAt: now
+    })
+    stores.log.append({
+      kind: 'user-acted',
+      target: null,
+      body: {
+        itemId: reopened.id,
+        reopenedItemId: original.id,
+        ruleId: original.settledBy?.ruleId ?? null,
+        ...(answered ? { answer: { optionId: params.optionId, text: params.text } } : {})
+      }
+    })
+    return { item: reopened }
+  }
+
+  /** Your confirmation of a proposed rule, optionally narrowing its scope. */
+  confirmRule(params: { ruleId: string; scope?: RuleScope }): { rule: AvatarRule } {
+    const current = this.deps.stores.rules.get(params.ruleId)
+    if (current === null || current.state === 'removed') {
+      throw new AvatarSettlementError('rule_not_found', `No live rule ${params.ruleId}.`)
+    }
+    if (params.scope !== undefined && !scopeNarrowsOrEquals(current.scope, params.scope)) {
+      throw new AvatarSettlementError('rule_scope', "Confirming may only narrow the rule's scope.")
+    }
+    const rule = this.deps.stores.rules.confirm(params.ruleId, params.scope)
+    if (rule === null) {
+      throw new AvatarSettlementError('rule_not_found', `No live rule ${params.ruleId}.`)
+    }
+    return { rule }
+  }
+
+  /** Your removal of any rule, narrowing ones included. */
+  removeRuleForUser(params: { ruleId: string }): void {
+    if (this.deps.stores.rules.remove(params.ruleId) === null) {
+      throw new AvatarSettlementError('rule_not_found', `No live rule ${params.ruleId}.`)
+    }
+  }
+
+  private requireItem(itemId: string): InboxItem {
+    const item = this.deps.stores.inbox.get(itemId)
+    if (item === null) {
+      throw new AvatarSettlementError('item_not_found', `No item ${itemId}.`)
+    }
+    return item
+  }
+}

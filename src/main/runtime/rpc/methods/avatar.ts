@@ -1,12 +1,24 @@
 import {
+  AvatarAnswerParams,
   AvatarLogParams,
+  AvatarReopenParams,
+  AvatarRuleConfirmParams,
+  AvatarRuleRemoveParams,
   AvatarRulesParams,
+  type AvatarAnswerResult,
   type AvatarLogResult,
-  type AvatarRulesResult
+  type AvatarReopenResult,
+  type AvatarRuleConfirmResult,
+  type AvatarRulesResult,
+  type AvatarRpcErrorCode
 } from '../../../../shared/rpc-contract/avatar-params'
+import type { StableErrorCode } from '../../../../shared/public-rpc/error-contract'
 import type { StandingRule } from '../../../../shared/fork-workstreams/workstream-decision-types'
 import type { RuntimeConstructionServices } from '../../construction/runtime-construction-services'
 import type { AvatarStores } from '../../../avatar/avatar-stores'
+import type { AvatarItemActionRunner } from '../../../avatar/avatar-item-actions'
+import { AvatarRpcCallError } from '../../../avatar/avatar-rpc-port'
+import { AvatarSettlementError, type AvatarSettlement } from '../../../avatar/avatar-settle'
 import { defineMethod, type RpcContext } from '../core'
 import { PublicRpcError } from '../public-rpc-error'
 import { hasUserTransportProvenance } from '../user-transport-provenance'
@@ -33,12 +45,43 @@ function requireAvatarStores(runtime: RuntimeConstructionServices): AvatarStores
   return stores
 }
 
-/** Read-only avatar state is open to you (desktop or paired phone) and to local scripts. */
+type AvatarUserBinding = {
+  settlement: AvatarSettlement
+  /** Runs an answer's action with the caller's own identity. */
+  userRunner(
+    context: Pick<RpcContext, 'caller' | 'clientKind' | 'pairedDeviceId'>
+  ): AvatarItemActionRunner
+}
+
+const avatarUserBindings = new WeakMap<RuntimeConstructionServices, AvatarUserBinding>()
+
+export function bindAvatarSettlement(
+  runtime: RuntimeConstructionServices,
+  binding: AvatarUserBinding
+): void {
+  avatarUserBindings.set(runtime, binding)
+}
+
+function requireUserBinding(runtime: RuntimeConstructionServices): AvatarUserBinding {
+  const binding = avatarUserBindings.get(runtime)
+  if (!binding) {
+    throw new PublicRpcError(
+      'unavailable',
+      'runtime_unavailable',
+      [],
+      undefined,
+      'The avatar is unavailable on this runtime.'
+    )
+  }
+  return binding
+}
+
+/** Read-only avatar state is open to you (desktop or paired phone), local scripts, and the avatar. */
 function assertAvatarReader(context: Pick<RpcContext, 'caller' | 'clientKind'>): void {
   if (hasUserTransportProvenance(context.caller, context.clientKind)) {
     return
   }
-  if (context.caller?.kind === 'local-cli') {
+  if (context.caller?.kind === 'local-cli' || context.caller?.kind === 'avatar') {
     return
   }
   throw new PublicRpcError(
@@ -48,6 +91,57 @@ function assertAvatarReader(context: Pick<RpcContext, 'caller' | 'clientKind'>):
     undefined,
     'Only the user or a local script can read avatar state.'
   )
+}
+
+/** Avatar mutations are yours alone: the desktop UI or your paired phone. */
+function assertAvatarUser(context: Pick<RpcContext, 'caller' | 'clientKind'>): void {
+  if (!hasUserTransportProvenance(context.caller, context.clientKind)) {
+    throw new PublicRpcError(
+      'unauthorized',
+      'caller_not_allowed',
+      [],
+      undefined,
+      'Only the user can change avatar items and rules.'
+    )
+  }
+}
+
+const STABLE_CODE_FOR: Record<AvatarRpcErrorCode, StableErrorCode> = {
+  caller_not_allowed: 'unauthorized',
+  item_not_found: 'not_found',
+  item_state: 'conflict',
+  item_answer_on_source: 'conflict',
+  rule_not_found: 'not_found',
+  rule_scope: 'invalid_argument',
+  avatar_cannot_settle: 'conflict',
+  avatar_disabled: 'unavailable',
+  no_eligible_engine: 'unavailable'
+}
+
+async function asPublicError<T>(work: () => T | Promise<T>): Promise<T> {
+  try {
+    return await work()
+  } catch (error) {
+    if (error instanceof AvatarSettlementError) {
+      throw new PublicRpcError(
+        STABLE_CODE_FOR[error.code],
+        error.code,
+        [],
+        error.data,
+        error.message
+      )
+    }
+    if (error instanceof AvatarRpcCallError) {
+      throw new PublicRpcError(
+        error.unreachable ? 'unavailable' : 'conflict',
+        error.code,
+        [],
+        undefined,
+        error.message
+      )
+    }
+    throw error
+  }
 }
 
 async function workstreamRules(
@@ -73,7 +167,7 @@ async function workstreamRules(
   })
 }
 
-/** Store-backed reads of the avatar's log and rules. Mutations and live state belong to the avatar runtime. */
+/** Store-backed reads of the avatar's log and rules, and your answers to its items and rules. Live session state belongs to the avatar runtime. */
 export const AVATAR_METHODS = [
   defineMethod({
     name: 'avatar.log',
@@ -92,6 +186,46 @@ export const AVATAR_METHODS = [
       assertAvatarReader(context)
       const rules = requireAvatarStores(context.runtime).rules.listLive()
       return { rules, workstreamRules: await workstreamRules(context.runtime) }
+    }
+  }),
+  defineMethod({
+    name: 'avatar.answer',
+    permission: 'workspace',
+    params: AvatarAnswerParams,
+    handler: (params, context): Promise<AvatarAnswerResult> => {
+      assertAvatarUser(context)
+      const binding = requireUserBinding(context.runtime)
+      return asPublicError(() => binding.settlement.answer(params, binding.userRunner(context)))
+    }
+  }),
+  defineMethod({
+    name: 'avatar.reopen',
+    permission: 'workspace',
+    params: AvatarReopenParams,
+    handler: (params, context): Promise<AvatarReopenResult> => {
+      assertAvatarUser(context)
+      const binding = requireUserBinding(context.runtime)
+      return asPublicError(() => binding.settlement.reopen(params))
+    }
+  }),
+  defineMethod({
+    name: 'avatar.ruleConfirm',
+    permission: 'workspace',
+    params: AvatarRuleConfirmParams,
+    handler: (params, context): Promise<AvatarRuleConfirmResult> => {
+      assertAvatarUser(context)
+      const binding = requireUserBinding(context.runtime)
+      return asPublicError(() => binding.settlement.confirmRule(params))
+    }
+  }),
+  defineMethod({
+    name: 'avatar.ruleRemove',
+    permission: 'workspace',
+    params: AvatarRuleRemoveParams,
+    handler: async (params, context): Promise<void> => {
+      assertAvatarUser(context)
+      const binding = requireUserBinding(context.runtime)
+      await asPublicError(() => binding.settlement.removeRuleForUser(params))
     }
   })
 ]

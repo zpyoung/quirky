@@ -1,0 +1,119 @@
+import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import { approvalCategoryFor, destructiveSpecFor } from '../runtime/rpc/public-contract-gate'
+import { holdForYou } from './avatar-floor-hold'
+import { AvatarGate, type AvatarHoldPort, type AvatarSessionPort } from './avatar-gate'
+import { bindAvatarSettlement } from '../runtime/rpc/methods/avatar'
+import { createAvatarRpcPort, createUserItemActionRunner } from './avatar-rpc-dispatch'
+import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
+import { AvatarSettlement, type AvatarSettlementDeps } from './avatar-settle'
+import type { AvatarStores } from './avatar-stores'
+
+/**
+ * A hold port that phase-3 `AvatarHold` attaches to later. Until then nothing is held, so a
+ * release reports every item as unknown to the hold.
+ */
+export function createDeferredAvatarHoldPort(): {
+  port: AvatarHoldPort
+  attach(hold: AvatarHoldPort): void
+} {
+  let attached: AvatarHoldPort | null = null
+  return {
+    port: {
+      release: (itemIds, outcome) =>
+        attached === null
+          ? Promise.resolve({ items: itemIds.map((itemId) => ({ itemId, state: null })) })
+          : attached.release(itemIds, outcome)
+    },
+    attach: (hold) => {
+      attached = hold
+    }
+  }
+}
+
+export type AvatarAuthorityOptions = {
+  runtime: QuirkyRuntimeService
+  stores: AvatarStores
+  userDataPath: string
+  session: AvatarSessionPort
+  hold: AvatarHoldPort
+  pass?: AvatarSettlementDeps['pass']
+  messageLiaison?: AvatarSettlementDeps['messageLiaison']
+}
+
+/** True when the method is destructive or needs approval, so the gate always holds it for you. */
+export function isDestructiveAvatarMethod(method: string, params: unknown): boolean {
+  const destructive = destructiveSpecFor(method, params)
+  return destructive !== undefined || approvalCategoryFor(method, params, destructive) !== undefined
+}
+
+/**
+ * Builds the avatar's gate and settlement for one runtime. The gate dispatches as the session the
+ * port names, and settlement releases holds only through `hold`.
+ */
+export function createAvatarAuthority(options: AvatarAuthorityOptions): {
+  gate: AvatarGate
+  settlement: AvatarSettlement
+} {
+  const rpc = createAvatarRpcPort({
+    runtime: options.runtime,
+    userDataPath: options.userDataPath,
+    sessionId: () => options.session.currentSessionId()
+  })
+  const settlement = new AvatarSettlement({
+    stores: options.stores,
+    rpc,
+    hold: options.hold,
+    ...(options.pass === undefined ? {} : { pass: options.pass }),
+    ...(options.messageLiaison === undefined ? {} : { messageLiaison: options.messageLiaison })
+  })
+  const gate = new AvatarGate({
+    session: options.session,
+    stores: options.stores,
+    rpc,
+    hold: options.hold,
+    inHost: settlement,
+    holdForYou: (input) => holdForYou(options.runtime.getAskServices().registry, input),
+    isDestructive: isDestructiveAvatarMethod,
+    hostIds: () => [AVATAR_LOCAL_HOST_ID, ...rpc.pairedHostIds()]
+  })
+  return { gate, settlement }
+}
+
+type RuntimeAvatarHold = ReturnType<typeof createDeferredAvatarHoldPort>
+
+const holds = new WeakMap<QuirkyRuntimeService, RuntimeAvatarHold>()
+
+/** The runtime's one hold port. `AvatarHold` attaches to it; the gate and settlement release through it. */
+export function avatarHoldFor(runtime: QuirkyRuntimeService): RuntimeAvatarHold {
+  let hold = holds.get(runtime)
+  if (hold === undefined) {
+    hold = createDeferredAvatarHoldPort()
+    holds.set(runtime, hold)
+  }
+  return hold
+}
+
+/**
+ * Binds your `avatar.answer|reopen|ruleConfirm|ruleRemove` to this runtime's stores. They work
+ * whether or not the avatar session runs, so the down pane can still answer items.
+ */
+export function bindAvatarUserMethods(
+  runtime: QuirkyRuntimeService,
+  options: { stores: AvatarStores; userDataPath: () => string }
+): void {
+  const hold = avatarHoldFor(runtime).port
+  const settlement = new AvatarSettlement({
+    stores: options.stores,
+    rpc: createAvatarRpcPort({
+      runtime,
+      userDataPath: options.userDataPath(),
+      sessionId: () => null
+    }),
+    hold
+  })
+  bindAvatarSettlement(runtime, {
+    settlement,
+    userRunner: (context) =>
+      createUserItemActionRunner({ runtime, userDataPath: options.userDataPath() }, context)
+  })
+}
