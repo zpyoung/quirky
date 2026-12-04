@@ -7,11 +7,15 @@
 import { z } from 'zod'
 import { ASK_MAX_CHUNK_MS } from '../fork-ask-question-tool/ask-question-schema'
 import { isStructuredAgentId } from '../agent-session-provider-handle-encoding'
-import type { ResolvedPeer } from '../consult/consult-saved-peer'
+import { PEER_MODEL_MAX_LENGTH, type ResolvedPeer } from '../consult/consult-saved-peer'
 import { DEBATE_ROUNDS_MAX, DEBATE_ROUNDS_MIN } from '../consult/consult-limits'
 import { openEnum } from '../zod-salvage'
 import { Identifier, SessionId } from './structured-agent-session-identifiers'
-import { MAX_BLOCKS, SendImageRefBlock } from './structured-agent-session-message-params'
+import {
+  MAX_BLOCKS,
+  MAX_PROMPT_BYTES,
+  SendImageRefBlock
+} from './structured-agent-session-message-params'
 import { MutationEnvelope } from './structured-agent-session-params'
 
 const MAX_TEXT_LENGTH = 20_000
@@ -32,7 +36,7 @@ export const PeerRefOrNameParam = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('ad-hoc'),
     agent: StructuredAgent,
-    model: PeerField,
+    model: z.string().min(1).max(PEER_MODEL_MAX_LENGTH),
     effort: PeerField.nullable()
   }),
   z.object({ kind: z.literal('name'), name: PeerField })
@@ -88,7 +92,7 @@ export type AgentSessionConsultOpenPointResult = { openPointId: string }
 export const AgentSessionConsultOwnerSendParams = z.object({
   envelope: MutationEnvelope,
   leadSessionId: SessionId,
-  text: Text,
+  text: z.string().min(1).max(MAX_PROMPT_BYTES),
   images: z.array(SendImageRefBlock).max(MAX_BLOCKS).optional()
 })
 export type AgentSessionConsultOwnerSendResult = { consultId: string }
@@ -177,8 +181,8 @@ export type AgentSessionConsultRosterResult = { peers: ConsultRosterPeer[] }
 
 export const CONSULT_REPLY_STATES = ['replied', 'failed', 'incomplete'] as const
 
-/** What `quirky consult` prints for the lead. A state or status a newer host adds degrades to
- *  one the CLI already words, never to a crash. */
+/** What `quirky consult` prints for the lead. A reply state a newer host adds reads as
+ *  `incomplete`. */
 export const ConsultEnvelope = z.discriminatedUnion('status', [
   z.object({
     status: z.literal('pending'),

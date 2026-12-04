@@ -25,6 +25,9 @@ export function isPeerColorToken(value: unknown): value is PeerColorToken {
 
 export const PEER_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/
 
+/** Keeps an ad hoc key and name, `<agent>/<model>`, inside the record's 512-character fields. */
+export const PEER_MODEL_MAX_LENGTH = 256
+
 export type SavedPeer = {
   id: string
   name: string
@@ -122,7 +125,9 @@ function parseAdHocName(name: string): { agent: StructuredAgentId; model: string
   }
   const agent = name.slice(0, slash)
   const model = name.slice(slash + 1)
-  return isStructuredAgentId(agent) && model.length > 0 ? { agent, model } : null
+  return isStructuredAgentId(agent) && model.length > 0 && model.length <= PEER_MODEL_MAX_LENGTH
+    ? { agent, model }
+    : null
 }
 
 /** The peer a reference names, or null when nothing matches. Eligibility and whether the harness
@@ -158,7 +163,7 @@ const StoredSavedPeer = z.object({
   id: PeerField,
   name: z.string().regex(PEER_NAME_PATTERN),
   agent: z.string().refine(isStructuredAgentId).refine(isPeerEligibleAgent),
-  model: PeerField,
+  model: z.string().min(1).max(PEER_MODEL_MAX_LENGTH),
   effort: z.unknown().optional(),
   color: z.unknown().optional()
 })
