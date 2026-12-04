@@ -82,7 +82,7 @@ export class AcpTimelineTranslator {
     result: PromptResponse,
     at: number
   ): ProviderTimelineEvent[] {
-    return this.finishPrompt(clientMessageId, result.stopReason, at)
+    return this.finishPrompt(clientMessageId, result.stopReason, at, undefined, false, result.usage)
   }
 
   /** The prompt failed: the agent's own error answer, or an answer Quirky could not read (then no
@@ -117,13 +117,18 @@ export class AcpTimelineTranslator {
     stopReason: string,
     at: number,
     failureDetail?: string,
-    notSignedIn = false
+    notSignedIn = false,
+    usage?: PromptResponse['usage']
   ): ProviderTimelineEvent[] {
     const prompt = this.prompts.current
     if (prompt?.clientMessageId !== clientMessageId) {
       return []
     }
     const events = this.start(prompt.turn, at)
+    if (usage) {
+      const join = { thread: this.options.sessionId, turn: prompt.turn }
+      events.push(...this.context.promptOutput(usage.outputTokens, at, join))
+    }
     events.push(
       ...this.endTurn(prompt.turn, stopReason, at, prompt.durationMs, failureDetail, notSignedIn)
     )
@@ -198,6 +203,7 @@ export class AcpTimelineTranslator {
     const read = method === 'session/update' ? readAcpSessionEvent(params) : null
     const standard = read?.kind === 'known' ? read.notification : undefined
     const update = standard?.update
+    this.context.noteUpdate(update)
     const markedReplay =
       (envelope.success && envelope.data._meta?.isReplay === true) || extension?.replay === true
     if (markedReplay || (extension?.replay === undefined && this.loading)) {

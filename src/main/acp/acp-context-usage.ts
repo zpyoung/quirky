@@ -9,6 +9,8 @@ import type { SessionUpdate, UsageUpdate } from './generated/acp-protocol.genera
 
 export class AcpContextTimeline {
   private window?: { tokens: number; capturedAt: number }
+  /** The context size the agent last reported, which a prompt's output restates. */
+  private used?: number
 
   models(
     models: unknown,
@@ -29,6 +31,39 @@ export class AcpContextTimeline {
         join
       }
     ]
+  }
+
+  noteUpdate(update: SessionUpdate | undefined): void {
+    if (update?.sessionUpdate === 'usage_update') {
+      this.used = update.used
+    }
+  }
+
+  /** The prompt's output tokens over the context size last reported, so no meter moves; nothing
+   *  before the agent reported a size. */
+  promptOutput(
+    outputTokens: number,
+    at: number,
+    join: ProviderTimelineJoin
+  ): ProviderTimelineEvent[] {
+    if (this.used === undefined) {
+      return []
+    }
+    return this.update(
+      {
+        used: {
+          kind: 'estimate',
+          capturedAt: at,
+          usage: {
+            inputTokens: this.used,
+            cacheReadInputTokens: 0,
+            cacheCreationInputTokens: 0,
+            outputTokens
+          }
+        }
+      },
+      join
+    )
   }
 
   /** Replayed history is dropped except what it says about the context window. */

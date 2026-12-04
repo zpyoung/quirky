@@ -116,7 +116,7 @@ describe('generic ACP translation', () => {
     expect(applyPatch(oldText, diff.patch.head)).toBe(newText)
   })
 
-  it('keeps context occupancy from usage_update instead of aggregate prompt usage', async () => {
+  it('keeps context occupancy from usage_update and takes only output tokens from the prompt usage', async () => {
     const { rig, translator, apply, update } = await genericRig()
     apply(translator.openPrompt('send-1', 1000).events)
     update({ sessionUpdate: 'usage_update', used: 42, size: 100 })
@@ -144,7 +144,7 @@ describe('generic ACP translation', () => {
         inputTokens: 42,
         cacheReadInputTokens: 0,
         cacheCreationInputTokens: 0,
-        outputTokens: 0
+        outputTokens: 5
       }
     })
     if (turn.contextUsage?.used?.kind !== 'estimate') {
