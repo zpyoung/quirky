@@ -5,7 +5,6 @@ import {
   savedPeerKey,
   type SavedPeer
 } from '../../../../shared/consult/consult-saved-peer'
-import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import { AgentIcon } from '@/lib/agent-catalog'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import { cn } from '@/lib/utils'
@@ -43,7 +42,7 @@ function PeerRow({
           )}
         </div>
         <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-          <AgentIcon agent={isTuiAgent(peer.agent) ? peer.agent : null} size={12} />
+          <AgentIcon agent={peer.agent} size={12} />
           <span className="truncate">
             {structuredAgentLabel(peer.agent)} · {peer.model}
             {peer.effort ? ` · ${peer.effort}` : ''}
