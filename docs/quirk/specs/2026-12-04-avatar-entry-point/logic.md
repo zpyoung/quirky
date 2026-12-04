@@ -1,6 +1,6 @@
 # Avatar: one entry point into all of Quirky
 
-**Status:** Draft, awaiting review (2026-12-04)
+**Status:** Approved (2026-12-04)
 
 ## Status & amendments
 
