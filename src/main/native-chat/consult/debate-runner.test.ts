@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session-journal-types'
 import type { SavedPeer } from '../../../shared/consult/consult-saved-peer'
+import { peerToolDecision } from '../../../shared/agent-session-brainstorm/brainstorm-read-only-policy'
 import { createStructuredAgentSessionId } from '../../../shared/structured-agent-session-create'
+import { installConsultPeerSource, isConsultPeerSession } from '../consult-peer-session-gate'
 import { newestOwnerMessageId } from './consult-budget'
 import { leadMessageSource } from './consult-context-builder'
 import { attachConsultContext, forgetConsultLeadDelivery } from './consult-lead-delivery'
@@ -232,6 +234,63 @@ describe('DebateRunner', () => {
 
     expect(rig.openPoints()).toEqual([])
     expect(rig.cards().at(-1)).toMatchObject({ state: 'replied', debate: { check: true } })
+  })
+
+  it('keeps the peer from consulting on its check turn, and records disputes without it (SC-12)', async () => {
+    await startDebate(1)
+    await runToCheck(1)
+    await vi.waitFor(() => expect(waiting('peer-1')).toBeDefined())
+    expect(rig.records.get(LEAD)?.debate?.phase).toBe('check')
+    const checkBrief = words(
+      waiting('peer-1')?.body ?? { kind: 'message', role: 'user', blocks: [] }
+    )
+    expect(checkBrief).toContain('DISPUTE:')
+    expect(checkBrief).not.toContain('quirky consult')
+
+    installConsultPeerSource((sessionId) => rig.records.get(sessionId)?.peerOf)
+    try {
+      expect(isConsultPeerSession('peer-1')).toBe(true)
+      for (const command of [
+        'quirky consult fable "is the summary fair?"',
+        'quirky consult open-point neon "the watcher is per repo"'
+      ]) {
+        expect(peerToolDecision({ tool: 'bash', command })).toBe('deny')
+      }
+    } finally {
+      installConsultPeerSource(null)
+    }
+
+    const peer = { kind: 'agent' as const, sessionId: 'peer-1' }
+    await expect(
+      service.start(
+        {
+          envelope: envelope(),
+          leadSessionId: LEAD,
+          peers: [{ kind: 'name', name: 'fable' }],
+          brief: 'is the summary fair?'
+        },
+        peer
+      )
+    ).resolves.toMatchObject({ ok: false, reason: 'caller-is-peer' })
+    await expect(
+      service.openPoint(
+        {
+          envelope: envelope(),
+          leadSessionId: LEAD,
+          peer: 'neon',
+          text: 'the watcher is per repo'
+        },
+        peer
+      )
+    ).resolves.toMatchObject({ ok: false, reason: 'caller-is-peer' })
+    expect(rig.created).toEqual(['peer-1'])
+    expect(rig.openPoints()).toEqual([])
+
+    await answer('peer-1', 'DISPUTE: the watcher is per repo')
+    expect(rig.openPoints().map(({ body }) => [body.text, body.source])).toEqual([
+      ['the watcher is per repo', 'debate-check']
+    ])
+    expect(rig.created).toEqual(['peer-1'])
   })
 
   it('shows an owner interjection to both sides without changing the round count, and resets the budget (SC-23)', async () => {
