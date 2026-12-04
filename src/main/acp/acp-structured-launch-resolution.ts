@@ -4,7 +4,9 @@
 // triggered the acquire: the working directory, the account home, and the provider session a
 // resume names are the ones this session proved.
 
-import { delimiter } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { mkdir, rename, writeFile } from 'node:fs/promises'
+import { delimiter, join } from 'node:path'
 import { homedir } from 'node:os'
 import { parseAgentJournalItemKey } from '../../shared/agent-session-journal-item-key'
 import {
@@ -46,6 +48,8 @@ import {
 import type { AcpLaunchSpec } from './acp-launch-specs'
 import { acpSessionNotRestoredItem } from './acp-session-reopen-failure'
 import { loadAcpVisualsSkill, type AcpLaunchVisualsDeps } from './acp-structured-launch-visuals'
+import { consultPeerLaunchBasis } from '../native-chat/consult-peer-session-gate'
+import { isLivePeer } from '../../shared/consult/consult-peer-record'
 
 export type AcpStructuredLaunch = {
   spec: AcpLaunchSpec
@@ -217,7 +221,8 @@ export function acpStructuredLaunchPart(
   spec: AcpLaunchSpec,
   deps: AcpStructuredLaunchPartDeps
 ): StructuredAgentLaunchPartResolver<AcpStructuredLaunch> {
-  return async (basis, identity) => {
+  return async (launchBasis, identity) => {
+    const basis = consultPeerLaunchBasis(launchBasis)
     const { record } = basis
     const { env, envToDelete, command } = await resolveAcpLaunchInvocation(
       spec,
@@ -274,11 +279,25 @@ export function acpStructuredLaunchPart(
     // The chat's own mode, as the host decided it for this start; a start naming none asks.
     const fullAccess = basis.permissionMode === 'full-access'
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
+    const readOnlyPeer =
+      isLivePeer(record.peerOf) && spec.readOnlyPeerConfig !== undefined
+        ? {
+            configPath: await writeReadOnlyPeerConfig(
+              deps.dataDirectory,
+              spec.agent,
+              spec.readOnlyPeerConfig
+            )
+          }
+        : null
     return {
       launch: {
         spec,
         command,
-        args: spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [] }),
+        args: spec.args({
+          fullAccess,
+          pluginDirs: skill?.pluginDirs ?? [],
+          ...(readOnlyPeer ? { readOnlyPeer } : {})
+        }),
         fullAccess,
         resume: head
           ? {
@@ -302,6 +321,22 @@ export function acpStructuredLaunchPart(
       ]
     }
   }
+}
+
+/** Where a read-only peer's config lives: Quirky's own data folder, never the workspace, so nothing
+ *  the agent reads or writes there can loosen it. Replaced whole, so a launch never reads it torn. */
+async function writeReadOnlyPeerConfig(
+  dataDirectory: string,
+  agent: string,
+  config: string
+): Promise<string> {
+  const folder = join(dataDirectory, 'consult-peers')
+  const path = join(folder, `${agent}-read-only.yml`)
+  await mkdir(folder, { recursive: true, mode: 0o700 })
+  const staged = `${path}.${randomUUID()}`
+  await writeFile(staged, config, { mode: 0o600 })
+  await rename(staged, path)
+  return path
 }
 
 /** Proof the chat holds no turn of provider session `nativeId`; a journal that does not read whole,

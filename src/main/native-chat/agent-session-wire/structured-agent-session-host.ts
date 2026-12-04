@@ -68,6 +68,7 @@ import {
   type ConsultService
 } from '../consult/consult-service-contract'
 import { installBrainstormReadOnlyGateSource } from '../brainstorm/brainstorm-read-only-gate'
+import { installConsultPeerSource } from '../consult-peer-session-gate'
 import {
   createStructuredAgentSessionOperationId,
   structuredAgentSessionPayloadFingerprint
@@ -237,6 +238,7 @@ export class StructuredAgentSessionHost {
     this.runtimeState.startLeaseRenewal()
     this.lifetime.idleSweep.start()
     installBrainstormReadOnlyGateSource((sessionId) => this.brainstorms.readOnlyGate(sessionId))
+    installConsultPeerSource((sessionId) => deps.store.getRecord(sessionId)?.peerOf)
     this.clientDelivery.subscribeTurnCompletions({
       id: BRAINSTORM_CALLER_KEY,
       emit: (event) => {

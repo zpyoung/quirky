@@ -110,7 +110,24 @@ export function acpListingNeedsChatFolder(discovery: AcpModelDiscovery): boolean
 export type AcpLaunchArgsInput = {
   fullAccess: boolean
   pluginDirs?: readonly string[]
+  /** A consult peer: the spec's `readOnlyPeerConfig`, written where the workspace cannot reach. */
+  readOnlyPeer?: { configPath: string }
 }
+
+/** omp built-ins a read-only peer keeps: file reads, regex and glob search, and `bash`, which omp
+ *  asks about per command under `always-ask`. Its write and edit tools never ask, so they go. */
+export const OMP_READ_ONLY_PEER_TOOLS = ['read', 'grep', 'glob', 'bash'] as const
+
+export const OMP_READ_ONLY_PEER_ARGS = [
+  '--no-tools',
+  '--tools',
+  OMP_READ_ONLY_PEER_TOOLS.join(','),
+  '--approval-mode',
+  'always-ask'
+] as const
+
+/** Loaded after the workspace's own `.omp/config.yml`, which could otherwise let bash run unasked. */
+export const OMP_READ_ONLY_PEER_CONFIG = 'tools:\n  approval:\n    bash: prompt\n'
 
 export type AcpLaunchSpec = {
   /** The Quirky agent id, which names the agent's records, its catalog label and its settings. */
@@ -121,6 +138,8 @@ export type AcpLaunchSpec = {
   /** Built per launch: `fullAccess` is the chat's own Full access permission mode;
    *  `pluginDirs` are the plugin folders `visualsSkill` asked the agent to load. */
   args(input: AcpLaunchArgsInput): string[]
+  /** The config a read-only peer launches with; a spec without one has no peer launch of its own. */
+  readOnlyPeerConfig?: string
   /** Laid over the child's environment last, after the account and the user's own variables. */
   env: Readonly<Record<string, string>>
   /** Rewrites what the child would inherit from Quirky's own plumbing; returns the keys it must not
@@ -278,7 +297,14 @@ const OMP_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'omp',
   command: 'omp',
   // Full access answers each permission request yes.
-  args: (input) => ['acp', ...(input.pluginDirs ?? []).flatMap((dir) => ['--plugin-dir', dir])],
+  args: (input) => [
+    'acp',
+    ...(input.pluginDirs ?? []).flatMap((dir) => ['--plugin-dir', dir]),
+    ...(input.readOnlyPeer
+      ? [...OMP_READ_ONLY_PEER_ARGS, '--config', input.readOnlyPeer.configPath]
+      : [])
+  ],
+  readOnlyPeerConfig: OMP_READ_ONLY_PEER_CONFIG,
   env: {},
   dialect: OMP_ACP_DIALECT,
   loginCommand: agentSessionSignInFor('omp')?.loginCommand ?? [],
