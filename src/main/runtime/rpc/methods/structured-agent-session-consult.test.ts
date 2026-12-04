@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LedgerError } from '../../../../shared/ledger'
+import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-runtime-capabilities'
 import type { AgentSessionPeerOf } from '../../../../shared/consult/consult-peer-record'
 import { RPC_PARAMS_BY_METHOD } from '../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-host'
@@ -105,7 +106,11 @@ function contextFor(caller: Caller): RpcContext {
     caller === 'desktop'
       ? { caller: { kind: 'desktop' } }
       : caller === 'phone'
-        ? { caller: { kind: 'paired-device', deviceId: 'phone-1' }, clientKind: 'mobile' }
+        ? {
+            caller: { kind: 'paired-device', deviceId: 'phone-1' },
+            clientKind: 'mobile',
+            clientCapabilities: [STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY]
+          }
         : {}
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the consult methods read only orchestrationCaller, caller, clientKind and the runtime's host installer.
   return {
@@ -288,5 +293,27 @@ describe('the owner-side methods', () => {
   it.each(OWNER_OR_LEAD)('%s refuses a chat acting for another lead', async (name) => {
     expect((await refusal(run(name, 'other-chat'))).code).toBe('session-refused')
     untouched()
+  })
+})
+
+describe('an abandoned wait', () => {
+  it('answers pending once the caller hangs up, so its long-poll slot is freed', async () => {
+    consults.wait.mockReturnValueOnce(new Promise(() => {}))
+    const method = eraseRpcMethods(STRUCTURED_AGENT_SESSION_CONSULT_METHODS).find(
+      (each) => each.name === 'agentSession.consult.wait'
+    )
+    const controller = new AbortController()
+    const answer = method?.handler(
+      { consultId: 'consult-1' },
+      { ...contextFor('lead'), signal: controller.signal }
+    )
+
+    controller.abort()
+
+    await expect(answer).resolves.toEqual({
+      status: 'pending',
+      consultId: 'consult-1',
+      instruction: 'quirky consult wait --id consult-1'
+    })
   })
 })

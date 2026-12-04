@@ -27,7 +27,8 @@ import {
   AgentSessionConsultStartParams,
   AgentSessionConsultStopPeerParams,
   AgentSessionConsultWaitParams,
-  ConsultEnvelope
+  ConsultEnvelope,
+  consultWaitInstruction
 } from '../../../../shared/rpc-contract/consult-params'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-host'
 import {
@@ -59,6 +60,35 @@ function refuseIfPeer(host: StructuredAgentSessionHost, sessionId: string): void
   if (host.deps.store.getRecord(sessionId)?.peerOf !== undefined) {
     throw new ConsultRefusalError('caller-is-peer', PEER_REFUSED)
   }
+}
+
+/**
+ * The service's wait, or a pending envelope once the caller hangs up: the long-poll slot is held
+ * until this settles, and an abandoned `--chunk-ms` wait would otherwise keep it for the chunk.
+ */
+function untilAborted(
+  waited: Promise<ConsultServiceResult<ConsultEnvelope>>,
+  signal: AbortSignal | undefined,
+  consultId: string
+): Promise<ConsultServiceResult<ConsultEnvelope>> {
+  if (!signal) {
+    return waited
+  }
+  return new Promise((resolve, reject) => {
+    const abandoned = (): void =>
+      resolve({
+        ok: true,
+        status: 'pending',
+        consultId,
+        instruction: consultWaitInstruction(consultId)
+      })
+    if (signal.aborted) {
+      abandoned()
+      return
+    }
+    signal.addEventListener('abort', abandoned, { once: true })
+    waited.then(resolve, reject).finally(() => signal.removeEventListener('abort', abandoned))
+  })
 }
 
 /** The calling chat's own CLI, which must be `leadSessionId` and not a peer. */
@@ -133,9 +163,8 @@ export const STRUCTURED_AGENT_SESSION_CONSULT_METHODS = [
       }
       const host = await requireInstalledStructuredHost(ctx, sessionId)
       refuseIfPeer(host, sessionId)
-      return ConsultEnvelope.parse(
-        settle(await host.consults.wait(params, { kind: 'agent', sessionId }))
-      )
+      const waited = host.consults.wait(params, { kind: 'agent', sessionId })
+      return ConsultEnvelope.parse(settle(await untilAborted(waited, ctx.signal, params.consultId)))
     }
   }),
   defineMethod({

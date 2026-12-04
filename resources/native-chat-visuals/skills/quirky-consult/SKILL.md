@@ -26,8 +26,8 @@ a question to the owner and waits for their answer.
 
 ## Writing the brief
 
-Peers see only your brief and the chat so far. They don't see your tool calls or the files you read.
-Make the brief stand alone:
+Peers see only your brief. They don't see the chat, your tool calls or the files you read. Make the
+brief stand alone:
 
 - State the question in one sentence, and what you'd decide with the answer.
 - Name the files and symbols to read, such as `src/main/pty/reattach.ts` and `renewLease()`. The peer
