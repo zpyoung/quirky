@@ -19,6 +19,11 @@
   - Claims: text without a chip never looks checked. A checked chip's text comes from Quirky's own read, and the avatar marks relayed claims with a relayed marker Quirky draws. Quirky can't find claims in free prose.
   - Fallback: v1 ships with Claude only, the one engine that can run with the Quirky tool alone, so SC-13 (a) needs an eligible fallback that doesn't exist yet. Usage exhaustion fails open as in (b).
   - Tool: the one tool is a curated catalog of Quirky's verbs, described with `quirky agent-context` text, and runs inside Quirky. It doesn't run CLI commands, because some spawn processes or touch files.
+- **2026-12-04 (adversarial review of the tech spec):**
+  - The floor gains commands the avatar wrote (loop and watcher check commands), always shown verbatim.
+  - "Unsolicited work" is checked mechanically against what your message or screen names, or what woke the avatar. Pausing and stopping are exempt.
+  - Only you can add messages to the avatar's chat. Other sessions reach it only through the inbox.
+  - A held item whose source has no notification today (a watcher's owner escalation, a failed automation) now notifies you at its deadline. A held liaison decision goes out at once at its deadline, not into another liaison window.
 
 ## Conceptual model
 
@@ -36,7 +41,8 @@ The avatar does the judgment. **Quirky holds its authority.** Four pieces live i
 The **floor** is the fixed set of actions that always come to you, and your rules can add to it:
 
 - destructive actions and Quirky's approval categories
-- unsolicited work outside what you asked for: new work on unrelated repos or tickets that you didn't request, or changes outside a workstream's members
+- unsolicited work outside what you asked for: new work on unrelated repos or tickets that you didn't request, or changes outside a workstream's members. Quirky checks each change against the repos, projects, workstreams and tickets your message or screen names (or, for work it woke up for, the items that woke it). Pausing or stopping work is never held this way.
+- running a command the avatar wrote, such as a loop's or watcher's check command. The command is shown to you verbatim
 - changes to a goal's scope or acceptance
 - irreversible actions: a fixed list of verbs tagged in the role policy, covering force-push, deleting data, publishing a release, and removing a watcher or worktree that has unmerged work. Your rules can add verbs to the list but never take any away.
 
@@ -233,11 +239,12 @@ Examples reuse the ACME-412 "checkout tax" workstream from the liaison spec. Rep
 
 The signed-off mock (v2) is [`mock/mock.html`](mock/mock.html), with the inventory in [`mock/screens.md`](mock/screens.md) and the review history in [`mock/review.json`](mock/review.json). It shows layout and flow in a neutral style. The build uses the app's own components and tokens and never lifts mock code.
 
-This spec overrides three details of the frozen v2 mock:
+This spec overrides four details of the frozen v2 mock:
 
 - The `needs-you` batch header says "2 workstreams and 1 loop". SC-2 covers one liaison, one Heimdall watcher and one loop.
 - Rule `r3` ("Restart failed loops without asking") is a judgment rule (`shown to the avatar`), not `enforced by Quirky`.
 - Checked claims carry a chip drawn by Quirky (SC-5), not "(checked 09:40)" in the avatar's text.
+- The phone tab bar has two tabs (`Avatar`, `Hosts`) matching Quirky Mobile's host-first navigation, rather than the mock's four tabs (`Avatar | Worktrees | Asks | Settings`).
 
 Acceptance:
 
