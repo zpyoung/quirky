@@ -2,7 +2,6 @@ import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import { hydrateWorkspaceActivityWindow } from '../../../../../shared/fork-workspace-activity-window/workspace-activity-window'
-import { workspaceHostScopeForVisibleHosts } from '../../../../../shared/workspace-view/workspace-host-visibility'
 import {
   resolveEffectiveWorkspaceView,
   type EffectiveWorkspaceView,
@@ -34,50 +33,15 @@ import {
 import { selectNeedsYouSet } from '../workspace-attention/needs-you'
 import { useMergedTagCatalog, useTagCatalogLoaded } from '../worktree-tags/tag-catalog-store'
 import { useWorkspaceViewWindowStore } from './workspace-view-window-store'
+import {
+  applyViewActivityFiltersToFilterState,
+  applyViewFiltersToFilterState
+} from './workspace-view-filter-overlay'
+
+export { applyViewActivityFiltersToFilterState, applyViewFiltersToFilterState }
 
 const NO_SAVED_VIEWS: readonly SavedWorkspaceView[] = []
 const NO_NEEDS_YOU_MEMBERS: ReadonlyMap<string, NeedsYouEntry> = new Map()
-
-/** The sidebar's activity window and review-flag fields with one view's activity group laid over them. */
-export function applyViewActivityFiltersToFilterState<State extends ForkFilterChromeState>(
-  state: State,
-  activityFilters: WorkspaceViewActivityFilters
-): State {
-  return {
-    ...state,
-    workspaceActivityWindow: activityFilters.activityWindow,
-    workspaceActivityCustomDays: activityFilters.activityCustomDays,
-    hideCompletedReviewWorkspaces: activityFilters.hideCompletedReviewWorkspaces,
-    hidePassingCheckWorkspaces: activityFilters.hidePassingCheckWorkspaces
-  }
-}
-
-/** The sidebar's filter fields with one view's filters and activity group laid over them. */
-export function applyViewFiltersToFilterState<
-  State extends SidebarFilterState & ForkFilterChromeState
->(
-  state: State,
-  filters: WorkspaceViewFilters,
-  activityFilters: WorkspaceViewActivityFilters
-): State {
-  return {
-    ...applyViewActivityFiltersToFilterState(state, activityFilters),
-    showSleepingWorkspaces: !filters.hideSleepingWorkspaces,
-    alwaysShowDefaultBranchWorkspace: filters.alwaysShowDefaultBranchWorkspace,
-    hideDefaultBranchWorkspace: filters.hideDefaultBranchWorkspace,
-    hideAutomationGeneratedWorkspaces: filters.hideAutomationGeneratedWorkspaces,
-    hideCliCreatedWorkspaces: filters.hideCliCreatedWorkspaces,
-    hideDetachedHeadWorkspaces: filters.hideDetachedHeadWorkspaces,
-    hideWorkspacesFromOtherDevices: filters.hideWorkspacesFromOtherDevices,
-    filterRepoIds: filters.filterRepoIds,
-    visibleWorkspaceHostIds: filters.visibleHostIds,
-    workspaceHostScope: workspaceHostScopeForVisibleHosts(
-      filters.visibleHostIds,
-      state.workspaceHostScope ?? 'all'
-    ),
-    workspaceTagFilter: filters.tags
-  }
-}
 
 /**
  * The tags a view filters on that no host lists any more. Only decided once the catalog has

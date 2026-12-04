@@ -24,7 +24,7 @@ import { selectNeedsYouSet } from '../workspace-attention/needs-you'
 import {
   applyViewActivityFiltersToFilterState,
   applyViewFiltersToFilterState
-} from './workspace-view-state'
+} from './workspace-view-filter-overlay'
 import { useWorkspaceViewWindowStore } from './workspace-view-window-store'
 
 export type WindowSidebarFilterState = SidebarFilterState &
