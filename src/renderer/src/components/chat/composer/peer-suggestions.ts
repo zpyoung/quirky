@@ -7,6 +7,19 @@ import type { Suggestion } from './SuggestionList'
 /** A harness an ad hoc peer can run on; `unavailableReason` is the picker's words, null when it can. */
 export type PeerHarnessOption = { agent: string; unavailableReason: string | null }
 
+/** The host's row for a harness the owner can consult ad hoc: unsaved and not yet bound to a model. */
+export function isAdHocHarnessRow(peer: ConsultRosterPeer): boolean {
+  return !peer.saved && peer.model === ''
+}
+
+/** The ad hoc harnesses the host's roster offers, with the host's wording for an unavailable one. */
+export function adHocHarnessesOfRoster(peers: readonly ConsultRosterPeer[]): PeerHarnessOption[] {
+  return peers.filter(isAdHocHarnessRow).map((peer) => ({
+    agent: peer.agent,
+    unavailableReason: peer.unavailableReason
+  }))
+}
+
 /** The model ids the `@@<harness>/<model>` grammar can spell. */
 const SPELLABLE_MODEL = /^[A-Za-z0-9._:-]*[A-Za-z0-9]$/
 

@@ -7,7 +7,11 @@ import type {
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/structured-agent-session-client'
 import { useAppStore } from '@/store'
-import { buildPeerSuggestions, type PeerHarnessOption } from './peer-suggestions'
+import {
+  adHocHarnessesOfRoster,
+  buildPeerSuggestions,
+  type PeerHarnessOption
+} from './peer-suggestions'
 import type { Suggestion } from './SuggestionList'
 import { harnessUnavailableWords, useHostHarnessCatalog } from './use-host-harness-catalog'
 
@@ -18,12 +22,13 @@ const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 
 /**
  * The chat's consult roster, read each time `active` turns true. If the read fails, saved peers
- * come from Settings with their availability unknown, so a refusal comes from the host instead.
+ * come from Settings with their availability unknown, so a refusal comes from the host instead;
+ * `fromHost` says whether the host answered.
  */
 export function useConsultRoster(
   source: PeerPickerSource | undefined,
   active: boolean
-): readonly ConsultRosterPeer[] {
+): { peers: readonly ConsultRosterPeer[]; fromHost: boolean } {
   const target = source?.target ?? LOCAL_TARGET
   const sessionId = source?.sessionId
   const savedInSettings = useAppStore((state) => state.settings?.consultPeers)
@@ -54,23 +59,26 @@ export function useConsultRoster(
     }
   }, [active, sessionId, target])
 
-  const peers = useMemo<readonly ConsultRosterPeer[]>(
+  return useMemo(
     () =>
-      roster ??
-      (savedInSettings ?? []).map((peer) => ({
-        ...resolveSavedPeer(peer),
-        unavailableReason: null
-      })),
+      roster === null
+        ? {
+            peers: (savedInSettings ?? []).map((peer) => ({
+              ...resolveSavedPeer(peer),
+              unavailableReason: null
+            })),
+            fromHost: false
+          }
+        : { peers: roster, fromHost: true },
     [roster, savedInSettings]
   )
-  return peers
 }
 
 /**
  * The `@@` picker rows for `query`. Reads the chat's roster each time the picker opens; if the read
- * fails, saved peers come from Settings with their availability unknown. Ad hoc harness rows come
- * from the roster (`saved === false`, no model). Idle (no rows, no reads)
- * unless `source` is given and `open` is true.
+ * fails, saved peers come from Settings with their availability unknown and the host's harness
+ * list stands in for its ad hoc rows. Idle (no rows, no reads) unless `source` is given and `open`
+ * is true.
  */
 export function usePeerSuggestions(args: {
   source: PeerPickerSource | undefined
@@ -81,16 +89,11 @@ export function usePeerSuggestions(args: {
   const active = source !== undefined && open
   const target = source?.target ?? LOCAL_TARGET
   const catalog = useHostHarnessCatalog(target, { hold: active })
-  const peers = useConsultRoster(source, active)
+  const { peers, fromHost } = useConsultRoster(source, active)
   const harnesses = useMemo<PeerHarnessOption[]>(() => {
-    const hostRows = peers.filter((entry) => !entry.saved && entry.model === '')
-    if (hostRows.length > 0) {
-      return hostRows.map((entry) => ({
-        agent: entry.agent,
-        unavailableReason: entry.unavailableReason
-      }))
+    if (fromHost) {
+      return adHocHarnessesOfRoster(peers)
     }
-    // a failed roster read leaves no host rows, so the harness list stands in
     return catalog.harnesses.map((harness) => ({
       agent: harness.agent,
       unavailableReason:
@@ -98,7 +101,7 @@ export function usePeerSuggestions(args: {
           ? null
           : harnessUnavailableWords(harness.reason, catalog.hostLabel)
     }))
-  }, [peers, catalog.harnesses, catalog.hostLabel])
+  }, [fromHost, peers, catalog.harnesses, catalog.hostLabel])
 
   const slash = query.indexOf('/')
   const modelAgent = slash !== -1 ? query.slice(0, slash) : null
