@@ -2,7 +2,10 @@
 // charged to the owner message that was newest when it started, so one finishing after the next
 // owner message never charges that message. A failed peer is refunded; a Retry is free.
 
-import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  parseAgentJournalItemKey
+} from '../../../shared/agent-session-journal-item-key'
 import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
 import type {
   AgentJournalQuestionItem,
@@ -136,9 +139,13 @@ export function budgetQuestionItemId(consultId: string): string {
   return agentJournalItemKey(budgetQuestionIdentity(consultId))
 }
 
-/** Whether a lead journal item is a budget question, as a restart finds them. */
-export function isBudgetQuestionIdentity(identity: { clientMessageId?: string }): boolean {
-  return identity.clientMessageId?.startsWith(BUDGET_QUESTION_PREFIX) === true
+/** The consult a lead journal item asks the budget question for; null for any other item. */
+export function budgetQuestionConsultId(itemId: string): string | null {
+  const identity = parseAgentJournalItemKey(itemId)
+  return identity?.provider === 'quirky' &&
+    identity.clientMessageId.startsWith(BUDGET_QUESTION_PREFIX)
+    ? identity.clientMessageId.slice(BUDGET_QUESTION_PREFIX.length)
+    : null
 }
 
 export async function askToExceedBudget(input: BudgetQuestionInput): Promise<BudgetQuestionAnswer> {
