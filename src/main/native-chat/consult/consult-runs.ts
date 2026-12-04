@@ -1,0 +1,449 @@
+// The consults in flight on this host, keyed by `consultId`: the peer turns each one runs, the
+// cards they write in the lead's chat, and what the lead is handed once they settle.
+
+import type {
+  AgentJournalMessageItem,
+  AgentJournalTurnScope
+} from '../../../shared/agent-session-journal-types'
+import { switchItemAgentLabel } from '../../../shared/agent-session-switch-item'
+import {
+  CONSULT_PEER_TURN_TIMEOUT_MS,
+  resolveConsultBudgetPerMessage
+} from '../../../shared/consult/consult-limits'
+import type { ResolvedPeer } from '../../../shared/consult/consult-saved-peer'
+import { runKeyedSerializedOperation } from '../../cli/keyed-promise-queue'
+import { mintAgentSessionOperationId } from '../../runtime/orchestration/structured-pointer-operation-id'
+import { sendAgentTurn } from '../../runtime/orchestration/send-agent-turn'
+import {
+  handoffTranscriptPath,
+  writeHandoffTranscript
+} from '../harness-switch/handoff-transcript-file'
+import {
+  askToExceedBudget,
+  ConsultBudget,
+  newestOwnerMessageId,
+  type ConsultBudgetCharge
+} from './consult-budget'
+import { buildOwnerConsultContext, leadMessageSource } from './consult-context-builder'
+import type { ConsultHostPorts } from './consult-host-ports'
+import { ConsultJournalWriter } from './consult-journal-writer'
+import {
+  dropOwnerConsultDelivery,
+  queueLeadNote,
+  queueOwnerConsultDelivery
+} from './consult-lead-delivery'
+import { ConsultLeadQueue } from './consult-lead-queue'
+import {
+  consultCallerKey,
+  notifyConsultChanged,
+  refusal,
+  type Consult,
+  type ConsultPeerCard,
+  type PeerRun,
+  type Refusal
+} from './consult-model'
+import { resolveConsultPeer, savedPeersFrom } from './consult-peer-roster'
+import type { ConsultCaller } from './consult-service-contract'
+import { repliesText } from './consult-wait-envelope'
+import { PeerSessionRegistry } from './peer-session-registry'
+import { runPeerTurn, type PeerTurnResult } from './peer-turn-runner'
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+export class ConsultEngine {
+  readonly consults = new Map<string, Consult>()
+  readonly writer: ConsultJournalWriter
+  readonly registry: PeerSessionRegistry
+  readonly budget: ConsultBudget
+  readonly leadQueue: ConsultLeadQueue
+  private readonly byOperation = new Map<string, string>()
+  private readonly peerTurns = new Map<string, Promise<void>>()
+
+  constructor(readonly ports: ConsultHostPorts) {
+    this.writer = new ConsultJournalWriter({ journal: ports.journal, fence: ports.fence })
+    this.registry = new PeerSessionRegistry({
+      store: ports.store,
+      create: ports.createPeer,
+      closeChild: ports.closePeerChild,
+      now: ports.now
+    })
+    this.budget = new ConsultBudget(() =>
+      resolveConsultBudgetPerMessage(ports.settings().consultBudgetPerMessage)
+    )
+    this.leadQueue = new ConsultLeadQueue(ports.isWorking, ports.turns)
+  }
+
+  /** Refuses a peer, and an agent acting for a chat other than its own. */
+  callerRefusal(caller: ConsultCaller, leadSessionId: string): Refusal | null {
+    if (caller.kind === 'agent') {
+      if (this.ports.store.getRecord(caller.sessionId)?.peerOf) {
+        return refusal('caller-is-peer', "Peers can't start consults.")
+      }
+      if (caller.sessionId !== leadSessionId) {
+        return refusal('conflict', 'Only the chat itself can consult for it.')
+      }
+    }
+    const lead = this.ports.store.getRecord(leadSessionId)
+    if (!lead) {
+      return refusal('not-found', 'No such chat.')
+    }
+    return lead.peerOf ? refusal('caller-is-peer', "Peers can't start consults.") : null
+  }
+
+  resolvePeers(
+    refs: readonly Parameters<typeof resolveConsultPeer>[0][]
+  ): { ok: true; peers: ResolvedPeer[] } | Refusal {
+    const saved = savedPeersFrom(this.ports.settings())
+    const peers = new Map<string, ResolvedPeer>()
+    for (const ref of refs) {
+      const resolved = resolveConsultPeer(ref, saved, this.ports.availability)
+      if (!resolved.ok) {
+        return refusal(resolved.reason, resolved.detail)
+      }
+      peers.set(resolved.peer.key, resolved.peer)
+    }
+    return { ok: true, peers: [...peers.values()] }
+  }
+
+  /** The consult a repeated operation already started, so a retried call never starts twice. */
+  replayed(leadSessionId: string, operationId: string): string | undefined {
+    return this.byOperation.get(`${leadSessionId}\u0000${operationId}`)
+  }
+
+  begin(input: {
+    leadSessionId: string
+    operationId: string
+    askedBy: Consult['askedBy']
+    brief: string
+    peers: readonly ResolvedPeer[]
+    fresh: boolean
+    effort: string | null
+    turnScope: AgentJournalTurnScope
+    owner?: Consult['owner']
+  }): Consult {
+    const runs = input.peers.map((peer): [string, PeerRun] => [
+      peer.key,
+      { peer, sessionId: null, card: null, stop: null, charge: null, fresh: input.fresh }
+    ])
+    const consult: Consult = {
+      consultId: this.ports.randomId(),
+      leadSessionId: input.leadSessionId,
+      askedBy: input.askedBy,
+      brief: input.brief,
+      effort: input.effort,
+      turnScope: input.turnScope,
+      status: 'running',
+      runs: new Map(runs),
+      reported: false,
+      owner: input.owner ?? null,
+      startedAt: this.ports.now(),
+      changed: new Set()
+    }
+    this.consults.set(consult.consultId, consult)
+    this.byOperation.set(`${input.leadSessionId}\u0000${input.operationId}`, consult.consultId)
+    this.ports.logger.warn('consult started', {
+      scope: 'consult',
+      consultId: consult.consultId,
+      sessionId: consult.leadSessionId,
+      askedBy: consult.askedBy,
+      peerKeys: input.peers.map((peer) => peer.key)
+    })
+    return consult
+  }
+
+  /** A lead consult: charged against the budget, or asked about when past it. Never waits. */
+  async startLeadConsult(consult: Consult): Promise<void> {
+    const journal = await this.ports.journal(consult.leadSessionId)
+    const ownerMessageId = newestOwnerMessageId(journal.snapshot().items)
+    const peers = consult.runs.size
+    const charges = this.budget.tryCharge(consult.leadSessionId, ownerMessageId, peers)
+    if (charges) {
+      this.launch(consult, charges)
+      return
+    }
+    consult.status = 'asking'
+    const lead = this.ports.store.getRecord(consult.leadSessionId)
+    void askToExceedBudget({
+      journal,
+      fence: () => this.ports.fence(consult.leadSessionId),
+      turnScope: consult.turnScope,
+      leadSessionId: consult.leadSessionId,
+      consultId: consult.consultId,
+      leadLabel: lead ? switchItemAgentLabel(lead.provider) : 'The agent',
+      peerNames: [...consult.runs.values()].map((run) => run.peer.name),
+      brief: consult.brief,
+      now: this.ports.now,
+      watch: this.ports.turns
+    })
+      .catch((error: unknown) => {
+        this.warn('the consult budget question failed', consult, error)
+        return 'continue-without' as const
+      })
+      .then((answer) => {
+        if (answer === 'allow') {
+          this.launch(
+            consult,
+            this.budget.forceCharge(consult.leadSessionId, ownerMessageId, peers)
+          )
+          return
+        }
+        consult.status = 'declined'
+        this.log(consult, null, 'declined', 0)
+        notifyConsultChanged(consult)
+      })
+  }
+
+  launch(consult: Consult, charges: readonly ConsultBudgetCharge[]): void {
+    consult.status = 'running'
+    let index = 0
+    for (const run of consult.runs.values()) {
+      run.charge = charges[index] ?? null
+      index += 1
+      void this.runPeer(consult, run)
+    }
+    notifyConsultChanged(consult)
+  }
+
+  /** One peer's turn for this consult, from its session to its final card. */
+  async runPeer(consult: Consult, run: PeerRun): Promise<void> {
+    const startedAt = this.ports.now()
+    const stop = new AbortController()
+    run.stop = stop
+    const acquired = await this.registry
+      .acquire(consult.leadSessionId, run.peer, { fresh: run.fresh, effort: consult.effort })
+      .catch((error: unknown) => ({ ok: false as const, detail: errorText(error) }))
+    run.fresh = false
+    if (!acquired.ok) {
+      await this.finishRun(consult, run, startedAt, {
+        state: 'failed',
+        reply: null,
+        usage: null,
+        failure: { reason: 'unavailable', detail: acquired.detail, resetsAt: null }
+      })
+      return
+    }
+    const { session } = acquired
+    run.sessionId = session.sessionId
+    run.card = {
+      ...this.cardFor(consult, run, startedAt),
+      peerSessionId: session.sessionId,
+      peer: session.peerOf.peer,
+      modelChangedFrom: session.modelChangedFrom ?? run.card?.modelChangedFrom ?? null
+    }
+    await this.writeCard(consult, run)
+    const result = await runKeyedSerializedOperation(this.peerTurns, session.sessionId, async () =>
+      runPeerTurn({
+        host: this.ports.turns,
+        sessionId: session.sessionId,
+        callerKey: consultCallerKey(consult.leadSessionId),
+        body: await this.briefFor(consult, session.sessionId, session.peerOf.peer),
+        operationId: mintAgentSessionOperationId(this.ports.now()),
+        timeoutMs: CONSULT_PEER_TURN_TIMEOUT_MS,
+        stop: stop.signal,
+        onActivity: (activity) => {
+          if (run.card?.state === 'running') {
+            run.card = { ...run.card, activity }
+            void this.writeCard(consult, run).catch(() => undefined)
+          }
+        }
+      })
+    ).catch((error: unknown): PeerTurnResult => ({
+      state: 'failed',
+      reply: null,
+      usage: null,
+      failure: { reason: 'crashed', detail: errorText(error), resetsAt: null }
+    }))
+    await this.finishRun(consult, run, startedAt, result)
+  }
+
+  private cardFor(consult: Consult, run: PeerRun, startedAt: number): ConsultPeerCard {
+    return {
+      kind: 'peer-card',
+      consultId: consult.consultId,
+      // A peer whose session was never made is still named by its key.
+      peerSessionId: run.peer.key,
+      peerKey: run.peer.key,
+      peer: {
+        name: run.peer.name,
+        agent: run.peer.agent,
+        model: run.peer.model,
+        effort: consult.effort ?? run.peer.effort,
+        color: run.peer.color,
+        harnessVersion: null
+      },
+      askedBy: consult.askedBy,
+      brief: consult.brief,
+      debate: null,
+      state: 'running',
+      activity: null,
+      reply: null,
+      failure: null,
+      usage: null,
+      modelChangedFrom: null,
+      startedAt,
+      finishedAt: null
+    }
+  }
+
+  private async finishRun(
+    consult: Consult,
+    run: PeerRun,
+    startedAt: number,
+    result: PeerTurnResult
+  ): Promise<void> {
+    run.stop = null
+    const finishedAt = this.ports.now()
+    run.card = {
+      ...(run.card ?? this.cardFor(consult, run, startedAt)),
+      state: result.state,
+      activity: null,
+      reply: result.reply,
+      failure: result.state === 'replied' ? null : result.failure,
+      usage: result.usage,
+      finishedAt
+    }
+    if (result.state === 'failed' && run.charge) {
+      this.budget.refund(run.charge)
+      run.charge = null
+    }
+    await this.writeCard(consult, run).catch((error: unknown) =>
+      this.warn('a peer card could not be written', consult, error)
+    )
+    this.log(consult, run.peer.key, result.state, finishedAt - startedAt)
+    if ([...consult.runs.values()].every((each) => each.stop === null && each.card !== null)) {
+      consult.status = 'done'
+      await this.afterSettled(consult)
+    }
+    notifyConsultChanged(consult)
+  }
+
+  /** What the lead is owed once every peer settled. */
+  private async afterSettled(consult: Consult): Promise<void> {
+    if (consult.owner) {
+      if (!consult.owner.delivered && this.allReplied(consult)) {
+        await this.deliverOwnerConsult(consult)
+      }
+      return
+    }
+    if (consult.reported) {
+      // A Retry after the lead stopped waiting: its reply rides the lead's next send.
+      queueLeadNote(
+        consult.leadSessionId,
+        `consult:${consult.consultId}`,
+        repliesText(consult, this.ports.now)
+      )
+    }
+  }
+
+  allReplied(consult: Consult): boolean {
+    return [...consult.runs.values()].every((run) => run.card?.state === 'replied')
+  }
+
+  /** The lead turn an owner's `@@` message becomes: the owner's words in the chat, the replies
+   *  ahead of them for the lead. */
+  async deliverOwnerConsult(consult: Consult): Promise<void> {
+    const owner = consult.owner
+    if (!owner || owner.delivered) {
+      return
+    }
+    owner.delivered = true
+    consult.reported = true
+    queueOwnerConsultDelivery(consult.leadSessionId, {
+      consultId: consult.consultId,
+      ownerText: owner.text,
+      replies: repliesText(consult, this.ports.now)
+    })
+    const sent = await sendAgentTurn({
+      kind: 'structured-session',
+      host: this.ports.turns,
+      sessionId: consult.leadSessionId,
+      callerKey: consultCallerKey(consult.leadSessionId),
+      turn: {
+        body: {
+          kind: 'message',
+          role: 'user',
+          blocks: [{ type: 'text', text: owner.text }, ...owner.images]
+        },
+        delivery: 'queue',
+        operationId: mintAgentSessionOperationId(this.ports.now()),
+        expectedRuntimeFence: this.ports.fence(consult.leadSessionId)
+      }
+    }).catch((error: unknown) => ({
+      kind: 'refused' as const,
+      refusal: { message: errorText(error) }
+    }))
+    if (sent.kind === 'refused') {
+      owner.delivered = false
+      dropOwnerConsultDelivery(consult.leadSessionId, consult.consultId)
+      this.warn('an owner consult could not reach the lead', consult, sent.refusal.message)
+    }
+  }
+
+  /** What one peer is sent for this consult. An owner consult carries the chat or its catch-up. */
+  private async briefFor(
+    consult: Consult,
+    peerSessionId: string,
+    peer: { agent: ResolvedPeer['agent']; model: string }
+  ): Promise<AgentJournalMessageItem> {
+    const lead = this.ports.store.getRecord(consult.leadSessionId)
+    const from = leadMessageSource(
+      consult.leadSessionId,
+      lead?.conversationName ?? (lead ? switchItemAgentLabel(lead.provider) : null)
+    )
+    const message = (text: string): AgentJournalMessageItem => ({
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text }],
+      ...(from ? { from } : {})
+    })
+    if (!consult.owner) {
+      return message(consult.brief)
+    }
+    const journal = await this.ports.journal(consult.leadSessionId)
+    const target = {
+      stateDirectory: this.ports.stateDirectory(),
+      sessionId: peerSessionId,
+      switchItemId: `consult-${consult.consultId}`
+    }
+    const context = buildOwnerConsultContext({
+      items: journal.snapshot().items,
+      ownerText: consult.owner.text,
+      peer,
+      sinceItemId: this.ports.store.getRecord(peerSessionId)?.peerOf?.lastContextItemId ?? null,
+      transcriptPath: handoffTranscriptPath(target)
+    })
+    if (context.fullTranscript !== null) {
+      await writeHandoffTranscript({ ...target, text: context.fullTranscript }).catch(() => null)
+    }
+    await this.registry.setLastContextItemId(peerSessionId, context.lastContextItemId)
+    return message(context.text)
+  }
+
+  async writeCard(consult: Consult, run: PeerRun): Promise<void> {
+    if (run.card) {
+      await this.writer.writePeerCard(consult.leadSessionId, run.card, consult.turnScope)
+    }
+  }
+
+  log(consult: Consult, peerKey: string | null, outcome: string, durationMs: number): void {
+    this.ports.logger.warn('consult peer settled', {
+      scope: 'consult',
+      consultId: consult.consultId,
+      sessionId: consult.leadSessionId,
+      peerKey,
+      outcome,
+      durationMs
+    })
+  }
+
+  private warn(message: string, consult: Consult, error: unknown): void {
+    this.ports.logger.warn(message, {
+      scope: 'consult',
+      consultId: consult.consultId,
+      sessionId: consult.leadSessionId,
+      error
+    })
+  }
+}

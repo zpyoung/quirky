@@ -1,0 +1,369 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { agentJournalSubmissionKey } from '../../../shared/agent-session-journal-item-key'
+import type {
+  AgentJournalItemBody,
+  AgentJournalRenderItem,
+  AgentJournalSnapshot,
+  AgentJournalSubmission,
+  AgentJournalTurnLifecycle
+} from '../../../shared/agent-session-journal-types'
+import type { AgentSessionTurnCompletionEvent } from '../../../shared/agent-session-turn-completion-wire'
+import { runPeerTurn, type PeerTurnHost } from './peer-turn-runner'
+
+const SESSION = 'peer-session'
+const MESSAGE_ID = 'brief-1'
+const USER_ITEM = agentJournalSubmissionKey(MESSAGE_ID)
+const TURN_ITEM = 'turn-item'
+
+// A host whose journal the test writes; every write is announced like a journal publish.
+function fakeHost(options: { refuse?: boolean } = {}) {
+  let items: AgentJournalRenderItem[] = []
+  let submissions: AgentJournalSubmission[] = []
+  let sequence = 0
+  const journalListeners = new Set<() => void>()
+  const completionListeners = new Set<(event: AgentSessionTurnCompletionEvent) => void>()
+  const cancelled: string[] = []
+  const publish = (): void => journalListeners.forEach((listener) => listener())
+  const host: PeerTurnHost = {
+    send: vi.fn(async () =>
+      options.refuse
+        ? {
+            ok: false as const,
+            refusal: {
+              code: 'agent_session_unavailable' as const,
+              message: 'Claude Code is signed out.',
+              details: {}
+            }
+          }
+        : {
+            ok: true as const,
+            value: {
+              clientMessageId: MESSAGE_ID,
+              submission: {
+                clientMessageId: MESSAGE_ID,
+                fence: 1,
+                payloadFingerprint: '',
+                dispatchState: 'accepted' as const,
+                providerItemId: null,
+                reason: null,
+                submittedAt: 0,
+                resolvedAt: 0
+              }
+            }
+          }
+    ) as unknown as PeerTurnHost['send'],
+    waitForSendSettlement: vi.fn() as unknown as PeerTurnHost['waitForSendSettlement'],
+    subscribe: async ({ emit }) => {
+      const listener = (): void => emit({ type: 'batch' })
+      journalListeners.add(listener)
+      return () => journalListeners.delete(listener)
+    },
+    subscribeTurnCompletions: ({ emit }) => {
+      completionListeners.add(emit)
+      return () => completionListeners.delete(emit)
+    },
+    journalSnapshot: async (): Promise<Pick<AgentJournalSnapshot, 'items' | 'submissions'>> => ({
+      items,
+      submissions
+    }),
+    cancelTurn: async (_sessionId, turnId) => {
+      cancelled.push(turnId)
+    },
+    fence: () => 1
+  }
+  const write = (itemId: string, body: AgentJournalItemBody, inTurn = true): void => {
+    sequence += 1
+    const existing = items.findIndex((item) => item.itemId === itemId)
+    const item: AgentJournalRenderItem = {
+      itemId,
+      revision: sequence,
+      body,
+      sequence: existing !== -1 ? (items[existing]?.sequence ?? sequence) : sequence,
+      observedAt: sequence,
+      turnScope: inTurn ? { kind: 'turn', turnItemId: TURN_ITEM } : { kind: 'thread' }
+    }
+    items = existing !== -1 ? items.with(existing, item) : [...items, item]
+    publish()
+  }
+  const turn = (fields: Partial<AgentJournalTurnLifecycle>): void =>
+    write(
+      TURN_ITEM,
+      {
+        kind: 'turn',
+        turnId: 'turn-1',
+        state: 'running',
+        userItemId: USER_ITEM,
+        ...fields
+      },
+      false
+    )
+  return {
+    host,
+    cancelled,
+    write,
+    turn,
+    reply: (text: string): void =>
+      write('reply', {
+        kind: 'message',
+        role: 'assistant',
+        blocks: [{ type: 'text', text }]
+      }),
+    reject: (reason: string): void => {
+      submissions = [
+        {
+          clientMessageId: MESSAGE_ID,
+          fence: 1,
+          payloadFingerprint: '',
+          dispatchState: 'rejected',
+          providerItemId: null,
+          reason,
+          submittedAt: 0,
+          resolvedAt: 0
+        }
+      ]
+      publish()
+    },
+    complete: (outcome: AgentSessionTurnCompletionEvent & { type: 'completion' }): void =>
+      completionListeners.forEach((listener) => listener(outcome))
+  }
+}
+
+function run(host: PeerTurnHost, extra: Partial<Parameters<typeof runPeerTurn>[0]> = {}) {
+  return runPeerTurn({
+    host,
+    sessionId: SESSION,
+    callerKey: 'consult:lead',
+    body: {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'brief' }]
+    },
+    operationId: 'op-1',
+    timeoutMs: 60_000,
+    ...extra
+  })
+}
+
+async function settle(): Promise<void> {
+  for (let i = 0; i < 10; i += 1) {
+    await Promise.resolve()
+  }
+}
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('runPeerTurn', () => {
+  it('returns the final assistant reply and maps estimated usage', async () => {
+    const rig = fakeHost()
+    const result = run(rig.host)
+    await settle()
+    rig.turn({})
+    rig.reply('not safe, renewLease releases the lock before its await')
+    rig.turn({
+      state: 'completed',
+      outcome: 'success',
+      contextUsage: {
+        used: {
+          kind: 'estimate',
+          usage: {
+            inputTokens: 100,
+            cacheCreationInputTokens: 20,
+            cacheReadInputTokens: 30,
+            outputTokens: 40
+          },
+          capturedAt: 0
+        }
+      }
+    })
+    await expect(result).resolves.toEqual({
+      state: 'replied',
+      reply: 'not safe, renewLease releases the lock before its await',
+      usage: { inputTokens: 150, outputTokens: 40, costUsd: null }
+    })
+  })
+
+  it('resolves on the completion edge even when the lifecycle row is not yet revised', async () => {
+    const rig = fakeHost()
+    const result = run(rig.host)
+    await settle()
+    rig.turn({})
+    rig.reply('done')
+    rig.complete({
+      type: 'completion',
+      completion: {
+        scope: {
+          hostId: 'local',
+          workspaceId: 'w',
+          workspaceKind: 'git'
+        } as never,
+        sessionId: SESSION,
+        turnId: 'turn-1',
+        outcome: 'success',
+        completedAt: 1
+      }
+    })
+    await expect(result).resolves.toMatchObject({
+      state: 'replied',
+      reply: 'done'
+    })
+  })
+
+  it('maps a usage-limit status row to rate-limited with its reset time', async () => {
+    const rig = fakeHost()
+    const result = run(rig.host)
+    await settle()
+    rig.turn({})
+    rig.write('limit', {
+      kind: 'status',
+      text: 'Usage limit reached.',
+      failure: {
+        kind: 'usageLimitReached',
+        usageLimit: { resetsAt: 1_800_000_000_000 }
+      }
+    } as AgentJournalItemBody)
+    rig.turn({ state: 'completed', outcome: 'failure' })
+    await expect(result).resolves.toMatchObject({
+      state: 'failed',
+      failure: { reason: 'rate-limited', resetsAt: 1_800_000_000_000 }
+    })
+  })
+
+  it('reads a failure near the context window as context-limit', async () => {
+    const rig = fakeHost()
+    const result = run(rig.host)
+    await settle()
+    rig.turn({
+      state: 'completed',
+      outcome: 'failure',
+      contextUsage: {
+        window: { tokens: 1000, capturedAt: 0 },
+        used: {
+          kind: 'report',
+          model: 'm',
+          usedTokens: 960,
+          windowTokens: 1000,
+          percentage: 96,
+          categories: [],
+          capturedAt: 0
+        }
+      }
+    })
+    await expect(result).resolves.toMatchObject({
+      state: 'failed',
+      failure: { reason: 'context-limit' },
+      usage: { inputTokens: 960, outputTokens: 0 }
+    })
+  })
+
+  it('reads any other failure, and a child lost without a verdict, as crashed', async () => {
+    const failing = fakeHost()
+    const failure = run(failing.host)
+    await settle()
+    failing.turn({ state: 'completed', outcome: 'failure' })
+    await expect(failure).resolves.toMatchObject({
+      failure: { reason: 'crashed' }
+    })
+
+    const lost = fakeHost()
+    const exited = run(lost.host)
+    await settle()
+    lost.reply('half an answer')
+    lost.turn({ state: 'interrupted' })
+    await expect(exited).resolves.toMatchObject({
+      failure: { reason: 'crashed' }
+    })
+  })
+
+  it('treats an unknown outcome with a final reply as replied, and without one as crashed', async () => {
+    const answered = fakeHost()
+    const withReply = run(answered.host)
+    await settle()
+    answered.reply('an answer')
+    answered.turn({ state: 'completed' })
+    await expect(withReply).resolves.toMatchObject({
+      state: 'replied',
+      reply: 'an answer'
+    })
+
+    const silent = fakeHost()
+    const withoutReply = run(silent.host)
+    await settle()
+    silent.turn({ state: 'completed' })
+    await expect(withoutReply).resolves.toMatchObject({
+      failure: { reason: 'crashed' }
+    })
+  })
+
+  it('cancels a turn past the timeout and records it as timed-out', async () => {
+    vi.useFakeTimers()
+    const rig = fakeHost()
+    const result = run(rig.host, { timeoutMs: 1_000 })
+    await vi.advanceTimersByTimeAsync(0)
+    rig.turn({})
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(rig.cancelled).toEqual(['turn-1'])
+    rig.turn({ state: 'completed', outcome: 'cancellation' })
+    await expect(result).resolves.toMatchObject({
+      failure: { reason: 'timed-out' }
+    })
+  })
+
+  it('keeps partial text as incomplete when the consult stops the peer', async () => {
+    const rig = fakeHost()
+    const stop = new AbortController()
+    const result = run(rig.host, { stop: stop.signal })
+    await settle()
+    rig.turn({})
+    rig.reply('so far the lock')
+    stop.abort()
+    await settle()
+    expect(rig.cancelled).toEqual(['turn-1'])
+    rig.turn({ state: 'completed', outcome: 'cancellation' })
+    await expect(result).resolves.toEqual({
+      state: 'incomplete',
+      reply: 'so far the lock',
+      usage: null,
+      failure: { reason: 'stopped', detail: 'Stopped.', resetsAt: null }
+    })
+  })
+
+  it('reads a refused or rejected brief as unavailable', async () => {
+    const refused = fakeHost({ refuse: true })
+    await expect(run(refused.host)).resolves.toMatchObject({
+      failure: { reason: 'unavailable', detail: 'Claude Code is signed out.' }
+    })
+
+    const rejected = fakeHost()
+    const result = run(rejected.host)
+    await settle()
+    rejected.reject('The agent could not start.')
+    await expect(result).resolves.toMatchObject({
+      failure: { reason: 'unavailable', detail: 'The agent could not start.' }
+    })
+  })
+
+  it('reports the newest tool call as activity and clears it when the turn ends', async () => {
+    const rig = fakeHost()
+    const activity: (string | null)[] = []
+    const result = run(rig.host, {
+      onActivity: (line) => activity.push(line),
+      activityIntervalMs: 0
+    })
+    await settle()
+    rig.turn({})
+    rig.write('call-1', {
+      kind: 'tool-call',
+      name: 'Read',
+      input: { file_path: 'src/main/pty/reattach.ts' },
+      state: 'running'
+    })
+    await settle()
+    rig.reply('done')
+    rig.turn({ state: 'completed', outcome: 'success' })
+    await result
+    expect(activity[0]).toMatch(/^reading .*reattach\.ts$/)
+    expect(activity.at(-1)).toBeNull()
+  })
+})

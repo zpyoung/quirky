@@ -286,6 +286,10 @@ export async function createStructuredAgentSessionForWorktree(args: {
   tabId?: string
   /** Create without starting the agent; its first message starts it. */
   atRest?: true
+  /** Record state written with the record; only an at-rest create can carry it. */
+  foundingSeed?: PreparedStructuredAgentSessionCreate['foundingSeed']
+  /** False creates a chat with no tab, such as a consult's peer. */
+  publishTab?: false
 }): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   // An at-rest create's ledger row is keyed by its intent, as a client's create is.
   const envelope = args.atRest
@@ -304,7 +308,11 @@ export async function createStructuredAgentSessionForWorktree(args: {
   return commitStructuredAgentSessionCreate({
     runtime: args.runtime,
     caller: args.caller,
-    prepared,
+    prepared: {
+      ...prepared,
+      ...(args.foundingSeed ? { foundingSeed: args.foundingSeed } : {}),
+      ...(args.publishTab === false ? { tab: null } : {})
+    },
     activate: args.activate
   })
 }
