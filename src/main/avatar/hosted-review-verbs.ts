@@ -343,6 +343,7 @@ export async function mergeReview(
     reviewNumber: review.reviewNumber,
     url: review.url,
     headSha: review.headSha,
+    draft: review.draft,
     action: action.kind,
     mergeMethod: action.kind === 'merge' ? action.mergeMethod : definition.mergeMethod,
     readiness: review.providerReadiness,

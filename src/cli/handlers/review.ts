@@ -164,7 +164,7 @@ function formatFailures(result: HostedReviewFailuresResult): string {
 
 function formatPreview(preview: HostedReviewMergePreview): string {
   return [
-    `${preview.action}\t${preview.provider === 'gitlab' ? 'MR !' : 'PR #'}${preview.reviewNumber}\t${preview.url}`,
+    `${preview.action}\t${preview.provider === 'gitlab' ? 'MR !' : 'PR #'}${preview.reviewNumber}${preview.draft ? ' (draft)' : ''}\t${preview.url}`,
     `head\t${preview.headSha}`,
     `method\t${preview.mergeMethod ?? 'repository default'}`,
     `merge\t${formatReadiness(preview.readiness)}${preview.checksComplete ? '' : ' (checks incomplete)'}`

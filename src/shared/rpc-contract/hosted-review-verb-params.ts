@@ -63,6 +63,7 @@ export type HostedReviewMergePreview = {
   reviewNumber: number
   url: string
   headSha: string
+  draft: boolean
   /** `enqueue` when the provider requires a merge queue. */
   action: 'merge' | 'enqueue'
   mergeMethod: HostedReviewMergeMethod | null
