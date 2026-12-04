@@ -40,7 +40,9 @@ const mocks = vi.hoisted(() => ({
   openWorkstreamDashboard: vi.fn(),
   activateWorktreeFromSidebar: vi.fn(),
   activateStructuredAgentSessionById: vi.fn(),
-  activateAndRevealWorkspace: vi.fn()
+  activateAndRevealWorkspace: vi.fn(),
+  // useSyncExternalStore loops on a fresh snapshot each read; the real selector returns constants
+  idleSignal: { kind: 'idle' } as const
 }))
 
 vi.mock('@/store', async () => {
@@ -63,7 +65,7 @@ vi.mock('@/fork-workstreams/workstream-selectors', () => ({
   selectWorkstreamMemberSessions: (state: TestState, id: string) => state.sessions[id],
   selectWorkstreamHasDashboard: (state: TestState, id: string) => state.dashboardIds.includes(id),
   selectWorkstreamRowSignal: (state: TestState, ws: Workstream) =>
-    state.signals[ws.id] ?? { kind: 'idle' },
+    state.signals[ws.id] ?? mocks.idleSignal,
   selectWorkstreamHomeHostId: (_state: TestState, ws: Workstream) => ws.home.hostId
 }))
 
