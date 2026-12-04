@@ -43,16 +43,27 @@ describe('openWorkstreamHome', () => {
     mocks.activateAndRevealWorkspace.mockReturnValue(true)
   })
 
-  it('opens the dashboard when the workstream has one', () => {
+  it('opens the dashboard on its default tab when the workstream has one', () => {
     mocks.hasDashboard.mockReturnValue(true)
 
     expect(openWorkstreamHome(WORKSTREAM)).toBe(true)
 
+    expect(mocks.state.openWorkstreamDashboard).toHaveBeenCalledTimes(1)
     expect(mocks.state.openWorkstreamDashboard).toHaveBeenCalledWith('ws-1')
     expect(mocks.activateAndRevealWorkspace).not.toHaveBeenCalled()
   })
 
-  it('focuses the home workspace when the liaison is off or the host cannot serve it', () => {
+  it('prefers the dashboard over a caller-supplied fallback', () => {
+    mocks.hasDashboard.mockReturnValue(true)
+    const fallback = vi.fn(() => true)
+
+    expect(openWorkstreamHome(WORKSTREAM, fallback)).toBe(true)
+
+    expect(mocks.state.openWorkstreamDashboard).toHaveBeenCalledWith('ws-1')
+    expect(fallback).not.toHaveBeenCalled()
+  })
+
+  it('focuses the home workspace when the host cannot serve a dashboard', () => {
     mocks.hasDashboard.mockReturnValue(false)
 
     expect(openWorkstreamHome(WORKSTREAM)).toBe(true)
