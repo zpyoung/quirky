@@ -108,15 +108,48 @@ function validRule() {
 }
 
 describe('workstreamSchema', () => {
-  it('round-trips a full valid record, adding the liaison defaults', () => {
+  it('round-trips a full valid record, adding the liaison and summary defaults', () => {
     const record = validRecord()
     expect(workstreamSchema.parse(record)).toEqual({
       ...record,
       settings: { ...record.settings, liaisonEnabled: false },
       liaison: null,
       decisions: [],
-      rules: []
+      rules: [],
+      liaisonSummaries: [],
+      liaisonSummarySeenVersion: 0,
+      lastOrchestratorReportAt: null
     })
+  })
+
+  it('loads a record written before the liaison summary with its defaults, keeping schemaVersion 1', () => {
+    const parsed = workstreamSchema.parse(validRecord())
+    expect(parsed.schemaVersion).toBe(1)
+    expect(parsed.liaisonSummaries).toEqual([])
+    expect(parsed.liaisonSummarySeenVersion).toBe(0)
+    expect(parsed.lastOrchestratorReportAt).toBeNull()
+    expect(workstreamSchema.safeParse({ ...validRecord(), schemaVersion: 2 }).success).toBe(false)
+  })
+
+  it('keeps stored summary versions, the seen marker and the report time', () => {
+    const summary = {
+      version: 3,
+      whereThingsStand: 'API merged',
+      next: 'Open the UI PR',
+      risks: '',
+      reason: 'report',
+      writtenAt: '2026-12-03T11:48:00.000Z'
+    }
+    const parsed = workstreamSchema.parse({
+      ...validRecord(),
+      liaisonSummaries: [summary, { ...summary, version: 4, reason: 'from-the-future' }],
+      liaisonSummarySeenVersion: 3,
+      lastOrchestratorReportAt: '2026-12-03T11:47:00.000Z'
+    })
+    expect(parsed.liaisonSummaries?.[0]).toEqual(summary)
+    expect(parsed.liaisonSummaries?.[1]?.reason).toBe('report')
+    expect(parsed.liaisonSummarySeenVersion).toBe(3)
+    expect(parsed.lastOrchestratorReportAt).toBe('2026-12-03T11:47:00.000Z')
   })
 
   it('loads a record written before the liaison with empty ledger defaults', () => {

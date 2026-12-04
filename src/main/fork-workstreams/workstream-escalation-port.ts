@@ -50,7 +50,8 @@ const STABLE_CODE_FOR_WORKSTREAM_ERROR = {
   rule_not_found: 'not_found',
   caller_not_allowed: 'unauthorized',
   liaison_not_enabled: 'conflict',
-  liaison_cannot_start_workers: 'conflict'
+  liaison_cannot_start_workers: 'conflict',
+  summary_invalid: 'invalid_argument'
 } as const satisfies Record<WorkstreamErrorCode, StableErrorCode>
 
 /** A refusal on the public error contract: the stable code carries the class, `reason` the exact cause. */

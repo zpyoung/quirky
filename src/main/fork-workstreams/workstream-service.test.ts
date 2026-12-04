@@ -4,6 +4,10 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import { LIAISON_ENVELOPE_BODY_MAX } from '../../shared/fork-workstreams/workstream-decision-types'
+import {
+  LIAISON_SUMMARY_PART_MAX,
+  LIAISON_SUMMARY_VERSION_CAP
+} from '../../shared/fork-workstreams/liaison-summary-schema'
 import type { LiaisonSignal } from '../../shared/fork-workstreams/workstream-decision-types'
 import type { Todo, TrackerRef, Workstream } from '../../shared/fork-workstreams/workstream-types'
 import type { MemberEvidence } from './workstream-close'
@@ -1093,6 +1097,215 @@ describe('WorkstreamService', () => {
         ['orchestrator', 'liaison-changed']
       ])
       expect(off.activity.at(-1)?.kind).toBe('liaison-toggled')
+    })
+
+    describe('summary', () => {
+      const parts = { whereThingsStand: 'API in review', next: 'Merge the API PR' }
+
+      it('lets only the liaison write, and gives the first version the first-report reason', async () => {
+        const harness = build()
+        const created = await createAcme(harness)
+
+        for (const caller of [asOrchestrator(created), user, { agentSessionId: 'claude_other' }]) {
+          await expect(
+            harness.service.summarySet(created.id, { ...parts, reason: 'asked' }, caller)
+          ).rejects.toMatchObject({ reason: 'caller_not_allowed' })
+        }
+        expect(harness.service.get(created.id).workstream.liaisonSummaries ?? []).toEqual([])
+
+        const first = await harness.service.summarySet(
+          created.id,
+          { ...parts, risks: '  Ordering untested  ', reason: 'asked' },
+          asLiaison(created)
+        )
+
+        expect(first.stored).toBe(true)
+        expect(first.workstream.liaisonSummaries).toEqual([
+          {
+            version: 1,
+            ...parts,
+            risks: 'Ordering untested',
+            reason: 'first-report',
+            writtenAt: expect.any(String)
+          }
+        ])
+      })
+
+      it('appends later rewrites with the named reason and skips an identical one', async () => {
+        const harness = build()
+        const created = await createAcme(harness)
+        const liaison = asLiaison(created)
+        await harness.service.summarySet(created.id, { ...parts, reason: 'report' }, liaison)
+
+        const identical = await harness.service.summarySet(
+          created.id,
+          {
+            whereThingsStand: ` ${parts.whereThingsStand} `,
+            next: parts.next,
+            reason: 'milestone'
+          },
+          liaison
+        )
+        const changed = await harness.service.summarySet(
+          created.id,
+          { ...parts, next: 'Open the UI PR', reason: 'milestone' },
+          liaison
+        )
+
+        expect(identical.stored).toBe(false)
+        expect(changed.stored).toBe(true)
+        expect(
+          changed.workstream.liaisonSummaries?.map((entry) => [entry.version, entry.reason])
+        ).toEqual([
+          [1, 'first-report'],
+          [2, 'milestone']
+        ])
+      })
+
+      it('writes nothing for an identical rewrite', async () => {
+        const harness = build()
+        const created = await createAcme(harness)
+        await harness.service.summarySet(
+          created.id,
+          { ...parts, reason: 'report' },
+          asLiaison(created)
+        )
+        const before = harness.service.get(created.id).workstream
+        const changes: string[] = []
+        harness.service.onChanged((changedId) => changes.push(changedId))
+
+        await harness.service.summarySet(
+          created.id,
+          { ...parts, reason: 'asked' },
+          asLiaison(created)
+        )
+
+        expect(changes).toEqual([])
+        expect(harness.service.get(created.id).workstream.updatedAt).toBe(before.updatedAt)
+      })
+
+      it('drops the oldest versions beyond the cap and keeps numbering upward', async () => {
+        const harness = build()
+        const created = await createAcme(harness)
+        const total = LIAISON_SUMMARY_VERSION_CAP + 2
+
+        for (let index = 1; index <= total; index += 1) {
+          await harness.service.summarySet(
+            created.id,
+            { whereThingsStand: `State ${index}`, next: 'Next', reason: 'report' },
+            asLiaison(created)
+          )
+        }
+
+        const versions = harness.service.get(created.id).workstream.liaisonSummaries ?? []
+        expect(versions).toHaveLength(LIAISON_SUMMARY_VERSION_CAP)
+        expect(versions[0]?.version).toBe(3)
+        expect(versions.at(-1)?.version).toBe(total)
+      })
+
+      it('refuses invalid parts, a disabled liaison and an archived workstream', async () => {
+        const harness = build()
+        const created = await createAcme(harness)
+        const liaison = asLiaison(created)
+
+        for (const invalid of [
+          { whereThingsStand: '   ', next: 'Next' },
+          { whereThingsStand: 'Stand', next: '' },
+          { whereThingsStand: 'x'.repeat(LIAISON_SUMMARY_PART_MAX + 1), next: 'Next' },
+          {
+            whereThingsStand: 'Stand',
+            next: 'Next',
+            risks: 'x'.repeat(LIAISON_SUMMARY_PART_MAX + 1)
+          }
+        ]) {
+          await expect(
+            harness.service.summarySet(created.id, { ...invalid, reason: 'report' }, liaison)
+          ).rejects.toMatchObject({ code: 'invalid_argument', reason: 'summary_invalid' })
+        }
+        expect(harness.service.get(created.id).workstream.liaisonSummaries ?? []).toEqual([])
+
+        await harness.service.setLiaisonEnabled(created.id, false, user)
+        await expect(
+          harness.service.summarySet(created.id, { ...parts, reason: 'report' }, liaison)
+        ).rejects.toMatchObject({ reason: 'liaison_not_enabled' })
+
+        await harness.service.closeCommit(created.id, { removeWorkspaceKeys: [] })
+        await expect(
+          harness.service.summarySet(created.id, { ...parts, reason: 'report' }, liaison)
+        ).rejects.toMatchObject({ reason: 'workstream_archived' })
+      })
+
+      it('moves the seen marker forward only, capped at the newest version', async () => {
+        const harness = build()
+        const created = await createAcme(harness)
+        for (const next of ['One', 'Two', 'Three']) {
+          await harness.service.summarySet(
+            created.id,
+            { ...parts, next, reason: 'report' },
+            asLiaison(created)
+          )
+        }
+        const seen = async (version: number) =>
+          (await harness.service.summaryMarkSeen(created.id, { version })).workstream
+            .liaisonSummarySeenVersion
+
+        expect(await seen(2)).toBe(2)
+        expect(await seen(1)).toBe(2)
+        expect(await seen(0)).toBe(2)
+        expect(await seen(99)).toBe(3)
+        expect(await seen(2)).toBe(3)
+      })
+
+      it('marks nothing seen before a first version exists, and writes nothing when unchanged', async () => {
+        const harness = build()
+        const created = await createAcme(harness)
+        const changes: string[] = []
+        harness.service.onChanged((changedId) => changes.push(changedId))
+
+        const result = await harness.service.summaryMarkSeen(created.id, { version: 5 })
+
+        expect(result.workstream.liaisonSummarySeenVersion ?? 0).toBe(0)
+        expect(changes).toEqual([])
+      })
+
+      it('stamps the last orchestrator report time on every report path', async () => {
+        const harness = build()
+        const created = await createAcme(harness)
+        const stamped = () => harness.service.get(created.id).workstream.lastOrchestratorReportAt
+        expect(stamped() ?? null).toBeNull()
+
+        const before = Date.now()
+        await harness.service.report(created.id, { text: 'Halfway there' }, asOrchestrator(created))
+        const whileRunning = stamped()
+        expect(whileRunning).toEqual(expect.any(String))
+        expect(Date.parse(whileRunning ?? '')).toBeGreaterThanOrEqual(before)
+        expect(
+          harness.service
+            .get(created.id)
+            .workstream.activity.some((entry) => entry.summary === 'Halfway there')
+        ).toBe(false)
+
+        await harness.service.updateLiaison(created.id, { state: 'stopped' })
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        await harness.service.report(created.id, { text: 'Branch is up' }, asOrchestrator(created))
+        const whileStopped = stamped()
+        expect(Date.parse(whileStopped ?? '')).toBeGreaterThan(Date.parse(whileRunning ?? ''))
+
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        await harness.service.report(
+          created.id,
+          { text: 'Merged', milestone: true },
+          asOrchestrator(created)
+        )
+        const afterMilestoneReport = stamped()
+        expect(Date.parse(afterMilestoneReport ?? '')).toBeGreaterThan(
+          Date.parse(whileStopped ?? '')
+        )
+
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        await harness.service.milestone(created.id, 'Shipped')
+        expect(Date.parse(stamped() ?? '')).toBeGreaterThan(Date.parse(afterMilestoneReport ?? ''))
+      })
     })
 
     it('refuses a replacement seat for a liaison that was turned off meanwhile', async () => {

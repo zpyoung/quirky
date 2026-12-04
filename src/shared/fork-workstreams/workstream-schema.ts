@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { WorkspaceKey } from '../folder-workspace-types'
 import { isWorkspaceKey } from '../workspace-scope'
 import { hostUnionArms, openEnum } from '../zod-salvage'
+import { liaisonSummaryVersionSchema } from './liaison-summary-schema'
 import {
   decisionSchema,
   standingRuleSchema,
@@ -149,7 +150,10 @@ export const workstreamSchema: z.ZodType<Workstream, unknown> = z.looseObject({
   activity: z.array(activityEntrySchema).max(MAX_WORKSTREAM_ACTIVITY),
   liaison: workstreamLiaisonSchema.nullable().default(null),
   decisions: z.array(decisionSchema).default([]),
-  rules: z.array(standingRuleSchema).default([])
+  rules: z.array(standingRuleSchema).default([]),
+  liaisonSummaries: z.array(liaisonSummaryVersionSchema).default([]),
+  liaisonSummarySeenVersion: z.number().int().min(0).default(0),
+  lastOrchestratorReportAt: isoTimestampSchema.nullable().default(null)
 })
 
 const countSchema = z.number().int().min(0)

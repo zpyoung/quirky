@@ -8,6 +8,8 @@ import {
   workstreamDecisionListResult,
   workstreamGetResult,
   workstreamSetLiaisonEnabledResult,
+  workstreamSummaryMarkSeenResult,
+  workstreamSummarySetResult,
   workstreamTodoAddResult
 } from '../../../../../shared/fork-workstreams/workstream-rpc-contract'
 import { classifyMethod } from '../../../../../shared/public-rpc/method-classification'
@@ -649,6 +651,7 @@ describe('workstream RPC calls', () => {
         ['workstream.decisionPass', { decisionId: 'dec_1' }],
         ['workstream.report', { text: 'x' }],
         ['workstream.directive', { text: 'x' }],
+        ['workstream.summarySet', { whereThingsStand: 'x', next: 'y', reason: 'report' }],
         ['workstream.ruleAdd', { text: 'x' }],
         ['workstream.ruleRemove', { ruleId: 'rule_1' }]
       ]
@@ -720,6 +723,85 @@ describe('workstream RPC calls', () => {
 
       expect(enable).toHaveBeenCalledWith(created.id, false, { agentSessionId: null })
       expect(result.workstream.id).toBe(created.id)
+    })
+
+    it('takes a summary write from the liaison only, and returns the projected record', async () => {
+      const { created, orchestrator, liaison, user, terminalAgent } = await createWithLiaison()
+      const params = {
+        id: created.id,
+        whereThingsStand: 'API in review',
+        next: 'Merge the API PR',
+        reason: 'report'
+      }
+
+      for (const agent of [orchestrator, user, terminalAgent, { runtime }]) {
+        await expect(call('workstream.summarySet', params, agent)).rejects.toMatchObject({
+          code: 'unauthorized',
+          reason: 'caller_not_allowed'
+        })
+      }
+      expect(service.get(created.id).workstream.liaisonSummaries ?? []).toEqual([])
+
+      const first = workstreamSummarySetResult.parse(
+        await call('workstream.summarySet', { ...params, id: undefined }, liaison)
+      )
+      const again = workstreamSummarySetResult.parse(
+        await call('workstream.summarySet', params, liaison)
+      )
+
+      expect(first.stored).toBe(true)
+      expect(first.workstream.liaisonSummaries?.[0]).toMatchObject({
+        version: 1,
+        reason: 'first-report'
+      })
+      expect(again.stored).toBe(false)
+    })
+
+    it('answers an invalid summary with the stable invalid_argument code', async () => {
+      const { created, liaison } = await createWithLiaison()
+
+      await expect(
+        call(
+          'workstream.summarySet',
+          { id: created.id, whereThingsStand: '', next: 'Next', reason: 'asked' },
+          liaison
+        )
+      ).rejects.toMatchObject({ code: 'invalid_argument', reason: 'summary_invalid' })
+    })
+
+    it('lets the user and a paired phone mark the summary seen, and refuses every agent and a paired CLI', async () => {
+      const { created, orchestrator, liaison, user, terminalAgent } = await createWithLiaison()
+      await service.summarySet(
+        created.id,
+        { whereThingsStand: 'API in review', next: 'Merge', reason: 'report' },
+        { agentSessionId: created.liaison?.agentSessionId ?? null }
+      )
+      const params = { id: created.id, version: 1 }
+      const device = { kind: 'paired-device', deviceId: 'device_1' } as const
+      const refused = { code: 'unauthorized', reason: 'caller_not_allowed' }
+
+      for (const agent of [
+        orchestrator,
+        liaison,
+        terminalAgent,
+        { runtime },
+        { runtime, caller: device, clientKind: 'runtime' as const }
+      ]) {
+        await expect(call('workstream.summaryMarkSeen', params, agent)).rejects.toMatchObject(
+          refused
+        )
+      }
+      expect(service.get(created.id).workstream.liaisonSummarySeenVersion ?? 0).toBe(0)
+
+      const fromPhone = workstreamSummaryMarkSeenResult.parse(
+        await call('workstream.summaryMarkSeen', params, {
+          runtime,
+          caller: device,
+          clientKind: 'mobile'
+        })
+      )
+      expect(fromPhone.workstream.liaisonSummarySeenVersion).toBe(1)
+      await expect(call('workstream.summaryMarkSeen', params, user)).resolves.toBeDefined()
     })
 
     it('refuses a membership change from the liaison, and takes the same change from the user', async () => {
