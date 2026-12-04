@@ -25,6 +25,9 @@ export type AgentSessionOptionsResult = {
   listedModelIds?: string[]
   /** Session/account/transport support. Absent means unknown, never unsupported. */
   fastModeSupport?: AgentSessionFastModeSupport
+  /** Set when this session serves as another chat's peer. Absent from an older host, which reads
+   *  as not a peer. */
+  peer?: { leadSessionId: string; name: string } | null
   current: {
     model?: string
     effort?: string
