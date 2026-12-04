@@ -1,6 +1,8 @@
 // Quirky mobile design tokens — matches desktop graphite/dark palette.
 // All screen files should import from here instead of using inline hex values.
 
+import type { PeerColorToken } from '../../../src/shared/consult/consult-saved-peer'
+
 export const colors = {
   bgBase: '#0c0d0f',
   bgPanel: '#16171b',
@@ -63,6 +65,19 @@ export const colors = {
   // Terminal WebView background — separate from app chrome
   terminalBg: '#16171b'
 } as const
+
+/** A peer's color on its cards and mentions: desktop's dark `--peer-1`..`--peer-8`. Never the only
+ *  marker, since a card always names its peer. */
+export const peerColors: Record<PeerColorToken, string> = {
+  'peer-1': '#eb98cf',
+  'peer-2': '#a6c56d',
+  'peer-3': '#f99c7c',
+  'peer-4': '#4ac9ec',
+  'peer-5': '#5ad0ac',
+  'peer-6': '#d0b194',
+  'peer-7': '#cfa1f1',
+  'peer-8': '#a9b9cd'
+}
 
 /** On your own message's fill (`colors.textPrimary`), where the dark palette's light text would
  *  vanish; its body text is `colors.bgBase`. */

@@ -40,6 +40,7 @@ import {
 } from './mobile-created-structured-sessions'
 import { encodeStructuredAgentSessionOptionValue } from '../../../src/shared/structured-agent-session-option-codec'
 import { useMobileStructuredOptionSurface } from './use-mobile-structured-option-surface'
+import { readMobilePeerSession, type MobilePeerSession } from './mobile-native-chat-peer-session'
 
 const NO_COMMANDS: readonly AgentSessionConversationCommand[] = []
 
@@ -79,6 +80,10 @@ export function useMobileStructuredAgentOptions(args: {
   const [conversationSupport, setConversationSupport] = useState<{
     sessionId: string
     commands: readonly AgentSessionConversationCommand[]
+  } | null>(null)
+  const [peerAnswer, setPeerAnswer] = useState<{
+    sessionId: string
+    peer: MobilePeerSession | null
   } | null>(null)
   const [imageSupport, setImageSupport] = useState<{
     sessionId: string
@@ -142,6 +147,7 @@ export function useMobileStructuredAgentOptions(args: {
         forgetMobileCreatedStructuredSession(sessionId)
         // Not an option value: a pick made during the read leaves it standing.
         if (!stale) {
+          setPeerAnswer({ sessionId, peer: readMobilePeerSession(result.peer) })
           setImageSupport({
             sessionId,
             acceptsImages: result.acceptsImages,
@@ -320,6 +326,8 @@ export function useMobileStructuredAgentOptions(args: {
     pendingOptionId: optionState.pendingId,
     setStructuredOption,
     invokeStructuredOption,
-    sendSelection
+    sendSelection,
+    /** The chat serves another as its peer; null when it doesn't, undefined until the host says. */
+    peerSession: peerAnswer?.sessionId === sessionId ? peerAnswer.peer : undefined
   }
 }

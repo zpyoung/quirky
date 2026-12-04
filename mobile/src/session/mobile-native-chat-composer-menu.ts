@@ -1,5 +1,11 @@
 import type { AgentSessionConversationCommand } from '../../../src/shared/agent-session-conversation-command'
-import type { AgentSessionSlashCommand } from '../../../src/shared/agent-session-wire'
+import type {
+  AgentSessionModelOption,
+  AgentSessionSlashCommand
+} from '../../../src/shared/agent-session-wire'
+import { isPeerEligibleAgent } from '../../../src/shared/consult/consult-peer-eligibility'
+import { isAdHocHarnessRow, rankSavedPeers } from '../../../src/shared/consult/consult-peer-roster'
+import type { ConsultRosterPeer } from '../../../src/shared/rpc-contract/consult-params'
 import { getNativeChatAgentProfile } from '../../../src/shared/native-chat-agent-profiles'
 import {
   buildNativeChatPickerItems,
@@ -21,6 +27,8 @@ export type MobileComposerStructuredCatalog = {
   /** The host merges the shared skill catalog and translates picks, so a skill is `/name` on every
    *  engine. Absent on an older host, which keeps each engine's own sigil. */
   sharedSkills?: boolean
+  /** The host serves consults, so `/debate` is offered. */
+  consult?: boolean
 }
 
 type SlashMenuInput = {
@@ -43,7 +51,9 @@ function slashItems(
   }
   const reported = structured?.reported
   const commands = structured
-    ? structuredSessionSlashCommands(agent, structured.conversationCommands, reported)
+    ? structuredSessionSlashCommands(agent, structured.conversationCommands, reported, {
+        consult: structured.consult === true
+      })
     : getMobileNativeChatCommands(agent)
   const skillSigil = structured?.sharedSkills
     ? '/'
@@ -172,7 +182,7 @@ export function pendingSkillChangesNote(
 export function mobileComposerMenuNotes(input: {
   agent: string | null
   structured: MobileComposerStructuredCatalog | undefined
-  rows: readonly (NativeChatPickerItem | { kind: 'file' })[]
+  rows: readonly (NativeChatPickerItem | { kind: 'file' } | MobilePeerMenuRow)[]
 }): MobileComposerMenuNotes {
   const skills = input.rows.filter((row): row is SkillRow => row.kind === 'skill')
   if (skills.length === 0 || !input.agent) {
@@ -190,4 +200,134 @@ export function mobileComposerMenuNotes(input: {
       : null,
     pending: input.structured?.reported ? pendingSkillChangesNote(input.structured.reported) : null
   }
+}
+
+/** One row of the `@@` menu: a peer to mention, or a line that explains what is (not) listed. */
+export type MobilePeerMenuRow =
+  | {
+      kind: 'peer'
+      id: string
+      heading: string
+      /** What follows `@@` once picked. */
+      token: string
+      detail: string | null
+      /** The host's reason this peer can't be picked here; null when it can. */
+      disabledReason: string | null
+      /** The token is a harness waiting for its model, so the mention stays open. */
+      open: boolean
+    }
+  | { kind: 'peer-note'; id: string; heading: string; text: string }
+
+const SAVED_HEADING = 'Saved peers'
+const AD_HOC_HEADING = 'Ad hoc on this host'
+
+/** The model ids the `@@<harness>/<model>` grammar can spell. */
+const SPELLABLE_MODEL = /^[A-Za-z0-9._:-]*[A-Za-z0-9]$/
+
+/** A harness's models, as the menu reads them: undefined while loading, null when none came. */
+export type MobilePeerModels = readonly AgentSessionModelOption[] | null | undefined
+
+/**
+ * The `@@` menu for `query`, by desktop's rules. Without a `/` it lists the host's saved peers
+ * (best match first, never filtered) then one ad hoc row per eligible harness; once the query holds
+ * `<harness>/` it lists that harness's models. `roster` is undefined while the host is asked, and
+ * null when it couldn't answer.
+ */
+export function mobileComposerPeerItems(input: {
+  query: string
+  roster: readonly ConsultRosterPeer[] | null | undefined
+  modelsOf: (agent: string) => MobilePeerModels
+}): MobilePeerMenuRow[] {
+  const { query, roster } = input
+  if (roster === undefined) {
+    return [
+      { kind: 'peer-note', id: 'peer:loading', heading: SAVED_HEADING, text: 'Loading peers…' }
+    ]
+  }
+  if (roster === null) {
+    return [
+      {
+        kind: 'peer-note',
+        id: 'peer:unreachable',
+        heading: SAVED_HEADING,
+        text: "Couldn't read this host's peers. A @@name you type still reaches the host."
+      }
+    ]
+  }
+  const harnesses = roster.filter(
+    (peer) => isAdHocHarnessRow(peer) && isPeerEligibleAgent(peer.agent)
+  )
+  const slash = query.indexOf('/')
+  if (slash !== -1) {
+    const agent = query.slice(0, slash)
+    const harness = harnesses.find((peer) => peer.agent === agent)
+    return harness && harness.unavailableReason === null
+      ? peerModelRows(agent, query.slice(slash + 1), input.modelsOf(agent))
+      : []
+  }
+  const saved = rankSavedPeers(
+    roster.filter((peer) => peer.saved),
+    query
+  ).map((peer): MobilePeerMenuRow => ({
+    kind: 'peer',
+    id: `peer:saved:${peer.key}`,
+    heading: SAVED_HEADING,
+    token: peer.name,
+    detail: [peer.agent, peer.model, peer.effort].filter(Boolean).join(' · '),
+    disabledReason: peer.unavailableReason,
+    open: false
+  }))
+  const adHoc = harnesses.map((peer): MobilePeerMenuRow => ({
+    kind: 'peer',
+    id: `peer:harness:${peer.agent}`,
+    heading: AD_HOC_HEADING,
+    token: `${peer.agent}/`,
+    detail: 'pick a model',
+    disabledReason: peer.unavailableReason,
+    open: true
+  }))
+  return [
+    ...(saved.length > 0
+      ? saved
+      : [
+          {
+            kind: 'peer-note' as const,
+            id: 'peer:no-saved',
+            heading: SAVED_HEADING,
+            text: 'No saved peers yet · save one in Settings on desktop'
+          }
+        ]),
+    ...adHoc
+  ]
+}
+
+function peerModelRows(
+  agent: string,
+  typedModel: string,
+  models: MobilePeerModels
+): MobilePeerMenuRow[] {
+  const heading = `Models of ${agent}`
+  if (!models) {
+    return [
+      {
+        kind: 'peer-note',
+        id: `peer:models:${agent}:status`,
+        heading,
+        text: models === undefined ? 'Loading models…' : `No models listed for ${agent}`
+      }
+    ]
+  }
+  const wanted = typedModel.toLowerCase()
+  return models
+    .filter((model) => SPELLABLE_MODEL.test(model.id) && model.id.toLowerCase().includes(wanted))
+    .slice(0, MENU_ROWS_PER_GROUP)
+    .map((model): MobilePeerMenuRow => ({
+      kind: 'peer',
+      id: `peer:model:${agent}/${model.id}`,
+      heading,
+      token: `${agent}/${model.id}`,
+      detail: model.label && model.label !== model.id ? model.label : null,
+      disabledReason: null,
+      open: false
+    }))
 }

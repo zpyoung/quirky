@@ -20,6 +20,7 @@ import {
   AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY
 } from '../../../src/shared/agent-session-runtime-capabilities'
 import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../src/shared/native-chat-shared-skills'
+import { AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY } from '../../../src/shared/consult/consult-capability'
 
 /** Structured-session features the connected host advertised; null until the status probe answers. */
 export type StructuredAgentSessionHostSupport = {
@@ -54,6 +55,8 @@ export type StructuredAgentSessionHostSupport = {
   sendSkills?: boolean
   /** The host merges the shared skill catalog and translates a picked skill for every engine. */
   sharedSkills?: boolean
+  /** The host serves `agentSession.consult.*`: `@@`, `/debate` and the consult rows act. */
+  consult?: boolean
 }
 
 export function structuredAgentSessionHostSupport(
@@ -77,6 +80,7 @@ export function structuredAgentSessionHostSupport(
     phoneAttachments: capabilities.includes(AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY),
     switchHarness: capabilities.includes(AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY),
     sendSkills: capabilities.includes(AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY),
-    sharedSkills: capabilities.includes(AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY)
+    sharedSkills: capabilities.includes(AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY),
+    consult: capabilities.includes(AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY)
   }
 }
