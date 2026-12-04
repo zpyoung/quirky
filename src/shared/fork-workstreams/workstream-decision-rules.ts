@@ -1,11 +1,18 @@
+import { ruleApplies, ruleIsConfirmed } from '../avatar/avatar-rules'
+import type { AvatarRule } from '../avatar/avatar-types'
 import type { Decision, WorkstreamLiaison } from './workstream-decision-types'
 import type { Workstream } from './workstream-types'
 
-/** True only when the precedent is an earlier user answer or a live standing rule in this same workstream. */
+/**
+ * True only when the precedent is an earlier user answer or a live standing rule in this same
+ * workstream, or an avatar rule the caller passes that you confirmed, that applies to this
+ * workstream, and that authorizes rather than only narrows.
+ */
 export function precedentAllows(
   record: Workstream,
   decision: Decision,
-  precedentId: string
+  precedentId: string,
+  avatarRules: readonly AvatarRule[] = []
 ): boolean {
   if (precedentId === decision.id) {
     return false
@@ -19,7 +26,16 @@ export function precedentAllows(
     )
   }
   const rule = rules.find((candidate) => candidate.id === precedentId)
-  return rule !== undefined && rule.removedAt === null
+  if (rule !== undefined) {
+    return rule.removedAt === null
+  }
+  const avatarRule = avatarRules.find((candidate) => candidate.id === precedentId)
+  return (
+    avatarRule !== undefined &&
+    ruleIsConfirmed(avatarRule) &&
+    (avatarRule.kind === 'judgment' || avatarRule.action?.effect === 'allow') &&
+    ruleApplies(avatarRule, { workstreamId: record.id, repoId: null, projectId: null })
+  )
 }
 
 /** Numbers are never reused, so a dropped decision does not free its number. */

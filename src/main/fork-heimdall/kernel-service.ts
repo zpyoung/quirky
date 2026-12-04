@@ -21,6 +21,7 @@ import type {
   WatcherEnrollment,
   WatcherListEntry
 } from '../../shared/fork-heimdall/watcher-types'
+import { PublicRpcError } from '../runtime/rpc/public-rpc-error'
 import type { HeimdallDatabase } from './database'
 import type { WatcherControlPlane } from './control-plane'
 import { durableWatcherBudget, type HeimdallDebugReport } from './debug-report'
@@ -73,6 +74,19 @@ function eraseWatcherKind<TWorld, TAction extends KernelAction, TResult>(
 ): RegisteredWatcherKind {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: type-erases a specific WatcherKind<TWorld, TAction, TResult> for storage in the heterogeneous kind registry; every reader narrows it back through KernelAction.
   return kind as RegisteredWatcherKind
+}
+
+/** A watcher this host has no enrollment for, so callers can tell a removed watcher from a failed read. */
+export class WatcherNotFoundError extends PublicRpcError {
+  constructor(watcherId: string) {
+    super(
+      'not_found',
+      'watcher_not_found',
+      [],
+      { watcherId },
+      `Unknown Heimdall watcher: ${watcherId}`
+    )
+  }
 }
 
 export class HeimdallKernelServiceImpl implements HeimdallKernelService {
@@ -473,7 +487,7 @@ export class HeimdallKernelServiceImpl implements HeimdallKernelService {
   private requireEnrollmentRecord(watcherId: string): EnrollmentRecord {
     const enrollment = this.requireEnrollments().get(watcherId)
     if (!enrollment) {
-      throw new Error(`Unknown Heimdall watcher: ${watcherId}`)
+      throw new WatcherNotFoundError(watcherId)
     }
     return enrollment
   }
