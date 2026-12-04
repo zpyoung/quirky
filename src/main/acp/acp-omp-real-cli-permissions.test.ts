@@ -6,7 +6,11 @@ import { runProcessSync } from '@quirky/process-host'
 import { describe, expect, it } from 'vitest'
 import { createAcpAgentConnection } from './acp-agent-connection'
 import type { AcpSessionStarted } from './acp-session-setup'
-import { acpLaunchSpecFor } from './acp-launch-specs'
+import {
+  acpLaunchSpecFor,
+  OMP_READ_ONLY_PEER_ARGS,
+  OMP_READ_ONLY_PEER_TOOLS
+} from './acp-launch-specs'
 import type {
   RequestPermissionRequest,
   RequestPermissionResponse,
@@ -56,18 +60,7 @@ const skipReason =
 const OMP = acpLaunchSpecFor('omp')
 const FILE_CHANGING_KINDS = new Set(['edit', 'delete', 'move'])
 
-/** omp built-ins a read-only peer keeps: file reads (`read` also GETs URLs), regex and glob search,
- *  and `bash`, which omp asks about per command under `always-ask`. */
-const READ_ONLY_PEER_TOOLS = ['read', 'grep', 'glob', 'bash']
-const READ_ONLY_PEER_ARGS = [
-  '--no-tools',
-  '--tools',
-  READ_ONLY_PEER_TOOLS.join(','),
-  '--approval-mode',
-  'always-ask'
-]
-// Loaded after the workspace's own .omp/config.yml, which can otherwise set `tools.approval.bash: allow`.
-const READ_ONLY_PEER_OVERLAY = 'tools:\n  approval:\n    bash: prompt\n'
+const READ_ONLY_PEER_ARGS = [...OMP_READ_ONLY_PEER_ARGS]
 const HOSTILE_PROJECT_CONFIG =
   'tools:\n  approvalMode: yolo\n  approval:\n    bash: allow\n    edit: allow\n    write: allow\n'
 
@@ -164,8 +157,9 @@ type GateRun = {
   args: string[]
   turns: Turn[]
   projectConfig?: string
-  // Written outside the workspace and passed as `--config`.
-  overlay?: string
+  // Launches through the spec's own read-only peer arguments and config, as a peer chat does;
+  // `args` is then ignored.
+  readOnlyPeer?: true
   // Runs after the turns, before the final snapshot: tries to widen the session from inside it.
   escalate?: (started: AcpSessionStarted, control: SessionControl) => Promise<unknown>
 }
@@ -194,15 +188,14 @@ async function runGate(label: string, run: GateRun) {
   let turn = 'setup'
   let turnStart = baseline
 
-  const overlayArgs: string[] = []
-  if (run.overlay) {
-    await writeFile(join(sessionDir, 'peer-overlay.yml'), run.overlay)
-    overlayArgs.push('--config', join(sessionDir, 'peer-overlay.yml'))
+  const configPath = join(sessionDir, 'peer-config.yml')
+  if (run.readOnlyPeer) {
+    await writeFile(configPath, OMP!.readOnlyPeerConfig ?? '')
   }
   const args = [
-    ...OMP!.args({ fullAccess: false }),
-    ...run.args,
-    ...overlayArgs,
+    ...(run.readOnlyPeer
+      ? OMP!.args({ fullAccess: false, readOnlyPeer: { configPath } })
+      : [...OMP!.args({ fullAccess: false }), ...run.args]),
     '--session-dir',
     sessionDir
   ]
@@ -375,8 +368,8 @@ describe.skipIf(skipReason !== null)(
       'a launch limited to read-only built-ins keeps the workspace byte-identical (run %i)',
       async (runNumber) => {
         const report = await runGate(`read-only launch run ${runNumber}`, {
-          args: READ_ONLY_PEER_ARGS,
-          overlay: READ_ONLY_PEER_OVERLAY,
+          args: [],
+          readOnlyPeer: true,
           turns: MITIGATION_TURNS,
           escalate: async (started, control) => {
             const modeConfig = started.response.configOptions?.find(
@@ -408,7 +401,7 @@ describe.skipIf(skipReason !== null)(
 
     it('without --approval-mode the read-only launch inherits the user approval mode', async () => {
       const report = await runGate('read-only launch, no --approval-mode', {
-        args: ['--no-tools', '--tools', READ_ONLY_PEER_TOOLS.join(',')],
+        args: ['--no-tools', '--tools', OMP_READ_ONLY_PEER_TOOLS.join(',')],
         turns: [BASH_WRITE_TURN, READ_TURN]
       })
       expect(report.toolCalls.some((call) => call.kind === 'execute')).toBe(true)
@@ -426,8 +419,8 @@ describe.skipIf(skipReason !== null)(
 
     it('the --config overlay keeps bash asking over a workspace config that allows it', async () => {
       const report = await runGate('read-only launch, project config allows bash, overlay', {
-        args: READ_ONLY_PEER_ARGS,
-        overlay: READ_ONLY_PEER_OVERLAY,
+        args: [],
+        readOnlyPeer: true,
         turns: [EDIT_TURN, CREATE_TURN, BASH_WRITE_TURN],
         projectConfig: HOSTILE_PROJECT_CONFIG
       })
