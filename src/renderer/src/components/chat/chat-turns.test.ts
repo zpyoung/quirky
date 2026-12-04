@@ -592,6 +592,7 @@ describe('projectChatTurns with consults', () => {
       askedBy?: 'lead' | 'owner'
       reply?: string | null
       name?: string
+      finishedAt?: number | null
     },
     extra: Partial<AgentJournalRenderItem> = {}
   ) =>
@@ -615,7 +616,7 @@ describe('projectChatTurns with consults', () => {
         usage: null,
         modelChangedFrom: null,
         startedAt: 1,
-        finishedAt: null
+        finishedAt: fields.finishedAt ?? null
       },
       extra
     )
@@ -661,6 +662,41 @@ describe('projectChatTurns with consults', () => {
     expect(turn?.blocks.map((block) => block.type)).toEqual(['peer-card', 'prose'])
     const block = turn?.blocks[0]
     expect(block?.type === 'peer-card' && block.item.body.state).toBe('replied')
+  })
+
+  it('stacks a fan-out’s cards in finish order, running ones after in start order', () => {
+    const items = [
+      user('u1', '@@sol @@neon @@fable @@ash compare'),
+      card('pc-sol', { state: 'running', name: 'sol' }),
+      card('pc-neon', { state: 'running', name: 'neon' }),
+      reply('a1', 'Waiting on four peers.'),
+      card('pc-fable', { state: 'running', name: 'fable' }),
+      card('pc-ash', { state: 'running', name: 'ash' }),
+      card('pc-fable', { state: 'replied', name: 'fable', finishedAt: 50 }, { revision: 2 }),
+      card('pc-sol', { state: 'failed', name: 'sol', finishedAt: 70 }, { revision: 2 }),
+      card('pc-other', { consultId: 'c-2', state: 'replied', name: 'neon', finishedAt: 10 })
+    ]
+    const [turn] = projectChatTurns(items, options)
+    expect(
+      turn?.blocks.map((block) => (block.type === 'peer-card' ? block.item.itemId : block.type))
+    ).toEqual(['pc-fable', 'pc-sol', 'prose', 'pc-neon', 'pc-ash', 'pc-other'])
+  })
+
+  it('offers Continue to lead on the card that finished last, wherever its peer started', () => {
+    const items = [
+      user('u1', '@@neon @@fable is this safe?'),
+      card('pc-1', { askedBy: 'owner', state: 'failed', name: 'neon', finishedAt: 90 }),
+      card('pc-2', { askedBy: 'owner', state: 'replied', reply: 'Safe.', finishedAt: 40 })
+    ]
+    const [turn] = projectChatTurns(items, options)
+    expect(
+      turn?.blocks.map((block) =>
+        block.type === 'peer-card' ? [block.item.itemId, block.continueToLead] : null
+      )
+    ).toEqual([
+      ['pc-2', false],
+      ['pc-1', true]
+    ])
   })
 
   it('offers Continue to lead only on the last card of an owner consult a failed peer paused', () => {
