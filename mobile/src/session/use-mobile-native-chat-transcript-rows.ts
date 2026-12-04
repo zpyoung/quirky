@@ -134,10 +134,14 @@ function thoughtDurationMs(message: NativeChatMessage): number | undefined {
 function mobileNativeChatRowKind(
   message: NativeChatMessage,
   foldRow: NativeChatTurnFoldRow,
-  hasReceipt: boolean
+  hasReceipt: boolean,
+  openMarkers: ReadonlySet<string>
 ): NativeChatTurnRowKind {
   if (message.role === 'reasoning') {
     return 'reasoning'
+  }
+  if (openMarkers.has(message.id)) {
+    return 'pending-ask'
   }
   if (
     hasReceipt ||
@@ -167,8 +171,10 @@ function mobileNativeChatTurnPlans({
   promptPending,
   expandedTurnKeys,
   liveReasoningId,
-  workRuns
+  workRuns,
+  openMarkers
 }: TranscriptRows & {
+  openMarkers: ReadonlySet<string>
   completedByTurn: Readonly<Record<string, NativeChatTurnStatus>>
   runningTurnKey: string | undefined
   isWorking: boolean
@@ -225,7 +231,7 @@ function mobileNativeChatTurnPlans({
       continue
     }
     turn.lastRow = index
-    const kind = mobileNativeChatRowKind(message, foldRow, hasReceipt)
+    const kind = mobileNativeChatRowKind(message, foldRow, hasReceipt, openMarkers)
     turn.entries.push({
       rowIndex: index,
       kind,
@@ -321,9 +327,12 @@ export function useMobileNativeChatTranscriptRows({
   isWorking,
   promptPending,
   expandedTurnKeys,
-  liveReasoningId
+  liveReasoningId,
+  openMarkers
 }: TranscriptRows & {
   enabled: boolean
+  /** Rows of Open markers still open, which wait on the reader as an open ask does. */
+  openMarkers: ReadonlySet<string>
   completedByTurn: Readonly<Record<string, NativeChatTurnStatus>>
   /** The turn whose clock is counting, if any. */
   runningTurnKey: string | undefined
@@ -368,7 +377,8 @@ export function useMobileNativeChatTranscriptRows({
             promptPending,
             expandedTurnKeys,
             liveReasoningId,
-            workRuns
+            workRuns,
+            openMarkers
           })
         : NO_TURN_PLANS,
     [
@@ -377,6 +387,7 @@ export function useMobileNativeChatTranscriptRows({
       expandedTurnKeys,
       isWorking,
       liveReasoningId,
+      openMarkers,
       promptPending,
       receipts,
       rows,

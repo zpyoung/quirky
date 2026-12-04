@@ -130,3 +130,21 @@ export function liveMobileDebateRound(
   }
   return live
 }
+
+/** The rows of Open markers still open, which leave their turn waiting on the owner as desktop's
+ *  pending asks do. */
+export function openMarkerRowIds(
+  items: readonly AgentJournalRenderItem[] | undefined
+): ReadonlySet<string> {
+  const newest = new Map<string, AgentJournalRenderItem>()
+  for (const item of items ?? []) {
+    if (item.body.kind === 'open-point') {
+      newest.set(item.itemId, item)
+    }
+  }
+  return new Set(
+    [...newest.values()].flatMap((item) =>
+      item.body.kind === 'open-point' && item.body.state === 'open' ? [item.itemId] : []
+    )
+  )
+}
