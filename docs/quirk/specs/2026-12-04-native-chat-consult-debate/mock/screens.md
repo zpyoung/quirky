@@ -62,7 +62,7 @@ A bounded debate between the chat's agent and one peer, from /debate to a peer-c
 
 ## Peer session tab (`peer-session-tab`)
 
-The peer's own native chat tab, opened from a card, showing what it was asked and what it read. Closing it ends the session.
+The peer's own native chat tab, opened from a card, showing what it was asked and what it read. Closing it hides the tab; Start fresh ends the session.
 
 | Kind          | Name                                           | Notes                                          |
 | ------------- | ---------------------------------------------- | ---------------------------------------------- |
@@ -72,7 +72,7 @@ The peer's own native chat tab, opened from a card, showing what it was asked an
 | element       | Peer tab next to the lead chat (`peer-tab`)    | Tabs                                           |
 | element       | Read-only peer banner (`peer-banner`)          | NativeChatComposerNotices                      |
 | element       | Peer's own transcript (`peer-transcript`)      | ChatTurnList                                   |
-| element       | Peer tab composer (`peer-composer`)            | Composer                                       |
+| element       | Peer tab footer note (`peer-composer`)         | NativeChatComposerNotices (no composer)        |
 | element       | Exact model and harness version (`provenance`) | Tooltip                                        |
 
 ## Settings: Peers (`peers-settings`)
