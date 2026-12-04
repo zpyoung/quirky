@@ -11,6 +11,10 @@ import {
 } from './terminal-workspace-model'
 import type { TerminalCloseController } from './use-terminal-close-actions'
 import { useBulkTabCloseConfirmation } from './use-bulk-tab-close-confirmation'
+import {
+  isWorkstreamSessionTab,
+  selectWorkstreamSessionIds
+} from '@/fork-workstreams/workstream-session-tabs'
 
 export function useTerminalBulkCloseActions(
   controller: Pick<
@@ -111,8 +115,15 @@ export function useTerminalBulkCloseActions(
         ids = order.slice(0, index)
       }
       const tabs = state.unifiedTabsByWorktree[activeWorktreeId] ?? []
-      const pinnedIds = new Set(tabs.flatMap((tab) => (tab.isPinned ? [tab.id, tab.entityId] : [])))
-      return ids.filter((id) => !pinnedIds.has(id))
+      const workstreamSessionIds = selectWorkstreamSessionIds(state)
+      const keptIds = new Set(
+        tabs.flatMap((tab) =>
+          tab.isPinned || isWorkstreamSessionTab(tab, workstreamSessionIds)
+            ? [tab.id, tab.entityId]
+            : []
+        )
+      )
+      return ids.filter((id) => !keptIds.has(id))
     },
     [activeWorktreeId]
   )
