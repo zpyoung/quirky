@@ -1,0 +1,217 @@
+import {
+  AVATAR_UNSETTLEABLE_KINDS,
+  type AvatarRule,
+  type AvatarRuleAuthor,
+  type AvatarRuleState,
+  type AvatarTurnOrigin,
+  type InboxItem,
+  type InboxItemKind,
+  type RuleScope
+} from './avatar-types'
+
+/** Where a call or item sits, for matching rule scopes. Unknown parts are null. */
+export type AvatarRuleContext = {
+  workstreamId: string | null
+  repoId: string | null
+  projectId: string | null
+}
+
+const SCOPE_SPECIFICITY: Record<RuleScope['kind'], number> = {
+  workstream: 3,
+  repo: 2,
+  project: 1,
+  global: 0
+}
+
+/** Higher is narrower: workstream, then repo, then project, then global. */
+export function scopeSpecificity(scope: RuleScope): number {
+  return SCOPE_SPECIFICITY[scope.kind]
+}
+
+function scopeMatches(scope: RuleScope, context: AvatarRuleContext): boolean {
+  switch (scope.kind) {
+    case 'global':
+      return true
+    case 'project':
+      return scope.id !== null && scope.id === context.projectId
+    case 'repo':
+      return scope.id !== null && scope.id === context.repoId
+    case 'workstream':
+      return scope.id !== null && scope.id === context.workstreamId
+  }
+}
+
+/** True when the rule is active and its scope covers the context. */
+export function ruleApplies(rule: AvatarRule, context: AvatarRuleContext): boolean {
+  return rule.state === 'active' && rule.removedAt === null && scopeMatches(rule.scope, context)
+}
+
+/** Only a rule you made or confirmed may authorize anything. */
+export function ruleIsConfirmed(rule: AvatarRule): boolean {
+  return rule.confirmedAt !== null || rule.createdBy === 'user'
+}
+
+/** A rule that only takes authority away: enforced at once, but never authorizes anything. */
+export function ruleIsNarrowing(rule: Pick<AvatarRule, 'kind' | 'action'>): boolean {
+  return (
+    rule.kind === 'action' &&
+    rule.action !== null &&
+    (rule.action.effect === 'refuse' || rule.action.effect === 'addIrreversible')
+  )
+}
+
+/**
+ * The state and confirmation a new rule starts with. Yours is active and confirmed; the avatar's
+ * is active only when it narrows, and otherwise waits as `proposed` for `avatar.ruleConfirm`.
+ */
+export function newAvatarRuleState(
+  rule: Pick<AvatarRule, 'kind' | 'action'>,
+  createdBy: AvatarRuleAuthor,
+  now: number
+): { state: AvatarRuleState; confirmedAt: number | null } {
+  if (createdBy === 'user') {
+    return { state: 'active', confirmedAt: now }
+  }
+  return { state: ruleIsNarrowing(rule) ? 'active' : 'proposed', confirmedAt: null }
+}
+
+/**
+ * The allow or refuse rule that decides a verb here: the most specific applicable one, with
+ * refuse beating allow at equal scope. An allow rule counts only once confirmed. Null when none.
+ */
+export function effectiveActionRule(
+  rules: readonly AvatarRule[],
+  verb: string,
+  context: AvatarRuleContext
+): AvatarRule | null {
+  let best: AvatarRule | null = null
+  for (const rule of rules) {
+    const action = rule.kind === 'action' ? rule.action : null
+    if (action === null || action.verb !== verb || !ruleApplies(rule, context)) {
+      continue
+    }
+    if (action.effect === 'addIrreversible') {
+      continue
+    }
+    if (action.effect === 'allow' && !ruleIsConfirmed(rule)) {
+      continue
+    }
+    if (best === null || outranks(rule, best)) {
+      best = rule
+    }
+  }
+  return best
+}
+
+function outranks(candidate: AvatarRule, current: AvatarRule): boolean {
+  const candidateRank = scopeSpecificity(candidate.scope)
+  const currentRank = scopeSpecificity(current.scope)
+  if (candidateRank !== currentRank) {
+    return candidateRank > currentRank
+  }
+  return candidate.action?.effect === 'refuse' && current.action?.effect !== 'refuse'
+}
+
+/** The gate's rule verdict for a verb, before the floor. `hostedReview.merge` needs an allow. */
+export function actionRuleVerdict(
+  rules: readonly AvatarRule[],
+  verb: string,
+  context: AvatarRuleContext
+):
+  | { kind: 'pass'; ruleId: string | null }
+  | { kind: 'refused'; ruleId: string }
+  | { kind: 'merge-not-allowed' } {
+  const rule = effectiveActionRule(rules, verb, context)
+  if (rule?.action?.effect === 'refuse') {
+    return { kind: 'refused', ruleId: rule.id }
+  }
+  if (verb === 'hostedReview.merge' && rule?.action?.effect !== 'allow') {
+    return { kind: 'merge-not-allowed' }
+  }
+  return { kind: 'pass', ruleId: rule?.id ?? null }
+}
+
+/** True when an applicable `addIrreversible` rule names the verb, so the call holds for you. */
+export function ruleAddsIrreversible(
+  rules: readonly AvatarRule[],
+  verb: string,
+  context: AvatarRuleContext
+): boolean {
+  return rules.some(
+    (rule) =>
+      rule.kind === 'action' &&
+      rule.action?.verb === verb &&
+      rule.action.effect === 'addIrreversible' &&
+      ruleApplies(rule, context)
+  )
+}
+
+/** The rule context an inbox item carries. Items don't record a project. */
+export function inboxItemRuleContext(item: Pick<InboxItem, 'source'>): AvatarRuleContext {
+  return {
+    workstreamId: item.source.workstreamId ?? null,
+    repoId: item.source.repoId ?? null,
+    projectId: null
+  }
+}
+
+function isUnsettleableKind(kind: InboxItemKind): boolean {
+  return AVATAR_UNSETTLEABLE_KINDS.some((unsettleable) => unsettleable === kind)
+}
+
+/**
+ * Why `avatar_settle` may not settle this item under this rule, or null when it may. The rule
+ * must be confirmed, active, authorizing (judgment or allow) and in scope; the item must be open,
+ * off the floor, and of a kind the avatar may settle.
+ */
+export function settleRefusal(
+  rule: AvatarRule,
+  item: InboxItem,
+  context: AvatarRuleContext = inboxItemRuleContext(item)
+): string | null {
+  if (item.state !== 'held' && item.state !== 'batched') {
+    return 'item-not-open'
+  }
+  if (isUnsettleableKind(item.kind)) {
+    return 'kind-is-yours'
+  }
+  if (item.floor !== null) {
+    return 'item-on-floor'
+  }
+  if (!ruleIsConfirmed(rule)) {
+    return 'rule-unconfirmed'
+  }
+  if (rule.kind === 'action' && rule.action?.effect !== 'allow') {
+    return 'rule-does-not-authorize'
+  }
+  if (!ruleApplies(rule, context)) {
+    return 'rule-out-of-scope'
+  }
+  return null
+}
+
+/** True when `avatar_settle` may settle the item under the rule. */
+export function settleAllowed(
+  rule: AvatarRule,
+  item: InboxItem,
+  context?: AvatarRuleContext
+): boolean {
+  return settleRefusal(rule, item, context) === null
+}
+
+/**
+ * What `avatar_rule_remove` does with a rule. Never during an inbox turn; on your turn it holds
+ * for you before removing an active narrowing action rule, and removes anything else.
+ */
+export function ruleRemovalOutcome(
+  rule: AvatarRule,
+  origin: AvatarTurnOrigin
+): 'refuse' | 'hold' | 'remove' {
+  if (origin === 'inbox') {
+    return 'refuse'
+  }
+  if (rule.state === 'active' && ruleIsNarrowing(rule)) {
+    return 'hold'
+  }
+  return 'remove'
+}
