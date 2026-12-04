@@ -7,6 +7,7 @@ import type { GlobalSettings } from '../../shared/global-settings-types'
 import { agentSessionRecordFixture } from '../../shared/agent-session-record.test-fixture'
 import { acpLaunchSpecFor } from '../acp/acp-launch-specs'
 import { structuredAgentSupportsLaunch } from './structured-agent-launch-support'
+import { observedAgentCliVersion } from '../agent-cli-observed-versions'
 
 const { loginShell } = vi.hoisted(() => {
   const loginShell: { env: Record<string, string> } = { env: {} }
@@ -90,6 +91,8 @@ describe.skipIf(process.platform === 'win32')('OMP create check and launch, real
       agentCmdOverrides: { omp: join(privateBin, 'omp') }
     }
     expect(await structuredAgentSupportsLaunch('omp', workspace, runtimeWith(settings))).toBe(true)
+    // the version a peer card names comes from this probe, never one of its own
+    expect(observedAgentCliVersion('omp')).toBe('17.0.5')
     const launch = await launchWith(settings)
     expect(launch.command).toBe(join(privateBin, 'omp'))
     expect(launch.args).toEqual(['acp'])
