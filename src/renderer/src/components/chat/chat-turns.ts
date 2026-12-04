@@ -10,6 +10,7 @@ import { namedSubagents } from '../../../../shared/native-chat-subagent-items'
 import type { ActivityEntry } from '../../../../shared/fork-workstreams/workstream-types'
 import type { NativeChatBlock } from '../../../../shared/native-chat-types'
 import type { NativeChatTurnRowKind } from '../../../../shared/native-chat-turn-layout'
+import { markPausedOwnerConsults, stackPeerCardsInFinishOrder } from './peer-card-stacking'
 
 /** How many agents a turn's Agents card lists before it folds them into one counts line. */
 export const FOLD_AT = 4
@@ -185,7 +186,7 @@ export function projectChatTurns(
     { item: AgentJournalRenderItem; apply: (next: AgentJournalRenderItem) => void }
   >()
 
-  const peerCards: PeerCardBlock[] = []
+  const peerCards: Extract<ChatBlock, { type: 'peer-card' }>[] = []
   const latestRounds = new Map<string, Extract<ChatBlock, { type: 'debate-round' }>>()
   let lastLeadSequence = -1
 
@@ -431,6 +432,9 @@ export function projectChatTurns(
     }
   }
 
+  for (const draft of drafts) {
+    stackPeerCardsInFinishOrder(draft.turn.blocks)
+  }
   markPausedOwnerConsults(peerCards, lastLeadSequence)
   for (const { record, fallback } of turnRecords) {
     const draft =
@@ -448,36 +452,6 @@ export function projectChatTurns(
     switched: switchCount > 0,
     laterTurns: drafts.length - 1 - index
   }))
-}
-
-type PeerCardBlock = Extract<ChatBlock, { type: 'peer-card' }>
-
-/**
- * Marks the last card of each owner's consult that waits on the owner: none of its peers still
- * running, at least one failed, and no owner message or lead turn since, which is where the lead
- * turn it held back would have gone. Only that card offers Continue to lead.
- */
-function markPausedOwnerConsults(cards: readonly PeerCardBlock[], lastLeadSequence: number): void {
-  const byConsult = new Map<string, PeerCardBlock[]>()
-  for (const card of cards) {
-    const { consultId, askedBy, debate } = card.item.body
-    if (askedBy === 'owner' && debate === null) {
-      byConsult.set(consultId, [...(byConsult.get(consultId) ?? []), card])
-    }
-  }
-  for (const group of byConsult.values()) {
-    const states = group.map((card) => card.item.body.state)
-    const newest = Math.max(...group.map((card) => card.item.sequence))
-    const last = group.at(-1)
-    if (
-      last &&
-      !states.includes('running') &&
-      states.includes('failed') &&
-      newest > lastLeadSequence
-    ) {
-      last.continueToLead = true
-    }
-  }
 }
 
 /** The harness the chat started on, named by its first switch row; undefined when it never switched. */
