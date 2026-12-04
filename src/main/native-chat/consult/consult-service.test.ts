@@ -414,6 +414,11 @@ describe('peer sessions', () => {
   it('keeps the old model until Start fresh, then names the change (SC-14, SC-18)', async () => {
     const savedPeers = [NEON, FABLE]
     rig = createConsultRig({ savedPeers })
+    const retiredWhenClosed: (number | null | undefined)[] = []
+    rig.ports.closePeerChild = async (sessionId) => {
+      retiredWhenClosed.push(rig.records.get(sessionId)?.peerOf?.retiredAt)
+      rig.closed.push(sessionId)
+    }
     service = createConsultService(rig.ports)
     await consult(['fable'])
     rig.answer('peer-1', replied('first'))
@@ -430,6 +435,9 @@ describe('peer sessions', () => {
       owner
     )
     expect(rig.closed).toEqual(['peer-1'])
+    // the child stops while the record is still live, so no retired peer keeps running
+    expect(retiredWhenClosed).toEqual([null])
+    expect(rig.records.get('peer-1')?.peerOf?.retiredAt).toEqual(expect.any(Number))
     await consult(['fable'])
     expect(rig.created).toEqual(['peer-1', 'peer-2'])
     expect(rig.cards().at(-1)).toMatchObject({
