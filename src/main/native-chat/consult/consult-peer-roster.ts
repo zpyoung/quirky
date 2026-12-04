@@ -34,16 +34,14 @@ export function peerUnavailableReason(
     return null
   }
   const label = switchItemAgentLabel(agent)
-  switch (verdict.reason) {
-    case 'agent':
-    case 'not-installed':
-      return `${label} isn't installed on this host`
-    case 'signed-out':
-    case 'not-signed-in':
-      return `${label} is signed out on this host`
-    default:
-      return `${label} isn't available on this host`
+  const reason = verdict.reason ?? ''
+  if (reason === 'agent' || reason === 'not-installed') {
+    return `${label} isn't installed on this host`
   }
+  if (reason === 'signed-out' || reason === 'not-signed-in') {
+    return `${label} is signed out on this host`
+  }
+  return `${label} isn't available on this host`
 }
 
 export function savedPeersFrom(settings: { consultPeers?: unknown }): SavedPeer[] {

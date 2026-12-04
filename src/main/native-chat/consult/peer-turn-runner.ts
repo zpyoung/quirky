@@ -20,9 +20,9 @@ import {
   NATIVE_CHAT_TOOL_ROW_VERB_COPY,
   nativeChatToolLineLabel
 } from '../../../shared/native-chat-tool-line-label'
-import {
-  sendAgentTurn,
-  type StructuredAgentTurnHost
+import type {
+  StructuredSessionTurn,
+  StructuredSessionTurnOutcome
 } from '../../runtime/orchestration/send-agent-turn'
 
 export type PeerUsage = NonNullable<AgentJournalPeerCardItem['usage']>
@@ -44,7 +44,15 @@ export type PeerTurnResult =
     }
 
 /** What a peer turn reads of the host. */
-export type PeerTurnHost = StructuredAgentTurnHost & {
+/** Sends one message into a chat the way `sendAgentTurn` does, and answers its outcome. */
+export type ConsultTurnSend = (send: {
+  sessionId: string
+  callerKey: string
+  turn: StructuredSessionTurn
+}) => Promise<StructuredSessionTurnOutcome>
+
+export type PeerTurnHost = {
+  sendTurn: ConsultTurnSend
   subscribe(input: {
     id: string
     sessionId: string
@@ -90,9 +98,7 @@ export async function runPeerTurn(request: PeerTurnRequest): Promise<PeerTurnRes
   const watch = new PeerTurnWatch(request)
   await watch.start()
   try {
-    const sent = await sendAgentTurn({
-      kind: 'structured-session',
-      host: request.host,
+    const sent = await request.host.sendTurn({
       sessionId: request.sessionId,
       callerKey: request.callerKey,
       turn: {

@@ -7,6 +7,7 @@ import {
   LEAD,
   parkPeerTurn,
   replied,
+  location,
   type ConsultRig
 } from './consult-service.test-support'
 import { createConsultService, type HostConsultService } from './consult-service'
@@ -88,7 +89,7 @@ describe('lead-started consults', () => {
     const consultId = await consult(['neon', 'fable'])
     expect(rig.created).toHaveLength(2)
     expect(rig.cards().map((card) => card.state)).toEqual(['running', 'running'])
-    const [neonSession, fableSession] = rig.created as [string, string]
+    const [neonSession = '', fableSession = ''] = rig.created
     rig.advance(10)
     rig.answer(fableSession, replied('not safe, renewLease releases the lock first'))
     await flush()
@@ -222,7 +223,7 @@ describe('lead-started consults', () => {
 
   it('runs in a folder workspace exactly as in a worktree (SC-35)', async () => {
     rig.addRecord(LEAD, {
-      location: { workspaceId: 'folder:notes', workspaceKind: 'folder' } as never
+      location: location({ workspaceId: 'folder:notes', workspaceKind: 'folder' })
     })
     await consult(['neon'])
     expect(rig.records.get('peer-1')?.location.workspaceId).toBe('folder:notes')

@@ -1,4 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { agentSessionFailureFact } from '../../../shared/agent-session-failure'
+import { agentSessionFailureWords } from '../../../shared/agent-session-failure-words'
+import type { AgentSessionExecutionLocation } from '../../../shared/agent-session-record'
+import { refuseUnclassified } from '../../../shared/agent-session-wire-refusals'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session-journal-item-key'
 import type {
   AgentJournalItemBody,
@@ -14,6 +18,12 @@ const SESSION = 'peer-session'
 const MESSAGE_ID = 'brief-1'
 const USER_ITEM = agentJournalSubmissionKey(MESSAGE_ID)
 const TURN_ITEM = 'turn-item'
+const LOCATION: AgentSessionExecutionLocation = {
+  executionHostId: 'local',
+  wslDistro: null,
+  workspaceId: 'w',
+  workspaceKind: 'git-worktree'
+}
 
 // A host whose journal the test writes; every write is announced like a journal publish.
 function fakeHost(options: { refuse?: boolean } = {}) {
@@ -25,34 +35,13 @@ function fakeHost(options: { refuse?: boolean } = {}) {
   const cancelled: string[] = []
   const publish = (): void => journalListeners.forEach((listener) => listener())
   const host: PeerTurnHost = {
-    send: vi.fn(async () =>
+    sendTurn: async () =>
       options.refuse
         ? {
-            ok: false as const,
-            refusal: {
-              code: 'agent_session_unavailable' as const,
-              message: 'Claude Code is signed out.',
-              details: {}
-            }
+            kind: 'refused',
+            refusal: refuseUnclassified('agent_session_conflict', 'Claude Code is signed out.')
           }
-        : {
-            ok: true as const,
-            value: {
-              clientMessageId: MESSAGE_ID,
-              submission: {
-                clientMessageId: MESSAGE_ID,
-                fence: 1,
-                payloadFingerprint: '',
-                dispatchState: 'accepted' as const,
-                providerItemId: null,
-                reason: null,
-                submittedAt: 0,
-                resolvedAt: 0
-              }
-            }
-          }
-    ) as unknown as PeerTurnHost['send'],
-    waitForSendSettlement: vi.fn() as unknown as PeerTurnHost['waitForSendSettlement'],
+        : { kind: 'sent', clientMessageId: MESSAGE_ID, submission: undefined },
     subscribe: async ({ emit }) => {
       const listener = (): void => emit({ type: 'batch' })
       journalListeners.add(listener)
@@ -193,11 +182,7 @@ describe('runPeerTurn', () => {
     rig.complete({
       type: 'completion',
       completion: {
-        scope: {
-          hostId: 'local',
-          workspaceId: 'w',
-          workspaceKind: 'git'
-        } as never,
+        scope: LOCATION,
         sessionId: SESSION,
         turnId: 'turn-1',
         outcome: 'success',
@@ -217,12 +202,13 @@ describe('runPeerTurn', () => {
     rig.turn({})
     rig.write('limit', {
       kind: 'status',
-      text: 'Usage limit reached.',
-      failure: {
-        kind: 'usageLimitReached',
-        usageLimit: { resetsAt: 1_800_000_000_000 }
-      }
-    } as AgentJournalItemBody)
+      ...agentSessionFailureWords(
+        agentSessionFailureFact('usageLimitReached', {
+          usageLimit: { resetsAt: 1_800_000_000_000 }
+        }),
+        { surface: 'row' }
+      )
+    })
     rig.turn({ state: 'completed', outcome: 'failure' })
     await expect(result).resolves.toMatchObject({
       state: 'failed',

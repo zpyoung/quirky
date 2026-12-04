@@ -7,12 +7,13 @@ import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
 } from '../../../shared/agent-session-journal-types'
-import type { AgentSessionRecord } from '../../../shared/agent-session-record'
+import type { AgentSessionExecutionLocation } from '../../../shared/agent-session-record'
 import type { AgentSessionTurnCompletionEvent } from '../../../shared/agent-session-turn-completion-wire'
 import type { SavedPeer } from '../../../shared/consult/consult-saved-peer'
 import type { ConsultHostPorts } from './consult-host-ports'
 import type { ConsultJournal } from './consult-journal-writer'
 import type { PeerTurnRequest, PeerTurnResult } from './peer-turn-runner'
+import type { ConsultRecord } from './peer-session-registry'
 
 export const LEAD = 'lead-session'
 
@@ -34,19 +35,24 @@ export function failed(reason: 'rate-limited' | 'crashed'): PeerTurnResult {
   }
 }
 
-function record(sessionId: string, fields: Partial<AgentSessionRecord>): AgentSessionRecord {
-  // SAFETY: tests read only the fields the consult service reads.
+export function location(
+  fields: Partial<AgentSessionExecutionLocation> = {}
+): AgentSessionExecutionLocation {
   return {
-    sessionId,
-    provider: 'claude',
-    location: { workspaceId: 'workspace-1', workspaceKind: 'git' },
-    lease: { runtimeFence: 1 },
+    executionHostId: 'local',
+    wslDistro: null,
+    workspaceId: 'workspace-1',
+    workspaceKind: 'git-worktree',
     ...fields
-  } as unknown as AgentSessionRecord
+  }
+}
+
+function record(sessionId: string, fields: Partial<ConsultRecord>): ConsultRecord {
+  return { sessionId, provider: 'claude', location: location(), ...fields }
 }
 
 export function createConsultRig(options: { savedPeers?: SavedPeer[]; budget?: number } = {}) {
-  const records = new Map<string, AgentSessionRecord>([[LEAD, record(LEAD, {})]])
+  const records = new Map<string, ConsultRecord>([[LEAD, record(LEAD, {})]])
   const journals = new Map<string, AgentJournalRenderItem[]>()
   const pendingTurns: PendingTurn[] = []
   const completionListeners = new Set<(event: AgentSessionTurnCompletionEvent) => void>()
@@ -89,27 +95,23 @@ export function createConsultRig(options: { savedPeers?: SavedPeer[]; budget?: n
     store: {
       getRecord: (sessionId) => records.get(sessionId) ?? null,
       listRecords: () => [...records.values()],
-      transitionHandoff: async (sessionId, transition) => {
-        const next = transition(records.get(sessionId) ?? record(sessionId, {}))
-        records.set(sessionId, next)
-        return next
+      updatePeerOf: async (sessionId, update) => {
+        const current = records.get(sessionId)
+        if (current?.peerOf) {
+          records.set(sessionId, { ...current, peerOf: update(current.peerOf) })
+        }
       }
     },
     journal: async (sessionId) => journal(sessionId),
     fence: () => 1,
     turns: {
-      send: vi.fn(async (_caller, message) => {
-        const text = message.body.blocks.flatMap((block) =>
+      sendTurn: async ({ turn }) => {
+        const text = turn.body.blocks.flatMap((block) =>
           block.type === 'text' ? [block.text] : []
         )
         leadSends.push(text.join('\n'))
-        return {
-          ok: true as const,
-          value: { clientMessageId: `send-${leadSends.length}`, submission: undefined }
-        }
-      }) as unknown as ConsultHostPorts['turns']['send'],
-      waitForSendSettlement:
-        vi.fn() as unknown as ConsultHostPorts['turns']['waitForSendSettlement'],
+        return { kind: 'sent', clientMessageId: `send-${leadSends.length}`, submission: undefined }
+      },
       subscribe: async () => () => undefined,
       subscribeTurnCompletions: ({ emit }) => {
         completionListeners.add(emit)
@@ -129,7 +131,7 @@ export function createConsultRig(options: { savedPeers?: SavedPeer[]; budget?: n
     createPeer: async ({ peerOf, workspaceId }) => {
       const sessionId = `peer-${created.length + 1}`
       created.push(sessionId)
-      records.set(sessionId, record(sessionId, { peerOf, location: { workspaceId } as never }))
+      records.set(sessionId, record(sessionId, { peerOf, location: location({ workspaceId }) }))
       return { ok: true, sessionId }
     },
     closePeerChild: async (sessionId) => {
@@ -146,7 +148,7 @@ export function createConsultRig(options: { savedPeers?: SavedPeer[]; budget?: n
     leadSends,
     pendingTurns,
     leadJournal: journal(LEAD),
-    addRecord: (sessionId: string, fields: Partial<AgentSessionRecord>) =>
+    addRecord: (sessionId: string, fields: Partial<ConsultRecord>) =>
       records.set(sessionId, record(sessionId, fields)),
     ownerMessage: async (text: string) =>
       journal(LEAD).appendItem(
@@ -172,7 +174,7 @@ export function createConsultRig(options: { savedPeers?: SavedPeer[]; budget?: n
         emit({
           type: 'completion',
           completion: {
-            scope: { hostId: 'local', workspaceId: 'workspace-1' } as never,
+            scope: location(),
             sessionId: LEAD,
             turnId: 'lead-turn',
             outcome,

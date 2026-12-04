@@ -13,7 +13,6 @@ import {
 import type { ResolvedPeer } from '../../../shared/consult/consult-saved-peer'
 import { runKeyedSerializedOperation } from '../../cli/keyed-promise-queue'
 import { mintAgentSessionOperationId } from '../../runtime/orchestration/structured-pointer-operation-id'
-import { sendAgentTurn } from '../../runtime/orchestration/send-agent-turn'
 import {
   handoffTranscriptPath,
   writeHandoffTranscript
@@ -355,25 +354,25 @@ export class ConsultEngine {
       ownerText: owner.text,
       replies: repliesText(consult, this.ports.now)
     })
-    const sent = await sendAgentTurn({
-      kind: 'structured-session',
-      host: this.ports.turns,
-      sessionId: consult.leadSessionId,
-      callerKey: consultCallerKey(consult.leadSessionId),
-      turn: {
-        body: {
-          kind: 'message',
-          role: 'user',
-          blocks: [{ type: 'text', text: owner.text }, ...owner.images]
-        },
-        delivery: 'queue',
-        operationId: mintAgentSessionOperationId(this.ports.now()),
-        expectedRuntimeFence: this.ports.fence(consult.leadSessionId)
-      }
-    }).catch((error: unknown) => ({
-      kind: 'refused' as const,
-      refusal: { message: errorText(error) }
-    }))
+    const sent = await this.ports.turns
+      .sendTurn({
+        sessionId: consult.leadSessionId,
+        callerKey: consultCallerKey(consult.leadSessionId),
+        turn: {
+          body: {
+            kind: 'message',
+            role: 'user',
+            blocks: [{ type: 'text', text: owner.text }, ...owner.images]
+          },
+          delivery: 'queue',
+          operationId: mintAgentSessionOperationId(this.ports.now()),
+          expectedRuntimeFence: this.ports.fence(consult.leadSessionId)
+        }
+      })
+      .catch((error: unknown) => ({
+        kind: 'refused' as const,
+        refusal: { message: errorText(error) }
+      }))
     if (sent.kind === 'refused') {
       owner.delivered = false
       dropOwnerConsultDelivery(consult.leadSessionId, consult.consultId)

@@ -27,8 +27,9 @@ const chat = [
   item('c1', {
     kind: 'turn-changes',
     turnId: 'turn-1',
-    files: [{ path: 'src/main/pty/reattach.ts', added: 2, removed: 1 }]
-  } as AgentJournalItemBody),
+    source: 'edit-tools',
+    files: [{ path: 'src/main/pty/reattach.ts', status: 'modified', added: 2, removed: 1 }]
+  }),
   message('m3', 'user', 'Move it before the swap.'),
   message('m4', 'assistant', 'Moved it before swapPty().')
 ]

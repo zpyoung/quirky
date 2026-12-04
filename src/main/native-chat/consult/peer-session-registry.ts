@@ -3,18 +3,24 @@
 // every decision so a Start fresh is never undone by a stale copy.
 
 import type { AgentSessionRecord } from '../../../shared/agent-session-record'
+
+/** What consults read of a session record. */
+export type ConsultRecord = Pick<
+  AgentSessionRecord,
+  'sessionId' | 'provider' | 'location' | 'peerOf' | 'conversationName'
+>
 import { isLivePeer, type AgentSessionPeerOf } from '../../../shared/consult/consult-peer-record'
 import type { ResolvedPeer } from '../../../shared/consult/consult-saved-peer'
 import { runKeyedSerializedOperation } from '../../cli/keyed-promise-queue'
 
 export type PeerSessionStore = {
-  getRecord(sessionId: string): AgentSessionRecord | null
-  listRecords(): AgentSessionRecord[]
-  /** A read-modify-write of one record under the store's serialization. */
-  transitionHandoff(
+  getRecord(sessionId: string): ConsultRecord | null
+  listRecords(): ConsultRecord[]
+  /** Rewrites a peer record's `peerOf` under the store's serialization. */
+  updatePeerOf(
     sessionId: string,
-    transition: (record: AgentSessionRecord) => AgentSessionRecord
-  ): Promise<AgentSessionRecord>
+    update: (peerOf: AgentSessionPeerOf) => AgentSessionPeerOf
+  ): Promise<void>
 }
 
 export type PeerSessionCreate = (input: {
@@ -49,7 +55,7 @@ export class PeerSessionRegistry {
   constructor(private readonly deps: PeerSessionRegistryDeps) {}
 
   /** The live peer session for this lead and peer, if any. */
-  findLive(leadSessionId: string, peerKey: string): AgentSessionRecord | null {
+  findLive(leadSessionId: string, peerKey: string): ConsultRecord | null {
     return (
       this.deps.store
         .listRecords()
@@ -63,7 +69,7 @@ export class PeerSessionRegistry {
   }
 
   /** Every live peer session of a lead. */
-  livePeers(leadSessionId: string): AgentSessionRecord[] {
+  livePeers(leadSessionId: string): ConsultRecord[] {
     return this.deps.store
       .listRecords()
       .filter(
@@ -88,14 +94,10 @@ export class PeerSessionRegistry {
     if (!isLivePeer(record?.peerOf)) {
       return
     }
-    await this.deps.store.transitionHandoff(sessionId, (current) =>
-      current.peerOf
-        ? {
-            ...current,
-            peerOf: { ...current.peerOf, retiredAt: this.deps.now() }
-          }
-        : current
-    )
+    await this.deps.store.updatePeerOf(sessionId, (peerOf) => ({
+      ...peerOf,
+      retiredAt: this.deps.now()
+    }))
     await this.deps.closeChild(sessionId)
   }
 
@@ -111,14 +113,10 @@ export class PeerSessionRegistry {
     if (!isLivePeer(this.deps.store.getRecord(sessionId)?.peerOf)) {
       return
     }
-    await this.deps.store.transitionHandoff(sessionId, (current) =>
-      current.peerOf
-        ? {
-            ...current,
-            peerOf: { ...current.peerOf, lastContextItemId: itemId }
-          }
-        : current
-    )
+    await this.deps.store.updatePeerOf(sessionId, (peerOf) => ({
+      ...peerOf,
+      lastContextItemId: itemId
+    }))
   }
 
   private async acquireNow(
@@ -181,8 +179,8 @@ export class PeerSessionRegistry {
     }
   }
 
-  private newestRetired(leadSessionId: string, peerKey: string): AgentSessionRecord | null {
-    let newest: AgentSessionRecord | null = null
+  private newestRetired(leadSessionId: string, peerKey: string): ConsultRecord | null {
+    let newest: ConsultRecord | null = null
     for (const record of this.deps.store.listRecords()) {
       const peerOf = record.peerOf
       if (

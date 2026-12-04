@@ -11,6 +11,7 @@ import {
 import { getProfileUserDataPath } from '../../quirky-profiles/profile-storage-paths'
 import type { QuirkyRuntimeService } from '../../runtime/quirky-runtime'
 import { mintAgentSessionOperationId } from '../../runtime/orchestration/structured-pointer-operation-id'
+import { sendAgentTurn } from '../../runtime/orchestration/send-agent-turn'
 import { createStructuredAgentSessionForWorktree } from '../../runtime/rpc/methods/structured-agent-session-create'
 import { closeStructuredAgentSessionChild } from '../../runtime/structured-agent-session-close'
 import type { StructuredAgentSessionHost } from '../agent-session-wire/structured-agent-session-host'
@@ -56,12 +57,20 @@ function consultHostPorts(
     now: Date.now,
     randomId: randomUUID,
     logger,
-    store,
+    store: {
+      getRecord: (sessionId) => store.getRecord(sessionId),
+      listRecords: () => store.listRecords(),
+      updatePeerOf: async (sessionId, update) => {
+        // the store's generic record rewrite; nothing handoff-specific runs in it
+        await store.transitionHandoff(sessionId, (record) =>
+          record.peerOf ? { ...record, peerOf: update(record.peerOf) } : record
+        )
+      }
+    },
     journal: (sessionId) => host.conversationJournal(sessionId),
     fence,
     turns: {
-      send: host.send,
-      waitForSendSettlement: host.waitForSendSettlement,
+      sendTurn: (send) => sendAgentTurn({ kind: 'structured-session', host, ...send }),
       subscribe: (input) => host.subscribe(input),
       subscribeTurnCompletions: (subscriber) => host.subscribeTurnCompletions(subscriber),
       journalSnapshot: (sessionId) => host.journalSnapshot(sessionId),
