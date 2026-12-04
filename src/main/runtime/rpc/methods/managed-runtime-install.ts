@@ -8,8 +8,11 @@ import {
   ManagedRuntimeAgentParams,
   ManagedRuntimeCancelParams
 } from '../../../../shared/rpc-contract/managed-runtime-install-params'
-import { acpLaunchSpecFor } from '../../../acp/acp-launch-specs'
-import { resolveAcpLaunchCommand } from '../../../acp/acp-structured-launch-resolution'
+import { acpLaunchSpecFor, acpLaunchSpecForProgram } from '../../../acp/acp-launch-specs'
+import {
+  probeAcpLaunchVersion,
+  resolveAcpLaunchCommand
+} from '../../../acp/acp-structured-launch-resolution'
 import { ManagedRuntimeInstallation } from '../../../node-runtime/managed-runtime-installation'
 import { isAgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/structured-agent-session-adapter'
 import { getProfileUserDataPath } from '../../../quirky-profiles/profile-storage-paths'
@@ -40,7 +43,12 @@ function installationFor(agent: string, runtime: QuirkyRuntimeService): ManagedR
         commandSettings: settings,
         dataDirectory
       })
-      return command !== spec.command && !isPathInsideOrEqual(releases, command)
+      if (command === spec.command || isPathInsideOrEqual(releases, command)) {
+        return false
+      }
+      const program = acpLaunchSpecForProgram(spec, command)
+      return (await probeAcpLaunchVersion(program, { command, cwd: dataDirectory, env }, false))
+        .supported
     } catch (error) {
       // An unrunnable Command setting refuses the start itself; it is no copy.
       if (isAgentSessionPreSpawnError(error)) {
