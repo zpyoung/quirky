@@ -3,14 +3,11 @@ import '../unused-default-rpc-methods.test-fixture'
 // other fork suites stub `create`, so nothing there would notice an envelope the host refuses.
 
 import { randomUUID } from 'node:crypto'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session-mutation-envelope'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../shared/protocol-version'
 import { createStructuredAgentSessionOperationId } from '../../../../shared/structured-agent-session-mutation'
-import {
-  HOST_TEST_LOCATION,
-  hostTestAttachParams
-} from '../../../native-chat/agent-session-wire/structured-agent-session-host-test-data'
+import { hostTestAttachParams } from '../../../native-chat/agent-session-wire/structured-agent-session-host-test-data'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-registry'
 import {
   createRestTestRig,
@@ -18,7 +15,7 @@ import {
   REST_TEST_SESSION as SESSION,
   type RestTestRig
 } from '../../../native-chat/agent-session-wire/structured-agent-session-rest-test-rig'
-import type { QuirkyRuntimeService } from '../../quirky-runtime'
+import { QuirkyRuntimeService } from '../../quirky-runtime'
 import type { RpcResponse } from '../core'
 import { RpcDispatcher } from '../dispatcher'
 import { STRUCTURED_AGENT_SESSION_FORK_METHODS } from './structured-agent-session-fork'
@@ -30,39 +27,31 @@ const CLIENT = {
 }
 
 let rig: RestTestRig
-let publishTab: ReturnType<typeof vi.fn>
+let publishTab: MockInstance<QuirkyRuntimeService['publishStructuredAgentSessionTab']>
 
 // The host test data dates its ids at HOST_TEST_NOW, weeks ahead of the real clock the fork's own
 // id is minted from; the ledger refuses ids dated past its skew, so every id here is dated now.
 const operationIdNow = () => createStructuredAgentSessionOperationId(randomUUID)
 
-/** The runtime surface a create reaches past the host: intent resolution and tab publication. */
-function runtimeStub(): QuirkyRuntimeService {
-  publishTab = vi.fn(async () => undefined)
-  const runtime = {
-    resolveStructuredAgentSessionCreateIntent: async (params: {
-      envelope: unknown
-      agent: string
-    }) => ({
-      envelope: params.envelope,
-      location: HOST_TEST_LOCATION,
-      provider: params.agent,
-      agent: params.agent,
-      accountHome: { variable: 'CODEX_HOME', path: '/home/dev/.codex' },
-      options: {},
-      runtimeKind: 'native'
-    }),
-    resolveStructuredAgentSessionLocalWorkspacePath: async () => null,
-    publishStructuredAgentSessionTab: publishTab
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a fork's create reads only the three runtime methods above.
-  return runtime as unknown as QuirkyRuntimeService
+/** A real runtime, so the dispatcher's own calls are the real ones; only what a fork's create asks
+ *  of the runtime past the host is stood in: intent resolution, the workspace path and the tab. */
+function forkRuntime(): QuirkyRuntimeService {
+  const runtime = new QuirkyRuntimeService()
+  vi.spyOn(runtime, 'resolveStructuredAgentSessionCreateIntent').mockImplementation(
+    async ({ envelope }) => {
+      const { providerHandle: _handle, ...resolved } = hostTestAttachParams(null)
+      return { ...resolved, envelope: { ...resolved.envelope, ...envelope } }
+    }
+  )
+  vi.spyOn(runtime, 'resolveStructuredAgentSessionLocalWorkspacePath').mockResolvedValue(null)
+  publishTab = vi.spyOn(runtime, 'publishStructuredAgentSessionTab').mockResolvedValue(undefined)
+  return runtime
 }
 
 async function fork(): Promise<RpcResponse | undefined> {
   const replies: RpcResponse[] = []
   const dispatcher = new RpcDispatcher({
-    runtime: runtimeStub(),
+    runtime: forkRuntime(),
     methods: STRUCTURED_AGENT_SESSION_FORK_METHODS
   })
   await dispatcher.dispatchStreaming(
@@ -96,6 +85,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   setStructuredAgentSessionHost(null)
   await rig.dispose()
 })
