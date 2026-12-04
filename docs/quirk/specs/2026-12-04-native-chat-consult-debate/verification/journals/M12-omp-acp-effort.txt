@@ -1,0 +1,2 @@
+"method":"session/set_config_option","params":{"configId":"model","value":"openai/gpt-6-luna","sessionId":"01a24335-81db-7080-9e0b-6d25d77f8cb0"}
+"method":"session/set_config_option","params":{"configId":"thinking","value":"high","sessionId":"01a24335-81db-7080-9e0b-6d25d77f8cb0"}
