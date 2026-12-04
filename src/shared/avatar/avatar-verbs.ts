@@ -289,7 +289,7 @@ const REMOVE_AND_MERGE_VERBS = [
   rpcVerb({
     name: 'hostedReview.merge',
     method: 'hostedReview.merge',
-    summary: "Merge a worktree's pull request or merge request after re-checking its merge gates",
+    summary: "Merge a worktree's review once the provider's merge gates pass",
     effect: 'mutate',
     args: z
       .object({ worktree: NonEmpty, method: z.enum(['merge', 'squash', 'rebase']).optional() })

@@ -206,7 +206,7 @@ export const AVATAR_READ_VERBS = [
   rpcVerb({
     name: 'hostedReview.show',
     method: 'hostedReview.show',
-    summary: "Show the pull request or merge request for a worktree's branch",
+    summary: "Show a worktree's PR or MR, read fresh from GitHub or GitLab",
     effect: 'read',
     checkable: true,
     args: WorktreeArgs,
@@ -216,7 +216,7 @@ export const AVATAR_READ_VERBS = [
   rpcVerb({
     name: 'hostedReview.checks',
     method: 'hostedReview.checks',
-    summary: "Show the CI checks on a worktree's pull request or merge request",
+    summary: "List a review's checks on its current head and the provider's merge verdict",
     effect: 'read',
     checkable: true,
     args: WorktreeArgs,
@@ -226,7 +226,7 @@ export const AVATAR_READ_VERBS = [
   rpcVerb({
     name: 'hostedReview.failures',
     method: 'hostedReview.failures',
-    summary: "Show the log tails of failed CI jobs on a worktree's pull request or merge request",
+    summary: 'Show the failing CI jobs on the review head with the tail of each log',
     effect: 'read',
     checkable: true,
     args: z
