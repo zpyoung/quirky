@@ -373,10 +373,8 @@ describe('AvatarInbox', () => {
     })
     host.remote.emit({ kind: 'ready', cursor: 'c3' })
 
-    // a gap starts over without a cursor and reconciles by remoteItemId
+    // after a gap the host sends its whole hold again, reconciled by remoteItemId
     host.remote.emit({ kind: 'gap' })
-    await vi.waitFor(() => expect(host.remote.subscriptions).toHaveLength(3))
-    expect(host.remote.subscriptions[2]!.params).toEqual({})
     host.remote.emit({ kind: 'item', item: remoteItem('ritm_11', 'batched'), cursor: 'd1' })
     host.remote.emit({
       kind: 'item',

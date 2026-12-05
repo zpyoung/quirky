@@ -274,10 +274,8 @@ export class AvatarRemoteInbox {
         mirror.cursor = event.data.cursor
         return
       case 'gap':
-        // the host can't replay from our cursor: start over and reconcile by remoteItemId
+        // its full snapshot follows on this stream and is reconciled by remoteItemId
         mirror.cursor = null
-        this.closeSubscription(mirror)
-        void this.ensureSubscription(mirror)
     }
   }
 
