@@ -3,8 +3,9 @@ import type { DecisionAskDeps } from './workstream-decision-asks'
 import type { DecisionBatches } from './workstream-decision-batches'
 
 /**
- * Sends one waiting decision to the user at once. A batch already open for the workstream is sent
- * first; then the decision gets a fresh batch id, persisted before it is opened by id and sent.
+ * Sends one waiting decision to the user at once, with `note` added to its notice. A batch already
+ * open for the workstream is sent first, without the note; then the decision gets a fresh batch
+ * id, persisted before it is opened by id and sent.
  * Does nothing once the decision is sent or no longer waits on the user. Only the present-avatar
  * path calls this; the liaison's own batching never does.
  */
@@ -12,7 +13,8 @@ export async function sendDecisionNow(
   workstreams: DecisionAskDeps['workstreams'],
   batches: DecisionBatches,
   workstreamId: string,
-  decisionId: string
+  decisionId: string,
+  note: string | null = null
 ): Promise<void> {
   const sendOpen = async (): Promise<void> => {
     const open = batches.openBatchId(workstreamId)
@@ -38,5 +40,5 @@ export async function sendDecisionNow(
     await sendOpen()
     batches.openById(workstreamId, batchId)
   }
-  await batches.send(workstreamId, batchId)
+  await batches.send(workstreamId, batchId, note)
 }

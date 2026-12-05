@@ -19,8 +19,11 @@ export type AvatarDirectDeliveryChannels = {
   ): { delivered: boolean } | Promise<{ delivered: boolean }> | null
   /** The native banner Heimdall and loops use; does nothing when notifications are off or unsupported. */
   native(notice: { title: string; body: string; notificationId: string }): void
-  /** Sends a liaison decision at once; false when no workstream ledger runs on this host. */
-  sendDecisionNow(workstreamId: string, decisionId: string): Promise<boolean>
+  /**
+   * Sends a liaison decision at once, with `note` added to its notice when one is given; false
+   * when no workstream ledger runs on this host.
+   */
+  sendDecisionNow(workstreamId: string, decisionId: string, note: string | null): Promise<boolean>
 }
 
 export type AvatarDirectDelivery = {
@@ -28,13 +31,17 @@ export type AvatarDirectDelivery = {
   deliverHeldItemDirect(item: InboxItem, reason: AvatarDirectDeliveryReason): Promise<boolean>
 }
 
-const LATE_NOTE = "The avatar didn't get to this."
+/** Added to an item's notice when it reaches you at its deadline, on every channel. */
+export const AVATAR_LATE_NOTE = "The avatar didn't get to this."
 
 function withLateNote<T extends { body?: string }>(request: T, late: boolean): T {
   if (!late || request.body === undefined) {
     return request
   }
-  return { ...request, body: request.body ? `${request.body}\n${LATE_NOTE}` : LATE_NOTE }
+  return {
+    ...request,
+    body: request.body ? `${request.body}\n${AVATAR_LATE_NOTE}` : AVATAR_LATE_NOTE
+  }
 }
 
 function isDispatchRequest(request: DirectNoticeRequest): request is NotificationDispatchRequest {
@@ -94,7 +101,11 @@ async function sendOnChannel(
       return true
     case 'workstream-decision':
       return isDecisionRequest(request)
-        ? channels.sendDecisionNow(request.workstreamId, request.decisionId)
+        ? channels.sendDecisionNow(
+            request.workstreamId,
+            request.decisionId,
+            late ? AVATAR_LATE_NOTE : null
+          )
         : true
   }
 }
@@ -121,11 +132,14 @@ export async function notifyWithReceipt(
 /**
  * Direct delivery from an item's persisted `DirectNotice`. It reads nothing from the offer site's
  * closure or the renderer, so it replays the same after a restart. A deadline delivery says the
- * avatar didn't get to the item. Resolves false when the channel isn't ready yet.
+ * avatar didn't get to the item, a liaison decision included. Resolves false when the channel
+ * isn't ready yet.
  */
 export function createAvatarDirectDelivery(deps: {
   channels: AvatarDirectDeliveryChannels
   receipts: AvatarDeliveryReceipts
+  /** Told once an item's notice went out, before its receipt is written. */
+  onDelivered?: (item: InboxItem, reason: AvatarDirectDeliveryReason) => void
 }): AvatarDirectDelivery {
   return {
     deliverHeldItemDirect: (item, reason) => {
@@ -136,7 +150,13 @@ export function createAvatarDirectDelivery(deps: {
       return notifyWithReceipt(
         deps.receipts,
         { itemId: item.id, channel: notice.channel, notificationId: notificationIdOf(notice) },
-        () => sendOnChannel(deps.channels, notice, reason === 'deadline')
+        async () => {
+          const sent = await sendOnChannel(deps.channels, notice, reason === 'deadline')
+          if (sent) {
+            deps.onDelivered?.(item, reason)
+          }
+          return sent
+        }
       )
     }
   }

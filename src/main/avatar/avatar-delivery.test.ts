@@ -14,7 +14,11 @@ import {
   type DecisionAskDeps,
   type DecisionNotice
 } from '../fork-workstreams/workstream-decision-asks'
-import { createAvatarDirectDelivery, notifyWithReceipt } from './avatar-direct-delivery'
+import {
+  AVATAR_LATE_NOTE,
+  createAvatarDirectDelivery,
+  notifyWithReceipt
+} from './avatar-direct-delivery'
 import { AvatarHold } from './avatar-hold'
 import { AvatarHeldItemsFile } from './avatar-hold-persistence'
 
@@ -166,10 +170,15 @@ describe('direct delivery', () => {
   })
 
   function hostHold(
-    sendDecisionNow: (workstreamId: string, decisionId: string) => Promise<boolean>
+    sendDecisionNow: (
+      workstreamId: string,
+      decisionId: string,
+      note: string | null
+    ) => Promise<boolean>
   ) {
     const file = new AvatarHeldItemsFile(() => directory)
     const dispatched: string[] = []
+    const delivered: { itemId: string; reason: string }[] = []
     const delivery = createAvatarDirectDelivery({
       channels: {
         dispatch: (request) => {
@@ -179,7 +188,8 @@ describe('direct delivery', () => {
         native: () => {},
         sendDecisionNow
       },
-      receipts: file
+      receipts: file,
+      onDelivered: (item, reason) => delivered.push({ itemId: item.id, reason })
     })
     const hold = new AvatarHold({
       hostId: 'local',
@@ -188,7 +198,7 @@ describe('direct delivery', () => {
       hasReceipt: (itemId) => file.has(itemId),
       warn: () => {}
     })
-    return { hold, file, dispatched }
+    return { hold, file, dispatched, delivered }
   }
 
   it('notifies once after a crash between moving an item to delivered-direct and its receipt', async () => {
@@ -237,10 +247,10 @@ describe('direct delivery', () => {
     expect(sent).toBe(1)
   })
 
-  it('sends a held liaison decision at once at its deadline, never through a liaison window', async () => {
+  it('sends a held liaison decision at once at its deadline, saying the avatar did not get to it (SC-17)', async () => {
     const ledger = liaisonLedger([decision('dec_1')])
-    const { hold } = hostHold(async (workstreamId, decisionId) => {
-      await ledger.asks.sendNow(workstreamId, decisionId)
+    const { hold, file, delivered } = hostHold(async (workstreamId, decisionId, note) => {
+      await ledger.asks.sendNow(workstreamId, decisionId, note)
       return true
     })
     hold.start()
@@ -253,14 +263,17 @@ describe('direct delivery', () => {
     await vi.advanceTimersByTimeAsync(AVATAR_DELIVERY_DEADLINE_MS)
 
     expect(ledger.notices).toEqual([expect.objectContaining({ title: '1 decision needs you' })])
+    expect(ledger.notices[0].body).toBe(`Ship dec_1?\n${AVATAR_LATE_NOTE}`)
     expect(ledger.record().decisions?.[0].sentAt).not.toBeNull()
     expect(ledger.timers.every((timer) => timer.cancelled)).toBe(true)
+    const [item] = file.listByState(['delivered-direct'])
+    expect(delivered).toEqual([{ itemId: item.id, reason: 'deadline' }])
   })
 
-  it('sends a held liaison decision at once when the lease ends', async () => {
+  it('sends a held liaison decision at once when the lease ends, with no late note', async () => {
     const ledger = liaisonLedger([decision('dec_1')])
-    const { hold } = hostHold(async (workstreamId, decisionId) => {
-      await ledger.asks.sendNow(workstreamId, decisionId)
+    const { hold } = hostHold(async (workstreamId, decisionId, note) => {
+      await ledger.asks.sendNow(workstreamId, decisionId, note)
       return true
     })
     hold.start()
@@ -270,7 +283,7 @@ describe('direct delivery', () => {
     await vi.advanceTimersByTimeAsync(AVATAR_PRESENCE_TTL_MS)
 
     expect(ledger.notices).toHaveLength(1)
-    expect(ledger.notices[0].body).toContain('Ship dec_1?')
+    expect(ledger.notices[0].body).toBe('Ship dec_1?')
   })
 })
 

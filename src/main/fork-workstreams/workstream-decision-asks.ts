@@ -296,8 +296,8 @@ export class DecisionAsks {
    * Sends one waiting decision to the user at once, for a decision the avatar held and didn't get
    * to; it never waits through a liaison window, after a restart included.
    */
-  sendNow(workstreamId: string, decisionId: string): Promise<void> {
-    return sendDecisionNow(this.deps.workstreams, this.batches, workstreamId, decisionId)
+  sendNow(workstreamId: string, decisionId: string, note: string | null = null): Promise<void> {
+    return sendDecisionNow(this.deps.workstreams, this.batches, workstreamId, decisionId, note)
   }
 
   /** Retires the notification a settled decision was part of, once nothing in it is still open, and its avatar item. */

@@ -8,6 +8,10 @@ import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import type { DecisionAskDeps, OpenAsk } from './workstream-decision-asks'
 import { findDecision, oneLine, presentedQuestion } from './workstream-decision-records'
 
+function withNote(body: string, note: string | null): string {
+  return note === null ? body : `${body}\n${note}`
+}
+
 type OpenBatch = { batchId: string; openedAt: number; cancel: () => void }
 
 export type DecisionBatchDeps = Pick<
@@ -81,7 +85,7 @@ export class DecisionBatches {
     }
   }
 
-  async send(workstreamId: string, batchId: string): Promise<void> {
+  async send(workstreamId: string, batchId: string, note: string | null = null): Promise<void> {
     if (this.batches.get(workstreamId)?.batchId !== batchId) {
       return
     }
@@ -107,7 +111,10 @@ export class DecisionBatches {
     this.deps.notify({
       notificationId: batchNotificationId(workstreamId, batchId),
       title: stamped.length === 1 ? '1 decision needs you' : `${stamped.length} decisions need you`,
-      body: oneLine(stamped.map((decision) => presentedQuestion(decision)).join(' · '), 240),
+      body: withNote(
+        oneLine(stamped.map((decision) => presentedQuestion(decision)).join(' · '), 240),
+        note
+      ),
       worktreeId: updated.home.workspaceKey,
       paneKey:
         this.deps.paneKeyFor(updated, 'liaison') ??

@@ -61,7 +61,7 @@ function deliveryChannels(store: Store, isServeMode: boolean): AvatarDirectDeliv
         )
       }
     },
-    sendDecisionNow: async (workstreamId, decisionId) => {
+    sendDecisionNow: async (workstreamId, decisionId, note) => {
       let decisions: ReturnType<typeof getWorkstreamDecisions>
       try {
         decisions = getWorkstreamDecisions()
@@ -69,7 +69,7 @@ function deliveryChannels(store: Store, isServeMode: boolean): AvatarDirectDeliv
         return false
       }
       try {
-        await decisions.asks.sendNow(workstreamId, decisionId)
+        await decisions.asks.sendNow(workstreamId, decisionId, note)
       } catch (error) {
         console.warn('[avatar] a held decision could not be sent', workstreamId, error)
       }
@@ -107,7 +107,17 @@ export function startAvatarHold(
   const receipts = file ?? createDeliveryStoreReceipts(stores.deliveries)
   const delivery = createAvatarDirectDelivery({
     channels: deliveryChannels(store, isServeMode),
-    receipts
+    receipts,
+    ...(file === null
+      ? {
+          onDelivered: (item, reason) =>
+            stores.log.append({
+              kind: 'delivered-direct',
+              target: null,
+              body: { itemId: item.id, itemKind: item.kind, reason }
+            })
+        }
+      : {})
   })
   const hold = new AvatarHold({
     hostId: AVATAR_LOCAL_HOST_ID,
