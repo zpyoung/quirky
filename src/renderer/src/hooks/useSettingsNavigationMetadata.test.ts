@@ -65,10 +65,11 @@ describe('settings navigation metadata', () => {
   })
 
   it('puts AI capability panes at the top on desktop', () => {
-    expect(ids().slice(0, 9)).toEqual([
+    expect(ids().slice(0, 10)).toEqual([
       'agents',
       'accounts',
       'orchestration',
+      'avatar',
       'computer-use',
       'voice',
       'setup-guide',

@@ -1,0 +1,194 @@
+// @vitest-environment happy-dom
+
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AvatarDesktopData } from './use-avatar-state'
+import { avatarRule } from './avatar.test-fixture'
+
+type MockState = {
+  data: AvatarDesktopData
+  confirmAvatarRule: ReturnType<typeof vi.fn>
+  removeAvatarRule: ReturnType<typeof vi.fn>
+  runWorkstreamMutation: ReturnType<typeof vi.fn>
+}
+
+const mocks = vi.hoisted((): MockState => ({
+  data: { available: false, state: null, rules: null, log: [], thread: null },
+  confirmAvatarRule: vi.fn(async () => undefined),
+  removeAvatarRule: vi.fn(async () => undefined),
+  runWorkstreamMutation: vi.fn(async () => undefined)
+}))
+
+vi.mock('@/store', () => {
+  const state = {
+    repos: [{ id: 'repo-payments', displayName: 'acme/payments' }],
+    workstreamsById: { ws1: { name: 'ACME-412' } },
+    runWorkstreamMutation: mocks.runWorkstreamMutation,
+    setActiveView: vi.fn(),
+    setRightSidebarTab: vi.fn(),
+    setRightSidebarOpen: vi.fn()
+  }
+  const useAppStore = (selector: (s: typeof state) => unknown) => selector(state)
+  useAppStore.getState = () => state
+  return { useAppStore }
+})
+
+vi.mock('./use-avatar-state', () => ({
+  useAvatarState: () => mocks.data,
+  confirmAvatarRule: mocks.confirmAvatarRule,
+  removeAvatarRule: mocks.removeAvatarRule
+}))
+
+import AvatarRulesView from './AvatarRulesView'
+
+Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
+
+let container: HTMLDivElement
+let root: Root
+
+function render(): void {
+  act(() => {
+    root.render(<AvatarRulesView />)
+  })
+}
+
+function rows(): HTMLElement[] {
+  return [...container.querySelectorAll<HTMLElement>('[data-testid="avatar-rule-row"]')]
+}
+
+function rowWith(text: string): HTMLElement {
+  const row = rows().find((candidate) => candidate.textContent?.includes(text))
+  if (!row) {
+    throw new Error(`no rule row with ${text}`)
+  }
+  return row
+}
+
+function button(row: HTMLElement, label: string): HTMLButtonElement {
+  const found = [...row.querySelectorAll('button')].find((b) => b.textContent === label)
+  if (!found) {
+    throw new Error(`no ${label} button`)
+  }
+  return found
+}
+
+beforeEach(() => {
+  mocks.data = {
+    available: true,
+    state: null,
+    log: [],
+    thread: null,
+    rules: {
+      rules: [
+        avatarRule(),
+        avatarRule({
+          id: 'arule_2',
+          text: 'Restart failed loops without asking',
+          kind: 'judgment',
+          action: null,
+          scope: { kind: 'global', id: null },
+          state: 'proposed',
+          createdBy: 'avatar',
+          confirmedAt: null,
+          createdAt: Date.UTC(2026, 11, 4, 12)
+        }),
+        avatarRule({ id: 'arule_gone', text: 'Removed rule', state: 'removed' })
+      ],
+      workstreamRules: [
+        {
+          workstreamId: 'ws1',
+          rules: [
+            {
+              id: 'rule_1',
+              text: 'No new dependencies without asking',
+              createdBy: 'user',
+              fromDecisionId: null,
+              createdAt: '2026-12-02T12:00:00.000Z',
+              removedAt: null
+            }
+          ]
+        }
+      ]
+    }
+  }
+  mocks.confirmAvatarRule.mockClear()
+  mocks.removeAvatarRule.mockClear()
+  mocks.runWorkstreamMutation.mockClear()
+  container = document.createElement('div')
+  document.body.appendChild(container)
+  root = createRoot(container)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+})
+
+describe('AvatarRulesView', () => {
+  it('lists live avatar rules and workstream rules with scope chip and enforced or shown tag', () => {
+    render()
+
+    expect(rows()).toHaveLength(3)
+    const merge = rowWith('Never merge in acme/payments')
+    expect(merge.querySelector('[data-testid="avatar-rule-scope"]')?.textContent).toBe(
+      'repo: acme/payments'
+    )
+    expect(merge.querySelector('[data-testid="avatar-rule-tag"]')?.textContent).toBe(
+      'Enforced by Quirky'
+    )
+    const restart = rowWith('Restart failed loops without asking')
+    expect(restart.querySelector('[data-testid="avatar-rule-scope"]')?.textContent).toBe(
+      'all projects'
+    )
+    expect(restart.querySelector('[data-testid="avatar-rule-tag"]')?.textContent).toBe(
+      'Shown to the avatar'
+    )
+    const dependencies = rowWith('No new dependencies without asking')
+    expect(dependencies.querySelector('[data-testid="avatar-rule-scope"]')?.textContent).toBe(
+      'workstream: ACME-412'
+    )
+    expect(dependencies.querySelector('[data-testid="avatar-rule-tag"]')?.textContent).toBe(
+      'Shown to the avatar and liaison'
+    )
+    expect(container.textContent).not.toContain('Removed rule')
+    expect(container.querySelector('[data-testid="avatar-rules-floor"]')?.textContent).toContain(
+      'Always comes to you (fixed)'
+    )
+  })
+
+  it('offers Confirm only on a proposed rule and confirms it', () => {
+    render()
+
+    const restart = rowWith('Restart failed loops without asking')
+    expect(restart.querySelector('[data-testid="avatar-rule-proposed"]')).not.toBeNull()
+    expect(rowWith('Never merge').querySelector('[data-testid="avatar-rule-proposed"]')).toBeNull()
+    act(() => button(restart, 'Confirm').click())
+
+    expect(mocks.confirmAvatarRule).toHaveBeenCalledWith({ ruleId: 'arule_2' })
+  })
+
+  it('removes an avatar rule through the avatar and a workstream rule through its workstream', () => {
+    render()
+
+    act(() => button(rowWith('Never merge'), 'Remove').click())
+    act(() => button(rowWith('No new dependencies'), 'Remove').click())
+
+    expect(mocks.removeAvatarRule).toHaveBeenCalledWith('arule_1')
+    expect(mocks.runWorkstreamMutation).toHaveBeenCalledWith('ws1', 'ruleRemove', {
+      id: 'ws1',
+      ruleId: 'rule_1'
+    })
+  })
+
+  it('shows the empty state above the fixed floor when there are no rules', () => {
+    mocks.data = { ...mocks.data, rules: { rules: [], workstreamRules: [] } }
+    render()
+
+    expect(rows()).toHaveLength(0)
+    expect(container.querySelector('[data-testid="avatar-rules-empty"]')?.textContent).toContain(
+      'No rules yet'
+    )
+    expect(container.querySelector('[data-testid="avatar-rules-floor"]')).not.toBeNull()
+  })
+})

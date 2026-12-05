@@ -131,8 +131,8 @@ export function renderSettingsPage(context: SettingsRenderContext): React.JSX.El
                   {renderAgentsSettingsSection(context)}
                   {renderAccountsSettingsSection(context)}
                   {renderOrchestrationSettingsSection(context)}
-                  {model.isWebClient ? null : <AvatarSettingsSection />}
                   {renderLinearSettingsSection(context)}
+                  {model.isWebClient ? null : <AvatarSettingsSection />}
                   {renderDesktopCapabilitySettingsSections(context)}
                   {renderSetupGuideSettingsSection(context)}
                   {renderGeneralSettingsSection(context)}

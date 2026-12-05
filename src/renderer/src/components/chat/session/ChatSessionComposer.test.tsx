@@ -412,4 +412,54 @@ describe('ChatSessionComposer engine choice', () => {
       current: 'claude'
     })
   })
+
+  describe('the avatar composer (SC-10)', () => {
+    const avatar = (prefix: string | null) => ({ takeMessagePrefix: vi.fn(() => prefix) })
+
+    it('never steers: a steer while a turn runs queues the message and leaves the turn alone', async () => {
+      const controller = baseController({ send: vi.fn(() => 'queued') })
+      renderComposer(controller, { avatar: avatar(null), working: true })
+
+      const result = await mocks.composer.current?.onSubmit('also pause billing', [], {
+        intent: 'steer'
+      })
+
+      expect(result).toBe('queued')
+      expect(controller.send).toHaveBeenCalledWith('also pause billing', [])
+      expect(controller.queuedMessages.steerNewest).not.toHaveBeenCalled()
+    })
+
+    it('Stop interrupts the running turn through the chat stop', () => {
+      const onStop = vi.fn()
+      renderComposer(baseController({ canStop: true }), {
+        avatar: avatar(null),
+        working: true,
+        onStop
+      })
+
+      expect(mocks.composer.current).toMatchObject({ working: true, canStop: true })
+      mocks.composer.current?.onStop?.()
+      expect(onStop).toHaveBeenCalledTimes(1)
+    })
+
+    it('sends the screen-context envelope ahead of the message, taken once per send', async () => {
+      const controller = baseController()
+      const screen = avatar('<screen-context>{}</screen-context>')
+      const { sendThroughLaunch } = renderComposer(controller, { avatar: screen })
+
+      await mocks.composer.current?.onSubmit('start the rounding fix', [])
+
+      const outgoing = '<screen-context>{}</screen-context>\nstart the rounding fix'
+      expect(screen.takeMessagePrefix).toHaveBeenCalledTimes(1)
+      expect(sendThroughLaunch).toHaveBeenCalledWith(outgoing, false, expect.any(Function))
+      expect(controller.send).toHaveBeenCalledWith(outgoing, [])
+    })
+
+    it('offers no engine switch', () => {
+      mocks.harness.current = { kind: 'switch' }
+      renderComposer(baseController(), { avatar: avatar(null) })
+
+      expect(mocks.composer.current?.harness).toBeUndefined()
+    })
+  })
 })

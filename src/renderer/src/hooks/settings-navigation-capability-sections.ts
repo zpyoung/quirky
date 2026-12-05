@@ -75,7 +75,6 @@ export function buildCapabilitySettingsSections({
       }),
       group: 'capabilities'
     },
-    ...getAvatarSettingsNavSections(isWebClient),
     // Why: only surfaced once Linear is connected — a capability that needs a
     // linked provider before the agent skill has anything to act on.
     ...(isLinearConnected
@@ -93,6 +92,7 @@ export function buildCapabilitySettingsSections({
           }
         ]
       : []),
+    ...getAvatarSettingsNavSections(isWebClient),
     ...(showDesktopOnlySettings
       ? [
           {
