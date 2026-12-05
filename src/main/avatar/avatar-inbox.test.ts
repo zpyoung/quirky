@@ -289,6 +289,21 @@ describe('AvatarInbox', () => {
     expect(wakePayload(host.host.sent[0]!.text).items).toHaveLength(2)
   })
 
+  it("sends the wake as the host's own turn, never stamped as your send", async () => {
+    const host = await avatarHost()
+    await pastSeed(host)
+
+    host.hold.offer(offer('loop-needs-you', 'loop:billing:needs-you', 'pick a fixture', true))
+    await vi.waitFor(() => expect(host.host.sent).toHaveLength(1))
+
+    const [caller, mutation] = host.host.raw.send.mock.calls[0]!
+    expect(caller).toEqual({ callerKey: 'avatar-wake' })
+    expect(mutation).not.toHaveProperty('userSend')
+    expect(mutation).not.toHaveProperty('personsMessage')
+    expect(mutation).toMatchObject({ body: { role: 'user' } })
+    expect(mutation).not.toHaveProperty('body.from')
+  })
+
   it('never merges a wake with your queued message, and the wake alone opens an inbox turn', async () => {
     const host = await avatarHost()
     await pastSeed(host)
