@@ -6,6 +6,7 @@ import {
   AvatarRuleRemoveParams,
   AvatarRulesParams,
   AvatarSetEnabledParams,
+  AvatarStateParams,
   AvatarThreadParams,
   type AvatarAnswerResult,
   type AvatarLogResult,
@@ -14,12 +15,14 @@ import {
   type AvatarRulesResult,
   type AvatarRpcErrorCode,
   type AvatarSetEnabledResult,
+  type AvatarStateResult,
   type AvatarThreadResult
 } from '../../../../shared/rpc-contract/avatar-params'
 import type { StableErrorCode } from '../../../../shared/public-rpc/error-contract'
 import type { StandingRule } from '../../../../shared/fork-workstreams/workstream-decision-types'
 import type { RuntimeConstructionServices } from '../../construction/runtime-construction-services'
 import type { AvatarStores } from '../../../avatar/avatar-stores'
+import { readAvatarState } from '../../../avatar/avatar-inbox'
 import type { AvatarItemActionRunner } from '../../../avatar/avatar-item-actions'
 import { AvatarRpcCallError } from '../../../avatar/avatar-rpc-port'
 import { AvatarSettlementError, type AvatarSettlement } from '../../../avatar/avatar-settle'
@@ -196,8 +199,18 @@ async function workstreamRules(
   })
 }
 
-/** Store-backed reads of the avatar's log and rules, your answers to its items and rules, and its chat and on/off switch from the avatar runtime. */
+/** Store-backed reads of the avatar's state, log and rules, your answers to its items and rules, and its chat and on/off switch from the avatar runtime. */
 export const AVATAR_METHODS = [
+  defineMethod({
+    name: 'avatar.state',
+    permission: 'workspace',
+    params: AvatarStateParams,
+    handler: (_params, context): AvatarStateResult => {
+      assertAvatarReader(context)
+      const avatar = requireAvatarRuntime(context.runtime)
+      return readAvatarState(avatar.state(), requireAvatarStores(context.runtime).inbox)
+    }
+  }),
   defineMethod({
     name: 'avatar.log',
     permission: 'workspace',

@@ -895,6 +895,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'avatar.ruleRemove': AvatarRuleRemoveParams,
   'avatar.rules': AvatarRulesParams,
   'avatar.setEnabled': AvatarSetEnabledParams,
+  'avatar.state': AvatarRulesParams,
   'avatar.thread': AvatarRulesParams,
   'browser.back': BrowserTarget,
   'browser.capture.start': BrowserTarget,
