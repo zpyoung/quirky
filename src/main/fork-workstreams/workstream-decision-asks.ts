@@ -13,6 +13,7 @@ import {
 } from '../../shared/fork-workstreams/workstream-decision-rules'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import { batchNotificationId, DecisionBatches } from './workstream-decision-batches'
+import { sendDecisionNow } from './workstream-decision-send-now'
 import {
   askNotificationId,
   decisionRequestId,
@@ -303,6 +304,14 @@ export class DecisionAsks {
     } else if (decision.batchId !== null && !this.deps.canMove(workstream.id)) {
       await this.batches.send(workstream.id, decision.batchId)
     }
+  }
+
+  /**
+   * Sends one waiting decision to the user at once, for a decision the avatar held and didn't get
+   * to; it never waits through a liaison window, after a restart included.
+   */
+  sendNow(workstreamId: string, decisionId: string): Promise<void> {
+    return sendDecisionNow(this.deps.workstreams, this.batches, workstreamId, decisionId)
   }
 
   /** Retires the notification a settled decision was part of, once nothing in it is still open. */

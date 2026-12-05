@@ -30,6 +30,18 @@ export class DecisionBatches {
       .batchId
   }
 
+  /**
+   * Opens the batch `batchId` for the workstream so `send` can deliver it now. Only the
+   * present-avatar path calls this, right before `send`; it never replaces a batch already open.
+   */
+  openById(workstreamId: string, batchId: string): boolean {
+    if (this.batches.has(workstreamId)) {
+      return false
+    }
+    this.open(workstreamId, batchId)
+    return true
+  }
+
   openBatchId(workstreamId: string): string | null {
     return this.batches.get(workstreamId)?.batchId ?? null
   }
