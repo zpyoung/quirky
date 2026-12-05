@@ -1,5 +1,9 @@
-import { vi } from 'vitest'
-import type { AvatarSessionState, AvatarSettings } from '../../shared/avatar/avatar-types'
+import { vi, type Mock } from 'vitest'
+import type {
+  AvatarLogEntry,
+  AvatarSessionState,
+  AvatarSettings
+} from '../../shared/avatar/avatar-types'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -10,7 +14,7 @@ import { AvatarDatabase } from './avatar-database'
 import { AVATAR_TOOL_FULL_NAME } from './avatar-launch-binding'
 import { AvatarRuntime } from './avatar-runtime'
 import type { AvatarLauncher, AvatarSessionHost } from './avatar-runtime-ports'
-import { createAvatarStores } from './avatar-stores'
+import { createAvatarStores, type AvatarStores } from './avatar-stores'
 
 // operation ids embed a 13-digit epoch, so the clock must look like a real one
 export const NOW = 1_765_000_000_000
@@ -37,16 +41,53 @@ function contextUsageAt(percentage: number) {
   }
 }
 
+type SendMutation = {
+  envelope: { clientOperationId: string }
+  body: { blocks: { type: string; text: string }[] }
+}
+type SendAnswer = {
+  ok: true
+  value: {
+    clientMessageId: string
+    submission: { clientMessageId: string; dispatchState: 'accepted'; providerItemId: null }
+  }
+}
+type ContextUsage = ReturnType<typeof contextUsageAt>
+
+/** The host's journal as a test sets it: rows, submissions, queued messages and working state. */
+export type FakeJournal = {
+  items: AgentJournalRenderItem[]
+  submissions: AgentJournalSubmission[]
+  working: boolean
+  percent: number
+  clearAnswers: ClearAnswer[]
+  queued: unknown[]
+}
+
+export type FakeHost = {
+  host: AvatarSessionHost
+  raw: {
+    send: Mock<(caller: { callerKey: string }, mutation: SendMutation) => Promise<SendAnswer>>
+    conversationCommand: Mock<() => Promise<ClearAnswer>>
+    close: Mock<() => Promise<void>>
+    readOptions: Mock<() => Promise<{ contextUsage: { current: ContextUsage } }>>
+  }
+  journal: FakeJournal
+  sent: SentTurn[]
+  completeTurn(sessionId: string, turnId: string): void
+  working(sessionId: string): void
+}
+
 /** A structured host that records what the runtime asks of it; tests drive its feeds by hand. */
-export function fakeHost() {
-  const journal: {
-    items: AgentJournalRenderItem[]
-    submissions: AgentJournalSubmission[]
-    working: boolean
-    percent: number
-    clearAnswers: ClearAnswer[]
-    queued: unknown[]
-  } = { items: [], submissions: [], working: false, percent: 0, clearAnswers: [], queued: [] }
+export function fakeHost(): FakeHost {
+  const journal: FakeJournal = {
+    items: [],
+    submissions: [],
+    working: false,
+    percent: 0,
+    clearAnswers: [],
+    queued: []
+  }
   const sent: SentTurn[] = []
   const feeds: {
     status?: (event: AgentSessionStatusEvent) => void
@@ -55,13 +96,7 @@ export function fakeHost() {
   const host = {
     deps: { store: { getRecord: () => ({ lease: { runtimeFence: 7 } }) } },
     send: vi.fn(
-      async (
-        caller: { callerKey: string },
-        mutation: {
-          envelope: { clientOperationId: string }
-          body: { blocks: { type: string; text: string }[] }
-        }
-      ) => {
+      async (caller: { callerKey: string }, mutation: SendMutation): Promise<SendAnswer> => {
         const clientMessageId = mutation.envelope.clientOperationId
         sent.push({
           callerKey: caller.callerKey,
@@ -78,7 +113,9 @@ export function fakeHost() {
       }
     ),
     waitForSendSettlement: vi.fn(),
-    conversationCommand: vi.fn(async () => journal.clearAnswers.shift() ?? { ok: true, value: {} }),
+    conversationCommand: vi.fn(
+      async (): Promise<ClearAnswer> => journal.clearAnswers.shift() ?? { ok: true, value: {} }
+    ),
     subscribeStatus: (subscriber: { emit: (event: AgentSessionStatusEvent) => void }) => {
       feeds.status = subscriber.emit
       return () => {}
@@ -124,28 +161,54 @@ export function fakeHost() {
   }
 }
 
-function fakeLauncher() {
+type FakeLauncher = AvatarLauncher & {
+  ensureHome: Mock<AvatarLauncher['ensureHome']>
+  launch: Mock<AvatarLauncher['launch']>
+  resume: Mock<AvatarLauncher['resume']>
+  providerConversationOf: Mock<AvatarLauncher['providerConversationOf']>
+  sessionHealth: Mock<AvatarLauncher['sessionHealth']>
+}
+
+function fakeLauncher(): { launcher: FakeLauncher; die: (sessionId: string) => void } {
   let minted = 0
   let deathListener: ((sessionId: string) => void) | null = null
-  const launcher = {
-    ensureHome: vi.fn(async () => HOME),
+  const launcher: FakeLauncher = {
+    ensureHome: vi.fn<AvatarLauncher['ensureHome']>(async () => HOME),
     mintSessionId: () => `avatar-${++minted}`,
-    launch: vi.fn(async (_args: { sessionId: string; prompt: string }) => ({ tabId: 'tab-1' })),
-    resume: vi.fn(async (_args: { sessionId: string; providerSessionId: string }) => {}),
-    providerConversationOf: vi.fn((_sessionId: string): string | null => 'provider-1'),
-    sessionHealth: vi.fn((_sessionId: string): 'alive' | 'crashed' | 'missing' => 'alive'),
+    launch: vi.fn<AvatarLauncher['launch']>(async () => ({ tabId: 'tab-1' })),
+    resume: vi.fn<AvatarLauncher['resume']>(async () => {}),
+    providerConversationOf: vi.fn<AvatarLauncher['providerConversationOf']>(() => 'provider-1'),
+    sessionHealth: vi.fn<AvatarLauncher['sessionHealth']>(() => 'alive'),
     onDeath: async (listener: (sessionId: string) => void) => {
       deathListener = listener
       return () => {}
     },
     worktreeIdOf: async () => 'folder:home-1'
-  } satisfies AvatarLauncher
-  return { launcher, die: (sessionId: string) => deathListener?.(sessionId) }
+  }
+  return {
+    launcher,
+    die: (sessionId: string) => {
+      deathListener?.(sessionId)
+    }
+  }
 }
 
-export function setup(
-  options: { saved?: AvatarSessionState; settings?: Partial<AvatarSettings> } = {}
-) {
+export type AvatarRigOptions = { saved?: AvatarSessionState; settings?: Partial<AvatarSettings> }
+
+/** One runtime over in-memory stores, a fake host and launcher, and recorded presence and timers. */
+export type AvatarRig = {
+  runtime: AvatarRuntime
+  stores: AvatarStores
+  host: FakeHost
+  launcher: FakeLauncher
+  die: (sessionId: string) => void
+  presence: boolean[]
+  timers: { run: () => void; delayMs: number }[]
+  saved: () => AvatarSessionState | null
+  logKinds: () => AvatarLogEntry['kind'][]
+}
+
+export function setup(options: AvatarRigOptions = {}): AvatarRig {
   const now = (): number => NOW
   const stores = createAvatarStores(new AvatarDatabase(':memory:'), now)
   let saved: AvatarSessionState | null = options.saved ?? null
@@ -197,7 +260,7 @@ export function setup(
 }
 
 /** Starts fresh and passes the init probe, so the avatar is running on `avatar-1`. */
-export async function running(options: Parameters<typeof setup>[0] = {}) {
+export async function running(options: AvatarRigOptions = {}): Promise<AvatarRig> {
   const rig = setup(options)
   await rig.runtime.start()
   rig.runtime.launchBinding().observeInit('avatar-1', [AVATAR_TOOL_FULL_NAME])
