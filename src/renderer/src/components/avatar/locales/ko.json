@@ -1,6 +1,93 @@
 {
   "components": {
     "avatar": {
+      "blocks": {
+        "action": {
+          "failed": "실패: {{code}}",
+          "unknown": "작업함"
+        },
+        "approve": "승인",
+        "askGone": "그 질문은 더 이상 답변을 기다리지 않습니다.",
+        "batch": {
+          "agent_one": "에이전트 {{count}}개",
+          "agent_other": "에이전트 {{count}}개",
+          "allAnswered": "{{count}}개 모두 답변됨",
+          "answered": "{{count}}개 이미 답변됨",
+          "from": "{{sources}}에서",
+          "loop_one": "루프 {{count}}개",
+          "loop_other": "루프 {{count}}개",
+          "needYou": "{{count}}개가 나를 기다림",
+          "other_one": "기타 {{count}}개",
+          "other_other": "기타 {{count}}개",
+          "watcher_one": "감시자 {{count}}개",
+          "watcher_other": "감시자 {{count}}개",
+          "workstream_one": "워크스트림 {{count}}개",
+          "workstream_other": "워크스트림 {{count}}개"
+        },
+        "claim": {
+          "checked": "{{label}} · {{state}} · {{time}} 확인",
+          "relayed": "{{source}} 전달 · {{age}}"
+        },
+        "day": {
+          "actions_one": "작업 {{count}}개",
+          "actions_other": "작업 {{count}}개",
+          "passed_one": "나에게 전달 {{count}}개",
+          "passed_other": "나에게 전달 {{count}}개",
+          "quiet": "로그에 새 항목 없음",
+          "refused_one": "Quirky가 거부 {{count}}개",
+          "refused_other": "Quirky가 거부 {{count}}개",
+          "settled_one": "대신 처리 {{count}}개",
+          "settled_other": "대신 처리 {{count}}개",
+          "since": "{{time}} 이후: {{counts}}",
+          "youActed_one": "내 변경 {{count}}개",
+          "youActed_other": "내 변경 {{count}}개"
+        },
+        "details": "세부 정보",
+        "kind": {
+          "ask": "질문",
+          "failed": "실패",
+          "finished": "완료",
+          "heimdallApproval": "감시자 승인",
+          "heimdallEscalation": "감시자 에스컬레이션",
+          "loopCap": "루프가 한도에 도달함",
+          "loopNeedsYou": "루프가 나를 필요로 함",
+          "loopPaused": "루프 일시 중지됨",
+          "reopened": "다시 열림",
+          "workstreamDecision": "워크스트림 결정",
+          "workstreamEscalation": "워크스트림 에스컬레이션"
+        },
+        "loop": {
+          "extend": "늘리고 재개",
+          "resume": "재개",
+          "stop": "중지"
+        },
+        "openOnHost": "{{host}}에서 열기",
+        "pairedHost": "페어링된 호스트",
+        "refreshed": "아바타 새로 고침 · {{time}}",
+        "rule": {
+          "enforced": "Quirky가 적용",
+          "makeRule": "규칙으로 만들기",
+          "notNow": "나중에",
+          "saved": "규칙 저장됨:",
+          "shown": "아바타에게 표시",
+          "suggests": "아바타가 규칙을 제안합니다"
+        },
+        "scope": {
+          "change": "범위 변경",
+          "chip": "범위: {{scope}}",
+          "global": "모든 프로젝트",
+          "narrow": "적용 대상",
+          "project": "프로젝트: {{name}}",
+          "repo": "저장소: {{name}}",
+          "workstream": "워크스트림: {{name}}"
+        },
+        "settled": {
+          "reopen": "다시 열기",
+          "reopened": "다시 열림",
+          "title": "대신 처리함",
+          "underRule": "“{{rule}}” 규칙에 따라"
+        }
+      },
       "composer": {
         "disabled": "아바타가 실행 중이 아닙니다",
         "label": "아바타에게 메시지 보내기",
@@ -26,6 +113,20 @@
         "nothingWaiting": "기다리는 항목 없음",
         "status": "지금: 프로젝트 {{projects}}개, 실행 중인 워크스트림 {{workstreams}}개, {{waiting}}.",
         "waiting": "{{count}}개가 기다리는 중"
+      },
+      "floor": {
+        "badge": "항상 나에게 옵니다 · {{reason}}",
+        "fromHost": "{{source}} · {{host}}에서",
+        "noSummary": "아바타가 요약을 추가하지 않았습니다.",
+        "note": "규칙과 관계없이 아바타는 이것을 결정할 수 없습니다.",
+        "originalWords": "요청자가 쓴 내용",
+        "reason": {
+          "approval": "승인이 필요합니다",
+          "irreversible": "되돌릴 수 없습니다",
+          "scopeChange": "범위가 바뀝니다"
+        },
+        "summary": "아바타 요약",
+        "yourAnswer": "내 답변"
       },
       "header": {
         "name": "아바타",

@@ -1,6 +1,93 @@
 {
   "components": {
     "avatar": {
+      "blocks": {
+        "action": {
+          "failed": "失败：{{code}}",
+          "unknown": "已操作"
+        },
+        "approve": "批准",
+        "askGone": "该问题已不再等待回答。",
+        "batch": {
+          "agent_one": "{{count}} 个智能体",
+          "agent_other": "{{count}} 个智能体",
+          "allAnswered": "全部 {{count}} 项已回答",
+          "answered": "{{count}} 项已回答",
+          "from": "来自 {{sources}}",
+          "loop_one": "{{count}} 个循环",
+          "loop_other": "{{count}} 个循环",
+          "needYou": "{{count}} 项需要你",
+          "other_one": "{{count}} 个其他",
+          "other_other": "{{count}} 个其他",
+          "watcher_one": "{{count}} 个监视器",
+          "watcher_other": "{{count}} 个监视器",
+          "workstream_one": "{{count}} 个工作流",
+          "workstream_other": "{{count}} 个工作流"
+        },
+        "claim": {
+          "checked": "{{label}} · {{state}} · {{time}} 已核实",
+          "relayed": "据 {{source}} · {{age}}"
+        },
+        "day": {
+          "actions_one": "{{count}} 个操作",
+          "actions_other": "{{count}} 个操作",
+          "passed_one": "{{count}} 项转交给你",
+          "passed_other": "{{count}} 项转交给你",
+          "quiet": "日志中没有新内容",
+          "refused_one": "{{count}} 项被 Quirky 拒绝",
+          "refused_other": "{{count}} 项被 Quirky 拒绝",
+          "settled_one": "{{count}} 项替你处理",
+          "settled_other": "{{count}} 项替你处理",
+          "since": "自 {{time}} 起：{{counts}}",
+          "youActed_one": "你做了 {{count}} 项更改",
+          "youActed_other": "你做了 {{count}} 项更改"
+        },
+        "details": "详情",
+        "kind": {
+          "ask": "问题",
+          "failed": "失败",
+          "finished": "已完成",
+          "heimdallApproval": "监视器批准",
+          "heimdallEscalation": "监视器上报",
+          "loopCap": "循环已达上限",
+          "loopNeedsYou": "循环需要你",
+          "loopPaused": "循环已暂停",
+          "reopened": "已重新打开",
+          "workstreamDecision": "工作流决定",
+          "workstreamEscalation": "工作流上报"
+        },
+        "loop": {
+          "extend": "延长并继续",
+          "resume": "继续",
+          "stop": "停止"
+        },
+        "openOnHost": "在 {{host}} 上打开",
+        "pairedHost": "已配对主机",
+        "refreshed": "化身已刷新 · {{time}}",
+        "rule": {
+          "enforced": "由 Quirky 强制执行",
+          "makeRule": "设为规则",
+          "notNow": "暂不",
+          "saved": "规则已保存：",
+          "shown": "展示给化身",
+          "suggests": "化身建议一条规则"
+        },
+        "scope": {
+          "change": "更改范围",
+          "chip": "范围：{{scope}}",
+          "global": "所有项目",
+          "narrow": "适用于",
+          "project": "项目：{{name}}",
+          "repo": "仓库：{{name}}",
+          "workstream": "工作流：{{name}}"
+        },
+        "settled": {
+          "reopen": "重新打开",
+          "reopened": "已重新打开",
+          "title": "已替你处理",
+          "underRule": "依据“{{rule}}”"
+        }
+      },
       "composer": {
         "disabled": "化身未在运行",
         "label": "给化身发消息",
@@ -26,6 +113,20 @@
         "nothingWaiting": "没有等你处理的事",
         "status": "当前：{{projects}} 个项目，{{workstreams}} 个工作流在运行，{{waiting}}。",
         "waiting": "{{count}} 项等你处理"
+      },
+      "floor": {
+        "badge": "始终交给你 · {{reason}}",
+        "fromHost": "{{source}} · 在 {{host}} 上",
+        "noSummary": "化身没有添加摘要。",
+        "note": "无论规则如何，化身都不能替你决定此事。",
+        "originalWords": "请求者的原话",
+        "reason": {
+          "approval": "需要你的批准",
+          "irreversible": "无法撤销",
+          "scopeChange": "会改变范围"
+        },
+        "summary": "化身的摘要",
+        "yourAnswer": "你的回答"
       },
       "header": {
         "name": "化身",

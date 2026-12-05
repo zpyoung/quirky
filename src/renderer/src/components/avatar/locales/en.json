@@ -1,6 +1,93 @@
 {
   "components": {
     "avatar": {
+      "blocks": {
+        "action": {
+          "failed": "failed: {{code}}",
+          "unknown": "Acted"
+        },
+        "approve": "Approve",
+        "askGone": "That question is no longer waiting.",
+        "batch": {
+          "agent_one": "{{count}} agent",
+          "agent_other": "{{count}} agents",
+          "allAnswered": "All {{count}} answered",
+          "answered": "{{count}} already answered",
+          "from": "from {{sources}}",
+          "loop_one": "{{count}} loop",
+          "loop_other": "{{count}} loops",
+          "needYou": "{{count}} need you",
+          "other_one": "{{count}} other",
+          "other_other": "{{count}} others",
+          "watcher_one": "{{count}} watcher",
+          "watcher_other": "{{count}} watchers",
+          "workstream_one": "{{count}} workstream",
+          "workstream_other": "{{count}} workstreams"
+        },
+        "claim": {
+          "checked": "{{label}} · {{state}} · checked {{time}}",
+          "relayed": "per {{source}} · {{age}}"
+        },
+        "day": {
+          "actions_one": "{{count}} action",
+          "actions_other": "{{count}} actions",
+          "passed_one": "{{count}} passed to you",
+          "passed_other": "{{count}} passed to you",
+          "quiet": "Nothing new in the log",
+          "refused_one": "{{count}} refused by Quirky",
+          "refused_other": "{{count}} refused by Quirky",
+          "settled_one": "{{count}} settled for you",
+          "settled_other": "{{count}} settled for you",
+          "since": "Since {{time}}: {{counts}}",
+          "youActed_one": "{{count}} change by you",
+          "youActed_other": "{{count}} changes by you"
+        },
+        "details": "Details",
+        "kind": {
+          "ask": "Question",
+          "failed": "Failed",
+          "finished": "Finished",
+          "heimdallApproval": "Watcher approval",
+          "heimdallEscalation": "Watcher escalation",
+          "loopCap": "Loop reached its cap",
+          "loopNeedsYou": "Loop needs you",
+          "loopPaused": "Loop paused",
+          "reopened": "Reopened",
+          "workstreamDecision": "Workstream decision",
+          "workstreamEscalation": "Workstream escalation"
+        },
+        "loop": {
+          "extend": "Extend and resume",
+          "resume": "Resume",
+          "stop": "Stop"
+        },
+        "openOnHost": "Open on {{host}}",
+        "pairedHost": "paired host",
+        "refreshed": "Avatar refreshed · {{time}}",
+        "rule": {
+          "enforced": "Enforced by Quirky",
+          "makeRule": "Make it a rule",
+          "notNow": "Not now",
+          "saved": "Rule saved:",
+          "shown": "Shown to the avatar",
+          "suggests": "Avatar suggests a rule"
+        },
+        "scope": {
+          "change": "Change scope",
+          "chip": "Scope: {{scope}}",
+          "global": "all projects",
+          "narrow": "Applies to",
+          "project": "project: {{name}}",
+          "repo": "repo: {{name}}",
+          "workstream": "workstream: {{name}}"
+        },
+        "settled": {
+          "reopen": "Reopen",
+          "reopened": "Reopened",
+          "title": "Settled for you",
+          "underRule": "under “{{rule}}”"
+        }
+      },
       "composer": {
         "disabled": "The avatar isn't running",
         "label": "Message the avatar",
@@ -26,6 +113,20 @@
         "nothingWaiting": "nothing waiting on you",
         "status": "Right now: {{projects}} projects, {{workstreams}} workstreams running, {{waiting}}.",
         "waiting": "{{count}} waiting on you"
+      },
+      "floor": {
+        "badge": "Always comes to you · {{reason}}",
+        "fromHost": "{{source}} · on {{host}}",
+        "noSummary": "The avatar added no summary.",
+        "note": "The avatar can’t settle this, whatever the rules say.",
+        "originalWords": "What the requester wrote",
+        "reason": {
+          "approval": "needs your approval",
+          "irreversible": "can’t be undone",
+          "scopeChange": "changes scope"
+        },
+        "summary": "Avatar’s summary",
+        "yourAnswer": "Your answer"
       },
       "header": {
         "name": "Avatar",

@@ -1,6 +1,93 @@
 {
   "components": {
     "avatar": {
+      "blocks": {
+        "action": {
+          "failed": "échec : {{code}}",
+          "unknown": "A agi"
+        },
+        "approve": "Approuver",
+        "askGone": "Cette question n’attend plus de réponse.",
+        "batch": {
+          "agent_one": "{{count}} agent",
+          "agent_other": "{{count}} agents",
+          "allAnswered": "Les {{count}} ont reçu une réponse",
+          "answered": "{{count}} déjà répondues",
+          "from": "de {{sources}}",
+          "loop_one": "{{count}} boucle",
+          "loop_other": "{{count}} boucles",
+          "needYou": "{{count}} vous attendent",
+          "other_one": "{{count}} autre",
+          "other_other": "{{count}} autres",
+          "watcher_one": "{{count}} surveillant",
+          "watcher_other": "{{count}} surveillants",
+          "workstream_one": "{{count}} flux de travail",
+          "workstream_other": "{{count}} flux de travail"
+        },
+        "claim": {
+          "checked": "{{label}} · {{state}} · vérifié {{time}}",
+          "relayed": "selon {{source}} · {{age}}"
+        },
+        "day": {
+          "actions_one": "{{count}} action",
+          "actions_other": "{{count}} actions",
+          "passed_one": "{{count}} transmise",
+          "passed_other": "{{count}} transmises",
+          "quiet": "Rien de nouveau dans le journal",
+          "refused_one": "{{count}} refusée par Quirky",
+          "refused_other": "{{count}} refusées par Quirky",
+          "settled_one": "{{count}} réglée pour vous",
+          "settled_other": "{{count}} réglées pour vous",
+          "since": "Depuis {{time}} : {{counts}}",
+          "youActed_one": "{{count}} modification de votre part",
+          "youActed_other": "{{count}} modifications de votre part"
+        },
+        "details": "Détails",
+        "kind": {
+          "ask": "Question",
+          "failed": "Échec",
+          "finished": "Terminé",
+          "heimdallApproval": "Approbation de surveillant",
+          "heimdallEscalation": "Escalade de surveillant",
+          "loopCap": "La boucle a atteint sa limite",
+          "loopNeedsYou": "La boucle a besoin de vous",
+          "loopPaused": "Boucle en pause",
+          "reopened": "Rouvert",
+          "workstreamDecision": "Décision de flux de travail",
+          "workstreamEscalation": "Escalade de flux de travail"
+        },
+        "loop": {
+          "extend": "Prolonger et reprendre",
+          "resume": "Reprendre",
+          "stop": "Arrêter"
+        },
+        "openOnHost": "Ouvrir sur {{host}}",
+        "pairedHost": "hôte associé",
+        "refreshed": "Avatar actualisé · {{time}}",
+        "rule": {
+          "enforced": "Appliquée par Quirky",
+          "makeRule": "En faire une règle",
+          "notNow": "Pas maintenant",
+          "saved": "Règle enregistrée :",
+          "shown": "Montrée à l’avatar",
+          "suggests": "L’avatar suggère une règle"
+        },
+        "scope": {
+          "change": "Modifier la portée",
+          "chip": "Portée : {{scope}}",
+          "global": "tous les projets",
+          "narrow": "S’applique à",
+          "project": "projet : {{name}}",
+          "repo": "dépôt : {{name}}",
+          "workstream": "flux de travail : {{name}}"
+        },
+        "settled": {
+          "reopen": "Rouvrir",
+          "reopened": "Rouvert",
+          "title": "Réglé pour vous",
+          "underRule": "selon « {{rule}} »"
+        }
+      },
       "composer": {
         "disabled": "L’avatar n’est pas en marche",
         "label": "Écrire à l’avatar",
@@ -26,6 +113,20 @@
         "nothingWaiting": "rien ne vous attend",
         "status": "En ce moment : {{projects}} projets, {{workstreams}} flux de travail en cours, {{waiting}}.",
         "waiting": "{{count}} vous attendent"
+      },
+      "floor": {
+        "badge": "Vous revient toujours · {{reason}}",
+        "fromHost": "{{source}} · sur {{host}}",
+        "noSummary": "L’avatar n’a ajouté aucun résumé.",
+        "note": "L’avatar ne peut pas trancher, quelles que soient les règles.",
+        "originalWords": "Ce qu’a écrit le demandeur",
+        "reason": {
+          "approval": "demande votre approbation",
+          "irreversible": "irréversible",
+          "scopeChange": "modifie le périmètre"
+        },
+        "summary": "Résumé de l’avatar",
+        "yourAnswer": "Votre réponse"
       },
       "header": {
         "name": "Avatar",
