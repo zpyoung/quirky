@@ -120,7 +120,8 @@ const START_WORK_VERBS = [
       ...(args.queueItems === undefined ? {} : { queueItems: args.queueItems })
     }),
     target: (args, hostId) => targetOf('worktree', args.worktreeId, hostId),
-    shellCommands: (params) => loopDoneCommands(params.config.done)
+    shellCommands: (params) => loopDoneCommands(params.config.done),
+    uncapped: (params) => params.config.caps.maxIterations === undefined
   }),
   rpcVerb({
     name: 'heimdall:enroll',
@@ -161,8 +162,12 @@ const START_WORK_VERBS = [
       })
       .strict(),
     toParams: (args) => ({ ...args }),
-    target: (args, hostId) =>
-      args.repo === undefined ? null : targetOf('repo', args.repo, hostId, args.repo),
+    target: (args, hostId) => {
+      if (args.repo !== undefined) {
+        return targetOf('repo', args.repo, hostId, args.repo)
+      }
+      return args.workspace === undefined ? null : targetOf('worktree', args.workspace, hostId)
+    },
     shellCommands: (params) => (params.precheck === undefined ? [] : [params.precheck.command])
   }),
   rpcVerb({

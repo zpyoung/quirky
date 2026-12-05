@@ -3,6 +3,7 @@ import { AvatarGateError } from './avatar-gate'
 import {
   BILLING_WORKTREE,
   SESSION_ID,
+  WEB_WORKTREE,
   createGateHarness,
   inboxItem,
   inboxTurn,
@@ -71,6 +72,37 @@ describe('avatar floor holds', () => {
       args: { repo: 'web-app', agent: 'claude', prompt: 'fix the readme typo' }
     })
     expect(harness.floor.holds[0]?.reasons).toEqual(['out-of-scope'])
+  })
+
+  it('holds an automation aimed at a worktree outside the turn, now that its workspace is its target', async () => {
+    const harness = createGateHarness(inboxTurn(['loop:local:loop-billing']))
+    const automation = {
+      name: 'nightly',
+      prompt: 'tidy up',
+      agentId: 'claude',
+      rrule: 'FREQ=DAILY',
+      dtstart: 1,
+      workspace: WEB_WORKTREE,
+      workspaceMode: 'existing'
+    }
+    await harness.gate.invoke(SESSION_ID, { verb: 'automation.create', args: automation })
+    expect(harness.floor.holds[0]?.reasons).toEqual(['out-of-scope'])
+  })
+
+  it('holds a loop with no iteration cap and says so on the card', async () => {
+    const harness = createGateHarness(userTurn('start a loop on billing-api'))
+    const { done: _done, ...noCommand } = loopConfig
+    await harness.gate.invoke(SESSION_ID, {
+      verb: 'loops:create',
+      args: {
+        worktreeId: BILLING_WORKTREE,
+        name: 'flaky',
+        agent: 'claude',
+        preset: 'until-done',
+        config: { ...noCommand, done: { evaluator: { condition: 'tests pass' } }, caps: {} }
+      }
+    })
+    expect(harness.floor.holds[0]?.reasons).toEqual(['uncapped-loop'])
   })
 
   it('SC-1: a request about what is on screen starts work without holding', async () => {

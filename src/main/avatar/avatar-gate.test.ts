@@ -172,7 +172,7 @@ describe('AvatarGate floor', () => {
 })
 
 describe('AvatarGate turn scope', () => {
-  it('holds an inbox turn mutation outside the batch and skips avatar verbs and targetless calls', async () => {
+  it('holds an inbox turn mutation outside the batch or with no target, and skips avatar verbs', async () => {
     const harness = createGateHarness(inboxTurn([loopKey('loop-billing')]))
     await harness.gate.invoke(SESSION_ID, {
       verb: 'loops:steer',
@@ -189,11 +189,13 @@ describe('AvatarGate turn scope', () => {
       verb: 'avatar_directive',
       args: { text: 'quiet until noon' }
     })
+    expect(harness.floor.holds).toEqual([])
+
     await harness.gate.invoke(SESSION_ID, {
       verb: 'workstream.create',
       args: { orchestratorAgent: 'claude' }
     })
-    expect(harness.floor.holds).toEqual([])
+    expect(harness.floor.holds[0]?.reasons).toEqual(['out-of-scope'])
   })
 
   it('builds the scope once per turn id and rebuilds it after the turn ends', async () => {

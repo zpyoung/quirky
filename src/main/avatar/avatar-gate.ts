@@ -192,12 +192,15 @@ export class AvatarGate {
     if (call.scopeChange(targetState)) {
       reasons.push('scope-change')
     }
-    if (
-      resolved !== null &&
-      !call.stopsWork &&
-      !(scope !== null && targetInTurnScope(scope, resolved))
-    ) {
+    const outOfScope =
+      resolved === null
+        ? verb.startsWork === true
+        : !(scope !== null && targetInTurnScope(scope, resolved))
+    if (outOfScope && !call.stopsWork) {
       reasons.push('out-of-scope')
+    }
+    if (call.uncapped) {
+      reasons.push('uncapped-loop')
     }
     if (
       verb.name === 'agent.launch' &&

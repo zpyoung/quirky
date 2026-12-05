@@ -19,7 +19,8 @@ export const AVATAR_FLOOR_REASON_VALUES = [
   'scope-change',
   'out-of-scope',
   'busy-folder',
-  'rule-removal'
+  'rule-removal',
+  'uncapped-loop'
 ] as const
 export type AvatarFloorReason = (typeof AVATAR_FLOOR_REASON_VALUES)[number]
 
@@ -30,7 +31,8 @@ const REASON_TEXT: Record<AvatarFloorReason, string> = {
   'scope-change': 'It changes what the work is meant to do or how it is accepted.',
   'out-of-scope': 'It acts on something outside what this turn is about.',
   'busy-folder': 'An agent is already working in that folder.',
-  'rule-removal': 'It removes a rule that limits the avatar.'
+  'rule-removal': 'It removes a rule that limits the avatar.',
+  'uncapped-loop': 'The loop has no iteration cap.'
 }
 
 export type AvatarFloorCommand = { command: string; repo: string | null }

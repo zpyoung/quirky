@@ -25,6 +25,8 @@ export type PreparedAvatarCall = {
   shellCommands: string[]
   irreversible: (targetState: AvatarTargetState) => boolean
   scopeChange: (targetState: AvatarTargetState) => boolean
+  /** The call starts a loop with no iteration cap, so it never reaches the cap that stops it for you. */
+  uncapped: boolean
 }
 
 export type AvatarVerbCommon<N extends string> = {
@@ -67,6 +69,7 @@ type RpcVerbSpec<N extends string, A, P> = AvatarVerbCommon<N> & {
   irreversible?: (params: P, targetState: AvatarTargetState) => boolean
   scopeChange?: (params: P, targetState: AvatarTargetState) => boolean
   shellCommands?: (params: P) => string[]
+  uncapped?: (params: P) => boolean
 }
 
 export function rpcVerb<const N extends string, A, P>(
@@ -80,6 +83,7 @@ export function rpcVerb<const N extends string, A, P>(
     irreversible,
     scopeChange,
     shellCommands,
+    uncapped,
     ...meta
   } = spec
   return {
@@ -100,7 +104,8 @@ export function rpcVerb<const N extends string, A, P>(
           stopsWork: stopsWork === true || (typeof stopsWork === 'function' && stopsWork(params)),
           shellCommands: shellCommands?.(params) ?? [],
           irreversible: (state) => irreversible?.(params, state) ?? false,
-          scopeChange: (state) => scopeChange?.(params, state) ?? false
+          scopeChange: (state) => scopeChange?.(params, state) ?? false,
+          uncapped: uncapped?.(params) ?? false
         }
       }
     }
