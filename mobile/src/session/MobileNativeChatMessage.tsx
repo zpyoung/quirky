@@ -53,6 +53,7 @@ import type { NativeChatTurnStatus } from './use-mobile-native-chat-turn-status'
 import { styles } from './mobile-native-chat-message-styles'
 import { agentMessageAttribution } from './mobile-agent-message-attribution'
 import { MobileNativeChatVisualContext } from './mobile-native-chat-visual-context'
+import { MobileNativeChatClaimContext } from './mobile-native-chat-claim-context'
 import { useMobileNativeChatFullMessage } from './MobileNativeChatFullContent'
 import { MobileNativeChatPacedProse } from './MobileNativeChatPacedProse'
 import { Prose } from './MobileNativeChatProse'
@@ -225,6 +226,8 @@ function MobileNativeChatMessageImpl({
   const openActions = useCallback(() => openSheet(pressedMessage.current), [openSheet])
   const onLongPress = INLINE_TEXT_SELECTION ? undefined : openActions
   const renderVisual = useContext(MobileNativeChatVisualContext) ?? undefined
+  const claimRenders = useContext(MobileNativeChatClaimContext)
+  const renderClaim = message.role === 'assistant' ? claimRenders?.(message.id) : undefined
   // Structured replies grow in place: only the last block of the newest row may still be typing.
   const growingBlock =
     message.role === 'assistant' && mayStillGrow && activeTurnIsWorking === true
@@ -346,6 +349,7 @@ function MobileNativeChatMessageImpl({
         onOpenFile={onOpenFile}
         onLongPress={onLongPress}
         renderVisual={message.role === 'assistant' ? renderVisual : undefined}
+        renderClaim={renderClaim}
         text={text}
         growing={block === growingBlock}
         revealing={revealing}
