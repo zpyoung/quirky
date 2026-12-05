@@ -22,7 +22,8 @@ type MockState = {
   chats: ChatProps[]
   chatHasTurns: boolean
   setAvatarEnabled: ReturnType<typeof vi.fn>
-  answerAvatarItem: ReturnType<typeof vi.fn>
+  refreshAvatarState: ReturnType<typeof vi.fn>
+  callRuntimeRpc: ReturnType<typeof vi.fn>
 }
 
 const mocks = vi.hoisted((): MockState => ({
@@ -32,7 +33,8 @@ const mocks = vi.hoisted((): MockState => ({
   // the chat mock draws the transcript's empty state only when a test says it has no turns
   chatHasTurns: true,
   setAvatarEnabled: vi.fn(async () => undefined),
-  answerAvatarItem: vi.fn(async () => undefined)
+  refreshAvatarState: vi.fn(async () => undefined),
+  callRuntimeRpc: vi.fn(async () => ({}))
 }))
 
 vi.mock('@/store', () => {
@@ -45,8 +47,10 @@ vi.mock('@/store', () => {
 vi.mock('./use-avatar-state', () => ({
   useAvatarState: () => mocks.data,
   setAvatarEnabled: mocks.setAvatarEnabled,
-  answerAvatarItem: mocks.answerAvatarItem
+  refreshAvatarState: mocks.refreshAvatarState
 }))
+
+vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
 
 vi.mock('@/components/chat/session/ChatSession', () => ({
   ChatSession: (props: ChatProps) => {
@@ -129,7 +133,8 @@ beforeEach(() => {
   mocks.chatHasTurns = true
   mocks.chats = []
   mocks.setAvatarEnabled.mockClear()
-  mocks.answerAvatarItem.mockClear()
+  mocks.refreshAvatarState.mockClear()
+  mocks.callRuntimeRpc.mockClear()
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -161,6 +166,10 @@ describe('AvatarPane', () => {
     expect(container.querySelector('[data-testid="avatar-context-chip"]')?.textContent).toContain(
       'refactor-invoices · billing-api'
     )
+    expect(props.avatar.feed).toMatchObject({ state: mocks.data.state, rules: null, log: [] })
+    // the chat's turn projection keys on the feed, so an unrelated re-render must keep it
+    render()
+    expect(lastChatProps().avatar.feed).toBe(props.avatar.feed)
   })
 
   it('stays hidden while the home workspace reveals the same tab, and focuses when the sidebar opens', () => {
@@ -202,7 +211,7 @@ describe('AvatarPane', () => {
     expect(pane().dataset.avatarPaneState).toBe('refreshed')
   })
 
-  it('down: banner with Restart, direct items with answer controls, a disabled composer and no chat', () => {
+  it('down: banner with Restart, direct items with answer controls, a disabled composer and no chat', async () => {
     mocks.data = {
       ...mocks.data,
       thread: null,
@@ -236,7 +245,7 @@ describe('AvatarPane', () => {
     expect(container.querySelectorAll('[data-testid="avatar-direct-item"]')).toHaveLength(2)
     const buttons = [...container.querySelectorAll('button')].map((button) => button.textContent)
     expect(buttons).toEqual(
-      expect.arrayContaining(['Restart', 'Extend', 'Stop it', 'Open on devbox'])
+      expect.arrayContaining(['Restart', 'Extend and resume', 'Stop', 'Open on devbox'])
     )
     expect(container.querySelector('textarea')?.disabled).toBe(true)
 
@@ -245,9 +254,13 @@ describe('AvatarPane', () => {
     )
     act(() => restart?.click())
     expect(mocks.setAvatarEnabled).toHaveBeenCalledWith(true)
-    const stop = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Stop it')
-    act(() => stop?.click())
-    expect(mocks.answerAvatarItem).toHaveBeenCalledWith({ itemId: 'itm_loop', optionId: 'stop' })
+    const stop = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Stop')
+    await act(async () => stop?.click())
+    expect(mocks.callRuntimeRpc).toHaveBeenCalledWith({ kind: 'local' }, 'avatar.answer', {
+      itemId: 'itm_loop',
+      optionId: 'stop'
+    })
+    expect(mocks.refreshAvatarState).toHaveBeenCalled()
   })
 
   it('down while switched off offers Turn on', () => {

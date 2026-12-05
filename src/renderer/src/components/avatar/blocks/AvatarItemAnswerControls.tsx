@@ -158,7 +158,8 @@ function DecisionControls({
 /**
  * The answer controls for one item the avatar passed to you, chosen by kind and source host:
  * workstream decisions use the decision controls, asks the ask card, loops and watchers their
- * own buttons, and remote items only their own host can answer get "Open on <host>".
+ * own buttons, finished or failed work a dismiss, and remote items only their own host can answer
+ * get "Open on <host>". Outside the avatar's chat it answers on the local host.
  */
 export function AvatarItemAnswerControls({ item }: { item: InboxItem }): React.JSX.Element {
   const controls = avatarItemControls(item)
@@ -221,6 +222,19 @@ export function AvatarItemAnswerControls({ item }: { item: InboxItem }): React.J
             onClick={() => answer({ optionId: 'yes' })}
           >
             {translate('components.avatar.blocks.approve', 'Approve')}
+          </Button>
+        )
+      case 'dismiss':
+        return (
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            className="self-start"
+            disabled={verb.pending}
+            onClick={() => void verb.run('avatar.answer', { itemId: item.id })}
+          >
+            {translate('components.avatar.items.dismiss', 'Dismiss')}
           </Button>
         )
       case 'escalation':

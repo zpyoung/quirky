@@ -136,18 +136,12 @@
         "usageWithReset": "{{percent}}% usado · se restablece a las {{time}}"
       },
       "items": {
-        "approve": "Aprobar",
         "dismiss": "Descartar",
-        "extend": "Ampliar",
-        "open": "Abrir",
-        "openOnHost": "Abrir en {{host}}",
-        "resume": "Reanudar",
         "sourceAsk": "Pregunta de un agente",
         "sourceLiaison": "Enlace del flujo de trabajo",
         "sourceLoop": "Bucle",
         "sourceWatcher": "Vigilante",
-        "sourceWork": "Trabajo",
-        "stop": "Detenerlo"
+        "sourceWork": "Trabajo"
       },
       "pane": {
         "starting": "El avatar se está iniciando…"

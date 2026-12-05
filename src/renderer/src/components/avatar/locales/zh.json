@@ -136,18 +136,12 @@
         "usageWithReset": "已用 {{percent}}% · {{time}} 重置"
       },
       "items": {
-        "approve": "批准",
         "dismiss": "忽略",
-        "extend": "延长",
-        "open": "打开",
-        "openOnHost": "在 {{host}} 上打开",
-        "resume": "恢复",
         "sourceAsk": "代理提问",
         "sourceLiaison": "工作流联络员",
         "sourceLoop": "循环",
         "sourceWatcher": "监视器",
-        "sourceWork": "工作",
-        "stop": "停止"
+        "sourceWork": "工作"
       },
       "pane": {
         "starting": "化身正在启动…"

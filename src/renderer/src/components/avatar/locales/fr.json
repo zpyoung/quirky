@@ -136,18 +136,12 @@
         "usageWithReset": "{{percent}} % utilisé · réinitialisation à {{time}}"
       },
       "items": {
-        "approve": "Approuver",
         "dismiss": "Ignorer",
-        "extend": "Prolonger",
-        "open": "Ouvrir",
-        "openOnHost": "Ouvrir sur {{host}}",
-        "resume": "Reprendre",
         "sourceAsk": "Question d’un agent",
         "sourceLiaison": "Agent de liaison du flux",
         "sourceLoop": "Boucle",
         "sourceWatcher": "Surveillant",
-        "sourceWork": "Travail",
-        "stop": "L’arrêter"
+        "sourceWork": "Travail"
       },
       "pane": {
         "starting": "L’avatar démarre…"

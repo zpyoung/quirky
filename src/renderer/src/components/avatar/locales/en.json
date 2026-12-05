@@ -136,18 +136,12 @@
         "usageWithReset": "{{percent}}% used · resets {{time}}"
       },
       "items": {
-        "approve": "Approve",
         "dismiss": "Dismiss",
-        "extend": "Extend",
-        "open": "Open",
-        "openOnHost": "Open on {{host}}",
-        "resume": "Resume",
         "sourceAsk": "Agent question",
         "sourceLiaison": "Workstream liaison",
         "sourceLoop": "Loop",
         "sourceWatcher": "Watcher",
-        "sourceWork": "Work",
-        "stop": "Stop it"
+        "sourceWork": "Work"
       },
       "pane": {
         "starting": "The avatar is starting…"

@@ -17,6 +17,7 @@ export type AvatarItemControls =
   | { kind: 'ask'; askId: string | null }
   | { kind: 'loop'; options: readonly ('extend' | 'resume' | 'stop')[] }
   | { kind: 'approve' }
+  | { kind: 'dismiss' }
   | { kind: 'text' }
 
 /**
@@ -49,9 +50,10 @@ export function avatarItemControls(item: InboxItem): AvatarItemControls {
     case 'heimdall-approval':
       return { kind: 'approve' }
     case 'heimdall-escalation':
+      return { kind: 'text' }
     case 'failed':
     case 'finished':
     case 'reopened':
-      return { kind: 'text' }
+      return { kind: 'dismiss' }
   }
 }

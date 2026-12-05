@@ -17,7 +17,9 @@ import { AvatarDownBanner } from './AvatarDownBanner'
 import { AvatarEmptyState } from './AvatarEmptyState'
 import { AvatarPaneHeader } from './AvatarPaneHeader'
 import { useNextSendScreenContext } from './use-screen-context'
-import { useAvatarState } from './use-avatar-state'
+import type { AvatarFeed } from './blocks/avatar-block-feed'
+import { AvatarChatContext } from './blocks/avatar-chat-context'
+import { refreshAvatarState, useAvatarState } from './use-avatar-state'
 
 const LOCAL_TARGET = { kind: 'local' } as const
 
@@ -53,13 +55,15 @@ function AvatarChat({
   engine,
   sidebarOpen,
   header,
-  needsYou
+  needsYou,
+  feed
 }: {
   thread: AvatarThreadResult
   engine: string | null
   sidebarOpen: boolean
   header: React.ReactNode
   needsYou: number
+  feed: AvatarFeed
 }): React.JSX.Element {
   const tab = useAppStore((s) =>
     (s.unifiedTabsByWorktree[thread.worktreeId] ?? []).find(
@@ -91,7 +95,8 @@ function AvatarChat({
         ) : undefined,
         emptyState: <AvatarEmptyState needsYou={needsYou} />,
         takeMessagePrefix: screen.takeEnvelope,
-        focusRequest
+        focusRequest,
+        feed
       }}
     />
   )
@@ -126,6 +131,10 @@ export default function AvatarPane({ sidebarOpen }: { sidebarOpen: boolean }): R
   const ruleCount = avatarRuleRows(rules).length
   const header = <AvatarPaneHeader session={state?.session ?? null} ruleCount={ruleCount} />
   const live = paneState !== 'down' && thread !== null
+  const feed = useMemo<AvatarFeed>(
+    () => ({ state, rules, log, refresh: refreshAvatarState }),
+    [state, rules, log]
+  )
 
   return (
     <div
@@ -140,16 +149,19 @@ export default function AvatarPane({ sidebarOpen }: { sidebarOpen: boolean }): R
           sidebarOpen={sidebarOpen}
           header={header}
           needsYou={state?.needsYou ?? 0}
+          feed={feed}
         />
       ) : (
         <>
           {header}
           <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
             {paneState === 'down' && state !== null ? (
-              <AvatarDownBanner
-                reason={state?.session.downReason ?? null}
-                items={avatarDirectItems(state?.items ?? [])}
-              />
+              <AvatarChatContext.Provider value={feed}>
+                <AvatarDownBanner
+                  reason={state?.session.downReason ?? null}
+                  items={avatarDirectItems(state?.items ?? [])}
+                />
+              </AvatarChatContext.Provider>
             ) : (
               <p className="px-3 py-3 text-sm text-muted-foreground">
                 {translate('components.avatar.pane.starting', 'The avatar is starting…')}

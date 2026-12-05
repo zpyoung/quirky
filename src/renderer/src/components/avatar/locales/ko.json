@@ -136,18 +136,12 @@
         "usageWithReset": "{{percent}}% 사용 · {{time}}에 초기화"
       },
       "items": {
-        "approve": "승인",
         "dismiss": "닫기",
-        "extend": "연장",
-        "open": "열기",
-        "openOnHost": "{{host}}에서 열기",
-        "resume": "재개",
         "sourceAsk": "에이전트 질문",
         "sourceLiaison": "워크스트림 연락 담당",
         "sourceLoop": "루프",
         "sourceWatcher": "감시자",
-        "sourceWork": "작업",
-        "stop": "멈추기"
+        "sourceWork": "작업"
       },
       "pane": {
         "starting": "아바타를 시작하는 중…"

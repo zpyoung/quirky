@@ -3,16 +3,9 @@ import { AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import { parseHoldKey } from '../../../../shared/avatar/avatar-hold-keys'
 import type { AvatarDownReason, InboxItem } from '../../../../shared/avatar/avatar-types'
-import { answerAvatarItem, setAvatarEnabled } from './use-avatar-state'
-
-/** Kinds a paired host answers only on its own screen. */
-const ANSWERED_ON_SOURCE = new Set<InboxItem['kind']>([
-  'workstream-decision',
-  'workstream-escalation',
-  'heimdall-approval'
-])
+import { AvatarItemAnswerControls } from './blocks/AvatarItemAnswerControls'
+import { setAvatarEnabled } from './use-avatar-state'
 
 function bannerText(reason: AvatarDownReason | null): string {
   switch (reason) {
@@ -62,107 +55,6 @@ function useItemAction(): {
       .finally(() => setPending(false))
   }
   return { pending, error, run }
-}
-
-function useHostName(hostId: string): string {
-  return useAppStore((s) => {
-    const environmentId = hostId.startsWith('runtime:') ? hostId.slice('runtime:'.length) : hostId
-    return s.runtimeEnvironments.find((env) => env.id === environmentId)?.name ?? environmentId
-  })
-}
-
-function openItemSource(item: InboxItem): void {
-  const store = useAppStore.getState()
-  const key = parseHoldKey(item.holdKey)
-  if (key?.kind === 'workstream-decision') {
-    store.openWorkstreamDashboard(key.workstreamId)
-  } else if (item.source.workstreamId) {
-    store.openWorkstreamDashboard(item.source.workstreamId)
-  } else if (key?.kind === 'heimdall') {
-    store.setActiveView('heimdall')
-  } else if (key?.kind === 'ask') {
-    store.setRightSidebarTab('ask')
-    store.setRightSidebarOpen(true)
-  }
-}
-
-/** The answer controls of one item the avatar couldn't take, by its kind and where it came from. */
-function DirectItemControls({ item }: { item: InboxItem }): React.JSX.Element {
-  const action = useItemAction()
-  const hostName = useHostName(item.hostId)
-  const answer = (optionId?: string): void =>
-    action.run(() =>
-      answerAvatarItem({ itemId: item.id, ...(optionId === undefined ? {} : { optionId }) })
-    )
-  const remote = item.remoteItemId !== null
-  let controls: React.ReactNode
-  if (remote && ANSWERED_ON_SOURCE.has(item.kind)) {
-    controls = (
-      <Button size="xs" variant="outline" onClick={() => openItemSource(item)}>
-        {translate('components.avatar.items.openOnHost', 'Open on {{host}}', { host: hostName })}
-      </Button>
-    )
-  } else if (item.kind === 'loop-cap') {
-    controls = (
-      <>
-        <Button size="xs" disabled={action.pending} onClick={() => answer('extend')}>
-          {translate('components.avatar.items.extend', 'Extend')}
-        </Button>
-        <Button
-          size="xs"
-          variant="outline"
-          disabled={action.pending}
-          onClick={() => answer('stop')}
-        >
-          {translate('components.avatar.items.stop', 'Stop it')}
-        </Button>
-      </>
-    )
-  } else if (item.kind === 'loop-needs-you' || item.kind === 'loop-paused') {
-    controls = (
-      <>
-        <Button size="xs" disabled={action.pending} onClick={() => answer('resume')}>
-          {translate('components.avatar.items.resume', 'Resume')}
-        </Button>
-        <Button
-          size="xs"
-          variant="outline"
-          disabled={action.pending}
-          onClick={() => answer('stop')}
-        >
-          {translate('components.avatar.items.stop', 'Stop it')}
-        </Button>
-      </>
-    )
-  } else if (item.kind === 'heimdall-approval') {
-    controls = (
-      <Button size="xs" disabled={action.pending} onClick={() => answer('yes')}>
-        {translate('components.avatar.items.approve', 'Approve')}
-      </Button>
-    )
-  } else if (item.kind === 'failed' || item.kind === 'finished' || item.kind === 'reopened') {
-    controls = (
-      <Button size="xs" variant="outline" disabled={action.pending} onClick={() => answer()}>
-        {translate('components.avatar.items.dismiss', 'Dismiss')}
-      </Button>
-    )
-  } else {
-    controls = (
-      <Button size="xs" variant="outline" onClick={() => openItemSource(item)}>
-        {translate('components.avatar.items.open', 'Open')}
-      </Button>
-    )
-  }
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {controls}
-      {action.error ? (
-        <span role="alert" className="text-xs text-destructive">
-          {action.error}
-        </span>
-      ) : null}
-    </div>
-  )
 }
 
 function sourceLabel(item: InboxItem): string {
@@ -246,7 +138,7 @@ export function AvatarDownBanner({
                 <span className="text-muted-foreground"> · </span>
                 <span className="line-clamp-3">{item.summary ?? item.originalText}</span>
               </p>
-              <DirectItemControls item={item} />
+              <AvatarItemAnswerControls item={item} />
             </li>
           ))}
         </ul>

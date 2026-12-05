@@ -9,8 +9,8 @@
         "approve": "承認",
         "askGone": "その質問はもう回答を待っていません。",
         "batch": {
-          "agent_one": "エージェント {{count}} 件",
-          "agent_other": "エージェント {{count}} 件",
+          "agent_one": "Agent {{count}} 件",
+          "agent_other": "Agent {{count}} 件",
           "allAnswered": "{{count}} 件すべて回答済み",
           "answered": "{{count}} 件は回答済み",
           "from": "{{sources}} から",
@@ -99,14 +99,14 @@
         "seeing": "表示中"
       },
       "down": {
-        "crashed": "アバターが実行されていないため、ワークストリーム、ループ、エージェントからの連絡は直接届きます。",
-        "disabled": "アバターがオフのため、ワークストリーム、ループ、エージェントからの連絡は直接届きます。",
+        "crashed": "アバターが実行されていないため、ワークストリーム、ループ、Agent からの連絡は直接届きます。",
+        "disabled": "アバターがオフのため、ワークストリーム、ループ、Agent からの連絡は直接届きます。",
         "noEngine": "アバターのエンジンでは実行できません。設定で Claude を選んでください。",
         "openSettings": "設定を開く",
         "restart": "再起動",
-        "restartBudget": "再起動が多すぎたためアバターは停止しました。ワークストリーム、ループ、エージェントからの連絡は直接届きます。",
+        "restartBudget": "再起動が多すぎたためアバターは停止しました。ワークストリーム、ループ、Agent からの連絡は直接届きます。",
         "turnOn": "オンにする",
-        "usage": "アバターの使用量が上限に達したため、リセットされるまでワークストリーム、ループ、エージェントからの連絡は直接届きます。"
+        "usage": "アバターの使用量が上限に達したため、リセットされるまでワークストリーム、ループ、Agent からの連絡は直接届きます。"
       },
       "empty": {
         "greeting": "こんにちは。Quirky で動いているすべてへの入り口です。やりたいことを教えてくれれば始めます。判断が必要なことはお知らせします。",
@@ -136,18 +136,12 @@
         "usageWithReset": "{{percent}}% 使用 · {{time}} にリセット"
       },
       "items": {
-        "approve": "承認",
         "dismiss": "閉じる",
-        "extend": "延長",
-        "open": "開く",
-        "openOnHost": "{{host}} で開く",
-        "resume": "再開",
-        "sourceAsk": "エージェントからの質問",
+        "sourceAsk": "Agent からの質問",
         "sourceLiaison": "ワークストリームのリエゾン",
         "sourceLoop": "ループ",
         "sourceWatcher": "ウォッチャー",
-        "sourceWork": "作業",
-        "stop": "停止する"
+        "sourceWork": "作業"
       },
       "pane": {
         "starting": "アバターを起動しています…"
@@ -174,9 +168,9 @@
         "youSaid": "{{day}} にあなたが指定"
       },
       "settings": {
-        "description": "Quirky で動いているすべてにつながる、常時稼働のエージェントチャット。",
+        "description": "Quirky で動いているすべてにつながる、常時稼働の Agent チャット。",
         "enabled": "アバターを実行",
-        "enabledHint": "オフの間は、ワークストリーム、ループ、エージェントからの連絡が直接届きます。",
+        "enabledHint": "オフの間は、ワークストリーム、ループ、Agent からの連絡が直接届きます。",
         "engine": "エンジン",
         "engineHint": "アバターを実行できるエンジンは Claude だけです。",
         "keywordAssistant": "アシスタント",
