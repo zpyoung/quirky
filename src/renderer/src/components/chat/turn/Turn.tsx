@@ -25,6 +25,7 @@ import {
 } from '../../fork-workstreams/WorkstreamDecisionBatchRow'
 import { parseBrainstormEventTurn } from '../../../../../shared/agent-session-brainstorm/brainstorm-events'
 import { NativeChatRewindAction } from '../../native-chat/NativeChatRewindAction'
+import { AvatarBlockView, isAvatarBlock } from '../../avatar/blocks/AvatarBlockView'
 import { brainstormEventSummary } from '../brainstorm/brainstorm-event-summary'
 import { BrainstormStepBlock } from '../brainstorm/BrainstormStepBlock'
 import { AgentsCard } from '../cards/AgentsCard'
@@ -126,11 +127,13 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
 function BlockView({
   block,
   place,
-  turnEnded
+  turnEnded,
+  turnId
 }: {
   block: ChatBlock
   place: NativeChatTurnPlace
   turnEnded: boolean
+  turnId: string | null
 }): React.JSX.Element | null {
   const { roster, watchAgentsCard, sessionId, target } = useChatTurnEnv()
   const readFullItem = useCallback(
@@ -147,6 +150,7 @@ function BlockView({
           text={block.text}
           streaming={block.streaming}
           tone={place === 'rail' ? 'rail' : 'answer'}
+          turnId={turnId}
         />
       )
     case 'reasoning':
@@ -198,6 +202,14 @@ function BlockView({
           decisionId={block.decisionId}
         />
       )
+    case 'avatar-day':
+    case 'avatar-action':
+    case 'avatar-batch':
+    case 'avatar-settled':
+    case 'avatar-refreshed':
+    case 'avatar-rule-suggestion':
+    case 'avatar-rule-confirm':
+      return <AvatarBlockView block={block} />
     case 'status':
       return (
         <div className="text-xs text-chat-foreground-faint">
@@ -226,6 +238,18 @@ function blockKey(block: ChatBlock, index: number): string {
       return `workstream-decision-batch-${block.workstreamId}-${block.batchId}`
     case 'workstream-settled-for-you':
       return `workstream-settled-for-you-${block.workstreamId}-${block.decisionId}`
+    case 'avatar-day':
+      return `avatar-day-${block.dayStart}`
+    case 'avatar-action':
+    case 'avatar-settled':
+      return `avatar-log-${block.entry.id}`
+    case 'avatar-batch':
+      return `avatar-batch-${block.batchId}`
+    case 'avatar-refreshed':
+      return `avatar-refreshed-${block.itemId}`
+    case 'avatar-rule-suggestion':
+    case 'avatar-rule-confirm':
+      return `${block.type}-${block.rule.id}`
     case 'ask':
     case 'changes':
     case 'error':
@@ -297,6 +321,13 @@ function rowKindOf(block: ChatBlock): { kind: NativeChatTurnRowKind; durationMs?
     case 'workstream-activity':
     case 'workstream-decision-batch':
     case 'workstream-settled-for-you':
+    case 'avatar-day':
+    case 'avatar-action':
+    case 'avatar-settled':
+    case 'avatar-refreshed':
+    case 'avatar-rule-confirm':
+    case 'avatar-batch':
+    case 'avatar-rule-suggestion':
       return { kind: 'card' }
   }
 }
@@ -322,8 +353,11 @@ export function Turn({
   onToggle: (turnKey: string) => void
 }): React.JSX.Element {
   const end = turn.end
+  const leadCount = turn.blocks.findIndex((block) => block.type !== 'avatar-day')
+  const leading = leadCount === -1 ? turn.blocks : turn.blocks.slice(0, leadCount)
+  const blocks = leadCount === -1 ? [] : turn.blocks.slice(leadCount)
   const layout = nativeChatTurnLayout({
-    rows: turn.blocks.map(rowKindOf),
+    rows: blocks.map(rowKindOf),
     lifecycle: nativeChatTurnLifecycle({
       record:
         end !== null
@@ -339,7 +373,7 @@ export function Turn({
   const stubbed = layout.foldable && !isLatest
   const firstRailIndex = layout.places.indexOf('rail')
 
-  const answerMarkdown = turn.blocks
+  const answerMarkdown = blocks
     .flatMap((block, blockIndex) =>
       block.type === 'prose' && layout.places[blockIndex] === 'answer' ? [block.text] : []
     )
@@ -348,7 +382,7 @@ export function Turn({
     answerMarkdown !== '' &&
     (layout.ending === 'answer' || layout.ending === 'stopped' || layout.ending === 'interrupted')
 
-  const frames = turn.blocks.flatMap((block, blockIndex) => {
+  const frames = blocks.flatMap((block, blockIndex) => {
     const place = layout.places[blockIndex] ?? 'card'
     const frame = (
       <TurnBlockFrame
@@ -356,7 +390,7 @@ export function Turn({
         place={place}
         hidden={folded && place === 'rail'}
       >
-        <BlockView block={block} place={place} turnEnded={end !== null} />
+        <BlockView block={block} place={place} turnEnded={end !== null} turnId={turn.turnId} />
       </TurnBlockFrame>
     )
     return stubbed && blockIndex === firstRailIndex
@@ -380,6 +414,11 @@ export function Turn({
       })}
       data-turn-key={turn.key}
     >
+      {leading.map((block, blockIndex) =>
+        isAvatarBlock(block) ? (
+          <AvatarBlockView key={blockKey(block, blockIndex)} block={block} />
+        ) : null
+      )}
       <div
         aria-hidden="true"
         className="my-1.5 flex items-center gap-2 text-2xs uppercase tracking-wide text-chat-foreground-faint"

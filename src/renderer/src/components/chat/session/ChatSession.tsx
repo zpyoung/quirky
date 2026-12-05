@@ -57,6 +57,7 @@ import { ChatErrorActionsProvider } from '../turn/chat-error-actions'
 import { useChatMarkdownWiring } from '../turn/use-chat-markdown-wiring'
 import type { ComposerHandle } from '../composer/composer-types'
 import { BackgroundTasksPanel } from './BackgroundTasksPanel'
+import type { AvatarFeed } from '../../avatar/blocks/avatar-block-feed'
 import { ChatFindBar } from './ChatFindBar'
 import { chatFindGeometry, chatFindScrollDelta } from './chat-find-visibility'
 import { ChatSessionComposer } from './ChatSessionComposer'
@@ -76,6 +77,8 @@ export type ChatSessionProps = {
   isVisible: boolean
   /** This pane's split group holds focus; a revealed sibling column must not take the caret. */
   isFocusedGroup: boolean
+  /** Set only by the avatar pane; see `ChatViewProps.avatarFeed`. */
+  avatarFeed?: AvatarFeed
 }
 
 type OpenPanel =
@@ -403,6 +406,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
           agent={agent}
           target={target}
           tabId={tabId}
+          {...(props.avatarFeed ? { avatarFeed: props.avatarFeed } : {})}
           onOpenPlan={onOpenPlan}
           onOpenVisual={onOpenVisual}
           onForked={onForked}
