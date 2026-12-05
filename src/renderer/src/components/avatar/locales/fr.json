@@ -1,0 +1,98 @@
+{
+  "components": {
+    "avatar": {
+      "composer": {
+        "disabled": "L’avatar n’est pas en marche",
+        "label": "Écrire à l’avatar",
+        "send": "Envoyer"
+      },
+      "context": {
+        "clear": "Ne pas envoyer ce que vous regardez",
+        "home": "Accueil",
+        "seeing": "Voit"
+      },
+      "down": {
+        "crashed": "L’avatar n’est pas en marche, donc les flux de travail, les boucles et les agents vous parviennent directement.",
+        "disabled": "L’avatar est désactivé, donc les flux de travail, les boucles et les agents vous parviennent directement.",
+        "noEngine": "Le moteur de l’avatar ne peut pas le faire tourner. Choisissez Claude dans les Réglages.",
+        "openSettings": "Ouvrir les réglages",
+        "restart": "Redémarrer",
+        "restartBudget": "L’avatar s’est arrêté après trop de redémarrages, donc les flux de travail, les boucles et les agents vous parviennent directement.",
+        "turnOn": "Activer",
+        "usage": "L’avatar a épuisé son quota, donc les flux de travail, les boucles et les agents vous parviennent directement jusqu’à sa réinitialisation."
+      },
+      "empty": {
+        "greeting": "Bonjour. Je suis votre porte d’entrée vers tout ce qui tourne dans Quirky. Dites-moi ce que vous voulez faire et je le lance, et je vous apporte tout ce qui demande une décision.",
+        "nothingWaiting": "rien ne vous attend",
+        "status": "En ce moment : {{projects}} projets, {{workstreams}} flux de travail en cours, {{waiting}}.",
+        "waiting": "{{count}} vous attendent"
+      },
+      "header": {
+        "name": "Avatar",
+        "rules": "Règles ({{count}})",
+        "stopped": "arrêté",
+        "usage": "{{percent}} % utilisé",
+        "usageWithReset": "{{percent}} % utilisé · réinitialisation à {{time}}"
+      },
+      "items": {
+        "approve": "Approuver",
+        "dismiss": "Ignorer",
+        "extend": "Prolonger",
+        "open": "Ouvrir",
+        "openOnHost": "Ouvrir sur {{host}}",
+        "resume": "Reprendre",
+        "sourceAsk": "Question d’un agent",
+        "sourceLiaison": "Agent de liaison du flux",
+        "sourceLoop": "Boucle",
+        "sourceWatcher": "Surveillant",
+        "sourceWork": "Travail",
+        "stop": "L’arrêter"
+      },
+      "pane": {
+        "starting": "L’avatar démarre…"
+      },
+      "rules": {
+        "acceptedSuggestion": "Suggestion acceptée le {{day}}",
+        "back": "Avatar",
+        "confirm": "Confirmer",
+        "description": "Ce que suivent l’avatar et les agents de liaison de vos flux de travail. Dites « oublie cette règle » dans le chat ou supprimez-en une ici.",
+        "empty": "Aucune règle pour l’instant. Dites à l’avatar « désormais… » ou « demande toujours avant de… » et elle apparaîtra ici.",
+        "enforced": "Appliquée par Quirky",
+        "floorBody": "Actions destructrices et catégories d’approbation de Quirky · tout ce qui sort du travail que vous lui avez confié · changements de portée ou d’acceptation d’un objectif · tout ce qui est irréversible",
+        "floorTitle": "Vous revient toujours (fixe)",
+        "proposed": "Proposée",
+        "remove": "Supprimer",
+        "scopeGlobal": "tous les projets",
+        "scopeProject": "projet : {{name}}",
+        "scopeRepo": "dépôt : {{name}}",
+        "scopeWorkstream": "flux de travail : {{name}}",
+        "shown": "Montrée à l’avatar",
+        "shownWithLiaison": "Montrée à l’avatar et à l’agent de liaison",
+        "suggested": "Suggérée le {{day}}",
+        "title": "Règles",
+        "youSaid": "Vous l’avez dit le {{day}}"
+      },
+      "settings": {
+        "description": "Un chat d’agent toujours actif qui ouvre sur tout ce qui tourne dans Quirky.",
+        "enabled": "Faire tourner l’avatar",
+        "enabledHint": "Tant qu’il est désactivé, les flux de travail, les boucles et les agents vous parviennent directement.",
+        "engine": "Moteur",
+        "engineHint": "Claude est le seul moteur capable de faire tourner l’avatar.",
+        "keywordAssistant": "assistant",
+        "keywordAvatar": "avatar",
+        "keywordEngine": "moteur",
+        "title": "Avatar",
+        "unavailable": "Cet hôte ne fait pas tourner l’avatar."
+      },
+      "status": {
+        "idleAria": "Ouvrir l’avatar",
+        "needsYou": "{{count}} vous attendent",
+        "needsYouAria": "{{count}} vous attendent. Cliquez pour ouvrir l’avatar.",
+        "off": "Avatar désactivé",
+        "offAria": "L’avatar est désactivé. Cliquez pour l’ouvrir.",
+        "stopped": "Avatar arrêté",
+        "stoppedAria": "L’avatar n’est pas en marche ; {{count}} vous parviennent directement. Cliquez pour l’ouvrir."
+      }
+    }
+  }
+}

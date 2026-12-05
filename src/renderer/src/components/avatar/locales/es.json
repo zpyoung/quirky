@@ -1,0 +1,98 @@
+{
+  "components": {
+    "avatar": {
+      "composer": {
+        "disabled": "El avatar no está en marcha",
+        "label": "Escribe al avatar",
+        "send": "Enviar"
+      },
+      "context": {
+        "clear": "No enviar lo que estás viendo",
+        "home": "Inicio",
+        "seeing": "Viendo"
+      },
+      "down": {
+        "crashed": "El avatar no está en marcha, así que los flujos de trabajo, los bucles y los agentes te llegan directamente.",
+        "disabled": "El avatar está apagado, así que los flujos de trabajo, los bucles y los agentes te llegan directamente.",
+        "noEngine": "El motor del avatar no puede ejecutarlo. Elige Claude en Ajustes.",
+        "openSettings": "Abrir ajustes",
+        "restart": "Reiniciar",
+        "restartBudget": "El avatar se detuvo tras reiniciarse demasiadas veces, así que los flujos de trabajo, los bucles y los agentes te llegan directamente.",
+        "turnOn": "Encender",
+        "usage": "El avatar agotó su uso, así que los flujos de trabajo, los bucles y los agentes te llegan directamente hasta que se restablezca."
+      },
+      "empty": {
+        "greeting": "Hola. Soy tu entrada a todo lo que se ejecuta en Quirky. Dime qué quieres hacer y lo pondré en marcha, y te traeré todo lo que necesite una decisión.",
+        "nothingWaiting": "nada esperándote",
+        "status": "Ahora mismo: {{projects}} proyectos, {{workstreams}} flujos de trabajo en marcha, {{waiting}}.",
+        "waiting": "{{count}} esperándote"
+      },
+      "header": {
+        "name": "Avatar",
+        "rules": "Reglas ({{count}})",
+        "stopped": "detenido",
+        "usage": "{{percent}}% usado",
+        "usageWithReset": "{{percent}}% usado · se restablece a las {{time}}"
+      },
+      "items": {
+        "approve": "Aprobar",
+        "dismiss": "Descartar",
+        "extend": "Ampliar",
+        "open": "Abrir",
+        "openOnHost": "Abrir en {{host}}",
+        "resume": "Reanudar",
+        "sourceAsk": "Pregunta de un agente",
+        "sourceLiaison": "Enlace del flujo de trabajo",
+        "sourceLoop": "Bucle",
+        "sourceWatcher": "Vigilante",
+        "sourceWork": "Trabajo",
+        "stop": "Detenerlo"
+      },
+      "pane": {
+        "starting": "El avatar se está iniciando…"
+      },
+      "rules": {
+        "acceptedSuggestion": "Sugerencia aceptada el {{day}}",
+        "back": "Avatar",
+        "confirm": "Confirmar",
+        "description": "Lo que siguen el avatar y los enlaces de tus flujos de trabajo. Di \"olvida esa regla\" en el chat o elimina una aquí.",
+        "empty": "Aún no hay reglas. Dile al avatar \"a partir de ahora…\" o \"pregunta siempre antes de…\" y aparecerá aquí.",
+        "enforced": "Aplicada por Quirky",
+        "floorBody": "Acciones destructivas y las categorías de aprobación de Quirky · cualquier cosa fuera del trabajo que le diste · cambios en el alcance o la aceptación de un objetivo · cualquier cosa irreversible",
+        "floorTitle": "Siempre te llega a ti (fijo)",
+        "proposed": "Propuesta",
+        "remove": "Eliminar",
+        "scopeGlobal": "todos los proyectos",
+        "scopeProject": "proyecto: {{name}}",
+        "scopeRepo": "repositorio: {{name}}",
+        "scopeWorkstream": "flujo de trabajo: {{name}}",
+        "shown": "Se muestra al avatar",
+        "shownWithLiaison": "Se muestra al avatar y al enlace",
+        "suggested": "Sugerida el {{day}}",
+        "title": "Reglas",
+        "youSaid": "Lo dijiste el {{day}}"
+      },
+      "settings": {
+        "description": "Un chat con un agente siempre activo que da acceso a todo lo que se ejecuta en Quirky.",
+        "enabled": "Ejecutar el avatar",
+        "enabledHint": "Mientras esté apagado, los flujos de trabajo, los bucles y los agentes te llegan directamente.",
+        "engine": "Motor",
+        "engineHint": "Claude es el único motor que puede ejecutar el avatar.",
+        "keywordAssistant": "asistente",
+        "keywordAvatar": "avatar",
+        "keywordEngine": "motor",
+        "title": "Avatar",
+        "unavailable": "Este host no ejecuta el avatar."
+      },
+      "status": {
+        "idleAria": "Abrir el avatar",
+        "needsYou": "{{count}} te necesitan",
+        "needsYouAria": "{{count}} te necesitan. Haz clic para abrir el avatar.",
+        "off": "Avatar apagado",
+        "offAria": "El avatar está apagado. Haz clic para abrirlo.",
+        "stopped": "Avatar detenido",
+        "stoppedAria": "El avatar no está en marcha; {{count}} te llegan directamente. Haz clic para abrirlo."
+      }
+    }
+  }
+}
