@@ -159,10 +159,39 @@ function isUnsettleableKind(kind: InboxItemKind): boolean {
   return AVATAR_UNSETTLEABLE_KINDS.some((unsettleable) => unsettleable === kind)
 }
 
+/** The verbs that settle each kind, per the Settle table. A kind with none is settled only by a judgment rule. */
+const SETTLE_VERBS_BY_KIND: Partial<Record<InboxItemKind, readonly string[]>> = {
+  'loop-cap': ['loops:resume', 'loops:edit'],
+  'loop-needs-you': ['loops:resume'],
+  'loop-paused': ['loops:resume'],
+  'heimdall-escalation': ['heimdall:command'],
+  ask: ['ask.answer']
+}
+
+/**
+ * True when the rule is about this item: an action rule names the kind's settle verb, and a
+ * judgment rule lists the kind among the kinds it covers.
+ */
+export function ruleCoversItem(
+  rule: Pick<AvatarRule, 'kind' | 'action' | 'coversKinds'>,
+  kind: InboxItemKind
+): boolean {
+  if (rule.kind === 'action') {
+    const verb = rule.action?.verb
+    return verb !== undefined && (SETTLE_VERBS_BY_KIND[kind] ?? []).includes(verb)
+  }
+  return rule.coversKinds?.includes(kind) ?? false
+}
+
+/** The kinds a judgment rule proposed from these items may cover: theirs, minus the kinds that are yours. */
+export function settleableKinds(kinds: readonly InboxItemKind[]): InboxItemKind[] {
+  return [...new Set(kinds)].filter((kind) => !isUnsettleableKind(kind) && kind !== 'reopened')
+}
+
 /**
  * Why `avatar_settle` may not settle this item under this rule, or null when it may. The rule
- * must be confirmed, active, authorizing (judgment or allow) and in scope; the item must be open,
- * off the floor, and of a kind the avatar may settle.
+ * must be confirmed, active, authorizing (judgment or allow), in scope and about the item's kind;
+ * the item must be open, off the floor, and of a kind the avatar may settle.
  */
 export function settleRefusal(
   rule: AvatarRule,
@@ -186,6 +215,9 @@ export function settleRefusal(
   }
   if (!ruleApplies(rule, context)) {
     return 'rule-out-of-scope'
+  }
+  if (!ruleCoversItem(rule, item.kind)) {
+    return 'rule-does-not-cover'
   }
   return null
 }

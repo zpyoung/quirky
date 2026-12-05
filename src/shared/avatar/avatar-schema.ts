@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { openEnum } from '../zod-salvage'
+import { openEnum, salvagingArray } from '../zod-salvage'
 import type { NotificationDispatchRequest } from '../notification-settings-types'
 import {
   ACTION_RULE_EFFECT_VALUES,
@@ -94,6 +94,10 @@ export const avatarRuleSchema: z.ZodType<AvatarRule, unknown> = z.looseObject({
   kind: openEnum(AVATAR_RULE_KIND_VALUES, 'judgment'),
   action: actionRuleSpecSchema.nullable(),
   scope: ruleScopeSchema,
+  // a record from before coverage existed, or a kind this build doesn't know, covers less
+  coversKinds: salvagingArray(z.enum(INBOX_ITEM_KIND_VALUES))
+    .nullish()
+    .transform((kinds) => kinds ?? null),
   state: openEnum(AVATAR_RULE_STATE_VALUES, 'proposed'),
   createdBy: openEnum(AVATAR_RULE_AUTHOR_VALUES, 'avatar'),
   createdAt: z.number(),

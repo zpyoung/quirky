@@ -5,6 +5,7 @@ import type {
   AvatarRule,
   AvatarRuleAuthor,
   AvatarRuleKind,
+  InboxItemKind,
   RuleScope
 } from '../../shared/avatar/avatar-types'
 import { createTimeOrderedId } from '../time-ordered-id'
@@ -15,6 +16,8 @@ export type AvatarRuleInput = {
   kind: AvatarRuleKind
   action: ActionRuleSpec | null
   scope: RuleScope
+  /** Ignored for an action rule. */
+  coversKinds?: InboxItemKind[] | null
 }
 
 function toRule(row: Record<string, unknown> | undefined): AvatarRule | null {
@@ -41,6 +44,7 @@ export class AvatarRuleStore {
       kind: input.kind,
       action: input.kind === 'action' ? input.action : null,
       scope: input.scope,
+      coversKinds: input.kind === 'judgment' ? (input.coversKinds ?? null) : null,
       createdBy,
       createdAt: now,
       removedAt: null,
@@ -65,12 +69,25 @@ export class AvatarRuleStore {
     return this.query("SELECT rule_json FROM avatar_rules WHERE state = 'active'")
   }
 
-  /** Your confirmation: the rule becomes active and may authorize, optionally with a narrower scope. */
-  confirm(id: string, scope?: RuleScope): AvatarRule | null {
+  /**
+   * Your confirmation: the rule becomes active and may authorize, optionally with a narrower scope
+   * or fewer covered kinds. The caller checks that both only narrow.
+   */
+  confirm(
+    id: string,
+    narrowing: { scope?: RuleScope; coversKinds?: InboxItemKind[] } = {}
+  ): AvatarRule | null {
     return this.update(id, (rule) =>
       rule.state === 'removed'
         ? null
-        : { ...rule, state: 'active', confirmedAt: this.now(), scope: scope ?? rule.scope }
+        : {
+            ...rule,
+            state: 'active',
+            confirmedAt: this.now(),
+            scope: narrowing.scope ?? rule.scope,
+            coversKinds:
+              rule.kind === 'judgment' ? (narrowing.coversKinds ?? rule.coversKinds) : null
+          }
     )
   }
 

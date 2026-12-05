@@ -223,36 +223,60 @@ async function approveWatcher(
   return ['heimdall:command approve']
 }
 
-/** Raises the cap the loop stopped at by the amount given, or by the cap's own size, then resumes. */
+const CAP_BY_PAUSE_REASON = {
+  'cap-iterations': 'maxIterations',
+  'cap-time': 'maxActiveMinutes',
+  'cap-cost': 'maxCostUsd'
+} as const
+
+/**
+ * Raises the cap the loop stopped at by the amount given, or by the cap's own size, then resumes.
+ * Settling under a rule never raises by more than the cap's configured size; only you do.
+ */
 async function extendLoop(
   run: AvatarItemActionRunner,
   item: InboxItem,
   loopId: string,
-  answer: AvatarItemAnswer
+  answer: AvatarItemAnswer,
+  mode: 'settle' | 'user'
 ): Promise<string[]> {
   const loop = LOOP_SNAPSHOT.safeParse(await run(item.hostId, 'loops:get', { loopId }))
   if (!loop.success) {
     fail('loop-unreadable', `Couldn't read loop ${loopId}.`)
   }
   const { caps } = loop.data.config
+  const { pauseReason } = loop.data
+  const capField =
+    pauseReason === 'cap-iterations' || pauseReason === 'cap-time' || pauseReason === 'cap-cost'
+      ? CAP_BY_PAUSE_REASON[pauseReason]
+      : null
+  if (capField === null) {
+    fail('cap-unknown', `Loop ${loopId} isn't stopped at a cap.`)
+  }
+  const capSize = caps[capField]
   const amount = positiveNumber(answer.text)
+  if (mode === 'settle') {
+    if (capSize === undefined) {
+      fail('cap-unknown', `Loop ${loopId} has no configured ${capField} to raise by.`)
+    }
+    if (amount !== null && amount > capSize) {
+      fail('raise-above-cap', `A rule may raise the cap by at most its size, ${capSize}.`)
+    }
+  }
   // iterations are granted on resume because a granted total overrides the configured cap
-  if (loop.data.pauseReason === 'cap-iterations') {
-    const addIterations = Math.max(1, Math.round(amount ?? caps.maxIterations ?? 1))
+  if (capField === 'maxIterations') {
+    const addIterations = Math.max(1, Math.round(amount ?? capSize ?? 1))
     await run(item.hostId, 'loops:resume', { loopId, addIterations })
     return ['loops:resume']
   }
-  const raised =
-    loop.data.pauseReason === 'cap-time' && caps.maxActiveMinutes !== undefined
-      ? {
-          ...caps,
-          maxActiveMinutes: Math.round(caps.maxActiveMinutes + (amount ?? caps.maxActiveMinutes))
-        }
-      : loop.data.pauseReason === 'cap-cost' && caps.maxCostUsd !== undefined
-        ? { ...caps, maxCostUsd: caps.maxCostUsd + (amount ?? caps.maxCostUsd) }
-        : null
-  if (raised === null) {
+  if (capSize === undefined) {
     fail('cap-unknown', `Loop ${loopId} isn't stopped at a cap.`)
+  }
+  const raisedBy = amount ?? capSize
+  const raised = {
+    ...caps,
+    [capField]:
+      capField === 'maxActiveMinutes' ? Math.round(capSize + raisedBy) : capSize + raisedBy
   }
   await run(item.hostId, 'loops:edit', { loopId, patch: { caps: raised } })
   await run(item.hostId, 'loops:resume', { loopId })
@@ -274,7 +298,7 @@ async function loopAction(
     return ['loops:stop']
   }
   if (item.kind === 'loop-cap') {
-    return extendLoop(run, item, key.loopId, answer)
+    return extendLoop(run, item, key.loopId, answer, mode)
   }
   await run(item.hostId, 'loops:resume', { loopId: key.loopId })
   return ['loops:resume']

@@ -1,7 +1,11 @@
 import { z } from 'zod'
 import { LoopPresetSchema } from '../fork-loops/loop-types'
 import { avatarTargetSchema, ruleScopeSchema } from './avatar-schema'
-import { ACTION_RULE_EFFECT_VALUES, AVATAR_RULE_KIND_VALUES } from './avatar-types'
+import {
+  ACTION_RULE_EFFECT_VALUES,
+  AVATAR_RULE_KIND_VALUES,
+  INBOX_ITEM_KIND_VALUES
+} from './avatar-types'
 import { AVATAR_READ_VERBS } from './avatar-read-verbs'
 import { inHostVerb, rpcVerb, targetOf, type AvatarVerb } from './avatar-verb-definition'
 import {
@@ -338,7 +342,8 @@ const IN_HOST_VERBS = [
   }),
   inHostVerb({
     name: 'avatar_rule_add',
-    summary: 'Record a standing rule the user stated, with its scope',
+    summary:
+      'Record a standing rule the user stated, with its scope. A judgment rule settles only the item kinds it covers: name them, or the item it came from',
     effect: 'mutate',
     args: z
       .object({
@@ -348,12 +353,25 @@ const IN_HOST_VERBS = [
           .object({ verb: NonEmpty, effect: z.enum(ACTION_RULE_EFFECT_VALUES) })
           .strict()
           .optional(),
-        scope: ruleScopeSchema
+        scope: ruleScopeSchema,
+        itemId: NonEmpty.optional(),
+        coversKinds: z
+          .array(z.enum(INBOX_ITEM_KIND_VALUES))
+          .min(1)
+          .max(INBOX_ITEM_KIND_VALUES.length)
+          .optional()
       })
       .strict()
       .refine((rule) => (rule.kind === 'action') === (rule.action !== undefined), {
         message: 'An action rule needs an action; a judgment rule has none'
       })
+      .refine(
+        (rule) =>
+          rule.kind === 'judgment' || (rule.itemId === undefined && rule.coversKinds === undefined),
+        {
+          message: 'An action rule covers what its verb settles; it takes no itemId or coversKinds'
+        }
+      )
       .refine((rule) => rule.action === undefined || VERBS_BY_NAME.has(rule.action.verb), {
         message: 'An action rule must name a catalog verb'
       })

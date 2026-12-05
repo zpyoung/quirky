@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { InboxItem } from '../../shared/avatar/avatar-types'
+import type { AvatarRule, InboxItem, InboxItemKind } from '../../shared/avatar/avatar-types'
 import { AvatarDatabase } from './avatar-database'
 import { AvatarGateError } from './avatar-gate'
 import { REMOTE_HOST, inboxItem } from './avatar-gate.test-fixture'
@@ -96,16 +96,31 @@ beforeEach(() => {
   })
 })
 
-function confirmedRule(): string {
+const SETTLED_KINDS: InboxItemKind[] = [
+  'ask',
+  'heimdall-escalation',
+  'loop-cap',
+  'loop-paused',
+  'failed'
+]
+
+function confirmedRule(coversKinds: InboxItemKind[] = SETTLED_KINDS): string {
   return stores.rules.add(
     {
       text: 'answer routine questions',
       kind: 'judgment',
       action: null,
-      scope: { kind: 'global', id: null }
+      scope: { kind: 'global', id: null },
+      coversKinds
     },
     'user'
   ).id
+}
+
+async function settleError(itemId: string, ruleId: string, answer: object): Promise<unknown> {
+  return settlement
+    .run('avatar_settle', { itemId, ruleId, answer }, { sessionId: 's', turn: null })
+    .catch((caught: unknown) => caught)
 }
 
 function save(overrides: Partial<InboxItem> & Pick<InboxItem, 'kind' | 'holdKey'>): InboxItem {
@@ -169,6 +184,56 @@ describe('avatar_settle', () => {
       loopId: 'loop_1',
       addIterations: 4
     })
+  })
+
+  it('refuses a cap raise above the cap the loop was configured with', async () => {
+    const saved = save({ kind: 'loop-cap', holdKey: 'loop:loop_1:cap-reached' })
+    const error = await settleError(saved.id, confirmedRule(), { text: '100000' })
+    expect(error).toMatchObject({
+      code: 'avatar_cannot_settle',
+      detail: { reason: 'raise-above-cap' }
+    })
+    expect(runner.actions()).toEqual([])
+    expect(stores.inbox.get(saved.id)?.state).toBe('held')
+  })
+
+  it('lets a confirmed merge rule settle neither an ask nor a loop cap', async () => {
+    const mergeWhenGreen = stores.rules.add(
+      {
+        text: 'merge when green',
+        kind: 'action',
+        action: { verb: 'hostedReview.merge', effect: 'allow' },
+        scope: { kind: 'global', id: null }
+      },
+      'user'
+    )
+    const ask = save({ kind: 'ask', holdKey: 'ask:local:ask_1' })
+    const cap = save({ kind: 'loop-cap', holdKey: 'loop:loop_1:cap-reached' })
+    for (const [item, answer] of [
+      [ask, { optionId: 'keep' }],
+      [cap, { text: '100000' }]
+    ] as const) {
+      expect(await settleError(item.id, mergeWhenGreen.id, answer)).toMatchObject({
+        code: 'avatar_cannot_settle',
+        detail: { reason: 'rule-does-not-cover' }
+      })
+    }
+    expect(runner.calls).toEqual([])
+  })
+
+  it('lets a judgment rule settle only the kinds it covers', async () => {
+    const loopsOnly = confirmedRule(['loop-paused'])
+    const ask = save({ kind: 'ask', holdKey: 'ask:local:ask_1' })
+    expect(await settleError(ask.id, loopsOnly, { optionId: 'keep' })).toMatchObject({
+      detail: { reason: 'rule-does-not-cover' }
+    })
+    const paused = save({ kind: 'loop-paused', holdKey: 'loop:loop_1:paused' })
+    await settlement.run(
+      'avatar_settle',
+      { itemId: paused.id, ruleId: loopsOnly, answer: {} },
+      { sessionId: 's', turn: null }
+    )
+    expect(runner.actions()).toEqual(['loops:resume'])
   })
 
   it('forwards only the table action for remote ask, escalation and loop items', async () => {
@@ -335,27 +400,34 @@ describe('avatar.answer', () => {
 })
 
 describe('avatar.ruleConfirm (SC-8)', () => {
-  function proposedRule(): string {
-    const rule = stores.rules.add(
+  async function proposeFrom(item: InboxItem): Promise<AvatarRule> {
+    await settlement.run(
+      'avatar_rule_add',
       {
         text: 'restart a paused loop once',
         kind: 'judgment',
-        action: null,
-        scope: { kind: 'global', id: null }
+        scope: { kind: 'global', id: null },
+        itemId: item.id
       },
-      'avatar'
+      { sessionId: 's', turn: null }
     )
+    const rule = stores.rules.listLive().at(-1)
+    if (rule === undefined) {
+      throw new Error('the avatar proposed no rule')
+    }
     expect(rule.state).toBe('proposed')
-    return rule.id
+    return rule
   }
 
-  it('confirms a proposed rule, narrowing its scope, so a settle refused before is allowed after', async () => {
-    const ruleId = proposedRule()
+  it('confirms a rule proposed from an item, narrowing its scope, so a settle refused before is allowed after', async () => {
     const saved = save({
       kind: 'loop-paused',
       holdKey: 'loop:loop_1:paused',
       source: { kind: 'loop', id: 'loop_1', repoId: 'repo-billing' }
     })
+    const proposed = await proposeFrom(saved)
+    expect(proposed.coversKinds).toEqual(['loop-paused'])
+    const ruleId = proposed.id
     const settle = () =>
       settlement.run(
         'avatar_settle',
@@ -396,6 +468,22 @@ describe('avatar.ruleConfirm (SC-8)', () => {
       settlement.confirmRule({ ruleId: rule.id, scope: { kind: 'global', id: null } })
     ).toThrow(expect.objectContaining({ code: 'rule_scope' }))
     expect(stores.rules.get(rule.id)?.state).toBe('proposed')
+  })
+
+  it('lets a confirm narrow the kinds a rule covers but never widen them', async () => {
+    const saved = save({ kind: 'loop-paused', holdKey: 'loop:loop_1:paused' })
+    const { id: ruleId } = await proposeFrom(saved)
+
+    expect(() => settlement.confirmRule({ ruleId, coversKinds: ['loop-paused', 'ask'] })).toThrow(
+      expect.objectContaining({ code: 'rule_scope' })
+    )
+    expect(stores.rules.get(ruleId)?.state).toBe('proposed')
+
+    const { rule } = settlement.confirmRule({ ruleId, coversKinds: [] })
+    expect(rule).toMatchObject({ state: 'active', coversKinds: [] })
+    expect(await settleError(saved.id, ruleId, {})).toMatchObject({
+      detail: { reason: 'rule-does-not-cover' }
+    })
   })
 })
 

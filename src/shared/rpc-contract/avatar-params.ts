@@ -4,6 +4,7 @@ import { ruleScopeSchema } from '../avatar/avatar-schema'
 import {
   AVATAR_LOG_READ_LIMIT_MAX,
   HOLD_RELEASE_OUTCOME_VALUES,
+  INBOX_ITEM_KIND_VALUES,
   type AvatarCheck,
   type AvatarLogEntry,
   type AvatarRule,
@@ -53,8 +54,16 @@ export type AvatarAnswerResult = { item: InboxItem }
 export const AvatarReopenParams = z.object(answerFields).strict()
 export type AvatarReopenResult = { item: InboxItem }
 
+/** `scope` and `coversKinds` may only narrow what the avatar proposed. */
 export const AvatarRuleConfirmParams = z
-  .object({ ruleId: NonEmpty, scope: ruleScopeSchema.optional() })
+  .object({
+    ruleId: NonEmpty,
+    scope: ruleScopeSchema.optional(),
+    coversKinds: z
+      .array(z.enum(INBOX_ITEM_KIND_VALUES))
+      .max(INBOX_ITEM_KIND_VALUES.length)
+      .optional()
+  })
   .strict()
 export type AvatarRuleConfirmResult = { rule: AvatarRule }
 
