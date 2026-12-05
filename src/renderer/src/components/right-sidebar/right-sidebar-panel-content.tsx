@@ -15,6 +15,7 @@ const FolderWorkspaceWorktreesPanel = lazy(() => import('./FolderWorkspaceWorktr
 const FolderWorkspacePrChecksPanel = lazy(() => import('./FolderWorkspacePrChecksPanel'))
 const IssuesPanel = lazy(() => import('./IssuesPanel'))
 const PluginPanel = lazy(() => import('./PluginPanel'))
+const AvatarPane = lazy(() => import('../avatar/AvatarPane'))
 
 type RightSidebarPanelContentProps = {
   effectiveTab: ActiveRightSidebarTab
@@ -41,6 +42,7 @@ export function RightSidebarPanelContent({
         {effectiveTab === 'session-info' && <SessionInfoPanel />}
         {effectiveTab === 'ask' && <AskQuestionsPanel />}
         {effectiveTab === 'workstream' && <WorkstreamPanel />}
+        {effectiveTab === 'avatar' && <AvatarPane sidebarOpen={rightSidebarOpen} />}
         {effectiveTab === 'workspaces' && <FolderWorkspaceWorktreesPanel />}
         {effectiveTab === 'pr-checks' && (
           <FolderWorkspacePrChecksPanel

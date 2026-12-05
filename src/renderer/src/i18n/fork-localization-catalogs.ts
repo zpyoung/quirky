@@ -74,6 +74,7 @@ import { hostedReviewSitterCatalogs } from '@/fork-hosted-review-sitter/localiza
 import { heimdallObjectiveCatalogs } from '@/fork-heimdall-objective/localization-catalog'
 import { loopsCatalogs } from '@/fork-loops/localization-catalog'
 import { workstreamsCatalogs } from '../components/fork-workstreams/localization-catalog'
+import { avatarCatalogs } from '../components/avatar/localization-catalog'
 import launchFieldsEN from '../components/fork-automation-launch-settings/locales/en.json'
 import launchFieldsES from '../components/fork-automation-launch-settings/locales/es.json'
 import launchFieldsJA from '../components/fork-automation-launch-settings/locales/ja.json'
@@ -126,6 +127,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     heimdallObjectiveCatalogs.en,
     loopsCatalogs.en,
     ...workstreamsCatalogs.en,
+    avatarCatalogs.en,
     askQuestionToolEN,
     launchFieldsEN,
     automationLaunchEN,
@@ -150,6 +152,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     heimdallObjectiveCatalogs.es,
     loopsCatalogs.es,
     ...workstreamsCatalogs.es,
+    avatarCatalogs.es,
     askQuestionToolES,
     launchFieldsES,
     automationLaunchES,
@@ -159,7 +162,8 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     heimdallCatalogs.fr,
     heimdallObjectiveCatalogs.fr,
     loopsCatalogs.fr,
-    ...workstreamsCatalogs.fr
+    ...workstreamsCatalogs.fr,
+    avatarCatalogs.fr
   ],
   ja: [
     worktreeGroupsJA,
@@ -180,6 +184,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     heimdallObjectiveCatalogs.ja,
     loopsCatalogs.ja,
     ...workstreamsCatalogs.ja,
+    avatarCatalogs.ja,
     askQuestionToolJA,
     launchFieldsJA,
     automationLaunchJA,
@@ -204,6 +209,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     heimdallObjectiveCatalogs.ko,
     loopsCatalogs.ko,
     ...workstreamsCatalogs.ko,
+    avatarCatalogs.ko,
     askQuestionToolKO,
     launchFieldsKO,
     automationLaunchKO,
@@ -228,6 +234,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     heimdallObjectiveCatalogs.zh,
     loopsCatalogs.zh,
     ...workstreamsCatalogs.zh,
+    avatarCatalogs.zh,
     askQuestionToolZH,
     launchFieldsZH,
     automationLaunchZH,

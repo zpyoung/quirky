@@ -9,6 +9,7 @@ import { getMobileSettingsPaneSearchEntries } from '@/components/settings/mobile
 import { QuirkyLogoSettingsIcon } from '@/components/settings/quirky-logo-settings-icon'
 import { getOrchestrationPaneSearchEntries } from '@/components/settings/orchestration-search'
 import { getVoicePaneSearchEntries } from '@/components/settings/voice-pane-search'
+import { getAvatarSettingsNavSections } from '@/components/settings/avatar-settings-nav-section'
 import { translate } from '@/i18n/i18n'
 import type { SettingsNavSection } from '@/lib/settings-navigation-types'
 import {
@@ -74,6 +75,7 @@ export function buildCapabilitySettingsSections({
       }),
       group: 'capabilities'
     },
+    ...getAvatarSettingsNavSections(isWebClient),
     // Why: only surfaced once Linear is connected — a capability that needs a
     // linked provider before the agent skill has anything to act on.
     ...(isLinearConnected

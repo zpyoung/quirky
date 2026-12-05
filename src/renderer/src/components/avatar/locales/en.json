@@ -1,0 +1,98 @@
+{
+  "components": {
+    "avatar": {
+      "composer": {
+        "disabled": "The avatar isn't running",
+        "label": "Message the avatar",
+        "send": "Send"
+      },
+      "context": {
+        "clear": "Don't send what you're looking at",
+        "home": "Home",
+        "seeing": "Seeing"
+      },
+      "down": {
+        "crashed": "The avatar isn't running, so workstreams, loops and agents are reaching you directly.",
+        "disabled": "The avatar is off, so workstreams, loops and agents reach you directly.",
+        "noEngine": "The avatar's engine can't run it. Choose Claude in Settings.",
+        "openSettings": "Open settings",
+        "restart": "Restart",
+        "restartBudget": "The avatar stopped after restarting too often, so workstreams, loops and agents reach you directly.",
+        "turnOn": "Turn on",
+        "usage": "The avatar ran out of usage, so workstreams, loops and agents reach you directly until it resets."
+      },
+      "empty": {
+        "greeting": "Hi. I'm your way into everything running in Quirky. Tell me what you want done and I'll start it, and I'll bring you anything that needs a decision.",
+        "nothingWaiting": "nothing waiting on you",
+        "status": "Right now: {{projects}} projects, {{workstreams}} workstreams running, {{waiting}}.",
+        "waiting": "{{count}} waiting on you"
+      },
+      "header": {
+        "name": "Avatar",
+        "rules": "Rules ({{count}})",
+        "stopped": "stopped",
+        "usage": "{{percent}}% used",
+        "usageWithReset": "{{percent}}% used · resets {{time}}"
+      },
+      "items": {
+        "approve": "Approve",
+        "dismiss": "Dismiss",
+        "extend": "Extend",
+        "open": "Open",
+        "openOnHost": "Open on {{host}}",
+        "resume": "Resume",
+        "sourceAsk": "Agent question",
+        "sourceLiaison": "Workstream liaison",
+        "sourceLoop": "Loop",
+        "sourceWatcher": "Watcher",
+        "sourceWork": "Work",
+        "stop": "Stop it"
+      },
+      "pane": {
+        "starting": "The avatar is starting…"
+      },
+      "rules": {
+        "acceptedSuggestion": "Accepted suggestion {{day}}",
+        "back": "Avatar",
+        "confirm": "Confirm",
+        "description": "What the avatar and your workstream liaisons follow. Say \"forget that rule\" in chat or remove one here.",
+        "empty": "No rules yet. Tell the avatar \"from now on…\" or \"always ask before…\" and it shows up here.",
+        "enforced": "Enforced by Quirky",
+        "floorBody": "Destructive actions and Quirky's approval categories · anything outside the work you gave it · changes to a goal's scope or acceptance · anything irreversible",
+        "floorTitle": "Always comes to you (fixed)",
+        "proposed": "Proposed",
+        "remove": "Remove",
+        "scopeGlobal": "all projects",
+        "scopeProject": "project: {{name}}",
+        "scopeRepo": "repo: {{name}}",
+        "scopeWorkstream": "workstream: {{name}}",
+        "shown": "Shown to the avatar",
+        "shownWithLiaison": "Shown to the avatar and liaison",
+        "suggested": "Suggested {{day}}",
+        "title": "Rules",
+        "youSaid": "You said this {{day}}"
+      },
+      "settings": {
+        "description": "One always-on agent chat into everything running in Quirky.",
+        "enabled": "Run the avatar",
+        "enabledHint": "While it is off, workstreams, loops and agents reach you directly.",
+        "engine": "Engine",
+        "engineHint": "Claude is the only engine that can run the avatar.",
+        "keywordAssistant": "assistant",
+        "keywordAvatar": "avatar",
+        "keywordEngine": "engine",
+        "title": "Avatar",
+        "unavailable": "This host doesn't run the avatar."
+      },
+      "status": {
+        "idleAria": "Open the avatar",
+        "needsYou": "{{count}} need you",
+        "needsYouAria": "{{count}} need you. Click to open the avatar.",
+        "off": "Avatar off",
+        "offAria": "The avatar is off. Click to open it.",
+        "stopped": "Avatar stopped",
+        "stoppedAria": "The avatar isn't running; {{count}} reaching you directly. Click to open it."
+      }
+    }
+  }
+}

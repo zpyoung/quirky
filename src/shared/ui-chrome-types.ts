@@ -108,6 +108,7 @@ export type RightSidebarTab =
   | 'ledger'
   | 'workstream'
   | 'issues'
+  | 'avatar'
   // Plugin-contributed panels are keyed `plugin:<pluginId>/<panelId>` so the
   // static union stays closed while plugin tabs remain type-representable.
   | `plugin:${string}`
@@ -138,3 +139,4 @@ export type TopLevelView =
   | 'heimdall'
   | 'workstreams-archive'
   | 'workstream-dashboard'
+  | 'avatar-rules'
