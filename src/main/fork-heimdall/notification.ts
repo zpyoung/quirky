@@ -2,6 +2,8 @@ import * as electron from 'electron'
 import type { WatcherDetail } from '../../shared/fork-heimdall/fleet-types'
 import type { WatcherEnrollment } from '../../shared/fork-heimdall/watcher-types'
 import type { NotificationDispatchRequest } from '../../shared/notification-settings-types'
+import { isHeldByAvatar, offerToAvatar } from '../avatar/avatar-offer'
+import { heimdallApprovalOfferInput, watcherHoldKey } from '../avatar/avatar-offer-inputs'
 import { deliverNativeNotification } from '../ipc/native-notification-delivery'
 import type { Store } from '../persistence'
 
@@ -12,6 +14,8 @@ export type WatcherNotificationTransition = {
   title: string
   body: string
   notificationId: string
+  /** The item the watcher's own host offers to its avatar hold, which the desktop's inbox mirrors. */
+  holdKey: string
 }
 
 export function deriveWatcherNotificationTransitions(
@@ -47,7 +51,8 @@ export function deriveWatcherNotificationTransitions(
         enrollment,
         title: 'Watcher approval requested',
         body: `${entry.approvalScope.actionKind} is waiting for approval`,
-        notificationId: `approval:${entry.eventId}`
+        notificationId: `approval:${entry.eventId}`,
+        holdKey: watcherHoldKey({ watcherId: enrollment.watcherId, entryId: entry.escalationId })
       })
     }
   }
@@ -59,6 +64,9 @@ export function deriveWatcherNotificationTransitions(
     const terminal = next.ledger.entries
       .toReversed()
       .find((entry) => entry.kind === 'terminal' && !seenEventIds.has(entry.eventId))
+    const terminalEventId =
+      terminal?.eventId ??
+      `${enrollment.watcherId}:${enrollment.terminalAtMs ?? next.watcher.observedAtMs}`
     transitions.push({
       enrollment,
       title: 'Watcher reached a terminal state',
@@ -66,7 +74,8 @@ export function deriveWatcherNotificationTransitions(
         terminal?.kind === 'terminal'
           ? `${terminal.state}: ${terminal.reason}`
           : (next.watcher.entry.status.reason ?? 'The watcher reached its terminal state.'),
-      notificationId: `terminal:${terminal?.eventId ?? `${enrollment.watcherId}:${enrollment.terminalAtMs ?? next.watcher.observedAtMs}`}`
+      notificationId: `terminal:${terminalEventId}`,
+      holdKey: watcherHoldKey({ watcherId: enrollment.watcherId, entryId: terminalEventId })
     })
   }
   return transitions
@@ -79,6 +88,9 @@ export function notifyWatcherDetailTransition(
   publication: WatcherNotificationPublication
 ): void {
   for (const transition of deriveWatcherNotificationTransitions(previous, next, publication)) {
+    if (isHeldByAvatar(transition.holdKey)) {
+      continue
+    }
     notifyWatcher(
       store,
       transition.enrollment,
@@ -86,6 +98,47 @@ export function notifyWatcherDetailTransition(
       transition.body,
       transition.notificationId
     )
+  }
+}
+
+function watcherNotificationRequest(
+  enrollment: WatcherEnrollment,
+  notificationId: string
+): NotificationDispatchRequest {
+  return {
+    source: 'agent-task-complete',
+    notificationId: `heimdall:${notificationId}`,
+    ...(enrollment.worktreeId ? { worktreeId: enrollment.worktreeId } : {}),
+    worktreeLabel: enrollment.workspacePath,
+    repoLabel: enrollment.repoId,
+    isActiveWorktree: false
+  }
+}
+
+/** Offers a watcher's approval request to this host's avatar hold, and notifies only when it comes back direct. */
+export function notifyWatcherApproval(
+  store: Pick<Store, 'getSettings'>,
+  enrollment: WatcherEnrollment,
+  actionKind: string,
+  escalationId: string
+): void {
+  const title = 'Watcher approval requested'
+  const body = `${actionKind} is waiting for approval`
+  const notificationId = `approval:${enrollment.watcherId}:${actionKind}`
+  const offered = offerToAvatar(
+    heimdallApprovalOfferInput(
+      {
+        watcherId: enrollment.watcherId,
+        entryId: escalationId,
+        repoId: enrollment.repoId,
+        worktreeId: enrollment.worktreeId
+      },
+      { title, body },
+      watcherNotificationRequest(enrollment, notificationId)
+    )
+  )
+  if (offered === 'direct') {
+    notifyWatcher(store, enrollment, title, body, notificationId)
   }
 }
 
@@ -104,14 +157,7 @@ export function notifyWatcher(
   if (!settings.enabled || !electron.Notification.isSupported()) {
     return
   }
-  const args: NotificationDispatchRequest = {
-    source: 'agent-task-complete',
-    notificationId: `heimdall:${notificationId}`,
-    ...(enrollment.worktreeId ? { worktreeId: enrollment.worktreeId } : {}),
-    worktreeLabel: enrollment.workspacePath,
-    repoLabel: enrollment.repoId,
-    isActiveWorktree: false
-  }
+  const args = watcherNotificationRequest(enrollment, notificationId)
   try {
     void Promise.resolve(deliverNativeNotification(args, { title, body }, settings)).catch(
       (error) => {

@@ -72,13 +72,21 @@ export type LedgerStore = {
     totals: BudgetState
   ): WatcherTerminalSummary
   readTerminalSummary(watcherId: string): WatcherTerminalSummary | null
+  /** Called with each entry once its append commits. Returns the unsubscribe. */
+  onAppended?(listener: (entry: LedgerEntry) => void): () => void
 }
 
 /** Synchronous append-only ledger and its explicitly bounded retention projections. */
 export class HeimdallLedgerStore implements LedgerStore {
   private readonly listeners = new Set<(watcherId: string) => void>()
+  private readonly appendedListeners = new Set<(entry: LedgerEntry) => void>()
 
   constructor(private readonly database: HeimdallDatabase) {}
+
+  onAppended(listener: (entry: LedgerEntry) => void): () => void {
+    this.appendedListeners.add(listener)
+    return () => this.appendedListeners.delete(listener)
+  }
 
   subscribe(listener: (watcherId: string) => void): () => void {
     this.listeners.add(listener)
@@ -161,7 +169,12 @@ export class HeimdallLedgerStore implements LedgerStore {
         }
         return seq
       },
-      () => this.publish(parsed.watcherId)
+      () => {
+        this.publish(parsed.watcherId)
+        for (const listener of this.appendedListeners) {
+          listener(parsed)
+        }
+      }
     )
   }
 
