@@ -1,4 +1,11 @@
 import type { ChatBlock } from '../../chat/chat-turns'
+import { AvatarActionRow } from './AvatarActionRow'
+import { AvatarBatchCard } from './AvatarBatchCard'
+import { AvatarDayDivider } from './AvatarDayDivider'
+import { AvatarRefreshedDivider } from './AvatarRefreshedDivider'
+import { AvatarRuleConfirm } from './AvatarRuleConfirm'
+import { AvatarRuleSuggestion } from './AvatarRuleSuggestion'
+import { AvatarSettledRow } from './AvatarSettledRow'
 
 export type AvatarChatBlock = Extract<
   ChatBlock,
@@ -32,12 +39,18 @@ export function isAvatarBlock(block: ChatBlock): block is AvatarChatBlock {
 export function AvatarBlockView({ block }: { block: AvatarChatBlock }): React.JSX.Element | null {
   switch (block.type) {
     case 'avatar-day':
+      return <AvatarDayDivider dayStart={block.dayStart} recap={block.recap} />
     case 'avatar-action':
+      return <AvatarActionRow entry={block.entry} />
     case 'avatar-batch':
+      return <AvatarBatchCard itemIds={block.itemIds} items={block.items} />
     case 'avatar-settled':
+      return <AvatarSettledRow entry={block.entry} reopened={block.reopened} />
     case 'avatar-refreshed':
+      return <AvatarRefreshedDivider at={block.at} />
     case 'avatar-rule-suggestion':
+      return <AvatarRuleSuggestion rule={block.rule} />
     case 'avatar-rule-confirm':
-      return null
+      return <AvatarRuleConfirm rule={block.rule} />
   }
 }
