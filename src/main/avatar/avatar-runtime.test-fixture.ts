@@ -13,7 +13,7 @@ import type { AgentSessionTurnCompletionEvent } from '../../shared/agent-session
 import { AvatarDatabase } from './avatar-database'
 import { AVATAR_TOOL_FULL_NAME } from './avatar-launch-binding'
 import { AvatarRuntime } from './avatar-runtime'
-import type { AvatarLauncher, AvatarSessionHost } from './avatar-runtime-ports'
+import type { AvatarLauncher, AvatarPresencePort, AvatarSessionHost } from './avatar-runtime-ports'
 import { createAvatarStores, type AvatarStores } from './avatar-stores'
 
 // operation ids embed a 13-digit epoch, so the clock must look like a real one
@@ -193,7 +193,14 @@ function fakeLauncher(): { launcher: FakeLauncher; die: (sessionId: string) => v
   }
 }
 
-export type AvatarRigOptions = { saved?: AvatarSessionState; settings?: Partial<AvatarSettings> }
+export type AvatarRigOptions = {
+  saved?: AvatarSessionState
+  settings?: Partial<AvatarSettings>
+  /** The rig's clock; `NOW` unless a test moves time. */
+  now?: () => number
+  /** Also told of every presence change, e.g. a real hold the test wires over the rig's stores. */
+  presence?: (stores: AvatarStores) => AvatarPresencePort
+}
 
 /** One runtime over in-memory stores, a fake host and launcher, and recorded presence and timers. */
 export type AvatarRig = {
@@ -209,7 +216,7 @@ export type AvatarRig = {
 }
 
 export function setup(options: AvatarRigOptions = {}): AvatarRig {
-  const now = (): number => NOW
+  const now = options.now ?? ((): number => NOW)
   const stores = createAvatarStores(new AvatarDatabase(':memory:'), now)
   let saved: AvatarSessionState | null = options.saved ?? null
   const presence: boolean[] = []
@@ -222,6 +229,7 @@ export function setup(options: AvatarRigOptions = {}): AvatarRig {
   }
   const host = fakeHost()
   const { launcher, die } = fakeLauncher()
+  const alsoPresence = options.presence?.(stores)
   const runtime = new AvatarRuntime({
     settings: () => settings,
     setEnabledSetting: (enabled) => {
@@ -238,7 +246,12 @@ export function setup(options: AvatarRigOptions = {}): AvatarRig {
     host: async () => host.host,
     launcher,
     gate: { invoke: async () => ({ result: null }), endTurn: () => {} },
-    presence: { setPresent: (present) => presence.push(present) },
+    presence: {
+      setPresent: (present) => {
+        presence.push(present)
+        alsoPresence?.setPresent(present)
+      }
+    },
     now,
     setTimer: (run, delayMs) => {
       timers.push({ run, delayMs })
