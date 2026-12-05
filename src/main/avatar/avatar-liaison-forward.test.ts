@@ -6,6 +6,7 @@ import {
   DECISION_BATCH_WINDOW_MS,
   type Decision
 } from '../../shared/fork-workstreams/workstream-decision-types'
+import { workstreamDecisionListResult } from '../../shared/fork-workstreams/workstream-rpc-contract'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import type { DecisionAvatarPort } from '../fork-workstreams/workstream-decision-asks'
 import { WorkstreamDecisions, type DecisionNotice } from '../fork-workstreams/workstream-decisions'
@@ -223,6 +224,24 @@ describe('a liaison decision passed to you with the avatar on this host', () => 
           channel: 'workstream-decision',
           request: { workstreamId: 'ws1', decisionId: decision.id }
         }
+      })
+    ])
+  })
+
+  it('still lists the held decision to a phone that predates the avatar, in the shape it parses (SC-16)', async () => {
+    const decisions = build(true)
+    const decision = await passed(decisions)
+
+    const listed = workstreamDecisionListResult.parse(
+      decisions.list({ state: 'waiting-on-you' }, AS_USER)
+    )
+
+    expect(avatar.offered).toHaveLength(1)
+    expect(listed.decisions).toEqual([
+      expect.objectContaining({
+        id: decision.id,
+        question: 'Add decimal.js?',
+        state: 'waiting-on-you'
       })
     ])
   })
