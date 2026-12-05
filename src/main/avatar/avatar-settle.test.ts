@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import type { InboxItem } from '../../shared/avatar/avatar-types'
 import { AvatarDatabase } from './avatar-database'
 import { AvatarGateError } from './avatar-gate'
 import { REMOTE_HOST, inboxItem } from './avatar-gate.test-fixture'
 import type { AvatarItemActionRunner } from './avatar-item-actions'
+import { AvatarPass } from './avatar-pass'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import { AvatarSettlement, AvatarSettlementError } from './avatar-settle'
 import { createAvatarStores, type AvatarStores } from './avatar-stores'
@@ -424,5 +426,50 @@ describe('avatar.reopen', () => {
     expect(runner.calls).toHaveLength(callsBefore)
     expect(stores.inbox.get(saved.id)?.state).toBe('settled')
     expect(stores.rules.get(ruleId)?.state).toBe('active')
+  })
+})
+
+describe('avatar_pass sends before marking', () => {
+  it.each([
+    ['nothing can show it yet', async () => false],
+    [
+      'the notification fails',
+      async (): Promise<boolean> => {
+        throw new Error('delivery service down')
+      }
+    ]
+  ])('leaves items and receipts unmarked when %s', async (_label, notify) => {
+    const items = [
+      save({ kind: 'ask', holdKey: 'ask:local:ask_1' }),
+      save({ kind: 'loop-paused', holdKey: 'loop:loop_1:paused' })
+    ]
+    const holdRelease = vi.fn(async () => ({ items: [] }))
+    const pass = new AvatarPass({
+      stores,
+      hold: { release: holdRelease },
+      notify,
+      dismiss: () => {},
+      warn: () => {}
+    })
+    const passing = new AvatarSettlement({
+      stores,
+      rpc: { call: runner.run, isPairedHost: () => false, pairedHostIds: () => [] },
+      hold: { release: async () => ({ items: [] }) },
+      pass: (args) => pass.pass(args)
+    })
+
+    const result = await passing.run(
+      'avatar_pass',
+      { itemIds: items.map((item) => item.id) },
+      { sessionId: 's', turn: null }
+    )
+
+    const { batchId } = z.object({ batchId: z.string() }).parse(result)
+    expect(stores.deliveries.getBatch(batchId)).toMatchObject({ state: 'sending', sentAt: null })
+    for (const item of items) {
+      expect(stores.deliveries.receipt(item.id)).toBeNull()
+      expect(stores.inbox.get(item.id)).toMatchObject({ state: 'batched', batchId })
+    }
+    expect(holdRelease).not.toHaveBeenCalled()
   })
 })
