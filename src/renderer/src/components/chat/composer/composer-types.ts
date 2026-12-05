@@ -152,6 +152,8 @@ export type ComposerProps = {
   workspace?: ComposerWorkspace
   sendKey?: 'enter' | 'mod-enter'
   agentLabel?: string
+  /** Replaces the idle "Message <agent>…" prompt for a chat with its own voice, such as the avatar. */
+  idlePlaceholder?: string
 }
 
 export type ComposerHandle = {

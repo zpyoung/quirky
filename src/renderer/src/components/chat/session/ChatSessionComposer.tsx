@@ -363,6 +363,14 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           queueMove={queueMove}
           workspace={workspace}
           agentLabel={structuredAgentLabel(agent)}
+          {...(avatar === undefined
+            ? {}
+            : {
+                idlePlaceholder: translate(
+                  'components.avatar.composer.placeholder',
+                  'Message the avatar…'
+                )
+              })}
           {...(harness && engineChoice.locked && avatar === undefined ? { harness } : {})}
         />
         {confirm ? <SwitchConfirmDialog {...confirm} /> : null}

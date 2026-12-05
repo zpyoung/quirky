@@ -143,6 +143,14 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('ChatSessionComposer', () => {
+  it('prompts the avatar’s chat as the avatar, and any other chat as its agent', () => {
+    renderComposer(baseController(), { avatar: { takeMessagePrefix: () => null } })
+    expect(mocks.composer.current?.idlePlaceholder).toBe('Message the avatar…')
+    cleanup()
+    renderComposer(baseController())
+    expect(mocks.composer.current?.idlePlaceholder).toBeUndefined()
+  })
+
   it('moves queued messages under the runtime fence the queue was read at', () => {
     renderComposer(baseController({ fence: 7 }))
 
