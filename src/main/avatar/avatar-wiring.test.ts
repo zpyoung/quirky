@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import type { InboxBatch } from '../../shared/avatar/avatar-types'
-import { getDefaultNotificationSettings } from '../../shared/notification-settings-defaults'
+import { getDefaultSettings } from '../../shared/constants'
 import { notifyLoop } from '../fork-loops/loop-notify'
 import type * as NativeNotificationDelivery from '../ipc/native-notification-delivery'
 import type * as NotificationDeliveryService from '../notifications/notification-delivery-service'
@@ -24,10 +24,11 @@ import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import { setAvatarSessionIdProvider } from './avatar-session-identity'
 import { createAvatarStores } from './avatar-stores'
 
-const boundary = vi.hoisted(() => ({
-  siteNotices: [] as unknown[],
-  dispatched: [] as unknown[]
-}))
+const boundary = vi.hoisted(() => {
+  const siteNotices: unknown[] = []
+  const dispatched: unknown[] = []
+  return { siteNotices, dispatched }
+})
 
 // the two notification boundaries: a site's own native notice, and the delivery service a pass dispatches to
 vi.mock('electron', () => ({
@@ -158,8 +159,9 @@ describe('avatar wiring: gate dispatch against the RPC boundary', () => {
       avatarHostId: () => 'runtime-test',
       setTimer: noTimer
     })
-    const notifications = { ...getDefaultNotificationSettings(), enabled: true }
-    const store = { getSettings: () => ({ notifications }) }
+    const defaults = getDefaultSettings('/nonexistent/home')
+    const settings = { ...defaults, notifications: { ...defaults.notifications, enabled: true } }
+    const store = { getSettings: () => settings }
     const loop = { id: 'loop-billing', name: 'billing', worktreeId: 'repo::/work/billing' }
 
     notifyLoop(store, loop, 'paused')
