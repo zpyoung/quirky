@@ -55,7 +55,8 @@ const START_WORK_VERBS = [
       startupAgent: args.agent,
       startupPrompt: args.prompt
     }),
-    target: (args, hostId) => targetOf('repo', args.repo, hostId, args.repo)
+    target: (args, hostId) => targetOf('repo', args.repo, hostId, args.repo),
+    prompts: (params) => (params.startupPrompt === undefined ? [] : [params.startupPrompt])
   }),
   rpcVerb({
     name: 'agent.launch',
@@ -78,7 +79,8 @@ const START_WORK_VERBS = [
       prompt: { text: args.prompt, delivery: 'submit' as const },
       presentation: 'background' as const
     }),
-    target: (args, hostId) => targetOf('worktree', args.worktree, hostId)
+    target: (args, hostId) => targetOf('worktree', args.worktree, hostId),
+    prompts: (params) => [params.prompt.text]
   }),
   rpcVerb({
     name: 'workstream.create',
@@ -125,6 +127,10 @@ const START_WORK_VERBS = [
     }),
     target: (args, hostId) => targetOf('worktree', args.worktreeId, hostId),
     shellCommands: (params) => loopDoneCommands(params.config.done),
+    prompts: (params) => [
+      ...(params.config.promptSource.kind === 'repeat' ? [params.config.promptSource.body] : []),
+      ...(params.queueItems ?? [])
+    ],
     uncapped: (params) => params.config.caps.maxIterations === undefined
   }),
   rpcVerb({
@@ -140,6 +146,8 @@ const START_WORK_VERBS = [
         ? targetOf('repo', args.repoId, hostId, args.repoId)
         : targetOf('worktree', args.worktreeId, hostId, args.repoId),
     shellCommands: heimdallEnrollCommands,
+    prompts: (params) =>
+      params.input.kind === 'objective' ? [params.input.kindPayload.objectiveText] : [],
     scopeChange: (params, state) =>
       params.input.kind === 'objective' && state.replacesExistingObjective !== false
   }),
@@ -172,7 +180,8 @@ const START_WORK_VERBS = [
       }
       return args.workspace === undefined ? null : targetOf('worktree', args.workspace, hostId)
     },
-    shellCommands: (params) => (params.precheck === undefined ? [] : [params.precheck.command])
+    shellCommands: (params) => (params.precheck === undefined ? [] : [params.precheck.command]),
+    prompts: (params) => [params.prompt]
   }),
   rpcVerb({
     name: 'automation.runNow',

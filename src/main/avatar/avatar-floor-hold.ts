@@ -20,7 +20,8 @@ export const AVATAR_FLOOR_REASON_VALUES = [
   'out-of-scope',
   'busy-folder',
   'rule-removal',
-  'uncapped-loop'
+  'uncapped-loop',
+  'inbox-starts-work'
 ] as const
 export type AvatarFloorReason = (typeof AVATAR_FLOOR_REASON_VALUES)[number]
 
@@ -32,7 +33,8 @@ const REASON_TEXT: Record<AvatarFloorReason, string> = {
   'out-of-scope': 'It acts on something outside what this turn is about.',
   'busy-folder': 'An agent is already working in that folder.',
   'rule-removal': 'It removes a rule that limits the avatar.',
-  'uncapped-loop': 'The loop has no iteration cap.'
+  'uncapped-loop': 'The loop has no iteration cap.',
+  'inbox-starts-work': "It starts work you didn't ask for, from a prompt the avatar wrote."
 }
 
 export type AvatarFloorCommand = { command: string; repo: string | null }
@@ -44,6 +46,8 @@ export type AvatarFloorHoldInput = {
   summary: string
   /** Every command the call would run, shown verbatim. */
   commands: AvatarFloorCommand[]
+  /** Every prompt the call would hand an agent, shown verbatim. */
+  prompts: string[]
   /** The verbatim words of the item that led to the call, when one did. */
   originalText: string | null
   worktreeId: string | null
@@ -71,6 +75,9 @@ function describeHold(input: AvatarFloorHoldInput): string {
     for (const { command, repo } of input.commands) {
       lines.push(repo === null ? `- ${command}` : `- in ${repo}: ${command}`)
     }
+  }
+  for (const prompt of input.prompts) {
+    lines.push('', 'Prompt it would give the agent, verbatim:', prompt)
   }
   if (input.originalText !== null) {
     lines.push('', 'What led to this, verbatim:', input.originalText)
