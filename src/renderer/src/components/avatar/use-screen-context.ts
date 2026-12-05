@@ -76,10 +76,44 @@ function fileLabel(facts: ScreenFacts): string | null {
   return facts.fileMode === null || facts.fileMode === 'edit' ? name : `${name} ${facts.fileMode}`
 }
 
+/** The view's name as the app shows it; a view this build doesn't know keeps its key. */
+function viewLabel(view: string): string {
+  switch (view) {
+    case 'terminal':
+      return translate('components.avatar.context.home', 'Home')
+    case 'settings':
+      return translate('components.avatar.context.view.settings', 'Settings')
+    case 'tasks':
+      return translate('components.avatar.context.view.tasks', 'Tasks')
+    case 'activity':
+      return translate('components.avatar.context.view.activity', 'Activity')
+    case 'automations':
+      return translate('components.avatar.context.view.automations', 'Automations')
+    case 'space':
+      return translate('components.avatar.context.view.space', 'Space')
+    case 'skills':
+      return translate('components.avatar.context.view.skills', 'Skills')
+    case 'mobile':
+      return translate('components.avatar.context.view.mobile', 'Quirky Mobile')
+    case 'heimdall':
+      return translate('components.avatar.context.view.heimdall', 'Heimdall')
+    case 'ledger':
+      return translate('components.avatar.context.view.ledger', 'Ledger')
+    case 'workstreams-archive':
+      return translate('components.avatar.context.view.workstreamsArchive', 'Archived workstreams')
+    case 'workstream-dashboard':
+      return translate('components.avatar.context.view.workstreamDashboard', 'Workstream dashboard')
+    case 'avatar-rules':
+      return translate('components.avatar.context.view.avatarRules', 'Avatar rules')
+    case 'issues':
+      return translate('components.avatar.context.view.issues', 'Issues')
+    default:
+      return view
+  }
+}
+
 /** What this window shows, as the avatar reads it. Never file contents or selected text. */
 export function buildScreenContext(facts: ScreenFacts, id: string): ScreenContext {
-  const viewLabel =
-    facts.view === 'terminal' ? translate('components.avatar.context.home', 'Home') : facts.view
   const workspaceLabel =
     facts.worktreeId === null
       ? ''
@@ -88,7 +122,7 @@ export function buildScreenContext(facts: ScreenFacts, id: string): ScreenContex
           .join(' · ')
   return {
     windowId: id,
-    label: workspaceLabel || viewLabel,
+    label: workspaceLabel || viewLabel(facts.view),
     view: facts.view,
     worktreeId: facts.worktreeId,
     hostId: facts.hostId,

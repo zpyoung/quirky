@@ -41,3 +41,10 @@ export function avatarRuleRows(result: AvatarRulesResult | null): AvatarRuleRow[
   ]
   return rows.sort((a, b) => b.rule.createdAt - a.rule.createdAt)
 }
+
+/** How many rules are in force: active avatar rules and every live workstream rule, not suggestions. */
+export function avatarActiveRuleCount(result: AvatarRulesResult | null): number {
+  return avatarRuleRows(result).filter(
+    (row) => row.source === 'workstream' || row.rule.state === 'active'
+  ).length
+}

@@ -4,7 +4,32 @@
       "blocks": {
         "action": {
           "failed": "falló: {{code}}",
-          "unknown": "Actuó"
+          "unknown": "Actuó",
+          "verb": {
+            "addedRule": "Añadió una regla",
+            "commandedWatcher": "Cambió el vigilante",
+            "createdAutomation": "Creó una automatización",
+            "createdWorktree": "Creó un worktree",
+            "editedAutomation": "Editó la automatización",
+            "editedLoop": "Editó el bucle",
+            "enrolledWatcher": "Registró un vigilante",
+            "lookedUp": "Consultó algo",
+            "mergedReview": "Fusionó la revisión",
+            "messagedLiaison": "Escribió al enlace",
+            "notedDirective": "Anotó una indicación",
+            "passedItems": "Te pasó elementos",
+            "pausedLoop": "Pausó el bucle",
+            "ranAutomation": "Ejecutó la automatización",
+            "removedRule": "Eliminó una regla",
+            "removedWorktree": "Eliminó el worktree",
+            "resumedLoop": "Reanudó el bucle",
+            "settledItem": "Resolvió un elemento",
+            "startedAgent": "Inició un agente",
+            "startedLoop": "Inició un bucle",
+            "startedWorkstream": "Inició un flujo de trabajo",
+            "steeredLoop": "Orientó el bucle",
+            "stoppedLoop": "Detuvo el bucle"
+          }
         },
         "approve": "Aprobar",
         "askGone": "Esa pregunta ya no está esperando.",
@@ -13,6 +38,7 @@
           "agent_other": "{{count}} agentes",
           "allAnswered": "Las {{count}} respondidas",
           "answered": "{{count}} ya respondidas",
+          "blocksWork": "bloquea trabajo",
           "from": "de {{sources}}",
           "loop_one": "{{count}} bucle",
           "loop_other": "{{count}} bucles",
@@ -91,12 +117,28 @@
       "composer": {
         "disabled": "El avatar no está en marcha",
         "label": "Escribe al avatar",
+        "placeholder": "Escribe al avatar…",
         "send": "Enviar"
       },
       "context": {
         "clear": "No enviar lo que estás viendo",
         "home": "Inicio",
-        "seeing": "Viendo"
+        "seeing": "Viendo",
+        "view": {
+          "activity": "Actividad",
+          "automations": "Automatizaciones",
+          "avatarRules": "Reglas del avatar",
+          "heimdall": "Heimdall",
+          "issues": "Incidencias",
+          "ledger": "Registro",
+          "mobile": "Quirky Mobile",
+          "settings": "Ajustes",
+          "skills": "Skills",
+          "space": "Espacio",
+          "tasks": "Tareas",
+          "workstreamDashboard": "Panel del flujo de trabajo",
+          "workstreamsArchive": "Flujos de trabajo archivados"
+        }
       },
       "coverage": {
         "label": "Puede resolver:",
@@ -116,12 +158,17 @@
       "empty": {
         "greeting": "Hola. Soy tu entrada a todo lo que se ejecuta en Quirky. Dime qué quieres hacer y lo pondré en marcha, y te traeré todo lo que necesite una decisión.",
         "nothingWaiting": "nada esperándote",
-        "status": "Ahora mismo: {{projects}} proyectos, {{workstreams}} flujos de trabajo en marcha, {{waiting}}.",
-        "waiting": "{{count}} esperándote"
+        "projects_one": "{{count}} proyecto",
+        "projects_other": "{{count}} proyectos",
+        "status": "Ahora mismo: {{projects}}, {{workstreams}}, {{waiting}}.",
+        "waiting": "{{count}} esperándote",
+        "workstreams_one": "{{count}} flujo de trabajo en marcha",
+        "workstreams_other": "{{count}} flujos de trabajo en marcha"
       },
       "floor": {
         "badge": "Siempre llega a ti · {{reason}}",
         "fromHost": "{{source}} · en {{host}}",
+        "meta": "{{kind}} · {{source}} · preguntado a las {{time}}",
         "noSummary": "El avatar no añadió ningún resumen.",
         "note": "El avatar no puede resolver esto, digan lo que digan las reglas.",
         "originalWords": "Lo que escribió quien lo pidió",
@@ -142,11 +189,9 @@
       },
       "items": {
         "dismiss": "Descartar",
-        "sourceAsk": "Pregunta de un agente",
-        "sourceLiaison": "Enlace del flujo de trabajo",
-        "sourceLoop": "Bucle",
-        "sourceWatcher": "Vigilante",
-        "sourceWork": "Trabajo"
+        "namedLiaison": "Enlace de {{name}}",
+        "namedLoop": "Bucle {{name}}",
+        "namedWatcher": "Vigilante {{name}}"
       },
       "pane": {
         "starting": "El avatar se está iniciando…"

@@ -128,9 +128,13 @@ describe('AvatarContextChip', () => {
 
   it('shows a new screen after you move, even if you cleared the last one', () => {
     act(() => container.querySelector('button')?.click())
-    setStore(storeState({ activeView: 'settings' }))
+    setStore(storeState({ activeView: 'avatar-rules' }))
 
-    expect(chip()?.textContent).toContain('settings')
+    expect(chip()?.textContent).toContain('Avatar rules')
+    expect(parseScreenContextEnvelope(`${takeEnvelope()}\nhi`).ctx).toMatchObject({
+      view: 'avatar-rules',
+      label: 'Avatar rules'
+    })
   })
 
   it('reads the home screen when no workspace is open', () => {

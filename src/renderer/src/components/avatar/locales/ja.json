@@ -4,7 +4,32 @@
       "blocks": {
         "action": {
           "failed": "失敗: {{code}}",
-          "unknown": "操作しました"
+          "unknown": "操作しました",
+          "verb": {
+            "addedRule": "ルールを追加しました",
+            "commandedWatcher": "ウォッチャーを変更しました",
+            "createdAutomation": "自動化を作成しました",
+            "createdWorktree": "worktree を作成しました",
+            "editedAutomation": "自動化を編集しました",
+            "editedLoop": "ループを編集しました",
+            "enrolledWatcher": "ウォッチャーを登録しました",
+            "lookedUp": "情報を調べました",
+            "mergedReview": "レビューをマージしました",
+            "messagedLiaison": "リエゾンにメッセージを送りました",
+            "notedDirective": "指示を記録しました",
+            "passedItems": "項目をあなたに渡しました",
+            "pausedLoop": "ループを一時停止しました",
+            "ranAutomation": "自動化を実行しました",
+            "removedRule": "ルールを削除しました",
+            "removedWorktree": "worktree を削除しました",
+            "resumedLoop": "ループを再開しました",
+            "settledItem": "項目を処理しました",
+            "startedAgent": "Agent を起動しました",
+            "startedLoop": "ループを開始しました",
+            "startedWorkstream": "ワークストリームを開始しました",
+            "steeredLoop": "ループに指示しました",
+            "stoppedLoop": "ループを停止しました"
+          }
         },
         "approve": "承認",
         "askGone": "その質問はもう回答を待っていません。",
@@ -13,6 +38,7 @@
           "agent_other": "Agent {{count}} 件",
           "allAnswered": "{{count}} 件すべて回答済み",
           "answered": "{{count}} 件は回答済み",
+          "blocksWork": "作業をブロック中",
           "from": "{{sources}} から",
           "loop_one": "ループ {{count}} 件",
           "loop_other": "ループ {{count}} 件",
@@ -91,12 +117,28 @@
       "composer": {
         "disabled": "アバターは実行されていません",
         "label": "アバターにメッセージを送る",
+        "placeholder": "アバターにメッセージを送る…",
         "send": "送信"
       },
       "context": {
         "clear": "見ている画面を送らない",
         "home": "ホーム",
-        "seeing": "表示中"
+        "seeing": "表示中",
+        "view": {
+          "activity": "アクティビティ",
+          "automations": "自動化",
+          "avatarRules": "アバターのルール",
+          "heimdall": "Heimdall",
+          "issues": "Issue",
+          "ledger": "台帳",
+          "mobile": "Quirky Mobile",
+          "settings": "設定",
+          "skills": "スキル",
+          "space": "スペース",
+          "tasks": "タスク",
+          "workstreamDashboard": "ワークストリームのダッシュボード",
+          "workstreamsArchive": "アーカイブ済みのワークストリーム"
+        }
       },
       "coverage": {
         "label": "処理できる項目:",
@@ -116,12 +158,17 @@
       "empty": {
         "greeting": "こんにちは。Quirky で動いているすべてへの入り口です。やりたいことを教えてくれれば始めます。判断が必要なことはお知らせします。",
         "nothingWaiting": "あなたを待っているものはありません",
-        "status": "現在: プロジェクト {{projects}} 件、実行中のワークストリーム {{workstreams}} 件、{{waiting}}。",
-        "waiting": "{{count}} 件があなたを待っています"
+        "projects_one": "プロジェクト {{count}} 件",
+        "projects_other": "プロジェクト {{count}} 件",
+        "status": "現在: {{projects}}、{{workstreams}}、{{waiting}}。",
+        "waiting": "{{count}} 件があなたを待っています",
+        "workstreams_one": "実行中のワークストリーム {{count}} 件",
+        "workstreams_other": "実行中のワークストリーム {{count}} 件"
       },
       "floor": {
         "badge": "常にあなたに届きます · {{reason}}",
         "fromHost": "{{source}} · {{host}} 上",
+        "meta": "{{kind}} · {{source}} · {{time}} に質問",
         "noSummary": "アバターは要約を付けていません。",
         "note": "ルールにかかわらず、アバターはこれを決められません。",
         "originalWords": "依頼者が書いた内容",
@@ -142,11 +189,9 @@
       },
       "items": {
         "dismiss": "閉じる",
-        "sourceAsk": "Agent からの質問",
-        "sourceLiaison": "ワークストリームのリエゾン",
-        "sourceLoop": "ループ",
-        "sourceWatcher": "ウォッチャー",
-        "sourceWork": "作業"
+        "namedLiaison": "{{name}} のリエゾン",
+        "namedLoop": "{{name}} ループ",
+        "namedWatcher": "{{name}} のウォッチャー"
       },
       "pane": {
         "starting": "アバターを起動しています…"

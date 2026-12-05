@@ -26,7 +26,8 @@ const DECISION = inboxItem({
   kind: 'workstream-decision',
   source: { kind: 'liaison', id: 'dec_8', workstreamId: 'ws_1' },
   holdKey: 'wsdec:ws_1:dec_8',
-  summary: 'Add decimal.js to web?'
+  summary: 'Add decimal.js to web?',
+  blocked: true
 })
 const REMOTE_APPROVAL = inboxItem({
   id: 'itm_appr',
@@ -91,6 +92,8 @@ describe('AvatarBatchCard', () => {
     )
     const [decision, approval, loop] = items()
     expect(within(decision).getByRole('button', { name: 'Add decimal.js' })).toBeInTheDocument()
+    expect(within(decision).getByTestId('avatar-blocks-work')).toHaveTextContent('blocks work')
+    expect(within(loop).queryByTestId('avatar-blocks-work')).toBeNull()
 
     expect(within(approval).getByTestId('avatar-floor-badge')).toHaveTextContent(
       'Always comes to you · needs your approval'

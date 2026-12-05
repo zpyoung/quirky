@@ -4,7 +4,32 @@
       "blocks": {
         "action": {
           "failed": "failed: {{code}}",
-          "unknown": "Acted"
+          "unknown": "Acted",
+          "verb": {
+            "addedRule": "Added a rule",
+            "commandedWatcher": "Changed watcher",
+            "createdAutomation": "Created an automation",
+            "createdWorktree": "Created a worktree",
+            "editedAutomation": "Edited automation",
+            "editedLoop": "Edited loop",
+            "enrolledWatcher": "Enrolled a watcher",
+            "lookedUp": "Looked something up",
+            "mergedReview": "Merged review",
+            "messagedLiaison": "Messaged liaison",
+            "notedDirective": "Noted a directive",
+            "passedItems": "Passed items to you",
+            "pausedLoop": "Paused loop",
+            "ranAutomation": "Ran automation",
+            "removedRule": "Removed a rule",
+            "removedWorktree": "Removed worktree",
+            "resumedLoop": "Resumed loop",
+            "settledItem": "Settled an item",
+            "startedAgent": "Started an agent",
+            "startedLoop": "Started a loop",
+            "startedWorkstream": "Started a workstream",
+            "steeredLoop": "Steered loop",
+            "stoppedLoop": "Stopped loop"
+          }
         },
         "approve": "Approve",
         "askGone": "That question is no longer waiting.",
@@ -13,6 +38,7 @@
           "agent_other": "{{count}} agents",
           "allAnswered": "All {{count}} answered",
           "answered": "{{count}} already answered",
+          "blocksWork": "blocks work",
           "from": "from {{sources}}",
           "loop_one": "{{count}} loop",
           "loop_other": "{{count}} loops",
@@ -91,12 +117,28 @@
       "composer": {
         "disabled": "The avatar isn't running",
         "label": "Message the avatar",
+        "placeholder": "Message the avatar…",
         "send": "Send"
       },
       "context": {
         "clear": "Don't send what you're looking at",
         "home": "Home",
-        "seeing": "Seeing"
+        "seeing": "Seeing",
+        "view": {
+          "activity": "Activity",
+          "automations": "Automations",
+          "avatarRules": "Avatar rules",
+          "heimdall": "Heimdall",
+          "issues": "Issues",
+          "ledger": "Ledger",
+          "mobile": "Quirky Mobile",
+          "settings": "Settings",
+          "skills": "Skills",
+          "space": "Space",
+          "tasks": "Tasks",
+          "workstreamDashboard": "Workstream dashboard",
+          "workstreamsArchive": "Archived workstreams"
+        }
       },
       "coverage": {
         "label": "Can settle:",
@@ -116,12 +158,17 @@
       "empty": {
         "greeting": "Hi. I'm your way into everything running in Quirky. Tell me what you want done and I'll start it, and I'll bring you anything that needs a decision.",
         "nothingWaiting": "nothing waiting on you",
-        "status": "Right now: {{projects}} projects, {{workstreams}} workstreams running, {{waiting}}.",
-        "waiting": "{{count}} waiting on you"
+        "projects_one": "{{count}} project",
+        "projects_other": "{{count}} projects",
+        "status": "Right now: {{projects}}, {{workstreams}}, {{waiting}}.",
+        "waiting": "{{count}} waiting on you",
+        "workstreams_one": "{{count}} workstream running",
+        "workstreams_other": "{{count}} workstreams running"
       },
       "floor": {
         "badge": "Always comes to you · {{reason}}",
         "fromHost": "{{source}} · on {{host}}",
+        "meta": "{{kind}} · {{source}} · asked {{time}}",
         "noSummary": "The avatar added no summary.",
         "note": "The avatar can’t settle this, whatever the rules say.",
         "originalWords": "What the requester wrote",
@@ -142,11 +189,9 @@
       },
       "items": {
         "dismiss": "Dismiss",
-        "sourceAsk": "Agent question",
-        "sourceLiaison": "Workstream liaison",
-        "sourceLoop": "Loop",
-        "sourceWatcher": "Watcher",
-        "sourceWork": "Work"
+        "namedLiaison": "{{name}} liaison",
+        "namedLoop": "{{name}} loop",
+        "namedWatcher": "{{name}} watcher"
       },
       "pane": {
         "starting": "The avatar is starting…"

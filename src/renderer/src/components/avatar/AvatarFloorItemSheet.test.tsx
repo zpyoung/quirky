@@ -30,6 +30,7 @@ beforeEach(() => {
     workstreamsById: {
       ws_1: {
         id: 'ws_1',
+        name: 'ACME-412 checkout tax',
         decisions: [
           {
             id: 'dec_8',
@@ -57,10 +58,12 @@ afterEach(() => {
 describe('AvatarFloorItemSheet', () => {
   it('shows the floor reason, the original words verbatim, the summary and the choices', async () => {
     const refresh = vi.fn()
+    const askedAt = Date.UTC(2026, 11, 5, 9, 51)
     render(
       <InAvatarChat refresh={refresh}>
         <AvatarFloorItemSheet
           item={inboxItem({
+            createdAt: askedAt,
             kind: 'workstream-escalation',
             source: { kind: 'orchestrator', id: 'ACME-412', workstreamId: 'ws_1' },
             holdKey: 'wsdec:ws_1:dec_8',
@@ -71,6 +74,16 @@ describe('AvatarFloorItemSheet', () => {
           onClose={vi.fn()}
         />
       </InAvatarChat>
+    )
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(
+      'Dropping it removes acceptance criterion 4.'
+    )
+    const askedTime = new Date(askedAt).toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit'
+    })
+    expect(screen.getByTestId('avatar-floor-meta')).toHaveTextContent(
+      `Workstream escalation · ACME-412 checkout tax · asked ${askedTime}`
     )
     expect(screen.getByTestId('avatar-floor-badge')).toHaveTextContent(
       'Always comes to you · changes scope'

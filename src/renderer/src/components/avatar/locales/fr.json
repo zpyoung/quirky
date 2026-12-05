@@ -4,7 +4,32 @@
       "blocks": {
         "action": {
           "failed": "échec : {{code}}",
-          "unknown": "A agi"
+          "unknown": "A agi",
+          "verb": {
+            "addedRule": "A ajouté une règle",
+            "commandedWatcher": "A modifié le surveillant",
+            "createdAutomation": "A créé une automatisation",
+            "createdWorktree": "A créé un worktree",
+            "editedAutomation": "A modifié l’automatisation",
+            "editedLoop": "A modifié la boucle",
+            "enrolledWatcher": "A inscrit un surveillant",
+            "lookedUp": "A consulté quelque chose",
+            "mergedReview": "A fusionné la revue",
+            "messagedLiaison": "A écrit à l’agent de liaison",
+            "notedDirective": "A noté une consigne",
+            "passedItems": "Vous a transmis des éléments",
+            "pausedLoop": "A mis la boucle en pause",
+            "ranAutomation": "A lancé l’automatisation",
+            "removedRule": "A supprimé une règle",
+            "removedWorktree": "A supprimé le worktree",
+            "resumedLoop": "A repris la boucle",
+            "settledItem": "A réglé un élément",
+            "startedAgent": "A démarré un agent",
+            "startedLoop": "A démarré une boucle",
+            "startedWorkstream": "A démarré un flux de travail",
+            "steeredLoop": "A orienté la boucle",
+            "stoppedLoop": "A arrêté la boucle"
+          }
         },
         "approve": "Approuver",
         "askGone": "Cette question n’attend plus de réponse.",
@@ -13,6 +38,7 @@
           "agent_other": "{{count}} agents",
           "allAnswered": "Les {{count}} ont reçu une réponse",
           "answered": "{{count}} déjà répondues",
+          "blocksWork": "bloque le travail",
           "from": "de {{sources}}",
           "loop_one": "{{count}} boucle",
           "loop_other": "{{count}} boucles",
@@ -91,12 +117,28 @@
       "composer": {
         "disabled": "L’avatar n’est pas en marche",
         "label": "Écrire à l’avatar",
+        "placeholder": "Écrire à l’avatar…",
         "send": "Envoyer"
       },
       "context": {
         "clear": "Ne pas envoyer ce que vous regardez",
         "home": "Accueil",
-        "seeing": "Voit"
+        "seeing": "Voit",
+        "view": {
+          "activity": "Activité",
+          "automations": "Automatisations",
+          "avatarRules": "Règles de l’avatar",
+          "heimdall": "Heimdall",
+          "issues": "Tickets",
+          "ledger": "Registre",
+          "mobile": "Quirky Mobile",
+          "settings": "Réglages",
+          "skills": "Skills",
+          "space": "Espace",
+          "tasks": "Tâches",
+          "workstreamDashboard": "Tableau de bord du flux de travail",
+          "workstreamsArchive": "Flux de travail archivés"
+        }
       },
       "coverage": {
         "label": "Peut régler :",
@@ -116,12 +158,17 @@
       "empty": {
         "greeting": "Bonjour. Je suis votre porte d’entrée vers tout ce qui tourne dans Quirky. Dites-moi ce que vous voulez faire et je le lance, et je vous apporte tout ce qui demande une décision.",
         "nothingWaiting": "rien ne vous attend",
-        "status": "En ce moment : {{projects}} projets, {{workstreams}} flux de travail en cours, {{waiting}}.",
-        "waiting": "{{count}} vous attendent"
+        "projects_one": "{{count}} projet",
+        "projects_other": "{{count}} projets",
+        "status": "En ce moment : {{projects}}, {{workstreams}}, {{waiting}}.",
+        "waiting": "{{count}} vous attendent",
+        "workstreams_one": "{{count}} flux de travail en cours",
+        "workstreams_other": "{{count}} flux de travail en cours"
       },
       "floor": {
         "badge": "Vous revient toujours · {{reason}}",
         "fromHost": "{{source}} · sur {{host}}",
+        "meta": "{{kind}} · {{source}} · demandé à {{time}}",
         "noSummary": "L’avatar n’a ajouté aucun résumé.",
         "note": "L’avatar ne peut pas trancher, quelles que soient les règles.",
         "originalWords": "Ce qu’a écrit le demandeur",
@@ -142,11 +189,9 @@
       },
       "items": {
         "dismiss": "Ignorer",
-        "sourceAsk": "Question d’un agent",
-        "sourceLiaison": "Agent de liaison du flux",
-        "sourceLoop": "Boucle",
-        "sourceWatcher": "Surveillant",
-        "sourceWork": "Travail"
+        "namedLiaison": "Agent de liaison {{name}}",
+        "namedLoop": "Boucle {{name}}",
+        "namedWatcher": "Surveillant {{name}}"
       },
       "pane": {
         "starting": "L’avatar démarre…"

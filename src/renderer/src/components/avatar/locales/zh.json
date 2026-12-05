@@ -4,7 +4,32 @@
       "blocks": {
         "action": {
           "failed": "失败：{{code}}",
-          "unknown": "已操作"
+          "unknown": "已操作",
+          "verb": {
+            "addedRule": "添加了一条规则",
+            "commandedWatcher": "更改了监视器",
+            "createdAutomation": "创建了一个自动化",
+            "createdWorktree": "创建了一个 worktree",
+            "editedAutomation": "编辑了自动化",
+            "editedLoop": "编辑了循环",
+            "enrolledWatcher": "登记了一个监视器",
+            "lookedUp": "查询了信息",
+            "mergedReview": "合并了评审",
+            "messagedLiaison": "给联络员发了消息",
+            "notedDirective": "记下了一条指示",
+            "passedItems": "把事项转给了你",
+            "pausedLoop": "暂停了循环",
+            "ranAutomation": "运行了自动化",
+            "removedRule": "移除了一条规则",
+            "removedWorktree": "移除了 worktree",
+            "resumedLoop": "恢复了循环",
+            "settledItem": "处理了一个事项",
+            "startedAgent": "启动了一个代理",
+            "startedLoop": "启动了一个循环",
+            "startedWorkstream": "启动了一个工作流",
+            "steeredLoop": "引导了循环",
+            "stoppedLoop": "停止了循环"
+          }
         },
         "approve": "批准",
         "askGone": "该问题已不再等待回答。",
@@ -13,6 +38,7 @@
           "agent_other": "{{count}} 个智能体",
           "allAnswered": "全部 {{count}} 项已回答",
           "answered": "{{count}} 项已回答",
+          "blocksWork": "阻塞工作",
           "from": "来自 {{sources}}",
           "loop_one": "{{count}} 个循环",
           "loop_other": "{{count}} 个循环",
@@ -91,12 +117,28 @@
       "composer": {
         "disabled": "化身未在运行",
         "label": "给化身发消息",
+        "placeholder": "给头像发消息…",
         "send": "发送"
       },
       "context": {
         "clear": "不发送你正在看的内容",
         "home": "首页",
-        "seeing": "正在看"
+        "seeing": "正在看",
+        "view": {
+          "activity": "动态",
+          "automations": "自动化",
+          "avatarRules": "头像规则",
+          "heimdall": "Heimdall",
+          "issues": "问题",
+          "ledger": "台账",
+          "mobile": "Quirky Mobile",
+          "settings": "设置",
+          "skills": "技能",
+          "space": "空间",
+          "tasks": "任务",
+          "workstreamDashboard": "工作流仪表板",
+          "workstreamsArchive": "已归档的工作流"
+        }
       },
       "coverage": {
         "label": "可处理：",
@@ -116,12 +158,17 @@
       "empty": {
         "greeting": "你好。我是你进入 Quirky 中一切正在运行之事的入口。告诉我你想做什么，我来启动；需要你做决定的事，我会带给你。",
         "nothingWaiting": "没有等你处理的事",
-        "status": "当前：{{projects}} 个项目，{{workstreams}} 个工作流在运行，{{waiting}}。",
-        "waiting": "{{count}} 项等你处理"
+        "projects_one": "{{count}} 个项目",
+        "projects_other": "{{count}} 个项目",
+        "status": "当前：{{projects}}，{{workstreams}}，{{waiting}}。",
+        "waiting": "{{count}} 项等你处理",
+        "workstreams_one": "{{count}} 个工作流正在运行",
+        "workstreams_other": "{{count}} 个工作流正在运行"
       },
       "floor": {
         "badge": "始终交给你 · {{reason}}",
         "fromHost": "{{source}} · 在 {{host}} 上",
+        "meta": "{{kind}} · {{source}} · {{time}} 提问",
         "noSummary": "化身没有添加摘要。",
         "note": "无论规则如何，化身都不能替你决定此事。",
         "originalWords": "请求者的原话",
@@ -142,11 +189,9 @@
       },
       "items": {
         "dismiss": "忽略",
-        "sourceAsk": "代理提问",
-        "sourceLiaison": "工作流联络员",
-        "sourceLoop": "循环",
-        "sourceWatcher": "监视器",
-        "sourceWork": "工作"
+        "namedLiaison": "{{name}} 联络员",
+        "namedLoop": "{{name}} 循环",
+        "namedWatcher": "{{name}} 监视器"
       },
       "pane": {
         "starting": "化身正在启动…"

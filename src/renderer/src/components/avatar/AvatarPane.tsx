@@ -11,7 +11,7 @@ import { useAppStore } from '@/store'
 import { isStructuredTab } from '../../../../shared/structured-agent-session-tab'
 import type { AvatarThreadResult } from '../../../../shared/rpc-contract/avatar-params'
 import { avatarDirectItems, avatarPaneState } from './avatar-pane-state'
-import { avatarRuleRows } from './avatar-rule-rows'
+import { avatarActiveRuleCount } from './avatar-rule-rows'
 import { AvatarContextChip } from './AvatarContextChip'
 import { AvatarDownBanner } from './AvatarDownBanner'
 import { AvatarEmptyState } from './AvatarEmptyState'
@@ -128,7 +128,7 @@ export default function AvatarPane({ sidebarOpen }: { sidebarOpen: boolean }): R
   const { state, rules, log, thread } = useAvatarState({ detail: true })
   const configuredEngine = useAppStore((s) => s.settings?.avatar?.engine.agent ?? null)
   const paneState = avatarPaneState({ state, configuredEngine, log })
-  const ruleCount = avatarRuleRows(rules).length
+  const ruleCount = avatarActiveRuleCount(rules)
   const header = <AvatarPaneHeader session={state?.session ?? null} ruleCount={ruleCount} />
   const live = paneState !== 'down' && thread !== null
   const feed = useMemo<AvatarFeed>(

@@ -11,7 +11,9 @@ import { DetailFloorNotice, DetailRequestFrame } from '../fork-workstreams/Decis
 import {
   avatarFloorBadgeText,
   avatarItemKindLabel,
-  useAvatarHostName
+  avatarItemTitle,
+  useAvatarHostName,
+  useAvatarItemSourceName
 } from './blocks/avatar-item-labels'
 import { AvatarItemAnswerControls } from './blocks/AvatarItemAnswerControls'
 
@@ -27,6 +29,14 @@ export function AvatarFloorItemSheet({
   onClose: () => void
 }): React.JSX.Element {
   const host = useAvatarHostName(item.hostId)
+  const sourceName = useAvatarItemSourceName(item.source)
+  const source =
+    host === null
+      ? sourceName
+      : translate('components.avatar.floor.fromHost', '{{source}} · on {{host}}', {
+          source: sourceName,
+          host
+        })
   return (
     <Sheet
       open
@@ -38,14 +48,16 @@ export function AvatarFloorItemSheet({
     >
       <SheetContent side="right" data-testid="avatar-floor-item-sheet">
         <SheetHeader>
-          <SheetTitle>{avatarItemKindLabel(item.kind)}</SheetTitle>
-          <SheetDescription>
-            {host === null
-              ? item.source.id
-              : translate('components.avatar.floor.fromHost', '{{source}} · on {{host}}', {
-                  source: item.source.id,
-                  host
-                })}
+          <SheetTitle className="[overflow-wrap:anywhere]">{avatarItemTitle(item)}</SheetTitle>
+          <SheetDescription data-testid="avatar-floor-meta">
+            {translate('components.avatar.floor.meta', '{{kind}} · {{source}} · asked {{time}}', {
+              kind: avatarItemKindLabel(item.kind),
+              source,
+              time: new Date(item.createdAt).toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit'
+              })
+            })}
           </SheetDescription>
         </SheetHeader>
         <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-4 pb-4">

@@ -129,6 +129,14 @@ function BatchItem({
       </div>
       <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
         <span>{`${avatarItemKindLabel(item.kind)} · ${source}`}</span>
+        {item.blocked ? (
+          <span
+            data-testid="avatar-blocks-work"
+            className="font-medium text-status-warning-foreground"
+          >
+            {translate('components.avatar.blocks.batch.blocksWork', 'blocks work')}
+          </span>
+        ) : null}
         {item.floor !== null ? (
           <Badge variant="secondary" data-testid="avatar-floor-badge">
             {avatarFloorBadgeText(item.floor)}
