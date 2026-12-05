@@ -24,7 +24,7 @@ import {
   bindAvatarUserActions,
   noteAvatarUserMutation
 } from './avatar-user-actions'
-import { NOW, running, runningTurn, userRow } from './avatar-runtime.test-fixture'
+import { NOW, rootSubmission, running, runningTurn, userRow } from './avatar-runtime.test-fixture'
 
 const REMOTE_ENV = 'env-remote'
 const REMOTE_HOST = `runtime:${REMOTE_ENV}`
@@ -304,6 +304,7 @@ describe('AvatarInbox', () => {
       runningTurn('turn-user', 'user-row', 3),
       userRow('user-row', 4, 'stop the billing loop')
     ]
+    host.host.journal.submissions = [rootSubmission('user-row')]
     host.host.working('avatar-1')
     await vi.waitFor(() => expect(host.runtime.currentTurn()?.turnId).toBe('turn-user'))
     expect(host.runtime.currentTurn()).toMatchObject({ origin: 'user', batchId: null })
@@ -463,6 +464,7 @@ describe('AvatarInbox', () => {
       runningTurn('turn-user', 'user-row', 3),
       userRow('user-row', 4, 'keep an eye on the billing loop')
     ]
+    host.host.journal.submissions = [rootSubmission('user-row')]
     host.host.journal.working = true
     host.host.working('avatar-1')
     await vi.waitFor(() => expect(host.runtime.currentTurn()?.turnId).toBe('turn-user'))

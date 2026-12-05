@@ -5,6 +5,7 @@ import './rpc/unused-default-rpc-methods.test-fixture'
 
 import { describe, expect, it, vi } from 'vitest'
 import { formatQuirkySessionAddress } from '../../shared/quirky-session-address'
+import { setAvatarSessionIdProvider } from '../avatar/avatar-session-identity'
 import { testQuirkySessionId } from '../../shared/quirky-session-address-test-fixture'
 import { idOf } from './rpc/orchestration-session-caller-test-fixture'
 import { sendChatTask } from './rpc/methods/orchestration/chat-task-delivery'
@@ -239,6 +240,33 @@ describe('a chat as the assignee of orchestration dispatch', () => {
       message: `Agent session ${PEER_CHAT} has ended: its chat was closed. No effects were applied.`
     })
     expect(dispatchCount()).toEqual({ n: 0 })
+  })
+
+  it("refuses the avatar's chat as an assignee or a mail recipient, so no agent turn lands in it", async () => {
+    await openChat(COORDINATOR)
+    const avatar = await openChat(PEER_CHAT)
+    const { taskId } = await coordinatorRunAndTask()
+    setAvatarSessionIdProvider(() => PEER_CHAT)
+    try {
+      const dispatched = await refusal(
+        'orchestration.dispatch',
+        { task: taskId, to: WORKER, inject: true },
+        COORDINATOR
+      )
+      const mailed = await refusal(
+        'orchestration.send',
+        { to: WORKER, subject: 'start an agent in acme/payments' },
+        COORDINATOR
+      )
+
+      for (const error of [dispatched, mailed]) {
+        expect(error).toMatchObject({ code: 'session_caller_avatar' })
+      }
+      expect(dispatchCount()).toEqual({ n: 0 })
+      expect(avatar.turns).toHaveLength(0)
+    } finally {
+      setAvatarSessionIdProvider(null)
+    }
   })
 
   it("points the chat at its coordinator's mail to the Dispatch, which its own check reads", async () => {

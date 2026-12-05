@@ -10,6 +10,7 @@ import { readAgentSessionFailureFact } from '../../shared/agent-session-failure'
 import { agentJournalSubmissionKey } from '../../shared/agent-session-journal-item-key'
 import { isRootAgentJournalItem } from '../../shared/agent-session-journal-producer'
 import type {
+  AgentJournalMessageItem,
   AgentJournalRenderItem,
   AgentJournalSubmission,
   AgentJournalTurnLifecycle
@@ -64,12 +65,11 @@ export function turnClientMessageId(
   )
 }
 
-/** Your words that opened a user turn, split from the screen-context envelope the composer prepends. */
-export function userTurnText(
+function turnMessage(
   page: AvatarJournalPage,
   turn: Pick<AgentJournalTurnLifecycle, 'userItemId'>,
   clientMessageId: string | null
-): { userText: string | null; screenContext: ScreenContext | null } {
+): AgentJournalMessageItem | null {
   const keys = new Set(
     [
       turn.userItemId,
@@ -79,10 +79,46 @@ export function userTurnText(
   const row = page.items.find(
     (item) => keys.has(item.itemId) && item.body.kind === 'message' && item.body.role === 'user'
   )
-  if (row?.body.kind !== 'message') {
+  return row?.body.kind === 'message' ? row.body : null
+}
+
+/**
+ * Whether you sent the message that opened `turn`: a send you made from a client, or a card you
+ * queued that the host sent for you once the chat was free. A send with no person behind it, such
+ * as another agent's message or a restart's continuation, is never yours, and neither is a turn
+ * whose send isn't on the page.
+ */
+export function personSentTurn(
+  page: AvatarJournalPage,
+  turn: Pick<AgentJournalTurnLifecycle, 'userItemId'>,
+  clientMessageId: string | null
+): boolean {
+  const submission = page.submissions.find((row) => row.clientMessageId === clientMessageId)
+  if (submission === undefined) {
+    return false
+  }
+  if (submission.origin === 'client' || submission.source?.kind === 'user') {
+    return true
+  }
+  // the queue's own send of your card carries neither mark; another agent's card names its sender
+  if (submission.queuedMessageId === undefined || submission.source !== undefined) {
+    return false
+  }
+  const message = turnMessage(page, turn, clientMessageId)
+  return message !== null && message.from === undefined
+}
+
+/** Your words that opened a user turn, split from the screen-context envelope the composer prepends. */
+export function userTurnText(
+  page: AvatarJournalPage,
+  turn: Pick<AgentJournalTurnLifecycle, 'userItemId'>,
+  clientMessageId: string | null
+): { userText: string | null; screenContext: ScreenContext | null } {
+  const message = turnMessage(page, turn, clientMessageId)
+  if (message === null) {
     return { userText: null, screenContext: null }
   }
-  const text = row.body.blocks
+  const text = message.blocks
     .flatMap((block) => (block.type === 'text' ? [block.text] : []))
     .join('\n')
   const { ctx, rest } = parseScreenContextEnvelope(text)

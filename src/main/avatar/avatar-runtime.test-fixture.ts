@@ -292,3 +292,23 @@ export function userRow(itemId: string, sequence: number, text: string): AgentJo
     body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] }
   } as AgentJournalRenderItem
 }
+
+/** The submission behind a turn's root row; by default your own send from a client. */
+export function rootSubmission(
+  providerItemId: string,
+  overrides: Partial<AgentJournalSubmission> = {}
+): AgentJournalSubmission {
+  return {
+    clientMessageId: `send-${providerItemId}`,
+    fence: 7,
+    payloadFingerprint: 'fp',
+    dispatchState: 'accepted',
+    providerItemId,
+    reason: null,
+    submittedAt: 1,
+    resolvedAt: 1,
+    origin: 'client',
+    source: { kind: 'user' },
+    ...overrides
+  }
+}

@@ -13,6 +13,7 @@ import {
 } from './avatar-runtime-ports'
 import {
   inboxBatchTargetKeys,
+  personSentTurn,
   runningAvatarTurn,
   sendOpenedTurn,
   turnClientMessageId,
@@ -35,8 +36,9 @@ function errorText(error: unknown): string {
 }
 
 /**
- * Tells which turn the avatar is in and who started it. A turn is `inbox` only when its root send
- * is a pending wake or the launch's seed; anything else, your queued message included, is `user`.
+ * Tells which turn the avatar is in and who started it. A turn is `inbox` when its root send is a
+ * pending wake or the launch's seed, and `user` only when you sent it, a queued message of yours
+ * included. Any other turn reads as `inbox` with no batch, so its text can never widen the scope.
  */
 export class AvatarTurnTracker {
   private turn: AvatarTurnContext | null = null
@@ -124,12 +126,21 @@ export class AvatarTurnTracker {
       this.launchSeedPending = false
       context = this.inboxTurn(running.turnId, null)
     } else {
-      context = {
-        turnId: running.turnId,
-        origin: 'user',
-        batchId: null,
-        batchTargetKeys: [],
-        ...userTurnText(page, running, turnClientMessageId(running, page.submissions))
+      const clientMessageId = turnClientMessageId(running, page.submissions)
+      if (personSentTurn(page, running, clientMessageId)) {
+        context = {
+          turnId: running.turnId,
+          origin: 'user',
+          batchId: null,
+          batchTargetKeys: [],
+          ...userTurnText(page, running, clientMessageId)
+        }
+      } else {
+        this.deps.warn('a turn neither you nor Quirky started runs with an empty scope', {
+          turnId: running.turnId,
+          clientMessageId
+        })
+        context = this.inboxTurn(running.turnId, null)
       }
     }
     this.turn = context

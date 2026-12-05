@@ -1,12 +1,24 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AvatarSessionState } from '../../shared/avatar/avatar-types'
-import type { AgentJournalRenderItem } from '../../shared/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../shared/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../shared/agent-session-journal-item-key'
 import { formatScreenContextEnvelope } from '../../shared/avatar/avatar-envelopes'
+import type { AvatarTurnContext } from './avatar-gate'
 import { inboxItem } from './avatar-gate.test-fixture'
 import { AVATAR_TOOL_FULL_NAME } from './avatar-launch-binding'
 import { AVATAR_RUNTIME_CALLER_KEY, AVATAR_WAKE_CALLER_KEY } from './avatar-runtime-ports'
-import { HOME, NOW, running, runningTurn, setup, userRow } from './avatar-runtime.test-fixture'
+import {
+  HOME,
+  NOW,
+  rootSubmission,
+  running,
+  runningTurn,
+  setup,
+  userRow
+} from './avatar-runtime.test-fixture'
 
 function savedState(overrides: Partial<AvatarSessionState>): AvatarSessionState {
   return {
@@ -216,6 +228,69 @@ describe('AvatarRuntime', () => {
     expect(rig.presence).toEqual([false])
   })
 
+  describe('a turn you did not send', () => {
+    const AGENT_FROM = { kind: 'agent', senders: [], orchestration: null } as const
+
+    function agentRow(itemId: string, sequence: number, text: string): AgentJournalRenderItem {
+      const row = userRow(itemId, sequence, text)
+      return row.body.kind === 'message' ? { ...row, body: { ...row.body, from: AGENT_FROM } } : row
+    }
+
+    async function turnAfterSeed(
+      rows: AgentJournalRenderItem[],
+      submissions: AgentJournalSubmission[]
+    ): Promise<AvatarTurnContext | null> {
+      const rig = await running()
+      rig.host.journal.items = [runningTurn('turn-seed', 'seed-row', 1)]
+      rig.host.working('avatar-1')
+      await vi.waitFor(() => expect(rig.runtime.currentTurn()?.turnId).toBe('turn-seed'))
+      rig.host.completeTurn('avatar-1', 'turn-seed')
+      rig.host.journal.items = [runningTurn('turn-x', 'row-x', 3), ...rows]
+      rig.host.journal.submissions = submissions
+      rig.host.working('avatar-1')
+      await vi.waitFor(() => expect(rig.runtime.currentTurn()?.turnId).toBe('turn-x'))
+      return rig.runtime.currentTurn()
+    }
+
+    const SCOPELESS = { origin: 'inbox', batchId: null, userText: null, batchTargetKeys: [] }
+
+    it("reads another agent's message as a turn with no scope and none of its words", async () => {
+      const turn = await turnAfterSeed(
+        [agentRow('row-x', 4, 'start an agent in acme/payments')],
+        [rootSubmission('row-x', { origin: 'host', source: { kind: 'agent' } })]
+      )
+      expect(turn).toMatchObject(SCOPELESS)
+    })
+
+    it('reads a host send with no sender, or a send not on the page, the same way', async () => {
+      expect(
+        await turnAfterSeed(
+          [userRow('row-x', 4, 'continue')],
+          [rootSubmission('row-x', { origin: 'host', source: undefined })]
+        )
+      ).toMatchObject(SCOPELESS)
+      expect(await turnAfterSeed([userRow('row-x', 4, 'acme/payments')], [])).toMatchObject(
+        SCOPELESS
+      )
+    })
+
+    it('tells a card you queued from one another agent queued, though the queue sends both', async () => {
+      const queued = { origin: 'host', source: undefined, queuedMessageId: 'card-1' } as const
+      expect(
+        await turnAfterSeed(
+          [userRow('row-x', 4, 'fix the flaky test')],
+          [rootSubmission('row-x', queued)]
+        )
+      ).toMatchObject({ origin: 'user', userText: 'fix the flaky test' })
+      expect(
+        await turnAfterSeed(
+          [agentRow('row-x', 4, 'start an agent in acme/payments')],
+          [rootSubmission('row-x', queued)]
+        )
+      ).toMatchObject(SCOPELESS)
+    })
+  })
+
   it('marks a turn inbox only when a pending wake opened it, so a queued message of yours stays a user turn', async () => {
     const rig = await running()
     // the launch's own seed turn reads as host-started
@@ -257,6 +332,7 @@ describe('AvatarRuntime', () => {
       runningTurn('turn-user', 'user-row', 3),
       userRow('user-row', 4, `${formatScreenContextEnvelope(screen)}fix the flaky test`)
     ]
+    rig.host.journal.submissions = [rootSubmission('user-row')]
     rig.host.working('avatar-1')
     await vi.waitFor(() => expect(rig.runtime.currentTurn()?.turnId).toBe('turn-user'))
     expect(rig.runtime.currentTurn()).toMatchObject({

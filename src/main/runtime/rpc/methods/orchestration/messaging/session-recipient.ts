@@ -26,6 +26,7 @@ import {
 import type { AgentSessionRecordReader } from '../../../../orchestration/structured-session-lineage'
 import type { OrchestrationDb } from '../../../../orchestration/db'
 import { canonicalQuirkySessionId } from '../../../../orchestration/canonical-quirky-session-id'
+import { isAvatarSession } from '../../../../../avatar/avatar-session-identity'
 
 /** `address` is the named session's own spelling; the mailbox mail lands in is its identity address. */
 export type SessionRecipient = { sessionId: QuirkySessionId; address: QuirkySessionAddress }
@@ -105,6 +106,16 @@ export function refuseUndeliverableSessionRecipient(
     return {
       code: CODES.notLive,
       message: `The session continuing agent session ${sessionId} after a /clear cannot be verified: ${reach.reason} ${noEffect}`
+    }
+  }
+  if (
+    isAvatarSession(sessionId) ||
+    isAvatarSession(found.record.sessionId) ||
+    (reach.kind === 'reachable' && isAvatarSession(reach.session.sessionId))
+  ) {
+    return {
+      code: CODES.avatar,
+      message: `Agent session ${sessionId} is the avatar, and only the user can add to its chat. ${noEffect}`
     }
   }
   if (reach.kind === 'ended') {
