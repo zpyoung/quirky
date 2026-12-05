@@ -34,6 +34,7 @@ export type NotificationEventSource =
   | 'pending-ask'
   | 'workstream-milestone'
   | 'workstream-decisions'
+  | 'avatar'
   | 'test'
 
 export type StructuredNotificationRead = StructuredAttentionRead & {
@@ -71,7 +72,7 @@ export type NotificationDispatchRequest = {
   agentLastAssistantMessage?: string
   /** The verdict on the turn this notification reports, which picks its wording. */
   agentTurnOutcome?: AgentTurnOutcome
-  /** Read only for sources 'pending-ask', 'workstream-milestone' and 'workstream-decisions', whose
+  /** Read only for sources 'pending-ask', 'workstream-milestone', 'workstream-decisions' and 'avatar', whose
    *  text is built by their sender. Every other source must leave these unset: it builds its own
    *  title/body in buildNotificationOptions, which does not read these fields at all. */
   title?: string
@@ -87,6 +88,8 @@ export type NotificationDispatchRequest = {
   structuredOrigin?: StructuredAttentionOrigin
   /** The execution host already pushed this to its paired phones, so main must not fan it out again. */
   mobileDeliveredByHost?: boolean
+  /** The avatar item this notifies about; delivery skips it while this host's avatar holds that item. */
+  holdKey?: string
 }
 
 export type NotificationDispatchResult = {
@@ -94,6 +97,7 @@ export type NotificationDispatchResult = {
   /** Why delivery was skipped (set when delivered is false); 'blocked-by-system' = macOS would silently swallow it. */
   reason?:
     | 'disabled'
+    | 'held-by-avatar'
     | 'source-disabled'
     | 'host-muted'
     | 'suppressed-focus'

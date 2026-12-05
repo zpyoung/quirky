@@ -16,6 +16,7 @@ import { buildNotificationOptions } from '../ipc/notification-options'
 import { translateMain } from '../i18n/main-i18n'
 import { reserveNotificationCooldown } from '../../shared/notification-burst-cooldown'
 import { isWorkspaceQuiet } from '../runtime/workspace-notification-mute'
+import { isHeldByAvatar } from '../avatar/avatar-offer'
 
 export type NotificationDeliveryDependencies = {
   readNotificationSettings: () => NotificationSettings
@@ -63,13 +64,20 @@ function isQuietAgentAlert(request: NotificationDispatchRequest): boolean {
   )
 }
 
-// the phone's push contract has no milestone source; a plugin-style alert is its closest fit
+// the phone's push contract has no milestone, decision or avatar source; a plugin-style alert is its closest fit
 function mobileSourceFor(
   source: NotificationDispatchRequest['source']
 ):
-  | Exclude<NotificationDispatchRequest['source'], 'workstream-milestone' | 'workstream-decisions'>
+  | Exclude<
+      NotificationDispatchRequest['source'],
+      'workstream-milestone' | 'workstream-decisions' | 'avatar'
+    >
   | 'plugin' {
-  return source === 'workstream-milestone' || source === 'workstream-decisions' ? 'plugin' : source
+  return source === 'workstream-milestone' ||
+    source === 'workstream-decisions' ||
+    source === 'avatar'
+    ? 'plugin'
+    : source
 }
 
 export function createNotificationDeliveryService(
@@ -99,6 +107,9 @@ export function createNotificationDeliveryService(
 
   const service: NotificationDeliveryService = {
     dispatch: (request) => {
+      if (request.holdKey !== undefined && isHeldByAvatar(request.holdKey)) {
+        return { delivered: false, reason: 'held-by-avatar' }
+      }
       if (isQuietAgentAlert(request)) {
         return { delivered: false, reason: 'host-muted' }
       }
@@ -124,7 +135,8 @@ export function createNotificationDeliveryService(
       const notificationOptions =
         (request.source === 'pending-ask' ||
           request.source === 'workstream-milestone' ||
-          request.source === 'workstream-decisions') &&
+          request.source === 'workstream-decisions' ||
+          request.source === 'avatar') &&
         request.title &&
         request.body
           ? { title: request.title, body: request.body }
