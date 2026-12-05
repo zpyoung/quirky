@@ -6,6 +6,8 @@ export type AvatarPresenceDeps = {
   /** This host's hold, or null before startup builds it. */
   localHold(): { setPresence(lease: AvatarPresenceLease | null): void } | null
   remote: { setPresent(present: boolean): void }
+  /** Ends the lease here and on every paired host at once. */
+  release: AvatarPresencePort
   avatarHostId(): string
   now?: () => number
   setTimer?: (run: () => void, delayMs: number) => () => void
@@ -15,7 +17,7 @@ export type AvatarPresenceDeps = {
  * The avatar's presence on every host. While it runs, this host's lease is renewed every
  * `AVATAR_PRESENCE_RENEW_MS` with an `AVATAR_PRESENCE_TTL_MS` expiry, and so is each paired
  * host's; a sleeping Mac stops renewing, so leases lapse within the TTL and hosts notify you
- * directly. Going down ends every lease at once.
+ * directly. Going down ends every lease at once through `release`.
  */
 export class AvatarPresence implements AvatarPresencePort {
   private present = false
@@ -25,16 +27,17 @@ export class AvatarPresence implements AvatarPresencePort {
 
   setPresent(present: boolean): void {
     this.deps.remote.setPresent(present)
-    if (present === this.present) {
+    if (!present) {
+      this.present = false
+      this.cancelRenew?.()
+      this.cancelRenew = null
+      // also a lease a previous run left behind, so nothing waits for it to lapse
+      this.deps.release.setPresent(false)
       return
     }
-    this.present = present
-    this.cancelRenew?.()
-    this.cancelRenew = null
-    if (present) {
+    if (!this.present) {
+      this.present = true
       this.renewLocal()
-    } else {
-      this.deps.localHold()?.setPresence(null)
     }
   }
 

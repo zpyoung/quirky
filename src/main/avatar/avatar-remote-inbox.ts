@@ -37,8 +37,6 @@ type MirrorState = {
   identity: FleetEnvironmentIdentity
   hostId: string
   supported: boolean | null
-  /** A presence lease this host granted and we haven't ended. */
-  leased: boolean
   cursor: string | null
   subscription: { close(): void } | null
   starting: boolean
@@ -62,7 +60,7 @@ export type AvatarRemoteInboxDeps = {
 
 /**
  * Mirrors the hold of every paired host that has `avatar-inbox.v1` into this host's inbox, and
- * keeps the avatar's presence lease alive there while it runs. Each item is keyed by its host
+ * renews the avatar's presence lease there while it runs. Each item is keyed by its host
  * and `remoteItemId`, so a replay after a reconnect or a gap updates the one copy and an item
  * delivered directly meanwhile is never passed again. Older hosts are skipped.
  */
@@ -83,11 +81,9 @@ export class AvatarRemoteInbox {
     this.tick()
   }
 
-  /** Stops mirroring and, if the avatar was present, ends its leases so hosts deliver directly. */
+  /** Stops mirroring and renewing; ending the leases is the presence release's job. */
   stop(): void {
-    if (this.present) {
-      this.setPresent(false)
-    }
+    this.present = false
     this.running = false
     this.cancelTick?.()
     this.cancelTick = null
@@ -97,12 +93,15 @@ export class AvatarRemoteInbox {
     this.mirrors.clear()
   }
 
-  /** The avatar came up or went down. Down sends a zero TTL, so each host delivers what it holds at once. */
+  /** The avatar came up or went down. Up renews at once on every mirrored host; down stops renewing. */
   setPresent(present: boolean): void {
     if (this.present === present) {
       return
     }
     this.present = present
+    if (!present) {
+      return
+    }
     for (const mirror of this.mirrors.values()) {
       if (
         mirror.supported === true &&
@@ -155,7 +154,6 @@ export class AvatarRemoteInbox {
         identity,
         hostId: toRuntimeExecutionHostId(identity.id),
         supported: null,
-        leased: false,
         cursor: null,
         subscription: null,
         starting: false,
@@ -189,20 +187,16 @@ export class AvatarRemoteInbox {
     }
   }
 
-  /** Renews the lease while present; once absent, ends a lease this host still holds. */
   private async renew(mirror: MirrorState): Promise<void> {
-    const present = this.present
-    if (!present && !mirror.leased) {
+    if (!this.present) {
       return
     }
     try {
       const response = await this.deps.environments.read(mirror.identity, 'avatarInbox.presence', {
         avatarHostId: this.deps.avatarHostId(),
-        ttlMs: present ? AVATAR_PRESENCE_TTL_MS : 0
+        ttlMs: AVATAR_PRESENCE_TTL_MS
       })
-      if (response.ok === true) {
-        mirror.leased = present
-      } else if (response.error.code === 'method_not_found') {
+      if (response.ok !== true && response.error.code === 'method_not_found') {
         mirror.supported = false
       }
     } catch (error) {

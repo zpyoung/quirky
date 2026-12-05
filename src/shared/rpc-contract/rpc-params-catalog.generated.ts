@@ -142,6 +142,9 @@ import {
 } from './automation-params'
 import {
   AvatarAnswerParams,
+  AvatarInboxPresenceParams,
+  AvatarInboxReleaseParams,
+  AvatarInboxSubscribeParams,
   AvatarLogParams,
   AvatarReopenParams,
   AvatarRuleConfirmParams,
@@ -897,6 +900,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'avatar.setEnabled': AvatarSetEnabledParams,
   'avatar.state': AvatarRulesParams,
   'avatar.thread': AvatarRulesParams,
+  'avatarInbox.presence': AvatarInboxPresenceParams,
+  'avatarInbox.release': AvatarInboxReleaseParams,
+  'avatarInbox.subscribe': AvatarInboxSubscribeParams,
   'browser.back': BrowserTarget,
   'browser.capture.start': BrowserTarget,
   'browser.capture.stop': BrowserTarget,

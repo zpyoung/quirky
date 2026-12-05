@@ -28,6 +28,7 @@ import { dismissAvatarNotification, dispatchAvatarBatchNotice } from './avatar-b
 import type { AvatarGate } from './avatar-gate'
 import { getAvatarHold } from './avatar-hold'
 import { ensureAvatarHome, AVATAR_HOME_NAME } from './avatar-home'
+import { createAvatarPresenceRelease } from './avatar-hold-startup'
 import { AvatarInbox } from './avatar-inbox'
 import { bindAvatarLaunch } from './avatar-launch-binding'
 import { AvatarPass } from './avatar-pass'
@@ -220,6 +221,7 @@ export function startAvatar(
   const presence = new AvatarPresence({
     localHold: getAvatarHold,
     remote: remoteInbox,
+    release: createAvatarPresenceRelease(runtime, userDataPath, getAvatarHold),
     avatarHostId: () => runtime.getRuntimeId()
   })
   const avatar = new AvatarRuntime({
