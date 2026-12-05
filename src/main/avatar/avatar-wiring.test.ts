@@ -9,7 +9,7 @@ import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { bindAvatarStores } from '../runtime/rpc/methods/avatar'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { DESKTOP_RPC_CALLER } from '../runtime/rpc/rpc-caller-identity'
-import { avatarHoldFor, createAvatarAuthority } from './avatar-authority'
+import { avatarHoldFor, bindAvatarUserMethods, createAvatarAuthority } from './avatar-authority'
 import { dispatchAvatarBatchNotice } from './avatar-batch-notice'
 import type { AvatarTurnContext } from './avatar-gate-contract'
 import { AvatarDatabase } from './avatar-database'
@@ -140,6 +140,37 @@ describe('avatar wiring: gate dispatch against the RPC boundary', () => {
       ok: false,
       error: { code: 'unauthorized', data: { reason: 'caller_not_allowed' } }
     })
+  })
+
+  it('lets only you confirm a rule the avatar proposed (SC-8)', async () => {
+    const { runtime, stores } = createWiring()
+    bindAvatarUserMethods(runtime, {
+      stores,
+      userDataPath: () => '/nonexistent/avatar-wiring-test'
+    })
+    const socket = new RpcDispatcher({ runtime })
+    const proposed = stores.rules.add(
+      {
+        text: 'merge when green',
+        kind: 'judgment',
+        action: null,
+        scope: { kind: 'global', id: null }
+      },
+      'avatar'
+    )
+    const confirm = {
+      id: 'rpc_1',
+      authToken: 'token',
+      method: 'avatar.ruleConfirm',
+      params: { ruleId: proposed.id }
+    }
+
+    const agentCli = await socket.dispatch(confirm)
+    expect(agentCli).toMatchObject({ ok: false, error: { data: { reason: 'caller_not_allowed' } } })
+    expect(stores.rules.get(proposed.id)?.state).toBe('proposed')
+
+    const desktop = await socket.dispatch(confirm, { caller: DESKTOP_RPC_CALLER })
+    expect(desktop).toMatchObject({ ok: true, result: { rule: { state: 'active' } } })
   })
 
   it('holds an offer at a site while the lease is live, wakes the inbox, and passes one batch notice with receipts', async () => {

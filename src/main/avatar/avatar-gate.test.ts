@@ -5,6 +5,7 @@ import {
   FOLDER_WORKTREE,
   REMOTE_HOST,
   SESSION_ID,
+  WEB_WORKTREE,
   createGateHarness,
   inboxItem,
   inboxTurn,
@@ -255,6 +256,30 @@ describe('AvatarGate open items', () => {
 })
 
 describe('AvatarGate checks', () => {
+  it('SC-5: a hostedReview.checks read returns a checkId whose check carries the turn id', async () => {
+    const harness = createGateHarness(
+      userTurn('is CI green on billing main?', { turnId: 'turn-ci' })
+    )
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'hostedReview.checks', () => ({
+      headSha: 'abcdef1234567',
+      checks: [{ required: true, state: 'passed' }],
+      checksComplete: true
+    }))
+
+    const { checkId } = await harness.gate.invoke(SESSION_ID, {
+      verb: 'hostedReview.checks',
+      args: { worktree: BILLING_WORKTREE }
+    })
+
+    expect(checkId).toMatch(/^chk_/)
+    expect(harness.stores.checks.get(checkId ?? '')).toMatchObject({
+      sessionId: SESSION_ID,
+      turnId: 'turn-ci',
+      verb: 'hostedReview.checks',
+      facts: { label: 'Checks on abcdef1', state: 'green' }
+    })
+  })
+
   it('stores a check for a checkable read and none for an error read', async () => {
     const harness = createGateHarness()
     const ok = await harness.gate.invoke(SESSION_ID, {
@@ -271,6 +296,52 @@ describe('AvatarGate checks', () => {
       .prepare('SELECT id FROM avatar_checks')
       .all()
     expect(checkIds).toHaveLength(1)
+  })
+})
+
+describe('SC-7: a rule from chat, enforced by Quirky', () => {
+  it('lets a narrow refuse added through the gate beat a broad allow, and merges elsewhere with confirm', async () => {
+    const harness = createGateHarness(userTurn('merge web-app when green, never merge billing-api'))
+    harness.stores.rules.add(
+      {
+        text: 'merge when green',
+        kind: 'action',
+        action: { verb: 'hostedReview.merge', effect: 'allow' },
+        scope: { kind: 'global', id: null }
+      },
+      'user'
+    )
+    const { result } = await harness.gate.invoke(SESSION_ID, {
+      verb: 'avatar_rule_add',
+      args: {
+        text: 'never merge in billing-api',
+        kind: 'action',
+        action: { verb: 'hostedReview.merge', effect: 'refuse' },
+        scope: { kind: 'repo', id: 'repo-billing' }
+      }
+    })
+    expect(result).toMatchObject({ rule: { state: 'active' } })
+
+    const error = await gateError(
+      harness.gate.invoke(SESSION_ID, {
+        verb: 'hostedReview.merge',
+        args: { worktree: BILLING_WORKTREE }
+      })
+    )
+    expect(error.code).toBe('avatar_rule_refused')
+    expect(harness.rpc.mutations()).toEqual([])
+
+    await harness.gate.invoke(SESSION_ID, {
+      verb: 'hostedReview.merge',
+      args: { worktree: WEB_WORKTREE, method: 'squash' }
+    })
+    expect(harness.rpc.mutations()).toEqual([
+      {
+        hostId: AVATAR_LOCAL_HOST_ID,
+        method: 'hostedReview.merge',
+        params: { worktree: WEB_WORKTREE, method: 'squash', confirm: true }
+      }
+    ])
   })
 })
 

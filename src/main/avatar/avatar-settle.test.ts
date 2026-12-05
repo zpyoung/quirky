@@ -334,6 +334,71 @@ describe('avatar.answer', () => {
   })
 })
 
+describe('avatar.ruleConfirm (SC-8)', () => {
+  function proposedRule(): string {
+    const rule = stores.rules.add(
+      {
+        text: 'restart a paused loop once',
+        kind: 'judgment',
+        action: null,
+        scope: { kind: 'global', id: null }
+      },
+      'avatar'
+    )
+    expect(rule.state).toBe('proposed')
+    return rule.id
+  }
+
+  it('confirms a proposed rule, narrowing its scope, so a settle refused before is allowed after', async () => {
+    const ruleId = proposedRule()
+    const saved = save({
+      kind: 'loop-paused',
+      holdKey: 'loop:loop_1:paused',
+      source: { kind: 'loop', id: 'loop_1', repoId: 'repo-billing' }
+    })
+    const settle = () =>
+      settlement.run(
+        'avatar_settle',
+        { itemId: saved.id, ruleId, answer: { optionId: 'resume' } },
+        { sessionId: 's', turn: null }
+      )
+
+    const before = await settle().catch((caught: unknown) => caught)
+    expect(before instanceof AvatarGateError ? before.code : before).toBe('avatar_cannot_settle')
+    expect(runner.actions()).toEqual([])
+
+    const { rule } = settlement.confirmRule({
+      ruleId,
+      scope: { kind: 'repo', id: 'repo-billing' }
+    })
+    expect(rule).toMatchObject({
+      state: 'active',
+      confirmedAt: expect.any(Number),
+      scope: { kind: 'repo', id: 'repo-billing' }
+    })
+
+    await expect(settle()).resolves.toMatchObject({ item: { state: 'settled' } })
+    expect(runner.actions()).toEqual(['loops:resume'])
+  })
+
+  it('refuses a confirm that widens the scope and leaves the rule proposed', () => {
+    const rule = stores.rules.add(
+      {
+        text: 'restart billing loops',
+        kind: 'judgment',
+        action: null,
+        scope: { kind: 'repo', id: 'repo-billing' }
+      },
+      'avatar'
+    )
+
+    expect(() =>
+      settlement.confirmRule({ ruleId: rule.id, scope: { kind: 'global', id: null } })
+    ).toThrow(expect.objectContaining({ code: 'rule_scope' }))
+    expect(stores.rules.get(rule.id)?.state).toBe('proposed')
+  })
+})
+
 describe('avatar.reopen', () => {
   it('opens a reopened item with the original words and undoes nothing', async () => {
     const ruleId = confirmedRule()
