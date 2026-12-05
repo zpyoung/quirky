@@ -163,11 +163,15 @@ export class WorkerDecisionWithdrawals {
     workstreamId: string,
     unfinished: (decision: Decision) => boolean
   ): Promise<void> {
-    const withdrawn: { askId: string | null; batchId: string | null }[] = []
+    const withdrawn: { decisionId: string; askId: string | null; batchId: string | null }[] = []
     const at = new Date(this.deps.now()).toISOString()
     const updated = await this.deps.workstreams.mutate(workstreamId, (draft) => {
       for (const decision of (draft.decisions ?? []).filter(unfinished)) {
-        withdrawn.push({ askId: decision.askId, batchId: decision.batchId })
+        withdrawn.push({
+          decisionId: decision.id,
+          askId: decision.askId,
+          batchId: decision.batchId
+        })
         decision.state = 'settled'
         decision.askId = null
         decision.retired = true

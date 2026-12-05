@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto'
+import type { LedgerEntry } from '../../shared/fork-heimdall/ledger-types'
 import type { WatcherEnrollment, WatcherListEntry } from '../../shared/fork-heimdall/watcher-types'
+import { resolveAvatarItem } from '../avatar/avatar-offer'
+import { watcherHoldKey } from '../avatar/avatar-offer-inputs'
 import { HeimdallBudgetClock } from './budget-clock'
 import { HeimdallDatabase } from './database'
 import { WatcherControlPlane } from './control-plane'
@@ -18,7 +21,7 @@ import { KernelTerminalTransition } from './kernel-terminal-transition'
 import { HeimdallLedgerStore } from './ledger-store'
 import { HostRoutedLeaseStore, type LeaseStore } from './lease-store'
 import { MalformedEnrollmentLifecycle } from './malformed-enrollment'
-import { notifyWatcher } from './notification'
+import { notifyWatcherApproval } from './notification'
 import { mintCoordinatorIdentity } from './orchestration/coordinator-identity'
 import { RuntimeHeimdallOrchestrationAdapter } from './orchestration/orchestration-adapter'
 import type { RegisteredWatcherKind, WatcherKindRegistry } from './registry'
@@ -74,6 +77,16 @@ function requireLiveEnrollment(enrollments: EnrollmentStore, watcherId: string):
   return record
 }
 
+/** A watcher escalation that is answered or acknowledged here no longer needs the avatar. */
+function resolveSettledWatcherItem(entry: LedgerEntry): void {
+  if (
+    entry.kind === 'escalation' &&
+    (entry.status === 'resolved' || entry.status === 'acknowledged')
+  ) {
+    resolveAvatarItem(watcherHoldKey({ watcherId: entry.watcherId, entryId: entry.escalationId }))
+  }
+}
+
 /** Builds the kernel service's dependency graph; extracted so kernel-service.ts stays under the line budget. */
 export function bootHeimdallKernelService(
   dependencies: HeimdallKernelServiceDependencies,
@@ -84,6 +97,7 @@ export function bootHeimdallKernelService(
     new HeimdallDatabase(() => dependencies.store.getProfileStorageDirectory())
   const enrollments = dependencies.enrollmentStore ?? new HeimdallEnrollmentStore(database)
   const ledgerStore = dependencies.ledgerStore ?? new HeimdallLedgerStore(database)
+  ledgerStore.onAppended?.(resolveSettledWatcherItem)
   const budgetClock = dependencies.budgetClock ?? new HeimdallBudgetClock(ledgerStore)
   const host = new HeimdallKernelHost(
     dependencies.runtime,
@@ -170,14 +184,8 @@ export function bootHeimdallKernelService(
       }
       return record
     },
-    notifyApproval: (enrollment, action) =>
-      notifyWatcher(
-        dependencies.store,
-        enrollment,
-        'Watcher approval requested',
-        `${action.kind} is waiting for approval`,
-        `approval:${enrollment.watcherId}:${action.kind}`
-      ),
+    notifyApproval: (enrollment, action, escalationId) =>
+      notifyWatcherApproval(dependencies.store, enrollment, action.kind, escalationId),
     ...(dependencies.now ? { now: dependencies.now } : {}),
     ...(dependencies.createId ? { createId: dependencies.createId } : {}),
     ...(dependencies.setTimer ? { setTimer: dependencies.setTimer } : {}),

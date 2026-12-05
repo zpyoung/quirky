@@ -509,15 +509,15 @@ export class WorkstreamDecisions {
     answer: UserAnswer,
     expectedAskId: string | null
   ): Promise<void> {
-    const outcome: { settled: { askId: string | null; batchId: string | null } | null } = {
-      settled: null
-    }
+    const outcome: {
+      settled: { decisionId: string; askId: string | null; batchId: string | null } | null
+    } = { settled: null }
     const updated = await this.deps.workstreams.mutate(workstreamId, (draft) => {
       const decision = (draft.decisions ?? []).find((candidate) => candidate.id === decisionId)
       if (!decision || decision.state !== 'waiting-on-you' || decision.askId !== expectedAskId) {
         return
       }
-      outcome.settled = { askId: decision.askId, batchId: decision.batchId }
+      outcome.settled = { decisionId, askId: decision.askId, batchId: decision.batchId }
       decision.state = 'settled'
       decision.askId = null
       decision.settlement = settlementOf('user', answer, null, false, this.isoNow())

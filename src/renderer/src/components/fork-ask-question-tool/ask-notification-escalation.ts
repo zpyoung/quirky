@@ -3,6 +3,8 @@ import { useAppStore } from '@/store'
 import { getWorktreeMapFromState } from '@/store/selectors'
 import { translate } from '@/i18n/i18n'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
+import { holdKeyOf } from '../../../../shared/avatar/avatar-hold-keys'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
 import {
   isTerminalAskStatus,
   type AskStatus
@@ -51,6 +53,7 @@ function dispatchAskEscalationNotification(
     .dispatch({
       source: 'pending-ask',
       notificationId: `ask-pending-${askId}`,
+      holdKey: holdKeyOf({ kind: 'ask', hostId: LOCAL_EXECUTION_HOST_ID, askId }),
       worktreeId,
       paneKey,
       isActiveWorktree: state.activeWorktreeId === worktreeId,

@@ -61,6 +61,26 @@ export function parseHoldKey(holdKey: string): ParsedHoldKey | null {
   }
 }
 
+/** Formats a hold key; `parseHoldKey(holdKeyOf(key))` gives `key` back. */
+export function holdKeyOf(key: ParsedHoldKey): string {
+  switch (key.kind) {
+    case 'ask':
+      return `ask:${key.hostId}:${key.askId}`
+    case 'workstream-decision':
+      return `wsdec:${key.workstreamId}:${key.decisionId}`
+    case 'workstream-escalation':
+      return `wsesc:${key.askId}`
+    case 'heimdall':
+      return `heimdall:${key.watcherId}:${key.entryId}`
+    case 'loop':
+      return `loop:${key.loopId}:${key.event}`
+    case 'session':
+      return `session:${key.sessionId}:${key.turnId}`
+    case 'automation':
+      return `automation:${key.runId}`
+  }
+}
+
 /**
  * The `avatarTargetKey`s an item is about, on the item's host: its loop, watcher or workstream by
  * its hold key, and the worktree and workstream its source names.

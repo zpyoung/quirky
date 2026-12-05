@@ -7,8 +7,12 @@ import {
   structuredAgentSessionPaneKey,
   structuredAgentSessionTabId
 } from '../../shared/structured-agent-session-projection'
+import { holdKeyOf } from '../../shared/avatar/avatar-hold-keys'
 import { DECISION_REQUEST_ID_PREFIX } from '../../shared/fork-workstreams/workstream-decision-types'
 import type { WorkstreamRollup, Workstream } from '../../shared/fork-workstreams/workstream-types'
+import type { NotificationDispatchRequest } from '../../shared/notification-settings-types'
+import { isAvatarPresent, offerToAvatar, resolveAvatarItem } from '../avatar/avatar-offer'
+import { escalationOfferInput } from '../avatar/avatar-offer-inputs'
 import { getActiveNotificationDeliveryService } from '../notifications/notification-delivery-service'
 import { activeNotificationsById } from '../ipc/native-notification-lifecycle'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/structured-session-lineage'
@@ -260,7 +264,8 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
           const timer = setTimeout(run, delayMs)
           timer.unref()
           return () => clearTimeout(timer)
-        }
+        },
+        avatar: { isPresent: isAvatarPresent, offer: offerToAvatar, resolve: resolveAvatarItem }
       })
       const escalationHandler = new WorkstreamEscalations({
         workstreams: service,
@@ -268,20 +273,37 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
         decisions,
         signal: (workstreamId, signal) => supervisor.signal(workstreamId, signal),
         notify: (notice) => {
-          void Promise.resolve(
-            getActiveNotificationDeliveryService()?.dispatch({
-              source: 'pending-ask',
-              title: notice.title,
-              body: notice.body,
-              notificationId: `ask-pending-${notice.askId}`,
-              attentionKey: `workstream-escalation:${notice.askId}`,
+          const request: NotificationDispatchRequest = {
+            source: 'pending-ask',
+            title: notice.title,
+            body: notice.body,
+            notificationId: `ask-pending-${notice.askId}`,
+            attentionKey: `workstream-escalation:${notice.askId}`,
+            worktreeId: notice.worktreeId,
+            paneKey: notice.paneKey,
+            isActiveWorktree: false
+          }
+          const offered = offerToAvatar(
+            escalationOfferInput({
+              askId: notice.askId,
+              workstreamId: notice.workstreamId,
               worktreeId: notice.worktreeId,
-              paneKey: notice.paneKey,
-              isActiveWorktree: false
+              question: notice.body,
+              floor: notice.floor,
+              notice: request
             })
-          ).catch((error) => console.warn('[workstreams] escalation notification failed', error))
+          )
+          if (offered === 'held') {
+            return
+          }
+          void Promise.resolve(getActiveNotificationDeliveryService()?.dispatch(request)).catch(
+            (error) => console.warn('[workstreams] escalation notification failed', error)
+          )
         },
-        dismissNotice: (askId) => dismissNotification(runtime, `ask-pending-${askId}`),
+        dismissNotice: (askId) => {
+          dismissNotification(runtime, `ask-pending-${askId}`)
+          resolveAvatarItem(holdKeyOf({ kind: 'workstream-escalation', askId }))
+        },
         now: Date.now
       })
       escalations = escalationHandler
@@ -328,7 +350,8 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
       service.setMilestoneHandler(
         createMilestoneNotifier({
           sender: () => getActiveNotificationDeliveryService(),
-          now: Date.now
+          now: Date.now,
+          offer: offerToAvatar
         })
       )
       const members = new WorkstreamMemberIndex(service)

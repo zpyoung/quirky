@@ -72,6 +72,7 @@ import { resolveNativeChatVisualsSkillLocation } from '../native-chat/native-cha
 import type { StructuredAgentSessionSharedSkillsDeps } from '../native-chat/agent-session-wire/structured-agent-session-shared-skills'
 import type { GlobalSettings } from '../../shared/global-settings-types'
 import type { DirectoryEnvironmentResolver } from './direnv-directory-environment'
+import { offerFailedAvatarTurn } from '../avatar/avatar-started-work'
 
 /** Whether this profile holds a structured chat: a record or tab in the journal database. */
 export function hasPersistedStructuredAgentSessionStore(
@@ -421,6 +422,7 @@ async function installOnJournal(
       onState: delivery.reconcile
     })
   }
+  host.subscribeTurnCompletions({ id: 'avatar-failed-turns', emit: offerFailedAvatarTurn })
   // The host starts with its runtime, local or remote, so this is the runtime-start listing.
   const modelCatalog = host.deps.modelCatalog
   void modelCatalog?.prewarm()
