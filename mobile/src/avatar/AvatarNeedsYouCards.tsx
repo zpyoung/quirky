@@ -14,6 +14,7 @@ import type { WorkstreamEntry } from '../fork-workstreams/use-workstreams'
 import { triggerError, triggerSelection } from '../platform/haptics'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import type { RpcClient } from '../transport/rpc-client'
+import { getWorktreeLabel } from '../session/worktree-label'
 import { getHostContextLabel } from '../worktree/worktree-host-context-labels'
 import { answerAvatarItem } from './use-avatar'
 
@@ -126,16 +127,42 @@ function cardKicker(item: InboxItem, position: number, total: number): string {
   if (item.floor) {
     parts.push(FLOOR_LABELS[item.floor])
   } else if (item.blocked) {
-    parts.push('blocks work')
+    const { worktreeId } = item.source
+    parts.push(worktreeId ? `blocks ${getWorktreeLabel(undefined, worktreeId)}` : 'blocks work')
   }
   return parts.join(' · ')
+}
+
+/** Where the item came from, by name where the phone knows it, then what kind of item it is. */
+function cardMeta(item: InboxItem, workstreams: readonly WorkstreamEntry[]): string {
+  const { workstreamId } = item.source
+  const workstream = workstreamId
+    ? workstreams.find((entry) => entry.summary.id === workstreamId)?.summary.name
+    : undefined
+  return `${workstream ?? workstreamId ?? item.source.id} · ${AVATAR_ITEM_KIND_LABELS[item.kind]}`
+}
+
+export type NeedsYouQueue = {
+  /** Items with you, less the ones answered here that the host hasn't changed since. */
+  waiting: readonly InboxItem[]
+  markAnswered: (item: InboxItem) => void
+}
+
+/** The cards' queue, owned by the screen so it knows whether a card is showing. */
+export function useNeedsYouQueue(items: readonly InboxItem[]): NeedsYouQueue {
+  // Item id to the `updatedAt` it was answered at, so an item the host changes since shows again.
+  const [answered, setAnswered] = useState<Readonly<Record<string, number>>>({})
+  return {
+    waiting: needsYouItems(items).filter((item) => answered[item.id] !== item.updatedAt),
+    markAnswered: (item) => setAnswered((previous) => ({ ...previous, [item.id]: item.updatedAt }))
+  }
 }
 
 /** Items waiting on you, one card at a time; an answer settles the item on the avatar's host. */
 export function NeedsYouCards({
   client,
   avatarHostId,
-  items,
+  queue,
   workstreams,
   onAnswered,
   onOpenHref,
@@ -143,16 +170,14 @@ export function NeedsYouCards({
 }: {
   client: RpcClient | null
   avatarHostId: string
-  items: readonly InboxItem[]
+  queue: NeedsYouQueue
   workstreams: readonly WorkstreamEntry[]
   onAnswered: () => void
   onOpenHref: (href: string) => void
   onAnswerFocusChange: (focused: boolean) => void
 }) {
-  // Item id to the `updatedAt` it was answered at, so an item the host changes since shows again.
-  const [answered, setAnswered] = useState<Readonly<Record<string, number>>>({})
   const [index, setIndex] = useState(0)
-  const waiting = needsYouItems(items).filter((item) => answered[item.id] !== item.updatedAt)
+  const { waiting } = queue
   if (waiting.length === 0) {
     return null
   }
@@ -165,11 +190,12 @@ export function NeedsYouCards({
       item={item}
       controls={cardControls(item, avatarHostId, workstreams)}
       kicker={cardKicker(item, position, waiting.length)}
+      meta={cardMeta(item, workstreams)}
       hasNext={waiting.length > 1}
       onAnswerFocusChange={onAnswerFocusChange}
       onOpenHref={onOpenHref}
       onAnswered={() => {
-        setAnswered((previous) => ({ ...previous, [item.id]: item.updatedAt }))
+        queue.markAnswered(item)
         onAnswered()
       }}
       onNext={() => setIndex((position + 1) % waiting.length)}
@@ -183,6 +209,7 @@ function NeedsYouCard({
   item,
   controls,
   kicker,
+  meta,
   hasNext,
   onAnswerFocusChange,
   onOpenHref,
@@ -193,6 +220,7 @@ function NeedsYouCard({
   item: InboxItem
   controls: CardControls
   kicker: string
+  meta: string
   hasNext: boolean
   onAnswerFocusChange: (focused: boolean) => void
   onOpenHref: (href: string) => void
@@ -242,7 +270,7 @@ function NeedsYouCard({
     <View style={styles.card} testID="avatar-needs-you-card">
       <Text style={styles.cardKicker}>{kicker}</Text>
       <Text style={styles.question}>{question}</Text>
-      <Text style={styles.context}>{AVATAR_ITEM_KIND_LABELS[item.kind]}</Text>
+      <Text style={styles.context}>{meta}</Text>
       {shown.kind === 'open-on-source' ? (
         shown.href !== null ? (
           <Pressable

@@ -56,6 +56,7 @@ type Props = {
   keyboardInset: number
   /** Drawn just above the composer, before the queued messages. */
   composerAccessory?: ReactNode
+  transcriptHidden?: boolean
 }
 
 /** Keeps the terminal mounted underneath chat so its PTY subscription survives
@@ -79,7 +80,8 @@ export function MobileNativeChatOverlay({
   sessionId,
   getSendCompletionGeneration,
   keyboardInset,
-  composerAccessory
+  composerAccessory,
+  transcriptHidden = false
 }: Props): React.JSX.Element | null {
   const session = controller.nativeChatSession
   // The chat is drawn only with a resolved agent; the fallback never reaches the screen.
@@ -217,6 +219,7 @@ export function MobileNativeChatOverlay({
                   sessionOptions={controller.nativeChatSessionOptions}
                   structuredComposer={structuredComposer}
                   keyboardInset={keyboardInset}
+                  transcriptHidden={transcriptHidden}
                 />
               </MobileNativeChatReplyRevealsContext.Provider>
             </MobileNativeChatItemSourceContext.Provider>

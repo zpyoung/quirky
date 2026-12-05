@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ListChecks } from 'lucide-react-native'
 import { isStructuredAgentId } from '../../../src/shared/agent-session-provider-handle'
+import type { InboxItem } from '../../../src/shared/avatar/avatar-types'
 import { HostRouteNoticeBanner } from '../components/HostRouteNoticeBanner'
 import { useWorkstreams } from '../fork-workstreams/use-workstreams'
 import { useSoftKeyboard } from '../platform/keyboard-occlusion'
@@ -10,9 +11,11 @@ import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import { AvatarChat } from './AvatarChat'
-import { NeedsYouCards, needsYouItems } from './AvatarNeedsYouCards'
+import { NeedsYouCards, useNeedsYouQueue } from './AvatarNeedsYouCards'
 import { mobileScreenContext, useLastMobileScreenVisit } from './avatar-screen-context'
 import { useAvatar } from './use-avatar'
+
+const NO_ITEMS: readonly InboxItem[] = []
 
 function isUnreachable(connState: ConnectionState): boolean {
   return connState === 'disconnected' || connState === 'reconnecting' || connState === 'auth-failed'
@@ -53,7 +56,11 @@ export function AvatarScreen({
   const { state, thread } = avatar
   const unreachable = isUnreachable(connState)
   const down = state?.session.status === 'down'
-  const needsYou = state === null ? 0 : needsYouItems(state.items).length
+  const items = state?.items ?? NO_ITEMS
+  const queue = useNeedsYouQueue(items)
+  const cardShowing = state !== null && queue.waiting.length > 0
+  // the count is the avatar's; while it's down or out of reach, items arrive directly instead
+  const needsYou = down || unreachable ? 0 : queue.waiting.length
   const bannerKey = unreachable ? 'unreachable' : down ? `down:${state.session.downReason}` : null
   const bannerMessage = unreachable
     ? "The avatar isn't running (your Mac may be asleep). Things that need you arrive directly."
@@ -117,7 +124,7 @@ export function AvatarScreen({
               <NeedsYouCards
                 client={unreachable ? null : client}
                 avatarHostId={hostId}
-                items={state.items}
+                queue={queue}
                 workstreams={workstreams}
                 onAnswered={avatar.refresh}
                 onOpenHref={onOpenHref}
@@ -136,6 +143,8 @@ export function AvatarScreen({
                 agent={agent}
                 locked={down || unreachable}
                 screenContext={screenContext}
+                items={items}
+                transcriptHidden={cardShowing}
                 keyboardInset={keyboard.height}
               />
             ) : (
