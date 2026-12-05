@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { app } from 'electron'
-import { DEFAULT_AVATAR_SETTINGS, type AvatarSettings } from '../../shared/avatar/avatar-types'
+import {
+  DEFAULT_AVATAR_SETTINGS,
+  type AvatarSettings,
+  type InboxBatch
+} from '../../shared/avatar/avatar-types'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../shared/agent-chat-permission-mode'
 import { agentSessionProviderHandleChainHead } from '../../shared/agent-session-provider-handle'
 import { isAgentSessionQuirkyStopCause } from '../../shared/agent-session-quirky-stop'
@@ -18,15 +22,24 @@ import { readAgentSessionRecordStore } from '../runtime/orchestration/structured
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { bindAvatarRuntime } from '../runtime/rpc/methods/avatar'
 import { onStructuredAgentSessionHostInstalled } from '../runtime/structured-agent-session-runtime'
-import { avatarHoldFor, createAvatarAuthority } from './avatar-authority'
+import { createFleetEnvironmentTransport } from '../fork-heimdall/fleet-environment-transport'
+import { avatarHoldFor, createAvatarAuthority, onAvatarItemResolved } from './avatar-authority'
+import { dismissAvatarNotification, dispatchAvatarBatchNotice } from './avatar-batch-notice'
 import type { AvatarGate } from './avatar-gate'
+import { getAvatarHold } from './avatar-hold'
 import { ensureAvatarHome, AVATAR_HOME_NAME } from './avatar-home'
+import { AvatarInbox } from './avatar-inbox'
 import { bindAvatarLaunch } from './avatar-launch-binding'
+import { AvatarPass } from './avatar-pass'
+import { AvatarPresence } from './avatar-presence'
+import { AvatarRemoteInbox } from './avatar-remote-inbox'
 import { AvatarRuntime } from './avatar-runtime'
+import { setHostsAvatarRuntime } from './avatar-runtime-capability'
 import type { AvatarLauncher, AvatarSessionHost } from './avatar-runtime-ports'
 import { setAvatarSessionIdProvider } from './avatar-session-identity'
 import { createAvatarSessionStateFile } from './avatar-session-state-file'
 import type { AvatarStores } from './avatar-stores'
+import { AvatarUserActions, bindAvatarUserActions } from './avatar-user-actions'
 
 // the structured host and Claude auth are wired after this runs, as the workstream supervisor waits too
 const AVATAR_STARTUP_DELAY_MS = 10_000
@@ -125,6 +138,53 @@ function createAvatarLauncher(runtime: QuirkyRuntimeService, store: Store): Avat
   }
 }
 
+type AvatarCollectionParts = {
+  runtime: QuirkyRuntimeService
+  inbox: AvatarInbox
+  remoteInbox: AvatarRemoteInbox
+  pass: AvatarPass
+  userActions: AvatarUserActions
+}
+
+/**
+ * What feeds the avatar while it is switched on: this host's hold, every paired host's mirror,
+ * your actions on its targets, and batches a restart left `sending`. Off, none of it runs.
+ */
+function createAvatarCollection(parts: AvatarCollectionParts): { apply(enabled: boolean): void } {
+  let stopLocalHold: (() => void) | null = null
+  let enabled = false
+  return {
+    apply: (next) => {
+      if (next && stopLocalHold === null) {
+        stopLocalHold =
+          getAvatarHold()?.onItem((item) => {
+            parts.inbox.add(item)
+            parts.pass.dismissResolved()
+          }) ?? null
+      }
+      if (next === enabled) {
+        return
+      }
+      enabled = next
+      if (next) {
+        bindAvatarUserActions(parts.runtime, parts.userActions)
+        parts.remoteInbox.start()
+        void parts.pass
+          .resumeSending()
+          .catch((error: unknown) =>
+            console.warn('[avatar] passed batches could not resume', error)
+          )
+        return
+      }
+      bindAvatarUserActions(parts.runtime, null)
+      parts.remoteInbox.stop()
+      parts.inbox.dispose()
+      stopLocalHold?.()
+      stopLocalHold = null
+    }
+  }
+}
+
 /**
  * Builds the avatar runtime on a desktop host and starts it when the `avatar` setting is on.
  * Headless `quirky serve` gets none: the avatar lives on the desktop. Inert while the setting is off.
@@ -140,6 +200,28 @@ export function startAvatar(
   }
   // the gate reads the runtime as its session, so the runtime reaches the gate through this binding
   let gate: AvatarGate | null = null
+  const hold = avatarHoldFor(runtime).port
+  const pass = new AvatarPass({
+    stores,
+    hold,
+    notify: dispatchAvatarBatchNotice,
+    dismiss: (notificationId) => dismissAvatarNotification(runtime, notificationId)
+  })
+  // the inbox reaches the runtime only once it exists; until then nothing can be woken
+  let wake: (batch: InboxBatch) => boolean = () => false
+  const inbox = new AvatarInbox({ stores, wake: (batch) => wake(batch) })
+  const remoteInbox = new AvatarRemoteInbox({
+    environments: createFleetEnvironmentTransport(() => userDataPath),
+    stores,
+    avatarHostId: () => runtime.getRuntimeId(),
+    onHeld: (item) => inbox.add(item),
+    onChanged: () => pass.dismissResolved()
+  })
+  const presence = new AvatarPresence({
+    localHold: getAvatarHold,
+    remote: remoteInbox,
+    avatarHostId: () => runtime.getRuntimeId()
+  })
   const avatar = new AvatarRuntime({
     settings: () => avatarSettings(store),
     setEnabledSetting: (enabled) => {
@@ -153,20 +235,39 @@ export function startAvatar(
     gate: {
       invoke: (sessionId, call) => requireGate(gate).invoke(sessionId, call),
       endTurn: (turnId) => gate?.endTurn(turnId)
-    }
+    },
+    presence
   })
+  wake = (batch) => avatar.wake(batch)
   gate = createAvatarAuthority({
     runtime,
     stores,
     userDataPath,
     session: avatar,
-    hold: avatarHoldFor(runtime).port
+    hold,
+    pass: (args) => pass.pass(args)
   }).gate
+  onAvatarItemResolved(runtime, () => pass.dismissResolved())
+  const userActions = new AvatarUserActions({
+    stores,
+    currentTurnId: () => avatar.currentTurn()?.turnId ?? null,
+    steer: (entries) => avatar.steerUserActions(entries),
+    queue: (entry) => inbox.addUserAction(entry)
+  })
+  const collection = createAvatarCollection({
+    runtime,
+    inbox,
+    remoteInbox,
+    pass,
+    userActions
+  })
   bindAvatarLaunch(avatar.launchBinding())
   bindAvatarRuntime(runtime, avatar)
   setAvatarSessionIdProvider(() => avatar.currentSessionId())
+  setHostsAvatarRuntime(true)
   store.onSettingsChanged((updates) => {
     if (updates.avatar !== undefined) {
+      collection.apply(avatarSettings(store).enabled)
       void avatar
         .reconcile()
         .catch((error: unknown) =>
@@ -177,10 +278,15 @@ export function startAvatar(
   onStructuredAgentSessionHostInstalled(() => avatar.hostInstalled())
   app.once('will-quit', () => {
     setAvatarSessionIdProvider(null)
+    setHostsAvatarRuntime(false)
+    collection.apply(false)
+    presence.dispose()
+    userActions.dispose()
     avatar.dispose()
   })
   if (avatarSettings(store).enabled) {
     const timer = setTimeout(() => {
+      collection.apply(avatarSettings(store).enabled)
       void avatar.start().catch((error: unknown) => console.warn('[avatar] could not start', error))
     }, AVATAR_STARTUP_DELAY_MS)
     timer.unref()
