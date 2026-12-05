@@ -35,6 +35,9 @@ export function resetClaimChipReads(): void {
   checkReads.clear()
 }
 
+const WRAPPING_CHIP =
+  'mx-0.5 max-w-full justify-start rounded-md text-left align-baseline whitespace-normal [overflow-wrap:anywhere]'
+
 const timeOf = (at: number): string =>
   new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
@@ -76,7 +79,7 @@ function CheckedChip({
     <Badge
       variant="outline"
       data-avatar-claim="checked"
-      className="mx-0.5 align-baseline"
+      className={WRAPPING_CHIP}
       {...(check.facts.detail ? { title: check.facts.detail } : {})}
     >
       <BadgeCheck aria-hidden="true" className="text-primary" />
@@ -96,7 +99,7 @@ function RelayedChip({ id, raw }: { id: string; raw: string }): React.JSX.Elemen
     return <>{raw}</>
   }
   return (
-    <Badge variant="secondary" data-avatar-claim="relayed" className="mx-0.5 align-baseline">
+    <Badge variant="secondary" data-avatar-claim="relayed" className={WRAPPING_CHIP}>
       <MessageSquareQuote aria-hidden="true" />
       {translate('components.avatar.blocks.claim.relayed', 'per {{source}} · {{age}}', {
         source,
