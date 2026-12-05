@@ -23,6 +23,8 @@ export type PreparedAvatarCall = {
   stopsWork: boolean
   /** Every command string the call would make Quirky run, verbatim. */
   shellCommands: string[]
+  /** Every prompt the call would hand an agent, verbatim. */
+  prompts: string[]
   irreversible: (targetState: AvatarTargetState) => boolean
   scopeChange: (targetState: AvatarTargetState) => boolean
   /** The call starts a loop with no iteration cap, so it never reaches the cap that stops it for you. */
@@ -69,6 +71,7 @@ type RpcVerbSpec<N extends string, A, P> = AvatarVerbCommon<N> & {
   irreversible?: (params: P, targetState: AvatarTargetState) => boolean
   scopeChange?: (params: P, targetState: AvatarTargetState) => boolean
   shellCommands?: (params: P) => string[]
+  prompts?: (params: P) => string[]
   uncapped?: (params: P) => boolean
 }
 
@@ -83,6 +86,7 @@ export function rpcVerb<const N extends string, A, P>(
     irreversible,
     scopeChange,
     shellCommands,
+    prompts,
     uncapped,
     ...meta
   } = spec
@@ -103,6 +107,7 @@ export function rpcVerb<const N extends string, A, P>(
           refusal: constrain?.(params) ?? null,
           stopsWork: stopsWork === true || (typeof stopsWork === 'function' && stopsWork(params)),
           shellCommands: shellCommands?.(params) ?? [],
+          prompts: prompts?.(params) ?? [],
           irreversible: (state) => irreversible?.(params, state) ?? false,
           scopeChange: (state) => scopeChange?.(params, state) ?? false,
           uncapped: uncapped?.(params) ?? false

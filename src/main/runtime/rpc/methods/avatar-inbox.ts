@@ -38,9 +38,13 @@ function requireAvatarInbox(runtime: RuntimeConstructionServices): AvatarInboxBi
   return binding
 }
 
-/** Only the avatar host, connected as a paired desktop, may set presence or read and release items. */
-function assertRuntimePaired(context: Pick<RpcContext, 'caller' | 'clientKind'>): void {
-  if (!hasRuntimePairedProvenance(context.caller, context.clientKind)) {
+/**
+ * Only the avatar host, connected as a paired desktop, may set presence or read and release items.
+ * Returns the caller's paired device subject, which the transport proved from its device token.
+ */
+function assertRuntimePaired(context: Pick<RpcContext, 'caller' | 'clientKind'>): string {
+  const { caller } = context
+  if (!hasRuntimePairedProvenance(caller, context.clientKind) || caller?.kind !== 'paired-device') {
     throw new PublicRpcError(
       'unauthorized',
       'caller_not_allowed',
@@ -49,6 +53,29 @@ function assertRuntimePaired(context: Pick<RpcContext, 'caller' | 'clientKind'>)
       'Only a paired desktop can reach the avatar hold.'
     )
   }
+  return caller.deviceId
+}
+
+/**
+ * Binds a lease to the paired device that took it, never to the `avatarHostId` the caller names.
+ * With no live lease, any paired desktop may take one; releasing needs a live lease of your own.
+ */
+function assertLeaseHolder(
+  hold: AvatarHold,
+  deviceId: string,
+  action: 'presence' | 'release'
+): void {
+  const lease = hold.liveLease()
+  if (lease === null ? action === 'presence' : lease.holderDeviceId === deviceId) {
+    return
+  }
+  throw new PublicRpcError(
+    'unauthorized',
+    'caller_not_allowed',
+    [],
+    undefined,
+    'Only the paired desktop holding the avatar lease can do that.'
+  )
 }
 
 let subscriptionSeq = 0
@@ -60,11 +87,18 @@ export const AVATAR_INBOX_METHODS = [
     permission: 'workspace',
     params: AvatarInboxPresenceParams,
     handler: (params, ctx): AvatarInboxPresenceResult => {
-      assertRuntimePaired(ctx)
+      const deviceId = assertRuntimePaired(ctx)
       const { hold } = requireAvatarInbox(ctx.runtime)
+      assertLeaseHolder(hold, deviceId, 'presence')
       const ttlMs = Math.min(params.ttlMs, AVATAR_PRESENCE_TTL_MS)
       hold.setPresence(
-        ttlMs === 0 ? null : { avatarHostId: params.avatarHostId, expiresAt: Date.now() + ttlMs }
+        ttlMs === 0
+          ? null
+          : {
+              avatarHostId: params.avatarHostId,
+              expiresAt: Date.now() + ttlMs,
+              holderDeviceId: deviceId
+            }
       )
       return { held: hold.heldCount() }
     }
@@ -95,8 +129,10 @@ export const AVATAR_INBOX_METHODS = [
     permission: 'workspace',
     params: AvatarInboxReleaseParams,
     handler: (params, ctx): AvatarInboxReleaseResult => {
-      assertRuntimePaired(ctx)
-      return requireAvatarInbox(ctx.runtime).hold.releaseLocal(params.itemIds, params.outcome)
+      const deviceId = assertRuntimePaired(ctx)
+      const { hold } = requireAvatarInbox(ctx.runtime)
+      assertLeaseHolder(hold, deviceId, 'release')
+      return hold.releaseLocal(params.itemIds, params.outcome)
     }
   })
 ]

@@ -381,25 +381,66 @@ describe('avatarInbox.* callers', () => {
     expect(hold.liveLease()).toBeNull()
   })
 
-  it('releases only its own items for the avatar host', async () => {
+  const release = (itemId: string) => ({
+    id: 'rpc_2',
+    authToken: 'token',
+    method: 'avatarInbox.release',
+    params: { itemIds: [itemId], outcome: 'delivered' }
+  })
+
+  // the transport stamps deviceId from the device token; avatarHostId in params is only a label
+  const OTHER_PAIRED_CLIENT: RpcDispatchStreamingOptions = {
+    clientKind: 'runtime',
+    connectionId: 'conn-3',
+    caller: { kind: 'paired-device', deviceId: 'other-device' }
+  }
+
+  it('releases only its own items for the avatar host holding the lease', async () => {
     const { hold, paired } = inboxRuntime()
-    hold.setPresence(lease())
+    await paired.dispatch(presence(60_000), PAIRED_DESKTOP)
     hold.offer(input())
     const [held] = hold.items(['held'])
 
-    const response = await paired.dispatch(
-      {
-        id: 'rpc_2',
-        authToken: 'token',
-        method: 'avatarInbox.release',
-        params: { itemIds: [held.id], outcome: 'delivered' }
-      },
-      PAIRED_DESKTOP
-    )
+    const response = await paired.dispatch(release(held.id), PAIRED_DESKTOP)
 
     expect(response).toMatchObject({
       ok: true,
       result: { items: [{ itemId: held.id, state: 'batched' }] }
     })
+  })
+
+  it("refuses another paired client's release, renewal or end of the lease, even naming the same avatarHostId", async () => {
+    const { hold, paired } = inboxRuntime()
+    await paired.dispatch(presence(60_000), PAIRED_DESKTOP)
+    hold.offer(input())
+    const [held] = hold.items(['held'])
+    const refused = {
+      ok: false,
+      error: { code: 'unauthorized', data: { reason: 'caller_not_allowed' } }
+    }
+
+    expect(await paired.dispatch(release(held.id), OTHER_PAIRED_CLIENT)).toMatchObject(refused)
+    expect(await paired.dispatch(presence(0), OTHER_PAIRED_CLIENT)).toMatchObject(refused)
+    expect(await paired.dispatch(presence(120_000), OTHER_PAIRED_CLIENT)).toMatchObject(refused)
+
+    expect(hold.items(['held']).map((item) => item.id)).toEqual([held.id])
+    expect(hold.liveLease()).toMatchObject({
+      holderDeviceId: 'desktop-device',
+      expiresAt: START + 60_000
+    })
+  })
+
+  it('refuses a release with no live lease, and lets any paired client take a lapsed lease', async () => {
+    const { hold, paired } = inboxRuntime()
+    await paired.dispatch(presence(60_000), PAIRED_DESKTOP)
+    hold.offer(input())
+    vi.advanceTimersByTime(60_000)
+    const [direct] = hold.items(['delivered-direct'])
+
+    expect(await paired.dispatch(release(direct.id), PAIRED_DESKTOP)).toMatchObject({ ok: false })
+    expect(await paired.dispatch(presence(60_000), OTHER_PAIRED_CLIENT)).toMatchObject({
+      ok: true
+    })
+    expect(hold.liveLease()?.holderDeviceId).toBe('other-device')
   })
 })

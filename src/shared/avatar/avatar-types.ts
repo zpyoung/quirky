@@ -184,6 +184,11 @@ export type AvatarRule = {
   kind: AvatarRuleKind
   action: ActionRuleSpec | null
   scope: RuleScope
+  /**
+   * The item kinds a judgment rule may settle, fixed when you confirm it. Null covers nothing,
+   * and an action rule always has null: its verb decides what it covers.
+   */
+  coversKinds: InboxItemKind[] | null
   state: AvatarRuleState
   createdBy: AvatarRuleAuthor
   createdAt: number

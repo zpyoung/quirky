@@ -196,7 +196,7 @@ describe('AvatarGate turn scope', () => {
       verb: 'workstream.create',
       args: { orchestratorAgent: 'claude' }
     })
-    expect(harness.floor.holds[0]?.reasons).toEqual(['out-of-scope'])
+    expect(harness.floor.holds[0]?.reasons).toEqual(['out-of-scope', 'inbox-starts-work'])
   })
 
   it('builds the scope once per turn id and rebuilds it after the turn ends', async () => {

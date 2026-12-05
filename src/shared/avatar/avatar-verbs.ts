@@ -1,7 +1,11 @@
 import { z } from 'zod'
 import { LoopPresetSchema } from '../fork-loops/loop-types'
 import { avatarTargetSchema, ruleScopeSchema } from './avatar-schema'
-import { ACTION_RULE_EFFECT_VALUES, AVATAR_RULE_KIND_VALUES } from './avatar-types'
+import {
+  ACTION_RULE_EFFECT_VALUES,
+  AVATAR_RULE_KIND_VALUES,
+  INBOX_ITEM_KIND_VALUES
+} from './avatar-types'
 import { AVATAR_READ_VERBS } from './avatar-read-verbs'
 import { inHostVerb, rpcVerb, targetOf, type AvatarVerb } from './avatar-verb-definition'
 import {
@@ -51,7 +55,8 @@ const START_WORK_VERBS = [
       startupAgent: args.agent,
       startupPrompt: args.prompt
     }),
-    target: (args, hostId) => targetOf('repo', args.repo, hostId, args.repo)
+    target: (args, hostId) => targetOf('repo', args.repo, hostId, args.repo),
+    prompts: (params) => (params.startupPrompt === undefined ? [] : [params.startupPrompt])
   }),
   rpcVerb({
     name: 'agent.launch',
@@ -74,7 +79,8 @@ const START_WORK_VERBS = [
       prompt: { text: args.prompt, delivery: 'submit' as const },
       presentation: 'background' as const
     }),
-    target: (args, hostId) => targetOf('worktree', args.worktree, hostId)
+    target: (args, hostId) => targetOf('worktree', args.worktree, hostId),
+    prompts: (params) => [params.prompt.text]
   }),
   rpcVerb({
     name: 'workstream.create',
@@ -121,6 +127,10 @@ const START_WORK_VERBS = [
     }),
     target: (args, hostId) => targetOf('worktree', args.worktreeId, hostId),
     shellCommands: (params) => loopDoneCommands(params.config.done),
+    prompts: (params) => [
+      ...(params.config.promptSource.kind === 'repeat' ? [params.config.promptSource.body] : []),
+      ...(params.queueItems ?? [])
+    ],
     uncapped: (params) => params.config.caps.maxIterations === undefined
   }),
   rpcVerb({
@@ -136,6 +146,8 @@ const START_WORK_VERBS = [
         ? targetOf('repo', args.repoId, hostId, args.repoId)
         : targetOf('worktree', args.worktreeId, hostId, args.repoId),
     shellCommands: heimdallEnrollCommands,
+    prompts: (params) =>
+      params.input.kind === 'objective' ? [params.input.kindPayload.objectiveText] : [],
     scopeChange: (params, state) =>
       params.input.kind === 'objective' && state.replacesExistingObjective !== false
   }),
@@ -168,7 +180,8 @@ const START_WORK_VERBS = [
       }
       return args.workspace === undefined ? null : targetOf('worktree', args.workspace, hostId)
     },
-    shellCommands: (params) => (params.precheck === undefined ? [] : [params.precheck.command])
+    shellCommands: (params) => (params.precheck === undefined ? [] : [params.precheck.command]),
+    prompts: (params) => [params.prompt]
   }),
   rpcVerb({
     name: 'automation.runNow',
@@ -338,7 +351,8 @@ const IN_HOST_VERBS = [
   }),
   inHostVerb({
     name: 'avatar_rule_add',
-    summary: 'Record a standing rule the user stated, with its scope',
+    summary:
+      'Record a standing rule the user stated, with its scope. A judgment rule settles only the item kinds it covers: name them, or the item it came from',
     effect: 'mutate',
     args: z
       .object({
@@ -348,12 +362,25 @@ const IN_HOST_VERBS = [
           .object({ verb: NonEmpty, effect: z.enum(ACTION_RULE_EFFECT_VALUES) })
           .strict()
           .optional(),
-        scope: ruleScopeSchema
+        scope: ruleScopeSchema,
+        itemId: NonEmpty.optional(),
+        coversKinds: z
+          .array(z.enum(INBOX_ITEM_KIND_VALUES))
+          .min(1)
+          .max(INBOX_ITEM_KIND_VALUES.length)
+          .optional()
       })
       .strict()
       .refine((rule) => (rule.kind === 'action') === (rule.action !== undefined), {
         message: 'An action rule needs an action; a judgment rule has none'
       })
+      .refine(
+        (rule) =>
+          rule.kind === 'judgment' || (rule.itemId === undefined && rule.coversKinds === undefined),
+        {
+          message: 'An action rule covers what its verb settles; it takes no itemId or coversKinds'
+        }
+      )
       .refine((rule) => rule.action === undefined || VERBS_BY_NAME.has(rule.action.verb), {
         message: 'An action rule must name a catalog verb'
       })

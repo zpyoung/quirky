@@ -7,7 +7,13 @@ import {
   settleAllowed,
   type AvatarRuleContext
 } from './avatar-rules'
-import type { ActionRuleEffect, AvatarRule, InboxItem, RuleScope } from './avatar-types'
+import type {
+  ActionRuleEffect,
+  AvatarRule,
+  InboxItem,
+  InboxItemKind,
+  RuleScope
+} from './avatar-types'
 
 const NOW = 1_800_000_000_000
 const PAYMENTS: AvatarRuleContext = {
@@ -23,6 +29,7 @@ function rule(overrides: Partial<AvatarRule> = {}): AvatarRule {
     kind: 'judgment',
     action: null,
     scope: { kind: 'global', id: null },
+    coversKinds: null,
     state: 'active',
     createdBy: 'user',
     createdAt: NOW,
@@ -41,12 +48,12 @@ function actionRule(
   return rule({ id, kind: 'action', action: { verb, effect }, scope })
 }
 
-function heldLoopCap(): InboxItem {
+function heldLoopCap(kind: InboxItemKind = 'loop-cap'): InboxItem {
   return {
     id: 'itm_1',
     hostId: 'host-a',
     remoteItemId: null,
-    kind: 'loop-cap',
+    kind,
     source: { kind: 'loop', id: 'loop-1', repoId: 'acme/payments', workstreamId: 'ws_pay' },
     originalText: 'Loop hit its iteration cap',
     summary: null,
@@ -173,7 +180,12 @@ describe('newAvatarRuleState', () => {
 
 describe('settleAllowed', () => {
   it('accepts only a confirmed rule, even when an unconfirmed one is active', () => {
-    const restartLoops = rule({ id: 'restart-loops', kind: 'judgment', createdBy: 'avatar' })
+    const restartLoops = rule({
+      id: 'restart-loops',
+      kind: 'judgment',
+      createdBy: 'avatar',
+      coversKinds: ['loop-cap']
+    })
 
     expect(settleAllowed({ ...restartLoops, confirmedAt: null }, heldLoopCap())).toBe(false)
     expect(
@@ -186,6 +198,34 @@ describe('settleAllowed', () => {
     const refuse = actionRule('refuse', 'loops:resume', 'refuse', { kind: 'global', id: null })
 
     expect(settleAllowed(refuse, heldLoopCap())).toBe(false)
+  })
+
+  it("lets a confirmed merge rule settle nothing, since no item kind's settle verb is a merge", () => {
+    const mergeWhenGreen = actionRule('merge', 'hostedReview.merge', 'allow', {
+      kind: 'global',
+      id: null
+    })
+
+    expect(settleAllowed(mergeWhenGreen, heldLoopCap('ask'))).toBe(false)
+    expect(settleAllowed(mergeWhenGreen, heldLoopCap('loop-cap'))).toBe(false)
+    expect(settleAllowed(mergeWhenGreen, heldLoopCap('heimdall-escalation'))).toBe(false)
+  })
+
+  it('lets an allow rule settle only the kinds whose settle verb it names', () => {
+    const resumeLoops = actionRule('resume', 'loops:resume', 'allow', { kind: 'global', id: null })
+
+    expect(settleAllowed(resumeLoops, heldLoopCap('loop-cap'))).toBe(true)
+    expect(settleAllowed(resumeLoops, heldLoopCap('loop-paused'))).toBe(true)
+    expect(settleAllowed(resumeLoops, heldLoopCap('ask'))).toBe(false)
+  })
+
+  it('lets a judgment rule settle only the kinds it covers, and nothing when it records none', () => {
+    const loopsOnly = rule({ coversKinds: ['loop-paused', 'loop-needs-you'] })
+
+    expect(settleAllowed(loopsOnly, heldLoopCap('loop-paused'))).toBe(true)
+    expect(settleAllowed(loopsOnly, heldLoopCap('loop-cap'))).toBe(false)
+    expect(settleAllowed(loopsOnly, heldLoopCap('ask'))).toBe(false)
+    expect(settleAllowed(rule({ coversKinds: null }), heldLoopCap('loop-paused'))).toBe(false)
   })
 })
 

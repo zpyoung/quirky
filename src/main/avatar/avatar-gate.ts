@@ -202,6 +202,10 @@ export class AvatarGate {
     if (call.uncapped) {
       reasons.push('uncapped-loop')
     }
+    const inboxStartsWork = verb.startsWork === true && (frame.turn?.origin ?? 'inbox') === 'inbox'
+    if (inboxStartsWork) {
+      reasons.push('inbox-starts-work')
+    }
     if (
       verb.name === 'agent.launch' &&
       (await folderHasActiveAgent(this.deps.rpc, frame.hostId, resolved))
@@ -214,6 +218,7 @@ export class AvatarGate {
         command,
         repo: resolved?.context.repoId ?? null
       })),
+      prompts: inboxStartsWork ? call.prompts : [],
       worktreeId: resolved?.worktreeId ?? null
     })
     const result = await this.dispatch(frame, verb.method, call.params)
@@ -410,7 +415,12 @@ export class AvatarGate {
   private async floor(
     frame: CallFrame,
     reasons: AvatarFloorReason[],
-    card: { summary: string; commands: AvatarFloorCommand[]; worktreeId: string | null }
+    card: {
+      summary: string
+      commands: AvatarFloorCommand[]
+      prompts?: string[]
+      worktreeId: string | null
+    }
   ): Promise<void> {
     if (reasons.length === 0) {
       return
@@ -425,6 +435,7 @@ export class AvatarGate {
       reasons,
       summary: card.summary,
       commands: card.commands,
+      prompts: card.prompts ?? [],
       originalText: this.originalTextFor(frame),
       worktreeId: card.worktreeId
     })

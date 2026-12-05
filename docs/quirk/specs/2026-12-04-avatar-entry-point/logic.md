@@ -24,6 +24,10 @@
   - "Unsolicited work" is checked mechanically against what your message or screen names, or what woke the avatar. Pausing and stopping are exempt.
   - Only you can add messages to the avatar's chat. Other sessions reach it only through the inbox.
   - A held item whose source has no notification today (a watcher's owner escalation, a failed automation) now notifies you at its deadline. A held liaison decision goes out at once at its deadline, not into another liaison window.
+- **2026-12-05 (security audit, accepted by you; [tech.md](tech.md#pending-amendments) item 5):**
+  - A rule settles only the items it's about. An action rule covers only the kinds its verb settles, and a judgment rule covers only the item kinds you confirmed with it. "Merge when green" no longer lets the avatar answer questions or raise loop caps.
+  - When the avatar settles a loop cap, it raises it by at most the cap's configured size. Larger raises come to you.
+  - In a turn the inbox woke, the avatar never starts work on its own. Launching an agent, creating a worktree, loop, watcher or automation always asks you first, and shows the prompt it wrote word for word.
 
 ## Conceptual model
 
