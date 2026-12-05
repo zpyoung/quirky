@@ -93,6 +93,13 @@ export function avatarHoldFor(runtime: QuirkyRuntimeService): RuntimeAvatarHold 
   return hold
 }
 
+const resolvedListeners = new WeakMap<QuirkyRuntimeService, () => void>()
+
+/** Told after each of your answers resolves an item on this runtime; the avatar's pass listens. */
+export function onAvatarItemResolved(runtime: QuirkyRuntimeService, listener: () => void): void {
+  resolvedListeners.set(runtime, listener)
+}
+
 /**
  * Binds your `avatar.answer|reopen|ruleConfirm|ruleRemove` to this runtime's stores. They work
  * whether or not the avatar session runs, so the down pane can still answer items.
@@ -109,7 +116,8 @@ export function bindAvatarUserMethods(
       userDataPath: options.userDataPath(),
       sessionId: () => null
     }),
-    hold
+    hold,
+    onResolved: () => resolvedListeners.get(runtime)?.()
   })
   bindAvatarSettlement(runtime, {
     settlement,

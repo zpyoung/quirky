@@ -6,7 +6,11 @@ import type {
 import type { AgentSessionStatusEvent } from '../../shared/agent-session-wire'
 import type { AvatarTurnContext } from './avatar-gate'
 import { readAvatarTail } from './avatar-host-turns'
-import { AVATAR_SEED_WAKE_ID, type AvatarSessionHost } from './avatar-runtime-ports'
+import {
+  AVATAR_SEED_WAKE_ID,
+  AVATAR_STEER_WAKE_ID,
+  type AvatarSessionHost
+} from './avatar-runtime-ports'
 import {
   inboxBatchTargetKeys,
   runningAvatarTurn,
@@ -114,7 +118,8 @@ export class AvatarTurnTracker {
     let context: AvatarTurnContext
     if (wake) {
       delete pendingWakes[wake[0]]
-      context = this.inboxTurn(running.turnId, wake[1] === AVATAR_SEED_WAKE_ID ? null : wake[1])
+      const batchless = wake[1] === AVATAR_SEED_WAKE_ID || wake[1] === AVATAR_STEER_WAKE_ID
+      context = this.inboxTurn(running.turnId, batchless ? null : wake[1])
     } else if (this.launchSeedPending) {
       this.launchSeedPending = false
       context = this.inboxTurn(running.turnId, null)

@@ -50,6 +50,8 @@ export type AvatarSettlementDeps = {
   pass?: (args: { itemIds: string[]; summary?: string }) => Promise<{ batchId: string }>
   /** Sends text to a workstream's running liaison; throws when it isn't running. */
   messageLiaison?: (workstreamId: string, text: string) => Promise<void>
+  /** Told after your answer resolves an item, so a batch whose items have all resolved is dismissed. */
+  onResolved?: () => void
   now?: () => number
 }
 
@@ -302,6 +304,7 @@ export class AvatarSettlement implements AvatarInHostPort {
       target: null,
       body: { itemId: item.id, kind: item.kind, actions, answer }
     })
+    this.deps.onResolved?.()
     return { item: resolved ?? item }
   }
 
