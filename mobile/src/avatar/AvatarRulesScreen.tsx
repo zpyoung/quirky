@@ -1,0 +1,264 @@
+import { useCallback, useEffect, useState } from 'react'
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { ChevronLeft } from 'lucide-react-native'
+import type { AvatarRule, RuleScope } from '../../../src/shared/avatar/avatar-types'
+import { triggerError, triggerSelection } from '../platform/haptics'
+import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import type { RpcClient } from '../transport/rpc-client'
+import type { ConnectionState } from '../transport/types'
+import {
+  confirmAvatarRule,
+  readAvatarRules,
+  removeAvatarRule,
+  type AvatarRuleWrite
+} from './use-avatar'
+
+type RulesLoad =
+  | { kind: 'loading' }
+  | { kind: 'answered'; rules: readonly AvatarRule[] }
+  | { kind: 'unavailable' }
+  | { kind: 'failed' }
+
+const SCOPE_LABELS: Readonly<Record<RuleScope['kind'], string>> = {
+  global: 'Everywhere',
+  project: 'Project',
+  repo: 'Repo',
+  workstream: 'Workstream'
+}
+
+function scopeLabel(scope: RuleScope): string {
+  return scope.id ? `${SCOPE_LABELS[scope.kind]} · ${scope.id}` : SCOPE_LABELS[scope.kind]
+}
+
+/** Action rules are checked by Quirky before the avatar acts; judgment rules only guide it. */
+function enforcementLabel(rule: AvatarRule): string {
+  return rule.kind === 'action' ? 'Enforced by Quirky' : 'Shown to the avatar'
+}
+
+function RuleRow({
+  rule,
+  busy,
+  onConfirm,
+  onRemove
+}: {
+  rule: AvatarRule
+  busy: boolean
+  onConfirm: () => void
+  onRemove: () => void
+}) {
+  const proposed = rule.state === 'proposed'
+  return (
+    <View style={styles.row} testID="avatar-rule-row">
+      <Text style={styles.ruleText}>{rule.text}</Text>
+      <View style={styles.tags}>
+        <Text style={styles.tag}>{scopeLabel(rule.scope)}</Text>
+        <Text style={styles.tag}>{enforcementLabel(rule)}</Text>
+        {proposed ? <Text style={[styles.tag, styles.proposed]}>Proposed</Text> : null}
+      </View>
+      <View style={styles.actions}>
+        {proposed ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Confirm rule: ${rule.text}`}
+            disabled={busy}
+            style={[styles.button, busy && styles.disabled]}
+            onPress={onConfirm}
+          >
+            <Text style={styles.buttonLabel}>Confirm</Text>
+          </Pressable>
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Remove rule: ${rule.text}`}
+          disabled={busy}
+          style={[styles.button, busy && styles.disabled]}
+          onPress={onRemove}
+        >
+          <Text style={styles.buttonLabel}>Remove</Text>
+        </Pressable>
+      </View>
+    </View>
+  )
+}
+
+/** The avatar's standing rules: confirm the ones it proposed, remove any of them. */
+export function AvatarRulesScreen({
+  client,
+  connState,
+  onBack
+}: {
+  client: RpcClient | null
+  connState: ConnectionState
+  onBack: () => void
+}) {
+  const insets = useSafeAreaInsets()
+  const [load, setLoad] = useState<RulesLoad>({ kind: 'loading' })
+  const [busyRuleId, setBusyRuleId] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const reload = useCallback(async () => {
+    if (!client || connState !== 'connected') {
+      return
+    }
+    const read = await readAvatarRules(client)
+    setLoad((previous) =>
+      read.kind === 'failed' && previous.kind === 'answered' ? previous : read
+    )
+  }, [client, connState])
+
+  useEffect(() => {
+    void reload()
+  }, [reload])
+
+  const write = async (ruleId: string, run: () => Promise<AvatarRuleWrite>): Promise<void> => {
+    setBusyRuleId(ruleId)
+    setError(null)
+    const result = await run()
+    setBusyRuleId(null)
+    if (result.kind === 'done') {
+      triggerSelection()
+      await reload()
+      return
+    }
+    triggerError()
+    setError(
+      result.kind === 'unavailable'
+        ? 'This desktop cannot change rules from the phone.'
+        : 'Could not change the rule. Try again.'
+    )
+  }
+
+  const rules =
+    load.kind === 'answered' ? load.rules.filter((rule) => rule.state !== 'removed') : []
+
+  return (
+    <View style={[styles.container, { paddingTop: insets.top + spacing.sm }]}>
+      <View style={styles.topRow}>
+        <Pressable
+          style={styles.backButton}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          onPress={onBack}
+        >
+          <ChevronLeft size={22} color={colors.textSecondary} />
+        </Pressable>
+        <Text style={styles.heading}>Rules</Text>
+      </View>
+      {load.kind === 'loading' ? (
+        <View style={styles.centered}>
+          {connState === 'connected' ? (
+            <ActivityIndicator size="small" color={colors.textSecondary} />
+          ) : (
+            <Text style={styles.notice}>Connect to the desktop to see the avatar's rules.</Text>
+          )}
+        </View>
+      ) : load.kind !== 'answered' ? (
+        <View style={styles.centered}>
+          <Text style={styles.notice}>
+            {load.kind === 'unavailable'
+              ? 'This desktop cannot show the avatar’s rules on the phone.'
+              : 'Could not load the rules. Try again.'}
+          </Text>
+        </View>
+      ) : rules.length === 0 ? (
+        <View style={styles.centered}>
+          <Text style={styles.notice}>
+            No standing rules yet. Tell the avatar one, or accept one it suggests.
+          </Text>
+        </View>
+      ) : (
+        <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + spacing.lg }}>
+          {error !== null ? <Text style={styles.error}>{error}</Text> : null}
+          {rules.map((rule) => (
+            <RuleRow
+              key={rule.id}
+              rule={rule}
+              busy={busyRuleId !== null || client === null}
+              onConfirm={() =>
+                client && void write(rule.id, () => confirmAvatarRule(client, rule.id))
+              }
+              onRemove={() =>
+                client && void write(rule.id, () => removeAvatarRule(client, rule.id))
+              }
+            />
+          ))}
+        </ScrollView>
+      )}
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bgBase },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.md
+  },
+  backButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  heading: {
+    flex: 1,
+    fontSize: typography.titleSize,
+    fontWeight: '600',
+    color: colors.textPrimary
+  },
+  row: {
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.md,
+    padding: spacing.md,
+    gap: spacing.sm,
+    borderRadius: radii.card,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.bgPanel
+  },
+  ruleText: { fontSize: typography.bodySize, color: colors.textPrimary },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  tag: {
+    fontSize: typography.metaSize,
+    color: colors.textSecondary,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: radii.composer,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle
+  },
+  proposed: { color: colors.statusAmber, borderColor: colors.statusAmber },
+  actions: { flexDirection: 'row', gap: spacing.sm },
+  button: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.button,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.bgRaised
+  },
+  buttonLabel: { fontSize: typography.bodySize, color: colors.textPrimary },
+  disabled: { opacity: 0.5 },
+  error: {
+    fontSize: typography.metaSize,
+    color: colors.statusRed,
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.sm
+  },
+  centered: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.lg
+  },
+  notice: {
+    fontSize: typography.bodySize,
+    color: colors.textSecondary,
+    textAlign: 'center'
+  }
+})

@@ -1,0 +1,203 @@
+import { useMemo, useState, type ReactNode } from 'react'
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { ListChecks } from 'lucide-react-native'
+import { isStructuredAgentId } from '../../../src/shared/agent-session-provider-handle'
+import { HostRouteNoticeBanner } from '../components/HostRouteNoticeBanner'
+import { useWorkstreams } from '../fork-workstreams/use-workstreams'
+import { useSoftKeyboard } from '../platform/keyboard-occlusion'
+import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import type { RpcClient } from '../transport/rpc-client'
+import type { ConnectionState } from '../transport/types'
+import { AvatarChat } from './AvatarChat'
+import { NeedsYouCards, needsYouItems } from './AvatarNeedsYouCards'
+import { mobileScreenContext, useLastMobileScreenVisit } from './avatar-screen-context'
+import { useAvatar } from './use-avatar'
+
+function isUnreachable(connState: ConnectionState): boolean {
+  return connState === 'disconnected' || connState === 'reconnecting' || connState === 'auth-failed'
+}
+
+/**
+ * The Avatar tab: the avatar's thread on its host, what needs you one card at a time, and a banner
+ * while the avatar isn't running or its host can't be reached (things then arrive directly).
+ */
+export function AvatarScreen({
+  hostId,
+  client,
+  connState,
+  hostCapabilities,
+  onOpenRules,
+  onOpenHref,
+  footer
+}: {
+  hostId: string
+  client: RpcClient | null
+  connState: ConnectionState
+  hostCapabilities: readonly string[]
+  onOpenRules: () => void
+  onOpenHref: (href: string) => void
+  footer?: ReactNode
+}) {
+  const insets = useSafeAreaInsets()
+  const keyboard = useSoftKeyboard()
+  const [answerFocused, setAnswerFocused] = useState(false)
+  const [dismissedBanner, setDismissedBanner] = useState<string | null>(null)
+  const avatar = useAvatar({ hostId, client, connState })
+  const workstreams = useWorkstreams({ client, connState, hostCapabilities })
+  const visit = useLastMobileScreenVisit()
+  const screenContext = useMemo(
+    () => (visit === null ? null : mobileScreenContext(visit, hostId)),
+    [visit, hostId]
+  )
+  const { state, thread } = avatar
+  const unreachable = isUnreachable(connState)
+  const down = state?.session.status === 'down'
+  const needsYou = state === null ? 0 : needsYouItems(state.items).length
+  const bannerKey = unreachable ? 'unreachable' : down ? `down:${state.session.downReason}` : null
+  const bannerMessage = unreachable
+    ? "The avatar isn't running (your Mac may be asleep). Things that need you arrive directly."
+    : down && state.session.downReason === 'disabled'
+      ? 'The avatar is switched off. Things that need you arrive directly.'
+      : down
+        ? "The avatar isn't running. Things that need you arrive directly."
+        : null
+  const agent = state?.session.engine ?? 'claude'
+  const answerOwnsKeyboard = keyboard.visible && answerFocused
+  const decisionAreaStyle = answerOwnsKeyboard
+    ? [styles.decisionAreaFocused, { paddingBottom: keyboard.height }]
+    : keyboard.visible
+      ? styles.hidden
+      : styles.decisionArea
+
+  const chatNotice =
+    avatar.availability === 'absent'
+      ? 'This desktop has no avatar.'
+      : !isStructuredAgentId(agent)
+        ? 'This phone cannot show the avatar chat.'
+        : down || unreachable
+          ? "The avatar isn't running."
+          : 'The avatar is starting.'
+
+  return (
+    <View style={[styles.container, { paddingTop: insets.top + spacing.sm }]}>
+      <View style={styles.topRow}>
+        <Text style={styles.heading} numberOfLines={1}>
+          Avatar
+        </Text>
+        {needsYou > 0 ? (
+          <View style={styles.chip}>
+            <Text style={styles.chipLabel}>{`${needsYou} need you`}</Text>
+          </View>
+        ) : null}
+        <Pressable
+          style={styles.iconButton}
+          accessibilityRole="button"
+          accessibilityLabel="Rules"
+          onPress={onOpenRules}
+        >
+          <ListChecks size={20} color={colors.textSecondary} />
+        </Pressable>
+      </View>
+      {bannerMessage !== null && bannerKey !== dismissedBanner ? (
+        <HostRouteNoticeBanner
+          message={bannerMessage}
+          tone="failure"
+          onDismiss={() => setDismissedBanner(bannerKey)}
+        />
+      ) : null}
+      {state === null && !unreachable && avatar.availability === 'loading' ? (
+        <View style={styles.centered}>
+          <ActivityIndicator size="small" color={colors.textSecondary} />
+        </View>
+      ) : (
+        <>
+          <ScrollView style={decisionAreaStyle} keyboardShouldPersistTaps="handled">
+            {state !== null ? (
+              <NeedsYouCards
+                client={unreachable ? null : client}
+                avatarHostId={hostId}
+                items={state.items}
+                workstreams={workstreams}
+                onAnswered={avatar.refresh}
+                onOpenHref={onOpenHref}
+                onAnswerFocusChange={setAnswerFocused}
+              />
+            ) : null}
+          </ScrollView>
+          <View style={answerOwnsKeyboard ? styles.hidden : styles.chat}>
+            {thread !== null && isStructuredAgentId(agent) && avatar.availability !== 'absent' ? (
+              <AvatarChat
+                client={client}
+                connState={connState}
+                hostId={hostId}
+                hostCapabilities={hostCapabilities}
+                thread={thread}
+                agent={agent}
+                locked={down || unreachable}
+                screenContext={screenContext}
+                keyboardInset={keyboard.height}
+              />
+            ) : (
+              <View style={styles.centered}>
+                <Text style={styles.notice}>{chatNotice}</Text>
+              </View>
+            )}
+          </View>
+        </>
+      )}
+      {keyboard.visible ? null : footer}
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bgBase },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.md
+  },
+  heading: {
+    flex: 1,
+    fontSize: typography.titleSize,
+    fontWeight: '600',
+    color: colors.textPrimary
+  },
+  iconButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  chip: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: radii.composer,
+    borderWidth: 1,
+    borderColor: colors.statusAmber
+  },
+  chipLabel: {
+    fontSize: typography.metaSize,
+    fontWeight: '600',
+    color: colors.statusAmber
+  },
+  hidden: { display: 'none' },
+  decisionArea: { flexGrow: 0 },
+  decisionAreaFocused: { flex: 1 },
+  chat: { flex: 1 },
+  centered: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.lg
+  },
+  notice: {
+    fontSize: typography.bodySize,
+    color: colors.textSecondary,
+    textAlign: 'center'
+  }
+})
