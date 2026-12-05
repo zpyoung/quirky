@@ -12,6 +12,21 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1205.0] - 2026-12-05
+
+### Changed
+
+- Forking a Claude or Codex chat from its header now copies the conversation itself, so the new chat
+  continues with the agent's own history instead of starting from a handoff. The original chat is
+  left untouched, whether or not it's running.
+
+### Fixed
+
+- Fork in a chat's header works again. Every fork was refused with
+  `agent_session_operation_invalid`, and nothing was logged about why.
+- If a fork copies a conversation but the new chat can't be created, Quirky now deletes the unused
+  copy where the agent supports it, so it doesn't show up as a duplicate in Agent Session History.
+
 ## [2026.1204.1] - 2026-12-04
 
 ### Added
