@@ -142,6 +142,7 @@ import {
 } from './automation-params'
 import {
   AvatarAnswerParams,
+  AvatarCheckGetParams,
   AvatarInboxPresenceParams,
   AvatarInboxReleaseParams,
   AvatarInboxSubscribeParams,
@@ -892,6 +893,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'automation.show': AutomationId,
   'automation.update': AutomationUpdate,
   'avatar.answer': AvatarAnswerParams,
+  'avatar.checkGet': AvatarCheckGetParams,
   'avatar.log': AvatarLogParams,
   'avatar.reopen': AvatarReopenParams,
   'avatar.ruleConfirm': AvatarRuleConfirmParams,

@@ -8,6 +8,7 @@ import type * as NotificationDeliveryService from '../notifications/notification
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { bindAvatarStores } from '../runtime/rpc/methods/avatar'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
+import { DESKTOP_RPC_CALLER } from '../runtime/rpc/rpc-caller-identity'
 import { avatarHoldFor, createAvatarAuthority } from './avatar-authority'
 import { dispatchAvatarBatchNotice } from './avatar-batch-notice'
 import type { AvatarTurnContext } from './avatar-gate-contract'
@@ -76,7 +77,7 @@ function createWiring() {
     hold: avatarHoldFor(runtime).port
   })
   setAvatarSessionIdProvider(() => session.currentSessionId())
-  return { runtime, gate }
+  return { runtime, gate, stores }
 }
 
 describe('avatar wiring: gate dispatch against the RPC boundary', () => {
@@ -110,6 +111,35 @@ describe('avatar wiring: gate dispatch against the RPC boundary', () => {
 
     expect(claimed).toMatchObject({ ok: false, error: { code: 'caller_not_allowed' } })
     expect(unclaimed).toMatchObject({ ok: true })
+  })
+
+  it('serves a stored check to you through avatar.checkGet, and to nobody else', async () => {
+    const { runtime, stores } = createWiring()
+    const socket = new RpcDispatcher({ runtime })
+    const check = stores.checks.record({
+      sessionId: AVATAR_SESSION_ID,
+      turnId: 'turn-1',
+      verb: 'hostedReview.show',
+      target: null,
+      facts: { label: 'PR #418', state: 'open' }
+    })
+    const checkGet = (checkId: string) => ({
+      id: 'rpc_1',
+      authToken: 'token',
+      method: 'avatar.checkGet',
+      params: { checkId }
+    })
+
+    const desktop = await socket.dispatch(checkGet(check.id), { caller: DESKTOP_RPC_CALLER })
+    const unknown = await socket.dispatch(checkGet('chk_missing'), { caller: DESKTOP_RPC_CALLER })
+    const agentCli = await socket.dispatch(checkGet(check.id))
+
+    expect(desktop).toMatchObject({ ok: true, result: { check } })
+    expect(unknown).toMatchObject({ ok: true, result: { check: null } })
+    expect(agentCli).toMatchObject({
+      ok: false,
+      error: { code: 'unauthorized', data: { reason: 'caller_not_allowed' } }
+    })
   })
 
   it('holds an offer at a site while the lease is live, wakes the inbox, and passes one batch notice with receipts', async () => {

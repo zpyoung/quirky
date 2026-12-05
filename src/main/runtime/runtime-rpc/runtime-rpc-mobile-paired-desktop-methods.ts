@@ -108,7 +108,11 @@ export const PAIRED_DESKTOP_METHODS = [
   'settings.updateTerminalQuickCommands',
   'terminal.getAutoRestoreFit',
   'terminal.setAutoRestoreFit',
-  // The avatar runs on the Mac; the phone opens its chat, polls its state and turns it on or off there.
+  // The avatar runs on the Mac; the phone opens its chat, polls its state, reads its rules, log and
+  // claim checks, and turns it on or off there.
+  'avatar.checkGet',
+  'avatar.log',
+  'avatar.rules',
   'avatar.setEnabled',
   'avatar.state',
   'avatar.thread',

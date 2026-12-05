@@ -1,5 +1,6 @@
 import {
   AvatarAnswerParams,
+  AvatarCheckGetParams,
   AvatarLogParams,
   AvatarReopenParams,
   AvatarRuleConfirmParams,
@@ -9,6 +10,7 @@ import {
   AvatarStateParams,
   AvatarThreadParams,
   type AvatarAnswerResult,
+  type AvatarCheckGetResult,
   type AvatarLogResult,
   type AvatarReopenResult,
   type AvatarRuleConfirmResult,
@@ -199,7 +201,7 @@ async function workstreamRules(
   })
 }
 
-/** Store-backed reads of the avatar's state, log and rules, your answers to its items and rules, and its chat and on/off switch from the avatar runtime. */
+/** Store-backed reads of the avatar's state, log, rules and claim checks, your answers to its items and rules, and its chat and on/off switch from the avatar runtime. */
 export const AVATAR_METHODS = [
   defineMethod({
     name: 'avatar.state',
@@ -228,6 +230,15 @@ export const AVATAR_METHODS = [
       assertAvatarReader(context)
       const rules = requireAvatarStores(context.runtime).rules.listLive()
       return { rules, workstreamRules: await workstreamRules(context.runtime) }
+    }
+  }),
+  defineMethod({
+    name: 'avatar.checkGet',
+    permission: 'workspace',
+    params: AvatarCheckGetParams,
+    handler: (params, context): AvatarCheckGetResult => {
+      assertAvatarUser(context)
+      return { check: requireAvatarStores(context.runtime).checks.get(params.checkId) }
     }
   }),
   defineMethod({
