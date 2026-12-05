@@ -78,17 +78,17 @@ function fileLabel(facts: ScreenFacts): string | null {
 
 /** What this window shows, as the avatar reads it. Never file contents or selected text. */
 export function buildScreenContext(facts: ScreenFacts, id: string): ScreenContext {
-  const parts =
+  const viewLabel =
+    facts.view === 'terminal' ? translate('components.avatar.context.home', 'Home') : facts.view
+  const workspaceLabel =
     facts.worktreeId === null
-      ? [
-          facts.view === 'terminal'
-            ? translate('components.avatar.context.home', 'Home')
-            : facts.view
-        ]
+      ? ''
       : [facts.worktreeName, facts.repoName, fileLabel(facts) ?? facts.tabType]
+          .filter((part): part is string => Boolean(part))
+          .join(' · ')
   return {
     windowId: id,
-    label: parts.filter((part): part is string => Boolean(part)).join(' · '),
+    label: workspaceLabel || viewLabel,
     view: facts.view,
     worktreeId: facts.worktreeId,
     hostId: facts.hostId,
