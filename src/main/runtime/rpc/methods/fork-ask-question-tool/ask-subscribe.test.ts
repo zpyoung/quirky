@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AskStreamFrame } from '../../../../../shared/fork-ask-question-tool/ask-question-schema'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host'
+import { AvatarDatabase } from '../../../../avatar/avatar-database'
+import { AvatarHold, setAvatarHold } from '../../../../avatar/avatar-hold'
+import { createInboxStoreHoldPersistence } from '../../../../avatar/avatar-hold-persistence'
+import { askHoldKey } from '../../../../avatar/avatar-offer-inputs'
+import { createAvatarStores } from '../../../../avatar/avatar-stores'
+import { offerAsksToAvatar } from '../../../../fork-ask-question-tool/ask-avatar-offer'
 import { createAskRpcHarness, type AskRpcHarness } from './ask-rpc-test-harness'
 
 const PANE_KEY = 'tab_a:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -142,6 +149,43 @@ describe('ask.snapshot / ask.subscribe (C4)', () => {
 
     expect(liveEvent.event.epoch).toBe(snapshotResult.epoch)
     expect(snapshotResult.epoch).toBe(h.registry.getEpoch())
+  })
+
+  it('ask.snapshot still lists an ask the avatar holds, for a phone that predates the avatar (SC-16)', async () => {
+    const stores = createAvatarStores(new AvatarDatabase(':memory:'))
+    const hold = new AvatarHold({
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      persistence: createInboxStoreHoldPersistence(stores.inbox),
+      deliver: async () => true,
+      hasReceipt: () => false,
+      setTimer: () => () => {}
+    })
+    hold.setPresence({ avatarHostId: 'desktop', expiresAt: Date.now() + 120_000 })
+    setAvatarHold(hold)
+    const stopOffering = offerAsksToAvatar(
+      h.registry,
+      (askId) => h.askDb.getAsk(askId)?.request_id ?? null
+    )
+    try {
+      const { askId } = await registerOnCapablePane(h)
+      expect(hold.isHeld(askHoldKey(LOCAL_EXECUTION_HOST_ID, askId))).toBe(true)
+
+      const snapshot = await h.call(
+        'ask.snapshot',
+        {},
+        {
+          caller: { kind: 'paired-device', deviceId: 'device-phone' },
+          clientKind: 'mobile'
+        }
+      )
+
+      expect(snapshot).toHaveProperty('asks', [
+        expect.objectContaining({ askId, spec: expect.objectContaining(textSpec()) })
+      ])
+    } finally {
+      stopOffering()
+      setAvatarHold(null)
+    }
   })
 
   it('ask.snapshot honors the paneKey filter', async () => {

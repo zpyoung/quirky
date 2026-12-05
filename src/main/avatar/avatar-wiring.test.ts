@@ -20,6 +20,11 @@ import {
 } from './avatar-hold-persistence'
 import { AvatarInbox } from './avatar-inbox'
 import { AvatarPass } from './avatar-pass'
+import {
+  decisionOfferInput,
+  heimdallEscalationOfferInput,
+  loopOfferInput
+} from './avatar-offer-inputs'
 import { AvatarPresence } from './avatar-presence'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import { setAvatarSessionIdProvider } from './avatar-session-identity'
@@ -174,52 +179,7 @@ describe('avatar wiring: gate dispatch against the RPC boundary', () => {
   })
 
   it('holds an offer at a site while the lease is live, wakes the inbox, and passes one batch notice with receipts', async () => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hold port, admission and the gate's in-host verbs read only getRuntimeId.
-    const runtime = { getRuntimeId: () => 'runtime-test' } as QuirkyRuntimeService
-    const stores = createAvatarStores(new AvatarDatabase(':memory:'))
-    const noTimer = () => () => undefined
-    const hold = new AvatarHold({
-      hostId: AVATAR_LOCAL_HOST_ID,
-      persistence: createInboxStoreHoldPersistence(stores.inbox),
-      deliver: async () => true,
-      hasReceipt: (itemId) => createDeliveryStoreReceipts(stores.deliveries).has(itemId),
-      setTimer: noTimer
-    })
-    setAvatarHold(hold)
-    avatarHoldFor(runtime).attach(hold)
-    const woken: InboxBatch[] = []
-    const inbox = new AvatarInbox({
-      stores,
-      wake: (batch) => woken.push(batch) > 0,
-      setTimer: noTimer
-    })
-    hold.onItem((item) => inbox.add(item))
-    let turn: AvatarTurnContext | null = null
-    const session = {
-      currentSessionId: (): string | null => AVATAR_SESSION_ID,
-      currentTurn: () => turn
-    }
-    const pass = new AvatarPass({
-      stores,
-      hold: avatarHoldFor(runtime).port,
-      notify: dispatchAvatarBatchNotice,
-      dismiss: () => undefined
-    })
-    const { gate } = createAvatarAuthority({
-      runtime,
-      stores,
-      userDataPath: '/nonexistent/avatar-wiring-test',
-      session,
-      hold: avatarHoldFor(runtime).port,
-      pass: (args) => pass.pass(args)
-    })
-    const presence = new AvatarPresence({
-      localHold: () => hold,
-      remote: { setPresent: () => undefined },
-      release: { setPresent: () => undefined },
-      avatarHostId: () => 'runtime-test',
-      setTimer: noTimer
-    })
+    const wiring = heldPassWiring()
     const defaults = getDefaultSettings('/nonexistent/home')
     const settings = { ...defaults, notifications: { ...defaults.notifications, enabled: true } }
     const store = { getSettings: () => settings }
@@ -228,33 +188,158 @@ describe('avatar wiring: gate dispatch against the RPC boundary', () => {
     notifyLoop(store, loop, 'paused')
     expect(boundary.siteNotices).toHaveLength(1)
 
-    presence.setPresent(true)
+    wiring.presence.setPresent(true)
     notifyLoop(store, loop, 'needs-you', 'waiting on a schema answer')
 
     expect(boundary.siteNotices).toHaveLength(1)
-    expect(woken).toHaveLength(1)
-    const [item] = woken[0].items
+    expect(wiring.woken).toHaveLength(1)
+    const [item] = wiring.woken[0].items
     expect(item).toMatchObject({ holdKey: 'loop:loop-billing:needs-you', state: 'held' })
 
-    turn = {
-      turnId: 'turn-1',
-      origin: 'inbox',
-      batchId: woken[0].batchId,
-      userText: null,
-      screenContext: null,
-      batchTargetKeys: []
-    }
-    const { result } = await gate.invoke(AVATAR_SESSION_ID, {
-      verb: 'avatar_pass',
-      args: { itemIds: [item.id] }
-    })
+    const batchId = await wiring.passInInboxTurn(wiring.woken[0].batchId, [item.id])
 
-    const { batchId } = z.object({ batchId: z.string() }).parse(result)
     const notificationId = `avatar:batch:${batchId}`
     expect(boundary.dispatched).toEqual([
       expect.objectContaining({ source: 'avatar', notificationId, title: '1 needs you' })
     ])
-    expect(stores.deliveries.receipt(item.id)).toMatchObject({ channel: 'batch', notificationId })
-    expect(stores.inbox.get(item.id)).toMatchObject({ state: 'batched', batchId })
+    expect(wiring.stores.deliveries.receipt(item.id)).toMatchObject({
+      channel: 'batch',
+      notificationId
+    })
+    expect(wiring.stores.inbox.get(item.id)).toMatchObject({ state: 'batched', batchId })
+  })
+
+  it('passes items from a liaison, a watcher and a loop as exactly one notification, "3 need you" (SC-2)', async () => {
+    const wiring = heldPassWiring()
+    wiring.presence.setPresent(true)
+
+    wiring.hold.offer(
+      decisionOfferInput({
+        workstreamId: 'acme-412',
+        worktreeId: 'repo-web::/work/web',
+        decision: {
+          id: 'dec_8',
+          floor: null,
+          source: { kind: 'orchestrator', workerSessionId: null, requestId: null }
+        },
+        question: 'Add decimal.js to web?',
+        canMove: true
+      })
+    )
+    wiring.hold.offer(
+      heimdallEscalationOfferInput(
+        { watcherId: 'w1', entryId: 'e1', repoId: 'repo-web', worktreeId: null },
+        'approve review fixes on PR #418'
+      )
+    )
+    wiring.hold.offer(
+      loopOfferInput(
+        { id: 'loop-billing', worktreeId: 'repo::/work/billing' },
+        'cap-reached',
+        { title: 'billing', body: 'billing loop hit its 20-iteration cap' },
+        { source: 'agent-task-complete' }
+      )
+    )
+    wiring.inboxTimers.forEach((run) => run())
+
+    const held = wiring.woken.flatMap((batch) => batch.items)
+    expect(held.map((item) => item.kind).sort()).toEqual([
+      'heimdall-escalation',
+      'loop-cap',
+      'workstream-decision'
+    ])
+    const batchId = await wiring.passInInboxTurn(
+      wiring.woken[0].batchId,
+      held.map((item) => item.id)
+    )
+
+    const notificationId = `avatar:batch:${batchId}`
+    expect(boundary.dispatched).toEqual([
+      expect.objectContaining({ source: 'avatar', notificationId, title: '3 need you' })
+    ])
+    expect(boundary.siteNotices).toEqual([])
+    for (const item of held) {
+      expect(wiring.stores.deliveries.receipt(item.id)).toMatchObject({ notificationId })
+    }
   })
 })
+
+/**
+ * A host as startup wires it for passing: a hold over the inbox table, the inbox waking a
+ * recorded avatar, presence, and the gate with the real pass and batch notice.
+ */
+function heldPassWiring() {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hold port, admission and the gate's in-host verbs read only getRuntimeId.
+  const runtime = { getRuntimeId: () => 'runtime-test' } as QuirkyRuntimeService
+  const stores = createAvatarStores(new AvatarDatabase(':memory:'))
+  const noTimer = () => () => undefined
+  const hold = new AvatarHold({
+    hostId: AVATAR_LOCAL_HOST_ID,
+    persistence: createInboxStoreHoldPersistence(stores.inbox),
+    deliver: async () => true,
+    hasReceipt: (itemId) => createDeliveryStoreReceipts(stores.deliveries).has(itemId),
+    setTimer: noTimer
+  })
+  setAvatarHold(hold)
+  avatarHoldFor(runtime).attach(hold)
+  const woken: InboxBatch[] = []
+  const inboxTimers: (() => void)[] = []
+  const inbox = new AvatarInbox({
+    stores,
+    wake: (batch) => woken.push(batch) > 0,
+    setTimer: (run) => {
+      inboxTimers.push(run)
+      return () => undefined
+    }
+  })
+  hold.onItem((item) => inbox.add(item))
+  let turn: AvatarTurnContext | null = null
+  const session = {
+    currentSessionId: (): string | null => AVATAR_SESSION_ID,
+    currentTurn: () => turn
+  }
+  const pass = new AvatarPass({
+    stores,
+    hold: avatarHoldFor(runtime).port,
+    notify: dispatchAvatarBatchNotice,
+    dismiss: () => undefined
+  })
+  const { gate } = createAvatarAuthority({
+    runtime,
+    stores,
+    userDataPath: '/nonexistent/avatar-wiring-test',
+    session,
+    hold: avatarHoldFor(runtime).port,
+    pass: (args) => pass.pass(args)
+  })
+  const presence = new AvatarPresence({
+    localHold: () => hold,
+    remote: { setPresent: () => undefined },
+    release: { setPresent: () => undefined },
+    avatarHostId: () => 'runtime-test',
+    setTimer: noTimer
+  })
+  return {
+    stores,
+    hold,
+    woken,
+    inboxTimers,
+    presence,
+    /** Runs `avatar_pass` through the gate in the inbox turn the batch woke. */
+    async passInInboxTurn(wakeBatchId: string, itemIds: string[]): Promise<string> {
+      turn = {
+        turnId: 'turn-1',
+        origin: 'inbox',
+        batchId: wakeBatchId,
+        userText: null,
+        screenContext: null,
+        batchTargetKeys: []
+      }
+      const { result } = await gate.invoke(AVATAR_SESSION_ID, {
+        verb: 'avatar_pass',
+        args: { itemIds }
+      })
+      return z.object({ batchId: z.string() }).parse(result).batchId
+    }
+  }
+}

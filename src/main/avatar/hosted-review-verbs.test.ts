@@ -168,34 +168,43 @@ describe('hosted review verbs without a review', () => {
     expect(mocks.getHostedReviewForBranch).not.toHaveBeenCalled()
   })
 
-  it('answers no-branch for a detached HEAD', async () => {
+  const EVERY_VERB: [string, (runtime: QuirkyRuntimeService, store: Store) => Promise<unknown>][] =
+    [
+      ['show', (runtime, store) => readReview(runtime, store, 'id:repo-1::/repo/wt')],
+      ['checks', (runtime, store) => readReviewChecks(runtime, store, 'id:repo-1::/repo/wt')],
+      ['failures', (runtime, store) => readFailures(runtime, store, 'id:repo-1::/repo/wt')],
+      [
+        'merge',
+        (runtime, store) =>
+          mergeReview(runtime, store, { worktree: 'id:repo-1::/repo/wt', confirm: true })
+      ]
+    ]
+
+  it.each(EVERY_VERB)('answers no-branch for a detached HEAD from %s', async (_verb, call) => {
     const { runtime, store } = fixtures({ branch: '' })
 
-    await expect(readReview(runtime, store, 'id:repo-1::/repo/wt')).resolves.toEqual({
-      review: null,
-      reason: 'no-branch'
-    })
+    await expect(call(runtime, store)).resolves.toEqual({ review: null, reason: 'no-branch' })
+    expect(mocks.getHostedReviewForBranch).not.toHaveBeenCalled()
   })
 
-  it('answers no-review when the branch has no open review', async () => {
-    const { runtime, store } = fixtures()
-    mocks.getHostedReviewForBranch.mockResolvedValueOnce(null)
-    await expect(readReview(runtime, store, 'id:repo-1::/repo/wt')).resolves.toEqual({
-      review: null,
-      reason: 'no-review'
-    })
+  it.each(EVERY_VERB)(
+    'answers no-review from %s when the branch has no open review',
+    async (_verb, call) => {
+      const { runtime, store } = fixtures()
+      mocks.getHostedReviewForBranch.mockResolvedValueOnce(null)
+      await expect(call(runtime, store)).resolves.toEqual({ review: null, reason: 'no-review' })
 
-    mocks.getHostedReviewForBranch.mockResolvedValueOnce({
-      provider: 'github',
-      number: 42,
-      url: 'https://example.test/review/42',
-      state: 'merged'
-    })
-    await expect(
-      mergeReview(runtime, store, { worktree: 'id:repo-1::/repo/wt', confirm: true })
-    ).resolves.toEqual({ review: null, reason: 'no-review' })
-    expect(mocks.readGitHubSitterSnapshot).not.toHaveBeenCalled()
-  })
+      mocks.getHostedReviewForBranch.mockResolvedValueOnce({
+        provider: 'github',
+        number: 42,
+        url: 'https://example.test/review/42',
+        state: 'merged'
+      })
+      await expect(call(runtime, store)).resolves.toEqual({ review: null, reason: 'no-review' })
+      expect(mocks.readGitHubSitterSnapshot).not.toHaveBeenCalled()
+      expect(mocks.loadGitHubState).not.toHaveBeenCalled()
+    }
+  )
 })
 
 describe('hosted review merge', () => {

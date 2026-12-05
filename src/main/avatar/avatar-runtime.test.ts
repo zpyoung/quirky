@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { AvatarSessionState } from '../../shared/avatar/avatar-types'
+import type { AvatarSessionState, InboxItemKind } from '../../shared/avatar/avatar-types'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -8,6 +8,10 @@ import { agentJournalSubmissionKey } from '../../shared/agent-session-journal-it
 import { formatScreenContextEnvelope } from '../../shared/avatar/avatar-envelopes'
 import type { AvatarTurnContext } from './avatar-gate'
 import { inboxItem } from './avatar-gate.test-fixture'
+import { AvatarHold } from './avatar-hold'
+import { createInboxStoreHoldPersistence } from './avatar-hold-persistence'
+import { AvatarPresence } from './avatar-presence'
+import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import { AVATAR_TOOL_FULL_NAME } from './avatar-launch-binding'
 import { AVATAR_RUNTIME_CALLER_KEY, AVATAR_WAKE_CALLER_KEY } from './avatar-runtime-ports'
 import {
@@ -19,6 +23,20 @@ import {
   setup,
   userRow
 } from './avatar-runtime.test-fixture'
+
+/** The journal's status row when the engine hits its usage limit, resetting in an hour. */
+function usageLimitRow(): AgentJournalRenderItem {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the usage check reads only a row's sequence and status failure.
+  return {
+    itemId: 'status-1',
+    sequence: 5,
+    body: {
+      kind: 'status',
+      text: 'Usage limit reached',
+      failure: { kind: 'usageLimitReached', usageLimit: { resetsAt: NOW + 3_600_000 } }
+    }
+  } as unknown as AgentJournalRenderItem
+}
 
 function savedState(overrides: Partial<AvatarSessionState>): AvatarSessionState {
   return {
@@ -165,6 +183,31 @@ describe('AvatarRuntime', () => {
     expect(rig.logKinds()).toContain('refreshed')
   })
 
+  it('seeds a refresh that says nothing is waiting, and keeps a timed directive only until it lapses (SC-12)', async () => {
+    let clock = NOW
+    const rig = await running({ now: () => clock })
+    const tomorrow = NOW + 24 * 3_600_000
+    rig.stores.directives.add({
+      text: 'Pause billing-api until tomorrow',
+      until: tomorrow,
+      target: null
+    })
+
+    await rig.runtime.refresh('manual')
+    await vi.waitFor(() => expect(rig.host.sent).toHaveLength(1))
+    clock = tomorrow + 1
+    await rig.runtime.refresh('manual')
+    await vi.waitFor(() => expect(rig.host.sent).toHaveLength(2))
+
+    const [beforeUntil, afterUntil] = rig.host.sent.map((turn) => turn.text)
+    expect(beforeUntil).toContain('Waiting on you or the user:\n- none')
+    expect(beforeUntil).toContain(
+      `[until ${new Date(tomorrow).toISOString()}; target none] "Pause billing-api until tomorrow"`
+    )
+    expect(afterUntil).not.toContain('Pause billing-api')
+    expect(afterUntil).toContain('Directives:\n- none')
+  })
+
   it('waits for the boundary when asked to refresh mid-turn', async () => {
     const rig = await running()
     rig.host.journal.working = true
@@ -194,18 +237,7 @@ describe('AvatarRuntime', () => {
 
   it('goes down for usage until the limit resets, releasing presence so items go to you directly (SC-13b)', async () => {
     const rig = await running()
-    rig.host.journal.items = [
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the usage check reads only a row's sequence and status failure.
-      {
-        itemId: 'status-1',
-        sequence: 5,
-        body: {
-          kind: 'status',
-          text: 'Usage limit reached',
-          failure: { kind: 'usageLimitReached', usageLimit: { resetsAt: NOW + 3_600_000 } }
-        }
-      } as unknown as AgentJournalRenderItem
-    ]
+    rig.host.journal.items = [usageLimitRow()]
     rig.host.completeTurn('avatar-1', 'turn-1')
 
     await vi.waitFor(() => expect(rig.runtime.state().downReason).toBe('usage'))
@@ -217,6 +249,60 @@ describe('AvatarRuntime', () => {
     rig.timers.at(-1)!.run()
     await vi.waitFor(() => expect(rig.runtime.state().status).toBe('running'))
     expect(rig.presence.at(-1)).toBe(true)
+  })
+
+  it('goes down for usage and delivers every held item to you directly (SC-13b)', async () => {
+    const delivered: { itemId: string; reason: string }[] = []
+    let hold: AvatarHold | null = null
+    const rig = await running({
+      presence: (stores) => {
+        const own = new AvatarHold({
+          hostId: AVATAR_LOCAL_HOST_ID,
+          persistence: createInboxStoreHoldPersistence(stores.inbox),
+          deliver: async (item, reason) => {
+            delivered.push({ itemId: item.id, reason })
+            return true
+          },
+          hasReceipt: () => false,
+          now: () => NOW,
+          setTimer: () => () => {}
+        })
+        hold = own
+        return new AvatarPresence({
+          localHold: () => own,
+          remote: { setPresent: () => {} },
+          // as startup's release: going down ends this host's lease at once
+          release: { setPresent: (present) => (present ? undefined : own.setPresence(null)) },
+          avatarHostId: () => 'desktop',
+          now: () => NOW,
+          setTimer: () => () => {}
+        })
+      }
+    })
+    const offered = (kind: InboxItemKind, holdKey: string) => ({
+      kind,
+      source: { kind, id: holdKey },
+      originalText: holdKey,
+      floor: null,
+      blocked: false,
+      informational: false,
+      holdKey,
+      directNotice: { channel: 'native' as const, request: null }
+    })
+    expect(hold!.offer(offered('loop-paused', 'loop:nightly:paused'))).toBe('held')
+    expect(hold!.offer(offered('heimdall-escalation', 'heimdall:w1:e1'))).toBe('held')
+
+    rig.host.journal.items = [usageLimitRow()]
+    rig.host.completeTurn('avatar-1', 'turn-1')
+
+    await vi.waitFor(() => expect(rig.runtime.state().downReason).toBe('usage'))
+    await vi.waitFor(() => expect(delivered).toHaveLength(2))
+    expect(delivered.every((entry) => entry.reason === 'lease-end')).toBe(true)
+    expect(hold!.heldCount()).toBe(0)
+    expect(rig.stores.inbox.listByState(['delivered-direct']).map((item) => item.holdKey)).toEqual([
+      'loop:nightly:paused',
+      'heimdall:w1:e1'
+    ])
   })
 
   it('stays down with no eligible engine and never launches, so everything is delivered directly (SC-13b)', async () => {

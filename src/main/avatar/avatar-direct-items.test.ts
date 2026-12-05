@@ -1,11 +1,21 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { InboxItemInput } from '../../shared/avatar/avatar-types'
 import type { AvatarInboxSubscribeEvent } from '../../shared/rpc-contract/avatar-params'
 import { AvatarDatabase } from './avatar-database'
 import { AvatarHold } from './avatar-hold'
 import { AvatarHoldFeed } from './avatar-hold-feed'
 import { createInboxStoreHoldPersistence } from './avatar-hold-persistence'
+import { setup } from './avatar-runtime.test-fixture'
 import { createAvatarStores } from './avatar-stores'
+import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import { RpcDispatcher } from '../runtime/rpc/dispatcher'
+import { bindAvatarRuntime, bindAvatarStores } from '../runtime/rpc/methods/avatar'
+import { DESKTOP_RPC_CALLER } from '../runtime/rpc/rpc-caller-identity'
+
+// the production dispatcher and admission with only the avatar handlers registered
+vi.mock('../runtime/rpc/methods', async () => ({
+  ALL_RPC_METHODS: (await import('../runtime/rpc/methods/avatar')).AVATAR_METHODS
+}))
 
 function escalation(askId: string): InboxItemInput {
   return {
@@ -56,16 +66,40 @@ function readyCursor(events: AvatarInboxSubscribeEvent[]): string {
 }
 
 describe('items offered while the avatar is down', () => {
-  it('are recorded as direct in the inbox table the avatar state reads', () => {
-    const { stores, hold } = downHost()
+  it('are recorded as direct and show in avatar.state as needing you', async () => {
+    const rig = setup({ settings: { engine: { agent: 'codex', model: null } } })
+    await rig.runtime.start()
+    const hold = new AvatarHold({
+      hostId: 'local',
+      persistence: createInboxStoreHoldPersistence(rig.stores.inbox),
+      deliver: async () => true,
+      hasReceipt: () => false,
+      warn: () => {}
+    })
+    hold.start()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: admission and avatar.state read only getRuntimeId; the bindings are keyed by this object.
+    const runtime = { getRuntimeId: () => 'runtime-test' } as QuirkyRuntimeService
+    bindAvatarStores(runtime, rig.stores)
+    bindAvatarRuntime(runtime, rig.runtime)
 
     expect(hold.offer(escalation('ask_1'))).toBe('direct')
     expect(hold.offer(escalation('ask_2'))).toBe('direct')
+    const response = await new RpcDispatcher({ runtime }).dispatch(
+      { id: 'rpc_1', authToken: 'token', method: 'avatar.state', params: {} },
+      { caller: DESKTOP_RPC_CALLER }
+    )
 
-    expect(stores.inbox.listByState(['direct']).map((item) => item.holdKey)).toEqual([
-      'wsesc:ask_1',
-      'wsesc:ask_2'
-    ])
+    expect(response).toMatchObject({
+      ok: true,
+      result: {
+        session: { status: 'down', downReason: 'no-eligible-engine' },
+        needsYou: 2,
+        items: [
+          expect.objectContaining({ holdKey: 'wsesc:ask_1', state: 'direct' }),
+          expect.objectContaining({ holdKey: 'wsesc:ask_2', state: 'direct' })
+        ]
+      }
+    })
   })
 
   it('reach the avatar host through subscribe: a snapshot, then ready, then each new item', () => {
