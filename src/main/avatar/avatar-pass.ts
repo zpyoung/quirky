@@ -24,6 +24,13 @@ export type AvatarPassDeps = {
 
 const OPEN_STATES: readonly InboxItemState[] = ['direct', 'held', 'batched', 'delivered-direct']
 
+/** The summary `pass` stamped on every item of a batch; null when the items don't share one. */
+function batchSummary(items: readonly (InboxItem | null)[]): string | null {
+  const summaries = new Set(items.map((item) => item?.summary ?? null))
+  const [only] = summaries
+  return summaries.size === 1 ? (only ?? null) : null
+}
+
 /**
  * The avatar's `avatar_pass`: puts held items in a batch and tells you once. Delivery is
  * at-least-once with one stable notification id per batch, and an item already notified by any
@@ -77,11 +84,16 @@ export class AvatarPass {
     return { batchId }
   }
 
-  /** After a restart: every batch still `sending` asks its remote hosts again, then notifies under the same id. */
+  /**
+   * After a restart: every batch still `sending` asks its remote hosts again, then notifies under
+   * the same id with the summary its items carry.
+   */
   resumeSending(): Promise<void> {
+    const { stores } = this.deps
     return this.serialized(async () => {
-      for (const batch of this.deps.stores.deliveries.listSendingBatches()) {
-        await this.send(batch.batchId, null)
+      for (const batch of stores.deliveries.listSendingBatches()) {
+        const items = batch.itemIds.map((id) => stores.inbox.get(id))
+        await this.send(batch.batchId, batchSummary(items))
       }
     })
   }

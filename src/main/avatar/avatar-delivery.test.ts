@@ -425,6 +425,8 @@ describe('AvatarPass delivery across a crash', () => {
     return batch.batchId
   }
 
+  const BATCH_SUMMARY = 'Two need you: the billing loop paused and an agent is asking'
+
   const CRASHES: [
     string,
     (itemIds: string[]) => Promise<{ batchId: string; shown: AvatarBatchNotice[] }>
@@ -433,7 +435,7 @@ describe('AvatarPass delivery across a crash', () => {
       'after step 1, while a remote host is still confirming',
       async (itemIds) => {
         const crashed = passProcess({ remoteHost: 'never' })
-        void crashed.pass.pass({ itemIds })
+        void crashed.pass.pass({ itemIds, summary: BATCH_SUMMARY })
         await vi.waitFor(() => expect(crashed.remoteAsked).toHaveLength(1))
         return { batchId: sendingBatchId(crashed), shown: crashed.notices }
       }
@@ -445,7 +447,9 @@ describe('AvatarPass delivery across a crash', () => {
         vi.spyOn(crashed.stores.deliveries, 'markBatchSent').mockImplementationOnce(() => {
           throw new Error('process killed')
         })
-        await expect(crashed.pass.pass({ itemIds })).rejects.toThrow('process killed')
+        await expect(crashed.pass.pass({ itemIds, summary: BATCH_SUMMARY })).rejects.toThrow(
+          'process killed'
+        )
         return { batchId: sendingBatchId(crashed), shown: crashed.notices }
       }
     ],
@@ -459,7 +463,7 @@ describe('AvatarPass delivery across a crash', () => {
             return new Promise(() => {})
           }
         })
-        void crashed.pass.pass({ itemIds })
+        void crashed.pass.pass({ itemIds, summary: BATCH_SUMMARY })
         await vi.waitFor(() => expect(shown).toHaveLength(1))
         return { batchId: sendingBatchId(crashed), shown }
       }
@@ -481,7 +485,9 @@ describe('AvatarPass delivery across a crash', () => {
       expect([...shown, ...restarted.notices].map((notice) => notice.notificationId)).toEqual(
         Array(shown.length + 1).fill(notificationId)
       )
-      expect(restarted.notices).toEqual([expect.objectContaining({ notificationId, count: 2 })])
+      expect(restarted.notices).toEqual([
+        expect.objectContaining({ notificationId, count: 2, summary: BATCH_SUMMARY })
+      ])
       expect(restarted.remoteAsked).toEqual([remote])
       expect(restarted.stores.deliveries.getBatch(batchId)?.state).toBe('sent')
       for (const itemId of [local, remote]) {
