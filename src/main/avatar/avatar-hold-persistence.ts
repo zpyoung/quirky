@@ -52,7 +52,11 @@ export function createDeliveryStoreReceipts(
 const HELD_ITEMS_FILE = join('fork-avatar', 'held-items.json')
 const PRUNABLE_STATES: readonly InboxItemState[] = ['resolved', 'settled']
 
-const leaseSchema = z.looseObject({ avatarHostId: z.string(), expiresAt: z.number() })
+const leaseSchema = z.looseObject({
+  avatarHostId: z.string(),
+  expiresAt: z.number(),
+  holderDeviceId: z.string().optional()
+})
 const receiptSchema = z.looseObject({
   itemId: z.string(),
   channel: z.string(),

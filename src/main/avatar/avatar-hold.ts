@@ -12,8 +12,16 @@ import {
 import { createTimeOrderedId } from '../time-ordered-id'
 import type { AvatarHoldPort } from './avatar-gate-contract'
 
-/** The avatar's presence on this host: items are held for it until `expiresAt`. */
-export type AvatarPresenceLease = { avatarHostId: string; expiresAt: number }
+/**
+ * The avatar's presence on this host: items are held for it until `expiresAt`. `holderDeviceId` is the paired device subject that took the
+ * lease over `avatarInbox.presence`; only that device may renew, end or release under it. The
+ * avatar host's own lease has none.
+ */
+export type AvatarPresenceLease = {
+  avatarHostId: string
+  expiresAt: number
+  holderDeviceId?: string
+}
 
 /** Why a held item went to you directly instead of through the avatar. */
 export type AvatarDirectDeliveryReason = 'deadline' | 'lease-end'
