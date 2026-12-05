@@ -14,6 +14,24 @@ export type AvatarHome = {
   folderPath: string
 }
 
+/** Both spellings of the home folder workspace's id, from its workspace key; empty with no home. */
+export function avatarHomeWorkspaceIds(homeWorkspaceKey: string | null): string[] {
+  return homeWorkspaceKey?.startsWith('folder:')
+    ? [homeWorkspaceKey.slice('folder:'.length), homeWorkspaceKey]
+    : []
+}
+
+/** Whether a session location is the avatar's home, where only the avatar runs. */
+export function isAvatarHomeLocation(
+  homeWorkspaceKey: string | null,
+  location: { workspaceKind: string; workspaceId: string }
+): boolean {
+  return (
+    location.workspaceKind === 'folder' &&
+    avatarHomeWorkspaceIds(homeWorkspaceKey).includes(location.workspaceId)
+  )
+}
+
 /** The runtime calls `ensureAvatarHome` needs; `QuirkyRuntimeService` provides them. */
 export type AvatarHomeRuntime = {
   listProjectGroups(): { id: string; parentPath?: string | null }[]

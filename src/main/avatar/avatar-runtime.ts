@@ -11,6 +11,7 @@ import {
 import type { AgentSessionTurnCompletionEvent } from '../../shared/agent-session-turn-completion-wire'
 import { structuredAgentSessionTabId } from '../../shared/structured-agent-session-projection'
 import type { AvatarSessionPort, AvatarTurnContext } from './avatar-gate'
+import { isAvatarHomeLocation } from './avatar-home'
 import { freshenInboxBatch } from './avatar-inbox'
 import {
   avatarToolProfile,
@@ -37,10 +38,6 @@ import { newestSequence, usageLimitAfter } from './avatar-turn-reading'
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
-}
-
-function folderIdOf(workspaceKey: string | null): string | null {
-  return workspaceKey?.startsWith('folder:') ? workspaceKey.slice('folder:'.length) : null
 }
 
 /**
@@ -107,12 +104,18 @@ export class AvatarRuntime implements AvatarSessionPort {
   launchBinding(): AvatarLaunchBinding {
     return {
       profileFor: (record) => this.profileFor(record),
-      isAvatarSession: (sessionId) =>
-        sessionId === this.current.sessionId ||
-        sessionId === this.launching ||
-        this.retired.has(sessionId),
+      isAvatarSession: (sessionId) => this.isAvatarSession(sessionId),
       observeInit: (sessionId, tools) => this.observeInit(sessionId, tools)
     }
+  }
+
+  /** The current session, the replacement a resume is launching, or one the avatar replaced. */
+  isAvatarSession(sessionId: string): boolean {
+    return (
+      sessionId === this.current.sessionId ||
+      sessionId === this.launching ||
+      this.retired.has(sessionId)
+    )
   }
 
   /** Idempotent: brings the session up when the avatar is on, and reports why when it can't. */
@@ -274,13 +277,10 @@ export class AvatarRuntime implements AvatarSessionPort {
       }
       return avatarToolProfile(record.sessionId, this.deps.gate)
     }
-    const homeId = folderIdOf(this.current.homeWorkspaceKey)
-    const { workspaceKind, workspaceId } = record.location
-    const inHome =
-      homeId !== null &&
-      workspaceKind === 'folder' &&
-      (workspaceId === homeId || workspaceId === `folder:${homeId}`)
-    if (this.retired.has(record.sessionId) || inHome) {
+    if (
+      this.retired.has(record.sessionId) ||
+      isAvatarHomeLocation(this.current.homeWorkspaceKey, record.location)
+    ) {
       throw new Error("This chat is in the avatar's home, where only the avatar runs.")
     }
     return null

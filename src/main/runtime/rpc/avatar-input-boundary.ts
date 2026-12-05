@@ -4,7 +4,11 @@
  * paired phone) may add input to or control the avatar's chat. The host's own wake and clear are
  * in-process calls that never come through here.
  */
-import { currentAvatarSessionId } from '../../avatar/avatar-session-identity'
+import {
+  currentAvatarSessionId,
+  isAvatarHomeWorkspace,
+  isAvatarSession
+} from '../../avatar/avatar-session-identity'
 import type { RpcRequest } from './core'
 import type { RpcDispatchStreamingOptions } from './dispatcher-stream-options'
 import { recordField } from './public-call-resolvers'
@@ -30,30 +34,48 @@ function isAvatarSessionRead(method: string): boolean {
   return method.startsWith('agentSession.subscribe') || AVATAR_SESSION_READ_METHODS.has(method)
 }
 
-function isSession(value: unknown, sessionId: string): boolean {
-  return typeof value === 'string' && value.trim() === sessionId
+function isAvatar(value: unknown): boolean {
+  return typeof value === 'string' && isAvatarSession(value)
 }
 
-/** Whether a request names the session as its caller, by session claim or by caller hint. */
-function claimsSession(request: RpcRequest, sessionId: string): boolean {
+/** Whether a request names one of the avatar's sessions as its caller, by session claim or caller hint. */
+function claimsSession(request: RpcRequest): boolean {
   return (
-    isSession(
-      recordField(request.orchestrationCompatibilityEvidence, 'agentSessionId'),
-      sessionId
-    ) || isSession(recordField(request.caller, 'agentSessionId'), sessionId)
+    isAvatar(recordField(request.orchestrationCompatibilityEvidence, 'agentSessionId')) ||
+    isAvatar(recordField(request.caller, 'agentSessionId'))
   )
 }
 
+/** Restart methods that act on every offered session when `sessionIds` is left out. */
+const OFFERED_SET_METHODS: ReadonlySet<string> = new Set([
+  'agentSession.restartResume',
+  'agentSession.restartContinue',
+  'agentSession.restartResumableDismiss'
+])
+
+function isHome(value: unknown): boolean {
+  return typeof value === 'string' && isAvatarHomeWorkspace(value)
+}
+
 /** Every place an `agentSession.*` request names the session it acts on, read before params parse. */
-function targetsSession(params: unknown, sessionId: string): boolean {
+function targetsSession(method: string, params: unknown): boolean {
   if (
-    isSession(recordField(params, 'sessionId'), sessionId) ||
-    isSession(recordField(recordField(params, 'envelope'), 'sessionId'), sessionId)
+    isAvatar(recordField(params, 'sessionId')) ||
+    isAvatar(recordField(recordField(params, 'envelope'), 'sessionId'))
+  ) {
+    return true
+  }
+  if (
+    isHome(recordField(params, 'workspaceId')) ||
+    isHome(recordField(recordField(params, 'location'), 'workspaceId'))
   ) {
     return true
   }
   const sessionIds = recordField(params, 'sessionIds')
-  return Array.isArray(sessionIds) && sessionIds.some((id) => isSession(id, sessionId))
+  if (sessionIds === undefined) {
+    return OFFERED_SET_METHODS.has(method)
+  }
+  return Array.isArray(sessionIds) && sessionIds.some(isAvatar)
 }
 
 /**
@@ -64,17 +86,16 @@ export function refuseAvatarBoundary(
   request: RpcRequest,
   transport: RpcDispatchStreamingOptions | undefined
 ): string | null {
-  const avatarSessionId = currentAvatarSessionId()
-  if (avatarSessionId === null) {
+  if (currentAvatarSessionId() === null) {
     return null
   }
-  if (claimsSession(request, avatarSessionId)) {
+  if (claimsSession(request)) {
     return "This request names the avatar's session as its caller, and nothing outside Quirky can act as the avatar."
   }
   if (
     !request.method.startsWith('agentSession.') ||
     isAvatarSessionRead(request.method) ||
-    !targetsSession(request.params, avatarSessionId)
+    !targetsSession(request.method, request.params)
   ) {
     return null
   }

@@ -27,7 +27,12 @@ import { avatarHoldFor, createAvatarAuthority, onAvatarItemResolved } from './av
 import { dismissAvatarNotification, dispatchAvatarBatchNotice } from './avatar-batch-notice'
 import type { AvatarGate } from './avatar-gate'
 import { getAvatarHold } from './avatar-hold'
-import { ensureAvatarHome, AVATAR_HOME_NAME } from './avatar-home'
+import {
+  avatarHomeWorkspaceIds,
+  ensureAvatarHome,
+  isAvatarHomeLocation,
+  AVATAR_HOME_NAME
+} from './avatar-home'
 import { createAvatarPresenceRelease } from './avatar-hold-startup'
 import { AvatarInbox } from './avatar-inbox'
 import { bindAvatarLaunch } from './avatar-launch-binding'
@@ -265,7 +270,17 @@ export function startAvatar(
   })
   bindAvatarLaunch(avatar.launchBinding())
   bindAvatarRuntime(runtime, avatar)
-  setAvatarSessionIdProvider(() => avatar.currentSessionId())
+  setAvatarSessionIdProvider({
+    currentSessionId: () => avatar.currentSessionId(),
+    isAvatarSession: (sessionId) => {
+      if (avatar.isAvatarSession(sessionId)) {
+        return true
+      }
+      const record = readAgentSessionRecordStore()?.getRecord(sessionId)
+      return record ? isAvatarHomeLocation(avatar.state().homeWorkspaceKey, record.location) : false
+    },
+    homeWorkspaceIds: () => avatarHomeWorkspaceIds(avatar.state().homeWorkspaceKey)
+  })
   setHostsAvatarRuntime(true)
   store.onSettingsChanged((updates) => {
     if (updates.avatar !== undefined) {
