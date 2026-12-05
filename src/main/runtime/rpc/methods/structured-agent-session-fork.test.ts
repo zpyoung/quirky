@@ -8,8 +8,12 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session-record
 import type { AgentSessionDormantSegment } from '../../../../shared/agent-session-segment'
 import { buildPendingHarnessHandoff } from '../../../native-chat/harness-switch/harness-switch-handoff-delivery'
 import { segmentOfItem } from '../../../native-chat/harness-switch/segment-attribution'
+import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/structured-agent-session-adapter'
+import { claudeAndCodexRouter } from '../../../native-chat/agent-session-wire/structured-agent-session-adapter-router-test-support'
+import { claudeProviderHandle } from '../../../../shared/agent-session-provider-handle-encoding'
 import {
   forkStructuredAgentSession,
+  structuredChatCopiesConversation,
   type StructuredAgentSessionForkCreateInput,
   type StructuredAgentSessionForkPorts
 } from './structured-agent-session-fork'
@@ -57,6 +61,7 @@ function ports(overrides: Partial<StructuredAgentSessionForkPorts> = {}) {
     isWorking: async () => false,
     canCopy: () => true,
     copy: async () => ({ providerSessionId: 'copy-1' }),
+    discardCopy: vi.fn(async () => true),
     history: async () => [],
     create: async (input) => {
       created.push({ ...input, ...input.seed })
@@ -64,6 +69,7 @@ function ports(overrides: Partial<StructuredAgentSessionForkPorts> = {}) {
     exists: () => false,
     rename: vi.fn(async () => undefined),
     newSessionId: () => 'omp_fork',
+    warn: vi.fn(),
     ...overrides
   }
   return { value, created }
@@ -113,6 +119,72 @@ describe('agentSession.fork', () => {
       ok: false,
       reason: 'failed'
     })
+  })
+
+  it('logs why the fork failed', async () => {
+    const refusal = new Error('agent_session_operation_invalid')
+    const { value } = ports({
+      create: async () => {
+        throw refusal
+      }
+    })
+    await forkStructuredAgentSession(value, { sessionId: SOURCE.sessionId })
+    expect(value.warn).toHaveBeenCalledWith(
+      'forking a chat failed',
+      expect.objectContaining({ sessionId: SOURCE.sessionId, error: refusal })
+    )
+  })
+
+  it('deletes the copy when the create fails after copying', async () => {
+    const copy = { providerSessionId: 'copy-1', filePath: '/home/.claude/projects/p/copy-1.jsonl' }
+    const { value } = ports({
+      copy: async () => copy,
+      create: async () => {
+        throw new Error('refused')
+      }
+    })
+    await expect(
+      forkStructuredAgentSession(value, { sessionId: SOURCE.sessionId })
+    ).resolves.toEqual({ ok: false, reason: 'failed' })
+    expect(value.discardCopy).toHaveBeenCalledWith(SOURCE, copy)
+  })
+
+  it('still answers failed, and logs, when deleting the copy throws', async () => {
+    const cleanup = new Error('delete failed')
+    const { value } = ports({
+      create: async () => {
+        throw new Error('refused')
+      },
+      discardCopy: async () => {
+        throw cleanup
+      }
+    })
+    await expect(
+      forkStructuredAgentSession(value, { sessionId: SOURCE.sessionId })
+    ).resolves.toEqual({ ok: false, reason: 'failed' })
+    expect(value.warn).toHaveBeenCalledWith(
+      "deleting a failed fork's conversation copy failed",
+      expect.objectContaining({ copySessionId: 'copy-1', error: cleanup })
+    )
+  })
+
+  it('keeps the copy a durable chat adopted, and deletes nothing when the copy itself failed', async () => {
+    const adopted = ports({
+      create: async () => {
+        throw new Error('tab unconfirmed')
+      },
+      exists: () => true
+    })
+    await forkStructuredAgentSession(adopted.value, { sessionId: SOURCE.sessionId })
+    expect(adopted.value.discardCopy).not.toHaveBeenCalled()
+
+    const uncopied = ports({
+      copy: async () => {
+        throw new Error('boom')
+      }
+    })
+    await forkStructuredAgentSession(uncopied.value, { sessionId: SOURCE.sessionId })
+    expect(uncopied.value.discardCopy).not.toHaveBeenCalled()
   })
 
   it('keeps a chat the create left durable even when it then refused', async () => {
@@ -490,5 +562,55 @@ describe('agentSession.fork', () => {
       ).resolves.toEqual({ ok: false, reason: 'failed' })
       expect(created).toEqual([])
     })
+  })
+})
+
+describe('structuredChatCopiesConversation', () => {
+  // the router reads only whether an agent's adapter has `copyConversation`
+  const adapter = (extra: Partial<StructuredAgentSessionAdapter> = {}) => ({
+    acquire: vi.fn(),
+    open: vi.fn(),
+    releaseAcquisition: vi.fn(),
+    hasOwnedAcquisition: () => false,
+    dispatch: vi.fn(),
+    cancelTurn: vi.fn(),
+    answerPrompt: vi.fn(),
+    setOption: vi.fn(),
+    ...extra
+  })
+  const claudeChat = (withConversation: boolean): AgentSessionRecord => ({
+    ...SOURCE,
+    sessionId: 'claude_source',
+    provider: 'claude',
+    accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/home/work/.claude' },
+    providerHandleChain: withConversation
+      ? [
+          {
+            linkId: 'link-1',
+            handle: claudeProviderHandle('provider-session-1', null),
+            origin: 'created',
+            mintedAtFence: 1,
+            observedAt: 1
+          }
+        ]
+      : []
+  })
+  const copyConversation = vi.fn(async () => ({ sessionId: 'copy-1' }))
+
+  it('copies a Claude chat with a conversation, and a Codex chat only once its adapter copies', () => {
+    const before = claudeAndCodexRouter(
+      { claude: adapter({ copyConversation }), codex: adapter() },
+      async () => {}
+    )
+    const after = claudeAndCodexRouter(
+      { claude: adapter({ copyConversation }), codex: adapter({ copyConversation }) },
+      async () => {}
+    )
+    const codexChat = { ...claudeChat(true), provider: 'codex' as const }
+
+    expect(structuredChatCopiesConversation(before, claudeChat(true))).toBe(true)
+    expect(structuredChatCopiesConversation(before, claudeChat(false))).toBe(false)
+    expect(structuredChatCopiesConversation(before, codexChat)).toBe(false)
+    expect(structuredChatCopiesConversation(after, codexChat)).toBe(true)
   })
 })
