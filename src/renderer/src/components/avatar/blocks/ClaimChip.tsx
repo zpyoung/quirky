@@ -36,7 +36,7 @@ export function resetClaimChipReads(): void {
 }
 
 const WRAPPING_CHIP =
-  'mx-0.5 max-w-full justify-start rounded-md text-left align-baseline whitespace-normal [overflow-wrap:anywhere]'
+  'mx-0.5 max-w-full justify-start text-left align-baseline whitespace-normal [overflow-wrap:anywhere]'
 
 const timeOf = (at: number): string =>
   new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
