@@ -64,7 +64,7 @@ export type AvatarRuleRemoveResult = void
 export const AvatarSetEnabledParams = z.object({ enabled: z.boolean() }).strict()
 export type AvatarSetEnabledResult = void
 
-/** `ttlMs` above `AVATAR_PRESENCE_TTL_MS` is accepted and clamped by the server, never refused. */
+/** `ttlMs` above `AVATAR_PRESENCE_TTL_MS` is accepted and clamped by the server, never refused; 0 ends the lease. */
 export const AvatarInboxPresenceParams = z
   .object({ avatarHostId: NonEmpty, ttlMs: z.number().int().nonnegative() })
   .strict()
