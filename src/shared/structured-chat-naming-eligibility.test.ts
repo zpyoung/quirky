@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentJournalRenderItem, AgentJournalSnapshot } from './agent-session-journal-types'
 import { agentJournalSubmissionKey } from './agent-session-journal-item-key'
+import { formatScreenContextEnvelope } from './avatar/avatar-envelopes'
 import { firstStructuredChatNamingPrompt } from './structured-chat-naming-eligibility'
 
 function message(
@@ -38,6 +39,23 @@ function snapshot(): AgentJournalSnapshot {
 }
 
 describe('first-turn chat naming eligibility', () => {
+  it('names the chat from what was asked, never the screen context sent with it', () => {
+    const envelope = formatScreenContextEnvelope({
+      windowId: 'window-1',
+      label: 'refactor-invoices · billing-api',
+      view: 'terminal',
+      worktreeId: 'wt-billing',
+      hostId: 'local',
+      tab: null,
+      file: null
+    })
+    const state = snapshot()
+    state.items[0] = message(`${envelope}\nStart the invoice rounding fix`)
+    expect(firstStructuredChatNamingPrompt(state, 100)).toBe('Start the invoice rounding fix')
+    state.items[0] = message(envelope)
+    expect(firstStructuredChatNamingPrompt(state, 100)).toBe('')
+  })
+
   it('allows an admitted pending send or its accepted provider echo', () => {
     const state = snapshot()
     expect(firstStructuredChatNamingPrompt(state, 100)).toBe('Repair login')
