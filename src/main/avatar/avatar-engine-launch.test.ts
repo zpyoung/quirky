@@ -4,10 +4,12 @@ import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import { claudeProviderHandle } from '../../shared/agent-session-provider-handle-encoding'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { buildClaudePermissionCallbacks } from '../claude/claude-structured-inbound-control'
-import { claudeSessionIdForQuirkySession } from '../claude/claude-structured-launch-resolution'
+import {
+  claudeSessionIdForQuirkySession,
+  type ClaudeStructuredSdkOptions
+} from '../claude/claude-structured-launch-resolution'
 import { ClaudePromptRegistry } from '../claude/claude-structured-prompt-replies'
 import { createClaudeStructuredLaunchResolver } from '../runtime/structured-agent-launch-composition.test-support'
-import { AvatarGate } from './avatar-gate'
 import { avatarToolProfile, engineEligible, verifyAvatarTools } from './avatar-engine-launch'
 import {
   AVATAR_TOOL_DENY_REASON,
@@ -18,11 +20,13 @@ import {
 import { AVATAR_TOOL_NAME, AVATAR_TOOL_SERVER_NAME } from './avatar-tool'
 
 const AVATAR_SESSION = 'avatar-session-1'
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver reads only the session id from the launch identity.
 const IDENTITY = { sessionId: AVATAR_SESSION } as Parameters<
   ReturnType<typeof createClaudeStructuredLaunchResolver>
 >[0]['identity']
 
 function record(overrides: Partial<AgentSessionRecord> = {}): AgentSessionRecord {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: launch resolution reads only the id, provider, location, account home and handle chain.
   return {
     sessionId: AVATAR_SESSION,
     provider: 'claude',
@@ -54,7 +58,7 @@ function resolverFor(value: AgentSessionRecord) {
 /** Binds a stand-in avatar whose live session is `AVATAR_SESSION`, counting each profile lookup. */
 function bindAvatar(): { lookups: string[] } {
   const lookups: string[] = []
-  const gate = new AvatarGate()
+  const gate = { invoke: async () => ({ result: null }), endTurn: () => {} }
   bindAvatarLaunch({
     profileFor: (launch: AvatarLaunchRecord) => {
       lookups.push(launch.sessionId)
@@ -66,7 +70,7 @@ function bindAvatar(): { lookups: string[] } {
   return { lookups }
 }
 
-function expectToolOnlyOptions(options: Record<string, unknown>): void {
+function expectToolOnlyOptions(options: ClaudeStructuredSdkOptions): void {
   expect(options).toMatchObject({
     tools: [],
     strictMcpConfig: true,
@@ -74,12 +78,12 @@ function expectToolOnlyOptions(options: Record<string, unknown>): void {
     permissionMode: 'default',
     extraArgs: { 'replay-user-messages': null }
   })
-  expect(Object.keys(options.mcpServers as object)).toEqual([AVATAR_TOOL_SERVER_NAME])
+  expect(Object.keys(options.mcpServers ?? {})).toEqual([AVATAR_TOOL_SERVER_NAME])
   expect(options.mcpServers).toMatchObject({ quirky: { type: 'sdk', name: 'quirky' } })
   expect(options.plugins).toBeUndefined()
   expect(options.additionalDirectories).toBeUndefined()
-  expect(Object.keys(options.extraArgs as object)).not.toContain('verbose-tools')
-  expect(Object.keys(options.extraArgs as object)).not.toContain('dangerously-skip-permissions')
+  expect(Object.keys(options.extraArgs ?? {})).not.toContain('verbose-tools')
+  expect(Object.keys(options.extraArgs ?? {})).not.toContain('dangerously-skip-permissions')
 }
 
 afterEach(() => {
@@ -95,7 +99,7 @@ describe('avatar engine launch', () => {
       permissionMode: 'full-access'
     })
 
-    expectToolOnlyOptions(launch.options as Record<string, unknown>)
+    expectToolOnlyOptions(launch.options)
   })
 
   it('resolves the profile by session id again on the relaunch after a context clear', async () => {
@@ -123,7 +127,7 @@ describe('avatar engine launch', () => {
     expect(relaunch.providerSessionId).toBe(
       claudeSessionIdForQuirkySession(AVATAR_SESSION, 'avatar-clear-1')
     )
-    expectToolOnlyOptions(relaunch.options as Record<string, unknown>)
+    expectToolOnlyOptions(relaunch.options)
   })
 
   it("leaves every other chat's launch untouched", async () => {

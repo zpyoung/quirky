@@ -9,7 +9,6 @@ import type { AgentSessionStatusEvent } from '../../shared/agent-session-wire'
 import type { AgentSessionTurnCompletionEvent } from '../../shared/agent-session-turn-completion-wire'
 import { formatScreenContextEnvelope } from '../../shared/avatar/avatar-envelopes'
 import { AvatarDatabase } from './avatar-database'
-import { AvatarGate } from './avatar-gate'
 import { AVATAR_TOOL_FULL_NAME } from './avatar-launch-binding'
 import { AvatarRuntime } from './avatar-runtime'
 import {
@@ -47,13 +46,13 @@ function contextUsageAt(percentage: number) {
 
 /** A structured host that records what the runtime asks of it; tests drive its feeds by hand. */
 function fakeHost() {
-  const journal = {
-    items: [] as AgentJournalRenderItem[],
-    submissions: [] as AgentJournalSubmission[],
-    working: false,
-    percent: 0,
-    clearAnswers: [] as ClearAnswer[]
-  }
+  const journal: {
+    items: AgentJournalRenderItem[]
+    submissions: AgentJournalSubmission[]
+    working: boolean
+    percent: number
+    clearAnswers: ClearAnswer[]
+  } = { items: [], submissions: [], working: false, percent: 0, clearAnswers: [] }
   const sent: SentTurn[] = []
   const feeds: {
     status?: (event: AgentSessionStatusEvent) => void
@@ -107,7 +106,7 @@ function fakeHost() {
     }))
   }
   return {
-    // SAFETY: the runtime calls only the members built above; the rest of the host is never read.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime calls only the members built above; the rest of the host is never read.
     host: host as unknown as AvatarSessionHost,
     raw: host,
     journal,
@@ -115,13 +114,13 @@ function fakeHost() {
     completeTurn: (sessionId: string, turnId: string) =>
       feeds.completion?.({
         type: 'completion',
-        // SAFETY: the runtime reads only the session and turn ids of a completion.
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime reads only the session and turn ids of a completion.
         completion: { sessionId, turnId, outcome: 'completed', completedAt: 1 } as never
       }),
     working: (sessionId: string) =>
       feeds.status?.({
         type: 'status',
-        // SAFETY: the runtime reads only the session id and status of a summary.
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime reads only the session id and status of a summary.
         session: { sessionId, status: 'working' } as never
       })
   }
@@ -175,7 +174,7 @@ function setup(options: { saved?: AvatarSessionState; settings?: Partial<AvatarS
     },
     host: async () => host.host,
     launcher,
-    gate: new AvatarGate(),
+    gate: { invoke: async () => ({ result: null }), endTurn: () => {} },
     presence: { setPresent: (present) => presence.push(present) },
     now,
     setTimer: (run, delayMs) => {
@@ -380,7 +379,7 @@ describe('AvatarRuntime', () => {
   it('goes down for usage until the limit resets, releasing presence so items go to you directly (SC-13b)', async () => {
     const rig = await running()
     rig.host.journal.items = [
-      // SAFETY: the usage check reads only a row's sequence and status failure.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the usage check reads only a row's sequence and status failure.
       {
         itemId: 'status-1',
         sequence: 5,
@@ -465,7 +464,7 @@ describe('AvatarRuntime', () => {
 })
 
 function runningTurn(turnId: string, userItemId: string, sequence: number): AgentJournalRenderItem {
-  // SAFETY: turn reading uses only the item's sequence, root-ness and turn body.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: turn reading uses only the item's sequence, root-ness and turn body.
   return {
     itemId: `turn:${turnId}`,
     revision: 1,
@@ -476,7 +475,7 @@ function runningTurn(turnId: string, userItemId: string, sequence: number): Agen
 }
 
 function userRow(itemId: string, sequence: number, text: string): AgentJournalRenderItem {
-  // SAFETY: a user row is read for its id, role and text blocks only.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a user row is read for its id, role and text blocks only.
   return {
     itemId,
     revision: 1,
