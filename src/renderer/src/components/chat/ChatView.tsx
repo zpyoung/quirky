@@ -57,6 +57,10 @@ export type ChatViewProps = {
   reviewView?: ReactNode
   /** Drawn in the transcript while it has no turns, such as a new brainstorm awaiting its idea. */
   emptyState?: ReactNode
+  /** Drawn in place of the chat's own header, such as the avatar pane's. */
+  header?: ReactNode
+  /** Drawn between the transcript and the composer, such as the avatar's screen-context chip. */
+  aboveComposer?: ReactNode
   /** Names the chat in its header while it holds no brainstorm yet. */
   headerTitle?: string
   onOpenBrainstormPanel?(): void
@@ -108,6 +112,8 @@ export function ChatView({
   brainstormPanel,
   reviewView,
   emptyState,
+  header,
+  aboveComposer,
   headerTitle,
   onOpenBrainstormPanel,
   backgroundTasks,
@@ -292,42 +298,44 @@ export function ChatView({
           data-chat-view=""
           className="flex h-full min-h-0 min-w-0 flex-col bg-chat-canvas text-chat-foreground"
         >
-          <ChatHeader
-            title={
-              brainstormState
-                ? translate('components.chat.brainstorm.headerTitle', 'Brainstorm: {{title}}', {
-                    title: brainstormState.title
-                  })
-                : (headerTitle ?? tabTitle ?? structuredAgentLabel(agent))
-            }
-            agentLabel={structuredAgentLabel(agent)}
-            modelLabel={modelLabel}
-            status={status}
-            contextUsage={controller.contextUsage}
-            journalItems={journalItems}
-            sessionAgent={agent}
-            target={target}
-            sessionId={sessionId}
-            forkAvailable={hostServesV1ChatMethods}
-            onRename={
-              tabId !== undefined && tabTitle !== undefined && brainstormState === null
-                ? (title) => setTabCustomTitle(tabId, title)
-                : undefined
-            }
-            onForked={onForked}
-            {...(brainstormState
-              ? {
-                  brainstormChip: (
-                    <BrainstormReadOnlyChip
-                      readOnly={brainstormState.readOnly}
-                      {...(brainstormPanel || !onOpenBrainstormPanel
-                        ? {}
-                        : { onOpenPanel: onOpenBrainstormPanel })}
-                    />
-                  )
-                }
-              : {})}
-          />
+          {header ?? (
+            <ChatHeader
+              title={
+                brainstormState
+                  ? translate('components.chat.brainstorm.headerTitle', 'Brainstorm: {{title}}', {
+                      title: brainstormState.title
+                    })
+                  : (headerTitle ?? tabTitle ?? structuredAgentLabel(agent))
+              }
+              agentLabel={structuredAgentLabel(agent)}
+              modelLabel={modelLabel}
+              status={status}
+              contextUsage={controller.contextUsage}
+              journalItems={journalItems}
+              sessionAgent={agent}
+              target={target}
+              sessionId={sessionId}
+              forkAvailable={hostServesV1ChatMethods}
+              onRename={
+                tabId !== undefined && tabTitle !== undefined && brainstormState === null
+                  ? (title) => setTabCustomTitle(tabId, title)
+                  : undefined
+              }
+              onForked={onForked}
+              {...(brainstormState
+                ? {
+                    brainstormChip: (
+                      <BrainstormReadOnlyChip
+                        readOnly={brainstormState.readOnly}
+                        {...(brainstormPanel || !onOpenBrainstormPanel
+                          ? {}
+                          : { onOpenPanel: onOpenBrainstormPanel })}
+                      />
+                    )
+                  }
+                : {})}
+            />
+          )}
           <div className="flex min-h-0 flex-1">
             <div
               className={cn(
@@ -385,6 +393,11 @@ export function ChatView({
               </div>
               {backgroundTasks}
               <AgentDock roster={subagentRoster} agentIdsOnScreen={agentsCards.agentIdsOnScreen} />
+              {aboveComposer ? (
+                <div className="mx-auto flex w-full max-w-(--chat-content-max-width) px-3 pt-2 sm:px-4">
+                  {aboveComposer}
+                </div>
+              ) : null}
               {composer}
             </div>
             {reviewView}

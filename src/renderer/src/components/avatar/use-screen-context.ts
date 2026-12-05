@@ -1,0 +1,131 @@
+import { useCallback, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import { formatScreenContextEnvelope } from '../../../../shared/avatar/avatar-envelopes'
+import type { ScreenContext } from '../../../../shared/avatar/avatar-types'
+import { translate } from '@/i18n/i18n'
+import { createBrowserUuid } from '@/lib/browser-uuid'
+import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
+
+const WINDOW_ID_KEY = 'quirky.avatar.windowId'
+let windowId: string | null = null
+
+/** A stable id for this window, kept across reloads of the same window. */
+function currentWindowId(): string {
+  if (windowId !== null) {
+    return windowId
+  }
+  try {
+    windowId = window.sessionStorage.getItem(WINDOW_ID_KEY)
+    if (windowId === null) {
+      windowId = createBrowserUuid()
+      window.sessionStorage.setItem(WINDOW_ID_KEY, windowId)
+    }
+  } catch {
+    windowId = createBrowserUuid()
+  }
+  return windowId
+}
+
+function baseName(relativePath: string): string {
+  return relativePath.split('/').pop() || relativePath
+}
+
+/** The flat facts a screen context is built from, so a store selector can compare them shallowly. */
+export type ScreenFacts = {
+  view: string
+  worktreeId: string | null
+  hostId: string | null
+  worktreeName: string | null
+  repoName: string | null
+  tabType: string | null
+  tabId: string | null
+  filePath: string | null
+  fileMode: string | null
+}
+
+function readScreenFacts(state: AppState): ScreenFacts {
+  const worktreeId = state.activeView === 'terminal' ? state.activeWorktreeId : null
+  const worktree = worktreeId ? state.getKnownWorktreeById(worktreeId) : undefined
+  const repo = worktree
+    ? state.repos.find((candidate) => candidate.id === worktree.repoId)
+    : undefined
+  const tabId = worktreeId ? state.activeTabId : null
+  const openFile =
+    worktreeId && state.activeTabType === 'editor' && state.activeFileId
+      ? state.openFiles.find((file) => file.id === state.activeFileId)
+      : undefined
+  return {
+    view: state.activeView,
+    worktreeId,
+    hostId: worktreeId ? (state.activeWorkspaceExecutionHostId ?? null) : null,
+    worktreeName: worktree?.displayName ?? null,
+    repoName: repo?.displayName ?? null,
+    tabType: tabId ? state.activeTabType : null,
+    tabId,
+    filePath: openFile?.relativePath ?? null,
+    fileMode: openFile?.mode ?? null
+  }
+}
+
+function fileLabel(facts: ScreenFacts): string | null {
+  if (facts.filePath === null) {
+    return null
+  }
+  const name = baseName(facts.filePath)
+  return facts.fileMode === null || facts.fileMode === 'edit' ? name : `${name} ${facts.fileMode}`
+}
+
+/** What this window shows, as the avatar reads it. Never file contents or selected text. */
+export function buildScreenContext(facts: ScreenFacts, id: string): ScreenContext {
+  const parts =
+    facts.worktreeId === null
+      ? [
+          facts.view === 'terminal'
+            ? translate('components.avatar.context.home', 'Home')
+            : facts.view
+        ]
+      : [facts.worktreeName, facts.repoName, fileLabel(facts) ?? facts.tabType]
+  return {
+    windowId: id,
+    label: parts.filter((part): part is string => Boolean(part)).join(' · '),
+    view: facts.view,
+    worktreeId: facts.worktreeId,
+    hostId: facts.hostId,
+    tab: facts.tabType && facts.tabId ? { type: facts.tabType, id: facts.tabId } : null,
+    file:
+      facts.filePath && facts.fileMode
+        ? { relativePath: facts.filePath, mode: facts.fileMode }
+        : null
+  }
+}
+
+/** This window's screen context, rebuilt as you move around. */
+export function useScreenContext(): ScreenContext {
+  const facts = useAppStore(useShallow(readScreenFacts))
+  return buildScreenContext(facts, currentWindowId())
+}
+
+/** The context the next send carries: null after you clear the chip, until that send or a move to another screen. */
+export type NextSendScreenContext = {
+  context: ScreenContext | null
+  clear: () => void
+  /** The envelope to prepend to the message being sent, then shows the chip again. */
+  takeEnvelope: () => string | null
+}
+
+export function useNextSendScreenContext(): NextSendScreenContext {
+  const context = useScreenContext()
+  const key = JSON.stringify(context)
+  const [clearedKey, setClearedKey] = useState<string | null>(null)
+  const shown = clearedKey === key ? null : context
+  const shownRef = useRef(shown)
+  shownRef.current = shown
+  const clear = useCallback(() => setClearedKey(key), [key])
+  const takeEnvelope = useCallback(() => {
+    const current = shownRef.current
+    setClearedKey(null)
+    return current ? formatScreenContextEnvelope(current) : null
+  }, [])
+  return { context: shown, clear, takeEnvelope }
+}
