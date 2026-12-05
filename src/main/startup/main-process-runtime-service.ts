@@ -35,6 +35,7 @@ import { startLoops } from '../fork-loops/registration'
 import { startWorkstreams } from '../fork-workstreams/registration'
 import { AvatarDatabase } from '../avatar/avatar-database'
 import { createAvatarStores } from '../avatar/avatar-stores'
+import { setAvatarStartedTargets } from '../avatar/avatar-started-work'
 import { bindAvatarStores } from '../runtime/rpc/methods/avatar'
 import { bindAvatarUserMethods } from '../avatar/avatar-authority'
 import { startAvatar } from '../avatar/avatar-registration'
@@ -179,6 +180,7 @@ export function initializeMainProcessRuntime(): QuirkyRuntimeService {
     new AvatarDatabase(() => store.getProfileStorageDirectory())
   )
   bindAvatarStores(runtime, avatarStores)
+  setAvatarStartedTargets(avatarStores.targets)
   bindAvatarUserMethods(runtime, { stores: avatarStores, userDataPath: getCanonicalUserDataPath })
   startAvatar(runtime, store, {
     stores: avatarStores,

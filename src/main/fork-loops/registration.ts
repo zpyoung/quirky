@@ -23,7 +23,8 @@ import type { LoopEvidenceTools, LoopTargets } from './loop-driver'
 import { evaluateIteration } from './loop-evaluator'
 import { forwardLoopChangesToRenderer } from './loop-ipc-forward'
 import { createLocalLoopFilesystem } from './loop-notes-file'
-import { notifyLoop } from './loop-notify'
+import { resolveAvatarItem } from '../avatar/avatar-offer'
+import { createLoopItemResolver, notifyLoop } from './loop-notify'
 import { LoopService } from './loop-service'
 import { LoopStore } from './loop-store'
 import {
@@ -134,6 +135,7 @@ export function startLoops(
     closeDatabase: () => database.close()
   })
   bindLoopService(runtime, service)
+  service.onChange(createLoopItemResolver(resolveAvatarItem))
   if (!isServeMode) {
     forwardLoopChangesToRenderer(service)
   }
