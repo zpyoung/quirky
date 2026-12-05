@@ -1,10 +1,12 @@
 import { formatInboxBatchEnvelope } from '../../shared/avatar/avatar-envelopes'
 import type {
+  AvatarLogEntry,
   AvatarLogKind,
   AvatarRefreshReason,
   AvatarSessionStatus,
   InboxBatch
 } from '../../shared/avatar/avatar-types'
+import { createTimeOrderedId } from '../time-ordered-id'
 import {
   avatarSessionIdle,
   clearAvatarContext,
@@ -12,7 +14,12 @@ import {
   sendAvatarHostTurn,
   type AvatarHostTurnResult
 } from './avatar-host-turns'
-import { AVATAR_SEED_WAKE_ID, type AvatarSessionHost } from './avatar-runtime-ports'
+import { AVATAR_BATCH_ID_PREFIX } from './avatar-inbox'
+import {
+  AVATAR_SEED_WAKE_ID,
+  AVATAR_STEER_WAKE_ID,
+  type AvatarSessionHost
+} from './avatar-runtime-ports'
 
 export type AvatarHostTurnQueueDeps = {
   status(): AvatarSessionStatus
@@ -21,6 +28,8 @@ export type AvatarHostTurnQueueDeps = {
   setPendingWakes(pendingWakes: Record<string, string>): void
   /** The refresh seed, built from Quirky's state when the clear has landed. */
   refreshSeed(): string
+  /** The batch as it stands at send time, or null when nothing in it is left to send. */
+  freshen(batch: InboxBatch): InboxBatch | null
   log(kind: AvatarLogKind, body: Record<string, unknown>): void
   warn(message: string, fields: Record<string, unknown>): void
   now(): number
@@ -88,7 +97,7 @@ export class AvatarHostTurnQueue {
     this.deps.log('refreshed', { sessionId, reason })
   }
 
-  /** One host turn while idle: an owed refresh seed first, then the oldest batch. */
+  /** One host turn while idle: an owed refresh seed first, then the oldest batch with anything left in it. */
   async flush(host: AvatarSessionHost, sessionId: string): Promise<void> {
     if (this.deps.status() !== 'running' || (this.seedOwed === null && this.wakes.length === 0)) {
       return
@@ -96,16 +105,52 @@ export class AvatarHostTurnQueue {
     if (!(await avatarSessionIdle(host, sessionId))) {
       return
     }
+    this.dropSettledSteers()
     if (this.seedOwed !== null) {
       await this.sendSeed(host, sessionId)
       return
     }
-    const batch = this.wakes[0]
-    if (
-      batch &&
-      (await this.send(host, sessionId, formatInboxBatchEnvelope(batch), batch.batchId))
-    ) {
-      this.wakes.shift()
+    while (this.wakes.length > 0) {
+      const batch = this.deps.freshen(this.wakes[0]!)
+      if (batch === null) {
+        this.wakes.shift()
+        continue
+      }
+      if (await this.send(host, sessionId, formatInboxBatchEnvelope(batch), batch.batchId)) {
+        this.wakes.shift()
+      }
+      return
+    }
+  }
+
+  /**
+   * Sends your actions into the running turn at once; false when no turn is running. The send is recorded as a pending wake too,
+   * so if the turn ends first and the send opens a new one, that turn still reads as host-started.
+   */
+  async steerUserActions(
+    host: AvatarSessionHost,
+    sessionId: string,
+    userActions: AvatarLogEntry[]
+  ): Promise<boolean> {
+    if (!(await host.isWorking(sessionId))) {
+      return false
+    }
+    const text = formatInboxBatchEnvelope({
+      batchId: createTimeOrderedId(AVATAR_BATCH_ID_PREFIX, this.deps.now()),
+      items: [],
+      userActions
+    })
+    return this.send(host, sessionId, text, AVATAR_STEER_WAKE_ID)
+  }
+
+  /** At an idle point a steer either joined a finished turn or opened one already tracked. */
+  private dropSettledSteers(): void {
+    const pending = this.deps.pendingWakes()
+    const kept = Object.fromEntries(
+      Object.entries(pending).filter(([, wakeId]) => wakeId !== AVATAR_STEER_WAKE_ID)
+    )
+    if (Object.keys(kept).length !== Object.keys(pending).length) {
+      this.deps.setPendingWakes(kept)
     }
   }
 

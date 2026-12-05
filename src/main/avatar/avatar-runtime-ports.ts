@@ -15,6 +15,8 @@ export const AVATAR_MAX_RESTARTS = 3
 export const AVATAR_RESTART_WINDOW_MS = 10 * 60_000
 /** The `pendingWakes` value of a seed send: a host-started turn, like a wake, with no batch. */
 export const AVATAR_SEED_WAKE_ID = 'seed'
+/** The `pendingWakes` value of your actions steered into a running turn: host-started, no batch. */
+export const AVATAR_STEER_WAKE_ID = 'steer'
 /** When a usage limit names no reset time, how long the avatar stays down before trying again. */
 export const AVATAR_USAGE_RECHECK_MS = 60 * 60_000
 
@@ -84,6 +86,13 @@ export type AvatarRuntimeDeps = {
 }
 
 export type AvatarThread = { sessionId: string; tabId: string; worktreeId: string }
+
+/** A timer that never keeps the process alive; returns its cancel. */
+export function unrefTimer(run: () => void, delayMs: number): () => void {
+  const timer = setTimeout(run, delayMs)
+  timer.unref()
+  return () => clearTimeout(timer)
+}
 
 /** The state of an avatar that has never run: down, because it is off by default. */
 export function emptyAvatarSessionState(now: number): AvatarSessionState {

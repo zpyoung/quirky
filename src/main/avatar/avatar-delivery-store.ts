@@ -75,6 +75,16 @@ export class AvatarDeliveryStore {
       .filter((batch): batch is AvatarBatchRecord => batch !== null)
   }
 
+  /** Sent batches still kept, oldest first, for dismissing a batch's notification once it resolves. */
+  listSentBatches(): AvatarBatchRecord[] {
+    return this.database
+      .connection()
+      .prepare("SELECT * FROM avatar_batches WHERE state = 'sent' ORDER BY created_ms")
+      .all()
+      .map(toBatch)
+      .filter((batch): batch is AvatarBatchRecord => batch !== null)
+  }
+
   /** Narrows a sending batch to the items still in it, e.g. after a remote host delivered some directly. */
   setBatchItems(batchId: string, itemIds: readonly string[]): void {
     this.database.write((db) =>

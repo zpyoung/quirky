@@ -148,6 +148,7 @@ export function supportsBrowserPageFlag(commandPath: string[]): boolean {
       'account',
       'ask',
       'automations',
+      'avatar',
       'heimdall',
       'loop',
       'project',

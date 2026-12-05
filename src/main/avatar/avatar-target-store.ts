@@ -34,6 +34,8 @@ function toRecord(row: Record<string, unknown> | undefined): AvatarTargetRecord 
  * reaches a terminal state, so your later action on it reaches the avatar as `user-acted`.
  */
 export class AvatarTargetStore {
+  private readonly touchListeners = new Set<(record: AvatarTargetRecord) => void>()
+
   constructor(
     private readonly database: AvatarDatabase,
     private readonly now: () => number = Date.now
@@ -51,7 +53,23 @@ export class AvatarTargetStore {
         )
         .run(key, JSON.stringify(target), now, now)
     )
-    return this.get(key) ?? { targetKey: key, target, firstAt: now, lastAt: now, active: true }
+    const record = this.get(key) ?? {
+      targetKey: key,
+      target,
+      firstAt: now,
+      lastAt: now,
+      active: true
+    }
+    for (const listener of this.touchListeners) {
+      listener(record)
+    }
+    return record
+  }
+
+  /** Called after each touch, so your later actions can tell what the avatar touched in its current turn. */
+  onTouch(listener: (record: AvatarTargetRecord) => void): () => void {
+    this.touchListeners.add(listener)
+    return () => this.touchListeners.delete(listener)
   }
 
   get(targetKey: string): AvatarTargetRecord | null {

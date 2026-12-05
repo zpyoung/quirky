@@ -11,6 +11,7 @@ import {
 import type { AgentSessionTurnCompletionEvent } from '../../shared/agent-session-turn-completion-wire'
 import { structuredAgentSessionTabId } from '../../shared/structured-agent-session-projection'
 import type { AvatarSessionPort, AvatarTurnContext } from './avatar-gate'
+import { freshenInboxBatch } from './avatar-inbox'
 import {
   avatarToolProfile,
   engineEligible,
@@ -27,7 +28,8 @@ import {
   type AvatarRuntimeDeps,
   emptyAvatarSessionState,
   type AvatarSessionHost,
-  type AvatarThread
+  type AvatarThread,
+  unrefTimer
 } from './avatar-runtime-ports'
 import { AvatarHostTurnQueue } from './avatar-host-turn-queue'
 import { AvatarTurnTracker } from './avatar-turn-tracker'
@@ -82,6 +84,7 @@ export class AvatarRuntime implements AvatarSessionPort {
       pendingWakes: () => this.current.pendingWakes,
       setPendingWakes: (pendingWakes) => this.update({ pendingWakes }),
       refreshSeed: () => this.seed('refresh'),
+      freshen: (batch) => freshenInboxBatch(batch, deps.stores.inbox),
       log: (kind, body) => this.log(kind, body),
       warn: (message, fields) => this.warn(message, fields),
       now: () => this.now()
@@ -153,10 +156,13 @@ export class AvatarRuntime implements AvatarSessionPort {
     })
   }
 
-  /** Queues an inbox batch; it goes to the chat as one host turn once the session is idle. */
-  wake(batch: InboxBatch): void {
+  /**
+   * Queues an inbox batch; it goes to the chat as one host turn once the session is idle, holding
+   * only the items still held then. False when the avatar is down and nothing was queued.
+   */
+  wake(batch: InboxBatch): boolean {
     if (this.current.status === 'down') {
-      return
+      return false
     }
     this.turns.rememberBatch(batch)
     this.hostTurns.enqueue(batch)
@@ -166,6 +172,19 @@ export class AvatarRuntime implements AvatarSessionPort {
         await this.hostTurns.flush(await this.host(), sessionId)
       }
     }).catch((error: unknown) => this.warn('a wake could not be sent', { error: errorText(error) }))
+    return true
+  }
+
+  /**
+   * Your actions, sent into the turn the avatar is running now through the host's steer path.
+   * False when no turn is running or the host refused, so they wait for the next wake instead.
+   */
+  async steerUserActions(userActions: InboxBatch['userActions']): Promise<boolean> {
+    const sessionId = this.current.sessionId
+    if (!sessionId || this.current.status !== 'running' || this.turns.current() === null) {
+      return false
+    }
+    return this.hostTurns.steerUserActions(await this.host(), sessionId, userActions)
   }
 
   /** Where your client opens the avatar's chat, or null while it has none. */
@@ -523,7 +542,10 @@ export class AvatarRuntime implements AvatarSessionPort {
     try {
       return await avatarContextPercent(host, sessionId)
     } catch (error) {
-      this.warn('the avatar context could not be measured', { sessionId, error: errorText(error) })
+      this.warn('the avatar context could not be measured', {
+        sessionId,
+        error: errorText(error)
+      })
       return 0
     }
   }
@@ -531,13 +553,7 @@ export class AvatarRuntime implements AvatarSessionPort {
   private async usageDown(resetsAt: number | null): Promise<void> {
     await this.goDown('usage')
     const delay = resetsAt === null ? AVATAR_USAGE_RECHECK_MS : Math.max(resetsAt - this.now(), 0)
-    const setTimer =
-      this.deps.setTimer ??
-      ((run: () => void, delayMs: number) => {
-        const timer = setTimeout(run, delayMs)
-        timer.unref()
-        return () => clearTimeout(timer)
-      })
+    const setTimer = this.deps.setTimer ?? unrefTimer
     this.cancelUsageTimer = setTimer(() => {
       this.cancelUsageTimer = null
       void this.serialized(async () => {

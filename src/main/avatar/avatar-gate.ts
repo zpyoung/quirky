@@ -45,6 +45,7 @@ import {
   type AvatarRpcPort
 } from './avatar-rpc-port'
 import type { AvatarStores } from './avatar-stores'
+import { endsAvatarTarget } from './avatar-target-lifecycle'
 import {
   AvatarTargetUnresolvedError,
   folderHasActiveAgent,
@@ -213,7 +214,7 @@ export class AvatarGate {
       worktreeId: resolved?.worktreeId ?? null
     })
     const result = await this.dispatch(frame, verb.method, call.params)
-    this.recordMutation(frame, verb, result)
+    this.recordMutation(frame, verb, call.params, result)
     if (releaseItem !== null) {
       await this.deps.hold.release([releaseItem.id], 'resolved-elsewhere')
     }
@@ -464,7 +465,12 @@ export class AvatarGate {
     }
   }
 
-  private recordMutation(frame: CallFrame, verb: AvatarRpcVerb, result: unknown): void {
+  private recordMutation(
+    frame: CallFrame,
+    verb: AvatarRpcVerb,
+    params: unknown,
+    result: unknown
+  ): void {
     this.deps.stores.log.append({
       kind: 'action',
       target: frame.target,
@@ -473,8 +479,12 @@ export class AvatarGate {
     const touched =
       (verb.startsWork === true ? startedTarget(verb.name, result, frame.hostId) : null) ??
       frame.target
-    if (touched !== null && touched.kind !== 'repo') {
-      this.deps.stores.targets.touch(touched)
+    if (touched === null || touched.kind === 'repo') {
+      return
+    }
+    this.deps.stores.targets.touch(touched)
+    if (endsAvatarTarget(verb.method, params)) {
+      this.deps.stores.targets.deactivate(touched)
     }
   }
 
