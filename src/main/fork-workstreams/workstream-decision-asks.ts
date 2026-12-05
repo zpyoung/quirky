@@ -2,16 +2,18 @@ import {
   isTerminalAskStatus,
   type AskAnswer
 } from '../../shared/fork-ask-question-tool/ask-answer-envelope'
-import type { AskQuestion, AskSpec } from '../../shared/fork-ask-question-tool/ask-question-schema'
-import type {
-  Decision,
-  DecisionOption
-} from '../../shared/fork-workstreams/workstream-decision-types'
+import type { Decision } from '../../shared/fork-workstreams/workstream-decision-types'
 import {
   decisionsInBatch,
   liaisonRouting
 } from '../../shared/fork-workstreams/workstream-decision-rules'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
+import { buildAskSpec, type ShownQuestion } from './workstream-decision-ask-spec'
+import {
+  offerDecisionToAvatar,
+  resolveDecisionItem,
+  type DecisionAvatarPort
+} from './workstream-decision-avatar'
 import { batchNotificationId, DecisionBatches } from './workstream-decision-batches'
 import {
   askNotificationId,
@@ -34,7 +36,7 @@ import {
 } from './workstream-escalation'
 
 export { decisionRequestId, parseDecisionRequestId }
-export type { OpenAsk }
+export type { DecisionAvatarPort, OpenAsk }
 
 export type DecisionTarget = 'orchestrator' | 'liaison'
 
@@ -67,37 +69,11 @@ export type DecisionAskDeps = {
   now(): number
   /** Returns the cancel for the timer it starts. */
   setTimer(fn: () => void, ms: number): () => void
+  /** This host's avatar hold. Absent, or with no live lease, decisions batch as they always have. */
+  avatar?: DecisionAvatarPort
 }
 
 export type AskedDecision = { askId: string; paneKey: string | null }
-type ShownQuestion = {
-  question: string
-  options: DecisionOption[]
-  workerSessionId?: string | undefined
-}
-
-function buildAskSpec(shown: ShownQuestion): AskSpec {
-  const common = {
-    id: ANSWER_QUESTION_ID,
-    question: shown.question,
-    header: shown.workerSessionId === undefined ? 'A decision needs you' : 'A worker needs you',
-    required: true
-  }
-  const asked: AskQuestion =
-    shown.options.length > 0
-      ? {
-          ...common,
-          type: 'select',
-          options: shown.options.map((option) => ({
-            value: option.id,
-            label: option.label,
-            ...(option.description ? { description: option.description } : {})
-          }))
-        }
-      : { ...common, type: 'text', multiline: true }
-  return { questions: [asked] }
-}
-
 /** Settles a waiting decision from a user's answer while it still holds `expectedAskId`; the ledger owns the write. */
 export type SettleFromUser = (
   workstreamId: string,
@@ -287,11 +263,12 @@ export class DecisionAsks {
     }
   }
 
-  joinBatch(workstreamId: string): string {
-    return this.batches.join(workstreamId)
+  /** The liaison batch a passed decision joins; null while the avatar is present here, which takes it at once. */
+  joinBatch(workstreamId: string): string | null {
+    return this.deps.avatar?.isPresent() === true ? null : this.batches.join(workstreamId)
   }
 
-  /** Announces a decision that now waits on the user, sending its batch at once when nothing can move. */
+  /** Announces a decision that now waits on the user; a liaison-pane one with no batch goes to the avatar. */
   async announce(
     workstream: Workstream,
     decision: Decision,
@@ -300,18 +277,28 @@ export class DecisionAsks {
   ): Promise<void> {
     if (target === 'orchestrator') {
       this.notifyAsk(workstream, decision, ask)
-    } else if (decision.batchId !== null && !this.deps.canMove(workstream.id)) {
+    } else if (decision.batchId === null) {
+      await this.offerToAvatar(workstream, decision)
+    } else if (!this.deps.canMove(workstream.id)) {
       await this.batches.send(workstream.id, decision.batchId)
     }
   }
 
-  /** Retires the notification a settled decision was part of, once nothing in it is still open. */
+  private async offerToAvatar(workstream: Workstream, decision: Decision): Promise<void> {
+    const canMove = this.deps.canMove(workstream.id)
+    if (offerDecisionToAvatar(this.deps.avatar, workstream, decision, canMove) === 'direct') {
+      await this.sendNow(workstream.id, decision.id)
+    }
+  }
+
+  /** Retires the notification a settled decision was part of, once nothing in it is still open, and its avatar item. */
   retireNotice(
     record: Workstream,
     workstreamId: string,
-    settled: { askId: string | null; batchId: string | null }
+    settled: { decisionId: string; askId: string | null; batchId: string | null }
   ): void {
     const { askId, batchId } = settled
+    resolveDecisionItem(this.deps.avatar, workstreamId, settled.decisionId)
     if (batchId === null) {
       if (askId !== null) {
         this.deps.dismissNotice(askNotificationId(askId))
