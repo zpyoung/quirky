@@ -17,7 +17,7 @@ export function AvatarContextChip({
   return (
     <div
       data-testid="avatar-context-chip"
-      className="inline-flex max-w-full items-center gap-1.5 self-start rounded-md border border-border bg-secondary px-2 py-0.5 text-xs text-secondary-foreground"
+      className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-border bg-secondary px-2 py-0.5 text-xs text-secondary-foreground"
     >
       <Eye className="size-3 shrink-0 text-muted-foreground" aria-hidden />
       <span className="shrink-0 text-muted-foreground">

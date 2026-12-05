@@ -48,6 +48,8 @@ import { TurnBlockFrame } from './TurnBlockFrame'
 import { TurnFooter } from './TurnFooter'
 import { TurnStub } from './TurnStub'
 import { VisualBlock } from './VisualBlock'
+import { parseScreenContextEnvelope } from '../../../../../shared/avatar/avatar-envelopes'
+import { AvatarContextChip } from '../../avatar/AvatarContextChip'
 
 const timeOf = (at: number): string =>
   new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -66,7 +68,10 @@ function userText(message: AgentJournalMessageItem): { text: string; images: str
 
 /** The turn as plain text for Copy: the owner's message, then the agent's prose. */
 function turnCopyText(turn: ChatTurn): string {
-  const user = turn.user?.body.kind === 'message' ? userText(turn.user.body).text : ''
+  const user =
+    turn.user?.body.kind === 'message'
+      ? parseScreenContextEnvelope(userText(turn.user.body).text).rest
+      : ''
   const prose = turn.blocks.flatMap((block) => (block.type === 'prose' ? [block.text] : []))
   return [user, ...prose].filter((part) => part !== '').join('\n\n')
 }
@@ -77,8 +82,8 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
   if (!user || user.body.kind !== 'message') {
     return null
   }
-  const { text, images } = userText(user.body)
-  const brainstormEvent = parseBrainstormEventTurn(text)
+  const { text: sent, images } = userText(user.body)
+  const brainstormEvent = parseBrainstormEventTurn(sent)
   if (brainstormEvent) {
     return (
       <div data-chat-row="brainstorm-event" className="text-xs text-chat-foreground-faint">
@@ -88,8 +93,10 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
   }
   const canRewind =
     rewind !== undefined && (!rewind.eligibleItemIds || rewind.eligibleItemIds.has(user.itemId))
+  const { ctx: screen, rest: text } = parseScreenContextEnvelope(sent)
   return (
     <div className="group/user flex flex-col items-end gap-1" data-chat-row="user">
+      {screen ? <AvatarContextChip context={screen} /> : null}
       <div
         aria-label={translate('components.chat.turn.yourMessage', 'Your message')}
         className="max-w-[80%] rounded-lg border border-border bg-accent px-3 py-2 text-sm text-foreground [overflow-wrap:anywhere]"
