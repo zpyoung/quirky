@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import type { AvatarDownReason, InboxItem } from '../../../../shared/avatar/avatar-types'
+import { avatarItemKindLabel, useAvatarItemSourceName } from './blocks/avatar-item-labels'
 import { AvatarItemAnswerControls } from './blocks/AvatarItemAnswerControls'
 import { setAvatarEnabled } from './use-avatar-state'
 
@@ -57,25 +58,42 @@ function useItemAction(): {
   return { pending, error, run }
 }
 
-function sourceLabel(item: InboxItem): string {
-  switch (item.kind) {
+/** Who is asking, by name ("ACME-412 liaison"); an item whose source has only an opaque id says its kind. */
+function namedSource(kind: InboxItem['kind'], name: string): string {
+  switch (kind) {
     case 'workstream-decision':
     case 'workstream-escalation':
-      return translate('components.avatar.items.sourceLiaison', 'Workstream liaison')
+      return translate('components.avatar.items.namedLiaison', '{{name}} liaison', { name })
     case 'heimdall-approval':
     case 'heimdall-escalation':
-      return translate('components.avatar.items.sourceWatcher', 'Watcher')
+      return translate('components.avatar.items.namedWatcher', '{{name}} watcher', { name })
     case 'loop-needs-you':
     case 'loop-paused':
     case 'loop-cap':
-      return translate('components.avatar.items.sourceLoop', 'Loop')
+      return translate('components.avatar.items.namedLoop', '{{name}} loop', { name })
     case 'ask':
-      return translate('components.avatar.items.sourceAsk', 'Agent question')
     case 'failed':
     case 'finished':
     case 'reopened':
-      return translate('components.avatar.items.sourceWork', 'Work')
+      return avatarItemKindLabel(kind)
   }
+}
+
+function DirectItem({ item }: { item: InboxItem }): React.JSX.Element {
+  const name = useAvatarItemSourceName(item.source)
+  return (
+    <li
+      data-testid="avatar-direct-item"
+      className="flex flex-col gap-2 rounded-md border border-border bg-card px-3 py-2"
+    >
+      <p className="line-clamp-3 text-sm text-card-foreground [overflow-wrap:anywhere]">
+        <span className="font-medium">{namedSource(item.kind, name)}</span>
+        <span className="text-muted-foreground"> · </span>
+        {item.summary ?? item.originalText}
+      </p>
+      <AvatarItemAnswerControls item={item} />
+    </li>
+  )
 }
 
 /**
@@ -128,18 +146,7 @@ export function AvatarDownBanner({
       {items.length > 0 ? (
         <ul className="flex flex-col gap-2" data-testid="avatar-direct-items">
           {items.map((item) => (
-            <li
-              key={item.id}
-              data-testid="avatar-direct-item"
-              className="flex flex-col gap-2 rounded-md border border-border bg-card px-3 py-2"
-            >
-              <p className="text-sm text-card-foreground">
-                <span className="font-medium">{sourceLabel(item)}</span>
-                <span className="text-muted-foreground"> · </span>
-                <span className="line-clamp-3">{item.summary ?? item.originalText}</span>
-              </p>
-              <AvatarItemAnswerControls item={item} />
-            </li>
+            <DirectItem key={item.id} item={item} />
           ))}
         </ul>
       ) : null}

@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AvatarChatMount, ChatSessionProps } from '@/components/chat/session/ChatSession'
 import type { AvatarDesktopData } from './use-avatar-state'
-import { avatarState, inboxItem, logEntry } from './avatar.test-fixture'
+import { avatarRule, avatarState, inboxItem, logEntry } from './avatar.test-fixture'
 
 const THREAD = {
   sessionId: 'avatar-session',
@@ -172,6 +172,39 @@ describe('AvatarPane', () => {
     expect(lastChatProps().avatar.feed).toBe(props.avatar.feed)
   })
 
+  it('the Rules link counts rules in force, not suggestions or removed rules', () => {
+    mocks.data = {
+      ...mocks.data,
+      rules: {
+        rules: [
+          avatarRule(),
+          avatarRule({ id: 'arule_suggested', state: 'proposed', createdBy: 'avatar' }),
+          avatarRule({ id: 'arule_gone', state: 'removed' })
+        ],
+        workstreamRules: [
+          {
+            workstreamId: 'ws1',
+            rules: [
+              {
+                id: 'rule_1',
+                text: 'No new dependencies without asking',
+                createdBy: 'user',
+                fromDecisionId: null,
+                createdAt: '2026-12-02T12:00:00.000Z',
+                removedAt: null
+              }
+            ]
+          }
+        ]
+      }
+    }
+    render()
+
+    expect(container.querySelector('[data-testid="avatar-pane-header"]')?.textContent).toContain(
+      'Rules (2)'
+    )
+  })
+
   it('stays hidden while the home workspace reveals the same tab, and focuses when the sidebar opens', () => {
     mocks.state = baseStore({
       activeWorktreeId: THREAD.worktreeId,
@@ -242,7 +275,14 @@ describe('AvatarPane', () => {
     )
     const banner = container.querySelector('[data-testid="avatar-down-banner"]')
     expect(banner?.textContent).toContain("The avatar isn't running")
-    expect(container.querySelectorAll('[data-testid="avatar-direct-item"]')).toHaveLength(2)
+    expect(
+      [...container.querySelectorAll('[data-testid="avatar-direct-item"] p')].map(
+        (line) => line.textContent
+      )
+    ).toEqual([
+      'loop-1 loop · Billing loop hit its 20-iteration cap.',
+      'ws1 liaison · Add decimal.js to web?'
+    ])
     const buttons = [...container.querySelectorAll('button')].map((button) => button.textContent)
     expect(buttons).toEqual(
       expect.arrayContaining(['Restart', 'Extend and resume', 'Stop', 'Open on devbox'])
@@ -283,7 +323,7 @@ describe('AvatarPane', () => {
       "I'm your way into everything running in Quirky"
     )
     expect(container.querySelector('[data-testid="avatar-empty-status"]')?.textContent).toBe(
-      'Right now: 2 projects, 1 workstreams running, nothing waiting on you.'
+      'Right now: 2 projects, 1 workstream running, nothing waiting on you.'
     )
   })
 })

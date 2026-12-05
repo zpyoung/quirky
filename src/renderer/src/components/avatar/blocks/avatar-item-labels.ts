@@ -60,6 +60,16 @@ export function avatarItemTitle(item: Pick<InboxItem, 'summary' | 'originalText'
   return item.originalText.trim().split('\n')[0] ?? ''
 }
 
+/** The name of the thing an item came from: its workstream's name, else the source's own id. */
+export function useAvatarItemSourceName(
+  source: Pick<InboxItem['source'], 'id' | 'workstreamId'>
+): string {
+  const workstreamName = useAppStore((state) =>
+    source.workstreamId ? (state.workstreamsById[source.workstreamId]?.name ?? null) : null
+  )
+  return workstreamName ?? source.workstreamId ?? source.id
+}
+
 /** The paired host's name for a remote item, or null for an item on this machine. */
 export function useAvatarHostName(hostId: string): string | null {
   const parsed = parseExecutionHostId(hostId)
