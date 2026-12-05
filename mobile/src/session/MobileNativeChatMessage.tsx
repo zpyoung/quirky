@@ -59,6 +59,7 @@ import { Prose } from './MobileNativeChatProse'
 import { parseBrainstormEventTurn } from '../../../src/shared/agent-session-brainstorm/brainstorm-events'
 import { mobileBrainstormEventLabel } from './brainstorm/mobile-brainstorm-model'
 import { MobileBrainstormEventRow } from './brainstorm/MobileBrainstormEventRow'
+import { splitUserScreenContext } from '../avatar/avatar-screen-context'
 
 function MobileNativeChatMessageImpl({
   message: rowMessage,
@@ -154,7 +155,13 @@ function MobileNativeChatMessageImpl({
   userMessageOpen?: boolean
   onToggleUserMessage?: (messageId: string) => void
 }): React.JSX.Element {
-  const { shown: message, showFull, recovery } = useMobileNativeChatFullMessage(rowMessage)
+  // Your message to the avatar carries what you were looking at; it draws as a line, never as JSON.
+  const screenContextSplit = useMemo(() => splitUserScreenContext(rowMessage), [rowMessage])
+  const {
+    shown: message,
+    showFull,
+    recovery
+  } = useMobileNativeChatFullMessage(screenContextSplit.message)
   // Another agent's message is set apart from the person's bubble, left-aligned and named.
   const attribution = agentMessageAttribution('Message from', message.from)
   const isUser = message.role === 'user' && attribution === null
@@ -385,6 +392,11 @@ function MobileNativeChatMessageImpl({
         {isUser ? (
           // As desktop: the pictures, then the words, folded by desktop's rule on the same text.
           <>
+            {screenContextSplit.context ? (
+              <Text style={styles.userScreenContext} numberOfLines={1}>
+                {`Seeing ${screenContextSplit.context.label}`}
+              </Text>
+            ) : null}
             {proseRows(drawnProse.filter(isImageRefBlock))}
             <MobileNativeChatUserMessageFold
               text={deriveNativeChatRowContent(message.blocks).markdown}

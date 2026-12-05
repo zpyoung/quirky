@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { foldMobileNativeChatMessages } from './mobile-native-chat-render-data'
@@ -54,6 +54,8 @@ type Props = {
   /** Reads the retained route's focus generation for accepted-send fencing. */
   getSendCompletionGeneration: () => number
   keyboardInset: number
+  /** Drawn just above the composer, before the queued messages. */
+  composerAccessory?: ReactNode
 }
 
 /** Keeps the terminal mounted underneath chat so its PTY subscription survives
@@ -76,7 +78,8 @@ export function MobileNativeChatOverlay({
   sendSurfaceId,
   sessionId,
   getSendCompletionGeneration,
-  keyboardInset
+  keyboardInset,
+  composerAccessory
 }: Props): React.JSX.Element | null {
   const session = controller.nativeChatSession
   // The chat is drawn only with a resolved agent; the fallback never reaches the screen.
@@ -116,6 +119,21 @@ export function MobileNativeChatOverlay({
     },
     backgroundTasks: controller.nativeChatBackgroundTasks
   })
+  const trayWithAccessory = useMemo(
+    () =>
+      composerAccessory
+        ? {
+            ...composerTray,
+            content: (
+              <>
+                {composerAccessory}
+                {composerTray.content}
+              </>
+            )
+          }
+        : composerTray,
+    [composerAccessory, composerTray]
+  )
   const visuals = useMobileNativeChatVisualRenderer(controller.nativeChatVisualSource)
   const replyReveals = useMobileNativeChatReplyReveals(folded, streaming !== null, sendSurfaceId)
   const itemSource = controller.nativeChatItemSource
@@ -165,7 +183,7 @@ export function MobileNativeChatOverlay({
                   onAnswerQuestion={controller.handleNativeChatQuestionAnswer}
                   permission={controller.nativeChatPermission}
                   onRespondPermission={controller.handleNativeChatRespondPermission}
-                  composerTray={composerTray}
+                  composerTray={trayWithAccessory}
                   onOpenFile={onOpenFile}
                   hasMore={session.hasMore}
                   olderPages={session.olderPages}

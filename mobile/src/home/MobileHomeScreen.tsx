@@ -1,7 +1,9 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, StyleSheet } from 'react-native'
+import { useFocusEffect } from 'expo-router'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useOpenMobileAccounts } from '../accounts/use-open-mobile-accounts'
+import { useAvatarCapabilityProbe, useAvatarHostId } from '../avatar/avatar-host-store'
 import { getProvenCachedWorktrees } from '../cache/worktree-cache'
 import { ActionSheetModal } from '../components/ActionSheetModal'
 import { ConfirmModal } from '../components/ConfirmModal'
@@ -9,6 +11,7 @@ import { getHostListActionSheetActions } from '../host-list-action-sheet-actions
 import { hostNewWorktreeRoute } from '../host-route-action-state'
 import { hostRouteWithNotice } from '../host-route-notice'
 import { useResponsiveLayout } from '../layout/responsive-layout'
+import { RootTabBar } from '../navigation/RootTabBar'
 import { triggerMediumImpact } from '../platform/haptics'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import { useOpenMobileTasks } from '../tasks/use-open-mobile-tasks'
@@ -32,9 +35,38 @@ import { MobileHomeListFooter } from './MobileHomeListFooter'
 import { MobileHomeTopBar } from './MobileHomeTopBar'
 import { useMobileHomeData } from './use-mobile-home-data'
 
+// Avatar is the default tab once per launch, and only while home is the first screen you see.
+let avatarDefaultSettled = false
+
+function useAvatarDefaultTab(avatarHostId: string | null, openAvatar: () => void): void {
+  const focusedRef = useRef(false)
+  useFocusEffect(
+    useCallback(() => {
+      focusedRef.current = true
+      return () => {
+        focusedRef.current = false
+        avatarDefaultSettled = true
+      }
+    }, [])
+  )
+  useEffect(() => {
+    if (avatarHostId !== null && focusedRef.current && !avatarDefaultSettled) {
+      avatarDefaultSettled = true
+      openAvatar()
+    }
+  }, [avatarHostId, openAvatar])
+}
+
 export function MobileHomeScreen() {
   const data = useMobileHomeData()
   const insets = useSafeAreaInsets()
+  const pairedHostIds = useMemo(() => data.hostCatalog.map((host) => host.id), [data.hostCatalog])
+  useAvatarCapabilityProbe(data.allClients)
+  const avatarHostId = useAvatarHostId(pairedHostIds)
+  const { router } = data
+  const openAvatar = useCallback(() => router.replace('/avatar'), [router])
+  useAvatarDefaultTab(avatarHostId, openAvatar)
+  const bottomInset = avatarHostId === null ? insets.bottom : 0
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const openMobileHostEdit = useOpenMobileHostEdit()
   const openMobileTasks = useOpenMobileTasks()
@@ -106,7 +138,7 @@ export function MobileHomeScreen() {
       <MobileHomeTopBar onOpenSettings={() => data.router.push('/settings')} />
       {data.hostCatalog.length === 0 ? (
         <MobileHomeEmptyState
-          bottomInset={insets.bottom}
+          bottomInset={bottomInset}
           contentMaxWidth={contentMaxWidth}
           isWideLayout={isWideLayout}
           onPairDesktop={() => data.router.push('/pair-scan')}
@@ -114,7 +146,7 @@ export function MobileHomeScreen() {
       ) : (
         <MobileHomeHostList
           autoConnectHostIds={data.autoConnectHostIds}
-          bottomInset={insets.bottom}
+          bottomInset={bottomInset}
           contentMaxWidth={contentMaxWidth}
           footer={
             <MobileHomeListFooter
@@ -180,6 +212,7 @@ export function MobileHomeScreen() {
         onConfirm={() => void handleRemove()}
         onCancel={() => setConfirmRemove(null)}
       />
+      <RootTabBar active="hosts" pairedHostIds={pairedHostIds} />
     </SafeAreaView>
   )
 }
