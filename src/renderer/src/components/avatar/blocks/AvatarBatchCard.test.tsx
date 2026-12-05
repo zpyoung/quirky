@@ -17,7 +17,9 @@ vi.mock('@/store', () => ({
 }))
 
 import { InAvatarChat, inboxItem } from '../avatar-test-fixtures'
+import { avatarRule } from '../avatar.test-fixture'
 import { AvatarBatchCard } from './AvatarBatchCard'
+import { AvatarRuleSuggestion } from './AvatarRuleSuggestion'
 
 const DECISION = inboxItem({
   id: 'itm_dec',
@@ -46,6 +48,7 @@ beforeEach(() => {
   mocks.callRuntimeRpc.mockResolvedValue({ item: {} })
   Object.assign(mocks.state, {
     runtimeEnvironments: [{ id: 'env-1', name: 'build-box' }],
+    repos: [],
     workstreamsById: {
       ws_1: {
         id: 'ws_1',
@@ -133,5 +136,51 @@ describe('AvatarBatchCard', () => {
     )
     expect(screen.queryByTestId('avatar-batch')).toBeNull()
     expect(screen.getByRole('status')).toHaveTextContent('All 2 answered')
+  })
+})
+
+describe('AvatarRuleSuggestion', () => {
+  const JUDGMENT = avatarRule({
+    id: 'arule_j',
+    text: 'Rerun flaky tests without asking',
+    kind: 'judgment',
+    action: null,
+    scope: { kind: 'global', id: null },
+    coversKinds: ['ask', 'failed'],
+    state: 'proposed',
+    createdBy: 'avatar',
+    confirmedAt: null
+  })
+
+  function confirmParams(): unknown {
+    const call = mocks.callRuntimeRpc.mock.calls.find(
+      ([, method]) => method === 'avatar.ruleConfirm'
+    )
+    return call?.[2]
+  }
+
+  it('confirms the kinds the avatar proposed without sending coversKinds', () => {
+    render(
+      <InAvatarChat refresh={vi.fn()}>
+        <AvatarRuleSuggestion rule={JUDGMENT} />
+      </InAvatarChat>
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Make it a rule' }))
+
+    // an older host rejects the field, so it goes out only when you narrowed
+    expect(confirmParams()).toEqual({ ruleId: 'arule_j' })
+  })
+
+  it('confirms with only the kinds you left switched on', () => {
+    render(
+      <InAvatarChat refresh={vi.fn()}>
+        <AvatarRuleSuggestion rule={JUDGMENT} />
+      </InAvatarChat>
+    )
+    const picker = screen.getByTestId('avatar-rule-coverage-picker')
+    fireEvent.click(within(picker).getByRole('button', { name: 'Failed' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Make it a rule' }))
+
+    expect(confirmParams()).toEqual({ ruleId: 'arule_j', coversKinds: ['ask'] })
   })
 })

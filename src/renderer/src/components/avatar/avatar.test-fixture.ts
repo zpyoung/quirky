@@ -66,6 +66,7 @@ export function avatarRule(overrides: Partial<AvatarRule> = {}): AvatarRule {
     kind: 'action',
     action: { verb: 'hostedReview.merge', effect: 'refuse' },
     scope: { kind: 'repo', id: 'repo-payments' },
+    coversKinds: null,
     state: 'active',
     createdBy: 'user',
     createdAt: Date.UTC(2026, 10, 28, 12),

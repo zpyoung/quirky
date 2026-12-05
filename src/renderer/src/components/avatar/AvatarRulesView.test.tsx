@@ -93,6 +93,14 @@ beforeEach(() => {
           confirmedAt: null,
           createdAt: Date.UTC(2026, 11, 4, 12)
         }),
+        avatarRule({
+          id: 'arule_3',
+          text: 'Answer test-flake questions with a rerun',
+          kind: 'judgment',
+          action: null,
+          coversKinds: ['ask', 'failed'],
+          createdAt: Date.UTC(2026, 11, 3, 12)
+        }),
         avatarRule({ id: 'arule_gone', text: 'Removed rule', state: 'removed' })
       ],
       workstreamRules: [
@@ -129,7 +137,7 @@ describe('AvatarRulesView', () => {
   it('lists live avatar rules and workstream rules with scope chip and enforced or shown tag', () => {
     render()
 
-    expect(rows()).toHaveLength(3)
+    expect(rows()).toHaveLength(4)
     const merge = rowWith('Never merge in acme/payments')
     expect(merge.querySelector('[data-testid="avatar-rule-scope"]')?.textContent).toBe(
       'repo: acme/payments'
@@ -155,6 +163,22 @@ describe('AvatarRulesView', () => {
     expect(container.querySelector('[data-testid="avatar-rules-floor"]')?.textContent).toContain(
       'Always comes to you (fixed)'
     )
+  })
+
+  it('shows the kinds a judgment rule settles, and says when it covers none', () => {
+    render()
+
+    expect(
+      rowWith('Answer test-flake questions').querySelector('[data-testid="avatar-rule-coverage"]')
+        ?.textContent
+    ).toBe('Can settle:QuestionFailed')
+    expect(
+      rowWith('Restart failed loops').querySelector('[data-testid="avatar-rule-covers-nothing"]')
+        ?.textContent
+    ).toContain('Can’t settle anything')
+    const merge = rowWith('Never merge')
+    expect(merge.querySelector('[data-testid="avatar-rule-coverage"]')).toBeNull()
+    expect(merge.querySelector('[data-testid="avatar-rule-covers-nothing"]')).toBeNull()
   })
 
   it('offers Confirm only on a proposed rule and confirms it', () => {

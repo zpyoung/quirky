@@ -7,6 +7,7 @@ import { useAppStore } from '@/store'
 import type { AvatarRule, RuleScope } from '../../../../shared/avatar/avatar-types'
 import { useWorkstreamMutationAction } from '../fork-workstreams/WorkstreamDecisionBatchRow'
 import { avatarRuleRows, type AvatarRuleRow } from './avatar-rule-rows'
+import { AvatarRuleCoverage } from './blocks/AvatarRuleCoverage'
 import { openAvatarTab } from './open-avatar-tab'
 import { confirmAvatarRule, removeAvatarRule, useAvatarState } from './use-avatar-state'
 
@@ -62,12 +63,14 @@ function RuleRowFrame({
   meta,
   scope,
   tag,
+  detail = null,
   children
 }: {
   text: string
   meta: string
   scope: string
   tag: string
+  detail?: React.ReactNode
   children: React.ReactNode
 }): React.JSX.Element {
   return (
@@ -86,6 +89,7 @@ function RuleRowFrame({
             {tag}
           </Badge>
         </div>
+        {detail}
       </div>
       <div className="flex shrink-0 items-center gap-1">{children}</div>
     </li>
@@ -110,7 +114,13 @@ function AvatarRuleItem({ rule }: { rule: AvatarRule }): React.JSX.Element {
       ? translate('components.avatar.rules.enforced', 'Enforced by Quirky')
       : translate('components.avatar.rules.shown', 'Shown to the avatar')
   return (
-    <RuleRowFrame text={rule.text} meta={provenance(rule)} scope={scope} tag={tag}>
+    <RuleRowFrame
+      text={rule.text}
+      meta={provenance(rule)}
+      scope={scope}
+      tag={tag}
+      detail={rule.kind === 'judgment' ? <AvatarRuleCoverage kinds={rule.coversKinds} /> : null}
+    >
       {rule.state === 'proposed' ? (
         <>
           <Badge variant="outline" data-testid="avatar-rule-proposed">

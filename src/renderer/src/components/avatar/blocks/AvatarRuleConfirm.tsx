@@ -2,10 +2,14 @@ import { BookCheck } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { AvatarRule } from '../../../../../shared/avatar/avatar-types'
 import { DecisionActionError } from '../../fork-workstreams/WorkstreamDecisionBatchRow'
+import { AvatarRuleCoverage } from './AvatarRuleCoverage'
 import { AvatarRuleKindTag, AvatarRuleScopeChip } from './AvatarRuleScopeChip'
 import { useAvatarVerb } from './use-avatar-verb'
 
-/** A rule that is now in force, with a scope chip you can narrow in place. */
+/**
+ * A rule that is now in force, with a scope chip you can narrow in place and, for a judgment
+ * rule, the item kinds it settles.
+ */
 export function AvatarRuleConfirm({ rule }: { rule: AvatarRule }): React.JSX.Element {
   const verb = useAvatarVerb()
   return (
@@ -23,6 +27,7 @@ export function AvatarRuleConfirm({ rule }: { rule: AvatarRule }): React.JSX.Ele
         />
         <AvatarRuleKindTag kind={rule.kind} />
       </div>
+      {rule.kind === 'judgment' ? <AvatarRuleCoverage kinds={rule.coversKinds} /> : null}
       <DecisionActionError error={verb.error} />
     </div>
   )

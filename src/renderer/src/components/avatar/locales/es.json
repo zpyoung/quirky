@@ -98,6 +98,11 @@
         "home": "Inicio",
         "seeing": "Viendo"
       },
+      "coverage": {
+        "label": "Puede resolver:",
+        "noneChosen": "Si no eliges nada, esta regla no puede resolver nada.",
+        "nothing": "No puede resolver nada: no cubre ningún tipo de elemento. Pide al avatar que la vuelva a sugerir para los elementos que quieras que gestione."
+      },
       "down": {
         "crashed": "El avatar no está en marcha, así que los flujos de trabajo, los bucles y los agentes te llegan directamente.",
         "disabled": "El avatar está apagado, así que los flujos de trabajo, los bucles y los agentes te llegan directamente.",

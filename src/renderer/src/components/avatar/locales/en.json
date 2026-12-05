@@ -98,6 +98,11 @@
         "home": "Home",
         "seeing": "Seeing"
       },
+      "coverage": {
+        "label": "Can settle:",
+        "noneChosen": "With nothing chosen, this rule can’t settle anything.",
+        "nothing": "Can’t settle anything: it covers no kinds of item. Ask the avatar to suggest it again for the items you want it to handle."
+      },
       "down": {
         "crashed": "The avatar isn't running, so workstreams, loops and agents are reaching you directly.",
         "disabled": "The avatar is off, so workstreams, loops and agents reach you directly.",

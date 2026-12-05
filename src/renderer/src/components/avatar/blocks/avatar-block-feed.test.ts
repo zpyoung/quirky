@@ -42,6 +42,7 @@ function rule(overrides: Partial<AvatarRule>): AvatarRule {
     kind: 'judgment',
     action: null,
     scope: { kind: 'global', id: null },
+    coversKinds: ['failed'],
     state: 'proposed',
     createdBy: 'avatar',
     createdAt: at(4, 10),

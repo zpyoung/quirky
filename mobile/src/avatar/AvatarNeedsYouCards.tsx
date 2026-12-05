@@ -17,7 +17,8 @@ import type { RpcClient } from '../transport/rpc-client'
 import { getHostContextLabel } from '../worktree/worktree-host-context-labels'
 import { answerAvatarItem } from './use-avatar'
 
-const KIND_LABELS: Readonly<Record<InboxItemKind, string>> = {
+/** Each inbox item kind in plain words, shared by the cards and the rules screen. */
+export const AVATAR_ITEM_KIND_LABELS: Readonly<Record<InboxItemKind, string>> = {
   'workstream-decision': 'Workstream decision',
   'workstream-escalation': 'Workstream escalation',
   'heimdall-approval': 'Watcher approval',
@@ -241,7 +242,7 @@ function NeedsYouCard({
     <View style={styles.card} testID="avatar-needs-you-card">
       <Text style={styles.cardKicker}>{kicker}</Text>
       <Text style={styles.question}>{question}</Text>
-      <Text style={styles.context}>{KIND_LABELS[item.kind]}</Text>
+      <Text style={styles.context}>{AVATAR_ITEM_KIND_LABELS[item.kind]}</Text>
       {shown.kind === 'open-on-source' ? (
         shown.href !== null ? (
           <Pressable

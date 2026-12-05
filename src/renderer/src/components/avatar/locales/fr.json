@@ -98,6 +98,11 @@
         "home": "Accueil",
         "seeing": "Voit"
       },
+      "coverage": {
+        "label": "Peut régler :",
+        "noneChosen": "Sans aucun choix, cette règle ne peut rien régler.",
+        "nothing": "Ne peut rien régler : elle ne couvre aucun type d’élément. Demandez à l’avatar de la proposer à nouveau pour les éléments que vous voulez lui confier."
+      },
       "down": {
         "crashed": "L’avatar n’est pas en marche, donc les flux de travail, les boucles et les agents vous parviennent directement.",
         "disabled": "L’avatar est désactivé, donc les flux de travail, les boucles et les agents vous parviennent directement.",

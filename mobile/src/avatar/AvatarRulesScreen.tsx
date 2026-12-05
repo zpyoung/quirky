@@ -7,6 +7,7 @@ import { triggerError, triggerSelection } from '../platform/haptics'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
+import { AVATAR_ITEM_KIND_LABELS } from './AvatarNeedsYouCards'
 import {
   confirmAvatarRule,
   readAvatarRules,
@@ -36,6 +37,17 @@ function enforcementLabel(rule: AvatarRule): string {
   return rule.kind === 'action' ? 'Enforced by Quirky' : 'Shown to the avatar'
 }
 
+/** A judgment rule settles only the item kinds confirmed with it; with none it settles nothing. */
+function coverageText(rule: AvatarRule): string | null {
+  if (rule.kind !== 'judgment') {
+    return null
+  }
+  const kinds = rule.coversKinds ?? []
+  return kinds.length === 0
+    ? "Can't settle anything: it covers no kinds of item. Ask the avatar to suggest it again for the items you want it to handle."
+    : `Can settle: ${kinds.map((kind) => AVATAR_ITEM_KIND_LABELS[kind]).join(', ')}`
+}
+
 function RuleRow({
   rule,
   busy,
@@ -48,6 +60,7 @@ function RuleRow({
   onRemove: () => void
 }) {
   const proposed = rule.state === 'proposed'
+  const coverage = coverageText(rule)
   return (
     <View style={styles.row} testID="avatar-rule-row">
       <Text style={styles.ruleText}>{rule.text}</Text>
@@ -56,6 +69,11 @@ function RuleRow({
         <Text style={styles.tag}>{enforcementLabel(rule)}</Text>
         {proposed ? <Text style={[styles.tag, styles.proposed]}>Proposed</Text> : null}
       </View>
+      {coverage !== null ? (
+        <Text style={styles.coverage} testID="avatar-rule-coverage">
+          {coverage}
+        </Text>
+      ) : null}
       <View style={styles.actions}>
         {proposed ? (
           <Pressable
@@ -233,6 +251,7 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle
   },
   proposed: { color: colors.statusAmber, borderColor: colors.statusAmber },
+  coverage: { fontSize: typography.metaSize, color: colors.textSecondary },
   actions: { flexDirection: 'row', gap: spacing.sm },
   button: {
     paddingHorizontal: spacing.md,
