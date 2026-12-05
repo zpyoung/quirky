@@ -1,0 +1,199 @@
+{
+  "components": {
+    "avatar": {
+      "blocks": {
+        "action": {
+          "failed": "失败：{{code}}",
+          "unknown": "已操作"
+        },
+        "approve": "批准",
+        "askGone": "该问题已不再等待回答。",
+        "batch": {
+          "agent_one": "{{count}} 个智能体",
+          "agent_other": "{{count}} 个智能体",
+          "allAnswered": "全部 {{count}} 项已回答",
+          "answered": "{{count}} 项已回答",
+          "from": "来自 {{sources}}",
+          "loop_one": "{{count}} 个循环",
+          "loop_other": "{{count}} 个循环",
+          "needYou": "{{count}} 项需要你",
+          "other_one": "{{count}} 个其他",
+          "other_other": "{{count}} 个其他",
+          "watcher_one": "{{count}} 个监视器",
+          "watcher_other": "{{count}} 个监视器",
+          "workstream_one": "{{count}} 个工作流",
+          "workstream_other": "{{count}} 个工作流"
+        },
+        "claim": {
+          "checked": "{{label}} · {{state}} · {{time}} 已核实",
+          "relayed": "据 {{source}} · {{age}}"
+        },
+        "day": {
+          "actions_one": "{{count}} 个操作",
+          "actions_other": "{{count}} 个操作",
+          "passed_one": "{{count}} 项转交给你",
+          "passed_other": "{{count}} 项转交给你",
+          "quiet": "日志中没有新内容",
+          "refused_one": "{{count}} 项被 Quirky 拒绝",
+          "refused_other": "{{count}} 项被 Quirky 拒绝",
+          "settled_one": "{{count}} 项替你处理",
+          "settled_other": "{{count}} 项替你处理",
+          "since": "自 {{time}} 起：{{counts}}",
+          "youActed_one": "你做了 {{count}} 项更改",
+          "youActed_other": "你做了 {{count}} 项更改"
+        },
+        "details": "详情",
+        "kind": {
+          "ask": "问题",
+          "failed": "失败",
+          "finished": "已完成",
+          "heimdallApproval": "监视器批准",
+          "heimdallEscalation": "监视器上报",
+          "loopCap": "循环已达上限",
+          "loopNeedsYou": "循环需要你",
+          "loopPaused": "循环已暂停",
+          "reopened": "已重新打开",
+          "workstreamDecision": "工作流决定",
+          "workstreamEscalation": "工作流上报"
+        },
+        "loop": {
+          "extend": "延长并继续",
+          "resume": "继续",
+          "stop": "停止"
+        },
+        "openOnHost": "在 {{host}} 上打开",
+        "pairedHost": "已配对主机",
+        "refreshed": "化身已刷新 · {{time}}",
+        "rule": {
+          "enforced": "由 Quirky 强制执行",
+          "makeRule": "设为规则",
+          "notNow": "暂不",
+          "saved": "规则已保存：",
+          "shown": "展示给化身",
+          "suggests": "化身建议一条规则"
+        },
+        "scope": {
+          "change": "更改范围",
+          "chip": "范围：{{scope}}",
+          "global": "所有项目",
+          "narrow": "适用于",
+          "project": "项目：{{name}}",
+          "repo": "仓库：{{name}}",
+          "workstream": "工作流：{{name}}"
+        },
+        "settled": {
+          "reopen": "重新打开",
+          "reopened": "已重新打开",
+          "title": "已替你处理",
+          "underRule": "依据“{{rule}}”"
+        }
+      },
+      "composer": {
+        "disabled": "化身未在运行",
+        "label": "给化身发消息",
+        "send": "发送"
+      },
+      "context": {
+        "clear": "不发送你正在看的内容",
+        "home": "首页",
+        "seeing": "正在看"
+      },
+      "down": {
+        "crashed": "化身未在运行，因此工作流、循环和代理会直接联系你。",
+        "disabled": "化身已关闭，因此工作流、循环和代理会直接联系你。",
+        "noEngine": "化身的引擎无法运行它。请在设置中选择 Claude。",
+        "openSettings": "打开设置",
+        "restart": "重新启动",
+        "restartBudget": "化身重启次数过多已停止，因此工作流、循环和代理会直接联系你。",
+        "turnOn": "开启",
+        "usage": "化身的用量已用完，在重置之前，工作流、循环和代理会直接联系你。"
+      },
+      "empty": {
+        "greeting": "你好。我是你进入 Quirky 中一切正在运行之事的入口。告诉我你想做什么，我来启动；需要你做决定的事，我会带给你。",
+        "nothingWaiting": "没有等你处理的事",
+        "status": "当前：{{projects}} 个项目，{{workstreams}} 个工作流在运行，{{waiting}}。",
+        "waiting": "{{count}} 项等你处理"
+      },
+      "floor": {
+        "badge": "始终交给你 · {{reason}}",
+        "fromHost": "{{source}} · 在 {{host}} 上",
+        "noSummary": "化身没有添加摘要。",
+        "note": "无论规则如何，化身都不能替你决定此事。",
+        "originalWords": "请求者的原话",
+        "reason": {
+          "approval": "需要你的批准",
+          "irreversible": "无法撤销",
+          "scopeChange": "会改变范围"
+        },
+        "summary": "化身的摘要",
+        "yourAnswer": "你的回答"
+      },
+      "header": {
+        "name": "化身",
+        "rules": "规则 ({{count}})",
+        "stopped": "已停止",
+        "usage": "已用 {{percent}}%",
+        "usageWithReset": "已用 {{percent}}% · {{time}} 重置"
+      },
+      "items": {
+        "approve": "批准",
+        "dismiss": "忽略",
+        "extend": "延长",
+        "open": "打开",
+        "openOnHost": "在 {{host}} 上打开",
+        "resume": "恢复",
+        "sourceAsk": "代理提问",
+        "sourceLiaison": "工作流联络员",
+        "sourceLoop": "循环",
+        "sourceWatcher": "监视器",
+        "sourceWork": "工作",
+        "stop": "停止"
+      },
+      "pane": {
+        "starting": "化身正在启动…"
+      },
+      "rules": {
+        "acceptedSuggestion": "{{day}} 接受的建议",
+        "back": "化身",
+        "confirm": "确认",
+        "description": "化身和你的工作流联络员遵循的规则。在聊天中说“忘掉那条规则”，或在这里删除。",
+        "empty": "还没有规则。对化身说“从现在起…”或“在…之前总是先问我”，规则就会出现在这里。",
+        "enforced": "由 Quirky 强制执行",
+        "floorBody": "破坏性操作和 Quirky 的审批类别 · 超出你交给它的工作范围的任何事 · 更改目标的范围或验收标准 · 任何不可逆的事",
+        "floorTitle": "总是交给你（固定）",
+        "proposed": "建议中",
+        "remove": "删除",
+        "scopeGlobal": "所有项目",
+        "scopeProject": "项目：{{name}}",
+        "scopeRepo": "仓库：{{name}}",
+        "scopeWorkstream": "工作流：{{name}}",
+        "shown": "展示给化身",
+        "shownWithLiaison": "展示给化身和联络员",
+        "suggested": "{{day}} 提出的建议",
+        "title": "规则",
+        "youSaid": "你在 {{day}} 说的"
+      },
+      "settings": {
+        "description": "一个始终在线的代理聊天，连接 Quirky 中正在运行的一切。",
+        "enabled": "运行化身",
+        "enabledHint": "关闭期间，工作流、循环和代理会直接联系你。",
+        "engine": "引擎",
+        "engineHint": "只有 Claude 引擎能运行化身。",
+        "keywordAssistant": "助手",
+        "keywordAvatar": "化身",
+        "keywordEngine": "引擎",
+        "title": "化身",
+        "unavailable": "此主机不运行化身。"
+      },
+      "status": {
+        "idleAria": "打开化身",
+        "needsYou": "{{count}} 项需要你",
+        "needsYouAria": "{{count}} 项需要你处理。点击打开化身。",
+        "off": "化身已关闭",
+        "offAria": "化身已关闭。点击打开。",
+        "stopped": "化身已停止",
+        "stoppedAria": "化身未在运行；{{count}} 项正在直接联系你。点击打开。"
+      }
+    }
+  }
+}

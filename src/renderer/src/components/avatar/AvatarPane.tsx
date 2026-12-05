@@ -1,0 +1,164 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ChatSession } from '@/components/chat/session/ChatSession'
+import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
+import { translate } from '@/i18n/i18n'
+import {
+  structuredAgentSessionOwnerForTab,
+  structuredAgentSessionTargetForHost
+} from '@/runtime/structured-agent-session-owner'
+import { useAppStore } from '@/store'
+import { isStructuredTab } from '../../../../shared/structured-agent-session-tab'
+import type { AvatarThreadResult } from '../../../../shared/rpc-contract/avatar-params'
+import { avatarDirectItems, avatarPaneState } from './avatar-pane-state'
+import { avatarRuleRows } from './avatar-rule-rows'
+import { AvatarContextChip } from './AvatarContextChip'
+import { AvatarDownBanner } from './AvatarDownBanner'
+import { AvatarEmptyState } from './AvatarEmptyState'
+import { AvatarPaneHeader } from './AvatarPaneHeader'
+import { useNextSendScreenContext } from './use-screen-context'
+import { useAvatarState } from './use-avatar-state'
+
+const LOCAL_TARGET = { kind: 'local' } as const
+
+/** The home workspace is showing the avatar's tab in its own pane, so the sidebar mount stays hidden. */
+function usePaneRevealed(thread: AvatarThreadResult): boolean {
+  return useAppStore(
+    (s) =>
+      s.activeView === 'terminal' &&
+      s.activeWorktreeId === thread.worktreeId &&
+      (s.groupsByWorktree[thread.worktreeId] ?? []).some(
+        (group) =>
+          group.id === s.activeGroupIdByWorktree[thread.worktreeId] &&
+          group.activeTabId === thread.tabId
+      )
+  )
+}
+
+/** Each time the pane becomes visible, a new focus request for its composer. */
+function useFocusOnReveal(visible: boolean): number {
+  const [request, setRequest] = useState(0)
+  const wasVisible = useRef(false)
+  useEffect(() => {
+    if (visible && !wasVisible.current) {
+      setRequest((n) => n + 1)
+    }
+    wasVisible.current = visible
+  }, [visible])
+  return request
+}
+
+function AvatarChat({
+  thread,
+  engine,
+  sidebarOpen,
+  header,
+  needsYou
+}: {
+  thread: AvatarThreadResult
+  engine: string | null
+  sidebarOpen: boolean
+  header: React.ReactNode
+  needsYou: number
+}): React.JSX.Element {
+  const tab = useAppStore((s) =>
+    (s.unifiedTabsByWorktree[thread.worktreeId] ?? []).find(
+      (candidate) => candidate.id === thread.tabId && isStructuredTab(candidate)
+    )
+  )
+  const owner = useAppStore((s) => (tab ? structuredAgentSessionOwnerForTab(s, tab) : null))
+  const target = useMemo(
+    () => (owner ? structuredAgentSessionTargetForHost(owner) : null) ?? LOCAL_TARGET,
+    [owner]
+  )
+  const paneRevealed = usePaneRevealed(thread)
+  const isVisible = sidebarOpen && !paneRevealed
+  const focusRequest = useFocusOnReveal(isVisible)
+  const screen = useNextSendScreenContext()
+  return (
+    <ChatSession
+      key={thread.sessionId}
+      tabId={thread.tabId}
+      sessionId={thread.sessionId}
+      target={target}
+      agent={tab?.agentSessionAgent ?? engine ?? 'claude'}
+      isVisible={isVisible}
+      isFocusedGroup={false}
+      avatar={{
+        header,
+        aboveComposer: screen.context ? (
+          <AvatarContextChip context={screen.context} onClear={screen.clear} />
+        ) : undefined,
+        emptyState: <AvatarEmptyState needsYou={needsYou} />,
+        takeMessagePrefix: screen.takeEnvelope,
+        focusRequest
+      }}
+    />
+  )
+}
+
+/** The composer while the avatar is down: shown, so the pane keeps its shape, and disabled. */
+function DisabledComposer(): React.JSX.Element {
+  return (
+    <div className="flex shrink-0 items-end gap-2 border-t border-border px-3 py-2">
+      <Textarea
+        disabled
+        rows={2}
+        aria-label={translate('components.avatar.composer.label', 'Message the avatar')}
+        placeholder={translate('components.avatar.composer.disabled', "The avatar isn't running")}
+        className="min-h-0 resize-none"
+      />
+      <Button size="sm" disabled>
+        {translate('components.avatar.composer.send', 'Send')}
+      </Button>
+    </div>
+  )
+}
+
+/**
+ * The avatar's right-sidebar pane: its chat mounted beside whatever view is open, with its header,
+ * the screen-context chip, and the down banner with direct items when it isn't running.
+ */
+export default function AvatarPane({ sidebarOpen }: { sidebarOpen: boolean }): React.JSX.Element {
+  const { state, rules, log, thread } = useAvatarState({ detail: true })
+  const configuredEngine = useAppStore((s) => s.settings?.avatar?.engine.agent ?? null)
+  const paneState = avatarPaneState({ state, configuredEngine, log })
+  const ruleCount = avatarRuleRows(rules).length
+  const header = <AvatarPaneHeader session={state?.session ?? null} ruleCount={ruleCount} />
+  const live = paneState !== 'down' && thread !== null
+
+  return (
+    <div
+      data-testid="avatar-pane"
+      data-avatar-pane-state={paneState}
+      className="flex h-full min-h-0 flex-col"
+    >
+      {live ? (
+        <AvatarChat
+          thread={thread}
+          engine={state?.session.engine ?? null}
+          sidebarOpen={sidebarOpen}
+          header={header}
+          needsYou={state?.needsYou ?? 0}
+        />
+      ) : (
+        <>
+          {header}
+          <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
+            {paneState === 'down' && state !== null ? (
+              <AvatarDownBanner
+                reason={state?.session.downReason ?? null}
+                items={avatarDirectItems(state?.items ?? [])}
+              />
+            ) : (
+              <p className="px-3 py-3 text-sm text-muted-foreground">
+                {translate('components.avatar.pane.starting', 'The avatar is starting…')}
+              </p>
+            )}
+          </div>
+          <DisabledComposer />
+        </>
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,199 @@
+{
+  "components": {
+    "avatar": {
+      "blocks": {
+        "action": {
+          "failed": "失敗: {{code}}",
+          "unknown": "操作しました"
+        },
+        "approve": "承認",
+        "askGone": "その質問はもう回答を待っていません。",
+        "batch": {
+          "agent_one": "エージェント {{count}} 件",
+          "agent_other": "エージェント {{count}} 件",
+          "allAnswered": "{{count}} 件すべて回答済み",
+          "answered": "{{count}} 件は回答済み",
+          "from": "{{sources}} から",
+          "loop_one": "ループ {{count}} 件",
+          "loop_other": "ループ {{count}} 件",
+          "needYou": "{{count}} 件があなたを待っています",
+          "other_one": "その他 {{count}} 件",
+          "other_other": "その他 {{count}} 件",
+          "watcher_one": "ウォッチャー {{count}} 件",
+          "watcher_other": "ウォッチャー {{count}} 件",
+          "workstream_one": "ワークストリーム {{count}} 件",
+          "workstream_other": "ワークストリーム {{count}} 件"
+        },
+        "claim": {
+          "checked": "{{label}} · {{state}} · {{time}} に確認",
+          "relayed": "{{source}} による · {{age}}"
+        },
+        "day": {
+          "actions_one": "操作 {{count}} 件",
+          "actions_other": "操作 {{count}} 件",
+          "passed_one": "あなたに渡したもの {{count}} 件",
+          "passed_other": "あなたに渡したもの {{count}} 件",
+          "quiet": "ログに新しい記録はありません",
+          "refused_one": "Quirky が拒否 {{count}} 件",
+          "refused_other": "Quirky が拒否 {{count}} 件",
+          "settled_one": "代わりに解決 {{count}} 件",
+          "settled_other": "代わりに解決 {{count}} 件",
+          "since": "{{time}} 以降: {{counts}}",
+          "youActed_one": "あなたの変更 {{count}} 件",
+          "youActed_other": "あなたの変更 {{count}} 件"
+        },
+        "details": "詳細",
+        "kind": {
+          "ask": "質問",
+          "failed": "失敗",
+          "finished": "完了",
+          "heimdallApproval": "ウォッチャーの承認",
+          "heimdallEscalation": "ウォッチャーのエスカレーション",
+          "loopCap": "ループが上限に達しました",
+          "loopNeedsYou": "ループがあなたを必要としています",
+          "loopPaused": "ループ一時停止中",
+          "reopened": "再オープン",
+          "workstreamDecision": "ワークストリームの決定",
+          "workstreamEscalation": "ワークストリームのエスカレーション"
+        },
+        "loop": {
+          "extend": "延長して再開",
+          "resume": "再開",
+          "stop": "停止"
+        },
+        "openOnHost": "{{host}} で開く",
+        "pairedHost": "ペアリング済みホスト",
+        "refreshed": "アバターを更新しました · {{time}}",
+        "rule": {
+          "enforced": "Quirky が強制",
+          "makeRule": "ルールにする",
+          "notNow": "今はしない",
+          "saved": "ルールを保存しました:",
+          "shown": "アバターに表示",
+          "suggests": "アバターがルールを提案しています"
+        },
+        "scope": {
+          "change": "範囲を変更",
+          "chip": "範囲: {{scope}}",
+          "global": "すべてのプロジェクト",
+          "narrow": "適用先",
+          "project": "プロジェクト: {{name}}",
+          "repo": "リポジトリ: {{name}}",
+          "workstream": "ワークストリーム: {{name}}"
+        },
+        "settled": {
+          "reopen": "再オープン",
+          "reopened": "再オープン済み",
+          "title": "代わりに解決しました",
+          "underRule": "ルール「{{rule}}」に基づく"
+        }
+      },
+      "composer": {
+        "disabled": "アバターは実行されていません",
+        "label": "アバターにメッセージを送る",
+        "send": "送信"
+      },
+      "context": {
+        "clear": "見ている画面を送らない",
+        "home": "ホーム",
+        "seeing": "表示中"
+      },
+      "down": {
+        "crashed": "アバターが実行されていないため、ワークストリーム、ループ、エージェントからの連絡は直接届きます。",
+        "disabled": "アバターがオフのため、ワークストリーム、ループ、エージェントからの連絡は直接届きます。",
+        "noEngine": "アバターのエンジンでは実行できません。設定で Claude を選んでください。",
+        "openSettings": "設定を開く",
+        "restart": "再起動",
+        "restartBudget": "再起動が多すぎたためアバターは停止しました。ワークストリーム、ループ、エージェントからの連絡は直接届きます。",
+        "turnOn": "オンにする",
+        "usage": "アバターの使用量が上限に達したため、リセットされるまでワークストリーム、ループ、エージェントからの連絡は直接届きます。"
+      },
+      "empty": {
+        "greeting": "こんにちは。Quirky で動いているすべてへの入り口です。やりたいことを教えてくれれば始めます。判断が必要なことはお知らせします。",
+        "nothingWaiting": "あなたを待っているものはありません",
+        "status": "現在: プロジェクト {{projects}} 件、実行中のワークストリーム {{workstreams}} 件、{{waiting}}。",
+        "waiting": "{{count}} 件があなたを待っています"
+      },
+      "floor": {
+        "badge": "常にあなたに届きます · {{reason}}",
+        "fromHost": "{{source}} · {{host}} 上",
+        "noSummary": "アバターは要約を付けていません。",
+        "note": "ルールにかかわらず、アバターはこれを決められません。",
+        "originalWords": "依頼者が書いた内容",
+        "reason": {
+          "approval": "あなたの承認が必要です",
+          "irreversible": "元に戻せません",
+          "scopeChange": "スコープが変わります"
+        },
+        "summary": "アバターの要約",
+        "yourAnswer": "あなたの回答"
+      },
+      "header": {
+        "name": "アバター",
+        "rules": "ルール ({{count}})",
+        "stopped": "停止中",
+        "usage": "{{percent}}% 使用",
+        "usageWithReset": "{{percent}}% 使用 · {{time}} にリセット"
+      },
+      "items": {
+        "approve": "承認",
+        "dismiss": "閉じる",
+        "extend": "延長",
+        "open": "開く",
+        "openOnHost": "{{host}} で開く",
+        "resume": "再開",
+        "sourceAsk": "エージェントからの質問",
+        "sourceLiaison": "ワークストリームのリエゾン",
+        "sourceLoop": "ループ",
+        "sourceWatcher": "ウォッチャー",
+        "sourceWork": "作業",
+        "stop": "停止する"
+      },
+      "pane": {
+        "starting": "アバターを起動しています…"
+      },
+      "rules": {
+        "acceptedSuggestion": "{{day}} に提案を承認",
+        "back": "アバター",
+        "confirm": "確定",
+        "description": "アバターとワークストリームのリエゾンが従うルールです。チャットで「そのルールは忘れて」と言うか、ここで削除してください。",
+        "empty": "ルールはまだありません。アバターに「今後は…」や「…する前に必ず確認して」と伝えると、ここに表示されます。",
+        "enforced": "Quirky が適用",
+        "floorBody": "破壊的な操作と Quirky の承認カテゴリ · 任せた作業の範囲外のこと · 目標の範囲や受け入れ条件の変更 · 元に戻せないこと",
+        "floorTitle": "常にあなたに届くもの (固定)",
+        "proposed": "提案",
+        "remove": "削除",
+        "scopeGlobal": "すべてのプロジェクト",
+        "scopeProject": "プロジェクト: {{name}}",
+        "scopeRepo": "リポジトリ: {{name}}",
+        "scopeWorkstream": "ワークストリーム: {{name}}",
+        "shown": "アバターに表示",
+        "shownWithLiaison": "アバターとリエゾンに表示",
+        "suggested": "{{day}} に提案",
+        "title": "ルール",
+        "youSaid": "{{day}} にあなたが指定"
+      },
+      "settings": {
+        "description": "Quirky で動いているすべてにつながる、常時稼働のエージェントチャット。",
+        "enabled": "アバターを実行",
+        "enabledHint": "オフの間は、ワークストリーム、ループ、エージェントからの連絡が直接届きます。",
+        "engine": "エンジン",
+        "engineHint": "アバターを実行できるエンジンは Claude だけです。",
+        "keywordAssistant": "アシスタント",
+        "keywordAvatar": "アバター",
+        "keywordEngine": "エンジン",
+        "title": "アバター",
+        "unavailable": "このホストではアバターを実行しません。"
+      },
+      "status": {
+        "idleAria": "アバターを開く",
+        "needsYou": "{{count}} 件の対応待ち",
+        "needsYouAria": "{{count}} 件があなたの対応を待っています。クリックしてアバターを開きます。",
+        "off": "アバター オフ",
+        "offAria": "アバターはオフです。クリックして開きます。",
+        "stopped": "アバター停止中",
+        "stoppedAria": "アバターは実行されていません。{{count}} 件が直接届いています。クリックして開きます。"
+      }
+    }
+  }
+}

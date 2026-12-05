@@ -1,0 +1,105 @@
+import { useState } from 'react'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
+import { translate } from '@/i18n/i18n'
+import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
+import { useAppStore } from '@/store'
+import { setAvatarEnabled, useAvatarState } from '../avatar/use-avatar-state'
+import { SettingsSection } from './SettingsSection'
+import { getAvatarSettingsSearchEntries } from './avatar-settings-nav-section'
+
+/** Claude is the only engine that runs the avatar with its one in-process tool. */
+const AVATAR_ENGINES = ['claude'] as const
+
+/** Turns the avatar on or off and shows its engine. Desktop only; there is no fallback engine to pick. */
+export function AvatarSettingsSection(): React.JSX.Element {
+  const enabled = useAppStore((s) => s.settings?.avatar?.enabled === true)
+  const engine = useAppStore((s) => s.settings?.avatar?.engine.agent ?? 'claude')
+  const { available } = useAvatarState()
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const toggle = (next: boolean): void => {
+    setPending(true)
+    setError(null)
+    void setAvatarEnabled(next)
+      .catch((caught: unknown) =>
+        setError(caught instanceof Error ? caught.message : String(caught))
+      )
+      .finally(() => setPending(false))
+  }
+  return (
+    <SettingsSection
+      id="avatar"
+      title={translate('components.avatar.settings.title', 'Avatar')}
+      description={translate(
+        'components.avatar.settings.description',
+        'One always-on agent chat into everything running in Quirky.'
+      )}
+      searchEntries={getAvatarSettingsSearchEntries()}
+    >
+      <div className="flex flex-col gap-4" data-testid="avatar-settings">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-col gap-0.5">
+            <Label htmlFor="avatar-enabled">
+              {translate('components.avatar.settings.enabled', 'Run the avatar')}
+            </Label>
+            <span className="text-xs text-muted-foreground">
+              {available
+                ? translate(
+                    'components.avatar.settings.enabledHint',
+                    'While it is off, workstreams, loops and agents reach you directly.'
+                  )
+                : translate(
+                    'components.avatar.settings.unavailable',
+                    "This host doesn't run the avatar."
+                  )}
+            </span>
+          </div>
+          <Switch
+            id="avatar-enabled"
+            checked={enabled}
+            disabled={!available || pending}
+            onCheckedChange={toggle}
+          />
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-col gap-0.5">
+            <Label htmlFor="avatar-engine">
+              {translate('components.avatar.settings.engine', 'Engine')}
+            </Label>
+            <span className="text-xs text-muted-foreground">
+              {translate(
+                'components.avatar.settings.engineHint',
+                'Claude is the only engine that can run the avatar.'
+              )}
+            </span>
+          </div>
+          <Select value={engine} disabled>
+            <SelectTrigger id="avatar-engine" size="sm" className="w-40">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {AVATAR_ENGINES.map((id) => (
+                <SelectItem key={id} value={id}>
+                  {structuredAgentLabel(id)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {error ? (
+          <p role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    </SettingsSection>
+  )
+}

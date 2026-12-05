@@ -26,6 +26,8 @@ import { useSourceControlDirtyItemOverride } from './fork-dirty-branch-indicator
 import { getSessionInfoActivityItem } from './fork-session-info/session-info-activity-item'
 import { useAskActivityItems } from './fork-ask-question-tool/ask-activity-item'
 import { useWorkstreamActivityItems } from '../fork-workstreams/workstream-activity-item'
+import { useAvatarActivityItems } from '../avatar/avatar-activity-item'
+import { canShowRightSidebarForView } from '@/lib/right-sidebar-visibility'
 import type { ActivityBarItem } from './activity-bar-buttons'
 
 export type RightSidebarActivityItems = {
@@ -105,9 +107,12 @@ export function useRightSidebarActivityItems({
   const issuesTriageCount = useIssuesTriageBadge()
   const askActivityItems = useAskActivityItems()
   const workstreamActivityItems = useWorkstreamActivityItems()
+  const avatarActivityItems = useAvatarActivityItems()
+  const sidebarViewAllowed = useAppStore((s) => canShowRightSidebarForView(s.activeView))
 
   const activityItems = useMemo<ActivityBarItem[]>(
     () => [
+      ...avatarActivityItems,
       {
         id: 'explorer',
         icon: Files,
@@ -175,6 +180,7 @@ export function useRightSidebarActivityItems({
     ],
     [
       askActivityItems,
+      avatarActivityItems,
       checksShortcut,
       explorerShortcut,
       issuesTriageCount,
@@ -187,14 +193,24 @@ export function useRightSidebarActivityItems({
     ]
   )
 
+  // views that hide the sidebar still show it on the avatar's tab, and only that tab
   const visibleItems = useMemo(
     () =>
-      getVisibleRightSidebarActivityItems(activityItems, {
-        isFolder,
-        isFolderWorkspace,
-        hasSshHost
-      }),
-    [activityItems, isFolder, isFolderWorkspace, hasSshHost]
+      !sidebarViewAllowed && avatarActivityItems.length > 0
+        ? avatarActivityItems
+        : getVisibleRightSidebarActivityItems(activityItems, {
+            isFolder,
+            isFolderWorkspace,
+            hasSshHost
+          }),
+    [
+      activityItems,
+      avatarActivityItems,
+      isFolder,
+      isFolderWorkspace,
+      hasSshHost,
+      sidebarViewAllowed
+    ]
   )
 
   const activeFolderWorkspaceKey = isFolderWorkspace ? (activeWorktreeId ?? null) : null
