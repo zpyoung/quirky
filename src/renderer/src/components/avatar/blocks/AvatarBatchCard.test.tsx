@@ -1,0 +1,137 @@
+// @vitest-environment happy-dom
+import '@testing-library/jest-dom/vitest'
+
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => ({
+  callRuntimeRpc: vi.fn(),
+  state: {} as Record<string, unknown>
+}))
+
+vi.mock('@/runtime/runtime-rpc-client', () => ({
+  callRuntimeRpc: (...args: unknown[]) => mocks.callRuntimeRpc(...args)
+}))
+vi.mock('@/store', () => ({
+  useAppStore: (selector: (state: Record<string, unknown>) => unknown) => selector(mocks.state)
+}))
+
+import { InAvatarChat, inboxItem } from '../avatar-test-fixtures'
+import { AvatarBatchCard } from './AvatarBatchCard'
+
+const DECISION = inboxItem({
+  id: 'itm_dec',
+  kind: 'workstream-decision',
+  source: { kind: 'liaison', id: 'dec_8', workstreamId: 'ws_1' },
+  holdKey: 'wsdec:ws_1:dec_8',
+  summary: 'Add decimal.js to web?'
+})
+const REMOTE_APPROVAL = inboxItem({
+  id: 'itm_appr',
+  kind: 'heimdall-approval',
+  hostId: 'runtime:env-1',
+  source: { kind: 'watcher', id: 'pr-418' },
+  holdKey: 'heimdall:w_1:e_1',
+  floor: 'approval',
+  originalText: 'Approve review fixes on PR #418?'
+})
+const LOOP = inboxItem({ id: 'itm_loop' })
+
+function items(): HTMLElement[] {
+  return screen.getAllByTestId('avatar-batch-item')
+}
+
+beforeEach(() => {
+  mocks.callRuntimeRpc.mockReset()
+  mocks.callRuntimeRpc.mockResolvedValue({ item: {} })
+  Object.assign(mocks.state, {
+    runtimeEnvironments: [{ id: 'env-1', name: 'build-box' }],
+    workstreamsById: {
+      ws_1: {
+        id: 'ws_1',
+        decisions: [
+          {
+            id: 'dec_8',
+            options: [
+              { id: 'helper', label: 'Write a local helper' },
+              { id: 'add', label: 'Add decimal.js' }
+            ],
+            presented: null
+          }
+        ]
+      }
+    },
+    pendingAsksByPaneKey: {},
+    globalAsks: [],
+    openWorkstreamDashboard: vi.fn(),
+    openDecisionDetail: vi.fn(),
+    openHeimdallPage: vi.fn()
+  })
+})
+
+afterEach(() => {
+  cleanup()
+})
+
+describe('AvatarBatchCard', () => {
+  it('chooses each item’s controls by kind and source host', () => {
+    render(
+      <InAvatarChat refresh={vi.fn()}>
+        <AvatarBatchCard
+          itemIds={['itm_dec', 'itm_appr', 'itm_loop', 'itm_gone']}
+          items={[DECISION, REMOTE_APPROVAL, LOOP]}
+        />
+      </InAvatarChat>
+    )
+    expect(screen.getByRole('heading')).toHaveTextContent(
+      /^3 need you\s*from 1 workstream, 1 watcher, 1 loop$/
+    )
+    const [decision, approval, loop] = items()
+    expect(within(decision).getByRole('button', { name: 'Add decimal.js' })).toBeInTheDocument()
+
+    expect(within(approval).getByTestId('avatar-floor-badge')).toHaveTextContent(
+      'Always comes to you · needs your approval'
+    )
+    expect(within(approval).getByTestId('avatar-batch-original')).toHaveTextContent(
+      'Approve review fixes on PR #418?'
+    )
+    expect(within(approval).queryByRole('button', { name: 'Approve' })).toBeNull()
+    fireEvent.click(within(approval).getByRole('button', { name: 'Open on build-box' }))
+    expect(mocks.state.openHeimdallPage).toHaveBeenCalled()
+
+    expect(
+      within(loop)
+        .getAllByRole('button')
+        .map((button) => button.textContent)
+    ).toEqual(['Details', 'Extend and resume', 'Stop'])
+    fireEvent.click(within(loop).getByRole('button', { name: 'Stop' }))
+    expect(mocks.callRuntimeRpc).toHaveBeenCalledWith({ kind: 'local' }, 'avatar.answer', {
+      itemId: 'itm_loop',
+      optionId: 'stop'
+    })
+    expect(screen.getByText('1 already answered')).toBeInTheDocument()
+  })
+
+  it('answers a watcher approval on this machine in place', () => {
+    render(
+      <InAvatarChat refresh={vi.fn()}>
+        <AvatarBatchCard itemIds={['itm_appr']} items={[{ ...REMOTE_APPROVAL, hostId: 'local' }]} />
+      </InAvatarChat>
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+    expect(mocks.callRuntimeRpc).toHaveBeenCalledWith({ kind: 'local' }, 'avatar.answer', {
+      itemId: 'itm_appr',
+      optionId: 'yes'
+    })
+  })
+
+  it('folds to one quiet line once every item is answered', () => {
+    render(
+      <InAvatarChat refresh={vi.fn()}>
+        <AvatarBatchCard itemIds={['itm_dec', 'itm_loop']} items={[]} />
+      </InAvatarChat>
+    )
+    expect(screen.queryByTestId('avatar-batch')).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('All 2 answered')
+  })
+})
