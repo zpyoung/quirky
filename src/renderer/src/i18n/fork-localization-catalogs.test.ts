@@ -44,6 +44,9 @@ describe('registerForkLocalizationCatalogs', () => {
             settings: expect.objectContaining({ forkSessionHandoff: expect.any(Object) })
           })
         }),
+        expect.objectContaining({
+          components: expect.objectContaining({ avatar: expect.any(Object) })
+        }),
         expect.objectContaining({ auto: expect.any(Object) }),
         expect.objectContaining({
           fork: expect.objectContaining({
@@ -68,6 +71,9 @@ describe('registerForkLocalizationCatalogs', () => {
           components: expect.objectContaining({
             settings: expect.objectContaining({ forkSessionHandoff: expect.any(Object) })
           })
+        }),
+        expect.objectContaining({
+          components: expect.objectContaining({ avatar: expect.any(Object) })
         }),
         expect.objectContaining({ auto: expect.any(Object) }),
         expect.objectContaining({

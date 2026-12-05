@@ -115,9 +115,14 @@ async function discoverForkCatalogs(root) {
       if (!entry.isDirectory()) {
         continue
       }
-      if (entry.name.startsWith('fork-')) {
+      const featureEntries = await fs.readdir(filePath, { withFileTypes: true })
+      const ownsCatalog =
+        entry.name.startsWith('fork-') ||
+        featureEntries.some(
+          (featureEntry) => featureEntry.isFile() && featureEntry.name === 'localization-catalog.ts'
+        )
+      if (ownsCatalog) {
         // `locales` plus any sibling `locales-<area>` folder, so parallel UI areas own separate files
-        const featureEntries = await fs.readdir(filePath, { withFileTypes: true })
         const localesDirNames = featureEntries
           .filter(
             (featureEntry) =>
