@@ -18,11 +18,13 @@ import { readAgentSessionRecordStore } from '../runtime/orchestration/structured
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { bindAvatarRuntime } from '../runtime/rpc/methods/avatar'
 import { onStructuredAgentSessionHostInstalled } from '../runtime/structured-agent-session-runtime'
-import { AvatarGate } from './avatar-gate'
+import { avatarHoldFor, createAvatarAuthority } from './avatar-authority'
+import type { AvatarGate } from './avatar-gate'
 import { ensureAvatarHome, AVATAR_HOME_NAME } from './avatar-home'
 import { bindAvatarLaunch } from './avatar-launch-binding'
 import { AvatarRuntime } from './avatar-runtime'
 import type { AvatarLauncher, AvatarSessionHost } from './avatar-runtime-ports'
+import { setAvatarSessionIdProvider } from './avatar-session-identity'
 import { createAvatarSessionStateFile } from './avatar-session-state-file'
 import type { AvatarStores } from './avatar-stores'
 
@@ -130,9 +132,9 @@ function createAvatarLauncher(runtime: QuirkyRuntimeService, store: Store): Avat
 export function startAvatar(
   runtime: QuirkyRuntimeService,
   store: Store,
-  stores: AvatarStores,
-  isServeMode: boolean
+  options: { stores: AvatarStores; userDataPath: string; isServeMode: boolean }
 ): AvatarRuntime | null {
+  const { stores, userDataPath, isServeMode } = options
   if (isServeMode) {
     return null
   }
@@ -153,9 +155,16 @@ export function startAvatar(
       endTurn: (turnId) => gate?.endTurn(turnId)
     }
   })
-  gate = new AvatarGate()
+  gate = createAvatarAuthority({
+    runtime,
+    stores,
+    userDataPath,
+    session: avatar,
+    hold: avatarHoldFor(runtime).port
+  }).gate
   bindAvatarLaunch(avatar.launchBinding())
   bindAvatarRuntime(runtime, avatar)
+  setAvatarSessionIdProvider(() => avatar.currentSessionId())
   store.onSettingsChanged((updates) => {
     if (updates.avatar !== undefined) {
       void avatar
@@ -166,7 +175,10 @@ export function startAvatar(
     }
   })
   onStructuredAgentSessionHostInstalled(() => avatar.hostInstalled())
-  app.once('will-quit', () => avatar.dispose())
+  app.once('will-quit', () => {
+    setAvatarSessionIdProvider(null)
+    avatar.dispose()
+  })
   if (avatarSettings(store).enabled) {
     const timer = setTimeout(() => {
       void avatar.start().catch((error: unknown) => console.warn('[avatar] could not start', error))

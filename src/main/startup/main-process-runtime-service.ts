@@ -180,7 +180,11 @@ export function initializeMainProcessRuntime(): QuirkyRuntimeService {
   )
   bindAvatarStores(runtime, avatarStores)
   bindAvatarUserMethods(runtime, { stores: avatarStores, userDataPath: getCanonicalUserDataPath })
-  startAvatar(runtime, store, avatarStores, state.isServeMode)
+  startAvatar(runtime, store, {
+    stores: avatarStores,
+    userDataPath: getCanonicalUserDataPath(),
+    isServeMode: state.isServeMode
+  })
   startClaudeSuppressionVerdictPublisher({
     store,
     ipcMain,
