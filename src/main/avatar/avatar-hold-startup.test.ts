@@ -11,14 +11,19 @@ import type * as NotificationDeliveryService from '../notifications/notification
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { AvatarDatabase } from './avatar-database'
-import { AVATAR_LATE_NOTE } from './avatar-direct-delivery'
+import { AVATAR_LATE_NOTE, avatarItemNotificationId } from './avatar-direct-delivery'
 import { setAvatarHold } from './avatar-hold'
 import { startAvatarHold } from './avatar-hold-startup'
 import { decisionOfferInput, heimdallEscalationOfferInput } from './avatar-offer-inputs'
 import { createAvatarStores } from './avatar-stores'
 
 const boundary = vi.hoisted(() => {
-  const dispatched: { title?: string; body?: string; source?: string }[] = []
+  const dispatched: {
+    title?: string
+    body?: string
+    source?: string
+    notificationId?: string
+  }[] = []
   const quit: (() => void)[] = []
   return { dispatched, quit }
 })
@@ -36,7 +41,7 @@ vi.mock('electron', () => ({
 vi.mock('../notifications/notification-delivery-service', async (importOriginal) => ({
   ...(await importOriginal<typeof NotificationDeliveryService>()),
   getActiveNotificationDeliveryService: () => ({
-    dispatch: (request: { title?: string; body?: string; source?: string }) => {
+    dispatch: (request: (typeof boundary.dispatched)[number]) => {
       boundary.dispatched.push(request)
       return { delivered: true }
     }
@@ -94,12 +99,15 @@ describe('the desktop hold at an item deadline', () => {
     expect(boundary.dispatched).toEqual([
       expect.objectContaining({
         source: 'avatar',
+        notificationId: avatarItemNotificationId(item.id),
         title: 'A watcher needs you',
         body: `the owner gave up on PR #418\n${AVATAR_LATE_NOTE}`
       })
     ])
     expect(stores.inbox.get(item.id)?.state).toBe('delivered-direct')
-    expect(stores.deliveries.receipt(item.id)).not.toBeNull()
+    expect(stores.deliveries.receipt(item.id)).toEqual(
+      expect.objectContaining({ notificationId: avatarItemNotificationId(item.id) })
+    )
     expect(stores.log.list({}).filter((entry) => entry.kind === 'delivered-direct')).toEqual([
       expect.objectContaining({
         body: { itemId: item.id, itemKind: 'heimdall-escalation', reason: 'deadline' }

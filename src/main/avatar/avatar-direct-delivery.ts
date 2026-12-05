@@ -60,6 +60,25 @@ function isDecisionRequest(
   return 'workstreamId' in request && 'decisionId' in request && !('source' in request)
 }
 
+/** The id a notice the avatar originates carries, so it can be replaced and dismissed. */
+export function avatarItemNotificationId(itemId: string): string {
+  return `avatar:item:${itemId}`
+}
+
+/** An avatar-sourced notice has no id at the offer site; it takes one from its item here. */
+function stampedNotice(item: InboxItem, notice: DirectNotice): DirectNotice {
+  const request = notice.request
+  if (
+    request === null ||
+    !isDispatchRequest(request) ||
+    request.source !== 'avatar' ||
+    request.notificationId
+  ) {
+    return notice
+  }
+  return { ...notice, request: { ...request, notificationId: avatarItemNotificationId(item.id) } }
+}
+
 function notificationIdOf(notice: DirectNotice): string | null {
   const request = notice.request
   if (request === null) {
@@ -143,10 +162,10 @@ export function createAvatarDirectDelivery(deps: {
 }): AvatarDirectDelivery {
   return {
     deliverHeldItemDirect: (item, reason) => {
-      const notice = item.directNotice
-      if (notice === null) {
+      if (item.directNotice === null) {
         return Promise.resolve(true)
       }
+      const notice = stampedNotice(item, item.directNotice)
       return notifyWithReceipt(
         deps.receipts,
         { itemId: item.id, channel: notice.channel, notificationId: notificationIdOf(notice) },

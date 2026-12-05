@@ -159,7 +159,7 @@ export function heimdallApprovalOfferInput(
 
 /**
  * A watcher's owner gave the deviation up to you. The source has never notified, so the direct
- * notice is new; its `notificationId` is stamped from the item id at delivery.
+ * notice is new; direct delivery stamps its `notificationId` from the item id.
  */
 export function heimdallEscalationOfferInput(
   subject: WatcherOfferSubject,
