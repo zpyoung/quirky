@@ -16,7 +16,7 @@ import { buildNotificationOptions } from '../ipc/notification-options'
 import { translateMain } from '../i18n/main-i18n'
 import { reserveNotificationCooldown } from '../../shared/notification-burst-cooldown'
 import { isWorkspaceQuiet } from '../runtime/workspace-notification-mute'
-import { isHeldByAvatar } from '../avatar/avatar-offer'
+import { getAvatarHold } from '../avatar/avatar-hold'
 
 export type NotificationDeliveryDependencies = {
   readNotificationSettings: () => NotificationSettings
@@ -107,7 +107,8 @@ export function createNotificationDeliveryService(
 
   const service: NotificationDeliveryService = {
     dispatch: (request) => {
-      if (request.holdKey !== undefined && isHeldByAvatar(request.holdKey)) {
+      if (request.holdKey !== undefined && getAvatarHold()?.isHeld(request.holdKey)) {
+        console.info('[notifications] held-by-avatar', request.holdKey)
         return { delivered: false, reason: 'held-by-avatar' }
       }
       if (isQuietAgentAlert(request)) {

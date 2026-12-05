@@ -39,6 +39,7 @@ import { setAvatarStartedTargets } from '../avatar/avatar-started-work'
 import { bindAvatarStores } from '../runtime/rpc/methods/avatar'
 import { bindAvatarUserMethods } from '../avatar/avatar-authority'
 import { startAvatar } from '../avatar/avatar-registration'
+import { startAvatarHold } from '../avatar/avatar-hold-startup'
 import { startClaudeSuppressionVerdictPublisher } from '../fork-ask-question-tool/claude-suppression-verdict-publisher'
 import { getDashboardPopoutWindow } from '../window/dashboard-popout-window'
 import {
@@ -182,6 +183,11 @@ export function initializeMainProcessRuntime(): QuirkyRuntimeService {
   bindAvatarStores(runtime, avatarStores)
   setAvatarStartedTargets(avatarStores.targets)
   bindAvatarUserMethods(runtime, { stores: avatarStores, userDataPath: getCanonicalUserDataPath })
+  startAvatarHold(runtime, store, {
+    stores: avatarStores,
+    userDataPath: getCanonicalUserDataPath(),
+    isServeMode: state.isServeMode
+  })
   startAvatar(runtime, store, {
     stores: avatarStores,
     userDataPath: getCanonicalUserDataPath(),

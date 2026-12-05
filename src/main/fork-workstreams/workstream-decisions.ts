@@ -77,7 +77,8 @@ export type WorkstreamDecisionsDeps = Omit<DecisionAskDeps, 'workstreams'> & {
  * the dashboard, mobile and chat cards share one path.
  */
 export class WorkstreamDecisions {
-  private readonly asks: DecisionAsks
+  /** Public so the avatar's direct delivery can send a held decision at once (`sendNow`). */
+  readonly asks: DecisionAsks
   private readonly settling = new Map<string, Promise<void>>()
   private readonly withdrawals: WorkerDecisionWithdrawals
   private stopListening: (() => void) | null = null

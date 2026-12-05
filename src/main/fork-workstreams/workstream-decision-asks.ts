@@ -15,6 +15,7 @@ import {
   type DecisionAvatarPort
 } from './workstream-decision-avatar'
 import { batchNotificationId, DecisionBatches } from './workstream-decision-batches'
+import { sendDecisionNow } from './workstream-decision-send-now'
 import {
   askNotificationId,
   decisionRequestId,
@@ -289,6 +290,14 @@ export class DecisionAsks {
     if (offerDecisionToAvatar(this.deps.avatar, workstream, decision, canMove) === 'direct') {
       await this.sendNow(workstream.id, decision.id)
     }
+  }
+
+  /**
+   * Sends one waiting decision to the user at once, for a decision the avatar held and didn't get
+   * to; it never waits through a liaison window, after a restart included.
+   */
+  sendNow(workstreamId: string, decisionId: string): Promise<void> {
+    return sendDecisionNow(this.deps.workstreams, this.batches, workstreamId, decisionId)
   }
 
   /** Retires the notification a settled decision was part of, once nothing in it is still open, and its avatar item. */

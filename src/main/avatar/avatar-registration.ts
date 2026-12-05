@@ -21,6 +21,8 @@ import { onStructuredAgentSessionHostInstalled } from '../runtime/structured-age
 import { avatarHoldFor, createAvatarAuthority } from './avatar-authority'
 import type { AvatarGate } from './avatar-gate'
 import { ensureAvatarHome, AVATAR_HOME_NAME } from './avatar-home'
+import { getAvatarHold } from './avatar-hold'
+import { createAvatarPresenceRelease } from './avatar-hold-startup'
 import { bindAvatarLaunch } from './avatar-launch-binding'
 import { AvatarRuntime } from './avatar-runtime'
 import type { AvatarLauncher, AvatarSessionHost } from './avatar-runtime-ports'
@@ -150,6 +152,7 @@ export function startAvatar(
     stateFile: createAvatarSessionStateFile(() => store.getProfileStorageDirectory()),
     host: () => installedHost(runtime),
     launcher: createAvatarLauncher(runtime, store),
+    presence: createAvatarPresenceRelease(runtime, userDataPath, getAvatarHold),
     gate: {
       invoke: (sessionId, call) => requireGate(gate).invoke(sessionId, call),
       endTurn: (turnId) => gate?.endTurn(turnId)

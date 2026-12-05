@@ -201,7 +201,7 @@ export class AvatarHold implements AvatarHoldPort {
       const item = this.deps.persistence.get(itemId)
       if (item === null) {
         states.set(itemId, null)
-      } else if (item.hostId !== this.deps.hostId && item.remoteItemId !== null) {
+      } else if (item.hostId !== this.deps.hostId) {
         remote.set(item.hostId, [...(remote.get(item.hostId) ?? []), item])
       } else {
         states.set(itemId, this.releaseOwn(item, outcome))
@@ -217,6 +217,26 @@ export class AvatarHold implements AvatarHoldPort {
     )
     this.scheduleDeadline()
     return { items: itemIds.map((itemId) => ({ itemId, state: states.get(itemId) ?? null })) }
+  }
+
+  /**
+   * Releases only this host's own items, for `avatarInbox.release` from the avatar host; it never
+   * forwards. Unknown ids and mirrored items answer null.
+   */
+  releaseLocal(
+    itemIds: string[],
+    outcome: HoldReleaseOutcome
+  ): { items: { itemId: string; state: InboxItemState | null }[] } {
+    const items = itemIds.map((itemId) => {
+      const item = this.deps.persistence.get(itemId)
+      return {
+        itemId,
+        state:
+          item === null || item.hostId !== this.deps.hostId ? null : this.releaseOwn(item, outcome)
+      }
+    })
+    this.scheduleDeadline()
+    return { items }
   }
 
   /** Resolves this host's open item under `holdKey`, for a source that knows the key but not the item. */
