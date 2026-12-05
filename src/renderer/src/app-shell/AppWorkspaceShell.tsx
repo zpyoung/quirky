@@ -9,6 +9,7 @@ import { IssueQuickCreateDialog } from '../components/issues/IssueQuickCreateDia
 import { IssueStartWorkDialog } from '../components/issues/IssueStartWorkDialog'
 import { IssuesTriageBadgeRetainer } from '../components/issues/IssuesTriageBadgeRetainer'
 import { FloatingTerminalToggleButton } from '../components/floating-terminal/FloatingTerminalToggleButton'
+import { AvatarFloatingButton } from '../components/avatar/AvatarFloatingButton'
 import { WorkstreamBreadcrumb } from '../components/fork-workstreams/WorkstreamBreadcrumb'
 import { openWorkstreamOrchestrator } from '../components/fork-workstreams/WorkstreamsSidebarSection'
 import { TerminalWorkbenchContainer } from '../components/TerminalWorkbenchContainer'
@@ -37,6 +38,7 @@ const WorkstreamDashboardPage = lazy(
   () => import('../components/fork-workstreams/dashboard/WorkstreamDashboardPage')
 )
 const IssuesPage = lazy(() => import('../components/issues/IssuesPage'))
+const AvatarRulesView = lazy(() => import('../components/avatar/AvatarRulesView'))
 const Terminal = lazy(() => import('../components/Terminal'))
 
 type WorktreeSidebarScrollRefs = {
@@ -119,6 +121,7 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
       ) : null}
       {activeView === 'workstreams-archive' ? <WorkstreamArchivePage /> : null}
       {activeView === 'workstream-dashboard' ? <WorkstreamDashboardRoute /> : null}
+      {activeView === 'avatar-rules' ? <AvatarRulesView /> : null}
       {activeView === 'terminal' && creationLayoutActive && activePendingCreationId ? (
         <WorktreeCreationPanel
           creationId={activePendingCreationId}
@@ -142,6 +145,7 @@ export function AppWorkspaceShell(props: {
   const scrollOffsetRef = useRef(0)
   const scrollAnchorRef = useRef<VirtualizedScrollAnchor>(null)
   const sidebarScrollRefs = { scrollOffsetRef, scrollAnchorRef }
+  const statusBarVisible = useAppStore((s) => s.statusBarVisible)
 
   return (
     // Why: workspace activation is a hot path; activeWorktreeId in reset keys would remount whole surfaces during wake.
@@ -260,6 +264,7 @@ export function AppWorkspaceShell(props: {
                     </RecoverableRenderErrorBoundary>
                   </Suspense>
                 </div>
+                {statusBarVisible ? null : <AvatarFloatingButton />}
                 {floatingWorkspace.showToggleButton ? (
                   <FloatingTerminalToggleButton
                     open={floatingWorkspace.open}
