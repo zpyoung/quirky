@@ -7,6 +7,7 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import type { StandingRule } from '../../../../shared/fork-workstreams/workstream-decision-types'
 import { DecisionActionError, useWorkstreamMutationAction } from './WorkstreamDecisionBatchRow'
+import { WorkstreamPermissionSwitches } from './WorkstreamPermissionSwitches'
 
 function RuleRow({
   rule,
@@ -48,6 +49,7 @@ export function StandingRulesSheet({
 }): React.JSX.Element {
   const rules = useAppStore((state) => selectActiveRules(state, workstreamId))
   const decisions = useAppStore((state) => state.workstreamsById[workstreamId]?.decisions)
+  const settings = useAppStore((state) => state.workstreamsById[workstreamId]?.settings)
   const [text, setText] = useState('')
   const action = useWorkstreamMutationAction(workstreamId)
   const trimmed = text.trim()
@@ -137,6 +139,9 @@ export function StandingRulesSheet({
             </Button>
           </div>
           <DecisionActionError error={action.error} />
+          {settings ? (
+            <WorkstreamPermissionSwitches workstreamId={workstreamId} settings={settings} />
+          ) : null}
           <section data-testid="standing-rules-floor" className="flex flex-col gap-1">
             <h3 className="text-sm font-semibold">
               {translate(

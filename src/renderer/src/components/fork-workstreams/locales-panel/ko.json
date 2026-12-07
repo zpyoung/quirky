@@ -31,7 +31,9 @@
         "notInWorkstream": "이 작업 공간은 워크스트림에 속해 있지 않습니다.",
         "close": "워크스트림 닫기…",
         "turnOnLiaison": "연락 담당 켜기",
-        "turnOnLiaisonFailed": "연락 담당을 켤 수 없습니다"
+        "turnOnLiaisonFailed": "연락 담당을 켤 수 없습니다",
+        "autoApproveWorkerStarts": "묻지 않고 워커 시작",
+        "autoApproveWorkerStartsHint": "이 워크스트림이 이미 작업 중인 저장소의 워크트리에서"
       }
     }
   }

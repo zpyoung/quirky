@@ -120,6 +120,7 @@ export type WorkstreamSignalKind =
   | 'todo-changed'
   | 'escalation-settled'
   | 'member-changed'
+  | 'approval-answered'
   | 'worker-quiet'
   | LiaisonSignalKind
 

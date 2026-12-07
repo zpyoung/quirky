@@ -31,7 +31,9 @@
         "notInWorkstream": "このワークスペースはワークストリームに含まれていません。",
         "close": "ワークストリームを閉じる…",
         "turnOnLiaison": "リエゾンをオンにする",
-        "turnOnLiaisonFailed": "リエゾンをオンにできませんでした"
+        "turnOnLiaisonFailed": "リエゾンをオンにできませんでした",
+        "autoApproveWorkerStarts": "確認せずにワーカーを開始",
+        "autoApproveWorkerStartsHint": "このワークストリームが既に作業しているリポジトリのワークツリーで"
       }
     }
   }

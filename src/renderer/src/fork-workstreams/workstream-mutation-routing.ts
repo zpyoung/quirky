@@ -9,7 +9,8 @@ import type {
   WorkstreamSetLiaisonEnabledParams,
   WorkstreamSummaryMarkSeenParams,
   WorkstreamTodoAddParams,
-  WorkstreamTodoUpdateParams
+  WorkstreamTodoUpdateParams,
+  WorkstreamUpdateSettingsParams
 } from '../../../shared/fork-workstreams/workstream-types'
 import type { WorkstreamRpcMethod } from '../../../shared/fork-workstreams/workstream-rpc-contract'
 import type { WorkstreamsBridge } from '../../../shared/fork-workstreams/workstreams-bridge-contract'
@@ -28,6 +29,7 @@ export type WorkstreamMutationShapes = {
   todoAdd: { params: WorkstreamTodoAddParams; result: WorkstreamMutationResult }
   todoUpdate: { params: WorkstreamTodoUpdateParams; result: WorkstreamMutationResult }
   summaryMarkSeen: { params: WorkstreamSummaryMarkSeenParams; result: WorkstreamMutationResult }
+  updateSettings: { params: WorkstreamUpdateSettingsParams; result: WorkstreamMutationResult }
 }
 
 export type WorkstreamMutationMethod = keyof WorkstreamMutationShapes
@@ -46,7 +48,8 @@ const RPC_METHOD_BY_MUTATION = {
   ruleRemove: 'workstream.ruleRemove',
   todoAdd: 'workstream.todoAdd',
   todoUpdate: 'workstream.todoUpdate',
-  summaryMarkSeen: 'workstream.summaryMarkSeen'
+  summaryMarkSeen: 'workstream.summaryMarkSeen',
+  updateSettings: 'workstream.updateSettings'
 } as const satisfies Record<WorkstreamMutationMethod, WorkstreamRpcMethod>
 
 const LOCAL_MUTATION_CALLERS: {
@@ -62,7 +65,8 @@ const LOCAL_MUTATION_CALLERS: {
   ruleRemove: (bridge, params) => bridge.ruleRemove(params),
   todoAdd: (bridge, params) => bridge.todoAdd(params),
   todoUpdate: (bridge, params) => bridge.todoUpdate(params),
-  summaryMarkSeen: (bridge, params) => bridge.summaryMarkSeen(params)
+  summaryMarkSeen: (bridge, params) => bridge.summaryMarkSeen(params),
+  updateSettings: (bridge, params) => bridge.updateSettings(params)
 }
 
 /** This window has no preload workstreams bridge to carry a mutation for a locally owned record. */

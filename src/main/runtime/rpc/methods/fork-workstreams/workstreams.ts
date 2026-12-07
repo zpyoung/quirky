@@ -185,6 +185,9 @@ export const WORKSTREAM_METHODS = [
     permission: 'workspace',
     params: workstreamUpdateSettingsParams,
     handler: async (params, context) => {
+      if (params.autoApproveWorkerStarts !== undefined) {
+        assertUserTransport(context)
+      }
       const { service, id } = await targetOf(context, 'workstream.updateSettings', params)
       return { workstream: projectWorkstreamForWire(await service.updateSettings(id, params)) }
     }

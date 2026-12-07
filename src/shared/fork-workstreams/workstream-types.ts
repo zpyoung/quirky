@@ -115,6 +115,8 @@ export type WorkstreamSettings = {
   defaultWorkerAgent: string | null
   /** Absent on records written before the liaison existed; read as false. */
   liaisonEnabled?: boolean
+  /** The user lets the orchestrator start workers in worktrees of the workstream's own repos without asking. Absent reads as false. */
+  autoApproveWorkerStarts?: boolean
 }
 
 export type Workstream = {
@@ -200,6 +202,7 @@ export type WorkstreamUpdateSettingsParams = {
   id: string
   workerCap?: number
   defaultWorkerAgent?: string
+  autoApproveWorkerStarts?: boolean
 }
 
 export type WorkstreamMemberParams = { id: string; hostId: string; workspaceKey: WorkspaceKey }

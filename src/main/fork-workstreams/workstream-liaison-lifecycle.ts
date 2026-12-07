@@ -264,6 +264,21 @@ export class WorkstreamLiaisonSignals {
     }
   }
 
+  /** Tells the orchestrator the user answered an approval it stopped waiting on. */
+  lateApproval(id: string, input: { summary: string; approved: boolean }): void {
+    this.send(
+      id,
+      {
+        kind: 'approval-answered',
+        subject: randomUUID(),
+        summary: input.approved
+          ? `The user approved: ${input.summary}. Re-run the same command; it goes through without asking again.`
+          : `The user declined: ${input.summary}. Don't retry it unless the user asks.`
+      },
+      'orchestrator'
+    )
+  }
+
   /** Wakes the liaison with an orchestrator report, only while it is running. */
   orchestratorReport(id: string, text: string, refs?: Partial<DecisionRefs>): void {
     if (!this.liaisonIsRunning(id)) {

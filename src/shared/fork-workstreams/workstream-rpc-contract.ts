@@ -142,7 +142,9 @@ export const workstreamCreateResult = workstreamResult
 export const workstreamUpdateSettingsParams = z.object({
   id: z.string(),
   workerCap: workerCapSchema.optional(),
-  defaultWorkerAgent: z.string().optional()
+  defaultWorkerAgent: z.string().optional(),
+  /** Only the user may set it, from the app; any agent caller is refused. */
+  autoApproveWorkerStarts: z.boolean().optional()
 })
 export const workstreamUpdateSettingsResult = workstreamResult
 
