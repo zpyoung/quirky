@@ -6,6 +6,8 @@ export type MobileSegment<Value extends string> = {
   label: string
   /** Drawn in the muted text color but still selectable, for a de-emphasized option. */
   muted?: boolean
+  /** Draws a dot after the label for a segment with something waiting on the user. */
+  attention?: boolean
 }
 
 type Props<Value extends string> = {
@@ -39,7 +41,9 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
             aria-checked={active}
             accessibilityState={{ disabled: props.disabled === true }}
             disabled={props.disabled}
-            accessibilityLabel={segment.label}
+            accessibilityLabel={
+              segment.attention ? `${segment.label}, has a question` : segment.label
+            }
             testID={props.testIDPrefix ? `${props.testIDPrefix}${segment.value}` : undefined}
             onPress={() => props.onSelect(segment.value)}
             style={[
@@ -58,6 +62,7 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
             >
               {segment.label}
             </Text>
+            {segment.attention ? <View style={styles.attentionDot} /> : null}
           </Pressable>
         )
       })}
@@ -76,9 +81,23 @@ const styles = StyleSheet.create({
   segment: {
     paddingHorizontal: spacing.md,
     paddingVertical: 6,
-    borderRadius: radii.button - 1
+    borderRadius: radii.button - 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs
   },
-  segmentFill: { flex: 1, alignItems: 'center', paddingHorizontal: spacing.xs },
+  attentionDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.statusAmber
+  },
+  segmentFill: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.xs
+  },
   segmentActive: { backgroundColor: colors.bgRaised },
   disabled: { opacity: 0.5 },
   segmentText: { fontSize: typography.metaSize, color: colors.textSecondary, fontWeight: '600' },
