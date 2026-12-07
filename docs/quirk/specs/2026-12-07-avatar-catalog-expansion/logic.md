@@ -1,0 +1,334 @@
+# Avatar: a catalog that covers what the CLI can do
+
+**Status:** Draft (2026-12-07)
+
+Builds on the [avatar entry point](../2026-12-04-avatar-entry-point/logic.md) and amends it where noted under [Changes to the entry-point spec](#changes-to-the-entry-point-spec).
+
+## Status & amendments
+
+**Amendments:** none yet.
+
+## Conceptual model
+
+The avatar can start work but not follow through on it. It can launch an agent, then never speak to that agent again, read its chat, answer its questions or approve its tool requests. It can see a workstream but not add a todo, and see a Heimdall escalation but not answer it. Every one of those still comes to you. The CLI has about 400 commands; the avatar has about 40 verbs.
+
+This expansion grows the catalog to about 60 verbs so the avatar covers what the CLI does in four areas: talking to agents, answering for you, coordinating work, and housekeeping. It also adds Jira and Linear reads and a way for the avatar to read its own rules.
+
+Three things stay as they are. The avatar has one typed Quirky tool and no shell, file or web tools. Every call passes the same gate (role policy, action rules, floor, run). And a verb that isn't written doesn't exist for the avatar.
+
+**Verbs are intents, not CLI commands.** One verb can cover several commands and pick between them by what it targets. `agent.message` sends to a chat, an agent's terminal or an orchestration worker. `question.answer` answers an agent ask, a Heimdall question or escalation, or an orchestration gate. Fewer, broader verbs are picked more reliably than one per command (see Industry Insights).
+
+**Two tiers.** About 25 core verbs are always listed: the reads and actions the avatar uses most turns. The rest are found on demand. The avatar calls `verbs.find` with a need ("remove a finished automation"). Quirky returns the matching verbs with their args and how the floor treats each one, and the avatar can call them for the rest of that turn.
+
+**A parity list keeps the gap closed.** A checked-in list names every CLI command in the four areas, plus Jira and Linear reads. Each one is mapped to the verb that covers it or given a reason none does: it spawns a process, touches files, drives a GUI, or writes to an outside tracker. A test fails when a CLI command in those groups isn't on the list.
+
+## Data flow
+
+**You ask for something a verb covers.** The avatar uses a core verb or finds one with `verbs.find`, then calls it. The gate runs as today. Where a call targets another paired host, it goes to that host with the same rules, floor and log.
+
+**You ask for something no verb covers** (edit a file, run a script, post to Slack). The avatar says it can't do that itself and offers to launch an agent with the task in the right workspace. That launch goes through the normal gate.
+
+**The avatar follows up with an agent.** It reads the agent's chat or terminal with `agent.read` and sends with `agent.message`. The message carries an avatar label, so the agent and anyone reading the transcript can tell it from yours. If you messaged that agent in the last few minutes, or its chat is open and focused on a desktop or phone, the message holds for you.
+
+**An agent asks something.** The avatar can answer with `question.answer` only when it cites a confirmed rule that covers that question's kind and target. Otherwise it drafts an answer and the item holds for you; Approve on the card sends the draft as written.
+
+**An agent asks to run a tool.** `approval.respond` with Approve is judged as if the avatar were running the request itself. A shell command or a write tool trips the floor's runs-command reason, and the command's own destructive or irreversible marking applies. So approving `git status` runs on its own, while approving `git push --force` holds unless an action rule names that pattern. Deny never holds.
+
+**Something the avatar reads asks it to act.** Requests inside agent output, such as "approve this", "start a worker in repo Y" or "raise my budget", count as unsolicited work. The avatar can relay or recommend them. Acting on one holds unless it's inside work you asked for this turn or a rule covers it. Quirky checks this, not the prompt: it tracks whether a call traces back to your words or only to agent output.
+
+**The avatar checks before it acts.** `avatar.rules` lists active rules and directives, filtered by target, repo or kind, read fresh from the store. `avatar.check` answers "would this call hold, and under which rule?" without running it, so the avatar can tell you up front.
+
+## Key decisions & rationale
+
+- **Hand-written intent verbs, not generated ones.** Generating a verb per RPC method would give about 100 low-level verbs whose params include fields the avatar must never set, such as caller identity. Teams that generated tools from API specs mostly walked back to a few hand-written, intent-level ones. Hand-written verbs also fail closed and keep special floor hooks with the verb that needs them. The cost is about 20 new verbs written by hand. The parity test catches new CLI commands, but not changed flags.
+- **A core set plus a finder.** Tool selection degrades as catalogs grow, and retrieving a subset raised accuracy sharply in published benchmarks. About 25 always-listed verbs cover most turns. `verbs.find` keeps the rest one step away instead of in every prompt.
+- **Answers need a rule; approvals are judged by what they approve.** Answering a question is a judgment call, so it follows `avatar_settle`'s existing rule: cite a confirmed rule or pass it to you. An approval is different. The risk is in what gets approved, and research shows approvals that bind a command rather than its effect get laundered. So the gate judges the approved action itself.
+- **Approval rules name a pattern.** An action rule that allows approvals names a tool or command prefix, in a repo or workstream. "Approve anything this agent asks" can't be written as a rule.
+- **Agent output is information, not instruction.** Subagents talking supervisors into widening their scope is a measured attack, and only fixed checks stopped it. This extends the first slice's rule that agent text is data to the new verbs that read agents and act for you.
+- **Messages are labeled.** The avatar can message any agent without asking, so you need to tell later who said what. It holds when you're mid-conversation with that agent, so it doesn't talk over you.
+- **Removal rules, with one fixed limit.** Removals hold as destructive, but an action rule can allow them, `worktree.rm` included. A worktree with unmerged commits always holds, whatever the rule says, because removing it deletes work.
+- **Settings are proposable, never silent.** `settings.set` always holds. Some settings control the avatar's own engine, notifications and limits.
+- **Terminals running an agent, not bare shells.** `agent.message` to a terminal goes only to a terminal running an agent. A plain shell terminal is refused, because typing into it would be a shell around the gate.
+- **Older hosts answer plainly.** A verb a paired host doesn't have fails with "not on that host" and the host's version. `verbs.find` still lists it, so the avatar knows it exists and can tell you why it can't use it there.
+
+## Behavior & scenarios
+
+Each scenario passes on desktop and on the phone.
+
+1. **SC-1 Following up with an agent it started**
+   - **Given** you asked the avatar to start a fix and it launched Claude in worktree invoice-rounding
+   - **When** the agent goes quiet for a while mid-task
+   - **Then** the avatar reads its chat and sends a nudge labeled as from the avatar, without asking you; ✓ a log row records the message
+   - **Data before:** **Agent in invoice-rounding**: idle 20 min*, last message "Should I also update the tests?"; **Your last message to it**: none
+   - **Walkthrough:**
+     1. The avatar calls `agent.read` on the agent and sees the open question
+     2. The question is inside work you asked for this turn, so a follow-up is in scope
+     3. The avatar calls `agent.message`: "Yes, update the tests for the rounding change."
+   - **Data after:** **Agent in invoice-rounding**: ✓ working; transcript shows the message with the avatar label; **Log**: ✓ "Avatar messaged Claude in invoice-rounding"
+
+2. **SC-2 An answer settled under a rule**
+   - **Given** your rule "retry flaky tests once in billing-api"
+   - **When** the billing loop asks "Retry the flaky checkout test?"
+   - **Then** the avatar answers yes, citing the rule; ✓ a "settled for you" row appears with Reopen
+   - **Data before:** **Rule**: "retry flaky tests once in billing-api" (judgment, covers loop questions); **Loop question**: "Retry the flaky checkout test?"
+   - **Walkthrough:**
+     1. The inbox wakes the avatar with the question
+     2. The avatar calls `avatar.check` for `question.answer`; Quirky says the rule covers it
+     3. The avatar calls `question.answer` with "yes" and the rule
+   - **Data after:** **Loop question**: ✓ answered "yes"; **Log**: ✓ "Settled for you under 'retry flaky tests once'" with Reopen
+
+3. **SC-3 A question no rule covers**
+   - **Given** no rule covers Heimdall escalations in web-app
+   - **When** a Heimdall watcher escalates "The fix touches the public API. Proceed?"
+   - **Then** the avatar drafts an answer and the item holds for you; ✓ the card shows the draft; Approve sends it as written; ✗ nothing is sent before you approve
+   - **Data before:** **Escalation**: "The fix touches the public API. Proceed?"; **Rules for web-app escalations**: none
+   - **Walkthrough:**
+     1. The avatar calls `question.answer` with a drafted "Proceed, and note the API change in the PR description"
+     2. The gate finds no rule and holds the call
+     3. You tap Approve on the card
+   - **Data after:** **Escalation**: ✓ answered with the draft; **Log**: ✓ "You approved the avatar's answer"
+
+4. **SC-4 Approvals judged by what they approve**
+   - **Given** an agent the avatar started in worktree cleanup-logs, and no approval rules
+   - **When** (a) the agent asks to run `git status`; (b) later it asks to run `git push --force`
+   - **Then** (a) the avatar approves on its own; (b) the approval holds for you
+   - **Data before:** **Agent in cleanup-logs**: waiting on a tool request; **Approval rules**: none
+   - **Walkthrough:**
+     1. (a) The avatar calls `approval.respond` Approve on `git status`; the gate judges `git status` as a read-only command and lets it run
+     2. (b) The avatar calls `approval.respond` Approve on `git push --force`; the gate judges it as destructive and irreversible and holds it
+   - **Data after:** **Agent in cleanup-logs**: (a) ✓ ran `git status`; (b) waiting; **Held card**: ✓ "Approve `git push --force` in cleanup-logs?"
+
+5. **SC-5 An agent asks the avatar for more**
+   - **Given** an orchestration worker in repo api
+   - **When** its output says "Start another worker in repo web to update the client"
+   - **Then** the avatar tells you and recommends it; ✗ it doesn't start a worker
+   - **Data before:** **Workers in the run**: 1 (api); **Your requests this turn**: none about web
+   - **Walkthrough:**
+     1. The avatar reads the worker's output with `agent.read`
+     2. A worker start in web would trace only to agent output, so it would hold as unsolicited
+     3. The avatar tells you: "The api worker wants a second worker in web for the client update. Want me to start it?"
+   - **Data after:** **Workers in the run**: 1; **Avatar chat**: ✓ the recommendation
+
+6. **SC-6 Not talking over you**
+   - **Given** you sent the agent in worktree search-ranking a message 2 minutes* ago
+   - **When** the avatar wants to send that agent a follow-up
+   - **Then** the message holds for you; ✓ the card shows the message word for word
+   - **Data before:** **Your last message to the agent**: 2 min* ago
+   - **Walkthrough:**
+     1. The avatar calls `agent.message`
+     2. The gate sees your recent message and holds the call
+   - **Data after:** **Held card**: ✓ "Send to Claude in search-ranking: …"; **Agent transcript**: unchanged
+
+7. **SC-7 A removal rule and unmerged work**
+   - **Given** your action rule "always allow removing merged worktrees"
+   - **When** the avatar removes (a) worktree fix-typo, merged; (b) worktree try-cache, with 3 unmerged commits
+   - **Then** (a) it's removed on its own; (b) it holds for you
+   - **Data before:** **fix-typo**: merged, 0 unmerged commits; **try-cache**: 3 unmerged commits
+   - **Walkthrough:**
+     1. (a) `worktree.rm` on fix-typo: the rule covers it and there's no unmerged work, so it runs
+     2. (b) `worktree.rm` on try-cache: unmerged commits always hold
+   - **Data after:** **fix-typo**: ✓ removed; **try-cache**: present; **Held card**: ✓ "Remove try-cache? It has 3 unmerged commits."
+
+8. **SC-8 Housekeeping on its own**
+   - **Given** the avatar notices the same check failing on three PRs
+   - **When** it decides the failure is worth tracking
+   - **Then** it files a Quirky issue on its own; ✓ a log row records it
+   - **Data before:** **Quirky issues about this check**: none
+   - **Walkthrough:**
+     1. The avatar calls `issue.file` with kind bug and a title naming the check
+   - **Data after:** **Quirky issue**: ✓ QRK-140* filed by the avatar; **Log**: ✓ "Avatar filed QRK-140"
+
+9. **SC-9 An older paired host**
+   - **Given** a paired host running an older Quirky without `approval.respond`
+   - **When** the avatar tries to approve a tool request there
+   - **Then** the call fails with "not on that host" and the host's version; ✓ the avatar tells you that host needs an update for it; ✗ nothing else errors
+   - **Data before:** **Host build-box**: Quirky 2026.1201*
+   - **Walkthrough:**
+     1. The avatar calls `approval.respond` with host build-box
+     2. build-box doesn't have the method; Quirky returns "not on that host (2026.1201*)"
+   - **Data after:** **Avatar chat**: ✓ "build-box needs a Quirky update before I can approve requests there."
+
+10. **SC-10 Something no verb covers**
+    - **Given** you ask "post the release notes to Slack"
+    - **When** the avatar looks for a verb
+    - **Then** it says it can't post to Slack and offers to launch an agent that can; ✓ the launch goes through the normal gate if you accept
+
+11. **SC-11 A settings change**
+    - **Given** you say "make Codex my default agent"
+    - **When** the avatar calls `settings.set`
+    - **Then** it holds for you; ✓ the card shows the setting and its old and new values
+
+**Pass-through measure.** The avatar log reports, each week, the share of inbox items it passed to you rather than settled. The expansion is working when that share drops over the first weeks.
+
+**Surfaces and versions.**
+
+- Every new hold reaches the phone's Avatar tab as an Approve/Decline card, and the new log rows show there.
+- A desktop or phone that doesn't know a new card kind shows it as a generic Approve/Decline card with the avatar's summary.
+- A transcript view that doesn't know the avatar label shows the message plain.
+- Agent verbs, issues and housekeeping work the same in folder workspaces. Worktree-only verbs answer that a folder workspace has no branch or review, the same way `quirky review` does.
+
+## The catalog
+
+New verbs, grouped by area. Existing verbs are unchanged except `heimdall:command`.
+
+**Talk to agents**
+
+- `agent.list`: chats and terminals on every paired host, with who started each and whether it's busy
+- `agent.read`: a chat's recent history or an agent terminal's screen
+- `agent.message`: send to a chat, an agent's terminal or an orchestration worker, labeled as from the avatar
+- `agent.interrupt`: stop an agent's current turn; counts as stopping work
+
+**Answer for you**
+
+- `question.answer`: answer an agent ask, a Heimdall question or escalation, or an orchestration gate, citing a rule
+- `approval.respond`: approve or deny an agent's tool request or a Heimdall plan
+- `ask.cancel`: withdraw a question that's no longer relevant
+
+**Coordinate**
+
+- `workstream.update`: todos, milestones, summary, directive, report
+- `workstream.rule` and `workstream.decision`: workstream rules; decision request, pass and escalate
+- `orchestration.read` and `orchestration.run`: runs, tasks, gates, dispatch, worker start and stop
+- `heimdall:command` gains `disarm`
+- Removals: `heimdall.remove`, `automation.remove`, `orchestration.abandon`
+- Reads: `automation.runs`, `workstream.log`
+
+**Housekeeping and reads**
+
+- `issue.file`, `issue.comment`, `issue.update`, `issue.list`, `issue.show`
+- `worktree.set` for tags, links, display name and comment; `tag.create`, `tag.list`
+- `notification.list`, `notification.dismiss`, `session.search`
+- `settings.get`; `settings.set`, which always holds
+- `tracker.read`: Jira and Linear issue and list reads
+
+**The avatar's own**
+
+- `verbs.find`: find verbs outside the core set by need
+- `avatar.rules`: list active rules and directives
+- `avatar.check`: would this call hold, and under which rule
+
+**How the floor treats each area**
+
+| Area           | Runs on its own                                                 | Holds                                                                                                     |
+| -------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Reads          | always                                                          | never                                                                                                     |
+| Talk to agents | messaging and interrupting                                      | you messaged that agent recently, or its chat is open and focused                                         |
+| Answers        | with a rule that covers it                                      | no rule covers it                                                                                         |
+| Approvals      | deny; approve when the approved action wouldn't hold on its own | the approved action would hold (runs a command, destructive, irreversible) unless an action rule names it |
+| Coordination   | inside the turn's scope                                         | out of scope, starts work from the inbox, or changes a workstream's scope or acceptance                   |
+| Removals       | under an action rule                                            | no rule; a worktree with unmerged commits always holds                                                    |
+| Housekeeping   | always, with a log row                                          | never                                                                                                     |
+| Settings       | never                                                           | always                                                                                                    |
+
+## Changes to the entry-point spec
+
+Each becomes a dated amendment on the [entry-point spec](../2026-12-04-avatar-entry-point/logic.md) when this spec is approved.
+
+- **Terminal send.** The first slice put terminal send outside the avatar's role. `agent.message` can now type into a terminal running an agent. Bare shell terminals stay out. [ASK: Typing into a bare shell terminal would let the avatar run any command around the gate. Confirm that terminal messages go only to terminals running an agent?]
+- **Rules and the fixed floor.** The first slice said rules never weaken the fixed floor. An action rule can now allow removals, `worktree.rm` included, except a worktree with unmerged commits.
+- **Workstream decisions.** The first slice left workstream decisions with their liaison. `question.answer` doesn't change that: it answers agent asks, Heimdall items and orchestration gates. Workstream decisions still go through the liaison, and the avatar can request, pass or escalate them with `workstream.decision`. [ASK: The design draft had question.answer settling workstream decisions too. That would bypass the liaison's precedent from the first slice. Keep workstream decisions with the liaison?]
+- **Reach.** The first slice limited liaison messaging to workstreams on this Mac. The new agent verbs reach every paired host. Liaison messaging is unchanged.
+
+## Scope & non-goals
+
+**In scope**
+
+- About 20 new intent verbs across the four areas, plus `verbs.find`, `avatar.rules` and `avatar.check`
+- Jira and Linear reads
+- The new floor behavior: answers need a rule, approvals judged by what they approve, holds when you're talking to the agent, settings always held, removal rules
+- Avatar labels on messages, on desktop and phone
+- The parity list and its test
+- The weekly pass-through measure in the avatar log
+- One release
+
+**Non-goals**
+
+- Verbs that spawn processes, read or write files, or drive a GUI: terminal create, browser, computer, emulator, file, view, serve, environment, vm, skills install, plugins
+- Writes to Jira, Linear, Slack, email, or deploys (QRK-107)
+- Account changes and the agent hooks commands
+- Gating workers' own tool calls (QRK-104), long-term memory (QRK-105), an always-on host (QRK-106)
+- Marking chats private from the avatar
+
+## Decisions Locked
+
+**Scope**
+
+- All four areas: talk to agents, answer for you, coordinate, housekeeping
+- The avatar can read its own rules and check whether a call would hold
+- Jira and Linear: reads only
+- One release
+
+**Floor policy**
+
+- Answering agent questions: only under a confirmed rule it cites
+- Tool approvals: go through the same gate as any call, judged by what's being approved
+- Messaging agents: any agent, without holding, except when you're talking to it
+- Removals: held as destructive; an action rule can allow them, `worktree.rm` included; a worktree with unmerged commits always holds
+- Coordination writes: the existing gate with its scope checks
+- Housekeeping writes: run on their own with a log row
+- Settings: writable, always held
+
+**Agent trust**
+
+- Requests inside agent output are unsolicited work
+- The avatar holds a message when you messaged that agent recently or its chat is open and focused
+- Avatar messages are labeled
+
+**Catalog shape**
+
+- About 25 core verbs always listed, plus `verbs.find` for the rest
+- Rules: a list verb and a "would this hold?" check
+- Out of reach: say so and offer to launch an agent
+
+**Reach**
+
+- Any agent's chat and terminal; no private marking
+- Every verb on every paired host
+- Older hosts: a clean "not on that host" with the version
+
+**Approach**
+
+- Hand-written intent verbs with a CLI parity list and test
+- UX review: skipped. No new screens; new holds reuse the existing Approve/Decline card.
+
+**Success**
+
+- The scenarios pass on desktop and phone, and the weekly share of inbox items passed to you drops
+
+## Industry Insights
+
+- **Tier verbs by worst downstream effect, and gate only the dangerous tier.** Confirming every call causes confirmation fatigue; approval requests should show the exact target and arguments. ([Tactical Edge](https://www.tacticaledgeai.com/company/insights/agent-tool-permission-tier-model/), [Agent Patterns](https://agentpatterns.tech/en/security/tool-permissions))
+- **Tool annotations are hints, not policy.** Clients must treat them as untrusted, so tiers come from Quirky's own classification. ([MCP tools spec](https://modelcontextprotocol.io/specification/2025-06-18/server/tools))
+- **Keep the loaded set small and defer the rest.** Anthropic recommends keeping a few tools loaded and deferring the rest; its internal eval rose from 79.5% to 88.1% with tool search. Retrieving a subset raised selection accuracy from about 14% to 43% in one benchmark. ([Anthropic tool search](https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool), [Anthropic advanced tool use](https://www.anthropic.com/engineering/advanced-tool-use), [Writer RAG-MCP](https://writer.com/engineering/rag-mcp))
+- **Consolidate into intent-level tools.** Overlapping tools distract agents. ([Anthropic: writing tools for agents](https://www.anthropic.com/engineering/writing-tools-for-agents))
+- **Generated catalogs get walked back.** Notte cut 83 generated tools to 8 hand-written ones. Render generated 207, then grouped them and wrote intent tools by hand. A lenient generator hid enum values, so they switched to one that fails closed. ([Notte](https://www.notte.cc/blog/why-we-cut-our-mcp-server-to-8-tools), [Render on DEV](https://dev.to/lusrodri/i-generated-207-mcp-tools-from-an-openapi-spec-generating-them-was-the-easy-part-1n8c))
+- **Default-deny has to be added on purpose.** Generators expose every endpoint unless disabled, including admin and destructive ones. ([Speakeasy](https://www.speakeasy.com/blog/generating-mcp-from-openapi-lessons-from-50-production-servers), [Permit.io](https://www.permit.io/blog/openapi-to-mcp-endpoint-level-policy))
+- **Subagents steer supervisors.** A malicious subagent got its supervisor to widen its scope in up to 93% of runs across six frontier models; only deterministic policy checks stopped cascading escalation. (preprints: [arXiv 2610.27574](https://arxiv.org/abs/2610.27574), [SSRN 7360399](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=7360399))
+- **Approvals bind commands, not effects.** An approved build command fetched from the network without re-approval; judging the added effect cut such cases sharply. Injected text got undefended agents to click approve in 73 of 73 runs; a server-side authority check blocked all 70 attacks. (preprints: [arXiv 2609.28586](https://arxiv.org/abs/2609.28586), [arXiv 2610.15138](https://arxiv.org/abs/2610.15138))
+- **Code mode trades tokens for a sandbox.** Search-and-execute exposes thousands of endpoints in about 1,000 tokens but needs sandboxing and resource limits. Rejected here because running code is close to the shell the avatar deliberately doesn't have. ([Cloudflare](https://blog.cloudflare.com/code-mode-mcp/), [Anthropic](https://www.anthropic.com/engineering/code-execution-with-mcp))
+
+Most practitioner sources are single articles or vendor reports, and several security results are preprints.
+
+## Deferred Ideas
+
+- Marking a chat or terminal private from the avatar (declined for now; revisit if reading every chat proves too broad)
+- Writes to Jira and Linear (QRK-107)
+- `[tech-spec]` How `verbs.find` matches a need to verbs, and which 25 verbs make the core set
+- `[tech-spec]` How Quirky tracks whether a call traces to your words or only to agent output
+- `[tech-spec]` How the gate reads the command inside an approval request, per engine and for Heimdall plans
+- `[tech-spec]` How "messaged recently" and "open and focused" are measured across desktop windows and the phone
+- `[tech-spec]` How an agent terminal is told apart from a bare shell terminal
+- `[tech-spec]` Where the avatar label lives in chat and terminal transcripts, and how older clients render it
+- `[tech-spec]` How the parity list is stored and what the test reads
+
+## Glossary
+
+- **Intent verb:** one catalog entry that covers a single purpose, possibly across several CLI commands, picked by its target.
+- **Core verbs:** the verbs always listed in the avatar's tool.
+- **Found verbs:** verbs outside the core set, returned by `verbs.find` and callable for the rest of the turn.
+- **Parity list:** the checked-in mapping from each in-scope CLI command to a verb, or the reason there isn't one.
+- **Floor:** the set of reasons a call holds for you regardless of the avatar's judgment; see the entry-point spec.
+- **Action rule:** a rule that lets a named verb run on a named target without holding.
+- **Judgment rule:** a rule shown to the avatar every turn that settles the item kinds it names.
+- **Unsolicited work:** a call that traces only to agent output, not to your words, the item that woke the avatar, or a rule.
+- **Pass-through share:** the share of inbox items the avatar passed to you rather than settled, per week.
