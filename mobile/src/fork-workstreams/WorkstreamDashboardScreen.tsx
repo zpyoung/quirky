@@ -26,7 +26,8 @@ import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import { LiaisonSummaryCard } from './LiaisonSummaryCard'
-import { PipelineStageStrip, StageDecisionBadge, StageHandoffSheet } from './StageHandoffSheet'
+import { StageDecisionBadge, StageHandoffSheet } from './StageHandoffSheet'
+import { WorkstreamStatusSummary } from './WorkstreamStatusSummary'
 import { OrchestratorSegment, WorkstreamSessionChat } from './WorkstreamSessionChat'
 import { phaseOfRollup, WorkstreamStatusGlyph } from './WorkstreamListSection'
 import {
@@ -36,7 +37,6 @@ import {
   stageDecisionContext,
   useWorkstreams,
   worktreeIdOfWorkspaceKey,
-  type StageHandoffSummary,
   type WorkstreamEntry
 } from './use-workstreams'
 
@@ -82,49 +82,6 @@ function needsYouCount(entry: WorkstreamEntry): number {
     : rollup.needsYou + entry.decisions.filter(isDecisionWaitingOnYou).length
 }
 
-function StatusSummary({
-  entry,
-  pipelineRun,
-  handoff,
-  onOpenHandoff
-}: {
-  entry: WorkstreamEntry
-  pipelineRun: PipelineRun | null
-  handoff: StageHandoffSummary | null
-  onOpenHandoff: () => void
-}) {
-  const { rollup } = entry.summary
-  const needsYou = needsYouCount(entry)
-  const todosDone = entry.todos.filter((todo) => todo.state === 'done').length
-  const tiles = [
-    { label: 'need you', value: `${needsYou}`, needsYou: needsYou > 0 },
-    { label: 'working', value: `${rollup.working}`, needsYou: false },
-    { label: 'todos done', value: `${todosDone} / ${entry.todos.length}`, needsYou: false }
-  ]
-  const tilesStrip = (
-    <View style={[styles.strip, pipelineRun !== null && styles.stripCompact]}>
-      {tiles.map((tile) => (
-        <View key={tile.label} style={styles.tile}>
-          <Text style={[styles.tileValue, tile.needsYou && styles.needsYou]}>{tile.value}</Text>
-          <Text style={styles.tileLabel}>{tile.label}</Text>
-        </View>
-      ))}
-    </View>
-  )
-  if (pipelineRun === null) {
-    return tilesStrip
-  }
-  return (
-    <View>
-      {tilesStrip}
-      <PipelineStageStrip
-        pipelineRun={pipelineRun}
-        handoff={handoff}
-        onOpenHandoff={onOpenHandoff}
-      />
-    </View>
-  )
-}
 
 function contextLine(
   decision: Decision,
@@ -401,8 +358,9 @@ export function WorkstreamDashboardScreen({
             <>
               <ScrollView style={decisionAreaStyle} keyboardShouldPersistTaps="handled">
                 <LiaisonSummaryCard client={client} entry={entry} />
-                <StatusSummary
+                <WorkstreamStatusSummary
                   entry={entry}
+                  needsYou={needsYou}
                   pipelineRun={pipelineRun}
                   handoff={handoff}
                   onOpenHandoff={() => setHandoffOpen(true)}
@@ -511,31 +469,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.statusAmber
   },
-  strip: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    marginBottom: spacing.md
-  },
-  stripCompact: {
-    marginBottom: spacing.sm
-  },
-  tile: {
-    flex: 1,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.card,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    backgroundColor: colors.bgPanel
-  },
-  tileValue: {
-    fontSize: typography.titleSize,
-    fontWeight: '600',
-    color: colors.textPrimary
-  },
-  tileLabel: { fontSize: typography.metaSize, color: colors.textMuted },
-  needsYou: { color: colors.statusAmber },
   card: {
     marginHorizontal: spacing.lg,
     marginBottom: spacing.md,
