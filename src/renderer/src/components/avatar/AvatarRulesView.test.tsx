@@ -134,10 +134,15 @@ afterEach(() => {
 })
 
 describe('AvatarRulesView', () => {
-  it('lists live avatar rules and workstream rules with scope chip and enforced or shown tag', () => {
+  it('lists live avatar and workstream rules oldest first, with scope chip and enforced or shown tag', () => {
     render()
 
-    expect(rows()).toHaveLength(4)
+    expect(rows().map((row) => row.querySelector('span')?.textContent)).toEqual([
+      'Never merge in acme/payments',
+      'No new dependencies without asking',
+      'Answer test-flake questions with a rerun',
+      'Restart failed loops without asking'
+    ])
     const merge = rowWith('Never merge in acme/payments')
     expect(merge.querySelector('[data-testid="avatar-rule-scope"]')?.textContent).toBe(
       'repo: acme/payments'

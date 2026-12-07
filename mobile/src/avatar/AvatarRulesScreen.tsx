@@ -148,7 +148,11 @@ export function AvatarRulesScreen({
   }
 
   const rules =
-    load.kind === 'answered' ? load.rules.filter((rule) => rule.state !== 'removed') : []
+    load.kind === 'answered'
+      ? load.rules
+          .filter((rule) => rule.state !== 'removed')
+          .sort((a, b) => a.createdAt - b.createdAt)
+      : []
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + spacing.sm }]}>

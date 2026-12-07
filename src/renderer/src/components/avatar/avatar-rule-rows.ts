@@ -15,7 +15,7 @@ function parsedTime(value: string): number {
   return Number.isFinite(at) ? at : 0
 }
 
-/** Every live rule the avatar and your liaisons follow, newest first. Removed rules are left out. */
+/** Every live rule the avatar and your liaisons follow, oldest first. Removed rules are left out. */
 export function avatarRuleRows(result: AvatarRulesResult | null): AvatarRuleRow[] {
   if (result === null) {
     return []
@@ -39,7 +39,7 @@ export function avatarRuleRows(result: AvatarRulesResult | null): AvatarRuleRow[
         }))
     )
   ]
-  return rows.sort((a, b) => b.rule.createdAt - a.rule.createdAt)
+  return rows.sort((a, b) => a.rule.createdAt - b.rule.createdAt)
 }
 
 /** How many rules are in force: active avatar rules and every live workstream rule, not suggestions. */
