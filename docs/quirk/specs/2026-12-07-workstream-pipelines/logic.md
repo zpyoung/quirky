@@ -12,113 +12,138 @@ Your work follows a few standard processes. A feature goes through brainstorm, t
 
 A **pipeline** writes one of those processes down so that a [workstream](../2026-12-01-workstreams/logic.md) follows it. Quirky, not the orchestrator's prompt, holds each stage to its rules.
 
-- **A pipeline** is a YAML file in your profile's pipelines folder (`~/quirky/pipelines/`). It has:
+- **A pipeline** is a YAML file in your profile's pipelines folder (`<workspace-root>/pipelines/`, derived from the workspace directory setting so isolated profiles stay isolated; defaults to `~/quirky/pipelines/`). It has:
   - a name
-  - the issue kinds it is the default for
+  - the issue kinds it is the default for (unique per kind across your library)
   - a description
   - an ordered list of stages
 
   You edit it by hand, with an agent, or on the Settings › Pipelines canvas. All three edit the same file. Quirky ships editable Feature and Bug starters.
 
 - **A stage** says:
-  - **What** to do: a skill from the unified skill list, a prompt, or both.
-  - **Who** does it: an agent with a model and effort, or a rule, with ordered fallbacks. The rules are a different family from every author, cheap tier, strong tier, or any. A stage can also continue the previous stage's session.
-  - **How it ends:** a gate. A gate is one of an evidence check (built-in or your own command), your approval, a reviewer's verdict, or the orchestrator's word. It also sets how many attempts happen before it asks you.
-  - **Rounds** (optional): check-then-fix pairs. Each side has its own agent, skill and prompt. There is a cap, and the rounds stop early when one changes nothing.
+  - **What** to do: a skill from the unified skill list, a prompt, or both. A stage can also be marked **interactive** when you work directly in the session (such as Brainstorm).
+  - **Who** does it: an agent with a model and effort, or a rule, with ordered fallbacks. The rules are a different model family from every author, cheap tier, strong tier, or any. A stage can also continue the previous stage's session.
+  - **How it ends:** declared outputs that must exist, one **gate** (an evidence check — built-in or your own command — your approval, a reviewer's verdict, or the orchestrator's word), and optional handoff approval. Non-rounds stages also set how many gate attempts happen before Quirky asks you.
+  - **Rounds** (optional): either **check-then-fix** pairs (each side has its own agent, skill and prompt) or **single-agent** rounds (such as Simplify). There is a round cap, and rounds stop early when one changes nothing or repeats the same findings.
   - **What it reads and leaves:** inputs taken from earlier stages' outputs, declared outputs, and a handoff note template. You can require your approval of the handoff.
-  - **When it can be left out:** skip conditions Quirky checks, and a required flag that means only you can skip it.
-  - **Limits:** when Quirky tells the orchestrator a session is stuck, and when it interrupts the session and asks you.
+  - **When it can be left out:** skip conditions Quirky checks, and a `required` flag that means only you can skip the stage or pass it without its gate.
+  - **Limits:** when Quirky tells the orchestrator a session is stuck, how many crash/stuck relaunches are allowed, and when Quirky interrupts the session and asks you.
 - **A pipeline run** is a workstream's own copy of its pipeline, taken when the pipeline is applied. It also holds each stage's state:
   - waiting, open, in round _n_, checking its gate, waiting on you, passed, or skipped (with who skipped it and why)
   - the sessions bound to the stage and their roles: work, check or fix
-  - the handoff note the stage left
+  - the handoff note and declared outputs the stage left
 
 Who does what:
 
-- **The orchestrator** still runs the work inside a stage. It decides how to split the work across repos, starts helpers, merges branches and opens the draft PR.
+- **The orchestrator** still runs the work inside a stage. It decides how to split the work across repos, manages the stage's todos, starts helpers, merges suffixed branches, and opens the draft PR or MR. Stages are the workstream's top-level lifecycle; todos remain the orchestrator's checklist inside the open stage.
 - **Quirky** owns a stage's edges. It:
-  - opens stages
-  - launches each stage's sessions with the agent and skill it resolved
+  - opens stages (and launches interactive stages directly)
+  - launches each stage's sessions with the agent, model and skill it resolved
   - records who wrote and who reviewed
   - runs gates
-  - counts rounds and attempts
+  - counts rounds, attempts and relaunches
   - watches for stuck sessions
   - files stage decisions
-- **The [liaison](../2026-12-03-workstream-liaison/logic.md)** settles stage decisions from your standing rules, except on required stages.
+- **The [liaison](../2026-12-03-workstream-liaison/logic.md)** reports stage milestones and settles stage decisions from your standing rules, except decisions on the floor and decisions that would skip a required stage or pass it without its gate.
 - **You** approve what reaches you, on desktop or phone.
 
 ## Data flow
 
-**Applying a pipeline.** In New workstream you pick a pipeline. It defaults from the issue kind: a bug issue preselects the pipeline set as the default for bugs. None is allowed. You can also add a pipeline to a running workstream, or switch to another, from the dashboard, and pick the stage to start at. Earlier stages show as _skipped by you_. Quirky copies the pipeline into the workstream record, so later edits to the file affect only new workstreams.
+**Applying a pipeline.** In New workstream you pick a pipeline. Quirky issues preselect the pipeline set as default for their kind (`bug`, `task`, `test_gap`, `idea`). Other trackers map simply: a Jira issue of type Bug, or a Linear, GitHub or GitLab issue labeled `bug`, preselects the `bug` default; any other tracker item preselects the `task` default. A name with no tracker item preselects nothing. None is allowed. You can also add a pipeline to a running workstream, or switch to another, from the dashboard, and pick the stage to start at. On a switch:
 
-**Opening a stage.** Quirky checks the stage's skip conditions. If one is met, the stage is skipped with that reason. Otherwise Quirky opens it and wakes the orchestrator with the stage's instructions, its inputs and the previous handoff note.
+- Active stage sessions from the old pipeline are stopped and open stage decisions from the old pipeline are withdrawn.
+- Earlier stages before the chosen start stage show as _skipped by you_, except stages with the same name that already passed in the prior pipeline, which keep their passed state and handoff.
+- If the start stage declares inputs from skipped earlier stages, Quirky still opens it and notes the missing inputs in the wake so the orchestrator can supply them or read the workstream folder.
+
+Quirky copies the pipeline into the workstream record, so later edits to the file affect only new workstreams.
+
+**Opening a stage.** Quirky checks the stage's skip conditions (never on required stages). Built-in conditions are `diff_lines < N` (summed across changed git members against the workstream's branch base; never fires on folder-only workstreams), `changed_files_match <glob>` (every changed file matches), `workspace_kind == folder`, or a custom shell check exiting 0. If a condition is met, the stage is skipped with that reason and the next stage inherits the last non-skipped stage's handoff note. Otherwise Quirky opens the stage and wakes the orchestrator with its instructions, inputs and that handoff note. If the stage is marked interactive (such as Brainstorm), Quirky launches the interactive session itself in the workstream folder, with read access to the workstream's members (or, when it has none yet, to the repo of the issue it started from), and flags the dashboard as _waiting for you in the session_.
 
 **Launching.** The orchestrator asks Quirky to launch the stage's work, check or fix session in a member. Quirky:
 
-1. Resolves the cast against your enabled agents. An agent that can't load the stage's skill counts as unavailable.
-2. Tries the fallbacks in order. If none fits, it files a decision for you.
-3. Starts a native-chat worker with the skill, the prompt, the inputs and the handoff note. The unified skill list delivers the skill to whichever engine runs the session.
+1. Resolves the cast against your enabled agents. "Model family" is resolved from the stage's model or the agent's configured default model — not the harness name alone, because multi-provider harnesses (such as OMP, Pi, OpenCode or Cursor) can run any family. An agent whose active model family cannot be determined is ineligible for `different family`. `cheap tier` and `strong tier` resolve from a built-in tier table over enabled agents (overridable in Settings).
+2. Checks skill availability. On local members, stage workers run as native chats so the unified skill list delivers any shared skill (natively, at launch, or via pick-to-use pointer). An agent counts as unable to load the stage's skill when the skill's share switch is off and the skill isn't native to that engine, or when the agent has no native-chat engine and lacks the skill natively. If the skill doesn't exist on the host at all, no other agent can help, so Quirky files a missing-skill decision instead: install or share the skill, run the stage on its prompt alone, or stop.
+3. Tries the fallbacks in order. If none fits, it files a decision for you whose options are flat choices (each eligible agent plus relaxing the rule) so older clients and mobile can answer it without a custom picker.
+4. Starts the session with the skill, prompt, inputs and handoff note. On remote members (`--on`), where orchestration federation currently runs terminal workers rather than native chats, the worker starts as a terminal agent using skills installed on the remote host; native-chat turn-end and Esc-interrupt behaviors degrade to terminal wait and stop signals until remote native-chat federation ships.
 
-Every worker started in the workstream counts as an author of the code in its member, except a check session, which counts as a reviewer.
+An **author** of a member is any session that modified files in that member during the workstream — sessions that only read code or write workstream folder docs (`brief.md`, `logic.md`, `tech.md`) don't count as authors of code members. A `check` session counts as a reviewer, runs read-only where the harness supports it, and loses reviewer eligibility if it modifies files. `different family from every author` checks against the resolved model families of all authors of the member(s) under review. When Quirky can't tell whether a session modified files (for example a remote terminal worker), it counts that session as an author, so the rule never weakens silently.
 
 **Rounds.** On a rounds stage:
 
-- A check session reports findings, then Quirky lets the fix side start.
-- The rounds end when the gate passes, or when a round changes no files or reports the same findings again.
-- At the cap with the gate unmet, Quirky files a decision: more rounds, accept, or stop.
+- In a **check-then-fix** stage (such as Review), a check session reports findings, then Quirky lets the fix side start.
+- In a **single-agent** rounds stage (such as Simplify), one agent runs per round.
+- The orchestrator launches each round's sessions. Quirky counts the rounds and refuses a launch past the cap.
+- Rounds end at the first of: the gate passing, the round cap (3 unless set), or a round that changes no files (or, on check-then-fix, reports the same findings again).
+- At the cap with the gate unmet, Quirky files a decision: more rounds, accept, or stop. Your standing rules can settle it, except on a required stage, where only you can accept.
 
-**Advancing.** The agent that finished writes the handoff note and the declared outputs. The orchestrator then asks to advance. Quirky checks that the outputs exist, then runs the gate:
+**Advancing.** For a standard stage, the agent that finished writes the declared outputs and handoff note, then the orchestrator asks to advance. On a check-then-fix rounds stage that passes on a check session (including a round-1 clean pass), the check session writes its verdict summary and the orchestrator finalizes the handoff note without waking the fix side. On an interactive stage, you or the session trigger advance once the outputs exist.
 
-- **An evidence check** runs in every member with changes, on that member's host. "Fails at base, passes now" runs the test at the commit the stage started from, where it must fail, and at the stage's latest commit, where it must pass.
-- **A reviewer verdict** is accepted only from a check session that isn't an author.
-- **An approval** becomes a decision.
-- **A failed gate** returns its reason to the orchestrator. After the stage's attempts are used up, it becomes a decision for you.
+When advance is requested, Quirky checks three things in order:
 
-When the gate passes, and you have approved the handoff if the stage asks for that, the next stage opens. After the last stage the pipeline is complete.
+1. **Declared outputs** exist, and every changed git member has its work committed. Uncommitted changes return _commit first_ to the orchestrator without using an attempt. Gates check commits, never the live worktree: Quirky runs each check in a separate checkout of the commit, so a session's working files are never touched.
+2. **The stage's gate** passes:
+   - **Built-in evidence checks:**
+     - `test fails now` (Reproduce): runs the stage's declared reproduction test at the stage's latest commit and requires it to **fail**, then locks that test command/path as a stage output for Fix.
+     - `fails at base, passes now` (Fix): runs the reproduction test from Reproduce's output at the commit the stage started from, with the test file added if that commit lacks it, where it must **fail**, and at the stage's latest commit, where it must **pass**.
+     - `tests pass`: runs the stage's test command at the stage's latest commit and requires exit 0.
+     - `draft PR open`: checks that an open draft GitHub PR or GitLab MR exists for each changed git member's shared branch.
+   - **Custom shell evidence checks** run in every changed member on that member's host. When a repo has suffixed worker branches (`-2`, `-3`), coding-stage gates check each changed member; before Simplify, Review and Draft PR, the orchestrator merges suffixed branches into the shared branch so those stages check the combined diff once. Cross-host checks run over a peer gate-check capability that executes only built-in checks or commands declared in the pipeline (never ad-hoc orchestrator commands); if a remote host predates that capability, its check degrades to an approval decision for that member.
+   - **A reviewer verdict** is accepted only from a `check` session that isn't an author.
+   - **Your approval** becomes a decision.
+   - **The orchestrator's word** passes immediately once declared outputs exist.
+3. **Handoff approval** (optional): if set, Quirky files an approval decision. When the stage's gate is already `your approval`, gate approval and handoff approval combine into one decision.
 
-**What the orchestrator hears.** The orchestrator never polls. Quirky wakes it on every pipeline event, using the workstream wakes it already gets for workers and todos. Each event is one line with the stage, round and decision ids, never a transcript, and the orchestrator reads detail on demand. Repeat wakes for the same stage and round collapse into one.
+A failed gate returns its reason to the orchestrator. On non-rounds stages, after the stage's gate attempts (default 3) are used up, Quirky files a decision for you (keep trying, skip, or stop), which only you can answer with skip on a required stage; on rounds stages, the round cap bounds retries instead.
 
-| Event                                                                        | Carries                                                                                 |
-| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Pipeline applied or switched                                                 | which pipeline, the start stage, the stages marked skipped                              |
-| Stage opened                                                                 | stage, its instructions, inputs and the previous handoff note to read                   |
-| Stage skipped                                                                | stage, and why: a condition, a rule the liaison applied, or you                         |
-| Session launched / couldn't launch                                           | stage, role, the agent chosen and why; or that no agent fit and a decision was filed    |
-| Round finished                                                               | stage, round _n_ of max, findings count, whether the fix side may start                 |
-| Rounds ended                                                                 | stage, and why: gate passed, cap reached, or no progress                                |
-| Gate passed / gate failed                                                    | stage, the result per member, attempt _n_ of N, the failure output to read              |
-| Stage decision settled                                                       | the decision (approval, cap, skip, cast, stuck session) and its answer, and who gave it |
-| Session idle / no progress / over budget / ended early / question unanswered | stage, role, session, how long, what Quirky saw                                         |
-| Pipeline complete                                                            | the last stage, and that its gate passed                                                |
+When all checks pass, the next stage opens. After the last stage the pipeline is complete.
 
-The liaison, when on, gets the same events. It reports milestones to you, such as a stage passing or the pipeline completing, and settles stage decisions from your rules. With the liaison off, stage decisions reach you as escalation cards, as other decisions do today.
+**Reopening a stage decision.** If you reopen a liaison-settled decision for an earlier stage (such as a cap accept or a skip), Quirky retires the cited precedent, stops any active sessions in later stages, resets later stages to `waiting`, reopens the target stage, and wakes the orchestrator with the correction. Quirky doesn't revert code or close PRs that later stages produced; as with any reopened decision, the orchestrator decides how to unwind them. The same applies when you reopen a stage decision you answered yourself.
+
+**What the orchestrator and liaison hear.** The orchestrator never polls. Quirky wakes it on every pipeline event through the existing workstream wakes: one line with stage, round and decision ids, never a transcript, with detail read on demand. Repeat wakes for the same stage and round collapse into one.
+
+| Event                                                                        | Carries                                                                              |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Pipeline applied or switched                                                 | which pipeline, the start stage, the stages marked skipped (and any missing inputs)  |
+| Stage opened                                                                 | stage, its instructions, inputs and the latest non-skipped handoff note to read      |
+| Stage skipped                                                                | stage, and why: a condition, a rule the liaison applied, or you                      |
+| Session launched / couldn't launch                                           | stage, role, the agent chosen and why; or that no agent fit and a decision was filed |
+| Round finished                                                               | stage, round _n_ of max, findings count, whether the fix side may start              |
+| Rounds ended                                                                 | stage, and why: gate passed, cap reached, or no progress                             |
+| Gate passed / gate failed                                                    | stage, the result per member, attempt _n_ of N, the failure output to read           |
+| Stage decision settled (or reopened)                                         | the decision (approval, cap, skip, cast, stuck session), its answer, and who gave it |
+| Session idle / no progress / over budget / ended early / question unanswered | stage, role, session, how long, what Quirky saw                                      |
+| Pipeline complete                                                            | the last stage, and that its gate passed                                             |
+
+The **liaison**, when on, receives only **stage milestones and stage decisions** (pipeline applied/switched/complete, stage passed/skipped, decisions needing settlement or batching, and _waiting on the orchestrator_) — not noisy mid-stage worker events (`session launched`, `session idle`, `round finished`, or mid-attempt `gate failed`), which go only to the orchestrator. With the liaison off, standing rules don't run and stage decisions reach you directly as escalation cards.
 
 **When a stage session gets stuck.** Quirky watches every stage session through the signals it already has:
 
 - worker wakes for questions, permission prompts and exits
 - hook states
 - heartbeats
-- the member's file changes
+- the member's file changes (for editing roles only)
 
-The orchestrator always hears first and can answer, nudge, or stop and relaunch. A relaunch starts a fresh session with the same inputs and handoff note, and it counts toward the stage's attempts.
+A session's timers (soft/hard limit, idle, no-progress) **pause** while that session is waiting on you: an interactive session, or a session whose question was escalated to you. A decision about one session doesn't pause the stage's other sessions. File-change no-progress checks never run on read-only `check` sessions.
 
-| Case                      | How Quirky sees it                                                                                                     | What happens                                                                                                                                                                                                                                       |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Stuck asking              | a question or permission prompt is open                                                                                | The orchestrator answers or escalates. Unanswered after 5 minutes, it becomes a decision, which the liaison may settle from your rules unless it's on the floor.                                                                                   |
-| Stalled                   | the turn ended without the stage finishing, or no activity for the idle limit while marked working                     | _session idle_ event. The orchestrator nudges or relaunches.                                                                                                                                                                                       |
-| Spinning                  | past the soft limit, or no file change for the no-progress window while working, or the same failing command repeating | _over budget_ or _no progress_ event at the soft limit. At the hard limit Quirky interrupts the turn the way Esc does, without closing the session or discarding work, and files a decision: continue, relaunch fresh, skip, or stop the pipeline. |
-| Crashed                   | the session exited before the stage finished                                                                           | _session ended early_ event. The orchestrator relaunches, using an attempt.                                                                                                                                                                        |
-| Orchestrator not reacting | a stage event unacknowledged for 10 minutes                                                                            | Quirky re-wakes it once. Still unacknowledged, the dashboard shows _waiting on the orchestrator_ and you're notified. The existing orchestrator restart path still applies.                                                                        |
+The orchestrator always hears first and can answer, nudge, or stop and relaunch. A relaunch starts a fresh session with the same inputs and handoff note and uses one of the stage's **relaunches** (separate from gate attempts); when relaunches run out, Quirky files a decision for you.
+
+| Case                      | How Quirky sees it                                                                                                                             | What happens                                                                                                                                                                                                                                                          |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stuck asking              | a question or permission prompt is open                                                                                                        | The orchestrator answers or escalates. Unanswered after 5 minutes, it becomes a decision that skips the liaison's batch window (the worker is already blocked) and withdraws automatically if answered in the worker or by the orchestrator meanwhile.                |
+| Stalled                   | the turn ended without the stage finishing, or no activity for the idle limit while marked working                                             | _session idle_ event. The orchestrator nudges or relaunches.                                                                                                                                                                                                          |
+| Spinning                  | past the soft limit, or no file change for the no-progress window on an editing role, or the same failing command repeating (where observable) | _over budget_ or _no progress_ event at the soft limit. At the hard limit Quirky interrupts the turn the way Esc does (or stops the terminal turn on remote terminal workers) without discarding work, and files a decision: continue, relaunch fresh, skip, or stop. |
+| Crashed                   | the session exited before the stage finished                                                                                                   | _session ended early_ event. The orchestrator relaunches, using one of the stage's relaunches.                                                                                                                                                                        |
+| Orchestrator not reacting | a stage event remains unread/unacknowledged for 10 minutes while the orchestrator isn't actively mid-turn                                      | Quirky fences unread-delivery suppression and re-wakes it once. Still unacknowledged after another 10 minutes, the dashboard shows _waiting on the orchestrator_ and you're notified. The existing orchestrator restart path still applies.                           |
 
 Limits are set per stage, on the stage popover's Limits tab and in the YAML. The defaults:
 
 - soft limit: 30 minutes
 - hard limit: 60 minutes
 - idle after: 10 minutes
-- no progress after: 20 minutes without a file change
+- no progress after: 20 minutes without a file change (editing roles only)
 - relaunches: 2
 
-**Remote, phone and older clients.** Stage state lives in the workstream record on the workstream's host. Remote clients and the phone read it through the workstream calls they already use. The phone shows the current stage and what it waits on in its status strip, answers stage decisions, and reads handoff notes. A client that predates pipelines shows the workstream as it does today, and its stage decisions appear as ordinary decisions or escalation cards.
+**Remote, phone and older clients.** Stage state lives in the workstream record on the workstream's host. Remote clients and the phone read it through the workstream calls they already use. The phone shows the current stage and what it waits on in its status strip, answers stage decisions, and reads handoff notes. A client that predates pipelines shows the workstream as it does today: stage decisions appear as ordinary decisions or escalation cards with flat option buttons, and new pipeline activity kinds project to `milestone` on the wire so older clients never see an unknown kind.
 
 ## Key decisions & rationale
 
@@ -135,27 +160,29 @@ Limits are set per stage, on the stage popover's Limits tab and in the YAML. The
   - a reviewer, where it's about quality
   - the orchestrator's word, only for low-stakes stages
 
-  The failing-test-first check runs at both ends of the stage, because a test can pass for the wrong reason.
+  The failing-test-first flow splits across two gates: Reproduce proves the new test fails now and locks that test path as its output, and Fix proves that same test fails at the stage's starting commit and passes at its latest one. A test that fails for the wrong reason can still pass Reproduce; Fix's check catches some of these, and Review is the backstop.
 
-- **Stage decisions go through the existing decision ledger.** That brings batching, phone answers, precedent and the liaison for free. Standing rules can settle approvals, caps and skips, except on stages marked required.
-- **Rounds are check-then-fix pairs with a cap (default 3) and a no-progress stop.** Feedback loops level off around three rounds, and self-review without an outside signal can make things worse.
-- **Skips are explicit and recorded.** Ceremony on small work is the main complaint about spec-driven tools. Skip conditions in the pipeline, and rules for skip requests, keep small fixes light without hiding what was skipped.
-- **A handoff is declared outputs plus a short note, never a transcript.** Context lost or inflated across handoffs is the main source of drift between agents.
-- **Stage sessions are native chats**, so the unified skill list delivers a stage's skill to any engine.
-- **The orchestrator hears first when something is stuck, and Quirky backstops it.** Per-stage limits mean a confused orchestrator can't leave a worker spinning or waiting indefinitely. Interrupting never discards work.
-- **Folder workspaces and older clients degrade gracefully.** A git-only gate becomes your approval in a folder member. An older client shows the workstream as it does today.
+- **Gates check commits, not live worktrees.** A check that reads files an agent is still editing would pass or fail by timing. Checking a committed state in a separate checkout gives the same answer every time and never disturbs a running session.
+
+- **Stage decisions go through the existing decision ledger.** That brings batching, phone answers, precedent, Reopen and the liaison for free. Standing rules can settle approvals, caps and skips, except on a required stage, which only you can skip or pass without its gate. A rule that accepts an open finding on Review would otherwise make "required" mean nothing.
+- **Rounds are check-then-fix pairs (or single-agent rounds for Simplify) with a cap (default 3) and a no-progress stop.** Feedback loops level off around three rounds, and self-review without an outside signal can make things worse.
+- **Skips are explicit and recorded.** Ceremony on small work is the main complaint about spec-driven tools. Built-in skip conditions in the pipeline, and rules for skip requests, keep small fixes light without hiding what was skipped.
+- **A handoff is declared outputs plus a short note, never a transcript.** Context lost or inflated across handoffs is the main source of drift between agents. Skipped stages pass through the last non-skipped handoff note.
+- **Local stage sessions are native chats**, so the unified skill list delivers a stage's skill to any engine. Remote members degrade to terminal workers until remote native-chat federation exists.
+- **The orchestrator hears first when something is stuck, and Quirky backstops it.** A session's limits pause while it waits on you, and file-change checks skip read-only reviewers, so a confused orchestrator can't leave a worker spinning, and Brainstorm or Review don't trip false alarms. Interrupting never discards work.
+- **Folder workspaces, older remote hosts and older clients degrade gracefully.** A git-only gate or an older remote host becomes your approval. An older client shows the workstream as it does today.
 
 ## Behavior & scenarios
 
 Examples use made-up repo, issue, branch and agent-model names, because the repo is public. The **Bug fix** pipeline in these examples has five stages:
 
-| Stage     | Gate                      | Notes                                                                  |
-| --------- | ------------------------- | ---------------------------------------------------------------------- |
-| Reproduce | fails at base, passes now | required                                                               |
-| Fix       | tests pass                |                                                                        |
-| Simplify  | orchestrator's word       | up to 2 rounds; skip if the diff is under 20 lines                     |
-| Review    | reviewer verdict          | up to 3 rounds; check by a different family from the authors; required |
-| Draft PR  | draft PR open             |                                                                        |
+| Stage     | Gate                      | Notes                                                                                          |
+| --------- | ------------------------- | ---------------------------------------------------------------------------------------------- |
+| Reproduce | test fails now            | required; outputs the failing test command/path for Fix                                        |
+| Fix       | fails at base, passes now | runs Reproduce's test at the stage's starting commit (must fail) and latest commit (must pass) |
+| Simplify  | orchestrator's word       | up to 2 single-agent rounds; skip if `diff_lines < 20`                                         |
+| Review    | reviewer verdict          | up to 3 check-then-fix rounds; check by a different model family; required                     |
+| Draft PR  | draft PR open             | GitHub draft PR or GitLab draft MR on each changed repo's shared branch                        |
 
 ### Running a pipeline
 
@@ -167,47 +194,47 @@ Examples use made-up repo, issue, branch and agent-model names, because the repo
    - **Walkthrough:**
      1. You choose Start work on QRK-91; the dialog shows Pipeline: Bug fix
      2. You choose Create workstream
-     3. Quirky copies Bug fix into the workstream and checks Reproduce's skip conditions (none)
+     3. Quirky copies Bug fix into the workstream and checks Reproduce's skip conditions (none; Reproduce is required)
      4. Quirky opens Reproduce and wakes the orchestrator with _stage opened_
    - **Data after:** **Workstream "QRK-91 terminal paste"**: ✓ pipeline Bug fix (own copy); ✓ Reproduce open, attempt 0 of 3; Fix, Simplify, Review, Draft PR waiting
 
-2. **SC-2 The failing test doesn't fail**
-   - **Given** Reproduce is open and its gate is "fails at base, passes now"
-   - **When** the orchestrator asks to advance and the test passes at the stage's start commit
-   - **Then** ✗ the gate fails; the orchestrator gets _gate failed_ with the test output; Reproduce stays open; after the third failed attempt a decision reaches you: keep trying, skip, or stop
+2. **SC-2 The reproduction test doesn't fail**
+   - **Given** Reproduce is open and its gate is "test fails now"
+   - **When** the orchestrator asks to advance and the declared reproduction test passes at the stage's latest commit
+   - **Then** ✗ the gate fails; the orchestrator gets _gate failed_ with the test output; Reproduce stays open; after the third failed attempt a decision reaches you: keep trying, skip, or stop (skip requires you because Reproduce is required)
    - **Data before:** **Reproduce**: open, attempt 0 of 3; **Test** paste-guard.test.ts*
    - **Walkthrough:**
-     1. The orchestrator asks to advance Reproduce
-     2. Quirky runs the test at the start commit: it passes
+     1. The orchestrator asks to advance Reproduce, declaring `paste-guard.test.ts`
+     2. Quirky runs the test on Reproduce's latest commit: it passes instead of failing
      3. Quirky records attempt 1 of 3 and wakes the orchestrator with _gate failed_ and the output
      4. Two more attempts fail the same way
      5. Quirky files a decision for you
    - **Data after:** **Reproduce**: ✗ attempt 3 of 3, gate unmet; **Decision**: ✓ "Reproduce couldn't show the bug in 3 attempts: keep trying, skip, or stop?" waiting on you
 
 3. **SC-3 Review rounds pass**
-   - **Given** Claude sessions wrote the fix, and Review's check rule is "different family from every author"
+   - **Given** Claude sessions modified code in Fix, and Review's check rule is "different model family from every author"
    - **When** Review opens
    - **Then** Codex runs the check; round 1 finds issues; the Claude fix session continues and fixes them; round 2 records PASS; Draft PR opens with Review's handoff note
-   - **Data before:** **Authors**: fix-1 (Claude), simplify-fix-1 (Claude); **Enabled agents**: Claude, Codex
+   - **Data before:** **Authors**: fix-1 (Claude), simplify-1 (Claude); **Enabled agents**: Claude, Codex
    - **Walkthrough:**
-     1. The orchestrator launches Review's check; Quirky resolves "different family" to Codex and records review-check-1 as a reviewer
+     1. The orchestrator launches Review's check; Quirky resolves "different model family" to Codex and records review-check-1 as a reviewer
      2. review-check-1 reports 3 findings; Quirky wakes the orchestrator with _round finished, 1 of 3_
      3. The orchestrator launches the fix side; Quirky continues fix-1's session
      4. fix-1 fixes 2 and rejects 1 with a reason
-     5. Round 2: review-check-2 (Codex) records PASS
-     6. The fix agent writes the handoff note; the orchestrator asks to advance; the gate passes
+     5. Round 2: review-check-2 (Codex) records PASS with a short verdict summary
+     6. The orchestrator finalizes the handoff note from the round summaries and asks to advance; the gate passes
    - **Data after:** **Review**: ✓ passed, 2 rounds, verdict PASS from review-check-2; **Draft PR**: ✓ open; **Handoff note**: ✓ "2 fixed, 1 rejected: paste guard is per tab by design"*
 
-4. **SC-4 Review hits its cap**
-   - **Given** your standing rule "accept if only low findings remain"
-   - **When** Review's round 3 ends with one low finding open
-   - **Then** a cap decision is filed; the liaison settles it as accept, citing your rule; it shows as settled-for-you with Reopen; Draft PR opens; ✗ no notification is sent
-   - **Data before:** **Review**: round 3 of 3; **Rule**: "Accept if only low findings remain"
+4. **SC-4 A capped stage, settled by a rule or by you**
+   - **Given** your standing rule "accept if only low findings remain", a Feature pipeline with an optional Docs review stage, and the Bug fix pipeline's required Review
+   - **When** each stage's round 3 ends with one low finding open
+   - **Then** (a) on Docs review the liaison settles the cap decision as accept, citing your rule; it shows as settled-for-you with Reopen; the next stage opens; ✗ no notification is sent; (b) on Review the cap decision reaches you, marked "Required stage", because a rule can't pass a required stage without its gate; if you accept, Draft PR opens; if you later reopen your answer, Draft PR's sessions stop, Draft PR returns to waiting, Review reopens, and the draft PR already opened stays open for the orchestrator to handle
+   - **Data before:** **Docs review**: round 3 of 3, optional; **Review**: round 3 of 3, required; **Rule**: "Accept if only low findings remain"
    - **Walkthrough:**
-     1. review-check-3 reports 1 low finding; the gate is unmet at the cap
-     2. Quirky files the cap decision
-     3. The liaison settles it as accept, citing the rule; Quirky checks the rule exists and Review isn't on the floor
-   - **Data after:** **Decision "Review hit 3 rounds"**: ✓ settled by the liaison, accept, rule cited; **Review**: ✓ passed with 1 low finding noted in its handoff
+     1. (a) docs-check-3 reports 1 low finding; Quirky files the cap decision; the liaison settles it as accept, citing the rule; Quirky checks the rule exists, the decision isn't on the floor, and the stage isn't required
+     2. (b) review-check-3 reports 1 low finding; Quirky files the cap decision; ✗ the liaison can't settle it; it reaches you
+     3. (b) You accept
+   - **Data after:** **Decision "Docs review hit 3 rounds"**: ✓ settled by the liaison, accept, rule cited; **Decision "Review hit 3 rounds"**: ✓ answered by you, accept; **Review**: ✓ passed with 1 low finding noted in its handoff
 
 5. **SC-5 An author tries to record a verdict**
    - **Given** fix-1 is an author in this workstream
@@ -220,11 +247,11 @@ Examples use made-up repo, issue, branch and agent-model names, because the repo
    - **Data after:** **Review**: ✗ verdict refused, still checking; **Activity**: ✓ "Verdict from fix-1 refused: session is an author"
 
 6. **SC-6 A small fix skips Simplify**
-   - **Given** Simplify's condition "diff under 20 lines" and a 12-line fix
+   - **Given** Simplify's condition `diff_lines < 20` and a 12-line fix
    - **When** Fix passes
-   - **Then** Simplify shows _skipped: diff under 20 lines (pipeline condition)_; Review opens; the orchestrator gets _stage skipped_, then _stage opened_
+   - **Then** Simplify shows _skipped: diff under 20 lines (pipeline condition)_; Review opens with Fix's handoff note; the orchestrator gets _stage skipped_, then _stage opened_
    - **Data before:** **Diff**: 12 lines*; **Simplify**: waiting
-   - **Data after:** **Simplify**: ✓ skipped by condition; **Review**: ✓ open
+   - **Data after:** **Simplify**: ✓ skipped by condition; **Review**: ✓ open with Fix's handoff note
 
 7. **SC-7 A required stage can't be skipped by a rule**
    - **Given** Review is required, and you have a rule "skip review for docs-only changes"
@@ -234,10 +261,10 @@ Examples use made-up repo, issue, branch and agent-model names, because the repo
    - **Data after:** **Decision "Skip Review?"**: ✓ waiting on you, marked "Required stage"
 
 8. **SC-8 Approve a tech spec from your phone**
-   - **Given** a Feature workstream whose Tech spec stage has an approval gate and a handoff that needs approval
-   - **When** the tech spec is written and reviewed
-   - **Then** one decision reaches your phone; approving it passes the gate and the handoff, and Implement opens; the decision clears on every device
-   - **Data before:** **Tech spec**: reviewer verdict PASS, waiting on your approval
+   - **Given** a Feature workstream whose Tech spec stage has a `reviewer verdict` gate and `handoff approval` enabled
+   - **When** the tech spec is written and its reviewer records PASS
+   - **Then** one handoff-approval decision reaches your phone; approving it passes Tech spec and opens Implement; the decision clears on every device
+   - **Data before:** **Tech spec**: reviewer verdict PASS, waiting on your handoff approval
    - **Walkthrough:**
      1. Quirky files "Approve the tech spec and start Implement?"
      2. Your phone notifies you; the status strip shows Tech spec, your approval
@@ -245,21 +272,21 @@ Examples use made-up repo, issue, branch and agent-model names, because the repo
    - **Data after:** **Tech spec**: ✓ passed, approved by you; **Implement**: ✓ open
 
 9. **SC-9 Brainstorm with you**
-   - **Given** a Feature workstream whose Brainstorm stage uses the brainstorming skill and the gate "logic.md exists + your approval"
+   - **Given** a Feature workstream whose Brainstorm stage is marked interactive, uses the brainstorming skill, declares output `logic.md`, and has gate `your approval`
    - **When** Brainstorm opens
-   - **Then** a brainstorming session starts in the workstream folder; the dashboard shows _waiting for you in the session_ with Open brainstorm session; the gate passes when logic.md exists and you approve it
+   - **Then** Quirky launches the brainstorming session in the workstream folder, with read access to the issue's repo because the workstream has no members yet; the session's timers stay paused while it waits on you; the dashboard shows _waiting for you in the session_ with Open brainstorm session; the gate passes when `logic.md` exists and you approve it
    - **Screen states:**
 
      | Element       | Shown                                                          |
      | ------------- | -------------------------------------------------------------- |
      | Status strip  | ✓ "Stage 1 of 6 · Brainstorm · waiting for you in the session" |
      | Current stage | ✓ Open brainstorm session button                               |
-     | Gate badge    | ✓ "logic.md exists + your approval"                            |
+     | Gate badge    | ✓ "logic.md exists · your approval"                            |
 
 10. **SC-10 A gate across several repos**
-    - **Given** a workstream with members api and web, both changed in Fix
+    - **Given** a workstream with members api (local) and web (remote devbox), both changed in Fix
     - **When** the orchestrator asks to advance Fix
-    - **Then** the test runs in api and in web on their own hosts; web fails, so ✗ the gate fails with web's output; Fix stays open; both must pass
+    - **Then** the check runs in api locally and in web on devbox over the peer gate-check capability; web fails, so ✗ the gate fails with web's output; Fix stays open; both must pass (if devbox predates the peer capability, web's check degrades to an approval decision)
     - **Data before:** **Fix**: open; **Members**: api (local), web (devbox*)
     - **Data after:** **Fix gate**: ✓ api passed; ✗ web failed, attempt 1 of 3
 
@@ -272,16 +299,16 @@ Examples use made-up repo, issue, branch and agent-model names, because the repo
 ### Changing pipelines, casting, stuck sessions, compatibility
 
 12. **SC-12 No agent fits**
-    - **Given** Review's check rule is "different family from every author", the authors are all Claude, and Codex is disabled
+    - **Given** Review's check rule is "different model family from every author", the authors are all Claude, and Codex is disabled
     - **When** the orchestrator launches Review's check
-    - **Then** ✗ no listed agent satisfies the rule; a decision asks you to pick an agent or relax the rule; the orchestrator gets _couldn't launch_
+    - **Then** ✗ no listed agent satisfies the rule; a decision with flat option buttons asks you to pick an enabled agent or relax the rule; the orchestrator gets _couldn't launch_
     - **Data before:** **Enabled agents**: Claude only; **Fallbacks**: none
-    - **Data after:** **Decision "No agent fits Review's check"**: ✓ waiting on you, options: pick an agent, allow Claude this time
+    - **Data after:** **Decision "No agent fits Review's check"**: ✓ waiting on you, flat options: allow Claude this time, stop
 
 13. **SC-13 Put a pipeline on a running workstream**
     - **Given** a running workstream with no pipeline
     - **When** you choose Change pipeline, pick Feature and start at Implement
-    - **Then** Brainstorm and Tech spec show _skipped by you_; Implement opens; the orchestrator gets _pipeline applied_
+    - **Then** Brainstorm and Tech spec show _skipped by you_; Implement opens (noting its missing skipped-stage inputs in the wake); the orchestrator gets _pipeline applied_
     - **Data before:** **Workstream "QRK-120 worktree badges"**: no pipeline
     - **Data after:** **Workstream**: ✓ pipeline Feature (own copy); ✓ Brainstorm, Tech spec skipped by you; ✓ Implement open
 
@@ -307,7 +334,7 @@ Examples use made-up repo, issue, branch and agent-model names, because the repo
 16. **SC-16 A question nobody answers**
     - **Given** a Fix session asks whether to update a snapshot
     - **When** the orchestrator hasn't answered or escalated after 5 minutes
-    - **Then** the question becomes a decision marked with its stage and session; the orchestrator gets _question unanswered_; answering it anywhere reaches the session
+    - **Then** the question becomes a decision (skipping the liaison's batch window because the worker is blocked) marked with its stage and session; the orchestrator gets _question unanswered_; answering it anywhere reaches the session, and answering directly in the worker withdraws the decision automatically
     - **Data after:** **Decision "fix-1 asks: update the paste snapshot?"**: ✓ waiting on you, stage Fix
 
 17. **SC-17 A spinning session**
@@ -327,14 +354,14 @@ Examples use made-up repo, issue, branch and agent-model names, because the repo
     - **Data after:** **Review**: ✓ review-check-2 running; relaunches 1 of 2
 
 19. **SC-19 The orchestrator doesn't react**
-    - **Given** a _gate failed_ event for Fix
-    - **When** the orchestrator hasn't acknowledged it after 10 minutes
-    - **Then** Quirky wakes it once more; after another 10 minutes the dashboard shows _waiting on the orchestrator_ and you're notified
+    - **Given** a _gate failed_ event for Fix and an idle orchestrator
+    - **When** the orchestrator hasn't read or acknowledged it after 10 minutes
+    - **Then** Quirky fences unread-delivery suppression and wakes it once more; after another 10 minutes the dashboard shows _waiting on the orchestrator_ and you're notified
 
 20. **SC-20 An older client**
     - **Given** a phone build from before pipelines, paired with a desktop running QRK-91
     - **When** you open the workstream on the phone
-    - **Then** it shows today's dashboard with no stage strip; stage decisions appear as ordinary decisions it can answer; nothing errors
+    - **Then** it shows today's dashboard with no stage strip; stage decisions appear as ordinary decisions with flat option buttons it can answer; pipeline activity rows project to `milestone`; nothing errors
 
 ## Screens
 
@@ -355,8 +382,12 @@ Acceptance:
 - [ ] Stage sheet, review: matches mock (gate results per repo, rounds with their agents, who and why, handoff note, Skip)
 - [ ] Stage sheet, capped: matches mock (cap decision)
 - [ ] Change pipeline: matches mock (pipeline select; Start at dropdown; note listing the stages that will be skipped)
+- [ ] Change pipeline, with a stage running: not mocked; the note also warns that the running stage's sessions stop and its open stage decisions are withdrawn, and names how many
 - [ ] Settings › Pipelines, form: matches mock (pipeline tabs; name, file, default issue kinds, description; canvas with stage panels, check and fix nodes, gate diamonds, Yes and No exits, skip arcs; stage popover docked right with tabs)
 - [ ] Settings › Pipelines, stage popover Limits tab: not mocked; follows the popover's tab pattern (soft and hard limit, idle, no-progress window, relaunches)
+- [ ] Settings › Pipelines, stage popover Instructions tab: not mocked; adds an Interactive switch (you work in the session)
+- [ ] Settings › Pipelines, stage popover Rounds tab: not mocked; adds a round mode choice (check then fix, or single agent); single agent shows one side's agent, skill and prompt
+- [ ] Settings › Pipelines, canvas: not mocked; a single-agent rounds stage shows one node with the loop instead of a check and fix pair
 - [ ] Settings › Pipelines, YAML: matches mock
 - [ ] Settings › Pipelines, invalid: matches mock (banner; stage outlined; Gate tab error dot; field error; Save disabled)
 - [ ] Settings › Pipelines, new pipeline: matches mock (start from Feature, Bug or blank)
@@ -381,14 +412,14 @@ Open questions from the inventory's gaps (mocked elements with no existing compo
 - Picking a pipeline in New workstream, defaulted from the issue kind; adding or switching a pipeline on a running workstream with a start stage
 - Stage state in the workstream record
 - Stage launches with cast resolution, fallbacks, skill delivery, and author and reviewer tracking
-- Gates of all four kinds, attempts, rounds, skip conditions, required stages, handoff notes and handoff approval
+- Gates of all four kinds (including GitHub PR and GitLab MR draft checks), attempts, rounds, skip conditions, required stages, handoff notes and handoff approval
 - Stage decisions in the decision ledger: approvals, caps, skips, cast, stuck sessions, unanswered questions
 - Pipeline events to the orchestrator and the liaison
 - Stuck-session handling and per-stage limits
 - The dashboard pipeline card, stage sheet and Change pipeline dialog
 - The phone: the stage in the status strip, stage decisions, readable handoff notes
 - The commands the orchestrator and stage sessions use: show the stage, launch, ask to advance, request a skip, record a verdict, write a handoff
-- Folder workspaces, remote members, and older clients
+- Folder workspaces, remote members (terminal workers + peer gate checks), and older clients
 
 **Non-goals:**
 
@@ -410,55 +441,59 @@ Open questions from the inventory's gaps (mocked elements with no existing compo
 **Definition and selection**
 
 - A pipeline is a YAML file, edited in a Settings screen too
-- Pipelines live in your Quirky profile, as one library
+- Pipelines live in your profile's pipelines folder (`<workspace-root>/pipelines/`), as one library
 - The YAML file is the source of truth: Settings reads and writes it, hand edits show there, and an invalid file shows an error
-- A stage names a skill, a prompt, or both
+- A stage names a skill, a prompt, or both, and may be marked interactive
 - Quirky ships editable, prompt-based Feature and Bug starters
-- A pipeline is picked in New workstream, defaulted from the issue kind; None is allowed
-- A workstream keeps a copy taken at start; you can switch explicitly, and done stages stay done
-- You can put a pipeline on a running workstream and choose the stage it starts at; earlier stages are marked skipped by you
+- A pipeline is picked in New workstream, defaulted from the issue kind: Quirky issues by their kind; a Jira Bug, or a Linear, GitHub or GitLab issue labeled `bug`, maps to `bug`; any other tracker item maps to `task`; None is allowed
+- A workstream keeps a copy taken at start; you can switch explicitly (stopping old stage sessions and withdrawing open stage decisions), and matching done stages stay done
+- You can put a pipeline on a running workstream and choose the stage it starts at; earlier non-matching stages are marked skipped by you
 
 **Stage gates**
 
-- Each stage names its gate: a Quirky evidence check, your approval, a reviewer verdict, or the orchestrator's word
-- Evidence gates are built-in checks or any shell command
-- Approvals are ledger decisions the liaison may settle from your standing rules
-- A failed gate goes back to the orchestrator with its reason; after a set number of attempts (default 3) it asks you: keep trying, skip, or stop
+- Each stage checks declared outputs, one gate (a Quirky evidence check, your approval, a reviewer verdict, or the orchestrator's word), and optional handoff approval
+- Gates check committed work in a separate checkout, never the live worktree; uncommitted changes return _commit first_ without using an attempt
+- Evidence gates are built-in checks (`test fails now`, `fails at base, passes now`, `tests pass`, `draft PR open` for GitHub PRs and GitLab MRs) or any shell command declared in the pipeline
+- Approvals are ledger decisions the liaison may settle from your standing rules; reopening a settled stage decision rolls later stages back and reopens the target stage, without reverting code or closing PRs (the orchestrator decides how to unwind)
+- A failed gate goes back to the orchestrator with its reason; on non-rounds stages, after a set number of gate attempts (default 3) it asks you: keep trying, skip, or stop
 - Stages run in order; the next opens when the gate passes or the stage is skipped
-- Only the reviewer session records a verdict, and it can't be an author
-- One pipeline per workstream; evidence gates run in every member with changes, and all must pass
-- Git-only gates don't apply to folder members; that stage asks for your approval instead
+- Only a `check` session that isn't an author records a verdict
+- One pipeline per workstream; evidence gates run in every member with changes (on the shared branch after merging suffixed branches for Simplify, Review and Draft PR), and all must pass
+- Git-only gates on folder members, and remote gates on hosts predating the peer gate-check capability, degrade to your approval instead
 
 **Harness and model**
 
-- A stage names a specific agent, model and effort, or a rule (different family from the authors, cheap tier, strong tier, any), resolved when the stage starts
-- An unavailable agent falls back to the next listed agent that satisfies the rule, then to a decision for you
+- A stage names a specific agent, model and effort, or a rule (different model family from the authors, cheap tier, strong tier, any), resolved when the stage starts; model family is resolved from the model rather than the harness name alone
+- An unavailable agent falls back to the next listed agent that satisfies the rule, then to a flat-option decision for you
 - A stage with no agent named uses the workstream's default worker agent
-- Interactive stages run in a worker session you open from the dashboard; its output is the stage's evidence
-- Stage workers run as native chats, and the unified skill list hands the stage's skill to the engine (a pick-to-use pointer on engines with no channel); an agent that can't load the skill counts as unavailable
+- Interactive stages are launched by Quirky in the workstream folder and opened from the dashboard; their declared outputs and your approval pass the gate
+- Local stage workers run as native chats with unified skill delivery; remote members degrade to terminal workers until remote native-chat federation exists
 - Each stage starts a fresh session; a stage marked continue reuses the previous session when it's the same agent
-- Every session that changed code in the workstream counts as an author
+- Any session that modified files in a member counts as an author of that member; non-coding stages that only read code or edit workstream folder docs don't taint code members; a session Quirky can't attribute counts as an author
+- A skill missing from the host files a missing-skill decision (install or share it, run on the prompt alone, or stop), not a cast decision
 
 **Handoffs**
 
-- By default the next stage gets the previous stage's declared outputs, a short handoff note and the workstream docs, never a transcript
+- By default the next stage gets the last non-skipped stage's declared outputs, a short handoff note and the workstream docs, never a transcript
 - A stage can list its inputs from earlier stages and give the note a template
-- The agent that finished the stage writes the note before asking to advance
-- Notes show on the dashboard; a stage can make its handoff an approval
+- The agent that finished the stage writes the note before asking to advance (on a passing check-then-fix review round, the check writes the verdict summary and the orchestrator finalizes the handoff without waking the fix side)
+- Notes show on the dashboard; a stage can make its handoff an approval (combined with an approval gate into one decision when both are set)
 
 **Rounds and skips**
 
-- A round is a check-then-fix pair, and each side has its own agent
+- Rounds are check-then-fix pairs (each side has its own agent) or single-agent rounds (such as Simplify)
 - Rounds stop at the first of: the gate passes, the cap (3 unless set), or no progress
-- A capped stage becomes a decision for you (more rounds, accept, stop), which rules can settle
-- Skips come from skip conditions Quirky checks, or from skip requests filed as decisions; only you can skip a required stage
+- The orchestrator launches each round; Quirky counts rounds and refuses a launch past the cap
+- A capped stage becomes a decision for you (more rounds, accept, stop), which standing rules can settle unless it's on the floor or the stage is required
+- Skips come from built-in or shell skip conditions Quirky checks, or from skip requests filed as decisions; only you can skip a required stage or pass it without its gate
 
 **Orchestrator events and stuck sessions**
 
-- Every pipeline event wakes the orchestrator, and the liaison when it's on, through the existing workstream wakes. Each is one line with ids, and repeats collapse per stage and round.
-- At the hard limit Quirky interrupts the turn like Esc, without discarding work, and files a decision; the soft limit only notifies the orchestrator
-- Limits are per stage, on a Limits tab and in the YAML. Defaults: soft 30 minutes, hard 60 minutes, idle 10 minutes, no progress 20 minutes, 2 relaunches.
-- A stage question goes to the orchestrator first; if it's unanswered after 5 minutes it becomes a decision
+- Every pipeline event wakes the orchestrator through the existing workstream wakes (one line with ids, collapsed per stage and round). The liaison, when on, receives only stage milestones and stage decisions, not mid-stage worker noise.
+- A session's timers pause while that session waits on you (a decision about one session doesn't pause the others), and file-change no-progress checks skip read-only `check` sessions
+- At the hard limit Quirky interrupts the turn like Esc (or stops the terminal turn on remote terminal workers) without discarding work, and files a decision; the soft limit only notifies the orchestrator
+- Limits are per stage, on a Limits tab and in the YAML. Defaults: soft 30 minutes, hard 60 minutes, idle 10 minutes, no progress 20 minutes, 2 relaunches (separate from gate attempts).
+- A stage question goes to the orchestrator first; if unanswered after 5 minutes it becomes a decision that skips the batch window and withdraws automatically if answered elsewhere meanwhile
 
 **Essentials**
 
@@ -503,28 +538,31 @@ The exploration behind this spec (prior art, the nine directions it weighed, and
 - Inferring your real pipeline from past workstreams and showing drift from the declared one
 - Token or cost budgets per stage
 - Stages that run in parallel
-- `[tech-spec]` Where the pipeline run lives in the workstream record, and its capability string for mixed versions
-- `[tech-spec]` The new workstream signal kinds for pipeline events, and the dedupe key (stage and round)
+- `[tech-spec]` Where the pipeline run lives in the workstream record, its capability string for mixed versions, and `ActivityKind` → `milestone` wire projection for older clients
+- `[tech-spec]` The new workstream signal kinds for pipeline events, dedupe key (stage and round), liaison milestone filtering, and fencing unread-delivery suppression for SC-19 re-wakes
 - `[tech-spec]` The CLI verbs for stage show, launch, advance, skip request, verdict and handoff, and how caller identity binds a session to its stage role
-- `[tech-spec]` How a gate command runs on a member that lives on another Quirky host (no peer call exists today)
-- `[tech-spec]` How no-progress is detected (file-change snapshots, repeated failing command output), reusing the Loops no-progress guard where it fits
-- `[tech-spec]` How "the same findings again" is compared between rounds
-- `[tech-spec]` How decisions gain stage kinds and settle back into stage state in one transaction
-- `[tech-spec]` YAML schema, validation messages, and round-tripping the canvas edits without losing comments or ordering
+- `[tech-spec]` Peer RPC capability for running pipeline-declared gate commands on remote hosts (plus fallback to approval on older remote hosts), and remote terminal-worker degradation until remote native-chat federation ships
+- `[tech-spec]` Model-family and cheap/strong tier registry (including multi-provider harnesses) and issue-kind propagation into `NewWorkstreamDialog` / `TrackerRef`
+- `[tech-spec]` How no-progress is detected (file-change snapshots on editing roles, repeated failing command observation where an engine exposes tool events) without relying on Loops' cross-iteration `isNoProgress`
+- `[tech-spec]` How "the same findings again" is compared between rounds, and how `fails at base, passes now` overlays Reproduce's test file onto a detached base check without touching uncommitted edits
+- `[tech-spec]` Where per-session file attribution comes from (native-chat tool events, hooks, worktree snapshots between turns), and which sessions fall back to counting as authors
+- `[tech-spec]` How decisions gain stage kinds, settle back into stage state in one transaction, and roll back later stages on Reopen
+- `[tech-spec]` YAML schema, validation messages (including unique default issue kinds), and round-tripping the canvas edits without losing comments or ordering
 
 ## Glossary
 
-- **Pipeline:** a named, ordered set of stages, kept as a YAML file in your profile.
+- **Pipeline:** a named, ordered set of stages, kept as a YAML file in your profile's pipelines folder.
 - **Pipeline run:** a workstream's own copy of a pipeline, plus the state of each stage.
-- **Stage:** one step of a pipeline: what to do, who does it, and its gate. Optionally it also has rounds, inputs and outputs, a handoff, skip conditions and limits.
+- **Stage:** one step of a pipeline: what to do, who does it, declared outputs, and its gate. Optionally it also has rounds, inputs, a handoff, skip conditions, an interactive flag, and limits.
 - **Cast:** who runs a stage, or one side of a round. Either an agent with a model and effort, or a rule, plus ordered fallbacks.
 - **Gate:** what must be true for a stage to pass: an evidence check, your approval, a reviewer's verdict, or the orchestrator's word.
-- **Attempt:** one try at passing a gate. A relaunch counts as an attempt too.
-- **Round:** one check-then-fix pair in a rounds stage.
-- **Author:** any worker started in the workstream except a check session.
-- **Reviewer:** a check session. Its verdict counts only if it isn't an author.
-- **Handoff note:** the short note the agent that finished a stage writes for the next stage.
-- **Skip condition:** a check Quirky runs when a stage opens. If it's met, the stage is skipped.
-- **Required stage:** a stage only you can skip.
+- **Attempt:** one try at passing a gate on a non-rounds stage.
+- **Relaunch:** restarting a crashed or stuck stage session (counted separately from gate attempts under Limits).
+- **Round:** one check-then-fix pair or single-agent iteration in a rounds stage.
+- **Author:** any session that modified files in a member during the workstream. Non-coding stages that only read code or edit workstream folder docs don't count as authors of code members. A session Quirky can't attribute counts as an author.
+- **Reviewer:** a `check` session that hasn't modified files in the reviewed member(s). Its verdict counts only if it isn't an author.
+- **Handoff note:** the short note written when a stage finishes for the next stage (skipped stages pass through the last non-skipped note).
+- **Skip condition:** a check Quirky runs when a non-required stage opens. If it's met, the stage is skipped.
+- **Required stage:** a stage only you can skip or pass without its gate.
 - **Stage decision:** a decision in the workstream's ledger about a stage: an approval, a cap, a skip, a cast, a stuck session, or an unanswered question.
 - **Soft and hard limit:** the soft limit is when Quirky tells the orchestrator a session is running long. The hard limit is when Quirky interrupts the turn and asks you.
