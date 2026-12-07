@@ -16,6 +16,8 @@ const HOME = 'avatar-home-folder'
 type SessionParams = (sessionId: string) => Record<string, unknown>
 
 const bySessionId: SessionParams = (sessionId) => ({ sessionId })
+// consult calls name the chat they act on as its lead
+const byLeadSessionId: SessionParams = (leadSessionId) => ({ leadSessionId })
 // mutations name their session inside the envelope, not at the top level
 const byEnvelope: SessionParams = (sessionId) => ({ envelope: { sessionId } })
 const bySessionIds: SessionParams = (sessionId) => ({ sessionIds: [OTHER, sessionId] })
@@ -40,6 +42,7 @@ function sessionNamings(schema: unknown): SessionParams[] {
   for (const shape of objectShapes(schema)) {
     const found: [boolean, SessionParams][] = [
       ['sessionId' in shape, bySessionId],
+      ['leadSessionId' in shape, byLeadSessionId],
       [objectShapes(shape.envelope).some((envelope) => 'sessionId' in envelope), byEnvelope],
       ['sessionIds' in shape, bySessionIds],
       ['workspaceId' in shape, byWorkspace],
@@ -61,6 +64,7 @@ const AGENT_SESSION_METHODS = Object.entries(RPC_PARAMS_BY_METHOD).filter(([meth
 // methods whose params can't name a session; a new session field moves one out of this list
 const SESSIONLESS = [
   'agentSession.agents',
+  'agentSession.consult.wait',
   'agentSession.createSupport',
   'agentSession.subscribeAvailability',
   'agentSession.subscribeStatus',

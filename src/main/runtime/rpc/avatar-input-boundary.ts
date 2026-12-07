@@ -61,6 +61,7 @@ function isHome(value: unknown): boolean {
 function targetsSession(method: string, params: unknown): boolean {
   if (
     isAvatar(recordField(params, 'sessionId')) ||
+    isAvatar(recordField(params, 'leadSessionId')) ||
     isAvatar(recordField(recordField(params, 'envelope'), 'sessionId'))
   ) {
     return true
