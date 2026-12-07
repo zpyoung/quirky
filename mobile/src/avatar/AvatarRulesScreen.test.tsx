@@ -5,7 +5,10 @@ import type { AvatarRule } from '../../../src/shared/avatar/avatar-types'
 import type { RpcClient } from '../transport/rpc-client'
 import { AvatarRulesScreen } from './AvatarRulesScreen'
 
-const mocks = vi.hoisted(() => ({ rules: [] as AvatarRule[] }))
+const mocks = vi.hoisted(() => {
+  const rules: AvatarRule[] = []
+  return { rules }
+})
 
 vi.mock('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',
@@ -57,8 +60,8 @@ describe('AvatarRulesScreen', () => {
       rule('r1', 'Oldest', 1, 'active'),
       rule('r2', 'Middle', 2, 'active')
     ]
-    // SAFETY: the mocked use-avatar never touches the client
-    const client = {} as RpcClient
+    // the mocked use-avatar never touches the client, so an empty one stands in
+    const client: RpcClient = Object.create(null)
     await act(async () => {
       renderer = create(
         createElement(AvatarRulesScreen, { client, connState: 'connected', onBack: () => {} })
