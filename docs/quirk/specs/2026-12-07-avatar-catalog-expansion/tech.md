@@ -80,7 +80,7 @@ This work adds:
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `agent.list`               | `agentSession.subscribeStatus` (first frame), `terminal.list`                                                                                                                     | `src/main/runtime/rpc/methods/structured-agent-session-status-stream.ts:48`, `terminal/terminal-query-methods.ts:20`                 |
 | `agent.read`               | `agentSession.history`, `terminal.read`, `orchestration.workerRead`                                                                                                               | `structured-agent-session.ts:247`, `terminal/terminal-query-methods.ts:86`, `orchestration/worker/worker-control.ts:82`              |
-| `agent.message` (chat)     | local: `sendAgentTurn` with avatar source, as `M/avatar-liaison-message.ts` does; remote: new `avatar.agentMessage`                                                               | `src/main/runtime/orchestration/send-agent-turn.ts`                                                                                  |
+| `agent.message` (chat)     | local: `sendAgentTurn` with avatar source, as `M/avatar-liaison-message.ts` does; remote: new `avatarAgent.message`                                                               | `src/main/runtime/orchestration/send-agent-turn.ts`                                                                                  |
 | `agent.message` (terminal) | `terminal.send` with `requireAgentStatus: 'sendable'`, text then Enter                                                                                                            | `terminal/terminal-send-method.ts:25`, guard `src/main/runtime/rpc/terminal-agent-send-guard.ts`                                     |
 | `agent.message` (worker)   | `orchestration.send`                                                                                                                                                              | `orchestration/messaging/send-methods.ts:34`                                                                                         |
 | `agent.interrupt`          | `agentSession.cancel`                                                                                                                                                             | `structured-agent-session.ts:167`                                                                                                    |
@@ -127,8 +127,8 @@ This work adds:
   - `MOB/AvatarFloorHoldCard.tsx`: render the verified block.
   - `MOB/AvatarRulesScreen.tsx`: render the rule fields.
 - Focus reports come from:
-  - desktop: the renderer surface that knows the focused chat pane per window
-  - mobile: the session screen (`mobile/src/session/`)
+  - desktop: `src/renderer/src/components/native-chat/StructuredAgentSessionAttentionBridge.tsx`, which already knows when you are viewing a session (it acknowledges attention at `:133`), through a new hook `src/renderer/src/components/native-chat/use-report-agent-focus.ts`
+  - mobile: `mobile/app/h/[hostId]/session/[worktreeId].tsx`, through a new hook `mobile/src/session/use-report-agent-focus.ts`
 
 **Parity and metric**
 
@@ -263,17 +263,17 @@ holdForYou(registry, input & { verified?: { verb; method; target; display: strin
 
 Back-link: Surfaces and versions under [Behavior & scenarios](logic.md#behavior--scenarios). Both capabilities are exported from `S/avatar-capability.ts`, next to `AVATAR_RUNTIME_CAPABILITY`. `avatar-agent.v1` is added to the host's runtime capabilities unconditionally, not only when the avatar runs, because a remote host serves these methods without running its own avatar.
 
-Two new methods, registered in the new `src/main/runtime/rpc/methods/avatar-agent.ts` and added to `methods/index.ts`, on every host:
+Two new methods (named `avatarAgent.*`, not `avatar.*`, because `AVATAR_RUNTIME_CAPABILITY` gates every `avatar.*` method and these must work on hosts that don't run an avatar), registered in the new `src/main/runtime/rpc/methods/avatar-agent.ts` and added to `methods/index.ts`, on every host:
 
 CONTRACT:
 
 ```
-avatar.agentMessage  { sessionId; text; operationId }   -> { queued: true }
-avatar.agentPresence { target: AgentTarget }            -> { lastPersonInputAt: number|null; focused: boolean }
+avatarAgent.message  { sessionId; text; operationId }   -> { queued: true }
+avatarAgent.presence { target: AgentTarget }            -> { lastPersonInputAt: number|null; focused: boolean }
 ```
 
 - **Caller rule.** Callers must have `hasRuntimePairedProvenance` (`src/main/runtime/rpc/user-transport-provenance.ts`), so only a paired runtime host reaches them. Local callers use the in-process functions instead.
-- **`avatar.agentMessage`** sends with the avatar source, as `createAvatarLiaisonMessenger` (`M/avatar-liaison-message.ts`) does, and the text is prefixed with `AVATAR_MESSAGE_HEADER`.
+- **`avatarAgent.message`** sends with the avatar source, as `createAvatarLiaisonMessenger` (`M/avatar-liaison-message.ts`) does, and the text is prefixed with `AVATAR_MESSAGE_HEADER`.
 - **No fallback to older hosts.** The gate checks the target host's runtime capabilities before every remote agent verb. A host without `avatar-agent.v1` gets `not_on_host` with its `status.appVersion` ([SC-9](logic.md#behavior--scenarios)). The gate never falls back to `agentSession.send`, because that send can't carry attribution.
 - **`lastPersonInputAt`** comes from two sources:
   - Chats: the newest journal message or submission that `personSentTurn` would count (`M/avatar-turn-reading.ts:91`).
