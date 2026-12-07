@@ -134,21 +134,22 @@ describe('ClaimChip', () => {
     })
   })
 
-  it('renders a check recorded in another turn as plain text', async () => {
-    const { container } = render(reply('Green [[checked:chk_1]]', 'turn-b'))
+  it('drops a check recorded in another turn, leaving the prose plain', async () => {
+    const { container } = render(reply('Green [[checked:chk_1]] now.', 'turn-b'))
     await settleReads()
     expect(callRuntimeRpc).toHaveBeenCalled()
     expect(container.querySelector('[data-avatar-claim]')).toBeNull()
-    expect(container).toHaveTextContent('Green [[checked:chk_1]]')
+    expect(container).toHaveTextContent(/^Green now\.$/)
   })
 
-  it('renders an unknown check as plain text', async () => {
+  it('drops an unknown check', async () => {
     callRuntimeRpc.mockResolvedValue({ check: null })
     const { container } = render(reply('Green [[checked:chk_9]]', 'turn-a'))
     await settleReads()
     expect(callRuntimeRpc).toHaveBeenCalled()
     expect(container.querySelector('[data-avatar-claim]')).toBeNull()
-    expect(container).toHaveTextContent('[[checked:chk_9]]')
+    expect(container).not.toHaveTextContent('[[')
+    expect(container).toHaveTextContent('Green')
   })
 
   it('never styles unmarked text as checked, even when it says so', () => {
@@ -180,5 +181,12 @@ describe('ClaimChip', () => {
     const { container } = render(reply('tax-e2e says it is done [[relayed:itm_7]]', 'turn-a'))
     const chip = container.querySelector('[data-avatar-claim="relayed"]')
     expect(chip).toHaveTextContent(/per tax-e2e · 25 minutes ago/)
+  })
+
+  it('drops a relayed marker whose id is neither an inbox item nor a log entry', () => {
+    const { container } = render(reply('tax-e2e says it is done [[relayed:itm_404]]', 'turn-a'))
+    expect(container.querySelector('[data-avatar-claim]')).toBeNull()
+    expect(container).not.toHaveTextContent('[[')
+    expect(container).toHaveTextContent('tax-e2e says it is done')
   })
 })

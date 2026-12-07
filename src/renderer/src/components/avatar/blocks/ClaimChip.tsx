@@ -52,13 +52,11 @@ export function checkedChipText(check: AvatarCheck): string {
 
 function CheckedChip({
   checkId,
-  raw,
   turnId
 }: {
   checkId: string
-  raw: string
   turnId: string | null
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const { target } = useChatTurnEnv()
   const [check, setCheck] = useState<AvatarCheck | null>(null)
   useEffect(() => {
@@ -73,7 +71,7 @@ function CheckedChip({
     }
   }, [target, checkId])
   if (check === null || turnId === null || check.turnId !== turnId) {
-    return <>{raw}</>
+    return null
   }
   return (
     <Badge
@@ -88,7 +86,7 @@ function CheckedChip({
   )
 }
 
-function RelayedChip({ id, raw }: { id: string; raw: string }): React.JSX.Element {
+function RelayedChip({ id }: { id: string }): React.JSX.Element | null {
   const feed = useAvatarChat()
   const [renderedAt] = useState(Date.now)
   const item = feed?.state?.items.find((candidate) => candidate.id === id)
@@ -96,7 +94,7 @@ function RelayedChip({ id, raw }: { id: string; raw: string }): React.JSX.Elemen
   const source = item ? item.source.id : (entry?.target?.id ?? null)
   const at = item?.createdAt ?? entry?.at
   if (source === null || at === undefined) {
-    return <>{raw}</>
+    return null
   }
   return (
     <Badge variant="secondary" data-avatar-claim="relayed" className={WRAPPING_CHIP}>
@@ -112,22 +110,17 @@ function RelayedChip({ id, raw }: { id: string; raw: string }): React.JSX.Elemen
 /**
  * A claim marker in the avatar's prose. `checked` draws a chip only from a check Quirky recorded in
  * the same turn, and its words come from the check's facts, never the avatar's; `relayed` names
- * the inbox item or log entry it cites. Anything else stays the marker's own plain text.
+ * the inbox item or log entry it cites. A marker that resolves to neither renders nothing, so its
+ * syntax never shows and the prose around it stays plain.
  */
 export function ClaimChip({
   kind,
   id,
-  raw,
   turnId
 }: {
   kind: ClaimMarkerKind
   id: string
-  raw: string
   turnId: string | null
 }): React.JSX.Element {
-  return kind === 'checked' ? (
-    <CheckedChip checkId={id} raw={raw} turnId={turnId} />
-  ) : (
-    <RelayedChip id={id} raw={raw} />
-  )
+  return kind === 'checked' ? <CheckedChip checkId={id} turnId={turnId} /> : <RelayedChip id={id} />
 }
