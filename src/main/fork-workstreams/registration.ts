@@ -107,6 +107,7 @@ import {
 import { PipelineStore } from './pipeline-store'
 import { readAgentRows } from './workstream-agent-rows'
 import { WorkstreamAuthorship } from './workstream-authorship'
+import { workstreamError } from './workstream-escalation-port'
 import { registerWorkstreamLifecyclePipelineHooks } from './workstream-lifecycle'
 import { WorkstreamPipelines } from './workstream-pipelines'
 import { WorkstreamStore, workstreamDirectoryForDataFile } from './workstream-store'
@@ -1139,6 +1140,14 @@ export function startWorkstreams(
     void monitor.acknowledgeOrchestratorActivity(workstreamId).catch(() => undefined)
   })
   registerWorkstreamLifecyclePipelineHooks(ports, {
+    validatePipelineBeforeCreate: async (pipelineId) => {
+      const entry = await pipelineStore.get(pipelineId)
+      if (!entry.valid || !entry.definition) {
+        throw workstreamError('pipeline_invalid', `Pipeline "${pipelineId}" is invalid.`, {
+          issues: entry.issues
+        })
+      }
+    },
     onPipelineApplyOnCreate: async (workstreamId, pipelineId) => {
       await pipelines.apply(workstreamId, { pipelineId }, { agentSessionId: null, userTransport: true })
     },

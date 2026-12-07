@@ -24,6 +24,7 @@ import { createWorkstreamId } from './workstream-store'
 
 
 export type WorkstreamLifecyclePipelineHooks = {
+  validatePipelineBeforeCreate?: (pipelineId: string) => Promise<void>
   onPipelineApplyOnCreate?: (workstreamId: string, pipelineId: string) => Promise<void>
   onWorkstreamClosed?: (workstream: Workstream) => Promise<void>
 }
@@ -58,6 +59,10 @@ export class WorkstreamLifecycle {
   }
 
   private async createLocked(input: WorkstreamCreateParams): Promise<Workstream> {
+    const hooks = pipelineHooksByPorts.get(this.ports)
+    if (input.pipelineId) {
+      await hooks?.validatePipelineBeforeCreate?.(input.pipelineId)
+    }
     const tracker = input.tracker ?? null
     let details: TrackerBriefDetails | null = null
     if (tracker) {
@@ -160,8 +165,12 @@ export class WorkstreamLifecycle {
     const id = createdId
     const brief = await readWorkstreamDoc(folder.folderPath, 'brief')
     if (input.pipelineId) {
-      const hooks = pipelineHooksByPorts.get(this.ports)
-      await hooks?.onPipelineApplyOnCreate?.(id, input.pipelineId)
+      try {
+        await hooks?.onPipelineApplyOnCreate?.(id, input.pipelineId)
+      } catch (error) {
+        await this.rollbackCreatedWorkstream(id, folder.folderPath, homeWorkspaceId, hooks)
+        throw error
+      }
     }
     await this.book.serialize(id, async () => {
       await this.launchOrchestrator(id, 'fresh', brief.trim())
@@ -178,6 +187,26 @@ export class WorkstreamLifecycle {
       await this.ports.removeFolderWorkspace(homeWorkspaceId).catch(() => undefined)
     }
     await rm(folderPath, { recursive: true, force: true }).catch(() => undefined)
+  }
+
+  private async rollbackCreatedWorkstream(
+    id: string,
+    folderPath: string,
+    homeWorkspaceId: string | null,
+    hooks: WorkstreamLifecyclePipelineHooks | undefined
+  ): Promise<void> {
+    await this.book.serialize(id, async () => {
+      const current = this.book.require(id)
+      await hooks?.onWorkstreamClosed?.(current).catch(() => undefined)
+      await this.ports.releaseWorkers?.(current.runId).catch(() => undefined)
+      await this.book
+        .commit(id, (draft) => {
+          draft.orchestrator.state = 'stopped'
+          draft.archivedAt = this.book.now().toISOString()
+        })
+        .catch(() => undefined)
+    })
+    await this.discardPartialCreate(folderPath, homeWorkspaceId)
   }
 
   /** Starts the orchestrator for the record's current session id and settles its state. The caller holds the record's lock. */
