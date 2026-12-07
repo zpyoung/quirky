@@ -496,9 +496,9 @@ describe('MobileNativeChatMessage', () => {
     }
 
     it.each([
-      ['outgoing', undefined, 'To @neon'],
-      ['outgoing', 'ping_0', 'Reply to @neon'],
-      ['incoming', 'ping_0', 'Reply from @neon']
+      ['outgoing', undefined, 'To @@neon'],
+      ['outgoing', 'ping_0', 'Reply to @@neon'],
+      ['incoming', 'ping_0', 'Reply from @@neon']
     ] as const)(
       'draws a %s mention as its heading and text, not the status-row stand-in',
       (direction, replyTo, heading) => {
@@ -529,9 +529,9 @@ describe('MobileNativeChatMessage', () => {
           }
         }
       })
-      expect(textIn(render(ping(null)).root)[0]).toBe('Ping from @alpha')
+      expect(textIn(render(ping(null)).root)[0]).toBe('Ping from @@alpha')
       const reply = render(ping('ping_1'))
-      expect(textIn(reply.root)[0]).toBe('Reply from @alpha')
+      expect(textIn(reply.root)[0]).toBe('Reply from @@alpha')
       const rows = reply.root.findAll(
         (node) => String(node.type) === 'View' && Array.isArray(node.props.style)
       )

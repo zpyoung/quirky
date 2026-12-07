@@ -164,7 +164,7 @@ describe('QueuedList ping card', () => {
   it('names the sender and shows only their words', () => {
     render(<QueuedList queue={queueOf({ cards: [pingCard] })} working />)
     const row = screen.getByRole('listitem')
-    expect(row.textContent).toContain('Ping from @alpha')
+    expect(row.textContent).toContain('Ping from @@alpha')
     expect(row.textContent).toContain('check the failing test')
     expect(row.textContent).not.toContain('Quirky ping from')
     expect(row.textContent).not.toContain('Reply with')

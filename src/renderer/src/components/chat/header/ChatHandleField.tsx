@@ -23,13 +23,13 @@ function renameFailureText(error: unknown, handle: string): string {
     case AGENT_MENTION_ERROR_CODES.handleReserved:
       return translate(
         'components.chat.header.handleReserved',
-        '@{{handle}} is reserved. Pick another handle.',
+        "@@{{handle}} is reserved or a saved peer's name. Pick another handle.",
         { handle }
       )
     case AGENT_MENTION_ERROR_CODES.handleTaken:
       return translate(
         'components.chat.header.handleTaken',
-        'Another agent already goes by @{{handle}}.',
+        'Another chat already goes by @@{{handle}}.',
         { handle }
       )
     default:
@@ -74,7 +74,7 @@ export function ChatHandleField({
     }
     setEditing(false)
     const typed = (input.current?.value ?? '').trim()
-    const next = normalizeAgentMentionHandle(typed) ?? typed.replace(/^@/, '')
+    const next = normalizeAgentMentionHandle(typed) ?? typed.replace(/^@@?/, '')
     if (next === '' || next === own.handle) {
       return
     }
@@ -89,7 +89,7 @@ export function ChatHandleField({
         className="w-36 shrink-0"
         aria-label={translate('components.chat.header.chatHandle', 'Chat handle')}
         defaultValue={own.handle}
-        maxLength={AGENT_MENTION_HANDLE_MAX_LENGTH + 1}
+        maxLength={AGENT_MENTION_HANDLE_MAX_LENGTH + 2}
         onBlur={save}
         onKeyDown={(event) => {
           if (event.key === 'Enter') {
@@ -108,18 +108,18 @@ export function ChatHandleField({
     <button
       type="button"
       data-chat-header-handle=""
-      aria-label={translate('components.chat.header.renameHandle', 'Rename handle: @{{handle}}', {
+      aria-label={translate('components.chat.header.renameHandle', 'Rename handle: @@{{handle}}', {
         handle: own.handle
       })}
       title={translate(
         'components.chat.header.handleTitle',
-        'Other agents ping this chat as @{{handle}}. Click to rename.',
+        'Ping this chat as @@{{handle}}. Click to rename.',
         { handle: own.handle }
       )}
       onClick={() => setEditing(true)}
       className="shrink-0 cursor-text rounded-md font-mono hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      @{own.handle}
+      @@{own.handle}
     </button>
   )
 }

@@ -370,7 +370,7 @@ describe('a queued ping card on mobile', () => {
     )
     expect(card).toMatchObject({
       text: 'check the failing test',
-      attribution: 'Ping from @alpha',
+      attribution: 'Ping from @@alpha',
       ping: true
     })
   })

@@ -34,7 +34,7 @@ export function mobileMentionDeliveryLabel(delivery: string | undefined): string
 export function mobileMentionHeading(
   mention: Pick<AgentJournalMentionItem, 'direction' | 'peer' | 'replyTo' | 'delivery'>
 ): string {
-  const handle = `@${mention.peer.handle}`
+  const handle = `@@${mention.peer.handle}`
   if (mention.direction === 'incoming') {
     return `Reply from ${handle}`
   }

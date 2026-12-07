@@ -28,6 +28,10 @@ export function agentMessageAttribution(
   if (!source) {
     return null
   }
+  const ping = source.orchestration
+  if (ping?.message === 'ping' && ping.handle) {
+    return `${lead} @@${ping.handle}`
+  }
   const { shown, more } = agentMessageSendersShown(source)
   // One name per sender, repeats included: two senders that share a name are still two.
   const names = shown.map((sender) => sender.name ?? UNNAMED_SENDER)

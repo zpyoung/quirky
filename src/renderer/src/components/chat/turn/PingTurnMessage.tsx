@@ -5,8 +5,10 @@ import type { NativeChatPingTurn } from '../../../../../shared/native-chat-ping-
 /** "Ping from @x" or "Reply from @x". */
 export function pingTurnCaption({ ping }: NativeChatPingTurn): string {
   return ping.replyTo === null
-    ? translate('components.chat.turn.pingFrom', 'Ping from @{{handle}}', { handle: ping.handle })
-    : translate('components.chat.turn.replyFrom', 'Reply from @{{handle}}', { handle: ping.handle })
+    ? translate('components.chat.turn.pingFrom', 'Ping from @@{{handle}}', { handle: ping.handle })
+    : translate('components.chat.turn.replyFrom', 'Reply from @@{{handle}}', {
+        handle: ping.handle
+      })
 }
 
 /**

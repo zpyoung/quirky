@@ -151,7 +151,7 @@ export function mobileQueuedMessageCards(
         (paused && draft.pausedReason === QUEUED_MESSAGE_PAUSED_SEND_FAILED),
       caption,
       attribution: ping
-        ? `${agentMessageLead(source)} @${ping.ping.handle}`
+        ? `${agentMessageLead(source)} @@${ping.ping.handle}`
         : agentMessageAttribution('From', source),
       ...(ping ? { ping: true as const } : {}),
       ...(draft.body.command !== undefined

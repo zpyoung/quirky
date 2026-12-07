@@ -33,13 +33,15 @@ describe('mobileMentionHeading', () => {
 
   it('names where an outgoing ping stands once the host revises it', () => {
     expect(mobileMentionHeading({ direction: 'outgoing', peer, delivery: 'undelivered' })).toBe(
-      'To @neon · not delivered'
+      'To @@neon · not delivered'
     )
   })
 
   it('draws a status a newer host adds as none', () => {
     const fromNewerHost: { delivery?: AgentJournalMentionItem['delivery'] } =
       JSON.parse('{"delivery":"bounced"}')
-    expect(mobileMentionHeading({ direction: 'outgoing', peer, ...fromNewerHost })).toBe('To @neon')
+    expect(mobileMentionHeading({ direction: 'outgoing', peer, ...fromNewerHost })).toBe(
+      'To @@neon'
+    )
   })
 })
