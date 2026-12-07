@@ -94,6 +94,11 @@ const INPUT_AND_CONTROL: [string, SessionParams][] = AGENT_SESSION_METHODS.filte
   sessionNamings(schema).map((naming): [string, SessionParams] => [method, naming])
 )
 
+const CONSULT = INPUT_AND_CONTROL.filter(([method]) => method.startsWith('agentSession.consult.'))
+const OWNER_INPUT_AND_CONTROL = INPUT_AND_CONTROL.filter(
+  ([method]) => !CONSULT.some(([m]) => m === method)
+)
+
 // an agent's CLI reaches the socket with no declared client, which admission names local-cli
 const AGENT_CLI: RpcDispatchStreamingOptions | undefined = undefined
 const PAIRED_DESKTOP: RpcDispatchStreamingOptions = {
@@ -147,8 +152,15 @@ describe('avatar input boundary', () => {
     ['the desktop UI', DESKTOP_UI],
     ['a paired phone', PAIRED_PHONE]
   ])('from %s', (_label, transport) => {
-    it.each(INPUT_AND_CONTROL)("admits %s on the avatar's session", (method, params) => {
+    it.each(OWNER_INPUT_AND_CONTROL)("admits %s on the avatar's session", (method, params) => {
       expect(refuseAvatarBoundary(request(method, params(AVATAR)), transport)).toBeNull()
+    })
+
+    // the avatar never leads a consult, so an owner call naming it would spawn peers into its turns
+    it.each(CONSULT)("refuses %s on the avatar's session", (method, params) => {
+      expect(refuseAvatarBoundary(request(method, params(AVATAR)), transport)).toEqual(
+        expect.any(String)
+      )
     })
 
     it.each(READS)("admits %s on the avatar's session", (method) => {
@@ -170,6 +182,7 @@ describe('avatar input boundary', () => {
       (method) => !READS.includes(method) && !named.has(method)
     )
     expect(unnamed).toEqual(SESSIONLESS.filter((method) => !READS.includes(method)))
+    expect(CONSULT.map(([method]) => method)).toContain('agentSession.consult.debate.start')
     for (const method of [
       'agentSession.sleepWorkspace',
       'agentSession.ensure',

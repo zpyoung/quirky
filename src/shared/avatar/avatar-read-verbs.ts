@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { AVATAR_LOG_READ_LIMIT_MAX } from './avatar-types'
+import { HOSTED_REVIEW_FAILURE_MAX_LINES } from '../rpc-contract/hosted-review-verb-params'
 import { rpcVerb, targetOf } from './avatar-verb-definition'
 import {
   AutomationArgs,
@@ -230,7 +231,10 @@ export const AVATAR_READ_VERBS = [
     effect: 'read',
     checkable: true,
     args: z
-      .object({ worktree: NonEmpty, maxLines: z.number().int().min(1).max(400).optional() })
+      .object({
+        worktree: NonEmpty,
+        maxLines: z.number().int().min(1).max(HOSTED_REVIEW_FAILURE_MAX_LINES).optional()
+      })
       .strict(),
     toParams: (args) =>
       args.maxLines === undefined

@@ -1,9 +1,12 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { StyleSheet, Text } from 'react-native'
+import { StyleSheet, Text, type StyleProp, type TextStyle } from 'react-native'
 import type { AvatarClaimMarker } from '../../../src/shared/avatar/avatar-envelopes'
 import type { AvatarCheck, InboxItem } from '../../../src/shared/avatar/avatar-types'
 import { formatPrCommentRelativeTime } from '../../../src/shared/pr-comment-time'
-import type { MobileMarkdownClaimRender } from '../components/mobile-markdown-inline'
+import type {
+  ClaimMarkerEdges,
+  MobileMarkdownClaimRender
+} from '../components/mobile-markdown-inline'
 import type { RpcClient } from '../transport/rpc-client'
 import { colors } from '../theme/mobile-theme'
 import { readAvatarCheck, readAvatarLogEntry } from './avatar-claim-reads'
@@ -24,7 +27,36 @@ export function checkedClaimText(check: AvatarCheck): string {
   return `${check.facts.label} · ${check.facts.state} · checked ${timeOf(check.at)}`
 }
 
-function CheckedClaim({ checkId, turnId }: { checkId: string; turnId: string | null }) {
+// a narrow no-break space ends the chip so the punctuation after it can't wrap onto its own line
+function Chip({
+  edges,
+  testID,
+  style,
+  text
+}: {
+  edges: ClaimMarkerEdges
+  testID: string
+  style: StyleProp<TextStyle>
+  text: string
+}) {
+  return (
+    <Text>
+      {edges.before}
+      <Text testID={testID} style={style}>{`\u2009${text}\u202F`}</Text>
+      {edges.after}
+    </Text>
+  )
+}
+
+function CheckedClaim({
+  checkId,
+  turnId,
+  edges
+}: {
+  checkId: string
+  turnId: string | null
+  edges: ClaimMarkerEdges
+}) {
   const { client } = useContext(AvatarClaimSourceContext)
   const [check, setCheck] = useState<AvatarCheck | null>(null)
   useEffect(() => {
@@ -42,16 +74,19 @@ function CheckedClaim({ checkId, turnId }: { checkId: string; turnId: string | n
     }
   }, [client, checkId])
   if (check === null || turnId === null || check.turnId !== turnId) {
-    return null
+    return edges.after ? <Text>{edges.after}</Text> : null
   }
   return (
-    <Text testID="avatar-claim-checked" style={[styles.chip, styles.checked]}>
-      {` ✓ ${checkedClaimText(check)} `}
-    </Text>
+    <Chip
+      edges={edges}
+      testID="avatar-claim-checked"
+      style={[styles.chip, styles.checked]}
+      text={`✓ ${checkedClaimText(check)}`}
+    />
   )
 }
 
-function RelayedClaim({ id }: { id: string }) {
+function RelayedClaim({ id, edges }: { id: string; edges: ClaimMarkerEdges }) {
   const { client, items } = useContext(AvatarClaimSourceContext)
   const item = items.find((candidate) => candidate.id === id)
   const [entry, setEntry] = useState<{ source: string; at: number } | null>(null)
@@ -72,13 +107,16 @@ function RelayedClaim({ id }: { id: string }) {
   }, [client, id, item])
   const cited = item ? { source: item.source.id, at: item.createdAt } : entry
   if (cited === null) {
-    return null
+    return edges.after ? <Text>{edges.after}</Text> : null
   }
   const age = formatPrCommentRelativeTime(new Date(cited.at).toISOString(), renderedAt)
   return (
-    <Text testID="avatar-claim-relayed" style={[styles.chip, styles.relayed]}>
-      {` per ${cited.source} · ${age} `}
-    </Text>
+    <Chip
+      edges={edges}
+      testID="avatar-claim-relayed"
+      style={[styles.chip, styles.relayed]}
+      text={`per ${cited.source} · ${age}`}
+    />
   )
 }
 
@@ -93,11 +131,11 @@ const renders = new Map<string | null, MobileMarkdownClaimRender>()
 export function avatarClaimRender(turnId: string | null): MobileMarkdownClaimRender {
   let render = renders.get(turnId)
   if (render === undefined) {
-    render = (marker: AvatarClaimMarker, key: string) =>
+    render = (marker: AvatarClaimMarker, key: string, edges: ClaimMarkerEdges) =>
       marker.kind === 'checked' ? (
-        <CheckedClaim key={key} checkId={marker.id} turnId={turnId} />
+        <CheckedClaim key={key} checkId={marker.id} turnId={turnId} edges={edges} />
       ) : (
-        <RelayedClaim key={key} id={marker.id} />
+        <RelayedClaim key={key} id={marker.id} edges={edges} />
       )
     renders.set(turnId, render)
   }

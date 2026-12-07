@@ -10,6 +10,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
 } from '../../../src/shared/execution-host'
+import type { AskRegistryState } from '../ask/ask-registry-state'
 import type { WorkstreamEntry } from '../fork-workstreams/use-workstreams'
 import { triggerError, triggerSelection } from '../platform/haptics'
 import { colors } from '../theme/mobile-theme'
@@ -90,10 +91,25 @@ function decisionOptions(
   return decision ? (decision.presented?.options ?? decision.options) : []
 }
 
+/** A one-question select ask's options, read from the avatar host's ask registry. */
+function askOptions(item: InboxItem, asks: AskRegistryState | null): readonly CardOption[] {
+  const key = parseHoldKey(item.holdKey)
+  if (key?.kind !== 'ask' || item.hostId !== LOCAL_EXECUTION_HOST_ID) {
+    return []
+  }
+  const questions = asks?.asks.get(key.askId)?.spec.questions ?? []
+  const [question] = questions
+  if (questions.length !== 1 || question?.type !== 'select') {
+    return []
+  }
+  return question.options.map((option) => ({ id: option.value, label: option.label }))
+}
+
 function cardControls(
   item: InboxItem,
   avatarHostId: string,
-  workstreams: readonly WorkstreamEntry[]
+  workstreams: readonly WorkstreamEntry[],
+  asks: AskRegistryState | null
 ): CardControls {
   if (isAnsweredOnSource(item)) {
     const { worktreeId } = item.source
@@ -118,6 +134,10 @@ function cardControls(
       return { kind: 'options', options: [{ id: 'ok', label: 'Got it' }] }
     case 'workstream-decision': {
       const options = decisionOptions(item, workstreams)
+      return options.length > 0 ? { kind: 'options', options } : { kind: 'text' }
+    }
+    case 'ask': {
+      const options = askOptions(item, asks)
       return options.length > 0 ? { kind: 'options', options } : { kind: 'text' }
     }
     default:
@@ -179,6 +199,7 @@ export function NeedsYouCards({
   avatarHostId,
   queue,
   workstreams,
+  asks,
   onAnswered,
   onOpenHref,
   onAnswerFocusChange
@@ -187,6 +208,8 @@ export function NeedsYouCards({
   avatarHostId: string
   queue: NeedsYouQueue
   workstreams: readonly WorkstreamEntry[]
+  /** The avatar host's ask registry, for the options of a select ask; null on a host without one. */
+  asks: AskRegistryState | null
   onAnswered: () => void
   onOpenHref: (href: string) => void
   onAnswerFocusChange: (focused: boolean) => void
@@ -219,7 +242,7 @@ export function NeedsYouCards({
       key={item.id}
       client={client}
       item={item}
-      controls={cardControls(item, avatarHostId, workstreams)}
+      controls={cardControls(item, avatarHostId, workstreams, asks)}
       kicker={cardKicker(item, position, total)}
       meta={cardMeta(item, workstreams)}
       hasNext={total > 1}

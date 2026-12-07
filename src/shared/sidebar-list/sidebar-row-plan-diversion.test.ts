@@ -125,3 +125,31 @@ describe('planSidebarRows divertedWorkspaceKeys', () => {
     expect(render({ divertedWorkspaceKeys: new Set() })).toEqual(render())
   })
 })
+
+describe('planSidebarRows avatar home', () => {
+  const avatarGroup: ProjectGroup = {
+    ...GROUP,
+    id: 'avatar-group',
+    name: 'Avatar',
+    parentPath: '/profile/fork-avatar'
+  }
+  const avatarFolder: FolderWorkspace = {
+    ...folder,
+    id: 'avatar-home',
+    projectGroupId: avatarGroup.id,
+    name: 'Avatar',
+    folderPath: '/profile/fork-avatar/home'
+  }
+
+  it('drops the avatar home folder and its group header, keeping other groups', () => {
+    const rows = render({
+      projectGroups: [avatarGroup, GROUP],
+      folderWorkspaces: [avatarFolder, folder]
+    })
+    const folderIds = rows.flatMap((row) => (row.type === 'folder-workspace' ? [row] : []))
+    expect(folderIds).toHaveLength(1)
+    const headerLabels = rows.flatMap((row) => (row.type === 'header' ? [row.label] : []))
+    expect(headerLabels).toContain(GROUP.name)
+    expect(headerLabels).not.toContain(avatarGroup.name)
+  })
+})

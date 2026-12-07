@@ -25,6 +25,8 @@ function createExtension(nonce: string, turnId: string | null): ChatMarkdownExte
   function ClaimPlaceholder({ node: _node, children, ...props }: DataProps): React.JSX.Element {
     const kind = attribute(props, 'data-avatar-claim-kind')
     const id = attribute(props, 'data-avatar-claim-id')
+    const before = attribute(props, 'data-avatar-claim-before')
+    const after = attribute(props, 'data-avatar-claim-after')
     // only this reply's parser stamps the nonce, so raw html in the reply can't pose as a claim
     if (
       attribute(props, 'data-avatar-claim') !== nonce ||
@@ -33,7 +35,15 @@ function createExtension(nonce: string, turnId: string | null): ChatMarkdownExte
     ) {
       return <>{children}</>
     }
-    return <ClaimChip kind={kind} id={id} turnId={turnId} />
+    return (
+      <ClaimChip
+        kind={kind}
+        id={id}
+        turnId={turnId}
+        before={typeof before === 'string' ? before : ''}
+        after={typeof after === 'string' ? after : ''}
+      />
+    )
   }
   return {
     remarkPlugins: [createRemarkClaimMarkers(nonce)],

@@ -100,6 +100,9 @@ export function refuseAvatarBoundary(
   ) {
     return null
   }
+  if (request.method.startsWith('agentSession.consult.')) {
+    return "The avatar doesn't consult or debate with peers, so nothing was sent."
+  }
   return hasUserTransportProvenance(resolveRpcCallerIdentity(transport), transport?.clientKind)
     ? null
     : `Only you, from the desktop app or your paired phone, can use ${request.method} on the avatar's chat.`

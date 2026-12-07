@@ -85,9 +85,10 @@ export class DecisionBatches {
     }
   }
 
-  async send(workstreamId: string, batchId: string, note: string | null = null): Promise<void> {
+  /** Sends an open batch; false when it wasn't open or its decisions couldn't be stamped as sent. */
+  async send(workstreamId: string, batchId: string, note: string | null = null): Promise<boolean> {
     if (this.batches.get(workstreamId)?.batchId !== batchId) {
-      return
+      return false
     }
     this.drop(workstreamId)
     const stamped: Decision[] = []
@@ -103,10 +104,10 @@ export class DecisionBatches {
       })
     } catch (error) {
       console.warn('[workstreams] could not send a decision batch', workstreamId, error)
-      return
+      return false
     }
     if (stamped.length === 0) {
-      return
+      return true
     }
     this.deps.notify({
       notificationId: batchNotificationId(workstreamId, batchId),
@@ -122,6 +123,7 @@ export class DecisionBatches {
         '',
       workstream: { workstreamId, hostId: updated.home.hostId }
     })
+    return true
   }
 
   private open(workstreamId: string, batchId: string): OpenBatch {

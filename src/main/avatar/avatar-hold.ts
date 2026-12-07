@@ -9,6 +9,7 @@ import {
   type InboxItemKind,
   type InboxItemState
 } from '../../shared/avatar/avatar-types'
+import { holdKeyOf, parseHoldKey } from '../../shared/avatar/avatar-hold-keys'
 import { createTimeOrderedId } from '../time-ordered-id'
 import type { AvatarHoldPort } from './avatar-gate-contract'
 
@@ -62,6 +63,8 @@ export type AvatarHoldDeps = {
   /** True once the item was notified; a receipted item is never notified again. */
   hasReceipt(itemId: string): boolean
   remote?: AvatarHoldRemotePort
+  /** Hold keys of the workstream decision whose open ask is `askId`; the ask itself is held under them. */
+  decisionHoldKeysForAsk?: (askId: string) => string[]
   now?: () => number
   setTimer?: (run: () => void, delayMs: number) => () => void
   warn?: (message: string, fields: Record<string, unknown>) => void
@@ -188,10 +191,25 @@ export class AvatarHold implements AvatarHoldPort {
   /** True while an item under `holdKey`, this host's or one mirrored here, is held or batched for the avatar. */
   isHeld(holdKey: string): boolean {
     try {
-      return this.deps.persistence.findByHoldKey(holdKey, HELD_STATES) !== null
+      return this.heldUnder(holdKey).some(
+        (key) => this.deps.persistence.findByHoldKey(key, HELD_STATES) !== null
+      )
     } catch {
       return false
     }
+  }
+
+  /** An ask a liaison decision or a worker escalation carries is held under that item's key, not its own. */
+  private heldUnder(holdKey: string): string[] {
+    const parsed = parseHoldKey(holdKey)
+    if (parsed?.kind !== 'ask') {
+      return [holdKey]
+    }
+    return [
+      holdKey,
+      holdKeyOf({ kind: 'workstream-escalation', askId: parsed.askId }),
+      ...(this.deps.decisionHoldKeysForAsk?.(parsed.askId) ?? [])
+    ]
   }
 
   /**
@@ -252,6 +270,19 @@ export class AvatarHold implements AvatarHoldPort {
     const item = this.deps.persistence.findByHoldKey(holdKey, OPEN_STATES)
     if (item !== null && item.hostId === this.deps.hostId) {
       this.releaseOwn(item, 'resolved-elsewhere')
+      this.scheduleDeadline()
+    }
+  }
+
+  /** Resolves every open item of this host whose hold key `matches`, for a source that is gone. */
+  resolveHoldKeysWhere(matches: (holdKey: string) => boolean): void {
+    const items = this.deps.persistence
+      .listByState(OPEN_STATES)
+      .filter((item) => item.hostId === this.deps.hostId && matches(item.holdKey))
+    for (const item of items) {
+      this.releaseOwn(item, 'resolved-elsewhere')
+    }
+    if (items.length > 0) {
       this.scheduleDeadline()
     }
   }

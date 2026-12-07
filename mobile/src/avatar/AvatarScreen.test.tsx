@@ -436,6 +436,42 @@ describe('AvatarScreen', () => {
     expect(cards()).toEqual([])
   })
 
+  it("answers a select ask from its card with the option's value, read from the host's ask registry", async () => {
+    const ask = item('itm_ask', 'ask', 'Which region should the deploy use?', {
+      source: { kind: 'ask', id: 'ask_region', worktreeId: 'wt-acme' },
+      holdKey: 'ask:local:ask_region'
+    })
+    mocks.avatar = avatarWith([ask])
+    mocks.answerAvatarItem.mockResolvedValue({ kind: 'answered', item: ask })
+    render()
+    publishAsk(
+      askEvent('ask_region', 1, {
+        paneKey: 'tab-x:pane',
+        worktreeId: 'wt-acme',
+        spec: {
+          questions: [
+            {
+              id: 'region',
+              type: 'select',
+              question: 'Which region should the deploy use?',
+              options: [
+                { value: 'us-east', label: 'US East' },
+                { value: 'eu-west', label: 'EU West' }
+              ]
+            }
+          ]
+        }
+      })
+    )
+    expect(tree.root.findAll((node) => node.props.accessibilityLabel === 'Your answer')).toEqual([])
+
+    await press('EU West')
+    expect(mocks.answerAvatarItem).toHaveBeenCalledWith(client, {
+      itemId: 'itm_ask',
+      optionId: 'eu-west'
+    })
+  })
+
   it('leaves the model and permission pickers out of the avatar composer', () => {
     mocks.avatar = avatarWith([])
     render('connected')

@@ -10,7 +10,10 @@ import type {
 import { requiredString } from './rpc-param-primitives'
 
 export const HOSTED_REVIEW_FAILURE_DEFAULT_LINES = 200
-export const HOSTED_REVIEW_FAILURE_MAX_LINES = 400
+/** The most a job's log tail can hold: the shared log slicer keeps at most 200 lines. */
+export const HOSTED_REVIEW_FAILURE_MAX_LINES = 200
+// older CLIs offered up to 400; the host still takes those and clamps them
+const HOSTED_REVIEW_FAILURE_ACCEPTED_LINES = 400
 
 const HostedReviewVerbTarget = z.object({
   worktree: requiredString('Missing worktree selector')
@@ -20,7 +23,7 @@ export const HostedReviewShow = HostedReviewVerbTarget
 export const HostedReviewChecks = HostedReviewVerbTarget
 
 export const HostedReviewFailures = HostedReviewVerbTarget.extend({
-  maxLines: z.number().int().positive().max(HOSTED_REVIEW_FAILURE_MAX_LINES).optional()
+  maxLines: z.number().int().positive().max(HOSTED_REVIEW_FAILURE_ACCEPTED_LINES).optional()
 })
 
 export const HostedReviewMerge = HostedReviewVerbTarget.extend({

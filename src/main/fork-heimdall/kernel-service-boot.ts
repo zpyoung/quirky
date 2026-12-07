@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { LedgerEntry, WatcherLedger } from '../../shared/fork-heimdall/ledger-types'
 import type { WatcherEnrollment, WatcherListEntry } from '../../shared/fork-heimdall/watcher-types'
-import { resolveAvatarItem } from '../avatar/avatar-offer'
+import { parseHoldKey } from '../../shared/avatar/avatar-hold-keys'
+import { resolveAvatarItem, resolveAvatarItemsWhere } from '../avatar/avatar-offer'
 import { watcherHoldKey } from '../avatar/avatar-offer-inputs'
 import { HeimdallBudgetClock } from './budget-clock'
 import { HeimdallDatabase } from './database'
@@ -87,13 +88,12 @@ function resolveSettledWatcherItem(entry: LedgerEntry): void {
   }
 }
 
-/** A removed watcher's terminal state no longer needs the avatar. */
+/** A removed watcher's items no longer need the avatar; a terminal ledger no longer lists its escalations. */
 function resolveDeletedWatcherItems(ledger: WatcherLedger): void {
-  for (const entry of ledger.entries) {
-    if (entry.kind === 'terminal') {
-      resolveAvatarItem(watcherHoldKey({ watcherId: entry.watcherId, entryId: entry.eventId }))
-    }
-  }
+  resolveAvatarItemsWhere((holdKey) => {
+    const parsed = parseHoldKey(holdKey)
+    return parsed?.kind === 'heimdall' && parsed.watcherId === ledger.watcherId
+  })
 }
 
 /** Builds the kernel service's dependency graph; extracted so kernel-service.ts stays under the line budget. */

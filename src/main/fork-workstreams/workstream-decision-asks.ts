@@ -128,6 +128,11 @@ export class DecisionAsks {
     this.batches.adoptUnsent(owner)
   }
 
+  /** The decision whose open ask is `askId`, without taking it. */
+  ownerOf(askId: string): OpenAsk | null {
+    return this.open.get(askId) ?? null
+  }
+
   /** Takes a finished ask's owner, or nothing when the ask was cancelled to move it. */
   claim(askId: string): OpenAsk | null {
     const owner = this.open.get(askId) ?? null
@@ -296,7 +301,7 @@ export class DecisionAsks {
    * Sends one waiting decision to the user at once, for a decision the avatar held and didn't get
    * to; it never waits through a liaison window, after a restart included.
    */
-  sendNow(workstreamId: string, decisionId: string, note: string | null = null): Promise<void> {
+  sendNow(workstreamId: string, decisionId: string, note: string | null = null): Promise<boolean> {
     return sendDecisionNow(this.deps.workstreams, this.batches, workstreamId, decisionId, note)
   }
 

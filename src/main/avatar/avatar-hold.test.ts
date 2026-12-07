@@ -182,6 +182,30 @@ describe('AvatarHold', () => {
     expect(hold.isHeld('ask:local:ask_1')).toBe(false)
   })
 
+  // the renderer's pending-ask escalation only knows the ask id, so its key must find these holds
+  it('answers held for an ask whose worker escalation or liaison decision the avatar holds', () => {
+    const stores = createAvatarStores(new AvatarDatabase(':memory:'))
+    const receipts = createDeliveryStoreReceipts(stores.deliveries)
+    const delivery = createAvatarDirectDelivery({ channels: fakeChannels().channels, receipts })
+    const hold = new AvatarHold({
+      hostId: 'local',
+      persistence: createInboxStoreHoldPersistence(stores.inbox),
+      deliver: (item, reason) => delivery.deliverHeldItemDirect(item, reason),
+      hasReceipt: (itemId) => receipts.has(itemId),
+      decisionHoldKeysForAsk: (askId) => (askId === 'ask_dec' ? ['wsdec:ws_1:dec_1'] : []),
+      warn: () => {}
+    })
+    hold.start()
+    hold.setPresence(lease())
+    hold.offer(input({ holdKey: 'wsesc:ask_esc' }))
+    hold.offer(input({ holdKey: 'wsdec:ws_1:dec_1' }))
+
+    expect(hold.isHeld('ask:local:ask_esc')).toBe(true)
+    expect(hold.isHeld('ask:local:ask_dec')).toBe(true)
+    expect(hold.isHeld('ask:local:ask_other')).toBe(false)
+    hold.dispose()
+  })
+
   it('delivers a blocked item at the shorter deadline, and a held automation failure at its own', async () => {
     const { hold, dispatched } = desktopHold()
     hold.setPresence(lease(AVATAR_DELIVERY_DEADLINE_MS * 2))

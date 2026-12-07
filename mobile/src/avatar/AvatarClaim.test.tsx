@@ -128,7 +128,7 @@ describe('avatar claim markers on the phone', () => {
     reply('Green [[checked:chk_1]] now.', 'turn-b')
     await settleReads()
     expect(chip('checked')).toBeNull()
-    expect(shown()).toBe('Green  now.')
+    expect(shown()).toBe('Green now.')
   })
 
   it('renders an unknown check, or a reply with no turn, as plain prose', async () => {
@@ -136,13 +136,26 @@ describe('avatar claim markers on the phone', () => {
     reply('Green [[checked:chk_9]]', 'turn-a')
     await settleReads()
     expect(chip('checked')).toBeNull()
-    expect(shown()).toBe('Green ')
+    expect(shown()).toBe('Green')
 
     reads.check.mockResolvedValue(check)
     reply('Green [[checked:chk_1]]', null)
     await settleReads()
     expect(chip('checked')).toBeNull()
     expect(shown()).not.toContain('[[')
+  })
+
+  it('leaves no space before the period when a marker draws nothing', async () => {
+    reads.check.mockResolvedValue(null)
+    reply('Staging looks fine [[checked:chk_9]].', 'turn-a')
+    await settleReads()
+    expect(shown()).toBe('Staging looks fine.')
+  })
+
+  it('draws the period after a chip right after it, with no space a line can break at', async () => {
+    reply('Staging looks fine [[checked:chk_1]].', 'turn-a')
+    await settleReads()
+    expect(shown()).toMatch(/^Staging looks fine \u2009✓ PR #418 .*\u202F\.$/)
   })
 
   it('draws a relayed marker from the inbox item it cites, and leaves out one it cannot place', async () => {

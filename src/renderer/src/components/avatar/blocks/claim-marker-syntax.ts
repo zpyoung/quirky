@@ -9,7 +9,18 @@ export type ClaimMarkerKind = 'checked' | 'relayed'
 const NONCE_PROPERTY = 'dataAvatarClaim'
 const KIND_PROPERTY = 'dataAvatarClaimKind'
 const ID_PROPERTY = 'dataAvatarClaimId'
-export const CLAIM_PLACEHOLDER_PROPERTIES = [NONCE_PROPERTY, KIND_PROPERTY, ID_PROPERTY] as const
+const BEFORE_PROPERTY = 'dataAvatarClaimBefore'
+const AFTER_PROPERTY = 'dataAvatarClaimAfter'
+export const CLAIM_PLACEHOLDER_PROPERTIES = [
+  NONCE_PROPERTY,
+  KIND_PROPERTY,
+  ID_PROPERTY,
+  BEFORE_PROPERTY,
+  AFTER_PROPERTY
+] as const
+
+const TRAILING_SPACE = /[ \t]+$/
+const LEADING_PUNCTUATION = /^[.,;:!?)\]]+/
 export const CLAIM_PLACEHOLDER_TAG = 'data'
 
 /** Splits text into plain runs and claim markers, in order. */
@@ -37,6 +48,39 @@ export function splitClaimMarkers(
     parts.push({ kind: 'text', text: text.slice(cursor) })
   }
   return parts
+}
+
+type MarkerPart = { kind: ClaimMarkerKind; id: string; raw: string; before: string; after: string }
+
+/**
+ * Gives each marker the spaces before it and the punctuation right after it, taken out of the
+ * neighbouring text: a marker that draws nothing leaves no gap, and a chip keeps its period.
+ */
+export function withMarkerEdges(
+  parts: ReturnType<typeof splitClaimMarkers>
+): ({ kind: 'text'; text: string } | MarkerPart)[] {
+  const out: ({ kind: 'text'; text: string } | MarkerPart)[] = []
+  for (const part of parts) {
+    if (part.kind === 'text') {
+      const marker = out.at(-1)
+      const after =
+        marker !== undefined && marker.kind !== 'text'
+          ? (LEADING_PUNCTUATION.exec(part.text)?.[0] ?? '')
+          : ''
+      if (marker !== undefined && marker.kind !== 'text') {
+        marker.after = after
+      }
+      out.push({ kind: 'text', text: part.text.slice(after.length) })
+      continue
+    }
+    const last = out.at(-1)
+    const before = last?.kind === 'text' ? (TRAILING_SPACE.exec(last.text)?.[0] ?? '') : ''
+    if (last?.kind === 'text') {
+      last.text = last.text.slice(0, last.text.length - before.length)
+    }
+    out.push({ ...part, before, after: '' })
+  }
+  return out.filter((part) => part.kind !== 'text' || part.text.length > 0)
 }
 
 function mergeAdjacentText(children: PhrasingContent[]): void {
@@ -71,7 +115,7 @@ export function createRemarkClaimMarkers(nonce: string) {
       if (!parts.some((part) => part.kind !== 'text')) {
         return
       }
-      const replacement: PhrasingContent[] = parts.map((part) =>
+      const replacement: PhrasingContent[] = withMarkerEdges(parts).map((part) =>
         part.kind === 'text'
           ? { type: 'text', value: part.text }
           : {
@@ -81,10 +125,12 @@ export function createRemarkClaimMarkers(nonce: string) {
                 hProperties: {
                   [NONCE_PROPERTY]: nonce,
                   [KIND_PROPERTY]: part.kind,
-                  [ID_PROPERTY]: part.id
+                  [ID_PROPERTY]: part.id,
+                  [BEFORE_PROPERTY]: part.before,
+                  [AFTER_PROPERTY]: part.after
                 }
               },
-              children: [{ type: 'text', value: part.raw }]
+              children: [{ type: 'text', value: `${part.before}${part.raw}${part.after}` }]
             }
       )
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the parent of a text node holds phrasing content

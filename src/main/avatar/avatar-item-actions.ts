@@ -48,7 +48,7 @@ const ASK_SNAPSHOT = z.looseObject({
             z.looseObject({
               id: z.string(),
               type: z.string(),
-              options: z.array(z.looseObject({ id: z.string(), label: z.string() })).optional()
+              options: z.array(z.looseObject({ value: z.string(), label: z.string() })).optional()
             })
           )
         })
@@ -111,12 +111,12 @@ type SnapshotQuestion = NonNullable<
 >['questions'][number]
 
 function askAnswerFor(question: SnapshotQuestion, answer: AvatarItemAnswer): AskAnswer | null {
-  const option = question.options?.find((candidate) => candidate.id === answer.optionId)
+  const option = question.options?.find((candidate) => candidate.value === answer.optionId)
   switch (question.type) {
     case 'select':
-      return option ? { value: option.id, label: option.label, source: 'option' } : null
+      return option ? { value: option.value, label: option.label, source: 'option' } : null
     case 'multiselect':
-      return option ? { values: [option.id], labels: [option.label], source: 'options' } : null
+      return option ? { values: [option.value], labels: [option.label], source: 'options' } : null
     case 'text':
       return answer.text ? { value: answer.text, source: 'input' } : null
     case 'number': {

@@ -47,3 +47,12 @@ export function resolveAvatarItem(holdKey: string): void {
     warn('resolve an item', error)
   }
 }
+
+/** Every open hold item whose key `matches` is resolved, for a source deleted with its items. */
+export function resolveAvatarItemsWhere(matches: (holdKey: string) => boolean): void {
+  try {
+    getAvatarHold()?.resolveHoldKeysWhere(matches)
+  } catch (error) {
+    warn('resolve items', error)
+  }
+}

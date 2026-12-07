@@ -152,6 +152,25 @@ describe('ClaimChip', () => {
     expect(container).toHaveTextContent('Green')
   })
 
+  // toHaveTextContent collapses whitespace, so these read textContent exactly
+  it('leaves no space before the period when a marker draws nothing', async () => {
+    callRuntimeRpc.mockResolvedValue({ check: null })
+    const { container } = render(reply('Staging looks fine [[checked:chk_9]].', 'turn-a'))
+    await settleReads()
+    expect(container.textContent).toBe('Staging looks fine.')
+  })
+
+  it('keeps the period after a chip on the chip line', async () => {
+    const { container } = render(reply('Staging looks fine [[checked:chk_1]]. Next', 'turn-a'))
+    await waitFor(() =>
+      expect(container.querySelector('[data-avatar-claim="checked"]')).not.toBeNull()
+    )
+    const chip = container.querySelector('[data-avatar-claim="checked"]')!
+    expect(chip.parentElement).toHaveClass('whitespace-nowrap')
+    expect(chip.parentElement?.textContent?.endsWith('.')).toBe(true)
+    expect(container.textContent).toMatch(/^Staging looks fine PR #418.*\. Next$/)
+  })
+
   it('never styles unmarked text as checked, even when it says so', () => {
     const { container } = render(reply('PR #418 is green (checked 09:40).', 'turn-a'))
     expect(container.querySelector('[data-avatar-claim]')).toBeNull()
