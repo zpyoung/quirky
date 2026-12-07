@@ -1927,8 +1927,10 @@ describe('WorkstreamPipelines', () => {
 
     h.diffNumstats.set(h.apiDir, 25)
     h.changedFilesMap.set(h.apiDir, ['src/index.ts'])
+    h.gitDirty.set(h.apiDir, false)
     h.diffNumstats.set(h.webDir, 0)
     h.changedFilesMap.set(h.webDir, [])
+    h.gitDirty.set(h.webDir, false)
 
     const checkedMemberKeys: string[][] = []
     h.setGateHandler(async ({ members }) => {
@@ -2027,8 +2029,33 @@ describe('WorkstreamPipelines', () => {
     const unchangedRes = await hUnchanged.pipelines.requestAdvance('ws_1', {}, ORCH_CALLER)
     expect(unchangedRes.outcome).toBe('passed')
     expect(unchangedChecked).toEqual([[]])
-  })
 
+    // C7/X7: when branch-base diff reads return null (unreadable), the member is still included fail-safe
+    const hUnreadable = createHarness({ members: [apiMember, webMember], liaisonEnabled: false })
+    cleanups.push(hUnreadable.cleanup)
+    hUnreadable.diffNumstats.set(hUnreadable.apiDir, 0)
+    hUnreadable.changedFilesMap.set(hUnreadable.apiDir, [])
+    hUnreadable.gitDirty.set(hUnreadable.apiDir, false)
+    hUnreadable.gitDirty.set(hUnreadable.webDir, false)
+    const unreadableChecked: string[][] = []
+    hUnreadable.setGateHandler(async ({ members }) => {
+      unreadableChecked.push(members.map((m) => m.workspaceKey))
+      return members.map((m) => ({
+        memberKey: m.workspaceKey,
+        hostId: m.hostId,
+        status: 'passed',
+        summary: 'ok',
+        outputTail: null
+      }))
+    })
+    await hUnreadable.pipelines.apply(
+      'ws_1',
+      { pipelineId: 'bug-fix', startStageId: 'draft-pr' },
+      USER_CALLER
+    )
+    await hUnreadable.pipelines.requestAdvance('ws_1', {}, ORCH_CALLER)
+    expect(unreadableChecked).toEqual([[MEMBER_WEB]])
+  })
   it('S2: refuses apply() when a pipeline already exists and leaves the active run untouched', async () => {
     const h = createHarness({ liaisonEnabled: false })
     cleanups.push(h.cleanup)
