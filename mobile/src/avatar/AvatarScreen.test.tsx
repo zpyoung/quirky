@@ -39,6 +39,8 @@ const mocks = vi.hoisted(() => {
     },
     askAnswerRequest: vi.fn(),
     answerAvatarItem: vi.fn(),
+    stopTurn: vi.fn(),
+    controllerFor: vi.fn(),
     refresh: vi.fn(),
     replace: vi.fn(),
     readAvatarCheck: vi.fn(),
@@ -138,7 +140,10 @@ vi.mock('../session/MobileNativeChatOverlay', async () => {
   }
 })
 vi.mock('../session/use-mobile-native-chat-controller', () => ({
-  useMobileNativeChatController: () => ({
+  useMobileNativeChatController: (options: unknown) => ({
+    ...mocks.controllerFor(options),
+    nativeChatCanStop: true,
+    handleNativeChatStop: mocks.stopTurn,
     nativeChatSession: mocks.session,
     nativeChatTurnJournal: mocks.turnJournal,
     nativeChatAgent: 'claude',
@@ -436,6 +441,21 @@ describe('AvatarScreen', () => {
     render('connected')
 
     expect(overlay().props.sessionOptionsHidden).toBe(true)
+  })
+
+  it("stops the avatar's turn from the composer's Stop (SC-10)", () => {
+    mocks.avatar = avatarWith([], { status: 'running' })
+    render('connected')
+
+    expect(mocks.controllerFor).toHaveBeenLastCalledWith(
+      expect.objectContaining({ hostId: 'host-1', activeSessionTabId: 'tab-avatar' })
+    )
+    const { controller } = overlay().props
+    expect(controller.nativeChatCanStop).toBe(true)
+    controller.handleNativeChatStop()
+    expect(mocks.stopTurn).toHaveBeenCalledTimes(1)
+    // a message typed while it works still goes in, queued behind the turn
+    expect(overlay().props.inputLockReason).toBeNull()
   })
 
   it('shows the down banner and locks the composer while the host is unreachable', () => {

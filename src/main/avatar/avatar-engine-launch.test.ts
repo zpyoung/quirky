@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk'
+import { isStandaloneQuirkyConsult } from '../../shared/agent-session-brainstorm/brainstorm-read-only-policy'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import { claudeProviderHandle } from '../../shared/agent-session-provider-handle-encoding'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
@@ -187,6 +188,14 @@ describe('avatar engine launch', () => {
       behavior: 'deny',
       message: AVATAR_TOOL_DENY_REASON,
       toolUseID: 't2'
+    })
+    const consult = 'quirky consult codex "is this safe?"'
+    // a lone `quirky consult` is approved prompt-free for any other lead chat
+    expect(isStandaloneQuirkyConsult(consult)).toBe(true)
+    await expect(canUseTool('Bash', { command: consult }, options('t3'))).resolves.toEqual({
+      behavior: 'deny',
+      message: AVATAR_TOOL_DENY_REASON,
+      toolUseID: 't3'
     })
     expect(emit).not.toHaveBeenCalled()
   })

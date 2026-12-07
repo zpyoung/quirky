@@ -142,13 +142,16 @@ describe("ask.answer and ask.cancel for the avatar's floor hold", () => {
     expect(h.askDb.getAsk(askId)?.status).toBe('registered')
   })
 
-  it('accepts the answer from the desktop app', async () => {
+  it.each<[string, RpcCallerIdentity, RpcContext['clientKind']]>([
+    ['the desktop app', DESKTOP, undefined],
+    ["the user's paired phone", PAIRED_DEVICE, 'mobile']
+  ])('accepts the answer from %s', async (_name, caller, clientKind) => {
     const askId = await registerFloorHold()
 
     const result = await h.call(
       'ask.answer',
       { askId, answers: ALLOW, skipped: [] },
-      { caller: DESKTOP }
+      { caller, clientKind }
     )
 
     expect(result).toEqual({ committed: true })

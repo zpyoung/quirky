@@ -63,7 +63,8 @@ function input(overrides: Partial<InboxItemInput> = {}): InboxItemInput {
   }
 }
 
-function fakeChannels(nativeReady = true) {
+function fakeChannels(initiallyNativeReady = true) {
+  let nativeReady = initiallyNativeReady
   const dispatched: { notificationId?: string; title?: string; body?: string; holdKey?: string }[] =
     []
   const native: NativeDirectNotice[] = []
@@ -84,7 +85,10 @@ function fakeChannels(nativeReady = true) {
       return true
     }
   }
-  return { channels, dispatched, native, decisions }
+  const setNativeReady = (ready: boolean) => {
+    nativeReady = ready
+  }
+  return { channels, dispatched, native, decisions, setNativeReady }
 }
 
 function buildHold(
@@ -399,7 +403,7 @@ describe('AvatarHold', () => {
     })
 
     it('writes no receipt while the native channel cannot notify, and retries until it can', async () => {
-      const { hold, stores, native } = desktopHold(false)
+      const { hold, stores, native, setNativeReady } = desktopHold(false)
       hold.setPresence(lease())
       hold.offer(
         loopOfferInput(
@@ -415,6 +419,13 @@ describe('AvatarHold', () => {
       const item = only(stores.inbox.listByState(['delivered-direct']))
       expect(native).toEqual([])
       expect(stores.deliveries.receipt(item.id)).toBeNull()
+
+      setNativeReady(true)
+      // the hold's retry interval
+      await vi.advanceTimersByTimeAsync(30_000)
+
+      expect(native).toEqual([expect.objectContaining({ title: 'Loop needs you' })])
+      expect(stores.deliveries.receipt(item.id)).not.toBeNull()
     })
   })
 

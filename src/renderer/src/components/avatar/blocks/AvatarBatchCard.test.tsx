@@ -17,9 +17,10 @@ vi.mock('@/store', () => ({
 }))
 
 import { InAvatarChat, inboxItem } from '../avatar-test-fixtures'
-import { avatarRule } from '../avatar.test-fixture'
+import { avatarRule, logEntry } from '../avatar.test-fixture'
 import { AvatarBatchCard } from './AvatarBatchCard'
 import { AvatarRuleSuggestion } from './AvatarRuleSuggestion'
+import { AvatarSettledRow } from './AvatarSettledRow'
 
 const DECISION = inboxItem({
   id: 'itm_dec',
@@ -185,5 +186,29 @@ describe('AvatarRuleSuggestion', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Make it a rule' }))
 
     expect(confirmParams()).toEqual({ ruleId: 'arule_j', coversKinds: ['ask'] })
+  })
+})
+
+describe('AvatarSettledRow', () => {
+  const SETTLED = logEntry({
+    kind: 'settled-for-you',
+    body: { itemId: 'itm_loop', ruleId: 'arule_1', actions: ['reran the flaky test'] }
+  })
+
+  it('shows what the avatar settled for you and reopens it through avatar.reopen (SC-8)', async () => {
+    const refresh = vi.fn()
+    render(
+      <InAvatarChat refresh={refresh}>
+        <AvatarSettledRow entry={SETTLED} reopened={false} />
+      </InAvatarChat>
+    )
+
+    expect(screen.getByRole('status')).toHaveTextContent('Settled for you · reran the flaky test')
+    fireEvent.click(screen.getByRole('button', { name: 'Reopen' }))
+
+    expect(mocks.callRuntimeRpc).toHaveBeenCalledWith(expect.anything(), 'avatar.reopen', {
+      itemId: 'itm_loop'
+    })
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalled())
   })
 })
