@@ -22,6 +22,7 @@ import {
   WorkstreamDecisionBatchRow,
   WorkstreamSettledForYouRow
 } from '../../fork-workstreams/WorkstreamDecisionBatchRow'
+import { readAgentMessageSource } from '../../../../../shared/agent-session-message-source'
 import { parseBrainstormEventTurn } from '../../../../../shared/agent-session-brainstorm/brainstorm-events'
 import { NativeChatRewindAction } from '../../native-chat/NativeChatRewindAction'
 import { AvatarBlockView, isAvatarBlock } from '../../avatar/blocks/AvatarBlockView'
@@ -38,6 +39,7 @@ import { useChatTurnEnv } from './chat-turn-env'
 import { ErrorRow } from './ErrorRow'
 import { ForkRow } from './ForkRow'
 import { DebateRoundRow } from './DebateRoundRow'
+import { turnMessageAttribution } from './turn-message-attribution'
 import { ModeMarkerRow } from './ModeMarkerRow'
 import { OpenPointRow } from './OpenPointRow'
 import { PeerCardRow } from './PeerCardRow'
@@ -97,12 +99,19 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
   const canRewind =
     rewind !== undefined && (!rewind.eligibleItemIds || rewind.eligibleItemIds.has(user.itemId))
   const { ctx: screen, rest: text } = parseScreenContextEnvelope(sent)
+  const attribution = turnMessageAttribution(readAgentMessageSource(user.body.from))
   return (
-    <div className="group/user flex flex-col items-end gap-1" data-chat-row="user">
+    <div
+      className={`group/user flex flex-col gap-1 ${attribution === null ? 'items-end' : 'items-start'}`}
+      data-chat-row="user"
+    >
       {screen ? <AvatarContextChip context={screen} /> : null}
+      {attribution !== null ? (
+        <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{attribution}</p>
+      ) : null}
       <div
-        aria-label={translate('components.chat.turn.yourMessage', 'Your message')}
-        className="max-w-[80%] rounded-lg border border-border bg-accent px-3 py-2 text-sm text-foreground [overflow-wrap:anywhere]"
+        aria-label={attribution ?? translate('components.chat.turn.yourMessage', 'Your message')}
+        className={`max-w-[80%] rounded-lg border border-border px-3 py-2 text-sm text-foreground [overflow-wrap:anywhere] ${attribution === null ? 'bg-accent' : 'bg-card'}`}
       >
         {text !== '' && <p className="whitespace-pre-wrap">{text}</p>}
         {images.length > 0 && (
