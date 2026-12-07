@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { AVATAR_FLOOR_REQUEST_ID_PREFIX } from '../../../../../shared/avatar/avatar-types'
+import { AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE } from '../../../../../shared/avatar/avatar-agent-contract'
+import { AVATAR_VERIFIED_HOLD_CAPABILITY } from '../../../../../shared/avatar/avatar-capability'
+import {
+  AVATAR_FLOOR_REQUEST_ID_PREFIX,
+  AVATAR_FLOOR_VERIFIED_REQUEST_ID_PREFIX
+} from '../../../../../shared/avatar/avatar-types'
 import type { AskEnvelope } from '../../../../../shared/fork-ask-question-tool/ask-answer-envelope'
 import type { AskSpec } from '../../../../../shared/fork-ask-question-tool/ask-question-schema'
 import type { RpcContext } from '../../core'
@@ -152,6 +157,92 @@ describe("ask.answer and ask.cancel for the avatar's floor hold", () => {
       'ask.answer',
       { askId, answers: ALLOW, skipped: [] },
       { caller, clientKind }
+    )
+
+    expect(result).toEqual({ committed: true })
+  })
+})
+
+describe('ask.answer for a verified avatar hold', () => {
+  const harness = createAskRpcHarness()
+  let h: AskRpcHarness
+
+  beforeEach(() => {
+    h = harness.setup()
+  })
+  afterEach(() => harness.cleanup())
+
+  const SPEC: AskSpec = {
+    questions: [{ id: 'allow', type: 'confirm', question: 'Allow it?', required: true }]
+  }
+  const ALLOW = { allow: { value: true, source: 'input' } }
+
+  async function registerVerifiedHold(): Promise<string> {
+    const { askId } = await h.registry.register(
+      SPEC,
+      { paneKey: null, worktreeId: null },
+      { requestId: `${AVATAR_FLOOR_VERIFIED_REQUEST_ID_PREFIX}9c1d` }
+    )
+    return askId
+  }
+
+  it('refuses a runtime client that cannot show what it approves, naming the update line', async () => {
+    const askId = await registerVerifiedHold()
+
+    await expect(
+      h.call(
+        'ask.answer',
+        { askId, answers: ALLOW, skipped: [] },
+        { caller: PAIRED_DEVICE, clientKind: 'mobile', clientCapabilities: [] }
+      )
+    ).rejects.toMatchObject({
+      code: 'unauthorized',
+      reason: 'client_cannot_verify',
+      message: expect.stringContaining(AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE)
+    })
+
+    expect(h.askDb.getAsk(askId)?.status).toBe('registered')
+  })
+
+  it('still asks for the user first when a capable client is not one', async () => {
+    const askId = await registerVerifiedHold()
+
+    await expect(
+      h.call(
+        'ask.answer',
+        { askId, answers: ALLOW, skipped: [] },
+        {
+          caller: LOCAL_CLI,
+          clientKind: 'runtime',
+          clientCapabilities: [AVATAR_VERIFIED_HOLD_CAPABILITY]
+        }
+      )
+    ).rejects.toMatchObject({ reason: 'avatar_floor_requires_user' })
+  })
+
+  it('accepts the desktop app answering in-process', async () => {
+    const askId = await registerVerifiedHold()
+
+    const result = await h.call(
+      'ask.answer',
+      { askId, answers: ALLOW, skipped: [] },
+      { caller: DESKTOP }
+    )
+
+    expect(result).toEqual({ committed: true })
+  })
+
+  it('accepts a phone that announces the verified-hold capability', async () => {
+    const askId = await registerVerifiedHold()
+
+    const result = await h.call(
+      'ask.answer',
+      { askId, answers: ALLOW, skipped: [] },
+      {
+        caller: PAIRED_DEVICE,
+        clientKind: 'mobile',
+        clientCapabilities: [AVATAR_VERIFIED_HOLD_CAPABILITY]
+      }
     )
 
     expect(result).toEqual({ committed: true })
