@@ -219,6 +219,16 @@ function setState(ws: Workstream | null, extra: Record<string, unknown> = {}): v
     setWorkstreamDashboardTab: mocks.setWorkstreamDashboardTab,
     runtimeStatusByEnvironmentId: new Map(),
     pendingAsksByPaneKey: {},
+    tabsByWorktree: {},
+    agentStatusByPaneKey: {},
+    retainedAgentsByPaneKey: {},
+    migrationUnsupportedByPtyId: {},
+    runtimeAgentOrchestrationByPaneKey: {},
+    terminalLayoutsByTabId: {},
+    ptyIdsByTabId: {},
+    runtimePaneTitlesByTabId: {},
+    acknowledgedAgentsByPaneKey: {},
+    agentStatusEpoch: 1,
     unifiedTabsByWorktree: {
       'folder:home-1': [
         sessionTab(LIAISON_SESSION, 'Liaison'),
