@@ -1070,6 +1070,9 @@ export class WorkstreamPipelines {
             errorMessage: `Session ${caller.agentSessionId} has uncommitted changes in ${member.workspaceKey} and cannot record a reviewer verdict.`
           })
         }
+        const checkLaunchHead = this.checkStartHeadBySession.get(targetBinding.sessionId)?.[
+          member.workspaceKey
+        ]
         const hasFixInRound =
           stage.rounds !== null &&
           state.sessions.some(
@@ -1078,34 +1081,31 @@ export class WorkstreamPipelines {
               s.round === round &&
               (s.memberKey === null || s.memberKey === member.workspaceKey)
           )
-        if (!hasFixInRound) {
-          const hasPriorFixOrWork = state.sessions.some(
-            (s) =>
-              (s.role === 'fix' || s.role === 'work') &&
-              (stage.rounds === null || (s.round !== null && s.round < round)) &&
-              (s.memberKey === null || s.memberKey === member.workspaceKey)
-          )
-          const baselineHead =
-            extractHeadFromFingerprint(roundRecord?.treeFingerprintByMember[member.workspaceKey]) ??
+        const hasPriorFixOrWork = state.sessions.some(
+          (s) =>
+            (s.role === 'fix' || s.role === 'work') &&
+            (stage.rounds === null || (s.round !== null && s.round < round)) &&
+            (s.memberKey === null || s.memberKey === member.workspaceKey)
+        )
+        const fallbackBaseline = !hasFixInRound
+          ? (extractHeadFromFingerprint(roundRecord?.treeFingerprintByMember[member.workspaceKey]) ??
             this.roundStartHeadByRoundKey.get(roundStartKey(run.id, stage.id, round))?.[
               member.workspaceKey
             ] ??
-            (stage.rounds === null
-              ? this.checkStartHeadBySession.get(targetBinding.sessionId)?.[member.workspaceKey]
-              : undefined) ??
-            (!hasPriorFixOrWork ? state.startingCommitByMember[member.workspaceKey] : undefined)
-          if (baselineHead) {
-            const currentHead = await this.readGitHead(resolved.path)
-            if (currentHead && currentHead !== baselineHead) {
-              await this.refuseTaintedCheckVerdict({
-                workstreamId,
-                stageId: stage.id,
-                sessionId: targetBinding.sessionId,
-                isRoundStage: stage.rounds !== null,
-                activitySummary: `Verdict from ${caller.agentSessionId} refused: HEAD moved on ${member.workspaceKey} (${baselineHead.slice(0, 8)} -> ${currentHead.slice(0, 8)})`,
-                errorMessage: `Session ${caller.agentSessionId} moved HEAD in ${member.workspaceKey} and cannot record a reviewer verdict.`
-              })
-            }
+            (!hasPriorFixOrWork ? state.startingCommitByMember[member.workspaceKey] : undefined))
+          : undefined
+        const baselineHead = checkLaunchHead ?? fallbackBaseline
+        if (baselineHead) {
+          const currentHead = await this.readGitHead(resolved.path)
+          if (currentHead && currentHead !== baselineHead) {
+            await this.refuseTaintedCheckVerdict({
+              workstreamId,
+              stageId: stage.id,
+              sessionId: targetBinding.sessionId,
+              isRoundStage: stage.rounds !== null,
+              activitySummary: `Verdict from ${caller.agentSessionId} refused: HEAD moved on ${member.workspaceKey} (${baselineHead.slice(0, 8)} -> ${currentHead.slice(0, 8)})`,
+              errorMessage: `Session ${caller.agentSessionId} moved HEAD in ${member.workspaceKey} and cannot record a reviewer verdict.`
+            })
           }
         }
       }
@@ -2393,13 +2393,17 @@ export class WorkstreamPipelines {
           continue
         }
         const head = await this.readGitHead(resolved.path)
-        const changedByHead = Boolean(startingCommit && head && head !== startingCommit)
         const changedFiles = await this.readGitChangedFiles(resolved.path, workstream.branchBase)
         const diffNumstat = await this.readGitDiffNumstat(resolved.path, workstream.branchBase)
         const dirty = await this.readGitDirty(resolved.path)
-        if (head !== null || changedFiles !== null || diffNumstat !== null || dirty !== null) {
-          inspectedAnyMember = true
+        const gitStateUnreadable =
+          head === null || dirty === null || (changedFiles === null && diffNumstat === null)
+        if (gitStateUnreadable) {
+          changedMembers.push(member)
+          continue
         }
+        inspectedAnyMember = true
+        const changedByHead = Boolean(startingCommit && head !== startingCommit)
         const changedByDiff =
           (changedFiles !== null && changedFiles.length > 0) ||
           (diffNumstat !== null && diffNumstat > 0) ||
@@ -2411,13 +2415,13 @@ export class WorkstreamPipelines {
         const peer = await this.deps
           .readPeerMemberState(member.hostId, member.workspaceKey, workstream.branchBase)
           .catch(() => null)
-        if (!peer) {
+        if (!peer || !peer.head || peer.diffLines === null) {
           changedMembers.push(member)
           continue
         }
         inspectedAnyMember = true
-        const changedByHead = Boolean(startingCommit && peer.head && peer.head !== startingCommit)
-        const changedByDiff = peer.diffLines !== null && peer.diffLines > 0
+        const changedByHead = Boolean(startingCommit && peer.head !== startingCommit)
+        const changedByDiff = peer.diffLines > 0
         if (changedByHead || changedByDiff) {
           changedMembers.push(member)
         }

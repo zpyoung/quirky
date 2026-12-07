@@ -1,4 +1,4 @@
-import { rm } from 'node:fs/promises'
+import { rm, stat } from 'node:fs/promises'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { optionsForStageDecision } from '../../shared/fork-workstreams/pipeline-decision-outcomes'
 import {
@@ -65,8 +65,10 @@ function resolveMemberRelativePath(memberPath: string, filePath: string): {
 async function defaultRestoreOverlay(directory: string, relPath: string): Promise<void> {
   const resolved = resolveMemberRelativePath(directory, relPath)
   if (!resolved) {
-    return
+    throw new Error(`Invalid overlay path: ${relPath}`)
   }
+  await stat(directory)
+  await gitExecFileAsync(['rev-parse', '--is-inside-work-tree'], { cwd: directory })
   const inHead = await gitExecFileAsync(['cat-file', '-e', `HEAD:${resolved.gitRelPath}`], {
     cwd: directory
   })
@@ -126,7 +128,13 @@ async function cleanupGateGitArtifacts(
             '[pipelines] local workspace unavailable for gate overlay restore on startup',
             gateRun.overlay.memberKey
           )
-        } else if (resolved.kind === 'git') {
+        } else if (resolved.kind !== 'git') {
+          overlayFailed = true
+          console.warn(
+            '[pipelines] expected git workspace for gate overlay restore on startup',
+            gateRun.overlay.memberKey
+          )
+        } else {
           try {
             await restoreOverlay(resolved.path, gateRun.overlay.path)
           } catch (error) {
