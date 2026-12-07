@@ -300,13 +300,15 @@ describe('fork', () => {
         isWorking: async () => false,
         canCopy: () => canCopy,
         copy: async () => ({ providerSessionId: 'copied' }),
+        discardCopy: async () => true,
         history: async () => sourceItems,
         create: async (input) => {
           created.push(input)
         },
         exists: () => true,
         rename: async () => undefined,
-        newSessionId: () => 'fork-1'
+        newSessionId: () => 'fork-1',
+        warn: () => undefined
       },
       { sessionId: LEAD, fromItemId: 'quirky:u2' }
     )

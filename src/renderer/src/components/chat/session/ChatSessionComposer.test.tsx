@@ -20,7 +20,7 @@ type MockState = {
   switchEngine: ReturnType<typeof vi.fn>
   harness: { current: object | undefined }
   hostCapabilities: { current: ReadonlySet<string> }
-  callConsult: ReturnType<typeof vi.fn>
+  callConsult: ReturnType<typeof vi.fn<(input: unknown) => Promise<unknown>>>
 }
 
 const mocks = vi.hoisted((): MockState => ({
@@ -32,7 +32,7 @@ const mocks = vi.hoisted((): MockState => ({
   switchEngine: vi.fn(),
   harness: { current: undefined },
   hostCapabilities: { current: new Set() },
-  callConsult: vi.fn()
+  callConsult: vi.fn<(input: unknown) => Promise<unknown>>()
 }))
 
 vi.mock('@/runtime/structured-agent-session-host-capability', () => ({
@@ -76,7 +76,7 @@ vi.mock('@/lib/structured-agent-session-launch-label', () => ({
 }))
 vi.mock('@/i18n/i18n', () => ({ translate: (_key: string, fallback: string) => fallback }))
 vi.mock('../consult/consult-call', () => ({
-  callConsult: (...args: unknown[]) => mocks.callConsult(...args)
+  callConsult: (input: unknown) => mocks.callConsult(input)
 }))
 vi.mock('../consult/DebateSheet', () => ({ DebateSheet: () => null }))
 vi.mock('../composer/use-composer-harness-switch', () => ({
