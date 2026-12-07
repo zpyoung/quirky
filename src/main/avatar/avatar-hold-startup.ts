@@ -71,6 +71,7 @@ function deliveryChannels(store: Store, isServeMode: boolean): AvatarDirectDeliv
         await decisions.asks.sendNow(workstreamId, decisionId, note)
       } catch (error) {
         console.warn('[avatar] a held decision could not be sent', workstreamId, error)
+        return false
       }
       return true
     }
