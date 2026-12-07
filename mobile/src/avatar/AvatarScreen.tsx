@@ -12,6 +12,7 @@ import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import { AvatarChat } from './AvatarChat'
 import { NeedsYouCards, useNeedsYouQueue } from './AvatarNeedsYouCards'
+import { useAvatarFloorHolds } from './avatar-floor-holds'
 import { mobileScreenContext, useLastMobileScreenVisit } from './avatar-screen-context'
 import { useAvatar } from './use-avatar'
 
@@ -57,10 +58,16 @@ export function AvatarScreen({
   const unreachable = isUnreachable(connState)
   const down = state?.session.status === 'down'
   const items = state?.items ?? NO_ITEMS
-  const queue = useNeedsYouQueue(items)
-  const cardShowing = state !== null && queue.waiting.length > 0
+  const floorHolds = useAvatarFloorHolds({
+    client,
+    hostCapabilities,
+    sessionId: state?.session.sessionId ?? null
+  })
+  const queue = useNeedsYouQueue(items, floorHolds)
+  const queued = queue.holds.length + queue.waiting.length
+  const cardShowing = state !== null && queued > 0
   // the count is the avatar's; while it's down or out of reach, items arrive directly instead
-  const needsYou = down || unreachable ? 0 : queue.waiting.length
+  const needsYou = down || unreachable ? 0 : queued
   const bannerKey = unreachable ? 'unreachable' : down ? `down:${state.session.downReason}` : null
   const bannerMessage = unreachable
     ? "The avatar isn't running (your Mac may be asleep). Things that need you arrive directly."

@@ -52,6 +52,9 @@ afterEach(() => {
   renderer = null
 })
 
+// the mocked react-native renders host components as plain strings
+const isText = (node: { type: unknown }): boolean => node.type === 'Text'
+
 describe('AvatarRulesScreen', () => {
   it('lists live rules oldest first, whatever order the host sends them in', async () => {
     mocks.rules = [
@@ -70,7 +73,7 @@ describe('AvatarRulesScreen', () => {
 
     const texts = renderer!.root
       .findAll((node) => node.props.testID === 'avatar-rule-row')
-      .map((row) => row.findAllByType('Text')[0]?.props.children)
+      .map((row) => row.findAll((node) => isText(node))[0]?.props.children)
     expect(texts).toEqual(['Oldest', 'Middle', 'Newest'])
   })
 })

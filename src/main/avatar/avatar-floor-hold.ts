@@ -4,10 +4,7 @@ import {
   AVATAR_FLOOR_HOLD_TIMEOUT_MS,
   AVATAR_FLOOR_REQUEST_ID_PREFIX
 } from '../../shared/avatar/avatar-types'
-import {
-  structuredAgentSessionPaneKey,
-  structuredAgentSessionTabId
-} from '../../shared/structured-agent-session-projection'
+import { avatarFloorPaneKey } from '../../shared/avatar/avatar-floor-pane-key'
 import type { AskRegistry } from '../fork-ask-question-tool/ask-registry'
 
 const FLOOR_QUESTION_ID = 'allow'
@@ -56,11 +53,6 @@ export type AvatarFloorHoldInput = {
 export type AvatarFloorOutcome = 'approved' | 'declined' | 'timed-out'
 
 export type AvatarFloorRegistry = Pick<AskRegistry, 'register' | 'waitChunk' | 'cancel'>
-
-/** The pane the avatar's floor cards anchor to: its own chat. */
-export function avatarFloorPaneKey(sessionId: string): string {
-  return structuredAgentSessionPaneKey(structuredAgentSessionTabId(sessionId), sessionId)
-}
 
 /** True for an ask the floor registered, so ask listeners can skip it. */
 export function isAvatarFloorRequestId(requestId: string): boolean {

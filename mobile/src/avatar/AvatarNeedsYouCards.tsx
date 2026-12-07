@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Pressable, Text, TextInput, View } from 'react-native'
 import { parseHoldKey } from '../../../src/shared/avatar/avatar-hold-keys'
 import {
   AVATAR_UNSETTLEABLE_KINDS,
@@ -12,10 +12,13 @@ import {
 } from '../../../src/shared/execution-host'
 import type { WorkstreamEntry } from '../fork-workstreams/use-workstreams'
 import { triggerError, triggerSelection } from '../platform/haptics'
-import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { colors } from '../theme/mobile-theme'
 import type { RpcClient } from '../transport/rpc-client'
 import { getWorktreeLabel } from '../session/worktree-label'
 import { getHostContextLabel } from '../worktree/worktree-host-context-labels'
+import type { AvatarFloorHold } from './avatar-floor-holds'
+import { needsYouCardStyles as styles } from './avatar-needs-you-card-styles'
+import { AvatarFloorHoldCard } from './AvatarFloorHoldCard'
 import { answerAvatarItem } from './use-avatar'
 
 /** Each inbox item kind in plain words, shared by the cards and the rules screen. */
@@ -143,22 +146,34 @@ function cardMeta(item: InboxItem, workstreams: readonly WorkstreamEntry[]): str
 }
 
 export type NeedsYouQueue = {
+  /** Floor holds, first because they time out, less the ones answered here. */
+  holds: readonly AvatarFloorHold[]
   /** Items with you, less the ones answered here that the host hasn't changed since. */
   waiting: readonly InboxItem[]
   markAnswered: (item: InboxItem) => void
+  markHoldAnswered: (hold: AvatarFloorHold) => void
 }
 
 /** The cards' queue, owned by the screen so it knows whether a card is showing. */
-export function useNeedsYouQueue(items: readonly InboxItem[]): NeedsYouQueue {
+export function useNeedsYouQueue(
+  items: readonly InboxItem[],
+  floorHolds: readonly AvatarFloorHold[]
+): NeedsYouQueue {
   // Item id to the `updatedAt` it was answered at, so an item the host changes since shows again.
   const [answered, setAnswered] = useState<Readonly<Record<string, number>>>({})
+  const [answeredHolds, setAnsweredHolds] = useState<ReadonlySet<string>>(new Set())
   return {
+    holds: floorHolds.filter((hold) => !answeredHolds.has(hold.askId)),
     waiting: needsYouItems(items).filter((item) => answered[item.id] !== item.updatedAt),
-    markAnswered: (item) => setAnswered((previous) => ({ ...previous, [item.id]: item.updatedAt }))
+    markAnswered: (item) => setAnswered((previous) => ({ ...previous, [item.id]: item.updatedAt })),
+    markHoldAnswered: (hold) => setAnsweredHolds((previous) => new Set(previous).add(hold.askId))
   }
 }
 
-/** Items waiting on you, one card at a time; an answer settles the item on the avatar's host. */
+/**
+ * Floor holds, then items waiting on you, one card at a time. An answer settles the hold or item on
+ * the avatar's host.
+ */
 export function NeedsYouCards({
   client,
   avatarHostId,
@@ -177,28 +192,44 @@ export function NeedsYouCards({
   onAnswerFocusChange: (focused: boolean) => void
 }) {
   const [index, setIndex] = useState(0)
-  const { waiting } = queue
-  if (waiting.length === 0) {
+  const { holds, waiting } = queue
+  const total = holds.length + waiting.length
+  if (total === 0) {
     return null
   }
-  const position = Math.min(index, waiting.length - 1)
-  const item = waiting[position]
+  const position = Math.min(index, total - 1)
+  const onNext = (): void => setIndex((position + 1) % total)
+  const hold = holds[position]
+  if (hold) {
+    return (
+      <AvatarFloorHoldCard
+        key={hold.askId}
+        client={client}
+        hold={hold}
+        kicker={`${position + 1} of ${total} · ${FLOOR_LABELS.approval}`}
+        hasNext={total > 1}
+        onAnswered={() => queue.markHoldAnswered(hold)}
+        onNext={onNext}
+      />
+    )
+  }
+  const item = waiting[position - holds.length]
   return (
     <NeedsYouCard
       key={item.id}
       client={client}
       item={item}
       controls={cardControls(item, avatarHostId, workstreams)}
-      kicker={cardKicker(item, position, waiting.length)}
+      kicker={cardKicker(item, position, total)}
       meta={cardMeta(item, workstreams)}
-      hasNext={waiting.length > 1}
+      hasNext={total > 1}
       onAnswerFocusChange={onAnswerFocusChange}
       onOpenHref={onOpenHref}
       onAnswered={() => {
         queue.markAnswered(item)
         onAnswered()
       }}
-      onNext={() => setIndex((position + 1) % waiting.length)}
+      onNext={onNext}
     />
   )
 }
@@ -340,64 +371,3 @@ function NeedsYouCard({
     </View>
   )
 }
-
-const styles = StyleSheet.create({
-  card: {
-    marginHorizontal: spacing.lg,
-    marginVertical: spacing.md,
-    padding: spacing.md,
-    gap: spacing.sm,
-    borderRadius: radii.card,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    backgroundColor: colors.bgPanel
-  },
-  cardKicker: {
-    fontSize: typography.metaSize,
-    fontWeight: '600',
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5
-  },
-  question: {
-    fontSize: typography.bodySize,
-    fontWeight: '600',
-    color: colors.textPrimary
-  },
-  context: { fontSize: typography.metaSize, color: colors.textSecondary },
-  options: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm
-  },
-  option: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.button,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    backgroundColor: colors.bgRaised
-  },
-  optionPressed: { borderColor: colors.accent },
-  optionDisabled: { opacity: 0.5 },
-  optionLabel: { fontSize: typography.bodySize, color: colors.textPrimary },
-  textAnswer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
-  textInput: {
-    flex: 1,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.input,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    fontSize: typography.bodySize,
-    color: colors.textPrimary
-  },
-  error: { fontSize: typography.metaSize, color: colors.statusRed },
-  next: { alignSelf: 'flex-start', paddingVertical: spacing.xs },
-  nextLabel: { fontSize: typography.bodySize, color: colors.accent }
-})

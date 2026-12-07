@@ -6,6 +6,14 @@ import type {
   InboxItem,
   InboxItemKind
 } from '../../../src/shared/avatar/avatar-types'
+import { avatarFloorPaneKey } from '../../../src/shared/avatar/avatar-floor-pane-key'
+import { ASK_REGISTRY_RUNTIME_CAPABILITY } from '../../../src/shared/fork-ask-question-tool/ask-question-capability'
+import {
+  applyAskStreamFrame,
+  EMPTY_ASK_REGISTRY_STATE,
+  type AskRegistryState
+} from '../ask/ask-registry-state'
+import type { AskStreamEvent } from '../ask/ask-stream-frame-schema'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import { RootTabBar } from '../navigation/RootTabBar'
@@ -15,7 +23,21 @@ import type { AvatarView } from './use-avatar'
 
 const mocks = vi.hoisted(() => {
   const shown: { avatar: AvatarView | null } = { avatar: null }
+  // the host's ask registry as the phone's one shared ask.subscribe stream would publish it
+  const askListeners = new Set<() => void>()
+  const asks: { state: AskRegistryState | null } = { state: null }
   return Object.assign(shown, {
+    asks,
+    askListeners,
+    askStream: {
+      getState: () => asks.state,
+      isSupported: () => true,
+      subscribe: (listener: () => void) => {
+        askListeners.add(listener)
+        return () => askListeners.delete(listener)
+      }
+    },
+    askAnswerRequest: vi.fn(),
     answerAvatarItem: vi.fn(),
     refresh: vi.fn(),
     replace: vi.fn(),
@@ -89,6 +111,10 @@ vi.mock('./use-avatar', () => ({
   answerAvatarItem: mocks.answerAvatarItem
 }))
 vi.mock('../fork-workstreams/use-workstreams', () => ({ useWorkstreams: () => [] }))
+vi.mock('../ask/host-ask-stream', () => ({ hostAskStreamFor: () => mocks.askStream }))
+vi.mock('../ask/mobile-ask-operations', () => ({
+  askAnswerRun: { request: mocks.askAnswerRequest, interpret: (receipt: unknown) => receipt }
+}))
 vi.mock('../components/pr-sidebar/MermaidDiagram', () => ({ MermaidDiagram: 'MermaidDiagram' }))
 vi.mock('./avatar-claim-reads', () => ({
   readAvatarCheck: mocks.readAvatarCheck,
@@ -209,7 +235,7 @@ function screen(connState: ConnectionState = 'connected') {
     hostId: 'host-1',
     client,
     connState,
-    hostCapabilities: [],
+    hostCapabilities: [ASK_REGISTRY_RUNTIME_CAPABILITY],
     onOpenRules: () => {},
     onOpenHref: () => {}
   })
@@ -245,7 +271,64 @@ function press(label: string): Promise<void> {
   })
 }
 
+const HOLD_TEXT = [
+  'The avatar wants to: start a session in tax-ui',
+  '',
+  "It starts work you didn't ask for, from a prompt the avatar wrote.",
+  '',
+  'Prompt it would give the agent, verbatim:',
+  'Fix the rounding in invoice totals.',
+  '  Keep the API unchanged.'
+].join('\n')
+
+function askEvent(askId: string, seq: number, extra: Partial<AskStreamEvent> = {}): AskStreamEvent {
+  return {
+    seq,
+    epoch: 'e1',
+    askId,
+    paneKey: avatarFloorPaneKey('sess-avatar'),
+    worktreeId: null,
+    status: 'registered',
+    origin: 'cli',
+    createdAt: `2026-12-07T00:00:0${seq}.000Z`,
+    spec: {
+      questions: [
+        {
+          id: 'allow',
+          type: 'confirm',
+          header: 'The avatar needs you',
+          question: HOLD_TEXT,
+          required: true,
+          default: false
+        }
+      ]
+    },
+    ...extra
+  }
+}
+
+function publishAsk(event: AskStreamEvent): void {
+  act(() => {
+    mocks.asks.state = applyAskStreamFrame(mocks.asks.state ?? EMPTY_ASK_REGISTRY_STATE, {
+      type: 'event',
+      event
+    })
+    for (const listener of mocks.askListeners) {
+      listener()
+    }
+  })
+}
+
+function holdCards(): ReactTestInstance[] {
+  return tree.root.findAll(
+    (node) => isHost(node, 'View') && node.props.testID === 'avatar-floor-hold-card'
+  )
+}
+
 beforeEach(() => {
+  mocks.asks.state = EMPTY_ASK_REGISTRY_STATE
+  mocks.askListeners.clear()
+  mocks.askAnswerRequest.mockReset().mockResolvedValue({ committed: true })
   mocks.answerAvatarItem.mockReset()
   mocks.refresh.mockReset()
   mocks.readAvatarCheck.mockReset().mockImplementation(async (_client: unknown, checkId: string) =>
@@ -413,5 +496,63 @@ describe('AvatarScreen', () => {
     mocks.avatar = avatarWith([])
     act(() => tree.update(screen()))
     expect(overlay().props.transcriptHidden).toBe(false)
+  })
+
+  it('puts a floor hold first, with its text verbatim, and skips other panes’ asks', () => {
+    mocks.avatar = avatarWith([item('itm_1', 'loop-paused', 'Billing loop paused')])
+    render()
+    publishAsk(askEvent('ask_hold', 1))
+    publishAsk(askEvent('ask_other', 2, { paneKey: 'tab-x:pane', worktreeId: 'wt-acme' }))
+
+    expect(holdCards()).toHaveLength(1)
+    expect(cards()).toEqual([])
+    expect(texts()).toContain('2 need you')
+    expect(texts()).toContain('1 of 2 · always comes to you')
+    expect(texts()).toContain('The avatar needs you')
+    expect(texts()).toContain(HOLD_TEXT)
+
+    act(() =>
+      tree.root.find((node) => node.props.accessibilityLabel === 'Next item').props.onPress()
+    )
+    expect(holdCards()).toEqual([])
+    expect(texts()).toContain('2 of 2')
+    expect(texts()).toContain('Billing loop paused')
+  })
+
+  it('answers a floor hold yes or no through ask.answer, then drops its card', async () => {
+    mocks.avatar = avatarWith([])
+    render()
+    publishAsk(askEvent('ask_a', 1))
+    publishAsk(askEvent('ask_b', 2))
+
+    await press('Approve')
+    expect(mocks.askAnswerRequest).toHaveBeenLastCalledWith(client, {
+      askId: 'ask_a',
+      answers: { allow: { value: true, source: 'input' } },
+      skipped: []
+    })
+    expect(holdCards()).toHaveLength(1)
+    expect(texts()).toContain('1 of 1 · always comes to you')
+
+    await press('Decline')
+    expect(mocks.askAnswerRequest).toHaveBeenLastCalledWith(client, {
+      askId: 'ask_b',
+      answers: { allow: { value: false, source: 'input' } },
+      skipped: []
+    })
+    expect(holdCards()).toEqual([])
+    expect(overlay().props.transcriptHidden).toBe(false)
+  })
+
+  it('drops a floor hold settled on the desktop or by its timeout', () => {
+    mocks.avatar = avatarWith([item('itm_1', 'loop-paused', 'Billing loop paused')])
+    render()
+    publishAsk(askEvent('ask_hold', 1))
+    expect(holdCards()).toHaveLength(1)
+
+    publishAsk(askEvent('ask_hold', 2, { status: 'timed_out', spec: undefined }))
+    expect(holdCards()).toEqual([])
+    expect(texts()).toContain('1 of 1')
+    expect(texts()).toContain('Billing loop paused')
   })
 })
