@@ -100,7 +100,8 @@ type TrackedSession = {
   pendingPrompt: PendingPromptInfo | null
   unansweredQuestionFiled: boolean
   softLimitNotified: boolean
-  hardLimitTriggered: boolean
+  hardLimitInterruptSucceeded: boolean
+  hardLimitDecisionFiled: boolean
   idleNotified: boolean
   turnEndedIdleNotified: boolean
   noProgressNotified: boolean
@@ -209,7 +210,8 @@ export class PipelineMonitor {
       entry.lastActivityAt = nowMs
       entry.lastFileChangeAt = nowMs
       entry.softLimitNotified = false
-      entry.hardLimitTriggered = false
+      entry.hardLimitInterruptSucceeded = false
+      entry.hardLimitDecisionFiled = false
       entry.idleNotified = false
       entry.turnEndedIdleNotified = false
       entry.noProgressNotified = false
@@ -405,7 +407,8 @@ export class PipelineMonitor {
         pendingPrompt: pending?.prompt ?? null,
         unansweredQuestionFiled: false,
         softLimitNotified: false,
-        hardLimitTriggered: false,
+        hardLimitInterruptSucceeded: false,
+        hardLimitDecisionFiled: false,
         idleNotified: false,
         turnEndedIdleNotified: false,
         noProgressNotified: false,
@@ -576,67 +579,70 @@ export class PipelineMonitor {
     }
 
     if (
-      !entry.hardLimitTriggered &&
+      (!entry.hardLimitInterruptSucceeded || !entry.hardLimitDecisionFiled) &&
       entry.activeWorkingMs >= stage.limits.hardMinutes * 60_000
     ) {
       let interruptError: unknown = null
-      try {
-        await (binding.surface === 'chat'
-          ? this.deps.cancelTurn(binding.sessionId, obs.turnId ?? undefined)
-          : this.deps.stopTerminalTurn(binding.sessionId))
-      } catch (error) {
-        interruptError = error
-        console.warn(`[pipelines] hard-limit interrupt failed for ${binding.sessionId}`, error)
+      if (!entry.hardLimitInterruptSucceeded) {
+        try {
+          await (binding.surface === 'chat'
+            ? this.deps.cancelTurn(binding.sessionId, obs.turnId ?? undefined)
+            : this.deps.stopTerminalTurn(binding.sessionId))
+          entry.hardLimitInterruptSucceeded = true
+        } catch (error) {
+          interruptError = error
+          console.warn(`[pipelines] hard-limit interrupt failed for ${binding.sessionId}`, error)
+        }
       }
 
-      const at = new Date(nowMs).toISOString()
-      const interruptNote =
-        interruptError === null
-          ? ''
-          : ` (interrupt failed: ${interruptError instanceof Error ? interruptError.message : String(interruptError)})`
-      try {
-        await this.deps.decisions.fileForPipeline(workstream.id, {
-          question: buildStageDecisionQuestion({
-            kind: 'stuck-hard-limit',
-            stage,
-            state: run.stages[stage.id]!,
-            sessionId: binding.sessionId
-          }),
-          options: optionsForStageDecision('stuck-hard-limit'),
-          stage: {
-            kind: 'stuck-hard-limit',
-            pipelineRunId: run.id,
-            stageId: stage.id,
-            round: binding.round,
-            sessionId: binding.sessionId,
-            skill: null,
-            degradedFrom: [],
-            memberKeys: binding.memberKey ? [binding.memberKey] : []
-          }
-        })
-        entry.hardLimitTriggered = true
-        await this.deps.workstreams
-          .mutate(workstream.id, (draft) => {
-            draft.activity.push({
-              at,
-              kind: 'stage-stuck',
-              summary: `${binding.sessionId} in ${stage.name} reached hard limit (${stage.limits.hardMinutes}m)${interruptNote}`,
-              subject: stage.id
+      if (!entry.hardLimitDecisionFiled) {
+        const at = new Date(nowMs).toISOString()
+        const interruptNote =
+          interruptError === null
+            ? ''
+            : ` (interrupt failed: ${interruptError instanceof Error ? interruptError.message : String(interruptError)})`
+        try {
+          await this.deps.decisions.fileForPipeline(workstream.id, {
+            question: buildStageDecisionQuestion({
+              kind: 'stuck-hard-limit',
+              stage,
+              state: run.stages[stage.id]!,
+              sessionId: binding.sessionId
+            }),
+            options: optionsForStageDecision('stuck-hard-limit'),
+            stage: {
+              kind: 'stuck-hard-limit',
+              pipelineRunId: run.id,
+              stageId: stage.id,
+              round: binding.round,
+              sessionId: binding.sessionId,
+              skill: null,
+              degradedFrom: [],
+              memberKeys: binding.memberKey ? [binding.memberKey] : []
+            }
+          })
+          entry.hardLimitDecisionFiled = true
+          await this.deps.workstreams
+            .mutate(workstream.id, (draft) => {
+              draft.activity.push({
+                at,
+                kind: 'stage-stuck',
+                summary: `${binding.sessionId} in ${stage.name} reached hard limit (${stage.limits.hardMinutes}m)${interruptNote}`,
+                subject: stage.id
+              })
             })
-          })
-          .catch((error: unknown) => {
-            console.warn(
-              `[pipelines] failed to record stage-stuck activity for ${binding.sessionId}`,
-              error
-            )
-          })
-      } catch (error) {
-        // Keep hardLimitTriggered false so the next tick retries filing the decision
-        entry.hardLimitTriggered = false
-        console.warn(
-          `[pipelines] failed to file stuck-hard-limit decision for ${binding.sessionId}`,
-          error
-        )
+            .catch((error: unknown) => {
+              console.warn(
+                `[pipelines] failed to record stage-stuck activity for ${binding.sessionId}`,
+                error
+              )
+            })
+        } catch (error) {
+          console.warn(
+            `[pipelines] failed to file stuck-hard-limit decision for ${binding.sessionId}`,
+            error
+          )
+        }
       }
     }
   }

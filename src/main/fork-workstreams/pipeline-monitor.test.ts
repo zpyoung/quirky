@@ -70,6 +70,7 @@ function createMonitorHarness(args: {
   rewakeSentAt?: string | null
   orchestratorUnresponsiveSince?: string | null
   cancelTurn?: (sessionId: string, turnId?: string) => Promise<unknown>
+  stopTerminalTurn?: (sessionId: string) => Promise<unknown>
   fileForPipeline?: PipelineMonitor['deps']['decisions']['fileForPipeline']
 } = {}) {
   let clock = Date.parse('2026-12-07T10:00:00.000Z')
@@ -217,6 +218,9 @@ function createMonitorHarness(args: {
       canceledTurns.push({ sessionId, turnId })
     },
     stopTerminalTurn: async (sessionId) => {
+      if (args.stopTerminalTurn) {
+        await args.stopTerminalTurn(sessionId)
+      }
       stoppedTerminals.push(sessionId)
     },
     oldestUnreadSignalAt: () => oldestUnread,
@@ -506,7 +510,7 @@ describe('PipelineMonitor', () => {
     expect(h.timers[0]?.cancelled).toBe(true)
   })
 
-  it('files stuck-hard-limit even when cancelTurn rejects, and retries on next tick if filing rejects', async () => {
+  it('retries only the failed side of hard-limit handling (interrupt vs decision filing) until resolved or session ends', async () => {
     let failCancel = true
     const h = createMonitorHarness({
       cancelTurn: async () => {
@@ -524,13 +528,42 @@ describe('PipelineMonitor', () => {
     const stuckActivity = h.getWorkstream().activity.find((a) => a.kind === 'stage-stuck')
     expect(stuckActivity?.summary).toContain('interrupt failed: session busy')
 
-    // Subsequent ticks do not re-file once stuck-hard-limit succeeded
+    // Subsequent tick retries ONLY the failed interrupt without re-filing stuck-hard-limit
     failCancel = false
     await h.advance(MONITOR_POLL_MS)
     expect(h.filedDecisions).toHaveLength(1)
-    expect(h.canceledTurns).toHaveLength(0)
+    expect(h.canceledTurns).toHaveLength(1)
 
-    // If filing the decision fails, the next tick retries instead of suppressing it
+    // Once both succeeded, further ticks do neither
+    await h.advance(MONITOR_POLL_MS)
+    expect(h.filedDecisions).toHaveLength(1)
+    expect(h.canceledTurns).toHaveLength(1)
+
+    // Terminal worker also retries stopTerminalTurn until it succeeds or the session ends
+    let terminalInterruptAttempts = 0
+    const hTerm = createMonitorHarness({
+      bindings: [makeBinding({ sessionId: 'term_1', surface: 'terminal' })],
+      stopTerminalTurn: async () => {
+        terminalInterruptAttempts += 1
+        throw new Error('terminal busy')
+      }
+    })
+    await hTerm.monitor.tick()
+    await hTerm.advance(60 * MINUTE)
+    expect(hTerm.filedDecisions).toHaveLength(1)
+    expect(terminalInterruptAttempts).toBe(1)
+
+    await hTerm.advance(MONITOR_POLL_MS)
+    expect(hTerm.filedDecisions).toHaveLength(1)
+    expect(terminalInterruptAttempts).toBe(2)
+
+    hTerm.observations.set('term_1', { alive: false, status: 'idle' })
+    await hTerm.advance(MONITOR_POLL_MS)
+    expect(terminalInterruptAttempts).toBe(2)
+    await hTerm.advance(MONITOR_POLL_MS)
+    expect(terminalInterruptAttempts).toBe(2)
+
+    // If filing the decision fails after interrupt succeeded, next tick retries ONLY filing
     let failFile = true
     let fallbackCalls = 0
     const hRetry = createMonitorHarness({
@@ -572,11 +605,11 @@ describe('PipelineMonitor', () => {
     await hRetry.advance(MONITOR_POLL_MS)
     expect(hRetry.filedDecisions).toHaveLength(1)
     expect(hRetry.filedDecisions[0]?.params.stage.kind).toBe('stuck-hard-limit')
-    expect(hRetry.canceledTurns).toHaveLength(2)
+    expect(hRetry.canceledTurns).toHaveLength(1)
 
     // Does not retry again once decision succeeds
     await hRetry.advance(MONITOR_POLL_MS)
     expect(hRetry.filedDecisions).toHaveLength(1)
-    expect(hRetry.canceledTurns).toHaveLength(2)
+    expect(hRetry.canceledTurns).toHaveLength(1)
   })
 })

@@ -199,12 +199,7 @@ export class WorkstreamLifecycle {
       const current = this.book.require(id)
       await hooks?.onWorkstreamClosed?.(current).catch(() => undefined)
       await this.ports.releaseWorkers?.(current.runId).catch(() => undefined)
-      await this.book
-        .commit(id, (draft) => {
-          draft.orchestrator.state = 'stopped'
-          draft.archivedAt = this.book.now().toISOString()
-        })
-        .catch(() => undefined)
+      await this.book.remove(id).catch(() => undefined)
     })
     await this.discardPartialCreate(folderPath, homeWorkspaceId)
   }

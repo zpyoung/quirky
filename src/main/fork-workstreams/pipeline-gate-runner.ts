@@ -1,8 +1,10 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
+import { constants } from 'node:fs'
 import {
   lstat,
   mkdir,
+  open,
   readFile,
   readdir,
   realpath,
@@ -436,10 +438,32 @@ async function readGitFileAtHead(cwd: string, gitRelPath: string): Promise<strin
   }
 }
 
-async function restoreOverlayFile(memberPath: string, filePath: string): Promise<void> {
+async function readUtf8NoFollow(absPath: string): Promise<string> {
+  const handle = await open(absPath, constants.O_RDONLY | constants.O_NOFOLLOW)
+  try {
+    return await handle.readFile('utf8')
+  } finally {
+    await handle.close()
+  }
+}
+
+async function writeUtf8NoFollow(absPath: string, content: string): Promise<void> {
+  const handle = await open(
+    absPath,
+    constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW,
+    0o644
+  )
+  try {
+    await handle.writeFile(content, 'utf8')
+  } finally {
+    await handle.close()
+  }
+}
+
+async function restoreOverlayFile(memberPath: string, filePath: string): Promise<boolean> {
   const resolved = await resolveMemberRelativeFile(memberPath, filePath)
   if (!resolved) {
-    return
+    return false
   }
   const inHead = await gitExecFileAsync(['cat-file', '-e', `HEAD:${resolved.gitRelPath}`], {
     cwd: memberPath
@@ -449,6 +473,7 @@ async function restoreOverlayFile(memberPath: string, filePath: string): Promise
   await (inHead
     ? gitExecFileAsync(['checkout', 'HEAD', '--', resolved.gitRelPath], { cwd: memberPath })
     : rm(resolved.absPath, { force: true }))
+  return true
 }
 
 async function removeTempWorktree(memberPath: string, worktreePath: string): Promise<void> {
@@ -800,7 +825,15 @@ export class PipelineGateRunner {
       let overlayRestored = true
       if (parsedIntent.overlay) {
         try {
-          await restoreOverlayFile(parsedIntent.memberPath, parsedIntent.overlay.path)
+          overlayRestored = await restoreOverlayFile(
+            parsedIntent.memberPath,
+            parsedIntent.overlay.path
+          )
+          if (!overlayRestored) {
+            console.warn(
+              `[pipelines] Failed to restore peer gate overlay for ${parsedIntent.workspaceKey}: workspace unavailable or path invalid.`
+            )
+          }
         } catch (error) {
           overlayRestored = false
           console.warn(
@@ -1298,7 +1331,7 @@ export class PipelineGateRunner {
     return { ok: false, reason: 'locked-test-corrupt' }
   }
 
-  private async isMemberBusy(workspaceKey: string): Promise<boolean> {
+  async isMemberBusy(workspaceKey: string): Promise<boolean> {
     const targetCanonical = canonicalWorkspaceId(workspaceKey)
     const rows = await this.deps.readAgentRows()
     const busyRow = rows.some(
@@ -1467,7 +1500,20 @@ export class PipelineGateRunner {
       if (params.workspace.kind === 'git') {
         if (overlayRef.current) {
           try {
-            await restoreOverlayFile(params.workspace.path, overlayRef.current.path)
+            const restored = await restoreOverlayFile(
+              params.workspace.path,
+              overlayRef.current.path
+            )
+            if (!restored) {
+              return {
+                memberKey: params.memberKey,
+                hostId: params.hostId,
+                status: 'check-error',
+                summary:
+                  'Failed to restore overlaid reproduction test: overlay path could not be resolved safely.',
+                outputTail: checkOutcome.outputTail
+              }
+            }
           } catch (error) {
             const message = error instanceof Error ? error.message : String(error)
             return {
@@ -1687,7 +1733,7 @@ export class PipelineGateRunner {
         }
         let utf8: string
         try {
-          utf8 = await readFile(verifiedTestTarget.absPath, 'utf8')
+          utf8 = await readUtf8NoFollow(verifiedTestTarget.absPath)
         } catch (error) {
           if (fileErrorCode(error) === 'ENOENT') {
             return {
@@ -1700,7 +1746,10 @@ export class PipelineGateRunner {
           return {
             ...baseResult,
             status: 'check-error',
-            summary: `Could not read declared test file "${params.testFilePath}".`,
+            summary:
+              fileErrorCode(error) === 'ELOOP'
+                ? `Declared test file "${params.testFilePath}" escapes member workspace or traverses a symlink.`
+                : `Could not read declared test file "${params.testFilePath}".`,
             outputTail
           }
         }
@@ -1822,7 +1871,19 @@ export class PipelineGateRunner {
             }
           }
           await mkdir(dirname(resolvedBaseTest.absPath), { recursive: true })
-          await writeFile(resolvedBaseTest.absPath, lockedUtf8, 'utf8')
+          try {
+            await writeUtf8NoFollow(resolvedBaseTest.absPath, lockedUtf8)
+          } catch (error) {
+            if (fileErrorCode(error) === 'ELOOP') {
+              return {
+                ...baseResult,
+                status: 'check-error',
+                summary: `Base worktree test file "${params.testFilePath}" escapes worktree or traverses a symlink.`,
+                outputTail: null
+              }
+            }
+            throw error
+          }
           baseRun = await runShellCommand(params.command, tempWorktreePath, params.timeoutSeconds)
         } finally {
           await removeTempWorktree(params.workspace.path, tempWorktreePath)
@@ -1877,8 +1938,32 @@ export class PipelineGateRunner {
             }
           }
           await persistOverlay({ memberKey: params.memberKey, path: resolvedOverlayTarget.gitRelPath })
-          await mkdir(dirname(resolvedOverlayTarget.absPath), { recursive: true })
-          await writeFile(resolvedOverlayTarget.absPath, lockedUtf8, 'utf8')
+          const verifiedOverlayTarget = await resolveMemberRelativeFile(
+            params.workspace.path,
+            resolvedTest.gitRelPath
+          )
+          if (!verifiedOverlayTarget) {
+            return {
+              ...baseResult,
+              status: 'check-error',
+              summary: `Overlay test file "${params.testFilePath}" escapes member workspace or traverses a symlink.`,
+              outputTail: null
+            }
+          }
+          await mkdir(dirname(verifiedOverlayTarget.absPath), { recursive: true })
+          try {
+            await writeUtf8NoFollow(verifiedOverlayTarget.absPath, lockedUtf8)
+          } catch (error) {
+            if (fileErrorCode(error) === 'ELOOP') {
+              return {
+                ...baseResult,
+                status: 'check-error',
+                summary: `Overlay test file "${params.testFilePath}" escapes member workspace or traverses a symlink.`,
+                outputTail: null
+              }
+            }
+            throw error
+          }
         }
 
         const latestRun = await runShellCommand(

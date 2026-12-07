@@ -8,6 +8,7 @@ import { OrchestrationError } from '../runtime/orchestration/orchestration-error
 import { workstreamError } from './workstream-escalation-port'
 import { workstreamsRootForWorkspaceDir } from './workstream-folder'
 import { registerWorkstreamLifecyclePipelineHooks } from './workstream-lifecycle'
+import { WorkstreamRecordBook } from './workstream-record-book'
 import { WorkstreamService, type WorkstreamPorts } from './workstream-service'
 import { WorkstreamStore } from './workstream-store'
 const WEB: WorkspaceKey = 'worktree:repo::/w/web'
@@ -335,9 +336,11 @@ describe('WorkstreamLifecycle pipeline create validation and rollback', () => {
       removeFolderWorkspace,
       releaseWorkers
     })
+    let createdWorkstreamId: string | null = null
     registerWorkstreamLifecyclePipelineHooks(ports, {
       validatePipelineBeforeCreate: async () => undefined,
-      onPipelineApplyOnCreate: async () => {
+      onPipelineApplyOnCreate: async (workstreamId) => {
+        createdWorkstreamId = workstreamId
         throw workstreamError('pipeline_invalid', 'Pipeline changed mid-create')
       }
     })
@@ -358,6 +361,24 @@ describe('WorkstreamLifecycle pipeline create validation and rollback', () => {
     expect(removeFolderWorkspace).toHaveBeenCalledWith('fw-1')
     expect(releaseWorkers).toHaveBeenCalledWith('run_1')
     expect(await service.list({})).toEqual([])
+    expect(await service.list({ archived: true })).toEqual([])
+    expect(createdWorkstreamId).toBeTruthy()
+    let serviceGetError: unknown
+    try {
+      service.get(createdWorkstreamId!)
+    } catch (error) {
+      serviceGetError = error
+    }
+    expect(serviceGetError).toMatchObject({ reason: 'workstream_not_found' })
+    const reloadedBook = new WorkstreamRecordBook(new WorkstreamStore(storeDir), {})
+    let bookRequireError: unknown
+    try {
+      reloadedBook.require(createdWorkstreamId!)
+    } catch (error) {
+      bookRequireError = error
+    }
+    expect(bookRequireError).toMatchObject({ reason: 'workstream_not_found' })
+    expect(existsSync(storeDir) ? readdirSync(storeDir) : []).toEqual([])
     const wsRoot = workstreamsRootForWorkspaceDir(ports.workspaceDir())
     expect(existsSync(wsRoot) ? readdirSync(wsRoot) : []).toEqual([])
   })
