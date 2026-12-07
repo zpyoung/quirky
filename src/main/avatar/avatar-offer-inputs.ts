@@ -118,7 +118,7 @@ export function milestoneOfferInput(offer: MilestoneOffer): InboxItemInput {
 
 export type WatcherOfferSubject = {
   watcherId: string
-  /** The escalation's id, shared by every ledger entry that folds or resolves it. */
+  /** An escalation's id, shared by every ledger entry that folds or resolves it, or a terminal entry's event id. */
   entryId: string
   repoId: string | null
   worktreeId: string | null
@@ -151,6 +151,28 @@ export function heimdallApprovalOfferInput(
     originalText: verbatim(text.body),
     floor: 'approval',
     blocked: true,
+    informational: false,
+    holdKey: watcherHoldKey(subject),
+    directNotice: { channel: 'native', request: withText(notice, text) }
+  }
+}
+
+/**
+ * A watcher reached its terminal state. It waits on nothing, so it isn't blocked; held, it
+ * notifies natively at its deadline with the request the remote-mirror path would have sent.
+ */
+export function heimdallTerminalOfferInput(
+  subject: WatcherOfferSubject,
+  outcome: 'finished' | 'failed',
+  text: { title: string; body: string },
+  notice: NotificationDispatchRequest
+): InboxItemInput {
+  return {
+    kind: outcome,
+    source: watcherSource(subject),
+    originalText: verbatim(text.body),
+    floor: null,
+    blocked: false,
     informational: false,
     holdKey: watcherHoldKey(subject),
     directNotice: { channel: 'native', request: withText(notice, text) }

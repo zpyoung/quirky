@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
+import { AVATAR_PRESENCE_TTL_MS } from '../../shared/avatar/avatar-types'
 import type { Snapshot } from '../../shared/fork-heimdall/snapshot'
+import { AvatarDatabase } from '../avatar/avatar-database'
+import { AvatarHold, setAvatarHold } from '../avatar/avatar-hold'
+import { createInboxStoreHoldPersistence } from '../avatar/avatar-hold-persistence'
+import { createAvatarStores } from '../avatar/avatar-stores'
 import { HeimdallBudgetClock } from './budget-clock'
 import {
   enrollmentInput,
@@ -361,6 +366,64 @@ describe('Heimdall watcher deletion', () => {
     expect(world.ledgerStore.readTerminalSummary(watcherId)).toBeNull()
     expect(purge).toHaveBeenCalledWith(watcherId)
     await world.service.stopForShutdown()
+  })
+
+  it("offers a watcher's terminal state to the avatar once, and resolves it when the watcher is deleted", async () => {
+    const stores = createAvatarStores(new AvatarDatabase(':memory:'))
+    const hold = new AvatarHold({
+      hostId: 'local',
+      persistence: createInboxStoreHoldPersistence(stores.inbox),
+      deliver: async () => true,
+      hasReceipt: () => false,
+      setTimer: () => () => {},
+      warn: () => {}
+    })
+    hold.start()
+    hold.setPresence({ avatarHostId: 'desktop', expiresAt: Date.now() + AVATAR_PRESENCE_TTL_MS })
+    setAvatarHold(hold)
+    try {
+      const world = await harness()
+      world.service.registerKind(
+        kind({
+          stopPredicates: [
+            {
+              id: 'fixture-complete',
+              disposition: 'terminal',
+              evaluate: () => ({ stop: true, reason: 'fixture-complete' })
+            }
+          ]
+        })
+      )
+      const enrolled = await world.service.enroll(enrollmentInput())
+      if (enrolled.status !== 'enrolled') {
+        throw new Error('expected enrollment')
+      }
+      const watcherId = enrolled.entry.enrollment.watcherId
+      await world.service.reconcileForTesting(watcherId)
+      await world.service.reconcileForTesting(watcherId)
+      const terminalEntry = world.ledgerStore
+        .read(watcherId)
+        .entries.find((entry) => entry.kind === 'terminal')!
+      const [held] = stores.inbox.listByState(['held'])
+      expect(stores.inbox.listByState(['held'])).toHaveLength(1)
+      expect(held).toMatchObject({
+        kind: 'failed',
+        blocked: false,
+        holdKey: `heimdall:${watcherId}:${terminalEntry.eventId}`
+      })
+
+      const terminal = (await world.service.fleet()).entries[0]!
+      await world.service.command({
+        target: terminal.target,
+        expectedOwner: terminal.ownerFence,
+        command: { kind: 'delete' }
+      })
+
+      expect(stores.inbox.get(held.id)?.state).toBe('resolved')
+      await world.service.stopForShutdown()
+    } finally {
+      setAvatarHold(null)
+    }
   })
 
   it('replays kind cleanup after a purge failure and process restart', async () => {

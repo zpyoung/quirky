@@ -12,6 +12,7 @@ import {
   failedTurnOfferInput,
   heimdallApprovalOfferInput,
   heimdallEscalationOfferInput,
+  heimdallTerminalOfferInput,
   loopOfferInput,
   milestoneOfferInput
 } from './avatar-offer-inputs'
@@ -113,6 +114,18 @@ const ROWS: Row[] = [
       channel: 'delivery-service'
     }
   },
+  ...(['finished', 'failed'] as const).map((outcome): Row => ({
+    site: `Heimdall terminal state ${outcome}`,
+    input: heimdallTerminalOfferInput({ ...WATCHER, entryId: 'term1' }, outcome, TEXT, NOTICE),
+    expected: {
+      kind: outcome,
+      blocked: false,
+      floor: null,
+      informational: false,
+      holdKey: 'heimdall:w1:term1',
+      channel: 'native'
+    }
+  })),
   ...(
     [
       ['needs-you', 'loop-needs-you', true],
