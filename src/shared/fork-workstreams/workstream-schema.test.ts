@@ -112,7 +112,7 @@ describe('workstreamSchema', () => {
     const record = validRecord()
     expect(workstreamSchema.parse(record)).toEqual({
       ...record,
-      settings: { ...record.settings, liaisonEnabled: false },
+      settings: { ...record.settings, liaisonEnabled: false, autoApproveWorkerStarts: false },
       liaison: null,
       decisions: [],
       rules: [],
