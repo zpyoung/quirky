@@ -246,18 +246,19 @@ Back-links: [When a check fails](logic.md#when-a-check-fails), SC-15 under [Beha
 CONTRACT:
 
 ```
-holdForYou(registry, input & { verified?: { verb; method; target; display: string[]; digest } }, signal)
+holdForYou(registry, input & { verified?: { display: string[] } }, signal)
+AVATAR_FLOOR_VERIFIED_REQUEST_ID_PREFIX = 'avatar-floor-verified-'   // S/avatar-types.ts; still starts with AVATAR_FLOOR_REQUEST_ID_PREFIX
 ```
 
+- **Marking.** A hold with `verified` registers its ask with a request id starting `avatar-floor-verified-`. The ask spec schema (`src/shared/fork-ask-question-tool/ask-question-schema.ts`) is unchanged. Because the new prefix still starts with `avatar-floor-`, every existing user-provenance check in `ask.ts` keeps applying.
 - `verified` is set for `approval.respond`, every removal verb and `settings.set`.
-- It is stored in the ask spec, and `describeHold` renders `display` verbatim. `display` lines are host-built from the fresh request (the command line, the tool name with its input, or the target name).
-- The answer is accepted in `ask.answer` for an `avatar-floor` request that has `verified` set only when:
+- **Card text.** `describeHold` appends the `display` lines verbatim, then `AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE` ("Approve this from an updated Quirky.") as the last line. `display` lines are host-built from the fresh request: the command line, the tool name with its input, or the target name. New desktop and mobile clients strip that exact last line when the request id has the verified prefix. Old clients show it (amendment 2026-12-07, tech-spec feasibility).
+- **Answer check** (`ask.ts`, the avatar-floor answer path near `:205`). For a request id with the verified prefix, the answer is accepted only when:
   - `ctx.clientKind === undefined` (in-process, this build), or
   - `ctx.clientCapabilities` includes `AVATAR_VERIFIED_HOLD_CAPABILITY = 'avatar-verified-hold.v1'`.
-- Otherwise it throws `client_cannot_verify`. This follows the model of `readsTurnItems` (`structured-agent-session-turn-item-capability.ts:23`). The existing user-provenance check still applies first.
-- Old clients can't be changed, so they still render Approve (amendment 2026-12-07, tech-spec feasibility). `describeHold` adds the line `AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE` ("Approve this from an updated Quirky.") to the card text whenever `verified` is set, and the `client_cannot_verify` error message repeats it. New clients hide that line.
-- If the host can't read the request to build `display` (for example `currentRequests` fails), it doesn't register a hold: the call is refused with `avatar_state_changed`.
-- The `verified` block type is `AvatarVerifiedHold` in `S/avatar-types.ts`, stored in the ask spec JSON. Its parser in `M/avatar-floor-hold.ts` uses `looseObject`.
+  - Otherwise it throws `client_cannot_verify`, and the message repeats the old-client line. This follows the model of `readsTurnItems` (`structured-agent-session-turn-item-capability.ts:23`). The existing user-provenance check runs first.
+- **Binding.** The gate keeps the `requestDigest` of the held call in the call frame. After approval, the recheck compares it with a fresh `prepare` (see Floor computation). A mismatch is refused `avatar_state_changed`.
+- If the host can't read the request to build `display` (for example `currentRequests` fails), it doesn't register a hold. The call is refused `avatar_state_changed`.
 
 ### Remote agent verbs (`AVATAR_AGENT_CAPABILITY = 'avatar-agent.v1'`)
 
@@ -385,7 +386,7 @@ AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE = 'Approve this from an updated Quirky.'
 
 SCHEMA (new `S/avatar-floor-lifting.ts`): `LIFTABLE: Record<verbName, readonly AvatarFloorReason[]>` and `REMOVAL_CONDITIONS: Record<verbName, readonly condition[]>`, per the tables under Contracts.
 
-SCHEMA (ask spec, `verified` block, type `AvatarVerifiedHold` in `S/avatar-types.ts`): `{ verb: string; method: string; target: AvatarTarget | null; display: string[]; digest: string }`.
+Verified holds carry no new ask-spec field; they are marked by `AVATAR_FLOOR_VERIFIED_REQUEST_ID_PREFIX`.
 
 SCHEMA (`S/avatar-cli-parity.ts`):
 
