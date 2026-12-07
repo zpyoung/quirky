@@ -1,7 +1,9 @@
 import { useEffect } from 'react'
+import { selectWorkstreamQuestions } from '@/fork-workstreams/workstream-question-selectors'
 import { selectActiveRules, selectLiaisonState } from '@/fork-workstreams/workstream-selectors'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { workstreamSessionAsking } from '../../../../../shared/fork-workstreams/workstream-questions'
 import type { Workstream } from '../../../../../shared/fork-workstreams/workstream-types'
 import { DashboardHeader } from './DashboardHeader'
 import { DashboardOverviewTab } from './DashboardOverviewTab'
@@ -14,6 +16,8 @@ function WorkstreamDashboard({ workstream }: { workstream: Workstream }): React.
   const tab = useAppStore((s) => s.workstreamDashboardTab)
   const setTab = useAppStore((s) => s.setWorkstreamDashboardTab)
   const liaisonState = useAppStore((s) => selectLiaisonState(s, id))
+  const questions = useAppStore((s) => selectWorkstreamQuestions(s, id))
+  const asking = workstreamSessionAsking(questions)
   const ruleCount = useAppStore((s) => selectActiveRules(s, id).length)
   const openStandingRules = useAppStore((s) => s.openStandingRules)
 
@@ -37,6 +41,8 @@ function WorkstreamDashboard({ workstream }: { workstream: Workstream }): React.
           onTabChange={setTab}
           liaisonState={liaisonState}
           orchestratorState={workstream.orchestrator.state}
+          liaisonAsking={asking.liaison}
+          orchestratorAsking={asking.orchestrator}
         />
       </div>
       {tab === 'dashboard' ? (

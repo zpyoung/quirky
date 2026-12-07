@@ -12,6 +12,7 @@ import {
   rollupWorkstream,
   type RollupSessionPhase
 } from '../../../shared/fork-workstreams/workstream-rollup'
+import { isDecisionWaitingOnYou } from '../../../shared/fork-workstreams/workstream-questions'
 import { buildWorkstreamDiversion } from '../../../shared/fork-workstreams/workstream-sidebar-diversion'
 import type {
   Workstream,
@@ -64,7 +65,7 @@ export type WorkstreamSessionState = WorkstreamsSelectorState &
 const NO_WORKSTREAMS: WorkstreamsSelectorState['workstreamsById'] = {}
 
 // stores assembled without the workstreams slice leave the field undefined
-function workstreamsByIdOf(
+export function workstreamsByIdOf(
   state: WorkstreamsSelectorState
 ): WorkstreamsSelectorState['workstreamsById'] {
   return state.workstreamsById ?? NO_WORKSTREAMS
@@ -206,7 +207,7 @@ function hasPendingAsk(state: WorkstreamSessionState, paneKey: string): boolean 
 
 const NO_SESSION_IDS: ReadonlySet<string> = new Set()
 
-function computeMemberSessions(
+export function computeMemberSessions(
   state: WorkstreamSessionState,
   workstream: Workstream,
   homeOnly?: { extraSessionIds: ReadonlySet<string> }
@@ -414,7 +415,7 @@ export function selectWaitingDecisionCount(
   workstreamId: string
 ): number {
   return (workstreamsByIdOf(state)[workstreamId]?.decisions ?? NO_DECISIONS).filter(
-    (decision) => decision.state === 'waiting-on-you'
+    isDecisionWaitingOnYou
   ).length
 }
 
@@ -494,64 +495,4 @@ export function selectWorkstreamHasDashboard(
     workstream.archivedAt === null &&
     selectWorkstreamLiaisonCapable(state, selectWorkstreamHomeHostId(state, workstream))
   )
-}
-
-/** The single status the workstream's dashboard row shows, in priority order. */
-export type WorkstreamRowSignal =
-  | { kind: 'needs-you'; count: number }
-  | { kind: 'liaison-down' }
-  | { kind: 'working' }
-  | { kind: 'idle' }
-
-const LIAISON_DOWN_SIGNAL: WorkstreamRowSignal = { kind: 'liaison-down' }
-const WORKING_SIGNAL: WorkstreamRowSignal = { kind: 'working' }
-const IDLE_SIGNAL: WorkstreamRowSignal = { kind: 'idle' }
-
-const lastNeedsYouSignalById = new Map<string, WorkstreamRowSignal>()
-
-function homeSessionIsWorking(state: WorkstreamSessionState, workstream: Workstream): boolean {
-  const sessionIds = new Set<string>()
-  for (const sessionId of [
-    workstream.orchestrator.agentSessionId,
-    workstream.liaison?.agentSessionId
-  ]) {
-    if (sessionId) {
-      sessionIds.add(sessionId)
-    }
-  }
-  if (sessionIds.size === 0) {
-    return false
-  }
-  return computeMemberSessions(state, workstream, { extraSessionIds: sessionIds }).some(
-    (session) => sessionIds.has(session.sessionId) && session.phase === 'working'
-  )
-}
-
-/**
- * What the dashboard row shows: decisions and worker sessions waiting on you, then a liaison that
- * is on but stopped, then any session working, else nothing. Same object while the signal holds.
- */
-export function selectWorkstreamRowSignal(
-  state: WorkstreamSessionState,
-  workstream: Workstream
-): WorkstreamRowSignal {
-  const rollup = selectWorkstreamRollup(state, workstream.id)
-  const needsYou = rollup.needsYou + selectWaitingDecisionCount(state, workstream.id)
-  if (needsYou > 0) {
-    const previous = lastNeedsYouSignalById.get(workstream.id)
-    if (previous?.kind === 'needs-you' && previous.count === needsYou) {
-      return previous
-    }
-    const next: WorkstreamRowSignal = { kind: 'needs-you', count: needsYou }
-    lastNeedsYouSignalById.set(workstream.id, next)
-    return next
-  }
-  lastNeedsYouSignalById.delete(workstream.id)
-  if (selectLiaisonState(state, workstream.id) === 'stopped') {
-    return LIAISON_DOWN_SIGNAL
-  }
-  if (rollup.working > 0 || homeSessionIsWorking(state, workstream)) {
-    return WORKING_SIGNAL
-  }
-  return IDLE_SIGNAL
 }
