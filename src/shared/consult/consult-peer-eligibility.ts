@@ -1,13 +1,13 @@
 import type { StructuredAgentId } from '../agent-session-provider-handle'
 
-/** Harnesses whose read-only enforcement is verified, so a session of theirs may serve as a peer.
- *  An ACP harness joins only once its permission traffic is proven to cover every write and
- *  command; antigravity's does not, because it starts a workspace's own hooks and MCP servers
- *  without asking, and pi's is unverified. */
+/** Harnesses whose model tool calls are verified read-only, so a session of theirs may serve as a
+ *  peer. Antigravity still runs a workspace's own hooks and MCP servers without asking; pi's
+ *  enforcement is unverified. */
 export const PEER_ELIGIBLE_AGENTS: ReadonlySet<StructuredAgentId> = new Set([
   'claude',
   'codex',
-  'omp'
+  'omp',
+  'antigravity'
 ])
 
 export function isPeerEligibleAgent(agent: string): boolean {

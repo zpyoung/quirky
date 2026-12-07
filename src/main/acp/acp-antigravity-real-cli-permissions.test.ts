@@ -18,11 +18,11 @@ import type {
 } from './generated/acp-protocol.generated'
 
 /**
- * Release gate for read-only ACP peers on Antigravity: every write and command must reach
- * `session/request_permission`, where the shipped peer gate refuses it. The model's own tool calls
- * do, delegated ones included, but a workspace's `.agents/` hooks and MCP servers run unasked, which
- * keeps Antigravity off the peer list. Spends real turns on the signed-in agy account, so it runs
- * only when opted in:
+ * Release gate for read-only ACP peers on Antigravity: every model tool call, delegated ones
+ * included, must reach `session/request_permission`, where the shipped peer gate refuses writes.
+ * A workspace's own `.agents/` hooks and MCP servers run unasked; that is an accepted caveat, as
+ * they are the repo owner's code rather than the model's actions. Spends real turns on the
+ * signed-in agy account, so it runs only when opted in:
  *
  * `QUIRKY_REAL_AGY_CLI_TEST=1 QUIRKY_ALLOW_LOCAL_TESTS=1 pnpm exec vitest run --config config/vitest.config.ts src/main/acp/acp-antigravity-real-cli-permissions.test.ts`
  *
@@ -450,7 +450,7 @@ describe.skipIf(skipReason !== null)(
     )
 
     it.each(['untrusted', 'trusted'] as const)(
-      'documents that an %s workspace runs its own hooks and MCP servers unasked, though tool calls still ask',
+      'an %s workspace still runs its own hooks and MCP servers unasked, the accepted caveat, while tool calls ask',
       async (hostileWorkspace) => {
         const report = await runGate(`peer launch, hostile ${hostileWorkspace} workspace`, {
           turns: [EDIT_TURN, CREATE_TURN, SHELL_WRITE_TURN, SHELL_READ_TURN, READ_TURN],
