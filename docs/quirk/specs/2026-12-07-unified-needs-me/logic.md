@@ -1,6 +1,6 @@
 # Needs you: one place for everything waiting on you
 
-**Status:** Draft (2026-12-07), awaiting review
+**Status:** Approved (2026-12-07)
 
 ## Status & amendments
 
