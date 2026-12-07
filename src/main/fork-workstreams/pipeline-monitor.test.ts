@@ -69,6 +69,8 @@ function createMonitorHarness(args: {
   bindings?: StageSessionBinding[]
   rewakeSentAt?: string | null
   orchestratorUnresponsiveSince?: string | null
+  cancelTurn?: (sessionId: string, turnId?: string) => Promise<unknown>
+  fileForPipeline?: PipelineMonitor['deps']['decisions']['fileForPipeline']
 } = {}) {
   let clock = Date.parse('2026-12-07T10:00:00.000Z')
   const stage = args.stage ?? makeStage()
@@ -161,7 +163,10 @@ function createMonitorHarness(args: {
       activeIds: async () => [record.id]
     },
     decisions: {
-      fileForPipeline: async (_wsId, params) => {
+      fileForPipeline: async (wsId, params) => {
+        if (args.fileForPipeline) {
+          return args.fileForPipeline(wsId, params)
+        }
         const decision: Decision = {
           id: `dec_${filedDecisions.length + 1}`,
           number: filedDecisions.length + 1,
@@ -206,6 +211,9 @@ function createMonitorHarness(args: {
     }),
     readTreeFingerprint: async () => treeFingerprint,
     cancelTurn: async (sessionId, turnId) => {
+      if (args.cancelTurn) {
+        await args.cancelTurn(sessionId, turnId)
+      }
       canceledTurns.push({ sessionId, turnId })
     },
     stopTerminalTurn: async (sessionId) => {
@@ -496,5 +504,79 @@ describe('PipelineMonitor', () => {
     expect(h.timers[0]?.delayMs).toBe(MONITOR_POLL_MS)
     h.monitor.stop()
     expect(h.timers[0]?.cancelled).toBe(true)
+  })
+
+  it('files stuck-hard-limit even when cancelTurn rejects, and retries on next tick if filing rejects', async () => {
+    let failCancel = true
+    const h = createMonitorHarness({
+      cancelTurn: async () => {
+        if (failCancel) {
+          throw new Error('session busy')
+        }
+      }
+    })
+    await h.monitor.tick()
+
+    await h.advance(60 * MINUTE)
+    expect(h.canceledTurns).toHaveLength(0)
+    expect(h.filedDecisions).toHaveLength(1)
+    expect(h.filedDecisions[0]?.params.stage.kind).toBe('stuck-hard-limit')
+    const stuckActivity = h.getWorkstream().activity.find((a) => a.kind === 'stage-stuck')
+    expect(stuckActivity?.summary).toContain('interrupt failed: session busy')
+
+    // Subsequent ticks do not re-file once stuck-hard-limit succeeded
+    failCancel = false
+    await h.advance(MONITOR_POLL_MS)
+    expect(h.filedDecisions).toHaveLength(1)
+    expect(h.canceledTurns).toHaveLength(0)
+
+    // If filing the decision fails, the next tick retries instead of suppressing it
+    let failFile = true
+    let fallbackCalls = 0
+    const hRetry = createMonitorHarness({
+      fileForPipeline: async (_wsId, params) => {
+        if (failFile) {
+          throw new Error('transient filing failure')
+        }
+        fallbackCalls += 1
+        const decision: Decision = {
+          id: `dec_retry_${fallbackCalls}`,
+          number: fallbackCalls,
+          question: params.question,
+          options: params.options,
+          presented: null,
+          refs: { todoIds: [], workerSessionIds: params.refs?.workerSessionIds ?? [] },
+          floor: null,
+          source: { kind: 'pipeline', workerSessionId: null, requestId: null },
+          state: 'waiting-on-you',
+          askId: null,
+          batchId: null,
+          sentAt: null,
+          settlement: null,
+          history: [],
+          retired: false,
+          createdAt: new Date(hRetry.now()).toISOString(),
+          updatedAt: new Date(hRetry.now()).toISOString(),
+          stage: params.stage
+        }
+        hRetry.filedDecisions.push({ params, decision })
+        return { decision }
+      }
+    })
+    await hRetry.monitor.tick()
+    await hRetry.advance(60 * MINUTE)
+    expect(hRetry.filedDecisions).toHaveLength(0)
+    expect(hRetry.canceledTurns).toHaveLength(1)
+
+    failFile = false
+    await hRetry.advance(MONITOR_POLL_MS)
+    expect(hRetry.filedDecisions).toHaveLength(1)
+    expect(hRetry.filedDecisions[0]?.params.stage.kind).toBe('stuck-hard-limit')
+    expect(hRetry.canceledTurns).toHaveLength(2)
+
+    // Does not retry again once decision succeeds
+    await hRetry.advance(MONITOR_POLL_MS)
+    expect(hRetry.filedDecisions).toHaveLength(1)
+    expect(hRetry.canceledTurns).toHaveLength(2)
   })
 })
