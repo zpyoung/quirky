@@ -21,10 +21,10 @@ import {
   type AvatarThreadResult
 } from '../../../../shared/rpc-contract/avatar-params'
 import type { StableErrorCode } from '../../../../shared/public-rpc/error-contract'
-import type { StandingRule } from '../../../../shared/fork-workstreams/workstream-decision-types'
 import type { RuntimeConstructionServices } from '../../construction/runtime-construction-services'
 import type { AvatarStores } from '../../../avatar/avatar-stores'
 import { readAvatarState } from '../../../avatar/avatar-inbox'
+import { readRuntimeAvatarRules } from '../../../avatar/avatar-rule-read'
 import type { AvatarItemActionRunner } from '../../../avatar/avatar-item-actions'
 import { AvatarRpcCallError } from '../../../avatar/avatar-rpc-port'
 import { AvatarSettlementError, type AvatarSettlement } from '../../../avatar/avatar-settle'
@@ -32,7 +32,6 @@ import type { AvatarRuntime } from '../../../avatar/avatar-runtime'
 import { defineMethod, type RpcContext } from '../core'
 import { PublicRpcError } from '../public-rpc-error'
 import { hasUserTransportProvenance } from '../user-transport-provenance'
-import { requireWorkstreamService } from './fork-workstreams/workstreams'
 
 // keyed by the root runtime class so mixin layers below QuirkyRuntimeService can look it up
 const avatarStores = new WeakMap<RuntimeConstructionServices, AvatarStores>()
@@ -178,29 +177,6 @@ async function asPublicError<T>(work: () => T | Promise<T>): Promise<T> {
   }
 }
 
-async function workstreamRules(
-  runtime: RuntimeConstructionServices
-): Promise<AvatarRulesResult['workstreamRules']> {
-  let service: ReturnType<typeof requireWorkstreamService>
-  try {
-    service = requireWorkstreamService(runtime)
-  } catch {
-    return []
-  }
-  const summaries = await service.list({})
-  return summaries.flatMap((summary) => {
-    let rules: StandingRule[]
-    try {
-      rules = (service.get(summary.id).workstream.rules ?? []).filter(
-        (rule) => rule.removedAt === null
-      )
-    } catch {
-      return []
-    }
-    return rules.length === 0 ? [] : [{ workstreamId: summary.id, rules }]
-  })
-}
-
 /** Store-backed reads of the avatar's state, log, rules and claim checks, your answers to its items and rules, and its chat and on/off switch from the avatar runtime. */
 export const AVATAR_METHODS = [
   defineMethod({
@@ -226,10 +202,9 @@ export const AVATAR_METHODS = [
     name: 'avatar.rules',
     permission: 'workspace',
     params: AvatarRulesParams,
-    handler: async (_params, context): Promise<AvatarRulesResult> => {
+    handler: (_params, context): Promise<AvatarRulesResult> => {
       assertAvatarReader(context)
-      const rules = requireAvatarStores(context.runtime).rules.listLive()
-      return { rules, workstreamRules: await workstreamRules(context.runtime) }
+      return readRuntimeAvatarRules(context.runtime, requireAvatarStores(context.runtime).rules)
     }
   }),
   defineMethod({

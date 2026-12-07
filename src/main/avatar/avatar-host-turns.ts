@@ -46,13 +46,22 @@ export async function avatarSessionIdle(
   return (result.page.queuedMessages?.length ?? 0) === 0
 }
 
-/** How full the chat's context is, 0-100, from the whole journal since the last clear; 0 when unknown. */
+/** How full the chat's context is, 0-100, from the whole journal since the last clear; 0 when unknown or unreadable. */
 export async function avatarContextPercent(
   host: AvatarSessionHost,
-  sessionId: string
+  sessionId: string,
+  warn: (message: string, fields: Record<string, unknown>) => void
 ): Promise<number> {
-  const options = await host.readOptions(sessionId)
-  return selectStructuredAgentContextUsage([], options.contextUsage?.current)?.percentage ?? 0
+  try {
+    const options = await host.readOptions(sessionId)
+    return selectStructuredAgentContextUsage([], options.contextUsage?.current)?.percentage ?? 0
+  } catch (error) {
+    warn('the avatar context could not be measured', {
+      sessionId,
+      error: error instanceof Error ? error.message : String(error)
+    })
+    return 0
+  }
 }
 
 /**
