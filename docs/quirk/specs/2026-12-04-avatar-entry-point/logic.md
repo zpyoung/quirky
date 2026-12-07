@@ -28,6 +28,8 @@
   - A rule settles only the items it's about. An action rule covers only the kinds its verb settles, and a judgment rule covers only the item kinds you confirmed with it. "Merge when green" no longer lets the avatar answer questions or raise loop caps.
   - When the avatar settles a loop cap, it raises it by at most the cap's configured size. Larger raises come to you.
   - In a turn the inbox woke, the avatar never starts work on its own. Launching an agent, creating a worktree, loop, watcher or automation always asks you first, and shows the prompt it wrote word for word.
+- **2026-12-07 (pending; spec brought in line with the shipped code, [tech.md](tech.md#pending-amendments) item 6):**
+  - The status-bar icon is red when the avatar is stopped, and grey ("Avatar off") when you switched it off.
 
 ## Conceptual model
 
