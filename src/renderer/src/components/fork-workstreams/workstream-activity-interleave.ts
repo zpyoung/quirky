@@ -47,7 +47,18 @@ function blockObservedAt(
     case 'workstream-activity':
     case 'workstream-decision-batch':
     case 'workstream-settled-for-you':
+    case 'avatar-day':
       return null
+    case 'avatar-action':
+    case 'avatar-settled':
+      return block.entry.at
+    case 'avatar-batch':
+    case 'avatar-refreshed':
+      return block.at
+    case 'avatar-rule-suggestion':
+      return block.rule.createdAt
+    case 'avatar-rule-confirm':
+      return block.rule.confirmedAt ?? block.rule.createdAt
     case 'ask':
     case 'brainstorm-step':
     case 'changes':
@@ -61,6 +72,9 @@ function blockObservedAt(
     case 'switch':
     case 'test-result':
     case 'visual':
+    case 'peer-card':
+    case 'debate-round':
+    case 'open-point':
       return block.item.observedAt
   }
 }
@@ -77,7 +91,8 @@ function blockTimes(
   })
 }
 
-type TimedBlock = { at: number; block: ChatBlock }
+/** A block to place among a chat's turns at `at`, epoch ms. */
+export type TimedBlock = { at: number; block: ChatBlock }
 
 /**
  * Places blocks among a chat's blocks by time: a block lands in the turn that was open when it
@@ -85,7 +100,7 @@ type TimedBlock = { at: number; block: ChatBlock }
  * order, and one later than every block ends its turn. Turns come back untouched when there is
  * nothing to place or no turn to hold it.
  */
-function interleaveTimedBlocks(
+export function interleaveTimedBlocks(
   turns: readonly ChatTurn[],
   placed: readonly TimedBlock[],
   journalItems: readonly Pick<AgentJournalRenderItem, 'itemId' | 'observedAt'>[]

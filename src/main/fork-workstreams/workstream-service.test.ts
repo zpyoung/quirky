@@ -775,7 +775,7 @@ describe('WorkstreamService', () => {
   })
 
   describe('orchestration hooks', () => {
-    it('treats only the home folder and members as inside the workstream', async () => {
+    it('treats the home folder and members as inside the workstream', async () => {
       const harness = build()
       const created = await harness.service.create({ name: 'One', orchestratorAgent: 'claude' })
       await harness.service.registerOwnedMember(created.id, {
@@ -786,17 +786,19 @@ describe('WorkstreamService', () => {
       const hooks = harness.service.workerHooks()
       const homeId = created.home.workspaceKey.slice('folder:'.length)
 
-      expect(hooks.isMemberOrHome(created.id, { hostId: 'local', worktreeId: homeId })).toBe(true)
+      expect(hooks.isInsideWorkstream(created.id, { hostId: 'local', worktreeId: homeId })).toBe(
+        true
+      )
       expect(
-        hooks.isMemberOrHome(created.id, { hostId: 'local', worktreeId: 'repo::/w/api' })
+        hooks.isInsideWorkstream(created.id, { hostId: 'local', worktreeId: 'repo::/w/api' })
       ).toBe(true)
       expect(
-        hooks.isMemberOrHome(created.id, { hostId: 'local', worktreeId: 'repo::/w/other' })
+        hooks.isInsideWorkstream(created.id, { hostId: 'local', worktreeId: 'repo::/w/other' })
       ).toBe(false)
       expect(
-        hooks.isMemberOrHome(created.id, { hostId: 'ssh:box', worktreeId: 'repo::/w/api' })
+        hooks.isInsideWorkstream(created.id, { hostId: 'ssh:box', worktreeId: 'repo::/w/api' })
       ).toBe(false)
-      expect(hooks.isMemberOrHome('ws_missing', { hostId: 'local', worktreeId: homeId })).toBe(
+      expect(hooks.isInsideWorkstream('ws_missing', { hostId: 'local', worktreeId: homeId })).toBe(
         false
       )
     })

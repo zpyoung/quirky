@@ -48,3 +48,22 @@ describe('skill pills', () => {
     ])
   })
 })
+
+describe('peer pills', () => {
+  it('reads @@name and @@harness/model as peers, not as a file named @name', () => {
+    expect(parsePills('ask @@neon ').map((p) => p.pill)).toEqual([{ kind: 'peer', token: 'neon' }])
+    expect(parsePills('@@codex/gpt-5.1 ').map((p) => p.pill)).toEqual([
+      { kind: 'peer', token: 'codex/gpt-5.1' }
+    ])
+  })
+
+  it('round-trips through its text form', () => {
+    expect(pillText({ kind: 'peer', token: 'neon' })).toBe('@@neon ')
+  })
+
+  it('still reads a single @ as a file', () => {
+    expect(parsePills('@src/a.ts ').map((p) => p.pill)).toEqual([
+      { kind: 'file', path: 'src/a.ts' }
+    ])
+  })
+})

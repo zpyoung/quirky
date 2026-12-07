@@ -4,8 +4,14 @@ import type {
   Decision,
   StandingRule
 } from '../../../shared/fork-workstreams/workstream-decision-types'
+import type { AskStatus } from '../../../shared/fork-ask-question-tool/ask-answer-envelope'
+import type { AskCardModel } from '../store/slices/fork-ask-question-tool/asks'
 import type { Workstream } from '../../../shared/fork-workstreams/workstream-types'
 import type { RuntimeEnvironmentStatus } from '../../../shared/runtime-host-status'
+import {
+  structuredAgentSessionPaneKey,
+  structuredAgentSessionTabId
+} from '../../../shared/structured-agent-session-projection'
 import { makePaneKey } from '../../../shared/stable-pane-id'
 import type { TerminalTab } from '../../../shared/terminal-tab-types'
 import {
@@ -23,9 +29,12 @@ import {
   selectWorkstreamIdForWorkspace,
   selectWorkstreamMemberSessions,
   selectWorkstreamRollup,
-  selectWorkstreamRowSignal,
   type WorkstreamSessionState
 } from './workstream-selectors'
+import {
+  selectWorkstreamQuestions,
+  selectWorkstreamRowSignal
+} from './workstream-question-selectors'
 
 const NOW = 1_000_000_000
 
@@ -548,6 +557,150 @@ describe('workstream selectors', () => {
 
       expect(selectWorkstreamHasDashboard(state, 'gone')).toBe(false)
       expect(selectWorkstreamHasDashboard(state, 'missing')).toBe(false)
+    })
+  })
+
+  describe('selectWorkstreamQuestions', () => {
+    const ORCH = 'orch-session'
+    const LIAISON = 'liaison-session'
+    const paneOf = (id: string) =>
+      structuredAgentSessionPaneKey(structuredAgentSessionTabId(id), id)
+    const ask = (askId: string, paneKey: string, status: AskStatus = 'pending'): AskCardModel => ({
+      askId,
+      paneKey,
+      status,
+      spec: null,
+      partial: {}
+    })
+    const base = makeWorkstream('ws_a')
+    const workstream = (overrides: Partial<Workstream> = {}): Workstream =>
+      makeWorkstream('ws_a', {
+        orchestrator: { ...base.orchestrator, agentSessionId: ORCH },
+        liaison: {
+          agent: 'claude',
+          model: null,
+          agentSessionId: LIAISON,
+          providerSessionId: null,
+          runId: 'run-1',
+          state: 'running',
+          restarts: []
+        },
+        ...overrides
+      })
+
+    it('counts open asks on the orchestrator and liaison panes and skips terminal ones', () => {
+      const state = makeState([workstream()], {
+        pendingAsksByPaneKey: {
+          [paneOf(ORCH)]: [ask('a1', paneOf(ORCH)), ask('a2', paneOf(ORCH), 'answered')],
+          [paneOf(LIAISON)]: [ask('a3', paneOf(LIAISON))]
+        }
+      })
+
+      expect(selectWorkstreamQuestions(state, 'ws_a')).toEqual({
+        decisions: 0,
+        liaison: 1,
+        orchestrator: 1,
+        escalations: 0
+      })
+    })
+
+    it('does not count an ask that backs a decision twice', () => {
+      const waiting = decision(1, { state: 'waiting-on-you', settlement: null, askId: 'a1' })
+      const state = makeState([workstream({ decisions: [waiting] })], {
+        pendingAsksByPaneKey: { [paneOf(LIAISON)]: [ask('a1', paneOf(LIAISON))] }
+      })
+
+      expect(selectWorkstreamQuestions(state, 'ws_a')).toMatchObject({
+        decisions: 1,
+        liaison: 0
+      })
+    })
+
+    it('does not count a decision that is batched and not yet sent', () => {
+      const unsent = decision(1, {
+        state: 'waiting-on-you',
+        settlement: null,
+        batchId: 'batch-1',
+        sentAt: null
+      })
+
+      expect(
+        selectWorkstreamQuestions(makeState([workstream({ decisions: [unsent] })]), 'ws_a')
+      ).toMatchObject({ decisions: 0 })
+    })
+
+    it('keeps the same object while the counts hold', () => {
+      const state = makeState([workstream()])
+      const first = selectWorkstreamQuestions(state, 'ws_a')
+
+      expect(selectWorkstreamQuestions({ ...state }, 'ws_a')).toBe(first)
+      expect(selectWorkstreamQuestions(makeState([]), 'ws_missing')).toEqual({
+        decisions: 0,
+        liaison: 0,
+        orchestrator: 0,
+        escalations: 0
+      })
+    })
+
+    it('counts a blocked orchestrator chat as one question', () => {
+      const home = {
+        hostId: 'local',
+        workspaceKey: 'worktree:wt-a',
+        folderPath: '/ws/ws_a'
+      } as const
+      const state = makeState(
+        [workstream({ home, orchestrator: { ...base.orchestrator, agentSessionId: PANE_A } })],
+        {
+          agentStatusByPaneKey: { [PANE_A]: entry(PANE_A, 'tab-a', 'wt-a', 'blocked') }
+        }
+      )
+
+      expect(selectWorkstreamQuestions(state, 'ws_a')).toMatchObject({
+        liaison: 0,
+        orchestrator: 1
+      })
+    })
+
+    it('counts a blocked liaison chat as one question', () => {
+      const home = {
+        hostId: 'local',
+        workspaceKey: 'worktree:wt-a',
+        folderPath: '/ws/ws_a'
+      } as const
+      const state = makeState(
+        [
+          workstream({
+            home,
+            liaison: {
+              agent: 'claude',
+              model: null,
+              agentSessionId: PANE_A,
+              providerSessionId: null,
+              runId: 'run-1',
+              state: 'running',
+              restarts: []
+            }
+          })
+        ],
+        { agentStatusByPaneKey: { [PANE_A]: entry(PANE_A, 'tab-a', 'wt-a', 'blocked') } }
+      )
+
+      expect(selectWorkstreamQuestions(state, 'ws_a')).toMatchObject({
+        liaison: 1,
+        orchestrator: 0
+      })
+    })
+
+    it('adds orchestrator and liaison asks to the row signal count', () => {
+      const withAsks = workstream()
+      const state = makeState([withAsks], {
+        pendingAsksByPaneKey: {
+          [paneOf(ORCH)]: [ask('a1', paneOf(ORCH))],
+          [paneOf(LIAISON)]: [ask('a2', paneOf(LIAISON))]
+        }
+      })
+
+      expect(selectWorkstreamRowSignal(state, withAsks)).toEqual({ kind: 'needs-you', count: 2 })
     })
   })
 

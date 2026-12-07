@@ -7,7 +7,14 @@ import {
   type EditorState,
   type Extension
 } from '@codemirror/state'
-import { visualPillLabel, visualRefText, VISUAL_REF, watchVisualLabel, type Pill } from './types'
+import {
+  PEER_TOKEN,
+  visualPillLabel,
+  visualRefText,
+  VISUAL_REF,
+  watchVisualLabel,
+  type Pill
+} from './types'
 
 const basename = (path: string) => path.slice(path.lastIndexOf('/') + 1) || path
 
@@ -15,7 +22,7 @@ const needsQuotes = (path: string) => /\s/.test(path) || path.startsWith('"')
 
 /**
  * The plain text a pill serialises to: `@<path> `, `/<name> ` (a command or a skill) or
- * `@view:<id>/v<n>/<element> `. A path
+ * `@view:<id>/v<n>/<element> ` or `@@<peer> `. A path
  * with whitespace, or one starting with a quote, is written `@"<path>" ` with `\` and `"` escaped.
  */
 export const pillText = (pill: Pill): string =>
@@ -25,7 +32,9 @@ export const pillText = (pill: Pill): string =>
       : `@${pill.path} `
     : pill.kind === 'command' || pill.kind === 'skill'
       ? `/${pill.name} `
-      : `${visualRefText(pill)} `
+      : pill.kind === 'peer'
+        ? `@@${pill.token} `
+        : `${visualRefText(pill)} `
 
 const stops = new WeakMap<HTMLElement, () => void>()
 
@@ -60,6 +69,8 @@ class PillWidget extends WidgetType {
     } else if (this.pill.kind === 'skill') {
       el.title = this.pill.path
       el.textContent = `/${this.pill.name}`
+    } else if (this.pill.kind === 'peer') {
+      el.textContent = `@@${this.pill.token}`
     } else {
       const ref = this.pill
       el.title = visualRefText(ref)
@@ -83,9 +94,9 @@ class PillWidget extends WidgetType {
 const decorate = (pill: Pill, from: number, to: number) =>
   Decoration.replace({ widget: new PillWidget(pill) }).range(from, to)
 
-// the visual branch comes before @path, which would otherwise take every `@view:` reference as a file
+// the peer and visual branches come before @path, which would otherwise take `@@neon` and `@view:` as files
 const PILL = new RegExp(
-  `(?<=^|\\s)(?:\\/([^\\s/]+)|${VISUAL_REF}|@"((?:[^"\\\\]|\\\\.)+)"|@(\\S+)) `,
+  `(?<=^|\\s)(?:\\/([^\\s/]+)|@@(${PEER_TOKEN})|${VISUAL_REF}|@"((?:[^"\\\\]|\\\\.)+)"|@(\\S+)) `,
   'g'
 )
 
@@ -101,7 +112,7 @@ export function parsePills(
   return [...text.matchAll(PILL)].flatMap((match): { from: number; to: number; pill: Pill }[] => {
     const from = match.index
     const to = from + match[0].length
-    const [, command, viewId, version, element, quoted, bare] = match
+    const [, command, peer, viewId, version, element, quoted, bare] = match
     const path = quoted === undefined ? bare : quoted.replace(/\\(.)/g, '$1')
     if (command !== undefined) {
       const skillPath = skills?.get(command)
@@ -115,6 +126,9 @@ export function parsePills(
               : { kind: 'skill' as const, name: command, path: skillPath }
         }
       ]
+    }
+    if (peer !== undefined) {
+      return [{ from, to, pill: { kind: 'peer' as const, token: peer } }]
     }
     if (viewId !== undefined && version !== undefined && element !== undefined) {
       return [

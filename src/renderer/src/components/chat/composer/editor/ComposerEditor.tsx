@@ -96,15 +96,20 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
         })
         current.focus()
       },
-      insertText(text) {
+      insertText(text, range) {
         const current = view.current
         if (!current) {
           return
         }
-        current.dispatch(current.state.replaceSelection(text), {
-          userEvent: 'input.paste',
-          scrollIntoView: true
-        })
+        current.dispatch(
+          range
+            ? {
+                changes: { from: range.from, to: range.to, insert: text },
+                selection: { anchor: range.from + text.length }
+              }
+            : current.state.replaceSelection(text),
+          { userEvent: range ? 'input.complete' : 'input.paste', scrollIntoView: true }
+        )
       },
       wrapSelection(marker) {
         if (view.current) {

@@ -17,7 +17,12 @@ export type NativeChatComposerNotice = NativeChatComposerNoticeContent & {
   key: string
   action?: { label: string; onClick: () => void; disabled?: boolean }
   onDismiss?: () => void
-} & ({ kind: 'error' | 'attachment' | 'device' } | { kind: 'host'; tone: 'warning' | 'muted' })
+} & (
+    | { kind: 'error' | 'attachment' | 'device' }
+    | { kind: 'host'; tone: 'warning' | 'muted' }
+    /** A read-only peer session, which takes no messages of its own. */
+    | { kind: 'peer' }
+  )
 
 /** `headline` in Quirky's words, with the error as written beside it. `localErrorIsQuirkyWords`: an
  *  error raised in this window (not wrapped by main-process IPC) is already Quirky's sentence. */

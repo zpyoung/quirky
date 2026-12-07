@@ -67,7 +67,7 @@ function buildTransitionEffects(
   choice: UserAnswer,
   at: string,
   extraStopIds: string[] = [],
-  extraWithdrawn: { askId: string | null; batchId: string | null }[] = []
+  extraWithdrawn: { decisionId: string; askId: string | null; batchId: string | null }[] = []
 ): PipelineEffect[] {
   const effects: PipelineEffect[] = []
   const run = draft.pipelineRun!
@@ -179,7 +179,7 @@ export async function requestSkip(
   if (isUser) {
     const at = new Date(ctx.now()).toISOString()
     const liveSessionIds: string[] = []
-    let withdrawn: { askId: string | null; batchId: string | null }[] = []
+    let withdrawn: { decisionId: string; askId: string | null; batchId: string | null }[] = []
 
     const updated = await ctx.deps.workstreams.mutate(workstreamId, (draft) => {
       const draftRun = draft.pipelineRun

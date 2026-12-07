@@ -1,4 +1,5 @@
 import type { GlobalSettings } from './global-settings-types'
+import { DEFAULT_AVATAR_SETTINGS } from './avatar/avatar-types'
 import type { NotificationSettings } from './notification-settings-types'
 import type { VoiceSettings } from './speech-types'
 import { DEFAULT_TERMINAL_FONT_WEIGHT, DEFAULT_TERMINAL_FONT_WEIGHT_BOLD } from './terminal-fonts'
@@ -16,6 +17,10 @@ import {
 } from './left-sidebar-appearance'
 import { DEFAULT_SOURCE_CONTROL_GROUP_ORDER } from './source-control-group-order'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from './terminal-scrollback-policy'
+import {
+  CONSULT_BUDGET_PER_MESSAGE_DEFAULT,
+  DEBATE_DEFAULT_ROUNDS_DEFAULT
+} from './consult/consult-limits'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
   DEFAULT_TERMINAL_THEME_LIGHT
@@ -144,6 +149,7 @@ export function buildDefaultSettings(args: {
     dockTerminalComposerByDefault: true,
     nativeChatResumeWorkOnRestart: false,
     nativeChatQueueFollowUps: true,
+    avatar: { ...DEFAULT_AVATAR_SETTINGS, engine: { ...DEFAULT_AVATAR_SETTINGS.engine } },
     nativeChatInlineVisuals: true,
     brainstormInstructions: '',
     nativeChatInheritShellEnvironment: true,
@@ -163,6 +169,9 @@ export function buildDefaultSettings(args: {
     showAutomationsButton: true,
     artifactsEnabled: true,
     nestedWorkerMaxDepth: 1,
+    consultPeers: [],
+    consultBudgetPerMessage: CONSULT_BUDGET_PER_MESSAGE_DEFAULT,
+    debateDefaultRounds: DEBATE_DEFAULT_ROUNDS_DEFAULT,
     showSkillsButton: false,
     showMobileButton: true,
     showPinnedWorktreesInGroups: false,

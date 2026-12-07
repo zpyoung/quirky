@@ -5,6 +5,7 @@ import type { ProjectOrderBy } from '../ui-chrome-types'
 import type { WorktreeLineage } from '../worktree/lineage-types'
 import type { WorkspaceStatusDefinition, Worktree } from '../worktree/types'
 import type { ExecutionHostId } from '../execution-host'
+import { withoutAvatarHomeFolders, withoutAvatarHomeGroups } from '../avatar/avatar-home-paths'
 import { ALL_GROUP_KEY, PINNED_GROUP_KEY } from './group-keys'
 import { appendOrderedGroups } from './group-sections'
 import type { SectionAppendContext } from './group-sections'
@@ -83,6 +84,14 @@ export type SidebarRowPlanInputs = {
   divertedWorkspaceKeys?: ReadonlySet<string>
 }
 
+function omitAvatarHome(inputs: SidebarRowPlanInputs): SidebarRowPlanInputs {
+  return {
+    ...inputs,
+    projectGroups: withoutAvatarHomeGroups(inputs.projectGroups),
+    folderWorkspaces: withoutAvatarHomeFolders(inputs.folderWorkspaces)
+  }
+}
+
 function omitDivertedWorkspaces(inputs: SidebarRowPlanInputs): SidebarRowPlanInputs {
   const diverted = inputs.divertedWorkspaceKeys
   if (!diverted || diverted.size === 0) {
@@ -103,7 +112,7 @@ function omitDivertedWorkspaces(inputs: SidebarRowPlanInputs): SidebarRowPlanInp
 
 /** Plans the sidebar's sections once; `render` emits rows for a collapse state. */
 export function planSidebarRows(rawInputs: SidebarRowPlanInputs) {
-  const inputs = omitDivertedWorkspaces(rawInputs)
+  const inputs = omitDivertedWorkspaces(omitAvatarHome(rawInputs))
   const {
     groupBy,
     worktrees,

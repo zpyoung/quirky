@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { colors, onBrightColors } from './mobile-theme'
+import { colors, onBrightColors, peerColors } from './mobile-theme'
 
 function channelLuminance(channel: number): number {
   const value = channel / 255
@@ -56,5 +56,13 @@ describe('mobile text contrast', () => {
       }
     }
     expect(contrastRatio(colors.onAccent, colors.accent)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('keeps every peer color readable as a card name on the chat surfaces', () => {
+    for (const peer of Object.values(peerColors)) {
+      for (const surface of [colors.bgBase, colors.bgPanel, colors.bgRaised]) {
+        expect(contrastRatio(peer, surface)).toBeGreaterThanOrEqual(4.5)
+      }
+    }
   })
 })

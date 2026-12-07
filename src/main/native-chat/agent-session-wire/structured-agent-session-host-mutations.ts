@@ -80,10 +80,15 @@ export function sendStructuredAgentSessionTurn(
      *  launch's first prompt. `userSend` is always one; another agent's message carries `from`. */
     personsMessage?: true
     beforeRun?: () => void
+    /** Host-local: a person's message a running debate takes as an interjection, so it starts no
+     *  turn of its own. */
+    debateInterjection?: () => boolean
   },
   arrival?: Parameters<typeof sendPreparation>[2]
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
-  const plan = sendPlan(params)
+  // read once per run, so the plan and the queue agree on it
+  let interjecting = false
+  const plan = sendPlan({ ...params, recordedInPlace: () => interjecting })
   return runAfterRewindStart(context, caller.callerKey, params.envelope, plan, (selection) =>
     runStructuredAgentSessionMutation(
       context,
@@ -117,6 +122,13 @@ export function sendStructuredAgentSessionTurn(
                 )
               }
             }
+          }
+          interjecting =
+            params.userSend === true &&
+            params.body.from === undefined &&
+            params.debateInterjection?.() === true
+          if (interjecting) {
+            return plan.run(ctx)
           }
           return runQueueableStructuredAgentSessionSend(context, ctx, params, () => plan.run(ctx))
         }

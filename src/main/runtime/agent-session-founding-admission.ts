@@ -72,6 +72,9 @@ export function commitAgentSessionFounding(
     agentSessionOperationKey(operationRow.callerKey, operationRow.operationId),
     operationRow
   )
-  setAgentSessionTabVisibility(state, request.sessionId, true, request.surfaceTabId)
+  // a peer is reached from its lead's cards, never from a tab of its own
+  if (!request.foundingSeed?.peerOf) {
+    setAgentSessionTabVisibility(state, request.sessionId, true, request.surfaceTabId)
+  }
   return { record, disposition: 'created', operationRow }
 }

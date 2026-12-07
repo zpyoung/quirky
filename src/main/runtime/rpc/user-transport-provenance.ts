@@ -13,3 +13,15 @@ export function hasUserTransportProvenance(
 ): boolean {
   return caller?.kind === 'desktop' || (caller?.kind === 'paired-device' && clientKind === 'mobile')
 }
+
+/**
+ * Whether the caller is a runtime-paired client: a paired desktop, a web client or a
+ * `--host runtime:` CLI, never a phone and never a local socket caller. The avatar host reaches a
+ * paired host's `avatarInbox.*` this way; `hasUserTransportProvenance` would refuse it.
+ */
+export function hasRuntimePairedProvenance(
+  caller: RpcCallerIdentity | undefined,
+  clientKind: RpcContext['clientKind']
+): boolean {
+  return caller?.kind === 'paired-device' && clientKind !== 'mobile'
+}

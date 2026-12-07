@@ -1,0 +1,126 @@
+import { randomUUID } from 'node:crypto'
+import type { AskSpec } from '../../shared/fork-ask-question-tool/ask-question-schema'
+import {
+  AVATAR_FLOOR_HOLD_TIMEOUT_MS,
+  AVATAR_FLOOR_REQUEST_ID_PREFIX
+} from '../../shared/avatar/avatar-types'
+import { avatarFloorPaneKey } from '../../shared/avatar/avatar-floor-pane-key'
+import type { AskRegistry } from '../fork-ask-question-tool/ask-registry'
+
+const FLOOR_QUESTION_ID = 'allow'
+
+export const AVATAR_FLOOR_REASON_VALUES = [
+  'destructive',
+  'irreversible',
+  'runs-command',
+  'scope-change',
+  'out-of-scope',
+  'busy-folder',
+  'rule-removal',
+  'uncapped-loop',
+  'inbox-starts-work'
+] as const
+export type AvatarFloorReason = (typeof AVATAR_FLOOR_REASON_VALUES)[number]
+
+const REASON_TEXT: Record<AvatarFloorReason, string> = {
+  destructive: 'It is destructive.',
+  irreversible: "It can't be undone.",
+  'runs-command': 'It makes Quirky run a command.',
+  'scope-change': 'It changes what the work is meant to do or how it is accepted.',
+  'out-of-scope': 'It acts on something outside what this turn is about.',
+  'busy-folder': 'An agent is already working in that folder.',
+  'rule-removal': 'It removes a rule that limits the avatar.',
+  'uncapped-loop': 'The loop has no iteration cap.',
+  'inbox-starts-work': "It starts work you didn't ask for, from a prompt the avatar wrote."
+}
+
+export type AvatarFloorCommand = { command: string; repo: string | null }
+
+export type AvatarFloorHoldInput = {
+  sessionId: string
+  reasons: AvatarFloorReason[]
+  /** What the avatar wants to do, in one line. */
+  summary: string
+  /** Every command the call would run, shown verbatim. */
+  commands: AvatarFloorCommand[]
+  /** Every prompt the call would hand an agent, shown verbatim. */
+  prompts: string[]
+  /** The verbatim words of the item that led to the call, when one did. */
+  originalText: string | null
+  worktreeId: string | null
+}
+
+export type AvatarFloorOutcome = 'approved' | 'declined' | 'timed-out'
+
+export type AvatarFloorRegistry = Pick<AskRegistry, 'register' | 'waitChunk' | 'cancel'>
+
+/** True for an ask the floor registered, so ask listeners can skip it. */
+export function isAvatarFloorRequestId(requestId: string): boolean {
+  return requestId.startsWith(AVATAR_FLOOR_REQUEST_ID_PREFIX)
+}
+
+function describeHold(input: AvatarFloorHoldInput): string {
+  const lines = [`The avatar wants to: ${input.summary}`, '']
+  lines.push(...input.reasons.map((reason) => REASON_TEXT[reason]))
+  if (input.commands.length > 0) {
+    lines.push('', 'Commands it would run:')
+    for (const { command, repo } of input.commands) {
+      lines.push(repo === null ? `- ${command}` : `- in ${repo}: ${command}`)
+    }
+  }
+  for (const prompt of input.prompts) {
+    lines.push('', 'Prompt it would give the agent, verbatim:', prompt)
+  }
+  if (input.originalText !== null) {
+    lines.push('', 'What led to this, verbatim:', input.originalText)
+  }
+  return lines.join('\n')
+}
+
+/**
+ * Holds an avatar call for you: a confirm card on the avatar's pane, answered in the app. Resolves
+ * `approved` only on an explicit yes; anything else is `declined`, and no answer within 600 s is
+ * `timed-out`. It never goes through `ApprovalGate`, whose categories are keyed to settings.
+ */
+export async function holdForYou(
+  registry: AvatarFloorRegistry,
+  input: AvatarFloorHoldInput,
+  signal: AbortSignal = new AbortController().signal
+): Promise<AvatarFloorOutcome> {
+  const spec: AskSpec = {
+    questions: [
+      {
+        id: FLOOR_QUESTION_ID,
+        type: 'confirm',
+        header: 'The avatar needs you',
+        question: describeHold(input),
+        required: true,
+        default: false
+      }
+    ]
+  }
+  const { askId } = await registry.register(
+    spec,
+    { paneKey: avatarFloorPaneKey(input.sessionId), worktreeId: input.worktreeId },
+    { requestId: `${AVATAR_FLOOR_REQUEST_ID_PREFIX}${randomUUID()}` }
+  )
+  const envelope = await registry.waitChunk(askId, AVATAR_FLOOR_HOLD_TIMEOUT_MS, signal)
+  switch (envelope.status) {
+    case 'answered': {
+      const answer = envelope.answers[FLOOR_QUESTION_ID]
+      return answer && 'value' in answer && answer.value === true && !signal.aborted
+        ? 'approved'
+        : 'declined'
+    }
+    case 'partial':
+    case 'declined':
+      return 'declined'
+    case 'timed_out':
+    case 'unavailable':
+      return 'timed-out'
+    case 'registered':
+    case 'pending':
+      registry.cancel(askId, 'agent')
+      return signal.aborted ? 'declined' : 'timed-out'
+  }
+}

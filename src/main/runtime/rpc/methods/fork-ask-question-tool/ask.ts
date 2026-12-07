@@ -11,6 +11,7 @@ import {
 import type { AskDb } from '../../../../fork-ask-question-tool/ask-db'
 import { isApprovalRequestId } from '../../../approvals/approval-gate'
 import { DECISION_REQUEST_ID_PREFIX } from '../../../../../shared/fork-workstreams/workstream-decision-types'
+import { AVATAR_FLOOR_REQUEST_ID_PREFIX } from '../../../../../shared/avatar/avatar-types'
 import { PublicRpcError } from '../../public-rpc-error'
 import { validateAskAnswerSubmission } from '../../../../../shared/fork-ask-question-tool/ask-answer-validation'
 import { registryEventFromRow } from './ask-envelope-from-row'
@@ -41,6 +42,21 @@ function buildNoUiUnavailableReason(attribution: AskAttribution, fromChat: boole
   return attribution.anyIdentityClaimed
     ? 'no attached UI and no active orchestration run to hand off to'
     : 'no attached UI: set QUIRKY_PANE_KEY, QUIRKY_TERMINAL_HANDLE, QUIRKY_WORKTREE_ID, or QUIRKY_WORKSPACE_ID'
+}
+
+function avatarFloorRequiresUser(verb: 'answered' | 'cancelled'): PublicRpcError {
+  return new PublicRpcError(
+    'unauthorized',
+    'avatar_floor_requires_user',
+    [
+      {
+        command: 'wait for the user to answer in Quirky',
+        why: `the avatar's floor holds cannot be ${verb} by an agent or CLI`
+      }
+    ],
+    undefined,
+    'This is something the avatar held for the user; only the user can answer it in Quirky.'
+  )
 }
 
 function formatSpecErrors(errors: { path: string; message: string }[]): string {
@@ -186,6 +202,9 @@ export const ASK_METHODS = [
             'This is a workstream decision; only the user can answer it in the Quirky app.'
           )
         }
+        if (row.request_id.startsWith(AVATAR_FLOOR_REQUEST_ID_PREFIX)) {
+          throw avatarFloorRequiresUser('answered')
+        }
       }
       const spec = JSON.parse(row.spec_json) as AskSpec
       const validation = validateAskAnswerSubmission(spec, params.answers, params.skipped)
@@ -246,6 +265,12 @@ export const ASK_METHODS = [
           undefined,
           'This is a workstream decision; only the user can cancel it in the Quirky app.'
         )
+      }
+      if (
+        row?.request_id.startsWith(AVATAR_FLOOR_REQUEST_ID_PREFIX) &&
+        !hasUserTransportProvenance(caller, clientKind)
+      ) {
+        throw avatarFloorRequiresUser('cancelled')
       }
       if (row?.origin === 'handoff') {
         return cancelHandoff(runtime, db, params.askId)

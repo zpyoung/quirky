@@ -1,12 +1,15 @@
 import { providerDiagnostic, withProviderDiagnostic } from '../../shared/agent-session-failure'
 import type { AgentSessionExecutionOptions } from '../../shared/agent-session-execution-options'
 import { AgentSessionOptionRejectedError } from '../native-chat/agent-session-wire/structured-agent-session-option-error'
+import { isConsultPeerSession } from '../native-chat/consult-peer-session-gate'
 import { AcpAgentError } from './acp-errors'
 import type { AcpStructuredSession } from './acp-structured-session'
 import { acpPromptErrorDetail } from './acp-turn-failures'
 
 export async function applyAcpMessageOptions(
-  session: AcpStructuredSession,
+  session: Pick<AcpStructuredSession, 'sessionId' | 'options'> & {
+    spec: Pick<AcpStructuredSession['spec'], 'dialect'>
+  },
   options: AgentSessionExecutionOptions | undefined,
   setOption: (key: 'model' | 'effort', value: string) => Promise<unknown>,
   isCurrent: () => boolean,
@@ -24,7 +27,12 @@ export async function applyAcpMessageOptions(
   for (const key of ['model', 'effort'] as const) {
     const value = options?.[key] ?? (key === 'model' ? initial.model : defaultEffort)
     if (value === undefined) {
-      if (session.options.picked.has(key) || session.options.reported()[key] !== undefined) {
+      // a peer named no effort: it runs at whatever its harness resolves for the model
+      const harnessResolves = key === 'effort' && isConsultPeerSession(session.sessionId)
+      if (
+        !harnessResolves &&
+        (session.options.picked.has(key) || session.options.reported()[key] !== undefined)
+      ) {
         throw new AgentSessionOptionRejectedError(
           new Error(`The default ${key} for this model is unknown`)
         )

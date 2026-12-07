@@ -9,6 +9,7 @@ import {
   type AgentChatPermissionMode
 } from '../../../shared/agent-chat-permission-mode'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
+import { isConsultPeerRecord } from '../consult-peer-session-gate'
 
 /** Saved catalog only, so a start never waits on a listing; for the chat's own folder, as its
  *  options read names its default. */
@@ -32,7 +33,8 @@ async function listedAutoModeSupport(
   )
 }
 
-/** Null for an agent whose chats offer no modes, or one this runtime did not register. */
+/** Null for an agent whose chats offer no modes, or one this runtime did not register. A consult
+ *  peer always asks, whatever was picked: its harness then denies what the peer gates refuse. */
 export async function structuredAgentSessionLaunchPermission(
   deps: Pick<StructuredAgentSessionHostDeps, 'agents' | 'modelCatalog'>,
   record: AgentSessionRecord
@@ -40,6 +42,9 @@ export async function structuredAgentSessionLaunchPermission(
   const support = agentChatPermissionModes(record.provider)
   if (!support || !deps.agents.definition(record.provider)) {
     return null
+  }
+  if (isConsultPeerRecord(record.peerOf)) {
+    return 'ask'
   }
   const intent = record.permissionMode
   const autoSupported =

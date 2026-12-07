@@ -34,6 +34,7 @@ export type NotificationEventSource =
   | 'pending-ask'
   | 'workstream-milestone'
   | 'workstream-decisions'
+  | 'avatar'
   | 'test'
 
 export type StructuredNotificationRead = StructuredAttentionRead & {
@@ -42,6 +43,8 @@ export type StructuredNotificationRead = StructuredAttentionRead & {
 
 export type NotificationDispatchRequest = {
   source: NotificationEventSource
+  /** The avatar hold's key for this news; while the hold keeps it for the avatar, dispatch skips it. */
+  holdKey?: string
   notificationId?: string
   /** Why: useful for fast native failures, but macOS can still drop notifications after 'show'. */
   requireDisplayConfirmation?: boolean
@@ -71,7 +74,7 @@ export type NotificationDispatchRequest = {
   agentLastAssistantMessage?: string
   /** The verdict on the turn this notification reports, which picks its wording. */
   agentTurnOutcome?: AgentTurnOutcome
-  /** Read only for sources 'pending-ask', 'workstream-milestone' and 'workstream-decisions', whose
+  /** Read only for sources 'pending-ask', 'workstream-milestone', 'workstream-decisions' and 'avatar', whose
    *  text is built by their sender. Every other source must leave these unset: it builds its own
    *  title/body in buildNotificationOptions, which does not read these fields at all. */
   title?: string
@@ -102,6 +105,7 @@ export type NotificationDispatchResult = {
     | 'not-displayed'
     | 'blocked-by-system'
     | 'invalid-request'
+    | 'held-by-avatar'
 }
 
 export type NotificationDismissResult = {

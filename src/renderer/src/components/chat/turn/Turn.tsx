@@ -8,8 +8,7 @@ import {
   nativeChatTurnFolded,
   nativeChatTurnLayout,
   nativeChatTurnLifecycle,
-  type NativeChatTurnPlace,
-  type NativeChatTurnRowKind
+  type NativeChatTurnPlace
 } from '../../../../../shared/native-chat-turn-layout'
 import { Badge } from '@/components/ui/badge'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
@@ -25,19 +24,23 @@ import {
 } from '../../fork-workstreams/WorkstreamDecisionBatchRow'
 import { parseBrainstormEventTurn } from '../../../../../shared/agent-session-brainstorm/brainstorm-events'
 import { NativeChatRewindAction } from '../../native-chat/NativeChatRewindAction'
+import { AvatarBlockView, isAvatarBlock } from '../../avatar/blocks/AvatarBlockView'
 import { brainstormEventSummary } from '../brainstorm/brainstorm-event-summary'
 import { BrainstormStepBlock } from '../brainstorm/BrainstormStepBlock'
 import { AgentsCard } from '../cards/AgentsCard'
 import { ChangesCard } from '../cards/ChangesCard'
 import { FileChange } from '../cards/FileChange'
 import { TestResults } from '../cards/TestResults'
-import type { ChatBlock, ChatTurn, ChatTurnEnd } from '../chat-turns'
+import { chatBlockRowKind, type ChatBlock, type ChatTurn, type ChatTurnEnd } from '../chat-turns'
 import { Activity } from './Activity'
 import { AskRow } from './AskRow'
 import { useChatTurnEnv } from './chat-turn-env'
 import { ErrorRow } from './ErrorRow'
 import { ForkRow } from './ForkRow'
+import { DebateRoundRow } from './DebateRoundRow'
 import { ModeMarkerRow } from './ModeMarkerRow'
+import { OpenPointRow } from './OpenPointRow'
+import { PeerCardRow } from './PeerCardRow'
 import { PlanChip } from './PlanChip'
 import { Prose } from './Prose'
 import { ReasoningRow } from './ReasoningRow'
@@ -48,6 +51,8 @@ import { TurnBlockFrame } from './TurnBlockFrame'
 import { TurnFooter } from './TurnFooter'
 import { TurnStub } from './TurnStub'
 import { VisualBlock } from './VisualBlock'
+import { parseScreenContextEnvelope } from '../../../../../shared/avatar/avatar-envelopes'
+import { AvatarContextChip } from '../../avatar/AvatarContextChip'
 
 const timeOf = (at: number): string =>
   new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -66,7 +71,10 @@ function userText(message: AgentJournalMessageItem): { text: string; images: str
 
 /** The turn as plain text for Copy: the owner's message, then the agent's prose. */
 function turnCopyText(turn: ChatTurn): string {
-  const user = turn.user?.body.kind === 'message' ? userText(turn.user.body).text : ''
+  const user =
+    turn.user?.body.kind === 'message'
+      ? parseScreenContextEnvelope(userText(turn.user.body).text).rest
+      : ''
   const prose = turn.blocks.flatMap((block) => (block.type === 'prose' ? [block.text] : []))
   return [user, ...prose].filter((part) => part !== '').join('\n\n')
 }
@@ -77,8 +85,8 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
   if (!user || user.body.kind !== 'message') {
     return null
   }
-  const { text, images } = userText(user.body)
-  const brainstormEvent = parseBrainstormEventTurn(text)
+  const { text: sent, images } = userText(user.body)
+  const brainstormEvent = parseBrainstormEventTurn(sent)
   if (brainstormEvent) {
     return (
       <div data-chat-row="brainstorm-event" className="text-xs text-chat-foreground-faint">
@@ -88,8 +96,10 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
   }
   const canRewind =
     rewind !== undefined && (!rewind.eligibleItemIds || rewind.eligibleItemIds.has(user.itemId))
+  const { ctx: screen, rest: text } = parseScreenContextEnvelope(sent)
   return (
     <div className="group/user flex flex-col items-end gap-1" data-chat-row="user">
+      {screen ? <AvatarContextChip context={screen} /> : null}
       <div
         aria-label={translate('components.chat.turn.yourMessage', 'Your message')}
         className="max-w-[80%] rounded-lg border border-border bg-accent px-3 py-2 text-sm text-foreground [overflow-wrap:anywhere]"
@@ -126,11 +136,13 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
 function BlockView({
   block,
   place,
-  turnEnded
+  turnEnded,
+  turnId
 }: {
   block: ChatBlock
   place: NativeChatTurnPlace
   turnEnded: boolean
+  turnId: string | null
 }): React.JSX.Element | null {
   const { roster, watchAgentsCard, sessionId, target } = useChatTurnEnv()
   const readFullItem = useCallback(
@@ -147,6 +159,7 @@ function BlockView({
           text={block.text}
           streaming={block.streaming}
           tone={place === 'rail' ? 'rail' : 'answer'}
+          turnId={turnId}
         />
       )
     case 'reasoning':
@@ -183,6 +196,12 @@ function BlockView({
       return <SwitchRow item={block.item} readFullItem={readFullItem} />
     case 'skill-use':
       return <SkillUseRow item={block.item} sessionId={sessionId} target={target} />
+    case 'peer-card':
+      return <PeerCardRow item={block.item} continueToLead={block.continueToLead} />
+    case 'debate-round':
+      return <DebateRoundRow item={block.item} latest={block.latest} />
+    case 'open-point':
+      return <OpenPointRow item={block.item} />
     case 'error':
       return <ErrorRow item={block.item} />
     case 'workstream-activity':
@@ -198,6 +217,14 @@ function BlockView({
           decisionId={block.decisionId}
         />
       )
+    case 'avatar-day':
+    case 'avatar-action':
+    case 'avatar-batch':
+    case 'avatar-settled':
+    case 'avatar-refreshed':
+    case 'avatar-rule-suggestion':
+    case 'avatar-rule-confirm':
+      return <AvatarBlockView block={block} />
     case 'status':
       return (
         <div className="text-xs text-chat-foreground-faint">
@@ -226,6 +253,18 @@ function blockKey(block: ChatBlock, index: number): string {
       return `workstream-decision-batch-${block.workstreamId}-${block.batchId}`
     case 'workstream-settled-for-you':
       return `workstream-settled-for-you-${block.workstreamId}-${block.decisionId}`
+    case 'avatar-day':
+      return `avatar-day-${block.dayStart}`
+    case 'avatar-action':
+    case 'avatar-settled':
+      return `avatar-log-${block.entry.id}`
+    case 'avatar-batch':
+      return `avatar-batch-${block.batchId}`
+    case 'avatar-refreshed':
+      return `avatar-refreshed-${block.itemId}`
+    case 'avatar-rule-suggestion':
+    case 'avatar-rule-confirm':
+      return `${block.type}-${block.rule.id}`
     case 'ask':
     case 'changes':
     case 'error':
@@ -239,6 +278,9 @@ function blockKey(block: ChatBlock, index: number): string {
     case 'test-result':
     case 'visual':
     case 'brainstorm-step':
+    case 'peer-card':
+    case 'debate-round':
+    case 'open-point':
       return block.item.itemId
   }
 }
@@ -260,45 +302,33 @@ function TurnHarness({ turn }: { turn: ChatTurn }): React.JSX.Element {
   )
 }
 
+/** "Opus is waiting for 2 peers" while peer cards in this turn still run; derived, never stored. */
+function PeersWaitingLine({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
+  const running = turn.blocks.filter(
+    (block) => block.type === 'peer-card' && block.item.body.state === 'running'
+  ).length
+  if (running === 0) {
+    return null
+  }
+  return (
+    <p role="status" data-chat-row="peers-waiting" className="text-xs text-chat-foreground-faint">
+      {running === 1
+        ? translate('components.chat.turn.peerWaiting', '{{agent}} is waiting for 1 peer', {
+            agent: structuredAgentLabel(turn.agent)
+          })
+        : translate('components.chat.turn.peersWaiting', '{{agent}} is waiting for {{n}} peers', {
+            agent: structuredAgentLabel(turn.agent),
+            n: running
+          })}
+    </p>
+  )
+}
+
 const VERDICT_OF_END: Record<ChatTurnEnd['state'], AgentTurnOutcome> = {
   done: 'success',
   stopped: 'cancellation',
   failed: 'failure',
   interrupted: 'interruption'
-}
-
-function rowKindOf(block: ChatBlock): { kind: NativeChatTurnRowKind; durationMs?: number } {
-  switch (block.type) {
-    case 'prose':
-      return { kind: 'prose' }
-    case 'reasoning':
-      return block.durationMs === undefined
-        ? { kind: 'reasoning' }
-        : { kind: 'reasoning', durationMs: block.durationMs }
-    case 'activity':
-      return { kind: 'work' }
-    case 'ask':
-      return { kind: block.item.body.resolution.state === 'pending' ? 'pending-ask' : 'card' }
-    case 'plan':
-      return { kind: block.item.body.status === 'waiting' ? 'pending-ask' : 'card' }
-    case 'brainstorm-step':
-      return { kind: block.item.body.state === 'open' ? 'pending-ask' : 'card' }
-    case 'changes':
-    case 'error':
-    case 'file-change':
-    case 'fork':
-    case 'mode':
-    case 'skill-use':
-    case 'status':
-    case 'switch':
-    case 'test-result':
-    case 'visual':
-    case 'agents':
-    case 'workstream-activity':
-    case 'workstream-decision-batch':
-    case 'workstream-settled-for-you':
-      return { kind: 'card' }
-  }
 }
 
 /**
@@ -322,8 +352,11 @@ export function Turn({
   onToggle: (turnKey: string) => void
 }): React.JSX.Element {
   const end = turn.end
+  const leadCount = turn.blocks.findIndex((block) => block.type !== 'avatar-day')
+  const leading = leadCount === -1 ? turn.blocks : turn.blocks.slice(0, leadCount)
+  const blocks = leadCount === -1 ? [] : turn.blocks.slice(leadCount)
   const layout = nativeChatTurnLayout({
-    rows: turn.blocks.map(rowKindOf),
+    rows: blocks.map(chatBlockRowKind),
     lifecycle: nativeChatTurnLifecycle({
       record:
         end !== null
@@ -339,7 +372,7 @@ export function Turn({
   const stubbed = layout.foldable && !isLatest
   const firstRailIndex = layout.places.indexOf('rail')
 
-  const answerMarkdown = turn.blocks
+  const answerMarkdown = blocks
     .flatMap((block, blockIndex) =>
       block.type === 'prose' && layout.places[blockIndex] === 'answer' ? [block.text] : []
     )
@@ -348,7 +381,7 @@ export function Turn({
     answerMarkdown !== '' &&
     (layout.ending === 'answer' || layout.ending === 'stopped' || layout.ending === 'interrupted')
 
-  const frames = turn.blocks.flatMap((block, blockIndex) => {
+  const frames = blocks.flatMap((block, blockIndex) => {
     const place = layout.places[blockIndex] ?? 'card'
     const frame = (
       <TurnBlockFrame
@@ -356,7 +389,7 @@ export function Turn({
         place={place}
         hidden={folded && place === 'rail'}
       >
-        <BlockView block={block} place={place} turnEnded={end !== null} />
+        <BlockView block={block} place={place} turnEnded={end !== null} turnId={turn.turnId} />
       </TurnBlockFrame>
     )
     return stubbed && blockIndex === firstRailIndex
@@ -380,6 +413,11 @@ export function Turn({
       })}
       data-turn-key={turn.key}
     >
+      {leading.map((block, blockIndex) =>
+        isAvatarBlock(block) ? (
+          <AvatarBlockView key={blockKey(block, blockIndex)} block={block} />
+        ) : null
+      )}
       <div
         aria-hidden="true"
         className="my-1.5 flex items-center gap-2 text-2xs uppercase tracking-wide text-chat-foreground-faint"
@@ -396,6 +434,7 @@ export function Turn({
       {turn.switched ? <TurnHarness turn={turn} /> : null}
       <UserMessage turn={turn} />
       {frames.length > 0 && <div className="-my-1 flex min-w-0 flex-col">{frames}</div>}
+      <PeersWaitingLine turn={turn} />
       <TurnFooter
         ending={layout.ending}
         startedAt={turn.startedAt}

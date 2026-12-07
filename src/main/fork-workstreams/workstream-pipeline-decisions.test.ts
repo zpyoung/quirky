@@ -205,7 +205,7 @@ describe('pipeline stage decisions', () => {
       '2026-12-03T10:05:00.000Z'
     )
 
-    expect(withdrawn).toEqual([{ askId: 'ask_1', batchId: 'batch_1' }])
+    expect(withdrawn).toEqual([{ decisionId: 'dec_open', askId: 'ask_1', batchId: 'batch_1' }])
     expect(draft.decisions?.[0]).toMatchObject({
       state: 'settled',
       askId: null,

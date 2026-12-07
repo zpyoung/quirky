@@ -145,7 +145,7 @@ export async function switchPipeline(
     }
   }
 
-  let withdrawn: { askId: string | null; batchId: string | null }[] = []
+  let withdrawn: { decisionId: string; askId: string | null; batchId: string | null }[] = []
   const oldLiveSessionIds: string[] = []
   let createdRun: PipelineRun | null = null
 

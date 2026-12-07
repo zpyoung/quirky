@@ -25,6 +25,7 @@ import { issuesTargetKey } from '@/store/slices/issues'
 import { useFocusedWorkstreamId } from './workstream-activity-item'
 import { activateWorkspaceKey, CONTEXT_DOCS, openDoc } from './workstream-context-docs'
 import { WorkstreamTodos, type WorkstreamTodoOwner } from './WorkstreamTodos'
+import { WorkstreamPermissionSwitches } from './WorkstreamPermissionSwitches'
 
 const NO_SESSIONS: readonly WorkstreamMemberSession[] = []
 
@@ -252,6 +253,9 @@ function WorkstreamHeader({
           aria-label={translate('components.fork-workstreams.panel.workersUsage', 'Worker usage')}
           className="h-1"
         />
+      </div>
+      <div className="mt-2">
+        <WorkstreamPermissionSwitches workstreamId={workstream.id} settings={settings} />
       </div>
       {liaisonCapable && settings.liaisonEnabled !== true ? (
         <LiaisonOptIn workstreamId={workstream.id} />

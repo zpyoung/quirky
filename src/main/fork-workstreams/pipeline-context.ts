@@ -38,7 +38,7 @@ export type PipelineEffect =
   | {
       kind: 'retire-withdrawn'
       workstream: Workstream
-      withdrawn: { askId: string | null; batchId: string | null }[]
+      withdrawn: { decisionId: string; askId: string | null; batchId: string | null }[]
     }
   | { kind: 'reset-timers'; sessionId: string }
   | { kind: 'relaunch-notice'; stageId: string; sessionId: string }
@@ -134,7 +134,7 @@ export type WorkstreamPipelinesDeps = {
   fileExists?: (absPath: string) => Promise<boolean>
   retireWithdrawnAsks?: (
     workstream: Workstream,
-    withdrawn: readonly { askId: string | null; batchId: string | null }[]
+    withdrawn: readonly { decisionId: string; askId: string | null; batchId: string | null }[]
   ) => void | Promise<void>
   forwardWorkerAnswer?: (sessionId: string, answer: UserAnswer) => void | Promise<void>
   onTimersReset?: (workstreamId: string, sessionId: string) => void

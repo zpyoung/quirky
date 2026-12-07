@@ -12,6 +12,80 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1207.1] - 2026-12-07
+
+### Added
+
+- The avatar: one always-on Claude chat for everything running in Quirky. It's off by default; turn
+  it on in Settings > Avatar. It lives in a right-sidebar pane and an Avatar tab on the phone, and
+  can start and steer workstreams, loops, automations, watchers and agents. While it's running,
+  what needs you reaches you through it in batches, and it settles the items your rules cover.
+  Destructive and irreversible actions always come to you, and it has no shell, file or web access.
+- `quirky review` reads a pull request's state and checks from the command line, and merges it
+  through the merge gate.
+- Two workstream switches, both off by default. "Start workers without asking" covers worktrees of
+  repos the workstream already works in, and "Mark PRs ready for review after QA" lets the
+  orchestrator mark its draft PR ready once QA passes. Merging stays with you.
+- Questions from a workstream's orchestrator or liaison now show in the sidebar, the dashboard and
+  its tabs, and the phone, including when either chat is blocked waiting on you.
+
+### Changed
+
+- Workstream orchestrators now brief their workers more tightly: shared contracts are published
+  before work fans out, workers sharing a worktree get their own files, and each round of fixes
+  gets a live QA pass. Workers are told to stay open after finishing so they can be reused.
+
+### Fixed
+
+- A workstream orchestrator's request to start a worker outside the workstream no longer expires
+  after 10 minutes. It stays open until you answer, and the orchestrator is told to retry.
+- Worktrees on the workstream's base branch, or a numbered sibling of it, now count as part of the
+  workstream when it starts workers.
+- An idle Claude worker with terminal titles turned off is no longer treated as gone when the
+  orchestrator reuses it.
+- A worker stuck on its agent's update prompt now fails with a message that says so and how to get
+  past it.
+
+## [2026.1207.0] - 2026-12-07
+
+### Added
+
+- A native chat can now consult other models. Type `@@` followed by a peer's name, or `@@` and a
+  harness and model, to get a second opinion from Claude Code, Codex or omp; the chat's own agent
+  can ask too, with `quirky consult`. Each reply appears in the chat as an attributed card. Peers
+  can read the workspace but never change it.
+- `/debate` has the chat's agent and one peer argue a topic for a set number of rounds, then agree
+  on a summary. Points they still disagree on stay marked as open until you resolve or dismiss
+  them, and a finished debate can be saved as a decision.
+- Settings > Peers saves named peers and sets how many consults the agent may start per message
+  (3 by default; it asks you before going past that) and the default number of debate rounds. The
+  phone app supports consults and debates too.
+
+### Fixed
+
+- A workstream orchestrator no longer stops being woken after it checks its mail without
+  acknowledging it. New mail, directives and decisions now reach it, along with the command that
+  releases the old batch.
+- A workstream orchestrator is now told when a worker it dispatched has gone quiet for 15 minutes.
+- When Quirky can't verify a workstream orchestrator's or liaison's session, it now refuses the
+  call and says why, instead of treating it as coming from you or letting a gated change through.
+- Issues filed from the command line by an agent are now attributed to that agent.
+
+## [2026.1205.0] - 2026-12-05
+
+### Changed
+
+- Forking a Claude or Codex chat from its header now copies the conversation itself, so the new chat
+  continues with the agent's own history instead of starting from a handoff. The original chat is
+  left untouched, whether or not it's running.
+
+### Fixed
+
+- Fork in a chat's header works again. Every fork was refused with
+  `agent_session_operation_invalid`, and nothing was logged about why.
+- If a fork copies a conversation but the new chat can't be created, Quirky now deletes the unused
+  copy where the agent supports it, so it doesn't show up as a duplicate in Agent Session History.
+
 ## [2026.1204.1] - 2026-12-04
 
 ### Added

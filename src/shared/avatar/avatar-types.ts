@@ -1,0 +1,353 @@
+import type { StructuredAgentId } from '../agent-session-provider-handle'
+import type { NotificationDispatchRequest } from '../notification-settings-types'
+
+export const AVATAR_BATCH_WINDOW_MS = 120_000
+export const AVATAR_DELIVERY_DEADLINE_MS = 900_000
+export const AVATAR_BLOCKED_DEADLINE_MS = 300_000
+export const AVATAR_PRESENCE_TTL_MS = 120_000
+export const AVATAR_PRESENCE_RENEW_MS = 60_000
+export const AVATAR_REFRESH_AT_PERCENT = 80
+export const AVATAR_FLOOR_HOLD_TIMEOUT_MS = 600_000
+
+export const AVATAR_ORIGINAL_TEXT_MAX = 4000
+export const AVATAR_LOG_BODY_MAX_BYTES = 8 * 1024
+export const AVATAR_SCREEN_CONTEXT_MAX_BYTES = 2 * 1024
+export const AVATAR_LOG_READ_LIMIT_MAX = 500
+export const AVATAR_SEED_LOG_WINDOW_MS = 24 * 60 * 60 * 1000
+export const AVATAR_SEED_LOG_MAX = 200
+
+export const AVATAR_LOG_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
+export const AVATAR_RESOLVED_ITEM_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
+export const AVATAR_CHECK_RETENTION_MS = 2 * 24 * 60 * 60 * 1000
+export const AVATAR_DIRECTIVE_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
+
+export const AVATAR_FLOOR_REQUEST_ID_PREFIX = 'avatar-floor-'
+
+export const AVATAR_SESSION_STATUS_VALUES = ['starting', 'running', 'refreshing', 'down'] as const
+export const AVATAR_DOWN_REASON_VALUES = [
+  'disabled',
+  'crashed',
+  'no-eligible-engine',
+  'usage',
+  'restart-budget'
+] as const
+export const AVATAR_TURN_ORIGIN_VALUES = ['user', 'inbox'] as const
+export const AVATAR_REFRESH_REASON_VALUES = [
+  'context-full',
+  'engine-fallback',
+  'engine-return',
+  'manual'
+] as const
+export const AVATAR_TARGET_KIND_VALUES = [
+  'worktree',
+  'workstream',
+  'loop',
+  'watcher',
+  'automation',
+  'repo'
+] as const
+export const RULE_SCOPE_KIND_VALUES = ['global', 'project', 'repo', 'workstream'] as const
+export const AVATAR_RULE_KIND_VALUES = ['action', 'judgment'] as const
+export const ACTION_RULE_EFFECT_VALUES = ['allow', 'refuse', 'addIrreversible'] as const
+export const AVATAR_RULE_STATE_VALUES = ['proposed', 'active', 'removed'] as const
+export const AVATAR_RULE_AUTHOR_VALUES = ['user', 'avatar'] as const
+export const DIRECT_NOTICE_CHANNEL_VALUES = [
+  'delivery-service',
+  'native',
+  'workstream-decision'
+] as const
+export const INBOX_ITEM_KIND_VALUES = [
+  'workstream-decision',
+  'workstream-escalation',
+  'heimdall-approval',
+  'heimdall-escalation',
+  'loop-needs-you',
+  'loop-paused',
+  'loop-cap',
+  'ask',
+  'failed',
+  'finished',
+  'reopened'
+] as const
+export const INBOX_ITEM_FLOOR_VALUES = [
+  'scope-change',
+  'irreversible',
+  'approval',
+  'required-stage'
+] as const
+export const INBOX_ITEM_STATE_VALUES = [
+  'direct',
+  'held',
+  'batched',
+  'settled',
+  'delivered-direct',
+  'resolved'
+] as const
+export const HOLD_RELEASE_OUTCOME_VALUES = ['delivered', 'settled', 'resolved-elsewhere'] as const
+export const AVATAR_LOG_KIND_VALUES = [
+  'action',
+  'refused',
+  'held',
+  'settled-for-you',
+  'passed',
+  'user-acted',
+  'refreshed',
+  'engine-switched',
+  'engine-rejected',
+  'directive',
+  'delivered-direct',
+  'down',
+  'up'
+] as const
+export const AVATAR_BATCH_STATE_VALUES = ['sending', 'sent'] as const
+
+/** Kinds the avatar may never settle: they are yours whatever the rules say. */
+export const AVATAR_UNSETTLEABLE_KINDS = [
+  'workstream-decision',
+  'workstream-escalation',
+  'heimdall-approval'
+] as const satisfies readonly InboxItemKind[]
+
+/** Kinds whose open item makes a raw mutation on its target go through `avatar_settle`. */
+export const AVATAR_SETTLE_ROUTED_KINDS = [
+  'loop-needs-you',
+  'loop-paused',
+  'loop-cap',
+  'heimdall-escalation',
+  'ask'
+] as const satisfies readonly InboxItemKind[]
+
+export type AvatarSessionStatus = (typeof AVATAR_SESSION_STATUS_VALUES)[number]
+export type AvatarDownReason = (typeof AVATAR_DOWN_REASON_VALUES)[number]
+export type AvatarTurnOrigin = (typeof AVATAR_TURN_ORIGIN_VALUES)[number]
+export type AvatarRefreshReason = (typeof AVATAR_REFRESH_REASON_VALUES)[number]
+export type AvatarTargetKind = (typeof AVATAR_TARGET_KIND_VALUES)[number]
+export type RuleScopeKind = (typeof RULE_SCOPE_KIND_VALUES)[number]
+export type AvatarRuleKind = (typeof AVATAR_RULE_KIND_VALUES)[number]
+export type ActionRuleEffect = (typeof ACTION_RULE_EFFECT_VALUES)[number]
+export type AvatarRuleState = (typeof AVATAR_RULE_STATE_VALUES)[number]
+export type AvatarRuleAuthor = (typeof AVATAR_RULE_AUTHOR_VALUES)[number]
+export type DirectNoticeChannel = (typeof DIRECT_NOTICE_CHANNEL_VALUES)[number]
+export type InboxItemKind = (typeof INBOX_ITEM_KIND_VALUES)[number]
+export type InboxItemFloor = (typeof INBOX_ITEM_FLOOR_VALUES)[number]
+export type InboxItemState = (typeof INBOX_ITEM_STATE_VALUES)[number]
+export type HoldReleaseOutcome = (typeof HOLD_RELEASE_OUTCOME_VALUES)[number]
+export type AvatarLogKind = (typeof AVATAR_LOG_KIND_VALUES)[number]
+export type AvatarBatchState = (typeof AVATAR_BATCH_STATE_VALUES)[number]
+
+export type AvatarEngineChoice = { agent: StructuredAgentId; model: string | null }
+
+/** The `avatar` global setting. Off by default; v1 only runs on Claude. */
+export type AvatarSettings = {
+  enabled: boolean
+  engine: AvatarEngineChoice
+  fallback: AvatarEngineChoice | null
+}
+
+export const DEFAULT_AVATAR_SETTINGS: AvatarSettings = {
+  enabled: false,
+  engine: { agent: 'claude', model: null },
+  fallback: null
+}
+
+export type AvatarTurnOriginRecord = { origin: AvatarTurnOrigin; batchId: string | null }
+
+export type AvatarSessionState = {
+  status: AvatarSessionStatus
+  downReason: AvatarDownReason | null
+  sessionId: string | null
+  providerSessionId: string | null
+  tabId: string | null
+  homeWorkspaceKey: string | null
+  engine: StructuredAgentId | null
+  fallbackUntil: number | null
+  /** Epoch ms of each restart inside the budget window. */
+  restarts: number[]
+  turnOriginsByTurnId: Record<string, AvatarTurnOriginRecord>
+  /** Batch id of each wake sent and not yet matched to its turn, keyed by the send's `clientMessageId`. */
+  pendingWakes: Record<string, string>
+  updatedAt: number
+}
+
+/** Something the avatar acts on. `hostId` is the runtime that owns it. */
+export type AvatarTarget = {
+  kind: AvatarTargetKind
+  id: string
+  hostId: string
+  repoId: string | null
+}
+
+export type RuleScope = { kind: RuleScopeKind; id: string | null }
+
+/** `verb` is an `AvatarVerbName`; kept as a string here so a persisted rule from a newer build still loads. */
+export type ActionRuleSpec = { verb: string; effect: ActionRuleEffect }
+
+export type AvatarRule = {
+  /** 'arule_' + ulid */
+  id: string
+  text: string
+  kind: AvatarRuleKind
+  action: ActionRuleSpec | null
+  scope: RuleScope
+  /**
+   * The item kinds a judgment rule may settle, fixed when you confirm it. Null covers nothing,
+   * and an action rule always has null: its verb decides what it covers.
+   */
+  coversKinds: InboxItemKind[] | null
+  state: AvatarRuleState
+  createdBy: AvatarRuleAuthor
+  createdAt: number
+  confirmedAt: number | null
+  removedAt: number | null
+}
+
+export type AvatarDirective = {
+  /** 'adir_' + ulid */
+  id: string
+  text: string
+  target: AvatarTarget | null
+  until: number | null
+  createdAt: number
+  clearedAt: number | null
+}
+
+export type DirectNoticeRequest =
+  | NotificationDispatchRequest
+  | { title: string; body: string; notificationId: string }
+  | { workstreamId: string; decisionId: string }
+
+/** How to notify you about a held item without the avatar: persisted so delivery survives a restart. */
+export type DirectNotice = {
+  channel: DirectNoticeChannel
+  request: DirectNoticeRequest | null
+}
+
+export type InboxItemSource = {
+  kind: string
+  id: string
+  workstreamId?: string
+  repoId?: string
+  worktreeId?: string
+}
+
+export type InboxItemInput = {
+  kind: InboxItemKind
+  source: InboxItemSource
+  /** Verbatim words of the item, at most `AVATAR_ORIGINAL_TEXT_MAX` characters. */
+  originalText: string
+  floor: InboxItemFloor | null
+  blocked: boolean
+  informational: boolean
+  holdKey: string
+  /** Null only when `informational`. */
+  directNotice: DirectNotice | null
+}
+
+export type InboxItem = InboxItemInput & {
+  /** 'itm_' + ulid */
+  id: string
+  hostId: string
+  remoteItemId: string | null
+  summary: string | null
+  deadlineAt: number
+  state: InboxItemState
+  batchId: string | null
+  settledBy: { ruleId: string; actions: string[] } | null
+  createdAt: number
+  updatedAt: number
+}
+
+export type AvatarLogEntry = {
+  seq: number
+  id: string
+  at: number
+  kind: AvatarLogKind
+  target: AvatarTarget | null
+  /** JSON object, at most `AVATAR_LOG_BODY_MAX_BYTES` serialized. */
+  body: Record<string, unknown>
+}
+
+export type AvatarCheckFacts = { label: string; state: string; detail?: string }
+
+export type AvatarCheck = {
+  /** 'chk_' + ulid */
+  id: string
+  sessionId: string
+  turnId: string
+  verb: string
+  target: AvatarTarget | null
+  facts: AvatarCheckFacts
+  at: number
+}
+
+/** What you're looking at, sent with your next message. Never file contents or selected text. */
+export type ScreenContext = {
+  windowId: string
+  label: string
+  view: string
+  worktreeId: string | null
+  hostId: string | null
+  tab: { type: string; id: string } | null
+  file: { relativePath: string; mode: string } | null
+}
+
+export type InboxBatch = {
+  batchId: string
+  items: InboxItem[]
+  userActions: AvatarLogEntry[]
+  openedAt: number
+}
+
+/** The inputs a seed is built from: Quirky state only, never a chat summary or harness handoff. */
+export type AvatarSeedInput = {
+  mode: 'fresh' | 'restart' | 'refresh'
+  /** Active rules. */
+  rules: AvatarRule[]
+  /** Uncleared, unexpired directives. */
+  directives: AvatarDirective[]
+  /** Held or batched items. */
+  openItems: InboxItem[]
+  /** Last 24 h, at most 200 entries. */
+  recentLog: AvatarLogEntry[]
+  now: number
+}
+
+/** The turn's read-only scope, built when the turn starts. */
+export type TurnScope = {
+  turnId: string
+  origin: AvatarTurnOrigin
+  repoIds: string[]
+  projectIds: string[]
+  workstreamIds: string[]
+  worktreeIds: string[]
+  /** `avatarTargetKey`s referenced by the waking batch. */
+  targetKeys: string[]
+}
+
+export type AvatarBatchRecord = {
+  batchId: string
+  state: AvatarBatchState
+  itemIds: string[]
+  createdAt: number
+  sentAt: number | null
+}
+
+export type AvatarDeliveryReceipt = {
+  itemId: string
+  channel: DirectNoticeChannel | 'batch'
+  notificationId: string | null
+  deliveredAt: number
+}
+
+export type AvatarTargetRecord = {
+  targetKey: string
+  target: AvatarTarget
+  firstAt: number
+  lastAt: number
+  active: boolean
+}
+
+/** Stable key for a target, used by `TurnScope.targetKeys` and `avatar_targets`. */
+export function avatarTargetKey(target: Pick<AvatarTarget, 'kind' | 'id' | 'hostId'>): string {
+  return `${target.kind}:${target.hostId}:${target.id}`
+}

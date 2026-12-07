@@ -145,6 +145,46 @@ describe.skipIf(process.platform === 'win32')('RuntimeClient', () => {
     expect(requests[3]?.compatibilityInvocationId).not.toBe(requests[1]?.compatibilityInvocationId)
   })
 
+  // the host gates a workstream orchestrator's terminal.send and chat sends on this claim
+  it("sends the session's evidence on methods outside orchestration too", async () => {
+    const userDataPath = makeRuntimeClientFixture()
+    const endpoint = join(userDataPath, 'runtime.sock')
+    const requests: Record<string, unknown>[] = []
+    const server = createServer((socket) => {
+      sockets.add(socket)
+      socket.once('close', () => sockets.delete(socket))
+      socket.once('data', (data) => {
+        const request = JSON.parse(String(data).trim()) as Record<string, unknown>
+        requests.push(request)
+        socket.write(
+          `${JSON.stringify({ id: request.id, ok: true, result: {}, _meta: { runtimeId: 'runtime-1' } })}\n`
+        )
+      })
+    })
+    servers.add(server)
+    await new Promise<void>((resolve) => server.listen(endpoint, resolve))
+    writeMetadata(userDataPath, endpoint)
+
+    const prior = process.env.QUIRKY_AGENT_SESSION_ID
+    process.env.QUIRKY_AGENT_SESSION_ID = 'claude_5f0c8c1e_3b52_4f43_9d0e_6a3f1c2b7d4e'
+    try {
+      await new RuntimeClient(userDataPath, 500).call('terminal.send', { terminal: 't', text: 'x' })
+    } finally {
+      if (prior === undefined) {
+        delete process.env.QUIRKY_AGENT_SESSION_ID
+      } else {
+        process.env.QUIRKY_AGENT_SESSION_ID = prior
+      }
+    }
+
+    expect(requests.at(-1)).toMatchObject({
+      method: 'terminal.send',
+      orchestrationCompatibilityEvidence: {
+        agentSessionId: 'claude_5f0c8c1e_3b52_4f43_9d0e_6a3f1c2b7d4e'
+      }
+    })
+  })
+
   it('rejects an old local runtime before sending an orchestration mutation', async () => {
     const userDataPath = makeRuntimeClientFixture()
     const endpoint = join(userDataPath, 'runtime.sock')

@@ -8,10 +8,14 @@ import {
   selectWorkstreamHasDashboard,
   selectWorkstreamHomeHostId,
   selectWorkstreamMemberSessions,
-  selectWorkstreamRollup,
-  selectWorkstreamRowSignal
+  selectWorkstreamRollup
 } from '@/fork-workstreams/workstream-selectors'
+import {
+  selectWorkstreamQuestions,
+  selectWorkstreamRowSignal
+} from '@/fork-workstreams/workstream-question-selectors'
 import { normalizeExecutionHostId } from '../../../../shared/execution-host'
+import { workstreamQuestionTotal } from '../../../../shared/fork-workstreams/workstream-questions'
 import type { Workstream } from '../../../../shared/fork-workstreams/workstream-types'
 import type { Repo } from '../../../../shared/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -62,6 +66,8 @@ export function openWorkstreamOrchestrator(
 
 function WorkstreamGroup({ workstream }: { workstream: Workstream }): React.JSX.Element {
   const rollup = useAppStore((s) => selectWorkstreamRollup(s, workstream.id))
+  const questions = useAppStore((s) => selectWorkstreamQuestions(s, workstream.id))
+  const needsYou = workstreamQuestionTotal(rollup.needsYou, questions)
   const sessions = useAppStore((s) => selectWorkstreamMemberSessions(s, workstream.id))
   const repos = useAppStore((s) => s.repos)
   const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
@@ -105,6 +111,7 @@ function WorkstreamGroup({ workstream }: { workstream: Workstream }): React.JSX.
       <WorkstreamHeaderRow
         name={workstream.name}
         rollup={rollup}
+        needsYou={needsYou}
         collapsed={collapsed}
         onSelect={openWorkstream}
         onToggle={() => toggleCollapsedGroup(collapseKeyFor(workstream.id))}

@@ -8,6 +8,10 @@ import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import type { DecisionAskDeps, OpenAsk } from './workstream-decision-asks'
 import { findDecision, oneLine, presentedQuestion } from './workstream-decision-records'
 
+function withNote(body: string, note: string | null): string {
+  return note === null ? body : `${body}\n${note}`
+}
+
 type OpenBatch = { batchId: string; openedAt: number; cancel: () => void }
 
 export type DecisionBatchDeps = Pick<
@@ -28,6 +32,18 @@ export class DecisionBatches {
   join(workstreamId: string): string {
     return (this.batches.get(workstreamId) ?? this.open(workstreamId, `batch_${randomUUID()}`))
       .batchId
+  }
+
+  /**
+   * Opens the batch `batchId` for the workstream so `send` can deliver it now. Only the
+   * present-avatar path calls this, right before `send`; it never replaces a batch already open.
+   */
+  openById(workstreamId: string, batchId: string): boolean {
+    if (this.batches.has(workstreamId)) {
+      return false
+    }
+    this.open(workstreamId, batchId)
+    return true
   }
 
   openBatchId(workstreamId: string): string | null {
@@ -69,9 +85,10 @@ export class DecisionBatches {
     }
   }
 
-  async send(workstreamId: string, batchId: string): Promise<void> {
+  /** Sends an open batch; false when it wasn't open or its decisions couldn't be stamped as sent. */
+  async send(workstreamId: string, batchId: string, note: string | null = null): Promise<boolean> {
     if (this.batches.get(workstreamId)?.batchId !== batchId) {
-      return
+      return false
     }
     this.drop(workstreamId)
     const stamped: Decision[] = []
@@ -87,15 +104,18 @@ export class DecisionBatches {
       })
     } catch (error) {
       console.warn('[workstreams] could not send a decision batch', workstreamId, error)
-      return
+      return false
     }
     if (stamped.length === 0) {
-      return
+      return true
     }
     this.deps.notify({
       notificationId: batchNotificationId(workstreamId, batchId),
       title: stamped.length === 1 ? '1 decision needs you' : `${stamped.length} decisions need you`,
-      body: oneLine(stamped.map((decision) => presentedQuestion(decision)).join(' · '), 240),
+      body: withNote(
+        oneLine(stamped.map((decision) => presentedQuestion(decision)).join(' · '), 240),
+        note
+      ),
       worktreeId: updated.home.workspaceKey,
       paneKey:
         this.deps.paneKeyFor(updated, 'liaison') ??
@@ -103,6 +123,7 @@ export class DecisionBatches {
         '',
       workstream: { workstreamId, hostId: updated.home.hostId }
     })
+    return true
   }
 
   private open(workstreamId: string, batchId: string): OpenBatch {

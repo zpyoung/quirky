@@ -1,11 +1,17 @@
+import { rulesGuidingLiaison, type WorkstreamAvatarRules } from '../avatar/avatar-rules'
 import type { Decision, WorkstreamLiaison } from './workstream-decision-types'
 import type { Workstream } from './workstream-types'
 
-/** True only when the precedent is an earlier user answer or a live standing rule in this same workstream. */
+/**
+ * True only when the precedent is an earlier user answer or a live standing rule in this same
+ * workstream, or one of the avatar rules that guide this workstream's liaison
+ * (`rulesGuidingLiaison`).
+ */
 export function precedentAllows(
   record: Workstream,
   decision: Decision,
-  precedentId: string
+  precedentId: string,
+  avatar: WorkstreamAvatarRules | null = null
 ): boolean {
   if (precedentId === decision.id) {
     return false
@@ -19,7 +25,10 @@ export function precedentAllows(
     )
   }
   const rule = rules.find((candidate) => candidate.id === precedentId)
-  return rule !== undefined && rule.removedAt === null
+  if (rule !== undefined) {
+    return rule.removedAt === null
+  }
+  return avatar !== null && rulesGuidingLiaison(avatar).some((guide) => guide.id === precedentId)
 }
 
 /** Numbers are never reused, so a dropped decision does not free its number. */

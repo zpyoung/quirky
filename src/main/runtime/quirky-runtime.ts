@@ -54,6 +54,7 @@ import { ActivityTrailStore } from './activity-trail/activity-trail-store'
 import { ApprovalGate, readAgentApprovalPolicySetting } from './approvals/approval-gate'
 import { PublicEventBus } from './public-events/public-event-bus'
 import { installPublicEventSources } from './public-events/public-event-sources'
+import { installHostConsults } from '../native-chat/consult/consult-runtime-wiring'
 
 // Switch point: a window-fed build keeps no sidebar facts layer.
 const QuirkyRuntimeSidebarBase: typeof QuirkyRuntimeWithAgentTransitions =
@@ -63,6 +64,11 @@ const QuirkyRuntimeSidebarBase: typeof QuirkyRuntimeWithAgentTransitions =
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
 class QuirkyRuntimeService extends QuirkyRuntimeSidebarBase {
+  override async ensureStructuredAgentSessionHost(): Promise<void> {
+    await super.ensureStructuredAgentSessionHost()
+    installHostConsults(this)
+  }
+
   /** This runtime as its sidebar facts layer; null unless built with QUIRKY_SIDEBAR_INPUTS=main. */
   get sidebarFacts() {
     return sidebarFactsRuntime(this)

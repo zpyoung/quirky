@@ -144,7 +144,9 @@ export const workstreamSchema: z.ZodType<Workstream, unknown> = z.looseObject({
   settings: z.looseObject({
     workerCap: workerCapSchema.default(DEFAULT_WORKER_CAP),
     defaultWorkerAgent: z.string().nullable(),
-    liaisonEnabled: z.boolean().default(false)
+    liaisonEnabled: z.boolean().default(false),
+    autoApproveWorkerStarts: z.boolean().default(false),
+    markReadyAfterQa: z.boolean().default(false)
   }),
   home: homeSchema,
   orchestrator: z.looseObject({
@@ -176,7 +178,15 @@ const countSchema = z.number().int().min(0)
 export const workstreamRollupSchema: z.ZodType<WorkstreamRollup, unknown> = z.object({
   needsYou: countSchema,
   working: countSchema,
-  done: countSchema
+  done: countSchema,
+  questions: z
+    .object({
+      decisions: countSchema,
+      liaison: countSchema,
+      orchestrator: countSchema,
+      escalations: countSchema
+    })
+    .optional()
 })
 
 export const workstreamSummarySchema: z.ZodType<WorkstreamSummary, unknown> = z.object({

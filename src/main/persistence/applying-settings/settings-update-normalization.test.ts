@@ -144,3 +144,27 @@ describe('updateSettings scoped chat defaults', () => {
     ).toEqual({ codex: 'auto' })
   })
 })
+
+describe('updateSettings consult settings', () => {
+  it('stores only valid saved peers and an in-range budget and round count', () => {
+    const operations = settingsOperations({})
+    const neon = {
+      id: 'p-neon',
+      name: 'neon',
+      agent: 'omp',
+      model: 'neon-2',
+      effort: null,
+      color: null
+    }
+
+    const written = updateSettings(operations, {
+      consultPeers: [neon, { ...neon, id: 'p-bad', name: 'Bad' }],
+      consultBudgetPerMessage: 50,
+      debateDefaultRounds: 2.5
+    })
+
+    expect(written.consultPeers).toEqual([neon])
+    expect(written.consultBudgetPerMessage).toBe(20)
+    expect(written.debateDefaultRounds).toBe(3)
+  })
+})

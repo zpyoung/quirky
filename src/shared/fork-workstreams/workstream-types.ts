@@ -1,4 +1,5 @@
 import type { IssueKind } from '../issues/issue-types'
+import type { LiaisonAvatarRule } from '../avatar/avatar-rules'
 import type { WorkspaceKey } from '../folder-workspace-types'
 import type {
   Decision,
@@ -120,6 +121,10 @@ export type WorkstreamSettings = {
   defaultWorkerAgent: string | null
   /** Absent on records written before the liaison existed; read as false. */
   liaisonEnabled?: boolean
+  /** The user lets the orchestrator start workers in worktrees of the workstream's own repos without asking. Absent reads as false. */
+  autoApproveWorkerStarts?: boolean
+  /** The user lets the orchestrator mark its draft PR ready for review once its QA passes; merging stays the user's. Absent reads as false. */
+  markReadyAfterQa?: boolean
 }
 
 export type Workstream = {
@@ -169,10 +174,20 @@ export type ClosePreview = {
   members: ClosePreviewMember[]
 }
 
+/** Questions waiting on the user, split by who asked; see workstream-questions.ts. */
+export type WorkstreamQuestionCounts = {
+  decisions: number
+  liaison: number
+  orchestrator: number
+  escalations: number
+}
+
 export type WorkstreamRollup = {
   needsYou: number
   working: number
   done: number
+  /** Absent from servers that predate question indicators. */
+  questions?: WorkstreamQuestionCounts
 }
 
 export type WorkstreamSummary = {
@@ -211,6 +226,8 @@ export type WorkstreamUpdateSettingsParams = {
   id: string
   workerCap?: number
   defaultWorkerAgent?: string
+  autoApproveWorkerStarts?: boolean
+  markReadyAfterQa?: boolean
 }
 
 export type WorkstreamMemberParams = { id: string; hostId: string; workspaceKey: WorkspaceKey }
@@ -285,7 +302,12 @@ export type WorkstreamDecisionAnswerParams = {
 export type WorkstreamDecisionReopenParams = WorkstreamDecisionAnswerParams
 export type WorkstreamDecisionListParams = { id?: string; state?: DecisionState }
 export type WorkstreamDecisionResult = { decision: Decision }
-export type WorkstreamDecisionListResult = { decisions: Decision[]; rules: StandingRule[] }
+export type WorkstreamDecisionListResult = {
+  decisions: Decision[]
+  rules: StandingRule[]
+  /** The avatar's rules that guide this liaison (`rulesGuidingLiaison`); absent from older hosts and where no avatar runs. */
+  avatarRules?: LiaisonAvatarRule[]
+}
 export type WorkstreamReportParams = {
   id?: string
   text: string

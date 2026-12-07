@@ -64,7 +64,8 @@ export function useStructuredAgentSessionStatusSummary(
   return { summary, observation }
 }
 
-/** The host status's option values as one stamp: another device's pick moves it, so options re-read. */
+/** The host status's option values as one stamp: another device's pick, or the peer's retirement,
+ *  moves it, so options re-read. */
 export function useStructuredAgentSessionOptionStamp(
   sessionId: string,
   target: RuntimeClientTarget
@@ -75,7 +76,7 @@ export function useStructuredAgentSessionOptionStamp(
     feed.subscribe,
     () => {
       const summary = feed.getSnapshot().get(sessionId)
-      return `${summary?.model ?? ''}|${summary?.permissionMode ?? ''}`
+      return `${summary?.model ?? ''}|${summary?.permissionMode ?? ''}|${summary?.peerRetiredAt ?? ''}`
     },
     () => ''
   )

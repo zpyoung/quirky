@@ -119,6 +119,7 @@ export function WorkstreamSessionChat({
     acceptsFiles: agentSessionHostSupport.phoneAttachments,
     conversationCommands: controller.nativeChatSessionOptions?.controller.conversationCommands,
     sharedSkills: agentSessionHostSupport.sharedSkills === true,
+    consult: agentSessionHostSupport.consult === true,
     skillCatalogRef: controller.nativeChatSkillCatalogRef,
     files
   })
@@ -144,6 +145,7 @@ export function WorkstreamSessionChat({
       sessionId={sessionId}
       getSendCompletionGeneration={getSendCompletionGeneration}
       keyboardInset={keyboardInset}
+      onConsultError={sendError.show}
     />
   )
 }

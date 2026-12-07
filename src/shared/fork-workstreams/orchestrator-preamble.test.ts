@@ -73,6 +73,26 @@ describe('buildOrchestratorPreamble', () => {
     expect(text).toContain('"/tmp/x y"')
   })
 
+  describe('marking a PR ready for review', () => {
+    const base = {
+      workstreamName: 'Checkout tax',
+      folderPath: '/tmp/workstreams/checkout-tax',
+      mode: 'fresh',
+      workerCap: 4
+    } as const
+
+    it('forbids it unless the user opted in, and never allows a merge', () => {
+      expect(buildOrchestratorPreamble(base)).toContain(
+        'You must never merge a PR or mark one ready for review.'
+      )
+      const allowed = buildOrchestratorPreamble({ ...base, markReadyAfterQa: true })
+      expect(allowed).toContain('may mark that PR ready for review')
+      expect(allowed).toContain('QA worker has passed')
+      expect(allowed).toContain('You must never merge a PR.')
+      expect(allowed).not.toContain('mark one ready for review')
+    })
+  })
+
   describe('liaison instructions', () => {
     const base = {
       workstreamName: 'Checkout tax',

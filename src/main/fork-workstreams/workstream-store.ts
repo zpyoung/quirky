@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { writeDurableSecureJsonFile } from '../../shared/secure-file'
@@ -8,21 +7,14 @@ import {
 } from '../../shared/fork-workstreams/workstream-schema'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 
+import { createTimeOrderedId } from '../time-ordered-id'
 import { fileErrorCode } from './workstream-folder'
 
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 const WORKSTREAM_FILE = /^(ws_[0-9A-Za-z]+)\.json$/
 
 /** `ws_` plus a time-ordered ULID body, so a directory listing sorts by creation. */
 export function createWorkstreamId(nowMs: number = Date.now()): string {
-  let time = ''
-  let remaining = nowMs
-  for (let index = 0; index < 10; index += 1) {
-    time = CROCKFORD.charAt(remaining % 32) + time
-    remaining = Math.floor(remaining / 32)
-  }
-  const random = Array.from(randomBytes(16), (byte) => CROCKFORD.charAt(byte % 32)).join('')
-  return `ws_${time}${random}`
+  return createTimeOrderedId('ws_', nowMs)
 }
 
 /** The profile's `workstreams` directory, beside the data file the way the ledger directory is. */

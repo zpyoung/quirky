@@ -42,6 +42,7 @@ import type {
   AutomationsChangedPayload,
   PublishAutomationsChanged
 } from '../../shared/runtime-client-events'
+import { offerAvatarAutomationRun } from '../avatar/avatar-started-work'
 
 const DEFAULT_TICK_MS = 60 * 1000
 
@@ -209,6 +210,7 @@ export class AutomationService {
       return run
     }
     this.completionWatcher?.forget(run.id)
+    offerAvatarAutomationRun(run)
     // Why: the renderer's mark-completed effect can re-fire for the same run
     // before refresh() flips its status snapshot off 'dispatched'. Re-running
     // collectRunUsage advances the attribution window and can rewrite an

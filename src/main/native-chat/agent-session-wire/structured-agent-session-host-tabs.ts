@@ -1,3 +1,4 @@
+import { withoutPeerSessions } from '../consult/consult-session-lifecycle-hooks'
 import type { AgentSessionRecord } from '../../../shared/agent-session-record'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session-record-store'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
@@ -81,15 +82,19 @@ export function createStructuredAgentSessionTabSurface(
   // Restored chats that could not be opened. Each keeps its tab, whose read says why.
   const unopened = new Set<string>()
   return {
-    listSessionTabs: (): StructuredAgentSessionTab[] => [
-      ...listStructuredAgentSessionTabs(sessions),
-      ...[...unopened].flatMap((sessionId) => {
-        const record = sessions.has(sessionId) ? null : host.deps.store.getRecord(sessionId)
-        return record
-          ? [{ sessionId, workspaceId: record.location.workspaceId, agent: record.provider }]
-          : []
-      })
-    ],
+    listSessionTabs: (): StructuredAgentSessionTab[] =>
+      withoutPeerSessions(
+        [
+          ...listStructuredAgentSessionTabs(sessions),
+          ...[...unopened].flatMap((sessionId) => {
+            const record = sessions.has(sessionId) ? null : host.deps.store.getRecord(sessionId)
+            return record
+              ? [{ sessionId, workspaceId: record.location.workspaceId, agent: record.provider }]
+              : []
+          })
+        ],
+        (sessionId) => host.deps.store.getRecord(sessionId)
+      ),
     /** A restore target with a record whose open failed. */
     markUnopened: (sessionId: string): void => {
       unopened.add(sessionId)

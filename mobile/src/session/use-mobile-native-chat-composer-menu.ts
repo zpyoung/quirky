@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { AgentSessionModelOption } from '../../../src/shared/agent-session-wire'
+import { DEBATE_COMMAND_PREFIX } from '../../../src/shared/consult/consult-debate-command'
+import type { ConsultRosterPeer } from '../../../src/shared/rpc-contract/consult-params'
 import {
   applyAutocomplete,
   detectAutocompleteTrigger,
@@ -9,13 +12,62 @@ import {
   narrowedMenuItems,
   leadingSkillToken,
   mobileComposerMenuNotes,
+  mobileComposerPeerItems,
   mobileComposerSkillTokens,
   mobileComposerSlashItems,
-  type MobileComposerStructuredCatalog
+  type MobileComposerStructuredCatalog,
+  type MobilePeerModels
 } from './mobile-native-chat-composer-menu'
 import { composerMenuInsertText, type ComposerMenuRow } from './MobileNativeChatComposerMenu'
 
 type Selection = { start: number; end: number }
+
+/** What the `@@` menu asks the chat's host: its consult roster, and a harness's models. Each answers
+ *  null when the host couldn't. */
+export type MobileComposerPeerSource = {
+  roster: () => Promise<readonly ConsultRosterPeer[] | null>
+  models: (agent: string) => Promise<readonly AgentSessionModelOption[] | null>
+}
+
+/**
+ * The roster and models behind the `@@` menu. The roster is read each time the menu opens, since a
+ * saved peer or an install may have changed since; a harness's models once per opening.
+ */
+function usePeerMenuSource(source: MobileComposerPeerSource | undefined, query: string | null) {
+  const open = source !== undefined && query !== null
+  const [roster, setRoster] = useState<readonly ConsultRosterPeer[] | null | undefined>(undefined)
+  const [models, setModels] = useState<ReadonlyMap<string, MobilePeerModels>>(new Map())
+  useEffect(() => {
+    if (!open || !source) {
+      return
+    }
+    let stale = false
+    setRoster(undefined)
+    setModels(new Map())
+    void source.roster().then((peers) => {
+      if (!stale) {
+        setRoster(peers)
+      }
+    })
+    return () => {
+      stale = true
+    }
+  }, [open, source])
+  const slash = query?.indexOf('/') ?? -1
+  const modelAgent = query !== null && slash !== -1 ? query.slice(0, slash) : null
+  const asked = modelAgent !== null && models.has(modelAgent)
+  useEffect(() => {
+    if (!open || !source || modelAgent === null || asked) {
+      return
+    }
+    setModels((held) => new Map(held).set(modelAgent, undefined))
+    void source.models(modelAgent).then((listed) => {
+      setModels((held) => new Map(held).set(modelAgent, listed))
+    })
+  }, [asked, modelAgent, open, source])
+  const modelsOf = useCallback((agent: string) => models.get(agent), [models])
+  return { roster, modelsOf }
+}
 /** Opening the menu from the + sheet narrows it to what that row named. */
 type MenuKind = 'skill' | 'command'
 
@@ -35,6 +87,8 @@ export function useMobileNativeChatComposerMenu(input: {
   onNeedFiles?: (query: string) => void
   /** The `/` menu opened; the session's list may have changed since it was read. */
   onSlashMenuOpen?: () => void
+  /** Absent where the host serves no consults, which leaves `@@` without a menu. */
+  peers?: MobileComposerPeerSource
   focusField: () => void
 }) {
   const { value, onChangeText, agent, structuredCatalog, filePaths } = input
@@ -68,7 +122,14 @@ export function useMobileNativeChatComposerMenu(input: {
   // Keyed on what the menu shows, so a caret move inside the same query rebuilds nothing.
   const menuMode = trigger?.kind ?? null
   const menuQuery = trigger?.query ?? ''
+  const peerSource = usePeerMenuSource(input.peers, menuMode === 'peer' ? menuQuery : null)
+  const { roster: peerRoster, modelsOf } = peerSource
   const rows = useMemo<ComposerMenuRow[]>(() => {
+    if (menuMode === 'peer') {
+      return input.peers
+        ? mobileComposerPeerItems({ query: menuQuery, roster: peerRoster, modelsOf })
+        : []
+    }
     if (menuMode === 'file') {
       return rankSuggestions(filePaths, menuQuery).map((path) => ({
         kind: 'file' as const,
@@ -85,7 +146,17 @@ export function useMobileNativeChatComposerMenu(input: {
       query: menuQuery
     })
     return narrowedMenuItems(items, menuKind)
-  }, [agent, filePaths, menuKind, menuMode, menuQuery, structuredCatalog])
+  }, [
+    agent,
+    filePaths,
+    input.peers,
+    menuKind,
+    menuMode,
+    menuQuery,
+    modelsOf,
+    peerRoster,
+    structuredCatalog
+  ])
 
   const notes = useMemo(
     () =>
@@ -114,7 +185,11 @@ export function useMobileNativeChatComposerMenu(input: {
   }
 
   const pick = (row: ComposerMenuRow): void => {
-    if (!trigger) {
+    if (
+      !trigger ||
+      row.kind === 'peer-note' ||
+      (row.kind === 'peer' && row.disabledReason !== null)
+    ) {
       return
     }
     setMenuKind(null)
@@ -126,7 +201,14 @@ export function useMobileNativeChatComposerMenu(input: {
       placeCaret(row.token.length + 1)
       return
     }
-    const next = applyAutocomplete(value, trigger, composerMenuInsertText(row))
+    // picking /debate fills in its peer mention, as desktop's row does, and opens the `@@` menu
+    const debate = row.kind === 'command' && row.token === DEBATE_COMMAND_PREFIX.trimEnd()
+    const next = applyAutocomplete(
+      value,
+      trigger,
+      debate ? `${DEBATE_COMMAND_PREFIX}@@` : composerMenuInsertText(row),
+      { open: debate || (row.kind === 'peer' && row.open) }
+    )
     setDraft(next.text)
     placeCaret(next.cursor)
   }

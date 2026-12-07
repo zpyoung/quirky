@@ -371,6 +371,44 @@ function OptionList({ options }: { options: readonly DecisionOption[] }): React.
   )
 }
 
+/** The bordered block a detail sheet opens with: what was asked. */
+export function DetailRequestFrame({
+  testId,
+  children
+}: {
+  testId: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <section
+      data-testid={testId}
+      className="flex flex-col gap-2 rounded-lg border border-border/50 p-3 text-sm"
+    >
+      {children}
+    </section>
+  )
+}
+
+/** Why something always comes to you, as a badge with one line under it. */
+export function DetailFloorNotice({
+  testId,
+  badge,
+  note
+}: {
+  testId: string
+  badge: string
+  note: string
+}): React.JSX.Element {
+  return (
+    <div className="flex flex-col gap-1">
+      <Badge variant="secondary" data-testid={testId} className="self-start">
+        {badge}
+      </Badge>
+      <p className="text-muted-foreground">{note}</p>
+    </div>
+  )
+}
+
 function RequestSection({
   workstream,
   decision,
@@ -389,10 +427,7 @@ function RequestSection({
   ]
   const waiting = decision.state === 'waiting-on-you'
   return (
-    <section
-      data-testid="decision-request"
-      className="flex flex-col gap-2 rounded-lg border border-border/50 p-3 text-sm"
-    >
+    <DetailRequestFrame testId="decision-request">
       {presented ? (
         <div data-testid="decision-request-original" className="flex flex-col gap-1">
           <h3 className="font-semibold">
@@ -418,20 +453,17 @@ function RequestSection({
         {waiting ? null : <OptionList options={presented?.options ?? decision.options} />}
       </div>
       {decision.floor !== null ? (
-        <div className="flex flex-col gap-1">
-          <Badge variant="secondary" data-testid="decision-floor-badge" className="self-start">
-            {`${translate(
-              'components.fork-workstreams.dashboard.detailFloorBadge',
-              'Always comes to you'
-            )} · ${floorReason(decision)}`}
-          </Badge>
-          <p className="text-muted-foreground">
-            {translate(
-              'components.fork-workstreams.dashboard.detailFloorNote',
-              'The liaison can’t settle this, even with precedent.'
-            )}
-          </p>
-        </div>
+        <DetailFloorNotice
+          testId="decision-floor-badge"
+          badge={`${translate(
+            'components.fork-workstreams.dashboard.detailFloorBadge',
+            'Always comes to you'
+          )} · ${floorReason(decision)}`}
+          note={translate(
+            'components.fork-workstreams.dashboard.detailFloorNote',
+            'The liaison can’t settle this, even with precedent.'
+          )}
+        />
       ) : null}
       {refs.length > 0 ? (
         <p className="text-muted-foreground">
@@ -440,7 +472,7 @@ function RequestSection({
           })}
         </p>
       ) : null}
-    </section>
+    </DetailRequestFrame>
   )
 }
 

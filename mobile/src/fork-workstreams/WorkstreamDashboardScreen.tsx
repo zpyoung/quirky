@@ -13,6 +13,11 @@ import { ChevronLeft } from 'lucide-react-native'
 import { isStructuredAgentId } from '../../../src/shared/agent-session-provider-handle'
 import type { Decision } from '../../../src/shared/fork-workstreams/workstream-decision-types'
 import type { PipelineRun } from '../../../src/shared/fork-workstreams/workstream-pipeline-types'
+import {
+  isDecisionWaitingOnYou,
+  workstreamQuestionTotal,
+  workstreamSessionAsking
+} from '../../../src/shared/fork-workstreams/workstream-questions'
 import type { Todo } from '../../../src/shared/fork-workstreams/workstream-types'
 import { MobileSegmentedControl, type MobileSegment } from '../components/MobileSegmentedControl'
 import { triggerError, triggerSelection } from '../platform/haptics'
@@ -37,15 +42,6 @@ import {
 
 type DashboardSegment = 'dashboard' | 'liaison' | 'orchestrator'
 
-/** A batched decision is the liaison's to hold until its batch is sent; an unbatched one is answerable at once. */
-function isWaitingOnYou(decision: Decision): boolean {
-  return (
-    decision.state === 'waiting-on-you' &&
-    !decision.retired &&
-    (decision.batchId === null || decision.sentAt !== null)
-  )
-}
-
 function chatNotice(entry: WorkstreamEntry): string | null {
   const { liaison } = entry
   if (!entry.liaisonEnabled) {
@@ -61,18 +57,29 @@ function chatNotice(entry: WorkstreamEntry): string | null {
 }
 
 function segmentsOf(entry: WorkstreamEntry | null): readonly MobileSegment<DashboardSegment>[] {
+  const questions = entry?.summary.rollup.questions
+  const asking = questions ? workstreamSessionAsking(questions) : null
   return [
     { value: 'dashboard', label: 'Dashboard' },
     {
       value: 'liaison',
-      label: entry !== null && !entry.liaisonEnabled ? 'Liaison · off' : 'Liaison'
+      label: entry !== null && !entry.liaisonEnabled ? 'Liaison · off' : 'Liaison',
+      ...(asking?.liaison ? { attention: true } : {})
     },
-    { value: 'orchestrator', label: 'Orchestrator', muted: true }
+    {
+      value: 'orchestrator',
+      label: 'Orchestrator',
+      muted: true,
+      ...(asking?.orchestrator ? { attention: true } : {})
+    }
   ]
 }
 
 function needsYouCount(entry: WorkstreamEntry): number {
-  return entry.summary.rollup.needsYou + entry.decisions.filter(isWaitingOnYou).length
+  const { rollup } = entry.summary
+  return rollup.questions
+    ? workstreamQuestionTotal(rollup.needsYou, rollup.questions)
+    : rollup.needsYou + entry.decisions.filter(isDecisionWaitingOnYou).length
 }
 
 function StatusSummary({
@@ -158,7 +165,7 @@ function DecisionCards({
   const [answered, setAnswered] = useState<Readonly<Record<string, string>>>({})
   const [index, setIndex] = useState(0)
   const waiting = decisions.filter(
-    (decision) => isWaitingOnYou(decision) && answered[decision.id] !== decision.updatedAt
+    (decision) => isDecisionWaitingOnYou(decision) && answered[decision.id] !== decision.updatedAt
   )
   if (waiting.length === 0) {
     return null

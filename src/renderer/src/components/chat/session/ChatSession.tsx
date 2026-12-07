@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { structuredAgentSessionPaneKey } from '../../../../../shared/structured-agent-session-projection'
 import { pendingPromptsAllUnanswerableHere } from '../../../../../shared/agent-session-approval-subject'
 import { dispatchWasWithdrawn } from '../../../../../shared/structured-agent-session-dispatch-rejection'
@@ -41,7 +41,11 @@ import { useStructuredAgentSession } from '@/components/native-chat/use-structur
 import { useStructuredAgentSessionDeliveryNotices } from '@/components/native-chat/use-structured-agent-session-delivery-notices'
 import { useWorkstreamOrchestratorNotice } from '@/components/fork-workstreams/use-workstream-orchestrator-notice'
 import { useStructuredAgentSessionStartFailureFacts } from '@/components/native-chat/use-structured-agent-session-start-failure-facts'
-import { ChatView } from '../ChatView'
+import { ChatView, useTabTitle } from '../ChatView'
+import { PeerSessionFooter } from '../consult/PeerSessionFooter'
+import { useConsult } from '../consult/use-consult'
+import { useConsultTurnEnv } from '../consult/use-consult-turn-env'
+import { usePeerSession } from '../consult/use-peer-session'
 import { BrainstormEmptyState } from '../brainstorm/BrainstormEmptyState'
 import { BrainstormPanel } from '../brainstorm/BrainstormPanel'
 import { BrainstormSpecReviewView } from '../brainstorm/BrainstormSpecReviewView'
@@ -57,6 +61,7 @@ import { ChatErrorActionsProvider } from '../turn/chat-error-actions'
 import { useChatMarkdownWiring } from '../turn/use-chat-markdown-wiring'
 import type { ComposerHandle } from '../composer/composer-types'
 import { BackgroundTasksPanel } from './BackgroundTasksPanel'
+import type { AvatarFeed } from '../../avatar/blocks/avatar-block-feed'
 import { ChatFindBar } from './ChatFindBar'
 import { chatFindGeometry, chatFindScrollDelta } from './chat-find-visibility'
 import { ChatSessionComposer } from './ChatSessionComposer'
@@ -76,6 +81,21 @@ export type ChatSessionProps = {
   isVisible: boolean
   /** This pane's split group holds focus; a revealed sibling column must not take the caret. */
   isFocusedGroup: boolean
+  /** The avatar's chat mounted in the sidebar: its own header and slots, sends that queue and never
+   *  steer, and a focus request in place of the reveal focus a sidebar mount must not run. */
+  avatar?: AvatarChatMount
+}
+
+export type AvatarChatMount = {
+  header: ReactNode
+  aboveComposer?: ReactNode
+  emptyState?: ReactNode
+  /** Prepended to each message as it is sent; null sends the text alone. */
+  takeMessagePrefix: () => string | null
+  /** Each new value focuses the composer. */
+  focusRequest: number
+  /** The avatar's state, rules and log, which draw Quirky's own rows and claim chips in the chat. */
+  feed?: AvatarFeed
 }
 
 type OpenPanel =
@@ -92,13 +112,16 @@ const TRANSCRIPT_SCROLL_SELECTOR = '[data-native-chat-scroll]'
  * `ChatView` with the composer, panels, dock, background tasks and find supplied.
  */
 export function ChatSession(props: ChatSessionProps): React.JSX.Element {
-  const { tabId, groupId, sessionId, target, isVisible, isFocusedGroup } = props
+  const { tabId, groupId, sessionId, target, isVisible, isFocusedGroup, avatar } = props
   const agent = useLiveChatAgent(sessionId, target, props.agent)
   const ownerWorktreeId = useNativeChatTabOwnerWorktreeId(tabId)
   const provisionalLaunch = useNativeChatProvisionalLaunch(ownerWorktreeId, sessionId)
   const hostExecution = useStructuredAgentSessionHostExecution(sessionId, target)
   const paneKey = useMemo(() => structuredAgentSessionPaneKey(tabId, sessionId), [sessionId, tabId])
-  const queueFollowUps = useAppStore((store) => store.settings?.nativeChatQueueFollowUps !== false)
+  const queueFollowUpsSetting = useAppStore(
+    (store) => store.settings?.nativeChatQueueFollowUps !== false
+  )
+  const queueFollowUps = avatar !== undefined || queueFollowUpsSetting
   const rootRef = useRef<HTMLDivElement>(null)
   const composerRef = useRef<ComposerHandle>(null)
   const composerFocus = useRef<NativeChatComposerFocusHandle>({
@@ -147,17 +170,25 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
   const hostHeld = hostPermission.sendBlockedReason !== null
   const install = useNativeChatInstallSlot({ target, agent, isVisible }, agentLabel, 'strip')
 
+  const neverSteers = avatar !== undefined
   const queue = useMemo<StructuredAgentSessionQueuedMessagesController>(
     () =>
-      hostHeld
+      neverSteers
         ? {
             ...controller.queuedMessages,
             steer: async () => undefined,
-            resume: async () => false,
-            steerNewest: () => false
+            steerNewest: () => false,
+            ...(hostHeld ? { resume: async () => false } : {})
           }
-        : controller.queuedMessages,
-    [controller.queuedMessages, hostHeld]
+        : hostHeld
+          ? {
+              ...controller.queuedMessages,
+              steer: async () => undefined,
+              resume: async () => false,
+              steerNewest: () => false
+            }
+          : controller.queuedMessages,
+    [controller.queuedMessages, hostHeld, neverSteers]
   )
 
   const needsFailureFacts =
@@ -213,9 +244,34 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
     notices.push(orchestratorNotice)
   }
 
+  const { peer, refresh: refreshPeer } = usePeerSession(
+    target,
+    sessionId,
+    provisionalLaunch.transportEnabled,
+    isVisible,
+    hostExecution.optionStamp
+  )
+  const consult = useConsult({
+    sessionId,
+    target,
+    fence: controller.fence,
+    ...(peer ? { leadSessionId: peer.leadSessionId } : {})
+  })
+  const chatLabel = useTabTitle(tabId) ?? agentLabel
+  const consultTurnEnv = useConsultTurnEnv({
+    consult,
+    target,
+    journalItems: controller.journalItems,
+    worktreeId: ownerWorktreeId,
+    tabId,
+    chatLabel,
+    leadLabel: agentLabel
+  })
+
   const promptsUnanswerable = pendingPromptsAllUnanswerableHere(controller.prompts)
+  // a peer session takes no messages, so nothing may pull focus to a composer it doesn't have
   const composerReady =
-    (controller.prompts.length === 0 || promptsUnanswerable) && !readFailedFinally
+    (controller.prompts.length === 0 || promptsUnanswerable) && !readFailedFinally && !peer
   useNativeChatComposerRevealFocus({
     tabId,
     rootRef,
@@ -224,6 +280,13 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
     isFocusedGroup,
     composerReady: composerReady && install.slot.kind !== 'install'
   })
+
+  const focusRequest = avatar?.focusRequest ?? 0
+  useEffect(() => {
+    if (focusRequest > 0) {
+      composerRef.current?.focus()
+    }
+  }, [focusRequest])
 
   const revealFindMatch = useCallback((match: Range, bar: DOMRectReadOnly | null) => {
     const scroller = rootRef.current?.querySelector<HTMLElement>(TRANSCRIPT_SCROLL_SELECTOR)
@@ -403,6 +466,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
           agent={agent}
           target={target}
           tabId={tabId}
+          {...(avatar?.feed ? { avatarFeed: avatar.feed } : {})}
           onOpenPlan={onOpenPlan}
           onOpenVisual={onOpenVisual}
           onForked={onForked}
@@ -415,6 +479,13 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
           brainstormPanel={brainstormPanel}
           reviewView={reviewView}
           onOpenBrainstormPanel={onOpenBrainstormPanel}
+          {...(avatar
+            ? {
+                header: avatar.header,
+                aboveComposer: avatar.aboveComposer,
+                emptyState: avatar.emptyState
+              }
+            : {})}
           {...(brainstormAwaitsIdea
             ? {
                 emptyState: <BrainstormEmptyState />,
@@ -434,8 +505,26 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
             />
           }
           findBar={find.isOpen ? <ChatFindBar find={find} isVisible={isVisible} /> : undefined}
+          {...(peer || avatar ? {} : { consult: consultTurnEnv })}
           composer={
-            readFailedFinally ? undefined : (
+            readFailedFinally ? undefined : peer ? (
+              <PeerSessionFooter
+                notices={notices}
+                peerName={peer.name}
+                retired={peer.retired}
+                onStartFresh={
+                  consult.served && !peer.retired
+                    ? async () => {
+                        const took = await consult.actions.startFresh(peer.peerKey)
+                        if (took) {
+                          refreshPeer()
+                        }
+                        return took
+                      }
+                    : undefined
+                }
+              />
+            ) : (
               <>
                 {composerReady ? (
                   <NativeChatInstallSlot slot={install.slot} agentLabel={agentLabel} />
@@ -460,7 +549,12 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
                   onStop={stopControls.composer.onStop}
                   notices={notices}
                   onError={reportComposerError}
-                  brainstorm={{ awaitingIdea: brainstormAwaitsIdea, start: startBrainstorm }}
+                  {...(avatar
+                    ? { avatar: { takeMessagePrefix: avatar.takeMessagePrefix } }
+                    : {
+                        brainstorm: { awaitingIdea: brainstormAwaitsIdea, start: startBrainstorm },
+                        consult
+                      })}
                 />
               </>
             )

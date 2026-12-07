@@ -277,6 +277,17 @@ describe('mobile RPC allowlist', () => {
       'agentSession.brainstorm.readMock',
       'agentSession.brainstorm.readSpec',
       'agentSession.brainstorm.readDraft',
+      'agentSession.consult.ownerSend',
+      'agentSession.consult.retry',
+      'agentSession.consult.stopPeer',
+      'agentSession.consult.startFresh',
+      'agentSession.consult.markOpen',
+      'agentSession.consult.resolve',
+      'agentSession.consult.continueToLead',
+      'agentSession.consult.debate.start',
+      'agentSession.consult.debate.control',
+      'agentSession.consult.debate.saveDecision',
+      'agentSession.consult.roster',
       'agentSession.hold',
       'agentSession.release'
     ])

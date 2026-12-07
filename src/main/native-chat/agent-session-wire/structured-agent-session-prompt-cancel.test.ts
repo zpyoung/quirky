@@ -19,6 +19,8 @@ import { cancelStructuredAgentSessionPrompt } from './structured-agent-session-p
 import type { AgentSessionPromptCancelRoute } from './structured-agent-session-adapter-stop'
 import { codexProviderHandle } from '../../../shared/agent-session-provider-handle-encoding'
 import { NO_STRUCTURED_AGENTS } from './structured-agent-session-adapter-router-test-support'
+import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
+import { registerHostQuestion } from '../consult/host-question-prompts'
 
 const IDENTITY: AgentSessionJournalIdentity = {
   sessionId: 'session-1',
@@ -358,6 +360,30 @@ describe("a card's own Cancel, as its provider answers it", () => {
       expect(routes.interrupt).toHaveBeenCalledOnce()
       expect(dismissPrompt).not.toHaveBeenCalled()
     })
+  })
+
+  it('dismisses a question Quirky asked and answers it as no choice, stopping nothing', async () => {
+    const answered = vi.fn()
+    const release = registerHostQuestion(
+      'session-1',
+      agentJournalItemKey(PROMPT_IDENTITY),
+      answered
+    )
+    try {
+      const { result, routes, answerPrompt, dismissPrompt, card } = await cancelCard({
+        kind: 'stop'
+      })
+
+      expect(result).toEqual({ ok: true, value: { turnId: 'turn-1', cancelled: true } })
+      expect(routes.stop).not.toHaveBeenCalled()
+      expect(routes.interrupt).not.toHaveBeenCalled()
+      expect(dismissPrompt).not.toHaveBeenCalled()
+      expect(answerPrompt).not.toHaveBeenCalled()
+      expect(card).toMatchObject({ resolution: { state: 'cancelled', resolvedBy: 'client-1' } })
+      expect(answered).toHaveBeenCalledWith(null)
+    } finally {
+      release()
+    }
   })
 
   it('interrupts the turn holding the card for a provider that gives no answer', async () => {

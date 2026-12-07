@@ -1,0 +1,243 @@
+{
+  "components": {
+    "avatar": {
+      "blocks": {
+        "action": {
+          "failed": "failed: {{code}}",
+          "unknown": "Acted",
+          "verb": {
+            "addedRule": "Added a rule",
+            "commandedWatcher": "Changed watcher",
+            "createdAutomation": "Created an automation",
+            "createdWorktree": "Created a worktree",
+            "editedAutomation": "Edited automation",
+            "editedLoop": "Edited loop",
+            "enrolledWatcher": "Enrolled a watcher",
+            "lookedUp": "Looked something up",
+            "mergedReview": "Merged review",
+            "messagedLiaison": "Messaged liaison",
+            "notedDirective": "Noted a directive",
+            "passedItems": "Passed items to you",
+            "pausedLoop": "Paused loop",
+            "ranAutomation": "Ran automation",
+            "removedRule": "Removed a rule",
+            "removedWorktree": "Removed worktree",
+            "resumedLoop": "Resumed loop",
+            "settledItem": "Settled an item",
+            "startedAgent": "Started an agent",
+            "startedLoop": "Started a loop",
+            "startedWorkstream": "Started a workstream",
+            "steeredLoop": "Steered loop",
+            "stoppedLoop": "Stopped loop"
+          }
+        },
+        "approve": "Approve",
+        "askGone": "That question is no longer waiting.",
+        "batch": {
+          "agent_one": "{{count}} agent",
+          "agent_other": "{{count}} agents",
+          "allAnswered": "All {{count}} answered",
+          "answered": "{{count}} already answered",
+          "blocksWork": "blocks work",
+          "from": "from {{sources}}",
+          "loop_one": "{{count}} loop",
+          "loop_other": "{{count}} loops",
+          "needYou": "{{count}} need you",
+          "other_one": "{{count}} other",
+          "other_other": "{{count}} others",
+          "watcher_one": "{{count}} watcher",
+          "watcher_other": "{{count}} watchers",
+          "workstream_one": "{{count}} workstream",
+          "workstream_other": "{{count}} workstreams"
+        },
+        "claim": {
+          "checked": "{{label}} · {{state}} · checked {{time}}",
+          "relayed": "per {{source}} · {{age}}"
+        },
+        "day": {
+          "actions_one": "{{count}} action",
+          "actions_other": "{{count}} actions",
+          "passed_one": "{{count}} passed to you",
+          "passed_other": "{{count}} passed to you",
+          "quiet": "Nothing new in the log",
+          "refused_one": "{{count}} refused by Quirky",
+          "refused_other": "{{count}} refused by Quirky",
+          "settled_one": "{{count}} settled for you",
+          "settled_other": "{{count}} settled for you",
+          "since": "Since {{time}}: {{counts}}",
+          "youActed_one": "{{count}} change by you",
+          "youActed_other": "{{count}} changes by you"
+        },
+        "details": "Details",
+        "kind": {
+          "ask": "Question",
+          "failed": "Failed",
+          "finished": "Finished",
+          "heimdallApproval": "Watcher approval",
+          "heimdallEscalation": "Watcher escalation",
+          "loopCap": "Loop reached its cap",
+          "loopNeedsYou": "Loop needs you",
+          "loopPaused": "Loop paused",
+          "reopened": "Reopened",
+          "workstreamDecision": "Workstream decision",
+          "workstreamEscalation": "Workstream escalation"
+        },
+        "loop": {
+          "extend": "Extend and resume",
+          "resume": "Resume",
+          "stop": "Stop"
+        },
+        "openOnHost": "Open on {{host}}",
+        "pairedHost": "paired host",
+        "refreshed": "Avatar refreshed · {{time}}",
+        "rule": {
+          "enforced": "Enforced by Quirky",
+          "makeRule": "Make it a rule",
+          "notNow": "Not now",
+          "saved": "Rule saved:",
+          "shown": "Shown to the avatar",
+          "suggests": "Avatar suggests a rule"
+        },
+        "scope": {
+          "change": "Change scope",
+          "chip": "Scope: {{scope}}",
+          "global": "all projects",
+          "narrow": "Applies to",
+          "project": "project: {{name}}",
+          "repo": "repo: {{name}}",
+          "workstream": "workstream: {{name}}"
+        },
+        "settled": {
+          "reopen": "Reopen",
+          "reopened": "Reopened",
+          "title": "Settled for you",
+          "underRule": "under “{{rule}}”"
+        }
+      },
+      "composer": {
+        "disabled": "The avatar isn't running",
+        "label": "Message the avatar",
+        "placeholder": "Message the avatar…",
+        "send": "Send"
+      },
+      "context": {
+        "clear": "Don't send what you're looking at",
+        "home": "Home",
+        "seeing": "Seeing",
+        "view": {
+          "activity": "Activity",
+          "automations": "Automations",
+          "avatarRules": "Avatar rules",
+          "heimdall": "Heimdall",
+          "issues": "Issues",
+          "ledger": "Ledger",
+          "mobile": "Quirky Mobile",
+          "settings": "Settings",
+          "skills": "Skills",
+          "space": "Space",
+          "tasks": "Tasks",
+          "workstreamDashboard": "Workstream dashboard",
+          "workstreamsArchive": "Archived workstreams"
+        }
+      },
+      "coverage": {
+        "label": "Can settle:",
+        "noneChosen": "With nothing chosen, this rule can’t settle anything.",
+        "nothing": "Can’t settle anything: it covers no kinds of item. Ask the avatar to suggest it again for the items you want it to handle."
+      },
+      "down": {
+        "crashed": "The avatar isn't running, so workstreams, loops and agents are reaching you directly.",
+        "disabled": "The avatar is off, so workstreams, loops and agents reach you directly.",
+        "noEngine": "The avatar's engine can't run it. Choose Claude in Settings.",
+        "openSettings": "Open settings",
+        "restart": "Restart",
+        "restartBudget": "The avatar stopped after restarting too often, so workstreams, loops and agents reach you directly.",
+        "turnOn": "Turn on",
+        "usage": "The avatar ran out of usage, so workstreams, loops and agents reach you directly until it resets."
+      },
+      "empty": {
+        "greeting": "Hi. I'm your way into everything running in Quirky. Tell me what you want done and I'll start it, and I'll bring you anything that needs a decision.",
+        "nothingWaiting": "nothing waiting on you",
+        "projects_one": "{{count}} project",
+        "projects_other": "{{count}} projects",
+        "status": "Right now: {{projects}}, {{workstreams}}, {{waiting}}.",
+        "waiting": "{{count}} waiting on you",
+        "workstreams_one": "{{count}} workstream running",
+        "workstreams_other": "{{count}} workstreams running"
+      },
+      "floor": {
+        "badge": "Always comes to you · {{reason}}",
+        "fromHost": "{{source}} · on {{host}}",
+        "meta": "{{kind}} · {{source}} · asked {{time}}",
+        "noSummary": "The avatar added no summary.",
+        "note": "The avatar can’t settle this, whatever the rules say.",
+        "originalWords": "What the requester wrote",
+        "reason": {
+          "approval": "needs your approval",
+          "irreversible": "can’t be undone",
+          "scopeChange": "changes scope"
+        },
+        "summary": "Avatar’s summary",
+        "yourAnswer": "Your answer"
+      },
+      "header": {
+        "name": "Avatar",
+        "rules": "Rules ({{count}})",
+        "stopped": "stopped",
+        "usage": "{{percent}}% used",
+        "usageWithReset": "{{percent}}% used · resets {{time}}"
+      },
+      "items": {
+        "dismiss": "Dismiss",
+        "namedLiaison": "{{name}} liaison",
+        "namedLoop": "{{name}} loop",
+        "namedWatcher": "{{name}} watcher"
+      },
+      "pane": {
+        "starting": "The avatar is starting…"
+      },
+      "rules": {
+        "acceptedSuggestion": "Accepted suggestion {{day}}",
+        "back": "Avatar",
+        "confirm": "Confirm",
+        "description": "What the avatar and your workstream liaisons follow. Say \"forget that rule\" in chat or remove one here.",
+        "empty": "No rules yet. Tell the avatar \"from now on…\" or \"always ask before…\" and it shows up here.",
+        "enforced": "Enforced by Quirky",
+        "floorBody": "Destructive actions and Quirky's approval categories · anything outside the work you gave it · changes to a goal's scope or acceptance · anything irreversible",
+        "floorTitle": "Always comes to you (fixed)",
+        "proposed": "Proposed",
+        "remove": "Remove",
+        "scopeGlobal": "all projects",
+        "scopeProject": "project: {{name}}",
+        "scopeRepo": "repo: {{name}}",
+        "scopeWorkstream": "workstream: {{name}}",
+        "shown": "Shown to the avatar",
+        "shownWithLiaison": "Shown to the avatar and liaison",
+        "suggested": "Suggested {{day}}",
+        "title": "Rules",
+        "youSaid": "You said this {{day}}"
+      },
+      "settings": {
+        "description": "One always-on agent chat into everything running in Quirky.",
+        "enabled": "Run the avatar",
+        "enabledHint": "While it is off, workstreams, loops and agents reach you directly.",
+        "engine": "Engine",
+        "engineHint": "Claude is the only engine that can run the avatar.",
+        "keywordAssistant": "assistant",
+        "keywordAvatar": "avatar",
+        "keywordEngine": "engine",
+        "title": "Avatar",
+        "unavailable": "This host doesn't run the avatar."
+      },
+      "status": {
+        "idleAria": "Open the avatar",
+        "needsYou": "{{count}} need you",
+        "needsYouAria": "{{count}} need you. Click to open the avatar.",
+        "off": "Avatar off",
+        "offAria": "The avatar is off. Click to open it.",
+        "stopped": "Avatar stopped",
+        "stoppedAria": "The avatar isn't running; {{count}} reaching you directly. Click to open it."
+      }
+    }
+  }
+}

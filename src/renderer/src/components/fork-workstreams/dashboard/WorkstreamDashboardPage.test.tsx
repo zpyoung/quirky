@@ -8,6 +8,10 @@ import type {
   WorkstreamLiaison
 } from '../../../../../shared/fork-workstreams/workstream-decision-types'
 import type { Workstream } from '../../../../../shared/fork-workstreams/workstream-types'
+import {
+  structuredAgentSessionPaneKey,
+  structuredAgentSessionTabId
+} from '../../../../../shared/structured-agent-session-projection'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { WorkstreamMemberSession } from '@/fork-workstreams/workstream-selectors'
 import type { WorktreeCardPrDisplay } from '@/components/sidebar/worktree-card-pr-display'
@@ -29,6 +33,8 @@ const mocks = vi.hoisted(() => {
     focusWorkstreamHome: vi.fn((..._args: unknown[]) => true),
     openDoc: vi.fn(),
     sendMessage: vi.fn(),
+    callConsult: vi.fn(),
+    consultServed: { value: false },
     journalItems,
     referenceDetails: vi.fn((..._args: unknown[]) => ({})),
     branch,
@@ -75,7 +81,22 @@ vi.mock('./use-member-branch-review', async (importOriginal) => ({
 }))
 
 vi.mock('@/components/native-chat/use-structured-agent-session-read', () => ({
-  useStructuredAgentSessionRead: () => ({ state: { items: mocks.journalItems } })
+  useStructuredAgentSessionRead: () => ({ state: { items: mocks.journalItems, fence: 4 } })
+}))
+
+vi.mock('@/runtime/structured-agent-session-host-capability', async (importOriginal) => {
+  const { AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY } =
+    await import('../../../../../shared/consult/consult-capability')
+  const original = await importOriginal<Record<string, unknown>>()
+  return {
+    ...original,
+    useStructuredAgentSessionHostCapability: (_target: unknown, capability: string) =>
+      capability === AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY && mocks.consultServed.value
+  }
+})
+
+vi.mock('@/components/chat/consult/consult-call', () => ({
+  callConsult: (...args: unknown[]) => mocks.callConsult(...args)
 }))
 
 vi.mock('@/components/native-chat/structured-agent-session-message-sender', () => ({
@@ -215,6 +236,16 @@ function setState(ws: Workstream | null, extra: Record<string, unknown> = {}): v
     setWorkstreamDashboardTab: mocks.setWorkstreamDashboardTab,
     runtimeStatusByEnvironmentId: new Map(),
     pendingAsksByPaneKey: {},
+    tabsByWorktree: {},
+    agentStatusByPaneKey: {},
+    retainedAgentsByPaneKey: {},
+    migrationUnsupportedByPtyId: {},
+    runtimeAgentOrchestrationByPaneKey: {},
+    terminalLayoutsByTabId: {},
+    ptyIdsByTabId: {},
+    runtimePaneTitlesByTabId: {},
+    acknowledgedAgentsByPaneKey: {},
+    agentStatusEpoch: 1,
     unifiedTabsByWorktree: {
       'folder:home-1': [
         sessionTab(LIAISON_SESSION, 'Liaison'),
@@ -262,6 +293,8 @@ beforeEach(() => {
   mocks.sessions = []
   mocks.journalItems = []
   mocks.branch.review = null
+  mocks.consultServed.value = false
+  mocks.callConsult.mockResolvedValue({})
   mocks.runWorkstreamMutation.mockResolvedValue({})
   mocks.sendMessage.mockReturnValue({
     clientMessageId: 'msg-1',
@@ -336,6 +369,22 @@ describe('WorkstreamDashboardPage', () => {
         sessionId: ORCHESTRATOR_SESSION
       })
     )
+  })
+
+  it('shows a question dot on the tab whose chat has an open ask', async () => {
+    const paneKey = structuredAgentSessionPaneKey(
+      structuredAgentSessionTabId(LIAISON_SESSION),
+      LIAISON_SESSION
+    )
+    setState(workstream(), {
+      pendingAsksByPaneKey: {
+        [paneKey]: [{ askId: 'ask-1', paneKey, status: 'pending', spec: null, partial: {} }]
+      }
+    })
+    const container = await renderPage()
+
+    expect(byTestId(container, 'liaison-tab-question')).toHaveLength(1)
+    expect(byTestId(container, 'orchestrator-tab-question')).toHaveLength(0)
   })
 
   it('switches tabs through the store when a trigger is chosen', async () => {
@@ -432,6 +481,63 @@ describe('WorkstreamDashboardPage', () => {
       text: 'the reconnect test landed, drop that risk'
     })
     expect(input.value).toBe('')
+  })
+
+  it('routes @@ mentions and /debate to consult only when the host serves consults', async () => {
+    const submit = async (input: HTMLInputElement, text: string): Promise<void> => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await act(async () => {
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      })
+    }
+    mocks.consultServed.value = true
+    setState(workstream())
+    const served = await renderPage()
+    const input = served.querySelector<HTMLInputElement>('[data-testid="docked-composer-input"]')!
+
+    await submit(input, '@@neon is the retry budget right?')
+    await submit(input, '/debate @@neon 2 cache invalidation')
+
+    expect(mocks.sendMessage).not.toHaveBeenCalled()
+    expect(mocks.callConsult.mock.calls.map(([call]) => call)).toEqual([
+      expect.objectContaining({
+        sessionId: LIAISON_SESSION,
+        fence: 4,
+        method: 'agentSession.consult.ownerSend',
+        fields: { leadSessionId: LIAISON_SESSION, text: '@@neon is the retry budget right?' }
+      }),
+      expect.objectContaining({
+        method: 'agentSession.consult.debate.start',
+        fields: {
+          leadSessionId: LIAISON_SESSION,
+          peer: { kind: 'name', name: 'neon' },
+          rounds: 2,
+          topic: 'cache invalidation'
+        }
+      })
+    ])
+    expect(input.value).toBe('')
+
+    await submit(input, '/debate @@neon')
+    expect(mocks.callConsult).toHaveBeenCalledTimes(2)
+    expect(input.value).toBe('/debate @@neon')
+    expect(served.querySelector('[role="alert"]')?.textContent).toContain('Use /debate')
+
+    act(() => mountedRoots.splice(0).forEach((root) => root.unmount()))
+    mocks.consultServed.value = false
+    const older = await renderPage()
+    await submit(
+      older.querySelector<HTMLInputElement>('[data-testid="docked-composer-input"]')!,
+      '@@neon is the retry budget right?'
+    )
+
+    expect(mocks.callConsult).toHaveBeenCalledTimes(2)
+    expect(mocks.sendMessage.mock.calls[0][0]).toMatchObject({
+      text: '@@neon is the retry budget right?'
+    })
   })
 
   it('keeps the typed text and says so when the host does not take the message', async () => {

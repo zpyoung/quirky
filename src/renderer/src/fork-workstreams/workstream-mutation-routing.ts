@@ -9,7 +9,8 @@ import type {
   WorkstreamSetLiaisonEnabledParams,
   WorkstreamSummaryMarkSeenParams,
   WorkstreamTodoAddParams,
-  WorkstreamTodoUpdateParams
+  WorkstreamTodoUpdateParams,
+  WorkstreamUpdateSettingsParams
 } from '../../../shared/fork-workstreams/workstream-types'
 import type {
   StageAdvanceResult,
@@ -46,6 +47,7 @@ export type WorkstreamMutationShapes = {
     params: WorkstreamStageSkipRequestParams
     result: WorkstreamStageSkipRequestResult
   }
+  updateSettings: { params: WorkstreamUpdateSettingsParams; result: WorkstreamMutationResult }
 }
 
 export type WorkstreamMutationMethod = keyof WorkstreamMutationShapes
@@ -68,7 +70,8 @@ const RPC_METHOD_BY_MUTATION = {
   pipelineApply: 'workstream.pipelineApply',
   pipelineSwitch: 'workstream.pipelineSwitch',
   stageAdvance: 'workstream.stageAdvance',
-  stageSkipRequest: 'workstream.stageSkipRequest'
+  stageSkipRequest: 'workstream.stageSkipRequest',
+  updateSettings: 'workstream.updateSettings'
 } as const satisfies Record<WorkstreamMutationMethod, WorkstreamRpcMethod | WorkstreamPipelineRpcMethod>
 
 const LOCAL_MUTATION_CALLERS: {
@@ -88,7 +91,8 @@ const LOCAL_MUTATION_CALLERS: {
   pipelineApply: (bridge, params) => bridge.pipelineApply(params),
   pipelineSwitch: (bridge, params) => bridge.pipelineSwitch(params),
   stageAdvance: (bridge, params) => bridge.stageAdvance(params),
-  stageSkipRequest: (bridge, params) => bridge.stageSkipRequest(params)
+  stageSkipRequest: (bridge, params) => bridge.stageSkipRequest(params),
+  updateSettings: (bridge, params) => bridge.updateSettings(params)
 }
 
 /** This window has no preload workstreams bridge to carry a mutation for a locally owned record. */

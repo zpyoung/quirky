@@ -152,14 +152,14 @@ export function applyUserSettlementInDraft(
   stageRunner: StageHookRunner | null,
   pushActivity: (draft: Workstream, kind: ActivityKind, summary: string, subject: string) => void
 ): {
-  settled: { askId: string | null; batchId: string | null } | null
+  settled: { decisionId: string; askId: string | null; batchId: string | null } | null
   postCommit: (() => Promise<void>) | null
 } {
   const decision = (draft.decisions ?? []).find((candidate) => candidate.id === decisionId)
   if (!decision || decision.state !== 'waiting-on-you' || decision.askId !== expectedAskId) {
     return { settled: null, postCommit: null }
   }
-  const settled = { askId: decision.askId, batchId: decision.batchId }
+  const settled = { decisionId: decision.id, askId: decision.askId, batchId: decision.batchId }
   decision.state = 'settled'
   decision.askId = null
   decision.settlement = settlementOf('user', answer, null, false, at)

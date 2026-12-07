@@ -9,6 +9,7 @@ import {
   type LiaisonState
 } from '../../shared/fork-workstreams/workstream-decision-types'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
+import { liaisonAvatarRules } from './workstream-avatar-rules'
 import { readWorkstreamDoc } from './workstream-folder'
 import type { WorkstreamRecordBook } from './workstream-record-book'
 import type {
@@ -90,7 +91,8 @@ export class WorkstreamLiaisonLifecycle {
     const preamble = buildLiaisonPreamble({
       workstreamName: record.name,
       folderPath: record.home.folderPath,
-      mode
+      mode,
+      avatarRules: liaisonAvatarRules(record)
     })
     const brief =
       mode === 'fresh' ? (await readWorkstreamDoc(record.home.folderPath, 'brief')).trim() : ''
@@ -262,6 +264,36 @@ export class WorkstreamLiaisonSignals {
     } catch (error) {
       console.warn(`[workstreams] could not wake the ${target}`, id, error)
     }
+  }
+
+  /** Tells the orchestrator the user answered an approval it stopped waiting on. */
+  lateApproval(id: string, input: { summary: string; approved: boolean }): void {
+    this.send(
+      id,
+      {
+        kind: 'approval-answered',
+        subject: randomUUID(),
+        summary: input.approved
+          ? `The user approved: ${input.summary}. Re-run the same command; it goes through without asking again.`
+          : `The user declined: ${input.summary}. Don't retry it unless the user asks.`
+      },
+      'orchestrator'
+    )
+  }
+
+  /** Tells a running orchestrator, whose preamble was fixed at launch, that the user changed mark-ready. */
+  markReadyChanged(id: string, allowed: boolean): void {
+    this.send(
+      id,
+      {
+        kind: 'settings-changed',
+        subject: randomUUID(),
+        summary: allowed
+          ? 'The user now lets you mark your draft PR ready for review once your QA passes on its final head. Never merge it.'
+          : 'The user turned off marking PRs ready for review. Leave PRs as drafts.'
+      },
+      'orchestrator'
+    )
   }
 
   /** Wakes the liaison with an orchestrator report, only while it is running. */

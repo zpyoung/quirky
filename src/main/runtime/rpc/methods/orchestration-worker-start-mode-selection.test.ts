@@ -175,7 +175,7 @@ describe('worker-start honours the request', () => {
     expect(createStructuredWorkerSessionForWorktree).not.toHaveBeenCalled()
     const preamble = vi.mocked(runtime.sendTerminalAgentPrompt).mock.calls[0]![1]
     expect(preamble).toContain('The coordinator cannot see this terminal')
-    expect(preamble).toContain('Do not exit the shell. Your terminal stays available')
+    expect(preamble).toContain('Do not exit the agent or the shell')
     expect(preamble).not.toContain('this chat')
     expect(sendStructuredWorkerPreamble).not.toHaveBeenCalled()
   })

@@ -34,6 +34,7 @@ import {
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { structuredAgentSessionClosedBeforeCreate } from './structured-agent-session-close-before-create'
 import { structuredLaunchSeedOnSavedListing } from '../../session-tabs/structured-launch-seed-listing'
+import { consultPeerAdmissionModels } from '../../agent-session-record-options'
 
 export type PreparedStructuredAgentSessionCreate = {
   host: StructuredAgentSessionHost
@@ -286,6 +287,14 @@ export async function createStructuredAgentSessionForWorktree(args: {
   tabId?: string
   /** Create without starting the agent; its first message starts it. */
   atRest?: true
+  /** Record state written with the record; only an at-rest create can carry it. The account home
+   *  is the one the create resolves. */
+  foundingSeed?: Omit<
+    NonNullable<PreparedStructuredAgentSessionCreate['foundingSeed']>,
+    'accountHome'
+  >
+  /** False creates a chat with no tab, such as a consult's peer. */
+  publishTab?: false
 }): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   // An at-rest create's ledger row is keyed by its intent, as a client's create is.
   const envelope = args.atRest
@@ -304,7 +313,21 @@ export async function createStructuredAgentSessionForWorktree(args: {
   return commitStructuredAgentSessionCreate({
     runtime: args.runtime,
     caller: args.caller,
-    prepared,
+    prepared: {
+      ...prepared,
+      ...(args.foundingSeed
+        ? {
+            foundingSeed: {
+              accountHome: prepared.attachParams.accountHome,
+              ...args.foundingSeed
+            }
+          }
+        : {}),
+      ...(args.publishTab === false ? { tab: null } : {}),
+      ...(args.foundingSeed?.peerOf && prepared.catalogModels
+        ? { catalogModels: consultPeerAdmissionModels(prepared.catalogModels) }
+        : {})
+    },
     activate: args.activate
   })
 }

@@ -115,6 +115,8 @@ export async function performSend(
     source?: AgentSessionMessageSource
     /** The send's `options` record, read once here into the choices the message keeps. */
     options?: Readonly<Record<string, string>>
+    /** Accepted as it is recorded, with no hand-over: the chat shows it and its agent never gets it. */
+    inPlace?: true
   }
 ): Promise<TurnOutcome<AgentSessionSendResult>> {
   const existing = ctx.journal
@@ -136,12 +138,26 @@ export async function performSend(
   if ('refusal' in captured) {
     return { ok: false, refusal: captured.refusal }
   }
+  const { inPlace, ...submission } = input
   try {
     await ctx.journal.appendSubmission(
-      { ...input, options: captured.options, fence: ctx.fence, handoverRecorded: true },
+      {
+        ...submission,
+        options: captured.options,
+        fence: ctx.fence,
+        ...(inPlace ? {} : { handoverRecorded: true as const })
+      },
       undefined,
       ctx.operationReceipt
     )
+    if (inPlace) {
+      await ctx.journal.resolveDispatch({
+        clientMessageId: input.clientMessageId,
+        fence: ctx.fence,
+        state: 'accepted',
+        providerIdentity: null
+      })
+    }
   } catch (error) {
     if (error instanceof CommandReceiptExistsError) {
       throw error

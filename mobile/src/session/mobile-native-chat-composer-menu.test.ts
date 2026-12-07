@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentSessionSlashCommand } from '../../../src/shared/agent-session-wire'
+import type { ConsultRosterPeer } from '../../../src/shared/rpc-contract/consult-params'
 import {
   draftAfterSkillEdit,
   narrowedMenuItems,
   leadingSkillToken,
   mobileComposerMenuNotes,
+  mobileComposerPeerItems,
   mobileComposerSkillTokens,
   mobileComposerSlashItems,
   mobileSkillRowMarkers,
@@ -33,6 +35,18 @@ describe('mobileComposerSlashItems', () => {
       ['skill', '/research', null],
       ['skill', '/review-pr', 'Review a pull request']
     ])
+  })
+
+  it('offers /debate only where the host serves consults (SC-36)', () => {
+    const tokens = (consult: boolean) =>
+      mobileComposerSlashItems({
+        agent: 'claude',
+        structured: { reported, conversationCommands: ['clear', 'compact'], consult },
+        query: 'deb'
+      }).map((item) => item.token)
+
+    expect(tokens(true)).toEqual(['/debate'])
+    expect(tokens(false)).toEqual([])
   })
 
   it('narrows by the typed query across both groups', () => {
@@ -281,5 +295,85 @@ describe('narrowedMenuItems', () => {
   it('shows everything when that kind is empty, as for a chat at rest', () => {
     const commandsOnly = items.filter((item) => item.kind === 'command')
     expect(narrowedMenuItems(commandsOnly, 'skill')).toEqual(commandsOnly)
+  })
+})
+
+describe('mobileComposerPeerItems', () => {
+  const saved = (name: string, extra: Partial<ConsultRosterPeer> = {}): ConsultRosterPeer => ({
+    key: `saved:${name}`,
+    name,
+    agent: 'omp',
+    model: `${name}-1`,
+    effort: 'high',
+    color: 'peer-1',
+    saved: true,
+    unavailableReason: null,
+    ...extra
+  })
+  const adHoc = (
+    agent: 'claude' | 'codex' | 'omp' | 'pi',
+    unavailableReason: string | null = null
+  ) =>
+    saved(`${agent}/`, {
+      key: `ad-hoc:${agent}/`,
+      agent,
+      model: '',
+      effort: null,
+      saved: false,
+      unavailableReason
+    })
+  const rows = (query: string, roster: ConsultRosterPeer[]) =>
+    mobileComposerPeerItems({ query, roster, modelsOf: () => undefined })
+
+  it('lists the best-matching saved peer first, then one ad hoc row per eligible harness (SC-1)', () => {
+    const listed = rows('s', [
+      saved('neon'),
+      saved('sol'),
+      adHoc('omp'),
+      adHoc('claude'),
+      adHoc('pi')
+    ])
+
+    expect(listed.map((row) => [row.heading, row.kind === 'peer' ? row.token : row.text])).toEqual([
+      ['Saved peers', 'sol'],
+      ['Saved peers', 'neon'],
+      ['Ad hoc on this host', 'omp/'],
+      ['Ad hoc on this host', 'claude/']
+    ])
+    expect(listed.filter((row) => row.kind === 'peer' && row.open).length).toBe(2)
+  })
+
+  it("marks a saved peer's row with its color and leaves the ad hoc rows without one", () => {
+    const listed = rows('', [saved('sol', { color: 'peer-6' }), adHoc('omp')])
+    expect(listed.map((row) => (row.kind === 'peer' ? row.color : null))).toEqual(['peer-6', null])
+  })
+
+  it('greys out a peer whose harness is not on this host, with the reason (SC-3)', () => {
+    const [fable] = rows('', [
+      saved('fable', { unavailableReason: "Claude Code isn't installed on this host" })
+    ])
+
+    expect(fable).toMatchObject({
+      kind: 'peer',
+      disabledReason: "Claude Code isn't installed on this host"
+    })
+  })
+
+  it('says there are no saved peers above the ad hoc rows (SC-4)', () => {
+    expect(rows('', [adHoc('codex')]).map((row) => row.kind)).toEqual(['peer-note', 'peer'])
+  })
+
+  it("lists a harness's spellable models once the query names it", () => {
+    const model = (id: string, label: string) => ({ id, label, isDefault: false, efforts: [] })
+    const models = [model('gpt-6', 'GPT-6'), model('bad model', 'x')]
+    const listed = mobileComposerPeerItems({
+      query: 'codex/gp',
+      roster: [adHoc('codex')],
+      modelsOf: () => models
+    })
+
+    expect(listed).toEqual([
+      expect.objectContaining({ kind: 'peer', token: 'codex/gpt-6', detail: 'GPT-6', open: false })
+    ])
   })
 })

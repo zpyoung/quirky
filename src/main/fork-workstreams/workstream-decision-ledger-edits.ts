@@ -96,13 +96,13 @@ export function withdrawDecisionsInDraft(
   predicate: (d: Decision) => boolean,
   text: string,
   at: string
-): { askId: string | null; batchId: string | null }[] {
-  const withdrawn: { askId: string | null; batchId: string | null }[] = []
+): { decisionId: string; askId: string | null; batchId: string | null }[] {
+  const withdrawn: { decisionId: string; askId: string | null; batchId: string | null }[] = []
   const reason = text.startsWith('Withdrawn:') ? text.slice('Withdrawn:'.length).trim() : text
   for (const decision of (draft.decisions ?? []).filter(
     (candidate) => candidate.state !== 'settled' && predicate(candidate)
   )) {
-    withdrawn.push({ askId: decision.askId, batchId: decision.batchId })
+    withdrawn.push({ decisionId: decision.id, askId: decision.askId, batchId: decision.batchId })
     decision.state = 'settled'
     decision.askId = null
     decision.retired = true
@@ -203,7 +203,7 @@ export class WorkerDecisionWithdrawals {
     workstreamId: string,
     unfinished: (decision: Decision) => boolean
   ): Promise<void> {
-    let withdrawn: { askId: string | null; batchId: string | null }[] = []
+    let withdrawn: { decisionId: string; askId: string | null; batchId: string | null }[] = []
     const at = new Date(this.deps.now()).toISOString()
     const updated = await this.deps.workstreams.mutate(workstreamId, (draft) => {
       withdrawn = withdrawDecisionsInDraft(draft, unfinished, WITHDRAWN_BY_WORKER, at)

@@ -10,6 +10,10 @@ import { haveSameDisabledTuiAgents } from '../../shared/tui-agent-selection'
 import { normalizeSourceControlAiSettings } from '../../shared/source-control-ai'
 import { SOURCE_CONTROL_LAUNCH_ACTION_IDS } from '../../shared/source-control-ai-actions'
 import type { GlobalSettings } from '../../shared/global-settings-types'
+import {
+  resolveConsultBudgetPerMessage,
+  resolveDebateDefaultRounds
+} from '../../shared/consult/consult-limits'
 import { applyNativeChatSessionOptionSettingsMutation } from '../../shared/native-chat-session-option-defaults'
 import type { NativeChatSessionOptionSettingsMutation } from '../../shared/native-chat-session-options'
 import { getHostDisplayLabelOverrides } from '../../shared/host-setting-overrides'
@@ -96,6 +100,10 @@ export class RuntimeClientSettingsController {
       ...(settings.agentNativeChatPermissionModes
         ? { agentNativeChatPermissionModes: settings.agentNativeChatPermissionModes }
         : {}),
+      // Why projected: the phone's @@ picker lists this host's saved peers.
+      consultPeers: settings.consultPeers ?? [],
+      consultBudgetPerMessage: resolveConsultBudgetPerMessage(settings.consultBudgetPerMessage),
+      debateDefaultRounds: resolveDebateDefaultRounds(settings.debateDefaultRounds),
       // Why projected: a paired client's AI buttons start these actions' agents, and must honour
       // the agent saved for each one as the desktop does. Absent on older hosts.
       sourceControlAi: projectSourceControlLaunchRecipes(settings),

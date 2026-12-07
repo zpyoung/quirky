@@ -28,6 +28,7 @@ import {
   type DecisionTarget
 } from './workstream-decision-asks'
 import {
+  decisionListOf,
   decisionSignal,
   findDecision,
   readChoice,
@@ -80,7 +81,8 @@ export type WorkstreamDecisionsDeps<TEffect = unknown> = Omit<DecisionAskDeps, '
  * the dashboard, mobile and chat cards share one path.
  */
 export class WorkstreamDecisions<TEffect = unknown> {
-  private readonly asks: DecisionAsks
+  /** Public so the avatar's direct delivery can send a held decision at once (`sendNow`). */
+  readonly asks: DecisionAsks
   private readonly settling = new Map<string, Promise<void>>()
   private readonly withdrawals: WorkerDecisionWithdrawals
   private stopListening: (() => void) | null = null
@@ -267,10 +269,7 @@ export class WorkstreamDecisions<TEffect = unknown> {
   ): WorkstreamDecisionListResult {
     const workstreamId = this.deps.workstreams.resolveId(params.id, caller)
     const { workstream } = this.deps.workstreams.get(workstreamId)
-    const decisions = (workstream.decisions ?? []).filter(
-      (decision) => params.state === undefined || decision.state === params.state
-    )
-    return { decisions: structuredClone(decisions), rules: structuredClone(workstream.rules ?? []) }
+    return decisionListOf(workstream, params.state)
   }
 
   async addRule(
@@ -458,7 +457,7 @@ export class WorkstreamDecisions<TEffect = unknown> {
     expectedAskId: string | null
   ): Promise<void> {
     let outcome: {
-      settled: { askId: string | null; batchId: string | null } | null
+      settled: { decisionId: string; askId: string | null; batchId: string | null } | null
       postCommit: (() => Promise<void>) | null
     } = { settled: null, postCommit: null }
     const updated = await this.deps.workstreams.mutate(workstreamId, (draft) => {

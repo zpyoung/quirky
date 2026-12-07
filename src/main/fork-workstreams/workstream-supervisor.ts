@@ -57,6 +57,7 @@ const DEDUPED_SIGNAL_KINDS: Partial<Record<WorkstreamSignalKind, true>> = {
   'todo-changed': true,
   'escalation-settled': true,
   'member-changed': true,
+  'worker-quiet': true,
   ...DEDUPED_PIPELINE_SIGNAL_KINDS
 }
 
@@ -103,6 +104,8 @@ export type {
 
 export { MAX_ORCHESTRATOR_RESTARTS, ORCHESTRATOR_RESTART_WINDOW_MS }
 export const WORKER_EXIT_GRACE_MS = 5_000
+/** Three missed five-minute heartbeats: past a slow turn, and soon enough to catch a stuck worker. */
+export const WORKER_QUIET_ALERT_MS = 15 * 60 * 1000
 export const TERMINAL_WAIT_POLL_MS = 15_000
 /** Lets a deliberate close finish archiving before its exit reads as a death. */
 export const ORCHESTRATOR_DEATH_SETTLE_MS = 2_000
@@ -128,6 +131,7 @@ export class WorkstreamSupervisor {
   private readonly pendingExitTimers = new Set<{ cancel(): void }>()
   private stopChanges: (() => void) | null = null
   private waitingTerminals = new Set<string>()
+  private quietDispatches = new Set<string>()
   private waitPoll: { cancel(): void } | null = null
   private readonly remoteReconciler: RemoteMemberReconciler | null
   private readonly agentRestart: AgentRestart
@@ -287,14 +291,54 @@ export class WorkstreamSupervisor {
     this.waitingTerminals = stillWaiting
   }
 
+  /**
+   * A worker that has not reported done and has gone quiet wakes the orchestrator once per quiet
+   * spell, whatever it is waiting on: an unanswered question to the orchestrator included.
+   */
+  async pollQuietWorkers(): Promise<void> {
+    const observe = this.deps.quietWorkers
+    if (!observe) {
+      return
+    }
+    const sinceIso = new Date(this.deps.now() - WORKER_QUIET_ALERT_MS).toISOString()
+    const stillQuiet = new Set<string>()
+    for (const record of await this.activeRecords()) {
+      let quiet: ReturnType<typeof observe>
+      try {
+        quiet = observe(record.runId, sinceIso)
+      } catch (error) {
+        console.warn('[workstreams] could not observe quiet workers', record.id, error)
+        continue
+      }
+      for (const worker of quiet) {
+        const key = `${record.id}|${worker.dispatchId}`
+        stillQuiet.add(key)
+        if (!this.quietDispatches.has(key)) {
+          const who = worker.handle ? `Worker ${worker.handle}` : 'A worker'
+          this.signal(record.id, {
+            kind: 'worker-quiet',
+            subject: worker.dispatchId,
+            summary: `${who} (dispatch ${worker.dispatchId}) has sent no heartbeat or worker_done in ${WORKER_QUIET_ALERT_MS / 60_000} minutes. Check whether it is stuck or waiting on you.`
+          })
+        }
+      }
+    }
+    this.quietDispatches = stillQuiet
+  }
+
   private scheduleTerminalWaitPoll(): void {
-    if ((!this.deps.terminalWorkersWaiting && !this.deps.memberExists) || this.waitPoll) {
+    if (
+      (!this.deps.terminalWorkersWaiting && !this.deps.memberExists && !this.deps.quietWorkers) ||
+      this.waitPoll
+    ) {
       return
     }
     this.waitPoll = this.deps.setTimer(() => {
       this.waitPoll = null
       void this.pollTerminalWaits()
         .catch((error: unknown) => console.warn('[workstreams] terminal wait poll failed', error))
+        .then(() => this.pollQuietWorkers())
+        .catch((error: unknown) => console.warn('[workstreams] quiet worker poll failed', error))
         .then(() => this.reconcileRemoteMembers())
         .catch((error: unknown) => console.warn('[workstreams] remote member check failed', error))
         .finally(() => {

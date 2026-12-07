@@ -45,7 +45,7 @@ describe('prepareOrchestrationCheckOutput', () => {
 })
 
 describe('formatted delivery acknowledgment', () => {
-  it('retains the delivery ID above formatted message bodies', () => {
+  it('retains the delivery ID above formatted message bodies, with how to release it', () => {
     expect(
       formatOrchestrationCheckText(
         {
@@ -56,6 +56,8 @@ describe('formatted delivery acknowledgment', () => {
         },
         'term_coord'
       )
-    ).toBe('Delivery delivery_one\nMessage body')
+    ).toBe(
+      'Delivery delivery_one (once handled, pass --ack delivery_one to your next check; until then it replays and newer mail waits)\nMessage body'
+    )
   })
 })

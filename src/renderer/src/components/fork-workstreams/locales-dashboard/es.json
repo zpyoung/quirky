@@ -102,6 +102,7 @@
         "tabOrchestrator": "Orquestador",
         "tabOrchestratorStopped": "detenido",
         "tabOrchestratorRestarting": "reiniciando",
+        "tabHasQuestion": "tiene una pregunta",
         "summaryTitle": "Resumen",
         "summaryEmpty": "El enlace escribe un resumen tras el primer informe del orquestador.",
         "summaryNone": "aún sin resumen",

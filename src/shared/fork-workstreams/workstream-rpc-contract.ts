@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ruleScopeSchema } from '../avatar/avatar-schema'
 import type { WorkspaceKey } from '../folder-workspace-types'
 import { isWorkspaceKey } from '../workspace-scope'
 import {
@@ -192,7 +193,10 @@ export const workstreamCreateResult = workstreamResult
 export const workstreamUpdateSettingsParams = z.object({
   id: z.string(),
   workerCap: workerCapSchema.optional(),
-  defaultWorkerAgent: z.string().optional()
+  defaultWorkerAgent: z.string().optional(),
+  /** Only the user may set these, from the app; any agent caller is refused. */
+  autoApproveWorkerStarts: z.boolean().optional(),
+  markReadyAfterQa: z.boolean().optional()
 })
 export const workstreamUpdateSettingsResult = workstreamResult
 
@@ -322,7 +326,10 @@ export const workstreamDecisionListParams = z.object({
 })
 export const workstreamDecisionListResult = z.object({
   decisions: z.array(decisionSchema),
-  rules: z.array(standingRuleSchema)
+  rules: z.array(standingRuleSchema),
+  avatarRules: z
+    .array(z.looseObject({ id: z.string(), text: z.string(), scope: ruleScopeSchema }))
+    .optional()
 })
 
 export const workstreamReportParams = z.object({

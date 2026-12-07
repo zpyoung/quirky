@@ -1,5 +1,5 @@
 import { createAcpStructuredLaunchResolver } from '../runtime/structured-agent-launch-composition.test-support'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -18,7 +18,12 @@ import {
   spellProviderTimelineKey
 } from '../native-chat/agent-session-timeline/provider-timeline-identity'
 import { createProviderSpawnSpec } from '../provider-process/provider-process-supervisor'
-import { ACP_LAUNCH_SPECS, acpLaunchSpecFor } from './acp-launch-specs'
+import {
+  ACP_LAUNCH_SPECS,
+  acpLaunchSpecFor,
+  OMP_READ_ONLY_PEER_ARGS,
+  OMP_READ_ONLY_PEER_CONFIG
+} from './acp-launch-specs'
 import { agentChatPermissionModes } from '../../shared/agent-chat-permission-mode'
 import { STRUCTURED_CHILD_ENV_TO_DELETE } from '../runtime/structured-session-child-env'
 import { acpSessionNotRestoredItem } from './acp-session-reopen-failure'
@@ -114,6 +119,92 @@ describe('ACP launch resolution', () => {
       resolver(grokRecord()).resolve({ identity, spawnToken: 'token', permissionMode })
     expect((await start('full-access')).args).toContain('--always-approve')
     expect((await start('ask')).args).not.toContain('--always-approve')
+  })
+
+  it('launches a consult peer asking, with no visuals or shared skills, whatever the mode', async () => {
+    const prepareVisuals = vi.fn()
+    const prepareSharedSkills = vi.fn()
+    const peer = grokRecord({
+      peerOf: {
+        leadSessionId: 'lead-1',
+        peerKey: 'ad-hoc:grok/grok-4',
+        peer: {
+          name: 'grok/grok-4',
+          agent: 'grok',
+          model: 'grok-4',
+          effort: null,
+          color: 'peer-2',
+          harnessVersion: null
+        },
+        lastContextItemId: null,
+        retiredAt: null
+      }
+    })
+    const resolve = createAcpStructuredLaunchResolver(GROK, {
+      store: { getRecord: () => peer, pinLaunchDirectory: vi.fn() },
+      readJournal: () => null,
+      resolveWorkspacePath: async () => '/repo/worktree',
+      resolveEnvironment: async () => ({ PATH: '/usr/bin', HOME: '/home/user' }),
+      resolveCommand: (command) => `/resolved/${command}`,
+      prepareVisuals,
+      prepareSharedSkills
+    })
+
+    const launch = await resolve({ identity, spawnToken: 'token', permissionMode: 'full-access' })
+
+    expect(launch.fullAccess).toBe(false)
+    expect(launch.args).not.toContain('--always-approve')
+    expect(prepareVisuals).not.toHaveBeenCalled()
+    expect(prepareSharedSkills).not.toHaveBeenCalled()
+  })
+
+  it("launches an omp peer with only omp's asking tools and a config the workspace cannot override", async () => {
+    const OMP = acpLaunchSpecFor('omp')!
+    const dataDirectory = mkdtempSync(join(tmpdir(), 'quirky-omp-peer-'))
+    try {
+      const ompRecord = (retiredAt?: number | null): AgentSessionRecord => ({
+        ...grokRecord(),
+        provider: 'omp',
+        accountHome: { variable: 'PI_CODING_AGENT_DIR', path: '/home/user/.omp/agent' },
+        ...(retiredAt !== undefined
+          ? {
+              peerOf: {
+                leadSessionId: 'lead-1',
+                peerKey: 'saved:neon',
+                peer: {
+                  name: 'neon',
+                  agent: 'omp',
+                  model: 'gpt-5',
+                  effort: null,
+                  color: 'peer-1',
+                  harnessVersion: null
+                },
+                lastContextItemId: null,
+                retiredAt
+              }
+            }
+          : {})
+      })
+      const launchOf = (value: AgentSessionRecord) =>
+        createAcpStructuredLaunchResolver(OMP, {
+          store: { getRecord: () => value, pinLaunchDirectory: vi.fn() },
+          readJournal: () => null,
+          resolveWorkspacePath: async () => '/repo/worktree',
+          resolveEnvironment: async () => ({ PATH: '/usr/bin', HOME: '/home/user' }),
+          resolveCommand: (command) => `/resolved/${command}`,
+          probeVersion: async (_launch, accepts) => accepts('18.12.2'),
+          dataDirectory
+        })({ identity: { ...identity, agent: 'omp' } })
+
+      const peerArgs = (await launchOf(ompRecord(null))).args
+      const configPath = join(dataDirectory, 'consult-peers', 'omp-read-only.yml')
+      expect(peerArgs).toEqual(['acp', ...OMP_READ_ONLY_PEER_ARGS, '--config', configPath])
+      expect(readFileSync(configPath, 'utf8')).toBe(OMP_READ_ONLY_PEER_CONFIG)
+      expect((await launchOf(ompRecord(9))).args).toEqual(peerArgs)
+      expect((await launchOf(ompRecord())).args).toEqual(['acp'])
+    } finally {
+      rmSync(dataDirectory, { recursive: true, force: true })
+    }
   })
 
   // A chat's mode is its only full-access path, so an ACP agent with no modes would always ask.

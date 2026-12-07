@@ -16,7 +16,12 @@ import type { StructuredAgentSessionComposerOptions } from '../../../src/shared/
 import type { StructuredAgentSessionState } from '../../../src/shared/structured-agent-session-reducer'
 import type { RpcClient } from '../transport/rpc-client'
 import type { MobileNativeChatSendOutcome } from './mobile-native-chat-send'
-import { dispatchMobileStructuredCommand } from './mobile-structured-composer-command'
+import {
+  dispatchMobileConsultSend,
+  dispatchMobileStructuredCommand,
+  mobileConsultSendRoute
+} from './mobile-structured-composer-command'
+import type { MobileConsultActions } from './mobile-native-chat-consult-actions'
 import type { MobileNativeChatSendErrorReporter } from './use-mobile-native-chat-send-error'
 import { sendMobileStructuredAgentSessionMessage } from './mobile-structured-agent-session-send'
 import type { MobileStructuredSends } from './use-mobile-structured-sends'
@@ -68,6 +73,8 @@ export function useMobileStructuredSendWithOutcome(args: {
   sendOptions?: () => Readonly<Record<string, string>> | undefined
   /** The skills the message's leading pick names; empty unless the host takes them. */
   skillRefs?: (text: string) => readonly AgentJournalSkillRef[]
+  /** The chat's consult calls, where its host serves them: `@@` and `/debate` sends go there. */
+  consult?: MobileConsultActions | null
 }): (
   text: string,
   images?: string[],
@@ -80,6 +87,7 @@ export function useMobileStructuredSendWithOutcome(args: {
     client,
     commandPending,
     commandsWait,
+    consult,
     controller,
     enabled,
     hold,
@@ -149,6 +157,19 @@ export function useMobileStructuredSendWithOutcome(args: {
         }
       }
       const wireText = nativeChatTextWithFileReferences(text, files)
+      const consultRoute = consult ? mobileConsultSendRoute(text, sendAttachments.length > 0) : null
+      if (consult && consultRoute) {
+        return dispatchMobileConsultSend({
+          route: consultRoute,
+          text: wireText,
+          images: imageAttachments.map((image) => ({
+            type: 'image-ref' as const,
+            path: image.path
+          })),
+          consult,
+          onError: onSendError
+        })
+      }
       const skills = skillRefs?.(wireText) ?? []
       const body = structuredAgentSessionSendBody(wireText, imageAttachments, skills)
       if (body.blocks.length === 0) {
@@ -191,6 +212,7 @@ export function useMobileStructuredSendWithOutcome(args: {
       client,
       commandPending,
       commandsWait,
+      consult,
       controller,
       enabled,
       hold,

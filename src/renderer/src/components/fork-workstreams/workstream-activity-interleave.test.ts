@@ -46,7 +46,8 @@ function turn(key: string, offsetSeconds: number, blocks: ChatBlock[]): ChatTurn
     beforeSwitch: false,
     switched: false,
     laterTurns: 0,
-    recordRunning: false
+    recordRunning: false,
+    turnId: null
   }
 }
 

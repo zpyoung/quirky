@@ -16,7 +16,18 @@ export type WorkstreamWorkerHooks = {
     workstreamId: string,
     member: { hostId: string; workspaceKey: WorkspaceKey; branch: string | null }
   ): Promise<void>
-  isMemberOrHome(workstreamId: string, target: { hostId: string; worktreeId: string }): boolean
+  /** Home, member, or a worktree checked out on the workstream's branch base or one of its `-N` siblings. */
+  isInsideWorkstream(
+    workstreamId: string,
+    target: { hostId: string; worktreeId: string; branch?: string }
+  ): boolean
+  /** Whether the user lets the orchestrator start workers in this worktree, of one of its repos, unasked. */
+  approvesWorkerStartWithoutAsking(
+    workstreamId: string,
+    target: { hostId: string; worktreeId: string }
+  ): boolean
+  /** The user answered an approval the orchestrator stopped waiting on; a re-run now goes straight through. */
+  onLateApproval?(workstreamId: string, input: { summary: string; approved: boolean }): void
   /** Whether the Run belongs to a workstream's liaison, which may never start workers. */
   isLiaisonRun?(runId: string): boolean
   /** A client, meaning the person, sent a message into a chat; agent-to-agent sends never arrive here. */
@@ -29,7 +40,9 @@ const noopWorkstreamWorkerHooks: WorkstreamWorkerHooks = {
   allocateBranch: () =>
     Promise.reject(new Error('allocateBranch called with no workstream hooks installed')),
   registerOwnedMember: () => Promise.resolve(),
-  isMemberOrHome: () => true,
+  isInsideWorkstream: () => true,
+  approvesWorkerStartWithoutAsking: () => false,
+  onLateApproval: () => undefined,
   isLiaisonRun: () => false,
   onClientChatSend: () => undefined
 }

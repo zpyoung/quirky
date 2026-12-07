@@ -68,6 +68,48 @@ describe('a worker result reaches the structured chat that coordinates it', () =
     })
   })
 
+  it('wakes an idle coordinator that left its last batch unacknowledged, and points it at the ack', async () => {
+    const chat = await openChat(COORDINATOR)
+    const { runId, taskId } = await coordinatorRunAndTask()
+    await finishWorker(taskId)
+    await vi.waitFor(() => expect(chat.turns).toHaveLength(1), WAIT)
+    await settleTurn(COORDINATOR, 0)
+    await vi.waitFor(
+      () => expect(db.getUndeliveredUnreadMessages(`run:${runId}`, undefined, {})).toEqual([]),
+      WAIT
+    )
+    // The turn reads its batch and ends without `--ack`, so the Delivery stays outstanding.
+    const checked = await call('orchestration.check', {}, { sessionId: COORDINATOR })
+    const deliveryId = String(checked.deliveryId)
+    expect(db.hasOutstandingMailboxDelivery(`run:${runId}`)).toBe(true)
+
+    // A workstream wake, as the supervisor enqueues a liaison directive.
+    const directive = db.insertMessage({
+      from: 'workstream:ws_1',
+      to: `run:${runId}`,
+      subject: 'Workstream signal: liaison-directive',
+      body: 'Liaison directive: run the full check',
+      type: 'workstream_signal',
+      priority: 'high',
+      runId
+    })
+    runtime.notifyMessageArrived(directive.to_handle, directive.type)
+
+    await vi.waitFor(() => expect(chat.turns).toHaveLength(2), WAIT)
+    expect(turnText(chat.turns[1]!)).toContain(`--run ${runId} --ack ${deliveryId}`)
+    await settleTurn(COORDINATOR, 1)
+    await vi.waitFor(
+      () => expect(db.getUndeliveredUnreadMessages(`run:${runId}`, undefined, {})).toEqual([]),
+      WAIT
+    )
+    expect(chat.turns).toHaveLength(2)
+    const next = await call('orchestration.check', { ack: deliveryId }, { sessionId: COORDINATOR })
+    expect(next).toMatchObject({
+      count: 1,
+      messages: [{ id: directive.id, type: 'workstream_signal' }]
+    })
+  })
+
   it('does not send a second pointer when the delivery is retried', async () => {
     const chat = await openChat(COORDINATOR)
     const { runId, taskId } = await coordinatorRunAndTask()

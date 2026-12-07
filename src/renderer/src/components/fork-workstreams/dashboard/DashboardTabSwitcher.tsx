@@ -20,7 +20,28 @@ function liaisonLabel(liaisonState: WorkstreamLiaisonView): string {
   return translate('components.fork-workstreams.dashboard.tabLiaison', 'Liaison')
 }
 
-function OrchestratorStatus({ state }: { state: OrchestratorState }): React.JSX.Element | null {
+function QuestionDot({ testId }: { testId: string }): React.JSX.Element {
+  return (
+    <>
+      <span
+        data-testid={testId}
+        aria-hidden="true"
+        className="size-1.5 rounded-full bg-agent-question"
+      />
+      <span className="sr-only">
+        {translate('components.fork-workstreams.dashboard.tabHasQuestion', 'has a question')}
+      </span>
+    </>
+  )
+}
+
+function OrchestratorStatus({
+  state,
+  asking
+}: {
+  state: OrchestratorState
+  asking: boolean
+}): React.JSX.Element | null {
   if (state === 'stopped') {
     return (
       <>
@@ -54,23 +75,28 @@ function OrchestratorStatus({ state }: { state: OrchestratorState }): React.JSX.
       </>
     )
   }
-  return null
+  return asking ? <QuestionDot testId="orchestrator-tab-question" /> : null
 }
 
 /**
- * The dashboard's fixed views. The orchestrator sits at the far end, muted, and shows a status dot
- * only while it is restarting or stopped, so it stays reachable without asking for attention.
+ * The dashboard's fixed views. The orchestrator sits at the far end, muted. Liaison and
+ * Orchestrator show a question dot while that chat has an open ask; the orchestrator's
+ * stopped or restarting dot takes its place.
  */
 export function DashboardTabSwitcher({
   tab,
   onTabChange,
   liaisonState,
-  orchestratorState
+  orchestratorState,
+  liaisonAsking,
+  orchestratorAsking
 }: {
   tab: WorkstreamDashboardTab
   onTabChange: (tab: WorkstreamDashboardTab) => void
   liaisonState: WorkstreamLiaisonView
   orchestratorState: OrchestratorState
+  liaisonAsking: boolean
+  orchestratorAsking: boolean
 }): React.JSX.Element {
   return (
     <Tabs
@@ -94,12 +120,13 @@ export function DashboardTabSwitcher({
         </TabsTrigger>
         <TabsTrigger value="liaison" className={TRIGGER_CLASS}>
           {liaisonLabel(liaisonState)}
+          {liaisonAsking && <QuestionDot testId="liaison-tab-question" />}
         </TabsTrigger>
         <TabsTrigger value="orchestrator" className={cn(TRIGGER_CLASS, 'ml-auto')}>
           <span className="text-muted-foreground">
             {translate('components.fork-workstreams.dashboard.tabOrchestrator', 'Orchestrator')}
           </span>
-          <OrchestratorStatus state={orchestratorState} />
+          <OrchestratorStatus state={orchestratorState} asking={orchestratorAsking} />
         </TabsTrigger>
       </TabsList>
     </Tabs>

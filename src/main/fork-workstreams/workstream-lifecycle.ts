@@ -237,7 +237,8 @@ export class WorkstreamLifecycle {
       liaison: record.settings.liaisonEnabled ?? false,
       ...(pipelineRun && currentStage
         ? { pipeline: { name: pipelineRun.definition.name, currentStage } }
-        : {})
+        : {}),
+      markReadyAfterQa: record.settings.markReadyAfterQa === true
     })
     try {
       await this.ports.launchOrchestrator({

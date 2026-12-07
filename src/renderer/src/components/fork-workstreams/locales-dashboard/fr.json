@@ -102,6 +102,7 @@
         "tabOrchestrator": "Orchestrateur",
         "tabOrchestratorStopped": "à l’arrêt",
         "tabOrchestratorRestarting": "redémarrage",
+        "tabHasQuestion": "a une question",
         "summaryTitle": "Résumé",
         "summaryEmpty": "La liaison rédige un résumé après le premier rapport de l’orchestrateur.",
         "summaryNone": "pas encore de résumé",

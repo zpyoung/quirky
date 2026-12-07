@@ -25,6 +25,7 @@ import { loadHostCatalog } from '../src/transport/host-store'
 import { extractPairingCodeFromUrl } from '../src/transport/pairing'
 import { appUpdateChecker } from '../src/app-update/app-update-runtime'
 import { SideSafeArea } from '../src/layout/side-safe-area'
+import { recordMobileScreenVisit } from '../src/avatar/avatar-screen-context'
 
 // Why: keeps the native splash screen visible until the React tree is mounted
 // and ready to render. Without this the user sees a blank white/black frame
@@ -45,10 +46,11 @@ Notifications.setNotificationHandler({
 export default function RootLayout() {
   const router = useRouter()
   const pathname = usePathname()
-  const { hostId, worktreeId, executionHost } = useGlobalSearchParams<{
+  const { hostId, worktreeId, executionHost, name } = useGlobalSearchParams<{
     hostId?: string
     worktreeId?: string
     executionHost?: string
+    name?: string
   }>()
   useEffect(() => {
     setNotificationViewingWorkspace(
@@ -58,6 +60,16 @@ export default function RootLayout() {
     )
     return () => setNotificationViewingWorkspace(null)
   }, [pathname, hostId, worktreeId, executionHost])
+  useEffect(() => {
+    const param = (value: unknown): string | null => (typeof value === 'string' ? value : null)
+    recordMobileScreenVisit({
+      pathname,
+      hostId: param(hostId),
+      worktreeId: param(worktreeId),
+      executionHost: param(executionHost),
+      name: param(name)
+    })
+  }, [pathname, hostId, worktreeId, executionHost, name])
   const openNotificationRoute = useOpenNotificationRoute()
   const handledNotificationIdsRef = useRef<Set<string>>(new Set())
 
@@ -216,6 +228,8 @@ export default function RootLayout() {
                 headerTitle: () => <QuirkyLogo size={22} />
               }}
             />
+            <Stack.Screen name="avatar" options={{ headerShown: false, animation: 'none' }} />
+            <Stack.Screen name="avatar-rules" options={{ headerShown: false }} />
             <Stack.Screen name="pair-scan" options={{ headerShown: false }} />
             <Stack.Screen name="pair" options={{ headerShown: false }} />
             <Stack.Screen name="pair-confirm" options={{ headerShown: false }} />

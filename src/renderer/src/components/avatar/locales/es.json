@@ -1,0 +1,243 @@
+{
+  "components": {
+    "avatar": {
+      "blocks": {
+        "action": {
+          "failed": "falló: {{code}}",
+          "unknown": "Actuó",
+          "verb": {
+            "addedRule": "Añadió una regla",
+            "commandedWatcher": "Cambió el vigilante",
+            "createdAutomation": "Creó una automatización",
+            "createdWorktree": "Creó un worktree",
+            "editedAutomation": "Editó la automatización",
+            "editedLoop": "Editó el bucle",
+            "enrolledWatcher": "Registró un vigilante",
+            "lookedUp": "Consultó algo",
+            "mergedReview": "Fusionó la revisión",
+            "messagedLiaison": "Escribió al enlace",
+            "notedDirective": "Anotó una indicación",
+            "passedItems": "Te pasó elementos",
+            "pausedLoop": "Pausó el bucle",
+            "ranAutomation": "Ejecutó la automatización",
+            "removedRule": "Eliminó una regla",
+            "removedWorktree": "Eliminó el worktree",
+            "resumedLoop": "Reanudó el bucle",
+            "settledItem": "Resolvió un elemento",
+            "startedAgent": "Inició un agente",
+            "startedLoop": "Inició un bucle",
+            "startedWorkstream": "Inició un flujo de trabajo",
+            "steeredLoop": "Orientó el bucle",
+            "stoppedLoop": "Detuvo el bucle"
+          }
+        },
+        "approve": "Aprobar",
+        "askGone": "Esa pregunta ya no está esperando.",
+        "batch": {
+          "agent_one": "{{count}} agente",
+          "agent_other": "{{count}} agentes",
+          "allAnswered": "Las {{count}} respondidas",
+          "answered": "{{count}} ya respondidas",
+          "blocksWork": "bloquea trabajo",
+          "from": "de {{sources}}",
+          "loop_one": "{{count}} bucle",
+          "loop_other": "{{count}} bucles",
+          "needYou": "{{count}} te necesitan",
+          "other_one": "{{count}} más",
+          "other_other": "{{count}} más",
+          "watcher_one": "{{count}} vigilante",
+          "watcher_other": "{{count}} vigilantes",
+          "workstream_one": "{{count}} flujo de trabajo",
+          "workstream_other": "{{count}} flujos de trabajo"
+        },
+        "claim": {
+          "checked": "{{label}} · {{state}} · comprobado {{time}}",
+          "relayed": "según {{source}} · {{age}}"
+        },
+        "day": {
+          "actions_one": "{{count}} acción",
+          "actions_other": "{{count}} acciones",
+          "passed_one": "{{count}} pasada a ti",
+          "passed_other": "{{count}} pasadas a ti",
+          "quiet": "Nada nuevo en el registro",
+          "refused_one": "{{count}} rechazada por Quirky",
+          "refused_other": "{{count}} rechazadas por Quirky",
+          "settled_one": "{{count}} resuelta por ti",
+          "settled_other": "{{count}} resueltas por ti",
+          "since": "Desde {{time}}: {{counts}}",
+          "youActed_one": "{{count}} cambio tuyo",
+          "youActed_other": "{{count}} cambios tuyos"
+        },
+        "details": "Detalles",
+        "kind": {
+          "ask": "Pregunta",
+          "failed": "Falló",
+          "finished": "Terminado",
+          "heimdallApproval": "Aprobación de vigilante",
+          "heimdallEscalation": "Escalado de vigilante",
+          "loopCap": "El bucle llegó a su límite",
+          "loopNeedsYou": "El bucle te necesita",
+          "loopPaused": "Bucle en pausa",
+          "reopened": "Reabierto",
+          "workstreamDecision": "Decisión de flujo de trabajo",
+          "workstreamEscalation": "Escalado de flujo de trabajo"
+        },
+        "loop": {
+          "extend": "Ampliar y reanudar",
+          "resume": "Reanudar",
+          "stop": "Detener"
+        },
+        "openOnHost": "Abrir en {{host}}",
+        "pairedHost": "host emparejado",
+        "refreshed": "Avatar renovado · {{time}}",
+        "rule": {
+          "enforced": "Aplicada por Quirky",
+          "makeRule": "Convertir en regla",
+          "notNow": "Ahora no",
+          "saved": "Regla guardada:",
+          "shown": "Mostrada al avatar",
+          "suggests": "El avatar sugiere una regla"
+        },
+        "scope": {
+          "change": "Cambiar alcance",
+          "chip": "Alcance: {{scope}}",
+          "global": "todos los proyectos",
+          "narrow": "Se aplica a",
+          "project": "proyecto: {{name}}",
+          "repo": "repositorio: {{name}}",
+          "workstream": "flujo de trabajo: {{name}}"
+        },
+        "settled": {
+          "reopen": "Reabrir",
+          "reopened": "Reabierto",
+          "title": "Resuelto por ti",
+          "underRule": "según “{{rule}}”"
+        }
+      },
+      "composer": {
+        "disabled": "El avatar no está en marcha",
+        "label": "Escribe al avatar",
+        "placeholder": "Escribe al avatar…",
+        "send": "Enviar"
+      },
+      "context": {
+        "clear": "No enviar lo que estás viendo",
+        "home": "Inicio",
+        "seeing": "Viendo",
+        "view": {
+          "activity": "Actividad",
+          "automations": "Automatizaciones",
+          "avatarRules": "Reglas del avatar",
+          "heimdall": "Heimdall",
+          "issues": "Incidencias",
+          "ledger": "Registro",
+          "mobile": "Quirky Mobile",
+          "settings": "Ajustes",
+          "skills": "Skills",
+          "space": "Espacio",
+          "tasks": "Tareas",
+          "workstreamDashboard": "Panel del flujo de trabajo",
+          "workstreamsArchive": "Flujos de trabajo archivados"
+        }
+      },
+      "coverage": {
+        "label": "Puede resolver:",
+        "noneChosen": "Si no eliges nada, esta regla no puede resolver nada.",
+        "nothing": "No puede resolver nada: no cubre ningún tipo de elemento. Pide al avatar que la vuelva a sugerir para los elementos que quieras que gestione."
+      },
+      "down": {
+        "crashed": "El avatar no está en marcha, así que los flujos de trabajo, los bucles y los agentes te llegan directamente.",
+        "disabled": "El avatar está apagado, así que los flujos de trabajo, los bucles y los agentes te llegan directamente.",
+        "noEngine": "El motor del avatar no puede ejecutarlo. Elige Claude en Ajustes.",
+        "openSettings": "Abrir ajustes",
+        "restart": "Reiniciar",
+        "restartBudget": "El avatar se detuvo tras reiniciarse demasiadas veces, así que los flujos de trabajo, los bucles y los agentes te llegan directamente.",
+        "turnOn": "Encender",
+        "usage": "El avatar agotó su uso, así que los flujos de trabajo, los bucles y los agentes te llegan directamente hasta que se restablezca."
+      },
+      "empty": {
+        "greeting": "Hola. Soy tu entrada a todo lo que se ejecuta en Quirky. Dime qué quieres hacer y lo pondré en marcha, y te traeré todo lo que necesite una decisión.",
+        "nothingWaiting": "nada esperándote",
+        "projects_one": "{{count}} proyecto",
+        "projects_other": "{{count}} proyectos",
+        "status": "Ahora mismo: {{projects}}, {{workstreams}}, {{waiting}}.",
+        "waiting": "{{count}} esperándote",
+        "workstreams_one": "{{count}} flujo de trabajo en marcha",
+        "workstreams_other": "{{count}} flujos de trabajo en marcha"
+      },
+      "floor": {
+        "badge": "Siempre llega a ti · {{reason}}",
+        "fromHost": "{{source}} · en {{host}}",
+        "meta": "{{kind}} · {{source}} · preguntado a las {{time}}",
+        "noSummary": "El avatar no añadió ningún resumen.",
+        "note": "El avatar no puede resolver esto, digan lo que digan las reglas.",
+        "originalWords": "Lo que escribió quien lo pidió",
+        "reason": {
+          "approval": "necesita tu aprobación",
+          "irreversible": "no se puede deshacer",
+          "scopeChange": "cambia el alcance"
+        },
+        "summary": "Resumen del avatar",
+        "yourAnswer": "Tu respuesta"
+      },
+      "header": {
+        "name": "Avatar",
+        "rules": "Reglas ({{count}})",
+        "stopped": "detenido",
+        "usage": "{{percent}}% usado",
+        "usageWithReset": "{{percent}}% usado · se restablece a las {{time}}"
+      },
+      "items": {
+        "dismiss": "Descartar",
+        "namedLiaison": "Enlace de {{name}}",
+        "namedLoop": "Bucle {{name}}",
+        "namedWatcher": "Vigilante {{name}}"
+      },
+      "pane": {
+        "starting": "El avatar se está iniciando…"
+      },
+      "rules": {
+        "acceptedSuggestion": "Sugerencia aceptada el {{day}}",
+        "back": "Avatar",
+        "confirm": "Confirmar",
+        "description": "Lo que siguen el avatar y los enlaces de tus flujos de trabajo. Di \"olvida esa regla\" en el chat o elimina una aquí.",
+        "empty": "Aún no hay reglas. Dile al avatar \"a partir de ahora…\" o \"pregunta siempre antes de…\" y aparecerá aquí.",
+        "enforced": "Aplicada por Quirky",
+        "floorBody": "Acciones destructivas y las categorías de aprobación de Quirky · cualquier cosa fuera del trabajo que le diste · cambios en el alcance o la aceptación de un objetivo · cualquier cosa irreversible",
+        "floorTitle": "Siempre te llega a ti (fijo)",
+        "proposed": "Propuesta",
+        "remove": "Eliminar",
+        "scopeGlobal": "todos los proyectos",
+        "scopeProject": "proyecto: {{name}}",
+        "scopeRepo": "repositorio: {{name}}",
+        "scopeWorkstream": "flujo de trabajo: {{name}}",
+        "shown": "Se muestra al avatar",
+        "shownWithLiaison": "Se muestra al avatar y al enlace",
+        "suggested": "Sugerida el {{day}}",
+        "title": "Reglas",
+        "youSaid": "Lo dijiste el {{day}}"
+      },
+      "settings": {
+        "description": "Un chat con un agente siempre activo que da acceso a todo lo que se ejecuta en Quirky.",
+        "enabled": "Ejecutar el avatar",
+        "enabledHint": "Mientras esté apagado, los flujos de trabajo, los bucles y los agentes te llegan directamente.",
+        "engine": "Motor",
+        "engineHint": "Claude es el único motor que puede ejecutar el avatar.",
+        "keywordAssistant": "asistente",
+        "keywordAvatar": "avatar",
+        "keywordEngine": "motor",
+        "title": "Avatar",
+        "unavailable": "Este host no ejecuta el avatar."
+      },
+      "status": {
+        "idleAria": "Abrir el avatar",
+        "needsYou": "{{count}} te necesitan",
+        "needsYouAria": "{{count}} te necesitan. Haz clic para abrir el avatar.",
+        "off": "Avatar apagado",
+        "offAria": "El avatar está apagado. Haz clic para abrirlo.",
+        "stopped": "Avatar detenido",
+        "stoppedAria": "El avatar no está en marcha; {{count}} te llegan directamente. Haz clic para abrirlo."
+      }
+    }
+  }
+}
