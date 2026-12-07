@@ -70,6 +70,7 @@
         },
         "details": "詳細",
         "kind": {
+          "agentToolRequest": "エージェントのツールリクエスト",
           "ask": "質問",
           "failed": "失敗",
           "finished": "完了",
@@ -78,6 +79,7 @@
           "loopCap": "ループが上限に達しました",
           "loopNeedsYou": "ループがあなたを必要としています",
           "loopPaused": "ループ一時停止中",
+          "orchestrationGate": "オーケストレーションのゲート",
           "reopened": "再オープン",
           "workstreamDecision": "ワークストリームの決定",
           "workstreamEscalation": "ワークストリームのエスカレーション"

@@ -1,7 +1,7 @@
 import { Badge } from '@/components/ui/badge'
 import { Toggle } from '@/components/ui/toggle'
 import { translate } from '@/i18n/i18n'
-import type { InboxItemKind } from '../../../../../shared/avatar/avatar-types'
+import type { AvatarCoverableKind } from '../../../../../shared/avatar/avatar-types'
 import { avatarItemKindLabel } from './avatar-item-labels'
 
 /**
@@ -9,9 +9,9 @@ import { avatarItemKindLabel } from './avatar-item-labels'
  * undefined, so a host that predates coverage only sees the field when you narrowed.
  */
 export function narrowedCoverage(
-  proposed: readonly InboxItemKind[],
-  chosen: readonly InboxItemKind[]
-): InboxItemKind[] | undefined {
+  proposed: readonly AvatarCoverableKind[],
+  chosen: readonly AvatarCoverableKind[]
+): AvatarCoverableKind[] | undefined {
   const kept = proposed.filter((kind) => chosen.includes(kind))
   return kept.length < proposed.length ? kept : undefined
 }
@@ -27,7 +27,7 @@ function coversNothingText(): string {
 export function AvatarRuleCoverage({
   kinds
 }: {
-  kinds: readonly InboxItemKind[] | null | undefined
+  kinds: readonly AvatarCoverableKind[] | null | undefined
 }): React.JSX.Element {
   if (!kinds || kinds.length === 0) {
     return (
@@ -60,10 +60,10 @@ export function AvatarRuleCoveragePicker({
   disabled = false,
   onChange
 }: {
-  proposed: readonly InboxItemKind[]
-  chosen: readonly InboxItemKind[]
+  proposed: readonly AvatarCoverableKind[]
+  chosen: readonly AvatarCoverableKind[]
   disabled?: boolean
-  onChange: (chosen: InboxItemKind[]) => void
+  onChange: (chosen: AvatarCoverableKind[]) => void
 }): React.JSX.Element {
   if (proposed.length === 0) {
     return <AvatarRuleCoverage kinds={proposed} />

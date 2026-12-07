@@ -1,11 +1,18 @@
 import {
+  LIFTABLE,
+  LIFTABLE_HEIMDALL_COMMAND_KINDS,
+  REMOVAL_CONDITIONS,
+  type AvatarRuleCondition
+} from './avatar-floor-lifting'
+import {
   AVATAR_UNSETTLEABLE_KINDS,
+  type ActionRulePattern,
+  type AvatarCoverableKind,
   type AvatarRule,
   type AvatarRuleAuthor,
   type AvatarRuleState,
   type AvatarTurnOrigin,
   type InboxItem,
-  type InboxItemKind,
   type RuleScope
 } from './avatar-types'
 import { parseWorkspaceKey } from '../workspace-scope'
@@ -95,6 +102,7 @@ export function workstreamRepoId(members: readonly { workspaceKey: string }[]): 
 /**
  * The state and confirmation a new rule starts with. Yours is active and confirmed; the avatar's
  * is active only when it narrows, and otherwise waits as `proposed` for `avatar.ruleConfirm`.
+ * That includes `allowFloor`, which grants authority.
  */
 export function newAvatarRuleState(
   rule: Pick<AvatarRule, 'kind' | 'action'>,
@@ -110,6 +118,7 @@ export function newAvatarRuleState(
 /**
  * The allow or refuse rule that decides a verb here: the most specific applicable one, with
  * refuse beating allow at equal scope. An allow rule counts only once confirmed. Null when none.
+ * An `allowFloor` rule is neither, and is read by `floorLiftingRule`.
  */
 export function effectiveActionRule(
   rules: readonly AvatarRule[],
@@ -122,7 +131,7 @@ export function effectiveActionRule(
     if (action === null || action.verb !== verb || !ruleApplies(rule, context)) {
       continue
     }
-    if (action.effect === 'addIrreversible') {
+    if (action.effect === 'addIrreversible' || action.effect === 'allowFloor') {
       continue
     }
     if (action.effect === 'allow' && !ruleIsConfirmed(rule)) {
@@ -142,6 +151,95 @@ function outranks(candidate: AvatarRule, current: AvatarRule): boolean {
     return candidateRank > currentRank
   }
   return candidate.action?.effect === 'refuse' && current.action?.effect !== 'refuse'
+}
+
+/** What the gate learned about one call, for judging whether an `allowFloor` rule covers it. */
+export type FloorLiftingFacts = {
+  /** The `heimdall:command` kind; read when `heimdallCommandKind` is absent. */
+  commandKind?: string
+  /** Matches an approval request against a rule's pattern, including its script digest. */
+  pattern?: {
+    matches: (
+      pattern: Required<Pick<ActionRulePattern, 'kind' | 'value'>> &
+        Pick<ActionRulePattern, 'scriptDigest'>
+    ) => boolean
+  }
+  /** Whether the removal condition holds on freshly read state. Absent or unknown fails closed. */
+  conditionHolds?: (condition: AvatarRuleCondition) => boolean
+  heimdallCommandKind?: string
+}
+
+function liftRequirementsMet(rule: AvatarRule, verb: string, facts: FloorLiftingFacts): boolean {
+  const action = rule.action
+  if (action === null) {
+    return false
+  }
+  const { pattern, condition } = action
+  if (verb === 'approval.respond') {
+    if (pattern === undefined || condition !== undefined || facts.pattern === undefined) {
+      return false
+    }
+    return facts.pattern.matches({
+      kind: pattern.kind,
+      value: pattern.value,
+      scriptDigest: pattern.scriptDigest
+    })
+  }
+  if (pattern !== undefined) {
+    return false
+  }
+  if (verb === 'heimdall:command') {
+    const kind = facts.heimdallCommandKind ?? facts.commandKind
+    return (
+      condition === undefined &&
+      LIFTABLE_HEIMDALL_COMMAND_KINDS.some((liftable) => liftable === kind)
+    )
+  }
+  if (condition === undefined) {
+    return true
+  }
+  return (
+    (REMOVAL_CONDITIONS[verb] ?? []).includes(condition) &&
+    facts.conditionHolds?.(condition) === true
+  )
+}
+
+/**
+ * The confirmed, active `allowFloor` rule that lets the avatar skip the floor reasons in
+ * `LIFTABLE[verb]` for this call, or null. The most specific rule whose pattern and condition the
+ * `facts` satisfy wins, and a refuse rule for the verb at the same or a narrower scope beats it.
+ * The gate reads the facts; this only decides.
+ */
+export function floorLiftingRule(
+  rules: readonly AvatarRule[],
+  verb: string,
+  context: AvatarRuleContext,
+  facts: FloorLiftingFacts
+): AvatarRule | null {
+  if (!Object.hasOwn(LIFTABLE, verb)) {
+    return null
+  }
+  let best: AvatarRule | null = null
+  let refusedAt = -1
+  for (const rule of rules) {
+    const action = rule.kind === 'action' ? rule.action : null
+    if (action === null || action.verb !== verb || !ruleApplies(rule, context)) {
+      continue
+    }
+    if (action.effect === 'refuse') {
+      refusedAt = Math.max(refusedAt, scopeSpecificity(rule.scope))
+      continue
+    }
+    if (
+      action.effect === 'allowFloor' &&
+      ruleIsConfirmed(rule) &&
+      liftRequirementsMet(rule, verb, facts) &&
+      (best === null || scopeSpecificity(rule.scope) > scopeSpecificity(best.scope))
+    ) {
+      best = rule
+    }
+  }
+  return best !== null && refusedAt >= scopeSpecificity(best.scope) ? null : best
 }
 
 /** The gate's rule verdict for a verb, before the floor. `hostedReview.merge` needs an allow. */
@@ -195,12 +293,12 @@ export function scopeNeedsItemHost(scope: RuleScope): boolean {
   return scope.kind === 'repo' || scope.kind === 'project'
 }
 
-function isUnsettleableKind(kind: InboxItemKind): boolean {
+function isUnsettleableKind(kind: AvatarCoverableKind): boolean {
   return AVATAR_UNSETTLEABLE_KINDS.some((unsettleable) => unsettleable === kind)
 }
 
 /** The verbs that settle each kind, per the Settle table. A kind with none is settled only by a judgment rule. */
-const SETTLE_VERBS_BY_KIND: Partial<Record<InboxItemKind, readonly string[]>> = {
+const SETTLE_VERBS_BY_KIND: Partial<Record<AvatarCoverableKind, readonly string[]>> = {
   'loop-cap': ['loops:resume', 'loops:edit'],
   'loop-needs-you': ['loops:resume'],
   'loop-paused': ['loops:resume'],
@@ -214,7 +312,7 @@ const SETTLE_VERBS_BY_KIND: Partial<Record<InboxItemKind, readonly string[]>> = 
  */
 export function ruleCoversItem(
   rule: Pick<AvatarRule, 'kind' | 'action' | 'coversKinds'>,
-  kind: InboxItemKind
+  kind: AvatarCoverableKind
 ): boolean {
   if (rule.kind === 'action') {
     const verb = rule.action?.verb
@@ -224,7 +322,7 @@ export function ruleCoversItem(
 }
 
 /** The kinds a judgment rule proposed from these items may cover: theirs, minus the kinds that are yours. */
-export function settleableKinds(kinds: readonly InboxItemKind[]): InboxItemKind[] {
+export function settleableKinds<K extends AvatarCoverableKind>(kinds: readonly K[]): K[] {
   return [...new Set(kinds)].filter((kind) => !isUnsettleableKind(kind) && kind !== 'reopened')
 }
 

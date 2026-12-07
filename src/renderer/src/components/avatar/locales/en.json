@@ -70,6 +70,7 @@
         },
         "details": "Details",
         "kind": {
+          "agentToolRequest": "Agent tool request",
           "ask": "Question",
           "failed": "Failed",
           "finished": "Finished",
@@ -78,6 +79,7 @@
           "loopCap": "Loop reached its cap",
           "loopNeedsYou": "Loop needs you",
           "loopPaused": "Loop paused",
+          "orchestrationGate": "Orchestration gate",
           "reopened": "Reopened",
           "workstreamDecision": "Workstream decision",
           "workstreamEscalation": "Workstream escalation"

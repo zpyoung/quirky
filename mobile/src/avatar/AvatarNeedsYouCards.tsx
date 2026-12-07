@@ -3,8 +3,8 @@ import { Pressable, Text, TextInput, View } from 'react-native'
 import { parseHoldKey } from '../../../src/shared/avatar/avatar-hold-keys'
 import {
   AVATAR_UNSETTLEABLE_KINDS,
-  type InboxItem,
-  type InboxItemKind
+  type AvatarCoverableKind,
+  type InboxItem
 } from '../../../src/shared/avatar/avatar-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -22,8 +22,8 @@ import { needsYouCardStyles as styles } from './avatar-needs-you-card-styles'
 import { AvatarFloorHoldCard } from './AvatarFloorHoldCard'
 import { answerAvatarItem } from './use-avatar'
 
-/** Each inbox item kind in plain words, shared by the cards and the rules screen. */
-export const AVATAR_ITEM_KIND_LABELS: Readonly<Record<InboxItemKind, string>> = {
+/** Each kind a card or a rule can cover, in plain words, shared by the cards and the rules screen. */
+export const AVATAR_ITEM_KIND_LABELS: Readonly<Record<AvatarCoverableKind, string>> = {
   'workstream-decision': 'Workstream decision',
   'workstream-escalation': 'Workstream escalation',
   'heimdall-approval': 'Watcher approval',
@@ -34,7 +34,9 @@ export const AVATAR_ITEM_KIND_LABELS: Readonly<Record<InboxItemKind, string>> = 
   ask: 'Question',
   failed: 'Failed',
   finished: 'Finished',
-  reopened: 'Reopened'
+  reopened: 'Reopened',
+  'orchestration-gate': 'Orchestration gate',
+  'agent-tool-request': 'Agent tool request'
 }
 
 const FLOOR_LABELS = {

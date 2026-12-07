@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Lightbulb } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
-import type { AvatarRule, InboxItemKind } from '../../../../../shared/avatar/avatar-types'
+import type { AvatarRule, AvatarCoverableKind } from '../../../../../shared/avatar/avatar-types'
 import { DecisionActionError } from '../../fork-workstreams/WorkstreamDecisionBatchRow'
 import { AvatarRuleCoveragePicker, narrowedCoverage } from './AvatarRuleCoverage'
 import { AvatarRuleKindTag, AvatarRuleScopeChip } from './AvatarRuleScopeChip'
@@ -17,7 +17,7 @@ export function AvatarRuleSuggestion({ rule }: { rule: AvatarRule }): React.JSX.
   const verb = useAvatarVerb()
   const [hidden, setHidden] = useState(false)
   const proposedKinds = rule.coversKinds ?? []
-  const [chosenKinds, setChosenKinds] = useState<InboxItemKind[]>(proposedKinds)
+  const [chosenKinds, setChosenKinds] = useState<AvatarCoverableKind[]>(proposedKinds)
   if (hidden) {
     return null
   }

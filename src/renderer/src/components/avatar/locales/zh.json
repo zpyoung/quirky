@@ -70,6 +70,7 @@
         },
         "details": "详情",
         "kind": {
+          "agentToolRequest": "智能体工具请求",
           "ask": "问题",
           "failed": "失败",
           "finished": "已完成",
@@ -78,6 +79,7 @@
           "loopCap": "循环已达上限",
           "loopNeedsYou": "循环需要你",
           "loopPaused": "循环已暂停",
+          "orchestrationGate": "编排关卡",
           "reopened": "已重新打开",
           "workstreamDecision": "工作流决定",
           "workstreamEscalation": "工作流上报"
