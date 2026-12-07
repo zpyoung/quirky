@@ -11,6 +11,9 @@ export type AgentMentionTerminalAgent = {
 
 export type AgentMentionTerminalDelivery = 'accepted' | 'pending'
 
+/** What became of a ping `deliver` answered `pending` for: typed in later, or dropped unsent. */
+export type AgentMentionTerminalFate = 'accepted' | 'dropped'
+
 export type AgentMentionTerminalSource = {
   list(): readonly AgentMentionTerminalAgent[]
   /** Types `text` (already the full turn text) into the terminal's agent as a prompt. */
@@ -18,6 +21,8 @@ export type AgentMentionTerminalSource = {
     terminalHandle: string
     text: string
     pingId: string
+    /** Called at most once, only after a `pending` answer, when the held ping settles. */
+    onSettled?: (fate: AgentMentionTerminalFate) => void
   }): Promise<AgentMentionTerminalDelivery>
 }
 
