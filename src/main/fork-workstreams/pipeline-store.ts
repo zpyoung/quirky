@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, watch, writeFileSync, type Dirent, type FSWatcher } from 'node:fs'
-import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdirSync, statSync, watch, writeFileSync, type Dirent, type FSWatcher } from 'node:fs'
+import { link, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
   BUG_FIX_STARTER_YAML,
@@ -40,6 +40,32 @@ async function writeFileAtomic(targetPath: string, content: string): Promise<voi
   } catch (error) {
     await rm(tmpPath, { force: true }).catch(() => undefined)
     throw error
+  }
+}
+
+async function writeFileIfMissing(targetPath: string, content: string): Promise<void> {
+  const dir = dirname(targetPath)
+  await mkdir(dir, { recursive: true })
+  const tmpPath = join(dir, `.pipeline-${randomUUID()}.tmp`)
+  try {
+    await writeFile(tmpPath, content, 'utf8')
+    await link(tmpPath, targetPath)
+  } catch (error) {
+    if (fileErrorCode(error) !== 'EEXIST') {
+      throw error
+    }
+  } finally {
+    await rm(tmpPath, { force: true }).catch(() => undefined)
+  }
+}
+
+function writeFileIfMissingSync(targetPath: string, content: string): void {
+  try {
+    writeFileSync(targetPath, content, { encoding: 'utf8', flag: 'wx' })
+  } catch (error) {
+    if (fileErrorCode(error) !== 'EEXIST') {
+      throw error
+    }
   }
 }
 
@@ -222,25 +248,22 @@ export class PipelineStore {
       }
     }
     await mkdir(dir, { recursive: true })
-    await writeFileAtomic(join(dir, 'feature.yaml'), FEATURE_STARTER_YAML)
-    await writeFileAtomic(join(dir, 'bug-fix.yaml'), BUG_FIX_STARTER_YAML)
+    await writeFileIfMissing(join(dir, 'feature.yaml'), FEATURE_STARTER_YAML)
+    await writeFileIfMissing(join(dir, 'bug-fix.yaml'), BUG_FIX_STARTER_YAML)
   }
 
   private ensureDirectoryAndSeedIfMissingSync(dir: string): void {
     try {
-      mkdirSync(dir)
+      statSync(dir)
+      return
     } catch (error) {
-      if (fileErrorCode(error) === 'EEXIST') {
-        return
-      }
-      if (fileErrorCode(error) === 'ENOENT') {
-        mkdirSync(dir, { recursive: true })
-      } else {
+      if (fileErrorCode(error) !== 'ENOENT') {
         throw error
       }
     }
-    writeFileSync(join(dir, 'feature.yaml'), FEATURE_STARTER_YAML, 'utf8')
-    writeFileSync(join(dir, 'bug-fix.yaml'), BUG_FIX_STARTER_YAML, 'utf8')
+    mkdirSync(dir, { recursive: true })
+    writeFileIfMissingSync(join(dir, 'feature.yaml'), FEATURE_STARTER_YAML)
+    writeFileIfMissingSync(join(dir, 'bug-fix.yaml'), BUG_FIX_STARTER_YAML)
   }
 
   private async readAllEntries(): Promise<PipelineLibraryEntry[]> {

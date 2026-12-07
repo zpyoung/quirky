@@ -1,6 +1,16 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { lstat, mkdir, readFile, readdir, rename, rm, symlink, writeFile } from 'node:fs/promises'
+import {
+  lstat,
+  mkdir,
+  readFile,
+  readdir,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
@@ -336,10 +346,13 @@ async function runShellCommand(
   return promise
 }
 
-function resolveMemberRelativeFile(memberPath: string, filePath: string): {
+async function resolveMemberRelativeFile(
+  memberPath: string,
+  filePath: string
+): Promise<{
   absPath: string
   gitRelPath: string
-} | null {
+} | null> {
   if (!filePath || isAbsolute(filePath)) {
     return null
   }
@@ -349,7 +362,52 @@ function resolveMemberRelativeFile(memberPath: string, filePath: string): {
   if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
     return null
   }
-  return { absPath, gitRelPath: rel.split(sep).join('/') }
+
+  let realRoot: string
+  try {
+    realRoot = await realpath(resolvedRoot)
+  } catch {
+    return null
+  }
+
+  const segments = rel.split(sep)
+  let current = realRoot
+  let deepestExisting = realRoot
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index]!
+    current = join(current, segment)
+    try {
+      const stats = await lstat(current)
+      if (stats.isSymbolicLink()) {
+        return null
+      }
+      if (index < segments.length - 1 && !stats.isDirectory()) {
+        return null
+      }
+      deepestExisting = current
+    } catch (error) {
+      if (fileErrorCode(error) === 'ENOENT') {
+        break
+      }
+      return null
+    }
+  }
+
+  try {
+    const realExisting = await realpath(deepestExisting)
+    const relFromRealRoot = relative(realRoot, realExisting)
+    if (
+      relFromRealRoot === '..' ||
+      relFromRealRoot.startsWith(`..${sep}`) ||
+      isAbsolute(relFromRealRoot)
+    ) {
+      return null
+    }
+  } catch {
+    return null
+  }
+
+  return { absPath: join(realRoot, rel), gitRelPath: rel.split(sep).join('/') }
 }
 
 async function readHeadOid(cwd: string): Promise<string> {
@@ -379,7 +437,7 @@ async function readGitFileAtHead(cwd: string, gitRelPath: string): Promise<strin
 }
 
 async function restoreOverlayFile(memberPath: string, filePath: string): Promise<void> {
-  const resolved = resolveMemberRelativeFile(memberPath, filePath)
+  const resolved = await resolveMemberRelativeFile(memberPath, filePath)
   if (!resolved) {
     return
   }
@@ -723,27 +781,47 @@ export class PipelineGateRunner {
         continue
       }
       const intentPath = join(dir, file)
+      let parsedIntent: PeerGateIntentRecord | null = null
       try {
         const raw = await readFile(intentPath, 'utf8')
         const parsed = peerGateIntentSchema.safeParse(JSON.parse(raw))
         if (parsed.success) {
-          const intent = parsed.data
-          if (intent.overlay) {
-            await restoreOverlayFile(intent.memberPath, intent.overlay.path).catch(() => undefined)
-          }
-          for (const tempWorktree of intent.tempWorktrees) {
-            await removeTempWorktree(intent.memberPath, tempWorktree.path)
-          }
-          if (intent.tempWorktrees.length > 0) {
-            await gitExecFileAsync(['worktree', 'prune'], { cwd: intent.memberPath }).catch(
-              () => undefined
-            )
-          }
+          parsedIntent = parsed.data
         }
       } catch {
-        // Corrupt or unreadable intent file is still removed so startup proceeds.
+        // Corrupt or unreadable intent file is removed so startup proceeds.
       }
-      await rm(intentPath, { force: true }).catch(() => undefined)
+
+      if (!parsedIntent) {
+        await rm(intentPath, { force: true }).catch(() => undefined)
+        continue
+      }
+
+      let overlayRestored = true
+      if (parsedIntent.overlay) {
+        try {
+          await restoreOverlayFile(parsedIntent.memberPath, parsedIntent.overlay.path)
+        } catch (error) {
+          overlayRestored = false
+          console.warn(
+            `[pipelines] Failed to restore peer gate overlay for ${parsedIntent.workspaceKey}:`,
+            error
+          )
+        }
+      }
+
+      for (const tempWorktree of parsedIntent.tempWorktrees) {
+        await removeTempWorktree(parsedIntent.memberPath, tempWorktree.path)
+      }
+      if (parsedIntent.tempWorktrees.length > 0) {
+        await gitExecFileAsync(['worktree', 'prune'], { cwd: parsedIntent.memberPath }).catch(
+          () => undefined
+        )
+      }
+
+      if (overlayRestored) {
+        await rm(intentPath, { force: true }).catch(() => undefined)
+      }
     }
   }
 
@@ -1388,14 +1466,35 @@ export class PipelineGateRunner {
       let newCheckWrittenPaths: { path: string; sha256: string }[] | undefined
       if (params.workspace.kind === 'git') {
         if (overlayRef.current) {
-          await restoreOverlayFile(params.workspace.path, overlayRef.current.path)
+          try {
+            await restoreOverlayFile(params.workspace.path, overlayRef.current.path)
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error)
+            return {
+              memberKey: params.memberKey,
+              hostId: params.hostId,
+              status: 'check-error',
+              summary: `Failed to restore overlaid reproduction test: ${message}`,
+              outputTail: checkOutcome.outputTail
+            }
+          }
         }
-        newCheckWrittenPaths = await this.restoreGitMemberWrites({
+        const restoreResult = await this.restoreGitMemberWrites({
           workstreamId: params.workstreamId,
           memberPath: params.workspace.path,
           headOid: headBefore ?? 'unborn',
           ignoredWrittenSet
         })
+        if (!restoreResult.ok) {
+          return {
+            memberKey: params.memberKey,
+            hostId: params.hostId,
+            status: 'check-error',
+            summary: restoreResult.summary,
+            outputTail: checkOutcome.outputTail
+          }
+        }
+        newCheckWrittenPaths = restoreResult.newCheckWrittenPaths
       }
 
       return {
@@ -1530,12 +1629,15 @@ export class PipelineGateRunner {
             outputTail: null
           }
         }
-        const resolvedTest = resolveMemberRelativeFile(params.workspace.path, params.testFilePath)
+        const resolvedTest = await resolveMemberRelativeFile(
+          params.workspace.path,
+          params.testFilePath
+        )
         if (!resolvedTest) {
           return {
             ...baseResult,
             status: 'check-error',
-            summary: `Declared test file "${params.testFilePath}" escapes member workspace.`,
+            summary: `Declared test file "${params.testFilePath}" escapes member workspace or traverses a symlink.`,
             outputTail: null
           }
         }
@@ -1571,9 +1673,21 @@ export class PipelineGateRunner {
           }
         }
 
+        const verifiedTestTarget = await resolveMemberRelativeFile(
+          params.workspace.path,
+          params.testFilePath
+        )
+        if (!verifiedTestTarget) {
+          return {
+            ...baseResult,
+            status: 'check-error',
+            summary: `Declared test file "${params.testFilePath}" escapes member workspace or traverses a symlink.`,
+            outputTail
+          }
+        }
         let utf8: string
         try {
-          utf8 = await readFile(resolvedTest.absPath, 'utf8')
+          utf8 = await readFile(verifiedTestTarget.absPath, 'utf8')
         } catch (error) {
           if (fileErrorCode(error) === 'ENOENT') {
             return {
@@ -1635,12 +1749,15 @@ export class PipelineGateRunner {
             outputTail: null
           }
         }
-        const resolvedTest = resolveMemberRelativeFile(params.workspace.path, params.testFilePath)
+        const resolvedTest = await resolveMemberRelativeFile(
+          params.workspace.path,
+          params.testFilePath
+        )
         if (!resolvedTest) {
           return {
             ...baseResult,
             status: 'check-error',
-            summary: `Test file "${params.testFilePath}" escapes member workspace.`,
+            summary: `Test file "${params.testFilePath}" escapes member workspace or traverses a symlink.`,
             outputTail: null
           }
         }
@@ -1692,9 +1809,20 @@ export class PipelineGateRunner {
             { cwd: params.workspace.path }
           )
           await linkIgnoredDependencyDirs(params.workspace.path, tempWorktreePath)
-          const baseTestTarget = resolve(tempWorktreePath, resolvedTest.gitRelPath)
-          await mkdir(dirname(baseTestTarget), { recursive: true })
-          await writeFile(baseTestTarget, lockedUtf8, 'utf8')
+          const resolvedBaseTest = await resolveMemberRelativeFile(
+            tempWorktreePath,
+            resolvedTest.gitRelPath
+          )
+          if (!resolvedBaseTest) {
+            return {
+              ...baseResult,
+              status: 'check-error',
+              summary: `Base worktree test file "${params.testFilePath}" escapes worktree or traverses a symlink.`,
+              outputTail: null
+            }
+          }
+          await mkdir(dirname(resolvedBaseTest.absPath), { recursive: true })
+          await writeFile(resolvedBaseTest.absPath, lockedUtf8, 'utf8')
           baseRun = await runShellCommand(params.command, tempWorktreePath, params.timeoutSeconds)
         } finally {
           await removeTempWorktree(params.workspace.path, tempWorktreePath)
@@ -1736,9 +1864,21 @@ export class PipelineGateRunner {
         const reproTestModifiedByFix = committedSha !== lockedSha
 
         if (reproTestModifiedByFix) {
-          await persistOverlay({ memberKey: params.memberKey, path: resolvedTest.gitRelPath })
-          await mkdir(dirname(resolvedTest.absPath), { recursive: true })
-          await writeFile(resolvedTest.absPath, lockedUtf8, 'utf8')
+          const resolvedOverlayTarget = await resolveMemberRelativeFile(
+            params.workspace.path,
+            resolvedTest.gitRelPath
+          )
+          if (!resolvedOverlayTarget) {
+            return {
+              ...baseResult,
+              status: 'check-error',
+              summary: `Overlay test file "${params.testFilePath}" escapes member workspace or traverses a symlink.`,
+              outputTail: null
+            }
+          }
+          await persistOverlay({ memberKey: params.memberKey, path: resolvedOverlayTarget.gitRelPath })
+          await mkdir(dirname(resolvedOverlayTarget.absPath), { recursive: true })
+          await writeFile(resolvedOverlayTarget.absPath, lockedUtf8, 'utf8')
         }
 
         const latestRun = await runShellCommand(
@@ -1791,7 +1931,10 @@ export class PipelineGateRunner {
     memberPath: string
     headOid: string
     ignoredWrittenSet: ReadonlySet<string>
-  }): Promise<{ path: string; sha256: string }[]> {
+  }): Promise<
+    | { ok: true; newCheckWrittenPaths: { path: string; sha256: string }[] }
+    | { ok: false; summary: string }
+  > {
     const recordsAfter = await readGitPorcelainRecords(args.memberPath)
     const trackedPaths: string[] = []
     const stagedNewPaths: string[] = []
@@ -1812,25 +1955,47 @@ export class PipelineGateRunner {
         args.headOid === 'unborn'
           ? ['diff', '--', ...trackedPaths]
           : ['diff', 'HEAD', '--', ...trackedPaths]
-      const { stdout: patch } = await gitExecFileAsync(diffArgs, { cwd: args.memberPath }).catch(
-        () => ({ stdout: '' })
-      )
-      if (patch.length > 0) {
-        const patchDir = args.workstreamId
-          ? join(this.deps.userDataDir, 'workstream-pipelines', args.workstreamId, 'gate-restores')
-          : join(this.deps.userDataDir, 'workstream-pipelines', 'peer-gate-restores')
-        await mkdir(patchDir, { recursive: true })
-        await writeFile(join(patchDir, `${createUlid()}.patch`), patch, 'utf8')
+      try {
+        const { stdout: patch } = await gitExecFileAsync(diffArgs, { cwd: args.memberPath })
+        if (patch.length > 0) {
+          const patchDir = args.workstreamId
+            ? join(this.deps.userDataDir, 'workstream-pipelines', args.workstreamId, 'gate-restores')
+            : join(this.deps.userDataDir, 'workstream-pipelines', 'peer-gate-restores')
+          await mkdir(patchDir, { recursive: true })
+          await writeFile(join(patchDir, `${createUlid()}.patch`), patch, 'utf8')
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        return {
+          ok: false,
+          summary: `Failed to capture recovery patch before restoring tracked files; leaving worktree untouched (${message}).`
+        }
       }
       const checkoutArgs =
         args.headOid === 'unborn'
           ? ['checkout', '--', ...trackedPaths]
           : ['checkout', 'HEAD', '--', ...trackedPaths]
-      await gitExecFileAsync(checkoutArgs, { cwd: args.memberPath })
+      try {
+        await gitExecFileAsync(checkoutArgs, { cwd: args.memberPath })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        return {
+          ok: false,
+          summary: `Failed to restore tracked member changes after saving recovery patch (${message}).`
+        }
+      }
     }
 
     if (stagedNewPaths.length > 0) {
-      await gitExecFileAsync(['reset', 'HEAD', '--', ...stagedNewPaths], { cwd: args.memberPath })
+      try {
+        await gitExecFileAsync(['reset', 'HEAD', '--', ...stagedNewPaths], { cwd: args.memberPath })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        return {
+          ok: false,
+          summary: `Failed to unstage check-created paths (${message}).`
+        }
+      }
       untrackedPaths.push(...stagedNewPaths)
     }
 
@@ -1846,6 +2011,6 @@ export class PipelineGateRunner {
         // Ignore unreadable untracked entries.
       }
     }
-    return newCheckWrittenPaths
+    return { ok: true, newCheckWrittenPaths }
   }
 }
