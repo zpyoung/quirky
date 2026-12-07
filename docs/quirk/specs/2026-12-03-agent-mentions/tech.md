@@ -2,7 +2,7 @@
 
 **Status:** Contract published for the UI, PTY and mobile workers. Backend core lands on the same branch.
 
-One agent chat pings another by a short handle: `@neon check the failing test`. The pinged agent gets the text as a real turn, attributed to the sender, and its reply comes back. This is v1 of group chat between agents; rooms are out of scope, but handles, the resolver and delivery are built so a room can reuse them.
+One agent chat pings another by a short handle. A person types `@@neon check the failing test` in the composer; an agent runs `quirky chat ping @neon …`. The pinged agent gets the text as a real turn, attributed to the sender, and its reply comes back. This is v1 of group chat between agents; rooms are out of scope, but handles, the resolver and delivery are built so a room can reuse them.
 
 Paths are relative to the repo root. Symbol names are the anchors.
 
@@ -22,7 +22,7 @@ These were made by the user and are not reopened here.
 
 1. **Contract** (this commit): shared types, RPC params, capability ids, turn text. Everything below codes against it.
 2. **Backend core** (`src/main/runtime/agent-mentions/`): handle allocation and storage, resolver, send path, reply routing, loop guard, RPC methods, CLI.
-3. **Desktop composer** (UI worker): `@` completion from `agentMention.list`, send through `agentMention.send`, and rows for `mention` items and attributed ping turns.
+3. **Desktop composer** (UI worker): the `@@` picker's live chats from `agentMention.list`, send through `agentMention.send`, and rows for `mention` items and attributed ping turns. See [Composer](#composer-one-agent-trigger).
 4. **PTY delivery** (PTY worker): registers an `AgentMentionTerminalSource` so terminal agents get handles and receive pings.
 5. **Mobile rendering** (mobile worker): rows for `mention` items and ping turns, and the client capability.
 
@@ -30,11 +30,13 @@ These were made by the user and are not reopened here.
 
 Defined in `src/shared/agent-mention-handle.ts`.
 
-**Format.** Lowercase ASCII letters, digits and single inner hyphens, starting with a letter, 2 to 24 characters: `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`. Input is normalized before checking: trimmed, one leading `@` dropped, lowercased. So `@Neon` and `neon` name the same handle. `normalizeAgentMentionHandle(input)` returns the handle or null; `agentMentionHandleProblem(input)` returns `'format' | 'reserved' | null` for error text.
+**Format.** Lowercase ASCII letters, digits and single inner hyphens, starting with a letter, 2 to 24 characters: `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`. Input is normalized before checking: trimmed, a leading `@@` or `@` dropped, lowercased. So `@@neon`, `@Neon` and `neon` name the same handle; the CLI and the resolver take either prefix. `normalizeAgentMentionHandle(input)` returns the handle or null; `agentMentionHandleProblem(input)` returns `'format' | 'reserved' | null` for error text.
 
-**Reserved names.** `RESERVED_AGENT_MENTION_HANDLES` holds every orchestration group name, every launchable agent id (`TUI_AGENT_DISPLAY_NAMES`), and a few words a reader would take as a role (`user`, `me`, `you`, `here`, `everyone`, `quirky`, `coordinator`, `run`, `dispatch`). The group names come from `src/shared/orchestration-agent-name-groups.ts`, which `groups.ts` also reads, so a new group is reserved the moment it exists and `@all` can never mean a chat. Allocation never picks a reserved name and rename refuses one.
+**Reserved names.** `RESERVED_AGENT_MENTION_HANDLES` holds every orchestration group name, every launchable agent id (`TUI_AGENT_DISPLAY_NAMES`), and a few words a reader would take as a role (`user`, `me`, `you`, `here`, `everyone`, `quirky`, `coordinator`, `run`, `dispatch`). The group names come from `src/shared/orchestration-agent-name-groups.ts`, which `groups.ts` also reads, so a new group is reserved the moment it exists and `@all` can never mean a chat. Allocation never picks a reserved name and rename refuses one. A test pins that every `TUI_AGENT_CONFIG` key is reserved, which is also every harness id a consult peer can name.
 
 **Pool.** `AGENT_MENTION_HANDLE_POOL` is the single-word names in `src/shared/marine-creatures.ts` of 3 to 10 letters, lowercased, minus reserved names. `selectAgentMentionHandle(taken, random)` picks an untaken name at random; once every base name is taken it moves to `name-2`, then `name-3`, and so on.
+
+**Saved peer names.** `@@name` resolves to a saved consult peer before a chat (QRK-27), so no handle may equal one. The directory reads the host setting `consultPeers` through `normalizeSavedPeers` (`src/shared/consult/consult-saved-peer.ts`) on every read; the runtime binds it to `runtime.requireStore().getSettings()`. Allocation skips saved peer names, and rename refuses one with `mention_handle_reserved`. If the user later saves a peer whose name a chat or terminal agent already holds, the peer wins: the next directory read (any list, resolve or rename) silently gives that agent a new handle, and until then the clashing handle is left out of `agentMention.list`. Resolving `@@name` for a saved peer is refused with `mention_handle_reserved`.
 
 **Uniqueness.** Case-insensitive across every handle this host holds: structured chats (open or closed) and live terminal agents. A closed chat keeps its handle, so reopening it restores the same name.
 
@@ -47,7 +49,7 @@ Defined in `src/shared/agent-mention-handle.ts`.
 
 - A structured chat gets its handle the first time the directory reads it: on `agentMention.list`, on any resolve, and right after `agentSession.create`. Existing chats are backfilled the same way, so there is no migration.
 - Allocation runs inside one record-store transaction (`AgentSessionRecordStore.assignMentionHandle`), so two allocations can't pick the same name.
-- Rename (`agentMention.rename`) normalizes, then refuses a bad format (`mention_handle_invalid`), a reserved name (`mention_handle_reserved`) or a name another agent holds (`mention_handle_taken`). Renaming to the agent's own current handle succeeds without a write.
+- Rename (`agentMention.rename`) normalizes, then refuses a bad format (`mention_handle_invalid`), a reserved name or a saved peer's name (`mention_handle_reserved`) or a name another agent holds (`mention_handle_taken`). Renaming to the agent's own current handle succeeds without a write.
 
 ### PTY hook
 
@@ -78,16 +80,39 @@ The backend assigns each listed terminal a handle, formats the turn text (below)
 
 ## Resolver
 
-`resolveAgentMention(to)` in `src/main/runtime/agent-mentions/agent-mention-directory.ts` accepts `@handle`, a bare handle, or a `quirky_session_id:<id>` address, and returns an `AgentMentionTarget` (below) or a refusal:
+`resolveAgentMention(to)` in `src/main/runtime/agent-mentions/agent-mention-directory.ts` accepts `@handle`, `@@handle`, a bare handle, or a `quirky_session_id:<id>` address, and returns an `AgentMentionTarget` (below) or a refusal:
 
 - `mention_handle_unknown`: no agent holds that handle.
 - `mention_target_unreachable`: the chat was closed, runs on another host, or lost its worker identity. Reachability is `structuredSessionMailReach`, the same rule orchestration mail uses.
+- `mention_target_unsupported`: the session is a consult peer's own (its record has `peerOf`). Peers answer only the chat that consulted them, so they get no handle, never appear in `agentMention.list`, and a ping by session address is refused.
 
 **Orchestration routing.** `quirky orchestration send --to @neon` works without a Run. Before group routing, `send-methods.ts` rewrites an `@name` that is not reserved and resolves to a handle into `quirky_session_id:<root id>`, and from there it is ordinary session mail. Group names are reserved, so `@all` always stays a group. An `@name` that is neither a group nor a handle falls through to group routing exactly as before.
 
+## Composer: one agent trigger
+
+The desktop composer has one trigger for agents, `@@`, shared with consults (QRK-27, `docs/quirk/specs/2026-12-04-native-chat-consult-debate/`). `@` lists files only.
+
+**Picker.** `@@` opens two sections, filtered by what follows `@@`:
+
+1. **Live chats**: `agentMention.list` without the current chat, each row `@@handle`, the agent and the chat name, with a `terminal` tag for PTY agents. The list refreshes each time the picker opens. Needs `agent-mention.v1`.
+2. **Saved peers** and the ad hoc rows: QRK-27's roster, unchanged.
+
+The trigger is `detectPeerMentionTrigger`, so fenced code and a pasted diff hunk header (`@@ -1,2 +1,2 @@`) never open it. Picking a live chat inserts an agent pill that serializes to `@@handle `; picking a peer inserts QRK-27's peer pill. Read back from text, `@@x` is an agent pill when `x` is a handle this window has listed, otherwise a peer pill. With neither a peer source nor `agent-mention.v1`, `@@x` reads as the file trigger, as before peers existed.
+
+**Send routing** (`agentMentionRoute` in `composer-agent-mentions.ts`, called from `ChatSessionComposer`). The draft's mentions are `parsePeerMentions(text)`, so any `@@name` outside fenced code counts, not only a leading one. A bare `@@name` is a saved peer first (the user's local `consultPeers`), then a live-chat handle from a fresh `agentMention.list`; the host's name rule keeps the two apart, so the local check only matters before the next directory read.
+
+- Every mention a live-chat handle: one `agentMention.send` per handle, with `fromSessionId`, a client `pingId` reused on retry, and the mentions removed from the text. The chat's own agent is not dispatched. Attachments are refused: a ping carries text only.
+- Every mention a peer or `harness/model`: QRK-27's consult path, unchanged.
+- A mix: refused in the composer with "Send pings and consults as separate messages."
+- No `@@` mention that could be a handle: the ordinary send, with no directory read.
+
+**Display.** Wherever a person reads or types a handle it is `@@handle`: the chat header handle field, picker rows, the pill, composer errors and the row labels (`To @@neon`, `Reply to @@neon`, `Ping from @@kaluga`, `Reply from @@neon`), on desktop and mobile. Agent-facing turn text and the CLI keep `@handle`.
+
+**Mobile.** v1 still composes no pings. Mobile's `@@` picker stays peers-only and its sends take QRK-27's consult path, so an `@@name` that names only a live chat gets the host's unknown-peer refusal.
+
 ## RPC
 
-Namespace `agentMention`, permission `workspace`. Params live in `src/shared/rpc-contract/agent-mention-params.ts` and result types in `src/shared/agent-mention-types.ts`. A host serving these methods advertises the runtime capability **`agent-mention.v1`** (`AGENT_MENTION_RUNTIME_CAPABILITY`). A client checks it before showing `@` completion.
+Namespace `agentMention`, permission `workspace`. Params live in `src/shared/rpc-contract/agent-mention-params.ts` and result types in `src/shared/agent-mention-types.ts`. A host serving these methods advertises the runtime capability **`agent-mention.v1`** (`AGENT_MENTION_RUNTIME_CAPABILITY`). A client checks it before listing live chats under `@@`.
 
 ```ts
 type AgentMentionTarget = {
@@ -256,12 +281,12 @@ The calling agent is identified by `QUIRKY_AGENT_SESSION_ID` (structured) or `QU
 ## Mixed versions
 
 - New record field, journal item kind and message-source kind are all optional and read tolerantly; none bumps a schema version.
-- New RPC methods are behind `agent-mention.v1`. An old host lacks them; a new client hides `@` completion there.
+- New RPC methods are behind `agent-mention.v1`. An old host lacks them; a new client lists only peers under `@@` there.
 - An old client gets `mention` items as status rows and ping turns as attributed messages.
 - Folder workspaces and git worktrees are treated alike: handles hang off session records and terminal handles, never off a worktree.
 
 ## Left to other workers
 
-- **UI:** `@` completion and send in `src/renderer/src/components/chat/composer/**`; rows for `mention` items and ping turns; advertising `agent-session.mention-item.v1` in the desktop, web and remote client capability lists.
+- **UI:** the `@@` live-chat section and send in `src/renderer/src/components/chat/composer/**`; rows for `mention` items and ping turns; advertising `agent-session.mention-item.v1` in the desktop, web and remote client capability lists.
 - **PTY:** implementing and registering `AgentMentionTerminalSource`.
 - **Mobile:** rows, the client capability in `mobile/src/transport/mobile-runtime-client-capabilities.ts`, and later `agentMention.*` in the mobile binding.
