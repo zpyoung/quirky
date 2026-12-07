@@ -10,9 +10,11 @@ import {
   type AgentMentionTerminalPane
 } from './agent-mention-terminal-pings'
 import {
+  AgentMentionProcessProbes,
   listAgentMentionTerminalPanes,
   type AgentMentionPaneLeaf
 } from './agent-mention-terminal-panes'
+import type { AgentMentionTerminalFate } from './agent-mention-terminal-source'
 
 function leaf(
   name: string,
@@ -32,6 +34,8 @@ function leaf(
   }
 }
 
+const settleProbes = () => new Promise((resolve) => setTimeout(resolve, 0))
+
 function harness() {
   const pane: AgentMentionTerminalPane = {
     terminalHandle: 'term_a',
@@ -40,22 +44,33 @@ function harness() {
     ptyId: 'pty-a',
     agent: 'claude',
     status: 'idle',
+    liveness: 'title',
     name: 'Fix login',
     workspaceId: 'repo::/w'
   }
   const state: {
     pane: AgentMentionTerminalPane | null
     settled: boolean
+    running: boolean
     now: number
     failures: ('before-write' | 'after-write')[]
     refusal: string
     calls: number
-  } = { pane, settled: true, now: 0, failures: [], refusal: 'terminal_not_writable', calls: 0 }
+  } = {
+    pane,
+    settled: true,
+    running: true,
+    now: 0,
+    failures: [],
+    refusal: 'terminal_not_writable',
+    calls: 0
+  }
   const typed: { terminalHandle: string; text: string; pingId: string | undefined }[] = []
   const logs: { message: string; detail: Record<string, unknown> }[] = []
   const pings = new AgentMentionTerminalPings({
     listPanes: () => (state.pane ? [state.pane] : []),
     isSettledForDelivery: () => state.settled,
+    confirmAgentRunning: async () => state.running,
     // mirrors writeTerminalAgentPrompt: beforeWrite fires just ahead of the first pty write
     typePrompt: async ({ terminalHandle, text, options }) => {
       state.calls += 1
@@ -72,7 +87,7 @@ function harness() {
     now: () => state.now,
     log: (message, detail) => logs.push({ message, detail })
   })
-  const setStatus = (status: AgentStatus): void => {
+  const setStatus = (status: AgentStatus | null): void => {
     state.pane = { ...pane, ...state.pane, status }
   }
   return { pings, state, typed, logs, setStatus }
@@ -92,10 +107,91 @@ describe('listAgentMentionTerminalPanes', () => {
       ],
       handleOf: (row) => `term_${row.ptyId}`,
       agentOf: (_row, ptyId) => (ptyId === 'pty-unknown' ? undefined : 'claude'),
+      reportedStateOf: () => null,
       nameOf: () => 'Fix login'
     })
     expect(panes.map((pane) => pane.terminalHandle)).toEqual(['term_pty-claude'])
-    expect(panes[0]).toMatchObject({ agent: 'claude', name: 'Fix login', workspaceId: 'repo::/w' })
+    expect(panes[0]).toMatchObject({
+      agent: 'claude',
+      liveness: 'title',
+      name: 'Fix login',
+      workspaceId: 'repo::/w'
+    })
+  })
+
+  it('lists an agent whose titles are off once hook, process or launch evidence shows it running', () => {
+    const untitled = { lastAgentStatus: null, lastAgentStatusObservedLive: false }
+    const panes = listAgentMentionTerminalPanes({
+      leaves: [leaf('hooked', 1, untitled), leaf('exited', 2, untitled)],
+      handleOf: (row) => `term_${row.ptyId}`,
+      agentOf: () => 'claude',
+      // the exited pane still has a finished hook row naming it, but nothing shows it running
+      reportedStateOf: (_row, ptyId) => (ptyId === 'pty-hooked' ? { status: 'working' } : null),
+      nameOf: () => null
+    })
+    expect(panes).toEqual([
+      expect.objectContaining({
+        terminalHandle: 'term_pty-hooked',
+        agent: 'claude',
+        status: 'working',
+        liveness: 'host'
+      })
+    ])
+  })
+
+  it('lists a reattached pane once the host confirms the agent process behind it', async () => {
+    // a reattached pane keeps its title status but has lost the launch record that named it
+    const probes = new AgentMentionProcessProbes<string>(15_000)
+    const probed: string[] = []
+    const list = () =>
+      listAgentMentionTerminalPanes({
+        leaves: [leaf('reattached', 1)],
+        handleOf: (row) => `term_${row.ptyId}`,
+        agentOf: (_row, ptyId) => probes.confirmedAgent(ptyId, 'inc-1'),
+        reportedStateOf: () => null,
+        confirmAgentProcess: (_row, ptyId) =>
+          probes.request(ptyId, 'inc-1', async () => {
+            probed.push(ptyId)
+            return 'claude'
+          }),
+        nameOf: () => null
+      })
+    expect(list()).toEqual([])
+    await settleProbes()
+    expect(list()).toEqual([
+      expect.objectContaining({ terminalHandle: 'term_pty-reattached', agent: 'claude' })
+    ])
+    expect(probed).toEqual(['pty-reattached'])
+  })
+})
+
+describe('AgentMentionProcessProbes', () => {
+  it('throttles probes per pty and keeps an answer only for the incarnation it was made for', async () => {
+    const clock = { now: 0 }
+    const probes = new AgentMentionProcessProbes<string>(15_000, () => clock.now)
+    let answer: string | null = 'claude'
+    let runs = 0
+    const probe = async () => {
+      runs += 1
+      return answer
+    }
+    probes.request('pty-a', 'inc-1', probe)
+    probes.request('pty-a', 'inc-1', probe)
+    await settleProbes()
+    expect(runs).toBe(1)
+    expect(probes.confirmedAgent('pty-a', 'inc-1')).toBe('claude')
+    expect(probes.confirmedAgent('pty-a', 'inc-2')).toBeNull()
+
+    probes.request('pty-a', 'inc-1', probe)
+    expect(runs).toBe(1)
+
+    // the agent exited: the next probe after the interval withdraws the answer
+    answer = null
+    clock.now += 15_000
+    probes.request('pty-a', 'inc-1', probe)
+    await settleProbes()
+    expect(runs).toBe(2)
+    expect(probes.confirmedAgent('pty-a', 'inc-1')).toBeNull()
   })
 })
 
@@ -304,5 +400,90 @@ describe('AgentMentionTerminalPings.deliver', () => {
       requestId: 'ping_abcdefgh'
     })
     expect(agentMentionPingPromptOptions('ping_abcdefgh')).not.toHaveProperty('leadLine')
+  })
+})
+
+describe('AgentMentionTerminalPings with host-only liveness', () => {
+  it('checks the agent still runs before typing into a pane only the host sees live', async () => {
+    const { pings, typed, state } = harness()
+    state.pane = state.pane && { ...state.pane, liveness: 'host', status: null }
+    state.running = false
+    await expect(
+      pings.deliver({ terminalHandle: 'term_a', text: 'hi', pingId: 'ping_1' })
+    ).rejects.toMatchObject({ code: 'mention_undelivered' })
+    expect(state.calls).toBe(0)
+
+    state.running = true
+    await expect(
+      pings.deliver({ terminalHandle: 'term_a', text: 'hi', pingId: 'ping_1' })
+    ).resolves.toBe('accepted')
+    expect(typed.map((input) => input.pingId)).toEqual(['ping_1'])
+  })
+
+  it('leaves an unknown status to the settled gate', async () => {
+    const { pings, typed, state, setStatus } = harness()
+    setStatus(null)
+    state.settled = false
+    await expect(
+      pings.deliver({ terminalHandle: 'term_a', text: 'hi', pingId: 'ping_1' })
+    ).resolves.toBe('pending')
+    state.settled = true
+    await pings.flushHeld()
+    expect(typed.map((input) => input.pingId)).toEqual(['ping_1'])
+  })
+})
+
+describe('AgentMentionTerminalPings onSettled', () => {
+  it('reports a held ping accepted once it is typed, and never for one typed at once', async () => {
+    const { pings, setStatus } = harness()
+    const fates: [string, AgentMentionTerminalFate][] = []
+    const onSettled = (pingId: string) => (fate: AgentMentionTerminalFate) =>
+      fates.push([pingId, fate])
+    await expect(
+      pings.deliver({
+        terminalHandle: 'term_a',
+        text: 'now',
+        pingId: 'ping_0',
+        onSettled: onSettled('ping_0')
+      })
+    ).resolves.toBe('accepted')
+    setStatus('working')
+    await pings.deliver({
+      terminalHandle: 'term_a',
+      text: 'later',
+      pingId: 'ping_1',
+      onSettled: onSettled('ping_1')
+    })
+    setStatus('idle')
+    await pings.flushHeld()
+    await pings.flushHeld()
+    expect(fates).toEqual([['ping_1', 'accepted']])
+  })
+
+  it('reports each held ping dropped once when its agent goes away, even if a callback throws', async () => {
+    const { pings, state, setStatus, logs } = harness()
+    const fates: [string, AgentMentionTerminalFate][] = []
+    setStatus('working')
+    await pings.deliver({
+      terminalHandle: 'term_a',
+      text: 'one',
+      pingId: 'ping_1',
+      onSettled: () => {
+        throw new Error('listener broke')
+      }
+    })
+    await pings.deliver({
+      terminalHandle: 'term_a',
+      text: 'two',
+      pingId: 'ping_2',
+      onSettled: (fate) => fates.push(['ping_2', fate])
+    })
+    state.pane = null
+    await pings.flushHeld()
+    await pings.flushHeld()
+    expect(fates).toEqual([['ping_2', 'dropped']])
+    expect(logs.map((log) => log.detail)).toContainEqual(
+      expect.objectContaining({ pingId: 'ping_1', fate: 'dropped', error: 'listener broke' })
+    )
   })
 })

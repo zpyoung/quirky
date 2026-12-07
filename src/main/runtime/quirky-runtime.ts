@@ -56,7 +56,13 @@ import { PublicEventBus } from './public-events/public-event-bus'
 import { installPublicEventSources } from './public-events/public-event-sources'
 import { registerAgentMentionTerminalSource } from './agent-mentions/agent-mention-terminal-source'
 import { AgentMentionTerminalPings } from './agent-mentions/agent-mention-terminal-pings'
-import { listAgentMentionTerminalPanes } from './agent-mentions/agent-mention-terminal-panes'
+import {
+  AgentMentionProcessProbes,
+  agentStatusOfReportedState,
+  listAgentMentionTerminalPanes
+} from './agent-mentions/agent-mention-terminal-panes'
+import { selectRuntimeHookAgentRowForPane } from './runtime-mobile-agent-status-projection'
+import type { TerminalAgent } from '../../shared/terminal-agent'
 import { makePaneKey } from '../../shared/stable-pane-id'
 
 // Switch point: a window-fed build keeps no sidebar facts layer.
@@ -127,6 +133,8 @@ class QuirkyRuntimeService extends QuirkyRuntimeSidebarBase {
     registry: () => this.getAskServices().registry
   })
 
+  private readonly agentMentionProcessProbes = new AgentMentionProcessProbes<TerminalAgent>(15_000)
+
   /** Terminal agents as @mention targets; the mention directory reads the registered source. */
   readonly unregisterAgentMentionTerminalSource = registerAgentMentionTerminalSource(
     new AgentMentionTerminalPings({
@@ -139,16 +147,49 @@ class QuirkyRuntimeService extends QuirkyRuntimeSidebarBase {
             const paneKey = makePaneKey(leaf.tabId, leaf.leafId)
             return this.resolvePaneAgentIdentityField(
               pty?.launchAgent,
-              pty?.foregroundAgent,
+              pty?.foregroundAgent ??
+                this.agentMentionProcessProbes.confirmedAgent(ptyId, pty?.incarnationId ?? null),
               null,
               paneKey
             ).agentIdentity
+          },
+          reportedStateOf: (leaf, ptyId, agent) => {
+            const pty = this.ptysById.get(ptyId)
+            const rows = this.getAgentStatusRowsForPane(makePaneKey(leaf.tabId, leaf.leafId))
+            const payload = selectRuntimeHookAgentRowForPane(rows).live?.payload
+            const status =
+              payload && (!payload.agentType || payload.agentType === agent)
+                ? agentStatusOfReportedState(payload.state)
+                : null
+            // a finished hook turn alone does not show the agent still runs: it may have exited since
+            const processBacked = Boolean(
+              pty?.launchAgent ||
+              pty?.foregroundAgent ||
+              this.agentMentionProcessProbes.confirmedAgent(ptyId, pty?.incarnationId ?? null)
+            )
+            return processBacked || (status !== null && status !== 'idle') ? { status } : null
+          },
+          // a reattached pane has no launch record, and native Claude's process name is its version
+          confirmAgentProcess: (leaf, ptyId) => {
+            const pty = this.ptysById.get(ptyId)
+            if (!pty || pty.launchAgent || pty.foregroundAgent) {
+              return
+            }
+            this.agentMentionProcessProbes.request(ptyId, pty.incarnationId, async () =>
+              (await this.isTerminalRunningSettledPromptAgent(this.issueHandle(leaf)))
+                ? (this.ptysById.get(ptyId)?.foregroundAgent ?? null)
+                : null
+            )
           },
           nameOf: (leaf) =>
             this.getSavedPaneTitle(leaf.worktreeId, leaf.tabId, leaf.leafId) ??
             (this.tabs.get(leaf.tabId)?.title?.trim() || null)
         }),
       isSettledForDelivery: (pane) => this.isAgentSettledForDelivery(pane),
+      confirmAgentRunning: async (pane) =>
+        pane.agent === 'claude' || pane.agent === 'codex'
+          ? this.isTerminalRunningSettledPromptAgent(pane.terminalHandle)
+          : this.isTerminalRunningAgent(pane.terminalHandle),
       typePrompt: ({ terminalHandle, text, options }) =>
         this.sendTerminalAgentPrompt(terminalHandle, text, options),
       log: (message, detail) => console.warn(message, detail)

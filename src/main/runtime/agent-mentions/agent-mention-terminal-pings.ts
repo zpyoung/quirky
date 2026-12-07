@@ -6,6 +6,7 @@ import { AgentMentionError } from './agent-mention-error'
 import type {
   AgentMentionTerminalAgent,
   AgentMentionTerminalDelivery,
+  AgentMentionTerminalFate,
   AgentMentionTerminalSource
 } from './agent-mention-terminal-source'
 
@@ -15,14 +16,19 @@ export type AgentMentionTerminalPane = AgentMentionTerminalAgent & {
   leafId: string
   ptyId: string
   agent: string
-  status: AgentStatus
+  /** Null when neither a live title nor a hook reports one; the settled gate alone decides then. */
+  status: AgentStatus | null
+  /** `host`: only hook, process or launch evidence shows the agent, so it is re-checked before typing. */
+  liveness: 'title' | 'host'
 }
 
 export type AgentMentionTerminalPingDeps = {
-  /** Panes whose agent identity the host published (never from a title) and whose agent is live. */
+  /** Panes whose agent identity the host published, never from a title. */
   listPanes(): readonly AgentMentionTerminalPane[]
   /** The same settled-to-type gate mailbox pointer delivery uses. */
   isSettledForDelivery(pane: AgentMentionTerminalPane): boolean
+  /** A fresh host check that the agent still runs in a `host`-liveness pane, made just before typing. */
+  confirmAgentRunning(pane: AgentMentionTerminalPane): Promise<boolean>
   /** Types `text` into the agent's composer as one prompt and submits it, honoring `options`. */
   typePrompt(input: {
     terminalHandle: string
@@ -41,6 +47,7 @@ type HeldPing = {
   /** Held attempts refused before any write; `retryAt` backs the next one off. */
   refusals: number
   retryAt: number
+  onSettled?: (fate: AgentMentionTerminalFate) => void
 }
 
 type TerminalState = {
@@ -57,6 +64,7 @@ const TYPED_PING_MEMORY = 1_000
 /** A held ping refused this many times before any write is dropped, with a warning. */
 export const AGENT_MENTION_HELD_PING_MAX_ATTEMPTS = 5
 const PERMANENT_REFUSALS = new Set([TERMINAL_INPUT_TOO_LARGE_ERROR])
+const AGENT_NOT_RUNNING = 'agent_not_running'
 
 /** How a ping is typed: the agent-prompt path, so multi-line text arrives as one bracketed paste. */
 export function agentMentionPingPromptOptions(pingId: string): RuntimeAgentPromptWriteOptions {
@@ -90,6 +98,7 @@ export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
     terminalHandle: string
     text: string
     pingId: string
+    onSettled?: (fate: AgentMentionTerminalFate) => void
   }): Promise<AgentMentionTerminalDelivery> {
     if (this.typed.has(input.pingId)) {
       return 'accepted'
@@ -115,12 +124,13 @@ export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
       ptyId: pane.ptyId,
       agent: pane.agent,
       refusals: 0,
-      retryAt: 0
+      retryAt: 0,
+      onSettled: input.onSettled
     }
     state.held.push(ping)
     if (state.held[0] === ping && this.canTypeNow(state, pane)) {
       try {
-        await this.typeHead(input.terminalHandle, state, 'direct')
+        await this.typeHead(input.terminalHandle, state, 'direct', pane)
       } catch (error) {
         throw new AgentMentionError(
           CODES.undelivered,
@@ -142,7 +152,7 @@ export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
         continue
       }
       const pane = panes.get(terminalHandle)
-      if (pane && pane.status !== 'idle') {
+      if (pane && isBusy(pane)) {
         state.sawBusySinceTyped = true
       }
       if (state.held.length === 0) {
@@ -159,7 +169,7 @@ export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
       if (this.now() < head.retryAt || !this.canTypeNow(state, pane)) {
         continue
       }
-      await this.typeHead(terminalHandle, state, 'held').catch((error: unknown) => {
+      await this.typeHead(terminalHandle, state, 'held', pane).catch((error: unknown) => {
         this.deps.log?.('[agent-mention] held ping could not be typed', {
           terminalHandle,
           error: errorText(error)
@@ -170,7 +180,7 @@ export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
   }
 
   private canTypeNow(state: TerminalState, pane: AgentMentionTerminalPane): boolean {
-    if (state.typing || pane.status !== 'idle') {
+    if (state.typing || isBusy(pane)) {
       return false
     }
     if (this.isHoldingAfterTyping(state)) {
@@ -194,7 +204,8 @@ export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
   private async typeHead(
     terminalHandle: string,
     state: TerminalState,
-    origin: 'direct' | 'held'
+    origin: 'direct' | 'held',
+    pane: AgentMentionTerminalPane
   ): Promise<void> {
     const ping = state.held.shift()
     if (!ping) {
@@ -212,6 +223,9 @@ export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
       }
     }
     try {
+      if (pane.liveness === 'host' && !(await this.deps.confirmAgentRunning(pane))) {
+        throw new Error(AGENT_NOT_RUNNING)
+      }
       await this.deps.typePrompt({ terminalHandle, text: ping.text, options })
       mayHaveWritten = true
     } catch (error) {
@@ -225,6 +239,10 @@ export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
       }
       throw error
     } finally {
+      // a held write that failed midway may still have landed and is never retried, so it counts
+      if (origin === 'held' && mayHaveWritten) {
+        this.settle(ping, 'accepted')
+      }
       state.typing = false
       if (mayHaveWritten) {
         state.lastTypedAt = this.now()
@@ -248,6 +266,7 @@ export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
         refusal,
         attempts: refusals
       })
+      this.settle(ping, 'dropped')
       return
     }
     const backoffMs = AGENT_MENTION_TERMINAL_POLL_MS * 2 ** refusals
@@ -260,7 +279,25 @@ export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
       reason,
       pingIds: state.held.map((ping) => ping.pingId)
     })
+    const dropped = state.held
     state.held = []
+    for (const ping of dropped) {
+      this.settle(ping, 'dropped')
+    }
+  }
+
+  private settle(ping: HeldPing, fate: AgentMentionTerminalFate): void {
+    const onSettled = ping.onSettled
+    ping.onSettled = undefined
+    try {
+      onSettled?.(fate)
+    } catch (error) {
+      this.deps.log?.('[agent-mention] a held ping settle callback threw', {
+        pingId: ping.pingId,
+        fate,
+        error: errorText(error)
+      })
+    }
   }
 
   private paneFor(terminalHandle: string): AgentMentionTerminalPane | null {
@@ -306,6 +343,10 @@ export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
   private now(): number {
     return this.deps.now?.() ?? Date.now()
   }
+}
+
+function isBusy(pane: AgentMentionTerminalPane): boolean {
+  return pane.status !== null && pane.status !== 'idle'
 }
 
 function errorText(error: unknown): string {
