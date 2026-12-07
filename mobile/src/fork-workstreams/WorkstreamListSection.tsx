@@ -1,14 +1,22 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { ChevronRight, CircleCheck, CircleHelp } from 'lucide-react-native'
 import type { WorkstreamRollup } from '../../../src/shared/fork-workstreams/workstream-types'
+import { workstreamQuestionTotal } from '../../../src/shared/fork-workstreams/workstream-questions'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { opensLiaisonDashboard, type WorkstreamEntry } from './use-workstreams'
+
+/** Hosts that predate question indicators send no `questions`; their count is the plain roll-up. */
+function needsYouOfRollup(rollup: WorkstreamRollup): number {
+  return rollup.questions
+    ? workstreamQuestionTotal(rollup.needsYou, rollup.questions)
+    : rollup.needsYou
+}
 
 export type WorkstreamPhase = 'needs-you' | 'working' | 'done' | 'idle'
 
 /** The phase a roll-up (or a single member) reads as; needing you outranks everything. */
 export function phaseOfRollup(rollup: WorkstreamRollup): WorkstreamPhase {
-  if (rollup.needsYou > 0) {
+  if (needsYouOfRollup(rollup) > 0) {
     return 'needs-you'
   }
   if (rollup.working > 0) {
@@ -37,8 +45,9 @@ export function WorkstreamStatusGlyph({
 }
 
 function rollupLine(rollup: WorkstreamRollup): { text: string; needsYou: boolean }[] {
+  const needsYou = needsYouOfRollup(rollup)
   return [
-    { text: `${rollup.needsYou} needs you`, needsYou: rollup.needsYou > 0 },
+    { text: `${needsYou} needs you`, needsYou: needsYou > 0 },
     { text: `${rollup.working} working`, needsYou: false },
     { text: `${rollup.done} done`, needsYou: false }
   ]

@@ -484,6 +484,44 @@ describe('WorkstreamDashboardScreen', () => {
     expect(shows('0')).toBe(false)
   })
 
+  it('counts an orchestrator question and marks the Orchestrator segment when the host sends questions', () => {
+    const base = entry()
+    mocks.entries = [
+      entry({
+        summary: {
+          ...base.summary,
+          rollup: {
+            needsYou: 1,
+            working: 3,
+            done: 2,
+            questions: { decisions: 0, liaison: 0, orchestrator: 1, escalations: 0 }
+          }
+        }
+      })
+    ]
+    renderScreen()
+
+    expect(shows('2 need you')).toBe(true)
+    const labels = tree.root
+      .findAll((node) => isHost(node, 'Pressable') && node.props.accessibilityRole === 'radio')
+      .map((radio) => radio.props.accessibilityLabel)
+    expect(labels).toEqual(['Dashboard', 'Liaison', 'Orchestrator, has a question'])
+  })
+
+  it('leaves the count and segments unchanged when the host sends no questions', () => {
+    const base = entry()
+    mocks.entries = [
+      entry({ summary: { ...base.summary, rollup: { needsYou: 1, working: 3, done: 2 } } })
+    ]
+    renderScreen()
+
+    expect(shows('1 need you')).toBe(true)
+    const labels = tree.root
+      .findAll((node) => isHost(node, 'Pressable') && node.props.accessibilityRole === 'radio')
+      .map((radio) => radio.props.accessibilityLabel)
+    expect(labels).toEqual(['Dashboard', 'Liaison', 'Orchestrator'])
+  })
+
   it('keeps the decision and says so when the answer is not delivered', async () => {
     mocks.answerWorkstreamDecision.mockResolvedValue({ kind: 'failed' })
     mocks.entries = [entry({ decisions: [decision(1, 'Add decimal.js to web?')] })]
