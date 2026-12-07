@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft } from 'lucide-react-native'
 import { isStructuredAgentId } from '../../../src/shared/agent-session-provider-handle'
 import type { Decision } from '../../../src/shared/fork-workstreams/workstream-decision-types'
+import type { PipelineRun } from '../../../src/shared/fork-workstreams/workstream-pipeline-types'
 import type { Todo } from '../../../src/shared/fork-workstreams/workstream-types'
 import { MobileSegmentedControl, type MobileSegment } from '../components/MobileSegmentedControl'
 import { triggerError, triggerSelection } from '../platform/haptics'
@@ -20,13 +21,17 @@ import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import { LiaisonSummaryCard } from './LiaisonSummaryCard'
+import { PipelineStageStrip, StageDecisionBadge, StageHandoffSheet } from './StageHandoffSheet'
 import { OrchestratorSegment, WorkstreamSessionChat } from './WorkstreamSessionChat'
 import { phaseOfRollup, WorkstreamStatusGlyph } from './WorkstreamListSection'
 import {
   answerWorkstreamDecision,
   hostSupportsWorkstreamLiaison,
+  latestStageHandoff,
+  stageDecisionContext,
   useWorkstreams,
   worktreeIdOfWorkspaceKey,
+  type StageHandoffSummary,
   type WorkstreamEntry
 } from './use-workstreams'
 
@@ -70,7 +75,17 @@ function needsYouCount(entry: WorkstreamEntry): number {
   return entry.summary.rollup.needsYou + entry.decisions.filter(isWaitingOnYou).length
 }
 
-function StatusSummary({ entry }: { entry: WorkstreamEntry }) {
+function StatusSummary({
+  entry,
+  pipelineRun,
+  handoff,
+  onOpenHandoff
+}: {
+  entry: WorkstreamEntry
+  pipelineRun: PipelineRun | null
+  handoff: StageHandoffSummary | null
+  onOpenHandoff: () => void
+}) {
   const { rollup } = entry.summary
   const needsYou = needsYouCount(entry)
   const todosDone = entry.todos.filter((todo) => todo.state === 'done').length
@@ -79,8 +94,8 @@ function StatusSummary({ entry }: { entry: WorkstreamEntry }) {
     { label: 'working', value: `${rollup.working}`, needsYou: false },
     { label: 'todos done', value: `${todosDone} / ${entry.todos.length}`, needsYou: false }
   ]
-  return (
-    <View style={styles.strip}>
+  const tilesStrip = (
+    <View style={[styles.strip, pipelineRun !== null && styles.stripCompact]}>
       {tiles.map((tile) => (
         <View key={tile.label} style={styles.tile}>
           <Text style={[styles.tileValue, tile.needsYou && styles.needsYou]}>{tile.value}</Text>
@@ -89,13 +104,34 @@ function StatusSummary({ entry }: { entry: WorkstreamEntry }) {
       ))}
     </View>
   )
+  if (pipelineRun === null) {
+    return tilesStrip
+  }
+  return (
+    <View>
+      {tilesStrip}
+      <PipelineStageStrip
+        pipelineRun={pipelineRun}
+        handoff={handoff}
+        onOpenHandoff={onOpenHandoff}
+      />
+    </View>
+  )
 }
 
-function contextLine(decision: Decision, todos: readonly Todo[]): string {
+function contextLine(
+  decision: Decision,
+  todos: readonly Todo[],
+  pipelineRun: PipelineRun | null
+): string {
   const todoText = todos
     .filter((todo) => decision.refs.todoIds.includes(todo.id))
     .map((todo) => todo.text)
     .join(' · ')
+  const stageContext = stageDecisionContext(decision, pipelineRun)
+  if (stageContext !== null) {
+    return todoText !== '' ? `${stageContext} · ${todoText}` : stageContext
+  }
   if (todoText !== '') {
     return todoText
   }
@@ -108,12 +144,14 @@ function DecisionCards({
   workstreamId,
   decisions,
   todos,
+  pipelineRun,
   onAnswerFocusChange
 }: {
   client: RpcClient | null
   workstreamId: string
   decisions: readonly Decision[]
   todos: readonly Todo[]
+  pipelineRun: PipelineRun | null
   onAnswerFocusChange: (focused: boolean) => void
 }) {
   // Decision id to the `updatedAt` it was answered at, so a reopen shows it again.
@@ -135,6 +173,7 @@ function DecisionCards({
       workstreamId={workstreamId}
       decision={decision}
       todos={todos}
+      pipelineRun={pipelineRun}
       position={position}
       total={waiting.length}
       onAnswerFocusChange={onAnswerFocusChange}
@@ -152,6 +191,7 @@ function DecisionCard({
   workstreamId,
   decision,
   todos,
+  pipelineRun,
   position,
   total,
   onAnswerFocusChange,
@@ -162,6 +202,7 @@ function DecisionCard({
   workstreamId: string
   decision: Decision
   todos: readonly Todo[]
+  pipelineRun: PipelineRun | null
   position: number
   total: number
   onAnswerFocusChange: (focused: boolean) => void
@@ -173,8 +214,7 @@ function DecisionCard({
   const [draft, setDraft] = useState('')
   const question = decision.presented?.question ?? decision.question
   const options = decision.presented?.options ?? decision.options
-  const context = contextLine(decision, todos)
-
+  const context = contextLine(decision, todos, pipelineRun)
   useEffect(() => () => onAnswerFocusChange(false), [onAnswerFocusChange])
 
   const answer = async (reply: { optionId: string } | { text: string }): Promise<void> => {
@@ -205,7 +245,10 @@ function DecisionCard({
 
   return (
     <View style={styles.card}>
-      <Text style={styles.cardKicker}>{`${position + 1} of ${total}`}</Text>
+      <View style={styles.cardHeader}>
+        <Text style={styles.cardKicker}>{`${position + 1} of ${total}`}</Text>
+        <StageDecisionBadge decision={decision} />
+      </View>
       <Text style={styles.question}>{question}</Text>
       {context !== '' ? <Text style={styles.context}>{context}</Text> : null}
       {options.length > 0 ? (
@@ -292,11 +335,15 @@ export function WorkstreamDashboardScreen({
   const keyboard = useSoftKeyboard()
   const [answerFocused, setAnswerFocused] = useState(false)
   const [segment, setSegment] = useState<DashboardSegment>('dashboard')
+  const [handoffOpen, setHandoffOpen] = useState(false)
   const entries = useWorkstreams({ client, connState, hostCapabilities })
   const entry = entries.find(({ summary }) => summary.id === workstreamId) ?? null
   const capable = hostSupportsWorkstreamLiaison(hostCapabilities)
   const needsYou = entry === null ? 0 : needsYouCount(entry)
   const notice = entry === null ? null : chatNotice(entry)
+  const pipelineRun =
+    entry !== null && entry.pipelinesCapable === true ? (entry.pipelineRun ?? null) : null
+  const handoff = pipelineRun !== null ? latestStageHandoff(pipelineRun) : null
   const answerOwnsKeyboard = keyboard.visible && answerFocused
   const decisionAreaStyle = answerOwnsKeyboard
     ? [styles.decisionAreaFocused, { paddingBottom: keyboard.height }]
@@ -347,12 +394,18 @@ export function WorkstreamDashboardScreen({
             <>
               <ScrollView style={decisionAreaStyle} keyboardShouldPersistTaps="handled">
                 <LiaisonSummaryCard client={client} entry={entry} />
-                <StatusSummary entry={entry} />
+                <StatusSummary
+                  entry={entry}
+                  pipelineRun={pipelineRun}
+                  handoff={handoff}
+                  onOpenHandoff={() => setHandoffOpen(true)}
+                />
                 <DecisionCards
                   client={client}
                   workstreamId={entry.summary.id}
                   decisions={entry.decisions}
                   todos={entry.todos}
+                  pipelineRun={pipelineRun}
                   onAnswerFocusChange={setAnswerFocused}
                 />
               </ScrollView>
@@ -403,6 +456,14 @@ export function WorkstreamDashboardScreen({
               keyboardInset={keyboard.height}
             />
           )}
+          {handoff !== null ? (
+            <StageHandoffSheet
+              visible={handoffOpen}
+              stageName={handoff.stageName}
+              handoffNote={handoff.handoffNote}
+              onClose={() => setHandoffOpen(false)}
+            />
+          ) : null}
         </>
       )}
     </View>
@@ -449,6 +510,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     marginBottom: spacing.md
   },
+  stripCompact: {
+    marginBottom: spacing.sm
+  },
   tile: {
     flex: 1,
     paddingVertical: spacing.sm,
@@ -474,6 +538,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     backgroundColor: colors.bgPanel
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm
   },
   cardKicker: {
     fontSize: typography.metaSize,
