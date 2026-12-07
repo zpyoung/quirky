@@ -2,10 +2,9 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import { folderWorkspaceKey } from '../../shared/workspace-scope'
+import { AVATAR_DIRECTORY, AVATAR_HOME_DIRECTORY } from '../../shared/avatar/avatar-home-paths'
 
 export const AVATAR_HOME_NAME = 'Avatar'
-const AVATAR_DIRECTORY = 'fork-avatar'
-const AVATAR_HOME_DIRECTORY = 'home'
 
 /** The avatar's home: a folder workspace, never a git worktree. */
 export type AvatarHome = {

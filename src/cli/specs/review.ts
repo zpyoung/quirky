@@ -29,7 +29,7 @@ export const REVIEW_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...REVIEW_TARGET_FLAGS, 'max-lines'],
     notes: [
       REVIEW_TARGET_NOTE,
-      'At most five jobs; each log tail keeps 200 lines unless --max-lines (up to 400).'
+      'At most five jobs; each log tail keeps up to 200 lines, fewer with --max-lines.'
     ]
   },
   {

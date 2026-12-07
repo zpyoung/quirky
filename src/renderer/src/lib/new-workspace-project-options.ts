@@ -1,4 +1,5 @@
 import { projectHostSetupProjectionFromRepos } from '../../../shared/project-host-setup-projection'
+import { withoutAvatarHomeGroups } from '../../../shared/avatar/avatar-home-paths'
 import type { ProjectGroup } from '../../../shared/project-group-types'
 import type { Project, ProjectHostSetup } from '../../../shared/project-types'
 import type { Repo } from '../../../shared/repo-types'
@@ -184,7 +185,7 @@ export function buildNewWorkspaceCreateTargetOptions({
 }: BuildNewWorkspaceCreateTargetOptionsInput): NewWorkspaceProjectOption[] {
   const projectOptions = buildNewWorkspaceProjectOptions(projectInput)
   const liveHostIds = projectInput.hosts ? new Set(projectInput.hosts.map((host) => host.id)) : null
-  const groupOptions = projectGroups
+  const groupOptions = withoutAvatarHomeGroups(projectGroups)
     .filter(
       (group) =>
         Boolean(group.parentPath?.trim()) &&

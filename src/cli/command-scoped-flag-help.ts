@@ -107,7 +107,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'review checks': { host: REVIEW_HOST_HELP },
   'review failures': {
     host: REVIEW_HOST_HELP,
-    'max-lines': '--max-lines <n>        Lines kept from each job log (default 200, maximum 400)'
+    'max-lines': '--max-lines <n>        Lines kept from each job log (default and maximum 200)'
   },
   'review merge': {
     host: REVIEW_HOST_HELP,

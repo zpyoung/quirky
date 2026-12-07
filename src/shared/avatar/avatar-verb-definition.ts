@@ -8,7 +8,7 @@ export type AvatarVerbEffect = 'read' | 'mutate'
  * facts are unknown, and every check that needs one fails closed.
  */
 export type AvatarTargetState = {
-  /** Commits on the target's branch that are on neither its upstream nor its base. */
+  /** Commits on the target's branch that its upstream doesn't have; the base isn't compared. */
   unmergedCommitCount?: number | null
   /** The call would replace an objective the target already has. */
   replacesExistingObjective?: boolean

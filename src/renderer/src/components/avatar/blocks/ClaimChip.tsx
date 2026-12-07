@@ -50,13 +50,36 @@ export function checkedChipText(check: AvatarCheck): string {
   )
 }
 
+type ChipEdges = { before: string; after: string }
+
+/** A drawn chip with its edges; the punctuation after it stays on the chip's line. */
+function WithEdges({
+  edges,
+  children
+}: {
+  edges: ChipEdges
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <>
+      {edges.before}
+      <span className="whitespace-nowrap">
+        {children}
+        {edges.after}
+      </span>
+    </>
+  )
+}
+
 function CheckedChip({
   checkId,
-  turnId
+  turnId,
+  edges
 }: {
   checkId: string
   turnId: string | null
-}): React.JSX.Element | null {
+  edges: ChipEdges
+}): React.JSX.Element {
   const { target } = useChatTurnEnv()
   const [check, setCheck] = useState<AvatarCheck | null>(null)
   useEffect(() => {
@@ -71,22 +94,24 @@ function CheckedChip({
     }
   }, [target, checkId])
   if (check === null || turnId === null || check.turnId !== turnId) {
-    return null
+    return <>{edges.after}</>
   }
   return (
-    <Badge
-      variant="outline"
-      data-avatar-claim="checked"
-      className={WRAPPING_CHIP}
-      {...(check.facts.detail ? { title: check.facts.detail } : {})}
-    >
-      <BadgeCheck aria-hidden="true" className="text-primary" />
-      {checkedChipText(check)}
-    </Badge>
+    <WithEdges edges={edges}>
+      <Badge
+        variant="outline"
+        data-avatar-claim="checked"
+        className={WRAPPING_CHIP}
+        {...(check.facts.detail ? { title: check.facts.detail } : {})}
+      >
+        <BadgeCheck aria-hidden="true" className="text-primary" />
+        {checkedChipText(check)}
+      </Badge>
+    </WithEdges>
   )
 }
 
-function RelayedChip({ id }: { id: string }): React.JSX.Element | null {
+function RelayedChip({ id, edges }: { id: string; edges: ChipEdges }): React.JSX.Element {
   const feed = useAvatarChat()
   const [renderedAt] = useState(Date.now)
   const item = feed?.state?.items.find((candidate) => candidate.id === id)
@@ -94,16 +119,18 @@ function RelayedChip({ id }: { id: string }): React.JSX.Element | null {
   const source = item ? item.source.id : (entry?.target?.id ?? null)
   const at = item?.createdAt ?? entry?.at
   if (source === null || at === undefined) {
-    return null
+    return <>{edges.after}</>
   }
   return (
-    <Badge variant="secondary" data-avatar-claim="relayed" className={WRAPPING_CHIP}>
-      <MessageSquareQuote aria-hidden="true" />
-      {translate('components.avatar.blocks.claim.relayed', 'per {{source}} · {{age}}', {
-        source,
-        age: formatUiRelativeTime(at - renderedAt)
-      })}
-    </Badge>
+    <WithEdges edges={edges}>
+      <Badge variant="secondary" data-avatar-claim="relayed" className={WRAPPING_CHIP}>
+        <MessageSquareQuote aria-hidden="true" />
+        {translate('components.avatar.blocks.claim.relayed', 'per {{source}} · {{age}}', {
+          source,
+          age: formatUiRelativeTime(at - renderedAt)
+        })}
+      </Badge>
+    </WithEdges>
   )
 }
 
@@ -116,11 +143,22 @@ function RelayedChip({ id }: { id: string }): React.JSX.Element | null {
 export function ClaimChip({
   kind,
   id,
-  turnId
+  turnId,
+  before = '',
+  after = ''
 }: {
   kind: ClaimMarkerKind
   id: string
   turnId: string | null
+  /** Spaces before the marker, drawn only with a chip. */
+  before?: string
+  /** Punctuation right after the marker, always drawn, kept on the chip's line. */
+  after?: string
 }): React.JSX.Element {
-  return kind === 'checked' ? <CheckedChip checkId={id} turnId={turnId} /> : <RelayedChip id={id} />
+  const edges = { before, after }
+  return kind === 'checked' ? (
+    <CheckedChip checkId={id} turnId={turnId} edges={edges} />
+  ) : (
+    <RelayedChip id={id} edges={edges} />
+  )
 }

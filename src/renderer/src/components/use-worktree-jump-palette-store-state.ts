@@ -1,4 +1,8 @@
 import { useMemo } from 'react'
+import {
+  withoutAvatarHomeFolders,
+  withoutAvatarHomeGroups
+} from '../../../shared/avatar/avatar-home-paths'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
@@ -35,12 +39,13 @@ export function useWorktreeJumpPaletteStoreState({
     () =>
       dedupePaletteWorktrees([
         ...Object.values(worktreesByRepo).flat(),
-        ...folderWorkspaces.map(getFolderWorkspaceWorktree)
+        ...withoutAvatarHomeFolders(folderWorkspaces).map(getFolderWorkspaceWorktree)
       ]),
     [folderWorkspaces, worktreesByRepo]
   )
   const repos = useAppStore((state) => state.repos)
-  const projectGroups = useAppStore((state) => state.projectGroups)
+  const allProjectGroups = useAppStore((state) => state.projectGroups)
+  const projectGroups = useMemo(() => withoutAvatarHomeGroups(allProjectGroups), [allProjectGroups])
   const projects = useAppStore((state) => state.projects)
   const projectHostSetups = useAppStore((state) => state.projectHostSetups)
   const detectedWorktreesByRepo = useAppStore((state) => state.detectedWorktreesByRepo)

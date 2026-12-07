@@ -16,8 +16,21 @@ import {
   type AvatarClaimMarker
 } from '../../../src/shared/avatar/avatar-envelopes'
 
-/** Draws one claim marker in prose, or null to leave it out. */
-export type MobileMarkdownClaimRender = (marker: AvatarClaimMarker, key: string) => ReactNode
+/** The spaces before a claim marker and the punctuation right after it, taken out of the prose. */
+export type ClaimMarkerEdges = { before: string; after: string }
+
+/**
+ * Draws one claim marker in prose. A drawn chip shows `before` and keeps `after` on its line; a
+ * marker left out still shows `after`, so the prose reads as if the marker was never there.
+ */
+export type MobileMarkdownClaimRender = (
+  marker: AvatarClaimMarker,
+  key: string,
+  edges: ClaimMarkerEdges
+) => ReactNode
+
+const TRAILING_SPACE = /[ \t]+$/
+const LEADING_PUNCTUATION = /^[.,;:!?)\]]+/
 
 /** Growing prose without a claim marker still being typed at its end, so it never shows half-made. */
 export function withoutPendingClaimMarkerTail(text: string): string {
@@ -93,11 +106,17 @@ function renderClaimedTextRun(
   const parts: ReactNode[] = []
   let cursor = 0
   for (const [index, marker] of markers.entries()) {
-    if (marker.index > cursor) {
-      parts.push(renderTextRun(text.slice(cursor, marker.index), `${key}:t${index}`, ctx, outer))
+    const preceding = text.slice(cursor, marker.index)
+    const before = TRAILING_SPACE.exec(preceding)?.[0] ?? ''
+    const end = marker.index + marker.length
+    const next = markers[index + 1]?.index ?? text.length
+    const after = LEADING_PUNCTUATION.exec(text.slice(end, next))?.[0] ?? ''
+    const kept = preceding.slice(0, preceding.length - before.length)
+    if (kept.length > 0) {
+      parts.push(renderTextRun(kept, `${key}:t${index}`, ctx, outer))
     }
-    parts.push(ctx.renderClaim(marker, `${key}:c${index}`))
-    cursor = marker.index + marker.length
+    parts.push(ctx.renderClaim(marker, `${key}:c${index}`, { before, after }))
+    cursor = end + after.length
   }
   if (cursor < text.length) {
     parts.push(renderTextRun(text.slice(cursor), `${key}:t${markers.length}`, ctx, outer))

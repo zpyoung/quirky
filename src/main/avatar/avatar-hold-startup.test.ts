@@ -122,6 +122,7 @@ describe('the desktop hold at an item deadline', () => {
       asks: {
         sendNow: async (workstreamId: string, decisionId: string, note: string | null) => {
           sent.push({ workstreamId, decisionId, note })
+          return true
         }
       }
     } as unknown as WorkstreamDecisions
@@ -156,47 +157,59 @@ describe('the desktop hold at an item deadline', () => {
     ])
   })
 
-  it('writes no receipt when sending a held decision throws, and sends it once on the retry', async () => {
-    const attempts: string[] = []
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: direct delivery reaches the ledger only through asks.sendNow.
-    const decisions = {
-      asks: {
-        sendNow: async (_workstreamId: string, decisionId: string) => {
-          attempts.push(decisionId)
-          if (attempts.length === 1) {
-            throw new Error('workstream store unavailable')
+  it.each([
+    ['throws', 'throw'],
+    ['leaves it unsent', 'unsent']
+  ] as const)(
+    'writes no receipt when sending a held decision %s, and sends it once on the retry',
+    async (_label, failure) => {
+      const attempts: string[] = []
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: direct delivery reaches the ledger only through asks.sendNow.
+      const decisions = {
+        asks: {
+          sendNow: async (_workstreamId: string, decisionId: string) => {
+            attempts.push(decisionId)
+            if (attempts.length > 1) {
+              return true
+            }
+            if (failure === 'throw') {
+              throw new Error('workstream store unavailable')
+            }
+            return false
           }
         }
-      }
-    } as unknown as WorkstreamDecisions
-    setWorkstreamDecisions(decisions)
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const { hold, stores } = desktopHold()
-    hold.offer(
-      decisionOfferInput({
-        workstreamId: 'acme-412',
-        worktreeId: 'repo-web::/work/web',
-        decision: {
-          id: 'dec_9',
-          floor: null,
-          source: { kind: 'orchestrator', workerSessionId: null, requestId: null }
-        },
-        question: 'Bump the lockfile?',
-        canMove: true
-      })
-    )
-    const [item] = stores.inbox.listByState(['held'])
+      } as unknown as WorkstreamDecisions
+      setWorkstreamDecisions(decisions)
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const { hold, stores } = desktopHold()
+      hold.offer(
+        decisionOfferInput({
+          workstreamId: 'acme-412',
+          worktreeId: 'repo-web::/work/web',
+          decision: {
+            id: 'dec_9',
+            floor: null,
+            source: { kind: 'orchestrator', workerSessionId: null, requestId: null }
+          },
+          question: 'Bump the lockfile?',
+          canMove: true
+        })
+      )
+      const [item] = stores.inbox.listByState(['held'])
 
-    await vi.advanceTimersByTimeAsync(AVATAR_DELIVERY_DEADLINE_MS)
-    expect(attempts).toEqual(['dec_9'])
-    expect(stores.deliveries.receipt(item.id)).toBeNull()
+      await vi.advanceTimersByTimeAsync(AVATAR_DELIVERY_DEADLINE_MS)
+      expect(attempts).toEqual(['dec_9'])
+      expect(stores.deliveries.receipt(item.id)).toBeNull()
 
-    // the hold's retry interval
-    await vi.advanceTimersByTimeAsync(30_000)
+      // the hold's retry interval
+      await vi.advanceTimersByTimeAsync(30_000)
 
-    expect(attempts).toEqual(['dec_9', 'dec_9'])
-    expect(stores.deliveries.receipt(item.id)).not.toBeNull()
-    expect(stores.log.list({}).filter((entry) => entry.kind === 'delivered-direct')).toHaveLength(1)
-    warn.mockRestore()
-  })
+      expect(attempts).toEqual(['dec_9', 'dec_9'])
+      expect(stores.deliveries.receipt(item.id)).not.toBeNull()
+      expect(stores.log.list({}).filter((entry) => entry.kind === 'delivered-direct')).toHaveLength(
+        1
+      )
+      warn.mockRestore()
+    }
+  )
 })

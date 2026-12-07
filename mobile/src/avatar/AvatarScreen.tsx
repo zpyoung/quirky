@@ -13,6 +13,7 @@ import type { ConnectionState } from '../transport/types'
 import { AvatarChat } from './AvatarChat'
 import { NeedsYouCards, useNeedsYouQueue } from './AvatarNeedsYouCards'
 import { useAvatarFloorHolds } from './avatar-floor-holds'
+import { useHostAskRegistry } from '../ask/use-quirky-asks-for-worktree'
 import { mobileScreenContext, useLastMobileScreenVisit } from './avatar-screen-context'
 import { useAvatar } from './use-avatar'
 
@@ -58,6 +59,7 @@ export function AvatarScreen({
   const unreachable = isUnreachable(connState)
   const down = state?.session.status === 'down'
   const items = state?.items ?? NO_ITEMS
+  const asks = useHostAskRegistry({ client, hostCapabilities })
   const floorHolds = useAvatarFloorHolds({
     client,
     hostCapabilities,
@@ -133,6 +135,7 @@ export function AvatarScreen({
                 avatarHostId={hostId}
                 queue={queue}
                 workstreams={workstreams}
+                asks={asks}
                 onAnswered={avatar.refresh}
                 onOpenHref={onOpenHref}
                 onAnswerFocusChange={setAnswerFocused}

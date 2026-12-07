@@ -39,9 +39,10 @@ function recordingRunner(): {
                   {
                     id: 'q',
                     type: 'select',
+                    // an ask's options are keyed by value, as ask.snapshot sends them
                     options: [
-                      { id: 'keep', label: 'Keep' },
-                      { id: 'drop', label: 'Drop' }
+                      { value: 'keep', label: 'Keep' },
+                      { value: 'drop', label: 'Drop' }
                     ]
                   }
                 ]
@@ -189,6 +190,20 @@ describe('avatar_settle', () => {
       expect(stores.log.list().map((entry) => entry.kind)).toEqual(['settled-for-you'])
     })
   }
+
+  it("answers a select ask with the chosen option's value and label", async () => {
+    const saved = save({ kind: 'ask', holdKey: 'ask:local:ask_1' })
+    await settlement.run(
+      'avatar_settle',
+      { itemId: saved.id, ruleId: confirmedRule(), answer: { optionId: 'drop' } },
+      { sessionId: 's', turn: null }
+    )
+    expect(runner.calls.find((call) => call.method === 'ask.answer')?.params).toEqual({
+      askId: 'ask_1',
+      answers: { q: { value: 'drop', label: 'Drop', source: 'option' } },
+      skipped: []
+    })
+  })
 
   it('settles under a project rule only items whose repo, recorded or read from the worktree, is in that project', async () => {
     const ruleId = stores.rules.add(

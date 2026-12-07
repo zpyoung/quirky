@@ -175,14 +175,14 @@ QUIRKY orchestration send --to <mailbox-from-find> --subject "Status?" --type qu
 ```text
 QUIRKY review show --json
 QUIRKY review checks --worktree branch:my-fix --json
-QUIRKY review failures --max-lines 300 --json
+QUIRKY review failures --max-lines 50 --json
 QUIRKY review merge --json
 QUIRKY review merge --method squash --yes --json
 ```
 
 - Reads go straight to GitHub or GitLab, so they reflect the review as it is now. `--worktree` defaults to the worktree containing the current directory.
 - A folder workspace, a detached HEAD, or a branch with no open review answers `review: null` with a `reason` (`folder`, `no-branch`, `no-review`) instead of failing.
-- `failures` returns at most five failing jobs on the current head, each with a log tail (default 200 lines, at most 400).
+- `failures` returns at most five failing jobs on the current head, each with a log tail of up to 200 lines (fewer with `--max-lines`).
 - `merge` without `--yes` answers `needs_confirmation` with a preview and merges nothing. With `--yes` the provider re-checks its merge gates and refuses if any no longer pass. Only run it when the user asked for the merge.
 - An older host answers `incompatible_runtime`; update Quirky on that host.
 

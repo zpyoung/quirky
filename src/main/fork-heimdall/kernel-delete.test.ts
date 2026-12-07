@@ -4,6 +4,7 @@ import type { Snapshot } from '../../shared/fork-heimdall/snapshot'
 import { AvatarDatabase } from '../avatar/avatar-database'
 import { AvatarHold, setAvatarHold } from '../avatar/avatar-hold'
 import { createInboxStoreHoldPersistence } from '../avatar/avatar-hold-persistence'
+import { heimdallEscalationOfferInput } from '../avatar/avatar-offer-inputs'
 import { createAvatarStores } from '../avatar/avatar-stores'
 import { HeimdallBudgetClock } from './budget-clock'
 import {
@@ -368,7 +369,7 @@ describe('Heimdall watcher deletion', () => {
     await world.service.stopForShutdown()
   })
 
-  it("offers a watcher's terminal state to the avatar once, and resolves it when the watcher is deleted", async () => {
+  it("offers a watcher's terminal state to the avatar once, and resolves it and any held escalation when the watcher is deleted", async () => {
     const stores = createAvatarStores(new AvatarDatabase(':memory:'))
     const hold = new AvatarHold({
       hostId: 'local',
@@ -399,18 +400,29 @@ describe('Heimdall watcher deletion', () => {
         throw new Error('expected enrollment')
       }
       const watcherId = enrolled.entry.enrollment.watcherId
+      // a terminal ledger keeps only its terminal entry, so this escalation is found by watcher
+      hold.offer(
+        heimdallEscalationOfferInput(
+          { watcherId, entryId: 'escalation-1', repoId: null, worktreeId: null },
+          'the owner gave up'
+        )
+      )
       await world.service.reconcileForTesting(watcherId)
       await world.service.reconcileForTesting(watcherId)
       const terminalEntry = world.ledgerStore
         .read(watcherId)
         .entries.find((entry) => entry.kind === 'terminal')!
-      const [held] = stores.inbox.listByState(['held'])
-      expect(stores.inbox.listByState(['held'])).toHaveLength(1)
+      const held = stores.inbox.listByState(['held']).find((item) => item.kind === 'failed')!
+      expect(stores.inbox.listByState(['held'])).toHaveLength(2)
       expect(held).toMatchObject({
         kind: 'failed',
         blocked: false,
         holdKey: `heimdall:${watcherId}:${terminalEntry.eventId}`
       })
+
+      const escalation = stores.inbox
+        .listByState(['held'])
+        .find((item) => item.kind === 'heimdall-escalation')!
 
       const terminal = (await world.service.fleet()).entries[0]!
       await world.service.command({
@@ -420,6 +432,7 @@ describe('Heimdall watcher deletion', () => {
       })
 
       expect(stores.inbox.get(held.id)?.state).toBe('resolved')
+      expect(stores.inbox.get(escalation.id)?.state).toBe('resolved')
       await world.service.stopForShutdown()
     } finally {
       setAvatarHold(null)

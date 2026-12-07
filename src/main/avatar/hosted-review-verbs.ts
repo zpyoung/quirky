@@ -288,7 +288,7 @@ async function readGitLabFailedJobs(
 
 /**
  * Lists the failing jobs on the review's current head with the tail of each job log, capped at
- * `maxLines` per job (default 200, at most 400) and at most five jobs.
+ * `maxLines` per job (default and at most 200) and at most five jobs.
  */
 export async function readFailures(
   runtime: QuirkyRuntimeService,

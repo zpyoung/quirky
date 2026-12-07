@@ -1,7 +1,9 @@
 import * as electron from 'electron'
 import { z } from 'zod'
+import { holdKeyOf } from '../../shared/avatar/avatar-hold-keys'
 import { INBOX_ITEM_STATE_VALUES } from '../../shared/avatar/avatar-types'
 import { getWorkstreamDecisions } from '../fork-workstreams/workstream-decisions'
+import type { OpenAsk } from '../fork-workstreams/workstream-decision-request-ids'
 import { deliverNativeNotification } from '../ipc/native-notification-delivery'
 import { getActiveNotificationDeliveryService } from '../notifications/notification-delivery-service'
 import type { Store } from '../persistence'
@@ -68,14 +70,23 @@ function deliveryChannels(store: Store, isServeMode: boolean): AvatarDirectDeliv
         return false
       }
       try {
-        await decisions.asks.sendNow(workstreamId, decisionId, note)
+        return await decisions.asks.sendNow(workstreamId, decisionId, note)
       } catch (error) {
         console.warn('[avatar] a held decision could not be sent', workstreamId, error)
         return false
       }
-      return true
     }
   }
+}
+
+function decisionHoldKeysForAsk(askId: string): string[] {
+  let owner: OpenAsk | null
+  try {
+    owner = getWorkstreamDecisions().asks.ownerOf(askId)
+  } catch {
+    return []
+  }
+  return owner ? [holdKeyOf({ kind: 'workstream-decision', ...owner })] : []
 }
 
 function remoteRelease(runtime: QuirkyRuntimeService, userDataPath: string): AvatarHoldRemotePort {
@@ -124,6 +135,7 @@ export function startAvatarHold(
     persistence: file ?? createInboxStoreHoldPersistence(stores.inbox),
     deliver: (item, reason) => delivery.deliverHeldItemDirect(item, reason),
     hasReceipt: (itemId) => receipts.has(itemId),
+    decisionHoldKeysForAsk,
     ...(isServeMode ? {} : { remote: remoteRelease(runtime, userDataPath) })
   })
   const feed = new AvatarHoldFeed(hold)

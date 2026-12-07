@@ -1,4 +1,5 @@
 import { selectWorktreeHasPendingAsk } from '../../fork-ask-question-tool/pending-ask-attention'
+import { withoutAvatarHomeFolders } from '../../../../../shared/avatar/avatar-home-paths'
 import { folderWorkspaceToWorktree } from '../../../../../shared/folder-workspace-worktree'
 import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -106,7 +107,7 @@ export function selectNeedsYouSet(
   const members = new Map<string, NeedsYouEntry>()
   const rows = [
     ...getIndexedAllWorktrees(state.worktreesByRepo),
-    ...(state.folderWorkspaces ?? []).map(folderWorkspaceToWorktree)
+    ...withoutAvatarHomeFolders(state.folderWorkspaces ?? []).map(folderWorkspaceToWorktree)
   ]
   for (const worktree of rows) {
     if (worktree.isArchived) {
