@@ -1,0 +1,76 @@
+{
+  "version": 6,
+  "exported_at": "2026-12-07T16:16:18+00:00",
+  "pins": [
+    {
+      "thread_id": "t-0001",
+      "version": 1,
+      "screen": "switch-pipeline",
+      "state": "default",
+      "pin": "start-stage",
+      "messages": [
+        {
+          "from": "user",
+          "text": "Make this a dropdown selector",
+          "timestamp": "2026-12-07T14:20:00+00:00"
+        },
+        {
+          "from": "agent",
+          "text": "Will do: 'Start at' becomes a dropdown in v2, with the skipped-stages note updating as you pick.",
+          "timestamp": "2026-12-07T14:20:05+00:00"
+        },
+        {
+          "from": "agent",
+          "text": "Done in v2: 'Start at' is a dropdown, and the skipped-stages note updates as you pick.",
+          "timestamp": "2026-12-07T14:25:30+00:00"
+        }
+      ],
+      "resolution": "addressed"
+    },
+    {
+      "thread_id": "t-0002",
+      "version": 2,
+      "screen": "settings-pipelines",
+      "state": "form",
+      "pin": "stage-list",
+      "messages": [
+        {
+          "from": "user",
+          "text": "Move this above the columns to the right. It should go horizontal left to right",
+          "timestamp": "2026-12-07T14:32:50+00:00"
+        },
+        {
+          "from": "agent",
+          "text": "On it: in v3 the stage spine runs left to right above the editor, with each gate as a checkpoint between stages. The editor gets the full width below.",
+          "timestamp": "2026-12-07T14:32:56+00:00"
+        },
+        {
+          "from": "agent",
+          "text": "Done in v3: the stages run left to right above the editor, with each gate's diamond between a stage and the next. The editor now gets the full width.",
+          "timestamp": "2026-12-07T14:33:33+00:00"
+        }
+      ],
+      "resolution": "addressed"
+    },
+    {
+      "thread_id": "t-0003",
+      "version": 3,
+      "screen": "settings-pipelines",
+      "state": "form",
+      "pin": "stage-list",
+      "messages": [
+        {
+          "from": "user",
+          "text": "Can we try a canvas style editor instead? See the /writing-html-artifacts skill for a good reference of how canvas diagrams should be shown",
+          "timestamp": "2026-12-07T14:35:23+00:00"
+        },
+        {
+          "from": "agent",
+          "text": "Done in v4: the stages are now a canvas in the q-flow style. It pans and zooms, with Fit. Each stage is a panel, and a rounds stage shows its Check and Fix nodes with the loop and cap. Gates are decision diamonds colored by gate kind, with a Yes exit to the next stage and a No exit labeled with the retry count. Skip conditions are dashed bypass arcs. Click a node, a gate or a skip arc and the editor below jumps to that section. Pipeline as a list sits under the canvas, like q-flow's list view.",
+          "timestamp": "2026-12-07T14:39:53+00:00"
+        }
+      ],
+      "resolution": "addressed"
+    }
+  ]
+}
