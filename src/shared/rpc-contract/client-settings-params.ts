@@ -12,6 +12,7 @@ import { normalizePRBotAuthorOverrides } from '../pr-bot-author-overrides'
 import { WorktreeVisibilityDefaultsUpdate } from './worktree-visibility-defaults-params'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-chat-permission-mode'
 import { isStructuredAgentId } from '../agent-session-provider-handle-encoding'
+import { tierCandidateInputSchema } from '../fork-workstreams/workstream-pipeline-schema'
 
 export const TaskProviderParam = z.custom<TaskProvider>(isTaskProvider, {
   message: 'Unknown task provider'
@@ -139,6 +140,13 @@ export const SettingsUpdate = z
       })
       .strict()
       .nullable()
+      .optional(),
+    pipelineTierOverrides: z
+      .object({
+        cheap: z.array(tierCandidateInputSchema).optional(),
+        strong: z.array(tierCandidateInputSchema).optional()
+      })
+      .strict()
       .optional()
   })
   .strict()

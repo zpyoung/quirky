@@ -1,4 +1,5 @@
 import type { GlobalSettingsBase } from './global-settings-base'
+import type { TierCandidate } from './fork-workstreams/workstream-pipeline-types'
 import type { ExecutionHostId } from './execution-host'
 import type { QuirkyWorkspaceLayout } from './quirky-workspace-layout'
 import type { GitHubProjectSettings } from './github/project-types'
@@ -368,6 +369,8 @@ export type GlobalSettings = GlobalSettingsBase & {
    *  - 'blank': blank terminal (no agent launched)
    *  - TuiAgent: a specific agent id */
   defaultTuiAgent: TuiAgent | 'blank' | null
+  /** Per-tier agent/model/effort overrides for workstream pipeline cast rules (`cheap-tier`, `strong-tier`). */
+  pipelineTierOverrides?: { cheap?: TierCandidate[]; strong?: TierCandidate[] }
   /** @deprecated Retained for older peers; setup-only is now a per-create choice. */
   newWorkspaceSetupOnly?: boolean
   /** Agents hidden from picker/auto-launch; detection stays a raw PATH snapshot. */

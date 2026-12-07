@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import {
+  WORKSTREAM_PIPELINES_PEER_GATE_CAPABILITY,
+  WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY
+} from './fork-workstreams/pipeline-capability'
 import { RUNTIME_CAPABILITIES } from './protocol-version'
 
 // Frozen baseline: additions need no edit; remove a name only when deliberately retiring support.
@@ -175,11 +179,18 @@ const PUBLISHED_RUNTIME_CAPABILITIES = [
   'worktree.visibility-source-defaults.v1',
   'workstreams.v1',
   'workstream-liaison.v1',
-  'workstream-liaison-summary.v1'
+  'workstream-liaison-summary.v1',
+  'workstream-pipelines.v1',
+  'workstream-pipelines-peer-gate.v1'
 ]
 
 describe('RUNTIME_CAPABILITIES', () => {
   it('preserves every previously published capability', () => {
     expect(RUNTIME_CAPABILITIES).toEqual(expect.arrayContaining(PUBLISHED_RUNTIME_CAPABILITIES))
+  })
+
+  it('publishes both workstream pipeline capabilities', () => {
+    expect(RUNTIME_CAPABILITIES).toContain(WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY)
+    expect(RUNTIME_CAPABILITIES).toContain(WORKSTREAM_PIPELINES_PEER_GATE_CAPABILITY)
   })
 })

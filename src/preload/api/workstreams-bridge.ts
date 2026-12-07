@@ -1,5 +1,6 @@
 import { ipcRenderer } from 'electron'
 import {
+  PIPELINES_CHANGED_CHANNEL,
   WORKSTREAMS_CHANGED_CHANNEL,
   type WorkstreamsBridge
 } from '../../shared/fork-workstreams/workstreams-bridge-contract'
@@ -45,5 +46,20 @@ export const workstreamsApi: WorkstreamsBridge = {
       callback(payload)
     ipcRenderer.on(WORKSTREAMS_CHANGED_CHANNEL, handler)
     return () => ipcRenderer.removeListener(WORKSTREAMS_CHANGED_CHANNEL, handler)
+  },
+  pipelineList: (params) => call('pipeline.list', params ?? {}),
+  pipelineGet: (params) => call('pipeline.get', params),
+  pipelineSaveYaml: (params) => call('pipeline.saveYaml', params),
+  pipelineSaveDefinition: (params) => call('pipeline.saveDefinition', params),
+  pipelineCreate: (params) => call('pipeline.create', params),
+  pipelineApply: (params) => call('workstream.pipelineApply', params),
+  pipelineSwitch: (params) => call('workstream.pipelineSwitch', params),
+  stageShow: (params) => call('workstream.stageShow', params),
+  stageAdvance: (params) => call('workstream.stageAdvance', params),
+  stageSkipRequest: (params) => call('workstream.stageSkipRequest', params),
+  onPipelinesChanged: (callback) => {
+    const handler = (): void => callback()
+    ipcRenderer.on(PIPELINES_CHANGED_CHANNEL, handler)
+    return () => ipcRenderer.removeListener(PIPELINES_CHANGED_CHANNEL, handler)
   }
 }
