@@ -21,6 +21,7 @@ import type { Store } from '../persistence'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/structured-session-lineage'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { bindAvatarRuntime } from '../runtime/rpc/methods/avatar'
+import { requireWorkstreamService } from '../runtime/rpc/methods/fork-workstreams/workstreams'
 import { onStructuredAgentSessionHostInstalled } from '../runtime/structured-agent-session-runtime'
 import { createFleetEnvironmentTransport } from '../fork-heimdall/fleet-environment-transport'
 import { setWorkstreamAvatarRuleSource } from '../fork-workstreams/workstream-avatar-rules'
@@ -36,6 +37,7 @@ import {
 } from './avatar-home'
 import { createAvatarPresenceRelease } from './avatar-hold-startup'
 import { AvatarInbox } from './avatar-inbox'
+import { createAvatarLiaisonMessenger } from './avatar-liaison-message'
 import { createWorkstreamAvatarRuleSource } from './avatar-liaison-rules'
 import { bindAvatarLaunch } from './avatar-launch-binding'
 import { AvatarPass } from './avatar-pass'
@@ -254,7 +256,12 @@ export function startAvatar(
     userDataPath,
     session: avatar,
     hold,
-    pass: (args) => pass.pass(args)
+    pass: (args) => pass.pass(args),
+    messageLiaison: createAvatarLiaisonMessenger({
+      workstream: (workstreamId) => requireWorkstreamService(runtime).get(workstreamId).workstream,
+      host: () => installedHost(runtime),
+      avatarSessionId: () => avatar.currentSessionId()
+    })
   }).gate
   onAvatarItemResolved(runtime, () => pass.dismissResolved())
   const userActions = new AvatarUserActions({

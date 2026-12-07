@@ -4,7 +4,7 @@ import { AvatarDatabase } from './avatar-database'
 import type { AvatarFloorHoldInput, AvatarFloorOutcome } from './avatar-floor-hold'
 import { AvatarGate, type AvatarTurnContext } from './avatar-gate'
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError, type AvatarRpcPort } from './avatar-rpc-port'
-import { AvatarSettlement } from './avatar-settle'
+import { AvatarSettlement, type AvatarSettlementDeps } from './avatar-settle'
 import { createAvatarStores, type AvatarStores } from './avatar-stores'
 
 export const SESSION_ID = 'avatar-session'
@@ -170,7 +170,10 @@ export function inboxTurn(targetKeys: string[], turnId = 'turn-inbox'): AvatarTu
   }
 }
 
-export function createGateHarness(turn: AvatarTurnContext | null = userTurn('')): GateHarness {
+export function createGateHarness(
+  turn: AvatarTurnContext | null = userTurn(''),
+  options: Pick<AvatarSettlementDeps, 'messageLiaison'> = {}
+): GateHarness {
   const stores = createAvatarStores(new AvatarDatabase(':memory:'))
   const rpc = createFakeRpc()
   const session: GateHarness['session'] = { sessionId: SESSION_ID, turn }
@@ -183,7 +186,7 @@ export function createGateHarness(turn: AvatarTurnContext | null = userTurn(''))
       return { items: itemIds.map((itemId) => ({ itemId, state: null })) }
     })
   }
-  const settlement = new AvatarSettlement({ stores, rpc, hold })
+  const settlement = new AvatarSettlement({ stores, rpc, hold, ...options })
   const gate = new AvatarGate({
     session: {
       currentSessionId: () => session.sessionId,
