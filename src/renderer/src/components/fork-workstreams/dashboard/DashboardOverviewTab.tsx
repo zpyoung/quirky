@@ -1,11 +1,19 @@
 import { useMemo } from 'react'
 import {
+  selectCurrentPipelineStage,
   selectLiaisonState,
   selectWaitingDecisionCount,
   selectWorkstreamDecisions,
+  selectWorkstreamHomeHostId,
   selectWorkstreamMemberSessions,
+  selectWorkstreamPipelinesCapable,
   selectWorkstreamRollup
 } from '@/fork-workstreams/workstream-selectors'
+import {
+  selectStageDecisions,
+  selectStageStuckSummary
+} from '@/fork-workstreams/workstreams-slice'
+import { effectiveAttempts, effectiveRoundCap } from '../../../../../shared/fork-workstreams/pipeline-stage-rules'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { isTerminalAskStatus } from '../../../../../shared/fork-ask-question-tool/ask-answer-envelope'
@@ -18,6 +26,7 @@ import { DeliveryCard, useWorkstreamDeliveryRows } from './DeliveryCard'
 import { DockedLiaisonComposer } from './DockedLiaisonComposer'
 import { LiaisonDownBanner } from './LiaisonDownBanner'
 import { LiaisonSummaryCard } from './LiaisonSummaryCard'
+import { PipelineCard, stageGateLabel } from './PipelineCard'
 import { ProgressCard } from './ProgressCard'
 import { TeamCard } from './TeamCard'
 import { WorkstreamDocsCard } from './WorkstreamDocsCard'
@@ -43,6 +52,9 @@ export function DashboardOverviewTab({
   const openDecisionDetail = useAppStore((s) => s.openDecisionDetail)
   const setDashboardTab = useAppStore((s) => s.setWorkstreamDashboardTab)
   const deliveryRows = useWorkstreamDeliveryRows(workstream, sessions)
+  const homeHostId = useAppStore((s) => selectWorkstreamHomeHostId(s, workstream))
+  const pipelinesCapable = useAppStore((s) => selectWorkstreamPipelinesCapable(s, homeHostId))
+  const hasPipeline = pipelinesCapable && Boolean(workstream.pipelineRun)
 
   const orchestratorSessionId = workstream.orchestrator.agentSessionId
   const workers = useMemo(
@@ -73,8 +85,139 @@ export function DashboardOverviewTab({
   const isEmpty =
     workstream.todos.length === 0 &&
     workstream.members.length === 0 &&
-    (workstream.decisions ?? []).length === 0
+    (workstream.decisions ?? []).length === 0 &&
+    !hasPipeline
   const liaisonUnavailable = liaisonState === 'stopped' || liaisonState === 'disabled'
+
+  const stageStrip = useMemo(() => {
+    if (!hasPipeline || !workstream.pipelineRun) {
+      return null
+    }
+    const run = workstream.pipelineRun
+    if (run.status === 'completed') {
+      return {
+        stageLabel: translate(
+          'components.fork-workstreams.pipelines.dashboard.stripComplete',
+          'Pipeline complete'
+        ),
+        gateLabel: null,
+        highlight: 'success' as const
+      }
+    }
+    if (run.status === 'stopped') {
+      return {
+        stageLabel: translate(
+          'components.fork-workstreams.pipelines.dashboard.stripStopped',
+          'Pipeline stopped'
+        ),
+        gateLabel: null,
+        highlight: 'destructive' as const
+      }
+    }
+    const current = selectCurrentPipelineStage(workstream)
+    if (!current) {
+      return null
+    }
+    const { stage, state, index, total } = current
+    const stageLabel = translate(
+      'components.fork-workstreams.pipelines.dashboard.stripStage',
+      'Stage {{index}} of {{total}} · {{name}}',
+      { index: index + 1, total, name: stage.name }
+    )
+    if (run.orchestratorUnresponsiveSince) {
+      return {
+        stageLabel,
+        gateLabel: translate(
+          'components.fork-workstreams.pipelines.dashboard.stripWaitingOrchestrator',
+          'waiting on the orchestrator'
+        ),
+        highlight: 'destructive' as const
+      }
+    }
+    if (selectStageStuckSummary(workstream, current)) {
+      return {
+        stageLabel,
+        gateLabel: translate(
+          'components.fork-workstreams.pipelines.dashboard.stripStuck',
+          'session stuck'
+        ),
+        highlight: 'destructive' as const
+      }
+    }
+    const degraded =
+      state.gateResults.some((result) => result.status === 'not-applicable') ||
+      selectStageDecisions(workstream, stage.id).some(
+        (decision) =>
+          decision.state !== 'settled' &&
+          decision.stage?.kind === 'stage-approval' &&
+          decision.stage.degradedFrom.length > 0
+      )
+    if (degraded) {
+      return {
+        stageLabel,
+        gateLabel: translate(
+          'components.fork-workstreams.pipelines.dashboard.stripFolderApproval',
+          "doesn't apply here · your approval instead"
+        ),
+        highlight: 'warning' as const
+      }
+    }
+    const failed = state.gateResults.some(
+      (result) =>
+        result.status === 'failed' ||
+        result.status === 'check-error' ||
+        result.status === 'commit-first' ||
+        result.status === 'member-busy'
+    )
+    if (failed) {
+      return {
+        stageLabel,
+        gateLabel: translate(
+          'components.fork-workstreams.pipelines.dashboard.stripAttemptFailed',
+          'gate failed · attempt {{attempt}} of {{max}}',
+          { attempt: state.attempts, max: effectiveAttempts(stage, state) }
+        ),
+        highlight: 'destructive' as const
+      }
+    }
+    if (state.status === 'waiting-on-you') {
+      return {
+        stageLabel,
+        gateLabel: stage.interactive
+          ? translate(
+              'components.fork-workstreams.pipelines.dashboard.stripWaitingSession',
+              'waiting for you in the session'
+            )
+          : translate(
+              'components.fork-workstreams.pipelines.dashboard.stripWaitingApproval',
+              'waiting on your approval'
+            ),
+        highlight: 'warning' as const
+      }
+    }
+    if (state.status === 'checking-gate') {
+      return {
+        stageLabel,
+        gateLabel: translate(
+          'components.fork-workstreams.pipelines.dashboard.stripCheckingGate',
+          'checking gate…'
+        ),
+        highlight: null
+      }
+    }
+    if (stage.rounds) {
+      return {
+        stageLabel,
+        gateLabel: translate(
+          'components.fork-workstreams.pipelines.dashboard.stripRound',
+          'round {{round}} of {{max}}',
+          { round: Math.max(1, state.round), max: effectiveRoundCap(stage, state) }
+        ),
+        highlight: null
+      }
+    }
+    return { stageLabel, gateLabel: stageGateLabel(stage), highlight: null }
+  }, [hasPipeline, workstream])
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="dashboard-overview">
@@ -88,6 +231,9 @@ export function DashboardOverviewTab({
           todosTotal={workstream.todos.length}
           prCount={prCount}
           repoCount={deliveryRows.length}
+          pipelineStageLabel={stageStrip?.stageLabel}
+          pipelineGateLabel={stageStrip?.gateLabel}
+          pipelineStageHighlight={stageStrip?.highlight}
         />
         {liaisonUnavailable ? <WorkstreamEscalationCards workstreamId={id} /> : null}
         {isEmpty ? (
@@ -99,6 +245,7 @@ export function DashboardOverviewTab({
           </p>
         ) : (
           <>
+            {hasPipeline ? <PipelineCard workstream={workstream} /> : null}
             <DecisionsCard
               decisions={decisions}
               waitingCount={waitingCount}
