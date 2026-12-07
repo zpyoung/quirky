@@ -98,6 +98,25 @@ function isRemoteTreeFingerprintDirty(treeFingerprint: string): boolean {
   const match = REMOTE_FINGERPRINT_RE.exec(treeFingerprint)
   return match !== null && match[1] !== EMPTY_TREE_STATUS_SHA256
 }
+function extractHeadFromFingerprint(fingerprint: string | undefined): string | null {
+  if (!fingerprint) {
+    return null
+  }
+  const colonMatch = /^([^:]+):[0-9a-f]{64}$/.exec(fingerprint)
+  if (colonMatch) {
+    return colonMatch[1] === 'unborn' ? null : colonMatch[1]!
+  }
+  const pipeIndex = fingerprint.indexOf('|')
+  if (pipeIndex > 0) {
+    const head = fingerprint.slice(0, pipeIndex)
+    return head === 'unborn' ? null : head
+  }
+  return null
+}
+
+function roundStartKey(runId: string, stageId: string, round: number): string {
+  return `${runId}:${stageId}:${round}`
+}
 
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 function createUlid(nowMs: number): string {
@@ -227,6 +246,8 @@ export type WorkstreamPipelinesDeps = {
 
 export class WorkstreamPipelines {
   private readonly inFlightAdvances = new Set<string>()
+  private readonly roundStartHeadByRoundKey = new Map<string, Record<string, string>>()
+  private readonly checkStartHeadBySession = new Map<string, Record<string, string>>()
   private readonly now: () => number
   private readonly readGitHead: (directory: string) => Promise<string | null>
   private readonly readTreeFingerprint: (directory: string) => Promise<string | null>
@@ -362,18 +383,13 @@ export class WorkstreamPipelines {
       definition,
       params.startStageId
     )
-    const failedLockedCopyStageIds = new Set<string>()
     if (this.deps.userDataDir && current.pipelineRun && carriedLocked.length > 0) {
       const lockedTests = new PipelineLockedTests(this.deps.userDataDir)
       for (const item of carriedLocked) {
         const srcPath = lockedTests.pathFor(id, current.pipelineRun.id, item.oldStageId)
         const dstPath = lockedTests.pathFor(id, runId, item.newStageId)
-        try {
-          await mkdir(dirname(dstPath), { recursive: true })
-          await copyFile(srcPath, dstPath)
-        } catch {
-          failedLockedCopyStageIds.add(item.newStageId)
-        }
+        await mkdir(dirname(dstPath), { recursive: true })
+        await copyFile(srcPath, dstPath)
       }
     }
 
@@ -408,11 +424,6 @@ export class WorkstreamPipelines {
         at,
         isSwitch: true
       })
-      for (const failedStageId of failedLockedCopyStageIds) {
-        if (nextRun.stages[failedStageId]) {
-          nextRun.stages[failedStageId].lockedTest = null
-        }
-      }
       createdRun = nextRun
       draft.pipelineRun = nextRun
       draft.activity.push({
@@ -789,7 +800,10 @@ export class WorkstreamPipelines {
         roundPlan.targetRound !== null
           ? await this.collectMemberFingerprints(workstream, reviewMembers)
           : {}
-
+      const memberHeads =
+        roundPlan.targetRound !== null || role === 'check'
+          ? await this.readHeadsForMembers(workstream, reviewMembers)
+          : {}
       const at = new Date(this.now()).toISOString()
       newBinding = {
         sessionId: launchedSessionId,
@@ -808,6 +822,7 @@ export class WorkstreamPipelines {
         endedAt: null
       }
 
+      let createdRoundRecord = false
       updated = await this.deps.workstreams.mutate(workstreamId, (draft) => {
         const draftRun = draft.pipelineRun
         if (!draftRun || draftRun.id !== run.id) {
@@ -850,6 +865,7 @@ export class WorkstreamPipelines {
             (r) => r.round === roundPlan.targetRound
           )
           if (!roundRecord) {
+            createdRoundRecord = true
             roundRecord = {
               round: roundPlan.targetRound,
               startedAt: at,
@@ -864,6 +880,14 @@ export class WorkstreamPipelines {
         draftStageState.sessions.push(newBinding)
         draftRun.updatedAt = at
       })
+      if (roundPlan.targetRound !== null && createdRoundRecord) {
+        const key = roundStartKey(run.id, stage.id, roundPlan.targetRound)
+        const existing = this.roundStartHeadByRoundKey.get(key)
+        this.roundStartHeadByRoundKey.set(key, { ...memberHeads, ...existing })
+      }
+      if (role === 'check') {
+        this.checkStartHeadBySession.set(launchedSessionId, memberHeads)
+      }
     } catch (error) {
       if (!continuedCandidate) {
         await this.deps.stopSession(launchedSessionId).catch(() => undefined)
@@ -1026,37 +1050,63 @@ export class WorkstreamPipelines {
       : workstream.members
 
     if (relayedBy === null) {
+      const roundRecord =
+        stage.rounds !== null ? state.rounds.find((record) => record.round === round) : undefined
       for (const member of reviewedMembers) {
         if (!isLocalHostId(member.hostId, workstream.ownerHostId)) {
           continue
         }
         const resolved = await this.deps.resolveLocalWorkspace(member.workspaceKey)
-        if (resolved?.kind === 'git' && (await this.readGitDirty(resolved.path)) === true) {
-          const atRefused = new Date(this.now()).toISOString()
-          await this.deps.workstreams.mutate(workstreamId, (draft) => {
-            const draftRun = draft.pipelineRun
-            const draftState = draftRun?.stages[stage.id]
-            const draftBinding = draftState?.sessions.findLast(
-              (s) =>
-                s.sessionId === targetBinding.sessionId &&
-                s.role === 'check' &&
-                s.endedAt === null &&
-                (stage.rounds === null || s.round === draftState.round)
-            )
-            if (draftBinding) {
-              draftBinding.taintedAsAuthor = true
-            }
-            draft.activity.push({
-              at: atRefused,
-              kind: 'stage-verdict-refused',
-              summary: `Verdict from ${caller.agentSessionId} refused: dirty working tree on ${member.workspaceKey}`,
-              subject: stage.id
-            })
+        if (resolved?.kind !== 'git') {
+          continue
+        }
+        if ((await this.readGitDirty(resolved.path)) === true) {
+          await this.refuseTaintedCheckVerdict({
+            workstreamId,
+            stageId: stage.id,
+            sessionId: targetBinding.sessionId,
+            isRoundStage: stage.rounds !== null,
+            activitySummary: `Verdict from ${caller.agentSessionId} refused: dirty working tree on ${member.workspaceKey}`,
+            errorMessage: `Session ${caller.agentSessionId} has uncommitted changes in ${member.workspaceKey} and cannot record a reviewer verdict.`
           })
-          throw workstreamError(
-            'verdict_from_author',
-            `Session ${caller.agentSessionId} has uncommitted changes in ${member.workspaceKey} and cannot record a reviewer verdict.`
+        }
+        const hasFixInRound =
+          stage.rounds !== null &&
+          state.sessions.some(
+            (s) =>
+              (s.role === 'fix' || s.role === 'work') &&
+              s.round === round &&
+              (s.memberKey === null || s.memberKey === member.workspaceKey)
           )
+        if (!hasFixInRound) {
+          const hasPriorFixOrWork = state.sessions.some(
+            (s) =>
+              (s.role === 'fix' || s.role === 'work') &&
+              (stage.rounds === null || (s.round !== null && s.round < round)) &&
+              (s.memberKey === null || s.memberKey === member.workspaceKey)
+          )
+          const baselineHead =
+            extractHeadFromFingerprint(roundRecord?.treeFingerprintByMember[member.workspaceKey]) ??
+            this.roundStartHeadByRoundKey.get(roundStartKey(run.id, stage.id, round))?.[
+              member.workspaceKey
+            ] ??
+            (stage.rounds === null
+              ? this.checkStartHeadBySession.get(targetBinding.sessionId)?.[member.workspaceKey]
+              : undefined) ??
+            (!hasPriorFixOrWork ? state.startingCommitByMember[member.workspaceKey] : undefined)
+          if (baselineHead) {
+            const currentHead = await this.readGitHead(resolved.path)
+            if (currentHead && currentHead !== baselineHead) {
+              await this.refuseTaintedCheckVerdict({
+                workstreamId,
+                stageId: stage.id,
+                sessionId: targetBinding.sessionId,
+                isRoundStage: stage.rounds !== null,
+                activitySummary: `Verdict from ${caller.agentSessionId} refused: HEAD moved on ${member.workspaceKey} (${baselineHead.slice(0, 8)} -> ${currentHead.slice(0, 8)})`,
+                errorMessage: `Session ${caller.agentSessionId} moved HEAD in ${member.workspaceKey} and cannot record a reviewer verdict.`
+              })
+            }
+          }
         }
       }
     }
@@ -2321,15 +2371,18 @@ export class WorkstreamPipelines {
       }
     }
 
+    let inspectedAnyMember = false
     const changedMembers: Member[] = []
     for (const member of workstream.members) {
       const startingCommit = state.startingCommitByMember[member.workspaceKey]
       if (isLocalHostId(member.hostId, workstream.ownerHostId)) {
         const resolved = await this.deps.resolveLocalWorkspace(member.workspaceKey)
         if (!resolved) {
+          changedMembers.push(member)
           continue
         }
         if (resolved.kind === 'folder') {
+          inspectedAnyMember = true
           const hasAuthorship = (workstream.authorship?.[member.workspaceKey]?.length ?? 0) > 0
           const hasSession = Object.values(run.stages).some((s) =>
             s.sessions.some((b) => b.memberKey === member.workspaceKey)
@@ -2344,6 +2397,9 @@ export class WorkstreamPipelines {
         const changedFiles = await this.readGitChangedFiles(resolved.path, workstream.branchBase)
         const diffNumstat = await this.readGitDiffNumstat(resolved.path, workstream.branchBase)
         const dirty = await this.readGitDirty(resolved.path)
+        if (head !== null || changedFiles !== null || diffNumstat !== null || dirty !== null) {
+          inspectedAnyMember = true
+        }
         const changedByDiff =
           (changedFiles !== null && changedFiles.length > 0) ||
           (diffNumstat !== null && diffNumstat > 0) ||
@@ -2356,17 +2412,24 @@ export class WorkstreamPipelines {
           .readPeerMemberState(member.hostId, member.workspaceKey, workstream.branchBase)
           .catch(() => null)
         if (!peer) {
+          changedMembers.push(member)
           continue
         }
+        inspectedAnyMember = true
         const changedByHead = Boolean(startingCommit && peer.head && peer.head !== startingCommit)
         const changedByDiff = peer.diffLines !== null && peer.diffLines > 0
         if (changedByHead || changedByDiff) {
           changedMembers.push(member)
         }
+      } else {
+        changedMembers.push(member)
       }
     }
 
-    return changedMembers.length > 0 ? changedMembers : workstream.members
+    if (changedMembers.length > 0) {
+      return changedMembers
+    }
+    return inspectedAnyMember ? [] : workstream.members
   }
 
   private async evaluateReviewerGate(
@@ -3011,6 +3074,38 @@ export class WorkstreamPipelines {
     } catch {
       // Best-effort activity recording when workstream exists.
     }
+  }
+
+  private async refuseTaintedCheckVerdict(args: {
+    workstreamId: string
+    stageId: string
+    sessionId: string
+    isRoundStage: boolean
+    activitySummary: string
+    errorMessage: string
+  }): Promise<never> {
+    const atRefused = new Date(this.now()).toISOString()
+    await this.deps.workstreams.mutate(args.workstreamId, (draft) => {
+      const draftRun = draft.pipelineRun
+      const draftState = draftRun?.stages[args.stageId]
+      const draftBinding = draftState?.sessions.findLast(
+        (s) =>
+          s.sessionId === args.sessionId &&
+          s.role === 'check' &&
+          s.endedAt === null &&
+          (!args.isRoundStage || s.round === draftState.round)
+      )
+      if (draftBinding) {
+        draftBinding.taintedAsAuthor = true
+      }
+      draft.activity.push({
+        at: atRefused,
+        kind: 'stage-verdict-refused',
+        summary: args.activitySummary,
+        subject: args.stageId
+      })
+    })
+    throw workstreamError('verdict_from_author', args.errorMessage)
   }
 
   private undoPreviousOptionEffects(

@@ -342,6 +342,7 @@ function createHarness(opts: HarnessOptions = {}) {
   const prunedDirs: string[] = []
   const gitDirty = new Map<string, boolean>()
   const busyMembers = new Set<string>()
+  const unresolvableWorkspaces = new Set<string>()
   let failOverlayRestore = false
   let onLaunchWorker: (() => Promise<void> | void) | null = null
   let nextSessionSeq = 1
@@ -476,6 +477,9 @@ function createHarness(opts: HarnessOptions = {}) {
     },
     signal: (_id, sig, target = 'orchestrator') => signals.push({ target, signal: sig }),
     resolveLocalWorkspace: (workspaceKey): ResolvedLocalWorkspace | null => {
+      if (unresolvableWorkspaces.has(workspaceKey)) {
+        return null
+      }
       if (workspaceKey === MEMBER_API) {
         return { kind: 'git', path: apiDir, repoId: 'repo-api', branch: 'you/qrk-91' }
       }
@@ -597,6 +601,7 @@ function createHarness(opts: HarnessOptions = {}) {
     prunedDirs,
     gitDirty,
     busyMembers,
+    unresolvableWorkspaces,
     setFailOverlayRestore: (fail: boolean) => {
       failOverlayRestore = fail
     },
@@ -1737,6 +1742,40 @@ describe('WorkstreamPipelines', () => {
     expect(verified).toEqual({ ok: true, utf8: lockedContent })
   })
 
+  it('C2: switchPipeline rethrows and leaves state untouched if copying carried-over lockedTest fails', async () => {
+    const h = createHarness({ useRealLockedTests: true, liaisonEnabled: false })
+    cleanups.push(h.cleanup)
+
+    await h.pipelines.apply('ws_1', { pipelineId: 'bug-fix' }, USER_CALLER)
+    const oldRunId = h.getWorkstream().pipelineRun!.id
+    const store = new PipelineLockedTests(h.tempRoot)
+    await store.save({
+      workstreamId: 'ws_1',
+      pipelineRunId: oldRunId,
+      stageId: 'reproduce',
+      utf8: 'test("repro", () => { throw new Error("bug") })\n'
+    })
+    await h.pipelines.writeHandoff(
+      'ws_1',
+      { note: 'reproduced', testCommand: 'vitest run repro', testFile: 'repro.test.ts' },
+      ORCH_CALLER
+    )
+    const reproAdv = await h.pipelines.requestAdvance('ws_1', {}, ORCH_CALLER)
+    expect(reproAdv.outcome).toBe('passed')
+
+    // Delete the source locked test file so copyFile fails during switchPipeline
+    rmSync(store.pathFor('ws_1', oldRunId, 'reproduce'))
+
+    await expect(
+      h.pipelines.switchPipeline('ws_1', { pipelineId: 'bug-fix', startStageId: 'fix' }, USER_CALLER)
+    ).rejects.toThrow()
+
+    const after = h.getWorkstream()
+    expect(after.pipelineRun?.id).toBe(oldRunId)
+    expect(after.pipelineRun?.currentStageId).toBe('fix')
+    expect(after.activity.some((a) => a.kind === 'pipeline-switched')).toBe(false)
+  })
+
   it('C4: rejects verdicts from ended or earlier-round check sessions and ignores round-1 PASS in round 2', async () => {
     const h = createHarness({ liaisonEnabled: false })
     cleanups.push(h.cleanup)
@@ -1909,6 +1948,87 @@ describe('WorkstreamPipelines', () => {
     expect(checkedMemberKeys).toEqual([[MEMBER_API]])
   })
 
+  it('S1 & X7: includes unresolvable/unreadable members in runGate and returns [] when all inspected git members are unchanged', async () => {
+    const apiMember: Member = {
+      hostId: 'local',
+      workspaceKey: MEMBER_API,
+      ownership: 'owned',
+      repoIdentity: 'repo-api',
+      branch: 'you/qrk-91',
+      addedAt: '2026-12-07T09:50:00.000Z',
+      addedBy: 'user'
+    }
+    const webMember: Member = {
+      hostId: 'local',
+      workspaceKey: MEMBER_WEB,
+      ownership: 'owned',
+      repoIdentity: 'repo-web',
+      branch: 'you/qrk-91',
+      addedAt: '2026-12-07T09:50:00.000Z',
+      addedBy: 'user'
+    }
+    const remoteMember: Member = {
+      hostId: 'runtime:devbox',
+      workspaceKey: 'worktree:wt-remote',
+      ownership: 'owned',
+      repoIdentity: 'repo-remote',
+      branch: 'you/qrk-91',
+      addedAt: '2026-12-07T09:50:00.000Z',
+      addedBy: 'user'
+    }
+    const h = createHarness({
+      members: [apiMember, webMember, remoteMember],
+      liaisonEnabled: false
+    })
+    cleanups.push(h.cleanup)
+
+    // X7: apiMember is changed, webMember is unresolvable locally, remoteMember peer read fails -> all 3 passed to runGate
+    h.diffNumstats.set(h.apiDir, 25)
+    h.changedFilesMap.set(h.apiDir, ['src/index.ts'])
+    h.unresolvableWorkspaces.add(MEMBER_WEB)
+
+    const checkedMemberKeys: string[][] = []
+    h.setGateHandler(async ({ members }) => {
+      checkedMemberKeys.push(members.map((m) => m.workspaceKey))
+      return members.map((m) => ({
+        memberKey: m.workspaceKey,
+        hostId: m.hostId,
+        status: 'passed',
+        summary: 'ok',
+        outputTail: null
+      }))
+    })
+
+    await h.pipelines.apply('ws_1', { pipelineId: 'bug-fix', startStageId: 'draft-pr' }, USER_CALLER)
+    await h.pipelines.requestAdvance('ws_1', {}, ORCH_CALLER)
+    expect(checkedMemberKeys).toEqual([[MEMBER_API, MEMBER_WEB, 'worktree:wt-remote']])
+
+    // S1: When all inspected git members are unchanged, selectEvidenceGateMembers returns []
+    const hUnchanged = createHarness({ members: [apiMember, webMember], liaisonEnabled: false })
+    cleanups.push(hUnchanged.cleanup)
+    hUnchanged.diffNumstats.set(hUnchanged.apiDir, 0)
+    hUnchanged.changedFilesMap.set(hUnchanged.apiDir, [])
+    hUnchanged.gitDirty.set(hUnchanged.apiDir, false)
+    hUnchanged.diffNumstats.set(hUnchanged.webDir, 0)
+    hUnchanged.changedFilesMap.set(hUnchanged.webDir, [])
+    hUnchanged.gitDirty.set(hUnchanged.webDir, false)
+
+    const unchangedChecked: string[][] = []
+    hUnchanged.setGateHandler(async ({ members }) => {
+      unchangedChecked.push(members.map((m) => m.workspaceKey))
+      return []
+    })
+
+    await hUnchanged.pipelines.apply(
+      'ws_1',
+      { pipelineId: 'bug-fix', startStageId: 'draft-pr' },
+      USER_CALLER
+    )
+    const unchangedRes = await hUnchanged.pipelines.requestAdvance('ws_1', {}, ORCH_CALLER)
+    expect(unchangedRes.outcome).toBe('passed')
+    expect(unchangedChecked).toEqual([[]])
+  })
+
   it('S2: refuses apply() when a pipeline already exists and leaves the active run untouched', async () => {
     const h = createHarness({ liaisonEnabled: false })
     cleanups.push(h.cleanup)
@@ -2069,5 +2189,93 @@ describe('WorkstreamPipelines', () => {
     const afterSecondStart = h.getWorkstream()
     expect(afterSecondStart.pipelineRun?.stages.fix?.gateRun).toBeNull()
     expect(afterSecondStart.pipelineRun?.stages.fix?.consecutiveCheckErrors).toBe(1)
+  })
+
+  it('X2: blocks same-turn check session that commits with clean tree and taints binding', async () => {
+    const h = createHarness({ liaisonEnabled: false })
+    cleanups.push(h.cleanup)
+
+    await h.pipelines.apply('ws_1', { pipelineId: 'bug-fix', startStageId: 'review' }, USER_CALLER)
+    const check1 = await h.pipelines.launchSession(
+      'ws_1',
+      { role: 'check', memberWorkspaceKey: MEMBER_API, brief: 'review' },
+      ORCH_CALLER
+    )
+    if (!check1.ok) {
+      throw new Error('expected ok')
+    }
+
+    // Check edits & commits in the same turn (tree stays clean, HEAD advances)
+    h.gitDirty.set(h.apiDir, false)
+    h.gitHeads.set(h.apiDir, 'head_api_committed_by_check')
+    await expect(
+      h.pipelines.recordVerdict(
+        'ws_1',
+        { verdict: 'pass', summary: 'committed and approved', findingKeys: [] },
+        { agentSessionId: check1.binding.sessionId }
+      )
+    ).rejects.toMatchObject({ reason: 'verdict_from_author' })
+
+    const afterRefusal = h.getWorkstream()
+    expect(afterRefusal.pipelineRun?.stages.review?.sessions[0]?.taintedAsAuthor).toBe(true)
+    expect(
+      afterRefusal.activity.some(
+        (a) => a.kind === 'stage-verdict-refused' && a.summary.includes('HEAD moved')
+      )
+    ).toBe(true)
+  })
+
+  it('X5-reconcile: preserves gateRun.overlay when resolveLocalWorkspace returns null on startup and clears after retry', async () => {
+    const h = createHarness({ liaisonEnabled: false })
+    cleanups.push(h.cleanup)
+
+    const def = bugFixDefinition()
+    const fixState = createEmptyStageState('fix')
+    fixState.status = 'checking-gate'
+    fixState.gateRun = {
+      startedAt: '2026-12-07T09:55:00.000Z',
+      priorStatus: 'open',
+      tempWorktrees: [],
+      overlay: { memberKey: MEMBER_API, path: 'test/repro.test.ts' }
+    }
+
+    await h.mutateWorkstream((draft) => {
+      draft.pipelineRun = {
+        id: 'prun_overlay_unresolvable',
+        pipelineId: 'bug-fix',
+        definition: def,
+        status: 'running',
+        currentStageId: 'fix',
+        stages: {
+          reproduce: { ...createEmptyStageState('reproduce'), status: 'passed', passedBy: 'gate' },
+          fix: fixState,
+          simplify: createEmptyStageState('simplify'),
+          review: createEmptyStageState('review'),
+          'draft-pr': createEmptyStageState('draft-pr')
+        },
+        orchestratorUnresponsiveSince: null,
+        rewakeSentAt: null,
+        appliedAt: '2026-12-07T09:50:00.000Z',
+        updatedAt: '2026-12-07T09:55:00.000Z'
+      }
+    })
+
+    h.unresolvableWorkspaces.add(MEMBER_API)
+    await h.pipelines.start()
+
+    const afterUnresolved = h.getWorkstream()
+    expect(afterUnresolved.pipelineRun?.stages.fix?.gateRun).toEqual({
+      startedAt: '2026-12-07T09:55:00.000Z',
+      priorStatus: 'open',
+      tempWorktrees: [],
+      overlay: { memberKey: MEMBER_API, path: 'test/repro.test.ts' }
+    })
+    expect(h.restoredOverlays).toEqual([])
+
+    h.unresolvableWorkspaces.delete(MEMBER_API)
+    await h.pipelines.start()
+
+    expect(h.restoredOverlays).toEqual([{ dir: h.apiDir, path: 'test/repro.test.ts' }])
+    expect(h.getWorkstream().pipelineRun?.stages.fix?.gateRun).toBeNull()
   })
 })

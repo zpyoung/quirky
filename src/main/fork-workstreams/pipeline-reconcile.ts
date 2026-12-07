@@ -120,7 +120,13 @@ async function cleanupGateGitArtifacts(
       const member = workstream.members.find((m) => m.workspaceKey === gateRun.overlay?.memberKey)
       if (!member || isLocalHostId(member.hostId, workstream.ownerHostId)) {
         const resolved = await ports.resolveLocalWorkspace(gateRun.overlay.memberKey)
-        if (resolved && resolved.kind === 'git') {
+        if (!resolved) {
+          overlayFailed = true
+          console.warn(
+            '[pipelines] local workspace unavailable for gate overlay restore on startup',
+            gateRun.overlay.memberKey
+          )
+        } else if (resolved.kind === 'git') {
           try {
             await restoreOverlay(resolved.path, gateRun.overlay.path)
           } catch (error) {
