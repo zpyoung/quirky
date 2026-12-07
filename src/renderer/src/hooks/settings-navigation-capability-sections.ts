@@ -76,17 +76,6 @@ export function buildCapabilitySettingsSections({
       }),
       group: 'capabilities'
     },
-    {
-      id: 'peers',
-      title: translate('components.settings.peers.navTitle', 'Peers'),
-      description: translate(
-        'components.settings.peers.navDescription',
-        'Named models a chat can consult or debate with.'
-      ),
-      icon: Users,
-      searchEntries: getPeersPaneSearchEntries(),
-      group: 'capabilities'
-    },
     // Why: only surfaced once Linear is connected — a capability that needs a
     // linked provider before the agent skill has anything to act on.
     ...(isLinearConnected
@@ -104,6 +93,17 @@ export function buildCapabilitySettingsSections({
           }
         ]
       : []),
+    {
+      id: 'peers',
+      title: translate('components.settings.peers.navTitle', 'Peers'),
+      description: translate(
+        'components.settings.peers.navDescription',
+        'Named models a chat can consult or debate with.'
+      ),
+      icon: Users,
+      searchEntries: getPeersPaneSearchEntries(),
+      group: 'capabilities'
+    },
     ...(showDesktopOnlySettings
       ? [
           {
