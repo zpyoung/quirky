@@ -2,13 +2,6 @@ import type { z } from 'zod'
 import { WORKSTREAMS_RUNTIME_CAPABILITY } from '../../shared/fork-workstreams/capability'
 import { WORKSTREAM_LIAISON_RUNTIME_CAPABILITY } from '../../shared/fork-workstreams/liaison-capability'
 import { WORKSTREAM_LIAISON_SUMMARY_RUNTIME_CAPABILITY } from '../../shared/fork-workstreams/liaison-summary-capability'
-import { WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY } from '../../shared/fork-workstreams/pipeline-capability'
-import type {
-  StageAdvanceResult,
-  StageLaunchResult,
-  WorkstreamStageShowResult,
-  WorkstreamStageSkipRequestResult
-} from '../../shared/fork-workstreams/workstream-pipeline-types'
 import {
   workstreamAttachFileParams,
   workstreamDecisionListParams,
@@ -28,13 +21,6 @@ import {
   workstreamTodoAddParams,
   workstreamTodoReorderParams,
   workstreamTodoUpdateParams
-  ,
-  workstreamStageAdvanceParams,
-  workstreamStageHandoffParams,
-  workstreamStageLaunchParams,
-  workstreamStageShowParams,
-  workstreamStageSkipRequestParams,
-  workstreamStageVerdictParams
 } from '../../shared/fork-workstreams/workstream-rpc-contract'
 import type {
   WorkstreamAttachFileResult,
@@ -65,6 +51,7 @@ import {
   formatWorkstreamDetail,
   formatWorkstreamList
 } from './format'
+import { WORKSTREAM_STAGE_HANDLERS } from './stage-handlers'
 
 type Flags = Map<string, string | boolean>
 
@@ -76,7 +63,7 @@ function invalid(message: string): RuntimeClientError {
 
 async function requireWorkstreamsCapability(
   context: HandlerContext,
-  options: { liaison?: boolean; liaisonSummary?: boolean; pipelines?: boolean } = {}
+  options: { liaison?: boolean; liaisonSummary?: boolean } = {}
 ): Promise<void> {
   const status = await context.client.call<RuntimeStatus>('status.get')
   const capabilities = status.result.capabilities
@@ -99,12 +86,6 @@ async function requireWorkstreamsCapability(
     throw new RuntimeClientError(
       'incompatible_runtime',
       'This Quirky version does not support the workstream liaison summary. Update or restart Quirky and try again.'
-    )
-  }
-  if (options.pipelines && !capabilities.includes(WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY)) {
-    throw new RuntimeClientError(
-      'incompatible_runtime',
-      'This Quirky version does not support workstream pipelines. Update or restart Quirky and try again.'
     )
   }
 }
@@ -267,64 +248,6 @@ async function callVoidMethod(
   printResult(response, context.json, () => confirmation)
 }
 
-function parseOutputBindings(flags: Flags): Record<string, string> | undefined {
-  const rawList = getRepeatedStringFlag(flags, 'output')
-  if (rawList.length === 0) {
-    return undefined
-  }
-  const outputs: Record<string, string> = {}
-  for (const raw of rawList) {
-    const separator = raw.indexOf('=')
-    const key = separator === -1 ? '' : raw.slice(0, separator).trim()
-    const path = separator === -1 ? '' : raw.slice(separator + 1).trim()
-    if (!key || !path) {
-      throw invalid(`--output must look like <key>=<path> (got "${raw}")`)
-    }
-    outputs[key] = path
-  }
-  return outputs
-}
-
-function formatStageShow(result: WorkstreamStageShowResult): string {
-  const { stage, state, pipelineName, previousHandoff } = result.stage
-  const lines = [
-    `${pipelineName} · ${stage.name} (${stage.id}) — ${state.status}`,
-    `Round: ${state.round} · Attempts: ${state.attempts} · Relaunches: ${state.relaunches}`
-  ]
-  if (previousHandoff) {
-    lines.push(`Previous handoff: ${previousHandoff}`)
-  }
-  if (state.handoffNote) {
-    lines.push(`Handoff: ${state.handoffNote}`)
-  }
-  return lines.join('\n')
-}
-
-function formatStageLaunch(result: StageLaunchResult): string {
-  if (result.ok) {
-    return `Launched ${result.binding.role} session ${result.binding.sessionId} (${result.binding.agent}, ${result.binding.surface}).`
-  }
-  return `Stage launch blocked (${result.reason}); filed decision ${result.decision.number} (${result.decision.id}).`
-}
-
-function formatStageAdvance(result: StageAdvanceResult): string {
-  switch (result.outcome) {
-    case 'passed':
-      return 'Stage passed.'
-    case 'needs-decision':
-      return `Waiting on decision ${result.decision.number} (${result.decision.id}).`
-    case 'missing-outputs':
-      return `Missing outputs: ${result.missingOutputs.map((entry) => `${entry.key}=${entry.path}`).join(', ')}`
-    case 'gate-failed':
-      return `Gate failed: ${result.gateResults.map((entry) => `${entry.memberKey}: ${entry.status}`).join('; ')}`
-  }
-}
-
-function formatStageSkip(result: WorkstreamStageSkipRequestResult): string {
-  return result.decision
-    ? `Requested skip; decision ${result.decision.number} (${result.decision.id}).`
-    : formatWorkstreamChange('Skipped stage', result.workstream)
-}
 
 export const WORKSTREAM_HANDLERS: Record<string, CommandHandler> = {
   'workstream show': async (context) => {
@@ -504,97 +427,5 @@ export const WORKSTREAM_HANDLERS: Record<string, CommandHandler> = {
     const response = await context.client.call<WorkstreamListResult>('workstream.list', params)
     printResult(response, context.json, formatWorkstreamList)
   },
-  'workstream stage show': async (context) => {
-    const params = parseParams(workstreamStageShowParams, {
-      ...optionalIdParam(context.flags),
-      ...optionalFlag(context.flags, 'stage', 'stageId')
-    })
-    await requireWorkstreamsCapability(context, { pipelines: true })
-    const response = await context.client.call<WorkstreamStageShowResult>(
-      'workstream.stageShow',
-      params
-    )
-    printResult(response, context.json, formatStageShow)
-  },
-  'workstream stage launch': async (context) => {
-    const params = parseParams(workstreamStageLaunchParams, {
-      ...optionalIdParam(context.flags),
-      ...optionalFlag(context.flags, 'stage', 'stageId'),
-      role: getRequiredStringFlag(context.flags, 'role'),
-      ...optionalFlag(context.flags, 'member', 'memberWorkspaceKey'),
-      ...optionalFlag(context.flags, 'host', 'memberHostId'),
-      brief: getRequiredStringFlag(context.flags, 'brief'),
-      ...(context.flags.get('relaunch') === true ? { relaunch: true } : {})
-    })
-    await requireWorkstreamsCapability(context, { pipelines: true })
-    const response = await context.client.call<StageLaunchResult>('workstream.stageLaunch', params)
-    printResult(response, context.json, formatStageLaunch)
-  },
-  'workstream stage advance': async (context) => {
-    const params = parseParams(workstreamStageAdvanceParams, {
-      ...optionalIdParam(context.flags),
-      ...optionalFlag(context.flags, 'stage', 'stageId')
-    })
-    await requireWorkstreamsCapability(context, { pipelines: true })
-    const response = await context.client.call<StageAdvanceResult>(
-      'workstream.stageAdvance',
-      params
-    )
-    printResult(response, context.json, formatStageAdvance)
-  },
-  'workstream stage skip': async (context) => {
-    const params = parseParams(workstreamStageSkipRequestParams, {
-      ...optionalIdParam(context.flags),
-      ...optionalFlag(context.flags, 'stage', 'stageId'),
-      reason: getRequiredStringFlag(context.flags, 'reason')
-    })
-    await requireWorkstreamsCapability(context, { pipelines: true })
-    const response = await context.client.call<WorkstreamStageSkipRequestResult>(
-      'workstream.stageSkipRequest',
-      params
-    )
-    printResult(response, context.json, formatStageSkip)
-  },
-  'workstream stage verdict': async (context) => {
-    const pass = context.flags.get('pass') === true
-    const fail = context.flags.get('fail') === true
-    if (pass === fail) {
-      throw invalid('Pass exactly one of --pass or --fail')
-    }
-    const params = parseParams(workstreamStageVerdictParams, {
-      ...optionalIdParam(context.flags),
-      ...optionalFlag(context.flags, 'stage', 'stageId'),
-      verdict: pass ? 'pass' : 'fail',
-      summary: getRequiredStringFlag(context.flags, 'summary'),
-      findingKeys: getRepeatedStringFlag(context.flags, 'finding-key'),
-      ...optionalFlag(context.flags, 'relayed-from', 'relayedFrom')
-    })
-    await requireWorkstreamsCapability(context, { pipelines: true })
-    const response = await context.client.call<WorkstreamMutationResult>(
-      'workstream.stageVerdict',
-      params
-    )
-    printResult(response, context.json, (result) =>
-      formatWorkstreamChange('Recorded verdict', result.workstream)
-    )
-  },
-  'workstream stage handoff': async (context) => {
-    const outputs = parseOutputBindings(context.flags)
-    const params = parseParams(workstreamStageHandoffParams, {
-      ...optionalIdParam(context.flags),
-      ...optionalFlag(context.flags, 'stage', 'stageId'),
-      note: getRequiredStringFlag(context.flags, 'note'),
-      ...(outputs ? { outputs } : {}),
-      ...optionalFlag(context.flags, 'test-command', 'testCommand'),
-      ...optionalFlag(context.flags, 'test-file', 'testFile')
-    })
-    await requireWorkstreamsCapability(context, { pipelines: true })
-    const response = await context.client.call<WorkstreamMutationResult>(
-      'workstream.stageHandoff',
-      params
-    )
-    printResult(response, context.json, (result) =>
-      formatWorkstreamChange('Recorded handoff', result.workstream)
-    )
-  }
+  ...WORKSTREAM_STAGE_HANDLERS
 }

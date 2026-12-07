@@ -1,30 +1,25 @@
-import React, { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, ArrowRight, Check, ChevronsUpDown, Copy, Plus, Trash2, X } from 'lucide-react'
+import React, { useEffect, useMemo } from 'react'
+import { ArrowLeft, ArrowRight, Copy, Plus, Trash2, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { translate } from '@/i18n/i18n'
-import { cn } from '@/lib/utils'
-import { DEFAULT_STAGE_LIMITS, EVIDENCE_GATE_CHECK_VALUES } from '../../../../../shared/fork-workstreams/workstream-pipeline-schema'
+import { DEFAULT_STAGE_LIMITS } from '../../../../../shared/fork-workstreams/workstream-pipeline-schema'
 import type {
-  EvidenceGateCheck,
   PipelineStage,
   PipelineValidationIssue,
-  RoundSide,
-  StageGate,
   StageLimits,
-  StageRounds,
   StageSkipCondition
 } from '../../../../../shared/fork-workstreams/workstream-pipeline-types'
-import { NumberField, SettingsSegmentedControl, SettingsSwitchRow } from '../SettingsFormControls'
+import { NumberField, SettingsSwitchRow } from '../SettingsFormControls'
 import { PipelineCastField } from './PipelineCastField'
-
+import { StageEditorGateTab } from './StageEditorGateTab'
+import { StageEditorRoundsTab } from './StageEditorRoundsTab'
+import { SkillCombobox } from './StageEditorSkillCombobox'
 export type StagePopoverTab = 'instructions' | 'gate' | 'rounds' | 'io' | 'handoff' | 'skip' | 'limits'
 
 const POPOVER_TABS: readonly { id: StagePopoverTab; label: string }[] = [
@@ -37,20 +32,6 @@ const POPOVER_TABS: readonly { id: StagePopoverTab; label: string }[] = [
   { id: 'limits', label: 'Limits' }
 ]
 
-const GATE_KINDS: readonly { value: StageGate['kind']; label: string }[] = [
-  { value: 'evidence', label: 'Evidence check' },
-  { value: 'approval', label: 'Your approval' },
-  { value: 'reviewer', label: 'Reviewer verdict' },
-  { value: 'orchestrator', label: "Orchestrator's word" }
-]
-
-const EVIDENCE_CHECK_LABELS: Record<EvidenceGateCheck, string> = {
-  'test-fails-now': 'Test fails now',
-  'fails-at-base-passes-now': 'Fails at base, passes now',
-  'tests-pass': 'Tests pass',
-  'draft-pr-open': 'Draft PR open',
-  shell: 'Custom shell command'
-}
 
 const SKIP_CONDITION_KINDS: readonly { value: StageSkipCondition['kind']; label: string }[] = [
   { value: 'diff-lines-lt', label: 'Diff lines under' },
@@ -59,10 +40,6 @@ const SKIP_CONDITION_KINDS: readonly { value: StageSkipCondition['kind']; label:
   { value: 'shell', label: 'Shell command exits 0' }
 ]
 
-const ROUND_MODE_OPTIONS = [
-  { value: 'check-then-fix' as const, label: 'Check then fix' },
-  { value: 'single-agent' as const, label: 'Single agent' }
-]
 
 const LIMIT_FIELD_SPECS: readonly { key: keyof StageLimits; label: string; description: string; defaultValue: number; max?: number; suffix?: string }[] = [
   { key: 'softMinutes', label: 'Soft limit (minutes)', description: 'When Quirky tells the orchestrator a session is running long.', defaultValue: DEFAULT_STAGE_LIMITS.softMinutes, suffix: 'min' },
@@ -72,7 +49,6 @@ const LIMIT_FIELD_SPECS: readonly { key: keyof StageLimits; label: string; descr
   { key: 'relaunches', label: 'Relaunches', description: 'Automatic session relaunches after crash or stall (0–10).', defaultValue: DEFAULT_STAGE_LIMITS.relaunches, max: 99 }
 ]
 
-const EMPTY_ROUND_SIDE: RoundSide = { cast: null, skill: null, prompt: null }
 
 let nextRowKeyCounter = 0
 const stableRowKeys = new WeakMap<object, string>()
@@ -96,137 +72,6 @@ function replaceWithStableRowKey<T extends object>(prevItem: T, nextItem: T): T 
   return nextItem
 }
 
-function compileRegexError(pattern: string | undefined): string | null {
-  if (!pattern) {
-    return null
-  }
-  try {
-    new RegExp(pattern)
-    return null
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error)
-  }
-}
-
-function SkillCombobox({
-  label,
-  ariaLabel,
-  value,
-  availableSkills,
-  onChange
-}: {
-  label: string
-  ariaLabel: string
-  value: string | null
-  availableSkills: readonly string[]
-  onChange: (next: string | null) => void
-}): React.JSX.Element {
-  const [open, setOpen] = useState(false)
-  const [search, setSearch] = useState('')
-  const options = useMemo(() => {
-    const unique = new Set(availableSkills)
-    if (value?.trim()) {
-      unique.add(value.trim())
-    }
-    return [...unique].sort((a, b) => a.localeCompare(b))
-  }, [availableSkills, value])
-  const trimmedSearch = search.trim()
-  const showCustomCreate = trimmedSearch.length > 0 && !options.includes(trimmedSearch)
-
-  return (
-    <div className="space-y-1.5">
-      <Label>{label}</Label>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button type="button" variant="outline" size="sm" role="combobox" aria-expanded={open} aria-label={ariaLabel} className="w-full justify-between">
-            <span className={cn('truncate text-xs font-normal', !value && 'text-muted-foreground')}>
-              {value ?? translate('settings.pipelines.skill.none', 'None (prompt only)')}
-            </span>
-            <ChevronsUpDown className="ml-2 size-3.5 shrink-0 opacity-60" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent className="w-[280px]" align="start">
-          <Command>
-            <CommandInput placeholder={translate('settings.pipelines.skill.search', 'Search or enter skill…')} value={search} onValueChange={setSearch} />
-            <CommandList>
-              <CommandEmpty>{translate('settings.pipelines.skill.empty', 'No matching skills')}</CommandEmpty>
-              <CommandGroup>
-                <CommandItem value="__none__" onSelect={() => { onChange(null); setSearch(''); setOpen(false) }}>
-                  <Check className={cn('size-3.5', value === null ? 'opacity-100' : 'opacity-0')} />
-                  <span>{translate('settings.pipelines.skill.none', 'None (prompt only)')}</span>
-                </CommandItem>
-                {showCustomCreate ? (
-                  <CommandItem value={trimmedSearch} onSelect={() => { onChange(trimmedSearch); setSearch(''); setOpen(false) }}>
-                    <Plus className="size-3.5" />
-                    <span>{translate('settings.pipelines.skill.useCustom', 'Use')} “{trimmedSearch}”</span>
-                  </CommandItem>
-                ) : null}
-                {options.map((skill) => (
-                  <CommandItem key={skill} value={skill} onSelect={() => { onChange(skill); setSearch(''); setOpen(false) }}>
-                    <Check className={cn('size-3.5', value === skill ? 'opacity-100' : 'opacity-0')} />
-                    <span className="font-mono text-xs">{skill}</span>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            </CommandList>
-          </Command>
-        </PopoverContent>
-      </Popover>
-    </div>
-  )
-}
-
-function RoundSideEditor({
-  title,
-  subtitle,
-  prefix,
-  side,
-  availableSkills,
-  showContinueSession,
-  continueSession,
-  onChange,
-  onContinueSessionToggle
-}: {
-  title: string
-  subtitle: string
-  prefix: string
-  side: RoundSide
-  availableSkills: readonly string[]
-  showContinueSession?: boolean
-  continueSession?: boolean
-  onChange: (next: RoundSide) => void
-  onContinueSessionToggle?: () => void
-}): React.JSX.Element {
-  return (
-    <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-3">
-      <div className="flex items-baseline justify-between gap-2">
-        <h5 className="text-xs font-semibold text-foreground">{title}</h5>
-        <span className="text-2xs text-muted-foreground">{subtitle}</span>
-      </div>
-      <PipelineCastField compact label={translate(`settings.pipelines.rounds.${prefix}Cast`, `${title} cast`)} cast={side.cast} onChange={(cast) => onChange({ ...side, cast })} />
-      <SkillCombobox label={translate(`settings.pipelines.rounds.${prefix}Skill`, `${title} skill`)} ariaLabel={translate(`settings.pipelines.rounds.${prefix}Skill`, `${title} skill`)} value={side.skill} availableSkills={availableSkills} onChange={(skill) => onChange({ ...side, skill })} />
-      <div className="space-y-1.5">
-        <Label>{translate(`settings.pipelines.rounds.${prefix}Prompt`, `${title} prompt`)}</Label>
-        <Textarea
-          variant="code"
-          aria-label={translate(`settings.pipelines.rounds.${prefix}Prompt`, `${title} prompt`)}
-          rows={3}
-          value={side.prompt ?? ''}
-          placeholder={translate('settings.pipelines.rounds.promptPlaceholder', 'Instructions for this role…')}
-          onChange={(event) => onChange({ ...side, prompt: event.target.value.length > 0 ? event.target.value : null })}
-        />
-      </div>
-      {showContinueSession && onContinueSessionToggle ? (
-        <SettingsSwitchRow
-          label={translate('settings.pipelines.rounds.continueFixSession', 'Continue previous fix session')}
-          description={translate('settings.pipelines.rounds.continueFixSessionDescription', 'Reuse the prior fix session when it uses the same agent.')}
-          checked={continueSession === true}
-          onChange={onContinueSessionToggle}
-        />
-      ) : null}
-    </div>
-  )
-}
 
 type StageEditorPopoverProps = {
   stage: PipelineStage
@@ -294,19 +139,6 @@ export function StageEditorPopover({
   const ioIssues = issuesByTab.get('io') ?? []
   const limitsIssues = issuesByTab.get('limits') ?? []
 
-  const attemptsError =
-    stage.gate.kind === 'evidence' && !stage.rounds && (stage.gate.attempts < 1 || stage.gate.attempts > 10 || !Number.isInteger(stage.gate.attempts))
-      ? translate('settings.pipelines.gate.attemptsError', 'Must be 1–10')
-      : gateIssues.find((issue) => issue.field === 'attempts')?.message ?? null
-  const regexError =
-    stage.gate.kind === 'evidence'
-      ? compileRegexError(stage.gate.failedTestPattern) ?? gateIssues.find((issue) => issue.field === 'failedTestPattern')?.message ?? null
-      : null
-  const commandError = gateIssues.find((issue) => issue.field === 'command')?.message ?? null
-  const roundsMaxError =
-    stage.rounds && (stage.rounds.max < 1 || stage.rounds.max > 10 || !Number.isInteger(stage.rounds.max))
-      ? translate('settings.pipelines.rounds.maxError', 'Must be 1–10')
-      : roundsIssues.find((issue) => issue.field === 'max')?.message ?? null
 
   const availableInputs = useMemo(() => {
     const result: { stageId: string; stageName: string; output: string }[] = []
@@ -328,31 +160,6 @@ export function StageEditorPopover({
     })
   }
 
-  const updateRounds = (nextRounds: StageRounds | null): void => {
-    onChange({ ...stage, rounds: nextRounds })
-  }
-
-  const setRoundsMode = (mode: 'check-then-fix' | 'single-agent'): void => {
-    if (!stage.rounds || stage.rounds.mode === mode) {
-      return
-    }
-    if (mode === 'single-agent') {
-      updateRounds({
-        mode: 'single-agent',
-        max: stage.rounds.max,
-        stopOnNoProgress: stage.rounds.stopOnNoProgress,
-        agent: stage.rounds.agent ?? stage.rounds.check ?? { cast: stage.cast, skill: stage.skill, prompt: stage.prompt }
-      })
-      return
-    }
-    updateRounds({
-      mode: 'check-then-fix',
-      max: stage.rounds.max,
-      stopOnNoProgress: stage.rounds.stopOnNoProgress,
-      check: stage.rounds.check ?? stage.rounds.agent ?? { cast: { primary: { kind: 'rule', rule: 'different-family' }, fallbacks: [] }, skill: stage.skill, prompt: stage.prompt },
-      fix: stage.rounds.fix ?? { ...EMPTY_ROUND_SIDE, continueSession: true }
-    })
-  }
 
   return (
     <div
@@ -411,101 +218,11 @@ export function StageEditorPopover({
           ) : null}
 
           {activeTab === 'gate' ? (
-            <div className="space-y-4">
-              <div className="space-y-1.5">
-                <Label>{translate('settings.pipelines.gate.kind', 'Gate kind')}</Label>
-                <Select value={stage.gate.kind} onValueChange={(value) => {
-                  if (value === 'evidence') {
-                    onChange({ ...stage, gate: { kind: 'evidence', check: 'tests-pass', command: '', timeoutSeconds: 600, attempts: 3 } })
-                  } else if (value === 'approval' || value === 'reviewer' || value === 'orchestrator') {
-                    onChange({ ...stage, gate: { kind: value } })
-                  }
-                }}>
-                  <SelectTrigger aria-label={translate('settings.pipelines.gate.kind', 'Gate kind')} className="w-full"><SelectValue /></SelectTrigger>
-                  <SelectContent>{GATE_KINDS.map((option) => <SelectItem key={option.value} value={option.value}>{translate(`settings.pipelines.gate.kind.${option.value}`, option.label)}</SelectItem>)}</SelectContent>
-                </Select>
-              </div>
-              {stage.gate.kind === 'evidence' ? (
-                <>
-                  <div className="space-y-1.5">
-                    <Label>{translate('settings.pipelines.gate.check', 'Built-in check')}</Label>
-                    <Select value={stage.gate.check} onValueChange={(value) => { const matched = EVIDENCE_GATE_CHECK_VALUES.find((c) => c === value); if (matched && stage.gate.kind === 'evidence') { onChange({ ...stage, gate: { ...stage.gate, check: matched } }) } }}>
-                      <SelectTrigger aria-label={translate('settings.pipelines.gate.check', 'Built-in check')} className="w-full"><SelectValue /></SelectTrigger>
-                      <SelectContent>{EVIDENCE_GATE_CHECK_VALUES.map((check) => <SelectItem key={check} value={check}>{translate(`settings.pipelines.gate.check.${check}`, EVIDENCE_CHECK_LABELS[check])}</SelectItem>)}</SelectContent>
-                    </Select>
-                  </div>
-                  {stage.gate.check !== 'draft-pr-open' ? (
-                    <div className="space-y-1.5">
-                      <Label>{translate('settings.pipelines.gate.command', 'Command')}</Label>
-                      <Input aria-label={translate('settings.pipelines.gate.command', 'Command')} aria-invalid={commandError !== null} value={stage.gate.command ?? ''} placeholder={stage.gate.check === 'shell' || stage.gate.check === 'tests-pass' ? 'pnpm test' : 'Optional command override'} onChange={(event) => { if (stage.gate.kind === 'evidence') { onChange({ ...stage, gate: { ...stage.gate, command: event.target.value.length > 0 ? event.target.value : undefined } }) } }} />
-                      {commandError ? <p role="alert" className="text-xs text-destructive">{commandError}</p> : null}
-                    </div>
-                  ) : null}
-                  <NumberField label={translate('settings.pipelines.gate.timeout', 'Timeout')} description={translate('settings.pipelines.gate.timeoutDescription', 'Maximum seconds per member check.')} value={stage.gate.timeoutSeconds} defaultValue={600} min={1} integer suffix="s" onChange={(timeoutSeconds) => { if (stage.gate.kind === 'evidence') { onChange({ ...stage, gate: { ...stage.gate, timeoutSeconds } }) } }} />
-                  <div className="space-y-1" data-invalid={attemptsError ? 'true' : undefined}>
-                    <NumberField label={translate('settings.pipelines.gate.attempts', 'Attempts before asking you')} description={translate('settings.pipelines.gate.attemptsDescription', 'Allowed gate retries (1–10).')} value={stage.gate.attempts} defaultValue={3} min={0} max={99} integer disabled={stage.rounds !== null} disabledReason={translate('settings.pipelines.gate.attemptsDisabledForRounds', 'Rounds stages use the round cap instead.')} onChange={(attempts) => { if (stage.gate.kind === 'evidence') { onChange({ ...stage, gate: { ...stage.gate, attempts } }) } }} />
-                    {attemptsError ? <p role="alert" className="text-xs text-destructive">{attemptsError}</p> : null}
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label>{translate('settings.pipelines.gate.failedTestPattern', 'Failed test pattern')}</Label>
-                    <Input aria-label={translate('settings.pipelines.gate.failedTestPattern', 'Failed test pattern')} aria-invalid={regexError !== null} value={stage.gate.failedTestPattern ?? ''} placeholder="Optional regex (e.g. FAIL\\s+)" onChange={(event) => { if (stage.gate.kind === 'evidence') { onChange({ ...stage, gate: { ...stage.gate, failedTestPattern: event.target.value.length > 0 ? event.target.value : undefined } }) } }} />
-                    <p className="text-xs text-muted-foreground">{translate('settings.pipelines.gate.failedTestPatternDescription', 'Regex to identify a failing test run in custom runner output.')}</p>
-                    {regexError ? <p role="alert" className="text-xs text-destructive">{regexError}</p> : null}
-                  </div>
-                </>
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  {stage.gate.kind === 'approval'
-                    ? translate('settings.pipelines.gate.approvalDescription', 'Becomes a decision in the workstream. The liaison may settle it from your standing rules unless the stage is required.')
-                    : stage.gate.kind === 'reviewer'
-                      ? translate('settings.pipelines.gate.reviewerDescription', 'Passes when a check session that is not an author records PASS.')
-                      : translate('settings.pipelines.gate.orchestratorDescription', 'Passes when the orchestrator asks to advance. Use for low-stakes stages only.')}
-                </p>
-              )}
-            </div>
+            <StageEditorGateTab stage={stage} issues={gateIssues} onChange={onChange} />
           ) : null}
 
           {activeTab === 'rounds' ? (
-            <div className="space-y-4">
-              <SettingsSwitchRow
-                label={translate('settings.pipelines.rounds.enable', 'Run in rounds')}
-                description={translate('settings.pipelines.rounds.enableDescription', 'Repeat check-then-fix pairs or single-agent iterations up to the cap.')}
-                checked={stage.rounds !== null}
-                onChange={() => updateRounds(stage.rounds !== null ? null : { mode: 'check-then-fix', max: 3, stopOnNoProgress: true, check: { cast: { primary: { kind: 'rule', rule: 'different-family' }, fallbacks: [] }, skill: stage.skill, prompt: stage.prompt }, fix: { ...EMPTY_ROUND_SIDE, continueSession: true } })}
-              />
-              {stage.rounds !== null ? (
-                <>
-                  {roundsIssues.length > 0 ? <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">{roundsIssues.map((i) => i.message).join(' ')}</div> : null}
-                  <div className="space-y-1.5">
-                    <Label>{translate('settings.pipelines.rounds.mode', 'Round mode')}</Label>
-                    <SettingsSegmentedControl ariaLabel={translate('settings.pipelines.rounds.mode', 'Round mode')} value={stage.rounds.mode} onChange={setRoundsMode} options={ROUND_MODE_OPTIONS} size="sm" />
-                  </div>
-                  <div className="space-y-1">
-                    <NumberField label={translate('settings.pipelines.rounds.max', 'Max rounds')} description={translate('settings.pipelines.rounds.maxDescription', 'Round cap (1–10).')} value={stage.rounds.max} defaultValue={3} min={0} max={99} integer onChange={(max) => stage.rounds && updateRounds({ ...stage.rounds, max })} />
-                    {roundsMaxError ? <p role="alert" className="text-xs text-destructive">{roundsMaxError}</p> : null}
-                  </div>
-                  <SettingsSwitchRow label={translate('settings.pipelines.rounds.stopOnNoProgress', 'Stop on no progress')} description={translate('settings.pipelines.rounds.stopOnNoProgressDescription', 'End rounds early when a round changes nothing or repeats the same findings.')} checked={stage.rounds.stopOnNoProgress} onChange={() => stage.rounds && updateRounds({ ...stage.rounds, stopOnNoProgress: !stage.rounds.stopOnNoProgress })} />
-                  {stage.rounds.mode === 'check-then-fix' ? (
-                    <div className="space-y-3">
-                      <RoundSideEditor title={translate('settings.pipelines.rounds.checkTitle', 'Check')} subtitle={translate('settings.pipelines.rounds.checkSubtitle', 'finds issues')} prefix="check" side={stage.rounds.check ?? EMPTY_ROUND_SIDE} availableSkills={availableSkills} onChange={(check) => stage.rounds && updateRounds({ ...stage.rounds, check })} />
-                      <RoundSideEditor
-                        title={translate('settings.pipelines.rounds.fixTitle', 'Fix')}
-                        subtitle={translate('settings.pipelines.rounds.fixSubtitle', 'addresses findings')}
-                        prefix="fix"
-                        side={stage.rounds.fix ?? EMPTY_ROUND_SIDE}
-                        availableSkills={availableSkills}
-                        showContinueSession
-                        continueSession={stage.rounds.fix?.continueSession}
-                        onChange={(fix) => stage.rounds && updateRounds({ ...stage.rounds, fix: { ...fix, continueSession: stage.rounds.fix?.continueSession } })}
-                        onContinueSessionToggle={() => stage.rounds && updateRounds({ ...stage.rounds, fix: { ...(stage.rounds.fix ?? EMPTY_ROUND_SIDE), continueSession: !(stage.rounds.fix?.continueSession ?? false) } })}
-                      />
-                    </div>
-                  ) : (
-                    <RoundSideEditor title={translate('settings.pipelines.rounds.agentTitle', 'Agent')} subtitle={translate('settings.pipelines.rounds.agentSubtitle', 'runs each round')} prefix="agent" side={stage.rounds.agent ?? EMPTY_ROUND_SIDE} availableSkills={availableSkills} onChange={(agent) => stage.rounds && updateRounds({ ...stage.rounds, agent })} />
-                  )}
-                </>
-              ) : null}
-            </div>
+            <StageEditorRoundsTab stage={stage} issues={roundsIssues} availableSkills={availableSkills} onChange={onChange} />
           ) : null}
 
           {activeTab === 'io' ? (

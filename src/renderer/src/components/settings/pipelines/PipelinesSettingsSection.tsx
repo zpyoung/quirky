@@ -8,7 +8,6 @@ import { Label } from '@/components/ui/label'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { getWorkstreamsBridge } from '@/fork-workstreams/workstreams-bridge-access'
-import { useActiveSkillDiscoveryRuntimeTarget } from '@/hooks/use-active-skill-discovery-runtime-target'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
 import { discoverSkillsForRuntimeTarget } from '@/runtime/runtime-skills-client'
@@ -89,7 +88,6 @@ function createEmptyStage(existing: readonly PipelineStage[]): PipelineStage {
 }
 
 export function PipelinesSettingsSection(): React.JSX.Element {
-  const runtimeTarget = useActiveSkillDiscoveryRuntimeTarget()
   const [entries, setEntries] = useState<PipelineLibraryEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [unavailable, setUnavailable] = useState(false)
@@ -176,11 +174,8 @@ export function PipelinesSettingsSection(): React.JSX.Element {
   }, [reloadLibrary])
 
   useEffect(() => {
-    if (!runtimeTarget) {
-      return
-    }
     let cancelled = false
-    discoverSkillsForRuntimeTarget(runtimeTarget)
+    discoverSkillsForRuntimeTarget({ kind: 'local' } as const)
       .then((result) => {
         if (!cancelled) {
           setAvailableSkills(result.skills.map((skill) => skill.name))
@@ -190,7 +185,7 @@ export function PipelinesSettingsSection(): React.JSX.Element {
     return () => {
       cancelled = true
     }
-  }, [runtimeTarget])
+  }, [])
 
   const activeEntry = useMemo(() => entries.find((entry) => entry.id === selectedId) ?? entries[0] ?? null, [entries, selectedId])
   const selectPipeline = (id: string): void => {
