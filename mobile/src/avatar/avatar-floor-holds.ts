@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE } from '../../../src/shared/avatar/avatar-agent-contract'
 import { avatarFloorPaneKey } from '../../../src/shared/avatar/avatar-floor-pane-key'
 import { liveAsksForPane, type MobileAsk } from '../ask/ask-registry-state'
 import { askAnswerRun } from '../ask/mobile-ask-operations'
@@ -12,12 +13,25 @@ export type AvatarFloorHold = {
   header: string | null
   /** The commands or prompt the avatar wants to run, verbatim with their line breaks. */
   question: string
+  /** The host built the lines above its old-client notice from the fresh request, so they are exact. */
+  verified: boolean
 }
 
 export type FloorHoldAnswerOutcome =
   | { kind: 'answered' }
   | { kind: 'closed' }
   | { kind: 'failed'; message: string }
+
+/**
+ * The hold text without the notice that tells an old client to approve elsewhere. Only a verified
+ * hold ends with it, so any other text comes back unchanged.
+ */
+export function withoutOldClientLine(question: string): string {
+  const lines = question.split('\n')
+  return lines[lines.length - 1] === AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE
+    ? lines.slice(0, -1).join('\n').trimEnd()
+    : question
+}
 
 const NO_HOLDS: readonly AvatarFloorHold[] = []
 
@@ -31,7 +45,9 @@ function floorHoldOf(ask: MobileAsk): AvatarFloorHold[] {
       askId: ask.askId,
       questionId: question.id,
       header: question.header ?? null,
-      question: question.question
+      question: question.question,
+      // the ask stream carries no request id, so the notice is the only mark of a verified hold
+      verified: withoutOldClientLine(question.question) !== question.question
     }
   ]
 }
