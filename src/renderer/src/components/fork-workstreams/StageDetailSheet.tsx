@@ -346,10 +346,10 @@ export function StageDetailSheet({
                   ) : null}
                   {summary.state.verdicts.length > 0 ? (
                     <div className="divide-y divide-border">
-                      {summary.state.verdicts.map((verdict, index) => {
+                      {summary.state.verdicts.map((verdict) => {
                         const session = summary.state.sessions.find((c) => c.sessionId === verdict.bySessionId)
                         return (
-                          <div key={`${verdict.bySessionId}:${verdict.memberKey}:${verdict.round}:${index}`} className="space-y-1 py-1.5">
+                          <div key={`${verdict.bySessionId}:${verdict.memberKey}:${verdict.round}:${verdict.at}`} className="space-y-1 py-1.5">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="font-mono font-medium text-foreground">{verdict.memberKey}</span>
                               <div className="flex items-center gap-1.5">
@@ -430,8 +430,8 @@ export function StageDetailSheet({
                               <span className="font-medium capitalize text-foreground">{session.role}:</span> {formatBindingHeader(session)}
                             </div>
                           ))}
-                          {roundVerdicts.map((verdict, index) => (
-                            <div key={`${verdict.bySessionId}:${verdict.memberKey}:${index}`} className="text-muted-foreground">
+                          {roundVerdicts.map((verdict) => (
+                            <div key={`${verdict.bySessionId}:${verdict.memberKey}:${verdict.at}`} className="text-muted-foreground">
                               {verdict.status === 'pass' ? 'PASS' : 'NEEDS_FIXES'}
                               {verdict.findingKeys.length > 0 ? ` · ${translate(`${K}.roundFindings`, '{{count}} findings', { count: verdict.findingKeys.length })}` : ''} — {verdict.summary}
                             </div>

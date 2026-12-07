@@ -95,6 +95,8 @@ export function PipelinesSettingsSection(): React.JSX.Element {
   const [unavailable, setUnavailable] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const selectedIdRef = useRef<string | null>(null)
+  selectedIdRef.current = selectedId
   const [editorMode, setEditorMode] = useState<EditorMode>('form')
   const [draftYaml, setDraftYaml] = useState('')
   const [draftDef, setDraftDef] = useState<PipelineDefinition | null>(null)
@@ -136,15 +138,16 @@ export function PipelinesSettingsSection(): React.JSX.Element {
         setEntries(validated)
         setUnavailable(false)
         setLoadError(null)
-        setSelectedId((currentSelectedId) => {
-          const targetId = preferredId ?? currentSelectedId
-          const nextEntry = (targetId ? validated.find((item) => item.id === targetId) : undefined) ?? validated[0]
-          if (nextEntry) {
-            loadEntryIntoDraft(nextEntry)
-            return nextEntry.id
-          }
-          return null
-        })
+        const targetId = preferredId ?? selectedIdRef.current
+        const nextEntry = (targetId ? validated.find((item) => item.id === targetId) : undefined) ?? validated[0]
+        if (nextEntry) {
+          selectedIdRef.current = nextEntry.id
+          setSelectedId(nextEntry.id)
+          loadEntryIntoDraft(nextEntry)
+        } else {
+          selectedIdRef.current = null
+          setSelectedId(null)
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
         if (/method_not_found|unsupported|not available|unknown method/i.test(message)) {
@@ -218,9 +221,12 @@ export function PipelinesSettingsSection(): React.JSX.Element {
     setSaveError(null)
   }
 
-  const libraryEvaluation = useMemo(() => {
+  const libraryEvaluation = useMemo((): {
+    entries: PipelineLibraryEntry[]
+    activeIssues: PipelineValidationIssue[]
+  } => {
     if (!activeEntry) {
-      return { entries, activeIssues: [] as PipelineValidationIssue[] }
+      return { entries, activeIssues: [] }
     }
     const yamlParsed = parsePipelineYaml(activeEntry.id, draftYaml)
     let baseIssues: PipelineValidationIssue[]
@@ -408,10 +414,10 @@ export function PipelinesSettingsSection(): React.JSX.Element {
           <Tabs value={activeEntry?.id ?? ''} onValueChange={selectPipeline}>
             <TabsList aria-label={translate('settings.pipelines.tabsLabel', 'Pipelines')} className="flex-wrap">
               {libraryEvaluation.entries.map((entry) => (
-                <TabsTrigger key={entry.id} value={entry.id} className="gap-1.5 text-xs">
-                  <span>{entry.definition?.name.trim() || entry.id}</span>
+                <TabsTrigger key={entry.id} value={entry.id}>
+                  <span className="text-xs">{entry.definition?.name.trim() || entry.id}</span>
                   {(entry.definition?.defaultFor ?? []).map((kind) => (
-                    <Badge key={kind} variant="outline" className="h-4 px-1.5 font-mono text-3xs">{kind}</Badge>
+                    <Badge key={kind} variant="outline" className="h-4"><span className="font-mono text-3xs">{kind}</span></Badge>
                   ))}
                   {!entry.valid || entry.issues.length > 0 ? (
                     <span className="size-1.5 rounded-full bg-destructive" aria-label={translate('settings.pipelines.pipelineHasErrors', 'has errors')} />
@@ -481,18 +487,18 @@ export function PipelinesSettingsSection(): React.JSX.Element {
           {draftDef ? (
             <div data-slot="pipeline-meta" className="grid grid-cols-1 gap-4 rounded-lg border border-border/70 bg-muted/20 p-4 md:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="pipeline-meta-name" className="text-xs">{translate('settings.pipelines.meta.name', 'Name')}</Label>
+                <Label htmlFor="pipeline-meta-name">{translate('settings.pipelines.meta.name', 'Name')}</Label>
                 <Input id="pipeline-meta-name" aria-label={translate('settings.pipelines.meta.name', 'Name')} value={draftDef.name} placeholder={translate('settings.pipelines.meta.namePlaceholder', 'e.g. Hotfix')} onChange={(event) => applyDefinitionEdit({ ...draftDef, name: event.target.value })} />
                 <p className="truncate font-mono text-2xs text-muted-foreground">{activeEntry.filePath}</p>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">{translate('settings.pipelines.meta.defaultFor', 'Default for issue kinds')}</Label>
+                <Label>{translate('settings.pipelines.meta.defaultFor', 'Default for issue kinds')}</Label>
                 <div className="flex flex-wrap gap-1.5 pt-0.5">
                   {ISSUE_KINDS.map((kind) => {
                     const active = draftDef.defaultFor.includes(kind)
                     return (
-                      <Button key={kind} type="button" size="xs" variant={active ? 'default' : 'outline'} aria-pressed={active} data-issue-kind={kind} className="font-mono text-xs" onClick={() => toggleIssueKind(kind)}>
-                        {kind}
+                      <Button key={kind} type="button" size="xs" variant={active ? 'default' : 'outline'} aria-pressed={active} data-issue-kind={kind} onClick={() => toggleIssueKind(kind)}>
+                        <span className="font-mono">{kind}</span>
                       </Button>
                     )
                   })}
@@ -500,7 +506,7 @@ export function PipelinesSettingsSection(): React.JSX.Element {
                 <p className="text-2xs text-muted-foreground">{translate('settings.pipelines.meta.defaultForDescription', 'Preselected in New workstream for these kinds. One pipeline per kind.')}</p>
               </div>
               <div className="space-y-1.5 md:col-span-2">
-                <Label htmlFor="pipeline-meta-description" className="text-xs">{translate('settings.pipelines.meta.description', 'Description')}</Label>
+                <Label htmlFor="pipeline-meta-description">{translate('settings.pipelines.meta.description', 'Description')}</Label>
                 <Input id="pipeline-meta-description" aria-label={translate('settings.pipelines.meta.description', 'Description')} value={draftDef.description} placeholder={translate('settings.pipelines.meta.descriptionPlaceholder', 'Short summary of when to use this pipeline')} onChange={(event) => applyDefinitionEdit({ ...draftDef, description: event.target.value })} />
               </div>
             </div>
@@ -577,7 +583,7 @@ export function PipelinesSettingsSection(): React.JSX.Element {
               <DialogDescription>{translate('settings.pipelines.create.description', 'Start from a built-in template or a blank stage.')}</DialogDescription>
             </DialogHeader>
             <div className="space-y-2">
-              <Label className="text-xs">{translate('settings.pipelines.create.startFrom', 'Start from')}</Label>
+              <Label>{translate('settings.pipelines.create.startFrom', 'Start from')}</Label>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 {STARTERS.map((starter) => {
                   const pressed = starterKind === starter.kind
@@ -604,12 +610,12 @@ export function PipelinesSettingsSection(): React.JSX.Element {
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="new-pipeline-name" className="text-xs">{translate('settings.pipelines.create.name', 'Name')}</Label>
+                <Label htmlFor="new-pipeline-name">{translate('settings.pipelines.create.name', 'Name')}</Label>
                 <Input id="new-pipeline-name" aria-label={translate('settings.pipelines.create.name', 'Name')} value={newName} onChange={(event) => { setNewName(event.target.value); if (!idEditedManually) { setNewId(slugifyPipelineId(event.target.value)) } }} />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="new-pipeline-id" className="text-xs">{translate('settings.pipelines.create.id', 'File ID')}</Label>
-                <Input id="new-pipeline-id" aria-label={translate('settings.pipelines.create.id', 'File ID')} className="font-mono text-xs" value={newId} onChange={(event) => { setIdEditedManually(true); setNewId(event.target.value) }} />
+                <Label htmlFor="new-pipeline-id">{translate('settings.pipelines.create.id', 'File ID')}</Label>
+                <Input id="new-pipeline-id" aria-label={translate('settings.pipelines.create.id', 'File ID')} value={newId} onChange={(event) => { setIdEditedManually(true); setNewId(event.target.value) }} />
                 <p className="font-mono text-2xs text-muted-foreground">{newId.trim() ? `${newId.trim()}.yaml` : 'untitled.yaml'}</p>
               </div>
             </div>

@@ -293,8 +293,10 @@ export function PipelineCanvas({
             <Button type="button" variant="ghost" size="icon-xs" disabled={selectedIndex === -1 || selectedIndex >= stages.length - 1} aria-label={translate('settings.pipelines.canvas.moveStageRight', 'Move stage later')} onClick={() => onMoveSelectedStage(1)}>
               <ArrowRight className="size-3" />
             </Button>
-            <Button type="button" variant="ghost" size="icon-xs" disabled={stages.length <= 1} aria-label={translate('settings.pipelines.canvas.removeStage', 'Remove selected stage')} onClick={onRemoveSelectedStage} className="text-destructive hover:text-destructive">
-              <Trash2 className="size-3" />
+            <Button type="button" variant="ghost" size="icon-xs" disabled={stages.length <= 1} aria-label={translate('settings.pipelines.canvas.removeStage', 'Remove selected stage')} onClick={onRemoveSelectedStage}>
+              <span className="inline-flex text-destructive">
+                <Trash2 className="size-3" />
+              </span>
             </Button>
           </div>
         ) : null}
@@ -375,7 +377,7 @@ export function PipelineCanvas({
                   </text>
                   {isInvalid ? (
                     <g>
-                      <rect x={stageX + 12} y={CENTER_Y + PANEL_HALF_H - 24} width={pillWidth(errorBadgeLabel)} height={16} rx={8} fill="color-mix(in srgb, var(--destructive) 14%, var(--card))" stroke="var(--destructive)" />
+                      <rect x={stageX + 12} y={CENTER_Y + PANEL_HALF_H - 24} width={pillWidth(errorBadgeLabel)} height={16} rx={8} fill="currentColor" fillOpacity={0.14} className="text-destructive" stroke="var(--color-destructive)" />
                       <text x={stageX + 12 + pillWidth(errorBadgeLabel) / 2} y={CENTER_Y + PANEL_HALF_H - 12.5} textAnchor="middle" fontSize="9.5" fontWeight="600" fill="var(--destructive)">
                         {errorBadgeLabel}
                       </text>

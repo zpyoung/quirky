@@ -74,6 +74,28 @@ const LIMIT_FIELD_SPECS: readonly { key: keyof StageLimits; label: string; descr
 
 const EMPTY_ROUND_SIDE: RoundSide = { cast: null, skill: null, prompt: null }
 
+let nextRowKeyCounter = 0
+const stableRowKeys = new WeakMap<object, string>()
+
+function getStableRowKey(item: object): string {
+  const existing = stableRowKeys.get(item)
+  if (existing) {
+    return existing
+  }
+  nextRowKeyCounter += 1
+  const created = `row_${nextRowKeyCounter}`
+  stableRowKeys.set(item, created)
+  return created
+}
+
+function replaceWithStableRowKey<T extends object>(prevItem: T, nextItem: T): T {
+  const existing = stableRowKeys.get(prevItem)
+  if (existing) {
+    stableRowKeys.set(nextItem, existing)
+  }
+  return nextItem
+}
+
 function compileRegexError(pattern: string | undefined): string | null {
   if (!pattern) {
     return null
@@ -113,17 +135,17 @@ function SkillCombobox({
 
   return (
     <div className="space-y-1.5">
-      <Label className="text-xs">{label}</Label>
+      <Label>{label}</Label>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button type="button" variant="outline" role="combobox" aria-expanded={open} aria-label={ariaLabel} className="h-8 w-full justify-between px-2.5 text-xs font-normal">
-            <span className={cn('truncate', !value && 'text-muted-foreground')}>
+          <Button type="button" variant="outline" size="sm" role="combobox" aria-expanded={open} aria-label={ariaLabel} className="w-full justify-between">
+            <span className={cn('truncate text-xs font-normal', !value && 'text-muted-foreground')}>
               {value ?? translate('settings.pipelines.skill.none', 'None (prompt only)')}
             </span>
             <ChevronsUpDown className="ml-2 size-3.5 shrink-0 opacity-60" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent className="w-[280px] p-0" align="start">
+        <PopoverContent className="w-[280px]" align="start">
           <Command>
             <CommandInput placeholder={translate('settings.pipelines.skill.search', 'Search or enter skill…')} value={search} onValueChange={setSearch} />
             <CommandList>
@@ -184,11 +206,11 @@ function RoundSideEditor({
       <PipelineCastField compact label={translate(`settings.pipelines.rounds.${prefix}Cast`, `${title} cast`)} cast={side.cast} onChange={(cast) => onChange({ ...side, cast })} />
       <SkillCombobox label={translate(`settings.pipelines.rounds.${prefix}Skill`, `${title} skill`)} ariaLabel={translate(`settings.pipelines.rounds.${prefix}Skill`, `${title} skill`)} value={side.skill} availableSkills={availableSkills} onChange={(skill) => onChange({ ...side, skill })} />
       <div className="space-y-1.5">
-        <Label className="text-xs">{translate(`settings.pipelines.rounds.${prefix}Prompt`, `${title} prompt`)}</Label>
+        <Label>{translate(`settings.pipelines.rounds.${prefix}Prompt`, `${title} prompt`)}</Label>
         <Textarea
+          variant="code"
           aria-label={translate(`settings.pipelines.rounds.${prefix}Prompt`, `${title} prompt`)}
           rows={3}
-          className="font-mono text-xs"
           value={side.prompt ?? ''}
           placeholder={translate('settings.pipelines.rounds.promptPlaceholder', 'Instructions for this role…')}
           onChange={(event) => onChange({ ...side, prompt: event.target.value.length > 0 ? event.target.value : null })}
@@ -341,27 +363,29 @@ export function StageEditorPopover({
     >
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <Input aria-label={translate('settings.pipelines.stage.name', 'Stage name')} value={stage.name} onChange={(event) => onChange({ ...stage, name: event.target.value })} className="h-8 min-w-[120px] flex-1 font-semibold" />
-          <Input aria-label={translate('settings.pipelines.stage.id', 'Stage id')} value={stage.id} onChange={(event) => onChange({ ...stage, id: event.target.value })} className="h-8 w-28 font-mono text-xs text-muted-foreground" />
+          <Input aria-label={translate('settings.pipelines.stage.name', 'Stage name')} value={stage.name} onChange={(event) => onChange({ ...stage, name: event.target.value })} className="h-8 min-w-[120px] flex-1" />
+          <Input aria-label={translate('settings.pipelines.stage.id', 'Stage id')} value={stage.id} onChange={(event) => onChange({ ...stage, id: event.target.value })} className="h-8 w-28" />
         </div>
         <div className="flex items-center gap-1">
           <Button type="button" variant="ghost" size="icon-xs" disabled={stageIndex === 0} aria-label={translate('settings.pipelines.stage.moveEarlier', 'Move stage earlier')} onClick={() => onMoveStage(-1)}><ArrowLeft className="size-3.5" /></Button>
           <Button type="button" variant="ghost" size="icon-xs" disabled={stageIndex >= totalStages - 1} aria-label={translate('settings.pipelines.stage.moveLater', 'Move stage later')} onClick={() => onMoveStage(1)}><ArrowRight className="size-3.5" /></Button>
           <Button type="button" variant="ghost" size="icon-xs" aria-label={translate('settings.pipelines.stage.duplicate', 'Duplicate stage')} onClick={onDuplicateStage}><Copy className="size-3.5" /></Button>
-          <Button type="button" variant="ghost" size="icon-xs" disabled={totalStages <= 1} aria-label={translate('settings.pipelines.stage.delete', 'Delete stage')} onClick={onDeleteStage} className="text-destructive hover:text-destructive"><Trash2 className="size-3.5" /></Button>
+          <Button type="button" variant="ghost" size="icon-xs" disabled={totalStages <= 1} aria-label={translate('settings.pipelines.stage.delete', 'Delete stage')} onClick={onDeleteStage}><span className="inline-flex text-destructive"><Trash2 className="size-3.5" /></span></Button>
           <Button type="button" variant="ghost" size="icon-xs" aria-label={translate('settings.pipelines.popover.close', 'Close')} onClick={onClose}><X className="size-4" /></Button>
         </div>
       </div>
 
-      <Tabs value={activeTab} onValueChange={(value) => { const matched = POPOVER_TABS.find((t) => t.id === value); if (matched) { onTabChange(matched.id) } }} className="flex min-h-0 flex-1 flex-col gap-0">
-        <TabsList variant="line" aria-label={translate('settings.pipelines.popover.tabs', 'Stage settings sections')} className="w-full justify-start overflow-x-auto border-b border-border px-3">
-          {POPOVER_TABS.map((tab) => (
-            <TabsTrigger key={tab.id} value={tab.id} className="shrink-0 px-2.5 py-2 text-xs">
-              <span>{translate(`settings.pipelines.tabs.${tab.id}`, tab.label)}</span>
-              {(issuesByTab.get(tab.id)?.length ?? 0) > 0 ? <span className="size-1.5 rounded-full bg-destructive" aria-label={translate('settings.pipelines.tabHasError', 'has an error')} /> : null}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+      <Tabs value={activeTab} onValueChange={(value) => { const matched = POPOVER_TABS.find((t) => t.id === value); if (matched) { onTabChange(matched.id) } }} className="flex min-h-0 flex-1 flex-col">
+        <div className="border-b border-border px-3">
+          <TabsList variant="line" aria-label={translate('settings.pipelines.popover.tabs', 'Stage settings sections')} className="w-full justify-start overflow-x-auto">
+            {POPOVER_TABS.map((tab) => (
+              <TabsTrigger key={tab.id} value={tab.id} className="shrink-0">
+                <span className="text-xs">{translate(`settings.pipelines.tabs.${tab.id}`, tab.label)}</span>
+                {(issuesByTab.get(tab.id)?.length ?? 0) > 0 ? <span className="size-1.5 rounded-full bg-destructive" aria-label={translate('settings.pipelines.tabHasError', 'has an error')} /> : null}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek p-4">
           {activeTab === 'instructions' ? (
@@ -369,8 +393,8 @@ export function StageEditorPopover({
               {instructionsIssues.length > 0 ? <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">{instructionsIssues.map((i) => i.message).join(' ')}</div> : null}
               <SkillCombobox label={translate('settings.pipelines.instructions.skill', 'Skill')} ariaLabel={translate('settings.pipelines.instructions.skill', 'Skill')} value={stage.skill} availableSkills={availableSkills} onChange={(skill) => onChange({ ...stage, skill })} />
               <div className="space-y-1.5">
-                <Label className="text-xs">{translate('settings.pipelines.instructions.prompt', 'Prompt')}</Label>
-                <Textarea aria-label={translate('settings.pipelines.instructions.prompt', 'Prompt')} rows={4} className="font-mono text-xs" value={stage.prompt ?? ''} placeholder={translate('settings.pipelines.instructions.promptPlaceholder', 'Instructions appended after the skill, or used alone.')} onChange={(event) => onChange({ ...stage, prompt: event.target.value.length > 0 ? event.target.value : null })} />
+                <Label>{translate('settings.pipelines.instructions.prompt', 'Prompt')}</Label>
+                <Textarea variant="code" aria-label={translate('settings.pipelines.instructions.prompt', 'Prompt')} rows={4} value={stage.prompt ?? ''} placeholder={translate('settings.pipelines.instructions.promptPlaceholder', 'Instructions appended after the skill, or used alone.')} onChange={(event) => onChange({ ...stage, prompt: event.target.value.length > 0 ? event.target.value : null })} />
               </div>
               <SettingsSwitchRow label={translate('settings.pipelines.instructions.interactive', 'Interactive')} description={translate('settings.pipelines.instructions.interactiveDescription', 'You work directly in the session (such as Brainstorm).')} checked={stage.interactive} onChange={() => onChange({ ...stage, interactive: !stage.interactive })} />
               {stage.rounds === null ? (
@@ -389,7 +413,7 @@ export function StageEditorPopover({
           {activeTab === 'gate' ? (
             <div className="space-y-4">
               <div className="space-y-1.5">
-                <Label className="text-xs">{translate('settings.pipelines.gate.kind', 'Gate kind')}</Label>
+                <Label>{translate('settings.pipelines.gate.kind', 'Gate kind')}</Label>
                 <Select value={stage.gate.kind} onValueChange={(value) => {
                   if (value === 'evidence') {
                     onChange({ ...stage, gate: { kind: 'evidence', check: 'tests-pass', command: '', timeoutSeconds: 600, attempts: 3 } })
@@ -404,7 +428,7 @@ export function StageEditorPopover({
               {stage.gate.kind === 'evidence' ? (
                 <>
                   <div className="space-y-1.5">
-                    <Label className="text-xs">{translate('settings.pipelines.gate.check', 'Built-in check')}</Label>
+                    <Label>{translate('settings.pipelines.gate.check', 'Built-in check')}</Label>
                     <Select value={stage.gate.check} onValueChange={(value) => { const matched = EVIDENCE_GATE_CHECK_VALUES.find((c) => c === value); if (matched && stage.gate.kind === 'evidence') { onChange({ ...stage, gate: { ...stage.gate, check: matched } }) } }}>
                       <SelectTrigger aria-label={translate('settings.pipelines.gate.check', 'Built-in check')} className="w-full"><SelectValue /></SelectTrigger>
                       <SelectContent>{EVIDENCE_GATE_CHECK_VALUES.map((check) => <SelectItem key={check} value={check}>{translate(`settings.pipelines.gate.check.${check}`, EVIDENCE_CHECK_LABELS[check])}</SelectItem>)}</SelectContent>
@@ -412,8 +436,8 @@ export function StageEditorPopover({
                   </div>
                   {stage.gate.check !== 'draft-pr-open' ? (
                     <div className="space-y-1.5">
-                      <Label className="text-xs">{translate('settings.pipelines.gate.command', 'Command')}</Label>
-                      <Input aria-label={translate('settings.pipelines.gate.command', 'Command')} aria-invalid={commandError !== null} className="font-mono text-xs" value={stage.gate.command ?? ''} placeholder={stage.gate.check === 'shell' || stage.gate.check === 'tests-pass' ? 'pnpm test' : 'Optional command override'} onChange={(event) => { if (stage.gate.kind === 'evidence') { onChange({ ...stage, gate: { ...stage.gate, command: event.target.value.length > 0 ? event.target.value : undefined } }) } }} />
+                      <Label>{translate('settings.pipelines.gate.command', 'Command')}</Label>
+                      <Input aria-label={translate('settings.pipelines.gate.command', 'Command')} aria-invalid={commandError !== null} value={stage.gate.command ?? ''} placeholder={stage.gate.check === 'shell' || stage.gate.check === 'tests-pass' ? 'pnpm test' : 'Optional command override'} onChange={(event) => { if (stage.gate.kind === 'evidence') { onChange({ ...stage, gate: { ...stage.gate, command: event.target.value.length > 0 ? event.target.value : undefined } }) } }} />
                       {commandError ? <p role="alert" className="text-xs text-destructive">{commandError}</p> : null}
                     </div>
                   ) : null}
@@ -423,8 +447,8 @@ export function StageEditorPopover({
                     {attemptsError ? <p role="alert" className="text-xs text-destructive">{attemptsError}</p> : null}
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs">{translate('settings.pipelines.gate.failedTestPattern', 'Failed test pattern')}</Label>
-                    <Input aria-label={translate('settings.pipelines.gate.failedTestPattern', 'Failed test pattern')} aria-invalid={regexError !== null} className="font-mono text-xs" value={stage.gate.failedTestPattern ?? ''} placeholder="Optional regex (e.g. FAIL\\s+)" onChange={(event) => { if (stage.gate.kind === 'evidence') { onChange({ ...stage, gate: { ...stage.gate, failedTestPattern: event.target.value.length > 0 ? event.target.value : undefined } }) } }} />
+                    <Label>{translate('settings.pipelines.gate.failedTestPattern', 'Failed test pattern')}</Label>
+                    <Input aria-label={translate('settings.pipelines.gate.failedTestPattern', 'Failed test pattern')} aria-invalid={regexError !== null} value={stage.gate.failedTestPattern ?? ''} placeholder="Optional regex (e.g. FAIL\\s+)" onChange={(event) => { if (stage.gate.kind === 'evidence') { onChange({ ...stage, gate: { ...stage.gate, failedTestPattern: event.target.value.length > 0 ? event.target.value : undefined } }) } }} />
                     <p className="text-xs text-muted-foreground">{translate('settings.pipelines.gate.failedTestPatternDescription', 'Regex to identify a failing test run in custom runner output.')}</p>
                     {regexError ? <p role="alert" className="text-xs text-destructive">{regexError}</p> : null}
                   </div>
@@ -453,7 +477,7 @@ export function StageEditorPopover({
                 <>
                   {roundsIssues.length > 0 ? <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">{roundsIssues.map((i) => i.message).join(' ')}</div> : null}
                   <div className="space-y-1.5">
-                    <Label className="text-xs">{translate('settings.pipelines.rounds.mode', 'Round mode')}</Label>
+                    <Label>{translate('settings.pipelines.rounds.mode', 'Round mode')}</Label>
                     <SettingsSegmentedControl ariaLabel={translate('settings.pipelines.rounds.mode', 'Round mode')} value={stage.rounds.mode} onChange={setRoundsMode} options={ROUND_MODE_OPTIONS} size="sm" />
                   </div>
                   <div className="space-y-1">
@@ -488,7 +512,7 @@ export function StageEditorPopover({
             <div className="space-y-5">
               {ioIssues.length > 0 ? <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">{ioIssues.map((i) => i.message).join(' ')}</div> : null}
               <div className="space-y-2">
-                <Label className="text-xs">{translate('settings.pipelines.io.inputs', 'Inputs from earlier stages')}</Label>
+                <Label>{translate('settings.pipelines.io.inputs', 'Inputs from earlier stages')}</Label>
                 {availableInputs.length === 0 && stage.inputs.length === 0 ? (
                   <p className="text-xs text-muted-foreground">{translate('settings.pipelines.io.noEarlierOutputs', 'No earlier stages declare named outputs yet.')}</p>
                 ) : (
@@ -496,14 +520,14 @@ export function StageEditorPopover({
                     {availableInputs.map((item) => {
                       const selected = stage.inputs.some((entry) => entry.stageId === item.stageId && entry.output === item.output)
                       return (
-                        <Button key={`${item.stageId}.${item.output}`} type="button" size="xs" variant={selected ? 'default' : 'outline'} aria-pressed={selected} className="font-mono text-xs" onClick={() => toggleInput(item.stageId, item.output)}>
-                          {item.stageId}.{item.output}
+                        <Button key={`${item.stageId}.${item.output}`} type="button" size="xs" variant={selected ? 'default' : 'outline'} aria-pressed={selected} onClick={() => toggleInput(item.stageId, item.output)}>
+                          <span className="font-mono">{item.stageId}.{item.output}</span>
                         </Button>
                       )
                     })}
                     {stage.inputs.filter((entry) => !availableInputs.some((a) => a.stageId === entry.stageId && a.output === entry.output)).map((stale) => (
-                      <Badge key={`stale-${stale.stageId}.${stale.output}`} variant="destructive" className="gap-1 font-mono text-xs">
-                        {stale.stageId}.{stale.output}
+                      <Badge key={`stale-${stale.stageId}.${stale.output}`} variant="destructive">
+                        <span className="font-mono">{stale.stageId}.{stale.output}</span>
                         <button type="button" aria-label={`Remove ${stale.stageId}.${stale.output}`} onClick={() => toggleInput(stale.stageId, stale.output)}><X className="size-3" /></button>
                       </Badge>
                     ))}
@@ -512,7 +536,7 @@ export function StageEditorPopover({
               </div>
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label className="text-xs">{translate('settings.pipelines.io.outputs', 'Declared outputs')}</Label>
+                  <Label>{translate('settings.pipelines.io.outputs', 'Declared outputs')}</Label>
                   <Button type="button" variant="ghost" size="xs" onClick={() => onChange({ ...stage, outputs: [...stage.outputs, { key: '', path: '' }] })}><Plus className="size-3" />{translate('settings.pipelines.io.addOutput', 'Add output')}</Button>
                 </div>
                 {stage.outputs.length === 0 ? (
@@ -520,9 +544,9 @@ export function StageEditorPopover({
                 ) : (
                   <div className="space-y-2">
                     {stage.outputs.map((output, idx) => (
-                      <div key={idx} className="flex items-center gap-2">
-                        <Input aria-label={translate('settings.pipelines.io.outputKey', `Output ${idx + 1} key`)} className="h-8 w-32 font-mono text-xs" placeholder="key" value={output.key} onChange={(event) => { const updated = [...stage.outputs]; updated[idx] = { ...output, key: event.target.value }; onChange({ ...stage, outputs: updated }) }} />
-                        <Input aria-label={translate('settings.pipelines.io.outputPath', `Output ${idx + 1} path`)} className="h-8 flex-1 font-mono text-xs" placeholder="logic.md" value={output.path} onChange={(event) => { const updated = [...stage.outputs]; updated[idx] = { ...output, path: event.target.value }; onChange({ ...stage, outputs: updated }) }} />
+                      <div key={getStableRowKey(output)} className="flex items-center gap-2">
+                        <Input aria-label={translate('settings.pipelines.io.outputKey', `Output ${idx + 1} key`)} className="h-8 w-32" placeholder="key" value={output.key} onChange={(event) => { const updated = [...stage.outputs]; updated[idx] = replaceWithStableRowKey(output, { ...output, key: event.target.value }); onChange({ ...stage, outputs: updated }) }} />
+                        <Input aria-label={translate('settings.pipelines.io.outputPath', `Output ${idx + 1} path`)} className="h-8 flex-1" placeholder="logic.md" value={output.path} onChange={(event) => { const updated = [...stage.outputs]; updated[idx] = replaceWithStableRowKey(output, { ...output, path: event.target.value }); onChange({ ...stage, outputs: updated }) }} />
                         <Button type="button" variant="ghost" size="icon-xs" aria-label={translate('settings.pipelines.io.removeOutput', `Remove output ${idx + 1}`)} onClick={() => onChange({ ...stage, outputs: stage.outputs.filter((_, i) => i !== idx) })}><X className="size-3.5" /></Button>
                       </div>
                     ))}
@@ -535,8 +559,8 @@ export function StageEditorPopover({
           {activeTab === 'handoff' ? (
             <div className="space-y-4">
               <div className="space-y-1.5">
-                <Label className="text-xs">{translate('settings.pipelines.handoff.template', 'Handoff template')}</Label>
-                <Textarea aria-label={translate('settings.pipelines.handoff.template', 'Handoff template')} rows={5} className="font-mono text-xs" value={stage.handoffTemplate ?? ''} placeholder={translate('settings.pipelines.handoff.templatePlaceholder', 'e.g. Summary of changes, open questions, what to watch.')} onChange={(event) => onChange({ ...stage, handoffTemplate: event.target.value.length > 0 ? event.target.value : null })} />
+                <Label>{translate('settings.pipelines.handoff.template', 'Handoff template')}</Label>
+                <Textarea variant="code" aria-label={translate('settings.pipelines.handoff.template', 'Handoff template')} rows={5} value={stage.handoffTemplate ?? ''} placeholder={translate('settings.pipelines.handoff.templatePlaceholder', 'e.g. Summary of changes, open questions, what to watch.')} onChange={(event) => onChange({ ...stage, handoffTemplate: event.target.value.length > 0 ? event.target.value : null })} />
               </div>
               <SettingsSwitchRow label={translate('settings.pipelines.handoff.approval', 'Require handoff approval')} description={translate('settings.pipelines.handoff.approvalDescription', 'Ask for your approval of the handoff note before the next stage opens.')} checked={stage.handoffApproval} onChange={() => onChange({ ...stage, handoffApproval: !stage.handoffApproval })} />
             </div>
@@ -546,7 +570,7 @@ export function StageEditorPopover({
             <div className="space-y-4">
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label className="text-xs">{translate('settings.pipelines.skip.conditions', 'Skip conditions')}</Label>
+                  <Label>{translate('settings.pipelines.skip.conditions', 'Skip conditions')}</Label>
                   <Button type="button" variant="ghost" size="xs" onClick={() => onChange({ ...stage, skipConditions: [...stage.skipConditions, { kind: 'diff-lines-lt', lines: 20 }] })}><Plus className="size-3" />{translate('settings.pipelines.skip.addCondition', 'Add condition')}</Button>
                 </div>
                 {stage.skipConditions.length === 0 ? (
@@ -554,26 +578,26 @@ export function StageEditorPopover({
                 ) : (
                   <div className="space-y-2">
                     {stage.skipConditions.map((condition, idx) => (
-                      <div key={idx} className="flex items-center gap-2">
+                      <div key={getStableRowKey(condition)} className="flex items-center gap-2">
                         <Select value={condition.kind} onValueChange={(value) => {
                           const updated = [...stage.skipConditions]
-                          if (value === 'diff-lines-lt') { updated[idx] = { kind: 'diff-lines-lt', lines: 20 } }
-                          else if (value === 'changed-files-match') { updated[idx] = { kind: 'changed-files-match', glob: '**/*.md' } }
-                          else if (value === 'workspace-kind') { updated[idx] = { kind: 'workspace-kind', value: 'folder' } }
-                          else if (value === 'shell') { updated[idx] = { kind: 'shell', command: '' } }
+                          if (value === 'diff-lines-lt') { updated[idx] = replaceWithStableRowKey(condition, { kind: 'diff-lines-lt', lines: 20 }) }
+                          else if (value === 'changed-files-match') { updated[idx] = replaceWithStableRowKey(condition, { kind: 'changed-files-match', glob: '**/*.md' }) }
+                          else if (value === 'workspace-kind') { updated[idx] = replaceWithStableRowKey(condition, { kind: 'workspace-kind', value: 'folder' }) }
+                          else if (value === 'shell') { updated[idx] = replaceWithStableRowKey(condition, { kind: 'shell', command: '' }) }
                           onChange({ ...stage, skipConditions: updated })
                         }}>
-                          <SelectTrigger size="sm" aria-label={translate('settings.pipelines.skip.conditionKind', `Skip condition ${idx + 1} kind`)} className="h-8 w-[190px] text-xs"><SelectValue /></SelectTrigger>
+                          <SelectTrigger size="sm" aria-label={translate('settings.pipelines.skip.conditionKind', `Skip condition ${idx + 1} kind`)} className="h-8 w-[190px]"><SelectValue /></SelectTrigger>
                           <SelectContent>{SKIP_CONDITION_KINDS.map((o) => <SelectItem key={o.value} value={o.value}>{translate(`settings.pipelines.skip.kind.${o.value}`, o.label)}</SelectItem>)}</SelectContent>
                         </Select>
                         {condition.kind === 'diff-lines-lt' ? (
-                          <Input type="number" min={1} aria-label={translate('settings.pipelines.skip.lines', `Skip condition ${idx + 1} lines`)} className="h-8 w-24 font-mono text-xs tabular-nums" value={condition.lines} onChange={(event) => { const lines = Number.parseInt(event.target.value, 10); const updated = [...stage.skipConditions]; updated[idx] = { kind: 'diff-lines-lt', lines: Number.isFinite(lines) ? lines : 0 }; onChange({ ...stage, skipConditions: updated }) }} />
+                          <Input type="number" min={1} aria-label={translate('settings.pipelines.skip.lines', `Skip condition ${idx + 1} lines`)} className="h-8 w-24" value={condition.lines} onChange={(event) => { const lines = Number.parseInt(event.target.value, 10); const updated = [...stage.skipConditions]; updated[idx] = replaceWithStableRowKey(condition, { kind: 'diff-lines-lt', lines: Number.isFinite(lines) ? lines : 0 }); onChange({ ...stage, skipConditions: updated }) }} />
                         ) : condition.kind === 'changed-files-match' ? (
-                          <Input aria-label={translate('settings.pipelines.skip.glob', `Skip condition ${idx + 1} glob`)} className="h-8 flex-1 font-mono text-xs" value={condition.glob} placeholder="**/*.md" onChange={(event) => { const updated = [...stage.skipConditions]; updated[idx] = { kind: 'changed-files-match', glob: event.target.value }; onChange({ ...stage, skipConditions: updated }) }} />
+                          <Input aria-label={translate('settings.pipelines.skip.glob', `Skip condition ${idx + 1} glob`)} className="h-8 flex-1" value={condition.glob} placeholder="**/*.md" onChange={(event) => { const updated = [...stage.skipConditions]; updated[idx] = replaceWithStableRowKey(condition, { kind: 'changed-files-match', glob: event.target.value }); onChange({ ...stage, skipConditions: updated }) }} />
                         ) : condition.kind === 'workspace-kind' ? (
                           <span className="flex-1 font-mono text-xs text-muted-foreground">folder</span>
                         ) : (
-                          <Input aria-label={translate('settings.pipelines.skip.command', `Skip condition ${idx + 1} command`)} className="h-8 flex-1 font-mono text-xs" value={condition.command} placeholder="git diff --quiet" onChange={(event) => { const updated = [...stage.skipConditions]; updated[idx] = { kind: 'shell', command: event.target.value }; onChange({ ...stage, skipConditions: updated }) }} />
+                          <Input aria-label={translate('settings.pipelines.skip.command', `Skip condition ${idx + 1} command`)} className="h-8 flex-1" value={condition.command} placeholder="git diff --quiet" onChange={(event) => { const updated = [...stage.skipConditions]; updated[idx] = replaceWithStableRowKey(condition, { kind: 'shell', command: event.target.value }); onChange({ ...stage, skipConditions: updated }) }} />
                         )}
                         <Button type="button" variant="ghost" size="icon-xs" aria-label={translate('settings.pipelines.skip.remove', `Remove skip condition ${idx + 1}`)} onClick={() => onChange({ ...stage, skipConditions: stage.skipConditions.filter((_, i) => i !== idx) })}><X className="size-3.5" /></Button>
                       </div>

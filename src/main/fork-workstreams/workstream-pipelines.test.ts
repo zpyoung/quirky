@@ -177,11 +177,11 @@ class FakeAskRegistry implements EscalationAskRegistry {
     if (existing) {
       return { askId: existing.askId }
     }
-    const ask = {
+    const ask: (typeof this.asks)[number] = {
       askId: `ask_${this.asks.length + 1}`,
       requestId: options.requestId,
       spec,
-      status: 'registered' as AskStatus
+      status: 'registered'
     }
     this.asks.push(ask)
     return { askId: ask.askId }
@@ -196,12 +196,13 @@ class FakeAskRegistry implements EscalationAskRegistry {
     ask.answers = answers
     for (const l of this.listeners) {
       l({
+        seq: 1,
+        epoch: 'test',
         askId,
-        requestId: ask.requestId,
+        paneKey: null,
         status: 'answered',
-        answers,
-        skipped: []
-      } as unknown as AskRegistryEvent)
+        result: { answers, skipped: [], summary: '' }
+      })
     }
     return { committed: true }
   }
@@ -436,9 +437,15 @@ function createHarness(opts: HarnessOptions = {}) {
     canMove: () => true,
     paneKeyFor: () => 'pane_1',
     roleOf: (_id, caller) => {
-      if (caller.agentSessionId === null) return 'user'
-      if (caller.agentSessionId === record.orchestrator.agentSessionId) return 'orchestrator'
-      if (caller.agentSessionId === record.liaison?.agentSessionId) return 'liaison'
+      if (caller.agentSessionId === null) {
+        return 'user'
+      }
+      if (caller.agentSessionId === record.orchestrator.agentSessionId) {
+        return 'orchestrator'
+      }
+      if (caller.agentSessionId === record.liaison?.agentSessionId) {
+        return 'liaison'
+      }
       return 'agent'
     },
     now: () => clock,
@@ -463,10 +470,18 @@ function createHarness(opts: HarnessOptions = {}) {
     },
     signal: (_id, sig, target = 'orchestrator') => signals.push({ target, signal: sig }),
     resolveLocalWorkspace: (workspaceKey): ResolvedLocalWorkspace | null => {
-      if (workspaceKey === MEMBER_API) return { kind: 'git', path: apiDir, repoId: 'repo-api', branch: 'you/qrk-91' }
-      if (workspaceKey === MEMBER_WEB) return { kind: 'git', path: webDir, repoId: 'repo-web', branch: 'you/qrk-91' }
-      if (workspaceKey === MEMBER_FOLDER) return { kind: 'folder', path: join(tempRoot, 'notes') }
-      if (workspaceKey === 'folder:home_1') return { kind: 'folder', path: homeDir }
+      if (workspaceKey === MEMBER_API) {
+        return { kind: 'git', path: apiDir, repoId: 'repo-api', branch: 'you/qrk-91' }
+      }
+      if (workspaceKey === MEMBER_WEB) {
+        return { kind: 'git', path: webDir, repoId: 'repo-web', branch: 'you/qrk-91' }
+      }
+      if (workspaceKey === MEMBER_FOLDER) {
+        return { kind: 'folder', path: join(tempRoot, 'notes') }
+      }
+      if (workspaceKey === 'folder:home_1') {
+        return { kind: 'folder', path: homeDir }
+      }
       return null
     },
     resolveAnchorRepoPath: () => opts.anchorRepoPath ?? null,
@@ -659,7 +674,9 @@ describe('WorkstreamPipelines', () => {
       ORCH_CALLER
     )
     expect(fixLaunch.ok).toBe(true)
-    if (!fixLaunch.ok) throw new Error('expected ok')
+    if (!fixLaunch.ok) {
+      throw new Error('expected ok')
+    }
 
     await h.mutateWorkstream((draft) => {
       draft.authorship = {
@@ -694,7 +711,9 @@ describe('WorkstreamPipelines', () => {
       ORCH_CALLER
     )
     expect(check1.ok).toBe(true)
-    if (!check1.ok) throw new Error('expected ok')
+    if (!check1.ok) {
+      throw new Error('expected ok')
+    }
     expect(check1.binding.agent).toBe('codex')
     expect(check1.binding.round).toBe(1)
 
@@ -725,7 +744,9 @@ describe('WorkstreamPipelines', () => {
       ORCH_CALLER
     )
     expect(reviewFix.ok).toBe(true)
-    if (!reviewFix.ok) throw new Error('expected ok')
+    if (!reviewFix.ok) {
+      throw new Error('expected ok')
+    }
     expect(reviewFix.binding.sessionId).toBe(fixLaunch.binding.sessionId)
     expect(h.sentTurns.some((t) => t.sessionId === fixLaunch.binding.sessionId)).toBe(true)
     h.treeFingerprints.set(h.apiDir, 'fp_api_2')
@@ -737,7 +758,9 @@ describe('WorkstreamPipelines', () => {
       ORCH_CALLER
     )
     expect(check2.ok).toBe(true)
-    if (!check2.ok) throw new Error('expected ok')
+    if (!check2.ok) {
+      throw new Error('expected ok')
+    }
     expect(check2.binding.round).toBe(2)
 
     await h.pipelines.recordVerdict(
@@ -815,14 +838,18 @@ describe('WorkstreamPipelines', () => {
 
     // Round 1 fail + fix
     const c1 = await h.pipelines.launchSession('ws_1', { role: 'check', brief: 'r1' }, ORCH_CALLER)
-    if (!c1.ok) throw new Error('expected ok')
+    if (!c1.ok) {
+      throw new Error('expected ok')
+    }
     await h.pipelines.recordVerdict(
       'ws_1',
       { verdict: 'fail', summary: 'issue 1', findingKeys: ['k1'] },
       { agentSessionId: c1.binding.sessionId }
     )
     const f1 = await h.pipelines.launchSession('ws_1', { role: 'fix', brief: 'f1' }, ORCH_CALLER)
-    if (!f1.ok) throw new Error('expected ok')
+    if (!f1.ok) {
+      throw new Error('expected ok')
+    }
 
     // SC-5: Author f1 tries to record verdict -> refused with verdict_from_author + activity
     await expect(
@@ -866,7 +893,9 @@ describe('WorkstreamPipelines', () => {
     h.treeFingerprints.set(h.apiDir, 'fp_api_2')
 
     const c2 = await h.pipelines.launchSession('ws_1', { role: 'check', brief: 'r2' }, ORCH_CALLER)
-    if (!c2.ok) throw new Error('expected ok')
+    if (!c2.ok) {
+      throw new Error('expected ok')
+    }
     await h.pipelines.recordVerdict(
       'ws_1',
       { verdict: 'fail', summary: 'low finding', findingKeys: ['k2'] },
@@ -896,7 +925,9 @@ describe('WorkstreamPipelines', () => {
 
     // Now on required code-review, hit round 2 cap
     const cr1 = await h.pipelines.launchSession('ws_1', { role: 'check', brief: 'cr1' }, ORCH_CALLER)
-    if (!cr1.ok) throw new Error('expected ok')
+    if (!cr1.ok) {
+      throw new Error('expected ok')
+    }
     await h.pipelines.recordVerdict(
       'ws_1',
       { verdict: 'fail', summary: 'bug', findingKeys: ['c1'] },
@@ -904,7 +935,9 @@ describe('WorkstreamPipelines', () => {
     )
     h.treeFingerprints.set(h.apiDir, 'fp_api_3')
     const cr2 = await h.pipelines.launchSession('ws_1', { role: 'check', brief: 'cr2' }, ORCH_CALLER)
-    if (!cr2.ok) throw new Error('expected ok')
+    if (!cr2.ok) {
+      throw new Error('expected ok')
+    }
     await h.pipelines.recordVerdict(
       'ws_1',
       { verdict: 'fail', summary: 'minor', findingKeys: ['c2'] },
@@ -928,7 +961,9 @@ describe('WorkstreamPipelines', () => {
       { role: 'work', brief: 'open draft pr' },
       ORCH_CALLER
     )
-    if (!prWorker.ok) throw new Error('expected ok')
+    if (!prWorker.ok) {
+      throw new Error('expected ok')
+    }
 
     // Reopen with SAME answer -> no-op, Draft PR stays open & worker alive
     await h.decisions.reopen(
@@ -973,7 +1008,9 @@ describe('WorkstreamPipelines', () => {
     h.existingFiles.add(join(h.homeDir, 'logic.md'))
     const approvalRes = await h.pipelines.requestAdvance('ws_1', {}, USER_CALLER)
     expect(approvalRes.outcome).toBe('needs-decision')
-    if (approvalRes.outcome !== 'needs-decision') throw new Error('expected decision')
+    if (approvalRes.outcome !== 'needs-decision') {
+      throw new Error('expected decision')
+    }
 
     await h.decisions.answer(
       { id: 'ws_1', decisionId: approvalRes.decision.id, optionId: 'approve' },
@@ -984,7 +1021,9 @@ describe('WorkstreamPipelines', () => {
     // SC-8: Tech spec has reviewer gate + handoffApproval: true
     h.existingFiles.add(join(h.homeDir, 'tech.md'))
     const specCheck = await h.pipelines.launchSession('ws_1', { role: 'check', brief: 'check spec' }, ORCH_CALLER)
-    if (!specCheck.ok) throw new Error('expected ok')
+    if (!specCheck.ok) {
+      throw new Error('expected ok')
+    }
     await h.pipelines.recordVerdict(
       'ws_1',
       { verdict: 'pass', summary: 'spec solid', findingKeys: [] },
@@ -992,7 +1031,9 @@ describe('WorkstreamPipelines', () => {
     )
     const handoffRes = await h.pipelines.requestAdvance('ws_1', {}, ORCH_CALLER)
     expect(handoffRes.outcome).toBe('needs-decision')
-    if (handoffRes.outcome !== 'needs-decision') throw new Error('expected handoff-approval')
+    if (handoffRes.outcome !== 'needs-decision') {
+      throw new Error('expected handoff-approval')
+    }
     expect(handoffRes.decision.stage?.kind).toBe('handoff-approval')
 
     await h.decisions.answer(
@@ -1062,7 +1103,9 @@ describe('WorkstreamPipelines', () => {
     ])
     const rMixedFail = await h.pipelines.requestAdvance('ws_1', {}, ORCH_CALLER)
     expect(rMixedFail.outcome).toBe('gate-failed')
-    if (rMixedFail.outcome !== 'gate-failed') throw new Error('expected gate-failed')
+    if (rMixedFail.outcome !== 'gate-failed') {
+      throw new Error('expected gate-failed')
+    }
     expect(rMixedFail.decision).toBeUndefined()
     expect(h.getWorkstream().pipelineRun?.stages['draft-pr']?.attempts).toBe(1)
     expect(h.getWorkstream().decisions?.some((d) => d.stage?.kind === 'stage-approval')).toBe(false)
@@ -1076,7 +1119,9 @@ describe('WorkstreamPipelines', () => {
     await h.pipelines.requestAdvance('ws_1', {}, ORCH_CALLER)
     const rThirdErr = await h.pipelines.requestAdvance('ws_1', {}, ORCH_CALLER)
     expect(rThirdErr.outcome).toBe('gate-failed')
-    if (rThirdErr.outcome !== 'gate-failed') throw new Error('expected gate-failed')
+    if (rThirdErr.outcome !== 'gate-failed') {
+      throw new Error('expected gate-failed')
+    }
     expect(rThirdErr.decision?.stage?.kind).toBe('check-errors')
     expect(h.getWorkstream().pipelineRun?.stages['draft-pr']?.attempts).toBe(1)
 
@@ -1093,7 +1138,9 @@ describe('WorkstreamPipelines', () => {
     ])
     const rDegraded = await h.pipelines.requestAdvance('ws_1', {}, ORCH_CALLER)
     expect(rDegraded.outcome).toBe('needs-decision')
-    if (rDegraded.outcome !== 'needs-decision') throw new Error('expected needs-decision')
+    if (rDegraded.outcome !== 'needs-decision') {
+      throw new Error('expected needs-decision')
+    }
     expect(rDegraded.decision.stage?.degradedFrom).toEqual(['folder'])
 
     await h.decisions.answer(
@@ -1184,7 +1231,9 @@ describe('WorkstreamPipelines', () => {
       ORCH_CALLER
     )
     expect(castFail.ok).toBe(false)
-    if (castFail.ok) throw new Error('expected no-agent-fits')
+    if (castFail.ok) {
+      throw new Error('expected no-agent-fits')
+    }
     expect(castFail.reason).toBe('no-agent-fits')
     expect(castFail.decision.options.map((o) => o.id)).toEqual([
       'allow:claude',
@@ -1236,7 +1285,9 @@ describe('WorkstreamPipelines', () => {
       ORCH_CALLER
     )
     expect(remoteCheck.ok).toBe(true)
-    if (!remoteCheck.ok) throw new Error('expected ok')
+    if (!remoteCheck.ok) {
+      throw new Error('expected ok')
+    }
     expect(remoteCheck.binding.surface).toBe('terminal')
 
     // Remote check session itself CANNOT record local verdict
@@ -1273,7 +1324,9 @@ describe('WorkstreamPipelines', () => {
       { role: 'check', memberWorkspaceKey: MEMBER_WEB, brief: 'remote check 2' },
       ORCH_CALLER
     )
-    if (!remoteCheck2.ok) throw new Error('expected ok')
+    if (!remoteCheck2.ok) {
+      throw new Error('expected ok')
+    }
     await h.pipelines.recordVerdict(
       'ws_1',
       {
@@ -1301,7 +1354,9 @@ describe('WorkstreamPipelines', () => {
       { role: 'check', memberWorkspaceKey: MEMBER_WEB, brief: 'remote check 3' },
       ORCH_CALLER
     )
-    if (!remoteCheck3.ok) throw new Error('expected ok')
+    if (!remoteCheck3.ok) {
+      throw new Error('expected ok')
+    }
     await h.pipelines.recordVerdict(
       'ws_1',
       {
@@ -1314,7 +1369,9 @@ describe('WorkstreamPipelines', () => {
     )
     const advRes = await h.pipelines.requestAdvance('ws_1', {}, ORCH_CALLER)
     expect(advRes.outcome).toBe('needs-decision')
-    if (advRes.outcome !== 'needs-decision') throw new Error('expected needs-decision')
+    if (advRes.outcome !== 'needs-decision') {
+      throw new Error('expected needs-decision')
+    }
     expect(advRes.decision.stage?.degradedFrom).toEqual(['remote-check'])
     expect(advRes.decision.question).toContain('All clear on devbox')
 
@@ -1470,7 +1527,9 @@ describe('WorkstreamPipelines', () => {
       ORCH_CALLER
     )
     expect(s1.ok).toBe(true)
-    if (!s1.ok) throw new Error('expected ok')
+    if (!s1.ok) {
+      throw new Error('expected ok')
+    }
     expect(s1.binding.round).toBe(1)
 
     // Unchanged tree fingerprint at round 2 launch -> ends rounds early and advances (orchestrator gate)
@@ -1489,7 +1548,9 @@ describe('WorkstreamPipelines', () => {
       { role: 'check', memberWorkspaceKey: MEMBER_API, brief: 'check 1' },
       ORCH_CALLER
     )
-    if (!c1.ok) throw new Error('expected ok')
+    if (!c1.ok) {
+      throw new Error('expected ok')
+    }
     await h.mutateWorkstream((draft) => {
       draft.pipelineRun!.stages.review!.sessions[0]!.endedAt = '2026-12-07T10:03:00.000Z'
     })

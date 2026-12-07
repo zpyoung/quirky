@@ -65,6 +65,12 @@ function effortChoicesFor(agent: TuiAgent, modelId: string | undefined): string[
   return [...DEFAULT_EFFORT_CHOICES]
 }
 
+function castSelectorBaseKey(selector: CastSelector): string {
+  return selector.kind === 'agent'
+    ? `agent:${selector.agent}:${selector.model ?? ''}:${selector.effort ?? ''}`
+    : `rule:${selector.rule}`
+}
+
 function CastSelectorRow({
   index,
   total,
@@ -144,7 +150,7 @@ function CastSelectorRow({
       >
         <SelectTrigger
           size="sm"
-          className="h-7 w-[88px] text-xs"
+          className="h-7 w-[88px]"
           aria-label={translate('settings.pipelines.cast.kind', `Cast ${index + 1} kind`)}
         >
           <SelectValue />
@@ -172,7 +178,7 @@ function CastSelectorRow({
           >
             <SelectTrigger
               size="sm"
-              className="h-7 min-w-[112px] flex-1 text-xs"
+              className="h-7 min-w-[112px] flex-1"
               aria-label={translate('settings.pipelines.cast.agent', `Cast ${index + 1} agent`)}
             >
               <SelectValue />
@@ -199,7 +205,7 @@ function CastSelectorRow({
           >
             <SelectTrigger
               size="sm"
-              className="h-7 min-w-[112px] flex-1 text-xs"
+              className="h-7 min-w-[112px] flex-1"
               aria-label={translate('settings.pipelines.cast.model', `Cast ${index + 1} model`)}
             >
               <SelectValue />
@@ -229,7 +235,7 @@ function CastSelectorRow({
           >
             <SelectTrigger
               size="sm"
-              className="h-7 w-[92px] text-xs"
+              className="h-7 w-[92px]"
               aria-label={translate('settings.pipelines.cast.effort', `Cast ${index + 1} effort`)}
             >
               <SelectValue />
@@ -258,7 +264,7 @@ function CastSelectorRow({
         >
           <SelectTrigger
             size="sm"
-            className="h-7 min-w-[160px] flex-1 text-xs"
+            className="h-7 min-w-[160px] flex-1"
             aria-label={translate('settings.pipelines.cast.rule', `Cast ${index + 1} rule`)}
           >
             <SelectValue />
@@ -336,6 +342,16 @@ export function PipelineCastField({
   const defaultAgent = enabledAgents[0] ?? 'claude'
 
   const selectors: CastSelector[] = cast ? [cast.primary, ...cast.fallbacks] : []
+  const seenSelectorCounts = new Map<string, number>()
+  const keyedSelectors = selectors.map((selector) => {
+    const base = castSelectorBaseKey(selector)
+    const occurrence = seenSelectorCounts.get(base) ?? 0
+    seenSelectorCounts.set(base, occurrence + 1)
+    return {
+      selector,
+      key: occurrence === 0 ? base : `${base}#${occurrence}`
+    }
+  })
 
   const updateSelectors = (next: CastSelector[]): void => {
     if (next.length === 0) {
@@ -351,7 +367,7 @@ export function PipelineCastField({
       {label || cast !== null ? (
         <div className="flex items-center justify-between gap-2">
           <div className="space-y-0.5">
-            {label ? <Label className={compact ? 'text-xs' : 'text-sm'}>{label}</Label> : null}
+            {label ? <Label>{compact ? <span className="text-xs">{label}</span> : label}</Label> : null}
             {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
           </div>
           {cast !== null ? (
@@ -360,9 +376,10 @@ export function PipelineCastField({
               variant="ghost"
               size="xs"
               onClick={() => onChange(null)}
-              className="text-muted-foreground"
             >
-              {translate('settings.pipelines.cast.useDefault', 'Use default')}
+              <span className="text-muted-foreground">
+                {translate('settings.pipelines.cast.useDefault', 'Use default')}
+              </span>
             </Button>
           ) : null}
         </div>
@@ -392,34 +409,34 @@ export function PipelineCastField({
         </div>
       ) : (
         <div className="space-y-1.5">
-          {selectors.map((selector, index) => (
+          {keyedSelectors.map(({ selector, key }, rowIndex) => (
             <CastSelectorRow
-              key={`${index}-${selector.kind}`}
-              index={index}
+              key={key}
+              index={rowIndex}
               total={selectors.length}
               selector={selector}
               availableAgents={enabledAgents}
-              canMoveUp={index > 0}
-              canMoveDown={index < selectors.length - 1}
+              canMoveUp={rowIndex > 0}
+              canMoveDown={rowIndex < selectors.length - 1}
               compact={compact}
               onChange={(nextSelector) => {
                 const updated = [...selectors]
-                updated[index] = nextSelector
+                updated[rowIndex] = nextSelector
                 updateSelectors(updated)
               }}
               onMove={(direction) => {
-                const targetIndex = index + direction
+                const targetIndex = rowIndex + direction
                 if (targetIndex < 0 || targetIndex >= selectors.length) {
                   return
                 }
                 const updated = [...selectors]
-                const current = updated[index]
-                updated[index] = updated[targetIndex]
+                const current = updated[rowIndex]
+                updated[rowIndex] = updated[targetIndex]
                 updated[targetIndex] = current
                 updateSelectors(updated)
               }}
               onRemove={() => {
-                const updated = selectors.filter((_, idx) => idx !== index)
+                const updated = selectors.filter((_, idx) => idx !== rowIndex)
                 updateSelectors(updated)
               }}
             />
