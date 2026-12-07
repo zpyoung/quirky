@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { isTerminalAskStatus } from '../../shared/fork-ask-question-tool/ask-answer-envelope'
 import type { AskRegistryEvent } from '../../shared/fork-ask-question-tool/ask-question-schema'
+import { stageDecisionFloor } from '../../shared/fork-workstreams/pipeline-stage-rules'
 import type {
   Decision,
+  DecisionFloor,
   DecisionSettlement,
   LiaisonSignal,
   LiaisonSignalKind
@@ -132,6 +134,20 @@ function findUnsettledStageDecision(
   )
 }
 
+function resolvePipelineFloor(
+  workstream: Workstream,
+  params: WorkstreamPipelineDecisionParams
+): DecisionFloor | null {
+  const stage = workstream.pipelineRun?.definition.stages.find(
+    (candidate) => candidate.id === params.stage.stageId
+  )
+  const derivedFloor = stage ? stageDecisionFloor(stage, params.stage) : null
+  if (derivedFloor === 'required-stage') {
+    return 'required-stage'
+  }
+  return params.floor ?? derivedFloor
+}
+
 export type WorkstreamDecisionsDeps<TEffect = unknown> = Omit<DecisionAskDeps, 'workstreams'> & {
   workstreams: DecisionAskDeps['workstreams'] & {
     resolveId(id: string | undefined, caller: WorkstreamCaller): string
@@ -209,7 +225,6 @@ export class WorkstreamDecisions<TEffect = unknown> {
     workstreamId: string,
     params: WorkstreamPipelineDecisionParams
   ): Promise<WorkstreamDecisionResult> {
-    const floor = params.floor ?? null
     const requestParams: WorkstreamPipelineDecisionParams & { requestId: string } = {
       ...params,
       requestId: `pipeline:${randomUUID()}`
@@ -220,6 +235,7 @@ export class WorkstreamDecisions<TEffect = unknown> {
       if (existing) {
         return { decision: existing }
       }
+      const floor = resolvePipelineFloor(workstream, params)
       const target = routingTarget(workstream)
       const decisionId = `dec_${randomUUID()}`
       const toLiaison = target === 'liaison' && floor === null
@@ -241,13 +257,17 @@ export class WorkstreamDecisions<TEffect = unknown> {
           outcome.existingId = earlier.id
           return
         }
-        if (this.asks.seatChanged(draft, target, ask)) {
+        const commitFloor = resolvePipelineFloor(draft, params)
+        if (
+          this.asks.seatChanged(draft, target, ask) ||
+          (target === 'liaison' && (commitFloor === null) !== toLiaison)
+        ) {
           outcome.rerouted = true
           return
         }
         const decision = newDecision(draft, requestParams, {
           decisionId,
-          floor,
+          floor: commitFloor,
           toLiaison,
           askId: ask?.askId ?? null,
           batchId,
@@ -473,7 +493,10 @@ export class WorkstreamDecisions<TEffect = unknown> {
     const workstreamId = this.deps.workstreams.resolveId(params.id, caller)
     this.assertRole(workstreamId, caller, ['user'])
     const choice = readChoice(this.find(workstreamId, params.decisionId), params)
-    const postCommit: { run: (() => Promise<void>) | null } = { run: null }
+    const outcome: { unchanged: boolean; run: (() => Promise<void>) | null } = {
+      unchanged: false,
+      run: null
+    }
     const updated = await this.deps.workstreams.mutate(workstreamId, (draft) => {
       const decision = findDecision(draft, params.decisionId)
       if (
@@ -487,21 +510,28 @@ export class WorkstreamDecisions<TEffect = unknown> {
           { state: decision.state }
         )
       }
+      if (decision.stage && settlementMatches(decision.settlement, choice)) {
+        outcome.unchanged = true
+        return
+      }
       const previous = decision.settlement
       const at = this.isoNow()
       reopenDecision(draft, params.decisionId, choice, at)
       if (decision.stage && previous) {
-        postCommit.run =
+        outcome.run =
           this.stageRunner?.onReopened(workstreamId, draft, decision, previous, choice, at) ?? null
       }
     })
     const decision = findDecision(updated, params.decisionId)
+    if (outcome.unchanged) {
+      return { decision }
+    }
     const summary = `You corrected decision ${decision.number}`
     this.signalDecision(workstreamId, 'orchestrator', 'decision-corrected', decision, summary, {
       by: 'user',
       answer: choice
     })
-    await postCommit.run?.()
+    await outcome.run?.()
     return { decision }
   }
 
