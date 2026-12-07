@@ -1,6 +1,6 @@
 # Avatar: a catalog that covers what the CLI can do
 
-**Status:** Approved (2026-12-07)
+**Status:** Approved (2026-12-07) · Tech spec: authored, [tech.md](tech.md) (crosses main, shared, renderer and mobile)
 
 Builds on the [avatar entry point](../2026-12-04-avatar-entry-point/logic.md) and amends it where noted under [Changes to the entry-point spec](#changes-to-the-entry-point-spec).
 
@@ -20,6 +20,8 @@ Builds on the [avatar entry point](../2026-12-04-avatar-entry-point/logic.md) an
   - An approval rule for a repo script records the script as it was when you confirmed it, and holds once the script changes (SC-12).
   - The recent-message window is 5 minutes. Success is the pass-through share 25% lower within 4 weeks, against a 2-week baseline before launch.
   - Wording fix: avatar-made rules that grant authority start as proposed. Rules that only narrow (refuse, or add a hold) take effect at once.
+- **2026-12-07 (tech-spec feasibility, chosen by you):**
+  - Shipped clients can't be changed, so an older client still shows Approve on tool-approval and removal holds. The card text tells you to approve from an updated Quirky, and if you tap Approve anyway the host refuses and nothing runs (SC-15).
 
 ## Conceptual model
 
@@ -202,11 +204,11 @@ Each scenario passes on desktop and on the phone.
 15. **SC-15 An old client can't approve what it can't show**
     - **Given** a phone on an older Quirky that doesn't know the tool-approval card
     - **When** an avatar approval of `git push --force` in cleanup-logs holds for you
-    - **Then** the phone shows the item with the avatar's summary as context; ✗ Approve is disabled there; ✓ it says to open it on a client that shows the exact request
+    - **Then** the phone shows the item with the avatar's summary as context and a line saying to approve it from an updated Quirky; ✗ tapping Approve there is refused by the host and nothing runs
     - **Data before:** **Held approval**: `git push --force` in cleanup-logs; **Phone**: Quirky 2026.1130*
     - **Walkthrough:**
       1. The phone receives a card kind it doesn't know
-      2. It shows the summary with Approve disabled
+      2. It shows the summary and the 'approve from an updated Quirky' line; you tap Approve and the host refuses it
       3. You approve from the desktop, which shows the exact command and worktree
     - **Data after:** **Held approval**: ✓ approved from the desktop, for exactly the request shown
 
@@ -225,7 +227,7 @@ Each scenario passes on desktop and on the phone.
 **Surfaces and versions.**
 
 - Every new hold reaches the phone's Avatar tab as an Approve/Decline card, and the new log rows show there.
-- A desktop or phone that doesn't know a new card kind shows the avatar's summary as context. For tool approvals and removals, Approve is disabled there, because the summary isn't the request (SC-15). Other held items keep a generic Approve/Decline.
+- A desktop or phone that doesn't know a new card kind shows the avatar's summary as context. For tool approvals and removals, the card says to approve from an updated Quirky, and the host refuses an Approve from that client, because the summary isn't the request (SC-15). Other held items keep a generic Approve/Decline.
 - A transcript view that doesn't know the avatar label shows the message plain.
 - Agent verbs, issues and housekeeping work the same in folder workspaces. Worktree-only verbs answer that a folder workspace has no branch or review, the same way `quirky review` does.
 
@@ -303,7 +305,7 @@ The gate's checks need facts it may not have: where a call came from, what a rul
 
 - **Unknown authority holds.** A new action runs on its own only when Quirky can trace it to your request, the item that woke the avatar, or a confirmed rule that applies by itself. Anything else holds, including calls that trace only to agent output. Pausing and stopping stay exempt, as in the first slice.
 - **Unenforceable rules hold.** A build that can't enforce a rule's pattern or condition treats that rule as adding a hold for its verb and scope. It never treats it as a broader allow. This applies to builds already shipped, not only future ones (SC-14).
-- **Approval binds to the exact request.** An approval or removal applies to the request the user saw, as Quirky verified it. If the request changes before it runs, it asks again. A client that can't show the verified request can't approve it (SC-15).
+- **Approval binds to the exact request.** An approval or removal applies to the request the user saw, as Quirky verified it. If the request changes before it runs, it asks again. A client that can't show the verified request can't approve it: the host refuses its Approve (SC-15).
 - **Conditions are checked when the action runs.** The terminal still runs an agent, the worktree's merge state still matches the rule, the approved command is still the one requested. Unknown state holds, as `worktree.rm` already holds when the unmerged-commit count is unknown (SC-16).
 
 ## Changes to the entry-point spec
