@@ -8,7 +8,14 @@ import {
   type Extension
 } from '@codemirror/state'
 import { normalizeAgentMentionHandle } from '../../../../../../shared/agent-mention-handle'
-import { visualPillLabel, visualRefText, VISUAL_REF, watchVisualLabel, type Pill } from './types'
+import {
+  PEER_TOKEN,
+  visualPillLabel,
+  visualRefText,
+  VISUAL_REF,
+  watchVisualLabel,
+  type Pill
+} from './types'
 
 const basename = (path: string) => path.slice(path.lastIndexOf('/') + 1) || path
 
@@ -16,7 +23,7 @@ const needsQuotes = (path: string) => /\s/.test(path) || path.startsWith('"')
 
 const agentHandles = new Set<string>()
 
-/** Handles this window has listed, so `@<handle> ` text reads back as an agent pill rather than a file. */
+/** Handles this window has listed, so `@@<handle> ` text reads back as an agent pill rather than a peer. */
 export function rememberAgentPillHandles(handles: Iterable<string>): void {
   for (const handle of handles) {
     agentHandles.add(handle)
@@ -29,8 +36,8 @@ const agentHandleIn = (token: string): string | null => {
 }
 
 /**
- * The plain text a pill serialises to: `@<path> `, `@<handle> `, `/<name> ` (a command or a skill) or
- * `@view:<id>/v<n>/<element> `. A path
+ * The plain text a pill serialises to: `@<path> `, `/<name> ` (a command or a skill),
+ * `@view:<id>/v<n>/<element> `, `@@<peer> ` or `@@<handle> ` (a live chat). A path
  * with whitespace, or one starting with a quote, is written `@"<path>" ` with `\` and `"` escaped.
  */
 export const pillText = (pill: Pill): string =>
@@ -38,11 +45,13 @@ export const pillText = (pill: Pill): string =>
     ? needsQuotes(pill.path)
       ? `@"${pill.path.replace(/[\\"]/g, '\\$&')}" `
       : `@${pill.path} `
-    : pill.kind === 'agent'
-      ? `@${pill.handle} `
-      : pill.kind === 'command' || pill.kind === 'skill'
-        ? `/${pill.name} `
-        : `${visualRefText(pill)} `
+    : pill.kind === 'command' || pill.kind === 'skill'
+      ? `/${pill.name} `
+      : pill.kind === 'peer'
+        ? `@@${pill.token} `
+        : pill.kind === 'agent'
+          ? `@@${pill.handle} `
+          : `${visualRefText(pill)} `
 
 const stops = new WeakMap<HTMLElement, () => void>()
 
@@ -73,12 +82,14 @@ class PillWidget extends WidgetType {
       icon.append(path)
       el.append(icon, document.createTextNode(basename(this.pill.path)))
     } else if (this.pill.kind === 'agent') {
-      el.textContent = `@${this.pill.handle}`
+      el.textContent = `@@${this.pill.handle}`
     } else if (this.pill.kind === 'command') {
       el.textContent = `/${this.pill.name}`
     } else if (this.pill.kind === 'skill') {
       el.title = this.pill.path
       el.textContent = `/${this.pill.name}`
+    } else if (this.pill.kind === 'peer') {
+      el.textContent = `@@${this.pill.token}`
     } else {
       const ref = this.pill
       el.title = visualRefText(ref)
@@ -102,17 +113,17 @@ class PillWidget extends WidgetType {
 const decorate = (pill: Pill, from: number, to: number) =>
   Decoration.replace({ widget: new PillWidget(pill) }).range(from, to)
 
-// the visual branch comes before @path, which would otherwise take every `@view:` reference as a file
+// the peer and visual branches come before @path, which would otherwise take `@@neon` and `@view:` as files
 const PILL = new RegExp(
-  `(?<=^|\\s)(?:\\/([^\\s/]+)|${VISUAL_REF}|@"((?:[^"\\\\]|\\\\.)+)"|@(\\S+)) `,
+  `(?<=^|\\s)(?:\\/([^\\s/]+)|@@(${PEER_TOKEN})|${VISUAL_REF}|@"((?:[^"\\\\]|\\\\.)+)"|@(\\S+)) `,
   'g'
 )
 
 /**
  * Pills found in plain text at the start or after whitespace: `/<name> `, `@view:<id>/v<n>/<element> ` and
  * `@<path> `. A command name never holds a `/`. A `/<name>` that `skills` (name to SKILL.md path)
- * lists is a skill pill, carrying that path, and an `@<name>` naming a remembered agent handle is an
- * agent pill.
+ * lists is a skill pill, carrying that path, and an `@@<name>` naming a remembered agent handle is an
+ * agent pill rather than a peer.
  */
 export function parsePills(
   text: string,
@@ -121,7 +132,7 @@ export function parsePills(
   return [...text.matchAll(PILL)].flatMap((match): { from: number; to: number; pill: Pill }[] => {
     const from = match.index
     const to = from + match[0].length
-    const [, command, viewId, version, element, quoted, bare] = match
+    const [, command, peer, viewId, version, element, quoted, bare] = match
     const path = quoted === undefined ? bare : quoted.replace(/\\(.)/g, '$1')
     if (command !== undefined) {
       const skillPath = skills?.get(command)
@@ -136,6 +147,19 @@ export function parsePills(
         }
       ]
     }
+    if (peer !== undefined) {
+      const handle = agentHandleIn(peer)
+      return [
+        {
+          from,
+          to,
+          pill:
+            handle === null
+              ? { kind: 'peer' as const, token: peer }
+              : { kind: 'agent' as const, handle }
+        }
+      ]
+    }
     if (viewId !== undefined && version !== undefined && element !== undefined) {
       return [
         { from, to, pill: { kind: 'visual' as const, viewId, version: Number(version), element } }
@@ -144,14 +168,7 @@ export function parsePills(
     if (path === undefined) {
       return []
     }
-    const handle = quoted === undefined ? agentHandleIn(path) : null
-    return [
-      {
-        from,
-        to,
-        pill: handle === null ? { kind: 'file' as const, path } : { kind: 'agent' as const, handle }
-      }
-    ]
+    return [{ from, to, pill: { kind: 'file' as const, path } }]
   })
 }
 

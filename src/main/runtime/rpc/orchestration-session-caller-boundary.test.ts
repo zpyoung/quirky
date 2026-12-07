@@ -43,7 +43,8 @@ function installHooks(orchestrators: readonly string[]): void {
       orchestrators.includes(id) ? { workstreamId: WORKSTREAM_ID } : null,
     allocateBranch: () => Promise.resolve('branch'),
     registerOwnedMember: () => Promise.resolve(),
-    isMemberOrHome: (_id, target) => target.worktreeId === MEMBER
+    isInsideWorkstream: (_id, target) => target.worktreeId === MEMBER,
+    approvesWorkerStartWithoutAsking: () => false
   })
 }
 
@@ -252,27 +253,33 @@ describe('workstream boundary caller resolution', () => {
     })
   })
 
-  describe('a session claim that cannot be verified on a non-orchestration method', () => {
+  describe("a workstream orchestrator's claim that cannot be verified on a non-orchestration method", () => {
     const params = { worktree: `id:${OUTSIDE}`, relativePath: 'a', content: 'b' }
 
-    async function expectUnchanged(
+    // the boundary used to drop such a claim and let the mutation run unbounded
+    async function expectRefused(
       request: RpcRequest,
+      reason: RegExp,
       route?: { pairedDeviceId?: string }
     ): Promise<void> {
-      const { admission } = await admit(request, route)
+      const { admission, target } = await admit(request, route)
 
-      expect(admission).toMatchObject({ method: { name: 'files.write' }, request })
-      expect(admission).not.toHaveProperty('rejected')
+      expect(admission).toHaveProperty('rejected')
+      expect(JSON.stringify(admission)).toMatch(reason)
       expect(requireSpy).not.toHaveBeenCalled()
+      expect(target.handler).not.toHaveBeenCalled()
     }
 
-    it('is admitted untouched when the session record does not exist', async () => {
+    it('is refused when the session record does not exist', async () => {
       harness.records.delete(SESSION_X)
 
-      await expectUnchanged(rawRequest('files.write', params, { agentSessionId: SESSION_X }))
+      await expectRefused(
+        rawRequest('files.write', params, { agentSessionId: SESSION_X }),
+        /No Quirky agent session/
+      )
     })
 
-    it('is admitted untouched when the session lease is not live', async () => {
+    it('is refused when the session lease is not live', async () => {
       const record = harness.records.get(SESSION_X)
       if (!record) {
         throw new Error('fixture session missing')
@@ -282,27 +289,27 @@ describe('workstream boundary caller resolution', () => {
         lease: { ...record.lease, claimStatus: 'released' }
       })
 
-      await expectUnchanged(rawRequest('files.write', params, { agentSessionId: SESSION_X }))
-    })
-
-    it('is admitted untouched when the agent-session host is not running', async () => {
-      hostRef.current = null
-
-      await expectUnchanged(rawRequest('files.write', params, { agentSessionId: SESSION_X }))
-    })
-
-    it('is admitted untouched when it names a session the hooks know but no record backs', async () => {
-      installHooks(['session-without-record'])
-
-      await expectUnchanged(
-        rawRequest('files.write', params, { agentSessionId: 'session-without-record' })
+      await expectRefused(
+        rawRequest('files.write', params, { agentSessionId: SESSION_X }),
+        /is not running right now/
       )
     })
 
-    it('is admitted untouched when it reaches Quirky from a paired client', async () => {
-      await expectUnchanged(rawRequest('files.write', params, { agentSessionId: SESSION_X }), {
-        pairedDeviceId: 'device-1'
-      })
+    it('is refused when the agent-session host is not running', async () => {
+      hostRef.current = null
+
+      await expectRefused(
+        rawRequest('files.write', params, { agentSessionId: SESSION_X }),
+        /cannot be verified/
+      )
+    })
+
+    it('is refused when it reaches Quirky from a paired client', async () => {
+      await expectRefused(
+        rawRequest('files.write', params, { agentSessionId: SESSION_X }),
+        /paired client/,
+        { pairedDeviceId: 'device-1' }
+      )
     })
   })
 

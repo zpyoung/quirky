@@ -2,10 +2,17 @@ import type { WorkspaceKey } from '../../../shared/folder-workspace-types'
 import type { ProjectGroup } from '../../../shared/project-group-types'
 import { isTerminalAskStatus } from '../../../shared/fork-ask-question-tool/ask-answer-envelope'
 import { formatAgentTypeLabel } from '../../../shared/agent-type-label'
+import { parseExecutionHostId, toRuntimeExecutionHostId } from '../../../shared/execution-host'
+import { WORKSTREAM_LIAISON_RUNTIME_CAPABILITY } from '../../../shared/fork-workstreams/liaison-capability'
+import type {
+  Decision,
+  StandingRule
+} from '../../../shared/fork-workstreams/workstream-decision-types'
 import {
   rollupWorkstream,
   type RollupSessionPhase
 } from '../../../shared/fork-workstreams/workstream-rollup'
+import { isDecisionWaitingOnYou } from '../../../shared/fork-workstreams/workstream-questions'
 import { buildWorkstreamDiversion } from '../../../shared/fork-workstreams/workstream-sidebar-diversion'
 import type {
   Workstream,
@@ -58,7 +65,7 @@ export type WorkstreamSessionState = WorkstreamsSelectorState &
 const NO_WORKSTREAMS: WorkstreamsSelectorState['workstreamsById'] = {}
 
 // stores assembled without the workstreams slice leave the field undefined
-function workstreamsByIdOf(
+export function workstreamsByIdOf(
   state: WorkstreamsSelectorState
 ): WorkstreamsSelectorState['workstreamsById'] {
   return state.workstreamsById ?? NO_WORKSTREAMS
@@ -198,19 +205,27 @@ function hasPendingAsk(state: WorkstreamSessionState, paneKey: string): boolean 
   return (state.pendingAsksByPaneKey[paneKey] ?? []).some((ask) => !isTerminalAskStatus(ask.status))
 }
 
-function computeMemberSessions(
+const NO_SESSION_IDS: ReadonlySet<string> = new Set()
+
+export function computeMemberSessions(
   state: WorkstreamSessionState,
-  workstream: Workstream
+  workstream: Workstream,
+  homeOnly?: { extraSessionIds: ReadonlySet<string> }
 ): WorkstreamMemberSession[] {
   const turnRecords = readAgentRowTurnRecords(state)
   const now = Date.now()
   const sessions: WorkstreamMemberSession[] = []
   const orchestratorSessionId = workstream.orchestrator.agentSessionId
+  const extraHomeSessionIds = homeOnly?.extraSessionIds ?? NO_SESSION_IDS
   for (const { workspaceKey, hostId } of workspacesOf(workstream)) {
     // earlier orchestrator sessions stay in the home folder after a restart; only the current one belongs
     const isHome =
       workspaceKey === workstream.home.workspaceKey && hostId === workstream.home.hostId
-    const belongs = (sessionId: string): boolean => !isHome || sessionId === orchestratorSessionId
+    if (homeOnly && !isHome) {
+      continue
+    }
+    const belongs = (sessionId: string): boolean =>
+      !isHome || sessionId === orchestratorSessionId || extraHomeSessionIds.has(sessionId)
     const worktreeId = worktreeIdForWorkspaceKey(workspaceKey)
     const structuredSessionIdByPaneKey = new Map<
       string,
@@ -354,4 +369,130 @@ export function selectWorkstreamRollup(
   }
   lastRollupById.set(workstreamId, rollup)
   return rollup
+}
+
+export type WorkstreamLiaisonView = 'running' | 'starting' | 'restarting' | 'stopped' | 'disabled'
+
+export const SETTLED_DECISIONS_SHOWN = 20
+
+const NO_DECISIONS: readonly Decision[] = []
+const NO_RULES: readonly StandingRule[] = []
+
+const decisionsViewCache = new WeakMap<readonly Decision[], readonly Decision[]>()
+const activeRulesCache = new WeakMap<readonly StandingRule[], readonly StandingRule[]>()
+
+function settledAt(decision: Decision): string {
+  return decision.settlement?.at ?? decision.updatedAt
+}
+
+/** Decisions waiting on you (oldest first), then the 20 most recently settled. Same array identity until the record's decisions change. */
+export function selectWorkstreamDecisions(
+  state: WorkstreamsSelectorState,
+  workstreamId: string
+): readonly Decision[] {
+  const decisions = workstreamsByIdOf(state)[workstreamId]?.decisions
+  if (!decisions || decisions.length === 0) {
+    return NO_DECISIONS
+  }
+  const cached = decisionsViewCache.get(decisions)
+  if (cached) {
+    return cached
+  }
+  const waiting = decisions
+    .filter((decision) => decision.state === 'waiting-on-you')
+    .sort((a, b) => a.number - b.number)
+  const settled = decisions
+    .filter((decision) => decision.state === 'settled')
+    .sort((a, b) => settledAt(b).localeCompare(settledAt(a)) || b.number - a.number)
+    .slice(0, SETTLED_DECISIONS_SHOWN)
+  const view = [...waiting, ...settled]
+  decisionsViewCache.set(decisions, view)
+  return view
+}
+
+export function selectWaitingDecisionCount(
+  state: WorkstreamsSelectorState,
+  workstreamId: string
+): number {
+  return (workstreamsByIdOf(state)[workstreamId]?.decisions ?? NO_DECISIONS).filter(
+    isDecisionWaitingOnYou
+  ).length
+}
+
+/** Standing rules that have not been removed, in the order they were added. */
+export function selectActiveRules(
+  state: WorkstreamsSelectorState,
+  workstreamId: string
+): readonly StandingRule[] {
+  const rules = workstreamsByIdOf(state)[workstreamId]?.rules
+  if (!rules || rules.length === 0) {
+    return NO_RULES
+  }
+  const cached = activeRulesCache.get(rules)
+  if (cached) {
+    return cached
+  }
+  const active = rules.filter((rule) => rule.removedAt === null)
+  activeRulesCache.set(rules, active)
+  return active
+}
+
+/** The liaison's lifecycle as the dashboard shows it; 'disabled' when the workstream has it switched off. */
+export function selectLiaisonState(
+  state: WorkstreamsSelectorState,
+  workstreamId: string
+): WorkstreamLiaisonView {
+  const workstream = workstreamsByIdOf(state)[workstreamId]
+  if (!workstream || workstream.settings.liaisonEnabled !== true) {
+    return 'disabled'
+  }
+  return workstream.liaison?.state ?? 'starting'
+}
+
+/** Whether the host that owns the workstream advertises the liaison; this machine always does. */
+export function selectWorkstreamLiaisonCapable(
+  state: Pick<AppState, 'runtimeStatusByEnvironmentId'>,
+  hostId: string
+): boolean {
+  const host = parseExecutionHostId(hostId)
+  if (host?.kind === 'local') {
+    return true
+  }
+  if (host?.kind !== 'runtime') {
+    return false
+  }
+  return (
+    state.runtimeStatusByEnvironmentId
+      .get(host.environmentId)
+      ?.status?.capabilities?.includes(WORKSTREAM_LIAISON_RUNTIME_CAPABILITY) === true
+  )
+}
+
+export type WorkstreamOwnerState = Partial<Pick<AppState, 'workstreamOwnerEnvironmentById'>>
+
+/**
+ * The host id that locates the workstream's home from this client. A paired host serializes its
+ * own local host as the record's home, so the environment the record was hydrated from stands in.
+ */
+export function selectWorkstreamHomeHostId(
+  state: WorkstreamOwnerState,
+  workstream: Pick<Workstream, 'id' | 'home'>
+): string {
+  const environmentId = state.workstreamOwnerEnvironmentById?.[workstream.id]
+  return environmentId ? toRuntimeExecutionHostId(environmentId) : workstream.home.hostId
+}
+
+/** Whether the workstream opens its dashboard instead of the orchestrator: an unarchived workstream on a host that advertises the liaison, whether or not the liaison is switched on. */
+export function selectWorkstreamHasDashboard(
+  state: WorkstreamsSelectorState &
+    WorkstreamOwnerState &
+    Pick<AppState, 'runtimeStatusByEnvironmentId'>,
+  workstreamId: string
+): boolean {
+  const workstream = workstreamsByIdOf(state)[workstreamId]
+  return (
+    workstream !== undefined &&
+    workstream.archivedAt === null &&
+    selectWorkstreamLiaisonCapable(state, selectWorkstreamHomeHostId(state, workstream))
+  )
 }

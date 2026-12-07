@@ -85,7 +85,13 @@ export const SESSION_CALLER_ONLY_METHODS: ReadonlySet<string> = new Set([
   'agentSession.brainstorm.reply',
   'agentSession.brainstorm.mock',
   'agentSession.brainstorm.spec',
-  'agentMention.send'
+  'agentMention.send',
+  'agentSession.consult.start',
+  'agentSession.consult.wait',
+  'agentSession.consult.openPoint',
+  // the owner calls these too, with no session claim; the lead's CLI calls them with one
+  'agentSession.consult.stopPeer',
+  'agentSession.consult.roster'
 ])
 
 /**
@@ -175,20 +181,17 @@ export async function resolveOrchestrationSessionCaller(
 }
 
 /**
- * The verified caller of a request `needsBoundaryCallerResolution` accepts, or undefined. Feeds
- * the workstream boundary only, so a claim that cannot be verified never refuses the call and
- * the request itself is left as sent.
+ * The verified caller of a request that claims a workstream agent's session, for the workstream
+ * boundary and the workstream methods. Throws the real refusal when the claim does not verify:
+ * dropping it would let that agent's call run as an unbounded caller, or as the user.
+ * The request itself is left as sent.
  */
 export async function resolveBoundaryCaller(
   runtime: QuirkyRuntimeService,
   request: RpcRequest,
   route: OrchestrationRequestRoute | undefined
 ): Promise<OrchestrationSessionCaller | undefined> {
-  try {
-    return (await resolveSessionClaim(runtime, request, route)).caller
-  } catch {
-    return undefined
-  }
+  return (await resolveSessionClaim(runtime, request, route)).caller
 }
 
 async function resolveAttributingSessionClaim(

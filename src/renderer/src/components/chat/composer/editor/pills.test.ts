@@ -50,13 +50,33 @@ describe('skill pills', () => {
 })
 
 describe('agent pills', () => {
-  it('reads @handle text back as an agent pill once the handle is listed, and as a file before', () => {
+  it('reads @@handle text back as an agent pill once the handle is listed, and as a peer before', () => {
     const text = `${pillText({ kind: 'agent', handle: 'reef' })}check the tests`
-    expect(parsePills(text).map((p) => p.pill)).toEqual([{ kind: 'file', path: 'reef' }])
+    expect(text).toBe('@@reef check the tests')
+    expect(parsePills(text).map((p) => p.pill)).toEqual([{ kind: 'peer', token: 'reef' }])
 
     rememberAgentPillHandles(['reef'])
 
     expect(parsePills(text).map((p) => p.pill)).toEqual([{ kind: 'agent', handle: 'reef' }])
-    expect(parsePills('@reef.ts ').map((p) => p.pill)).toEqual([{ kind: 'file', path: 'reef.ts' }])
+    expect(parsePills('@reef ').map((p) => p.pill)).toEqual([{ kind: 'file', path: 'reef' }])
+  })
+})
+
+describe('peer pills', () => {
+  it('reads @@name and @@harness/model as peers, not as a file named @name', () => {
+    expect(parsePills('ask @@neon ').map((p) => p.pill)).toEqual([{ kind: 'peer', token: 'neon' }])
+    expect(parsePills('@@codex/gpt-5.1 ').map((p) => p.pill)).toEqual([
+      { kind: 'peer', token: 'codex/gpt-5.1' }
+    ])
+  })
+
+  it('round-trips through its text form', () => {
+    expect(pillText({ kind: 'peer', token: 'neon' })).toBe('@@neon ')
+  })
+
+  it('still reads a single @ as a file', () => {
+    expect(parsePills('@src/a.ts ').map((p) => p.pill)).toEqual([
+      { kind: 'file', path: 'src/a.ts' }
+    ])
   })
 })

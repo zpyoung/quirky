@@ -7,6 +7,7 @@ import type { NativeChatResolvedPrompt } from '../../../src/shared/native-chat-r
 import { isActionableStructuredAgentSessionPrompt } from '../../../src/shared/structured-agent-session-live-turn'
 import type { AgentJournalSkillUseItem } from '../../../src/shared/agent-session-skill-use-item'
 import type { AgentJournalMentionItem } from '../../../src/shared/agent-session-mention-item'
+import type { MobileConsultRow } from './mobile-native-chat-consult-items'
 import { MobileBrainstormStepCard } from './brainstorm/MobileBrainstormStepCard'
 import type { MobileBrainstorm } from './brainstorm/use-mobile-brainstorm'
 import { MobileNativeChatMessage } from './MobileNativeChatMessage'
@@ -29,7 +30,8 @@ export function useMobileNativeChatRowRenderer({
   actionablePromptIds,
   brainstorm,
   skillUses,
-  mentions
+  mentions,
+  consultRows
 }: {
   /** The row's place on the page, kept while older messages join it. */
   rowKeyOf: (message: NativeChatMessage) => string
@@ -50,6 +52,8 @@ export function useMobileNativeChatRowRenderer({
   skillUses?: ReadonlyMap<string, AgentJournalSkillUseItem>
   /** The `mention` journal rows, by row id; each draws as a ping or a reply to one. */
   mentions?: ReadonlyMap<string, AgentJournalMentionItem>
+  /** The consult rows, by row id; each draws as its peer card, round marker or Open marker. */
+  consultRows?: ReadonlyMap<string, MobileConsultRow>
 }): ({ item, index }: { item: NativeChatMessage; index: number }) => React.JSX.Element {
   const unsentNotices = useMemo(
     () => mobileNativeChatUnsentNotices(turnJournal, agent),
@@ -85,6 +89,7 @@ export function useMobileNativeChatRowRenderer({
           awaiting={isActionableStructuredAgentSessionPrompt(item.id, actionablePromptIds)}
           skillUse={skillUses?.get(item.id)}
           mention={mentions?.get(item.id)}
+          consultRow={consultRows?.get(item.id)}
           {...turns.resolveRow(index, item)}
           runOwner={runOwners.get(item.id)}
         />
@@ -103,7 +108,8 @@ export function useMobileNativeChatRowRenderer({
       actionablePromptIds,
       brainstorm,
       skillUses,
-      mentions
+      mentions,
+      consultRows
     ]
   )
 }

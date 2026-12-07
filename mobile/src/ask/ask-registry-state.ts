@@ -9,9 +9,10 @@ import type { AskStreamEvent, AskStreamFrameInput } from './ask-stream-frame-sch
 
 export type MobileAsk = {
   askId: string
-  /** Null for global asks (native chat, brain, handoff) that belong to a worktree but dock to no pane. */
+  /** Null for a pane-less `cli` ask (native chat, brain) that belongs to a worktree but docks to no pane. */
   paneKey: string | null
-  worktreeId: string
+  /** Null for a pane ask tied to no worktree, such as an avatar floor hold; no session screen shows it. */
+  worktreeId: string | null
   status: AskStatus
   spec: AskSpec
   partial: AskPartial
@@ -45,10 +46,14 @@ function askFromEvent(
   previous: MobileAsk | undefined,
   arrival: number
 ): MobileAsk | null {
-  // without a worktree there is no session to show the card in
-  const worktreeId = event.worktreeId ?? previous?.worktreeId
+  const worktreeId = event.worktreeId ?? previous?.worktreeId ?? null
   const paneKey = event.paneKey ?? previous?.paneKey ?? null
-  if (!worktreeId) {
+  // with neither a worktree nor a pane there is nowhere to show the card
+  if (worktreeId === null && paneKey === null) {
+    return null
+  }
+  // a handoff ask is the coordinator's to answer, and a host that omits origin can't rule one out
+  if (paneKey === null && event.origin !== 'cli') {
     return null
   }
   let spec = previous?.spec
@@ -174,6 +179,13 @@ export function currentLiveAsksForWorktree(
     }
   }
   return [...earliestByPane.values(), ...global].sort((a, b) => a.arrival - b.arrival)
+}
+
+/** Live asks docked to `paneKey`, whatever their worktree, earliest-registered first. */
+export function liveAsksForPane(state: AskRegistryState, paneKey: string): MobileAsk[] {
+  return [...state.asks.values()]
+    .filter((ask) => ask.paneKey === paneKey && !isTerminalAskStatus(ask.status))
+    .sort((a, b) => (registeredBefore(a, b) ? -1 : registeredBefore(b, a) ? 1 : 0))
 }
 
 /** Asks of this worktree that finished, newest first, for the collapsed summary. */

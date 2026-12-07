@@ -6,25 +6,44 @@ vi.mock('@/i18n/i18n', () => ({
 }))
 
 import { RuntimeRpcCallError } from '@/runtime/runtime-rpc-result'
-import { leadingAgentMentions, sendComposerAgentMentions } from './composer-agent-mentions'
+import {
+  agentMentionRoute,
+  possibleAgentMentionHandles,
+  sendComposerAgentMentions
+} from './composer-agent-mentions'
 
 const HANDLES = new Set(['neon', 'alpha'])
 
-describe('leadingAgentMentions', () => {
-  it('takes every leading listed handle, case-folded, and strips them from the text', () => {
-    expect(leadingAgentMentions('  @neon @Alpha @neon  check the tests ', HANDLES)).toEqual({
-      handles: ['neon', 'alpha'],
-      text: 'check the tests'
+const NO_PEERS = new Set<string>()
+
+describe('agentMentionRoute', () => {
+  it('pings when every @@ mention is a listed handle, with the mentions taken out of the text', () => {
+    expect(agentMentionRoute('@@neon, @@alpha @@neon check the tests', HANDLES, NO_PEERS)).toEqual({
+      kind: 'ping',
+      mentions: { handles: ['neon', 'alpha'], text: 'check the tests' }
+    })
+    expect(agentMentionRoute('please @@neon look at this', HANDLES, NO_PEERS)).toEqual({
+      kind: 'ping',
+      mentions: { handles: ['neon'], text: 'please look at this' }
     })
   })
 
-  it('stops at the first token that is not a listed handle', () => {
-    expect(leadingAgentMentions('@neon @src/app.ts look', HANDLES)).toEqual({
-      handles: ['neon'],
-      text: '@src/app.ts look'
+  it('leaves drafts that name no handle to the ordinary or consult send', () => {
+    expect(agentMentionRoute('@@fable is this safe?', HANDLES, NO_PEERS)).toBeNull()
+    expect(agentMentionRoute('@@codex/gpt-5.1 review', HANDLES, NO_PEERS)).toBeNull()
+    expect(agentMentionRoute('@neon is a file mention', HANDLES, NO_PEERS)).toBeNull()
+    expect(agentMentionRoute('```\n@@neon\n```', HANDLES, NO_PEERS)).toBeNull()
+  })
+
+  it('refuses a draft that mixes a handle with a peer', () => {
+    expect(agentMentionRoute('@@neon @@fable compare', HANDLES, NO_PEERS)).toEqual({
+      kind: 'mixed'
     })
-    expect(leadingAgentMentions('@ghost hi', HANDLES)).toBeNull()
-    expect(leadingAgentMentions('hi @neon', HANDLES)).toBeNull()
+  })
+
+  it('resolves a saved peer name before a handle of the same name', () => {
+    expect(agentMentionRoute('@@neon hi', HANDLES, new Set(['neon']))).toBeNull()
+    expect(possibleAgentMentionHandles('@@neon @@alpha hi', new Set(['neon']))).toEqual(['alpha'])
   })
 })
 
@@ -51,7 +70,7 @@ describe('sendComposerAgentMentions', () => {
 
     expect(await sendComposerAgentMentions(args)).toEqual({
       ok: false,
-      message: 'Could not ping @alpha: busy'
+      message: 'Could not ping @@alpha: busy'
     })
     expect((await sendComposerAgentMentions(args)).ok).toBe(true)
 
@@ -73,7 +92,7 @@ describe('sendComposerAgentMentions', () => {
       send
     })
 
-    expect(outcome).toEqual({ ok: false, message: 'Write a message after @neon.' })
+    expect(outcome).toEqual({ ok: false, message: 'Write a message after @@neon.' })
     expect(send).not.toHaveBeenCalled()
   })
 })

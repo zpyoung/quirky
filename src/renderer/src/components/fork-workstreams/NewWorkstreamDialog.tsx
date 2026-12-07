@@ -45,7 +45,7 @@ import type {
 import { getWorkstreamsBridge } from '../../fork-workstreams/workstreams-bridge-access'
 import type { NewWorkstreamModalData } from '../../fork-workstreams/workstreams-slice'
 import { issueStatusLabel } from '../issues/issue-display'
-import { focusWorkstreamHome } from './WorkstreamBreadcrumb'
+import { openWorkstreamHome } from './workstream-home-navigation'
 
 const LOCAL_AGENT_TARGET: AgentDetectionTarget = { kind: 'local' }
 const ALREADY_LINKED_CODE = 'tracker_already_linked'
@@ -404,7 +404,7 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
   const openLinkedWorkstream = async (): Promise<void> => {
     if (existingWorkstream) {
       closeModal()
-      focusWorkstreamHome(existingWorkstream.home)
+      openWorkstreamHome(existingWorkstream)
       return
     }
     const bridge = getWorkstreamsBridge()
@@ -414,7 +414,7 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
     try {
       const { workstream } = await bridge.get({ id: linkedWorkstreamTarget })
       closeModal()
-      focusWorkstreamHome(workstream.home)
+      openWorkstreamHome(workstream)
     } catch {
       setCreateFailed(true)
     }
@@ -451,7 +451,7 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
       }
       await applyWorkstream(workstream.id)
       closeModal()
-      focusWorkstreamHome(workstream.home)
+      openWorkstreamHome(workstream)
     } catch (error) {
       if (isTrackerAlreadyLinked(error)) {
         setServerLinked({

@@ -20,7 +20,7 @@ import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
 } from '@/components/native-chat/native-chat-composer-draft-store'
-import { AttachButton, SendButton, StopButton } from './controls'
+import { AttachButton, DebateButton, SendButton, StopButton } from './controls'
 import { ComposerEditor } from './editor/ComposerEditor'
 import type { ComposerEditorHandle, NavKey, Trigger } from './editor/types'
 import { useComposerDraftText } from './composer-draft'
@@ -43,12 +43,15 @@ import { agentsMatchingMention } from './composer-agent-mentions'
 import {
   agentMentionSuggestions,
   fileSuggestions,
+  isPickable,
+  pickableIndex,
   slashSuggestions,
   SuggestionList,
   switchArgumentSuggestions,
   type Suggestion
 } from './SuggestionList'
 import { useComposerAttachments } from './use-composer-attachments'
+import { usePeerSuggestions } from './use-peer-suggestions'
 import './composer.css'
 
 const NO_COMMANDS: readonly ComposerCommand[] = []
@@ -83,6 +86,8 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     onRunCommand,
     planModeAvailable = false,
     harness,
+    peers,
+    debate,
     autoFocus = false,
     working = false,
     canStop = false,
@@ -93,7 +98,8 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     workspace,
     mentions,
     sendKey = 'enter',
-    agentLabel = 'the agent'
+    agentLabel = 'the agent',
+    idlePlaceholder
   },
   ref
 ) {
@@ -314,24 +320,34 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
 
   const listKey = trigger ? `${trigger.kind}:${trigger.from}` : null
   const listOpen = trigger !== null && listKey !== dismissed
-  const mentionListKey = listOpen && trigger.kind === '@' ? listKey : null
+  const agentListKey = listOpen && trigger.kind === '@@' ? listKey : null
   const refreshMentions = mentions?.refresh
   useEffect(() => {
-    if (mentionListKey !== null) {
+    if (agentListKey !== null) {
       refreshMentions?.()
     }
-  }, [mentionListKey, refreshMentions])
+  }, [agentListKey, refreshMentions])
+  const peerItems = usePeerSuggestions({
+    source: peers,
+    open: listOpen && trigger.kind === '@@',
+    query: trigger?.kind === '@@' ? trigger.query : ''
+  })
   const items: Suggestion[] = !listOpen
     ? []
-    : trigger.kind === '@'
+    : trigger.kind === '@@'
       ? [
           ...(mentions
             ? agentMentionSuggestions(agentsMatchingMention(mentions.agents, trigger.query))
             : []),
-          ...(workspace ? fileSuggestions(search.items) : [])
+          ...peerItems
         ]
-      : (switchArgumentSuggestions(trigger.query, harness) ??
-        slashSuggestions(slashCommands, trigger.query, localCommands))
+      : trigger.kind === '@'
+        ? workspace
+          ? fileSuggestions(search.items)
+          : []
+        : (switchArgumentSuggestions(trigger.query, harness) ??
+          slashSuggestions(slashCommands, trigger.query, localCommands))
+  const activeRow = pickableIndex(items, Math.min(active, Math.max(items.length - 1, 0)))
   const switchListOpen =
     listOpen && trigger.kind === '/' && switchArgumentQuery(trigger.query) !== null
   const menuNotes =
@@ -358,6 +374,17 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
   }
 
   const choose = (item: Suggestion) => {
+    if (item.source === 'note' || !isPickable(item)) {
+      return
+    }
+    if (item.source === 'peer') {
+      if (item.insert === 'pill') {
+        editor.current?.insertPill({ kind: 'peer', token: item.token })
+      } else if (trigger) {
+        editor.current?.insertText(`@@${item.token}`, { from: trigger.from, to: trigger.to })
+      }
+      return
+    }
     if (item.source === 'file') {
       editor.current?.insertPill({ kind: 'file', path: item.path })
       return
@@ -408,21 +435,27 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
       setDismissed(listKey)
       return true
     }
-    if (items.length === 0) {
+    if (!items.some(isPickable)) {
       return false
     }
     if (key === 'up' || key === 'down') {
-      setActive((current) => (current + (key === 'down' ? 1 : -1) + items.length) % items.length)
+      const step = key === 'down' ? 1 : -1
+      setActive(pickableIndex(items, (activeRow + step + items.length) % items.length, step))
       return true
     }
-    const picked = items[Math.min(active, items.length - 1)]
-    if (picked) {
+    const picked = items[activeRow]
+    if (picked && isPickable(picked)) {
       choose(picked)
     }
     return true
   }
 
-  const trackTrigger = (next: Trigger | null) => {
+  const trackTrigger = (detected: Trigger | null) => {
+    // without a peer or chat picker `@@x` reads as the file trigger it was before peers existed
+    const next =
+      detected?.kind === '@@' && peers === undefined && mentions === undefined
+        ? { ...detected, kind: '@' as const, query: `@${detected.query}` }
+        : detected
     setTrigger(next)
     if (next === null) {
       setDismissed(null)
@@ -441,7 +474,8 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     ? sendKey === 'mod-enter'
       ? 'Queue a follow-up… (Cmd+Enter queues, Shift+Cmd+Enter steers)'
       : 'Queue a follow-up… (Enter queues, Cmd+Enter steers)'
-    : `Message ${agentLabel}… (/ for commands${mentions ? (workspace ? ', @ for agents and files' : ', @ for agents') : workspace ? ', @ for files' : ''})`
+    : (idlePlaceholder ??
+      `Message ${agentLabel}… (/ for commands${workspace ? ', @ for files' : ''}${mentions || peers ? ', @@ for agents' : ''})`)
 
   const lastQueued = queue?.cards.at(-1)
 
@@ -451,22 +485,26 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
         {listOpen ? (
           <SuggestionList
             items={items}
-            active={active}
+            active={activeRow}
             label={
-              trigger?.kind === '@'
+              trigger?.kind === '@@'
                 ? mentions
-                  ? translate('components.chat.composer.suggestionsMentions', 'Agents and files')
-                  : translate('components.chat.composer.suggestionsFiles', 'Files')
-                : translate('components.chat.composer.suggestionsCommands', 'Commands')
+                  ? translate('components.chat.composer.suggestionsAgents', 'Agents')
+                  : translate('components.chat.composer.suggestionsPeers', 'Peers')
+                : trigger?.kind === '@'
+                  ? translate('components.chat.composer.suggestionsFiles', 'Files')
+                  : translate('components.chat.composer.suggestionsCommands', 'Commands')
             }
             empty={
-              trigger?.kind === '@'
+              trigger?.kind === '@@'
                 ? mentions
-                  ? 'No matching agents or files'
-                  : 'No matching files'
-                : `No commands match "/${trigger?.query ?? ''}". Enter sends it as text.`
+                  ? translate('components.chat.composer.agentsEmpty', 'No chats or peers to pick')
+                  : translate('components.chat.composer.peersEmpty', 'No peers to pick')
+                : trigger?.kind === '@'
+                  ? 'No matching files'
+                  : `No commands match "/${trigger?.query ?? ''}". Enter sends it as text.`
             }
-            {...(trigger?.kind === '@' && search.unavailable && !mentions
+            {...(trigger?.kind === '@' && search.unavailable
               ? { unavailable: 'File search unavailable' }
               : {})}
             notes={menuNotes}
@@ -575,6 +613,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
                 />
               </>
             ) : null}
+            {chat && debate ? <DebateButton disabled={disabled} onOpen={debate.open} /> : null}
             <span className="flex-1" />
             {chat && working && canStop ? <StopButton onStop={stop} /> : null}
             <SendButton

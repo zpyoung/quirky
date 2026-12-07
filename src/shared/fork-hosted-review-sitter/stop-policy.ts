@@ -10,6 +10,7 @@ import {
 import { currentHeadChecks } from './decision-check-groups'
 import type {
   HostedReviewAttemptEntry,
+  HostedReviewLifecycle,
   HostedReviewMergeCheckScope,
   HostedReviewSnapshot,
   HostedReviewWorld
@@ -185,14 +186,27 @@ export function hasUnverifiableReproducedFailure(
   return getUnverifiableReproducedFailureEvidence(review, ledger, scope).length > 0
 }
 
+export const HOSTED_REVIEW_LIFECYCLE_CLOSED_PREDICATE_ID = 'hosted-review-lifecycle-closed'
+
+/** The terminal reason a review's lifecycle records, which tells a merge from a close. */
+export function hostedReviewTerminalReason(
+  lifecycle: Exclude<HostedReviewLifecycle, 'open'>
+): string {
+  return `review ${lifecycle}`
+}
+
 export const hostedReviewLifecycleTerminalPredicate: StopPredicate<HostedReviewWorld> = {
-  id: 'hosted-review-lifecycle-closed',
+  id: HOSTED_REVIEW_LIFECYCLE_CLOSED_PREDICATE_ID,
   disposition: 'terminal',
   evaluate(snapshot) {
     const lifecycle = snapshot.world.review.lifecycle
     return lifecycle === 'open'
       ? { stop: false }
-      : { stop: true, reason: `review ${lifecycle}`, detail: snapshot.world.review.headSha }
+      : {
+          stop: true,
+          reason: hostedReviewTerminalReason(lifecycle),
+          detail: snapshot.world.review.headSha
+        }
   }
 }
 

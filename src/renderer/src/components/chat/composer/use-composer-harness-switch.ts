@@ -5,12 +5,7 @@ import {
   isAgentChatPermissionMode
 } from '../../../../../shared/agent-chat-permission-mode'
 import { AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session-runtime-capabilities'
-import type {
-  AgentSessionModelCatalogResult,
-  AgentSessionModelOption
-} from '../../../../../shared/agent-session-wire'
-import { getExecutionHostLabel } from '../../../../../shared/execution-host'
-import { getHostDisplayLabelOverrides } from '../../../../../shared/host-setting-overrides'
+import type { AgentSessionModelOption } from '../../../../../shared/agent-session-wire'
 import type {
   AgentSessionSwitchBackgroundSummary,
   AgentSessionSwitchHarnessResult
@@ -21,18 +16,8 @@ import type {
   useStructuredAgentSession
 } from '@/components/native-chat/use-structured-agent-session'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
-import {
-  readHostModelCatalogSnapshot,
-  recordHostModelCatalogSnapshot
-} from '@/runtime/host-model-catalog-snapshots'
-import { callStructuredAgentSession } from '@/runtime/structured-agent-session-client'
 import { useStructuredAgentSessionHostCapability } from '@/runtime/structured-agent-session-host-capability'
-import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
 import { switchStructuredAgentSessionHarness } from '@/runtime/structured-agent-session-switch-client'
-import {
-  useSwitchableHarnesses,
-  type SwitchableHarnessReason
-} from '@/runtime/use-switchable-harnesses'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { modeLabel } from '../turn/ModeMarkerRow'
@@ -43,6 +28,7 @@ import type {
   ComposerHarnessRow,
   ComposerHarnessSwitch
 } from './composer-types'
+import { harnessUnavailableWords, useHostHarnessCatalog } from './use-host-harness-catalog'
 
 type Controller = ReturnType<typeof useStructuredAgentSession>
 
@@ -78,8 +64,6 @@ type Failure = {
   detail?: string
 }
 
-const CATALOG_READ = { newLaunch: false, seedsModel: false } as const
-
 function modelChoice(model: AgentSessionModelOption): ComposerHarnessChoice {
   const effort = model.efforts.find((candidate) => candidate.value === model.defaultEffort)
   const effortLabel = effort?.label ?? model.defaultEffort
@@ -88,67 +72,6 @@ function modelChoice(model: AgentSessionModelOption): ComposerHarnessChoice {
     label: effortLabel ? `${model.label} · ${effortLabel}` : model.label,
     options: { model: model.id, ...(model.defaultEffort ? { effort: model.defaultEffort } : {}) },
     lastUsed: false
-  }
-}
-
-function listedModels(
-  target: RuntimeClientTarget,
-  agent: string
-): readonly AgentSessionModelOption[] | null {
-  const catalog = readHostModelCatalogSnapshot(target, agent, CATALOG_READ)
-  if (!catalog || catalog.origin === 'unknown' || catalog.models.length === 0) {
-    return null
-  }
-  return [...catalog.models].sort((a, b) => Number(b.isDefault) - Number(a.isDefault))
-}
-
-/**
- * Reads the host's account-level catalog for `agent` into the snapshot store, and when the host
- * reports its first listing still running, holds a second read until that listing lands. A failed
- * read records nothing: it is not evidence the host has no list.
- */
-async function loadHostCatalog(target: RuntimeClientTarget, agent: string): Promise<void> {
-  const read = (params: { agent: string; waitForListing?: true }) =>
-    callStructuredAgentSession<AgentSessionModelCatalogResult>(
-      target,
-      'agentSession.modelCatalog',
-      params
-    )
-  try {
-    let catalog = await read({ agent })
-    recordHostModelCatalogSnapshot(target, agent, null, catalog)
-    if (catalog.listingInProgress === true) {
-      catalog = await read({ agent, waitForListing: true })
-      recordHostModelCatalogSnapshot(target, agent, null, catalog)
-    }
-  } catch {
-    // the picker settles on the default model
-  }
-}
-
-function unavailableWords(reason: SwitchableHarnessReason | null, host: string): string {
-  switch (reason) {
-    case 'signed-out':
-      return translate(
-        'components.chat.composer.harnessSignedOut',
-        'signed out, sign in in Accounts'
-      )
-    case 'not-on-host':
-      return translate('components.chat.composer.harnessNotOnHost', 'not available on {{host}}', {
-        host
-      })
-    case 'check-failed':
-      return translate(
-        'components.chat.composer.harnessCheckFailed',
-        "couldn't check on {{host}}",
-        { host }
-      )
-    default:
-      return translate(
-        'components.chat.composer.harnessNotInstalled',
-        'not installed on {{host}}',
-        { host }
-      )
   }
 }
 
@@ -274,34 +197,8 @@ export function useComposerHarnessSwitch(input: {
     target,
     AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY
   )
-  const roster = useSwitchableHarnesses(target, { hold: isVisible && served })
-  const settings = useAppStore((state) => state.settings)
-  const hostId = executionHostIdForStructuredTarget(target)
-  const hostLabel =
-    getHostDisplayLabelOverrides(settings).get(hostId) ?? getExecutionHostLabel(hostId)
-
-  const [readCatalogs, setReadCatalogs] = useState<
-    ReadonlyMap<string, readonly AgentSessionModelOption[] | null>
-  >(() => new Map())
-  const catalogRequests = useRef(new Set<string>())
-  const prepare = useCallback(
-    (harnessAgent: string) => {
-      if (listedModels(target, harnessAgent) || catalogRequests.current.has(harnessAgent)) {
-        return
-      }
-      catalogRequests.current.add(harnessAgent)
-      void loadHostCatalog(target, harnessAgent).then(() =>
-        setReadCatalogs((current) =>
-          new Map(current).set(harnessAgent, listedModels(target, harnessAgent))
-        )
-      )
-    },
-    [target]
-  )
-  const modelsOf = useCallback(
-    (harnessAgent: string) => readCatalogs.get(harnessAgent) ?? listedModels(target, harnessAgent),
-    [readCatalogs, target]
-  )
+  const { roster, switchedOff, hostLabel, modelsOf, catalogSettled, prepare } =
+    useHostHarnessCatalog(target, { hold: isVisible && served })
 
   const usedAgents = useMemo(() => {
     const used = new Set<string>()
@@ -313,11 +210,8 @@ export function useComposerHarnessSwitch(input: {
     return used
   }, [controller.journalItems])
 
-  const switchedOff: Partial<Record<string, boolean>> | undefined = settings?.nativeChatProviders
   const harnesses = useMemo(() => {
-    const offered = roster.filter(
-      (entry) => entry.agent === agent || switchedOff?.[entry.agent] !== false
-    )
+    const offered = roster.filter((entry) => entry.agent === agent || !switchedOff(entry.agent))
     return offered.some((entry) => entry.agent === agent)
       ? offered
       : [{ agent, state: 'available' as const, reason: null, capabilities: null }, ...offered]
@@ -331,7 +225,7 @@ export function useComposerHarnessSwitch(input: {
           label: structuredAgentLabel(entry.agent),
           isCurrent: entry.agent === agent,
           unavailableReason:
-            entry.state === 'unavailable' ? unavailableWords(entry.reason, hostLabel) : null,
+            entry.state === 'unavailable' ? harnessUnavailableWords(entry.reason, hostLabel) : null,
           startsOn: preselected ? modelChoice(preselected).label : null,
           usedHere: entry.agent !== agent && usedAgents.has(entry.agent)
         }
@@ -447,7 +341,7 @@ export function useComposerHarnessSwitch(input: {
   const choicesFor = useCallback(
     (to: string): ComposerHarnessChoices => {
       const models = modelsOf(to)
-      if (!models && !readCatalogs.has(to)) {
+      if (!models && !catalogSettled(to)) {
         return { state: 'loading' }
       }
       const remembered: ComposerHarnessChoice[] = usedAgents.has(to)
@@ -472,7 +366,7 @@ export function useComposerHarnessSwitch(input: {
             ]
       return { state: 'ready', choices }
     },
-    [modelsOf, readCatalogs, usedAgents]
+    [catalogSettled, modelsOf, usedAgents]
   )
 
   const harness = useMemo<ComposerHarnessSwitch | undefined>(

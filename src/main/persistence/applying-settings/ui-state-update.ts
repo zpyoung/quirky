@@ -27,6 +27,7 @@ import {
   normalizeSavedWorkspaceViews,
   normalizeWorkspaceTagFilter
 } from '../../../shared/workspace-view/workspace-view-ui'
+import { preserveSavedViewActivityFilters } from '../../../shared/fork-workspace-view-filters/workspace-view-activity-filters'
 import { normalizeBrowserPageZoomLevel } from '../../../shared/browser-page-zoom'
 import { normalizeFeatureTipIds } from '../../../shared/feature-tips'
 import { normalizeContextualTourIds } from '../../../shared/contextual-tours'
@@ -197,7 +198,10 @@ export function updatePersistedUI(
         ? normalizeManualRepoOrder(sanitizedUpdates.manualRepoOrder)
         : normalizeManualRepoOrder(operations.state.ui?.manualRepoOrder),
     savedWorkspaceViews: normalizeSavedWorkspaceViews(
-      sanitizedUpdates.savedWorkspaceViews ?? operations.state.ui?.savedWorkspaceViews
+      preserveSavedViewActivityFilters(
+        sanitizedUpdates.savedWorkspaceViews,
+        operations.state.ui?.savedWorkspaceViews
+      ) ?? operations.state.ui?.savedWorkspaceViews
     ),
     workspaceTagFilter: normalizeWorkspaceTagFilter(
       sanitizedUpdates.workspaceTagFilter ?? operations.state.ui?.workspaceTagFilter

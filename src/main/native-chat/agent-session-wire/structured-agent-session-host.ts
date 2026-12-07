@@ -1,7 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import type { AgentJournalItemIdentity } from '../../../shared/agent-session-journal-types'
-import type { AgentJournalMentionItem } from '../../../shared/agent-session-mention-item'
-import { writeStructuredAgentSessionMention } from './structured-agent-session-mentions'
 import type { AgentSessionRewindParams } from '../../../shared/agent-session-rewind'
 import type {
   AgentSessionSwitchHarnessParams,
@@ -66,7 +63,19 @@ import {
 import { sleepStructuredAgentSessionWorkspace } from './structured-agent-session-workspace-sleep'
 import { BRAINSTORM_CALLER_KEY, createHostBrainstorms } from '../brainstorm/brainstorm-host-wiring'
 import type { BrainstormAgentLaunch } from '../brainstorm/brainstorm-host-types'
+import {
+  UNAVAILABLE_CONSULT_SERVICE,
+  type ConsultService
+} from '../consult/consult-service-contract'
+import {
+  endClosedChatTabSession,
+  rewindWithConsults,
+  withoutPeerStatus,
+  type ConsultSessionLifecycle
+} from '../consult/consult-session-lifecycle-hooks'
+import type { StructuredAgentSessionStatusSubscriber } from './structured-agent-session-status-feed-deps'
 import { installBrainstormReadOnlyGateSource } from '../brainstorm/brainstorm-read-only-gate'
+import { installConsultPeerSource } from '../consult-peer-session-gate'
 import {
   createStructuredAgentSessionOperationId,
   structuredAgentSessionPayloadFingerprint
@@ -100,6 +109,10 @@ export class StructuredAgentSessionHost {
     },
     agentLaunch: (request) => this.brainstormAgentLaunch(request)
   })
+  /** The consults and debates of chats here; what `agentSession.consult.*` calls. */
+  consults: ConsultService = UNAVAILABLE_CONSULT_SERVICE
+  /** What a rewind and an owner's close tell consults; null until installed. */
+  consultLifecycle: ConsultSessionLifecycle | null = null
   /** Set by the brainstorm RPC methods per request: only they hold the context `agent.launch` needs. */
   brainstormAgentLaunch: BrainstormAgentLaunch = () =>
     Promise.reject(new Error('A brainstorm can launch an agent only from an RPC request.'))
@@ -116,7 +129,8 @@ export class StructuredAgentSessionHost {
     onOpened: (sessionId) => this.queued.onOpened(sessionId),
     now: () => this.now()
   })
-  private readonly queued = wireStructuredAgentSessionQueuedMessages(this.sessions, () =>
+  /** Its `observeRows` reports each held chat's queued cards after every journal publish. */
+  readonly queued = wireStructuredAgentSessionQueuedMessages(this.sessions, () =>
     this.mutationContext()
   )
   private readonly sharedSkills = new StructuredAgentSessionSharedSkills({
@@ -234,6 +248,7 @@ export class StructuredAgentSessionHost {
     this.runtimeState.startLeaseRenewal()
     this.lifetime.idleSweep.start()
     installBrainstormReadOnlyGateSource((sessionId) => this.brainstorms.readOnlyGate(sessionId))
+    installConsultPeerSource((sessionId) => deps.store.getRecord(sessionId)?.peerOf)
     this.clientDelivery.subscribeTurnCompletions({
       id: BRAINSTORM_CALLER_KEY,
       emit: (event) => {
@@ -323,7 +338,7 @@ export class StructuredAgentSessionHost {
   /** Releases a session's resources without ending the conversation; see the lifetime's close.
    *  `user-close` makes a turn it cuts short the user's cancellation; an `evict` leaves it news. */
   close: lifetime.StructuredAgentSessionConversationLifetime['close'] = (sessionId, cause) =>
-    this.lifetime.close(sessionId, cause)
+    endClosedChatTabSession(this, sessionId, cause, this.lifetime.close)
 
   /** One bounded host-owned snapshot; a tab need not be visible for its child to be stopped. */
   sleepWorkspace = (workspaceId: string, markAsleep?: boolean) =>
@@ -445,7 +460,9 @@ export class StructuredAgentSessionHost {
   readOptions = this.mutations.readOptions
 
   rewind = (caller: HostTypes.StructuredAgentSessionCaller, params: AgentSessionRewindParams) =>
-    rewindStructuredAgentSession(this.mutationContext(), this.attachContext(), caller, params)
+    rewindWithConsults(this.consultLifecycle, params, () =>
+      rewindStructuredAgentSession(this.mutationContext(), this.attachContext(), caller, params)
+    )
 
   private readonly switchAnswers = new Map<string, AgentSessionSwitchHarnessResult>()
 
@@ -533,19 +550,9 @@ export class StructuredAgentSessionHost {
   readView = async (sessionId: string, input: VisualViewInput) =>
     this.visuals.read((await this.lifetime.conversation(sessionId)).journal, input)
 
-  /** A `mention` item written outside any provider event; a closed chat is opened to write it. */
-  writeMention = async (
-    sessionId: string,
-    identity: AgentJournalItemIdentity,
-    body: AgentJournalMentionItem
-  ) =>
-    writeStructuredAgentSessionMention({
-      store: this.deps.store,
-      sessionId,
-      journal: (await this.lifetime.conversation(sessionId)).journal,
-      identity,
-      body
-    })
+  /** A chat's journal, opened at rest when closed: where consults and pings write their items. */
+  conversationJournal = async (sessionId: string) =>
+    (await this.lifetime.conversation(sessionId)).journal
 
   /** One item's body by its journal key, without reducing the whole timeline. */
   readItemBody = async (sessionId: string, itemId: string) =>
@@ -566,15 +573,16 @@ export class StructuredAgentSessionHost {
   unsubscribe = (sessionId: string, id: string): void => this.subscribers.close(sessionId, id)
 
   /** Every session's projected status for session lists; unlike `subscribe`, retains nothing. */
-  subscribeStatus = this.clientDelivery.subscribeStatus
+  subscribeStatus = (subscriber: StructuredAgentSessionStatusSubscriber) =>
+    this.clientDelivery.subscribeStatus(withoutPeerStatus(subscriber, this.deps.store))
   publishConversationName = this.clientDelivery.publishConversationName
+  /** A record change that rides the status summary, such as a peer's retirement. */
+  publishRecordNotes = this.clientDelivery.publishRecordNotes
   regenerateConversationName = (sessionId: string): boolean =>
     this.deps.conversationNaming?.regenerate(sessionId) ?? false
 
   /** Turns that settle, and prompts raised, from now on. Live-only: nothing missed is replayed. */
   subscribeTurnCompletions = this.clientDelivery.subscribeTurnCompletions
-  /** Each held chat's queued cards after every journal publish. Live-only, like the above. */
-  observeQueuedMessages = this.queued.observeRows
   readStatusSummary = this.clientDelivery.readStatusSummary
 
   /** Test rigs only: the collaborators the host builds itself, typed, for tests that drive them. */

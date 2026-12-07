@@ -59,12 +59,16 @@ import {
   agentMessageProse
 } from './mobile-agent-message-attribution'
 import { MobileNativeChatVisualContext } from './mobile-native-chat-visual-context'
+import { MobileNativeChatClaimContext } from './mobile-native-chat-claim-context'
 import { useMobileNativeChatFullMessage } from './MobileNativeChatFullContent'
 import { MobileNativeChatPacedProse } from './MobileNativeChatPacedProse'
 import { Prose } from './MobileNativeChatProse'
+import { MobileNativeChatConsultRow } from './MobileNativeChatConsultRow'
+import type { MobileConsultRow } from './mobile-native-chat-consult-items'
 import { parseBrainstormEventTurn } from '../../../src/shared/agent-session-brainstorm/brainstorm-events'
 import { mobileBrainstormEventLabel } from './brainstorm/mobile-brainstorm-model'
 import { MobileBrainstormEventRow } from './brainstorm/MobileBrainstormEventRow'
+import { splitUserScreenContext } from '../avatar/avatar-screen-context'
 
 function MobileNativeChatMessageImpl({
   message: rowMessage,
@@ -98,6 +102,7 @@ function MobileNativeChatMessageImpl({
   awaiting,
   skillUse,
   mention,
+  consultRow,
   subagentGroupsOpen,
   onToggleSubagentGroup,
   userMessageOpen,
@@ -157,13 +162,21 @@ function MobileNativeChatMessageImpl({
   skillUse?: AgentJournalSkillUseItem
   /** Set when this system row is a ping this chat sent, or a reply to one the person sent. */
   mention?: AgentJournalMentionItem
+  /** Set when this system row records a consult: a peer card, a debate round or an Open marker. */
+  consultRow?: MobileConsultRow
   /** The roster groups the reader opened, held by the transcript; only a roster row gets it. */
   subagentGroupsOpen?: ReadonlySet<string>
   onToggleSubagentGroup?: (groupId: string) => void
   userMessageOpen?: boolean
   onToggleUserMessage?: (messageId: string) => void
 }): React.JSX.Element {
-  const { shown: message, showFull, recovery } = useMobileNativeChatFullMessage(rowMessage)
+  // Your message to the avatar carries what you were looking at; it draws as a line, never as JSON.
+  const screenContextSplit = useMemo(() => splitUserScreenContext(rowMessage), [rowMessage])
+  const {
+    shown: message,
+    showFull,
+    recovery
+  } = useMobileNativeChatFullMessage(screenContextSplit.message)
   // Another agent's message is set apart from the person's bubble, left-aligned and named.
   const attribution = agentMessageAttribution(agentMessageLead(message.from), message.from)
   const isUser = message.role === 'user' && attribution === null
@@ -229,6 +242,8 @@ function MobileNativeChatMessageImpl({
   const openActions = useCallback(() => openSheet(pressedMessage.current), [openSheet])
   const onLongPress = INLINE_TEXT_SELECTION ? undefined : openActions
   const renderVisual = useContext(MobileNativeChatVisualContext) ?? undefined
+  const claimRenders = useContext(MobileNativeChatClaimContext)
+  const renderClaim = message.role === 'assistant' ? claimRenders?.(message.id) : undefined
   // Structured replies grow in place: only the last block of the newest row may still be typing.
   const growingBlock =
     message.role === 'assistant' && mayStillGrow && activeTurnIsWorking === true
@@ -350,6 +365,7 @@ function MobileNativeChatMessageImpl({
         onOpenFile={onOpenFile}
         onLongPress={onLongPress}
         renderVisual={message.role === 'assistant' ? renderVisual : undefined}
+        renderClaim={renderClaim}
         text={text}
         growing={block === growingBlock}
         revealing={revealing}
@@ -383,7 +399,14 @@ function MobileNativeChatMessageImpl({
           </Text>
         ) : null}
         {/* A roster is not tool activity, so it stays out of the settled-tools collapse. */}
-        {isSystem && skillUse ? (
+        {isSystem && consultRow ? (
+          <MobileNativeChatConsultRow
+            message={message}
+            row={consultRow}
+            fontScale={fontScale}
+            onOpenFile={onOpenFile}
+          />
+        ) : isSystem && skillUse ? (
           <MobileNativeChatSkillUseRow use={skillUse} fontScale={fontScale} />
         ) : isSystem && mention ? (
           <MobileNativeChatMentionRow
@@ -403,6 +426,11 @@ function MobileNativeChatMessageImpl({
         {isUser ? (
           // As desktop: the pictures, then the words, folded by desktop's rule on the same text.
           <>
+            {screenContextSplit.context ? (
+              <Text style={styles.userScreenContext} numberOfLines={1}>
+                {`Seeing ${screenContextSplit.context.label}`}
+              </Text>
+            ) : null}
             {proseRows(drawnProse.filter(isImageRefBlock))}
             <MobileNativeChatUserMessageFold
               text={deriveNativeChatRowContent(message.blocks).markdown}

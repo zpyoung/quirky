@@ -39,6 +39,12 @@ import {
   brainstormReadOnlyGateInstalled
 } from '../native-chat/brainstorm/brainstorm-read-only-gate'
 import { brainstormAcpResponse } from '../native-chat/brainstorm/brainstorm-tool-mapping'
+import { isConsultPeerSession } from '../native-chat/consult-peer-session-gate'
+import {
+  acpLeadConsultResponse,
+  acpPeerPermissionResponse,
+  acpPeerRequestReply
+} from './acp-structured-consult-permissions'
 import { createStructuredAgentSessionLogger } from '../native-chat/agent-session-wire/structured-agent-session-logger'
 
 /** Frames an agent may send before its session exists; past this they are dropped. */
@@ -91,7 +97,10 @@ export async function acquireAcpStructuredSession(input: {
   // has nobody waiting on it. What a settled request carries still shows in that turn.
   const prompts = new AcpStructuredPrompts(
     () => slot.lane,
-    () => isAcpReadySession(session) && session.turns?.acceptsRequests === true,
+    () =>
+      isAcpReadySession(session) &&
+      session.turns?.acceptsRequests === true &&
+      !isConsultPeerSession(sessionId),
     () =>
       isAcpReadySession(session) &&
       (session.turns.acceptsRequests ||
@@ -126,6 +135,18 @@ export async function acquireAcpStructuredSession(input: {
           // is cutting it short: nobody is there to ask.
           return { outcome: { outcome: 'cancelled' } }
         }
+        // A peer is never asked about: its gate answers before brainstorm, full access or a prompt.
+        if (isConsultPeerSession(sessionId)) {
+          const answered = acpPeerPermissionResponse(request)
+          if (answered.verdict === 'deny') {
+            deps.logger?.warn('a consulted peer was refused a tool call', {
+              scope: 'consult-peer-gate',
+              sessionId,
+              tool: request.toolCall.kind ?? 'unknown'
+            })
+          }
+          return answered.response
+        }
         // A read-only brainstorm answers before full access can, which would allow every edit.
         const gate = brainstormReadOnlyGateInstalled() ? brainstormReadOnlyGate(sessionId) : null
         const ask = (
@@ -134,12 +155,16 @@ export async function acquireAcpStructuredSession(input: {
           // Full access never answers a dialect's question, nor an agent that enforces the mode itself.
           const claimed = spec.dialect.request?.('session/request_permission', request)
           // A read-only brainstorm leaves what its gate cannot prove harmless to the owner.
-          if (launch.fullAccess && !spec.permissionModeConfig && !claimed && !readOnly) {
+          if (launch.fullAccess && !launch.spec.permissionModeConfig && !claimed && !readOnly) {
             // Full access: Quirky answers yes for the person, as the agent's own bypass flag would.
             const allow = request.options.find((option) => option.kind === 'allow_once')
             if (allow) {
               return { outcome: { outcome: 'selected', optionId: allow.optionId } }
             }
+          }
+          const leadConsult = acpLeadConsultResponse(request)
+          if (leadConsult && !isConsultPeerSession(sessionId)) {
+            return leadConsult
           }
           return prompts
             .handle('session/request_permission', request, context)
@@ -159,7 +184,14 @@ export async function acquireAcpStructuredSession(input: {
             })
           : ask(false)
       },
-      onRequest: (method, params, context) => prompts.handle(method, params, context),
+      onRequest: (method, params, context) => {
+        const peerReply = isConsultPeerSession(sessionId)
+          ? acpPeerRequestReply(spec.dialect, method, params)
+          : undefined
+        return peerReply === undefined
+          ? prompts.handle(method, params, context)
+          : Promise.resolve(peerReply)
+      },
       onExtensionNotification: (method, params) =>
         whenLane(() =>
           slot.lane?.apply(

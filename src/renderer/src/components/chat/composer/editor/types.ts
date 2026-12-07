@@ -1,6 +1,7 @@
 import type { useImeEnterGestureOwnership } from '@/lib/ime-composition-keyboard-event'
 
-export type Trigger = { kind: '@' | '/'; query: string; from: number; to: number }
+/** `@@` is the peer picker; `@` the file picker; `/` the commands. */
+export type Trigger = { kind: '@' | '@@' | '/'; query: string; from: number; to: number }
 
 /** A part of one version of a visual that a message points at. */
 export type VisualRef = { viewId: string; version: number; element: string }
@@ -8,9 +9,13 @@ export type VisualRef = { viewId: string; version: number; element: string }
 export type Pill =
   | { kind: 'file'; path: string }
   | { kind: 'command'; name: string }
+  | { kind: 'peer'; token: string }
   | { kind: 'skill'; name: string; path: string }
   | { kind: 'agent'; handle: string }
   | ({ kind: 'visual' } & VisualRef)
+
+/** A peer token after `@@`: a saved name, or `<harness>/<model>`. Mirrors the shared mention grammar. */
+export const PEER_TOKEN = '[a-z0-9][a-z0-9_-]{0,31}(?:/[A-Za-z0-9._:-]*[A-Za-z0-9])?'
 
 /** The text form of a visual reference, without its trailing space: `@view:<viewId>/v<version>/<element>`. */
 export const VISUAL_REF = '@view:(view_[0-9a-f]{12})/v(\\d+)/([a-z0-9][a-z0-9._:-]{0,79})'
@@ -122,7 +127,8 @@ export type ComposerEditorHandle = {
   focus(): void
   /** Replaces `range`, or the active trigger range when omitted, with the pill. */
   insertPill(pill: Pill, range?: { from: number; to: number }): void
-  insertText(text: string): void
+  /** Inserts `text` over `range`, or over the selection when omitted. */
+  insertText(text: string, range?: { from: number; to: number }): void
   wrapSelection(marker: string): void
   /** Swaps the whole document for text that came from outside the editor, without reporting a change. */
   setValue(value: string): void

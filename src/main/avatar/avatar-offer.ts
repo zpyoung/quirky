@@ -1,0 +1,58 @@
+import type { InboxItemInput } from '../../shared/avatar/avatar-types'
+import { getAvatarHold } from './avatar-hold'
+
+function warn(action: string, error: unknown): void {
+  console.warn(`[avatar] could not ${action}`, error)
+}
+
+/**
+ * Offers an item to this host's hold before its source notifies. `held` means the source skips
+ * its notification; `direct` means it notifies exactly as it would without an avatar. No hold, or
+ * a failing one, always answers `direct`, so no notification is ever lost to the avatar.
+ */
+export function offerToAvatar(input: InboxItemInput): 'held' | 'direct' {
+  try {
+    return getAvatarHold()?.offer(input) ?? 'direct'
+  } catch (error) {
+    warn('offer an item', error)
+    return 'direct'
+  }
+}
+
+/** True when this host's hold, or the inbox mirroring a paired host here, holds the item. */
+export function isHeldByAvatar(holdKey: string): boolean {
+  try {
+    return getAvatarHold()?.isHeld(holdKey) ?? false
+  } catch (error) {
+    warn('read a hold', error)
+    return false
+  }
+}
+
+/** True while an offer here would be held: a hold exists and the avatar's lease on it is live. */
+export function isAvatarPresent(): boolean {
+  try {
+    return (getAvatarHold()?.liveLease() ?? null) !== null
+  } catch (error) {
+    warn('read avatar presence', error)
+    return false
+  }
+}
+
+/** The item was answered or ended at its source, so its open hold item becomes `resolved`. */
+export function resolveAvatarItem(holdKey: string): void {
+  try {
+    getAvatarHold()?.resolveHoldKey(holdKey)
+  } catch (error) {
+    warn('resolve an item', error)
+  }
+}
+
+/** Every open hold item whose key `matches` is resolved, for a source deleted with its items. */
+export function resolveAvatarItemsWhere(matches: (holdKey: string) => boolean): void {
+  try {
+    getAvatarHold()?.resolveHoldKeysWhere(matches)
+  } catch (error) {
+    warn('resolve items', error)
+  }
+}

@@ -4,7 +4,9 @@ import {
   formatQuirkySessionAddress,
   isQuirkySessionId
 } from '../../../../../shared/quirky-session-address'
+import { DECISION_REQUEST_ID_PREFIX } from '../../../../../shared/fork-workstreams/workstream-decision-types'
 import type { OrchestrationSessionCaller } from '../../../orchestration/orchestration-caller-identity'
+import type { RpcCallerIdentity } from '../../rpc-caller-identity'
 import { createAskRpcHarness, type AskRpcHarness } from './ask-rpc-test-harness'
 
 const PANE_KEY = 'tab_a:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -222,6 +224,18 @@ describe('ask.* RPC methods', () => {
 
       expect(result).toEqual({ status: 'unavailable', reason: expect.any(String) })
     })
+
+    it('registers for a phone that shows worktree asks, but not for an older phone', async () => {
+      // older phones advertise only the pane capability and drop pane-less asks
+      h.roster.recordConnectionCapabilities('conn_old_phone', [ASK_SURFACE_CAPABILITY])
+      expect(await registerFromChat('req_chat_3')).toMatchObject({ status: 'unavailable' })
+
+      h.roster.recordConnectionCapabilities('conn_phone', [
+        ASK_SURFACE_CAPABILITY,
+        'ask.worktree-surface.v1'
+      ])
+      expect(await registerFromChat('req_chat_4')).toEqual({ askId: expect.any(String) })
+    })
   })
 
   describe('answer validation (C4)', () => {
@@ -268,6 +282,70 @@ describe('ask.* RPC methods', () => {
       const wins = results.filter((result) => result.committed)
       expect(wins).toHaveLength(1)
       expect(results.filter((result) => !result.committed)).toHaveLength(1)
+    })
+  })
+
+  describe('workstream decision asks', () => {
+    const DECISION_REQUEST_ID = `${DECISION_REQUEST_ID_PREFIX}:ws1:dec_1`
+    const ANSWER = { q1: { value: 'Ada', source: 'input' } }
+    const LOCAL_CLI: RpcCallerIdentity = { kind: 'local-cli' }
+    const DESKTOP: RpcCallerIdentity = { kind: 'desktop' }
+
+    async function registerDecisionAsk(): Promise<string> {
+      const { askId } = await h.registry.register(
+        { questions: [{ id: 'q1', type: 'text', question: 'Drop it?' }] },
+        { paneKey: null, worktreeId: null },
+        { requestId: DECISION_REQUEST_ID }
+      )
+      return askId
+    }
+
+    it('refuses an answer from an agent or CLI and leaves the ask pending', async () => {
+      const askId = await registerDecisionAsk()
+
+      await expect(
+        h.call('ask.answer', { askId, answers: ANSWER, skipped: [] }, { caller: LOCAL_CLI })
+      ).rejects.toMatchObject({ code: 'unauthorized', reason: 'decision_requires_user' })
+      await expect(
+        h.call('ask.answer', { askId, answers: ANSWER, skipped: [] })
+      ).rejects.toMatchObject({ code: 'unauthorized', reason: 'decision_requires_user' })
+
+      expect(h.askDb.getAsk(askId)?.status).toBe('registered')
+    })
+
+    it('refuses a cancel from an agent or CLI and leaves the ask pending', async () => {
+      const askId = await registerDecisionAsk()
+
+      await expect(h.call('ask.cancel', { askId }, { caller: LOCAL_CLI })).rejects.toMatchObject({
+        code: 'unauthorized',
+        reason: 'decision_requires_user'
+      })
+      await expect(h.call('ask.cancel', { askId })).rejects.toMatchObject({
+        code: 'unauthorized',
+        reason: 'decision_requires_user'
+      })
+
+      expect(h.askDb.getAsk(askId)?.status).toBe('registered')
+    })
+
+    it('accepts a cancel from the desktop app', async () => {
+      const askId = await registerDecisionAsk()
+
+      await h.call('ask.cancel', { askId }, { caller: DESKTOP })
+
+      expect(h.askDb.getAsk(askId)?.status).not.toBe('registered')
+    })
+
+    it('accepts the answer from the desktop app', async () => {
+      const askId = await registerDecisionAsk()
+
+      const result = await h.call(
+        'ask.answer',
+        { askId, answers: ANSWER, skipped: [] },
+        { caller: DESKTOP }
+      )
+
+      expect(result).toEqual({ committed: true })
     })
   })
 })

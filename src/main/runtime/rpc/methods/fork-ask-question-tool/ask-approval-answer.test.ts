@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { AVATAR_FLOOR_REQUEST_ID_PREFIX } from '../../../../../shared/avatar/avatar-types'
 import type { AskEnvelope } from '../../../../../shared/fork-ask-question-tool/ask-answer-envelope'
 import type { AskSpec } from '../../../../../shared/fork-ask-question-tool/ask-question-schema'
 import type { RpcContext } from '../../core'
@@ -94,6 +95,63 @@ describe('ask.answer for an approval prompt', () => {
       'ask.answer',
       { askId, answers: { q1: { value: 'Ada', source: 'input' } }, skipped: [] },
       { caller: LOCAL_CLI }
+    )
+
+    expect(result).toEqual({ committed: true })
+  })
+})
+
+describe("ask.answer and ask.cancel for the avatar's floor hold", () => {
+  const harness = createAskRpcHarness()
+  let h: AskRpcHarness
+
+  beforeEach(() => {
+    h = harness.setup()
+  })
+  afterEach(() => harness.cleanup())
+
+  const FLOOR_SPEC: AskSpec = {
+    questions: [{ id: 'allow', type: 'confirm', question: 'Allow it?', required: true }]
+  }
+  const ALLOW = { allow: { value: true, source: 'input' } }
+
+  async function registerFloorHold(): Promise<string> {
+    const { askId } = await h.registry.register(
+      FLOOR_SPEC,
+      { paneKey: null, worktreeId: null },
+      { requestId: `${AVATAR_FLOOR_REQUEST_ID_PREFIX}4b2e` }
+    )
+    return askId
+  }
+
+  it.each<[string, RpcCallerIdentity | undefined, RpcContext['clientKind']]>([
+    ['the local CLI an agent runs', LOCAL_CLI, undefined],
+    ['a CLI paired to the runtime by a pairing code', PAIRED_DEVICE, 'runtime'],
+    ['the avatar itself', { kind: 'avatar', sessionId: 'avatar-session' }, undefined]
+  ])('refuses an answer or a cancel from %s', async (_name, caller, clientKind) => {
+    const askId = await registerFloorHold()
+
+    await expect(
+      h.call('ask.answer', { askId, answers: ALLOW, skipped: [] }, { caller, clientKind })
+    ).rejects.toMatchObject({ code: 'unauthorized', reason: 'avatar_floor_requires_user' })
+    await expect(h.call('ask.cancel', { askId }, { caller, clientKind })).rejects.toMatchObject({
+      code: 'unauthorized',
+      reason: 'avatar_floor_requires_user'
+    })
+
+    expect(h.askDb.getAsk(askId)?.status).toBe('registered')
+  })
+
+  it.each<[string, RpcCallerIdentity, RpcContext['clientKind']]>([
+    ['the desktop app', DESKTOP, undefined],
+    ["the user's paired phone", PAIRED_DEVICE, 'mobile']
+  ])('accepts the answer from %s', async (_name, caller, clientKind) => {
+    const askId = await registerFloorHold()
+
+    const result = await h.call(
+      'ask.answer',
+      { askId, answers: ALLOW, skipped: [] },
+      { caller, clientKind }
     )
 
     expect(result).toEqual({ committed: true })

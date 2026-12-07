@@ -1,5 +1,7 @@
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { assertWorkstreamWorkerCapacity } from '../../../../orchestration/db/dispatch-depth'
+import { workstreamError } from '../../../../../fork-workstreams/workstream-escalation-port'
+import { getWorkstreamWorkerHooks } from '../../../../orchestration/workstream-worker-hooks'
 import { defineMethod } from '../../../core'
 import { startFederatedWorker } from '../federation/federated-worker-start'
 import { startLocalWorker } from './local-worker-start'
@@ -56,6 +58,17 @@ export const ORCHESTRATION_WORKER_START_METHODS = [
         throw new OrchestrationError(
           'consumer_fenced',
           'worker-start requires the coordinator terminal currently bound to the Task Run.'
+        )
+      }
+      const hooks = getWorkstreamWorkerHooks()
+      const callerIsLiaison = orchestrationCaller
+        ? hooks.workstreamForOrchestratorSession(orchestrationCaller.sessionId)?.role === 'liaison'
+        : false
+      if (callerIsLiaison || hooks.isLiaisonRun?.(run.id)) {
+        throw workstreamError(
+          'liaison_cannot_start_workers',
+          'A liaison cannot start workers. Send the request to the orchestrator with `quirky workstream directive`. No effects were applied.',
+          { effectsApplied: false }
         )
       }
       const existingTask = params.task ? db.getTask(params.task) : undefined

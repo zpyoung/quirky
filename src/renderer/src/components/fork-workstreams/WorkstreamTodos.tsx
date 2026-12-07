@@ -1,11 +1,12 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Check, Plus } from 'lucide-react'
 import { toast } from 'sonner'
+import type { Decision } from '../../../../shared/fork-workstreams/workstream-decision-types'
 import type { Todo } from '../../../../shared/fork-workstreams/workstream-types'
 import { Input } from '@/components/ui/input'
-import { getWorkstreamsBridge } from '@/fork-workstreams/workstreams-bridge-access'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
+import { useAppStore } from '@/store'
 
 /** The session a todo is assigned to, as the panel resolved it. */
 export type WorkstreamTodoOwner = { label: string; waiting: boolean }
@@ -16,13 +17,49 @@ type WorkstreamTodosProps = {
   owners: ReadonlyMap<string, WorkstreamTodoOwner>
 }
 
+/**
+ * Todos that wait on you because a decision waiting on you refers to them: the todos it names, or
+ * for a worker's escalation that names none, that worker's in-progress todos. Settling the
+ * decision removes the entry, since only waiting decisions count.
+ */
+export function waitingDecisionTodoIds(
+  todos: readonly Todo[],
+  decisions: readonly Decision[] | undefined
+): ReadonlySet<string> {
+  const ids = new Set<string>()
+  for (const decision of decisions ?? []) {
+    if (decision.state !== 'waiting-on-you') {
+      continue
+    }
+    if (decision.refs.todoIds.length > 0) {
+      decision.refs.todoIds.forEach((todoId) => ids.add(todoId))
+      continue
+    }
+    const workerSessionId = decision.source.workerSessionId
+    for (const todo of todos) {
+      if (
+        workerSessionId !== null &&
+        todo.ownerSessionId === workerSessionId &&
+        todo.state === 'in-progress'
+      ) {
+        ids.add(todo.id)
+      }
+    }
+  }
+  return ids
+}
+
 type TodoVisual = 'done' | 'waiting-on-you' | 'in-progress' | 'open'
 
-function todoVisual(todo: Todo, owner: WorkstreamTodoOwner | undefined): TodoVisual {
+function todoVisual(
+  todo: Todo,
+  owner: WorkstreamTodoOwner | undefined,
+  waitingOnDecision: boolean
+): TodoVisual {
   if (todo.state === 'done') {
     return 'done'
   }
-  if (owner?.waiting) {
+  if (owner?.waiting || waitingOnDecision) {
     return 'waiting-on-you'
   }
   return todo.state === 'in-progress' ? 'in-progress' : 'open'
@@ -53,22 +90,23 @@ function reportMutationFailure(error: unknown): void {
 function TodoRow({
   workstreamId,
   todo,
-  owner
+  owner,
+  waitingOnDecision
 }: {
   workstreamId: string
   todo: Todo
   owner: WorkstreamTodoOwner | undefined
+  waitingOnDecision: boolean
 }): React.JSX.Element {
-  const visual = todoVisual(todo, owner)
+  const runWorkstreamMutation = useAppStore((state) => state.runWorkstreamMutation)
+  const visual = todoVisual(todo, owner, waitingOnDecision)
   const ownerLine = [owner?.label, stateLabel(visual)].filter(Boolean).join(' · ')
   const toggle = (): void => {
-    void getWorkstreamsBridge()
-      ?.todoUpdate({
-        id: workstreamId,
-        todoId: todo.id,
-        state: todo.state === 'done' ? 'open' : 'done'
-      })
-      .catch(reportMutationFailure)
+    runWorkstreamMutation(workstreamId, 'todoUpdate', {
+      id: workstreamId,
+      todoId: todo.id,
+      state: todo.state === 'done' ? 'open' : 'done'
+    }).catch(reportMutationFailure)
   }
   return (
     <li className="flex items-start gap-2 py-1.5">
@@ -112,6 +150,7 @@ function TodoRow({
 }
 
 function AddTodoRow({ workstreamId }: { workstreamId: string }): React.JSX.Element {
+  const runWorkstreamMutation = useAppStore((state) => state.runWorkstreamMutation)
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState('')
   // unmounting the focused input can fire blur after Enter already settled it
@@ -132,9 +171,9 @@ function AddTodoRow({ workstreamId }: { workstreamId: string }): React.JSX.Eleme
     }
     const trimmed = text.trim()
     if (trimmed) {
-      void getWorkstreamsBridge()
-        ?.todoAdd({ id: workstreamId, text: trimmed })
-        .catch(reportMutationFailure)
+      runWorkstreamMutation(workstreamId, 'todoAdd', { id: workstreamId, text: trimmed }).catch(
+        reportMutationFailure
+      )
     }
     close()
   }
@@ -182,6 +221,8 @@ export function WorkstreamTodos({
   todos,
   owners
 }: WorkstreamTodosProps): React.JSX.Element {
+  const decisions = useAppStore((state) => state.workstreamsById[workstreamId]?.decisions)
+  const waitingTodoIds = useMemo(() => waitingDecisionTodoIds(todos, decisions), [todos, decisions])
   const doneCount = todos.filter((todo) => todo.state === 'done').length
   const percent = todos.length === 0 ? 0 : (doneCount / todos.length) * 100
   return (
@@ -217,6 +258,7 @@ export function WorkstreamTodos({
             workstreamId={workstreamId}
             todo={todo}
             owner={todo.ownerSessionId ? owners.get(todo.ownerSessionId) : undefined}
+            waitingOnDecision={waitingTodoIds.has(todo.id)}
           />
         ))}
       </ul>

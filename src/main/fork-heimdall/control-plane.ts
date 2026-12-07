@@ -7,6 +7,7 @@ import {
   type WatcherWorker
 } from '../../shared/fork-heimdall/fleet-types'
 import { getLatestApproval } from '../../shared/fork-heimdall/ledger-queries'
+import type { WatcherLedger } from '../../shared/fork-heimdall/ledger-types'
 import type { WatcherEnrollment } from '../../shared/fork-heimdall/watcher-types'
 import {
   appendAnsweredQuestionTransitions,
@@ -44,6 +45,8 @@ type ControlPlaneDependencies = {
   runner(watcherId: string): WatcherRunner | null
   removeRunner(watcherId: string): void
   purgeKindData(enrollment: EnrollmentRecord): Promise<void>
+  /** Runs after a delete commits, with the watcher's ledger as it stood before the delete. */
+  onDeleted?(ledger: WatcherLedger): void
   owns(enrollment: EnrollmentRecord): boolean
   now(): number
   createId(): string
@@ -68,6 +71,8 @@ export class WatcherControlPlane {
       runner: dependencies.runner,
       removeRunner: dependencies.removeRunner,
       purgeKindData: dependencies.purgeKindData,
+      readLedger: (watcherId) => dependencies.ledger.read(watcherId),
+      ...(dependencies.onDeleted ? { onDeleted: dependencies.onDeleted } : {}),
       owns: dependencies.owns,
       now: dependencies.now,
       changed: dependencies.changed

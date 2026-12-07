@@ -514,7 +514,8 @@ it('fails without downloading anything while the server is not installed', async
     {
       launchSources: async () => ({
         accountHome: { variable: 'GEMINI_HOME', path: join(dataDirectory, 'antigravity-chat') },
-        env: { PATH: join(dataDirectory, 'empty-bin') },
+        // A home of its own, so the person's `agy` in ~/.local/bin is not found.
+        env: { PATH: join(dataDirectory, 'empty-bin'), HOME: dataDirectory },
         commandSettings: {},
         dataDirectory
       }),

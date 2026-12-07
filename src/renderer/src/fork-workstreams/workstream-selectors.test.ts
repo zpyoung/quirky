@@ -1,20 +1,77 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentStatusEntry } from '../../../shared/agent-status-types'
+import type {
+  Decision,
+  StandingRule
+} from '../../../shared/fork-workstreams/workstream-decision-types'
+import type { AskStatus } from '../../../shared/fork-ask-question-tool/ask-answer-envelope'
+import type { AskCardModel } from '../store/slices/fork-ask-question-tool/asks'
 import type { Workstream } from '../../../shared/fork-workstreams/workstream-types'
+import type { RuntimeEnvironmentStatus } from '../../../shared/runtime-host-status'
+import {
+  structuredAgentSessionPaneKey,
+  structuredAgentSessionTabId
+} from '../../../shared/structured-agent-session-projection'
 import { makePaneKey } from '../../../shared/stable-pane-id'
 import type { TerminalTab } from '../../../shared/terminal-tab-types'
 import {
   isWorkstreamHomeProjectGroup,
+  selectActiveRules,
   selectActiveWorkstreams,
   selectDivertedWorkspaceKeys,
+  selectLiaisonState,
+  selectWaitingDecisionCount,
+  selectWorkstreamDecisions,
+  selectWorkstreamHasDashboard,
+  selectWorkstreamHomeHostId,
+  selectWorkstreamLiaisonCapable,
   selectWorkstreamHomeGroupIds,
   selectWorkstreamIdForWorkspace,
   selectWorkstreamMemberSessions,
   selectWorkstreamRollup,
   type WorkstreamSessionState
 } from './workstream-selectors'
+import {
+  selectWorkstreamQuestions,
+  selectWorkstreamRowSignal
+} from './workstream-question-selectors'
 
 const NOW = 1_000_000_000
+
+function decision(number: number, overrides: Partial<Decision> = {}): Decision {
+  const at = `2026-12-03T10:${String(number).padStart(2, '0')}:00.000Z`
+  return {
+    id: `dec_${number}`,
+    number,
+    question: `Question ${number}?`,
+    options: [],
+    presented: null,
+    refs: { todoIds: [], workerSessionIds: [] },
+    floor: null,
+    source: { kind: 'orchestrator', workerSessionId: null, requestId: null },
+    state: 'settled',
+    askId: null,
+    batchId: null,
+    sentAt: null,
+    settlement: { by: 'user', optionId: null, text: 'yes', precedentId: null, reopened: false, at },
+    history: [],
+    retired: false,
+    createdAt: at,
+    updatedAt: at,
+    ...overrides
+  }
+}
+
+function rule(id: string, removedAt: string | null): StandingRule {
+  return {
+    id,
+    text: id,
+    createdBy: 'user',
+    fromDecisionId: null,
+    createdAt: '2026-12-03T09:00:00.000Z',
+    removedAt
+  }
+}
 const LEAF_A = '11111111-1111-4111-8111-111111111111'
 const LEAF_B = '22222222-2222-4222-8222-222222222222'
 const PANE_A = makePaneKey('tab-a', LEAF_A)
@@ -330,6 +387,430 @@ describe('workstream selectors', () => {
           new Set()
         )
       ).toBe(false)
+    })
+  })
+
+  describe('liaison selectors', () => {
+    it('lists decisions waiting on you first, then the 20 most recently settled', () => {
+      const settled = Array.from({ length: 22 }, (_, index) => decision(index + 1))
+      const waiting = [
+        decision(30, { state: 'waiting-on-you', settlement: null }),
+        decision(25, { state: 'waiting-on-you', settlement: null })
+      ]
+      const awaiting = decision(40, { state: 'awaiting-liaison', settlement: null })
+      const state = {
+        workstreamsById: {
+          'ws-1': makeWorkstream('ws-1', { decisions: [...settled, ...waiting, awaiting] })
+        }
+      }
+
+      const listed = selectWorkstreamDecisions(state, 'ws-1')
+
+      expect(listed.map((d) => d.number).slice(0, 2)).toEqual([25, 30])
+      expect(listed).toHaveLength(22)
+      expect(listed.slice(2).map((d) => d.number)).toEqual(
+        Array.from({ length: 20 }, (_, index) => 22 - index)
+      )
+      expect(selectWorkstreamDecisions(state, 'ws-1')).toBe(listed)
+    })
+
+    it('counts only decisions waiting on you', () => {
+      const state = {
+        workstreamsById: {
+          'ws-1': makeWorkstream('ws-1', {
+            decisions: [
+              decision(1),
+              decision(2, { state: 'waiting-on-you', settlement: null }),
+              decision(3, { state: 'awaiting-liaison', settlement: null })
+            ]
+          })
+        }
+      }
+
+      expect(selectWaitingDecisionCount(state, 'ws-1')).toBe(1)
+      expect(selectWaitingDecisionCount(state, 'missing')).toBe(0)
+    })
+
+    it('excludes removed standing rules', () => {
+      const state = {
+        workstreamsById: {
+          'ws-1': makeWorkstream('ws-1', {
+            rules: [rule('rule_a', null), rule('rule_b', '2026-12-03T11:00:00.000Z')]
+          })
+        }
+      }
+
+      expect(selectActiveRules(state, 'ws-1').map((r) => r.id)).toEqual(['rule_a'])
+      expect(selectActiveRules(state, 'missing')).toEqual([])
+    })
+
+    it('reports disabled unless the workstream has the liaison switched on', () => {
+      const liaison = {
+        agent: 'claude',
+        model: null,
+        agentSessionId: 'liaison-1',
+        providerSessionId: null,
+        runId: 'run-1',
+        state: 'stopped' as const,
+        restarts: []
+      }
+      const state = {
+        workstreamsById: {
+          off: makeWorkstream('off', { liaison }),
+          on: makeWorkstream('on', {
+            settings: { workerCap: 4, defaultWorkerAgent: null, liaisonEnabled: true },
+            liaison
+          }),
+          booting: makeWorkstream('booting', {
+            settings: { workerCap: 4, defaultWorkerAgent: null, liaisonEnabled: true }
+          })
+        }
+      }
+
+      expect(selectLiaisonState(state, 'off')).toBe('disabled')
+      expect(selectLiaisonState(state, 'on')).toBe('stopped')
+      expect(selectLiaisonState(state, 'booting')).toBe('starting')
+      expect(selectLiaisonState(state, 'missing')).toBe('disabled')
+    })
+
+    it('reads the liaison capability from the owning runtime host', () => {
+      const status = (capabilities: string[]) =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the selector reads only `status.capabilities` from a host status.
+        ({ status: { capabilities }, checkedAt: 1 }) as unknown as RuntimeEnvironmentStatus
+      const state = {
+        runtimeStatusByEnvironmentId: new Map([
+          ['env-new', status(['workstream-liaison.v1'])],
+          ['env-old', status(['workstreams.v1'])]
+        ])
+      }
+
+      expect(selectWorkstreamLiaisonCapable(state, 'local')).toBe(true)
+      expect(selectWorkstreamLiaisonCapable(state, 'runtime:env-new')).toBe(true)
+      expect(selectWorkstreamLiaisonCapable(state, 'runtime:env-old')).toBe(false)
+      expect(selectWorkstreamLiaisonCapable(state, 'ssh:box')).toBe(false)
+    })
+
+    it('locates a paired record by its owning environment, not the home host it serialized', () => {
+      const status = (capabilities: string[]) =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the selector reads only `status.capabilities` from a host status.
+        ({ status: { capabilities }, checkedAt: 1 }) as unknown as RuntimeEnvironmentStatus
+      const on = { workerCap: 4, defaultWorkerAgent: null, liaisonEnabled: true }
+      const state = {
+        workstreamsById: {
+          paired: makeWorkstream('paired', { settings: on }),
+          legacy: makeWorkstream('legacy', { settings: on }),
+          mine: makeWorkstream('mine', { settings: on })
+        },
+        workstreamOwnerEnvironmentById: { paired: 'env-new', legacy: 'env-old' },
+        runtimeStatusByEnvironmentId: new Map([
+          ['env-new', status(['workstream-liaison.v1'])],
+          ['env-old', status(['workstreams.v1'])]
+        ])
+      }
+
+      expect(selectWorkstreamHomeHostId(state, state.workstreamsById.paired)).toBe(
+        'runtime:env-new'
+      )
+      expect(selectWorkstreamHomeHostId(state, state.workstreamsById.mine)).toBe('local')
+      expect(selectWorkstreamHasDashboard(state, 'paired')).toBe(true)
+      expect(selectWorkstreamHasDashboard(state, 'legacy')).toBe(false)
+      expect(selectWorkstreamHasDashboard(state, 'mine')).toBe(true)
+    })
+  })
+
+  describe('dashboard availability', () => {
+    const status = (capabilities: string[]) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the selector reads only `status.capabilities` from a host status.
+      ({ status: { capabilities }, checkedAt: 1 }) as unknown as RuntimeEnvironmentStatus
+
+    it('is available with the liaison off on a capable host', () => {
+      const state = {
+        workstreamsById: { off: makeWorkstream('off') },
+        runtimeStatusByEnvironmentId: new Map<string, RuntimeEnvironmentStatus>()
+      }
+
+      expect(selectWorkstreamHasDashboard(state, 'off')).toBe(true)
+    })
+
+    it('is unavailable on a host that predates the liaison, with the liaison on or off', () => {
+      const on = { workerCap: 4, defaultWorkerAgent: null, liaisonEnabled: true }
+      const state = {
+        workstreamsById: {
+          off: makeWorkstream('off'),
+          on: makeWorkstream('on', { settings: on })
+        },
+        workstreamOwnerEnvironmentById: { off: 'env-old', on: 'env-old' },
+        runtimeStatusByEnvironmentId: new Map([['env-old', status(['workstreams.v1'])]])
+      }
+
+      expect(selectWorkstreamHasDashboard(state, 'off')).toBe(false)
+      expect(selectWorkstreamHasDashboard(state, 'on')).toBe(false)
+    })
+
+    it('is unavailable for an archived or missing workstream', () => {
+      const state = {
+        workstreamsById: {
+          gone: makeWorkstream('gone', { archivedAt: '2026-02-01T00:00:00.000Z' })
+        },
+        runtimeStatusByEnvironmentId: new Map<string, RuntimeEnvironmentStatus>()
+      }
+
+      expect(selectWorkstreamHasDashboard(state, 'gone')).toBe(false)
+      expect(selectWorkstreamHasDashboard(state, 'missing')).toBe(false)
+    })
+  })
+
+  describe('selectWorkstreamQuestions', () => {
+    const ORCH = 'orch-session'
+    const LIAISON = 'liaison-session'
+    const paneOf = (id: string) =>
+      structuredAgentSessionPaneKey(structuredAgentSessionTabId(id), id)
+    const ask = (askId: string, paneKey: string, status: AskStatus = 'pending'): AskCardModel => ({
+      askId,
+      paneKey,
+      status,
+      spec: null,
+      partial: {}
+    })
+    const base = makeWorkstream('ws_a')
+    const workstream = (overrides: Partial<Workstream> = {}): Workstream =>
+      makeWorkstream('ws_a', {
+        orchestrator: { ...base.orchestrator, agentSessionId: ORCH },
+        liaison: {
+          agent: 'claude',
+          model: null,
+          agentSessionId: LIAISON,
+          providerSessionId: null,
+          runId: 'run-1',
+          state: 'running',
+          restarts: []
+        },
+        ...overrides
+      })
+
+    it('counts open asks on the orchestrator and liaison panes and skips terminal ones', () => {
+      const state = makeState([workstream()], {
+        pendingAsksByPaneKey: {
+          [paneOf(ORCH)]: [ask('a1', paneOf(ORCH)), ask('a2', paneOf(ORCH), 'answered')],
+          [paneOf(LIAISON)]: [ask('a3', paneOf(LIAISON))]
+        }
+      })
+
+      expect(selectWorkstreamQuestions(state, 'ws_a')).toEqual({
+        decisions: 0,
+        liaison: 1,
+        orchestrator: 1,
+        escalations: 0
+      })
+    })
+
+    it('does not count an ask that backs a decision twice', () => {
+      const waiting = decision(1, { state: 'waiting-on-you', settlement: null, askId: 'a1' })
+      const state = makeState([workstream({ decisions: [waiting] })], {
+        pendingAsksByPaneKey: { [paneOf(LIAISON)]: [ask('a1', paneOf(LIAISON))] }
+      })
+
+      expect(selectWorkstreamQuestions(state, 'ws_a')).toMatchObject({
+        decisions: 1,
+        liaison: 0
+      })
+    })
+
+    it('does not count a decision that is batched and not yet sent', () => {
+      const unsent = decision(1, {
+        state: 'waiting-on-you',
+        settlement: null,
+        batchId: 'batch-1',
+        sentAt: null
+      })
+
+      expect(
+        selectWorkstreamQuestions(makeState([workstream({ decisions: [unsent] })]), 'ws_a')
+      ).toMatchObject({ decisions: 0 })
+    })
+
+    it('keeps the same object while the counts hold', () => {
+      const state = makeState([workstream()])
+      const first = selectWorkstreamQuestions(state, 'ws_a')
+
+      expect(selectWorkstreamQuestions({ ...state }, 'ws_a')).toBe(first)
+      expect(selectWorkstreamQuestions(makeState([]), 'ws_missing')).toEqual({
+        decisions: 0,
+        liaison: 0,
+        orchestrator: 0,
+        escalations: 0
+      })
+    })
+
+    it('counts a blocked orchestrator chat as one question', () => {
+      const home = {
+        hostId: 'local',
+        workspaceKey: 'worktree:wt-a',
+        folderPath: '/ws/ws_a'
+      } as const
+      const state = makeState(
+        [workstream({ home, orchestrator: { ...base.orchestrator, agentSessionId: PANE_A } })],
+        {
+          agentStatusByPaneKey: { [PANE_A]: entry(PANE_A, 'tab-a', 'wt-a', 'blocked') }
+        }
+      )
+
+      expect(selectWorkstreamQuestions(state, 'ws_a')).toMatchObject({
+        liaison: 0,
+        orchestrator: 1
+      })
+    })
+
+    it('counts a blocked liaison chat as one question', () => {
+      const home = {
+        hostId: 'local',
+        workspaceKey: 'worktree:wt-a',
+        folderPath: '/ws/ws_a'
+      } as const
+      const state = makeState(
+        [
+          workstream({
+            home,
+            liaison: {
+              agent: 'claude',
+              model: null,
+              agentSessionId: PANE_A,
+              providerSessionId: null,
+              runId: 'run-1',
+              state: 'running',
+              restarts: []
+            }
+          })
+        ],
+        { agentStatusByPaneKey: { [PANE_A]: entry(PANE_A, 'tab-a', 'wt-a', 'blocked') } }
+      )
+
+      expect(selectWorkstreamQuestions(state, 'ws_a')).toMatchObject({
+        liaison: 1,
+        orchestrator: 0
+      })
+    })
+
+    it('adds orchestrator and liaison asks to the row signal count', () => {
+      const withAsks = workstream()
+      const state = makeState([withAsks], {
+        pendingAsksByPaneKey: {
+          [paneOf(ORCH)]: [ask('a1', paneOf(ORCH))],
+          [paneOf(LIAISON)]: [ask('a2', paneOf(LIAISON))]
+        }
+      })
+
+      expect(selectWorkstreamRowSignal(state, withAsks)).toEqual({ kind: 'needs-you', count: 2 })
+    })
+  })
+
+  describe('selectWorkstreamRowSignal', () => {
+    const home = { hostId: 'local', workspaceKey: 'worktree:wt-a', folderPath: '/ws/ws_a' } as const
+    const waiting = (number: number) =>
+      decision(number, { state: 'waiting-on-you', settlement: null })
+
+    function liaisonRecord(
+      state: 'running' | 'stopped',
+      agentSessionId = 'liaison-session'
+    ): NonNullable<Workstream['liaison']> {
+      return {
+        agent: 'claude',
+        model: null,
+        agentSessionId,
+        providerSessionId: null,
+        runId: 'run-1',
+        state,
+        restarts: []
+      }
+    }
+
+    function withLiaison(
+      state: 'running' | 'stopped',
+      overrides: Partial<Workstream> = {}
+    ): Workstream {
+      return makeWorkstream('ws_a', {
+        settings: { workerCap: 4, defaultWorkerAgent: null, liaisonEnabled: true },
+        liaison: liaisonRecord(state),
+        ...overrides
+      })
+    }
+
+    function signalFor(workstream: Workstream, overrides: Partial<WorkstreamSessionState> = {}) {
+      return selectWorkstreamRowSignal(makeState([workstream], overrides), workstream)
+    }
+
+    it('counts decisions waiting on you together with member sessions needing you', () => {
+      const workstream = withLiaison('running', {
+        members: [member('worktree:wt-a')],
+        decisions: [waiting(1)]
+      })
+
+      const signal = signalFor(workstream, {
+        pendingAsksByPaneKey: {
+          [PANE_A]: [
+            { askId: 'ask-1', paneKey: PANE_A, status: 'pending', spec: null, partial: {} }
+          ]
+        }
+      })
+
+      expect(signal).toEqual({ kind: 'needs-you', count: 2 })
+    })
+
+    it('counts waiting decisions with the liaison off', () => {
+      const workstream = makeWorkstream('ws_a', { decisions: [waiting(1), waiting(2)] })
+
+      expect(signalFor(workstream)).toEqual({ kind: 'needs-you', count: 2 })
+    })
+
+    it('puts needs-you ahead of a stopped liaison', () => {
+      const workstream = withLiaison('stopped', { decisions: [waiting(1)] })
+
+      expect(signalFor(workstream)).toEqual({ kind: 'needs-you', count: 1 })
+    })
+
+    it('flags a liaison that is on but stopped when nothing waits on you', () => {
+      expect(signalFor(withLiaison('stopped'))).toEqual({ kind: 'liaison-down' })
+    })
+
+    it('does not flag a stopped liaison that is switched off', () => {
+      const off = makeWorkstream('ws_a', { liaison: liaisonRecord('stopped') })
+
+      expect(signalFor(off)).toEqual({ kind: 'idle' })
+    })
+
+    it('shows working while a member session is working', () => {
+      const workstream = makeWorkstream('ws_a', { members: [member('worktree:wt-a')] })
+
+      expect(signalFor(workstream)).toEqual({ kind: 'working' })
+    })
+
+    it('shows working while the orchestrator session is working', () => {
+      const base = makeWorkstream('ws_a', { home })
+      const workstream = {
+        ...base,
+        orchestrator: { ...base.orchestrator, agentSessionId: PANE_A }
+      }
+
+      expect(signalFor(workstream)).toEqual({ kind: 'working' })
+    })
+
+    it('shows working while the liaison session is working', () => {
+      const workstream = withLiaison('running', { home })
+      const working = { ...workstream, liaison: liaisonRecord('running', PANE_A) }
+
+      expect(signalFor(working)).toEqual({ kind: 'working' })
+      expect(signalFor(workstream)).toEqual({ kind: 'idle' })
+    })
+
+    it('is idle when nothing waits, fails or runs', () => {
+      expect(signalFor(makeWorkstream('ws_a'))).toEqual({ kind: 'idle' })
+    })
+
+    it('hands back the same object while the signal holds', () => {
+      const workstream = makeWorkstream('ws_a', { decisions: [waiting(1)] })
+      const first = signalFor(workstream)
+
+      expect(signalFor(workstream)).toBe(first)
     })
   })
 })

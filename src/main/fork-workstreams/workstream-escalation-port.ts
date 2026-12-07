@@ -42,7 +42,16 @@ const STABLE_CODE_FOR_WORKSTREAM_ERROR = {
   workstream_worker_cap: 'conflict',
   attachment_outside_workstream: 'invalid_argument',
   attachment_too_large: 'invalid_argument',
-  attachment_source_missing: 'not_found'
+  attachment_source_missing: 'not_found',
+  decision_not_found: 'not_found',
+  decision_state: 'conflict',
+  decision_on_floor: 'conflict',
+  precedent_not_allowed: 'invalid_argument',
+  rule_not_found: 'not_found',
+  caller_not_allowed: 'unauthorized',
+  liaison_not_enabled: 'conflict',
+  liaison_cannot_start_workers: 'conflict',
+  summary_invalid: 'invalid_argument'
 } as const satisfies Record<WorkstreamErrorCode, StableErrorCode>
 
 /** A refusal on the public error contract: the stable code carries the class, `reason` the exact cause. */

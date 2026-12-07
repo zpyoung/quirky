@@ -35,7 +35,27 @@ const mocks = vi.hoisted(() => {
 })
 
 vi.mock('./use-composer-attachments', () => ({ useComposerAttachments: () => mocks.attachments }))
-vi.mock('./Mentions', () => ({ useFileSearch: () => ({ items: [], unavailable: false }) }))
+vi.mock('./Mentions', () => ({
+  useFileSearch: (_workspace: unknown, query: string | null) => ({
+    items: query === null ? [] : ['src/app.ts'],
+    unavailable: false
+  })
+}))
+vi.mock('./use-peer-suggestions', () => ({
+  usePeerSuggestions: ({ open }: { open: boolean }) =>
+    open
+      ? [
+          {
+            id: 'peer:fable',
+            group: 'Saved peers',
+            label: 'fable',
+            source: 'peer',
+            token: 'fable',
+            insert: 'pill'
+          }
+        ]
+      : []
+}))
 vi.mock('./QueuedList', () => ({ QueuedList: () => <div data-testid="queue" /> }))
 
 const SCOPE = 'agent-session:composer-test'
@@ -555,5 +575,73 @@ describe('Composer skill menu', () => {
     expect(document.querySelector('.cm-composer-pill-skill')?.getAttribute('title')).toBe(
       '/skills/pdf/SKILL.md'
     )
+  })
+})
+
+describe('Composer @@ picker', () => {
+  const agents = [
+    {
+      handle: 'neon',
+      kind: 'structured' as const,
+      sessionId: 's2',
+      liveSessionId: 's2',
+      terminalHandle: null,
+      agent: 'codex' as const,
+      name: 'Tests',
+      workspaceId: 'wt-1'
+    }
+  ]
+  const typeInto = (content: HTMLElement, text: string) => {
+    const editor = EditorView.findFromDOM(content)
+    if (!editor) {
+      throw new Error('the editor view was not found')
+    }
+    act(() => {
+      editor.dispatch({
+        changes: { from: 0, to: editor.state.doc.length, insert: text },
+        selection: { anchor: text.length },
+        userEvent: 'input.type'
+      })
+    })
+    return editor
+  }
+
+  it('lists live chats, then saved peers, under @@ and inserts an @@handle pill', () => {
+    const { content } = setup(
+      {
+        workspace: { terminalTabId: 'tab-1', paneKey: 'tab-1:s1', agent: 'claude' },
+        mentions: { agents, refresh: vi.fn() },
+        peers: { target: { kind: 'local' }, sessionId: 's1' }
+      },
+      ''
+    )
+    const editor = typeInto(content, '@@')
+
+    expect(screen.getByText('Live chats')).toBeInTheDocument()
+    expect(screen.getByText('Saved peers')).toBeInTheDocument()
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      expect.stringContaining('@@neon'),
+      expect.stringContaining('fable')
+    ])
+
+    fireEvent.click(screen.getByRole('option', { name: /@@neon/ }))
+    expect(editor.state.doc.toString()).toBe('@@neon ')
+    expect(document.querySelector('.cm-composer-pill-agent')?.textContent).toBe('@@neon')
+  })
+
+  it('lists only files under a single @', () => {
+    const { content } = setup(
+      {
+        workspace: { terminalTabId: 'tab-1', paneKey: 'tab-1:s1', agent: 'claude' },
+        mentions: { agents, refresh: vi.fn() },
+        peers: { target: { kind: 'local' }, sessionId: 's1' }
+      },
+      ''
+    )
+    typeInto(content, '@')
+
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      expect.stringContaining('src/app.ts')
+    ])
   })
 })

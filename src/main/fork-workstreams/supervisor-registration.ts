@@ -3,15 +3,26 @@ import { agentSessionProviderHandleChainHead } from '../../shared/agent-session-
 import { isAgentSessionQuirkyStopCause } from '../../shared/agent-session-quirky-stop'
 import type { PublicEvent } from '../../shared/public-rpc/public-events'
 import { isQuirkySessionId } from '../../shared/quirky-session-address'
-import { structuredAgentSessionTabId } from '../../shared/structured-agent-session-projection'
+import {
+  structuredAgentSessionPaneKey,
+  structuredAgentSessionTabId
+} from '../../shared/structured-agent-session-projection'
+import { holdKeyOf } from '../../shared/avatar/avatar-hold-keys'
+import { DECISION_REQUEST_ID_PREFIX } from '../../shared/fork-workstreams/workstream-decision-types'
 import type { WorkstreamRollup, Workstream } from '../../shared/fork-workstreams/workstream-types'
+import type { NotificationDispatchRequest } from '../../shared/notification-settings-types'
+import { isAvatarPresent, offerToAvatar, resolveAvatarItem } from '../avatar/avatar-offer'
+import { escalationOfferInput } from '../avatar/avatar-offer-inputs'
 import { getActiveNotificationDeliveryService } from '../notifications/notification-delivery-service'
 import { activeNotificationsById } from '../ipc/native-notification-lifecycle'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/structured-session-lineage'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { setWorkspaceQuietPredicate } from '../runtime/workspace-notification-mute'
 import { setWorkstreamEscalationHandler } from './workstream-escalation-port'
-import { WorkstreamEscalations } from './workstream-escalation'
+import { WorkstreamDecisions, setWorkstreamDecisions } from './workstream-decisions'
+import type { DecisionNotice, DecisionTarget } from './workstream-decisions'
+import { WorkstreamEscalations, escalationAskRegistry } from './workstream-escalation'
+import { setLiaisonStateListener } from './workstream-liaison-lifecycle'
 import { WorkstreamMemberIndex } from './workstream-member-index'
 import { createMilestoneNotifier } from './workstream-milestone'
 import {
@@ -24,10 +35,12 @@ import {
   WorkstreamSupervisor,
   type OrchestratorRuntime,
   type WorkstreamSignal,
+  type WorkstreamSignalKind,
   type WorkstreamSignalMailbox
 } from './workstream-supervisor'
 
 const STARTUP_CHECK_DELAY_MS = 10_000
+const DECISION_BATCH_NOTIFICATION_PREFIX = 'workstream-decisions:'
 
 type SupervisionPorts = Pick<
   WorkstreamPorts,
@@ -35,6 +48,7 @@ type SupervisionPorts = Pick<
   | 'launchOrchestrator'
   | 'mintOrchestratorSessionId'
   | 'terminalWorkersWaiting'
+  | 'quietWorkers'
   | 'memberExists'
 >
 
@@ -69,6 +83,63 @@ function readAgentRows(runtime: QuirkyRuntimeService): RollupAgentRow[] {
     }))
 }
 
+function decisionPaneKey(workstream: Workstream, target: DecisionTarget): string | null {
+  const sessionId =
+    target === 'liaison'
+      ? (workstream.liaison?.agentSessionId ?? null)
+      : workstream.orchestrator.agentSessionId
+  return sessionId
+    ? structuredAgentSessionPaneKey(structuredAgentSessionTabId(sessionId), sessionId)
+    : null
+}
+
+function dispatchDecisionNotice(notice: DecisionNotice): void {
+  const isBatch = notice.notificationId.startsWith(DECISION_BATCH_NOTIFICATION_PREFIX)
+  void Promise.resolve(
+    getActiveNotificationDeliveryService()?.dispatch({
+      source: isBatch ? 'workstream-decisions' : 'pending-ask',
+      title: notice.title,
+      body: notice.body,
+      notificationId: notice.notificationId,
+      attentionKey: `workstream-decision:${notice.notificationId}`,
+      worktreeId: notice.worktreeId,
+      paneKey: notice.paneKey,
+      ...(notice.workstream ? { workstreamId: notice.workstream.workstreamId } : {}),
+      ...(notice.surface ? { surface: notice.surface } : {}),
+      isActiveWorktree: false
+    })
+  ).catch((error) => console.warn('[workstreams] decision notification failed', error))
+}
+
+/** False when no worker is working and the orchestrator is idle, so only the user can move things. */
+function workstreamCanMove(
+  runtime: QuirkyRuntimeService,
+  rollup: (workstream: Workstream) => WorkstreamRollup,
+  service: WorkstreamService,
+  workstreamId: string
+): boolean {
+  const { workstream } = service.get(workstreamId)
+  if (rollup(workstream).working > 0) {
+    return true
+  }
+  const paneKey = decisionPaneKey(workstream, 'orchestrator')
+  return readAgentRows(runtime).some((row) => row.paneKey === paneKey && row.phase === 'working')
+}
+
+function dismissNotification(runtime: QuirkyRuntimeService, notificationId: string): void {
+  activeNotificationsById.get(notificationId)?.notification.close()
+  runtime.dismissMobileNotification(notificationId)
+}
+
+const NORMAL_PRIORITY_SIGNAL_KINDS: ReadonlySet<WorkstreamSignalKind> = new Set([
+  'todo-changed',
+  'decision-answered',
+  'orchestrator-report',
+  'user-messaged-orchestrator',
+  'rule-changed',
+  'liaison-changed'
+])
+
 function createMailbox(runtime: QuirkyRuntimeService): WorkstreamSignalMailbox {
   return {
     enqueue: ({ runId, workstreamId, signal }) => {
@@ -78,9 +149,10 @@ function createMailbox(runtime: QuirkyRuntimeService): WorkstreamSignalMailbox {
         subject: `Workstream signal: ${signal.kind}`,
         body: signal.summary,
         type: 'workstream_signal',
-        priority: signal.kind === 'todo-changed' ? 'normal' : 'high',
+        priority: NORMAL_PRIORITY_SIGNAL_KINDS.has(signal.kind) ? 'normal' : 'high',
         payload: JSON.stringify(signal satisfies WorkstreamSignal),
-        runId
+        runId,
+        ...(signal.envelope?.threadId ? { threadId: signal.envelope.threadId } : {})
       })
       runtime.notifyMessageArrived(message.to_handle, message.type)
       return message.id
@@ -163,7 +235,14 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
   const rollup = createWorkstreamRollupPort({
     readAgentRows: () => readAgentRows(runtime),
     openEscalationWorkerSessionIds: (workstreamId) =>
-      escalations?.openWorkerSessionIds(workstreamId) ?? []
+      escalations?.openWorkerSessionIds(workstreamId) ?? [],
+    readOpenAsks: () => {
+      try {
+        return runtime.getAskServices().registry.listOpen()
+      } catch {
+        return []
+      }
+    }
   })
 
   return {
@@ -173,35 +252,65 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
       app.on('before-quit', () => {
         quitting = true
       })
+      const registry = escalationAskRegistry(() => runtime.getAskServices().registry)
+      const decisions = new WorkstreamDecisions({
+        workstreams: {
+          get: (id) => service.get(id),
+          resolveId: (id, caller) => service.resolveId(id, caller),
+          mutate: (id, change) => service.mutate(id, change),
+          activeIds: async () => (await service.list({})).map((summary) => summary.id)
+        },
+        registry,
+        signal: (workstreamId, target, signal) => supervisor.signal(workstreamId, signal, target),
+        notify: dispatchDecisionNotice,
+        dismissNotice: (notificationId) => dismissNotification(runtime, notificationId),
+        canMove: (workstreamId) => workstreamCanMove(runtime, rollup, service, workstreamId),
+        paneKeyFor: decisionPaneKey,
+        roleOf: (workstreamId, caller) => service.roleFor(workstreamId, caller),
+        now: Date.now,
+        setTimer: (run, delayMs) => {
+          const timer = setTimeout(run, delayMs)
+          timer.unref()
+          return () => clearTimeout(timer)
+        },
+        avatar: { isPresent: isAvatarPresent, offer: offerToAvatar, resolve: resolveAvatarItem }
+      })
       const escalationHandler = new WorkstreamEscalations({
         workstreams: service,
-        registry: {
-          register: (spec, origin, options) =>
-            runtime.getAskServices().registry.register(spec, origin, options),
-          answer: (askId, answers, skipped) =>
-            runtime.getAskServices().registry.answer(askId, answers, skipped),
-          cancel: (askId, by) => runtime.getAskServices().registry.cancel(askId, by),
-          onAskChanged: (listener) => runtime.getAskServices().registry.onAskChanged(listener)
-        },
+        registry,
+        decisions,
         signal: (workstreamId, signal) => supervisor.signal(workstreamId, signal),
         notify: (notice) => {
-          void Promise.resolve(
-            getActiveNotificationDeliveryService()?.dispatch({
-              source: 'pending-ask',
-              title: notice.title,
-              body: notice.body,
-              notificationId: `ask-pending-${notice.askId}`,
-              attentionKey: `workstream-escalation:${notice.askId}`,
+          const request: NotificationDispatchRequest = {
+            source: 'pending-ask',
+            title: notice.title,
+            body: notice.body,
+            notificationId: `ask-pending-${notice.askId}`,
+            attentionKey: `workstream-escalation:${notice.askId}`,
+            worktreeId: notice.worktreeId,
+            paneKey: notice.paneKey,
+            isActiveWorktree: false
+          }
+          const offered = offerToAvatar(
+            escalationOfferInput({
+              askId: notice.askId,
+              workstreamId: notice.workstreamId,
               worktreeId: notice.worktreeId,
-              paneKey: notice.paneKey,
-              isActiveWorktree: false
+              question: notice.body,
+              floor: notice.floor,
+              notice: request
             })
-          ).catch((error) => console.warn('[workstreams] escalation notification failed', error))
+          )
+          if (offered === 'held') {
+            return
+          }
+          void Promise.resolve(getActiveNotificationDeliveryService()?.dispatch(request)).catch(
+            (error) => console.warn('[workstreams] escalation notification failed', error)
+          )
         },
         dismissNotice: (askId) => {
-          const id = `ask-pending-${askId}`
-          activeNotificationsById.get(id)?.notification.close()
-          runtime.dismissMobileNotification(id)
+          dismissNotification(runtime, `ask-pending-${askId}`)
+          resolveAvatarItem(holdKeyOf({ kind: 'workstream-escalation', askId }))
         },
         now: Date.now
       })
@@ -213,8 +322,16 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
         escalations: escalationHandler,
         sessionWorkspace: ports.sessionWorkspace,
         terminalWorkersWaiting: ports.terminalWorkersWaiting,
+        quietWorkers: ports.quietWorkers,
         memberExists: ports.memberExists,
         workerExitReported: (args) => workerExitReported(runtime, args),
+        sessionRecordExists: (sessionId) => {
+          const store = readAgentSessionRecordStore()
+          return store ? store.getRecord(sessionId) !== null : null
+        },
+        launchMissingLiaison: async (workstreamId) => {
+          await service.recoverMissingLiaisonSeat(workstreamId)
+        },
         isShuttingDown: () => quitting,
         now: Date.now,
         setTimer: (run, delayMs) => {
@@ -225,11 +342,25 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
       })
 
       setWorkstreamEscalationHandler(escalationHandler)
+      setWorkstreamDecisions(decisions)
+      setLiaisonStateListener((workstreamId, state) => {
+        const settled =
+          state === 'stopped'
+            ? decisions.onLiaisonStopped(workstreamId)
+            : decisions.onLiaisonRunning(workstreamId)
+        settled.catch((error) =>
+          console.warn('[workstreams] could not move decisions for the liaison', error)
+        )
+      })
       service.setUserTodoChangeHandler(supervisor.onUserTodoChange)
+      service.setSignalHandler((workstreamId, signal, target) =>
+        supervisor.signal(workstreamId, signal, target)
+      )
       service.setMilestoneHandler(
         createMilestoneNotifier({
           sender: () => getActiveNotificationDeliveryService(),
-          now: Date.now
+          now: Date.now,
+          offer: offerToAvatar
         })
       )
       const members = new WorkstreamMemberIndex(service)
@@ -244,11 +375,17 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
         }
         watching = true
         const askServices = runtime.getAskServices()
-        escalationHandler.start(
-          askServices.db
-            .listPending()
-            .map((row) => ({ askId: row.ask_id, requestId: row.request_id }))
-        )
+        const pending = askServices.db
+          .listPending()
+          .map((row) => ({ askId: row.ask_id, requestId: row.request_id }))
+        escalationHandler.start(pending)
+        decisions
+          .start(
+            pending.filter((row) => row.requestId.startsWith(`${DECISION_REQUEST_ID_PREFIX}:`))
+          )
+          .catch((error: unknown) =>
+            console.warn('[workstreams] could not reconcile decision asks', error)
+          )
         runtime.publicEvents.subscribe((event) => forwardWorkerEdges(supervisor, event))
         const store = await runtime.openAgentSessionRecordStore()
         store.onDeathEvidence((sessionId) => void supervisor.onSessionDeath(sessionId))
@@ -259,7 +396,19 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
         )
       })
       void supervisor.start().then(watchWhenActive)
-      const startupCheck = setTimeout(() => void supervisor.checkAll(), STARTUP_CHECK_DELAY_MS)
+      const checkWhenSessionStoreOpen = async (): Promise<void> => {
+        if ((await service.list({})).length > 0) {
+          await runtime.openAgentSessionRecordStore()
+        }
+        await supervisor.checkAll()
+      }
+      const startupCheck = setTimeout(
+        () =>
+          void checkWhenSessionStoreOpen().catch((error: unknown) =>
+            console.warn('[workstreams] startup supervision check failed', error)
+          ),
+        STARTUP_CHECK_DELAY_MS
+      )
       startupCheck.unref()
     }
   }

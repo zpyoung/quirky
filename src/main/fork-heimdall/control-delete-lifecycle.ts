@@ -2,6 +2,7 @@ import type {
   WatcherCommandResult,
   WatcherOwnerFence
 } from '../../shared/fork-heimdall/fleet-types'
+import type { WatcherLedger } from '../../shared/fork-heimdall/ledger-types'
 import type { EnrollmentRecord, EnrollmentStore } from './enrollment-store'
 import type { LeaseStore } from './lease-store'
 import type { WatcherRunnerControlLifecycle } from './runner-control-lifecycle'
@@ -14,6 +15,9 @@ export type WatcherDeletionDependencies = {
   runner(watcherId: string): WatcherRunner | null
   removeRunner(watcherId: string): void
   purgeKindData(enrollment: EnrollmentRecord): Promise<void>
+  readLedger(watcherId: string): WatcherLedger
+  /** Runs after the delete commits, with the ledger as it stood before the delete dropped it. */
+  onDeleted?(ledger: WatcherLedger): void
   owns(enrollment: EnrollmentRecord): boolean
   now(): number
   changed(): void
@@ -50,12 +54,16 @@ export class WatcherDeletionLifecycle {
           .release(fenced.enrollment.workspaceKey, leaseGuard.holder, leaseGuard.epoch)
           .catch(() => {})
       }
+      const ledger = this.dependencies.onDeleted ? this.dependencies.readLedger(watcherId) : null
       const commit = this.dependencies.enrollments.deleteWatcher(watcherId, expectedOwner)
       if (commit.status === 'refused') {
         return refused(commit.reason, commit.detail)
       }
       this.dependencies.removeRunner(watcherId)
       deleted = true
+      if (ledger) {
+        this.dependencies.onDeleted?.(ledger)
+      }
       this.dependencies.changed()
       await this.dependencies.purgeKindData(fenced.enrollment)
       this.dependencies.enrollments.completeKindPurge(watcherId)

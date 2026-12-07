@@ -64,6 +64,7 @@ import {
 import { selectRuntimeHookAgentRowForPane } from './runtime-mobile-agent-status-projection'
 import type { TerminalAgent } from '../../shared/terminal-agent'
 import { makePaneKey } from '../../shared/stable-pane-id'
+import { installHostConsults } from '../native-chat/consult/consult-runtime-wiring'
 
 // Switch point: a window-fed build keeps no sidebar facts layer.
 const QuirkyRuntimeSidebarBase: typeof QuirkyRuntimeWithAgentTransitions =
@@ -73,6 +74,11 @@ const QuirkyRuntimeSidebarBase: typeof QuirkyRuntimeWithAgentTransitions =
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
 class QuirkyRuntimeService extends QuirkyRuntimeSidebarBase {
+  override async ensureStructuredAgentSessionHost(): Promise<void> {
+    await super.ensureStructuredAgentSessionHost()
+    installHostConsults(this)
+  }
+
   /** This runtime as its sidebar facts layer; null unless built with QUIRKY_SIDEBAR_INPUTS=main. */
   get sidebarFacts() {
     return sidebarFactsRuntime(this)

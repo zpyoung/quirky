@@ -223,14 +223,11 @@ export class RuntimeClient {
           compatibilityInvocationId:
             orchestrationRequestId ?? this.orchestrationCompatibility.compatibilityInvocationId
         }
-      : method.startsWith('agentSession.view.') ||
-          method === 'ask.register' ||
-          method === 'agentMention.send'
-        ? {
-            orchestrationCompatibilityEvidence:
-              this.orchestrationCompatibility.orchestrationCompatibilityEvidence
-          }
-        : {}
+      : // every method: the host keys the workstream boundary and issue attribution on it
+        {
+          orchestrationCompatibilityEvidence:
+            this.orchestrationCompatibility.orchestrationCompatibilityEvidence
+        }
     const envelope = {
       orchestrationCapability: options?.orchestrationCapability,
       orchestrationContractVersion: method.startsWith('orchestration.')

@@ -34,6 +34,9 @@ export type RuntimeClientSettings = Pick<
   | 'nativeChatPermissionMode'
   | 'nativeChatUnsharedSkills'
   | 'agentNativeChatPermissionModes'
+  | 'consultPeers'
+  | 'consultBudgetPerMessage'
+  | 'debateDefaultRounds'
 > & {
   /** Older clients still read these; none is persisted or accepted as an update. */
   experimentalNativeChat?: boolean
@@ -76,6 +79,7 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'nativeChatPermissionMode'
   | 'nativeChatUnsharedSkills'
   | 'defaultAgentOpensChat'
+  | 'debateDefaultRounds'
 > & {
   /** `null` clears it, so the host picks the first runnable engine. */
   newChatEngine?: GlobalSettings['newChatEngine'] | null

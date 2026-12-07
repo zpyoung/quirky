@@ -34,7 +34,10 @@ import {
 } from './federated-worker-start-receipts'
 import { parseTaskDeps } from '../worker/task-deps-argument'
 import { releaseRetriedWorkerTerminal } from '../worker/retried-worker-terminal-release'
-import { registerWorkstreamOwnedWorktree } from '../worker/worker-worktree-creation'
+import {
+  registerWorkstreamOwnedWorktree,
+  type WorkstreamMembershipReceipt
+} from '../worker/worker-worktree-creation'
 import { getWorkstreamWorkerHooks } from '../../../../orchestration/workstream-worker-hooks'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host'
 
@@ -242,6 +245,7 @@ export async function startFederatedWorker(args: {
         residualResources: remote.residualResources
       })
       const readyWorker = db.markWorkerDispatchReady(started.dispatch.id)
+      let workstreamMembership: WorkstreamMembershipReceipt | undefined
       if (workstream && remote.worktreeId) {
         const reportedBranch =
           'branch' in remote && typeof remote.branch === 'string' ? remote.branch : undefined
@@ -251,7 +255,7 @@ export async function startFederatedWorker(args: {
             server.name
           )
         }
-        await registerWorkstreamOwnedWorktree({
+        workstreamMembership = await registerWorkstreamOwnedWorktree({
           workstreamId: workstream.workstreamId,
           hostId: workstreamHostId,
           worktreeId: remote.worktreeId,
@@ -270,7 +274,8 @@ export async function startFederatedWorker(args: {
         launch,
         timeoutMs: budgets.readinessTimeoutMs,
         effects: remote.effects ?? [],
-        residualResources: remote.residualResources ?? []
+        residualResources: remote.residualResources ?? [],
+        ...(workstreamMembership ? { workstreamMembership } : {})
       }
     }
     if (remote.state === 'outcome_unknown') {

@@ -10,6 +10,7 @@ export type AcpStructuredConnection = Pick<
   AcpAgentConnection,
   | 'initialize'
   | 'forkSession'
+  | 'deleteSession'
   | 'start'
   | 'prompt'
   | 'cancel'

@@ -1,16 +1,17 @@
 #!/usr/bin/env node
 
 /**
- * PreToolUse guard that keeps vitest off this machine.
+ * PreToolUse guard that keeps broad vitest runs off this machine.
  *
  * Reads a Bash tool call on stdin and denies it when it would start vitest
- * locally, pointing the caller at `pnpm test:sandbox` instead. The blocked
- * script names are read from package.json rather than hardcoded, so a renamed
- * or newly added vitest script is covered without editing this file.
+ * locally, except for the one form AGENTS.md documents: a single test file,
+ *   QUIRKY_ALLOW_LOCAL_TESTS=1 pnpm exec vitest run --config config/vitest.config.ts <file>
+ * Anything broader runs on GitHub Actions. The blocked script names are read
+ * from package.json rather than hardcoded, so a renamed or newly added vitest
+ * script is covered without editing this file.
  *
  * Set QUIRKY_ALLOW_LOCAL_TESTS=1 in the environment (settings.local.json or your
- * shell) to disable the guard. An inline `VAR=1 pnpm test` prefix does not
- * reach this process, and is rejected with that explanation.
+ * shell) to disable the guard entirely.
  */
 
 import { readFileSync } from 'node:fs'
@@ -42,6 +43,31 @@ const WRAPPER_VALUE_FLAGS = new Map([
   ['sudo', new Set(['-u', '--user', '-g', '--group', '-C', '-p', '-D', '--chdir'])],
   ['xargs', new Set(['-n', '-I', '-P', '-d', '-a', '-E', '-s', '-L'])]
 ])
+
+/** Shell words that open a compound command; the command they introduce follows them. */
+const SHELL_KEYWORDS = new Set([
+  '!',
+  '{',
+  '}',
+  'do',
+  'elif',
+  'else',
+  'if',
+  'then',
+  'until',
+  'while'
+])
+
+const DOCUMENTED_SINGLE_FILE_PREFIX = [
+  `${OVERRIDE_ENV}=1`,
+  'pnpm',
+  'exec',
+  'vitest',
+  'run',
+  '--config',
+  'config/vitest.config.ts'
+]
+const TEST_FILE_RE = /^[^-*?[\]{}$`][^*?[\]{}$`]*\.(test|spec)\.[cm]?[jt]sx?$/
 
 const PACKAGE_MANAGERS = new Set(['bun', 'npm', 'pnpm', 'yarn'])
 const RUNNER_SUBCOMMANDS = new Set(['dlx', 'exec', 'run', 'run-script', 'x'])
@@ -102,8 +128,9 @@ function findLocalVitestRun(command) {
 }
 
 /**
- * Splits on shell operators while ignoring ones inside quotes, so a quoted
- * `--reporter="a;b"` cannot manufacture a segment boundary.
+ * Splits on shell operators, subshell parentheses and backticks while ignoring
+ * ones inside quotes, so a quoted `--reporter="a;b"` cannot manufacture a
+ * segment boundary. The `&` of a `2>&1` or `&>` redirection is not a boundary.
  */
 function splitSegments(command) {
   const segments = []
@@ -123,7 +150,23 @@ function splitSegments(command) {
       current += character
       continue
     }
-    if (character === ';' || character === '\n' || character === '&' || character === '|') {
+    if (
+      character === '&' &&
+      (command[index - 1] === '>' || command[index + 1] === '>') &&
+      command[index + 1] !== '&'
+    ) {
+      current += character
+      continue
+    }
+    if (
+      character === ';' ||
+      character === '\n' ||
+      character === '&' ||
+      character === '|' ||
+      character === '(' ||
+      character === ')' ||
+      character === '`'
+    ) {
       segments.push(current)
       current = ''
       continue
@@ -134,8 +177,22 @@ function splitSegments(command) {
   return segments.map((segment) => segment.trim()).filter(Boolean)
 }
 
+/** The single-file run AGENTS.md documents, optionally with `2>&1`, and nothing broader. */
+function isDocumentedSingleFileRun(tokens) {
+  const prefix = DOCUMENTED_SINGLE_FILE_PREFIX
+  const rest = tokens.slice(prefix.length)
+  return (
+    prefix.every((token, index) => tokens[index] === token) &&
+    (rest.length === 1 || (rest.length === 2 && rest[1] === '2>&1')) &&
+    TEST_FILE_RE.test(rest[0])
+  )
+}
+
 function inspectSegment(segment, scripts) {
-  const tokens = tokenize(segment)
+  const tokens = stripLeadingKeywords(tokenize(segment))
+  if (isDocumentedSingleFileRun(tokens)) {
+    return null
+  }
   const inlineOverride = tokens.find((token) => token.startsWith(`${OVERRIDE_ENV}=`))
   const words = stripLeadingAssignments(tokens)
   if (words.length === 0) {
@@ -176,6 +233,14 @@ function inspectSegment(segment, scripts) {
 
 function tokenize(segment) {
   return segment.split(/\s+/).filter(Boolean)
+}
+
+function stripLeadingKeywords(tokens) {
+  let index = 0
+  while (index < tokens.length && SHELL_KEYWORDS.has(tokens[index])) {
+    index += 1
+  }
+  return tokens.slice(index)
 }
 
 function stripLeadingAssignments(tokens) {
@@ -222,24 +287,14 @@ function unwrap(words) {
 
 function deny(offence) {
   const lines = [
-    `This command ${offence.reason}, and tests for this repo run on the remote Docker host, never on this machine.`,
+    `This command ${offence.reason}. On this machine, run one test file at a time, exactly as AGENTS.md documents:`,
     '',
-    'Use the sandbox runner instead:',
-    '  pnpm test:sandbox --shards=16 --jobs=8            # full unit suite',
-    '  pnpm test:sandbox --shards=16 --only=3            # one shard',
-    '  pnpm test:sandbox --shards=16 --only=3 -- <args>  # extra vitest args',
+    `  ${DOCUMENTED_SINGLE_FILE_PREFIX.join(' ')} <file>`,
     '',
-    'The host comes from QUIRKY_SANDBOX_DOCKER_HOST, so no --docker-host flag is needed.',
-    'Per-shard logs land in .quirky-sandbox-logs/.'
+    'Run it as its own command (piping its output is fine). Loops, globs, directories,',
+    'extra flags and the package.json test scripts are refused; the full suite runs on',
+    'GitHub Actions once the PR is marked ready.'
   ]
-
-  if (offence.inlineOverride) {
-    lines.push(
-      '',
-      `An inline ${OVERRIDE_ENV}= prefix does not reach this guard — it only sets the`,
-      'variable for the command being launched. Ask the user to set it in the environment.'
-    )
-  }
 
   process.stdout.write(
     `${JSON.stringify({

@@ -5,6 +5,8 @@ import {
   ownerDeviationEscalationId,
   type Deviation
 } from '../../../shared/fork-heimdall/owner/deviation'
+import { offerToAvatar } from '../../avatar/avatar-offer'
+import { heimdallEscalationOfferInput } from '../../avatar/avatar-offer-inputs'
 import type { RunnerLedgerStore } from '../runner-state'
 
 export { ownerDeviationEscalationId }
@@ -255,6 +257,12 @@ export function escalateDeviationToHuman(
     reason: decoded ? encodeReason(decoded.deviation, note, decoded.wakeId) : note
   }
   dependencies.ledgerStore.append(watcherId, entry)
+  offerToAvatar(
+    heimdallEscalationOfferInput(
+      { watcherId, entryId: entry.escalationId, repoId: null, worktreeId: null },
+      note
+    )
+  )
   return entry
 }
 

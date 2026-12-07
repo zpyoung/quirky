@@ -1,6 +1,25 @@
+import type { LiaisonAvatarRule } from '../avatar/avatar-rules'
 import type { WorkspaceKey } from '../folder-workspace-types'
+import type {
+  Decision,
+  DecisionFloor,
+  DecisionOption,
+  DecisionRefs,
+  DecisionState,
+  StandingRule,
+  WorkstreamLiaison
+} from './workstream-decision-types'
+import type { LiaisonSummaryCallerReason, LiaisonSummaryVersion } from './liaison-summary-types'
 
-export type WorkstreamActor = 'user' | 'orchestrator'
+export type {
+  LiaisonSummaryCallerReason,
+  LiaisonSummaryPart,
+  LiaisonSummaryReason,
+  LiaisonSummaryStamp,
+  LiaisonSummaryVersion
+} from './liaison-summary-types'
+
+export type WorkstreamActor = 'user' | 'orchestrator' | 'liaison'
 
 export type TrackerRef = {
   provider: 'jira' | 'linear' | 'github' | 'gitlab' | 'quirky'
@@ -47,12 +66,30 @@ export type ActivityKind =
   | 'milestone'
   | 'closed'
   | 'reopened'
+  | 'decision-requested'
+  | 'decision-settled'
+  | 'decision-reopened'
+  | 'rule-changed'
+  | 'liaison-restarted'
+  | 'liaison-toggled'
+
+export type LiaisonActivityKind = Extract<
+  ActivityKind,
+  | 'decision-requested'
+  | 'decision-settled'
+  | 'decision-reopened'
+  | 'rule-changed'
+  | 'liaison-restarted'
+  | 'liaison-toggled'
+>
 
 export type ActivityEntry = {
   at: string
   kind: ActivityKind
   summary: string
   subject: string | null
+  /** Set on the wire when `kind` was projected to `milestone` so an older client never meets a kind it cannot draw. */
+  liaisonKind?: LiaisonActivityKind
 }
 
 export type OrchestratorState = 'starting' | 'running' | 'restarting' | 'stopped'
@@ -77,6 +114,12 @@ export type WorkstreamHome = {
 export type WorkstreamSettings = {
   workerCap: number
   defaultWorkerAgent: string | null
+  /** Absent on records written before the liaison existed; read as false. */
+  liaisonEnabled?: boolean
+  /** The user lets the orchestrator start workers in worktrees of the workstream's own repos without asking. Absent reads as false. */
+  autoApproveWorkerStarts?: boolean
+  /** The user lets the orchestrator mark its draft PR ready for review once its QA passes; merging stays the user's. Absent reads as false. */
+  markReadyAfterQa?: boolean
 }
 
 export type Workstream = {
@@ -97,6 +140,14 @@ export type Workstream = {
   members: Member[]
   todos: Todo[]
   activity: ActivityEntry[]
+  /** The liaison fields are absent on records written before the liaison existed; the schema fills defaults on read. */
+  liaison?: WorkstreamLiaison | null
+  decisions?: Decision[]
+  rules?: StandingRule[]
+  /** Absent on records written before the liaison summary existed; the schema fills defaults on read. */
+  liaisonSummaries?: LiaisonSummaryVersion[]
+  liaisonSummarySeenVersion?: number
+  lastOrchestratorReportAt?: string | null
 }
 
 export type ClosePreviewReview = 'none' | 'open' | 'draft' | 'merged' | 'closed' | 'unknown'
@@ -114,10 +165,20 @@ export type ClosePreview = {
   members: ClosePreviewMember[]
 }
 
+/** Questions waiting on the user, split by who asked; see workstream-questions.ts. */
+export type WorkstreamQuestionCounts = {
+  decisions: number
+  liaison: number
+  orchestrator: number
+  escalations: number
+}
+
 export type WorkstreamRollup = {
   needsYou: number
   working: number
   done: number
+  /** Absent from servers that predate question indicators. */
+  questions?: WorkstreamQuestionCounts
 }
 
 export type WorkstreamSummary = {
@@ -154,6 +215,8 @@ export type WorkstreamUpdateSettingsParams = {
   id: string
   workerCap?: number
   defaultWorkerAgent?: string
+  autoApproveWorkerStarts?: boolean
+  markReadyAfterQa?: boolean
 }
 
 export type WorkstreamMemberParams = { id: string; hostId: string; workspaceKey: WorkspaceKey }
@@ -177,6 +240,7 @@ export type WorkstreamEscalateParams = {
   requestId?: string
   question: string
   options: WorkstreamEscalateOption[]
+  floor?: DecisionFloor
 }
 export type WorkstreamEscalateResult = { escalationId: string }
 
@@ -195,3 +259,65 @@ export type WorkstreamAttachFileResult = { destinationPath: string }
 
 export type WorkstreamIdParams = { id: string }
 export type WorkstreamCloseCommitParams = { id: string; removeWorkspaceKeys: string[] }
+
+export type WorkstreamDecisionRequestParams = {
+  id?: string
+  question: string
+  options: DecisionOption[]
+  refs?: Partial<DecisionRefs>
+  floor?: DecisionFloor
+  workerSessionId?: string
+  requestId?: string
+}
+export type WorkstreamDecisionSettleParams = {
+  id?: string
+  decisionId: string
+  optionId?: string
+  text?: string
+  precedentId: string
+}
+export type WorkstreamDecisionPassParams = {
+  id?: string
+  decisionId: string
+  question?: string
+  options?: DecisionOption[]
+}
+export type WorkstreamDecisionAnswerParams = {
+  id: string
+  decisionId: string
+  optionId?: string
+  text?: string
+}
+export type WorkstreamDecisionReopenParams = WorkstreamDecisionAnswerParams
+export type WorkstreamDecisionListParams = { id?: string; state?: DecisionState }
+export type WorkstreamDecisionResult = { decision: Decision }
+export type WorkstreamDecisionListResult = {
+  decisions: Decision[]
+  rules: StandingRule[]
+  /** The avatar's rules that guide this liaison (`rulesGuidingLiaison`); absent from older hosts and where no avatar runs. */
+  avatarRules?: LiaisonAvatarRule[]
+}
+export type WorkstreamReportParams = {
+  id?: string
+  text: string
+  milestone?: boolean
+  refs?: Partial<DecisionRefs>
+}
+export type WorkstreamDirectiveParams = {
+  id?: string
+  text: string
+  refs?: Partial<DecisionRefs>
+}
+export type WorkstreamRuleAddParams = { id?: string; text: string; fromDecisionId?: string }
+export type WorkstreamRuleAddResult = { rule: StandingRule }
+export type WorkstreamRuleRemoveParams = { id?: string; ruleId: string }
+export type WorkstreamSetLiaisonEnabledParams = { id: string; enabled: boolean }
+export type WorkstreamSummarySetParams = {
+  id?: string
+  whereThingsStand: string
+  next: string
+  risks?: string
+  reason: LiaisonSummaryCallerReason
+}
+export type WorkstreamSummarySetResult = { workstream: Workstream; stored: boolean }
+export type WorkstreamSummaryMarkSeenParams = { id: string; version: number }

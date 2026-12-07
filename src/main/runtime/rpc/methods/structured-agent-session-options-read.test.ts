@@ -259,3 +259,51 @@ describe('the unified skill catalog for each client', () => {
     expect(projectCommandsEvent(STRUCTURED_CLIENT, { type: 'end' })).toEqual({ type: 'end' })
   })
 })
+
+describe("agentSession.options' peer", () => {
+  let record: AgentSessionRecord | null = null
+
+  beforeEach(() => {
+    record = null
+    setStructuredAgentSessionHost(
+      Object.assign(hostStub(), { deps: { store: { getRecord: () => record } } })
+    )
+  })
+
+  const peerOf = (retiredAt: number | null): NonNullable<AgentSessionRecord['peerOf']> => ({
+    leadSessionId: 'session-lead',
+    peerKey: 'saved:peer-1',
+    peer: {
+      name: 'fable',
+      agent: 'claude',
+      model: 'claude-fable-5-2',
+      effort: null,
+      color: 'peer-2',
+      harnessVersion: null
+    },
+    lastContextItemId: null,
+    retiredAt
+  })
+
+  it.each([
+    [
+      'a serving peer',
+      () => peerOf(null),
+      { leadSessionId: 'session-lead', name: 'fable', peerKey: 'saved:peer-1', retired: false }
+    ],
+    // a retired peer's tab still must not grow a composer, so it stays a peer, marked retired
+    [
+      'a retired peer',
+      () => peerOf(5),
+      { leadSessionId: 'session-lead', name: 'fable', peerKey: 'saved:peer-1', retired: true }
+    ],
+    ['an ordinary chat', () => undefined, null]
+  ] as const)('describes the peer for %s', async (_label, makePeerOf, expected) => {
+    const peer = makePeerOf()
+    record = { ...agentSessionRecordFixture(), ...(peer ? { peerOf: peer } : {}) }
+
+    const response = await call('agentSession.options', { sessionId: SESSION }, STRUCTURED_CLIENT)
+
+    expect(response).toMatchObject({ ok: true, result: { peer: expected } })
+  })
+})

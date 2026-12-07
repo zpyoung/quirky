@@ -22,6 +22,7 @@ import type { AgentMessageSource } from './agent-session-message-source'
 import type { AgentSessionExecutionOptions } from './agent-session-execution-options'
 import type { AgentJournalV1ChatItem } from './agent-session-journal-v1-items'
 import type { AgentJournalBrainstormItem } from './agent-session-brainstorm/brainstorm-journal-items'
+import type { AgentJournalConsultItem } from './consult/consult-journal-items'
 import type { AgentJournalSkillUseItem } from './agent-session-skill-use-item'
 import type { AgentJournalSwitchItem } from './agent-session-switch-item'
 import type { AgentJournalMentionItem } from './agent-session-mention-item'
@@ -384,6 +385,7 @@ export type AgentJournalItemBody =
   | AgentJournalTurnItem
   | AgentJournalV1ChatItem
   | AgentJournalBrainstormItem
+  | AgentJournalConsultItem
   | AgentJournalSwitchItem
   | AgentJournalSkillUseItem
   | AgentJournalMentionItem

@@ -46,7 +46,8 @@ import {
   installableHost,
   readyCodexProviderAdapter,
   structuredHostStub,
-  turnItemSkew
+  turnItemSkew,
+  consultItemSkew
 } from './structured-agent-session-host-fixture'
 import {
   attachParams,
@@ -251,6 +252,20 @@ describe('cross-version structured agent sessions', () => {
           ok: true,
           result: { page: { items: [item] } }
         })
+      }
+    })
+  })
+
+  describe('a client that predates the consult items', () => {
+    beforeEach(() => consultItemSkew.install(SESSION, WORKSPACE))
+    afterEach(() => setStructuredAgentSessionHost(null))
+
+    it('is published a muted status row for each consult item a capable client reads', async () => {
+      const params = paramsFor('agentSession.history')
+      for (const [clientCapabilities, items] of consultItemSkew.clients(baseline, current)) {
+        const client = { clientKind: 'runtime' as const, clientCapabilities }
+        const replies = await callBuild(current, 'agentSession.history', params, client)
+        expect(replies[0]).toMatchObject({ ok: true, result: { page: { items } } })
       }
     })
   })

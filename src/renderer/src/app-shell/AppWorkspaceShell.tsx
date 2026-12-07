@@ -1,7 +1,8 @@
-import { Suspense, useRef } from 'react'
+import { Suspense, useEffect, useRef } from 'react'
 import { lazyWithRetry as lazy } from '@/lib/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { selectWorkstreamHasDashboard } from '@/fork-workstreams/workstream-selectors'
 import Sidebar from '../components/Sidebar'
 import RightSidebar from '../components/right-sidebar'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -9,7 +10,9 @@ import { IssueQuickCreateDialog } from '../components/issues/IssueQuickCreateDia
 import { IssueStartWorkDialog } from '../components/issues/IssueStartWorkDialog'
 import { IssuesTriageBadgeRetainer } from '../components/issues/IssuesTriageBadgeRetainer'
 import { FloatingTerminalToggleButton } from '../components/floating-terminal/FloatingTerminalToggleButton'
+import { AvatarFloatingButton } from '../components/avatar/AvatarFloatingButton'
 import { WorkstreamBreadcrumb } from '../components/fork-workstreams/WorkstreamBreadcrumb'
+import { openWorkstreamOrchestrator } from '../components/fork-workstreams/WorkstreamsSidebarSection'
 import { TerminalWorkbenchContainer } from '../components/TerminalWorkbenchContainer'
 import type { VirtualizedScrollAnchor } from '../hooks/useVirtualizedScrollAnchor'
 import { TitlebarLeftControls } from './TitlebarLeftControls'
@@ -32,7 +35,11 @@ const MobilePage = lazy(() => import('../components/mobile/MobilePage'))
 const WorkstreamArchivePage = lazy(
   () => import('../components/fork-workstreams/WorkstreamArchivePage')
 )
+const WorkstreamDashboardPage = lazy(
+  () => import('../components/fork-workstreams/dashboard/WorkstreamDashboardPage')
+)
 const IssuesPage = lazy(() => import('../components/issues/IssuesPage'))
+const AvatarRulesView = lazy(() => import('../components/avatar/AvatarRulesView'))
 const Terminal = lazy(() => import('../components/Terminal'))
 
 type WorktreeSidebarScrollRefs = {
@@ -73,6 +80,32 @@ function WorktreeSidebar({
   )
 }
 
+/** Shows the dashboard while its workstream's host supports it; otherwise opens the orchestrator chat. */
+function WorkstreamDashboardRoute(): React.JSX.Element | null {
+  const workstream = useAppStore((s) =>
+    s.activeWorkstreamDashboardId ? s.workstreamsById[s.activeWorkstreamDashboardId] : undefined
+  )
+  const hasDashboard = useAppStore((s) =>
+    s.activeWorkstreamDashboardId
+      ? selectWorkstreamHasDashboard(s, s.activeWorkstreamDashboardId)
+      : false
+  )
+  const setActiveView = useAppStore((s) => s.setActiveView)
+  const setRightSidebarOpen = useAppStore((s) => s.setRightSidebarOpen)
+  const setRightSidebarTab = useAppStore((s) => s.setRightSidebarTab)
+  const hostCannotServeDashboard =
+    workstream !== undefined && workstream.archivedAt === null && !hasDashboard
+
+  useEffect(() => {
+    if (workstream && hostCannotServeDashboard) {
+      setActiveView('terminal')
+      openWorkstreamOrchestrator(workstream, { setRightSidebarOpen, setRightSidebarTab })
+    }
+  }, [workstream, hostCannotServeDashboard, setActiveView, setRightSidebarOpen, setRightSidebarTab])
+
+  return hostCannotServeDashboard ? null : <WorkstreamDashboardPage />
+}
+
 function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element {
   const { activeView, activeWorktreeId, activePendingCreationId, creationLayoutActive } = layout
   const issuesPageData = useAppStore((s) => s.issuesPageData)
@@ -91,6 +124,8 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
         <IssuesPage {...issuesPageData} />
       ) : null}
       {activeView === 'workstreams-archive' ? <WorkstreamArchivePage /> : null}
+      {activeView === 'workstream-dashboard' ? <WorkstreamDashboardRoute /> : null}
+      {activeView === 'avatar-rules' ? <AvatarRulesView /> : null}
       {activeView === 'terminal' && creationLayoutActive && activePendingCreationId ? (
         <WorktreeCreationPanel
           creationId={activePendingCreationId}
@@ -114,6 +149,7 @@ export function AppWorkspaceShell(props: {
   const scrollOffsetRef = useRef(0)
   const scrollAnchorRef = useRef<VirtualizedScrollAnchor>(null)
   const sidebarScrollRefs = { scrollOffsetRef, scrollAnchorRef }
+  const statusBarVisible = useAppStore((s) => s.statusBarVisible)
 
   return (
     // Why: workspace activation is a hot path; activeWorktreeId in reset keys would remount whole surfaces during wake.
@@ -232,6 +268,7 @@ export function AppWorkspaceShell(props: {
                     </RecoverableRenderErrorBoundary>
                   </Suspense>
                 </div>
+                {statusBarVisible ? null : <AvatarFloatingButton />}
                 {floatingWorkspace.showToggleButton ? (
                   <FloatingTerminalToggleButton
                     open={floatingWorkspace.open}

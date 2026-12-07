@@ -1,5 +1,6 @@
 import { specPaths, type CommandSpec } from '../args'
 import { ASK_COMMAND_SPECS } from '../fork-ask-question-tool/specs'
+import { CONSULT_COMMAND_SPECS } from '../consult/specs'
 import { HEIMDALL_COMMAND_SPECS } from '../fork-heimdall/specs'
 import { LOOP_COMMAND_SPECS } from '../fork-loops/specs'
 import { WORKSTREAM_COMMAND_SPECS } from '../fork-workstreams/specs'
@@ -31,6 +32,8 @@ import { SEARCH_COMMAND_SPECS } from './search'
 import { PROFILE_STATE_COMMAND_SPECS } from './profile-state'
 import { REFERENCE_COMMAND_SPECS } from './reference'
 import { TAG_COMMAND_SPECS } from './tag'
+import { REVIEW_COMMAND_SPECS } from './review'
+import { AVATAR_COMMAND_SPECS } from './avatar'
 import { ADMIN_COMMAND_SPECS } from './admin'
 import { CHAT_COMMAND_SPECS } from './chat'
 import { EVENTS_COMMAND_SPECS } from './events'
@@ -44,7 +47,10 @@ const HAND_WRITTEN_COMMAND_SPECS: CommandSpec[] = [
   ...CORE_COMMAND_SPECS,
   ...REFERENCE_COMMAND_SPECS,
   ...TAG_COMMAND_SPECS,
+  ...REVIEW_COMMAND_SPECS,
+  ...AVATAR_COMMAND_SPECS,
   ...ASK_COMMAND_SPECS,
+  ...CONSULT_COMMAND_SPECS,
   ...HEIMDALL_COMMAND_SPECS,
   ...LOOP_COMMAND_SPECS,
   ...WORKSTREAM_COMMAND_SPECS,

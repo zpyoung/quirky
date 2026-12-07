@@ -5,6 +5,12 @@ import type { IssueStatus } from '../../../shared/issues/issue-types'
 import type { AppState } from '../store/types'
 import { sweepSupersededOrchestratorTabs } from './workstream-orchestrator-tabs'
 import {
+  dispatchWorkstreamMutation,
+  type WorkstreamMutationMethod,
+  type WorkstreamMutationParams,
+  type WorkstreamMutationResultOf
+} from './workstream-mutation-routing'
+import {
   getWorkstreamsBridge,
   readRuntimeWorkstream,
   readRuntimeWorkstreams,
@@ -22,18 +28,47 @@ export type NewWorkstreamModalData = {
 /** Data for the `close-workstream` modal. */
 export type CloseWorkstreamModalData = { workstreamId: string }
 
+/** The sheet open over the workstream dashboard, if any. */
+export type WorkstreamDashboardSheet =
+  | { kind: 'decision'; workstreamId: string; decisionId: string }
+  | { kind: 'rules'; workstreamId: string }
+
+/** The fixed tab the workstream dashboard view shows. */
+export type WorkstreamDashboardTab = 'dashboard' | 'liaison' | 'orchestrator'
+
 export type WorkstreamsSlice = {
   /** Active (non-archived) workstreams from this host and from paired hosts that advertise them. */
   workstreamsById: Record<string, Workstream>
   liveWorkerCountById: Record<string, number>
+  /** Paired runtime environment that serves each workstream; ids absent here belong to this host. */
+  workstreamOwnerEnvironmentById: Record<string, string>
   /** True once the first hydration settled, including when no bridge exists. */
   workstreamsHydrated: boolean
   hydrateWorkstreams: () => Promise<void>
   /** Refetches one workstream from its owning host; archived ones leave the store. */
   applyWorkstream: (id: string) => Promise<void>
+  /**
+   * Sends a mutation to the host that owns the workstream (a paired host or this one), then
+   * refetches the record from that host. Rejects with the host's error.
+   */
+  runWorkstreamMutation: <M extends WorkstreamMutationMethod>(
+    id: string,
+    method: M,
+    params: WorkstreamMutationParams<M>
+  ) => Promise<WorkstreamMutationResultOf<M>>
   removeWorkstreamFromStore: (id: string) => void
   /** Closes chat tabs of replaced orchestrator sessions in each workstream's home workspace. */
   sweepOrchestratorTabs: () => void
+  /** The workstream the `workstream-dashboard` view shows; not persisted, so a restart falls back to the terminal view. */
+  activeWorkstreamDashboardId: string | null
+  /** Which tab the dashboard view shows; not persisted, and every open resets it unless a tab is named. */
+  workstreamDashboardTab: WorkstreamDashboardTab
+  openWorkstreamDashboard: (workstreamId: string, tab?: WorkstreamDashboardTab) => void
+  setWorkstreamDashboardTab: (tab: WorkstreamDashboardTab) => void
+  workstreamDashboardSheet: WorkstreamDashboardSheet | null
+  openDecisionDetail: (workstreamId: string, decisionId: string) => void
+  openStandingRules: (workstreamId: string) => void
+  closeWorkstreamDashboardSheet: () => void
 }
 
 type WorkstreamsSet = Parameters<StateCreator<AppState, [], [], WorkstreamsSlice>>[0]
@@ -87,25 +122,46 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
   const pendingHydrations = new Set<Set<string>>()
   // survives archive so a reopened workstream still knows which session tabs are stale
   const priorOrchestratorSessionIds = new Map<string, Set<string>>()
+  const priorLiaisonSessionIds = new Map<string, Set<string>>()
+
+  function rememberReplaced(
+    prior: Map<string, Set<string>>,
+    before: Record<string, Workstream>,
+    after: Record<string, Workstream>,
+    sessionIdOf: (workstream: Workstream) => string | null
+  ): void {
+    for (const [id, workstream] of Object.entries(before)) {
+      const sessionId = sessionIdOf(workstream)
+      if (sessionId && sessionId !== (after[id] ? sessionIdOf(after[id]) : null)) {
+        const ids = prior.get(id) ?? new Set<string>()
+        ids.add(sessionId)
+        prior.set(id, ids)
+      }
+    }
+    for (const [id, workstream] of Object.entries(after)) {
+      const sessionId = sessionIdOf(workstream)
+      if (sessionId) {
+        prior.get(id)?.delete(sessionId)
+      }
+    }
+  }
 
   function rememberReplacedSessions(
     before: Record<string, Workstream>,
     after: Record<string, Workstream>
   ): void {
-    for (const [id, workstream] of Object.entries(before)) {
-      const sessionId = workstream.orchestrator.agentSessionId
-      if (sessionId && sessionId !== after[id]?.orchestrator.agentSessionId) {
-        const prior = priorOrchestratorSessionIds.get(id) ?? new Set<string>()
-        prior.add(sessionId)
-        priorOrchestratorSessionIds.set(id, prior)
-      }
-    }
-    for (const [id, workstream] of Object.entries(after)) {
-      const sessionId = workstream.orchestrator.agentSessionId
-      if (sessionId) {
-        priorOrchestratorSessionIds.get(id)?.delete(sessionId)
-      }
-    }
+    rememberReplaced(
+      priorOrchestratorSessionIds,
+      before,
+      after,
+      (workstream) => workstream.orchestrator.agentSessionId
+    )
+    rememberReplaced(
+      priorLiaisonSessionIds,
+      before,
+      after,
+      (workstream) => workstream.liaison?.agentSessionId ?? null
+    )
   }
 
   function sweepOrchestratorTabs(): void {
@@ -114,7 +170,30 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
       if (prior && prior.size > 0) {
         sweepSupersededOrchestratorTabs(get, workstream, prior)
       }
+      const liaisonSessionId = workstream.liaison?.agentSessionId
+      const priorLiaison = priorLiaisonSessionIds.get(workstream.id)
+      if (liaisonSessionId && priorLiaison && priorLiaison.size > 0) {
+        // the sweep keys on the orchestrator field, so the liaison's session stands in for it
+        sweepSupersededOrchestratorTabs(
+          get,
+          {
+            ...workstream,
+            orchestrator: { ...workstream.orchestrator, agentSessionId: liaisonSessionId }
+          },
+          priorLiaison
+        )
+      }
     }
+  }
+
+  function publishOwners(): void {
+    const next = Object.fromEntries(ownerEnvironmentById)
+    const current = get().workstreamOwnerEnvironmentById
+    const ids = Object.keys(next)
+    if (ids.length === Object.keys(current).length && ids.every((id) => current[id] === next[id])) {
+      return
+    }
+    set({ workstreamOwnerEnvironmentById: next })
   }
 
   function markPushed(id: string): void {
@@ -162,6 +241,7 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
       return { workstreamsById, liveWorkerCountById }
     })
     rememberReplacedSessions(before, get().workstreamsById)
+    publishOwners()
   }
 
   async function readLocal(): Promise<WorkstreamWithLiveWorkers[] | null> {
@@ -184,6 +264,7 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
   return {
     workstreamsById: {},
     liveWorkerCountById: {},
+    workstreamOwnerEnvironmentById: {},
     workstreamsHydrated: false,
     hydrateWorkstreams: async () => {
       const pushedDuringHydration = new Set<string>()
@@ -239,10 +320,21 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
         }
         if (fetched.workstream.archivedAt !== null) {
           ownerEnvironmentById.delete(id)
+          publishOwners()
         }
       } catch {
         // an id this host does not own (or cannot reach) leaves the store as it was
       }
+    },
+    runWorkstreamMutation: async (id, method, params) => {
+      const result = await dispatchWorkstreamMutation(
+        ownerEnvironmentById.get(id) ?? null,
+        getWorkstreamsBridge(),
+        method,
+        params
+      )
+      await get().applyWorkstream(id)
+      return result
     },
     removeWorkstreamFromStore: (id) => {
       markPushed(id)
@@ -253,7 +345,25 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
         liveWorkerCountById: withoutKey(state.liveWorkerCountById, id)
       }))
       rememberReplacedSessions(before, get().workstreamsById)
+      publishOwners()
     },
-    sweepOrchestratorTabs
+    sweepOrchestratorTabs,
+    activeWorkstreamDashboardId: null,
+    workstreamDashboardTab: 'dashboard',
+    openWorkstreamDashboard: (workstreamId, tab = 'dashboard') => {
+      set({
+        activeWorkstreamDashboardId: workstreamId,
+        workstreamDashboardTab: tab,
+        workstreamDashboardSheet: null
+      })
+      get().setActiveView('workstream-dashboard')
+    },
+    setWorkstreamDashboardTab: (tab) => set({ workstreamDashboardTab: tab }),
+    workstreamDashboardSheet: null,
+    openDecisionDetail: (workstreamId, decisionId) =>
+      set({ workstreamDashboardSheet: { kind: 'decision', workstreamId, decisionId } }),
+    openStandingRules: (workstreamId) =>
+      set({ workstreamDashboardSheet: { kind: 'rules', workstreamId } }),
+    closeWorkstreamDashboardSheet: () => set({ workstreamDashboardSheet: null })
   }
 }

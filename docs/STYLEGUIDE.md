@@ -110,6 +110,26 @@ Use these _only_ for tool activity. Don't reuse them for unrelated state colors,
 
 The second axis is content type: `--code-accent` / `--code-accent-surface` mark inline code and file paths in prose, kept deliberately off the tool hues so a path in a sentence can't be misread as a tool category.
 
+### Peer colors
+
+`--peer-1` through `--peer-8` attribute each peer model's reply in a native chat consult: the swatch or left border on the peer's card. Saved peers pick one; ad hoc peers get one deterministically. Utilities are `text-peer-N`, `bg-peer-N` and `border-peer-N`.
+
+| Token      | Light     | on card | Dark      | on card |
+| ---------- | --------- | ------- | --------- | ------- |
+| `--peer-1` | `#a8488d` | 5.28:1  | `#eb98cf` | 8.46:1  |
+| `--peer-2` | `#607e09` | 4.68:1  | `#a6c56d` | 9.24:1  |
+| `--peer-3` | `#b74b21` | 5.20:1  | `#f99c7c` | 8.59:1  |
+| `--peer-4` | `#017e9a` | 4.72:1  | `#4ac9ec` | 9.26:1  |
+| `--peer-5` | `#118568` | 4.59:1  | `#5ad0ac` | 9.43:1  |
+| `--peer-6` | `#8d6946` | 4.95:1  | `#d0b194` | 8.87:1  |
+| `--peer-7` | `#8c54b2` | 5.22:1  | `#cfa1f1` | 8.55:1  |
+| `--peer-8` | `#61738a` | 4.85:1  | `#a9b9cd` | 8.96:1  |
+
+- **The peer's name always accompanies the color.** Hue alone never identifies a peer.
+- Never use them for status. Success, warning and error keep their own tokens.
+- They stay clear of the tool hues; don't reuse a `--tool-*` or `--peer-*` value for the other role.
+- Each must clear 3:1 against `--card` and `--background` in both themes, and stay visibly distinct from the others. `peer-token-contrast.test.ts` enforces both.
+
 ### List rows: hover, selected, current
 
 A common point of drift. Use these conventions for any list-style row (worktrees, command palette items, settings nav):

@@ -1,5 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { useAppStore } from '@/store'
 import { computeVisibleWorktreeIds } from './compute-visible-worktrees'
+import {
+  getVisibleWorktreeIds,
+  getVisibleWorktreeShortcutTargets,
+  setVisibleWorktreeIds,
+  setVisibleWorktreeShortcutTargets
+} from './visible-worktrees'
+import { useWorkspaceViewWindowStore } from './workspace-views/workspace-view-window-store'
+import { DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS } from '../../../../shared/fork-workspace-view-filters/workspace-view-activity-filters'
+import { NO_WORKSPACE_ROW_FILTERS } from '../../../../shared/workspace-view/workspace-row-filters'
+import { ALL_WORKSPACE_VIEW_ID } from '../../../../shared/workspace-view/workspace-view-ui'
 import { getPairedDeviceIdsByEnvironment } from '../../../../shared/workspace-creator-visibility'
 import type { Repo } from '../../../../shared/repo-types'
 import type { TerminalTab } from '../../../../shared/terminal-tab-types'
@@ -907,5 +918,60 @@ describe('computeVisibleWorktreeIds', () => {
     )
 
     expect(result).toEqual([parent.id, child.id])
+  })
+})
+
+describe('closed-sidebar fallback under a saved view', () => {
+  const initialState = useAppStore.getInitialState()
+  const sshRepo: Repo = { ...makeRepo('repo-ssh', 'Remote', '#222'), connectionId: 'my-target' }
+
+  function seedLocalOnlyGlobalsWithRemoteView(): void {
+    useAppStore.setState(
+      {
+        repos: [makeRepo('repo1', 'Repo 1', '#000'), sshRepo],
+        worktreesByRepo: {
+          repo1: [makeWorktree('wt-local')],
+          'repo-ssh': [makeWorktree('wt-remote', 'repo-ssh')]
+        },
+        sshTargetLabels: new Map([['my-target', 'My Target']]),
+        showSleepingWorkspaces: true,
+        visibleWorkspaceHostIds: ['local'],
+        savedWorkspaceViews: [
+          {
+            id: 'remote-view',
+            name: 'Remote',
+            starred: false,
+            filters: { ...NO_WORKSPACE_ROW_FILTERS, visibleHostIds: ['ssh:my-target'] },
+            activityFilters: DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS,
+            groupBy: 'none',
+            sortBy: 'recent',
+            createdAt: 0
+          }
+        ]
+      },
+      false
+    )
+    useWorkspaceViewWindowStore.setState({ activeViewId: 'remote-view', drafts: {} })
+    setVisibleWorktreeIds(null)
+    setVisibleWorktreeShortcutTargets(null)
+  }
+
+  afterEach(() => {
+    setVisibleWorktreeIds(null)
+    setVisibleWorktreeShortcutTargets(null)
+    useWorkspaceViewWindowStore.setState({ activeViewId: ALL_WORKSPACE_VIEW_ID, drafts: {} })
+    useAppStore.setState(initialState, true)
+  })
+
+  it('numbers a host the global scope excludes when the window view admits it', () => {
+    seedLocalOnlyGlobalsWithRemoteView()
+
+    expect(getVisibleWorktreeIds()).toEqual(['wt-remote'])
+  })
+
+  it('targets a host the global scope excludes when the window view admits it', () => {
+    seedLocalOnlyGlobalsWithRemoteView()
+
+    expect(getVisibleWorktreeShortcutTargets().map((target) => target.id)).toEqual(['wt-remote'])
   })
 })

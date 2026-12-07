@@ -21,6 +21,46 @@ describe('notification routing', () => {
     })
   })
 
+  describe('workstream decision notices', () => {
+    const notice = {
+      hostId: 'host-1',
+      worktreeId: 'folder:home1',
+      paneKey: 'tab_1:leaf_1',
+      workstreamId: 'ws1'
+    }
+
+    it('opens the workstream dashboard on a host that has the liaison', () => {
+      expect(
+        getNotificationNavigationTarget(notice, { liaisonCapableHostIds: new Set(['host-1']) })
+      ).toEqual({
+        hostId: 'host-1',
+        sessionTarget: {
+          name: '[hostId]/workstream/[workstreamId]',
+          params: { hostId: 'host-1', workstreamId: 'ws1' }
+        }
+      })
+    })
+
+    it.each([
+      ['a host without the liaison', { liaisonCapableHostIds: new Set(['host-2']) }],
+      ['a caller that does not know the capability', {}]
+    ])('keeps the session route for %s', (_name, options) => {
+      expect(getNotificationNavigationTarget(notice, options)?.sessionTarget).toEqual({
+        name: '[hostId]/session/[worktreeId]',
+        params: { hostId: 'host-1', worktreeId: 'folder:home1', paneKey: 'tab_1:leaf_1' }
+      })
+    })
+
+    it('leaves a notice with no workstream target on the session route', () => {
+      const older = { hostId: notice.hostId, worktreeId: notice.worktreeId }
+
+      expect(
+        getNotificationNavigationTarget(older, { liaisonCapableHostIds: new Set(['host-1']) })
+          ?.sessionTarget?.name
+      ).toBe('[hostId]/session/[worktreeId]')
+    })
+  })
+
   it('falls back to the host screen when the payload has no worktree id', () => {
     expect(getNotificationNavigationTarget({ hostId: 'host-1' })).toEqual({
       hostId: 'host-1',

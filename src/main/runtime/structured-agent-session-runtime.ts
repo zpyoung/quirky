@@ -71,6 +71,8 @@ import type { SharedSkillSessionRegistry } from '../native-chat/shared-skills/sh
 import { resolveNativeChatVisualsSkillLocation } from '../native-chat/native-chat-visuals-skill-location'
 import type { StructuredAgentSessionSharedSkillsDeps } from '../native-chat/agent-session-wire/structured-agent-session-shared-skills'
 import type { GlobalSettings } from '../../shared/global-settings-types'
+import type { DirectoryEnvironmentResolver } from './direnv-directory-environment'
+import { offerFailedAvatarTurn } from '../avatar/avatar-started-work'
 
 /** Whether this profile holds a structured chat: a record or tab in the journal database. */
 export function hasPersistedStructuredAgentSessionStore(
@@ -129,6 +131,9 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   resolveAgentFullAccess?: (agent: string) => boolean
   /** The user's per-agent environment overlay from settings, laid over every agent's base env. */
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
+  /** A chat's launch folder's own environment changes. Wired by the real hosts only, so a test
+   *  runtime never runs the user's direnv. */
+  resolveDirectoryEnvironment?: DirectoryEnvironmentResolver
   /** The settings a per-agent Command override is read from, for the same agents. */
   resolveAgentCommandSettings?: () => StructuredAgentCommandSettings
   resolveEnvironment?: () => Promise<NodeJS.ProcessEnv>
@@ -178,6 +183,16 @@ export const STRUCTURED_AGENT_SESSION_LOGGER_REQUIRED =
  * which closes only once they are settled — so a later stop retries them here.
  */
 const pendingTeardown = new Set<InstalledRuntime>()
+
+const hostInstalledListeners = new Set<() => void>()
+
+/** Told each time a host is installed: a new host carries none of the previous one's subscribers. */
+export function onStructuredAgentSessionHostInstalled(listener: () => void): () => void {
+  hostInstalledListeners.add(listener)
+  return () => {
+    hostInstalledListeners.delete(listener)
+  }
+}
 
 export function ensureStructuredAgentSessionHost(
   deps: StructuredAgentSessionRuntimeDeps
@@ -407,6 +422,7 @@ async function installOnJournal(
       onState: delivery.reconcile
     })
   }
+  host.subscribeTurnCompletions({ id: 'avatar-failed-turns', emit: offerFailedAvatarTurn })
   // The host starts with its runtime, local or remote, so this is the runtime-start listing.
   const modelCatalog = host.deps.modelCatalog
   void modelCatalog?.prewarm()
@@ -438,6 +454,13 @@ async function installOnJournal(
   } catch (error) {
     stopCommands()
     throw error
+  }
+  for (const listener of hostInstalledListeners) {
+    try {
+      listener()
+    } catch (error) {
+      host.deps.logger.warn('a host-installed listener threw', { scope: 'host-install', error })
+    }
   }
   return {
     host,

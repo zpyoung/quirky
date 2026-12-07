@@ -67,11 +67,12 @@ export const WORKSTREAM_COMMAND_SPECS: CommandSpec[] = [
     path: ['workstream', 'escalate'],
     summary: 'Ask the user to decide on behalf of a worker',
     usage:
-      'quirky workstream escalate --worker <sessionId> [--request <requestId>] --question <text> --option <id>=<label> [--option <id>=<label>]... [--id <id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id', 'worker', 'request', 'question', 'option'],
+      'quirky workstream escalate --worker <sessionId> [--request <requestId>] --question <text> --option <id>=<label> [--option <id>=<label>]... [--floor scope-change|irreversible] [--id <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'worker', 'request', 'question', 'option', 'floor'],
     repeatableFlags: ['option'],
     notes: [
       'Give at least two options. Prints the escalation id; the user answer is delivered back to the worker.',
+      'Pass --floor when the answer changes scope or acceptance criteria (scope-change), or the worker says the action is irreversible (irreversible); the user then always decides.',
       ID_NOTE
     ],
     examples: [
@@ -95,6 +96,119 @@ export const WORKSTREAM_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['path'],
     notes: ['Prints the destination path of the copy.', ID_NOTE],
     examples: ['quirky workstream attach-file --worker term_abc docs/design.md']
+  },
+  {
+    path: ['workstream', 'decision', 'request'],
+    summary: 'Ask for a decision you cannot settle yourself',
+    usage:
+      'quirky workstream decision request --question <text> [--option <id>=<label>]... [--todo <id>]... [--worker <sessionId>]... [--floor scope-change|irreversible] [--request <requestId>] [--id <id>] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'id',
+      'question',
+      'option',
+      'todo',
+      'worker',
+      'floor',
+      'request'
+    ],
+    repeatableFlags: ['option', 'todo', 'worker'],
+    notes: [
+      'Returns at once with the decision id; the answer arrives as a signal. Give no --option for a free-text answer.',
+      'Pass --floor scope-change for changes to scope or acceptance criteria, and --floor irreversible when the action cannot be undone: the user then always decides.',
+      ID_NOTE
+    ],
+    examples: [
+      'quirky workstream decision request --question "Use the v2 API?" --option yes=Use --option no=Keep'
+    ]
+  },
+  {
+    path: ['workstream', 'decision', 'settle'],
+    summary: 'Settle a decision by citing an earlier answer or a standing rule',
+    usage:
+      'quirky workstream decision settle <decisionId> (--option <id> | --text <text>) --precedent <decisionId|ruleId> [--id <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'decision-id', 'option', 'text', 'precedent'],
+    positionalArgs: ['decision-id'],
+    notes: [
+      'Only the liaison settles, and only with a precedent: a decision you answered earlier or a standing rule. Pass anything else.',
+      ID_NOTE
+    ],
+    examples: ['quirky workstream decision settle dec_1 --option yes --precedent dec_0']
+  },
+  {
+    path: ['workstream', 'decision', 'pass'],
+    summary: 'Pass a decision to the user, optionally rewording it',
+    usage:
+      'quirky workstream decision pass <decisionId> [--question <text>] [--option <id>=<label>]... [--id <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'decision-id', 'question', 'option'],
+    positionalArgs: ['decision-id'],
+    repeatableFlags: ['option'],
+    notes: ['Only the liaison passes. Omit --question and --option to show the original.', ID_NOTE],
+    examples: ['quirky workstream decision pass dec_1 --question "Ship the v2 API this week?"']
+  },
+  {
+    path: ['workstream', 'decision', 'list'],
+    summary: 'List the decisions and standing rules of the workstream',
+    usage:
+      'quirky workstream decision list [--state awaiting-liaison|waiting-on-you|settled] [--id <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'state'],
+    notes: [ID_NOTE],
+    examples: ['quirky workstream decision list --state awaiting-liaison']
+  },
+  {
+    path: ['workstream', 'report'],
+    summary: 'Report progress to the liaison',
+    usage: 'quirky workstream report <text> [--milestone] [--todo <id>]... [--id <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'text', 'milestone', 'todo'],
+    positionalArgs: ['text'],
+    booleanFlags: ['milestone'],
+    repeatableFlags: ['todo'],
+    notes: ['--milestone also notifies the user.', ID_NOTE],
+    examples: ['quirky workstream report "API half merged" --milestone --todo todo_1']
+  },
+  {
+    path: ['workstream', 'directive'],
+    summary: 'Give the orchestrator an instruction',
+    usage: 'quirky workstream directive <text> [--todo <id>]... [--id <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'text', 'todo'],
+    positionalArgs: ['text'],
+    repeatableFlags: ['todo'],
+    notes: ['Only the liaison gives directives.', ID_NOTE],
+    examples: ['quirky workstream directive "Hold the release until the migration lands"']
+  },
+  {
+    path: ['workstream', 'summary', 'set'],
+    summary: 'Rewrite the workstream summary shown at the top of the dashboard',
+    usage:
+      'quirky workstream summary set --stand <text> --next <text> [--risks <text>] --reason report|milestone|asked [--id <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'stand', 'next', 'risks', 'reason'],
+    notes: [
+      'Only the liaison writes the summary, and each call replaces all three parts. Omit --risks when there are none.',
+      'Each part is at most 600 characters. Leave decisions out; they go through `decision pass`.',
+      'A rewrite identical to the current version is not stored.',
+      ID_NOTE
+    ],
+    examples: [
+      'quirky workstream summary set --stand "API merged (PR #801)" --next "Open the UI PR once decision 5 is answered" --reason report'
+    ]
+  },
+  {
+    path: ['workstream', 'rule', 'add'],
+    summary: 'Add a standing rule the liaison settles by',
+    usage: 'quirky workstream rule add <text> [--from <decisionId>] [--id <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'text', 'from'],
+    positionalArgs: ['text'],
+    notes: [ID_NOTE],
+    examples: ['quirky workstream rule add "Prefer the existing endpoint over a new one"']
+  },
+  {
+    path: ['workstream', 'rule', 'rm'],
+    summary: 'Remove a standing rule',
+    usage: 'quirky workstream rule rm <ruleId> [--id <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'rule-id'],
+    positionalArgs: ['rule-id'],
+    notes: ['The rule stays readable in the history; it stops applying.', ID_NOTE],
+    examples: ['quirky workstream rule rm rule_1']
   },
   {
     path: ['workstream', 'list'],

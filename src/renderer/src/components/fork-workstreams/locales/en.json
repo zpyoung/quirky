@@ -2,7 +2,8 @@
   "components": {
     "fork-workstreams": {
       "workstreams": {
-        "name": "Workstreams"
+        "name": "Workstreams",
+        "orchestrator": "Orchestrator"
       }
     }
   }

@@ -31,6 +31,8 @@ import { structuredAgentSessionOptionModels } from '../../../native-chat/agent-s
 import { finishedListingIds } from '../../../../shared/structured-agent-session-options'
 import { AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY } from '../../../../shared/native-chat-shared-skills'
 import { projectSharedSkillCatalog } from '../../../native-chat/shared-skills/shared-skill-catalog'
+import type { AgentSessionOptionsResult } from '../../../../shared/agent-session-options-result'
+import { isLivePeer } from '../../../../shared/consult/consult-peer-record'
 
 type CatalogReader = Pick<RpcContext, 'clientKind' | 'clientCapabilities'>
 
@@ -88,17 +90,27 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     name: 'agentSession.options',
     permission: 'workspace',
     params: OptionsParams,
-    handler: async (params, ctx) => {
+    handler: async (params, ctx): Promise<AgentSessionOptionsResult> => {
       const readsWithoutModel = clientReadsOptionsWithoutModel(ctx)
-      const result = await (
-        await requireInstalledStructuredHost(ctx, params.sessionId)
-      ).readOptions(params.sessionId, { readsWithoutModel })
+      const host = await requireInstalledStructuredHost(ctx, params.sessionId)
+      const result = await host.readOptions(params.sessionId, { readsWithoutModel })
       if (result.current.model === undefined && !readsWithoutModel) {
         throw agentSessionRefusalError('structured_agent_session_unsupported', {
           reason: 'clientCapabilityMissing'
         })
       }
-      return result
+      const peerOf = host.deps.store.getRecord(params.sessionId)?.peerOf
+      return {
+        ...result,
+        peer: peerOf
+          ? {
+              leadSessionId: peerOf.leadSessionId,
+              name: peerOf.peer.name,
+              peerKey: peerOf.peerKey,
+              retired: !isLivePeer(peerOf)
+            }
+          : null
+      }
     }
   }),
   defineMethod({

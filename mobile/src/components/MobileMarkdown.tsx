@@ -7,6 +7,7 @@ import { MarkdownText } from './mobile-markdown-text'
 import { MarkdownTextContext, type MarkdownTextSetup } from './mobile-markdown-text-setup'
 import { useMobileMarkdownTree } from './use-mobile-markdown-tree'
 import type { NativeChatVisualDirective } from '../../../src/shared/native-chat-visual-directive'
+import type { MobileMarkdownClaimRender } from './mobile-markdown-inline'
 
 type Props = {
   content?: string
@@ -27,6 +28,9 @@ type Props = {
    *  a directive line is ordinary text. Must be referentially stable (this component is memoized). */
   renderImage?: (href: string, alt: string) => ReactNode
   renderVisual?: (directive: NativeChatVisualDirective, index: number) => ReactNode
+  /** The avatar's prose only: draws claim markers. Without it, a marker is ordinary text. Must be
+   *  referentially stable (this component is memoized). */
+  renderClaim?: MobileMarkdownClaimRender
   /** The text is still being appended to: markup its end leaves open is closed, as on desktop,
    *  and a diagram stays code until the text stops. */
   growing?: boolean
@@ -42,6 +46,7 @@ function MobileMarkdownContent({
   onOpenFile,
   renderVisual,
   renderImage,
+  renderClaim,
   growing = false,
   tone: toneName = 'default'
 }: Props) {
@@ -72,6 +77,7 @@ function MobileMarkdownContent({
     directives,
     renderVisual,
     renderImage,
+    ...(renderClaim ? { renderClaim } : {}),
     mermaidOccurrences: new Map()
   }
   // Native-chat range selection is set on each block; nested inline spans inherit it.

@@ -67,7 +67,7 @@ describe('retrying a failed worker-start', () => {
     })
     expect(receipt).toMatchObject({
       state: 'failed',
-      lastError: 'Agent startup blocked: agent-interactive-prompt'
+      lastError: expect.stringMatching(/^Agent startup blocked: agent-interactive-prompt\./)
     })
     return { taskId: task.id, dispatchId: dispatchIdOf(receipt) }
   }

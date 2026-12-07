@@ -58,7 +58,25 @@ describe('WorkstreamStore', () => {
     const reloaded = new WorkstreamStore(directory).loadAll()
 
     expect(readdirSync(directory).toSorted()).toEqual(['ws_A.json', 'ws_B.json'])
-    expect(reloaded.toSorted((a, b) => a.id.localeCompare(b.id))).toEqual([first, second])
+    const withSchemaDefaults = (saved: Workstream): Workstream => ({
+      ...saved,
+      settings: {
+        ...saved.settings,
+        liaisonEnabled: false,
+        autoApproveWorkerStarts: false,
+        markReadyAfterQa: false
+      },
+      liaison: null,
+      decisions: [],
+      rules: [],
+      liaisonSummaries: [],
+      liaisonSummarySeenVersion: 0,
+      lastOrchestratorReportAt: null
+    })
+    expect(reloaded.toSorted((a, b) => a.id.localeCompare(b.id))).toEqual([
+      withSchemaDefaults(first),
+      withSchemaDefaults(second)
+    ])
   })
 
   it('returns nothing when the directory does not exist yet', () => {

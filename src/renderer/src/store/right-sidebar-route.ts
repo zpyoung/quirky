@@ -51,7 +51,8 @@ export function normalizeRightSidebarRoute(
     tab === 'ports' ||
     tab === 'issues' ||
     tab === 'ledger' ||
-    tab === 'workstream'
+    tab === 'workstream' ||
+    tab === 'avatar'
   ) {
     // Why: Issues replaced the Ledger tab; a persisted 'ledger' selection should land on it.
     const route = tab === 'ledger' ? 'issues' : tab

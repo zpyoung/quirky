@@ -21,8 +21,12 @@ import {
   AGENT_SESSION_BRAINSTORM_CAPABILITY,
   BRAINSTORM_MOBILE_INTERACTIVE_MOCK_CAPABILITY
 } from '../../../src/shared/agent-session-brainstorm/brainstorm-capability'
+import { AGENT_SESSION_CONSULT_ITEMS_CAPABILITY } from '../../../src/shared/consult/consult-capability'
 import { AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY } from '../../../src/shared/agent-session-optional-model-capability'
-import { ASK_SURFACE_CLIENT_CAPABILITY } from '../../../src/shared/fork-ask-question-tool/ask-question-capability'
+import {
+  ASK_SURFACE_CLIENT_CAPABILITY,
+  ASK_WORKTREE_SURFACE_CLIENT_CAPABILITY
+} from '../../../src/shared/fork-ask-question-tool/ask-question-capability'
 import {
   AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY,
   AGENT_SESSION_SKILL_USE_ITEM_CAPABILITY
@@ -50,6 +54,7 @@ export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilitie
   AGENT_SESSION_BRAINSTORM_CAPABILITY,
   BRAINSTORM_MOBILE_INTERACTIVE_MOCK_CAPABILITY,
   AGENT_SESSION_SWITCH_ITEM_CAPABILITY,
+  AGENT_SESSION_CONSULT_ITEMS_CAPABILITY,
   // Draws the unified skill catalog's tags and notes, and the Used skill row.
   AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY,
   AGENT_SESSION_SKILL_USE_ITEM_CAPABILITY,
@@ -68,7 +73,9 @@ export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilitie
   // A new empty chat waits at rest and its first message starts the agent, as on desktop.
   AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY,
   // The session screen docks a card for the asks agents raise in this host's terminals.
-  ASK_SURFACE_CLIENT_CAPABILITY
+  ASK_SURFACE_CLIENT_CAPABILITY,
+  // It also docks a chat's pane-less ask in its workspace, so the host may register one with no desktop open.
+  ASK_WORKTREE_SURFACE_CLIENT_CAPABILITY
 ])
 
 export const MOBILE_RUNTIME_CLIENT_CAPABILITY_UPDATE_METHOD =

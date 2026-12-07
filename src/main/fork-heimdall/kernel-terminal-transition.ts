@@ -4,7 +4,7 @@ import type {
   HandoffEvidencePayload,
   HandoffOriginPayload
 } from '../../shared/fork-heimdall-objective/objective-handoff-policy'
-import type { WatcherLedger } from '../../shared/fork-heimdall/ledger-types'
+import type { TerminalEntry, WatcherLedger } from '../../shared/fork-heimdall/ledger-types'
 import type { FiredStopPredicate } from '../../shared/fork-heimdall/stop-policy'
 import type {
   AuthorizedEnrollment,
@@ -32,6 +32,8 @@ export type KernelTerminalTransitionDependencies = {
   authorize(input: EnrollInput): Promise<KindEnrollmentAuthorization>
   mintCoordinatorIdentity(seed: string): CoordinatorIdentity
   readLedger(watcherId: string): WatcherLedger
+  /** Runs once a fresh terminal fact has committed; never for a watcher that was already terminal. */
+  onTerminal?(enrollment: WatcherEnrollment, entry: TerminalEntry): void
 }
 
 export type PreparedHandoff =
@@ -228,9 +230,9 @@ export class KernelTerminalTransition {
   ): TerminalCommitResult {
     const transaction: {
       transitioned: boolean
-      terminalEventId: string | null
+      terminal: TerminalEntry | null
       sitter: WatcherEnrollment | null
-    } = { transitioned: false, terminalEventId: null, sitter: null }
+    } = { transitioned: false, terminal: null, sitter: null }
     try {
       const updated = this.dependencies.enrollments.markTerminal(
         enrollment.watcherId,
@@ -269,9 +271,8 @@ export class KernelTerminalTransition {
               reason: prepared.detail
             })
           }
-          transaction.terminalEventId = this.dependencies.createId()
-          this.dependencies.ledger.append({
-            eventId: transaction.terminalEventId,
+          transaction.terminal = {
+            eventId: this.dependencies.createId(),
             watcherId: enrollment.watcherId,
             atMs,
             origin: 'owner',
@@ -279,17 +280,18 @@ export class KernelTerminalTransition {
             kind: 'terminal',
             state: fired.predicateId,
             reason: fired.reason
-          })
+          }
+          this.dependencies.ledger.append(transaction.terminal)
         },
         () => {
-          if (prepared.status === 'enroll' && transaction.terminalEventId !== null) {
+          if (prepared.status === 'enroll' && transaction.terminal !== null) {
             transaction.sitter = this.dependencies.enrollments.insert({
               ...prepared.enrollment,
               createdAtMs: atMs
             })
             const payload: HandoffOriginPayload = {
               objectiveWatcherId: enrollment.watcherId,
-              objectiveTerminalEventId: transaction.terminalEventId,
+              objectiveTerminalEventId: transaction.terminal.eventId,
               contentIdentity: fired.detail ?? fired.predicateId,
               reachedRung: 'hosted-review',
               inheritedBudget: prepared.enrollment.budget,
@@ -314,6 +316,9 @@ export class KernelTerminalTransition {
       const valid = this.requireValid(updated)
       if (!transaction.transitioned) {
         return { enrollment: valid, handoff: { status: 'none' } }
+      }
+      if (transaction.terminal !== null) {
+        this.dependencies.onTerminal?.(valid, transaction.terminal)
       }
       if (prepared.status === 'enroll' && transaction.sitter) {
         return {

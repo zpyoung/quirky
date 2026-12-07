@@ -25,6 +25,17 @@ function sameMember(member: Member, hostId: string, workspaceKey: string): boole
   return member.hostId === hostId && member.workspaceKey === workspaceKey
 }
 
+/** Whether a branch is the branch base itself or one of the `-N` siblings allocation hands out. */
+function isOnBranchBase(branchBase: string, branch: string): boolean {
+  if (branchBase.length === 0) {
+    return false
+  }
+  if (branch === branchBase) {
+    return true
+  }
+  return branch.startsWith(`${branchBase}-`) && /^\d+$/.test(branch.slice(branchBase.length + 1))
+}
+
 function branchSuffix(branchBase: string, branch: string): number | null {
   if (branch === branchBase) {
     return null
@@ -229,7 +240,10 @@ export class WorkstreamMembers {
     })
   }
 
-  isMemberOrHome(workstreamId: string, target: { hostId: string; worktreeId: string }): boolean {
+  isInsideWorkstream(
+    workstreamId: string,
+    target: { hostId: string; worktreeId: string; branch?: string }
+  ): boolean {
     const record = this.book.all().find((entry) => entry.id === workstreamId)
     if (!record) {
       return false
@@ -243,27 +257,66 @@ export class WorkstreamMembers {
       (record.home.hostId === target.hostId && keys.has(record.home.workspaceKey)) ||
       record.members.some(
         (member) => member.hostId === target.hostId && keys.has(member.workspaceKey)
-      )
+      ) ||
+      (target.branch !== undefined && isOnBranchBase(record.branchBase, target.branch))
+    )
+  }
+
+  /**
+   * The user's opt-in to unasked worker starts covers only worktrees of a repo the workstream
+   * already holds a worktree in on that host, so it never reaches a repo the user never brought in.
+   */
+  approvesWorkerStartWithoutAsking(
+    workstreamId: string,
+    target: { hostId: string; worktreeId: string }
+  ): boolean {
+    const record = this.book.all().find((entry) => entry.id === workstreamId)
+    if (!record || record.archivedAt !== null || record.settings.autoApproveWorkerStarts !== true) {
+      return false
+    }
+    const targetRepoId = getRepoIdFromWorktreeId(target.worktreeId)
+    return (
+      targetRepoId !== target.worktreeId &&
+      record.members.some((member) => {
+        const scope = parseWorkspaceKey(member.workspaceKey)
+        return (
+          member.hostId === target.hostId &&
+          scope?.type === 'worktree' &&
+          getRepoIdFromWorktreeId(scope.worktreeId) === targetRepoId
+        )
+      })
     )
   }
 
   /** The port the orchestration runtime and public gate call, backed by these rules. */
-  hooks(): WorkstreamWorkerHooks {
+  hooks(): Omit<WorkstreamWorkerHooks, 'onClientChatSend'> {
     return {
       workstreamForRun: (runId) => {
         const found = this.book.findByRun(runId)
         return found ? { workstreamId: found.id, workerCap: found.settings.workerCap } : null
       },
       workstreamForOrchestratorSession: (agentSessionId) => {
-        const found = this.book.findByOrchestratorSession(agentSessionId)
-        return found ? { workstreamId: found.id } : null
+        const orchestrated = this.book.findByOrchestratorSession(agentSessionId)
+        if (orchestrated) {
+          return { workstreamId: orchestrated.id, role: 'orchestrator' }
+        }
+        const liaised = this.book
+          .all()
+          .find(
+            (record) =>
+              record.archivedAt === null && record.liaison?.agentSessionId === agentSessionId
+          )
+        return liaised ? { workstreamId: liaised.id, role: 'liaison' } : null
       },
+      isLiaisonRun: (runId) => this.book.all().some((record) => record.liaison?.runId === runId),
       allocateBranch: async (workstreamId, repo) =>
         (await this.allocateBranch(workstreamId, repo)).branch,
       registerOwnedMember: async (workstreamId, member) => {
         await this.registerOwned(workstreamId, member)
       },
-      isMemberOrHome: (workstreamId, target) => this.isMemberOrHome(workstreamId, target)
+      isInsideWorkstream: (workstreamId, target) => this.isInsideWorkstream(workstreamId, target),
+      approvesWorkerStartWithoutAsking: (workstreamId, target) =>
+        this.approvesWorkerStartWithoutAsking(workstreamId, target)
     }
   }
 

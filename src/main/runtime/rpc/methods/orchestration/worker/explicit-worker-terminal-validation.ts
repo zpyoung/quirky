@@ -54,7 +54,11 @@ export async function assertExplicitWorkerTerminalUsable(args: {
       `Terminal ${terminal} does not belong to worktree ${resolvedWorktreeId}.`
     )
   }
-  if (!(await runtime.isTerminalRunningAgent(terminal))) {
+  // an idle Claude with terminal titles off reads as absent until its process table is confirmed
+  const running =
+    (await runtime.isTerminalRunningAgent(terminal)) ||
+    (await runtime.isTerminalRunningSettledPromptAgent(terminal))
+  if (!running) {
     throw new OrchestrationError(
       'agent_unconfigured',
       `Terminal ${terminal} is not running a recognized agent.`

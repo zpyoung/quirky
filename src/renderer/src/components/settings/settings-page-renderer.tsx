@@ -10,7 +10,8 @@ import {
   renderAgentsSettingsSection,
   renderDesktopCapabilitySettingsSections,
   renderLinearSettingsSection,
-  renderOrchestrationSettingsSection
+  renderOrchestrationSettingsSection,
+  renderPeersSettingsSection
 } from './settings-capability-section-renderers'
 import {
   renderSessionHistorySettingsSection,
@@ -52,6 +53,7 @@ import {
 } from './settings-advanced-section-renderers'
 import { renderProjectSettingsSections } from './settings-project-section-renderer'
 import { ForkSessionHandoffSettingsSection } from './fork-session-handoff/ForkSessionHandoffSettingsSection'
+import { AvatarSettingsSection } from './AvatarSettingsSection'
 import {
   SettingsHostScopePicker,
   shouldShowSettingsHostScopePicker
@@ -131,6 +133,8 @@ export function renderSettingsPage(context: SettingsRenderContext): React.JSX.El
                   {renderAccountsSettingsSection(context)}
                   {renderOrchestrationSettingsSection(context)}
                   {renderLinearSettingsSection(context)}
+                  {model.isWebClient ? null : <AvatarSettingsSection />}
+                  {renderPeersSettingsSection(context)}
                   {renderDesktopCapabilitySettingsSections(context)}
                   {renderSetupGuideSettingsSection(context)}
                   {renderGeneralSettingsSection(context)}

@@ -10,7 +10,10 @@ import {
   type AgentJournalMentionItem
 } from '../../../shared/agent-session-mention-item'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/structured-agent-session-registry'
-import { StructuredAgentSessionMentionWriteRefused } from '../../native-chat/agent-session-wire/structured-agent-session-mentions'
+import {
+  StructuredAgentSessionMentionWriteRefused,
+  writeStructuredAgentSessionMention
+} from '../../native-chat/agent-session-wire/structured-agent-session-mentions'
 import type { OrchestrationDb } from '../orchestration/db'
 import type { QuirkyRuntimeService } from '../quirky-runtime'
 import { sendAgentTurn } from '../orchestration/send-agent-turn'
@@ -89,7 +92,10 @@ export function createAgentMentionHostPort(
             return 'accepted'
           }
           if (onSettled) {
-            queuedPings.watch(host, { sessionId, messageId, onSettled })
+            queuedPings.watch(
+              { observeQueuedMessages: host.queued.observeRows },
+              { sessionId, messageId, onSettled }
+            )
           }
           return 'queued'
         }
@@ -123,7 +129,14 @@ export function createAgentMentionHostPort(
 
     async writeMention(sessionId, body) {
       try {
-        await requireHost().writeMention(sessionId, mentionIdentity(body), body)
+        const host = requireHost()
+        await writeStructuredAgentSessionMention({
+          store: host.deps.store,
+          sessionId,
+          journal: await host.conversationJournal(sessionId),
+          identity: mentionIdentity(body),
+          body
+        })
       } catch (error) {
         if (error instanceof StructuredAgentSessionMentionWriteRefused) {
           throw new AgentMentionError(CODES.undelivered, error.message)

@@ -55,8 +55,8 @@ export function useVisibleSidebarWorktrees(args: {
     showArchivedWorkspaces,
     onlyWorktreeKeys
   } = filterState
-  const workspaceActivity = useWorkspaceActivityFilter()
-  const workspaceReview = useWorkspaceReviewFilter()
+  const workspaceActivity = useWorkspaceActivityFilter(filterState)
+  const workspaceReview = useWorkspaceReviewFilter(filterState)
   const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
   const agentStatusEpoch = useAppStore((s) => (!showSleepingWorkspaces ? s.agentStatusEpoch : 0))
   // Why: skip the clock entirely when the epoch is the opt-out sentinel, so a

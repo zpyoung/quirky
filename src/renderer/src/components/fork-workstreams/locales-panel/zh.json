@@ -29,7 +29,13 @@
         "context": "上下文",
         "openFolder": "打开文件夹",
         "notInWorkstream": "此工作区不属于任何工作流。",
-        "close": "关闭工作流…"
+        "close": "关闭工作流…",
+        "turnOnLiaison": "开启联络员",
+        "turnOnLiaisonFailed": "无法开启联络员",
+        "autoApproveWorkerStarts": "无需询问即可启动 worker",
+        "autoApproveWorkerStartsHint": "在此工作流已在使用的仓库的工作树中",
+        "markReadyAfterQa": "QA 后将 PR 标记为可审查",
+        "markReadyAfterQaHint": "QA 通过后才标记；合并仍由你决定"
       }
     }
   }

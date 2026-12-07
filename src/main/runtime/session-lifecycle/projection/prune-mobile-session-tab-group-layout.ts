@@ -26,6 +26,7 @@ import { getStructuredAgentSessionHost } from '../../../native-chat/agent-sessio
 import { structuredWorkerHandleAgentStatus } from '../../orchestration/structured-worker-group-addressing'
 import {
   retitleStructuredConversationTab,
+  structuredConversationTabName,
   titleStructuredConversationTabs
 } from '../../structured-conversation-tab-title'
 
@@ -79,11 +80,11 @@ export abstract class QuirkyRuntimeWithPruneMobileSessionTabGroupLayout extends 
   protected toMobileSessionTabsResult(
     snapshot: RuntimeMobileSessionTabsSnapshot
   ): RuntimeMobileSessionTabsResult {
-    const host = getStructuredAgentSessionHost()
-    snapshot = titleStructuredConversationTabs(snapshot, (sessionId) => {
-      const record = host?.deps?.store?.getRecord(sessionId)
-      return record?.location.workspaceId === snapshot.worktree ? record.conversationName : null
-    })
+    const store = getStructuredAgentSessionHost()?.deps?.store
+    const getRecord = (sessionId: string) => store?.getRecord(sessionId)
+    snapshot = titleStructuredConversationTabs(snapshot, (sessionId) =>
+      structuredConversationTabName(sessionId, snapshot.worktree, getRecord)
+    )
     return projectRuntimeMobileSessionTabs(snapshot, this.getMobileSessionProjectionHost())
   }
 
@@ -92,8 +93,8 @@ export abstract class QuirkyRuntimeWithPruneMobileSessionTabGroupLayout extends 
     if (!snapshot) {
       return
     }
-    const record = getStructuredAgentSessionHost()?.deps?.store?.getRecord(sessionId)
-    const name = record?.location.workspaceId === workspaceId ? record.conversationName : null
+    const store = getStructuredAgentSessionHost()?.deps?.store
+    const name = structuredConversationTabName(sessionId, workspaceId, (id) => store?.getRecord(id))
     const next = retitleStructuredConversationTab(snapshot, sessionId, name)
     if (next) {
       this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(workspaceId, next))

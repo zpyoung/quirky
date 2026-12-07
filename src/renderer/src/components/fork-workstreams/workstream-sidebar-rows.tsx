@@ -3,6 +3,7 @@ import { Archive, Check, ChevronDown, ChevronRight, Plus, Workflow } from 'lucid
 import { AgentStateDot, type AgentDotState } from '@/components/AgentStateDot'
 import { AgentWorkingSpinner } from '@/components/AgentWorkingSpinner'
 import { AgentQuestionIcon } from '@/components/AgentQuestionIcon'
+import { Badge } from '@/components/ui/badge'
 import { RepoBadgeMark } from '@/components/repo/RepoBadgeLabel'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
@@ -19,6 +20,7 @@ import type { Worktree } from '../../../../shared/worktree/types'
 import { WorkstreamMemberContextMenu } from './WorkstreamMembershipMenuItems'
 import { workstreamMemberLabel } from './workstream-member-label'
 import type { WorkstreamMemberSession } from '@/fork-workstreams/workstream-selectors'
+import type { WorkstreamRowSignal } from '@/fork-workstreams/workstream-question-selectors'
 
 export type WorkstreamMemberRowModel = {
   key: string
@@ -46,8 +48,11 @@ const DOT_STATE_BY_PHASE: Record<RollupSessionPhase, AgentDotState> = {
 }
 
 /** The state a workstream header shows: anything waiting on you outranks work in flight. */
-export function workstreamHeaderPhase(rollup: WorkstreamRollup): RollupSessionPhase {
-  if (rollup.needsYou > 0) {
+export function workstreamHeaderPhase(
+  rollup: WorkstreamRollup,
+  needsYou: number = rollup.needsYou
+): RollupSessionPhase {
+  if (needsYou > 0) {
     return 'needs-you'
   }
   return rollup.working > 0 ? 'working' : 'idle'
@@ -174,11 +179,12 @@ export function WorkstreamsEmptyRow(props: { onNewWorkstream: () => void }): Rea
 export function WorkstreamHeaderRow(props: {
   name: string
   rollup: WorkstreamRollup
+  needsYou: number
   collapsed: boolean
   onSelect: () => void
   onToggle: () => void
 }): React.JSX.Element {
-  const { rollup, collapsed } = props
+  const { rollup, needsYou, collapsed } = props
   return (
     <div className="flex items-center" data-testid="ws-row">
       <button
@@ -201,23 +207,29 @@ export function WorkstreamHeaderRow(props: {
         className={cn(ROW_CLASS, 'cursor-pointer pl-1 font-medium')}
         onClick={props.onSelect}
       >
-        <AgentStateDot state={DOT_STATE_BY_PHASE[workstreamHeaderPhase(rollup)]} />
+        <AgentStateDot state={DOT_STATE_BY_PHASE[workstreamHeaderPhase(rollup, needsYou)]} />
         <span className="min-w-0 flex-1 truncate">{props.name}</span>
-        <WorkstreamRollupBadges rollup={rollup} />
+        <WorkstreamRollupBadges rollup={rollup} needsYou={needsYou} />
       </button>
     </div>
   )
 }
 
-function WorkstreamRollupBadges({ rollup }: { rollup: WorkstreamRollup }): React.JSX.Element {
+function WorkstreamRollupBadges({
+  rollup,
+  needsYou
+}: {
+  rollup: WorkstreamRollup
+  needsYou: number
+}): React.JSX.Element {
   return (
     <span className="flex shrink-0 items-center gap-1.5 text-2xs tabular-nums">
-      {rollup.needsYou > 0 && (
+      {needsYou > 0 && (
         <span
           data-testid="ws-rollup-needs-you"
           className="inline-flex items-center gap-0.5 text-agent-question"
         >
-          <AgentQuestionIcon className="size-2.5" />?{rollup.needsYou}
+          <AgentQuestionIcon className="size-2.5" />?{needsYou}
         </span>
       )}
       {rollup.working > 0 && (
@@ -242,32 +254,73 @@ function WorkstreamRollupBadges({ rollup }: { rollup: WorkstreamRollup }): React
   )
 }
 
-export function WorkstreamOrchestratorRow(props: {
-  state: Workstream['orchestrator']['state']
+function WorkstreamRowSignalMark({
+  signal
+}: {
+  signal: WorkstreamRowSignal
+}): React.JSX.Element | null {
+  switch (signal.kind) {
+    case 'needs-you': {
+      const label = translate(
+        'components.fork-workstreams.sidebar.dashboardNeedsYou',
+        '{{count}} waiting on you',
+        { count: signal.count }
+      )
+      return (
+        <Badge
+          variant="outline"
+          data-testid="ws-row-signal"
+          data-signal="needs-you"
+          aria-label={label}
+          title={label}
+        >
+          <span className="text-3xs tabular-nums text-agent-question-text">{signal.count}</span>
+        </Badge>
+      )
+    }
+    case 'liaison-down': {
+      const label = translate(
+        'components.fork-workstreams.sidebar.dashboardLiaisonDown',
+        'liaison not running'
+      )
+      return (
+        <span
+          role="img"
+          data-testid="ws-row-signal"
+          data-signal="liaison-down"
+          aria-label={label}
+          title={label}
+          className="block size-1.5 shrink-0 rounded-full bg-agent-failed"
+        />
+      )
+    }
+    case 'working':
+      return (
+        <span data-testid="ws-row-signal" data-signal="working" className="shrink-0">
+          <AgentWorkingSpinner className="size-1.5" />
+        </span>
+      )
+    case 'idle':
+      return null
+  }
+}
+
+/** The workstream's child row that opens its dashboard, or its orchestrator on a host without the liaison. */
+export function WorkstreamDashboardRow(props: {
+  signal: WorkstreamRowSignal
+  label: string
   onSelect: () => void
 }): React.JSX.Element {
-  const stateLabel =
-    props.state === 'restarting'
-      ? translate('components.fork-workstreams.sidebar.orchestratorRestarting', 'restarting')
-      : props.state === 'stopped'
-        ? translate('components.fork-workstreams.sidebar.orchestratorStopped', 'stopped')
-        : null
   return (
     <button
       type="button"
-      data-testid="ws-orchestrator-row"
+      data-testid="ws-dashboard-row"
       className={cn(ROW_CLASS, 'cursor-pointer pl-7')}
       onClick={props.onSelect}
     >
       <Workflow aria-hidden="true" className="size-3 shrink-0 text-primary" />
-      <span className="min-w-0 flex-1 truncate">
-        {translate('components.fork-workstreams.sidebar.orchestrator', 'orchestrator')}
-      </span>
-      {stateLabel ? (
-        <span className="shrink-0 text-2xs text-muted-foreground">{stateLabel}</span>
-      ) : (
-        <AgentWorkingSpinner className="size-1.5" />
-      )}
+      <span className="min-w-0 flex-1 truncate">{props.label}</span>
+      <WorkstreamRowSignalMark signal={props.signal} />
     </button>
   )
 }

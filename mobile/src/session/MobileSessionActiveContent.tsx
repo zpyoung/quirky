@@ -2,7 +2,9 @@ import { Animated, View, Text, Pressable, ActivityIndicator } from 'react-native
 import { saveTerminalTextScale } from '../storage/preferences'
 import { MobileBrowserPane } from '../browser/MobileBrowserPane'
 import { TerminalPaneView } from './TerminalPaneView'
+import { useCallback } from 'react'
 import { MobileNativeChatOverlay } from './MobileNativeChatOverlay'
+import { openMobilePeerSessionTab } from './mobile-native-chat-peer-session-tab'
 import { resolveMobileNativeChatSessionId } from './mobile-native-chat-eligibility'
 import { colors } from '../theme/mobile-theme'
 import { styles } from './mobile-session-styles'
@@ -84,6 +86,26 @@ export function MobileSessionActiveContent({
     toastAnimatedStyle,
     createTabBusy
   } = controller
+  const { sessionTabsRef, fetchSessionTabs, switchSessionTab } = controller
+  const openPeerSession = useCallback(
+    (peerSessionId: string, peerName: string) => {
+      if (!client) {
+        return
+      }
+      void openMobilePeerSessionTab({
+        client,
+        peerSessionId,
+        fetchSessionTabs,
+        getTabs: () => sessionTabsRef.current,
+        switchSessionTab
+      }).then((opened) => {
+        if (!opened) {
+          nativeChatSendError.show(`Couldn't open ${peerName}'s session.`)
+        }
+      })
+    },
+    [client, fetchSessionTabs, nativeChatSendError, sessionTabsRef, switchSessionTab]
+  )
   const content = showLoadingState ? (
     <View style={styles.emptyState}>
       <ActivityIndicator size="small" color={colors.textSecondary} />
@@ -244,6 +266,8 @@ export function MobileSessionActiveContent({
         sessionId={resolveMobileNativeChatSessionId(controller.activeSessionTab)}
         getSendCompletionGeneration={controller.getSendCompletionGeneration}
         keyboardInset={keyboardLift}
+        onConsultError={nativeChatSendError.show}
+        onOpenPeerSession={openPeerSession}
       />
       {toastMessage && (
         <Animated.View pointerEvents="none" style={[styles.toast, toastAnimatedStyle]}>

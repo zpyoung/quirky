@@ -1,0 +1,243 @@
+{
+  "components": {
+    "avatar": {
+      "blocks": {
+        "action": {
+          "failed": "실패: {{code}}",
+          "unknown": "작업함",
+          "verb": {
+            "addedRule": "규칙을 추가했습니다",
+            "commandedWatcher": "감시자를 변경했습니다",
+            "createdAutomation": "자동화를 만들었습니다",
+            "createdWorktree": "worktree를 만들었습니다",
+            "editedAutomation": "자동화를 편집했습니다",
+            "editedLoop": "루프를 편집했습니다",
+            "enrolledWatcher": "감시자를 등록했습니다",
+            "lookedUp": "정보를 조회했습니다",
+            "mergedReview": "리뷰를 병합했습니다",
+            "messagedLiaison": "연락 담당에게 메시지를 보냈습니다",
+            "notedDirective": "지시를 기록했습니다",
+            "passedItems": "항목을 전달했습니다",
+            "pausedLoop": "루프를 일시 중지했습니다",
+            "ranAutomation": "자동화를 실행했습니다",
+            "removedRule": "규칙을 제거했습니다",
+            "removedWorktree": "worktree를 제거했습니다",
+            "resumedLoop": "루프를 재개했습니다",
+            "settledItem": "항목을 처리했습니다",
+            "startedAgent": "에이전트를 시작했습니다",
+            "startedLoop": "루프를 시작했습니다",
+            "startedWorkstream": "워크스트림을 시작했습니다",
+            "steeredLoop": "루프에 방향을 지시했습니다",
+            "stoppedLoop": "루프를 중지했습니다"
+          }
+        },
+        "approve": "승인",
+        "askGone": "그 질문은 더 이상 답변을 기다리지 않습니다.",
+        "batch": {
+          "agent_one": "에이전트 {{count}}개",
+          "agent_other": "에이전트 {{count}}개",
+          "allAnswered": "{{count}}개 모두 답변됨",
+          "answered": "{{count}}개 이미 답변됨",
+          "blocksWork": "작업을 막고 있음",
+          "from": "{{sources}}에서",
+          "loop_one": "루프 {{count}}개",
+          "loop_other": "루프 {{count}}개",
+          "needYou": "{{count}}개가 나를 기다림",
+          "other_one": "기타 {{count}}개",
+          "other_other": "기타 {{count}}개",
+          "watcher_one": "감시자 {{count}}개",
+          "watcher_other": "감시자 {{count}}개",
+          "workstream_one": "워크스트림 {{count}}개",
+          "workstream_other": "워크스트림 {{count}}개"
+        },
+        "claim": {
+          "checked": "{{label}} · {{state}} · {{time}} 확인",
+          "relayed": "{{source}} 전달 · {{age}}"
+        },
+        "day": {
+          "actions_one": "작업 {{count}}개",
+          "actions_other": "작업 {{count}}개",
+          "passed_one": "나에게 전달 {{count}}개",
+          "passed_other": "나에게 전달 {{count}}개",
+          "quiet": "로그에 새 항목 없음",
+          "refused_one": "Quirky가 거부 {{count}}개",
+          "refused_other": "Quirky가 거부 {{count}}개",
+          "settled_one": "대신 처리 {{count}}개",
+          "settled_other": "대신 처리 {{count}}개",
+          "since": "{{time}} 이후: {{counts}}",
+          "youActed_one": "내 변경 {{count}}개",
+          "youActed_other": "내 변경 {{count}}개"
+        },
+        "details": "세부 정보",
+        "kind": {
+          "ask": "질문",
+          "failed": "실패",
+          "finished": "완료",
+          "heimdallApproval": "감시자 승인",
+          "heimdallEscalation": "감시자 에스컬레이션",
+          "loopCap": "루프가 한도에 도달함",
+          "loopNeedsYou": "루프가 나를 필요로 함",
+          "loopPaused": "루프 일시 중지됨",
+          "reopened": "다시 열림",
+          "workstreamDecision": "워크스트림 결정",
+          "workstreamEscalation": "워크스트림 에스컬레이션"
+        },
+        "loop": {
+          "extend": "늘리고 재개",
+          "resume": "재개",
+          "stop": "중지"
+        },
+        "openOnHost": "{{host}}에서 열기",
+        "pairedHost": "페어링된 호스트",
+        "refreshed": "아바타 새로 고침 · {{time}}",
+        "rule": {
+          "enforced": "Quirky가 적용",
+          "makeRule": "규칙으로 만들기",
+          "notNow": "나중에",
+          "saved": "규칙 저장됨:",
+          "shown": "아바타에게 표시",
+          "suggests": "아바타가 규칙을 제안합니다"
+        },
+        "scope": {
+          "change": "범위 변경",
+          "chip": "범위: {{scope}}",
+          "global": "모든 프로젝트",
+          "narrow": "적용 대상",
+          "project": "프로젝트: {{name}}",
+          "repo": "저장소: {{name}}",
+          "workstream": "워크스트림: {{name}}"
+        },
+        "settled": {
+          "reopen": "다시 열기",
+          "reopened": "다시 열림",
+          "title": "대신 처리함",
+          "underRule": "“{{rule}}” 규칙에 따라"
+        }
+      },
+      "composer": {
+        "disabled": "아바타가 실행 중이 아닙니다",
+        "label": "아바타에게 메시지 보내기",
+        "placeholder": "아바타에게 메시지 보내기…",
+        "send": "보내기"
+      },
+      "context": {
+        "clear": "보고 있는 화면 보내지 않기",
+        "home": "홈",
+        "seeing": "보는 중",
+        "view": {
+          "activity": "활동",
+          "automations": "자동화",
+          "avatarRules": "아바타 규칙",
+          "heimdall": "Heimdall",
+          "issues": "이슈",
+          "ledger": "원장",
+          "mobile": "Quirky Mobile",
+          "settings": "설정",
+          "skills": "스킬",
+          "space": "스페이스",
+          "tasks": "작업",
+          "workstreamDashboard": "워크스트림 대시보드",
+          "workstreamsArchive": "보관된 워크스트림"
+        }
+      },
+      "coverage": {
+        "label": "처리할 수 있는 항목:",
+        "noneChosen": "아무것도 선택하지 않으면 이 규칙은 아무것도 처리할 수 없습니다.",
+        "nothing": "아무것도 처리할 수 없습니다: 다루는 항목 종류가 없습니다. 맡기고 싶은 항목에 대해 아바타에게 다시 제안해 달라고 하세요."
+      },
+      "down": {
+        "crashed": "아바타가 실행 중이 아니어서 워크스트림, 루프, 에이전트의 연락이 바로 전달됩니다.",
+        "disabled": "아바타가 꺼져 있어서 워크스트림, 루프, 에이전트의 연락이 바로 전달됩니다.",
+        "noEngine": "아바타의 엔진으로는 실행할 수 없습니다. 설정에서 Claude를 선택하세요.",
+        "openSettings": "설정 열기",
+        "restart": "다시 시작",
+        "restartBudget": "너무 자주 다시 시작해서 아바타가 멈췄습니다. 워크스트림, 루프, 에이전트의 연락이 바로 전달됩니다.",
+        "turnOn": "켜기",
+        "usage": "아바타의 사용량이 소진되어 초기화될 때까지 워크스트림, 루프, 에이전트의 연락이 바로 전달됩니다."
+      },
+      "empty": {
+        "greeting": "안녕하세요. Quirky에서 실행 중인 모든 것으로 들어가는 입구입니다. 하고 싶은 일을 말해 주시면 시작하고, 결정이 필요한 일은 가져다 드릴게요.",
+        "nothingWaiting": "기다리는 항목 없음",
+        "projects_one": "프로젝트 {{count}}개",
+        "projects_other": "프로젝트 {{count}}개",
+        "status": "현재: {{projects}}, {{workstreams}}, {{waiting}}.",
+        "waiting": "{{count}}개가 기다리는 중",
+        "workstreams_one": "실행 중인 워크스트림 {{count}}개",
+        "workstreams_other": "실행 중인 워크스트림 {{count}}개"
+      },
+      "floor": {
+        "badge": "항상 나에게 옵니다 · {{reason}}",
+        "fromHost": "{{source}} · {{host}}에서",
+        "meta": "{{kind}} · {{source}} · {{time}}에 질문",
+        "noSummary": "아바타가 요약을 추가하지 않았습니다.",
+        "note": "규칙과 관계없이 아바타는 이것을 결정할 수 없습니다.",
+        "originalWords": "요청자가 쓴 내용",
+        "reason": {
+          "approval": "승인이 필요합니다",
+          "irreversible": "되돌릴 수 없습니다",
+          "scopeChange": "범위가 바뀝니다"
+        },
+        "summary": "아바타 요약",
+        "yourAnswer": "내 답변"
+      },
+      "header": {
+        "name": "아바타",
+        "rules": "규칙 ({{count}})",
+        "stopped": "멈춤",
+        "usage": "{{percent}}% 사용",
+        "usageWithReset": "{{percent}}% 사용 · {{time}}에 초기화"
+      },
+      "items": {
+        "dismiss": "닫기",
+        "namedLiaison": "{{name}} 연락 담당",
+        "namedLoop": "{{name}} 루프",
+        "namedWatcher": "{{name}} 감시자"
+      },
+      "pane": {
+        "starting": "아바타를 시작하는 중…"
+      },
+      "rules": {
+        "acceptedSuggestion": "{{day}}에 제안 수락",
+        "back": "아바타",
+        "confirm": "확인",
+        "description": "아바타와 워크스트림 연락 담당이 따르는 규칙입니다. 채팅에서 \"그 규칙은 잊어\"라고 말하거나 여기에서 삭제하세요.",
+        "empty": "아직 규칙이 없습니다. 아바타에게 \"앞으로는…\"이나 \"…하기 전에 항상 물어봐\"라고 말하면 여기에 표시됩니다.",
+        "enforced": "Quirky가 적용",
+        "floorBody": "파괴적인 작업과 Quirky의 승인 범주 · 맡긴 작업 범위 밖의 일 · 목표의 범위나 완료 기준 변경 · 되돌릴 수 없는 일",
+        "floorTitle": "항상 직접 확인하는 항목 (고정)",
+        "proposed": "제안됨",
+        "remove": "삭제",
+        "scopeGlobal": "모든 프로젝트",
+        "scopeProject": "프로젝트: {{name}}",
+        "scopeRepo": "저장소: {{name}}",
+        "scopeWorkstream": "워크스트림: {{name}}",
+        "shown": "아바타에게 표시",
+        "shownWithLiaison": "아바타와 연락 담당에게 표시",
+        "suggested": "{{day}}에 제안됨",
+        "title": "규칙",
+        "youSaid": "{{day}}에 직접 지정"
+      },
+      "settings": {
+        "description": "Quirky에서 실행 중인 모든 것으로 연결되는 상시 에이전트 채팅입니다.",
+        "enabled": "아바타 실행",
+        "enabledHint": "꺼져 있는 동안에는 워크스트림, 루프, 에이전트의 연락이 바로 전달됩니다.",
+        "engine": "엔진",
+        "engineHint": "아바타를 실행할 수 있는 엔진은 Claude뿐입니다.",
+        "keywordAssistant": "어시스턴트",
+        "keywordAvatar": "아바타",
+        "keywordEngine": "엔진",
+        "title": "아바타",
+        "unavailable": "이 호스트는 아바타를 실행하지 않습니다."
+      },
+      "status": {
+        "idleAria": "아바타 열기",
+        "needsYou": "{{count}}개 확인 필요",
+        "needsYouAria": "{{count}}개가 확인을 기다립니다. 클릭하면 아바타가 열립니다.",
+        "off": "아바타 꺼짐",
+        "offAria": "아바타가 꺼져 있습니다. 클릭하면 열립니다.",
+        "stopped": "아바타 멈춤",
+        "stoppedAria": "아바타가 실행 중이 아닙니다. {{count}}개가 바로 전달되고 있습니다. 클릭하면 열립니다."
+      }
+    }
+  }
+}

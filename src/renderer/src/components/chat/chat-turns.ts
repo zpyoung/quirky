@@ -9,6 +9,9 @@ import { agentTurnVerdict } from '../../../../shared/agent-turn-outcome'
 import { namedSubagents } from '../../../../shared/native-chat-subagent-items'
 import type { ActivityEntry } from '../../../../shared/fork-workstreams/workstream-types'
 import type { NativeChatBlock } from '../../../../shared/native-chat-types'
+import type { AvatarLogEntry, AvatarRule, InboxItem } from '../../../../shared/avatar/avatar-types'
+import type { NativeChatTurnRowKind } from '../../../../shared/native-chat-turn-layout'
+import { markPausedOwnerConsults, stackPeerCardsInFinishOrder } from './peer-card-stacking'
 
 /** How many agents a turn's Agents card lists before it folds them into one counts line. */
 export const FOLD_AT = 4
@@ -39,9 +42,42 @@ export type ChatBlock =
   | { type: 'switch'; item: RenderItemOf<'switch'> }
   | { type: 'skill-use'; item: RenderItemOf<'skill-use'> }
   | { type: 'mention'; item: RenderItemOf<'mention'> }
+  | {
+      type: 'peer-card'
+      item: RenderItemOf<'peer-card'>
+      /** The last card of an owner's consult that a failed peer paused before its lead turn. */
+      continueToLead: boolean
+    }
+  | {
+      type: 'debate-round'
+      item: RenderItemOf<'debate-round'>
+      /** The debate's newest round, the one its controls act on. */
+      latest: boolean
+    }
+  | { type: 'open-point'; item: RenderItemOf<'open-point'> }
   | { type: 'status'; item: RenderItemOf<'status'> | RenderItemOf<'message'> }
   | { type: 'error'; item: RenderItemOf<'status'> }
   | { type: 'workstream-activity'; entry: ActivityEntry }
+  | { type: 'workstream-decision-batch'; workstreamId: string; batchId: string }
+  | { type: 'workstream-settled-for-you'; workstreamId: string; decisionId: string }
+  | { type: 'avatar-day'; dayStart: number; recap: AvatarDayRecap }
+  | { type: 'avatar-action'; entry: AvatarLogEntry }
+  | { type: 'avatar-batch'; batchId: string; at: number; itemIds: string[]; items: InboxItem[] }
+  | { type: 'avatar-settled'; entry: AvatarLogEntry; reopened: boolean }
+  | { type: 'avatar-refreshed'; itemId: string; at: number }
+  | { type: 'avatar-rule-suggestion'; rule: AvatarRule }
+  | { type: 'avatar-rule-confirm'; rule: AvatarRule }
+
+/** What the avatar's log holds between the previous turn and the first turn of a new local day. */
+export type AvatarDayRecap = {
+  /** Start of the window the counts cover, or null when it reaches back to the first entry. */
+  since: number | null
+  actions: number
+  passed: number
+  settled: number
+  refused: number
+  youActed: number
+}
 
 export type ChatTurn = {
   key: string
@@ -62,6 +98,8 @@ export type ChatTurn = {
   /** The host's record says the turn is still running, which `end: null` alone cannot tell from
    *  a turn with no record. */
   recordRunning: boolean
+  /** The host's turn id from the turn's record, or null when the turn has no record. */
+  turnId: string | null
 }
 
 function isKind<K extends AgentJournalItemBody['kind']>(
@@ -170,6 +208,10 @@ export function projectChatTurns(
     { item: AgentJournalRenderItem; apply: (next: AgentJournalRenderItem) => void }
   >()
 
+  const peerCards: Extract<ChatBlock, { type: 'peer-card' }>[] = []
+  const latestRounds = new Map<string, Extract<ChatBlock, { type: 'debate-round' }>>()
+  let lastLeadSequence = -1
+
   let segmentAgent = firstSwitchSource(items) ?? options.sessionAgent
   let switchCount = 0
 
@@ -186,7 +228,8 @@ export function projectChatTurns(
         beforeSwitch: false,
         switched: false,
         laterTurns: 0,
-        recordRunning: false
+        recordRunning: false,
+        turnId: null
       },
       agents: null,
       switchesBefore: switchCount
@@ -238,6 +281,7 @@ export function projectChatTurns(
     if (isKind(item, 'message') && item.body.role === 'user') {
       if (root) {
         open(item, item)
+        lastLeadSequence = item.sequence
       }
       continue
     }
@@ -245,6 +289,7 @@ export function projectChatTurns(
     if (record) {
       if (root) {
         turnRecords.push({ record, fallback: drafts.at(-1) })
+        lastLeadSequence = Math.max(lastLeadSequence, item.sequence)
       }
       continue
     }
@@ -374,6 +419,33 @@ export function projectChatTurns(
         segmentAgent = item.body.toAgent
         switchCount += 1
       }
+    } else if (isKind(item, 'peer-card')) {
+      const identity = `peer-card:${item.itemId}`
+      if (!revise(identity, noCounter, item)) {
+        const block = { type: 'peer-card' as const, item, continueToLead: false }
+        current(item).turn.blocks.push(block)
+        track('peer-card', identity, item, block)
+        peerCards.push(block)
+      }
+    } else if (isKind(item, 'debate-round')) {
+      const identity = `debate-round:${item.itemId}`
+      if (!revise(identity, noCounter, item)) {
+        const block = { type: 'debate-round' as const, item, latest: true }
+        current(item).turn.blocks.push(block)
+        track('debate-round', identity, item, block)
+        const previous = latestRounds.get(item.body.debateId)
+        if (previous) {
+          previous.latest = false
+        }
+        latestRounds.set(item.body.debateId, block)
+      }
+    } else if (isKind(item, 'open-point')) {
+      const identity = `open-point:${item.itemId}`
+      if (!revise(identity, noCounter, item)) {
+        const block = { type: 'open-point' as const, item }
+        current(item).turn.blocks.push(block)
+        track('open-point', identity, item, block)
+      }
     } else if (isKind(item, 'skill-use')) {
       current(item).turn.blocks.push({ type: 'skill-use', item })
     } else if (isKind(item, 'mention')) {
@@ -390,12 +462,17 @@ export function projectChatTurns(
     }
   }
 
+  for (const draft of drafts) {
+    stackPeerCardsInFinishOrder(draft.turn.blocks)
+  }
+  markPausedOwnerConsults(peerCards, lastLeadSequence)
   for (const { record, fallback } of turnRecords) {
     const draft =
       (record.userItemId ? draftByUserItem.get(record.userItemId) : undefined) ?? fallback
     if (draft) {
       draft.turn.end = endOf(record)
       draft.turn.recordRunning = record.state === 'running'
+      draft.turn.turnId = record.turnId
       draft.turn.startedAt = record.startedAt ?? record.requestedAt ?? draft.turn.at
     }
   }
@@ -416,6 +493,56 @@ function firstSwitchSource(items: readonly AgentJournalRenderItem[]): string | u
     }
   }
   return undefined
+}
+
+/** How the turn layout places a block: an open ask or Open marker waits on the owner. */
+export function chatBlockRowKind(block: ChatBlock): {
+  kind: NativeChatTurnRowKind
+  durationMs?: number
+} {
+  switch (block.type) {
+    case 'prose':
+      return { kind: 'prose' }
+    case 'reasoning':
+      return block.durationMs === undefined
+        ? { kind: 'reasoning' }
+        : { kind: 'reasoning', durationMs: block.durationMs }
+    case 'activity':
+      return { kind: 'work' }
+    case 'ask':
+      return { kind: block.item.body.resolution.state === 'pending' ? 'pending-ask' : 'card' }
+    case 'plan':
+      return { kind: block.item.body.status === 'waiting' ? 'pending-ask' : 'card' }
+    case 'brainstorm-step':
+      return { kind: block.item.body.state === 'open' ? 'pending-ask' : 'card' }
+    case 'open-point':
+      return { kind: block.item.body.state === 'open' ? 'pending-ask' : 'card' }
+    case 'peer-card':
+    case 'debate-round':
+    case 'mention':
+    case 'changes':
+    case 'error':
+    case 'file-change':
+    case 'fork':
+    case 'mode':
+    case 'skill-use':
+    case 'status':
+    case 'switch':
+    case 'test-result':
+    case 'visual':
+    case 'agents':
+    case 'workstream-activity':
+    case 'workstream-decision-batch':
+    case 'workstream-settled-for-you':
+    case 'avatar-day':
+    case 'avatar-action':
+    case 'avatar-settled':
+    case 'avatar-refreshed':
+    case 'avatar-rule-confirm':
+    case 'avatar-batch':
+    case 'avatar-rule-suggestion':
+      return { kind: 'card' }
+  }
 }
 
 /** Adjacent activity blocks (a hidden row between two runs of calls) read as one folded run. */

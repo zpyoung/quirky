@@ -1,39 +1,33 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Archive, FileText, FolderOpen, GitBranch, Workflow } from 'lucide-react'
 import { LOCAL_EXECUTION_HOST_ID, parseExecutionHostId } from '../../../../shared/execution-host'
 import { formatAgentTypeLabel } from '../../../../shared/agent-type-label'
 import { isTerminalAskStatus } from '../../../../shared/fork-ask-question-tool/ask-answer-envelope'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
 import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
-import type {
-  Workstream,
-  WorkstreamDocKind
-} from '../../../../shared/fork-workstreams/workstream-types'
+import type { Workstream } from '../../../../shared/fork-workstreams/workstream-types'
 import { AgentStateDot, type AgentDotState } from '@/components/AgentStateDot'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import {
+  selectWorkstreamHomeHostId,
+  selectWorkstreamLiaisonCapable,
   selectWorkstreamMemberSessions,
   type WorkstreamMemberSession
 } from '@/fork-workstreams/workstream-selectors'
 import type { CloseWorkstreamModalData } from '@/fork-workstreams/workstreams-slice'
 import { translate } from '@/i18n/i18n'
-import { detectLanguage } from '@/lib/language-detect'
 import { cn } from '@/lib/utils'
 import { revealTerminalPane } from '@/lib/reveal-terminal-pane'
-import { activateAndRevealWorkspace } from '@/lib/worktree-activation'
 import { useAppStore } from '@/store'
 import { issuesTargetKey } from '@/store/slices/issues'
 import { useFocusedWorkstreamId } from './workstream-activity-item'
+import { activateWorkspaceKey, CONTEXT_DOCS, openDoc } from './workstream-context-docs'
 import { WorkstreamTodos, type WorkstreamTodoOwner } from './WorkstreamTodos'
+import { WorkstreamPermissionSwitches } from './WorkstreamPermissionSwitches'
 
 const NO_SESSIONS: readonly WorkstreamMemberSession[] = []
-
-const CONTEXT_DOCS: readonly { doc: WorkstreamDocKind; fileName: string }[] = [
-  { doc: 'brief', fileName: 'brief.md' },
-  { doc: 'plan', fileName: 'plan.md' },
-  { doc: 'log', fileName: 'log.md' }
-]
 
 const DOT_STATE_BY_PHASE: Record<WorkstreamMemberSession['phase'], AgentDotState> = {
   'needs-you': 'waiting',
@@ -71,17 +65,6 @@ function repoLabel(repoIdentity: string | null): string | null {
   return repoIdentity.split('/').findLast((segment) => segment !== '') ?? null
 }
 
-function activateWorkspaceKey(workspaceKey: string, hostId: string): boolean {
-  const scope = parseWorkspaceKey(workspaceKey)
-  const parsedHost = parseExecutionHostId(hostId)
-  return (
-    activateAndRevealWorkspace(
-      scope?.type === 'worktree' ? scope.worktreeId : workspaceKey,
-      parsedHost && parsedHost.kind !== 'local' ? { executionHostId: parsedHost.id } : undefined
-    ) !== false
-  )
-}
-
 function openSession(session: WorkstreamMemberSession): void {
   const scope = parseWorkspaceKey(session.workspaceKey)
   const pane = parsePaneKey(session.paneKey)
@@ -98,23 +81,6 @@ function openSession(session: WorkstreamMemberSession): void {
     }
   }
   activateWorkspaceKey(session.workspaceKey, session.hostId)
-}
-
-function openDoc(workstream: Workstream, fileName: string): void {
-  const { home } = workstream
-  if (!activateWorkspaceKey(home.workspaceKey, home.hostId)) {
-    return
-  }
-  const filePath = `${home.folderPath}/${fileName}`
-  const host = parseExecutionHostId(home.hostId)
-  useAppStore.getState().openFile({
-    filePath,
-    relativePath: fileName,
-    worktreeId: home.workspaceKey,
-    runtimeEnvironmentId: host?.kind === 'runtime' ? host.environmentId : null,
-    language: detectLanguage(filePath),
-    mode: 'edit'
-  })
 }
 
 function openHomeFolder(workstream: Workstream): void {
@@ -179,6 +145,39 @@ function PanelRow({
   )
 }
 
+function LiaisonOptIn({ workstreamId }: { workstreamId: string }): React.JSX.Element {
+  const [pending, setPending] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  const turnOn = (): void => {
+    setPending(true)
+    setFailed(false)
+    // the mutation refetches the record from its owner, so the dashboard never opens onto stale settings
+    useAppStore
+      .getState()
+      .runWorkstreamMutation(workstreamId, 'setLiaisonEnabled', { id: workstreamId, enabled: true })
+      .then(() => useAppStore.getState().openWorkstreamDashboard(workstreamId))
+      .catch(() => setFailed(true))
+      .finally(() => setPending(false))
+  }
+
+  return (
+    <div className="mt-2 flex flex-col items-start gap-1.5">
+      <Button type="button" variant="outline" size="sm" disabled={pending} onClick={turnOn}>
+        {translate('components.fork-workstreams.panel.turnOnLiaison', 'Turn on liaison')}
+      </Button>
+      {failed ? (
+        <Badge variant="destructive" role="alert">
+          {translate(
+            'components.fork-workstreams.panel.turnOnLiaisonFailed',
+            'Couldn’t turn on the liaison'
+          )}
+        </Badge>
+      ) : null}
+    </div>
+  )
+}
+
 function WorkstreamHeader({
   workstream,
   liveWorkerCount
@@ -188,6 +187,9 @@ function WorkstreamHeader({
 }): React.JSX.Element {
   const { tracker, settings } = workstream
   const cap = settings.workerCap
+  const liaisonCapable = useAppStore((state) =>
+    selectWorkstreamLiaisonCapable(state, selectWorkstreamHomeHostId(state, workstream))
+  )
   const openIssuesPage = useAppStore((state) => state.openIssuesPage)
   const selectIssue = useAppStore((state) => state.selectIssue)
   const openQuirkyIssue = (issueKey: string): void => {
@@ -252,6 +254,12 @@ function WorkstreamHeader({
           className="h-1"
         />
       </div>
+      <div className="mt-2">
+        <WorkstreamPermissionSwitches workstreamId={workstream.id} settings={settings} />
+      </div>
+      {liaisonCapable && settings.liaisonEnabled !== true ? (
+        <LiaisonOptIn workstreamId={workstream.id} />
+      ) : null}
     </header>
   )
 }

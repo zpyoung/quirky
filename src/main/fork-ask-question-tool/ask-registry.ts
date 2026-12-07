@@ -41,6 +41,7 @@ export type Unsubscribe = () => void
 
 type LiveAsk = {
   askId: string
+  requestId: string
   paneKey: string | null
   spec: AskSpec
   surfaced: boolean
@@ -80,6 +81,15 @@ export class AskRegistry {
     return this.epoch
   }
 
+  /** Asks still waiting on an answer, from memory; cheap enough to read on every workstream list. */
+  listOpen(): { askId: string; paneKey: string | null; requestId: string }[] {
+    return [...this.live.values()].map(({ askId, paneKey, requestId }) => ({
+      askId,
+      paneKey,
+      requestId
+    }))
+  }
+
   /** Durably inserts before returning the id, on every path; idempotent on `options.requestId`. */
   async register(
     spec: AskSpec,
@@ -114,6 +124,7 @@ export class AskRegistry {
 
     const live: LiveAsk = {
       askId: row.ask_id,
+      requestId: row.request_id,
       paneKey: row.pane_key,
       spec,
       surfaced: row.pane_key === null,
@@ -137,7 +148,8 @@ export class AskRegistry {
         status: 'registered',
         spec,
         worktreeId: row.worktree_id,
-        createdAt: row.created_at
+        createdAt: row.created_at,
+        origin: row.origin
       })
     }
     return { askId: live.askId }
@@ -214,7 +226,8 @@ export class AskRegistry {
       spec: live.spec,
       partial: filtered,
       worktreeId: row.worktree_id,
-      createdAt: row.created_at
+      createdAt: row.created_at,
+      origin: row.origin
     })
   }
 
@@ -333,6 +346,7 @@ export class AskRegistry {
   private liveFromRow(row: AskRow): LiveAsk {
     const live: LiveAsk = {
       askId: row.ask_id,
+      requestId: row.request_id,
       paneKey: row.pane_key,
       spec: JSON.parse(row.spec_json) as AskSpec,
       surfaced: true,
@@ -427,7 +441,8 @@ export class AskRegistry {
       status,
       result,
       worktreeId: row.worktree_id,
-      createdAt: row.created_at
+      createdAt: row.created_at,
+      origin: row.origin
     })
     for (const release of live.waiters) {
       release(envelope)
@@ -458,7 +473,8 @@ export class AskRegistry {
       status: 'registered',
       spec: next.spec,
       worktreeId: nextRow.worktree_id,
-      createdAt: nextRow.created_at
+      createdAt: nextRow.created_at,
+      origin: nextRow.origin
     })
   }
 

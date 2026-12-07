@@ -13,6 +13,7 @@ import { defineMethod } from '../core'
 import { projectSwitchItem } from './structured-agent-session-switch-item-capability'
 import { projectSkillUseItem } from './structured-agent-session-skill-use-item-capability'
 import { projectMentionItem } from './structured-agent-session-mention-item-capability'
+import { projectConsultItem } from './structured-agent-session-consult-item-capability'
 import { projectV1Item } from './structured-agent-session-v1-items-capability'
 import { requireInstalledStructuredHost } from './structured-agent-session-gate'
 
@@ -36,11 +37,14 @@ export const STRUCTURED_AGENT_SESSION_ITEM_METHODS = [
       return {
         item: projectMentionItem(
           ctx,
-          projectSkillUseItem(
+          projectConsultItem(
             ctx,
-            projectSwitchItem(
+            projectSkillUseItem(
               ctx,
-              projectV1Item(ctx, shortenedAgentJournalItem(item, ITEM_REPLY_MAX_BYTES))
+              projectSwitchItem(
+                ctx,
+                projectV1Item(ctx, shortenedAgentJournalItem(item, ITEM_REPLY_MAX_BYTES))
+              )
             )
           )
         )

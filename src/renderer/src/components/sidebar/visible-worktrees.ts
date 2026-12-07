@@ -20,7 +20,12 @@ export {
   getWorktreeIdsWithStructuredChat
 } from './visible-worktree-activity-inputs'
 import { buildVisibleWorktreeOptionsFromState } from './visible-worktree-options-from-state'
+import {
+  resolveWindowSidebarFilterStateFromState,
+  resolveWindowWorkspaceViewFromState
+} from './workspace-views/workspace-view-window-resolution'
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import { getAllWorktreesFromState, getRepoMapFromState } from '@/store/selectors'
 import { getSettingsFocusedExecutionHostId } from '../../../../shared/execution-host'
 import {
@@ -66,6 +71,22 @@ export function getPublishedVisibleWorktreeShortcutTargets():
   return _publishedVisibleShortcutTargets
 }
 
+/** The store with the sort and host scope this window's view shows, so the fallbacks number what the sidebar renders. */
+function withWindowViewScope(state: AppState): AppState {
+  const filters = resolveWindowSidebarFilterStateFromState(state)
+  const view = resolveWindowWorkspaceViewFromState(state)
+  return {
+    ...state,
+    sortBy: view.sortBy,
+    groupBy: view.groupBy,
+    filterRepoIds: [...filters.filterRepoIds],
+    workspaceHostScope: filters.workspaceHostScope ?? state.workspaceHostScope,
+    visibleWorkspaceHostIds: filters.visibleWorkspaceHostIds
+      ? [...filters.visibleWorkspaceHostIds]
+      : null
+  }
+}
+
 export function getVisibleWorktreeIds(): string[] {
   // Prefer the published IDs that mirror the rendered sidebar order.
   if (_publishedVisibleIds) {
@@ -73,6 +94,7 @@ export function getVisibleWorktreeIds(): string[] {
   }
 
   const state = useAppStore.getState()
+  const windowState = withWindowViewScope(state)
   const allWorktrees = getAllWorktreesFromState(state).filter((w) => !w.isArchived)
 
   // Hoist repoMap so it's built once and reused across all branches below.
@@ -80,7 +102,7 @@ export function getVisibleWorktreeIds(): string[] {
 
   let sortedIds: string[]
 
-  if (state.sortBy === 'smart') {
+  if (windowState.sortBy === 'smart') {
     sortedIds = sortWorktreesSmart(
       allWorktrees,
       state.tabsByWorktree,
@@ -95,7 +117,7 @@ export function getVisibleWorktreeIds(): string[] {
     // Why empty map: non-smart branches don't read attentionByWorktree, but
     // the param is required to keep smart-mode callers honest at the type level.
     const sorted = [...allWorktrees].sort(
-      buildWorktreeComparator(state.sortBy, repoMap, Date.now(), new Map())
+      buildWorktreeComparator(windowState.sortBy, repoMap, Date.now(), new Map())
     )
     sortedIds = sorted.map((w) => w.id)
   }
@@ -107,7 +129,7 @@ export function getVisibleWorktreeIds(): string[] {
   )
 
   const visibleIdRank = new Map(visibleIds.map((id, index) => [id, index]))
-  const visibleHostIds = getVisibleWorkspaceHostIdSet(state)
+  const visibleHostIds = getVisibleWorkspaceHostIdSet(windowState)
   const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
   const visibleWorktrees = allWorktrees
     .filter(
@@ -117,14 +139,14 @@ export function getVisibleWorktreeIds(): string[] {
     )
     .sort((a, b) => (visibleIdRank.get(a.id) ?? 0) - (visibleIdRank.get(b.id) ?? 0))
   // Why the row pipeline: grouping, pinning and main-worktree hoisting reorder cards, so a flat sort numbers the wrong workspace.
-  return computeRenderedSidebarWorktreeOrder(state, visibleWorktrees)
+  return computeRenderedSidebarWorktreeOrder(windowState, visibleWorktrees)
 }
 
 export function getVisibleWorktreeShortcutTargets(): VisibleWorktreeShortcutTarget[] {
   if (_publishedVisibleShortcutTargets) {
     return _publishedVisibleShortcutTargets
   }
-  const state = useAppStore.getState()
+  const state = withWindowViewScope(useAppStore.getState())
   const visibleIds = getVisibleWorktreeIds()
   const visibleIdRank = new Map(visibleIds.map((id, index) => [id, index]))
   const repoMap = getRepoMapFromState(state)

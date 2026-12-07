@@ -5,9 +5,15 @@ import {
 import { agentSessionSendSubmission } from '../../../../shared/agent-session-wire'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-host'
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../../../native-chat/agent-session-wire/structured-agent-session-send-settlement'
+import { getWorkstreamWorkerHooks } from '../../orchestration/workstream-worker-hooks'
 import type { RpcContext } from '../core'
+import { hasUserTransportProvenance } from '../user-transport-provenance'
 import { requireStructuredSessionHost, structuredCallerFor } from './structured-agent-session-gate'
 import { readsQueuedImageCards } from './structured-agent-session-queued-image-capability'
+
+function messageText(body: Parameters<StructuredAgentSessionHost['send']>[1]['body']): string {
+  return body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
+}
 
 /**
  * A send answers once the host accepts it. A client that predates that answer cannot show a
@@ -27,6 +33,16 @@ export async function sendStructuredAgentSessionForClient(
     userSend: true,
     queuedImageCards: readsQueuedImageCards(context)
   })
+  if (
+    result.ok &&
+    !result.replayed &&
+    hasUserTransportProvenance(context.caller, context.clientKind)
+  ) {
+    getWorkstreamWorkerHooks().onClientChatSend?.({
+      sessionId: params.envelope.sessionId,
+      text: messageText(params.body)
+    })
+  }
   const capabilities = context.clientCapabilities ?? []
   if (
     !result.ok ||

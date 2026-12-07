@@ -1,16 +1,16 @@
 import { useMemo } from 'react'
 import { Workflow } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
-import { activateAndRevealWorkspace } from '@/lib/worktree-activation'
 import { useAppStore } from '@/store'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  normalizeExecutionHostId
-} from '../../../../shared/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
 import type { Repo } from '../../../../shared/repo-types'
-import type { WorkstreamHome } from '../../../../shared/fork-workstreams/workstream-types'
-import { parseWorkspaceKey, worktreeWorkspaceKey } from '../../../../shared/workspace-scope'
-import { selectWorkstreamIdForWorkspace } from '../../fork-workstreams/workstream-selectors'
+import type { Workstream } from '../../../../shared/fork-workstreams/workstream-types'
+import { worktreeWorkspaceKey } from '../../../../shared/workspace-scope'
+import {
+  selectWorkstreamHomeHostId,
+  selectWorkstreamIdForWorkspace
+} from '../../fork-workstreams/workstream-selectors'
+import { openWorkstreamHome } from './workstream-home-navigation'
 
 const LOCAL_REPO_IDENTITY = /^repo:(.+)@[^@]*$/
 
@@ -32,20 +32,49 @@ export function workstreamRepoLabel(
   return identity.replace(/\/+$/, '').split('/').pop() || null
 }
 
-/** Brings a workstream's home workspace to the front; false when the home is not open on this client. */
-export function focusWorkstreamHome(home: WorkstreamHome): boolean {
-  const scope = parseWorkspaceKey(home.workspaceKey)
-  if (!scope) {
-    return false
-  }
-  const executionHostId = normalizeExecutionHostId(home.hostId) ?? undefined
-  const workspaceId = scope.type === 'folder' ? home.workspaceKey : scope.worktreeId
-  return activateAndRevealWorkspace(workspaceId, { executionHostId }) !== false
+type BreadcrumbTarget = {
+  workstream: Workstream
+  trailing: string | null
 }
 
-/** Strip above the workspace body whose chip leads from a member workspace back to its workstream home. */
+/**
+ * Paired hosts serialize their own local host in each record's claims; this re-addresses those
+ * claims to the environment the record came from, so they match the host the client selects.
+ */
+function claimsOnOwningHosts(
+  workstreamsById: Record<string, Workstream>,
+  ownerEnvironmentById: Record<string, string> | undefined
+): Record<string, Workstream> {
+  if (!ownerEnvironmentById || Object.keys(ownerEnvironmentById).length === 0) {
+    return workstreamsById
+  }
+  return Object.fromEntries(
+    Object.entries(workstreamsById).map(([id, workstream]) => {
+      if (!ownerEnvironmentById[id]) {
+        return [id, workstream]
+      }
+      const ownerHostId = selectWorkstreamHomeHostId(
+        { workstreamOwnerEnvironmentById: ownerEnvironmentById },
+        workstream
+      )
+      return [
+        id,
+        {
+          ...workstream,
+          home: { ...workstream.home, hostId: ownerHostId },
+          members: workstream.members.map((member) =>
+            member.hostId === LOCAL_EXECUTION_HOST_ID ? { ...member, hostId: ownerHostId } : member
+          )
+        }
+      ]
+    })
+  )
+}
+
+/** Strip above the workspace body whose chip leads from a member workspace back to its workstream. */
 export function WorkstreamBreadcrumb(): React.JSX.Element | null {
-  const workstreamsById = useAppStore((s) => s.workstreamsById)
+  const rawWorkstreamsById = useAppStore((s) => s.workstreamsById)
+  const ownerEnvironmentById = useAppStore((s) => s.workstreamOwnerEnvironmentById)
   const activeWorkspaceKey = useAppStore((s) => s.activeWorkspaceKey)
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
@@ -54,29 +83,36 @@ export function WorkstreamBreadcrumb(): React.JSX.Element | null {
   const workspaceKey =
     activeWorkspaceKey ?? (activeWorktreeId ? worktreeWorkspaceKey(activeWorktreeId) : null)
   const hostId = activeHostId ?? LOCAL_EXECUTION_HOST_ID
+  const workstreamsById = useMemo(
+    () => claimsOnOwningHosts(rawWorkstreamsById, ownerEnvironmentById),
+    [rawWorkstreamsById, ownerEnvironmentById]
+  )
 
-  const target = useMemo(() => {
+  const workstream = useMemo(() => {
     if (!workspaceKey) {
       return null
     }
     const workstreamId = selectWorkstreamIdForWorkspace({ workstreamsById }, hostId, workspaceKey)
-    const workstream = workstreamId ? workstreamsById[workstreamId] : undefined
-    if (!workstream || workstream.home.workspaceKey === workspaceKey) {
+    return workstreamId ? (workstreamsById[workstreamId] ?? null) : null
+  }, [hostId, workspaceKey, workstreamsById])
+
+  const target = useMemo((): BreadcrumbTarget | null => {
+    if (!workstream) {
+      return null
+    }
+    if (workstream.home.workspaceKey === workspaceKey) {
       return null
     }
     const member = workstream.members.find(
       (candidate) => candidate.workspaceKey === workspaceKey && candidate.hostId === hostId
     )
-    return {
-      home: workstream.home,
-      name: workstream.name,
-      repoLabel: workstreamRepoLabel(member?.repoIdentity ?? null, repos)
-    }
-  }, [hostId, repos, workspaceKey, workstreamsById])
+    return { workstream, trailing: workstreamRepoLabel(member?.repoIdentity ?? null, repos) }
+  }, [hostId, repos, workspaceKey, workstream])
 
   if (!target) {
     return null
   }
+  const { name } = target.workstream
   return (
     <div className="flex h-8 shrink-0 items-center border-b border-border px-2">
       <button
@@ -85,14 +121,14 @@ export function WorkstreamBreadcrumb(): React.JSX.Element | null {
         aria-label={translate(
           'components.fork-workstreams.dialogs.breadcrumb.open',
           'Open workstream {{name}}',
-          { name: target.name }
+          { name }
         )}
-        onClick={() => focusWorkstreamHome(target.home)}
+        onClick={() => openWorkstreamHome(target.workstream)}
       >
         <Workflow className="size-3 shrink-0" aria-hidden="true" />
-        <span className="truncate">{target.name}</span>
-        {target.repoLabel ? (
-          <span className="shrink-0 font-normal text-primary/70">/ {target.repoLabel}</span>
+        <span className="truncate">{name}</span>
+        {target.trailing ? (
+          <span className="shrink-0 font-normal text-primary/70">/ {target.trailing}</span>
         ) : null}
       </button>
     </div>

@@ -59,7 +59,9 @@ function mergeClaudeTerminalFailure(
       ? `${previousDetail}\n${incomingDetail}`
       : (previousDetail ?? incomingDetail ?? '')
   const merged =
-    prior?.kind === 'usageLimitReached' && next?.kind === 'usageLimitReached'
+    body.kind === 'status' &&
+    prior?.kind === 'usageLimitReached' &&
+    next?.kind === 'usageLimitReached'
       ? {
           ...body,
           ...agentSessionFailureWords(

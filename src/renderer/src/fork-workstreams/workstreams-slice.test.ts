@@ -328,6 +328,57 @@ describe('workstreams slice', () => {
     expect(store.getState().liveWorkerCountById).toEqual({})
   })
 
+  it('sends a mutation on a local workstream through the bridge, then refetches it', async () => {
+    const fake = makeBridge([makeWorkstream('ws_local')])
+    const setLiaisonEnabled = vi.fn().mockResolvedValue({})
+    installBridge({ ...fake.bridge, setLiaisonEnabled })
+    const store = createTestStore()
+    await store.getState().hydrateWorkstreams()
+    fake.bridge.get.mockClear()
+
+    await store
+      .getState()
+      .runWorkstreamMutation('ws_local', 'setLiaisonEnabled', { id: 'ws_local', enabled: true })
+
+    expect(setLiaisonEnabled).toHaveBeenCalledWith({ id: 'ws_local', enabled: true })
+    expect(fake.bridge.get).toHaveBeenCalledWith({ id: 'ws_local' })
+    expect(runtimeRpc.callRuntimeRpc).not.toHaveBeenCalled()
+  })
+
+  describe('dashboard tab', () => {
+    it('starts on the dashboard tab', () => {
+      expect(createTestStore().getState().workstreamDashboardTab).toBe('dashboard')
+    })
+
+    it('opens a workstream on the dashboard tab, resetting an earlier tab choice', () => {
+      const store = createTestStore()
+      store.getState().openWorkstreamDashboard('ws_a', 'orchestrator')
+
+      store.getState().openWorkstreamDashboard('ws_a')
+
+      expect(store.getState().activeWorkstreamDashboardId).toBe('ws_a')
+      expect(store.getState().workstreamDashboardTab).toBe('dashboard')
+    })
+
+    it('opens a workstream on the requested tab', () => {
+      const store = createTestStore()
+
+      store.getState().openWorkstreamDashboard('ws_a', 'orchestrator')
+
+      expect(store.getState().workstreamDashboardTab).toBe('orchestrator')
+    })
+
+    it('switches the tab without changing which workstream is shown', () => {
+      const store = createTestStore()
+      store.getState().openWorkstreamDashboard('ws_a')
+
+      store.getState().setWorkstreamDashboardTab('liaison')
+
+      expect(store.getState().workstreamDashboardTab).toBe('liaison')
+      expect(store.getState().activeWorkstreamDashboardId).toBe('ws_a')
+    })
+  })
+
   describe('paired hosts', () => {
     function pairEnvironment(capabilities: string[] = [WORKSTREAMS_RUNTIME_CAPABILITY]) {
       const store = createTestStore()
@@ -405,6 +456,75 @@ describe('workstreams slice', () => {
         { id: 'ws_remote' }
       )
       expect(store.getState().workstreamsById.ws_remote.name).toBe('new')
+    })
+
+    it('sends a mutation to the host that owns the workstream, then refetches it from there', async () => {
+      const remote = makeWorkstream('ws_remote')
+      runtimeRpc.callRuntimeRpc.mockImplementation(async (_target, method: string) =>
+        method === 'workstream.list'
+          ? { workstreams: [{ id: 'ws_remote', archivedAt: null }] }
+          : got(remote)
+      )
+      const store = pairEnvironment()
+      await store.getState().hydrateWorkstreams()
+      runtimeRpc.callRuntimeRpc.mockReset()
+      runtimeRpc.callRuntimeRpc.mockImplementation(async (_target, method: string) =>
+        method === 'workstream.get' ? got(makeWorkstream('ws_remote', { name: 'new' })) : {}
+      )
+      const local = { setLiaisonEnabled: vi.fn() }
+      installBridge({ ...makeBridge([]).bridge, ...local })
+
+      await store
+        .getState()
+        .runWorkstreamMutation('ws_remote', 'setLiaisonEnabled', { id: 'ws_remote', enabled: true })
+
+      const target = { kind: 'environment', environmentId: 'env-1' }
+      expect(runtimeRpc.callRuntimeRpc.mock.calls).toEqual([
+        [target, 'workstream.setLiaisonEnabled', { id: 'ws_remote', enabled: true }],
+        [target, 'workstream.get', { id: 'ws_remote' }]
+      ])
+      expect(local.setLiaisonEnabled).not.toHaveBeenCalled()
+      expect(store.getState().workstreamsById.ws_remote.name).toBe('new')
+    })
+
+    it('publishes the owning environment of a paired workstream and drops it on removal', async () => {
+      runtimeRpc.callRuntimeRpc.mockImplementation(async (_target, method: string) =>
+        method === 'workstream.list'
+          ? { workstreams: [{ id: 'ws_remote', archivedAt: null }] }
+          : got(makeWorkstream('ws_remote'))
+      )
+      installBridge(makeBridge([makeWorkstream('ws_local')]).bridge)
+      const store = pairEnvironment()
+
+      await store.getState().hydrateWorkstreams()
+
+      expect(store.getState().workstreamOwnerEnvironmentById).toEqual({ ws_remote: 'env-1' })
+
+      store.getState().removeWorkstreamFromStore('ws_remote')
+
+      expect(store.getState().workstreamOwnerEnvironmentById).toEqual({})
+    })
+
+    it('does not refetch when the owning host rejects the mutation', async () => {
+      const remote = makeWorkstream('ws_remote')
+      runtimeRpc.callRuntimeRpc.mockImplementation(async (_target, method: string) =>
+        method === 'workstream.list'
+          ? { workstreams: [{ id: 'ws_remote', archivedAt: null }] }
+          : got(remote)
+      )
+      const store = pairEnvironment()
+      await store.getState().hydrateWorkstreams()
+      runtimeRpc.callRuntimeRpc.mockReset()
+      runtimeRpc.callRuntimeRpc.mockRejectedValue(new Error('decision_state'))
+
+      await expect(
+        store.getState().runWorkstreamMutation('ws_remote', 'ruleAdd', {
+          id: 'ws_remote',
+          text: 'api before web'
+        })
+      ).rejects.toThrow('decision_state')
+
+      expect(runtimeRpc.callRuntimeRpc).toHaveBeenCalledTimes(1)
     })
   })
 })

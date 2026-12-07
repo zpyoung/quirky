@@ -52,21 +52,9 @@ export async function copyAcpConversation(
       )
     }
     signal.throwIfAborted()
-    const launch = await waitForPromiseWithSignal(deps.readLaunch(input.identity), signal)
-    signal.throwIfAborted()
-    await assertCopyAccountSelected(deps, input.accountHome, launch.env, signal)
-    signal.throwIfAborted()
-    connection = deps.connect(
-      {
-        command: launch.command,
-        args: launch.args,
-        cwd: launch.cwd,
-        env: launch.env,
-        envToDelete: launch.envToDelete
-      },
-      { clientInfo: { name: 'quirky', version: '1' } }
-    )
-    options.track(connection)
+    const opened = await openCopyConnection(deps, input, signal, options.track)
+    connection = opened.connection
+    const { launch } = opened
     const sessionId = await waitForPromiseWithSignal(
       forkAdvertised(connection, input.providerSessionId, launch.cwd),
       signal
@@ -111,12 +99,87 @@ export async function copyAcpConversation(
       { cause: error }
     )
   } finally {
-    if (connection && !(await connection.close().catch(() => false))) {
-      deps.logger?.warn('ACP conversation copy child exit is unproven; retained for cleanup', {
+    await closeCopyConnection(deps, connection, input.identity.sessionId)
+  }
+}
+
+/**
+ * Deletes a conversation `copyAcpConversation` made, through the agent's own `session/delete` on a
+ * child of its own. Answers false, deleting nothing, when the agent does not advertise a delete.
+ */
+export async function deleteAcpConversationCopy(
+  deps: Pick<
+    AcpStructuredSessionAdapterDeps,
+    'spec' | 'readLaunch' | 'connect' | 'logger' | 'dataDirectory'
+  >,
+  input: {
+    identity: AgentSessionJournalIdentity
+    copy: AiVaultConversationCopy
+    accountHome: AgentSessionAccountHome
+  },
+  options: {
+    timeoutMs?: number
+    signal?: AbortSignal
+    track: (connection: AcpStructuredConnection) => void
+  }
+): Promise<boolean> {
+  const timeout = AbortSignal.timeout(options.timeoutMs ?? ACP_CONVERSATION_COPY_TIMEOUT_MS)
+  const signal = options.signal ? AbortSignal.any([timeout, options.signal]) : timeout
+  let connection: AcpStructuredConnection | null = null
+  try {
+    signal.throwIfAborted()
+    connection = (await openCopyConnection(deps, input, signal, options.track)).connection
+    const { agentCapabilities } = await waitForPromiseWithSignal(connection.initialize(), signal)
+    if (agentCapabilities?.sessionCapabilities?.delete == null) {
+      deps.logger?.warn('ACP agent cannot delete a session; its conversation copy is kept', {
         scope: 'acp-conversation-copy',
-        sessionId: input.identity.sessionId
+        sessionId: input.identity.sessionId,
+        copySessionId: input.copy.sessionId
       })
+      return false
     }
+    await waitForPromiseWithSignal(connection.deleteSession(input.copy.sessionId), signal)
+    return true
+  } finally {
+    await closeCopyConnection(deps, connection, input.identity.sessionId)
+  }
+}
+
+/** A child of the chat's own launch, for one copy or delete, once its account is still selected. */
+async function openCopyConnection(
+  deps: Pick<AcpStructuredSessionAdapterDeps, 'spec' | 'readLaunch' | 'connect' | 'dataDirectory'>,
+  input: { identity: AgentSessionJournalIdentity; accountHome: AgentSessionAccountHome },
+  signal: AbortSignal,
+  track: (connection: AcpStructuredConnection) => void
+) {
+  const launch = await waitForPromiseWithSignal(deps.readLaunch(input.identity), signal)
+  signal.throwIfAborted()
+  await assertCopyAccountSelected(deps, input.accountHome, launch.env, signal)
+  signal.throwIfAborted()
+  const connection = deps.connect(
+    {
+      command: launch.command,
+      args: launch.args,
+      cwd: launch.cwd,
+      env: launch.env,
+      envToDelete: launch.envToDelete
+    },
+    { clientInfo: { name: 'quirky', version: '1' } }
+  )
+  track(connection)
+  return { launch, connection }
+}
+
+async function closeCopyConnection(
+  deps: Pick<AcpStructuredSessionAdapterDeps, 'logger'>,
+  connection: AcpStructuredConnection | null,
+  sessionId: string
+): Promise<void> {
+  if (connection && !(await connection.close().catch(() => false))) {
+    deps.logger?.warn('ACP conversation copy child exit is unproven; retained for cleanup', {
+      scope: 'acp-conversation-copy',
+      sessionId
+    })
   }
 }
 

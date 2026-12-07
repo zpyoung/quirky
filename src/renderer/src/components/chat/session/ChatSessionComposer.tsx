@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from '../../../../../shared/agent-session-brainstorm/brainstorm-capability'
 import { resolveNewChatEngine } from '../../../../../shared/chat-provider'
@@ -25,11 +25,17 @@ import {
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/native-chat-composer-draft-store'
 import { useStructuredAgentSessionHostCapability } from '@/runtime/structured-agent-session-host-capability'
 import { Composer } from '../composer/Composer'
+import { consultSendRoute } from '../../../../../shared/consult/consult-send-route'
+import { normalizeSavedPeers } from '../../../../../shared/consult/consult-saved-peer'
 import {
   brainstormIdeaFrom,
   composerCommandsFor,
   type ComposerCommand
 } from '../composer/composer-commands'
+import { DebateSheet } from '../consult/DebateSheet'
+import { sendConsultRoute } from '../consult/consult-route-send'
+import type { ConsultController } from '../consult/use-consult'
+import type { PeerPickerSource } from '../composer/use-peer-suggestions'
 import type {
   ComposerEngineChoice,
   ComposerHandle,
@@ -41,8 +47,11 @@ import type {
 import { skillPicksIn } from '../composer/composer-skill-picks'
 import {
   isOwnAgent,
-  leadingAgentMentions,
-  sendComposerAgentMentions
+  agentMentionMixedText,
+  agentMentionRoute,
+  possibleAgentMentionHandles,
+  sendComposerAgentMentions,
+  type AgentMentionDraft
 } from '../composer/composer-agent-mentions'
 import { createAgentMentionPingId, sendAgentMention } from '@/runtime/agent-mention-client'
 import { useAgentMentionDirectory } from './use-agent-mention-directory'
@@ -159,6 +168,11 @@ export type ChatSessionComposerProps = {
   /** Starts a brainstorm from an idea. `awaitingIdea` is a New brainstorm chat whose first message
    *  is that idea. */
   brainstorm?: { awaitingIdea: boolean; start: (idea: string) => Promise<boolean> }
+  /** The avatar's chat: a send never steers the running turn, the engine never switches, no model
+   *  or permission picker shows, and each message carries the prefix taken at send time. */
+  avatar?: { takeMessagePrefix: () => string | null }
+  /** The chat's consults and debates; `@@` mentions, `/debate` and the Debate button need `served`. */
+  consult?: ConsultController
 }
 
 /**
@@ -187,7 +201,9 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       onStop,
       notices,
       onError,
-      brainstorm
+      brainstorm,
+      avatar,
+      consult
     } = props
     const composerHandle = useRef<ComposerHandle>(null)
     useImperativeHandle(
@@ -223,21 +239,29 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       target,
       AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY
     )
+    const consultServed = consult?.served === true
     const commands = useMemo(
       () =>
         composerCommandsFor({
           conversationCommands: controller.conversationCommands,
           sessionCommands: controller.sessionCommands,
           brainstorm: hostServesBrainstorm,
-          sharedSkills: hostSharesSkills
+          sharedSkills: hostSharesSkills,
+          consult: consultServed
         }),
       [
+        consultServed,
         controller.conversationCommands,
         controller.sessionCommands,
         hostServesBrainstorm,
         hostSharesSkills
       ]
     )
+    const peerSource = useMemo<PeerPickerSource | undefined>(
+      () => (consultServed ? { target, sessionId } : undefined),
+      [consultServed, sessionId, target]
+    )
+    const [debateOpen, setDebateOpen] = useState(false)
     const settings = useMemo(
       () => ({ surface: controller.optionSurface, setOption: controller.setStructuredOption }),
       [controller.optionSurface, controller.setStructuredOption]
@@ -255,12 +279,12 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           : undefined,
       [directory.agents, directory.supported, refreshMentions, sessionId]
     )
-    const pingAgents = async (text: string): Promise<boolean | null> => {
-      const listed = await refreshMentions()
-      const addressed = leadingAgentMentions(text, new Set(listed.map((entry) => entry.handle)))
-      if (addressed === null) {
-        return null
-      }
+    const savedPeers = useAppStore((state) => state.settings?.consultPeers)
+    const savedPeerNames = useMemo(
+      () => new Set(normalizeSavedPeers(savedPeers).map((peer) => peer.name)),
+      [savedPeers]
+    )
+    const pingAgents = async (addressed: AgentMentionDraft): Promise<boolean> => {
       const outcome = await sendComposerAgentMentions({
         mentions: addressed,
         fromSessionId: sessionId,
@@ -319,13 +343,28 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       if (brainstorm && idea !== null) {
         return starting ? false : brainstorm.start(idea)
       }
-      const steer = options?.intent === 'steer'
+      const route = consult?.served ? consultSendRoute(text, attachments.length > 0) : null
+      if (consult && route) {
+        return sendConsultRoute({
+          route,
+          text,
+          images: attachments.map((attachment) => ({
+            type: 'image-ref' as const,
+            path: attachment.path
+          })),
+          actions: consult.actions,
+          onError
+        })
+      }
+      const steer = avatar === undefined && options?.intent === 'steer'
       const skills = hostSharesSkills ? skillPicksIn(text, commands) : []
-      return sendThroughLaunch(text, attachments.length > 0, () => {
+      const prefix = avatar?.takeMessagePrefix() ?? null
+      const outgoing = prefix === null ? text : `${prefix}\n${text}`
+      return sendThroughLaunch(outgoing, attachments.length > 0, () => {
         const sent =
           skills.length > 0
-            ? controller.send(text, attachments, { skills })
-            : controller.send(text, attachments)
+            ? controller.send(outgoing, attachments, { skills })
+            : controller.send(outgoing, attachments)
         if (steer && sent === 'queued') {
           controller.queuedMessages.steerNewest()
         }
@@ -340,12 +379,23 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       if (engineUnresolved) {
         return false
       }
-      if (!directory.supported || !text.trimStart().startsWith('@')) {
+      if (!directory.supported || possibleAgentMentionHandles(text, savedPeerNames).length === 0) {
         return sendToChat(text, attachments, options)
       }
-      if (attachments.length > 0) {
-        const known = new Set(directory.agents.map((entry) => entry.handle))
-        if (leadingAgentMentions(text, known) !== null) {
+      return refreshMentions().then((listed) => {
+        const route = agentMentionRoute(
+          text,
+          new Set(listed.map((entry) => entry.handle)),
+          savedPeerNames
+        )
+        if (route === null) {
+          return sendToChat(text, attachments, options)
+        }
+        if (route.kind === 'mixed') {
+          onError(agentMentionMixedText())
+          return false
+        }
+        if (attachments.length > 0) {
           onError(
             translate(
               'components.chat.composer.mentionTextOnly',
@@ -354,9 +404,8 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           )
           return false
         }
-        return sendToChat(text, attachments, options)
-      }
-      return pingAgents(text).then((pinged) => pinged ?? sendToChat(text, attachments, options))
+        return pingAgents(route.mentions)
+      })
     }
     const onRunCommand = (command: ComposerCommand): void => {
       if (!isAgentSessionConversationCommand(command.name)) {
@@ -400,7 +449,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           mode="chat"
           onSubmit={onSubmit}
           queue={queue}
-          settings={settings}
+          {...(avatar === undefined ? { settings } : {})}
           engineChoice={engineChoice}
           draftScopeKey={structuredAgentSessionDraftScopeKey(sessionId)}
           disabled={unavailableHint !== undefined || noEngine || engineUnresolved}
@@ -415,8 +464,27 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           workspace={workspace}
           {...(mentions ? { mentions } : {})}
           agentLabel={structuredAgentLabel(agent)}
-          {...(harness && engineChoice.locked ? { harness } : {})}
+          {...(avatar === undefined
+            ? {}
+            : {
+                idlePlaceholder: translate(
+                  'components.avatar.composer.placeholder',
+                  'Message the avatar…'
+                )
+              })}
+          {...(harness && engineChoice.locked && avatar === undefined ? { harness } : {})}
+          {...(peerSource
+            ? { peers: peerSource, debate: { open: () => setDebateOpen(true) } }
+            : {})}
         />
+        {consult && peerSource ? (
+          <DebateSheet
+            open={debateOpen}
+            onOpenChange={setDebateOpen}
+            source={peerSource}
+            consult={consult}
+          />
+        ) : null}
         {confirm ? <SwitchConfirmDialog {...confirm} /> : null}
       </>
     )

@@ -19,6 +19,7 @@ import {
 } from '../../../src/shared/agent-session-create-capabilities'
 import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../src/shared/native-chat-shared-skills'
 import { AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-permission-modes-capability'
+import { AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY } from '../../../src/shared/consult/consult-capability'
 import { structuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
 
 describe('structuredAgentSessionHostSupport', () => {
@@ -39,9 +40,14 @@ describe('structuredAgentSessionHostSupport', () => {
       phoneAttachments: false,
       switchHarness: false,
       sendSkills: false,
-      sharedSkills: false
+      sharedSkills: false,
+      consult: false
     }
     expect(structuredAgentSessionHostSupport([])).toEqual(none)
+    expect(structuredAgentSessionHostSupport([AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY])).toEqual({
+      ...none,
+      consult: true
+    })
     expect(
       structuredAgentSessionHostSupport([AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY])
     ).toEqual({ ...none, questionAnswers: true })

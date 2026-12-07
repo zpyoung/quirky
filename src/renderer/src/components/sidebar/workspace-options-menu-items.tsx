@@ -1,4 +1,4 @@
-import { Fragment, useMemo, type ComponentType, type JSX } from 'react'
+import { Fragment, useMemo, type ComponentType, type JSX, type ReactNode } from 'react'
 import { useAppStore } from '@/store'
 import {
   DropdownMenuItem,
@@ -14,6 +14,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Archive } from 'lucide-react'
 import { ALL_EXECUTION_HOSTS_SCOPE } from '../../../../shared/execution-host'
+import { isWorkspaceViewActivityFiltersActive } from '../../../../shared/fork-workspace-view-filters/workspace-view-activity-filters'
 import {
   activeWorkspaceRowFilterKeys,
   countActiveWorkspaceFilters,
@@ -26,7 +27,6 @@ import { TagsFilterMenuItem } from './worktree-tags/TagsFilterMenuItem'
 import type { WorkspaceViewEditor } from './workspace-views/use-workspace-view-editor'
 import { clearWindowViewFilters } from './workspace-views/workspace-view-actions'
 import { useSaveViewDialogStore } from './workspace-views/use-save-view-dialog'
-import { useWorkspaceViewWindowStore } from './workspace-views/workspace-view-window-store'
 import SidebarRepositoryFilterSection from './SidebarRepositoryFilterSection'
 import { WorkspaceFilterOptionRow } from './workspace-filter-option-row'
 import {
@@ -49,12 +49,10 @@ import {
   type WorkspaceViewSection
 } from '../../../../shared/workspace-view/workspace-view-options'
 import { translate } from '@/i18n/i18n'
+import { useHostSupportsViewActivityFilters } from '@/store/slices/ui/ui-update-host-compat'
 import { SidebarGroupByToggle } from './SidebarGroupByToggle'
 import { WorkspaceActivityOptionRow } from './fork-workspace-activity-window/WorkspaceActivityOptionRow'
-import {
-  getForkFilterCount,
-  getForkOnlyFilterCount
-} from './fork-workspace-activity-window/workspace-filter-chrome'
+import { getForkOnlyFilterCount } from './fork-workspace-activity-window/workspace-filter-chrome'
 import { WorkspaceReviewFilterRows } from './fork-workspace-review-filters/WorkspaceReviewFilterRows'
 
 export function useWorkspaceOptionsFilterBadge(): {
@@ -83,6 +81,25 @@ type OptionItemProps = {
   preserveWorkspaceBoardOpen: boolean
   hostOptions: SidebarHostOption[]
   editor: WorkspaceViewEditor
+  /** True on a saved view whose host can't store the activity filters. */
+  activityFiltersLocked: boolean
+}
+
+/** Disables every control inside it, which the toggle rows can't do for themselves. */
+function ActivityFiltersLock({
+  locked,
+  children
+}: {
+  locked: boolean
+  children: ReactNode
+}): JSX.Element {
+  return locked ? (
+    <fieldset disabled className="m-0 min-w-0 border-0 p-0 opacity-50">
+      {children}
+    </fieldset>
+  ) : (
+    <>{children}</>
+  )
 }
 
 function HostsOptionItem({
@@ -250,13 +267,17 @@ const OPTION_ITEMS: Record<WorkspaceViewOptionKey, ComponentType<OptionItemProps
   cardLayout: WorktreeCardLayoutMenuItem,
   cardProperties: WorktreeCardPropertiesMenuItem,
   cardDisplay: WorktreeCardDisplayMenuItem,
-  hideSleepingWorkspaces: WorkspaceActivityOptionRow,
+  hideSleepingWorkspaces: ({ editor, activityFiltersLocked }) => (
+    <WorkspaceActivityOptionRow editor={editor} activityFiltersLocked={activityFiltersLocked} />
+  ),
   alwaysShowDefaultBranchWorkspace: ({ editor }) => (
     <WorkspaceFilterOptionRow optionKey="alwaysShowDefaultBranchWorkspace" editor={editor} />
   ),
-  hideDefaultBranchWorkspace: ({ editor }) => (
+  hideDefaultBranchWorkspace: ({ editor, activityFiltersLocked }) => (
     <>
-      <WorkspaceReviewFilterRows />
+      <ActivityFiltersLock locked={activityFiltersLocked}>
+        <WorkspaceReviewFilterRows editor={editor} />
+      </ActivityFiltersLock>
       <WorkspaceFilterOptionRow optionKey="hideDefaultBranchWorkspace" editor={editor} />
     </>
   ),
@@ -304,23 +325,29 @@ function SectionHeading({ section }: { section: WorkspaceViewSection }): JSX.Ele
   }
 }
 
-function ArchivedFilterRow(): JSX.Element {
-  const showArchived = useWorkspaceViewWindowStore((s) => s.showArchived)
-  const setShowArchived = useWorkspaceViewWindowStore((s) => s.setShowArchived)
+function ArchivedFilterRow({
+  editor,
+  locked
+}: {
+  editor: WorkspaceViewEditor
+  locked: boolean
+}): JSX.Element {
   return (
-    <FilterToggleRow
-      icon={<Archive className="size-3.5" />}
-      label={translate('auto.components.sidebar.SidebarFilterMenu.hideArchived', 'Hide archived')}
-      checked={!showArchived}
-      onChange={(hide) => setShowArchived(!hide)}
-    />
+    <ActivityFiltersLock locked={locked}>
+      <FilterToggleRow
+        icon={<Archive className="size-3.5" />}
+        label={translate('auto.components.sidebar.SidebarFilterMenu.hideArchived', 'Hide archived')}
+        checked={editor.activityFilters.hideArchivedWorkspaces}
+        onChange={(hide) => editor.patchActivityFilters({ hideArchivedWorkspaces: hide })}
+      />
+    </ActivityFiltersLock>
   )
 }
 
 function ClearFiltersRow({ editor }: { editor: WorkspaceViewEditor }): JSX.Element {
-  const filterState = useAppStore(useShallow(selectSidebarFilterState))
   const hasFilters =
-    activeWorkspaceRowFilterKeys(editor.filters).length > 0 || getForkFilterCount(filterState) > 0
+    activeWorkspaceRowFilterKeys(editor.filters).length > 0 ||
+    isWorkspaceViewActivityFiltersActive(editor.activityFilters)
   return (
     <div className="px-1 pt-1">
       <DropdownMenuItem
@@ -365,6 +392,8 @@ export function WorkspaceOptionsMenuItems({
   const runtimeEnvironmentCount = useAppStore((s) => s.runtimeEnvironments.length)
   const runtimeEnvironmentCatalogHydrated = useAppStore((s) => s.runtimeEnvironmentCatalogHydrated)
   const { hostOptions } = useSidebarHostScopeOptions()
+  const hostSupportsViewActivityFilters = useHostSupportsViewActivityFilters()
+  const activityFiltersLocked = !hostSupportsViewActivityFilters && editor.view.kind === 'saved'
   const sections = getShownWorkspaceViewSections(
     {
       groupBy: editor.groupBy,
@@ -385,6 +414,14 @@ export function WorkspaceOptionsMenuItems({
           ? translate('auto.components.sidebar.SidebarDisplayMenu.title', 'Display')
           : translate('auto.components.sidebar.SidebarFilterMenu.title', 'Filter')}
       </DropdownMenuLabel>
+      {menu === 'filter' && activityFiltersLocked ? (
+        <p className="px-2 py-1 text-[11px] text-muted-foreground">
+          {translate(
+            'auto.components.sidebar.SidebarFilterMenu.updateHostForViewFilters',
+            'Update the host to save these filters in a view'
+          )}
+        </p>
+      ) : null}
       {sections.map(({ section, options }, index) => (
         <Fragment key={section}>
           {index > 0 && <DropdownMenuSeparator />}
@@ -397,10 +434,13 @@ export function WorkspaceOptionsMenuItems({
                 preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
                 hostOptions={hostOptions}
                 editor={editor}
+                activityFiltersLocked={activityFiltersLocked}
               />
             )
           })}
-          {section === 'filters' ? <ArchivedFilterRow /> : null}
+          {section === 'filters' ? (
+            <ArchivedFilterRow editor={editor} locked={activityFiltersLocked} />
+          ) : null}
         </Fragment>
       ))}
       <DropdownMenuSeparator />

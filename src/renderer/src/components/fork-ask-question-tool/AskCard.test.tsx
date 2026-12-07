@@ -233,6 +233,28 @@ describe('AskCard — confirm', () => {
   })
 })
 
+describe('AskCard — question text', () => {
+  it('shows a floor hold’s prompt verbatim, line breaks and indentation kept', () => {
+    const prompt = 'Fix the flaky retry test.\n  Run: pnpm test retry\n\nThen open a PR.'
+    const floorHold: AskConfirmQuestion = {
+      id: 'allow',
+      type: 'confirm',
+      header: 'The avatar needs you',
+      question: `The avatar wants to: launch an agent\n\nPrompt it would give the agent, verbatim:\n${prompt}`,
+      required: true,
+      default: false
+    }
+    renderCard([floorHold])
+
+    const text = screen.getByText(
+      (_, element) => element?.tagName === 'P' && element.textContent?.includes(prompt) === true
+    )
+    expect(text.textContent).toContain(prompt)
+    // happy-dom has no layout, so the class is what keeps the newlines on screen
+    expect(text).toHaveClass('whitespace-pre-wrap')
+  })
+})
+
 describe('AskCard — cancel', () => {
   it('calls onCancel without validating anything', () => {
     const required: AskTextQuestion = {

@@ -29,7 +29,13 @@
         "context": "コンテキスト",
         "openFolder": "フォルダーを開く",
         "notInWorkstream": "このワークスペースはワークストリームに含まれていません。",
-        "close": "ワークストリームを閉じる…"
+        "close": "ワークストリームを閉じる…",
+        "turnOnLiaison": "リエゾンをオンにする",
+        "turnOnLiaisonFailed": "リエゾンをオンにできませんでした",
+        "autoApproveWorkerStarts": "確認せずにワーカーを開始",
+        "autoApproveWorkerStartsHint": "このワークストリームが既に作業しているリポジトリのワークツリーで",
+        "markReadyAfterQa": "QA 後に PR をレビュー可能にする",
+        "markReadyAfterQaHint": "QA に合格した後のみ。マージはあなたが行います"
       }
     }
   }

@@ -1,5 +1,28 @@
 import { defaultAgentChatLabel } from '../../shared/agent-session-chat-label'
+import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../shared/runtime-types'
+
+type TitledRecord = Pick<AgentSessionRecord, 'conversationName' | 'peerOf' | 'provider'> & {
+  location: Pick<AgentSessionRecord['location'], 'workspaceId'>
+}
+
+/** The name a structured tab in `workspaceId` shows: a consult peer says whose chat it serves. */
+export function structuredConversationTabName(
+  sessionId: string,
+  workspaceId: string,
+  getRecord: (sessionId: string) => TitledRecord | null | undefined
+): string | null {
+  const record = getRecord(sessionId)
+  if (record?.location.workspaceId !== workspaceId) {
+    return null
+  }
+  if (!record.peerOf) {
+    return record.conversationName ?? null
+  }
+  const lead = getRecord(record.peerOf.leadSessionId)
+  const leadName = lead?.conversationName ?? (lead ? defaultAgentChatLabel(lead.provider) : null)
+  return leadName ? `${record.peerOf.peer.name} (peer of ${leadName})` : record.peerOf.peer.name
+}
 
 /** Project the one durable conversation name onto each structured tab's display title. */
 export function titleStructuredConversationTabs(

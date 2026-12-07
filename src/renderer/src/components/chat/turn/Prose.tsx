@@ -1,8 +1,13 @@
+import { useMemo } from 'react'
 import { cn } from '@/lib/utils'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../shared/native-chat-visual-directive'
 import { ChatMarkdown } from '../markdown'
 import { useDirectiveVisualExtension } from '../visuals/directive-visual-extension'
 import { useChatTurnEnv } from './chat-turn-env'
+import {
+  mergeChatMarkdownExtensions,
+  useClaimMarkerExtension
+} from '../../avatar/blocks/claim-marker-extension'
 
 /**
  * An agent's reply on the shared markdown renderer; links and file chips open through the chat,
@@ -12,18 +17,26 @@ import { useChatTurnEnv } from './chat-turn-env'
 export function Prose({
   text,
   streaming,
-  tone = 'answer'
+  tone = 'answer',
+  turnId = null
 }: {
   text: string
   streaming: boolean
   tone?: 'answer' | 'rail'
+  /** The turn the reply belongs to, which a checked-claim chip must share. */
+  turnId?: string | null
 }): React.JSX.Element {
   const { markdown, sessionId, target, worktreeId } = useChatTurnEnv()
-  const extension = useDirectiveVisualExtension({
+  const visualExtension = useDirectiveVisualExtension({
     sessionId,
     target,
     worktreeId: worktreeId ?? null
   })
+  const claimExtension = useClaimMarkerExtension(turnId)
+  const extension = useMemo(
+    () => mergeChatMarkdownExtensions(visualExtension, claimExtension),
+    [visualExtension, claimExtension]
+  )
   return (
     <div
       className={cn(

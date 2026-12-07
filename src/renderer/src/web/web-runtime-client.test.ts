@@ -9,6 +9,7 @@ import {
 } from '../../../shared/native-chat-shared-skills'
 import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from '../../../shared/agent-session-brainstorm/brainstorm-capability'
 import { AGENT_SESSION_MENTION_ITEM_CAPABILITY } from '../../../shared/agent-session-mention-item'
+import { AGENT_SESSION_CONSULT_ITEMS_CAPABILITY } from '../../../shared/consult/consult-capability'
 import { WebRuntimeClient } from './web-runtime-client'
 import { encryptBytes } from './web-e2ee'
 import {
@@ -145,6 +146,7 @@ describe('WebRuntimeClient', () => {
         AGENT_SESSION_TURN_ITEM_CAPABILITY,
         AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY,
         AGENT_SESSION_BRAINSTORM_CAPABILITY,
+        AGENT_SESSION_CONSULT_ITEMS_CAPABILITY,
         AGENT_SESSION_SWITCH_ITEM_CAPABILITY,
         AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY,
         AGENT_SESSION_SKILL_USE_ITEM_CAPABILITY,

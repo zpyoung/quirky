@@ -19,6 +19,11 @@ import { stripRetiredGlobalSettings } from '../applying-settings/terminal-settin
 import { readLegacySidekickFlag } from '../applying-settings/onboarding-normalization'
 import { normalizeMachineName } from '../../../shared/machine-name'
 import type { PersistedState } from '../../../shared/persisted-state-types'
+import { normalizeSavedPeers } from '../../../shared/consult/consult-saved-peer'
+import {
+  resolveConsultBudgetPerMessage,
+  resolveDebateDefaultRounds
+} from '../../../shared/consult/consult-limits'
 import type { PreparedLoadedTerminalSettings } from './prepare-loaded-terminal-settings'
 import type { PreparedLoadedProfileSettings } from './prepare-loaded-profile-settings'
 
@@ -142,6 +147,11 @@ export function normalizeLoadedGlobalSettings(
     terminalScrollbackRows: migratedTerminalScrollback.rows,
     terminalDefaultShell: normalizeTerminalDefaultShell(parsed.settings?.terminalDefaultShell),
     terminalQuickCommands: normalizeTerminalQuickCommands(parsed.settings?.terminalQuickCommands),
+    consultPeers: normalizeSavedPeers(parsed.settings?.consultPeers),
+    consultBudgetPerMessage: resolveConsultBudgetPerMessage(
+      parsed.settings?.consultBudgetPerMessage
+    ),
+    debateDefaultRounds: resolveDebateDefaultRounds(parsed.settings?.debateDefaultRounds),
     terminalCustomThemes: normalizeTerminalCustomThemes(parsed.settings?.terminalCustomThemes),
     appIcon: normalizeAppIconId(parsed.settings?.appIcon),
     mobilePairingCustomAddress,

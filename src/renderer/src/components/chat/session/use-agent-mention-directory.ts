@@ -102,7 +102,7 @@ export function resetAgentMentionDirectoriesForTests(): void {
 
 /**
  * The agents a ping from the chat `sessionId` can reach, read from its host while it serves them.
- * Every reader of one host shares the list, so a refresh anywhere (a rename, an `@` opening, the
+ * Every reader of one host shares the list, so a refresh anywhere (a rename, an `@@` opening, the
  * window regaining focus) updates them all.
  */
 export function useAgentMentionDirectory(

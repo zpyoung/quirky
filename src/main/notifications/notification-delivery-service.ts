@@ -16,6 +16,7 @@ import { buildNotificationOptions } from '../ipc/notification-options'
 import { translateMain } from '../i18n/main-i18n'
 import { reserveNotificationCooldown } from '../../shared/notification-burst-cooldown'
 import { isWorkspaceQuiet } from '../runtime/workspace-notification-mute'
+import { getAvatarHold } from '../avatar/avatar-hold'
 
 export type NotificationDeliveryDependencies = {
   readNotificationSettings: () => NotificationSettings
@@ -63,11 +64,20 @@ function isQuietAgentAlert(request: NotificationDispatchRequest): boolean {
   )
 }
 
-// the phone's push contract has no milestone source; a plugin-style alert is its closest fit
+// the phone's push contract has no milestone, decision or avatar source; a plugin-style alert is its closest fit
 function mobileSourceFor(
   source: NotificationDispatchRequest['source']
-): Exclude<NotificationDispatchRequest['source'], 'workstream-milestone'> | 'plugin' {
-  return source === 'workstream-milestone' ? 'plugin' : source
+):
+  | Exclude<
+      NotificationDispatchRequest['source'],
+      'workstream-milestone' | 'workstream-decisions' | 'avatar'
+    >
+  | 'plugin' {
+  return source === 'workstream-milestone' ||
+    source === 'workstream-decisions' ||
+    source === 'avatar'
+    ? 'plugin'
+    : source
 }
 
 export function createNotificationDeliveryService(
@@ -97,6 +107,10 @@ export function createNotificationDeliveryService(
 
   const service: NotificationDeliveryService = {
     dispatch: (request) => {
+      if (request.holdKey !== undefined && getAvatarHold()?.isHeld(request.holdKey)) {
+        console.info('[notifications] held-by-avatar', request.holdKey)
+        return { delivered: false, reason: 'held-by-avatar' }
+      }
       if (isQuietAgentAlert(request)) {
         return { delivered: false, reason: 'host-muted' }
       }
@@ -120,7 +134,10 @@ export function createNotificationDeliveryService(
 
       // pending-ask text already ran through translate() in the renderer; skip rebuilding it here
       const notificationOptions =
-        (request.source === 'pending-ask' || request.source === 'workstream-milestone') &&
+        (request.source === 'pending-ask' ||
+          request.source === 'workstream-milestone' ||
+          request.source === 'workstream-decisions' ||
+          request.source === 'avatar') &&
         request.title &&
         request.body
           ? { title: request.title, body: request.body }
@@ -153,6 +170,7 @@ export function createNotificationDeliveryService(
             title: notificationOptions.title,
             body: notificationOptions.body,
             worktreeId: request.worktreeId,
+            ...(request.workstreamId ? { workstreamId: request.workstreamId } : {}),
             ...(request.executionHost ? { executionHost: request.executionHost } : {}),
             ...(request.notificationId ? { notificationId: request.notificationId } : {}),
             // Why: background push needs the agent's real state to pick "needs input"

@@ -3,17 +3,45 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Decision } from '../../../../shared/fork-workstreams/workstream-decision-types'
 import type { Todo } from '../../../../shared/fork-workstreams/workstream-types'
 import { WorkstreamTodos, type WorkstreamTodoOwner } from './WorkstreamTodos'
 
 const mocks = vi.hoisted(() => ({
-  todoUpdate: vi.fn(),
-  todoAdd: vi.fn()
+  runWorkstreamMutation: vi.fn(),
+  decisions: new Array<Decision>()
 }))
 
-vi.mock('@/fork-workstreams/workstreams-bridge-access', () => ({
-  getWorkstreamsBridge: () => ({ todoUpdate: mocks.todoUpdate, todoAdd: mocks.todoAdd })
+vi.mock('@/store', () => ({
+  useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
+    selector({
+      workstreamsById: { 'ws-1': { decisions: mocks.decisions } },
+      runWorkstreamMutation: mocks.runWorkstreamMutation
+    })
 }))
+
+function waitingDecision(overrides: Partial<Decision>): Decision {
+  return {
+    id: 'dec_1',
+    number: 1,
+    question: 'Add decimal.js?',
+    options: [],
+    presented: null,
+    refs: { todoIds: [], workerSessionIds: [] },
+    floor: null,
+    source: { kind: 'orchestrator', workerSessionId: null, requestId: null },
+    state: 'waiting-on-you',
+    askId: null,
+    batchId: null,
+    sentAt: null,
+    settlement: null,
+    history: [],
+    retired: false,
+    createdAt: '2026-12-03T10:00:00.000Z',
+    updatedAt: '2026-12-03T10:00:00.000Z',
+    ...overrides
+  }
+}
 
 function todo(id: string, state: Todo['state'], ownerSessionId: string | null = null): Todo {
   return {
@@ -68,8 +96,8 @@ function setInputValue(input: HTMLInputElement, value: string): void {
 
 describe('WorkstreamTodos', () => {
   beforeEach(() => {
-    mocks.todoUpdate.mockReset().mockResolvedValue({})
-    mocks.todoAdd.mockReset().mockResolvedValue({})
+    mocks.runWorkstreamMutation.mockReset().mockResolvedValue({})
+    mocks.decisions = []
   })
 
   afterEach(async () => {
@@ -96,6 +124,33 @@ describe('WorkstreamTodos', () => {
     expect(checkboxFor(container, 'Todo t1').dataset.todoVisual).toBe('done')
   })
 
+  it('marks a todo a waiting decision names as waiting on you, until the decision settles', async () => {
+    mocks.decisions = [waitingDecision({ refs: { todoIds: ['t4'], workerSessionIds: [] } })]
+    const container = await renderTodos()
+
+    expect(checkboxFor(container, 'Todo t4').dataset.todoVisual).toBe('waiting-on-you')
+    expect(container.textContent).toContain('tax-e2e · waiting on you')
+
+    mocks.decisions = [
+      waitingDecision({ state: 'settled', refs: { todoIds: ['t4'], workerSessionIds: [] } })
+    ]
+    const settled = await renderTodos()
+
+    expect(checkboxFor(settled, 'Todo t4').dataset.todoVisual).toBe('in-progress')
+  })
+
+  it('marks the in-progress todos of an escalating worker as waiting on you', async () => {
+    mocks.decisions = [
+      waitingDecision({
+        source: { kind: 'worker-escalation', workerSessionId: 'sess-e2e', requestId: null }
+      })
+    ]
+    const container = await renderTodos()
+
+    expect(checkboxFor(container, 'Todo t4').dataset.todoVisual).toBe('waiting-on-you')
+    expect(checkboxFor(container, 'Todo t5').dataset.todoVisual).toBe('open')
+  })
+
   it('marks an open todo done through todoUpdate', async () => {
     const container = await renderTodos()
 
@@ -103,7 +158,11 @@ describe('WorkstreamTodos', () => {
       checkboxFor(container, 'Todo t5').click()
     })
 
-    expect(mocks.todoUpdate).toHaveBeenCalledWith({ id: 'ws-1', todoId: 't5', state: 'done' })
+    expect(mocks.runWorkstreamMutation).toHaveBeenCalledWith('ws-1', 'todoUpdate', {
+      id: 'ws-1',
+      todoId: 't5',
+      state: 'done'
+    })
   })
 
   it('reopens a done todo through todoUpdate', async () => {
@@ -113,7 +172,11 @@ describe('WorkstreamTodos', () => {
       checkboxFor(container, 'Todo t1').click()
     })
 
-    expect(mocks.todoUpdate).toHaveBeenCalledWith({ id: 'ws-1', todoId: 't1', state: 'open' })
+    expect(mocks.runWorkstreamMutation).toHaveBeenCalledWith('ws-1', 'todoUpdate', {
+      id: 'ws-1',
+      todoId: 't1',
+      state: 'open'
+    })
   })
 
   it('adds a todo from the inline row through todoAdd', async () => {
@@ -136,8 +199,11 @@ describe('WorkstreamTodos', () => {
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     })
 
-    expect(mocks.todoAdd).toHaveBeenCalledTimes(1)
-    expect(mocks.todoAdd).toHaveBeenCalledWith({ id: 'ws-1', text: 'Ship the tax row' })
+    expect(mocks.runWorkstreamMutation).toHaveBeenCalledTimes(1)
+    expect(mocks.runWorkstreamMutation).toHaveBeenCalledWith('ws-1', 'todoAdd', {
+      id: 'ws-1',
+      text: 'Ship the tax row'
+    })
     expect(container.querySelector('input')).toBeNull()
   })
 
@@ -155,6 +221,6 @@ describe('WorkstreamTodos', () => {
       input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     })
 
-    expect(mocks.todoAdd).not.toHaveBeenCalled()
+    expect(mocks.runWorkstreamMutation).not.toHaveBeenCalled()
   })
 })

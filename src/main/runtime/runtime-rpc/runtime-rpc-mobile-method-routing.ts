@@ -199,11 +199,14 @@ export const EXECUTION_HOST_METHODS = [
   'terminal.unsubscribe',
   'terminal.updateViewport',
   'terminal.wait',
-  // The workstream record lives on the paired desktop that owns it; the phone reads it and answers escalations.
+  // The workstream record lives on the paired desktop that owns it; the phone reads it, answers escalations and marks the summary seen.
+  'workstream.decisionAnswer',
+  'workstream.decisionReopen',
   'workstream.escalationAnswer',
   'workstream.get',
   'workstream.list',
   'workstream.readDoc',
+  'workstream.summaryMarkSeen',
   'worktree.activate',
   'worktree.create',
   'worktree.forceDeleteBranch',

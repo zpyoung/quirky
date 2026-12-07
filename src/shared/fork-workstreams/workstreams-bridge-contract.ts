@@ -2,6 +2,11 @@ import type {
   ClosePreview,
   WorkstreamCloseCommitParams,
   WorkstreamCreateParams,
+  WorkstreamDecisionAnswerParams,
+  WorkstreamDecisionListParams,
+  WorkstreamDecisionListResult,
+  WorkstreamDecisionReopenParams,
+  WorkstreamDecisionResult,
   WorkstreamEscalationAnswerParams,
   WorkstreamGetParams,
   WorkstreamGetResult,
@@ -12,6 +17,11 @@ import type {
   WorkstreamMutationResult,
   WorkstreamReadDocParams,
   WorkstreamReadDocResult,
+  WorkstreamRuleAddParams,
+  WorkstreamRuleAddResult,
+  WorkstreamRuleRemoveParams,
+  WorkstreamSetLiaisonEnabledParams,
+  WorkstreamSummaryMarkSeenParams,
   WorkstreamTodoAddParams,
   WorkstreamTodoReorderParams,
   WorkstreamTodoUpdateParams,
@@ -36,5 +46,14 @@ export type WorkstreamsBridge = {
   closeCommit: (params: WorkstreamCloseCommitParams) => Promise<WorkstreamMutationResult>
   reopen: (params: WorkstreamIdParams) => Promise<WorkstreamMutationResult>
   escalationAnswer: (params: WorkstreamEscalationAnswerParams) => Promise<void>
+  decisionList: (params: WorkstreamDecisionListParams) => Promise<WorkstreamDecisionListResult>
+  decisionAnswer: (params: WorkstreamDecisionAnswerParams) => Promise<WorkstreamDecisionResult>
+  decisionReopen: (params: WorkstreamDecisionReopenParams) => Promise<WorkstreamDecisionResult>
+  ruleAdd: (params: WorkstreamRuleAddParams) => Promise<WorkstreamRuleAddResult>
+  ruleRemove: (params: WorkstreamRuleRemoveParams) => Promise<void>
+  setLiaisonEnabled: (
+    params: WorkstreamSetLiaisonEnabledParams
+  ) => Promise<WorkstreamMutationResult>
+  summaryMarkSeen: (params: WorkstreamSummaryMarkSeenParams) => Promise<WorkstreamMutationResult>
   onChanged: (callback: (event: { id: string }) => void) => () => void
 }

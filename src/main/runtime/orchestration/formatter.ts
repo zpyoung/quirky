@@ -109,14 +109,23 @@ export function formatMessagesForInjection(messages: MessageRow[]): string {
   return `\n--- Orchestration Messages (${messages.length}) ---\n${banners}\n---\n`
 }
 
+/**
+ * The nudge that tells an agent it has mail. `ackDeliveryId` names a batch the agent was handed
+ * and left unacknowledged: `check` replays that batch until it is acked, so the new mail is only
+ * reachable through the ack.
+ */
 export function formatMessagePointer(
   count: number,
   mailboxHandle?: string,
-  cliCommand: OrchestrationCliCommand = 'quirky'
+  cliCommand: OrchestrationCliCommand = 'quirky',
+  ackDeliveryId?: string
 ): string {
   const noun = count === 1 ? 'message' : 'messages'
   const runFlag = mailboxHandle?.startsWith('run:')
     ? ` --run ${mailboxHandle.slice('run:'.length)}`
     : ''
+  if (ackDeliveryId) {
+    return `\nYou have ${count} new orchestration ${noun}. Run \`${cliCommand} orchestration check${runFlag} --ack ${ackDeliveryId}\` to acknowledge the batch you already checked and read them.\n`
+  }
   return `\nYou have ${count} orchestration ${noun}. Run \`${cliCommand} orchestration check${runFlag}\`.\n`
 }

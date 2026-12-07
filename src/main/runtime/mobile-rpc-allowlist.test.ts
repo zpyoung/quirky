@@ -1,6 +1,10 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import {
+  WORKSTREAM_LIAISON_MOBILE_RPC_METHODS,
+  WORKSTREAM_LIAISON_RPC_METHODS
+} from '../../shared/fork-workstreams/workstream-rpc-contract'
 import { ALL_RPC_METHODS } from './rpc/methods'
 import { MOBILE_RPC_METHOD_ALLOWLIST } from './runtime-rpc/runtime-rpc-mobile-method-allowlist'
 
@@ -147,6 +151,18 @@ describe('mobile RPC allowlist', () => {
     }
   })
 
+  it('lets the phone answer and reopen decisions and mark the summary seen, and nothing else the liaison adds', () => {
+    const allowed = mobileRpcAllowlist()
+    const registered = registeredRuntimeMethods()
+    expect(allowed.has('workstream.summaryMarkSeen')).toBe(true)
+    expect(allowed.has('workstream.summarySet')).toBe(false)
+    for (const method of WORKSTREAM_LIAISON_RPC_METHODS) {
+      const mobile = WORKSTREAM_LIAISON_MOBILE_RPC_METHODS.some((entry) => entry === method)
+      expect(allowed.has(method), method).toBe(mobile)
+      expect(registered.has(method), method).toBe(true)
+    }
+  })
+
   it('allows every RPC method used by the mobile app', () => {
     // Why: mobile-scoped runtime tokens are checked before dispatch. A mobile
     // feature can compile and still fail at runtime if its method is missing here.
@@ -251,6 +267,17 @@ describe('mobile RPC allowlist', () => {
       'agentSession.brainstorm.readMock',
       'agentSession.brainstorm.readSpec',
       'agentSession.brainstorm.readDraft',
+      'agentSession.consult.ownerSend',
+      'agentSession.consult.retry',
+      'agentSession.consult.stopPeer',
+      'agentSession.consult.startFresh',
+      'agentSession.consult.markOpen',
+      'agentSession.consult.resolve',
+      'agentSession.consult.continueToLead',
+      'agentSession.consult.debate.start',
+      'agentSession.consult.debate.control',
+      'agentSession.consult.debate.saveDecision',
+      'agentSession.consult.roster',
       'agentSession.hold',
       'agentSession.release'
     ])

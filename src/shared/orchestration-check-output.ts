@@ -82,7 +82,7 @@ export function formatOrchestrationCheckText(
     : ''
   const deliveryNotice = formatCurrentDeliveryNotice(prepared.legacyCompatibility?.currentDelivery)
   if (prepared.formatted) {
-    return `${legacyHeader}${prepared.deliveryId ? `Delivery ${prepared.deliveryId}\n` : ''}${prepared.formatted}${deliveryNotice}`
+    return `${legacyHeader}${prepared.deliveryId ? deliveryHeader(prepared.deliveryId) : ''}${prepared.formatted}${deliveryNotice}`
   }
   if (prepared.count === 0) {
     if (prepared.timedOut) {
@@ -105,8 +105,15 @@ export function formatOrchestrationCheckText(
         )} [${message.type ?? 'status'}] from=${message.from_handle} "${message.subject}"`
     )
     .join('\n')
-  const output = prepared.deliveryId ? `Delivery ${prepared.deliveryId}\n${rendered}` : rendered
+  const output = prepared.deliveryId
+    ? `${deliveryHeader(prepared.deliveryId)}${rendered}`
+    : rendered
   return `${legacyHeader}${output}${deliveryNotice}`
+}
+
+/** Names the batch and how to release it: check replays it, and holds newer mail, until acked. */
+function deliveryHeader(deliveryId: string): string {
+  return `Delivery ${deliveryId} (once handled, pass --ack ${deliveryId} to your next check; until then it replays and newer mail waits)\n`
 }
 
 export function prepareOrchestrationCheckOutput<T extends OrchestrationCheckOutput>(

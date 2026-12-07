@@ -96,6 +96,8 @@ export type AskRegistryEvent = {
   worktreeId?: string | null
   /** When the ask registered; orders a pane's queue independently of event arrival. */
   createdAt?: string
+  /** `handoff` asks are the orchestration coordinator's to answer; hosts before this field omit it. */
+  origin?: 'cli' | 'handoff'
 }
 
 /** `ask.subscribe`'s frame union; `type` is the discriminator (tech.md § Data models). */

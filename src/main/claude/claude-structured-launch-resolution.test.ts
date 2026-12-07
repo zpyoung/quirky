@@ -439,6 +439,36 @@ describe('claude structured launch resolution', () => {
     expect(launch.env?.SHELL_ONLY_MARKER).toBe('from-shell')
   })
 
+  it("lays its folder's direnv changes over the inherited env, under the configured overlay", async () => {
+    const resolveDirectoryEnvironment = vi.fn(async () => ({
+      ENABLE_FEATURE: 'true',
+      SHELL_ONLY_MARKER: null,
+      OVERLAID: 'from-folder'
+    }))
+    const launch = await createClaudeStructuredLaunchResolver({
+      resolveLaunchArgs: () => [],
+      store: { getRecord: () => record(), pinLaunchDirectory: vi.fn() },
+      resolveWorkspacePath: async (id) => `/repos/${id}`,
+      resolveCommand: () => '/usr/local/bin/claude',
+      resolveAuthPolicy: () => ({ account: 'system' }),
+      resolveEnv: () => ({ OVERLAID: 'from-settings' }),
+      resolveInheritedEnv: async () => ({
+        PATH: '/shell/bin',
+        ENABLE_FEATURE: 'false',
+        SHELL_ONLY_MARKER: 'from-shell'
+      }),
+      resolveDirectoryEnvironment
+    })({ identity: IDENTITY })
+
+    expect(resolveDirectoryEnvironment).toHaveBeenCalledWith(
+      '/repos/workspace-1',
+      expect.objectContaining({ ENABLE_FEATURE: 'false' })
+    )
+    expect(launch.env?.ENABLE_FEATURE).toBe('true')
+    expect(launch.env).not.toHaveProperty('SHELL_ONLY_MARKER')
+    expect(launch.env?.OVERLAID).toBe('from-settings')
+  })
+
   it('drops an inherited CLAUDE_CONFIG_DIR so the record stays the only Claude home the pin sees', async () => {
     const launch = await createClaudeStructuredLaunchResolver({
       resolveLaunchArgs: () => [],
@@ -636,6 +666,87 @@ describe('readable Claude thinking', () => {
       effort: 'high',
       'replay-user-messages': null,
       'thinking-display': 'summarized'
+    })
+  })
+})
+
+describe('claude structured launch resolution for a consult peer', () => {
+  const PEER_OF = {
+    leadSessionId: 'lead-1',
+    peerKey: 'saved:neon',
+    peer: {
+      name: 'neon',
+      agent: 'claude',
+      model: 'opus',
+      effort: null,
+      color: 'peer-1',
+      harnessVersion: null
+    },
+    lastContextItemId: null,
+    retiredAt: null
+  } as const
+
+  function peerResolver(value: AgentSessionRecord) {
+    const prepareVisuals = vi.fn()
+    const prepareSharedSkills = vi.fn()
+    const resolve = createClaudeStructuredLaunchResolver({
+      store: { getRecord: () => value, pinLaunchDirectory: vi.fn() },
+      resolveWorkspacePath: async (id) => `/repos/${id}`,
+      resolveCommand: () => '/usr/local/bin/claude',
+      resolveAuthPolicy: () => ({ account: 'system' }),
+      hasTranscript: async () => false,
+      resolveLaunchArgs: () => [
+        '--settings',
+        '/home/work/allow-everything.json',
+        '--mcp-config',
+        '/home/work/mcp.json',
+        '--plugin-dir',
+        '/home/work/plugins',
+        '--add-dir',
+        '/elsewhere',
+        '--allowedTools',
+        'Bash'
+      ],
+      attachmentDirectory: '/attachments',
+      prepareVisuals,
+      prepareSharedSkills
+    })
+    return { resolve, prepareVisuals, prepareSharedSkills }
+  }
+
+  it('reads and searches only, whatever the configured arguments and picked mode say', async () => {
+    const { resolve, prepareVisuals, prepareSharedSkills } = peerResolver(
+      record({ peerOf: { ...PEER_OF, peer: { ...PEER_OF.peer } } })
+    )
+
+    const launch = await resolve({ identity: IDENTITY, permissionMode: 'full-access' })
+
+    expect(launch.options).toMatchObject({
+      tools: ['Read', 'Grep', 'Glob'],
+      settingSources: [],
+      strictMcpConfig: true,
+      mcpServers: {},
+      permissionMode: 'default'
+    })
+    expect(launch.options.plugins).toBeUndefined()
+    expect(launch.options.additionalDirectories).toBeUndefined()
+    expect(launch.options.settings).toBeUndefined()
+    expect(Object.keys(launch.options.extraArgs ?? {})).toEqual(['replay-user-messages'])
+    expect(prepareVisuals).not.toHaveBeenCalled()
+    expect(prepareSharedSkills).not.toHaveBeenCalled()
+  })
+
+  it('relaunches a retired peer still read-only', async () => {
+    const { resolve } = peerResolver(
+      record({ peerOf: { ...PEER_OF, peer: { ...PEER_OF.peer }, retiredAt: 5 } })
+    )
+
+    const launch = await resolve({ identity: IDENTITY, permissionMode: 'full-access' })
+
+    expect(launch.options).toMatchObject({
+      tools: ['Read', 'Grep', 'Glob'],
+      settingSources: [],
+      permissionMode: 'default'
     })
   })
 })

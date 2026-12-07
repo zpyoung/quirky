@@ -1,6 +1,8 @@
 import { isAgentSessionRewindRecord, type AgentSessionRewindRecord } from './agent-session-rewind'
 import { isAgentSessionLaunchArgs } from './agent-session-launch-args'
 import { isAgentSessionConversationName } from './agent-session-conversation-name'
+import { isAgentSessionPeerOf, type AgentSessionPeerOf } from './consult/consult-peer-record'
+import { isAgentSessionDebate, type AgentSessionDebate } from './consult/consult-debate-state'
 import {
   isPersistedAgentSessionHandoffStage,
   isPersistedAgentSessionRuntimeKind,
@@ -185,6 +187,10 @@ export type AgentSessionRecord = {
    *  switching and rewrites only the top-level fields cannot desync it. */
   dormantSegments?: AgentSessionDormantSegment[]
   pendingHandoff?: AgentSessionPendingHandoff
+  /** Present when this session serves as another chat's peer; written once, at founding. */
+  peerOf?: AgentSessionPeerOf
+  /** The lead's running debate; cleared when it ends. */
+  debate?: AgentSessionDebate
   lease: AgentSessionLease
   createdAt: number
   updatedAt: number
@@ -398,6 +404,8 @@ export function isPersistedAgentSessionRecord(
       isAgentSessionConversationName(record.conversationName)) &&
     (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
     areSegmentFieldsValid(record) &&
+    (record.peerOf === undefined || isAgentSessionPeerOf(record.peerOf)) &&
+    (record.debate === undefined || isAgentSessionDebate(record.debate)) &&
     !Object.hasOwn(record, 'launchEnv') &&
     isPersistedAgentSessionLease(record.lease) &&
     record.lease.sessionId === record.sessionId &&

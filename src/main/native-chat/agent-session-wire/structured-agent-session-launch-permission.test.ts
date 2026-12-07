@@ -64,6 +64,32 @@ describe('the permission mode a chat starts with', () => {
     expect(codex.read).not.toHaveBeenCalled()
   })
 
+  it.each([null, 5])(
+    'launches a consult peer asking, whatever mode was saved (retiredAt %s)',
+    async (retiredAt) => {
+      const peer: AgentSessionRecord = {
+        ...record('claude', { permissionMode: 'full-access' }),
+        peerOf: {
+          leadSessionId: 'lead-1',
+          peerKey: 'saved:neon',
+          peer: {
+            name: 'neon',
+            agent: 'claude',
+            model: 'opus',
+            effort: null,
+            color: 'peer-1',
+            harnessVersion: null
+          },
+          lastContextItemId: null,
+          retiredAt
+        }
+      }
+      await expect(
+        structuredAgentSessionLaunchPermission({ agents: claudeAndCodexDeclared() }, peer)
+      ).resolves.toBe('ask')
+    }
+  )
+
   it('asks for a chat saved before modes existed', async () => {
     await expect(launchPermission('claude', undefined).result).resolves.toBe('ask')
   })

@@ -12,6 +12,158 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1207.1] - 2026-12-07
+
+### Added
+
+- The avatar: one always-on Claude chat for everything running in Quirky. It's off by default; turn
+  it on in Settings > Avatar. It lives in a right-sidebar pane and an Avatar tab on the phone, and
+  can start and steer workstreams, loops, automations, watchers and agents. While it's running,
+  what needs you reaches you through it in batches, and it settles the items your rules cover.
+  Destructive and irreversible actions always come to you, and it has no shell, file or web access.
+- `quirky review` reads a pull request's state and checks from the command line, and merges it
+  through the merge gate.
+- Two workstream switches, both off by default. "Start workers without asking" covers worktrees of
+  repos the workstream already works in, and "Mark PRs ready for review after QA" lets the
+  orchestrator mark its draft PR ready once QA passes. Merging stays with you.
+- Questions from a workstream's orchestrator or liaison now show in the sidebar, the dashboard and
+  its tabs, and the phone, including when either chat is blocked waiting on you.
+
+### Changed
+
+- Workstream orchestrators now brief their workers more tightly: shared contracts are published
+  before work fans out, workers sharing a worktree get their own files, and each round of fixes
+  gets a live QA pass. Workers are told to stay open after finishing so they can be reused.
+
+### Fixed
+
+- A workstream orchestrator's request to start a worker outside the workstream no longer expires
+  after 10 minutes. It stays open until you answer, and the orchestrator is told to retry.
+- Worktrees on the workstream's base branch, or a numbered sibling of it, now count as part of the
+  workstream when it starts workers.
+- An idle Claude worker with terminal titles turned off is no longer treated as gone when the
+  orchestrator reuses it.
+- A worker stuck on its agent's update prompt now fails with a message that says so and how to get
+  past it.
+
+## [2026.1207.0] - 2026-12-07
+
+### Added
+
+- A native chat can now consult other models. Type `@@` followed by a peer's name, or `@@` and a
+  harness and model, to get a second opinion from Claude Code, Codex or omp; the chat's own agent
+  can ask too, with `quirky consult`. Each reply appears in the chat as an attributed card. Peers
+  can read the workspace but never change it.
+- `/debate` has the chat's agent and one peer argue a topic for a set number of rounds, then agree
+  on a summary. Points they still disagree on stay marked as open until you resolve or dismiss
+  them, and a finished debate can be saved as a decision.
+- Settings > Peers saves named peers and sets how many consults the agent may start per message
+  (3 by default; it asks you before going past that) and the default number of debate rounds. The
+  phone app supports consults and debates too.
+
+### Fixed
+
+- A workstream orchestrator no longer stops being woken after it checks its mail without
+  acknowledging it. New mail, directives and decisions now reach it, along with the command that
+  releases the old batch.
+- A workstream orchestrator is now told when a worker it dispatched has gone quiet for 15 minutes.
+- When Quirky can't verify a workstream orchestrator's or liaison's session, it now refuses the
+  call and says why, instead of treating it as coming from you or letting a gated change through.
+- Issues filed from the command line by an agent are now attributed to that agent.
+
+## [2026.1205.0] - 2026-12-05
+
+### Changed
+
+- Forking a Claude or Codex chat from its header now copies the conversation itself, so the new chat
+  continues with the agent's own history instead of starting from a handoff. The original chat is
+  left untouched, whether or not it's running.
+
+### Fixed
+
+- Fork in a chat's header works again. Every fork was refused with
+  `agent_session_operation_invalid`, and nothing was logged about why.
+- If a fork copies a conversation but the new chat can't be created, Quirky now deletes the unused
+  copy where the agent supports it, so it doesn't show up as a duplicate in Agent Session History.
+
+## [2026.1204.1] - 2026-12-04
+
+### Added
+
+- A workstream's liaison now writes a short summary of where things stand, what's next and any
+  risks. It sits at the top of the workstream's dashboard, shows its age and which parts changed,
+  can be marked as seen, and keeps a history of up to 50 versions with word-level differences. The
+  liaison can write it with `quirky workstream summary set`.
+
+### Changed
+
+- A workstream's sidebar child row is now Dashboard. It opens one page with Dashboard, Liaison and
+  Orchestrator tabs, with a message box for the liaison and a card of the workstream's docs on the
+  dashboard. The liaison and orchestrator sessions no longer appear as separate tabs in the tab
+  bar. The row counts what needs you first, then what's working, then what's idle.
+- Quirky Mobile shows the same Dashboard, Liaison and Orchestrator views, including the summary and
+  mark as seen. This needs an updated Quirky Mobile and host.
+
+### Fixed
+
+- Antigravity chats no longer ask you to install Antigravity on a machine that already has the
+  `agy` CLI. When neither Quirky's server release nor a pinned copy is there, a chat runs on `agy`
+  1.5.0 or newer, with `agy`'s own permission modes, and shares your `agy` sign-in.
+- Brief, plan and log links on a remote workstream's dashboard now open on the machine that owns
+  the workstream instead of this one.
+
+## [2026.1204.0] - 2026-12-04
+
+### Changed
+
+- Saved worktree views now remember every Filter menu setting, including the activity window, Hide
+  merged/closed reviews, Hide passing checks and Hide archived. Changing one of them inside a view
+  marks it Changed, with Save and Revert, and no longer changes your other views. Views saved before
+  this release open with review filters off and archived hidden, and keep Live only if they hid
+  sleeping workspaces. A host that needs updating shows these four as read-only in saved views.
+
+### Fixed
+
+- Cmd+1–9 with the sidebar collapsed, hidden-workspace notification muting, the "hidden by sidebar
+  filters" check and the child-workspaces toggle now follow the saved view on screen.
+- Needs you no longer trims folder workspaces by the activity window.
+- Workstream orchestrators can start workers in new worktrees again, and the worktrees a workstream
+  creates now show up in its group. If adding one to the group fails, the command says so.
+- Workstream orchestrators are no longer refused when they file a workstream report.
+- Native chats now pick up the direnv environment of the folder they start in. Quirky never allows
+  an `.envrc` for you, and it starts the chat without that environment, with a warning, if direnv is
+  missing, refuses the file, fails or takes longer than 3 seconds.
+- Questions asked by a native chat now reach your phone, even when the phone is the only thing
+  connected that can answer. Handoff questions meant for the coordinator stay off it. This needs an
+  updated Quirky Mobile.
+
+## [2026.1203.1] - 2026-12-03
+
+### Added
+
+- Workstreams can have a liaison: a second agent that becomes your entry point to the workstream
+  and talks to the orchestrator for you. It's on for new workstreams. For an existing one, turn it
+  on from the Workstream panel.
+- The liaison gathers decisions that need you into one batch with a single notification. It
+  settles a decision on its own only when you already answered the same thing in that workstream,
+  or a standing rule you gave it covers it, and it shows which answer or rule it relied on. Scope
+  changes and anything marked irreversible always come to you. You can reopen any decision it
+  settled, and the earlier answer it used is never reused.
+- With the liaison on, the workstream opens on a dashboard: the liaison chat beside Decisions,
+  Progress, Team and Delivery. Decision detail and Standing rules open as side sheets. Quirky
+  Mobile gets a condensed version, with waiting decisions first.
+- New `quirky workstream decision`, `report`, `directive` and `rule` commands give the orchestrator
+  and the liaison their side of the protocol.
+
+### Changed
+
+- If the liaison is off or not running, decisions reach you one at a time as escalation cards in
+  the orchestrator chat, as before. Clients that predate the liaison keep the previous workstream
+  home.
+- Answering, reopening or cancelling a decision, editing standing rules and switching the liaison
+  are limited to you, on this Mac or your paired phone. Agents and command-line scripts are
+  refused.
+
 ## [2026.1203.0] - 2026-12-03
 
 ### Fixed

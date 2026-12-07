@@ -17,7 +17,13 @@
         "activityEscalationSettled": "에스컬레이션 응답됨",
         "activityMilestone": "마일스톤",
         "activityClosed": "워크스트림 닫힘",
-        "activityReopened": "워크스트림 다시 열림"
+        "activityReopened": "워크스트림 다시 열림",
+        "activityDecisionRequested": "결정을 요청함",
+        "activityDecisionSettled": "결정을 확정함",
+        "activityDecisionReopened": "결정을 다시 엽니다",
+        "activityRuleChanged": "상시 규칙을 변경함",
+        "activityLiaisonRestarted": "연락 담당을 다시 시작함",
+        "activityLiaisonToggled": "연락 담당을 켜거나 끔"
       }
     }
   }

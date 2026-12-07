@@ -44,6 +44,7 @@ import type { StructuredAgentSessionWorkScope } from './structured-agent-session
 import { agentSessionCurrentContextRows } from './agent-session-context-clear'
 import { skillUseItemDowngradeText } from './agent-session-skill-use-item'
 import { mentionItemDowngradeText } from './agent-session-mention-item'
+import { consultItemDowngradeText } from './consult/consult-journal-items'
 import { switchItemAgentLabel, switchItemDowngradeText } from './agent-session-switch-item'
 
 // Re-exported so the live-turn readers' and the unanswered-send rule's existing consumers keep one
@@ -110,6 +111,10 @@ function v1ChatItemText(body: AgentJournalItemBody): string | null {
       return mentionItemDowngradeText(body)
     case 'brainstorm-state':
       return `Brainstorm: ${body.title}. Open on an updated app.`
+    case 'peer-card':
+    case 'debate-round':
+    case 'open-point':
+      return consultItemDowngradeText(body)
     case 'brainstorm-step':
     case 'message':
     case 'tool-call':

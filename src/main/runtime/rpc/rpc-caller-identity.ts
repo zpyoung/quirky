@@ -17,6 +17,8 @@ export type RpcCallerIdentity =
   | { kind: 'desktop' }
   /** A paired phone or remote desktop, by its device subject, which survives credential rotation. */
   | { kind: 'paired-device'; deviceId: string }
+  /** The avatar's own verbs, dispatched in-process by `AvatarGate`. No transport can stamp it. */
+  | { kind: 'avatar'; sessionId: string }
 
 export const DESKTOP_RPC_CALLER: RpcCallerIdentity = { kind: 'desktop' }
 
@@ -58,5 +60,7 @@ export function rpcCallerOperationKey(caller: RpcCallerIdentity): string {
       return 'trusted-local:desktop'
     case 'paired-device':
       return caller.deviceId
+    case 'avatar':
+      return 'trusted-local:avatar'
   }
 }

@@ -1,20 +1,22 @@
 import { randomUUID } from 'node:crypto'
 import { getBranchPrefixIssue } from '../../shared/branch-prefix'
 import { LOCAL_EXECUTION_HOST_ID, parseExecutionHostId } from '../../shared/execution-host'
-import type { AgentLaunchIntent } from '../../shared/agent-launch-intent'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import { WORKSTREAMS_RUNTIME_CAPABILITY } from '../../shared/fork-workstreams/capability'
 import { ORCHESTRATION_CONTRACT_VERSION, RUNTIME_CAPABILITIES } from '../../shared/protocol-version'
 import { isQuirkySessionId } from '../../shared/quirky-session-address'
 import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
-import { isTuiAgent } from '../../shared/tui-agent-config'
 import {
   folderWorkspaceKey,
   isWorkspaceKey,
   parseWorkspaceKey,
   worktreeWorkspaceKey
 } from '../../shared/workspace-scope'
-import { executeAgentLaunch } from '../agent-launch/agent-launch-executor'
+import {
+  hostChatWorkspaceSelector,
+  launchHostChat,
+  resumeHostChat
+} from '../agent-launch/host-chat-launch'
 import { resolveLocalGitUsername } from '../git/git-username'
 import { getConfiguredBranchPrefix } from '../ipc/worktree-branch-name'
 import { sendToTrustedUIRenderer } from '../ipc/ui'
@@ -27,18 +29,9 @@ import { lookupQuirkyAgentSession } from '../runtime/orchestration/structured-se
 import { setWorkstreamWorkerHooks } from '../runtime/orchestration/workstream-worker-hooks'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { RpcContext, RpcRequest } from '../runtime/rpc/core'
-import { agentLaunchSurfaceFactory } from '../runtime/rpc/methods/agent-launch-surfaces'
-import { agentLaunchWorkspaceFactory } from '../runtime/rpc/methods/agent-launch-worktree-creation'
-import {
-  commitStructuredAgentSessionCreate,
-  prepareStructuredAgentSessionCreateForWorktree,
-  structuredAgentSessionCreateIntentFingerprint
-} from '../runtime/rpc/methods/structured-agent-session-create'
 import { ORCHESTRATION_WORKER_RELEASE_METHODS } from '../runtime/rpc/methods/orchestration/worker/worker-release'
 import { ORCHESTRATION_WORKER_STOP_METHODS } from '../runtime/rpc/methods/orchestration/worker/worker-stop'
 import { inspectWorkerTerminal } from '../runtime/rpc/methods/orchestration/worker/worker-observation'
-import { structuredCallerFor } from '../runtime/rpc/methods/structured-agent-session-gate'
-import { resolveUncommittedStructuredCreate } from '../runtime/rpc/methods/structured-agent-session-precommit-refusal'
 import { bindWorkstreamService } from '../runtime/rpc/methods/fork-workstreams/workstreams'
 import { setBeforeWorktreeRemovalHook } from '../runtime/workspaces/before-worktree-removal-hook'
 import { getOrchestrationMutationExecutor } from '../runtime/rpc/orchestration-mutation-executor'
@@ -60,7 +53,7 @@ import {
 } from './workstream-host-reads'
 import { fetchTrackerBrief } from './workstream-tracker-brief'
 import { WorkstreamService, type WorkstreamPorts } from './workstream-service'
-import type { TerminalWorkerWait } from './workstream-service-ports'
+import type { TerminalWorkerWait, WorkstreamAgentRole } from './workstream-service-ports'
 import type { OrchestratorRuntime } from './workstream-supervisor'
 import { WorkstreamStore, workstreamDirectoryForDataFile } from './workstream-store'
 
@@ -69,15 +62,6 @@ type WorkstreamNameLookup = (homeWorkspaceKey: WorkspaceKey) => Promise<string |
 
 const WORKSTREAMS_GROUP_NAME = 'Workstreams'
 const LIVE_WORKER_STATE = /^(starting|ready|start_unknown|stopping|stop_unknown)$/
-
-function selectorFor(workspaceKey: WorkspaceKey): string {
-  const scope = parseWorkspaceKey(workspaceKey)
-  if (!scope) {
-    throw new Error(`Not a workspace key: ${workspaceKey}`)
-  }
-  // a folder workspace is addressed by its key; a bare folder id resolves as a worktree id and fails
-  return scope.type === 'worktree' ? `id:${scope.worktreeId}` : `id:${workspaceKey}`
-}
 
 /** The key for a session's workspace, whether its record spells a folder id bare or as a key. */
 function workspaceKeyForSession(location: {
@@ -108,7 +92,7 @@ async function memberExistsOnHost(
   }
   if (member.hostId === LOCAL_EXECUTION_HOST_ID) {
     try {
-      await runtime.showManagedWorktree(selectorFor(member.workspaceKey))
+      await runtime.showManagedWorktree(hostChatWorkspaceSelector(member.workspaceKey))
       return true
     } catch (error) {
       return !(error instanceof Error && error.message === 'selector_not_found')
@@ -214,19 +198,23 @@ async function readTerminalWorkerWaits(
   return waits
 }
 
-/** Names the orchestrator's chat after its workstream, so its tab and header do not show the launch prompt. */
-async function nameOrchestratorChat(
+/** Names an agent's chat after its workstream, so its tab and header do not show the launch prompt. */
+async function nameWorkstreamChat(
   workstreamName: string | null,
-  sessionId: string
+  sessionId: string,
+  role: WorkstreamAgentRole
 ): Promise<void> {
   const store = getStructuredAgentSessionHost()?.deps.store
   if (!store || !workstreamName) {
     return
   }
   try {
-    await store.setConversationName(sessionId, workstreamName)
+    await store.setConversationName(
+      sessionId,
+      role === 'liaison' ? `${workstreamName} · Liaison` : workstreamName
+    )
   } catch (error) {
-    console.warn('[workstreams] could not name the orchestrator chat', sessionId, error)
+    console.warn('[workstreams] could not name the chat', sessionId, error)
   }
 }
 
@@ -235,100 +223,36 @@ async function launchOrchestratorInProcess(
   args: Parameters<WorkstreamPorts['launchOrchestrator']>[0],
   workstreamNameFor: WorkstreamNameLookup
 ): Promise<void> {
-  const { agent } = args
-  if (!isTuiAgent(agent)) {
-    throw new Error(`Unsupported orchestrator agent: ${agent}`)
-  }
-  const scope = await runtime.showTerminalWorkspaceLaunchScope(selectorFor(args.homeWorkspaceKey))
-  const intent: AgentLaunchIntent = {
-    agent,
-    target: {
-      kind: 'existing',
-      worktree: scope.id,
-      workspacePath: scope.path,
-      connectionId: scope.connectionId
-    },
-    prompt: { text: args.prompt, delivery: 'submit' },
-    ...(args.model ? { sessionOptions: { model: args.model } } : {}),
+  const role = args.role ?? 'orchestrator'
+  await launchHostChat(runtime, {
+    agent: args.agent,
+    workspaceKey: args.homeWorkspaceKey,
+    prompt: args.prompt,
     sessionId: args.sessionId,
-    surface: 'chat'
-  }
-  // a host-initiated launch has no calling client; the orchestrator's tab must not take focus
-  const context: RpcContext = { runtime }
-  const result = await executeAgentLaunch({
-    runtime,
-    intent,
-    surfaces: agentLaunchSurfaceFactory(context, undefined, undefined, false, undefined, {
-      early: null,
-      presentation: 'background'
-    }),
-    workspaces: agentLaunchWorkspaceFactory(context, agent)
+    ...(args.model ? { sessionOptions: { model: args.model } } : {}),
+    role
   })
-  if (result.outcome.kind !== 'structured') {
-    throw new Error('The orchestrator needs a chat session, but the agent launched as a terminal.')
-  }
-  await nameOrchestratorChat(await workstreamNameFor(args.homeWorkspaceKey), args.sessionId)
+  await nameWorkstreamChat(await workstreamNameFor(args.homeWorkspaceKey), args.sessionId, role)
 }
 
-/** Continues the provider conversation of a dead orchestrator as a new chat in the home folder. */
+/** Continues the provider conversation of a dead orchestrator or liaison as a new chat in the home folder. */
 async function resumeOrchestratorInProcess(
   runtime: QuirkyRuntimeService,
   args: Parameters<OrchestratorRuntime['resume']>[0],
   workstreamNameFor: WorkstreamNameLookup
 ): Promise<void> {
-  const worktree = selectorFor(args.homeWorkspaceKey)
-  const resumeFrom = { providerSessionId: args.providerSessionId }
-  const options = args.model ? { model: args.model } : undefined
-  const baseEnvelope = {
+  await resumeHostChat(runtime, {
+    agent: args.agent,
+    workspaceKey: args.homeWorkspaceKey,
     sessionId: args.sessionId,
-    clientOperationId: randomUUID(),
-    expectedRuntimeFence: null,
-    payloadFingerprint: ''
-  }
-  const envelope = {
-    ...baseEnvelope,
-    payloadFingerprint: structuredAgentSessionCreateIntentFingerprint({
-      envelope: baseEnvelope,
-      worktree,
-      agent: args.agent,
-      resumeFrom,
-      ...(options ? { options } : {})
-    })
-  }
-  // a host-initiated create has no calling client; the orchestrator's tab must not take focus
-  const caller = structuredCallerFor({ runtime })
-  const prepared = await resolveUncommittedStructuredCreate(() =>
-    prepareStructuredAgentSessionCreateForWorktree({
-      runtime,
-      ensureHost: async () => {
-        await runtime.ensureStructuredAgentSessionHost()
-        const host = getStructuredAgentSessionHost()
-        if (!host) {
-          throw new Error('The agent session host is not installed.')
-        }
-        return host
-      },
-      envelope,
-      worktree,
-      agent: args.agent,
-      caller,
-      resumeFrom,
-      ...(options ? { options } : {})
-    })
-  )
-  if ('refusal' in prepared) {
-    throw new Error(prepared.refusal.message)
-  }
-  const result = await commitStructuredAgentSessionCreate({
-    runtime,
-    caller,
-    prepared,
-    activate: false
+    providerSessionId: args.providerSessionId,
+    model: args.model ?? null
   })
-  if (!result.ok) {
-    throw new Error(result.refusal.message)
-  }
-  await nameOrchestratorChat(await workstreamNameFor(args.homeWorkspaceKey), args.sessionId)
+  await nameWorkstreamChat(
+    await workstreamNameFor(args.homeWorkspaceKey),
+    args.sessionId,
+    args.role ?? 'orchestrator'
+  )
 }
 
 async function memberWorkspacePath(
@@ -345,7 +269,7 @@ async function memberWorkspacePath(
     }
     return folder.folderPath
   }
-  return (await runtime.showManagedWorktree(selectorFor(workspaceKey))).path
+  return (await runtime.showManagedWorktree(hostChatWorkspaceSelector(workspaceKey))).path
 }
 
 /** Where a worker's workspace is written: this machine, an SSH target through its provider, or a paired runtime through its file methods. */
@@ -357,7 +281,7 @@ async function attachDestinationFor(
   if (host?.kind === 'runtime') {
     const scope = parseWorkspaceKey(member.workspaceKey)
     return createPeerAttachDestination(runtime, host.environmentId, {
-      selector: selectorFor(member.workspaceKey),
+      selector: hostChatWorkspaceSelector(member.workspaceKey),
       folderWorkspaceId: scope?.type === 'folder' ? scope.folderWorkspaceId : null
     })
   }
@@ -429,7 +353,7 @@ function createWorkstreamPorts(
         coordinatorHandle: null,
         coordinatorPaneKey: null,
         coordinatorQuirkySessionId: coordinatorSessionId,
-        workstreamId
+        ...(workstreamId === undefined ? {} : { workstreamId })
       }).id
     },
     launchOrchestrator: (args) => launchOrchestratorInProcess(runtime, args, workstreamNameFor),
@@ -437,7 +361,7 @@ function createWorkstreamPorts(
       await getStructuredAgentSessionHost()?.close(agentSessionId, 'user-close')
     },
     removeMember: async (member) => {
-      await runtime.removeManagedWorktree(selectorFor(member.workspaceKey), {
+      await runtime.removeManagedWorktree(hostChatWorkspaceSelector(member.workspaceKey), {
         force: true,
         waitForBackgroundRemoval: true,
         ...(member.hostId === LOCAL_EXECUTION_HOST_ID ? {} : { hostId: member.hostId })
@@ -467,7 +391,13 @@ function createWorkstreamPorts(
       }
     },
     releaseWorkers: (runId, workspaceKeys) => releaseLiveWorkers(runtime, runId, workspaceKeys),
-    terminalWorkersWaiting: (runId) => readTerminalWorkerWaits(runtime, runId)
+    terminalWorkersWaiting: (runId) => readTerminalWorkerWaits(runtime, runId),
+    quietWorkers: (runId, sinceIso) =>
+      runtime
+        .getOrchestrationDb()
+        .getStaleDispatches(sinceIso)
+        .filter((row) => row.run_id === runId)
+        .map((row) => ({ dispatchId: row.id, handle: row.assignee_handle }))
   }
 }
 

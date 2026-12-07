@@ -1,6 +1,10 @@
 import { translate } from '@/i18n/i18n'
 import type { AskQuestion } from '../../../../shared/fork-ask-question-tool/ask-question-schema'
 
+/**
+ * One question of an ask card. The question text under a header keeps its line breaks, because
+ * a floor hold puts the commands and prompts it would run there verbatim.
+ */
 export function AskQuestionFrame({
   question,
   error,
@@ -22,7 +26,9 @@ export function AskQuestionFrame({
           )}
         </p>
         {question.header ? (
-          <p className="text-xs text-muted-foreground">{question.question}</p>
+          <p className="text-xs whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
+            {question.question}
+          </p>
         ) : null}
       </div>
       {children}

@@ -37,7 +37,7 @@ export function useSidebarHostVisibleScope(args: {
     workspaceTagFilter,
     onlyWorktreeKeys
   } = filterState
-  const activityContext = useWorkspaceActivityFilter()
+  const activityContext = useWorkspaceActivityFilter(filterState)
   const visibleHostIdSet = useMemo(
     () => getVisibleSidebarHostIdSet(visibleWorkspaceHostIds, workspaceHostScope),
     [visibleWorkspaceHostIds, workspaceHostScope]
@@ -70,12 +70,16 @@ export function useSidebarHostVisibleScope(args: {
             args.pairedDeviceIdsByEnvironment
           )
         : hostVisibleWorkspaces
-      const scoped = filterFolderWorkspacesForActivityScope({
-        folderWorkspaces: deviceVisibleWorkspaces,
-        projectGroups,
-        defaultHostId,
-        context: activityContext
-      })
+      // Needs you ignores the activity window, as it does for worktrees
+      const scoped =
+        onlyWorktreeKeys != null
+          ? { visibleFolderWorkspaces: deviceVisibleWorkspaces, activityHiddenFolderCount: 0 }
+          : filterFolderWorkspacesForActivityScope({
+              folderWorkspaces: deviceVisibleWorkspaces,
+              projectGroups,
+              defaultHostId,
+              context: activityContext
+            })
       return {
         ...scoped,
         visibleFolderWorkspaces: scoped.visibleFolderWorkspaces.filter(

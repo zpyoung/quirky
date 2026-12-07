@@ -9,14 +9,26 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store'
 import type { WorkspaceActivityWindow } from '../../../../../shared/fork-workspace-activity-window/workspace-activity-window'
 import {
   isValidWorkspaceActivityCustomDays,
   isWorkspaceActivityWindow
 } from '../../../../../shared/fork-workspace-activity-window/workspace-activity-window'
+import type { WorkspaceViewEditor } from '../workspace-views/use-workspace-view-editor'
 
-export function WorkspaceActivityWindowControl() {
+/** What the activity controls need from an editor; the legacy menu supplies a store-bound one. */
+export type ActivityFiltersEditor = Pick<
+  WorkspaceViewEditor,
+  'activityFilters' | 'patchActivityFilters'
+>
+
+export function WorkspaceActivityWindowControl({
+  editor,
+  disabled = false
+}: {
+  editor: ActivityFiltersEditor
+  disabled?: boolean
+}) {
   const controlId = useId()
   const windowId = `${controlId}-window`
   const customDaysId = `${controlId}-custom-days`
@@ -56,10 +68,7 @@ export function WorkspaceActivityWindowControl() {
       label: translate('auto.components.sidebar.WorkspaceActivityWindowControl.custom', 'Custom')
     }
   ]
-  const window = useAppStore((state) => state.workspaceActivityWindow)
-  const customDays = useAppStore((state) => state.workspaceActivityCustomDays)
-  const setWindow = useAppStore((state) => state.setWorkspaceActivityWindow)
-  const setCustomDays = useAppStore((state) => state.setWorkspaceActivityCustomDays)
+  const { activityWindow: window, activityCustomDays: customDays } = editor.activityFilters
   const [draft, setDraft] = useState(String(customDays))
   const [invalid, setInvalid] = useState(false)
 
@@ -81,7 +90,7 @@ export function WorkspaceActivityWindowControl() {
       return
     }
     setInvalid(false)
-    setCustomDays(value)
+    editor.patchActivityFilters({ activityCustomDays: value })
   }
 
   return (
@@ -94,9 +103,10 @@ export function WorkspaceActivityWindowControl() {
       </Label>
       <Select
         value={window}
+        disabled={disabled}
         onValueChange={(value) => {
           if (isWorkspaceActivityWindow(value)) {
-            setWindow(value)
+            editor.patchActivityFilters({ activityWindow: value })
           }
         }}
       >
@@ -124,6 +134,7 @@ export function WorkspaceActivityWindowControl() {
             type="text"
             inputMode="numeric"
             value={draft}
+            disabled={disabled}
             aria-invalid={invalid}
             aria-describedby={invalid ? customDaysErrorId : undefined}
             onChange={(event) => {

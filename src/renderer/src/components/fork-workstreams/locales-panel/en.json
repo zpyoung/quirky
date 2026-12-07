@@ -29,7 +29,13 @@
         "context": "Context",
         "openFolder": "Open folder",
         "notInWorkstream": "This workspace is not part of a workstream.",
-        "close": "Close workstream…"
+        "close": "Close workstream…",
+        "turnOnLiaison": "Turn on liaison",
+        "turnOnLiaisonFailed": "Couldn’t turn on the liaison",
+        "autoApproveWorkerStarts": "Start workers without asking",
+        "autoApproveWorkerStartsHint": "In worktrees of repos this workstream already works in",
+        "markReadyAfterQa": "Mark PRs ready for review after QA",
+        "markReadyAfterQaHint": "Once its QA passes; merging stays with you"
       }
     }
   }

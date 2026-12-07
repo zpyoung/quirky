@@ -30,6 +30,30 @@ describe('detectAutocompleteTrigger', () => {
     })
   })
 
+  it('detects a @@ peer mention before the @ file check (SC-1)', () => {
+    expect(detectAutocompleteTrigger('@@s', 3)).toEqual({
+      kind: 'peer',
+      query: 's',
+      start: 0,
+      end: 3
+    })
+    expect(detectAutocompleteTrigger('ask @@codex/gpt', 15)).toEqual({
+      kind: 'peer',
+      query: 'codex/gpt',
+      start: 4,
+      end: 15
+    })
+    expect(detectAutocompleteTrigger('@@', 2)).toMatchObject({ kind: 'peer', query: '' })
+    expect(detectAutocompleteTrigger('@src', 4)).toMatchObject({ kind: 'file' })
+  })
+
+  it('opens no menu at all for a pasted diff hunk header or a @@ inside fenced code (SC-1)', () => {
+    const hunk = '@@ -12,4 +12,6 @@'
+    expect(detectAutocompleteTrigger(hunk, hunk.length)).toBeNull()
+    const fenced = '```\n@@neon'
+    expect(detectAutocompleteTrigger(fenced, fenced.length)).toBeNull()
+  })
+
   it('does not trigger @ mid-word (email-like)', () => {
     expect(detectAutocompleteTrigger('me@host', 7)).toBeNull()
   })
@@ -49,6 +73,16 @@ describe('applyAutocomplete', () => {
     const { text, cursor } = applyAutocomplete('look at @comp', trigger, '@src/App.tsx')
     expect(text).toBe('look at @src/App.tsx ')
     expect(cursor).toBe(text.length)
+  })
+
+  it('keeps an ad hoc @@harness/ open so the next trigger asks for its model', () => {
+    const trigger = detectAutocompleteTrigger('ask @@co', 8)!
+    const next = applyAutocomplete('ask @@co', trigger, '@@codex/', { open: true })
+    expect(next).toEqual({ text: 'ask @@codex/', cursor: 12 })
+    expect(detectAutocompleteTrigger(next.text, next.cursor)).toMatchObject({
+      kind: 'peer',
+      query: 'codex/'
+    })
   })
 })
 

@@ -2,41 +2,58 @@ import { translate } from '@/i18n/i18n'
 import { RuntimeRpcCallError } from '@/runtime/runtime-rpc-result'
 import type { AgentMentionSendRequest } from '@/runtime/agent-mention-client'
 import { normalizeAgentMentionHandle } from '../../../../../shared/agent-mention-handle'
+import { parsePeerMentions } from '../../../../../shared/consult/consult-peer-mention'
 import {
   AGENT_MENTION_ERROR_CODES,
   type AgentMentionSendResult,
   type AgentMentionTarget
 } from '../../../../../shared/agent-mention-types'
 
-export type LeadingAgentMentions = { handles: string[]; text: string }
+export type AgentMentionDraft = { handles: string[]; text: string }
 
-const LEADING_TOKEN = /^@(\S+)(?:\s+|$)/
+/** Where a draft's `@@` mentions send it when the host serves agent pings. */
+export type ComposerMentionRoute = { kind: 'ping'; mentions: AgentMentionDraft } | { kind: 'mixed' }
 
-/**
- * The agents a message is addressed to: the `@handle` tokens it opens with that name a listed
- * handle, and the text after them. Null when it opens with none; a mention later in the text is
- * plain text.
- */
-export function leadingAgentMentions(
+/** The `@@` names in `text` that could be live-chat handles: well-formed and no saved peer's name. */
+export function possibleAgentMentionHandles(
   text: string,
-  handles: ReadonlySet<string>
-): LeadingAgentMentions | null {
-  const found: string[] = []
-  let rest = text.trimStart()
-  for (let match = LEADING_TOKEN.exec(rest); match; match = LEADING_TOKEN.exec(rest)) {
-    const handle = normalizeAgentMentionHandle(match[1] ?? '')
-    if (handle === null || !handles.has(handle)) {
-      break
-    }
-    if (!found.includes(handle)) {
-      found.push(handle)
-    }
-    rest = rest.slice(match[0].length)
-  }
-  return found.length === 0 ? null : { handles: found, text: rest.trim() }
+  savedPeerNames: ReadonlySet<string>
+): string[] {
+  return parsePeerMentions(text).mentions.flatMap(({ token }) => {
+    const handle = savedPeerNames.has(token) ? null : normalizeAgentMentionHandle(token)
+    return handle === null ? [] : [handle]
+  })
 }
 
-/** The agents whose handle or chat name holds what was typed after `@`. */
+/**
+ * How a draft's `@@` mentions route. When every one names a listed handle, the draft pings those
+ * chats with the mentions removed from its text; when one does and another names a peer, it is
+ * refused. Null when none names a handle, so the draft takes the ordinary or consult send. A saved
+ * peer's name resolves to the peer even when a chat holds it as a handle.
+ */
+export function agentMentionRoute(
+  text: string,
+  handles: ReadonlySet<string>,
+  savedPeerNames: ReadonlySet<string>
+): ComposerMentionRoute | null {
+  const { mentions, body } = parsePeerMentions(text)
+  const found: string[] = []
+  let peers = 0
+  for (const { token } of mentions) {
+    const handle = savedPeerNames.has(token) ? null : normalizeAgentMentionHandle(token)
+    if (handle === null || !handles.has(handle)) {
+      peers += 1
+    } else if (!found.includes(handle)) {
+      found.push(handle)
+    }
+  }
+  if (found.length === 0) {
+    return null
+  }
+  return peers > 0 ? { kind: 'mixed' } : { kind: 'ping', mentions: { handles: found, text: body } }
+}
+
+/** The agents whose handle or chat name holds what was typed after `@@`. */
 export function agentsMatchingMention(
   agents: readonly AgentMentionTarget[],
   query: string
@@ -53,6 +70,13 @@ export function isOwnAgent(agent: AgentMentionTarget, sessionId: string): boolea
 }
 
 /** The composer-error sentence for a refused or failed ping to `handle`. */
+export function agentMentionMixedText(): string {
+  return translate(
+    'components.chat.composer.mentionMixed',
+    'Send pings and consults as separate messages.'
+  )
+}
+
 export function agentMentionFailureText(error: unknown, handle: string): string {
   return refusalText(
     error instanceof RuntimeRpcCallError ? error.code : '',
@@ -66,7 +90,7 @@ function refusalText(code: string, handle: string, message: string): string {
     case AGENT_MENTION_ERROR_CODES.handleUnknown:
       return translate(
         'components.chat.composer.mentionUnknown',
-        'No agent is called @{{handle}}.',
+        'No live chat is called @@{{handle}}.',
         {
           handle
         }
@@ -74,31 +98,31 @@ function refusalText(code: string, handle: string, message: string): string {
     case AGENT_MENTION_ERROR_CODES.targetUnreachable:
       return translate(
         'components.chat.composer.mentionUnreachable',
-        "@{{handle}} can't be reached: its chat is closed or runs on another host.",
+        "@@{{handle}} can't be reached: its chat is closed or runs on another host.",
         { handle }
       )
     case AGENT_MENTION_ERROR_CODES.targetUnsupported:
       return translate(
         'components.chat.composer.mentionUnsupported',
-        "@{{handle}} can't take pings yet.",
+        "@@{{handle}} can't take pings.",
         { handle }
       )
     case AGENT_MENTION_ERROR_CODES.self:
       return translate(
         'components.chat.composer.mentionSelf',
-        '@{{handle}} is this chat. Write to it without the mention, or ping another agent.',
+        '@@{{handle}} is this chat. Write to it without the mention, or ping another chat.',
         { handle }
       )
     case AGENT_MENTION_ERROR_CODES.textEmpty:
       return translate(
         'components.chat.composer.mentionEmpty',
-        'Write a message after @{{handle}}.',
+        'Write a message after @@{{handle}}.',
         { handle }
       )
     default:
       return translate(
         'components.chat.composer.mentionFailed',
-        'Could not ping @{{handle}}: {{message}}',
+        'Could not ping @@{{handle}}: {{message}}',
         { handle, message }
       )
   }
@@ -114,7 +138,7 @@ export type ComposerAgentMentionOutcome =
  * so resending the same draft after a failure replays rather than pinging twice.
  */
 export async function sendComposerAgentMentions(args: {
-  mentions: LeadingAgentMentions
+  mentions: AgentMentionDraft
   fromSessionId: string
   pingIds: Map<string, string>
   createPingId: () => string
