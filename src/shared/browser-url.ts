@@ -1,5 +1,6 @@
 import { QUIRKY_BROWSER_BLANK_URL } from './constants'
 import { isHttpDefaultLocalHostname, isPrivateIpv4 } from './http-default-local-host'
+import { isSearchableUnknownSchemeInput } from './unknown-scheme-search'
 
 const LOCAL_ADDRESS_PATTERN =
   /^(?:localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[[0-9a-f:]+\])(?::\d+)?(?:[/?#].*)?$/i
@@ -276,34 +277,44 @@ function windowsUncPathToFileUrl(filePath: string): string {
   return `file://${host}/${pathSegments.map(encodeURIComponent).join('/')}`
 }
 
-export function normalizeBrowserNavigationUrl(
+export type BrowserNavigationTarget = {
+  url: string
+  isSearch: boolean
+}
+
+export function resolveBrowserNavigationTarget(
   rawUrl: string,
   searchEngine?: SearchEngine | null,
   options: SearchUrlOptions = {}
-): string | null {
+): BrowserNavigationTarget | null {
   const trimmed = rawUrl.trim()
   if (trimmed.length === 0 || trimmed === 'about:blank' || trimmed === QUIRKY_BROWSER_BLANK_URL) {
-    return QUIRKY_BROWSER_BLANK_URL
+    return { url: QUIRKY_BROWSER_BLANK_URL, isSearch: false }
   }
 
   const localDevAddress = classifySchemeLessLocalDevAddress(trimmed)
   if (localDevAddress) {
-    return localDevAddress.toString()
+    return { url: localDevAddress.toString(), isSearch: false }
   }
 
   if (WINDOWS_UNC_PATH_PATTERN.test(trimmed)) {
-    return windowsUncPathToFileUrl(trimmed)
+    return { url: windowsUncPathToFileUrl(trimmed), isSearch: false }
   }
 
   if (UNIX_ABSOLUTE_PATH_PATTERN.test(trimmed) || WINDOWS_ABSOLUTE_PATH_PATTERN.test(trimmed)) {
-    return absolutePathToFileUrl(trimmed)
+    return { url: absolutePathToFileUrl(trimmed), isSearch: false }
   }
 
   const domainPortAddress = classifySchemeLessDomainPortAddress(trimmed)
   if (domainPortAddress) {
-    return domainPortAddress.toString()
+    return { url: domainPortAddress.toString(), isSearch: false }
   }
 
+  // Why: search fallback is opt-in. The main process calls this function for
+  // URL validation (will-attach-webview, will-navigate) where non-URL text
+  // must be rejected, not converted to a search query. Only the address bar
+  // passes a search engine to enable the fallback.
+  const searchEnabled = searchEngine !== undefined
   try {
     const parsed = new URL(trimmed)
     // Why: file:// is allowed so the browser pane can render local files the
@@ -313,33 +324,46 @@ export function normalizeBrowserNavigationUrl(
     // createMainWindow.ts will-attach-webview), so the loaded page cannot
     // escalate privileges. Other non-web schemes (javascript:, arbitrary
     // data: URIs) remain rejected.
-    return parsed.protocol === 'http:' ||
+    if (
+      parsed.protocol === 'http:' ||
       parsed.protocol === 'https:' ||
       parsed.protocol === 'file:'
-      ? parsed.toString()
+    ) {
+      return { url: parsed.toString(), isSearch: false }
+    }
+    return searchEnabled && isSearchableUnknownSchemeInput(trimmed, parsed)
+      ? {
+          url: buildSearchUrl(trimmed, searchEngine ?? DEFAULT_SEARCH_ENGINE, options),
+          isSearch: true
+        }
       : null
   } catch {
-    // Why: search fallback is opt-in. The main process calls this function for
-    // URL validation (will-attach-webview, will-navigate) where non-URL text
-    // must be rejected, not converted to a search query. Only the address bar
-    // passes a search engine to enable the fallback.
-    const searchEnabled = searchEngine !== undefined
     try {
       const withScheme = new URL(`https://${trimmed}`)
       if (!searchEnabled || !looksLikeSearchQuery(trimmed)) {
-        return isPrivateIpv4(withScheme.hostname)
+        const url = isPrivateIpv4(withScheme.hostname)
           ? new URL(`http://${trimmed}`).toString()
           : withScheme.toString()
+        return { url, isSearch: false }
       }
     } catch {
       // Not a valid URL even with https:// prefix
     }
-
-    if (!searchEnabled) {
-      return null
-    }
-    return buildSearchUrl(trimmed, searchEngine ?? DEFAULT_SEARCH_ENGINE, options)
+    return searchEnabled
+      ? {
+          url: buildSearchUrl(trimmed, searchEngine ?? DEFAULT_SEARCH_ENGINE, options),
+          isSearch: true
+        }
+      : null
   }
+}
+
+export function normalizeBrowserNavigationUrl(
+  rawUrl: string,
+  searchEngine?: SearchEngine | null,
+  options: SearchUrlOptions = {}
+): string | null {
+  return resolveBrowserNavigationTarget(rawUrl, searchEngine, options)?.url ?? null
 }
 
 export function normalizeExternalBrowserUrl(rawUrl: string): string | null {
