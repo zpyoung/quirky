@@ -33,6 +33,7 @@ export function buildOrchestratorPreamble(input: {
     '- Start workers with `quirky orchestration worker-start --worktree new-top-level --repo <repo>`. Your folder is not a git repo, so always name the repo. Give each worker a self-contained brief, because it cannot see this conversation. Use `quirky workstream attach-file` to hand a worker a file from your folder.',
     `- Run at most ${input.workerCap} workers at once (the worker cap is ${input.workerCap}).`,
     '- Use `quirky orchestration check` to read worker state, then end your turn instead of polling. Quirky wakes you when something changes.',
+    '- `quirky orchestration check` returns the same batch until you acknowledge it. Once you have handled a batch, pass its `deliveryId` as `--ack` on your next check.',
     ...(liaison
       ? []
       : [

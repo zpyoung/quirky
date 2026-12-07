@@ -43,6 +43,8 @@ export function selectOrchestrationPointerBatch(input: {
   mailboxHandle: string
   waiters: ReadonlySet<OrchestrationMessageWaiter> | undefined
   reservedTypes: ReadonlySet<string> | undefined
+  /** Rows the consumer already holds in its unacknowledged batch. */
+  excludeIds?: readonly string[]
 }): MessageRow[] {
   if (hasUnfilteredOrchestrationWaiter(input.waiters)) {
     return []
@@ -55,6 +57,7 @@ export function selectOrchestrationPointerBatch(input: {
   }
   return input.db.getUndeliveredUnreadMessages(input.mailboxHandle, undefined, {
     excludeTypes: [...excludedTypes],
+    excludeIds: input.excludeIds,
     limit: ORCHESTRATION_DELIVERY_BATCH_LIMIT
   })
 }
