@@ -255,13 +255,14 @@ The owner wants this for three things:
     - **Then** it isn't listed
     - **Verified harnesses:**
 
-    | Harness                   | Peer in v1                                           |
-    | ------------------------- | ---------------------------------------------------- |
-    | Claude Code               | ✓                                                    |
-    | Codex                     | ✓                                                    |
-    | omp                       | ✓ required: release is blocked until omp is verified |
-    | opencode, opencode2, grok | ✓ only if verified before release, otherwise ✗       |
-    | antigravity, pi           | ✗                                                    |
+    | Harness                   | Peer in v1                                             |
+    | ------------------------- | ------------------------------------------------------ |
+    | Claude Code               | ✓                                                      |
+    | Codex                     | ✓                                                      |
+    | omp                       | ✓ required: release is blocked until omp is verified   |
+    | opencode, opencode2, grok | ✓ only if verified before release, otherwise ✗         |
+    | antigravity               | ✗ runs a workspace's own hooks and MCP servers unasked |
+    | pi                        | ✗                                                      |
 
 ### Failures
 
