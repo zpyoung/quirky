@@ -102,6 +102,7 @@
         "tabOrchestrator": "オーケストレーター",
         "tabOrchestratorStopped": "停止中",
         "tabOrchestratorRestarting": "再起動中",
+        "tabHasQuestion": "質問があります",
         "summaryTitle": "サマリー",
         "summaryEmpty": "リエゾンは、オーケストレーターの最初の報告のあとにサマリーを書きます。",
         "summaryNone": "サマリーはまだありません",

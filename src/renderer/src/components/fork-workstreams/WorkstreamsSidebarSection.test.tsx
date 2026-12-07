@@ -7,16 +7,18 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import type { Workstream } from '../../../../shared/fork-workstreams/workstream-types'
 import type { Repo } from '../../../../shared/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
-import type {
-  WorkstreamMemberSession,
-  WorkstreamRowSignal
-} from '@/fork-workstreams/workstream-selectors'
+import type { WorkstreamMemberSession } from '@/fork-workstreams/workstream-selectors'
+import type { WorkstreamRowSignal } from '@/fork-workstreams/workstream-question-selectors'
 
 type TestState = {
   workstreams: Workstream[]
   rollups: Record<string, { needsYou: number; working: number; done: number }>
   sessions: Record<string, WorkstreamMemberSession[]>
   signals: Record<string, WorkstreamRowSignal>
+  questions: Record<
+    string,
+    { decisions: number; liaison: number; orchestrator: number; escalations: number }
+  >
   dashboardIds: string[]
   repos: Repo[]
   worktreesByRepo: Record<string, Worktree[]>
@@ -42,7 +44,8 @@ const mocks = vi.hoisted(() => ({
   activateStructuredAgentSessionById: vi.fn(),
   activateAndRevealWorkspace: vi.fn(),
   // useSyncExternalStore loops on a fresh snapshot each read; the real selector returns constants
-  idleSignal: { kind: 'idle' } as const
+  idleSignal: { kind: 'idle' } as const,
+  noQuestions: { decisions: 0, liaison: 0, orchestrator: 0, escalations: 0 }
 }))
 
 vi.mock('@/store', async () => {
@@ -64,9 +67,14 @@ vi.mock('@/fork-workstreams/workstream-selectors', () => ({
   selectWorkstreamRollup: (state: TestState, id: string) => state.rollups[id],
   selectWorkstreamMemberSessions: (state: TestState, id: string) => state.sessions[id],
   selectWorkstreamHasDashboard: (state: TestState, id: string) => state.dashboardIds.includes(id),
-  selectWorkstreamRowSignal: (state: TestState, ws: Workstream) =>
-    state.signals[ws.id] ?? mocks.idleSignal,
   selectWorkstreamHomeHostId: (_state: TestState, ws: Workstream) => ws.home.hostId
+}))
+
+vi.mock('@/fork-workstreams/workstream-question-selectors', () => ({
+  selectWorkstreamQuestions: (state: TestState, id: string) =>
+    state.questions[id] ?? mocks.noQuestions,
+  selectWorkstreamRowSignal: (state: TestState, ws: Workstream) =>
+    state.signals[ws.id] ?? mocks.idleSignal
 }))
 
 vi.mock('@/lib/sidebar-worktree-activation', () => ({
@@ -169,10 +177,12 @@ function session(tree: Worktree, phase: WorkstreamMemberSession['phase']): Works
 function setState(
   workstreams: Workstream[],
   dashboardIds: string[] = [],
-  signals: Record<string, WorkstreamRowSignal> = {}
+  signals: Record<string, WorkstreamRowSignal> = {},
+  questions: TestState['questions'] = {}
 ): void {
   const state: TestState = {
     signals,
+    questions,
     workstreams,
     rollups: { 'ws-1': { needsYou: 1, working: 2, done: 1 } },
     sessions: {
@@ -278,6 +288,20 @@ describe('WorkstreamsSidebarSection', () => {
     expect(byTestId(container, 'ws-rollup-needs-you')[0].textContent).toBe('?1')
     expect(byTestId(container, 'ws-rollup-working')[0].textContent).toBe('2')
     expect(byTestId(container, 'ws-rollup-done')[0].textContent).toBe('1')
+  })
+
+  it('adds liaison and orchestrator questions to the header count', async () => {
+    setState(
+      [workstream()],
+      [],
+      {},
+      {
+        'ws-1': { decisions: 1, liaison: 1, orchestrator: 0, escalations: 0 }
+      }
+    )
+    const container = await renderSection()
+
+    expect(byTestId(container, 'ws-rollup-needs-you')[0].textContent).toBe('?3')
   })
 
   it('groups member rows by repo and labels each with a repo chip', async () => {

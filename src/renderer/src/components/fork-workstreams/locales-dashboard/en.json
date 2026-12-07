@@ -102,6 +102,7 @@
         "tabOrchestrator": "Orchestrator",
         "tabOrchestratorStopped": "stopped",
         "tabOrchestratorRestarting": "restarting",
+        "tabHasQuestion": "has a question",
         "summaryTitle": "Summary",
         "summaryEmpty": "The liaison writes a summary after the orchestrator’s first report.",
         "summaryNone": "no summary yet",

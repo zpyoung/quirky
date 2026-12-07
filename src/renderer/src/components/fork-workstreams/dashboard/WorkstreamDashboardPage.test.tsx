@@ -8,6 +8,10 @@ import type {
   WorkstreamLiaison
 } from '../../../../../shared/fork-workstreams/workstream-decision-types'
 import type { Workstream } from '../../../../../shared/fork-workstreams/workstream-types'
+import {
+  structuredAgentSessionPaneKey,
+  structuredAgentSessionTabId
+} from '../../../../../shared/structured-agent-session-projection'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { WorkstreamMemberSession } from '@/fork-workstreams/workstream-selectors'
 import type { WorktreeCardPrDisplay } from '@/components/sidebar/worktree-card-pr-display'
@@ -336,6 +340,22 @@ describe('WorkstreamDashboardPage', () => {
         sessionId: ORCHESTRATOR_SESSION
       })
     )
+  })
+
+  it('shows a question dot on the tab whose chat has an open ask', async () => {
+    const paneKey = structuredAgentSessionPaneKey(
+      structuredAgentSessionTabId(LIAISON_SESSION),
+      LIAISON_SESSION
+    )
+    setState(workstream(), {
+      pendingAsksByPaneKey: {
+        [paneKey]: [{ askId: 'ask-1', paneKey, status: 'pending', spec: null, partial: {} }]
+      }
+    })
+    const container = await renderPage()
+
+    expect(byTestId(container, 'liaison-tab-question')).toHaveLength(1)
+    expect(byTestId(container, 'orchestrator-tab-question')).toHaveLength(0)
   })
 
   it('switches tabs through the store when a trigger is chosen', async () => {
