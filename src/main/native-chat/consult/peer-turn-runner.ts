@@ -15,7 +15,10 @@ import type {
 import type { AgentSessionContextUsage } from '../../../shared/agent-session-context-usage'
 import type { AgentSessionTurnCompletionEvent } from '../../../shared/agent-session-turn-completion-wire'
 import { readAgentJournalTurn } from '../../../shared/agent-session-turn-record'
+import { classifyDispatchRejection } from '../../../shared/structured-agent-session-dispatch-rejection'
+import type { SubmissionRejectionKind } from '../../../shared/agent-session-failure'
 import { readAgentSessionUsageLimit } from '../../../shared/agent-session-usage-limit'
+import { peerUsage, sessionCostBefore } from './peer-turn-usage'
 import type { AgentJournalPeerCardItem } from '../../../shared/consult/consult-journal-items'
 import {
   NATIVE_CHAT_TOOL_ROW_VERB_COPY,
@@ -126,12 +129,28 @@ export async function runPeerTurn(request: PeerTurnRequest): Promise<PeerTurnRes
         : failed('crashed', 'The peer was busy with another brief.')
     }
     if (sent.submission?.dispatchState === 'rejected') {
-      return failed('unavailable', sent.submission.reason ?? 'The peer could not take the brief.')
+      return failed(
+        rejectionFailureReason(sent.submission),
+        sent.submission.reason ?? 'The peer could not take the brief.'
+      )
     }
     return await watch.settled(agentJournalSubmissionKey(sent.clientMessageId))
   } finally {
     watch.dispose()
   }
+}
+
+/** Rejections that mean the installed harness died starting, not that it can't run here. */
+const START_CRASH_KINDS: ReadonlySet<SubmissionRejectionKind> = new Set<SubmissionRejectionKind>([
+  'providerStartFailed',
+  'startFailed',
+  'restartFailed',
+  'providerExited'
+])
+
+function rejectionFailureReason(submission: AgentJournalSubmission): PeerFailure['reason'] {
+  const { kind } = classifyDispatchRejection(submission)
+  return kind !== undefined && START_CRASH_KINDS.has(kind) ? 'crashed' : 'unavailable'
 }
 
 function failed(
@@ -308,7 +327,12 @@ class PeerTurnWatch {
         submission.dispatchState === 'rejected'
     )
     if (rejected) {
-      this.finish(failed('unavailable', rejected.reason ?? 'The peer could not take the brief.'))
+      this.finish(
+        failed(
+          rejectionFailureReason(rejected),
+          rejected.reason ?? 'The peer could not take the brief.'
+        )
+      )
       return
     }
     const found = findTurn(snapshot.items, snapshot.submissions, key)
@@ -332,15 +356,18 @@ class PeerTurnWatch {
       this.reportActivity(currentActivity(items))
       return
     }
-    this.finish(this.classify(found.turn, items))
+    this.finish(
+      this.classify(found.turn, items, sessionCostBefore(snapshot.items, found.item.sequence))
+    )
   }
 
   private classify(
     turn: AgentJournalTurnLifecycle,
-    items: readonly AgentJournalRenderItem[]
+    items: readonly AgentJournalRenderItem[],
+    costBefore: number | undefined
   ): PeerTurnResult {
     const reply = finalReply(items)
-    const usage = peerUsage(turn.contextUsage)
+    const usage = peerUsage(turn.contextUsage, costBefore)
     const outcome = turn.outcome ?? this.completed() ?? undefined
     if (this.timedOut) {
       return failed('timed-out', 'The peer did not finish in time.', { usage })
@@ -501,28 +528,6 @@ function usageLimitOf(items: readonly AgentJournalRenderItem[]): { resetsAt?: nu
     }
   }
   return null
-}
-
-/** Tokens a card shows: an estimate counts every input token the model read; a report only its
- *  total. Null when the harness said nothing usable. */
-export function peerUsage(contextUsage: AgentSessionContextUsage | undefined): PeerUsage | null {
-  const used = contextUsage?.used
-  switch (used?.kind) {
-    case 'estimate':
-      return {
-        inputTokens:
-          used.usage.inputTokens +
-          used.usage.cacheCreationInputTokens +
-          used.usage.cacheReadInputTokens,
-        outputTokens: used.usage.outputTokens,
-        costUsd: null
-      }
-    case 'report':
-      return { inputTokens: used.usedTokens, outputTokens: 0, costUsd: null }
-    case 'unknown':
-    case undefined:
-      return null
-  }
 }
 
 function reachedContextLimit(contextUsage: AgentSessionContextUsage | undefined): boolean {

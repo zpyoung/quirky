@@ -60,6 +60,19 @@ describe('whether a launch passes a Claude CLI flag', () => {
     })
   })
 
+  it('tells the host each version its probe read, which a peer card names', async () => {
+    const heard: string[] = []
+    const support = createClaudeCliFlagSupport({
+      probe: async () => '2.1.280',
+      keyOf: async (command, cwd) => `${command}\n${cwd}`,
+      budgetMs: 20,
+      now: () => performance.now(),
+      onVersion: (version) => heard.push(version)
+    })
+    await thinking(support, LAUNCH)
+    expect(heard).toEqual(['2.1.280'])
+  })
+
   it('asks again per workspace: a shim can pick a different CLI there', async () => {
     const { support, calls } = supportWith(async () => '2.1.280')
     await thinking(support, LAUNCH)

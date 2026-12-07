@@ -8,7 +8,7 @@ import type { AgentSessionDebate } from '../../../shared/consult/consult-debate-
 /** What consults read of a session record. */
 export type ConsultRecord = Pick<
   AgentSessionRecord,
-  'sessionId' | 'provider' | 'location' | 'peerOf' | 'conversationName' | 'debate'
+  'sessionId' | 'provider' | 'location' | 'peerOf' | 'conversationName' | 'debate' | 'options'
 >
 import { isLivePeer, type AgentSessionPeerOf } from '../../../shared/consult/consult-peer-record'
 import type { ResolvedPeer } from '../../../shared/consult/consult-saved-peer'
@@ -113,6 +113,18 @@ export class PeerSessionRegistry {
   }
 
   /** Where the peer's next catch-up starts. */
+  /** A card's peer as its turn ran: the effort its session resolved where it named none, and the
+   *  harness version a launch probed after the session was founded. */
+  ranPeer(peer: AgentSessionPeerOf['peer'], sessionId: string | null): AgentSessionPeerOf['peer'] {
+    const ranEffort =
+      sessionId === null ? undefined : this.deps.store.getRecord(sessionId)?.options?.effort
+    return {
+      ...peer,
+      effort: peer.effort ?? ranEffort ?? null,
+      harnessVersion: peer.harnessVersion ?? this.deps.harnessVersion?.(peer.agent) ?? null
+    }
+  }
+
   async setLastContextItemId(sessionId: string, itemId: string | null): Promise<void> {
     if (!isLivePeer(this.deps.store.getRecord(sessionId)?.peerOf)) {
       return

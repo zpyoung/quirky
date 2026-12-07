@@ -1,3 +1,4 @@
+import { noteObservedAgentCliVersion } from '../agent-cli-observed-versions'
 import type { CodexInstallationProblem } from '../../shared/codex-cli-installation'
 import { sayAgentSessionFailureEnglish } from '../../shared/agent-session-failure-copy'
 import { readCodexCliInstallation } from '../preflight/codex-cli-installation'
@@ -38,6 +39,9 @@ export async function requireSupportedCodexCli(
   readInstallation: typeof readCodexCliInstallation = readCodexCliInstallation
 ): Promise<void> {
   const result = await readInstallation(input)
+  if (result.version !== null) {
+    noteObservedAgentCliVersion('codex', result.version)
+  }
   if (result.status === 'unsupported') {
     throw new CodexCliInstallationError({
       installedVersion: result.version,

@@ -75,6 +75,10 @@ export class ConsultBudget {
     }
   }
 
+  limit(): number {
+    return this.cap()
+  }
+
   used(leadSessionId: string, ownerMessageId: string | null): number {
     return this.current(leadSessionId, ownerMessageId).used
   }
@@ -116,6 +120,9 @@ export type BudgetQuestionInput = {
   leadSessionId: string
   consultId: string
   leadLabel: string
+  /** Peers the lead already consulted for this owner message, and the cap. */
+  used: number
+  cap: number
   peerNames: readonly string[]
   brief: string
   now: () => number
@@ -160,7 +167,7 @@ export async function askToExceedBudget(input: BudgetQuestionInput): Promise<Bud
   const names = input.peerNames.join(', ')
   const question: AgentJournalQuestionItem = {
     kind: 'question',
-    question: `${input.leadLabel} wants to consult again: ${names}. "${input.brief.slice(0, BUDGET_QUESTION_BRIEF_CHARS)}"`,
+    question: `${input.leadLabel} wants to consult again: ${names}. ${input.leadLabel} has used ${input.used} of ${input.cap} consults for this message. "${input.brief.slice(0, BUDGET_QUESTION_BRIEF_CHARS)}"`,
     options: [
       {
         id: BUDGET_ALLOW_OPTION_ID,

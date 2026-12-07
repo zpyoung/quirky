@@ -67,9 +67,10 @@ function PeerCardHeader({
       ? translate('components.chat.consult.askedByYou', 'asked by you')
       : translate('components.chat.consult.askedByLead', 'asked by {{lead}}', {
           lead:
-            liveAgent === undefined
+            body.askedByLabel ??
+            (liveAgent === undefined
               ? translate('components.chat.consult.theLead', 'the lead')
-              : structuredAgentLabel(liveAgent)
+              : structuredAgentLabel(liveAgent))
         })
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2 text-xs">

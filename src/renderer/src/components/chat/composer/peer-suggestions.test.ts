@@ -61,6 +61,18 @@ describe('buildPeerSuggestions', () => {
     expect(neon && isPickable(neon)).toBe(false)
   })
 
+  it("marks a saved peer's row with its color and leaves the ad hoc rows without one", () => {
+    const rows = buildPeerSuggestions({
+      ...base,
+      query: '',
+      peers: [peer('sol', { color: 'peer-6' })]
+    })
+    expect(rows.map((row) => (row.source === 'peer' ? (row.color ?? null) : null))).toEqual([
+      'peer-6',
+      null
+    ])
+  })
+
   it('shows the save-one hint above the ad hoc group when nothing is saved (SC-4)', () => {
     const roster = [adHocRow('claude')]
     const rows = buildPeerSuggestions({

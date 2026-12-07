@@ -592,6 +592,7 @@ describe('peer cards', () => {
   it('carries the peer, who asked, the model and the usage, kept after the preset is gone (SC-15, SC-18)', async () => {
     const savedPeers = [NEON, FABLE]
     rig = createConsultRig({ savedPeers })
+    rig.addRecord(LEAD, { options: { model: 'claude-opus-5-5' } })
     service = createConsultService(rig.ports)
     await consult(['fable'])
     rig.answer('peer-1', replied('the lock is released early'))
@@ -602,6 +603,7 @@ describe('peer cards', () => {
       peerKey: 'saved:fable-id',
       peerSessionId: 'peer-1',
       askedBy: 'lead',
+      askedByLabel: 'Opus',
       peer: {
         name: 'fable',
         agent: 'claude',
@@ -615,6 +617,34 @@ describe('peer cards', () => {
       startedAt: expect.any(Number),
       finishedAt: expect.any(Number)
     })
+  })
+
+  it('records the effort a peer with none ran at, as its harness resolved it (SC-15)', async () => {
+    rig = createConsultRig({ savedPeers: [NEON, FABLE] })
+    service = createConsultService(rig.ports)
+    await consult(['fable'])
+    const peer = rig.records.get('peer-1')
+    if (!peer) {
+      throw new Error('peer-1 was never created')
+    }
+    rig.records.set('peer-1', { ...peer, options: { model: 'claude-fable-5-2', effort: 'medium' } })
+    rig.answer('peer-1', replied('ok'))
+    await flush()
+    expect(rig.cards()[0]?.peer.effort).toBe('medium')
+    expect(rig.records.get('peer-1')?.peerOf?.peer.effort).toBeNull()
+  })
+
+  it('names the harness version a launch probed, even after the session was founded (SC-15)', async () => {
+    rig = createConsultRig({ savedPeers: [NEON, FABLE] })
+    let probed: string | null = null
+    rig.ports.harnessVersion = (agent) => (agent === 'claude' ? probed : null)
+    service = createConsultService(rig.ports)
+    await consult(['fable'])
+    expect(rig.records.get('peer-1')?.peerOf?.peer.harnessVersion).toBeNull()
+    probed = '2.1.280'
+    rig.answer('peer-1', replied('ok'))
+    await flush()
+    expect(rig.cards()[0]?.peer.harnessVersion).toBe('2.1.280')
   })
 
   it('shows what a running peer does, and clears it when the peer settles (SC-16)', async () => {

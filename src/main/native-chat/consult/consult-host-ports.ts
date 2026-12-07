@@ -40,6 +40,8 @@ export type ConsultHostPorts = {
   }
   /** This host's health verdict for a harness; null before the first check finished. */
   availability: (agent: StructuredAgentId) => AgentSessionAgentAvailability | null
+  /** The release a harness's CLI last reported on this host; null before any launch probed it. */
+  harnessVersion?: (agent: StructuredAgentId) => string | null
   createPeer: PeerSessionCreate
   closePeerChild: (sessionId: string) => Promise<void>
   decisions: DebateDecisionPort

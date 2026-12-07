@@ -66,18 +66,20 @@ const MAX_CONTEXT_PART_BYTES: Record<keyof AgentSessionContextUsage, number> = (
       })),
       capturedAt: number
     },
-    promptCache: { tokens: number, capturedAt: number }
+    promptCache: { tokens: number, capturedAt: number },
+    sessionCost: { usd: number, capturedAt: number }
   }
   return {
     window: jsonBytes(worst.window),
     used: jsonBytes(worst.used),
-    promptCache: jsonBytes(worst.promptCache)
+    promptCache: jsonBytes(worst.promptCache),
+    sessionCost: jsonBytes(worst.sessionCost)
   }
 })()
 
 /** A part the write carries costs its own size; one kept from the row, at most the largest. */
 function contextBytesBound(write: AgentSessionContextUsage | undefined): number {
-  const parts: (keyof AgentSessionContextUsage)[] = ['window', 'used', 'promptCache']
+  const parts: (keyof AgentSessionContextUsage)[] = ['window', 'used', 'promptCache', 'sessionCost']
   return parts.reduce(
     (total, part) =>
       total + 32 + (write?.[part] ? jsonBytes(write[part]) : MAX_CONTEXT_PART_BYTES[part]),

@@ -6,6 +6,7 @@ import type {
   AgentJournalTurnScope
 } from '../../../shared/agent-session-journal-types'
 import { switchItemAgentLabel } from '../../../shared/agent-session-switch-item'
+import { consultLeadLabel } from '../../../shared/consult/consult-lead-label'
 import {
   CONSULT_PEER_TURN_TIMEOUT_MS,
   resolveConsultBudgetPerMessage
@@ -67,6 +68,7 @@ export class ConsultEngine {
       store: ports.store,
       create: ports.createPeer,
       closeChild: ports.closePeerChild,
+      harnessVersion: (agent) => ports.harnessVersion?.(agent) ?? null,
       now: ports.now
     })
     this.budget = new ConsultBudget(() =>
@@ -175,14 +177,15 @@ export class ConsultEngine {
       return
     }
     consult.status = 'asking'
-    const lead = this.ports.store.getRecord(consult.leadSessionId)
     void askToExceedBudget({
       journal,
       fence: () => this.ports.fence(consult.leadSessionId),
       turnScope: consult.turnScope,
       leadSessionId: consult.leadSessionId,
       consultId: consult.consultId,
-      leadLabel: lead ? switchItemAgentLabel(lead.provider) : 'The agent',
+      leadLabel: this.leadLabel(consult.leadSessionId),
+      used: this.budget.used(consult.leadSessionId, ownerMessageId),
+      cap: this.budget.limit(),
       peerNames: [...consult.runs.values()].map((run) => run.peer.name),
       brief: consult.brief,
       now: this.ports.now,
@@ -307,6 +310,9 @@ export class ConsultEngine {
         harnessVersion: null
       },
       askedBy: consult.askedBy,
+      ...(consult.askedBy === 'lead'
+        ? { askedByLabel: this.leadLabel(consult.leadSessionId) }
+        : {}),
       brief: consult.brief,
       debate: consult.debate ?? null,
       state: 'running',
@@ -328,8 +334,10 @@ export class ConsultEngine {
   ): Promise<void> {
     run.stop = null
     const finishedAt = this.ports.now()
+    const card = run.card ?? this.cardFor(consult, run, startedAt)
     run.card = {
-      ...(run.card ?? this.cardFor(consult, run, startedAt)),
+      ...card,
+      peer: this.registry.ranPeer(card.peer, run.sessionId),
       state: result.state,
       activity: null,
       reply: result.reply,
@@ -351,6 +359,12 @@ export class ConsultEngine {
       await this.afterSettled(consult)
     }
     notifyConsultChanged(consult)
+  }
+
+  /** The lead's short model name, read when a card or question is written. */
+  private leadLabel(leadSessionId: string): string {
+    const lead = this.ports.store.getRecord(leadSessionId)
+    return lead ? consultLeadLabel(lead.provider, lead.options?.model) : 'The agent'
   }
 
   /** What the lead is owed once every peer settled. */

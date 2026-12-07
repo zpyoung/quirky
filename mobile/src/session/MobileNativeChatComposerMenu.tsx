@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { FileText, Package, Terminal, Users } from 'lucide-react-native'
 import type { NativeChatPickerItem } from '../../../src/shared/native-chat-picker-items'
-import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { colors, peerColors, radii, spacing, typography } from '../theme/mobile-theme'
 import {
   mobileSkillRowMarkers,
   type MobileComposerMenuNotes,
@@ -111,7 +111,13 @@ function PeerMenuRow({
       ]}
       onPress={() => onPick(row)}
     >
-      <Users size={16} color={colors.textSecondary} strokeWidth={2} style={styles.icon} />
+      {row.color === null ? (
+        <Users size={16} color={colors.textSecondary} strokeWidth={2} style={styles.icon} />
+      ) : (
+        <View style={styles.swatchSlot}>
+          <View style={[styles.swatch, { backgroundColor: peerColors[row.color] }]} />
+        </View>
+      )}
       <View style={styles.body}>
         <Text style={styles.name} numberOfLines={1}>
           {`@@${row.token}`}
@@ -247,6 +253,18 @@ const styles = StyleSheet.create({
   },
   icon: {
     marginTop: 2
+  },
+  swatchSlot: {
+    width: 16,
+    height: 16,
+    marginTop: 2,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  swatch: {
+    width: 8,
+    height: 8,
+    borderRadius: 4
   },
   body: {
     flex: 1,

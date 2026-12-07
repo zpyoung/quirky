@@ -277,6 +277,32 @@ describe('MobileNativeChatPeerCardRow', () => {
     })
   })
 
+  it("says which model asked, and falls back to the lead's harness on an older host's card (SC-15)", async () => {
+    const { consult, openActions } = setup()
+    const askedBy = async (fields: Partial<AgentJournalPeerCardItem>) => {
+      const root = await mount(
+        createElement(MobileNativeChatPeerCardRow, {
+          message,
+          item: peerCard(fields),
+          continueToLead: false
+        }),
+        consult,
+        openActions
+      )
+      const lines = root
+        .findAll((node) => hostType(node) === 'Text')
+        .map((node) => [node.props.children].flat().join(''))
+        .filter((text) => text.startsWith('asked by'))
+      act(() => renderer?.unmount())
+      renderer = null
+      return lines
+    }
+
+    expect(await askedBy({ askedByLabel: 'Opus' })).toEqual(['asked by Opus'])
+    expect(await askedBy({})).toEqual(['asked by Claude Code'])
+    expect(await askedBy({ askedBy: 'owner' })).toEqual(['asked by you'])
+  })
+
   it("shows the host's refusal where a failed send shows", async () => {
     const { actions, consult, openActions } = setup()
     vi.mocked(actions.startFresh).mockResolvedValueOnce({

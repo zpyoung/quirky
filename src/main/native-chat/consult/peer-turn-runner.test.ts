@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { agentSessionFailureFact } from '../../../shared/agent-session-failure'
+import {
+  agentSessionFailureFact,
+  type UnreadAgentSessionFailureFact
+} from '../../../shared/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session-failure-words'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session-record'
 import { refuseUnclassified } from '../../../shared/agent-session-wire-refusals'
@@ -13,6 +16,7 @@ import type {
 } from '../../../shared/agent-session-journal-types'
 import type { AgentSessionTurnCompletionEvent } from '../../../shared/agent-session-turn-completion-wire'
 import { runPeerTurn, type PeerTurnHost } from './peer-turn-runner'
+import { peerUsage } from './peer-turn-usage'
 
 const SESSION = 'peer-session'
 const MESSAGE_ID = 'brief-1'
@@ -103,7 +107,7 @@ function fakeHost(options: { refuse?: boolean; busy?: boolean } = {}) {
         role: 'assistant',
         blocks: [{ type: 'text', text }]
       }),
-    reject: (reason: string): void => {
+    reject: (reason: string, rejection?: UnreadAgentSessionFailureFact): void => {
       submissions = [
         {
           clientMessageId: MESSAGE_ID,
@@ -112,6 +116,7 @@ function fakeHost(options: { refuse?: boolean; busy?: boolean } = {}) {
           dispatchState: 'rejected',
           providerItemId: null,
           reason,
+          ...(rejection === undefined ? {} : { rejection }),
           submittedAt: 0,
           resolvedAt: 0
         }
@@ -385,6 +390,46 @@ describe('runPeerTurn', () => {
     expect(send).not.toHaveBeenCalled()
   })
 
+  it("costs the turn at its share of the session's running total (SC-15)", async () => {
+    const used = {
+      kind: 'estimate' as const,
+      usage: {
+        inputTokens: 10,
+        cacheCreationInputTokens: 0,
+        cacheReadInputTokens: 0,
+        outputTokens: 5
+      },
+      capturedAt: 1
+    }
+    const rig = fakeHost()
+    // an earlier brief's turn, which the session's total already counted
+    rig.write(
+      'earlier-turn',
+      {
+        kind: 'turn',
+        turnId: 'turn-0',
+        state: 'completed',
+        contextUsage: { sessionCost: { usd: 0.5, capturedAt: 0 } }
+      },
+      false
+    )
+    const result = run(rig.host)
+    await settle()
+    rig.turn({})
+    rig.reply('ok')
+    rig.turn({
+      state: 'completed',
+      outcome: 'success',
+      contextUsage: { used, sessionCost: { usd: 0.75, capturedAt: 1 } }
+    })
+    await expect(result).resolves.toMatchObject({
+      usage: { inputTokens: 10, outputTokens: 5, costUsd: 0.25 }
+    })
+    // a total below the earlier one is a restarted count
+    expect(peerUsage({ used, sessionCost: { usd: 0.25, capturedAt: 1 } }, 0.5)?.costUsd).toBe(0.25)
+    expect(peerUsage({ used }, 0.5)?.costUsd).toBeNull()
+  })
+
   it('reads a refused or rejected brief as unavailable', async () => {
     const refused = fakeHost({ refuse: true })
     await expect(run(refused.host)).resolves.toMatchObject({
@@ -398,6 +443,25 @@ describe('runPeerTurn', () => {
     await expect(result).resolves.toMatchObject({
       failure: { reason: 'unavailable', detail: 'The agent could not start.' }
     })
+  })
+
+  it('reads a harness that died while starting as crashed, and a missing one as unavailable', async () => {
+    const started = fakeHost()
+    const crashed = run(started.host)
+    await settle()
+    started.reject(
+      'Codex stopped before it finished starting.',
+      agentSessionFailureFact('providerStartFailed')
+    )
+    await expect(crashed).resolves.toMatchObject({
+      failure: { reason: 'crashed', detail: 'Codex stopped before it finished starting.' }
+    })
+
+    const missing = fakeHost()
+    const unavailable = run(missing.host)
+    await settle()
+    missing.reject('Codex is not installed.', agentSessionFailureFact('cliMissing'))
+    await expect(unavailable).resolves.toMatchObject({ failure: { reason: 'unavailable' } })
   })
 
   it('reports the newest tool call as activity and clears it when the turn ends', async () => {

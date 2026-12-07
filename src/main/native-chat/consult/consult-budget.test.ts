@@ -70,6 +70,7 @@ beforeEach(async () => {
 
 describe('the consult budget (SC-10)', () => {
   it('lets the lead consult up to the cap per owner message, then asks before the next', async () => {
+    rig.addRecord(LEAD, { options: { model: 'opus' } })
     await consult(['neon', 'fable'])
     await consult(['sol'])
     expect(rig.created).toHaveLength(3)
@@ -79,7 +80,9 @@ describe('the consult budget (SC-10)', () => {
     expect(rig.created).toHaveLength(3)
     expect(budgetQuestion()?.body).toMatchObject({
       kind: 'question',
-      question: expect.stringContaining('vega'),
+      question: expect.stringMatching(
+        /^Opus wants to consult again: vega\. Opus has used 3 of 3 consults for this message\. "/
+      ),
       options: [
         { id: 'allow', label: 'Allow once' },
         { id: 'continue-without', label: 'Continue without' }
@@ -97,6 +100,7 @@ describe('the consult budget (SC-10)', () => {
     const consultId = await consult(['sol', 'vega'])
     expect(rig.created).toHaveLength(2)
     expect(budgetQuestion()?.body).toMatchObject({
+      question: expect.stringContaining('Claude has used 2 of 3 consults for this message.'),
       options: [{ id: 'allow', label: 'Allow all' }, { id: 'continue-without' }]
     })
     expect(answerHostQuestion(LEAD, budgetQuestion()?.itemId ?? '', 'allow')).toBe(true)

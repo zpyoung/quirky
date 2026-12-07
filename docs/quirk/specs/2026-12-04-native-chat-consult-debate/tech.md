@@ -115,7 +115,8 @@ Back-links: [Peer cards and sessions](logic.md#peer-cards-and-sessions), [Disagr
 
 ```
 AgentJournalPeerCardItem = { kind: 'peer-card'; consultId; peerSessionId; peer: AgentSessionPeerOf['peer'];
-  askedBy: 'lead' | 'owner'; brief: string; debate: { debateId; round: number; check: boolean } | null;
+  askedBy: 'lead' | 'owner'; askedByLabel?: string;   // the lead's short model name ("Opus"), stamped by the host; absent from older hosts and on owner consults
+  brief: string; debate: { debateId; round: number; check: boolean } | null;
   state: 'running' | 'replied' | 'failed' | 'incomplete';
   activity: string | null; reply: string | null;
   failure: { reason: 'rate-limited' | 'crashed' | 'timed-out' | 'context-limit' | 'unavailable' | 'stopped'; detail: string; resetsAt: number | null } | null;
