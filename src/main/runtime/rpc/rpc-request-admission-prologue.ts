@@ -117,8 +117,9 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
     )
   }
   return needsBoundaryCallerResolution(rawRequest)
-    ? resolveBoundaryCaller(runtime, rawRequest, options).then((caller) =>
-        admitResolved({ request: rawRequest, caller }, true)
+    ? resolveBoundaryCaller(runtime, rawRequest, options).then(
+        (caller) => admitResolved({ request: rawRequest, caller }, true),
+        (error) => reject(mapDispatcherError(rawRequest, meta, error))
       )
     : admitResolved({ request: rawRequest })
 }

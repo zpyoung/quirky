@@ -22,6 +22,13 @@ import type { WorkstreamStore } from './workstream-store'
 export type WorkstreamAgentRole = 'orchestrator' | 'liaison'
 
 /** One terminal worker of a Run and whether it is waiting on a person. */
+/** A worker on the workstream's Run that has neither reported done nor sent a heartbeat lately. */
+export type QuietWorker = {
+  dispatchId: string
+  /** The worker's handle, for the orchestrator to look it up; null when the row has none. */
+  handle: string | null
+}
+
 export type TerminalWorkerWait = {
   dispatchId: string
   /** The workspace the worker sits in, as the workstream record keys it; null when unknown. */
@@ -85,6 +92,7 @@ export type WorkstreamPorts = {
   liveWorkerCount(runId: string): number
   /** Dispatches of the Run whose terminal worker is parked on a prompt that needs a human. */
   terminalWorkersWaiting?(runId: string): Promise<TerminalWorkerWait[]>
+  quietWorkers?(runId: string, sinceIso: string): QuietWorker[]
   rollup?(workstream: Workstream): WorkstreamRollup
 }
 
@@ -112,6 +120,7 @@ export type WorkstreamSignalKind =
   | 'todo-changed'
   | 'escalation-settled'
   | 'member-changed'
+  | 'worker-quiet'
   | LiaisonSignalKind
 
 /** Which of a workstream's two agents a wake is for. */
@@ -202,6 +211,8 @@ export type WorkstreamSupervisorDeps = {
   workerExitReported(args: { runId: string; sessionId: string; exitedAt: number }): boolean
   /** Terminal workers of a Run and whether each waits on a person; absent when none can be observed. */
   terminalWorkersWaiting?(runId: string): Promise<TerminalWorkerWait[]>
+  /** Dispatched workers on the Run with no heartbeat, and no dispatch, since `sinceIso`. */
+  quietWorkers?(runId: string, sinceIso: string): QuietWorker[]
   /** Whether a member's workspace is still on its host; `'unverified'` when the host could not say. */
   memberExists?(member: Member): Promise<boolean | 'unverified'>
   isShuttingDown(): boolean
