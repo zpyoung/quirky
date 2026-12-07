@@ -190,9 +190,9 @@ export default function CloseWorkstreamDialog(): React.JSX.Element {
   const folderWorkspaces = useAppStore((s) => s.folderWorkspaces)
   const workstreamId = typeof modalData.workstreamId === 'string' ? modalData.workstreamId : ''
   const workstreamName = useAppStore((s) => s.workstreamsById[workstreamId]?.name ?? workstreamId)
-  const ownerEnvironmentId = useAppStore(
-    (s) => s.workstreamOwnerEnvironmentById[workstreamId] ?? null
-  )
+  const ownerAtOpen = useAppStore((s) => s.workstreamOwnerEnvironmentById[workstreamId] ?? null)
+  // a successful remote close drops the owner entry, which must not re-route the open dialog
+  const [ownerEnvironmentId] = useState(ownerAtOpen)
   const [preview, setPreview] = useState<PreviewState>({ status: 'loading' })
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
   const [submitting, setSubmitting] = useState(false)
@@ -255,6 +255,24 @@ export default function CloseWorkstreamDialog(): React.JSX.Element {
     })
   }
 
+  const finishClosed = (): void => {
+    closeModal()
+    // the archive page lists only this host's workstreams
+    if (ownerEnvironmentId === null) {
+      setActiveView('workstreams-archive')
+      return
+    }
+    toast.success(
+      translate(
+        'components.fork-workstreams.dialogs.closeWorkstream.closedRemote',
+        'Closed {{name}}',
+        {
+          name: workstreamName
+        }
+      )
+    )
+  }
+
   const commit = async (): Promise<void> => {
     if (submitting) {
       return
@@ -268,24 +286,19 @@ export default function CloseWorkstreamDialog(): React.JSX.Element {
           .filter((entry) => isRemovable(entry) && checked.has(entry.member.workspaceKey))
           .map((entry) => entry.member.workspaceKey)
       })
-      await applyWorkstream(workstreamId)
-      closeModal()
-      // the archive page lists only this host's workstreams
-      if (ownerEnvironmentId === null) {
-        setActiveView('workstreams-archive')
-      } else {
-        toast.success(
-          translate(
-            'components.fork-workstreams.dialogs.closeWorkstream.closedRemote',
-            'Closed {{name}}',
-            { name: workstreamName }
-          )
-        )
-      }
     } catch {
-      setCommitFailed(true)
-      setSubmitting(false)
+      // a lost or timed-out reply can hide a close the host finished
+      await applyWorkstream(workstreamId).catch(() => undefined)
+      if (useAppStore.getState().workstreamsById[workstreamId] !== undefined) {
+        setCommitFailed(true)
+        setSubmitting(false)
+        return
+      }
+      finishClosed()
+      return
     }
+    await applyWorkstream(workstreamId)
+    finishClosed()
   }
 
   const confirmLabel = submitting

@@ -19,7 +19,10 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/store', () => ({
-  useAppStore: (selector: (state: Record<string, unknown>) => unknown) => selector(mocks.state)
+  useAppStore: Object.assign(
+    (selector: (state: Record<string, unknown>) => unknown) => selector(mocks.state),
+    { getState: () => mocks.state }
+  )
 }))
 
 vi.mock('../../fork-workstreams/workstreams-bridge-access', () => ({
@@ -252,18 +255,41 @@ describe('CloseWorkstreamDialog', () => {
     })
 
     const target = { kind: 'environment', environmentId: 'env-1' }
-    expect(mocks.callRuntimeRpc).toHaveBeenCalledWith(target, 'workstream.closePreview', {
-      id: 'ws-1'
-    })
-    expect(mocks.callRuntimeRpc).toHaveBeenCalledWith(target, 'workstream.closeCommit', {
-      id: 'ws-1',
-      removeWorkspaceKeys: ['worktree:a']
-    })
+    expect(mocks.callRuntimeRpc).toHaveBeenCalledWith(
+      target,
+      'workstream.closePreview',
+      { id: 'ws-1' },
+      { timeoutMs: 60_000 }
+    )
+    // the host removes worktrees serially, so the reply budget covers one removal per key
+    expect(mocks.callRuntimeRpc).toHaveBeenCalledWith(
+      target,
+      'workstream.closeCommit',
+      { id: 'ws-1', removeWorkspaceKeys: ['worktree:a'] },
+      { timeoutMs: 300_000 }
+    )
     expect(mocks.bridge.closePreview).not.toHaveBeenCalled()
     expect(mocks.bridge.closeCommit).not.toHaveBeenCalled()
     expect(mocks.closeModal).toHaveBeenCalled()
     expect(mocks.setActiveView).not.toHaveBeenCalled()
     expect(mocks.toastSuccess).toHaveBeenCalledWith('Closed ACME-412 checkout tax')
+  })
+
+  it('treats a failed reply as closed when the host archived the workstream anyway', async () => {
+    mocks.bridge.closeCommit.mockRejectedValue(new Error('timed out'))
+    mocks.applyWorkstream.mockImplementation(() => {
+      mocks.state = { ...mocks.state, workstreamsById: {} }
+      return Promise.resolve()
+    })
+    await renderDialog([previewMember('worktree:a')])
+
+    await act(async () => {
+      fireEvent.click(buttonByText('Remove 1 and close'))
+    })
+
+    expect(document.body.textContent).not.toContain('Couldn’t close the workstream')
+    expect(mocks.closeModal).toHaveBeenCalled()
+    expect(mocks.setActiveView).toHaveBeenCalledWith('workstreams-archive')
   })
 
   it('keeps the dialog open and reports a failed commit', async () => {
