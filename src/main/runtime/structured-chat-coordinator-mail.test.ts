@@ -74,6 +74,10 @@ describe('a worker result reaches the structured chat that coordinates it', () =
     await finishWorker(taskId)
     await vi.waitFor(() => expect(chat.turns).toHaveLength(1), WAIT)
     await settleTurn(COORDINATOR, 0)
+    await vi.waitFor(
+      () => expect(db.getUndeliveredUnreadMessages(`run:${runId}`, undefined, {})).toEqual([]),
+      WAIT
+    )
     // The turn reads its batch and ends without `--ack`, so the Delivery stays outstanding.
     const checked = await call('orchestration.check', {}, { sessionId: COORDINATOR })
     const deliveryId = String(checked.deliveryId)
@@ -93,6 +97,12 @@ describe('a worker result reaches the structured chat that coordinates it', () =
 
     await vi.waitFor(() => expect(chat.turns).toHaveLength(2), WAIT)
     expect(turnText(chat.turns[1]!)).toContain(`--run ${runId} --ack ${deliveryId}`)
+    await settleTurn(COORDINATOR, 1)
+    await vi.waitFor(
+      () => expect(db.getUndeliveredUnreadMessages(`run:${runId}`, undefined, {})).toEqual([]),
+      WAIT
+    )
+    expect(chat.turns).toHaveLength(2)
     const next = await call('orchestration.check', { ack: deliveryId }, { sessionId: COORDINATOR })
     expect(next).toMatchObject({
       count: 1,

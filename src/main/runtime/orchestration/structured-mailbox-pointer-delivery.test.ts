@@ -67,19 +67,23 @@ function harness(options: {
   const stored = new Map<string, StructuredPointerOperationRow>()
   const db = {
     getDispatchContextById: () => ({ run_id: 'run_1' }),
-    getOutstandingMailboxDeliveryId: (handle: string) =>
+    // An outstanding batch holds the mail that arrived first.
+    getOutstandingMailboxDelivery: (handle: string) =>
       (options.outstandingRunDelivery ?? false) && handle.startsWith('run:')
-        ? 'delivery_run'
+        ? { id: 'delivery_run', messageIds: ['m1'] }
         : (options.outstandingOwnDelivery ?? false) && !handle.startsWith('run:')
-          ? 'delivery_own'
+          ? { id: 'delivery_own', messageIds: ['m1'] }
           : null,
     getUndeliveredUnreadMessages: (
       _handle: string,
       _filter: unknown,
-      input: { excludeTypes: readonly string[] }
+      input: { excludeTypes: readonly string[]; excludeIds?: readonly string[] }
     ) =>
       mail.filter(
-        (message) => !pointed.has(message.id) && !input.excludeTypes.includes(message.type)
+        (message) =>
+          !pointed.has(message.id) &&
+          !input.excludeTypes.includes(message.type) &&
+          !input.excludeIds?.includes(message.id)
       ),
     markAsDelivered,
     getStructuredPointerOperation: (key: string) => stored.get(key),
@@ -335,23 +339,32 @@ describe('structured mailbox pointer delivery', () => {
   it('does not re-nudge a mailbox still holding its own unacked batch', async () => {
     // The other half of the same gate: the consumer already has this batch, so a second nudge
     // spends a whole provider turn telling it something it was told.
-    const { delivery, send } = harness({ outstandingOwnDelivery: true, working: true })
+    const { delivery, send } = harness({ outstandingOwnDelivery: true })
     delivery.deliverForHandle('dispatch:d1')
     await flush()
     expect(send).not.toHaveBeenCalled()
   })
 
-  it('nudges an idle session that left its own batch unacked, naming the ack', async () => {
+  it('holds new mail while the session is mid-turn on its unacked batch', async () => {
+    const { delivery, send, receive } = harness({ outstandingOwnDelivery: true, working: true })
+    receive('m2', 4)
+    delivery.deliverForHandle('dispatch:d1')
+    await flush()
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('nudges an idle session about mail outside its unacked batch, naming the ack', async () => {
     // A turn that ended without `--ack` has no later edge to redrive it, and `check` replays the
     // old batch until acked, so a nudge without the ack never reaches the new mail.
-    const { delivery, send, markAsDelivered } = harness({ outstandingOwnDelivery: true })
+    const { delivery, send, markAsDelivered, receive } = harness({ outstandingOwnDelivery: true })
+    receive('m2', 4)
     delivery.deliverForHandle('dispatch:d1')
     await flush()
     expect(send).toHaveBeenCalledTimes(1)
     expect(send.mock.calls[0]![0].body.blocks).toEqual([
       expect.objectContaining({ text: expect.stringContaining('--ack delivery_own') })
     ])
-    expect(markAsDelivered).toHaveBeenCalledWith(['m1'])
+    expect(markAsDelivered).toHaveBeenCalledWith(['m2'])
   })
 
   it('retries a rejected nudge on the next journal edge, under the same id', async () => {
@@ -534,7 +547,7 @@ describe('forgetting one settled worker', () => {
     }))
     const db = {
       getDispatchContextById: () => ({ run_id: 'run_1' }),
-      getOutstandingMailboxDeliveryId: () => null,
+      getOutstandingMailboxDelivery: () => null,
       getUndeliveredUnreadMessages: () =>
         pointed.has('m1')
           ? []
@@ -629,7 +642,7 @@ describe('a mailbox a /clear moves while its nudge is in flight', () => {
     const stored = new Map<string, StructuredPointerOperationRow>()
     const db = {
       getDispatchContextById: () => ({ run_id: 'run_1' }),
-      getOutstandingMailboxDeliveryId: () => null,
+      getOutstandingMailboxDelivery: () => null,
       getUndeliveredUnreadMessages: () => mail.filter((message) => !pointed.has(message.id)),
       markAsDelivered: (ids: string[]) => ids.forEach((id) => pointed.add(id)),
       getStructuredPointerOperation: (key: string) => stored.get(key),

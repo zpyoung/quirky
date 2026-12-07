@@ -184,17 +184,29 @@ export function hasOutstandingMailboxDelivery(
   )
 }
 
-/** The id of the batch a mailbox's consumer was handed and has not acknowledged, if any. */
-export function getOutstandingMailboxDeliveryId(
+/** The batch a mailbox's consumer was handed and has not acknowledged, if any. */
+export function getOutstandingMailboxDelivery(
   this: OrchestrationDb,
   mailboxHandle: string
-): string | null {
+): { id: string; messageIds: string[] } | null {
   const row: unknown = this.db
-    .prepare('SELECT id FROM outstanding_deliveries WHERE mailbox_handle = ? LIMIT 1')
+    .prepare('SELECT * FROM outstanding_deliveries WHERE mailbox_handle = ? LIMIT 1')
     .get(mailboxHandle)
-  return typeof row === 'object' && row !== null && 'id' in row && typeof row.id === 'string'
-    ? row.id
-    : null
+  if (
+    typeof row !== 'object' ||
+    row === null ||
+    !('id' in row) ||
+    typeof row.id !== 'string' ||
+    !('message_ids' in row) ||
+    typeof row.message_ids !== 'string'
+  ) {
+    return null
+  }
+  const ids: unknown = JSON.parse(row.message_ids)
+  return {
+    id: row.id,
+    messageIds: Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []
+  }
 }
 
 export function fenceUnacknowledgedMailboxDeliveries(
@@ -214,7 +226,7 @@ export type RoleMailboxDeliveryMethods = {
   getOrCreateMailboxDelivery: typeof getOrCreateMailboxDelivery
   acknowledgeMailboxDelivery: typeof acknowledgeMailboxDelivery
   hasOutstandingMailboxDelivery: typeof hasOutstandingMailboxDelivery
-  getOutstandingMailboxDeliveryId: typeof getOutstandingMailboxDeliveryId
+  getOutstandingMailboxDelivery: typeof getOutstandingMailboxDelivery
   fenceUnacknowledgedMailboxDeliveries: typeof fenceUnacknowledgedMailboxDeliveries
 }
 
@@ -225,7 +237,7 @@ export function attachRoleMailboxDelivery(ctor: { prototype: object }): void {
     getOrCreateMailboxDelivery,
     acknowledgeMailboxDelivery,
     hasOutstandingMailboxDelivery,
-    getOutstandingMailboxDeliveryId,
+    getOutstandingMailboxDelivery,
     fenceUnacknowledgedMailboxDeliveries
   })
 }

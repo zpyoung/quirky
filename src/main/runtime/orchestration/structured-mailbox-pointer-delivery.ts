@@ -186,12 +186,14 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         if (!db) {
           return
         }
-        const outstandingDeliveryId = db.getOutstandingMailboxDeliveryId?.(mailboxHandle) ?? null
+        const outstanding = db.getOutstandingMailboxDelivery?.(mailboxHandle) ?? null
+        // The consumer already holds its outstanding batch; only mail outside it is news.
         const unread = selectOrchestrationPointerBatch({
           db,
           mailboxHandle,
           waiters: this.deps.getMessageWaiters(mailboxHandle),
-          reservedTypes: currentReservedTypes
+          reservedTypes: currentReservedTypes,
+          excludeIds: outstanding?.messageIds
         })
         if (unread.length === 0) {
           return
@@ -203,7 +205,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         const session = await this.deps.host.readSessionFacts(current.sessionId)
         // Mid-turn, the consumer's own unacked batch means it is still reading; its idle edge
         // redrives. A session whose turn ended with the batch unacked would otherwise never wake.
-        if (outstandingDeliveryId && this.deps.host.isWorking(current.sessionId)) {
+        if (outstanding && this.deps.host.isWorking(current.sessionId)) {
           return
         }
         const contextClearOperationId = this.deps.host.currentContextClearOperationId(
@@ -222,7 +224,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
           currentReservedTypes,
           session,
           contextClearOperationId,
-          outstandingDeliveryId
+          outstanding?.id ?? null
         )
         while (
           attempt === 'held' &&
@@ -236,7 +238,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
             currentReservedTypes,
             session,
             contextClearOperationId,
-            outstandingDeliveryId
+            outstanding?.id ?? null
           )
         }
         if (attempt === 'held') {
