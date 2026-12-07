@@ -1,6 +1,4 @@
-import type { AgentJournalToolCallItem } from '../../shared/agent-session-journal-types'
-import { optionsForStageDecision } from '../../shared/fork-workstreams/pipeline-decision-outcomes'
-import type { Decision, DecisionOption } from '../../shared/fork-workstreams/workstream-decision-types'
+import type { Decision } from '../../shared/fork-workstreams/workstream-decision-types'
 import type {
   PeerMemberState,
   PipelineSignalKind,
@@ -8,14 +6,20 @@ import type {
   StageSessionBinding
 } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
-import {
-  deriveTestResult,
-  shellCommandOf,
-  tailOf
-} from '../native-chat/agent-session-timeline/test-result-derivation'
 import type { ResolvedLocalWorkspace } from './pipeline-gate-runner'
 import {
-  buildStageDecisionQuestion,
+  UNANSWERED_QUESTION_MS,
+  createTrackedSession,
+  evaluateTrackedSessionTick,
+  markSessionActivity,
+  markWorkerNeedsInput,
+  markWorkerResolved,
+  resetTrackedSessionTimers,
+  type ObservedStageSession,
+  type PendingPromptInfo,
+  type TrackedSession
+} from './pipeline-monitor-timers'
+import {
   defaultReadTreeFingerprint,
   findStageAndState,
   isLocalHostId,
@@ -25,24 +29,10 @@ import type { WorkstreamPipelineDecisionParams } from './workstream-decisions'
 import type { WorkstreamSignal } from './workstream-service-ports'
 
 export const MONITOR_POLL_MS = 15_000
-export const UNANSWERED_QUESTION_MS = 5 * 60_000
 export const ORCHESTRATOR_REWAKE_MS = 10 * 60_000
 export const ORCHESTRATOR_UNRESPONSIVE_MS = 10 * 60_000
-const CONSECUTIVE_FAIL_THRESHOLD = 3
-
-export type ObservedStageSession = {
-  alive: boolean
-  status: 'working' | 'attention' | 'idle'
-  lastActivityAt?: number | null
-  turnId?: string | null
-  hasCompletedTurn?: boolean
-  toolCalls?: readonly AgentJournalToolCallItem[]
-}
-
-export type PendingPromptInfo = {
-  question: string
-  options?: DecisionOption[]
-}
+export { UNANSWERED_QUESTION_MS }
+export type { ObservedStageSession, PendingPromptInfo }
 
 export type PipelineMonitorDeps = {
   workstreams: {
@@ -82,32 +72,6 @@ export type PipelineMonitorDeps = {
   dismissOrchestratorUnresponsiveNotice?: (workstreamId: string) => void
   now?: () => number
   setTimer?: (run: () => void, delayMs: number) => { cancel(): void }
-}
-
-type TrackedSession = {
-  workstreamId: string
-  pipelineRunId: string
-  stageId: string
-  binding: StageSessionBinding
-  activeWorkingMs: number
-  lastTickAt: number
-  lastActivityAt: number
-  lastFileChangeAt: number
-  lastTreeFingerprint: string | null
-  waitingOnUser: boolean
-  waitingObservedAttention: boolean
-  waitingStartedAt: number | null
-  pendingPrompt: PendingPromptInfo | null
-  unansweredQuestionFiled: boolean
-  softLimitNotified: boolean
-  hardLimitInterruptSucceeded: boolean
-  hardLimitDecisionFiled: boolean
-  idleNotified: boolean
-  turnEndedIdleNotified: boolean
-  noProgressNotified: boolean
-  lastTurnId: string | null
-  consecutiveFails: { signature: string; count: number } | null
-  seenToolCallIds: Set<string>
 }
 
 export class PipelineMonitor {
@@ -153,15 +117,7 @@ export class PipelineMonitor {
     const nowMs = this.now()
     const entry = this.tracked.get(sessionId)
     if (entry) {
-      if (!entry.waitingOnUser) {
-        entry.waitingOnUser = true
-        entry.waitingObservedAttention = false
-        entry.waitingStartedAt = nowMs
-        entry.unansweredQuestionFiled = false
-      }
-      if (prompt) {
-        entry.pendingPrompt = prompt
-      }
+      markWorkerNeedsInput(entry, nowMs, prompt)
       return
     }
     if (!this.pendingNeedsInput.has(sessionId)) {
@@ -176,14 +132,7 @@ export class PipelineMonitor {
     this.pendingNeedsInput.delete(sessionId)
     const entry = this.tracked.get(sessionId)
     if (entry) {
-      entry.waitingOnUser = false
-      entry.waitingObservedAttention = false
-      entry.waitingStartedAt = null
-      entry.pendingPrompt = null
-      entry.unansweredQuestionFiled = false
-      entry.lastActivityAt = this.now()
-      entry.idleNotified = false
-      entry.turnEndedIdleNotified = false
+      markWorkerResolved(entry, this.now())
     }
   }
 
@@ -192,30 +141,16 @@ export class PipelineMonitor {
   }
 
   onSessionActivity(sessionId: string): void {
-    const nowMs = this.now()
     const entry = this.tracked.get(sessionId)
     if (entry) {
-      entry.lastActivityAt = nowMs
-      entry.idleNotified = false
-      entry.turnEndedIdleNotified = false
+      markSessionActivity(entry, this.now())
     }
   }
 
   resetSessionTimers(sessionId: string): void {
-    const nowMs = this.now()
     const entry = this.tracked.get(sessionId)
     if (entry) {
-      entry.activeWorkingMs = 0
-      entry.lastTickAt = nowMs
-      entry.lastActivityAt = nowMs
-      entry.lastFileChangeAt = nowMs
-      entry.softLimitNotified = false
-      entry.hardLimitInterruptSucceeded = false
-      entry.hardLimitDecisionFiled = false
-      entry.idleNotified = false
-      entry.turnEndedIdleNotified = false
-      entry.noProgressNotified = false
-      entry.consecutiveFails = null
+      resetTrackedSessionTimers(entry, this.now())
     }
   }
 
@@ -391,316 +326,40 @@ export class PipelineMonitor {
       this.pendingNeedsInput.delete(binding.sessionId)
       const initialFingerprint =
         binding.role !== 'check' ? await this.readBindingFingerprint(workstream, binding) : null
-      entry = {
+      entry = createTrackedSession({
         workstreamId: workstream.id,
         pipelineRunId: run.id,
         stageId: stage.id,
         binding,
-        activeWorkingMs: 0,
-        lastTickAt: nowMs,
-        lastActivityAt: nowMs,
-        lastFileChangeAt: nowMs,
-        lastTreeFingerprint: initialFingerprint,
-        waitingOnUser: pending !== undefined,
-        waitingObservedAttention: false,
-        waitingStartedAt: pending?.at ?? null,
-        pendingPrompt: pending?.prompt ?? null,
-        unansweredQuestionFiled: false,
-        softLimitNotified: false,
-        hardLimitInterruptSucceeded: false,
-        hardLimitDecisionFiled: false,
-        idleNotified: false,
-        turnEndedIdleNotified: false,
-        noProgressNotified: false,
-        lastTurnId: null,
-        consecutiveFails: null,
-        seenToolCallIds: new Set()
-      }
+        nowMs,
+        initialFingerprint,
+        pending
+      })
       this.tracked.set(binding.sessionId, entry)
     } else {
       entry.binding = binding
     }
 
-    const dt = Math.max(0, nowMs - entry.lastTickAt)
-    entry.lastTickAt = nowMs
-
-    const obs = await this.deps.observeSession(binding)
-    if (!obs.alive) {
-      await this.onSessionEnded(binding.sessionId)
-      return
-    }
-
-    if (obs.lastActivityAt && obs.lastActivityAt > entry.lastActivityAt) {
-      entry.lastActivityAt = obs.lastActivityAt
-      entry.idleNotified = false
-    }
-
-    if (obs.status === 'attention') {
-      if (!entry.waitingOnUser) {
-        this.onWorkerNeedsInput(binding.sessionId)
-      }
-      entry.waitingObservedAttention = true
-    } else if (obs.status === 'working' && entry.waitingOnUser && entry.waitingObservedAttention) {
-      this.onWorkerResolved(binding.sessionId)
-    }
-
-    // 1. Unanswered prompt escalation (5m) runs while waitingOnUser
-    if (
-      entry.waitingOnUser &&
-      entry.waitingStartedAt !== null &&
-      !entry.unansweredQuestionFiled &&
-      nowMs - entry.waitingStartedAt >= UNANSWERED_QUESTION_MS
-    ) {
-      entry.unansweredQuestionFiled = true
-      const prompt =
-        entry.pendingPrompt ??
-        (await this.deps.readPendingPrompt?.(binding.sessionId)) ?? {
-          question: 'Waiting for an answer',
-          options: []
-        }
-      const subject = `${stage.id}:${binding.round ?? 0}:${binding.sessionId}`
-      this.emitSignal(
-        workstream.id,
-        'stage-question-unanswered',
-        subject,
-        `${binding.sessionId} in ${stage.name} has an unanswered question (${prompt.question})`
-      )
-      await this.deps.decisions.fileForPipeline(workstream.id, {
-        question: buildStageDecisionQuestion({
-          kind: 'unanswered-question',
-          stage,
-          state: run.stages[stage.id]!,
-          sessionId: binding.sessionId,
-          question: prompt.question
-        }),
-        options: optionsForStageDecision('unanswered-question', {
-          flatOptions: prompt.options
-        }),
-        refs: { workerSessionIds: [binding.sessionId] },
-        workerSessionId: binding.sessionId,
-        skipBatchWindow: true,
-        stage: {
-          kind: 'unanswered-question',
-          pipelineRunId: run.id,
-          stageId: stage.id,
-          round: binding.round,
-          sessionId: binding.sessionId,
-          skill: null,
-          degradedFrom: [],
-          memberKeys: binding.memberKey ? [binding.memberKey] : []
-        }
-      })
-    }
-
-    // 2. Per-session pause: interactive stage or open escalation/unanswered-question decision pauses ONLY this session
-    const hasOpenSessionDecision = (workstream.decisions ?? []).some(
-      (decision) =>
-        decision.state !== 'settled' &&
-        (decision.source.workerSessionId === binding.sessionId ||
-          (decision.stage?.pipelineRunId === run.id &&
-            decision.stage.stageId === stage.id &&
-            decision.stage.sessionId === binding.sessionId &&
-            decision.stage.kind === 'unanswered-question'))
-    )
-    if (stage.interactive || entry.waitingOnUser || hasOpenSessionDecision) {
-      return
-    }
-
-    // 3. Working vs idle
-    if (obs.status === 'working') {
-      entry.activeWorkingMs += dt
-      entry.turnEndedIdleNotified = false
-
-      if (
-        !entry.idleNotified &&
-        nowMs - entry.lastActivityAt >= stage.limits.idleMinutes * 60_000
-      ) {
-        entry.idleNotified = true
-        this.emitSignal(
-          workstream.id,
-          'stage-session-idle',
-          `${stage.id}:${binding.round ?? 0}:${binding.sessionId}`,
-          `${binding.sessionId} in ${stage.name} has been idle for ${stage.limits.idleMinutes}m`
-        )
-      }
-
-      this.inspectRepeatedFailingCommands(workstream.id, stage, binding, entry, obs)
-    } else if (obs.status === 'idle' && obs.hasCompletedTurn && !entry.turnEndedIdleNotified) {
-      entry.turnEndedIdleNotified = true
-      entry.idleNotified = true
-      this.emitSignal(
-        workstream.id,
-        'stage-session-idle',
-        `${stage.id}:${binding.round ?? 0}:${binding.sessionId}`,
-        `${binding.sessionId} turn ended while ${stage.name} stays open`
-      )
-    }
-
-    // 4. File-change no-progress (work and fix ONLY, never check)
-    if (binding.role !== 'check') {
-      const fp = await this.readBindingFingerprint(workstream, binding)
-      if (fp !== null) {
-        if (entry.lastTreeFingerprint !== null && fp !== entry.lastTreeFingerprint) {
-          entry.lastTreeFingerprint = fp
-          entry.lastFileChangeAt = nowMs
-          entry.noProgressNotified = false
-        } else {
-          if (entry.lastTreeFingerprint === null) {
-            entry.lastTreeFingerprint = fp
-          }
-          if (
-            !entry.noProgressNotified &&
-            nowMs - entry.lastFileChangeAt >= stage.limits.noProgressMinutes * 60_000
-          ) {
-            entry.noProgressNotified = true
-            this.emitSignal(
-              workstream.id,
-              'stage-session-no-progress',
-              `${stage.id}:${binding.round ?? 0}:${binding.sessionId}`,
-              `${binding.sessionId} in ${stage.name} made no file changes for ${stage.limits.noProgressMinutes}m`
-            )
-          }
-        }
-      }
-    }
-
-    // 5. Soft & Hard limits
-    if (
-      !entry.softLimitNotified &&
-      entry.activeWorkingMs >= stage.limits.softMinutes * 60_000
-    ) {
-      entry.softLimitNotified = true
-      this.emitSignal(
-        workstream.id,
-        'stage-session-over-budget',
-        `${stage.id}:${binding.round ?? 0}:${binding.sessionId}`,
-        `${binding.sessionId} in ${stage.name} exceeded soft limit (${stage.limits.softMinutes}m)`
-      )
-    }
-
-    if (
-      (!entry.hardLimitInterruptSucceeded || !entry.hardLimitDecisionFiled) &&
-      entry.activeWorkingMs >= stage.limits.hardMinutes * 60_000
-    ) {
-      let interruptError: unknown = null
-      if (!entry.hardLimitInterruptSucceeded) {
-        try {
-          await (binding.surface === 'chat'
-            ? this.deps.cancelTurn(binding.sessionId, obs.turnId ?? undefined)
-            : this.deps.stopTerminalTurn(binding.sessionId))
-          entry.hardLimitInterruptSucceeded = true
-        } catch (error) {
-          interruptError = error
-          console.warn(`[pipelines] hard-limit interrupt failed for ${binding.sessionId}`, error)
-        }
-      }
-
-      if (!entry.hardLimitDecisionFiled) {
-        const at = new Date(nowMs).toISOString()
-        const interruptNote =
-          interruptError === null
-            ? ''
-            : ` (interrupt failed: ${interruptError instanceof Error ? interruptError.message : String(interruptError)})`
-        try {
-          await this.deps.decisions.fileForPipeline(workstream.id, {
-            question: buildStageDecisionQuestion({
-              kind: 'stuck-hard-limit',
-              stage,
-              state: run.stages[stage.id]!,
-              sessionId: binding.sessionId
-            }),
-            options: optionsForStageDecision('stuck-hard-limit'),
-            stage: {
-              kind: 'stuck-hard-limit',
-              pipelineRunId: run.id,
-              stageId: stage.id,
-              round: binding.round,
-              sessionId: binding.sessionId,
-              skill: null,
-              degradedFrom: [],
-              memberKeys: binding.memberKey ? [binding.memberKey] : []
-            }
-          })
-          entry.hardLimitDecisionFiled = true
-          await this.deps.workstreams
-            .mutate(workstream.id, (draft) => {
-              draft.activity.push({
-                at,
-                kind: 'stage-stuck',
-                summary: `${binding.sessionId} in ${stage.name} reached hard limit (${stage.limits.hardMinutes}m)${interruptNote}`,
-                subject: stage.id
-              })
-            })
-            .catch((error: unknown) => {
-              console.warn(
-                `[pipelines] failed to record stage-stuck activity for ${binding.sessionId}`,
-                error
-              )
-            })
-        } catch (error) {
-          console.warn(
-            `[pipelines] failed to file stuck-hard-limit decision for ${binding.sessionId}`,
-            error
-          )
-        }
-      }
-    }
-  }
-
-  private inspectRepeatedFailingCommands(
-    workstreamId: string,
-    stage: PipelineStage,
-    binding: StageSessionBinding,
-    entry: TrackedSession,
-    obs: ObservedStageSession
-  ): void {
-    const turnId = obs.turnId ?? null
-    if (turnId !== entry.lastTurnId) {
-      entry.lastTurnId = turnId
-      entry.consecutiveFails = null
-      entry.seenToolCallIds.clear()
-    }
-
-    const calls = obs.toolCalls ?? []
-    for (let index = 0; index < calls.length; index += 1) {
-      const call = calls[index]!
-      const callKey = call.callId ?? `idx:${index}`
-      if (call.state === 'running' || entry.seenToolCallIds.has(callKey)) {
-        continue
-      }
-      entry.seenToolCallIds.add(callKey)
-      const cmd = shellCommandOf(call)
-      if (!cmd) {
-        continue
-      }
-      const testResult = deriveTestResult(call, callKey)
-      const failed =
-        testResult?.state === 'failed' ||
-        call.state === 'failed' ||
-        (call.exitCode !== undefined && call.exitCode !== 0)
-      if (!failed) {
-        entry.consecutiveFails = null
-        continue
-      }
-      const normalizedCmd = cmd.replace(/\s+/g, ' ').trim()
-      const exitCode = call.exitCode ?? (call.state === 'failed' ? 1 : 0)
-      const stderrTail = tailOf(call.output?.head ?? '') ?? ''
-      const signature = `${normalizedCmd}\0${exitCode}\0${stderrTail}`
-      if (entry.consecutiveFails?.signature === signature) {
-        entry.consecutiveFails.count += 1
-      } else {
-        entry.consecutiveFails = { signature, count: 1 }
-      }
-      if (entry.consecutiveFails.count >= CONSECUTIVE_FAIL_THRESHOLD && !entry.noProgressNotified) {
-        entry.noProgressNotified = true
-        this.emitSignal(
-          workstreamId,
-          'stage-session-no-progress',
-          `${stage.id}:${binding.round ?? 0}:${binding.sessionId}`,
-          `${binding.sessionId} in ${stage.name} repeated failing command "${normalizedCmd}" ${CONSECUTIVE_FAIL_THRESHOLD} times`
-        )
-      }
-    }
+    await evaluateTrackedSessionTick({
+      deps: {
+        workstreams: this.deps.workstreams,
+        decisions: this.deps.decisions,
+        observeSession: this.deps.observeSession,
+        readPendingPrompt: this.deps.readPendingPrompt,
+        cancelTurn: this.deps.cancelTurn,
+        stopTerminalTurn: this.deps.stopTerminalTurn,
+        readBindingFingerprint: (ws, b) => this.readBindingFingerprint(ws, b),
+        emitSignal: (wsId, kind, subject, summary) => this.emitSignal(wsId, kind, subject, summary),
+        onSessionEnded: (sessionId) => this.onSessionEnded(sessionId),
+        onWorkerNeedsInput: (sessionId, prompt) => this.onWorkerNeedsInput(sessionId, prompt),
+        onWorkerResolved: (sessionId) => this.onWorkerResolved(sessionId)
+      },
+      entry,
+      workstream,
+      stage,
+      binding,
+      nowMs
+    })
   }
 
   private async readBindingFingerprint(
