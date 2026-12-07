@@ -25,7 +25,11 @@ import type { CodexSkillReport } from './codex-structured-skill-report'
 import type { CodexJournalTranslator } from './codex-structured-journal-translation'
 import type { StructuredAgentSessionLifecycleEvent } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import type { CodexStructuredPermissionPolicy } from './codex-structured-permission-policy'
-import type { StructuredLaunchRequest } from '../runtime/structured-agent-launch-composition'
+import type {
+  StructuredAgentLaunchReader,
+  StructuredLaunchRequest
+} from '../runtime/structured-agent-launch-composition'
+import type { runCodexAppServerSession } from './codex-app-server-session'
 import type {
   AgentModelCatalogSessionAccess,
   AgentModelCatalogStore
@@ -134,6 +138,10 @@ export type CodexStructuredSessionAdapterDeps = {
   requestTimeoutMs?: number
   /** Host model catalog; sessions write their listings through and read back. */
   modelCatalog?: AgentModelCatalogStore
+  /** The chat's launch without spawning it; absent, the adapter cannot copy a conversation. */
+  readLaunch?: StructuredAgentLaunchReader<CodexStructuredLaunch>
+  /** Test seam for the short-lived app-server a conversation copy runs. */
+  runAppServerSession?: typeof runCodexAppServerSession
 }
 
 export type CodexSession = {

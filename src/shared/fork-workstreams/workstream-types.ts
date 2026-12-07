@@ -8,6 +8,15 @@ import type {
   StandingRule,
   WorkstreamLiaison
 } from './workstream-decision-types'
+import type { LiaisonSummaryCallerReason, LiaisonSummaryVersion } from './liaison-summary-types'
+
+export type {
+  LiaisonSummaryCallerReason,
+  LiaisonSummaryPart,
+  LiaisonSummaryReason,
+  LiaisonSummaryStamp,
+  LiaisonSummaryVersion
+} from './liaison-summary-types'
 
 export type WorkstreamActor = 'user' | 'orchestrator' | 'liaison'
 
@@ -130,6 +139,10 @@ export type Workstream = {
   liaison?: WorkstreamLiaison | null
   decisions?: Decision[]
   rules?: StandingRule[]
+  /** Absent on records written before the liaison summary existed; the schema fills defaults on read. */
+  liaisonSummaries?: LiaisonSummaryVersion[]
+  liaisonSummarySeenVersion?: number
+  lastOrchestratorReportAt?: string | null
 }
 
 export type ClosePreviewReview = 'none' | 'open' | 'draft' | 'merged' | 'closed' | 'unknown'
@@ -277,3 +290,12 @@ export type WorkstreamRuleAddParams = { id?: string; text: string; fromDecisionI
 export type WorkstreamRuleAddResult = { rule: StandingRule }
 export type WorkstreamRuleRemoveParams = { id?: string; ruleId: string }
 export type WorkstreamSetLiaisonEnabledParams = { id: string; enabled: boolean }
+export type WorkstreamSummarySetParams = {
+  id?: string
+  whereThingsStand: string
+  next: string
+  risks?: string
+  reason: LiaisonSummaryCallerReason
+}
+export type WorkstreamSummarySetResult = { workstream: Workstream; stored: boolean }
+export type WorkstreamSummaryMarkSeenParams = { id: string; version: number }

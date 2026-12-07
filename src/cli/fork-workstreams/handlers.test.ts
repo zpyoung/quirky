@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { WORKSTREAMS_RUNTIME_CAPABILITY } from '../../shared/fork-workstreams/capability'
 import { WORKSTREAM_LIAISON_RUNTIME_CAPABILITY } from '../../shared/fork-workstreams/liaison-capability'
+import { WORKSTREAM_LIAISON_SUMMARY_RUNTIME_CAPABILITY } from '../../shared/fork-workstreams/liaison-summary-capability'
 import type {
   Decision,
   StandingRule
@@ -366,6 +367,15 @@ describe('quirky workstream RPC mapping', () => {
 })
 
 const LIAISON_CAPABILITIES = [WORKSTREAMS_RUNTIME_CAPABILITY, WORKSTREAM_LIAISON_RUNTIME_CAPABILITY]
+const SUMMARY_CAPABILITIES = [
+  ...LIAISON_CAPABILITIES,
+  WORKSTREAM_LIAISON_SUMMARY_RUNTIME_CAPABILITY
+]
+const SUMMARY_FLAGS: [string, string][] = [
+  ['stand', 'API merged (PR #801)'],
+  ['next', 'Open the UI PR'],
+  ['reason', 'report']
+]
 
 function decision(overrides: Partial<Decision> = {}): Decision {
   return {
@@ -643,6 +653,87 @@ describe('quirky workstream liaison commands', () => {
     ])
   })
 
+  it('summary set sends all three parts, the reason and the workstream id', async () => {
+    primeCapabilities(SUMMARY_CAPABILITIES)
+    callMock.mockResolvedValueOnce(
+      response({
+        workstream: workstream({
+          liaisonSummaries: [
+            {
+              version: 2,
+              whereThingsStand: 'API merged (PR #801)',
+              next: 'Open the UI PR',
+              risks: 'Ordering untested',
+              reason: 'milestone',
+              writtenAt: '2026-12-03T11:48:00.000Z'
+            }
+          ]
+        }),
+        stored: true
+      })
+    )
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await WORKSTREAM_HANDLERS['workstream summary set'](
+      context([
+        ['stand', 'API merged (PR #801)'],
+        ['next', 'Open the UI PR'],
+        ['risks', 'Ordering untested'],
+        ['reason', 'milestone'],
+        ['id', 'ws-1']
+      ])
+    )
+
+    expect(rpcCalls()).toEqual([
+      [
+        'workstream.summarySet',
+        {
+          id: 'ws-1',
+          whereThingsStand: 'API merged (PR #801)',
+          next: 'Open the UI PR',
+          risks: 'Ordering untested',
+          reason: 'milestone'
+        }
+      ]
+    ])
+    expect(String(log.mock.calls[0]?.[0])).toContain('version 2')
+  })
+
+  it('summary set omits id and risks when they are not passed, and says when nothing was stored', async () => {
+    primeCapabilities(SUMMARY_CAPABILITIES)
+    callMock.mockResolvedValueOnce(response({ workstream: workstream(), stored: false }))
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await WORKSTREAM_HANDLERS['workstream summary set'](context(SUMMARY_FLAGS))
+
+    expect(rpcCalls()).toEqual([
+      [
+        'workstream.summarySet',
+        { whereThingsStand: 'API merged (PR #801)', next: 'Open the UI PR', reason: 'report' }
+      ]
+    ])
+    expect(String(log.mock.calls[0]?.[0])).toContain('unchanged')
+  })
+
+  it('summary set needs the summary capability on top of the liaison one', async () => {
+    primeCapabilities(LIAISON_CAPABILITIES)
+
+    await expect(
+      WORKSTREAM_HANDLERS['workstream summary set'](context(SUMMARY_FLAGS))
+    ).rejects.toMatchObject({
+      code: 'incompatible_runtime',
+      message: expect.stringContaining('liaison summary')
+    })
+    expect(rpcCalls()).toEqual([])
+
+    callMock.mockReset()
+    primeCapabilities()
+    await expect(
+      WORKSTREAM_HANDLERS['workstream summary set'](context(SUMMARY_FLAGS))
+    ).rejects.toMatchObject({ code: 'incompatible_runtime' })
+    expect(rpcCalls()).toEqual([])
+  })
+
   it('rule add and remove send the text, origin decision, and rule id', async () => {
     primeCapabilities(LIAISON_CAPABILITIES)
     callMock.mockResolvedValueOnce(response({ rule: rule() }))
@@ -763,6 +854,31 @@ describe('quirky workstream liaison commands', () => {
     ['decision list with an unknown state', 'workstream decision list', [['state', 'open']]],
     ['report without text', 'workstream report', []],
     ['directive without text', 'workstream directive', []],
+    [
+      'summary set without the Where things stand part',
+      'workstream summary set',
+      [
+        ['next', 'Open the UI PR'],
+        ['reason', 'report']
+      ]
+    ],
+    [
+      'summary set without a next part',
+      'workstream summary set',
+      [
+        ['stand', 'API merged'],
+        ['reason', 'report']
+      ]
+    ],
+    [
+      'summary set with an unknown reason',
+      'workstream summary set',
+      [
+        ['stand', 'API merged'],
+        ['next', 'Open the UI PR'],
+        ['reason', 'first-report']
+      ]
+    ],
     ['rule add without text', 'workstream rule add', []],
     ['rule rm without an id', 'workstream rule rm', []]
   ])('%s exits 2 without contacting the app', async (_name, command, flags) => {

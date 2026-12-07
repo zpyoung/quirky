@@ -12,7 +12,11 @@ import type {
   AntigravityChatSignInStatus
 } from '../../shared/antigravity-account-types'
 import { createAcpAgentConnection, type AcpAgentConnection } from '../acp/acp-agent-connection'
-import { ANTIGRAVITY_LAUNCH_SPEC, type AcpLaunchSpec } from '../acp/acp-launch-specs'
+import {
+  ANTIGRAVITY_LAUNCH_SPEC,
+  acpLaunchSpecForProgram,
+  type AcpLaunchSpec
+} from '../acp/acp-launch-specs'
 import { acpPrivateTempConnect } from '../acp/acp-private-temp'
 import type { ConnectAcpAgent } from '../acp/acp-structured-connection'
 import { resolveAcpLaunchInvocation } from '../acp/acp-structured-launch-resolution'
@@ -193,7 +197,11 @@ async function signIn(current: Flow, host: AntigravityChatSignInHost): Promise<v
   }
   try {
     connection = connect(
-      { ...launch, args: spec.args({ fullAccess: false, pluginDirs: [] }), cwd },
+      {
+        ...launch,
+        args: acpLaunchSpecForProgram(spec, launch.command).args({ fullAccess: false }),
+        cwd
+      },
       {
         clientInfo: { name: 'quirky', version: '1' },
         signIn: { ...ANTIGRAVITY_LAUNCH_SPEC.signIn, link: (link) => receiveLink(current, link) }

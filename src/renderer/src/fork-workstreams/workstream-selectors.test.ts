@@ -23,6 +23,7 @@ import {
   selectWorkstreamIdForWorkspace,
   selectWorkstreamMemberSessions,
   selectWorkstreamRollup,
+  selectWorkstreamRowSignal,
   type WorkstreamSessionState
 } from './workstream-selectors'
 
@@ -505,6 +506,158 @@ describe('workstream selectors', () => {
       expect(selectWorkstreamHasDashboard(state, 'paired')).toBe(true)
       expect(selectWorkstreamHasDashboard(state, 'legacy')).toBe(false)
       expect(selectWorkstreamHasDashboard(state, 'mine')).toBe(true)
+    })
+  })
+
+  describe('dashboard availability', () => {
+    const status = (capabilities: string[]) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the selector reads only `status.capabilities` from a host status.
+      ({ status: { capabilities }, checkedAt: 1 }) as unknown as RuntimeEnvironmentStatus
+
+    it('is available with the liaison off on a capable host', () => {
+      const state = {
+        workstreamsById: { off: makeWorkstream('off') },
+        runtimeStatusByEnvironmentId: new Map<string, RuntimeEnvironmentStatus>()
+      }
+
+      expect(selectWorkstreamHasDashboard(state, 'off')).toBe(true)
+    })
+
+    it('is unavailable on a host that predates the liaison, with the liaison on or off', () => {
+      const on = { workerCap: 4, defaultWorkerAgent: null, liaisonEnabled: true }
+      const state = {
+        workstreamsById: {
+          off: makeWorkstream('off'),
+          on: makeWorkstream('on', { settings: on })
+        },
+        workstreamOwnerEnvironmentById: { off: 'env-old', on: 'env-old' },
+        runtimeStatusByEnvironmentId: new Map([['env-old', status(['workstreams.v1'])]])
+      }
+
+      expect(selectWorkstreamHasDashboard(state, 'off')).toBe(false)
+      expect(selectWorkstreamHasDashboard(state, 'on')).toBe(false)
+    })
+
+    it('is unavailable for an archived or missing workstream', () => {
+      const state = {
+        workstreamsById: {
+          gone: makeWorkstream('gone', { archivedAt: '2026-02-01T00:00:00.000Z' })
+        },
+        runtimeStatusByEnvironmentId: new Map<string, RuntimeEnvironmentStatus>()
+      }
+
+      expect(selectWorkstreamHasDashboard(state, 'gone')).toBe(false)
+      expect(selectWorkstreamHasDashboard(state, 'missing')).toBe(false)
+    })
+  })
+
+  describe('selectWorkstreamRowSignal', () => {
+    const home = { hostId: 'local', workspaceKey: 'worktree:wt-a', folderPath: '/ws/ws_a' } as const
+    const waiting = (number: number) =>
+      decision(number, { state: 'waiting-on-you', settlement: null })
+
+    function liaisonRecord(
+      state: 'running' | 'stopped',
+      agentSessionId = 'liaison-session'
+    ): NonNullable<Workstream['liaison']> {
+      return {
+        agent: 'claude',
+        model: null,
+        agentSessionId,
+        providerSessionId: null,
+        runId: 'run-1',
+        state,
+        restarts: []
+      }
+    }
+
+    function withLiaison(
+      state: 'running' | 'stopped',
+      overrides: Partial<Workstream> = {}
+    ): Workstream {
+      return makeWorkstream('ws_a', {
+        settings: { workerCap: 4, defaultWorkerAgent: null, liaisonEnabled: true },
+        liaison: liaisonRecord(state),
+        ...overrides
+      })
+    }
+
+    function signalFor(workstream: Workstream, overrides: Partial<WorkstreamSessionState> = {}) {
+      return selectWorkstreamRowSignal(makeState([workstream], overrides), workstream)
+    }
+
+    it('counts decisions waiting on you together with member sessions needing you', () => {
+      const workstream = withLiaison('running', {
+        members: [member('worktree:wt-a')],
+        decisions: [waiting(1)]
+      })
+
+      const signal = signalFor(workstream, {
+        pendingAsksByPaneKey: {
+          [PANE_A]: [
+            { askId: 'ask-1', paneKey: PANE_A, status: 'pending', spec: null, partial: {} }
+          ]
+        }
+      })
+
+      expect(signal).toEqual({ kind: 'needs-you', count: 2 })
+    })
+
+    it('counts waiting decisions with the liaison off', () => {
+      const workstream = makeWorkstream('ws_a', { decisions: [waiting(1), waiting(2)] })
+
+      expect(signalFor(workstream)).toEqual({ kind: 'needs-you', count: 2 })
+    })
+
+    it('puts needs-you ahead of a stopped liaison', () => {
+      const workstream = withLiaison('stopped', { decisions: [waiting(1)] })
+
+      expect(signalFor(workstream)).toEqual({ kind: 'needs-you', count: 1 })
+    })
+
+    it('flags a liaison that is on but stopped when nothing waits on you', () => {
+      expect(signalFor(withLiaison('stopped'))).toEqual({ kind: 'liaison-down' })
+    })
+
+    it('does not flag a stopped liaison that is switched off', () => {
+      const off = makeWorkstream('ws_a', { liaison: liaisonRecord('stopped') })
+
+      expect(signalFor(off)).toEqual({ kind: 'idle' })
+    })
+
+    it('shows working while a member session is working', () => {
+      const workstream = makeWorkstream('ws_a', { members: [member('worktree:wt-a')] })
+
+      expect(signalFor(workstream)).toEqual({ kind: 'working' })
+    })
+
+    it('shows working while the orchestrator session is working', () => {
+      const base = makeWorkstream('ws_a', { home })
+      const workstream = {
+        ...base,
+        orchestrator: { ...base.orchestrator, agentSessionId: PANE_A }
+      }
+
+      expect(signalFor(workstream)).toEqual({ kind: 'working' })
+    })
+
+    it('shows working while the liaison session is working', () => {
+      const workstream = withLiaison('running', { home })
+      const working = { ...workstream, liaison: liaisonRecord('running', PANE_A) }
+
+      expect(signalFor(working)).toEqual({ kind: 'working' })
+      expect(signalFor(workstream)).toEqual({ kind: 'idle' })
+    })
+
+    it('is idle when nothing waits, fails or runs', () => {
+      expect(signalFor(makeWorkstream('ws_a'))).toEqual({ kind: 'idle' })
+    })
+
+    it('hands back the same object while the signal holds', () => {
+      const workstream = makeWorkstream('ws_a', { decisions: [waiting(1)] })
+      const first = signalFor(workstream)
+
+      expect(signalFor(workstream)).toBe(first)
     })
   })
 })

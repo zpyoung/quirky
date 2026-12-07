@@ -1,6 +1,10 @@
 import { useCallback } from 'react'
 import { useAppStore } from '../../store'
 import { captureWorkspaceEmptiedReaction } from './workspace-emptied-reaction'
+import {
+  isWorkstreamSessionTab,
+  selectWorkstreamSessionIds
+} from '@/fork-workstreams/workstream-session-tabs'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import {
   useBulkTabCloseConfirmation,
@@ -40,8 +44,11 @@ export function useTabGroupCloseScopeCommands({
       if (itemId === undefined || !tabs.some((tab) => tab.id === itemId)) {
         return []
       }
+      const workstreamSessionIds = selectWorkstreamSessionIds(state)
+      const isClosable = (tab: (typeof tabs)[number]): boolean =>
+        !tab.isPinned && !isWorkstreamSessionTab(tab, workstreamSessionIds)
       if (scope === 'others') {
-        return tabs.filter((tab) => tab.id !== itemId && !tab.isPinned).map((tab) => tab.id)
+        return tabs.filter((tab) => tab.id !== itemId && isClosable(tab)).map((tab) => tab.id)
       }
       const index = group.tabOrder.indexOf(itemId)
       if (index === -1) {
@@ -49,7 +56,7 @@ export function useTabGroupCloseScopeCommands({
       }
       const order =
         scope === 'right' ? group.tabOrder.slice(index + 1) : group.tabOrder.slice(0, index)
-      const closableIds = new Set(tabs.filter((tab) => !tab.isPinned).map((tab) => tab.id))
+      const closableIds = new Set(tabs.filter(isClosable).map((tab) => tab.id))
       return order.filter((id) => closableIds.has(id))
     },
     [groupId, worktreeId]

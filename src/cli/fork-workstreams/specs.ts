@@ -177,6 +177,22 @@ export const WORKSTREAM_COMMAND_SPECS: CommandSpec[] = [
     examples: ['quirky workstream directive "Hold the release until the migration lands"']
   },
   {
+    path: ['workstream', 'summary', 'set'],
+    summary: 'Rewrite the workstream summary shown at the top of the dashboard',
+    usage:
+      'quirky workstream summary set --stand <text> --next <text> [--risks <text>] --reason report|milestone|asked [--id <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'stand', 'next', 'risks', 'reason'],
+    notes: [
+      'Only the liaison writes the summary, and each call replaces all three parts. Omit --risks when there are none.',
+      'Each part is at most 600 characters. Leave decisions out; they go through `decision pass`.',
+      'A rewrite identical to the current version is not stored.',
+      ID_NOTE
+    ],
+    examples: [
+      'quirky workstream summary set --stand "API merged (PR #801)" --next "Open the UI PR once decision 5 is answered" --reason report'
+    ]
+  },
+  {
     path: ['workstream', 'rule', 'add'],
     summary: 'Add a standing rule the liaison settles by',
     usage: 'quirky workstream rule add <text> [--from <decisionId>] [--id <id>] [--json]',

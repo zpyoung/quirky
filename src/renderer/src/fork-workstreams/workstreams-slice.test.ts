@@ -345,6 +345,40 @@ describe('workstreams slice', () => {
     expect(runtimeRpc.callRuntimeRpc).not.toHaveBeenCalled()
   })
 
+  describe('dashboard tab', () => {
+    it('starts on the dashboard tab', () => {
+      expect(createTestStore().getState().workstreamDashboardTab).toBe('dashboard')
+    })
+
+    it('opens a workstream on the dashboard tab, resetting an earlier tab choice', () => {
+      const store = createTestStore()
+      store.getState().openWorkstreamDashboard('ws_a', 'orchestrator')
+
+      store.getState().openWorkstreamDashboard('ws_a')
+
+      expect(store.getState().activeWorkstreamDashboardId).toBe('ws_a')
+      expect(store.getState().workstreamDashboardTab).toBe('dashboard')
+    })
+
+    it('opens a workstream on the requested tab', () => {
+      const store = createTestStore()
+
+      store.getState().openWorkstreamDashboard('ws_a', 'orchestrator')
+
+      expect(store.getState().workstreamDashboardTab).toBe('orchestrator')
+    })
+
+    it('switches the tab without changing which workstream is shown', () => {
+      const store = createTestStore()
+      store.getState().openWorkstreamDashboard('ws_a')
+
+      store.getState().setWorkstreamDashboardTab('liaison')
+
+      expect(store.getState().workstreamDashboardTab).toBe('liaison')
+      expect(store.getState().activeWorkstreamDashboardId).toBe('ws_a')
+    })
+  })
+
   describe('paired hosts', () => {
     function pairEnvironment(capabilities: string[] = [WORKSTREAMS_RUNTIME_CAPABILITY]) {
       const store = createTestStore()

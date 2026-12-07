@@ -2,10 +2,13 @@ import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WORKSTREAM_LIAISON_RUNTIME_CAPABILITY } from '../../../src/shared/fork-workstreams/liaison-capability'
+import { WORKSTREAM_LIAISON_SUMMARY_RUNTIME_CAPABILITY } from '../../../src/shared/fork-workstreams/liaison-summary-capability'
+import type { LiaisonSummaryVersion } from '../../../src/shared/fork-workstreams/liaison-summary-types'
 import type {
   Decision,
   WorkstreamLiaison
 } from '../../../src/shared/fork-workstreams/workstream-decision-types'
+import { colors } from '../theme/mobile-theme'
 import type { RpcClient } from '../transport/rpc-client'
 import { WorkstreamDashboardScreen } from './WorkstreamDashboardScreen'
 import { WorkstreamListSection } from './WorkstreamListSection'
@@ -16,12 +19,15 @@ const mocks = vi.hoisted(() => {
   return {
     entries,
     keyboard: { height: 0, visible: false },
-    answerWorkstreamDecision: vi.fn()
+    answerWorkstreamDecision: vi.fn(),
+    markWorkstreamSummarySeen: vi.fn(),
+    summaryStamp: vi.fn()
   }
 })
 
 vi.mock('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',
+  AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
   Pressable: 'Pressable',
   ScrollView: 'ScrollView',
   StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
@@ -48,8 +54,17 @@ vi.mock('../platform/keyboard-occlusion', () => ({
 vi.mock('./use-workstreams', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./use-workstreams')>()),
   useWorkstreams: () => mocks.entries,
-  answerWorkstreamDecision: mocks.answerWorkstreamDecision
+  answerWorkstreamDecision: mocks.answerWorkstreamDecision,
+  markWorkstreamSummarySeen: mocks.markWorkstreamSummarySeen
 }))
+vi.mock('../../../src/shared/fork-workstreams/liaison-summary-stamp', async (importOriginal) => {
+  const original =
+    await importOriginal<
+      typeof import('../../../src/shared/fork-workstreams/liaison-summary-stamp')
+    >()
+  mocks.summaryStamp.mockImplementation(original.summaryStamp)
+  return { ...original, summaryStamp: mocks.summaryStamp }
+})
 vi.mock('../session/MobileNativeChatOverlay', () => ({
   MobileNativeChatOverlay: 'MobileNativeChatOverlay'
 }))
@@ -98,6 +113,10 @@ vi.mock('../session/use-mobile-send-completion-generation', () => ({
 const isHost = (node: { type: unknown }, name: string): boolean => node.type === name
 
 const CAPABLE = [WORKSTREAM_LIAISON_RUNTIME_CAPABILITY]
+const CAPABLE_WITH_SUMMARY = [
+  WORKSTREAM_LIAISON_RUNTIME_CAPABILITY,
+  WORKSTREAM_LIAISON_SUMMARY_RUNTIME_CAPABILITY
+]
 const AT = '2026-12-03T10:00:00.000Z'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answering is mocked above, so the screen only passes this client through.
@@ -138,6 +157,21 @@ function decision(number: number, question: string): Decision {
   }
 }
 
+function summaryVersion(
+  version: number,
+  overrides: Partial<LiaisonSummaryVersion> = {}
+): LiaisonSummaryVersion {
+  return {
+    version,
+    whereThingsStand: `Stand v${version}`,
+    next: `Next v${version}`,
+    risks: '',
+    reason: 'report',
+    writtenAt: AT,
+    ...overrides
+  }
+}
+
 function entry(overrides: Partial<WorkstreamEntry> = {}): WorkstreamEntry {
   return {
     summary: {
@@ -157,6 +191,12 @@ function entry(overrides: Partial<WorkstreamEntry> = {}): WorkstreamEntry {
     liaison,
     liaisonEnabled: true,
     liaisonCapable: true,
+    liaisonSummaries: [],
+    liaisonSummarySeenVersion: 0,
+    lastOrchestratorReportAt: null,
+    orchestratorSessionId: 'sess-orch',
+    orchestratorAgent: 'claude',
+    liaisonSummaryCapable: true,
     ...overrides
   }
 }
@@ -173,6 +213,10 @@ function screenElement(hostCapabilities: readonly string[]) {
     title: 'Workstream',
     onBack: () => {}
   })
+}
+
+function pressSegment(label: string): void {
+  pressByLabel(label)
 }
 
 function renderScreen(hostCapabilities: readonly string[] = CAPABLE): void {
@@ -239,14 +283,18 @@ beforeEach(() => {
   mocks.keyboard = { height: 0, visible: false }
   mocks.answerWorkstreamDecision.mockReset()
   mocks.answerWorkstreamDecision.mockResolvedValue({ kind: 'answered', decision: decision(1, '') })
+  mocks.markWorkstreamSummarySeen.mockReset()
+  mocks.markWorkstreamSummarySeen.mockResolvedValue({ kind: 'answered' })
+  mocks.summaryStamp.mockClear()
 })
 
 afterEach(() => {
   act(() => tree.unmount())
+  vi.useRealTimers()
 })
 
 describe('WorkstreamDashboardScreen', () => {
-  it('shows the status summary and the liaison chat when nothing needs you', () => {
+  it('shows the status summary and the Ask composer on the Dashboard segment when nothing needs you', () => {
     mocks.entries = [
       entry({
         todos: [
@@ -280,8 +328,12 @@ describe('WorkstreamDashboardScreen', () => {
     expect(
       tree.root.findAll((node) => isHost(node, 'Text') && /^\d of \d$/.test(node.props.children))
     ).toHaveLength(0)
-    const [chat] = chatOverlays()
-    expect(chat.props.sessionId).toBe('sess-liaison')
+    expect(chatOverlays()).toHaveLength(0)
+    expect(
+      tree.root.find(
+        (node) => isHost(node, 'Pressable') && node.props.accessibilityLabel === 'Ask the liaison'
+      )
+    ).toBeDefined()
   })
 
   it('answers the first of two waiting decisions with its id and the chosen option', async () => {
@@ -386,10 +438,9 @@ describe('WorkstreamDashboardScreen', () => {
     expect(area.props.keyboardShouldPersistTaps).toBe('handled')
     expect(area.props.style).toEqual([{ flex: 1 }, { paddingBottom: 300 }])
     expect(chatIsHidden()).toBe(true)
-    expect(chatOverlays()).toHaveLength(1)
   })
 
-  it('keeps the chat visible while the keyboard is closed', () => {
+  it('keeps the Ask composer visible while the keyboard is closed', () => {
     mocks.entries = [entry({ decisions: [textDecision(1, 'First?')] })]
     renderScreen()
 
@@ -446,6 +497,91 @@ describe('WorkstreamDashboardScreen', () => {
     expect(shows('Could not send your answer. Try again.')).toBe(true)
   })
 
+  it('opens on the Dashboard segment of a Dashboard / Liaison / Orchestrator control', () => {
+    mocks.entries = [entry()]
+    renderScreen()
+
+    const radios = tree.root.findAll(
+      (node) => isHost(node, 'Pressable') && node.props.accessibilityRole === 'radio'
+    )
+    expect(radios.map((radio) => radio.props.accessibilityLabel)).toEqual([
+      'Dashboard',
+      'Liaison',
+      'Orchestrator'
+    ])
+    expect(radios.map((radio) => radio.props['aria-checked'])).toEqual([true, false, false])
+  })
+
+  it('draws the Orchestrator segment muted but still selectable', () => {
+    mocks.entries = [entry()]
+    renderScreen()
+
+    const orchestrator = tree.root.find(
+      (node) => isHost(node, 'Pressable') && node.props.accessibilityLabel === 'Orchestrator'
+    )
+    const label = orchestrator.find((node) => isHost(node, 'Text'))
+    expect(label.props.style).toContainEqual({ color: colors.textMuted })
+    expect(orchestrator.props.disabled).toBeFalsy()
+  })
+
+  it('shows the liaison chat on the Liaison segment and the Ask composer opens it', () => {
+    mocks.entries = [entry()]
+    renderScreen()
+
+    pressByLabel('Ask the liaison')
+
+    const [chat] = chatOverlays()
+    expect(chat.props.sessionId).toBe('sess-liaison')
+    expect(chat.props.sendSurfaceId).toContain('liaison:sess-liaison')
+    expect(shows('Message the orchestrator directly… (the liaison sees this)')).toBe(false)
+  })
+
+  it('shows the orchestrator session chat with its hint on the Orchestrator segment', () => {
+    mocks.entries = [entry()]
+    renderScreen()
+
+    pressSegment('Orchestrator')
+
+    const [chat] = chatOverlays()
+    expect(chat.props.sessionId).toBe('sess-orch')
+    expect(chat.props.sendSurfaceId).toContain('orchestrator:sess-orch')
+    expect(shows('Message the orchestrator directly… (the liaison sees this)')).toBe(true)
+  })
+
+  it('says the orchestrator is starting while the host has not started its session', () => {
+    mocks.entries = [entry({ orchestratorSessionId: null })]
+    renderScreen()
+
+    pressSegment('Orchestrator')
+
+    expect(shows('The orchestrator is starting.')).toBe(true)
+    expect(chatOverlays()).toHaveLength(0)
+  })
+
+  it('returns to the Dashboard segment with the decisions still waiting', () => {
+    mocks.entries = [entry({ decisions: [decision(1, 'Add decimal.js to web?')] })]
+    renderScreen()
+
+    pressSegment('Orchestrator')
+    expect(shows('Add decimal.js to web?')).toBe(false)
+    pressSegment('Dashboard')
+
+    expect(shows('Add decimal.js to web?')).toBe(true)
+  })
+
+  it('opens for a liaison-off workstream with its decisions, the off notice and a Liaison · off label', () => {
+    mocks.entries = [
+      entry({ liaisonEnabled: false, decisions: [decision(1, 'Add decimal.js to web?')] })
+    ]
+    renderScreen()
+
+    expect(shows('Add decimal.js to web?')).toBe(true)
+    expect(shows('The liaison is off for this workstream.')).toBe(true)
+    pressSegment('Liaison · off')
+    expect(shows('The liaison is off for this workstream.')).toBe(true)
+    expect(chatOverlays()).toHaveLength(0)
+  })
+
   it('shows a notice instead of the chat on a host without the liaison', () => {
     mocks.entries = []
     renderScreen([])
@@ -466,7 +602,7 @@ describe('WorkstreamListSection rows', () => {
     return { onOpen, onOpenDashboard }
   }
 
-  it('opens the dashboard when the host has the liaison on for the workstream', () => {
+  it('opens the dashboard when the host has the liaison', () => {
     const { onOpen, onOpenDashboard } = renderList([entry()])
 
     expect(onOpenDashboard).toHaveBeenCalledTimes(1)
@@ -480,10 +616,154 @@ describe('WorkstreamListSection rows', () => {
     expect(onOpenDashboard).not.toHaveBeenCalled()
   })
 
-  it('keeps the home session when the liaison is off for the workstream', () => {
+  it('opens the dashboard when the liaison is off for the workstream', () => {
     const { onOpen, onOpenDashboard } = renderList([entry({ liaisonEnabled: false })])
 
-    expect(onOpen).toHaveBeenCalledTimes(1)
-    expect(onOpenDashboard).not.toHaveBeenCalled()
+    expect(onOpenDashboard).toHaveBeenCalledTimes(1)
+    expect(onOpen).not.toHaveBeenCalled()
+  })
+})
+
+describe('LiaisonSummaryCard on the Dashboard segment', () => {
+  const NOW = '2026-12-03T10:12:00.000Z'
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(NOW))
+  })
+
+  it('shows the three parts with a fresh stamp', () => {
+    mocks.entries = [
+      entry({ liaisonSummaries: [summaryVersion(1, { risks: 'Ordering is untested' })] })
+    ]
+    renderScreen(CAPABLE_WITH_SUMMARY)
+
+    expect(shows('Stand v1')).toBe(true)
+    expect(shows('Next v1')).toBe(true)
+    expect(shows('Ordering is untested')).toBe(true)
+    expect(shows('liaison · updated 12m ago')).toBe(true)
+  })
+
+  it('shows the empty line before the first report', () => {
+    mocks.entries = [entry()]
+    renderScreen(CAPABLE_WITH_SUMMARY)
+
+    expect(shows("The liaison writes a summary after the orchestrator's first report")).toBe(true)
+  })
+
+  it('says it is behind when an orchestrator report is newer than the summary', () => {
+    mocks.entries = [
+      entry({
+        liaisonSummaries: [summaryVersion(1)],
+        lastOrchestratorReportAt: '2026-12-03T10:05:00.000Z'
+      })
+    ]
+    renderScreen(CAPABLE_WITH_SUMMARY)
+
+    expect(shows('behind a newer orchestrator report')).toBe(true)
+  })
+
+  it('says the liaison is not running when it is stopped, even behind a newer report', () => {
+    mocks.entries = [
+      entry({
+        liaison: { ...liaison, state: 'stopped' },
+        liaisonSummaries: [summaryVersion(1)],
+        lastOrchestratorReportAt: '2026-12-03T10:05:00.000Z'
+      })
+    ]
+    renderScreen(CAPABLE_WITH_SUMMARY)
+
+    expect(shows("liaison isn't running · last updated 12m ago")).toBe(true)
+    expect(shows('behind a newer orchestrator report')).toBe(false)
+  })
+
+  it('highlights the changed parts and counts them', () => {
+    mocks.entries = [
+      entry({
+        liaisonSummaries: [
+          summaryVersion(1),
+          summaryVersion(2, { whereThingsStand: 'Stand v2', next: 'Next v1' })
+        ],
+        liaisonSummarySeenVersion: 1
+      })
+    ]
+    renderScreen(CAPABLE_WITH_SUMMARY)
+
+    expect(shows('Where things stand · changed')).toBe(true)
+    expect(shows('Next')).toBe(true)
+    expect(shows('1 change since you looked')).toBe(true)
+  })
+
+  it('keeps a cleared Risks part visible as changed until it is seen', () => {
+    mocks.entries = [
+      entry({
+        liaisonSummaries: [
+          summaryVersion(1, { risks: 'Ordering is untested' }),
+          summaryVersion(2, { whereThingsStand: 'Stand v1', next: 'Next v1' })
+        ],
+        liaisonSummarySeenVersion: 1
+      })
+    ]
+    renderScreen(CAPABLE_WITH_SUMMARY)
+
+    expect(shows('Risks · changed')).toBe(true)
+    expect(shows('None')).toBe(true)
+    expect(shows('1 change since you looked')).toBe(true)
+  })
+
+  it('marks the latest version seen and shows Up to date', async () => {
+    mocks.entries = [
+      entry({
+        liaisonSummaries: [summaryVersion(1), summaryVersion(2)],
+        liaisonSummarySeenVersion: 1
+      })
+    ]
+    renderScreen(CAPABLE_WITH_SUMMARY)
+
+    await act(async () => {
+      pressByLabel('Mark seen')
+    })
+
+    expect(mocks.markWorkstreamSummarySeen).toHaveBeenCalledWith(client, { id: 'ws_1', version: 2 })
+    expect(shows('Up to date')).toBe(true)
+    expect(shows('Where things stand · changed')).toBe(false)
+  })
+
+  it('keeps the highlight and says so when Mark seen is not delivered', async () => {
+    mocks.markWorkstreamSummarySeen.mockResolvedValue({ kind: 'failed' })
+    mocks.entries = [entry({ liaisonSummaries: [summaryVersion(1)] })]
+    renderScreen(CAPABLE_WITH_SUMMARY)
+
+    await act(async () => {
+      pressByLabel('Mark seen')
+    })
+
+    expect(shows('Could not mark it seen. Try again.')).toBe(true)
+    expect(shows('Where things stand · changed')).toBe(true)
+  })
+
+  it('shows Up to date when the latest version is already seen', () => {
+    mocks.entries = [entry({ liaisonSummaries: [summaryVersion(1)], liaisonSummarySeenVersion: 1 })]
+    renderScreen(CAPABLE_WITH_SUMMARY)
+
+    expect(shows('Up to date')).toBe(true)
+    expect(shows('Stand v1')).toBe(true)
+  })
+
+  it('renders nothing and never computes a stamp on a host without the summary', () => {
+    mocks.entries = [entry({ liaisonSummaryCapable: false, liaisonSummaries: [summaryVersion(1)] })]
+    renderScreen()
+
+    expect(shows('Stand v1')).toBe(false)
+    expect(mocks.summaryStamp).not.toHaveBeenCalled()
+  })
+
+  it('renders nothing and never computes a stamp while the liaison is off', () => {
+    mocks.entries = [entry({ liaisonEnabled: false, liaisonSummaries: [summaryVersion(1)] })]
+    renderScreen(CAPABLE_WITH_SUMMARY)
+
+    expect(shows('Stand v1')).toBe(false)
+    expect(shows("The liaison writes a summary after the orchestrator's first report")).toBe(false)
+    expect(mocks.summaryStamp).not.toHaveBeenCalled()
   })
 })

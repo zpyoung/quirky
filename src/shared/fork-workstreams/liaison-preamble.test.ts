@@ -39,4 +39,16 @@ describe('buildLiaisonPreamble', () => {
     expect(text).toContain('quirky workstream rule add')
     expect(text).toContain('Never start workers')
   })
+
+  it('tells the liaison in every mode when to rewrite the summary and what stays out of it', () => {
+    for (const mode of ['fresh', 'restart', 'reopen'] as const) {
+      const text = buildLiaisonPreamble({ workstreamName: 'x', folderPath: '/tmp/x', mode })
+      expect(text, mode).toContain('quirky workstream summary set')
+      expect(text, mode).toContain('--reason report')
+      expect(text, mode).toContain('--reason milestone')
+      expect(text, mode).toContain('--reason asked')
+      expect(text, mode).toContain('Never put decisions in the summary')
+      expect(text, mode).toContain('Risks may be empty')
+    }
+  })
 })

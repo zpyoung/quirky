@@ -165,3 +165,30 @@ describe('copying a chat conversation for the CLI', () => {
     }
   )
 })
+
+describe('deleting a conversation copy a fork left behind', () => {
+  const deletion = { ...input, copy: { sessionId: 'copy-1' } }
+
+  it('asks an agent that advertises session/delete to delete the copy', async () => {
+    const rig = await openAcpAdapterRig({
+      spec: acpLaunchSpecFor('omp')!,
+      initialize: {
+        agentCapabilities: { loadSession: true, sessionCapabilities: { fork: {}, delete: {} } }
+      },
+      script: (agent) => agent.on('session/delete', (frame) => agent.reply(frame, {}))
+    })
+    rigs.push(rig)
+
+    await expect(rig.adapter.deleteConversationCopy(deletion)).resolves.toBe(true)
+    expect(rig.sent('session/delete')[0]?.params).toEqual({ sessionId: 'copy-1' })
+    expect(rig.child().closes).toBe(1)
+  })
+
+  it('keeps the copy, deleting nothing, when the agent has no session/delete', async () => {
+    const rig = await open()
+
+    await expect(rig.adapter.deleteConversationCopy(deletion)).resolves.toBe(false)
+    expect(rig.child().agent.frames.map((frame) => frame.method)).toEqual(['initialize'])
+    expect(rig.child().closes).toBe(1)
+  })
+})

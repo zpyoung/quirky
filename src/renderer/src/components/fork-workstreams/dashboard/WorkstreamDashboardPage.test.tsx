@@ -16,6 +16,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 const mocks = vi.hoisted(() => {
   const state: Record<string, unknown> = {}
   const sessions: WorkstreamMemberSession[] = []
+  const journalItems: unknown[] = []
   const branch: { review: WorktreeCardPrDisplay | null } = { review: null }
   return {
     state,
@@ -24,7 +25,11 @@ const mocks = vi.hoisted(() => {
     openStandingRules: vi.fn(),
     openDecisionDetail: vi.fn(),
     runWorkstreamMutation: vi.fn(),
-    openWorkstreamOrchestrator: vi.fn((..._args: unknown[]) => undefined),
+    setWorkstreamDashboardTab: vi.fn(),
+    focusWorkstreamHome: vi.fn((..._args: unknown[]) => true),
+    openDoc: vi.fn(),
+    sendMessage: vi.fn(),
+    journalItems,
     referenceDetails: vi.fn((..._args: unknown[]) => ({})),
     branch,
     chatProps: vi.fn(),
@@ -69,13 +74,31 @@ vi.mock('./use-member-branch-review', async (importOriginal) => ({
   useMemberBranchReviews: (targets: readonly unknown[]) => targets.map(() => mocks.branch.review)
 }))
 
-vi.mock('../WorkstreamsSidebarSection', () => ({
-  openWorkstreamOrchestrator: (...args: unknown[]) => mocks.openWorkstreamOrchestrator(...args)
+vi.mock('@/components/native-chat/use-structured-agent-session-read', () => ({
+  useStructuredAgentSessionRead: () => ({ state: { items: mocks.journalItems } })
+}))
+
+vi.mock('@/components/native-chat/structured-agent-session-message-sender', () => ({
+  sendStructuredAgentSessionMessage: (...args: unknown[]) => mocks.sendMessage(...args)
+}))
+
+vi.mock('../workstream-home-navigation', () => ({
+  focusWorkstreamHome: (...args: unknown[]) => mocks.focusWorkstreamHome(...args)
+}))
+
+vi.mock('../workstream-context-docs', () => ({
+  CONTEXT_DOCS: [
+    { doc: 'brief', fileName: 'brief.md' },
+    { doc: 'plan', fileName: 'plan.md' },
+    { doc: 'log', fileName: 'log.md' }
+  ],
+  openDoc: (...args: unknown[]) => mocks.openDoc(...args)
 }))
 
 import WorkstreamDashboardPage from './WorkstreamDashboardPage'
 
 const LIAISON_SESSION = 'liaison-session'
+const ORCHESTRATOR_SESSION = 'orch-session'
 
 function liaison(state: WorkstreamLiaison['state']): WorkstreamLiaison {
   return {
@@ -136,7 +159,7 @@ function workstream(overrides: Partial<Workstream> = {}): Workstream {
     orchestrator: {
       agent: 'claude',
       model: null,
-      agentSessionId: 'orch-session',
+      agentSessionId: ORCHESTRATOR_SESSION,
       providerSessionId: null,
       state: 'running',
       restarts: []
@@ -171,23 +194,31 @@ function workstream(overrides: Partial<Workstream> = {}): Workstream {
   }
 }
 
+function sessionTab(sessionId: string, label: string): Record<string, unknown> {
+  return {
+    id: `structured-agent-session-${sessionId}`,
+    entityId: sessionId,
+    worktreeId: 'folder:home-1',
+    groupId: 'group-1',
+    contentType: 'agent-session',
+    agentSessionAgent: 'claude',
+    executionHostId: 'local',
+    label
+  }
+}
+
 function setState(ws: Workstream | null, extra: Record<string, unknown> = {}): void {
   mocks.state = {
     activeWorkstreamDashboardId: ws ? ws.id : 'gone',
     workstreamsById: ws ? { [ws.id]: ws } : {},
+    workstreamDashboardTab: 'dashboard',
+    setWorkstreamDashboardTab: mocks.setWorkstreamDashboardTab,
+    runtimeStatusByEnvironmentId: new Map(),
     pendingAsksByPaneKey: {},
     unifiedTabsByWorktree: {
       'folder:home-1': [
-        {
-          id: `structured-agent-session-${LIAISON_SESSION}`,
-          entityId: LIAISON_SESSION,
-          worktreeId: 'folder:home-1',
-          groupId: 'group-1',
-          contentType: 'agent-session',
-          agentSessionAgent: 'claude',
-          executionHostId: 'local',
-          label: 'Liaison'
-        }
+        sessionTab(LIAISON_SESSION, 'Liaison'),
+        sessionTab(ORCHESTRATOR_SESSION, 'Orchestrator')
       ]
     },
     repos: [],
@@ -229,8 +260,13 @@ beforeEach(() => {
   mocks.listeners.clear()
   mocks.rollup = { needsYou: 0, working: 2, done: 1 }
   mocks.sessions = []
+  mocks.journalItems = []
   mocks.branch.review = null
   mocks.runWorkstreamMutation.mockResolvedValue({})
+  mocks.sendMessage.mockReturnValue({
+    clientMessageId: 'msg-1',
+    outcome: Promise.resolve('recorded')
+  })
   Object.defineProperty(window, 'api', {
     configurable: true,
     value: {
@@ -252,19 +288,33 @@ afterEach(() => {
 })
 
 describe('WorkstreamDashboardPage', () => {
-  it('shows the header, status strip, liaison chat and the four cards by default', async () => {
+  it('opens on the Dashboard tab with the summary, cards, docs and the docked composer', async () => {
     setState(workstream())
     const container = await renderPage()
 
     expect(byTestId(container, 'dashboard-header')[0].textContent).toContain('ACME-412')
     expect(byTestId(container, 'dashboard-header')[0].textContent).toContain('Liaison on')
+    const tabs = Array.from(container.querySelectorAll<HTMLElement>('[role="tab"]'))
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Dashboard', 'Liaison', 'Orchestrator'])
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true')
+    expect(byTestId(container, 'liaison-summary-card')).toHaveLength(1)
     expect(byTestId(container, 'dashboard-status-strip')).toHaveLength(1)
     expect(byTestId(container, 'decisions-card')).toHaveLength(1)
     expect(byTestId(container, 'progress-card')).toHaveLength(1)
     expect(byTestId(container, 'team-card')).toHaveLength(1)
     expect(byTestId(container, 'delivery-card')).toHaveLength(1)
+    expect(byTestId(container, 'workstream-docs-card')).toHaveLength(1)
+    expect(byTestId(container, 'docked-composer')).toHaveLength(1)
     expect(byTestId(container, 'liaison-down-banner')).toHaveLength(0)
+    expect(byTestId(container, 'chat-session')).toHaveLength(0)
+  })
+
+  it('renders the liaison chat on the Liaison tab', async () => {
+    setState(workstream(), { workstreamDashboardTab: 'liaison' })
+    const container = await renderPage()
+
     expect(byTestId(container, 'chat-session')).toHaveLength(1)
+    expect(byTestId(container, 'dashboard-overview')).toHaveLength(0)
     expect(mocks.chatProps).toHaveBeenCalledWith(
       expect.objectContaining({
         tabId: `structured-agent-session-${LIAISON_SESSION}`,
@@ -273,6 +323,150 @@ describe('WorkstreamDashboardPage', () => {
         isVisible: true
       })
     )
+  })
+
+  it('renders the orchestrator chat on the Orchestrator tab', async () => {
+    setState(workstream(), { workstreamDashboardTab: 'orchestrator' })
+    const container = await renderPage()
+
+    expect(byTestId(container, 'chat-session')).toHaveLength(1)
+    expect(mocks.chatProps).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tabId: `structured-agent-session-${ORCHESTRATOR_SESSION}`,
+        sessionId: ORCHESTRATOR_SESSION
+      })
+    )
+  })
+
+  it('switches tabs through the store when a trigger is chosen', async () => {
+    setState(workstream())
+    const container = await renderPage()
+
+    const liaisonTab = Array.from(container.querySelectorAll<HTMLElement>('[role="tab"]'))[1]
+    await act(async () => {
+      liaisonTab.dispatchEvent(
+        new MouseEvent('mousedown', { bubbles: true, button: 0, ctrlKey: false })
+      )
+    })
+
+    expect(mocks.setWorkstreamDashboardTab).toHaveBeenCalledWith('liaison')
+  })
+
+  it('opens the Orchestrator tab from the Team card', async () => {
+    setState(workstream())
+    const container = await renderPage()
+
+    await act(async () => {
+      byTestId(container, 'team-orchestrator')[0].querySelector('button')!.click()
+    })
+
+    expect(mocks.setWorkstreamDashboardTab).toHaveBeenCalledWith('orchestrator')
+  })
+
+  it('marks the Orchestrator tab with a dot only while it is restarting or stopped', async () => {
+    setState(workstream())
+    expect(byTestId(await renderPage(), 'orchestrator-tab-dot')).toHaveLength(0)
+
+    setState(workstream({ orchestrator: { ...workstream().orchestrator, state: 'restarting' } }))
+    const restarting = await renderPage()
+    expect(byTestId(restarting, 'orchestrator-tab-dot')[0].dataset.state).toBe('restarting')
+  })
+
+  it('shows the latest liaison reply above the composer and opens the Liaison tab from it', async () => {
+    mocks.journalItems = [
+      {
+        itemId: 'old',
+        body: {
+          kind: 'message',
+          role: 'assistant',
+          blocks: [{ type: 'text', text: 'Older reply' }]
+        }
+      },
+      {
+        itemId: 'user',
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Hold the UI PR' }] }
+      },
+      {
+        itemId: 'new',
+        body: {
+          kind: 'message',
+          role: 'assistant',
+          blocks: [{ type: 'text', text: 'API is merged. Two decisions need you.' }]
+        }
+      }
+    ]
+    setState(workstream())
+    const container = await renderPage()
+
+    const reply = byTestId(container, 'composer-latest-reply')[0]
+    expect(reply.textContent).toContain('API is merged. Two decisions need you.')
+    expect(reply.textContent).not.toContain('Older reply')
+    await act(async () => {
+      reply.querySelector('button')!.click()
+    })
+
+    expect(mocks.setWorkstreamDashboardTab).toHaveBeenCalledWith('liaison')
+  })
+
+  it('sends the docked composer text to the liaison session only and clears it once recorded', async () => {
+    setState(workstream())
+    const container = await renderPage()
+
+    const input = container.querySelector<HTMLInputElement>(
+      '[data-testid="docked-composer-input"]'
+    )!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+        input,
+        ' the reconnect test landed, drop that risk '
+      )
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+
+    expect(mocks.sendMessage).toHaveBeenCalledTimes(1)
+    expect(mocks.sendMessage.mock.calls[0][0]).toMatchObject({
+      sessionId: LIAISON_SESSION,
+      text: 'the reconnect test landed, drop that risk'
+    })
+    expect(input.value).toBe('')
+  })
+
+  it('keeps the typed text and says so when the host does not take the message', async () => {
+    mocks.sendMessage.mockReturnValue({
+      clientMessageId: 'msg-1',
+      outcome: Promise.resolve('returned')
+    })
+    setState(workstream())
+    const container = await renderPage()
+
+    const input = container.querySelector<HTMLInputElement>(
+      '[data-testid="docked-composer-input"]'
+    )!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'hi')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+
+    expect(input.value).toBe('hi')
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Not sent')
+  })
+
+  it('opens a workstream doc from the docs card', async () => {
+    setState(workstream())
+    const container = await renderPage()
+
+    const plan = container.querySelector<HTMLElement>('[data-doc="plan"]')!
+    await act(async () => {
+      plan.click()
+    })
+
+    expect(mocks.openDoc).toHaveBeenCalledWith(expect.objectContaining({ id: 'ws-1' }), 'plan.md')
   })
 
   it('highlights the needs-you count and lists waiting decisions first', async () => {
@@ -324,30 +518,142 @@ describe('WorkstreamDashboardPage', () => {
     })
   })
 
+  it('shows the red stamp, Restart and an Orchestrator link instead of the composer while the liaison is down', async () => {
+    setState(
+      workstream({
+        liaison: liaison('stopped'),
+        liaisonSummaries: [
+          {
+            version: 1,
+            whereThingsStand: 'API merged',
+            next: 'Open the UI PR',
+            risks: '',
+            reason: 'first-report',
+            writtenAt: '2026-12-03T09:00:00.000Z'
+          }
+        ],
+        liaisonSummarySeenVersion: 1
+      })
+    )
+    const container = await renderPage()
+
+    expect(byTestId(container, 'summary-stamp')[0].dataset.stamp).toBe('stale')
+    expect(byTestId(container, 'docked-composer-input')).toHaveLength(0)
+    const down = byTestId(container, 'docked-composer-down')[0]
+    const buttons = Array.from(down.querySelectorAll('button'))
+    await act(async () => {
+      buttons.find((button) => button.textContent === 'Restart liaison')!.click()
+    })
+    expect(mocks.runWorkstreamMutation).toHaveBeenCalledWith('ws-1', 'setLiaisonEnabled', {
+      id: 'ws-1',
+      enabled: true
+    })
+    await act(async () => {
+      buttons.find((button) => button.textContent === 'Orchestrator')!.click()
+    })
+    expect(mocks.setWorkstreamDashboardTab).toHaveBeenCalledWith('orchestrator')
+    expect(mocks.sendMessage).not.toHaveBeenCalled()
+  })
+
+  it('labels the Liaison tab and offers Restart on the Liaison tab while the liaison is down', async () => {
+    setState(workstream({ liaison: liaison('stopped') }), { workstreamDashboardTab: 'liaison' })
+    const container = await renderPage()
+
+    const tabs = Array.from(container.querySelectorAll<HTMLElement>('[role="tab"]'))
+    expect(tabs[1].textContent).toBe('Liaison · not running')
+    expect(byTestId(container, 'chat-session')).toHaveLength(1)
+    const strip = byTestId(container, 'liaison-chat-down')[0]
+    await act(async () => {
+      strip.querySelector('button')!.click()
+    })
+    expect(mocks.runWorkstreamMutation).toHaveBeenCalledWith('ws-1', 'setLiaisonEnabled', {
+      id: 'ws-1',
+      enabled: true
+    })
+  })
+
+  it('keeps the same tabs with the liaison off: Turn on, escalation cards and no summary', async () => {
+    setState(
+      workstream({
+        settings: { workerCap: 3, defaultWorkerAgent: null, liaisonEnabled: false },
+        decisions: [decision(2, { state: 'waiting-on-you', settlement: null })]
+      })
+    )
+    const container = await renderPage()
+
+    const tabs = Array.from(container.querySelectorAll<HTMLElement>('[role="tab"]'))
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      'Dashboard',
+      'Liaison · off',
+      'Orchestrator'
+    ])
+    expect(byTestId(container, 'liaison-summary-card')).toHaveLength(0)
+    expect(byTestId(container, 'escalation-card')).toHaveLength(1)
+    expect(byTestId(container, 'liaison-down-banner')).toHaveLength(0)
+    expect(byTestId(container, 'docked-composer-input')).toHaveLength(0)
+    const turnOn = Array.from(
+      byTestId(container, 'docked-composer-off')[0].querySelectorAll('button')
+    )[0]
+    await act(async () => {
+      turnOn.click()
+    })
+
+    expect(mocks.runWorkstreamMutation).toHaveBeenCalledWith('ws-1', 'setLiaisonEnabled', {
+      id: 'ws-1',
+      enabled: true
+    })
+  })
+
+  it('shows the off notice with Turn on on the Liaison tab while the liaison is off', async () => {
+    setState(
+      workstream({ settings: { workerCap: 3, defaultWorkerAgent: null, liaisonEnabled: false } }),
+      { workstreamDashboardTab: 'liaison' }
+    )
+    const container = await renderPage()
+
+    expect(byTestId(container, 'chat-session')).toHaveLength(0)
+    const notice = byTestId(container, 'liaison-off-notice')[0]
+    await act(async () => {
+      notice.querySelector('button')!.click()
+    })
+
+    expect(mocks.runWorkstreamMutation).toHaveBeenCalledWith('ws-1', 'setLiaisonEnabled', {
+      id: 'ws-1',
+      enabled: true
+    })
+  })
+
   it('shows a hint instead of the cards when nothing exists yet', async () => {
     setState(workstream({ todos: [], members: [], decisions: [] }))
     const container = await renderPage()
 
     expect(byTestId(container, 'dashboard-empty-hint')).toHaveLength(1)
     expect(byTestId(container, 'decisions-card')).toHaveLength(0)
-    expect(byTestId(container, 'chat-session')).toHaveLength(1)
+    expect(byTestId(container, 'workstream-docs-card')).toHaveLength(1)
+    expect(byTestId(container, 'docked-composer')).toHaveLength(1)
   })
 
-  it('opens a paired record’s orchestrator on its owning environment, not the home host it serialized', async () => {
+  it('opens the home folder on the owning environment, not the home host the record serialized', async () => {
     setState(workstream(), { workstreamOwnerEnvironmentById: { 'ws-1': 'env-1' } })
     const container = await renderPage()
 
     const open = Array.from(container.querySelectorAll('button')).find(
-      (button) => button.textContent === 'Open orchestrator'
+      (button) => button.textContent === 'Open folder'
     )
     await act(async () => {
       open?.click()
     })
 
-    expect(mocks.openWorkstreamOrchestrator).toHaveBeenCalledTimes(1)
-    expect(mocks.openWorkstreamOrchestrator.mock.calls[0][0]).toMatchObject({
-      home: { hostId: 'runtime:env-1', workspaceKey: 'folder:home-1' }
+    expect(mocks.focusWorkstreamHome).toHaveBeenCalledTimes(1)
+    expect(mocks.focusWorkstreamHome.mock.calls[0][0]).toMatchObject({
+      hostId: 'runtime:env-1',
+      workspaceKey: 'folder:home-1'
     })
+    expect(
+      Array.from(container.querySelectorAll('button')).some(
+        (button) => button.textContent === 'Open orchestrator'
+      )
+    ).toBe(false)
   })
 
   it('marks the todo a waiting decision refers to as waiting on you', async () => {

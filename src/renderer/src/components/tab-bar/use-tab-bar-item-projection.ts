@@ -11,6 +11,11 @@ import {
 } from './tab-bar-item-model'
 import type { DropIndicator } from './drop-indicator'
 import { sameStringArray } from '@/runtime/web-session-tabs-sync/state-equality-core'
+import { useAppStore } from '@/store'
+import {
+  isWorkstreamSessionTab,
+  selectWorkstreamSessionIds
+} from '@/fork-workstreams/workstream-session-tabs'
 
 export type TabBarItemProjection = {
   orderedItems: TabBarItem[]
@@ -59,9 +64,15 @@ export function useTabBarItemProjection({
     () => new Map((browserTabs ?? []).map((tab) => [tab.id, tab])),
     [browserTabs]
   )
+  const workstreamSessionIds = useAppStore(selectWorkstreamSessionIds)
+  const visibleAgentSessionTabs = useMemo(
+    () =>
+      (agentSessionTabs ?? []).filter((tab) => !isWorkstreamSessionTab(tab, workstreamSessionIds)),
+    [agentSessionTabs, workstreamSessionIds]
+  )
   const agentSessionMap = useMemo(
-    () => new Map((agentSessionTabs ?? []).map((tab) => [tab.id, tab])),
-    [agentSessionTabs]
+    () => new Map(visibleAgentSessionTabs.map((tab) => [tab.id, tab])),
+    [visibleAgentSessionTabs]
   )
   const terminalIds = useMemo(() => tabs.map((tab) => tab.id), [tabs])
   const editorFileIds = useMemo(
@@ -81,8 +92,8 @@ export function useTabBarItemProjection({
     [unifiedTabs, resolvedGroupId]
   )
   const agentSessionTabIds = useMemo(
-    () => agentSessionTabs?.map((tab) => tab.id) ?? [],
-    [agentSessionTabs]
+    () => visibleAgentSessionTabs.map((tab) => tab.id),
+    [visibleAgentSessionTabs]
   )
   const orderedItems = useMemo(
     () =>

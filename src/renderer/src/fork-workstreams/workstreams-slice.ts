@@ -33,6 +33,9 @@ export type WorkstreamDashboardSheet =
   | { kind: 'decision'; workstreamId: string; decisionId: string }
   | { kind: 'rules'; workstreamId: string }
 
+/** The fixed tab the workstream dashboard view shows. */
+export type WorkstreamDashboardTab = 'dashboard' | 'liaison' | 'orchestrator'
+
 export type WorkstreamsSlice = {
   /** Active (non-archived) workstreams from this host and from paired hosts that advertise them. */
   workstreamsById: Record<string, Workstream>
@@ -58,7 +61,10 @@ export type WorkstreamsSlice = {
   sweepOrchestratorTabs: () => void
   /** The workstream the `workstream-dashboard` view shows; not persisted, so a restart falls back to the terminal view. */
   activeWorkstreamDashboardId: string | null
-  openWorkstreamDashboard: (workstreamId: string) => void
+  /** Which tab the dashboard view shows; not persisted, and every open resets it unless a tab is named. */
+  workstreamDashboardTab: WorkstreamDashboardTab
+  openWorkstreamDashboard: (workstreamId: string, tab?: WorkstreamDashboardTab) => void
+  setWorkstreamDashboardTab: (tab: WorkstreamDashboardTab) => void
   workstreamDashboardSheet: WorkstreamDashboardSheet | null
   openDecisionDetail: (workstreamId: string, decisionId: string) => void
   openStandingRules: (workstreamId: string) => void
@@ -343,10 +349,16 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
     },
     sweepOrchestratorTabs,
     activeWorkstreamDashboardId: null,
-    openWorkstreamDashboard: (workstreamId) => {
-      set({ activeWorkstreamDashboardId: workstreamId, workstreamDashboardSheet: null })
+    workstreamDashboardTab: 'dashboard',
+    openWorkstreamDashboard: (workstreamId, tab = 'dashboard') => {
+      set({
+        activeWorkstreamDashboardId: workstreamId,
+        workstreamDashboardTab: tab,
+        workstreamDashboardSheet: null
+      })
       get().setActiveView('workstream-dashboard')
     },
+    setWorkstreamDashboardTab: (tab) => set({ workstreamDashboardTab: tab }),
     workstreamDashboardSheet: null,
     openDecisionDetail: (workstreamId, decisionId) =>
       set({ workstreamDashboardSheet: { kind: 'decision', workstreamId, decisionId } }),

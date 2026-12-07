@@ -123,6 +123,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'workstream decision list',
       'workstream report',
       'workstream directive',
+      'workstream summary set',
       'workstream rule add',
       'workstream rule rm',
       'workstream list'

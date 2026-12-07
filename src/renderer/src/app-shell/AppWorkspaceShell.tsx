@@ -2,6 +2,7 @@ import { Suspense, useEffect, useRef } from 'react'
 import { lazyWithRetry as lazy } from '@/lib/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { selectWorkstreamHasDashboard } from '@/fork-workstreams/workstream-selectors'
 import Sidebar from '../components/Sidebar'
 import RightSidebar from '../components/right-sidebar'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -79,27 +80,30 @@ function WorktreeSidebar({
   )
 }
 
-/** Shows the dashboard only while its workstream still has the liaison on; otherwise opens the orchestrator chat. */
+/** Shows the dashboard while its workstream's host supports it; otherwise opens the orchestrator chat. */
 function WorkstreamDashboardRoute(): React.JSX.Element | null {
   const workstream = useAppStore((s) =>
     s.activeWorkstreamDashboardId ? s.workstreamsById[s.activeWorkstreamDashboardId] : undefined
   )
+  const hasDashboard = useAppStore((s) =>
+    s.activeWorkstreamDashboardId
+      ? selectWorkstreamHasDashboard(s, s.activeWorkstreamDashboardId)
+      : false
+  )
   const setActiveView = useAppStore((s) => s.setActiveView)
   const setRightSidebarOpen = useAppStore((s) => s.setRightSidebarOpen)
   const setRightSidebarTab = useAppStore((s) => s.setRightSidebarTab)
-  const liaisonSwitchedOff =
-    workstream !== undefined &&
-    workstream.archivedAt === null &&
-    workstream.settings.liaisonEnabled !== true
+  const hostCannotServeDashboard =
+    workstream !== undefined && workstream.archivedAt === null && !hasDashboard
 
   useEffect(() => {
-    if (workstream && liaisonSwitchedOff) {
+    if (workstream && hostCannotServeDashboard) {
       setActiveView('terminal')
       openWorkstreamOrchestrator(workstream, { setRightSidebarOpen, setRightSidebarTab })
     }
-  }, [workstream, liaisonSwitchedOff, setActiveView, setRightSidebarOpen, setRightSidebarTab])
+  }, [workstream, hostCannotServeDashboard, setActiveView, setRightSidebarOpen, setRightSidebarTab])
 
-  return liaisonSwitchedOff ? null : <WorkstreamDashboardPage />
+  return hostCannotServeDashboard ? null : <WorkstreamDashboardPage />
 }
 
 function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element {

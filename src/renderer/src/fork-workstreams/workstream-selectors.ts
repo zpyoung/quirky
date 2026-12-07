@@ -204,19 +204,27 @@ function hasPendingAsk(state: WorkstreamSessionState, paneKey: string): boolean 
   return (state.pendingAsksByPaneKey[paneKey] ?? []).some((ask) => !isTerminalAskStatus(ask.status))
 }
 
+const NO_SESSION_IDS: ReadonlySet<string> = new Set()
+
 function computeMemberSessions(
   state: WorkstreamSessionState,
-  workstream: Workstream
+  workstream: Workstream,
+  homeOnly?: { extraSessionIds: ReadonlySet<string> }
 ): WorkstreamMemberSession[] {
   const turnRecords = readAgentRowTurnRecords(state)
   const now = Date.now()
   const sessions: WorkstreamMemberSession[] = []
   const orchestratorSessionId = workstream.orchestrator.agentSessionId
+  const extraHomeSessionIds = homeOnly?.extraSessionIds ?? NO_SESSION_IDS
   for (const { workspaceKey, hostId } of workspacesOf(workstream)) {
     // earlier orchestrator sessions stay in the home folder after a restart; only the current one belongs
     const isHome =
       workspaceKey === workstream.home.workspaceKey && hostId === workstream.home.hostId
-    const belongs = (sessionId: string): boolean => !isHome || sessionId === orchestratorSessionId
+    if (homeOnly && !isHome) {
+      continue
+    }
+    const belongs = (sessionId: string): boolean =>
+      !isHome || sessionId === orchestratorSessionId || extraHomeSessionIds.has(sessionId)
     const worktreeId = worktreeIdForWorkspaceKey(workspaceKey)
     const structuredSessionIdByPaneKey = new Map<
       string,
@@ -473,7 +481,7 @@ export function selectWorkstreamHomeHostId(
   return environmentId ? toRuntimeExecutionHostId(environmentId) : workstream.home.hostId
 }
 
-/** Whether the workstream opens its dashboard instead of the orchestrator: capable host and liaison switched on. */
+/** Whether the workstream opens its dashboard instead of the orchestrator: an unarchived workstream on a host that advertises the liaison, whether or not the liaison is switched on. */
 export function selectWorkstreamHasDashboard(
   state: WorkstreamsSelectorState &
     WorkstreamOwnerState &
@@ -484,7 +492,66 @@ export function selectWorkstreamHasDashboard(
   return (
     workstream !== undefined &&
     workstream.archivedAt === null &&
-    workstream.settings.liaisonEnabled === true &&
     selectWorkstreamLiaisonCapable(state, selectWorkstreamHomeHostId(state, workstream))
   )
+}
+
+/** The single status the workstream's dashboard row shows, in priority order. */
+export type WorkstreamRowSignal =
+  | { kind: 'needs-you'; count: number }
+  | { kind: 'liaison-down' }
+  | { kind: 'working' }
+  | { kind: 'idle' }
+
+const LIAISON_DOWN_SIGNAL: WorkstreamRowSignal = { kind: 'liaison-down' }
+const WORKING_SIGNAL: WorkstreamRowSignal = { kind: 'working' }
+const IDLE_SIGNAL: WorkstreamRowSignal = { kind: 'idle' }
+
+const lastNeedsYouSignalById = new Map<string, WorkstreamRowSignal>()
+
+function homeSessionIsWorking(state: WorkstreamSessionState, workstream: Workstream): boolean {
+  const sessionIds = new Set<string>()
+  for (const sessionId of [
+    workstream.orchestrator.agentSessionId,
+    workstream.liaison?.agentSessionId
+  ]) {
+    if (sessionId) {
+      sessionIds.add(sessionId)
+    }
+  }
+  if (sessionIds.size === 0) {
+    return false
+  }
+  return computeMemberSessions(state, workstream, { extraSessionIds: sessionIds }).some(
+    (session) => sessionIds.has(session.sessionId) && session.phase === 'working'
+  )
+}
+
+/**
+ * What the dashboard row shows: decisions and worker sessions waiting on you, then a liaison that
+ * is on but stopped, then any session working, else nothing. Same object while the signal holds.
+ */
+export function selectWorkstreamRowSignal(
+  state: WorkstreamSessionState,
+  workstream: Workstream
+): WorkstreamRowSignal {
+  const rollup = selectWorkstreamRollup(state, workstream.id)
+  const needsYou = rollup.needsYou + selectWaitingDecisionCount(state, workstream.id)
+  if (needsYou > 0) {
+    const previous = lastNeedsYouSignalById.get(workstream.id)
+    if (previous?.kind === 'needs-you' && previous.count === needsYou) {
+      return previous
+    }
+    const next: WorkstreamRowSignal = { kind: 'needs-you', count: needsYou }
+    lastNeedsYouSignalById.set(workstream.id, next)
+    return next
+  }
+  lastNeedsYouSignalById.delete(workstream.id)
+  if (selectLiaisonState(state, workstream.id) === 'stopped') {
+    return LIAISON_DOWN_SIGNAL
+  }
+  if (rollup.working > 0 || homeSessionIsWorking(state, workstream)) {
+    return WORKING_SIGNAL
+  }
+  return IDLE_SIGNAL
 }

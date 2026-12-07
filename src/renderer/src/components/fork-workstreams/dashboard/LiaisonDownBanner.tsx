@@ -1,29 +1,11 @@
-import { useState } from 'react'
-import { toast } from 'sonner'
 import { AlertTriangle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store'
+import { useLiaisonEnable } from './use-liaison-enable'
 
 /** Shown while the liaison is switched on but stopped; Restart asks the owning host to relaunch it. */
 export function LiaisonDownBanner({ workstreamId }: { workstreamId: string }): React.JSX.Element {
-  const [pending, setPending] = useState(false)
-  const runWorkstreamMutation = useAppStore((state) => state.runWorkstreamMutation)
-
-  const restart = (): void => {
-    setPending(true)
-    runWorkstreamMutation(workstreamId, 'setLiaisonEnabled', { id: workstreamId, enabled: true })
-      .catch((error: unknown) =>
-        toast.error(
-          translate(
-            'components.fork-workstreams.dashboard.restartFailed',
-            'Could not restart the liaison'
-          ),
-          { description: error instanceof Error ? error.message : undefined }
-        )
-      )
-      .finally(() => setPending(false))
-  }
+  const { pending, enable } = useLiaisonEnable(workstreamId, 'restart')
 
   return (
     <div
@@ -38,7 +20,7 @@ export function LiaisonDownBanner({ workstreamId }: { workstreamId: string }): R
           'The liaison isn’t running, so worker questions reach you one at a time, as before.'
         )}
       </span>
-      <Button type="button" variant="outline" size="sm" disabled={pending} onClick={restart}>
+      <Button type="button" variant="outline" size="sm" disabled={pending} onClick={enable}>
         {translate('components.fork-workstreams.dashboard.restartLiaison', 'Restart liaison')}
       </Button>
     </div>
