@@ -476,7 +476,13 @@ function createWorkstreamPorts(
       }
     },
     releaseWorkers: (runId, workspaceKeys) => releaseLiveWorkers(runtime, runId, workspaceKeys),
-    terminalWorkersWaiting: (runId) => readTerminalWorkerWaits(runtime, runId)
+    terminalWorkersWaiting: (runId) => readTerminalWorkerWaits(runtime, runId),
+    quietWorkers: (runId, sinceIso) =>
+      runtime
+        .getOrchestrationDb()
+        .getStaleDispatches(sinceIso)
+        .filter((row) => row.run_id === runId)
+        .map((row) => ({ dispatchId: row.id, handle: row.assignee_handle }))
   }
 }
 

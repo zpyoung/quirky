@@ -44,6 +44,7 @@ type SupervisionPorts = Pick<
   | 'launchOrchestrator'
   | 'mintOrchestratorSessionId'
   | 'terminalWorkersWaiting'
+  | 'quietWorkers'
   | 'memberExists'
 >
 
@@ -292,6 +293,7 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
         escalations: escalationHandler,
         sessionWorkspace: ports.sessionWorkspace,
         terminalWorkersWaiting: ports.terminalWorkersWaiting,
+        quietWorkers: ports.quietWorkers,
         memberExists: ports.memberExists,
         workerExitReported: (args) => workerExitReported(runtime, args),
         sessionRecordExists: (sessionId) => {
