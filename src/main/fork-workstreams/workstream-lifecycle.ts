@@ -176,7 +176,8 @@ export class WorkstreamLifecycle {
       folderPath: record.home.folderPath,
       mode,
       workerCap: record.settings.workerCap,
-      liaison: record.settings.liaisonEnabled ?? false
+      liaison: record.settings.liaisonEnabled ?? false,
+      markReadyAfterQa: record.settings.markReadyAfterQa === true
     })
     try {
       await this.ports.launchOrchestrator({

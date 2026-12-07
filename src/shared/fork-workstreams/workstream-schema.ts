@@ -134,7 +134,8 @@ export const workstreamSchema: z.ZodType<Workstream, unknown> = z.looseObject({
     workerCap: workerCapSchema.default(DEFAULT_WORKER_CAP),
     defaultWorkerAgent: z.string().nullable(),
     liaisonEnabled: z.boolean().default(false),
-    autoApproveWorkerStarts: z.boolean().default(false)
+    autoApproveWorkerStarts: z.boolean().default(false),
+    markReadyAfterQa: z.boolean().default(false)
   }),
   home: homeSchema,
   orchestrator: z.looseObject({

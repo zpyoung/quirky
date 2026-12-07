@@ -33,7 +33,9 @@
         "turnOnLiaison": "Activer la liaison",
         "turnOnLiaisonFailed": "Impossible d’activer la liaison",
         "autoApproveWorkerStarts": "Lancer des workers sans demander",
-        "autoApproveWorkerStartsHint": "Dans les worktrees des dépôts où ce workstream travaille déjà"
+        "autoApproveWorkerStartsHint": "Dans les worktrees des dépôts où ce workstream travaille déjà",
+        "markReadyAfterQa": "Marquer les PR prêtes pour revue après QA",
+        "markReadyAfterQaHint": "Une fois sa QA réussie ; la fusion reste à vous"
       }
     }
   }

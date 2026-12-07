@@ -504,8 +504,13 @@ describe('orchestration RPC methods', () => {
         expect(result).toMatchObject({
           state: 'failed',
           failedStage: 'agent_readiness',
-          lastError: `Agent startup blocked: ${expectedReason}`
+          lastError: expect.stringMatching(
+            new RegExp(`^Agent startup blocked: ${expectedReason.replace(/[()]/g, '\\$&')}\\. `)
+          )
         })
+        if (blockedReason === 'codex-update-prompt') {
+          expect(result.lastError).toContain('showing its own update prompt')
+        }
         expect(runtime.sendTerminalAgentPrompt).not.toHaveBeenCalled()
       }
     )

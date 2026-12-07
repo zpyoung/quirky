@@ -3,7 +3,7 @@ import { translate } from '@/i18n/i18n'
 import type { WorkstreamSettings } from '../../../../shared/fork-workstreams/workstream-types'
 import { DecisionActionError, useWorkstreamMutationAction } from './WorkstreamDecisionBatchRow'
 
-type PermissionKey = 'autoApproveWorkerStarts'
+type PermissionKey = 'autoApproveWorkerStarts' | 'markReadyAfterQa'
 
 function PermissionRow({
   label,
@@ -61,6 +61,19 @@ export function WorkstreamPermissionSwitches({
         checked={settings.autoApproveWorkerStarts === true}
         disabled={action.pending}
         onChange={(checked) => set('autoApproveWorkerStarts', checked)}
+      />
+      <PermissionRow
+        label={translate(
+          'components.fork-workstreams.panel.markReadyAfterQa',
+          'Mark PRs ready for review after QA'
+        )}
+        description={translate(
+          'components.fork-workstreams.panel.markReadyAfterQaHint',
+          'Once its QA passes; merging stays with you'
+        )}
+        checked={settings.markReadyAfterQa === true}
+        disabled={action.pending}
+        onChange={(checked) => set('markReadyAfterQa', checked)}
       />
       <DecisionActionError error={action.error} />
     </section>

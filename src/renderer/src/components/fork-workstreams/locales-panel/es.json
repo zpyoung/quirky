@@ -33,7 +33,9 @@
         "turnOnLiaison": "Activar el enlace",
         "turnOnLiaisonFailed": "No se pudo activar el enlace",
         "autoApproveWorkerStarts": "Iniciar workers sin preguntar",
-        "autoApproveWorkerStartsHint": "En worktrees de repos en los que este workstream ya trabaja"
+        "autoApproveWorkerStartsHint": "En worktrees de repos en los que este workstream ya trabaja",
+        "markReadyAfterQa": "Marcar PR listos para revisión tras QA",
+        "markReadyAfterQaHint": "Cuando pase su QA; fusionar sigue siendo cosa tuya"
       }
     }
   }

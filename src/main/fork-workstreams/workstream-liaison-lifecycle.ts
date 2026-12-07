@@ -279,6 +279,21 @@ export class WorkstreamLiaisonSignals {
     )
   }
 
+  /** Tells a running orchestrator, whose preamble was fixed at launch, that the user changed mark-ready. */
+  markReadyChanged(id: string, allowed: boolean): void {
+    this.send(
+      id,
+      {
+        kind: 'settings-changed',
+        subject: randomUUID(),
+        summary: allowed
+          ? 'The user now lets you mark your draft PR ready for review once your QA passes on its final head. Never merge it.'
+          : 'The user turned off marking PRs ready for review. Leave PRs as drafts.'
+      },
+      'orchestrator'
+    )
+  }
+
   /** Wakes the liaison with an orchestrator report, only while it is running. */
   orchestratorReport(id: string, text: string, refs?: Partial<DecisionRefs>): void {
     if (!this.liaisonIsRunning(id)) {

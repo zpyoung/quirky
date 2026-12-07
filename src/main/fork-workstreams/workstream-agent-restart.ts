@@ -244,7 +244,8 @@ export class AgentRestart {
           folderPath: record.home.folderPath,
           mode: 'restart',
           workerCap: record.settings.workerCap,
-          liaison: record.settings.liaisonEnabled ?? false
+          liaison: record.settings.liaisonEnabled ?? false,
+          markReadyAfterQa: record.settings.markReadyAfterQa === true
         })
       : buildLiaisonPreamble({
           workstreamName: record.name,
