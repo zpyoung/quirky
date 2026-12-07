@@ -2,13 +2,17 @@ import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { X } from 'lucide-react-native'
 import { formatScreenContextEnvelope } from '../../../src/shared/avatar/avatar-envelopes'
-import type { ScreenContext } from '../../../src/shared/avatar/avatar-types'
+import type { InboxItem, ScreenContext } from '../../../src/shared/avatar/avatar-types'
 import type { AvatarThreadResult } from '../../../src/shared/rpc-contract/avatar-params'
 import { triggerError, triggerSelection } from '../platform/haptics'
 import type { MobileNativeChatTab } from '../session/mobile-native-chat-eligibility'
 import { mobileNativeChatScopeKey } from '../session/mobile-native-chat-scope-key'
 import { structuredAgentSessionHostSupport } from '../session/mobile-structured-agent-session-host-support'
 import { MobileNativeChatOverlay } from '../session/MobileNativeChatOverlay'
+import {
+  MobileNativeChatClaimContext,
+  type MobileNativeChatClaimRenders
+} from '../session/mobile-native-chat-claim-context'
 import { useMobileNativeChatController } from '../session/use-mobile-native-chat-controller'
 import { useMobileNativeChatFileAttachments } from '../session/use-mobile-native-chat-file-attachments'
 import { useMobileNativeChatImageAttachments } from '../session/use-mobile-native-chat-image-attachments'
@@ -18,6 +22,8 @@ import { useMobileSendCompletionGeneration } from '../session/use-mobile-send-co
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
+import { avatarClaimTurnIds, sameAvatarClaimTurnIds } from './avatar-claim-turns'
+import { AvatarClaimSourceContext, avatarClaimRender, type AvatarClaimSource } from './AvatarClaim'
 
 const ignoreToast = (): void => {}
 const ignoreBlur = (): void => {}
@@ -59,6 +65,8 @@ export function AvatarChat({
   agent,
   locked,
   screenContext,
+  items,
+  transcriptHidden,
   keyboardInset
 }: {
   client: RpcClient | null
@@ -69,6 +77,10 @@ export function AvatarChat({
   agent: string
   locked: boolean
   screenContext: ScreenContext | null
+  /** The inbox items the avatar last reported, which its relayed claims cite. */
+  items: readonly InboxItem[]
+  /** A card stands alone above the composer, as the thread hides under it. */
+  transcriptHidden: boolean
   keyboardInset: number
 }) {
   const { sessionId, tabId, worktreeId } = thread
@@ -161,30 +173,50 @@ export function AvatarChat({
     onBlur: ignoreBlur,
     surfaceKey: scopeKey ?? ''
   })
+  const messages = controller.nativeChatSession.messages
+  const turnJournal = controller.nativeChatTurnJournal
+  const turnIds = useMemo(() => avatarClaimTurnIds(messages, turnJournal), [messages, turnJournal])
+  // rows read claims through context, so a streamed frame that moves no turn must not redraw them
+  const [heldTurnIds, setHeldTurnIds] = useState(turnIds)
+  const turnsMoved = !sameAvatarClaimTurnIds(heldTurnIds, turnIds)
+  if (turnsMoved) {
+    setHeldTurnIds(turnIds)
+  }
+  const shownTurnIds = turnsMoved ? turnIds : heldTurnIds
+  const claimRenders = useMemo<MobileNativeChatClaimRenders>(
+    () => (messageId) => avatarClaimRender(shownTurnIds.get(messageId) ?? null),
+    [shownTurnIds]
+  )
+  const claimSource = useMemo<AvatarClaimSource>(() => ({ client, items }), [client, items])
   const chip: ReactNode =
     screenContext !== null && !contextSkipped && !locked ? (
       <ContextChip context={screenContext} onClear={() => setSkippedContext(screenContext)} />
     ) : null
   return (
-    <MobileNativeChatOverlay
-      controller={controller}
-      onOpenFile={ignoreFileOpen}
-      images={images}
-      structuredComposer={structuredComposer}
-      onMicPress={undefined}
-      micActive={false}
-      dictationMode={undefined}
-      onMicPressIn={ignoreBlur}
-      onMicPressOut={ignoreBlur}
-      inputLockReason={locked || !connected ? 'disconnected' : null}
-      sendErrorMessage={sendError.message}
-      onClearSendError={sendError.clear}
-      sendSurfaceId={scopeKey ?? ''}
-      sessionId={sessionId}
-      getSendCompletionGeneration={getSendCompletionGeneration}
-      keyboardInset={keyboardInset}
-      composerAccessory={chip}
-    />
+    <AvatarClaimSourceContext.Provider value={claimSource}>
+      <MobileNativeChatClaimContext.Provider value={claimRenders}>
+        <MobileNativeChatOverlay
+          controller={controller}
+          onOpenFile={ignoreFileOpen}
+          images={images}
+          structuredComposer={structuredComposer}
+          onMicPress={undefined}
+          micActive={false}
+          dictationMode={undefined}
+          onMicPressIn={ignoreBlur}
+          onMicPressOut={ignoreBlur}
+          inputLockReason={locked || !connected ? 'disconnected' : null}
+          sendErrorMessage={sendError.message}
+          onClearSendError={sendError.clear}
+          sendSurfaceId={scopeKey ?? ''}
+          sessionId={sessionId}
+          getSendCompletionGeneration={getSendCompletionGeneration}
+          keyboardInset={keyboardInset}
+          composerAccessory={chip}
+          transcriptHidden={transcriptHidden}
+        />
+      </MobileNativeChatClaimContext.Provider>
+    </AvatarClaimSourceContext.Provider>
   )
 }
 

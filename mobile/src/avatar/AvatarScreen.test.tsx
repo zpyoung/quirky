@@ -18,12 +18,47 @@ const mocks = vi.hoisted(() => {
   return Object.assign(shown, {
     answerAvatarItem: vi.fn(),
     refresh: vi.fn(),
-    replace: vi.fn()
+    replace: vi.fn(),
+    readAvatarCheck: vi.fn(),
+    // the avatar's reply in the thread, in its own turn
+    reply: 'PR #418 is green [[checked:chk_1]], and [[checked:chk_old]] was not.',
+    session: {
+      messages: [
+        { id: 'u1', role: 'user', blocks: [], timestamp: null, source: 'transcript' },
+        { id: 'a1', role: 'assistant', blocks: [], timestamp: null, source: 'transcript' }
+      ]
+    },
+    turnJournal: {
+      submissions: [],
+      items: [
+        { itemId: 'u1', revision: 0, sequence: 1, observedAt: 1, turnScope: { kind: 'thread' } },
+        {
+          itemId: 'rec1',
+          revision: 0,
+          sequence: 2,
+          observedAt: 2,
+          turnScope: { kind: 'thread' },
+          body: { kind: 'turn', turnId: 'turn-a', state: 'completed', userItemId: 'u1' }
+        },
+        {
+          itemId: 'a1',
+          revision: 0,
+          sequence: 3,
+          observedAt: 3,
+          turnScope: { kind: 'turn', turnItemId: 'rec1' },
+          body: { kind: 'message', role: 'assistant', blocks: [] }
+        }
+      ].map((entry) =>
+        entry.body ? entry : { ...entry, body: { kind: 'message', role: 'user', blocks: [] } }
+      )
+    }
   })
 })
 
 vi.mock('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',
+  Linking: { openURL: async () => {} },
+  Platform: { OS: 'ios' },
   Pressable: 'Pressable',
   ScrollView: 'ScrollView',
   StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
@@ -54,11 +89,32 @@ vi.mock('./use-avatar', () => ({
   answerAvatarItem: mocks.answerAvatarItem
 }))
 vi.mock('../fork-workstreams/use-workstreams', () => ({ useWorkstreams: () => [] }))
-vi.mock('../session/MobileNativeChatOverlay', () => ({
-  MobileNativeChatOverlay: 'MobileNativeChatOverlay'
+vi.mock('../components/pr-sidebar/MermaidDiagram', () => ({ MermaidDiagram: 'MermaidDiagram' }))
+vi.mock('./avatar-claim-reads', () => ({
+  readAvatarCheck: mocks.readAvatarCheck,
+  readAvatarLogEntry: async () => null
 }))
+// the overlay's own rows are out of scope; the avatar's reply draws through the claim context it gets
+vi.mock('../session/MobileNativeChatOverlay', async () => {
+  const { createElement, useContext } = await import('react')
+  const { MobileMarkdown } = await import('../components/MobileMarkdown')
+  const { MobileNativeChatClaimContext } =
+    await import('../session/mobile-native-chat-claim-context')
+  return {
+    MobileNativeChatOverlay: (props: Record<string, unknown>) => {
+      const claims = useContext(MobileNativeChatClaimContext)
+      return createElement(
+        'MobileNativeChatOverlay',
+        props,
+        createElement(MobileMarkdown, { content: mocks.reply, renderClaim: claims?.('a1') })
+      )
+    }
+  }
+})
 vi.mock('../session/use-mobile-native-chat-controller', () => ({
   useMobileNativeChatController: () => ({
+    nativeChatSession: mocks.session,
+    nativeChatTurnJournal: mocks.turnJournal,
     nativeChatAgent: 'claude',
     nativeChatCommandRefusalCauses: null,
     nativeChatSessionOptions: null,
@@ -192,7 +248,28 @@ function press(label: string): Promise<void> {
 beforeEach(() => {
   mocks.answerAvatarItem.mockReset()
   mocks.refresh.mockReset()
+  mocks.readAvatarCheck.mockReset().mockImplementation(async (_client: unknown, checkId: string) =>
+    checkId === 'chk_1' || checkId === 'chk_old'
+      ? {
+          id: checkId,
+          sessionId: 'sess-avatar',
+          turnId: checkId === 'chk_1' ? 'turn-a' : 'turn-earlier',
+          verb: 'review.checks',
+          target: null,
+          facts: { label: 'PR #418', state: 'green' },
+          at: 0
+        }
+      : null
+  )
 })
+
+function overlay(): ReactTestInstance {
+  return tree.root.find((node) => isHost(node, 'MobileNativeChatOverlay'))
+}
+
+function flatten(node: ReactTestInstance | string): string {
+  return typeof node === 'string' ? node : node.children.map(flatten).join('')
+}
 
 afterEach(() => {
   act(() => tree?.unmount())
@@ -289,5 +366,45 @@ describe('AvatarScreen', () => {
     mocks.avatar = avatarWith([], { status: 'down', downReason: 'crashed' })
     act(() => tree.update(screen('connected')))
     expect(tree.root.findAll((node) => node.props.accessibilityRole === 'alert')).toHaveLength(1)
+  })
+
+  it('draws the reply’s claim markers as a chip from its own turn or plain text, never raw', async () => {
+    mocks.avatar = avatarWith([])
+    render()
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    const chips = tree.root.findAll((node) => node.props.testID === 'avatar-claim-checked')
+    expect(chips).toHaveLength(1)
+    expect(flatten(chips[0]!)).toContain('PR #418 · green · checked')
+    expect(flatten(overlay())).toContain('PR #418 is green')
+    expect(flatten(overlay())).not.toContain('[[')
+  })
+
+  it('shows a card alone over the composer, and no count while the avatar is down', () => {
+    const blocked = item('itm_1', 'workstream-decision', 'Add decimal.js to web?', {
+      blocked: true,
+      source: {
+        kind: 'workstream',
+        id: 'dec_1',
+        workstreamId: 'ACME-412',
+        worktreeId: 'repo::/src/tax-ui'
+      }
+    })
+    mocks.avatar = avatarWith([blocked])
+    render()
+    expect(overlay().props.transcriptHidden).toBe(true)
+    expect(texts()).toContain('1 need you')
+    expect(texts()).toContain('1 of 1 · blocks tax-ui')
+    expect(texts()).toContain('ACME-412 · Workstream decision')
+
+    mocks.avatar = avatarWith([blocked], { status: 'down', downReason: 'crashed' })
+    act(() => tree.update(screen()))
+    expect(cards()).toHaveLength(1)
+    expect(texts()).not.toContain('1 need you')
+
+    mocks.avatar = avatarWith([])
+    act(() => tree.update(screen()))
+    expect(overlay().props.transcriptHidden).toBe(false)
   })
 })
