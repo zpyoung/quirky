@@ -1,7 +1,11 @@
 import { z } from 'zod'
-import type { AvatarRuleContext } from '../../shared/avatar/avatar-rules'
+import {
+  inboxItemRuleContext,
+  scopeNeedsItemHost,
+  type AvatarRuleContext
+} from '../../shared/avatar/avatar-rules'
 import type { AvatarTargetState } from '../../shared/avatar/avatar-verb-definition'
-import type { AvatarTarget } from '../../shared/avatar/avatar-types'
+import type { AvatarRule, AvatarTarget, InboxItem } from '../../shared/avatar/avatar-types'
 import { localWatcherTarget } from '../../shared/avatar/avatar-verb-arg-schemas'
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
@@ -136,13 +140,61 @@ async function worktreeRepo(
   return { repoId: worktree.repoId, projectId: worktree.projectId ?? null }
 }
 
+function projectHolding(projectList: unknown, repoId: string): string | null {
+  const { projects } = PROJECT_LIST.parse(projectList)
+  return projects.find((project) => project.sourceRepoIds.includes(repoId))?.id ?? null
+}
+
 async function repoProject(
   rpc: AvatarRpcPort,
   target: AvatarTarget,
   repoId: string
 ): Promise<string | null> {
-  const { projects } = parsed(PROJECT_LIST, await read(rpc, target, 'project.list', {}), target)
-  return projects.find((project) => project.sourceRepoIds.includes(repoId))?.id ?? null
+  const projectList = await read(rpc, target, 'project.list', {})
+  try {
+    return projectHolding(projectList, repoId)
+  } catch (error) {
+    throw new AvatarTargetUnresolvedError(target, error)
+  }
+}
+
+/**
+ * An inbox item's rule context with the repo and project read from its host, since items record
+ * a worktree and sometimes a repo but never a project. Throws when a read it needs fails.
+ */
+export async function resolveInboxItemRuleContext(
+  rpc: AvatarRpcPort,
+  item: Pick<InboxItem, 'hostId' | 'source'>
+): Promise<AvatarRuleContext> {
+  const recorded = inboxItemRuleContext(item)
+  let { repoId } = recorded
+  let projectId: string | null = null
+  if (repoId === null && item.source.worktreeId) {
+    const { worktree } = WORKTREE_SHOW.parse(
+      await rpc.call(item.hostId, 'worktree.show', { worktree: item.source.worktreeId })
+    )
+    repoId = worktree.repoId
+    projectId = worktree.projectId ?? null
+  }
+  if (projectId === null && repoId !== null) {
+    projectId = projectHolding(await rpc.call(item.hostId, 'project.list', {}), repoId)
+  }
+  return { ...recorded, repoId, projectId }
+}
+
+/**
+ * The rule context the gate checks `avatar_settle` rules against: read from the item's host only
+ * when an active repo or project rule on `avatar_settle` needs it. Throws when that read fails.
+ */
+export async function inboxItemRuleContextFor(
+  rpc: AvatarRpcPort,
+  item: Pick<InboxItem, 'hostId' | 'source'>,
+  activeRules: readonly AvatarRule[]
+): Promise<AvatarRuleContext> {
+  const needsHost = activeRules.some(
+    (rule) => rule.action?.verb === 'avatar_settle' && scopeNeedsItemHost(rule.scope)
+  )
+  return needsHost ? resolveInboxItemRuleContext(rpc, item) : inboxItemRuleContext(item)
 }
 
 type WorkstreamRecord = z.infer<typeof WORKSTREAM_GET>['workstream']

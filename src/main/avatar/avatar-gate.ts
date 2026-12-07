@@ -2,7 +2,6 @@ import { z } from 'zod'
 import { inboxItemTargetKeys } from '../../shared/avatar/avatar-hold-keys'
 import {
   actionRuleVerdict,
-  inboxItemRuleContext,
   ruleAddsIrreversible,
   ruleRemovalOutcome,
   type AvatarRuleContext
@@ -50,6 +49,7 @@ import {
   AvatarTargetUnresolvedError,
   folderHasActiveAgent,
   readAvatarTargetState,
+  inboxItemRuleContextFor,
   resolveAvatarTarget,
   startedTarget,
   type ResolvedAvatarTarget
@@ -284,7 +284,7 @@ export class AvatarGate {
         z.looseObject({ itemId: z.string() }).parse(args).itemId
       )
       if (item !== null) {
-        context = inboxItemRuleContext(item)
+        context = await this.settleItemContext(frame, item)
       }
     }
     this.applyActionRules(frame, context)
@@ -351,6 +351,20 @@ export class AvatarGate {
         })
       }
       throw error
+    }
+  }
+
+  private async settleItemContext(frame: CallFrame, item: InboxItem): Promise<AvatarRuleContext> {
+    try {
+      return await inboxItemRuleContextFor(this.deps.rpc, item, this.deps.stores.rules.listActive())
+    } catch {
+      const detail = { itemId: item.id }
+      throw this.refuse(
+        frame,
+        'avatar_target_unresolved',
+        `Couldn't read ${item.id}'s scope`,
+        detail
+      )
     }
   }
 

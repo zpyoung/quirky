@@ -180,6 +180,38 @@ describe('AvatarGate rule scope', () => {
     expect(harness.rpc.mutations()).toEqual([])
   })
 
+  it("binds a project's refuse on avatar_settle to an item whose worktree is in that project", async () => {
+    const harness = createGateHarness(inboxTurn([loopKey('loop-billing')]))
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'project.list', () => ({
+      projects: [{ id: 'proj-payments', sourceRepoIds: ['repo-billing'] }]
+    }))
+    harness.stores.rules.add(
+      {
+        text: 'never settle payments items',
+        kind: 'action',
+        action: { verb: 'avatar_settle', effect: 'refuse' },
+        scope: { kind: 'project', id: 'proj-payments' }
+      },
+      'user'
+    )
+    const item = harness.stores.inbox.save(
+      inboxItem({
+        kind: 'loop-paused',
+        holdKey: 'loop:loop-billing:paused',
+        source: { kind: 'loop', id: 'loop-billing', worktreeId: BILLING_WORKTREE }
+      })
+    )
+
+    const error = await gateError(
+      harness.gate.invoke(SESSION_ID, {
+        verb: 'avatar_settle',
+        args: { itemId: item.id, ruleId: 'arul_any', answer: { optionId: 'resume' } }
+      })
+    )
+    expect(error.code).toBe('avatar_rule_refused')
+    expect(harness.stores.inbox.get(item.id)?.state).toBe('held')
+  })
+
   it("applies a project rule to an automation in that project, by its run context or its legacy repo's project", async () => {
     const harness = createGateHarness(userTurn('edit the nightly automations'))
     harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'project.list', () => ({

@@ -66,13 +66,28 @@ function recordingRunner(): {
         }
       case 'loops:get':
         return { pauseReason: 'cap-iterations', config: { caps: { maxIterations: 10 } } }
+      case 'project.list':
+        return { projects: [{ id: 'proj-payments', sourceRepoIds: ['repo-billing'] }] }
+      case 'worktree.show': {
+        const worktree = z.object({ worktree: z.string() }).parse(params).worktree
+        return { worktree: { id: worktree, repoId: worktree.split('::')[0] } }
+      }
       default:
         return { ok: true }
     }
   }
   const actions = (): string[] =>
     calls
-      .filter((call) => !['ask.snapshot', 'heimdall:detail', 'loops:get'].includes(call.method))
+      .filter(
+        (call) =>
+          ![
+            'ask.snapshot',
+            'heimdall:detail',
+            'loops:get',
+            'project.list',
+            'worktree.show'
+          ].includes(call.method)
+      )
       .map((call) => call.method)
   return { calls, run, actions }
 }
@@ -174,6 +189,50 @@ describe('avatar_settle', () => {
       expect(stores.log.list().map((entry) => entry.kind)).toEqual(['settled-for-you'])
     })
   }
+
+  it('settles under a project rule only items whose repo, recorded or read from the worktree, is in that project', async () => {
+    const ruleId = stores.rules.add(
+      {
+        text: 'resume payments loops',
+        kind: 'judgment',
+        action: null,
+        scope: { kind: 'project', id: 'proj-payments' },
+        coversKinds: ['loop-paused']
+      },
+      'user'
+    ).id
+    const loopIn = (holdKey: string, source: InboxItem['source']) =>
+      save({ kind: 'loop-paused', holdKey, source })
+    const byWorktree = loopIn('loop:loop_1:paused', {
+      kind: 'loop',
+      id: 'loop_1',
+      worktreeId: 'repo-billing::/work/billing'
+    })
+    const byRepo = loopIn('loop:loop_2:paused', {
+      kind: 'loop',
+      id: 'loop_2',
+      repoId: 'repo-billing'
+    })
+    const outside = loopIn('loop:loop_3:paused', {
+      kind: 'loop',
+      id: 'loop_3',
+      worktreeId: 'repo-web::/work/web'
+    })
+    const settle = (itemId: string) =>
+      settlement.run(
+        'avatar_settle',
+        { itemId, ruleId, answer: { optionId: 'resume' } },
+        { sessionId: 's', turn: null }
+      )
+
+    await expect(settle(byWorktree.id)).resolves.toMatchObject({ item: { state: 'settled' } })
+    await expect(settle(byRepo.id)).resolves.toMatchObject({ item: { state: 'settled' } })
+    expect(await settleError(outside.id, ruleId, { optionId: 'resume' })).toMatchObject({
+      code: 'avatar_cannot_settle',
+      detail: { reason: 'rule-out-of-scope' }
+    })
+    expect(stores.inbox.get(outside.id)?.state).toBe('held')
+  })
 
   it('grants more iterations for a loop that stopped at its iteration cap', async () => {
     const saved = save({ kind: 'loop-cap', holdKey: 'loop:loop_1:cap-reached' })
