@@ -1804,8 +1804,8 @@ export class WorkstreamPipelines {
       (later) => later.continueSession || later.rounds?.fix?.continueSession
     )
     const lastContinuableBindingId = laterStageMayContinue
-      ? [...found.state.sessions]
-          .reverse()
+      ? found.state.sessions
+          .toReversed()
           .find(
             (b) =>
               b.endedAt === null &&
@@ -2187,7 +2187,7 @@ export class WorkstreamPipelines {
 
     for (const memberKey of memberKeys) {
       const matchingVerdicts = state.verdicts.filter((v) => v.memberKey === memberKey)
-      const latest = matchingVerdicts[matchingVerdicts.length - 1]
+      const latest = matchingVerdicts.at(-1)
       if (!latest) {
         failedMemberKeys.push(memberKey)
         failureReasons.push(`No reviewer verdict recorded for ${memberKey}`)

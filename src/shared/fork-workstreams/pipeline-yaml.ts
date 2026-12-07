@@ -33,7 +33,7 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 function isValidationTab(value: unknown): value is PipelineValidationTab {
   return (
     typeof value === 'string' &&
-    (PIPELINE_VALIDATION_TAB_VALUES as readonly string[]).includes(value)
+    PIPELINE_VALIDATION_TAB_VALUES.some((tab) => tab === value)
   )
 }
 
@@ -54,6 +54,7 @@ function tabForStagePathSegment(segment: string | undefined): PipelineValidation
       return 'skip'
     case 'limits':
       return 'limits'
+    case undefined:
     default:
       return 'instructions'
   }

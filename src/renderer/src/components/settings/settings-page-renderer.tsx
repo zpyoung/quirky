@@ -1,4 +1,4 @@
-import { ActiveSettingsSectionProvider } from './SettingsSection'
+import { ActiveSettingsSectionProvider, SettingsSection } from './SettingsSection'
 import { SettingsContentScrollElementProvider } from './settings-content-scroll-element'
 import { SettingsSidebar } from './SettingsSidebar'
 import { cn } from '@/lib/utils'
@@ -52,7 +52,6 @@ import {
 } from './settings-advanced-section-renderers'
 import { renderProjectSettingsSections } from './settings-project-section-renderer'
 import { ForkSessionHandoffSettingsSection } from './fork-session-handoff/ForkSessionHandoffSettingsSection'
-import { SettingsSection } from './SettingsSection'
 import { PipelinesSettingsSection } from './pipelines/PipelinesSettingsSection'
 import {
   SettingsHostScopePicker,

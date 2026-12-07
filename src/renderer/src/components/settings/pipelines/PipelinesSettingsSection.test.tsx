@@ -16,12 +16,19 @@ import type {
 } from '../../../../../shared/fork-workstreams/workstream-pipeline-types'
 import type { WorkstreamsBridge } from '../../../../../shared/fork-workstreams/workstreams-bridge-contract'
 
-const mocks = vi.hoisted(() => ({
-  bridge: null as Partial<WorkstreamsBridge> | null,
-  discoverSkills: vi.fn(async () => ({
+const mocks = vi.hoisted(() => {
+  const discoverSkills = vi.fn(async () => ({
     skills: [{ name: 'systematic-debugging' }, { name: 'brainstorming' }]
   }))
-}))
+  const hoisted: {
+    bridge: Partial<WorkstreamsBridge> | null
+    discoverSkills: typeof discoverSkills
+  } = {
+    bridge: null,
+    discoverSkills
+  }
+  return hoisted
+})
 
 vi.mock('@monaco-editor/react', () => ({
   default: (props: {
