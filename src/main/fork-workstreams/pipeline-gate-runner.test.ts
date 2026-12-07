@@ -8,6 +8,7 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -976,5 +977,127 @@ describe('PipelineGateRunner', () => {
     expect(existsSync(strayWorktree)).toBe(false)
     expect(readFileSync(join(repoDir, 'repro.test.js'), 'utf8')).not.toBe('overlaid-dirty\n')
     expect(lstatSync(repoDir).isDirectory()).toBe(true)
+  })
+
+  it('refuses symlink testFilePath targets and parent dirs without touching external files', async () => {
+    const outsideDir = join(root, 'outside')
+    mkdirSync(outsideDir, { recursive: true })
+    const outsideFile = join(outsideDir, 'secret.txt')
+    const outsideNested = join(outsideDir, 'nested.test.js')
+    const outsideBaseOnly = join(outsideDir, 'base-only.test.js')
+    writeFileSync(outsideFile, 'do-not-overwrite\n', 'utf8')
+    writeFileSync(outsideNested, 'nested-untouched\n', 'utf8')
+    writeFileSync(outsideBaseOnly, 'base-untouched\n', 'utf8')
+
+    initRepo(repoDir, { 'app.txt': 'v1\n' })
+    symlinkSync(outsideFile, join(repoDir, 'linked.test.js'))
+    symlinkSync(outsideDir, join(repoDir, 'linked-dir'))
+    symlinkSync(outsideDir, join(repoDir, 'base-only-dir'))
+    runGit(repoDir, ['add', 'linked.test.js', 'linked-dir', 'base-only-dir'])
+    runGit(repoDir, ['commit', '-m', 'add symlinks'])
+    const baseOid = runGit(repoDir, ['rev-parse', 'HEAD'])
+
+    // Replace base-only-dir symlink at fix commit so only startingCommit contains the symlink.
+    runGit(repoDir, ['rm', 'base-only-dir'])
+    mkdirSync(join(repoDir, 'base-only-dir'), { recursive: true })
+    writeFileSync(join(repoDir, 'base-only-dir', 'base-only.test.js'), 'process.exit(0)\n', 'utf8')
+    runGit(repoDir, ['add', 'base-only-dir/base-only.test.js'])
+    runGit(repoDir, ['commit', '-m', 'replace base-only-dir'])
+
+    workspaces.set('worktree:wt-1', { kind: 'git', path: repoDir, repoId: 'repo-1', branch: 'feat/test' })
+    const { sha256 } = await new PipelineLockedTests(userDataDir).save({
+      workstreamId: 'ws_01',
+      pipelineRunId: 'prun_01',
+      stageId: 'reproduce',
+      utf8: 'console.log("OVERWRITTEN"); process.exit(1)\n'
+    })
+    const runner = createRunner()
+    const ws = makeWorkstream()
+    const reproStage = makeStage({ kind: 'evidence', check: 'test-fails-now', timeoutSeconds: 10, attempts: 3 })
+    const fixStage = makeStage({ kind: 'evidence', check: 'fails-at-base-passes-now', timeoutSeconds: 10, attempts: 3 }, 'fix')
+
+    const reproRes = await runner.runGate({
+      workstream: ws,
+      stage: reproStage,
+      stageRun: makeStageRun({ declaredTest: { memberKey: 'worktree:wt-1', command: 'printf "      Tests  1 failed (1)\\n"; exit 1', testFilePath: 'linked.test.js' } }),
+      members: ws.members
+    })
+    expect(reproRes[0].status).toBe('check-error')
+    expect(readFileSync(outsideFile, 'utf8')).toBe('do-not-overwrite\n')
+
+    for (const [testFilePath, target, expected] of [
+      ['linked-dir/nested.test.js', outsideNested, 'nested-untouched\n'],
+      ['base-only-dir/base-only.test.js', outsideBaseOnly, 'base-untouched\n']
+    ] as const) {
+      const res = await runner.runGate({
+        workstream: ws,
+        stage: fixStage,
+        stageRun: makeStageRun({
+          stageId: 'fix',
+          startingCommitByMember: { 'worktree:wt-1': baseOid },
+          lockedTest: { memberKey: 'worktree:wt-1', hostId: LOCAL_EXECUTION_HOST_ID, command: `node ${testFilePath}`, testFilePath, commitOid: baseOid, contentsSha256: sha256 }
+        }),
+        members: ws.members
+      })
+      expect(res[0].status).toBe('check-error')
+      expect(readFileSync(target, 'utf8')).toBe(expected)
+    }
+  })
+
+  it('aborts restore and leaves tracked edits intact when saving the recovery patch fails', async () => {
+    initRepo(repoDir, { 'tracked.txt': 'original\n' })
+    workspaces.set('worktree:wt-1', { kind: 'git', path: repoDir, repoId: 'repo-1', branch: 'feat/test' })
+    const runner = createRunner()
+    const ws = makeWorkstream()
+    const stage = makeStage({ kind: 'evidence', check: 'shell', command: 'echo "kept-on-failure" > tracked.txt', timeoutSeconds: 10, attempts: 3 })
+
+    runGit(repoDir, ['config', 'diff.external', '/usr/bin/false'])
+    const diffFailRes = await runner.runGate({ workstream: ws, stage, stageRun: makeStageRun(), members: ws.members })
+    expect(diffFailRes[0].status).toBe('check-error')
+    expect(readFileSync(join(repoDir, 'tracked.txt'), 'utf8')).toBe('kept-on-failure\n')
+
+    runGit(repoDir, ['config', '--unset', 'diff.external'])
+    runGit(repoDir, ['checkout', '--', 'tracked.txt'])
+    const wsRestoreParent = join(userDataDir, 'workstream-pipelines', ws.id)
+    mkdirSync(wsRestoreParent, { recursive: true })
+    writeFileSync(join(wsRestoreParent, 'gate-restores'), 'blocking-file', 'utf8')
+
+    const writeFailRes = await runner.runGate({ workstream: ws, stage, stageRun: makeStageRun(), members: ws.members })
+    expect(writeFailRes[0].status).toBe('check-error')
+    expect(readFileSync(join(repoDir, 'tracked.txt'), 'utf8')).toBe('kept-on-failure\n')
+  })
+
+  it('preserves peer gate intent file when overlay restore fails during reconcilePeerGateRuns', async () => {
+    initRepo(repoDir, { 'repro.test.js': 'committed\n' })
+    writeFileSync(join(repoDir, 'repro.test.js'), 'overlaid-dirty\n', 'utf8')
+    const indexLockPath = join(repoDir, '.git', 'index.lock')
+    writeFileSync(indexLockPath, '', 'utf8')
+
+    const peerRunsDir = join(userDataDir, 'workstream-pipelines', 'peer-gate-runs')
+    mkdirSync(peerRunsDir, { recursive: true })
+    const intentFile = join(peerRunsDir, `${sha256Hex('worktree:remote-wt')}.json`)
+    writeFileSync(intentFile, JSON.stringify({
+      workspaceKey: 'worktree:remote-wt',
+      memberPath: repoDir,
+      startedAt: '2026-12-07T00:00:00.000Z',
+      tempWorktrees: [],
+      overlay: { memberKey: 'worktree:remote-wt', path: 'repro.test.js' }
+    }), 'utf8')
+
+    const remoteRunner = createRunner()
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      await remoteRunner.reconcilePeerGateRuns()
+      expect(warnSpy).toHaveBeenCalled()
+      expect(existsSync(intentFile)).toBe(true)
+      expect(readFileSync(join(repoDir, 'repro.test.js'), 'utf8')).toBe('overlaid-dirty\n')
+
+      rmSync(indexLockPath)
+      await remoteRunner.reconcilePeerGateRuns()
+      expect(existsSync(intentFile)).toBe(false)
+      expect(readFileSync(join(repoDir, 'repro.test.js'), 'utf8')).toBe('committed\n')
+    } finally {
+      warnSpy.mockRestore()
+    }
   })
 })

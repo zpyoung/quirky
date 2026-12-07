@@ -39,6 +39,30 @@ describe('PipelineStore', () => {
     expect(second.map((entry) => entry.id)).toEqual(['bug-fix'])
   })
 
+  it('preserves edited starters and keeps deleted starters deleted across watch() and list()', async () => {
+    await store.list()
+    const featurePath = join(store.pipelinesDir(), 'feature.yaml')
+    const bugFixPath = join(store.pipelinesDir(), 'bug-fix.yaml')
+    const editedFeature = FEATURE_STARTER_YAML.replace('name: Feature', 'name: Custom Feature')
+    writeFileSync(featurePath, editedFeature, 'utf8')
+    unlinkSync(bugFixPath)
+
+    const restartedStore = new PipelineStore(workspaceDir)
+    try {
+      restartedStore.watch()
+      expect(readFileSync(featurePath, 'utf8')).toBe(editedFeature)
+      expect(existsSync(bugFixPath)).toBe(false)
+
+      const entries = await restartedStore.list()
+      expect(entries.map((entry) => entry.id)).toEqual(['feature'])
+      expect(entries[0]?.definition?.name).toBe('Custom Feature')
+      expect(readFileSync(featurePath, 'utf8')).toBe(editedFeature)
+      expect(existsSync(bugFixPath)).toBe(false)
+    } finally {
+      restartedStore.stop()
+    }
+  })
+
   it('keeps invalid yaml files readable with valid: false and pinned issues alongside valid ones', async () => {
     await store.list()
     writeFileSync(
