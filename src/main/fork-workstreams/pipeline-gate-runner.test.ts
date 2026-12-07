@@ -7,6 +7,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync
@@ -1099,5 +1100,102 @@ describe('PipelineGateRunner', () => {
     } finally {
       warnSpy.mockRestore()
     }
+  })
+
+  it('preserves peer gate intent file when workspace is temporarily unavailable during reconcilePeerGateRuns', async () => {
+    initRepo(repoDir, { 'repro.test.js': 'committed\n' })
+    writeFileSync(join(repoDir, 'repro.test.js'), 'overlaid-dirty\n', 'utf8')
+
+    const offlinePath = join(root, 'repo-offline')
+    renameSync(repoDir, offlinePath)
+
+    const peerRunsDir = join(userDataDir, 'workstream-pipelines', 'peer-gate-runs')
+    mkdirSync(peerRunsDir, { recursive: true })
+    const intentFile = join(peerRunsDir, `${sha256Hex('worktree:remote-wt')}.json`)
+    writeFileSync(intentFile, JSON.stringify({
+      workspaceKey: 'worktree:remote-wt',
+      memberPath: repoDir,
+      startedAt: '2026-12-07T00:00:00.000Z',
+      tempWorktrees: [],
+      overlay: { memberKey: 'worktree:remote-wt', path: 'repro.test.js' }
+    }), 'utf8')
+
+    const remoteRunner = createRunner()
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      await remoteRunner.reconcilePeerGateRuns()
+      expect(warnSpy).toHaveBeenCalled()
+      expect(existsSync(intentFile)).toBe(true)
+
+      renameSync(offlinePath, repoDir)
+      await remoteRunner.reconcilePeerGateRuns()
+      expect(existsSync(intentFile)).toBe(false)
+      expect(readFileSync(join(repoDir, 'repro.test.js'), 'utf8')).toBe('committed\n')
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
+  it('refuses symlink swap during persistOverlay before writing overlaid reproduction test', async () => {
+    const outsideDir = join(root, 'outside-swap')
+    mkdirSync(outsideDir, { recursive: true })
+    const outsideFile = join(outsideDir, 'secret.txt')
+    writeFileSync(outsideFile, 'untouched\n', 'utf8')
+
+    const baseOid = initRepo(repoDir, {
+      'app.txt': 'v1\n',
+      'repro.test.js': 'if (require("node:fs").readFileSync("app.txt","utf8").trim() !== "v2") { console.log("      Tests  1 failed (1)"); process.exit(1); }\n'
+    })
+    writeFileSync(join(repoDir, 'app.txt'), 'v2\n', 'utf8')
+    writeFileSync(join(repoDir, 'repro.test.js'), 'process.exit(0)\n', 'utf8')
+    runGit(repoDir, ['add', 'app.txt', 'repro.test.js'])
+    runGit(repoDir, ['commit', '-m', 'fix and modify test'])
+
+    workspaces.set('worktree:wt-1', { kind: 'git', path: repoDir, repoId: 'repo-1', branch: 'feat/test' })
+    const lockedUtf8 = 'if (require("node:fs").readFileSync("app.txt","utf8").trim() !== "v2") { console.log("      Tests  1 failed (1)"); process.exit(1); }\n'
+    const { sha256 } = await new PipelineLockedTests(userDataDir).save({
+      workstreamId: 'ws_01',
+      pipelineRunId: 'prun_01',
+      stageId: 'reproduce',
+      utf8: lockedUtf8
+    })
+    const runner = createRunner()
+    const ws = makeWorkstream()
+    const lockedTest = {
+      memberKey: 'worktree:wt-1' as const,
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      command: 'node repro.test.js',
+      testFilePath: 'repro.test.js',
+      commitOid: baseOid,
+      contentsSha256: sha256
+    }
+    ws.pipelineRun!.stages.reproduce = makeStageRun({
+      stageId: 'reproduce',
+      lockedTest
+    })
+    const fixStage = makeStage({ kind: 'evidence', check: 'fails-at-base-passes-now', timeoutSeconds: 10, attempts: 3 }, 'fix')
+
+    let swapped = false
+    const res = await runner.runGate({
+      workstream: ws,
+      stage: fixStage,
+      stageRun: makeStageRun({
+        stageId: 'fix',
+        startingCommitByMember: { 'worktree:wt-1': baseOid },
+        lockedTest
+      }),
+      members: ws.members,
+      persistGateIntent: async (intent: GateRunIntent | null) => {
+        if (intent?.overlay && !swapped) {
+          swapped = true
+          rmSync(join(repoDir, 'repro.test.js'))
+          symlinkSync(outsideFile, join(repoDir, 'repro.test.js'))
+        }
+      }
+    })
+
+    expect(swapped).toBe(true)
+    expect(res[0].status).toBe('check-error')
+    expect(readFileSync(outsideFile, 'utf8')).toBe('untouched\n')
   })
 })

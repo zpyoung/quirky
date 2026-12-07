@@ -926,6 +926,7 @@ export function startWorkstreams(
     stopSession,
     userDataDir,
     readPeerMemberState,
+    isMemberBusy: (workspaceKey) => gateRunner.isMemberBusy(workspaceKey),
     retireWithdrawnAsks: (workstream, withdrawn) =>
       startedSupervision.retireWithdrawnAsks(workstream, withdrawn),
     forwardWorkerAnswer: async (sessionId, answer) => {
