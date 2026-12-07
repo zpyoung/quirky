@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft } from 'lucide-react-native'
-import type { AvatarRule, RuleScope } from '../../../src/shared/avatar/avatar-types'
+import type { ActionRuleSpec, AvatarRule, RuleScope } from '../../../src/shared/avatar/avatar-types'
 import { triggerError, triggerSelection } from '../platform/haptics'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import type { RpcClient } from '../transport/rpc-client'
@@ -48,6 +48,38 @@ function coverageText(rule: AvatarRule): string | null {
     : `Can settle: ${kinds.map((kind) => AVATAR_ITEM_KIND_LABELS[kind]).join(', ')}`
 }
 
+const CONDITION_LABELS: Readonly<Record<NonNullable<ActionRuleSpec['condition']>, string>> = {
+  merged: 'only merged worktrees',
+  finished: 'only finished targets',
+  disabled: 'only disabled targets',
+  disarmed: 'only disarmed targets',
+  stopped: 'only stopped targets'
+}
+
+/** What an action rule matches and limits itself to, one line each, in the order a reader checks them. */
+function actionDetails(rule: AvatarRule): string[] {
+  const action = rule.action
+  if (rule.kind !== 'action' || action === null) {
+    return []
+  }
+  const details: string[] = []
+  if (action.pattern !== undefined) {
+    details.push(
+      `${action.pattern.kind === 'command' ? 'Command' : 'Tool'}: ${action.pattern.value}`
+    )
+    if (action.pattern.scriptDigest !== undefined) {
+      details.push('Holds if the script changes')
+    }
+  }
+  if (action.condition !== undefined) {
+    details.push(`Applies ${CONDITION_LABELS[action.condition] ?? action.condition}`)
+  }
+  if (action.verb === 'worktree.rm') {
+    details.push('Never removes unmerged work')
+  }
+  return details
+}
+
 function RuleRow({
   rule,
   busy,
@@ -61,6 +93,7 @@ function RuleRow({
 }) {
   const proposed = rule.state === 'proposed'
   const coverage = coverageText(rule)
+  const details = actionDetails(rule)
   return (
     <View style={styles.row} testID="avatar-rule-row">
       <Text style={styles.ruleText}>{rule.text}</Text>
@@ -74,6 +107,11 @@ function RuleRow({
           {coverage}
         </Text>
       ) : null}
+      {details.map((detail) => (
+        <Text key={detail} style={styles.coverage} testID="avatar-rule-detail">
+          {detail}
+        </Text>
+      ))}
       <View style={styles.actions}>
         {proposed ? (
           <Pressable

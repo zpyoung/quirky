@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { triggerError, triggerSelection } from '../platform/haptics'
 import type { RpcClient } from '../transport/rpc-client'
-import { answerFloorHold, type AvatarFloorHold } from './avatar-floor-holds'
+import { answerFloorHold, withoutOldClientLine, type AvatarFloorHold } from './avatar-floor-holds'
 import { needsYouCardStyles as styles } from './avatar-needs-you-card-styles'
 
 const ANSWERS = [
@@ -54,7 +54,7 @@ export function AvatarFloorHoldCard({
       <Text style={styles.cardKicker}>{kicker}</Text>
       {hold.header !== null ? <Text style={styles.question}>{hold.header}</Text> : null}
       <Text style={styles.holdText} selectable>
-        {hold.question}
+        {hold.verified ? withoutOldClientLine(hold.question) : hold.question}
       </Text>
       <View style={styles.options}>
         {ANSWERS.map(({ approve, label }) => (
