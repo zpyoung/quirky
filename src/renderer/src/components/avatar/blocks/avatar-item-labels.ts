@@ -1,9 +1,13 @@
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import type { InboxItem, InboxItemFloor } from '../../../../../shared/avatar/avatar-types'
+import type {
+  AvatarCoverableKind,
+  InboxItem,
+  InboxItemFloor
+} from '../../../../../shared/avatar/avatar-types'
 import { parseExecutionHostId } from '../../../../../shared/execution-host'
 
-export function avatarItemKindLabel(kind: InboxItem['kind']): string {
+export function avatarItemKindLabel(kind: AvatarCoverableKind): string {
   switch (kind) {
     case 'workstream-decision':
       return translate('components.avatar.blocks.kind.workstreamDecision', 'Workstream decision')
@@ -30,6 +34,10 @@ export function avatarItemKindLabel(kind: InboxItem['kind']): string {
       return translate('components.avatar.blocks.kind.finished', 'Finished')
     case 'reopened':
       return translate('components.avatar.blocks.kind.reopened', 'Reopened')
+    case 'orchestration-gate':
+      return translate('components.avatar.blocks.kind.orchestrationGate', 'Orchestration gate')
+    case 'agent-tool-request':
+      return translate('components.avatar.blocks.kind.agentToolRequest', 'Agent tool request')
   }
 }
 

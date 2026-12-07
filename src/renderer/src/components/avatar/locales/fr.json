@@ -70,6 +70,7 @@
         },
         "details": "Détails",
         "kind": {
+          "agentToolRequest": "Demande d’outil de l’agent",
           "ask": "Question",
           "failed": "Échec",
           "finished": "Terminé",
@@ -78,6 +79,7 @@
           "loopCap": "La boucle a atteint sa limite",
           "loopNeedsYou": "La boucle a besoin de vous",
           "loopPaused": "Boucle en pause",
+          "orchestrationGate": "Point de contrôle d’orchestration",
           "reopened": "Rouvert",
           "workstreamDecision": "Décision de flux de travail",
           "workstreamEscalation": "Escalade de flux de travail"

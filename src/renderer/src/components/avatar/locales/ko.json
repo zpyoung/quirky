@@ -70,6 +70,7 @@
         },
         "details": "세부 정보",
         "kind": {
+          "agentToolRequest": "에이전트 도구 요청",
           "ask": "질문",
           "failed": "실패",
           "finished": "완료",
@@ -78,6 +79,7 @@
           "loopCap": "루프가 한도에 도달함",
           "loopNeedsYou": "루프가 나를 필요로 함",
           "loopPaused": "루프 일시 중지됨",
+          "orchestrationGate": "오케스트레이션 게이트",
           "reopened": "다시 열림",
           "workstreamDecision": "워크스트림 결정",
           "workstreamEscalation": "워크스트림 에스컬레이션"

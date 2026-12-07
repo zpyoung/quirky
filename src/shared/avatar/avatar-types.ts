@@ -1,5 +1,6 @@
 import type { StructuredAgentId } from '../agent-session-provider-handle'
 import type { NotificationDispatchRequest } from '../notification-settings-types'
+import type { AvatarRuleCondition } from './avatar-floor-lifting'
 
 export const AVATAR_BATCH_WINDOW_MS = 120_000
 export const AVATAR_DELIVERY_DEADLINE_MS = 900_000
@@ -22,6 +23,7 @@ export const AVATAR_CHECK_RETENTION_MS = 2 * 24 * 60 * 60 * 1000
 export const AVATAR_DIRECTIVE_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
 
 export const AVATAR_FLOOR_REQUEST_ID_PREFIX = 'avatar-floor-'
+export const AVATAR_FLOOR_VERIFIED_REQUEST_ID_PREFIX = 'avatar-floor-verified-'
 
 export const AVATAR_SESSION_STATUS_VALUES = ['starting', 'running', 'refreshing', 'down'] as const
 export const AVATAR_DOWN_REASON_VALUES = [
@@ -48,7 +50,12 @@ export const AVATAR_TARGET_KIND_VALUES = [
 ] as const
 export const RULE_SCOPE_KIND_VALUES = ['global', 'project', 'repo', 'workstream'] as const
 export const AVATAR_RULE_KIND_VALUES = ['action', 'judgment'] as const
-export const ACTION_RULE_EFFECT_VALUES = ['allow', 'refuse', 'addIrreversible'] as const
+export const ACTION_RULE_EFFECT_VALUES = [
+  'allow',
+  'refuse',
+  'addIrreversible',
+  'allowFloor'
+] as const
 export const AVATAR_RULE_STATE_VALUES = ['proposed', 'active', 'removed'] as const
 export const AVATAR_RULE_AUTHOR_VALUES = ['user', 'avatar'] as const
 export const DIRECT_NOTICE_CHANNEL_VALUES = [
@@ -96,6 +103,12 @@ export const AVATAR_LOG_KIND_VALUES = [
 ] as const
 export const AVATAR_BATCH_STATE_VALUES = ['sending', 'sent'] as const
 
+/**
+ * Kinds a judgment rule may cover that no inbox item ever has. They stay out of
+ * `INBOX_ITEM_KIND_VALUES` because an older client coerces an unknown inbox kind to `ask`.
+ */
+export const AVATAR_QUESTION_ONLY_KINDS = ['orchestration-gate', 'agent-tool-request'] as const
+
 /** Kinds the avatar may never settle: they are yours whatever the rules say. */
 export const AVATAR_UNSETTLEABLE_KINDS = [
   'workstream-decision',
@@ -129,6 +142,9 @@ export type InboxItemState = (typeof INBOX_ITEM_STATE_VALUES)[number]
 export type HoldReleaseOutcome = (typeof HOLD_RELEASE_OUTCOME_VALUES)[number]
 export type AvatarLogKind = (typeof AVATAR_LOG_KIND_VALUES)[number]
 export type AvatarBatchState = (typeof AVATAR_BATCH_STATE_VALUES)[number]
+
+export type AvatarQuestionOnlyKind = (typeof AVATAR_QUESTION_ONLY_KINDS)[number]
+export type AvatarCoverableKind = InboxItemKind | AvatarQuestionOnlyKind
 
 export type AvatarEngineChoice = { agent: StructuredAgentId; model: string | null }
 
@@ -174,8 +190,28 @@ export type AvatarTarget = {
 
 export type RuleScope = { kind: RuleScopeKind; id: string | null }
 
-/** `verb` is an `AvatarVerbName`; kept as a string here so a persisted rule from a newer build still loads. */
-export type ActionRuleSpec = { verb: string; effect: ActionRuleEffect }
+/**
+ * What an `allowFloor` rule on `approval.respond` matches: a command's argv prefix or a tool
+ * name. `scriptDigest` pins the repo-defined script a command runs, and `scriptSource` is that
+ * script as you saw it when you confirmed the rule.
+ */
+export type ActionRulePattern = {
+  kind: 'command' | 'tool'
+  value: string
+  scriptDigest?: string
+  scriptSource?: string
+}
+
+/**
+ * `verb` is an `AvatarVerbName`; kept as a string here so a persisted rule from a newer build
+ * still loads. `pattern` and `condition` narrow an `allowFloor` rule.
+ */
+export type ActionRuleSpec = {
+  verb: string
+  effect: ActionRuleEffect
+  pattern?: ActionRulePattern
+  condition?: AvatarRuleCondition
+}
 
 export type AvatarRule = {
   /** 'arule_' + ulid */
@@ -188,7 +224,7 @@ export type AvatarRule = {
    * The item kinds a judgment rule may settle, fixed when you confirm it. Null covers nothing,
    * and an action rule always has null: its verb decides what it covers.
    */
-  coversKinds: InboxItemKind[] | null
+  coversKinds: AvatarCoverableKind[] | null
   state: AvatarRuleState
   createdBy: AvatarRuleAuthor
   createdAt: number
