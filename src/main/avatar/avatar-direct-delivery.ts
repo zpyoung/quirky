@@ -11,14 +11,20 @@ import type {
 import type { AvatarDirectDeliveryReason } from './avatar-hold'
 import type { AvatarDeliveryReceipts } from './avatar-hold-persistence'
 
+/** A native notice as offer sites store it: the dispatch request the source would have sent, with its text. */
+export type NativeDirectNotice = NotificationDispatchRequest & { title: string; body: string }
+
 /** The three ways a held item reaches you without the avatar. Each is resolved at delivery time. */
 export type AvatarDirectDeliveryChannels = {
   /** The desktop's delivery service; null before the window wires it or on a host without one. */
   dispatch(
     request: NotificationDispatchRequest
   ): { delivered: boolean } | Promise<{ delivered: boolean }> | null
-  /** The native banner Heimdall and loops use; does nothing when notifications are off or unsupported. */
-  native(notice: { title: string; body: string; notificationId: string }): void
+  /**
+   * The native banner Heimdall and loops use. Resolves false when this host can't show one, and
+   * true once it is shown or the user has notifications off.
+   */
+  native(notice: NativeDirectNotice): boolean | Promise<boolean>
   /**
    * Sends a liaison decision at once, with `note` added to its notice when one is given; false
    * when no workstream ledger runs on this host.
@@ -48,10 +54,24 @@ function isDispatchRequest(request: DirectNoticeRequest): request is Notificatio
   return 'source' in request
 }
 
-function isNativeRequest(
-  request: DirectNoticeRequest
-): request is { title: string; body: string; notificationId: string } {
-  return 'title' in request && 'notificationId' in request && !('source' in request)
+/** Accepts the dispatch shape offer sites store, and the source-less shape older items carry. */
+function nativeNoticeOf(request: DirectNoticeRequest): NativeDirectNotice | null {
+  if (isDispatchRequest(request)) {
+    const { holdKey: _held, ...unheld } = request
+    return typeof unheld.title === 'string' && typeof unheld.body === 'string'
+      ? { ...unheld, title: unheld.title, body: unheld.body }
+      : null
+  }
+  if ('title' in request && 'notificationId' in request) {
+    return {
+      source: 'avatar',
+      title: request.title,
+      body: request.body,
+      notificationId: request.notificationId,
+      isActiveWorktree: false
+    }
+  }
+  return null
 }
 
 function isDecisionRequest(
@@ -97,12 +117,12 @@ async function sendOnChannel(
 ): Promise<boolean> {
   const request = notice.request
   if (request === null) {
-    return true
+    return false
   }
   switch (notice.channel) {
     case 'delivery-service': {
       if (!isDispatchRequest(request)) {
-        return true
+        return false
       }
       const { holdKey: _held, ...unheld } = request
       const result = channels.dispatch(withLateNote(unheld, late))
@@ -112,12 +132,10 @@ async function sendOnChannel(
       await result
       return true
     }
-    case 'native':
-      if (!isNativeRequest(request)) {
-        return true
-      }
-      channels.native(withLateNote(request, late))
-      return true
+    case 'native': {
+      const native = nativeNoticeOf(request)
+      return native === null ? false : channels.native(withLateNote(native, late))
+    }
     case 'workstream-decision':
       return isDecisionRequest(request)
         ? channels.sendDecisionNow(
@@ -125,7 +143,7 @@ async function sendOnChannel(
             request.decisionId,
             late ? AVATAR_LATE_NOTE : null
           )
-        : true
+        : false
   }
 }
 
@@ -181,28 +199,31 @@ export function createAvatarDirectDelivery(deps: {
   }
 }
 
-/** The native channel's banner, skipped when notifications are off. */
-export function deliverNativeAvatarNotice(
+/**
+ * The native channel's banner, sent with the stored request so a click opens its worktree. True
+ * once shown or when notifications are off; false when the banner failed to go out.
+ */
+export async function deliverNativeAvatarNotice(
   settings: NotificationSettings | null,
-  notice: { title: string; body: string; notificationId: string },
+  notice: NativeDirectNotice,
   deliver: (
     args: NotificationDispatchRequest,
     options: { title: string; body: string },
     settings: NotificationSettings
   ) => unknown
-): void {
-  if (settings === null || !settings.enabled) {
-    return
+): Promise<boolean> {
+  if (settings === null) {
+    return false
   }
+  if (!settings.enabled) {
+    return true
+  }
+  const { title, body, ...args } = notice
   try {
-    void Promise.resolve(
-      deliver(
-        { source: 'avatar', notificationId: notice.notificationId, isActiveWorktree: false },
-        { title: notice.title, body: notice.body },
-        settings
-      )
-    ).catch((error: unknown) => console.warn('[avatar] a native notice failed', error))
+    await deliver(args, { title, body }, settings)
+    return true
   } catch (error) {
     console.warn('[avatar] a native notice failed', error)
+    return false
   }
 }

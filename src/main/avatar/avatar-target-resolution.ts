@@ -1,8 +1,14 @@
 import { z } from 'zod'
-import type { AvatarRuleContext } from '../../shared/avatar/avatar-rules'
+import {
+  inboxItemRuleContext,
+  scopeNeedsItemHost,
+  type AvatarRuleContext
+} from '../../shared/avatar/avatar-rules'
 import type { AvatarTargetState } from '../../shared/avatar/avatar-verb-definition'
-import type { AvatarTarget } from '../../shared/avatar/avatar-types'
+import type { AvatarRule, AvatarTarget, InboxItem } from '../../shared/avatar/avatar-types'
 import { localWatcherTarget } from '../../shared/avatar/avatar-verb-arg-schemas'
+import { parseWorkspaceKey } from '../../shared/workspace-scope'
+import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
 import type { AvatarRpcPort } from './avatar-rpc-port'
 
 /** A mutation's target as its owner host reported it: canonical id, repo and rule scope. */
@@ -20,7 +26,14 @@ const WORKTREE_SHOW = z.looseObject({
   })
 })
 const WORKSTREAM_GET = z.looseObject({
-  workstream: z.looseObject({ id: z.string() })
+  workstream: z.looseObject({
+    id: z.string(),
+    home: z.looseObject({ workspaceKey: z.string() }).optional(),
+    members: z.array(z.looseObject({ workspaceKey: z.string() })).optional()
+  })
+})
+const WORKSTREAM_LIST = z.looseObject({
+  workstreams: z.array(z.looseObject({ id: z.string() }))
 })
 const LOOP_GET = z.looseObject({ id: z.string(), worktreeId: z.string() })
 const HEIMDALL_DETAIL = z.looseObject({
@@ -39,7 +52,7 @@ const AUTOMATION_SHOW = z.looseObject({
     id: z.string(),
     projectId: z.string().nullish(),
     workspaceId: z.string().nullish(),
-    runContext: z.looseObject({ repoId: z.string() }).nullish()
+    runContext: z.looseObject({ repoId: z.string(), projectId: z.string().optional() }).nullish()
   })
 })
 const REPO_LIST = z.looseObject({
@@ -97,7 +110,11 @@ function resolved(
   target: AvatarTarget,
   id: string,
   repoId: string | null,
-  extra: { workstreamId?: string; projectId?: string | null; worktreeId?: string | null } = {}
+  extra: {
+    workstreamId?: string | null
+    projectId?: string | null
+    worktreeId?: string | null
+  } = {}
 ): ResolvedAvatarTarget {
   return {
     target: { ...target, id, repoId },
@@ -123,13 +140,125 @@ async function worktreeRepo(
   return { repoId: worktree.repoId, projectId: worktree.projectId ?? null }
 }
 
+function projectHolding(projectList: unknown, repoId: string): string | null {
+  const { projects } = PROJECT_LIST.parse(projectList)
+  return projects.find((project) => project.sourceRepoIds.includes(repoId))?.id ?? null
+}
+
 async function repoProject(
   rpc: AvatarRpcPort,
   target: AvatarTarget,
   repoId: string
 ): Promise<string | null> {
-  const { projects } = parsed(PROJECT_LIST, await read(rpc, target, 'project.list', {}), target)
-  return projects.find((project) => project.sourceRepoIds.includes(repoId))?.id ?? null
+  const projectList = await read(rpc, target, 'project.list', {})
+  try {
+    return projectHolding(projectList, repoId)
+  } catch (error) {
+    throw new AvatarTargetUnresolvedError(target, error)
+  }
+}
+
+/**
+ * An inbox item's rule context with the repo and project read from its host, since items record
+ * a worktree and sometimes a repo but never a project. Throws when a read it needs fails.
+ */
+export async function resolveInboxItemRuleContext(
+  rpc: AvatarRpcPort,
+  item: Pick<InboxItem, 'hostId' | 'source'>
+): Promise<AvatarRuleContext> {
+  const recorded = inboxItemRuleContext(item)
+  let { repoId } = recorded
+  let projectId: string | null = null
+  if (repoId === null && item.source.worktreeId) {
+    const { worktree } = WORKTREE_SHOW.parse(
+      await rpc.call(item.hostId, 'worktree.show', { worktree: item.source.worktreeId })
+    )
+    repoId = worktree.repoId
+    projectId = worktree.projectId ?? null
+  }
+  if (projectId === null && repoId !== null) {
+    projectId = projectHolding(await rpc.call(item.hostId, 'project.list', {}), repoId)
+  }
+  return { ...recorded, repoId, projectId }
+}
+
+/**
+ * The rule context the gate checks `avatar_settle` rules against: read from the item's host only
+ * when an active repo or project rule on `avatar_settle` needs it. Throws when that read fails.
+ */
+export async function inboxItemRuleContextFor(
+  rpc: AvatarRpcPort,
+  item: Pick<InboxItem, 'hostId' | 'source'>,
+  activeRules: readonly AvatarRule[]
+): Promise<AvatarRuleContext> {
+  const needsHost = activeRules.some(
+    (rule) => rule.action?.verb === 'avatar_settle' && scopeNeedsItemHost(rule.scope)
+  )
+  return needsHost ? resolveInboxItemRuleContext(rpc, item) : inboxItemRuleContext(item)
+}
+
+type WorkstreamRecord = z.infer<typeof WORKSTREAM_GET>['workstream']
+
+/** The bare worktree or folder workspace ids the workstream holds, its home included. */
+function workstreamWorkspaceIds(workstream: WorkstreamRecord): string[] {
+  const keys = [
+    ...(workstream.home ? [workstream.home.workspaceKey] : []),
+    ...(workstream.members ?? []).map((member) => member.workspaceKey)
+  ]
+  return keys.flatMap((key) => {
+    const scope = parseWorkspaceKey(key)
+    if (scope === null) {
+      return []
+    }
+    return [scope.type === 'worktree' ? scope.worktreeId : scope.folderWorkspaceId]
+  })
+}
+
+async function readWorkstream(
+  rpc: AvatarRpcPort,
+  target: AvatarTarget,
+  workstreamId: string
+): Promise<WorkstreamRecord> {
+  return parsed(
+    WORKSTREAM_GET,
+    await read(rpc, target, 'workstream.get', { id: workstreamId }),
+    target
+  ).workstream
+}
+
+/**
+ * The active workstream on the target's host that holds this workspace, or null when none does.
+ * A workspace belongs to at most one active workstream. Any failed read throws, so rule scope
+ * never silently drops a workstream rule.
+ */
+async function workspaceWorkstream(
+  rpc: AvatarRpcPort,
+  target: AvatarTarget,
+  workspaceId: string | null
+): Promise<string | null> {
+  if (workspaceId === null) {
+    return null
+  }
+  const { workstreams } = parsed(
+    WORKSTREAM_LIST,
+    await read(rpc, target, 'workstream.list', {}),
+    target
+  )
+  const records = await Promise.all(
+    workstreams.map((summary) => readWorkstream(rpc, target, summary.id))
+  )
+  return records.find((record) => workstreamWorkspaceIds(record).includes(workspaceId))?.id ?? null
+}
+
+/** The one repo every worktree of the workstream sits in, or null when they span several or none. */
+function workstreamRepo(workstream: WorkstreamRecord): string | null {
+  const repos = new Set(
+    (workstream.members ?? []).flatMap((member) => {
+      const scope = parseWorkspaceKey(member.workspaceKey)
+      return scope?.type === 'worktree' ? [getRepoIdFromWorktreeId(scope.worktreeId)] : []
+    })
+  )
+  return repos.size === 1 ? [...repos][0] : null
 }
 
 /**
@@ -150,16 +279,17 @@ export async function resolveAvatarTarget(
       )
       return resolved(target, worktree.id, worktree.repoId, {
         projectId: worktree.projectId ?? null,
+        workstreamId: await workspaceWorkstream(rpc, target, worktree.id),
         worktreeId: worktree.id
       })
     }
     case 'workstream': {
-      const { workstream } = parsed(
-        WORKSTREAM_GET,
-        await read(rpc, target, 'workstream.get', { id: target.id }),
-        target
-      )
-      return resolved(target, workstream.id, null, { workstreamId: workstream.id })
+      const workstream = await readWorkstream(rpc, target, target.id)
+      const repoId = workstreamRepo(workstream)
+      return resolved(target, workstream.id, repoId, {
+        workstreamId: workstream.id,
+        projectId: repoId === null ? null : await repoProject(rpc, target, repoId)
+      })
     }
     case 'loop': {
       const loop = parsed(
@@ -167,8 +297,15 @@ export async function resolveAvatarTarget(
         await read(rpc, target, 'loops:get', { loopId: target.id }),
         target
       )
-      const { repoId, projectId } = await worktreeRepo(rpc, target, loop.worktreeId)
-      return resolved(target, loop.id, repoId, { projectId, worktreeId: loop.worktreeId })
+      const [{ repoId, projectId }, workstreamId] = await Promise.all([
+        worktreeRepo(rpc, target, loop.worktreeId),
+        workspaceWorkstream(rpc, target, loop.worktreeId)
+      ])
+      return resolved(target, loop.id, repoId, {
+        projectId,
+        workstreamId,
+        worktreeId: loop.worktreeId
+      })
     }
     case 'watcher': {
       const { enrollment } = parsed(
@@ -177,6 +314,7 @@ export async function resolveAvatarTarget(
         target
       ).watcher.entry
       return resolved(target, enrollment.watcherId, enrollment.repoId, {
+        workstreamId: await workspaceWorkstream(rpc, target, enrollment.worktreeId),
         worktreeId: enrollment.worktreeId
       })
     }
@@ -186,8 +324,13 @@ export async function resolveAvatarTarget(
         await read(rpc, target, 'automation.show', { id: target.id }),
         target
       )
+      // `projectId` on an automation is its legacy repo id; the project lives in `runContext`
       const repoId = automation.runContext?.repoId ?? automation.projectId ?? null
+      const projectId =
+        automation.runContext?.projectId ??
+        (repoId === null ? null : await repoProject(rpc, target, repoId))
       return resolved(target, automation.id, repoId, {
+        projectId,
         worktreeId: automation.workspaceId ?? null
       })
     }

@@ -1,6 +1,12 @@
 import { z } from 'zod'
 import { ruleScopeSchema, avatarTargetSchema } from '../../shared/avatar/avatar-schema'
-import { scopeSpecificity, settleRefusal, settleableKinds } from '../../shared/avatar/avatar-rules'
+import {
+  scopeNeedsItemHost,
+  scopeSpecificity,
+  settleRefusal,
+  settleableKinds,
+  type AvatarRuleContext
+} from '../../shared/avatar/avatar-rules'
 import {
   ACTION_RULE_EFFECT_VALUES,
   AVATAR_RULE_KIND_VALUES,
@@ -30,6 +36,7 @@ import {
 } from './avatar-item-actions'
 import { AVATAR_LOCAL_HOST_ID, isLocalAvatarHost, type AvatarRpcPort } from './avatar-rpc-port'
 import type { AvatarStores } from './avatar-stores'
+import { resolveInboxItemRuleContext } from './avatar-target-resolution'
 
 /** A refusal of one of your `avatar.*` calls; the RPC layer turns it into a wire error. */
 export class AvatarSettlementError extends Error {
@@ -178,7 +185,7 @@ export class AvatarSettlement implements AvatarInHostPort {
     if (rule === null) {
       throw cannotSettle('rule-not-found', { ruleId: args.ruleId })
     }
-    const refusal = settleRefusal(rule, item)
+    const refusal = await this.settleRefusalOnHost(rule, item)
     if (refusal !== null) {
       throw cannotSettle(refusal, { itemId: item.id, ruleId: rule.id })
     }
@@ -216,6 +223,21 @@ export class AvatarSettlement implements AvatarInHostPort {
       body: { itemId: item.id, ruleId: rule.id, actions, answer: args.answer }
     })
     return { item: settled ?? item }
+  }
+
+  /** `settleRefusal`, reading the item's repo and project from its host when a repo or project rule needs them. */
+  private async settleRefusalOnHost(rule: AvatarRule, item: InboxItem): Promise<string | null> {
+    const refusal = settleRefusal(rule, item)
+    if (refusal !== 'rule-out-of-scope' || !scopeNeedsItemHost(rule.scope)) {
+      return refusal
+    }
+    let context: AvatarRuleContext
+    try {
+      context = await resolveInboxItemRuleContext(this.deps.rpc, item)
+    } catch {
+      return 'rule-scope-unresolved'
+    }
+    return settleRefusal(rule, item, context)
   }
 
   private addRule(args: z.infer<typeof RuleAddArgs>): { rule: AvatarRule } {

@@ -191,7 +191,7 @@ describe('direct delivery', () => {
           dispatched.push(request.notificationId ?? '')
           return { delivered: true }
         },
-        native: () => {},
+        native: () => true,
         sendDecisionNow
       },
       receipts: file,

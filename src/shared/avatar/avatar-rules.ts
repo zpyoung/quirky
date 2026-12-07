@@ -146,13 +146,21 @@ export function ruleAddsIrreversible(
   )
 }
 
-/** The rule context an inbox item carries. Items don't record a project. */
+/**
+ * The rule context an inbox item records. Items record no project, and many no repo; the main
+ * process reads both from the item's host when a repo or project rule needs them.
+ */
 export function inboxItemRuleContext(item: Pick<InboxItem, 'source'>): AvatarRuleContext {
   return {
     workstreamId: item.source.workstreamId ?? null,
     repoId: item.source.repoId ?? null,
     projectId: null
   }
+}
+
+/** True when matching the scope against an item needs the repo or project its host knows. */
+export function scopeNeedsItemHost(scope: RuleScope): boolean {
+  return scope.kind === 'repo' || scope.kind === 'project'
 }
 
 function isUnsettleableKind(kind: InboxItemKind): boolean {
