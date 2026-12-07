@@ -4,31 +4,18 @@ import { isTerminalAskStatus } from '../../../shared/fork-ask-question-tool/ask-
 import { formatAgentTypeLabel } from '../../../shared/agent-type-label'
 import { parseExecutionHostId, toRuntimeExecutionHostId } from '../../../shared/execution-host'
 import { WORKSTREAM_LIAISON_RUNTIME_CAPABILITY } from '../../../shared/fork-workstreams/liaison-capability'
-import type {
-  Decision,
-  StandingRule
-} from '../../../shared/fork-workstreams/workstream-decision-types'
-import {
-  rollupWorkstream,
-  type RollupSessionPhase
-} from '../../../shared/fork-workstreams/workstream-rollup'
+import { WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY } from '../../../shared/fork-workstreams/pipeline-capability'
+import type { PipelineRun, PipelineStage, StageRunState } from '../../../shared/fork-workstreams/workstream-pipeline-types'
+import type { Decision, StandingRule } from '../../../shared/fork-workstreams/workstream-decision-types'
+import { rollupWorkstream, type RollupSessionPhase } from '../../../shared/fork-workstreams/workstream-rollup'
 import { buildWorkstreamDiversion } from '../../../shared/fork-workstreams/workstream-sidebar-diversion'
-import type {
-  Workstream,
-  WorkstreamRollup
-} from '../../../shared/fork-workstreams/workstream-types'
+import type { Workstream, WorkstreamRollup } from '../../../shared/fork-workstreams/workstream-types'
 import { isStructuredTab } from '../../../shared/structured-agent-session-tab'
 import { structuredAgentSessionPaneKey } from '../../../shared/structured-agent-session-projection'
 import { parseWorkspaceKey } from '../../../shared/workspace-scope'
 import type { DashboardBucket } from '../../../shared/dashboard-snapshot'
-import {
-  dashboardRowBucketProjection,
-  readAgentRowTurnRecords
-} from '@/components/dashboard/dashboard-row-bucket'
-import {
-  createWorktreeAgentRowsCache,
-  selectWorktreeAgentRowsCached
-} from '@/components/dashboard/worktree-agent-rows-cache'
+import { dashboardRowBucketProjection, readAgentRowTurnRecords } from '@/components/dashboard/dashboard-row-bucket'
+import { createWorktreeAgentRowsCache, selectWorktreeAgentRowsCached } from '@/components/dashboard/worktree-agent-rows-cache'
 import { selectRuntimeAgentOrchestrationForWorktree } from '@/components/sidebar/worktree-agent-row-selectors'
 import type { AppState } from '@/store/types'
 
@@ -45,22 +32,8 @@ export type WorkstreamMemberSession = {
 export type WorkstreamsSelectorState = Pick<AppState, 'workstreamsById'>
 
 export type WorkstreamSessionState = WorkstreamsSelectorState &
-  Pick<
-    AppState,
-    | 'agentStatusByPaneKey'
-    | 'migrationUnsupportedByPtyId'
-    | 'retainedAgentsByPaneKey'
-    | 'acknowledgedAgentsByPaneKey'
-    | 'runtimeAgentOrchestrationByPaneKey'
-    | 'tabsByWorktree'
-    | 'terminalLayoutsByTabId'
-    | 'ptyIdsByTabId'
-    | 'runtimePaneTitlesByTabId'
-    | 'pendingAsksByPaneKey'
-    | 'agentStatusEpoch'
-  > &
+  Pick<AppState, 'agentStatusByPaneKey' | 'migrationUnsupportedByPtyId' | 'retainedAgentsByPaneKey' | 'acknowledgedAgentsByPaneKey' | 'runtimeAgentOrchestrationByPaneKey' | 'tabsByWorktree' | 'terminalLayoutsByTabId' | 'ptyIdsByTabId' | 'runtimePaneTitlesByTabId' | 'pendingAsksByPaneKey' | 'agentStatusEpoch'> &
   Partial<Pick<AppState, 'unifiedTabsByWorktree' | 'paneForegroundAgentByPaneKey'>>
-
 const NO_WORKSTREAMS: WorkstreamsSelectorState['workstreamsById'] = {}
 
 // stores assembled without the workstreams slice leave the field undefined
@@ -448,23 +421,61 @@ export function selectLiaisonState(
   return workstream.liaison?.state ?? 'starting'
 }
 
+function hostHasCapability(
+  state: Partial<Pick<AppState, 'runtimeStatusByEnvironmentId'>>,
+  hostId: string,
+  capability: string
+): boolean {
+  const host = parseExecutionHostId(hostId)
+  if (host?.kind === 'local') { return true }
+  if (host?.kind !== 'runtime') { return false }
+  return state.runtimeStatusByEnvironmentId?.get(host.environmentId)?.status?.capabilities?.includes(capability) === true
+}
+
 /** Whether the host that owns the workstream advertises the liaison; this machine always does. */
 export function selectWorkstreamLiaisonCapable(
   state: Pick<AppState, 'runtimeStatusByEnvironmentId'>,
   hostId: string
 ): boolean {
-  const host = parseExecutionHostId(hostId)
-  if (host?.kind === 'local') {
-    return true
-  }
-  if (host?.kind !== 'runtime') {
-    return false
-  }
-  return (
-    state.runtimeStatusByEnvironmentId
-      .get(host.environmentId)
-      ?.status?.capabilities?.includes(WORKSTREAM_LIAISON_RUNTIME_CAPABILITY) === true
-  )
+  return hostHasCapability(state, hostId, WORKSTREAM_LIAISON_RUNTIME_CAPABILITY)
+}
+
+/** Whether the host that owns the workstream advertises workstream pipelines; this machine always does. */
+export function selectWorkstreamPipelinesCapable(
+  state: Partial<Pick<AppState, 'runtimeStatusByEnvironmentId'>>,
+  hostId: string
+): boolean {
+  return hostHasCapability(state, hostId, WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY)
+}
+
+export type WorkstreamStageSummary = {
+  run: PipelineRun
+  stage: PipelineStage
+  state: StageRunState
+  index: number
+  total: number
+}
+
+/** One stage from the workstream's pipeline run by stage id (or current stage when omitted), or null. */
+export function selectStageSummaryById(
+  workstream: Workstream,
+  stageId?: string | null
+): WorkstreamStageSummary | null {
+  const run = workstream.pipelineRun
+  const targetId = stageId ?? run?.currentStageId
+  if (!run || !targetId) { return null }
+  const stages = run.definition.stages
+  const index = stages.findIndex((candidate) => candidate.id === targetId)
+  const stage = index !== -1 ? stages[index] : undefined
+  const state = stage ? run.stages[stage.id] : undefined
+  return stage && state ? { run, stage, state, index, total: stages.length } : null
+}
+
+/** The active stage in the workstream's pipeline run, or null when no pipeline or current stage exists. */
+export function selectCurrentPipelineStage(workstream: Workstream): WorkstreamStageSummary | null {
+  return workstream.pipelineRun?.currentStageId
+    ? selectStageSummaryById(workstream, workstream.pipelineRun.currentStageId)
+    : null
 }
 
 export type WorkstreamOwnerState = Partial<Pick<AppState, 'workstreamOwnerEnvironmentById'>>

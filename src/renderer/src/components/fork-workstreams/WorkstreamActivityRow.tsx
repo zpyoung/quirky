@@ -1,14 +1,21 @@
 import {
+  AlertTriangle,
   Archive,
   ArchiveRestore,
+  ArrowLeftRight,
   Check,
+  CheckCircle2,
   CircleHelp,
+  Clock,
   File,
   GitBranch,
   GitPullRequest,
   Link,
+  Play,
   RotateCw,
   Scale,
+  ShieldAlert,
+  SkipForward,
   ToggleRight,
   Undo2,
   Unlink,
@@ -41,7 +48,16 @@ const GLYPH_BY_KIND: Record<ActivityKind, LucideIcon> = {
   'decision-reopened': Undo2,
   'rule-changed': Scale,
   'liaison-restarted': RotateCw,
-  'liaison-toggled': ToggleRight
+  'liaison-toggled': ToggleRight,
+  'pipeline-applied': Workflow,
+  'pipeline-switched': ArrowLeftRight,
+  'stage-opened': Play,
+  'stage-passed': Check,
+  'stage-skipped': SkipForward,
+  'stage-gate-failed': AlertTriangle,
+  'stage-verdict-refused': ShieldAlert,
+  'stage-stuck': Clock,
+  'pipeline-completed': CheckCircle2
 }
 
 const KNOWN_ACTIVITY_KINDS: ReadonlySet<string> = new Set(Object.keys(GLYPH_BY_KIND))
@@ -124,12 +140,51 @@ function verbOf(kind: ActivityKind): string {
         'components.fork-workstreams.chat.activityLiaisonToggled',
         'Turned the liaison on or off'
       )
+    case 'pipeline-applied':
+      return translate(
+        'components.fork-workstreams.pipelines.activityPipelineApplied',
+        'Applied pipeline'
+      )
+    case 'pipeline-switched':
+      return translate(
+        'components.fork-workstreams.pipelines.activityPipelineSwitched',
+        'Switched pipeline'
+      )
+    case 'stage-opened':
+      return translate('components.fork-workstreams.pipelines.activityStageOpened', 'Opened stage')
+    case 'stage-passed':
+      return translate('components.fork-workstreams.pipelines.activityStagePassed', 'Stage passed')
+    case 'stage-skipped':
+      return translate(
+        'components.fork-workstreams.pipelines.activityStageSkipped',
+        'Skipped stage'
+      )
+    case 'stage-gate-failed':
+      return translate(
+        'components.fork-workstreams.pipelines.activityStageGateFailed',
+        'Stage gate failed'
+      )
+    case 'stage-verdict-refused':
+      return translate(
+        'components.fork-workstreams.pipelines.activityStageVerdictRefused',
+        'Refused verdict'
+      )
+    case 'stage-stuck':
+      return translate(
+        'components.fork-workstreams.pipelines.activityStageStuck',
+        'Stage session stuck'
+      )
+    case 'pipeline-completed':
+      return translate(
+        'components.fork-workstreams.pipelines.activityPipelineCompleted',
+        'Pipeline complete'
+      )
   }
 }
 
 /** A quiet line in the orchestrator's chat where the workstream did something. */
 export function WorkstreamActivityRow({ entry }: { entry: ActivityEntry }): React.JSX.Element {
-  const requested = entry.liaisonKind ?? entry.kind
+  const requested = entry.pipelineKind ?? entry.liaisonKind ?? entry.kind
   const kind: ActivityKind = KNOWN_ACTIVITY_KINDS.has(requested) ? requested : 'milestone'
   const Glyph = GLYPH_BY_KIND[kind]
   return (

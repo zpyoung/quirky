@@ -11,7 +11,18 @@ import type {
   WorkstreamTodoAddParams,
   WorkstreamTodoUpdateParams
 } from '../../../shared/fork-workstreams/workstream-types'
-import type { WorkstreamRpcMethod } from '../../../shared/fork-workstreams/workstream-rpc-contract'
+import type {
+  StageAdvanceResult,
+  WorkstreamPipelineApplyParams,
+  WorkstreamPipelineSwitchParams,
+  WorkstreamStageAdvanceParams,
+  WorkstreamStageSkipRequestParams,
+  WorkstreamStageSkipRequestResult
+} from '../../../shared/fork-workstreams/workstream-pipeline-types'
+import type {
+  WorkstreamPipelineRpcMethod,
+  WorkstreamRpcMethod
+} from '../../../shared/fork-workstreams/workstream-rpc-contract'
 import type { WorkstreamsBridge } from '../../../shared/fork-workstreams/workstreams-bridge-contract'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 
@@ -28,6 +39,13 @@ export type WorkstreamMutationShapes = {
   todoAdd: { params: WorkstreamTodoAddParams; result: WorkstreamMutationResult }
   todoUpdate: { params: WorkstreamTodoUpdateParams; result: WorkstreamMutationResult }
   summaryMarkSeen: { params: WorkstreamSummaryMarkSeenParams; result: WorkstreamMutationResult }
+  pipelineApply: { params: WorkstreamPipelineApplyParams; result: WorkstreamMutationResult }
+  pipelineSwitch: { params: WorkstreamPipelineSwitchParams; result: WorkstreamMutationResult }
+  stageAdvance: { params: WorkstreamStageAdvanceParams; result: StageAdvanceResult }
+  stageSkipRequest: {
+    params: WorkstreamStageSkipRequestParams
+    result: WorkstreamStageSkipRequestResult
+  }
 }
 
 export type WorkstreamMutationMethod = keyof WorkstreamMutationShapes
@@ -46,8 +64,12 @@ const RPC_METHOD_BY_MUTATION = {
   ruleRemove: 'workstream.ruleRemove',
   todoAdd: 'workstream.todoAdd',
   todoUpdate: 'workstream.todoUpdate',
-  summaryMarkSeen: 'workstream.summaryMarkSeen'
-} as const satisfies Record<WorkstreamMutationMethod, WorkstreamRpcMethod>
+  summaryMarkSeen: 'workstream.summaryMarkSeen',
+  pipelineApply: 'workstream.pipelineApply',
+  pipelineSwitch: 'workstream.pipelineSwitch',
+  stageAdvance: 'workstream.stageAdvance',
+  stageSkipRequest: 'workstream.stageSkipRequest'
+} as const satisfies Record<WorkstreamMutationMethod, WorkstreamRpcMethod | WorkstreamPipelineRpcMethod>
 
 const LOCAL_MUTATION_CALLERS: {
   [M in WorkstreamMutationMethod]: (
@@ -62,7 +84,11 @@ const LOCAL_MUTATION_CALLERS: {
   ruleRemove: (bridge, params) => bridge.ruleRemove(params),
   todoAdd: (bridge, params) => bridge.todoAdd(params),
   todoUpdate: (bridge, params) => bridge.todoUpdate(params),
-  summaryMarkSeen: (bridge, params) => bridge.summaryMarkSeen(params)
+  summaryMarkSeen: (bridge, params) => bridge.summaryMarkSeen(params),
+  pipelineApply: (bridge, params) => bridge.pipelineApply(params),
+  pipelineSwitch: (bridge, params) => bridge.pipelineSwitch(params),
+  stageAdvance: (bridge, params) => bridge.stageAdvance(params),
+  stageSkipRequest: (bridge, params) => bridge.stageSkipRequest(params)
 }
 
 /** This window has no preload workstreams bridge to carry a mutation for a locally owned record. */
