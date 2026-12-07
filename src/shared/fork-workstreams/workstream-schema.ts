@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { WorkspaceKey } from '../folder-workspace-types'
+import { ISSUE_KINDS } from '../issues/issue-types'
 import { isWorkspaceKey } from '../workspace-scope'
 import { hostUnionArms, openEnum } from '../zod-salvage'
 import { liaisonSummaryVersionSchema } from './liaison-summary-schema'
@@ -8,6 +9,11 @@ import {
   standingRuleSchema,
   workstreamLiaisonSchema
 } from './workstream-decision-schema'
+import {
+  PIPELINE_ACTIVITY_KIND_VALUES,
+  authorRecordSchema,
+  pipelineRunSchema
+} from './workstream-pipeline-schema'
 import type {
   ActivityEntry,
   ClosePreview,
@@ -55,7 +61,8 @@ export const ACTIVITY_KIND_VALUES = [
   'decision-reopened',
   'rule-changed',
   'liaison-restarted',
-  'liaison-toggled'
+  'liaison-toggled',
+  ...PIPELINE_ACTIVITY_KIND_VALUES
 ] as const
 export const LIAISON_ACTIVITY_KIND_VALUES = hostUnionArms<LiaisonActivityKind>({
   'decision-requested': true,
@@ -65,6 +72,7 @@ export const LIAISON_ACTIVITY_KIND_VALUES = hostUnionArms<LiaisonActivityKind>({
   'liaison-restarted': true,
   'liaison-toggled': true
 })
+export { PIPELINE_ACTIVITY_KIND_VALUES }
 export const WORKSTREAM_DOC_VALUES = ['brief', 'plan', 'log'] as const
 
 const actorSchema = openEnum(WORKSTREAM_ACTOR_VALUES, 'orchestrator')
@@ -72,6 +80,7 @@ const todoStateSchema = openEnum(TODO_STATE_VALUES, 'open')
 const orchestratorStateSchema = openEnum(ORCHESTRATOR_STATE_VALUES, 'stopped')
 const activityKindSchema = openEnum(ACTIVITY_KIND_VALUES, 'milestone')
 const liaisonActivityKindSchema = openEnum(LIAISON_ACTIVITY_KIND_VALUES, undefined)
+const pipelineActivityKindSchema = openEnum(PIPELINE_ACTIVITY_KIND_VALUES, undefined)
 
 /** Integer 1..16; an absent value takes the default so older records keep loading. */
 export const workerCapSchema = z.number().int().min(MIN_WORKER_CAP).max(MAX_WORKER_CAP)
@@ -81,7 +90,8 @@ export const trackerRefSchema: z.ZodType<TrackerRef, unknown> = z.looseObject({
   provider: openEnum(['jira', 'linear', 'github', 'gitlab', 'quirky'], 'github'),
   key: z.string(),
   url: z.string(),
-  title: z.string()
+  title: z.string(),
+  issueKind: openEnum(ISSUE_KINDS, undefined).optional()
 })
 
 export const memberSchema: z.ZodType<Member, unknown> = z.looseObject({
@@ -109,7 +119,8 @@ export const activityEntrySchema: z.ZodType<ActivityEntry, unknown> = z.looseObj
   kind: activityKindSchema,
   summary: z.string(),
   subject: z.string().nullable(),
-  liaisonKind: liaisonActivityKindSchema.optional().catch(undefined)
+  liaisonKind: liaisonActivityKindSchema.optional().catch(undefined),
+  pipelineKind: pipelineActivityKindSchema.optional().catch(undefined)
 })
 
 const homeSchema = z.looseObject({
@@ -153,7 +164,11 @@ export const workstreamSchema: z.ZodType<Workstream, unknown> = z.looseObject({
   rules: z.array(standingRuleSchema).default([]),
   liaisonSummaries: z.array(liaisonSummaryVersionSchema).default([]),
   liaisonSummarySeenVersion: z.number().int().min(0).default(0),
-  lastOrchestratorReportAt: isoTimestampSchema.nullable().default(null)
+  lastOrchestratorReportAt: isoTimestampSchema.nullable().default(null),
+  anchorRepoId: z.string().nullable().default(null),
+  pipelineRun: pipelineRunSchema.nullable().default(null),
+  authorship: z.record(z.string(), z.array(authorRecordSchema)).default({}),
+  authorshipTrackedSince: isoTimestampSchema.nullable().default(null)
 })
 
 const countSchema = z.number().int().min(0)

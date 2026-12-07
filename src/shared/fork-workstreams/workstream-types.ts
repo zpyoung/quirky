@@ -1,3 +1,4 @@
+import type { IssueKind } from '../issues/issue-types'
 import type { WorkspaceKey } from '../folder-workspace-types'
 import type {
   Decision,
@@ -9,6 +10,7 @@ import type {
   WorkstreamLiaison
 } from './workstream-decision-types'
 import type { LiaisonSummaryCallerReason, LiaisonSummaryVersion } from './liaison-summary-types'
+import type { AuthorRecord, PipelineActivityKind, PipelineRun } from './workstream-pipeline-types'
 
 export type {
   LiaisonSummaryCallerReason,
@@ -26,6 +28,7 @@ export type TrackerRef = {
   /** '' for a Quirky issue, which has no web address */
   url: string
   title: string
+  issueKind?: IssueKind
 }
 
 export type Member = {
@@ -71,6 +74,7 @@ export type ActivityKind =
   | 'rule-changed'
   | 'liaison-restarted'
   | 'liaison-toggled'
+  | PipelineActivityKind
 
 export type LiaisonActivityKind = Extract<
   ActivityKind,
@@ -89,6 +93,7 @@ export type ActivityEntry = {
   subject: string | null
   /** Set on the wire when `kind` was projected to `milestone` so an older client never meets a kind it cannot draw. */
   liaisonKind?: LiaisonActivityKind
+  pipelineKind?: PipelineActivityKind
 }
 
 export type OrchestratorState = 'starting' | 'running' | 'restarting' | 'stopped'
@@ -143,6 +148,10 @@ export type Workstream = {
   liaisonSummaries?: LiaisonSummaryVersion[]
   liaisonSummarySeenVersion?: number
   lastOrchestratorReportAt?: string | null
+  anchorRepoId?: string | null
+  pipelineRun?: PipelineRun | null
+  authorship?: Record<string, AuthorRecord[]>
+  authorshipTrackedSince?: string | null
 }
 
 export type ClosePreviewReview = 'none' | 'open' | 'draft' | 'merged' | 'closed' | 'unknown'
@@ -193,6 +202,8 @@ export type WorkstreamCreateParams = {
   tracker?: TrackerRef
   orchestratorAgent: string
   orchestratorModel?: string
+  pipelineId?: string | null
+  anchorRepoId?: string | null
 }
 export type WorkstreamMutationResult = { workstream: Workstream }
 
