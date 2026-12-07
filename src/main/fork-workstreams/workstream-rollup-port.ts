@@ -83,8 +83,16 @@ export function createWorkstreamRollupPort(
     const orchestratorPane = workstream.orchestrator.agentSessionId
       ? paneKeyOfSession(workstream.orchestrator.agentSessionId)
       : null
+    const liaisonPane = workstream.liaison?.agentSessionId
+      ? paneKeyOfSession(workstream.liaison.agentSessionId)
+      : null
+    const blockedSessions = { liaison: false, orchestrator: false }
     const sessions = new Map<string, { sessionId: string; phase: RollupSessionPhase }>()
     for (const row of deps.readAgentRows()) {
+      if (row.phase === 'needs-you') {
+        blockedSessions.orchestrator ||= row.paneKey === orchestratorPane
+        blockedSessions.liaison ||= row.paneKey === liaisonPane
+      }
       if (
         row.workspaceId === null ||
         row.paneKey === orchestratorPane ||
@@ -116,7 +124,8 @@ export function createWorkstreamRollupPort(
         askId: ask.askId,
         paneKey: ask.paneKey,
         escalation: parseEscalationRequestId(ask.requestId) !== null
-      }))
+      })),
+      blockedSessions
     )
     return { ...rollup, questions }
   }

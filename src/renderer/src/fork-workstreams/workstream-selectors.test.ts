@@ -642,6 +642,55 @@ describe('workstream selectors', () => {
       })
     })
 
+    it('counts a blocked orchestrator chat as one question', () => {
+      const home = {
+        hostId: 'local',
+        workspaceKey: 'worktree:wt-a',
+        folderPath: '/ws/ws_a'
+      } as const
+      const state = makeState(
+        [workstream({ home, orchestrator: { ...base.orchestrator, agentSessionId: PANE_A } })],
+        {
+          agentStatusByPaneKey: { [PANE_A]: entry(PANE_A, 'tab-a', 'wt-a', 'blocked') }
+        }
+      )
+
+      expect(selectWorkstreamQuestions(state, 'ws_a')).toMatchObject({
+        liaison: 0,
+        orchestrator: 1
+      })
+    })
+
+    it('counts a blocked liaison chat as one question', () => {
+      const home = {
+        hostId: 'local',
+        workspaceKey: 'worktree:wt-a',
+        folderPath: '/ws/ws_a'
+      } as const
+      const state = makeState(
+        [
+          workstream({
+            home,
+            liaison: {
+              agent: 'claude',
+              model: null,
+              agentSessionId: PANE_A,
+              providerSessionId: null,
+              runId: 'run-1',
+              state: 'running',
+              restarts: []
+            }
+          })
+        ],
+        { agentStatusByPaneKey: { [PANE_A]: entry(PANE_A, 'tab-a', 'wt-a', 'blocked') } }
+      )
+
+      expect(selectWorkstreamQuestions(state, 'ws_a')).toMatchObject({
+        liaison: 1,
+        orchestrator: 0
+      })
+    })
+
     it('adds orchestrator and liaison asks to the row signal count', () => {
       const withAsks = workstream()
       const state = makeState([withAsks], {

@@ -10,14 +10,12 @@ import {
   structuredAgentSessionPaneKey,
   structuredAgentSessionTabId
 } from '../../../shared/structured-agent-session-projection'
-import type { AppState } from '@/store/types'
 import {
   computeMemberSessions,
   selectLiaisonState,
   selectWorkstreamRollup,
   workstreamsByIdOf,
-  type WorkstreamSessionState,
-  type WorkstreamsSelectorState
+  type WorkstreamSessionState
 } from './workstream-selectors'
 
 const NO_QUESTIONS: WorkstreamQuestionCounts = {
@@ -27,11 +25,45 @@ const NO_QUESTIONS: WorkstreamQuestionCounts = {
   escalations: 0
 }
 
+function homeSessionPhases(
+  state: WorkstreamSessionState,
+  workstream: Workstream
+): { sessionIds: ReadonlySet<string>; sessions: ReturnType<typeof computeMemberSessions> } {
+  const sessionIds = new Set<string>()
+  for (const sessionId of [
+    workstream.orchestrator.agentSessionId,
+    workstream.liaison?.agentSessionId
+  ]) {
+    if (sessionId) {
+      sessionIds.add(sessionId)
+    }
+  }
+  const sessions =
+    sessionIds.size === 0
+      ? []
+      : computeMemberSessions(state, workstream, { extraSessionIds: sessionIds })
+  return { sessionIds, sessions }
+}
+
+function blockedHomeSessions(
+  state: WorkstreamSessionState,
+  workstream: Workstream
+): { liaison: boolean; orchestrator: boolean } {
+  const { sessions } = homeSessionPhases(state, workstream)
+  const blocked = (sessionId: string | null | undefined): boolean =>
+    !!sessionId &&
+    sessions.some((session) => session.sessionId === sessionId && session.phase === 'needs-you')
+  return {
+    liaison: blocked(workstream.liaison?.agentSessionId),
+    orchestrator: blocked(workstream.orchestrator.agentSessionId)
+  }
+}
+
 const lastQuestionsById = new Map<string, WorkstreamQuestionCounts>()
 
 /** What the workstream's liaison, orchestrator and decisions have waiting on you. Same object while the counts hold. */
 export function selectWorkstreamQuestions(
-  state: WorkstreamsSelectorState & Pick<AppState, 'pendingAsksByPaneKey'>,
+  state: WorkstreamSessionState,
   workstreamId: string
 ): WorkstreamQuestionCounts {
   const workstream = workstreamsByIdOf(state)[workstreamId]
@@ -54,7 +86,11 @@ export function selectWorkstreamQuestions(
       }
     }
   }
-  const next = countWorkstreamQuestions(workstream, openAsks)
+  const next = countWorkstreamQuestions(
+    workstream,
+    openAsks,
+    blockedHomeSessions(state, workstream)
+  )
   const previous = lastQuestionsById.get(workstreamId)
   if (
     previous &&
@@ -83,19 +119,8 @@ const IDLE_SIGNAL: WorkstreamRowSignal = { kind: 'idle' }
 const lastNeedsYouSignalById = new Map<string, WorkstreamRowSignal>()
 
 function homeSessionIsWorking(state: WorkstreamSessionState, workstream: Workstream): boolean {
-  const sessionIds = new Set<string>()
-  for (const sessionId of [
-    workstream.orchestrator.agentSessionId,
-    workstream.liaison?.agentSessionId
-  ]) {
-    if (sessionId) {
-      sessionIds.add(sessionId)
-    }
-  }
-  if (sessionIds.size === 0) {
-    return false
-  }
-  return computeMemberSessions(state, workstream, { extraSessionIds: sessionIds }).some(
+  const { sessionIds, sessions } = homeSessionPhases(state, workstream)
+  return sessions.some(
     (session) => sessionIds.has(session.sessionId) && session.phase === 'working'
   )
 }

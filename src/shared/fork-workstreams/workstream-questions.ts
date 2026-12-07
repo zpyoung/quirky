@@ -27,11 +27,13 @@ function sessionPaneKey(sessionId: string | null | undefined): string | null {
 /**
  * Counts what the workstream's orchestrator, liaison and decisions have waiting on the user.
  * Callers pass only open asks. Asks that carry a decision count under `decisions`, never as
- * liaison or orchestrator questions.
+ * liaison or orchestrator questions. A native chat's own prompts never reach the ask registry,
+ * so `blockedSessions` adds one question for each home session whose chat is blocked on the user.
  */
 export function countWorkstreamQuestions(
   workstream: Pick<Workstream, 'orchestrator' | 'liaison' | 'decisions'>,
-  openAsks: readonly WorkstreamOpenAsk[]
+  openAsks: readonly WorkstreamOpenAsk[],
+  blockedSessions?: { liaison: boolean; orchestrator: boolean }
 ): WorkstreamQuestionCounts {
   const decisions = workstream.decisions ?? []
   const decisionAskIds = new Set<string>()
@@ -58,6 +60,12 @@ export function countWorkstreamQuestions(
     } else if (ask.paneKey === orchestratorPane) {
       counts[ask.escalation ? 'escalations' : 'orchestrator'] += 1
     }
+  }
+  if (blockedSessions?.liaison && liaisonPane !== null) {
+    counts.liaison += 1
+  }
+  if (blockedSessions?.orchestrator && orchestratorPane !== null) {
+    counts.orchestrator += 1
   }
   return counts
 }

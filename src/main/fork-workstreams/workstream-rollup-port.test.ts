@@ -183,4 +183,39 @@ describe('createWorkstreamRollupPort', () => {
       })
     })
   })
+
+  it('counts a blocked orchestrator chat as a question without raising needsYou', () => {
+    expect(
+      rollupOf([{ paneKey: paneOf(ORCHESTRATOR), workspaceId: 'home1', phase: 'needs-you' }])
+    ).toEqual({
+      needsYou: 0,
+      working: 0,
+      done: 0,
+      questions: { ...NO_QUESTIONS, orchestrator: 1 }
+    })
+  })
+
+  it('counts a blocked liaison chat as a liaison question', () => {
+    const base = workstream()
+    const withLiaison: Workstream = {
+      ...base,
+      liaison: {
+        agent: 'claude',
+        model: null,
+        agentSessionId: 'liaison_1',
+        providerSessionId: null,
+        runId: 'run1',
+        state: 'running',
+        restarts: []
+      }
+    }
+    expect(
+      rollupOf(
+        [{ paneKey: paneOf('liaison_1'), workspaceId: 'home1', phase: 'needs-you' }],
+        [],
+        [],
+        withLiaison
+      ).questions
+    ).toEqual({ ...NO_QUESTIONS, liaison: 1 })
+  })
 })

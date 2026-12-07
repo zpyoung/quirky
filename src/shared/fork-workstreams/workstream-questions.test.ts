@@ -115,6 +115,30 @@ describe('workstream questions', () => {
     }
   })
 
+  it('adds one question for each blocked home session on top of its asks', () => {
+    const blocked = { liaison: true, orchestrator: true }
+    expect(countWorkstreamQuestions(workstream([], 'lia'), [], blocked)).toEqual({
+      decisions: 0,
+      liaison: 1,
+      orchestrator: 1,
+      escalations: 0
+    })
+    expect(
+      countWorkstreamQuestions(workstream([], 'lia'), [ask('1', paneOf('orch'))], {
+        liaison: false,
+        orchestrator: true
+      })
+    ).toMatchObject({ liaison: 0, orchestrator: 2 })
+  })
+
+  it('ignores a blocked flag for a session the workstream does not have', () => {
+    const counts = countWorkstreamQuestions(workstream([], null), [], {
+      liaison: true,
+      orchestrator: false
+    })
+    expect(counts.liaison).toBe(0)
+  })
+
   it('total leaves escalations out and flags follow the counts', () => {
     const counts = { decisions: 1, liaison: 2, orchestrator: 3, escalations: 4 }
     expect(workstreamQuestionTotal(5, counts)).toBe(11)
