@@ -16,9 +16,15 @@ import { AVATAR_INBOX_METHODS, bindAvatarInbox } from '../runtime/rpc/methods/av
 import { AvatarDatabase } from './avatar-database'
 import {
   createAvatarDirectDelivery,
-  type AvatarDirectDeliveryChannels
+  type AvatarDirectDeliveryChannels,
+  type NativeDirectNotice
 } from './avatar-direct-delivery'
 import { AvatarHold, type AvatarHoldPersistence } from './avatar-hold'
+import {
+  heimdallApprovalOfferInput,
+  heimdallEscalationOfferInput,
+  loopOfferInput
+} from './avatar-offer-inputs'
 import { AvatarHoldFeed } from './avatar-hold-feed'
 import {
   AvatarHeldItemsFile,
@@ -56,9 +62,10 @@ function input(overrides: Partial<InboxItemInput> = {}): InboxItemInput {
   }
 }
 
-function fakeChannels() {
-  const dispatched: { notificationId?: string; body?: string; holdKey?: string }[] = []
-  const native: { notificationId: string; body: string }[] = []
+function fakeChannels(nativeReady = true) {
+  const dispatched: { notificationId?: string; title?: string; body?: string; holdKey?: string }[] =
+    []
+  const native: NativeDirectNotice[] = []
   const decisions: string[] = []
   const channels: AvatarDirectDeliveryChannels = {
     dispatch: (request) => {
@@ -66,7 +73,10 @@ function fakeChannels() {
       return { delivered: true }
     },
     native: (notice) => {
-      native.push(notice)
+      if (nativeReady) {
+        native.push(notice)
+      }
+      return nativeReady
     },
     sendDecisionNow: async (workstreamId, decisionId) => {
       decisions.push(`${workstreamId}/${decisionId}`)
@@ -76,8 +86,12 @@ function fakeChannels() {
   return { channels, dispatched, native, decisions }
 }
 
-function buildHold(persistence: AvatarHoldPersistence, receipts: AvatarDeliveryReceipts) {
-  const sent = fakeChannels()
+function buildHold(
+  persistence: AvatarHoldPersistence,
+  receipts: AvatarDeliveryReceipts,
+  nativeReady = true
+) {
+  const sent = fakeChannels(nativeReady)
   const delivery = createAvatarDirectDelivery({ channels: sent.channels, receipts })
   const hold = new AvatarHold({
     hostId: 'local',
@@ -89,11 +103,12 @@ function buildHold(persistence: AvatarHoldPersistence, receipts: AvatarDeliveryR
   return { hold, ...sent }
 }
 
-function desktopHold() {
+function desktopHold(nativeReady = true) {
   const stores = createAvatarStores(new AvatarDatabase(':memory:'))
   const built = buildHold(
     createInboxStoreHoldPersistence(stores.inbox),
-    createDeliveryStoreReceipts(stores.deliveries)
+    createDeliveryStoreReceipts(stores.deliveries),
+    nativeReady
   )
   built.hold.start()
   return { ...built, stores }
@@ -250,6 +265,111 @@ describe('AvatarHold', () => {
     ])
     expect(stores.inbox.get(second.id)?.state).toBe('resolved')
     expect(dispatched).toEqual([])
+  })
+
+  describe('items built by the real offer sites', () => {
+    const WATCHER = { watcherId: 'w1', entryId: 'esc1', repoId: 'repo1', worktreeId: 'wt1' }
+    const loopNotice = {
+      source: 'agent-task-complete',
+      notificationId: 'loop:loop_1:needs-you',
+      worktreeId: 'wt1',
+      worktreeLabel: 'docs-sweep',
+      isActiveWorktree: false
+    } as const
+
+    it('notifies a held loop item natively at its deadline, with its title, id and worktree', async () => {
+      const { hold, stores, native } = desktopHold()
+      hold.setPresence(lease(AVATAR_DELIVERY_DEADLINE_MS * 2))
+      hold.offer(
+        loopOfferInput(
+          { id: 'loop_1', worktreeId: 'wt1' },
+          'needs-you',
+          { title: 'Loop needs you', body: 'docs-sweep stopped' },
+          loopNotice
+        )
+      )
+
+      await vi.advanceTimersByTimeAsync(AVATAR_BLOCKED_DEADLINE_MS)
+
+      expect(native).toEqual([
+        expect.objectContaining({
+          title: 'Loop needs you',
+          notificationId: 'loop:loop_1:needs-you',
+          worktreeId: 'wt1',
+          worktreeLabel: 'docs-sweep'
+        })
+      ])
+      expect(native[0].body).toContain("The avatar didn't get to this.")
+      const item = only(stores.inbox.listByState(['delivered-direct']))
+      expect(stores.deliveries.receipt(item.id)).toMatchObject({
+        channel: 'native',
+        notificationId: 'loop:loop_1:needs-you'
+      })
+    })
+
+    it('notifies a held Heimdall approval natively when the lease ends', async () => {
+      const { hold, native } = desktopHold()
+      hold.setPresence(lease())
+      hold.offer(
+        heimdallApprovalOfferInput(
+          WATCHER,
+          { title: 'Watcher approval requested', body: 'push is waiting for approval' },
+          {
+            source: 'agent-task-complete',
+            notificationId: 'heimdall:approval:w1:push',
+            worktreeId: 'wt1',
+            isActiveWorktree: false
+          }
+        )
+      )
+
+      await vi.advanceTimersByTimeAsync(AVATAR_PRESENCE_TTL_MS)
+
+      expect(native).toEqual([
+        expect.objectContaining({
+          title: 'Watcher approval requested',
+          body: 'push is waiting for approval',
+          notificationId: 'heimdall:approval:w1:push'
+        })
+      ])
+    })
+
+    it('notifies a held watcher owner escalation at its deadline, under its item id', async () => {
+      const { hold, stores, dispatched } = desktopHold()
+      hold.setPresence(lease(AVATAR_DELIVERY_DEADLINE_MS * 2))
+      hold.offer(heimdallEscalationOfferInput(WATCHER, 'The owner gave the deviation up'))
+      const [item] = stores.inbox.listByState(['held'])
+
+      await vi.advanceTimersByTimeAsync(AVATAR_BLOCKED_DEADLINE_MS - 1)
+      expect(dispatched).toEqual([])
+      await vi.advanceTimersByTimeAsync(1)
+
+      expect(dispatched).toEqual([
+        expect.objectContaining({
+          title: 'A watcher needs you',
+          notificationId: `avatar:item:${item.id}`
+        })
+      ])
+    })
+
+    it('writes no receipt while the native channel cannot notify, and retries until it can', async () => {
+      const { hold, stores, native } = desktopHold(false)
+      hold.setPresence(lease())
+      hold.offer(
+        loopOfferInput(
+          { id: 'loop_1', worktreeId: 'wt1' },
+          'needs-you',
+          { title: 'Loop needs you', body: 'docs-sweep stopped' },
+          loopNotice
+        )
+      )
+
+      await vi.advanceTimersByTimeAsync(AVATAR_PRESENCE_TTL_MS)
+
+      const item = only(stores.inbox.listByState(['delivered-direct']))
+      expect(native).toEqual([])
+      expect(stores.deliveries.receipt(item.id)).toBeNull()
+    })
   })
 
   describe('restart', () => {

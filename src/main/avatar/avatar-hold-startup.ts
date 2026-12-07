@@ -52,15 +52,14 @@ function deliveryChannels(store: Store, isServeMode: boolean): AvatarDirectDeliv
       // a headless host never builds the service, so its sources notify nothing today either
       return isServeMode ? { delivered: false } : null
     },
-    native: (notice) => {
-      if (nativeNotificationsSupported()) {
-        deliverNativeAvatarNotice(
-          store.getSettings().notifications,
-          notice,
-          deliverNativeNotification
-        )
-      }
-    },
+    native: (notice) =>
+      nativeNotificationsSupported()
+        ? deliverNativeAvatarNotice(
+            store.getSettings().notifications,
+            notice,
+            deliverNativeNotification
+          )
+        : false,
     sendDecisionNow: async (workstreamId, decisionId, note) => {
       let decisions: ReturnType<typeof getWorkstreamDecisions>
       try {
