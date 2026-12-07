@@ -57,6 +57,10 @@ export class AcpStructuredSessionAdapter implements StructuredAgentSessionAdapte
   copyConversation: NonNullable<StructuredAgentSessionAdapter['copyConversation']> = (input) =>
     this.copies.copy(input)
 
+  deleteConversationCopy: NonNullable<StructuredAgentSessionAdapter['deleteConversationCopy']> = (
+    input
+  ) => this.copies.deleteCopy(input)
+
   // The child runs on this runtime's own machine.
   supportsLocation = (location: AgentSessionExecutionLocation): boolean =>
     supportsAcpStructuredLocation(this.deps.spec, location)

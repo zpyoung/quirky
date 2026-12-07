@@ -22,18 +22,21 @@ function parseTranscriptEntry(line: string): SessionStoreEntry | undefined {
   }
 }
 
-/** Use Claude's fork implementation for branch selection, compaction and UUID remapping. */
-export async function materializeClaudeRewindTranscript(
-  sourcePath: string,
-  fork: AgentSessionRewindFork
-): Promise<AgentSessionRewindFork> {
-  if (!fork.throughEntryId) {
-    return { ...fork, materialized: true }
-  }
+/**
+ * Forks Claude conversation `sourceSessionId`, read from `sourcePath`, into a new session written
+ * beside it, through Claude's own fork for branch selection, compaction and UUID remapping. Keeps
+ * the whole conversation, or through `upToMessageId` when given; the source is never written.
+ */
+export async function forkClaudeTranscript(input: {
+  sourcePath: string
+  sourceSessionId: string
+  upToMessageId?: string
+}): Promise<{ sessionId: string; filePath: string; resumeCursor: string }> {
+  const { sourcePath } = input
   const { forkSession } = await loadClaudeAgentSdk()
-  let resumeCursor: string | undefined
-  const result = await forkSession(fork.sourceSessionId, {
-    upToMessageId: fork.throughEntryId,
+  let written: { filePath: string; resumeCursor: string } | undefined
+  const result = await forkSession(input.sourceSessionId, {
+    ...(input.upToMessageId ? { upToMessageId: input.upToMessageId } : {}),
     // A store pins both reads and writes to the resolved account, without changing process.env.
     sessionStore: {
       load: async () => {
@@ -51,11 +54,11 @@ export async function materializeClaudeRewindTranscript(
         return entries
       },
       append: async (key, entries) => {
-        resumeCursor = entries.findLast(
+        const resumeCursor = entries.findLast(
           (entry) => entry.type === 'assistant' || entry.type === 'user'
         )?.uuid
         if (!resumeCursor) {
-          throw new Error('claude rewind fork is missing its resume point')
+          throw new Error('claude fork is missing its resume point')
         }
         const destination = join(dirname(sourcePath), `${key.sessionId}.jsonl`)
         const temporary = durableWriteTempPath(destination)
@@ -69,8 +72,28 @@ export async function materializeClaudeRewindTranscript(
         } finally {
           await rm(temporary, { force: true })
         }
+        written = { filePath: destination, resumeCursor }
       }
     }
   })
-  return { ...fork, sessionId: result.sessionId, resumeCursor, materialized: true }
+  if (!written) {
+    throw new Error('claude fork wrote no transcript')
+  }
+  return { sessionId: result.sessionId, ...written }
+}
+
+/** The rewind's fork, materialized through `forkClaudeTranscript` when it cuts the conversation. */
+export async function materializeClaudeRewindTranscript(
+  sourcePath: string,
+  fork: AgentSessionRewindFork
+): Promise<AgentSessionRewindFork> {
+  if (!fork.throughEntryId) {
+    return { ...fork, materialized: true }
+  }
+  const { sessionId, resumeCursor } = await forkClaudeTranscript({
+    sourcePath,
+    sourceSessionId: fork.sourceSessionId,
+    upToMessageId: fork.throughEntryId
+  })
+  return { ...fork, sessionId, resumeCursor, materialized: true }
 }

@@ -1,6 +1,9 @@
 import { createReadStream } from 'node:fs'
 import { join } from 'node:path'
-import { requireLegacyAgentSessionAccountHome } from '../../shared/agent-session-account-home'
+import {
+  requireLegacyAgentSessionAccountHome,
+  type AgentSessionAccountHome
+} from '../../shared/agent-session-account-home'
 import {
   agentSessionProviderHandleChainHead,
   type AgentSessionProviderHandle
@@ -98,7 +101,7 @@ export async function resolveClaudeRewindFork(input: {
 }
 
 /** The adapter's answer: the fork for a rewind of `record` to before `beforeMessage`, read from any
- *  Claude home Quirky knows, since the chat's account may have changed since that message. */
+ *  Claude home the chat's conversations may be in. */
 export const claudeForkForRewind: NonNullable<
   StructuredAgentSessionAdapter['forkForRewind']
 > = async ({ record, beforeMessage, rewindOperationId }) => {
@@ -106,16 +109,22 @@ export const claudeForkForRewind: NonNullable<
   if (!head) {
     return { ok: false, reason: 'invalid-target' }
   }
-  const router = getClaudeProfileRouter()
   const fork = await resolveClaudeRewindFork({
     quirkySessionId: record.sessionId,
     rewindOperationId,
     head,
     prompt: beforeMessage,
-    claudeConfigDirs: [
-      requireLegacyAgentSessionAccountHome(record.accountHome).path,
-      ...(router ? [...router.accountHomes(), router.systemDefaultHome()] : [])
-    ]
+    claudeConfigDirs: claudeConfigDirsFor(record.accountHome)
   })
   return fork ? { ok: true, fork } : { ok: false, reason: 'invalid-target' }
+}
+
+/** The Claude homes a chat's conversations may be in: its own account's first, then every home
+ *  Quirky knows, since the chat's account may have changed since the conversation was written. */
+export function claudeConfigDirsFor(accountHome: AgentSessionAccountHome): string[] {
+  const router = getClaudeProfileRouter()
+  return [
+    requireLegacyAgentSessionAccountHome(accountHome).path,
+    ...(router ? [...router.accountHomes(), router.systemDefaultHome()] : [])
+  ]
 }

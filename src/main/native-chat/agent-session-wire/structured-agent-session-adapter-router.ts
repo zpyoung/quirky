@@ -171,6 +171,9 @@ export class StructuredAgentSessionAdapterRouter implements StructuredAgentSessi
     this.requireAgent(input.identity).adapter.providerHistoryWindow?.(input) ??
     Promise.resolve(null)
 
+  copiesConversation = (agent: string): boolean =>
+    this.agents.registration(agent)?.adapter.copyConversation !== undefined
+
   copyConversation: NonNullable<StructuredAgentSessionAdapter['copyConversation']> = (input) => {
     const { adapter } = this.requireAgent(input.identity)
     if (!adapter.copyConversation) {
@@ -178,6 +181,12 @@ export class StructuredAgentSessionAdapterRouter implements StructuredAgentSessi
     }
     return adapter.copyConversation(input)
   }
+
+  deleteConversationCopy: NonNullable<StructuredAgentSessionAdapter['deleteConversationCopy']> = (
+    input
+  ) =>
+    this.requireAgent(input.identity).adapter.deleteConversationCopy?.(input) ??
+    Promise.resolve(false)
 
   closeSession = (sessionId: string): Promise<boolean> =>
     this.stopSession(sessionId, (adapter) => adapter.closeSession)
