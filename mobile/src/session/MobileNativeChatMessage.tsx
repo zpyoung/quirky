@@ -57,6 +57,8 @@ import { MobileNativeChatClaimContext } from './mobile-native-chat-claim-context
 import { useMobileNativeChatFullMessage } from './MobileNativeChatFullContent'
 import { MobileNativeChatPacedProse } from './MobileNativeChatPacedProse'
 import { Prose } from './MobileNativeChatProse'
+import { MobileNativeChatConsultRow } from './MobileNativeChatConsultRow'
+import type { MobileConsultRow } from './mobile-native-chat-consult-items'
 import { parseBrainstormEventTurn } from '../../../src/shared/agent-session-brainstorm/brainstorm-events'
 import { mobileBrainstormEventLabel } from './brainstorm/mobile-brainstorm-model'
 import { MobileBrainstormEventRow } from './brainstorm/MobileBrainstormEventRow'
@@ -93,6 +95,7 @@ function MobileNativeChatMessageImpl({
   receipt,
   awaiting,
   skillUse,
+  consultRow,
   subagentGroupsOpen,
   onToggleSubagentGroup,
   userMessageOpen,
@@ -150,6 +153,8 @@ function MobileNativeChatMessageImpl({
   awaiting?: boolean
   /** Set when this system row records a skill running: it draws as the Used skill row. */
   skillUse?: AgentJournalSkillUseItem
+  /** Set when this system row records a consult: a peer card, a debate round or an Open marker. */
+  consultRow?: MobileConsultRow
   /** The roster groups the reader opened, held by the transcript; only a roster row gets it. */
   subagentGroupsOpen?: ReadonlySet<string>
   onToggleSubagentGroup?: (groupId: string) => void
@@ -383,7 +388,14 @@ function MobileNativeChatMessageImpl({
           </Text>
         ) : null}
         {/* A roster is not tool activity, so it stays out of the settled-tools collapse. */}
-        {isSystem && skillUse ? (
+        {isSystem && consultRow ? (
+          <MobileNativeChatConsultRow
+            message={message}
+            row={consultRow}
+            fontScale={fontScale}
+            onOpenFile={onOpenFile}
+          />
+        ) : isSystem && skillUse ? (
           <MobileNativeChatSkillUseRow use={skillUse} fontScale={fontScale} />
         ) : isSystem ? (
           <MobileNativeChatNoticeRow

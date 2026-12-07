@@ -7,6 +7,7 @@ import { codexProviderHandle } from '../../shared/agent-session-provider-handle-
 import { readWholeAgentSessionFailureFact } from '../../shared/agent-session-failure'
 import { resolveAgentLaunchCommand } from '../../shared/tui-agent-launch-command'
 import { readCodexCliInstallation } from '../preflight/codex-cli-installation'
+import { observedAgentCliVersion } from '../agent-cli-observed-versions'
 import {
   failedAcquisitionRefusal,
   failedAcquisitionSettlement
@@ -69,6 +70,12 @@ describe('Codex structured launch version admission', () => {
       ).toBe(failure.reason)
     }
   )
+
+  it('records the version each launch check read, which a peer card names', async () => {
+    vi.mocked(readCodexCliInstallation).mockResolvedValue(codexCliInstallation(true, '0.153.0'))
+    await requireSupportedCodexCli({ program: 'codex' })
+    expect(observedAgentCliVersion('codex')).toBe('0.153.0')
+  })
 
   it('leaves a missing Codex to the existing spawn refusal', async () => {
     vi.mocked(readCodexCliInstallation).mockResolvedValue(codexCliInstallation(false, null))

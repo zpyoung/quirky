@@ -93,14 +93,26 @@ export function structuredSlashCommands(
   ]
 }
 
+const DEBATE_COMMAND: SlashCommandSuggestion = {
+  name: 'debate',
+  description: 'Debate a peer on a topic',
+  argumentHint: '@@peer [rounds] <topic>'
+}
+
 /** A structured chat's `/` commands. The host answers its own for every agent, so they stay
- *  first whatever the session reports; the report adds the agent's commands of other names. */
+ *  first whatever the session reports; the report adds the agent's commands of other names.
+ *  `/debate` is offered only when `options.consult` says the chat's host serves consults, and is
+ *  never claimed by `isStructuredAgentSessionComposerCommand`, so a host without it sends it as text. */
 export function structuredSessionSlashCommands(
   agent: AgentType,
   conversationCommands: readonly AgentSessionConversationCommand[] | undefined,
-  reported: readonly AgentSessionSlashCommand[] | undefined
+  reported: readonly AgentSessionSlashCommand[] | undefined,
+  options?: { consult?: boolean }
 ): readonly SlashCommandSuggestion[] {
-  const hostOwned = structuredSlashCommands(conversationCommands, agent)
+  const hostOwned = [
+    ...structuredSlashCommands(conversationCommands, agent),
+    ...(options?.consult === true ? [DEBATE_COMMAND] : [])
+  ]
   if (reported === undefined) {
     return hostOwned
   }

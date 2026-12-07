@@ -10,7 +10,8 @@ import {
   renderAgentsSettingsSection,
   renderDesktopCapabilitySettingsSections,
   renderLinearSettingsSection,
-  renderOrchestrationSettingsSection
+  renderOrchestrationSettingsSection,
+  renderPeersSettingsSection
 } from './settings-capability-section-renderers'
 import {
   renderSessionHistorySettingsSection,
@@ -133,6 +134,7 @@ export function renderSettingsPage(context: SettingsRenderContext): React.JSX.El
                   {renderOrchestrationSettingsSection(context)}
                   {renderLinearSettingsSection(context)}
                   {model.isWebClient ? null : <AvatarSettingsSection />}
+                  {renderPeersSettingsSection(context)}
                   {renderDesktopCapabilitySettingsSections(context)}
                   {renderSetupGuideSettingsSection(context)}
                   {renderGeneralSettingsSection(context)}

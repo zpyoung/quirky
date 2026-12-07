@@ -43,7 +43,7 @@ export type StructuredAgentSessionMutate = <TValue>(
   fields: Record<string, unknown>
 ) => Promise<StructuredAgentSessionMutationResult<TValue>>
 
-class AgentSessionRpcResponseError extends Error {
+export class AgentSessionRpcResponseError extends Error {
   constructor(
     readonly code: string,
     message: string,

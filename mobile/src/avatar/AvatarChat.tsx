@@ -90,7 +90,8 @@ export function AvatarChat({
     [sessionId, agent]
   )
   const agentSessionHostSupport = useMemo(
-    () => structuredAgentSessionHostSupport(hostCapabilities),
+    // the avatar never leads a consult, so `@@` and `/debate` reach it as text, as on the desktop
+    () => ({ ...structuredAgentSessionHostSupport(hostCapabilities), consult: false }),
     [hostCapabilities]
   )
   // the context you cleared; a new screen gives a new context, which shows again

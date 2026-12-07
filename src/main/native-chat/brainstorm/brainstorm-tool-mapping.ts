@@ -5,7 +5,8 @@ import { basename, dirname, isAbsolute, join, normalize } from 'node:path'
 import {
   brainstormToolDecision,
   type BrainstormToolInput,
-  type BrainstormToolVerdict
+  type BrainstormToolVerdict,
+  type PeerToolInput
 } from '../../../shared/agent-session-brainstorm/brainstorm-read-only-policy'
 import type {
   RequestPermissionRequest,
@@ -169,4 +170,40 @@ export function brainstormAcpResponse(
     return { response: { outcome: { outcome: 'selected', optionId: option.optionId } }, verdict }
   }
   return verdict === 'deny' ? { response: { outcome: { outcome: 'cancelled' } }, verdict } : null
+}
+
+/** A consult peer's Claude tools: only reading and searching, never a shell. */
+export function peerInputFromClaudeTool(toolName: string): PeerToolInput {
+  switch (toolName) {
+    case 'Read':
+      return { tool: 'read' }
+    case 'Grep':
+    case 'Glob':
+      return { tool: 'search' }
+    default:
+      return { tool: 'other' }
+  }
+}
+
+/** A consult peer's ACP tool call by `kind`; omp's bash arrives as `execute` with its command.
+ *  Only `rawInput` names the command: a title is display text, not what runs. */
+export function peerInputFromAcpToolCall(toolCall: BrainstormAcpToolCall): PeerToolInput {
+  switch (toolCall.kind) {
+    case 'read':
+      return { tool: 'read' }
+    case 'search':
+      return { tool: 'search' }
+    case 'edit':
+    case 'delete':
+    case 'move':
+      return { tool: 'edit' }
+    case 'execute': {
+      const command = commandText(toolCall.rawInput)
+      return command === undefined ? { tool: 'bash' } : { tool: 'bash', command }
+    }
+    case null:
+    case undefined:
+    default:
+      return { tool: 'other' }
+  }
 }

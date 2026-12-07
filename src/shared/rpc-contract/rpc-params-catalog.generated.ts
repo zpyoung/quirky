@@ -244,6 +244,22 @@ import {
   TypeText
 } from './computer-schemas-params'
 import {
+  AgentSessionConsultContinueToLeadParams,
+  AgentSessionConsultDebateControlParams,
+  AgentSessionConsultDebateSaveDecisionParams,
+  AgentSessionConsultDebateStartParams,
+  AgentSessionConsultMarkOpenParams,
+  AgentSessionConsultOpenPointParams,
+  AgentSessionConsultOwnerSendParams,
+  AgentSessionConsultResolveParams,
+  AgentSessionConsultRetryParams,
+  AgentSessionConsultRosterParams,
+  AgentSessionConsultStartFreshParams,
+  AgentSessionConsultStartParams,
+  AgentSessionConsultStopPeerParams,
+  AgentSessionConsultWaitParams
+} from './consult-params'
+import {
   AttachParams as AttachParamsOfEmulatorParams,
   AxParams,
   ButtonParams,
@@ -820,6 +836,20 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.cancel': CancelParams,
   'agentSession.close': OptionsParams,
   'agentSession.commands': OptionsParams,
+  'agentSession.consult.continueToLead': AgentSessionConsultContinueToLeadParams,
+  'agentSession.consult.debate.control': AgentSessionConsultDebateControlParams,
+  'agentSession.consult.debate.saveDecision': AgentSessionConsultDebateSaveDecisionParams,
+  'agentSession.consult.debate.start': AgentSessionConsultDebateStartParams,
+  'agentSession.consult.markOpen': AgentSessionConsultMarkOpenParams,
+  'agentSession.consult.openPoint': AgentSessionConsultOpenPointParams,
+  'agentSession.consult.ownerSend': AgentSessionConsultOwnerSendParams,
+  'agentSession.consult.resolve': AgentSessionConsultResolveParams,
+  'agentSession.consult.retry': AgentSessionConsultRetryParams,
+  'agentSession.consult.roster': AgentSessionConsultRosterParams,
+  'agentSession.consult.start': AgentSessionConsultStartParams,
+  'agentSession.consult.startFresh': AgentSessionConsultStartFreshParams,
+  'agentSession.consult.stopPeer': AgentSessionConsultStopPeerParams,
+  'agentSession.consult.wait': AgentSessionConsultWaitParams,
   'agentSession.continueInterrupted': ContinueInterruptedParams,
   'agentSession.conversationCommand': ConversationCommandParams,
   'agentSession.conversationOutline': OptionsParams,

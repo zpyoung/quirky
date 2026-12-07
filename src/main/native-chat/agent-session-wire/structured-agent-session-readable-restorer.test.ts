@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionRecord } from '../../../shared/agent-session-record'
+import { agentSessionRecordFixture } from '../../../shared/agent-session-record.test-fixture'
 import {
   closeTestJournalHostDatabases,
   openTestJournalHostDatabase
@@ -59,6 +60,51 @@ describe('StructuredAgentSessionReadableRestorer', () => {
       'visible-b',
       'background-a',
       'background-b'
+    ])
+  })
+  it('never restores a peer session on its own', async () => {
+    const peerOf = {
+      leadSessionId: 'lead',
+      peerKey: 'saved:neon-id',
+      peer: {
+        name: 'neon',
+        agent: 'omp',
+        model: 'neon-2',
+        effort: null,
+        color: 'peer-1' as const,
+        harnessVersion: null
+      },
+      lastContextItemId: null,
+      retiredAt: null
+    }
+    const base = agentSessionRecordFixture()
+    const records: AgentSessionRecord[] = [
+      { ...base, sessionId: 'lead' },
+      { ...base, sessionId: 'peer', peerOf },
+      { ...base, sessionId: 'retired-peer', peerOf: { ...peerOf, retiredAt: 3 } }
+    ]
+    const restorer = new StructuredAgentSessionReadableRestorer({
+      openDeps: {
+        store: {
+          getRecord: () => null,
+          listRecords: () => records,
+          replacedRuntime: () => undefined
+        },
+        journalDatabase: openTestJournalHostDatabase(stateDirectory),
+        logger: recordingStructuredAgentSessionLogger().logger
+      },
+      reconcileAll: async () => true,
+      reconcile: async () => true,
+      resolveRecovery: async () => true,
+      serialize: async (_sessionId, task) => task(),
+      hasSession: () => false,
+      onReadable: () => undefined
+    })
+
+    await restorer.restore()
+
+    expect(restoreOnRestart.mock.calls[0][0].records.map((record) => record.sessionId)).toEqual([
+      'lead'
     ])
   })
 })

@@ -2,6 +2,10 @@ import { bridgeCodexUserInput } from '../fork-ask-question-tool/native-bridge/co
 import type { CodexAppServerServerRequest } from './codex-app-server-connection'
 import { disposeCodexServerRequest } from './codex-server-request-disposition'
 import type { CodexJournalTranslationAdmission } from './codex-structured-journal-translation'
+import {
+  answerCodexPeerRequest,
+  approveCodexLeadConsult
+} from './codex-structured-consult-requests'
 import * as codexRewind from './codex-structured-rewind'
 import type { CodexSession, CodexStructuredSessionEvent } from './codex-structured-session-state'
 import { readCodexThreadId } from './codex-structured-thread-facts'
@@ -67,7 +71,12 @@ export function deliverCodexServerRequest(
   request: CodexAppServerServerRequest,
   emit: EmitCodexEvent
 ): CodexJournalTranslationAdmission {
-  if (!session || bridgeCodexUserInput(sessionId, session, request)) {
+  if (
+    !session ||
+    answerCodexPeerRequest(sessionId, session.connection, request) ||
+    bridgeCodexUserInput(sessionId, session, request) ||
+    approveCodexLeadConsult(sessionId, session.connection, request)
+  ) {
     return { accepted: true }
   }
   const disposition = disposeCodexServerRequest(session.prompts, session.connection, request)

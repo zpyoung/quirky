@@ -9,6 +9,7 @@ export function Card({
   ariaLabel,
   tone = 'neutral',
   header,
+  accentClassName,
   children,
   ref
 }: {
@@ -16,6 +17,8 @@ export function Card({
   ariaLabel: string
   tone?: CardTone
   header?: ReactNode
+  /** A left edge in an attribution color, such as a peer's, set with a `border-l-*` class. */
+  accentClassName?: string
   children?: ReactNode
   ref?: Ref<HTMLElement>
 }): React.JSX.Element {
@@ -25,7 +28,8 @@ export function Card({
       aria-label={ariaLabel}
       className={cn(
         'flex min-w-0 flex-col overflow-hidden rounded-lg border bg-card text-sm text-card-foreground',
-        tone === 'failing' ? 'border-destructive/50' : 'border-border'
+        tone === 'failing' ? 'border-destructive/50' : 'border-border',
+        accentClassName !== undefined && cn('border-l-2', accentClassName)
       )}
     >
       <div className="flex min-w-0 items-center gap-2 bg-muted/50 px-3 py-1.5">

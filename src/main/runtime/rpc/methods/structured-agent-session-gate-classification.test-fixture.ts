@@ -9,6 +9,54 @@ import {
 } from './structured-agent-session-rpc.test-fixture'
 import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session-mutation-envelope'
 
+const lead = { envelope: envelope(), leadSessionId: SESSION }
+
+/** Every `agentSession.consult.*` method; each is also a work method below. */
+export const CONSULT_METHODS = [
+  {
+    method: 'agentSession.consult.start',
+    params: { ...lead, peers: [{ kind: 'name', name: 'neon' }], brief: 'Is this safe?' }
+  },
+  { method: 'agentSession.consult.wait', params: { consultId: 'consult-1' } },
+  { method: 'agentSession.consult.openPoint', params: { ...lead, peer: 'neon', text: 'disputed' } },
+  { method: 'agentSession.consult.ownerSend', params: { ...lead, text: '@@neon is this safe?' } },
+  {
+    method: 'agentSession.consult.retry',
+    params: { ...lead, consultId: 'consult-1', peerKey: 'saved:peer-1' }
+  },
+  {
+    method: 'agentSession.consult.stopPeer',
+    params: { ...lead, consultId: 'consult-1', peerKey: 'saved:peer-1' }
+  },
+  { method: 'agentSession.consult.startFresh', params: { ...lead, peerKey: 'saved:peer-1' } },
+  { method: 'agentSession.consult.markOpen', params: { ...lead, peerCardItemId: 'item-1' } },
+  {
+    method: 'agentSession.consult.resolve',
+    params: { ...lead, openPointId: 'point-1', resolution: 'dismissed' }
+  },
+  { method: 'agentSession.consult.continueToLead', params: { ...lead, consultId: 'consult-1' } },
+  {
+    method: 'agentSession.consult.debate.start',
+    params: { ...lead, peer: { kind: 'name', name: 'neon' }, topic: 'Locks' }
+  },
+  {
+    method: 'agentSession.consult.debate.control',
+    params: { ...lead, debateId: 'debate-1', action: 'wrap-up' }
+  },
+  {
+    method: 'agentSession.consult.debate.saveDecision',
+    params: {
+      ...lead,
+      debateId: 'debate-1',
+      title: 'Keep the lock',
+      context: 'c',
+      decision: 'd',
+      consequences: 'q'
+    }
+  },
+  { method: 'agentSession.consult.roster', params: { leadSessionId: SESSION } }
+] as const
+
 /** Stops or retires work the caller already owns; none of these builds a host. */
 export const CLEANUP_METHODS = [
   {
@@ -159,6 +207,7 @@ export const WORK_METHODS = [
     method: 'agentSession.brainstorm.readDraft',
     params: { sessionId: SESSION, stepId: '0001' }
   },
+  ...CONSULT_METHODS,
   {
     method: 'agentSession.rewind',
     params: { envelope: envelope(), itemId: 'chosen', expectedEpoch: 'epoch' }

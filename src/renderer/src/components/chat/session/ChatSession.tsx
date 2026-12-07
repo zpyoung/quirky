@@ -41,7 +41,11 @@ import { useStructuredAgentSession } from '@/components/native-chat/use-structur
 import { useStructuredAgentSessionDeliveryNotices } from '@/components/native-chat/use-structured-agent-session-delivery-notices'
 import { useWorkstreamOrchestratorNotice } from '@/components/fork-workstreams/use-workstream-orchestrator-notice'
 import { useStructuredAgentSessionStartFailureFacts } from '@/components/native-chat/use-structured-agent-session-start-failure-facts'
-import { ChatView } from '../ChatView'
+import { ChatView, useTabTitle } from '../ChatView'
+import { PeerSessionFooter } from '../consult/PeerSessionFooter'
+import { useConsult } from '../consult/use-consult'
+import { useConsultTurnEnv } from '../consult/use-consult-turn-env'
+import { usePeerSession } from '../consult/use-peer-session'
 import { BrainstormEmptyState } from '../brainstorm/BrainstormEmptyState'
 import { BrainstormPanel } from '../brainstorm/BrainstormPanel'
 import { BrainstormSpecReviewView } from '../brainstorm/BrainstormSpecReviewView'
@@ -240,9 +244,34 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
     notices.push(orchestratorNotice)
   }
 
+  const { peer, refresh: refreshPeer } = usePeerSession(
+    target,
+    sessionId,
+    provisionalLaunch.transportEnabled,
+    isVisible,
+    hostExecution.optionStamp
+  )
+  const consult = useConsult({
+    sessionId,
+    target,
+    fence: controller.fence,
+    ...(peer ? { leadSessionId: peer.leadSessionId } : {})
+  })
+  const chatLabel = useTabTitle(tabId) ?? agentLabel
+  const consultTurnEnv = useConsultTurnEnv({
+    consult,
+    target,
+    journalItems: controller.journalItems,
+    worktreeId: ownerWorktreeId,
+    tabId,
+    chatLabel,
+    leadLabel: agentLabel
+  })
+
   const promptsUnanswerable = pendingPromptsAllUnanswerableHere(controller.prompts)
+  // a peer session takes no messages, so nothing may pull focus to a composer it doesn't have
   const composerReady =
-    (controller.prompts.length === 0 || promptsUnanswerable) && !readFailedFinally
+    (controller.prompts.length === 0 || promptsUnanswerable) && !readFailedFinally && !peer
   useNativeChatComposerRevealFocus({
     tabId,
     rootRef,
@@ -476,8 +505,26 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
             />
           }
           findBar={find.isOpen ? <ChatFindBar find={find} isVisible={isVisible} /> : undefined}
+          {...(peer || avatar ? {} : { consult: consultTurnEnv })}
           composer={
-            readFailedFinally ? undefined : (
+            readFailedFinally ? undefined : peer ? (
+              <PeerSessionFooter
+                notices={notices}
+                peerName={peer.name}
+                retired={peer.retired}
+                onStartFresh={
+                  consult.served && !peer.retired
+                    ? async () => {
+                        const took = await consult.actions.startFresh(peer.peerKey)
+                        if (took) {
+                          refreshPeer()
+                        }
+                        return took
+                      }
+                    : undefined
+                }
+              />
+            ) : (
               <>
                 {composerReady ? (
                   <NativeChatInstallSlot slot={install.slot} agentLabel={agentLabel} />
@@ -505,7 +552,8 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
                   {...(avatar
                     ? { avatar: { takeMessagePrefix: avatar.takeMessagePrefix } }
                     : {
-                        brainstorm: { awaitingIdea: brainstormAwaitsIdea, start: startBrainstorm }
+                        brainstorm: { awaitingIdea: brainstormAwaitsIdea, start: startBrainstorm },
+                        consult
                       })}
                 />
               </>

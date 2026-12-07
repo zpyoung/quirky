@@ -178,7 +178,8 @@ export const QUIRKYD_RIPGREP_LICENSE_ARTIFACTS = [
 export const QUIRKYD_NATIVE_CHAT_VISUALS_ARTIFACTS = [
   'native-chat-visuals/.claude-plugin/plugin.json',
   'native-chat-visuals/skills/quirky-chat-visuals/SKILL.md',
-  'native-chat-visuals/skills/quirky-brainstorm/SKILL.md'
+  'native-chat-visuals/skills/quirky-brainstorm/SKILL.md',
+  'native-chat-visuals/skills/quirky-consult/SKILL.md'
 ] as const
 
 /**

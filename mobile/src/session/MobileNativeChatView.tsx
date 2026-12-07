@@ -59,6 +59,11 @@ import { MobileNativeChatScrollHold } from './MobileNativeChatScrollHold'
 import { MobileNativeChatRowList } from './MobileNativeChatRowList'
 import { useMobileNativeChatRowRenderer } from './use-mobile-native-chat-row-renderer'
 import { selectMobileSkillUses } from './mobile-native-chat-skill-use'
+import { liveMobileDebateRound, selectMobileConsultRows } from './mobile-native-chat-consult-items'
+import { MobileNativeChatConsultContext } from './mobile-native-chat-consult-context'
+import type { MobilePeerSession } from './mobile-native-chat-peer-session'
+import { MobileNativeChatDebateControls } from './MobileNativeChatDebateControls'
+import { MobileNativeChatPeerSessionBanner } from './MobileNativeChatPeerSessionBanner'
 import type { MobileNativeChatStatus } from './use-mobile-native-chat-session'
 import type { OlderPagePhase } from './use-mobile-older-page-loader'
 
@@ -165,6 +170,9 @@ type Props = ComposerTrayProps & {
   onRespondPermission?: (send: string) => Promise<boolean>
   /** Open a worktree file tapped in agent markdown. */
   onOpenFile?: (relativePath: string) => void
+  /** Set when this chat serves another as its peer: a read-only banner stands where the composer
+   *  goes. Undefined until the host says, null for an ordinary chat. */
+  peerSession?: MobilePeerSession | null
   /** Pixels to lift the composer by when the soft keyboard is open. The route
    *  owns keyboard tracking (the app uses manual lift, not KeyboardAvoidingView). */
   keyboardInset?: number
@@ -232,6 +240,7 @@ export function MobileNativeChatView({
   promptKey,
   onRespondPermission,
   composerTray: { content: trayContent, composerInputRef: inputRef } = NO_COMPOSER_TRAY,
+  peerSession = null,
   onOpenFile,
   keyboardInset = 0,
   transcriptHidden = false
@@ -328,6 +337,12 @@ export function MobileNativeChatView({
   const disclosures = useMobileNativeChatDisclosures(sendSurfaceId)
   const taskListPredecessors = useMemo(() => nativeChatTaskListPredecessors(data), [data])
   const skillUses = useMemo(() => selectMobileSkillUses(turnJournal?.items), [turnJournal?.items])
+  const consultRows = useMemo(
+    () => selectMobileConsultRows(turnJournal?.items),
+    [turnJournal?.items]
+  )
+  const consult = useContext(MobileNativeChatConsultContext)
+  const liveDebate = consult && !peerSession ? liveMobileDebateRound(consultRows) : null
   const renderItem = useMobileNativeChatRowRenderer({
     rowKeyOf: rowKeys.keyOf,
     runOwners: rowKeys.runOwners,
@@ -341,7 +356,8 @@ export function MobileNativeChatView({
     receipts,
     actionablePromptIds,
     brainstorm,
-    skillUses
+    skillUses,
+    consultRows
   })
 
   const liveStatus =
@@ -444,44 +460,49 @@ export function MobileNativeChatView({
           <Text style={styles.sendErrorText}>{sendErrorMessage}</Text>
         </View>
       ) : null}
+      {liveDebate ? <MobileNativeChatDebateControls round={liveDebate} /> : null}
       {/* Directly on the composer, which it tucks into. */}
       {trayContent}
-      <MobileNativeChatComposer
-        structured={structuredActivityUi ? structuredComposer : null}
-        value={composerText}
-        onChangeText={onComposerTextChange}
-        onSend={handleSend}
-        sendSurfaceId={sendSurfaceId}
-        {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef }}
-        agent={agent}
-        sessionOptions={sessionOptions}
-        onAttachImage={onAttachImage}
-        attachments={attachments}
-        onRemoveAttachment={onRemoveAttachment}
-        isAttaching={isAttaching}
-        onMicPress={onMicPress}
-        micActive={micActive}
-        dictationMode={dictationMode}
-        onMicPressIn={onMicPressIn}
-        onMicPressOut={onMicPressOut}
-        disabled={lockReason !== null}
-        sendDisabled={expandedPromptOwnsSend}
-        placeholder={mobileNativeChatComposerPlaceholder(
-          lockReason,
-          turnIndicator?.afterStop,
-          agent
-        )}
-        filePaths={filePaths}
-        onNeedFiles={onNeedFiles}
-        stop={
-          canStop
-            ? {
-                onStop,
-                held: agentWorking === true && turnIndicator?.stopRequestInFlight === true
-              }
-            : null
-        }
-      />
+      {peerSession ? (
+        <MobileNativeChatPeerSessionBanner peer={peerSession} />
+      ) : (
+        <MobileNativeChatComposer
+          structured={structuredActivityUi ? structuredComposer : null}
+          value={composerText}
+          onChangeText={onComposerTextChange}
+          onSend={handleSend}
+          sendSurfaceId={sendSurfaceId}
+          {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef }}
+          agent={agent}
+          sessionOptions={sessionOptions}
+          onAttachImage={onAttachImage}
+          attachments={attachments}
+          onRemoveAttachment={onRemoveAttachment}
+          isAttaching={isAttaching}
+          onMicPress={onMicPress}
+          micActive={micActive}
+          dictationMode={dictationMode}
+          onMicPressIn={onMicPressIn}
+          onMicPressOut={onMicPressOut}
+          disabled={lockReason !== null}
+          sendDisabled={expandedPromptOwnsSend}
+          placeholder={mobileNativeChatComposerPlaceholder(
+            lockReason,
+            turnIndicator?.afterStop,
+            agent
+          )}
+          filePaths={filePaths}
+          onNeedFiles={onNeedFiles}
+          stop={
+            canStop
+              ? {
+                  onStop,
+                  held: agentWorking === true && turnIndicator?.stopRequestInFlight === true
+                }
+              : null
+          }
+        />
+      )}
     </View>
   )
 }

@@ -72,6 +72,9 @@ function blockObservedAt(
     case 'switch':
     case 'test-result':
     case 'visual':
+    case 'peer-card':
+    case 'debate-round':
+    case 'open-point':
       return block.item.observedAt
   }
 }

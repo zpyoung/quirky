@@ -19,12 +19,14 @@ export type AgentCliVersionObservation = 'supported' | 'unsupported' | 'inconclu
  *  Inconclusive when it cannot tell: a failed spawn, a non-zero exit, a timeout, or no version. */
 export async function observeAgentCliVersion(
   input: Pick<ProcessSpec, 'program' | 'cwd' | 'env'>,
-  supports: (version: string) => boolean
+  supports: (version: string) => boolean,
+  onVersion?: (version: string) => void
 ): Promise<AgentCliVersionObservation> {
   const result = await readAgentCliVersion(input)
   if (result.version === null) {
     return 'inconclusive'
   }
+  onVersion?.(result.version)
   if (!supports(result.version)) {
     warnRefused(input.program, `${result.version} is not a supported release`)
     return 'unsupported'

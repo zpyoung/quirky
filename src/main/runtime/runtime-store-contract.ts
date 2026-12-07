@@ -117,6 +117,9 @@ export type RuntimeStore = {
     agentWorkspaceTrustEnabled?: GlobalSettings['agentWorkspaceTrustEnabled']
     codexManagedAccounts?: GlobalSettings['codexManagedAccounts']
     nestedWorkerMaxDepth?: GlobalSettings['nestedWorkerMaxDepth']
+    consultPeers?: GlobalSettings['consultPeers']
+    consultBudgetPerMessage?: GlobalSettings['consultBudgetPerMessage']
+    debateDefaultRounds?: GlobalSettings['debateDefaultRounds']
     workspaceDir: string
     nestWorkspaces: boolean
     brainstormInstructions?: GlobalSettings['brainstormInstructions']

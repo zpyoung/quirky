@@ -20,6 +20,7 @@ export const CLI_COMMAND_NAMES = [
   'clipboard',
   'computer',
   'console',
+  'consult',
   'cookie',
   'dblclick',
   'diagnostics',

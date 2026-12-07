@@ -41,6 +41,7 @@ const SETTINGS_NAV_TARGETS = [
   'agents',
   'orchestration',
   'avatar',
+  'peers',
   'session-history',
   'automations',
   'linear',

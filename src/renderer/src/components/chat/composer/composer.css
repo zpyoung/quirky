@@ -105,6 +105,7 @@
 }
 
 .composer-cm .cm-composer-pill-command,
+.composer-cm .cm-composer-pill-peer,
 .composer-cm .cm-composer-pill-skill {
   font-family: var(--font-mono);
 }

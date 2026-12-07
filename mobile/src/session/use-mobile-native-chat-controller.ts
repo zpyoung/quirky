@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type MutableRefObject } from 'react'
+import { useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import type { AgentSessionSlashCommand } from '../../../src/shared/agent-session-wire'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
@@ -295,6 +295,12 @@ export function useMobileNativeChatController(args: {
     onSendResolved
   })
 
+  const { consultActions, peerSession } = structuredNativeChat
+  const structuredConsult = useMemo(
+    () => ({ actions: consultActions, peerSession }),
+    [consultActions, peerSession]
+  )
+
   return {
     isTabChatView,
     setTabView,
@@ -318,6 +324,7 @@ export function useMobileNativeChatController(args: {
       activeChatStructured && agentSessionHostSupport?.itemDetail === true
         ? structuredNativeChat.visualSource
         : null,
+    nativeChatConsult: activeChatStructured ? structuredConsult : null,
     nativeChatAgentWorking,
     nativeChatTurnIndicator: activeChatStructured ? structuredNativeChat.turnIndicator : null,
     nativeChatWorkingStartedAt: activeChatStructured ? structuredNativeChat.workingStartedAt : null,

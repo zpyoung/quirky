@@ -50,6 +50,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('./handlers/brainstorm.js')).BRAINSTORM_HANDLERS
   },
   {
+    name: 'consult',
+    keys: ['consult', 'consult wait', 'consult open-point'],
+    load: async () => (await import('./consult/handlers.js')).CONSULT_HANDLERS
+  },
+  {
     name: 'serve-restore',
     keys: ['serve restore resume'],
     load: async () => (await import('./handlers/serve-restore.js')).SERVE_RESTORE_HANDLERS

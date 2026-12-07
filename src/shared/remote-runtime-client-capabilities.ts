@@ -20,6 +20,7 @@ import {
   AGENT_SESSION_SKILL_USE_ITEM_CAPABILITY
 } from './native-chat-shared-skills'
 import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from './agent-session-brainstorm/brainstorm-capability'
+import { AGENT_SESSION_CONSULT_ITEMS_CAPABILITY } from './consult/consult-capability'
 import { TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY } from './terminal-quick-command-capabilities'
 import { HEIMDALL_REMOTE_CLIENT_CAPABILITIES } from './fork-heimdall/capability'
 import { AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY } from './agent-session-background-task-child-views-capability'
@@ -39,6 +40,7 @@ export function remoteRuntimeClientCapabilities(
       AGENT_SESSION_TURN_ITEM_CAPABILITY,
       AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY,
       AGENT_SESSION_BRAINSTORM_CAPABILITY,
+      AGENT_SESSION_CONSULT_ITEMS_CAPABILITY,
       AGENT_SESSION_SWITCH_ITEM_CAPABILITY,
       AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY,
       AGENT_SESSION_SKILL_USE_ITEM_CAPABILITY,

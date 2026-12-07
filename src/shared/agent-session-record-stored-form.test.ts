@@ -494,3 +494,65 @@ describe('a record that switched harness', () => {
     )
   })
 })
+
+describe('a peer record and a lead in a debate', () => {
+  const peer = {
+    ...agentSessionRecordFixture(),
+    peerOf: {
+      leadSessionId: 'lead-session',
+      peerKey: 'saved:p-neon',
+      peer: {
+        name: 'neon',
+        agent: 'omp',
+        model: 'neon-2',
+        effort: 'high',
+        color: 'peer-3' as const,
+        harnessVersion: null
+      },
+      lastContextItemId: null,
+      retiredAt: null
+    },
+    debate: {
+      debateId: 'd-1',
+      peerKey: 'saved:p-neon',
+      topic: 'Is the flag safe?',
+      round: 1,
+      rounds: 3,
+      phase: 'peer-turn' as const,
+      wrapUp: false,
+      startedAt: 1
+    }
+  }
+
+  function stored(value: unknown): unknown {
+    return JSON.parse(JSON.stringify(value))
+  }
+
+  it('reads both fields back unchanged', () => {
+    const row = stored(encodeAgentSessionRecord(peer))
+    expect(isPersistedAgentSessionRecord(row)).toBe(true)
+    if (!isPersistedAgentSessionRecord(row)) {
+      return
+    }
+    expect(decodePersistedAgentSessionRecord(row)).toEqual({ record: peer, normalized: false })
+  })
+
+  it('still reads a color and a phase a newer build added', () => {
+    const row = stored({
+      ...encodeAgentSessionRecord(peer),
+      peerOf: { ...peer.peerOf, peer: { ...peer.peerOf.peer, color: 'peer-9' } },
+      debate: { ...peer.debate, phase: 'rebuttal' }
+    })
+    expect(isPersistedAgentSessionRecord(row)).toBe(true)
+  })
+
+  it('refuses a structurally malformed peerOf or debate', () => {
+    const encoded = encodeAgentSessionRecord(peer)
+    expect(
+      isPersistedAgentSessionRecord(stored({ ...encoded, peerOf: { ...peer.peerOf, peer: null } }))
+    ).toBe(false)
+    expect(
+      isPersistedAgentSessionRecord(stored({ ...encoded, debate: { ...peer.debate, round: -1 } }))
+    ).toBe(false)
+  })
+})

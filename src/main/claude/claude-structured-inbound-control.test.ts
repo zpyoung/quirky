@@ -1,7 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk'
 import { ClaudePromptRegistry } from './claude-structured-prompt-replies'
 import { buildClaudePermissionCallbacks } from './claude-structured-inbound-control'
+import {
+  CONSULT_PEER_QUESTION_REPLY,
+  installConsultPeerSource
+} from '../native-chat/consult-peer-session-gate'
+import type { AgentSessionPeerOf } from '../../shared/consult/consult-peer-record'
 
 type CanUseToolOptions = Parameters<CanUseTool>[2]
 
@@ -204,5 +209,100 @@ describe('Claude permission callbacks', () => {
         { signal: new AbortController().signal, requestId: 'dialog-1' }
       )
     ).resolves.toEqual({ behavior: 'cancelled' })
+  })
+})
+
+function peerOf(retiredAt: number | null): AgentSessionPeerOf {
+  return {
+    leadSessionId: 'lead-1',
+    peerKey: 'saved:neon',
+    peer: {
+      name: 'neon',
+      agent: 'claude',
+      model: 'opus',
+      effort: null,
+      color: 'peer-1',
+      harnessVersion: null
+    },
+    lastContextItemId: null,
+    retiredAt
+  }
+}
+
+describe('Claude consult permissions', () => {
+  afterEach(() => installConsultPeerSource(null))
+
+  it('lets a peer read and search, and refuses everything else without a prompt', async () => {
+    installConsultPeerSource(() => peerOf(null))
+    const control = callbacksFor()
+    const signal = new AbortController().signal
+    for (const tool of ['Read', 'Grep', 'Glob']) {
+      await expect(
+        control.canUseTool(tool, { file_path: '/repo/a.ts' }, permissionOptions(tool, tool, signal))
+      ).resolves.toMatchObject({ behavior: 'allow' })
+    }
+    for (const tool of ['Bash', 'Edit', 'Write', 'WebFetch', 'mcp__github__create_issue']) {
+      await expect(
+        control.canUseTool(tool, { command: 'ls' }, permissionOptions(tool, tool, signal))
+      ).resolves.toMatchObject({ behavior: 'deny' })
+    }
+    await expect(
+      control.canUseTool('AskUserQuestion', {}, permissionOptions('ask', 'ask', signal))
+    ).resolves.toMatchObject({ behavior: 'deny', message: CONSULT_PEER_QUESTION_REPLY })
+    expect(control.emit).not.toHaveBeenCalled()
+    expect(control.prompts.find('Bash')).toBeNull()
+  })
+
+  it('reads the peer record at each call, and a retired peer stays gated', async () => {
+    let current: ReturnType<typeof peerOf> | undefined = peerOf(null)
+    installConsultPeerSource(() => current)
+    const control = callbacksFor()
+    const signal = new AbortController().signal
+    await expect(
+      control.canUseTool('Edit', {}, permissionOptions('perm-a', 'tool-a', signal))
+    ).resolves.toMatchObject({ behavior: 'deny' })
+    current = peerOf(1)
+    await expect(
+      control.canUseTool('Edit', {}, permissionOptions('perm-b', 'tool-b', signal))
+    ).resolves.toMatchObject({ behavior: 'deny' })
+    expect(control.emit).not.toHaveBeenCalled()
+    current = undefined
+    void control.canUseTool('Edit', {}, permissionOptions('perm-c', 'tool-c', signal))
+    expect(control.emit).toHaveBeenCalledWith(expect.objectContaining({ type: 'prompt' }))
+  })
+
+  it("approves a lead's lone quirky consult without a prompt", async () => {
+    const control = callbacksFor()
+    const signal = new AbortController().signal
+    await expect(
+      control.canUseTool(
+        'Bash',
+        { command: 'quirky consult neon "is the cache key stable?"' },
+        permissionOptions('perm-consult', 'tool-consult', signal)
+      )
+    ).resolves.toMatchObject({ behavior: 'allow' })
+    expect(control.emit).not.toHaveBeenCalled()
+  })
+
+  it('leaves a compound command containing quirky consult to the normal prompt', () => {
+    const control = callbacksFor()
+    void control.canUseTool(
+      'Bash',
+      { command: 'quirky consult neon "x" && rm -rf build' },
+      permissionOptions('perm-compound', 'tool-compound', new AbortController().signal)
+    )
+    expect(control.emit).toHaveBeenCalledWith(expect.objectContaining({ type: 'prompt' }))
+  })
+
+  it('never auto-approves a consult from a peer', async () => {
+    installConsultPeerSource(() => peerOf(null))
+    const control = callbacksFor()
+    await expect(
+      control.canUseTool(
+        'Bash',
+        { command: 'quirky consult fable "x"' },
+        permissionOptions('perm-peer', 'tool-peer', new AbortController().signal)
+      )
+    ).resolves.toMatchObject({ behavior: 'deny' })
   })
 })

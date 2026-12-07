@@ -1,3 +1,4 @@
+import type { MobileConsultActions } from './mobile-native-chat-consult-actions'
 import type { AgentSessionSlashCommand } from '../../../src/shared/agent-session-wire'
 import type { RpcClient } from '../transport/rpc-client'
 import type { StructuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
@@ -53,6 +54,8 @@ export type StructuredMobileSession = ReturnType<typeof useMobileStructuredAgent
     visualSource: MobileNativeChatVisualSource | null
     /** This phone's photos, by the row id their send is drawn under. */
     imagePreviewsByMessageId: Record<string, string[]>
+    /** The owner's consult and debate calls, acting on the lead chat; null where the host serves none. */
+    consultActions: MobileConsultActions | null
     /** Moves this chat to another harness against the fence the transcript last read. */
     switchHarness: (
       agent: string,

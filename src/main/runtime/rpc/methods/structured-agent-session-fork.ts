@@ -50,6 +50,10 @@ import type { JournalReplacementItem } from '../../../native-chat/agent-session-
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/structured-agent-session-adapter'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-host'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/structured-agent-session-logger'
+import {
+  forkedConsultItems,
+  settledForFork
+} from '../../../native-chat/consult/consult-session-lifecycle-hooks'
 import { segmentOfItem } from '../../../native-chat/harness-switch/segment-attribution'
 import { structuredAgentRuntimeMetadata } from '../../structured-agent-runtime-metadata'
 import { defineMethod, type RpcContext } from '../core'
@@ -164,7 +168,7 @@ function seededHistory(
                     fromSegmentId: segmentOf(item.body.fromSegmentId),
                     toSegmentId: segmentOf(item.body.toSegmentId)
                   }
-                : item.body,
+                : settledForFork(item.body),
             observedAt: item.observedAt,
             ...(item.turnScope ? { turnScope: item.turnScope } : {}),
             ownerFence: 0,
@@ -314,7 +318,11 @@ export async function forkStructuredAgentSession(
         sessionId: newSessionId,
         record,
         providerSessionId: copied.providerSessionId,
-        openingItems: [forkOpeningItem(record, params.fromItemId)]
+        // the native copy imports the provider's transcript, which holds no consult items
+        openingItems: [
+          forkOpeningItem(record, params.fromItemId),
+          ...forkedConsultItems(items, params.fromItemId, newSessionId)
+        ]
       })
     } else {
       const source = origin && !origin.live ? origin.dormant : record
