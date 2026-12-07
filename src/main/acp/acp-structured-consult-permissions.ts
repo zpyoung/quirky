@@ -21,13 +21,18 @@ function selectedOption(
   return option ? { outcome: { outcome: 'selected', optionId: option.optionId } } : null
 }
 
-/** A peer's permission request, decided by the peer policy alone. A deny the request offers no
- *  way to refuse is a cancel, as is an allow it offers no way to grant. */
-export function acpPeerPermissionResponse(request: RequestPermissionRequest): {
+/** A peer's permission request, decided by the peer policy alone on the tool call as `dialect`
+ *  reads it. A deny the request offers no way to refuse is a cancel, as is an allow it offers no
+ *  way to grant. */
+export function acpPeerPermissionResponse(
+  request: RequestPermissionRequest,
+  dialect: Pick<AcpDialect, 'normalizeToolUpdate'>
+): {
   response: RequestPermissionResponse
   verdict: 'allow' | 'deny'
 } {
-  const verdict = peerToolDecision(peerInputFromAcpToolCall(request.toolCall))
+  const toolCall = dialect.normalizeToolUpdate?.(request.toolCall) ?? request.toolCall
+  const verdict = peerToolDecision(peerInputFromAcpToolCall(toolCall))
   const response = selectedOption(request, verdict === 'allow' ? 'allow_once' : 'reject_once')
   return { response: response ?? { outcome: { outcome: 'cancelled' } }, verdict }
 }
