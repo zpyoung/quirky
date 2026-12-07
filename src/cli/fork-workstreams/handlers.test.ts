@@ -1070,14 +1070,15 @@ describe('quirky workstream stage commands', () => {
   const PIPELINE_CAPS = [WORKSTREAMS_RUNTIME_CAPABILITY, WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY]
 
   it('gates all stage verbs on workstream-pipelines.v1', async () => {
-    for (const [command, flags] of [
+    const cases: [string, [string, string | boolean][]][] = [
       ['workstream stage show', []],
       ['workstream stage launch', [['role', 'work'], ['brief', 'go']]],
       ['workstream stage advance', []],
       ['workstream stage skip', [['reason', 'none']]],
       ['workstream stage verdict', [['pass', true], ['summary', 'ok']]],
       ['workstream stage handoff', [['note', 'done']]]
-    ] as [string, [string, string | boolean][]][]) {
+    ]
+    for (const [command, flags] of cases) {
       primeCapabilities([WORKSTREAMS_RUNTIME_CAPABILITY])
       await expect(WORKSTREAM_HANDLERS[command](context(flags))).rejects.toMatchObject({
         code: 'incompatible_runtime'

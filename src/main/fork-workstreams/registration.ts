@@ -933,8 +933,8 @@ export function startWorkstreams(
         if (host) {
           const snapshot = await host.journalSnapshot(sessionId).catch(() => null)
           const pending = snapshot
-            ? [...snapshot.items]
-                .reverse()
+            ? snapshot.items
+                .toReversed()
                 .find(
                   (item) =>
                     (item.body.kind === 'approval' || item.body.kind === 'question') &&

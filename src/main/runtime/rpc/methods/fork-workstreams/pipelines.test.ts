@@ -133,7 +133,7 @@ function memoryRegistry(): EscalationAskRegistry {
     answer: () => ({ committed: true }),
     cancel: () => ({ committed: true }),
     onAskChanged: () => () => undefined,
-    getAnswer: async () => null as { status: AskStatus; answers?: AskAnswers } | null,
+    getAnswer: async (): Promise<{ status: AskStatus; answers?: AskAnswers } | null> => null,
     touch: () => undefined
   }
 }
