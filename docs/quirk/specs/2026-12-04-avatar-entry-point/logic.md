@@ -35,6 +35,11 @@
   - The avatar can message a workstream's liaison for you, for workstreams on this Mac only in v1.
   - A watcher finishing or failing is offered to the avatar like anything else that needs you.
   - When the avatar asks before acting, the phone's Avatar tab shows the ask as an Approve/Decline card.
+- **2026-12-07 (catalog expansion, approved by you; [catalog spec](../2026-12-07-avatar-catalog-expansion/logic.md#changes-to-the-entry-point-spec)):**
+  - The avatar can type into a terminal running an agent. Bare shell terminals stay outside its role.
+  - An action rule can allow removals, `worktree.rm` included. A worktree with unmerged commits always holds.
+  - Workstream decisions stay with their liaison.
+  - The new agent verbs reach every paired host. Liaison messaging is unchanged.
 
 ## Conceptual model
 

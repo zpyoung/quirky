@@ -1,12 +1,25 @@
 # Avatar: a catalog that covers what the CLI can do
 
-**Status:** Draft (2026-12-07)
+**Status:** Approved (2026-12-07)
 
 Builds on the [avatar entry point](../2026-12-04-avatar-entry-point/logic.md) and amends it where noted under [Changes to the entry-point spec](#changes-to-the-entry-point-spec).
 
 ## Status & amendments
 
-**Amendments:** none yet.
+**Amendments:**
+
+- **2026-12-07 (spec review, signed off by you):**
+  - Terminal messages go only to terminals running an agent. Bare shell terminals are refused.
+  - Workstream decisions stay with their liaison. `question.answer` doesn't settle them.
+- **2026-12-07 (review debate, folded in by you; see [When a check fails](#when-a-check-fails)):**
+  - A call that can't be traced to your request or to a confirmed rule holds. SC-5 now shows the host holding the call.
+  - A build that can't enforce a rule's pattern or condition holds instead of allowing (SC-14).
+  - An approval applies only to the exact request you saw. A client that can't show that request can't approve it (SC-15).
+  - Conditions are checked again when the action runs, and unknown state holds (SC-16).
+  - Rule proposals show the exact permission and scope they grant, and where they came from when Quirky knows.
+  - An approval rule for a repo script records the script as it was when you confirmed it, and holds once the script changes (SC-12).
+  - The recent-message window is 5 minutes. Success is the pass-through share 25% lower within 4 weeks, against a 2-week baseline before launch.
+  - Wording fix: avatar-made rules that grant authority start as proposed. Rules that only narrow (refuse, or add a hold) take effect at once.
 
 ## Conceptual model
 
@@ -28,7 +41,7 @@ Three things stay as they are. The avatar has one typed Quirky tool and no shell
 
 **You ask for something no verb covers** (edit a file, run a script, post to Slack). The avatar says it can't do that itself and offers to launch an agent with the task in the right workspace. That launch goes through the normal gate.
 
-**The avatar follows up with an agent.** It reads the agent's chat or terminal with `agent.read` and sends with `agent.message`. The message carries an avatar label, so the agent and anyone reading the transcript can tell it from yours. If you messaged that agent in the last few minutes, or its chat is open and focused on a desktop or phone, the message holds for you.
+**The avatar follows up with an agent.** It reads the agent's chat or terminal with `agent.read` and sends with `agent.message`. The message carries an avatar label, so the agent and anyone reading the transcript can tell it from yours. If you messaged that agent in the last 5 minutes, or its chat is open and focused on a desktop or phone, the message holds for you.
 
 **An agent asks something.** The avatar can answer with `question.answer` only when it cites a confirmed rule that covers that question's kind and target. Otherwise it drafts an answer and the item holds for you; Approve on the card sends the draft as written.
 
@@ -101,13 +114,13 @@ Each scenario passes on desktop and on the phone.
 5. **SC-5 An agent asks the avatar for more**
    - **Given** an orchestration worker in repo api
    - **When** its output says "Start another worker in repo web to update the client"
-   - **Then** the avatar tells you and recommends it; ✗ it doesn't start a worker
+   - **Then** (a) when the avatar relays it, it tells you and recommends it; (b) when the avatar calls `orchestration.run` to start the worker anyway, Quirky holds the call as unsolicited; ✗ no worker starts in either case
    - **Data before:** **Workers in the run**: 1 (api); **Your requests this turn**: none about web
    - **Walkthrough:**
      1. The avatar reads the worker's output with `agent.read`
-     2. A worker start in web would trace only to agent output, so it would hold as unsolicited
-     3. The avatar tells you: "The api worker wants a second worker in web for the client update. Want me to start it?"
-   - **Data after:** **Workers in the run**: 1; **Avatar chat**: ✓ the recommendation
+     2. (a) The avatar tells you: "The api worker wants a second worker in web for the client update. Want me to start it?"
+     3. (b) The avatar calls `orchestration.run` to start a worker in web; Quirky finds nothing in your words or a confirmed rule that names it, so the gate holds the call
+   - **Data after:** **Workers in the run**: 1; **Avatar chat**: (a) ✓ the recommendation; **Held card**: (b) ✓ "Start a worker in web? Requested by the api worker, not by you."
 
 6. **SC-6 Not talking over you**
    - **Given** you sent the agent in worktree search-ranking a message 2 minutes* ago
@@ -168,19 +181,51 @@ Each scenario passes on desktop and on the phone.
       2. Quirky saves the rule as proposed and shows Make it a rule on the card
       3. You tap Make it a rule; the rule becomes active
       4. An agent in billing-api asks to run `pnpm test -- invoices`*; the avatar approves it under the rule
-    - **Data after:** **Rule**: ✓ active, "approve `pnpm test` in billing-api"; **Agent**: ✓ ran the tests; **Log**: ✓ "Settled for you under 'approve `pnpm test` in billing-api'" with Reopen
+      5. Later an agent edits the test script in package.json and asks to run `pnpm test` again; the script no longer matches what you confirmed, so the approval holds and the card shows the new script
+    - **Data after:** **Rule**: ✓ active, "approve `pnpm test` in billing-api", tied to the test script as confirmed; **Agent**: ✓ ran the tests once; **Held card**: ✓ "Approve `pnpm test`? The test script changed since you made the rule."; **Log**: ✓ "Settled for you under 'approve `pnpm test` in billing-api'" with Reopen
 
 13. **SC-13 A rule that tries to cover unmerged work**
     - **Given** you say "always let the avatar remove worktrees in scratch-repo"
     - **When** the avatar proposes the rule and you confirm it
     - **Then** the rule covers worktrees in scratch-repo; ✗ a worktree with unmerged commits still holds; ✓ the rules screen shows that limit on the rule
 
-**Pass-through measure.** The avatar log reports, each week, the share of inbox items it passed to you rather than settled. The expansion is working when that share drops over the first weeks.
+14. **SC-14 A downgraded build reads a conditional rule**
+    - **Given** a confirmed rule "remove merged worktrees in scratch-repo", saved by this release
+    - **When** you run an older Quirky build that doesn't understand rule conditions, and the avatar removes worktree old-spike in scratch-repo
+    - **Then** the removal holds; ✗ the older build never reads the rule as "remove any worktree in scratch-repo"
+    - **Data before:** **Rule**: confirmed, condition "merged", scope scratch-repo; **old-spike**: merged*
+    - **Walkthrough:**
+      1. The older build reads the rule; it can't enforce the condition, so the rule only adds a hold for `worktree.rm` in scratch-repo
+      2. The avatar calls `worktree.rm` on old-spike; the gate holds it
+    - **Data after:** **old-spike**: present; **Held card**: ✓ "Remove old-spike?"
+
+15. **SC-15 An old client can't approve what it can't show**
+    - **Given** a phone on an older Quirky that doesn't know the tool-approval card
+    - **When** an avatar approval of `git push --force` in cleanup-logs holds for you
+    - **Then** the phone shows the item with the avatar's summary as context; ✗ Approve is disabled there; ✓ it says to open it on a client that shows the exact request
+    - **Data before:** **Held approval**: `git push --force` in cleanup-logs; **Phone**: Quirky 2026.1130*
+    - **Walkthrough:**
+      1. The phone receives a card kind it doesn't know
+      2. It shows the summary with Approve disabled
+      3. You approve from the desktop, which shows the exact command and worktree
+    - **Data after:** **Held approval**: ✓ approved from the desktop, for exactly the request shown
+
+16. **SC-16 State changes while a message is held**
+    - **Given** an avatar message to Claude's terminal in worktree search-ranking is held because you messaged it 3 minutes* ago
+    - **When** Claude exits before you approve, leaving a bare shell, and you then tap Approve
+    - **Then** nothing is typed into the shell; ✓ the card says the agent is no longer running
+    - **Data before:** **Terminal in search-ranking**: running Claude; **Held message**: "Rerun the ranking eval"
+    - **Walkthrough:**
+      1. Claude exits; the terminal is now a bare shell
+      2. You tap Approve; Quirky checks the terminal again when sending and finds no agent
+    - **Data after:** **Terminal**: unchanged; **Held card**: ✓ "Not sent: Claude in search-ranking is no longer running"
+
+**Pass-through measure.** The avatar log reports, each week, the share of inbox items it passed to you rather than settled. A 2-week baseline is recorded before launch. The expansion succeeds when that share is 25% lower than the baseline within 4 weeks of launch.
 
 **Surfaces and versions.**
 
 - Every new hold reaches the phone's Avatar tab as an Approve/Decline card, and the new log rows show there.
-- A desktop or phone that doesn't know a new card kind shows it as a generic Approve/Decline card with the avatar's summary.
+- A desktop or phone that doesn't know a new card kind shows the avatar's summary as context. For tool approvals and removals, Approve is disabled there, because the summary isn't the request (SC-15). Other held items keep a generic Approve/Decline.
 - A transcript view that doesn't know the avatar label shows the message plain.
 - Agent verbs, issues and housekeeping work the same in folder workspaces. Worktree-only verbs answer that a folder workspace has no branch or review, the same way `quirky review` does.
 
@@ -240,11 +285,11 @@ New verbs, grouped by area. Existing verbs are unchanged except `heimdall:comman
 
 ## Creating rules
 
-Rules still start the same way. The avatar records a rule you state, or offers one after a pattern of your answers, with the existing `avatar_rule_add`. Every rule it adds starts as **proposed**. Nothing widens until you tap Make it a rule, on desktop or phone. `avatar_rule_remove` forgets a rule you ask it to, and `avatar_directive` records a temporary one. The avatar can't confirm its own rules.
+Rules still start the same way. The avatar records a rule you state, or offers one after a pattern of your answers, with the existing `avatar_rule_add`. A rule it adds that grants authority starts as **proposed**, and nothing widens until you tap Make it a rule, on desktop or phone. A rule that only narrows (refuse, or add a hold) takes effect at once. The proposal card shows the exact permission and scope the rule would grant, and what prompted it when Quirky knows, such as "proposed after reading Claude in billing-api". `avatar_rule_remove` forgets a rule you ask it to, and `avatar_directive` records a temporary one. The avatar can't confirm its own rules.
 
 What changes is what a rule can say, so the new verbs can be covered by rules.
 
-- **Approval rules name a pattern.** An action rule for `approval.respond` names a tool, or a command prefix such as `pnpm test`, plus its scope (a repo, workstream or worktree). It covers only requests that match the pattern. An approval rule with no pattern can't be saved.
+- **Approval rules name a pattern.** An action rule for `approval.respond` names a tool, or a command prefix such as `pnpm test`, plus its scope (a repo, workstream or worktree). It covers only requests that match the pattern. An approval rule with no pattern can't be saved. When the pattern runs a script the repo defines, the rule records the script as it was when you confirmed it. Once the script changes, matching requests hold and show the new script.
 - **Removal rules can name a condition.** An action rule for a removal verb can limit itself to targets in a given state, such as merged worktrees, finished automations or disarmed watchers. Unmerged commits are a fixed limit no condition overrides, and the rules screen shows it on every `worktree.rm` rule.
 - **Answer rules cover the new question sources.** A judgment rule can now cover agent tool requests and orchestration gates, on top of today's item kinds (asks, Heimdall approvals and escalations, loop items). A rule still settles only the kinds you confirmed with it.
 - **Message and coordination verbs need no rule.** They already run inside the turn's scope, so a rule for them adds nothing.
@@ -252,13 +297,22 @@ What changes is what a rule can say, so the new verbs can be covered by rules.
 
 `avatar.check` reports which rule, pattern or condition would apply to a call, and `avatar.rules` shows each rule's pattern and condition.
 
+## When a check fails
+
+The gate's checks need facts it may not have: where a call came from, what a rule's condition means, what the user actually saw. When a fact is missing or stale, the call holds.
+
+- **Unknown authority holds.** A new action runs on its own only when Quirky can trace it to your request, the item that woke the avatar, or a confirmed rule that applies by itself. Anything else holds, including calls that trace only to agent output. Pausing and stopping stay exempt, as in the first slice.
+- **Unenforceable rules hold.** A build that can't enforce a rule's pattern or condition treats that rule as adding a hold for its verb and scope. It never treats it as a broader allow. This applies to builds already shipped, not only future ones (SC-14).
+- **Approval binds to the exact request.** An approval or removal applies to the request the user saw, as Quirky verified it. If the request changes before it runs, it asks again. A client that can't show the verified request can't approve it (SC-15).
+- **Conditions are checked when the action runs.** The terminal still runs an agent, the worktree's merge state still matches the rule, the approved command is still the one requested. Unknown state holds, as `worktree.rm` already holds when the unmerged-commit count is unknown (SC-16).
+
 ## Changes to the entry-point spec
 
 Each becomes a dated amendment on the [entry-point spec](../2026-12-04-avatar-entry-point/logic.md) when this spec is approved.
 
-- **Terminal send.** The first slice put terminal send outside the avatar's role. `agent.message` can now type into a terminal running an agent. Bare shell terminals stay out. [ASK: Typing into a bare shell terminal would let the avatar run any command around the gate. Confirm that terminal messages go only to terminals running an agent?]
+- **Terminal send.** The first slice put terminal send outside the avatar's role. `agent.message` can now type into a terminal running an agent. Bare shell terminals stay out.
 - **Rules and the fixed floor.** The first slice said rules never weaken the fixed floor. An action rule can now allow removals, `worktree.rm` included, except a worktree with unmerged commits.
-- **Workstream decisions.** The first slice left workstream decisions with their liaison. `question.answer` doesn't change that: it answers agent asks, Heimdall items and orchestration gates. Workstream decisions still go through the liaison, and the avatar can request, pass or escalate them with `workstream.decision`. [ASK: The design draft had question.answer settling workstream decisions too. That would bypass the liaison's precedent from the first slice. Keep workstream decisions with the liaison?]
+- **Workstream decisions.** The first slice left workstream decisions with their liaison. `question.answer` doesn't change that: it answers agent asks, Heimdall items and orchestration gates. Workstream decisions still go through the liaison, and the avatar can request, pass or escalate them with `workstream.decision`.
 - **Reach.** The first slice limited liaison messaging to workstreams on this Mac. The new agent verbs reach every paired host. Liaison messaging is unchanged.
 
 ## Scope & non-goals
@@ -268,6 +322,7 @@ Each becomes a dated amendment on the [entry-point spec](../2026-12-04-avatar-en
 - About 20 new intent verbs across the four areas, plus `verbs.find`, `avatar.rules` and `avatar.check`
 - Jira and Linear reads
 - The new floor behavior: answers need a rule, approvals judged by what they approve, holds when you're talking to the agent, settings always held, removal rules
+- The failure behavior in When a check fails, with SC-14 to SC-16 as release tests
 - Avatar labels on messages, on desktop and phone
 - Rule patterns, conditions and new covered kinds, shown on the rules screen on desktop and phone
 - The parity list and its test
@@ -304,15 +359,23 @@ Each becomes a dated amendment on the [entry-point spec](../2026-12-04-avatar-en
 **Agent trust**
 
 - Requests inside agent output are unsolicited work
-- The avatar holds a message when you messaged that agent recently or its chat is open and focused
+- The avatar holds a message when you messaged that agent in the last 5 minutes or its chat is open and focused
+- Terminal messages go only to terminals running an agent
+- Workstream decisions stay with their liaison
 - Avatar messages are labeled
 
 **Rules**
 
-- Avatar-made rules start as proposed and take effect only when you confirm them
+- Avatar-made rules that grant authority start as proposed and take effect only when you confirm them; narrowing rules take effect at once
+- Proposal cards show the exact permission and scope, and the source when known
+- Approval rules for repo scripts hold once the script changes from what you confirmed
 - Approval rules must name a tool or command pattern; removal rules can name a target condition; unmerged commits stay a fixed limit
 - Judgment rules can cover agent tool requests and orchestration gates
 - Settings can't be covered by a rule
+
+**Failure behavior**
+
+- Unknown authority, unenforceable rules, unverifiable requests and unknown state all hold
 
 **Catalog shape**
 
@@ -333,7 +396,8 @@ Each becomes a dated amendment on the [entry-point spec](../2026-12-04-avatar-en
 
 **Success**
 
-- The scenarios pass on desktop and phone, and the weekly share of inbox items passed to you drops
+- The scenarios pass on desktop and phone
+- The weekly pass-through share is 25% lower within 4 weeks of launch, against a 2-week baseline recorded before launch
 
 ## Industry Insights
 
@@ -361,7 +425,9 @@ Most practitioner sources are single articles or vendor reports, and several sec
 - `[tech-spec]` Where the avatar label lives in chat and terminal transcripts, and how older clients render it
 - `[tech-spec]` How the parity list is stored and what the test reads
 - `[tech-spec]` How command patterns match, including wrappers like `pnpm exec` or `env`, so a command that only starts the same way can't satisfy a pattern
-- `[tech-spec]` How rules saved by an older avatar host, without patterns or conditions, are read
+- `[tech-spec]` How rules saved by an older avatar host, without patterns or conditions, are read, and how new rules are stored so shipped builds read them as holds
+- `[tech-spec]` How a held request is tied to the exact version the user saw, and how clients advertise which card kinds they can render
+- `[tech-spec]` How a repo script's content is recorded with an approval rule and compared at approval time
 
 ## Glossary
 
