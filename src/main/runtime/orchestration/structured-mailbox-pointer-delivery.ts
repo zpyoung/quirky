@@ -65,6 +65,8 @@ export type StructuredMailboxPointerHost = {
   /** `null` when the session cannot be read. */
   readSessionFacts: (sessionId: string) => Promise<StructuredPointerSessionFacts | null>
   hasActionablePromptNow: (sessionId: string) => boolean | null
+  /** The session's agent is running a turn or owes one; a session not held is not working. */
+  isWorking: (sessionId: string) => boolean
   send: (input: {
     sessionId: string
     dispatchId: string | null
@@ -181,10 +183,10 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     try {
       for (;;) {
         const db = this.deps.getDb()
-        // The consumer's own unacknowledged batch suppresses nudges only for this exact mailbox.
-        if (!db || db.hasOutstandingMailboxDelivery?.(mailboxHandle)) {
+        if (!db) {
           return
         }
+        const outstandingDeliveryId = db.getOutstandingMailboxDeliveryId?.(mailboxHandle) ?? null
         const unread = selectOrchestrationPointerBatch({
           db,
           mailboxHandle,
@@ -199,6 +201,11 @@ export class OrchestrationStructuredMailboxPointerDelivery<
           reservedTypes: currentReservedTypes
         })
         const session = await this.deps.host.readSessionFacts(current.sessionId)
+        // Mid-turn, the consumer's own unacked batch means it is still reading; its idle edge
+        // redrives. A session whose turn ended with the batch unacked would otherwise never wake.
+        if (outstandingDeliveryId && this.deps.host.isWorking(current.sessionId)) {
+          return
+        }
         const contextClearOperationId = this.deps.host.currentContextClearOperationId(
           current.sessionId
         )
@@ -214,7 +221,8 @@ export class OrchestrationStructuredMailboxPointerDelivery<
           unread,
           currentReservedTypes,
           session,
-          contextClearOperationId
+          contextClearOperationId,
+          outstandingDeliveryId
         )
         while (
           attempt === 'held' &&
@@ -227,7 +235,8 @@ export class OrchestrationStructuredMailboxPointerDelivery<
             unread,
             currentReservedTypes,
             session,
-            contextClearOperationId
+            contextClearOperationId,
+            outstandingDeliveryId
           )
         }
         if (attempt === 'held') {
@@ -295,7 +304,8 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     unread: readonly MessageRow[],
     reservedTypes: ReadonlySet<string> | undefined,
     session: StructuredPointerSessionFacts | null,
-    contextClearOperationId: string | undefined
+    contextClearOperationId: string | undefined,
+    outstandingDeliveryId: string | null
   ): Promise<boolean | 'held'> {
     const sessionId = target.sessionId
     const fence = this.deps.host.currentFence(sessionId)
@@ -309,7 +319,12 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       blocks: [
         {
           type: 'text',
-          text: formatMessagePointer(unread.length, mailboxHandle, this.deps.getCliCommand()).trim()
+          text: formatMessagePointer(
+            unread.length,
+            mailboxHandle,
+            this.deps.getCliCommand(),
+            outstandingDeliveryId ?? undefined
+          ).trim()
         }
       ],
       from: structuredMailSource({

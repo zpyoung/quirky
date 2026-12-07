@@ -30,6 +30,8 @@ function harness(options: {
   /** The coordinator of this worker's Run is mid-batch: it checked and has not acked yet. */
   outstandingRunDelivery?: boolean
   outstandingOwnDelivery?: boolean
+  /** The session is mid-turn. */
+  working?: boolean
   /** The mailbox this worker owns; its own handle for direct peer mail outside a dispatch. */
   mailbox?: string
   dispatchId?: string | null
@@ -65,9 +67,12 @@ function harness(options: {
   const stored = new Map<string, StructuredPointerOperationRow>()
   const db = {
     getDispatchContextById: () => ({ run_id: 'run_1' }),
-    hasOutstandingMailboxDelivery: (handle: string) =>
-      ((options.outstandingRunDelivery ?? false) && handle.startsWith('run:')) ||
-      ((options.outstandingOwnDelivery ?? false) && !handle.startsWith('run:')),
+    getOutstandingMailboxDeliveryId: (handle: string) =>
+      (options.outstandingRunDelivery ?? false) && handle.startsWith('run:')
+        ? 'delivery_run'
+        : (options.outstandingOwnDelivery ?? false) && !handle.startsWith('run:')
+          ? 'delivery_own'
+          : null,
     getUndeliveredUnreadMessages: (
       _handle: string,
       _filter: unknown,
@@ -92,6 +97,7 @@ function harness(options: {
     host: {
       readSessionFacts: async () => (attached ? { submissions } : null),
       hasActionablePromptNow: () => awaitingHuman,
+      isWorking: () => options.working ?? false,
       currentFence: () => 4,
       currentContextClearOperationId: readContext,
       send
@@ -329,10 +335,23 @@ describe('structured mailbox pointer delivery', () => {
   it('does not re-nudge a mailbox still holding its own unacked batch', async () => {
     // The other half of the same gate: the consumer already has this batch, so a second nudge
     // spends a whole provider turn telling it something it was told.
-    const { delivery, send } = harness({ outstandingOwnDelivery: true })
+    const { delivery, send } = harness({ outstandingOwnDelivery: true, working: true })
     delivery.deliverForHandle('dispatch:d1')
     await flush()
     expect(send).not.toHaveBeenCalled()
+  })
+
+  it('nudges an idle session that left its own batch unacked, naming the ack', async () => {
+    // A turn that ended without `--ack` has no later edge to redrive it, and `check` replays the
+    // old batch until acked, so a nudge without the ack never reaches the new mail.
+    const { delivery, send, markAsDelivered } = harness({ outstandingOwnDelivery: true })
+    delivery.deliverForHandle('dispatch:d1')
+    await flush()
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send.mock.calls[0]![0].body.blocks).toEqual([
+      expect.objectContaining({ text: expect.stringContaining('--ack delivery_own') })
+    ])
+    expect(markAsDelivered).toHaveBeenCalledWith(['m1'])
   })
 
   it('retries a rejected nudge on the next journal edge, under the same id', async () => {
@@ -515,7 +534,7 @@ describe('forgetting one settled worker', () => {
     }))
     const db = {
       getDispatchContextById: () => ({ run_id: 'run_1' }),
-      hasOutstandingMailboxDelivery: () => false,
+      getOutstandingMailboxDeliveryId: () => null,
       getUndeliveredUnreadMessages: () =>
         pointed.has('m1')
           ? []
@@ -539,6 +558,7 @@ describe('forgetting one settled worker', () => {
       host: {
         readSessionFacts: async () => (attached ? { submissions: [] } : null),
         hasActionablePromptNow: () => false,
+        isWorking: () => false,
         currentFence: () => 4,
         currentContextClearOperationId: () => undefined,
         send
@@ -609,7 +629,7 @@ describe('a mailbox a /clear moves while its nudge is in flight', () => {
     const stored = new Map<string, StructuredPointerOperationRow>()
     const db = {
       getDispatchContextById: () => ({ run_id: 'run_1' }),
-      hasOutstandingMailboxDelivery: () => false,
+      getOutstandingMailboxDeliveryId: () => null,
       getUndeliveredUnreadMessages: () => mail.filter((message) => !pointed.has(message.id)),
       markAsDelivered: (ids: string[]) => ids.forEach((id) => pointed.add(id)),
       getStructuredPointerOperation: (key: string) => stored.get(key),
@@ -641,6 +661,7 @@ describe('a mailbox a /clear moves while its nudge is in flight', () => {
       host: {
         readSessionFacts: async () => ({ submissions: [] }),
         hasActionablePromptNow: () => false,
+        isWorking: () => false,
         currentFence: () => 4,
         currentContextClearOperationId: () => contextClearOperationId,
         send
