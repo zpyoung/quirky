@@ -1,5 +1,8 @@
 import { z } from 'zod'
-import type { AgentSessionContextUsage } from '../../shared/agent-session-context-usage'
+import type {
+  AgentSessionContextUsage,
+  AgentSessionTokenUsage
+} from '../../shared/agent-session-context-usage'
 import type {
   ProviderTimelineEvent,
   ProviderTimelineJoin
@@ -9,6 +12,8 @@ import type { SessionUpdate, UsageUpdate } from './generated/acp-protocol.genera
 
 export class AcpContextTimeline {
   private window?: { tokens: number; capturedAt: number }
+  /** The context usage the agent last reported, which a prompt's output restates. */
+  private used?: AgentSessionTokenUsage
 
   models(
     models: unknown,
@@ -22,6 +27,9 @@ export class AcpContextTimeline {
 
   update(usage: AgentSessionContextUsage, join: ProviderTimelineJoin): ProviderTimelineEvent[] {
     this.window = usage.window ?? this.window
+    if (usage.used) {
+      this.used = usage.used.kind === 'estimate' ? usage.used.usage : undefined
+    }
     return [
       {
         type: 'context.usage',
@@ -29,6 +37,39 @@ export class AcpContextTimeline {
         join
       }
     ]
+  }
+
+  noteUpdate(update: SessionUpdate | undefined): void {
+    if (update?.sessionUpdate === 'usage_update') {
+      this.used = {
+        inputTokens: update.used,
+        cacheReadInputTokens: 0,
+        cacheCreationInputTokens: 0,
+        outputTokens: 0
+      }
+    }
+  }
+
+  /** The prompt's output tokens over the context size last reported, so no meter moves; nothing
+   *  before the agent reported a size. */
+  promptOutput(
+    outputTokens: number,
+    at: number,
+    join: ProviderTimelineJoin
+  ): ProviderTimelineEvent[] {
+    if (this.used === undefined) {
+      return []
+    }
+    return this.update(
+      {
+        used: {
+          kind: 'estimate',
+          capturedAt: at,
+          usage: { ...this.used, outputTokens }
+        }
+      },
+      join
+    )
   }
 
   /** Replayed history is dropped except what it says about the context window. */
@@ -47,7 +88,11 @@ export class AcpContextTimeline {
 }
 
 export function acpWindowUsage(update: UsageUpdate, at: number): AgentSessionContextUsage {
+  const cost = update.cost
   return {
+    ...(cost && cost.currency === 'USD' && cost.amount >= 0
+      ? { sessionCost: { usd: cost.amount, capturedAt: at } }
+      : {}),
     window: { tokens: update.size, capturedAt: at },
     used: {
       kind: 'estimate',

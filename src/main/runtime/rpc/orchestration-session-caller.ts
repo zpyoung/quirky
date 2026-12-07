@@ -84,7 +84,13 @@ export const SESSION_CALLER_ONLY_METHODS: ReadonlySet<string> = new Set([
   'agentSession.brainstorm.decide',
   'agentSession.brainstorm.reply',
   'agentSession.brainstorm.mock',
-  'agentSession.brainstorm.spec'
+  'agentSession.brainstorm.spec',
+  'agentSession.consult.start',
+  'agentSession.consult.wait',
+  'agentSession.consult.openPoint',
+  // the owner calls these too, with no session claim; the lead's CLI calls them with one
+  'agentSession.consult.stopPeer',
+  'agentSession.consult.roster'
 ])
 
 /**

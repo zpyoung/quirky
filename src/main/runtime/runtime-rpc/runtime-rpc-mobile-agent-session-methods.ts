@@ -54,6 +54,19 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.brainstorm.readMock',
   'agentSession.brainstorm.readSpec',
   'agentSession.brainstorm.readDraft',
+  // The owner's side of consults and debates. The lead's `start`, `wait` and `openPoint` are
+  // session-caller-only and never a phone's.
+  'agentSession.consult.ownerSend',
+  'agentSession.consult.retry',
+  'agentSession.consult.stopPeer',
+  'agentSession.consult.startFresh',
+  'agentSession.consult.markOpen',
+  'agentSession.consult.resolve',
+  'agentSession.consult.continueToLead',
+  'agentSession.consult.debate.start',
+  'agentSession.consult.debate.control',
+  'agentSession.consult.debate.saveDecision',
+  'agentSession.consult.roster',
   // No-ops on a current host; kept until MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION passes the
   // mobile builds that still call them.
   'agentSession.hold',

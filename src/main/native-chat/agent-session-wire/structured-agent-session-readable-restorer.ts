@@ -1,3 +1,4 @@
+import { isPeerRecord } from '../consult/consult-session-lifecycle-hooks'
 import type { StructuredAgentSessionReadRestoreDeps } from './structured-agent-session-restart-restore'
 import { restoreStructuredAgentSessionsOnRestart } from './structured-agent-session-restart-restore'
 
@@ -20,7 +21,9 @@ export class StructuredAgentSessionReadableRestorer {
       : null
     const records = this.input.openDeps.store
       .listRecords()
-      .filter((record) => !targetOrder || targetOrder.has(record.sessionId))
+      .filter(
+        (record) => !isPeerRecord(record) && (!targetOrder || targetOrder.has(record.sessionId))
+      )
     if (targetOrder) {
       records.sort(
         (left, right) => targetOrder.get(left.sessionId)! - targetOrder.get(right.sessionId)!

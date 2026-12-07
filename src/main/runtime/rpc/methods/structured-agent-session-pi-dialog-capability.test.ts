@@ -163,7 +163,9 @@ describe('Pi dialog-shape client capability', () => {
           method === 'agentSession.create' ||
           method === 'agentSession.ensure' ||
           method === 'agentSession.subscribeStatus' ||
-          method === 'agentSession.reveal'
+          method === 'agentSession.reveal' ||
+          // names no session: the caller's own chat is the one it reads
+          method === 'agentSession.consult.wait'
         ) {
           continue
         }

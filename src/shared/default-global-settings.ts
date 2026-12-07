@@ -17,6 +17,10 @@ import {
 import { DEFAULT_SOURCE_CONTROL_GROUP_ORDER } from './source-control-group-order'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from './terminal-scrollback-policy'
 import {
+  CONSULT_BUDGET_PER_MESSAGE_DEFAULT,
+  DEBATE_DEFAULT_ROUNDS_DEFAULT
+} from './consult/consult-limits'
+import {
   DEFAULT_TERMINAL_THEME_DARK,
   DEFAULT_TERMINAL_THEME_LIGHT
 } from './terminal-theme-selection'
@@ -163,6 +167,9 @@ export function buildDefaultSettings(args: {
     showAutomationsButton: true,
     artifactsEnabled: true,
     nestedWorkerMaxDepth: 1,
+    consultPeers: [],
+    consultBudgetPerMessage: CONSULT_BUDGET_PER_MESSAGE_DEFAULT,
+    debateDefaultRounds: DEBATE_DEFAULT_ROUNDS_DEFAULT,
     showSkillsButton: false,
     showMobileButton: true,
     showPinnedWorktreesInGroups: false,

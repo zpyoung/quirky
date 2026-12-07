@@ -15,6 +15,7 @@ import { nativeChatMessagesWaitingBehindLiveTurn } from '../../../src/shared/nat
 import { NATIVE_CHAT_STREAMING_ID } from '../../../src/shared/native-chat-streaming'
 import type { NativeChatResolvedPrompt } from '../../../src/shared/native-chat-resolution-receipt'
 import { useMobileNativeChatTranscriptRows } from './use-mobile-native-chat-transcript-rows'
+import { openMarkerRowIds } from './mobile-native-chat-consult-items'
 import type { MobileNativeChatRunPresentation } from './mobile-native-chat-run-descriptors'
 import { nativeChatRowsInDrawOrder } from '../../../src/shared/native-chat-turn-grouping'
 import type {
@@ -244,6 +245,7 @@ export function useMobileNativeChatTurnDisclosure({
     [expandedReasoning, line]
   )
   const runningTurnKey = enabled && active?.workedSeconds === null ? activeTurnKey : undefined
+  const openMarkers = useMemo(() => openMarkerRowIds(turnJournal?.items), [turnJournal?.items])
   const { turnPlans, trailingRunIndex, workRuns } = useMobileNativeChatTranscriptRows({
     enabled,
     rows,
@@ -254,7 +256,8 @@ export function useMobileNativeChatTurnDisclosure({
     isWorking,
     promptPending,
     expandedTurnKeys: expandedTurnIds,
-    liveReasoningId
+    liveReasoningId,
+    openMarkers
   })
   const liveFooter = useMemo(
     () =>

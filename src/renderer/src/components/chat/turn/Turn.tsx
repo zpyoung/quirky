@@ -8,8 +8,7 @@ import {
   nativeChatTurnFolded,
   nativeChatTurnLayout,
   nativeChatTurnLifecycle,
-  type NativeChatTurnPlace,
-  type NativeChatTurnRowKind
+  type NativeChatTurnPlace
 } from '../../../../../shared/native-chat-turn-layout'
 import { Badge } from '@/components/ui/badge'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
@@ -31,13 +30,16 @@ import { AgentsCard } from '../cards/AgentsCard'
 import { ChangesCard } from '../cards/ChangesCard'
 import { FileChange } from '../cards/FileChange'
 import { TestResults } from '../cards/TestResults'
-import type { ChatBlock, ChatTurn, ChatTurnEnd } from '../chat-turns'
+import { chatBlockRowKind, type ChatBlock, type ChatTurn, type ChatTurnEnd } from '../chat-turns'
 import { Activity } from './Activity'
 import { AskRow } from './AskRow'
 import { useChatTurnEnv } from './chat-turn-env'
 import { ErrorRow } from './ErrorRow'
 import { ForkRow } from './ForkRow'
+import { DebateRoundRow } from './DebateRoundRow'
 import { ModeMarkerRow } from './ModeMarkerRow'
+import { OpenPointRow } from './OpenPointRow'
+import { PeerCardRow } from './PeerCardRow'
 import { PlanChip } from './PlanChip'
 import { Prose } from './Prose'
 import { ReasoningRow } from './ReasoningRow'
@@ -183,6 +185,12 @@ function BlockView({
       return <SwitchRow item={block.item} readFullItem={readFullItem} />
     case 'skill-use':
       return <SkillUseRow item={block.item} sessionId={sessionId} target={target} />
+    case 'peer-card':
+      return <PeerCardRow item={block.item} continueToLead={block.continueToLead} />
+    case 'debate-round':
+      return <DebateRoundRow item={block.item} latest={block.latest} />
+    case 'open-point':
+      return <OpenPointRow item={block.item} />
     case 'error':
       return <ErrorRow item={block.item} />
     case 'workstream-activity':
@@ -239,6 +247,9 @@ function blockKey(block: ChatBlock, index: number): string {
     case 'test-result':
     case 'visual':
     case 'brainstorm-step':
+    case 'peer-card':
+    case 'debate-round':
+    case 'open-point':
       return block.item.itemId
   }
 }
@@ -260,45 +271,33 @@ function TurnHarness({ turn }: { turn: ChatTurn }): React.JSX.Element {
   )
 }
 
+/** "Opus is waiting for 2 peers" while peer cards in this turn still run; derived, never stored. */
+function PeersWaitingLine({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
+  const running = turn.blocks.filter(
+    (block) => block.type === 'peer-card' && block.item.body.state === 'running'
+  ).length
+  if (running === 0) {
+    return null
+  }
+  return (
+    <p role="status" data-chat-row="peers-waiting" className="text-xs text-chat-foreground-faint">
+      {running === 1
+        ? translate('components.chat.turn.peerWaiting', '{{agent}} is waiting for 1 peer', {
+            agent: structuredAgentLabel(turn.agent)
+          })
+        : translate('components.chat.turn.peersWaiting', '{{agent}} is waiting for {{n}} peers', {
+            agent: structuredAgentLabel(turn.agent),
+            n: running
+          })}
+    </p>
+  )
+}
+
 const VERDICT_OF_END: Record<ChatTurnEnd['state'], AgentTurnOutcome> = {
   done: 'success',
   stopped: 'cancellation',
   failed: 'failure',
   interrupted: 'interruption'
-}
-
-function rowKindOf(block: ChatBlock): { kind: NativeChatTurnRowKind; durationMs?: number } {
-  switch (block.type) {
-    case 'prose':
-      return { kind: 'prose' }
-    case 'reasoning':
-      return block.durationMs === undefined
-        ? { kind: 'reasoning' }
-        : { kind: 'reasoning', durationMs: block.durationMs }
-    case 'activity':
-      return { kind: 'work' }
-    case 'ask':
-      return { kind: block.item.body.resolution.state === 'pending' ? 'pending-ask' : 'card' }
-    case 'plan':
-      return { kind: block.item.body.status === 'waiting' ? 'pending-ask' : 'card' }
-    case 'brainstorm-step':
-      return { kind: block.item.body.state === 'open' ? 'pending-ask' : 'card' }
-    case 'changes':
-    case 'error':
-    case 'file-change':
-    case 'fork':
-    case 'mode':
-    case 'skill-use':
-    case 'status':
-    case 'switch':
-    case 'test-result':
-    case 'visual':
-    case 'agents':
-    case 'workstream-activity':
-    case 'workstream-decision-batch':
-    case 'workstream-settled-for-you':
-      return { kind: 'card' }
-  }
 }
 
 /**
@@ -323,7 +322,7 @@ export function Turn({
 }): React.JSX.Element {
   const end = turn.end
   const layout = nativeChatTurnLayout({
-    rows: turn.blocks.map(rowKindOf),
+    rows: turn.blocks.map(chatBlockRowKind),
     lifecycle: nativeChatTurnLifecycle({
       record:
         end !== null
@@ -396,6 +395,7 @@ export function Turn({
       {turn.switched ? <TurnHarness turn={turn} /> : null}
       <UserMessage turn={turn} />
       {frames.length > 0 && <div className="-my-1 flex min-w-0 flex-col">{frames}</div>}
+      <PeersWaitingLine turn={turn} />
       <TurnFooter
         ending={layout.ending}
         startedAt={turn.startedAt}

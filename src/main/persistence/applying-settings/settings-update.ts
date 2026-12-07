@@ -5,6 +5,11 @@ import { retireAtRestCommandSettings } from '../../native-chat/agent-session-wir
 import { normalizeDisabledTuiAgents } from '../../../shared/tui-agent-selection'
 import { normalizeNativeChatProviderChoices } from '../../../shared/native-chat-providers'
 import { resolveNestedWorkerMaxDepth } from '../../../shared/nested-worker-depth'
+import { normalizeSavedPeers } from '../../../shared/consult/consult-saved-peer'
+import {
+  resolveConsultBudgetPerMessage,
+  resolveDebateDefaultRounds
+} from '../../../shared/consult/consult-limits'
 import {
   normalizeTuiAgentArgsRecord,
   normalizeTuiAgentEnvRecord
@@ -79,6 +84,17 @@ export function updateSettings(
     sanitizedUpdates.nestedWorkerMaxDepth = resolveNestedWorkerMaxDepth({
       nestedWorkerMaxDepth: updates.nestedWorkerMaxDepth
     })
+  }
+  if ('consultPeers' in updates) {
+    sanitizedUpdates.consultPeers = normalizeSavedPeers(updates.consultPeers)
+  }
+  if ('consultBudgetPerMessage' in updates) {
+    sanitizedUpdates.consultBudgetPerMessage = resolveConsultBudgetPerMessage(
+      updates.consultBudgetPerMessage
+    )
+  }
+  if ('debateDefaultRounds' in updates) {
+    sanitizedUpdates.debateDefaultRounds = resolveDebateDefaultRounds(updates.debateDefaultRounds)
   }
   if ('nativeChatPermissionMode' in updates || 'agentNativeChatPermissionModes' in updates) {
     sanitizedUpdates.agentNativeChatPermissionModes = normalizeAgentNativeChatPermissionModes(

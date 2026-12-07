@@ -4,6 +4,7 @@ import type { GlobalSettings } from '../../shared/global-settings-types'
 import { isTuiAgent } from '../../shared/tui-agent-config'
 import { resolveTuiAgentLaunchEnv } from '../../shared/tui-agent-launch-defaults'
 import { observeAgentCliVersion, type AgentCliVersionObservation } from '../agent-cli-version-probe'
+import { noteObservedAgentCliVersion } from '../agent-cli-observed-versions'
 import {
   resolveStructuredAgentSessionCreateSupport,
   warnStructuredAgentSessionCreateUnsupported,
@@ -63,7 +64,8 @@ export async function observeStructuredAgentLaunch(
   )
   return observeAgentCliVersion(
     { program: launch.command, cwd: await once(), env: launch.env },
-    check.supportsVersion
+    check.supportsVersion,
+    (version) => noteObservedAgentCliVersion(agent, version)
   )
 }
 

@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from '../../../../../shared/agent-session-brainstorm/brainstorm-capability'
 import { resolveNewChatEngine } from '../../../../../shared/chat-provider'
@@ -25,11 +25,16 @@ import {
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/native-chat-composer-draft-store'
 import { useStructuredAgentSessionHostCapability } from '@/runtime/structured-agent-session-host-capability'
 import { Composer } from '../composer/Composer'
+import { consultSendRoute } from '../../../../../shared/consult/consult-send-route'
 import {
   brainstormIdeaFrom,
   composerCommandsFor,
   type ComposerCommand
 } from '../composer/composer-commands'
+import { DebateSheet } from '../consult/DebateSheet'
+import { sendConsultRoute } from '../consult/consult-route-send'
+import type { ConsultController } from '../consult/use-consult'
+import type { PeerPickerSource } from '../composer/use-peer-suggestions'
 import type {
   ComposerEngineChoice,
   ComposerHandle,
@@ -151,6 +156,8 @@ export type ChatSessionComposerProps = {
   /** Starts a brainstorm from an idea. `awaitingIdea` is a New brainstorm chat whose first message
    *  is that idea. */
   brainstorm?: { awaitingIdea: boolean; start: (idea: string) => Promise<boolean> }
+  /** The chat's consults and debates; `@@` mentions, `/debate` and the Debate button need `served`. */
+  consult?: ConsultController
 }
 
 /**
@@ -179,7 +186,8 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       onStop,
       notices,
       onError,
-      brainstorm
+      brainstorm,
+      consult
     } = props
     const composerHandle = useRef<ComposerHandle>(null)
     useImperativeHandle(
@@ -215,21 +223,29 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       target,
       AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY
     )
+    const consultServed = consult?.served === true
     const commands = useMemo(
       () =>
         composerCommandsFor({
           conversationCommands: controller.conversationCommands,
           sessionCommands: controller.sessionCommands,
           brainstorm: hostServesBrainstorm,
-          sharedSkills: hostSharesSkills
+          sharedSkills: hostSharesSkills,
+          consult: consultServed
         }),
       [
+        consultServed,
         controller.conversationCommands,
         controller.sessionCommands,
         hostServesBrainstorm,
         hostSharesSkills
       ]
     )
+    const peerSource = useMemo<PeerPickerSource | undefined>(
+      () => (consultServed ? { target, sessionId } : undefined),
+      [consultServed, sessionId, target]
+    )
+    const [debateOpen, setDebateOpen] = useState(false)
     const settings = useMemo(
       () => ({ surface: controller.optionSurface, setOption: controller.setStructuredOption }),
       [controller.optionSurface, controller.setStructuredOption]
@@ -287,6 +303,19 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           : null
       if (brainstorm && idea !== null) {
         return starting ? false : brainstorm.start(idea)
+      }
+      const route = consult?.served ? consultSendRoute(text, attachments.length > 0) : null
+      if (consult && route) {
+        return sendConsultRoute({
+          route,
+          text,
+          images: attachments.map((attachment) => ({
+            type: 'image-ref' as const,
+            path: attachment.path
+          })),
+          actions: consult.actions,
+          onError
+        })
       }
       const steer = options?.intent === 'steer'
       const skills = hostSharesSkills ? skillPicksIn(text, commands) : []
@@ -358,7 +387,18 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           workspace={workspace}
           agentLabel={structuredAgentLabel(agent)}
           {...(harness && engineChoice.locked ? { harness } : {})}
+          {...(peerSource
+            ? { peers: peerSource, debate: { open: () => setDebateOpen(true) } }
+            : {})}
         />
+        {consult && peerSource ? (
+          <DebateSheet
+            open={debateOpen}
+            onOpenChange={setDebateOpen}
+            source={peerSource}
+            consult={consult}
+          />
+        ) : null}
         {confirm ? <SwitchConfirmDialog {...confirm} /> : null}
       </>
     )

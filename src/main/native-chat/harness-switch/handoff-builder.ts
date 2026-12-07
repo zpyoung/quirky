@@ -37,6 +37,8 @@ export type HarnessHandoffInput = {
     openTodos: string[]
     planDraft: string | null
     carriedPrompts: AgentSessionCarriedPrompt[]
+    /** Unresolved Open markers, each as `<peer>: <text>`. */
+    openPoints?: string[]
   }
   agentLabel: (agent: StructuredAgentId) => string
   attachmentPath: (block: NativeChatImageRefBlock) => string | null
@@ -134,7 +136,7 @@ export function buildHarnessHandoff(input: HarnessHandoffInput): HarnessHandoff 
 }
 
 function renderPinnedSection(input: HarnessHandoffInput): string {
-  const { approvedPlan, openTodos, planDraft, carriedPrompts } = input.pinned
+  const { approvedPlan, openTodos, planDraft, carriedPrompts, openPoints = [] } = input.pinned
   const blocks: string[] = []
   if (approvedPlan !== null) {
     blocks.push(`Agreed plan (approved):\n${indent(approvedPlan)}`)
@@ -151,6 +153,11 @@ function renderPinnedSection(input: HarnessHandoffInput): string {
       prompt.kind === 'approval'
         ? `Pending: ${speaker} was waiting for your OK to ${prompt.text}`
         : `Pending: ${speaker} asked you, and the question is still open: ${prompt.text}`
+    )
+  }
+  if (openPoints.length > 0) {
+    blocks.push(
+      `Open points (unresolved):\n${openPoints.map((point) => `  - ${point}`).join('\n')}`
     )
   }
   return blocks.join('\n\n')
@@ -198,6 +205,13 @@ function transcriptRows(input: HarnessHandoffInput): Transcript {
         itemId: item.itemId,
         role: 'system',
         text: `— switched ${input.agentLabel(body.fromAgent)} → ${input.agentLabel(body.toAgent)} —`
+      })
+    } else if (body.kind === 'peer-card' && body.reply !== null) {
+      // attributed to the peer so the next agent never reads it as its own words
+      rows.push({
+        itemId: item.itemId,
+        role: 'system',
+        text: `${body.peer.name} (peer) replied: ${body.reply}`
       })
     }
   }

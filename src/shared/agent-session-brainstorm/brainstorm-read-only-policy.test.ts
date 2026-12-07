@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   brainstormToolDecision,
+  isStandaloneQuirkyConsult,
+  peerToolDecision,
   type BrainstormToolInput,
   type BrainstormToolVerdict
 } from './brainstorm-read-only-policy'
@@ -170,5 +172,78 @@ describe('brainstormToolDecision', () => {
   it('asks about any other tool', () => {
     const verdict: BrainstormToolVerdict = decide({ tool: 'other' })
     expect(verdict).toBe('ask')
+  })
+})
+
+describe('peerToolDecision', () => {
+  it.each(['read', 'search'] as const)('allows %s', (tool) => {
+    expect(peerToolDecision({ tool })).toBe('allow')
+  })
+
+  it.each(['edit', 'write', 'other'] as const)('denies %s', (tool) => {
+    expect(peerToolDecision({ tool })).toBe('deny')
+  })
+
+  it.each(['cat src/a.ts', 'git diff main', 'cat a.ts | grep foo | wc -l', "sed -n '1,20p' a.ts"])(
+    'allows read-only bash %j',
+    (command) => {
+      expect(peerToolDecision({ tool: 'bash', command })).toBe('allow')
+    }
+  )
+
+  // a brainstorm asks the owner about these; a peer has no owner watching, so they are denied
+  it.each(['npm test', 'rm -rf build', 'echo hi > out.txt', 'cat $(ls)', ''])(
+    'denies unlisted bash %j',
+    (command) => {
+      expect(peerToolDecision({ tool: 'bash', command })).toBe('deny')
+    }
+  )
+
+  it.each([
+    'quirky view open',
+    'quirky brainstorm step --file x.json',
+    'quirky skills list',
+    'ls && quirky view open',
+    '/usr/local/bin/quirky skills list',
+    'quirky consult fable "is it safe?"'
+  ])('denies any quirky command %j', (command) => {
+    expect(peerToolDecision({ tool: 'bash', command })).toBe('deny')
+  })
+
+  it('denies bash with no command', () => {
+    expect(peerToolDecision({ tool: 'bash' })).toBe('deny')
+  })
+})
+
+describe('isStandaloneQuirkyConsult', () => {
+  it.each([
+    'quirky consult neon fable "Is the flag safe? See src/main/pty/reattach.ts"',
+    "quirky consult neon 'costs $5 (maybe) > budget; ok | fine & done'",
+    'quirky consult wait --id c-1',
+    'quirky consult open-point neon "neon says the lock holds"'
+  ])('accepts %j', (command) => {
+    expect(isStandaloneQuirkyConsult(command)).toBe(true)
+  })
+
+  it.each([
+    ['chaining', 'quirky consult neon "a"; rm -rf x'],
+    ['and-chaining', 'quirky consult neon "a" && rm x'],
+    ['a pipe', 'quirky consult neon "a" | tee out'],
+    ['backgrounding', 'quirky consult neon "a" &'],
+    ['a newline', 'quirky consult neon "a"\nrm x'],
+    ['redirection', 'quirky consult neon "a" > out.txt'],
+    ['input redirection', 'quirky consult neon < brief.txt'],
+    ['a bare variable', 'quirky consult neon $BRIEF'],
+    ['a variable in double quotes', 'quirky consult neon "$BRIEF"'],
+    ['command substitution', 'quirky consult neon "$(cat brief)"'],
+    ['backticks', 'quirky consult neon `cat brief`'],
+    ['a subshell', '(quirky consult neon "a")'],
+    ['an unclosed quote', 'quirky consult neon "a'],
+    ['another quirky command', 'quirky view open'],
+    ['a path to quirky', '/usr/local/bin/quirky consult neon "a"'],
+    ['an env prefix', 'FOO=1 quirky consult neon "a"'],
+    ['nothing', '']
+  ])('rejects %s', (_label, command) => {
+    expect(isStandaloneQuirkyConsult(command)).toBe(false)
   })
 })

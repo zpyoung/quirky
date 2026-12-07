@@ -102,6 +102,15 @@ describe('/brainstorm', () => {
   })
 })
 
+describe('/debate', () => {
+  it('is a host row that fills `/debate @@` in, and only where the host serves consults', () => {
+    expect(composerCommandsFor({}).some((command) => command.name === 'debate')).toBe(false)
+    const commands = composerCommandsFor({ consult: true })
+    expect(commands.find((command) => command.name === 'debate')?.insertText).toBe('/debate @@')
+    expect(slashSuggestions(commands, 'deb', new Set()).map((row) => row.tag)).toEqual(['fills in'])
+  })
+})
+
 describe('/switch', () => {
   const row = (overrides: Partial<ComposerHarnessRow>): ComposerHarnessRow => ({
     agent: 'codex',

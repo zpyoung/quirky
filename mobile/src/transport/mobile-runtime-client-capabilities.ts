@@ -21,6 +21,7 @@ import {
   AGENT_SESSION_BRAINSTORM_CAPABILITY,
   BRAINSTORM_MOBILE_INTERACTIVE_MOCK_CAPABILITY
 } from '../../../src/shared/agent-session-brainstorm/brainstorm-capability'
+import { AGENT_SESSION_CONSULT_ITEMS_CAPABILITY } from '../../../src/shared/consult/consult-capability'
 import { AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY } from '../../../src/shared/agent-session-optional-model-capability'
 import {
   ASK_SURFACE_CLIENT_CAPABILITY,
@@ -52,6 +53,7 @@ export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilitie
   AGENT_SESSION_BRAINSTORM_CAPABILITY,
   BRAINSTORM_MOBILE_INTERACTIVE_MOCK_CAPABILITY,
   AGENT_SESSION_SWITCH_ITEM_CAPABILITY,
+  AGENT_SESSION_CONSULT_ITEMS_CAPABILITY,
   // Draws the unified skill catalog's tags and notes, and the Used skill row.
   AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY,
   AGENT_SESSION_SKILL_USE_ITEM_CAPABILITY,

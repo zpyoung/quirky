@@ -2,10 +2,20 @@ import type { CanUseTool, OnUserDialog, PermissionResult } from '@anthropic-ai/c
 import { bridgeClaudeAsk } from '../fork-ask-question-tool/native-bridge/claude-native-ask-bridge'
 import {
   BRAINSTORM_READ_ONLY_DENY_REASON,
-  brainstormToolDecision
+  brainstormToolDecision,
+  isStandaloneQuirkyConsult,
+  peerToolDecision
 } from '../../shared/agent-session-brainstorm/brainstorm-read-only-policy'
 import { brainstormReadOnlyGateNow } from '../native-chat/brainstorm/brainstorm-read-only-gate'
-import { brainstormInputFromClaudeTool } from '../native-chat/brainstorm/brainstorm-tool-mapping'
+import {
+  brainstormInputFromClaudeTool,
+  peerInputFromClaudeTool
+} from '../native-chat/brainstorm/brainstorm-tool-mapping'
+import {
+  CONSULT_PEER_QUESTION_REPLY,
+  CONSULT_PEER_READ_ONLY_REASON,
+  isConsultPeerSession
+} from '../native-chat/consult-peer-session-gate'
 import { createStructuredAgentSessionLogger } from '../native-chat/agent-session-wire/structured-agent-session-logger'
 import type { ClaudePromptRegistry } from './claude-structured-prompt-replies'
 import type { ClaudeStructuredSessionEvent } from './claude-structured-session-state'
@@ -68,6 +78,59 @@ function gateBrainstormReadOnly(sessionId: string, inner: CanUseTool): CanUseToo
       return inner(toolName, input, options)
     })
   }
+}
+
+const CLAUDE_QUESTION_TOOL = 'AskUserQuestion'
+
+/**
+ * A consult peer runs unattended: it may read and search, and everything else is refused at once
+ * without a prompt. Backs up the peer's launch-time tool allowlist, which managed settings can widen.
+ */
+function gatePeerReadOnly(sessionId: string, inner: CanUseTool): CanUseTool {
+  return (toolName, input, options) => {
+    if (!isConsultPeerSession(sessionId)) {
+      return inner(toolName, input, options)
+    }
+    if (peerToolDecision(peerInputFromClaudeTool(toolName)) === 'allow') {
+      return Promise.resolve({
+        behavior: 'allow',
+        updatedInput: input,
+        toolUseID: options.toolUseID
+      } satisfies PermissionResult)
+    }
+    return Promise.resolve({
+      behavior: 'deny',
+      message:
+        toolName === CLAUDE_QUESTION_TOOL
+          ? CONSULT_PEER_QUESTION_REPLY
+          : CONSULT_PEER_READ_ONLY_REASON,
+      toolUseID: options.toolUseID
+    } satisfies PermissionResult)
+  }
+}
+
+/** A lead's lone `quirky consult` runs without a prompt: the consult budget is its only gate. */
+function approveLeadConsult(sessionId: string, inner: CanUseTool): CanUseTool {
+  return (toolName, input, options) => {
+    const command = toolName === 'Bash' ? commandInput(input) : undefined
+    if (
+      command !== undefined &&
+      isStandaloneQuirkyConsult(command) &&
+      !isConsultPeerSession(sessionId)
+    ) {
+      return Promise.resolve({
+        behavior: 'allow',
+        updatedInput: input,
+        toolUseID: options.toolUseID
+      } satisfies PermissionResult)
+    }
+    return inner(toolName, input, options)
+  }
+}
+
+function commandInput(input: Record<string, unknown>): string | undefined {
+  const { command } = input
+  return typeof command === 'string' ? command : undefined
 }
 
 /**
@@ -133,7 +196,13 @@ export function buildClaudePermissionCallbacks(deps: ClaudePermissionCallbackDep
   const onUserDialog: OnUserDialog = () => Promise.resolve({ behavior: 'cancelled' })
 
   return {
-    canUseTool: gateBrainstormReadOnly(deps.sessionId, bridgeClaudeAsk(deps.sessionId, canUseTool)),
+    canUseTool: gatePeerReadOnly(
+      deps.sessionId,
+      gateBrainstormReadOnly(
+        deps.sessionId,
+        approveLeadConsult(deps.sessionId, bridgeClaudeAsk(deps.sessionId, canUseTool))
+      )
+    ),
     onUserDialog
   }
 }

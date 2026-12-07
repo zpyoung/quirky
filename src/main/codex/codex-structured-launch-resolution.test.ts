@@ -397,7 +397,11 @@ describe('codex launch Quirky skills', () => {
     skill: { pluginDir: '/app/native-chat-visuals', skillsRoot: '/app/native-chat-visuals/skills' }
   }
 
-  function resolveWith(quirkyFiltered: 'built' | 'unbuilt' | undefined) {
+  function resolveWith(
+    quirkyFiltered: 'built' | 'unbuilt' | undefined,
+    value: AgentSessionRecord = record(),
+    spies: { prepareVisuals?: () => void; permissionMode?: 'full-access' } = {}
+  ) {
     const prepareSharedSkills = vi.fn<PrepareSharedSkills>(async ({ channel }) =>
       sharedSkillLaunchFixture({
         engine: 'codex',
@@ -407,24 +411,31 @@ describe('codex launch Quirky skills', () => {
       })
     )
     const resolve = createCodexStructuredLaunchResolver({
-      store: { getRecord: () => record(), pinLaunchDirectory: vi.fn() },
+      store: { getRecord: () => value, pinLaunchDirectory: vi.fn() },
       resolveWorkspacePath: async (id) => `/repos/${id}`,
       resolveCommand: () => '/usr/local/bin/codex',
       resolveLaunchArgs: () => [],
-      prepareVisuals: async () => VISUALS,
+      prepareVisuals: async () => {
+        spies.prepareVisuals?.()
+        return VISUALS
+      },
       prepareSharedSkills
     })
-    return resolve({ identity: IDENTITY })
+    const { permissionMode } = spies
+    return {
+      launch: resolve({ identity: IDENTITY, ...(permissionMode ? { permissionMode } : {}) }),
+      prepareSharedSkills
+    }
   }
 
   it("hands Codex Quirky's shipped skills folder while every Quirky skill is shared", async () => {
-    const launch = await resolveWith(undefined)
+    const launch = await resolveWith(undefined).launch
     expect(launch.visuals).toEqual(VISUALS)
     expect(launch.sharedSkillRoot).toBe(TEST_SHARED_SKILL_BUNDLE.skillRoot)
   })
 
   it('hands Codex the filtered Quirky links, and keeps the scratch folder, once a Quirky skill is switched off', async () => {
-    const launch = await resolveWith('built')
+    const launch = await resolveWith('built').launch
     expect(launch.visuals).toEqual({
       folder: VISUALS.folder,
       skill: {
@@ -436,8 +447,47 @@ describe('codex launch Quirky skills', () => {
   })
 
   it('runs without visuals when the filtered set could not be built', async () => {
-    const launch = await resolveWith('unbuilt')
+    const launch = await resolveWith('unbuilt').launch
     expect(launch).not.toHaveProperty('visuals')
     expect(launch.env).not.toHaveProperty(NATIVE_CHAT_SCRATCH_DIR_ENV)
   })
+
+  it.each([null, 7])(
+    'gives a consult peer a read-only sandbox and no visuals or shared skills, whatever the mode (retiredAt %s)',
+    async (retiredAt) => {
+      const prepareVisuals = vi.fn()
+      const peer = record({
+        peerOf: {
+          leadSessionId: 'lead-1',
+          peerKey: 'saved:neon',
+          peer: {
+            name: 'neon',
+            agent: 'codex',
+            model: 'gpt-5',
+            effort: null,
+            color: 'peer-1',
+            harnessVersion: null
+          },
+          lastContextItemId: null,
+          retiredAt
+        }
+      })
+      const resolved = resolveWith(undefined, peer, {
+        prepareVisuals,
+        permissionMode: 'full-access'
+      })
+      const launch = await resolved.launch
+
+      expect(launch.permissionPolicy).toEqual({
+        approvalPolicy: 'never',
+        sandbox: 'read-only',
+        approvalsReviewer: 'user'
+      })
+      expect(launch).not.toHaveProperty('visuals')
+      expect(launch).not.toHaveProperty('sharedSkillRoot')
+      expect(launch.env).not.toHaveProperty(NATIVE_CHAT_SCRATCH_DIR_ENV)
+      expect(prepareVisuals).not.toHaveBeenCalled()
+      expect(resolved.prepareSharedSkills).not.toHaveBeenCalled()
+    }
+  )
 })

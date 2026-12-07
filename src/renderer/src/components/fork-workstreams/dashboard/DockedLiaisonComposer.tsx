@@ -1,11 +1,15 @@
 import { useState } from 'react'
 import { CornerDownLeft } from 'lucide-react'
+import { sendConsultRoute } from '@/components/chat/consult/consult-route-send'
+import { useConsult } from '@/components/chat/consult/use-consult'
 import { sendStructuredAgentSessionMessage } from '@/components/native-chat/structured-agent-session-message-sender'
+import { useStructuredAgentSessionRead } from '@/components/native-chat/use-structured-agent-session-read'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { selectLiaisonState } from '@/fork-workstreams/workstream-selectors'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { consultSendRoute } from '../../../../../shared/consult/consult-send-route'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import type { Workstream } from '../../../../../shared/fork-workstreams/workstream-types'
 import { useLiaisonEnable } from './use-liaison-enable'
@@ -53,13 +57,47 @@ function AskInput({
   target: RuntimeClientTarget
 }): React.JSX.Element {
   const [text, setText] = useState('')
-  const [failed, setFailed] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
+  const { state } = useStructuredAgentSessionRead({
+    sessionId,
+    target,
+    isVisible: true,
+    isViewed: false
+  })
+  const consult = useConsult({ sessionId, target, fence: state.fence })
   const trimmed = text.trim()
   const label = translate('components.fork-workstreams.dashboard.composerLabel', 'Ask the liaison')
+  const notSent = translate(
+    'components.fork-workstreams.dashboard.composerSendFailed',
+    'Not sent. Your message is still here; try again.'
+  )
 
   const send = (): void => {
     if (trimmed === '' || sending) {
+      return
+    }
+    const route = consult.served ? consultSendRoute(trimmed, false) : null
+    if (route) {
+      setError(null)
+      const routed = sendConsultRoute({
+        route,
+        text: trimmed,
+        images: [],
+        actions: consult.actions,
+        onError: setError
+      })
+      if (routed === false) {
+        return
+      }
+      setSending(true)
+      // a refusal is already a toast, so the kept text needs no second notice
+      void routed.then((took) => {
+        setSending(false)
+        if (took) {
+          setText('')
+        }
+      })
       return
     }
     const sent = sendStructuredAgentSessionMessage({
@@ -69,17 +107,17 @@ function AskInput({
       callerKeepsText: true
     })
     if (sent === null) {
-      setFailed(true)
+      setError(notSent)
       return
     }
-    setFailed(false)
+    setError(null)
     setSending(true)
     void sent.outcome.then((outcome) => {
       setSending(false)
       if (outcome === 'recorded') {
         setText('')
       } else {
-        setFailed(true)
+        setError(notSent)
       }
     })
   }
@@ -116,14 +154,11 @@ function AskInput({
           <CornerDownLeft aria-hidden="true" />
         </Button>
       </div>
-      {failed ? (
+      {error === null ? null : (
         <p role="alert" className="text-xs text-destructive">
-          {translate(
-            'components.fork-workstreams.dashboard.composerSendFailed',
-            'Not sent. Your message is still here; try again.'
-          )}
+          {error}
         </p>
-      ) : null}
+      )}
     </div>
   )
 }
@@ -150,8 +185,9 @@ function ComposerNotice({
 
 /**
  * The Dashboard's "Ask the liaison" line: the liaison's newest reply above a one-line input that
- * sends to the liaison session only. While the liaison is off or stopped the input is replaced, so
- * nothing typed here ever reaches another agent.
+ * sends to the liaison session, or, on a host that serves consults, to the liaison's consult or
+ * debate when the draft names a peer with `@@` or starts with `/debate`. While the liaison is off or
+ * stopped the input is replaced, so nothing typed here reaches another chat.
  */
 export function DockedLiaisonComposer({
   workstream
