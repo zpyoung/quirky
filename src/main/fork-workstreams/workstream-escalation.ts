@@ -6,7 +6,11 @@ import type {
   AskRegistryEvent,
   AskSpec
 } from '../../shared/fork-ask-question-tool/ask-question-schema'
-import { DECISION_REQUEST_ID_PREFIX } from '../../shared/fork-workstreams/workstream-decision-types'
+import {
+  DECISION_REQUEST_ID_PREFIX,
+  ESCALATION_REQUEST_ID_PREFIX,
+  type DecisionFloor
+} from '../../shared/fork-workstreams/workstream-decision-types'
 import { liaisonRouting } from '../../shared/fork-workstreams/workstream-decision-rules'
 import type {
   ActivityEntry,
@@ -36,7 +40,6 @@ import {
 import type { EscalationWorkerLifecycle, WorkstreamSignal } from './workstream-supervisor'
 
 export const ANSWER_QUESTION_ID = 'answer'
-const REQUEST_ID_PREFIX = 'workstream-escalation'
 
 /** The slice of the ask registry an escalation lives in. */
 export type EscalationAskRegistry = {
@@ -87,6 +90,8 @@ export type EscalationWorkstreams = {
 
 export type EscalationNotice = {
   askId: string
+  workstreamId: string
+  floor: DecisionFloor | null
   title: string
   body: string
   worktreeId: string
@@ -128,7 +133,7 @@ export function escalationRequestId(
   workerSessionId: string,
   requestId: string
 ): string {
-  return [REQUEST_ID_PREFIX, workstreamId, workerSessionId, requestId].join(':')
+  return [ESCALATION_REQUEST_ID_PREFIX, workstreamId, workerSessionId, requestId].join(':')
 }
 
 /** Reads a restored escalation's owners and the worker's request id back off the request id it was registered under. */
@@ -136,7 +141,7 @@ export function parseEscalationRequestId(
   requestId: string
 ): { workstreamId: string; workerSessionId: string; requestId: string | null } | null {
   const [prefix, workstreamId, workerSessionId, ...rest] = requestId.split(':')
-  return prefix === REQUEST_ID_PREFIX && workstreamId && workerSessionId
+  return prefix === ESCALATION_REQUEST_ID_PREFIX && workstreamId && workerSessionId
     ? { workstreamId, workerSessionId, requestId: rest.length > 0 ? rest.join(':') : null }
     : null
 }
@@ -324,6 +329,8 @@ export class WorkstreamEscalations
     )
     this.deps.notify({
       askId,
+      workstreamId,
+      floor: params.floor ?? null,
       title: `${workstream.name}: a worker needs you`,
       body: params.question,
       worktreeId: workstream.home.workspaceKey,

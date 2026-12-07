@@ -2,6 +2,10 @@ import { useContext } from 'react'
 import { Image, Pressable, Text } from 'react-native'
 import { INLINE_TEXT_SELECTION } from '../components/inline-text-selection'
 import { MobileMarkdown } from '../components/MobileMarkdown'
+import {
+  withoutPendingClaimMarkerTail,
+  type MobileMarkdownClaimRender
+} from '../components/mobile-markdown-inline'
 import { isImageRefBlock, isTextBlock } from '../../../src/shared/native-chat-types'
 import type {
   NativeChatBlock,
@@ -31,6 +35,7 @@ export function Prose({
   onOpenFile,
   onLongPress,
   renderVisual,
+  renderClaim,
   growing = false,
   revealing = false
 }: {
@@ -42,6 +47,8 @@ export function Prose({
   fontScale: number
   /** Assistant prose of a structured chat only. */
   renderVisual?: MobileNativeChatVisualRender
+  /** The avatar's replies only: draws their claim markers. */
+  renderClaim?: MobileMarkdownClaimRender
   /** The reply may still be growing: a directive still being typed at its tail is held back. */
   growing?: boolean
   revealing?: boolean
@@ -73,16 +80,16 @@ export function Prose({
         />
       )
     }
+    const pending = growing || revealing
+    const settled =
+      renderVisual && pending ? withoutPendingNativeChatVisualDirectiveTail(text) : text
     return (
       <MobileMarkdown
-        content={
-          renderVisual && (growing || revealing)
-            ? withoutPendingNativeChatVisualDirectiveTail(text)
-            : text
-        }
+        content={renderClaim && pending ? withoutPendingClaimMarkerTail(settled) : settled}
         growing={revealing}
         tone={tone}
         renderVisual={renderVisual}
+        renderClaim={renderClaim}
         rangeSelectable
         textScale={CHAT_PROSE_SCALE * fontScale}
         onOpenFile={onOpenFile}

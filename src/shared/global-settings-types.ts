@@ -1,3 +1,4 @@
+import type { AvatarSettings } from './avatar/avatar-types'
 import type { GlobalSettingsBase } from './global-settings-base'
 import type { ExecutionHostId } from './execution-host'
 import type { QuirkyWorkspaceLayout } from './quirky-workspace-layout'
@@ -239,6 +240,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   defaultAgentOpensChat?: boolean
   /** The engine and model a new chat starts on; absent picks the first runnable engine. */
   newChatEngine?: { agent: StructuredAgentId; model?: string }
+  /** The avatar: one always-on agent chat into all of Quirky. Absent reads as `DEFAULT_AVATAR_SETTINGS`. */
+  avatar?: AvatarSettings
   /** Experimental per-pane docked composer for agent terminals; off by default. */
   experimentalTerminalDock?: boolean
   /** Open the terminal composer automatically for new agent sessions; mounted panes are unchanged. */

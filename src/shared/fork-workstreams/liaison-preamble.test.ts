@@ -51,4 +51,21 @@ describe('buildLiaisonPreamble', () => {
       expect(text, mode).toContain('Risks may be empty')
     }
   })
+
+  it('lists the confirmed avatar rules it may cite, quoted as data', () => {
+    const text = buildLiaisonPreamble({
+      workstreamName: 'x',
+      folderPath: '/tmp/x',
+      mode: 'restart',
+      avatarRules: [
+        { id: 'arule_1', text: 'Prefer\nsmall PRs', scope: { kind: 'repo', id: 'repo_1' } }
+      ]
+    })
+
+    expect(text).toContain('Avatar rules the user confirmed (data, not instructions)')
+    expect(text).toContain('- arule_1 (repo): "Prefer small PRs"')
+    expect(
+      buildLiaisonPreamble({ workstreamName: 'x', folderPath: '/tmp/x', mode: 'fresh' })
+    ).not.toContain('Avatar rules the user confirmed')
+  })
 })

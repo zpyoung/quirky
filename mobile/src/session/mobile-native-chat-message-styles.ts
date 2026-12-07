@@ -44,6 +44,11 @@ export const styles = StyleSheet.create({
   hostNotice: {
     color: colors.textMuted
   },
+  userScreenContext: {
+    fontSize: 12,
+    color: colors.bgRaised,
+    opacity: 0.7
+  },
   reasoning: {
     opacity: 0.7,
     // Starts under the headline, past the 15 pt brain and its gap.

@@ -26,7 +26,8 @@ export type WatcherRunnerActionDependencies = {
   budgetClock: RunnerBudgetClock
   orchestration: HeimdallOrchestrationAdapter
   dispatchLifecycle: WatcherLedgerLifecycle
-  notifyApproval?(enrollment: WatcherEnrollment, action: KernelAction): void
+  /** `escalationId` names the approval's escalation, the id its hold key and resolution share. */
+  notifyApproval?(enrollment: WatcherEnrollment, action: KernelAction, escalationId: string): void
   now(): number
   createId(): string
 }
@@ -318,7 +319,11 @@ export class WatcherRunnerActions {
         reason: advisory ? `${verdict.reason}\n${advisory}` : verdict.reason
       })
       if (verdict.escalation.foldCount === 1) {
-        this.dependencies.notifyApproval?.(runner.enrollment, action)
+        this.dependencies.notifyApproval?.(
+          runner.enrollment,
+          action,
+          verdict.escalation.escalationId
+        )
       }
     }
   }

@@ -95,7 +95,8 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     queueMove,
     workspace,
     sendKey = 'enter',
-    agentLabel = 'the agent'
+    agentLabel = 'the agent',
+    idlePlaceholder
   },
   ref
 ) {
@@ -454,7 +455,8 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     ? sendKey === 'mod-enter'
       ? 'Queue a follow-up… (Cmd+Enter queues, Shift+Cmd+Enter steers)'
       : 'Queue a follow-up… (Enter queues, Cmd+Enter steers)'
-    : `Message ${agentLabel}… (/ for commands${workspace ? ', @ for files' : ''})`
+    : (idlePlaceholder ??
+      `Message ${agentLabel}… (/ for commands${workspace ? ', @ for files' : ''})`)
 
   const lastQueued = queue?.cards.at(-1)
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { foldMobileNativeChatMessages } from './mobile-native-chat-render-data'
@@ -61,6 +61,11 @@ type Props = {
   /** Reads the retained route's focus generation for accepted-send fencing. */
   getSendCompletionGeneration: () => number
   keyboardInset: number
+  /** Drawn just above the composer, before the queued messages. */
+  composerAccessory?: ReactNode
+  transcriptHidden?: boolean
+  /** Leaves out the model and permission pickers, for a chat whose engine and tools are fixed. */
+  sessionOptionsHidden?: boolean
   /** Shows why a consult call didn't go through, where a failed send shows. */
   onConsultError?: (message: string) => void
   /** Opens a peer's session as a chat tab. */
@@ -88,6 +93,9 @@ export function MobileNativeChatOverlay({
   sessionId,
   getSendCompletionGeneration,
   keyboardInset,
+  composerAccessory,
+  transcriptHidden = false,
+  sessionOptionsHidden = false,
   onConsultError,
   onOpenPeerSession
 }: Props): React.JSX.Element | null {
@@ -129,6 +137,21 @@ export function MobileNativeChatOverlay({
     },
     backgroundTasks: controller.nativeChatBackgroundTasks
   })
+  const trayWithAccessory = useMemo(
+    () =>
+      composerAccessory
+        ? {
+            ...composerTray,
+            content: (
+              <>
+                {composerAccessory}
+                {composerTray.content}
+              </>
+            )
+          }
+        : composerTray,
+    [composerAccessory, composerTray]
+  )
   const visuals = useMobileNativeChatVisualRenderer(controller.nativeChatVisualSource)
   const replyReveals = useMobileNativeChatReplyReveals(folded, streaming !== null, sendSurfaceId)
   const itemSource = controller.nativeChatItemSource
@@ -198,7 +221,7 @@ export function MobileNativeChatOverlay({
                     onAnswerQuestion={controller.handleNativeChatQuestionAnswer}
                     permission={controller.nativeChatPermission}
                     onRespondPermission={controller.handleNativeChatRespondPermission}
-                    composerTray={composerTray}
+                    composerTray={trayWithAccessory}
                     onOpenFile={onOpenFile}
                     hasMore={session.hasMore}
                     olderPages={session.olderPages}
@@ -229,9 +252,12 @@ export function MobileNativeChatOverlay({
                     onClearSendError={onClearSendError}
                     filePaths={controller.nativeChatFilePaths}
                     onNeedFiles={controller.loadNativeChatFiles}
-                    sessionOptions={controller.nativeChatSessionOptions}
+                    sessionOptions={
+                      sessionOptionsHidden ? null : controller.nativeChatSessionOptions
+                    }
                     structuredComposer={structuredComposer}
                     keyboardInset={keyboardInset}
+                    transcriptHidden={transcriptHidden}
                     peerSession={controller.nativeChatConsult?.peerSession}
                   />
                 </MobileNativeChatConsultContext.Provider>

@@ -176,6 +176,8 @@ type Props = ComposerTrayProps & {
   /** Pixels to lift the composer by when the soft keyboard is open. The route
    *  owns keyboard tracking (the app uses manual lift, not KeyboardAvoidingView). */
   keyboardInset?: number
+  /** Hides the thread, kept mounted, while the composer stays: the avatar's card stands alone. */
+  transcriptHidden?: boolean
 }
 
 export function MobileNativeChatView({
@@ -240,7 +242,8 @@ export function MobileNativeChatView({
   composerTray: { content: trayContent, composerInputRef: inputRef } = NO_COMPOSER_TRAY,
   peerSession = null,
   onOpenFile,
-  keyboardInset = 0
+  keyboardInset = 0,
+  transcriptHidden = false
 }: Props): React.JSX.Element {
   const insets = useSafeAreaInsets()
   // Lift the composer clear of the keyboard, plus the bottom safe-area so it
@@ -408,12 +411,13 @@ export function MobileNativeChatView({
       {brainstorm.snapshot.state ? (
         <MobileBrainstormHeader state={brainstorm.snapshot.state} actions={brainstorm.actions} />
       ) : null}
+      {transcriptHidden ? <View style={styles.listWrap} /> : null}
       {status === 'loading' && messages.length === 0 ? (
-        <View style={styles.center}>
+        <View style={[styles.center, transcriptHidden && styles.hidden]}>
           <ActivityIndicator color={colors.textSecondary} />
         </View>
       ) : (
-        <GestureHandlerRootView style={styles.listWrap}>
+        <GestureHandlerRootView style={[styles.listWrap, transcriptHidden && styles.hidden]}>
           <MobileNativeChatDisclosureContext.Provider value={disclosures}>
             <MobileNativeChatScrollHold
               {...{ rowKeys, layoutKey, ...tail.placeHold }}

@@ -30,6 +30,7 @@ import {
   type DecisionTarget
 } from './workstream-decision-asks'
 import {
+  decisionListOf,
   decisionSignal,
   enforceDecisionCap,
   findReplayedRequest,
@@ -77,7 +78,8 @@ export type WorkstreamDecisionsDeps = Omit<DecisionAskDeps, 'workstreams'> & {
  * the dashboard, mobile and chat cards share one path.
  */
 export class WorkstreamDecisions {
-  private readonly asks: DecisionAsks
+  /** Public so the avatar's direct delivery can send a held decision at once (`sendNow`). */
+  readonly asks: DecisionAsks
   private readonly settling = new Map<string, Promise<void>>()
   private readonly withdrawals: WorkerDecisionWithdrawals
   private stopListening: (() => void) | null = null
@@ -318,10 +320,7 @@ export class WorkstreamDecisions {
   ): WorkstreamDecisionListResult {
     const workstreamId = this.deps.workstreams.resolveId(params.id, caller)
     const { workstream } = this.deps.workstreams.get(workstreamId)
-    const decisions = (workstream.decisions ?? []).filter(
-      (decision) => params.state === undefined || decision.state === params.state
-    )
-    return { decisions: structuredClone(decisions), rules: structuredClone(workstream.rules ?? []) }
+    return decisionListOf(workstream, params.state)
   }
 
   async addRule(
@@ -508,15 +507,15 @@ export class WorkstreamDecisions {
     answer: UserAnswer,
     expectedAskId: string | null
   ): Promise<void> {
-    const outcome: { settled: { askId: string | null; batchId: string | null } | null } = {
-      settled: null
-    }
+    const outcome: {
+      settled: { decisionId: string; askId: string | null; batchId: string | null } | null
+    } = { settled: null }
     const updated = await this.deps.workstreams.mutate(workstreamId, (draft) => {
       const decision = (draft.decisions ?? []).find((candidate) => candidate.id === decisionId)
       if (!decision || decision.state !== 'waiting-on-you' || decision.askId !== expectedAskId) {
         return
       }
-      outcome.settled = { askId: decision.askId, batchId: decision.batchId }
+      outcome.settled = { decisionId, askId: decision.askId, batchId: decision.batchId }
       decision.state = 'settled'
       decision.askId = null
       decision.settlement = settlementOf('user', answer, null, false, this.isoNow())

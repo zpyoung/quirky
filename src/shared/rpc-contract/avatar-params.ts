@@ -1,0 +1,111 @@
+import { z } from 'zod'
+import type { StandingRule } from '../fork-workstreams/workstream-decision-types'
+import { ruleScopeSchema } from '../avatar/avatar-schema'
+import {
+  AVATAR_LOG_READ_LIMIT_MAX,
+  HOLD_RELEASE_OUTCOME_VALUES,
+  INBOX_ITEM_KIND_VALUES,
+  type AvatarCheck,
+  type AvatarLogEntry,
+  type AvatarRule,
+  type AvatarSessionState,
+  type InboxItem
+} from '../avatar/avatar-types'
+
+const NonEmpty = z.string().trim().min(1)
+const Empty = z.object({}).strict()
+
+export const AvatarStateParams = Empty
+export type AvatarStateResult = {
+  session: AvatarSessionState
+  needsYou: number
+  items: InboxItem[]
+}
+
+export const AvatarThreadParams = Empty
+export type AvatarThreadResult = { sessionId: string; tabId: string; worktreeId: string }
+
+export const AvatarRulesParams = Empty
+export type AvatarRulesResult = {
+  rules: AvatarRule[]
+  workstreamRules: { workstreamId: string; rules: StandingRule[] }[]
+}
+
+export const AvatarLogParams = z
+  .object({
+    since: z.number().finite().nonnegative().optional(),
+    limit: z.number().int().min(1).max(AVATAR_LOG_READ_LIMIT_MAX).optional()
+  })
+  .strict()
+export type AvatarLogResult = { entries: AvatarLogEntry[] }
+
+export const AvatarCheckGetParams = z.object({ checkId: NonEmpty }).strict()
+export type AvatarCheckGetResult = { check: AvatarCheck | null }
+
+const answerFields = {
+  itemId: NonEmpty,
+  optionId: NonEmpty.optional(),
+  text: z.string().min(1).optional()
+}
+
+export const AvatarAnswerParams = z.object(answerFields).strict()
+export type AvatarAnswerResult = { item: InboxItem }
+
+export const AvatarReopenParams = z.object(answerFields).strict()
+export type AvatarReopenResult = { item: InboxItem }
+
+/** `scope` and `coversKinds` may only narrow what the avatar proposed. */
+export const AvatarRuleConfirmParams = z
+  .object({
+    ruleId: NonEmpty,
+    scope: ruleScopeSchema.optional(),
+    coversKinds: z
+      .array(z.enum(INBOX_ITEM_KIND_VALUES))
+      .max(INBOX_ITEM_KIND_VALUES.length)
+      .optional()
+  })
+  .strict()
+export type AvatarRuleConfirmResult = { rule: AvatarRule }
+
+export const AvatarRuleRemoveParams = z.object({ ruleId: NonEmpty }).strict()
+export type AvatarRuleRemoveResult = void
+
+export const AvatarSetEnabledParams = z.object({ enabled: z.boolean() }).strict()
+export type AvatarSetEnabledResult = void
+
+/** `ttlMs` above `AVATAR_PRESENCE_TTL_MS` is accepted and clamped by the server, never refused; 0 ends the lease. */
+export const AvatarInboxPresenceParams = z
+  .object({ avatarHostId: NonEmpty, ttlMs: z.number().int().nonnegative() })
+  .strict()
+export type AvatarInboxPresenceResult = { held: number }
+
+export const AvatarInboxSubscribeParams = z.object({ after: NonEmpty.optional() }).strict()
+export type AvatarInboxSubscribeEvent =
+  | { kind: 'ready'; cursor: string }
+  | { kind: 'item'; item: InboxItem; cursor: string }
+  | { kind: 'gap' }
+
+export const AvatarInboxReleaseParams = z
+  .object({
+    itemIds: z.array(NonEmpty).min(1),
+    outcome: z.enum(HOLD_RELEASE_OUTCOME_VALUES)
+  })
+  .strict()
+/** Each item's state after the release, so the avatar host can drop items already delivered directly. */
+export type AvatarInboxReleaseResult = {
+  items: { itemId: string; state: InboxItem['state'] | null }[]
+}
+
+/** Wire error codes of `avatar.*` and `avatarInbox.*`. */
+export const AVATAR_RPC_ERROR_CODES = [
+  'caller_not_allowed',
+  'item_not_found',
+  'item_state',
+  'item_answer_on_source',
+  'rule_not_found',
+  'rule_scope',
+  'avatar_cannot_settle',
+  'avatar_disabled',
+  'no_eligible_engine'
+] as const
+export type AvatarRpcErrorCode = (typeof AVATAR_RPC_ERROR_CODES)[number]

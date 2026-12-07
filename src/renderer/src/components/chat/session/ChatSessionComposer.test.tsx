@@ -160,6 +160,14 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('ChatSessionComposer', () => {
+  it('prompts the avatar’s chat as the avatar, and any other chat as its agent', () => {
+    renderComposer(baseController(), { avatar: { takeMessagePrefix: () => null } })
+    expect(mocks.composer.current?.idlePlaceholder).toBe('Message the avatar…')
+    cleanup()
+    renderComposer(baseController())
+    expect(mocks.composer.current?.idlePlaceholder).toBeUndefined()
+  })
+
   it('moves queued messages under the runtime fence the queue was read at', () => {
     renderComposer(baseController({ fence: 7 }))
 
@@ -427,6 +435,65 @@ describe('ChatSessionComposer engine choice', () => {
     expect(mocks.composer.current?.engineChoice).toMatchObject({
       engines: [{ id: 'claude', label: 'claude' }],
       current: 'claude'
+    })
+  })
+
+  describe('the avatar composer (SC-10)', () => {
+    const avatar = (prefix: string | null) => ({ takeMessagePrefix: vi.fn(() => prefix) })
+
+    it('never steers: a steer while a turn runs queues the message and leaves the turn alone', async () => {
+      const controller = baseController({ send: vi.fn(() => 'queued') })
+      renderComposer(controller, { avatar: avatar(null), working: true })
+
+      const result = await mocks.composer.current?.onSubmit('also pause billing', [], {
+        intent: 'steer'
+      })
+
+      expect(result).toBe('queued')
+      expect(controller.send).toHaveBeenCalledWith('also pause billing', [])
+      expect(controller.queuedMessages.steerNewest).not.toHaveBeenCalled()
+    })
+
+    it('Stop interrupts the running turn through the chat stop', () => {
+      const onStop = vi.fn()
+      renderComposer(baseController({ canStop: true }), {
+        avatar: avatar(null),
+        working: true,
+        onStop
+      })
+
+      expect(mocks.composer.current).toMatchObject({ working: true, canStop: true })
+      mocks.composer.current?.onStop?.()
+      expect(onStop).toHaveBeenCalledTimes(1)
+    })
+
+    it('sends the screen-context envelope ahead of the message, taken once per send', async () => {
+      const controller = baseController()
+      const screen = avatar('<screen-context>{}</screen-context>')
+      const { sendThroughLaunch } = renderComposer(controller, { avatar: screen })
+
+      await mocks.composer.current?.onSubmit('start the rounding fix', [])
+
+      const outgoing = '<screen-context>{}</screen-context>\nstart the rounding fix'
+      expect(screen.takeMessagePrefix).toHaveBeenCalledTimes(1)
+      expect(sendThroughLaunch).toHaveBeenCalledWith(outgoing, false, expect.any(Function))
+      expect(controller.send).toHaveBeenCalledWith(outgoing, [])
+    })
+
+    it('offers no engine switch', () => {
+      mocks.harness.current = { kind: 'switch' }
+      renderComposer(baseController(), { avatar: avatar(null) })
+
+      expect(mocks.composer.current?.harness).toBeUndefined()
+    })
+
+    // the model and mode chips, their slash commands and Shift+Tab all hang off `settings`
+    it('shows no model or permission picker, while any other chat keeps both', () => {
+      renderComposer(baseController(), { avatar: avatar(null) })
+      expect(mocks.composer.current?.settings).toBeUndefined()
+
+      renderComposer(baseController())
+      expect(mocks.composer.current?.settings).toBeDefined()
     })
   })
 })

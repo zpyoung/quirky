@@ -17,6 +17,11 @@ import {
   isConsultPeerSession
 } from '../native-chat/consult-peer-session-gate'
 import { createStructuredAgentSessionLogger } from '../native-chat/agent-session-wire/structured-agent-session-logger'
+import {
+  AVATAR_TOOL_DENY_REASON,
+  AVATAR_TOOL_FULL_NAME,
+  isAvatarSession
+} from '../avatar/avatar-launch-binding'
 import type { ClaudePromptRegistry } from './claude-structured-prompt-replies'
 import type { ClaudeStructuredSessionEvent } from './claude-structured-session-state'
 import {
@@ -134,6 +139,35 @@ function commandInput(input: Record<string, unknown>): string | undefined {
 }
 
 /**
+ * The avatar's session may call only its `quirky` tool, which the gate inside it checks, so that
+ * call is allowed without a prompt; every other tool is denied. Any other chat reaches `inner`.
+ */
+function gateAvatarTools(sessionId: string, inner: CanUseTool): CanUseTool {
+  return (toolName, input, options) => {
+    if (!isAvatarSession(sessionId)) {
+      return inner(toolName, input, options)
+    }
+    if (toolName === AVATAR_TOOL_FULL_NAME) {
+      return Promise.resolve({
+        behavior: 'allow',
+        updatedInput: input,
+        toolUseID: options.toolUseID
+      } satisfies PermissionResult)
+    }
+    createStructuredAgentSessionLogger().warn('the avatar was refused a tool', {
+      scope: 'avatar-gate',
+      sessionId,
+      toolName
+    })
+    return Promise.resolve({
+      behavior: 'deny',
+      message: AVATAR_TOOL_DENY_REASON,
+      toolUseID: options.toolUseID
+    } satisfies PermissionResult)
+  }
+}
+
+/**
  * Build the SDK permission callbacks from the session-local prompt registry.
  *
  * A decodable `can_use_tool` becomes a durable prompt whose `settle` resolves this callback;
@@ -196,11 +230,14 @@ export function buildClaudePermissionCallbacks(deps: ClaudePermissionCallbackDep
   const onUserDialog: OnUserDialog = () => Promise.resolve({ behavior: 'cancelled' })
 
   return {
-    canUseTool: gatePeerReadOnly(
+    canUseTool: gateAvatarTools(
       deps.sessionId,
-      gateBrainstormReadOnly(
+      gatePeerReadOnly(
         deps.sessionId,
-        approveLeadConsult(deps.sessionId, bridgeClaudeAsk(deps.sessionId, canUseTool))
+        gateBrainstormReadOnly(
+          deps.sessionId,
+          approveLeadConsult(deps.sessionId, bridgeClaudeAsk(deps.sessionId, canUseTool))
+        )
       )
     ),
     onUserDialog

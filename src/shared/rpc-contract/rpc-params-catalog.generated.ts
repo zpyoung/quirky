@@ -142,6 +142,19 @@ import {
   AutomationRuns,
   AutomationUpdate
 } from './automation-params'
+import {
+  AvatarAnswerParams,
+  AvatarCheckGetParams,
+  AvatarInboxPresenceParams,
+  AvatarInboxReleaseParams,
+  AvatarInboxSubscribeParams,
+  AvatarLogParams,
+  AvatarReopenParams,
+  AvatarRuleConfirmParams,
+  AvatarRuleRemoveParams,
+  AvatarRulesParams,
+  AvatarSetEnabledParams
+} from './avatar-params'
 import { CertificateProceed } from './browser-core-params'
 import { MouseClick } from './browser-extras-params'
 import { BrowserIdentitySet, ProfileCreate } from './browser-identity-params'
@@ -401,6 +414,11 @@ import {
   HostedReviewCreationEligibility,
   HostedReviewForBranch
 } from './hosted-review-params'
+import {
+  HostedReviewChecks,
+  HostedReviewFailures,
+  HostedReviewMerge
+} from './hosted-review-verb-params'
 import {
   DecisionCreateInputSchema,
   DecisionGetInputSchema,
@@ -906,6 +924,19 @@ export const RPC_PARAMS_BY_METHOD = {
   'automation.runs': AutomationRuns,
   'automation.show': AutomationId,
   'automation.update': AutomationUpdate,
+  'avatar.answer': AvatarAnswerParams,
+  'avatar.checkGet': AvatarCheckGetParams,
+  'avatar.log': AvatarLogParams,
+  'avatar.reopen': AvatarReopenParams,
+  'avatar.ruleConfirm': AvatarRuleConfirmParams,
+  'avatar.ruleRemove': AvatarRuleRemoveParams,
+  'avatar.rules': AvatarRulesParams,
+  'avatar.setEnabled': AvatarSetEnabledParams,
+  'avatar.state': AvatarRulesParams,
+  'avatar.thread': AvatarRulesParams,
+  'avatarInbox.presence': AvatarInboxPresenceParams,
+  'avatarInbox.release': AvatarInboxReleaseParams,
+  'avatarInbox.subscribe': AvatarInboxSubscribeParams,
   'browser.back': BrowserTarget,
   'browser.capture.start': BrowserTarget,
   'browser.capture.stop': BrowserTarget,
@@ -1194,10 +1225,14 @@ export const RPC_PARAMS_BY_METHOD = {
   'heimdall:unsubscribe': HeimdallUnsubscribeRequestSchema,
   'host.gitBash.isAvailable': null,
   'host.platform': null,
+  'hostedReview.checks': HostedReviewChecks,
   'hostedReview.create': HostedReviewCreate,
   'hostedReview.createStacked': HostedReviewCreate,
+  'hostedReview.failures': HostedReviewFailures,
   'hostedReview.forBranch': HostedReviewForBranch,
   'hostedReview.getCreationEligibility': HostedReviewCreationEligibility,
+  'hostedReview.merge': HostedReviewMerge,
+  'hostedReview.show': HostedReviewChecks,
   'issues.claim': IssueClaimInputSchema,
   'issues.comment': IssueCommentInputSchema,
   'issues.create': IssueCreateInputSchema,

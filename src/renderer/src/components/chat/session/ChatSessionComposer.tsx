@@ -156,6 +156,9 @@ export type ChatSessionComposerProps = {
   /** Starts a brainstorm from an idea. `awaitingIdea` is a New brainstorm chat whose first message
    *  is that idea. */
   brainstorm?: { awaitingIdea: boolean; start: (idea: string) => Promise<boolean> }
+  /** The avatar's chat: a send never steers the running turn, the engine never switches, no model
+   *  or permission picker shows, and each message carries the prefix taken at send time. */
+  avatar?: { takeMessagePrefix: () => string | null }
   /** The chat's consults and debates; `@@` mentions, `/debate` and the Debate button need `served`. */
   consult?: ConsultController
 }
@@ -187,6 +190,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       notices,
       onError,
       brainstorm,
+      avatar,
       consult
     } = props
     const composerHandle = useRef<ComposerHandle>(null)
@@ -317,13 +321,15 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           onError
         })
       }
-      const steer = options?.intent === 'steer'
+      const steer = avatar === undefined && options?.intent === 'steer'
       const skills = hostSharesSkills ? skillPicksIn(text, commands) : []
-      return sendThroughLaunch(text, attachments.length > 0, () => {
+      const prefix = avatar?.takeMessagePrefix() ?? null
+      const outgoing = prefix === null ? text : `${prefix}\n${text}`
+      return sendThroughLaunch(outgoing, attachments.length > 0, () => {
         const sent =
           skills.length > 0
-            ? controller.send(text, attachments, { skills })
-            : controller.send(text, attachments)
+            ? controller.send(outgoing, attachments, { skills })
+            : controller.send(outgoing, attachments)
         if (steer && sent === 'queued') {
           controller.queuedMessages.steerNewest()
         }
@@ -372,7 +378,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           mode="chat"
           onSubmit={onSubmit}
           queue={queue}
-          settings={settings}
+          {...(avatar === undefined ? { settings } : {})}
           engineChoice={engineChoice}
           draftScopeKey={structuredAgentSessionDraftScopeKey(sessionId)}
           disabled={unavailableHint !== undefined || noEngine || engineUnresolved}
@@ -386,7 +392,15 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           queueMove={queueMove}
           workspace={workspace}
           agentLabel={structuredAgentLabel(agent)}
-          {...(harness && engineChoice.locked ? { harness } : {})}
+          {...(avatar === undefined
+            ? {}
+            : {
+                idlePlaceholder: translate(
+                  'components.avatar.composer.placeholder',
+                  'Message the avatar…'
+                )
+              })}
+          {...(harness && engineChoice.locked && avatar === undefined ? { harness } : {})}
           {...(peerSource
             ? { peers: peerSource, debate: { open: () => setDebateOpen(true) } }
             : {})}

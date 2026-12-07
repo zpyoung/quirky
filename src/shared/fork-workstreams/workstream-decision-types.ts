@@ -1,5 +1,6 @@
 export const DECISION_BATCH_WINDOW_MS = 180_000
 export const DECISION_REQUEST_ID_PREFIX = 'workstream-decision'
+export const ESCALATION_REQUEST_ID_PREFIX = 'workstream-escalation'
 export const MAX_WORKSTREAM_DECISIONS = 500
 export const LIAISON_ENVELOPE_BODY_MAX = 2000
 

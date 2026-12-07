@@ -124,7 +124,11 @@ describe('WatcherRunnerActions.recordGateRejection gate-hold dedup', () => {
     expect(escalations).toHaveLength(2)
     expect(abandonedEntries(entries)).toHaveLength(1)
     expect(notifyApproval).toHaveBeenCalledTimes(1)
-    expect(notifyApproval).toHaveBeenCalledWith(runner.enrollment, gateAction)
+    expect(notifyApproval).toHaveBeenCalledWith(
+      runner.enrollment,
+      gateAction,
+      'escalation-revision-1'
+    )
   })
 
   it('does not suppress a different fingerprint held in the same window', () => {

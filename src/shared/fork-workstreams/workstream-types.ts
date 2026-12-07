@@ -1,3 +1,4 @@
+import type { LiaisonAvatarRule } from '../avatar/avatar-rules'
 import type { WorkspaceKey } from '../folder-workspace-types'
 import type {
   Decision,
@@ -280,7 +281,12 @@ export type WorkstreamDecisionAnswerParams = {
 export type WorkstreamDecisionReopenParams = WorkstreamDecisionAnswerParams
 export type WorkstreamDecisionListParams = { id?: string; state?: DecisionState }
 export type WorkstreamDecisionResult = { decision: Decision }
-export type WorkstreamDecisionListResult = { decisions: Decision[]; rules: StandingRule[] }
+export type WorkstreamDecisionListResult = {
+  decisions: Decision[]
+  rules: StandingRule[]
+  /** The avatar's rules that guide this liaison (`rulesGuidingLiaison`); absent from older hosts and where no avatar runs. */
+  avatarRules?: LiaisonAvatarRule[]
+}
 export type WorkstreamReportParams = {
   id?: string
   text: string

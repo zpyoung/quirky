@@ -1,4 +1,5 @@
 import type { GlobalSettings } from './global-settings-types'
+import { DEFAULT_AVATAR_SETTINGS } from './avatar/avatar-types'
 import type { NotificationSettings } from './notification-settings-types'
 import type { VoiceSettings } from './speech-types'
 import { DEFAULT_TERMINAL_FONT_WEIGHT, DEFAULT_TERMINAL_FONT_WEIGHT_BOLD } from './terminal-fonts'
@@ -148,6 +149,7 @@ export function buildDefaultSettings(args: {
     dockTerminalComposerByDefault: true,
     nativeChatResumeWorkOnRestart: false,
     nativeChatQueueFollowUps: true,
+    avatar: { ...DEFAULT_AVATAR_SETTINGS, engine: { ...DEFAULT_AVATAR_SETTINGS.engine } },
     nativeChatInlineVisuals: true,
     brainstormInstructions: '',
     nativeChatInheritShellEnvironment: true,

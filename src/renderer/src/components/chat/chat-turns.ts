@@ -9,6 +9,7 @@ import { agentTurnVerdict } from '../../../../shared/agent-turn-outcome'
 import { namedSubagents } from '../../../../shared/native-chat-subagent-items'
 import type { ActivityEntry } from '../../../../shared/fork-workstreams/workstream-types'
 import type { NativeChatBlock } from '../../../../shared/native-chat-types'
+import type { AvatarLogEntry, AvatarRule, InboxItem } from '../../../../shared/avatar/avatar-types'
 import type { NativeChatTurnRowKind } from '../../../../shared/native-chat-turn-layout'
 import { markPausedOwnerConsults, stackPeerCardsInFinishOrder } from './peer-card-stacking'
 
@@ -58,6 +59,24 @@ export type ChatBlock =
   | { type: 'workstream-activity'; entry: ActivityEntry }
   | { type: 'workstream-decision-batch'; workstreamId: string; batchId: string }
   | { type: 'workstream-settled-for-you'; workstreamId: string; decisionId: string }
+  | { type: 'avatar-day'; dayStart: number; recap: AvatarDayRecap }
+  | { type: 'avatar-action'; entry: AvatarLogEntry }
+  | { type: 'avatar-batch'; batchId: string; at: number; itemIds: string[]; items: InboxItem[] }
+  | { type: 'avatar-settled'; entry: AvatarLogEntry; reopened: boolean }
+  | { type: 'avatar-refreshed'; itemId: string; at: number }
+  | { type: 'avatar-rule-suggestion'; rule: AvatarRule }
+  | { type: 'avatar-rule-confirm'; rule: AvatarRule }
+
+/** What the avatar's log holds between the previous turn and the first turn of a new local day. */
+export type AvatarDayRecap = {
+  /** Start of the window the counts cover, or null when it reaches back to the first entry. */
+  since: number | null
+  actions: number
+  passed: number
+  settled: number
+  refused: number
+  youActed: number
+}
 
 export type ChatTurn = {
   key: string
@@ -78,6 +97,8 @@ export type ChatTurn = {
   /** The host's record says the turn is still running, which `end: null` alone cannot tell from
    *  a turn with no record. */
   recordRunning: boolean
+  /** The host's turn id from the turn's record, or null when the turn has no record. */
+  turnId: string | null
 }
 
 function isKind<K extends AgentJournalItemBody['kind']>(
@@ -206,7 +227,8 @@ export function projectChatTurns(
         beforeSwitch: false,
         switched: false,
         laterTurns: 0,
-        recordRunning: false
+        recordRunning: false,
+        turnId: null
       },
       agents: null,
       switchesBefore: switchCount
@@ -442,6 +464,7 @@ export function projectChatTurns(
     if (draft) {
       draft.turn.end = endOf(record)
       draft.turn.recordRunning = record.state === 'running'
+      draft.turn.turnId = record.turnId
       draft.turn.startedAt = record.startedAt ?? record.requestedAt ?? draft.turn.at
     }
   }
@@ -502,6 +525,13 @@ export function chatBlockRowKind(block: ChatBlock): {
     case 'workstream-activity':
     case 'workstream-decision-batch':
     case 'workstream-settled-for-you':
+    case 'avatar-day':
+    case 'avatar-action':
+    case 'avatar-settled':
+    case 'avatar-refreshed':
+    case 'avatar-rule-confirm':
+    case 'avatar-batch':
+    case 'avatar-rule-suggestion':
       return { kind: 'card' }
   }
 }

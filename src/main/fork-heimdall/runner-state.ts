@@ -74,7 +74,8 @@ export type WatcherRunnerDependencies = {
   holderId: string
   leaseTtlMs?: number
   onStatus?(status: WatcherStatus): void
-  notifyApproval?(enrollment: WatcherEnrollment, action: KernelAction): void
+  /** `escalationId` names the approval's escalation, the id its hold key and resolution share. */
+  notifyApproval?(enrollment: WatcherEnrollment, action: KernelAction, escalationId: string): void
   /** Absent means no owner support is wired at all; every deviation branch stays inert. */
   owner?: OwnerRuntimeDependencies
   /** Absent means idle workers are never judged; the stall scan itself still runs. */

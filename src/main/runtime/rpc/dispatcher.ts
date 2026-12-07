@@ -31,6 +31,7 @@ import { createDispatcherStreamingFeatureEmitter } from './dispatcher-streaming-
 import { recordRuntimeFeatureInteraction } from './runtime-feature-interaction'
 import type { RpcCallerScope } from './rpc-caller-scope'
 import { admitRpcRequest } from './rpc-request-admission-prologue'
+import { noteAvatarUserMutation } from '../../avatar/avatar-user-actions'
 
 export type DispatcherOptions = {
   runtime: QuirkyRuntimeService
@@ -241,6 +242,7 @@ export class RpcDispatcher {
       context.orchestrationCaller?.quirkySessionId
     )
     recordRuntimeFeatureInteraction(runtime, request.method, result, undefined, request.params)
+    noteAvatarUserMutation(runtime, request.method, effectiveParams, context)
     return result
   }
 

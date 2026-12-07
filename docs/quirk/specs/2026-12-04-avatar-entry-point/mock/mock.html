@@ -1,0 +1,1269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock review</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f6f6f4;
+  --surface: #ffffff;
+  --surface-2: #efefec;
+  --border: #d6d6d0;
+  --text: #1c1c1a;
+  --muted: #62625c;
+  --accent: #2f5fd0;
+  --accent-text: #ffffff;
+  --accent-soft: #e4ebfb;
+  --warn: #8a5a00;
+  --warn-soft: #fbf0d6;
+  --danger: #b3261e;
+  --ok: #1f7a3d;
+  --change: #c2410c;
+  --shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161615;
+    --surface: #1f1f1d;
+    --surface-2: #2a2a27;
+    --border: #3d3d38;
+    --text: #ececE8;
+    --muted: #a5a59d;
+    --accent: #7ba0ff;
+    --accent-text: #0d1424;
+    --accent-soft: #232c45;
+    --warn: #f0c36a;
+    --warn-soft: #3a2f14;
+    --danger: #ff8a80;
+    --ok: #6fd08c;
+    --change: #fb923c;
+    --shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+button, select, textarea { font: inherit; color: inherit; }
+button {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { background: var(--surface-2); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+select { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; }
+[hidden] { display: none !important; }
+
+.app { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.banner {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-bottom: 1px solid var(--border);
+  padding: 6px 12px;
+  font-weight: 600;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.chip {
+  display: inline-block;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 9px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.chip.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; margin-left: -1px; }
+.seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 6px 6px 0; }
+.seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); position: relative; }
+.toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.status { color: var(--muted); font-size: 13px; margin-left: auto; min-height: 1.4em; }
+.status.error { color: var(--danger); }
+
+.body { flex: 1; min-height: 0; display: grid; grid-template-columns: 272px minmax(0, 1fr); }
+.rail {
+  overflow: auto;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  padding: 10px 10px 16px;
+}
+.rail h2 { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 14px 4px 6px; }
+.rail h2:first-child { margin-top: 2px; }
+.rail ul { list-style: none; margin: 0; padding: 0; }
+.screen-item { display: flex; align-items: center; gap: 4px; border-radius: 6px; }
+.screen-item.current { background: var(--accent-soft); }
+.screen-item > button.go {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 6px 8px;
+}
+.screen-item .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { width: 9px; height: 9px; flex: none; border-radius: 50%; border: 2px solid var(--muted); align-self: center; }
+.dot.visited { background: var(--ok); border-color: var(--ok); }
+.count { color: var(--muted); font-size: 12px; margin-left: auto; white-space: nowrap; }
+.mark { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--muted); padding-right: 6px; cursor: pointer; }
+.note { color: var(--muted); font-size: 12px; margin: 2px 8px 4px; }
+.skipped li { margin: 2px 8px; font-size: 12px; color: var(--muted); }
+.pin-row { border: 1px solid var(--border); border-radius: 8px; margin: 0 2px 6px; background: var(--surface); }
+.pin-row.selected { border-color: var(--accent); }
+.pin-row > button.head { width: 100%; text-align: left; border: 0; background: transparent; padding: 6px 8px; display: block; }
+.pin-row .meta { color: var(--muted); font-size: 12px; }
+.badge { font-size: 11px; border-radius: 999px; padding: 0 7px; background: var(--surface-2); border: 1px solid var(--border); margin-left: 4px; white-space: nowrap; }
+.badge.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.badge.ok { color: var(--ok); }
+.thread { padding: 0 8px 8px; }
+.msg { margin-top: 6px; padding: 6px 8px; border-radius: 6px; background: var(--surface-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.agent { background: var(--accent-soft); }
+.msg .who { display: block; font-size: 11px; color: var(--muted); }
+.msg.last-reply { outline: 2px solid var(--ok); }
+
+.stage { position: relative; min-width: 0; min-height: 0; overflow: auto; display: flex; justify-content: center; padding: 12px; background: var(--surface-2); }
+.frame-box { position: relative; width: 100%; max-width: 100%; height: 100%; min-height: 360px; background: #fff; border-radius: 6px; box-shadow: 0 0 0 1px var(--border), 0 1px 4px rgba(0,0,0,0.12); }
+.frame-box.mobile { width: 390px; }
+.frame-box iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; border-radius: 6px; }
+.overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: 6px; }
+.box { position: absolute; pointer-events: none; border-radius: 2px; }
+.box.hover { outline: 2px solid var(--accent); outline-offset: 0; background: rgba(47, 95, 208, 0.08); }
+.box.changed { outline: 2px dashed var(--change); outline-offset: 1px; }
+.box .tag { position: absolute; left: 0; top: -20px; background: var(--accent); color: var(--accent-text); font-size: 11px; line-height: 16px; padding: 1px 6px; border-radius: 3px; white-space: nowrap; }
+.box.changed .tag { background: var(--change); color: #fff; }
+.pin {
+  position: absolute;
+  pointer-events: auto;
+  width: 26px; height: 26px; padding: 0;
+  transform: translate(-50%, -50%);
+  border-radius: 50% 50% 50% 4px;
+  background: var(--accent); color: var(--accent-text); border: 2px solid #fff;
+  font-weight: 700; font-size: 12px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+}
+.pin:hover:not(:disabled) { background: var(--accent); filter: brightness(1.12); }
+.pin.resolved { background: var(--ok); color: #fff; }
+.pin.selected { outline: 3px solid var(--text); }
+.pop {
+  position: absolute;
+  pointer-events: auto;
+  width: min(300px, calc(100% - 16px));
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow);
+  padding: 10px;
+  z-index: 5;
+}
+.pop h3 { margin: 0 0 6px; font-size: 13px; }
+.pop textarea { width: 100%; min-height: 76px; resize: vertical; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
+.pop .row { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; align-items: center; }
+.pop .err { color: var(--danger); font-size: 12px; margin-right: auto; }
+
+.verdict { background: var(--surface); border-top: 1px solid var(--border); padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.verdict .spacer { flex: 1; }
+.verdict .panel { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; }
+.verdict .panel textarea { width: 100%; min-height: 64px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
+.verdict .panel .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.verdict .err { color: var(--danger); }
+.verdict .info { color: var(--muted); }
+
+@media (max-width: 760px) {
+  .body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .rail { max-height: 34vh; border-right: 0; border-bottom: 1px solid var(--border); }
+  .stage { padding: 6px; }
+  .frame-box.mobile { width: 390px; max-width: 100%; }
+  .status { margin-left: 0; flex-basis: 100%; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="banner" id="banner" hidden></div>
+  <header class="bar" id="toolbar">
+    <span class="chip" id="version-chip"></span>
+    <label id="version-wrap" hidden>Version <select id="version-picker" aria-label="Mock version"></select></label>
+    <div class="seg" role="group" aria-label="Mode">
+      <button type="button" id="mode-interact" aria-pressed="true">Interact</button>
+      <button type="button" id="mode-comment" aria-pressed="false">Comment</button>
+    </div>
+    <div class="seg" role="group" aria-label="Viewport">
+      <button type="button" id="vp-desktop" aria-pressed="true">Desktop</button>
+      <button type="button" id="vp-mobile" aria-pressed="false">Mobile 390px</button>
+    </div>
+    <label class="toggle"><input type="checkbox" id="show-changes"> Show changes</label>
+    <div class="seg" role="group" aria-label="State" id="state-switch" hidden></div>
+    <span class="status" id="status" role="status" aria-live="polite"></span>
+  </header>
+  <div class="body">
+    <nav class="rail" id="rail" aria-label="Screens"></nav>
+    <main class="stage">
+      <div class="frame-box" id="frame-box">
+        <iframe id="mock-frame" title="Mock under review"></iframe>
+        <div class="overlay" id="overlay">
+          <div id="layer-changes"></div>
+          <div id="layer-hover"></div>
+          <div id="layer-pins"></div>
+          <div id="layer-pop"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+  <footer class="verdict" id="verdict" hidden></footer>
+</div>
+<script id="quirk-mock-boot" type="application/json">{"mode":"offline","version":2,"latest":2,"versions":[2],"revision":"24343e2be8ea099c","screens":{"ui_layer":true,"screens":[{"id":"dock","title":"Avatar pane (docked)","purpose":"The avatar's chat, docked beside whatever you're looking at in any window, with the needs-you count in the window bar.","states":["default","needs-you","refreshed","down","fallback","empty"],"skipped_states":[{"state":"loading","reason":"the pane shows the stored thread at once; a pending turn shows as the composer's working state"}],"elements":[{"pin":"window-count","label":"Avatar icon and needs-you badge in the bottom status bar","component":"status-bar"},{"pin":"pane-header","label":"Pane header (name, engine, usage, rules link)","component":null},{"pin":"usage","label":"Usage readout","component":null},{"pin":"day-divider","label":"Day divider with recap","component":null},{"pin":"avatar-msg","label":"Avatar message","component":"NativeChatView"},{"pin":"action-row","label":"Action row (what it started, steered or stopped)","component":"WorkstreamActivityRow"},{"pin":"relayed-marker","label":"Relayed/stale claim marker","component":"Badge"},{"pin":"batch-card","label":"Batch of decisions that need you","component":"WorkstreamDecisionBatchRow"},{"pin":"rule-suggestion","label":"Suggested standing rule","component":"NativeChatQuestionCard"},{"pin":"rule-confirm","label":"New rule with scope chip","component":null},{"pin":"refreshed-divider","label":"Avatar refreshed divider","component":"Separator"},{"pin":"down-banner","label":"Avatar isn't running banner","component":"LiaisonDownBanner"},{"pin":"fallback-notice","label":"Switched to fallback account notice","component":"NativeChatComposerNotices"},{"pin":"context-chip","label":"Screen context sent with the next message","component":null},{"pin":"composer","label":"Composer","component":"NativeChatView"}]},{"id":"approval","title":"Floor item detail","purpose":"Show one thing on the floor with the requester's original words, the avatar's summary and the choices.","states":["default"],"skipped_states":[{"state":"empty","reason":"only opened from an existing item"},{"state":"error","reason":"a failed answer shows inline in the chat as today"}],"elements":[{"pin":"floor-badge","label":"Why it reached you (floor reason)","component":"Badge"},{"pin":"original-words","label":"Requester's original words","component":"DecisionDetailSheet"},{"pin":"avatar-summary","label":"Avatar's summary","component":"DecisionDetailSheet"},{"pin":"choices","label":"Choices","component":"Button"}]},{"id":"rules","title":"Rules","purpose":"See every standing rule in force, its scope, where it came from, and remove it.","states":["default","empty"],"skipped_states":[{"state":"error","reason":"rules are read from the local store"}],"elements":[{"pin":"rule-row","label":"Rule row","component":"StandingRulesSheet"},{"pin":"scope-chip","label":"Scope chip","component":null},{"pin":"enforced-tag","label":"Enforced by Quirky vs shown to the avatar","component":"Badge"},{"pin":"remove","label":"Remove","component":"Button"},{"pin":"floor-list","label":"Fixed floor","component":"StandingRulesSheet"}]},{"id":"phone","title":"Phone: Avatar tab","purpose":"The avatar as the first tab of Quirky Mobile: the same thread, with things that need you one card at a time.","states":["default","needs-you","down"],"skipped_states":[{"state":"empty","reason":"same greeting as the desktop empty state"}],"elements":[{"pin":"tab-bar","label":"Tab bar with Avatar first","component":null},{"pin":"phone-thread","label":"Thread","component":null},{"pin":"phone-card","label":"One decision card at a time","component":null},{"pin":"phone-banner","label":"Avatar isn't running banner","component":null},{"pin":"context-chip","label":"Screen context on the phone","component":null}]}]},"changed":["window-count","context-chip","composer"],"mock_html":"\u003c!doctype html>\n\u003chtml lang=\"en\">\n\u003chead>\n\u003cmeta charset=\"utf-8\">\n\u003cmeta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\u003ctitle>Avatar mock v2\u003c/title>\n\u003cstyle>\n  :root { --bg:#f6f6f7; --panel:#fff; --line:#dcdde0; --text:#1d1e21; --muted:#6b6e76; --accent:#2f6fdf; --accent-soft:#e8f0fd; --amber:#b26b00; --amber-soft:#fdf3e2; --red:#b3261e; --red-soft:#fbeceb; }\n  @media (prefers-color-scheme: dark) { :root { --bg:#16171a; --panel:#1f2024; --line:#34363c; --text:#e8e9ec; --muted:#9a9ca3; --accent:#6c9cf0; --accent-soft:#22304a; --amber:#e3a548; --amber-soft:#3a2c14; --red:#ef8a83; --red-soft:#3d1f1d; } }\n  * { box-sizing: border-box; }\n  body { margin:0; font:13px/1.45 -apple-system, system-ui, sans-serif; background:var(--bg); color:var(--text); }\n  a { color:var(--accent); text-decoration:none; }\n  button { font:inherit; border:1px solid var(--line); background:var(--panel); color:var(--text); border-radius:6px; padding:4px 10px; cursor:pointer; }\n  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }\n  .mocknav { display:flex; gap:12px; padding:6px 12px; font-size:12px; color:var(--muted); border-bottom:1px dashed var(--line); }\n  [data-screen] { display:none; }\n  [data-screen].current { display:block; }\n  .note { margin:8px 0; padding:6px 8px; border:1px dashed var(--muted); border-radius:6px; color:var(--muted); font-size:12px; display:none; }\n  .note.show { display:block; }\n  /* desktop window */\n  .win { margin:12px; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:var(--panel); display:grid; grid-template-rows:34px 1fr 26px; height:660px; }\n  .bar { display:flex; align-items:center; gap:10px; padding:0 12px; border-bottom:1px solid var(--line); color:var(--muted); }\n  .bar .count { margin-left:auto; border:1px solid var(--amber); color:var(--amber); background:var(--amber-soft); border-radius:12px; padding:1px 10px; font-weight:600; }\n  .bar .count.quiet { border-color:var(--line); color:var(--muted); background:transparent; font-weight:400; }\n  .body { display:grid; grid-template-columns:170px 1fr 360px; min-height:0; }\n  .side { border-right:1px solid var(--line); padding:10px; color:var(--muted); font-size:12px; }\n  .side div { padding:3px 0; }\n  .work { padding:14px; color:var(--muted); font-family:ui-monospace, monospace; font-size:12px; overflow:hidden; }\n  .pane { border-left:1px solid var(--line); display:grid; grid-template-rows:auto 1fr auto; min-height:0; background:var(--bg); }\n  .pane-h { display:flex; align-items:center; gap:8px; padding:8px 10px; border-bottom:1px solid var(--line); background:var(--panel); }\n  .pane-h b { font-size:13px; }\n  .pane-h .meta { color:var(--muted); font-size:11px; }\n  .pane-h .right { margin-left:auto; display:flex; gap:8px; align-items:center; font-size:12px; }\n  .thread { overflow:auto; padding:10px; display:flex; flex-direction:column; gap:8px; }\n  .msg { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px 10px; }\n  .msg.you { align-self:flex-end; background:var(--accent-soft); border-color:transparent; max-width:85%; }\n  .who { font-size:11px; color:var(--muted); margin-bottom:2px; }\n  .row { display:flex; gap:6px; align-items:baseline; font-size:12px; color:var(--muted); padding:0 4px; }\n  .row .glyph { width:14px; text-align:center; }\n  .badge { display:inline-block; font-size:10.5px; border:1px solid var(--line); border-radius:10px; padding:0 6px; color:var(--muted); white-space:nowrap; }\n  .badge.amber { border-color:var(--amber); color:var(--amber); }\n  .badge.blue { border-color:var(--accent); color:var(--accent); }\n  .divider { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:11px; }\n  .divider::before, .divider::after { content:\"\"; flex:1; border-top:1px solid var(--line); }\n  .recap { font-size:12px; color:var(--muted); padding:0 4px; }\n  .card { background:var(--panel); border:1px solid var(--amber); border-radius:8px; padding:8px 10px; }\n  .card h4 { margin:0 0 6px; font-size:12.5px; color:var(--amber); }\n  .item { border-top:1px solid var(--line); padding:6px 0; }\n  .item:first-of-type { border-top:0; }\n  .item .q { font-weight:600; }\n  .item .src { font-size:11px; color:var(--muted); }\n  .opts { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }\n  .answered { color:var(--muted); font-size:12px; }\n  .suggest { background:var(--panel); border:1px solid var(--accent); border-radius:8px; padding:8px 10px; }\n  .chip { display:inline-flex; gap:4px; align-items:center; border:1px solid var(--accent); color:var(--accent); background:var(--accent-soft); border-radius:12px; padding:0 8px; font-size:11.5px; cursor:pointer; }\n  .banner { margin:10px 10px 0; padding:8px 10px; border-radius:8px; background:var(--red-soft); color:var(--red); font-size:12px; }\n  .notice { margin:0 10px; padding:6px 10px; border-radius:8px; background:var(--amber-soft); color:var(--amber); font-size:12px; }\n  .composer { border-top:1px solid var(--line); padding:8px 10px; background:var(--panel); display:flex; gap:6px; }\n  .composer input { flex:1; font:inherit; border:1px solid var(--line); border-radius:6px; padding:5px 8px; background:var(--bg); color:var(--text); }\n  .escalation { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font-size:12px; }\n  /* sheets */\n  .sheet { max-width:620px; margin:16px auto; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }\n  .sheet h2 { margin:0 0 4px; font-size:16px; }\n  .sheet .sub { color:var(--muted); font-size:12px; margin-bottom:12px; }\n  .quote { border-left:3px solid var(--line); padding:6px 10px; background:var(--bg); font-family:ui-monospace, monospace; font-size:12px; white-space:pre-wrap; }\n  .label { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; margin:12px 0 4px; }\n  .rule { display:flex; gap:10px; align-items:flex-start; border-top:1px solid var(--line); padding:10px 0; }\n  .rule .txt { flex:1; }\n  .rule .meta { font-size:11px; color:var(--muted); margin-top:2px; }\n  .empty { color:var(--muted); text-align:center; padding:28px 0; }\n  /* phone */\n  .phone { width:340px; margin:16px auto; border:1px solid var(--line); border-radius:28px; overflow:hidden; background:var(--panel); height:640px; display:flex; flex-direction:column; }\n  .phone .top { height:40px; flex:none; } .phone .thread { flex:1; } .phone .tabs { height:52px; flex:none; }\n  .phone .top { display:flex; align-items:center; justify-content:center; font-weight:600; border-bottom:1px solid var(--line); }\n  .phone .thread { background:var(--bg); }\n  .tabs { display:grid; grid-template-columns:repeat(4,1fr); border-top:1px solid var(--line); font-size:11px; color:var(--muted); text-align:center; align-items:center; }\n  .tabs .on { color:var(--accent); font-weight:600; }\n  .pcard { margin:10px; background:var(--panel); border:1px solid var(--amber); border-radius:12px; padding:12px; }\n  .pcard .step { font-size:11px; color:var(--amber); margin-bottom:4px; }\n  .status { display:flex; align-items:center; gap:14px; padding:0 10px; border-top:1px solid var(--line); font-size:11.5px; color:var(--muted); }\n  .status .av { margin-left:auto; display:inline-flex; align-items:center; gap:5px; cursor:pointer; }\n  .status .av .ico { width:16px; height:16px; border-radius:50%; border:1.5px solid var(--muted); display:inline-flex; align-items:center; justify-content:center; font-size:9px; font-weight:700; }\n  .status .av .dot { min-width:16px; height:16px; border-radius:8px; background:var(--amber); color:#fff; font-size:10px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; padding:0 4px; }\n  .status .av.off .ico { border-color:var(--red); color:var(--red); }\n  .ctx { display:flex; align-items:center; gap:6px; padding:4px 10px 0; background:var(--panel); font-size:11.5px; color:var(--muted); border-top:1px solid var(--line); }\n  .ctx .c { display:inline-flex; gap:6px; align-items:center; border:1px solid var(--line); border-radius:10px; padding:1px 8px; background:var(--bg); color:var(--text); }\n  .ctx .x { cursor:pointer; color:var(--muted); }\n  .composer.withctx { border-top:0; }\n  @media (max-width: 760px) {\n    .win { height:auto; }\n    .body { grid-template-columns:1fr; }\n    .side, .work { display:none; }\n    .pane { border-left:0; min-height:560px; }\n  }\n\u003c/style>\n\u003c/head>\n\u003cbody>\n\u003cdiv class=\"mocknav\">Mock navigation: \u003ca href=\"#/dock\">Desktop\u003c/a>\u003ca href=\"#/rules\">Rules\u003c/a>\u003ca href=\"#/approval\">Floor item\u003c/a>\u003ca href=\"#/phone\">Phone\u003c/a>\u003c/div>\n\n\u003c!-- ============ DOCK ============ -->\n\u003csection data-screen=\"dock\">\n\n  \u003cdiv data-state=\"default\">\n    \u003cdiv class=\"win\">\n      \u003cdiv class=\"bar\">Quirky · billing-api · zpyoung/refactor-invoices\u003c/div>\n      \u003cdiv class=\"body\">\n        \u003cdiv class=\"side\">\u003cdiv>quirky\u003c/div>\u003cdiv>billing-api\u003c/div>\u003cdiv>&nbsp; refactor-invoices\u003c/div>\u003cdiv>web\u003c/div>\u003cdiv>ACME-412 checkout tax\u003c/div>\u003c/div>\n        \u003cdiv class=\"work\">src/invoices/totals.ts\u003cbr>@@ -41,7 +41,9 @@\u003cbr>- const total = sum(lines)\u003cbr>+ const total = roundHalfEven(sum(lines))\u003c/div>\n        \u003cdiv class=\"pane\">\n          \u003cdiv class=\"pane-h\" data-pin=\"pane-header\">\u003cb>Avatar\u003c/b>\u003cspan class=\"meta\">Claude · Opus 5.5\u003c/span>\n            \u003cspan class=\"right\">\u003cspan class=\"meta\" data-pin=\"usage\">Today 1.2M tokens\u003c/span>\u003ca href=\"#/rules\">Rules (4)\u003c/a>\u003c/span>\u003c/div>\n          \u003cdiv class=\"thread\">\n            \u003cdiv class=\"divider\" data-pin=\"day-divider\">Thu, Dec 4\u003c/div>\n            \u003cdiv class=\"recap\">Overnight: ACME-412 opened 2 draft PRs; the docs loop finished; one flaky e2e run restarted.\u003c/div>\n            \u003cdiv class=\"msg you\">Start the invoice rounding fix in billing-api and keep it small.\u003c/div>\n            \u003cdiv class=\"msg\" data-pin=\"avatar-msg\">\u003cdiv class=\"who\">Avatar\u003c/div>Started a single agent on \u003ca href=\"#\" onclick=\"nim(event,'n1')\">invoice-rounding · billing-api · local\u003c/a>. It's a one-file fix, so no workstream. I'll tell you when the PR is up.\u003c/div>\n            \u003cdiv class=\"row\" data-pin=\"action-row\">\u003cspan class=\"glyph\">▶\u003c/span>Avatar started Claude in invoice-rounding · 09:12\u003c/div>\n            \u003cdiv class=\"note\" id=\"n1\">Not in this mock: opening the worktree.\u003c/div>\n            \u003cdiv class=\"msg\">\u003cdiv class=\"who\">Avatar\u003c/div>ACME-412 · web · local: PR #418 is green and ready for review (checked 09:40).\u003cbr>tax-e2e reports it's done with the retry fix \u003cspan class=\"badge\" data-pin=\"relayed-marker\">per tax-e2e · 25 min ago\u003c/span>\u003c/div>\n            \u003cdiv class=\"suggest\" data-pin=\"rule-suggestion\" id=\"sugg\">\u003cdiv class=\"who\">Avatar suggests a rule\u003c/div>You've approved restarting a failed loop 6 times this week. Always allow it?\n              \u003cdiv class=\"opts\">\u003cbutton class=\"primary\" onclick=\"acceptRule()\">Make it a rule\u003c/button>\u003cbutton onclick=\"dismiss('sugg')\">Not now\u003c/button>\u003c/div>\u003c/div>\n            \u003cdiv class=\"msg\" id=\"ruleok\" style=\"display:none\" data-pin=\"rule-confirm\">\u003cdiv class=\"who\">Avatar\u003c/div>Rule saved: \u003cb>Restart failed loops without asking\u003c/b> \u003cspan class=\"chip\" title=\"Change scope\">Scope: all projects ▾\u003c/span> \u003cspan class=\"badge blue\">enforced by Quirky\u003c/span>\u003c/div>\n          \u003c/div>\n          \u003cdiv class=\"ctx\" data-pin=\"context-chip\">Seeing \u003cspan class=\"c\">refactor-invoices · billing-api · totals.ts diff \u003cspan class=\"x\" onclick=\"this.closest('.ctx').innerHTML='No screen context for the next message'\">×\u003c/span>\u003c/span>\u003c/div>\n          \u003cdiv class=\"composer withctx\" data-pin=\"composer\">\u003cinput placeholder=\"Message the avatar…\">\u003cbutton>Send\u003c/button>\u003c/div>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"status\">\u003cspan>main ✓\u003c/span>\u003cspan>3 agents running\u003c/span>\u003cspan class=\"av\" data-pin=\"window-count\" title=\"Nothing needs you\">\u003cspan class=\"ico\">A\u003c/span>\u003c/span>\u003c/div>\n    \u003c/div>\n  \u003c/div>\n\n  \u003cdiv data-state=\"needs-you\">\n    \u003cdiv class=\"win\">\n      \u003cdiv class=\"bar\">Quirky · web · ACME-412 checkout tax\u003c/div>\n      \u003cdiv class=\"body\">\n        \u003cdiv class=\"side\">\u003cdiv>quirky\u003c/div>\u003cdiv>billing-api\u003c/div>\u003cdiv>web\u003c/div>\u003cdiv>ACME-412 checkout tax\u003c/div>\u003c/div>\n        \u003cdiv class=\"work\">tax-ui · waiting on you\u003cbr>tax-e2e · working\u003cbr>billing loop · paused at cap\u003c/div>\n        \u003cdiv class=\"pane\">\n          \u003cdiv class=\"pane-h\" data-pin=\"pane-header\">\u003cb>Avatar\u003c/b>\u003cspan class=\"meta\">Claude · Opus 5.5\u003c/span>\u003cspan class=\"right\">\u003cspan class=\"meta\" data-pin=\"usage\">Today 1.4M tokens\u003c/span>\u003ca href=\"#/rules\">Rules (4)\u003c/a>\u003c/span>\u003c/div>\n          \u003cdiv class=\"thread\">\n            \u003cdiv class=\"msg\">\u003cdiv class=\"who\">Avatar\u003c/div>Three things need you. tax-ui is blocked on the first, so I sent this now instead of waiting for the batch.\u003c/div>\n            \u003cdiv class=\"card\" data-pin=\"batch-card\" id=\"batch\">\n              \u003ch4>3 need you · from 2 workstreams and 1 loop\u003c/h4>\n              \u003cdiv class=\"item\">\u003cdiv class=\"q\">Add decimal.js to web?\u003c/div>\u003cdiv class=\"src\">ACME-412 · liaison · your rule \"no new dependencies without asking\" · blocks tax-ui\u003c/div>\n                \u003cdiv class=\"opts\">\u003cbutton onclick=\"answer(this,'Write a local half-even helper')\">Write a local helper\u003c/button>\u003cbutton onclick=\"answer(this,'Add decimal.js')\">Add decimal.js\u003c/button>\u003ca href=\"#/approval\">Details\u003c/a>\u003c/div>\u003c/div>\n              \u003cdiv class=\"item\">\u003cdiv class=\"q\">Drop tax on gift cards from scope?\u003c/div>\u003cdiv class=\"src\">ACME-412 · \u003cspan class=\"badge amber\">changes scope · always comes to you\u003c/span>\u003c/div>\n                \u003cdiv class=\"opts\">\u003cbutton onclick=\"answer(this,'Keep in scope')\">Keep in scope\u003c/button>\u003cbutton onclick=\"answer(this,'Drop it')\">Drop it\u003c/button>\u003ca href=\"#/approval\">Details\u003c/a>\u003c/div>\u003c/div>\n              \u003cdiv class=\"item\">\u003cdiv class=\"q\">Billing loop hit its 20-iteration cap. Extend by 10?\u003c/div>\u003cdiv class=\"src\">loop · billing-api · local\u003c/div>\n                \u003cdiv class=\"opts\">\u003cbutton onclick=\"answer(this,'Extended by 10')\">Extend by 10\u003c/button>\u003cbutton onclick=\"answer(this,'Stopped')\">Stop it\u003c/button>\u003c/div>\u003c/div>\n            \u003c/div>\n          \u003c/div>\n          \u003cdiv class=\"ctx\" data-pin=\"context-chip\">Seeing \u003cspan class=\"c\">ACME-412 checkout tax · web · tax-ui \u003cspan class=\"x\" onclick=\"this.closest('.ctx').innerHTML='No screen context for the next message'\">×\u003c/span>\u003c/span>\u003c/div>\n          \u003cdiv class=\"composer withctx\" data-pin=\"composer\">\u003cinput placeholder=\"Message the avatar…\">\u003cbutton>Send\u003c/button>\u003c/div>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"status\">\u003cspan>main ✓\u003c/span>\u003cspan>3 agents running\u003c/span>\u003cspan class=\"av\" data-pin=\"window-count\" title=\"3 need you\">\u003cspan class=\"ico\">A\u003c/span>\u003cspan class=\"dot\">3\u003c/span>\u003c/span>\u003c/div>\n    \u003c/div>\n  \u003c/div>\n\n  \u003cdiv data-state=\"refreshed\">\n    \u003cdiv class=\"win\">\n      \u003cdiv class=\"bar\">Quirky · quirky · main\u003c/div>\n      \u003cdiv class=\"body\">\n        \u003cdiv class=\"side\">\u003cdiv>quirky\u003c/div>\u003cdiv>billing-api\u003c/div>\u003cdiv>web\u003c/div>\u003c/div>\n        \u003cdiv class=\"work\">terminal · pnpm tc:web\u003cbr>✓ no errors\u003c/div>\n        \u003cdiv class=\"pane\">\n          \u003cdiv class=\"pane-h\" data-pin=\"pane-header\">\u003cb>Avatar\u003c/b>\u003cspan class=\"meta\">Claude · Opus 5.5\u003c/span>\u003cspan class=\"right\">\u003cspan class=\"meta\" data-pin=\"usage\">Today 2.9M tokens\u003c/span>\u003ca href=\"#/rules\">Rules (4)\u003c/a>\u003c/span>\u003c/div>\n          \u003cdiv class=\"thread\">\n            \u003cdiv class=\"msg you\">Pause everything in billing-api until tomorrow.\u003c/div>\n            \u003cdiv class=\"row\" data-pin=\"action-row\">\u003cspan class=\"glyph\">⏸\u003c/span>Avatar paused billing loop and invoice-rounding · 15:02\u003c/div>\n            \u003cdiv class=\"divider\" data-pin=\"refreshed-divider\">Avatar refreshed · 15:20\u003c/div>\n            \u003cdiv class=\"msg\" data-pin=\"avatar-msg\">\u003cdiv class=\"who\">Avatar\u003c/div>billing-api stays paused until tomorrow. ACME-412 is still running: 2 of 5 todos done.\u003c/div>\n          \u003c/div>\n          \u003cdiv class=\"ctx\" data-pin=\"context-chip\">Seeing \u003cspan class=\"c\">quirky · main · terminal \u003cspan class=\"x\" onclick=\"this.closest('.ctx').innerHTML='No screen context for the next message'\">×\u003c/span>\u003c/span>\u003c/div>\n          \u003cdiv class=\"composer withctx\" data-pin=\"composer\">\u003cinput placeholder=\"Message the avatar…\">\u003cbutton>Send\u003c/button>\u003c/div>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"status\">\u003cspan>main ✓\u003c/span>\u003cspan>3 agents running\u003c/span>\u003cspan class=\"av\" data-pin=\"window-count\" title=\"Nothing needs you\">\u003cspan class=\"ico\">A\u003c/span>\u003c/span>\u003c/div>\n    \u003c/div>\n  \u003c/div>\n\n  \u003cdiv data-state=\"down\">\n    \u003cdiv class=\"win\">\n      \u003cdiv class=\"bar\">Quirky · web · ACME-412 checkout tax\u003c/div>\n      \u003cdiv class=\"body\">\n        \u003cdiv class=\"side\">\u003cdiv>quirky\u003c/div>\u003cdiv>web\u003c/div>\u003cdiv>ACME-412 checkout tax\u003c/div>\u003c/div>\n        \u003cdiv class=\"work\">tax-ui · waiting on you\u003c/div>\n        \u003cdiv class=\"pane\">\n          \u003cdiv class=\"pane-h\" data-pin=\"pane-header\">\u003cb>Avatar\u003c/b>\u003cspan class=\"meta\">stopped\u003c/span>\u003cspan class=\"right\">\u003ca href=\"#/rules\">Rules (4)\u003c/a>\u003c/span>\u003c/div>\n          \u003cdiv>\n            \u003cdiv class=\"banner\" data-pin=\"down-banner\">The avatar isn't running, so workstreams, loops and agents are reaching you directly. \u003cbutton onclick=\"nim(event,'n2')\">Restart\u003c/button>\u003c/div>\n            \u003cdiv class=\"note\" id=\"n2\" style=\"margin:8px 10px\">Not in this mock: restart progress.\u003c/div>\n            \u003cdiv class=\"thread\">\n              \u003cdiv class=\"escalation\">\u003cb>ACME-412 liaison\u003c/b> · Add decimal.js to web? \u003cdiv class=\"opts\">\u003cbutton>Write a local helper\u003c/button>\u003cbutton>Add decimal.js\u003c/button>\u003c/div>\u003c/div>\n              \u003cdiv class=\"escalation\">\u003cb>Loop · billing-api\u003c/b> · Hit its 20-iteration cap. \u003cdiv class=\"opts\">\u003cbutton>Extend by 10\u003c/button>\u003cbutton>Stop it\u003c/button>\u003c/div>\u003c/div>\n            \u003c/div>\n          \u003c/div>\n          \u003cdiv class=\"composer\" data-pin=\"composer\">\u003cinput placeholder=\"The avatar isn't running\" disabled>\u003cbutton disabled>Send\u003c/button>\u003c/div>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"status\">\u003cspan>main ✓\u003c/span>\u003cspan>3 agents running\u003c/span>\u003cspan class=\"av off\" data-pin=\"window-count\" title=\"Avatar isn't running\">\u003cspan class=\"ico\">A\u003c/span>Avatar stopped \u003cspan class=\"dot\">2\u003c/span>\u003c/span>\u003c/div>\n    \u003c/div>\n  \u003c/div>\n\n  \u003cdiv data-state=\"fallback\">\n    \u003cdiv class=\"win\">\n      \u003cdiv class=\"bar\">Quirky · quirky · main\u003c/div>\n      \u003cdiv class=\"body\">\n        \u003cdiv class=\"side\">\u003cdiv>quirky\u003c/div>\u003cdiv>billing-api\u003c/div>\u003c/div>\n        \u003cdiv class=\"work\">…\u003c/div>\n        \u003cdiv class=\"pane\">\n          \u003cdiv class=\"pane-h\" data-pin=\"pane-header\">\u003cb>Avatar\u003c/b>\u003cspan class=\"meta\">Codex · GPT (fallback)\u003c/span>\u003cspan class=\"right\">\u003cspan class=\"meta\" data-pin=\"usage\">Claude resets 18:00\u003c/span>\u003ca href=\"#/rules\">Rules (4)\u003c/a>\u003c/span>\u003c/div>\n          \u003cdiv class=\"thread\">\n            \u003cdiv class=\"notice\" data-pin=\"fallback-notice\">Claude usage ran out, so the avatar switched to your fallback (Codex). It switches back after Claude resets at 18:00.\u003c/div>\n            \u003cdiv class=\"divider\" data-pin=\"refreshed-divider\">Avatar refreshed on Codex · 16:41\u003c/div>\n            \u003cdiv class=\"msg\" data-pin=\"avatar-msg\">\u003cdiv class=\"who\">Avatar\u003c/div>Picked up where things were: ACME-412 running, billing-api paused, nothing waiting on you.\u003c/div>\n          \u003c/div>\n          \u003cdiv class=\"ctx\" data-pin=\"context-chip\">Seeing \u003cspan class=\"c\">quirky · main \u003cspan class=\"x\" onclick=\"this.closest('.ctx').innerHTML='No screen context for the next message'\">×\u003c/span>\u003c/span>\u003c/div>\n          \u003cdiv class=\"composer withctx\" data-pin=\"composer\">\u003cinput placeholder=\"Message the avatar…\">\u003cbutton>Send\u003c/button>\u003c/div>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"status\">\u003cspan>main ✓\u003c/span>\u003cspan>3 agents running\u003c/span>\u003cspan class=\"av\" data-pin=\"window-count\" title=\"Nothing needs you\">\u003cspan class=\"ico\">A\u003c/span>\u003c/span>\u003c/div>\n    \u003c/div>\n  \u003c/div>\n\n  \u003cdiv data-state=\"empty\">\n    \u003cdiv class=\"win\">\n      \u003cdiv class=\"bar\">Quirky\u003c/div>\n      \u003cdiv class=\"body\">\n        \u003cdiv class=\"side\">\u003cdiv>quirky\u003c/div>\u003cdiv>billing-api\u003c/div>\u003cdiv>web\u003c/div>\u003c/div>\n        \u003cdiv class=\"work\">\u003c/div>\n        \u003cdiv class=\"pane\">\n          \u003cdiv class=\"pane-h\" data-pin=\"pane-header\">\u003cb>Avatar\u003c/b>\u003cspan class=\"meta\">Claude · Opus 5.5\u003c/span>\u003cspan class=\"right\">\u003ca href=\"#/rules\">Rules (0)\u003c/a>\u003c/span>\u003c/div>\n          \u003cdiv class=\"thread\">\n            \u003cdiv class=\"msg\" data-pin=\"avatar-msg\">\u003cdiv class=\"who\">Avatar\u003c/div>Hi. I'm your way into everything running in Quirky. Tell me what you want done and I'll start it, and I'll bring you anything that needs a decision. Right now: 3 projects, 1 workstream running, nothing waiting on you.\u003c/div>\n          \u003c/div>\n          \u003cdiv class=\"ctx\" data-pin=\"context-chip\">Seeing \u003cspan class=\"c\">Home \u003cspan class=\"x\" onclick=\"this.closest('.ctx').innerHTML='No screen context for the next message'\">×\u003c/span>\u003c/span>\u003c/div>\n          \u003cdiv class=\"composer withctx\" data-pin=\"composer\">\u003cinput placeholder=\"Message the avatar…\">\u003cbutton>Send\u003c/button>\u003c/div>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"status\">\u003cspan>main ✓\u003c/span>\u003cspan>3 agents running\u003c/span>\u003cspan class=\"av\" data-pin=\"window-count\" title=\"Nothing needs you\">\u003cspan class=\"ico\">A\u003c/span>\u003c/span>\u003c/div>\n    \u003c/div>\n  \u003c/div>\n\u003c/section>\n\n\u003c!-- ============ APPROVAL ============ -->\n\u003csection data-screen=\"approval\">\n  \u003cdiv data-state=\"default\">\n    \u003cdiv class=\"sheet\">\n      \u003ca href=\"#/dock\">← Avatar\u003c/a>\n      \u003ch2>Drop tax on gift cards from scope?\u003c/h2>\n      \u003cdiv class=\"sub\">ACME-412 checkout tax · web · local · asked 09:51 by the orchestrator\u003c/div>\n      \u003cspan class=\"badge amber\" data-pin=\"floor-badge\">Always comes to you · changes scope in brief.md\u003c/span>\n      \u003cdiv class=\"label\">What the orchestrator wrote\u003c/div>\n      \u003cdiv class=\"quote\" data-pin=\"original-words\">Gift cards are exempt in 3 of the 5 test states and the rules conflict with the cart refactor. Proposing we drop gift-card tax from ACME-412 and file a follow-up ticket. This changes acceptance criterion 4.\u003c/div>\n      \u003cdiv class=\"label\">Avatar's summary\u003c/div>\n      \u003cdiv data-pin=\"avatar-summary\">Dropping it removes acceptance criterion 4 and would need a follow-up ticket. Keeping it likely adds a day; tax-ui can keep working either way.\u003c/div>\n      \u003cdiv class=\"opts\" style=\"margin-top:14px\" data-pin=\"choices\">\u003cbutton class=\"primary\" onclick=\"done(this,'Kept in scope')\">Keep in scope\u003c/button>\u003cbutton onclick=\"done(this,'Dropped; follow-up requested')\">Drop it\u003c/button>\u003c/div>\n    \u003c/div>\n  \u003c/div>\n\u003c/section>\n\n\u003c!-- ============ RULES ============ -->\n\u003csection data-screen=\"rules\">\n  \u003cdiv data-state=\"default\">\n    \u003cdiv class=\"sheet\">\n      \u003ca href=\"#/dock\">← Avatar\u003c/a>\n      \u003ch2>Rules\u003c/h2>\n      \u003cdiv class=\"sub\">What the avatar and your workstream liaisons follow. Say \"forget that rule\" in chat or remove one here.\u003c/div>\n      \u003cdiv class=\"rule\" data-pin=\"rule-row\" id=\"r1\">\u003cdiv class=\"txt\">Never merge in acme/payments\u003cdiv class=\"meta\">You said this Nov 28 · \u003cspan class=\"chip\" data-pin=\"scope-chip\">repo: acme/payments ▾\u003c/span> \u003cspan class=\"badge blue\" data-pin=\"enforced-tag\">enforced by Quirky\u003c/span>\u003c/div>\u003c/div>\u003cbutton data-pin=\"remove\" onclick=\"dismiss('r1')\">Remove\u003c/button>\u003c/div>\n      \u003cdiv class=\"rule\" id=\"r2\">\u003cdiv class=\"txt\">No new dependencies without asking\u003cdiv class=\"meta\">You said this Dec 2 · \u003cspan class=\"chip\">workstream: ACME-412 ▾\u003c/span> \u003cspan class=\"badge\">shown to the avatar and liaison\u003c/span>\u003c/div>\u003c/div>\u003cbutton onclick=\"dismiss('r2')\">Remove\u003c/button>\u003c/div>\n      \u003cdiv class=\"rule\" id=\"r3\">\u003cdiv class=\"txt\">Restart failed loops without asking\u003cdiv class=\"meta\">Accepted suggestion Dec 4 · \u003cspan class=\"chip\">all projects ▾\u003c/span> \u003cspan class=\"badge blue\">enforced by Quirky\u003c/span>\u003c/div>\u003c/div>\u003cbutton onclick=\"dismiss('r3')\">Remove\u003c/button>\u003c/div>\n      \u003cdiv class=\"rule\" id=\"r4\">\u003cdiv class=\"txt\">api work before web\u003cdiv class=\"meta\">You said this Dec 3 · \u003cspan class=\"chip\">workstream: ACME-412 ▾\u003c/span> \u003cspan class=\"badge\">shown to the avatar and liaison\u003c/span>\u003c/div>\u003c/div>\u003cbutton onclick=\"dismiss('r4')\">Remove\u003c/button>\u003c/div>\n      \u003cdiv class=\"label\">Always comes to you (fixed)\u003c/div>\n      \u003cdiv data-pin=\"floor-list\" style=\"color:var(--muted)\">Destructive actions and Quirky's approval categories · anything outside the work you gave it · changes to a goal's scope or acceptance · anything irreversible\u003c/div>\n    \u003c/div>\n  \u003c/div>\n  \u003cdiv data-state=\"empty\">\n    \u003cdiv class=\"sheet\">\n      \u003ca href=\"#/dock\">← Avatar\u003c/a>\n      \u003ch2>Rules\u003c/h2>\n      \u003cdiv class=\"empty\" data-pin=\"rule-row\">No rules yet. Tell the avatar \"from now on…\" or \"always ask before…\" and it shows up here.\u003c/div>\n      \u003cdiv class=\"label\">Always comes to you (fixed)\u003c/div>\n      \u003cdiv data-pin=\"floor-list\" style=\"color:var(--muted)\">Destructive actions and Quirky's approval categories · anything outside the work you gave it · changes to a goal's scope or acceptance · anything irreversible\u003c/div>\n    \u003c/div>\n  \u003c/div>\n\u003c/section>\n\n\u003c!-- ============ PHONE ============ -->\n\u003csection data-screen=\"phone\">\n  \u003cdiv data-state=\"default\">\n    \u003cdiv class=\"phone\">\n      \u003cdiv class=\"top\">Avatar\u003c/div>\n      \u003cdiv class=\"thread\" data-pin=\"phone-thread\">\n        \u003cdiv class=\"divider\">Thu, Dec 4\u003c/div>\n        \u003cdiv class=\"recap\">Overnight: ACME-412 opened 2 draft PRs; the docs loop finished.\u003c/div>\n        \u003cdiv class=\"msg\">\u003cdiv class=\"who\">Avatar\u003c/div>PR #418 on ACME-412 is green and ready for review (checked 09:40).\u003c/div>\n        \u003cdiv class=\"msg you\">Start the invoice rounding fix in billing-api.\u003c/div>\n        \u003cdiv class=\"msg\">\u003cdiv class=\"who\">Avatar\u003c/div>Started a single agent on invoice-rounding · billing-api · local.\u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"ctx\" data-pin=\"context-chip\">Seeing \u003cspan class=\"c\">ACME-412 · from the notification \u003cspan class=\"x\" onclick=\"this.closest('.ctx').innerHTML='No screen context'\">×\u003c/span>\u003c/span>\u003c/div>\n      \u003cdiv class=\"composer withctx\">\u003cinput placeholder=\"Message the avatar…\">\u003cbutton>Send\u003c/button>\u003c/div>\n      \u003cdiv class=\"tabs\" data-pin=\"tab-bar\">\u003cdiv class=\"on\">Avatar\u003c/div>\u003cdiv>Worktrees\u003c/div>\u003cdiv>Asks\u003c/div>\u003cdiv>Settings\u003c/div>\u003c/div>\n    \u003c/div>\n  \u003c/div>\n  \u003cdiv data-state=\"needs-you\">\n    \u003cdiv class=\"phone\">\n      \u003cdiv class=\"top\">Avatar · 3 need you\u003c/div>\n      \u003cdiv class=\"thread\">\n        \u003cdiv class=\"pcard\" data-pin=\"phone-card\" id=\"pc\">\u003cdiv class=\"step\">1 of 3 · blocks tax-ui\u003c/div>\u003cb>Add decimal.js to web?\u003c/b>\u003cdiv class=\"src\" style=\"font-size:11px;color:var(--muted);margin:4px 0 8px\">ACME-412 · your rule \"no new dependencies without asking\"\u003c/div>\n          \u003cdiv class=\"opts\">\u003cbutton class=\"primary\" onclick=\"nextCard()\">Write a local helper\u003c/button>\u003cbutton onclick=\"nextCard()\">Add decimal.js\u003c/button>\u003c/div>\u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"composer\">\u003cinput placeholder=\"Message the avatar…\">\u003cbutton>Send\u003c/button>\u003c/div>\n      \u003cdiv class=\"tabs\" data-pin=\"tab-bar\">\u003cdiv class=\"on\">Avatar\u003c/div>\u003cdiv>Worktrees\u003c/div>\u003cdiv>Asks\u003c/div>\u003cdiv>Settings\u003c/div>\u003c/div>\n    \u003c/div>\n  \u003c/div>\n  \u003cdiv data-state=\"down\">\n    \u003cdiv class=\"phone\">\n      \u003cdiv class=\"top\">Avatar\u003c/div>\n      \u003cdiv class=\"thread\">\n        \u003cdiv class=\"banner\" data-pin=\"phone-banner\" style=\"margin:0\">The avatar isn't running (your Mac may be asleep). Things that need you arrive directly.\u003c/div>\n        \u003cdiv class=\"escalation\">\u003cb>ACME-412 liaison\u003c/b> · Add decimal.js to web?\u003cdiv class=\"opts\">\u003cbutton>Write a local helper\u003c/button>\u003cbutton>Add decimal.js\u003c/button>\u003c/div>\u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"composer\">\u003cinput placeholder=\"The avatar isn't running\" disabled>\u003cbutton disabled>Send\u003c/button>\u003c/div>\n      \u003cdiv class=\"tabs\" data-pin=\"tab-bar\">\u003cdiv class=\"on\">Avatar\u003c/div>\u003cdiv>Worktrees\u003c/div>\u003cdiv>Asks\u003c/div>\u003cdiv>Settings\u003c/div>\u003c/div>\n    \u003c/div>\n  \u003c/div>\n\u003c/section>\n\n\u003cscript>\n  var IDS = ['dock','approval','rules','phone'];\n  function route() {\n    var id = (location.hash || '').replace(/^#\\//, '') || IDS[0];\n    document.querySelectorAll('[data-screen]').forEach(function (s) { s.classList.toggle('current', s.getAttribute('data-screen') === id); });\n  }\n  window.addEventListener('hashchange', route); route();\n  function nim(e, id) { e.preventDefault(); document.getElementById(id).classList.add('show'); }\n  function dismiss(id) { var el = document.getElementById(id); el.innerHTML = '\u003cspan class=\"answered\">Removed.\u003c/span>'; }\n  function acceptRule() { document.getElementById('sugg').style.display = 'none'; document.getElementById('ruleok').style.display = 'block'; }\n  function answer(btn, text) { var item = btn.closest('.item'); item.querySelector('.opts').outerHTML = '\u003cdiv class=\"answered\">✓ You: ' + text + ' · sent to the orchestrator\u003c/div>'; }\n  function done(btn, text) { btn.parentElement.outerHTML = '\u003cdiv class=\"answered\" style=\"margin-top:14px\">✓ ' + text + '. Sent on this decision\\'s thread.\u003c/div>'; }\n  var cards = [\n    ['2 of 3 · changes scope', 'Drop tax on gift cards from scope?', 'ACME-412 · always comes to you', 'Keep in scope', 'Drop it'],\n    ['3 of 3', 'Billing loop hit its 20-iteration cap. Extend by 10?', 'loop · billing-api · local', 'Extend by 10', 'Stop it']\n  ];\n  function nextCard() {\n    var pc = document.getElementById('pc'), c = cards.shift();\n    if (!c) { pc.innerHTML = '\u003cdiv class=\"answered\">✓ All 3 answered. Cleared on every device.\u003c/div>'; return; }\n    pc.innerHTML = '\u003cdiv class=\"step\">' + c[0] + '\u003c/div>\u003cb>' + c[1] + '\u003c/b>\u003cdiv style=\"font-size:11px;color:var(--muted);margin:4px 0 8px\">' + c[2] + '\u003c/div>\u003cdiv class=\"opts\">\u003cbutton class=\"primary\" onclick=\"nextCard()\">' + c[3] + '\u003c/button>\u003cbutton onclick=\"nextCard()\">' + c[4] + '\u003c/button>\u003c/div>';\n  }\n\u003c/script>\n\u003c/body>\n\u003c/html>\n"}</script>
+<script>/**
+ * Pure logic for the mock review harness. Loaded two ways: inlined as a classic script in
+ * mock-harness.html (exposes `QuirkMockCore`) and `require`d by app/scripts/check-harness.ts.
+ * No DOM access, no network, so every rule here is testable from Node.
+ */
+(function (root) {
+  'use strict'
+
+  var PIN_ID = /^mock:v([1-9][0-9]{0,3})\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,40})\/([a-z0-9][a-z0-9._-]{0,79})\/x([0-9]{1,3})-y([0-9]{1,3})$/
+
+  function clampPct(n) {
+    var v = Math.round(Number(n))
+    if (!isFinite(v)) return 0
+    return Math.max(0, Math.min(100, v))
+  }
+
+  /** Parses a pin block id into its parts, or returns null for anything that is not exactly a pin id. */
+  function parsePinId(id) {
+    if (typeof id !== 'string') return null
+    var m = PIN_ID.exec(id)
+    if (!m) return null
+    var x = Number(m[5])
+    var y = Number(m[6])
+    if (x > 100 || y > 100) return null
+    return { version: Number(m[1]), screen: m[2], state: m[3], pin: m[4], x: x, y: y }
+  }
+
+  /** Builds a pin block id; offsets are rounded and clamped to 0-100, anything else invalid throws. */
+  function formatPinId(p) {
+    var id = 'mock:v' + p.version + '/' + p.screen + '/' + p.state + '/' + p.pin + '/x' + clampPct(p.x) + '-y' + clampPct(p.y)
+    if (!parsePinId(id)) throw new Error('invalid pin id parts: ' + id)
+    return id
+  }
+
+  /**
+   * Decides how a pin is shown while `viewed` is on screen.
+   *   draw        its own version: drawn at the element plus offset
+   *   reanchored  older version and the element key still exists: drawn there with a "from vN" badge
+   *   orphaned    older version and the key is gone: listed, never drawn on another element
+   *   hidden      newer than the version viewed (or than the latest)
+   * `keys` is the set (or array) of data-pin keys present in the pin's screen and state in the viewed version.
+   */
+  function placePin(pin, viewed, latest, keys) {
+    if (pin.version > viewed || pin.version > latest) return 'hidden'
+    if (pin.version === viewed) return 'draw'
+    var present = keys instanceof Set ? keys.has(pin.pin) : Array.isArray(keys) && keys.indexOf(pin.pin) !== -1
+    return present ? 'reanchored' : 'orphaned'
+  }
+
+  /**
+   * Placement of a pin from the viewed version's own screen inventory. A pin of an older version whose
+   * screen or state the viewed version no longer lists is orphaned. When the screen and state exist,
+   * `keysFor(screen, state)` returns the data-pin keys rendered there (array or Set), or null when that
+   * screen is not rendered right now, which leaves the pin `unknown`: neither orphaned nor drawn.
+   */
+  function classifyPin(pin, viewed, latest, doc, keysFor) {
+    if (pin.version > viewed || pin.version > latest) return 'hidden'
+    if (pin.version === viewed) return 'draw'
+    var screen = screenList(doc).filter(function (s) { return s.id === pin.screen })[0]
+    if (!screen || !Array.isArray(screen.states) || screen.states.indexOf(pin.state) === -1) return 'orphaned'
+    var keys = keysFor(pin.screen, pin.state)
+    if (keys === null || keys === undefined) return 'unknown'
+    return placePin(pin, viewed, latest, keys)
+  }
+
+  /**
+   * The data-pin keys a pin's screen and state offers for classification, as a Set, or null for "cannot
+   * tell yet". `keys` is the array of keys found in the viewed document, or null when no element for the
+   * screen exists there. A missing screen element is only evidence of absence once the viewed document
+   * has loaded and the pin's screen is the one on show; before that, or for another screen, it is unknown.
+   */
+  function viewedKeys(loaded, currentScreen, screenId, keys) {
+    if (keys !== null && keys !== undefined) return new Set(keys)
+    return loaded && currentScreen === screenId ? new Set() : null
+  }
+
+  /**
+   * The elements of a screen that carry data-pin for `state`: the screen element itself (when it has a
+   * data-pin) followed by its descendants. `descendants` is every `[data-pin]` node inside `scr`.
+   */
+  function pinNodes(scr, state, descendants) {
+    var all = [scr].concat(Array.prototype.slice.call(descendants))
+    return all.filter(function (p) {
+      if (p.getAttribute('data-pin') === null) return false
+      var st = p.closest('[data-state]')
+      if (!st || st === scr || !scr.contains(st)) return true
+      return !state || st.getAttribute('data-state') === state
+    })
+  }
+
+  function screenList(doc) {
+    if (Array.isArray(doc)) return doc
+    return doc && Array.isArray(doc.screens) ? doc.screens : []
+  }
+
+  function isKnownScreen(doc, id) {
+    return screenList(doc).some(function (s) { return s.id === id })
+  }
+
+  /** Inventory screen ids not yet visited, in inventory order. */
+  function unvisitedScreens(doc, visited) {
+    var seen = visited instanceof Set ? visited : new Set(visited || [])
+    return screenList(doc)
+      .map(function (s) { return s.id })
+      .filter(function (id) { return !seen.has(id) })
+  }
+
+  /** Elements with no repo component while the repo has a UI layer. */
+  function deriveGaps(doc) {
+    if (!doc || doc.ui_layer !== true) return []
+    var gaps = []
+    screenList(doc).forEach(function (s) {
+      ;(s.elements || []).forEach(function (e) {
+        if (e.component === null) gaps.push({ screen: s.id, pin: e.pin, label: e.label })
+      })
+    })
+    return gaps
+  }
+
+  /** Screen id named by `#/<id>`; an empty hash is the first screen, an unknown id is returned as is. */
+  function currentScreenId(hash, doc) {
+    var h = String(hash || '').replace(/^#/, '').replace(/^\//, '')
+    var id = h.split(/[/?]/)[0]
+    try {
+      id = decodeURIComponent(id)
+    } catch (e) {
+      // keep the raw text
+    }
+    if (id) return id
+    var screens = screenList(doc)
+    return screens.length ? screens[0].id : null
+  }
+
+  var RAW_TEXT = { script: 1, style: 1, textarea: 1, title: 1, xmp: 1, iframe: 1, noembed: 1, noframes: 1, noscript: 1 }
+
+  /**
+   * Inserts <base href="about:srcdoc"> as the first child of the mock's real <head>. Comments, raw-text
+   * elements (script, style, ...) and quoted attribute values are skipped, so `<head>` text inside them is
+   * never mistaken for the head. With no head before the body, one is created right after <html>, else
+   * after the doctype, else at the start.
+   */
+  function withBase(html) {
+    var base = '<base href="about:srcdoc">'
+    var len = html.length
+    var i = 0
+    var doctypeEnd = 0
+    var htmlEnd = -1
+    var sawTag = false
+    while (i < len) {
+      var lt = html.indexOf('<', i)
+      if (lt === -1) break
+      var next = html.charAt(lt + 1)
+      if (html.substr(lt, 4) === '<!--') {
+        var close = html.indexOf('-->', lt + 2)
+        i = close === -1 ? len : close + 3
+        continue
+      }
+      if (next === '!' || next === '?' || next === '/') {
+        var gt = html.indexOf('>', lt + 2)
+        if (next === '!' && !sawTag && gt !== -1 && /^<!doctype/i.test(html.substr(lt, 9))) doctypeEnd = gt + 1
+        i = gt === -1 ? len : gt + 1
+        continue
+      }
+      if (!/[a-zA-Z]/.test(next)) {
+        i = lt + 1
+        continue
+      }
+      var j = lt + 1
+      while (j < len && !/[\s/>]/.test(html.charAt(j))) j += 1
+      var name = html.slice(lt + 1, j).toLowerCase()
+      while (j < len && html.charAt(j) !== '>') {
+        if (html.charAt(j) === '=') {
+          j += 1
+          while (j < len && /\s/.test(html.charAt(j))) j += 1
+          var q = html.charAt(j)
+          if (q === '"' || q === "'") {
+            var endQuote = html.indexOf(q, j + 1)
+            j = endQuote === -1 ? len : endQuote + 1
+          }
+          continue
+        }
+        j += 1
+      }
+      var tagEnd = j < len ? j + 1 : len
+      sawTag = true
+      if (name === 'head') return html.slice(0, tagEnd) + base + html.slice(tagEnd)
+      if (name === 'body' || name === 'frameset') break
+      if (name === 'html' && htmlEnd === -1) htmlEnd = tagEnd
+      i = tagEnd
+      if (RAW_TEXT[name] === 1) {
+        var closer = new RegExp('</' + name + '(?=[\\s/>])', 'ig')
+        closer.lastIndex = tagEnd
+        var found = closer.exec(html)
+        i = found ? found.index : len
+      }
+    }
+    var pos = htmlEnd !== -1 ? htmlEnd : doctypeEnd
+    return html.slice(0, pos) + '<head>' + base + '</head>' + html.slice(pos)
+  }
+
+  /**
+   * Whether the version registered under `boot.version` was replaced after this page was served. Only
+   * app mode compares, and only when both sides carry a revision.
+   */
+  function isStale(boot, snap) {
+    if (!boot || boot.mode !== 'app' || !snap || !snap.mocks || !snap.mocks.revisions) return false
+    var current = snap.mocks.revisions[String(boot.version)]
+    return typeof boot.revision === 'string' && typeof current === 'string' && current !== boot.revision
+  }
+
+  /** Whether comment mode and the verdict bar are allowed for this boot and snapshot. */
+  function canReview(boot, snap) {
+    if (!boot || boot.mode !== 'app' || !snap || !snap.step) return false
+    if (isStale(boot, snap)) return false
+    if (snap.step_state !== 'open') return false
+    if (snap.step.kind !== 'mock-review' || snap.step.version !== boot.version) return false
+    return !!snap.mocks && snap.mocks.latest === boot.version
+  }
+
+  /** Integer percentage offset of a point inside a box, clamped to 0-100. */
+  function offsetPct(rect, clientX, clientY) {
+    if (!rect.width || !rect.height) return { x: 0, y: 0 }
+    return {
+      x: clampPct(((clientX - rect.left) / rect.width) * 100),
+      y: clampPct(((clientY - rect.top) / rect.height) * 100),
+    }
+  }
+
+  function lastAgentMessage(thread) {
+    var msgs = (thread && thread.messages) || []
+    for (var i = msgs.length - 1; i >= 0; i -= 1) if (msgs[i].from === 'agent') return msgs[i]
+    return null
+  }
+
+  var api = {
+    parsePinId: parsePinId,
+    formatPinId: formatPinId,
+    placePin: placePin,
+    classifyPin: classifyPin,
+    viewedKeys: viewedKeys,
+    pinNodes: pinNodes,
+    isStale: isStale,
+    isKnownScreen: isKnownScreen,
+    unvisitedScreens: unvisitedScreens,
+    deriveGaps: deriveGaps,
+    currentScreenId: currentScreenId,
+    withBase: withBase,
+    canReview: canReview,
+    offsetPct: offsetPct,
+    lastAgentMessage: lastAgentMessage,
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = api
+  else root.QuirkMockCore = api
+})(typeof globalThis !== 'undefined' ? globalThis : this)
+</script>
+<script>
+(function () {
+  'use strict'
+  var Core = window.QuirkMockCore
+  var bootNode = document.querySelector('script[type="application/json"]')
+  var boot = null
+  try { boot = JSON.parse(bootNode.textContent) } catch (e) { boot = null }
+  var $ = function (id) { return document.getElementById(id) }
+
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag)
+    Object.keys(attrs || {}).forEach(function (k) {
+      var v = attrs[k]
+      if (v === null || v === undefined || v === false) return
+      if (k === 'class') n.className = v
+      else if (k === 'text') n.textContent = v
+      else if (k.slice(0, 2) === 'on') n.addEventListener(k.slice(2), v)
+      else n.setAttribute(k, v === true ? '' : v)
+    })
+    ;(kids || []).forEach(function (c) {
+      if (c === null || c === undefined || c === false) return
+      n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c)
+    })
+    return n
+  }
+  function clear(n) { while (n.firstChild) n.removeChild(n.firstChild) }
+
+  if (!boot || !boot.screens) {
+    document.body.insertBefore(el('p', { text: 'This page needs a mock to review. It was opened without one.', style: 'padding:16px' }), document.body.firstChild)
+    return
+  }
+
+  var appMode = boot.mode === 'app' && !!boot.token
+  var screens = boot.screens.screens || []
+  var uiLayer = boot.screens.ui_layer === true
+  var changed = new Set(boot.changed || [])
+  var gaps = Core.deriveGaps(boot.screens)
+  var frame = $('mock-frame')
+  var frameBox = $('frame-box')
+
+  var S = {
+    mode: 'interact',
+    viewport: 'desktop',
+    showChanges: false,
+    screenId: Core.currentScreenId('', boot.screens),
+    states: {},
+    visited: new Set(),
+    marks: new Set(),
+    snap: null,
+    paused: false,
+    openThread: null,
+    note: null,
+    panel: null,
+    changesText: '',
+    submitting: false,
+    verdictError: '',
+    notice: '',
+    noticeError: false,
+  }
+  var inner = null
+  var hoverEl = null
+  var dotPos = {}
+  var noticeTimer = null
+  var frameTick = 0
+
+  var visitedKey = 'quirk-mock-visited-v' + boot.version
+  try {
+    var saved = JSON.parse(sessionStorage.getItem(visitedKey) || '[]')
+    if (Array.isArray(saved)) saved.forEach(function (id) { S.visited.add(id) })
+  } catch (e) { /* storage can be unavailable; visited then lives for this page only */ }
+  function saveVisited() {
+    try { sessionStorage.setItem(visitedKey, JSON.stringify(Array.from(S.visited))) } catch (e) { /* see above */ }
+  }
+
+  // ---- derived values -------------------------------------------------------
+  function screenById(id) {
+    for (var i = 0; i < screens.length; i += 1) if (screens[i].id === id) return screens[i]
+    return null
+  }
+  function currentState() {
+    var s = screenById(S.screenId)
+    if (!s || !s.states || !s.states.length) return null
+    return S.states[s.id] || s.states[0]
+  }
+  function latestVersion() {
+    return S.snap && S.snap.mocks && S.snap.mocks.latest ? S.snap.mocks.latest : boot.latest
+  }
+  function versionList() {
+    var v = S.snap && S.snap.mocks && S.snap.mocks.versions ? S.snap.mocks.versions : boot.versions
+    return v && v.length ? v : [boot.version]
+  }
+  function canReview() { return Core.canReview(boot, S.snap) }
+  function staleVersion() { return Core.isStale(boot, S.snap) }
+  function readOnlyVersion() { return appMode && S.snap !== null && boot.version !== latestVersion() }
+
+  // ---- inner document lookups (attribute compares avoid selector escaping) ----
+  function findAttr(nodes, attr, value) {
+    for (var i = 0; i < nodes.length; i += 1) if (nodes[i].getAttribute(attr) === value) return nodes[i]
+    return null
+  }
+  function screenEl(id) {
+    return inner ? findAttr(inner.doc.querySelectorAll('[data-screen]'), 'data-screen', id) : null
+  }
+  function stateEls(scr) {
+    return Array.prototype.filter.call(scr.querySelectorAll('[data-state]'), function (e) { return e.closest('[data-screen]') === scr })
+  }
+  /** Elements keyed with data-pin in a screen and state, or null when the screen is not in the DOM. */
+  function pinEls(screenId, state) {
+    var scr = screenEl(screenId)
+    if (!scr) return null
+    var states = stateEls(scr)
+    if (states.length && state && !findAttr(states, 'data-state', state)) return []
+    return Core.pinNodes(scr, state, scr.querySelectorAll('[data-pin]'))
+  }
+  function visibleBox(node) {
+    var r = node.getBoundingClientRect()
+    return r.width > 0 || r.height > 0 ? r : null
+  }
+  function inventoryLabel(key) {
+    var s = screenById(S.screenId)
+    var elements = (s && s.elements) || []
+    for (var i = 0; i < elements.length; i += 1) {
+      if (elements[i].pin !== key) continue
+      if (uiLayer) return elements[i].component === null ? 'gap' : elements[i].component
+      return elements[i].label
+    }
+    return ''
+  }
+
+  // ---- pins -----------------------------------------------------------------
+  /** Every thread that is a pin, with its placement relative to the version on screen. */
+  function pinThreads() {
+    var out = []
+    var threads = (S.snap && S.snap.threads) || []
+    var n = 0
+    threads.forEach(function (t) {
+      var pin = Core.parsePinId(t.block_id)
+      if (!pin) return
+      n += 1
+      var placement = Core.classifyPin(pin, boot.version, latestVersion(), boot.screens, function (screenId, state) {
+        var els = pinEls(screenId, state)
+        return Core.viewedKeys(!!inner, S.screenId, screenId, els === null ? null : els.map(function (e) { return e.getAttribute('data-pin') }))
+      })
+      out.push({ n: n, thread: t, pin: pin, placement: placement })
+    })
+    return out.filter(function (p) { return p.placement !== 'hidden' })
+  }
+
+  function renderOverlay() {
+    var changesLayer = $('layer-changes')
+    var pinsLayer = $('layer-pins')
+    clear(changesLayer)
+    clear(pinsLayer)
+    dotPos = {}
+    if (!inner) return
+    if (S.showChanges) {
+      Array.prototype.forEach.call(inner.doc.querySelectorAll('[data-pin]'), function (node) {
+        if (!changed.has(node.getAttribute('data-pin'))) return
+        var r = visibleBox(node)
+        if (!r) return
+        changesLayer.appendChild(el('div', { class: 'box changed', style: 'left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px' }, [el('span', { class: 'tag', text: 'changed' })]))
+      })
+    }
+    if (appMode) {
+      var state = currentState()
+      pinThreads().forEach(function (p) {
+        if (p.placement !== 'draw' && p.placement !== 'reanchored') return
+        if (p.pin.screen !== S.screenId || (state && p.pin.state !== state)) return
+        var els = pinEls(p.pin.screen, p.pin.state) || []
+        var target = null
+        for (var i = 0; i < els.length; i += 1) {
+          if (els[i].getAttribute('data-pin') === p.pin.pin && visibleBox(els[i])) { target = els[i]; break }
+        }
+        if (!target) return
+        var r = target.getBoundingClientRect()
+        var left = r.left + (p.pin.x / 100) * r.width
+        var top = r.top + (p.pin.y / 100) * r.height
+        dotPos[p.thread.id] = { left: left, top: top }
+        var cls = 'pin' + (p.thread.resolution ? ' resolved' : '') + (S.openThread === p.thread.id ? ' selected' : '')
+        pinsLayer.appendChild(el('button', {
+          type: 'button',
+          class: cls,
+          style: 'left:' + left + 'px;top:' + top + 'px',
+          'aria-label': 'Pin ' + p.n + (p.thread.resolution ? ' (resolved)' : ''),
+          onclick: function (ev) { ev.stopPropagation(); selectThread(p.thread.id, false) },
+          text: String(p.n),
+        }))
+      })
+    }
+    renderThreadPop()
+  }
+
+  function messageNode(m, isLastReply) {
+    return el('div', { class: 'msg ' + (m.from === 'agent' ? 'agent' : 'user') + (isLastReply ? ' last-reply' : '') }, [
+      el('span', { class: 'who', text: m.from === 'agent' ? 'Agent' : 'You' }),
+      el('span', { text: String(m.text) }),
+    ])
+  }
+  function threadBody(p) {
+    var reply = Core.lastAgentMessage(p.thread)
+    var wrap = el('div', { class: 'thread' })
+    if (p.thread.resolution) {
+      wrap.appendChild(el('div', { class: 'meta', text: 'Resolved' + (typeof p.thread.resolution === 'string' ? ': ' + p.thread.resolution : '') }))
+      if (reply) wrap.appendChild(messageNode(reply, true))
+      var rest = p.thread.messages.filter(function (m) { return m !== reply })
+      rest.forEach(function (m) { wrap.appendChild(messageNode(m, false)) })
+    } else {
+      p.thread.messages.forEach(function (m) { wrap.appendChild(messageNode(m, false)) })
+    }
+    return wrap
+  }
+
+  function renderThreadPop() {
+    var layer = $('layer-pop')
+    layer.querySelectorAll('.pop.thread-pop').forEach(function (n) { n.parentNode.removeChild(n) })
+    if (!S.openThread || !dotPos[S.openThread]) return
+    var p = pinThreads().filter(function (x) { return x.thread.id === S.openThread })[0]
+    if (!p) return
+    var at = dotPos[S.openThread]
+    var boxW = frameBox.clientWidth
+    var left = Math.max(8, Math.min(at.left, boxW - 308))
+    var pop = el('div', { class: 'pop thread-pop', style: 'left:' + left + 'px;top:' + (at.top + 16) + 'px' }, [
+      el('h3', { text: 'Pin ' + p.n + ' on ' + p.pin.pin }),
+      el('div', { class: 'meta', text: p.placement === 'reanchored' ? 'Placed in v' + p.pin.version + ', shown on the same element here' : 'v' + p.pin.version }),
+      threadBody(p),
+      el('div', { class: 'row' }, [el('button', { type: 'button', text: 'Close', onclick: function () { S.openThread = null; renderOverlay(); renderRail() } })]),
+    ])
+    layer.appendChild(pop)
+  }
+
+  var noteShown = null
+  var noteUi = null
+  var NOTE_CLOSED_REASON = 'This review is no longer open for comments. Your text is kept so you can copy it.'
+
+  function syncNoteGate() {
+    if (!noteUi) return
+    var open = canReview()
+    noteUi.send.disabled = !open || noteUi.busy
+    if (!open) noteUi.err.textContent = NOTE_CLOSED_REASON
+    else if (noteUi.err.textContent === NOTE_CLOSED_REASON) noteUi.err.textContent = ''
+  }
+
+  function renderNote() {
+    var layer = $('layer-pop')
+    if (S.note && S.note === noteShown && layer.querySelector('.pop.note-pop')) { syncNoteGate(); return }
+    noteUi = null
+    layer.querySelectorAll('.pop.note-pop').forEach(function (n) { n.parentNode.removeChild(n) })
+    noteShown = S.note
+    if (!S.note) return
+    var note = S.note
+    var boxW = frameBox.clientWidth
+    var left = Math.max(8, Math.min(note.x, boxW - 308))
+    var area = el('textarea', { 'aria-label': 'Comment', placeholder: 'What should change here?' })
+    var err = el('span', { class: 'err' })
+    var send = el('button', { type: 'button', class: 'primary', text: 'Send' })
+    var cancel = el('button', { type: 'button', text: 'Cancel', onclick: function () { S.note = null; renderNote() } })
+    var ui = { send: send, err: err, busy: false }
+    send.addEventListener('click', function () {
+      if (!canReview()) { syncNoteGate(); return }
+      var text = area.value.trim()
+      if (!text) { err.textContent = 'Write a comment first.'; return }
+      ui.busy = true
+      send.disabled = true
+      cancel.disabled = true
+      err.textContent = ''
+      postEvent('comment', { block_id: note.blockId, text: text }, {}).then(function (result) {
+        ui.busy = false
+        if (result === 'ok') {
+          S.note = null
+          renderNote()
+          setNotice('Comment sent.', false)
+          pollNow()
+        } else {
+          cancel.disabled = false
+          err.textContent = 'Could not send. Try again.'
+          syncNoteGate()
+        }
+      })
+    })
+    var pop = el('div', { class: 'pop note-pop', style: 'left:' + left + 'px;top:' + (note.y + 10) + 'px', role: 'dialog', 'aria-label': 'New comment' }, [
+      el('h3', { text: 'Comment on ' + note.label }),
+      area,
+      el('div', { class: 'row' }, [err, cancel, send]),
+    ])
+    layer.appendChild(pop)
+    noteUi = ui
+    syncNoteGate()
+    area.focus()
+  }
+
+  function selectThread(id, navigate) {
+    S.openThread = S.openThread === id && !navigate ? null : id
+    var p = pinThreads().filter(function (x) { return x.thread.id === id })[0]
+    if (navigate && p && inner && p.placement !== 'orphaned') {
+      var s = screenById(p.pin.screen)
+      if (s && s.states.indexOf(p.pin.state) !== -1) S.states[s.id] = p.pin.state
+      if (p.pin.screen !== S.screenId) {
+        goToScreen(p.pin.screen)
+        S.openThread = id
+      }
+    }
+    renderAll()
+  }
+
+  // ---- hover and click in the mock -----------------------------------------
+  function commentAllowed() { return S.mode === 'comment' && canReview() }
+
+  function onInnerMove(ev) {
+    if (!commentAllowed()) return clearHover()
+    var node = ev.target && ev.target.closest ? ev.target.closest('[data-pin]') : null
+    if (node === hoverEl) return
+    hoverEl = node
+    paintHover()
+  }
+  function clearHover() {
+    if (!hoverEl) return
+    hoverEl = null
+    paintHover()
+  }
+  function paintHover() {
+    var layer = $('layer-hover')
+    clear(layer)
+    if (!hoverEl || !hoverEl.isConnected) return
+    var r = visibleBox(hoverEl)
+    if (!r) return
+    var label = inventoryLabel(hoverEl.getAttribute('data-pin'))
+    layer.appendChild(el('div', { class: 'box hover', style: 'left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px' }, [label ? el('span', { class: 'tag', text: label }) : null]))
+  }
+  function onInnerClick(ev) {
+    if (!commentAllowed()) return
+    ev.preventDefault()
+    ev.stopPropagation()
+    var node = ev.target && ev.target.closest ? ev.target.closest('[data-pin]') : null
+    if (!node) {
+      setNotice('This element has no pin key, so it cannot take a comment. Hover to see which elements can.', true)
+      return
+    }
+    var state = currentState()
+    if (!screenById(S.screenId) || !state) {
+      setNotice('Open a screen from the rail first. Comments need a screen and state from the inventory.', true)
+      return
+    }
+    var r = node.getBoundingClientRect()
+    var off = Core.offsetPct(r, ev.clientX, ev.clientY)
+    var blockId
+    try {
+      blockId = Core.formatPinId({ version: boot.version, screen: S.screenId, state: state, pin: node.getAttribute('data-pin'), x: off.x, y: off.y })
+    } catch (e) {
+      setNotice('This element\'s pin key is not valid, so it cannot take a comment.', true)
+      return
+    }
+    S.openThread = null
+    S.note = { blockId: blockId, x: ev.clientX, y: ev.clientY, label: inventoryLabel(node.getAttribute('data-pin')) || node.getAttribute('data-pin') }
+    renderOverlay()
+    renderNote()
+  }
+
+  // ---- inner frame wiring ---------------------------------------------------
+  function applyStates() {
+    var scr = screenEl(S.screenId)
+    if (!scr) return
+    var cur = currentState()
+    stateEls(scr).forEach(function (node) {
+      var hide = node.getAttribute('data-state') !== cur
+      if (node.hidden !== hide) node.hidden = hide
+    })
+  }
+  function refreshFrame() {
+    frameTick = 0
+    if (!inner) return
+    applyStates()
+    renderOverlay()
+    paintHover()
+    renderRail()
+  }
+  function scheduleRefresh() {
+    if (frameTick) return
+    frameTick = requestAnimationFrame(refreshFrame)
+  }
+  function onInnerHash() {
+    if (!inner) return
+    var nextId = Core.currentScreenId(inner.win.location.hash, boot.screens)
+    var moved = nextId !== S.screenId
+    S.screenId = nextId
+    if (Core.isKnownScreen(boot.screens, S.screenId) && !S.visited.has(S.screenId)) {
+      S.visited.add(S.screenId)
+      saveVisited()
+    }
+    if (moved) {
+      S.note = null
+      S.openThread = null
+    }
+    hoverEl = null
+    renderAll()
+  }
+  function goToScreen(id) {
+    if (!inner) return
+    inner.win.location.hash = '#/' + id
+    onInnerHash()
+  }
+  function attach() {
+    var win = frame.contentWindow
+    var doc = null
+    try { doc = frame.contentDocument } catch (e) { doc = null }
+    if (!doc || !doc.documentElement) {
+      inner = null
+      setNotice('The mock document could not be read, so review tools are unavailable.', true)
+      return
+    }
+    inner = { win: win, doc: doc }
+    var style = doc.createElement('style')
+    style.textContent = '[hidden]{display:none !important}'
+    ;(doc.head || doc.documentElement).appendChild(style)
+    win.addEventListener('hashchange', onInnerHash)
+    win.addEventListener('resize', scheduleRefresh)
+    doc.addEventListener('scroll', scheduleRefresh, true)
+    doc.addEventListener('click', onInnerClick, true)
+    doc.addEventListener('mousemove', onInnerMove, true)
+    doc.documentElement.addEventListener('mouseleave', clearHover)
+    if (win.MutationObserver && doc.body) new win.MutationObserver(scheduleRefresh).observe(doc.body, { childList: true, subtree: true })
+    onInnerHash()
+  }
+
+  // ---- rail -----------------------------------------------------------------
+  function pinCountFor(list, id) {
+    return list.filter(function (p) { return p.pin.screen === id }).length
+  }
+  function renderRail() {
+    var rail = $('rail')
+    var list = appMode ? pinThreads() : []
+    var reviewing = canReview()
+    clear(rail)
+    rail.appendChild(el('h2', { text: 'Screens' }))
+    var ul = el('ul')
+    screens.forEach(function (s) {
+      var seen = S.visited.has(s.id)
+      var count = pinCountFor(list, s.id)
+      var item = el('li', { class: 'screen-item' + (s.id === S.screenId ? ' current' : '') }, [
+        el('button', { type: 'button', class: 'go', 'aria-current': s.id === S.screenId ? 'page' : null, onclick: function () { goToScreen(s.id) } }, [
+          el('span', { class: 'dot' + (seen ? ' visited' : ''), title: seen ? 'Visited' : 'Not visited' }),
+          el('span', { class: 'title', text: s.title }),
+          el('span', { class: 'count', text: (seen ? 'visited' : 'not visited') + (appMode ? ', ' + count + (count === 1 ? ' pin' : ' pins') : '') }),
+        ]),
+      ])
+      if (reviewing) {
+        var box = el('input', { type: 'checkbox', 'aria-label': 'Mark ' + s.title + ' as reviewed' })
+        box.checked = S.marks.has(s.id)
+        box.addEventListener('change', function () { if (box.checked) S.marks.add(s.id); else S.marks.delete(s.id) })
+        item.appendChild(el('label', { class: 'mark', title: 'Mark this screen as reviewed' }, [box, 'ok']))
+      }
+      ul.appendChild(item)
+    })
+    rail.appendChild(ul)
+
+    var cur = screenById(S.screenId)
+    if (!cur && S.screenId) {
+      rail.appendChild(el('p', { class: 'note' }, [el('span', { class: 'chip warn', text: 'Screen "' + S.screenId + '" is not in the inventory' })]))
+    }
+    if (cur && cur.skipped_states && cur.skipped_states.length) {
+      rail.appendChild(el('h2', { text: 'Skipped states here' }))
+      rail.appendChild(el('ul', { class: 'skipped' }, cur.skipped_states.map(function (k) { return el('li', { text: k.state + ': ' + k.reason }) })))
+    }
+    var gapsHere = gaps.filter(function (g) { return g.screen === S.screenId })
+    if (gapsHere.length) {
+      rail.appendChild(el('h2', { text: 'Gaps on this screen' }))
+      rail.appendChild(el('ul', { class: 'skipped' }, gapsHere.map(function (g) { return el('li', { text: g.label + ': no matching component' }) })))
+    }
+
+    if (appMode && list.length) {
+      var orphaned = list.filter(function (p) { return p.placement === 'orphaned' })
+      var placed = list.filter(function (p) { return p.placement !== 'orphaned' })
+      if (placed.length) {
+        rail.appendChild(el('h2', { text: 'Pins' }))
+        placed.forEach(function (p) { rail.appendChild(pinRow(p)) })
+      }
+      if (orphaned.length) {
+        rail.appendChild(el('h2', { text: 'Orphaned pins' }))
+        orphaned.forEach(function (p) { rail.appendChild(pinRow(p)) })
+      }
+    }
+  }
+  function pinRow(p) {
+    var open = S.openThread === p.thread.id
+    var first = p.thread.messages[0]
+    var badges = []
+    if (p.thread.resolution) badges.push(el('span', { class: 'badge ok', text: 'resolved' }))
+    if (p.placement === 'reanchored') badges.push(el('span', { class: 'badge', text: 'from v' + p.pin.version }))
+    if (p.placement === 'orphaned') badges.push(el('span', { class: 'badge warn', text: 'element removed in v' + boot.version }))
+    var screen = screenById(p.pin.screen)
+    var head = el('button', { type: 'button', class: 'head', 'aria-expanded': open ? 'true' : 'false', onclick: function () { selectThread(p.thread.id, true) } }, [
+      el('strong', { text: 'Pin ' + p.n }),
+      ' ',
+      el('span', { class: 'meta', text: (screen ? screen.title : p.pin.screen) + ' / ' + p.pin.state + ' / ' + p.pin.pin }),
+      ...badges,
+      el('div', { text: first ? String(first.text).slice(0, 90) : '' }),
+    ])
+    var row = el('div', { class: 'pin-row' + (open ? ' selected' : '') }, [head])
+    var reply = p.thread.resolution ? Core.lastAgentMessage(p.thread) : null
+    if (open) row.appendChild(threadBody(p))
+    else if (reply) row.appendChild(el('div', { class: 'thread' }, [messageNode(reply, true)]))
+    return row
+  }
+
+  // ---- toolbar, banner, verdict bar ----------------------------------------
+  function setNotice(text, isError) {
+    S.notice = text
+    S.noticeError = !!isError
+    clearTimeout(noticeTimer)
+    renderStatus()
+    if (text) noticeTimer = setTimeout(function () { S.notice = ''; renderStatus() }, 6000)
+  }
+  function renderStatus() {
+    var node = $('status')
+    var text = S.paused ? 'Lost contact with the companion, retrying' : S.notice
+    node.textContent = text
+    node.className = 'status' + (S.paused || S.noticeError ? ' error' : '')
+  }
+  function pressed(id, on) { $(id).setAttribute('aria-pressed', on ? 'true' : 'false') }
+
+  function renderToolbar() {
+    $('version-chip').textContent = 'Mock v' + boot.version + (!appMode || boot.version === latestVersion() ? '' : ' (not latest)')
+    var wrap = $('version-wrap')
+    var picker = $('version-picker')
+    if (appMode) {
+      wrap.hidden = false
+      clear(picker)
+      var latest = latestVersion()
+      versionList().forEach(function (v) {
+        var o = el('option', { value: String(v), text: 'v' + v + (v === latest ? ' (latest)' : '') })
+        if (v === boot.version) o.selected = true
+        picker.appendChild(o)
+      })
+    }
+    var reviewing = canReview()
+    if (!reviewing && S.mode === 'comment') { S.mode = 'interact'; clearHover() }
+    pressed('mode-interact', S.mode === 'interact')
+    pressed('mode-comment', S.mode === 'comment')
+    var cm = $('mode-comment')
+    cm.hidden = !appMode
+    cm.disabled = !reviewing
+    cm.title = reviewing ? 'Click an element to pin a comment' : (readOnlyVersion() ? 'Only the latest version takes comments' : 'Comments are open while a review is waiting on you')
+    pressed('vp-desktop', S.viewport === 'desktop')
+    pressed('vp-mobile', S.viewport === 'mobile')
+    frameBox.className = 'frame-box' + (S.viewport === 'mobile' ? ' mobile' : '')
+    var sw = $('state-switch')
+    clear(sw)
+    var s = screenById(S.screenId)
+    if (s && s.states && s.states.length > 1) {
+      sw.hidden = false
+      s.states.forEach(function (st) {
+        sw.appendChild(el('button', { type: 'button', 'aria-pressed': currentState() === st ? 'true' : 'false', onclick: function () { S.states[s.id] = st; S.note = null; renderAll() }, text: st }))
+      })
+    } else sw.hidden = true
+    renderStatus()
+  }
+
+  function renderBanner() {
+    var b = $('banner')
+    clear(b)
+    if (!appMode) {
+      b.hidden = false
+      b.appendChild(el('span', { text: 'Mock v' + boot.version + ' · not the product' }))
+    } else if (staleVersion()) {
+      b.hidden = false
+      b.appendChild(el('span', { role: 'alert', text: 'This version was updated \u2014 reload to review it' }))
+      b.appendChild(el('button', { type: 'button', text: 'Reload', onclick: function () { window.location.reload() } }))
+    } else if (readOnlyVersion()) {
+      b.hidden = false
+      var latest = latestVersion()
+      b.appendChild(el('span', { text: 'v' + boot.version + ' is read-only. New comments go on v' + latest + '.' }))
+      b.appendChild(el('button', { type: 'button', text: 'Go to v' + latest, onclick: function () { goToVersion(latest) } }))
+    } else b.hidden = true
+  }
+  function goToVersion(v) {
+    window.location.href = '/_quirk/mock/' + encodeURIComponent(String(v)) + '?t=' + encodeURIComponent(boot.token)
+  }
+
+  var verdictSig = ''
+  function renderVerdict() {
+    var bar = $('verdict')
+    if (!appMode) { bar.hidden = true; return }
+    var reviewing = canReview()
+    var unvisited = Core.unvisitedScreens(boot.screens, S.visited)
+    var sig = JSON.stringify([reviewing, S.panel, S.submitting, S.verdictError, unvisited])
+    if (sig === verdictSig) return
+    verdictSig = sig
+    var typing = document.activeElement && bar.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA'
+      ? { start: document.activeElement.selectionStart, end: document.activeElement.selectionEnd }
+      : null
+    clear(bar)
+    if (!reviewing) {
+      bar.hidden = true
+      return
+    }
+    bar.hidden = false
+    bar.appendChild(el('strong', { text: 'Your verdict' }))
+    var busy = S.submitting
+    bar.appendChild(el('button', { type: 'button', class: 'primary', disabled: busy, text: 'Looks right', onclick: onLooksRight }))
+    bar.appendChild(el('button', { type: 'button', disabled: busy, text: 'Needs changes', onclick: function () { S.panel = 'changes'; S.verdictError = ''; renderVerdict() } }))
+    bar.appendChild(el('span', { class: 'spacer' }))
+    bar.appendChild(el('button', { type: 'button', disabled: busy, text: 'Skip review', onclick: function () { submitVerdict('skip', null) } }))
+    if (S.verdictError) bar.appendChild(el('span', { class: 'err', role: 'alert', text: S.verdictError }))
+    if (S.panel === 'confirm') {
+      var names = unvisited.map(function (id) { var s = screenById(id); return s ? s.title : id })
+      bar.appendChild(el('div', { class: 'panel' }, [
+        el('div', { text: 'You have not opened ' + names.join(', ') + '. Sign off anyway?' }),
+        el('div', { class: 'row' }, [
+          el('button', { type: 'button', class: 'primary', disabled: busy, text: 'Confirm: looks right', onclick: function () { submitVerdict('looks-right', null) } }),
+          el('button', { type: 'button', disabled: busy, text: 'Keep reviewing', onclick: function () { S.panel = null; renderVerdict() } }),
+        ]),
+      ]))
+    }
+    if (S.panel === 'changes') {
+      var area = el('textarea', { 'aria-label': 'Overall comment (optional)', placeholder: 'Overall comment (optional)' })
+      area.value = S.changesText
+      area.addEventListener('input', function () { S.changesText = area.value })
+      if (typing) {
+        queueMicrotask(function () {
+          area.focus()
+          area.setSelectionRange(typing.start, typing.end)
+        })
+      }
+      bar.appendChild(el('div', { class: 'panel' }, [
+        area,
+        el('div', { class: 'row' }, [
+          el('button', { type: 'button', class: 'primary', disabled: busy, text: 'Send: needs changes', onclick: function () { submitVerdict('needs-changes', S.changesText.trim()) } }),
+          el('button', { type: 'button', disabled: busy, text: 'Cancel', onclick: function () { S.panel = null; renderVerdict() } }),
+        ]),
+      ]))
+    }
+  }
+  function onLooksRight() {
+    S.verdictError = ''
+    if (Core.unvisitedScreens(boot.screens, S.visited).length) { S.panel = 'confirm'; renderVerdict() } else submitVerdict('looks-right', null)
+  }
+  function submitVerdict(verdict, comment) {
+    if (S.submitting || !canReview()) return
+    var ids = screens.map(function (s) { return s.id })
+    var payload = {
+      verdict: verdict,
+      visited: ids.filter(function (id) { return S.visited.has(id) }),
+      marks: ids.filter(function (id) { return S.marks.has(id) }),
+    }
+    if (comment) payload.comment = comment
+    S.submitting = true
+    S.verdictError = ''
+    renderVerdict()
+    var step = S.snap.step
+    postEvent('submit', payload, { nonce: step.nonce, step: step.id }).then(function (result) {
+      S.submitting = false
+      if (result === 'ok') {
+        S.panel = null
+        setNotice('Verdict sent.', false)
+      } else if (result === 'superseded') {
+        S.panel = null
+        S.verdictError = 'That review was replaced by a newer one. Refreshing.'
+      } else S.verdictError = 'Could not send the verdict. Try again.'
+      renderVerdict()
+      pollNow()
+    })
+  }
+
+  function renderAll() {
+    renderToolbar()
+    renderBanner()
+    applyStates()
+    renderRail()
+    renderOverlay()
+    renderNote()
+    paintHover()
+    renderVerdict()
+  }
+
+  // ---- companion transport (same-origin app endpoints only) ------------------
+  function uuid() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID()
+    return 'c-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2)
+  }
+  /** Posts one event, retrying network errors with the same client_id so the server can dedupe. */
+  function postEvent(type, payload, scope) {
+    var body = { client_id: uuid(), type: type, payload: payload }
+    if (scope.nonce) body.nonce = scope.nonce
+    if (scope.step) body.step = scope.step
+    var text = JSON.stringify(body)
+    function attempt(n) {
+      return fetch('/_quirk/app/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Quirk-Token': boot.token },
+        body: text,
+      }).then(function (r) {
+        if (r.status === 409) return 'superseded'
+        return r.ok ? 'ok' : 'error'
+      }, function () {
+        if (n >= 3) return 'error'
+        return new Promise(function (resolve) { setTimeout(resolve, 200 * (n + 1)) }).then(function () { return attempt(n + 1) })
+      })
+    }
+    return attempt(0)
+  }
+
+  var rev = ''
+  var failures = 0
+  var inflight = false
+  var pollTimer = null
+  function pollDelay() {
+    return failures < 3 ? 1000 : Math.min(5000, 1000 * Math.pow(2, failures - 2))
+  }
+  function poll() {
+    if (inflight) return
+    inflight = true
+    fetch('/_quirk/app/snapshot?rev=' + encodeURIComponent(rev), { cache: 'no-store' })
+      .then(function (r) {
+        if (r.status === 200) {
+          return r.json().then(function (snap) {
+            rev = String(snap.rev)
+            S.snap = snap
+            renderAll()
+          })
+        }
+        if (r.status !== 204) throw new Error('snapshot ' + r.status)
+        return null
+      })
+      .then(function () {
+        var recovered = failures > 0
+        failures = 0
+        if (S.paused || recovered) { S.paused = false; renderStatus() }
+      })
+      .catch(function () {
+        failures += 1
+        if (failures >= 3 && !S.paused) { S.paused = true; renderStatus() }
+      })
+      .then(function () {
+        inflight = false
+        clearTimeout(pollTimer)
+        pollTimer = setTimeout(poll, pollDelay())
+      })
+  }
+  function pollNow() {
+    if (!appMode) return
+    clearTimeout(pollTimer)
+    poll()
+  }
+
+  // ---- controls ------------------------------------------------------------
+  $('mode-interact').addEventListener('click', function () { S.mode = 'interact'; clearHover(); renderToolbar() })
+  $('mode-comment').addEventListener('click', function () { if (canReview()) { S.mode = 'comment'; renderToolbar() } })
+  $('vp-desktop').addEventListener('click', function () { S.viewport = 'desktop'; renderToolbar(); scheduleRefresh() })
+  $('vp-mobile').addEventListener('click', function () { S.viewport = 'mobile'; renderToolbar(); scheduleRefresh() })
+  $('show-changes').addEventListener('change', function (ev) {
+    S.showChanges = ev.target.checked
+    if (S.showChanges && !changed.size) setNotice('Nothing was recorded as changed in this version.', false)
+    renderOverlay()
+  })
+  $('version-picker').addEventListener('change', function (ev) {
+    var v = Number(ev.target.value)
+    if (v !== boot.version) goToVersion(v)
+  })
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && (S.note || S.openThread)) { S.note = null; S.openThread = null; renderNote(); renderOverlay(); renderRail() }
+  })
+  window.addEventListener('resize', scheduleRefresh)
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') pollNow() })
+
+  frame.addEventListener('load', attach)
+  frame.srcdoc = Core.withBase(String(boot.mock_html || ''))
+  renderAll()
+  if (appMode) poll()
+})()
+</script>
+</body>
+</html>

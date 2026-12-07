@@ -4,7 +4,9 @@
 
 ## Status & amendments
 
-**Amendments:** none yet.
+**Amendments:**
+
+- **2026-12-04 (avatar entry point, [spec](../2026-12-04-avatar-entry-point/logic.md)):** While an avatar is running, the liaison forwards each decision it passes to the avatar's inbox at once. It doesn't hold it in its own batch window, and doesn't send its own notification. The avatar's inbox batches across supervisors instead. Quirky holds the liaison's own notification only until the item's delivery deadline, then sends it to you directly. When the avatar is down or switched off, the liaison goes back to its own batch window and notifications, and anything held for the avatar goes to you at once. Settling, precedent, the floor and Reopen are unchanged. The avatar never settles a workstream decision on the liaison's behalf.
 
 ## Conceptual model
 

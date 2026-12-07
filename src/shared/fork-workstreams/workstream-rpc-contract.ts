@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ruleScopeSchema } from '../avatar/avatar-schema'
 import type { WorkspaceKey } from '../folder-workspace-types'
 import { isWorkspaceKey } from '../workspace-scope'
 import {
@@ -275,7 +276,10 @@ export const workstreamDecisionListParams = z.object({
 })
 export const workstreamDecisionListResult = z.object({
   decisions: z.array(decisionSchema),
-  rules: z.array(standingRuleSchema)
+  rules: z.array(standingRuleSchema),
+  avatarRules: z
+    .array(z.looseObject({ id: z.string(), text: z.string(), scope: ruleScopeSchema }))
+    .optional()
 })
 
 export const workstreamReportParams = z.object({
