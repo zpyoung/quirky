@@ -80,4 +80,21 @@ describe('workstream boundary hooks', () => {
       })
     ).toBe(false)
   })
+
+  // the preamble is fixed at launch, so a running orchestrator learns of the change only by signal
+  it('tells the orchestrator when the user changes whether it may mark PRs ready', async () => {
+    const created = await service.create({ name: 'One', orchestratorAgent: 'claude' })
+    const sent: { kind: string; summary: string; target: string }[] = []
+    service.setSignalHandler((_id, signal, target) =>
+      sent.push({ kind: signal.kind, summary: signal.summary, target })
+    )
+
+    await service.updateSettings(created.id, { markReadyAfterQa: true })
+    await service.updateSettings(created.id, { markReadyAfterQa: true })
+    await service.updateSettings(created.id, { markReadyAfterQa: false })
+
+    expect(sent.map((entry) => entry.kind)).toEqual(['settings-changed', 'settings-changed'])
+    expect(sent[0]).toMatchObject({ target: 'orchestrator' })
+    expect(sent[0].summary).toContain('Never merge')
+  })
 })

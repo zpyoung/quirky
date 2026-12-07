@@ -33,7 +33,9 @@
         "turnOnLiaison": "연락 담당 켜기",
         "turnOnLiaisonFailed": "연락 담당을 켤 수 없습니다",
         "autoApproveWorkerStarts": "묻지 않고 워커 시작",
-        "autoApproveWorkerStartsHint": "이 워크스트림이 이미 작업 중인 저장소의 워크트리에서"
+        "autoApproveWorkerStartsHint": "이 워크스트림이 이미 작업 중인 저장소의 워크트리에서",
+        "markReadyAfterQa": "QA 후 PR을 리뷰 준비 완료로 표시",
+        "markReadyAfterQaHint": "QA를 통과한 후에만. 병합은 직접 합니다"
       }
     }
   }

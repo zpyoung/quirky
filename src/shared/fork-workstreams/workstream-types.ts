@@ -117,6 +117,8 @@ export type WorkstreamSettings = {
   liaisonEnabled?: boolean
   /** The user lets the orchestrator start workers in worktrees of the workstream's own repos without asking. Absent reads as false. */
   autoApproveWorkerStarts?: boolean
+  /** The user lets the orchestrator mark its draft PR ready for review once its QA passes; merging stays the user's. Absent reads as false. */
+  markReadyAfterQa?: boolean
 }
 
 export type Workstream = {
@@ -203,6 +205,7 @@ export type WorkstreamUpdateSettingsParams = {
   workerCap?: number
   defaultWorkerAgent?: string
   autoApproveWorkerStarts?: boolean
+  markReadyAfterQa?: boolean
 }
 
 export type WorkstreamMemberParams = { id: string; hostId: string; workspaceKey: WorkspaceKey }

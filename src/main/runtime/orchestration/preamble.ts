@@ -179,8 +179,9 @@ export function dispatchPreambleSendOptions(requestId: string): DispatchPreamble
   }
 }
 
-export const TERMINAL_REDISPATCH_PARAGRAPH = `Do not exit the shell. Your terminal stays available, and if the
-coordinator has more for you it will re-engage this terminal with a fresh
+export const TERMINAL_REDISPATCH_PARAGRAPH = `Do not exit the agent or the shell: no /exit, /quit or Ctrl-D. Stay
+running at your idle prompt until the coordinator releases this worker. If it
+has more for you it will re-engage this terminal with a fresh
 preamble + TASK block, which arrives as new input. Treat that as supervised
 work under the new Dispatch; ignore stale follow-ups from the settled task.`
 

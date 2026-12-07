@@ -185,7 +185,7 @@ export const WORKSTREAM_METHODS = [
     permission: 'workspace',
     params: workstreamUpdateSettingsParams,
     handler: async (params, context) => {
-      if (params.autoApproveWorkerStarts !== undefined) {
+      if (params.autoApproveWorkerStarts !== undefined || params.markReadyAfterQa !== undefined) {
         assertUserTransport(context)
       }
       const { service, id } = await targetOf(context, 'workstream.updateSettings', params)

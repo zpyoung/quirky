@@ -185,11 +185,17 @@ export class WorkstreamService {
     return this.lifecycle.reopen(id)
   }
 
-  updateSettings(
+  async updateSettings(
     id: string,
-    patch: { workerCap?: number; defaultWorkerAgent?: string; autoApproveWorkerStarts?: boolean }
+    patch: {
+      workerCap?: number
+      defaultWorkerAgent?: string
+      autoApproveWorkerStarts?: boolean
+      markReadyAfterQa?: boolean
+    }
   ): Promise<Workstream> {
-    return this.book.mutate(id, (draft) => {
+    const before = this.book.require(id).settings.markReadyAfterQa === true
+    const updated = await this.book.mutate(id, (draft) => {
       if (patch.workerCap !== undefined) {
         const cap = patch.workerCap
         if (!Number.isInteger(cap) || cap < MIN_WORKER_CAP || cap > MAX_WORKER_CAP) {
@@ -206,7 +212,14 @@ export class WorkstreamService {
       if (patch.autoApproveWorkerStarts !== undefined) {
         draft.settings.autoApproveWorkerStarts = patch.autoApproveWorkerStarts
       }
+      if (patch.markReadyAfterQa !== undefined) {
+        draft.settings.markReadyAfterQa = patch.markReadyAfterQa
+      }
     })
+    if (patch.markReadyAfterQa !== undefined && patch.markReadyAfterQa !== before) {
+      this.signals.markReadyChanged(id, patch.markReadyAfterQa)
+    }
+    return updated
   }
 
   /** Records where the orchestrator runs now, for the supervisor's resume and restart. */
