@@ -32,6 +32,9 @@
   - The status-bar icon is red when the avatar is stopped, and grey ("Avatar off") when you switched it off.
 - **2026-12-07 (R4 decisions, accepted by you; [tech.md](tech.md#pending-amendments) item 7):**
   - Avatar rules reach only liaisons on the avatar's own Mac in v1. A workstream on another host doesn't see them.
+  - The avatar can message a workstream's liaison for you, for workstreams on this Mac only in v1.
+  - A watcher finishing or failing is offered to the avatar like anything else that needs you.
+  - When the avatar asks before acting, the phone's Avatar tab shows the ask as an Approve/Decline card.
 
 ## Conceptual model
 
@@ -79,15 +82,15 @@ An item is delivered once it reaches you in a batch or the avatar settles it. If
 
 Floor items show the requester's original words.
 
-**You answer** from the pane, the phone, or the item's own screen. An answer from anywhere clears the item everywhere and goes back on that item's thread.
+**You answer** from the pane, the phone, or the item's own screen. An answer from anywhere clears the item everywhere and goes back on that item's thread. A workstream decision, escalation or Heimdall approval from another host is answered on that host; its card opens that host's screen. The answer then clears it everywhere.
 
 **You act directly** on something the avatar is steering. Your action stands. Quirky logs it and injects it on the avatar's next wake (avoiding an extra turn per click), or notifies/interrupts immediately if the avatar is mid-turn steering that same target, so it won't undo or repeat what you did. A message you send mid-turn waits until the turn ends, even one that just says "stop". The composer's **Stop** control, on desktop and phone, interrupts the avatar's turn at once.
 
-**The avatar can't run** because the Mac is asleep, Quirky quit, it crashed, or you switched it off. Quirky sends every held item to you directly at once, and supervisors reach you directly as they do today under an "avatar isn't running" banner. The down pane mirrors pending direct items in-place with answer controls while disabling the composer, and the status-bar icon turns red. When it's back, it reads the log and reconciles with connected remote hosts so nothing already answered is asked twice.
+**The avatar can't run** because the Mac is asleep, Quirky quit, it crashed, or you switched it off. Quirky sends every held item to you directly at once, and supervisors reach you directly as they do today under an "avatar isn't running" banner. The down pane mirrors pending direct items in-place with answer controls while disabling the composer, and the status-bar icon turns red (grey "Avatar off" when you switched it off). When it's back, it reads the log and reconciles with connected remote hosts so nothing already answered is asked twice.
 
 **Context fills up.** At a turn boundary (never mid-triage), Quirky starts a fresh session seeded from your rules, the durable log (including active temporary directives such as "pause billing-api until tomorrow") and current state, never from the chat's own summary. The thread shows an "Avatar refreshed" divider.
 
-**Usage runs out.** The avatar switches to a fallback engine or account you've named and says so, then switches back after the reset. If no fallback is named, the named one can't run with the Quirky tool alone, or it also runs out or fails mid-turn, the avatar fails open as when it's down and every held item goes to you directly.
+**Usage runs out.** The avatar switches to a fallback engine or account you've named (none in v1) and says so, then switches back after the reset. If no fallback is named, the named one can't run with the Quirky tool alone, or it also runs out or fails mid-turn, the avatar fails open as when it's down and every held item goes to you directly.
 
 ## Key decisions & rationale
 
@@ -260,7 +263,7 @@ Acceptance:
 - [ ] Avatar pane, needs you: matches mock (amber badge with count, batch card across supervisors, floor badge on scope items)
 - [ ] Avatar pane, refreshed: matches mock ("Avatar refreshed" divider)
 - [ ] Avatar pane, down: matches mock (red status-bar icon, banner, direct supervisor items, disabled composer)
-- [ ] Avatar pane, fallback: matches mock (fallback notice, engine in header, reset time)
+- [ ] Avatar pane, fallback: matches mock (fallback notice, engine in header, reset time). Not in v1: there is no eligible fallback engine
 - [ ] Avatar pane, empty: matches mock (greeting with a status line)
 - [ ] Floor item detail, default: matches mock (floor reason, original words, avatar's summary, choices)
 - [ ] Rules, default: matches mock (rules with scope chip, enforced or shown tag, Remove, fixed floor list)
@@ -278,14 +281,14 @@ Open questions from the inventory's gaps (mocked elements with no existing compo
 - Checked-claim chip: a new inline element in the avatar's prose, or part of the action row?
 - Screen-context chip: what does it carry (screen identity only, or also selected text and the visible file), and how does it map to per-window focus and view events?
 - Hidden status bar on desktop: where do the avatar toggle and needs-you badge live when `statusBarVisible` is off (reuse the floating-panel fallback pattern)?
-- Avatar settings & off-switch: where does the user choose the avatar's primary engine/model, name a fallback engine/account, and pause or disable the avatar?
+- Avatar settings & off-switch: where does the user choose the avatar's primary engine/model, name a fallback engine/account (not in v1), and pause or disable the avatar?
 - Phone tab bar with Avatar first, the phone thread, one-card decisions and the phone banner: Quirky Mobile currently uses host-list → host-screen stack navigation with no bottom tab bar; does the Avatar tab live inside the Mac host's view or at the app's top level (bound to a designated avatar host when paired to multiple hosts), and should it reuse mobile native chat and `WorkstreamDashboardScreen` cards?
 
 ## Scope & non-goals
 
 **In scope:**
 
-- The avatar session: start, resume, pause/disable off-switch, refresh at turn boundaries from Quirky state, and a fallback engine or account on usage exhaustion
+- The avatar session: start, resume, pause/disable off-switch, refresh at turn boundaries from Quirky state, and a fallback engine or account on usage exhaustion (none in v1)
 - The docked pane (with per-window screen-context chip), status-bar icon and badge (plus hidden-status-bar fallback), day dividers and recaps, action rows, batch cards, settled-for-you rows with Reopen, and suggested rules
 - The inbox: the judgment event set, batching (liaisons forward straight to it while the avatar is up), an immediate wake when any work is blocked, holding supervisors' own notifications with a per-item delivery deadline, sending everything held when the avatar is down, and one notification per batch across supervisors
 - The durable log of events, actions and active temporary directives that matter
@@ -337,8 +340,8 @@ Open questions from the inventory's gaps (mocked elements with no existing compo
 
 **Conflict resolution**
 
-- The avatar sits above per-workstream liaisons, talks to them for you and merges their passed items into one stream (liaisons forward immediately while the avatar is up, avoiding double batch windows); you can still talk to a liaison directly
-- Everything that needs you reaches you through the avatar, with one notification per batch. Supervisors' own notifications are held only until each item's delivery deadline, and go out at once if the avatar goes down. Each item is answerable from its own screen, and an answer anywhere clears it everywhere
+- The avatar sits above per-workstream liaisons, talks to them for you (for workstreams on this Mac in v1) and merges their passed items into one stream (liaisons forward immediately while the avatar is up, avoiding double batch windows); you can still talk to a liaison directly
+- Everything that needs you reaches you through the avatar, with one notification per batch. Supervisors' own notifications are held only until each item's delivery deadline, and go out at once if the avatar goes down. Each item is answerable from its own screen, and an answer anywhere clears it everywhere. A workstream decision, escalation or Heimdall approval from another host is answered on that host
 - When you act directly, your action stands; Quirky logs it and injects it on the avatar's next wake (or notifies/interrupts if the avatar is mid-turn on that target), so it won't undo or repeat it
 - Typed messages queue behind the current turn; only the composer's Stop control interrupts it
 
@@ -347,7 +350,7 @@ Open questions from the inventory's gaps (mocked elements with no existing compo
 - It runs in the desktop Quirky on your Mac; the phone reaches it through pairing; it can steer work on remote hosts
 - When it's down or switched off, every held item goes to you and supervisors notify you directly as today, under an "avatar isn't running" banner (with direct items mirrored in the down pane); on return it reads the log and reconciles connected hosts so nothing is asked twice
 - A fresh session happens at a turn boundary, shows as a quiet "Avatar refreshed" divider, and is rebuilt from rules, the durable log (including active temporary directives) and current state
-- Out of usage, it switches to a fallback engine or account you've named and tells you; without a usable one (it must run with the Quirky tool alone), or if the fallback also runs out, it fails open as when down
+- Out of usage, it switches to a fallback engine or account you've named (none in v1) and tells you; without a usable one (it must run with the Quirky tool alone), or if the fallback also runs out, it fails open as when down
 
 **Standing instructions**
 
