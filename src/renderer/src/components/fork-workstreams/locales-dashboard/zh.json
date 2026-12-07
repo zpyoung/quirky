@@ -102,6 +102,7 @@
         "tabOrchestrator": "协调器",
         "tabOrchestratorStopped": "已停止",
         "tabOrchestratorRestarting": "重启中",
+        "tabHasQuestion": "有一个问题",
         "summaryTitle": "摘要",
         "summaryEmpty": "联络员会在协调器的首次汇报之后撰写摘要。",
         "summaryNone": "暂无摘要",

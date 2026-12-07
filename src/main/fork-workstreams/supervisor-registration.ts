@@ -235,7 +235,14 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
   const rollup = createWorkstreamRollupPort({
     readAgentRows: () => readAgentRows(runtime),
     openEscalationWorkerSessionIds: (workstreamId) =>
-      escalations?.openWorkerSessionIds(workstreamId) ?? []
+      escalations?.openWorkerSessionIds(workstreamId) ?? [],
+    readOpenAsks: () => {
+      try {
+        return runtime.getAskServices().registry.listOpen()
+      } catch {
+        return []
+      }
+    }
   })
 
   return {

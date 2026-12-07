@@ -165,10 +165,20 @@ export type ClosePreview = {
   members: ClosePreviewMember[]
 }
 
+/** Questions waiting on the user, split by who asked; see workstream-questions.ts. */
+export type WorkstreamQuestionCounts = {
+  decisions: number
+  liaison: number
+  orchestrator: number
+  escalations: number
+}
+
 export type WorkstreamRollup = {
   needsYou: number
   working: number
   done: number
+  /** Absent from servers that predate question indicators. */
+  questions?: WorkstreamQuestionCounts
 }
 
 export type WorkstreamSummary = {

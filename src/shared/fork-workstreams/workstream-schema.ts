@@ -163,7 +163,15 @@ const countSchema = z.number().int().min(0)
 export const workstreamRollupSchema: z.ZodType<WorkstreamRollup, unknown> = z.object({
   needsYou: countSchema,
   working: countSchema,
-  done: countSchema
+  done: countSchema,
+  questions: z
+    .object({
+      decisions: countSchema,
+      liaison: countSchema,
+      orchestrator: countSchema,
+      escalations: countSchema
+    })
+    .optional()
 })
 
 export const workstreamSummarySchema: z.ZodType<WorkstreamSummary, unknown> = z.object({
