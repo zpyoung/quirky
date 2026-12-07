@@ -217,5 +217,86 @@ export const WORKSTREAM_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'archived', 'query'],
     booleanFlags: ['archived'],
     examples: ['quirky workstream list', 'quirky workstream list --archived --query billing']
+  },
+  {
+    path: ['workstream', 'stage', 'show'],
+    summary: 'Show the current or named pipeline stage',
+    usage: 'quirky workstream stage show [<stageId>] [--id <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'stage'],
+    positionalArgs: ['stage'],
+    notes: [ID_NOTE],
+    examples: ['quirky workstream stage show', 'quirky workstream stage show review']
+  },
+  {
+    path: ['workstream', 'stage', 'launch'],
+    summary: 'Launch a stage session for a role and optional workspace member',
+    usage:
+      'quirky workstream stage launch --role work|check|fix [--stage <stageId>] [--member <workspaceKey>] [--host <hostId>] [--relaunch] --brief <text> [--id <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'role', 'stage', 'member', 'host', 'relaunch', 'brief'],
+    booleanFlags: ['relaunch'],
+    notes: [ID_NOTE],
+    examples: [
+      'quirky workstream stage launch --role check --member worktree:wt-api --brief "Review API changes"'
+    ]
+  },
+  {
+    path: ['workstream', 'stage', 'advance'],
+    summary: 'Evaluate the current stage gate and advance when passed',
+    usage: 'quirky workstream stage advance [<stageId>] [--id <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'stage'],
+    positionalArgs: ['stage'],
+    notes: [ID_NOTE],
+    examples: ['quirky workstream stage advance']
+  },
+  {
+    path: ['workstream', 'stage', 'skip'],
+    summary: 'Request to skip a pipeline stage',
+    usage: 'quirky workstream stage skip --reason <text> [<stageId>] [--id <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'stage', 'reason'],
+    positionalArgs: ['stage'],
+    notes: [ID_NOTE],
+    examples: ['quirky workstream stage skip --reason "No UI changes"']
+  },
+  {
+    path: ['workstream', 'stage', 'verdict'],
+    summary: 'Record a reviewer check verdict for the current stage',
+    usage:
+      'quirky workstream stage verdict --pass|--fail --summary <text> [--finding-key <k>]... [--relayed-from <sessionId>] [<stageId>] [--id <id>] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'id',
+      'stage',
+      'pass',
+      'fail',
+      'summary',
+      'finding-key',
+      'relayed-from'
+    ],
+    booleanFlags: ['pass', 'fail'],
+    repeatableFlags: ['finding-key'],
+    positionalArgs: ['stage'],
+    notes: [ID_NOTE],
+    examples: ['quirky workstream stage verdict --pass --summary "All checks look clean"']
+  },
+  {
+    path: ['workstream', 'stage', 'handoff'],
+    summary: 'Record a stage handoff note, outputs, or declared reproduction test',
+    usage:
+      'quirky workstream stage handoff --note <text> [--output <key>=<path>]... [--test-command <cmd>] [--test-file <path>] [<stageId>] [--id <id>] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'id',
+      'stage',
+      'note',
+      'output',
+      'test-command',
+      'test-file'
+    ],
+    repeatableFlags: ['output'],
+    positionalArgs: ['stage'],
+    notes: [ID_NOTE],
+    examples: [
+      'quirky workstream stage handoff --note "Repro fails at base" --test-command "vitest run" --test-file tests/repro.test.ts'
+    ]
   }
 ]

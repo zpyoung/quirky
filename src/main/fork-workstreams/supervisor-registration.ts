@@ -21,17 +21,13 @@ import { WorkstreamEscalations, escalationAskRegistry } from './workstream-escal
 import { setLiaisonStateListener } from './workstream-liaison-lifecycle'
 import { WorkstreamMemberIndex } from './workstream-member-index'
 import { createMilestoneNotifier } from './workstream-milestone'
-import {
-  createWorkstreamRollupPort,
-  rollupPhaseOfAgentStatus,
-  type RollupAgentRow
-} from './workstream-rollup-port'
+import { createWorkstreamRollupPort } from './workstream-rollup-port'
+import { readAgentRows } from './workstream-agent-rows'
 import type { WorkstreamService, WorkstreamPorts } from './workstream-service'
 import {
   WorkstreamSupervisor,
   type OrchestratorRuntime,
   type WorkstreamSignal,
-  type WorkstreamSignalKind,
   type WorkstreamSignalMailbox
 } from './workstream-supervisor'
 
@@ -47,6 +43,18 @@ type SupervisionPorts = Pick<
   | 'memberExists'
 >
 
+export type WorkstreamSupervisionStarted = {
+  decisions: WorkstreamDecisions
+  supervisor: WorkstreamSupervisor
+  fenceOrchestratorMailbox: (runId: string) => void
+  oldestUnreadStageSignalAt: (runId: string) => number | null
+  retireWithdrawnAsks: (
+    workstream: Workstream,
+    withdrawn: readonly { askId: string | null; batchId: string | null }[]
+  ) => void
+  dismissNotification: (notificationId: string) => void
+}
+
 export type WorkstreamSupervision = {
   /** The roll-up the service's ports read; usable before the service exists. */
   rollup: (workstream: Workstream) => WorkstreamRollup
@@ -55,27 +63,8 @@ export type WorkstreamSupervision = {
     service: WorkstreamService
     ports: SupervisionPorts
     resumeOrchestrator: OrchestratorRuntime['resume']
-  }): void
-}
-
-function readAgentRows(runtime: QuirkyRuntimeService): RollupAgentRow[] {
-  const now = Date.now()
-  return (runtime.getAgentStatusSnapshotFn?.() ?? [])
-    .filter((row) => !row.providerSessionOnly)
-    .map((row) => ({
-      paneKey: row.paneKey,
-      workspaceId: row.worktreeId ?? runtime.getTerminalWorktreeIdForPaneKey(row.paneKey),
-      phase: rollupPhaseOfAgentStatus(
-        {
-          state: row.state,
-          updatedAt: row.receivedAt,
-          evidenceObservedAt: row.evidenceObservedAt,
-          restoredUnconfirmed: row.restoredUnconfirmed,
-          ...(row.structuredHost === 'owned' ? { structuredHostOwned: true as const } : {})
-        },
-        now
-      )
-    }))
+    onDecisionsReady?: () => Promise<void> | void
+  }): WorkstreamSupervisionStarted
 }
 
 function decisionPaneKey(workstream: Workstream, target: DecisionTarget): string | null {
@@ -126,14 +115,24 @@ function dismissNotification(runtime: QuirkyRuntimeService, notificationId: stri
   runtime.dismissMobileNotification(notificationId)
 }
 
-const NORMAL_PRIORITY_SIGNAL_KINDS: ReadonlySet<WorkstreamSignalKind> = new Set([
-  'todo-changed',
-  'decision-answered',
-  'orchestrator-report',
-  'user-messaged-orchestrator',
-  'rule-changed',
-  'liaison-changed'
-])
+const NORMAL_PRIORITY_SIGNAL_KINDS: Record<string, true> = {
+  'todo-changed': true,
+  'decision-answered': true,
+  'orchestrator-report': true,
+  'user-messaged-orchestrator': true,
+  'rule-changed': true,
+  'liaison-changed': true,
+  'pipeline-applied': true,
+  'pipeline-switched': true,
+  'pipeline-complete': true,
+  'pipeline-stopped': true,
+  'stage-opened': true,
+  'stage-skipped': true,
+  'stage-passed': true,
+  'stage-session-launched': true,
+  'stage-round-finished': true,
+  'stage-gate-passed': true
+}
 
 function createMailbox(runtime: QuirkyRuntimeService): WorkstreamSignalMailbox {
   return {
@@ -144,7 +143,7 @@ function createMailbox(runtime: QuirkyRuntimeService): WorkstreamSignalMailbox {
         subject: `Workstream signal: ${signal.kind}`,
         body: signal.summary,
         type: 'workstream_signal',
-        priority: NORMAL_PRIORITY_SIGNAL_KINDS.has(signal.kind) ? 'normal' : 'high',
+        priority: Object.hasOwn(NORMAL_PRIORITY_SIGNAL_KINDS, signal.kind) ? 'normal' : 'high',
         payload: JSON.stringify(signal satisfies WorkstreamSignal),
         runId,
         ...(signal.envelope?.threadId ? { threadId: signal.envelope.threadId } : {})
@@ -153,6 +152,39 @@ function createMailbox(runtime: QuirkyRuntimeService): WorkstreamSignalMailbox {
       return message.id
     },
     isUnread: (messageId) => runtime.getOrchestrationDb().getMessageById(messageId)?.read === 0
+  }
+}
+
+function oldestUnreadStageSignalAt(runtime: QuirkyRuntimeService, runId: string): number | null {
+  try {
+    const rows = runtime
+      .getOrchestrationDb()
+      .getUnreadMessages(`run:${runId}`, ['workstream_signal'])
+    let oldest: number | null = null
+    for (const row of rows) {
+      let isPipelineSignal = false
+      if (row.payload) {
+        try {
+          const parsed: unknown = JSON.parse(row.payload)
+          const kind =
+            parsed && typeof parsed === 'object' && 'kind' in parsed ? parsed.kind : undefined
+          isPipelineSignal =
+            typeof kind === 'string' && (kind.startsWith('stage-') || kind.startsWith('pipeline-'))
+        } catch {
+          isPipelineSignal = false
+        }
+      }
+      if (!isPipelineSignal) {
+        continue
+      }
+      const timestamp = Date.parse(row.created_at)
+      if (Number.isFinite(timestamp) && (oldest === null || timestamp < oldest)) {
+        oldest = timestamp
+      }
+    }
+    return oldest
+  } catch {
+    return null
   }
 }
 
@@ -235,7 +267,7 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
 
   return {
     rollup,
-    start: ({ service, ports, resumeOrchestrator }) => {
+    start: ({ service, ports, resumeOrchestrator, onDecisionsReady }) => {
       let quitting = false
       app.on('before-quit', () => {
         quitting = true
@@ -347,7 +379,7 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
           .listPending()
           .map((row) => ({ askId: row.ask_id, requestId: row.request_id }))
         escalationHandler.start(pending)
-        decisions
+        await decisions
           .start(
             pending.filter((row) => row.requestId.startsWith(`${DECISION_REQUEST_ID_PREFIX}:`))
           )
@@ -363,7 +395,13 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
           console.warn('[workstreams] could not start supervision', error)
         )
       })
-      void supervisor.start().then(watchWhenActive)
+      void supervisor
+        .start()
+        .then(watchWhenActive)
+        .then(() => onDecisionsReady?.())
+        .catch((error: unknown) =>
+          console.warn('[workstreams] pipeline startup hook failed', error)
+        )
       const checkWhenSessionStoreOpen = async (): Promise<void> => {
         if ((await service.list({})).length > 0) {
           await runtime.openAgentSessionRecordStore()
@@ -378,6 +416,31 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
         STARTUP_CHECK_DELAY_MS
       )
       startupCheck.unref()
+      return {
+        decisions,
+        supervisor,
+        fenceOrchestratorMailbox: (runId) => {
+          runtime.getOrchestrationDb().fenceUnacknowledgedMailboxDeliveries(`run:${runId}`)
+        },
+        oldestUnreadStageSignalAt: (runId) => oldestUnreadStageSignalAt(runtime, runId),
+        retireWithdrawnAsks: (workstream, withdrawn) => {
+          for (const gone of withdrawn) {
+            if (gone.askId !== null) {
+              registry.cancel(gone.askId, 'interrupt')
+              dismissNotification(runtime, `ask-pending-${gone.askId}`)
+            }
+            if (gone.batchId !== null) {
+              const stillWaiting = (workstream.decisions ?? []).some(
+                (decision) => decision.state !== 'settled' && decision.batchId === gone.batchId
+              )
+              if (!stillWaiting) {
+                dismissNotification(runtime, `${DECISION_BATCH_NOTIFICATION_PREFIX}${gone.batchId}`)
+              }
+            }
+          }
+        },
+        dismissNotification: (notificationId) => dismissNotification(runtime, notificationId)
+      }
     }
   }
 }
