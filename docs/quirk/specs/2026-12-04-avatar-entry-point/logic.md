@@ -30,6 +30,8 @@
   - In a turn the inbox woke, the avatar never starts work on its own. Launching an agent, creating a worktree, loop, watcher or automation always asks you first, and shows the prompt it wrote word for word.
 - **2026-12-07 (pending; spec brought in line with the shipped code, [tech.md](tech.md#pending-amendments) item 6):**
   - The status-bar icon is red when the avatar is stopped, and grey ("Avatar off") when you switched it off.
+- **2026-12-07 (R4 decisions, accepted by you; [tech.md](tech.md#pending-amendments) item 7):**
+  - Avatar rules reach only liaisons on the avatar's own Mac in v1. A workstream on another host doesn't see them.
 
 ## Conceptual model
 

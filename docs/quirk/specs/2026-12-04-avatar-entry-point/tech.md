@@ -2,7 +2,7 @@
 
 **Status:** Reviewed (2026-12-04), brought in line with the shipped code (2026-12-07) · Logic spec: [logic.md](logic.md) · Mock: [mock/mock.html](mock/mock.html) · Builds on [workstream liaison tech spec](../2026-12-03-workstream-liaison/tech.md)
 
-All paths are relative to the repo root. Line numbers are as of `3bc769aef2`. Feature code lives in `avatar` folders (`src/shared/avatar/`, `src/main/avatar/`, `src/renderer/src/components/avatar/`, `mobile/src/avatar/`). Three feasibility changes were accepted into the logic spec on 2026-12-04, and one tech-only decision on remote answers was accepted the same day. Amendment 6 (2026-12-07) brings this spec in line with the shipped code. See [Pending amendments](#pending-amendments).
+All paths are relative to the repo root. Line numbers are as of `3bc769aef2`. Feature code lives in `avatar` folders (`src/shared/avatar/`, `src/main/avatar/`, `src/renderer/src/components/avatar/`, `mobile/src/avatar/`). Three feasibility changes were accepted into the logic spec on 2026-12-04, and one tech-only decision on remote answers was accepted the same day. Amendment 6 (2026-12-07) brings this spec in line with the shipped code, and amendment 7 records the R4 decisions the same day. See [Pending amendments](#pending-amendments).
 
 ## Architecture
 
@@ -287,7 +287,7 @@ Checks run in order, and nothing runs before every check passes.
    - `effectiveActionRule` picks the most specific active action rule. `refuse` gives `avatar_rule_refused {ruleId}`.
    - `hostedReview.merge` needs an applicable `allow` rule, else `avatar_merge_not_allowed`.
    - **Open items go through settle.** In an `inbox` turn, a mutation whose target has an open item (`held`, `batched`, `direct` or `delivered-direct`; kind `loop-*`, `heimdall-escalation` or `ask`) is refused with `avatar_use_settle {itemId}`, unless `stopsWork(params)`. `avatar_*` verbs are exempt. In a `user` turn whose `TurnScope` names the target, the call proceeds, and the item is released as `resolved-elsewhere` after the call succeeds.
-4. **Floor.** Hold for you through `holdForYou({sessionId, reasons, summary, commands: {command, repo}[], prompts, originalText, worktreeId})` (`avatar-floor-hold.ts:42-54`) when any of these holds. A call that holds for several reasons shows one card listing every reason. A `held` log entry is written first, and `originalText` comes from any open item on the target:
+4. **Floor.** Hold for you through `holdForYou({sessionId, reasons, summary, commands: {command, repo}[], prompts, originalText, worktreeId})` (`avatar-floor-hold.ts:39-51`) when any of these holds. A call that holds for several reasons shows one card listing every reason. A `held` log entry is written first, and `originalText` comes from any open item on the target:
    - **Destructive.** The method has a `DestructiveSpec` or `approvalCategory` (`src/shared/public-rpc/public-method-spec.ts:6,13`).
    - **Irreversible.** `irreversible(params, targetState)` is true, or an `addIrreversible` rule names the verb.
    - **Runs a command.** `shellCommands(params)` is non-empty. The card shows each command verbatim, with the repo it would run in.
@@ -883,7 +883,7 @@ The acceptance bar: every SC has a test asserting its Then, and each Screens acc
 
 ## Pending amendments
 
-Items 1-4 were accepted 2026-12-04, item 5 on 2026-12-05, and item 6 is pending (2026-12-07). Items 1-3, 5 and 6 are recorded in [logic.md](logic.md#status--amendments); item 4 changes only this spec. Kept here as the record of why each changed.
+Items 1-4 were accepted 2026-12-04, item 5 on 2026-12-05, item 6 is pending (2026-12-07), and item 7 was accepted 2026-12-07. Items 1-3 and 5-7 are recorded in [logic.md](logic.md#status--amendments); item 4 changes only this spec. Kept here as the record of why each changed.
 
 1. **Claims without a chip.** Logic says a claim written without a chip "shows as relayed". Quirky can't detect claims in free prose. Proposed wording: "Text without a chip never looks checked. The avatar marks relayed claims with a relayed marker that Quirky draws, and a checked chip's text comes from Quirky's own read."
 2. **Fallback in v1.** Only Claude can run with the in-process tool alone, so v1 has no eligible fallback engine. A same-agent account switch is refused today (`same-agent`, `harness-switch-operation.ts:186-187`). Until either changes, SC-13 behaves as (b): usage exhaustion fails open. Proposed: add "(a) needs an eligible fallback engine; v1 ships with Claude only."
@@ -898,4 +898,5 @@ Items 1-4 were accepted 2026-12-04, item 5 on 2026-12-05, and item 6 is pending 
    - **Contracts.** Signatures match the code: `AvatarRuntime.wake` and `reconcile`, the engine probe, the verb catalog's `AvatarRpcVerb | AvatarInHostVerb` and `PreparedAvatarCall`, the eleven gate codes, `AvatarHold.release` and `releaseLocal`, `AvatarInbox.addUserAction`, the RPC errors and the CLI flags.
    - **Behavior the code ships, recorded here.** Where the code made a reasonable choice the spec didn't, or a stricter one than the spec, the spec now says what ships: session resume and usage recheck, gate step order and target reads, TurnScope matching, settle and answer actions per kind, pass and hold details, offer sites with no `direct` notice, pane and status-bar states, and mobile screens.
    - **Behavior a parallel code fix delivers.** `native` replay keeps the stored request and a failed channel retries with no receipt, rule scope resolves workstream membership, a workstream's repo and an automation's project (membership on other hosts is QRK-167), and settlement reads an item's repo and project from its host when a repo or project rule is in play.
-   - **Four open decisions** are marked inline with a pending-decision note: avatar rules reaching the liaison, `liaison_message`, Heimdall terminal states, and floor holds on the phone.
+   - **Four decisions it left open** are settled and built: see item 7.
+7. **R4 decisions (accepted 2026-12-07).** You chose to build all four: avatar rules reach liaisons, on the avatar's own host only in v1 (R4-018, QRK-171); `liaison_message` sends into a workstream liaison's chat, for local workstreams only in v1 (R4-042); a watcher's terminal state is offered to the hold (R4-078); and floor holds show as Approve/Decline cards on the phone's Avatar tab (R4-118).
