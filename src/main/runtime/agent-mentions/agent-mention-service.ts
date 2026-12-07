@@ -18,6 +18,7 @@ import {
   incomingMentionItemIdentity,
   outgoingMentionItemIdentity,
   type AgentJournalMentionItem,
+  type AgentMentionItemDelivery,
   type AgentMentionPeer
 } from '../../../shared/agent-session-mention-item'
 import type { AgentMessageSource } from '../../../shared/agent-session-message-source'
@@ -53,19 +54,28 @@ export type AgentMentionRenameInput =
 
 export type AgentMentionTurnDelivery = Exclude<AgentMentionDelivery, 'shown'>
 
+/** What became of a ping the target held (`queued` or `pending`): it reached the agent, or never will. */
+export type AgentMentionHeldFate = Extract<AgentMentionItemDelivery, 'accepted' | 'undelivered'>
+
 /** What the send path needs of the agent-session host and the terminal source. */
 export type AgentMentionHostPort = {
-  /** Sends a turn into a structured chat; throws `AgentMentionError` when nothing was handed over. */
+  /**
+   * Sends a turn into a structured chat; throws `AgentMentionError` when nothing was handed over.
+   * After a `queued` answer, `onSettled` is called at most once, when the card leaves the queue.
+   */
   sendTurn(input: {
     sessionId: string
     body: AgentJournalMessageItem
     pingId: string
     callerKey: string
+    onSettled?: (fate: AgentMentionHeldFate) => void
   }): Promise<AgentMentionTurnDelivery>
+  /** After a `pending` answer, `onSettled` is called at most once, when the held ping settles. */
   sendTerminal(input: {
     terminalHandle: string
     text: string
     pingId: string
+    onSettled?: (fate: AgentMentionHeldFate) => void
   }): Promise<AgentMentionTurnDelivery>
   writeMention(sessionId: string, body: AgentJournalMentionItem): Promise<void>
   /** The outgoing `mention` item for `pingId` in any session of `rootSessionId`'s lineage. */
@@ -182,27 +192,54 @@ export class AgentMentionService {
     const pingId =
       input.pingId && isAgentMentionPingId(input.pingId) ? input.pingId : this.newPingId()
     const replyTo = answering?.pingId ?? null
+    // a held ping can settle before the outgoing item is first written, or long after
+    const held: {
+      fate: AgentMentionHeldFate | null
+      rewrite: ((fate: AgentMentionHeldFate) => void) | null
+    } = { fate: null, rewrite: null }
+    const onSettled = (fate: AgentMentionHeldFate): void => {
+      held.fate = fate
+      held.rewrite?.(fate)
+    }
     const delivery: AgentMentionDelivery =
       answering?.origin === 'user'
         ? await this.showReply({ to, from, pingId, replyTo, text, hop })
-        : await this.deliverTurn({ to, from, fromKey, pingId, replyTo, text, hop, origin })
+        : await this.deliverTurn({
+            to,
+            from,
+            fromKey,
+            pingId,
+            replyTo,
+            text,
+            hop,
+            origin,
+            onSettled
+          })
     this.guard.recordDelivered({ pingId, from: fromKey, to: toKey, origin, hop })
     if (from.liveSessionId) {
-      await this.deps.host
-        .writeMention(from.liveSessionId, {
-          kind: 'mention',
-          direction: 'outgoing',
-          pingId,
-          ...(replyTo ? { replyTo } : {}),
-          origin,
-          peer: peerOf(to),
-          text,
-          hop,
-          ...(delivery === 'shown' ? {} : { delivery })
-        })
-        .catch((error: unknown) => {
-          console.warn('[agent-mention] outgoing item not written', pingId, error)
-        })
+      const senderSessionId = from.liveSessionId
+      const outgoing: AgentJournalMentionItem = {
+        kind: 'mention',
+        direction: 'outgoing',
+        pingId,
+        ...(replyTo ? { replyTo } : {}),
+        origin,
+        peer: peerOf(to),
+        text,
+        hop
+      }
+      const write = (status: AgentMentionItemDelivery | null): Promise<void> =>
+        this.deps.host
+          .writeMention(senderSessionId, status ? { ...outgoing, delivery: status } : outgoing)
+          .catch((error: unknown) => {
+            console.warn('[agent-mention] outgoing item not written', pingId, error)
+          })
+      let written = write(held.fate ?? (delivery === 'shown' ? null : delivery))
+      // chained, so a settled status never lands before the item it revises
+      held.rewrite = (fate) => {
+        written = written.then(() => write(fate))
+      }
+      await written
     }
     return { pingId, hop, origin, to, delivery }
   }
@@ -272,6 +309,7 @@ export class AgentMentionService {
     text: string
     hop: number
     origin: AgentMentionOrigin
+    onSettled: (fate: AgentMentionHeldFate) => void
   }): Promise<AgentMentionTurnDelivery> {
     const turnText = formatAgentMentionTurn({
       cliCommand: this.deps.cliCommand?.() ?? 'quirky',
@@ -290,7 +328,8 @@ export class AgentMentionService {
       return this.deps.host.sendTerminal({
         terminalHandle: ping.to.terminalHandle,
         text: turnText,
-        pingId: ping.pingId
+        pingId: ping.pingId,
+        onSettled: ping.onSettled
       })
     }
     if (!ping.to.liveSessionId) {
@@ -300,6 +339,7 @@ export class AgentMentionService {
       sessionId: ping.to.liveSessionId,
       pingId: ping.pingId,
       callerKey: `trusted-local:agent-mention:${ping.fromKey}`,
+      onSettled: ping.onSettled,
       body: {
         kind: 'message',
         role: 'user',

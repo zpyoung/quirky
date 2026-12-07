@@ -19562,6 +19562,7 @@
         "mentionDelivered": "delivered",
         "mentionPending": "sending",
         "mentionQueued": "queued behind its current turn",
+        "mentionUndelivered": "not delivered",
         "mentionAgentReplyTo": "Agent replied to @{{handle}}",
         "mentionReplyTo": "Reply to @{{handle}}",
         "mentionAgentTo": "Agent pinged @{{handle}}",

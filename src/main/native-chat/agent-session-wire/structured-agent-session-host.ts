@@ -573,6 +573,8 @@ export class StructuredAgentSessionHost {
 
   /** Turns that settle, and prompts raised, from now on. Live-only: nothing missed is replayed. */
   subscribeTurnCompletions = this.clientDelivery.subscribeTurnCompletions
+  /** Each held chat's queued cards after every journal publish. Live-only, like the above. */
+  observeQueuedMessages = this.queued.observeRows
   readStatusSummary = this.clientDelivery.readStatusSummary
 
   /** Test rigs only: the collaborators the host builds itself, typed, for tests that drive them. */

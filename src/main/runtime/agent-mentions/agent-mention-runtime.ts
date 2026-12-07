@@ -25,6 +25,7 @@ import {
   type AgentMentionTurnDelivery
 } from './agent-mention-service'
 import { agentMentionTerminalSource } from './agent-mention-terminal-source'
+import { AgentMentionQueuedPingWatches } from './agent-mention-queued-ping-watch'
 
 /** The host's `<13-digit ms>-<32 hex>` shape, stable per ping so a retried send replays. */
 export function agentMentionOperationId(pingId: string): string {
@@ -50,9 +51,17 @@ function mentionIdentity(body: AgentJournalMentionItem) {
     : outgoingMentionItemIdentity(body.pingId)
 }
 
-export function createAgentMentionHostPort(): AgentMentionHostPort {
+export function createAgentMentionHostPort(
+  queuedPings = new AgentMentionQueuedPingWatches()
+): AgentMentionHostPort {
   return {
-    async sendTurn({ sessionId, body, pingId, callerKey }): Promise<AgentMentionTurnDelivery> {
+    async sendTurn({
+      sessionId,
+      body,
+      pingId,
+      callerKey,
+      onSettled
+    }): Promise<AgentMentionTurnDelivery> {
       const host = requireHost()
       const outcome = await sendAgentTurn({
         kind: 'structured-session',
@@ -73,8 +82,17 @@ export function createAgentMentionHostPort(): AgentMentionHostPort {
             CODES.undelivered,
             `The ping was refused: ${outcome.refusal.message}`
           )
-        case 'queued':
+        case 'queued': {
+          const { messageId, state } = outcome.queued
+          // a replayed send can find its card already handed over
+          if (state === 'dispatched') {
+            return 'accepted'
+          }
+          if (onSettled) {
+            queuedPings.watch(host, { sessionId, messageId, onSettled })
+          }
           return 'queued'
+        }
         case 'sent': {
           const state = outcome.submission?.dispatchState
           if (state === 'rejected') {
@@ -85,7 +103,7 @@ export function createAgentMentionHostPort(): AgentMentionHostPort {
       }
     },
 
-    async sendTerminal({ terminalHandle, text, pingId }) {
+    async sendTerminal({ terminalHandle, text, pingId, onSettled }) {
       const source = agentMentionTerminalSource()
       if (!source) {
         throw new AgentMentionError(
@@ -93,7 +111,14 @@ export function createAgentMentionHostPort(): AgentMentionHostPort {
           'This Quirky cannot deliver pings to terminal agents yet. Nothing was sent.'
         )
       }
-      return source.deliver({ terminalHandle, text, pingId })
+      return source.deliver({
+        terminalHandle,
+        text,
+        pingId,
+        ...(onSettled
+          ? { onSettled: (fate) => onSettled(fate === 'dropped' ? 'undelivered' : fate) }
+          : {})
+      })
     },
 
     async writeMention(sessionId, body) {

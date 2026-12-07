@@ -14,13 +14,31 @@ export function selectMobileMentions(
   return mentions
 }
 
+/** Where an outgoing ping stands; null for none, and for a status a newer host adds. */
+export function mobileMentionDeliveryLabel(delivery: string | undefined): string | null {
+  switch (delivery) {
+    case 'accepted':
+      return 'delivered'
+    case 'pending':
+      return 'sending'
+    case 'queued':
+      return 'queued behind its current turn'
+    case 'undelivered':
+      return 'not delivered'
+    default:
+      return null
+  }
+}
+
 /** The line naming the other agent: the target of a ping this chat sent, or the agent that replied. */
 export function mobileMentionHeading(
-  mention: Pick<AgentJournalMentionItem, 'direction' | 'peer' | 'replyTo'>
+  mention: Pick<AgentJournalMentionItem, 'direction' | 'peer' | 'replyTo' | 'delivery'>
 ): string {
   const handle = `@${mention.peer.handle}`
   if (mention.direction === 'incoming') {
     return `Reply from ${handle}`
   }
-  return mention.replyTo ? `Reply to ${handle}` : `To ${handle}`
+  const heading = mention.replyTo ? `Reply to ${handle}` : `To ${handle}`
+  const status = mobileMentionDeliveryLabel(mention.delivery)
+  return status ? `${heading} · ${status}` : heading
 }

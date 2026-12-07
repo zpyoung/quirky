@@ -34,9 +34,16 @@ export type AgentJournalMentionItem = {
   peer: AgentMentionPeer
   text: string
   hop: number
-  /** Outgoing only. */
-  delivery?: Exclude<AgentMentionDelivery, 'shown'>
+  /** Outgoing only. The host rewrites it in place as the ping's fate changes. */
+  delivery?: AgentMentionItemDelivery
 }
+
+/**
+ * Where an outgoing ping stands. The send's answer first, then `accepted` once a queued or held
+ * ping reaches the agent, or `undelivered` once it is deleted from the target's queue or dropped
+ * unsent. A reader draws a value it does not know as no status: a newer host may add more.
+ */
+export type AgentMentionItemDelivery = Exclude<AgentMentionDelivery, 'shown'> | 'undelivered'
 
 const PeerSchema = z.object({
   handle: z.string().min(1),
@@ -55,7 +62,8 @@ export const AGENT_JOURNAL_MENTION_ITEM_ARM = z.object({
   peer: PeerSchema,
   text: z.string(),
   hop: z.number().int().nonnegative(),
-  delivery: z.enum(['accepted', 'pending', 'queued']).optional()
+  // open, so a status a newer host adds never makes the whole item unreadable
+  delivery: z.string().min(1).optional()
 })
 
 export function outgoingMentionItemIdentity(pingId: string): AgentJournalItemIdentity {

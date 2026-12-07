@@ -67,6 +67,8 @@ export type AgentMentionTerminalSource = {
     terminalHandle: string
     text: string
     pingId: string
+    // at most once, only after a `pending` answer, when the held ping is typed or dropped
+    onSettled?: (fate: 'accepted' | 'dropped') => void
   }): Promise<AgentMentionTerminalDelivery>
 }
 export function registerAgentMentionTerminalSource(source: AgentMentionTerminalSource): () => void
@@ -147,13 +149,19 @@ type AgentJournalMentionItem = {
   peer: AgentMentionPeer // outgoing: the target; incoming: the replier
   text: string // at most AGENT_MENTION_TEXT_MAX_LENGTH (16k) characters
   hop: number
-  delivery?: 'accepted' | 'pending' | 'queued' // outgoing only
+  delivery?: 'accepted' | 'pending' | 'queued' | 'undelivered' // outgoing only; open set
 }
 ```
 
 - **Outgoing** is written into the sender's chat (its live session) for every ping and reply a structured chat sends, user or agent. Identity `{ provider: 'quirky', clientMessageId: 'mention:<pingId>' }`.
 - **Incoming** is the display-only reply to a user-originated ping, written into the origin chat. Identity `mention-in:<pingId>`. It is never sent to the provider and never starts a turn.
 - Both are host-written outside any provider event, the way `quirky view` writes `visual` items, scoped to the running turn when there is one.
+- **Outgoing `delivery` follows the ping.** It starts as the send's answer. The host rewrites the same item (same identity, same turn scope) when a held ping settles, so the sender never sees a second row:
+  - A `queued` card that the target's turn takes (drain, Send now or steer): `accepted`.
+  - A `queued` card deleted from the target's queue: `undelivered`.
+  - A `pending` terminal ping that gets typed: `accepted`. One that is dropped unsent: `undelivered`.
+  - A card that leaves the queue with no settled state is left as it was. The host follows held pings in memory only, so a ping still held across a host restart keeps its last status.
+- **`delivery` is an open string on the wire.** The journal schema admits any non-empty value, and a reader draws one it doesn't know as no status. A newer host can add a status without making the item unreadable to an older client.
 
 **Old clients.** A client that does not advertise **`agent-session.mention-item.v1`** (`AGENT_SESSION_MENTION_ITEM_CAPABILITY`) gets a status row in place of each `mention` item at the RPC boundary: `To @neon: <text>` or `@neon replied: <text>`. The journal keeps the canonical body. The UI and mobile workers add the capability to their client lists once their rows render.
 

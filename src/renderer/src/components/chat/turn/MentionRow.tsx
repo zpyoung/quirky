@@ -5,7 +5,8 @@ import type { AgentJournalMentionItem } from '../../../../../shared/agent-sessio
 import type { RenderItemOf } from '../chat-turns'
 import { Prose } from './Prose'
 
-function deliveryLabel(delivery: AgentJournalMentionItem['delivery']): string | null {
+/** A status a newer host adds draws as none. */
+function mentionDeliveryLabel(delivery: string | undefined): string | null {
   switch (delivery) {
     case 'accepted':
       return translate('components.chat.turn.mentionDelivered', 'delivered')
@@ -13,7 +14,10 @@ function deliveryLabel(delivery: AgentJournalMentionItem['delivery']): string | 
       return translate('components.chat.turn.mentionPending', 'sending')
     case 'queued':
       return translate('components.chat.turn.mentionQueued', 'queued behind its current turn')
+    case 'undelivered':
+      return translate('components.chat.turn.mentionUndelivered', 'not delivered')
     case undefined:
+    default:
       return null
   }
 }
@@ -48,7 +52,7 @@ export function MentionRow({ item }: { item: RenderItemOf<'mention'> }): React.J
         <div className="flex items-center gap-1 text-2xs text-chat-foreground-faint">
           <CornerDownLeft className="size-3 shrink-0" aria-hidden="true" />
           <span>
-            {translate('components.chat.turn.mentionReplied', '@{{handle}} replied', {
+            {translate('components.chat.turn.mentionReplied', 'Reply from @{{handle}}', {
               handle: body.peer.handle
             })}
           </span>
@@ -60,7 +64,7 @@ export function MentionRow({ item }: { item: RenderItemOf<'mention'> }): React.J
     )
   }
   const mine = body.origin === 'user'
-  const delivery = deliveryLabel(body.delivery)
+  const delivery = mentionDeliveryLabel(body.delivery)
   const Icon = body.replyTo === undefined ? Send : AtSign
   return (
     <div

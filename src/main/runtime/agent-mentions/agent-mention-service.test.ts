@@ -1,10 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { AGENT_MENTION_ERROR_CODES as CODES } from '../../../shared/agent-mention-types'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session-journal-types'
 import type { AgentJournalMentionItem } from '../../../shared/agent-session-mention-item'
 import { readAgentMessageSource } from '../../../shared/agent-session-message-source'
 import { AGENT_MENTION_MAX_HOPS, AgentMentionLoopGuard } from './agent-mention-loop-guard'
-import { AgentMentionService, type AgentMentionHostPort } from './agent-mention-service'
+import {
+  AgentMentionService,
+  type AgentMentionHeldFate,
+  type AgentMentionHostPort
+} from './agent-mention-service'
 import {
   chatRecord,
   mentionTestDirectory,
@@ -16,13 +20,26 @@ const NEON = 'codex_bbbbbbbb_0001'
 let minted = 0
 
 /** Stands in for the agent-session host: what each chat was sent as a turn, and what it shows. */
-function recordingHost() {
+function recordingHost(
+  options: {
+    turnDelivery?: 'accepted' | 'queued'
+    /** Settles the held ping before the send answers, as a fast drain can. */
+    settleBeforeAnswer?: AgentMentionHeldFate
+  } = {}
+) {
   const turns: { sessionId: string; body: AgentJournalMessageItem }[] = []
   const shown: { sessionId: string; body: AgentJournalMentionItem }[] = []
+  const held: ((fate: AgentMentionHeldFate) => void)[] = []
   const port: AgentMentionHostPort = {
-    sendTurn: async ({ sessionId, body }) => {
+    sendTurn: async ({ sessionId, body, onSettled }) => {
       turns.push({ sessionId, body })
-      return 'accepted'
+      if (onSettled) {
+        held.push(onSettled)
+      }
+      if (options.settleBeforeAnswer) {
+        onSettled?.(options.settleBeforeAnswer)
+      }
+      return options.turnDelivery ?? 'accepted'
     },
     sendTerminal: async () => 'accepted',
     writeMention: async (sessionId, body) => {
@@ -36,7 +53,14 @@ function recordingHost() {
           each.body.pingId === pingId
       )?.body ?? null
   }
-  return { port, turns, shown }
+  return { port, turns, shown, held }
+}
+
+/** The outgoing item's revisions in the sender's chat, oldest first. */
+function outgoingStatuses(host: ReturnType<typeof recordingHost>, pingId: string) {
+  return host.shown
+    .filter((each) => each.body.direction === 'outgoing' && each.body.pingId === pingId)
+    .map((each) => ({ sessionId: each.sessionId, delivery: each.body.delivery }))
 }
 
 async function setup(
@@ -199,5 +223,41 @@ describe('AgentMentionService', () => {
     ).resolves.toMatchObject({ origin: 'user' })
     now += 61_000
     await expect(agentPing()).resolves.toMatchObject({ origin: 'agent' })
+  })
+
+  it.each([
+    ['delivered when its turn takes it', 'accepted'],
+    ['not delivered once deleted from the queue', 'undelivered']
+  ] as const)("revises the sender's queued ping as %s, in place", async (_case, fate) => {
+    const host = recordingHost({ turnDelivery: 'queued' })
+    const { service } = await setup({ host })
+    const ping = await service.send({
+      sender: { kind: 'user', sessionId: ALPHA },
+      to: '@neon',
+      text: 'after your turn'
+    })
+    expect(ping.delivery).toBe('queued')
+
+    host.held[0]?.(fate)
+    await vi.waitFor(() => expect(outgoingStatuses(host, ping.pingId)).toHaveLength(2))
+
+    expect(outgoingStatuses(host, ping.pingId)).toEqual([
+      { sessionId: ALPHA, delivery: 'queued' },
+      { sessionId: ALPHA, delivery: fate }
+    ])
+  })
+
+  it('writes the settled status first when the ping settles before the send answers', async () => {
+    const host = recordingHost({ turnDelivery: 'queued', settleBeforeAnswer: 'accepted' })
+    const { service } = await setup({ host })
+    const ping = await service.send({
+      sender: { kind: 'user', sessionId: ALPHA },
+      to: '@neon',
+      text: 'quick one'
+    })
+
+    expect(outgoingStatuses(host, ping.pingId)).toEqual([
+      { sessionId: ALPHA, delivery: 'accepted' }
+    ])
   })
 })
