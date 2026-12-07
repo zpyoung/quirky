@@ -86,6 +86,144 @@ describe('AvatarGate check order', () => {
   })
 })
 
+describe('AvatarGate rule scope', () => {
+  function withBillingWorkstream(harness: ReturnType<typeof createGateHarness>): void {
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'workstream.list', () => ({
+      workstreams: [{ id: 'ws-billing' }, { id: 'ws-other' }]
+    }))
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'workstream.get', (params) =>
+      typeof params === 'object' && params !== null && 'id' in params && params.id === 'ws-billing'
+        ? {
+            workstream: {
+              id: 'ws-billing',
+              home: { workspaceKey: 'folder:ws-billing-home' },
+              members: [{ workspaceKey: `worktree:${BILLING_WORKTREE}` }]
+            }
+          }
+        : { workstream: { id: 'ws-other', members: [] } }
+    )
+  }
+
+  function refuseInWorkstream(
+    harness: ReturnType<typeof createGateHarness>,
+    verb: string,
+    workstreamId: string
+  ): void {
+    harness.stores.rules.add(
+      {
+        text: `never ${verb} in ${workstreamId}`,
+        kind: 'action',
+        action: { verb, effect: 'refuse' },
+        scope: { kind: 'workstream', id: workstreamId }
+      },
+      'user'
+    )
+  }
+
+  it("binds a workstream's refuse to its member worktree, and not to a worktree outside it", async () => {
+    const harness = createGateHarness(userTurn('merge billing and web'))
+    withBillingWorkstream(harness)
+    refuseInWorkstream(harness, 'hostedReview.merge', 'ws-billing')
+    harness.stores.rules.add(
+      {
+        text: 'merge when green',
+        kind: 'action',
+        action: { verb: 'hostedReview.merge', effect: 'allow' },
+        scope: { kind: 'global', id: null }
+      },
+      'user'
+    )
+
+    const error = await gateError(
+      harness.gate.invoke(SESSION_ID, {
+        verb: 'hostedReview.merge',
+        args: { worktree: BILLING_WORKTREE }
+      })
+    )
+    expect(error.code).toBe('avatar_rule_refused')
+    await harness.gate.invoke(SESSION_ID, {
+      verb: 'hostedReview.merge',
+      args: { worktree: WEB_WORKTREE }
+    })
+    expect(harness.rpc.mutations().map((call) => call.params)).toEqual([
+      expect.objectContaining({ worktree: WEB_WORKTREE })
+    ])
+  })
+
+  it("binds a workstream's refuse to a loop in its member worktree", async () => {
+    const harness = createGateHarness(userTurn('steer the billing loop'))
+    withBillingWorkstream(harness)
+    refuseInWorkstream(harness, 'loops:steer', 'ws-billing')
+
+    const error = await gateError(
+      harness.gate.invoke(SESSION_ID, {
+        verb: 'loops:steer',
+        args: { loopId: 'loop-billing', text: 'focus on the parser' }
+      })
+    )
+    expect(error.code).toBe('avatar_rule_refused')
+    expect(harness.rpc.mutations()).toEqual([])
+  })
+
+  it('fails closed when workstream membership cannot be read', async () => {
+    const harness = createGateHarness(userTurn('steer the billing loop'))
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'workstream.list', () => {
+      throw new AvatarRpcCallError('runtime_unavailable', 'Workstreams are unavailable')
+    })
+    const error = await gateError(
+      harness.gate.invoke(SESSION_ID, {
+        verb: 'loops:steer',
+        args: { loopId: 'loop-billing', text: 'focus on the parser' }
+      })
+    )
+    expect(error.code).toBe('avatar_target_unresolved')
+    expect(harness.rpc.mutations()).toEqual([])
+  })
+
+  it("applies a project rule to an automation in that project, by its run context or its legacy repo's project", async () => {
+    const harness = createGateHarness(userTurn('edit the nightly automations'))
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'project.list', () => ({
+      projects: [{ id: 'proj-payments', sourceRepoIds: ['repo-billing'] }]
+    }))
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'automation.show', (params) => {
+      const id =
+        typeof params === 'object' && params !== null && 'id' in params ? String(params.id) : ''
+      const automations: Record<string, object> = {
+        'auto-context': {
+          id: 'auto-context',
+          projectId: 'repo-web',
+          runContext: { repoId: 'repo-web', projectId: 'proj-payments' }
+        },
+        'auto-legacy': { id: 'auto-legacy', projectId: 'repo-billing', runContext: null },
+        'auto-web': { id: 'auto-web', projectId: 'repo-web', runContext: null }
+      }
+      return { automation: automations[id] }
+    })
+    harness.stores.rules.add(
+      {
+        text: 'never edit payments automations',
+        kind: 'action',
+        action: { verb: 'automation.update', effect: 'refuse' },
+        scope: { kind: 'project', id: 'proj-payments' }
+      },
+      'user'
+    )
+    const update = (id: string) =>
+      harness.gate.invoke(SESSION_ID, {
+        verb: 'automation.update',
+        args: { id, updates: { name: 'renamed' } }
+      })
+
+    expect((await gateError(update('auto-context'))).code).toBe('avatar_rule_refused')
+    expect((await gateError(update('auto-legacy'))).code).toBe('avatar_rule_refused')
+    const outside = await update('auto-web').then(
+      () => null,
+      (error: unknown) => error
+    )
+    expect(outside instanceof AvatarGateError ? outside.code : null).not.toBe('avatar_rule_refused')
+  })
+})
+
 describe('AvatarGate targets on remote hosts', () => {
   it('reads a remote target by its kind on the owner host before mutating it', async () => {
     const harness = createGateHarness(inboxTurn([loopKey('loop-billing', REMOTE_HOST)]))
