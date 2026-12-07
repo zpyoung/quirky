@@ -110,18 +110,25 @@ export function optionsForStageDecision(
   }
 }
 
-function liveSessionIdsForRun(draft: Workstream): string[] {
+function endLiveSessionsInStage(stageState: StageRunState, at: string): string[] {
+  const ids: string[] = []
+  for (const session of stageState.sessions) {
+    if (session.endedAt === null) {
+      session.endedAt = at
+      ids.push(session.sessionId)
+    }
+  }
+  return ids
+}
+
+function liveSessionIdsForRun(draft: Workstream, at: string): string[] {
   const run = draft.pipelineRun
   if (!run) {
     return []
   }
   const ids: string[] = []
   for (const state of Object.values(run.stages)) {
-    for (const session of state.sessions) {
-      if (session.endedAt === null) {
-        ids.push(session.sessionId)
-      }
-    }
+    ids.push(...endLiveSessionsInStage(state, at))
   }
   return ids
 }
@@ -151,6 +158,7 @@ function passStageInDraft(
   stageState.status = 'passed'
   stageState.passedBy = passedBy
   stageState.finishedAt = at
+  const stopSessionIds = endLiveSessionsInStage(stageState, at)
   draft.activity.push({
     at,
     kind: 'stage-passed',
@@ -159,6 +167,7 @@ function passStageInDraft(
   })
   return emptyTransition({
     openNextStageAfterStageId: stage.id,
+    stopSessionIds,
     signals: ['stage-passed', 'stage-decision-settled']
   })
 }
@@ -193,7 +202,7 @@ export function applyStageDecisionOutcome(
   if (optionId === 'stop') {
     run.status = 'stopped'
     return emptyTransition({
-      stopSessionIds: liveSessionIdsForRun(draft),
+      stopSessionIds: liveSessionIdsForRun(draft, at),
       withdrawOtherRunDecisions: true,
       signals: ['pipeline-stopped', 'stage-decision-settled']
     })
@@ -204,9 +213,7 @@ export function applyStageDecisionOutcome(
     stageState.skippedBy = settledBy
     stageState.skipReason = answer.text?.trim() || stageState.skipReason || decision.question
     stageState.finishedAt = at
-    const stageLiveSessions = stageState.sessions
-      .filter((session) => session.endedAt === null)
-      .map((session) => session.sessionId)
+    const stageLiveSessions = endLiveSessionsInStage(stageState, at)
     draft.activity.push({
       at,
       kind: 'stage-skipped',

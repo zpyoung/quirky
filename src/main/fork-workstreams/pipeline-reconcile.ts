@@ -91,10 +91,19 @@ async function defaultPruneWorktrees(directory: string): Promise<void> {
   await gitExecFileAsync(['worktree', 'prune'], { cwd: directory }).catch(() => undefined)
 }
 
-async function cleanupGateGitArtifacts(workstream: Workstream, ports: ReconcilePorts): Promise<void> {
+type StageCleanupFailures = {
+  overlayFailed: boolean
+  failedTempWorktrees: { memberKey: string; path: string }[]
+}
+
+async function cleanupGateGitArtifacts(
+  workstream: Workstream,
+  ports: ReconcilePorts
+): Promise<Map<string, StageCleanupFailures>> {
+  const failuresByStage = new Map<string, StageCleanupFailures>()
   const run = workstream.pipelineRun
   if (!run) {
-    return
+    return failuresByStage
   }
   const restoreOverlay = ports.gitRestoreOverlay ?? defaultRestoreOverlay
   const removeTemp = ports.gitRemoveTempWorktree ?? defaultRemoveTempWorktree
@@ -106,18 +115,23 @@ async function cleanupGateGitArtifacts(workstream: Workstream, ports: ReconcileP
       continue
     }
 
+    let overlayFailed = false
     if (gateRun.overlay) {
       const member = workstream.members.find((m) => m.workspaceKey === gateRun.overlay?.memberKey)
       if (!member || isLocalHostId(member.hostId, workstream.ownerHostId)) {
         const resolved = await ports.resolveLocalWorkspace(gateRun.overlay.memberKey)
         if (resolved && resolved.kind === 'git') {
-          await restoreOverlay(resolved.path, gateRun.overlay.path).catch((error) => {
+          try {
+            await restoreOverlay(resolved.path, gateRun.overlay.path)
+          } catch (error) {
+            overlayFailed = true
             console.warn('[pipelines] failed to restore gate overlay on startup', error)
-          })
+          }
         }
       }
     }
 
+    const failedTempWorktrees: { memberKey: string; path: string }[] = []
     const prunedDirs = new Set<string>()
     for (const temp of gateRun.tempWorktrees) {
       const member = workstream.members.find((m) => m.workspaceKey === temp.memberKey)
@@ -126,16 +140,24 @@ async function cleanupGateGitArtifacts(workstream: Workstream, ports: ReconcileP
       }
       const resolved = await ports.resolveLocalWorkspace(temp.memberKey)
       if (resolved && resolved.kind === 'git') {
-        await removeTemp(resolved.path, temp.path).catch((error) => {
+        try {
+          await removeTemp(resolved.path, temp.path)
+        } catch (error) {
+          failedTempWorktrees.push(temp)
           console.warn('[pipelines] failed to remove temp worktree on startup', error)
-        })
+        }
         prunedDirs.add(resolved.path)
       }
     }
     for (const dir of prunedDirs) {
       await prune(dir)
     }
+
+    if (overlayFailed || failedTempWorktrees.length > 0) {
+      failuresByStage.set(stageState.stageId, { overlayFailed, failedTempWorktrees })
+    }
   }
+  return failuresByStage
 }
 
 function hasCapRoundFail(stage: PipelineStage, state: StageRunState): boolean {
@@ -206,9 +228,10 @@ export async function reconcilePipelinesOnStart(ports: ReconcilePorts): Promise<
       continue
     }
 
-    if (run.status === 'running') {
-      await cleanupGateGitArtifacts(workstream, ports)
-    }
+    const cleanupFailures =
+      run.status === 'running'
+        ? await cleanupGateGitArtifacts(workstream, ports)
+        : new Map<string, StageCleanupFailures>()
 
     const sessionsToStop: string[] = []
     const at = new Date(ports.now()).toISOString()
@@ -227,21 +250,31 @@ export async function reconcilePipelinesOnStart(ports: ReconcilePorts): Promise<
         }
 
         if (currentRun.status === 'running' && (state.status === 'checking-gate' || state.gateRun !== null)) {
+          const wasCheckingGate = state.status === 'checking-gate'
           const prior = state.gateRun?.priorStatus
           state.status =
             prior && prior !== 'checking-gate' ? prior : stage.rounds ? 'in-round' : 'open'
-          state.gateRun = null
-          state.gateResults = interruptedGateResult(draft)
-          state.consecutiveCheckErrors += 1
-          draft.activity.push({
-            at,
-            kind: 'stage-gate-failed',
-            summary: `${stage.name} gate check interrupted by restart`,
-            subject: stage.id
-          })
+          const failures = cleanupFailures.get(stage.id)
+          state.gateRun =
+            failures && state.gateRun
+              ? {
+                  ...state.gateRun,
+                  tempWorktrees: failures.failedTempWorktrees,
+                  overlay: failures.overlayFailed ? state.gateRun.overlay : null
+                }
+              : null
+          if (wasCheckingGate) {
+            state.gateResults = interruptedGateResult(draft)
+            state.consecutiveCheckErrors += 1
+            draft.activity.push({
+              at,
+              kind: 'stage-gate-failed',
+              summary: `${stage.name} gate check interrupted by restart`,
+              subject: stage.id
+            })
+          }
           mutated = true
         }
-
         const isCurrentStage = currentRun.status === 'running' && currentRun.currentStageId === stage.id
         if (!isCurrentStage) {
           for (const binding of state.sessions) {

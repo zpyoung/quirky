@@ -9,7 +9,8 @@ import type {
   PipelineRun,
   PipelineStage,
   StageDecisionKind,
-  StageRunState
+  StageRunState,
+  StageSessionBinding
 } from './workstream-pipeline-types'
 import type { Workstream } from './workstream-types'
 
@@ -69,6 +70,25 @@ function makeStageState(stageId: string, overrides: Partial<StageRunState> = {})
     openedAt: NOW,
     finishedAt: null,
     ...overrides
+  }
+}
+
+function makeSession(sessionId: string, endedAt: string | null = null): StageSessionBinding {
+  return {
+    sessionId,
+    role: 'work',
+    memberKey: null,
+    hostId: 'local',
+    surface: 'chat',
+    agent: 'claude',
+    model: 'sonnet',
+    family: 'claude',
+    castReason: 'default',
+    round: 1,
+    relaunchOf: null,
+    taintedAsAuthor: false,
+    startedAt: NOW,
+    endedAt
   }
 }
 
@@ -209,7 +229,10 @@ describe('optionsForStageDecision', () => {
 
 describe('applyStageDecisionOutcome', () => {
   it('handles stage-approval approve and send-back', () => {
-    const wsApprove = makeWorkstream({ gate: { kind: 'approval' } }, { status: 'waiting-on-you' })
+    const wsApprove = makeWorkstream(
+      { gate: { kind: 'approval' } },
+      { status: 'waiting-on-you', sessions: [makeSession('sess_1'), makeSession('sess_ended', NOW)] }
+    )
     const resApprove = applyStageDecisionOutcome(
       wsApprove,
       makeDecision('stage-approval'),
@@ -218,9 +241,11 @@ describe('applyStageDecisionOutcome', () => {
       LATER
     )
     expect(resApprove.openNextStageAfterStageId).toBe('stage-1')
+    expect(resApprove.stopSessionIds).toEqual(['sess_1'])
     expect(wsApprove.pipelineRun?.stages['stage-1'].status).toBe('passed')
     expect(wsApprove.pipelineRun?.stages['stage-1'].passedBy).toBe('approved')
-
+    expect(wsApprove.pipelineRun?.stages['stage-1'].sessions[0]?.endedAt).toBe(LATER)
+    expect(wsApprove.pipelineRun?.stages['stage-1'].sessions[1]?.endedAt).toBe(NOW)
     const wsSendBack = makeWorkstream({ gate: { kind: 'approval' } }, { status: 'waiting-on-you' })
     const resSendBack = applyStageDecisionOutcome(
       wsSendBack,
@@ -235,7 +260,7 @@ describe('applyStageDecisionOutcome', () => {
   })
 
   it('handles handoff-approval approve and send-back', () => {
-    const ws = makeWorkstream({}, { status: 'waiting-on-you' })
+    const ws = makeWorkstream({}, { status: 'waiting-on-you', sessions: [makeSession('sess_1')] })
     const res = applyStageDecisionOutcome(
       ws,
       makeDecision('handoff-approval'),
@@ -244,8 +269,9 @@ describe('applyStageDecisionOutcome', () => {
       LATER
     )
     expect(res.openNextStageAfterStageId).toBe('stage-1')
+    expect(res.stopSessionIds).toEqual(['sess_1'])
+    expect(ws.pipelineRun?.stages['stage-1'].sessions[0]?.endedAt).toBe(LATER)
     expect(ws.pipelineRun?.stages['stage-1'].status).toBe('passed')
-
     const wsBack = makeWorkstream({}, { status: 'waiting-on-you' })
     const resBack = applyStageDecisionOutcome(
       wsBack,
@@ -274,7 +300,7 @@ describe('applyStageDecisionOutcome', () => {
 
     const wsAccept = makeWorkstream(
       { rounds: { mode: 'check-then-fix', max: 3, stopOnNoProgress: true } },
-      { status: 'in-round' }
+      { status: 'in-round', sessions: [makeSession('sess_1')] }
     )
     const resAccept = applyStageDecisionOutcome(
       wsAccept,
@@ -284,6 +310,8 @@ describe('applyStageDecisionOutcome', () => {
       LATER
     )
     expect(resAccept.openNextStageAfterStageId).toBe('stage-1')
+    expect(resAccept.stopSessionIds).toEqual(['sess_1'])
+    expect(wsAccept.pipelineRun?.stages['stage-1'].sessions[0]?.endedAt).toBe(LATER)
     expect(wsAccept.pipelineRun?.stages['stage-1'].status).toBe('passed')
     expect(wsAccept.pipelineRun?.stages['stage-1'].passedBy).toBe('accepted')
   })
@@ -321,7 +349,7 @@ describe('applyStageDecisionOutcome', () => {
   })
 
   it('handles stage-skip skip (by liaison or user) and keep', () => {
-    const wsSkip = makeWorkstream({}, { status: 'open' })
+    const wsSkip = makeWorkstream({}, { status: 'open', sessions: [makeSession('sess_1')] })
     const resSkip = applyStageDecisionOutcome(
       wsSkip,
       makeDecision('stage-skip'),
@@ -330,10 +358,11 @@ describe('applyStageDecisionOutcome', () => {
       LATER
     )
     expect(resSkip.openNextStageAfterStageId).toBe('stage-1')
+    expect(resSkip.stopSessionIds).toEqual(['sess_1'])
+    expect(wsSkip.pipelineRun?.stages['stage-1'].sessions[0]?.endedAt).toBe(LATER)
     expect(wsSkip.pipelineRun?.stages['stage-1'].status).toBe('skipped')
     expect(wsSkip.pipelineRun?.stages['stage-1'].skippedBy).toBe('liaison')
     expect(wsSkip.pipelineRun?.stages['stage-1'].skipReason).toBe('Docs only')
-
     const wsKeep = makeWorkstream({}, { status: 'waiting-on-you' })
     const resKeep = applyStageDecisionOutcome(
       wsKeep,

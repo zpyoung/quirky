@@ -142,6 +142,40 @@ export function createPipelineRunRecord(args: {
   }
 }
 
+export function findCarriedOverLockedTests(
+  oldRun: PipelineRun | null,
+  definition: PipelineDefinition,
+  startStageId: string
+): { oldStageId: string; newStageId: string; lockedTest: LockedTest }[] {
+  if (!oldRun) {
+    return []
+  }
+  const startIndex = definition.stages.findIndex((stage) => stage.id === startStageId)
+  if (startIndex <= 0) {
+    return []
+  }
+  const oldPassedByName = new Map<string, StageRunState>()
+  for (const oldStage of oldRun.definition.stages) {
+    const oldState = oldRun.stages[oldStage.id]
+    if (oldState?.status === 'passed') {
+      oldPassedByName.set(oldStage.name, oldState)
+    }
+  }
+  const carried: { oldStageId: string; newStageId: string; lockedTest: LockedTest }[] = []
+  for (let index = 0; index < startIndex; index += 1) {
+    const stage = definition.stages[index]!
+    const matchedPassed = oldPassedByName.get(stage.name)
+    if (matchedPassed?.lockedTest) {
+      carried.push({
+        oldStageId: matchedPassed.stageId,
+        newStageId: stage.id,
+        lockedTest: { ...matchedPassed.lockedTest }
+      })
+    }
+  }
+  return carried
+}
+
 export function isLocalHostId(hostId: string, ownerHostId: string): boolean {
   return hostId === LOCAL_EXECUTION_HOST_ID || hostId === ownerHostId
 }
@@ -335,6 +369,18 @@ export async function defaultReadTreeFingerprint(directory: string): Promise<str
     ])
     const statusHash = createHash('sha256').update(statusOut, 'utf8').digest('hex')
     return `${head ?? 'unborn'}:${statusHash}`
+  } catch {
+    return null
+  }
+}
+
+export async function defaultReadGitDirty(directory: string): Promise<boolean | null> {
+  try {
+    const { stdout } = await gitExecFileAsync(
+      ['status', '--porcelain=v1', '--untracked-files=all'],
+      { cwd: directory }
+    )
+    return stdout.trim().length > 0
   } catch {
     return null
   }
