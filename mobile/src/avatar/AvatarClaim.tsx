@@ -30,19 +30,19 @@ export function checkedClaimText(check: AvatarCheck): string {
 // a narrow no-break space ends the chip so the punctuation after it can't wrap onto its own line
 function Chip({
   edges,
-  testID,
+  kind,
   style,
   text
 }: {
   edges: ClaimMarkerEdges
-  testID: string
+  kind: 'checked' | 'relayed'
   style: StyleProp<TextStyle>
   text: string
 }) {
   return (
     <Text>
       {edges.before}
-      <Text testID={testID} style={style}>{`\u2009${text}\u202F`}</Text>
+      <Text testID={`avatar-claim-${kind}`} style={style}>{`\u2009${text}\u202F`}</Text>
       {edges.after}
     </Text>
   )
@@ -79,7 +79,7 @@ function CheckedClaim({
   return (
     <Chip
       edges={edges}
-      testID="avatar-claim-checked"
+      kind="checked"
       style={[styles.chip, styles.checked]}
       text={`✓ ${checkedClaimText(check)}`}
     />
@@ -113,7 +113,7 @@ function RelayedClaim({ id, edges }: { id: string; edges: ClaimMarkerEdges }) {
   return (
     <Chip
       edges={edges}
-      testID="avatar-claim-relayed"
+      kind="relayed"
       style={[styles.chip, styles.relayed]}
       text={`per ${cited.source} · ${age}`}
     />
