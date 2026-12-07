@@ -124,7 +124,7 @@ export type ComposerWorkspace = {
 export type ComposerMentions = {
   /** Every agent but this chat's. */
   agents: readonly AgentMentionTarget[]
-  /** Asks for a fresh list; called when an `@` list opens. */
+  /** Asks for a fresh list; called when an `@@` list opens. */
   refresh(): void
 }
 
