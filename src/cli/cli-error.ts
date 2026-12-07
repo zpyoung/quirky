@@ -1,3 +1,4 @@
+import { AGENT_MENTION_ERROR_CODES } from '../shared/agent-mention-types'
 import { computerUseErrorRecoveryData } from '../shared/computer-use-error-recovery'
 import {
   matchAutomationOwnerConflict,
@@ -279,11 +280,49 @@ function withExecutableConfirmation(
   )
 }
 
+const LIST_HANDLES = 'quirky chat handles'
+
+/** The same ping without `--reply-to`, which the runtime asks for when the replied-to ping is unknown. */
+function pingWithoutReplyTo(args: readonly string[] | undefined): string | null {
+  if (!args || args[0] !== 'chat' || args[1] !== 'ping') {
+    return null
+  }
+  const kept = args.filter(
+    (arg, index) =>
+      arg !== '--reply-to' && args[index - 1] !== '--reply-to' && !arg.startsWith('--reply-to=')
+  )
+  return kept.length === args.length
+    ? null
+    : `quirky ${kept.map(quoteCliCommandArgument).join(' ')}`
+}
+
+/** Follow-ups specific to an `agentMention.*` refusal; null when the reason is not one with its own step. */
+function mentionNextSteps(reason: string, context: CliErrorContext): NextStep[] | null {
+  switch (reason) {
+    case AGENT_MENTION_ERROR_CODES.handleUnknown:
+    case AGENT_MENTION_ERROR_CODES.targetUnreachable:
+    case AGENT_MENTION_ERROR_CODES.undelivered:
+      return [{ command: LIST_HANDLES, why: 'list the agents you can ping' }]
+    case AGENT_MENTION_ERROR_CODES.handleTaken:
+      return [{ command: LIST_HANDLES, why: 'see which handles are taken' }]
+    case AGENT_MENTION_ERROR_CODES.replyUnknown: {
+      const resend = pingWithoutReplyTo(context.rawArgs)
+      return resend ? [{ command: resend, why: 'send it as a new ping' }] : null
+    }
+    default:
+      return null
+  }
+}
+
 /** Generic follow-ups for a stable code whose error carried none, so an agent always has a next move. */
 function genericNextSteps(
   normalized: { code: StableErrorCode; reason: string },
   context: CliErrorContext
 ): NextStep[] {
+  const mention = mentionNextSteps(normalized.reason, context)
+  if (mention) {
+    return mention
+  }
   const command = context.commandPath?.join(' ')
   const schemaStep: NextStep = {
     command: command ? `quirky schema ${command}` : 'quirky schema',

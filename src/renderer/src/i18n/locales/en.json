@@ -19566,7 +19566,7 @@
         "mentionReplyTo": "Reply to @{{handle}}",
         "mentionAgentTo": "Agent pinged @{{handle}}",
         "mentionTo": "To @{{handle}}",
-        "mentionReplied": "@{{handle}} replied",
+        "mentionReplied": "Reply from @{{handle}}",
         "pingFrom": "Ping from @{{handle}}",
         "replyFrom": "Reply from @{{handle}}"
       },
