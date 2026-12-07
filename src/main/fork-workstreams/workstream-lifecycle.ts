@@ -195,13 +195,21 @@ export class WorkstreamLifecycle {
     homeWorkspaceId: string | null,
     hooks: WorkstreamLifecyclePipelineHooks | undefined
   ): Promise<void> {
+    let recordRemoved = false
     await this.book.serialize(id, async () => {
       const current = this.book.require(id)
       await hooks?.onWorkstreamClosed?.(current).catch(() => undefined)
       await this.ports.releaseWorkers?.(current.runId).catch(() => undefined)
-      await this.book.remove(id).catch(() => undefined)
+      try {
+        await this.book.remove(id)
+        recordRemoved = true
+      } catch (error) {
+        console.warn('[workstreams] could not remove rolled-back workstream record', id, error)
+      }
     })
-    await this.discardPartialCreate(folderPath, homeWorkspaceId)
+    if (recordRemoved) {
+      await this.discardPartialCreate(folderPath, homeWorkspaceId)
+    }
   }
 
   /** Starts the orchestrator for the record's current session id and settles its state. The caller holds the record's lock. */

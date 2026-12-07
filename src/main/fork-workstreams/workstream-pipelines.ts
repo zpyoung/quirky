@@ -2397,7 +2397,7 @@ export class WorkstreamPipelines {
         const diffNumstat = await this.readGitDiffNumstat(resolved.path, workstream.branchBase)
         const dirty = await this.readGitDirty(resolved.path)
         const gitStateUnreadable =
-          head === null || dirty === null || (changedFiles === null && diffNumstat === null)
+          head === null || dirty === null || changedFiles === null || diffNumstat === null
         if (gitStateUnreadable) {
           changedMembers.push(member)
           continue

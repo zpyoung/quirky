@@ -68,7 +68,12 @@ async function defaultRestoreOverlay(directory: string, relPath: string): Promis
     throw new Error(`Invalid overlay path: ${relPath}`)
   }
   await stat(directory)
-  await gitExecFileAsync(['rev-parse', '--is-inside-work-tree'], { cwd: directory })
+  const insideWorkTree = await gitExecFileAsync(['rev-parse', '--is-inside-work-tree'], {
+    cwd: directory
+  })
+  if (insideWorkTree.stdout.trim() !== 'true') {
+    throw new Error(`Not inside a git work tree: ${directory}`)
+  }
   const inHead = await gitExecFileAsync(['cat-file', '-e', `HEAD:${resolved.gitRelPath}`], {
     cwd: directory
   })
