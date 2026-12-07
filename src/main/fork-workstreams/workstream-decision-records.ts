@@ -4,6 +4,7 @@ import {
   type Decision,
   type DecisionOption,
   type DecisionSettlement,
+  type DecisionState,
   type LiaisonSignal,
   type LiaisonSignalKind,
   type StandingRule
@@ -14,10 +15,12 @@ import {
 } from '../../shared/fork-workstreams/workstream-decision-rules'
 import type {
   Workstream,
+  WorkstreamDecisionListResult,
   WorkstreamDecisionRequestParams,
   WorkstreamDecisionSettleParams
 } from '../../shared/fork-workstreams/workstream-types'
 import { PublicRpcError } from '../runtime/rpc/public-rpc-error'
+import { liaisonAvatarRules, workstreamAvatarRules } from './workstream-avatar-rules'
 import { workstreamError } from './workstream-escalation-port'
 
 export type UserAnswer = { optionId: string | null; text: string | null; label: string }
@@ -272,7 +275,23 @@ export function retirePrecedent(draft: Workstream, replaced: DecisionSettlement,
   }
 }
 
-/** Settles a decision for the liaison on a user answer or a standing rule it cites; a floor decision is never the liaison's to settle. */
+/** The ledger as `workstream.decisionList` returns it, with the avatar rules that guide the liaison when there are any. */
+export function decisionListOf(
+  workstream: Workstream,
+  state: DecisionState | undefined
+): WorkstreamDecisionListResult {
+  const decisions = (workstream.decisions ?? []).filter(
+    (decision) => state === undefined || decision.state === state
+  )
+  const avatarRules = liaisonAvatarRules(workstream)
+  return {
+    decisions: structuredClone(decisions),
+    rules: structuredClone(workstream.rules ?? []),
+    ...(avatarRules.length === 0 ? {} : { avatarRules })
+  }
+}
+
+/** Settles a decision for the liaison on a user answer, a standing rule or a guiding avatar rule it cites; a floor decision is never the liaison's to settle. */
 export function settleByLiaison(
   draft: Workstream,
   params: WorkstreamDecisionSettleParams,
@@ -290,10 +309,10 @@ export function settleByLiaison(
     )
   }
   requireState(decision, 'awaiting-liaison')
-  if (!precedentAllows(draft, decision, params.precedentId)) {
+  if (!precedentAllows(draft, decision, params.precedentId, workstreamAvatarRules(draft))) {
     throw workstreamError(
       'precedent_not_allowed',
-      'Cite one of your earlier answers or a standing rule.',
+      'Cite one of your earlier answers, a standing rule or a confirmed avatar rule.',
       {
         precedentId: params.precedentId
       }

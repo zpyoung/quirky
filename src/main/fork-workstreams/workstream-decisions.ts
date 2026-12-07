@@ -30,6 +30,7 @@ import {
   type DecisionTarget
 } from './workstream-decision-asks'
 import {
+  decisionListOf,
   decisionSignal,
   enforceDecisionCap,
   findReplayedRequest,
@@ -319,10 +320,7 @@ export class WorkstreamDecisions {
   ): WorkstreamDecisionListResult {
     const workstreamId = this.deps.workstreams.resolveId(params.id, caller)
     const { workstream } = this.deps.workstreams.get(workstreamId)
-    const decisions = (workstream.decisions ?? []).filter(
-      (decision) => params.state === undefined || decision.state === params.state
-    )
-    return { decisions: structuredClone(decisions), rules: structuredClone(workstream.rules ?? []) }
+    return decisionListOf(workstream, params.state)
   }
 
   async addRule(

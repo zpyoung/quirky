@@ -20,6 +20,10 @@ import {
   structuredAgentSessionPaneKey,
   structuredAgentSessionTabId
 } from '../../shared/structured-agent-session-projection'
+import type { AvatarRule } from '../../shared/avatar/avatar-types'
+import { composeWorktreeId } from '../../shared/worktree/id'
+import { createWorkstreamAvatarRuleSource } from '../avatar/avatar-liaison-rules'
+import { setWorkstreamAvatarRuleSource } from './workstream-avatar-rules'
 import { decisionRequestId, parseDecisionRequestId } from './workstream-decision-asks'
 import {
   WorkstreamDecisions,
@@ -854,6 +858,100 @@ describe('WorkstreamDecisions', () => {
         decisions.list({ state: 'awaiting-liaison' }, AS_LIAISON).decisions.map((d) => d.question)
       ).toEqual(['open one'])
       expect(decisions.list({}, AS_USER).rules).toEqual([])
+    })
+  })
+
+  describe('avatar rules', () => {
+    function avatarRule(id: string, overrides: Partial<AvatarRule> = {}): AvatarRule {
+      return {
+        id,
+        text: `Rule ${id}`,
+        kind: 'judgment',
+        action: null,
+        scope: { kind: 'project', id: 'proj_1' },
+        coversKinds: ['workstream-decision'],
+        state: 'active',
+        createdBy: 'avatar',
+        createdAt: 1,
+        confirmedAt: 2,
+        removedAt: null,
+        ...overrides
+      }
+    }
+
+    beforeEach(() => {
+      // the source reads the project through the one repo the members share
+      store.members = [
+        {
+          hostId: 'local',
+          workspaceKey: `worktree:${composeWorktreeId('repo_1', '/src/acme')}`,
+          ownership: 'owned',
+          repoIdentity: null,
+          branch: null,
+          addedAt: new Date(NOW).toISOString(),
+          addedBy: 'orchestrator'
+        }
+      ]
+      setWorkstreamAvatarRuleSource(
+        createWorkstreamAvatarRuleSource({
+          activeRules: () => [
+            avatarRule('arule_confirmed'),
+            avatarRule('arule_proposed', { state: 'proposed', confirmedAt: null }),
+            avatarRule('arule_refuse', {
+              kind: 'action',
+              action: { verb: 'worktree.rm', effect: 'refuse' },
+              coversKinds: null
+            }),
+            avatarRule('arule_other_repo', { scope: { kind: 'repo', id: 'repo_2' } })
+          ],
+          listProjects: () => [{ id: 'proj_1', sourceRepoIds: ['repo_1'] }]
+        })
+      )
+    })
+
+    afterEach(() => {
+      setWorkstreamAvatarRuleSource(null)
+    })
+
+    it('settles on a confirmed avatar rule scoped to the workstream project', async () => {
+      const asked = await request()
+
+      const { decision } = await decisions.settle(
+        { decisionId: asked.id, optionId: 'helper', precedentId: 'arule_confirmed' },
+        AS_LIAISON
+      )
+
+      expect(decision.settlement).toMatchObject({ by: 'liaison', precedentId: 'arule_confirmed' })
+    })
+
+    it('refuses an unconfirmed, narrowing or out-of-scope avatar rule as precedent', async () => {
+      const asked = await request()
+
+      for (const precedentId of ['arule_proposed', 'arule_refuse', 'arule_other_repo']) {
+        await expect(
+          decisions.settle({ decisionId: asked.id, optionId: 'helper', precedentId }, AS_LIAISON)
+        ).rejects.toMatchObject({ reason: 'precedent_not_allowed' })
+      }
+      expect(byId(asked.id).state).toBe('awaiting-liaison')
+    })
+
+    it('lists only the rules that guide the liaison, apart from its own', () => {
+      const listed = decisions.list({}, AS_LIAISON)
+
+      expect(listed.rules).toEqual([])
+      expect(listed.avatarRules).toEqual([
+        {
+          id: 'arule_confirmed',
+          text: 'Rule arule_confirmed',
+          scope: { kind: 'project', id: 'proj_1' }
+        }
+      ])
+    })
+
+    it('leaves avatarRules out where no avatar runs', () => {
+      setWorkstreamAvatarRuleSource(null)
+
+      expect(decisions.list({}, AS_LIAISON)).not.toHaveProperty('avatarRules')
     })
   })
 

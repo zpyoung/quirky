@@ -2,13 +2,13 @@ import { z } from 'zod'
 import {
   inboxItemRuleContext,
   scopeNeedsItemHost,
+  workstreamRepoId,
   type AvatarRuleContext
 } from '../../shared/avatar/avatar-rules'
 import type { AvatarTargetState } from '../../shared/avatar/avatar-verb-definition'
 import type { AvatarRule, AvatarTarget, InboxItem } from '../../shared/avatar/avatar-types'
 import { localWatcherTarget } from '../../shared/avatar/avatar-verb-arg-schemas'
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
-import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
 import type { AvatarRpcPort } from './avatar-rpc-port'
 
 /** A mutation's target as its owner host reported it: canonical id, repo and rule scope. */
@@ -250,17 +250,6 @@ async function workspaceWorkstream(
   return records.find((record) => workstreamWorkspaceIds(record).includes(workspaceId))?.id ?? null
 }
 
-/** The one repo every worktree of the workstream sits in, or null when they span several or none. */
-function workstreamRepo(workstream: WorkstreamRecord): string | null {
-  const repos = new Set(
-    (workstream.members ?? []).flatMap((member) => {
-      const scope = parseWorkspaceKey(member.workspaceKey)
-      return scope?.type === 'worktree' ? [getRepoIdFromWorktreeId(scope.worktreeId)] : []
-    })
-  )
-  return repos.size === 1 ? [...repos][0] : null
-}
-
 /**
  * Reads a mutation's target on its owner host with the target kind's read, so rule scope and
  * irreversibility use the host's own answer. Throws `AvatarTargetUnresolvedError` when the host
@@ -285,7 +274,7 @@ export async function resolveAvatarTarget(
     }
     case 'workstream': {
       const workstream = await readWorkstream(rpc, target, target.id)
-      const repoId = workstreamRepo(workstream)
+      const repoId = workstreamRepoId(workstream.members ?? [])
       return resolved(target, workstream.id, repoId, {
         workstreamId: workstream.id,
         projectId: repoId === null ? null : await repoProject(rpc, target, repoId)

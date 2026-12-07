@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import type { WorkstreamAvatarRules } from '../avatar/avatar-rules'
+import type { AvatarRule } from '../avatar/avatar-types'
 import type {
   Decision,
   DecisionSettlement,
@@ -167,6 +169,69 @@ describe('precedentAllows', () => {
   it('reads a record without ledger fields as having no precedent', () => {
     const bare = record({ decisions: undefined, rules: undefined })
     expect(precedentAllows(bare, target, 'rule_1')).toBe(false)
+  })
+})
+
+describe('precedentAllows with avatar rules', () => {
+  const target = decision({ id: 'dec_target' })
+
+  function avatarRule(overrides: Partial<AvatarRule> = {}): AvatarRule {
+    return {
+      id: 'arule_1',
+      text: 'Prefer the smaller migration',
+      kind: 'judgment',
+      action: null,
+      scope: { kind: 'repo', id: 'repo_1' },
+      coversKinds: ['workstream-decision'],
+      state: 'active',
+      createdBy: 'avatar',
+      createdAt: 1,
+      confirmedAt: 2,
+      removedAt: null,
+      ...overrides
+    }
+  }
+
+  function cites(candidate: AvatarRule): boolean {
+    const avatar: WorkstreamAvatarRules = {
+      rules: [candidate],
+      context: { workstreamId: 'ws_1', repoId: 'repo_1', projectId: 'proj_1' }
+    }
+    return precedentAllows(record({ decisions: [target] }), target, candidate.id, avatar)
+  }
+
+  it('allows a confirmed rule scoped to the workstream, its repo, its project or global', () => {
+    expect(cites(avatarRule({ scope: { kind: 'workstream', id: 'ws_1' } }))).toBe(true)
+    expect(cites(avatarRule())).toBe(true)
+    expect(cites(avatarRule({ scope: { kind: 'project', id: 'proj_1' } }))).toBe(true)
+    expect(cites(avatarRule({ scope: { kind: 'global', id: null } }))).toBe(true)
+    expect(
+      cites(avatarRule({ kind: 'action', action: { verb: 'worktree.rm', effect: 'allow' } }))
+    ).toBe(true)
+  })
+
+  it('refuses a rule you never confirmed, a narrowing rule, an out-of-scope rule and a removed one', () => {
+    expect(cites(avatarRule({ confirmedAt: null, state: 'proposed' }))).toBe(false)
+    expect(cites(avatarRule({ confirmedAt: null }))).toBe(false)
+    expect(
+      cites(avatarRule({ kind: 'action', action: { verb: 'worktree.rm', effect: 'refuse' } }))
+    ).toBe(false)
+    expect(
+      cites(
+        avatarRule({ kind: 'action', action: { verb: 'worktree.rm', effect: 'addIrreversible' } })
+      )
+    ).toBe(false)
+    expect(cites(avatarRule({ scope: { kind: 'repo', id: 'repo_2' } }))).toBe(false)
+    expect(cites(avatarRule({ scope: { kind: 'workstream', id: 'ws_2' } }))).toBe(false)
+    expect(cites(avatarRule({ state: 'removed', removedAt: 3 }))).toBe(false)
+  })
+
+  it('takes a rule you made as confirmed', () => {
+    expect(cites(avatarRule({ createdBy: 'user', confirmedAt: null }))).toBe(true)
+  })
+
+  it('refuses an avatar rule id when the caller passes no avatar rules', () => {
+    expect(precedentAllows(record({ decisions: [target] }), target, 'arule_1')).toBe(false)
   })
 })
 

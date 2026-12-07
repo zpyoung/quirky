@@ -23,6 +23,7 @@ import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { bindAvatarRuntime } from '../runtime/rpc/methods/avatar'
 import { onStructuredAgentSessionHostInstalled } from '../runtime/structured-agent-session-runtime'
 import { createFleetEnvironmentTransport } from '../fork-heimdall/fleet-environment-transport'
+import { setWorkstreamAvatarRuleSource } from '../fork-workstreams/workstream-avatar-rules'
 import { avatarHoldFor, createAvatarAuthority, onAvatarItemResolved } from './avatar-authority'
 import { dismissAvatarNotification, dispatchAvatarBatchNotice } from './avatar-batch-notice'
 import type { AvatarGate } from './avatar-gate'
@@ -35,6 +36,7 @@ import {
 } from './avatar-home'
 import { createAvatarPresenceRelease } from './avatar-hold-startup'
 import { AvatarInbox } from './avatar-inbox'
+import { createWorkstreamAvatarRuleSource } from './avatar-liaison-rules'
 import { bindAvatarLaunch } from './avatar-launch-binding'
 import { AvatarPass } from './avatar-pass'
 import { AvatarPresence } from './avatar-presence'
@@ -282,6 +284,12 @@ export function startAvatar(
     homeWorkspaceIds: () => avatarHomeWorkspaceIds(avatar.state().homeWorkspaceKey)
   })
   setHostsAvatarRuntime(true)
+  setWorkstreamAvatarRuleSource(
+    createWorkstreamAvatarRuleSource({
+      activeRules: () => stores.rules.listActive(),
+      listProjects: () => runtime.listProjects()
+    })
+  )
   store.onSettingsChanged((updates) => {
     if (updates.avatar !== undefined) {
       collection.apply(avatarSettings(store).enabled)
@@ -296,6 +304,7 @@ export function startAvatar(
   app.once('will-quit', () => {
     setAvatarSessionIdProvider(null)
     setHostsAvatarRuntime(false)
+    setWorkstreamAvatarRuleSource(null)
     collection.apply(false)
     presence.dispose()
     userActions.dispose()

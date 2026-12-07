@@ -9,6 +9,7 @@ import {
   type LiaisonState
 } from '../../shared/fork-workstreams/workstream-decision-types'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
+import { liaisonAvatarRules } from './workstream-avatar-rules'
 import { readWorkstreamDoc } from './workstream-folder'
 import type { WorkstreamRecordBook } from './workstream-record-book'
 import type {
@@ -90,7 +91,8 @@ export class WorkstreamLiaisonLifecycle {
     const preamble = buildLiaisonPreamble({
       workstreamName: record.name,
       folderPath: record.home.folderPath,
-      mode
+      mode,
+      avatarRules: liaisonAvatarRules(record)
     })
     const brief =
       mode === 'fresh' ? (await readWorkstreamDoc(record.home.folderPath, 'brief')).trim() : ''

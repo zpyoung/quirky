@@ -8,6 +8,8 @@ import {
   type InboxItemKind,
   type RuleScope
 } from './avatar-types'
+import { parseWorkspaceKey } from '../workspace-scope'
+import { getRepoIdFromWorktreeId } from '../worktree/id'
 
 /** Where a call or item sits, for matching rule scopes. Unknown parts are null. */
 export type AvatarRuleContext = {
@@ -58,6 +60,36 @@ export function ruleIsNarrowing(rule: Pick<AvatarRule, 'kind' | 'action'>): bool
     rule.action !== null &&
     (rule.action.effect === 'refuse' || rule.action.effect === 'addIrreversible')
   )
+}
+
+/** An avatar rule as a workstream's liaison sees it: what it may cite and read, nothing more. */
+export type LiaisonAvatarRule = Pick<AvatarRule, 'id' | 'text' | 'scope'>
+
+/** The avatar's live rules, with the rule context of the workstream they are read for. */
+export type WorkstreamAvatarRules = {
+  rules: readonly AvatarRule[]
+  context: AvatarRuleContext
+}
+
+/**
+ * The avatar rules a workstream's liaison may rely on: confirmed, active, authorizing rather than
+ * narrowing, and scoped to the workstream, its repo or project, or global.
+ */
+export function rulesGuidingLiaison(source: WorkstreamAvatarRules): AvatarRule[] {
+  return source.rules.filter(
+    (rule) => ruleIsConfirmed(rule) && !ruleIsNarrowing(rule) && ruleApplies(rule, source.context)
+  )
+}
+
+/** The one repo every worktree member sits in, or null when they span several or there are none. */
+export function workstreamRepoId(members: readonly { workspaceKey: string }[]): string | null {
+  const repos = new Set(
+    members.flatMap((member) => {
+      const scope = parseWorkspaceKey(member.workspaceKey)
+      return scope?.type === 'worktree' ? [getRepoIdFromWorktreeId(scope.worktreeId)] : []
+    })
+  )
+  return repos.size === 1 ? [...repos][0] : null
 }
 
 /**
