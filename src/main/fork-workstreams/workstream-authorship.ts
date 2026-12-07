@@ -1,20 +1,29 @@
-import { createHash } from 'node:crypto'
-import { realpath } from 'node:fs/promises'
-import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { resolve } from 'node:path'
 import type { TurnChangesFile } from '../../shared/agent-session-journal-v1-items'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import type {
   AuthorRecord,
   ModelFamily,
-  StageSessionBinding,
   StageSessionRole
 } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type { Member, Workstream } from '../../shared/fork-workstreams/workstream-types'
-import { gitExecFileAsync } from '../git/runner'
 import type {
   TurnObserverListener,
   TurnObserverUnattributedReason
 } from '../native-chat/agent-session-wire/structured-agent-session-turn-observer'
+import {
+  defaultTreeFingerprint,
+  inferModelFamily,
+  isPreTrackingSession,
+  needsAuthorUpsert,
+  pairInside,
+  pairsOverlap,
+  pathPair,
+  stageBindings,
+  upsertAuthorInDraft
+} from './workstream-authorship-records'
+
+export { authorFamilies, isAuthor } from './workstream-authorship-records'
 
 export type AuthorshipSessionInfo = {
   agent: string
@@ -58,214 +67,6 @@ export type WorkstreamAuthorshipDeps = {
   now?: () => number
 }
 
-function parseTimestampMs(value: number | string | null | undefined): number | null {
-  if (value === null || value === undefined) {
-    return null
-  }
-  if (typeof value === 'number') {
-    return Number.isFinite(value) ? value : null
-  }
-  const parsed = Date.parse(value)
-  return Number.isFinite(parsed) ? parsed : null
-}
-
-function isPreTrackingSession(
-  workstream: Workstream,
-  startedAt: number | string | null | undefined
-): boolean {
-  const trackedMs = parseTimestampMs(workstream.authorshipTrackedSince ?? null)
-  const startedMs = parseTimestampMs(startedAt)
-  return trackedMs !== null && startedMs !== null && startedMs < trackedMs
-}
-
-function stageBindings(workstream: Workstream): StageSessionBinding[] {
-  const stages = workstream.pipelineRun?.stages
-  if (!stages) {
-    return []
-  }
-  return Object.values(stages).flatMap((stage) => stage.sessions)
-}
-
-function isFailSafeBindingAuthor(workstream: Workstream, binding: StageSessionBinding): boolean {
-  if (binding.taintedAsAuthor || binding.surface === 'terminal') {
-    return true
-  }
-  return binding.memberKey !== null && isPreTrackingSession(workstream, binding.startedAt)
-}
-
-/** True when `sessionId` counts as an author of any member of `workstream`. */
-export function isAuthor(workstream: Workstream, sessionId: string): boolean {
-  for (const records of Object.values(workstream.authorship ?? {})) {
-    if (records.some((record) => record.sessionId === sessionId)) {
-      return true
-    }
-  }
-  return stageBindings(workstream).some(
-    (binding) => binding.sessionId === sessionId && isFailSafeBindingAuthor(workstream, binding)
-  )
-}
-
-/** Deduplicated model families of every author recorded for `memberKeys` on `workstream`. */
-export function authorFamilies(
-  workstream: Workstream,
-  memberKeys: readonly string[]
-): ModelFamily[] {
-  const memberSet = new Set(memberKeys)
-  const families = new Set<ModelFamily>()
-  for (const memberKey of memberKeys) {
-    for (const record of workstream.authorship?.[memberKey] ?? []) {
-      families.add(record.family ?? 'unknown')
-    }
-  }
-  for (const binding of stageBindings(workstream)) {
-    if (
-      binding.memberKey !== null &&
-      memberSet.has(binding.memberKey) &&
-      isFailSafeBindingAuthor(workstream, binding)
-    ) {
-      families.add(binding.family ?? 'unknown')
-    }
-  }
-  return [...families]
-}
-
-function inferModelFamily(
-  agent: string | undefined,
-  model: string | null | undefined
-): ModelFamily {
-  const normalizedModel = model?.trim().toLowerCase() ?? ''
-  if (normalizedModel) {
-    if (
-      normalizedModel.startsWith('claude-') ||
-      normalizedModel.includes('opus') ||
-      normalizedModel.includes('sonnet') ||
-      normalizedModel.includes('haiku')
-    ) {
-      return 'claude'
-    }
-    if (
-      normalizedModel.startsWith('gpt-') ||
-      /^o[134](?:$|-)/.test(normalizedModel) ||
-      normalizedModel.startsWith('codex')
-    ) {
-      return 'openai'
-    }
-    if (normalizedModel.startsWith('gemini-') || normalizedModel === 'gemini') {
-      return 'gemini'
-    }
-    if (normalizedModel.startsWith('grok-') || normalizedModel === 'grok') {
-      return 'grok'
-    }
-    if (normalizedModel.startsWith('deepseek')) {
-      return 'deepseek'
-    }
-    if (normalizedModel.startsWith('qwen')) {
-      return 'qwen'
-    }
-    if (normalizedModel.startsWith('mistral')) {
-      return 'mistral'
-    }
-    if (normalizedModel.startsWith('kimi')) {
-      return 'kimi'
-    }
-  }
-  const normalizedAgent = agent?.trim().toLowerCase() ?? ''
-  if (normalizedAgent === 'claude') {
-    return 'claude'
-  }
-  if (normalizedAgent === 'codex') {
-    return 'openai'
-  }
-  if (normalizedAgent === 'gemini') {
-    return 'gemini'
-  }
-  if (normalizedAgent === 'grok') {
-    return 'grok'
-  }
-  return 'unknown'
-}
-
-async function defaultTreeFingerprint(directory: string): Promise<string | null> {
-  try {
-    const { stdout: statusOut } = await gitExecFileAsync(
-      ['status', '--porcelain=v1', '--untracked-files=all'],
-      { cwd: directory }
-    )
-    const head = await gitExecFileAsync(['rev-parse', 'HEAD'], { cwd: directory })
-      .then((res) => res.stdout.trim())
-      .catch(() => 'unborn')
-    const statusHash = createHash('sha256').update(statusOut).digest('hex')
-    return `${head}:${statusHash}`
-  } catch {
-    return null
-  }
-}
-
-function isInsidePath(root: string, target: string): boolean {
-  const rel = relative(root, target)
-  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
-}
-
-function upsertAuthorInDraft(
-  draft: Workstream,
-  memberKey: string,
-  entry: AuthorRecord
-): boolean {
-  let changed = false
-  const authorship = draft.authorship ?? {}
-  const existingList = authorship[memberKey] ?? []
-  const index = existingList.findIndex((candidate) => candidate.sessionId === entry.sessionId)
-  if (index === -1) {
-    draft.authorship = {
-      ...authorship,
-      [memberKey]: [...existingList, entry]
-    }
-    changed = true
-  } else {
-    const existing = existingList[index]!
-    if (!existing.attributed && entry.attributed) {
-      const updated = [...existingList]
-      updated[index] = { ...existing, attributed: true, recordedAt: entry.recordedAt }
-      draft.authorship = { ...authorship, [memberKey]: updated }
-      changed = true
-    }
-  }
-  if (draft.pipelineRun) {
-    for (const stage of Object.values(draft.pipelineRun.stages)) {
-      for (const binding of stage.sessions) {
-        if (
-          binding.sessionId === entry.sessionId &&
-          binding.role === 'check' &&
-          !binding.taintedAsAuthor
-        ) {
-          binding.taintedAsAuthor = true
-          changed = true
-        }
-      }
-    }
-  }
-  return changed
-}
-
-function needsAuthorUpsert(
-  workstream: Workstream,
-  memberKeys: readonly string[],
-  sessionId: string,
-  attributed: boolean
-): boolean {
-  for (const memberKey of memberKeys) {
-    const existing = workstream.authorship?.[memberKey]?.find(
-      (candidate) => candidate.sessionId === sessionId
-    )
-    if (!existing || (!existing.attributed && attributed)) {
-      return true
-    }
-  }
-  return stageBindings(workstream).some(
-    (binding) =>
-      binding.sessionId === sessionId && binding.role === 'check' && !binding.taintedAsAuthor
-  )
-}
 
 /**
  * Tracks per-member authorship on workstreams from native-chat turn observation and fail-safe
@@ -428,13 +229,13 @@ export class WorkstreamAuthorship {
     countedKeys: Set<string>
   ): Promise<Map<string, string | null>> {
     const fingerprints = new Map<string, string | null>()
-    const dirRoots = await this.pathPair(directory)
+    const dirRoots = await pathPair(directory)
     const additionalRoots = await Promise.all(
-      (info?.additionalDirectories ?? []).map((dir) => this.pathPair(dir))
+      (info?.additionalDirectories ?? []).map((dir) => pathPair(dir))
     )
     for (const workstreamId of await this.deps.workstreams.activeIds()) {
       const { workstream } = this.deps.workstreams.get(workstreamId)
-      const homeRoots = await this.pathPair(workstream.home.folderPath)
+      const homeRoots = await pathPair(workstream.home.folderPath)
       const preTrackedMembers: string[] = []
       const preTracking = isPreTrackingSession(workstream, info?.startedAt)
       for (const member of workstream.members) {
@@ -442,15 +243,15 @@ export class WorkstreamAuthorship {
         if (!memberPath) {
           continue
         }
-        const memberRoots = await this.pathPair(memberPath)
+        const memberRoots = await pathPair(memberPath)
         this.rememberDirKey(memberRoots[0], member.workspaceKey)
         this.rememberDirKey(memberRoots[1], member.workspaceKey)
-        if (this.pairsOverlap(dirRoots, memberRoots) && !countedKeys.has(member.workspaceKey)) {
+        if (pairsOverlap(dirRoots, memberRoots) && !countedKeys.has(member.workspaceKey)) {
           countedKeys.add(member.workspaceKey)
           this.turnStarts.set(member.workspaceKey, (this.turnStarts.get(member.workspaceKey) ?? 0) + 1)
         }
         const inAdditional = additionalRoots.some(
-          (roots) => this.pairsOverlap(roots, memberRoots) && !this.pairsOverlap(roots, homeRoots)
+          (roots) => pairsOverlap(roots, memberRoots) && !pairsOverlap(roots, homeRoots)
         )
         if (inAdditional) {
           if (!countedKeys.has(member.workspaceKey)) {
@@ -465,7 +266,7 @@ export class WorkstreamAuthorship {
         }
         if (
           preTracking &&
-          (this.pairsOverlap(dirRoots, memberRoots) ||
+          (pairsOverlap(dirRoots, memberRoots) ||
             inAdditional ||
             info?.workspaceKey === member.workspaceKey)
         ) {
@@ -490,23 +291,23 @@ export class WorkstreamAuthorship {
     const turnKey = `${sessionId}\0${turnId}`
     const beforeFingerprints = await this.consumePendingFingerprints(turnKey)
     const info = this.deps.sessionInfo?.(sessionId) ?? null
-    const dirRoots = await this.pathPair(directory)
+    const dirRoots = await pathPair(directory)
     const filePaths = files.flatMap((file) => [
       resolve(directory, file.path),
       ...(file.oldPath !== undefined ? [resolve(directory, file.oldPath)] : [])
     ])
-    const resolvedFileRoots = await Promise.all(filePaths.map((p) => this.pathPair(p)))
+    const resolvedFileRoots = await Promise.all(filePaths.map((p) => pathPair(p)))
     const outsideRoots = await Promise.all(
-      editedOutside.map((p) => this.pathPair(resolve(directory, p)))
+      editedOutside.map((p) => pathPair(resolve(directory, p)))
     )
     const additionalRoots = await Promise.all(
-      (info?.additionalDirectories ?? []).map((dir) => this.pathPair(dir))
+      (info?.additionalDirectories ?? []).map((dir) => pathPair(dir))
     )
 
     for (const workstreamId of await this.deps.workstreams.activeIds()) {
       const { workstream } = this.deps.workstreams.get(workstreamId)
-      const homeRoots = await this.pathPair(workstream.home.folderPath)
-      const inHome = this.pairsOverlap(dirRoots, homeRoots)
+      const homeRoots = await pathPair(workstream.home.folderPath)
+      const inHome = pairsOverlap(dirRoots, homeRoots)
       const preTracking = isPreTrackingSession(workstream, info?.startedAt)
       const attributedMembers: string[] = []
       const failSafeMembers: string[] = []
@@ -516,19 +317,19 @@ export class WorkstreamAuthorship {
         if (!memberPath) {
           continue
         }
-        const memberRoots = await this.pathPair(memberPath)
-        const dirInsideMember = !inHome && this.pairInside(memberRoots, dirRoots)
+        const memberRoots = await pathPair(memberPath)
+        const dirInsideMember = !inHome && pairInside(memberRoots, dirRoots)
         const fileTouched =
           (dirInsideMember && files.length > 0) ||
-          resolvedFileRoots.some((roots) => this.pairInside(memberRoots, roots))
-        const outsideTouched = outsideRoots.some((roots) => this.pairInside(memberRoots, roots))
+          resolvedFileRoots.some((roots) => pairInside(memberRoots, roots))
+        const outsideTouched = outsideRoots.some((roots) => pairInside(memberRoots, roots))
         if (fileTouched || outsideTouched) {
           attributedMembers.push(member.workspaceKey)
           continue
         }
         const inAdditional =
           beforeFingerprints.has(member.workspaceKey) ||
-          additionalRoots.some((roots) => this.pairsOverlap(roots, memberRoots))
+          additionalRoots.some((roots) => pairsOverlap(roots, memberRoots))
         if (inAdditional) {
           const before = beforeFingerprints.get(member.workspaceKey) ?? null
           const after = await (this.deps.treeFingerprint ?? defaultTreeFingerprint)(memberPath)
@@ -571,15 +372,15 @@ export class WorkstreamAuthorship {
     const turnKey = `${sessionId}\0${turnId}`
     await this.consumePendingFingerprints(turnKey)
     const info = this.deps.sessionInfo?.(sessionId) ?? null
-    const dirRoots = await this.pathPair(directory)
+    const dirRoots = await pathPair(directory)
     const additionalRoots = await Promise.all(
-      (info?.additionalDirectories ?? []).map((dir) => this.pathPair(dir))
+      (info?.additionalDirectories ?? []).map((dir) => pathPair(dir))
     )
 
     for (const workstreamId of await this.deps.workstreams.activeIds()) {
       const { workstream } = this.deps.workstreams.get(workstreamId)
-      const homeRoots = await this.pathPair(workstream.home.folderPath)
-      const inHome = this.pairsOverlap(dirRoots, homeRoots)
+      const homeRoots = await pathPair(workstream.home.folderPath)
+      const inHome = pairsOverlap(dirRoots, homeRoots)
       const boundMemberKeys = new Set(
         stageBindings(workstream)
           .filter((binding) => binding.sessionId === sessionId && binding.memberKey !== null)
@@ -596,9 +397,9 @@ export class WorkstreamAuthorship {
         if (!memberPath) {
           continue
         }
-        const memberRoots = await this.pathPair(memberPath)
-        const dirInMember = !inHome && this.pairInside(memberRoots, dirRoots)
-        const inAdditional = additionalRoots.some((roots) => this.pairsOverlap(roots, memberRoots))
+        const memberRoots = await pathPair(memberPath)
+        const dirInMember = !inHome && pairInside(memberRoots, dirRoots)
+        const inAdditional = additionalRoots.some((roots) => pairsOverlap(roots, memberRoots))
         if (dirInMember || inAdditional) {
           matchedMembers.push(member.workspaceKey)
         }
@@ -682,27 +483,6 @@ export class WorkstreamAuthorship {
     return await pending.catch(() => new Map<string, string | null>())
   }
 
-  private async pathPair(path: string): Promise<readonly [string, string]> {
-    const resolved = resolve(path)
-    const real = await realpath(resolved).catch(() => resolved)
-    return [resolved, real]
-  }
-
-  private pairInside(
-    parent: readonly [string, string],
-    child: readonly [string, string]
-  ): boolean {
-    return (
-      isInsidePath(parent[0], child[0]) ||
-      isInsidePath(parent[1], child[1]) ||
-      isInsidePath(parent[0], child[1]) ||
-      isInsidePath(parent[1], child[0])
-    )
-  }
-
-  private pairsOverlap(a: readonly [string, string], b: readonly [string, string]): boolean {
-    return a[0] === b[0] || a[1] === b[1] || a[0] === b[1] || a[1] === b[0]
-  }
 
   private rememberDirKey(dir: string, key: WorkspaceKey): void {
     const resolved = resolve(dir)
