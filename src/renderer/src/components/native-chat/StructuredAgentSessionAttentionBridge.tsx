@@ -26,6 +26,8 @@ import {
   dispatchStructuredTurnCompletionAttention
 } from './structured-attention-dispatch'
 import { getStructuredAgentSessionTabs, type StructuredTab } from './structured-agent-session-tabs'
+import { resolveAutoAckTabTargets } from '@/hooks/agent-auto-ack-targets'
+import { useReportAgentFocus } from './use-report-agent-focus'
 
 /**
  * One subscription per open structured tab, so a finished or asking chat lights its unread
@@ -56,6 +58,12 @@ function StructuredAgentSessionOwnedAttention({
 }): null {
   const feed = useMemo(() => getStructuredAgentSessionTurnCompletionFeed(target), [target])
   useEffect(() => feed.activate(), [feed])
+  const onScreen = useAppStore((state) =>
+    resolveAutoAckTabTargets(state).some(
+      (screenTarget) => screenTarget.surfaceKind === 'structured' && screenTarget.tabId === tab.id
+    )
+  )
+  useReportAgentFocus({ target, sessionId: tab.entityId, viewed: onScreen })
   const paneKey = structuredAgentSessionPaneKey(tab.id, tab.entityId)
   const readFrontier = useRef<StructuredSubjectRead | undefined>(undefined)
   // Where the newest edge this tab was handed sits in the journal: what lit its row.

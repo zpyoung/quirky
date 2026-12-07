@@ -19574,6 +19574,8 @@
         "modePlan": "Plan",
         "modeChanged": "Mode changed from {{from}} to {{to}}",
         "modeSet": "Mode set to {{mode}}",
+        "messageFrom": "Message from {{names}}{{more}}",
+        "unnamedSender": "an agent",
         "yourMessage": "Your message",
         "attachedImages": "Attached images",
         "turnAria": "Turn {{number}}",
