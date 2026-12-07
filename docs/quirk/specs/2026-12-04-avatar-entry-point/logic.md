@@ -351,7 +351,7 @@ Open questions from the inventory's gaps (mocked elements with no existing compo
 
 - Quirky stores each rule; action rules are enforced on the avatar's CLI calls, and judgment rules are shown to it every turn
 - The avatar infers a rule's scope and shows it back with an editable scope chip
-- There's one rules list: workstream-scoped rules are that workstream's standing rules, and broader rules apply to every liaison in scope
+- There's one rules list: workstream-scoped rules are that workstream's standing rules, and broader rules apply to every liaison in scope on the avatar's own Mac. In v1 a workstream on another host doesn't see them
 - A rules screen on desktop and phone shows each rule's scope and when you said it, with Remove; "forget that rule" works in chat
 
 **Authority and attribution**
