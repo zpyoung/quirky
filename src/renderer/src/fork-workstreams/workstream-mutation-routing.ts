@@ -1,7 +1,10 @@
 import type {
+  ClosePreview,
+  WorkstreamCloseCommitParams,
   WorkstreamDecisionAnswerParams,
   WorkstreamDecisionReopenParams,
   WorkstreamDecisionResult,
+  WorkstreamIdParams,
   WorkstreamMutationResult,
   WorkstreamRuleAddParams,
   WorkstreamRuleAddResult,
@@ -16,7 +19,7 @@ import type { WorkstreamRpcMethod } from '../../../shared/fork-workstreams/works
 import type { WorkstreamsBridge } from '../../../shared/fork-workstreams/workstreams-bridge-contract'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 
-/** Params and result of each owner-routed mutation, identical on the bridge and on the wire. */
+/** Params and result of each owner-routed call, identical on the bridge and on the wire. */
 export type WorkstreamMutationShapes = {
   setLiaisonEnabled: {
     params: WorkstreamSetLiaisonEnabledParams
@@ -30,6 +33,8 @@ export type WorkstreamMutationShapes = {
   todoUpdate: { params: WorkstreamTodoUpdateParams; result: WorkstreamMutationResult }
   summaryMarkSeen: { params: WorkstreamSummaryMarkSeenParams; result: WorkstreamMutationResult }
   updateSettings: { params: WorkstreamUpdateSettingsParams; result: WorkstreamMutationResult }
+  closePreview: { params: WorkstreamIdParams; result: ClosePreview }
+  closeCommit: { params: WorkstreamCloseCommitParams; result: WorkstreamMutationResult }
 }
 
 export type WorkstreamMutationMethod = keyof WorkstreamMutationShapes
@@ -49,7 +54,9 @@ const RPC_METHOD_BY_MUTATION = {
   todoAdd: 'workstream.todoAdd',
   todoUpdate: 'workstream.todoUpdate',
   summaryMarkSeen: 'workstream.summaryMarkSeen',
-  updateSettings: 'workstream.updateSettings'
+  updateSettings: 'workstream.updateSettings',
+  closePreview: 'workstream.closePreview',
+  closeCommit: 'workstream.closeCommit'
 } as const satisfies Record<WorkstreamMutationMethod, WorkstreamRpcMethod>
 
 const LOCAL_MUTATION_CALLERS: {
@@ -66,7 +73,9 @@ const LOCAL_MUTATION_CALLERS: {
   todoAdd: (bridge, params) => bridge.todoAdd(params),
   todoUpdate: (bridge, params) => bridge.todoUpdate(params),
   summaryMarkSeen: (bridge, params) => bridge.summaryMarkSeen(params),
-  updateSettings: (bridge, params) => bridge.updateSettings(params)
+  updateSettings: (bridge, params) => bridge.updateSettings(params),
+  closePreview: (bridge, params) => bridge.closePreview(params),
+  closeCommit: (bridge, params) => bridge.closeCommit(params)
 }
 
 /** This window has no preload workstreams bridge to carry a mutation for a locally owned record. */

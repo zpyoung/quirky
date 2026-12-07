@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => {
     listeners: new Set<() => void>(),
     setActiveView: vi.fn(),
     openStandingRules: vi.fn(),
+    openModal: vi.fn(),
     openDecisionDetail: vi.fn(),
     runWorkstreamMutation: vi.fn(),
     setWorkstreamDashboardTab: vi.fn(),
@@ -259,6 +260,7 @@ function setState(ws: Workstream | null, extra: Record<string, unknown> = {}): v
     setRightSidebarOpen: vi.fn(),
     setRightSidebarTab: vi.fn(),
     openStandingRules: mocks.openStandingRules,
+    openModal: mocks.openModal,
     openDecisionDetail: mocks.openDecisionDetail,
     runWorkstreamMutation: mocks.runWorkstreamMutation,
     ...extra
@@ -760,6 +762,20 @@ describe('WorkstreamDashboardPage', () => {
         (button) => button.textContent === 'Open orchestrator'
       )
     ).toBe(false)
+  })
+
+  it('opens the close dialog for this workstream from the header', async () => {
+    setState(workstream())
+    const container = await renderPage()
+
+    const close = Array.from(container.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Close workstream…'
+    )
+    await act(async () => {
+      close?.click()
+    })
+
+    expect(mocks.openModal).toHaveBeenCalledWith('close-workstream', { workstreamId: 'ws-1' })
   })
 
   it('marks the todo a waiting decision refers to as waiting on you', async () => {

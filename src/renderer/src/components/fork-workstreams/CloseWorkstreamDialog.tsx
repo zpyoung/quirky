@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle } from 'lucide-react'
+import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -19,6 +20,7 @@ import type {
 } from '../../../../shared/fork-workstreams/workstream-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { getWorkstreamsBridge } from '../../fork-workstreams/workstreams-bridge-access'
+import { dispatchWorkstreamMutation } from '../../fork-workstreams/workstream-mutation-routing'
 import { workstreamRepoLabel } from './WorkstreamBreadcrumb'
 import { workstreamMemberLabel } from './workstream-member-label'
 
@@ -188,20 +190,23 @@ export default function CloseWorkstreamDialog(): React.JSX.Element {
   const folderWorkspaces = useAppStore((s) => s.folderWorkspaces)
   const workstreamId = typeof modalData.workstreamId === 'string' ? modalData.workstreamId : ''
   const workstreamName = useAppStore((s) => s.workstreamsById[workstreamId]?.name ?? workstreamId)
+  const ownerEnvironmentId = useAppStore(
+    (s) => s.workstreamOwnerEnvironmentById[workstreamId] ?? null
+  )
   const [preview, setPreview] = useState<PreviewState>({ status: 'loading' })
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
   const [submitting, setSubmitting] = useState(false)
   const [commitFailed, setCommitFailed] = useState(false)
 
   useEffect(() => {
-    const bridge = getWorkstreamsBridge()
-    if (!bridge || !workstreamId) {
+    if (!workstreamId) {
       setPreview({ status: 'failed' })
       return
     }
     let cancelled = false
-    bridge
-      .closePreview({ id: workstreamId })
+    dispatchWorkstreamMutation(ownerEnvironmentId, getWorkstreamsBridge(), 'closePreview', {
+      id: workstreamId
+    })
       .then((result) => {
         if (cancelled) {
           return
@@ -223,7 +228,7 @@ export default function CloseWorkstreamDialog(): React.JSX.Element {
     return () => {
       cancelled = true
     }
-  }, [workstreamId])
+  }, [workstreamId, ownerEnvironmentId])
 
   const worktreeById = useMemo(() => {
     const byId = new Map<string, Worktree>()
@@ -251,14 +256,13 @@ export default function CloseWorkstreamDialog(): React.JSX.Element {
   }
 
   const commit = async (): Promise<void> => {
-    const bridge = getWorkstreamsBridge()
-    if (!bridge || submitting) {
+    if (submitting) {
       return
     }
     setSubmitting(true)
     setCommitFailed(false)
     try {
-      await bridge.closeCommit({
+      await dispatchWorkstreamMutation(ownerEnvironmentId, getWorkstreamsBridge(), 'closeCommit', {
         id: workstreamId,
         removeWorkspaceKeys: members
           .filter((entry) => isRemovable(entry) && checked.has(entry.member.workspaceKey))
@@ -266,7 +270,18 @@ export default function CloseWorkstreamDialog(): React.JSX.Element {
       })
       await applyWorkstream(workstreamId)
       closeModal()
-      setActiveView('workstreams-archive')
+      // the archive page lists only this host's workstreams
+      if (ownerEnvironmentId === null) {
+        setActiveView('workstreams-archive')
+      } else {
+        toast.success(
+          translate(
+            'components.fork-workstreams.dialogs.closeWorkstream.closedRemote',
+            'Closed {{name}}',
+            { name: workstreamName }
+          )
+        )
+      }
     } catch {
       setCommitFailed(true)
       setSubmitting(false)

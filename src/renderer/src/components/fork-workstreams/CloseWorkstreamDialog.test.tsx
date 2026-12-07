@@ -13,7 +13,9 @@ const mocks = vi.hoisted(() => ({
   bridge: { closePreview: vi.fn(), closeCommit: vi.fn() },
   closeModal: vi.fn(),
   applyWorkstream: vi.fn(),
-  setActiveView: vi.fn()
+  setActiveView: vi.fn(),
+  callRuntimeRpc: vi.fn(),
+  toastSuccess: vi.fn()
 }))
 
 vi.mock('@/store', () => ({
@@ -23,6 +25,10 @@ vi.mock('@/store', () => ({
 vi.mock('../../fork-workstreams/workstreams-bridge-access', () => ({
   getWorkstreamsBridge: () => mocks.bridge
 }))
+
+vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
+
+vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess } }))
 
 import CloseWorkstreamDialog from './CloseWorkstreamDialog'
 
@@ -99,7 +105,8 @@ describe('CloseWorkstreamDialog', () => {
       repos: [],
       worktreesByRepo: {},
       folderWorkspaces: [],
-      workstreamsById: { 'ws-1': { name: 'ACME-412 checkout tax' } }
+      workstreamsById: { 'ws-1': { name: 'ACME-412 checkout tax' } },
+      workstreamOwnerEnvironmentById: {}
     }
   })
 
@@ -216,6 +223,47 @@ describe('CloseWorkstreamDialog', () => {
     })
     expect(mocks.closeModal).toHaveBeenCalled()
     expect(mocks.setActiveView).toHaveBeenCalledWith('workstreams-archive')
+  })
+
+  it('closes a paired-host workstream on its owner and stays off the local archive', async () => {
+    mocks.state = { ...mocks.state, workstreamOwnerEnvironmentById: { 'ws-1': 'env-1' } }
+    mocks.callRuntimeRpc.mockImplementation((_target: unknown, method: string) =>
+      Promise.resolve(
+        method === 'workstream.closePreview'
+          ? { members: [previewMember('worktree:a')] }
+          : { workstream: {} }
+      )
+    )
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    mountedRoots.push(root)
+    await act(async () => {
+      root.render(
+        <TooltipProvider>
+          <CloseWorkstreamDialog />
+        </TooltipProvider>
+      )
+    })
+    await waitFor(() => expect(checkboxes().length).toBeGreaterThan(0))
+
+    await act(async () => {
+      fireEvent.click(buttonByText('Remove 1 and close'))
+    })
+
+    const target = { kind: 'environment', environmentId: 'env-1' }
+    expect(mocks.callRuntimeRpc).toHaveBeenCalledWith(target, 'workstream.closePreview', {
+      id: 'ws-1'
+    })
+    expect(mocks.callRuntimeRpc).toHaveBeenCalledWith(target, 'workstream.closeCommit', {
+      id: 'ws-1',
+      removeWorkspaceKeys: ['worktree:a']
+    })
+    expect(mocks.bridge.closePreview).not.toHaveBeenCalled()
+    expect(mocks.bridge.closeCommit).not.toHaveBeenCalled()
+    expect(mocks.closeModal).toHaveBeenCalled()
+    expect(mocks.setActiveView).not.toHaveBeenCalled()
+    expect(mocks.toastSuccess).toHaveBeenCalledWith('Closed ACME-412 checkout tax')
   })
 
   it('keeps the dialog open and reports a failed commit', async () => {

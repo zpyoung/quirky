@@ -57,7 +57,8 @@
           "loadFailed": "Impossible de vérifier les worktrees.",
           "noMembers": "Ce workstream n’a aucun worktree.",
           "commitFailed": "Impossible de fermer le workstream. Rien n’a été archivé.",
-          "cancel": "Annuler"
+          "cancel": "Annuler",
+          "closedRemote": "{{name}} fermé"
         },
         "archive": {
           "closedOn": "Fermé le {{date}}",
