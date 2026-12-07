@@ -4,6 +4,8 @@ import type {
   Decision,
   StandingRule
 } from '../../../shared/fork-workstreams/workstream-decision-types'
+import type { AskStatus } from '../../../shared/fork-ask-question-tool/ask-answer-envelope'
+import type { AskCardModel } from '../store/slices/fork-ask-question-tool/asks'
 import type { Workstream } from '../../../shared/fork-workstreams/workstream-types'
 import type { RuntimeEnvironmentStatus } from '../../../shared/runtime-host-status'
 import {
@@ -563,8 +565,13 @@ describe('workstream selectors', () => {
     const LIAISON = 'liaison-session'
     const paneOf = (id: string) =>
       structuredAgentSessionPaneKey(structuredAgentSessionTabId(id), id)
-    const ask = (askId: string, paneKey: string, status = 'pending') =>
-      ({ askId, paneKey, status, spec: null, partial: {} }) as never
+    const ask = (askId: string, paneKey: string, status: AskStatus = 'pending'): AskCardModel => ({
+      askId,
+      paneKey,
+      status,
+      spec: null,
+      partial: {}
+    })
     const base = makeWorkstream('ws_a')
     const workstream = (overrides: Partial<Workstream> = {}): Workstream =>
       makeWorkstream('ws_a', {

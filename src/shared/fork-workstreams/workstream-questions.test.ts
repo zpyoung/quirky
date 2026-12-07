@@ -19,21 +19,51 @@ const paneOf = (id: string): string =>
 
 function decision(overrides: Partial<Decision>): Decision {
   return {
+    id: 'dec_1',
+    number: 1,
+    question: 'q',
+    options: [],
+    presented: null,
+    refs: { todoIds: [], workerSessionIds: [] },
+    floor: null,
+    source: { kind: 'orchestrator', workerSessionId: null, requestId: null },
+    settlement: null,
+    history: [],
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
     state: 'waiting-on-you',
     retired: false,
     batchId: null,
     sentAt: null,
     askId: null,
     ...overrides
-  } as Decision
+  }
 }
 
 function workstream(decisions: Decision[] = [], liaisonSession?: string | null): QuestionSource {
   return {
-    orchestrator: { agentSessionId: 'orch' },
-    liaison: liaisonSession === undefined ? null : { agentSessionId: liaisonSession },
+    orchestrator: {
+      agent: 'claude',
+      model: null,
+      agentSessionId: 'orch',
+      providerSessionId: null,
+      state: 'running',
+      restarts: []
+    },
+    liaison:
+      liaisonSession === undefined
+        ? null
+        : {
+            agent: 'claude',
+            model: null,
+            agentSessionId: liaisonSession,
+            providerSessionId: null,
+            runId: 'run-1',
+            state: 'running',
+            restarts: []
+          },
     decisions
-  } as QuestionSource
+  }
 }
 
 const ask = (askId: string, paneKey: string | null, escalation = false): WorkstreamOpenAsk => ({
