@@ -32,50 +32,26 @@ import {
   workstreamUpdateSettingsParams
 } from '../../../../../shared/fork-workstreams/workstream-rpc-contract'
 import { projectWorkstreamForWire } from '../../../../../shared/fork-workstreams/workstream-activity-wire'
-import type { RuntimeConstructionServices } from '../../../construction/runtime-construction-services'
 import { getWorkstreamDecisions } from '../../../../fork-workstreams/workstream-decisions'
-import {
-  getWorkstreamEscalationHandler,
-  workstreamError
-} from '../../../../fork-workstreams/workstream-escalation-port'
+import { getWorkstreamEscalationHandler } from '../../../../fork-workstreams/workstream-escalation-port'
 import type { WorkstreamCaller } from '../../../../fork-workstreams/workstream-escalation-port'
 import type { WorkstreamService } from '../../../../fork-workstreams/workstream-service'
 import { defineMethod, type RpcContext } from '../../core'
-import { resolveWorkstreamCaller } from './workstream-rpc-caller'
+import {
+  assertUserTransport,
+  notifyWorkstreamOrchestratorActivity,
+  requireWorkstreamService,
+  resolveUserDecisionCaller,
+  resolveWorkstreamCaller
+} from './workstream-rpc-caller'
 import { PublicRpcError } from '../../public-rpc-error'
-import { hasUserTransportProvenance } from '../../user-transport-provenance'
 
-
-let orchestratorActivityHook: ((workstreamId: string) => void) | null = null
-
-export function setWorkstreamOrchestratorActivityHook(
-  hook: ((workstreamId: string) => void) | null
-): void {
-  orchestratorActivityHook = hook
-}
-// keyed by the root runtime class so mixin layers below QuirkyRuntimeService can look it up
-const workstreamServices = new WeakMap<RuntimeConstructionServices, WorkstreamService>()
-
-export function bindWorkstreamService(
-  runtime: RuntimeConstructionServices,
-  service: WorkstreamService
-): void {
-  workstreamServices.set(runtime, service)
-}
-
-export function requireWorkstreamService(runtime: RuntimeConstructionServices): WorkstreamService {
-  const service = workstreamServices.get(runtime)
-  if (!service) {
-    throw new PublicRpcError(
-      'unavailable',
-      'runtime_unavailable',
-      [],
-      undefined,
-      'Workstreams are unavailable on this runtime.'
-    )
-  }
-  return service
-}
+export {
+  assertUserTransport,
+  bindWorkstreamService,
+  requireWorkstreamService,
+  setWorkstreamOrchestratorActivityHook
+} from './workstream-rpc-caller'
 
 /**
  * Resolves the workstream a mutating call acts on and refuses an orchestrator that names another
@@ -101,7 +77,7 @@ async function resolveMutationTarget(
     )
   }
   if (service.actorFor(id, caller) === 'orchestrator') {
-    orchestratorActivityHook?.(id)
+    notifyWorkstreamOrchestratorActivity(id)
   }
   return { service, caller, id }
 }
@@ -111,40 +87,6 @@ function targetOf(context: RpcContext, method: string, params: { id?: string }) 
   return resolveMutationTarget(context, method, params, params.id)
 }
 
-/** Refuses any call whose transport does not prove a person; an agent's own session claim never does. */
-export function assertUserTransport(context: RpcContext): void {
-  if (!hasUserTransportProvenance(context.caller, context.clientKind)) {
-    throw workstreamError('caller_not_allowed', 'Only the user can do this.', { role: 'agent' })
-  }
-}
-
-/** The answer to a decision is the user's: neither the orchestrator nor the liaison may give it. */
-async function resolveUserDecisionCaller(
-  context: RpcContext,
-  method: string,
-  params: unknown
-): Promise<WorkstreamCaller> {
-  const caller = await resolveWorkstreamCaller(context, method, params)
-  if (requireWorkstreamService(context.runtime).orchestratedWorkstreamId(caller) !== null) {
-    throw new PublicRpcError(
-      'unauthorized',
-      'agent_cannot_answer_decision',
-      [],
-      undefined,
-      'A decision is answered by the user, never by an orchestrator or a liaison.'
-    )
-  }
-  if (!hasUserTransportProvenance(context.caller, context.clientKind)) {
-    throw new PublicRpcError(
-      'unauthorized',
-      'agent_cannot_answer_decision',
-      [],
-      undefined,
-      'A decision is answered by the user in the Quirky app.'
-    )
-  }
-  return caller
-}
 
 /**
  * RPC surface of the workstream service. Calls an orchestrator makes about its own workstream omit
@@ -169,7 +111,7 @@ export const WORKSTREAM_METHODS = [
       const caller = await resolveWorkstreamCaller(context, 'workstream.get', params)
       const shown = service.get(service.resolveId(params.id, caller))
       if (service.actorFor(shown.workstream.id, caller) === 'orchestrator') {
-        orchestratorActivityHook?.(shown.workstream.id)
+        notifyWorkstreamOrchestratorActivity(shown.workstream.id)
       }
       return { ...shown, workstream: projectWorkstreamForWire(shown.workstream) }
     }
