@@ -187,7 +187,7 @@ export class WorkstreamService {
 
   updateSettings(
     id: string,
-    patch: { workerCap?: number; defaultWorkerAgent?: string }
+    patch: { workerCap?: number; defaultWorkerAgent?: string; autoApproveWorkerStarts?: boolean }
   ): Promise<Workstream> {
     return this.book.mutate(id, (draft) => {
       if (patch.workerCap !== undefined) {
@@ -202,6 +202,9 @@ export class WorkstreamService {
       }
       if (patch.defaultWorkerAgent !== undefined) {
         draft.settings.defaultWorkerAgent = patch.defaultWorkerAgent
+      }
+      if (patch.autoApproveWorkerStarts !== undefined) {
+        draft.settings.autoApproveWorkerStarts = patch.autoApproveWorkerStarts
       }
     })
   }
@@ -348,7 +351,8 @@ export class WorkstreamService {
   workerHooks(): WorkstreamWorkerHooks {
     return {
       ...this.members.hooks(),
-      onClientChatSend: (input) => this.signals.userMessagedOrchestrator(input)
+      onClientChatSend: (input) => this.signals.userMessagedOrchestrator(input),
+      onLateApproval: (id, input) => this.signals.lateApproval(id, input)
     }
   }
 

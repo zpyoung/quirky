@@ -60,7 +60,7 @@ describe('WorkstreamStore', () => {
     expect(readdirSync(directory).toSorted()).toEqual(['ws_A.json', 'ws_B.json'])
     const withSchemaDefaults = (saved: Workstream): Workstream => ({
       ...saved,
-      settings: { ...saved.settings, liaisonEnabled: false },
+      settings: { ...saved.settings, liaisonEnabled: false, autoApproveWorkerStarts: false },
       liaison: null,
       decisions: [],
       rules: [],

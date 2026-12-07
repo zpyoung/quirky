@@ -31,7 +31,9 @@
         "notInWorkstream": "Cet espace de travail ne fait partie d’aucun flux de travail.",
         "close": "Fermer le flux de travail…",
         "turnOnLiaison": "Activer la liaison",
-        "turnOnLiaisonFailed": "Impossible d’activer la liaison"
+        "turnOnLiaisonFailed": "Impossible d’activer la liaison",
+        "autoApproveWorkerStarts": "Lancer des workers sans demander",
+        "autoApproveWorkerStartsHint": "Dans les worktrees des dépôts où ce workstream travaille déjà"
       }
     }
   }

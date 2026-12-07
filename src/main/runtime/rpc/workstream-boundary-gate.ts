@@ -15,8 +15,8 @@ import { recordField, resolveTargetWorktreeId } from './public-call-resolvers'
 /** A verified workstream orchestrator, whose writes outside its workstream must ask the user. */
 export type WorkstreamBoundary = { workstreamId: string }
 
-/** The workspace a boundary mutation acts on, on the host that owns it. */
-export type BoundaryTarget = { hostId: string; worktreeId: string }
+/** The workspace a boundary mutation acts on, on the host that owns it, and its branch when known. */
+export type BoundaryTarget = { hostId: string; worktreeId: string; branch?: string }
 
 const WORKER_START = 'orchestration.workerStart'
 const TERMINAL_SEND = 'terminal.send'
@@ -93,6 +93,7 @@ export function workstreamBoundaryFor(
 
 type BoundaryTargetRuntime = Pick<
   QuirkyRuntimeService,
+  | 'showManagedWorktree'
   | 'showTerminalWorkspaceLaunchScope'
   | 'getTerminalWorktreeIdForHandle'
   | 'resolveOrchestrationWorkerServer'
@@ -108,8 +109,33 @@ function chatSessionWorkspaceId(params: unknown): string | undefined {
   return found.kind === 'found' ? found.record.location.workspaceId : undefined
 }
 
-function localTarget(worktreeId: string | undefined): BoundaryTarget | undefined {
-  return worktreeId === undefined ? undefined : { hostId: LOCAL_EXECUTION_HOST_ID, worktreeId }
+const BRANCH_REF_PREFIX = 'refs/heads/'
+
+/** The checked-out branch of a local git worktree; a folder or an unresolvable id has none. */
+async function localBranchOf(
+  runtime: BoundaryTargetRuntime,
+  worktreeId: string
+): Promise<string | undefined> {
+  try {
+    const { branch } = await runtime.showManagedWorktree(`${ID_SELECTOR_PREFIX}${worktreeId}`)
+    if (typeof branch !== 'string' || branch.length === 0) {
+      return undefined
+    }
+    return branch.startsWith(BRANCH_REF_PREFIX) ? branch.slice(BRANCH_REF_PREFIX.length) : branch
+  } catch {
+    return undefined
+  }
+}
+
+async function localTarget(
+  runtime: BoundaryTargetRuntime,
+  worktreeId: string | undefined
+): Promise<BoundaryTarget | undefined> {
+  if (worktreeId === undefined) {
+    return undefined
+  }
+  const branch = await localBranchOf(runtime, worktreeId)
+  return { hostId: LOCAL_EXECUTION_HOST_ID, worktreeId, ...(branch ? { branch } : {}) }
 }
 
 /**
@@ -150,10 +176,13 @@ export async function resolveBoundaryTarget(
   switch (method) {
     case TERMINAL_SEND: {
       const handle = stringField(params, 'terminal')
-      return localTarget((handle && runtime.getTerminalWorktreeIdForHandle(handle)) || undefined)
+      return localTarget(
+        runtime,
+        (handle && runtime.getTerminalWorktreeIdForHandle(handle)) || undefined
+      )
     }
     case CHAT_SEND:
-      return localTarget(chatSessionWorkspaceId(params))
+      return localTarget(runtime, chatSessionWorkspaceId(params))
     case WORKER_START: {
       const selector = workerStartExistingSelector(params)
       if (selector === undefined) {
@@ -161,17 +190,56 @@ export async function resolveBoundaryTarget(
       }
       const environment = stringField(params, 'on')
       return environment === undefined
-        ? localTarget(await resolveTargetWorktreeId(runtime, { worktree: selector }))
+        ? localTarget(runtime, await resolveTargetWorktreeId(runtime, { worktree: selector }))
         : remoteWorkerStartTarget(runtime, environment, selector)
     }
     default:
-      return localTarget(await resolveTargetWorktreeId(runtime, params))
+      return localTarget(runtime, await resolveTargetWorktreeId(runtime, params))
   }
 }
 
-/** Whether the target is neither a member nor the home folder of the boundary's workstream. */
-export function isOutsideWorkstream(boundary: WorkstreamBoundary, target: BoundaryTarget): boolean {
-  return !getWorkstreamWorkerHooks().isMemberOrHome(boundary.workstreamId, target)
+/**
+ * Whether the target is outside the boundary's workstream: not its home, a member, or a worktree
+ * on its branch base, and not a worker start the user lets its orchestrator make without asking.
+ */
+export function isOutsideWorkstream(
+  boundary: WorkstreamBoundary,
+  target: BoundaryTarget,
+  method: string
+): boolean {
+  const hooks = getWorkstreamWorkerHooks()
+  if (hooks.isInsideWorkstream(boundary.workstreamId, target)) {
+    return false
+  }
+  return !(
+    method === WORKER_START && hooks.approvesWorkerStartWithoutAsking(boundary.workstreamId, target)
+  )
+}
+
+/**
+ * Names one orchestrator request across retries, so a repeat rejoins the approval already open
+ * for it. The readiness timeout is left out: changing it does not make a different request.
+ */
+export function boundaryApprovalRejoinKey(
+  caller: OrchestrationSessionCaller,
+  method: string,
+  params: unknown
+): string {
+  return JSON.stringify([caller.sessionId, method, canonicalParams(params)])
+}
+
+function canonicalParams(value: unknown, depth = 0): unknown {
+  if (Array.isArray(value)) {
+    return value.map((entry) => canonicalParams(entry, depth + 1))
+  }
+  if (value === null || typeof value !== 'object') {
+    return value
+  }
+  const entries = Object.entries(value)
+    .filter(([key, entry]) => entry !== undefined && !(depth === 0 && key === 'timeoutMs'))
+    .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([key, entry]) => [key, canonicalParams(entry, depth + 1)])
+  return Object.fromEntries(entries)
 }
 
 export function workstreamBoundaryReason(boundary: WorkstreamBoundary): string {

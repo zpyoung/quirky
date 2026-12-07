@@ -41,7 +41,8 @@ export function buildOrchestratorPreamble(input: {
         ]),
     "- Several workers in one repo get suffixed branches (-2, -3). Merge any suffixed worker branch into the shared branch before opening that repo's draft PR.",
     '- Open draft PRs only. You must never merge a PR or mark one ready for review.',
-    "- Keep direct file edits inside your folder. Changes to any other workspace need the user's approval."
+    "- Keep direct file edits inside your folder. Changes to any other workspace need the user's approval.",
+    '- A worker start waiting on that approval stays open in Needs You after your command gives up. Re-run the same command to rejoin it rather than changing it; an `approval-answered` signal tells you when the user answers.'
   )
   if (liaison) {
     lines.push(

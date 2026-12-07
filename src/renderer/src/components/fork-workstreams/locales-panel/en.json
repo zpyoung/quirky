@@ -31,7 +31,9 @@
         "notInWorkstream": "This workspace is not part of a workstream.",
         "close": "Close workstream…",
         "turnOnLiaison": "Turn on liaison",
-        "turnOnLiaisonFailed": "Couldn’t turn on the liaison"
+        "turnOnLiaisonFailed": "Couldn’t turn on the liaison",
+        "autoApproveWorkerStarts": "Start workers without asking",
+        "autoApproveWorkerStartsHint": "In worktrees of repos this workstream already works in"
       }
     }
   }
