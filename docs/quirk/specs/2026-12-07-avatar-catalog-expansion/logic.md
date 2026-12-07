@@ -158,6 +158,23 @@ Each scenario passes on desktop and on the phone.
     - **When** the avatar calls `settings.set`
     - **Then** it holds for you; ✓ the card shows the setting and its old and new values
 
+12. **SC-12 Proposing an approval rule**
+    - **Given** you approved `pnpm test` requests from agents in billing-api three times this week
+    - **When** a fourth one holds for you
+    - **Then** the card offers "Always allow approving `pnpm test` in billing-api?"; ✓ nothing widens until you tap Make it a rule; once you do, the next matching request is approved on its own with a "settled for you" row
+    - **Data before:** **Rules**: none for billing-api approvals; **Held card**: "Approve `pnpm test` in billing-api?"
+    - **Walkthrough:**
+      1. The avatar calls `avatar_rule_add`: action rule, verb `approval.respond`, pattern `pnpm test`, scope repo billing-api
+      2. Quirky saves the rule as proposed and shows Make it a rule on the card
+      3. You tap Make it a rule; the rule becomes active
+      4. An agent in billing-api asks to run `pnpm test -- invoices`*; the avatar approves it under the rule
+    - **Data after:** **Rule**: ✓ active, "approve `pnpm test` in billing-api"; **Agent**: ✓ ran the tests; **Log**: ✓ "Settled for you under 'approve `pnpm test` in billing-api'" with Reopen
+
+13. **SC-13 A rule that tries to cover unmerged work**
+    - **Given** you say "always let the avatar remove worktrees in scratch-repo"
+    - **When** the avatar proposes the rule and you confirm it
+    - **Then** the rule covers worktrees in scratch-repo; ✗ a worktree with unmerged commits still holds; ✓ the rules screen shows that limit on the rule
+
 **Pass-through measure.** The avatar log reports, each week, the share of inbox items it passed to you rather than settled. The expansion is working when that share drops over the first weeks.
 
 **Surfaces and versions.**
@@ -206,6 +223,7 @@ New verbs, grouped by area. Existing verbs are unchanged except `heimdall:comman
 - `verbs.find`: find verbs outside the core set by need
 - `avatar.rules`: list active rules and directives
 - `avatar.check`: would this call hold, and under which rule
+- `avatar_rule_add`, `avatar_rule_remove` and `avatar_directive` are unchanged, but rules gain patterns, conditions and new covered kinds (see [Creating rules](#creating-rules))
 
 **How the floor treats each area**
 
@@ -219,6 +237,20 @@ New verbs, grouped by area. Existing verbs are unchanged except `heimdall:comman
 | Removals       | under an action rule                                            | no rule; a worktree with unmerged commits always holds                                                    |
 | Housekeeping   | always, with a log row                                          | never                                                                                                     |
 | Settings       | never                                                           | always                                                                                                    |
+
+## Creating rules
+
+Rules still start the same way. The avatar records a rule you state, or offers one after a pattern of your answers, with the existing `avatar_rule_add`. Every rule it adds starts as **proposed**. Nothing widens until you tap Make it a rule, on desktop or phone. `avatar_rule_remove` forgets a rule you ask it to, and `avatar_directive` records a temporary one. The avatar can't confirm its own rules.
+
+What changes is what a rule can say, so the new verbs can be covered by rules.
+
+- **Approval rules name a pattern.** An action rule for `approval.respond` names a tool, or a command prefix such as `pnpm test`, plus its scope (a repo, workstream or worktree). It covers only requests that match the pattern. An approval rule with no pattern can't be saved.
+- **Removal rules can name a condition.** An action rule for a removal verb can limit itself to targets in a given state, such as merged worktrees, finished automations or disarmed watchers. Unmerged commits are a fixed limit no condition overrides, and the rules screen shows it on every `worktree.rm` rule.
+- **Answer rules cover the new question sources.** A judgment rule can now cover agent tool requests and orchestration gates, on top of today's item kinds (asks, Heimdall approvals and escalations, loop items). A rule still settles only the kinds you confirmed with it.
+- **Message and coordination verbs need no rule.** They already run inside the turn's scope, so a rule for them adds nothing.
+- **Settings can't be covered.** `settings.set` holds whatever rules say.
+
+`avatar.check` reports which rule, pattern or condition would apply to a call, and `avatar.rules` shows each rule's pattern and condition.
 
 ## Changes to the entry-point spec
 
@@ -237,6 +269,7 @@ Each becomes a dated amendment on the [entry-point spec](../2026-12-04-avatar-en
 - Jira and Linear reads
 - The new floor behavior: answers need a rule, approvals judged by what they approve, holds when you're talking to the agent, settings always held, removal rules
 - Avatar labels on messages, on desktop and phone
+- Rule patterns, conditions and new covered kinds, shown on the rules screen on desktop and phone
 - The parity list and its test
 - The weekly pass-through measure in the avatar log
 - One release
@@ -273,6 +306,13 @@ Each becomes a dated amendment on the [entry-point spec](../2026-12-04-avatar-en
 - Requests inside agent output are unsolicited work
 - The avatar holds a message when you messaged that agent recently or its chat is open and focused
 - Avatar messages are labeled
+
+**Rules**
+
+- Avatar-made rules start as proposed and take effect only when you confirm them
+- Approval rules must name a tool or command pattern; removal rules can name a target condition; unmerged commits stay a fixed limit
+- Judgment rules can cover agent tool requests and orchestration gates
+- Settings can't be covered by a rule
 
 **Catalog shape**
 
@@ -320,6 +360,8 @@ Most practitioner sources are single articles or vendor reports, and several sec
 - `[tech-spec]` How an agent terminal is told apart from a bare shell terminal
 - `[tech-spec]` Where the avatar label lives in chat and terminal transcripts, and how older clients render it
 - `[tech-spec]` How the parity list is stored and what the test reads
+- `[tech-spec]` How command patterns match, including wrappers like `pnpm exec` or `env`, so a command that only starts the same way can't satisfy a pattern
+- `[tech-spec]` How rules saved by an older avatar host, without patterns or conditions, are read
 
 ## Glossary
 
@@ -328,7 +370,10 @@ Most practitioner sources are single articles or vendor reports, and several sec
 - **Found verbs:** verbs outside the core set, returned by `verbs.find` and callable for the rest of the turn.
 - **Parity list:** the checked-in mapping from each in-scope CLI command to a verb, or the reason there isn't one.
 - **Floor:** the set of reasons a call holds for you regardless of the avatar's judgment; see the entry-point spec.
-- **Action rule:** a rule that lets a named verb run on a named target without holding.
+- **Action rule:** a rule that lets a named verb run on a named target without holding, optionally limited by a pattern or condition.
+- **Proposed rule:** a rule the avatar recorded that has no effect until you confirm it.
+- **Pattern:** the tool or command prefix an approval rule covers.
+- **Condition:** the target state a removal rule covers, such as merged.
 - **Judgment rule:** a rule shown to the avatar every turn that settles the item kinds it names.
 - **Unsolicited work:** a call that traces only to agent output, not to your words, the item that woke the avatar, or a rule.
 - **Pass-through share:** the share of inbox items the avatar passed to you rather than settled, per week.
