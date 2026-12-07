@@ -20,7 +20,12 @@ import {
   structuredAgentSessionPaneKey,
   structuredAgentSessionTabId
 } from '../../shared/structured-agent-session-projection'
-import type { PipelineRun, StageDecisionMeta } from '../../shared/fork-workstreams/workstream-pipeline-types'
+import { DEFAULT_STAGE_LIMITS } from '../../shared/fork-workstreams/workstream-pipeline-schema'
+import type {
+  PipelineRun,
+  PipelineStage,
+  StageDecisionMeta
+} from '../../shared/fork-workstreams/workstream-pipeline-types'
 import { decisionRequestId, parseDecisionRequestId } from './workstream-decision-asks'
 import { withdrawDecisionsInDraft } from './workstream-decision-ledger-edits'
 import {
@@ -1815,7 +1820,28 @@ describe('WorkstreamDecisions', () => {
       }
     }
 
-    function runWithId(id: string): PipelineRun {
+    function stageFixture(id: string, required: boolean): PipelineStage {
+      return {
+        id,
+        name: id,
+        skill: null,
+        prompt: 'Stage prompt',
+        interactive: false,
+        cast: null,
+        continueSession: false,
+        gate: { kind: 'orchestrator' },
+        rounds: null,
+        inputs: [],
+        outputs: [],
+        handoffTemplate: null,
+        handoffApproval: false,
+        skipConditions: [],
+        required,
+        limits: { ...DEFAULT_STAGE_LIMITS }
+      }
+    }
+
+    function runWithId(id: string, stages: PipelineStage[] = []): PipelineRun {
       return {
         id,
         pipelineId: 'feature',
@@ -1824,7 +1850,7 @@ describe('WorkstreamDecisions', () => {
           name: 'Feature',
           description: '',
           defaultFor: ['task'],
-          stages: []
+          stages
         },
         status: 'running',
         currentStageId: 'implement',
@@ -2058,6 +2084,134 @@ describe('WorkstreamDecisions', () => {
       await expect(
         decisions.reopen({ id: 'ws1', decisionId: d1.id, optionId: 'approve' }, AS_USER)
       ).rejects.toMatchObject({ reason: 'decision_state' })
+    })
+
+    it('derives required-stage floor for round-cap and stage-skip on a required stage even when floor is omitted', async () => {
+      store.pipelineRun = runWithId('prun_1', [
+        stageFixture('implement', true),
+        stageFixture('polish', false)
+      ])
+
+      const { decision: roundCap } = await decisions.fileForPipeline('ws1', {
+        question: 'Round cap hit on required stage?',
+        options: [
+          { id: 'more-rounds', label: 'More rounds' },
+          { id: 'stop', label: 'Stop' }
+        ],
+        stage: stageMeta({ kind: 'round-cap', pipelineRunId: 'prun_1', stageId: 'implement' })
+      })
+      expect(roundCap.floor).toBe('required-stage')
+      expect(roundCap.state).toBe('waiting-on-you')
+      expect(roundCap.askId).not.toBeNull()
+      expect(registry.live()).toContainEqual(
+        expect.objectContaining({ askId: roundCap.askId, paneKey: paneKey(LIAISON) })
+      )
+      expect(signals).toEqual([])
+      await expect(
+        decisions.settle(
+          { id: 'ws1', decisionId: roundCap.id, optionId: 'more-rounds', precedentId: 'any' },
+          AS_LIAISON
+        )
+      ).rejects.toMatchObject({ reason: 'decision_on_floor' })
+
+      const { decision: stageSkip } = await decisions.fileForPipeline('ws1', {
+        question: 'Skip required stage?',
+        options: [
+          { id: 'skip', label: 'Skip' },
+          { id: 'keep', label: 'Keep' }
+        ],
+        stage: stageMeta({ kind: 'stage-skip', pipelineRunId: 'prun_1', stageId: 'implement' })
+      })
+      expect(stageSkip.floor).toBe('required-stage')
+      expect(stageSkip.state).toBe('waiting-on-you')
+      expect(stageSkip.askId).not.toBeNull()
+      await expect(
+        decisions.settle(
+          { id: 'ws1', decisionId: stageSkip.id, optionId: 'skip', precedentId: 'any' },
+          AS_LIAISON
+        )
+      ).rejects.toMatchObject({ reason: 'decision_on_floor' })
+
+      // Non-required stage with floor omitted still routes to the liaison.
+      const { decision: optionalRoundCap } = await decisions.fileForPipeline('ws1', {
+        question: 'Round cap hit on optional stage?',
+        options: [
+          { id: 'more-rounds', label: 'More rounds' },
+          { id: 'stop', label: 'Stop' }
+        ],
+        stage: stageMeta({ kind: 'round-cap', pipelineRunId: 'prun_1', stageId: 'polish' })
+      })
+      expect(optionalRoundCap.floor).toBeNull()
+      expect(optionalRoundCap.state).toBe('awaiting-liaison')
+      expect(optionalRoundCap.askId).toBeNull()
+    })
+
+    it('treats reopening a stage decision with the identical option or text as a no-op', async () => {
+      store.pipelineRun = runWithId('prun_1', [stageFixture('review', false)])
+      const hookCalls: string[] = []
+      decisions.setStageHooks({
+        onSettled: () => [],
+        onReopened: (_draft, decision) => {
+          hookCalls.push(`onReopened:${decision.id}`)
+          return [{ tag: decision.id }]
+        },
+        runEffects: async (_id, effects) => {
+          hookCalls.push(`runEffects:${effects.length}`)
+        }
+      })
+
+      const precedent = await userAnswered('Precedent?')
+      const { decision: dOption } = await decisions.fileForPipeline('ws1', {
+        question: 'Allow more rounds?',
+        options: [
+          { id: 'helper', label: 'More rounds' },
+          { id: 'stop', label: 'Stop' }
+        ],
+        stage: stageMeta({ kind: 'round-cap', pipelineRunId: 'prun_1', stageId: 'review' })
+      })
+      await decisions.settle(
+        { id: 'ws1', decisionId: dOption.id, optionId: 'helper', precedentId: precedent.id },
+        AS_LIAISON
+      )
+
+      const beforeOption = structuredClone(byId(dOption.id))
+      const activityLenBeforeOption = store.activity.length
+      const signalsLenBeforeOption = signals.length
+
+      const reopenedSameOption = await decisions.reopen(
+        { id: 'ws1', decisionId: dOption.id, optionId: 'helper' },
+        AS_USER
+      )
+      expect(reopenedSameOption.decision).toEqual(beforeOption)
+      expect(byId(dOption.id)).toEqual(beforeOption)
+      expect(byId(dOption.id).history).toEqual([])
+      expect(byId(precedent.id).retired).toBe(false)
+      expect(store.activity).toHaveLength(activityLenBeforeOption)
+      expect(signals).toHaveLength(signalsLenBeforeOption)
+      expect(hookCalls).toEqual([])
+
+      const { decision: dText } = await decisions.fileForPipeline('ws1', {
+        question: 'How should we proceed?',
+        options: [{ id: 'stop', label: 'Stop' }],
+        stage: stageMeta({ kind: 'attempts-exhausted', pipelineRunId: 'prun_1', stageId: 'review' })
+      })
+      await decisions.pass({ decisionId: dText.id }, AS_LIAISON)
+      await decisions.answer({ id: 'ws1', decisionId: dText.id, text: 'fix the tests' }, AS_USER)
+
+      const beforeText = structuredClone(byId(dText.id))
+      const activityLenBeforeText = store.activity.length
+      const signalsLenBeforeText = signals.length
+
+      const reopenedSameText = await decisions.reopen(
+        { id: 'ws1', decisionId: dText.id, text: 'fix the tests' },
+        AS_USER
+      )
+      expect(reopenedSameText.decision).toEqual(beforeText)
+      expect(byId(dText.id)).toEqual(beforeText)
+      expect(byId(dText.id).history).toEqual([])
+      expect(store.activity).toHaveLength(activityLenBeforeText)
+      expect(signals).toHaveLength(signalsLenBeforeText)
+      expect(hookCalls).toEqual([])
     })
   })
 })
