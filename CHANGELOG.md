@@ -12,6 +12,40 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1207.1] - 2026-12-07
+
+### Added
+
+- The avatar: one always-on Claude chat for everything running in Quirky. It's off by default; turn
+  it on in Settings > Avatar. It lives in a right-sidebar pane and an Avatar tab on the phone, and
+  can start and steer workstreams, loops, automations, watchers and agents. While it's running,
+  what needs you reaches you through it in batches, and it settles the items your rules cover.
+  Destructive and irreversible actions always come to you, and it has no shell, file or web access.
+- `quirky review` reads a pull request's state and checks from the command line, and merges it
+  through the merge gate.
+- Two workstream switches, both off by default. "Start workers without asking" covers worktrees of
+  repos the workstream already works in, and "Mark PRs ready for review after QA" lets the
+  orchestrator mark its draft PR ready once QA passes. Merging stays with you.
+- Questions from a workstream's orchestrator or liaison now show in the sidebar, the dashboard and
+  its tabs, and the phone, including when either chat is blocked waiting on you.
+
+### Changed
+
+- Workstream orchestrators now brief their workers more tightly: shared contracts are published
+  before work fans out, workers sharing a worktree get their own files, and each round of fixes
+  gets a live QA pass. Workers are told to stay open after finishing so they can be reused.
+
+### Fixed
+
+- A workstream orchestrator's request to start a worker outside the workstream no longer expires
+  after 10 minutes. It stays open until you answer, and the orchestrator is told to retry.
+- Worktrees on the workstream's base branch, or a numbered sibling of it, now count as part of the
+  workstream when it starts workers.
+- An idle Claude worker with terminal titles turned off is no longer treated as gone when the
+  orchestrator reuses it.
+- A worker stuck on its agent's update prompt now fails with a message that says so and how to get
+  past it.
+
 ## [2026.1207.0] - 2026-12-07
 
 ### Added
