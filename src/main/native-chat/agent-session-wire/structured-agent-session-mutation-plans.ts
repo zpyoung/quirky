@@ -141,6 +141,8 @@ export function sendPlan(
     /** A person's message the host sends for them; `userSend` is always one. */
     personsMessage?: true
     beforeRun?: () => void
+    /** Host-local: the message is shown and taken in place, never handed to the agent. */
+    recordedInPlace?: () => boolean
   }
 ): MutationPlan<AgentSessionSendResult> {
   // The operation id IS the client message id: one send, one durable row, one
@@ -162,6 +164,7 @@ export function sendPlan(
       params.beforeRun?.()
       const source = sendSource(params)
       return performSend(ctx, {
+        ...(params.recordedInPlace?.() ? { inPlace: true as const } : {}),
         origin: params.userSend ? 'client' : 'host',
         ...(source ? { source } : {}),
         clientMessageId,

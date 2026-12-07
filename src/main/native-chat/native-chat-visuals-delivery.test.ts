@@ -203,7 +203,8 @@ describe('the bundled skill', () => {
     expect(shipped).toEqual([
       '.claude-plugin/plugin.json',
       `skills/${NATIVE_CHAT_VISUALS_SKILL_NAME}/SKILL.md`,
-      'skills/quirky-brainstorm/SKILL.md'
+      'skills/quirky-brainstorm/SKILL.md',
+      'skills/quirky-consult/SKILL.md'
     ])
     for (const file of shipped) {
       expect(existsSync(join(RESOURCE_DIR, file))).toBe(true)

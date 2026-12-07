@@ -11,6 +11,18 @@ import { routeMarkdownHref } from './markdown-href-routing'
 import { styles, type MarkdownTone } from './mobile-markdown-styles'
 import { MarkdownText } from './mobile-markdown-text'
 import { plainText } from './mobile-markdown-tree'
+import {
+  findClaimMarkers,
+  type AvatarClaimMarker
+} from '../../../src/shared/avatar/avatar-envelopes'
+
+/** Draws one claim marker in prose, or null to leave it out. */
+export type MobileMarkdownClaimRender = (marker: AvatarClaimMarker, key: string) => ReactNode
+
+/** Growing prose without a claim marker still being typed at its end, so it never shows half-made. */
+export function withoutPendingClaimMarkerTail(text: string): string {
+  return text.replace(/\[\[[a-z]*(?::[A-Za-z0-9_-]*\]?)?$/, '')
+}
 
 export type MarkdownInlineContext = {
   /** When provided, detected file paths and file-target hrefs render as tappable and invoke
@@ -18,6 +30,8 @@ export type MarkdownInlineContext = {
   onOpenFile?: (pathText: string) => void
   tone: MarkdownTone
   textScale: number
+  /** Set where prose may cite claims: `[[checked:<id>]]` and `[[relayed:<id>]]` draw through it. */
+  renderClaim?: MobileMarkdownClaimRender
 }
 
 type SpanStyle = TextProps['style']
@@ -66,6 +80,31 @@ function renderTextRun(
   )
 }
 
+function renderClaimedTextRun(
+  text: string,
+  key: string,
+  ctx: MarkdownInlineContext,
+  outer: SpanStyle
+): ReactNode {
+  const markers = ctx.renderClaim ? findClaimMarkers(text) : []
+  if (!ctx.renderClaim || markers.length === 0) {
+    return renderTextRun(text, key, ctx, outer)
+  }
+  const parts: ReactNode[] = []
+  let cursor = 0
+  for (const [index, marker] of markers.entries()) {
+    if (marker.index > cursor) {
+      parts.push(renderTextRun(text.slice(cursor, marker.index), `${key}:t${index}`, ctx, outer))
+    }
+    parts.push(ctx.renderClaim(marker, `${key}:c${index}`))
+    cursor = marker.index + marker.length
+  }
+  if (cursor < text.length) {
+    parts.push(renderTextRun(text.slice(cursor), `${key}:t${markers.length}`, ctx, outer))
+  }
+  return parts.map((part, index) => <Fragment key={`${key}:p${index}`}>{part}</Fragment>)
+}
+
 function renderLink(
   key: string,
   label: string,
@@ -92,7 +131,7 @@ function renderPhrasing(
 ): ReactNode {
   switch (node.type) {
     case 'text':
-      return <Fragment key={key}>{renderTextRun(node.value, key, ctx, outer)}</Fragment>
+      return <Fragment key={key}>{renderClaimedTextRun(node.value, key, ctx, outer)}</Fragment>
     case 'break':
       return <Fragment key={key}>{'\n'}</Fragment>
     case 'emphasis':

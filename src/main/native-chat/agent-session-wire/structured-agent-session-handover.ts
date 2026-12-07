@@ -39,6 +39,7 @@ import {
   type HarnessHandoffDelivery
 } from '../harness-switch/harness-switch-handoff-delivery'
 import type { AgentSessionSlashCommand } from '../../../shared/agent-session-wire'
+import { attachConsultContext, type AttachedConsultContext } from '../consult/consult-lead-delivery'
 import type {
   NativeChatSkillEngine,
   SharedSkillLaunch,
@@ -147,6 +148,7 @@ export async function beginSubmissionHandover(
     dispatch: async () => {
       let outcome: AgentSessionDispatchOutcome | null = null
       let handoff: AttachedHarnessHandoff | null = null
+      let consult: AttachedConsultContext | null = null
       let pickedSkills: SharedSkillUse[] = []
       try {
         if (attempt?.signal.aborted) {
@@ -163,18 +165,21 @@ export async function beginSubmissionHandover(
           const delivered = carried
             ? withStoppedHistory(translated.body, carried.messages)
             : translated.body
+          consult = translated.runsAsSlashCommand
+            ? null
+            : attachConsultContext(ctx, translated.body, delivered)
           handoff = translated.runsAsSlashCommand
             ? null
             : await attachHarnessHandoff(
                 ctx,
                 agentJournalSubmissionKey(clientMessageId),
                 translated.body,
-                delivered
+                consult?.body ?? delivered
               ).catch(() => null)
           outcome = await dispatchSafely(
             ctx,
             clientMessageId,
-            handoff?.body ?? delivered,
+            handoff?.body ?? consult?.body ?? delivered,
             requestedAt,
             submission.options,
             attempt?.signal
@@ -187,6 +192,7 @@ export async function beginSubmissionHandover(
         await resolveHandover(ctx, clientMessageId, outcome)
         if (outcome?.state === 'accepted' || outcome?.state === 'admitted') {
           await handoff?.markSent()
+          await consult?.markSent()
           await recordPickedSkills(ctx, clientMessageId, turnScope, pickedSkills)
           await ctx.recordRanOptions?.({
             message: submission.options,

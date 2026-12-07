@@ -2,6 +2,7 @@ import { translate } from '@/i18n/i18n'
 import type { AgentSessionConversationCommand } from '../../../../../shared/agent-session-conversation-command'
 import type { AgentSessionSlashCommand } from '../../../../../shared/agent-session-wire'
 import type { SharedSkillSource } from '../../../../../shared/native-chat-shared-skills'
+import { DEBATE_COMMAND_PREFIX } from '../../../../../shared/consult/consult-debate-command'
 
 /**
  * One entry of the `/` list. A `host` command (compact, clear) is run by the surrounding view through
@@ -44,6 +45,8 @@ function catalogFields(command: AgentSessionSlashCommand): Partial<ComposerComma
 const BRAINSTORM_COMMAND = 'brainstorm'
 const BRAINSTORM_PREFIX = `/${BRAINSTORM_COMMAND} `
 
+const DEBATE_COMMAND = 'debate'
+
 function hostCommandDescription(name: AgentSessionConversationCommand): string {
   return name === 'clear'
     ? translate('components.chat.composer.commandClear', 'Start over with an empty context')
@@ -66,6 +69,8 @@ export function composerCommandsFor(source: {
   sessionCommands?: readonly AgentSessionSlashCommand[]
   /** The chat's host serves brainstorms, so `/brainstorm` is offered. */
   brainstorm?: boolean
+  /** The chat's host serves consults, so `/debate` is offered. */
+  consult?: boolean
   /** The chat's host merges the unified skill catalog; without it the rows stay plain commands. */
   sharedSkills?: boolean
 }): ComposerCommand[] {
@@ -84,6 +89,18 @@ export function composerCommandsFor(source: {
       ),
       argumentHint: translate('components.chat.composer.commandBrainstormHint', '<idea>'),
       insertText: BRAINSTORM_PREFIX
+    })
+  }
+  if (source.consult === true) {
+    host.push({
+      name: DEBATE_COMMAND,
+      kind: 'host',
+      description: translate('components.chat.composer.commandDebate', 'Debate a peer on a topic'),
+      argumentHint: translate(
+        'components.chat.composer.commandDebateHint',
+        '@@peer [rounds] <topic>'
+      ),
+      insertText: `${DEBATE_COMMAND_PREFIX}@@`
     })
   }
   const hostNames = new Set(host.map((command) => command.name))

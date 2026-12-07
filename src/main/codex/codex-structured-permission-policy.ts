@@ -12,6 +12,11 @@ export type CodexStructuredPermissionPolicy =
       sandbox: 'workspace-write'
       approvalsReviewer: CodexApprovalsReviewer
     }
+  | {
+      approvalPolicy: 'never'
+      sandbox: 'read-only'
+      approvalsReviewer: CodexApprovalsReviewer
+    }
 
 /** Full access: no approval prompts, no sandbox. */
 const FULL_ACCESS_POLICY = {
@@ -41,6 +46,14 @@ const ASK_POLICY = {
 
 /** Approve for me: Ask's sandbox and approvals, reviewed by Codex's own reviewer agent. */
 const AUTO_POLICY = { ...ASK_POLICY, approvalsReviewer: 'auto_review' } as const
+
+/** A consult peer, whatever mode was picked: any command may run, inside a sandbox that blocks
+ *  every write, and nothing ever waits on an approval nobody is there to give. */
+export const CODEX_PEER_READ_ONLY_POLICY = {
+  approvalPolicy: 'never',
+  sandbox: 'read-only',
+  approvalsReviewer: ASK_POLICY.approvalsReviewer
+} as const satisfies CodexStructuredPermissionPolicy
 
 /**
  * A chat's permission mode as app-server thread policy, sent on `thread/start` and `thread/resume`.

@@ -12,6 +12,31 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1207.0] - 2026-12-07
+
+### Added
+
+- A native chat can now consult other models. Type `@@` followed by a peer's name, or `@@` and a
+  harness and model, to get a second opinion from Claude Code, Codex or omp; the chat's own agent
+  can ask too, with `quirky consult`. Each reply appears in the chat as an attributed card. Peers
+  can read the workspace but never change it.
+- `/debate` has the chat's agent and one peer argue a topic for a set number of rounds, then agree
+  on a summary. Points they still disagree on stay marked as open until you resolve or dismiss
+  them, and a finished debate can be saved as a decision.
+- Settings > Peers saves named peers and sets how many consults the agent may start per message
+  (3 by default; it asks you before going past that) and the default number of debate rounds. The
+  phone app supports consults and debates too.
+
+### Fixed
+
+- A workstream orchestrator no longer stops being woken after it checks its mail without
+  acknowledging it. New mail, directives and decisions now reach it, along with the command that
+  releases the old batch.
+- A workstream orchestrator is now told when a worker it dispatched has gone quiet for 15 minutes.
+- When Quirky can't verify a workstream orchestrator's or liaison's session, it now refuses the
+  call and says why, instead of treating it as coming from you or letting a gated change through.
+- Issues filed from the command line by an agent are now attributed to that agent.
+
 ## [2026.1205.0] - 2026-12-05
 
 ### Changed

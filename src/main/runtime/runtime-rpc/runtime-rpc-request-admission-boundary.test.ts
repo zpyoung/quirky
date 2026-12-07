@@ -44,7 +44,8 @@ function installHooks(orchestrators: readonly string[]): void {
       orchestrators.includes(id) ? { workstreamId: 'ws-1' } : null,
     allocateBranch: () => Promise.resolve('branch'),
     registerOwnedMember: () => Promise.resolve(),
-    isMemberOrHome: () => false
+    isInsideWorkstream: () => false,
+    approvesWorkerStartWithoutAsking: () => false
   })
 }
 

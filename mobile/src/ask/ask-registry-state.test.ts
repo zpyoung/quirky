@@ -3,6 +3,7 @@ import {
   applyAskStreamFrame,
   currentLiveAsksForWorktree,
   EMPTY_ASK_REGISTRY_STATE,
+  liveAsksForPane,
   settledAsksForWorktree,
   type AskRegistryState
 } from './ask-registry-state'
@@ -74,12 +75,18 @@ describe('ask registry state', () => {
     expect(currentLiveAsksForWorktree(state, 'wt-1').map((ask) => ask.askId)).toEqual(['a1'])
   })
 
-  it('ignores asks with no worktree', () => {
-    const state = apply(EMPTY_ASK_REGISTRY_STATE, {
-      type: 'event',
-      event: event({ askId: 'n1', worktreeId: null })
-    })
-    expect(state.asks.size).toBe(0)
+  it('keeps a pane ask with no worktree for its pane but shows it in no worktree', () => {
+    const state = apply(
+      EMPTY_ASK_REGISTRY_STATE,
+      { type: 'event', event: event({ askId: 'n1', worktreeId: null }) },
+      {
+        type: 'event',
+        event: event({ askId: 'n2', worktreeId: null, paneKey: null, origin: 'cli' })
+      }
+    )
+    expect(liveAsksForPane(state, 'pane-a').map((ask) => ask.askId)).toEqual(['n1'])
+    expect(currentLiveAsksForWorktree(state, 'wt-1')).toEqual([])
+    expect(state.asks.has('n2')).toBe(false)
   })
 
   it('shows every live no-pane ask of the worktree alongside pane asks', () => {

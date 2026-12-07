@@ -258,7 +258,7 @@ describe('options without a selected model across client versions', () => {
       if (!reply.ok) {
         throw new Error('Updated desktops must receive the report')
       }
-      expect(reply.result).toEqual(report)
+      expect(reply.result).toEqual({ ...report, peer: null })
       expect(reply).not.toHaveProperty('result.current.model')
     }
   )

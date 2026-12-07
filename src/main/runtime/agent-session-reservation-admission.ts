@@ -53,7 +53,7 @@ import { agentSessionAccountHomesEqual } from '../../shared/agent-session-accoun
 
 export type AgentSessionFoundingSeed = Pick<
   AgentSessionRecord,
-  'accountHome' | 'liveSegmentId' | 'dormantSegments' | 'pendingHandoff'
+  'accountHome' | 'liveSegmentId' | 'dormantSegments' | 'pendingHandoff' | 'peerOf'
 >
 
 export type AgentSessionReserveRequest = {

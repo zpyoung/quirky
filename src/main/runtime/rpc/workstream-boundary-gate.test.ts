@@ -119,7 +119,8 @@ function installHooks(overrides: Partial<WorkstreamWorkerHooks> = {}): Workstrea
     },
     allocateBranch: () => Promise.resolve('branch'),
     registerOwnedMember: () => Promise.resolve(),
-    isMemberOrHome: (_workstreamId, target) => target.worktreeId === MEMBER_WORKTREE,
+    isInsideWorkstream: (_workstreamId, target) => target.worktreeId === MEMBER_WORKTREE,
+    approvesWorkerStartWithoutAsking: () => false,
     ...overrides
   }
   setWorkstreamWorkerHooks(hooks)
@@ -156,7 +157,11 @@ function createWorld() {
     term_member: MEMBER_WORKTREE
   }
   const showScope = vi.fn(async (selector: string) => ({ id: selector }))
+  const branches: Record<string, string> = {}
   const runtimeDouble = {
+    showManagedWorktree: vi.fn(async (selector: string) => ({
+      branch: branches[selector.slice('id:'.length)] ?? 'refs/heads/main'
+    })),
     approvalGate,
     activityTrail,
     getTerminalPaneKey: vi.fn((_handle: string): string | null => null),
@@ -175,6 +180,7 @@ function createWorld() {
   const runtime = runtimeDouble as unknown as QuirkyRuntimeService
   return {
     runtime,
+    branches,
     registered,
     policyForSpy,
     requireSpy,
@@ -477,6 +483,100 @@ describe('workstream boundary gate', () => {
     })
   })
 
+  describe('worker starts the workstream already covers', () => {
+    it('leaves a worktree on the branch base alone, passing the branch to the hook', async () => {
+      const isInsideWorkstream = vi.fn(
+        (_id: string, target: { branch?: string }) => target.branch === 'zpyoung/ws-1-2'
+      )
+      installHooks({ isInsideWorkstream })
+      const world = createWorld()
+      world.branches[OUTSIDE_WORKTREE] = 'refs/heads/zpyoung/ws-1-2'
+
+      await gate(world, 'orchestration.workerStart', {}, orchestratorCaller(), {
+        worktree: `id:${OUTSIDE_WORKTREE}`,
+        from: 'handle'
+      })
+
+      expect(world.requireSpy).not.toHaveBeenCalled()
+      expect(isInsideWorkstream).toHaveBeenCalledWith(WORKSTREAM_ID, {
+        hostId: 'local',
+        worktreeId: OUTSIDE_WORKTREE,
+        branch: 'zpyoung/ws-1-2'
+      })
+    })
+
+    it('skips the question for a worker start the user approves in advance, and only for that', async () => {
+      installHooks({ approvesWorkerStartWithoutAsking: () => true })
+      const world = createWorld()
+
+      await gate(world, 'orchestration.workerStart', {}, orchestratorCaller(), {
+        worktree: `id:${OUTSIDE_WORKTREE}`,
+        from: 'handle'
+      })
+      expect(world.requireSpy).not.toHaveBeenCalled()
+
+      const send = gate(world, 'terminal.send', {}, orchestratorCaller(), {
+        terminal: 'term_outside',
+        text: 'ls'
+      })
+      await flush()
+      world.answer(true)
+      await expect(send).resolves.toMatchObject({ name: 'terminal.send' })
+      expect(world.requireSpy).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('an approval the orchestrator stopped waiting on', () => {
+    const start = { worktree: `id:${OUTSIDE_WORKTREE}`, from: 'handle', spec: 'do it' }
+
+    it('stays open, and a repeat of the same start rejoins it and proceeds once approved', async () => {
+      const onLateApproval = vi.fn()
+      installHooks({ onLateApproval })
+      const world = createWorld()
+
+      const first = gate(world, 'orchestration.workerStart', {}, orchestratorCaller(), {
+        ...start,
+        timeoutMs: 60_000
+      })
+      const firstOutcome = expect(first).rejects.toMatchObject({
+        code: 'needs_confirmation',
+        data: { approvalOpen: true }
+      })
+      await vi.advanceTimersByTimeAsync(600_000)
+      await firstOutcome
+
+      const repeat = gate(world, 'orchestration.workerStart', {}, orchestratorCaller(), {
+        ...start,
+        timeoutMs: 120_000
+      })
+      await flush()
+      world.answer(true)
+
+      await expect(repeat).resolves.toMatchObject({ name: 'orchestration.workerStart' })
+      expect(world.registered).toHaveLength(1)
+      await flush()
+      expect(onLateApproval).not.toHaveBeenCalled()
+    })
+
+    it('tells the orchestrator when the user answers after it gave up', async () => {
+      const onLateApproval = vi.fn()
+      installHooks({ onLateApproval })
+      const world = createWorld()
+
+      const first = gate(world, 'orchestration.workerStart', {}, orchestratorCaller(), start)
+      const firstOutcome = expect(first).rejects.toMatchObject({ code: 'needs_confirmation' })
+      await vi.advanceTimersByTimeAsync(600_000)
+      await firstOutcome
+      world.answer(true)
+      await flush()
+
+      expect(onLateApproval).toHaveBeenCalledWith(WORKSTREAM_ID, {
+        summary: expect.any(String),
+        approved: true
+      })
+    })
+  })
+
   describe('a worker started in an existing worktree on another host', () => {
     const remoteHostId = toRuntimeExecutionHostId(REMOTE_ENVIRONMENT_ID)
 
@@ -490,7 +590,7 @@ describe('workstream boundary gate', () => {
 
     beforeEach(() => {
       installHooks({
-        isMemberOrHome: (_id, target) =>
+        isInsideWorkstream: (_id, target) =>
           target.hostId === remoteHostId && target.worktreeId === MEMBER_WORKTREE
       })
     })
@@ -522,7 +622,7 @@ describe('workstream boundary gate', () => {
     it('forces approval for a remote worktree id that exists only as a member of another host', async () => {
       const world = createWorld()
       installHooks({
-        isMemberOrHome: (_id, target) =>
+        isInsideWorkstream: (_id, target) =>
           target.hostId === toRuntimeExecutionHostId('env-other') &&
           target.worktreeId === MEMBER_WORKTREE
       })
@@ -662,7 +762,7 @@ describe('workstream boundary gate', () => {
     })
 
     it('asks nothing for the workstream home folder', async () => {
-      installHooks({ isMemberOrHome: (_id, target) => target.worktreeId === 'wt-home' })
+      installHooks({ isInsideWorkstream: (_id, target) => target.worktreeId === 'wt-home' })
       const world = createWorld()
 
       const gated = gate(

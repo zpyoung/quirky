@@ -24,6 +24,8 @@ export const HOST_OPERATION_OWNERSHIP = {
   artifacts: 'host',
   ask: 'host',
   automation: 'host',
+  avatar: 'host',
+  avatarInbox: 'host',
   browser: 'host',
   clipboard: 'host',
   computer: 'host',

@@ -35,6 +35,7 @@ import { GIT_METHODS } from './git'
 import { GITHUB_METHODS } from './github'
 import { GITLAB_METHODS } from './gitlab'
 import { HOSTED_REVIEW_METHODS } from './hosted-review'
+import { HOSTED_REVIEW_VERB_METHODS } from './hosted-review-verbs'
 import { LINEAR_METHODS } from './linear'
 import { LINEAR_AGENT_ACCESS_METHODS } from './linear-agent-access'
 import { JIRA_METHODS } from './jira'
@@ -69,6 +70,8 @@ import { ASK_METHODS } from './fork-ask-question-tool/ask'
 import { HEIMDALL_METHODS } from './fork-heimdall/heimdall'
 import { LOOPS_METHODS } from './fork-loops/loops'
 import { WORKSTREAM_METHODS } from './fork-workstreams/workstreams'
+import { AVATAR_METHODS } from './avatar'
+import { AVATAR_INBOX_METHODS } from './avatar-inbox'
 import { PUBLIC_EVENT_METHODS } from './public-events'
 import { UI_ACTION_METHODS } from './ui-actions'
 import {
@@ -93,6 +96,8 @@ export const ALL_RPC_METHODS = [
   ...HEIMDALL_METHODS,
   ...LOOPS_METHODS,
   ...WORKSTREAM_METHODS,
+  ...AVATAR_METHODS,
+  ...AVATAR_INBOX_METHODS,
   ...AUTOMATION_METHODS,
   ...REPO_METHODS,
   ...WORKTREE_METHODS,
@@ -136,6 +141,7 @@ export const ALL_RPC_METHODS = [
   ...GITHUB_METHODS,
   ...GITLAB_METHODS,
   ...HOSTED_REVIEW_METHODS,
+  ...HOSTED_REVIEW_VERB_METHODS,
   ...LINEAR_METHODS,
   ...LINEAR_AGENT_ACCESS_METHODS,
   ...JIRA_METHODS,

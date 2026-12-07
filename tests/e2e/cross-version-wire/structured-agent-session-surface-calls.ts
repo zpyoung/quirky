@@ -23,6 +23,9 @@ export const TURN_COMPLETION_FEED_METHOD = 'agentSession.subscribeTurnCompletion
  *  legitimately answers with no reply at all. */
 // The in-chat agent verbs (`quirky view`, `quirky brainstorm`) answer only the chat they run in.
 const IN_CHAT_ONLY = 'acts only on the chat it runs in'
+// `quirky consult` answers a chat's own shell; the owner's consult writes refuse an agent client.
+const CONSULT_IN_CHAT_ONLY = 'quirky consult runs inside a Quirky chat'
+const CONSULT_OWNER_ONLY = 'Only the owner can do this'
 
 export const STRUCTURED_CALLS: {
   method: string
@@ -320,6 +323,26 @@ export const STRUCTURED_CALLS: {
     hostMethod: 'brainstormReadDraft',
     result: { draft: null }
   },
+  ...['start', 'wait', 'openPoint', 'stopPeer', 'roster'].map((name) => ({
+    method: `agentSession.consult.${name}`,
+    hostMethod: null,
+    refusal: CONSULT_IN_CHAT_ONLY
+  })),
+  ...[
+    'ownerSend',
+    'retry',
+    'startFresh',
+    'markOpen',
+    'resolve',
+    'continueToLead',
+    'debate.start',
+    'debate.control',
+    'debate.saveDecision'
+  ].map((name) => ({
+    method: `agentSession.consult.${name}`,
+    hostMethod: null,
+    refusal: CONSULT_OWNER_ONLY
+  })),
   {
     method: 'agentSession.readSkillFile',
     hostMethod: 'readSharedSkillLaunch',

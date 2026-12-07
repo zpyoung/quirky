@@ -105,7 +105,7 @@ describe('buildDispatchPreamble', () => {
     expect(section).toContain('=== AFTER YOU SEND worker_done ===')
     expect(section).toContain('worker_done ends your turn for this task')
     expect(section).toContain('return to an idle prompt')
-    expect(section).toContain('Do not exit the shell')
+    expect(section).toContain('Do not exit the agent or the shell')
     expect(section).toContain('do NOT run a sleep/poll loop')
     expect(section).toContain('do NOT keep calling')
     expect(section).toContain('A direct instruction from the user takes precedence')

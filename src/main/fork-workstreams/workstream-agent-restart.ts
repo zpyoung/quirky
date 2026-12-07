@@ -1,6 +1,7 @@
 import { buildLiaisonPreamble } from '../../shared/fork-workstreams/liaison-preamble'
 import { buildOrchestratorPreamble } from '../../shared/fork-workstreams/orchestrator-preamble'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
+import { liaisonAvatarRules } from './workstream-avatar-rules'
 import type {
   OrchestratorPatch,
   WorkstreamAgentRole,
@@ -244,12 +245,14 @@ export class AgentRestart {
           folderPath: record.home.folderPath,
           mode: 'restart',
           workerCap: record.settings.workerCap,
-          liaison: record.settings.liaisonEnabled ?? false
+          liaison: record.settings.liaisonEnabled ?? false,
+          markReadyAfterQa: record.settings.markReadyAfterQa === true
         })
       : buildLiaisonPreamble({
           workstreamName: record.name,
           folderPath: record.home.folderPath,
-          mode: 'restart'
+          mode: 'restart',
+          avatarRules: liaisonAvatarRules(record)
         })
   }
 

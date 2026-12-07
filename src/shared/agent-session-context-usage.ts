@@ -65,9 +65,16 @@ export type AgentSessionPromptCache = {
   capturedAt: number
 }
 
+/** What the provider says the whole session has cost so far, in US dollars. */
+export type AgentSessionCost = {
+  usd: number
+  capturedAt: number
+}
+
 /** Context facts on a turn row. An absent part says nothing. */
 export type AgentSessionContextUsage = {
   window?: AgentSessionContextWindow
   used?: AgentSessionContextUsed
   promptCache?: AgentSessionPromptCache
+  sessionCost?: AgentSessionCost
 }

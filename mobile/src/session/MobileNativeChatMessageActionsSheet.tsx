@@ -8,15 +8,19 @@ import { useClipboardWriter } from '../platform/clipboard'
 import { useWindowSafeAreaInsets } from '../layout/side-safe-area'
 import { colors, spacing, typography } from '../theme/mobile-theme'
 import { nativeChatMessagePlainText } from './mobile-native-chat-message-plain-text'
+import type { MobileNativeChatMessageDetails } from './mobile-native-chat-row-overlays'
 
 type Props = {
   /** The long-pressed message. The owner mounts this only while the sheet is open. */
   message: NativeChatMessage
+  /** What the row says about itself above the actions, such as a peer card's exact provenance. */
+  details?: MobileNativeChatMessageDetails
   onClose: () => void
 }
 
 export function MobileNativeChatMessageActionsSheet({
   message,
+  details,
   onClose
 }: Props): React.JSX.Element {
   const clipboard = useClipboardWriter()
@@ -25,7 +29,7 @@ export function MobileNativeChatMessageActionsSheet({
   // Wait for the drawer to unmount before presenting another native modal.
   const selectRequested = useRef(false)
   // Streaming updates must not reset an active native text selection.
-  const [text] = useState(() => nativeChatMessagePlainText(message))
+  const [text] = useState(() => details?.copyText ?? nativeChatMessagePlainText(message))
   const closeSheet = () => setSheetVisible(false)
 
   return (
@@ -37,6 +41,7 @@ export function MobileNativeChatMessageActionsSheet({
         dragContentToDismiss
       >
         <ActionSheetContent
+          {...(details ? { title: details.title, message: details.message } : {})}
           onClose={closeSheet}
           actions={[
             {

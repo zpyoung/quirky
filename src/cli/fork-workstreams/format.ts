@@ -7,6 +7,7 @@ import type {
 import type {
   Todo,
   Workstream,
+  WorkstreamDecisionListResult,
   WorkstreamSummary
 } from '../../shared/fork-workstreams/workstream-types'
 
@@ -141,10 +142,7 @@ export function formatRule(verb: string, rule: StandingRule): string {
   return `${verb} ${rule.id}: ${oneLine(rule.text)}`
 }
 
-export function formatDecisionList(result: {
-  decisions: Decision[]
-  rules: StandingRule[]
-}): string {
+export function formatDecisionList(result: WorkstreamDecisionListResult): string {
   const lines = ['Decisions:']
   if (result.decisions.length === 0) {
     lines.push('  none')
@@ -178,6 +176,12 @@ export function formatDecisionList(result: {
   }
   for (const rule of active) {
     lines.push(`  ${rule.id}  ${oneLine(rule.text)}`)
+  }
+  if (result.avatarRules !== undefined && result.avatarRules.length > 0) {
+    lines.push('', 'Avatar rules (confirmed by the user):')
+    for (const rule of result.avatarRules) {
+      lines.push(`  ${rule.id}  ${rule.scope.kind}  ${oneLine(rule.text)}`)
+    }
   }
   return lines.join('\n')
 }

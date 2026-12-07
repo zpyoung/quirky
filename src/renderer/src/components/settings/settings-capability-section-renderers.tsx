@@ -3,6 +3,7 @@ import { AgentsPane } from './AgentsPane'
 import { ComputerUsePane } from './ComputerUsePane'
 import { LinearAgentSkillPane } from './LinearAgentSkillPane'
 import { OrchestrationPane } from './OrchestrationPane'
+import { PeersPane } from './PeersPane'
 import { VoicePane } from './VoicePane'
 import { SettingsSection } from './SettingsSection'
 import { SettingsHostScopeUnavailableNotice } from './SettingsHostScopePicker'
@@ -101,6 +102,25 @@ export function renderOrchestrationSettingsSection(
     >
       {view.isSectionMounted('orchestration') ? (
         <OrchestrationPane settings={model.settings} updateSettings={model.updateSettings} />
+      ) : null}
+    </SettingsSection>
+  )
+}
+
+export function renderPeersSettingsSection(context: SettingsRenderContext): React.JSX.Element {
+  const { model, navigation, view } = context
+  return (
+    <SettingsSection
+      id="peers"
+      title={translate('components.settings.peers.title', 'Peers')}
+      description={translate(
+        'components.settings.peers.description',
+        'Name a harness and model once, then consult or debate with it from any chat.'
+      )}
+      searchEntries={navigation.getSectionSearchEntries('peers')}
+    >
+      {view.isSectionMounted('peers') ? (
+        <PeersPane settings={model.settings} updateSettings={model.updateSettings} />
       ) : null}
     </SettingsSection>
   )

@@ -187,7 +187,8 @@ function readOnlySegment(words: string[]): boolean {
   return true
 }
 
-function readOnlyBash(command: string | undefined): boolean {
+/** Whether a shell line only reads: every segment a known read-only command. */
+export function readOnlyBash(command: string | undefined): boolean {
   if (!command) {
     return false
   }
@@ -215,4 +216,82 @@ export function brainstormToolDecision(input: BrainstormToolInput): BrainstormTo
     case 'other':
       return 'ask'
   }
+}
+
+export type PeerToolInput = {
+  tool: 'read' | 'search' | 'edit' | 'write' | 'bash' | 'other'
+  command?: string
+}
+
+function invokesQuirky(words: string[]): boolean {
+  const [first] = words
+  return first !== undefined && (first === 'quirky' || first.endsWith('/quirky'))
+}
+
+/**
+ * Whether a peer session may run a tool call. Unlike a brainstorm there is no `ask`: a peer runs
+ * unattended, so anything not provably read-only is denied. A peer never runs `quirky`, so it can
+ * neither consult nor reach the host's other commands.
+ */
+export function peerToolDecision(input: PeerToolInput): 'allow' | 'deny' {
+  switch (input.tool) {
+    case 'read':
+    case 'search':
+      return 'allow'
+    case 'bash': {
+      const segments = input.command ? shellSegments(input.command) : null
+      return segments !== null && readOnlyBash(input.command) && !segments.some(invokesQuirky)
+        ? 'allow'
+        : 'deny'
+    }
+    case 'edit':
+    case 'write':
+    case 'other':
+      return 'deny'
+  }
+}
+
+const UNQUOTED_CONTROL = new Set([';', '|', '&', '\n', '$', '`', '(', ')', '<', '>'])
+
+/** Whether any shell control character sits outside single quotes. `$` and a backtick inside
+ *  double quotes count too: the shell still expands them there. */
+function hasUnquotedControl(command: string): boolean {
+  let quote: "'" | '"' | null = null
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command.charAt(i)
+    if (quote === "'") {
+      if (ch === "'") {
+        quote = null
+      }
+    } else if (quote === '"') {
+      if (ch === '\\') {
+        i += 1
+      } else if (ch === '"') {
+        quote = null
+      } else if (ch === '$' || ch === '`') {
+        return true
+      }
+    } else if (ch === '\\') {
+      i += 1
+    } else if (ch === "'" || ch === '"') {
+      quote = ch
+    } else if (UNQUOTED_CONTROL.has(ch)) {
+      return true
+    }
+  }
+  return quote !== null
+}
+
+/** The one command shape a lead may run without the owner approving it: a lone `quirky consult`
+ *  with no chaining, piping, redirection, expansion or subshell. */
+export function isStandaloneQuirkyConsult(command: string): boolean {
+  const segments = shellSegments(command)
+  const [words] = segments ?? []
+  return (
+    segments !== null &&
+    segments.length === 1 &&
+    !hasUnquotedControl(command) &&
+    words?.[0] === 'quirky' &&
+    words[1] === 'consult'
+  )
 }

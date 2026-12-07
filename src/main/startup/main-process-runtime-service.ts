@@ -29,9 +29,17 @@ import { callRuntimeEnvironment } from '../ipc/runtime-environments/runtime-envi
 import { mainProcessState as state } from './main-process-state'
 import { forwardRuntimeAskEventsToRenderer } from '../fork-ask-question-tool/ask-ipc-forward'
 import { startHeimdall } from '../fork-heimdall/registration'
+import { bindHostedReviewVerbStore } from '../avatar/hosted-review-verbs'
 import { wireHeimdallFleetWindows } from '../fork-heimdall/fleet-ipc-forward'
 import { startLoops } from '../fork-loops/registration'
 import { startWorkstreams } from '../fork-workstreams/registration'
+import { AvatarDatabase } from '../avatar/avatar-database'
+import { createAvatarStores } from '../avatar/avatar-stores'
+import { setAvatarStartedTargets } from '../avatar/avatar-started-work'
+import { bindAvatarStores } from '../runtime/rpc/methods/avatar'
+import { bindAvatarUserMethods } from '../avatar/avatar-authority'
+import { startAvatar } from '../avatar/avatar-registration'
+import { startAvatarHold } from '../avatar/avatar-hold-startup'
 import { startClaudeSuppressionVerdictPublisher } from '../fork-ask-question-tool/claude-suppression-verdict-publisher'
 import { getDashboardPopoutWindow } from '../window/dashboard-popout-window'
 import {
@@ -165,9 +173,26 @@ export function initializeMainProcessRuntime(): QuirkyRuntimeService {
   }
   forwardRuntimeAskEventsToRenderer(runtime, () => state.mainWindow, getDashboardPopoutWindow)
   state.heimdall = startHeimdall(runtime, store, state.isServeMode)
+  bindHostedReviewVerbStore(runtime, store)
   wireHeimdallFleetWindows(runtime, () => state.mainWindow)
   state.loops = startLoops(runtime, store, state.isServeMode)
   startWorkstreams(runtime, store, state.isServeMode)
+  const avatarStores = createAvatarStores(
+    new AvatarDatabase(() => store.getProfileStorageDirectory())
+  )
+  bindAvatarStores(runtime, avatarStores)
+  setAvatarStartedTargets(avatarStores.targets)
+  bindAvatarUserMethods(runtime, { stores: avatarStores, userDataPath: getCanonicalUserDataPath })
+  startAvatarHold(runtime, store, {
+    stores: avatarStores,
+    userDataPath: getCanonicalUserDataPath(),
+    isServeMode: state.isServeMode
+  })
+  startAvatar(runtime, store, {
+    stores: avatarStores,
+    userDataPath: getCanonicalUserDataPath(),
+    isServeMode: state.isServeMode
+  })
   startClaudeSuppressionVerdictPublisher({
     store,
     ipcMain,

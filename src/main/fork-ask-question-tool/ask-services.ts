@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-environment'
 import { AskDb } from './ask-db'
+import { offerAsksToAvatar } from './ask-avatar-offer'
 import { AskRegistry } from './ask-registry'
 import {
   createAskAttachedSurfaceRoster,
@@ -47,7 +48,9 @@ export function askServicesFor(
       if (!durable) {
         const db = new AskDb(join(getAppEnvironment().getPath('userData'), 'asks.db'))
         db.startPeriodicPurge()
-        durable = { db, registry: new AskRegistry(db) }
+        const registry = new AskRegistry(db)
+        offerAsksToAvatar(registry, (askId) => db.getAsk(askId)?.request_id ?? null)
+        durable = { db, registry }
       }
       return durable
     }

@@ -10,6 +10,7 @@ import type { StructuredAgentSessionQueuedMessagesController } from '@/component
 import type { NativeChatStructuredAttachmentSession } from '@/components/native-chat/native-chat-attachment-upload'
 import type { NativeChatResolvedTarget } from '@/components/native-chat/native-chat-composer-target'
 import type { ComposerCommand } from './composer-commands'
+import type { PeerPickerSource } from './use-peer-suggestions'
 
 export type ComposerMode = 'chat' | 'terminal'
 
@@ -140,6 +141,10 @@ export type ComposerProps = {
   planModeAvailable?: boolean
   /** Chat only: switching the chat to another harness; absent where it is not offered. */
   harness?: ComposerHarnessSwitch
+  /** Chat only: where the `@@` peer picker reads its roster; absent leaves `@@` as plain text. */
+  peers?: PeerPickerSource
+  /** Chat only: shows a Debate button that runs `open`; absent where debates are not served. */
+  debate?: { open: () => void }
   autoFocus?: boolean
   /** Chat only: the agent is working a turn, so Enter queues and Esc stops. */
   working?: boolean
@@ -152,6 +157,8 @@ export type ComposerProps = {
   workspace?: ComposerWorkspace
   sendKey?: 'enter' | 'mod-enter'
   agentLabel?: string
+  /** Replaces the idle "Message <agent>…" prompt for a chat with its own voice, such as the avatar. */
+  idlePlaceholder?: string
 }
 
 export type ComposerHandle = {

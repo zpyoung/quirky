@@ -1,4 +1,5 @@
 import { realpath, stat } from 'node:fs/promises'
+import { noteObservedAgentCliVersion } from '../agent-cli-observed-versions'
 import { claudeVersionReaches, probeClaudeCliVersion } from './claude-hook-event-versions'
 
 /** A launch flag an older Claude CLI exits on, and the first published CLI whose parser defines it.
@@ -97,11 +98,14 @@ export function createClaudeCliFlagSupport(
     keyOf: (command: string, cwd: string) => Promise<string | null>
     budgetMs: number
     now: () => number
+    /** Hears each version a probe read. */
+    onVersion?: (version: string) => void
   } = {
     probe: probeClaudeCliVersion,
     keyOf: claudeBinaryKey,
     budgetMs: CLAUDE_CLI_FLAG_PROBE_BUDGET_MS,
-    now: () => performance.now()
+    now: () => performance.now(),
+    onVersion: (version) => noteObservedAgentCliVersion('claude', version)
   }
 ): ClaudeCliFlagSupport {
   const known = new Map<string, BinaryFacts>()
@@ -125,6 +129,7 @@ export function createClaudeCliFlagSupport(
   const settle = (key: string, version: string | null): void => {
     if (version !== null) {
       touch(key).version = version
+      deps.onVersion?.(version)
     }
   }
   const versionOf = (key: string): string | undefined =>

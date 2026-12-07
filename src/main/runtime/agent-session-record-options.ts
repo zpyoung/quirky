@@ -47,6 +47,15 @@ export function agentSessionOptionAdmitted(
   )
 }
 
+/** The rows a consult peer's create is admitted against: a row listing no efforts is no evidence
+ *  against one, as omp lists an effort menu only for the model its session runs. The peer's session
+ *  then sets the effort through its own option, or refuses it there. */
+export function consultPeerAdmissionModels(
+  models: readonly AgentSessionModelOption[]
+): AgentSessionModelOption[] {
+  return models.filter((row) => row.efforts.length > 0)
+}
+
 /** A new chat's options must run under its model's listed row; refused through the actionable
  *  option refusal otherwise. */
 export function assertAgentSessionOptionsAdmitted(

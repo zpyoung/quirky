@@ -56,7 +56,8 @@ export const STATIC_RIGHT_SIDEBAR_TABS = [
   'ports',
   'ledger',
   'workstream',
-  'issues'
+  'issues',
+  'avatar'
 ] as const
 
 // Plugin panels are open-ended `plugin:<publisher>.<id>/<panel>` keys, so the
@@ -132,6 +133,7 @@ export const TopLevelViewSchema = z.enum([
   'ledger',
   'workstreams-archive',
   'workstream-dashboard',
+  'avatar-rules',
   'issues'
 ])
 

@@ -1,5 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserWindow } from 'electron'
+import { AvatarDatabase } from '../avatar/avatar-database'
+import { AvatarHold, setAvatarHold } from '../avatar/avatar-hold'
+import { createInboxStoreHoldPersistence } from '../avatar/avatar-hold-persistence'
+import { createAvatarStores } from '../avatar/avatar-stores'
 import { createNotificationDeliveryService } from './notification-delivery-service'
 import type { NotificationDeliveryDependencies } from './notification-delivery-service'
 import type {
@@ -129,6 +133,74 @@ describe('createNotificationDeliveryService', () => {
         title: 'Pending question in wt-1',
         body: 'Waiting for your answer.'
       })
+    )
+  })
+
+  describe('with an avatar hold', () => {
+    afterEach(() => {
+      setAvatarHold(null)
+    })
+
+    function holdAsk(holdKey: string): AvatarHold {
+      const hold = new AvatarHold({
+        hostId: 'local',
+        persistence: createInboxStoreHoldPersistence(
+          createAvatarStores(new AvatarDatabase(':memory:')).inbox
+        ),
+        deliver: async () => true,
+        hasReceipt: () => false,
+        warn: () => {}
+      })
+      hold.setPresence({ avatarHostId: 'desktop', expiresAt: Date.now() + 60_000 })
+      hold.offer({
+        kind: 'ask',
+        source: { kind: 'ask', id: 'a1' },
+        originalText: 'Which region?',
+        floor: null,
+        blocked: true,
+        informational: false,
+        holdKey,
+        directNotice: {
+          channel: 'delivery-service',
+          request: makeRequest({ source: 'pending-ask' })
+        }
+      })
+      setAvatarHold(hold)
+      return hold
+    }
+
+    it('skips a request whose holdKey the avatar holds, on the desktop and the phone alike', () => {
+      const hold = holdAsk('ask:local:a1')
+      const harness = makeHarness(makeSettings())
+      const service = createNotificationDeliveryService(harness.deps)
+
+      const held = service.dispatch(makeRequest({ source: 'pending-ask', holdKey: 'ask:local:a1' }))
+      hold.resolveHoldKey('ask:local:a1')
+      const released = service.dispatch(
+        makeRequest({ source: 'pending-ask', holdKey: 'ask:local:a1' })
+      )
+
+      expect(held).toEqual({ delivered: false, reason: 'held-by-avatar' })
+      expect(released).toEqual({ delivered: true })
+      expect(harness.dispatchMobileNotification).toHaveBeenCalledTimes(1)
+      expect(harness.deliverNative).toHaveBeenCalledTimes(1)
+      hold.dispose()
+    })
+  })
+
+  it("keeps an avatar notice's own title and body, and sends it to the phone as a plugin alert", () => {
+    const harness = makeHarness(makeSettings())
+    createNotificationDeliveryService(harness.deps).dispatch(
+      makeRequest({ source: 'avatar', title: '3 need you', body: 'Two asks and a loop' })
+    )
+
+    expect(harness.dispatchMobileNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ source: 'plugin', title: '3 need you' })
+    )
+    expect(harness.deliverNative).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ title: '3 need you', body: 'Two asks and a loop' }),
+      expect.anything()
     )
   })
 

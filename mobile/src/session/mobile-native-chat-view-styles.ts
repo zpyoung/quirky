@@ -30,6 +30,7 @@ export const styles = StyleSheet.create({
     flex: 1,
     position: 'relative'
   },
+  hidden: { display: 'none' },
   listContent: {
     paddingVertical: spacing.sm,
     flexGrow: 1

@@ -788,3 +788,21 @@ describe('useMobileStructuredAgentOptions after a lost pick reply', () => {
     await harness.unmount()
   })
 })
+
+describe('useMobileStructuredAgentOptions peer session', () => {
+  it('reads the peer again on refresh, so its own Start fresh shows the session ended', async () => {
+    const peer = { leadSessionId: 'lead', name: 'fable', peerKey: 'saved:fable', retired: false }
+    const client = optionsClient(
+      queuedReads({ ...OPTIONS, peer }, { ...OPTIONS, peer: { ...peer, retired: true } })
+    )
+    const { mutate } = recordingMutate(() => new Promise(() => {}))
+    const harness = await mountOptions({ ...BASE, client: client.client, mutate })
+    expect(harness.current().peerSession?.retired).toBe(false)
+
+    await act(async () => harness.current().refreshPeerSession())
+    await settle()
+
+    expect(client.optionReads()).toBe(2)
+    expect(harness.current().peerSession).toEqual({ ...peer, retired: true })
+  })
+})

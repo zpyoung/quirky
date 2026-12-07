@@ -146,6 +146,8 @@ export function openStructuredAgentSessionProvisionalTab(args: {
   /** The tab the chat opens right after, in that tab's group. */
   afterTabId?: string
   activate?: boolean
+  /** The title a newly made tab takes in place of the engine's default chat label. */
+  label?: string
 }): Tab {
   const state = useAppStore.getState()
   const existing = findStructuredLaunchTab(args)
@@ -169,7 +171,7 @@ export function openStructuredAgentSessionProvisionalTab(args: {
     entityId: args.sessionId,
     executionHostId: args.executionHostId,
     agentSessionAgent: args.agent,
-    label: defaultAgentChatLabel(args.agent),
+    label: args.label ?? defaultAgentChatLabel(args.agent),
     targetGroupId:
       group?.id ??
       (address?.worktreeId === args.worktreeId ? address.targetGroupId : args.targetGroupId),

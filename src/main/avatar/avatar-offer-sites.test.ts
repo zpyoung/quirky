@@ -1,0 +1,299 @@
+import { describe, expect, it } from 'vitest'
+import { holdKeyOf, parseHoldKey, type ParsedHoldKey } from '../../shared/avatar/avatar-hold-keys'
+import { AVATAR_ORIGINAL_TEXT_MAX, type InboxItemInput } from '../../shared/avatar/avatar-types'
+import type { NotificationDispatchRequest } from '../../shared/notification-settings-types'
+import { isOfferableAskRequestId } from '../fork-ask-question-tool/ask-avatar-offer'
+import { createLoopItemResolver } from '../fork-loops/loop-notify'
+import {
+  askOfferInput,
+  automationRunOfferInput,
+  decisionOfferInput,
+  escalationOfferInput,
+  failedTurnOfferInput,
+  heimdallApprovalOfferInput,
+  heimdallEscalationOfferInput,
+  heimdallTerminalOfferInput,
+  loopOfferInput,
+  milestoneOfferInput
+} from './avatar-offer-inputs'
+import { automationRunOutcome } from './avatar-started-work'
+
+const NOTICE: NotificationDispatchRequest = { source: 'agent-task-complete', notificationId: 'n1' }
+const WATCHER = { watcherId: 'w1', entryId: 'esc1', repoId: 'repo1', worktreeId: 'wt1' }
+const TEXT = { title: 'Title', body: 'Body' }
+
+type Row = {
+  site: string
+  input: InboxItemInput
+  expected: Pick<InboxItemInput, 'kind' | 'blocked' | 'floor' | 'informational' | 'holdKey'> & {
+    channel: string | null
+  }
+}
+
+const ROWS: Row[] = [
+  {
+    site: 'liaison decision passed to you',
+    input: decisionOfferInput({
+      workstreamId: 'ws1',
+      worktreeId: 'folder:home',
+      decision: {
+        id: 'dec1',
+        floor: 'scope-change',
+        source: { kind: 'orchestrator', workerSessionId: null, requestId: null }
+      },
+      question: 'Q?',
+      canMove: true
+    }),
+    expected: {
+      kind: 'workstream-decision',
+      blocked: false,
+      floor: 'scope-change',
+      informational: false,
+      holdKey: 'wsdec:ws1:dec1',
+      channel: 'workstream-decision'
+    }
+  },
+  {
+    site: 'worker escalation',
+    input: escalationOfferInput({
+      askId: 'ask1',
+      workstreamId: 'ws1',
+      worktreeId: 'folder:home',
+      question: 'Q?',
+      floor: 'irreversible',
+      notice: NOTICE
+    }),
+    expected: {
+      kind: 'workstream-escalation',
+      blocked: true,
+      floor: 'irreversible',
+      informational: false,
+      holdKey: 'wsesc:ask1',
+      channel: 'delivery-service'
+    }
+  },
+  {
+    site: 'workstream milestone',
+    input: milestoneOfferInput({
+      workstreamId: 'ws1',
+      worktreeId: 'folder:home',
+      text: 'Shipped',
+      at: 5,
+      notice: NOTICE
+    }),
+    expected: {
+      kind: 'finished',
+      blocked: false,
+      floor: null,
+      informational: false,
+      holdKey: 'wsmile:ws1:5',
+      channel: 'delivery-service'
+    }
+  },
+  {
+    site: 'Heimdall approval',
+    input: heimdallApprovalOfferInput(WATCHER, TEXT, NOTICE),
+    expected: {
+      kind: 'heimdall-approval',
+      blocked: true,
+      floor: 'approval',
+      informational: false,
+      holdKey: 'heimdall:w1:esc1',
+      channel: 'native'
+    }
+  },
+  {
+    site: 'Heimdall owner escalation',
+    input: heimdallEscalationOfferInput(WATCHER, 'Owner gave up'),
+    expected: {
+      kind: 'heimdall-escalation',
+      blocked: true,
+      floor: null,
+      informational: false,
+      holdKey: 'heimdall:w1:esc1',
+      channel: 'delivery-service'
+    }
+  },
+  ...(['finished', 'failed'] as const).map((outcome): Row => ({
+    site: `Heimdall terminal state ${outcome}`,
+    input: heimdallTerminalOfferInput({ ...WATCHER, entryId: 'term1' }, outcome, TEXT, NOTICE),
+    expected: {
+      kind: outcome,
+      blocked: false,
+      floor: null,
+      informational: false,
+      holdKey: 'heimdall:w1:term1',
+      channel: 'native'
+    }
+  })),
+  ...(
+    [
+      ['needs-you', 'loop-needs-you', true],
+      ['paused', 'loop-paused', true],
+      ['cap-reached', 'loop-cap', true],
+      ['completed', 'finished', false]
+    ] as const
+  ).map(([event, kind, blocked]): Row => ({
+    site: `loop ${event}`,
+    input: loopOfferInput({ id: 'loop1', worktreeId: 'wt1' }, event, TEXT, NOTICE),
+    expected: {
+      kind,
+      blocked,
+      floor: null,
+      informational: false,
+      holdKey: `loop:loop1:${event}`,
+      channel: 'native'
+    }
+  })),
+  {
+    site: 'agent ask',
+    input: askOfferInput({
+      hostId: 'local',
+      askId: 'ask_9',
+      spec: { questions: [{ id: 'q', type: 'text', question: 'Which?', header: 'H' }] },
+      worktreeId: 'wt1',
+      paneKey: 'tab:leaf'
+    }),
+    expected: {
+      kind: 'ask',
+      blocked: true,
+      floor: null,
+      informational: false,
+      holdKey: 'ask:local:ask_9',
+      channel: 'delivery-service'
+    }
+  },
+  {
+    site: 'failed turn of an avatar-started session',
+    input: failedTurnOfferInput({ sessionId: 's1', turnId: 't1', workspaceId: 'wt1' }),
+    expected: {
+      kind: 'failed',
+      blocked: false,
+      floor: null,
+      informational: true,
+      holdKey: 'session:s1:t1',
+      channel: null
+    }
+  },
+  {
+    site: 'avatar-started automation failed',
+    input: automationRunOfferInput({
+      runId: 'run1',
+      automationId: 'auto1',
+      title: 'Nightly',
+      workspaceId: 'wt1',
+      failed: true,
+      error: 'boom'
+    }),
+    expected: {
+      kind: 'failed',
+      blocked: true,
+      floor: null,
+      informational: false,
+      holdKey: 'automation:run1',
+      channel: 'delivery-service'
+    }
+  },
+  {
+    site: 'avatar-started automation finished',
+    input: automationRunOfferInput({
+      runId: 'run2',
+      automationId: 'auto1',
+      title: 'Nightly',
+      workspaceId: null,
+      failed: false,
+      error: null
+    }),
+    expected: {
+      kind: 'finished',
+      blocked: false,
+      floor: null,
+      informational: true,
+      holdKey: 'automation:run2',
+      channel: null
+    }
+  }
+]
+
+describe('offer site mapping', () => {
+  it.each(ROWS)('$site', ({ input, expected }) => {
+    expect({
+      kind: input.kind,
+      blocked: input.blocked,
+      floor: input.floor,
+      informational: input.informational,
+      holdKey: input.holdKey,
+      channel: input.directNotice?.channel ?? null
+    }).toEqual(expected)
+  })
+
+  it('gives every held kind a notice that notifies, and only informational rows none', () => {
+    for (const { input } of ROWS) {
+      expect(input.directNotice === null).toBe(input.informational)
+    }
+  })
+
+  it('keeps the text and source fields a native notice needs, and caps the verbatim text', () => {
+    const approval = heimdallApprovalOfferInput(WATCHER, TEXT, NOTICE)
+    expect(approval.directNotice?.request).toMatchObject({ ...NOTICE, ...TEXT })
+    const long = 'x'.repeat(AVATAR_ORIGINAL_TEXT_MAX + 10)
+    expect(heimdallEscalationOfferInput(WATCHER, long).originalText).toHaveLength(
+      AVATAR_ORIGINAL_TEXT_MAX
+    )
+  })
+
+  it('formats every hold key so it parses back', () => {
+    const keys: ParsedHoldKey[] = [
+      { kind: 'ask', hostId: 'runtime:env-1', askId: 'ask_1' },
+      { kind: 'workstream-decision', workstreamId: 'ws1', decisionId: 'dec_1' },
+      { kind: 'workstream-escalation', askId: 'ask_2' },
+      { kind: 'heimdall', watcherId: 'w1', entryId: 'approval:w1:x' },
+      { kind: 'loop', loopId: 'loop1', event: 'cap-reached' },
+      { kind: 'session', sessionId: 'claude_1', turnId: 'turn:1' },
+      { kind: 'automation', runId: 'run1' }
+    ]
+    for (const key of keys) {
+      expect(parseHoldKey(holdKeyOf(key))).toEqual(key)
+    }
+  })
+})
+
+describe('which asks become an ask item', () => {
+  it.each([
+    ['an agent ask', 'req-123', true],
+    ['an approval', 'approval-destructive-1', false],
+    ['an avatar floor hold', 'avatar-floor-abc', false],
+    ['a workstream decision', 'workstream-decision:ws1:dec1:0', false],
+    ['a workstream escalation', 'workstream-escalation:ws1:w1:r1', false]
+  ])('%s', (_name, requestId, offerable) => {
+    expect(isOfferableAskRequestId(requestId)).toBe(offerable)
+  })
+})
+
+describe('how an ended automation run reads to the avatar', () => {
+  it.each([
+    ['completed', 'finished'],
+    ['dispatch_failed', 'failed'],
+    ['skipped_unavailable', 'failed'],
+    ['skipped_needs_interactive_auth', 'failed'],
+    ['skipped_precheck', null],
+    ['skipped_missed', null]
+  ] as const)('%s', (status, outcome) => {
+    expect(automationRunOutcome(status)).toBe(outcome)
+  })
+})
+
+describe('resolving loop items on a state change', () => {
+  it('resolves what the loop left, and nothing while its state holds', () => {
+    const resolved: string[] = []
+    const onChange = createLoopItemResolver((holdKey) => resolved.push(holdKey))
+
+    onChange({ id: 'l1', state: 'needs-you' })
+    expect(resolved).toEqual(['loop:l1:paused', 'loop:l1:cap-reached'])
+    resolved.length = 0
+    onChange({ id: 'l1', state: 'needs-you' })
+    expect(resolved).toEqual([])
+    onChange({ id: 'l1', state: 'running' })
+    expect(resolved).toEqual(['loop:l1:needs-you', 'loop:l1:paused', 'loop:l1:cap-reached'])
+  })
+})

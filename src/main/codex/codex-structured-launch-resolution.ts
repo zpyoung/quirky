@@ -12,7 +12,14 @@ import { resolveCodexCommand } from '../codex-cli/command'
 import { resolveAgainAfterRefreshOnMissingProgram } from '../native-chat/structured-agent-command-resolution'
 import type { StructuredAgentLaunchPartResolver } from '../runtime/structured-agent-launch-composition'
 import type { CodexStructuredLaunch } from './codex-structured-session-adapter'
-import { codexStructuredPermissionPolicy } from './codex-structured-permission-policy'
+import {
+  CODEX_PEER_READ_ONLY_POLICY,
+  codexStructuredPermissionPolicy
+} from './codex-structured-permission-policy'
+import {
+  consultPeerLaunchBasis,
+  isConsultPeerRecord
+} from '../native-chat/consult-peer-session-gate'
 import { codexStructuredLaunchArgs } from './codex-structured-launch-args'
 import { quirkySkillDelivery } from '../native-chat/shared-skills/shared-skill-quirky-delivery'
 import {
@@ -78,7 +85,8 @@ async function readCodexStructuredInvocation(
 export function codexStructuredLaunchPart(
   deps: CodexStructuredLaunchPartDeps
 ): StructuredAgentLaunchPartResolver<CodexStructuredLaunch> {
-  return async (basis) => {
+  return async (launchBasis) => {
+    const basis = consultPeerLaunchBasis(launchBasis)
     const { record } = basis
     const accountHome = requireLegacyAgentSessionAccountHome(record.accountHome)
     const { command } = await resolveCodexStructuredInvocation({
@@ -114,7 +122,9 @@ export function codexStructuredLaunchPart(
         // forked or adopted head names a conversation Codex held.
         ...(resumeThreadId && head?.origin === 'created' ? { supersedeIfUnsaved: true } : {}),
         // States every posture outright: a resume inherits the last one for any field left absent.
-        permissionPolicy: codexStructuredPermissionPolicy(basis.permissionMode ?? 'ask'),
+        permissionPolicy: isConsultPeerRecord(record.peerOf)
+          ? CODEX_PEER_READ_ONLY_POLICY
+          : codexStructuredPermissionPolicy(basis.permissionMode ?? 'ask'),
         ...(model ? { model } : {}),
         ...(visuals ? { visuals } : {}),
         ...(shared?.bundle ? { sharedSkillRoot: shared.bundle.skillRoot } : {}),

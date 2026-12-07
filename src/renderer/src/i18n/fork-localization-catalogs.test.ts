@@ -24,7 +24,7 @@ describe('registerForkLocalizationCatalogs', () => {
     const englishCatalogs = addResourceBundle.mock.calls
       .filter(([language]) => language === 'en')
       .map(([, , catalog]) => catalog)
-    expect(englishCatalogs).toHaveLength(27)
+    expect(englishCatalogs).toHaveLength(28)
     expect(englishCatalogs).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -44,6 +44,9 @@ describe('registerForkLocalizationCatalogs', () => {
             settings: expect.objectContaining({ forkSessionHandoff: expect.any(Object) })
           })
         }),
+        expect.objectContaining({
+          components: expect.objectContaining({ avatar: expect.any(Object) })
+        }),
         expect.objectContaining({ auto: expect.any(Object) }),
         expect.objectContaining({
           fork: expect.objectContaining({
@@ -57,7 +60,7 @@ describe('registerForkLocalizationCatalogs', () => {
     const spanishCatalogs = addResourceBundle.mock.calls
       .filter(([language]) => language === 'es')
       .map(([, , catalog]) => catalog)
-    expect(spanishCatalogs).toHaveLength(27)
+    expect(spanishCatalogs).toHaveLength(28)
     expect(spanishCatalogs).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ components: expect.any(Object) }),
@@ -68,6 +71,9 @@ describe('registerForkLocalizationCatalogs', () => {
           components: expect.objectContaining({
             settings: expect.objectContaining({ forkSessionHandoff: expect.any(Object) })
           })
+        }),
+        expect.objectContaining({
+          components: expect.objectContaining({ avatar: expect.any(Object) })
         }),
         expect.objectContaining({ auto: expect.any(Object) }),
         expect.objectContaining({

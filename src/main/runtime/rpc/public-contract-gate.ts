@@ -10,6 +10,7 @@ import type {
 } from '../../../shared/public-rpc/public-method-spec'
 import { publicSpecForMethod } from '../../../shared/public-rpc/public-methods'
 import type { OrchestrationSessionCaller } from '../orchestration/orchestration-caller-identity'
+import { isAvatarSession } from '../../avatar/avatar-session-identity'
 import { getWorkstreamWorkerHooks } from '../orchestration/workstream-worker-hooks'
 import type { QuirkyRuntimeService } from '../quirky-runtime'
 import type { RpcContext, RpcMethod, RpcRequest, RpcStreamingMethod } from './core'
@@ -29,6 +30,7 @@ import type { RpcCallerScope } from './rpc-caller-scope'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
 import {
   isBoundaryMutation,
+  boundaryApprovalRejoinKey,
   isOutsideWorkstream,
   orchestratorPaneKey,
   resolveBoundaryTarget,
@@ -62,7 +64,17 @@ export function readCallerHint(raw: unknown): CallerHint {
   return parsed.success ? parsed.data : {}
 }
 
-function attributedFromHint(hint: CallerHint): AttributedCaller {
+/** Admission refuses a hint naming the avatar; this keeps any other path from labeling a call as it. */
+function withoutAvatarSession(hint: CallerHint): CallerHint {
+  if (hint.agentSessionId === undefined || !isAvatarSession(hint.agentSessionId)) {
+    return hint
+  }
+  const { agentSessionId: _avatarSessionId, ...unattributed } = hint
+  return unattributed
+}
+
+function attributedFromHint(claimed: CallerHint): AttributedCaller {
+  const hint = withoutAvatarSession(claimed)
   const worktreeId = hint.worktreeId ? { worktreeId: clip(hint.worktreeId) } : {}
   const agentSessionId = hint.agentSessionId ? { agentSessionId: clip(hint.agentSessionId) } : {}
   if (hint.role === 'brain') {
@@ -112,7 +124,7 @@ export function resolvePublicCaller(
   }
 }
 
-function destructiveSpecFor(method: string, params: unknown): DestructiveSpec | undefined {
+export function destructiveSpecFor(method: string, params: unknown): DestructiveSpec | undefined {
   const resolved = resolveDestructiveForCall(method, params)
   if (resolved) {
     return resolved
@@ -126,7 +138,7 @@ function destructiveSpecFor(method: string, params: unknown): DestructiveSpec | 
     : undefined
 }
 
-function approvalCategoryFor(
+export function approvalCategoryFor(
   method: string,
   params: unknown,
   destructive: DestructiveSpec | undefined
@@ -337,7 +349,7 @@ async function admitPublicCall<M extends RpcMethod | RpcStreamingMethod>(
       : undefined
   const forced =
     boundary !== null && boundaryTarget !== undefined
-      ? isOutsideWorkstream(boundary, boundaryTarget)
+      ? isOutsideWorkstream(boundary, boundaryTarget, request.method)
       : false
   const askCategory = forced
     ? (approvalCategoryFor(request.method, params, destructiveSpecFor(request.method, params)) ??
@@ -353,7 +365,17 @@ async function admitPublicCall<M extends RpcMethod | RpcStreamingMethod>(
       paneKey:
         boundary && orchestrationCaller ? orchestratorPaneKey(orchestrationCaller) : handlePaneKey,
       signal: options?.signal,
-      ...(forced && boundary ? { reason: workstreamBoundaryReason(boundary) } : {})
+      ...(forced && boundary ? { reason: workstreamBoundaryReason(boundary) } : {}),
+      ...(forced && boundary && orchestrationCaller
+        ? {
+            rejoinKey: boundaryApprovalRejoinKey(orchestrationCaller, request.method, params),
+            onLateAnswer: (approved: boolean) =>
+              getWorkstreamWorkerHooks().onLateApproval?.(boundary.workstreamId, {
+                summary,
+                approved
+              })
+          }
+        : {})
     })
   }
 

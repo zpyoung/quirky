@@ -3,10 +3,12 @@
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../../../shared/native-chat-shared-skills'
+import { AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY } from '../../../../../shared/consult/consult-capability'
 import type { AgentSessionSlashCommand } from '../../../../../shared/agent-session-wire'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import type { StructuredAgentSessionQueuedMessagesController } from '@/components/native-chat/use-structured-agent-session-queued-messages'
 import type { ComposerProps } from '../composer/composer-types'
+import { useConsult } from '../consult/use-consult'
 import type { ChatSessionComposerProps } from './ChatSessionComposer'
 
 type MockState = {
@@ -18,6 +20,7 @@ type MockState = {
   switchEngine: ReturnType<typeof vi.fn>
   harness: { current: object | undefined }
   hostCapabilities: { current: ReadonlySet<string> }
+  callConsult: ReturnType<typeof vi.fn<(input: unknown) => Promise<unknown>>>
 }
 
 const mocks = vi.hoisted((): MockState => ({
@@ -28,7 +31,8 @@ const mocks = vi.hoisted((): MockState => ({
   detected: { current: [] },
   switchEngine: vi.fn(),
   harness: { current: undefined },
-  hostCapabilities: { current: new Set() }
+  hostCapabilities: { current: new Set() },
+  callConsult: vi.fn<(input: unknown) => Promise<unknown>>()
 }))
 
 vi.mock('@/runtime/structured-agent-session-host-capability', () => ({
@@ -71,6 +75,10 @@ vi.mock('@/lib/structured-agent-session-launch-label', () => ({
   structuredAgentLabel: (agent: string) => agent
 }))
 vi.mock('@/i18n/i18n', () => ({ translate: (_key: string, fallback: string) => fallback }))
+vi.mock('../consult/consult-call', () => ({
+  callConsult: (input: unknown) => mocks.callConsult(input)
+}))
+vi.mock('../consult/DebateSheet', () => ({ DebateSheet: () => null }))
 vi.mock('../composer/use-composer-harness-switch', () => ({
   useComposerHarnessSwitch: () => ({ harness: mocks.harness.current, confirm: null, failure: null })
 }))
@@ -95,16 +103,23 @@ function baseController(overrides: Record<string, unknown> = {}) {
   }
 }
 
+/** Wires the chat's real consult controller, so routing reaches the host's consult methods. */
+function ConsultComposer(props: ChatSessionComposerProps): React.JSX.Element {
+  const consult = useConsult({ sessionId: props.sessionId, target: props.target, fence: 3 })
+  return <ChatSessionComposer {...props} consult={consult} />
+}
+
 function renderComposer(
   controller: ReturnType<typeof baseController>,
-  props: Partial<ChatSessionComposerProps> = {}
+  props: Partial<ChatSessionComposerProps> = {},
+  Subject: typeof ChatSessionComposer | typeof ConsultComposer = ChatSessionComposer
 ) {
   const onError = vi.fn()
   const sendThroughLaunch = vi.fn(
     (_text: string, _withImages: boolean, send: () => boolean | 'queued') => send()
   )
   render(
-    <ChatSessionComposer
+    <Subject
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the composer reads only the fields baseController supplies.
       controller={controller as unknown as ChatSessionComposerProps['controller']}
       sessionId="session-1"
@@ -139,10 +154,20 @@ beforeEach(() => {
   mocks.switchEngine.mockReset()
   mocks.harness.current = undefined
   mocks.hostCapabilities.current = new Set()
+  mocks.callConsult.mockReset()
+  mocks.callConsult.mockResolvedValue({})
 })
 afterEach(cleanup)
 
 describe('ChatSessionComposer', () => {
+  it('prompts the avatar’s chat as the avatar, and any other chat as its agent', () => {
+    renderComposer(baseController(), { avatar: { takeMessagePrefix: () => null } })
+    expect(mocks.composer.current?.idlePlaceholder).toBe('Message the avatar…')
+    cleanup()
+    renderComposer(baseController())
+    expect(mocks.composer.current?.idlePlaceholder).toBeUndefined()
+  })
+
   it('moves queued messages under the runtime fence the queue was read at', () => {
     renderComposer(baseController({ fence: 7 }))
 
@@ -411,5 +436,115 @@ describe('ChatSessionComposer engine choice', () => {
       engines: [{ id: 'claude', label: 'claude' }],
       current: 'claude'
     })
+  })
+
+  describe('the avatar composer (SC-10)', () => {
+    const avatar = (prefix: string | null) => ({ takeMessagePrefix: vi.fn(() => prefix) })
+
+    it('never steers: a steer while a turn runs queues the message and leaves the turn alone', async () => {
+      const controller = baseController({ send: vi.fn(() => 'queued') })
+      renderComposer(controller, { avatar: avatar(null), working: true })
+
+      const result = await mocks.composer.current?.onSubmit('also pause billing', [], {
+        intent: 'steer'
+      })
+
+      expect(result).toBe('queued')
+      expect(controller.send).toHaveBeenCalledWith('also pause billing', [])
+      expect(controller.queuedMessages.steerNewest).not.toHaveBeenCalled()
+    })
+
+    it('Stop interrupts the running turn through the chat stop', () => {
+      const onStop = vi.fn()
+      renderComposer(baseController({ canStop: true }), {
+        avatar: avatar(null),
+        working: true,
+        onStop
+      })
+
+      expect(mocks.composer.current).toMatchObject({ working: true, canStop: true })
+      mocks.composer.current?.onStop?.()
+      expect(onStop).toHaveBeenCalledTimes(1)
+    })
+
+    it('sends the screen-context envelope ahead of the message, taken once per send', async () => {
+      const controller = baseController()
+      const screen = avatar('<screen-context>{}</screen-context>')
+      const { sendThroughLaunch } = renderComposer(controller, { avatar: screen })
+
+      await mocks.composer.current?.onSubmit('start the rounding fix', [])
+
+      const outgoing = '<screen-context>{}</screen-context>\nstart the rounding fix'
+      expect(screen.takeMessagePrefix).toHaveBeenCalledTimes(1)
+      expect(sendThroughLaunch).toHaveBeenCalledWith(outgoing, false, expect.any(Function))
+      expect(controller.send).toHaveBeenCalledWith(outgoing, [])
+    })
+
+    it('offers no engine switch', () => {
+      mocks.harness.current = { kind: 'switch' }
+      renderComposer(baseController(), { avatar: avatar(null) })
+
+      expect(mocks.composer.current?.harness).toBeUndefined()
+    })
+
+    // the model and mode chips, their slash commands and Shift+Tab all hang off `settings`
+    it('shows no model or permission picker, while any other chat keeps both', () => {
+      renderComposer(baseController(), { avatar: avatar(null) })
+      expect(mocks.composer.current?.settings).toBeUndefined()
+
+      renderComposer(baseController())
+      expect(mocks.composer.current?.settings).toBeDefined()
+    })
+  })
+})
+
+describe('ChatSessionComposer consult routing', () => {
+  it('sends an @@ draft to the owner consult, /debate to a debate, and a plain draft to the lead', async () => {
+    mocks.hostCapabilities.current = new Set([AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY])
+    const controller = baseController()
+    const { sendThroughLaunch } = renderComposer(controller, {}, ConsultComposer)
+
+    expect(await mocks.composer.current?.onSubmit('@@neon is this cache safe?', [])).toBe(true)
+    expect(await mocks.composer.current?.onSubmit('/debate @@neon 2 cache invalidation', [])).toBe(
+      true
+    )
+    expect(mocks.callConsult).toHaveBeenNthCalledWith(1, {
+      target: TARGET,
+      sessionId: 'session-1',
+      fence: 3,
+      method: 'agentSession.consult.ownerSend',
+      fields: { leadSessionId: 'session-1', text: '@@neon is this cache safe?' }
+    })
+    expect(mocks.callConsult).toHaveBeenNthCalledWith(2, {
+      target: TARGET,
+      sessionId: 'session-1',
+      fence: 3,
+      method: 'agentSession.consult.debate.start',
+      fields: {
+        leadSessionId: 'session-1',
+        peer: { kind: 'name', name: 'neon' },
+        rounds: 2,
+        topic: 'cache invalidation'
+      }
+    })
+    expect(controller.send).not.toHaveBeenCalled()
+
+    await mocks.composer.current?.onSubmit('hello', [])
+
+    expect(sendThroughLaunch).toHaveBeenCalledTimes(1)
+    expect(controller.send).toHaveBeenCalledWith('hello', [])
+    expect(mocks.callConsult).toHaveBeenCalledTimes(2)
+  })
+
+  it('sends every draft to the lead as text when the host does not serve consults', async () => {
+    const controller = baseController()
+    renderComposer(controller, {}, ConsultComposer)
+
+    await mocks.composer.current?.onSubmit('@@neon is this cache safe?', [])
+    await mocks.composer.current?.onSubmit('/debate @@neon 2 cache invalidation', [])
+
+    expect(mocks.callConsult).not.toHaveBeenCalled()
+    expect(controller.send).toHaveBeenNthCalledWith(1, '@@neon is this cache safe?', [])
+    expect(controller.send).toHaveBeenNthCalledWith(2, '/debate @@neon 2 cache invalidation', [])
   })
 })

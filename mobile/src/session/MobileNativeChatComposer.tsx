@@ -15,7 +15,10 @@ import {
 } from './MobileNativeChatSessionOptionPickers'
 import type { PendingNativeChatImage } from './mobile-native-chat-image-attachment'
 import type { MobileComposerStructuredCatalog } from './mobile-native-chat-composer-menu'
-import { useMobileNativeChatComposerMenu } from './use-mobile-native-chat-composer-menu'
+import {
+  useMobileNativeChatComposerMenu,
+  type MobileComposerPeerSource
+} from './use-mobile-native-chat-composer-menu'
 import { keepHeldPressThroughLongPress } from './held-press-long-press'
 import { mobileNativeChatComposerShowsStop } from './mobile-native-chat-composer-layout'
 import { MobileNativeChatStopButton } from './MobileNativeChatStopButton'
@@ -35,6 +38,8 @@ export type MobileNativeChatStructuredComposer = {
   /** Files riding on the next send; one still uploading holds Send. */
   files: readonly PendingNativeChatFile[]
   onRemoveFile: (id: string) => void
+  /** Where the `@@` menu reads its peers; absent where the host serves no consults. */
+  peers?: MobileComposerPeerSource
 }
 
 type Props = {
@@ -126,6 +131,7 @@ export function MobileNativeChatComposer({
     filePaths,
     onNeedFiles,
     onSlashMenuOpen: structured?.onSlashMenuOpen,
+    peers: structured?.peers,
     focusField: () => fieldRef.current?.focus()
   })
   const sendingRef = useRef(false)

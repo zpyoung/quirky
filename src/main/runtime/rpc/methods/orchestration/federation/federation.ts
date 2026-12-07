@@ -1,5 +1,5 @@
 import { waitForWorkerAgentReady } from '../../../../launched-agent-composer-readiness'
-import { describeTerminalWaitBlockedReason } from '../../../../../../shared/terminal-wait-blocked-reason-legacy-alias'
+import { workerStartupBlockedMessage } from '../worker/worker-startup-blocked-message'
 import { buildDispatchPreamble } from '../../../../orchestration/preamble'
 import { sendAgentTurn } from '../../../../orchestration/send-agent-turn'
 import { createWorkerBriefWriteGuard } from '../../../../launched-agent-write-guard'
@@ -178,7 +178,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           }
           throw new Error(
             wait.blockedReason
-              ? `Agent startup blocked: ${describeTerminalWaitBlockedReason(wait.blockedReason)}`
+              ? workerStartupBlockedMessage(wait.blockedReason, agent, terminalHandle)
               : `Agent did not become ready (${wait.status}).`
           )
         }

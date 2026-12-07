@@ -1,0 +1,56 @@
+{
+  "version": 2,
+  "exported_at": "2026-12-04T13:57:57+00:00",
+  "pins": [
+    {
+      "thread_id": "t-0001",
+      "version": 1,
+      "screen": "dock",
+      "state": "default",
+      "pin": "window-count",
+      "messages": [
+        {
+          "from": "user",
+          "text": "Try this being located in the bottom status bar with an icon and badge",
+          "timestamp": "2026-12-04T13:19:55+00:00"
+        },
+        {
+          "from": "agent",
+          "text": "Got it. In v2 the count moves to the bottom status bar as an avatar icon with a badge (amber when something needs you), and the window bar goes back to normal.",
+          "timestamp": "2026-12-04T13:20:05+00:00"
+        },
+        {
+          "from": "agent",
+          "text": "Done in v2: the window bar is back to normal, and the bottom status bar has an avatar icon with a badge. It's amber with a count when something needs you and red when the avatar is stopped.",
+          "timestamp": "2026-12-04T13:25:38+00:00"
+        }
+      ],
+      "resolution": "addressed"
+    },
+    {
+      "thread_id": "t-0002",
+      "version": 1,
+      "screen": "dock",
+      "state": "default",
+      "pin": "pane-header",
+      "messages": [
+        {
+          "from": "user",
+          "text": "Whatever screen I'm looking at should be context the Avatar has with my next message. Show some kind of indicator of what that context is.",
+          "timestamp": "2026-12-04T13:21:45+00:00"
+        },
+        {
+          "from": "agent",
+          "text": "Good call. In v2 the composer gets a context chip above it, like \"Seeing: refactor-invoices · billing-api · totals.ts diff\", which updates as you move around and goes with your next message. You can clear it with an x for a message that isn't about the current screen. On the phone it shows the screen you came from, if any. Quirky already publishes focus and view changes, so this has a source.",
+          "timestamp": "2026-12-04T13:21:56+00:00"
+        },
+        {
+          "from": "agent",
+          "text": "Done in v2: a \"Seeing …\" chip sits above the composer in every dock state, with an x to drop it for one message. The phone shows the screen or notification you came from. Pending design question: exactly what the context carries, for example selected text or only the screen identity.",
+          "timestamp": "2026-12-04T13:25:38+00:00"
+        }
+      ],
+      "resolution": "addressed"
+    }
+  ]
+}
