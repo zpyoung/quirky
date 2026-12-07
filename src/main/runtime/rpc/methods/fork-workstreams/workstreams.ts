@@ -45,6 +45,14 @@ import { resolveWorkstreamCaller } from './workstream-rpc-caller'
 import { PublicRpcError } from '../../public-rpc-error'
 import { hasUserTransportProvenance } from '../../user-transport-provenance'
 
+
+let orchestratorActivityHook: ((workstreamId: string) => void) | null = null
+
+export function setWorkstreamOrchestratorActivityHook(
+  hook: ((workstreamId: string) => void) | null
+): void {
+  orchestratorActivityHook = hook
+}
 // keyed by the root runtime class so mixin layers below QuirkyRuntimeService can look it up
 const workstreamServices = new WeakMap<RuntimeConstructionServices, WorkstreamService>()
 
@@ -92,6 +100,9 @@ async function resolveMutationTarget(
       'An orchestrator can change only its own workstream.'
     )
   }
+  if (service.actorFor(id, caller) === 'orchestrator') {
+    orchestratorActivityHook?.(id)
+  }
   return { service, caller, id }
 }
 
@@ -101,7 +112,7 @@ function targetOf(context: RpcContext, method: string, params: { id?: string }) 
 }
 
 /** Refuses any call whose transport does not prove a person; an agent's own session claim never does. */
-function assertUserTransport(context: RpcContext): void {
+export function assertUserTransport(context: RpcContext): void {
   if (!hasUserTransportProvenance(context.caller, context.clientKind)) {
     throw workstreamError('caller_not_allowed', 'Only the user can do this.', { role: 'agent' })
   }
@@ -155,12 +166,11 @@ export const WORKSTREAM_METHODS = [
     params: workstreamGetParams,
     handler: async (params, context) => {
       const service = requireWorkstreamService(context.runtime)
-      const shown = service.get(
-        service.resolveId(
-          params.id,
-          await resolveWorkstreamCaller(context, 'workstream.get', params)
-        )
-      )
+      const caller = await resolveWorkstreamCaller(context, 'workstream.get', params)
+      const shown = service.get(service.resolveId(params.id, caller))
+      if (service.actorFor(shown.workstream.id, caller) === 'orchestrator') {
+        orchestratorActivityHook?.(shown.workstream.id)
+      }
       return { ...shown, workstream: projectWorkstreamForWire(shown.workstream) }
     }
   }),

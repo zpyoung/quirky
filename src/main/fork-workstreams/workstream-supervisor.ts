@@ -1,5 +1,6 @@
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import type { LiaisonSignal } from '../../shared/fork-workstreams/workstream-decision-types'
+import type { PipelineSignalKind } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type { Todo, Workstream } from '../../shared/fork-workstreams/workstream-types'
 import {
   AgentRestart,
@@ -7,6 +8,7 @@ import {
   ORCHESTRATOR_RESTART_WINDOW_MS,
   agentOf
 } from './workstream-agent-restart'
+import { LIAISON_PIPELINE_SIGNAL_KINDS } from './pipeline-stage-helpers'
 import { RemoteMemberReconciler } from './workstream-remote-member-reconcile'
 import type {
   EscalationWorkerLifecycle,
@@ -24,14 +26,57 @@ import type {
   WorkstreamSupervisorDeps
 } from './workstream-service-ports'
 
-/** The kinds #768 already sends, which collapse into an unread wake with the same subject. */
-const DEDUPED_SIGNAL_KINDS: ReadonlySet<WorkstreamSignalKind> = new Set([
-  'worker-needs-input',
-  'worker-stopped',
-  'todo-changed',
-  'escalation-settled',
-  'member-changed'
-])
+/** The kinds #768 already sends plus pipeline signals (except stage-rewake), which collapse into an unread wake with the same subject. */
+const DEDUPED_PIPELINE_SIGNAL_KINDS: Record<Exclude<PipelineSignalKind, 'stage-rewake'>, true> = {
+  'pipeline-applied': true,
+  'pipeline-switched': true,
+  'pipeline-complete': true,
+  'pipeline-stopped': true,
+  'stage-opened': true,
+  'stage-skipped': true,
+  'stage-passed': true,
+  'stage-session-launched': true,
+  'stage-session-launch-failed': true,
+  'stage-round-finished': true,
+  'stage-rounds-ended': true,
+  'stage-gate-passed': true,
+  'stage-gate-failed': true,
+  'stage-decision-settled': true,
+  'stage-decision-reopened': true,
+  'stage-session-idle': true,
+  'stage-session-no-progress': true,
+  'stage-session-over-budget': true,
+  'stage-session-ended-early': true,
+  'stage-question-unanswered': true,
+  'stage-orchestrator-unresponsive': true
+}
+
+const DEDUPED_SIGNAL_KINDS: Partial<Record<WorkstreamSignalKind, true>> = {
+  'worker-needs-input': true,
+  'worker-stopped': true,
+  'todo-changed': true,
+  'escalation-settled': true,
+  'member-changed': true,
+  ...DEDUPED_PIPELINE_SIGNAL_KINDS
+}
+
+const LIAISON_ALLOWED_SIGNAL_KINDS: Record<string, true> = {
+  'decision-requested': true,
+  'decision-answered': true,
+  'decision-corrected': true,
+  'liaison-directive': true,
+  'orchestrator-report': true,
+  'user-messaged-orchestrator': true,
+  'rule-changed': true,
+  'liaison-changed': true,
+  ...LIAISON_PIPELINE_SIGNAL_KINDS
+}
+
+export type SupervisorPipelineMonitor = {
+  onWorkerNeedsInput(sessionId: string): void
+  onTurnProgress(sessionId: string): void
+  onSessionEnded(sessionId: string): Promise<void> | void
+}
 
 /** What the supervisor needs beyond the shared ports. */
 export type SupervisorDeps = WorkstreamSupervisorDeps & {
@@ -39,6 +84,7 @@ export type SupervisorDeps = WorkstreamSupervisorDeps & {
   sessionRecordExists?(sessionId: string): boolean | null
   /** Starts the liaison of a workstream that is enabled but never got a seat; the setting is never changed, and nothing starts if the record no longer asks for one. */
   launchMissingLiaison?(workstreamId: string): Promise<void>
+  pipelineMonitor?: SupervisorPipelineMonitor
 }
 
 export type {
@@ -85,9 +131,11 @@ export class WorkstreamSupervisor {
   private waitPoll: { cancel(): void } | null = null
   private readonly remoteReconciler: RemoteMemberReconciler | null
   private readonly agentRestart: AgentRestart
+  private pipelineMonitor: SupervisorPipelineMonitor | null = null
 
   constructor(private readonly deps: SupervisorDeps) {
     this.agentRestart = new AgentRestart(deps)
+    this.pipelineMonitor = deps.pipelineMonitor ?? null
     const { memberExists } = deps
     this.remoteReconciler = memberExists
       ? new RemoteMemberReconciler({
@@ -97,6 +145,10 @@ export class WorkstreamSupervisor {
           now: () => deps.now()
         })
       : null
+  }
+
+  setPipelineMonitor(monitor: SupervisorPipelineMonitor | null): void {
+    this.pipelineMonitor = monitor
   }
 
   /** Starts following record changes, for the member-changed wake. */
@@ -133,11 +185,14 @@ export class WorkstreamSupervisor {
     if (!record || record.archivedAt !== null) {
       return
     }
+    if (target === 'liaison' && !Object.hasOwn(LIAISON_ALLOWED_SIGNAL_KINDS, signal.kind)) {
+      return
+    }
     const runId = target === 'liaison' ? this.liaisonRunId(record) : record.runId
     if (!runId) {
       return
     }
-    const deduped = DEDUPED_SIGNAL_KINDS.has(signal.kind)
+    const deduped = Object.hasOwn(DEDUPED_SIGNAL_KINDS, signal.kind)
     const key = `${runId}|${signal.kind}|${signal.subject}`
     if (deduped) {
       const earlier = this.unreadByKey.get(key)
@@ -174,6 +229,7 @@ export class WorkstreamSupervisor {
 
   /** A chat session reported it needs the user. Only member workers wake the orchestrator. */
   async onWorkerNeedsInput(sessionId: string): Promise<void> {
+    this.pipelineMonitor?.onWorkerNeedsInput(sessionId)
     const found = await this.findMemberWorker(sessionId)
     if (found) {
       this.signal(found.id, {
@@ -256,12 +312,18 @@ export class WorkstreamSupervisor {
 
   /** A worker's turn moved on, so a question it was waiting on has been answered where it sits. */
   onWorkerTurnProgress(sessionId: string): void {
+    this.pipelineMonitor?.onTurnProgress(sessionId)
     this.deps.escalations.workerResolved(sessionId)
   }
 
   /** A session died: settle escalations on a worker, watch for an unreported exit, or restart an orchestrator or liaison. */
   async onSessionDeath(sessionId: string): Promise<void> {
     this.deps.escalations.workerEnded(sessionId)
+    if (this.pipelineMonitor) {
+      void Promise.resolve(this.pipelineMonitor.onSessionEnded(sessionId)).catch((error: unknown) => {
+        console.warn('[workstreams] pipeline monitor session end failed', sessionId, error)
+      })
+    }
     const exitedAt = this.deps.now()
     const actives = await this.activeRecords()
     const orchestrated = actives.find((record) => record.orchestrator.agentSessionId === sessionId)

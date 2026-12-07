@@ -607,6 +607,45 @@ async function extractEditedOutside(
   return outside
 }
 
+const hostTurnObserverListeners = new Set<TurnObserverListener>()
+
+const hostTurnObserverListenerProxy: TurnObserverListener = {
+  turnStarted(sessionId, turnId, directory) {
+    for (const listener of hostTurnObserverListeners) {
+      try {
+        listener.turnStarted(sessionId, turnId, directory)
+      } catch {
+        // Listener errors must never break other observers or journal processing.
+      }
+    }
+  },
+  turnAttributed(sessionId, turnId, directory, files, editedOutside) {
+    for (const listener of hostTurnObserverListeners) {
+      try {
+        listener.turnAttributed(sessionId, turnId, directory, files, editedOutside)
+      } catch {
+        // Listener errors must never break other observers or journal processing.
+      }
+    }
+  },
+  turnUnattributed(sessionId, turnId, directory, reason) {
+    for (const listener of hostTurnObserverListeners) {
+      try {
+        listener.turnUnattributed(sessionId, turnId, directory, reason)
+      } catch {
+        // Listener errors must never break other observers or journal processing.
+      }
+    }
+  }
+}
+
+export function registerHostTurnObserverListener(listener: TurnObserverListener): () => void {
+  hostTurnObserverListeners.add(listener)
+  return () => {
+    hostTurnObserverListeners.delete(listener)
+  }
+}
+
 /** The observer a host runs: the workspace is the directory the session's agent launches in, and
  *  rows are stamped with the conversation's current fence. */
 export function createHostTurnObserver(
@@ -631,6 +670,9 @@ export function createHostTurnObserver(
     canWrite: () => !deps().store.readOnly,
     get logger() {
       return deps().logger
+    },
+    get turnListener() {
+      return hostTurnObserverListeners.size > 0 ? hostTurnObserverListenerProxy : undefined
     }
   })
 }

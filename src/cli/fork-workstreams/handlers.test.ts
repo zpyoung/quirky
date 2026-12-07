@@ -2,6 +2,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { WORKSTREAMS_RUNTIME_CAPABILITY } from '../../shared/fork-workstreams/capability'
 import { WORKSTREAM_LIAISON_RUNTIME_CAPABILITY } from '../../shared/fork-workstreams/liaison-capability'
 import { WORKSTREAM_LIAISON_SUMMARY_RUNTIME_CAPABILITY } from '../../shared/fork-workstreams/liaison-summary-capability'
+import { WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY } from '../../shared/fork-workstreams/pipeline-capability'
 import type {
   Decision,
   StandingRule
@@ -965,7 +966,33 @@ describe('quirky workstream usage errors', () => {
     ],
     ['todo update with nothing to change', 'workstream todo update', [['todo-id', 'todo-1']]],
     ['todo reorder with no ids', 'workstream todo reorder', []],
-    ['attach-file without a worker', 'workstream attach-file', [['path', 'notes.md']]]
+    ['attach-file without a worker', 'workstream attach-file', [['path', 'notes.md']]],
+    ['stage verdict without --pass or --fail', 'workstream stage verdict', [['summary', 'ok']]],
+    [
+      'stage verdict with both --pass and --fail',
+      'workstream stage verdict',
+      [
+        ['pass', true],
+        ['fail', true],
+        ['summary', 'ok']
+      ]
+    ],
+    [
+      'stage verdict --fail without --finding-key',
+      'workstream stage verdict',
+      [
+        ['fail', true],
+        ['summary', 'bugs']
+      ]
+    ],
+    [
+      'stage handoff with malformed --output',
+      'workstream stage handoff',
+      [
+        ['note', 'done'],
+        ['output', 'missing-equals']
+      ]
+    ]
   ])('%s exits 2 without contacting the app', async (_name, command, flags) => {
     const failure = await WORKSTREAM_HANDLERS[command](context(flags)).catch(
       (error: unknown) => error
@@ -1036,6 +1063,247 @@ describe('quirky workstream output', () => {
     await WORKSTREAM_HANDLERS['workstream list'](context([], { json: true }))
 
     expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toEqual(listed)
+  })
+})
+
+describe('quirky workstream stage commands', () => {
+  const PIPELINE_CAPS = [WORKSTREAMS_RUNTIME_CAPABILITY, WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY]
+
+  it('gates all stage verbs on workstream-pipelines.v1', async () => {
+    for (const [command, flags] of [
+      ['workstream stage show', []],
+      ['workstream stage launch', [['role', 'work'], ['brief', 'go']]],
+      ['workstream stage advance', []],
+      ['workstream stage skip', [['reason', 'none']]],
+      ['workstream stage verdict', [['pass', true], ['summary', 'ok']]],
+      ['workstream stage handoff', [['note', 'done']]]
+    ] as [string, [string, string | boolean][]][]) {
+      primeCapabilities([WORKSTREAMS_RUNTIME_CAPABILITY])
+      await expect(WORKSTREAM_HANDLERS[command](context(flags))).rejects.toMatchObject({
+        code: 'incompatible_runtime'
+      })
+    }
+  })
+
+  it('maps workstream stage show with optional stageId and --id', async () => {
+    primeCapabilities(PIPELINE_CAPS)
+    callMock.mockResolvedValueOnce(
+      response({
+        stage: {
+          pipelineId: 'feature',
+          pipelineName: 'Feature',
+          stage: {
+            id: 'review',
+            name: 'Review',
+            skill: null,
+            prompt: 'Review',
+            interactive: false,
+            cast: null,
+            continueSession: false,
+            gate: { kind: 'reviewer' },
+            rounds: null,
+            inputs: [],
+            outputs: [],
+            handoffTemplate: null,
+            handoffApproval: false,
+            skipConditions: [],
+            required: true,
+            limits: {
+              softMinutes: 30,
+              hardMinutes: 60,
+              idleMinutes: 10,
+              noProgressMinutes: 20,
+              relaunches: 2
+            }
+          },
+          state: {
+            stageId: 'review',
+            status: 'open',
+            round: 1,
+            attempts: 0,
+            relaunches: 0,
+            consecutiveCheckErrors: 0,
+            extraRounds: 0,
+            extraAttempts: 0,
+            extraRelaunches: 0,
+            castOverrides: {},
+            allowPromptOnly: false,
+            startingCommitByMember: {},
+            sessions: [],
+            rounds: [],
+            verdicts: [],
+            gateResults: [],
+            gateRun: null,
+            checkWrittenPaths: {},
+            declaredTest: null,
+            lockedTest: null,
+            reproTestModifiedByFix: false,
+            outputs: {},
+            handoffNote: null,
+            passedBy: null,
+            skippedBy: null,
+            skipReason: null,
+            openedAt: null,
+            finishedAt: null
+          },
+          previousHandoff: null,
+          resolvedInputs: {}
+        }
+      })
+    )
+
+    await WORKSTREAM_HANDLERS['workstream stage show'](
+      context([
+        ['id', 'ws_1'],
+        ['stage', 'review']
+      ])
+    )
+
+    expect(rpcCalls()).toEqual([
+      ['workstream.stageShow', { id: 'ws_1', stageId: 'review' }]
+    ])
+  })
+
+  it('maps workstream stage launch with all flags', async () => {
+    primeCapabilities(PIPELINE_CAPS)
+    callMock.mockResolvedValueOnce(
+      response({
+        ok: true,
+        workstream: workstream(),
+        binding: {
+          sessionId: 'claude_check_1',
+          role: 'check',
+          memberKey: 'worktree:repo::/w/api',
+          hostId: 'local',
+          surface: 'chat',
+          agent: 'claude',
+          model: null,
+          family: 'claude',
+          castReason: 'rule',
+          round: 1,
+          relaunchOf: null,
+          taintedAsAuthor: false,
+          startedAt: '2026-12-07T00:00:00.000Z',
+          endedAt: null
+        }
+      })
+    )
+
+    await WORKSTREAM_HANDLERS['workstream stage launch'](
+      context([
+        ['role', 'check'],
+        ['stage', 'review'],
+        ['member', 'worktree:repo::/w/api'],
+        ['host', 'local'],
+        ['relaunch', true],
+        ['brief', 'Review changes']
+      ])
+    )
+
+    expect(rpcCalls()).toEqual([
+      [
+        'workstream.stageLaunch',
+        {
+          stageId: 'review',
+          role: 'check',
+          memberWorkspaceKey: 'worktree:repo::/w/api',
+          memberHostId: 'local',
+          relaunch: true,
+          brief: 'Review changes'
+        }
+      ]
+    ])
+  })
+
+  it('maps workstream stage advance and skip', async () => {
+    primeCapabilities(PIPELINE_CAPS)
+    callMock.mockResolvedValueOnce(response({ outcome: 'passed', workstream: workstream() }))
+    await WORKSTREAM_HANDLERS['workstream stage advance'](context([['stage', 'impl']]))
+
+    primeCapabilities(PIPELINE_CAPS)
+    callMock.mockResolvedValueOnce(response({ workstream: workstream() }))
+    await WORKSTREAM_HANDLERS['workstream stage skip'](
+      context([
+        ['stage', 'simplify'],
+        ['reason', 'Small diff']
+      ])
+    )
+
+    expect(rpcCalls()).toEqual([
+      ['workstream.stageAdvance', { stageId: 'impl' }],
+      ['workstream.stageSkipRequest', { stageId: 'simplify', reason: 'Small diff' }]
+    ])
+  })
+
+  it('maps workstream stage verdict for --pass and --fail with repeatable --finding-key and --relayed-from', async () => {
+    primeCapabilities(PIPELINE_CAPS)
+    callMock.mockResolvedValueOnce(response({ workstream: workstream() }))
+    await WORKSTREAM_HANDLERS['workstream stage verdict'](
+      context([
+        ['fail', true],
+        ['summary', 'Found 2 bugs'],
+        ['finding-key', ['null-check', 'race'].join('\u0000')],
+        ['relayed-from', 'term_remote_check']
+      ])
+    )
+
+    primeCapabilities(PIPELINE_CAPS)
+    callMock.mockResolvedValueOnce(response({ workstream: workstream() }))
+    await WORKSTREAM_HANDLERS['workstream stage verdict'](
+      context([
+        ['pass', true],
+        ['summary', 'LGTM'],
+        ['stage', 'review']
+      ])
+    )
+
+    expect(rpcCalls()).toEqual([
+      [
+        'workstream.stageVerdict',
+        {
+          verdict: 'fail',
+          summary: 'Found 2 bugs',
+          findingKeys: ['null-check', 'race'],
+          relayedFrom: 'term_remote_check'
+        }
+      ],
+      [
+        'workstream.stageVerdict',
+        {
+          stageId: 'review',
+          verdict: 'pass',
+          summary: 'LGTM',
+          findingKeys: []
+        }
+      ]
+    ])
+  })
+
+  it('maps workstream stage handoff with repeatable --output, --test-command, and --test-file', async () => {
+    primeCapabilities(PIPELINE_CAPS)
+    callMock.mockResolvedValueOnce(response({ workstream: workstream() }))
+    await WORKSTREAM_HANDLERS['workstream stage handoff'](
+      context([
+        ['stage', 'reproduce'],
+        ['note', 'Repro fails at base'],
+        ['output', ['plan=docs/plan.md', 'notes=docs/notes.md'].join('\u0000')],
+        ['test-command', 'vitest run tests/repro.test.ts'],
+        ['test-file', 'tests/repro.test.ts']
+      ])
+    )
+
+    expect(rpcCalls()).toEqual([
+      [
+        'workstream.stageHandoff',
+        {
+          stageId: 'reproduce',
+          note: 'Repro fails at base',
+          outputs: { plan: 'docs/plan.md', notes: 'docs/notes.md' },
+          testCommand: 'vitest run tests/repro.test.ts',
+          testFile: 'tests/repro.test.ts'
+        }
+      ]
+    ])
   })
 })
 
