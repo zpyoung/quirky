@@ -29,6 +29,7 @@ import {
 } from './agent-mention-service'
 import { agentMentionTerminalSource } from './agent-mention-terminal-source'
 import { AgentMentionQueuedPingWatches } from './agent-mention-queued-ping-watch'
+import { normalizeSavedPeers } from '../../../shared/consult/consult-saved-peer'
 
 /** The host's `<13-digit ms>-<32 hex>` shape, stable per ping so a retried send replays. */
 export function agentMentionOperationId(pingId: string): string {
@@ -164,13 +165,24 @@ let service: AgentMentionService | null = null
 let orchestrationDb: () => OrchestrationDb | null = () => null
 
 /** The process's mention service; `db` reads the orchestration database reachability is judged by. */
+let hostSettings: (() => { consultPeers?: unknown }) | null = null
+
+function savedPeerNames(): ReadonlySet<string> {
+  try {
+    return new Set(normalizeSavedPeers(hostSettings?.().consultPeers).map((peer) => peer.name))
+  } catch {
+    return new Set()
+  }
+}
+
 export function agentMentionService(db: () => OrchestrationDb | null): AgentMentionService {
   orchestrationDb = db
   service ??= new AgentMentionService({
     directory: new AgentMentionDirectory({
       store: () => getStructuredAgentSessionHost()?.deps.store ?? null,
       reach: (store, record) => structuredSessionMailReach(store, record, orchestrationDb()),
-      terminals: agentMentionTerminalSource
+      terminals: agentMentionTerminalSource,
+      savedPeerNames
     }),
     host: createAgentMentionHostPort(),
     cliCommand: localOrchestrationCliCommand
@@ -180,8 +192,9 @@ export function agentMentionService(db: () => OrchestrationDb | null): AgentMent
 
 /** The mention service bound to `runtime`'s orchestration database, null while it cannot open. */
 export function agentMentionServiceFor(
-  runtime: Pick<QuirkyRuntimeService, 'getOrchestrationDb'>
+  runtime: Pick<QuirkyRuntimeService, 'getOrchestrationDb' | 'requireStore'>
 ): AgentMentionService {
+  hostSettings = () => runtime.requireStore().getSettings()
   return agentMentionService(() => {
     try {
       return runtime.getOrchestrationDb()
@@ -194,7 +207,7 @@ export function agentMentionServiceFor(
 /** Wraps a chat create so the new chat has a handle before anyone lists it. */
 export function allocatingAgentMentionHandle<
   P extends { envelope: { sessionId: string } },
-  C extends { runtime: Pick<QuirkyRuntimeService, 'getOrchestrationDb'> },
+  C extends { runtime: Pick<QuirkyRuntimeService, 'getOrchestrationDb' | 'requireStore'> },
   R
 >(create: (params: P, ctx: C) => Promise<R>): (params: P, ctx: C) => Promise<R> {
   return async (params, ctx) => {

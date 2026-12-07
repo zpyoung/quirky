@@ -6,10 +6,12 @@ import {
   readAgentMentionHandle,
   selectAgentMentionHandle
 } from './agent-mention-handle'
+import { TUI_AGENT_CONFIG } from './tui-agent-config'
 
 describe('agent mention handles', () => {
   it('names one handle however it is typed', () => {
     expect(normalizeAgentMentionHandle('@Neon')).toBe('neon')
+    expect(normalizeAgentMentionHandle('@@neon')).toBe('neon')
     expect(normalizeAgentMentionHandle('  sea-otter ')).toBe('sea-otter')
   })
 
@@ -24,6 +26,12 @@ describe('agent mention handles', () => {
       expect(agentMentionHandleProblem(input)).toBe('reserved')
       expect(normalizeAgentMentionHandle(input)).toBeNull()
     }
+  })
+
+  it('reserves every harness id, so @@<harness> always means the harness', () => {
+    expect(
+      Object.keys(TUI_AGENT_CONFIG).filter((id) => agentMentionHandleProblem(id) === null)
+    ).toEqual([])
   })
 
   it('ignores a stored value this build would not write', () => {

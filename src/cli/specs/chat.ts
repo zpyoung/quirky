@@ -150,8 +150,8 @@ export const CHAT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'to', 'text', 'reply-to'],
     positionalArgs: ['to', 'text'],
     notes: [
-      '<to> is @handle, a bare handle, or quirky_session_id:<id>. List handles with `quirky chat handles`.',
-      'Runs as the agent it is called from (QUIRKY_AGENT_SESSION_ID or QUIRKY_TERMINAL_HANDLE). A person pings by typing @handle in a chat composer.',
+      '<to> is @handle, @@handle, a bare handle, or quirky_session_id:<id>. List handles with `quirky chat handles`.',
+      'Runs as the agent it is called from (QUIRKY_AGENT_SESSION_ID or QUIRKY_TERMINAL_HANDLE). A person pings by typing @@handle in a chat composer.',
       'A pinged agent is told the exact reply command; --reply-to <pingId> routes the answer back to whoever pinged. Quirky refuses pings that loop between agents.'
     ],
     examples: [

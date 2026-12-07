@@ -117,4 +117,60 @@ describe('AgentMentionDirectory', () => {
     expect(await rewriteAgentMentionRecipient('@worktree:wt-1', lookup)).toBe('@worktree:wt-1')
     expect(await rewriteAgentMentionRecipient('@nobody', lookup)).toBe('@nobody')
   })
+
+  it('keeps saved peer names from handles: a rename is refused and a holder is renamed', async () => {
+    const store = twoChats()
+    let peers = new Set<string>()
+    const directory = mentionTestDirectory(store, null, () => peers)
+    await directory.rename({ sessionId: ALPHA, handle: 'neon' })
+    peers = new Set(['neon', 'fable'])
+
+    expect(await directory.rename({ sessionId: BRAVO, handle: 'fable' })).toMatchObject({
+      ok: false,
+      code: CODES.handleReserved
+    })
+    expect(await directory.resolve('@@neon')).toMatchObject({
+      ok: false,
+      code: CODES.handleReserved
+    })
+    const handles = (await directory.list()).map((agent) => agent.handle)
+    expect(handles).toHaveLength(2)
+    expect(handles).not.toContain('neon')
+    expect(store.records.get(ALPHA)?.mentionHandle).not.toBe('neon')
+  })
+
+  it('never lists or pings a consult peer’s own session', async () => {
+    const store = mentionTestStore([
+      chatRecord(ALPHA),
+      chatRecord(BRAVO, {
+        provider: 'codex',
+        mentionHandle: 'bravo',
+        peerOf: {
+          leadSessionId: ALPHA,
+          peerKey: 'saved:p-neon',
+          peer: {
+            name: 'neon',
+            agent: 'codex',
+            model: 'gpt-5.1',
+            effort: null,
+            color: 'peer-3',
+            harnessVersion: null
+          },
+          lastContextItemId: null,
+          retiredAt: null
+        }
+      })
+    ])
+    const directory = mentionTestDirectory(store)
+
+    expect((await directory.list()).map((agent) => agent.sessionId)).toEqual([ALPHA])
+    expect(await directory.resolve('@bravo')).toMatchObject({
+      ok: false,
+      code: CODES.targetUnsupported
+    })
+    expect(await directory.resolve(`quirky_session_id:${BRAVO}`)).toMatchObject({
+      ok: false,
+      code: CODES.targetUnsupported
+    })
+  })
 })

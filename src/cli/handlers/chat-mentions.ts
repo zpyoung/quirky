@@ -31,7 +31,7 @@ function senderParams(): { fromTerminal?: string } {
   }
   throw new RuntimeClientError(
     'mention_sender_unknown',
-    '`quirky chat ping` runs inside an agent chat or terminal, which it sends as. To ping from a chat yourself, type @handle in its composer.'
+    '`quirky chat ping` runs inside an agent chat or terminal, which it sends as. To ping from a chat yourself, type @@handle in its composer.'
   )
 }
 

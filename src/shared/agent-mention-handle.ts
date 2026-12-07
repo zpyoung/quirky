@@ -1,4 +1,4 @@
-// The short handle one agent pings another by: `@neon`. Shared so the host that allocates handles,
+// The short handle one agent pings another by: `@neon` to agents and the CLI, `@@neon` in the composer. Shared so the host that allocates handles,
 // the composer that completes them and the CLI that sends to them agree on one format.
 
 import { MARINE_CREATURES } from './marine-creatures'
@@ -40,7 +40,7 @@ export type AgentMentionHandleProblem = 'format' | 'reserved'
 
 function canonicalForm(input: string): string {
   const trimmed = input.trim()
-  return (trimmed.startsWith('@') ? trimmed.slice(1) : trimmed).toLowerCase()
+  return trimmed.replace(/^@@?/, '').toLowerCase()
 }
 
 /** Why `input` cannot be a handle, or null when it can. */
@@ -56,7 +56,7 @@ export function agentMentionHandleProblem(input: string): AgentMentionHandleProb
   return RESERVED_AGENT_MENTION_HANDLES.has(handle) ? 'reserved' : null
 }
 
-/** The handle `input` names (`@Neon` and `neon` both name `neon`), or null when it names none. */
+/** The handle `input` names (`@@neon`, `@Neon` and `neon` all name `neon`), or null when it names none. */
 export function normalizeAgentMentionHandle(input: string): string | null {
   return agentMentionHandleProblem(input) === null ? canonicalForm(input) : null
 }

@@ -43,6 +43,8 @@ export type AgentMentionDirectoryDeps = {
   store: () => AgentMentionRecordStore | null
   reach: (store: AgentMentionRecordStore, record: AgentSessionRecord) => StructuredSessionMailReach
   terminals: () => AgentMentionTerminalSource | null
+  /** Saved peer names from the host's settings: `@@name` means the peer, so no handle takes one. */
+  savedPeerNames?: () => ReadonlySet<string>
   random?: () => number
 }
 
@@ -62,6 +64,9 @@ export class AgentMentionDirectory {
     if (store) {
       await this.ensureStructuredHandles(store)
       for (const root of lineageRoots(store)) {
+        if (isPeerSession(store, root.sessionId)) {
+          continue
+        }
         const target = this.reachableStructuredTarget(store, root.sessionId)
         if (target) {
           targets.push(target)
@@ -71,8 +76,10 @@ export class AgentMentionDirectory {
     for (const terminal of this.listTerminals(store)) {
       targets.push(this.terminalTarget(terminal))
     }
+    const peers = this.savedPeerNames()
     return targets
       .filter((target) => !filter.workspaceId || target.workspaceId === filter.workspaceId)
+      .filter((target) => !peers.has(target.handle))
       .sort((left, right) => left.handle.localeCompare(right.handle))
   }
 
@@ -98,6 +105,12 @@ export class AgentMentionDirectory {
     const handle = normalizeAgentMentionHandle(to)
     if (!handle) {
       return refused(CODES.handleInvalid, `${to} is not a valid handle.`)
+    }
+    if (this.savedPeerNames().has(handle)) {
+      return refused(
+        CODES.handleReserved,
+        `@@${handle} names a saved peer, not a chat. Consult it with \`quirky consult ${handle}\`.`
+      )
     }
     if (store) {
       await this.ensureStructuredHandles(store)
@@ -148,7 +161,9 @@ export class AgentMentionDirectory {
     if (!store || !root) {
       return null
     }
-    await this.ensureHandle(store, root)
+    if (!isPeerSession(store, root)) {
+      await this.ensureHandle(store, root)
+    }
     return (
       this.reachableStructuredTarget(store, root) ??
       structuredTarget(store, root, store.getRecord(sessionId))
@@ -174,6 +189,12 @@ export class AgentMentionDirectory {
       return refused(
         CODES.handleInvalid,
         `${input.handle} is not a valid handle: use 2 to 24 lowercase letters, digits and inner hyphens, starting with a letter.`
+      )
+    }
+    if (this.savedPeerNames().has(handle)) {
+      return refused(
+        CODES.handleReserved,
+        `${handle} is a saved peer's name, which @@${handle} means; pick another handle.`
       )
     }
     const store = this.deps.store()
@@ -225,6 +246,12 @@ export class AgentMentionDirectory {
     if (!record) {
       return refused(CODES.handleUnknown, `No agent session ${root} exists on this host.`)
     }
+    if (record.peerOf) {
+      return refused(
+        CODES.targetUnsupported,
+        `${spelled} is a consult peer, which answers only the chat that consulted it.`
+      )
+    }
     const reach = this.deps.reach(store, record)
     switch (reach.kind) {
       case 'reachable': {
@@ -263,25 +290,27 @@ export class AgentMentionDirectory {
   }
 
   private async ensureStructuredHandles(store: AgentMentionRecordStore): Promise<void> {
+    const peers = this.savedPeerNames()
     for (const root of lineageRoots(store)) {
-      if (!readAgentMentionHandle(root.mentionHandle)) {
+      if (!usableHandle(root.mentionHandle, peers) && !isPeerSession(store, root.sessionId)) {
         await this.ensureHandle(store, root.sessionId)
       }
     }
   }
 
+  /** Gives `root` a handle, replacing one a saved peer has since taken the name of. */
   private async ensureHandle(store: AgentMentionRecordStore, root: string): Promise<void> {
-    if (readAgentMentionHandle(store.getRecord(root)?.mentionHandle)) {
+    const peers = this.savedPeerNames()
+    if (usableHandle(store.getRecord(root)?.mentionHandle, peers)) {
       return
     }
-    const terminalHandles = new Set(this.terminalHandles.values())
+    const unavailable = new Set([...this.terminalHandles.values(), ...peers])
     // a store a newer Quirky wrote refuses writes; its chats just go unlisted until they have one
     await store
-      .assignMentionHandle(
-        root,
-        (taken, current) =>
-          current ??
-          selectAgentMentionHandle(new Set([...taken, ...terminalHandles]), this.deps.random)
+      .assignMentionHandle(root, (taken, current) =>
+        current !== null && !peers.has(current)
+          ? current
+          : selectAgentMentionHandle(new Set([...taken, ...unavailable]), this.deps.random)
       )
       .catch((error: unknown) => {
         console.warn('[agent-mention] handle not assigned', root, error)
@@ -292,11 +321,14 @@ export class AgentMentionDirectory {
     store: AgentMentionRecordStore | null
   ): readonly AgentMentionTerminalAgent[] {
     const terminals = this.deps.terminals()?.list() ?? []
+    const peers = this.savedPeerNames()
     for (const terminal of terminals) {
-      if (!this.terminalHandles.has(terminal.terminalHandle)) {
+      const held = this.terminalHandles.get(terminal.terminalHandle)
+      if (held === undefined || peers.has(held)) {
         const taken = new Set([
           ...(store ? takenAgentMentionHandles(store.listRecords()) : []),
-          ...this.terminalHandles.values()
+          ...this.terminalHandles.values(),
+          ...peers
         ])
         this.terminalHandles.set(
           terminal.terminalHandle,
@@ -305,6 +337,10 @@ export class AgentMentionDirectory {
       }
     }
     return terminals
+  }
+
+  private savedPeerNames(): ReadonlySet<string> {
+    return this.deps.savedPeerNames?.() ?? NO_PEERS
   }
 
   private isTaken(
@@ -332,6 +368,18 @@ export class AgentMentionDirectory {
       workspaceId: terminal.workspaceId
     }
   }
+}
+
+const NO_PEERS: ReadonlySet<string> = new Set()
+
+function usableHandle(value: unknown, peers: ReadonlySet<string>): string | null {
+  const handle = readAgentMentionHandle(value)
+  return handle !== null && !peers.has(handle) ? handle : null
+}
+
+/** A consult peer's own session: read-only to everyone but the chat that consulted it. */
+function isPeerSession(store: AgentSessionRecordReader, sessionId: string): boolean {
+  return store.getRecord(sessionId)?.peerOf !== undefined
 }
 
 function refused(code: AgentMentionErrorCode, message: string): AgentMentionResolution {

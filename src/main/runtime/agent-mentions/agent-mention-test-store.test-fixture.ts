@@ -53,12 +53,14 @@ export function mentionTestStore(
 
 export function mentionTestDirectory(
   store: AgentMentionRecordStore,
-  terminals: AgentMentionTerminalSource | null = null
+  terminals: AgentMentionTerminalSource | null = null,
+  savedPeerNames: () => ReadonlySet<string> = () => new Set()
 ): AgentMentionDirectory {
   return new AgentMentionDirectory({
     store: () => store,
     reach: (reader, record) => structuredSessionMailReach(reader, record, null),
     terminals: () => terminals,
+    savedPeerNames,
     // always the first free name, so a collision would surface
     random: () => 0
   })
