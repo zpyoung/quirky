@@ -1,4 +1,4 @@
-import { defineMethod, defineStreamingMethod } from '../../core'
+import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
 import { hasUserTransportProvenance } from '../../user-transport-provenance'
 import { isTerminalAskStatus } from '../../../../../shared/fork-ask-question-tool/ask-answer-envelope'
 import {
@@ -11,7 +11,12 @@ import {
 import type { AskDb } from '../../../../fork-ask-question-tool/ask-db'
 import { isApprovalRequestId } from '../../../approvals/approval-gate'
 import { DECISION_REQUEST_ID_PREFIX } from '../../../../../shared/fork-workstreams/workstream-decision-types'
-import { AVATAR_FLOOR_REQUEST_ID_PREFIX } from '../../../../../shared/avatar/avatar-types'
+import {
+  AVATAR_FLOOR_REQUEST_ID_PREFIX,
+  AVATAR_FLOOR_VERIFIED_REQUEST_ID_PREFIX
+} from '../../../../../shared/avatar/avatar-types'
+import { AVATAR_VERIFIED_HOLD_CAPABILITY } from '../../../../../shared/avatar/avatar-capability'
+import { AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE } from '../../../../../shared/avatar/avatar-agent-contract'
 import { PublicRpcError } from '../../public-rpc-error'
 import { validateAskAnswerSubmission } from '../../../../../shared/fork-ask-question-tool/ask-answer-validation'
 import { registryEventFromRow } from './ask-envelope-from-row'
@@ -56,6 +61,24 @@ function avatarFloorRequiresUser(verb: 'answered' | 'cancelled'): PublicRpcError
     ],
     undefined,
     'This is something the avatar held for the user; only the user can answer it in Quirky.'
+  )
+}
+
+/** Only a client that renders what a verified hold shows may answer it; in-process is this build. */
+function clientCanVerifyHold(ctx: Pick<RpcContext, 'clientKind' | 'clientCapabilities'>): boolean {
+  return (
+    ctx.clientKind === undefined ||
+    ctx.clientCapabilities?.includes(AVATAR_VERIFIED_HOLD_CAPABILITY) === true
+  )
+}
+
+function clientCannotVerify(): PublicRpcError {
+  return new PublicRpcError(
+    'unauthorized',
+    'client_cannot_verify',
+    [],
+    undefined,
+    `This client can't show what you'd be approving. ${AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE}`
   )
 }
 
@@ -167,7 +190,7 @@ export const ASK_METHODS = [
     name: 'ask.answer',
     permission: 'workspace',
     params: AskAnswerParams,
-    handler: async (params, { runtime, caller, clientKind }) => {
+    handler: async (params, { runtime, caller, clientKind, clientCapabilities }) => {
       const { db, registry } = runtime.getAskServices()
       const row = db.getAsk(params.askId)
       if (!row || isTerminalAskStatus(row.status)) {
@@ -205,6 +228,12 @@ export const ASK_METHODS = [
         if (row.request_id.startsWith(AVATAR_FLOOR_REQUEST_ID_PREFIX)) {
           throw avatarFloorRequiresUser('answered')
         }
+      }
+      if (
+        row.request_id.startsWith(AVATAR_FLOOR_VERIFIED_REQUEST_ID_PREFIX) &&
+        !clientCanVerifyHold({ clientKind, clientCapabilities })
+      ) {
+        throw clientCannotVerify()
       }
       const spec = JSON.parse(row.spec_json) as AskSpec
       const validation = validateAskAnswerSubmission(spec, params.answers, params.skipped)

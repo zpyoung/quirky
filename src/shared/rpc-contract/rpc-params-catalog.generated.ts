@@ -143,6 +143,11 @@ import {
   AutomationUpdate
 } from './automation-params'
 import {
+  AvatarAgentMessageParams,
+  AvatarAgentPresenceParams,
+  ClientReportFocusParams
+} from './avatar-agent-params'
+import {
   AvatarAnswerParams,
   AvatarCheckGetParams,
   AvatarInboxPresenceParams,
@@ -934,6 +939,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'avatar.setEnabled': AvatarSetEnabledParams,
   'avatar.state': AvatarRulesParams,
   'avatar.thread': AvatarRulesParams,
+  'avatarAgent.message': AvatarAgentMessageParams,
+  'avatarAgent.presence': AvatarAgentPresenceParams,
   'avatarInbox.presence': AvatarInboxPresenceParams,
   'avatarInbox.release': AvatarInboxReleaseParams,
   'avatarInbox.subscribe': AvatarInboxSubscribeParams,
@@ -1028,6 +1035,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.upload': Upload,
   'browser.viewport': Viewport,
   'browser.wait': Wait,
+  'client.reportFocus': ClientReportFocusParams,
   'clipboard.abortImageUpload': AbortImageUpload,
   'clipboard.appendImageUploadChunk': AppendImageUploadChunk,
   'clipboard.commitImageUpload': CommitImageUpload,
