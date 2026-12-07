@@ -57,6 +57,8 @@ type Props = {
   /** Drawn just above the composer, before the queued messages. */
   composerAccessory?: ReactNode
   transcriptHidden?: boolean
+  /** Leaves out the model and permission pickers, for a chat whose engine and tools are fixed. */
+  sessionOptionsHidden?: boolean
 }
 
 /** Keeps the terminal mounted underneath chat so its PTY subscription survives
@@ -81,7 +83,8 @@ export function MobileNativeChatOverlay({
   getSendCompletionGeneration,
   keyboardInset,
   composerAccessory,
-  transcriptHidden = false
+  transcriptHidden = false,
+  sessionOptionsHidden = false
 }: Props): React.JSX.Element | null {
   const session = controller.nativeChatSession
   // The chat is drawn only with a resolved agent; the fallback never reaches the screen.
@@ -216,7 +219,7 @@ export function MobileNativeChatOverlay({
                   onClearSendError={onClearSendError}
                   filePaths={controller.nativeChatFilePaths}
                   onNeedFiles={controller.loadNativeChatFiles}
-                  sessionOptions={controller.nativeChatSessionOptions}
+                  sessionOptions={sessionOptionsHidden ? null : controller.nativeChatSessionOptions}
                   structuredComposer={structuredComposer}
                   keyboardInset={keyboardInset}
                   transcriptHidden={transcriptHidden}

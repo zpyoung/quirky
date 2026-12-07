@@ -214,6 +214,7 @@ export function AvatarChat({
           keyboardInset={keyboardInset}
           composerAccessory={chip}
           transcriptHidden={transcriptHidden}
+          sessionOptionsHidden
         />
       </MobileNativeChatClaimContext.Provider>
     </AvatarClaimSourceContext.Provider>

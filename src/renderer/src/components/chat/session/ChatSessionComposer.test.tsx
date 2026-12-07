@@ -469,5 +469,14 @@ describe('ChatSessionComposer engine choice', () => {
 
       expect(mocks.composer.current?.harness).toBeUndefined()
     })
+
+    // the model and mode chips, their slash commands and Shift+Tab all hang off `settings`
+    it('shows no model or permission picker, while any other chat keeps both', () => {
+      renderComposer(baseController(), { avatar: avatar(null) })
+      expect(mocks.composer.current?.settings).toBeUndefined()
+
+      renderComposer(baseController())
+      expect(mocks.composer.current?.settings).toBeDefined()
+    })
   })
 })

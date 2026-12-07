@@ -348,6 +348,13 @@ describe('AvatarScreen', () => {
     expect(cards()).toEqual([])
   })
 
+  it('leaves the model and permission pickers out of the avatar composer', () => {
+    mocks.avatar = avatarWith([])
+    render('connected')
+
+    expect(overlay().props.sessionOptionsHidden).toBe(true)
+  })
+
   it('shows the down banner and locks the composer while the host is unreachable', () => {
     mocks.avatar = avatarWith([])
     render('reconnecting')

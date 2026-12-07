@@ -151,8 +151,8 @@ export type ChatSessionComposerProps = {
   /** Starts a brainstorm from an idea. `awaitingIdea` is a New brainstorm chat whose first message
    *  is that idea. */
   brainstorm?: { awaitingIdea: boolean; start: (idea: string) => Promise<boolean> }
-  /** The avatar's chat: a send never steers the running turn, the engine never switches, and each
-   *  message carries the prefix taken at send time. */
+  /** The avatar's chat: a send never steers the running turn, the engine never switches, no model
+   *  or permission picker shows, and each message carries the prefix taken at send time. */
   avatar?: { takeMessagePrefix: () => string | null }
 }
 
@@ -349,7 +349,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           mode="chat"
           onSubmit={onSubmit}
           queue={queue}
-          settings={settings}
+          {...(avatar === undefined ? { settings } : {})}
           engineChoice={engineChoice}
           draftScopeKey={structuredAgentSessionDraftScopeKey(sessionId)}
           disabled={unavailableHint !== undefined || noEngine || engineUnresolved}
