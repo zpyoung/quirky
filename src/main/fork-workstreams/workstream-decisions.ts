@@ -1,15 +1,10 @@
-import { randomUUID } from 'node:crypto'
 import { isTerminalAskStatus } from '../../shared/fork-ask-question-tool/ask-answer-envelope'
 import type { AskRegistryEvent } from '../../shared/fork-ask-question-tool/ask-question-schema'
-import { stageDecisionFloor } from '../../shared/fork-workstreams/pipeline-stage-rules'
 import type {
   Decision,
-  DecisionFloor,
-  DecisionSettlement,
   LiaisonSignal,
   LiaisonSignalKind
 } from '../../shared/fork-workstreams/workstream-decision-types'
-import type { StageDecisionMeta } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type {
   ActivityKind,
   Workstream,
@@ -28,27 +23,18 @@ import type {
 import {
   DecisionAsks,
   decisionRequestId,
-  routingTarget,
   type DecisionAskDeps,
   type DecisionNotice,
   type DecisionTarget
 } from './workstream-decision-asks'
 import {
   decisionSignal,
-  enforceDecisionCap,
-  findReplayedRequest,
   findDecision,
-  newDecision,
-  oneLine,
-  presentedOptions,
-  presentedQuestion,
   readChoice,
-  reopenDecision,
   requireState,
   ruleSignal,
   settleByLiaison,
   settlementMatches,
-  settlementOf,
   userAnswerOf,
   type UserAnswer
 } from './workstream-decision-records'
@@ -60,93 +46,23 @@ import {
 } from './workstream-decision-ledger-edits'
 import { readAnswer } from './workstream-escalation'
 import { workstreamError, type WorkstreamCaller } from './workstream-escalation-port'
+import {
+  applyReopenInDraft,
+  applyUserSettlementInDraft,
+  bindStageHooks,
+  commitDecisionPass,
+  commitPipelineDecision,
+  commitStandardDecision,
+  type DecisionFilingHost,
+  type StageHookRunner,
+  type WorkstreamPipelineDecisionParams,
+  type WorkstreamStageHooks
+} from './workstream-pipeline-decisions'
 
 type DecisionRole = 'user' | 'orchestrator' | 'liaison' | 'agent'
 
-export type { DecisionNotice, DecisionTarget }
+export type { DecisionNotice, DecisionTarget, WorkstreamPipelineDecisionParams, WorkstreamStageHooks }
 export { decisionRequestId }
-
-export type WorkstreamPipelineDecisionParams = WorkstreamDecisionRequestParams & {
-  stage: StageDecisionMeta
-  skipBatchWindow?: boolean
-  workerSessionId?: string
-}
-
-export type WorkstreamStageHooks<TEffect = unknown> = {
-  onSettled(draft: Workstream, decision: Decision, choice: UserAnswer, at: string): TEffect[]
-  onReopened(
-    draft: Workstream,
-    decision: Decision,
-    previous: DecisionSettlement,
-    corrected: UserAnswer,
-    at: string
-  ): TEffect[]
-  runEffects(workstreamId: string, effects: TEffect[]): Promise<void>
-}
-
-type StageHookRunner = {
-  onSettled(
-    workstreamId: string,
-    draft: Workstream,
-    decision: Decision,
-    choice: UserAnswer,
-    at: string
-  ): (() => Promise<void>) | null
-  onReopened(
-    workstreamId: string,
-    draft: Workstream,
-    decision: Decision,
-    previous: DecisionSettlement,
-    corrected: UserAnswer,
-    at: string
-  ): (() => Promise<void>) | null
-}
-
-function bindStageHooks<TEffect>(hooks: WorkstreamStageHooks<TEffect>): StageHookRunner {
-  return {
-    onSettled: (workstreamId, draft, decision, choice, at) => {
-      const effects = hooks.onSettled(draft, decision, choice, at)
-      return effects.length > 0 ? () => hooks.runEffects(workstreamId, effects) : null
-    },
-    onReopened: (workstreamId, draft, decision, previous, corrected, at) => {
-      const effects = hooks.onReopened(draft, decision, previous, corrected, at)
-      return effects.length > 0 ? () => hooks.runEffects(workstreamId, effects) : null
-    }
-  }
-}
-
-function findUnsettledStageDecision(
-  workstream: Workstream,
-  stage: StageDecisionMeta
-): Decision | null {
-  return (
-    (workstream.decisions ?? []).find(
-      (decision) =>
-        decision.state !== 'settled' &&
-        decision.stage !== null &&
-        decision.stage !== undefined &&
-        decision.stage.pipelineRunId === stage.pipelineRunId &&
-        decision.stage.stageId === stage.stageId &&
-        decision.stage.kind === stage.kind &&
-        decision.stage.round === stage.round &&
-        decision.stage.sessionId === stage.sessionId
-    ) ?? null
-  )
-}
-
-function resolvePipelineFloor(
-  workstream: Workstream,
-  params: WorkstreamPipelineDecisionParams
-): DecisionFloor | null {
-  const stage = workstream.pipelineRun?.definition.stages.find(
-    (candidate) => candidate.id === params.stage.stageId
-  )
-  const derivedFloor = stage ? stageDecisionFloor(stage, params.stage) : null
-  if (derivedFloor === 'required-stage') {
-    return 'required-stage'
-  }
-  return params.floor ?? derivedFloor
-}
 
 export type WorkstreamDecisionsDeps<TEffect = unknown> = Omit<DecisionAskDeps, 'workstreams'> & {
   workstreams: DecisionAskDeps['workstreams'] & {
@@ -216,92 +132,9 @@ export class WorkstreamDecisions<TEffect = unknown> {
     workstreamId: string,
     params: WorkstreamPipelineDecisionParams
   ): Promise<WorkstreamDecisionResult> {
-    const filing = this.commitPipelineFile(workstreamId, params)
+    const filing = commitPipelineDecision(this.filingHost(), workstreamId, params)
     this.withdrawals.hold(params.workerSessionId, filing)
     return filing
-  }
-
-  private async commitPipelineFile(
-    workstreamId: string,
-    params: WorkstreamPipelineDecisionParams
-  ): Promise<WorkstreamDecisionResult> {
-    const requestParams: WorkstreamPipelineDecisionParams & { requestId: string } = {
-      ...params,
-      requestId: `pipeline:${randomUUID()}`
-    }
-    for (;;) {
-      const { workstream } = this.deps.workstreams.get(workstreamId)
-      const existing = findUnsettledStageDecision(workstream, params.stage)
-      if (existing) {
-        return { decision: existing }
-      }
-      const floor = resolvePipelineFloor(workstream, params)
-      const target = routingTarget(workstream)
-      const decisionId = `dec_${randomUUID()}`
-      const toLiaison = target === 'liaison' && floor === null
-      const ask = toLiaison
-        ? null
-        : await this.asks.register(workstream, decisionId, target, requestParams)
-      const batchId =
-        ask && target === 'liaison' && !params.skipBatchWindow
-          ? this.asks.joinBatch(workstreamId)
-          : null
-      const createdAt = new Date(this.deps.now()).toISOString()
-      const outcome: { existingId: string | null; rerouted: boolean } = {
-        existingId: null,
-        rerouted: false
-      }
-      const updated = await this.commitAsked(workstreamId, ask?.askId ?? null, (draft) => {
-        const earlier = findUnsettledStageDecision(draft, params.stage)
-        if (earlier) {
-          outcome.existingId = earlier.id
-          return
-        }
-        const commitFloor = resolvePipelineFloor(draft, params)
-        if (
-          this.asks.seatChanged(draft, target, ask) ||
-          (target === 'liaison' && (commitFloor === null) !== toLiaison)
-        ) {
-          outcome.rerouted = true
-          return
-        }
-        const decision = newDecision(draft, requestParams, {
-          decisionId,
-          floor: commitFloor,
-          toLiaison,
-          askId: ask?.askId ?? null,
-          batchId,
-          createdAt,
-          sourceKind: 'pipeline'
-        })
-        draft.decisions = [...(draft.decisions ?? []), decision]
-        const summary = `Decision ${decision.number} requested: ${oneLine(decision.question)}`
-        this.pushActivity(draft, 'decision-requested', summary, decision.id)
-        enforceDecisionCap(draft)
-      })
-      if (outcome.rerouted) {
-        this.asks.discardUnlessRecorded(workstreamId, ask?.askId ?? null)
-        continue
-      }
-      if (outcome.existingId !== null) {
-        this.asks.discardUnlessRecorded(workstreamId, ask?.askId ?? null)
-        return { decision: findDecision(updated, outcome.existingId) }
-      }
-      const decision = findDecision(updated, decisionId)
-      if (toLiaison) {
-        if (updated.liaison?.state === 'running') {
-          this.signalRequested(workstreamId, decision)
-        }
-      } else if (ask) {
-        await this.asks.announce(
-          updated,
-          decision,
-          ask,
-          params.skipBatchWindow ? 'orchestrator' : target
-        )
-      }
-      return { decision }
-    }
   }
 
   /** Routing is read again inside the commit; a filing prepared for a route the liaison has left starts over on the new one. */
@@ -311,65 +144,17 @@ export class WorkstreamDecisions<TEffect = unknown> {
   ): Promise<WorkstreamDecisionResult> {
     const workstreamId = this.deps.workstreams.resolveId(params.id, caller)
     this.assertRole(workstreamId, caller, ['orchestrator'])
-    const floor = params.floor ?? null
-    for (;;) {
-      const { workstream } = this.deps.workstreams.get(workstreamId)
-      const replayed = findReplayedRequest(workstream, params)
-      if (replayed) {
-        return { decision: replayed }
-      }
-      const target = routingTarget(workstream)
-      const decisionId = `dec_${randomUUID()}`
-      const toLiaison = target === 'liaison' && floor === null
-      const ask = toLiaison
-        ? null
-        : await this.asks.register(workstream, decisionId, target, params)
-      const batchId = ask && target === 'liaison' ? this.asks.joinBatch(workstreamId) : null
-      const createdAt = new Date(this.deps.now()).toISOString()
-      const outcome: { replayedId: string | null; rerouted: boolean } = {
-        replayedId: null,
-        rerouted: false
-      }
-      const updated = await this.commitAsked(workstreamId, ask?.askId ?? null, (draft) => {
-        const earlier = findReplayedRequest(draft, params)
-        if (earlier) {
-          outcome.replayedId = earlier.id
-          return
-        }
-        if (this.asks.seatChanged(draft, target, ask)) {
-          outcome.rerouted = true
-          return
-        }
-        const decision = newDecision(draft, params, {
-          decisionId,
-          floor,
-          toLiaison,
-          askId: ask?.askId ?? null,
-          batchId,
-          createdAt
-        })
-        draft.decisions = [...(draft.decisions ?? []), decision]
-        const summary = `Decision ${decision.number} requested: ${oneLine(decision.question)}`
-        this.pushActivity(draft, 'decision-requested', summary, decision.id)
-        enforceDecisionCap(draft)
-      })
-      if (outcome.rerouted) {
-        this.asks.discardUnlessRecorded(workstreamId, ask?.askId ?? null)
-        continue
-      }
-      if (outcome.replayedId !== null) {
-        this.asks.discardUnlessRecorded(workstreamId, ask?.askId ?? null)
-        return { decision: findDecision(updated, outcome.replayedId) }
-      }
-      const decision = findDecision(updated, decisionId)
-      if (toLiaison) {
-        if (updated.liaison?.state === 'running') {
-          this.signalRequested(workstreamId, decision)
-        }
-      } else if (ask) {
-        await this.asks.announce(updated, decision, ask, target)
-      }
-      return { decision }
+    return commitStandardDecision(this.filingHost(), workstreamId, params)
+  }
+
+  private filingHost(): DecisionFilingHost {
+    return {
+      workstreams: this.deps.workstreams,
+      asks: this.asks,
+      now: () => this.deps.now(),
+      commitAsked: (workstreamId, askId, change) => this.commitAsked(workstreamId, askId, change),
+      pushActivity: (draft, kind, summary, subject) => this.pushActivity(draft, kind, summary, subject),
+      signalRequested: (workstreamId, decision) => this.signalRequested(workstreamId, decision)
     }
   }
 
@@ -406,53 +191,7 @@ export class WorkstreamDecisions<TEffect = unknown> {
   ): Promise<WorkstreamDecisionResult> {
     const workstreamId = this.deps.workstreams.resolveId(params.id, caller)
     this.assertRole(workstreamId, caller, ['liaison'])
-    for (;;) {
-      const { workstream } = this.deps.workstreams.get(workstreamId)
-      const current = findDecision(workstream, params.decisionId)
-      requireState(current, 'awaiting-liaison')
-      const presented =
-        params.question !== undefined || params.options !== undefined
-          ? {
-              question: params.question ?? current.question,
-              options: (params.options ?? current.options).map((option) => ({ ...option }))
-            }
-          : null
-      const target = routingTarget(workstream)
-      const shown = { ...current, presented }
-      const ask = await this.asks.register(
-        workstream,
-        current.id,
-        target,
-        {
-          question: presentedQuestion(shown),
-          options: presentedOptions(shown),
-          workerSessionId: current.source.workerSessionId ?? undefined
-        },
-        this.asks.nextGeneration(current)
-      )
-      const batchId = target === 'liaison' ? this.asks.joinBatch(workstreamId) : null
-      const outcome = { rerouted: false }
-      const updated = await this.commitAsked(workstreamId, ask.askId, (draft) => {
-        const decision = findDecision(draft, params.decisionId)
-        requireState(decision, 'awaiting-liaison')
-        if (this.asks.seatChanged(draft, target, ask)) {
-          outcome.rerouted = true
-          return
-        }
-        decision.state = 'waiting-on-you'
-        decision.presented = presented
-        decision.askId = ask.askId
-        decision.batchId = batchId
-        decision.updatedAt = this.isoNow()
-      })
-      if (outcome.rerouted) {
-        this.asks.discardUnlessRecorded(workstreamId, ask.askId)
-        continue
-      }
-      const decision = findDecision(updated, params.decisionId)
-      await this.asks.announce(updated, decision, ask, target)
-      return { decision }
-    }
+    return commitDecisionPass(this.filingHost(), workstreamId, params)
   }
 
   /** An answer follows the decision's ask as it moves; it settles directly only while the decision holds no ask. */
@@ -498,29 +237,16 @@ export class WorkstreamDecisions<TEffect = unknown> {
       run: null
     }
     const updated = await this.deps.workstreams.mutate(workstreamId, (draft) => {
-      const decision = findDecision(draft, params.decisionId)
-      if (
-        decision.stage &&
-        (decision.settlement?.withdrawn === true ||
-          decision.stage.pipelineRunId !== draft.pipelineRun?.id)
-      ) {
-        throw workstreamError(
-          'decision_state',
-          'That stage decision can no longer be reopened.',
-          { state: decision.state }
-        )
-      }
-      if (decision.stage && settlementMatches(decision.settlement, choice)) {
-        outcome.unchanged = true
-        return
-      }
-      const previous = decision.settlement
-      const at = this.isoNow()
-      reopenDecision(draft, params.decisionId, choice, at)
-      if (decision.stage && previous) {
-        outcome.run =
-          this.stageRunner?.onReopened(workstreamId, draft, decision, previous, choice, at) ?? null
-      }
+      const res = applyReopenInDraft(
+        workstreamId,
+        draft,
+        params.decisionId,
+        choice,
+        this.isoNow(),
+        this.stageRunner
+      )
+      outcome.unchanged = res.unchanged
+      outcome.run = res.run
     })
     const decision = findDecision(updated, params.decisionId)
     if (outcome.unchanged) {
@@ -731,35 +457,21 @@ export class WorkstreamDecisions<TEffect = unknown> {
     answer: UserAnswer,
     expectedAskId: string | null
   ): Promise<void> {
-    const outcome: {
+    let outcome: {
       settled: { askId: string | null; batchId: string | null } | null
       postCommit: (() => Promise<void>) | null
-    } = {
-      settled: null,
-      postCommit: null
-    }
+    } = { settled: null, postCommit: null }
     const updated = await this.deps.workstreams.mutate(workstreamId, (draft) => {
-      const decision = (draft.decisions ?? []).find((candidate) => candidate.id === decisionId)
-      if (!decision || decision.state !== 'waiting-on-you' || decision.askId !== expectedAskId) {
-        return
-      }
-      const at = this.isoNow()
-      outcome.settled = { askId: decision.askId, batchId: decision.batchId }
-      decision.state = 'settled'
-      decision.askId = null
-      decision.settlement = settlementOf('user', answer, null, false, at)
-      decision.updatedAt = at
-      this.pushActivity(
+      outcome = applyUserSettlementInDraft(
+        workstreamId,
         draft,
-        'decision-settled',
-        `Decision ${decision.number} answered: ${oneLine(answer.label)}`,
-        decision.id
+        decisionId,
+        answer,
+        expectedAskId,
+        this.isoNow(),
+        this.stageRunner,
+        (targetDraft, kind, summary, subject) => this.pushActivity(targetDraft, kind, summary, subject)
       )
-      enforceDecisionCap(draft, decision.id)
-      if (decision.stage) {
-        outcome.postCommit =
-          this.stageRunner?.onSettled(workstreamId, draft, decision, answer, at) ?? null
-      }
     })
     if (outcome.settled === null) {
       return

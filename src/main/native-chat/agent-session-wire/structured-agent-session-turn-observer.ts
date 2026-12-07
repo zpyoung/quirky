@@ -9,8 +9,6 @@
 // WHY ASYNC: a snapshot walks the work tree. Nothing here sits on a write's path: a commit is
 // scanned synchronously for what is new, and the git work and the follow-up write run after it.
 
-import { realpath } from 'node:fs/promises'
-import { isAbsolute, relative, resolve, sep } from 'node:path'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalCursor,
@@ -45,7 +43,14 @@ import { resolveAgentSessionLaunchDirectory } from '../../runtime/agent-session-
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
 import { structuredAgentSessionConversationFence } from './structured-agent-session-provider-child'
-
+import {
+  createTurnObserverNotifier,
+  extractEditedOutside,
+  getHostTurnObserverListener,
+  resolveTurnWorkspaceRoots,
+  type TurnObserverListener,
+  type TurnObserverNotifier
+} from './turn-observer-listener'
 /** The part of a journal the observer reads and writes. */
 export type TurnObserverJournal = {
   cursor(): AgentJournalCursor
@@ -63,28 +68,8 @@ export type TurnObserverWorkspace = {
   kind: AgentSessionWorkspaceKind
 }
 
-export type TurnObserverUnattributedReason =
-  | 'snapshot-failed'
-  | 'shell-writes-in-folder'
-  | 'no-start-snapshot'
-  | 'evicted'
-
-export type TurnObserverListener = {
-  turnStarted(sessionId: string, turnId: string, directory: string): void
-  turnAttributed(
-    sessionId: string,
-    turnId: string,
-    directory: string,
-    files: TurnChangesFile[],
-    editedOutside: string[]
-  ): void
-  turnUnattributed(
-    sessionId: string,
-    turnId: string,
-    directory: string,
-    reason: TurnObserverUnattributedReason
-  ): void
-}
+export type { TurnObserverListener, TurnObserverUnattributedReason } from './turn-observer-listener'
+export { registerHostTurnObserverListener } from './turn-observer-listener'
 
 export type StructuredAgentSessionTurnObserverDeps = {
   /** Where the session's agent runs; null when this host has no directory for it. */
@@ -121,8 +106,11 @@ const MAX_OBSERVED_SESSIONS = 64
 export class StructuredAgentSessionTurnObserver {
   private readonly states = new Map<string, SessionState>()
   private readonly pending = new Set<Promise<void>>()
+  private readonly notifier: TurnObserverNotifier
 
-  constructor(private readonly deps: StructuredAgentSessionTurnObserverDeps) {}
+  constructor(private readonly deps: StructuredAgentSessionTurnObserverDeps) {
+    this.notifier = createTurnObserverNotifier(() => this.deps.turnListener, this.deps.logger)
+  }
 
   /** Resolves once every snapshot and write started so far has finished. */
   async idle(): Promise<void> {
@@ -201,19 +189,14 @@ export class StructuredAgentSessionTurnObserver {
     )) {
       const evicted = this.states.get(oldest)
       this.states.delete(oldest)
-      if (evicted && this.deps.turnListener) {
-        for (const watched of evicted.turns.values()) {
-          this.track(
-            watched.before.then((before) => {
-              if (before.kind !== 'none' && before.directory !== undefined) {
-                this.notifyUnattributed(oldest, watched.turnId, before.directory, 'evicted')
-              }
-            })
-          )
-        }
-        for (const turnId of evicted.unstartedTurns.values()) {
-          this.track(this.notifyUnattributedResolved(oldest, turnId, 'evicted'))
-        }
+      if (evicted) {
+        this.notifier.evicted(
+          this.deps.workspace,
+          oldest,
+          evicted.turns.values(),
+          evicted.unstartedTurns.values(),
+          (work) => this.track(work)
+        )
       }
     }
   }
@@ -241,7 +224,12 @@ export class StructuredAgentSessionTurnObserver {
       state.unstartedTurns.delete(turnItemId)
       if (turn && this.deps.turnListener) {
         this.track(
-          this.notifyUnattributedResolved(sessionId, turn.turnId || turnId, 'no-start-snapshot')
+          this.notifier.unattributedResolved(
+            this.deps.workspace,
+            sessionId,
+            turn.turnId || turnId,
+            'no-start-snapshot'
+          )
         )
       }
     }
@@ -271,7 +259,14 @@ export class StructuredAgentSessionTurnObserver {
         this.track(before)
         state.turns.set(itemId, { turnId: turn.turnId, before })
       } else if (this.deps.turnListener) {
-        this.track(this.notifyUnattributedResolved(sessionId, turn.turnId, 'no-start-snapshot'))
+        this.track(
+          this.notifier.unattributedResolved(
+            this.deps.workspace,
+            sessionId,
+            turn.turnId,
+            'no-start-snapshot'
+          )
+        )
       }
       return
     }
@@ -322,7 +317,7 @@ export class StructuredAgentSessionTurnObserver {
       return { kind: 'none' }
     }
     onDirectory(workspace.directory)
-    this.notifyStarted(sessionId, turnId, workspace.directory)
+    this.notifier.started(sessionId, turnId, workspace.directory)
     const snapshot = await (this.deps.snapshot ?? snapshotWorkspaceTree)(workspace.directory)
     if ('tree' in snapshot) {
       return { kind: 'tree', directory: workspace.directory, ...snapshot }
@@ -349,14 +344,14 @@ export class StructuredAgentSessionTurnObserver {
     if (before.kind === 'failed') {
       this.warnSnapshotFailed(sessionId, watched.turnId, before.reason)
       if (before.directory !== undefined) {
-        this.notifyUnattributed(sessionId, watched.turnId, before.directory, 'snapshot-failed')
+        this.notifier.unattributed(sessionId, watched.turnId, before.directory, 'snapshot-failed')
       }
       return
     }
     const scope: AgentJournalTurnScope = { kind: 'turn', turnItemId }
     const items = this.turnItems(state, turnItemId)
     const editedPaths = items.flatMap(editedPathsOfItem)
-    const roots = [before.directory, await realpath(before.directory).catch(() => before.directory)]
+    const roots = await resolveTurnWorkspaceRoots(before.directory)
     const editedOutside = await extractEditedOutside(editedPaths, before.directory, roots)
     if (before.kind === 'plain-folder') {
       const files = editToolFiles(editedPaths, before.directory)
@@ -367,14 +362,14 @@ export class StructuredAgentSessionTurnObserver {
       if (this.deps.turnListener) {
         const evidence = turnWriteEvidence(items)
         if (evidence.writesBeyondEditTools) {
-          this.notifyUnattributed(
+          this.notifier.unattributed(
             sessionId,
             watched.turnId,
             before.directory,
             'shell-writes-in-folder'
           )
         } else if (files.length > 0 || editedOutside.length > 0) {
-          this.notifyAttributed(sessionId, watched.turnId, before.directory, files, editedOutside)
+          this.notifier.attributed(sessionId, watched.turnId, before.directory, files, editedOutside)
         }
       }
       return
@@ -388,19 +383,19 @@ export class StructuredAgentSessionTurnObserver {
         watched.turnId,
         error instanceof Error ? error.message : String(error)
       )
-      this.notifyUnattributed(sessionId, watched.turnId, before.directory, 'snapshot-failed')
+      this.notifier.unattributed(sessionId, watched.turnId, before.directory, 'snapshot-failed')
       return
     }
     if (!('tree' in after)) {
       if ('failed' in after) {
         this.warnSnapshotFailed(sessionId, watched.turnId, after.failed)
       }
-      this.notifyUnattributed(sessionId, watched.turnId, before.directory, 'snapshot-failed')
+      this.notifier.unattributed(sessionId, watched.turnId, before.directory, 'snapshot-failed')
       return
     }
     if (after.tree === before.tree) {
       if (editedOutside.length > 0) {
-        this.notifyAttributed(sessionId, watched.turnId, before.directory, [], editedOutside)
+        this.notifier.attributed(sessionId, watched.turnId, before.directory, [], editedOutside)
       }
       return
     }
@@ -414,7 +409,7 @@ export class StructuredAgentSessionTurnObserver {
         watched.turnId,
         error instanceof Error ? error.message : String(error)
       )
-      this.notifyUnattributed(sessionId, watched.turnId, before.directory, 'snapshot-failed')
+      this.notifier.unattributed(sessionId, watched.turnId, before.directory, 'snapshot-failed')
       return
     }
     const evidence = turnWriteEvidence(items)
@@ -440,7 +435,7 @@ export class StructuredAgentSessionTurnObserver {
     if (body) {
       await this.append(sessionId, state, turnChangesIdentity(watched.turnId), body, scope)
     }
-    this.notifyAttributed(sessionId, watched.turnId, before.directory, attributed, editedOutside)
+    this.notifier.attributed(sessionId, watched.turnId, before.directory, attributed, editedOutside)
   }
 
   private turnItems(state: SessionState, turnItemId: string): AgentJournalItemBody[] {
@@ -502,149 +497,9 @@ export class StructuredAgentSessionTurnObserver {
     this.pending.add(settled)
     void settled.finally(() => this.pending.delete(settled))
   }
-  private notifyStarted(sessionId: string, turnId: string, directory: string): void {
-    if (!this.deps.turnListener) {
-      return
-    }
-    try {
-      this.deps.turnListener.turnStarted(sessionId, turnId, directory)
-    } catch (error) {
-      this.deps.logger.warn('turnStarted listener failed', {
-        scope: 'turn-changes',
-        sessionId,
-        turnId,
-        error
-      })
-    }
-  }
-
-  private notifyAttributed(
-    sessionId: string,
-    turnId: string,
-    directory: string,
-    files: TurnChangesFile[],
-    editedOutside: string[]
-  ): void {
-    if (!this.deps.turnListener) {
-      return
-    }
-    try {
-      this.deps.turnListener.turnAttributed(sessionId, turnId, directory, files, editedOutside)
-    } catch (error) {
-      this.deps.logger.warn('turnAttributed listener failed', {
-        scope: 'turn-changes',
-        sessionId,
-        turnId,
-        error
-      })
-    }
-  }
-
-  private notifyUnattributed(
-    sessionId: string,
-    turnId: string,
-    directory: string,
-    reason: TurnObserverUnattributedReason
-  ): void {
-    if (!this.deps.turnListener) {
-      return
-    }
-    try {
-      this.deps.turnListener.turnUnattributed(sessionId, turnId, directory, reason)
-    } catch (error) {
-      this.deps.logger.warn('turnUnattributed listener failed', {
-        scope: 'turn-changes',
-        sessionId,
-        turnId,
-        reason,
-        error
-      })
-    }
-  }
-
-  private async notifyUnattributedResolved(
-    sessionId: string,
-    turnId: string,
-    reason: TurnObserverUnattributedReason
-  ): Promise<void> {
-    const workspace = await this.deps.workspace(sessionId)
-    if (workspace) {
-      this.notifyUnattributed(sessionId, turnId, workspace.directory, reason)
-    }
-  }
 }
 
 
-function isInsideRoot(root: string, target: string): boolean {
-  const rel = relative(root, target)
-  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
-}
-
-async function extractEditedOutside(
-  editedPaths: readonly string[],
-  directory: string,
-  roots: readonly string[]
-): Promise<string[]> {
-  if (editedPaths.length === 0) {
-    return []
-  }
-  const seen = new Set<string>()
-  const outside: string[] = []
-  for (const raw of editedPaths) {
-    const resolved = resolve(directory, raw)
-    if (roots.some((root) => isInsideRoot(root, resolved))) {
-      continue
-    }
-    const realTarget = await realpath(resolved).catch(() => null)
-    if (realTarget !== null && roots.some((root) => isInsideRoot(root, realTarget))) {
-      continue
-    }
-    if (!seen.has(resolved)) {
-      seen.add(resolved)
-      outside.push(resolved)
-    }
-  }
-  return outside
-}
-
-const hostTurnObserverListeners = new Set<TurnObserverListener>()
-
-const hostTurnObserverListenerProxy: TurnObserverListener = {
-  turnStarted(sessionId, turnId, directory) {
-    for (const listener of hostTurnObserverListeners) {
-      try {
-        listener.turnStarted(sessionId, turnId, directory)
-      } catch {
-        // Listener errors must never break other observers or journal processing.
-      }
-    }
-  },
-  turnAttributed(sessionId, turnId, directory, files, editedOutside) {
-    for (const listener of hostTurnObserverListeners) {
-      try {
-        listener.turnAttributed(sessionId, turnId, directory, files, editedOutside)
-      } catch {
-        // Listener errors must never break other observers or journal processing.
-      }
-    }
-  },
-  turnUnattributed(sessionId, turnId, directory, reason) {
-    for (const listener of hostTurnObserverListeners) {
-      try {
-        listener.turnUnattributed(sessionId, turnId, directory, reason)
-      } catch {
-        // Listener errors must never break other observers or journal processing.
-      }
-    }
-  }
-}
-
-export function registerHostTurnObserverListener(listener: TurnObserverListener): () => void {
-  hostTurnObserverListeners.add(listener)
-  return () => {
-    hostTurnObserverListeners.delete(listener)
-  }
-}
 
 /** The observer a host runs: the workspace is the directory the session's agent launches in, and
  *  rows are stamped with the conversation's current fence. */
@@ -672,7 +527,7 @@ export function createHostTurnObserver(
       return deps().logger
     },
     get turnListener() {
-      return hostTurnObserverListeners.size > 0 ? hostTurnObserverListenerProxy : undefined
+      return getHostTurnObserverListener()
     }
   })
 }
