@@ -8,6 +8,7 @@ import {
   type LiaisonSignalKind,
   type StandingRule
 } from '../../shared/fork-workstreams/workstream-decision-types'
+import type { StageDecisionMeta } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import {
   nextDecisionNumber,
   precedentAllows
@@ -88,7 +89,7 @@ export function settlementOf(
 /** The decision a request files; `decisionId` is minted by the caller because the ask is named after it. */
 export function newDecision(
   draft: Workstream,
-  params: WorkstreamDecisionRequestParams,
+  params: WorkstreamDecisionRequestParams & { stage?: StageDecisionMeta | null },
   filed: {
     decisionId: string
     floor: Decision['floor']
@@ -96,8 +97,16 @@ export function newDecision(
     askId: string | null
     batchId: string | null
     createdAt: string
+    sourceKind?: Decision['source']['kind']
   }
 ): Decision {
+  const sourceKind =
+    filed.sourceKind ??
+    (params.stage !== undefined && params.stage !== null
+      ? 'pipeline'
+      : params.workerSessionId !== undefined || params.requestId !== undefined
+        ? 'worker-escalation'
+        : 'orchestrator')
   return {
     id: filed.decisionId,
     number: nextDecisionNumber(draft),
@@ -110,10 +119,7 @@ export function newDecision(
     },
     floor: filed.floor,
     source: {
-      kind:
-        params.workerSessionId !== undefined || params.requestId !== undefined
-          ? 'worker-escalation'
-          : 'orchestrator',
+      kind: sourceKind,
       workerSessionId: params.workerSessionId ?? null,
       requestId: params.requestId ?? null
     },
@@ -125,7 +131,8 @@ export function newDecision(
     history: [],
     retired: false,
     createdAt: filed.createdAt,
-    updatedAt: filed.createdAt
+    updatedAt: filed.createdAt,
+    stage: params.stage ? structuredClone(params.stage) : null
   }
 }
 

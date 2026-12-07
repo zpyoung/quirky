@@ -20,17 +20,19 @@ import {
   structuredAgentSessionPaneKey,
   structuredAgentSessionTabId
 } from '../../shared/structured-agent-session-projection'
+import type { PipelineRun, StageDecisionMeta } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import { decisionRequestId, parseDecisionRequestId } from './workstream-decision-asks'
+import { withdrawDecisionsInDraft } from './workstream-decision-ledger-edits'
 import {
   WorkstreamDecisions,
   getWorkstreamDecisions,
   setWorkstreamDecisions,
   type DecisionNotice,
-  type DecisionTarget
+  type DecisionTarget,
+  type WorkstreamStageHooks
 } from './workstream-decisions'
 import type { EscalationAskRegistry } from './workstream-escalation'
 import type { WorkstreamCaller } from './workstream-escalation-port'
-
 const ORCHESTRATOR = 'claude_orchestrator_1'
 const LIAISON = 'claude_liaison_1'
 const AS_ORCHESTRATOR: WorkstreamCaller = { agentSessionId: ORCHESTRATOR }
@@ -1795,6 +1797,267 @@ describe('WorkstreamDecisions', () => {
       expect(refusal).toMatchObject({ reason: 'liaison_not_enabled' })
       setWorkstreamDecisions(decisions)
       expect(getWorkstreamDecisions()).toBe(decisions)
+    })
+  })
+
+  describe('pipeline stage decisions', () => {
+    function stageMeta(overrides: Partial<StageDecisionMeta> = {}): StageDecisionMeta {
+      return {
+        kind: 'attempts-exhausted',
+        pipelineRunId: 'prun_1',
+        stageId: 'implement',
+        round: 1,
+        sessionId: null,
+        skill: null,
+        degradedFrom: [],
+        memberKeys: ['worktree:wt1'],
+        ...overrides
+      }
+    }
+
+    function runWithId(id: string): PipelineRun {
+      return {
+        id,
+        pipelineId: 'feature',
+        definition: {
+          id: 'feature',
+          name: 'Feature',
+          description: '',
+          defaultFor: ['task'],
+          stages: []
+        },
+        status: 'running',
+        currentStageId: 'implement',
+        stages: {},
+        orchestratorUnresponsiveSince: null,
+        rewakeSentAt: null,
+        appliedAt: '2026-12-03T10:00:00.000Z',
+        updatedAt: '2026-12-03T10:00:00.000Z'
+      }
+    }
+
+    it('files pipeline decisions without assertRole and dedupes only unsettled matches', async () => {
+      const meta = stageMeta()
+      const first = await decisions.fileForPipeline('ws1', {
+        question: 'Gate failed 3 times. Keep trying?',
+        options: [
+          { id: 'keep-trying', label: 'Keep trying' },
+          { id: 'stop', label: 'Stop' }
+        ],
+        stage: meta
+      })
+      expect(first.decision.source.kind).toBe('pipeline')
+      expect(first.decision.source.requestId).toMatch(/^pipeline:/)
+      expect(first.decision.stage).toEqual(meta)
+
+      // Unsettled duplicate returns the exact existing decision.
+      const dup = await decisions.fileForPipeline('ws1', {
+        question: 'Gate failed 3 times. Keep trying?',
+        options: [
+          { id: 'keep-trying', label: 'Keep trying' },
+          { id: 'stop', label: 'Stop' }
+        ],
+        stage: meta
+      })
+      expect(dup.decision.id).toBe(first.decision.id)
+      expect(store.decisions).toHaveLength(1)
+
+      // Once settled, a new filing with the same metadata creates a fresh decision.
+      await decisions.pass({ decisionId: first.decision.id }, AS_LIAISON)
+      await decisions.answer(
+        { id: 'ws1', decisionId: first.decision.id, optionId: 'keep-trying' },
+        AS_USER
+      )
+      const afterSettled = await decisions.fileForPipeline('ws1', {
+        question: 'Gate failed 3 more times. Keep trying?',
+        options: [
+          { id: 'keep-trying', label: 'Keep trying' },
+          { id: 'stop', label: 'Stop' }
+        ],
+        stage: meta
+      })
+      expect(afterSettled.decision.id).not.toBe(first.decision.id)
+      expect(store.decisions).toHaveLength(2)
+    })
+
+    it('refuses liaison settlement when floor is required-stage', async () => {
+      const { decision } = await decisions.fileForPipeline('ws1', {
+        question: 'Skip required stage?',
+        options: [
+          { id: 'skip', label: 'Skip' },
+          { id: 'keep', label: 'Keep' }
+        ],
+        floor: 'required-stage',
+        stage: stageMeta({ kind: 'stage-skip' })
+      })
+      expect(decision.state).toBe('waiting-on-you')
+
+      await expect(
+        decisions.settle(
+          {
+            id: 'ws1',
+            decisionId: decision.id,
+            optionId: 'skip',
+            precedentId: 'any'
+          },
+          AS_LIAISON
+        )
+      ).rejects.toMatchObject({ reason: 'decision_on_floor' })
+    })
+
+    it('skips the batch window when skipBatchWindow is true and withdraws on worker resolution', async () => {
+      const { decision } = await decisions.fileForPipeline('ws1', {
+        question: 'Allow npm install?',
+        options: [
+          { id: 'yes', label: 'Yes' },
+          { id: 'no', label: 'No' }
+        ],
+        floor: 'required-stage',
+        stage: stageMeta({ kind: 'unanswered-question', sessionId: 'worker_q1' }),
+        skipBatchWindow: true,
+        workerSessionId: 'worker_q1'
+      })
+
+      expect(decision.batchId).toBeNull()
+      expect(timers.filter((t) => !t.cancelled)).toHaveLength(0)
+      expect(notices.map((n) => n.notificationId)).toEqual([`ask-pending-${decision.askId}`])
+
+      await decisions.withdrawForWorker('worker_q1')
+      expect(byId(decision.id)).toMatchObject({
+        state: 'settled',
+        retired: true,
+        settlement: { withdrawn: true }
+      })
+      expect(dismissed).toEqual([`ask-pending-${decision.askId}`])
+    })
+
+    it('withdrawDecisionsInDraft only settles matching unsettled decisions with withdrawn: true', () => {
+      const draft = workstream({
+        decisions: [
+          seededDecision(1, {
+            id: 'dec_open',
+            state: 'waiting-on-you',
+            askId: 'ask_1',
+            batchId: 'batch_1',
+            settlement: null,
+            stage: stageMeta({ pipelineRunId: 'prun_old' })
+          }),
+          seededDecision(2, {
+            id: 'dec_already_settled',
+            state: 'settled',
+            retired: false,
+            stage: stageMeta({ pipelineRunId: 'prun_old' })
+          })
+        ]
+      })
+
+      const withdrawn = withdrawDecisionsInDraft(
+        draft,
+        (d) => d.stage?.pipelineRunId === 'prun_old',
+        'Withdrawn: pipeline switched',
+        '2026-12-03T10:05:00.000Z'
+      )
+
+      expect(withdrawn).toEqual([{ askId: 'ask_1', batchId: 'batch_1' }])
+      expect(draft.decisions?.[0]).toMatchObject({
+        state: 'settled',
+        askId: null,
+        retired: true,
+        settlement: { withdrawn: true, text: 'Withdrawn: pipeline switched' }
+      })
+      expect(draft.decisions?.[1]).toMatchObject({
+        state: 'settled',
+        retired: false
+      })
+      expect(draft.decisions?.[1]?.settlement?.withdrawn).toBeUndefined()
+    })
+
+    it('runs stageHooks inside settle, settleFromUser, and reopen mutations and enforces reopen guards', async () => {
+      store.pipelineRun = runWithId('prun_1')
+      const log: string[] = []
+      const hooks: WorkstreamStageHooks<{ tag: string }> = {
+        onSettled: (draft, decision, choice) => {
+          log.push(`in-mutate-settled:${decision.id}:${choice.optionId}`)
+          if (draft.pipelineRun) {
+            draft.pipelineRun.updatedAt = 'settled-in-tx'
+          }
+          return [{ tag: `settled:${decision.id}` }]
+        },
+        onReopened: (draft, decision, previous, corrected) => {
+          log.push(
+            `in-mutate-reopened:${decision.id}:${previous.optionId}->${corrected.optionId}`
+          )
+          if (draft.pipelineRun) {
+            draft.pipelineRun.updatedAt = 'reopened-in-tx'
+          }
+          return [{ tag: `reopened:${decision.id}` }]
+        },
+        runEffects: async (_id, effects) => {
+          log.push(`post-commit:${effects.map((e) => e.tag).join(',')}`)
+        }
+      }
+      decisions.setStageHooks(hooks)
+
+      // 1. User settlement via ask invokes onSettled inside mutate and runEffects after commit.
+      const { decision: d1 } = await decisions.fileForPipeline('ws1', {
+        question: 'Approve stage?',
+        options: [
+          { id: 'approve', label: 'Approve' },
+          { id: 'send-back', label: 'Send back' }
+        ],
+        floor: 'required-stage',
+        stage: stageMeta({ kind: 'stage-approval', pipelineRunId: 'prun_1' })
+      })
+      await decisions.answer({ id: 'ws1', decisionId: d1.id, optionId: 'approve' }, AS_USER)
+      expect(store.pipelineRun?.updatedAt).toBe('settled-in-tx')
+      expect(log).toEqual([
+        `in-mutate-settled:${d1.id}:approve`,
+        `post-commit:settled:${d1.id}`
+      ])
+
+      // 2. Liaison settlement invokes onSettled too.
+      const precedent = await userAnswered('Precedent?')
+      const { decision: d2 } = await decisions.fileForPipeline('ws1', {
+        question: 'Allow more rounds?',
+        options: [
+          { id: 'helper', label: 'More rounds' },
+          { id: 'stop', label: 'Stop' }
+        ],
+        stage: stageMeta({ kind: 'round-cap', pipelineRunId: 'prun_1', stageId: 'review' })
+      })
+      await decisions.settle(
+        { id: 'ws1', decisionId: d2.id, optionId: 'helper', precedentId: precedent.id },
+        AS_LIAISON
+      )
+      expect(log).toContain(`in-mutate-settled:${d2.id}:helper`)
+      expect(log).toContain(`post-commit:settled:${d2.id}`)
+
+      // 3. Reopening d2 retires `precedent`, yet reopening a precedent-retired stage decision (`d1` if retired) is still allowed!
+      store.decisions = store.decisions?.map((d) =>
+        d.id === d1.id ? { ...d, retired: true } : d
+      )
+      await decisions.reopen({ id: 'ws1', decisionId: d1.id, optionId: 'send-back' }, AS_USER)
+      expect(store.pipelineRun?.updatedAt).toBe('reopened-in-tx')
+      expect(log).toContain(`in-mutate-reopened:${d1.id}:approve->send-back`)
+      expect(log).toContain(`post-commit:reopened:${d1.id}`)
+
+      // 4. Reopening a withdrawn stage decision is refused with decision_state without calling onReopened.
+      const { decision: d3 } = await decisions.fileForPipeline('ws1', {
+        question: 'Withdraw me',
+        options: [{ id: 'approve', label: 'Approve' }],
+        stage: stageMeta({ kind: 'handoff-approval', pipelineRunId: 'prun_1', stageId: 'qa' }),
+        workerSessionId: 'w_withdrawn'
+      })
+      await decisions.withdrawForWorker('w_withdrawn')
+      await expect(
+        decisions.reopen({ id: 'ws1', decisionId: d3.id, optionId: 'approve' }, AS_USER)
+      ).rejects.toMatchObject({ reason: 'decision_state' })
+
+      // 5. Reopening a stage decision from an old pipeline run is refused with decision_state.
+      store.pipelineRun = runWithId('prun_2')
+      await expect(
+        decisions.reopen({ id: 'ws1', decisionId: d1.id, optionId: 'approve' }, AS_USER)
+      ).rejects.toMatchObject({ reason: 'decision_state' })
     })
   })
 })

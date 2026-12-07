@@ -87,6 +87,46 @@ export async function removeStandingRule(
 const WITHDRAWN_BY_WORKER = 'Withdrawn: the worker resolved it'
 
 /**
+ * Settles every decision in `draft` matching `predicate` (that isn't already settled) as withdrawn
+ * by the liaison, retiring it so it can never serve as a precedent, and returning the ask/batch
+ * metadata to clean up after commit.
+ */
+export function withdrawDecisionsInDraft(
+  draft: Workstream,
+  predicate: (d: Decision) => boolean,
+  text: string,
+  at: string
+): { askId: string | null; batchId: string | null }[] {
+  const withdrawn: { askId: string | null; batchId: string | null }[] = []
+  const reason = text.startsWith('Withdrawn:') ? text.slice('Withdrawn:'.length).trim() : text
+  for (const decision of (draft.decisions ?? []).filter(
+    (candidate) => candidate.state !== 'settled' && predicate(candidate)
+  )) {
+    withdrawn.push({ askId: decision.askId, batchId: decision.batchId })
+    decision.state = 'settled'
+    decision.askId = null
+    decision.retired = true
+    decision.settlement = {
+      by: 'liaison',
+      optionId: null,
+      text,
+      precedentId: null,
+      reopened: false,
+      at,
+      withdrawn: true
+    }
+    decision.updatedAt = at
+    draft.activity.push({
+      at,
+      kind: 'decision-settled',
+      summary: `Decision ${decision.number} withdrawn: ${oneLine(reason)}`,
+      subject: decision.id
+    })
+  }
+  return withdrawn
+}
+
+/**
  * Ends the decisions a worker filed once the worker no longer needs an answer, because it resolved
  * its own request or ended. A withdrawn decision is settled with a liaison settlement that reads
  * `Withdrawn: ...`, so the audit history stays and it can never serve as a precedent, which needs a
@@ -163,30 +203,10 @@ export class WorkerDecisionWithdrawals {
     workstreamId: string,
     unfinished: (decision: Decision) => boolean
   ): Promise<void> {
-    const withdrawn: { askId: string | null; batchId: string | null }[] = []
+    let withdrawn: { askId: string | null; batchId: string | null }[] = []
     const at = new Date(this.deps.now()).toISOString()
     const updated = await this.deps.workstreams.mutate(workstreamId, (draft) => {
-      for (const decision of (draft.decisions ?? []).filter(unfinished)) {
-        withdrawn.push({ askId: decision.askId, batchId: decision.batchId })
-        decision.state = 'settled'
-        decision.askId = null
-        decision.retired = true
-        decision.settlement = {
-          by: 'liaison',
-          optionId: null,
-          text: WITHDRAWN_BY_WORKER,
-          precedentId: null,
-          reopened: false,
-          at
-        }
-        decision.updatedAt = at
-        draft.activity.push({
-          at,
-          kind: 'decision-settled',
-          summary: `Decision ${decision.number} withdrawn: the worker resolved it`,
-          subject: decision.id
-        })
-      }
+      withdrawn = withdrawDecisionsInDraft(draft, unfinished, WITHDRAWN_BY_WORKER, at)
     })
     for (const gone of withdrawn) {
       if (gone.askId !== null) {

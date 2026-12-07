@@ -4,6 +4,7 @@ import type {
   LiaisonSignal,
   LiaisonSignalKind
 } from '../../shared/fork-workstreams/workstream-decision-types'
+import type { PipelineSignalKind } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type {
   Member,
   Todo,
@@ -113,6 +114,7 @@ export type WorkstreamSignalKind =
   | 'escalation-settled'
   | 'member-changed'
   | LiaisonSignalKind
+  | PipelineSignalKind
 
 /** Which of a workstream's two agents a wake is for. */
 export type WorkstreamSignalTarget = 'orchestrator' | 'liaison'
