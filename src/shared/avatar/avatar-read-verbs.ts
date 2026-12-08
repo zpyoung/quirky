@@ -254,5 +254,14 @@ export const AVATAR_READ_VERBS = [
       })
       .strict(),
     toParams: (args) => ({ since: args.since, limit: args.limit })
+  }),
+  rpcVerb({
+    name: 'avatar.rules',
+    method: 'avatar.rules',
+    summary: "List the avatar's rules and each workstream's standing rules",
+    effect: 'read',
+    checkable: true,
+    args: NoArgs,
+    toParams: noParams
   })
 ] as const
