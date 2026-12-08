@@ -4,6 +4,7 @@ import type { InboxItem, InboxItemKind } from '../../shared/avatar/avatar-types'
 import type { NeedsYouItem } from '../../shared/needs-you/needs-you-types'
 import {
   AvatarItemActionError,
+  decisionValue,
   writeChatSession,
   type AvatarItemActionRunner,
   type AvatarItemAnswer
@@ -114,10 +115,12 @@ export function answerLabelFor(
     return option.label
   }
   if (item.answerShape === 'approve-reject' || item.answerShape === 'allow-deny') {
-    const denied = answer.optionId === 'reject' || answer.optionId === 'deny'
-    const verb =
-      item.answerShape === 'allow-deny' ? ['Allowed', 'Denied'] : ['Approved', 'Rejected']
-    return answer.optionId === undefined ? undefined : verb[denied ? 1 : 0]
+    const approved = decisionValue(answer)
+    if (approved !== null) {
+      const verb =
+        item.answerShape === 'allow-deny' ? ['Allowed', 'Denied'] : ['Approved', 'Rejected']
+      return verb[approved ? 0 : 1]
+    }
   }
   return answer.text ?? answer.optionId
 }

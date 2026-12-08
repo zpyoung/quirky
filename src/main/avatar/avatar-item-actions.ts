@@ -113,7 +113,7 @@ function confirmValue(answer: AvatarItemAnswer): boolean | null {
 }
 
 /** True for approve, allow and the confirm words; false for reject, deny and their opposites; null otherwise. */
-function decisionValue(answer: AvatarItemAnswer): boolean | null {
+export function decisionValue(answer: AvatarItemAnswer): boolean | null {
   const raw = (answer.optionId ?? answer.text ?? '').trim().toLowerCase()
   if (raw === 'approve' || raw === 'allow') {
     return true
@@ -357,6 +357,12 @@ async function answerApproval(
 
 const CHAT_PAGE = z.looseObject({
   fence: z.number().int().positive().optional(),
+  hasOlder: z.boolean().optional(),
+  window: z
+    .looseObject({
+      nextCursor: z.looseObject({ epoch: z.string(), sequence: z.number().int().nonnegative() })
+    })
+    .optional(),
   items: z.array(
     z.looseObject({
       itemId: z.string(),
@@ -373,6 +379,38 @@ const CHAT_WRITE_RESULT = z.looseObject({
   refusal: z.looseObject({ message: z.string().optional() }).optional()
 })
 const CHAT_PAGE_LIMIT = 200
+
+type ChatPage = z.infer<typeof CHAT_PAGE>
+type ChatRow = ChatPage['items'][number]
+
+/** Walks history backward from the newest page until the named row turns up or history runs out. */
+async function findChatPrompt(
+  run: AvatarItemActionRunner,
+  hostId: string,
+  sessionId: string,
+  newest: ChatPage,
+  itemId: string
+): Promise<ChatRow | undefined> {
+  let page = newest
+  for (;;) {
+    const row = page.items.find((candidate) => candidate.itemId === itemId)
+    if (row !== undefined || page.hasOlder !== true || page.window === undefined) {
+      return row
+    }
+    const older = CHAT_PAGE.safeParse(
+      await run(hostId, 'agentSession.history', {
+        sessionId,
+        direction: 'before',
+        cursor: page.window.nextCursor,
+        limit: CHAT_PAGE_LIMIT
+      })
+    )
+    if (!older.success) {
+      fail('chat-unreadable', `Couldn't read chat ${sessionId}.`)
+    }
+    page = older.data
+  }
+}
 
 /**
  * Sends one fenced mutation to a chat on its host, as the chat's own client would: it reads the
@@ -401,11 +439,12 @@ export async function writeChatSession(
   if (!page.success || page.data.fence === undefined) {
     fail('chat-unreadable', `Couldn't read chat ${sessionId}.`)
   }
+  const fence = page.data.fence
   let fields = write.fields
   let fingerprintMethod = write.fingerprintMethod
   if (write.prompt !== undefined) {
     const { itemId, kinds } = write.prompt
-    const prompt = page.data.items.find((row) => row.itemId === itemId)
+    const prompt = await findChatPrompt(run, hostId, sessionId, page.data, itemId)
     if (
       prompt === undefined ||
       !kinds.includes(prompt.body.kind) ||
@@ -421,7 +460,7 @@ export async function writeChatSession(
       envelope: {
         sessionId,
         clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
-        expectedRuntimeFence: page.data.fence,
+        expectedRuntimeFence: fence,
         payloadFingerprint: structuredAgentSessionPayloadFingerprint({
           method: fingerprintMethod,
           sessionId,
