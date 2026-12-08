@@ -87,14 +87,16 @@ export function resumeTerminalVisibility({
   let repairedDpr = false
   withSuppressedScrollTracking(() => {
     if (shouldUseLightTabResume) {
-      let flushedDeferredMetrics = false
+      let cellMetricsChanged = false
       for (const pane of manager.getPanes()) {
         if (flushDeferredPaneMetricOptionsIfMeasurable(pane)) {
-          flushedDeferredMetrics = true
+          cellMetricsChanged = true
         }
         // Why here: the light path neither recreates WebGL nor fits, so a dpr
         // change that landed while this tab was hidden has no other repair point.
-        repairPaneWebglCanvasDprMismatch(pane)
+        if (repairPaneWebglCanvasDprMismatch(pane)) {
+          cellMetricsChanged = true
+        }
       }
       auditPaneWeightParity(manager.getPanes(), useAppStore.getState().settings)
       // Why: intra-worktree tab switches only toggle the overlay. Keeping
@@ -102,9 +104,10 @@ export function resumeTerminalVisibility({
       // overlay's delayed geometry fit. Still request hidden-output recovery:
       // agent TUIs can suppress hidden bytes until the pane is foregrounded.
       requestLightTabBacklogRecovery(manager)
-      if (flushedDeferredMetrics) {
-        // Why: the light path normally skips fitting, but flushed metrics changed
-        // cell size — refit so cols/rows match before the overlay settles.
+      if (cellMetricsChanged) {
+        // Why: the light path normally skips fitting, but flushed metrics or a
+        // hidden-time DPR change altered cell size — refit so cols/rows match
+        // before the overlay settles.
         manager.fitAllRevealedPanes()
       }
       if (isActive && !isChatViewMode) {
