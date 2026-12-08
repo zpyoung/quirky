@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { readIpcErrorMessage } from '@/lib/ipc-error'
+import { readGitCommandFailureMessage } from './git-command-failure-message'
 import { useAppStore } from '@/store'
 
 export type SourceControlEntryOperation = 'stage' | 'unstage' | 'discard'
@@ -98,7 +98,7 @@ export function showSourceControlEntryFailureToast({
         ),
     {
       id: ENTRY_FAILURE_TOAST_ID,
-      description: readIpcErrorMessage(error),
+      description: readGitCommandFailureMessage(error),
       // Why: sonner's 4s default retires the Retry button before a user reading the path can click it.
       duration: offerRetry ? 10000 : undefined,
       action:
