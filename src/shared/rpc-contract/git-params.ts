@@ -244,7 +244,8 @@ export const GitTargetedRemote = WorktreeSelector.extend({
 export const GitForkSync = WorktreeSelector.extend({
   expectedUpstream: z.object({
     owner: z.string().trim().min(1),
-    repo: z.string().trim().min(1)
+    repo: z.string().trim().min(1),
+    host: z.string().trim().optional()
   })
 })
 
@@ -278,7 +279,8 @@ export const GitRemoteFileUrl = WorktreeSelector.extend({
     .unknown()
     .transform((v) => (typeof v === 'string' ? v : ''))
     .pipe(z.string().min(1, 'Missing relative path')),
-  line: z.number().int().min(1)
+  line: z.number().int().min(1),
+  endLine: z.number().int().min(1).optional()
 })
 
 export const GitRemoteCommitUrl = WorktreeSelector.extend({

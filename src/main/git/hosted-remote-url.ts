@@ -98,7 +98,8 @@ export function buildHostedRemoteFileUrl(
   remoteUrl: string,
   relativePath: string,
   branch: string,
-  line: number
+  line: number,
+  endLine?: number
 ): string | null {
   const remote = parseHostedRemote(remoteUrl)
   if (!remote) {
@@ -111,10 +112,14 @@ export function buildHostedRemoteFileUrl(
   const filePathSuffix = encodedFilePath ? `/${encodedFilePath}` : ''
   const baseUrl = `https://${remote.host}/${encodedRepoPath}`
 
+  const rangeEnd = endLine !== undefined && endLine > line ? endLine : undefined
+
   if (remote.provider === 'github') {
-    return `${baseUrl}/blob/${encodedBranch}${filePathSuffix}#L${line}`
+    const rangeSuffix = rangeEnd === undefined ? '' : `-L${rangeEnd}`
+    return `${baseUrl}/blob/${encodedBranch}${filePathSuffix}#L${line}${rangeSuffix}`
   }
-  return `${baseUrl}/-/blob/${encodedBranch}${filePathSuffix}#L${line}`
+  const rangeSuffix = rangeEnd === undefined ? '' : `-${rangeEnd}`
+  return `${baseUrl}/-/blob/${encodedBranch}${filePathSuffix}#L${line}${rangeSuffix}`
 }
 
 export function buildHostedRemoteCommitUrl(remoteUrl: string, sha: string): string | null {

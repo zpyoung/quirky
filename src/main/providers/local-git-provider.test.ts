@@ -208,7 +208,12 @@ const cases: ParityCase[] = [
     'gitExecFileAsync',
     [['status'], { cwd: WT, timeout: 5 }]
   ],
-  ['getRemoteFileUrl', (p) => p.getRemoteFileUrl(WT, 'a', 3), 'getRemoteFileUrl', [WT, 'a', 3]],
+  [
+    'getRemoteFileUrl',
+    (p) => p.getRemoteFileUrl(WT, 'a', 3, 5),
+    'getRemoteFileUrl',
+    [WT, 'a', 3, 5]
+  ],
   ['getRemoteCommitUrl', (p) => p.getRemoteCommitUrl(WT, 'abc'), 'getRemoteCommitUrl', [WT, 'abc']]
 ]
 

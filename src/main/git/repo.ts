@@ -7,11 +7,12 @@ import {
   gitExecOptions,
   type LocalGitExecOptions
 } from './repo-default-base-ref'
+import { getRemoteFileTarget } from './repo-remote-file-target'
 import { gitExecFileAsync } from './runner'
 
 export {
   isGitRepo,
-  isGitRepoAsync,
+  inspectGitRepoAccessAsync,
   inspectGitRepoForRegistration,
   inspectGitRepoForRegistrationAsync,
   getGitRepoRoot,
@@ -186,22 +187,14 @@ export async function getDefaultRemote(
 export async function getRemoteFileUrl(
   repoPath: string,
   relativePath: string,
-  line: number
+  line: number,
+  endLine?: number,
+  options: LocalGitExecOptions = {}
 ): Promise<string | null> {
-  const remoteUrl = await getRemoteUrl(repoPath)
-  if (!remoteUrl) {
-    return null
-  }
-  const defaultBaseRef = await getDefaultBaseRefAsync(repoPath)
-  if (!defaultBaseRef) {
-    return null
-  }
-  return buildHostedRemoteFileUrl(
-    remoteUrl,
-    relativePath,
-    defaultBaseRef.replace(/^origin\//, ''),
-    line
-  )
+  const target = await getRemoteFileTarget(repoPath, options)
+  return target
+    ? buildHostedRemoteFileUrl(target.remoteUrl, relativePath, target.ref, line, endLine)
+    : null
 }
 
 /** Build a hosted commit URL when the origin belongs to a supported provider. */

@@ -127,8 +127,11 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
     rebaseFromBase: (worktreePath, baseRef) =>
       gitPullRebaseFromBase(worktreePath, baseRef, interactive),
     fetchRemote: (worktreePath, pushTarget) => gitFetch(worktreePath, pushTarget, interactive),
-    syncForkDefaultBranch: (worktreePath, expectedUpstream) =>
-      gitSyncForkDefaultBranch(worktreePath, expectedUpstream, interactive),
+    syncForkDefaultBranch: (worktreePath, expectedUpstream, resolveForkParent) =>
+      gitSyncForkDefaultBranch(worktreePath, expectedUpstream, {
+        ...interactive,
+        ...(resolveForkParent ? { resolveForkParent } : {})
+      }),
     getCommitDiff: (worktreePath, args) => getCommitDiff(worktreePath, args, interactive),
     listWorktrees: (repoPath, listOptions) =>
       listWorktrees(repoPath, listOptions?.signal ? { ...base, signal: listOptions.signal } : base),
@@ -140,8 +143,8 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
         ...(execOptions?.signal ? { signal: execOptions.signal } : {}),
         ...(execOptions?.timeoutMs === undefined ? {} : { timeout: execOptions.timeoutMs })
       }),
-    getRemoteFileUrl: async (worktreePath, relativePath, line) =>
-      getRemoteFileUrl(worktreePath, relativePath, line),
+    getRemoteFileUrl: async (worktreePath, relativePath, line, endLine) =>
+      getRemoteFileUrl(worktreePath, relativePath, line, endLine),
     getRemoteCommitUrl: async (worktreePath, sha) => getRemoteCommitUrl(worktreePath, sha)
   }
 }

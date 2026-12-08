@@ -56,6 +56,18 @@ describe('hosted remote URLs', () => {
     expect(parseHostedRemote('git@altssh.gitlab.com.example.com:team/repo.git')).toBeNull()
   })
 
+  it('builds line-range fragments and ignores an end line that is not past the start', () => {
+    expect(buildHostedRemoteFileUrl('git@github.com:Org/Repo.git', 'a.ts', 'main', 3, 8)).toBe(
+      'https://github.com/Org/Repo/blob/main/a.ts#L3-L8'
+    )
+    expect(buildHostedRemoteFileUrl('git@gitlab.com:group/repo.git', 'a.ts', 'main', 3, 8)).toBe(
+      'https://gitlab.com/group/repo/-/blob/main/a.ts#L3-8'
+    )
+    expect(buildHostedRemoteFileUrl('git@github.com:Org/Repo.git', 'a.ts', 'main', 3, 3)).toBe(
+      'https://github.com/Org/Repo/blob/main/a.ts#L3'
+    )
+  })
+
   it('builds file URLs with encoded branches and paths', () => {
     expect(
       buildHostedRemoteFileUrl('git@github.com:Org/Repo.git', 'src/a file.ts', 'feature/x', 42)
