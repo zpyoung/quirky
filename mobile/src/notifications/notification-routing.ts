@@ -33,22 +33,6 @@ export function notificationCredentialRecoveryRoute(
   return target.credentialRecovery === 'retry' ? '/' : null
 }
 
-/**
- * Route data with the Needs you item the push names. A gateway push's route data is rebuilt from
- * a fixed set of fields, so the item id is read from the raw push data (flat for FCM, under
- * `quirky` for APNs) and added back; route data that names no host stays unrouted.
- */
-export function withNeedsYouItemId(routeData: unknown, pushData: unknown): unknown {
-  if (typeof routeData !== 'object' || routeData === null || typeof pushData !== 'object') {
-    return routeData
-  }
-  const nested = pushData !== null && 'quirky' in pushData ? pushData.quirky : null
-  const source = typeof nested === 'object' && nested !== null ? nested : pushData
-  const needsYouItemId =
-    source !== null && 'needsYouItemId' in source ? readNonEmptyString(source.needsYouItemId) : null
-  return needsYouItemId === null ? routeData : { ...routeData, needsYouItemId }
-}
-
 export function getNotificationNavigationTarget(
   data: unknown,
   options: NotificationNavigationOptions = {}

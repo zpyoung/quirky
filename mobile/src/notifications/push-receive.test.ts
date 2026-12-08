@@ -222,6 +222,20 @@ describe('pushNotificationRouteData', () => {
     }
   })
 
+  it('carries the Needs you item id from either provider shape through to the tap target', () => {
+    for (const providerData of [apnsData, fcmData]) {
+      const data = pushNotificationRouteData(
+        providerData({ hostFingerprint, needsYouItemId: 'itm_1', source: 'needs-you' }),
+        hosts,
+        true
+      )
+      expect(getNotificationNavigationTarget(data)).toMatchObject({
+        hostId: 'host-1',
+        needsYouItemId: 'itm_1'
+      })
+    }
+  })
+
   it('maps a push without a worktree to the host screen', () => {
     const data = pushNotificationRouteData(
       fcmData({ hostFingerprint, source: 'terminal-bell' }),

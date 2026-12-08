@@ -1,8 +1,12 @@
 import { isTerminalAskStatus } from '../../../src/shared/fork-ask-question-tool/ask-answer-envelope'
 import type { AskAnswers } from '../../../src/shared/fork-ask-question-tool/ask-answer-envelope'
+import { isStructuredAgentSessionPaneKey } from '../../../src/shared/structured-agent-session-projection'
 import type { AskRegistryState, MobileAsk } from '../ask/ask-registry-state'
 import { askAnswerRun } from '../ask/mobile-ask-operations'
 import type { RpcClient } from '../transport/rpc-client'
+
+const AVATAR_FLOOR_QUESTION_ID = 'allow'
+const AVATAR_FLOOR_QUESTION_HEADER = 'The avatar needs you'
 
 /** How a pending ask from a host without the ledger can be answered from the phone. */
 export type OlderHostAskReply =
@@ -41,10 +45,30 @@ function replyFor(ask: MobileAsk): OlderHostAskReply {
     : { kind: 'workspace' }
 }
 
-/** The host's asks still waiting on you, oldest first. Pending asks are what an older host can show. */
+/**
+ * Whether an ask is one the avatar's floor is holding, which the Avatar tab shows as its own card.
+ * The ask stream carries no request id to read the `avatar-floor-` prefix from, so this matches
+ * what the floor registers: a lone confirm on a chat-session pane under the avatar's header.
+ */
+export function isAvatarFloorHoldAsk(ask: MobileAsk): boolean {
+  const [question, ...rest] = ask.spec.questions
+  return (
+    ask.paneKey !== null &&
+    isStructuredAgentSessionPaneKey(ask.paneKey) &&
+    rest.length === 0 &&
+    question?.type === 'confirm' &&
+    question.id === AVATAR_FLOOR_QUESTION_ID &&
+    question.header === AVATAR_FLOOR_QUESTION_HEADER
+  )
+}
+
+/**
+ * The host's asks still waiting on you, oldest first, minus the avatar's floor holds. Pending asks
+ * are what an older host can show.
+ */
 export function olderHostAsks(hostId: string, state: AskRegistryState): OlderHostAsk[] {
   return [...state.asks.values()]
-    .filter((ask) => !isTerminalAskStatus(ask.status))
+    .filter((ask) => !isTerminalAskStatus(ask.status) && !isAvatarFloorHoldAsk(ask))
     .sort((a, b) => a.arrival - b.arrival)
     .map((ask) => {
       const [question] = ask.spec.questions
