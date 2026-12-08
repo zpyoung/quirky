@@ -17,21 +17,41 @@ export const AGENT_SESSION_REWIND_REASONS = [
   'history-limit',
   'provider-refused',
   'proof-mismatch',
-  'outcome-unknown'
+  'outcome-unknown',
+  'checkpoint-unavailable',
+  'workspace-busy',
+  'git-index-locked',
+  'file-restore-failed'
 ] as const
 export type AgentSessionRewindReason = (typeof AGENT_SESSION_REWIND_REASONS)[number]
 export type AgentSessionRewindSupport =
   | { supported: true }
   | { supported: false; reason: AgentSessionRewindReason }
+export type AgentSessionRewindCheckpointUnavailableReason =
+  | 'no-checkpoint'
+  | 'non-git'
+  | 'checkpoint-unavailable'
+  | 'workspace-busy'
+  | 'capture-failed'
+  | 'unsupported'
+
+export type AgentSessionRewindCheckpointAvailability =
+  | { canRestoreFiles: true }
+  | { canRestoreFiles: false; reason: AgentSessionRewindCheckpointUnavailableReason }
+
 export type AgentSessionRewindParams = {
   envelope: AgentSessionMutationEnvelope
   itemId: string
   expectedEpoch: string
+  /** Only sent to hosts advertising agent-session.rewind-files.v1. */
+  restoreFiles?: boolean
 }
 export type AgentSessionRewindResult = {
   itemId: string
   epoch: string
   sequence?: number
+  filesRestored?: boolean
+  filesRollbackIncomplete?: boolean
 }
 
 const Key = z.string().min(1).max(4096)
@@ -41,6 +61,9 @@ export const AgentSessionRewindRecordSchema = z.object({
   itemId: Key,
   providerItemId: Key.optional(),
   expectedEpoch: Key,
+  restoreFiles: z.boolean().optional(),
+  filesRestored: z.boolean().optional(),
+  filesRollbackIncomplete: z.boolean().optional(),
   contextClearOperationId: Key.optional(),
   contextClearSequence: z.number().int().positive().optional(),
   phase: z.enum(['prepared', 'provider-succeeded', 'completed', 'refused']),
