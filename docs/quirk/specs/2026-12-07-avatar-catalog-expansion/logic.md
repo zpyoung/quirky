@@ -8,6 +8,8 @@ Builds on the [avatar entry point](../2026-12-04-avatar-entry-point/logic.md) an
 
 **Amendments:**
 
+- **2026-12-08 (final review):**
+  - `workstream.rule` is out of the catalog. The host accepts workstream rule changes only from you or the liaison, so the avatar asks the liaison instead.
 - **2026-12-07 (spec review, signed off by you):**
   - Terminal messages go only to terminals running an agent. Bare shell terminals are refused.
   - Workstream decisions stay with their liaison. `question.answer` doesn't settle them.
@@ -251,7 +253,7 @@ New verbs, grouped by area. Existing verbs are unchanged except `heimdall:comman
 **Coordinate**
 
 - `workstream.update`: todos, milestones, summary, directive, report
-- `workstream.rule` and `workstream.decision`: workstream rules; decision request, pass and escalate
+- `workstream.decision`: decision request, pass and escalate. Workstream rules stay with you and the liaison; the avatar asks the liaison with `liaison_message`.
 - `orchestration.read` and `orchestration.run`: runs, tasks, gates, dispatch, worker start and stop
 - `heimdall:command` gains `disarm`
 - Removals: `heimdall.remove`, `automation.remove`, `orchestration.abandon`
@@ -314,7 +316,7 @@ Each becomes a dated amendment on the [entry-point spec](../2026-12-04-avatar-en
 
 - **Terminal send.** The first slice put terminal send outside the avatar's role. `agent.message` can now type into a terminal running an agent. Bare shell terminals stay out.
 - **Rules and the fixed floor.** The first slice said rules never weaken the fixed floor. An action rule can now allow removals, `worktree.rm` included, except a worktree with unmerged commits.
-- **Workstream decisions.** The first slice left workstream decisions with their liaison. `question.answer` doesn't change that: it answers agent asks, Heimdall items and orchestration gates. Workstream decisions still go through the liaison, and the avatar can request, pass or escalate them with `workstream.decision`.
+- **Workstream decisions.** The first slice left workstream decisions with their liaison. `question.answer` doesn't change that: it answers agent asks and Heimdall items; an orchestration gate can only be resolved by its Run's coordinator, so the avatar refuses it. Workstream decisions still go through the liaison, and the avatar can request, pass or escalate them with `workstream.decision`.
 - **Reach.** The first slice limited liaison messaging to workstreams on this Mac. The new agent verbs reach every paired host. Liaison messaging is unchanged.
 
 ## Scope & non-goals

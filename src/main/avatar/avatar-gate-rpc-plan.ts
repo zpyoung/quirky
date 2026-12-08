@@ -31,7 +31,7 @@ import {
 } from './avatar-chat-requests'
 import { matchesPattern, patternScriptDigest } from './avatar-command-pattern'
 import type { AvatarFloorReason } from './avatar-floor-hold'
-import { AvatarGateError, WORKSTREAM_RULE_REFUSAL } from './avatar-gate-contract'
+import { AvatarGateError } from './avatar-gate-contract'
 import { needsVerifiedHold, removalOrSettingsDisplay } from './avatar-gate-verified'
 import type { AvatarGateServices, AvatarHoldCard, CallFrame } from './avatar-gate-services'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
@@ -275,9 +275,6 @@ export async function planRpcCall(
   frame.target = call.target
   if (call.refusal !== null) {
     throw svc.refuse(frame, 'avatar_verb_refused', call.refusal)
-  }
-  if (verb.name === 'workstream.rule') {
-    throw svc.refuse(frame, 'avatar_verb_refused', WORKSTREAM_RULE_REFUSAL)
   }
   if (REMOTE_AGENT_VERBS.has(verb.name) && frame.hostId !== AVATAR_LOCAL_HOST_ID) {
     await requireAgentCapability(deps.rpc, frame.hostId).catch((error: unknown) => {

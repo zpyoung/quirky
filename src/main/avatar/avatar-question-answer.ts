@@ -33,6 +33,10 @@ export type AvatarQuestionAnswer = {
 }
 
 // a question source has no inbox kind of its own; these are the kinds a judgment rule names for it
+/** The host resolves a gate only for the terminal that coordinates its Run, which the avatar is not. */
+const GATE_NOT_ANSWERABLE =
+  "An orchestration gate can only be resolved by the Run's coordinator; answer it from that coordinator's terminal."
+
 const COVERED_KIND: Record<Exclude<QuestionSource['kind'], 'inbox-item'>, AvatarCoverableKind> = {
   'heimdall-question': 'heimdall-escalation',
   'heimdall-escalation': 'heimdall-escalation',
@@ -58,6 +62,9 @@ export class AvatarQuestionAnswerer {
 
   /** Why the avatar must never answer this source, or null. Your own decisions stay yours. */
   unanswerable(source: QuestionSource): string | null {
+    if (source.kind === 'orchestration-gate') {
+      return GATE_NOT_ANSWERABLE
+    }
     if (source.kind !== 'inbox-item') {
       return null
     }
@@ -145,9 +152,8 @@ export class AvatarQuestionAnswerer {
           body
         })
       case 'orchestration-gate':
-        return this.deps.rpc.call(hostId, 'orchestration.gateResolve', {
-          id: source.gateId,
-          resolution: body
+        throw new AvatarGateError('avatar_verb_refused', GATE_NOT_ANSWERABLE, {
+          gateId: source.gateId
         })
       case 'agent-question': {
         const request = (await readPendingRequests(this.deps.rpc, hostId, source.sessionId)).find(

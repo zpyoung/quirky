@@ -10,7 +10,7 @@ import { AvatarAgentMessenger, requireAgentCapability } from './avatar-agent-mes
 import type { AvatarFloorReason } from './avatar-floor-hold'
 import { AvatarGateError } from './avatar-gate-contract'
 import type { AvatarGateServices, AvatarHoldCard, CallFrame } from './avatar-gate-services'
-import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
+import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError, isAvatarNotFoundError } from './avatar-rpc-port'
 import { inboxItemRuleContextFor } from './avatar-target-resolution'
 import { targetInTurnScope } from './avatar-turn-scope'
 
@@ -82,6 +82,16 @@ export async function planAgentMessage(
   }
 }
 
+const STALE_TERMINAL = 'terminal_handle_stale'
+
+function isAgentGoneError(error: unknown): boolean {
+  return (
+    isAvatarNotFoundError(error) ||
+    (error instanceof AvatarRpcCallError &&
+      (error.code === STALE_TERMINAL || error.message.includes(STALE_TERMINAL)))
+  )
+}
+
 export async function runAgentMessage(
   svc: AvatarGateServices,
   frame: CallFrame,
@@ -92,6 +102,13 @@ export async function runAgentMessage(
   } catch (error) {
     if (error instanceof AvatarGateError) {
       throw svc.refuse(frame, error.code, error.message, error.detail)
+    }
+    if (isAgentGoneError(error)) {
+      throw svc.refuse(
+        frame,
+        'avatar_state_changed',
+        `${describeAgent(plan.target)} stopped running, so the message wasn't delivered.`
+      )
     }
     throw error
   }

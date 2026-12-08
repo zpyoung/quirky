@@ -7,12 +7,13 @@ import {
 import { SettingsUpdate } from '../rpc-contract/client-settings-params'
 import { WorktreeTagCreate } from '../rpc-contract/worktree-tag-params'
 import { NotificationDismissParams } from '../public-rpc/public-methods/admin'
+import { isTuiAgent } from '../tui-agent-config'
 import { NonEmpty } from './avatar-verb-arg-schemas'
 import { rpcVerb, targetOf } from './avatar-verb-definition'
 
 const LinkedNumber = z.number().int().positive().nullable().optional()
 
-// the settings you can change without touching what agents run or what they may do
+// display preferences plus the default agent; settings.set always holds for you, so none of these change silently
 const AvatarSettingsArgs = SettingsUpdate.removeDefault()
   .pick({
     machineName: true,
@@ -21,6 +22,13 @@ const AvatarSettingsArgs = SettingsUpdate.removeDefault()
     defaultAgentOpensChat: true,
     defaultTaskViewPreset: true,
     debateDefaultRounds: true
+  })
+  .extend({
+    // the host's own schema transforms, which can't be shown to the avatar as a JSON schema
+    defaultTuiAgent: z
+      .union([z.literal('blank'), z.string().refine(isTuiAgent, 'Not a known agent')])
+      .nullable()
+      .optional()
   })
   .strict()
 

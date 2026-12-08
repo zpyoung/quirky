@@ -25,10 +25,6 @@ export const AVATAR_GATE_ERROR_CODES = [
 ] as const
 export type AvatarGateErrorCode = (typeof AVATAR_GATE_ERROR_CODES)[number]
 
-/** Why the gate refuses `workstream.rule`: the host accepts rule changes only from you or the liaison. */
-export const WORKSTREAM_RULE_REFUSAL =
-  "Workstream rules are set by you or the workstream's liaison; ask the liaison with liaison_message."
-
 /** A refusal from the gate. The tool returns it to the avatar as `{ok: false, error}`. */
 export class AvatarGateError extends Error {
   readonly code: AvatarGateErrorCode

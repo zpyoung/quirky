@@ -26,6 +26,7 @@ export function needsVerifiedHold(verbName: string, call: PreparedAvatarCall): b
 }
 
 const SETTINGS = z.looseObject({})
+const SETTINGS_ENVELOPE = z.looseObject({ settings: SETTINGS })
 
 /**
  * The lines of a removal or settings hold, built from fresh host state. Throws when the state
@@ -40,7 +41,9 @@ export async function removalOrSettingsDisplay(
   state: AvatarTargetState
 ): Promise<string[]> {
   if (verbName === 'settings.set') {
-    const current = SETTINGS.parse(await rpc.call(hostId, 'settings.get', {}))
+    const { settings: current } = SETTINGS_ENVELOPE.parse(
+      await rpc.call(hostId, 'settings.get', {})
+    )
     const wanted = SETTINGS.parse(params)
     return Object.entries(wanted).map(
       ([key, value]) => `Setting ${key}: ${shown(current[key])} to ${shown(value)}`

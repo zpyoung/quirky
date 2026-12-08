@@ -23,6 +23,7 @@ const STATUS = z.looseObject({
   capabilities: z.array(z.string()).optional(),
   appVersion: z.string().optional()
 })
+const TERMINAL_SEND_RESULT = z.looseObject({ send: z.looseObject({ accepted: z.boolean() }) })
 const PRESENCE = z.looseObject({ lastPersonInputAt: z.number().nullable(), focused: z.boolean() })
 
 /**
@@ -98,12 +99,10 @@ export class AvatarAgentMessenger {
         if (local) {
           agent.noteTerminalWrite(target.handle, this.deps.now())
         }
-        await rpc.call(hostId, 'terminal.send', {
-          terminal: target.handle,
-          text: avatarAgentMessageText(text),
-          enter: true,
-          requireAgentStatus: 'sendable'
+        await this.sendGuardedTerminal(hostId, target.handle, {
+          text: avatarAgentMessageText(text)
         })
+        await this.sendGuardedTerminal(hostId, target.handle, { enter: true })
         return
       case 'worker':
         await rpc.call(hostId, 'orchestration.send', {
@@ -113,6 +112,28 @@ export class AvatarAgentMessenger {
           subject: AVATAR_MESSAGE_HEADER,
           body: text
         })
+    }
+  }
+
+  /** One half of the host's two-phase guarded send; a refusal means the agent is no longer there to take it. */
+  private async sendGuardedTerminal(
+    hostId: string,
+    handle: string,
+    part: { text: string } | { enter: true }
+  ): Promise<void> {
+    const result = TERMINAL_SEND_RESULT.parse(
+      await this.deps.rpc.call(hostId, 'terminal.send', {
+        terminal: handle,
+        ...part,
+        requireAgentStatus: 'sendable'
+      })
+    )
+    if (!result.send.accepted) {
+      throw new AvatarGateError(
+        'avatar_state_changed',
+        "That agent isn't taking input any more, so the message wasn't delivered.",
+        { terminal: handle }
+      )
     }
   }
 }
