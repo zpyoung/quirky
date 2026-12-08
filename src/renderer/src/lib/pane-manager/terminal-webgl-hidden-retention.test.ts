@@ -87,15 +87,15 @@ describe('terminal-webgl-hidden-retention', () => {
 
   it('evicts the least-recently-hidden owner over the context cap', () => {
     const ownerA = {}
-    const panesA = [createPane(), createPane(), createPane()]
+    const panesA = Array.from({ length: 6 }, () => createPane())
     const addonsA = panesA.map((pane) => pane.webglAddon)
     suspendPaneRendering(panesA, retentionFor(ownerA, panesA))
 
     const ownerB = {}
-    const panesB = [createPane(), createPane(), createPane()]
+    const panesB = Array.from({ length: 6 }, () => createPane())
     suspendPaneRendering(panesB, retentionFor(ownerB, panesB))
 
-    // A(3) + B(3) fits the cap of 6; C(2) forces A out.
+    // A(6) + B(6) fits the cap of 12; C(2) forces A out.
     const ownerC = {}
     const panesC = [createPane(), createPane()]
     suspendPaneRendering(panesC, retentionFor(ownerC, panesC))
@@ -111,10 +111,10 @@ describe('terminal-webgl-hidden-retention', () => {
 
   it('re-suspending an owner refreshes its LRU position', () => {
     const ownerA = {}
-    const panesA = [createPane(), createPane(), createPane()]
+    const panesA = Array.from({ length: 6 }, () => createPane())
     suspendPaneRendering(panesA, retentionFor(ownerA, panesA))
     const ownerB = {}
-    const panesB = [createPane(), createPane(), createPane()]
+    const panesB = Array.from({ length: 6 }, () => createPane())
     suspendPaneRendering(panesB, retentionFor(ownerB, panesB))
 
     // Touch A again: B becomes the eviction candidate.
@@ -136,7 +136,7 @@ describe('terminal-webgl-hidden-retention', () => {
 
   it('does not retain a single owner wider than the whole cap', () => {
     const owner = {}
-    const panes = Array.from({ length: 7 }, () => createPane())
+    const panes = Array.from({ length: 13 }, () => createPane())
     const addons = panes.map((pane) => pane.webglAddon)
     suspendPaneRendering(panes, retentionFor(owner, panes))
     expect(retainedHiddenWebglOwnerCountForTest()).toBe(0)
