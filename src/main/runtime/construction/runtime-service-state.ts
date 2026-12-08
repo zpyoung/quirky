@@ -42,6 +42,8 @@ import { RuntimeTerminalStreamConsumers } from '../runtime-terminal-stream-consu
 import type { RecentPtyOutputBuffer } from '../recent-pty-output-buffer'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { mainListsEveryPane } from '../terminal/surface/main-terminal-surfaces'
+import { TUI_IDLE_QUIESCENCE_MS } from '../quirky-runtime-postlude'
+import { screenClearsBlockedTail } from '../blocked-tail-screen-clear'
 
 export abstract class QuirkyRuntimeWithStopRequestedPtyIds extends QuirkyRuntimeWithRuntimeId {
   protected readonly stopRequestedPtyIds = new Set<string>()
@@ -207,7 +209,20 @@ export abstract class QuirkyRuntimeWithStopRequestedPtyIds extends QuirkyRuntime
     getExplicitStatus: (handle) => this.getFreshExplicitAgentStatusForHandle(handle),
     getLifecycleStatus: (ptyId) => this.agentPromptLifecycleByPtyId.get(ptyId),
     isRunning: (handle) => this.isTerminalRunningAgent(handle),
-    getTitleDisplayClear: (ptyId) => this.getPtyTitleDisplayClear(ptyId)
+    getTitleDisplayClear: (ptyId) => this.getPtyTitleDisplayClear(ptyId),
+    readScreenClearingBlockedTail: (ptyId, lastOutputAt) => {
+      // a frame caught mid-paint can drop a dialog row the next chunk restores
+      if (lastOutputAt !== null && Date.now() - lastOutputAt < TUI_IDLE_QUIESCENCE_MS) {
+        return null
+      }
+      const screen = this.readCaughtUpRuledScreen(ptyId)
+      if (!screen || !screenClearsBlockedTail(this.getPaneAgentForTuiIdle(ptyId), screen.lines)) {
+        return null
+      }
+      // our own paste echo ends the quiet, and the tail must not re-block on it
+      this.clearWaitBlockedStamp(ptyId)
+      return screen.lines.join('\n')
+    }
   })
 
   protected _orchestrationDb: OrchestrationDb | null = null
