@@ -12,6 +12,25 @@ export type IgnoredPathResult = {
   worktreePath: string
 }
 
+const MAX_REMEMBERED_WORKTREES = 24
+const lastIgnoredPathResults = new Map<string, IgnoredPathResult>()
+
+function ignoredPathResultKey(activeWorktreeId: string, worktreePath: string): string {
+  return `${activeWorktreeId}\0${worktreePath}`
+}
+
+function rememberIgnoredPathResult(result: IgnoredPathResult): void {
+  const key = ignoredPathResultKey(result.activeWorktreeId, result.worktreePath)
+  lastIgnoredPathResults.delete(key)
+  lastIgnoredPathResults.set(key, result)
+  if (lastIgnoredPathResults.size > MAX_REMEMBERED_WORKTREES) {
+    const oldest = lastIgnoredPathResults.keys().next()
+    if (!oldest.done) {
+      lastIgnoredPathResults.delete(oldest.value)
+    }
+  }
+}
+
 export function getEffectiveFileExplorerIgnoredPaths({
   activeWorktreeId,
   canLoadIgnoredPaths,
@@ -23,18 +42,17 @@ export function getEffectiveFileExplorerIgnoredPaths({
   ignoredPathResult: IgnoredPathResult | null
   worktreePath: string | null
 }): readonly string[] {
-  const ignoredPathResultMatchesCurrentWorktree =
-    ignoredPathResult !== null &&
-    ignoredPathResult.activeWorktreeId === activeWorktreeId &&
-    ignoredPathResult.worktreePath === worktreePath
-
-  if (!canLoadIgnoredPaths || !ignoredPathResultMatchesCurrentWorktree) {
+  if (!canLoadIgnoredPaths || !activeWorktreeId || !worktreePath) {
     return EMPTY_IGNORED_PATHS
   }
-
-  // Why: expanding folders changes the query before the async ignored refresh returns.
-  // Keep same-worktree answers so known ignored rows do not flash as normal text.
-  return ignoredPathResult.paths
+  // Same-host switches keep Files mounted, so fall back to this workspace's last answer until git replies.
+  const result =
+    ignoredPathResult?.activeWorktreeId === activeWorktreeId &&
+    ignoredPathResult.worktreePath === worktreePath
+      ? ignoredPathResult
+      : lastIgnoredPathResults.get(ignoredPathResultKey(activeWorktreeId, worktreePath))
+  // Retain same-worktree answers while expanded-folder queries refresh to prevent ignored-row flashes.
+  return result?.paths ?? EMPTY_IGNORED_PATHS
 }
 
 export function useFileExplorerIgnoredPaths({
@@ -50,7 +68,11 @@ export function useFileExplorerIgnoredPaths({
   shouldDebounceIgnoredQuery: boolean
   worktreePath: string | null
 }): readonly string[] {
-  const [ignoredPathResult, setIgnoredPathResult] = useState<IgnoredPathResult | null>(null)
+  const [ignoredPathResult, setIgnoredPathResult] = useState<IgnoredPathResult | null>(() =>
+    activeWorktreeId && worktreePath
+      ? (lastIgnoredPathResults.get(ignoredPathResultKey(activeWorktreeId, worktreePath)) ?? null)
+      : null
+  )
 
   useEffect(() => {
     if (!canLoadIgnoredPaths || !activeWorktreeId || !worktreePath) {
@@ -73,14 +95,12 @@ export function useFileExplorerIgnoredPaths({
         },
         [...relativePaths]
       )
-        .then((paths) => {
+        .then((paths) => ({ activeWorktreeId, paths, worktreePath }))
+        .catch(() => ({ activeWorktreeId, paths: [], worktreePath }))
+        .then((result) => {
           if (!canceled) {
-            setIgnoredPathResult({ activeWorktreeId, paths, worktreePath })
-          }
-        })
-        .catch(() => {
-          if (!canceled) {
-            setIgnoredPathResult({ activeWorktreeId, paths: [], worktreePath })
+            rememberIgnoredPathResult(result)
+            setIgnoredPathResult(result)
           }
         })
     }
