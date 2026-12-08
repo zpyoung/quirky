@@ -224,6 +224,7 @@ it('launches the copied helper on plain Node and leaves no inherited credentials
     KeepAlive: false,
     // Local Network access for a plist-launched job resolves through its associated app.
     AssociatedBundleIdentifiers: [LOCAL_BUILD_COMPATIBILITY_CONTRACT.appId],
+    MaterializeDatalessFiles: true,
     EnvironmentVariables: { QUIRKY_TEST_SECRET: 'test-value' }
   })
   expect(JSON.stringify(job)).not.toContain('NODE_CHANNEL_FD')

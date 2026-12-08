@@ -1,6 +1,7 @@
 import type * as pty from 'node-pty'
 import { PhysicalExitTracker } from '../../shared/physical-exit-tracker'
 import { killWithDescendantSweep } from '../pty-descendant-termination'
+import { terminateShutdownDescendants } from '../daemon/terminal-descendant-shutdown'
 import { forceKillPosixPtyProcessGroups } from '../pty/posix-pty-process-groups'
 import {
   clearLocalPtyForceKillTimer,
@@ -11,6 +12,7 @@ import {
   ptyForceKillTimers,
   ptyPhysicalExits,
   ptyProcesses,
+  ptyReportsChildExitStatus,
   ptyShutdownOperations,
   ptyTerminationMode,
   ptyLoadGeneration,
@@ -177,7 +179,11 @@ async function shutdownTrackedPty(
   if (ptyAgentSessionIds.has(id) || operation.immediate) {
     // Typed agents also detach tool process groups; immediate close must snapshot before root exit.
     await killWithDescendantSweep(proc.pid, signalRoot, {
-      ownsRoot: () => ptyProcesses.get(id) === proc
+      ownsRoot: () => ptyProcesses.get(id) === proc,
+      terminateDescendants: (snapshot) =>
+        terminateShutdownDescendants(snapshot, ptyReportsChildExitStatus.get(id) === false),
+      // group SIGKILL must wait out the SIGTERM grace so agents can run exit hooks (Claude SessionEnd)
+      awaitEscalation: () => operation.immediate
     })
   } else {
     signalRoot()
