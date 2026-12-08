@@ -10,7 +10,7 @@ import {
 import { useAppStore } from '@/store'
 import { isStructuredTab } from '../../../../shared/structured-agent-session-tab'
 import type { AvatarThreadResult } from '../../../../shared/rpc-contract/avatar-params'
-import { avatarDirectItems, avatarPaneState } from './avatar-pane-state'
+import { avatarPaneState } from './avatar-pane-state'
 import { avatarActiveRuleCount } from './avatar-rule-rows'
 import { AvatarContextChip } from './AvatarContextChip'
 import { AvatarDownBanner } from './AvatarDownBanner'
@@ -18,7 +18,6 @@ import { AvatarEmptyState } from './AvatarEmptyState'
 import { AvatarPaneHeader } from './AvatarPaneHeader'
 import { useNextSendScreenContext } from './use-screen-context'
 import type { AvatarFeed } from './blocks/avatar-block-feed'
-import { AvatarChatContext } from './blocks/avatar-chat-context'
 import { refreshAvatarState, useAvatarState } from './use-avatar-state'
 
 const LOCAL_TARGET = { kind: 'local' } as const
@@ -154,14 +153,9 @@ export default function AvatarPane({ sidebarOpen }: { sidebarOpen: boolean }): R
       ) : (
         <>
           {header}
-          <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {paneState === 'down' && state !== null ? (
-              <AvatarChatContext.Provider value={feed}>
-                <AvatarDownBanner
-                  reason={state?.session.downReason ?? null}
-                  items={avatarDirectItems(state?.items ?? [])}
-                />
-              </AvatarChatContext.Provider>
+              <AvatarDownBanner reason={state?.session.downReason ?? null} />
             ) : (
               <p className="px-3 py-3 text-sm text-muted-foreground">
                 {translate('components.avatar.pane.starting', 'The avatar is starting…')}

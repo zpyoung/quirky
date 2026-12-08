@@ -15,7 +15,18 @@ import type {
   WorkstreamTodoUpdateParams,
   WorkstreamUpdateSettingsParams
 } from '../../../shared/fork-workstreams/workstream-types'
-import type { WorkstreamRpcMethod } from '../../../shared/fork-workstreams/workstream-rpc-contract'
+import type {
+  StageAdvanceResult,
+  WorkstreamPipelineApplyParams,
+  WorkstreamPipelineSwitchParams,
+  WorkstreamStageAdvanceParams,
+  WorkstreamStageSkipRequestParams,
+  WorkstreamStageSkipRequestResult
+} from '../../../shared/fork-workstreams/workstream-pipeline-types'
+import type {
+  WorkstreamPipelineRpcMethod,
+  WorkstreamRpcMethod
+} from '../../../shared/fork-workstreams/workstream-rpc-contract'
 import type { WorkstreamsBridge } from '../../../shared/fork-workstreams/workstreams-bridge-contract'
 import { worktreeRemovalReplyTimeoutMs } from '../../../shared/worktree/archive-hook-removal-gate'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
@@ -33,6 +44,13 @@ export type WorkstreamMutationShapes = {
   todoAdd: { params: WorkstreamTodoAddParams; result: WorkstreamMutationResult }
   todoUpdate: { params: WorkstreamTodoUpdateParams; result: WorkstreamMutationResult }
   summaryMarkSeen: { params: WorkstreamSummaryMarkSeenParams; result: WorkstreamMutationResult }
+  pipelineApply: { params: WorkstreamPipelineApplyParams; result: WorkstreamMutationResult }
+  pipelineSwitch: { params: WorkstreamPipelineSwitchParams; result: WorkstreamMutationResult }
+  stageAdvance: { params: WorkstreamStageAdvanceParams; result: StageAdvanceResult }
+  stageSkipRequest: {
+    params: WorkstreamStageSkipRequestParams
+    result: WorkstreamStageSkipRequestResult
+  }
   updateSettings: { params: WorkstreamUpdateSettingsParams; result: WorkstreamMutationResult }
   closePreview: { params: WorkstreamIdParams; result: ClosePreview }
   closeCommit: { params: WorkstreamCloseCommitParams; result: WorkstreamMutationResult }
@@ -55,10 +73,17 @@ const RPC_METHOD_BY_MUTATION = {
   todoAdd: 'workstream.todoAdd',
   todoUpdate: 'workstream.todoUpdate',
   summaryMarkSeen: 'workstream.summaryMarkSeen',
+  pipelineApply: 'workstream.pipelineApply',
+  pipelineSwitch: 'workstream.pipelineSwitch',
+  stageAdvance: 'workstream.stageAdvance',
+  stageSkipRequest: 'workstream.stageSkipRequest',
   updateSettings: 'workstream.updateSettings',
   closePreview: 'workstream.closePreview',
   closeCommit: 'workstream.closeCommit'
-} as const satisfies Record<WorkstreamMutationMethod, WorkstreamRpcMethod>
+} as const satisfies Record<
+  WorkstreamMutationMethod,
+  WorkstreamRpcMethod | WorkstreamPipelineRpcMethod
+>
 
 const CLOSE_PREVIEW_REPLY_TIMEOUT_MS = 60_000
 
@@ -86,6 +111,10 @@ const LOCAL_MUTATION_CALLERS: {
   todoAdd: (bridge, params) => bridge.todoAdd(params),
   todoUpdate: (bridge, params) => bridge.todoUpdate(params),
   summaryMarkSeen: (bridge, params) => bridge.summaryMarkSeen(params),
+  pipelineApply: (bridge, params) => bridge.pipelineApply(params),
+  pipelineSwitch: (bridge, params) => bridge.pipelineSwitch(params),
+  stageAdvance: (bridge, params) => bridge.stageAdvance(params),
+  stageSkipRequest: (bridge, params) => bridge.stageSkipRequest(params),
   updateSettings: (bridge, params) => bridge.updateSettings(params),
   closePreview: (bridge, params) => bridge.closePreview(params),
   closeCommit: (bridge, params) => bridge.closeCommit(params)

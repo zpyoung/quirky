@@ -68,11 +68,11 @@ Back-link: [Read-only and unattended peers](logic.md#read-only-and-unattended-pe
 `SCHEMA:` `src/shared/consult/consult-peer-eligibility.ts`
 
 ```
-PEER_ELIGIBLE_AGENTS: ReadonlySet<StructuredAgentId> = { 'claude', 'codex', 'omp' }   // plus each ACP id that passes verification
+PEER_ELIGIBLE_AGENTS: ReadonlySet<StructuredAgentId> = { 'claude', 'codex', 'omp', 'antigravity' }   // plus each ACP id that passes verification
 isPeerEligibleAgent(agent): boolean
 ```
 
-opencode, opencode2 and grok are added only after the ACP verification test passes for them. antigravity and pi are never added.
+opencode, opencode2 and grok are added only after the ACP verification test passes for them. antigravity passed it for every model tool call; its workspace hooks and MCP servers run unasked, an accepted caveat (logic.md SC-29). pi is never added.
 
 ### `peerOf` on the session record
 

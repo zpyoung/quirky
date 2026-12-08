@@ -1,0 +1,153 @@
+{
+  "components": {
+    "needsYou": {
+      "floor": {
+        "irreversible": "元に戻せません",
+        "scopeChange": "範囲が変わります",
+        "review": "決定する前に確認",
+        "back": "すべての項目",
+        "why": "求めている理由",
+        "requester": "書かれた内容",
+        "details": "根拠と影響"
+      },
+      "answer": "回答…",
+      "sent": "「{{answer}}」を送信しました。",
+      "sendFailed": "回答を送信できませんでした。",
+      "details": "詳細",
+      "more": "さらに表示…",
+      "reply": "返信…",
+      "approved": "承認済み",
+      "approve": "承認",
+      "rejectEllipsis": "却下…",
+      "recommended": "おすすめ",
+      "note": "メモを追加",
+      "notePlaceholder": "メモを追加",
+      "sendAnswer": "回答を送信",
+      "collapse": "折りたたむ",
+      "rejectReason": "理由は？",
+      "rejectReasonPlaceholder": "理由は？ 送信元が読みます。",
+      "rejected": "却下済み",
+      "sendRejection": "却下を送信",
+      "sentAsk": "回答を送信しました。",
+      "askGone": "その質問はもう待機していません。",
+      "empty": {
+        "agents_one": "{{count}} 件の Agent が作業中",
+        "agents_other": "{{count}} 件の Agent が作業中",
+        "projects_one": "{{count}} 件のプロジェクトにまたがっています",
+        "projects_other": "{{count}} 件のプロジェクトにまたがっています",
+        "title": "あなたを待っているものはありません",
+        "status": "{{agents}}、{{projects}}。",
+        "lastAnswered": "最後に回答したのは{{ago}}です。",
+        "openRecent": "最近を開く"
+      },
+      "banner": {
+        "noContact": "{{host}} と接続できません",
+        "noContactAt": "{{host}} と接続できません。最後の接続: {{ago}}。",
+        "noContactDetail": "再接続すると、その項目が再び表示されます。作業は実行され続けている可能性があります。",
+        "olderUnknown": "{{host}} は古いバージョンの Quirky を実行しています。ここには保留中の質問だけが表示されます。",
+        "older": "{{host}} は Quirky {{version}} を実行しています。ここには保留中の質問だけが表示されます。",
+        "olderDetail": "権限、決定、更新を表示するには更新してください。"
+      },
+      "clearFailed": "その更新を消去できませんでした。",
+      "waiting": "あなたを待っています",
+      "oldestFirst": "古い順",
+      "held": {
+        "title": "アバターが確認中",
+        "note": "まだカウントされません",
+        "tag": "アバターが対応中",
+        "hint": "ここで回答するとアバターから引き継ぎます。"
+      },
+      "updates": "更新",
+      "clearAll": "すべて消去",
+      "title": "あなたを待っています",
+      "recent": {
+        "tab": "最近",
+        "today": "今日",
+        "yesterday": "昨日",
+        "emptyTitle": "過去 7 日間の項目はありません",
+        "loading": "読み込み中…",
+        "emptyDetail": "回答済みや消去した項目が、回答と回答者とともにここに表示されます。",
+        "answered": "回答済み",
+        "cleared": "消去済み",
+        "opened": "開いたとき",
+        "checksGreen": "チェックに成功",
+        "cancelled": "キャンセル済み",
+        "withdrawn": "取り下げ済み",
+        "timedOut": "期限切れ",
+        "sourceGone": "送信元がなくなりました",
+        "resolved": "解決済み"
+      },
+      "cancelFailed": "送信元でキャンセルできませんでした。",
+      "moreActions": "その他の操作",
+      "count": {
+        "none": "あなたを待っているものはありません",
+        "one": "{{count}} 件があなたを待っています",
+        "other": "{{count}} 件があなたを待っています",
+        "tooltip": "「あなたを待っています」を開く"
+      },
+      "fixPrompt": "このブランチでこれらのチェックが失敗しています。原因を見つけて修正してください。\n\n{{checks}}",
+      "askAgentToFix": "Agent に修正を依頼",
+      "done": "完了",
+      "late": {
+        "phone": "スマートフォンで回答済み。",
+        "phoneWith": "スマートフォンで回答済み: {{answer}}",
+        "terminal": "ターミナルで回答済み。",
+        "terminalWith": "ターミナルで回答済み: {{answer}}",
+        "chat": "チャットで回答済み。",
+        "chatWith": "チャットで回答済み: {{answer}}",
+        "elsewhere": "別のウィンドウで回答済み。",
+        "elsewhereWith": "別のウィンドウで回答済み: {{answer}}",
+        "avatar": "アバターが回答しました。",
+        "avatarWith": "アバターが回答しました: {{answer}}",
+        "gone": "すでに終了しています。"
+      },
+      "glyph": {
+        "failed": "失敗",
+        "merged": "マージ済み",
+        "ready": "マージ可能",
+        "finished": "完了"
+      },
+      "cancel": {
+        "question": "質問をキャンセル",
+        "loop": "ループを停止",
+        "agent": "Agent を停止",
+        "chat": "チャットを停止"
+      },
+      "goTo": {
+        "workstream": "ワークストリームへ移動",
+        "loop": "ループへ移動",
+        "watcher": "ウォッチャーへ移動",
+        "pr": "PR へ移動",
+        "chat": "チャットを開く",
+        "terminal": "ターミナルへ移動",
+        "default": "送信元へ移動"
+      },
+      "surface": {
+        "phone": "スマートフォン",
+        "terminal": "ターミナル",
+        "chat": "チャット",
+        "desktop": "デスクトップ"
+      },
+      "answerer": {
+        "you": "あなた · {{surface}}",
+        "avatar": "アバター",
+        "rule": "アバター · ルール"
+      },
+      "host": {
+        "thisComputer": "このコンピューター"
+      },
+      "wait": {
+        "seconds": "{{count}}秒",
+        "minutes": "{{count}}分",
+        "hours": "{{count}}時間",
+        "days": "{{count}}日"
+      },
+      "ago": {
+        "justNow": "たった今",
+        "minutes": "{{count}}分前",
+        "hours": "{{count}}時間前",
+        "days": "{{count}}日前"
+      }
+    }
+  }
+}

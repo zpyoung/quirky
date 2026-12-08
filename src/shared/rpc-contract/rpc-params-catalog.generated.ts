@@ -31,6 +31,13 @@ import {
 } from '../fork-heimdall/api'
 import { LoopCreateInputSchema } from '../fork-loops/loop-types'
 import {
+  pipelineCreateParams,
+  pipelineGetParams,
+  pipelineListParams,
+  pipelineReadMemberStateParams,
+  pipelineRunGateCheckParams,
+  pipelineSaveDefinitionParams,
+  pipelineSaveYamlParams,
   workstreamAttachFileParams,
   workstreamAttachMemberParams,
   workstreamCloseCommitParams,
@@ -47,11 +54,19 @@ import {
   workstreamGetParams,
   workstreamListParams,
   workstreamLogParams,
+  workstreamPipelineApplyParams,
+  workstreamPipelineSwitchParams,
   workstreamReadDocParams,
   workstreamReportParams,
   workstreamRuleAddParams,
   workstreamRuleRemoveParams,
   workstreamSetLiaisonEnabledParams,
+  workstreamStageAdvanceParams,
+  workstreamStageHandoffParams,
+  workstreamStageLaunchParams,
+  workstreamStageShowParams,
+  workstreamStageSkipRequestParams,
+  workstreamStageVerdictParams,
   workstreamSummaryMarkSeenParams,
   workstreamSummarySetParams,
   workstreamTodoAddParams,
@@ -85,6 +100,11 @@ import {
 } from './accounts-params'
 import { AgentLaunch, AgentLaunchReplay } from './agent-launch-params'
 import { AgentLaunchSettingsMutation } from './agent-launch-settings-params'
+import {
+  AgentMentionListParams,
+  AgentMentionRenameParams,
+  AgentMentionSendParams
+} from './agent-mention-params'
 import {
   AttachmentReadParams,
   AttachmentUploadAppendParams,
@@ -524,6 +544,13 @@ import {
 } from './managed-server-params'
 import { NativeChatSession, NativeChatUnsubscribe } from './native-chat-params'
 import {
+  NeedsYouAnswerParams,
+  NeedsYouCancelParams,
+  NeedsYouClearParams,
+  NeedsYouRecentParams,
+  NeedsYouSubscribeParams
+} from './needs-you-params'
+import {
   NotificationGetMissedSinceParams,
   NotificationRegisterPushParams,
   NotificationUnsubscribeParams,
@@ -818,6 +845,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.zcodePlanSaveApiKey': UsageCredentialApiKeyParams,
   'agent.launch': AgentLaunch,
   'agent.launchReplay': AgentLaunchReplay,
+  'agentMention.list': AgentMentionListParams,
+  'agentMention.rename': AgentMentionRenameParams,
+  'agentMention.send': AgentMentionSendParams,
   'agentSession.acknowledgeAttention': AcknowledgeAttentionParams,
   'agentSession.agents': AgentsParams,
   'agentSession.brainstorm.change': AgentSessionBrainstormChangeParams,
@@ -1363,6 +1393,12 @@ export const RPC_PARAMS_BY_METHOD = {
   'nativeChat.readSession': NativeChatSession,
   'nativeChat.subscribe': NativeChatSession,
   'nativeChat.unsubscribe': NativeChatUnsubscribe,
+  'needsYou.answer': NeedsYouAnswerParams,
+  'needsYou.cancel': NeedsYouCancelParams,
+  'needsYou.clear': NeedsYouClearParams,
+  'needsYou.recent': NeedsYouRecentParams,
+  'needsYou.snapshot': NeedsYouRecentParams,
+  'needsYou.subscribe': NeedsYouSubscribeParams,
   'network.browserTunnel': BrowserNetworkTunnelAttachParams,
   'notifications.dismiss': NotificationDismissParams,
   'notifications.getMissedSince': NotificationGetMissedSinceParams,
@@ -1415,6 +1451,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.workerTerminalUserInput': OrchestrationWorkerTerminalUserInputParams,
   'pairing.delegatedMobileDevice.sync': DelegatedMobileDeviceSyncParamsSchema,
   'pairing.registerDeviceKey': RegisterDeviceKeyParamsSchema,
+  'pipeline.create': pipelineCreateParams,
+  'pipeline.get': pipelineGetParams,
+  'pipeline.list': pipelineListParams,
+  'pipeline.readMemberState': pipelineReadMemberStateParams,
+  'pipeline.runGateCheck': pipelineRunGateCheckParams,
+  'pipeline.saveDefinition': pipelineSaveDefinitionParams,
+  'pipeline.saveYaml': pipelineSaveYamlParams,
   'plugins.consent': pluginConsentRequestSchema,
   'plugins.invokeCommand': PluginInvokeCommandParams,
   'plugins.list': null,
@@ -1616,12 +1659,20 @@ export const RPC_PARAMS_BY_METHOD = {
   'workstream.list': workstreamListParams,
   'workstream.log': workstreamLogParams,
   'workstream.milestone': workstreamLogParams,
+  'workstream.pipelineApply': workstreamPipelineApplyParams,
+  'workstream.pipelineSwitch': workstreamPipelineSwitchParams,
   'workstream.readDoc': workstreamReadDocParams,
   'workstream.reopen': workstreamClosePreviewParams,
   'workstream.report': workstreamReportParams,
   'workstream.ruleAdd': workstreamRuleAddParams,
   'workstream.ruleRemove': workstreamRuleRemoveParams,
   'workstream.setLiaisonEnabled': workstreamSetLiaisonEnabledParams,
+  'workstream.stageAdvance': workstreamStageAdvanceParams,
+  'workstream.stageHandoff': workstreamStageHandoffParams,
+  'workstream.stageLaunch': workstreamStageLaunchParams,
+  'workstream.stageShow': workstreamStageShowParams,
+  'workstream.stageSkipRequest': workstreamStageSkipRequestParams,
+  'workstream.stageVerdict': workstreamStageVerdictParams,
   'workstream.summaryMarkSeen': workstreamSummaryMarkSeenParams,
   'workstream.summarySet': workstreamSummarySetParams,
   'workstream.todoAdd': workstreamTodoAddParams,

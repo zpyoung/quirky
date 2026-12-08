@@ -34,6 +34,7 @@ import {
 import { AVATAR_VERIFIED_HOLD_CAPABILITY } from '../../../src/shared/avatar/avatar-capability'
 import { remoteRuntimeClientCapabilities } from '../../../src/shared/remote-runtime-client-capabilities'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-create-capabilities'
+import { AGENT_SESSION_MENTION_ITEM_CAPABILITY } from '../../../src/shared/agent-session-mention-item'
 
 export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilities([
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
@@ -58,6 +59,8 @@ export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilitie
   // Draws the unified skill catalog's tags and notes, and the Used skill row.
   AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY,
   AGENT_SESSION_SKILL_USE_ITEM_CAPABILITY,
+  // Draws `mention` items as pings and replies, not their status-row stand-ins.
+  AGENT_SESSION_MENTION_ITEM_CAPABILITY,
   // Mobile renders either launch outcome — a structured chat or a terminal agent — so it may ask
   // the host to pick. Without this the host refuses `agent.launch` and every mobile create with an
   // agent stays a PTY.

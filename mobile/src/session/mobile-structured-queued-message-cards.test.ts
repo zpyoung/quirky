@@ -4,6 +4,7 @@ import { agentSessionFailureWords } from '../../../src/shared/agent-session-fail
 import { DISPATCH_REJECTED_HOST_RESTARTED } from '../../../src/shared/structured-agent-session-dispatch-rejection'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../src/shared/agent-session-wire'
 import type { AgentSessionQueuedMessage } from '../../../src/shared/agent-session-wire'
+import { formatAgentMentionTurn } from '../../../src/shared/agent-mention-turn-text'
 import {
   mobileQueueHasResumableCard,
   mobileQueuedMessageCards
@@ -330,5 +331,53 @@ describe('mobileQueuedMessageCards', () => {
       []
     )
     expect(card?.caption).toBe('Your message was not sent.')
+  })
+})
+
+describe('a queued ping card on mobile', () => {
+  it('names the sender by handle, shows only their words, and takes no edit', () => {
+    const text = formatAgentMentionTurn({
+      sender: { handle: 'alpha', agent: 'claude', name: 'Fix login', kind: 'structured' },
+      origin: 'agent',
+      pingId: 'ping_abcdefgh',
+      replyTo: null,
+      text: 'check the failing test'
+    })
+    const [card] = mobileQueuedMessageCards(
+      [
+        draft({
+          messageId: 'ping',
+          body: {
+            kind: 'message',
+            role: 'user',
+            blocks: [{ type: 'text', text }],
+            from: {
+              kind: 'agent',
+              senders: [],
+              orchestration: {
+                message: 'ping',
+                pingId: 'ping_abcdefgh',
+                replyTo: null,
+                hop: 1,
+                origin: 'agent',
+                handle: 'alpha'
+              }
+            }
+          }
+        })
+      ],
+      []
+    )
+    expect(card).toMatchObject({
+      text: 'check the failing test',
+      attribution: 'Ping from @@alpha',
+      ping: true
+    })
+  })
+
+  it('leaves a person draft without a ping flag', () => {
+    const [card] = mobileQueuedMessageCards([draft({ messageId: 'mine' })], [])
+    expect(card?.ping).toBeUndefined()
+    expect(card?.text).toBe('body of mine')
   })
 })

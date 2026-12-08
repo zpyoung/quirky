@@ -33,24 +33,9 @@
         "show": "显示预览",
         "frameTitle": "问题预览"
       },
-      "badge": {
-        "pendingCountLabel_one": "{{count}} 个待处理的问题",
-        "pendingCountLabel_other": "{{count}} 个待处理的问题"
-      },
       "notification": {
         "title": "{{worktreeLabel}} 中有待处理的问题",
         "body": "正在等待你的回答。"
-      },
-      "askPanel": {
-        "title": "问题",
-        "empty": "没有问题",
-        "emptyDescription": "等待你回答的问题会显示在这里。"
-      },
-      "pendingList": {
-        "heading": "待回答的问题",
-        "untitled": "问题",
-        "paneClosed": "窗格已关闭",
-        "dismiss": "忽略"
       }
     }
   }

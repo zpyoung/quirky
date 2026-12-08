@@ -19,10 +19,7 @@ import { Fragment, createElement, StrictMode } from 'react'
 import { act, render, waitFor } from '@testing-library/react'
 import { expect, it, describe } from 'vitest'
 import type { AgentJournalRenderItem } from '../../src/shared/agent-session-journal-types'
-import {
-  agentSessionAttentionSubjectPrefix,
-  agentSessionPromptAttentionKey
-} from '../../src/shared/agent-session-attention'
+import { agentSessionPromptAttentionKey } from '../../src/shared/agent-session-attention'
 import { SESSION } from '../../src/main/runtime/rpc/methods/structured-agent-session-rpc.test-fixture'
 import {
   projectStructuredAgentSessionStatusState,
@@ -65,20 +62,6 @@ describe('Explicit desktop read acknowledgements', () => {
     )
   }
 
-  function settleTurn(): void {
-    fixture.items = fixture.items.map((item): AgentJournalRenderItem =>
-      item.body.kind === 'turn'
-        ? {
-            ...item,
-            revision: item.revision + 1,
-            body: { ...item.body, state: 'completed', outcome: 'success' }
-          }
-        : item
-    )
-    fixture.sequence += 1
-    fixture.hostFeed.observe(SESSION)
-  }
-
   async function flush(): Promise<void> {
     for (let i = 0; i < 5; i += 1) {
       await act(async () => {})
@@ -97,19 +80,6 @@ describe('Explicit desktop read acknowledgements', () => {
     await flush()
     expect(useAppStore.getState().unreadAgentCompletionPanes[SUBJECT]).toBeUndefined()
     expect(dismissIds()).toEqual([promptKey('A')])
-  })
-
-  it('Mark read on a chat never opened withdraws its completion alert, as before prompt alerts', async () => {
-    useAppStore.setState({ activeWorktreeId: 'elsewhere' })
-    render(bridge())
-    await waitFor(() => expect(fixture.completion).toBeTypeOf('function'))
-    act(() => settleTurn())
-    await waitFor(() => expect(transport.dispatch).toHaveBeenCalledTimes(1))
-    act(() => useAppStore.getState().acknowledgeAgents([SUBJECT], undefined, 'explicit'))
-    await flush()
-    expect(dismissIds()).toEqual([
-      `${agentSessionAttentionSubjectPrefix(SCOPE, SESSION)}turn:turn-1`
-    ])
   })
 
   it('Mark read on a chat hidden since an earlier view covers the newer prompt it surfaced', async () => {

@@ -177,26 +177,21 @@ describe('a watcher terminal state and the avatar', () => {
     vi.useRealTimers()
   })
 
-  it('is held with a live lease, so neither the owner nor the mirror notifies', () => {
+  it('is recorded as an update the avatar never holds, and neither the owner nor the mirror notifies', () => {
     const stores = installHold(true)
 
     offerWatcherTerminal(enrollment, ownerTerminal)
     mirrorTransition()
 
-    expect(stores.inbox.listByState(['held'])).toEqual([
+    expect(stores.inbox.listByState(['held'])).toEqual([])
+    expect(stores.inbox.listByState(['direct'])).toEqual([
       expect.objectContaining({
         kind: 'finished',
         blocked: false,
-        floor: null,
+        informational: true,
+        directNotice: null,
         holdKey: 'heimdall:watcher-1:terminal-1',
-        directNotice: {
-          channel: 'native',
-          request: expect.objectContaining({
-            notificationId: 'heimdall:terminal:terminal-1',
-            worktreeId: 'worktree-1',
-            title: 'Watcher reached a terminal state'
-          })
-        }
+        title: 'Watcher reached a terminal state'
       })
     ])
     expect(deliverNativeNotification).not.toHaveBeenCalled()
@@ -205,19 +200,15 @@ describe('a watcher terminal state and the avatar', () => {
   it.each([
     ['no avatar', null],
     ['no lease', false]
-  ] as const)('with %s, the owner sends nothing and the mirror notifies as today', (_, lease) => {
+  ] as const)('with %s, neither the owner nor the mirror notifies', (_, lease) => {
     if (lease !== null) {
       installHold(lease)
     }
 
     offerWatcherTerminal(enrollment, ownerTerminal)
-    expect(deliverNativeNotification).not.toHaveBeenCalled()
     mirrorTransition()
 
-    expect(deliverNativeNotification).toHaveBeenCalledTimes(1)
-    expect(deliverNativeNotification.mock.calls[0][0]).toMatchObject({
-      notificationId: 'heimdall:terminal:terminal-1'
-    })
+    expect(deliverNativeNotification).not.toHaveBeenCalled()
   })
 
   it.each([

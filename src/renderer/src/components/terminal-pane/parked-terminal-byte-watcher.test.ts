@@ -25,7 +25,7 @@ type MockStoreState = {
     experimentalTerminalAttention?: boolean
     terminalMainSideEffectAuthority?: boolean
     terminalHiddenDeliveryGate?: boolean
-    notifications?: { enabled?: boolean; agentTaskComplete?: boolean }
+    notifications?: { enabled?: boolean }
   } | null
   setRuntimePaneTitle: ReturnType<typeof vi.fn>
   clearRuntimePaneTitle: ReturnType<typeof vi.fn>
@@ -74,7 +74,7 @@ function createMockStoreState(): MockStoreState {
       promptCacheTimerEnabled: true,
       experimentalTerminalAttention: false,
       terminalMainSideEffectAuthority: false,
-      notifications: { enabled: true, agentTaskComplete: true }
+      notifications: { enabled: true }
     },
     setRuntimePaneTitle: vi.fn(),
     clearRuntimePaneTitle: vi.fn(),
@@ -202,7 +202,7 @@ describe('startParkedTerminalByteWatcher', () => {
     dispose()
   })
 
-  it('marks unread on BEL and schedules the delayed terminal-bell OS notification', async () => {
+  it('marks unread on BEL and notifies nobody', async () => {
     const workspaceOwner = { executionHostId: 'ssh:qa' as const, runtimeEnvironmentId: 'hub' }
     const { dispose } = await startWatcher({ workspaceOwner })
 
@@ -214,17 +214,10 @@ describe('startParkedTerminalByteWatcher', () => {
       tabId: TAB_ID,
       paneKey: PANE_KEY
     })
+
+    vi.advanceTimersByTime(NOTIFICATION_GRACE_MS * 4)
+
     expect(dispatchTerminalNotification).not.toHaveBeenCalled()
-
-    vi.advanceTimersByTime(NOTIFICATION_GRACE_MS)
-
-    expect(dispatchTerminalNotification).toHaveBeenCalledTimes(1)
-    expect(dispatchTerminalNotification).toHaveBeenCalledWith(WORKTREE_ID, {
-      source: 'terminal-bell',
-      paneKey: PANE_KEY,
-      ptyId: PTY_ID,
-      workspaceOwner
-    })
     dispose()
   })
 
@@ -272,7 +265,7 @@ describe('startParkedTerminalByteWatcher', () => {
     mockStoreState.settings = {
       ...mockStoreState.settings,
       experimentalTerminalAttention: true,
-      notifications: { enabled: true, agentTaskComplete: false }
+      notifications: { enabled: false }
     }
     const { dispose } = await startWatcher()
 
@@ -314,7 +307,7 @@ describe('startParkedTerminalByteWatcher', () => {
     dispose()
   })
 
-  it('lets a same-burst completion supersede the pending bell OS notification', async () => {
+  it('adds no notification of its own for a bell in the same burst as a completion', async () => {
     const { dispose } = await startWatcher()
 
     emit(WORKING_TITLE_OSC)
@@ -323,7 +316,7 @@ describe('startParkedTerminalByteWatcher', () => {
     flushSideEffects()
     vi.advanceTimersByTime(NOTIFICATION_GRACE_MS * 8)
 
-    // The bell still marks unread immediately; only the OS notification yields.
+    // The bell still marks unread immediately.
     expect(mockStoreState.markTerminalBell).toHaveBeenCalledWith({
       worktreeId: WORKTREE_ID,
       tabId: TAB_ID,
@@ -516,7 +509,7 @@ describe('startParkedTerminalByteWatcher', () => {
     expect(dispatchTerminalNotification).not.toHaveBeenCalled()
   })
 
-  it('dispose unregisters the sidecar and cancels the pending bell notification', async () => {
+  it('dispose unregisters the sidecar', async () => {
     const { dispose } = await startWatcher()
 
     emit('\x07')
@@ -750,7 +743,7 @@ describe('startParkedTerminalByteWatcher', () => {
       dispose()
     })
 
-    it('applies bell facts with the byte-mode policy: unread now, OS notification delayed', async () => {
+    it('applies bell facts with the byte-mode policy: unread now, no notification', async () => {
       enableMainAuthority()
       const { dispose } = await startWatcher()
 
@@ -761,14 +754,9 @@ describe('startParkedTerminalByteWatcher', () => {
         tabId: TAB_ID,
         paneKey: PANE_KEY
       })
-      expect(dispatchTerminalNotification).not.toHaveBeenCalled()
 
-      vi.advanceTimersByTime(NOTIFICATION_GRACE_MS)
-      expect(dispatchTerminalNotification).toHaveBeenCalledWith(WORKTREE_ID, {
-        source: 'terminal-bell',
-        paneKey: PANE_KEY,
-        ptyId: PTY_ID
-      })
+      vi.advanceTimersByTime(NOTIFICATION_GRACE_MS * 4)
+      expect(dispatchTerminalNotification).not.toHaveBeenCalled()
       dispose()
     })
 

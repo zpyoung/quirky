@@ -129,7 +129,8 @@ export class StructuredAgentSessionHost {
     onOpened: (sessionId) => this.queued.onOpened(sessionId),
     now: () => this.now()
   })
-  private readonly queued = wireStructuredAgentSessionQueuedMessages(this.sessions, () =>
+  /** Its `observeRows` reports each held chat's queued cards after every journal publish. */
+  readonly queued = wireStructuredAgentSessionQueuedMessages(this.sessions, () =>
     this.mutationContext()
   )
   private readonly sharedSkills = new StructuredAgentSessionSharedSkills({
@@ -549,7 +550,7 @@ export class StructuredAgentSessionHost {
   readView = async (sessionId: string, input: VisualViewInput) =>
     this.visuals.read((await this.lifetime.conversation(sessionId)).journal, input)
 
-  /** A chat's journal, opened at rest when closed: where consults write the lead's items. */
+  /** A chat's journal, opened at rest when closed: where consults and pings write their items. */
   conversationJournal = async (sessionId: string) =>
     (await this.lifetime.conversation(sessionId)).journal
 

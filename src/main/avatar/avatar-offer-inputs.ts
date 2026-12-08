@@ -1,6 +1,8 @@
 import { holdKeyOf } from '../../shared/avatar/avatar-hold-keys'
 import {
   AVATAR_ORIGINAL_TEXT_MAX,
+  INBOX_ITEM_TITLE_MAX,
+  type InboxItemAnswerOption,
   type InboxItemInput,
   type InboxItemKind
 } from '../../shared/avatar/avatar-types'
@@ -10,6 +12,7 @@ import type {
   DecisionFloor
 } from '../../shared/fork-workstreams/workstream-decision-types'
 import type { NotificationDispatchRequest } from '../../shared/notification-settings-types'
+import { describeItemOrigin } from '../needs-you/sources/item-origin'
 
 /**
  * One builder per offer site: each turns what its source already knows into the `InboxItemInput`
@@ -19,6 +22,13 @@ import type { NotificationDispatchRequest } from '../../shared/notification-sett
 
 function verbatim(text: string): string {
   return text.length > AVATAR_ORIGINAL_TEXT_MAX ? text.slice(0, AVATAR_ORIGINAL_TEXT_MAX) : text
+}
+
+/** The first line of the words an item shows as its title. */
+function titleOf(text: string): string {
+  return (text.split('\n').find((line) => line.trim() !== '') ?? text)
+    .trim()
+    .slice(0, INBOX_ITEM_TITLE_MAX)
 }
 
 function withText(
@@ -31,7 +41,8 @@ function withText(
 export type DecisionOffer = {
   workstreamId: string
   worktreeId: string
-  decision: Pick<Decision, 'id' | 'floor' | 'source'>
+  decision: Pick<Decision, 'id' | 'floor' | 'source'> &
+    Partial<Pick<Decision, 'options' | 'presented'>>
   /** The question as shown to you, with the liaison's rewording if it gave one. */
   question: string
   /** False when nothing in the workstream can move without you. */
@@ -41,6 +52,7 @@ export type DecisionOffer = {
 /** A decision the liaison passed to you. Delivered directly, it is sent at once by `DecisionAsks.sendNow`. */
 export function decisionOfferInput(offer: DecisionOffer): InboxItemInput {
   const { workstreamId, decision } = offer
+  const options = decision.presented?.options ?? decision.options ?? []
   return {
     kind: 'workstream-decision',
     source: {
@@ -57,7 +69,16 @@ export function decisionOfferInput(offer: DecisionOffer): InboxItemInput {
     directNotice: {
       channel: 'workstream-decision',
       request: { workstreamId, decisionId: decision.id }
-    }
+    },
+    origin: describeItemOrigin({
+      worktreeId: offer.worktreeId,
+      workstreamId,
+      agentLabel: 'liaison'
+    }),
+    title: titleOf(offer.question),
+    ...(options.length === 0
+      ? {}
+      : { answerOptions: options.map(({ id, label }) => ({ id, label })) })
   }
 }
 
@@ -85,7 +106,13 @@ export function escalationOfferInput(offer: EscalationOffer): InboxItemInput {
     blocked: true,
     informational: false,
     holdKey: holdKeyOf({ kind: 'workstream-escalation', askId: offer.askId }),
-    directNotice: { channel: 'delivery-service', request: offer.notice }
+    directNotice: { channel: 'delivery-service', request: offer.notice },
+    origin: describeItemOrigin({
+      worktreeId: offer.worktreeId,
+      workstreamId: offer.workstreamId,
+      agentLabel: 'worker'
+    }),
+    title: titleOf(offer.question)
   }
 }
 
@@ -94,10 +121,9 @@ export type MilestoneOffer = {
   worktreeId: string
   text: string
   at: number
-  notice: NotificationDispatchRequest
 }
 
-/** An orchestrator's milestone or done report. */
+/** An orchestrator's milestone or done report: an update, so it never notifies. */
 export function milestoneOfferInput(offer: MilestoneOffer): InboxItemInput {
   return {
     kind: 'finished',
@@ -110,9 +136,15 @@ export function milestoneOfferInput(offer: MilestoneOffer): InboxItemInput {
     originalText: verbatim(offer.text),
     floor: null,
     blocked: false,
-    informational: false,
+    informational: true,
     holdKey: `wsmile:${offer.workstreamId}:${offer.at}`,
-    directNotice: { channel: 'delivery-service', request: offer.notice }
+    directNotice: null,
+    origin: describeItemOrigin({
+      worktreeId: offer.worktreeId,
+      workstreamId: offer.workstreamId,
+      agentLabel: 'orchestrator'
+    }),
+    title: titleOf(offer.text)
   }
 }
 
@@ -122,6 +154,12 @@ export type WatcherOfferSubject = {
   entryId: string
   repoId: string | null
   worktreeId: string | null
+}
+
+const WATCHER_AGENT_LABEL = 'Heimdall watcher'
+
+function watcherOrigin(subject: WatcherOfferSubject): InboxItemInput['origin'] {
+  return describeItemOrigin({ worktreeId: subject.worktreeId, agentLabel: WATCHER_AGENT_LABEL })
 }
 
 function watcherSource(subject: WatcherOfferSubject): InboxItemInput['source'] {
@@ -153,19 +191,17 @@ export function heimdallApprovalOfferInput(
     blocked: true,
     informational: false,
     holdKey: watcherHoldKey(subject),
-    directNotice: { channel: 'native', request: withText(notice, text) }
+    directNotice: { channel: 'native', request: withText(notice, text) },
+    origin: watcherOrigin(subject),
+    title: titleOf(text.title)
   }
 }
 
-/**
- * A watcher reached its terminal state. It waits on nothing, so it isn't blocked; held, it
- * notifies natively at its deadline with the request the remote-mirror path would have sent.
- */
+/** A watcher reached its terminal state. It waits on nothing and is an update, so it never notifies. */
 export function heimdallTerminalOfferInput(
   subject: WatcherOfferSubject,
   outcome: 'finished' | 'failed',
-  text: { title: string; body: string },
-  notice: NotificationDispatchRequest
+  text: { title: string; body: string }
 ): InboxItemInput {
   return {
     kind: outcome,
@@ -173,9 +209,11 @@ export function heimdallTerminalOfferInput(
     originalText: verbatim(text.body),
     floor: null,
     blocked: false,
-    informational: false,
+    informational: true,
     holdKey: watcherHoldKey(subject),
-    directNotice: { channel: 'native', request: withText(notice, text) }
+    directNotice: null,
+    origin: watcherOrigin(subject),
+    title: titleOf(text.title)
   }
 }
 
@@ -204,40 +242,63 @@ export function heimdallEscalationOfferInput(
         ...(subject.worktreeId ? { worktreeId: subject.worktreeId } : {}),
         isActiveWorktree: false
       }
-    }
+    },
+    origin: watcherOrigin(subject),
+    title: titleOf(reason)
   }
 }
 
 export type LoopOfferEvent = 'completed' | 'paused' | 'needs-you' | 'cap-reached'
 
-const LOOP_EVENT_ITEMS: Record<LoopOfferEvent, { kind: InboxItemKind; blocked: boolean }> = {
-  'needs-you': { kind: 'loop-needs-you', blocked: true },
-  paused: { kind: 'loop-paused', blocked: true },
-  'cap-reached': { kind: 'loop-cap', blocked: true },
-  completed: { kind: 'finished', blocked: false }
+const RESUME_OR_STOP: InboxItemAnswerOption[] = [
+  { id: 'resume', label: 'Resume', recommended: true },
+  { id: 'stop', label: 'Stop loop' }
+]
+
+const LOOP_EVENT_ITEMS: Record<
+  LoopOfferEvent,
+  { kind: InboxItemKind; blocked: boolean; answerOptions: InboxItemAnswerOption[] }
+> = {
+  'needs-you': { kind: 'loop-needs-you', blocked: true, answerOptions: RESUME_OR_STOP },
+  paused: { kind: 'loop-paused', blocked: true, answerOptions: RESUME_OR_STOP },
+  'cap-reached': {
+    kind: 'loop-cap',
+    blocked: true,
+    answerOptions: [
+      { id: 'raise', label: 'Raise the cap and resume', recommended: true },
+      { id: 'stop', label: 'Stop loop' }
+    ]
+  },
+  completed: { kind: 'finished', blocked: false, answerOptions: [] }
 }
 
 export function loopHoldKey(loopId: string, event: LoopOfferEvent): string {
   return holdKeyOf({ kind: 'loop', loopId, event })
 }
 
-/** A loop stopped for you, hit its cap, or completed; native notice, the path loops use today. */
+/**
+ * A loop stopped for you or hit its cap, with the native notice loops use today. A loop that
+ * completed is an update: it never notifies, so it has no notice.
+ */
 export function loopOfferInput(
-  loop: { id: string; worktreeId: string },
+  loop: { id: string; worktreeId: string; name?: string },
   event: LoopOfferEvent,
   text: { title: string; body: string },
   notice: NotificationDispatchRequest
 ): InboxItemInput {
-  const { kind, blocked } = LOOP_EVENT_ITEMS[event]
+  const { kind, blocked, answerOptions } = LOOP_EVENT_ITEMS[event]
   return {
     kind,
     source: { kind: 'loop', id: loop.id, worktreeId: loop.worktreeId },
     originalText: verbatim(text.body),
     floor: null,
     blocked,
-    informational: false,
+    informational: !blocked,
     holdKey: loopHoldKey(loop.id, event),
-    directNotice: { channel: 'native', request: withText(notice, text) }
+    directNotice: blocked ? { channel: 'native', request: withText(notice, text) } : null,
+    origin: describeItemOrigin({ worktreeId: loop.worktreeId, loopLabel: loop.name ?? null }),
+    title: titleOf(text.title),
+    ...(answerOptions.length === 0 ? {} : { answerOptions })
   }
 }
 
@@ -247,6 +308,36 @@ export function askHoldKey(hostId: string, askId: string): string {
 
 export function askNotificationIdOf(askId: string): string {
   return `ask-pending-${askId}`
+}
+
+function askTitle(spec: AskSpec): string {
+  const [first, ...rest] = spec.questions
+  if (first === undefined) {
+    return 'An agent has a question'
+  }
+  return titleOf(rest.length === 0 ? first.question : `${first.question} (+${rest.length} more)`)
+}
+
+/** The choices a row can answer in place: a single select, or a single yes/no question. */
+function askAnswerOptions(spec: AskSpec): InboxItemAnswerOption[] {
+  const [question, ...rest] = spec.questions
+  if (question === undefined || rest.length > 0) {
+    return []
+  }
+  if (question.type === 'select') {
+    return question.options.map((option) => ({
+      id: option.value,
+      label: option.label,
+      ...(option.value === question.default ? { recommended: true } : {})
+    }))
+  }
+  if (question.type === 'confirm') {
+    return [
+      { id: 'yes', label: 'Yes', ...(question.default === true ? { recommended: true } : {}) },
+      { id: 'no', label: 'No', ...(question.default === false ? { recommended: true } : {}) }
+    ]
+  }
+  return []
 }
 
 /**
@@ -260,6 +351,7 @@ export function askOfferInput(ask: {
   worktreeId: string | null
   paneKey: string | null
 }): InboxItemInput {
+  const answerOptions = askAnswerOptions(ask.spec)
   return {
     kind: 'ask',
     source: {
@@ -283,7 +375,10 @@ export function askOfferInput(ask: {
         ...(ask.paneKey ? { paneKey: ask.paneKey } : {}),
         isActiveWorktree: false
       }
-    }
+    },
+    origin: describeItemOrigin({ worktreeId: ask.worktreeId, paneKey: ask.paneKey }),
+    title: askTitle(ask.spec),
+    ...(answerOptions.length === 0 ? {} : { answerOptions })
   }
 }
 
@@ -301,49 +396,65 @@ export function failedTurnOfferInput(turn: {
     blocked: false,
     informational: true,
     holdKey: holdKeyOf({ kind: 'session', sessionId: turn.sessionId, turnId: turn.turnId }),
-    directNotice: null
+    directNotice: null,
+    origin: describeItemOrigin({ worktreeId: turn.workspaceId, agentLabel: 'Chat' }),
+    title: 'A turn failed'
   }
 }
 
-/**
- * An avatar-started automation run ended. A failure waits on you, with a new notice since the
- * source never notified; a finish is recorded for the recap and never held.
- */
-export function automationRunOfferInput(run: {
+export type AutomationRunSubject = {
   runId: string
   automationId: string
   title: string
   workspaceId: string | null
   failed: boolean
   error: string | null
-}): InboxItemInput {
-  const source = {
-    kind: 'automation',
-    id: run.automationId,
-    ...(run.workspaceId ? { worktreeId: run.workspaceId } : {})
+}
+
+function automationRunFields(
+  run: AutomationRunSubject
+): Pick<InboxItemInput, 'source' | 'holdKey' | 'origin'> {
+  return {
+    source: {
+      kind: 'automation',
+      id: run.automationId,
+      ...(run.workspaceId ? { worktreeId: run.workspaceId } : {})
+    },
+    holdKey: holdKeyOf({ kind: 'automation', runId: run.runId }),
+    origin: describeItemOrigin({ worktreeId: run.workspaceId, agentLabel: 'Automation' })
   }
-  const holdKey = holdKeyOf({ kind: 'automation', runId: run.runId })
+}
+
+function automationRunFailure(run: AutomationRunSubject): string {
+  return verbatim(run.error ? `${run.title}: ${run.error}` : run.title)
+}
+
+/**
+ * An avatar-started automation run ended. A failure waits on you, with a new notice since the
+ * source never notified; a finish is recorded for the recap and never held.
+ */
+export function automationRunOfferInput(run: AutomationRunSubject): InboxItemInput {
+  const fields = automationRunFields(run)
   if (!run.failed) {
     return {
+      ...fields,
       kind: 'finished',
-      source,
       originalText: verbatim(`${run.title} finished.`),
       floor: null,
       blocked: false,
       informational: true,
-      holdKey,
-      directNotice: null
+      directNotice: null,
+      title: titleOf(`${run.title} finished`)
     }
   }
-  const body = verbatim(run.error ? `${run.title}: ${run.error}` : run.title)
+  const body = automationRunFailure(run)
   return {
+    ...fields,
     kind: 'failed',
-    source,
     originalText: body,
     floor: null,
     blocked: true,
     informational: false,
-    holdKey,
     directNotice: {
       channel: 'delivery-service',
       request: {
@@ -353,6 +464,23 @@ export function automationRunOfferInput(run: {
         ...(run.workspaceId ? { worktreeId: run.workspaceId } : {}),
         isActiveWorktree: false
       }
-    }
+    },
+    title: titleOf(`${run.title} failed`)
+  }
+}
+
+/** An automation run that ended on its own, whoever started it: an update, so it never notifies. */
+export function automationRunUpdateInput(run: AutomationRunSubject): InboxItemInput {
+  const fields = automationRunFields(run)
+  const body = run.failed ? automationRunFailure(run) : verbatim(`${run.title} finished.`)
+  return {
+    ...fields,
+    kind: run.failed ? 'failed' : 'finished',
+    originalText: body,
+    floor: null,
+    blocked: false,
+    informational: true,
+    directNotice: null,
+    title: titleOf(`${run.title} ${run.failed ? 'failed' : 'finished'}`)
   }
 }

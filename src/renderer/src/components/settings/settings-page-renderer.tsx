@@ -1,4 +1,4 @@
-import { ActiveSettingsSectionProvider } from './SettingsSection'
+import { ActiveSettingsSectionProvider, SettingsSection } from './SettingsSection'
 import { SettingsContentScrollElementProvider } from './settings-content-scroll-element'
 import { SettingsSidebar } from './SettingsSidebar'
 import { cn } from '@/lib/utils'
@@ -53,6 +53,7 @@ import {
 } from './settings-advanced-section-renderers'
 import { renderProjectSettingsSections } from './settings-project-section-renderer'
 import { ForkSessionHandoffSettingsSection } from './fork-session-handoff/ForkSessionHandoffSettingsSection'
+import { PipelinesSettingsSection } from './pipelines/PipelinesSettingsSection'
 import { AvatarSettingsSection } from './AvatarSettingsSection'
 import {
   SettingsHostScopePicker,
@@ -114,7 +115,9 @@ export function renderSettingsPage(context: SettingsRenderContext): React.JSX.El
             className={cn(
               'mx-auto flex w-full flex-col gap-10 px-8 pt-10',
               view.isFocusedShortcutsPane ? 'h-full pb-6' : 'pb-24',
-              view.isFocusedSetupGuidePane ? 'max-w-6xl' : 'max-w-4xl'
+              view.isFocusedSetupGuidePane || model.activeSectionId === 'pipelines'
+                ? 'max-w-6xl'
+                : 'max-w-4xl'
             )}
           >
             {navigation.visibleNavSections.length === 0 ? (
@@ -141,6 +144,17 @@ export function renderSettingsPage(context: SettingsRenderContext): React.JSX.El
                   {renderIntegrationsSettingsSection(context)}
                   {renderMobileSettingsSection(context)}
                   {renderAutomationsSettingsSection(context)}
+                  <SettingsSection
+                    id="pipelines"
+                    title={translate('settings.pipelines.title', 'Pipelines')}
+                    description={translate(
+                      'settings.pipelines.description',
+                      'The process a workstream follows: its stages, who runs each one, and what has to be true to move on. Each workstream keeps its own copy from the day it starts, so edits here apply to new workstreams.'
+                    )}
+                    searchEntries={navigation.getSectionSearchEntries('pipelines')}
+                  >
+                    {view.isSectionMounted('pipelines') ? <PipelinesSettingsSection /> : null}
+                  </SettingsSection>
                   {renderSessionHistorySettingsSection(context)}
                   {renderGitSettingsSection(context)}
                   {renderTasksSettingsSection(context)}

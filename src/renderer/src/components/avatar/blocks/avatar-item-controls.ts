@@ -51,9 +51,17 @@ export function avatarItemControls(item: InboxItem): AvatarItemControls {
       return { kind: 'approve' }
     case 'heimdall-escalation':
       return { kind: 'text' }
+    case 'approval':
+      return { kind: 'approve' }
     case 'failed':
     case 'finished':
     case 'reopened':
+    case 'permission':
+    case 'chat-prompt':
+    case 'agent-finished':
+    case 'ci-failing':
+    case 'pr-ready':
+    case 'pr-merged':
       return { kind: 'dismiss' }
   }
 }

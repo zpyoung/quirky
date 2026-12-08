@@ -1,5 +1,4 @@
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime-pty-id'
-import { captureNotificationTransportOwner } from '@/attention/notification-subject-owner'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph'
 import { useAppStore } from '@/store'
 // Why: a restored pane's stale-account prompt can only be raised once a PTY is
@@ -7,9 +6,7 @@ import { useAppStore } from '@/store'
 import { notifyCodexPaneBoundForStaleSweep } from '@/lib/codex-stale-pane-sweep'
 import { createTerminalGitHubPRLinkDetector } from '../../../../../shared/terminal-github-pr-link-detector'
 import { setRendererPtyVisibilityClaim } from '../pty-renderer-delivery-claims'
-import { AGENT_TASK_COMPLETE_NOTIFICATION_GRACE_MS } from '../agent-task-complete-policy'
 import { armTerminalInputQuarantine } from '../terminal-input-quarantine'
-import { hasPendingHookLaneCompletion } from '@/hooks/agent-hook-completion-notifications'
 
 import {
   isAgentTaskCompleteNotificationEnabled,
@@ -199,9 +196,9 @@ export function installPanePtyVisibilityBind(session: ConnectPanePtySession): vo
   }
   // ─── Attention signal: BEL ────────────────────────────────────────────
   //
-  // BEL (0x07) is the attention signal. A BEL raises tab- and worktree-level
-  // indicators, and fires an OS notification. The experimental pane marker
-  // clears when the user interacts with the exact pane.
+  // BEL (0x07) raises tab- and worktree-level indicators. It no longer notifies: a bell is an
+  // update in Needs you, and updates never alert. The experimental pane marker clears when the
+  // user interacts with the exact pane.
   //
   // The one case where BEL falsely fires is when a crashed TUI left DEC
   // private mode 1004 (focus event reporting) enabled — pane clicks then
@@ -221,54 +218,6 @@ export function installPanePtyVisibilityBind(session: ConnectPanePtySession): vo
       tabId: session.deps.tabId,
       paneKey: session.cacheKey
     })
-    // Why: agent CLIs often emit BEL in the same completion burst as their
-    // working->idle title change. Delay only the OS notification so the richer
-    // agent-complete notification can win the main-process worktree cooldown.
-    // Why: this BEL ends a hook-owned turn the hook lane announces; held, it would ring on the next working edge.
-    if (session.hookOwnedIdleAbsorbsBell === true) {
-      return
-    }
-    session.pendingTerminalBellNotification = true
-    if (!session.hasPendingAgentTaskCompleteNotification()) {
-      session.scheduleTerminalBellNotification()
-    }
-  }
-
-  session.clearTerminalBellNotificationTimer = (): void => {
-    if (session.terminalBellNotificationTimer !== null) {
-      clearTimeout(session.terminalBellNotificationTimer)
-      session.terminalBellNotificationTimer = null
-    }
-  }
-
-  session.scheduleTerminalBellNotification = (): void => {
-    if (session.terminalBellNotificationTimer !== null) {
-      return
-    }
-    session.terminalBellNotificationTimer = setTimeout(() => {
-      session.terminalBellNotificationTimer = null
-      if (session.disposed) {
-        session.pendingTerminalBellNotification = false
-        return
-      }
-      if (session.hasPendingAgentTaskCompleteNotification()) {
-        return
-      }
-      session.pendingTerminalBellNotification = false
-      // Why: the hook lane's pending Done announces this burst's turn end, superseding the BEL as a pane completion does.
-      if (
-        isAgentTaskCompleteNotificationEnabled() &&
-        hasPendingHookLaneCompletion(session.cacheKey, session.transport.getPtyId())
-      ) {
-        return
-      }
-      session.deps.dispatchNotification({
-        source: 'terminal-bell',
-        paneKey: session.cacheKey,
-        ptyId: session.transport.getPtyId(),
-        workspaceOwner: captureNotificationTransportOwner(session.transport)
-      })
-    }, AGENT_TASK_COMPLETE_NOTIFICATION_GRACE_MS)
   }
 
   session.hasPendingAgentTaskCompleteNotification = (): boolean =>
@@ -287,7 +236,6 @@ export function installPanePtyVisibilityBind(session: ConnectPanePtySession): vo
       clearTimeout(session.agentTaskCompleteNotificationMaxTimer)
       session.agentTaskCompleteNotificationMaxTimer = null
     }
-    session.hookOwnedIdleAbsorbsBell = false
     if (session.agentTaskCompleteStatusUnsubscribe !== null) {
       session.agentTaskCompleteStatusUnsubscribe()
       session.agentTaskCompleteStatusUnsubscribe = null
@@ -297,22 +245,12 @@ export function installPanePtyVisibilityBind(session: ConnectPanePtySession): vo
   session.syncAgentTaskCompleteTrackingEnabled = (): boolean => {
     const enabled = isAgentTaskCompleteTrackingEnabled()
     const osNotificationsEnabled = isAgentTaskCompleteNotificationEnabled()
-    if (
-      !osNotificationsEnabled &&
-      session.wasAgentTaskCompleteOsNotificationEnabled &&
-      session.pendingTerminalBellNotification
-    ) {
-      session.scheduleTerminalBellNotification()
-    }
     if (!enabled && session.wasAgentTaskCompleteTrackingEnabled) {
       // Why: disabling every completion consumer is an event-time boundary.
       // Drop pending alerts while preserving accepted-hook lifecycle state.
       session.agentTaskCompleteNotificationGeneration += 1
       session.requiresFreshWorkingForAgentTaskCompleteNotification = true
       session.clearPendingAgentTaskCompleteNotification()
-      if (session.pendingTerminalBellNotification) {
-        session.scheduleTerminalBellNotification()
-      }
     } else if (enabled && !session.wasAgentTaskCompleteTrackingEnabled) {
       // Why: a pane may have observed work while all completion consumers were
       // disabled. Re-enabling should not let the next idle event report old work.

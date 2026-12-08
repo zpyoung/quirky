@@ -89,6 +89,10 @@ import {
   type CompareAndSetConversationName,
   setAgentSessionRecordConversationName
 } from './agent-session-record-conversation-name'
+import {
+  applyAgentMentionHandleChoice,
+  type AgentMentionHandleChoice
+} from './agent-session-record-mention-handle'
 
 export const AGENT_SESSION_LEASE_TTL_MS = 30_000,
   AGENT_SESSION_LEASE_RENEW_INTERVAL_MS = 10_000
@@ -179,6 +183,16 @@ export class AgentSessionRecordStore {
 
   compareAndSetConversationName: CompareAndSetConversationName = (sessionId, name, expected) =>
     compareAndSetAgentSessionRecordName((apply) => this.mutate(sessionId, apply), name, expected)
+
+  /** Unfenced like the name. One transaction reads every other record's handle and writes this
+   *  one, so two assignments can never store the same handle. Null when no such record exists. */
+  assignMentionHandle = (
+    sessionId: string,
+    choose: AgentMentionHandleChoice
+  ): Promise<AgentSessionRecord | null> =>
+    this.transact((draft) =>
+      applyAgentMentionHandleChoice(draft.records, sessionId, choose, Date.now())
+    )
 
   /** Unfenced like the name: it records where a launch ran and never contends with the lease. */
   pinLaunchDirectory = (sessionId: string, launchDirectory: string): Promise<AgentSessionRecord> =>

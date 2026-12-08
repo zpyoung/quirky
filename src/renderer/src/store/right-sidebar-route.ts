@@ -43,7 +43,6 @@ export function normalizeRightSidebarRoute(
     tab === 'explorer' ||
     tab === 'vault' ||
     tab === 'session-info' ||
-    tab === 'ask' ||
     tab === 'workspaces' ||
     tab === 'pr-checks' ||
     tab === 'source-control' ||
@@ -52,10 +51,12 @@ export function normalizeRightSidebarRoute(
     tab === 'issues' ||
     tab === 'ledger' ||
     tab === 'workstream' ||
-    tab === 'avatar'
+    tab === 'avatar' ||
+    tab === 'needs-you' ||
+    tab === 'ask'
   ) {
-    // Why: Issues replaced the Ledger tab; a persisted 'ledger' selection should land on it.
-    const route = tab === 'ledger' ? 'issues' : tab
+    // Why: Issues replaced Ledger and Needs you replaced Questions; persisted selections land on them.
+    const route = tab === 'ledger' ? 'issues' : tab === 'ask' ? 'needs-you' : tab
     return {
       rightSidebarTab: route,
       rightSidebarExplorerView:

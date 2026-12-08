@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { needsYouResolutionSchema } from '../needs-you/needs-you-schema'
 import { openEnum, salvagingArray } from '../zod-salvage'
 import type { NotificationDispatchRequest } from '../notification-settings-types'
 import { AVATAR_RULE_CONDITION_VALUES } from './avatar-floor-lifting'
@@ -31,7 +32,9 @@ import {
   type AvatarTarget,
   type DirectNotice,
   type InboxItem,
+  type InboxItemAnswerOption,
   type InboxItemInput,
+  type InboxItemOrigin,
   type InboxItemSource,
   type RuleScope,
   type ScreenContext
@@ -177,6 +180,26 @@ const inboxItemSourceSchema: z.ZodType<InboxItemSource, unknown> = z.looseObject
   worktreeId: z.string().optional()
 })
 
+const inboxItemOriginSchema: z.ZodType<InboxItemOrigin, unknown> = z.looseObject({
+  hostLabel: z.string().optional(),
+  projectLabel: z.string().nullable(),
+  workspaceLabel: z.string().nullable(),
+  // a kind a newer build adds reads as a git worktree, the common case
+  workspaceKind: openEnum(['git', 'folder-workspace'], 'git').nullable(),
+  worktreeId: z.string().nullable(),
+  paneKey: z.string().nullable(),
+  workstreamId: z.string().nullable(),
+  workstreamLabel: z.string().nullable(),
+  loopLabel: z.string().nullable(),
+  agentLabel: z.string().nullable()
+})
+
+const inboxItemAnswerOptionSchema: z.ZodType<InboxItemAnswerOption, unknown> = z.looseObject({
+  id: z.string(),
+  label: z.string(),
+  recommended: z.boolean().optional()
+})
+
 const inboxItemInputShape = {
   kind: openEnum(INBOX_ITEM_KIND_VALUES, 'ask'),
   source: inboxItemSourceSchema,
@@ -185,7 +208,12 @@ const inboxItemInputShape = {
   blocked: z.boolean(),
   informational: z.boolean(),
   holdKey: z.string(),
-  directNotice: directNoticeSchema.nullable()
+  directNotice: directNoticeSchema.nullable(),
+  origin: inboxItemOriginSchema.optional(),
+  title: z.string().optional(),
+  answerOptions: z.array(inboxItemAnswerOptionSchema).optional(),
+  command: z.string().optional(),
+  context: z.string().optional()
 }
 
 export const inboxItemInputSchema: z.ZodType<InboxItemInput, unknown> =
@@ -202,7 +230,8 @@ export const inboxItemSchema: z.ZodType<InboxItem, unknown> = z.looseObject({
   batchId: z.string().nullable(),
   settledBy: z.looseObject({ ruleId: z.string(), actions: z.array(z.string()) }).nullable(),
   createdAt: z.number(),
-  updatedAt: z.number()
+  updatedAt: z.number(),
+  resolution: needsYouResolutionSchema.nullish()
 })
 
 export const avatarLogEntrySchema: z.ZodType<AvatarLogEntry, unknown> = z.looseObject({

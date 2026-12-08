@@ -47,6 +47,9 @@ import { PlanChip } from './PlanChip'
 import { Prose } from './Prose'
 import { ReasoningRow } from './ReasoningRow'
 import { SkillUseRow } from './SkillUseRow'
+import { MentionRow } from './MentionRow'
+import { PingTurnMessage } from './PingTurnMessage'
+import { readNativeChatPingTurn } from '../../../../../shared/native-chat-ping-turn'
 import { SwitchRow } from './SwitchRow'
 import { TurnActionsMenu } from './TurnActionsMenu'
 import { TurnBlockFrame } from './TurnBlockFrame'
@@ -71,12 +74,17 @@ function userText(message: AgentJournalMessageItem): { text: string; images: str
   return { text, images }
 }
 
-/** The turn as plain text for Copy: the owner's message, then the agent's prose. */
+function userCopyText(message: AgentJournalMessageItem): string {
+  const { text } = userText(message)
+  return (
+    readNativeChatPingTurn({ from: message.from, text })?.text ??
+    parseScreenContextEnvelope(text).rest
+  )
+}
+
+/** The turn as plain text for Copy: the owner's message (a ping's own words), then the agent's prose. */
 function turnCopyText(turn: ChatTurn): string {
-  const user =
-    turn.user?.body.kind === 'message'
-      ? parseScreenContextEnvelope(userText(turn.user.body).text).rest
-      : ''
+  const user = turn.user?.body.kind === 'message' ? userCopyText(turn.user.body) : ''
   const prose = turn.blocks.flatMap((block) => (block.type === 'prose' ? [block.text] : []))
   return [user, ...prose].filter((part) => part !== '').join('\n\n')
 }
@@ -88,6 +96,10 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
     return null
   }
   const { text: sent, images } = userText(user.body)
+  const ping = readNativeChatPingTurn({ from: user.body.from, text: sent })
+  if (ping) {
+    return <PingTurnMessage ping={ping} />
+  }
   const brainstormEvent = parseBrainstormEventTurn(sent)
   if (brainstormEvent) {
     return (
@@ -205,6 +217,8 @@ function BlockView({
       return <SwitchRow item={block.item} readFullItem={readFullItem} />
     case 'skill-use':
       return <SkillUseRow item={block.item} sessionId={sessionId} target={target} />
+    case 'mention':
+      return <MentionRow item={block.item} />
     case 'peer-card':
       return <PeerCardRow item={block.item} continueToLead={block.continueToLead} />
     case 'debate-round':
@@ -281,6 +295,7 @@ function blockKey(block: ChatBlock, index: number): string {
     case 'fork':
     case 'mode':
     case 'plan':
+    case 'mention':
     case 'skill-use':
     case 'status':
     case 'switch':

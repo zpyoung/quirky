@@ -4,6 +4,8 @@
  * legacy detail.
  */
 
+import { AGENT_MENTION_ERROR_CODES as MENTION } from '../agent-mention-types'
+
 export type StableErrorCode =
   | 'internal'
   | 'invalid_argument'
@@ -56,7 +58,21 @@ const LEGACY_CODE_TO_STABLE: Readonly<Record<string, { code: StableErrorCode; re
     selector_ambiguous: { code: 'conflict' },
     terminal_handle_stale: { code: 'conflict' },
     stale_delivery: { code: 'conflict' },
-    conflict: { code: 'conflict' }
+    conflict: { code: 'conflict' },
+    [MENTION.handleInvalid]: { code: 'invalid_argument' },
+    [MENTION.handleReserved]: { code: 'invalid_argument' },
+    [MENTION.self]: { code: 'invalid_argument' },
+    [MENTION.textEmpty]: { code: 'invalid_argument' },
+    [MENTION.senderUnknown]: { code: 'invalid_argument' },
+    [MENTION.handleUnknown]: { code: 'not_found' },
+    [MENTION.replyUnknown]: { code: 'not_found' },
+    [MENTION.handleTaken]: { code: 'conflict' },
+    [MENTION.targetUnreachable]: { code: 'unavailable' },
+    [MENTION.targetUnsupported]: { code: 'unavailable' },
+    [MENTION.undelivered]: { code: 'unavailable' },
+    // not conflict: its generic next step says retry, and these refusals tell the agent to stop and ask the user
+    [MENTION.loopGuard]: { code: 'unauthorized' },
+    [MENTION.rateLimited]: { code: 'unauthorized' }
   }
 
 /**

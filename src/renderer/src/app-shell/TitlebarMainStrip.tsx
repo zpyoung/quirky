@@ -2,7 +2,7 @@ import { Minimize2, PanelRight } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { TOGGLE_TERMINAL_PANE_EXPAND_EVENT } from '@/constants/terminal'
-import { ActivityTitlebarControls } from '../components/activity/ActivityTitlebarControls'
+import { NeedsYouTitlebarCount } from '../components/needs-you/NeedsYouTitlebarCount'
 import { useShortcutLabel } from '../hooks/useShortcutLabel'
 import { useAppStore } from '../store'
 import { hasCustomTitleBar } from './app-window-chrome'
@@ -46,14 +46,13 @@ export function TitlebarMainStrip({ layout }: { layout: AppChromeLayout }): Reac
 
   return (
     <>
-      {layout.activeView === 'activity' ? (
-        <ActivityTitlebarControls />
-      ) : layout.creationLayoutActive ? null : (
+      {layout.creationLayoutActive ? null : (
         <div
           id="titlebar-tabs"
           className={`flex flex-1 min-w-0 self-stretch${!layout.workspaceChromeActive ? ' invisible pointer-events-none' : ''}`}
         />
       )}
+      <NeedsYouTitlebarCount />
       {layout.showTitlebarExpandButton && (
         <Tooltip>
           <TooltipTrigger asChild>

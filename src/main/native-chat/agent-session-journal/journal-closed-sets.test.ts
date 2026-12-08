@@ -114,6 +114,7 @@ const SNAPSHOT = {
     'row.kind': ['dispatch', 'epoch', 'item', 'lifecycle-batch', 'submission', 'tombstone'],
     'row.mutations[].kind': ['item', 'tombstone'],
     'body.contextUsage.used.kind': ['estimate', 'report', 'unknown'],
+    'body.direction': ['incoming', 'outgoing'],
     'body.contextUsage.used.categories[].deferred': [true],
     'body.status': ['approved', 'not-answered', 'revised', 'waiting'],
     'body.reason': ['feedback', 'mode-switch', 'restarted', 'stopped'],
@@ -128,7 +129,7 @@ const SNAPSHOT = {
     'body.handoff.state': ['fresh-fallback', 'pending', 'sent'],
     'body.handoff.kind': ['catch-up', 'full'],
     'body.handoff.reason': ['account-gone', 'catch-up-too-large', 'not-resumable'],
-    'body.origin': ['agent', 'fork', 'picked', 'rewind', 'switch'],
+    'body.origin': ['agent', 'fork', 'picked', 'rewind', 'switch', 'user'],
     'body.source.kind': ['personal', 'plugin', 'project', 'quirky']
   },
   catchAll: ['body.blocks[].type', 'body.subject.kind', 'body.threadGoal.state', 'body.kind']

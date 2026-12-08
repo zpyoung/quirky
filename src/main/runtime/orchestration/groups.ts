@@ -1,4 +1,8 @@
 import type { TuiAgent } from '../../../shared/tui-agent'
+import {
+  ORCHESTRATION_AGENT_NAME_GROUPS,
+  type OrchestrationAgentNameGroup
+} from '../../../shared/orchestration-agent-name-groups'
 import type { OrchestrationAddressableAgent } from './structured-worker-group-addressing'
 
 // Why: group addresses enable broadcast messaging to logical groups of agents.
@@ -7,19 +11,9 @@ import type { OrchestrationAddressableAgent } from './structured-worker-group-ad
 // candidates: the sender's Run for every group but `@worktree:<id>`, which names one
 // workspace explicitly. There is no host-wide candidate set.
 
-const AGENT_NAME_GROUPS = [
-  'claude',
-  'openclaude',
-  'codex',
-  'opencode',
-  'mimo',
-  'gemini',
-  'droid',
-  'grok',
-  'cursor'
-] as const
+const AGENT_NAME_GROUPS = ORCHESTRATION_AGENT_NAME_GROUPS
 
-type AgentNameGroup = (typeof AGENT_NAME_GROUPS)[number]
+type AgentNameGroup = OrchestrationAgentNameGroup
 
 export function isGroupAddress(to: string): boolean {
   return to.startsWith('@')

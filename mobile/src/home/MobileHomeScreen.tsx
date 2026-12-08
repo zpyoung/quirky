@@ -11,6 +11,7 @@ import { getHostListActionSheetActions } from '../host-list-action-sheet-actions
 import { hostNewWorktreeRoute } from '../host-route-action-state'
 import { hostRouteWithNotice } from '../host-route-notice'
 import { useResponsiveLayout } from '../layout/responsive-layout'
+import { useNeedsYouCapabilityProbe, useNeedsYouHostId } from '../needs-you/needs-you-capable-hosts'
 import { RootTabBar } from '../navigation/RootTabBar'
 import { triggerMediumImpact } from '../platform/haptics'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
@@ -62,11 +63,13 @@ export function MobileHomeScreen() {
   const insets = useSafeAreaInsets()
   const pairedHostIds = useMemo(() => data.hostCatalog.map((host) => host.id), [data.hostCatalog])
   useAvatarCapabilityProbe(data.allClients)
+  useNeedsYouCapabilityProbe(data.allClients)
   const avatarHostId = useAvatarHostId(pairedHostIds)
+  const needsYouHostId = useNeedsYouHostId(pairedHostIds)
   const { router } = data
   const openAvatar = useCallback(() => router.replace('/avatar'), [router])
   useAvatarDefaultTab(avatarHostId, openAvatar)
-  const bottomInset = avatarHostId === null ? insets.bottom : 0
+  const bottomInset = avatarHostId === null && needsYouHostId === null ? insets.bottom : 0
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const openMobileHostEdit = useOpenMobileHostEdit()
   const openMobileTasks = useOpenMobileTasks()

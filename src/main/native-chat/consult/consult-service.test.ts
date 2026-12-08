@@ -818,7 +818,8 @@ describe('roster', () => {
       ['fable', 'claude-fable-5-2', true, null],
       ['claude/', '', false, null],
       ['codex/', '', false, "Codex isn't installed on this host"],
-      ['omp/', '', false, null]
+      ['omp/', '', false, null],
+      ['antigravity/', '', false, null]
     ])
   })
 })

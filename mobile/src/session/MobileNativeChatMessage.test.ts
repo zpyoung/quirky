@@ -23,6 +23,7 @@ import { colors, typography } from '../theme/mobile-theme'
 import { ANSWERED_PROMPT_ITEMS } from './mobile-native-chat-answered-prompts.test-fixture'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
 import { styles } from './mobile-native-chat-message-styles'
+import type { AgentJournalMentionItem } from '../../../src/shared/agent-session-mention-item'
 
 vi.mock('react-native', async () => {
   const React = await import('react')
@@ -56,6 +57,7 @@ vi.mock('lucide-react-native', () => ({
   AlertCircle: 'AlertCircle',
   AlertTriangle: 'AlertTriangle',
   ArrowUp: 'ArrowUp',
+  AtSign: 'AtSign',
   Bot: 'Bot',
   Brain: 'Brain',
   Check: 'Check',
@@ -462,6 +464,79 @@ describe('MobileNativeChatMessage', () => {
       (node) => String(node.type) === 'View' && Array.isArray(node.props.style)
     )
     expect(rows.some((row) => row.props.style.includes(styles.rowUser))).toBe(false)
+  })
+
+  describe('agent pings by handle', () => {
+    const neon = { handle: 'neon', sessionId: null, terminalHandle: null, agent: null, name: null }
+    const mention = (
+      direction: AgentJournalMentionItem['direction'],
+      replyTo?: string
+    ): AgentJournalMentionItem => ({
+      kind: 'mention',
+      direction,
+      pingId: 'ping_1',
+      ...(replyTo ? { replyTo } : {}),
+      origin: 'user',
+      peer: neon,
+      text: 'check the failing test',
+      hop: 0
+    })
+    const renderMention = (item: AgentJournalMentionItem): ReactTestRenderer => {
+      const message = projectStructuredItemToNativeChat({
+        itemId: 'm1',
+        revision: 1,
+        sequence: 1,
+        observedAt: 1,
+        body: item
+      })!
+      act(() => {
+        renderer = create(createElement(MobileNativeChatMessage, { message, mention: item }))
+      })
+      return renderer!
+    }
+
+    it.each([
+      ['outgoing', undefined, 'To @@neon'],
+      ['outgoing', 'ping_0', 'Reply to @@neon'],
+      ['incoming', 'ping_0', 'Reply from @@neon']
+    ] as const)(
+      'draws a %s mention as its heading and text, not the status-row stand-in',
+      (direction, replyTo, heading) => {
+        const tree = renderMention(mention(direction, replyTo))
+        expect(textIn(tree.root)).toEqual([heading])
+        expect(markdownIn(tree.root)).toEqual(['check the failing test'])
+      }
+    )
+
+    it("names a ping turn by the sender's handle, apart from the person's bubble", () => {
+      const ping = (replyTo: string | null): NativeChatMessage => ({
+        ...userMessage([{ type: 'text', text: '[Quirky ping from @alpha (chat)]' }]),
+        from: {
+          kind: 'agent',
+          senders: [
+            {
+              party: { address: 'session:a', terminalHandle: null, quirkySessionId: null },
+              name: '@alpha'
+            }
+          ],
+          orchestration: {
+            message: 'ping',
+            pingId: 'ping_2',
+            replyTo,
+            hop: 1,
+            origin: 'agent',
+            handle: 'alpha'
+          }
+        }
+      })
+      expect(textIn(render(ping(null)).root)[0]).toBe('Ping from @@alpha')
+      const reply = render(ping('ping_1'))
+      expect(textIn(reply.root)[0]).toBe('Reply from @@alpha')
+      const rows = reply.root.findAll(
+        (node) => String(node.type) === 'View' && Array.isArray(node.props.style)
+      )
+      expect(rows.some((row) => row.props.style.includes(styles.rowUser))).toBe(false)
+    })
   })
 
   describe('a message the host recorded and did not deliver', () => {

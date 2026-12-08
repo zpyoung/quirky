@@ -8,6 +8,7 @@ import { holdForYou } from './avatar-floor-hold'
 import { AvatarQuestionAnswerer } from './avatar-question-answer'
 import { AvatarGate, type AvatarHoldPort, type AvatarSessionPort } from './avatar-gate'
 import { bindAvatarSettlement } from '../runtime/rpc/methods/avatar'
+import { bindNeedsYouAnswers } from '../runtime/rpc/methods/needs-you'
 import { createAvatarRpcPort, createUserItemActionRunner } from './avatar-rpc-dispatch'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import { AvatarSettlement, type AvatarSettlementDeps } from './avatar-settle'
@@ -131,8 +132,9 @@ export function onAvatarItemResolved(runtime: QuirkyRuntimeService, listener: ()
 }
 
 /**
- * Binds your `avatar.answer|reopen|ruleConfirm|ruleRemove` to this runtime's stores. They work
- * whether or not the avatar session runs, so the down pane can still answer items.
+ * Binds your `avatar.answer|reopen|ruleConfirm|ruleRemove`, and the answers `needsYou.answer`
+ * delegates to, to this runtime's stores. They work whether or not the avatar session runs, so
+ * the down pane can still answer items.
  */
 export function bindAvatarUserMethods(
   runtime: QuirkyRuntimeService,
@@ -150,9 +152,11 @@ export function bindAvatarUserMethods(
     onResolved: () => resolvedListeners.get(runtime)?.(),
     repoPath: (repoId) => runtime.listRepos().find((repo) => repo.id === repoId)?.path ?? null
   })
-  bindAvatarSettlement(runtime, {
+  const binding = {
     settlement,
-    userRunner: (context) =>
+    userRunner: (context: Parameters<typeof createUserItemActionRunner>[1]) =>
       createUserItemActionRunner({ runtime, userDataPath: options.userDataPath() }, context)
-  })
+  }
+  bindAvatarSettlement(runtime, binding)
+  bindNeedsYouAnswers(runtime, binding)
 }

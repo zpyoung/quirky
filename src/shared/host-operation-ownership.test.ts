@@ -18,6 +18,8 @@ describe('getHostOperationOwnership', () => {
     expect(getHostOperationOwnership('files.unwatch')).toBe('stream')
     expect(getHostOperationOwnership('events.subscribe')).toBe('stream')
     expect(getHostOperationOwnership('events.unsubscribe')).toBe('stream')
+    expect(getHostOperationOwnership('needsYou.subscribe')).toBe('stream')
+    expect(getHostOperationOwnership('needsYou.answer')).toBe('host')
     expect(getHostOperationOwnership('session.tabs.subscribeAll')).toBe('stream')
     expect(getHostOperationOwnership('accounts.list')).toBe('host')
     expect(getHostOperationOwnership('github.prChecks')).toBe('credential')

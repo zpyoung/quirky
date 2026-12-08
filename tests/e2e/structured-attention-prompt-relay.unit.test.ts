@@ -28,7 +28,6 @@ import type {
 import type { AgentJournalRenderItem } from '../../src/shared/agent-session-journal-types'
 import {
   agentSessionPromptAttentionKey,
-  agentSessionAttentionSubjectPrefix,
   type AgentSessionAttentionEdge
 } from '../../src/shared/agent-session-attention'
 import {
@@ -56,7 +55,6 @@ describe('Delayed remote prompt delivery', () => {
       readNotificationSettings: () => NOTIFICATION_SETTINGS,
       findActiveWindow: () => null,
       isWindowVisible: () => true,
-      setTrayAttention: () => {},
       isNotificationSupported: () => false,
       dispatchMobileNotification: relay.dispatch.bind(relay),
       readAuthorizationStatus: async () => 'authorized',
@@ -358,50 +356,6 @@ describe('Delayed remote prompt delivery', () => {
       expect(await relay.liveDeliveries()).toHaveLength(1)
     }
   )
-
-  it.each(['success', 'failure'] as const)(
-    'prompt read coverage leaves independent %s completion delivery unchanged',
-    async (outcome) => {
-      const relay = await mountPausedRelay()
-      act(() => {
-        addPrompt('A')
-        publishView()
-      })
-      await waitFor(() => expect(dismissIds()).toHaveLength(1))
-      act(() => {
-        fixture.items = fixture.items.map((item): AgentJournalRenderItem => {
-          if (item.body.kind === 'turn') {
-            return {
-              ...item,
-              revision: item.revision + 1,
-              body: { ...item.body, state: 'completed', outcome }
-            }
-          }
-          if (outcome === 'success' && item.body.kind === 'approval') {
-            return {
-              ...item,
-              revision: item.revision + 1,
-              body: { ...item.body, resolution: { ...item.body.resolution, state: 'resolved' } }
-            }
-          }
-          return item
-        })
-        fixture.sequence += 1
-        fixture.hostFeed.observe(SESSION)
-        publishView()
-      })
-      await act(async () => {})
-      expect(relay.edges.at(-1)).toMatchObject({ type: 'completion', completion: { outcome } })
-      await act(async () => relay.release())
-      expect(relay.relayEvents).toMatchObject([
-        {
-          type: 'notification',
-          notificationId: `${agentSessionAttentionSubjectPrefix(SCOPE, SESSION)}turn:turn-1`
-        }
-      ])
-      expect(await relay.liveDeliveries()).toHaveLength(1)
-    }
-  )
 })
 
 describe('Remote prompt settlement', () => {
@@ -415,7 +369,6 @@ describe('Remote prompt settlement', () => {
       readNotificationSettings: () => NOTIFICATION_SETTINGS,
       findActiveWindow: () => null,
       isWindowVisible: () => false,
-      setTrayAttention: () => {},
       isNotificationSupported: () => false,
       dispatchMobileNotification: relay.dispatch.bind(relay),
       readAuthorizationStatus: async () => 'authorized',
@@ -577,12 +530,6 @@ describe('Remote prompt settlement', () => {
       await waitFor(async () => expect(await relay.live('prompt')).toEqual([]))
       expect(readCalls()).toBe(0)
       expect(transport.settle).toHaveBeenCalledOnce()
-      // Prompt settlement never touches a completion alert.
-      const relayedCompletions = transport.dispatch.mock.calls.filter(
-        ([request]: [NotificationDispatchRequest]) =>
-          request.structuredOrigin?.cause.kind === 'completion'
-      )
-      expect(await relay.live('completion')).toHaveLength(relayedCompletions.length)
     }
   )
 

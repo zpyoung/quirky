@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatCliError, reportCliError } from './cli-error'
-import { RuntimeClientError } from './runtime/types'
+import { RuntimeClientError, RuntimeRpcFailureError } from './runtime/types'
 
 const PLACEHOLDER_NEXT = [{ command: 're-run with --yes', why: 'confirms the effects listed' }]
 
@@ -85,5 +85,96 @@ describe('needs_confirmation next step', () => {
     })
     const { error } = JSON.parse(String(logSpy.mock.calls[0][0]))
     expect(error.data.next).toEqual(PLACEHOLDER_NEXT)
+  })
+})
+
+describe('agent mention refusals', () => {
+  let logSpy: ReturnType<typeof vi.spyOn>
+
+  beforeEach(() => {
+    logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    logSpy.mockRestore()
+  })
+
+  // the runtime forwards an AgentMentionError's own code with no data
+  function refusal(code: string, message: string): RuntimeRpcFailureError {
+    return new RuntimeRpcFailureError({
+      id: 'req-1',
+      ok: false,
+      error: { code, message },
+      _meta: { runtimeId: 'runtime-1' }
+    })
+  }
+
+  function printedJson(
+    error: unknown,
+    rawArgs: string[]
+  ): {
+    code: string
+    message: string
+    data?: { reason?: string; next?: { command: string; why: string }[] }
+  } {
+    reportCliError(error, true, { commandPath: rawArgs.slice(0, 2), rawArgs })
+    return JSON.parse(String(logSpy.mock.calls[0][0])).error
+  }
+
+  const STOP =
+    'Quirky stopped this ping: 6 pings in a minute is the limit. Stop pinging and ask the user how to continue.'
+
+  it.each(['mention_loop_guard', 'mention_rate_limited'])(
+    '%s is unauthorized, keeps the stop-and-ask message, and offers no retry',
+    (code) => {
+      const error = printedJson(refusal(code, STOP), ['chat', 'ping', '@neon', '--text', 'hi'])
+      expect(error.code).toBe('unauthorized')
+      expect(error.data?.reason).toBe(code)
+      expect(error.message).toBe(STOP)
+      expect(error.data?.next).toBeUndefined()
+    }
+  )
+
+  it('keeps the stop-and-ask message in human output', () => {
+    expect(
+      formatCliError(refusal('mention_loop_guard', STOP), { commandPath: ['chat', 'ping'] })
+    ).toBe(STOP)
+  })
+
+  it('points a taken handle at the handle list', () => {
+    const error = printedJson(
+      refusal('mention_handle_taken', 'Another agent already goes by @alpha.'),
+      ['chat', 'handle', '@neon', 'alpha']
+    )
+    expect(error.code).toBe('conflict')
+    expect(error.data?.reason).toBe('mention_handle_taken')
+    expect(error.data?.next).toEqual([{ command: 'quirky chat handles', why: expect.any(String) }])
+  })
+
+  it('offers the same ping without --reply-to when the replied-to ping is unknown', () => {
+    const error = printedJson(refusal('mention_reply_unknown', 'no such ping'), [
+      'chat',
+      'ping',
+      '@alpha',
+      '--reply-to',
+      'ping_abcdefgh',
+      '--text',
+      'four'
+    ])
+    expect(error.code).toBe('not_found')
+    expect(error.data?.next).toEqual([
+      { command: 'quirky chat ping @alpha --text four', why: expect.any(String) }
+    ])
+  })
+
+  it('reports an invalid handle as invalid_argument', () => {
+    const error = printedJson(refusal('mention_handle_invalid', 'bad'), [
+      'chat',
+      'handle',
+      '@neon',
+      'Bad_Name'
+    ])
+    expect(error.code).toBe('invalid_argument')
+    expect(error.data?.reason).toBe('mention_handle_invalid')
   })
 })

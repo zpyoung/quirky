@@ -12,7 +12,10 @@ import * as Linking from 'expo-linking'
 import { colors } from '../src/theme/mobile-theme'
 import { QuirkyLogo } from '../src/components/QuirkyLogo'
 import { RpcClientProvider } from '../src/transport/client-context'
-import { getNotificationNavigationTarget } from '../src/notifications/notification-routing'
+import {
+  getNotificationNavigationTarget,
+  withNeedsYouItemId
+} from '../src/notifications/notification-routing'
 import { useOpenNotificationRoute } from '../src/notifications/use-open-notification-route'
 import {
   isRemotePushTrigger,
@@ -141,7 +144,7 @@ export default function RootLayout() {
         hosts ?? [],
         isRemotePushTrigger(notification.request.trigger)
       )
-      return getNotificationNavigationTarget(routeData, {
+      return getNotificationNavigationTarget(withNeedsYouItemId(routeData, data), {
         knownHostIds: hosts ? new Set(hosts.map((host) => host.id)) : undefined,
         credentialStatusByHostId: hosts
           ? new Map(hosts.map((host) => [host.id, host.credentialStatus]))
@@ -228,6 +231,7 @@ export default function RootLayout() {
                 headerTitle: () => <QuirkyLogo size={22} />
               }}
             />
+            <Stack.Screen name="needs-you" options={{ headerShown: false, animation: 'none' }} />
             <Stack.Screen name="avatar" options={{ headerShown: false, animation: 'none' }} />
             <Stack.Screen name="avatar-rules" options={{ headerShown: false }} />
             <Stack.Screen name="pair-scan" options={{ headerShown: false }} />

@@ -11,7 +11,7 @@ function createState(
   return {
     settings: {
       experimentalTerminalAttention: false,
-      notifications: { enabled: true, agentTaskComplete: true }
+      notifications: { enabled: true }
     },
     tabsByWorktree: {
       'wt-1': [{ id: 'tab-1', ptyId: 'pty-1', title: 'Terminal 1' }]
@@ -127,7 +127,7 @@ describe('agent hook completion store sync', () => {
       ...previous,
       settings: {
         experimentalTerminalAttention: false,
-        notifications: { enabled: false, agentTaskComplete: false }
+        notifications: { enabled: false }
       }
     })
     expect(shouldSyncAgentHookCompletionForStoreUpdate(trackingDisabled, previous)).toBe(false)

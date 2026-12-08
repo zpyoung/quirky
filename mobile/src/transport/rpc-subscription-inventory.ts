@@ -70,6 +70,14 @@ export const RPC_SUBSCRIPTION_SITES: readonly RpcSubscriptionSite[] = [
     release: 'params',
     coverage: { kind: 'unwritten-scenario' }
   },
+  // The host has no needsYou-unsubscribe call; it releases the stream when the socket closes, so
+  // one stream is kept per client instead of one per screen.
+  {
+    file: 'src/needs-you/needs-you-host-feed.ts',
+    method: 'needsYou.subscribe',
+    release: 'params',
+    coverage: { kind: 'unwritten-scenario' }
+  },
   // The browser tab's screencast. Frames are pixels, not JSON.
   {
     file: 'src/browser/use-mobile-browser-stream.ts',

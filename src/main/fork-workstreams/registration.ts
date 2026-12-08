@@ -7,7 +7,6 @@ import { ORCHESTRATION_CONTRACT_VERSION, RUNTIME_CAPABILITIES } from '../../shar
 import { isQuirkySessionId } from '../../shared/quirky-session-address'
 import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
 import {
-  folderWorkspaceKey,
   isWorkspaceKey,
   parseWorkspaceKey,
   worktreeWorkspaceKey
@@ -55,6 +54,8 @@ import { fetchTrackerBrief } from './workstream-tracker-brief'
 import { WorkstreamService, type WorkstreamPorts } from './workstream-service'
 import type { TerminalWorkerWait, WorkstreamAgentRole } from './workstream-service-ports'
 import type { OrchestratorRuntime } from './workstream-supervisor'
+import { registerWorkstreamPipelines } from './pipeline-registration'
+import { workspaceKeyForSession } from './pipeline-registration-ports'
 import { WorkstreamStore, workstreamDirectoryForDataFile } from './workstream-store'
 
 /** The name of the workstream whose home is this workspace, or null before the service exists. */
@@ -62,20 +63,6 @@ type WorkstreamNameLookup = (homeWorkspaceKey: WorkspaceKey) => Promise<string |
 
 const WORKSTREAMS_GROUP_NAME = 'Workstreams'
 const LIVE_WORKER_STATE = /^(starting|ready|start_unknown|stopping|stop_unknown)$/
-
-/** The key for a session's workspace, whether its record spells a folder id bare or as a key. */
-function workspaceKeyForSession(location: {
-  workspaceKind: string
-  workspaceId: string
-}): WorkspaceKey {
-  if (location.workspaceKind !== 'folder') {
-    return worktreeWorkspaceKey(location.workspaceId)
-  }
-  const scope = parseWorkspaceKey(location.workspaceId)
-  return folderWorkspaceKey(
-    scope?.type === 'folder' ? scope.folderWorkspaceId : location.workspaceId
-  )
-}
 
 /** Whether a member's worktree is still on its owning host; `'unverified'` when that host could not say. */
 async function memberExistsOnHost(
@@ -442,9 +429,13 @@ export function startWorkstreams(
     ...(isServeMode ? {} : { send: sendToTrustedUIRenderer }),
     notifyRemoteClients: () => runtime.notifyReposChangedForRemoteClients()
   })
-  supervision.start({
+  registerWorkstreamPipelines({
+    runtime,
+    store,
+    isServeMode,
     service,
     ports,
+    supervision,
     resumeOrchestrator: (args) => resumeOrchestratorInProcess(runtime, args, workstreamNameFor)
   })
   return service

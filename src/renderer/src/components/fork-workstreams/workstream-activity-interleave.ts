@@ -65,6 +65,7 @@ function blockObservedAt(
     case 'error':
     case 'file-change':
     case 'fork':
+    case 'mention':
     case 'mode':
     case 'plan':
     case 'skill-use':

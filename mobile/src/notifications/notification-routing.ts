@@ -19,6 +19,8 @@ function readNonEmptyString(value: unknown): string | null {
 export type NotificationNavigationTarget = Readonly<{
   hostId: string
   sessionTarget: HostStackRouteTarget | null
+  /** A blocking Needs you item the push is about; the tap opens the Needs you tab scrolled to it. */
+  needsYouItemId?: string
   credentialRecovery?: 'retry' | 're-pair'
 }>
 
@@ -29,6 +31,22 @@ export function notificationCredentialRecoveryRoute(
     return '/pair-scan'
   }
   return target.credentialRecovery === 'retry' ? '/' : null
+}
+
+/**
+ * Route data with the Needs you item the push names. A gateway push's route data is rebuilt from
+ * a fixed set of fields, so the item id is read from the raw push data (flat for FCM, under
+ * `quirky` for APNs) and added back; route data that names no host stays unrouted.
+ */
+export function withNeedsYouItemId(routeData: unknown, pushData: unknown): unknown {
+  if (typeof routeData !== 'object' || routeData === null || typeof pushData !== 'object') {
+    return routeData
+  }
+  const nested = pushData !== null && 'quirky' in pushData ? pushData.quirky : null
+  const source = typeof nested === 'object' && nested !== null ? nested : pushData
+  const needsYouItemId =
+    source !== null && 'needsYouItemId' in source ? readNonEmptyString(source.needsYouItemId) : null
+  return needsYouItemId === null ? routeData : { ...routeData, needsYouItemId }
 }
 
 export function getNotificationNavigationTarget(
@@ -53,6 +71,7 @@ export function getNotificationNavigationTarget(
   const executionHost = parseExecutionHostId(readNonEmptyString(record.executionHost))
   const credentialStatus = options.credentialStatusByHostId?.get(hostId)
   const workstreamId = readNonEmptyString(record.workstreamId)
+  const needsYouItemId = readNonEmptyString(record.needsYouItemId)
   const dashboardTarget: HostStackRouteTarget | null =
     workstreamId && options.liaisonCapableHostIds?.has(hostId)
       ? { name: '[hostId]/workstream/[workstreamId]', params: { hostId, workstreamId } }
@@ -69,6 +88,7 @@ export function getNotificationNavigationTarget(
             ...(executionHost?.kind === 'runtime' ? { executionHost: executionHost.id } : {})
           })
         : null),
+    ...(needsYouItemId ? { needsYouItemId } : {}),
     ...(credentialStatus === 'missing'
       ? { credentialRecovery: 're-pair' as const }
       : credentialStatus === 'temporarily-unavailable'

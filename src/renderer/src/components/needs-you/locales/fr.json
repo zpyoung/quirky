@@ -1,0 +1,153 @@
+{
+  "components": {
+    "needsYou": {
+      "floor": {
+        "irreversible": "Irréversible",
+        "scopeChange": "Change la portée",
+        "review": "À examiner avant de décider",
+        "back": "Tous les éléments",
+        "why": "Pourquoi il le demande",
+        "requester": "Ce qu’il a écrit",
+        "details": "Preuves et conséquences"
+      },
+      "answer": "Répondre…",
+      "sent": "« {{answer}} » envoyé.",
+      "sendFailed": "Impossible d’envoyer votre réponse.",
+      "details": "Détails",
+      "more": "Plus…",
+      "reply": "Écrire…",
+      "approved": "Approuvé",
+      "approve": "Approuver",
+      "rejectEllipsis": "Refuser…",
+      "recommended": "Recommandé",
+      "note": "Ajouter une note",
+      "notePlaceholder": "Ajouter une note",
+      "sendAnswer": "Envoyer la réponse",
+      "collapse": "Réduire",
+      "rejectReason": "Pourquoi pas ?",
+      "rejectReasonPlaceholder": "Pourquoi pas ? La source le lit.",
+      "rejected": "Refusé",
+      "sendRejection": "Envoyer le refus",
+      "sentAsk": "Réponse envoyée.",
+      "askGone": "Cette question n’attend plus.",
+      "empty": {
+        "agents_one": "{{count}} agent au travail",
+        "agents_other": "{{count}} agents au travail",
+        "projects_one": "sur {{count}} projet",
+        "projects_other": "sur {{count}} projets",
+        "title": "Rien ne vous attend",
+        "status": "{{agents}} {{projects}}.",
+        "lastAnswered": "Votre dernière réponse date de {{ago}}.",
+        "openRecent": "Ouvrir Récents"
+      },
+      "banner": {
+        "noContact": "Aucun contact avec {{host}}",
+        "noContactAt": "Aucun contact avec {{host}}. Dernier contact {{ago}}.",
+        "noContactDetail": "Ses éléments réapparaissent à sa reconnexion. Le travail sur cet hôte peut continuer.",
+        "olderUnknown": "{{host}} utilise une ancienne version de Quirky. Seules ses questions en attente s’affichent ici.",
+        "older": "{{host}} utilise Quirky {{version}}. Seules ses questions en attente s’affichent ici.",
+        "olderDetail": "Mettez-le à jour pour voir les autorisations, les décisions et les mises à jour."
+      },
+      "clearFailed": "Impossible d’effacer cette mise à jour.",
+      "waiting": "Vous attendent",
+      "oldestFirst": "le plus ancien d’abord",
+      "held": {
+        "title": "L’avatar examine",
+        "note": "pas encore comptés",
+        "tag": "L’avatar s’en occupe",
+        "hint": "Répondre ici le retire à l’avatar."
+      },
+      "updates": "Mises à jour",
+      "clearAll": "Tout effacer",
+      "title": "Vous attendent",
+      "recent": {
+        "tab": "Récents",
+        "today": "Aujourd’hui",
+        "yesterday": "Hier",
+        "emptyTitle": "Rien au cours des 7 derniers jours",
+        "loading": "Chargement…",
+        "emptyDetail": "Les éléments traités et effacés apparaissent ici avec la réponse et son auteur.",
+        "answered": "Répondu",
+        "cleared": "Effacé",
+        "opened": "à l’ouverture",
+        "checksGreen": "vérifications réussies",
+        "cancelled": "Annulé",
+        "withdrawn": "Retiré",
+        "timedOut": "expiré",
+        "sourceGone": "sa source n’existe plus",
+        "resolved": "Résolu"
+      },
+      "cancelFailed": "Impossible d’annuler à la source.",
+      "moreActions": "Plus d’actions",
+      "count": {
+        "none": "Rien ne vous attend",
+        "one": "{{count}} vous attend",
+        "other": "{{count}} vous attendent",
+        "tooltip": "Ouvrir Vous attendent"
+      },
+      "fixPrompt": "Ces vérifications échouent sur cette branche. Trouvez la cause et corrigez-la.\n\n{{checks}}",
+      "askAgentToFix": "Demander à un agent de corriger",
+      "done": "Terminé",
+      "late": {
+        "phone": "Répondu sur votre téléphone.",
+        "phoneWith": "Répondu sur votre téléphone : {{answer}}",
+        "terminal": "Répondu dans le terminal.",
+        "terminalWith": "Répondu dans le terminal : {{answer}}",
+        "chat": "Répondu dans le chat.",
+        "chatWith": "Répondu dans le chat : {{answer}}",
+        "elsewhere": "Répondu dans une autre fenêtre.",
+        "elsewhereWith": "Répondu dans une autre fenêtre : {{answer}}",
+        "avatar": "L’avatar a répondu.",
+        "avatarWith": "L’avatar a répondu : {{answer}}",
+        "gone": "C’est déjà terminé."
+      },
+      "glyph": {
+        "failed": "Échec",
+        "merged": "Fusionné",
+        "ready": "Prêt à fusionner",
+        "finished": "Terminé"
+      },
+      "cancel": {
+        "question": "Annuler la question",
+        "loop": "Arrêter la boucle",
+        "agent": "Arrêter l’agent",
+        "chat": "Arrêter le chat"
+      },
+      "goTo": {
+        "workstream": "Aller au flux de travail",
+        "loop": "Aller à la boucle",
+        "watcher": "Aller au surveillant",
+        "pr": "Aller à la PR",
+        "chat": "Ouvrir le chat",
+        "terminal": "Aller au terminal",
+        "default": "Aller à la source"
+      },
+      "surface": {
+        "phone": "téléphone",
+        "terminal": "terminal",
+        "chat": "chat",
+        "desktop": "bureau"
+      },
+      "answerer": {
+        "you": "Vous · {{surface}}",
+        "avatar": "Avatar",
+        "rule": "Avatar · règle"
+      },
+      "host": {
+        "thisComputer": "Cet ordinateur"
+      },
+      "wait": {
+        "seconds": "{{count}} s",
+        "minutes": "{{count}} min",
+        "hours": "{{count}} h",
+        "days": "{{count}} j"
+      },
+      "ago": {
+        "justNow": "à l’instant",
+        "minutes": "il y a {{count}} min",
+        "hours": "il y a {{count}} h",
+        "days": "il y a {{count}} j"
+      }
+    }
+  }
+}

@@ -19,7 +19,8 @@ import {
   PanelsTopLeft,
   Play,
   SquareTerminal,
-  TabletSmartphone
+  TabletSmartphone,
+  Workflow
 } from 'lucide-react'
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
 
@@ -38,6 +39,26 @@ export function buildWorkflowSettingsSections(
       ),
       icon: CalendarClock,
       searchEntries: getAutomationsSettingsSearchEntries(),
+      group: 'workflows'
+    },
+    {
+      id: 'pipelines',
+      title: translate('settings.pipelines.title', 'Pipelines'),
+      description: translate(
+        'settings.pipelines.description',
+        'Define workstream stages, casts, gates, rounds, and skip conditions.'
+      ),
+      icon: Workflow,
+      searchEntries: [
+        {
+          title: translate('settings.pipelines.search.stages', 'Pipeline stages and gates'),
+          description: translate(
+            'settings.pipelines.search.stagesDescription',
+            'Configure workstream stages, agent casts, evidence gates, rounds, handoffs, skip conditions, and limits.'
+          ),
+          keywords: ['pipeline', 'stages', 'gate', 'rounds', 'cast', 'yaml', 'limits']
+        }
+      ],
       group: 'workflows'
     },
     {

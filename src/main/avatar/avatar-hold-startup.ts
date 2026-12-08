@@ -9,6 +9,9 @@ import { getActiveNotificationDeliveryService } from '../notifications/notificat
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { bindAvatarInbox } from '../runtime/rpc/methods/avatar-inbox'
+import { bindNeedsYouFeed } from '../runtime/rpc/methods/needs-you'
+import { NeedsYouFeed } from '../needs-you/needs-you-feed'
+import { NeedsYouLedger, setNeedsYouLedger } from '../needs-you/needs-you-ledger'
 import { avatarHoldFor } from './avatar-authority'
 import {
   createAvatarDirectDelivery,
@@ -103,7 +106,8 @@ function remoteRelease(runtime: QuirkyRuntimeService, userDataPath: string): Ava
 
 /**
  * Builds this host's hold, inert until a presence lease arrives, and serves `avatarInbox.*` from
- * it. The desktop keeps items in `avatar.db`, where its inbox reads them, and attaches the hold to
+ * it, and the Needs you ledger over the same store, which exists whether or not the avatar is on.
+ * The desktop keeps items in `avatar.db`, where its inbox reads them, and attaches the hold to
  * the avatar's settlement; a headless host keeps them in `held-items.json`.
  */
 export function startAvatarHold(
@@ -130,9 +134,10 @@ export function startAvatarHold(
         }
       : {})
   })
+  const persistence = file ?? createInboxStoreHoldPersistence(stores.inbox)
   const hold = new AvatarHold({
     hostId: AVATAR_LOCAL_HOST_ID,
-    persistence: file ?? createInboxStoreHoldPersistence(stores.inbox),
+    persistence,
     deliver: (item, reason) => delivery.deliverHeldItemDirect(item, reason),
     hasReceipt: (itemId) => receipts.has(itemId),
     decisionHoldKeysForAsk,
@@ -141,12 +146,19 @@ export function startAvatarHold(
   const feed = new AvatarHoldFeed(hold)
   bindAvatarInbox(runtime, { hold, feed })
   setAvatarHold(hold)
+  const ledger = new NeedsYouLedger({ hold, persistence, hostId: AVATAR_LOCAL_HOST_ID })
+  const needsYouFeed = new NeedsYouFeed(ledger)
+  bindNeedsYouFeed(runtime, needsYouFeed)
+  setNeedsYouLedger(ledger)
   if (!isServeMode) {
     avatarHoldFor(runtime).attach(hold)
   }
   hold.start()
   electron.app?.once?.('will-quit', () => {
+    setNeedsYouLedger(null)
     setAvatarHold(null)
+    needsYouFeed.dispose()
+    ledger.dispose()
     feed.dispose()
     hold.dispose()
   })

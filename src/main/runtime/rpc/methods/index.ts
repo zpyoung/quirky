@@ -59,6 +59,7 @@ import { UPDATER_METHODS } from './updater'
 import { AUTOMATIC_WORK_METHODS } from './automatic-work'
 import { AGENT_SESSION_METHODS } from './agent-session'
 import { STRUCTURED_AGENT_SESSION_METHODS } from './structured-agent-session'
+import { AGENT_MENTION_METHODS } from './agent-mention'
 import { STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS } from './structured-agent-session-attachments'
 import { STRUCTURED_AGENT_SESSION_VISUAL_METHODS } from './structured-agent-session-visual'
 import { STRUCTURED_AGENT_SESSION_READ_SKILL_FILE_METHODS } from './structured-agent-session-read-skill-file'
@@ -71,9 +72,11 @@ import { ASK_METHODS } from './fork-ask-question-tool/ask'
 import { HEIMDALL_METHODS } from './fork-heimdall/heimdall'
 import { LOOPS_METHODS } from './fork-loops/loops'
 import { WORKSTREAM_METHODS } from './fork-workstreams/workstreams'
+import { PIPELINE_METHODS } from './fork-workstreams/pipelines'
 import { AVATAR_METHODS } from './avatar'
 import { AVATAR_AGENT_METHODS } from './avatar-agent'
 import { AVATAR_INBOX_METHODS } from './avatar-inbox'
+import { NEEDS_YOU_METHODS } from './needs-you'
 import { PUBLIC_EVENT_METHODS } from './public-events'
 import { UI_ACTION_METHODS } from './ui-actions'
 import {
@@ -98,9 +101,11 @@ export const ALL_RPC_METHODS = [
   ...HEIMDALL_METHODS,
   ...LOOPS_METHODS,
   ...WORKSTREAM_METHODS,
+  ...PIPELINE_METHODS,
   ...AVATAR_METHODS,
   ...AVATAR_INBOX_METHODS,
   ...AVATAR_AGENT_METHODS,
+  ...NEEDS_YOU_METHODS,
   ...AUTOMATION_METHODS,
   ...REPO_METHODS,
   ...WORKTREE_METHODS,
@@ -108,6 +113,7 @@ export const ALL_RPC_METHODS = [
   ...REFERENCE_METHODS,
   ...AGENT_SESSION_METHODS,
   ...STRUCTURED_AGENT_SESSION_METHODS,
+  ...AGENT_MENTION_METHODS,
   ...STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS,
   ...STRUCTURED_AGENT_SESSION_VISUAL_METHODS,
   ...STRUCTURED_AGENT_SESSION_READ_SKILL_FILE_METHODS,

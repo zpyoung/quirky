@@ -71,7 +71,11 @@ describe('WorkstreamStore', () => {
       rules: [],
       liaisonSummaries: [],
       liaisonSummarySeenVersion: 0,
-      lastOrchestratorReportAt: null
+      lastOrchestratorReportAt: null,
+      anchorRepoId: null,
+      authorship: {},
+      authorshipTrackedSince: null,
+      pipelineRun: null
     })
     expect(reloaded.toSorted((a, b) => a.id.localeCompare(b.id))).toEqual([
       withSchemaDefaults(first),

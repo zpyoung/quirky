@@ -7,13 +7,9 @@ import type {
   NotificationDispatchRequest,
   NotificationSettings
 } from '../../shared/notification-settings-types'
-import {
-  createNotificationDeliveryService,
-  getActiveNotificationDeliveryService
-} from '../notifications/notification-delivery-service'
+import { createNotificationDeliveryService } from '../notifications/notification-delivery-service'
 import { setWorkspaceQuietPredicate } from '../runtime/workspace-notification-mute'
 import { WorkstreamMemberIndex } from './workstream-member-index'
-import { createMilestoneNotifier } from './workstream-milestone'
 import type { TerminalWorkerWait } from './workstream-service-ports'
 import {
   MAX_ORCHESTRATOR_RESTARTS,
@@ -23,7 +19,6 @@ import {
   type LiaisonPatch
 } from './workstream-supervisor'
 import {
-  HOME,
   UI_WORKSPACE,
   MINUTE,
   LIAISON_SESSION,
@@ -810,7 +805,6 @@ describe('workstream notification behavior', () => {
       readNotificationSettings: () => settings,
       findActiveWindow: () => null,
       isWindowVisible: () => false,
-      setTrayAttention: vi.fn(),
       isNotificationSupported: () => true,
       dispatchMobileNotification,
       readAuthorizationStatus: () => Promise.resolve('authorized'),
@@ -819,14 +813,14 @@ describe('workstream notification behavior', () => {
       platform: 'linux',
       now: () => (now += 60_000)
     })
-    return { service, deliverNative, dispatchMobileNotification }
+    return { service, deliverNative }
   }
 
   afterEach(() => {
     setWorkspaceQuietPredicate(null)
   })
 
-  it('mutes a member worker finishing, while the orchestrator and escalations still notify', async () => {
+  it('mutes a member worker needing input, while the orchestrator and escalations still notify', async () => {
     const fake = build()
     const members = new WorkstreamMemberIndex(fake.service)
     await members.start()
@@ -836,7 +830,7 @@ describe('workstream notification behavior', () => {
       source: 'agent-task-complete',
       worktreeId,
       worktreeLabel: worktreeId,
-      agentState: 'done'
+      agentState: 'blocked'
     })
 
     expect(service.dispatch(finished('wt-ui'))).toEqual({ delivered: false, reason: 'host-muted' })
@@ -850,27 +844,5 @@ describe('workstream notification behavior', () => {
       })
     ).toEqual({ delivered: true })
     expect(deliverNative).toHaveBeenCalledTimes(2)
-  })
-
-  it('delivers a milestone through the notification service as workstream-milestone', () => {
-    const { service, deliverNative, dispatchMobileNotification } = buildDelivery()
-    expect(getActiveNotificationDeliveryService()).toBe(service)
-
-    createMilestoneNotifier({ sender: getActiveNotificationDeliveryService, now: () => 42 })(
-      baseWorkstream(),
-      'Tax rows render in the order summary'
-    )
-
-    expect(deliverNative).toHaveBeenCalledWith(
-      expect.objectContaining({ source: 'workstream-milestone', worktreeId: HOME }),
-      {
-        title: 'ACME-412 checkout tax: milestone',
-        body: 'Tax rows render in the order summary'
-      },
-      settings
-    )
-    expect(dispatchMobileNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ source: 'plugin', body: 'Tax rows render in the order summary' })
-    )
   })
 })

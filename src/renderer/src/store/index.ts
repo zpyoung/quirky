@@ -51,6 +51,7 @@ import { createStructuredSessionLaunchDirectorySlice } from './slices/structured
 import { createStructuredChatSleptAtSlice } from './slices/structured-chat-slept-at'
 import { createWorkspaceAttentionSlice } from './slices/workspace-attention/workspace-attention-slice'
 import { createAsksSlice } from './slices/fork-ask-question-tool/asks'
+import { createNeedsYouSlice } from './slices/needs-you/needs-you-slice'
 import { createIssuesSlice } from './slices/issues'
 import { createLoopsSlice } from '@/fork-loops/loops-slice'
 import { createWorkstreamsSlice } from '@/fork-workstreams/workstreams-slice'
@@ -146,6 +147,7 @@ export const useAppStore = create<AppState>()(
           ...createWorkspaceAttentionSlice(...a),
           ...createIssuesSlice(...a),
           ...createAsksSlice(...a),
+          ...createNeedsYouSlice(...a),
           ...createLoopsSlice(...a),
           ...createWorkstreamsSlice(...a),
           ...createHeimdallFleetSlice(...a)

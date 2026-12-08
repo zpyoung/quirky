@@ -99,7 +99,6 @@ export type RightSidebarTab =
   | 'search'
   | 'vault'
   | 'session-info'
-  | 'ask'
   | 'workspaces'
   | 'pr-checks'
   | 'source-control'
@@ -109,6 +108,7 @@ export type RightSidebarTab =
   | 'workstream'
   | 'issues'
   | 'avatar'
+  | 'needs-you'
   // Plugin-contributed panels are keyed `plugin:<pluginId>/<panelId>` so the
   // static union stays closed while plugin tabs remain type-representable.
   | `plugin:${string}`

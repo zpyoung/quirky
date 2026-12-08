@@ -38,6 +38,15 @@ export function avatarItemKindLabel(kind: AvatarCoverableKind): string {
       return translate('components.avatar.blocks.kind.orchestrationGate', 'Orchestration gate')
     case 'agent-tool-request':
       return translate('components.avatar.blocks.kind.agentToolRequest', 'Agent tool request')
+    // the avatar never sees these kinds; Needs you labels them itself
+    case 'permission':
+    case 'chat-prompt':
+    case 'approval':
+    case 'agent-finished':
+    case 'ci-failing':
+    case 'pr-ready':
+    case 'pr-merged':
+      return kind
   }
 }
 
@@ -49,6 +58,8 @@ export function avatarFloorReason(floor: InboxItemFloor): string {
       return translate('components.avatar.floor.reason.irreversible', 'can’t be undone')
     case 'approval':
       return translate('components.avatar.floor.reason.approval', 'needs your approval')
+    case 'required-stage':
+      return translate('components.avatar.floor.reason.requiredStage', 'required pipeline stage')
   }
 }
 

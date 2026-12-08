@@ -1,0 +1,332 @@
+import { NEEDS_YOU_CAPABILITY } from '../../../../shared/avatar/avatar-capability'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { InboxItemInput } from '../../../../shared/avatar/avatar-types'
+import { RUNTIME_CAPABILITIES } from '../../../../shared/protocol-version'
+import { AvatarDatabase } from '../../../avatar/avatar-database'
+import { AvatarHold } from '../../../avatar/avatar-hold'
+import { createInboxStoreHoldPersistence } from '../../../avatar/avatar-hold-persistence'
+import { AvatarRpcCallError, type AvatarRpcPort } from '../../../avatar/avatar-rpc-port'
+import { AvatarSettlement } from '../../../avatar/avatar-settle'
+import { createAvatarStores } from '../../../avatar/avatar-stores'
+import { NeedsYouLedger, setNeedsYouLedger } from '../../../needs-you/needs-you-ledger'
+import type { QuirkyRuntimeService } from '../../quirky-runtime'
+import { MOBILE_RPC_METHOD_ALLOWLIST } from '../../runtime-rpc/runtime-rpc-mobile-method-allowlist'
+import type { RpcRequest } from '../core'
+import { RpcDispatcher } from '../dispatcher'
+import type { RpcDispatchStreamingOptions } from '../dispatcher-stream-options'
+import { DESKTOP_RPC_CALLER } from '../rpc-caller-identity'
+import { NEEDS_YOU_METHODS, bindNeedsYouAnswers } from './needs-you'
+
+// the production dispatcher and admission with only the Needs you handlers registered
+vi.mock('./index', async () => ({
+  ALL_RPC_METHODS: (await import('./needs-you')).NEEDS_YOU_METHODS
+}))
+
+const START = Date.UTC(2026, 11, 7, 9, 0, 0)
+
+const DESKTOP_UI: RpcDispatchStreamingOptions = { caller: DESKTOP_RPC_CALLER }
+const PAIRED_PHONE: RpcDispatchStreamingOptions = {
+  pairedDeviceId: 'device-phone',
+  clientKind: 'mobile',
+  callerScope: { kind: 'mobile' }
+}
+// a plain script reaches the socket with no declared client: local-cli
+const LOCAL_CLI: RpcDispatchStreamingOptions = {}
+
+const DECISION: InboxItemInput = {
+  kind: 'workstream-decision',
+  source: { kind: 'workstream-decision', id: 'dec_1', workstreamId: 'ws_1' },
+  originalText: 'Deploy now or wait?',
+  floor: null,
+  blocked: true,
+  informational: false,
+  holdKey: 'wsdec:ws_1:dec_1',
+  directNotice: {
+    channel: 'workstream-decision',
+    request: { workstreamId: 'ws_1', decisionId: 'dec_1' }
+  },
+  answerOptions: [
+    { id: 'wait', label: 'Wait for migration' },
+    { id: 'deploy', label: 'Deploy now' }
+  ]
+}
+const PERMISSION: InboxItemInput = {
+  kind: 'permission',
+  source: { kind: 'permission', id: 'pane-1' },
+  originalText: 'Run rm -rf dist && pnpm build',
+  floor: null,
+  blocked: true,
+  informational: false,
+  holdKey: 'perm:tab_1:leaf_1:100',
+  directNotice: null
+}
+const LOOP_PAUSED: InboxItemInput = {
+  kind: 'loop-paused',
+  source: { kind: 'loop', id: 'loop_1' },
+  originalText: 'The docs-sweep loop paused',
+  floor: null,
+  blocked: false,
+  informational: false,
+  holdKey: 'loop:loop_1:paused',
+  directNotice: { channel: 'native', request: null }
+}
+const CI_FAILING: InboxItemInput = {
+  kind: 'ci-failing',
+  source: { kind: 'ci', id: 'pr-812' },
+  originalText: 'Checks are failing on PR #812',
+  floor: null,
+  blocked: false,
+  informational: true,
+  holdKey: 'ci:repo_1::main:812',
+  directNotice: null
+}
+
+type RunCall = { hostId: string; method: string; params: unknown }
+
+/** A desktop host: its ledger over an in-memory inbox, your answer methods bound, and a runner that records what it sends. */
+function needsYouHost() {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: admission and the Needs you handlers read only these runtime members; the bindings below are keyed by this object.
+  const runtime = {
+    getRuntimeId: () => 'runtime-test',
+    machineNameReady: async () => {},
+    getStatus: () => ({ machineName: 'build-box' }),
+    registerSubscriptionCleanup: () => {}
+  } as unknown as QuirkyRuntimeService
+  const stores = createAvatarStores(new AvatarDatabase(':memory:'))
+  const persistence = createInboxStoreHoldPersistence(stores.inbox)
+  const hold = new AvatarHold({
+    hostId: 'local',
+    persistence,
+    deliver: async () => true,
+    hasReceipt: () => false,
+    warn: () => {}
+  })
+  hold.start()
+  const ledger = new NeedsYouLedger({ hold, persistence, hostId: 'local' })
+  setNeedsYouLedger(ledger)
+  const calls: RunCall[] = []
+  let onRun: (call: RunCall) => void | Promise<void> = () => {}
+  const rpc: AvatarRpcPort = {
+    call: async () => {
+      throw new Error('the avatar is not part of these tests')
+    },
+    isPairedHost: () => false,
+    pairedHostIds: () => []
+  }
+  bindNeedsYouAnswers(runtime, {
+    settlement: new AvatarSettlement({ stores, rpc, hold }),
+    userRunner: () => async (hostId, method, params) => {
+      const call = { hostId, method, params }
+      calls.push(call)
+      await onRun(call)
+      return {}
+    }
+  })
+  const dispatcher = new RpcDispatcher({ runtime })
+  const call = (method: string, params: object, transport: RpcDispatchStreamingOptions) => {
+    const request: RpcRequest = { id: 'rpc_1', authToken: 'token', method, params }
+    return dispatcher.dispatch(request, transport)
+  }
+  return {
+    ledger,
+    calls,
+    call,
+    whenRun: (handler: typeof onRun) => {
+      onRun = handler
+    },
+    idOf: (holdKey: string) => ledger.snapshot().find((item) => item.holdKey === holdKey)?.id ?? ''
+  }
+}
+
+describe('needsYou.* methods', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: START })
+  })
+  afterEach(() => {
+    setNeedsYouLedger(null)
+    vi.useRealTimers()
+  })
+
+  it('reads the open items with the host label, and the ended ones as recent', async () => {
+    const { ledger, call } = needsYouHost()
+    ledger.record(PERMISSION)
+    ledger.record(CI_FAILING)
+    ledger.resolve(CI_FAILING.holdKey)
+
+    expect(await call('needsYou.snapshot', {}, LOCAL_CLI)).toMatchObject({
+      ok: true,
+      result: { hostLabel: 'build-box', items: [{ kind: 'permission', counted: true }] }
+    })
+    expect(await call('needsYou.recent', {}, DESKTOP_UI)).toMatchObject({
+      ok: true,
+      result: { items: [{ kind: 'ci-failing', state: 'resolved' }] }
+    })
+  })
+
+  it('records who answered and where, then sends the source the answer (SC-1)', async () => {
+    const { ledger, calls, call, idOf, whenRun } = needsYouHost()
+    ledger.record(DECISION)
+    // the source resolves the item as soon as it receives the answer
+    whenRun(() => ledger.resolve(DECISION.holdKey, { by: 'source', at: Date.now() }))
+
+    const response = await call(
+      'needsYou.answer',
+      { itemId: idOf(DECISION.holdKey), optionId: 'wait', surface: 'phone' },
+      PAIRED_PHONE
+    )
+
+    expect(response).toMatchObject({
+      ok: true,
+      result: {
+        item: {
+          state: 'resolved',
+          resolution: { by: 'you', surface: 'phone', answerLabel: 'Wait for migration' }
+        }
+      }
+    })
+    expect(calls).toEqual([
+      {
+        hostId: 'local',
+        method: 'workstream.decisionAnswer',
+        params: { id: 'ws_1', decisionId: 'dec_1', optionId: 'wait' }
+      }
+    ])
+    expect(ledger.snapshot()).toEqual([])
+  })
+
+  it('refuses a late answer and says who answered first, delivering nothing twice (SC-12)', async () => {
+    const { ledger, calls, call, idOf } = needsYouHost()
+    ledger.record(DECISION)
+    const itemId = idOf(DECISION.holdKey)
+    await call('needsYou.answer', { itemId, optionId: 'wait', surface: 'phone' }, PAIRED_PHONE)
+
+    const late = await call(
+      'needsYou.answer',
+      { itemId, optionId: 'deploy', surface: 'desktop' },
+      DESKTOP_UI
+    )
+
+    expect(late).toMatchObject({
+      ok: false,
+      error: {
+        code: 'conflict',
+        data: {
+          reason: 'item_already_resolved',
+          item: { resolution: { surface: 'phone', answerLabel: 'Wait for migration' } }
+        }
+      }
+    })
+    expect(calls).toHaveLength(1)
+  })
+
+  it('leaves the item open and answerable when its action fails', async () => {
+    const { ledger, call, idOf, whenRun } = needsYouHost()
+    ledger.record(DECISION)
+    const itemId = idOf(DECISION.holdKey)
+    whenRun(() => {
+      throw new AvatarRpcCallError('host_unreachable', 'down', { unreachable: true })
+    })
+
+    const failed = await call(
+      'needsYou.answer',
+      { itemId, optionId: 'wait', surface: 'desktop' },
+      DESKTOP_UI
+    )
+    whenRun(() => {})
+    const retried = await call(
+      'needsYou.answer',
+      { itemId, optionId: 'wait', surface: 'desktop' },
+      DESKTOP_UI
+    )
+
+    expect(failed).toMatchObject({ ok: false, error: { code: 'unavailable' } })
+    expect(retried).toMatchObject({ ok: true, result: { item: { state: 'resolved' } } })
+  })
+
+  it('refuses to answer a permission item, which is answered in its terminal, and a local script', async () => {
+    const { ledger, calls, call, idOf } = needsYouHost()
+    ledger.record(PERMISSION)
+    ledger.record(DECISION)
+
+    const permission = await call(
+      'needsYou.answer',
+      { itemId: idOf(PERMISSION.holdKey), optionId: 'allow', surface: 'desktop' },
+      DESKTOP_UI
+    )
+    const script = await call(
+      'needsYou.answer',
+      { itemId: idOf(DECISION.holdKey), optionId: 'wait', surface: 'desktop' },
+      LOCAL_CLI
+    )
+
+    expect(permission).toMatchObject({
+      ok: false,
+      error: { data: { reason: 'item_not_answerable' } }
+    })
+    expect(script).toMatchObject({ ok: false, error: { code: 'unauthorized' } })
+    expect(calls).toEqual([])
+  })
+
+  it('cancels at the source and records it as withdrawn by you, for the kinds that can be', async () => {
+    const { ledger, calls, call, idOf } = needsYouHost()
+    ledger.record(LOOP_PAUSED)
+    ledger.record(DECISION)
+
+    const stopped = await call(
+      'needsYou.cancel',
+      { itemId: idOf(LOOP_PAUSED.holdKey), surface: 'desktop' },
+      DESKTOP_UI
+    )
+    const decision = await call(
+      'needsYou.cancel',
+      { itemId: idOf(DECISION.holdKey), surface: 'desktop' },
+      DESKTOP_UI
+    )
+
+    expect(stopped).toMatchObject({
+      ok: true,
+      result: {
+        item: {
+          state: 'resolved',
+          resolution: { by: 'you', surface: 'desktop', reason: 'withdrawn' }
+        }
+      }
+    })
+    expect(calls).toEqual([
+      {
+        hostId: 'local',
+        method: 'loops:stop',
+        params: { loopId: 'loop_1', mode: 'after-iteration' }
+      }
+    ])
+    expect(decision).toMatchObject({
+      ok: false,
+      error: { data: { reason: 'item_not_cancellable' } }
+    })
+  })
+
+  it('clears updates with Done or Clear all, and leaves blocking items', async () => {
+    const { ledger, call, idOf } = needsYouHost()
+    ledger.record(PERMISSION)
+    ledger.record(CI_FAILING)
+    ledger.record({ ...CI_FAILING, holdKey: 'ci:repo_1::main:900' })
+
+    const done = await call(
+      'needsYou.clear',
+      { itemIds: [idOf(CI_FAILING.holdKey), idOf(PERMISSION.holdKey)], surface: 'phone' },
+      PAIRED_PHONE
+    )
+    const all = await call('needsYou.clear', { all: true, surface: 'desktop' }, DESKTOP_UI)
+
+    expect(done).toMatchObject({ ok: true, result: { cleared: 1 } })
+    expect(all).toMatchObject({ ok: true, result: { cleared: 1 } })
+    expect(ledger.snapshot()).toMatchObject([{ kind: 'permission' }])
+  })
+
+  it('is advertised under needs-you.v1 and reachable from the phone', () => {
+    expect(RUNTIME_CAPABILITIES).toContain(NEEDS_YOU_CAPABILITY)
+    for (const method of NEEDS_YOU_METHODS) {
+      expect(MOBILE_RPC_METHOD_ALLOWLIST.has(method.name), method.name).toBe(true)
+    }
+  })
+})

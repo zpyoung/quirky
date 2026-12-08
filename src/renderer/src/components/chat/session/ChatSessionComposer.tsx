@@ -26,6 +26,7 @@ import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/na
 import { useStructuredAgentSessionHostCapability } from '@/runtime/structured-agent-session-host-capability'
 import { Composer } from '../composer/Composer'
 import { consultSendRoute } from '../../../../../shared/consult/consult-send-route'
+import { normalizeSavedPeers } from '../../../../../shared/consult/consult-saved-peer'
 import {
   brainstormIdeaFrom,
   composerCommandsFor,
@@ -38,11 +39,22 @@ import type { PeerPickerSource } from '../composer/use-peer-suggestions'
 import type {
   ComposerEngineChoice,
   ComposerHandle,
+  ComposerMentions,
   ComposerQueueMove,
   ComposerSubmit,
   ComposerWorkspace
 } from '../composer/composer-types'
 import { skillPicksIn } from '../composer/composer-skill-picks'
+import {
+  isOwnAgent,
+  agentMentionMixedText,
+  agentMentionRoute,
+  possibleAgentMentionHandles,
+  sendComposerAgentMentions,
+  type AgentMentionDraft
+} from '../composer/composer-agent-mentions'
+import { createAgentMentionPingId, sendAgentMention } from '@/runtime/agent-mention-client'
+import { useAgentMentionDirectory } from './use-agent-mention-directory'
 import { useComposerHarnessSwitch } from '../composer/use-composer-harness-switch'
 import { SwitchErrorRow } from '../turn/SwitchErrorRow'
 import { SwitchConfirmDialog } from './SwitchConfirmDialog'
@@ -254,6 +266,36 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       () => ({ surface: controller.optionSurface, setOption: controller.setStructuredOption }),
       [controller.optionSurface, controller.setStructuredOption]
     )
+    const directory = useAgentMentionDirectory(target, sessionId)
+    const mentionPingIds = useRef(new Map<string, string>())
+    const { refresh: refreshMentions } = directory
+    const mentions = useMemo<ComposerMentions | undefined>(
+      () =>
+        directory.supported
+          ? {
+              agents: directory.agents.filter((entry) => !isOwnAgent(entry, sessionId)),
+              refresh: () => void refreshMentions()
+            }
+          : undefined,
+      [directory.agents, directory.supported, refreshMentions, sessionId]
+    )
+    const savedPeers = useAppStore((state) => state.settings?.consultPeers)
+    const savedPeerNames = useMemo(
+      () => new Set(normalizeSavedPeers(savedPeers).map((peer) => peer.name)),
+      [savedPeers]
+    )
+    const pingAgents = async (addressed: AgentMentionDraft): Promise<boolean> => {
+      const outcome = await sendComposerAgentMentions({
+        mentions: addressed,
+        fromSessionId: sessionId,
+        pingIds: mentionPingIds.current,
+        createPingId: createAgentMentionPingId,
+        send: (request) => sendAgentMention(target, request)
+      })
+      onError(outcome.ok ? null : outcome.message)
+      return outcome.ok
+    }
+
     const queueMove = useMemo<ComposerQueueMove>(
       () => ({ target, sessionId, fence: controller.fence }),
       [controller.fence, sessionId, target]
@@ -288,14 +330,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       ]
     )
 
-    const onSubmit: ComposerSubmit = (text, attachments, options) => {
-      if (noEngine) {
-        onError(noEngineMessage())
-        return false
-      }
-      if (engineUnresolved) {
-        return false
-      }
+    const sendToChat: ComposerSubmit = (text, attachments, options) => {
       if (sendBlockedReason !== null) {
         onError(sendBlockedReason)
         return false
@@ -334,6 +369,42 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           controller.queuedMessages.steerNewest()
         }
         return sent
+      })
+    }
+    const onSubmit: ComposerSubmit = (text, attachments, options) => {
+      if (noEngine) {
+        onError(noEngineMessage())
+        return false
+      }
+      if (engineUnresolved) {
+        return false
+      }
+      if (!directory.supported || possibleAgentMentionHandles(text, savedPeerNames).length === 0) {
+        return sendToChat(text, attachments, options)
+      }
+      return refreshMentions().then((listed) => {
+        const route = agentMentionRoute(
+          text,
+          new Set(listed.map((entry) => entry.handle)),
+          savedPeerNames
+        )
+        if (route === null) {
+          return sendToChat(text, attachments, options)
+        }
+        if (route.kind === 'mixed') {
+          onError(agentMentionMixedText())
+          return false
+        }
+        if (attachments.length > 0) {
+          onError(
+            translate(
+              'components.chat.composer.mentionTextOnly',
+              'A ping carries text only. Remove the attachments to send it.'
+            )
+          )
+          return false
+        }
+        return pingAgents(route.mentions)
       })
     }
     const onRunCommand = (command: ComposerCommand): void => {
@@ -391,6 +462,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           {...(onStop ? { onStop } : {})}
           queueMove={queueMove}
           workspace={workspace}
+          {...(mentions ? { mentions } : {})}
           agentLabel={structuredAgentLabel(agent)}
           {...(avatar === undefined
             ? {}

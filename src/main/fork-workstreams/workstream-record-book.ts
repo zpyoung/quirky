@@ -49,6 +49,14 @@ export class WorkstreamRecordBook {
     this.publish(record.id)
   }
 
+  /** Deletes a record from disk and the in-memory map. */
+  async remove(id: string): Promise<void> {
+    await this.store.delete(id)
+    if (this.records.delete(id)) {
+      this.publish(id)
+    }
+  }
+
   all(): Workstream[] {
     return [...this.records.values()]
   }

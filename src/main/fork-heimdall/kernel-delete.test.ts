@@ -412,11 +412,13 @@ describe('Heimdall watcher deletion', () => {
       const terminalEntry = world.ledgerStore
         .read(watcherId)
         .entries.find((entry) => entry.kind === 'terminal')!
-      const held = stores.inbox.listByState(['held']).find((item) => item.kind === 'failed')!
-      expect(stores.inbox.listByState(['held'])).toHaveLength(2)
+      const held = stores.inbox.listByState(['direct']).find((item) => item.kind === 'failed')!
+      expect(stores.inbox.listByState(['direct'])).toHaveLength(1)
+      expect(stores.inbox.listByState(['held'])).toHaveLength(1)
       expect(held).toMatchObject({
         kind: 'failed',
         blocked: false,
+        informational: true,
         holdKey: `heimdall:${watcherId}:${terminalEntry.eventId}`
       })
 

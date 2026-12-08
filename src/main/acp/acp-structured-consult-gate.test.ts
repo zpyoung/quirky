@@ -15,6 +15,7 @@ import {
   waitFor,
   type AcpAdapterRig
 } from './acp-structured-adapter.test-support'
+import { ANTIGRAVITY_LAUNCH_SPEC, type AcpLaunchSpec } from './acp-launch-specs'
 
 const OPTIONS = [
   { optionId: 'allow-once', name: 'Allow', kind: 'allow_once' },
@@ -56,8 +57,8 @@ const hello: AgentJournalMessageItem = {
   blocks: [{ type: 'text', text: 'hello' }]
 }
 
-async function runningTurn(fullAccess: boolean): Promise<AcpAdapterRig> {
-  const rig = await openAcpAdapterRig({ launch: { fullAccess } })
+async function runningTurn(fullAccess: boolean, spec?: AcpLaunchSpec): Promise<AcpAdapterRig> {
+  const rig = await openAcpAdapterRig({ launch: { fullAccess }, ...(spec ? { spec } : {}) })
   await rig.acquire()
   await rig.adapter.dispatch({
     sessionId: SESSION,
@@ -120,6 +121,23 @@ describe('the consult peer gate on ACP requests', () => {
     for (const reply of [read, search, command]) {
       expect(reply).toMatchObject(ALLOWED)
     }
+    expect(await hasPromptRow(rig)).toBe(false)
+  })
+
+  it("judges a command in its dialect's own field", async () => {
+    const rig = await runningTurn(false, ANTIGRAVITY_LAUNCH_SPEC)
+
+    const list = await permission(rig, 3, {
+      kind: 'execute',
+      rawInput: { CommandLine: 'ls -la', WaitMsBeforeAsync: 5000 }
+    })
+    const touch = await permission(rig, 4, {
+      kind: 'execute',
+      rawInput: { CommandLine: 'touch x', WaitMsBeforeAsync: 5000 }
+    })
+
+    expect(list).toMatchObject(ALLOWED)
+    expect(touch).toMatchObject(REFUSED)
     expect(await hasPromptRow(rig)).toBe(false)
   })
 

@@ -2,7 +2,7 @@ export type OrchestratorPreambleMode = 'fresh' | 'restart' | 'reopen'
 
 const WORKSTREAM_NAME_MAX_LENGTH = 200
 
-function quoteAsData(value: string, maxLength = Infinity): string {
+export function quoteAsData(value: string, maxLength = Infinity): string {
   return JSON.stringify(value.replace(/\s+/g, ' ').trim().slice(0, maxLength))
 }
 
@@ -13,6 +13,7 @@ export function buildOrchestratorPreamble(input: {
   mode: OrchestratorPreambleMode
   workerCap: number
   liaison?: boolean
+  pipeline?: { name: string; currentStage: string }
   /** The user's opt-in to letting the orchestrator mark its own PR ready once QA passes. */
   markReadyAfterQa?: boolean
 }): string {
@@ -63,6 +64,14 @@ export function buildOrchestratorPreamble(input: {
       '- File every decision with `quirky workstream decision request`. Pass `--floor scope-change` for any change to scope or acceptance criteria, and `--floor irreversible` when a worker says an action is irreversible.',
       '- Report progress with `quirky workstream report`, and milestones with `quirky workstream report --milestone`.',
       '- Quirky wakes you with `liaison-directive`, `decision-answered`, `decision-corrected` and `liaison-changed` signals. When `liaison-changed` reports the liaison was disabled, escalate decisions with `quirky workstream escalate` and mark milestones with `quirky workstream milestone` until it is re-enabled.'
+    )
+  }
+  if (input.pipeline) {
+    lines.push(
+      '',
+      `This workstream follows pipeline ${quoteAsData(input.pipeline.name, WORKSTREAM_NAME_MAX_LENGTH)} (current stage: ${quoteAsData(input.pipeline.currentStage, WORKSTREAM_NAME_MAX_LENGTH)}).`,
+      '- Quirky owns stage transitions, gates, rounds, and cast resolution. Do not advance or skip a stage outside the stage commands.',
+      '- Stage commands: `quirky workstream stage show`, `quirky workstream stage launch`, `quirky workstream stage handoff`, `quirky workstream stage advance`, `quirky workstream stage skip`, and `quirky workstream stage verdict`.'
     )
   }
   return lines.join('\n')

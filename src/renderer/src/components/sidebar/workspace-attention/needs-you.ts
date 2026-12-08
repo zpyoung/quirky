@@ -4,6 +4,7 @@ import { folderWorkspaceToWorktree } from '../../../../../shared/folder-workspac
 import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { toNeedsYouEntry, type NeedsYouEntry } from '../../../../../shared/workspace-view/needs-you'
+import { LOCAL_EXECUTION_HOST_ID, parseExecutionHostId } from '../../../../../shared/execution-host'
 import { getIndexedAllWorktrees } from '@/store/worktree-repo-index'
 import type { AppState } from '@/store/types'
 import { selectWorktreeAgentActivitySummary } from '../worktree-agent-activity-summary'
@@ -24,7 +25,8 @@ export type NeedsYouSelectorState = Pick<
   | 'pendingAsksByPaneKey'
   | 'prCache'
   | 'hostedReviewCache'
->
+> &
+  Partial<Pick<AppState, 'needsYouHosts'>>
 
 /** The key a worktree has in the Needs-you set; host-qualified so twins on two hosts stay apart. */
 export function needsYouKeyOf(worktree: Pick<Worktree, 'id' | 'hostId'>): string {
@@ -55,12 +57,33 @@ function checksFailingFor(worktree: Worktree, state: NeedsYouSelectorState): boo
   return prDisplay.status === 'failure'
 }
 
+/**
+ * Whether the host's Needs you list has this workspace waiting on you, or null when its host keeps
+ * no list and the workspace's own signals have to say.
+ */
+export function ledgerWaitingFor(
+  worktree: Pick<Worktree, 'id' | 'hostId'>,
+  state: Pick<NeedsYouSelectorState, 'needsYouHosts'>
+): boolean | null {
+  const parsed = parseExecutionHostId(worktree.hostId)
+  const hostKey =
+    worktree.hostId === undefined || parsed?.kind === 'local'
+      ? LOCAL_EXECUTION_HOST_ID
+      : parsed?.kind === 'runtime'
+        ? parsed.id
+        : null
+  const host = hostKey === null ? undefined : state.needsYouHosts?.[hostKey]
+  return host?.mode === 'ledger' ? host.waitingWorktreeIds.has(worktree.id) : null
+}
+
 function entryFor(worktree: Worktree, state: NeedsYouSelectorState): NeedsYouEntry | null {
   const summary = selectWorktreeAgentActivitySummary(state, worktree.id)
+  const ledgerWaiting = ledgerWaitingFor(worktree, state)
   return toNeedsYouEntry({
     smartTier: worktree.smartTier,
-    hasPermissionRequest: summary.hasPermission,
-    hasPendingAsk: selectWorktreeHasPendingAsk(state, worktree.id),
+    hasPermissionRequest: ledgerWaiting === null ? summary.hasPermission : false,
+    hasPendingAsk:
+      ledgerWaiting === null ? selectWorktreeHasPendingAsk(state, worktree.id) : ledgerWaiting,
     isUnread: worktree.isUnread,
     unreadSource: worktree.unreadSource,
     checksFailing: checksFailingFor(worktree, state),
@@ -87,6 +110,7 @@ function cacheInputs(state: NeedsYouSelectorState): readonly unknown[] {
     state.retainedAgentsByPaneKey,
     state.runtimeAgentOrchestrationByPaneKey,
     state.pendingAsksByPaneKey,
+    state.needsYouHosts,
     state.prCache,
     state.hostedReviewCache
   ]

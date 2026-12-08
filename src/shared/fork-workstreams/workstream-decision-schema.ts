@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { openEnum } from '../zod-salvage'
+import { stageDecisionMetaSchema } from './workstream-pipeline-schema'
 import type {
   Decision,
   DecisionOption,
@@ -11,9 +12,13 @@ import type {
 
 export const LIAISON_STATE_VALUES = ['starting', 'running', 'restarting', 'stopped'] as const
 export const DECISION_STATE_VALUES = ['awaiting-liaison', 'waiting-on-you', 'settled'] as const
-export const DECISION_FLOOR_VALUES = ['scope-change', 'irreversible'] as const
+export const DECISION_FLOOR_VALUES = ['scope-change', 'irreversible', 'required-stage'] as const
 export const DECISION_SETTLER_VALUES = ['user', 'liaison'] as const
-export const DECISION_SOURCE_KIND_VALUES = ['orchestrator', 'worker-escalation'] as const
+export const DECISION_SOURCE_KIND_VALUES = [
+  'orchestrator',
+  'worker-escalation',
+  'pipeline'
+] as const
 export const STANDING_RULE_AUTHOR_VALUES = ['user', 'liaison'] as const
 
 const isoTimestampSchema = z.string()
@@ -45,7 +50,8 @@ export const decisionSettlementSchema: z.ZodType<DecisionSettlement, unknown> = 
   text: z.string().nullable(),
   precedentId: z.string().nullable(),
   reopened: z.boolean(),
-  at: isoTimestampSchema
+  at: isoTimestampSchema,
+  withdrawn: z.boolean().default(false)
 })
 
 export const decisionSchema: z.ZodType<Decision, unknown> = z.looseObject({
@@ -71,7 +77,8 @@ export const decisionSchema: z.ZodType<Decision, unknown> = z.looseObject({
   history: z.array(decisionSettlementSchema),
   retired: z.boolean(),
   createdAt: isoTimestampSchema,
-  updatedAt: isoTimestampSchema
+  updatedAt: isoTimestampSchema,
+  stage: stageDecisionMetaSchema.nullable().default(null)
 })
 
 export const standingRuleSchema: z.ZodType<StandingRule, unknown> = z.looseObject({

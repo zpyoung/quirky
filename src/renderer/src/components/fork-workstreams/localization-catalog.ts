@@ -34,6 +34,12 @@ import dashboardFr from './locales-dashboard/fr.json'
 import dashboardJa from './locales-dashboard/ja.json'
 import dashboardKo from './locales-dashboard/ko.json'
 import dashboardZh from './locales-dashboard/zh.json'
+import pipelinesEn from './locales-pipelines/en.json'
+import pipelinesEs from './locales-pipelines/es.json'
+import pipelinesFr from './locales-pipelines/fr.json'
+import pipelinesJa from './locales-pipelines/ja.json'
+import pipelinesKo from './locales-pipelines/ko.json'
+import pipelinesZh from './locales-pipelines/zh.json'
 
 /**
  * Fork-owned catalogs consumed by the central fork localization registrar. Each UI area owns its
@@ -41,10 +47,10 @@ import dashboardZh from './locales-dashboard/zh.json'
  * different areas never edits the same JSON file.
  */
 export const workstreamsCatalogs = {
-  en: [en, sidebarEn, panelEn, dialogsEn, chatEn, dashboardEn],
-  es: [es, sidebarEs, panelEs, dialogsEs, chatEs, dashboardEs],
-  fr: [fr, sidebarFr, panelFr, dialogsFr, chatFr, dashboardFr],
-  ja: [ja, sidebarJa, panelJa, dialogsJa, chatJa, dashboardJa],
-  ko: [ko, sidebarKo, panelKo, dialogsKo, chatKo, dashboardKo],
-  zh: [zh, sidebarZh, panelZh, dialogsZh, chatZh, dashboardZh]
+  en: [en, sidebarEn, panelEn, dialogsEn, chatEn, dashboardEn, pipelinesEn],
+  es: [es, sidebarEs, panelEs, dialogsEs, chatEs, dashboardEs, pipelinesEs],
+  fr: [fr, sidebarFr, panelFr, dialogsFr, chatFr, dashboardFr, pipelinesFr],
+  ja: [ja, sidebarJa, panelJa, dialogsJa, chatJa, dashboardJa, pipelinesJa],
+  ko: [ko, sidebarKo, panelKo, dialogsKo, chatKo, dashboardKo, pipelinesKo],
+  zh: [zh, sidebarZh, panelZh, dialogsZh, chatZh, dashboardZh, pipelinesZh]
 } as const

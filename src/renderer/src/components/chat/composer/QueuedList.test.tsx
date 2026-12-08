@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as QueueMoveClient from '@/runtime/structured-agent-session-queue-move-client'
 import type { QueuedMessageCard } from '@/components/native-chat/structured-agent-session-queued-cards'
+import { formatAgentMentionTurn } from '../../../../../shared/agent-mention-turn-text'
 import { QueuedList } from './QueuedList'
 import type { ComposerQueue, ComposerQueueMove } from './composer-types'
 
@@ -133,5 +134,46 @@ describe('QueuedList actions', () => {
   it('renders nothing for an empty queue', () => {
     const { container } = render(<QueuedList queue={queueOf({ cards: [] })} working />)
     expect(container.textContent).toBe('')
+  })
+})
+
+describe('QueuedList ping card', () => {
+  const wrapped = formatAgentMentionTurn({
+    sender: { handle: 'alpha', agent: 'claude', name: null, kind: 'structured' },
+    origin: 'agent',
+    pingId: 'ping_abcdefgh',
+    replyTo: null,
+    text: 'check the failing test'
+  })
+  const pingCard: QueuedMessageCard = {
+    ...card('p', wrapped),
+    from: {
+      kind: 'agent',
+      senders: [],
+      orchestration: {
+        message: 'ping',
+        pingId: 'ping_abcdefgh',
+        replyTo: null,
+        hop: 1,
+        origin: 'agent',
+        handle: 'alpha'
+      }
+    }
+  }
+
+  it('names the sender and shows only their words', () => {
+    render(<QueuedList queue={queueOf({ cards: [pingCard] })} working />)
+    const row = screen.getByRole('listitem')
+    expect(row.textContent).toContain('Ping from @@alpha')
+    expect(row.textContent).toContain('check the failing test')
+    expect(row.textContent).not.toContain('Quirky ping from')
+    expect(row.textContent).not.toContain('Reply with')
+  })
+
+  // its wrapper must go with it, so the card can be removed but never edited
+  it('offers Delete but no Edit', () => {
+    render(<QueuedList queue={queueOf({ cards: [pingCard] })} working />)
+    expect(screen.queryByRole('button', { name: 'Edit queued message' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Delete queued message' })).toBeTruthy()
   })
 })

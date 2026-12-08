@@ -75,6 +75,7 @@ import { heimdallObjectiveCatalogs } from '@/fork-heimdall-objective/localizatio
 import { loopsCatalogs } from '@/fork-loops/localization-catalog'
 import { workstreamsCatalogs } from '../components/fork-workstreams/localization-catalog'
 import { avatarCatalogs } from '../components/avatar/localization-catalog'
+import { needsYouCatalogs } from '../components/needs-you/localization-catalog'
 import launchFieldsEN from '../components/fork-automation-launch-settings/locales/en.json'
 import launchFieldsES from '../components/fork-automation-launch-settings/locales/es.json'
 import launchFieldsJA from '../components/fork-automation-launch-settings/locales/ja.json'
@@ -128,6 +129,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     loopsCatalogs.en,
     ...workstreamsCatalogs.en,
     avatarCatalogs.en,
+    needsYouCatalogs.en,
     askQuestionToolEN,
     launchFieldsEN,
     automationLaunchEN,
@@ -153,6 +155,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     loopsCatalogs.es,
     ...workstreamsCatalogs.es,
     avatarCatalogs.es,
+    needsYouCatalogs.es,
     askQuestionToolES,
     launchFieldsES,
     automationLaunchES,
@@ -163,7 +166,8 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     heimdallObjectiveCatalogs.fr,
     loopsCatalogs.fr,
     ...workstreamsCatalogs.fr,
-    avatarCatalogs.fr
+    avatarCatalogs.fr,
+    needsYouCatalogs.fr
   ],
   ja: [
     worktreeGroupsJA,
@@ -185,6 +189,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     loopsCatalogs.ja,
     ...workstreamsCatalogs.ja,
     avatarCatalogs.ja,
+    needsYouCatalogs.ja,
     askQuestionToolJA,
     launchFieldsJA,
     automationLaunchJA,
@@ -210,6 +215,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     loopsCatalogs.ko,
     ...workstreamsCatalogs.ko,
     avatarCatalogs.ko,
+    needsYouCatalogs.ko,
     askQuestionToolKO,
     launchFieldsKO,
     automationLaunchKO,
@@ -235,6 +241,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     loopsCatalogs.zh,
     ...workstreamsCatalogs.zh,
     avatarCatalogs.zh,
+    needsYouCatalogs.zh,
     askQuestionToolZH,
     launchFieldsZH,
     automationLaunchZH,

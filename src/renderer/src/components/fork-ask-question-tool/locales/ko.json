@@ -33,24 +33,9 @@
         "show": "미리보기 표시",
         "frameTitle": "질문 미리보기"
       },
-      "badge": {
-        "pendingCountLabel_one": "대기 중인 질문 {{count}}개",
-        "pendingCountLabel_other": "대기 중인 질문 {{count}}개"
-      },
       "notification": {
         "title": "{{worktreeLabel}}에 대기 중인 질문이 있습니다",
         "body": "답변을 기다리고 있습니다."
-      },
-      "askPanel": {
-        "title": "질문",
-        "empty": "질문 없음",
-        "emptyDescription": "답변을 기다리는 질문이 여기에 표시됩니다."
-      },
-      "pendingList": {
-        "heading": "대기 중인 질문",
-        "untitled": "질문",
-        "paneClosed": "창이 닫힘",
-        "dismiss": "무시"
       }
     }
   }

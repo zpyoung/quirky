@@ -59,6 +59,7 @@ import { MobileNativeChatScrollHold } from './MobileNativeChatScrollHold'
 import { MobileNativeChatRowList } from './MobileNativeChatRowList'
 import { useMobileNativeChatRowRenderer } from './use-mobile-native-chat-row-renderer'
 import { selectMobileSkillUses } from './mobile-native-chat-skill-use'
+import { selectMobileMentions } from './mobile-native-chat-mentions'
 import { liveMobileDebateRound, selectMobileConsultRows } from './mobile-native-chat-consult-items'
 import { MobileNativeChatConsultContext } from './mobile-native-chat-consult-context'
 import type { MobilePeerSession } from './mobile-native-chat-peer-session'
@@ -337,6 +338,7 @@ export function MobileNativeChatView({
   const disclosures = useMobileNativeChatDisclosures(sendSurfaceId)
   const taskListPredecessors = useMemo(() => nativeChatTaskListPredecessors(data), [data])
   const skillUses = useMemo(() => selectMobileSkillUses(turnJournal?.items), [turnJournal?.items])
+  const mentions = useMemo(() => selectMobileMentions(turnJournal?.items), [turnJournal?.items])
   const consultRows = useMemo(
     () => selectMobileConsultRows(turnJournal?.items),
     [turnJournal?.items]
@@ -357,6 +359,7 @@ export function MobileNativeChatView({
     actionablePromptIds,
     brainstorm,
     skillUses,
+    mentions,
     consultRows
   })
 

@@ -22,6 +22,13 @@ import {
   republish,
   updateQueuedStructuredAgentMessage
 } from './structured-agent-session-queued-edit'
+import type { QueuedMessageRow } from '../agent-session-journal/queued-message-table'
+
+/** Sees a held conversation's queued cards after each journal publish. */
+export type StructuredAgentSessionQueuedRowsObserver = (
+  sessionId: string,
+  rows: readonly QueuedMessageRow[]
+) => void
 
 /** `sessions` are the live conversations (their `touch` is the idle sweep's activity renewal,
  *  which the drain's schedule rides); everything else comes from the host's mutation context,
@@ -45,8 +52,36 @@ export function wireStructuredAgentSessionQueuedMessages(
     // Read lazily, like the rest of this wiring: the host's deps are not assigned yet.
     logger: deferredStructuredAgentSessionLogger(() => context().deps.logger)
   })
+  const rowObservers = new Set<StructuredAgentSessionQueuedRowsObserver>()
+  const notifyRowObservers = (sessionId: string): void => {
+    if (rowObservers.size === 0) {
+      return
+    }
+    const rows = sessions.get(sessionId)?.journal.queuedMessages.list()
+    if (!rows) {
+      return
+    }
+    for (const observer of rowObservers) {
+      try {
+        observer(sessionId, rows)
+      } catch (error) {
+        context().deps.logger.warn('a queued-card observer failed', {
+          scope: 'queued-rows-observer',
+          sessionId,
+          error
+        })
+      }
+    }
+  }
   return {
     drain,
+    /** Called after every journal publish of a held conversation; returns the unsubscribe. */
+    observeRows: (observer: StructuredAgentSessionQueuedRowsObserver): (() => void) => {
+      rowObservers.add(observer)
+      return () => {
+        rowObservers.delete(observer)
+      }
+    },
     /** A conversation (re)opened: its edit leases wake the queue when a deadline passes. */
     onOpened: (sessionId: string) => {
       const journal = sessions.get(sessionId)?.journal
@@ -83,6 +118,7 @@ export function wireStructuredAgentSessionQueuedMessages(
         sessions.touch(sessionId)
       }
       drain.schedule(sessionId)
+      notifyRowObservers(sessionId)
     },
     queuedMessageSend: (
       caller: StructuredAgentSessionCaller,

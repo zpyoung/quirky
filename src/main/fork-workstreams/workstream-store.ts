@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, readdirSync, renameSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { writeDurableSecureJsonFile } from '../../shared/secure-file'
 import {
@@ -68,6 +68,20 @@ export class WorkstreamStore {
     const next = this.writeQueue.then(() => {
       mkdirSync(this.directory, { recursive: true })
       writeDurableSecureJsonFile(this.pathFor(snapshot.id), snapshot)
+    })
+    this.writeQueue = next.catch(() => undefined)
+    return next
+  }
+
+  delete(id: string): Promise<void> {
+    const next = this.writeQueue.then(() => {
+      try {
+        unlinkSync(this.pathFor(id))
+      } catch (error) {
+        if (fileErrorCode(error) !== 'ENOENT') {
+          throw error
+        }
+      }
     })
     this.writeQueue = next.catch(() => undefined)
     return next

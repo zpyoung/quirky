@@ -34,6 +34,7 @@ import { BRAINSTORM_ITEM_ARMS } from './agent-session-brainstorm/brainstorm-jour
 import { CONSULT_ITEM_ARMS } from './consult/consult-journal-items'
 import { AGENT_JOURNAL_SKILL_USE_ITEM_ARM } from './agent-session-skill-use-item'
 import { AGENT_JOURNAL_SWITCH_ITEM_ARM } from './agent-session-switch-item'
+import { AGENT_JOURNAL_MENTION_ITEM_ARM } from './agent-session-mention-item'
 import { knownTags, openDiscriminatedUnion } from './agent-session-journal-open-union'
 import type {
   AgentJournalItemBody,
@@ -290,7 +291,8 @@ const KnownItemBody = z.discriminatedUnion('kind', [
   ...BRAINSTORM_ITEM_ARMS,
   ...CONSULT_ITEM_ARMS,
   AGENT_JOURNAL_SWITCH_ITEM_ARM,
-  AGENT_JOURNAL_SKILL_USE_ITEM_ARM
+  AGENT_JOURNAL_SKILL_USE_ITEM_ARM,
+  AGENT_JOURNAL_MENTION_ITEM_ARM
 ])
 
 /** Every body kind this build knows; a body of another kind is kept as-is and drawn by nobody. */

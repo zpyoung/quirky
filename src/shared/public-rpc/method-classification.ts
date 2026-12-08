@@ -178,12 +178,14 @@ export const NAMESPACE_DEFAULTS: Readonly<Record<string, MethodClass>> = {
   'agentSessionAttachment.': internal('chat attachment upload for desktop and mobile clients'),
   'avatar.': internal('avatar state for the desktop, phone and quirky avatar commands'),
   'avatarInbox.': internal('avatar inbox mirroring between paired desktops'),
+  'needsYou.': internal('the Needs you list for the desktop and phone'),
   'desktopBrowserBridge.': internal('desktop browser bridge handshake'),
   'layout.': internal('window layout stream and commands'),
   'mobileRelay.': internal('mobile relay projection'),
   'mobileWeb.': internal('phone web bundle delivery'),
   'nativeChat.': internal(CHAT_STREAM),
   'pairing.': internal('device pairing'),
+  'pipeline.': internal('workstream pipeline definitions and host-to-host gate checks'),
   'plugins.': internal('plugin panel host'),
   'quirkyd.': internal('quirkyd migration and census'),
   'runtime.clientCapabilities.': internal('client capability negotiation'),
@@ -194,6 +196,7 @@ export const NAMESPACE_DEFAULTS: Readonly<Record<string, MethodClass>> = {
 
   // Reachable only through `quirky rpc`.
   'agentSession.': UNSTABLE,
+  'agentMention.': UNSTABLE,
   'folderWorkspace.': UNSTABLE,
   'git.': UNSTABLE,
   'github.': UNSTABLE,

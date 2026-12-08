@@ -37,6 +37,8 @@ import type {
 import { MobileNativeChatNoticeRow } from './MobileNativeChatNoticeRow'
 import { MobileNativeChatSkillUseRow } from './MobileNativeChatSkillUseRow'
 import type { AgentJournalSkillUseItem } from '../../../src/shared/agent-session-skill-use-item'
+import { MobileNativeChatMentionRow } from './MobileNativeChatMentionRow'
+import type { AgentJournalMentionItem } from '../../../src/shared/agent-session-mention-item'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
 import { MobileNativeChatUserMessageFold } from './MobileNativeChatUserMessageFold'
 import { MobileNativeChatMessageTime } from './MobileNativeChatMessageTime'
@@ -51,7 +53,11 @@ import { MobileNativeChatSubagentGroup } from './MobileNativeChatSubagentGroup'
 import { ToolRun } from './MobileNativeChatToolRun'
 import type { NativeChatTurnStatus } from './use-mobile-native-chat-turn-status'
 import { styles } from './mobile-native-chat-message-styles'
-import { agentMessageAttribution } from './mobile-agent-message-attribution'
+import {
+  agentMessageAttribution,
+  agentMessageLead,
+  agentMessageProse
+} from './mobile-agent-message-attribution'
 import { MobileNativeChatVisualContext } from './mobile-native-chat-visual-context'
 import { MobileNativeChatClaimContext } from './mobile-native-chat-claim-context'
 import { useMobileNativeChatFullMessage } from './MobileNativeChatFullContent'
@@ -95,6 +101,7 @@ function MobileNativeChatMessageImpl({
   receipt,
   awaiting,
   skillUse,
+  mention,
   consultRow,
   subagentGroupsOpen,
   onToggleSubagentGroup,
@@ -153,6 +160,8 @@ function MobileNativeChatMessageImpl({
   awaiting?: boolean
   /** Set when this system row records a skill running: it draws as the Used skill row. */
   skillUse?: AgentJournalSkillUseItem
+  /** Set when this system row is a ping this chat sent, or a reply to one the person sent. */
+  mention?: AgentJournalMentionItem
   /** Set when this system row records a consult: a peer card, a debate round or an Open marker. */
   consultRow?: MobileConsultRow
   /** The roster groups the reader opened, held by the transcript; only a roster row gets it. */
@@ -169,7 +178,7 @@ function MobileNativeChatMessageImpl({
     recovery
   } = useMobileNativeChatFullMessage(screenContextSplit.message)
   // Another agent's message is set apart from the person's bubble, left-aligned and named.
-  const attribution = agentMessageAttribution('Message from', message.from)
+  const attribution = agentMessageAttribution(agentMessageLead(message.from), message.from)
   const isUser = message.role === 'user' && attribution === null
   const isReasoning = message.role === 'reasoning'
   // Separate the agent's words from its tool activity: prose renders first, the
@@ -207,7 +216,9 @@ function MobileNativeChatMessageImpl({
   }, [run, fontScale, activeTurnIsWorking, openReasoning, onToggleReasoning, onOpenFile, openSheet])
   // A roster draws as its group row, which replaces its frozen sentence. A thought heading a
   // run draws inside the run, so its words are not this row's prose.
-  const drawnProse = isReasoning ? [] : withoutSubagentGroupTwins(prose)
+  const drawnProse = isReasoning
+    ? []
+    : withoutSubagentGroupTwins(agentMessageProse(prose, message.from))
   // The agent did not write a system row: its words draw as a notice or a faint aside.
   const isSystem = message.role === 'system'
   const showToolRun = tools.length > 0
@@ -397,6 +408,13 @@ function MobileNativeChatMessageImpl({
           />
         ) : isSystem && skillUse ? (
           <MobileNativeChatSkillUseRow use={skillUse} fontScale={fontScale} />
+        ) : isSystem && mention ? (
+          <MobileNativeChatMentionRow
+            mention={mention}
+            fontScale={fontScale}
+            onOpenFile={onOpenFile}
+            onLongPress={onLongPress}
+          />
         ) : isSystem ? (
           <MobileNativeChatNoticeRow
             blocks={drawnProse}

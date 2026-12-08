@@ -17,13 +17,13 @@ import { translateMain } from '../i18n/main-i18n'
 import { reserveNotificationCooldown } from '../../shared/notification-burst-cooldown'
 import { isWorkspaceQuiet } from '../runtime/workspace-notification-mute'
 import { getAvatarHold } from '../avatar/avatar-hold'
+import { ledgerIdentityForAlert } from '../needs-you/sources/ledger-alert-identity'
 
 export type NotificationDeliveryDependencies = {
   readNotificationSettings: () => NotificationSettings
   /** The window the user would see the banner on, or null when none is open. */
   findActiveWindow: () => BrowserWindow | null
   isWindowVisible: (window: BrowserWindow | null) => boolean
-  setTrayAttention: (attention: boolean) => void
   isNotificationSupported: () => boolean
   /** Null when no runtime is paired, so mobile fan-out is skipped entirely. */
   dispatchMobileNotification: QuirkyRuntimeService['dispatchMobileNotification'] | null
@@ -64,18 +64,34 @@ function isQuietAgentAlert(request: NotificationDispatchRequest): boolean {
   )
 }
 
-// the phone's push contract has no milestone, decision or avatar source; a plugin-style alert is its closest fit
+/**
+ * Updates never alert: an agent that finished and a terminal bell are listed in Needs you instead.
+ * An agent that is blocked or waiting is a permission prompt or a question, which does alert.
+ */
+function isSilentUpdate(request: NotificationDispatchRequest): boolean {
+  if (request.source === 'terminal-bell') {
+    return true
+  }
+  return (
+    request.source === 'agent-task-complete' &&
+    request.agentState !== 'blocked' &&
+    request.agentState !== 'waiting'
+  )
+}
+
+// the phone's push contract has no milestone, decision, avatar or ledger source; a plugin-style alert is its closest fit
 function mobileSourceFor(
   source: NotificationDispatchRequest['source']
 ):
   | Exclude<
       NotificationDispatchRequest['source'],
-      'workstream-milestone' | 'workstream-decisions' | 'avatar'
+      'workstream-milestone' | 'workstream-decisions' | 'avatar' | 'needs-you'
     >
   | 'plugin' {
   return source === 'workstream-milestone' ||
     source === 'workstream-decisions' ||
-    source === 'avatar'
+    source === 'avatar' ||
+    source === 'needs-you'
     ? 'plugin'
     : source
 }
@@ -106,7 +122,20 @@ export function createNotificationDeliveryService(
   }
 
   const service: NotificationDeliveryService = {
-    dispatch: (request) => {
+    dispatch: (incoming) => {
+      if (isSilentUpdate(incoming)) {
+        return { delivered: false, reason: 'source-disabled' }
+      }
+      // a blocking item alerts once, whichever surface raises it, so its hold key is the alert's identity
+      const identity = ledgerIdentityForAlert(incoming)
+      const request: NotificationDispatchRequest = identity
+        ? {
+            ...incoming,
+            holdKey: incoming.holdKey ?? identity.holdKey,
+            attentionKey: identity.holdKey,
+            needsYouItemId: identity.itemId
+          }
+        : incoming
       if (request.holdKey !== undefined && getAvatarHold()?.isHeld(request.holdKey)) {
         console.info('[notifications] held-by-avatar', request.holdKey)
         return { delivered: false, reason: 'held-by-avatar' }
@@ -114,30 +143,21 @@ export function createNotificationDeliveryService(
       if (isQuietAgentAlert(request)) {
         return { delivered: false, reason: 'host-muted' }
       }
-      // Why: light the tray attention dot before the cooldown/focus/enabled gates so they
-      // can't hold it back (clears on window show/restore; see index.ts).
-      if (request.source === 'agent-task-complete' || request.source === 'terminal-bell') {
-        if (!deps.isWindowVisible(deps.findActiveWindow())) {
-          deps.setTrayAttention(true)
-        }
-      }
 
       const settings = deps.readNotificationSettings()
       const hostMuted =
         request.notificationSourceId !== undefined &&
         settings.mutedNotificationSourceIds.includes(request.notificationSourceId)
       // Machine mutes leave mobile eligibility and its cooldown unchanged.
-      const desktopAllowed =
-        settings.enabled &&
-        (request.source !== 'agent-task-complete' || settings.agentTaskComplete) &&
-        (request.source !== 'terminal-bell' || settings.terminalBell)
+      const desktopAllowed = settings.enabled
 
       // pending-ask text already ran through translate() in the renderer; skip rebuilding it here
       const notificationOptions =
         (request.source === 'pending-ask' ||
           request.source === 'workstream-milestone' ||
           request.source === 'workstream-decisions' ||
-          request.source === 'avatar') &&
+          request.source === 'avatar' ||
+          request.source === 'needs-you') &&
         request.title &&
         request.body
           ? { title: request.title, body: request.body }
@@ -177,6 +197,7 @@ export function createNotificationDeliveryService(
             // vs "finished" — and to stay silent while the agent is still working.
             ...(request.agentState ? { agentState: request.agentState } : {}),
             ...(request.attentionKey ? { attentionKey: request.attentionKey } : {}),
+            ...(request.needsYouItemId ? { needsYouItemId: request.needsYouItemId } : {}),
             ...(request.structuredOrigin ? { structuredOrigin: request.structuredOrigin } : {})
           })
           deps.recordAnnounced?.(request)
@@ -186,7 +207,7 @@ export function createNotificationDeliveryService(
       if (!desktopAllowed || hostMuted) {
         return {
           delivered: false,
-          reason: !settings.enabled ? 'disabled' : hostMuted ? 'host-muted' : 'source-disabled'
+          reason: !settings.enabled ? 'disabled' : 'host-muted'
         }
       }
 
@@ -202,7 +223,7 @@ export function createNotificationDeliveryService(
 
       // Why: the Settings test button is an explicit, often-repeated user action, so it bypasses burst dedupe.
       if (request.source !== 'test') {
-        // Dedupe by worktree, not source — agent-finish and terminal-bell often fire in one chunk; surface only the first.
+        // Dedupe by the alert's own key, else by worktree, so a burst from one workspace surfaces once.
         if (
           !reserveNotificationCooldown(
             recentDesktopNotifications,
