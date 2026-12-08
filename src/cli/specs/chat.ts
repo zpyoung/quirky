@@ -378,5 +378,25 @@ export const CHAT_COMMAND_SURFACES: ReadonlyMap<string, CommandSurface> = new Ma
         selectedOptionId: z.string().optional()
       })
     }
+  ],
+  [
+    'chat ping',
+    {
+      params: z.object({
+        to: z.string().describe('@handle, @@handle, a bare handle, or quirky_session_id:<id>'),
+        text: z.string(),
+        'reply-to': z.string().optional().describe('the ping id this one answers')
+      })
+    }
+  ],
+  ['chat handles', { params: z.object({ workspace: z.string().optional() }) }],
+  [
+    'chat handle',
+    {
+      params: z.object({
+        target: z.string().describe('chat session id, current @handle, or terminal handle'),
+        handle: z.string().describe('the new handle')
+      })
+    }
   ]
 ])
