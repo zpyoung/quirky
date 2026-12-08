@@ -79,8 +79,8 @@ describe('buildWorktreeStartupForAgent host resolution', () => {
     ).toBe('quirky')
   })
 
-  it('keeps the rename for a runtime host with no nested SSH target', () => {
-    expect(launchCliNameFor(makeRepo({ executionHostId: 'runtime:vm-1' }))).toBe('quirky-ide')
+  it('uses the headless runtime CLI with no nested SSH target', () => {
+    expect(launchCliNameFor(makeRepo({ executionHostId: 'runtime:vm-1' }))).toBe('quirky')
   })
 
   it('uses per-launch arguments and preserves launch telemetry', () => {

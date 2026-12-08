@@ -1,5 +1,8 @@
 import type { TuiAgent } from './tui-agent'
-import { getQuirkyCliCommandNameForPlatform } from './quirky-cli-command-name'
+import {
+  getQuirkyCliCommandNameForPlatform,
+  skipsLinuxQuirkyCliRename
+} from './quirky-cli-command-name'
 import type { TuiAgentConfig } from './tui-agent-config-types'
 
 export type {
@@ -373,8 +376,7 @@ export function getTuiAgentLaunchCommand(
   platform: NodeJS.Platform,
   opts?: { isRemote?: boolean }
 ): string {
-  // Why: local-only quirky-ide rename (avoids GNOME Quirky clash) must not leak to Linux remotes, whose relay shim is always `quirky`.
-  if (opts?.isRemote && platform === 'linux') {
+  if (platform === 'linux' && skipsLinuxQuirkyCliRename(opts?.isRemote)) {
     return config.launchCmd
   }
   return config.launchCmdByPlatform?.[platform] ?? config.launchCmd
