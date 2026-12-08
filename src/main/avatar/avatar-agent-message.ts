@@ -107,7 +107,7 @@ export class AvatarAgentMessenger {
         return
       case 'worker':
         await rpc.call(hostId, 'orchestration.send', {
-          to: target.workerId,
+          to: `dispatch:${target.workerId}`,
           run: target.runId,
           type: 'status',
           subject: AVATAR_MESSAGE_HEADER,
