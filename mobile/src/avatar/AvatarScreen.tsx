@@ -5,15 +5,16 @@ import { ListChecks } from 'lucide-react-native'
 import { isStructuredAgentId } from '../../../src/shared/agent-session-provider-handle'
 import type { InboxItem } from '../../../src/shared/avatar/avatar-types'
 import { HostRouteNoticeBanner } from '../components/HostRouteNoticeBanner'
-import { useWorkstreams } from '../fork-workstreams/use-workstreams'
+import { NeedsYouSections } from '../needs-you/NeedsYouSections'
+import { needsYouSourceHref } from '../needs-you/needs-you-source-target'
+import { useNeedsYou } from '../needs-you/use-needs-you'
 import { useSoftKeyboard } from '../platform/keyboard-occlusion'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import { AvatarChat } from './AvatarChat'
-import { NeedsYouCards, useNeedsYouQueue } from './AvatarNeedsYouCards'
+import { AvatarFloorHolds, useFloorHoldQueue } from './AvatarNeedsYouCards'
 import { useAvatarFloorHolds } from './avatar-floor-holds'
-import { useHostAskRegistry } from '../ask/use-quirky-asks-for-worktree'
 import { mobileScreenContext, useLastMobileScreenVisit } from './avatar-screen-context'
 import { useAvatar } from './use-avatar'
 
@@ -24,14 +25,16 @@ function isUnreachable(connState: ConnectionState): boolean {
 }
 
 /**
- * The Avatar tab: the avatar's thread on its host, what needs you one card at a time, and a banner
- * while the avatar isn't running or its host can't be reached (things then arrive directly).
+ * The Avatar tab: the avatar's thread on its host, the same Needs you list as the Needs you tab
+ * with the avatar's own floor holds above it, and a banner while the avatar isn't running or its
+ * host can't be reached (things then arrive directly).
  */
 export function AvatarScreen({
   hostId,
   client,
   connState,
   hostCapabilities,
+  pairedHostIds,
   onOpenRules,
   onOpenHref,
   footer
@@ -40,6 +43,7 @@ export function AvatarScreen({
   client: RpcClient | null
   connState: ConnectionState
   hostCapabilities: readonly string[]
+  pairedHostIds: readonly string[]
   onOpenRules: () => void
   onOpenHref: (href: string) => void
   footer?: ReactNode
@@ -49,7 +53,6 @@ export function AvatarScreen({
   const [answerFocused, setAnswerFocused] = useState(false)
   const [dismissedBanner, setDismissedBanner] = useState<string | null>(null)
   const avatar = useAvatar({ hostId, client, connState })
-  const workstreams = useWorkstreams({ client, connState, hostCapabilities })
   const visit = useLastMobileScreenVisit()
   const screenContext = useMemo(
     () => (visit === null ? null : mobileScreenContext(visit, hostId)),
@@ -59,17 +62,20 @@ export function AvatarScreen({
   const unreachable = isUnreachable(connState)
   const down = state?.session.status === 'down'
   const items = state?.items ?? NO_ITEMS
-  const asks = useHostAskRegistry({ client, hostCapabilities })
   const floorHolds = useAvatarFloorHolds({
     client,
     hostCapabilities,
     sessionId: state?.session.sessionId ?? null
   })
-  const queue = useNeedsYouQueue(items, floorHolds)
-  const queued = queue.holds.length + queue.waiting.length
-  const cardShowing = state !== null && queued > 0
-  // the count is the avatar's; while it's down or out of reach, items arrive directly instead
-  const needsYou = down || unreachable ? 0 : queued
+  const holdQueue = useFloorHoldQueue(floorHolds)
+  const needsYouList = useNeedsYou(pairedHostIds)
+  const { view } = needsYouList
+  const needsYou = view.count + holdQueue.holds.length
+  const cardShowing =
+    holdQueue.holds.length > 0 ||
+    view.waiting.length > 0 ||
+    view.held.length > 0 ||
+    view.updates.length > 0
   const bannerKey = unreachable ? 'unreachable' : down ? `down:${state.session.downReason}` : null
   const bannerMessage = unreachable
     ? "The avatar isn't running (your Mac may be asleep). Things that need you arrive directly."
@@ -129,18 +135,17 @@ export function AvatarScreen({
       ) : (
         <>
           <ScrollView style={decisionAreaStyle} keyboardShouldPersistTaps="handled">
-            {state !== null ? (
-              <NeedsYouCards
-                client={unreachable ? null : client}
-                avatarHostId={hostId}
-                queue={queue}
-                workstreams={workstreams}
-                asks={asks}
-                onAnswered={avatar.refresh}
-                onOpenHref={onOpenHref}
-                onAnswerFocusChange={setAnswerFocused}
-              />
-            ) : null}
+            <AvatarFloorHolds
+              client={unreachable ? null : client}
+              queue={holdQueue}
+              onAnswered={avatar.refresh}
+            />
+            <NeedsYouSections
+              controller={needsYouList}
+              variant="embedded"
+              onOpenSource={(target) => onOpenHref(needsYouSourceHref(target))}
+              onAnswerFocusChange={setAnswerFocused}
+            />
           </ScrollView>
           <View style={answerOwnsKeyboard ? styles.hidden : styles.chat}>
             {thread !== null && isStructuredAgentId(agent) && avatar.availability !== 'absent' ? (
