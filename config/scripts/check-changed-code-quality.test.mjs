@@ -6,6 +6,7 @@ import { runProcessSync } from '@quirky/process-host'
 import { resolveOxlintInvocation } from './oxlint-cli-invocation.mjs'
 import {
   OXLINT_SCANS,
+  collectAddedLineRanges,
   collectBaseLineBlocks,
   diagnosticTouchesAddedLines,
   isUnloadedPluginDirectiveUnusedWarning,
@@ -68,6 +69,37 @@ describe('changed-code quality line matching', () => {
     expect(scan.args).toContain('config/oxlint-code-quality-native-plugins.json')
     expect(scan.args).toContain('import/no-cycle')
     expect(scan.args[scan.args.indexOf('import/no-cycle') - 1]).toBe('--allow')
+  })
+
+  it('treats bracketed filenames literally', () => {
+    const repo = mkdtempSync(path.join(tmpdir(), 'changed-code-quality-literal-'))
+    try {
+      const hooks = `core.hooksPath=${path.join(repo, '.git', 'no-hooks')}`
+      const git = (...args) => {
+        const result = runProcessSync({
+          program: 'git',
+          args: ['-c', 'commit.gpgsign=false', '-c', hooks, ...args],
+          cwd: repo
+        })
+        expect(result.code, result.stderr).toBe(0)
+        return result.stdout.trim()
+      }
+      git('init', '--quiet')
+      const content = 'export const first = 1\n\nexport const legacy = 3\n'
+      writeFileSync(path.join(repo, '[cd].ts'), content)
+      writeFileSync(path.join(repo, 'c.ts'), content)
+      git('add', '.')
+      git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'base')
+      const base = git('rev-parse', 'HEAD')
+      writeFileSync(path.join(repo, '[cd].ts'), content.replace('first = 1', 'first = 2'))
+      writeFileSync(path.join(repo, 'c.ts'), content.replace('legacy = 3', 'legacy = 4'))
+
+      const { rangesByFile } = collectAddedLineRanges(repo, base)
+      expect(rangesByFile.get('[cd].ts')).toEqual([{ start: 1, end: 1 }])
+      expect(rangesByFile.get('c.ts')).toEqual([{ start: 3, end: 3 }])
+    } finally {
+      rmSync(repo, { recursive: true, force: true })
+    }
   })
 })
 

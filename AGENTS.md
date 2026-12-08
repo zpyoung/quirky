@@ -1,5 +1,6 @@
 # Useful Commands
 
+- **Pre-handoff gate**: `pnpm check:changed` runs format, lint, ratchets and the affected typechecks against the origin/main merge base and prints only failures; it lists the direct tests as one-file commands and runs them only with `--tests`
 - **Typecheck**: `pnpm tc` (or `tc:node` / `tc:cli` / `tc:web`)
 - **Test**: see [Running Tests](#running-tests) — run one file at a time; the full suite runs on GitHub Actions
 - **Lint**: `oxlint`, or `pnpm run check:code-quality:changed` for changed files (full `pnpm lint` is slow); format with `pnpm format`
