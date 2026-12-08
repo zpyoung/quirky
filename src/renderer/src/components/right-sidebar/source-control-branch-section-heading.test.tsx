@@ -23,6 +23,7 @@ function render(
 ): string {
   return renderToStaticMarkup(
     <SourceControlBranchSection
+      activeOpenRowKeys={new Set()}
       branchSummary={summary}
       filteredBranchEntries={Array.from({ length: fileCount }, (_, index) => ({
         path: `src/file-${index}.ts`,
