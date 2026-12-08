@@ -5,10 +5,10 @@ import type { NeedsYouItem } from '../../shared/needs-you/needs-you-types'
 import {
   AvatarItemActionError,
   decisionValue,
-  writeChatSession,
   type AvatarItemActionRunner,
   type AvatarItemAnswer
 } from '../avatar/avatar-item-actions'
+import { writeChatSession } from '../avatar/avatar-chat-session-write'
 
 type CancelAction = 'ask' | 'loop' | 'terminal' | 'chat'
 
