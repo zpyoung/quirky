@@ -87,6 +87,7 @@
       },
       "fixPrompt": "These checks are failing on this branch. Find the cause and fix it.\n\n{{checks}}",
       "askAgentToFix": "Ask an agent to fix",
+      "failedChecksUnknown": "Open the PR to see which checks failed",
       "done": "Done",
       "late": {
         "phone": "Answered on your phone.",

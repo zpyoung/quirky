@@ -87,6 +87,7 @@
       },
       "fixPrompt": "このブランチでこれらのチェックが失敗しています。原因を見つけて修正してください。\n\n{{checks}}",
       "askAgentToFix": "Agent に修正を依頼",
+      "failedChecksUnknown": "PR を開いて、どのチェックが失敗したか確認してください",
       "done": "完了",
       "late": {
         "phone": "スマートフォンで回答済み。",
