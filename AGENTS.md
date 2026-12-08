@@ -1,5 +1,6 @@
 # Useful Commands
 
+- **Pre-handoff gate**: `pnpm check:changed` runs format, lint, ratchets and the affected typechecks against the origin/main merge base and prints only failures; it lists the direct tests as one-file commands and runs them only with `--tests`
 - **Typecheck**: `pnpm tc` (or `tc:node` / `tc:cli` / `tc:web`)
 - **Test**: see [Running Tests](#running-tests) — run one file at a time; the full suite runs on GitHub Actions
 - **Lint**: `oxlint`, or `pnpm run check:code-quality:changed` for changed files (full `pnpm lint` is slow); format with `pnpm format`
@@ -77,10 +78,13 @@ Never run the full suite on the Mac. It runs on GitHub Actions, and only for a P
 
 ## Typechecking: Scope It to What You Changed
 
-Never run `pnpm typecheck` on this machine. It spawns three concurrent `tsc --noEmit` runs over the
-whole repo, and with several worktrees open at once that is enough to saturate every core. The full
-sweep belongs to the `typecheck` job in [`.github/workflows/pr.yml`](./.github/workflows/pr.yml),
-which runs it against a cached `.tsbuildinfo` graph.
+Never run `pnpm typecheck` (all projects) on this machine. Local typechecks use incremental tsrs on
+Apple Silicon (Bun on Intel Macs) and size their checker threads from the 1-minute load average when
+they start (`QUIRKY_TYPECHECK_CHECKERS=<n>` pins it). That bound is per run: runs started together in
+other worktrees all see the same idle cores, and with a floor of two checkers and up to 7 GiB of heap
+for the node project they still saturate the machine. The full sweep belongs to the `typecheck` job
+in [`.github/workflows/pr.yml`](./.github/workflows/pr.yml), which uses Bun. Each worktree keeps its
+own cache in `.cache/typecheck/`; delete it to force a fresh check.
 
 Locally, run only the project that owns the files you touched:
 
@@ -93,7 +97,7 @@ Locally, run only the project that owns the files you touched:
 
 `src/shared/**` is included by the node, web, and cli projects alike, and the cli project also pulls
 in a fixed list of `src/main` modules named in `config/tsconfig.cli.json`. When a change spans more
-than one project, run them one after another — never concurrently.
+than one project, run them one after another, never concurrently.
 
 For a single file, prefer the editor's TypeScript language server over spawning `tsc` at all; it
 answers from a graph that is already resident. `tsc --noEmit <file>` is not a substitute, because it

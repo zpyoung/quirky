@@ -53,7 +53,11 @@ function isEqualToOrInside(candidate: string, parent: string): boolean {
 function knownQuirkyUserDataDirs(): string[] {
   if (process.platform === 'darwin') {
     const appSupport = path.join(homedir(), 'Library', 'Application Support')
-    return [path.join(appSupport, 'quirky'), path.join(appSupport, 'quirky-dev')]
+    return [
+      path.join(appSupport, 'quirky'),
+      path.join(appSupport, 'quirky-dev'),
+      path.join(appSupport, 'quirky-dev-wt')
+    ]
   }
   if (process.platform === 'win32') {
     const roaming = process.env.APPDATA ?? path.join(homedir(), 'AppData', 'Roaming')

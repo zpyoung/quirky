@@ -4,31 +4,42 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
-  readdirSync,
   readFileSync,
   readlinkSync,
+  renameSync,
   rmSync,
-  statSync,
   symlinkSync,
   writeFileSync
 } from 'node:fs'
-import net from 'node:net'
 import { createRequire } from 'node:module'
+import os from 'node:os'
 import path from 'node:path'
 
 import { prepareDevCliTerminalWrappers } from './dev-cli-terminal-wrapper.mjs'
 import {
+  collectDevBundles,
   DEV_BUNDLE_MARKER_FILENAME,
   getDevBundleProcessTable,
   isDevBundleInUse,
-  selectStaleDevBundleDirs
+  selectStaleDevBundleDirs,
+  touchDevBundle
 } from './dev-electron-bundle-cache.mjs'
 import { startDevStorageReclaim } from './dev-storage-reclaim.mjs'
+import {
+  announceDevInstance,
+  dropInheritedDevInstanceEnv,
+  resolveDevInstancePorts,
+  resolveDevProfile,
+  writeWorktreeProfileMarker
+} from './dev-instance-isolation.mjs'
+import { getDefaultSeedSource, profileHasState, seedDevProfile } from './dev-profile-seed.mjs'
 import {
   captureDevWebClientInputs,
   isDevWebClientFresh,
   recordDevWebClientInputs
 } from './dev-web-client-freshness.mjs'
+import { withDevRolldownRuntimeEnv } from './dev-rolldown-runtime-env.mjs'
+import { withRolldownThreadLimit } from './rolldown-thread-limit.mjs'
 import { copyPrivateTree } from './space-sharing-copy.mjs'
 import {
   DEV_BUNDLE_ID,
@@ -50,10 +61,32 @@ const rawForwardedArgs = process.argv.slice(2)
 // The flag is runner-only and must not leak into Chromium/electron-vite.
 const useStableElectronName =
   process.env.QUIRKY_DEV_STABLE_NAME === '1' || rawForwardedArgs.includes(STABLE_NAME_FLAG)
-const forwardedRaw = rawForwardedArgs.filter((arg) => arg !== STABLE_NAME_FLAG)
+const SHARED_PROFILE_FLAG = '--shared-profile'
+const WORKTREE_PROFILE_FLAG = '--worktree-profile'
+const SEED_PROFILE_FLAG = '--seed-profile'
+const isSeedProfileArg = (arg) =>
+  arg === SEED_PROFILE_FLAG || arg.startsWith(`${SEED_PROFILE_FLAG}=`)
+const seedProfileArg = rawForwardedArgs.findLast(isSeedProfileArg)
+const forwardedRaw = rawForwardedArgs.filter(
+  (arg) =>
+    arg !== STABLE_NAME_FLAG &&
+    arg !== SHARED_PROFILE_FLAG &&
+    arg !== WORKTREE_PROFILE_FLAG &&
+    !isSeedProfileArg(arg)
+)
+const requestedProfileMode = rawForwardedArgs.includes(SHARED_PROFILE_FLAG)
+  ? 'shared'
+  : rawForwardedArgs.includes(WORKTREE_PROFILE_FLAG)
+    ? 'worktree'
+    : undefined
+// `--seed-profile` uses the default source; `--seed-profile=<dir>` or QUIRKY_DEV_SEED_PROFILE=<dir|1> pick one.
+const seedProfileRequest =
+  seedProfileArg?.slice(SEED_PROFILE_FLAG.length + 1) ?? process.env.QUIRKY_DEV_SEED_PROFILE ?? null
 if (useStableElectronName) {
   process.env.QUIRKY_DEV_STABLE_NAME = '1'
 }
+const isHelpOrVersion = forwardedRaw.some((a) => a === '--help' || a === '-h' || a === '--version')
+dropInheritedDevInstanceEnv(process.env, repoRoot)
 
 function readGitValue(args) {
   try {
@@ -130,22 +163,7 @@ function sanitizeMacAppBundleName(value) {
 }
 
 function pruneStaleDevBundles(distDir) {
-  const root = path.dirname(distDir)
-  let bundles
-  try {
-    bundles = readdirSync(root, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => {
-        const dir = path.join(root, entry.name)
-        return {
-          dir,
-          hasMarker: existsSync(path.join(dir, DEV_BUNDLE_MARKER_FILENAME)),
-          mtimeMs: getMtimeMs(dir)
-        }
-      })
-  } catch {
-    return
-  }
+  const bundles = collectDevBundles(repoRoot)
   if (bundles.length <= 1) {
     return
   }
@@ -263,6 +281,8 @@ function prepareMacDevElectronApp() {
     )
   }
 
+  // touch before the usability check so a sibling sweep cannot delete the bundle mid-check
+  touchDevBundle(distDir)
   if (copiedAppIsUsable()) {
     pruneStaleDevBundles(distDir)
     process.env.ELECTRON_EXEC_PATH = executablePath
@@ -386,6 +406,7 @@ function prepareMacDevElectronApp() {
   if (signed) {
     writeFileSync(markerPath, expectedMarker, 'utf8')
   }
+  touchDevBundle(distDir)
   pruneStaleDevBundles(distDir)
   process.env.ELECTRON_EXEC_PATH = executablePath
 }
@@ -432,27 +453,35 @@ function restoreElectronFrameworkSymlinks(appPath) {
   }
 }
 
-function getDevUserDataPath() {
-  if (process.env.QUIRKY_DEV_USER_DATA_PATH) {
-    return process.env.QUIRKY_DEV_USER_DATA_PATH
-  }
-  if (process.platform === 'darwin') {
-    return path.join(process.env.HOME ?? '', 'Library', 'Application Support', 'quirky-dev')
-  }
-  if (process.platform === 'win32') {
-    return path.join(
-      process.env.APPDATA ?? path.join(process.env.USERPROFILE ?? '', 'AppData', 'Roaming'),
-      'quirky-dev'
-    )
-  }
-  return path.join(
-    process.env.XDG_CONFIG_HOME ?? path.join(process.env.HOME ?? '', '.config'),
-    'quirky-dev'
-  )
+function readGitCommonDir() {
+  const value = readGitValue(['rev-parse', '--git-common-dir'])
+  return value ? path.resolve(repoRoot, value) : null
 }
 
-function prepareDevCliWrapper() {
-  const userDataPath = getDevUserDataPath()
+async function prepareDevProfile({ kind, userDataPath }) {
+  if (kind === 'worktree') {
+    // storage reclaim deletes the profile through this marker once its worktree is removed.
+    writeWorktreeProfileMarker(userDataPath, {
+      repoRoot,
+      instanceKey: process.env.QUIRKY_DEV_INSTANCE_KEY,
+      gitCommonDir: readGitCommonDir()
+    })
+  }
+  if (seedProfileRequest === null || profileHasState(userDataPath)) {
+    return
+  }
+  const sourceDir =
+    seedProfileRequest === '' || seedProfileRequest === '1'
+      ? getDefaultSeedSource()
+      : path.resolve(seedProfileRequest)
+  try {
+    await seedDevProfile({ sourceDir, targetDir: userDataPath })
+  } catch (error) {
+    console.error(`[quirky-dev] Profile seed skipped: ${error.message}`)
+  }
+}
+
+function prepareDevCliWrapper(userDataPath) {
   const { binDir } = prepareDevCliTerminalWrappers({
     repoRoot,
     userDataPath,
@@ -470,11 +499,22 @@ function getElectronExecutable() {
   return path.join(repoRoot, 'node_modules', '.bin', 'electron')
 }
 
-if (process.env.QUIRKY_SKIP_DEV_CLI_PREPARE !== '1') {
-  prepareDevCliWrapper()
+seedDevInstanceIdentityEnv()
+const devProfile = resolveDevProfile({
+  repoRoot,
+  instanceKey: process.env.QUIRKY_DEV_INSTANCE_KEY,
+  mode: requestedProfileMode
+})
+// Electron main reads this; without it main falls back to the shared quirky-dev profile.
+process.env.QUIRKY_DEV_USER_DATA_PATH = devProfile.userDataPath
+if (!isHelpOrVersion) {
+  await prepareDevProfile(devProfile)
 }
 
-seedDevInstanceIdentityEnv()
+if (process.env.QUIRKY_SKIP_DEV_CLI_PREPARE !== '1') {
+  prepareDevCliWrapper(devProfile.userDataPath)
+}
+
 if (!useStableElectronName && process.env.QUIRKY_SKIP_DEV_ELECTRON_APP_PREPARE !== '1') {
   prepareMacDevElectronApp()
 }
@@ -487,14 +527,6 @@ const electronViteCli =
 const viteCli =
   process.env.QUIRKY_VITE_CLI ||
   path.join(path.dirname(require.resolve('vite/package.json')), 'bin', 'vite.js')
-
-function getMtimeMs(filePath) {
-  try {
-    return statSync(filePath).mtimeMs
-  } catch {
-    return 0
-  }
-}
 
 function getDevWebClientIndexPath() {
   return path.join(repoRoot, 'out', 'web', 'web-index.html')
@@ -516,71 +548,68 @@ function prepareDevWebClient() {
     return
   }
   const inputs = captureDevWebClientInputs(repoRoot)
-  console.error('[quirky-dev] Building web client for pairing...')
-  execFileSync(
+  console.error('[quirky-dev] Building web client for pairing in the background...')
+  // pairing reads out/web per request, so build beside Electron; stage then swap so an interrupted build never empties out/web
+  const stagingDir = path.join(repoRoot, 'out', `.web-next-${process.pid}`)
+  const build = spawn(
     process.execPath,
-    [viteCli, 'build', '--config', path.join(repoRoot, 'vite.web.config.ts')],
-    {
-      cwd: repoRoot,
-      stdio: 'inherit',
-      env: process.env
-    }
+    [
+      viteCli,
+      'build',
+      '--config',
+      path.join(repoRoot, 'vite.web.config.ts'),
+      '--outDir',
+      stagingDir,
+      '--logLevel',
+      'warn'
+    ],
+    { cwd: repoRoot, stdio: 'inherit', env: withRolldownThreadLimit(process.env) }
   )
-  recordDevWebClientInputs(repoRoot, inputs)
-}
-
-// Why: every `pn dev` should be attachable from agent-browser/playwright-cli
-// without manual port juggling. Pick a best-effort deterministic port per
-// worktree; falls back to a probe sweep if the deterministic pick or its
-// neighbors are busy (multiple worktrees may share a machine).
-function isPortFree(port) {
-  return new Promise((resolve) => {
-    const srv = net.createServer()
-    srv.once('error', () => {
-      // Why: error fires before listen binds; close() may throw — swallow it
-      // so the handle is released without leaking listeners across 64 probes.
+  webClientBuild = build
+  process.once('exit', () => rmSync(stagingDir, { recursive: true, force: true }))
+  try {
+    os.setPriority(build.pid, os.constants.priority.PRIORITY_BELOW_NORMAL)
+  } catch {
+    // best effort: the build still runs at normal priority
+  }
+  build.once('error', (error) => {
+    console.error(`[quirky-dev] Web client build failed to start: ${error.message}`)
+  })
+  build.once('exit', (code, signal) => {
+    webClientBuild = null
+    if (code !== 0) {
+      if (!isShuttingDown) {
+        console.error(
+          `[quirky-dev] Web client build failed (${signal ?? code}); pairing serves the previous bundle`
+        )
+      }
+      return
+    }
+    const outDir = path.dirname(getDevWebClientIndexPath())
+    const previousDir = path.join(repoRoot, 'out', `.web-previous-${process.pid}`)
+    try {
+      rmSync(previousDir, { recursive: true, force: true })
+      if (existsSync(outDir)) {
+        renameSync(outDir, previousDir)
+      }
       try {
-        srv.close()
-      } catch {}
-      resolve(false)
-    })
-    srv.once('listening', () => srv.close(() => resolve(true)))
-    srv.listen(port, '127.0.0.1')
+        renameSync(stagingDir, outDir)
+      } catch (error) {
+        if (existsSync(previousDir)) {
+          renameSync(previousDir, outDir)
+        }
+        throw error
+      }
+      rmSync(previousDir, { recursive: true, force: true })
+      recordDevWebClientInputs(repoRoot, inputs)
+      console.error('[quirky-dev] Web client for pairing is ready')
+    } catch (error) {
+      rmSync(stagingDir, { recursive: true, force: true })
+      console.error(`[quirky-dev] Could not install the web client build: ${error.message}`)
+    }
   })
 }
-async function pickDebugPort() {
-  // Why: 32 bits of SHA1 (vs 16) reduces truncation bias; modulo 200 still
-  // collides routinely across many worktrees, hence the probe sweep below.
-  const seed = Number.parseInt(createHash('sha1').update(repoRoot).digest('hex').slice(0, 8), 16)
-  const base = 9333 + (seed % 200) // deterministic base in 9333..9532; probe sweeps up to base+63
-  for (let i = 0; i < 64; i++) {
-    const p = base + i
-    if (await isPortFree(p)) {
-      return p
-    }
-  }
-  return null
-}
-function parseDebugPortEnv(raw) {
-  const n = Number.parseInt(raw, 10)
-  if (!Number.isInteger(n) || n < 1 || n > 65535 || String(n) !== raw.trim()) {
-    return null
-  }
-  return n
-}
-// Why: exact match (or `=` form) avoids false positives on hypothetical
-// `--remote-debugging-port-*` flags; the bare flag also covers the
-// space-separated form. `--remote-debugging-pipe` opts into pipe-based
-// debugging — don't fight the user's choice by injecting a port.
-const userPassedPort = forwardedRaw.some(
-  (a) =>
-    a === '--remote-debugging-port' ||
-    a.startsWith('--remote-debugging-port=') ||
-    a === '--remote-debugging-pipe'
-)
-// Why: --help/--version exit immediately; binding a probe socket and printing
-// a debug-port line would be noise.
-const isHelpOrVersion = forwardedRaw.some((a) => a === '--help' || a === '-h' || a === '--version')
+
 if (!isHelpOrVersion && process.env.QUIRKY_DEV_INSTANCE_LABEL) {
   console.error(`[quirky-dev] Instance: ${process.env.QUIRKY_DEV_INSTANCE_LABEL}`)
 }
@@ -590,50 +619,34 @@ if (!isHelpOrVersion && process.env.QUIRKY_BACKGROUND_LAUNCH === '1') {
   console.error('[quirky-dev] Background launch: window stays off screen; automate through CDP')
 }
 let forwardedExtras = []
-if (!userPassedPort && !isHelpOrVersion) {
-  const envPortRaw = process.env.REMOTE_DEBUGGING_PORT
-  let port = null
-  if (envPortRaw) {
-    port = parseDebugPortEnv(envPortRaw)
-    if (port === null) {
-      console.error(
-        `[quirky-dev] Ignoring invalid REMOTE_DEBUGGING_PORT=${JSON.stringify(envPortRaw)}; falling back to probe.`
-      )
-    }
-  }
-  if (port === null) {
-    port = await pickDebugPort()
-  }
-  if (port !== null) {
-    forwardedExtras = [`--remote-debugging-port=${port}`]
-    // Why: stderr keeps stdout clean for downstream parsing; log uses
-    // 127.0.0.1 to match the interface we actually probed (localhost may
-    // resolve to ::1 on IPv6-first hosts).
-    console.error(`[quirky-dev] Remote debugging on http://127.0.0.1:${port}`)
-  } else {
-    console.error(
-      '[quirky-dev] No free debug port found in sweep; starting without --remote-debugging-port.'
-    )
-  }
+if (!isHelpOrVersion) {
+  const ports = await resolveDevInstancePorts({
+    forwardedArgs: forwardedRaw,
+    instanceKey: process.env.QUIRKY_DEV_INSTANCE_KEY || repoRoot
+  })
+  forwardedExtras = ports.forwardedExtras
+  announceDevInstance({ repoRoot, profile: devProfile, ...ports })
 }
-prepareDevWebClient()
 const forwardedArgs = ['dev', ...forwardedRaw, ...forwardedExtras]
 const child = spawn(process.execPath, [electronViteCli, ...forwardedArgs], {
   stdio: 'inherit',
-  env: process.env,
+  env: withDevRolldownRuntimeEnv(process.env),
   // Why: electron-vite launches Electron as a descendant process. Giving the
   // dev runner its own process group lets Ctrl+C kill the whole tree on macOS
   // instead of leaving the Electron app alive after the terminal exits.
   detached: process.platform !== 'win32'
 })
 
+let webClientBuild = null
+let isShuttingDown = false
+
 child.once('spawn', () => {
   if (!isHelpOrVersion) {
     startDevStorageReclaim({ repoRoot })
   }
+  prepareDevWebClient()
 })
 
-let isShuttingDown = false
 let forcedKillTimer = null
 
 function signalExitCode(signal) {
@@ -676,6 +689,7 @@ function beginShutdown(signal) {
   }
   isShuttingDown = true
 
+  webClientBuild?.kill()
   terminateChild(signal)
   forcedKillTimer = setTimeout(() => {
     terminateChild('SIGKILL')
@@ -702,6 +716,7 @@ child.on('exit', (code, signal) => {
   if (forcedKillTimer) {
     clearTimeout(forcedKillTimer)
   }
+  webClientBuild?.kill()
 
   if (isShuttingDown) {
     process.exit(signalExitCode(signal ?? 'SIGINT'))

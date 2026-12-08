@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  IN_PROGRESS_WINDOW_MS,
+  RECENT_DEV_BUNDLE_WINDOW_MS,
   isDevBundleInUse,
   selectStaleDevBundleDirs
 } from './dev-electron-bundle-cache.mjs'
@@ -13,7 +13,7 @@ const C = `${ROOT}/cccccccccccc`
 
 /** A finished bundle: marker present, copied long ago. */
 function settled(dir: string) {
-  return { dir, hasMarker: true, mtimeMs: NOW - IN_PROGRESS_WINDOW_MS * 2 }
+  return { dir, mtimeMs: NOW - RECENT_DEV_BUNDLE_WINDOW_MS * 2 }
 }
 
 /** A `ps -Awwo command=` line for a dev instance running out of `dir`. */
@@ -86,11 +86,10 @@ describe('dev-electron-bundle-cache', () => {
     ).toEqual([A])
   })
 
-  it('never deletes a bundle that is still being copied', () => {
-    // Between mkdirSync and the marker write there is a ~270MB copy taking tens of seconds, during
-    // which the directory exists, has no marker, and cannot appear in `ps` because its instance has
-    // not launched yet. A concurrently starting instance would otherwise delete it mid-copy.
-    const inFlight = { dir: A, hasMarker: false, mtimeMs: NOW - 30_000 }
+  it('never deletes a bundle built or launched moments ago', () => {
+    // A finished or mid-copy bundle cannot appear in `ps` until its instance spawns, so a sibling
+    // worktree's sweep would otherwise delete it before Electron starts.
+    const inFlight = { dir: A, mtimeMs: NOW - 30_000 }
     expect(
       selectStaleDevBundleDirs({
         bundles: [inFlight, settled(B)],
@@ -101,10 +100,9 @@ describe('dev-electron-bundle-cache', () => {
     ).toEqual([B])
   })
 
-  it('reclaims a marker-less bundle once it is too old to be in flight', () => {
-    // A build that crashed partway leaves the same signature; only age separates it from the case
-    // above, otherwise abandoned debris would be protected forever.
-    const abandoned = { dir: A, hasMarker: false, mtimeMs: NOW - IN_PROGRESS_WINDOW_MS - 1 }
+  it('reclaims a bundle once it is too old to be launching', () => {
+    // Only age separates abandoned debris from a launch in progress.
+    const abandoned = { dir: A, mtimeMs: NOW - RECENT_DEV_BUNDLE_WINDOW_MS - 1 }
     expect(
       selectStaleDevBundleDirs({
         bundles: [abandoned],

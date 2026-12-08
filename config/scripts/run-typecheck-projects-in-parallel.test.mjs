@@ -12,11 +12,15 @@ import { tmpdir } from 'node:os'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { resolvePinnedBunExecutable } from './pinned-bun-executable.mjs'
 import {
   TYPECHECK_PROJECTS,
   admissibleHeapGib,
   planTypecheckBatches,
   resolveProjectCompiler,
+  resolveTsrsCheckers,
+  resolveTypecheckBunExecutable,
+  resolveTypecheckCommand,
   parseTypecheckOptions,
   selectTypecheckCompiler,
   typecheckBatches,
@@ -132,9 +136,111 @@ describe('workspace package test typecheck', () => {
   })
 })
 
-describe('CI compiler selection', () => {
-  it('checks with Bun by default', () => {
-    expect(parseTypecheckOptions([]).compiler).toBe('bun')
+describe('local and CI compiler selection', () => {
+  it('selects the local compiler by default while CI explicitly selects Bun', () => {
+    expect(parseTypecheckOptions([]).compiler).toBe('auto')
+    const manifest = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'))
+    expect(manifest.scripts['typecheck:ci']).toContain('--compiler=bun')
+  })
+
+  it.each([
+    ['arm64', 'tsrs'],
+    ['x64', 'bun']
+  ])('selects darwin/%s without probing an unsupported binary', (arch, compiler) => {
+    const selection = selectTypecheckCompiler('auto', {
+      root: repoRoot,
+      platform: 'darwin',
+      arch,
+      resolveBunExecutable: () => {
+        if (compiler !== 'bun') {
+          throw new Error('unexpected Bun probe')
+        }
+        return 'pinned-bun'
+      }
+    })
+    expect(selection.compiler).toBe(compiler)
+    expect(() => selectTypecheckCompiler('tsrs', { platform: 'darwin', arch: 'x64' })).toThrow(
+      'use --compiler=bun'
+    )
+  })
+
+  it('bounds local tsrs concurrency and respects memory admission', () => {
+    for (const memoryBytes of [4, 16, 128].map((gib) => gib * 1024 ** 3)) {
+      const batches = typecheckBatches(TYPECHECK_PROJECTS, {
+        compiler: 'tsrs',
+        memoryBytes,
+        parallelism: 16
+      })
+      expect(Math.max(...batches.map((batch) => batch.length))).toBeLessThanOrEqual(2)
+      if (memoryBytes === 4 * 1024 ** 3) {
+        expect(batches.every((batch) => batch.length === 1)).toBe(true)
+      }
+    }
+  })
+
+  it.each([
+    [{ cores: 10, load: 0, projectsInFlight: 2 }, 5],
+    [{ cores: 10, load: 6, projectsInFlight: 2 }, 2],
+    [{ cores: 10, load: 30, projectsInFlight: 2 }, 2],
+    [{ cores: 24, load: 0, projectsInFlight: 1 }, 8],
+    [{ cores: 1, load: 0, projectsInFlight: 1 }, 1],
+    [{ cores: 10, load: 0, projectsInFlight: 1, env: { QUIRKY_TYPECHECK_CHECKERS: '3' } }, 3],
+    [{ cores: 10, load: 30, projectsInFlight: 2, env: { QUIRKY_TYPECHECK_CHECKERS: '12' } }, 12]
+  ])('splits idle cores between concurrent tsrs checks: %o', (options, checkers) => {
+    expect(resolveTsrsCheckers({ env: {}, ...options })).toBe(checkers)
+  })
+
+  it('rejects a checker count tsrs would misread', () => {
+    for (const pinned of ['0', '-1', '2.5', 'many']) {
+      expect(() =>
+        resolveTsrsCheckers({
+          env: { QUIRKY_TYPECHECK_CHECKERS: pinned },
+          cores: 8,
+          load: 0,
+          projectsInFlight: 1
+        })
+      ).toThrow('positive integer')
+      expect(() => parseTypecheckOptions([`--checkers=${pinned}`])).toThrow('positive integer')
+    }
+    expect(parseTypecheckOptions(['--checkers=3']).checkers).toBe(3)
+  })
+
+  it('passes the checker count to tsrs and keeps its incremental cache per project', () => {
+    const { args } = resolveTypecheckCommand('config/tsconfig.node.json', {
+      compiler: 'tsrs',
+      checkers: 3,
+      root: repoRoot
+    })
+    expect(args.slice(-2)).toEqual(['--checkers', '3'])
+    expect(args[args.indexOf('--tsBuildInfoFile') + 1]).toContain(
+      join('.cache', 'typecheck', 'tsrs')
+    )
+  })
+
+  it('reports a timed-out Bun probe instead of calling Bun missing', () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'quirky-bun-probe-')))
+    try {
+      const manifest = join(root, 'node_modules', 'bun')
+      mkdirSync(manifest, { recursive: true })
+      mkdirSync(join(root, 'config'))
+      writeFileSync(join(root, 'package.json'), '{}')
+      writeFileSync(join(root, 'config', '.bun-version'), '1.4.4')
+      writeFileSync(join(manifest, 'package.json'), JSON.stringify({ bin: { bun: 'bin/bun' } }))
+      const execute = () => ({ code: null, signal: 'SIGTERM', stdout: '', timedOut: true })
+      expect(resolvePinnedBunExecutable(root, execute)).toBeNull()
+      expect(() =>
+        selectTypecheckCompiler('bun', {
+          root,
+          resolveBunExecutable: (directory, hint) =>
+            resolveTypecheckBunExecutable(directory, hint, execute)
+        })
+      ).toThrow(/Bun version probe timed out after 2000 ms: .*or pass --compiler=native\./)
+      expect(
+        resolveTypecheckBunExecutable(root, null, () => ({ code: 0, stdout: '1.4.4\n' }))
+      ).toBe(join(manifest, 'bin/bun'))
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it('pins the Bun devDependency to config/.bun-version', () => {
@@ -177,6 +283,7 @@ describe('CI compiler selection', () => {
 
   it.each([
     '--compiler=typo',
+    '--checkers=0',
     '--bun-concurrency=0',
     '--bun-threads=NaN',
     '--bun-concurrency=5',

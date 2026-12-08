@@ -110,10 +110,15 @@ describe('Electron Vite output contract', () => {
   it('can skip main source maps during development without changing build output settings', () => {
     try {
       vi.stubEnv('QUIRKY_DEV_MAIN_SOURCEMAPS', undefined)
+      vi.stubEnv('QUIRKY_DEV_BUNDLED', undefined)
+      vi.stubEnv('QUIRKY_DEV_RENDERER_PORT', undefined)
+      vi.stubEnv('QUIRKY_DEV_RUNTIME_ENV_KEYS', undefined)
       const defaults = configureElectronVite({ command: 'serve', mode: 'development' })
       expect(defaults.main?.build?.sourcemap).toBe('hidden')
       expect(defaults.main?.build?.minify).toBe(false)
+      expect(defaults.renderer?.experimental?.bundledDev).toBe(true)
       vi.stubEnv('QUIRKY_DEV_MAIN_SOURCEMAPS', '0')
+      vi.stubEnv('QUIRKY_DEV_BUNDLED', '0')
       const development = configureElectronVite({ command: 'serve', mode: 'development' })
       expect(development.main?.build?.sourcemap).toBe(false)
       expect(development.main?.build?.minify).toBe(false)

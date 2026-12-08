@@ -174,7 +174,15 @@ export function collectAddedLineRanges(root, requestedBase) {
     if (!SOURCE_FILE_PATTERN.test(file) || !existsSync(path.join(root, file))) {
       continue
     }
-    const diff = runGit(root, ['diff', '--unified=0', '--no-color', comparisonBase, '--', file])
+    const diff = runGit(root, [
+      '--literal-pathspecs',
+      'diff',
+      '--unified=0',
+      '--no-color',
+      comparisonBase,
+      '--',
+      file
+    ])
     const ranges = parseAddedLineRanges(diff)
     if (ranges.length > 0) {
       rangesByFile.set(file, ranges)

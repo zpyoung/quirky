@@ -102,7 +102,13 @@ function devWrapperTestEnv(extra: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
     }
   }
   delete env.ELECTRON_EXEC_PATH
-  return { ...env, QUIRKY_SKIP_DEV_STORAGE_RECLAIM: '1', ...extra }
+  return {
+    ...env,
+    QUIRKY_SKIP_DEV_STORAGE_RECLAIM: '1',
+    // the runner otherwise creates this worktree's real per-worktree profile under appData
+    QUIRKY_DEV_USER_DATA_PATH: join(tmpdir(), 'quirky-dev-wrapper-test-profile'),
+    ...extra
+  }
 }
 
 /**

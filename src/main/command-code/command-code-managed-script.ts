@@ -108,6 +108,7 @@ export function buildCommandCodeManagedScript(
     '  for endpoint in \\',
     '    "$HOME/Library/Application Support/quirky-dev/agent-hooks"/*/endpoint.env \\',
     '    "$HOME/Library/Application Support/quirky-dev/agent-hooks/endpoint.env" \\',
+    '    "$HOME/Library/Application Support/quirky-dev-wt"/*/agent-hooks/*/endpoint.env \\',
     '    "${XDG_CONFIG_HOME:-$HOME/.config}/quirky-dev/agent-hooks"/*/endpoint.env \\',
     '    "${XDG_CONFIG_HOME:-$HOME/.config}/quirky-dev/agent-hooks/endpoint.env" \\',
     '    "$HOME/Library/Application Support/quirky/agent-hooks/endpoint.env" \\',
