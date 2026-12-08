@@ -1,0 +1,108 @@
+import { z } from 'zod'
+import type { AvatarRpcVerb } from '../../shared/avatar/avatar-verb-definition'
+import { localWatcherTarget } from '../../shared/avatar/avatar-verb-arg-schemas'
+import { cancelChatTurn, respondToChatApproval } from './avatar-chat-requests'
+import { AvatarGateError } from './avatar-gate-contract'
+import type { AvatarGateServices, CallFrame } from './avatar-gate-services'
+import { planRpcCall, type RpcPlan } from './avatar-gate-rpc-plan'
+import { AvatarRpcCallError } from './avatar-rpc-port'
+
+const DECISION = z.looseObject({ decision: z.enum(['approve', 'deny']) })
+const SESSION = z.looseObject({ sessionId: z.string() })
+
+/**
+ * Plans the call again after you approved its hold. Anything that wasn't held for, or that no
+ * longer matches what you saw, refuses `avatar_state_changed` and names what changed: the request,
+ * the approved request's input, or a reason that wasn't there before.
+ */
+export async function recheckAfterApproval(
+  svc: AvatarGateServices,
+  frame: CallFrame,
+  verb: AvatarRpcVerb,
+  rawArgs: unknown,
+  before: RpcPlan
+): Promise<RpcPlan> {
+  const probe: CallFrame = { ...frame, dryRun: true }
+  let after: RpcPlan
+  try {
+    after = await planRpcCall(svc, probe, verb, rawArgs)
+  } catch (error) {
+    if (error instanceof AvatarGateError) {
+      throw svc.refuse(frame, 'avatar_state_changed', `It changed while held: ${error.message}`, {
+        changed: [error.code]
+      })
+    }
+    throw error
+  }
+  const changed: string[] = []
+  if (after.call.requestDigest !== before.call.requestDigest) {
+    changed.push('request')
+  }
+  if (after.approval?.inputDigest !== before.approval?.inputDigest) {
+    changed.push('approved request')
+  }
+  for (const reason of after.reasons) {
+    if (!before.reasons.includes(reason)) {
+      changed.push(`new hold: ${reason}`)
+    }
+  }
+  if (changed.length > 0) {
+    throw svc.refuse(
+      frame,
+      'avatar_state_changed',
+      `It changed while held: ${changed.join(', ')}.`,
+      {
+        changed
+      }
+    )
+  }
+  return after
+}
+
+async function runWire(svc: AvatarGateServices, frame: CallFrame, plan: RpcPlan): Promise<unknown> {
+  const { rpc } = svc.deps
+  const { call, approval } = plan
+  if (approval?.kind === 'chat') {
+    const { decision } = DECISION.parse(call.params)
+    return respondToChatApproval(rpc, frame.hostId, approval.sessionId, approval.request, decision)
+  }
+  if (approval?.kind === 'heimdall') {
+    return rpc.call(frame.hostId, 'heimdall:command', {
+      target: localWatcherTarget(approval.watcherId),
+      expectedOwner: approval.open.ownerFence,
+      command: { kind: 'approve', scope: approval.open.scope }
+    })
+  }
+  if (call.method === 'agentSession.cancel') {
+    return cancelChatTurn(rpc, frame.hostId, SESSION.parse(call.params).sessionId)
+  }
+  return rpc.call(frame.hostId, call.method, call.params)
+}
+
+/** Sends the planned call to its host, in the form the method takes, logging a failure the host reports. */
+export async function dispatchPlan(
+  svc: AvatarGateServices,
+  frame: CallFrame,
+  plan: RpcPlan
+): Promise<unknown> {
+  try {
+    return await runWire(svc, frame, plan)
+  } catch (error) {
+    if (error instanceof AvatarRpcCallError) {
+      svc.deps.stores.log.append({
+        kind: 'action',
+        target: frame.target,
+        body: {
+          verb: frame.verb.name,
+          method: plan.call.method,
+          host: frame.hostId,
+          failed: error.code
+        }
+      })
+    }
+    if (error instanceof AvatarGateError && error.code === 'avatar_state_changed') {
+      throw svc.refuse(frame, error.code, error.message, error.detail)
+    }
+    throw error
+  }
+}

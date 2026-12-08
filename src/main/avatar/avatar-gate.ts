@@ -1,60 +1,50 @@
 import { z } from 'zod'
 import { inboxItemTargetKeys } from '../../shared/avatar/avatar-hold-keys'
+import { actionRuleVerdict, type AvatarRuleContext } from '../../shared/avatar/avatar-rules'
 import {
-  actionRuleVerdict,
-  ruleAddsIrreversible,
-  ruleRemovalOutcome,
-  type AvatarRuleContext
-} from '../../shared/avatar/avatar-rules'
-import {
-  AVATAR_SETTLE_ROUTED_KINDS,
   avatarTargetKey,
   type AvatarTarget,
-  type InboxItem,
-  type InboxItemState,
   type TurnScope
 } from '../../shared/avatar/avatar-types'
+import type { AvatarRpcVerb, PreparedAvatarCall } from '../../shared/avatar/avatar-verb-definition'
+import { findAvatarVerb } from '../../shared/avatar/avatar-verbs'
 import {
   AvatarGateError,
   type AvatarGateErrorCode,
   type AvatarGateResult,
-  type AvatarHoldPort,
-  type AvatarInHostPort,
-  type AvatarSessionPort,
   type AvatarToolCall,
   type AvatarTurnContext
 } from './avatar-gate-contract'
-import type {
-  AvatarRpcVerb,
-  AvatarVerb,
-  PreparedAvatarCall
-} from '../../shared/avatar/avatar-verb-definition'
-import { findAvatarVerb } from '../../shared/avatar/avatar-verbs'
 import { avatarCheckFacts } from './avatar-check-facts'
-import type {
-  AvatarFloorCommand,
-  AvatarFloorHoldInput,
-  AvatarFloorOutcome,
-  AvatarFloorReason
-} from './avatar-floor-hold'
+import type { AvatarFloorReason } from './avatar-floor-hold'
 import {
-  AVATAR_LOCAL_HOST_ID,
-  AvatarRpcCallError,
-  isAvatarNotFoundError,
-  type AvatarRpcPort
-} from './avatar-rpc-port'
-import type { AvatarStores } from './avatar-stores'
+  parseLocalInHostArgs,
+  planAgentMessage,
+  planInHostVerb,
+  planQuestionAnswer,
+  runAgentMessage,
+  runQuestionAnswer
+} from './avatar-gate-agent-verbs'
+import { checkCall } from './avatar-gate-check'
+import { dispatchPlan, recheckAfterApproval } from './avatar-gate-dispatch'
+import { OPEN_ITEM_STATES, planRpcCall, type RpcPlan } from './avatar-gate-rpc-plan'
+import {
+  hostIdFrom,
+  type AvatarGateDeps,
+  type AvatarGateServices,
+  type AvatarHoldCard,
+  type CallFrame
+} from './avatar-gate-services'
+import { findAvatarVerbs } from './avatar-verb-search'
+import { AVATAR_LOCAL_HOST_ID, isAvatarNotFoundError } from './avatar-rpc-port'
 import { endsAvatarTarget } from './avatar-target-lifecycle'
 import {
   AvatarTargetUnresolvedError,
-  folderHasActiveAgent,
-  readAvatarTargetState,
-  inboxItemRuleContextFor,
   resolveAvatarTarget,
   startedTarget,
   type ResolvedAvatarTarget
 } from './avatar-target-resolution'
-import { buildTurnScope, targetInTurnScope, TurnScopeCache } from './avatar-turn-scope'
+import { agentReadLabel, buildTurnScope, TurnScopeCache } from './avatar-turn-scope'
 
 export {
   AVATAR_GATE_ERROR_CODES,
@@ -62,50 +52,15 @@ export {
   type AvatarGateErrorCode,
   type AvatarGateResult,
   type AvatarHoldPort,
+  type AvatarInHostContext,
   type AvatarInHostPort,
   type AvatarSessionPort,
   type AvatarToolCall,
   type AvatarTurnContext
 } from './avatar-gate-contract'
+export type { AvatarGateDeps } from './avatar-gate-services'
 
-export type AvatarGateDeps = {
-  session: AvatarSessionPort
-  stores: AvatarStores
-  rpc: AvatarRpcPort
-  hold: AvatarHoldPort
-  inHost: AvatarInHostPort
-  holdForYou(input: AvatarFloorHoldInput): Promise<AvatarFloorOutcome>
-  /** True when the method has a destructive spec or an approval category. */
-  isDestructive(method: string, params: unknown): boolean
-  /** This host first, then every connected paired host. */
-  hostIds(): string[]
-}
-
-const OPEN_ITEM_STATES: readonly InboxItemState[] = [
-  'held',
-  'batched',
-  'direct',
-  'delivered-direct'
-]
-
-type CallFrame = {
-  sessionId: string
-  turn: AvatarTurnContext | null
-  verb: AvatarVerb
-  hostId: string
-  target: AvatarTarget | null
-}
-
-function hostIdFrom(host: string | undefined): string {
-  if (host === undefined || host === AVATAR_LOCAL_HOST_ID) {
-    return AVATAR_LOCAL_HOST_ID
-  }
-  return host.startsWith('runtime:') ? host : `runtime:${encodeURIComponent(host)}`
-}
-
-function settleRouted(item: InboxItem): boolean {
-  return AVATAR_SETTLE_ROUTED_KINDS.some((kind) => kind === item.kind)
-}
+const VERBS_FIND_ARGS = z.object({ need: z.string(), limit: z.number().optional() })
 
 /**
  * Decides whether each avatar verb call runs, is refused, or holds for you, then runs it. Checks
@@ -113,10 +68,10 @@ function settleRouted(item: InboxItem): boolean {
  * before every check passes. Every decision is logged. Every avatar call goes through `invoke`
  * inside main; nothing reaches it over a socket.
  */
-export class AvatarGate {
+export class AvatarGate implements AvatarGateServices {
   private readonly scopes = new TurnScopeCache()
 
-  constructor(private readonly deps: AvatarGateDeps) {}
+  constructor(readonly deps: AvatarGateDeps) {}
 
   async invoke(sessionId: string, call: AvatarToolCall): Promise<AvatarGateResult> {
     const turn = this.deps.session.currentTurn()
@@ -133,7 +88,7 @@ export class AvatarGate {
       })
     }
     const hostId = hostIdFrom(call.host)
-    const frame: CallFrame = { sessionId, turn, verb, hostId, target: null }
+    const frame: CallFrame = { sessionId, turn, verb, hostId, target: null, dryRun: false }
     if (hostId !== AVATAR_LOCAL_HOST_ID && !this.deps.rpc.isPairedHost(hostId)) {
       throw this.refuse(frame, 'host_not_paired', `${call.host} is not a paired host.`)
     }
@@ -147,6 +102,10 @@ export class AvatarGate {
     this.scopes.end(turnId)
   }
 
+  now(): number {
+    return (this.deps.now ?? Date.now)()
+  }
+
   private async invokeRpc(
     frame: CallFrame,
     verb: AvatarRpcVerb,
@@ -156,146 +115,49 @@ export class AvatarGate {
     if (!prepared.ok) {
       throw this.refuse(frame, 'invalid_args', prepared.error.message)
     }
-    const call = prepared.call
-    frame.target = call.target
-    if (call.refusal !== null) {
-      throw this.refuse(frame, 'avatar_verb_refused', call.refusal)
-    }
     if (verb.effect === 'read') {
-      return this.runRead(frame, verb, call)
+      frame.target = prepared.call.target
+      if (prepared.call.refusal !== null) {
+        throw this.refuse(frame, 'avatar_verb_refused', prepared.call.refusal)
+      }
+      return this.runRead(frame, verb, prepared.call)
     }
-    const resolved = call.target === null ? null : await this.resolveTarget(frame, call.target)
-    if (resolved !== null) {
-      frame.target = resolved.target
+    const planned = await planRpcCall(this, frame, verb, rawArgs)
+    let plan = planned
+    if (planned.reasons.length > 0) {
+      await this.floor(frame, planned.reasons, planned.card)
+      plan = await recheckAfterApproval(this, frame, verb, rawArgs, planned)
     }
-    const context = resolved?.context ?? { workstreamId: null, repoId: null, projectId: null }
-    this.applyActionRules(frame, context)
-    const scope = await this.turnScope(frame.turn)
-    const releaseItem = this.openItemCheck(frame, call, resolved, scope)
-    const targetState =
-      resolved === null
-        ? {}
-        : await readAvatarTargetState(this.deps.rpc, verb.name, call.params, resolved)
-    const reasons: AvatarFloorReason[] = []
-    if (this.deps.isDestructive(verb.method, call.params)) {
-      reasons.push('destructive')
-    }
-    if (
-      call.irreversible(targetState) ||
-      ruleAddsIrreversible(this.deps.stores.rules.listActive(), verb.name, context)
-    ) {
-      reasons.push('irreversible')
-    }
-    if (call.shellCommands.length > 0) {
-      reasons.push('runs-command')
-    }
-    if (call.scopeChange(targetState)) {
-      reasons.push('scope-change')
-    }
-    const outOfScope =
-      resolved === null
-        ? verb.startsWork === true
-        : !(scope !== null && targetInTurnScope(scope, resolved))
-    if (outOfScope && !call.stopsWork) {
-      reasons.push('out-of-scope')
-    }
-    if (call.uncapped) {
-      reasons.push('uncapped-loop')
-    }
-    const inboxStartsWork = verb.startsWork === true && (frame.turn?.origin ?? 'inbox') === 'inbox'
-    if (inboxStartsWork) {
-      reasons.push('inbox-starts-work')
-    }
-    if (
-      verb.name === 'agent.launch' &&
-      (await folderHasActiveAgent(this.deps.rpc, frame.hostId, resolved))
-    ) {
-      reasons.push('busy-folder')
-    }
-    await this.floor(frame, reasons, {
-      summary: this.summarize(frame),
-      commands: call.shellCommands.map((command) => ({
-        command,
-        repo: resolved?.context.repoId ?? null
-      })),
-      prompts: inboxStartsWork ? call.prompts : [],
-      worktreeId: resolved?.worktreeId ?? null
-    })
-    const result = await this.dispatch(frame, verb.method, call.params)
-    this.recordMutation(frame, verb, call.params, result)
-    if (releaseItem !== null) {
-      await this.deps.hold.release([releaseItem.id], 'resolved-elsewhere')
+    const result = await dispatchPlan(this, frame, plan)
+    this.recordMutation(frame, verb, plan, result)
+    if (plan.releaseItem !== null) {
+      await this.deps.hold.release([plan.releaseItem.id], 'resolved-elsewhere')
     }
     return { result }
   }
 
   private async invokeInHost(frame: CallFrame, rawArgs: unknown): Promise<AvatarGateResult> {
     const { verb } = frame
-    if (frame.hostId !== AVATAR_LOCAL_HOST_ID) {
-      throw this.refuse(
-        frame,
-        'avatar_verb_refused',
-        `${verb.name} runs only on the avatar's host.`
-      )
+    if (verb.name === 'agent.message') {
+      return this.invokeAgentMessage(frame, rawArgs)
     }
-    const parsed = verb.args.safeParse(rawArgs)
-    if (!parsed.success) {
-      throw this.refuse(frame, 'invalid_args', parsed.error.message)
+    if (verb.name === 'question.answer') {
+      return this.invokeQuestionAnswer(frame, rawArgs)
     }
-    const args = parsed.data
-    const reasons: AvatarFloorReason[] = []
-    let context: AvatarRuleContext = { workstreamId: null, repoId: null, projectId: null }
-    if (verb.name === 'liaison_message') {
-      const workstreamId = z.looseObject({ workstreamId: z.string() }).parse(args).workstreamId
-      const resolved = await this.resolveTarget(frame, {
-        kind: 'workstream',
-        id: workstreamId,
-        hostId: AVATAR_LOCAL_HOST_ID,
-        repoId: null
-      })
-      frame.target = resolved.target
-      context = resolved.context
-      const scope = await this.turnScope(frame.turn)
-      if (!(scope !== null && targetInTurnScope(scope, resolved))) {
-        reasons.push('out-of-scope')
-      }
+    const args = parseLocalInHostArgs(this, frame, rawArgs)
+    if (verb.name === 'verbs.find') {
+      const { need, limit } = VERBS_FIND_ARGS.parse(args)
+      return { result: { verbs: findAvatarVerbs(need, limit) } }
     }
-    if (verb.name === 'avatar_rule_remove') {
-      const ruleId = z.looseObject({ ruleId: z.string() }).parse(args).ruleId
-      const rule = this.deps.inHost.ruleForRemoval(ruleId)
-      const outcome =
-        rule === null ? 'remove' : ruleRemovalOutcome(rule, frame.turn?.origin ?? 'inbox')
-      if (outcome === 'refuse') {
-        throw this.refuse(
-          frame,
-          'avatar_verb_refused',
-          'Rules are never removed during an inbox turn.',
-          {
-            ruleId
-          }
-        )
-      }
-      if (outcome === 'hold') {
-        reasons.push('rule-removal')
-      }
+    if (verb.name === 'avatar.check') {
+      return { result: await checkCall(this, frame, args) }
     }
-    if (verb.name === 'avatar_settle') {
-      const item = this.deps.inHost.itemForSettle(
-        z.looseObject({ itemId: z.string() }).parse(args).itemId
-      )
-      if (item !== null) {
-        context = await this.settleItemContext(frame, item)
-      }
-    }
-    this.applyActionRules(frame, context)
-    await this.floor(frame, reasons, {
-      summary: this.summarize(frame),
-      commands: [],
-      worktreeId: null
-    })
+    const plan = await planInHostVerb(this, frame, args)
+    await this.floor(frame, plan.reasons, plan.card)
     const result = await this.deps.inHost.run(verb.name, args, {
       sessionId: frame.sessionId,
-      turn: frame.turn
+      turn: frame.turn,
+      agentReads: this.agentReadTargets(frame.turn)
     })
     if (verb.name === 'liaison_message') {
       this.deps.stores.log.append({
@@ -307,6 +169,23 @@ export class AvatarGate {
     return { result }
   }
 
+  private async invokeAgentMessage(frame: CallFrame, rawArgs: unknown): Promise<AvatarGateResult> {
+    const plan = await planAgentMessage(this, frame, rawArgs)
+    this.applyActionRules(frame, { workstreamId: null, repoId: null, projectId: null })
+    await this.floor(frame, plan.reasons, plan.card)
+    return { result: await runAgentMessage(this, frame, plan) }
+  }
+
+  private async invokeQuestionAnswer(
+    frame: CallFrame,
+    rawArgs: unknown
+  ): Promise<AvatarGateResult> {
+    const plan = await planQuestionAnswer(this, frame, rawArgs)
+    this.applyActionRules(frame, { workstreamId: null, repoId: null, projectId: null })
+    await this.floor(frame, plan.reasons, plan.card)
+    return { result: await runQuestionAnswer(this, frame, plan) }
+  }
+
   private async runRead(
     frame: CallFrame,
     verb: AvatarRpcVerb,
@@ -314,12 +193,16 @@ export class AvatarGate {
   ): Promise<AvatarGateResult> {
     let result: unknown
     try {
-      result = await this.deps.rpc.call(frame.hostId, verb.method, call.params)
+      result = await this.deps.rpc.call(frame.hostId, call.method, call.params)
     } catch (error) {
       if (verb.checkable === true && call.target !== null && isAvatarNotFoundError(error)) {
         this.deps.stores.targets.deactivate(call.target)
       }
       throw error
+    }
+    const readLabel = agentReadLabel(call.method, call.params)
+    if (readLabel !== null && frame.turn !== null) {
+      this.scopes.recordAgentRead(frame.turn.turnId, readLabel)
     }
     if (verb.checkable !== true) {
       return { result }
@@ -338,10 +221,7 @@ export class AvatarGate {
     return { result, checkId: check.id }
   }
 
-  private async resolveTarget(
-    frame: CallFrame,
-    target: AvatarTarget
-  ): Promise<ResolvedAvatarTarget> {
+  async resolveTarget(frame: CallFrame, target: AvatarTarget): Promise<ResolvedAvatarTarget> {
     try {
       return await resolveAvatarTarget(this.deps.rpc, target)
     } catch (error) {
@@ -354,21 +234,7 @@ export class AvatarGate {
     }
   }
 
-  private async settleItemContext(frame: CallFrame, item: InboxItem): Promise<AvatarRuleContext> {
-    try {
-      return await inboxItemRuleContextFor(this.deps.rpc, item, this.deps.stores.rules.listActive())
-    } catch {
-      const detail = { itemId: item.id }
-      throw this.refuse(
-        frame,
-        'avatar_target_unresolved',
-        `Couldn't read ${item.id}'s scope`,
-        detail
-      )
-    }
-  }
-
-  private applyActionRules(frame: CallFrame, context: AvatarRuleContext): void {
+  applyActionRules(frame: CallFrame, context: AvatarRuleContext): string | null {
     const verdict = actionRuleVerdict(this.deps.stores.rules.listActive(), frame.verb.name, context)
     if (verdict.kind === 'refused') {
       throw this.refuse(frame, 'avatar_rule_refused', 'A rule refuses this.', {
@@ -378,9 +244,10 @@ export class AvatarGate {
     if (verdict.kind === 'merge-not-allowed') {
       throw this.refuse(frame, 'avatar_merge_not_allowed', 'Merging needs a rule that allows it.')
     }
+    return verdict.ruleId
   }
 
-  private async turnScope(turn: AvatarTurnContext | null): Promise<TurnScope | null> {
+  async turnScope(turn: AvatarTurnContext | null): Promise<TurnScope | null> {
     if (turn === null) {
       return null
     }
@@ -389,54 +256,15 @@ export class AvatarGate {
     )
   }
 
-  /**
-   * An open item on the target routes an inbox turn's mutation through `avatar_settle`; on your
-   * turn, a call on a target your message names goes ahead and releases the item afterwards.
-   */
-  private openItemCheck(
-    frame: CallFrame,
-    call: PreparedAvatarCall,
-    resolved: ResolvedAvatarTarget | null,
-    scope: TurnScope | null
-  ): InboxItem | null {
-    if (resolved === null) {
-      return null
-    }
-    const key = avatarTargetKey(resolved.target)
-    const item = this.deps.stores.inbox
-      .listByState(OPEN_ITEM_STATES)
-      .find((candidate) => settleRouted(candidate) && inboxItemTargetKeys(candidate).includes(key))
-    if (item === undefined) {
-      return null
-    }
-    const origin = frame.turn?.origin ?? 'inbox'
-    if (origin === 'inbox') {
-      if (call.stopsWork) {
-        return null
-      }
-      throw this.refuse(
-        frame,
-        'avatar_use_settle',
-        'This target has an open item; settle it instead.',
-        {
-          itemId: item.id
-        }
-      )
-    }
-    return scope !== null && targetInTurnScope(scope, resolved) ? item : null
+  agentReadTargets(turn: AvatarTurnContext | null): readonly string[] {
+    return turn === null ? [] : this.scopes.agentReadTargets(turn.turnId)
   }
 
-  private async floor(
-    frame: CallFrame,
-    reasons: AvatarFloorReason[],
-    card: {
-      summary: string
-      commands: AvatarFloorCommand[]
-      prompts?: string[]
-      worktreeId: string | null
-    }
-  ): Promise<void> {
+  async floor(frame: CallFrame, reasons: AvatarFloorReason[], card: AvatarHoldCard): Promise<void> {
     if (reasons.length === 0) {
+      return
+    }
+    if (frame.dryRun) {
       return
     }
     this.deps.stores.log.append({
@@ -451,7 +279,8 @@ export class AvatarGate {
       commands: card.commands,
       prompts: card.prompts ?? [],
       originalText: this.originalTextFor(frame),
-      worktreeId: card.worktreeId
+      worktreeId: card.worktreeId,
+      ...(card.verified === undefined ? {} : { verified: card.verified })
     })
     if (outcome === 'declined') {
       throw this.refuse(frame, 'avatar_floor_declined', 'You declined this.', { reasons })
@@ -472,66 +301,58 @@ export class AvatarGate {
     return item?.originalText ?? null
   }
 
-  private summarize(frame: CallFrame): string {
+  summarize(frame: CallFrame): string {
     const on = frame.target === null ? '' : ` on ${frame.target.kind} ${frame.target.id}`
     const host = frame.hostId === AVATAR_LOCAL_HOST_ID ? '' : ` (host ${frame.hostId})`
     return `${frame.verb.summary}${on}${host}`
   }
 
-  private async dispatch(frame: CallFrame, method: string, params: unknown): Promise<unknown> {
-    try {
-      return await this.deps.rpc.call(frame.hostId, method, params)
-    } catch (error) {
-      if (error instanceof AvatarRpcCallError) {
-        this.deps.stores.log.append({
-          kind: 'action',
-          target: frame.target,
-          body: { verb: frame.verb.name, method, host: frame.hostId, failed: error.code }
-        })
-      }
-      throw error
-    }
-  }
-
   private recordMutation(
     frame: CallFrame,
     verb: AvatarRpcVerb,
-    params: unknown,
+    plan: RpcPlan,
     result: unknown
   ): void {
+    const { call } = plan
     this.deps.stores.log.append({
       kind: 'action',
       target: frame.target,
-      body: { verb: verb.name, method: verb.method, host: frame.hostId }
+      body: {
+        verb: verb.name,
+        method: call.method,
+        host: frame.hostId,
+        ...(plan.liftedRuleId === null ? {} : { liftedBy: plan.liftedRuleId })
+      }
     })
     const touched =
-      (verb.startsWork === true ? startedTarget(verb.name, result, frame.hostId) : null) ??
-      frame.target
+      (call.startsWork ? startedTarget(verb.name, result, frame.hostId) : null) ?? frame.target
     if (touched === null || touched.kind === 'repo') {
       return
     }
     this.deps.stores.targets.touch(touched)
-    if (endsAvatarTarget(verb.method, params)) {
+    if (endsAvatarTarget(call.method, call.params)) {
       this.deps.stores.targets.deactivate(touched)
     }
   }
 
-  private refuse(
+  refuse(
     frame: CallFrame | null,
     code: AvatarGateErrorCode,
     message: string,
     detail?: Record<string, unknown>
   ): AvatarGateError {
-    this.deps.stores.log.append({
-      kind: 'refused',
-      target: frame?.target ?? null,
-      body: {
-        ...(frame === null ? {} : { verb: frame.verb.name, host: frame.hostId }),
-        code,
-        message,
-        ...detail
-      }
-    })
+    if (frame?.dryRun !== true) {
+      this.deps.stores.log.append({
+        kind: 'refused',
+        target: frame?.target ?? null,
+        body: {
+          ...(frame === null ? {} : { verb: frame.verb.name, host: frame.hostId }),
+          code,
+          message,
+          ...detail
+        }
+      })
+    }
     return new AvatarGateError(code, message, detail)
   }
 }

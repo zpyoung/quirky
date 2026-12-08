@@ -5,7 +5,7 @@ import type {
   AvatarRule,
   AvatarRuleAuthor,
   AvatarRuleKind,
-  InboxItemKind,
+  AvatarCoverableKind,
   RuleScope
 } from '../../shared/avatar/avatar-types'
 import { createTimeOrderedId } from '../time-ordered-id'
@@ -17,7 +17,7 @@ export type AvatarRuleInput = {
   action: ActionRuleSpec | null
   scope: RuleScope
   /** Ignored for an action rule. */
-  coversKinds?: InboxItemKind[] | null
+  coversKinds?: AvatarCoverableKind[] | null
 }
 
 function toRule(row: Record<string, unknown> | undefined): AvatarRule | null {
@@ -75,7 +75,11 @@ export class AvatarRuleStore {
    */
   confirm(
     id: string,
-    narrowing: { scope?: RuleScope; coversKinds?: InboxItemKind[] } = {}
+    narrowing: {
+      scope?: RuleScope
+      coversKinds?: AvatarCoverableKind[]
+      action?: AvatarRule['action']
+    } = {}
   ): AvatarRule | null {
     return this.update(id, (rule) =>
       rule.state === 'removed'
@@ -85,6 +89,7 @@ export class AvatarRuleStore {
             state: 'active',
             confirmedAt: this.now(),
             scope: narrowing.scope ?? rule.scope,
+            action: narrowing.action ?? rule.action,
             coversKinds:
               rule.kind === 'judgment' ? (narrowing.coversKinds ?? rule.coversKinds) : null
           }

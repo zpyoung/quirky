@@ -314,9 +314,14 @@ export function targetInTurnScope(scope: TurnScope, resolved: ResolvedAvatarTarg
   )
 }
 
-/** One scope per turn, built on first use and dropped when the turn ends or another begins. */
+/**
+ * One scope per turn, built on first use and dropped when the turn ends or another begins. It
+ * also keeps which agents the turn read, so a later action that falls outside the turn's scope can
+ * be labelled as possibly prompted by what those agents said.
+ */
 export class TurnScopeCache {
   private current: { turnId: string; scope: Promise<TurnScope> } | null = null
+  private agentReads: { turnId: string; targets: string[] } | null = null
 
   get(
     ctx: AvatarTurnContext,
@@ -328,9 +333,58 @@ export class TurnScopeCache {
     return this.current.scope
   }
 
+  /** Notes that the turn read this agent; `label` names it for a card, newest last. */
+  recordAgentRead(turnId: string, label: string): void {
+    if (this.agentReads?.turnId !== turnId) {
+      this.agentReads = { turnId, targets: [] }
+    }
+    this.agentReads.targets = [...this.agentReads.targets.filter((read) => read !== label), label]
+  }
+
+  /** The agents the turn has read so far, oldest first. */
+  agentReadTargets(turnId: string): readonly string[] {
+    return this.agentReads?.turnId === turnId ? this.agentReads.targets : []
+  }
+
   end(turnId: string): void {
     if (this.current?.turnId === turnId) {
       this.current = null
     }
+    if (this.agentReads?.turnId === turnId) {
+      this.agentReads = null
+    }
+  }
+}
+
+function paramText(params: unknown, key: string): string | null {
+  const record = z.looseObject({}).safeParse(params)
+  const value = record.success ? Reflect.get(record.data, key) : undefined
+  return typeof value === 'string' && value !== '' ? value : null
+}
+
+/**
+ * How a card names the agent text a read returned, or null when the method returns none. These
+ * are the reads whose text an agent wrote and could use to prompt what the avatar does next.
+ */
+export function agentReadLabel(method: string, params: unknown): string | null {
+  switch (method) {
+    case 'agentSession.history': {
+      const id = paramText(params, 'sessionId')
+      return id === null ? 'a chat' : `chat ${id}`
+    }
+    case 'terminal.read': {
+      const handle = paramText(params, 'terminal')
+      return handle === null ? 'a terminal' : `terminal ${handle}`
+    }
+    case 'orchestration.workerRead': {
+      const dispatch = paramText(params, 'dispatch')
+      return dispatch === null ? 'a worker' : `worker ${dispatch}`
+    }
+    case 'orchestration.workerList':
+      return 'the worker list'
+    case 'ask.snapshot':
+      return 'the pending questions'
+    default:
+      return null
   }
 }

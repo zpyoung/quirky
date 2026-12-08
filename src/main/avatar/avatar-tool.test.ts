@@ -8,6 +8,7 @@ const ToolsList = z.object({
   tools: z.array(
     z.looseObject({
       name: z.string(),
+      description: z.string().optional(),
       inputSchema: z.looseObject({
         type: z.literal('object'),
         properties: z.looseObject({ verb: z.looseObject({ enum: z.array(z.string()) }) })
@@ -55,6 +56,35 @@ describe('createAvatarToolServer', () => {
     expect(listed.tools[0]?.inputSchema.properties.verb.enum).toEqual(
       AVATAR_VERBS.map((verb) => verb.name)
     )
+  })
+
+  it('describes the core verbs only, and points to verbs.find for the rest', async () => {
+    const server = createAvatarToolServer('avatar-session', fakeGate(vi.fn()))
+    const listed = ToolsList.parse(
+      await mcpHandler(server, 'tools/list')({ method: 'tools/list', params: {} }, {})
+    )
+    const description = String(listed.tools[0]?.description)
+    for (const verb of AVATAR_VERBS) {
+      expect(description.includes(`- ${verb.name}:`), verb.name).toBe(verb.tier === 'core')
+    }
+    expect(description).toContain('verbs.find')
+  })
+
+  it('passes a verb found with verbs.find through to the gate with its own args', async () => {
+    const invoke = vi.fn(async () => ({ result: { filed: true } }))
+    const server = createAvatarToolServer('avatar-session', fakeGate(invoke))
+    const args = { target: { kind: 'repo', repo: 'billing' }, kind: 'bug', title: 'flaky check' }
+    const result = ToolCallResult.parse(
+      await mcpHandler(server, 'tools/call')(
+        {
+          method: 'tools/call',
+          params: { name: 'quirky', arguments: { verb: 'issue.file', args } }
+        },
+        {}
+      )
+    )
+    expect(result.isError).toBeUndefined()
+    expect(invoke).toHaveBeenCalledWith('avatar-session', { verb: 'issue.file', args })
   })
 
   it('routes a call to the gate with the bound session and returns its result', async () => {

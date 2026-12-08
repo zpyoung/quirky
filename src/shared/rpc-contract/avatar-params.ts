@@ -3,9 +3,9 @@ import type { StandingRule } from '../fork-workstreams/workstream-decision-types
 import { ruleScopeSchema } from '../avatar/avatar-schema'
 import type { AvatarVisibleRule } from '../avatar/avatar-visible-rules'
 import {
+  AVATAR_COVERABLE_KIND_VALUES,
   AVATAR_LOG_READ_LIMIT_MAX,
   HOLD_RELEASE_OUTCOME_VALUES,
-  INBOX_ITEM_KIND_VALUES,
   type AvatarCheck,
   type AvatarLogEntry,
   type AvatarRule,
@@ -17,10 +17,30 @@ const NonEmpty = z.string().trim().min(1)
 const Empty = z.object({}).strict()
 
 export const AvatarStateParams = Empty
+/** One UTC week, starting Monday: items the avatar passed to you and items it settled for you. */
+export type AvatarPassThroughWeek = {
+  weekStart: string
+  passed: number
+  settled: number
+  /** `passed / (passed + settled)`, or null when both are 0. */
+  share: number | null
+}
+
+/** The share over the two complete weeks before the first start of a build that measures it. */
+export type AvatarPassThroughBaseline = {
+  weeks: number
+  passed: number
+  settled: number
+  share: number | null
+  recordedAt: number
+}
+
 export type AvatarStateResult = {
   session: AvatarSessionState
   needsYou: number
   items: InboxItem[]
+  /** Absent from older hosts. */
+  passThrough?: { weekly: AvatarPassThroughWeek[]; baseline: AvatarPassThroughBaseline | null }
 }
 
 export const AvatarThreadParams = Empty
@@ -63,8 +83,8 @@ export const AvatarRuleConfirmParams = z
     ruleId: NonEmpty,
     scope: ruleScopeSchema.optional(),
     coversKinds: z
-      .array(z.enum(INBOX_ITEM_KIND_VALUES))
-      .max(INBOX_ITEM_KIND_VALUES.length)
+      .array(z.enum(AVATAR_COVERABLE_KIND_VALUES))
+      .max(AVATAR_COVERABLE_KIND_VALUES.length)
       .optional()
   })
   .strict()

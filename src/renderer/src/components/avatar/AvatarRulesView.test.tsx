@@ -186,6 +186,74 @@ describe('AvatarRulesView', () => {
     expect(merge.querySelector('[data-testid="avatar-rule-covers-nothing"]')).toBeNull()
   })
 
+  it('shows the pattern, condition and fixed limit of action rules, and when a script change holds', () => {
+    mocks.data = {
+      ...mocks.data,
+      rules: {
+        workstreamRules: [],
+        rules: [
+          avatarRule({
+            id: 'arule_cmd',
+            text: 'Approve pnpm test runs',
+            createdAt: Date.UTC(2026, 11, 1, 12),
+            action: {
+              verb: 'approval.respond',
+              effect: 'allowFloor',
+              pattern: { kind: 'command', value: 'pnpm test', scriptDigest: 'sha256:abc' }
+            }
+          }),
+          avatarRule({
+            id: 'arule_tool',
+            text: 'Approve web search',
+            createdAt: Date.UTC(2026, 11, 2, 12),
+            action: {
+              verb: 'approval.respond',
+              effect: 'allowFloor',
+              pattern: { kind: 'tool', value: 'WebSearch' }
+            }
+          }),
+          avatarRule({
+            id: 'arule_rm',
+            text: 'Remove merged worktrees',
+            createdAt: Date.UTC(2026, 11, 3, 12),
+            action: { verb: 'worktree.rm', effect: 'allowFloor', condition: 'merged' }
+          })
+        ]
+      }
+    }
+    render()
+
+    const command = rowWith('Approve pnpm test runs')
+    expect(command.querySelector('[data-testid="avatar-rule-pattern"]')?.textContent).toBe(
+      'approve pnpm test'
+    )
+    expect(command.querySelector('[data-testid="avatar-rule-pattern"]')?.tagName).toBe('CODE')
+    expect(command.textContent).toContain('Holds if the script changes')
+    expect(command.querySelector('[data-testid="avatar-rule-condition"]')).toBeNull()
+
+    const tool = rowWith('Approve web search')
+    expect(tool.querySelector('[data-testid="avatar-rule-pattern"]')?.textContent).toBe('WebSearch')
+    expect(tool.textContent).not.toContain('Holds if the script changes')
+
+    const removal = rowWith('Remove merged worktrees')
+    expect(removal.querySelector('[data-testid="avatar-rule-condition"]')?.textContent).toBe(
+      'only merged worktrees'
+    )
+    expect(removal.querySelector('[data-testid="avatar-rule-limit"]')?.textContent).toBe(
+      'Never removes unmerged work'
+    )
+    expect(removal.querySelector('[data-testid="avatar-rule-pattern"]')).toBeNull()
+  })
+
+  it('shows no rule fields on a rule without a pattern or condition', () => {
+    render()
+
+    const merge = rowWith('Never merge')
+    expect(merge.querySelector('[data-testid="avatar-rule-pattern"]')).toBeNull()
+    expect(merge.querySelector('[data-testid="avatar-rule-condition"]')).toBeNull()
+    expect(merge.querySelector('[data-testid="avatar-rule-limit"]')).toBeNull()
+  })
+
   it('offers Confirm only on a proposed rule and confirms it', () => {
     render()
 

@@ -1,9 +1,13 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
+import { AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE } from '../../../../shared/avatar/avatar-agent-contract'
 import type { AskAnswers } from '../../../../shared/fork-ask-question-tool/ask-answer-envelope'
 import { isTerminalAskStatus } from '../../../../shared/fork-ask-question-tool/ask-answer-envelope'
-import type { AskPartial } from '../../../../shared/fork-ask-question-tool/ask-question-schema'
+import type {
+  AskPartial,
+  AskQuestion
+} from '../../../../shared/fork-ask-question-tool/ask-question-schema'
 import type { AskCardModel } from './ask-card-model'
 import { initialDraftFor, draftsToPartial, type AskQuestionDraft } from './ask-question-draft'
 import { buildAskSubmission } from './build-ask-submission'
@@ -21,6 +25,26 @@ export type AskCardProps = {
   submitError?: string | null
   /** Fires with the normalized partial on every draft change; callers own debouncing the send. */
   onDraftChange?: (partial: AskPartial) => void
+}
+
+/**
+ * The question text without the notice a verified avatar hold appends as its last line for old
+ * clients. This build can approve those holds, so the line is noise here.
+ */
+function withoutOldClientLine(question: AskQuestion): AskQuestion {
+  const text = question.question
+  if (
+    text !== AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE &&
+    !text.endsWith(`\n${AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE}`)
+  ) {
+    return question
+  }
+  return {
+    ...question,
+    question: text
+      .slice(0, text.length - AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE.length)
+      .replace(/\n+$/, '')
+  }
 }
 
 function questionCountLabel(count: number): string {
@@ -94,17 +118,20 @@ export function AskCard({
         {questionCountLabel(model.spec.questions.length)}
       </div>
       <div className="scrollbar-sleek min-h-0 flex-1 divide-y divide-border/60 overflow-y-auto">
-        {model.spec.questions.map((question) => (
-          <AskQuestionFrame key={question.id} question={question} error={errors[question.id]}>
-            <AskFieldControl
-              question={question}
-              draft={drafts[question.id]!}
-              onChange={(next) => updateDraft(question.id, next)}
-              disabled={isSubmitting}
-              invalid={Boolean(errors[question.id])}
-            />
-          </AskQuestionFrame>
-        ))}
+        {model.spec.questions.map((original) => {
+          const question = withoutOldClientLine(original)
+          return (
+            <AskQuestionFrame key={question.id} question={question} error={errors[question.id]}>
+              <AskFieldControl
+                question={question}
+                draft={drafts[question.id]!}
+                onChange={(next) => updateDraft(question.id, next)}
+                disabled={isSubmitting}
+                invalid={Boolean(errors[question.id])}
+              />
+            </AskQuestionFrame>
+          )
+        })}
       </div>
       {submitError ? (
         <p

@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { AskSpec } from '../../shared/fork-ask-question-tool/ask-question-schema'
+import { AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE } from '../../shared/avatar/avatar-agent-contract'
 import {
   AVATAR_FLOOR_HOLD_TIMEOUT_MS,
-  AVATAR_FLOOR_REQUEST_ID_PREFIX
+  AVATAR_FLOOR_REQUEST_ID_PREFIX,
+  AVATAR_FLOOR_VERIFIED_REQUEST_ID_PREFIX
 } from '../../shared/avatar/avatar-types'
 import { avatarFloorPaneKey } from '../../shared/avatar/avatar-floor-pane-key'
 import type { AskRegistry } from '../fork-ask-question-tool/ask-registry'
@@ -18,7 +20,12 @@ export const AVATAR_FLOOR_REASON_VALUES = [
   'busy-folder',
   'rule-removal',
   'uncapped-loop',
-  'inbox-starts-work'
+  'inbox-starts-work',
+  'no-rule',
+  'approved-action',
+  'user-talking',
+  'settings',
+  'unsolicited'
 ] as const
 export type AvatarFloorReason = (typeof AVATAR_FLOOR_REASON_VALUES)[number]
 
@@ -31,7 +38,13 @@ const REASON_TEXT: Record<AvatarFloorReason, string> = {
   'busy-folder': 'An agent is already working in that folder.',
   'rule-removal': 'It removes a rule that limits the avatar.',
   'uncapped-loop': 'The loop has no iteration cap.',
-  'inbox-starts-work': "It starts work you didn't ask for, from a prompt the avatar wrote."
+  'inbox-starts-work': "It starts work you didn't ask for, from a prompt the avatar wrote.",
+  'no-rule': 'No rule of yours covers this answer.',
+  'approved-action': 'What it approves would itself need your approval.',
+  'user-talking': 'You are talking to that agent right now.',
+  settings: 'It changes your settings.',
+  unsolicited:
+    "It acts on something outside what this turn is about, after reading an agent's output."
 }
 
 export type AvatarFloorCommand = { command: string; repo: string | null }
@@ -48,6 +61,11 @@ export type AvatarFloorHoldInput = {
   /** The verbatim words of the item that led to the call, when one did. */
   originalText: string | null
   worktreeId: string | null
+  /**
+   * Marks a hold your client must be able to show exactly: the host-built lines of what would run,
+   * from fresh state and never from the avatar's words.
+   */
+  verified?: { display: string[] }
 }
 
 export type AvatarFloorOutcome = 'approved' | 'declined' | 'timed-out'
@@ -73,6 +91,9 @@ function describeHold(input: AvatarFloorHoldInput): string {
   }
   if (input.originalText !== null) {
     lines.push('', 'What led to this, verbatim:', input.originalText)
+  }
+  if (input.verified !== undefined) {
+    lines.push('', ...input.verified.display, AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE)
   }
   return lines.join('\n')
 }
@@ -102,7 +123,13 @@ export async function holdForYou(
   const { askId } = await registry.register(
     spec,
     { paneKey: avatarFloorPaneKey(input.sessionId), worktreeId: input.worktreeId },
-    { requestId: `${AVATAR_FLOOR_REQUEST_ID_PREFIX}${randomUUID()}` }
+    {
+      requestId: `${
+        input.verified === undefined
+          ? AVATAR_FLOOR_REQUEST_ID_PREFIX
+          : AVATAR_FLOOR_VERIFIED_REQUEST_ID_PREFIX
+      }${randomUUID()}`
+    }
   )
   const envelope = await registry.waitChunk(askId, AVATAR_FLOOR_HOLD_TIMEOUT_MS, signal)
   switch (envelope.status) {

@@ -37,7 +37,8 @@ export function liaisonMessageText(text: string): string {
   ].join('\n')
 }
 
-function avatarSource(sessionId: string | null): AgentMessageSource {
+/** Who an avatar message is from: the avatar's own chat when this host runs it, else no address. */
+export function avatarSource(sessionId: string | null): AgentMessageSource {
   const address = sessionId !== null && isQuirkySessionId(sessionId) ? sessionId : null
   return {
     kind: 'agent',

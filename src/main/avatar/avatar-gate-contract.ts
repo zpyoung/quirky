@@ -18,7 +18,10 @@ export const AVATAR_GATE_ERROR_CODES = [
   'avatar_use_settle',
   'avatar_cannot_settle',
   'host_not_paired',
-  'invalid_args'
+  'invalid_args',
+  'avatar_state_changed',
+  'client_cannot_verify',
+  'not_on_host'
 ] as const
 export type AvatarGateErrorCode = (typeof AVATAR_GATE_ERROR_CODES)[number]
 
@@ -69,13 +72,17 @@ export type AvatarToolCall = { verb: string; args: unknown; host?: string }
 
 export type AvatarGateResult = { result: unknown; checkId?: string }
 
+/** What the gate tells an in-host verb about the call it passed. */
+export type AvatarInHostContext = {
+  sessionId: string
+  turn: AvatarTurnContext | null
+  /** Labels of the agents whose text this turn read, oldest first. */
+  agentReads?: readonly string[]
+}
+
 /** Runs the avatar's in-host verbs once the gate has passed them. */
 export type AvatarInHostPort = {
-  run(
-    verb: string,
-    args: unknown,
-    context: { sessionId: string; turn: AvatarTurnContext | null }
-  ): Promise<unknown>
+  run(verb: string, args: unknown, context: AvatarInHostContext): Promise<unknown>
   /** The rule a removal names, so the gate can hold before removing a narrowing one. */
   ruleForRemoval(ruleId: string): AvatarRule | null
   /** The inbox item a settle names, for its rule scope. */

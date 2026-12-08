@@ -42,6 +42,7 @@ import { JIRA_METHODS } from './jira'
 import { SSH_METHODS } from './ssh'
 import { MANAGED_SERVER_METHODS } from './managed-server'
 import { SPEECH_METHODS } from './speech'
+import { CLIENT_FOCUS_METHODS } from './client-focus'
 import { CLIENT_UI_METHODS } from './client-ui'
 import { CLIENT_EVENT_METHODS } from './client-events'
 import { WORKSPACE_PORT_METHODS } from './workspace-ports'
@@ -73,6 +74,7 @@ import { LOOPS_METHODS } from './fork-loops/loops'
 import { WORKSTREAM_METHODS } from './fork-workstreams/workstreams'
 import { PIPELINE_METHODS } from './fork-workstreams/pipelines'
 import { AVATAR_METHODS } from './avatar'
+import { AVATAR_AGENT_METHODS } from './avatar-agent'
 import { AVATAR_INBOX_METHODS } from './avatar-inbox'
 import { NEEDS_YOU_METHODS } from './needs-you'
 import { PUBLIC_EVENT_METHODS } from './public-events'
@@ -102,6 +104,7 @@ export const ALL_RPC_METHODS = [
   ...PIPELINE_METHODS,
   ...AVATAR_METHODS,
   ...AVATAR_INBOX_METHODS,
+  ...AVATAR_AGENT_METHODS,
   ...NEEDS_YOU_METHODS,
   ...AUTOMATION_METHODS,
   ...REPO_METHODS,
@@ -162,6 +165,7 @@ export const ALL_RPC_METHODS = [
   ...MOBILE_WEB_BUNDLE_METHODS,
   ...RUNTIME_CLIENT_CAPABILITY_METHODS,
   ...CLIENT_EVENT_METHODS,
+  ...CLIENT_FOCUS_METHODS,
   ...CLIENT_UI_METHODS,
   ...UI_ACTION_METHODS,
   ...PUBLIC_EVENT_METHODS,

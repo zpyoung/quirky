@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { AVATAR_LOG_READ_LIMIT_MAX } from './avatar-types'
 import { HOSTED_REVIEW_FAILURE_MAX_LINES } from '../rpc-contract/hosted-review-verb-params'
-import { rpcVerb, targetOf } from './avatar-verb-definition'
+import { AVATAR_LOG_READ_LIMIT_MAX } from './avatar-types'
+import { inHostVerb, rpcVerb, targetOf } from './avatar-verb-definition'
 import {
   AutomationArgs,
   LoopArgs,
@@ -18,6 +18,7 @@ import {
 export const AVATAR_READ_VERBS = [
   rpcVerb({
     name: 'status.get',
+    tier: 'core',
     method: 'status.get',
     summary: 'Show app/runtime/graph readiness',
     effect: 'read',
@@ -26,6 +27,7 @@ export const AVATAR_READ_VERBS = [
   }),
   rpcVerb({
     name: 'repo.list',
+    keywords: ['repositories', 'projects', 'repos registered'],
     method: 'repo.list',
     summary: 'List repos registered in Quirky',
     effect: 'read',
@@ -34,6 +36,7 @@ export const AVATAR_READ_VERBS = [
   }),
   rpcVerb({
     name: 'project.list',
+    keywords: ['durable projects', 'project groups'],
     method: 'project.list',
     summary: 'List durable projects known to Quirky',
     effect: 'read',
@@ -42,6 +45,7 @@ export const AVATAR_READ_VERBS = [
   }),
   rpcVerb({
     name: 'worktree.list',
+    tier: 'core',
     method: 'worktree.list',
     summary: 'List Quirky-managed worktrees',
     effect: 'read',
@@ -52,6 +56,7 @@ export const AVATAR_READ_VERBS = [
   }),
   rpcVerb({
     name: 'worktree.show',
+    tier: 'core',
     method: 'worktree.show',
     summary: 'Show one worktree',
     effect: 'read',
@@ -62,6 +67,7 @@ export const AVATAR_READ_VERBS = [
   }),
   rpcVerb({
     name: 'git.status',
+    keywords: ['uncommitted', 'dirty', 'changed files', 'branch state', 'ahead behind'],
     method: 'git.status',
     summary: "Show a worktree's git status",
     effect: 'read',
@@ -71,6 +77,7 @@ export const AVATAR_READ_VERBS = [
   }),
   rpcVerb({
     name: 'workstream.list',
+    tier: 'core',
     method: 'workstream.list',
     summary: 'List workstreams',
     effect: 'read',
@@ -79,6 +86,7 @@ export const AVATAR_READ_VERBS = [
   }),
   rpcVerb({
     name: 'workstream.get',
+    tier: 'core',
     method: 'workstream.get',
     summary: 'Show a workstream: members, todos, worker usage, and recent activity',
     effect: 'read',
@@ -89,6 +97,7 @@ export const AVATAR_READ_VERBS = [
   }),
   rpcVerb({
     name: 'workstream.decisionList',
+    keywords: ['decisions', 'standing rules', 'pending decisions', 'liaison'],
     method: 'workstream.decisionList',
     summary: 'List the decisions and standing rules of the workstream',
     effect: 'read',
@@ -103,6 +112,7 @@ export const AVATAR_READ_VERBS = [
   }),
   rpcVerb({
     name: 'loops:list',
+    keywords: ['loops', 'running loops', 'iterations'],
     method: 'loops:list',
     summary: 'List loops',
     effect: 'read',
@@ -111,6 +121,7 @@ export const AVATAR_READ_VERBS = [
   }),
   rpcVerb({
     name: 'loops:get',
+    keywords: ['loop details', 'pause reason', 'loop status'],
     method: 'loops:get',
     summary: 'Show a loop, its pause reason, and recent iterations',
     effect: 'read',
@@ -121,6 +132,7 @@ export const AVATAR_READ_VERBS = [
   }),
   rpcVerb({
     name: 'loops:iterations',
+    keywords: ['loop history', 'iteration results'],
     method: 'loops:iterations',
     summary: "List a loop's iterations, newest last",
     effect: 'read',
@@ -135,6 +147,7 @@ export const AVATAR_READ_VERBS = [
   }),
   rpcVerb({
     name: 'heimdall:list',
+    keywords: ['watchers', 'heimdall', 'objectives', 'fleet'],
     method: 'heimdall:list',
     summary: 'List Heimdall watchers',
     effect: 'read',
@@ -143,6 +156,7 @@ export const AVATAR_READ_VERBS = [
   }),
   rpcVerb({
     name: 'heimdall:detail',
+    keywords: ['watcher details', 'traces', 'workers', 'ledger'],
     method: 'heimdall:detail',
     summary: 'Show a watcher, its ledger, traces, and workers',
     effect: 'read',
@@ -153,6 +167,7 @@ export const AVATAR_READ_VERBS = [
   }),
   rpcVerb({
     name: 'heimdall:objectiveDetail',
+    keywords: ['objective plan', 'progress', 'objective watcher'],
     method: 'heimdall:objectiveDetail',
     summary: 'Show an objective watcher plan and progress',
     effect: 'read',
@@ -162,6 +177,7 @@ export const AVATAR_READ_VERBS = [
   }),
   rpcVerb({
     name: 'heimdall:ledger',
+    keywords: ['watcher ledger', 'approvals', 'history'],
     method: 'heimdall:ledger',
     summary: "Show a watcher's ledger",
     effect: 'read',
@@ -171,6 +187,7 @@ export const AVATAR_READ_VERBS = [
   }),
   rpcVerb({
     name: 'automation.list',
+    keywords: ['automations', 'schedules', 'scheduled jobs'],
     method: 'automation.list',
     summary: 'List scheduled Quirky automations',
     effect: 'read',
@@ -179,6 +196,7 @@ export const AVATAR_READ_VERBS = [
   }),
   rpcVerb({
     name: 'automation.show',
+    keywords: ['automation details', 'schedule', 'rrule'],
     method: 'automation.show',
     summary: 'Show one Quirky automation',
     effect: 'read',
@@ -188,6 +206,7 @@ export const AVATAR_READ_VERBS = [
   }),
   rpcVerb({
     name: 'ask.snapshot',
+    tier: 'core',
     method: 'ask.snapshot',
     summary: 'List the questions agents are waiting on you to answer',
     effect: 'read',
@@ -196,6 +215,7 @@ export const AVATAR_READ_VERBS = [
   }),
   rpcVerb({
     name: 'hostedReview.forBranch',
+    keywords: ['pull request', 'merge request', 'pr for branch'],
     method: 'hostedReview.forBranch',
     summary: 'Find the pull request or merge request for a branch',
     effect: 'read',
@@ -206,6 +226,7 @@ export const AVATAR_READ_VERBS = [
   }),
   rpcVerb({
     name: 'hostedReview.show',
+    keywords: ['pull request', 'merge request', 'pr status', 'review'],
     method: 'hostedReview.show',
     summary: "Show a worktree's PR or MR, read fresh from GitHub or GitLab",
     effect: 'read',
@@ -216,6 +237,7 @@ export const AVATAR_READ_VERBS = [
   }),
   rpcVerb({
     name: 'hostedReview.checks',
+    keywords: ['ci', 'checks', 'merge verdict', 'mergeable'],
     method: 'hostedReview.checks',
     summary: "List a review's checks on its current head and the provider's merge verdict",
     effect: 'read',
@@ -226,6 +248,7 @@ export const AVATAR_READ_VERBS = [
   }),
   rpcVerb({
     name: 'hostedReview.failures',
+    keywords: ['failing ci', 'failed jobs', 'build logs', 'test failures'],
     method: 'hostedReview.failures',
     summary: 'Show the failing CI jobs on the review head with the tail of each log',
     effect: 'read',
@@ -244,6 +267,7 @@ export const AVATAR_READ_VERBS = [
   }),
   rpcVerb({
     name: 'avatar.log',
+    keywords: ['avatar history', 'actions taken', 'refusals', 'audit'],
     method: 'avatar.log',
     summary: "Read the avatar's durable log",
     effect: 'read',
@@ -255,12 +279,29 @@ export const AVATAR_READ_VERBS = [
       .strict(),
     toParams: (args) => ({ since: args.since, limit: args.limit })
   }),
+  inHostVerb({
+    name: 'verbs.find',
+    summary:
+      'Find the verbs outside the core set that fit a need, with their args and when they hold',
+    effect: 'read',
+    tier: 'core',
+    args: z.object({ need: NonEmpty, limit: z.number().int().min(1).max(15).optional() }).strict()
+  }),
+  inHostVerb({
+    name: 'avatar.check',
+    summary: 'Dry-run a call: would it hold, and under which rule',
+    effect: 'read',
+    tier: 'core',
+    args: z.object({ verb: NonEmpty, args: z.unknown(), host: NonEmpty.optional() }).strict()
+  }),
   rpcVerb({
     name: 'avatar.rules',
     method: 'avatar.rules',
     summary: "List the avatar's rules and each workstream's standing rules",
     effect: 'read',
+    tier: 'core',
     checkable: true,
+    keywords: ['rules', 'directives', 'standing rules', 'what am I allowed'],
     args: NoArgs,
     toParams: noParams
   })

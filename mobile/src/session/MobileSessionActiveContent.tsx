@@ -9,6 +9,7 @@ import { resolveMobileNativeChatSessionId } from './mobile-native-chat-eligibili
 import { colors } from '../theme/mobile-theme'
 import { styles } from './mobile-session-styles'
 import type { MobileSessionController } from './use-mobile-session-controller'
+import { useReportAgentFocus } from './use-report-agent-focus'
 import { FileReader } from './MobileSessionFileReader'
 import { MarkdownReader } from './MobileSessionMarkdownReader'
 
@@ -87,6 +88,12 @@ export function MobileSessionActiveContent({
     createTabBusy
   } = controller
   const { sessionTabsRef, fetchSessionTabs, switchSessionTab } = controller
+  const activeTab = controller.activeSessionTab
+  useReportAgentFocus({
+    client: client ?? null,
+    sessionId: activeTab?.type === 'agent-session' ? (activeTab.sessionId ?? null) : null,
+    connected: connState === 'connected'
+  })
   const openPeerSession = useCallback(
     (peerSessionId: string, peerName: string) => {
       if (!client) {

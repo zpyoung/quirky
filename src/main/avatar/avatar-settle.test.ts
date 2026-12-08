@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import {
@@ -514,7 +517,10 @@ describe('a claimed item the hold delivers directly while its action is pending'
         )
       ).rejects.toThrow('ask service down')
 
-      expect(stores.inbox.get(itemId)).toMatchObject({ state: 'delivered-direct', resolution: null })
+      expect(stores.inbox.get(itemId)).toMatchObject({
+        state: 'delivered-direct',
+        resolution: null
+      })
       const retried = await settlementOver(hold, runner.run).answer(
         { itemId, optionId: 'drop' },
         runner.run
@@ -536,7 +542,10 @@ describe('a claimed item the hold delivers directly while its action is pending'
         })
       ).rejects.toThrow('ask service down')
 
-      expect(stores.inbox.get(itemId)).toMatchObject({ state: 'delivered-direct', resolution: null })
+      expect(stores.inbox.get(itemId)).toMatchObject({
+        state: 'delivered-direct',
+        resolution: null
+      })
       const retried = await answering.answer({ itemId, optionId: 'drop' }, runner.run)
       expect(retried.item.state).toBe('resolved')
     })
@@ -691,7 +700,7 @@ describe('avatar.ruleConfirm (SC-8)', () => {
     expect(before instanceof AvatarGateError ? before.code : before).toBe('avatar_cannot_settle')
     expect(runner.actions()).toEqual([])
 
-    const { rule } = settlement.confirmRule({
+    const { rule } = await settlement.confirmRule({
       ruleId,
       scope: { kind: 'repo', id: 'repo-billing' }
     })
@@ -705,7 +714,7 @@ describe('avatar.ruleConfirm (SC-8)', () => {
     expect(runner.actions()).toEqual(['loops:resume'])
   })
 
-  it('refuses a confirm that widens the scope and leaves the rule proposed', () => {
+  it('refuses a confirm that widens the scope and leaves the rule proposed', async () => {
     const rule = stores.rules.add(
       {
         text: 'restart billing loops',
@@ -716,9 +725,9 @@ describe('avatar.ruleConfirm (SC-8)', () => {
       'avatar'
     )
 
-    expect(() =>
+    await expect(
       settlement.confirmRule({ ruleId: rule.id, scope: { kind: 'global', id: null } })
-    ).toThrow(expect.objectContaining({ code: 'rule_scope' }))
+    ).rejects.toThrow(expect.objectContaining({ code: 'rule_scope' }))
     expect(stores.rules.get(rule.id)?.state).toBe('proposed')
   })
 
@@ -726,12 +735,12 @@ describe('avatar.ruleConfirm (SC-8)', () => {
     const saved = save({ kind: 'loop-paused', holdKey: 'loop:loop_1:paused' })
     const { id: ruleId } = await proposeFrom(saved)
 
-    expect(() => settlement.confirmRule({ ruleId, coversKinds: ['loop-paused', 'ask'] })).toThrow(
-      expect.objectContaining({ code: 'rule_scope' })
-    )
+    await expect(
+      settlement.confirmRule({ ruleId, coversKinds: ['loop-paused', 'ask'] })
+    ).rejects.toThrow(expect.objectContaining({ code: 'rule_scope' }))
     expect(stores.rules.get(ruleId)?.state).toBe('proposed')
 
-    const { rule } = settlement.confirmRule({ ruleId, coversKinds: [] })
+    const { rule } = await settlement.confirmRule({ ruleId, coversKinds: [] })
     expect(rule).toMatchObject({ state: 'active', coversKinds: [] })
     expect(await settleError(saved.id, ruleId, {})).toMatchObject({
       detail: { reason: 'rule-does-not-cover' }
@@ -809,5 +818,166 @@ describe('avatar_pass sends before marking', () => {
       expect(stores.inbox.get(item.id)).toMatchObject({ state: 'batched', batchId })
     }
     expect(holdRelease).not.toHaveBeenCalled()
+  })
+})
+
+describe('rules that lift the floor', () => {
+  it('records an approval rule with its pattern, and states its limits in the rule text', async () => {
+    const added = await settlement.run(
+      'avatar_rule_add',
+      {
+        text: 'approve pnpm test in billing-api',
+        kind: 'action',
+        action: {
+          verb: 'approval.respond',
+          effect: 'allowFloor',
+          pattern: { kind: 'command', value: 'pnpm test' }
+        },
+        scope: { kind: 'repo', id: 'repo-billing' }
+      },
+      { sessionId: 's', turn: null }
+    )
+    const { rule } = z.object({ rule: z.custom<AvatarRule>() }).parse(added)
+
+    expect(rule.state).toBe('proposed')
+    expect(rule.action?.pattern).toEqual({ kind: 'command', value: 'pnpm test' })
+    expect(rule.text).toContain('Only for command `pnpm test`.')
+  })
+
+  it('says what prompted a proposal when the turn read an agent, naming the newest read', async () => {
+    const added = await settlement.run(
+      'avatar_rule_add',
+      {
+        text: 'approve pnpm test in billing-api',
+        kind: 'action',
+        action: {
+          verb: 'approval.respond',
+          effect: 'allowFloor',
+          pattern: { kind: 'command', value: 'pnpm test' }
+        },
+        scope: { kind: 'repo', id: 'repo-billing' }
+      },
+      { sessionId: 's', turn: null, agentReads: ['chat chat-1', 'terminal term-9'] }
+    )
+    const { rule } = z.object({ rule: z.custom<AvatarRule>() }).parse(added)
+
+    expect(rule.text).toBe(
+      'approve pnpm test in billing-api Only for command `pnpm test`. Proposed after reading terminal term-9.'
+    )
+  })
+
+  it.each(['orchestration-gate', 'agent-tool-request'])(
+    'proposes a judgment rule covering the question-only kind %s',
+    async (kind) => {
+      const added = await settlement.run(
+        'avatar_rule_add',
+        {
+          text: 'answer these for me',
+          kind: 'judgment',
+          scope: { kind: 'global', id: null },
+          coversKinds: [kind]
+        },
+        { sessionId: 's', turn: null }
+      )
+      const { rule } = z.object({ rule: z.custom<AvatarRule>() }).parse(added)
+      expect(rule.coversKinds).toEqual([kind])
+    }
+  )
+
+  it('adds no provenance to a rule proposed in a turn that read no agent', async () => {
+    const added = await settlement.run(
+      'avatar_rule_add',
+      {
+        text: 'restart paused loops',
+        kind: 'judgment',
+        scope: { kind: 'global', id: null },
+        coversKinds: ['loop-paused']
+      },
+      { sessionId: 's', turn: null, agentReads: [] }
+    )
+    const { rule } = z.object({ rule: z.custom<AvatarRule>() }).parse(added)
+    expect(rule.text).toBe('restart paused loops')
+  })
+
+  it('says a worktree removal rule never removes unmerged work (SC-13)', async () => {
+    const added = await settlement.run(
+      'avatar_rule_add',
+      {
+        text: 'remove worktrees in scratch-repo',
+        kind: 'action',
+        action: { verb: 'worktree.rm', effect: 'allowFloor', condition: 'merged' },
+        scope: { kind: 'repo', id: 'scratch' }
+      },
+      { sessionId: 's', turn: null }
+    )
+    const { rule } = z.object({ rule: z.custom<AvatarRule>() }).parse(added)
+    expect(rule.text).toContain('Only when merged. Never removes unmerged work.')
+    expect(rule.action?.condition).toBe('merged')
+  })
+
+  it('refuses a confirm that widens the pattern, and keeps the rule proposed', async () => {
+    const proposed = stores.rules.add(
+      {
+        text: 'approve pnpm test in billing-api',
+        kind: 'action',
+        action: {
+          verb: 'approval.respond',
+          effect: 'allowFloor',
+          pattern: { kind: 'command', value: 'pnpm test' }
+        },
+        scope: { kind: 'repo', id: 'repo-billing' }
+      },
+      'avatar'
+    )
+    for (const pattern of [
+      { kind: 'command', value: 'pnpm' },
+      { kind: 'command', value: 'npm test' },
+      { kind: 'tool', value: 'Bash' }
+    ] as const) {
+      await expect(settlement.confirmRule({ ruleId: proposed.id, pattern })).rejects.toThrow(
+        expect.objectContaining({ code: 'rule_scope' })
+      )
+    }
+    expect(stores.rules.get(proposed.id)?.state).toBe('proposed')
+
+    const { rule } = await settlement.confirmRule({
+      ruleId: proposed.id,
+      pattern: { kind: 'command', value: 'pnpm test --run' }
+    })
+    expect(rule).toMatchObject({
+      state: 'active',
+      action: { pattern: { kind: 'command', value: 'pnpm test --run' } }
+    })
+  })
+
+  it('stores the digest of the script a confirmed command pattern runs', async () => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'avatar-confirm-'))
+    writeFileSync(path.join(directory, 'package.json'), '{"scripts":{"test":"vitest run"}}')
+    const withRepo = new AvatarSettlement({
+      stores,
+      rpc: { call: runner.run, isPairedHost: () => true, pairedHostIds: () => [] },
+      hold: { release: vi.fn(async () => ({ items: [] })) },
+      repoPath: (repoId) => (repoId === 'repo-billing' ? directory : null)
+    })
+    const proposed = stores.rules.add(
+      {
+        text: 'approve pnpm test',
+        kind: 'action',
+        action: {
+          verb: 'approval.respond',
+          effect: 'allowFloor',
+          pattern: { kind: 'command', value: 'pnpm test' }
+        },
+        scope: { kind: 'repo', id: 'repo-billing' }
+      },
+      'avatar'
+    )
+    const { rule } = await withRepo.confirmRule({ ruleId: proposed.id })
+    rmSync(directory, { recursive: true, force: true })
+
+    expect(rule.action?.pattern).toMatchObject({
+      scriptDigest: expect.stringMatching(/^[0-9a-f]{64}$/),
+      scriptSource: 'test: vitest run'
+    })
   })
 })

@@ -24,6 +24,7 @@ import type { StableErrorCode } from '../../../../shared/public-rpc/error-contra
 import type { RuntimeConstructionServices } from '../../construction/runtime-construction-services'
 import type { AvatarStores } from '../../../avatar/avatar-stores'
 import { readAvatarState } from '../../../avatar/avatar-inbox'
+import { AvatarPassThrough } from '../../../avatar/avatar-pass-through'
 import { readRuntimeAvatarRules } from '../../../avatar/avatar-rule-read'
 import type { AvatarItemActionRunner } from '../../../avatar/avatar-item-actions'
 import { AvatarRpcCallError } from '../../../avatar/avatar-rpc-port'
@@ -32,6 +33,9 @@ import type { AvatarRuntime } from '../../../avatar/avatar-runtime'
 import { defineMethod, type RpcContext } from '../core'
 import { PublicRpcError } from '../public-rpc-error'
 import { hasUserTransportProvenance } from '../user-transport-provenance'
+
+// log retention is 30 days, so older weeks would read as empty
+const AVATAR_STATE_PASS_THROUGH_WEEKS = 4
 
 // keyed by the root runtime class so mixin layers below QuirkyRuntimeService can look it up
 const avatarStores = new WeakMap<RuntimeConstructionServices, AvatarStores>()
@@ -186,7 +190,15 @@ export const AVATAR_METHODS = [
     handler: (_params, context): AvatarStateResult => {
       assertAvatarReader(context)
       const avatar = requireAvatarRuntime(context.runtime)
-      return readAvatarState(avatar.state(), requireAvatarStores(context.runtime).inbox)
+      const stores = requireAvatarStores(context.runtime)
+      const passThrough = new AvatarPassThrough(stores.database)
+      return {
+        ...readAvatarState(avatar.state(), stores.inbox),
+        passThrough: {
+          weekly: passThrough.weekly(AVATAR_STATE_PASS_THROUGH_WEEKS),
+          baseline: passThrough.baseline()
+        }
+      }
     }
   }),
   defineMethod({

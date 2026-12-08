@@ -1,8 +1,13 @@
 import { z } from 'zod'
 import { ruleScopeSchema, avatarTargetSchema } from '../../shared/avatar/avatar-schema'
 import {
+  AVATAR_RULE_CONDITION_VALUES,
+  type AvatarRuleCondition
+} from '../../shared/avatar/avatar-floor-lifting'
+import {
+  ruleLimitSuffix,
+  ruleProposalSuffix,
   scopeNeedsItemHost,
-  scopeSpecificity,
   settleRefusal,
   settleableKinds,
   type AvatarRuleContext
@@ -11,11 +16,12 @@ import {
   ACTION_RULE_EFFECT_VALUES,
   AVATAR_RULE_KIND_VALUES,
   AVATAR_UNSETTLEABLE_KINDS,
-  INBOX_ITEM_KIND_VALUES,
+  AVATAR_COVERABLE_KIND_VALUES,
+  type ActionRulePattern,
   type AvatarDirective,
   type AvatarRule,
   type InboxItem,
-  type InboxItemKind,
+  type AvatarCoverableKind,
   type InboxItemState,
   type RuleScope
 } from '../../shared/avatar/avatar-types'
@@ -26,8 +32,8 @@ import { createTimeOrderedId } from '../time-ordered-id'
 import {
   AvatarGateError,
   type AvatarHoldPort,
-  type AvatarInHostPort,
-  type AvatarTurnContext
+  type AvatarInHostContext,
+  type AvatarInHostPort
 } from './avatar-gate'
 import {
   AvatarItemActionError,
@@ -36,6 +42,7 @@ import {
   type AvatarItemActionRunner,
   type AvatarItemAnswer
 } from './avatar-item-actions'
+import { confirmedRuleAction, scopeNarrowsOrEquals } from './avatar-rule-confirmation'
 import { AVATAR_LOCAL_HOST_ID, isLocalAvatarHost, type AvatarRpcPort } from './avatar-rpc-port'
 import type { AvatarStores } from './avatar-stores'
 import { resolveInboxItemRuleContext } from './avatar-target-resolution'
@@ -63,6 +70,8 @@ export type AvatarSettlementDeps = {
   messageLiaison?: (workstreamId: string, text: string) => Promise<void>
   /** Told after your answer resolves an item, so a batch whose items have all resolved is dismissed. */
   onResolved?: () => void
+  /** Where a repo sits on this host's disk, so a confirmed command pattern can record its script. */
+  repoPath?: (repoId: string) => string | null
   now?: () => number
 }
 
@@ -83,10 +92,17 @@ const PassArgs = z.object({ itemIds: z.array(z.string()), summary: z.string().op
 const RuleAddArgs = z.object({
   text: z.string(),
   kind: z.enum(AVATAR_RULE_KIND_VALUES),
-  action: z.object({ verb: z.string(), effect: z.enum(ACTION_RULE_EFFECT_VALUES) }).optional(),
+  action: z
+    .object({
+      verb: z.string(),
+      effect: z.enum(ACTION_RULE_EFFECT_VALUES),
+      pattern: z.object({ kind: z.enum(['command', 'tool']), value: z.string() }).optional(),
+      condition: z.enum(AVATAR_RULE_CONDITION_VALUES).optional()
+    })
+    .optional(),
   scope: ruleScopeSchema,
   itemId: z.string().optional(),
-  coversKinds: z.array(z.enum(INBOX_ITEM_KIND_VALUES)).optional()
+  coversKinds: z.array(z.enum(AVATAR_COVERABLE_KIND_VALUES)).optional()
 })
 const RuleRemoveArgs = z.object({ ruleId: z.string() })
 const DirectiveArgs = z.object({
@@ -105,14 +121,6 @@ function cannotSettle(reason: string, detail: Record<string, unknown> = {}): Ava
     reason,
     ...detail
   })
-}
-
-/** True when `next` covers the same ground as `current` or less. */
-function scopeNarrowsOrEquals(current: RuleScope, next: RuleScope): boolean {
-  if (next.kind === current.kind) {
-    return next.id === current.id
-  }
-  return scopeSpecificity(next) > scopeSpecificity(current)
 }
 
 /**
@@ -134,11 +142,7 @@ export class AvatarSettlement implements AvatarInHostPort {
     return this.deps.stores.inbox.get(itemId)
   }
 
-  async run(
-    verb: string,
-    args: unknown,
-    _context: { sessionId: string; turn: AvatarTurnContext | null }
-  ): Promise<unknown> {
+  async run(verb: string, args: unknown, context: AvatarInHostContext): Promise<unknown> {
     switch (verb) {
       case 'avatar_settle':
         return this.settle(SettleArgs.parse(args))
@@ -152,7 +156,7 @@ export class AvatarSettlement implements AvatarInHostPort {
         return this.deps.pass(PassArgs.parse(args))
       }
       case 'avatar_rule_add':
-        return this.addRule(RuleAddArgs.parse(args))
+        return this.addRule(RuleAddArgs.parse(args), context.agentReads?.at(-1))
       case 'avatar_rule_remove':
         return this.removeRule(RuleRemoveArgs.parse(args).ruleId)
       case 'avatar_directive':
@@ -178,7 +182,7 @@ export class AvatarSettlement implements AvatarInHostPort {
    * never settled, and a remote item's action is forwarded only for kinds the settle table lists.
    * On a failed action the item stays as it was.
    */
-  private async settle(args: z.infer<typeof SettleArgs>): Promise<{ item: InboxItem }> {
+  async settle(args: z.infer<typeof SettleArgs>): Promise<{ item: InboxItem }> {
     const { stores } = this.deps
     const item = stores.inbox.get(args.itemId)
     if (item === null) {
@@ -236,7 +240,7 @@ export class AvatarSettlement implements AvatarInHostPort {
   }
 
   /** `settleRefusal`, reading the item's repo and project from its host when a repo or project rule needs them. */
-  private async settleRefusalOnHost(rule: AvatarRule, item: InboxItem): Promise<string | null> {
+  async settleRefusalOnHost(rule: AvatarRule, item: InboxItem): Promise<string | null> {
     const refusal = settleRefusal(rule, item)
     if (refusal !== 'rule-out-of-scope' || !scopeNeedsItemHost(rule.scope)) {
       return refusal
@@ -250,10 +254,14 @@ export class AvatarSettlement implements AvatarInHostPort {
     return settleRefusal(rule, item, context)
   }
 
-  private addRule(args: z.infer<typeof RuleAddArgs>): { rule: AvatarRule } {
+  private addRule(
+    args: z.infer<typeof RuleAddArgs>,
+    newestAgentRead: string | undefined
+  ): { rule: AvatarRule } {
+    const limits = args.action === undefined ? '' : ruleLimitSuffix(args.action)
     const rule = this.deps.stores.rules.add(
       {
-        text: args.text,
+        text: `${args.text}${limits}${ruleProposalSuffix(newestAgentRead)}`,
         kind: args.kind,
         action: args.action ?? null,
         scope: args.scope,
@@ -270,7 +278,7 @@ export class AvatarSettlement implements AvatarInHostPort {
   }
 
   /** The kinds a proposed judgment rule covers: the ones the avatar names, else the kind of the item it came from. */
-  private proposedCoverage(args: z.infer<typeof RuleAddArgs>): InboxItemKind[] | null {
+  private proposedCoverage(args: z.infer<typeof RuleAddArgs>): AvatarCoverableKind[] | null {
     let kinds = args.coversKinds
     if (kinds === undefined && args.itemId !== undefined) {
       const item = this.deps.stores.inbox.get(args.itemId)
@@ -434,10 +442,18 @@ export class AvatarSettlement implements AvatarInHostPort {
     return { item: reopened }
   }
 
-  /** Your confirmation of a proposed rule, optionally narrowing its scope or the kinds it covers. */
-  confirmRule(params: { ruleId: string; scope?: RuleScope; coversKinds?: InboxItemKind[] }): {
-    rule: AvatarRule
-  } {
+  /**
+   * Your confirmation of a proposed rule, optionally narrowing its scope, the kinds it covers, its
+   * command pattern or its condition. A command pattern that runs a repo script is stored with that
+   * script's digest, read from the rule's repo as it is now.
+   */
+  async confirmRule(params: {
+    ruleId: string
+    scope?: RuleScope
+    coversKinds?: AvatarCoverableKind[]
+    pattern?: ActionRulePattern
+    condition?: AvatarRuleCondition
+  }): Promise<{ rule: AvatarRule }> {
     const current = this.deps.stores.rules.get(params.ruleId)
     if (current === null || current.state === 'removed') {
       throw new AvatarSettlementError('rule_not_found', `No live rule ${params.ruleId}.`)
@@ -455,9 +471,17 @@ export class AvatarSettlement implements AvatarInHostPort {
         'Confirming may only narrow the kinds the rule covers.'
       )
     }
+    const confirmed = confirmedRuleAction(current, params, this.deps.repoPath)
+    if (!confirmed.ok) {
+      throw new AvatarSettlementError('rule_scope', confirmed.message)
+    }
+    const { action } = confirmed
     const rule = this.deps.stores.rules.confirm(params.ruleId, {
       ...(params.scope === undefined ? {} : { scope: params.scope }),
-      ...(params.coversKinds === undefined ? {} : { coversKinds: [...new Set(params.coversKinds)] })
+      ...(params.coversKinds === undefined
+        ? {}
+        : { coversKinds: [...new Set(params.coversKinds)] }),
+      ...(action === undefined ? {} : { action })
     })
     if (rule === null) {
       throw new AvatarSettlementError('rule_not_found', `No live rule ${params.ruleId}.`)

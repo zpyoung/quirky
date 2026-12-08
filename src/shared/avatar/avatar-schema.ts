@@ -2,11 +2,13 @@ import { z } from 'zod'
 import { needsYouResolutionSchema } from '../needs-you/needs-you-schema'
 import { openEnum, salvagingArray } from '../zod-salvage'
 import type { NotificationDispatchRequest } from '../notification-settings-types'
+import { AVATAR_RULE_CONDITION_VALUES } from './avatar-floor-lifting'
 import {
   ACTION_RULE_EFFECT_VALUES,
   AVATAR_BATCH_STATE_VALUES,
   AVATAR_DOWN_REASON_VALUES,
   AVATAR_LOG_KIND_VALUES,
+  AVATAR_QUESTION_ONLY_KINDS,
   AVATAR_RULE_AUTHOR_VALUES,
   AVATAR_RULE_KIND_VALUES,
   AVATAR_RULE_STATE_VALUES,
@@ -86,11 +88,42 @@ export const ruleScopeSchema: z.ZodType<RuleScope, unknown> = z.looseObject({
   id: z.string().nullable()
 })
 
-// an unknown effect degrades to the one that only ever holds for you
-export const actionRuleSpecSchema: z.ZodType<ActionRuleSpec, unknown> = z.looseObject({
-  verb: z.string(),
-  effect: openEnum(ACTION_RULE_EFFECT_VALUES, 'addIrreversible')
+const actionRulePatternSchema = z.looseObject({
+  kind: z.enum(['command', 'tool']),
+  value: z.string(),
+  scriptDigest: z.string().optional(),
+  scriptSource: z.string().optional()
 })
+
+const actionRuleConditionSchema = z.enum(AVATAR_RULE_CONDITION_VALUES)
+
+/**
+ * An unknown effect degrades to the one that only ever holds for you. A pattern or condition this
+ * build can't read does the same, so a rule never authorizes under limits it can't enforce; a
+ * refuse stays a refuse.
+ */
+export const actionRuleSpecSchema: z.ZodType<ActionRuleSpec, unknown> = z
+  .looseObject({
+    verb: z.string(),
+    effect: openEnum(ACTION_RULE_EFFECT_VALUES, 'addIrreversible'),
+    pattern: z.unknown().optional(),
+    condition: z.unknown().optional()
+  })
+  .transform(({ pattern, condition, effect, ...rest }): ActionRuleSpec => {
+    const parsedPattern =
+      pattern === undefined || pattern === null ? null : actionRulePatternSchema.safeParse(pattern)
+    const parsedCondition =
+      condition === undefined || condition === null
+        ? null
+        : actionRuleConditionSchema.safeParse(condition)
+    const unreadable = parsedPattern?.success === false || parsedCondition?.success === false
+    return {
+      ...rest,
+      effect: unreadable && effect !== 'refuse' ? 'addIrreversible' : effect,
+      ...(parsedPattern?.success ? { pattern: parsedPattern.data } : {}),
+      ...(parsedCondition?.success ? { condition: parsedCondition.data } : {})
+    }
+  })
 
 // unknown kind and author degrade to values that can never authorize a settlement
 export const avatarRuleSchema: z.ZodType<AvatarRule, unknown> = z.looseObject({
@@ -100,7 +133,7 @@ export const avatarRuleSchema: z.ZodType<AvatarRule, unknown> = z.looseObject({
   action: actionRuleSpecSchema.nullable(),
   scope: ruleScopeSchema,
   // a record from before coverage existed, or a kind this build doesn't know, covers less
-  coversKinds: salvagingArray(z.enum(INBOX_ITEM_KIND_VALUES))
+  coversKinds: salvagingArray(z.enum([...INBOX_ITEM_KIND_VALUES, ...AVATAR_QUESTION_ONLY_KINDS]))
     .nullish()
     .transform((kinds) => kinds ?? null),
   state: openEnum(AVATAR_RULE_STATE_VALUES, 'proposed'),

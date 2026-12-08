@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { View } from 'react-native'
-import type { InboxItemKind } from '../../../src/shared/avatar/avatar-types'
+import type { AvatarCoverableKind } from '../../../src/shared/avatar/avatar-types'
 import type { RpcClient } from '../transport/rpc-client'
 import type { AvatarFloorHold } from './avatar-floor-holds'
 import { AvatarFloorHoldCard } from './AvatarFloorHoldCard'
 
-/** Each inbox item kind in plain words, for the rules screen. */
-export const AVATAR_ITEM_KIND_LABELS: Readonly<Record<InboxItemKind, string>> = {
+/** Each kind a rule can cover, in plain words, for the rules screen. */
+export const AVATAR_ITEM_KIND_LABELS: Readonly<Record<AvatarCoverableKind, string>> = {
   'workstream-decision': 'Workstream decision',
   'workstream-escalation': 'Workstream escalation',
   'heimdall-approval': 'Watcher approval',
@@ -24,7 +24,9 @@ export const AVATAR_ITEM_KIND_LABELS: Readonly<Record<InboxItemKind, string>> = 
   'agent-finished': 'Agent finished',
   'ci-failing': 'Checks failing',
   'pr-ready': 'PR ready to merge',
-  'pr-merged': 'PR merged'
+  'pr-merged': 'PR merged',
+  'orchestration-gate': 'Orchestration gate',
+  'agent-tool-request': 'Agent tool request'
 }
 
 export type FloorHoldQueue = {

@@ -16,22 +16,28 @@ type AvatarToolOutput =
 
 const [FIRST_VERB, ...OTHER_VERBS] = AVATAR_VERBS
 const VERB_NAMES = AVATAR_VERBS.map((verb) => verb.name)
+const CORE_VERBS = AVATAR_VERBS.filter((verb) => verb.tier === 'core')
+const [FIRST_CORE, ...OTHER_CORE] = CORE_VERBS
 
-// the Claude API refuses a top-level anyOf, so the union of each verb's args sits under `args`
+// the Claude API refuses a top-level anyOf, so the union of the core verbs' args sits under `args`;
+// the catch-all lets a verb found with `verbs.find` through, and the gate's `prepare` validates it
 const AVATAR_TOOL_INPUT = {
   verb: z.enum([FIRST_VERB.name, ...OTHER_VERBS.map((verb) => verb.name)]),
   args: z.union([
-    FIRST_VERB.args.describe(`args for ${FIRST_VERB.name}`),
-    ...OTHER_VERBS.map((verb) => verb.args.describe(`args for ${verb.name}`))
+    FIRST_CORE.args.describe(`args for ${FIRST_CORE.name}`),
+    ...OTHER_CORE.map((verb) => verb.args.describe(`args for ${verb.name}`)),
+    // a loose object, because the agent SDK can't convert a `z.record` inside a union
+    z.looseObject({}).describe('args for any other verb, as `verbs.find` lists them')
   ]),
   host: z.string().min(1).optional().describe('A paired host id. Omit it to act on this host.')
 }
 
 function describeCatalog(): string {
-  const lines = AVATAR_VERBS.map((verb) => `- ${verb.name}: ${verb.summary}`)
+  const lines = CORE_VERBS.map((verb) => `- ${verb.name}: ${verb.summary}`)
   return [
-    'Run one Quirky verb. Only these verbs exist; each takes the args listed for it under `args`.',
-    ...lines
+    'Run one Quirky verb. These verbs are the core set; each takes the args listed for it under `args`.',
+    ...lines,
+    'More verbs exist (issues, workstreams, orchestration, housekeeping, reads). Call `verbs.find` with what you need to get their names and args, then call them here.'
   ].join('\n')
 }
 

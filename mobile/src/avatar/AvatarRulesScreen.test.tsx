@@ -76,4 +76,66 @@ describe('AvatarRulesScreen', () => {
       .map((row) => row.findAll((node) => isText(node))[0]?.props.children)
     expect(texts).toEqual(['Oldest', 'Middle', 'Newest'])
   })
+
+  it('shows an approval rule’s pattern and a script pin, and a removal rule’s condition and limit', async () => {
+    const action = (spec: NonNullable<AvatarRule['action']>, id: string): AvatarRule => ({
+      ...rule(id, `Rule ${id}`, Number(id.slice(1)), 'active'),
+      kind: 'action',
+      coversKinds: null,
+      action: spec
+    })
+    mocks.rules = [
+      action(
+        {
+          verb: 'approval.respond',
+          effect: 'allowFloor',
+          pattern: { kind: 'command', value: 'pnpm run lint', scriptDigest: 'sha256:abc' }
+        },
+        'r1'
+      ),
+      action(
+        {
+          verb: 'approval.respond',
+          effect: 'allowFloor',
+          pattern: { kind: 'tool', value: 'Read' }
+        },
+        'r2'
+      ),
+      action({ verb: 'worktree.rm', effect: 'allowFloor', condition: 'merged' }, 'r3'),
+      action({ verb: 'automation.remove', effect: 'allowFloor', condition: 'finished' }, 'r4'),
+      action({ verb: 'worktree.rm', effect: 'addIrreversible' }, 'r5')
+    ]
+    const client: RpcClient = Object.create(null)
+    await act(async () => {
+      renderer = create(
+        createElement(AvatarRulesScreen, { client, connState: 'connected', onBack: () => {} })
+      )
+    })
+
+    const details = renderer!.root
+      .findAll((node) => node.props.testID === 'avatar-rule-row')
+      .map((row) =>
+        row
+          .findAll((node) => node.props.testID === 'avatar-rule-detail')
+          .map((n) => n.props.children)
+      )
+    expect(details).toEqual([
+      ['Command: pnpm run lint', 'Holds if the script changes'],
+      ['Tool: Read'],
+      ['Applies only merged worktrees', 'Never removes unmerged work'],
+      ['Applies only finished targets'],
+      ['Never removes unmerged work']
+    ])
+  })
+
+  it('shows no action details on a judgment rule', async () => {
+    mocks.rules = [rule('r1', 'Judge', 1, 'active')]
+    const client: RpcClient = Object.create(null)
+    await act(async () => {
+      renderer = create(
+        createElement(AvatarRulesScreen, { client, connState: 'connected', onBack: () => {} })
+      )
+    })
+    expect(renderer!.root.findAll((node) => node.props.testID === 'avatar-rule-detail')).toEqual([])
+  })
 })

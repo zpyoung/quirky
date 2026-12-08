@@ -1,0 +1,89 @@
+import { z } from 'zod'
+import { AgentTargetSchema, type AgentTarget } from './avatar-agent-contract'
+import { NonEmpty } from './avatar-verb-arg-schemas'
+import { inHostVerb, rpcVerb, targetOf } from './avatar-verb-definition'
+
+const AGENT_READ_LIMIT_MAX = 200
+
+const ChatTargetSchema = AgentTargetSchema.options[0]
+
+type AgentReadRoute = { method: string; params: Record<string, unknown> }
+
+function agentReadRoute(args: { target: AgentTarget; limit?: number }): AgentReadRoute {
+  const limit = args.limit === undefined ? {} : { limit: args.limit }
+  switch (args.target.kind) {
+    case 'chat':
+      return {
+        method: 'agentSession.history',
+        params: { sessionId: args.target.sessionId, direction: 'tail', ...limit }
+      }
+    case 'terminal':
+      return { method: 'terminal.read', params: { terminal: args.target.handle, ...limit } }
+    case 'worker':
+      return {
+        method: 'orchestration.workerRead',
+        params: { dispatch: args.target.workerId, ...limit }
+      }
+  }
+}
+
+/** Verbs for talking to the agents running in Quirky: chats, terminals and orchestration workers. */
+export const AVATAR_AGENT_VERBS = [
+  rpcVerb({
+    name: 'agent.list',
+    method: 'worktree.ps',
+    summary:
+      'List chats and agent terminals on every paired host, with who started each and whether it is busy',
+    effect: 'read',
+    tier: 'core',
+    args: z.object({ worktree: NonEmpty.optional() }).strict(),
+    toParams: () => ({}),
+    target: (args, hostId) =>
+      args.worktree === undefined ? null : targetOf('worktree', args.worktree, hostId)
+  }),
+  rpcVerb({
+    name: 'agent.read',
+    summary: "Read a chat's recent history, an agent terminal's screen, or a worker's output",
+    effect: 'read',
+    tier: 'core',
+    keywords: [
+      'transcript',
+      'history',
+      'output',
+      'screen',
+      'conversation',
+      'what is the agent doing',
+      'worker output',
+      'terminal output',
+      'chat messages'
+    ],
+    args: z
+      .object({
+        target: AgentTargetSchema,
+        limit: z.number().int().min(1).max(AGENT_READ_LIMIT_MAX).optional()
+      })
+      .strict(),
+    methods: ['agentSession.history', 'terminal.read', 'orchestration.workerRead'],
+    routes: agentReadRoute
+  }),
+  inHostVerb({
+    name: 'agent.message',
+    summary:
+      'Send a message to a chat, an agent terminal or an orchestration worker, labeled as from the avatar',
+    effect: 'mutate',
+    tier: 'core',
+    authority: 'free',
+    keywords: ['tell', 'send', 'nudge', 'reply to agent', 'instruct agent', 'prompt'],
+    args: z.object({ target: AgentTargetSchema, text: z.string().min(1).max(4000) }).strict()
+  }),
+  rpcVerb({
+    name: 'agent.interrupt',
+    method: 'agentSession.cancel',
+    summary: "Stop a chat's current turn",
+    effect: 'mutate',
+    stopsWork: true,
+    keywords: ['cancel', 'stop', 'abort', 'halt', 'interrupt a turn', 'stop the agent'],
+    args: z.object({ target: ChatTargetSchema }).strict(),
+    toParams: (args) => ({ sessionId: args.target.sessionId })
+  })
+] as const
