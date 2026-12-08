@@ -10,7 +10,11 @@ import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-sessio
 import { readAgentJournalTurn } from '../../shared/agent-session-turn-record'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import { parseExecutionHostId } from '../../shared/execution-host'
-import { nativeChatSkillEngineFor } from '../../shared/native-chat-shared-skills'
+import {
+  nativeChatSkillEngineFor,
+  type SharedSkillEngineHomes,
+  type SharedSkillInventory
+} from '../../shared/native-chat-shared-skills'
 import { resolveNativeChatSessionOptionDefaults } from '../../shared/native-chat-session-option-defaults'
 import { isQuirkySessionId } from '../../shared/quirky-session-address'
 import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
@@ -89,21 +93,49 @@ export function createEnabledAgentsReader(store: Store): WorkstreamPipelinesDeps
   }
 }
 
+type UnsharedSkillSettings = {
+  getSettings(): { nativeChatUnsharedSkills?: readonly string[] }
+}
+
+async function buildPipelineSkillInventory(
+  store: UnsharedSkillSettings,
+  workspacePath: string
+): Promise<{ inventory: SharedSkillInventory; homes: SharedSkillEngineHomes; home: string }> {
+  const home = homedir()
+  const homes = sharedSkillEngineHomes({ homeDir: home })
+  const inventory = await buildSharedSkillInventory({
+    homeDir: home,
+    workspacePath,
+    homes,
+    unsharedSkillPaths: store.getSettings().nativeChatUnsharedSkills ?? [],
+    quirkySkillsRoot: null
+  })
+  return { inventory, homes, home }
+}
+
+/**
+ * Names a pipeline stage can name for its skill, as the launch check matches them: plugin skills
+ * as `<plugin>:<name>`. Pipelines are global, so plugins are those enabled for the user's home;
+ * a project-scoped plugin still resolves at launch when typed by hand.
+ */
+export function createPipelineStageSkillLister(
+  store: UnsharedSkillSettings
+): () => Promise<string[]> {
+  return async () => {
+    const { inventory } = await buildPipelineSkillInventory(store, homedir())
+    return [...new Set(inventory.skills.map((skill) => skill.displayName))].sort((a, b) =>
+      a.localeCompare(b)
+    )
+  }
+}
+
 export function createSkillAvailabilityChecker(
-  store: Store
+  store: UnsharedSkillSettings
 ): WorkstreamPipelinesDeps['skillAvailability'] {
   const structuredSet = new Set(REGISTERED_STRUCTURED_AGENTS)
   return async ({ skill, homePath, memberPath }) => {
     const targetDir = memberPath ?? homePath
-    const home = homedir()
-    const homes = sharedSkillEngineHomes({ homeDir: home })
-    const inventory = await buildSharedSkillInventory({
-      homeDir: home,
-      workspacePath: targetDir,
-      homes,
-      unsharedSkillPaths: store.getSettings().nativeChatUnsharedSkills ?? [],
-      quirkySkillsRoot: null
-    })
+    const { inventory, homes, home } = await buildPipelineSkillInventory(store, targetDir)
     const existsOnHost = inventory.skills.some(
       (entry) =>
         entry.displayName === skill || entry.frontmatterName === skill || entry.key === skill

@@ -7,6 +7,7 @@ import {
   pipelineRunGateCheckParams,
   pipelineSaveDefinitionParams,
   pipelineSaveYamlParams,
+  pipelineStageSkillsParams,
   workstreamPipelineApplyParams,
   workstreamPipelineSwitchParams,
   workstreamStageAdvanceParams,
@@ -38,6 +39,7 @@ export type WorkstreamPipelinesServices = {
   pipelines: WorkstreamPipelines
   gateRunner: PipelineGateRunner
   monitor?: PipelineMonitor
+  listStageSkills?: () => Promise<string[]>
 }
 
 const workstreamPipelinesMap = new WeakMap<
@@ -135,6 +137,14 @@ export const PIPELINE_METHODS = [
     params: pipelineListParams,
     handler: async (_params, { runtime }) => ({
       pipelines: await requireWorkstreamPipelines(runtime).store.list()
+    })
+  }),
+  defineMethod({
+    name: 'pipeline.stageSkills',
+    permission: 'workspace',
+    params: pipelineStageSkillsParams,
+    handler: async (_params, { runtime }) => ({
+      skills: (await requireWorkstreamPipelines(runtime).listStageSkills?.()) ?? []
     })
   }),
   defineMethod({

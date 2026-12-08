@@ -48,6 +48,7 @@ export const workstreamsApi: WorkstreamsBridge = {
     return () => ipcRenderer.removeListener(WORKSTREAMS_CHANGED_CHANNEL, handler)
   },
   pipelineList: (params) => call('pipeline.list', params ?? {}),
+  pipelineStageSkills: () => call('pipeline.stageSkills', {}),
   pipelineGet: (params) => call('pipeline.get', params),
   pipelineSaveYaml: (params) => call('pipeline.saveYaml', params),
   pipelineSaveDefinition: (params) => call('pipeline.saveDefinition', params),

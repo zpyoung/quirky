@@ -31,6 +31,21 @@ import { PipelineCanvas } from './PipelineCanvas'
 import { PipelineMetadataForm } from './PipelineMetadataForm'
 import { PipelineYamlEditor, salvageEditablePipelineDefinition } from './PipelineYamlEditor'
 import { StageEditorPopover, type StagePopoverTab } from './StageEditorPopover'
+
+/** Skill names the pipeline host's launch check accepts; a host without `pipeline.stageSkills`
+ *  falls back to bare discovery names, which omit Claude plugin skills. */
+async function loadStageSkillNames(): Promise<string[]> {
+  const bridge = getWorkstreamsBridge()
+  if (bridge && typeof bridge.pipelineStageSkills === 'function') {
+    const listed = await bridge.pipelineStageSkills().catch(() => null)
+    if (listed) {
+      return listed.skills
+    }
+  }
+  const result = await discoverSkillsForRuntimeTarget({ kind: 'local' } as const)
+  return result.skills.map((skill) => skill.name)
+}
+
 export function PipelinesSettingsSection(): React.JSX.Element {
   const [entries, setEntries] = useState<PipelineLibraryEntry[]>([])
   const [loading, setLoading] = useState(true)
@@ -114,10 +129,10 @@ export function PipelinesSettingsSection(): React.JSX.Element {
 
   useEffect(() => {
     let cancelled = false
-    discoverSkillsForRuntimeTarget({ kind: 'local' } as const)
-      .then((result) => {
+    loadStageSkillNames()
+      .then((skills) => {
         if (!cancelled) {
-          setAvailableSkills(result.skills.map((skill) => skill.name))
+          setAvailableSkills(skills)
         }
       })
       .catch(() => {})

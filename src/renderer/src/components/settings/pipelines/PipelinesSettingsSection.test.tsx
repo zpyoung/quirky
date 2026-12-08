@@ -208,6 +208,33 @@ describe('PipelinesSettingsSection', () => {
     expect(screen.queryByRole('dialog', { name: 'Stage settings' })).not.toBeInTheDocument()
   })
 
+  it.each([
+    {
+      host: 'lists plugin-qualified names from the pipeline host',
+      stageSkills: async () => ({ skills: ['quirk:brainstorming'] }),
+      expected: 'quirk:brainstorming'
+    },
+    {
+      host: 'falls back to skill discovery on a host without pipeline.stageSkills',
+      stageSkills: async () => {
+        throw Object.assign(new Error('unknown method'), { code: 'method_not_found' })
+      },
+      expected: 'systematic-debugging'
+    }
+  ])('stage skill dropdown $host', async ({ stageSkills, expected }) => {
+    const user = userEvent.setup()
+    setupBridge([makeEntry('bug-fix', BUG_FIX_STARTER_YAML)])
+    mocks.bridge = { ...mocks.bridge, pipelineStageSkills: stageSkills }
+
+    const { container } = render(<PipelinesSettingsSection />)
+    await screen.findByRole('tab', { name: /Bug fix/ })
+    await user.click(container.querySelector('[data-stage-id="reproduce"]')!)
+    const popover = screen.getByRole('dialog', { name: 'Stage settings' })
+    await user.click(within(popover).getByRole('combobox', { name: 'Skill' }))
+
+    expect(await screen.findByRole('option', { name: expected })).toBeInTheDocument()
+  })
+
   it('supports Instructions Interactive switch, cast visibility rules, and Limits tab', async () => {
     const user = userEvent.setup()
     setupBridge([makeEntry('bug-fix', BUG_FIX_STARTER_YAML)])

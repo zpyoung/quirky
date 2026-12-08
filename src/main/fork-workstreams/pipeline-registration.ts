@@ -24,6 +24,7 @@ import { PipelineMonitor } from './pipeline-monitor'
 import {
   createEnabledAgentsReader,
   createPipelineSessionPorts,
+  createPipelineStageSkillLister,
   createSkillAvailabilityChecker,
   createStageWorkerLauncher,
   workspaceKeyForSession
@@ -276,7 +277,8 @@ export function registerWorkstreamPipelines(args: {
     store: pipelineStore,
     pipelines,
     gateRunner,
-    monitor
+    monitor,
+    listStageSkills: createPipelineStageSkillLister(store)
   })
   setWorkstreamOrchestratorActivityHook((workstreamId) => {
     void monitor.acknowledgeOrchestratorActivity(workstreamId).catch(() => undefined)
