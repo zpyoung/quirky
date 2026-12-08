@@ -240,9 +240,9 @@ The owner wants this for three things:
 ### Read-only and unattended peers
 
 29. **SC-29: A peer can't write**
-    - **Given** a peer on Claude Code (a), omp or another verified ACP harness (b), or Codex (c)
+    - **Given** a peer on Claude Code (a), omp, antigravity or another verified ACP harness (b), or Codex (c)
     - **When** the peer tries to edit a file or run a command that writes
-    - **Then** the write is blocked before it happens and the workspace is unchanged; the peer is told it's read-only. What each kind of peer can do differs: (a) Claude Code peers get only reading and searching tools (read a file, search file contents, find files), with no shell and no edit tools, and the owner's or repo's own Claude permission rules can't add any back; (b) ACP peers can read and search, and can run only a short list of read-only shell commands such as `ls`, `rg`, `git log` and `git diff`, with anything else denied; (c) Codex peers can run any command inside an operating-system sandbox that blocks writes, so they can also run read-only scripts and tests.
+    - **Then** the write is blocked before it happens and the workspace is unchanged; the peer is told it's read-only. What each kind of peer can do differs: (a) Claude Code peers get only reading and searching tools (read a file, search file contents, find files), with no shell and no edit tools, and the owner's or repo's own Claude permission rules can't add any back; (b) ACP peers can read and search, and can run only a short list of read-only shell commands such as `ls`, `rg`, `git log` and `git diff`, with anything else denied; (c) Codex peers can run any command inside an operating-system sandbox that blocks writes, so they can also run read-only scripts and tests. An antigravity peer is held to (b) for everything its model does, delegated work included (subagents, swarm workers, scheduled and background tasks). Antigravity still runs the workspace's own `.agents/hooks.json` hooks and `.agents/mcp_config.json` MCP servers without asking, in a trusted folder or not. That is an accepted caveat: those are the repo owner's code, not the peer's actions.
 
 30. **SC-30: A peer never waits on a human**
     - **Given** a peer session
@@ -255,13 +255,14 @@ The owner wants this for three things:
     - **Then** it isn't listed
     - **Verified harnesses:**
 
-    | Harness                   | Peer in v1                                           |
-    | ------------------------- | ---------------------------------------------------- |
-    | Claude Code               | ✓                                                    |
-    | Codex                     | ✓                                                    |
-    | omp                       | ✓ required: release is blocked until omp is verified |
-    | opencode, opencode2, grok | ✓ only if verified before release, otherwise ✗       |
-    | antigravity, pi           | ✗                                                    |
+    | Harness                   | Peer in v1                                                            |
+    | ------------------------- | --------------------------------------------------------------------- |
+    | Claude Code               | ✓                                                                     |
+    | Codex                     | ✓                                                                     |
+    | omp                       | ✓ required: release is blocked until omp is verified                  |
+    | opencode, opencode2, grok | ✓ only if verified before release, otherwise ✗                        |
+    | antigravity               | ✓ but it runs a workspace's own hooks and MCP servers unasked (SC-29) |
+    | pi                        | ✗                                                                     |
 
 ### Failures
 
@@ -429,7 +430,7 @@ Open questions from mocked elements with no existing component:
 
 **Limits, failures and permissions**
 
-- Peers are read-only, blocked before the write. Claude Code peers get read and search tools only, with no shell. Verified ACP peers get read, search and a short list of read-only commands. Codex peers run any command inside a sandbox that blocks writes. omp must be verified before release. Unverified ACP harnesses, antigravity and Pi are excluded.
+- Peers are read-only, blocked before the write. Claude Code peers get read and search tools only, with no shell. Verified ACP peers get read, search and a short list of read-only commands. Codex peers run any command inside a sandbox that blocks writes. omp must be verified before release. antigravity is admitted, though it runs a workspace's own hooks and MCP servers unasked. Unverified ACP harnesses and Pi are excluded.
 - The lead may start up to 3 consults per owner message (each fan-out peer counts; failed consults and retries don't), then must ask via a standard question item. The cap is adjustable.
 - A failure shows as a card with the reason and Retry. A partial reply is kept and marked incomplete. The lead is told, and no peer is substituted.
 - Peers run on the chat's host with that host's accounts.

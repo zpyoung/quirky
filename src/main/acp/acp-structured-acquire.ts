@@ -137,7 +137,7 @@ export async function acquireAcpStructuredSession(input: {
         }
         // A peer is never asked about: its gate answers before brainstorm, full access or a prompt.
         if (isConsultPeerSession(sessionId)) {
-          const answered = acpPeerPermissionResponse(request)
+          const answered = acpPeerPermissionResponse(request, launch.spec.dialect)
           if (answered.verdict === 'deny') {
             deps.logger?.warn('a consulted peer was refused a tool call', {
               scope: 'consult-peer-gate',
