@@ -3,13 +3,14 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
+import type { CloseWorkstreamModalData } from '@/fork-workstreams/workstreams-slice'
 import { selectWorkstreamHomeHostId } from '@/fork-workstreams/workstream-selectors'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import type { Workstream } from '../../../../../shared/fork-workstreams/workstream-types'
 import { focusWorkstreamHome } from '../workstream-home-navigation'
 
-/** Name, tracker and branch chips, the liaison switch, and the standing rules and home folder entry points. */
+/** Name, tracker and branch chips, the liaison switch, and the standing rules, home folder and close entry points. */
 export function DashboardHeader({
   workstream,
   ruleCount,
@@ -22,6 +23,7 @@ export function DashboardHeader({
   const [pending, setPending] = useState(false)
   const homeHostId = useAppStore((state) => selectWorkstreamHomeHostId(state, workstream))
   const runWorkstreamMutation = useAppStore((state) => state.runWorkstreamMutation)
+  const openModal = useAppStore((state) => state.openModal)
   const liaisonOn = workstream.settings.liaisonEnabled === true
 
   const toggleLiaison = (enabled: boolean): void => {
@@ -79,6 +81,17 @@ export function DashboardHeader({
         onClick={() => focusWorkstreamHome({ ...workstream.home, hostId: homeHostId })}
       >
         {translate('components.fork-workstreams.panel.openFolder', 'Open folder')}
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          const data: CloseWorkstreamModalData = { workstreamId: workstream.id }
+          openModal('close-workstream', data)
+        }}
+      >
+        {translate('components.fork-workstreams.panel.close', 'Close workstream…')}
       </Button>
     </header>
   )
