@@ -18759,6 +18759,7 @@
       "install": "{{agent}} をインストール",
       "installManaged": "Quirky のコピーをインストール",
       "installed": "インストール済み",
+      "installedByQuirky": "Quirky がインストール済み · {{version}}",
       "notInstalled": "インストールされていません。",
       "progress": "{{agent}} のダウンロード",
       "readFailed": "このホストの {{agent}} を確認できませんでした。再試行しています。",

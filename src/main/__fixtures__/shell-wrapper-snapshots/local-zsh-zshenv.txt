@@ -109,6 +109,12 @@ __quirky_deferred_init() {
       *) export PATH="$QUIRKY_CLI_BIN_DIR${PATH:+:$PATH}" ;;
     esac
   fi
+  if [ -n "${QUIRKY_MANAGED_AGENT_PATH:-}" ]; then
+    case ":${PATH:-}:" in
+      *":$QUIRKY_MANAGED_AGENT_PATH:"*) ;;
+      *) export PATH="${PATH:+$PATH:}$QUIRKY_MANAGED_AGENT_PATH" ;;
+    esac
+  fi
   if __quirky_has_feature overlay; then
     # Why: ~/.zshrc can export the user's default OpenCode config after spawn.
     __quirky_restore_agent_teams_path() {

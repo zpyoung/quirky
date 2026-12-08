@@ -10,6 +10,7 @@ import { mimoCodeHookService } from '../../../mimo/hook-service'
 import { agentHookServer } from '../../../agent-hooks/server'
 import { piTitlebarExtensionService } from '../../../pi/titlebar-extension-service'
 import { prependQuirkyCliDirToChildPath } from '../../../cli/quirky-cli-child-path'
+import { appendManagedAgentDirsToChildPath } from '../../../managed-agent-cli/managed-agent-cli-registry'
 import { stripLegacyTerminalShimEnv } from '../../../pty/legacy-terminal-shim-dir'
 import { resolveCodexShellLaunchPreflightCommand } from '../../../pty/codex-shell-launch-preflight'
 import { scheduleCodexHookReconcile } from '../../../codex/codex-hook-reconcile'
@@ -223,6 +224,7 @@ export function buildPtyHostEnv(
     userDataPath: opts.userDataPath,
     resourcesPath: opts.resourcesPath
   })
+  appendManagedAgentDirsToChildPath(baseEnv)
 
   if (
     opts.routeBrowserOpensToClient === true &&

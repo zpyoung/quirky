@@ -110,8 +110,25 @@ function settledView(state: ManagedRuntimeInstallState, agent: string): ManagedR
         'Uses the copy of {{agent}} found on this host.',
         { agent }
       ),
-      state.available
+      // The user's own copy outranks one Quirky keeps updated, so installing Quirky's adds nothing.
+      state.available && !state.updatesAutomatically
         ? translate('components.managed-runtime.installManaged', "Install Quirky's copy")
+        : null
+    )
+  }
+  if (state.installedVersion !== null && state.updatesAutomatically) {
+    return view(
+      translate(
+        'components.managed-runtime.installedByQuirky',
+        'Installed by Quirky · {{version}}',
+        {
+          version: state.installedVersion
+        }
+      ),
+      null,
+      null,
+      state.available
+        ? translate('components.managed-runtime.reinstall', 'Reinstall {{agent}}', { agent })
         : null
     )
   }

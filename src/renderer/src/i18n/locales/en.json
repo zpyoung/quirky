@@ -19197,6 +19197,7 @@
       "install": "Install {{agent}}",
       "installManaged": "Install Quirky's copy",
       "installed": "Installed",
+      "installedByQuirky": "Installed by Quirky · {{version}}",
       "notInstalled": "Not installed.",
       "progress": "{{agent}} download",
       "readFailed": "Could not check {{agent}} on this host. Retrying.",

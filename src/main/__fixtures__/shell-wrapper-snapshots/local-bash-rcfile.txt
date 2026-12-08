@@ -39,6 +39,12 @@ if [ -n "${QUIRKY_CLI_BIN_DIR:-}" ]; then
     *) export PATH="$QUIRKY_CLI_BIN_DIR${PATH:+:$PATH}" ;;
   esac
 fi
+if [ -n "${QUIRKY_MANAGED_AGENT_PATH:-}" ]; then
+  case ":${PATH:-}:" in
+    *":$QUIRKY_MANAGED_AGENT_PATH:"*) ;;
+    *) export PATH="${PATH:+$PATH:}$QUIRKY_MANAGED_AGENT_PATH" ;;
+  esac
+fi
 # Why: user startup files may set the default OpenCode config after Quirky's
 # spawn env; restore the Quirky-managed config dir before the first prompt.
 [[ -n "${QUIRKY_OPENCODE_CONFIG_DIR:-}" ]] && export OPENCODE_CONFIG_DIR="${QUIRKY_OPENCODE_CONFIG_DIR}"

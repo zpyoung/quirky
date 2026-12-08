@@ -24,10 +24,11 @@ export const RUNTIME_ARCHIVE_RETRY_DELAYS_MS = [1_000, 3_000, 9_000]
  * succeeds from a deleted cwd, even though `process.cwd()` itself throws ENOENT there.
  */
 export async function extractRuntimeArchive(
-  runtime: Pick<PinnedRuntimeExecutable, 'label' | 'member'>,
+  runtime: Pick<PinnedRuntimeExecutable, 'label'> & { member?: string },
   archivePath: string,
   extractDir: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  timeoutMs = 120_000
 ): Promise<ProcessResult> {
   const { label } = runtime
   // Why tar for .tar.gz: every POSIX host and Windows 10+ ships it; Node publishes no zip there.
@@ -35,14 +36,14 @@ export async function extractRuntimeArchive(
     ? getZipExtractorCommand(archivePath, extractDir)
     : {
         file: 'tar',
-        args: ['-xzf', archivePath, '-C', extractDir, runtime.member],
+        args: ['-xzf', archivePath, '-C', extractDir, ...(runtime.member ? [runtime.member] : [])],
         label: 'tar'
       }
   try {
     return await runProcess({
       program: command.file,
       args: command.args,
-      timeoutMs: 120_000,
+      timeoutMs,
       signal
     })
   } catch (error) {

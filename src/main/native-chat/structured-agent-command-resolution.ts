@@ -14,6 +14,10 @@ import {
   isAgentSessionPreSpawnError
 } from './agent-session-wire/structured-agent-session-adapter'
 import { guestNativePathEnv } from '../ipc/wsl-guest-windows-drive-path'
+import {
+  isManagedAgentCli,
+  orUseManagedAgentCopy
+} from '../managed-agent-cli/managed-agent-cli-registry'
 
 export type StructuredAgentCommandSettings = Partial<
   Pick<GlobalSettings, 'agentCmdOverrides' | 'agentDefaultEnv'>
@@ -54,10 +58,14 @@ export function resolveStructuredAgentCommand(
   if (!hasExplicitTuiLaunchCommand(settings, agent)) {
     // Why: inside a WSL guest the inherited PATH ends in /mnt/<drive> dirs holding Windows shims.
     const pathEnv = guestNativePathEnv(options.pathEnv)
-    return (stock.resolve ?? resolveCliCommand)(
+    const resolved = (stock.resolve ?? resolveCliCommand)(
       stock.command ?? agent,
       pathEnv === options.pathEnv ? options : { ...options, pathEnv }
     )
+    // The user's own install wins; Quirky's copy serves hosts that have none.
+    return isManagedAgentCli(agent) && !stock.command
+      ? orUseManagedAgentCopy(agent, resolved)
+      : resolved
   }
   const command = resolveOverride(agent, settings, options)
   if (!command || !spawnableOn(options.platform ?? process.platform, command)) {

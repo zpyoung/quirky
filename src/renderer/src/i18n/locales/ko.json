@@ -18759,6 +18759,7 @@
       "install": "{{agent}} 설치",
       "installManaged": "Quirky 사본 설치",
       "installed": "설치됨",
+      "installedByQuirky": "Quirky에서 설치됨 · {{version}}",
       "notInstalled": "설치되지 않았습니다.",
       "progress": "{{agent}} 다운로드",
       "readFailed": "이 호스트에서 {{agent}}을(를) 확인할 수 없습니다. 다시 시도하는 중입니다.",

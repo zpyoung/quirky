@@ -8,7 +8,16 @@ export const AGENT_LAUNCH_RECORD_WARMUP_DELAY_MS = 1_500
 /** Startup is settled: the runtime may open the launch record once a client that can launch is
  *  connected too, so that first launch does not pay for it. */
 function markStartupSettled(): void {
-  state.runtime?.noteAgentLaunchStartupSettled()
+  const { runtime } = state
+  runtime?.noteAgentLaunchStartupSettled()
+  if (runtime) {
+    void import('../runtime/rpc/methods/managed-runtime-install').then(
+      ({ reclaimManagedRuntimeReleasesAtLaunch, startManagedRuntimeAutoUpdates }) => {
+        reclaimManagedRuntimeReleasesAtLaunch(runtime)
+        startManagedRuntimeAutoUpdates()
+      }
+    )
+  }
 }
 
 function warmLater(): void {

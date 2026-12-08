@@ -3,21 +3,32 @@
 // cheap enough for every launch: a full hash is only ever taken by an install.
 
 import { lstatSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
-import { readdir, rm, writeFile } from 'node:fs/promises'
+import { lstat, readdir, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { z } from 'zod'
 import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
 
+export type ManagedRuntimeMember = { path: string; sha256: string; bytes: number }
+
 export type ManagedRuntimePin = {
   version: string
-  /** A zip holding exactly the members. */
   url: string
   archiveSha256: string
   /** The decoded archive's size. */
   archiveBytes: number
-  /** Name at the archive's top level, sha256 and size of every executable the release holds. */
-  members: readonly { path: string; sha256: string; bytes: number }[]
-}
+} & (
+  | {
+      /** `file`: the download is the single member itself, not a zip. */
+      format?: 'zip' | 'file'
+      /** Name at the archive's top level, sha256 and size of every executable the release holds. */
+      members: readonly ManagedRuntimeMember[]
+    }
+  | {
+      /** Only the archive's hash is published; it vouches for every file, and these must be executable. */
+      format: 'tar.gz'
+      executables: readonly string[]
+    }
+)
 
 /** A runtime Quirky installs only when the person asks; a launch reads what is installed. */
 export type ManagedRuntime = {
@@ -27,6 +38,8 @@ export type ManagedRuntime = {
   root(dataDirectory: string): string
   /** This host's pinned release; null where none is published. */
   pin(): ManagedRuntimePin | null
+  /** A runtime that follows a published latest release looks it up here; `pin()` answers from it. */
+  refreshPin?(signal?: AbortSignal): Promise<void>
   /** Starts the server in `folder` once, without the person's sign-in, and rejects unless it
    *  answers as the pinned release; Install publishes and reuses only a copy that passes. */
   validate?(folder: string, pin: ManagedRuntimePin, signal: AbortSignal): Promise<void>
@@ -102,7 +115,8 @@ export function copyBesidePinnedMembers(
 ): string | null {
   try {
     const real = realpathSync(command)
-    const whole = (pin?.members ?? []).every((member) => {
+    const members = pin && 'members' in pin ? pin.members : []
+    const whole = members.every((member) => {
       const file = statSync(join(dirname(real), basename(member.path)))
       return file.isFile() && (process.platform === 'win32' || (file.mode & 0o111) !== 0)
     })
@@ -123,19 +137,38 @@ export async function writeRuntimeReleaseReceipt(
     version: pin.version,
     platform: process.platform,
     arch: process.arch,
-    members: pin.members.map(({ path, bytes }) => ({ path, bytes }))
+    members: await receiptMembers(folder, pin)
   }
   await writeFile(join(folder, RUNTIME_RELEASE_RECEIPT), JSON.stringify(receipt), { flag: 'wx' })
 }
 
-/** Removes everything under `root` but the release named `keep`. Safe only when `keep` is what a
- *  launch resolves and the caller is the only writer, so no chat runs from what it removes.
+// An archive without published member hashes records the sizes its executables extracted to.
+async function receiptMembers(
+  folder: string,
+  pin: ManagedRuntimePin
+): Promise<{ path: string; bytes: number }[]> {
+  if ('members' in pin) {
+    return pin.members.map(({ path, bytes }) => ({ path, bytes }))
+  }
+  return Promise.all(
+    pin.executables.map(async (path) => ({
+      path,
+      bytes: (await lstat(join(folder, ...path.split('/')))).size
+    }))
+  )
+}
+
+/** Removes everything under `root` but the releases named in `keep`. Safe only when `keep` holds
+ *  what a launch resolves and the caller is the only writer, so no chat runs from what it removes.
  *  Answers the entries it could not remove. */
-export async function reclaimRuntimeReleases(root: string, keep: string | null): Promise<string[]> {
+export async function reclaimRuntimeReleases(
+  root: string,
+  keep: readonly string[]
+): Promise<string[]> {
   const names = await readdir(root).catch((error: NodeJS.ErrnoException) =>
     error.code === 'ENOENT' ? [] : Promise.reject(error)
   )
-  const stale = names.filter((name) => name !== keep)
+  const stale = names.filter((name) => !keep.includes(name))
   const results = await Promise.allSettled(
     stale.map((name) => rm(join(root, name), { recursive: true, force: true }))
   )

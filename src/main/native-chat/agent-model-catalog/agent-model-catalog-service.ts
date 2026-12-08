@@ -19,6 +19,8 @@ import type {
   AgentModelCatalogSuccess
 } from './agent-model-catalog-store'
 import { AgentModelCatalogListingStoppedError } from './agent-model-catalog-failures'
+import { onManagedRuntimeReleasesChanged } from '../../node-runtime/managed-runtime-installation'
+import { MANAGED_AGENT_CLI_IDS } from '../../managed-agent-cli/managed-agent-cli-registry'
 import {
   catalogFolder,
   recordConfiguredDefault,
@@ -130,6 +132,10 @@ export function createAgentModelCatalogService(
 ): AgentModelCatalogService {
   // One per host: stopping it ends every listing this service started.
   const lifetime = new AbortController()
+  // A listing that failed because the agent was missing must rerun once Quirky installs it.
+  const unbindReleases = onManagedRuntimeReleasesChanged(() =>
+    MANAGED_AGENT_CLI_IDS.forEach((agent) => deps.store.expireAgent(agent))
+  )
   // A chat's configured default still being checked against its workspace, per catalog: a read
   // answers after it, so the chat that reported it is followed by an answer naming it.
   const recordingDefaults = new Map<string, Promise<void>>()
@@ -340,6 +346,7 @@ export function createAgentModelCatalogService(
     },
     stop() {
       lifetime.abort()
+      unbindReleases()
     }
   }
 }

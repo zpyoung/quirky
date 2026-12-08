@@ -18759,6 +18759,7 @@
       "install": "安装 {{agent}}",
       "installManaged": "安装 Quirky 的副本",
       "installed": "已安装",
+      "installedByQuirky": "由 Quirky 安装 · {{version}}",
       "notInstalled": "未安装。",
       "progress": "{{agent}} 下载",
       "readFailed": "无法检查此主机上的 {{agent}}。正在重试。",

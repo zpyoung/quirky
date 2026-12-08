@@ -89,6 +89,12 @@ __quirky_deferred_init() {
       *) export PATH="$QUIRKY_CLI_BIN_DIR${PATH:+:$PATH}" ;;
     esac
   fi
+  if [ -n "${QUIRKY_MANAGED_AGENT_PATH:-}" ]; then
+    case ":${PATH:-}:" in
+      *":$QUIRKY_MANAGED_AGENT_PATH:"*) ;;
+      *) export PATH="${PATH:+$PATH:}$QUIRKY_MANAGED_AGENT_PATH" ;;
+    esac
+  fi
   if __quirky_has_feature overlay; then
     # Why: remote startup files can re-export user defaults after relay spawn.
     [[ -n "${QUIRKY_OPENCODE_CONFIG_DIR:-}" ]] && export OPENCODE_CONFIG_DIR="${QUIRKY_OPENCODE_CONFIG_DIR}"

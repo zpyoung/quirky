@@ -213,7 +213,8 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
       : null
   const readFailedFinally = readFailure?.final === true
   const availability = useNativeChatAvailabilityNotice({
-    unavailable: controller.unavailable,
+    // While Install shows, it already says the agent is missing and offers the one fix.
+    unavailable: install.slot.kind === 'install' ? null : controller.unavailable,
     agent,
     agentLabel,
     launchFailure: provisionalLaunch.lifecycle === 'failed' ? provisionalLaunch.failure : null,

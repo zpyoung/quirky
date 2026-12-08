@@ -18747,6 +18747,7 @@
       "install": "Instalar {{agent}}",
       "installManaged": "Instalar la copia de Quirky",
       "installed": "Instalado",
+      "installedByQuirky": "Instalado por Quirky · {{version}}",
       "notInstalled": "No instalado.",
       "progress": "Descarga de {{agent}}",
       "readFailed": "No se pudo comprobar {{agent}} en este host. Reintentando.",

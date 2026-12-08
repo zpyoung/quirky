@@ -32,6 +32,12 @@ if [ -n "${QUIRKY_CLI_BIN_DIR:-}" ]; then
     *) export PATH="$QUIRKY_CLI_BIN_DIR${PATH:+:$PATH}" ;;
   esac
 fi
+if [ -n "${QUIRKY_MANAGED_AGENT_PATH:-}" ]; then
+  case ":${PATH:-}:" in
+    *":$QUIRKY_MANAGED_AGENT_PATH:"*) ;;
+    *) export PATH="${PATH:+$PATH:}$QUIRKY_MANAGED_AGENT_PATH" ;;
+  esac
+fi
 # Why: OMP does not auto-load Quirky's managed status extension; wrap only
 # interactive launch invocations so subcommands such as `omp config` keep
 # their normal argv shape.
