@@ -15,6 +15,7 @@ import {
   recordPtySurfaceClaim,
   SURFACE_CLAIM_WITHOUT_STANDING
 } from '../../pty-recorded-surface-topology'
+import { followExportedPaneKeys } from './exported-pane-key-follow'
 
 export abstract class QuirkyRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceRepoScanRefresh {
   protected abstract nextTitleObservationSequence(): number
@@ -38,6 +39,7 @@ export abstract class QuirkyRuntimeWithRecordPtyWorktree extends RuntimeWorkspac
         | 'preview'
         | 'tabId'
         | 'paneKey'
+        | 'spawnPaneKey'
         | 'surfaceRecordedAtGraphSequence'
         | 'title'
         | 'connectionId'
@@ -83,6 +85,7 @@ export abstract class QuirkyRuntimeWithRecordPtyWorktree extends RuntimeWorkspac
           this.graphSequence,
           state.surfaceRecordedAtGraphSequence ?? this.graphSequence
         ),
+        ...(state.spawnPaneKey ? { spawnPaneKey: state.spawnPaneKey } : {}),
         launchConfig: null,
         launchToken: null,
         launchIncarnationId: null,
@@ -183,6 +186,9 @@ export abstract class QuirkyRuntimeWithRecordPtyWorktree extends RuntimeWorkspac
         state.surfaceRecordedAtGraphSequence ?? SURFACE_CLAIM_WITHOUT_STANDING
       )
     }
+    if (state.spawnPaneKey !== undefined) {
+      pty.spawnPaneKey = state.spawnPaneKey
+    }
     if (state.connected !== undefined) {
       pty.connected = state.connected
       pty.disconnectedAt = state.connected ? null : (pty.disconnectedAt ?? Date.now())
@@ -202,6 +208,11 @@ export abstract class QuirkyRuntimeWithRecordPtyWorktree extends RuntimeWorkspac
     // Why: recordPtyWorktree is the common lifecycle point for every path that resolves a PTY's worktree (renderer restore, controller list).
     advertisedUrlWatcher.bindPty(ptyId, worktreeId)
     return pty
+  }
+
+  /** Moves agent status keyed by a re-homed terminal's exported pane key to the pane it is in. */
+  protected followExportedPaneKeys(): void {
+    followExportedPaneKeys(this.ptysById.values(), (pty) => pty.paneKey ?? null)
   }
 
   protected makeRuntimePaneKey(
