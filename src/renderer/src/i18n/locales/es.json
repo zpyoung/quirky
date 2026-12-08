@@ -452,7 +452,8 @@
       "runtimeAuth": {
         "insecureOrigin": "Quirky se negó a emparejar desde esta página: usa http sin cifrar en otro equipo, así que cualquiera en la ruta de red podría reemplazarla y quedarse con el código de emparejamiento. Abre el cliente web por https, en localhost en este equipo o a través de un túnel SSH. Para permitirlo de todos modos, el operador del servidor puede reiniciar Quirky con QUIRKY_ALLOW_INSECURE_WEB_PAIRING=1.",
         "deviceDowngraded": "Este servidor Quirky ya no admite la clave de inicio de sesión de este navegador (puede que se haya degradado). Actualiza el servidor o vuelve a emparejar este navegador.",
-        "unauthorized": "No autorizado. Vuelve a emparejar este cliente web."
+        "unauthorized": "No autorizado. Vuelve a emparejar este cliente web.",
+        "unauthorizedNewLink": "No autorizado. Pide un nuevo enlace de emparejamiento."
       }
     },
     "store": {
@@ -7564,6 +7565,7 @@
           "d7ce676270": "Dispositivos emparejados",
           "e778ecb209": "O pega este código en la app móvil:",
           "310924ad2c": "Escanea este código con la aplicación móvil de Quirky. Cada código crea un token de dispositivo único.",
+          "codeRefreshesAutomatically": "El código se actualiza automáticamente. Un código copiado funciona hasta 10 minutos.",
           "870e1b5ca5": "No se pudo revocar el dispositivo",
           "2e3dd0bc29": "Dispositivo revocado",
           "711231348f": "No se pudo copiar el código de emparejamiento",
@@ -8161,6 +8163,8 @@
           "whoOpens": "Quién abrirá el enlace",
           "addressLabel": "Dirección",
           "createLink": "Crear enlace",
+          "linkExpired": "Enlace caducado",
+          "unusedLinkExpires": "El enlace sin usar caduca a las {{time}}",
           "browserLinkLabel": "Enlace para navegador",
           "accessLinkLabel": "Enlace de acceso",
           "accessLinkHelp": "Pégalo en «Añadir servidor» en el otro Quirky.",
@@ -12154,6 +12158,28 @@
           "terminalsRunning": "{{count}} terminales siguen en ejecución en este host. Ciérralos y luego reinicia el servidor de Quirky.",
           "cancel": "Cancelar",
           "confirm": "Reiniciar"
+        },
+        "recoverServer": {
+          "title": "Recuperar el servidor de Quirky",
+          "description": "El servidor de Quirky en este host no arranca porque sigue en pie un bloqueo de una ejecución anterior.",
+          "checking": "Comprobando el bloqueo…",
+          "confirmCheck": "Ninguna otra máquina que comparta esta carpeta personal ejecuta Quirky",
+          "cancel": "Cancelar",
+          "confirm": "Borrar el bloqueo y reiniciar",
+          "eligible": "Nada responde en esta máquina en su antigua dirección, pero Quirky no puede descartar otra máquina con el mismo nombre que comparta esta carpeta personal.",
+          "host": "Host",
+          "lockBoot": "Escrito durante el arranque",
+          "currentBoot": "Arranque actual",
+          "warning": "Continúa solo si ninguna otra máquina que comparta esta carpeta personal ejecuta Quirky para este perfil.",
+          "none": "Ya no hay ningún bloqueo que borrar. Vuelve a conectar para iniciar el servidor de Quirky de este host.",
+          "manualCommand": "Ejecuta esto en el host, o borra el archivo de bloqueo que aparece en Detalles:",
+          "manualDelete": "Borra el archivo de bloqueo que aparece en Detalles cuando estés seguro de que ninguna otra máquina lo usa.",
+          "action": "Recuperar servidor…",
+          "written": "Escrito",
+          "manualDeleteCommand": "Borra el bloqueo a mano en el host:",
+          "manualDeleteWarning": "Hazlo solo si ninguna otra máquina que comparta esta carpeta personal ejecuta Quirky para este perfil.",
+          "close": "Cerrar",
+          "reclaimedNotStarted": "Se borró el bloqueo, pero el servidor de Quirky no arrancó."
         },
         "SshPaneToolbar": {
           "filter": "Filtrar hosts",

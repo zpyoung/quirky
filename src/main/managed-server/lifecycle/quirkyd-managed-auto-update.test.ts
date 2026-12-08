@@ -41,6 +41,7 @@ vi.mock('../install/remote-versioned-install', () => ({
 
 import {
   autoUpdateManagedQuirkydEnvironment,
+  availableManagedQuirkydUpdate,
   planManagedQuirkydAutoUpdate,
   resetBundledQuirkydVersionsForTests
 } from './quirkyd-managed-auto-update'
@@ -201,5 +202,48 @@ describe('updating a managed quirkyd on connect', () => {
   it('skips a host whose target the template does not carry', async () => {
     mocks.materialize.mockRejectedValue(new QuirkydHostUnsupportedError('no linux-x64'))
     await expect(run()).resolves.toEqual({ outcome: 'skipped', reason: 'no-template' })
+  })
+})
+
+describe('the Update offered for a running host', () => {
+  const running = record({ active: '0.1.0+aa', activeAppVersion: '1.4.0' })
+  const offer = (r: QuirkydActivationRecord, appVersion = '1.5.0', candidateVersion = '0.1.0+ab') =>
+    availableManagedQuirkydUpdate({
+      record: r,
+      candidateVersion,
+      appVersion,
+      deferredCandidateVersion: null
+    })
+
+  it('offers this build only when it is not older than the Quirky that runs the host', () => {
+    expect(offer(running)).toBe('0.1.0+ab')
+    expect(offer(running, '1.4.0')).toBe('0.1.0+ab')
+    expect(offer(running, '1.3.9')).toBeNull()
+    expect(offer({ ...running, activeAppVersion: '2.0.0' })).toBeNull()
+  })
+
+  it('offers nothing it cannot order, nothing current, and nothing the user rolled back from', () => {
+    const { activeAppVersion: _unnamed, ...unnamed } = running
+    expect(offer(unnamed)).toBeNull()
+    const deferredOn = (deferredCandidateVersion: string) =>
+      availableManagedQuirkydUpdate({
+        record: unnamed,
+        candidateVersion: '0.1.0+ab',
+        appVersion: '1.5.0',
+        deferredCandidateVersion
+      })
+    expect(deferredOn('0.1.0+ab')).toBe('0.1.0+ab')
+    expect(deferredOn('0.1.0+zz')).toBeNull()
+    expect(offer(running, '1.5.0', '0.1.0+aa')).toBeNull()
+    expect(offer({ ...running, active: null })).toBeNull()
+    expect(offer({ ...running, rolledBackFrom: '0.1.0+ab' })).toBeNull()
+    expect(
+      availableManagedQuirkydUpdate({
+        record: running,
+        candidateVersion: null,
+        appVersion: '1.5.0',
+        deferredCandidateVersion: null
+      })
+    ).toBeNull()
   })
 })

@@ -12,8 +12,13 @@ import {
 } from '../../ssh/quirkyd-runtime-maintenance'
 import { getQuirkydSshDeployment } from '../../../shared/runtime-environments'
 import { resolveEnvironment } from '../../../shared/runtime-environment-store'
-import type { QuirkydManagedRestartResult } from '../../../shared/quirkyd-managed-runtime'
+import type {
+  QuirkydManagedRestartResult,
+  QuirkydManagedStaleLockReclaimRequest,
+  QuirkydManagedStaleLockReclaimResult
+} from '../../../shared/quirkyd-managed-runtime'
 import { restartManagedQuirkydEnvironment } from '../../managed-server/lifecycle/quirkyd-managed-launch-session'
+import { runManagedQuirkydStaleLockReclaim } from '../../managed-server/lifecycle/quirkyd-managed-stale-lock-reclaim'
 import { clearLaunchSessionNote } from './runtime-environment-managed-tunnel'
 import { forgetLaunchSessionVerdict } from '../ssh/ssh-host-launch-session-note'
 import type { ManagedServerActions } from '../../runtime/managed-server-actions-registry'
@@ -46,8 +51,12 @@ export function createManagedQuirkydActions(
   }
   return {
     status: (selector) => getManagedQuirkydRuntimeStatus(userDataPath(), selector),
-    update: async (selector, force) => {
-      const result = await updateManagedQuirkydEnvironment(userDataPath(), { selector, force })
+    update: async (selector, force, pastLiveTerminals) => {
+      const result = await updateManagedQuirkydEnvironment(userDataPath(), {
+        selector,
+        force,
+        ...(pastLiveTerminals ? { pastLiveTerminals } : {})
+      })
       // Why: a restarted quirkyd drops the old connection; reconnect on the new one.
       if (result.outcome === 'updated') {
         await options.invalidateTransport(result.environment.id)
@@ -106,15 +115,40 @@ export async function restartManagedQuirkyd(
 ): Promise<QuirkydManagedRestartResult> {
   const result = await restartManagedQuirkydEnvironment(options.getUserDataPath(), selector)
   if (result.outcome === 'restarted') {
-    // Why: the restarted quirkyd dropped the old connection; reconnect on the new one.
-    await options.invalidateTransport(result.environmentId)
-    const environment = resolveEnvironment(options.getUserDataPath(), result.environmentId)
-    const targetId = getQuirkydSshDeployment(environment)?.sshTargetId
-    if (targetId) {
-      options.clearHostServerNotes(targetId, result.environmentId)
-      forgetLaunchSessionVerdict(targetId)
-      clearLaunchSessionNote(targetId, result.environmentId)
-    }
+    await reconnectRestartedManagedQuirkyd(options, result.environmentId)
   }
   return result
+}
+
+/** Desktop-only: the host status line offers it when a start refused a possibly stale lock (#32177). */
+export async function reclaimManagedQuirkydStaleLock(
+  options: ManagedQuirkydActionOptions,
+  selector: string,
+  request: QuirkydManagedStaleLockReclaimRequest
+): Promise<QuirkydManagedStaleLockReclaimResult> {
+  const result = await runManagedQuirkydStaleLockReclaim(
+    options.getUserDataPath(),
+    selector,
+    request
+  )
+  // Even unstarted: the reconnect's own start replaces the note that offered this.
+  if (result.status === 'reclaimed') {
+    await reconnectRestartedManagedQuirkyd(options, result.environmentId)
+  }
+  return result
+}
+
+async function reconnectRestartedManagedQuirkyd(
+  options: ManagedQuirkydActionOptions,
+  environmentId: string
+): Promise<void> {
+  // Why: the restarted quirkyd dropped the old connection; reconnect on the new one.
+  await options.invalidateTransport(environmentId)
+  const environment = resolveEnvironment(options.getUserDataPath(), environmentId)
+  const targetId = getQuirkydSshDeployment(environment)?.sshTargetId
+  if (targetId) {
+    options.clearHostServerNotes(targetId, environmentId)
+    forgetLaunchSessionVerdict(targetId)
+    clearLaunchSessionNote(targetId, environmentId)
+  }
 }

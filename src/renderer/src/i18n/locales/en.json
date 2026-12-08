@@ -711,7 +711,8 @@
       "runtimeAuth": {
         "insecureOrigin": "Quirky refused to pair from this page: it is plain http on another machine, so anyone on the network path could replace it and take the pairing code. Open the web client over https, at localhost on this computer, or through an SSH tunnel. To allow it anyway, the server operator can restart Quirky with QUIRKY_ALLOW_INSECURE_WEB_PAIRING=1.",
         "deviceDowngraded": "This Quirky server no longer supports this browser’s sign-in key (it may have been downgraded). Update the server, or pair this browser again.",
-        "unauthorized": "Unauthorized. Pair this web client again."
+        "unauthorized": "Unauthorized. Pair this web client again.",
+        "unauthorizedNewLink": "Unauthorized. Ask for a new pairing link."
       }
     },
     "store": {
@@ -7959,6 +7960,7 @@
           "d7ce676270": "Paired Devices",
           "e778ecb209": "Or paste this code in the mobile app:",
           "310924ad2c": "Scan this code with the Quirky mobile app. Each code creates a unique device token.",
+          "codeRefreshesAutomatically": "Code refreshes automatically. A copied code works for up to 10 minutes.",
           "870e1b5ca5": "Failed to revoke device",
           "2e3dd0bc29": "Device revoked",
           "711231348f": "Failed to copy pairing code",
@@ -8562,6 +8564,8 @@
           "whoOpens": "Who will open the link",
           "addressLabel": "Address",
           "createLink": "Create link",
+          "linkExpired": "Link expired",
+          "unusedLinkExpires": "Unused link expires at {{time}}",
           "browserLinkLabel": "Browser link",
           "accessLinkLabel": "Access link",
           "accessLinkHelp": "Paste this into Add server on the other Quirky.",
@@ -12500,6 +12504,28 @@
           "confirm": "Restart",
           "terminalsUnknown": "Quirky couldn’t confirm whether terminals are running on this host, so it didn’t restart Quirky’s server.",
           "terminalsRunning": "{{count}} terminals are still running on this host. Close them, then restart Quirky’s server."
+        },
+        "recoverServer": {
+          "title": "Recover Quirky’s server",
+          "description": "Quirky’s server on this host won’t start because a lock from an earlier run is still in place.",
+          "checking": "Checking the lock…",
+          "confirmCheck": "No other machine sharing this home is running Quirky",
+          "cancel": "Cancel",
+          "confirm": "Clear lock and restart",
+          "eligible": "Nothing answers on this machine at its old address, but Quirky can’t rule out another machine with the same name that shares this home folder.",
+          "host": "Host",
+          "lockBoot": "Written during boot",
+          "currentBoot": "Current boot",
+          "warning": "Only continue if no other machine sharing this home runs Quirky for this profile.",
+          "none": "There is no lock to clear any more. Reconnect to start this host’s Quirky server.",
+          "manualCommand": "Run this on the host, or delete the lock file shown in Details:",
+          "manualDelete": "Delete the lock file shown in Details once you are sure no other machine uses it.",
+          "action": "Recover server…",
+          "written": "Written",
+          "manualDeleteCommand": "Delete the lock on the host by hand:",
+          "manualDeleteWarning": "Only do this if no other machine sharing this home runs Quirky for this profile.",
+          "close": "Close",
+          "reclaimedNotStarted": "The lock was cleared, but Quirky’s server did not start."
         },
         "RuntimeRepairDialog": {
           "title": "Re-pair {{name}}",

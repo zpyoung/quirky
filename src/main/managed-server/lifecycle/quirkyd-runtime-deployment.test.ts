@@ -62,7 +62,8 @@ vi.mock('../../quirkyd/quirkyd-artifact-materializer', () => ({
   materializeQuirkydArtifact: async () => '/local/quirkyd'
 }))
 vi.mock('./quirkyd-managed-wake', () => ({ wakeStoppedManagedQuirkyd: mocks.wake }))
-vi.mock('../activation/quirkyd-activation-fence-hold', () => ({
+vi.mock('../activation/quirkyd-activation-fence-hold', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   quirkydActivationFenceRefusal: mocks.fenceRefusal
 }))
 vi.mock('../install/quirkyd-remote-build-hash', () => ({
@@ -698,6 +699,7 @@ describe('getManagedQuirkydRuntimeStatus', () => {
       environmentId: environment?.id,
       sshTargetId: 'ssh-1',
       activeVersion: VERSION,
+      activeAppVersion: null,
       previousVersion: null,
       activatedAt: 'now',
       rollbackAvailable: false,
@@ -709,7 +711,8 @@ describe('getManagedQuirkydRuntimeStatus', () => {
       },
       terminals: { liveSessions: 0, startedSinceActivation: 0, daemonProtocolVersion: 39 },
       migration: null,
-      deferredUpdate: null
+      deferredUpdate: null,
+      availableUpdate: null
     })
     expect(mocks.recover).toHaveBeenCalledTimes(1)
   })

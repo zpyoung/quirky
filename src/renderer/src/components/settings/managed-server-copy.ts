@@ -57,6 +57,14 @@ export function terminalCensusLabel(terminals: QuirkydManagedRuntimeStatus['term
   )
 }
 
+/** Copy for Update anyway; it states only what the forced update was verified to keep. */
+export function forceUpdateMessage(): string {
+  return translate(
+    'auto.components.settings.managedServers.row.forceUpdate',
+    'Terminals are running on this host. They keep running through the update, and their panes reconnect when Quirky’s server restarts.'
+  )
+}
+
 export function conversionBlockerLabel(blocker: QuirkydMigrationBlocker): string {
   switch (blocker.code) {
     case 'quirkyd_migration_target_not_found':

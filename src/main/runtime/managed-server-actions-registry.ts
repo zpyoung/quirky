@@ -4,6 +4,7 @@
  * `quirky serve`) has no SSH registry to manage servers from, and does not advertise them.
  */
 import type {
+  QuirkydManagedPastLiveTerminals,
   QuirkydManagedCancelStopResult,
   QuirkydManagedDeployResult,
   QuirkydManagedForgetResult,
@@ -15,7 +16,11 @@ import type {
 
 export type ManagedServerActions = {
   status: (selector: string) => Promise<QuirkydManagedRuntimeStatus>
-  update: (selector: string, force: boolean) => Promise<QuirkydManagedDeployResult>
+  update: (
+    selector: string,
+    force: boolean,
+    pastLiveTerminals?: QuirkydManagedPastLiveTerminals
+  ) => Promise<QuirkydManagedDeployResult>
   rollback: (selector: string) => Promise<QuirkydManagedRollbackResult>
   /** `acceptChangedState` restores the snapshot over state a rejected build changed. */
   recover: (selector: string, acceptChangedState?: boolean) => Promise<QuirkydManagedRecoveryResult>

@@ -452,7 +452,8 @@
       "runtimeAuth": {
         "insecureOrigin": "Quirky 拒绝从此页面配对：它是另一台机器上的纯 http 页面，因此网络路径上的任何人都可以替换它并取走配对码。请通过 https、本机的 localhost 或 SSH 隧道打开 Web 客户端。如需仍然允许，服务器操作员可以使用 QUIRKY_ALLOW_INSECURE_WEB_PAIRING=1 重新启动 Quirky。",
         "deviceDowngraded": "此 Quirky 服务器不再支持此浏览器的登录密钥（可能已被降级）。请更新服务器，或重新配对此浏览器。",
-        "unauthorized": "未授权。请重新配对此 Web 客户端。"
+        "unauthorized": "未授权。请重新配对此 Web 客户端。",
+        "unauthorizedNewLink": "未授权。请索取新的配对链接。"
       }
     },
     "store": {
@@ -7554,6 +7555,7 @@
           "d7ce676270": "配对设备",
           "e778ecb209": "或者将此代码粘贴到手机应用程序中：",
           "310924ad2c": "使用 Quirky 手机应用程序扫描此代码。每个代码都会创建一个唯一的设备token。",
+          "codeRefreshesAutomatically": "代码会自动刷新。复制的代码最长 10 分钟内有效。",
           "870e1b5ca5": "撤销设备失败",
           "2e3dd0bc29": "设备已撤销",
           "711231348f": "复制配对码失败",
@@ -8151,6 +8153,8 @@
           "whoOpens": "谁会打开此链接",
           "addressLabel": "地址",
           "createLink": "创建链接",
+          "linkExpired": "链接已过期",
+          "unusedLinkExpires": "未使用的链接将于 {{time}} 过期",
           "browserLinkLabel": "浏览器链接",
           "accessLinkLabel": "访问链接",
           "accessLinkHelp": "将其粘贴到另一个 Quirky 的“添加服务器”中。",
@@ -12159,6 +12163,28 @@
           "terminalsRunning": "此主机上仍有 {{count}} 个终端在运行。请关闭它们，然后重启 Quirky 服务器。",
           "cancel": "取消",
           "confirm": "重启"
+        },
+        "recoverServer": {
+          "title": "恢复 Quirky 服务器",
+          "description": "此主机上的 Quirky 服务器无法启动，因为上次运行遗留的锁仍然存在。",
+          "checking": "正在检查锁…",
+          "confirmCheck": "共享此主目录的其他机器上没有运行 Quirky",
+          "cancel": "取消",
+          "confirm": "清除锁并重启",
+          "eligible": "此机器上没有任何东西在其旧地址响应，但 Quirky 无法排除共享此主目录的同名机器。",
+          "host": "主机",
+          "lockBoot": "写入时的启动",
+          "currentBoot": "当前启动",
+          "warning": "仅当共享此主目录的其他机器没有为此配置文件运行 Quirky 时才继续。",
+          "none": "已没有需要清除的锁。重新连接以启动此主机的 Quirky 服务器。",
+          "manualCommand": "在主机上运行以下命令，或删除“详情”中显示的锁文件：",
+          "manualDelete": "确认没有其他机器使用后，删除“详情”中显示的锁文件。",
+          "action": "恢复服务器…",
+          "written": "写入时间",
+          "manualDeleteCommand": "手动删除主机上的锁：",
+          "manualDeleteWarning": "仅当共享此主目录的其他机器没有为此配置文件运行 Quirky 时才这样做。",
+          "close": "关闭",
+          "reclaimedNotStarted": "锁已清除，但 Quirky 服务器没有启动。"
         },
         "SshPaneToolbar": {
           "filter": "筛选主机",

@@ -452,7 +452,8 @@
       "runtimeAuth": {
         "insecureOrigin": "Quirky가 이 페이지에서의 페어링을 거부했습니다. 이 페이지는 다른 컴퓨터에 있고 일반 http이므로 네트워크 경로에 있는 누구나 이 페이지를 대체하여 페어링 코드를 가져갈 수 있습니다. https로, 이 컴퓨터의 localhost에서, 또는 SSH 터널을 통해 웹 클라이언트를 여세요. 그래도 허용하려면 서버 운영자가 QUIRKY_ALLOW_INSECURE_WEB_PAIRING=1로 Quirky를 다시 시작할 수 있습니다.",
         "deviceDowngraded": "이 Quirky 서버는 더 이상 이 브라우저의 로그인 키를 지원하지 않습니다(다운그레이드되었을 수 있음). 서버를 업데이트하거나 이 브라우저를 다시 페어링하세요.",
-        "unauthorized": "권한이 없습니다. 이 웹 클라이언트를 다시 페어링하세요."
+        "unauthorized": "권한이 없습니다. 이 웹 클라이언트를 다시 페어링하세요.",
+        "unauthorizedNewLink": "권한이 없습니다. 새 페어링 링크를 요청하세요."
       }
     },
     "store": {
@@ -7554,6 +7555,7 @@
           "d7ce676270": "페어링된 장치",
           "e778ecb209": "또는 모바일 앱에 다음 코드를 붙여넣으세요.",
           "310924ad2c": "Quirky 모바일 앱으로 이 코드를 스캔하세요. 각 코드는 고유한 장치 토큰을 생성합니다.",
+          "codeRefreshesAutomatically": "코드는 자동으로 갱신됩니다. 복사한 코드는 최대 10분 동안 유효합니다.",
           "870e1b5ca5": "기기를 취소하지 못했습니다.",
           "2e3dd0bc29": "기기의 연결 권한을 해제했습니다.",
           "711231348f": "페어링 코드를 복사하지 못했습니다.",
@@ -8151,6 +8153,8 @@
           "whoOpens": "링크를 열 사람",
           "addressLabel": "주소",
           "createLink": "링크 만들기",
+          "linkExpired": "링크가 만료되었습니다",
+          "unusedLinkExpires": "사용하지 않은 링크는 {{time}}에 만료됩니다",
           "browserLinkLabel": "브라우저 링크",
           "accessLinkLabel": "액세스 링크",
           "accessLinkHelp": "다른 Quirky의 '서버 추가'에 붙여 넣으세요.",
@@ -12159,6 +12163,28 @@
           "terminalsRunning": "이 호스트에서 터미널 {{count}}개가 아직 실행 중입니다. 닫은 후 Quirky 서버를 다시 시작하세요.",
           "cancel": "취소",
           "confirm": "다시 시작"
+        },
+        "recoverServer": {
+          "title": "Quirky 서버 복구",
+          "description": "이전 실행에서 남은 잠금이 아직 있어 이 호스트의 Quirky 서버를 시작할 수 없습니다.",
+          "checking": "잠금 확인 중…",
+          "confirmCheck": "이 홈을 공유하는 다른 머신에서 Quirky가 실행 중이지 않음",
+          "cancel": "취소",
+          "confirm": "잠금 해제 후 다시 시작",
+          "eligible": "이 머신에서는 이전 주소에 응답하는 것이 없지만, 이 홈 폴더를 공유하는 같은 이름의 다른 머신이 있을 가능성을 Quirky는 배제할 수 없습니다.",
+          "host": "호스트",
+          "lockBoot": "기록된 부팅",
+          "currentBoot": "현재 부팅",
+          "warning": "이 홈을 공유하는 다른 머신이 이 프로필로 Quirky를 실행하고 있지 않은 경우에만 계속하세요.",
+          "none": "해제할 잠금이 더 이상 없습니다. 다시 연결하여 이 호스트의 Quirky 서버를 시작하세요.",
+          "manualCommand": "호스트에서 다음을 실행하거나, 세부 정보에 표시된 잠금 파일을 삭제하세요:",
+          "manualDelete": "다른 머신이 사용하지 않는다고 확신할 때 세부 정보에 표시된 잠금 파일을 삭제하세요.",
+          "action": "서버 복구…",
+          "written": "기록 시각",
+          "manualDeleteCommand": "호스트의 잠금을 직접 삭제하세요:",
+          "manualDeleteWarning": "이 홈을 공유하는 다른 머신이 이 프로필로 Quirky를 실행하고 있지 않은 경우에만 진행하세요.",
+          "close": "닫기",
+          "reclaimedNotStarted": "잠금은 해제되었지만 Quirky 서버가 시작되지 않았습니다."
         },
         "SshPaneToolbar": {
           "filter": "호스트 필터",
