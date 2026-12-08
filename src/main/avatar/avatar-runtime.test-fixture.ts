@@ -10,8 +10,10 @@ import type {
 } from '../../shared/agent-session-journal-types'
 import type { AgentSessionStatusEvent } from '../../shared/agent-session-wire'
 import type { AgentSessionTurnCompletionEvent } from '../../shared/agent-session-turn-completion-wire'
+import type { StandingRule } from '../../shared/fork-workstreams/workstream-decision-types'
 import { AvatarDatabase } from './avatar-database'
 import { AVATAR_TOOL_FULL_NAME } from './avatar-launch-binding'
+import { readAvatarRules, type WorkstreamRuleReader } from './avatar-rule-read'
 import { AvatarRuntime } from './avatar-runtime'
 import type { AvatarLauncher, AvatarPresencePort, AvatarSessionHost } from './avatar-runtime-ports'
 import { createAvatarStores, type AvatarStores } from './avatar-stores'
@@ -202,10 +204,37 @@ export type AvatarRigOptions = {
   presence?: (stores: AvatarStores) => AvatarPresencePort
 }
 
+/** Workstreams by id with their standing rules, read the way the workstream service lists them. */
+export type FakeWorkstreams = Map<string, StandingRule[]>
+
+function workstreamReader(workstreams: FakeWorkstreams): WorkstreamRuleReader {
+  return {
+    list: async () =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rules read uses only each summary's id.
+      [...workstreams.keys()].map((id) => ({ id }) as never),
+    get: (id) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rules read uses only the workstream's rules.
+      ({ workstream: { rules: workstreams.get(id) ?? [] }, liveWorkerCount: 0 }) as never
+  }
+}
+
+/** A standing rule you added to a workstream. */
+export function standingRule(id: string, text: string): StandingRule {
+  return {
+    id,
+    text,
+    createdBy: 'user',
+    fromDecisionId: null,
+    createdAt: '2026-12-04T23:54:39.519Z',
+    removedAt: null
+  }
+}
+
 /** One runtime over in-memory stores, a fake host and launcher, and recorded presence and timers. */
 export type AvatarRig = {
   runtime: AvatarRuntime
   stores: AvatarStores
+  workstreams: FakeWorkstreams
   host: FakeHost
   launcher: FakeLauncher
   die: (sessionId: string) => void
@@ -229,6 +258,7 @@ export function setup(options: AvatarRigOptions = {}): AvatarRig {
   }
   const host = fakeHost()
   const { launcher, die } = fakeLauncher()
+  const workstreams: FakeWorkstreams = new Map()
   const alsoPresence = options.presence?.(stores)
   const runtime = new AvatarRuntime({
     settings: () => settings,
@@ -237,6 +267,13 @@ export function setup(options: AvatarRigOptions = {}): AvatarRig {
     },
     isDesktopHost: true,
     stores,
+    visibleRules: async () =>
+      (
+        await readAvatarRules({
+          rules: stores.rules,
+          workstreams: () => workstreamReader(workstreams)
+        })
+      ).visible,
     stateFile: {
       load: () => saved,
       save: (state) => {
@@ -262,6 +299,7 @@ export function setup(options: AvatarRigOptions = {}): AvatarRig {
   return {
     runtime,
     stores,
+    workstreams,
     host,
     launcher,
     die,

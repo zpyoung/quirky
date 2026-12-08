@@ -22,8 +22,8 @@ const NEVER_PREFIXES = [
   'avatarInbox.'
 ]
 const NEVER_METHODS = new Set(['ask.answer', 'heimdall:approve'])
-// avatar.log is the one avatar.* method the avatar may read; the rest are your verbs
-const AVATAR_METHODS_OPEN_TO_THE_AVATAR = new Set(['avatar.log'])
+// avatar.log and avatar.rules are the avatar.* methods the avatar may read; the rest are your verbs
+const AVATAR_METHODS_OPEN_TO_THE_AVATAR = new Set(['avatar.log', 'avatar.rules'])
 // workstream methods that are yours: they need user transport or refuse the workstream's agents
 const USER_ONLY_METHODS = new Set([
   'workstream.setLiaisonEnabled',

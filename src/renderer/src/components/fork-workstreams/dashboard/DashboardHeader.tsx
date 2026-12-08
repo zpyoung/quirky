@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Switch } from '@/components/ui/switch'
+import type { CloseWorkstreamModalData } from '@/fork-workstreams/workstreams-slice'
 import {
   selectCurrentPipelineStage,
   selectWorkstreamHomeHostId,
@@ -21,7 +22,7 @@ import type { Workstream } from '../../../../../shared/fork-workstreams/workstre
 import { SkipStageDialog } from '../StageDetailSheet'
 import { focusWorkstreamHome } from '../workstream-home-navigation'
 
-/** Name, tracker and branch chips, the liaison switch, and the standing rules and home folder entry points. */
+/** Name, tracker and branch chips, the liaison switch, and the standing rules, home folder and close entry points. */
 export function DashboardHeader({
   workstream,
   ruleCount,
@@ -143,6 +144,17 @@ export function DashboardHeader({
         onClick={() => focusWorkstreamHome({ ...workstream.home, hostId: homeHostId })}
       >
         {translate('components.fork-workstreams.panel.openFolder', 'Open folder')}
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          const data: CloseWorkstreamModalData = { workstreamId: workstream.id }
+          openModal('close-workstream', data)
+        }}
+      >
+        {translate('components.fork-workstreams.panel.close', 'Close workstream…')}
       </Button>
     </header>
   )
