@@ -1,6 +1,7 @@
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager'
 import type { PaneSpawnHints } from '@/lib/pane-manager/pane-manager-types'
 import { useAppStore } from '@/store'
+import { syncPaneOutputCadences } from './terminal-pane-lifecycle-primitives'
 import { makePaneKey } from '../../../../shared/stable-pane-id'
 import { createOsc52OscHandler } from './osc52-clipboard'
 import {
@@ -243,6 +244,8 @@ export function createTerminalPaneCreatedHandler(
     refs.queuedInitialCwdRef.current = nextInitialCwdState.queuedInitialCwd
     ptyDeps.cwd = nextInitialCwdState.ptyCwd
     deps.panePtyBindingsRef.current.set(pane.id, panePtyBinding)
+    // a split activates the new pane without onActivePaneChange, so siblings must drop to background here
+    syncPaneOutputCadences(deps.panePtyBindingsRef.current)
     context.syncPaneCount()
     scheduleRuntimeGraphSync()
     context.queueResizeAll(true)

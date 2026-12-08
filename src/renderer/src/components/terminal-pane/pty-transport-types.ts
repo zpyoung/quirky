@@ -1,3 +1,4 @@
+import type { TerminalOutputCadence } from '../../../../shared/terminal-multiplex-flow-control'
 import type { AgentIdleEdgeMeta } from '../../../../shared/terminal-output-side-effects'
 import type {
   RestoreSpawnIntent,
@@ -224,6 +225,8 @@ export type PtyTransport = {
   claimViewport?: (cols: number, rows: number) => boolean
   /** Capability-negotiated paired-runtime delivery gate; false preserves legacy delivery. */
   setOutputPaused?: (paused: boolean) => boolean
+  /** Capability-negotiated: lets the host coalesce a visible-but-unfocused pane's output longer. */
+  setOutputCadence?: (cadence: TerminalOutputCadence) => void
   resize: (
     cols: number,
     rows: number,

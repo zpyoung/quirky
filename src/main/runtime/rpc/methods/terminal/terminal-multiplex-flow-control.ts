@@ -26,7 +26,9 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
     if (
       !isMultiplexStreamAttached(state, stream) ||
       stream.outputPaused ||
-      stream.ackRecoverySnapshotInFlight
+      stream.ackRecoverySnapshotInFlight ||
+      // images bypass ACK windows, so one per drained window keeps a slow link from queueing them without bound
+      stream.ackRecoveryAwaitedBytes > 0
     ) {
       return
     }
@@ -69,6 +71,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       if (!publication.published) {
         throw new Error('Remote terminal recovery snapshot was not published.')
       }
+      stream.ackRecoveryAwaitedBytes = stream.ackInFlightBytes
       if (!isMultiplexStreamAttached(state, stream)) {
         throw new Error('Remote terminal recovery snapshot stream detached.')
       }
@@ -133,6 +136,8 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
     if (
       stream.ackRecoveryHistoryOwed &&
       stream.ackPendingOutput.length === 0 &&
+      // flagging overflow while the gate holds the image would queue live output (echo) behind it
+      stream.ackRecoveryAwaitedBytes === 0 &&
       linkHasRoomForHistory(stream)
     ) {
       // The flood settled: one recovery now replaces the screen-only image and its history.
@@ -172,6 +177,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       state.ackTotalWindowBytes + acknowledged
     )
     stream.ackInFlightBytes -= acknowledged
+    stream.ackRecoveryAwaitedBytes = Math.max(0, stream.ackRecoveryAwaitedBytes - acknowledged)
     state.ackTotalInFlightBytes = Math.max(0, state.ackTotalInFlightBytes - acknowledged)
     state.flushAllAckPendingOutput()
   }

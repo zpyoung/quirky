@@ -80,7 +80,7 @@ export async function listenQuirkydStdioBridge(
     pipeSocketThroughBridge(socket, channel, mode)
   }
 
-  const server = createServer((socket) => {
+  const server = createServer({ noDelay: true }, (socket) => {
     sockets.add(socket)
     socket.on('error', () => socket.destroy())
     const entry = {

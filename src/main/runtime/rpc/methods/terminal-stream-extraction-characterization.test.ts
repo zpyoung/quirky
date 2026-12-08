@@ -115,6 +115,7 @@ describe('terminal stream extraction characterization', () => {
       ptyId: 'pty',
       isMobile: false,
       supportsOutputPause: false,
+      supportsOutputCadence: false,
       pendingOutput: [{ data: 'lost-live', bytes: 9 }],
       pendingOutputBytes: 9,
       pendingOutputOverflowed: true,

@@ -1,3 +1,4 @@
+import type { TerminalOutputCadence } from '../../../../shared/terminal-multiplex-flow-control'
 import { readTerminalSpawnDeferral } from '../../../../shared/host-spawn-admission'
 import { remoteRestoreSpawnIntentParams } from '../../runtime/remote-restore-spawn-intent'
 import { createAgentSessionKeyboardOptions } from '@/runtime/agent-session-keyboard-capability'
@@ -257,6 +258,7 @@ export function createRemoteRuntimePtyTransport(
   let multiplexedStream: RemoteRuntimeMultiplexedTerminal | null = null
   let multiplexedStreamHandle: string | null = null
   let desiredOutputPaused = false
+  let desiredOutputCadence: TerminalOutputCadence = 'focused'
   let desiredViewport: { cols: number; rows: number } | null = null
   let storedCallbacks: Parameters<PtyTransport['connect']>[0]['callbacks'] = {}
   const surfacedErrorMessages = new Set<string>()
@@ -2090,11 +2092,22 @@ export function createRemoteRuntimePtyTransport(
     return true
   }
 
-  const inputBatcher = createRemoteRuntimePtyTextBatcher(REMOTE_TERMINAL_INPUT_FLUSH_MS, (text) => {
-    if (!sendUnacknowledgedInput(text)) {
-      holdUnsentInput(text)
+  const inputBatcher = createRemoteRuntimePtyTextBatcher(
+    REMOTE_TERMINAL_INPUT_FLUSH_MS,
+    (text) => {
+      if (!sendUnacknowledgedInput(text)) {
+        holdUnsentInput(text)
+      }
+    },
+    {
+      // without input acks an accepted write's separate RPC could overtake an immediate key
+      sendLeadingEdge: () =>
+        // a hold replaying through sendInputNow must not re-enter its own queue
+        !recoveryInputHold.isHolding() &&
+        handle !== null &&
+        getCurrentMultiplexedStream(handle)?.acknowledgesInput() === true
     }
-  })
+  )
 
   function deferViewportForRecovery(claim: boolean): void {
     // Why: the replay sends the latest viewport; an older queued batch flushing after it would win.
@@ -2721,6 +2734,7 @@ export function createRemoteRuntimePtyTransport(
       client: { id: clientId, type: 'desktop' },
       viewport: subscribedViewport ?? undefined,
       inputSessionId: inputJournal.sessionId,
+      outputCadence: desiredOutputCadence,
       callbacks: {
         onData: (data, meta) => {
           if (isCurrentSubscription()) {
@@ -2978,6 +2992,8 @@ export function createRemoteRuntimePtyTransport(
     multiplexedStream = nextStream
     multiplexedStreamHandle = subscribedHandle
     installedStream = nextStream
+    // focus may have moved during the subscribe round-trip
+    nextStream.setOutputCadence(desiredOutputCadence)
     setAttachmentReady(subscriptionAttached)
     if (subscriptionAttached) {
       resetRecoveryReplacementPolicy()
@@ -3590,6 +3606,13 @@ export function createRemoteRuntimePtyTransport(
         stream?.reportsPausedOutputDrops?.() === true
       )
       return supported
+    },
+
+    setOutputCadence(cadence: TerminalOutputCadence): void {
+      desiredOutputCadence = cadence
+      if (connected && handle) {
+        getCurrentMultiplexedStream(handle)?.setOutputCadence(cadence)
+      }
     },
 
     resize(cols: number, rows: number, meta): boolean {

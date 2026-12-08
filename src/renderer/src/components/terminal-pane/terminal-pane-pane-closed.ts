@@ -5,7 +5,10 @@ import {
   resolveTabTitleAfterPaneClose,
   shouldClearLaunchAgentForClosedPane
 } from './terminal-pane-close-identity'
-import { reportActiveRendererPtyForPane } from './terminal-pane-lifecycle-primitives'
+import {
+  reportActiveRendererPtyForPane,
+  syncPaneOutputCadences
+} from './terminal-pane-lifecycle-primitives'
 import {
   retireMountedTerminalPaneSurface,
   suppressIntentionalPaneCloseExit
@@ -172,6 +175,7 @@ export function createTerminalPaneClosedHandler(
     const activePane = managerRef.current?.getActivePane()
     if (activePane) {
       reportActiveRendererPtyForPane(paneTransportsRef.current, activePane.id)
+      syncPaneOutputCadences(panePtyBindingsRef.current)
       const paneTitles = useAppStore.getState().runtimePaneTitlesByTabId[tabId] ?? {}
       updateTabTitle(tabId, resolveTabTitleAfterPaneClose(paneTitles, activePane.id))
     }

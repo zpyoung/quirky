@@ -10,6 +10,7 @@ import { releaseRendererPtyVisibilityClaim } from '../pty-renderer-delivery-clai
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime-pty-id'
 import { SHIFT_ENTER_RECONFIRM_IDLE_MS } from './foreground-output-scan'
 import type { PanePtyBinding } from './pane-pty-binding'
+import { syncRemoteOutputCadence } from './remote-output-cadence'
 
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 import { noteArmsHibernatedPaneWake } from './pty-exit-hibernate'
@@ -127,6 +128,9 @@ export function installSessionReconcileDispose(session: ConnectPanePtySession): 
     sampleForegroundAgentOnFocus() {
       session.requestKnownWindowsShiftEnterReconfirmation()
       session.sampleVisiblePaneForegroundAgent()
+    },
+    syncOutputCadence() {
+      syncRemoteOutputCadence(session)
     },
     requestWindowsShiftEnterReconfirmation() {
       if (session.shiftEnterReconfirmTimer !== null) {

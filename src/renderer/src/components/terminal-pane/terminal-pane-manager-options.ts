@@ -25,7 +25,8 @@ import { createTerminalPaneCreatedHandler } from './terminal-pane-pane-created'
 import { createTerminalPaneClosedHandler } from './terminal-pane-pane-closed'
 import {
   formatTerminalUrlTooltip,
-  reportActiveRendererPtyForPane
+  reportActiveRendererPtyForPane,
+  syncPaneOutputCadences
 } from './terminal-pane-lifecycle-primitives'
 import { resolveTerminalLayoutActiveLeafId } from './terminal-layout-leaf-ids'
 import type { TerminalPaneManagerOptionsContext } from './terminal-pane-mount-context'
@@ -76,6 +77,7 @@ export function createTerminalPaneManagerOptions(
         context.deps.persistLayoutSnapshot()
       }
       reportActiveRendererPtyForPane(paneTransportsRef.current, pane.id)
+      syncPaneOutputCadences(panePtyBindingsRef.current)
       const focusedBinding = panePtyBindingsRef.current.get(pane.id) as
         | (IDisposable & { sampleForegroundAgentOnFocus?: () => void })
         | undefined
