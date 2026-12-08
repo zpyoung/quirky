@@ -159,6 +159,8 @@ export const fsApi = {
     access?: LocalFileAccess
   }): Promise<{ size: number; isDirectory: boolean; mtime: number }> =>
     ipcRenderer.invoke('fs:stat', args),
+  hasSymlinkBelowRoot: (args: { rootPath: string; path: string }): Promise<boolean> =>
+    ipcRenderer.invoke('fs:hasSymlinkBelowRoot', args),
   pathsExist: (args: {
     filePaths: string[]
     connectionId?: string

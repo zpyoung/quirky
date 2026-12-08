@@ -28,9 +28,12 @@ const harness = vi.hoisted(() => {
 })
 
 vi.mock('@/store', () => ({
-  useAppStore: Object.assign((selector: (state: unknown) => unknown) => selector({}), {
-    getState: () => ({ openFiles: [], setPendingDiskBaselineVerification: vi.fn() })
-  })
+  useAppStore: Object.assign(
+    (selector: (state: unknown) => unknown) => selector({ openFiles: [] }),
+    {
+      getState: () => ({ openFiles: [], setPendingDiskBaselineVerification: vi.fn() })
+    }
+  )
 }))
 vi.mock('./editor-external-watch-targets', () => ({
   selectEditorExternalWatchTargets: () => ({

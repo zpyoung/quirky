@@ -162,6 +162,8 @@ export type FilesystemApi = {
       connectionId?: string
       access?: LocalFileAccess
     }) => Promise<{ size: number; isDirectory: boolean; mtime: number }>
+    /** Local only: whether a symlink below `rootPath` leads to `path` (the root watch can't see past it). */
+    hasSymlinkBelowRoot: (args: { rootPath: string; path: string }) => Promise<boolean>
     pathsExist?: (args: {
       filePaths: string[]
       connectionId?: string

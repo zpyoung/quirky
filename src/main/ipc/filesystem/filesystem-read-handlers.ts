@@ -1,4 +1,5 @@
 import { classifyFilesystemDirectoryEntries } from '../filesystem-symlink-directory-entries'
+import { hasSymlinkBelowRoot } from './filesystem-symlink-ancestor'
 import { markdownDocumentsFromRelativePaths } from '../../../shared/markdown-document-paths'
 import {
   capturePathExistence,
@@ -137,6 +138,15 @@ export function registerFilesystemReadHandlers(context: FilesystemHandlerContext
       const filePath = await resolveLocalFileRequestPath(args.filePath, args.access, store)
       const stats = await stat(filePath)
       return { size: stats.size, isDirectory: stats.isDirectory(), mtime: stats.mtimeMs }
+    }
+  )
+
+  ipcMain.handle(
+    'fs:hasSymlinkBelowRoot',
+    async (_event, args: { rootPath: string; path: string }): Promise<boolean> => {
+      // Why the root: the walk stops at the first link, so it never touches anything outside it.
+      await resolveDesktopAuthorizedPath(args.rootPath, store)
+      return hasSymlinkBelowRoot(args.rootPath, args.path)
     }
   )
 
