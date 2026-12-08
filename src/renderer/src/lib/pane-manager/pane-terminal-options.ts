@@ -20,6 +20,10 @@ export function normalizeTerminalFastScrollSensitivity(value: number | undefined
     : DEFAULT_TERMINAL_FAST_SCROLL_SENSITIVITY
 }
 
+export function resolveTerminalBoldBrightColors(value: boolean | undefined): boolean {
+  return value !== false
+}
+
 export function resolveTerminalCursorInactiveStyle(
   cursorStyle: TerminalCursorStyle | undefined
 ): TerminalCursorInactiveStyle {

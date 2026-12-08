@@ -9,6 +9,8 @@ import { SearchableSetting } from './SearchableSetting'
 import { TerminalContrastSetting } from './TerminalContrastSetting'
 import { translate } from '@/i18n/i18n'
 import { resolveTerminalInlineImagesEnabled } from '../../../../shared/terminal-inline-images-settings'
+import { resolveTerminalBoldBrightColors } from '@/lib/pane-manager/pane-terminal-options'
+import { getTerminalBoldBrightSearchEntry } from './terminal-typography-search'
 
 type TerminalRenderingSectionProps = {
   settings: GlobalSettings
@@ -19,6 +21,7 @@ export function TerminalRenderingSection({
   settings,
   updateSettings
 }: TerminalRenderingSectionProps): React.JSX.Element {
+  const [boldBright] = getTerminalBoldBrightSearchEntry()
   return (
     <section key="rendering" className="space-y-3">
       <SettingsSubsectionHeader
@@ -96,6 +99,21 @@ export function TerminalRenderingSection({
         </SearchableSetting>
 
         <TerminalContrastSetting settings={settings} updateSettings={updateSettings} />
+
+        <SearchableSetting {...boldBright} className="py-2">
+          <SettingsSwitchRow
+            label={boldBright.title}
+            description={boldBright.description}
+            checked={resolveTerminalBoldBrightColors(settings.terminalBoldBrightColors)}
+            onChange={() =>
+              updateSettings({
+                terminalBoldBrightColors: !resolveTerminalBoldBrightColors(
+                  settings.terminalBoldBrightColors
+                )
+              })
+            }
+          />
+        </SearchableSetting>
 
         <SearchableSetting
           title={translate(

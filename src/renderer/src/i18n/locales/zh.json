@@ -18615,6 +18615,11 @@
             "highlight": "高亮",
             "chat": "聊天"
           }
+        },
+        "search": {
+          "bold": "粗体",
+          "bright": "亮色",
+          "ansi": "ansi"
         }
       },
       "nativeChat": {
@@ -18688,6 +18693,10 @@
         "navTitle": "对等方",
         "navDescription": "聊天可用于咨询或辩论的已命名模型。",
         "namePlaceholder": "审阅者"
+      },
+      "TerminalRendering": {
+        "boldBrightTitle": "粗体文本使用亮色",
+        "boldBrightDescription": "使用 8 种基础 ANSI 颜色的亮色版本绘制粗体文本。关闭后保持其常规颜色。"
       }
     },
     "agentChildRow": {

@@ -18567,6 +18567,11 @@
             "highlight": "resaltar",
             "chat": "chat"
           }
+        },
+        "search": {
+          "bold": "negrita",
+          "bright": "brillante",
+          "ansi": "ansi"
         }
       },
       "peers": {
@@ -18624,6 +18629,10 @@
         "navTitle": "Pares",
         "navDescription": "Modelos con nombre con los que un chat puede consultar o debatir.",
         "namePlaceholder": "revisor"
+      },
+      "TerminalRendering": {
+        "boldBrightTitle": "Texto en negrita con colores brillantes",
+        "boldBrightDescription": "Dibuja el texto en negrita con la variante brillante de los ocho colores ANSI base. Desactívalo para mantener sus colores normales."
       }
     },
     "onboarding": {
