@@ -1,3 +1,4 @@
+import type { Hash } from 'node:crypto'
 import type { AiVaultAgent, AiVaultSession } from '../../shared/ai-vault-types'
 import type { ResumableSessionParseState } from './session-scanner-types'
 import type { SessionSidecarObservation } from './session-sidecar-stat'
@@ -28,6 +29,8 @@ export type SessionParseResumePoint = {
   // Records this fold dropped for exceeding the per-record budget, accumulated
   // across resumes. Lives with the fold, so a whole-file re-read starts clean.
   skippedRecords: SkippedTranscriptRecord[]
+  // Hash of bytes before byteOffset; null when the read that set this point did not hash.
+  prefixHash: Hash | null
 }
 
 export type SessionParseCacheEntry = {

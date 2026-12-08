@@ -70,7 +70,9 @@ CREATE TABLE IF NOT EXISTS files(
   -- The mtime the failures were observed at. A file that fails at one stat is
   -- left alone once it has failed enough times, and only a change to this stat
   -- can mean the file itself changed, so it is the whole retry policy.
-  failed_mtime_ms REAL
+  failed_mtime_ms REAL,
+  -- SHA-256 of bytes [0, byte_offset); lets a reread after restart append instead of replace.
+  prefix_hash TEXT
 );
 -- Retention walks the expiring end of this column; without it that is a full scan and a sort.
 CREATE INDEX IF NOT EXISTS files_mtime ON files(mtime_ms);
