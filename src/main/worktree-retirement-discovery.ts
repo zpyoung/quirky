@@ -113,8 +113,10 @@ function claudeProjectsSources(args: {
     return []
   }
   return [
-    getClaudeProjectsDir(args.home ?? homedir(), args.env ?? process.env),
-    ...claudeProfileHistoryDirs('projects')
+    ...new Set([
+      getClaudeProjectsDir(args.home ?? homedir(), args.env ?? process.env),
+      ...claudeProfileHistoryDirs('projects')
+    ])
   ].map((projectsDir) => ({ projectsDir, encodedParents: hostParents }))
 }
 
