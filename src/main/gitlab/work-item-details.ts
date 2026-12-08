@@ -15,6 +15,7 @@ import { fetchDiscussions, flattenDiscussions } from './mr-discussion-notes'
 import { fetchMRFiles } from './mr-file-diffs'
 import { fetchMRApprovalState, fetchMRReviewers } from './mr-reviewers-and-approvals'
 import { fetchPipelineJobs } from './pipeline-job-graph'
+import { GitLabIncompletePaginationError } from './gitlab-paginated-list'
 import {
   acquire,
   getGlabKnownHosts,
@@ -170,7 +171,13 @@ async function fetchMRDetails(
           pipelineId,
           connectionId,
           localGitOptions
-        ).catch(() => [])
+        ).catch((error: unknown) => {
+          // a partial job list must fail the read so Checks and the dialog keep what they showed
+          if (error instanceof GitLabIncompletePaginationError) {
+            throw error
+          }
+          return []
+        })
       : undefined
   // Checks consumes the pipeline and discussions without the dialog's review enrichment.
   const includeReviewDetails = options.includeReviewDetails !== false

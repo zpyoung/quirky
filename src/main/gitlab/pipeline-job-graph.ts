@@ -1,12 +1,7 @@
 import type { GitLabPipelineJob } from '../../shared/gitlab-types'
 import { encodedProject } from './project-path-encoding'
-import {
-  glabHostnameArgs,
-  glabRepoExecOptions,
-  glabExecFileAsync,
-  type LocalGitExecOptions,
-  type ProjectRef
-} from './gl-utils'
+import { fetchAllGitLabPages, GitLabIncompletePaginationError } from './gitlab-paginated-list'
+import type { LocalGitExecOptions, ProjectRef } from './gl-utils'
 
 // ── Pipeline jobs ──────────────────────────────────────────────────
 // Why: GitLab's `/pipelines/:id/jobs` only returns jobs owned by that pipeline.
@@ -14,7 +9,6 @@ import {
 // the child pipeline — Quirky used to show only the parent (often just SAST), so
 // Checks looked empty next to gitlab.com's full graph.
 
-const PIPELINE_JOB_PAGE_SIZE = 100
 /** Cap expanded child-pipeline fan-out so one MR details load stays bounded. */
 const MAX_CHILD_PIPELINES_TO_EXPAND = 20
 // Why: every fetch spawns a `glab` binary (a remote exec over SSH), and this runs on
@@ -75,26 +69,23 @@ function mapBridgeAsJob(raw: GitLabRawBridge, pipelineId: number): GitLabPipelin
   }
 }
 
-async function fetchPipelineJobPage(
+async function fetchPipelineJobList(
   repoPath: string,
   projectRef: ProjectRef,
   pipelineId: number,
   connectionId: string | null | undefined,
-  localGitOptions: LocalGitExecOptions
+  localGitOptions: LocalGitExecOptions,
+  signal: AbortSignal
 ): Promise<GitLabPipelineJob[]> {
-  const { stdout } = await glabExecFileAsync(
-    [
-      'api',
-      ...glabHostnameArgs(projectRef, connectionId),
-      `projects/${encodedProject(projectRef.path)}/pipelines/${pipelineId}/jobs?per_page=${PIPELINE_JOB_PAGE_SIZE}`
-    ],
-    glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+  const jobs = await fetchAllGitLabPages<GitLabRawJob>(
+    repoPath,
+    projectRef,
+    `projects/${encodedProject(projectRef.path)}/pipelines/${pipelineId}/jobs`,
+    connectionId,
+    localGitOptions,
+    signal
   )
-  const data = JSON.parse(stdout) as GitLabRawJob[]
-  if (!Array.isArray(data)) {
-    return []
-  }
-  return data.map((job) => mapPipelineJob(job, pipelineId))
+  return jobs.map((job) => mapPipelineJob(job, pipelineId))
 }
 
 async function fetchPipelineBridges(
@@ -102,18 +93,17 @@ async function fetchPipelineBridges(
   projectRef: ProjectRef,
   pipelineId: number,
   connectionId: string | null | undefined,
-  localGitOptions: LocalGitExecOptions
+  localGitOptions: LocalGitExecOptions,
+  signal: AbortSignal
 ): Promise<GitLabRawBridge[]> {
-  const { stdout } = await glabExecFileAsync(
-    [
-      'api',
-      ...glabHostnameArgs(projectRef, connectionId),
-      `projects/${encodedProject(projectRef.path)}/pipelines/${pipelineId}/bridges?per_page=${PIPELINE_JOB_PAGE_SIZE}`
-    ],
-    glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+  return fetchAllGitLabPages<GitLabRawBridge>(
+    repoPath,
+    projectRef,
+    `projects/${encodedProject(projectRef.path)}/pipelines/${pipelineId}/bridges`,
+    connectionId,
+    localGitOptions,
+    signal
   )
-  const data = JSON.parse(stdout) as GitLabRawBridge[]
-  return Array.isArray(data) ? data : []
 }
 
 function childPipelineTarget(
@@ -176,11 +166,35 @@ export async function fetchPipelineJobs(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<GitLabPipelineJob[]> {
+  // once the graph has failed, stop sibling page walks nobody will read
+  const graphFailed = new AbortController()
+  const failGraph = (error: unknown): never => {
+    graphFailed.abort()
+    throw error
+  }
+  // bridges and children tolerate a failed first page (e.g. a forbidden child project), never a partial list
+  const tolerateUnreadable =
+    <T>(fallback: T) =>
+    (error: unknown): T =>
+      error instanceof GitLabIncompletePaginationError ? failGraph(error) : fallback
+
   const [parentJobs, bridges] = await Promise.all([
-    fetchPipelineJobPage(repoPath, projectRef, pipelineId, connectionId, localGitOptions),
-    fetchPipelineBridges(repoPath, projectRef, pipelineId, connectionId, localGitOptions).catch(
-      () => [] as GitLabRawBridge[]
-    )
+    fetchPipelineJobList(
+      repoPath,
+      projectRef,
+      pipelineId,
+      connectionId,
+      localGitOptions,
+      graphFailed.signal
+    ).catch(failGraph),
+    fetchPipelineBridges(
+      repoPath,
+      projectRef,
+      pipelineId,
+      connectionId,
+      localGitOptions,
+      graphFailed.signal
+    ).catch(tolerateUnreadable([] as GitLabRawBridge[]))
   ])
 
   const bridgeRows = bridges.map((bridge) => mapBridgeAsJob(bridge, pipelineId))
@@ -202,13 +216,14 @@ export async function fetchPipelineJobs(
     childTargets,
     MAX_CONCURRENT_CHILD_FETCHES,
     (target) =>
-      fetchPipelineJobPage(
+      fetchPipelineJobList(
         repoPath,
         target.projectRef,
         target.pipelineId,
         connectionId,
-        localGitOptions
-      ).catch(() => [] as GitLabPipelineJob[])
+        localGitOptions,
+        graphFailed.signal
+      ).catch(tolerateUnreadable([] as GitLabPipelineJob[]))
   )
 
   // Parent jobs first, then each child's jobs. Bridge rollup rows last and only
