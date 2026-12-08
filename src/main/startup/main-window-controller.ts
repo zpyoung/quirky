@@ -28,13 +28,14 @@ import {
   resumeSyntheticTitleSpinnerTimer,
   stopSyntheticTitleSpinnerTimer
 } from './synthetic-title-runtime'
+import type { MainWindowOpenOptions } from '../window/main-window-contracts'
 import { requireMainWindowServices } from './main-window-service-readiness'
 import { recordRendererLaunchFailureProbe } from '../window/renderer-launch-failure-probe'
 
 const TRAY_CREATE_FALLBACK_MS = 12_000
 const AGENT_STATE_CRASH_BREADCRUMB_MIN_INTERVAL_MS = 30_000
 
-export function openMainWindow(options: { revealOnDidFinishLoad?: boolean } = {}): BrowserWindow {
+export function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWindow {
   logStartupMilestone('open-main-window-start')
   const { store, keybindings } = requireMainWindowServices({
     store: state.store,
@@ -179,6 +180,6 @@ export function openMainWindow(options: { revealOnDidFinishLoad?: boolean } = {}
     clearMainWindowAgentStatusListeners()
   })
   logStartupMilestone('load-start')
-  loadMainWindow(window)
+  loadMainWindow(window, options.loadObserver)
   return window
 }

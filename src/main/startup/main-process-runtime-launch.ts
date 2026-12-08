@@ -41,10 +41,13 @@ import { scheduleAgentLaunchRecordWarmup } from './agent-launch-record-warmup'
 import { emitServeBrowserIdentityActionLine } from '../server/serve-stdout-boundary'
 import { getBrowserIdentityModeStatus } from '../browser/browser-identity-mode-store'
 
+import type { MainWindowOpenOptions } from '../window/main-window-contracts'
+import { startTerminalServicesAfterFirstWindowLoad } from './first-window-terminal-startup'
+
 type RuntimeService = NonNullable<typeof state.runtime>
 
 export type MainProcessRuntimeLaunchOptions = {
-  openMainWindow: (options?: { revealOnDidFinishLoad?: boolean }) => BrowserWindow
+  openMainWindow: (options?: MainWindowOpenOptions) => BrowserWindow
   handleMacAppActivation: () => void
 }
 
@@ -187,6 +190,7 @@ async function launchServeMode(
 async function launchDesktopMode(
   runtimeRpc: QuirkyRuntimeRpcServer,
   shellPathReady: Promise<void>,
+  firstWindow: BrowserWindow | null,
   openMainWindow: MainProcessRuntimeLaunchOptions['openMainWindow']
 ): Promise<void> {
   // Preserve the pre-split startup failure contract if composition ever hands
@@ -196,7 +200,7 @@ async function launchDesktopMode(
   }
   // Why: window and RPC startup run in parallel; registerPtyHandlers gates PTY spawns so RPC binds without racing the daemon provider swap.
   const [win, runtimeRpcStartResult] = await Promise.all([
-    Promise.resolve(openMainWindow()),
+    Promise.resolve(firstWindow ?? openMainWindow()),
     shellPathReady
       .then(() => runtimeRpc.start())
       .then(
@@ -250,12 +254,22 @@ export async function initializeMainProcessRuntimeLaunch(
   state.serveOptions = serveOptions
   const runtimeRpc = installRuntimeRpc(runtime, serveOptions)
   const shellPathReady = state.shellPathReady
-  await shellPathReady
-  bindTerminalRuntimeStartupServices(Promise.resolve(startTerminalRuntimeStartupServices()))
+  let firstWindow: BrowserWindow | null = null
+  if (app.isPackaged && !serveOptions) {
+    firstWindow = startTerminalServicesAfterFirstWindowLoad({
+      bindServices: bindTerminalRuntimeStartupServices,
+      openWindow: (loadObserver) => options.openMainWindow({ loadObserver }),
+      shellPathReady,
+      startServices: startTerminalRuntimeStartupServices
+    }).window
+  } else {
+    await shellPathReady
+    bindTerminalRuntimeStartupServices(Promise.resolve(startTerminalRuntimeStartupServices()))
+  }
   app.on('activate', options.handleMacAppActivation)
   if (serveOptions) {
     await launchServeMode(runtime, runtimeRpc, serveOptions)
     return
   }
-  await launchDesktopMode(runtimeRpc, shellPathReady, options.openMainWindow)
+  await launchDesktopMode(runtimeRpc, shellPathReady, firstWindow, options.openMainWindow)
 }
