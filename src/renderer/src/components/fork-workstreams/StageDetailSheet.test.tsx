@@ -7,7 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestStore } from '@/store/slices/store-test-helpers'
 import { useAppStore } from '@/store'
 import type { Decision } from '../../../../shared/fork-workstreams/workstream-decision-types'
-import type { PipelineRun, PipelineStage, StageRunState } from '../../../../shared/fork-workstreams/workstream-pipeline-types'
+import type {
+  PipelineRun,
+  PipelineStage,
+  StageRunState
+} from '../../../../shared/fork-workstreams/workstream-pipeline-types'
 import type { Workstream } from '../../../../shared/fork-workstreams/workstream-types'
 import { i18n } from '../../i18n/i18n'
 import { StageDetailSheet } from './StageDetailSheet'
@@ -18,7 +22,11 @@ const mocks = vi.hoisted(() => ({
   onClose: vi.fn()
 }))
 
-function makeStage(id: string, name: string, overrides: Partial<PipelineStage> = {}): PipelineStage {
+function makeStage(
+  id: string,
+  name: string,
+  overrides: Partial<PipelineStage> = {}
+): PipelineStage {
   return {
     id,
     name,
@@ -80,10 +88,7 @@ function makeState(stageId: string, overrides: Partial<StageRunState> = {}): Sta
   }
 }
 
-function makeWorkstream(
-  reviewState: StageRunState,
-  decisions: Decision[] = []
-): Workstream {
+function makeWorkstream(reviewState: StageRunState, decisions: Decision[] = []): Workstream {
   const run: PipelineRun = {
     id: 'prun-1',
     pipelineId: 'bug-fix',
@@ -163,9 +168,7 @@ function renderSheet(ws: Workstream, stageId = 'review'): void {
   const root = createRoot(container)
   mountedRoots.push(root)
   act(() => {
-    root.render(
-      <StageDetailSheet workstreamId={ws.id} stageId={stageId} onClose={mocks.onClose} />
-    )
+    root.render(<StageDetailSheet workstreamId={ws.id} stageId={stageId} onClose={mocks.onClose} />)
   })
 }
 

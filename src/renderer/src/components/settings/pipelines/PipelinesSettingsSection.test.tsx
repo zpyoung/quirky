@@ -53,7 +53,10 @@ vi.mock(import('@/i18n/i18n'), async (importOriginal) => {
   const actual = await importOriginal()
   return {
     ...actual,
-    translate: (_key: string, fallback: string) => fallback
+    translate: (_key: string, fallback: string, params?: Record<string, unknown>) =>
+      params
+        ? fallback.replace(/\{\{(\w+)\}\}/g, (_, k: string) => String(params[k] ?? ''))
+        : fallback
   }
 })
 
@@ -110,7 +113,10 @@ function setupBridge(entries: PipelineLibraryEntry[]) {
   const pipelineCreate = vi.fn(async ({ id, name }: { id: string; name: string }) => ({
     pipeline: makeEntry(
       id,
-      FEATURE_STARTER_YAML.replace('id: feature', `id: ${id}`).replace('name: Feature', `name: ${name}`)
+      FEATURE_STARTER_YAML.replace('id: feature', `id: ${id}`).replace(
+        'name: Feature',
+        `name: ${name}`
+      )
     )
   }))
   mocks.bridge = {

@@ -1,14 +1,9 @@
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AskAnswers, AskStatus } from '../../shared/fork-ask-question-tool/ask-answer-envelope'
-import type { AskRegistryEvent, AskSpec } from '../../shared/fork-ask-question-tool/ask-question-schema'
-import type { WorkspaceKey } from '../../shared/folder-workspace-types'
-import { DEFAULT_STAGE_LIMITS } from '../../shared/fork-workstreams/workstream-pipeline-schema'
 import type {
   GateRunIntent,
   MemberGateCheckResult,
-  PipelineDefinition,
   PipelineLibraryEntry,
   PipelineStage,
   StageRunState
@@ -17,143 +12,32 @@ import type { LiaisonSignal } from '../../shared/fork-workstreams/workstream-dec
 import type { Member, Workstream } from '../../shared/fork-workstreams/workstream-types'
 import type { EnabledAgentDescriptor } from '../../shared/fork-workstreams/pipeline-stage-rules'
 import { MemberGateLease, type ResolvedLocalWorkspace } from './pipeline-gate-runner'
-import { defaultReadGitDirty, type PipelineCaller } from './pipeline-stage-helpers'
+import { defaultReadGitDirty } from './pipeline-stage-helpers'
 import { WorkstreamDecisions, type DecisionNotice } from './workstream-decisions'
-import type { EscalationAskRegistry } from './workstream-escalation'
 import { WorkstreamPipelines } from './workstream-pipelines'
 import type { WorkstreamSignal } from './workstream-service-ports'
+import {
+  bugFixDefinition,
+  FakeAskRegistry,
+  featureDefinition,
+  MEMBER_API,
+  MEMBER_FOLDER,
+  MEMBER_WEB,
+  ORCHESTRATOR
+} from './pipeline-test-fixtures'
 
-export const ORCHESTRATOR = 'claude_orch_1'
-export const USER_CALLER: PipelineCaller = { agentSessionId: null, userTransport: true }
-export const UNVERIFIED_CALLER: PipelineCaller = { agentSessionId: null }
-export const ORCH_CALLER: PipelineCaller = { agentSessionId: ORCHESTRATOR }
-export const MEMBER_API: WorkspaceKey = 'worktree:wt-api'
-export const MEMBER_WEB: WorkspaceKey = 'worktree:wt-web'
-export const MEMBER_FOLDER: WorkspaceKey = 'folder:notes'
-
-export function makeStage(overrides: Partial<PipelineStage> & { id: string; name: string }): PipelineStage {
-  return {
-    skill: null, prompt: `Do ${overrides.name}`, interactive: false, cast: null, continueSession: false,
-    gate: { kind: 'orchestrator' }, rounds: null, inputs: [], outputs: [], handoffTemplate: null,
-    handoffApproval: false, skipConditions: [], required: false, limits: { ...DEFAULT_STAGE_LIMITS }, ...overrides
-  }
-}
-
-export function bugFixDefinition(overrides: Partial<PipelineDefinition> = {}): PipelineDefinition {
-  return {
-    id: 'bug-fix',
-    name: 'Bug fix',
-    description: 'Standard bug fix',
-    defaultFor: ['bug'],
-    stages: [
-      makeStage({
-        id: 'reproduce', name: 'Reproduce', required: true,
-        gate: { kind: 'evidence', check: 'test-fails-now', timeoutSeconds: 600, attempts: 3 }
-      }),
-      makeStage({
-        id: 'fix', name: 'Fix',
-        gate: { kind: 'evidence', check: 'fails-at-base-passes-now', timeoutSeconds: 600, attempts: 3 }
-      }),
-      makeStage({
-        id: 'simplify', name: 'Simplify', gate: { kind: 'orchestrator' },
-        rounds: { mode: 'single-agent', max: 2, stopOnNoProgress: true, agent: { cast: null, skill: null, prompt: 'Simplify' } },
-        skipConditions: [{ kind: 'diff-lines-lt', lines: 20 }]
-      }),
-      makeStage({
-        id: 'review', name: 'Review', required: true, gate: { kind: 'reviewer' },
-        rounds: {
-          mode: 'check-then-fix', max: 3, stopOnNoProgress: true,
-          check: { cast: { primary: { kind: 'rule', rule: 'different-family' }, fallbacks: [] }, skill: null, prompt: 'Review code' },
-          fix: { cast: null, skill: null, prompt: 'Fix findings', continueSession: true }
-        }
-      }),
-      makeStage({
-        id: 'draft-pr', name: 'Draft PR',
-        gate: { kind: 'evidence', check: 'draft-pr-open', timeoutSeconds: 120, attempts: 3 }
-      })
-    ],
-    ...overrides
-  }
-}
-
-export function featureDefinition(): PipelineDefinition {
-  return {
-    id: 'feature',
-    name: 'Feature',
-    description: 'Feature flow',
-    defaultFor: ['task'],
-    stages: [
-      makeStage({
-        id: 'brainstorm', name: 'Brainstorm', skill: 'brainstorming', interactive: true,
-        gate: { kind: 'approval' }, outputs: [{ key: 'logic', path: 'logic.md' }]
-      }),
-      makeStage({
-        id: 'tech-spec', name: 'Tech spec', gate: { kind: 'reviewer' }, handoffApproval: true,
-        inputs: [{ stageId: 'brainstorm', output: 'logic' }], outputs: [{ key: 'tech', path: 'tech.md' }],
-        rounds: {
-          mode: 'check-then-fix', max: 3, stopOnNoProgress: true,
-          check: { cast: null, skill: null, prompt: 'Review spec' },
-          fix: { cast: null, skill: null, prompt: 'Update spec' }
-        }
-      }),
-      makeStage({
-        id: 'implement', name: 'Implement', gate: { kind: 'orchestrator' },
-        inputs: [{ stageId: 'tech-spec', output: 'tech' }]
-      })
-    ]
-  }
-}
-
-class FakeAskRegistry implements EscalationAskRegistry {
-  readonly asks: { askId: string; requestId: string; spec: AskSpec; status: AskStatus; answers?: AskAnswers }[] = []
-  private readonly listeners = new Set<(event: AskRegistryEvent) => void>()
-
-  register: EscalationAskRegistry['register'] = async (spec, _origin, options) => {
-    const existing = this.asks.find((a) => a.requestId === options.requestId)
-    if (existing) {
-      return { askId: existing.askId }
-    }
-    const ask: (typeof this.asks)[number] = {
-      askId: `ask_${this.asks.length + 1}`, requestId: options.requestId, spec, status: 'registered'
-    }
-    this.asks.push(ask)
-    return { askId: ask.askId }
-  }
-
-  answer: EscalationAskRegistry['answer'] = (askId, answers) => {
-    const ask = this.asks.find((a) => a.askId === askId)
-    if (!ask || ask.status !== 'registered') {
-      return { committed: false }
-    }
-    ask.status = 'answered'
-    ask.answers = answers
-    for (const l of this.listeners) {
-      l({ seq: 1, epoch: 'test', askId, paneKey: null, status: 'answered', result: { answers, skipped: [], summary: '' } })
-    }
-    return { committed: true }
-  }
-
-  cancel: EscalationAskRegistry['cancel'] = (askId) => {
-    const ask = this.asks.find((a) => a.askId === askId)
-    if (!ask || ask.status !== 'registered') {
-      return { committed: false }
-    }
-    ask.status = 'unavailable'
-    return { committed: true }
-  }
-
-  onAskChanged = (listener: (event: AskRegistryEvent) => void) => {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
-  }
-
-  getAnswer: EscalationAskRegistry['getAnswer'] = async (askId) => {
-    const ask = this.asks.find((a) => a.askId === askId)
-    return ask ? { status: ask.status, answers: ask.answers } : null
-  }
-
-  touch(): void {}
-}
+export {
+  bugFixDefinition,
+  featureDefinition,
+  makeStage,
+  MEMBER_API,
+  MEMBER_FOLDER,
+  MEMBER_WEB,
+  ORCH_CALLER,
+  ORCHESTRATOR,
+  UNVERIFIED_CALLER,
+  USER_CALLER
+} from './pipeline-test-fixtures'
 
 export type HarnessOptions = {
   members?: Member[]
@@ -180,45 +64,94 @@ export function createHarness(opts: HarnessOptions = {}) {
   let clock = Date.parse('2026-12-07T10:00:00.000Z')
   const members: Member[] = opts.members ?? [
     {
-      hostId: 'local', workspaceKey: MEMBER_API, ownership: 'owned', repoIdentity: 'repo-api',
-      branch: 'you/qrk-91', addedAt: '2026-12-07T09:50:00.000Z', addedBy: 'orchestrator'
+      hostId: 'local',
+      workspaceKey: MEMBER_API,
+      ownership: 'owned',
+      repoIdentity: 'repo-api',
+      branch: 'you/qrk-91',
+      addedAt: '2026-12-07T09:50:00.000Z',
+      addedBy: 'orchestrator'
     }
   ]
 
   let record: Workstream = {
-    id: 'ws_1', schemaVersion: 1, name: 'QRK-91 terminal paste', slug: 'qrk-91', ownerHostId: 'local',
-    createdAt: '2026-12-07T09:50:00.000Z', updatedAt: '2026-12-07T09:50:00.000Z', archivedAt: null,
+    id: 'ws_1',
+    schemaVersion: 1,
+    name: 'QRK-91 terminal paste',
+    slug: 'qrk-91',
+    ownerHostId: 'local',
+    createdAt: '2026-12-07T09:50:00.000Z',
+    updatedAt: '2026-12-07T09:50:00.000Z',
+    archivedAt: null,
     tracker: { provider: 'quirky', key: 'QRK-91', url: '', title: 'Fix paste', issueKind: 'bug' },
     branchBase: 'main',
-    settings: { workerCap: 4, defaultWorkerAgent: 'claude', liaisonEnabled: opts.liaisonEnabled ?? true },
+    settings: {
+      workerCap: 4,
+      defaultWorkerAgent: 'claude',
+      liaisonEnabled: opts.liaisonEnabled ?? true
+    },
     home: { hostId: 'local', workspaceKey: 'folder:home_1', folderPath: homeDir },
     orchestrator: {
-      agent: 'claude', model: 'claude-sonnet-4-5', agentSessionId: ORCHESTRATOR,
-      providerSessionId: null, state: 'running', restarts: []
+      agent: 'claude',
+      model: 'claude-sonnet-4-5',
+      agentSessionId: ORCHESTRATOR,
+      providerSessionId: null,
+      state: 'running',
+      restarts: []
     },
     liaison: {
-      agent: 'claude', model: null, agentSessionId: 'liaison_1', providerSessionId: null,
-      runId: 'run_liaison', state: opts.liaisonState ?? 'running', restarts: []
+      agent: 'claude',
+      model: null,
+      agentSessionId: 'liaison_1',
+      providerSessionId: null,
+      runId: 'run_liaison',
+      state: opts.liaisonState ?? 'running',
+      restarts: []
     },
-    runId: 'run_1', members, todos: [], activity: [], decisions: [], rules: [],
-    anchorRepoId: opts.anchorRepoId ?? null, authorship: {}, authorshipTrackedSince: '2026-12-07T09:50:00.000Z'
+    runId: 'run_1',
+    members,
+    todos: [],
+    activity: [],
+    decisions: [],
+    rules: [],
+    anchorRepoId: opts.anchorRepoId ?? null,
+    authorship: {},
+    authorshipTrackedSince: '2026-12-07T09:50:00.000Z'
   }
 
-  const signals: { target: 'orchestrator' | 'liaison'; signal: WorkstreamSignal | LiaisonSignal }[] = []
+  const signals: {
+    target: 'orchestrator' | 'liaison'
+    signal: WorkstreamSignal | LiaisonSignal
+  }[] = []
   const launchedWorkers: {
-    sessionId: string; role: string; agent: string; interactive: boolean
-    additionalDirectories: readonly string[]; brief: string; readOnly: boolean; memberKey: string | null
+    sessionId: string
+    role: string
+    agent: string
+    interactive: boolean
+    additionalDirectories: readonly string[]
+    brief: string
+    readOnly: boolean
+    memberKey: string | null
   }[] = []
   const sentTurns: { sessionId: string; text: string }[] = []
   const stoppedSessions: string[] = []
   const aliveSessions = new Set<string>()
   const retiredCalls: { askId: string | null; batchId: string | null }[][] = []
-  const gitHeads = new Map<string, string>([[apiDir, 'head_api_1'], [webDir, 'head_web_1']])
-  const treeFingerprints = new Map<string, string>([[apiDir, 'fp_api_1'], [webDir, 'fp_web_1']])
+  const gitHeads = new Map<string, string>([
+    [apiDir, 'head_api_1'],
+    [webDir, 'head_web_1']
+  ])
+  const treeFingerprints = new Map<string, string>([
+    [apiDir, 'fp_api_1'],
+    [webDir, 'fp_web_1']
+  ])
   const diffNumstats = new Map<string, number>([[apiDir, 25]])
   const changedFilesMap = new Map<string, string[]>([[apiDir, ['src/index.ts']]])
   const existingFiles = new Set<string>()
-  const peerStates = new Map<string, { head: string; treeFingerprint: string; diffLines: number | null }>()
+  const peerStates = new Map<
+    string,
+    { head: string; treeFingerprint: string; diffLines: number | null }
+  >()
   const restoredOverlays: { dir: string; path: string }[] = []
   const removedTempWorktrees: { dir: string; path: string }[] = []
   const prunedDirs: string[] = []
@@ -229,19 +162,38 @@ export function createHarness(opts: HarnessOptions = {}) {
   let onLaunchWorker: (() => Promise<void> | void) | null = null
   let nextSessionSeq = 1
   let gateHandler: (args: {
-    workstream: Workstream; stage: PipelineStage; stageRun: StageRunState
-    members: readonly Member[]; persistGateIntent?: (intent: GateRunIntent | null) => Promise<void>
+    workstream: Workstream
+    stage: PipelineStage
+    stageRun: StageRunState
+    members: readonly Member[]
+    persistGateIntent?: (intent: GateRunIntent | null) => Promise<void>
   }) => Promise<MemberGateCheckResult[]> = async ({ members: ms }) =>
-    ms.map((m) => ({ memberKey: m.workspaceKey, hostId: m.hostId, status: 'passed', summary: 'ok', outputTail: null }))
+    ms.map((m) => ({
+      memberKey: m.workspaceKey,
+      hostId: m.hostId,
+      status: 'passed',
+      summary: 'ok',
+      outputTail: null
+    }))
 
   const library: Record<string, PipelineLibraryEntry> = opts.pipelines ?? {
     'bug-fix': {
-      id: 'bug-fix', filePath: join(tempRoot, 'pipelines/bug-fix.yaml'), rawYaml: '', valid: true,
-      definition: bugFixDefinition(), issues: [], updatedAt: '2026-12-07T09:50:00.000Z'
+      id: 'bug-fix',
+      filePath: join(tempRoot, 'pipelines/bug-fix.yaml'),
+      rawYaml: '',
+      valid: true,
+      definition: bugFixDefinition(),
+      issues: [],
+      updatedAt: '2026-12-07T09:50:00.000Z'
     },
     feature: {
-      id: 'feature', filePath: join(tempRoot, 'pipelines/feature.yaml'), rawYaml: '', valid: true,
-      definition: featureDefinition(), issues: [], updatedAt: '2026-12-07T09:50:00.000Z'
+      id: 'feature',
+      filePath: join(tempRoot, 'pipelines/feature.yaml'),
+      rawYaml: '',
+      valid: true,
+      definition: featureDefinition(),
+      issues: [],
+      updatedAt: '2026-12-07T09:50:00.000Z'
     }
   }
 
@@ -289,15 +241,22 @@ export function createHarness(opts: HarnessOptions = {}) {
       if (!run) {
         return null
       }
-      return Object.values(run.stages).some((s) => s.sessions.some((b) => b.sessionId === sessionId)) ? record.id : null
+      return Object.values(run.stages).some((s) =>
+        s.sessions.some((b) => b.sessionId === sessionId)
+      )
+        ? record.id
+        : null
     }
   }
 
   const decisions = new WorkstreamDecisions({
-    workstreams: workstreamsPort, registry,
+    workstreams: workstreamsPort,
+    registry,
     signal: (_id, target, s) => signals.push({ target, signal: s }),
-    notify: (n) => notices.push(n), dismissNotice: (nId) => dismissedNotices.push(nId),
-    canMove: () => true, paneKeyFor: () => 'pane_1',
+    notify: (n) => notices.push(n),
+    dismissNotice: (nId) => dismissedNotices.push(nId),
+    canMove: () => true,
+    paneKeyFor: () => 'pane_1',
     roleOf: (_id, caller) => {
       if (caller.agentSessionId === null) {
         return 'user'
@@ -307,7 +266,8 @@ export function createHarness(opts: HarnessOptions = {}) {
       }
       return caller.agentSessionId === record.liaison?.agentSessionId ? 'liaison' : 'agent'
     },
-    now: () => clock, setTimer: () => () => undefined
+    now: () => clock,
+    setTimer: () => () => undefined
   })
 
   const pipelines = new WorkstreamPipelines({
@@ -349,7 +309,9 @@ export function createHarness(opts: HarnessOptions = {}) {
         return {
           existsOnHost: true,
           forAgent: (agent) =>
-            agent === 'claude' ? { canLoad: true } : { canLoad: false, reason: `${skill} is not shared with ${agent}` }
+            agent === 'claude'
+              ? { canLoad: true }
+              : { canLoad: false, reason: `${skill} is not shared with ${agent}` }
         }
       }
       return { existsOnHost: true, forAgent: () => ({ canLoad: true }) }
@@ -361,8 +323,13 @@ export function createHarness(opts: HarnessOptions = {}) {
       const sessionId = `${args.agent}_${args.role}_${nextSessionSeq++}`
       aliveSessions.add(sessionId)
       launchedWorkers.push({
-        sessionId, role: args.role, agent: args.agent, interactive: args.interactive,
-        additionalDirectories: args.additionalDirectories, brief: args.brief, readOnly: args.readOnly,
+        sessionId,
+        role: args.role,
+        agent: args.agent,
+        interactive: args.interactive,
+        additionalDirectories: args.additionalDirectories,
+        brief: args.brief,
+        readOnly: args.readOnly,
         memberKey: args.member?.workspaceKey ?? null
       })
       return { sessionId }
@@ -376,7 +343,9 @@ export function createHarness(opts: HarnessOptions = {}) {
       aliveSessions.delete(sessionId)
       stoppedSessions.push(sessionId)
     },
-    ...(opts.useRealLockedTests ? { userDataDir: tempRoot } : { readLockedTestSha: async () => 'sha256_locked_test' }),
+    ...(opts.useRealLockedTests
+      ? { userDataDir: tempRoot }
+      : { readLockedTestSha: async () => 'sha256_locked_test' }),
     readGitHead: async (dir) => gitHeads.get(dir) ?? null,
     readGitDirty: async (dir) => gitDirty.get(dir) ?? defaultReadGitDirty(dir),
     isMemberBusy: (key) => busyMembers.has(key),
@@ -390,8 +359,12 @@ export function createHarness(opts: HarnessOptions = {}) {
       }
       restoredOverlays.push({ dir, path })
     },
-    gitRemoveTempWorktree: async (dir, path) => { removedTempWorktrees.push({ dir, path }) },
-    gitWorktreePrune: async (dir) => { prunedDirs.push(dir) },
+    gitRemoveTempWorktree: async (dir, path) => {
+      removedTempWorktrees.push({ dir, path })
+    },
+    gitWorktreePrune: async (dir) => {
+      prunedDirs.push(dir)
+    },
     fileExists: async (absPath) => existingFiles.has(absPath),
     retireWithdrawnAsks: (_ws, withdrawn) => {
       retiredCalls.push([...withdrawn])
@@ -407,17 +380,50 @@ export function createHarness(opts: HarnessOptions = {}) {
   decisions.setStageHooks(pipelines.stageHooks())
 
   return {
-    tempRoot, homeDir, apiDir, webDir, pipelines, decisions, registry, lease, library, signals,
-    launchedWorkers, sentTurns, stoppedSessions, aliveSessions, retiredCalls, gitHeads, treeFingerprints,
-    diffNumstats, changedFilesMap, existingFiles, peerStates, restoredOverlays, removedTempWorktrees,
-    prunedDirs, gitDirty, busyMembers, unresolvableWorkspaces,
-    setFailOverlayRestore: (fail: boolean) => { failOverlayRestore = fail },
-    setOnLaunchWorker: (fn: (() => Promise<void> | void) | null) => { onLaunchWorker = fn },
-    setEnabledAgents: (next: EnabledAgentDescriptor[]) => { enabledAgents = next },
-    setGateHandler: (fn: typeof gateHandler) => { gateHandler = fn },
+    tempRoot,
+    homeDir,
+    apiDir,
+    webDir,
+    pipelines,
+    decisions,
+    registry,
+    lease,
+    library,
+    signals,
+    launchedWorkers,
+    sentTurns,
+    stoppedSessions,
+    aliveSessions,
+    retiredCalls,
+    gitHeads,
+    treeFingerprints,
+    diffNumstats,
+    changedFilesMap,
+    existingFiles,
+    peerStates,
+    restoredOverlays,
+    removedTempWorktrees,
+    prunedDirs,
+    gitDirty,
+    busyMembers,
+    unresolvableWorkspaces,
+    setFailOverlayRestore: (fail: boolean) => {
+      failOverlayRestore = fail
+    },
+    setOnLaunchWorker: (fn: (() => Promise<void> | void) | null) => {
+      onLaunchWorker = fn
+    },
+    setEnabledAgents: (next: EnabledAgentDescriptor[]) => {
+      enabledAgents = next
+    },
+    setGateHandler: (fn: typeof gateHandler) => {
+      gateHandler = fn
+    },
     getWorkstream: () => structuredClone(record),
     mutateWorkstream: (fn: (draft: Workstream) => void) => workstreamsPort.mutate(record.id, fn),
-    advanceClock: (ms: number) => { clock += ms },
+    advanceClock: (ms: number) => {
+      clock += ms
+    },
     cleanup: () => rmSync(tempRoot, { recursive: true, force: true })
   }
 }

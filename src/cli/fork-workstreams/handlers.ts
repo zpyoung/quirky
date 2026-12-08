@@ -248,7 +248,6 @@ async function callVoidMethod(
   printResult(response, context.json, () => confirmation)
 }
 
-
 export const WORKSTREAM_HANDLERS: Record<string, CommandHandler> = {
   'workstream show': async (context) => {
     // get declares id required, but an orchestrator session omits it and the app resolves it

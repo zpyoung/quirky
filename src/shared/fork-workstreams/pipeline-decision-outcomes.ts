@@ -256,8 +256,7 @@ export function applyStageDecisionOutcome(
         stageState.status = 'in-round'
         stageState.finishedAt = null
         return emptyTransition({
-          notifyOrchestratorText:
-            answer.text ?? `Round cap increased by 1 for ${stage.name}.`,
+          notifyOrchestratorText: answer.text ?? `Round cap increased by 1 for ${stage.name}.`,
           signals: ['stage-decision-settled']
         })
       }
@@ -408,8 +407,7 @@ export function applyStageDecisionOutcome(
 
     case 'unanswered-question': {
       return emptyTransition({
-        forwardAnswerToWorkerSessionId:
-          meta.sessionId ?? decision.refs.workerSessionIds[0] ?? null,
+        forwardAnswerToWorkerSessionId: meta.sessionId ?? decision.refs.workerSessionIds[0] ?? null,
         signals: ['stage-decision-settled']
       })
     }

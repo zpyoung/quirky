@@ -137,7 +137,7 @@ export type TurnObserverNotifier = {
 
 export function createTurnObserverNotifier(
   getListener: () => TurnObserverListener | undefined,
-  logger: StructuredAgentSessionLogger
+  getLogger: () => StructuredAgentSessionLogger
 ): TurnObserverNotifier {
   const started = (sessionId: string, turnId: string, directory: string): void => {
     const listener = getListener()
@@ -147,7 +147,7 @@ export function createTurnObserverNotifier(
     try {
       listener.turnStarted(sessionId, turnId, directory)
     } catch (error) {
-      logger.warn('turnStarted listener failed', {
+      getLogger().warn('turnStarted listener failed', {
         scope: 'turn-changes',
         sessionId,
         turnId,
@@ -170,7 +170,7 @@ export function createTurnObserverNotifier(
     try {
       listener.turnAttributed(sessionId, turnId, directory, files, editedOutside)
     } catch (error) {
-      logger.warn('turnAttributed listener failed', {
+      getLogger().warn('turnAttributed listener failed', {
         scope: 'turn-changes',
         sessionId,
         turnId,
@@ -192,7 +192,7 @@ export function createTurnObserverNotifier(
     try {
       listener.turnUnattributed(sessionId, turnId, directory, reason)
     } catch (error) {
-      logger.warn('turnUnattributed listener failed', {
+      getLogger().warn('turnUnattributed listener failed', {
         scope: 'turn-changes',
         sessionId,
         turnId,

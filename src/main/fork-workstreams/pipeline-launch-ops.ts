@@ -111,7 +111,9 @@ function planRoundAndRelaunch(args: {
   const isRelaunch = explicitRelaunch || unfinished !== null
   const roundAlreadyStarted =
     state.rounds.some((record) => record.round === roundNow) ||
-    state.sessions.some((s) => s.role === 'work' && s.round === roundNow && s.memberKey === memberKey)
+    state.sessions.some(
+      (s) => s.role === 'work' && s.round === roundNow && s.memberKey === memberKey
+    )
   const targetRound = isRelaunch ? roundNow : roundAlreadyStarted ? roundNow + 1 : roundNow
   return buildPlan(targetRound, unfinished, targetRound > cap, false)
 }
@@ -123,7 +125,10 @@ export async function launchSession(
   caller: PipelineCaller
 ): Promise<StageLaunchResult> {
   if (caller.agentSessionId === null) {
-    throw workstreamError('caller_not_allowed', 'Only the verified orchestrator can launch stage sessions.')
+    throw workstreamError(
+      'caller_not_allowed',
+      'Only the verified orchestrator can launch stage sessions.'
+    )
   }
   const workstreamId = await resolveWorkstreamIdForCaller(ctx, id, caller)
   const { workstream } = ctx.deps.workstreams.get(workstreamId)
@@ -163,7 +168,11 @@ export async function launchSession(
       `${stage.name} has reached its round cap (${effectiveRoundCap(stage, state)}).`
     )
   }
-  if (stage.rounds?.mode === 'check-then-fix' && role === 'fix' && !roundPlan.hasFailVerdictInRound) {
+  if (
+    stage.rounds?.mode === 'check-then-fix' &&
+    role === 'fix' &&
+    !roundPlan.hasFailVerdictInRound
+  ) {
     throw workstreamError(
       'round_check_required',
       'Cannot launch fix until a check fail verdict is recorded in the current round.'

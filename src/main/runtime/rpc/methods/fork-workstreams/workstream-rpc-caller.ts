@@ -1,5 +1,8 @@
 import type { RuntimeConstructionServices } from '../../../construction/runtime-construction-services'
-import { workstreamError, type WorkstreamCaller } from '../../../../fork-workstreams/workstream-escalation-port'
+import {
+  workstreamError,
+  type WorkstreamCaller
+} from '../../../../fork-workstreams/workstream-escalation-port'
 import type { WorkstreamService } from '../../../../fork-workstreams/workstream-service'
 import { getWorkstreamWorkerHooks } from '../../../orchestration/workstream-worker-hooks'
 import type { RpcContext } from '../../core'

@@ -67,7 +67,6 @@ export type WorkstreamAuthorshipDeps = {
   now?: () => number
 }
 
-
 /**
  * Tracks per-member authorship on workstreams from native-chat turn observation and fail-safe
  * rules (unattributed turns, `additionalDirectories` writes/diffs, terminal workers, and
@@ -248,7 +247,10 @@ export class WorkstreamAuthorship {
         this.rememberDirKey(memberRoots[1], member.workspaceKey)
         if (pairsOverlap(dirRoots, memberRoots) && !countedKeys.has(member.workspaceKey)) {
           countedKeys.add(member.workspaceKey)
-          this.turnStarts.set(member.workspaceKey, (this.turnStarts.get(member.workspaceKey) ?? 0) + 1)
+          this.turnStarts.set(
+            member.workspaceKey,
+            (this.turnStarts.get(member.workspaceKey) ?? 0) + 1
+          )
         }
         const inAdditional = additionalRoots.some(
           (roots) => pairsOverlap(roots, memberRoots) && !pairsOverlap(roots, homeRoots)
@@ -261,7 +263,9 @@ export class WorkstreamAuthorship {
               (this.turnStarts.get(member.workspaceKey) ?? 0) + 1
             )
           }
-          const fingerprint = await (this.deps.treeFingerprint ?? defaultTreeFingerprint)(memberPath)
+          const fingerprint = await (this.deps.treeFingerprint ?? defaultTreeFingerprint)(
+            memberPath
+          )
           fingerprints.set(member.workspaceKey, fingerprint)
         }
         if (
@@ -389,7 +393,10 @@ export class WorkstreamAuthorship {
       const matchedMembers: string[] = []
 
       for (const member of workstream.members) {
-        if (boundMemberKeys.has(member.workspaceKey) || info?.workspaceKey === member.workspaceKey) {
+        if (
+          boundMemberKeys.has(member.workspaceKey) ||
+          info?.workspaceKey === member.workspaceKey
+        ) {
           matchedMembers.push(member.workspaceKey)
           continue
         }
@@ -482,7 +489,6 @@ export class WorkstreamAuthorship {
     }
     return await pending.catch(() => new Map<string, string | null>())
   }
-
 
   private rememberDirKey(dir: string, key: WorkspaceKey): void {
     const resolved = resolve(dir)

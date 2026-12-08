@@ -26,9 +26,7 @@ describe('parseFailedTestCount', () => {
         'FAIL  src/foo.test.ts [ src/foo.test.ts ]\nError: Cannot find module\n Test Files  1 failed (1)\n      Tests  no tests\n'
       )
     ).toBe(0)
-    expect(
-      parseFailedTestCount('Test Suites: 1 failed, 1 total\nTests:       0 total\n')
-    ).toBe(0)
+    expect(parseFailedTestCount('Test Suites: 1 failed, 1 total\nTests:       0 total\n')).toBe(0)
   })
 
   it('strips ANSI color codes and inspects only the last 200 lines', () => {

@@ -43,7 +43,9 @@ export function resolvePipelineSelection(
     value = NONE_PIPELINE_OPTION
   } else if (pickedPipelineId !== undefined) {
     const chosen = pipelines.find((e) => e.id === pickedPipelineId)
-    if (chosen?.valid) { value = chosen.id }
+    if (chosen?.valid) {
+      value = chosen.id
+    }
   }
   const entry =
     value === NONE_PIPELINE_OPTION
@@ -57,12 +59,16 @@ function countRunningSessionsAndOpenDecisions(workstream: Workstream): {
   openDecisions: number
 } {
   const run = workstream.pipelineRun
-  if (!run) { return { runningSessions: 0, openDecisions: 0 } }
+  if (!run) {
+    return { runningSessions: 0, openDecisions: 0 }
+  }
   let runningSessions = 0
   if (run.status === 'running') {
     for (const stageState of Object.values(run.stages)) {
       for (const session of stageState.sessions) {
-        if (session.endedAt === null) { runningSessions += 1 }
+        if (session.endedAt === null) {
+          runningSessions += 1
+        }
       }
     }
   }
@@ -243,7 +249,9 @@ export default function ChangePipelineDialog(): React.JSX.Element | null {
     typeof modalData.workstreamId === 'string'
       ? modalData.workstreamId
       : activeWorkstreamDashboardId
-  const workstream = useAppStore((s) => (workstreamId ? s.workstreamsById[workstreamId] : undefined))
+  const workstream = useAppStore((s) =>
+    workstreamId ? s.workstreamsById[workstreamId] : undefined
+  )
   const closeModal = useAppStore((s) => s.closeModal)
   const runWorkstreamMutation = useAppStore((s) => s.runWorkstreamMutation)
   const homeHostId = useAppStore((s) =>
@@ -312,9 +320,7 @@ export default function ChangePipelineDialog(): React.JSX.Element | null {
         skippedIds.add(stage.id)
       }
     }
-    const missingInputs = Boolean(
-      startStage?.inputs.some((input) => skippedIds.has(input.stageId))
-    )
+    const missingInputs = Boolean(startStage?.inputs.some((input) => skippedIds.has(input.stageId)))
     return { preservedNames: preserved, skippedNames: skipped, hasMissingInputs: missingInputs }
   }, [priorStages, startStage, workstream?.pipelineRun])
 
@@ -367,7 +373,10 @@ export default function ChangePipelineDialog(): React.JSX.Element | null {
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            {translate('components.fork-workstreams.pipelines.changeDialog.title', 'Change pipeline')}
+            {translate(
+              'components.fork-workstreams.pipelines.changeDialog.title',
+              'Change pipeline'
+            )}
           </DialogTitle>
           <DialogDescription>
             {translate(

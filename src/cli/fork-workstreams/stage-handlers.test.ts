@@ -99,10 +99,22 @@ describe('quirky workstream stage commands', () => {
   it('gates all stage verbs on workstream-pipelines.v1', async () => {
     const cases: [string, [string, string | boolean][]][] = [
       ['workstream stage show', []],
-      ['workstream stage launch', [['role', 'work'], ['brief', 'go']]],
+      [
+        'workstream stage launch',
+        [
+          ['role', 'work'],
+          ['brief', 'go']
+        ]
+      ],
       ['workstream stage advance', []],
       ['workstream stage skip', [['reason', 'none']]],
-      ['workstream stage verdict', [['pass', true], ['summary', 'ok']]],
+      [
+        'workstream stage verdict',
+        [
+          ['pass', true],
+          ['summary', 'ok']
+        ]
+      ],
       ['workstream stage handoff', [['note', 'done']]]
     ]
     for (const [command, flags] of cases) {
@@ -187,9 +199,7 @@ describe('quirky workstream stage commands', () => {
       ])
     )
 
-    expect(rpcCalls()).toEqual([
-      ['workstream.stageShow', { id: 'ws_1', stageId: 'review' }]
-    ])
+    expect(rpcCalls()).toEqual([['workstream.stageShow', { id: 'ws_1', stageId: 'review' }]])
   })
 
   it('maps workstream stage launch with all flags', async () => {

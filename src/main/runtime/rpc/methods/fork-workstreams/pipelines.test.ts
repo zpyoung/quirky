@@ -2,7 +2,10 @@ import { mkdtempSync, mkdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AskAnswers, AskStatus } from '../../../../../shared/fork-ask-question-tool/ask-answer-envelope'
+import type {
+  AskAnswers,
+  AskStatus
+} from '../../../../../shared/fork-ask-question-tool/ask-answer-envelope'
 import type { WorkspaceKey } from '../../../../../shared/folder-workspace-types'
 import { DEFAULT_STAGE_LIMITS } from '../../../../../shared/fork-workstreams/workstream-pipeline-schema'
 import type {
@@ -54,7 +57,9 @@ import { bindWorkstreamService } from './workstreams'
 
 const MEMBER_API: WorkspaceKey = 'worktree:repo::/w/api'
 
-function makeStage(overrides: Partial<PipelineStage> & { id: string; name: string }): PipelineStage {
+function makeStage(
+  overrides: Partial<PipelineStage> & { id: string; name: string }
+): PipelineStage {
   return {
     skill: null,
     prompt: `Run ${overrides.name}`,
@@ -222,7 +227,9 @@ describe('pipeline RPC caller matrix and wire projection', () => {
     bindWorkstreamService(runtime, service)
 
     const resolveLocalWorkspace = (workspaceKey: string): ResolvedLocalWorkspace | null =>
-      workspaceKey === MEMBER_API ? { kind: 'git', path: memberDir, repoId: 'repo', branch: 'main' } : null
+      workspaceKey === MEMBER_API
+        ? { kind: 'git', path: memberDir, repoId: 'repo', branch: 'main' }
+        : null
 
     gateRunner = new PipelineGateRunner({
       userDataDir: join(root, 'profile'),
@@ -338,7 +345,11 @@ describe('pipeline RPC caller matrix and wire projection', () => {
       { runtime },
       localCliCtx(),
       orchCtx(),
-      { runtime, caller: { kind: 'paired-device' as const, deviceId: 'cli-1' }, clientKind: 'runtime' as const },
+      {
+        runtime,
+        caller: { kind: 'paired-device' as const, deviceId: 'cli-1' },
+        clientKind: 'runtime' as const
+      },
       failedSessionClaimCtx()
     ]) {
       await expect(
@@ -348,7 +359,11 @@ describe('pipeline RPC caller matrix and wire projection', () => {
         call('pipeline.saveDefinition', { id: 'custom', definition: def }, ctx)
       ).rejects.toMatchObject({ reason: 'caller_not_allowed' })
       await expect(
-        call('pipeline.saveYaml', { id: 'custom', rawYaml: 'id: custom\nname: x\nstages: []\n' }, ctx)
+        call(
+          'pipeline.saveYaml',
+          { id: 'custom', rawYaml: 'id: custom\nname: x\nstages: []\n' },
+          ctx
+        )
       ).rejects.toMatchObject({ reason: 'caller_not_allowed' })
     }
 
@@ -364,25 +379,27 @@ describe('pipeline RPC caller matrix and wire projection', () => {
     const savedDef = pipelineSaveDefinitionResult.parse(
       await call(
         'pipeline.saveDefinition',
-        { id: 'created-one', definition: twoStageDefinition({ id: 'created-one', name: 'Updated' }) },
+        {
+          id: 'created-one',
+          definition: twoStageDefinition({ id: 'created-one', name: 'Updated' })
+        },
         mobileCtx()
       )
     )
     expect(savedDef.pipeline.definition?.name).toBe('Updated')
 
     const savedYaml = pipelineSaveYamlResult.parse(
-      await call('pipeline.saveYaml', { id: 'created-one', rawYaml: savedDef.pipeline.rawYaml }, desktopCtx())
+      await call(
+        'pipeline.saveYaml',
+        { id: 'created-one', rawYaml: savedDef.pipeline.rawYaml },
+        desktopCtx()
+      )
     )
     expect(savedYaml.pipeline.valid).toBe(true)
   })
 
   it('enforces user transport on pipelineApply and pipelineSwitch and projects wire activity', async () => {
-    for (const ctx of [
-      { runtime },
-      localCliCtx(),
-      orchCtx(),
-      failedSessionClaimCtx()
-    ]) {
+    for (const ctx of [{ runtime }, localCliCtx(), orchCtx(), failedSessionClaimCtx()]) {
       await expect(
         call('workstream.pipelineApply', { id: workstream.id, pipelineId: 'custom' }, ctx)
       ).rejects.toMatchObject({ reason: 'caller_not_allowed' })
@@ -396,10 +413,12 @@ describe('pipeline RPC caller matrix and wire projection', () => {
       )
     )
     expect(applied.workstream.pipelineRun?.pipelineId).toBe('custom')
-    expect(applied.workstream.activity.some((entry) => entry.pipelineKind === 'pipeline-applied')).toBe(
+    expect(
+      applied.workstream.activity.some((entry) => entry.pipelineKind === 'pipeline-applied')
+    ).toBe(true)
+    expect(applied.workstream.activity.every((entry) => entry.kind !== 'pipeline-applied')).toBe(
       true
     )
-    expect(applied.workstream.activity.every((entry) => entry.kind !== 'pipeline-applied')).toBe(true)
 
     await expect(
       call(
@@ -423,7 +442,11 @@ describe('pipeline RPC caller matrix and wire projection', () => {
   })
 
   it('enforces orchestrator/stage-session/user caller rules on stage methods', async () => {
-    await call('workstream.pipelineApply', { id: workstream.id, pipelineId: 'custom' }, desktopCtx())
+    await call(
+      'workstream.pipelineApply',
+      { id: workstream.id, pipelineId: 'custom' },
+      desktopCtx()
+    )
 
     const shown = workstreamStageShowResult.parse(
       await call('workstream.stageShow', { id: workstream.id }, localCliCtx())
@@ -442,11 +465,7 @@ describe('pipeline RPC caller matrix and wire projection', () => {
     }
 
     const launchedWork = workstreamStageLaunchResult.parse(
-      await call(
-        'workstream.stageLaunch',
-        { role: 'work', brief: 'Implement' },
-        orchCtx()
-      )
+      await call('workstream.stageLaunch', { role: 'work', brief: 'Implement' }, orchCtx())
     )
     expect(launchedWork.ok).toBe(true)
     if (!launchedWork.ok) {
@@ -473,9 +492,9 @@ describe('pipeline RPC caller matrix and wire projection', () => {
     expect(handedOff.workstream.pipelineRun?.stages.implement?.handoffNote).toBe('Implemented')
 
     // stageAdvance (non-interactive): orchestrator only; refuses bound worker & user
-    await expect(
-      call('workstream.stageAdvance', {}, workCtx)
-    ).rejects.toMatchObject({ reason: 'caller_not_allowed' })
+    await expect(call('workstream.stageAdvance', {}, workCtx)).rejects.toMatchObject({
+      reason: 'caller_not_allowed'
+    })
     await expect(
       call('workstream.stageAdvance', { id: workstream.id }, desktopCtx())
     ).rejects.toMatchObject({ reason: 'caller_not_allowed' })
@@ -588,7 +607,11 @@ describe('pipeline RPC caller matrix and wire projection', () => {
   })
 
   it('enforces relayedFrom verdict only for orchestrator targeting a remote check binding', async () => {
-    await call('workstream.pipelineApply', { id: workstream.id, pipelineId: 'custom' }, desktopCtx())
+    await call(
+      'workstream.pipelineApply',
+      { id: workstream.id, pipelineId: 'custom' },
+      desktopCtx()
+    )
     await call('workstream.stageAdvance', {}, orchCtx())
 
     await service.mutate(workstream.id, (draft) => {

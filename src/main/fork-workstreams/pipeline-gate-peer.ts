@@ -185,9 +185,7 @@ async function buildPeerGateSpec(args: {
   stageRun: StageRunState
   gate: Extract<PipelineStage['gate'], { kind: 'evidence' }>
   member: Member
-}): Promise<
-  { ok: true; spec: PeerGateCheckSpec } | { ok: false; result: MemberGateCheckResult }
-> {
+}): Promise<{ ok: true; spec: PeerGateCheckSpec } | { ok: false; result: MemberGateCheckResult }> {
   const { userDataDir, lockedTests, workstreamId, pipelineRunId, stageRun, gate, member } = args
   const checkWrittenPaths = stageRun.checkWrittenPaths[member.workspaceKey] ?? []
 
@@ -335,8 +333,17 @@ export async function runRemoteMemberGate(args: {
   gate: Extract<PipelineStage['gate'], { kind: 'evidence' }>
   member: Member
 }): Promise<MemberGateCheckResult> {
-  const { userDataDir, lockedTests, peer, workstreamId, pipelineRunId, stageId, stageRun, gate, member } =
-    args
+  const {
+    userDataDir,
+    lockedTests,
+    peer,
+    workstreamId,
+    pipelineRunId,
+    stageId,
+    stageRun,
+    gate,
+    member
+  } = args
   const parsedHost = parseExecutionHostId(member.hostId)
   if (parsedHost?.kind !== 'runtime' || !peer) {
     return {
@@ -413,7 +420,10 @@ export async function runRemoteMemberGate(args: {
     )
     peerResult = memberGateCheckResultSchema.parse(raw)
   } catch (error) {
-    if (isErrorWithCode(error, 'method_not_found') || isErrorWithReason(error, 'method_not_found')) {
+    if (
+      isErrorWithCode(error, 'method_not_found') ||
+      isErrorWithReason(error, 'method_not_found')
+    ) {
       return {
         memberKey: member.workspaceKey,
         hostId: member.hostId,
@@ -439,7 +449,11 @@ export async function runRemoteMemberGate(args: {
     hostId: member.hostId
   }
 
-  if (normalized.status === 'passed' && gate.check === 'test-fails-now' && normalized.lockedContents) {
+  if (
+    normalized.status === 'passed' &&
+    gate.check === 'test-fails-now' &&
+    normalized.lockedContents
+  ) {
     const byteLength = Buffer.byteLength(normalized.lockedContents.utf8, 'utf8')
     if (byteLength > MAX_LOCKED_TEST_BYTES) {
       return {

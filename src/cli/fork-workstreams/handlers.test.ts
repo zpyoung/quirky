@@ -965,7 +965,7 @@ describe('quirky workstream usage errors', () => {
     ],
     ['todo update with nothing to change', 'workstream todo update', [['todo-id', 'todo-1']]],
     ['todo reorder with no ids', 'workstream todo reorder', []],
-    ['attach-file without a worker', 'workstream attach-file', [['path', 'notes.md']]],
+    ['attach-file without a worker', 'workstream attach-file', [['path', 'notes.md']]]
   ])('%s exits 2 without contacting the app', async (_name, command, flags) => {
     const failure = await WORKSTREAM_HANDLERS[command](context(flags)).catch(
       (error: unknown) => error
@@ -1038,7 +1038,6 @@ describe('quirky workstream output', () => {
     expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toEqual(listed)
   })
 })
-
 
 describe('quirky workstream registration', () => {
   it('declares a spec and a manifest key for every handler', () => {

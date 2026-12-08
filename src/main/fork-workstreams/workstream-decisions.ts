@@ -62,7 +62,12 @@ import {
 
 type DecisionRole = 'user' | 'orchestrator' | 'liaison' | 'agent'
 
-export type { DecisionNotice, DecisionTarget, WorkstreamPipelineDecisionParams, WorkstreamStageHooks }
+export type {
+  DecisionNotice,
+  DecisionTarget,
+  WorkstreamPipelineDecisionParams,
+  WorkstreamStageHooks
+}
 export { decisionRequestId }
 
 export type WorkstreamDecisionsDeps<TEffect = unknown> = Omit<DecisionAskDeps, 'workstreams'> & {
@@ -155,7 +160,8 @@ export class WorkstreamDecisions<TEffect = unknown> {
       asks: this.asks,
       now: () => this.deps.now(),
       commitAsked: (workstreamId, askId, change) => this.commitAsked(workstreamId, askId, change),
-      pushActivity: (draft, kind, summary, subject) => this.pushActivity(draft, kind, summary, subject),
+      pushActivity: (draft, kind, summary, subject) =>
+        this.pushActivity(draft, kind, summary, subject),
       signalRequested: (workstreamId, decision) => this.signalRequested(workstreamId, decision)
     }
   }
@@ -469,7 +475,8 @@ export class WorkstreamDecisions<TEffect = unknown> {
         expectedAskId,
         this.isoNow(),
         this.stageRunner,
-        (targetDraft, kind, summary, subject) => this.pushActivity(targetDraft, kind, summary, subject)
+        (targetDraft, kind, summary, subject) =>
+          this.pushActivity(targetDraft, kind, summary, subject)
       )
     })
     if (outcome.settled === null) {

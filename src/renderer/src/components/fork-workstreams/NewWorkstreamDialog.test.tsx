@@ -610,9 +610,7 @@ describe('NewWorkstreamDialog', () => {
       cast: null,
       continueSession: false,
       gate: { kind: 'orchestrator' },
-      rounds: roundsMax
-        ? { mode: 'check-then-fix', max: roundsMax, stopOnNoProgress: true }
-        : null,
+      rounds: roundsMax ? { mode: 'check-then-fix', max: roundsMax, stopOnNoProgress: true } : null,
       inputs: [],
       outputs: [],
       handoffTemplate: null,

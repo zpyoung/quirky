@@ -109,7 +109,10 @@ export class StructuredAgentSessionTurnObserver {
   private readonly notifier: TurnObserverNotifier
 
   constructor(private readonly deps: StructuredAgentSessionTurnObserverDeps) {
-    this.notifier = createTurnObserverNotifier(() => this.deps.turnListener, this.deps.logger)
+    this.notifier = createTurnObserverNotifier(
+      () => this.deps.turnListener,
+      () => this.deps.logger
+    )
   }
 
   /** Resolves once every snapshot and write started so far has finished. */
@@ -369,7 +372,13 @@ export class StructuredAgentSessionTurnObserver {
             'shell-writes-in-folder'
           )
         } else if (files.length > 0 || editedOutside.length > 0) {
-          this.notifier.attributed(sessionId, watched.turnId, before.directory, files, editedOutside)
+          this.notifier.attributed(
+            sessionId,
+            watched.turnId,
+            before.directory,
+            files,
+            editedOutside
+          )
         }
       }
       return
@@ -498,8 +507,6 @@ export class StructuredAgentSessionTurnObserver {
     void settled.finally(() => this.pending.delete(settled))
   }
 }
-
-
 
 /** The observer a host runs: the workspace is the directory the session's agent launches in, and
  *  rows are stamped with the conversation's current fence. */

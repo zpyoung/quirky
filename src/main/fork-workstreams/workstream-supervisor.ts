@@ -364,9 +364,11 @@ export class WorkstreamSupervisor {
   async onSessionDeath(sessionId: string): Promise<void> {
     this.deps.escalations.workerEnded(sessionId)
     if (this.pipelineMonitor) {
-      void Promise.resolve(this.pipelineMonitor.onSessionEnded(sessionId)).catch((error: unknown) => {
-        console.warn('[workstreams] pipeline monitor session end failed', sessionId, error)
-      })
+      void Promise.resolve(this.pipelineMonitor.onSessionEnded(sessionId)).catch(
+        (error: unknown) => {
+          console.warn('[workstreams] pipeline monitor session end failed', sessionId, error)
+        }
+      )
     }
     const exitedAt = this.deps.now()
     const actives = await this.activeRecords()

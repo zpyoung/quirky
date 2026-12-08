@@ -5,18 +5,37 @@ import { formatAgentTypeLabel } from '../../../shared/agent-type-label'
 import { parseExecutionHostId, toRuntimeExecutionHostId } from '../../../shared/execution-host'
 import { WORKSTREAM_LIAISON_RUNTIME_CAPABILITY } from '../../../shared/fork-workstreams/liaison-capability'
 import { WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY } from '../../../shared/fork-workstreams/pipeline-capability'
-import type { PipelineRun, PipelineStage, StageRunState } from '../../../shared/fork-workstreams/workstream-pipeline-types'
-import type { Decision, StandingRule } from '../../../shared/fork-workstreams/workstream-decision-types'
-import { rollupWorkstream, type RollupSessionPhase } from '../../../shared/fork-workstreams/workstream-rollup'
+import type {
+  PipelineRun,
+  PipelineStage,
+  StageRunState
+} from '../../../shared/fork-workstreams/workstream-pipeline-types'
+import type {
+  Decision,
+  StandingRule
+} from '../../../shared/fork-workstreams/workstream-decision-types'
+import {
+  rollupWorkstream,
+  type RollupSessionPhase
+} from '../../../shared/fork-workstreams/workstream-rollup'
 import { isDecisionWaitingOnYou } from '../../../shared/fork-workstreams/workstream-questions'
 import { buildWorkstreamDiversion } from '../../../shared/fork-workstreams/workstream-sidebar-diversion'
-import type { Workstream, WorkstreamRollup } from '../../../shared/fork-workstreams/workstream-types'
+import type {
+  Workstream,
+  WorkstreamRollup
+} from '../../../shared/fork-workstreams/workstream-types'
 import { isStructuredTab } from '../../../shared/structured-agent-session-tab'
 import { structuredAgentSessionPaneKey } from '../../../shared/structured-agent-session-projection'
 import { parseWorkspaceKey } from '../../../shared/workspace-scope'
 import type { DashboardBucket } from '../../../shared/dashboard-snapshot'
-import { dashboardRowBucketProjection, readAgentRowTurnRecords } from '@/components/dashboard/dashboard-row-bucket'
-import { createWorktreeAgentRowsCache, selectWorktreeAgentRowsCached } from '@/components/dashboard/worktree-agent-rows-cache'
+import {
+  dashboardRowBucketProjection,
+  readAgentRowTurnRecords
+} from '@/components/dashboard/dashboard-row-bucket'
+import {
+  createWorktreeAgentRowsCache,
+  selectWorktreeAgentRowsCached
+} from '@/components/dashboard/worktree-agent-rows-cache'
 import { selectRuntimeAgentOrchestrationForWorktree } from '@/components/sidebar/worktree-agent-row-selectors'
 import type { AppState } from '@/store/types'
 
@@ -33,7 +52,20 @@ export type WorkstreamMemberSession = {
 export type WorkstreamsSelectorState = Pick<AppState, 'workstreamsById'>
 
 export type WorkstreamSessionState = WorkstreamsSelectorState &
-  Pick<AppState, 'agentStatusByPaneKey' | 'migrationUnsupportedByPtyId' | 'retainedAgentsByPaneKey' | 'acknowledgedAgentsByPaneKey' | 'runtimeAgentOrchestrationByPaneKey' | 'tabsByWorktree' | 'terminalLayoutsByTabId' | 'ptyIdsByTabId' | 'runtimePaneTitlesByTabId' | 'pendingAsksByPaneKey' | 'agentStatusEpoch'> &
+  Pick<
+    AppState,
+    | 'agentStatusByPaneKey'
+    | 'migrationUnsupportedByPtyId'
+    | 'retainedAgentsByPaneKey'
+    | 'acknowledgedAgentsByPaneKey'
+    | 'runtimeAgentOrchestrationByPaneKey'
+    | 'tabsByWorktree'
+    | 'terminalLayoutsByTabId'
+    | 'ptyIdsByTabId'
+    | 'runtimePaneTitlesByTabId'
+    | 'pendingAsksByPaneKey'
+    | 'agentStatusEpoch'
+  > &
   Partial<Pick<AppState, 'unifiedTabsByWorktree' | 'paneForegroundAgentByPaneKey'>>
 const NO_WORKSTREAMS: WorkstreamsSelectorState['workstreamsById'] = {}
 
@@ -428,9 +460,17 @@ function hostHasCapability(
   capability: string
 ): boolean {
   const host = parseExecutionHostId(hostId)
-  if (host?.kind === 'local') { return true }
-  if (host?.kind !== 'runtime') { return false }
-  return state.runtimeStatusByEnvironmentId?.get(host.environmentId)?.status?.capabilities?.includes(capability) === true
+  if (host?.kind === 'local') {
+    return true
+  }
+  if (host?.kind !== 'runtime') {
+    return false
+  }
+  return (
+    state.runtimeStatusByEnvironmentId
+      ?.get(host.environmentId)
+      ?.status?.capabilities?.includes(capability) === true
+  )
 }
 
 /** Whether the host that owns the workstream advertises the liaison; this machine always does. */
@@ -464,7 +504,9 @@ export function selectStageSummaryById(
 ): WorkstreamStageSummary | null {
   const run = workstream.pipelineRun
   const targetId = stageId ?? run?.currentStageId
-  if (!run || !targetId) { return null }
+  if (!run || !targetId) {
+    return null
+  }
   const stages = run.definition.stages
   const index = stages.findIndex((candidate) => candidate.id === targetId)
   const stage = index !== -1 ? stages[index] : undefined

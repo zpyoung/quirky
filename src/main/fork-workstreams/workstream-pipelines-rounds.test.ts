@@ -206,7 +206,10 @@ describe('WorkstreamPipelines rounds, verdicts, taint, relaunch, and cast', () =
     await h.pipelines.apply('ws_1', { pipelineId: 'cap-test' }, USER_CALLER)
 
     // Add a standing rule for liaison
-    await h.decisions.addRule({ id: 'ws_1', text: 'Accept if only low findings remain' }, { agentSessionId: null })
+    await h.decisions.addRule(
+      { id: 'ws_1', text: 'Accept if only low findings remain' },
+      { agentSessionId: null }
+    )
 
     // Round 1 fail + fix
     const c1 = await h.pipelines.launchSession('ws_1', { role: 'check', brief: 'r1' }, ORCH_CALLER)
@@ -254,9 +257,7 @@ describe('WorkstreamPipelines rounds, verdicts, taint, relaunch, and cast', () =
         { agentSessionId: c1.binding.sessionId }
       )
     ).rejects.toMatchObject({ reason: 'verdict_from_author' })
-    expect(
-      h.getWorkstream().activity.some((a) => a.kind === 'stage-verdict-refused')
-    ).toBe(true)
+    expect(h.getWorkstream().activity.some((a) => a.kind === 'stage-verdict-refused')).toBe(true)
 
     // Clear taint and bump tree fingerprint so c2 can proceed to cap round 2
     await h.mutateWorkstream((draft) => {
@@ -296,7 +297,11 @@ describe('WorkstreamPipelines rounds, verdicts, taint, relaunch, and cast', () =
     expect(h.getWorkstream().pipelineRun?.currentStageId).toBe('code-review')
 
     // Now on required code-review, hit round 2 cap
-    const cr1 = await h.pipelines.launchSession('ws_1', { role: 'check', brief: 'cr1' }, ORCH_CALLER)
+    const cr1 = await h.pipelines.launchSession(
+      'ws_1',
+      { role: 'check', brief: 'cr1' },
+      ORCH_CALLER
+    )
     if (!cr1.ok) {
       throw new Error('expected ok')
     }
@@ -306,7 +311,11 @@ describe('WorkstreamPipelines rounds, verdicts, taint, relaunch, and cast', () =
       { agentSessionId: cr1.binding.sessionId }
     )
     h.treeFingerprints.set(h.apiDir, 'fp_api_3')
-    const cr2 = await h.pipelines.launchSession('ws_1', { role: 'check', brief: 'cr2' }, ORCH_CALLER)
+    const cr2 = await h.pipelines.launchSession(
+      'ws_1',
+      { role: 'check', brief: 'cr2' },
+      ORCH_CALLER
+    )
     if (!cr2.ok) {
       throw new Error('expected ok')
     }
@@ -361,7 +370,9 @@ describe('WorkstreamPipelines rounds, verdicts, taint, relaunch, and cast', () =
 
   it('SC-12 & SC-13: cast-fallback & missing-skill decisions, and switchPipeline withdraws old decisions & carries over passed stages', async () => {
     const h = createHarness({
-      enabledAgents: [{ agent: 'claude', defaultModel: 'claude-sonnet-4-5', isStructuredNativeChat: true }],
+      enabledAgents: [
+        { agent: 'claude', defaultModel: 'claude-sonnet-4-5', isStructuredNativeChat: true }
+      ],
       missingSkills: new Set(['brainstorming'])
     })
     cleanups.push(h.cleanup)
@@ -444,11 +455,7 @@ describe('WorkstreamPipelines rounds, verdicts, taint, relaunch, and cast', () =
       throw new Error('expected no-agent-fits')
     }
     expect(castFail.reason).toBe('no-agent-fits')
-    expect(castFail.decision.options.map((o) => o.id)).toEqual([
-      'allow:claude',
-      'relax',
-      'stop'
-    ])
+    expect(castFail.decision.options.map((o) => o.id)).toEqual(['allow:claude', 'relax', 'stop'])
 
     // Answer allow:claude -> overrides cast for next launch and is consumed
     await h.decisions.answer(
@@ -468,7 +475,11 @@ describe('WorkstreamPipelines rounds, verdicts, taint, relaunch, and cast', () =
     const h = createHarness()
     cleanups.push(h.cleanup)
 
-    await h.pipelines.apply('ws_1', { pipelineId: 'bug-fix', startStageId: 'simplify' }, USER_CALLER)
+    await h.pipelines.apply(
+      'ws_1',
+      { pipelineId: 'bug-fix', startStageId: 'simplify' },
+      USER_CALLER
+    )
 
     // Single-agent Simplify round 1
     const s1 = await h.pipelines.launchSession(
@@ -530,7 +541,9 @@ describe('WorkstreamPipelines rounds, verdicts, taint, relaunch, and cast', () =
       )
     ).rejects.toMatchObject({ reason: 'relaunches_exhausted' })
 
-    const relDec = h.getWorkstream().decisions?.find((d) => d.stage?.kind === 'relaunches-exhausted')
+    const relDec = h
+      .getWorkstream()
+      .decisions?.find((d) => d.stage?.kind === 'relaunches-exhausted')
     expect(relDec).toBeDefined()
 
     // Stop pipeline via decision -> then reopen to allow-more -> resumes pipelineRun to 'running'!
@@ -619,9 +632,7 @@ describe('WorkstreamPipelines rounds, verdicts, taint, relaunch, and cast', () =
         { agentSessionId: check1.binding.sessionId }
       )
     ).rejects.toMatchObject({ reason: 'caller_not_allowed' })
-    expect(
-      h.getWorkstream().activity.some((a) => a.kind === 'stage-verdict-refused')
-    ).toBe(true)
+    expect(h.getWorkstream().activity.some((a) => a.kind === 'stage-verdict-refused')).toBe(true)
 
     // Round-1 PASS + round-2 FAIL -> evaluateReviewerGate must fail in round 2
     await h.mutateWorkstream((draft) => {
@@ -687,9 +698,7 @@ describe('WorkstreamPipelines rounds, verdicts, taint, relaunch, and cast', () =
         { agentSessionId: check1.binding.sessionId }
       )
     ).rejects.toMatchObject({ reason: 'verdict_from_author' })
-    expect(
-      h.getWorkstream().pipelineRun?.stages.review?.sessions[0]?.taintedAsAuthor
-    ).toBe(true)
+    expect(h.getWorkstream().pipelineRun?.stages.review?.sessions[0]?.taintedAsAuthor).toBe(true)
 
     // Clean working tree and launch a fresh check2 session that cleanly records PASS
     h.gitDirty.set(h.apiDir, false)

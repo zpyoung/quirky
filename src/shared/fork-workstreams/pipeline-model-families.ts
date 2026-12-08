@@ -24,7 +24,11 @@ export function familyFromModelString(model: string): ModelFamily {
   const slashIndex = trimmed.lastIndexOf('/')
   const tail = slashIndex === -1 ? trimmed : trimmed.slice(slashIndex + 1)
 
-  if (/^(?:claude(?:$|[-_.])|opus(?:$|[-_.])|sonnet(?:$|[-_.])|haiku(?:$|[-_.])|fable(?:$|[-_.]))/.test(tail)) {
+  if (
+    /^(?:claude(?:$|[-_.])|opus(?:$|[-_.])|sonnet(?:$|[-_.])|haiku(?:$|[-_.])|fable(?:$|[-_.]))/.test(
+      tail
+    )
+  ) {
     return 'claude'
   }
   if (/^(?:gpt-|o1(?:$|[-_.])|o3(?:$|[-_.])|o4(?:$|[-_.])|codex)/.test(tail)) {

@@ -12,11 +12,7 @@ import {
   type EnabledAgentDescriptor
 } from './pipeline-stage-rules'
 import { DEFAULT_STAGE_LIMITS } from './workstream-pipeline-schema'
-import type {
-  PipelineRun,
-  PipelineStage,
-  StageRunState
-} from './workstream-pipeline-types'
+import type { PipelineRun, PipelineStage, StageRunState } from './workstream-pipeline-types'
 
 function makeStage(overrides: Partial<PipelineStage> = {}): PipelineStage {
   return {
@@ -285,7 +281,9 @@ describe('resolveCastFromCandidates', () => {
     })
     expect(localCheck.ok).toBe(false)
     if (!localCheck.ok && localCheck.kind === 'no-agent-fits') {
-      expect(localCheck.options.map((o) => o.id)).toEqual(['relax' in localCheck ? 'relax' : 'stop'])
+      expect(localCheck.options.map((o) => o.id)).toEqual([
+        'relax' in localCheck ? 'relax' : 'stop'
+      ])
     }
 
     const remoteCheck = resolveCastFromCandidates({
@@ -497,7 +495,13 @@ describe('nextNonSkippedHandoff, findingsSignature, and effective caps', () => {
     })
     const evidenceStage = makeStage({
       rounds: null,
-      gate: { kind: 'evidence', check: 'tests-pass', command: 'pnpm test', timeoutSeconds: 600, attempts: 4 }
+      gate: {
+        kind: 'evidence',
+        check: 'tests-pass',
+        command: 'pnpm test',
+        timeoutSeconds: 600,
+        attempts: 4
+      }
     })
     const state = makeStageState('s', { extraRounds: 2, extraAttempts: 3, extraRelaunches: 1 })
 

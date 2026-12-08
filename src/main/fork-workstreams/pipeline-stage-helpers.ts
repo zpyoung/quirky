@@ -192,7 +192,10 @@ export function findStageAndState(
   return { stage, state, index }
 }
 
-export function resolveStageInputsContext(run: PipelineRun, stage: PipelineStage): StageBriefContext {
+export function resolveStageInputsContext(
+  run: PipelineRun,
+  stage: PipelineStage
+): StageBriefContext {
   const resolvedInputs: Record<string, string | null> = {}
   const missingInputs: string[] = []
 
@@ -251,7 +254,11 @@ export function findContinueSessionCandidate(args: {
     binding.model === model &&
     (memberKey === null || binding.memberKey === null || binding.memberKey === memberKey)
 
-  if (role === 'fix' && stage.rounds?.mode === 'check-then-fix' && stage.rounds.fix?.continueSession) {
+  if (
+    role === 'fix' &&
+    stage.rounds?.mode === 'check-then-fix' &&
+    stage.rounds.fix?.continueSession
+  ) {
     for (let i = stageState.sessions.length - 1; i >= 0; i -= 1) {
       const candidate = stageState.sessions[i]!
       if (candidate.role === 'fix' && matches(candidate)) {
@@ -339,7 +346,6 @@ export function findUnsettledStageDecision(
   )
 }
 
-
 export function resolveOutputAbsolutePath(
   workstream: Workstream,
   outputPath: string,
@@ -382,7 +388,8 @@ export function buildStageDecisionQuestion(args: {
           : `Approve ${stage.name} (remote check)?${detail}`
       }
       if (args.degradedFrom && args.degradedFrom.length > 0) {
-        const names = args.memberKeys && args.memberKeys.length > 0 ? args.memberKeys.join(', ') : 'members'
+        const names =
+          args.memberKeys && args.memberKeys.length > 0 ? args.memberKeys.join(', ') : 'members'
         return args.mergedHandoff
           ? `Mark ${stage.name} and its handoff done for ${names}?`
           : `Mark ${stage.name} done for ${names}?`

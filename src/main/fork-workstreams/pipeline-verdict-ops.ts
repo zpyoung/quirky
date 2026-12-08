@@ -172,7 +172,10 @@ export async function recordVerdict(
         stage.id,
         `caller ${caller.agentSessionId} is not orchestrator`
       )
-      throw workstreamError('caller_not_allowed', 'Only the orchestrator can relay remote verdicts.')
+      throw workstreamError(
+        'caller_not_allowed',
+        'Only the orchestrator can relay remote verdicts.'
+      )
     }
     targetBinding = state.sessions.findLast(
       (s) =>
@@ -336,7 +339,10 @@ export async function recordVerdict(
         'Check session binding is no longer active for the current round.'
       )
     }
-    if (relayedBy === null && (isAuthor(draft, targetBinding.sessionId) || draftBinding.taintedAsAuthor)) {
+    if (
+      relayedBy === null &&
+      (isAuthor(draft, targetBinding.sessionId) || draftBinding.taintedAsAuthor)
+    ) {
       throw workstreamError(
         'verdict_from_author',
         `Session ${targetBinding.sessionId} is an author and cannot record a reviewer verdict.`

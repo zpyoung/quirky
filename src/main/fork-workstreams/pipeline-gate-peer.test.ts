@@ -133,10 +133,7 @@ function makeMember(
   }
 }
 
-function makeWorkstream(
-  members: Member[] = [makeMember()],
-  pipelineRunId = 'prun_01'
-): Workstream {
+function makeWorkstream(members: Member[] = [makeMember()], pipelineRunId = 'prun_01'): Workstream {
   return {
     schemaVersion: 1,
     id: 'ws_01',
@@ -213,7 +210,9 @@ describe('PipelineGateRunner peer, overlay, symlink, and restore', () => {
     rmSync(root, { recursive: true, force: true })
   })
 
-  function createRunner(overrides: Partial<ConstructorParameters<typeof PipelineGateRunner>[0]> = {}) {
+  function createRunner(
+    overrides: Partial<ConstructorParameters<typeof PipelineGateRunner>[0]> = {}
+  ) {
     return new PipelineGateRunner({
       userDataDir,
       tempRootDir: join(root, 'tmp-gates'),
@@ -352,7 +351,9 @@ describe('PipelineGateRunner peer, overlay, symlink, and restore', () => {
   })
 
   it('dispatches peer checks with capability negotiation, timeout calculation, checkWrittenPaths round-trip, and startup cleanup', async () => {
-    const baseOid = initRepo(repoDir, { 'repro.test.js': 'console.log("      Tests  1 failed (1)"); process.exit(1)\n' })
+    const baseOid = initRepo(repoDir, {
+      'repro.test.js': 'console.log("      Tests  1 failed (1)"); process.exit(1)\n'
+    })
     workspaces.set('worktree:remote-wt', {
       kind: 'git',
       path: repoDir,
@@ -381,7 +382,12 @@ describe('PipelineGateRunner peer, overlay, symlink, and restore', () => {
 
     const reproRes = await owningRunner.runGate({
       workstream: remoteWs,
-      stage: makeStage({ kind: 'evidence', check: 'test-fails-now', timeoutSeconds: 45, attempts: 3 }),
+      stage: makeStage({
+        kind: 'evidence',
+        check: 'test-fails-now',
+        timeoutSeconds: 45,
+        attempts: 3
+      }),
       stageRun: makeStageRun({
         declaredTest: {
           memberKey: 'worktree:remote-wt',
@@ -418,7 +424,13 @@ describe('PipelineGateRunner peer, overlay, symlink, and restore', () => {
     ])
     const reuseRes = await owningRunner.runGate({
       workstream: remoteWs,
-      stage: makeStage({ kind: 'evidence', check: 'shell', command: 'exit 0', timeoutSeconds: 10, attempts: 3 }),
+      stage: makeStage({
+        kind: 'evidence',
+        check: 'shell',
+        command: 'exit 0',
+        timeoutSeconds: 10,
+        attempts: 3
+      }),
       stageRun: makeStageRun({
         checkWrittenPaths: { 'worktree:remote-wt': writeRes[0].newCheckWrittenPaths! }
       }),
@@ -428,7 +440,11 @@ describe('PipelineGateRunner peer, overlay, symlink, and restore', () => {
     rmSync(join(repoDir, 'peer-out.txt'))
 
     // 3. Peer fails-at-base-passes-now when Reproduce skipped omits locked and peer reads HEAD.
-    writeFileSync(join(repoDir, 'repro.test.js'), 'console.log("      Tests  1 passed (1)"); process.exit(0)\n', 'utf8')
+    writeFileSync(
+      join(repoDir, 'repro.test.js'),
+      'console.log("      Tests  1 passed (1)"); process.exit(0)\n',
+      'utf8'
+    )
     runGit(repoDir, ['add', 'repro.test.js'])
     runGit(repoDir, ['commit', '-m', 'update test to pass'])
     writeFileSync(join(repoDir, 'fixed.flag'), 'yes\n', 'utf8')
@@ -464,7 +480,13 @@ describe('PipelineGateRunner peer, overlay, symlink, and restore', () => {
     capabilities = []
     const unsupportedRes = await owningRunner.runGate({
       workstream: remoteWs,
-      stage: makeStage({ kind: 'evidence', check: 'shell', command: 'exit 0', timeoutSeconds: 10, attempts: 3 }),
+      stage: makeStage({
+        kind: 'evidence',
+        check: 'shell',
+        command: 'exit 0',
+        timeoutSeconds: 10,
+        attempts: 3
+      }),
       stageRun: makeStageRun(),
       members: [remoteMember]
     })
@@ -484,7 +506,13 @@ describe('PipelineGateRunner peer, overlay, symlink, and restore', () => {
     })
     const unreachableRes = await unreachableRunner.runGate({
       workstream: remoteWs,
-      stage: makeStage({ kind: 'evidence', check: 'shell', command: 'exit 0', timeoutSeconds: 10, attempts: 3 }),
+      stage: makeStage({
+        kind: 'evidence',
+        check: 'shell',
+        command: 'exit 0',
+        timeoutSeconds: 10,
+        attempts: 3
+      }),
       stageRun: makeStageRun(),
       members: [remoteMember]
     })
@@ -556,7 +584,12 @@ describe('PipelineGateRunner peer, overlay, symlink, and restore', () => {
     runGit(repoDir, ['add', 'base-only-dir/base-only.test.js'])
     runGit(repoDir, ['commit', '-m', 'replace base-only-dir'])
 
-    workspaces.set('worktree:wt-1', { kind: 'git', path: repoDir, repoId: 'repo-1', branch: 'feat/test' })
+    workspaces.set('worktree:wt-1', {
+      kind: 'git',
+      path: repoDir,
+      repoId: 'repo-1',
+      branch: 'feat/test'
+    })
     const { sha256 } = await new PipelineLockedTests(userDataDir).save({
       workstreamId: 'ws_01',
       pipelineRunId: 'prun_01',
@@ -565,13 +598,27 @@ describe('PipelineGateRunner peer, overlay, symlink, and restore', () => {
     })
     const runner = createRunner()
     const ws = makeWorkstream()
-    const reproStage = makeStage({ kind: 'evidence', check: 'test-fails-now', timeoutSeconds: 10, attempts: 3 })
-    const fixStage = makeStage({ kind: 'evidence', check: 'fails-at-base-passes-now', timeoutSeconds: 10, attempts: 3 }, 'fix')
+    const reproStage = makeStage({
+      kind: 'evidence',
+      check: 'test-fails-now',
+      timeoutSeconds: 10,
+      attempts: 3
+    })
+    const fixStage = makeStage(
+      { kind: 'evidence', check: 'fails-at-base-passes-now', timeoutSeconds: 10, attempts: 3 },
+      'fix'
+    )
 
     const reproRes = await runner.runGate({
       workstream: ws,
       stage: reproStage,
-      stageRun: makeStageRun({ declaredTest: { memberKey: 'worktree:wt-1', command: 'printf "      Tests  1 failed (1)\\n"; exit 1', testFilePath: 'linked.test.js' } }),
+      stageRun: makeStageRun({
+        declaredTest: {
+          memberKey: 'worktree:wt-1',
+          command: 'printf "      Tests  1 failed (1)\\n"; exit 1',
+          testFilePath: 'linked.test.js'
+        }
+      }),
       members: ws.members
     })
     expect(reproRes[0].status).toBe('check-error')
@@ -587,7 +634,14 @@ describe('PipelineGateRunner peer, overlay, symlink, and restore', () => {
         stageRun: makeStageRun({
           stageId: 'fix',
           startingCommitByMember: { 'worktree:wt-1': baseOid },
-          lockedTest: { memberKey: 'worktree:wt-1', hostId: LOCAL_EXECUTION_HOST_ID, command: `node ${testFilePath}`, testFilePath, commitOid: baseOid, contentsSha256: sha256 }
+          lockedTest: {
+            memberKey: 'worktree:wt-1',
+            hostId: LOCAL_EXECUTION_HOST_ID,
+            command: `node ${testFilePath}`,
+            testFilePath,
+            commitOid: baseOid,
+            contentsSha256: sha256
+          }
         }),
         members: ws.members
       })
@@ -598,13 +652,29 @@ describe('PipelineGateRunner peer, overlay, symlink, and restore', () => {
 
   it('aborts restore and leaves tracked edits intact when saving the recovery patch fails', async () => {
     initRepo(repoDir, { 'tracked.txt': 'original\n' })
-    workspaces.set('worktree:wt-1', { kind: 'git', path: repoDir, repoId: 'repo-1', branch: 'feat/test' })
+    workspaces.set('worktree:wt-1', {
+      kind: 'git',
+      path: repoDir,
+      repoId: 'repo-1',
+      branch: 'feat/test'
+    })
     const runner = createRunner()
     const ws = makeWorkstream()
-    const stage = makeStage({ kind: 'evidence', check: 'shell', command: 'echo "kept-on-failure" > tracked.txt', timeoutSeconds: 10, attempts: 3 })
+    const stage = makeStage({
+      kind: 'evidence',
+      check: 'shell',
+      command: 'echo "kept-on-failure" > tracked.txt',
+      timeoutSeconds: 10,
+      attempts: 3
+    })
 
     runGit(repoDir, ['config', 'diff.external', '/usr/bin/false'])
-    const diffFailRes = await runner.runGate({ workstream: ws, stage, stageRun: makeStageRun(), members: ws.members })
+    const diffFailRes = await runner.runGate({
+      workstream: ws,
+      stage,
+      stageRun: makeStageRun(),
+      members: ws.members
+    })
     expect(diffFailRes[0].status).toBe('check-error')
     expect(readFileSync(join(repoDir, 'tracked.txt'), 'utf8')).toBe('kept-on-failure\n')
 
@@ -614,7 +684,12 @@ describe('PipelineGateRunner peer, overlay, symlink, and restore', () => {
     mkdirSync(wsRestoreParent, { recursive: true })
     writeFileSync(join(wsRestoreParent, 'gate-restores'), 'blocking-file', 'utf8')
 
-    const writeFailRes = await runner.runGate({ workstream: ws, stage, stageRun: makeStageRun(), members: ws.members })
+    const writeFailRes = await runner.runGate({
+      workstream: ws,
+      stage,
+      stageRun: makeStageRun(),
+      members: ws.members
+    })
     expect(writeFailRes[0].status).toBe('check-error')
     expect(readFileSync(join(repoDir, 'tracked.txt'), 'utf8')).toBe('kept-on-failure\n')
   })
@@ -628,13 +703,17 @@ describe('PipelineGateRunner peer, overlay, symlink, and restore', () => {
     const peerRunsDir = join(userDataDir, 'workstream-pipelines', 'peer-gate-runs')
     mkdirSync(peerRunsDir, { recursive: true })
     const intentFile = join(peerRunsDir, `${sha256Hex('worktree:remote-wt')}.json`)
-    writeFileSync(intentFile, JSON.stringify({
-      workspaceKey: 'worktree:remote-wt',
-      memberPath: repoDir,
-      startedAt: '2026-12-07T00:00:00.000Z',
-      tempWorktrees: [],
-      overlay: { memberKey: 'worktree:remote-wt', path: 'repro.test.js' }
-    }), 'utf8')
+    writeFileSync(
+      intentFile,
+      JSON.stringify({
+        workspaceKey: 'worktree:remote-wt',
+        memberPath: repoDir,
+        startedAt: '2026-12-07T00:00:00.000Z',
+        tempWorktrees: [],
+        overlay: { memberKey: 'worktree:remote-wt', path: 'repro.test.js' }
+      }),
+      'utf8'
+    )
 
     const remoteRunner = createRunner()
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
@@ -663,13 +742,17 @@ describe('PipelineGateRunner peer, overlay, symlink, and restore', () => {
     const peerRunsDir = join(userDataDir, 'workstream-pipelines', 'peer-gate-runs')
     mkdirSync(peerRunsDir, { recursive: true })
     const intentFile = join(peerRunsDir, `${sha256Hex('worktree:remote-wt')}.json`)
-    writeFileSync(intentFile, JSON.stringify({
-      workspaceKey: 'worktree:remote-wt',
-      memberPath: repoDir,
-      startedAt: '2026-12-07T00:00:00.000Z',
-      tempWorktrees: [],
-      overlay: { memberKey: 'worktree:remote-wt', path: 'repro.test.js' }
-    }), 'utf8')
+    writeFileSync(
+      intentFile,
+      JSON.stringify({
+        workspaceKey: 'worktree:remote-wt',
+        memberPath: repoDir,
+        startedAt: '2026-12-07T00:00:00.000Z',
+        tempWorktrees: [],
+        overlay: { memberKey: 'worktree:remote-wt', path: 'repro.test.js' }
+      }),
+      'utf8'
+    )
 
     const remoteRunner = createRunner()
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
@@ -695,15 +778,22 @@ describe('PipelineGateRunner peer, overlay, symlink, and restore', () => {
 
     const baseOid = initRepo(repoDir, {
       'app.txt': 'v1\n',
-      'repro.test.js': 'if (require("node:fs").readFileSync("app.txt","utf8").trim() !== "v2") { console.log("      Tests  1 failed (1)"); process.exit(1); }\n'
+      'repro.test.js':
+        'if (require("node:fs").readFileSync("app.txt","utf8").trim() !== "v2") { console.log("      Tests  1 failed (1)"); process.exit(1); }\n'
     })
     writeFileSync(join(repoDir, 'app.txt'), 'v2\n', 'utf8')
     writeFileSync(join(repoDir, 'repro.test.js'), 'process.exit(0)\n', 'utf8')
     runGit(repoDir, ['add', 'app.txt', 'repro.test.js'])
     runGit(repoDir, ['commit', '-m', 'fix and modify test'])
 
-    workspaces.set('worktree:wt-1', { kind: 'git', path: repoDir, repoId: 'repo-1', branch: 'feat/test' })
-    const lockedUtf8 = 'if (require("node:fs").readFileSync("app.txt","utf8").trim() !== "v2") { console.log("      Tests  1 failed (1)"); process.exit(1); }\n'
+    workspaces.set('worktree:wt-1', {
+      kind: 'git',
+      path: repoDir,
+      repoId: 'repo-1',
+      branch: 'feat/test'
+    })
+    const lockedUtf8 =
+      'if (require("node:fs").readFileSync("app.txt","utf8").trim() !== "v2") { console.log("      Tests  1 failed (1)"); process.exit(1); }\n'
     const { sha256 } = await new PipelineLockedTests(userDataDir).save({
       workstreamId: 'ws_01',
       pipelineRunId: 'prun_01',
@@ -724,7 +814,10 @@ describe('PipelineGateRunner peer, overlay, symlink, and restore', () => {
       stageId: 'reproduce',
       lockedTest
     })
-    const fixStage = makeStage({ kind: 'evidence', check: 'fails-at-base-passes-now', timeoutSeconds: 10, attempts: 3 }, 'fix')
+    const fixStage = makeStage(
+      { kind: 'evidence', check: 'fails-at-base-passes-now', timeoutSeconds: 10, attempts: 3 },
+      'fix'
+    )
 
     let swapped = false
     const res = await runner.runGate({

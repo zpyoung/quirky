@@ -97,7 +97,8 @@
           "advanceMissingOutputs": "Missing declared outputs: {{outputs}}",
           "advanceGateFailed": "Gate did not pass yet.",
           "handoffFrom": "Handoff from {{stage}} →",
-          "completedNote": "Bot and human review after the PR aren't part of this pipeline yet."
+          "completedNote": "Bot and human review after the PR aren't part of this pipeline yet.",
+          "stagePassedRounds": "{{count}} rounds · PASS"
         },
         "stageSheet": {
           "title": "{{name}} · stage {{index}} of {{total}}",
@@ -134,7 +135,8 @@
           "skipReasonPlaceholder": "Why is this stage being skipped?",
           "skipConfirm": "Skip stage",
           "skipCancel": "Cancel",
-          "skipDefaultReason": "Skipped by user"
+          "skipDefaultReason": "Skipped by user",
+          "roundFindings": "{{count}} findings"
         },
         "changeDialog": {
           "title": "Change pipeline",
@@ -155,7 +157,9 @@
           "cancel": "Cancel",
           "apply": "Apply",
           "applying": "Applying…",
-          "applyFailed": "Couldn’t update the pipeline. Try again."
+          "applyFailed": "Couldn’t update the pipeline. Try again.",
+          "runningWarningSessions": "{{count}} running sessions will stop",
+          "runningWarningDecisions": "{{count}} open stage decisions will be withdrawn"
         }
       }
     }
@@ -204,7 +208,235 @@
       "limitsHardLabel": "Hard limit (minutes)",
       "limitsIdleLabel": "Idle after (minutes)",
       "limitsNoProgressLabel": "No progress after (minutes)",
-      "limitsRelaunchesLabel": "Relaunches"
+      "limitsRelaunchesLabel": "Relaunches",
+      "canvas": {
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out",
+        "fit": "Fit",
+        "addStage": "Stage",
+        "moveStageLeft": "Move stage earlier",
+        "moveStageRight": "Move stage later",
+        "removeStage": "Remove selected stage",
+        "legendWork": "Work",
+        "legendCheck": "Check",
+        "legendFix": "Fix",
+        "legendEvidence": "Evidence",
+        "legendYou": "You",
+        "legendReviewer": "Reviewer",
+        "legendOrchestrator": "Orchestrator",
+        "ariaLabel": "Pipeline stages from left to right; each gate is a diamond with Yes and No exits.",
+        "hint": "Drag to pan · click a stage, gate, or skip path to edit · Esc closes"
+      },
+      "cast": {
+        "kind": "Cast {{index}} kind",
+        "kindAgent": "Agent",
+        "kindRule": "Rule",
+        "agent": "Cast {{index}} agent",
+        "model": "Cast {{index}} model",
+        "agentDefault": "Agent default",
+        "effort": "Cast {{index}} effort",
+        "effortDefault": "Default",
+        "rule": "Cast {{index}} rule",
+        "moveUp": "Move cast {{index}} up",
+        "moveDown": "Move cast {{index}} down",
+        "remove": "Remove cast {{index}}",
+        "useDefault": "Use default",
+        "workstreamDefault": "Workstream default worker agent",
+        "customize": "Customize cast",
+        "addFallback": "Add fallback",
+        "fallbackHint": "Tried in order; if none fits, Quirky asks you.",
+        "ruleOption": {
+          "different-family": "Different family from authors",
+          "cheap-tier": "Cheap tier",
+          "strong-tier": "Strong tier",
+          "any": "Any enabled agent"
+        }
+      },
+      "create": {
+        "nameRequired": "Pipeline name is required.",
+        "invalidId": "ID must start with a lowercase letter or digit and use only lowercase letters, digits, _ or -.",
+        "title": "New pipeline",
+        "description": "Start from a built-in template or a blank stage.",
+        "startFrom": "Start from",
+        "name": "Name",
+        "id": "File ID",
+        "creating": "Creating…",
+        "submit": "Create pipeline"
+      },
+      "loading": "Loading pipelines…",
+      "unavailable": "Workstream pipelines are not available on this host.",
+      "tabsLabel": "Pipelines",
+      "pipelineHasErrors": "has errors",
+      "editorMode": "Editor view",
+      "viewForm": "Form",
+      "viewYaml": "YAML",
+      "discard": "Discard changes",
+      "invalidNote": "This pipeline can't be picked for new workstreams until it's fixed. Running workstreams keep their own copy and aren't affected.",
+      "meta": {
+        "name": "Name",
+        "namePlaceholder": "e.g. Hotfix",
+        "defaultFor": "Default for issue kinds",
+        "defaultForDescription": "Preselected in New workstream for these kinds. One pipeline per kind.",
+        "description": "Description",
+        "descriptionPlaceholder": "Short summary of when to use this pipeline"
+      },
+      "yamlHint": "Same file as the form. Edits made here or by hand in the file stay in sync.",
+      "unparseableFormFallback": "The YAML file has syntax errors that prevent rendering the canvas.",
+      "switchToYaml": "Edit in YAML view",
+      "empty": "No pipelines in this profile yet.",
+      "gate": {
+        "attemptsError": "Must be 1–10",
+        "kind": "Gate kind",
+        "check": "Built-in check",
+        "command": "Command",
+        "timeout": "Timeout",
+        "timeoutDescription": "Maximum seconds per member check.",
+        "attempts": "Attempts before asking you",
+        "attemptsDescription": "Allowed gate retries (1–10).",
+        "attemptsDisabledForRounds": "Rounds stages use the round cap instead.",
+        "failedTestPattern": "Failed test pattern",
+        "failedTestPatternDescription": "Regex to identify a failing test run in custom runner output.",
+        "approvalDescription": "Becomes a decision in the workstream. The liaison may settle it from your standing rules unless the stage is required.",
+        "reviewerDescription": "Passes when a check session that is not an author records PASS.",
+        "orchestratorDescription": "Passes when the orchestrator asks to advance. Use for low-stakes stages only.",
+        "kindOption": {
+          "evidence": "Evidence check",
+          "approval": "Your approval",
+          "reviewer": "Reviewer verdict",
+          "orchestrator": "Orchestrator's word"
+        },
+        "checkOption": {
+          "test-fails-now": "Test fails now",
+          "fails-at-base-passes-now": "Fails at base, passes now",
+          "tests-pass": "Tests pass",
+          "draft-pr-open": "Draft PR open",
+          "shell": "Custom shell command"
+        }
+      },
+      "popover": {
+        "ariaLabel": "Stage settings",
+        "close": "Close",
+        "tabs": "Stage settings sections"
+      },
+      "stage": {
+        "name": "Stage name",
+        "id": "Stage id",
+        "moveEarlier": "Move stage earlier",
+        "moveLater": "Move stage later",
+        "duplicate": "Duplicate stage",
+        "delete": "Delete stage"
+      },
+      "tabHasError": "has an error",
+      "instructions": {
+        "skill": "Skill",
+        "prompt": "Prompt",
+        "promptPlaceholder": "Instructions appended after the skill, or used alone.",
+        "interactive": "Interactive",
+        "interactiveDescription": "You work directly in the session (such as Brainstorm).",
+        "cast": "Cast",
+        "castDescription": "Agent, model and effort, or a rule with ordered fallbacks.",
+        "continueSession": "Continue previous session",
+        "continueSessionDescription": "Reuse the previous stage's session when it uses the same agent.",
+        "roundsCastNote": "This stage runs in rounds, so cast and session continuation are configured on the Rounds tab."
+      },
+      "io": {
+        "inputs": "Inputs from earlier stages",
+        "noEarlierOutputs": "No earlier stages declare named outputs yet.",
+        "outputs": "Declared outputs",
+        "addOutput": "Add output",
+        "noOutputs": "No required files besides the handoff note.",
+        "outputKey": "Output {{index}} key",
+        "outputPath": "Output {{index}} path",
+        "removeOutput": "Remove output {{index}}"
+      },
+      "handoff": {
+        "template": "Handoff template",
+        "templatePlaceholder": "e.g. Summary of changes, open questions, what to watch.",
+        "approval": "Require handoff approval",
+        "approvalDescription": "Ask for your approval of the handoff note before the next stage opens."
+      },
+      "skip": {
+        "conditions": "Skip conditions",
+        "addCondition": "Add condition",
+        "noConditions": "No automatic skip conditions. The orchestrator can still request a skip as a decision.",
+        "conditionKind": "Skip condition {{index}} kind",
+        "lines": "Skip condition {{index}} lines",
+        "glob": "Skip condition {{index}} glob",
+        "command": "Skip condition {{index}} command",
+        "remove": "Remove skip condition {{index}}",
+        "required": "Required stage",
+        "requiredDescription": "Only you can skip this stage or pass it without its gate.",
+        "kind": {
+          "diff-lines-lt": "Diff lines under",
+          "changed-files-match": "Changed files match glob",
+          "workspace-kind": "Workspace kind is folder",
+          "shell": "Shell command exits 0"
+        }
+      },
+      "rounds": {
+        "promptPlaceholder": "Instructions for this role…",
+        "continueFixSession": "Continue previous fix session",
+        "continueFixSessionDescription": "Reuse the prior fix session when it uses the same agent.",
+        "maxError": "Must be 1–10",
+        "enable": "Run in rounds",
+        "enableDescription": "Repeat check-then-fix pairs or single-agent iterations up to the cap.",
+        "mode": "Round mode",
+        "max": "Max rounds",
+        "maxDescription": "Round cap (1–10).",
+        "stopOnNoProgress": "Stop on no progress",
+        "stopOnNoProgressDescription": "End rounds early when a round changes nothing or repeats the same findings.",
+        "checkTitle": "Check",
+        "checkSubtitle": "finds issues",
+        "fixTitle": "Fix",
+        "fixSubtitle": "addresses findings",
+        "agentTitle": "Agent",
+        "agentSubtitle": "runs each round"
+      },
+      "skill": {
+        "none": "None (prompt only)",
+        "search": "Search or enter skill…",
+        "empty": "No matching skills",
+        "useCustom": "Use"
+      },
+      "search": {
+        "stages": "Pipeline stages and gates",
+        "stagesDescription": "Configure workstream stages, agent casts, evidence gates, rounds, handoffs, skip conditions, and limits."
+      },
+      "limits": {
+        "softMinutes": "Soft limit (minutes)",
+        "softMinutesDescription": "When Quirky tells the orchestrator a session is running long.",
+        "hardMinutes": "Hard limit (minutes)",
+        "hardMinutesDescription": "When Quirky interrupts the turn and asks you (must exceed soft limit).",
+        "idleMinutes": "Idle limit (minutes)",
+        "idleMinutesDescription": "Minutes of inactivity while working before notifying the orchestrator.",
+        "noProgressMinutes": "No-progress window (minutes)",
+        "noProgressMinutesDescription": "Minutes without a file change on editing roles.",
+        "relaunches": "Relaunches",
+        "relaunchesDescription": "Automatic session relaunches after crash or stall (0–10)."
+      },
+      "starter": {
+        "feature": {
+          "title": "Feature",
+          "description": "Brainstorm → Spec → Implement → Simplify → Review → Draft PR"
+        },
+        "bug-fix": {
+          "title": "Bug fix",
+          "description": "Reproduce → Fix → Simplify → Review → Draft PR"
+        },
+        "blank": {
+          "title": "Blank",
+          "description": "Single Work stage to customize from scratch"
+        }
+      },
+      "tabs": {
+        "instructions": "Instructions",
+        "gate": "Gate",
+        "rounds": "Rounds",
+        "io": "Inputs & outputs",
+        "handoff": "Handoff",
+        "skip": "Skip",
+        "limits": "Limits"
+      }
     }
   }
 }

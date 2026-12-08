@@ -46,12 +46,10 @@ export type PipelineMonitorDeps = {
       params: WorkstreamPipelineDecisionParams
     ): Promise<{ decision: Decision }>
   }
-  signal(
-    workstreamId: string,
-    signal: WorkstreamSignal,
-    target?: 'orchestrator' | 'liaison'
-  ): void
-  observeSession: (binding: StageSessionBinding) => Promise<ObservedStageSession> | ObservedStageSession
+  signal(workstreamId: string, signal: WorkstreamSignal, target?: 'orchestrator' | 'liaison'): void
+  observeSession: (
+    binding: StageSessionBinding
+  ) => Promise<ObservedStageSession> | ObservedStageSession
   readPendingPrompt?: (
     sessionId: string
   ) => Promise<PendingPromptInfo | null> | PendingPromptInfo | null
@@ -59,10 +57,7 @@ export type PipelineMonitorDeps = {
     workspaceKey: string
   ) => Promise<ResolvedLocalWorkspace | null> | ResolvedLocalWorkspace | null
   readTreeFingerprint?: (directory: string) => Promise<string | null>
-  readPeerMemberState?: (
-    hostId: string,
-    workspaceKey: string
-  ) => Promise<PeerMemberState | null>
+  readPeerMemberState?: (hostId: string, workspaceKey: string) => Promise<PeerMemberState | null>
   cancelTurn: (sessionId: string, turnId?: string) => Promise<unknown>
   stopTerminalTurn: (sessionId: string) => Promise<unknown>
   oldestUnreadSignalAt: (runId: string) => Promise<number | null> | number | null
@@ -200,8 +195,7 @@ export class PipelineMonitor {
       const isCurrentStage = run.currentStageId === stageId
       const currentState = run.stages[stageId]
       const stageStillOpen =
-        isCurrentStage &&
-        (currentState?.status === 'open' || currentState?.status === 'in-round')
+        isCurrentStage && (currentState?.status === 'open' || currentState?.status === 'in-round')
 
       await this.deps.workstreams.mutate(workstreamId, (draft) => {
         const draftRun = draft.pipelineRun

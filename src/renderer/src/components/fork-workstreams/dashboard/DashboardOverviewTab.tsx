@@ -9,11 +9,11 @@ import {
   selectWorkstreamPipelinesCapable,
   selectWorkstreamRollup
 } from '@/fork-workstreams/workstream-selectors'
+import { selectStageDecisions, selectStageStuckSummary } from '@/fork-workstreams/workstreams-slice'
 import {
-  selectStageDecisions,
-  selectStageStuckSummary
-} from '@/fork-workstreams/workstreams-slice'
-import { effectiveAttempts, effectiveRoundCap } from '../../../../../shared/fork-workstreams/pipeline-stage-rules'
+  effectiveAttempts,
+  effectiveRoundCap
+} from '../../../../../shared/fork-workstreams/pipeline-stage-rules'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { isTerminalAskStatus } from '../../../../../shared/fork-ask-question-tool/ask-answer-envelope'

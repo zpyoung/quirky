@@ -41,12 +41,13 @@ describe('WorkstreamPipelines', () => {
     expect(h.getWorkstream().pipelineRun?.definition.stages[3]?.rounds?.max).toBe(3)
 
     // Liaison received pipeline-applied, orchestrator received pipeline-applied & stage-opened
-    expect(
-      h.signals.filter((s) => s.target === 'liaison').map((s) => s.signal.kind)
-    ).toEqual(['pipeline-applied'])
-    expect(
-      h.signals.filter((s) => s.target === 'orchestrator').map((s) => s.signal.kind)
-    ).toEqual(['pipeline-applied', 'stage-opened'])
+    expect(h.signals.filter((s) => s.target === 'liaison').map((s) => s.signal.kind)).toEqual([
+      'pipeline-applied'
+    ])
+    expect(h.signals.filter((s) => s.target === 'orchestrator').map((s) => s.signal.kind)).toEqual([
+      'pipeline-applied',
+      'stage-opened'
+    ])
 
     // Invalid pipeline rejected with pipeline_invalid
     h.library.broken = {
@@ -64,7 +65,12 @@ describe('WorkstreamPipelines', () => {
   })
 
   it('SC-7, SC-8, SC-9: required skip floor, merged/separate handoffApproval, and interactive stage launch + advance', async () => {
-    const h = createHarness({ members: [], anchorRepoId: 'repo-anchor', anchorRepoPath: '/tmp/anchor-repo', liaisonEnabled: false })
+    const h = createHarness({
+      members: [],
+      anchorRepoId: 'repo-anchor',
+      anchorRepoPath: '/tmp/anchor-repo',
+      liaisonEnabled: false
+    })
     cleanups.push(h.cleanup)
 
     await h.pipelines.apply('ws_1', { pipelineId: 'feature' }, USER_CALLER)
@@ -96,7 +102,11 @@ describe('WorkstreamPipelines', () => {
 
     // SC-8: Tech spec has reviewer gate + handoffApproval: true
     h.existingFiles.add(join(h.homeDir, 'tech.md'))
-    const specCheck = await h.pipelines.launchSession('ws_1', { role: 'check', brief: 'check spec' }, ORCH_CALLER)
+    const specCheck = await h.pipelines.launchSession(
+      'ws_1',
+      { role: 'check', brief: 'check spec' },
+      ORCH_CALLER
+    )
     if (!specCheck.ok) {
       throw new Error('expected ok')
     }
@@ -221,29 +231,46 @@ describe('WorkstreamPipelines', () => {
     const h = createHarness()
     cleanups.push(h.cleanup)
 
-    await h.pipelines.apply('ws_1', { pipelineId: 'bug-fix', startStageId: 'reproduce' }, USER_CALLER)
+    await h.pipelines.apply(
+      'ws_1',
+      { pipelineId: 'bug-fix', startStageId: 'reproduce' },
+      USER_CALLER
+    )
     const skip1 = await h.pipelines.requestSkip('ws_1', { reason: 'skip me' }, ORCH_CALLER)
     const dec1 = skip1.decision!
 
     // Answer as user, then mark retired (as precedent retirement does)
-    await h.decisions.answer({ id: 'ws_1', decisionId: dec1.id, optionId: 'keep' }, { agentSessionId: null })
+    await h.decisions.answer(
+      { id: 'ws_1', decisionId: dec1.id, optionId: 'keep' },
+      { agentSessionId: null }
+    )
     await h.mutateWorkstream((draft) => {
       draft.decisions!.find((d) => d.id === dec1.id)!.retired = true
     })
 
     // Precedent-retired decision CAN be reopened
     await expect(
-      h.decisions.reopen({ id: 'ws_1', decisionId: dec1.id, optionId: 'skip' }, { agentSessionId: null })
+      h.decisions.reopen(
+        { id: 'ws_1', decisionId: dec1.id, optionId: 'skip' },
+        { agentSessionId: null }
+      )
     ).resolves.toMatchObject({ decision: { id: dec1.id } })
 
     // Now switch pipeline -> old run decisions from new perspective have old pipelineRunId
     const skip2 = await h.pipelines.requestSkip('ws_1', { reason: 'still open' }, ORCH_CALLER)
     const dec2 = skip2.decision!
-    await h.pipelines.switchPipeline('ws_1', { pipelineId: 'feature', startStageId: 'brainstorm' }, USER_CALLER)
+    await h.pipelines.switchPipeline(
+      'ws_1',
+      { pipelineId: 'feature', startStageId: 'brainstorm' },
+      USER_CALLER
+    )
 
     // dec2 was withdrawn AND belongs to old pipelineRunId -> reopen refused!
     await expect(
-      h.decisions.reopen({ id: 'ws_1', decisionId: dec2.id, optionId: 'skip' }, { agentSessionId: null })
+      h.decisions.reopen(
+        { id: 'ws_1', decisionId: dec2.id, optionId: 'skip' },
+        { agentSessionId: null }
+      )
     ).rejects.toMatchObject({ reason: 'decision_state' })
   })
 
@@ -297,9 +324,7 @@ describe('WorkstreamPipelines', () => {
       { agentSessionId: null }
     )
     expect(h.stoppedSessions).toContain(specCheck.binding.sessionId)
-    expect(
-      h.getWorkstream().pipelineRun?.stages['tech-spec']?.sessions[0]?.endedAt
-    ).not.toBeNull()
+    expect(h.getWorkstream().pipelineRun?.stages['tech-spec']?.sessions[0]?.endedAt).not.toBeNull()
   })
 
   it('C2: switchPipeline copies carried-over lockedTest file to the new pipelineRunId so Fix can read it', async () => {
@@ -370,7 +395,11 @@ describe('WorkstreamPipelines', () => {
     rmSync(store.pathFor('ws_1', oldRunId, 'reproduce'))
 
     await expect(
-      h.pipelines.switchPipeline('ws_1', { pipelineId: 'bug-fix', startStageId: 'fix' }, USER_CALLER)
+      h.pipelines.switchPipeline(
+        'ws_1',
+        { pipelineId: 'bug-fix', startStageId: 'fix' },
+        USER_CALLER
+      )
     ).rejects.toThrow()
 
     const after = h.getWorkstream()
@@ -463,7 +492,9 @@ describe('WorkstreamPipelines', () => {
 
     const afterFirstStart = h.getWorkstream()
     expect(afterFirstStart.pipelineRun?.stages.fix?.status).toBe('open')
-    expect(afterFirstStart.pipelineRun?.stages.fix?.gateResults[0]?.reason).toBe('interrupted-by-restart')
+    expect(afterFirstStart.pipelineRun?.stages.fix?.gateResults[0]?.reason).toBe(
+      'interrupted-by-restart'
+    )
     expect(afterFirstStart.pipelineRun?.stages.fix?.consecutiveCheckErrors).toBe(1)
     expect(afterFirstStart.pipelineRun?.stages.fix?.gateRun).toEqual({
       startedAt: '2026-12-07T09:55:00.000Z',

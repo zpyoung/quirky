@@ -42,9 +42,9 @@ export function DashboardHeader({
   const currentStage = selectCurrentPipelineStage(workstream)
   const canSkipStage = Boolean(
     workstream.pipelineRun?.status === 'running' &&
-      currentStage &&
-      currentStage.state.status !== 'passed' &&
-      currentStage.state.status !== 'skipped'
+    currentStage &&
+    currentStage.state.status !== 'passed' &&
+    currentStage.state.status !== 'skipped'
   )
   const liaisonOn = workstream.settings.liaisonEnabled === true
 

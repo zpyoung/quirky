@@ -80,7 +80,11 @@ class FakeJournal implements TurnObserverJournal {
   }
 
   tool(key: string, turnId: string, call: Omit<AgentJournalToolCallItem, 'kind' | 'callId'>): void {
-    this.put(key, { kind: 'tool-call', callId: key, ...call }, { kind: 'turn', turnItemId: `turn-item-${turnId}` })
+    this.put(
+      key,
+      { kind: 'tool-call', callId: key, ...call },
+      { kind: 'turn', turnItemId: `turn-item-${turnId}` }
+    )
   }
 }
 
@@ -173,7 +177,11 @@ function makeMember(workspaceKey: WorkspaceKey, hostId = 'local'): Member {
   }
 }
 
-function makeWorkstream(homeDir: string, members: Member[], overrides: Partial<Workstream> = {}): Workstream {
+function makeWorkstream(
+  homeDir: string,
+  members: Member[],
+  overrides: Partial<Workstream> = {}
+): Workstream {
   return {
     id: 'ws1',
     schemaVersion: 1,
@@ -220,7 +228,10 @@ describe('WorkstreamAuthorship & TurnObserver listener', () => {
     return dir
   }
 
-  function makeGitRepo(prefix = 'quirky-auth-repo-'): { dir: string; git: (...args: string[]) => string } {
+  function makeGitRepo(prefix = 'quirky-auth-repo-'): {
+    dir: string
+    git: (...args: string[]) => string
+  } {
     const dir = makeFolder(prefix)
     const git = (...args: string[]): string =>
       execFileSync('git', args, { cwd: dir, encoding: 'utf8' })
@@ -517,10 +528,7 @@ describe('WorkstreamAuthorship & TurnObserver listener', () => {
           'sess-cross-git',
           { agent: 'claude', model: 'claude-sonnet-4-5', additionalDirectories: [repoB.dir] }
         ],
-        [
-          'sess-fp',
-          { agent: 'codex', model: 'gpt-5', additionalDirectories: [repoB.dir] }
-        ]
+        ['sess-fp', { agent: 'codex', model: 'gpt-5', additionalDirectories: [repoB.dir] }]
       ])
     })
 
@@ -605,11 +613,9 @@ describe('WorkstreamAuthorship & TurnObserver listener', () => {
       model: 'claude-opus-4-6',
       family: 'claude'
     })
-    const ws = makeWorkstream(
-      homeDir,
-      [makeMember(MEMBER_A), makeMember(MEMBER_B, 'ssh:box1')],
-      { pipelineRun: makePipelineRun([localCheck, remoteCheck]) }
-    )
+    const ws = makeWorkstream(homeDir, [makeMember(MEMBER_A), makeMember(MEMBER_B, 'ssh:box1')], {
+      pipelineRun: makePipelineRun([localCheck, remoteCheck])
+    })
     const harness = createHarness({
       workstream: ws,
       memberPaths: new Map([[MEMBER_A, repoA.dir]]),
@@ -633,7 +639,12 @@ describe('WorkstreamAuthorship & TurnObserver listener', () => {
     // Terminal workers in roster (local + remote check, excluding local native check).
     await harness.authorship.reconcileTerminalWorkers(ws.id, [
       { sessionId: 'term-local', workspaceKey: MEMBER_A, agent: 'omp', model: null },
-      { sessionId: 'remote-check', workspaceKey: MEMBER_B, agent: 'claude', model: 'claude-opus-4-6' },
+      {
+        sessionId: 'remote-check',
+        workspaceKey: MEMBER_B,
+        agent: 'claude',
+        model: 'claude-opus-4-6'
+      },
       { sessionId: 'local-check', workspaceKey: MEMBER_A, agent: 'codex', model: 'gpt-5' }
     ])
     expect(isAuthor(harness.getWorkstream(), 'term-local')).toBe(true)

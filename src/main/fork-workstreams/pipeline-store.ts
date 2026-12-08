@@ -164,11 +164,9 @@ export class PipelineStore {
         }
       }
       if (exists) {
-        throw workstreamError(
-          'pipeline_already_exists',
-          `Pipeline "${args.id}" already exists.`,
-          { id: args.id }
-        )
+        throw workstreamError('pipeline_already_exists', `Pipeline "${args.id}" already exists.`, {
+          id: args.id
+        })
       }
       const rawYaml = starterYamlFor(args.starter, args.id, args.name)
       return this.writeValidatedYaml(args.id, rawYaml)

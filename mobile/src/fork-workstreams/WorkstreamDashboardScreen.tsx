@@ -82,7 +82,6 @@ function needsYouCount(entry: WorkstreamEntry): number {
     : rollup.needsYou + entry.decisions.filter(isDecisionWaitingOnYou).length
 }
 
-
 function contextLine(
   decision: Decision,
   todos: readonly Todo[],

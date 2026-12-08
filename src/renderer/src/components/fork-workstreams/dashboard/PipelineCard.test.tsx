@@ -33,7 +33,8 @@ vi.mock('../workstream-context-docs', async (importOriginal) => ({
 }))
 
 vi.mock('@/lib/structured-agent-session-launch-surface', () => ({
-  openStructuredAgentSessionProvisionalTab: (...args: unknown[]) => mocks.openProvisionalTab(...args)
+  openStructuredAgentSessionProvisionalTab: (...args: unknown[]) =>
+    mocks.openProvisionalTab(...args)
 }))
 
 vi.mock('@/components/chat/session/ChatSession', () => ({
@@ -55,7 +56,11 @@ import { DashboardHeader } from './DashboardHeader'
 import { DashboardOverviewTab } from './DashboardOverviewTab'
 import { PipelineCard } from './PipelineCard'
 
-function makeStage(id: string, name: string, overrides: Partial<PipelineStage> = {}): PipelineStage {
+function makeStage(
+  id: string,
+  name: string,
+  overrides: Partial<PipelineStage> = {}
+): PipelineStage {
   return {
     id,
     name,
@@ -151,7 +156,10 @@ function makeBugDefinition(): PipelineDefinition {
   }
 }
 
-function makeWorkstream(pipelineRun: PipelineRun | null, overrides: Partial<Workstream> = {}): Workstream {
+function makeWorkstream(
+  pipelineRun: PipelineRun | null,
+  overrides: Partial<Workstream> = {}
+): Workstream {
   return {
     id: 'ws-1',
     schemaVersion: 1,
@@ -611,9 +619,9 @@ describe('PipelineCard and Dashboard integration', () => {
     expect(container.querySelector('[data-stat="pipeline-stage"]')?.textContent).toContain(
       'Pipeline complete'
     )
-    expect(container.querySelector('[data-testid="pipeline-stage-simplify"]')?.textContent).toContain(
-      'skipped: diff under 20 lines (pipeline condition)'
-    )
+    expect(
+      container.querySelector('[data-testid="pipeline-stage-simplify"]')?.textContent
+    ).toContain('skipped: diff under 20 lines (pipeline condition)')
   })
 
   it('renders session-stuck and waiting-on-orchestrator banners following the gate-failed treatment', async () => {
@@ -688,7 +696,10 @@ describe('PipelineCard and Dashboard integration', () => {
     })
     seedStore(ws, {
       runtimeStatusByEnvironmentId: new Map([
-        ['env-old', { status: { capabilities: [WORKSTREAM_LIAISON_RUNTIME_CAPABILITY] }, checkedAt: 1 }]
+        [
+          'env-old',
+          { status: { capabilities: [WORKSTREAM_LIAISON_RUNTIME_CAPABILITY] }, checkedAt: 1 }
+        ]
       ])
     })
 

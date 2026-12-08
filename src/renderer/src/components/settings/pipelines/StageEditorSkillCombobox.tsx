@@ -1,7 +1,14 @@
 import React, { useMemo, useState } from 'react'
 import { Check, ChevronsUpDown, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList
+} from '@/components/ui/command'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { translate } from '@/i18n/i18n'
@@ -37,7 +44,15 @@ export function SkillCombobox({
       <Label>{label}</Label>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button type="button" variant="outline" size="sm" role="combobox" aria-expanded={open} aria-label={ariaLabel} className="w-full justify-between">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            role="combobox"
+            aria-expanded={open}
+            aria-label={ariaLabel}
+            className="w-full justify-between"
+          >
             <span className={cn('truncate text-xs font-normal', !value && 'text-muted-foreground')}>
               {value ?? translate('settings.pipelines.skill.none', 'None (prompt only)')}
             </span>
@@ -46,23 +61,55 @@ export function SkillCombobox({
         </PopoverTrigger>
         <PopoverContent className="w-[280px]" align="start">
           <Command>
-            <CommandInput placeholder={translate('settings.pipelines.skill.search', 'Search or enter skill…')} value={search} onValueChange={setSearch} />
+            <CommandInput
+              placeholder={translate('settings.pipelines.skill.search', 'Search or enter skill…')}
+              value={search}
+              onValueChange={setSearch}
+            />
             <CommandList>
-              <CommandEmpty>{translate('settings.pipelines.skill.empty', 'No matching skills')}</CommandEmpty>
+              <CommandEmpty>
+                {translate('settings.pipelines.skill.empty', 'No matching skills')}
+              </CommandEmpty>
               <CommandGroup>
-                <CommandItem value="__none__" onSelect={() => { onChange(null); setSearch(''); setOpen(false) }}>
+                <CommandItem
+                  value="__none__"
+                  onSelect={() => {
+                    onChange(null)
+                    setSearch('')
+                    setOpen(false)
+                  }}
+                >
                   <Check className={cn('size-3.5', value === null ? 'opacity-100' : 'opacity-0')} />
                   <span>{translate('settings.pipelines.skill.none', 'None (prompt only)')}</span>
                 </CommandItem>
                 {showCustomCreate ? (
-                  <CommandItem value={trimmedSearch} onSelect={() => { onChange(trimmedSearch); setSearch(''); setOpen(false) }}>
+                  <CommandItem
+                    value={trimmedSearch}
+                    onSelect={() => {
+                      onChange(trimmedSearch)
+                      setSearch('')
+                      setOpen(false)
+                    }}
+                  >
                     <Plus className="size-3.5" />
-                    <span>{translate('settings.pipelines.skill.useCustom', 'Use')} “{trimmedSearch}”</span>
+                    <span>
+                      {translate('settings.pipelines.skill.useCustom', 'Use')} “{trimmedSearch}”
+                    </span>
                   </CommandItem>
                 ) : null}
                 {options.map((skill) => (
-                  <CommandItem key={skill} value={skill} onSelect={() => { onChange(skill); setSearch(''); setOpen(false) }}>
-                    <Check className={cn('size-3.5', value === skill ? 'opacity-100' : 'opacity-0')} />
+                  <CommandItem
+                    key={skill}
+                    value={skill}
+                    onSelect={() => {
+                      onChange(skill)
+                      setSearch('')
+                      setOpen(false)
+                    }}
+                  >
+                    <Check
+                      className={cn('size-3.5', value === skill ? 'opacity-100' : 'opacity-0')}
+                    />
                     <span className="font-mono text-xs">{skill}</span>
                   </CommandItem>
                 ))}

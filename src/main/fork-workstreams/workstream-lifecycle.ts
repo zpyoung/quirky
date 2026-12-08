@@ -22,7 +22,6 @@ import type { WorkstreamPorts } from './workstream-service-ports'
 import { WorkstreamLiaisonLifecycle, notifyLiaisonState } from './workstream-liaison-lifecycle'
 import { createWorkstreamId } from './workstream-store'
 
-
 export type WorkstreamLifecyclePipelineHooks = {
   validatePipelineBeforeCreate?: (pipelineId: string) => Promise<void>
   onPipelineApplyOnCreate?: (workstreamId: string, pipelineId: string) => Promise<void>
@@ -224,11 +223,10 @@ export class WorkstreamLifecycle {
       throw new Error('workstream_orchestrator_session_missing')
     }
     const pipelineRun = record.pipelineRun
-    const currentStage =
-      pipelineRun?.currentStageId
-        ? (pipelineRun.definition.stages.find((stage) => stage.id === pipelineRun.currentStageId)
-            ?.name ?? pipelineRun.currentStageId)
-        : null
+    const currentStage = pipelineRun?.currentStageId
+      ? (pipelineRun.definition.stages.find((stage) => stage.id === pipelineRun.currentStageId)
+          ?.name ?? pipelineRun.currentStageId)
+      : null
     const preamble = buildOrchestratorPreamble({
       workstreamName: record.name,
       folderPath: record.home.folderPath,

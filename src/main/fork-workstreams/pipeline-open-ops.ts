@@ -276,8 +276,7 @@ export async function openStage(
     inputsCtx.missingInputs.length > 0
       ? ` (missing inputs: ${inputsCtx.missingInputs.join(', ')})`
       : ''
-  const handoffHint =
-    inputsCtx.previousHandoff !== null ? ' — previous handoff available' : ''
+  const handoffHint = inputsCtx.previousHandoff !== null ? ' — previous handoff available' : ''
   emitSignal(
     ctx,
     workstreamId,
@@ -357,7 +356,7 @@ export async function passAndAdvanceStage(
     (later) => later.continueSession || later.rounds?.fix?.continueSession
   )
   const lastContinuableBindingId = laterStageMayContinue
-    ? found.state.sessions
+    ? (found.state.sessions
         .toReversed()
         .find(
           (b) =>
@@ -365,7 +364,7 @@ export async function passAndAdvanceStage(
             (b.role === 'work' || b.role === 'fix') &&
             b.surface === 'chat' &&
             isLocalHostId(b.hostId, workstream.ownerHostId)
-        )?.sessionId ?? null
+        )?.sessionId ?? null)
     : null
 
   const updated = await ctx.deps.workstreams.mutate(workstreamId, (draft) => {

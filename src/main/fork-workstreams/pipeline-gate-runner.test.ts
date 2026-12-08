@@ -13,7 +13,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { agentJournalItemKey } from '../../shared/agent-session-journal-item-key'
-import type { AgentJournalRenderItem, AgentJournalSubmission } from '../../shared/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../shared/agent-session-journal-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import type {
   PipelineStage,
@@ -22,11 +25,7 @@ import type {
 import type { Member, Workstream } from '../../shared/fork-workstreams/workstream-types'
 import type { HostedReviewInfo } from '../../shared/hosted-review'
 import { projectStructuredAgentSessionStatus } from '../../shared/structured-agent-session-projection'
-import {
-  MAX_LOCKED_TEST_BYTES,
-  PipelineLockedTests,
-  sha256Hex
-} from './pipeline-locked-tests'
+import { MAX_LOCKED_TEST_BYTES, PipelineLockedTests, sha256Hex } from './pipeline-locked-tests'
 import {
   MemberGateLease,
   PipelineGateRunner,
@@ -137,10 +136,7 @@ function makeMember(
   }
 }
 
-function makeWorkstream(
-  members: Member[] = [makeMember()],
-  pipelineRunId = 'prun_01'
-): Workstream {
+function makeWorkstream(members: Member[] = [makeMember()], pipelineRunId = 'prun_01'): Workstream {
   return {
     schemaVersion: 1,
     id: 'ws_01',
@@ -226,7 +222,9 @@ describe('PipelineGateRunner', () => {
     rmSync(root, { recursive: true, force: true })
   })
 
-  function createRunner(overrides: Partial<ConstructorParameters<typeof PipelineGateRunner>[0]> = {}) {
+  function createRunner(
+    overrides: Partial<ConstructorParameters<typeof PipelineGateRunner>[0]> = {}
+  ) {
     return new PipelineGateRunner({
       userDataDir,
       tempRootDir: join(root, 'tmp-gates'),
@@ -250,7 +248,12 @@ describe('PipelineGateRunner', () => {
     })
     const runner = createRunner()
     const ws = makeWorkstream()
-    const stage = makeStage({ kind: 'evidence', check: 'test-fails-now', timeoutSeconds: 10, attempts: 3 })
+    const stage = makeStage({
+      kind: 'evidence',
+      check: 'test-fails-now',
+      timeoutSeconds: 10,
+      attempts: 3
+    })
 
     // Passes gate when test runner reports a test-level failure.
     const passResult = await runner.runGate({
@@ -335,7 +338,12 @@ describe('PipelineGateRunner', () => {
     })
     const runner = createRunner()
     const ws = makeWorkstream()
-    const stage = makeStage({ kind: 'evidence', check: 'test-fails-now', timeoutSeconds: 10, attempts: 3 })
+    const stage = makeStage({
+      kind: 'evidence',
+      check: 'test-fails-now',
+      timeoutSeconds: 10,
+      attempts: 3
+    })
 
     const res = await runner.runGate({
       workstream: ws,
@@ -403,18 +411,34 @@ describe('PipelineGateRunner', () => {
     const lease = new MemberGateLease()
     const runner = createRunner({ lease })
     const ws = makeWorkstream()
-    const stage = makeStage({ kind: 'evidence', check: 'shell', command: 'exit 0', timeoutSeconds: 10, attempts: 3 })
+    const stage = makeStage({
+      kind: 'evidence',
+      check: 'shell',
+      command: 'exit 0',
+      timeoutSeconds: 10,
+      attempts: 3
+    })
 
     // 1. Held lease.
     const release = lease.tryAcquire('worktree:wt-1')!
     expect(release).not.toBeNull()
-    const leasedRes = await runner.runGate({ workstream: ws, stage, stageRun: makeStageRun(), members: ws.members })
+    const leasedRes = await runner.runGate({
+      workstream: ws,
+      stage,
+      stageRun: makeStageRun(),
+      members: ws.members
+    })
     expect(leasedRes[0].status).toBe('member-busy')
     release()
 
     // 2. Agent row with phase 'needs-you' (using bare worktreeId like readAgentRows produces).
     agentRows = [{ paneKey: 'term-1', workspaceId: 'wt-1', phase: 'needs-you' }]
-    const needsYouRes = await runner.runGate({ workstream: ws, stage, stageRun: makeStageRun(), members: ws.members })
+    const needsYouRes = await runner.runGate({
+      workstream: ws,
+      stage,
+      stageRun: makeStageRun(),
+      members: ws.members
+    })
     expect(needsYouRes[0].status).toBe('member-busy')
     agentRows = []
 
@@ -431,14 +455,26 @@ describe('PipelineGateRunner', () => {
           question: 'Q?',
           options: [],
           questions: [{ id: 'q1', header: 'H', question: 'Q?', options: [], multiSelect: false }],
-          resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
+          resolution: {
+            state: 'pending',
+            selectedOptionId: null,
+            resolvedBy: null,
+            resolvedAt: null
+          }
         }
       }
     ]
     const submissions: AgentJournalSubmission[] = []
-    expect(projectStructuredAgentSessionStatus(pendingQuestionItems, submissions, 1)).toBe('attention')
+    expect(projectStructuredAgentSessionStatus(pendingQuestionItems, submissions, 1)).toBe(
+      'attention'
+    )
     sessionStatuses = [projectStructuredAgentSessionStatus(pendingQuestionItems, submissions, 1)]
-    const structuredRes = await runner.runGate({ workstream: ws, stage, stageRun: makeStageRun(), members: ws.members })
+    const structuredRes = await runner.runGate({
+      workstream: ws,
+      stage,
+      stageRun: makeStageRun(),
+      members: ws.members
+    })
     expect(structuredRes[0].status).toBe('member-busy')
   })
 
@@ -457,7 +493,13 @@ describe('PipelineGateRunner', () => {
     writeFileSync(join(repoDir, 'tracked.txt'), 'dirty\n', 'utf8')
     const dirtyRes = await runner.runGate({
       workstream: ws,
-      stage: makeStage({ kind: 'evidence', check: 'shell', command: 'exit 0', timeoutSeconds: 10, attempts: 3 }),
+      stage: makeStage({
+        kind: 'evidence',
+        check: 'shell',
+        command: 'exit 0',
+        timeoutSeconds: 10,
+        attempts: 3
+      }),
       stageRun: makeStageRun(),
       members: ws.members
     })
@@ -484,12 +526,24 @@ describe('PipelineGateRunner', () => {
     ])
     const restoreDir = join(userDataDir, 'workstream-pipelines', ws.id, 'gate-restores')
     const patches = readdirSync(restoreDir)
-    expect(patches.some((file) => file.endsWith('.patch') && readFileSync(join(restoreDir, file), 'utf8').includes('by check'))).toBe(true)
+    expect(
+      patches.some(
+        (file) =>
+          file.endsWith('.patch') &&
+          readFileSync(join(restoreDir, file), 'utf8').includes('by check')
+      )
+    ).toBe(true)
 
     // Subsequent gate run ignores artifact.txt whose sha still matches.
     const secondPass = await runner.runGate({
       workstream: ws,
-      stage: makeStage({ kind: 'evidence', check: 'shell', command: 'exit 0', timeoutSeconds: 10, attempts: 3 }),
+      stage: makeStage({
+        kind: 'evidence',
+        check: 'shell',
+        command: 'exit 0',
+        timeoutSeconds: 10,
+        attempts: 3
+      }),
       stageRun: makeStageRun({
         checkWrittenPaths: { 'worktree:wt-1': firstPass[0].newCheckWrittenPaths! }
       }),
@@ -501,7 +555,13 @@ describe('PipelineGateRunner', () => {
     writeFileSync(join(repoDir, 'artifact.txt'), 'user-edited\n', 'utf8')
     const changedUntracked = await runner.runGate({
       workstream: ws,
-      stage: makeStage({ kind: 'evidence', check: 'shell', command: 'exit 0', timeoutSeconds: 10, attempts: 3 }),
+      stage: makeStage({
+        kind: 'evidence',
+        check: 'shell',
+        command: 'exit 0',
+        timeoutSeconds: 10,
+        attempts: 3
+      }),
       stageRun: makeStageRun({
         checkWrittenPaths: { 'worktree:wt-1': firstPass[0].newCheckWrittenPaths! }
       }),
@@ -536,7 +596,9 @@ describe('PipelineGateRunner', () => {
     })
     expect(headMoveRes[0]).toMatchObject({ status: 'check-error', reason: 'member-changed' })
     expect(readFileSync(join(repoDir, 'tracked.txt'), 'utf8')).toBe('unrestored\n')
-    expect(existsSync(join(userDataDir, 'workstream-pipelines', ws.id, 'gate-restores'))).toBe(false)
+    expect(existsSync(join(userDataDir, 'workstream-pipelines', ws.id, 'gate-restores'))).toBe(
+      false
+    )
     runGit(repoDir, ['checkout', '--', 'tracked.txt'])
 
     // 2. Turn starts between snapshot (step 3) and idle test (step 4).
@@ -607,7 +669,13 @@ describe('PipelineGateRunner', () => {
     // Folder runs shell in place (skips clean check) and degrades draft-pr-open / fails-at-base-passes-now.
     const folderShell = await runner.runGate({
       workstream: folderWs,
-      stage: makeStage({ kind: 'evidence', check: 'shell', command: 'test -d .', timeoutSeconds: 10, attempts: 3 }),
+      stage: makeStage({
+        kind: 'evidence',
+        check: 'shell',
+        command: 'test -d .',
+        timeoutSeconds: 10,
+        attempts: 3
+      }),
       stageRun: makeStageRun(),
       members: [folderMember]
     })
@@ -615,7 +683,12 @@ describe('PipelineGateRunner', () => {
 
     const folderDraft = await runner.runGate({
       workstream: folderWs,
-      stage: makeStage({ kind: 'evidence', check: 'draft-pr-open', timeoutSeconds: 10, attempts: 3 }),
+      stage: makeStage({
+        kind: 'evidence',
+        check: 'draft-pr-open',
+        timeoutSeconds: 10,
+        attempts: 3
+      }),
       stageRun: makeStageRun(),
       members: [folderMember]
     })
@@ -623,7 +696,12 @@ describe('PipelineGateRunner', () => {
 
     const folderFailsAtBase = await runner.runGate({
       workstream: folderWs,
-      stage: makeStage({ kind: 'evidence', check: 'fails-at-base-passes-now', timeoutSeconds: 10, attempts: 3 }),
+      stage: makeStage({
+        kind: 'evidence',
+        check: 'fails-at-base-passes-now',
+        timeoutSeconds: 10,
+        attempts: 3
+      }),
       stageRun: makeStageRun(),
       members: [folderMember]
     })
@@ -634,7 +712,12 @@ describe('PipelineGateRunner', () => {
 
     // GitHub draft PR and GitLab draft MR pass; open non-draft fails.
     const gitWs = makeWorkstream([makeMember()])
-    const draftStage = makeStage({ kind: 'evidence', check: 'draft-pr-open', timeoutSeconds: 10, attempts: 3 })
+    const draftStage = makeStage({
+      kind: 'evidence',
+      check: 'draft-pr-open',
+      timeoutSeconds: 10,
+      attempts: 3
+    })
 
     hostedReview = {
       provider: 'github',
@@ -646,7 +729,16 @@ describe('PipelineGateRunner', () => {
       updatedAt: '2026-12-07T00:00:00.000Z',
       mergeable: 'MERGEABLE'
     }
-    expect((await runner.runGate({ workstream: gitWs, stage: draftStage, stageRun: makeStageRun(), members: gitWs.members }))[0].status).toBe('passed')
+    expect(
+      (
+        await runner.runGate({
+          workstream: gitWs,
+          stage: draftStage,
+          stageRun: makeStageRun(),
+          members: gitWs.members
+        })
+      )[0].status
+    ).toBe('passed')
 
     const gitlabDraft: HostedReviewInfo = {
       provider: 'gitlab',
@@ -659,9 +751,27 @@ describe('PipelineGateRunner', () => {
       mergeable: 'MERGEABLE'
     }
     hostedReview = gitlabDraft
-    expect((await runner.runGate({ workstream: gitWs, stage: draftStage, stageRun: makeStageRun(), members: gitWs.members }))[0].status).toBe('passed')
+    expect(
+      (
+        await runner.runGate({
+          workstream: gitWs,
+          stage: draftStage,
+          stageRun: makeStageRun(),
+          members: gitWs.members
+        })
+      )[0].status
+    ).toBe('passed')
 
     hostedReview = { ...gitlabDraft, state: 'open' }
-    expect((await runner.runGate({ workstream: gitWs, stage: draftStage, stageRun: makeStageRun(), members: gitWs.members }))[0].status).toBe('failed')
+    expect(
+      (
+        await runner.runGate({
+          workstream: gitWs,
+          stage: draftStage,
+          stageRun: makeStageRun(),
+          members: gitWs.members
+        })
+      )[0].status
+    ).toBe('failed')
   })
 })

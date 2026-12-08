@@ -147,9 +147,10 @@ export async function runLocalCycle(
   }
 
   const clearIntent = async (): Promise<void> => {
-    await (params.persistGateIntent
-      ? params.persistGateIntent(null)
-      : rm(peerIntentPathFor(deps.userDataDir, params.memberKey), { force: true })
+    await (
+      params.persistGateIntent
+        ? params.persistGateIntent(null)
+        : rm(peerIntentPathFor(deps.userDataDir, params.memberKey), { force: true })
     ).catch(() => undefined)
   }
 
@@ -291,9 +292,7 @@ export async function runLocalCycle(
       ...checkOutcome,
       memberKey: params.memberKey,
       hostId: params.hostId,
-      ...(newCheckWrittenPaths && newCheckWrittenPaths.length > 0
-        ? { newCheckWrittenPaths }
-        : {})
+      ...(newCheckWrittenPaths && newCheckWrittenPaths.length > 0 ? { newCheckWrittenPaths } : {})
     }
   } finally {
     await clearIntent()

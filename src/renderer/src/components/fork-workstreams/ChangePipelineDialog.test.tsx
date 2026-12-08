@@ -240,7 +240,9 @@ describe('ChangePipelineDialog', () => {
 
     const note = document.body.querySelector('[data-testid="change-pipeline-switch-note"]')!
     expect(note.textContent).toContain('Brainstorm, Tech spec will show as skipped by you.')
-    expect(document.body.querySelector('[data-testid="change-pipeline-running-warning"]')).toBeNull()
+    expect(
+      document.body.querySelector('[data-testid="change-pipeline-running-warning"]')
+    ).toBeNull()
 
     await act(async () => {
       fireEvent.click(document.body.querySelector('[data-testid="change-pipeline-confirm"]')!)

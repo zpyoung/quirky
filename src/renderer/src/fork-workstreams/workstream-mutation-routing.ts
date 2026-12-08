@@ -72,7 +72,10 @@ const RPC_METHOD_BY_MUTATION = {
   stageAdvance: 'workstream.stageAdvance',
   stageSkipRequest: 'workstream.stageSkipRequest',
   updateSettings: 'workstream.updateSettings'
-} as const satisfies Record<WorkstreamMutationMethod, WorkstreamRpcMethod | WorkstreamPipelineRpcMethod>
+} as const satisfies Record<
+  WorkstreamMutationMethod,
+  WorkstreamRpcMethod | WorkstreamPipelineRpcMethod
+>
 
 const LOCAL_MUTATION_CALLERS: {
   [M in WorkstreamMutationMethod]: (

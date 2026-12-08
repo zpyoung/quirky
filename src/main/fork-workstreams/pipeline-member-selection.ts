@@ -267,8 +267,7 @@ export async function evaluateReviewerGate(
     summary: string
   ): void => {
     const hostId =
-      workstream.members.find((m) => m.workspaceKey === memberKey)?.hostId ??
-      workstream.ownerHostId
+      workstream.members.find((m) => m.workspaceKey === memberKey)?.hostId ?? workstream.ownerHostId
     failedResults.push({
       memberKey,
       hostId,
@@ -304,7 +303,9 @@ export async function evaluateReviewerGate(
     )
     if (
       latest.relayedBy === null &&
-      (isAuthor(workstream, latest.bySessionId) || verdictBinding?.taintedAsAuthor || sessionTainted)
+      (isAuthor(workstream, latest.bySessionId) ||
+        verdictBinding?.taintedAsAuthor ||
+        sessionTainted)
     ) {
       pushFailure(
         memberKey,
@@ -461,6 +462,7 @@ export async function buildLockedTestMetadata(
     command: declaredTest.command,
     testFilePath: declaredTest.testFilePath,
     commitOid,
-    contentsSha256: contentsSha256 ?? sha256Hex(`${declaredTest.command}\0${declaredTest.testFilePath}`)
+    contentsSha256:
+      contentsSha256 ?? sha256Hex(`${declaredTest.command}\0${declaredTest.testFilePath}`)
   }
 }

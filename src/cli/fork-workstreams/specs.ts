@@ -283,15 +283,7 @@ export const WORKSTREAM_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Record a stage handoff note, outputs, or declared reproduction test',
     usage:
       'quirky workstream stage handoff --note <text> [--output <key>=<path>]... [--test-command <cmd>] [--test-file <path>] [<stageId>] [--id <id>] [--json]',
-    allowedFlags: [
-      ...GLOBAL_FLAGS,
-      'id',
-      'stage',
-      'note',
-      'output',
-      'test-command',
-      'test-file'
-    ],
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'stage', 'note', 'output', 'test-command', 'test-file'],
     repeatableFlags: ['output'],
     positionalArgs: ['stage'],
     notes: [ID_NOTE],

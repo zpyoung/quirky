@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  applyStageDecisionOutcome,
-  optionsForStageDecision
-} from './pipeline-decision-outcomes'
+import { applyStageDecisionOutcome, optionsForStageDecision } from './pipeline-decision-outcomes'
 import { DEFAULT_STAGE_LIMITS } from './workstream-pipeline-schema'
 import type { Decision } from './workstream-decision-types'
 import type {
@@ -26,7 +23,13 @@ function makeStage(overrides: Partial<PipelineStage> = {}): PipelineStage {
     interactive: false,
     cast: null,
     continueSession: false,
-    gate: { kind: 'evidence', check: 'tests-pass', command: 'pnpm test', timeoutSeconds: 600, attempts: 3 },
+    gate: {
+      kind: 'evidence',
+      check: 'tests-pass',
+      command: 'pnpm test',
+      timeoutSeconds: 600,
+      attempts: 3
+    },
     rounds: null,
     inputs: [],
     outputs: [],
@@ -92,7 +95,10 @@ function makeSession(sessionId: string, endedAt: string | null = null): StageSes
   }
 }
 
-function makeWorkstream(stageOverrides: Partial<PipelineStage> = {}, stateOverrides: Partial<StageRunState> = {}): Workstream {
+function makeWorkstream(
+  stageOverrides: Partial<PipelineStage> = {},
+  stateOverrides: Partial<StageRunState> = {}
+): Workstream {
   const stage1 = makeStage(stageOverrides)
   const stage2 = makeStage({ id: 'stage-2', name: 'Stage 2' })
   const run: PipelineRun = {
@@ -221,7 +227,10 @@ describe('optionsForStageDecision', () => {
       'stop'
     ])
 
-    const flat = [{ id: 'allow:claude', label: 'Allow Claude' }, { id: 'stop', label: 'Stop' }]
+    const flat = [
+      { id: 'allow:claude', label: 'Allow Claude' },
+      { id: 'stop', label: 'Stop' }
+    ]
     expect(optionsForStageDecision('cast-fallback', { flatOptions: flat })).toEqual(flat)
     expect(optionsForStageDecision('unanswered-question', { flatOptions: flat })).toEqual(flat)
   })
@@ -231,7 +240,10 @@ describe('applyStageDecisionOutcome', () => {
   it('handles stage-approval approve and send-back', () => {
     const wsApprove = makeWorkstream(
       { gate: { kind: 'approval' } },
-      { status: 'waiting-on-you', sessions: [makeSession('sess_1'), makeSession('sess_ended', NOW)] }
+      {
+        status: 'waiting-on-you',
+        sessions: [makeSession('sess_1'), makeSession('sess_ended', NOW)]
+      }
     )
     const resApprove = applyStageDecisionOutcome(
       wsApprove,

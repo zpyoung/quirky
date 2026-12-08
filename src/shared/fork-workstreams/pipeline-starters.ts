@@ -388,11 +388,7 @@ stages:
       relaunches: 2
 `
 
-export function starterYamlFor(
-  starter: PipelineStarterKind,
-  id: string,
-  name: string
-): string {
+export function starterYamlFor(starter: PipelineStarterKind, id: string, name: string): string {
   const baseYaml =
     starter === 'feature'
       ? FEATURE_STARTER_YAML

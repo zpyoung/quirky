@@ -39,7 +39,12 @@ const editableAgentSchema = z.custom<TuiAgent>(
     typeof value === 'string' && ALL_TUI_AGENTS.some((agent) => agent === value)
 )
 const editableCastSelectorSchema = z.discriminatedUnion('kind', [
-  z.looseObject({ kind: z.literal('agent'), agent: editableAgentSchema, model: z.string().optional(), effort: z.string().optional() }),
+  z.looseObject({
+    kind: z.literal('agent'),
+    agent: editableAgentSchema,
+    model: z.string().optional(),
+    effort: z.string().optional()
+  }),
   z.looseObject({ kind: z.literal('rule'), rule: openEnum(CAST_RULE_VALUES, 'any') })
 ])
 const editableCastSchema: z.ZodType<StageCast, unknown> = z.looseObject({
@@ -53,7 +58,14 @@ const editableRoundSideSchema: z.ZodType<RoundSide, unknown> = z.looseObject({
 })
 const editableGateSchema: z.ZodType<StageGate, unknown> = z
   .discriminatedUnion('kind', [
-    z.looseObject({ kind: z.literal('evidence'), check: openEnum(EVIDENCE_GATE_CHECK_VALUES, 'shell'), command: z.string().optional(), timeoutSeconds: z.number().catch(600), attempts: z.number().catch(3), failedTestPattern: z.string().optional() }),
+    z.looseObject({
+      kind: z.literal('evidence'),
+      check: openEnum(EVIDENCE_GATE_CHECK_VALUES, 'shell'),
+      command: z.string().optional(),
+      timeoutSeconds: z.number().catch(600),
+      attempts: z.number().catch(3),
+      failedTestPattern: z.string().optional()
+    }),
     z.looseObject({ kind: z.literal('approval') }),
     z.looseObject({ kind: z.literal('reviewer') }),
     z.looseObject({ kind: z.literal('orchestrator') })
@@ -64,7 +76,14 @@ const editableRoundsSchema: z.ZodType<StageRounds, unknown> = z.looseObject({
   max: z.number().catch(3),
   stopOnNoProgress: z.boolean().catch(true),
   check: editableRoundSideSchema.optional(),
-  fix: z.looseObject({ cast: editableCastSchema.nullable().catch(null), skill: z.string().nullable().catch(null), prompt: z.string().nullable().catch(null), continueSession: z.boolean().optional() }).optional(),
+  fix: z
+    .looseObject({
+      cast: editableCastSchema.nullable().catch(null),
+      skill: z.string().nullable().catch(null),
+      prompt: z.string().nullable().catch(null),
+      continueSession: z.boolean().optional()
+    })
+    .optional(),
   agent: editableRoundSideSchema.optional()
 })
 const editableSkipSchema: z.ZodType<StageSkipCondition, unknown> = z.discriminatedUnion('kind', [

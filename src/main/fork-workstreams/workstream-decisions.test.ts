@@ -363,7 +363,11 @@ describe('WorkstreamDecisions', () => {
       const asked = await env.request('Drop it?', { floor: 'irreversible' })
       const ask = env.registry.live()[0]
 
-      env.registry.answer(ask?.askId ?? '', { answer: { value: 'typed reply', source: 'other' } }, [])
+      env.registry.answer(
+        ask?.askId ?? '',
+        { answer: { value: 'typed reply', source: 'other' } },
+        []
+      )
       await flush()
 
       expect(env.byId(asked.id)).toMatchObject({
@@ -544,7 +548,9 @@ describe('WorkstreamDecisions', () => {
     })
 
     it('refuses an unknown rule and an unknown source decision', async () => {
-      await expect(env.decisions.removeRule({ ruleId: 'rule_nope' }, AS_USER)).rejects.toMatchObject({
+      await expect(
+        env.decisions.removeRule({ ruleId: 'rule_nope' }, AS_USER)
+      ).rejects.toMatchObject({
         reason: 'rule_not_found'
       })
       await expect(
@@ -637,7 +643,10 @@ describe('WorkstreamDecisions', () => {
 
       for (const precedentId of ['arule_proposed', 'arule_refuse', 'arule_other_repo']) {
         await expect(
-          env.decisions.settle({ decisionId: asked.id, optionId: 'helper', precedentId }, AS_LIAISON)
+          env.decisions.settle(
+            { decisionId: asked.id, optionId: 'helper', precedentId },
+            AS_LIAISON
+          )
         ).rejects.toMatchObject({ reason: 'precedent_not_allowed' })
       }
       expect(env.byId(asked.id).state).toBe('awaiting-liaison')
@@ -669,8 +678,10 @@ describe('WorkstreamDecisions', () => {
       const unrelated: WorkstreamCaller = { agentSessionId: 'claude_unrelated_1' }
 
       const calls = [
-        () => env.decisions.answer({ id: 'ws1', decisionId: asked.id, optionId: 'helper' }, unrelated),
-        () => env.decisions.reopen({ id: 'ws1', decisionId: asked.id, optionId: 'helper' }, unrelated),
+        () =>
+          env.decisions.answer({ id: 'ws1', decisionId: asked.id, optionId: 'helper' }, unrelated),
+        () =>
+          env.decisions.reopen({ id: 'ws1', decisionId: asked.id, optionId: 'helper' }, unrelated),
         () => env.decisions.addRule({ text: 'Prefer small helpers' }, unrelated),
         () => env.decisions.removeRule({ ruleId: 'r' }, unrelated)
       ]
@@ -694,7 +705,8 @@ describe('WorkstreamDecisions', () => {
         ['request', () => env.decisions.request({ question: 'q', options: [] }, AS_USER), 'user'],
         [
           'settle',
-          () => env.decisions.settle({ decisionId: 'd', text: 't', precedentId: 'p' }, AS_ORCHESTRATOR),
+          () =>
+            env.decisions.settle({ decisionId: 'd', text: 't', precedentId: 'p' }, AS_ORCHESTRATOR),
           'orchestrator'
         ],
         ['pass', () => env.decisions.pass({ decisionId: 'd' }, AS_USER), 'user'],
@@ -818,7 +830,9 @@ describe('WorkstreamDecisions', () => {
       expect(env.byId(floored.id).askId).not.toBe(firstAsk)
       expect(env.byId(floored.id).batchId).not.toBeNull()
       expect(env.registry.asks.find((ask) => ask.askId === firstAsk)?.status).toBe('unavailable')
-      expect(env.registry.live().find((ask) => ask.askId === env.byId(floored.id).askId)).toMatchObject({
+      expect(
+        env.registry.live().find((ask) => ask.askId === env.byId(floored.id).askId)
+      ).toMatchObject({
         paneKey: paneKey('claude_liaison_2'),
         requestId: decisionRequestId('ws1', floored.id, 1)
       })

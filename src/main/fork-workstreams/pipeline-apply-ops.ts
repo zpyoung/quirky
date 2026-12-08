@@ -97,9 +97,7 @@ export async function applyPipeline(
   const startStage = definition.stages.find((stage) => stage.id === startStageId)!
   const context = resolveStageInputsContext(run, startStage)
   const missingNote =
-    context.missingInputs.length > 0
-      ? ` (missing inputs: ${context.missingInputs.join(', ')})`
-      : ''
+    context.missingInputs.length > 0 ? ` (missing inputs: ${context.missingInputs.join(', ')})` : ''
   const summary = `Applied pipeline "${definition.name}" starting at ${startStage.name}${missingNote}`
   emitSignal(ctx, id, 'pipeline-applied', run.id, summary, true)
 
@@ -200,9 +198,7 @@ export async function switchPipeline(
   const run = createdRun ?? updated.pipelineRun!
   const context = resolveStageInputsContext(run, startStage)
   const missingNote =
-    context.missingInputs.length > 0
-      ? ` (missing inputs: ${context.missingInputs.join(', ')})`
-      : ''
+    context.missingInputs.length > 0 ? ` (missing inputs: ${context.missingInputs.join(', ')})` : ''
   const summary = `Switched pipeline to "${definition.name}" starting at ${startStage.name}${missingNote}`
   emitSignal(ctx, id, 'pipeline-switched', run.id, summary, true)
 

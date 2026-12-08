@@ -88,9 +88,7 @@ export function buildStageBrief(input: StageBriefInput): string {
       '- Record review verdict (stay read-only; do not edit repo files): `quirky workstream stage verdict --pass|--fail --summary <text> [--finding-key <k>]...`'
     )
   } else {
-    lines.push(
-      '- Record review verdict (check sessions only): `quirky workstream stage verdict`'
-    )
+    lines.push('- Record review verdict (check sessions only): `quirky workstream stage verdict`')
   }
 
   return lines.join('\n')

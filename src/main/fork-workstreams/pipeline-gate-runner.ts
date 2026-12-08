@@ -23,11 +23,7 @@ import {
   readGitMemberState,
   type ResolvedLocalWorkspace
 } from './pipeline-gate-git'
-import {
-  MemberGateLease,
-  isMemberBusy,
-  runLocalCycle
-} from './pipeline-gate-local-cycle'
+import { MemberGateLease, isMemberBusy, runLocalCycle } from './pipeline-gate-local-cycle'
 import {
   reconcilePeerGateRunsInDir,
   runRemoteMemberGate,

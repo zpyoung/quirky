@@ -30,29 +30,28 @@ import type { GitHubWorkItem } from '../../../../shared/github/work-item-types'
 import type { GitLabWorkItem } from '../../../../shared/gitlab-types'
 import type { JiraIssue } from '../../../../shared/jira-types'
 import type { LinearIssue } from '../../../../shared/linear/issue-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
 import {
-  inferPipelineIssueKind,
-  type PipelineTrackerKindInput
-} from '../../../../shared/fork-workstreams/pipeline-tracker-kind'
-import { ISSUE_KINDS, ISSUE_STATUSES, type IssueStatus } from '../../../../shared/issues/issue-types'
+  ISSUE_KINDS,
+  ISSUE_STATUSES,
+  type IssueStatus
+} from '../../../../shared/issues/issue-types'
 import { isGitRepoKind } from '../../../../shared/repo-kind'
 import type { TuiAgent } from '../../../../shared/tui-agent'
 import {
   DEFAULT_DISABLED_TUI_AGENTS,
   filterEnabledTuiAgents
 } from '../../../../shared/tui-agent-selection'
+import type { PipelineTrackerKindInput } from '../../../../shared/fork-workstreams/pipeline-tracker-kind'
 import type {
   TrackerRef,
   Workstream,
   WorkstreamCreateParams
 } from '../../../../shared/fork-workstreams/workstream-types'
 import { getWorkstreamsBridge } from '../../fork-workstreams/workstreams-bridge-access'
-import { selectWorkstreamPipelinesCapable } from '../../fork-workstreams/workstream-selectors'
 import type { NewWorkstreamModalData } from '../../fork-workstreams/workstreams-slice'
 import { issueStatusLabel } from '../issues/issue-display'
 import { openWorkstreamHome } from './workstream-home-navigation'
-import { PipelinePicker, resolvePipelineSelection, useHydratedPipelines } from './ChangePipelineDialog'
+import { NewWorkstreamPipelineField, useNewWorkstreamPipeline } from './NewWorkstreamPipelineField'
 
 const LOCAL_AGENT_TARGET: AgentDetectionTarget = { kind: 'local' }
 const ALREADY_LINKED_CODE = 'tracker_already_linked'
@@ -140,26 +139,17 @@ const OPEN_ISSUE_STATUSES: ReadonlySet<IssueStatus> = new Set([
   'in_progress'
 ])
 
-function issueStatusOf(value: unknown): IssueStatus | null {
-  return ISSUE_STATUSES.find((status) => status === value) ?? null
-}
-
 function quirkyIssueSeedOf(value: unknown): QuirkyIssueSeed | null {
   if (typeof value !== 'object' || value === null) {
     return null
   }
   const id: unknown = Reflect.get(value, 'id')
   const title: unknown = Reflect.get(value, 'title')
-  const status = issueStatusOf(Reflect.get(value, 'status'))
-  const rawKind: unknown = Reflect.get(value, 'kind')
-  const kind = ISSUE_KINDS.find((candidate) => candidate === rawKind)
-  return typeof id === 'string' && typeof title === 'string' && status !== null
+  const status = ISSUE_STATUSES.find((candidate) => candidate === Reflect.get(value, 'status'))
+  const kind = ISSUE_KINDS.find((candidate) => candidate === Reflect.get(value, 'kind'))
+  return typeof id === 'string' && typeof title === 'string' && status
     ? { id, title, status, ...(kind ? { kind } : {}) }
     : null
-}
-
-function issueMovesToInProgress(issue: QuirkyIssueSeed | null): issue is QuirkyIssueSeed {
-  return issue !== null && NOT_STARTED_ISSUE_STATUSES.has(issue.status)
 }
 
 // the issue store lives on the host that runs `create`, so the key resolves there and needs no url
@@ -175,10 +165,6 @@ function trackerSelectionFromQuirkyIssue(issue: QuirkyIssueSeed): TrackerSelecti
     provider: 'quirky',
     quirkyKind: issue.kind ?? null
   })
-}
-function orchestratorLaunched(workstream: Workstream): boolean {
-  const { state } = workstream.orchestrator
-  return state === 'running' || state === 'starting'
 }
 
 /**
@@ -223,28 +209,24 @@ async function recordWorkstreamOnIssue(
 type AlreadyLinked = { key: string; workstreamId: string | null }
 
 // the bridge puts the workstream code in `data.reason`; the code and message are older spellings
-function isTrackerAlreadyLinked(error: unknown): boolean {
+function alreadyLinkedFromError(error: unknown, fallbackKey: string): AlreadyLinked | null {
   if (typeof error !== 'object' || error === null) {
-    return false
+    return null
   }
   const data: unknown = Reflect.get(error, 'data')
-  const reason: unknown =
-    typeof data === 'object' && data !== null ? Reflect.get(data, 'reason') : null
+  const dataObj = typeof data === 'object' && data !== null ? data : null
+  const reason = dataObj ? Reflect.get(dataObj, 'reason') : null
   const code: unknown = Reflect.get(error, 'code')
   const message: unknown = Reflect.get(error, 'message')
-  return (
+  const linked =
     reason === ALREADY_LINKED_CODE ||
     code === ALREADY_LINKED_CODE ||
     (typeof message === 'string' && message.includes(ALREADY_LINKED_CODE))
-  )
-}
-
-function linkedWorkstreamId(error: unknown): string | null {
-  const data: unknown =
-    typeof error === 'object' && error !== null ? Reflect.get(error, 'data') : null
-  const id: unknown =
-    typeof data === 'object' && data !== null ? Reflect.get(data, 'workstreamId') : null
-  return typeof id === 'string' && id !== '' ? id : null
+  if (!linked) {
+    return null
+  }
+  const id: unknown = dataObj ? Reflect.get(dataObj, 'workstreamId') : null
+  return { key: fallbackKey, workstreamId: typeof id === 'string' && id !== '' ? id : null }
 }
 
 function providerLabel(provider: TrackerRef['provider']): string {
@@ -262,7 +244,7 @@ function providerLabel(provider: TrackerRef['provider']): string {
   }
 }
 
-function useSelectableAgents() {
+function useSelectableAgents(pickedAgent: TuiAgent | null) {
   const { detectedIds } = useDetectedAgents(LOCAL_AGENT_TARGET)
   const defaultAgent = useAppStore((s) => s.settings?.defaultTuiAgent ?? null)
   const disabledAgents = useAppStore(
@@ -273,7 +255,12 @@ function useSelectableAgents() {
   const agents = getAgentCatalog()
     .filter((entry) => enabled.includes(entry.id))
     .sort((a, b) => rank(a.id) - rank(b.id))
-  return { agents, defaultAgent }
+  const agent =
+    pickedAgent ??
+    (defaultAgent && defaultAgent !== 'blank' && agents.some((entry) => entry.id === defaultAgent)
+      ? defaultAgent
+      : (agents[0]?.id ?? null))
+  return { agents, defaultAgent, agent }
 }
 
 function TrackerMatchPreview({
@@ -351,11 +338,8 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
   const applyWorkstream = useAppStore((s) => s.applyWorkstream)
   const repos = useAppStore((s) => s.repos)
   const workstreamsById = useAppStore((s) => s.workstreamsById)
-  const { agents, defaultAgent } = useSelectableAgents()
-  const pipelinesCapable = useAppStore((s) =>
-    selectWorkstreamPipelinesCapable(s, LOCAL_EXECUTION_HOST_ID)
-  )
-  const pipelines = useHydratedPipelines(pipelinesCapable)
+  const [pickedAgent, setPickedAgent] = useState<TuiAgent | null>(null)
+  const { agents, defaultAgent, agent } = useSelectableAgents(pickedAgent)
   const gitRepos = useMemo(() => repos.filter(isGitRepoKind), [repos])
   const [name, setName] = useState(
     typeof modalData.trackerKey === 'string' ? modalData.trackerKey : ''
@@ -365,23 +349,12 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
     quirkyIssue ? trackerSelectionFromQuirkyIssue(quirkyIssue) : null
   )
   const [repoId, setRepoId] = useState(gitRepos[0]?.id ?? '')
-  const [pickedAgent, setPickedAgent] = useState<TuiAgent | null>(null)
   const [serverLinked, setServerLinked] = useState<AlreadyLinked | null>(null)
   const [createFailed, setCreateFailed] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [retryGeneration, setRetryGeneration] = useState(0)
   const inputRef = useRef<HTMLInputElement | null>(null)
-  const [pickedPipelineId, setPickedPipelineId] = useState<string | undefined>(undefined)
-  const inferredKind = useMemo(() => inferPipelineIssueKind(selection?.kindInput ?? null), [selection])
-  const { value: selectedPipelineValue, entry: selectedPipeline } = useMemo(
-    () => resolvePipelineSelection(pipelines, pickedPipelineId, inferredKind),
-    [pipelines, pickedPipelineId, inferredKind]
-  )
-  const agent =
-    pickedAgent ??
-    (defaultAgent && defaultAgent !== 'blank' && agents.some((entry) => entry.id === defaultAgent)
-      ? defaultAgent
-      : (agents[0]?.id ?? null))
+  const pipeline = useNewWorkstreamPipeline(selection?.kindInput ?? null)
 
   const anchorRepo = gitRepos.find((repo) => repo.id === repoId) ?? null
   const sourceContext = (provider: 'github' | 'gitlab' | 'linear' | 'jira') =>
@@ -389,7 +362,10 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
 
   const trackerKey = selection?.tracker.key ?? serverLinked?.key ?? null
   const trackerProvider = selection?.tracker.provider ?? null
-  const movesIssue = trackerProvider === 'quirky' && issueMovesToInProgress(quirkyIssue)
+  const movesIssue =
+    trackerProvider === 'quirky' &&
+    quirkyIssue !== null &&
+    NOT_STARTED_ISSUE_STATUSES.has(quirkyIssue.status)
   const existingWorkstream = useMemo(() => {
     const linkedById = serverLinked?.workstreamId
       ? workstreamsById[serverLinked.workstreamId]
@@ -453,8 +429,8 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
       setCreateFailed(true)
       return
     }
-    const pipelineParams = pipelinesCapable
-      ? { pipelineId: selectedPipeline?.id ?? null, anchorRepoId: anchorRepo?.id ?? null }
+    const pipelineParams = pipeline.capable
+      ? { pipelineId: pipeline.selectedId, anchorRepoId: anchorRepo?.id ?? null }
       : {}
     const params: WorkstreamCreateParams = selection
       ? { tracker: selection.tracker, orchestratorAgent: agent, ...pipelineParams }
@@ -463,7 +439,10 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
     try {
       const { workstream } = await bridge.create(params)
       if (quirkyIssue && trackerProvider === 'quirky') {
-        if (orchestratorLaunched(workstream)) {
+        if (
+          workstream.orchestrator.state === 'running' ||
+          workstream.orchestrator.state === 'starting'
+        ) {
           await recordWorkstreamOnIssue(quirkyIssue, workstream)
         } else {
           toast.error(
@@ -479,11 +458,9 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
       closeModal()
       openWorkstreamHome(workstream)
     } catch (error) {
-      if (isTrackerAlreadyLinked(error)) {
-        setServerLinked({
-          key: selection?.tracker.key ?? name.trim(),
-          workstreamId: linkedWorkstreamId(error)
-        })
+      const linked = alreadyLinkedFromError(error, selection?.tracker.key ?? name.trim())
+      if (linked) {
+        setServerLinked(linked)
       } else {
         setCreateFailed(true)
       }
@@ -532,14 +509,22 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
         }}
       >
         <DialogHeader>
-          <DialogTitle>{translate('components.fork-workstreams.dialogs.newWorkstream.title', 'New workstream')}</DialogTitle>
+          <DialogTitle>
+            {translate('components.fork-workstreams.dialogs.newWorkstream.title', 'New workstream')}
+          </DialogTitle>
           <DialogDescription>
-            {translate('components.fork-workstreams.dialogs.newWorkstream.description', 'Creates a workstream folder with brief.md, plan.md and log.md, and starts an orchestrator there. It creates worktrees as the work needs them.')}
+            {translate(
+              'components.fork-workstreams.dialogs.newWorkstream.description',
+              'Creates a workstream folder with brief.md, plan.md and log.md, and starts an orchestrator there. It creates worktrees as the work needs them.'
+            )}
           </DialogDescription>
         </DialogHeader>
         <div className="min-w-0 space-y-1.5">
           <label className="text-xs font-medium text-muted-foreground">
-            {translate('components.fork-workstreams.dialogs.newWorkstream.nameLabel', 'Name or ticket')}
+            {translate(
+              'components.fork-workstreams.dialogs.newWorkstream.nameLabel',
+              'Name or ticket'
+            )}
           </label>
           <TrackerNameField
             key={retryGeneration}
@@ -549,37 +534,42 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
           />
           {alreadyLinkedKey ? (
             <p role="alert" className="text-xs text-destructive">
-              {translate('components.fork-workstreams.dialogs.newWorkstream.alreadyLinked', '{{key}} already has a workstream.', { key: alreadyLinkedKey })}{' '}
+              {translate(
+                'components.fork-workstreams.dialogs.newWorkstream.alreadyLinked',
+                '{{key}} already has a workstream.',
+                { key: alreadyLinkedKey }
+              )}{' '}
               {linkedWorkstreamTarget ? (
-                <button type="button" className="cursor-pointer underline underline-offset-2" onClick={() => void openLinkedWorkstream()}>
-                  {translate('components.fork-workstreams.dialogs.newWorkstream.openExisting', 'Open {{name}}', { name: existingWorkstream?.name ?? alreadyLinkedKey })}
+                <button
+                  type="button"
+                  className="cursor-pointer underline underline-offset-2"
+                  onClick={() => void openLinkedWorkstream()}
+                >
+                  {translate(
+                    'components.fork-workstreams.dialogs.newWorkstream.openExisting',
+                    'Open {{name}}',
+                    { name: existingWorkstream?.name ?? alreadyLinkedKey }
+                  )}
                 </button>
               ) : null}
             </p>
           ) : (
             <p className="text-[11px] text-muted-foreground">
-              {translate('components.fork-workstreams.dialogs.newWorkstream.nameHint', 'Paste a ticket key or URL to start from the ticket.')}
+              {translate(
+                'components.fork-workstreams.dialogs.newWorkstream.nameHint',
+                'Paste a ticket key or URL to start from the ticket.'
+              )}
             </p>
           )}
           {selection ? <TrackerMatchPreview selection={selection} movesIssue={movesIssue} /> : null}
         </div>
-        {pipelinesCapable ? (
-          <PipelinePicker
-            id="new-workstream-pipeline-select"
-            triggerTestId="pipeline-select"
-            label={translate('components.fork-workstreams.pipelines.newWorkstream.label', 'Pipeline')}
-            placeholder={translate('components.fork-workstreams.pipelines.newWorkstream.placeholder', 'Select a pipeline')}
-            pipelines={pipelines}
-            value={selectedPipelineValue}
-            onValueChange={setPickedPipelineId}
-            inferredKind={inferredKind}
-            allowNone
-            showStagePreview
-          />
-        ) : null}
+        <NewWorkstreamPipelineField pipeline={pipeline} />
         <div className="min-w-0 space-y-1.5">
           <label className="text-xs font-medium text-muted-foreground">
-            {translate('components.fork-workstreams.dialogs.newWorkstream.agentLabel', 'Orchestrator')}
+            {translate(
+              'components.fork-workstreams.dialogs.newWorkstream.agentLabel',
+              'Orchestrator'
+            )}
           </label>
           <AgentCombobox
             agents={agents}
@@ -591,12 +581,18 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
             allowNarrowTrigger
           />
           <p className="text-[11px] text-muted-foreground">
-            {translate('components.fork-workstreams.dialogs.newWorkstream.agentHint', 'Workers can use any agent you have enabled.')}
+            {translate(
+              'components.fork-workstreams.dialogs.newWorkstream.agentHint',
+              'Workers can use any agent you have enabled.'
+            )}
           </p>
         </div>
         {createFailed ? (
           <p role="alert" className="text-xs text-destructive">
-            {translate('components.fork-workstreams.dialogs.newWorkstream.createFailed', 'Couldn’t create the workstream. Try again.')}
+            {translate(
+              'components.fork-workstreams.dialogs.newWorkstream.createFailed',
+              'Couldn’t create the workstream. Try again.'
+            )}
           </p>
         ) : null}
         <DialogFooter>
@@ -606,7 +602,10 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
           <Button type="button" disabled={!canCreate} onClick={() => void create()}>
             {submitting
               ? translate('components.fork-workstreams.dialogs.newWorkstream.creating', 'Creating…')
-              : translate('components.fork-workstreams.dialogs.newWorkstream.create', 'Create workstream')}
+              : translate(
+                  'components.fork-workstreams.dialogs.newWorkstream.create',
+                  'Create workstream'
+                )}
           </Button>
         </DialogFooter>
       </DialogContent>

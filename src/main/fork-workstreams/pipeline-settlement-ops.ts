@@ -77,8 +77,7 @@ function buildTransitionEffects(
     allWithdrawn.push(
       ...withdrawDecisionsInDraft(
         draft,
-        (candidate) =>
-          candidate.id !== decision.id && candidate.stage?.pipelineRunId === run.id,
+        (candidate) => candidate.id !== decision.id && candidate.stage?.pipelineRunId === run.id,
         'Withdrawn: pipeline stopped',
         at
       )
@@ -134,8 +133,8 @@ function buildTransitionEffects(
           : `${stage.id}:${stageState.round}`
     const summary =
       signalKind === 'stage-decision-settled'
-        ? transition.notifyOrchestratorText ??
-          `Stage decision settled (${decision.stage?.kind}): ${choice.label}`
+        ? (transition.notifyOrchestratorText ??
+          `Stage decision settled (${decision.stage?.kind}): ${choice.label}`)
         : signalKind === 'pipeline-stopped'
           ? `Pipeline "${run.definition.name}" stopped`
           : `${stage.name}: ${signalKind}`

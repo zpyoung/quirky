@@ -478,7 +478,10 @@ describe('WorkstreamDecisions recovery and caps', () => {
         await moving
 
         expect(env.registry.live()).toEqual([
-          expect.objectContaining({ askId: env.byId(asked.id).askId, paneKey: paneKey(ORCHESTRATOR) })
+          expect.objectContaining({
+            askId: env.byId(asked.id).askId,
+            paneKey: paneKey(ORCHESTRATOR)
+          })
         ])
         expect(env.byId(asked.id)).toMatchObject({ state: 'waiting-on-you' })
       })

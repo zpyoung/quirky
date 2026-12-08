@@ -87,7 +87,6 @@ function targetOf(context: RpcContext, method: string, params: { id?: string }) 
   return resolveMutationTarget(context, method, params, params.id)
 }
 
-
 /**
  * RPC surface of the workstream service. Calls an orchestrator makes about its own workstream omit
  * `id`; it is then resolved from the verified session, and the actor recorded for a todo is

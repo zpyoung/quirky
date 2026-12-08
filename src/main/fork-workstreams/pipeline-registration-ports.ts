@@ -358,11 +358,7 @@ export function createPipelineSessionPorts(runtime: QuirkyRuntimeService) {
         return { alive: false, status: 'idle' }
       }
       const status =
-        match.phase === 'working'
-          ? 'working'
-          : match.phase === 'needs-you'
-            ? 'attention'
-            : 'idle'
+        match.phase === 'working' ? 'working' : match.phase === 'needs-you' ? 'attention' : 'idle'
       return { alive: true, status }
     }
     const host = getStructuredAgentSessionHost()

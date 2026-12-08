@@ -1,6 +1,9 @@
 import type { AgentJournalToolCallItem } from '../../shared/agent-session-journal-types'
 import { optionsForStageDecision } from '../../shared/fork-workstreams/pipeline-decision-outcomes'
-import type { Decision, DecisionOption } from '../../shared/fork-workstreams/workstream-decision-types'
+import type {
+  Decision,
+  DecisionOption
+} from '../../shared/fork-workstreams/workstream-decision-types'
 import type {
   PipelineSignalKind,
   PipelineStage,
@@ -68,13 +71,18 @@ export type MonitorSessionEvaluationDeps = {
       params: WorkstreamPipelineDecisionParams
     ): Promise<{ decision: Decision }>
   }
-  observeSession: (binding: StageSessionBinding) => Promise<ObservedStageSession> | ObservedStageSession
+  observeSession: (
+    binding: StageSessionBinding
+  ) => Promise<ObservedStageSession> | ObservedStageSession
   readPendingPrompt?: (
     sessionId: string
   ) => Promise<PendingPromptInfo | null> | PendingPromptInfo | null
   cancelTurn: (sessionId: string, turnId?: string) => Promise<unknown>
   stopTerminalTurn: (sessionId: string) => Promise<unknown>
-  readBindingFingerprint: (workstream: Workstream, binding: StageSessionBinding) => Promise<string | null>
+  readBindingFingerprint: (
+    workstream: Workstream,
+    binding: StageSessionBinding
+  ) => Promise<string | null>
   emitSignal: (
     workstreamId: string,
     kind: PipelineSignalKind,
@@ -268,8 +276,7 @@ export async function evaluateTrackedSessionTick(args: {
     nowMs - entry.waitingStartedAt >= UNANSWERED_QUESTION_MS
   ) {
     entry.unansweredQuestionFiled = true
-    const prompt =
-      entry.pendingPrompt ??
+    const prompt = entry.pendingPrompt ??
       (await deps.readPendingPrompt?.(binding.sessionId)) ?? {
         question: 'Waiting for an answer',
         options: []
@@ -327,10 +334,7 @@ export async function evaluateTrackedSessionTick(args: {
     entry.activeWorkingMs += dt
     entry.turnEndedIdleNotified = false
 
-    if (
-      !entry.idleNotified &&
-      nowMs - entry.lastActivityAt >= stage.limits.idleMinutes * 60_000
-    ) {
+    if (!entry.idleNotified && nowMs - entry.lastActivityAt >= stage.limits.idleMinutes * 60_000) {
       entry.idleNotified = true
       deps.emitSignal(
         workstream.id,
@@ -381,10 +385,7 @@ export async function evaluateTrackedSessionTick(args: {
   }
 
   // 5. Soft & Hard limits
-  if (
-    !entry.softLimitNotified &&
-    entry.activeWorkingMs >= stage.limits.softMinutes * 60_000
-  ) {
+  if (!entry.softLimitNotified && entry.activeWorkingMs >= stage.limits.softMinutes * 60_000) {
     entry.softLimitNotified = true
     deps.emitSignal(
       workstream.id,

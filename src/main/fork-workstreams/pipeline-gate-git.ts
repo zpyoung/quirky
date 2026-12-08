@@ -322,7 +322,6 @@ export async function countDiffLines(cwd: string, base: string): Promise<number 
   }
 }
 
-
 export async function readGitMemberState(
   memberPath: string,
   base?: string

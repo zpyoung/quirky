@@ -41,12 +41,29 @@ describe('WorkstreamPipelines gates, changed members, folder, and remote', () =>
     const h = createHarness({ members: [apiMember, folderMember], liaisonEnabled: false })
     cleanups.push(h.cleanup)
 
-    await h.pipelines.apply('ws_1', { pipelineId: 'bug-fix', startStageId: 'draft-pr' }, USER_CALLER)
+    await h.pipelines.apply(
+      'ws_1',
+      { pipelineId: 'bug-fix', startStageId: 'draft-pr' },
+      USER_CALLER
+    )
 
     // 1. commit-first / member-busy do NOT consume attempts
     h.setGateHandler(async () => [
-      { memberKey: MEMBER_API, hostId: 'local', status: 'commit-first', summary: 'dirty', outputTail: null },
-      { memberKey: MEMBER_FOLDER, hostId: 'local', status: 'not-applicable', reason: 'folder-workspace', summary: 'folder', outputTail: null }
+      {
+        memberKey: MEMBER_API,
+        hostId: 'local',
+        status: 'commit-first',
+        summary: 'dirty',
+        outputTail: null
+      },
+      {
+        memberKey: MEMBER_FOLDER,
+        hostId: 'local',
+        status: 'not-applicable',
+        reason: 'folder-workspace',
+        summary: 'folder',
+        outputTail: null
+      }
     ])
     const rCommitFirst = await h.pipelines.requestAdvance('ws_1', {}, ORCH_CALLER)
     expect(rCommitFirst.outcome).toBe('gate-failed')
@@ -54,8 +71,21 @@ describe('WorkstreamPipelines gates, changed members, folder, and remote', () =>
 
     // 2. Mixed applicable-failed + not-applicable -> fails gate WITHOUT filing degraded approval
     h.setGateHandler(async () => [
-      { memberKey: MEMBER_API, hostId: 'local', status: 'failed', summary: 'no PR', outputTail: null },
-      { memberKey: MEMBER_FOLDER, hostId: 'local', status: 'not-applicable', reason: 'folder-workspace', summary: 'folder', outputTail: null }
+      {
+        memberKey: MEMBER_API,
+        hostId: 'local',
+        status: 'failed',
+        summary: 'no PR',
+        outputTail: null
+      },
+      {
+        memberKey: MEMBER_FOLDER,
+        hostId: 'local',
+        status: 'not-applicable',
+        reason: 'folder-workspace',
+        summary: 'folder',
+        outputTail: null
+      }
     ])
     const rMixedFail = await h.pipelines.requestAdvance('ws_1', {}, ORCH_CALLER)
     expect(rMixedFail.outcome).toBe('gate-failed')
@@ -68,8 +98,21 @@ describe('WorkstreamPipelines gates, changed members, folder, and remote', () =>
 
     // 3. Three check-errors in a row file check-errors decision without incrementing attempts
     h.setGateHandler(async () => [
-      { memberKey: MEMBER_API, hostId: 'local', status: 'check-error', summary: 'gh cli broke', outputTail: null },
-      { memberKey: MEMBER_FOLDER, hostId: 'local', status: 'not-applicable', reason: 'folder-workspace', summary: 'folder', outputTail: null }
+      {
+        memberKey: MEMBER_API,
+        hostId: 'local',
+        status: 'check-error',
+        summary: 'gh cli broke',
+        outputTail: null
+      },
+      {
+        memberKey: MEMBER_FOLDER,
+        hostId: 'local',
+        status: 'not-applicable',
+        reason: 'folder-workspace',
+        summary: 'folder',
+        outputTail: null
+      }
     ])
     await h.pipelines.requestAdvance('ws_1', {}, ORCH_CALLER)
     await h.pipelines.requestAdvance('ws_1', {}, ORCH_CALLER)
@@ -89,8 +132,21 @@ describe('WorkstreamPipelines gates, changed members, folder, and remote', () =>
 
     // 4. All applicable passed + folder not-applicable -> files ONE degraded stage-approval
     h.setGateHandler(async () => [
-      { memberKey: MEMBER_API, hostId: 'local', status: 'passed', summary: 'PR open', outputTail: null },
-      { memberKey: MEMBER_FOLDER, hostId: 'local', status: 'not-applicable', reason: 'folder-workspace', summary: 'folder', outputTail: null }
+      {
+        memberKey: MEMBER_API,
+        hostId: 'local',
+        status: 'passed',
+        summary: 'PR open',
+        outputTail: null
+      },
+      {
+        memberKey: MEMBER_FOLDER,
+        hostId: 'local',
+        status: 'not-applicable',
+        reason: 'folder-workspace',
+        summary: 'folder',
+        outputTail: null
+      }
     ])
     const rDegraded = await h.pipelines.requestAdvance('ws_1', {}, ORCH_CALLER)
     expect(rDegraded.outcome).toBe('needs-decision')
@@ -167,7 +223,11 @@ describe('WorkstreamPipelines gates, changed members, folder, and remote', () =>
       ORCH_CALLER
     )
     expect(fixSession.ok).toBe(true)
-    h.peerStates.set(MEMBER_WEB, { head: 'web_head_1', treeFingerprint: 'web_fp_1b', diffLines: 30 })
+    h.peerStates.set(MEMBER_WEB, {
+      head: 'web_head_1',
+      treeFingerprint: 'web_fp_1b',
+      diffLines: 30
+    })
 
     // Round 2: remote check relays SAME finding -> stops early (no-progress) before fix!
     const remoteCheck2 = await h.pipelines.launchSession(
@@ -191,7 +251,9 @@ describe('WorkstreamPipelines gates, changed members, folder, and remote', () =>
     const noProgCap = h.getWorkstream().decisions?.find((d) => d.stage?.kind === 'round-cap')
     expect(noProgCap).toBeDefined()
     expect(
-      h.signals.some((s) => s.signal.kind === 'stage-rounds-ended' && s.signal.summary.includes('no-progress'))
+      h.signals.some(
+        (s) => s.signal.kind === 'stage-rounds-ended' && s.signal.summary.includes('no-progress')
+      )
     ).toBe(true)
 
     // Allow more rounds, simulate code change on remote, then relay remote PASS -> degrades reviewer gate to stage-approval!
@@ -252,7 +314,13 @@ describe('WorkstreamPipelines gates, changed members, folder, and remote', () =>
       reason: 'stage_gate_in_progress'
     })
     resolveGate([
-      { memberKey: MEMBER_WEB, hostId: 'runtime:devbox', status: 'passed', summary: 'ok', outputTail: null }
+      {
+        memberKey: MEMBER_WEB,
+        hostId: 'runtime:devbox',
+        status: 'passed',
+        summary: 'ok',
+        outputTail: null
+      }
     ])
     expect((await firstAdvance).outcome).toBe('passed')
   })
@@ -298,7 +366,11 @@ describe('WorkstreamPipelines gates, changed members, folder, and remote', () =>
       }))
     })
 
-    await h.pipelines.apply('ws_1', { pipelineId: 'bug-fix', startStageId: 'draft-pr' }, USER_CALLER)
+    await h.pipelines.apply(
+      'ws_1',
+      { pipelineId: 'bug-fix', startStageId: 'draft-pr' },
+      USER_CALLER
+    )
     const res = await h.pipelines.requestAdvance('ws_1', {}, ORCH_CALLER)
     expect(res.outcome).toBe('passed')
     expect(checkedMemberKeys).toEqual([[MEMBER_API]])
@@ -355,7 +427,11 @@ describe('WorkstreamPipelines gates, changed members, folder, and remote', () =>
       }))
     })
 
-    await h.pipelines.apply('ws_1', { pipelineId: 'bug-fix', startStageId: 'draft-pr' }, USER_CALLER)
+    await h.pipelines.apply(
+      'ws_1',
+      { pipelineId: 'bug-fix', startStageId: 'draft-pr' },
+      USER_CALLER
+    )
     await h.pipelines.requestAdvance('ws_1', {}, ORCH_CALLER)
     expect(checkedMemberKeys).toEqual([[MEMBER_API, MEMBER_WEB, 'worktree:wt-remote']])
 

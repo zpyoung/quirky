@@ -151,7 +151,9 @@ function CastSelectorRow({
         <SelectTrigger
           size="sm"
           className="h-7 w-[88px]"
-          aria-label={translate('settings.pipelines.cast.kind', `Cast ${index + 1} kind`)}
+          aria-label={translate('settings.pipelines.cast.kind', 'Cast {{index}} kind', {
+            index: index + 1
+          })}
         >
           <SelectValue />
         </SelectTrigger>
@@ -179,7 +181,9 @@ function CastSelectorRow({
             <SelectTrigger
               size="sm"
               className="h-7 min-w-[112px] flex-1"
-              aria-label={translate('settings.pipelines.cast.agent', `Cast ${index + 1} agent`)}
+              aria-label={translate('settings.pipelines.cast.agent', 'Cast {{index}} agent', {
+                index: index + 1
+              })}
             >
               <SelectValue />
             </SelectTrigger>
@@ -206,7 +210,9 @@ function CastSelectorRow({
             <SelectTrigger
               size="sm"
               className="h-7 min-w-[112px] flex-1"
-              aria-label={translate('settings.pipelines.cast.model', `Cast ${index + 1} model`)}
+              aria-label={translate('settings.pipelines.cast.model', 'Cast {{index}} model', {
+                index: index + 1
+              })}
             >
               <SelectValue />
             </SelectTrigger>
@@ -236,7 +242,9 @@ function CastSelectorRow({
             <SelectTrigger
               size="sm"
               className="h-7 w-[92px]"
-              aria-label={translate('settings.pipelines.cast.effort', `Cast ${index + 1} effort`)}
+              aria-label={translate('settings.pipelines.cast.effort', 'Cast {{index}} effort', {
+                index: index + 1
+              })}
             >
               <SelectValue />
             </SelectTrigger>
@@ -265,14 +273,16 @@ function CastSelectorRow({
           <SelectTrigger
             size="sm"
             className="h-7 min-w-[160px] flex-1"
-            aria-label={translate('settings.pipelines.cast.rule', `Cast ${index + 1} rule`)}
+            aria-label={translate('settings.pipelines.cast.rule', 'Cast {{index}} rule', {
+              index: index + 1
+            })}
           >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             {CAST_RULE_VALUES.map((rule) => (
               <SelectItem key={rule} value={rule}>
-                {translate(`settings.pipelines.cast.rule.${rule}`, RULE_LABELS[rule])}
+                {translate(`settings.pipelines.cast.ruleOption.${rule}`, RULE_LABELS[rule])}
               </SelectItem>
             ))}
           </SelectContent>
@@ -287,7 +297,9 @@ function CastSelectorRow({
               variant="ghost"
               size="icon-xs"
               disabled={!canMoveUp}
-              aria-label={translate('settings.pipelines.cast.moveUp', `Move cast ${index + 1} up`)}
+              aria-label={translate('settings.pipelines.cast.moveUp', 'Move cast {{index}} up', {
+                index: index + 1
+              })}
               onClick={() => onMove(-1)}
             >
               <ArrowUp className="size-3" />
@@ -299,7 +311,10 @@ function CastSelectorRow({
               disabled={!canMoveDown}
               aria-label={translate(
                 'settings.pipelines.cast.moveDown',
-                `Move cast ${index + 1} down`
+                'Move cast {{index}} down',
+                {
+                  index: index + 1
+                }
               )}
               onClick={() => onMove(1)}
             >
@@ -311,7 +326,9 @@ function CastSelectorRow({
           type="button"
           variant="ghost"
           size="icon-xs"
-          aria-label={translate('settings.pipelines.cast.remove', `Remove cast ${index + 1}`)}
+          aria-label={translate('settings.pipelines.cast.remove', 'Remove cast {{index}}', {
+            index: index + 1
+          })}
           onClick={onRemove}
         >
           <X className="size-3" />
@@ -367,16 +384,13 @@ export function PipelineCastField({
       {label || cast !== null ? (
         <div className="flex items-center justify-between gap-2">
           <div className="space-y-0.5">
-            {label ? <Label>{compact ? <span className="text-xs">{label}</span> : label}</Label> : null}
+            {label ? (
+              <Label>{compact ? <span className="text-xs">{label}</span> : label}</Label>
+            ) : null}
             {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
           </div>
           {cast !== null ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={() => onChange(null)}
-            >
+            <Button type="button" variant="ghost" size="xs" onClick={() => onChange(null)}>
               <span className="text-muted-foreground">
                 {translate('settings.pipelines.cast.useDefault', 'Use default')}
               </span>

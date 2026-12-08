@@ -307,9 +307,7 @@ async function evaluateEvidenceGate(
 
   // All applicable members passed. Compute lockedTest if test-fails-now.
   const lockedTest =
-    stage.gate.kind === 'evidence' &&
-    stage.gate.check === 'test-fails-now' &&
-    state.declaredTest
+    stage.gate.kind === 'evidence' && stage.gate.check === 'test-fails-now' && state.declaredTest
       ? await buildLockedTestMetadata(ctx, workstream, run.id, stage.id, state.declaredTest)
       : null
 
@@ -338,9 +336,8 @@ async function evaluateEvidenceGate(
     }
     const degradedFrom = [...degradedReasons]
     const memberKeys = notApplicableResults.map((r) => r.memberKey)
-    const latestState = ctx.deps.workstreams.get(workstreamId).workstream.pipelineRun!.stages[
-      stage.id
-    ]!
+    const latestState =
+      ctx.deps.workstreams.get(workstreamId).workstream.pipelineRun!.stages[stage.id]!
     const decision = await fileApprovalAndWait(ctx, workstreamId, run.id, stage, latestState, {
       kind: 'stage-approval',
       question: buildStageDecisionQuestion({
@@ -362,7 +359,14 @@ async function evaluateEvidenceGate(
     }
   }
 
-  emitSignal(ctx, workstreamId, 'stage-gate-passed', `${stage.id}:${state.round}`, `${stage.name} gate passed`, false)
+  emitSignal(
+    ctx,
+    workstreamId,
+    'stage-gate-passed',
+    `${stage.id}:${state.round}`,
+    `${stage.name} gate passed`,
+    false
+  )
   return finishStageGatePassed(ctx, workstreamId, stage, gateResults)
 }
 
@@ -391,7 +395,10 @@ export async function requestAdvance(
 
   const flightKey = `${workstreamId}:${stage.id}`
   if (ctx.inFlightAdvances.has(flightKey) || state.status === 'checking-gate') {
-    throw workstreamError('stage_gate_in_progress', `Gate check for ${stage.name} is already running.`)
+    throw workstreamError(
+      'stage_gate_in_progress',
+      `Gate check for ${stage.name} is already running.`
+    )
   }
 
   ctx.inFlightAdvances.add(flightKey)

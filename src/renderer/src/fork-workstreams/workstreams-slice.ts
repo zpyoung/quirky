@@ -138,7 +138,9 @@ export function selectLatestNonSkippedHandoff(
   for (let i = endIndex - 1; i >= 0; i -= 1) {
     const stage = stages[i]
     const state = run.stages[stage.id]
-    if (!state || state.status === 'skipped' || !state.handoffNote) { continue }
+    if (!state || state.status === 'skipped' || !state.handoffNote) {
+      continue
+    }
     return { stage, note: state.handoffNote }
   }
   return null
@@ -147,7 +149,9 @@ export function selectLatestNonSkippedHandoff(
 /** Decisions in the current pipeline run linked to `stageId`. */
 export function selectStageDecisions(workstream: Workstream, stageId: string): readonly Decision[] {
   const runId = workstream.pipelineRun?.id
-  if (!runId) { return [] }
+  if (!runId) {
+    return []
+  }
   return (workstream.decisions ?? []).filter(
     (d) => d.stage?.pipelineRunId === runId && d.stage.stageId === stageId
   )
@@ -193,7 +197,9 @@ export function selectStageStuckSummary(
   for (let i = workstream.activity.length - 1; i >= 0; i -= 1) {
     const entry = workstream.activity[i]
     const atMs = Date.parse(entry.at)
-    if (!Number.isNaN(openedMs) && !Number.isNaN(atMs) && atMs < openedMs) { break }
+    if (!Number.isNaN(openedMs) && !Number.isNaN(atMs) && atMs < openedMs) {
+      break
+    }
     const kind = entry.pipelineKind ?? entry.kind
     if (kind === 'stage-stuck' && (entry.subject === null || entry.subject === stage.id)) {
       return {

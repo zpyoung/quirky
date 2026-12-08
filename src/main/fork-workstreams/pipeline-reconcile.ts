@@ -46,7 +46,10 @@ export type ReconcilePorts = {
   now: () => number
 }
 
-function resolveMemberRelativePath(memberPath: string, filePath: string): {
+function resolveMemberRelativePath(
+  memberPath: string,
+  filePath: string
+): {
   absPath: string
   gitRelPath: string
 } | null {
@@ -84,7 +87,10 @@ async function defaultRestoreOverlay(directory: string, relPath: string): Promis
     : rm(resolved.absPath, { force: true }))
 }
 
-async function defaultRemoveTempWorktree(directory: string, tempWorktreePath: string): Promise<void> {
+async function defaultRemoveTempWorktree(
+  directory: string,
+  tempWorktreePath: string
+): Promise<void> {
   try {
     await gitExecFileAsync(['worktree', 'remove', '--force', tempWorktreePath], {
       cwd: directory
@@ -268,7 +274,10 @@ export async function reconcilePipelinesOnStart(ports: ReconcilePorts): Promise<
           continue
         }
 
-        if (currentRun.status === 'running' && (state.status === 'checking-gate' || state.gateRun !== null)) {
+        if (
+          currentRun.status === 'running' &&
+          (state.status === 'checking-gate' || state.gateRun !== null)
+        ) {
           const wasCheckingGate = state.status === 'checking-gate'
           const prior = state.gateRun?.priorStatus
           state.status =
@@ -294,7 +303,8 @@ export async function reconcilePipelinesOnStart(ports: ReconcilePorts): Promise<
           }
           mutated = true
         }
-        const isCurrentStage = currentRun.status === 'running' && currentRun.currentStageId === stage.id
+        const isCurrentStage =
+          currentRun.status === 'running' && currentRun.currentStageId === stage.id
         if (!isCurrentStage) {
           for (const binding of state.sessions) {
             if (binding.endedAt === null) {

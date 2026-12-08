@@ -64,15 +64,17 @@ function makeStage(overrides: Partial<PipelineStage> = {}): PipelineStage {
   }
 }
 
-function createMonitorHarness(args: {
-  stage?: PipelineStage
-  bindings?: StageSessionBinding[]
-  rewakeSentAt?: string | null
-  orchestratorUnresponsiveSince?: string | null
-  cancelTurn?: (sessionId: string, turnId?: string) => Promise<unknown>
-  stopTerminalTurn?: (sessionId: string) => Promise<unknown>
-  fileForPipeline?: PipelineMonitor['deps']['decisions']['fileForPipeline']
-} = {}) {
+function createMonitorHarness(
+  args: {
+    stage?: PipelineStage
+    bindings?: StageSessionBinding[]
+    rewakeSentAt?: string | null
+    orchestratorUnresponsiveSince?: string | null
+    cancelTurn?: (sessionId: string, turnId?: string) => Promise<unknown>
+    stopTerminalTurn?: (sessionId: string) => Promise<unknown>
+    fileForPipeline?: PipelineMonitor['deps']['decisions']['fileForPipeline']
+  } = {}
+) {
   let clock = Date.parse('2026-12-07T10:00:00.000Z')
   const stage = args.stage ?? makeStage()
   const stageState = createEmptyStageState(stage.id)
@@ -411,7 +413,10 @@ describe('PipelineMonitor', () => {
   it('pauses timers per-session (interactive or waiting) while other sessions keep ticking, and skips file checks on check role', async () => {
     // 1. Two sessions in same stage: sess_paused waits on user; sess_active keeps ticking to soft limit
     const h = createMonitorHarness({
-      bindings: [makeBinding({ sessionId: 'sess_paused' }), makeBinding({ sessionId: 'sess_active' })]
+      bindings: [
+        makeBinding({ sessionId: 'sess_paused' }),
+        makeBinding({ sessionId: 'sess_active' })
+      ]
     })
     await h.monitor.tick()
     h.monitor.onWorkerNeedsInput('sess_paused', { question: 'Need input' })
@@ -420,15 +425,13 @@ describe('PipelineMonitor', () => {
     expect(
       h.signals.some(
         (s) =>
-          s.signal.kind === 'stage-session-over-budget' &&
-          s.signal.subject.endsWith(':sess_active')
+          s.signal.kind === 'stage-session-over-budget' && s.signal.subject.endsWith(':sess_active')
       )
     ).toBe(true)
     expect(
       h.signals.some(
         (s) =>
-          s.signal.kind === 'stage-session-over-budget' &&
-          s.signal.subject.endsWith(':sess_paused')
+          s.signal.kind === 'stage-session-over-budget' && s.signal.subject.endsWith(':sess_paused')
       )
     ).toBe(false)
 

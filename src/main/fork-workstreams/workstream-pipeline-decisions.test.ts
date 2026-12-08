@@ -231,9 +231,7 @@ describe('pipeline stage decisions', () => {
         return [{ tag: `settled:${decision.id}` }]
       },
       onReopened: (draft, decision, previous, corrected) => {
-        log.push(
-          `in-mutate-reopened:${decision.id}:${previous.optionId}->${corrected.optionId}`
-        )
+        log.push(`in-mutate-reopened:${decision.id}:${previous.optionId}->${corrected.optionId}`)
         if (draft.pipelineRun) {
           draft.pipelineRun.updatedAt = 'reopened-in-tx'
         }
@@ -256,10 +254,7 @@ describe('pipeline stage decisions', () => {
     })
     await env.decisions.answer({ id: 'ws1', decisionId: d1.id, optionId: 'approve' }, AS_USER)
     expect(env.store.pipelineRun?.updatedAt).toBe('settled-in-tx')
-    expect(log).toEqual([
-      `in-mutate-settled:${d1.id}:approve`,
-      `post-commit:settled:${d1.id}`
-    ])
+    expect(log).toEqual([`in-mutate-settled:${d1.id}:approve`, `post-commit:settled:${d1.id}`])
 
     const precedent = await env.userAnswered('Precedent?')
     const { decision: d2 } = await env.decisions.fileForPipeline('ws1', {

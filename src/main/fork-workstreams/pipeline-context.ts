@@ -69,11 +69,7 @@ export type WorkstreamPipelinesDeps = {
     ): Promise<{ decision: Decision }>
   }
   gateRunner: Pick<PipelineGateRunner, 'runGate' | 'lease'>
-  signal(
-    workstreamId: string,
-    signal: WorkstreamSignal,
-    target?: 'orchestrator' | 'liaison'
-  ): void
+  signal(workstreamId: string, signal: WorkstreamSignal, target?: 'orchestrator' | 'liaison'): void
   resolveLocalWorkspace: (
     workspaceKey: string
   ) => Promise<ResolvedLocalWorkspace | null> | ResolvedLocalWorkspace | null
