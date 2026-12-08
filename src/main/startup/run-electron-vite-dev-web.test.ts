@@ -156,6 +156,7 @@ describe('run-electron-vite-dev web client prepare', () => {
           QUIRKY_ELECTRON_VITE_CLI: fakeCliPath,
           QUIRKY_VITE_CLI: fakeVitePath,
           QUIRKY_SKIP_DEV_CLI_PREPARE: '1',
+          QUIRKY_DEV_USER_DATA_PATH: join(tempDir, 'user-data'),
           QUIRKY_SKIP_DEV_STORAGE_RECLAIM: '1',
           QUIRKY_SKIP_DEV_ELECTRON_APP_PREPARE: '1',
           QUIRKY_DEV_WRAPPER_TEST_PID_FILE: pidFile,
@@ -208,6 +209,7 @@ describe('run-electron-vite-dev web client prepare', () => {
           QUIRKY_ELECTRON_VITE_CLI: fakeCliPath,
           QUIRKY_VITE_CLI: fakeVitePath,
           QUIRKY_SKIP_DEV_CLI_PREPARE: '1',
+          QUIRKY_DEV_USER_DATA_PATH: join(tempDir, 'user-data'),
           QUIRKY_SKIP_DEV_STORAGE_RECLAIM: '1',
           QUIRKY_SKIP_DEV_ELECTRON_APP_PREPARE: '1',
           QUIRKY_DEV_WEB_PREPARE: '1',
@@ -229,6 +231,8 @@ describe('run-electron-vite-dev web client prepare', () => {
         }
       })
 
+      // the pairing build starts beside electron-vite, so it can land after the env file
+      await waitFor(() => existsSync(viteFile))
       expect(readFileSync(viteFile, 'utf8')).toContain('build')
 
       const trackedPids = trackPidFile(pidFile)

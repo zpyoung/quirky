@@ -20,7 +20,9 @@ Answer `Y` to apply that preview, or use `pnpm reclaim-space --apply --tests-sto
 
 The command reuses the historical test cache, Electron distribution, dev bundle, and Vite cache cleanup scripts.
 It shares complete Electron distributions through the repository cache and removes idle
-`out/electron-dev` bundles, which development rebuilds on demand. It also removes tracked
+`out/electron-dev` bundles, which development rebuilds on demand. It also removes per-worktree
+`pnpm dev` profiles (`quirky-dev-wt/<hash>`) whose worktree no longer exists, unless the app, its
+runtime, or a terminal daemon is still running from one. It also removes tracked
 `.cache/vite` dependency caches unused for 30 days. With `--tests-stopped`, it also
 removes stamped historical test checkouts and shared seeds older than 30 days; tests regenerate them when needed. It leaves source files,
 dependency installs, worktree registrations, and other build output alone. Reported sizes are
@@ -54,14 +56,14 @@ or copying failures are also reported as skipped rather than silently omitted.
 `pnpm dev` and `pnpm dev-stable-name` start an automatic repository-wide Electron and Vite cleanup worker
 in the background after the dev process starts. It never prompts or waits before launching the app.
 The worktree being launched is excluded from Electron sharing, dev bundle removal, and Vite cleanup; active
-sibling apps and recent unfinished builds remain protected by the existing bundle checks.
+sibling apps and bundles built or launched in the last 15 minutes remain protected by the existing bundle checks.
 Background sweep output is suppressed; worker start or exit failures are reported without stopping dev. Set `QUIRKY_SKIP_DEV_STORAGE_RECLAIM=1` to opt out.
 The worker finishes independently if the dev app exits, and each cleanup operation has a ten-minute limit.
 
 Historical test cache cleanup runs only in the explicit manual command with `--tests-stopped`.
 Automatic invocations exclude it because tests may still be importing source.
 The repository lock prevents competing cleanup commands. Dev bundle removal checks active
-processes and recent unfinished builds, then rechecks eligibility immediately before deletion.
+processes and recently built or launched bundles, then rechecks eligibility immediately before deletion.
 An unreadable process table prevents removal.
 
 To retain older bundles during a manual sweep, run the underlying command with an age limit:

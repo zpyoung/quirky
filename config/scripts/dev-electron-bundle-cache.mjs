@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process'
+import { readdirSync, statSync, utimesSync } from 'node:fs'
+import path from 'node:path'
 
-/** Written once a bundle is fully built; its absence is what marks a build still in flight. */
+/** Written once a bundle is fully built and signed; the launcher only reuses bundles that have it. */
 export const DEV_BUNDLE_MARKER_FILENAME = 'quirky-dev-electron-app.json'
 
 export function getDevBundleProcessTable(execFile = execFileSync) {
@@ -25,12 +27,10 @@ export function getDevBundleProcessTable(execFile = execFileSync) {
 // about to rebuild, so siblings from renamed branches and past upgrades are never reclaimed --
 // measured at 143 directories / 38GB across one developer's worktrees.
 
-// Measured from BUILD START, not from last activity: a directory's mtime only changes when a
-// top-level entry is created, so it freezes once `<app>.app` appears and the 276MB copy, helper
-// compiles and signing that follow never refresh it. So this is a hard cliff -- a build still
-// running after this long becomes eligible for deletion by a concurrent instance. Full builds
-// measured at 130-200s, so the margin is 5-10x.
-export const IN_PROGRESS_WINDOW_MS = 15 * 60 * 1000
+// Age restarts whenever the launcher checks, reuses or finishes building a bundle (touchDevBundle),
+// which covers the build-to-spawn gap where no process reveals the bundle yet. Full builds measured
+// at 130-200s, so the margin is 5-10x.
+export const RECENT_DEV_BUNDLE_WINDOW_MS = 15 * 60 * 1000
 
 /**
  * Which cached bundle directories are safe to reclaim.
@@ -40,9 +40,9 @@ export const IN_PROGRESS_WINDOW_MS = 15 * 60 * 1000
  * - the bundle this run is about to use;
  * - a bundle a live dev instance is running from. Deleting it can crash that instance mid-session,
  *   and developers routinely run several at once;
- * - a bundle still being copied. Between `mkdirSync` and the marker write it exists, has no marker,
- *   and cannot appear in the process table because its instance has not launched yet -- so a
- *   concurrently starting instance would otherwise delete it mid-copy.
+ * - a bundle built, reused or touched within RECENT_DEV_BUNDLE_WINDOW_MS. It may be mid-copy or
+ *   finished but not yet spawned; either way it cannot appear in the process table, so a sibling
+ *   worktree's sweep would otherwise delete it before its launcher starts Electron.
  *
  * `processTable` is raw `ps` output, searched for each candidate rather than parsed into paths.
  * Parsing was tried twice and failed twice in the same dangerous direction -- a regex that missed a
@@ -65,16 +65,34 @@ export function selectStaleDevBundleDirs({
   nowMs,
   minAgeMs = 0
 }) {
+  const protectedAgeMs = Math.max(minAgeMs, RECENT_DEV_BUNDLE_WINDOW_MS)
   return bundles
-    .filter(({ dir, hasMarker, mtimeMs }) => {
-      if (dir === currentDir || isDevBundleInUse(dir, processTable)) {
-        return false
-      }
-      if (minAgeMs > 0 && nowMs - mtimeMs < minAgeMs) {
-        return false
-      }
-      const buildInFlight = !hasMarker && nowMs - mtimeMs < IN_PROGRESS_WINDOW_MS
-      return !buildInFlight
-    })
+    .filter(
+      ({ dir, mtimeMs }) =>
+        dir !== currentDir &&
+        !isDevBundleInUse(dir, processTable) &&
+        nowMs - mtimeMs >= protectedAgeMs
+    )
     .map(({ dir }) => dir)
+}
+
+export function collectDevBundles(worktree) {
+  const root = path.join(worktree, 'out', 'electron-dev')
+  try {
+    return readdirSync(root, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => {
+        const dir = path.join(root, entry.name)
+        return { dir, mtimeMs: statSync(dir, { throwIfNoEntry: false })?.mtimeMs ?? 0 }
+      })
+  } catch {
+    return []
+  }
+}
+
+export function touchDevBundle(dir) {
+  const now = new Date()
+  try {
+    utimesSync(dir, now, now)
+  } catch {}
 }

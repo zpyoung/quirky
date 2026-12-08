@@ -11,10 +11,10 @@
 // now shared, rebuilding is cheap.
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { readdirSync, realpathSync, rmSync, statSync } from 'node:fs'
 import path from 'node:path'
 import {
-  DEV_BUNDLE_MARKER_FILENAME,
+  collectDevBundles,
   getDevBundleProcessTable,
   selectStaleDevBundleDirs
 } from './dev-electron-bundle-cache.mjs'
@@ -69,24 +69,6 @@ function measure(targetPath) {
   return total
 }
 
-export function collectDevBundles(worktree) {
-  const root = path.join(worktree, 'out', 'electron-dev')
-  try {
-    return readdirSync(root, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => {
-        const dir = path.join(root, entry.name)
-        return {
-          dir,
-          hasMarker: existsSync(path.join(dir, DEV_BUNDLE_MARKER_FILENAME)),
-          mtimeMs: statSync(dir, { throwIfNoEntry: false })?.mtimeMs ?? 0
-        }
-      })
-  } catch {
-    return []
-  }
-}
-
 function main() {
   if (!Number.isFinite(minAgeDays) || minAgeDays < 0) {
     throw new Error('--min-age-days requires a non-negative number')
@@ -109,7 +91,7 @@ function main() {
     .filter((worktree) => canonicalWorktreePath(worktree) !== excludeWorktree)
     .flatMap((worktree) => collectDevBundles(worktree))
   // currentDir is null on purpose: unlike the dev runner, this sweep is not about to launch anything,
-  // so the only thing protecting a bundle is a live process or an in-flight build.
+  // so the only thing protecting a bundle is a live process or a recent build or launch.
   const stale = selectStaleDevBundleDirs({
     bundles,
     currentDir: null,

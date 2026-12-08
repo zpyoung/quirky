@@ -46,7 +46,8 @@ export async function reclaimWorktreeSpace({
     const scripts = [
       'reclaim-electron-dists.mjs',
       'reclaim-dev-electron-bundles.mjs',
-      'reclaim-vite-caches.mjs'
+      'reclaim-vite-caches.mjs',
+      'reclaim-dev-worktree-profiles.mjs'
     ]
     if (!automatic && testsStopped) {
       scripts.unshift('reclaim-release-test-caches.mjs')

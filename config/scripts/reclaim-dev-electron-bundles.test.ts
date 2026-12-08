@@ -4,11 +4,11 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { runProcess } from '@quirky/process-host'
 import {
+  collectDevBundles,
   DEV_BUNDLE_MARKER_FILENAME,
   getDevBundleProcessTable,
   selectStaleDevBundleDirs
 } from './dev-electron-bundle-cache.mjs'
-import { collectDevBundles } from './reclaim-dev-electron-bundles.mjs'
 
 const roots: string[] = []
 
@@ -18,7 +18,8 @@ afterEach(() => {
   }
 })
 
-function makeWorktree(bundles: { name: string; marker: boolean }[]): string {
+/** Bundles are aged past the recent-launch protection window unless `fresh` is set. */
+function makeWorktree(bundles: { name: string; marker: boolean; fresh?: boolean }[]): string {
   const worktree = mkdtempSync(path.join(tmpdir(), 'quirky-dev-bundles-'))
   roots.push(worktree)
   for (const bundle of bundles) {
@@ -27,20 +28,22 @@ function makeWorktree(bundles: { name: string; marker: boolean }[]): string {
     if (bundle.marker) {
       writeFileSync(path.join(dir, DEV_BUNDLE_MARKER_FILENAME), '{}')
     }
+    if (!bundle.fresh) {
+      const aged = new Date(Date.now() - 2 * 60 * 60 * 1000)
+      utimesSync(dir, aged, aged)
+    }
   }
   return worktree
 }
 
 describe('collectDevBundles', () => {
-  it('reports each bundle and whether its build finished', () => {
+  it('reports each bundle with its last-touched time', () => {
     const worktree = makeWorktree([
       { name: 'aaaa', marker: true },
       { name: 'bbbb', marker: false }
     ])
     const bundles = collectDevBundles(worktree).sort((a, b) => a.dir.localeCompare(b.dir))
     expect(bundles).toHaveLength(2)
-    expect(bundles[0].hasMarker).toBe(true)
-    expect(bundles[1].hasMarker).toBe(false)
     expect(bundles[0].mtimeMs).toBeGreaterThan(0)
   })
 
@@ -119,7 +122,7 @@ describe('sweeping across worktrees', () => {
     const bundles = collectDevBundles(worktree)
     const live = bundles.find((bundle) => bundle.dir.endsWith('live'))!
     // Why currentDir is null here: unlike the dev runner, the sweep is not about to launch
-    // anything, so only a live process or an in-flight build may protect a bundle.
+    // anything, so only a live process or a recent build or launch may protect a bundle.
     const stale = selectStaleDevBundleDirs({
       bundles,
       currentDir: null,
@@ -129,8 +132,8 @@ describe('sweeping across worktrees', () => {
     expect(stale).toEqual([bundles.find((bundle) => bundle.dir.endsWith('idle'))!.dir])
   })
 
-  it('spares a build still in flight, which has no marker yet', () => {
-    const worktree = makeWorktree([{ name: 'building', marker: false }])
+  it('spares a bundle that finished building but has not spawned yet', () => {
+    const worktree = makeWorktree([{ name: 'launching', marker: true, fresh: true }])
     const stale = selectStaleDevBundleDirs({
       bundles: collectDevBundles(worktree),
       currentDir: null,
