@@ -4,18 +4,15 @@ import {
   QuestionSourceSchema,
   type AgentTarget
 } from '../../shared/avatar/avatar-agent-contract'
-import { findAvatarVerb } from '../../shared/avatar/avatar-verbs'
+import { ruleRemovalOutcome, type AvatarRuleContext } from '../../shared/avatar/avatar-rules'
+import type { InboxItem } from '../../shared/avatar/avatar-types'
 import { AvatarAgentMessenger, requireAgentCapability } from './avatar-agent-message'
 import type { AvatarFloorReason } from './avatar-floor-hold'
 import { AvatarGateError } from './avatar-gate-contract'
-import { planRpcCall } from './avatar-gate-rpc-plan'
-import {
-  hostIdFrom,
-  type AvatarGateServices,
-  type AvatarHoldCard,
-  type CallFrame
-} from './avatar-gate-services'
+import type { AvatarGateServices, AvatarHoldCard, CallFrame } from './avatar-gate-services'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
+import { inboxItemRuleContextFor } from './avatar-target-resolution'
+import { targetInTurnScope } from './avatar-turn-scope'
 
 const MESSAGE_ARGS = z.object({ target: AgentTargetSchema, text: z.string() })
 const ANSWER_ARGS = z.object({
@@ -23,7 +20,6 @@ const ANSWER_ARGS = z.object({
   answer: z.object({ optionId: z.string().optional(), text: z.string().optional() }),
   ruleId: z.string().optional()
 })
-const CHECK_ARGS = z.object({ verb: z.string(), args: z.unknown(), host: z.string().optional() })
 
 /** What an in-host agent verb would do: the reasons it holds, and the card it would show. */
 export type InHostPlan = { reasons: AvatarFloorReason[]; card: AvatarHoldCard; ruleId?: string }
@@ -37,12 +33,6 @@ function describeAgent(target: AgentTarget): string {
     case 'worker':
       return `worker ${target.workerId} of run ${target.runId}`
   }
-}
-
-/** Notes an `agent.read` so a later out-of-scope action is labelled as possibly prompted by it. */
-export function agentReadLabel(rawArgs: unknown): string | null {
-  const parsed = z.object({ target: AgentTargetSchema }).safeParse(rawArgs)
-  return parsed.success ? describeAgent(parsed.data.target) : null
 }
 
 async function withCapability(
@@ -177,68 +167,102 @@ export async function runQuestionAnswer(
   }
 }
 
+const NO_RULE_CONTEXT: AvatarRuleContext = { workstreamId: null, repoId: null, projectId: null }
+
 /**
- * `avatar.check`: runs a call through the gate's checks without running it, holding it or logging
- * it, and says whether it would run, hold (and why) or be refused (and with which code).
+ * Validates the args of an in-host verb that runs only on the avatar's own host, refusing a
+ * paired host or malformed args as the gate does.
  */
-export async function checkCall(
+export function parseLocalInHostArgs(
   svc: AvatarGateServices,
   frame: CallFrame,
   rawArgs: unknown
-): Promise<unknown> {
-  const parsed = CHECK_ARGS.safeParse(rawArgs)
+): unknown {
+  if (frame.hostId !== AVATAR_LOCAL_HOST_ID) {
+    throw svc.refuse(
+      frame,
+      'avatar_verb_refused',
+      `${frame.verb.name} runs only on the avatar's host.`
+    )
+  }
+  const parsed = frame.verb.args.safeParse(rawArgs)
   if (!parsed.success) {
     throw svc.refuse(frame, 'invalid_args', parsed.error.message)
   }
-  const inner = findAvatarVerb(parsed.data.verb)
-  if (inner === undefined) {
-    return {
-      outcome: 'would-refuse',
-      code: 'avatar_verb_refused',
-      message: `${parsed.data.verb} is not an avatar verb.`
-    }
-  }
-  const hostId = hostIdFrom(parsed.data.host)
-  if (hostId !== AVATAR_LOCAL_HOST_ID && !svc.deps.rpc.isPairedHost(hostId)) {
-    return {
-      outcome: 'would-refuse',
-      code: 'host_not_paired',
-      message: `${parsed.data.host} is not a paired host.`
-    }
-  }
-  const probe: CallFrame = { ...frame, verb: inner, hostId, target: null, dryRun: true }
+  return parsed.data
+}
+
+async function settleItemContext(
+  svc: AvatarGateServices,
+  frame: CallFrame,
+  item: InboxItem
+): Promise<AvatarRuleContext> {
   try {
-    if (inner.effect === 'read') {
-      return { outcome: 'would-run', reasons: [] }
+    return await inboxItemRuleContextFor(svc.deps.rpc, item, svc.deps.stores.rules.listActive())
+  } catch {
+    throw svc.refuse(frame, 'avatar_target_unresolved', `Couldn't read ${item.id}'s scope`, {
+      itemId: item.id
+    })
+  }
+}
+
+/**
+ * What an in-host verb with `parseLocalInHostArgs`-checked args would do: refuses a call a rule
+ * or the turn forbids, and lists the floor reasons that hold the rest. Reads and runs nothing.
+ */
+export async function planInHostVerb(
+  svc: AvatarGateServices,
+  frame: CallFrame,
+  args: unknown
+): Promise<InHostPlan> {
+  const { verb } = frame
+  const reasons: AvatarFloorReason[] = []
+  let context = NO_RULE_CONTEXT
+  if (verb.name === 'liaison_message') {
+    const { workstreamId } = z.looseObject({ workstreamId: z.string() }).parse(args)
+    const resolved = await svc.resolveTarget(frame, {
+      kind: 'workstream',
+      id: workstreamId,
+      hostId: AVATAR_LOCAL_HOST_ID,
+      repoId: null
+    })
+    frame.target = resolved.target
+    context = resolved.context
+    const scope = await svc.turnScope(frame.turn)
+    if (!(scope !== null && targetInTurnScope(scope, resolved))) {
+      reasons.push('out-of-scope')
     }
-    if (inner.binding === 'rpc') {
-      const plan = await planRpcCall(svc, probe, inner, parsed.data.args)
-      return {
-        outcome: plan.reasons.length === 0 ? 'would-run' : 'would-hold',
-        reasons: plan.reasons,
-        rule: plan.liftedRuleId ?? plan.actionRuleId
-      }
+  }
+  if (verb.name === 'avatar_rule_remove') {
+    const { ruleId } = z.looseObject({ ruleId: z.string() }).parse(args)
+    const rule = svc.deps.inHost.ruleForRemoval(ruleId)
+    const outcome =
+      rule === null ? 'remove' : ruleRemovalOutcome(rule, frame.turn?.origin ?? 'inbox')
+    if (outcome === 'refuse') {
+      throw svc.refuse(
+        frame,
+        'avatar_verb_refused',
+        'Rules are never removed during an inbox turn.',
+        {
+          ruleId
+        }
+      )
     }
-    if (inner.name === 'agent.message') {
-      const plan = await planAgentMessage(svc, probe, parsed.data.args)
-      return {
-        outcome: plan.reasons.length === 0 ? 'would-run' : 'would-hold',
-        reasons: plan.reasons
-      }
+    if (outcome === 'hold') {
+      reasons.push('rule-removal')
     }
-    if (inner.name === 'question.answer') {
-      const plan = await planQuestionAnswer(svc, probe, parsed.data.args)
-      return {
-        outcome: plan.reasons.length === 0 ? 'would-run' : 'would-hold',
-        reasons: plan.reasons,
-        rule: plan.ruleId ?? null
-      }
+  }
+  if (verb.name === 'avatar_settle') {
+    const { itemId } = z.looseObject({ itemId: z.string() }).parse(args)
+    const item = svc.deps.inHost.itemForSettle(itemId)
+    if (item !== null) {
+      context = await settleItemContext(svc, frame, item)
     }
-    return { outcome: 'would-run', reasons: [], note: 'not checked in detail' }
-  } catch (error) {
-    if (error instanceof AvatarGateError) {
-      return { outcome: 'would-refuse', code: error.code, message: error.message }
-    }
-    throw error
+  }
+  const ruleId = svc.applyActionRules(frame, context)
+  return {
+    reasons,
+    card: { summary: svc.summarize(frame), commands: [], worktreeId: null },
+    ...(ruleId === null ? {} : { ruleId })
   }
 }

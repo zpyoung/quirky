@@ -7,6 +7,7 @@ import {
 } from '../../shared/avatar/avatar-floor-lifting'
 import {
   ruleLimitSuffix,
+  ruleProposalSuffix,
   scopeNeedsItemHost,
   scopeSpecificity,
   settleRefusal,
@@ -32,8 +33,8 @@ import { createTimeOrderedId } from '../time-ordered-id'
 import {
   AvatarGateError,
   type AvatarHoldPort,
-  type AvatarInHostPort,
-  type AvatarTurnContext
+  type AvatarInHostContext,
+  type AvatarInHostPort
 } from './avatar-gate'
 import {
   AvatarItemActionError,
@@ -166,11 +167,7 @@ export class AvatarSettlement implements AvatarInHostPort {
     return this.deps.stores.inbox.get(itemId)
   }
 
-  async run(
-    verb: string,
-    args: unknown,
-    _context: { sessionId: string; turn: AvatarTurnContext | null }
-  ): Promise<unknown> {
+  async run(verb: string, args: unknown, context: AvatarInHostContext): Promise<unknown> {
     switch (verb) {
       case 'avatar_settle':
         return this.settle(SettleArgs.parse(args))
@@ -184,7 +181,7 @@ export class AvatarSettlement implements AvatarInHostPort {
         return this.deps.pass(PassArgs.parse(args))
       }
       case 'avatar_rule_add':
-        return this.addRule(RuleAddArgs.parse(args))
+        return this.addRule(RuleAddArgs.parse(args), context.agentReads?.at(-1))
       case 'avatar_rule_remove':
         return this.removeRule(RuleRemoveArgs.parse(args).ruleId)
       case 'avatar_directive':
@@ -277,10 +274,14 @@ export class AvatarSettlement implements AvatarInHostPort {
     return settleRefusal(rule, item, context)
   }
 
-  private addRule(args: z.infer<typeof RuleAddArgs>): { rule: AvatarRule } {
+  private addRule(
+    args: z.infer<typeof RuleAddArgs>,
+    newestAgentRead: string | undefined
+  ): { rule: AvatarRule } {
+    const limits = args.action === undefined ? '' : ruleLimitSuffix(args.action)
     const rule = this.deps.stores.rules.add(
       {
-        text: `${args.text}${args.action === undefined ? '' : ruleLimitSuffix(args.action)}`,
+        text: `${args.text}${limits}${ruleProposalSuffix(newestAgentRead)}`,
         kind: args.kind,
         action: args.action ?? null,
         scope: args.scope,

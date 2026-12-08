@@ -25,6 +25,10 @@ export const AVATAR_GATE_ERROR_CODES = [
 ] as const
 export type AvatarGateErrorCode = (typeof AVATAR_GATE_ERROR_CODES)[number]
 
+/** Why the gate refuses `workstream.rule`: the host accepts rule changes only from you or the liaison. */
+export const WORKSTREAM_RULE_REFUSAL =
+  "Workstream rules are set by you or the workstream's liaison; ask the liaison with liaison_message."
+
 /** A refusal from the gate. The tool returns it to the avatar as `{ok: false, error}`. */
 export class AvatarGateError extends Error {
   readonly code: AvatarGateErrorCode
@@ -72,13 +76,17 @@ export type AvatarToolCall = { verb: string; args: unknown; host?: string }
 
 export type AvatarGateResult = { result: unknown; checkId?: string }
 
+/** What the gate tells an in-host verb about the call it passed. */
+export type AvatarInHostContext = {
+  sessionId: string
+  turn: AvatarTurnContext | null
+  /** Labels of the agents whose text this turn read, oldest first. */
+  agentReads?: readonly string[]
+}
+
 /** Runs the avatar's in-host verbs once the gate has passed them. */
 export type AvatarInHostPort = {
-  run(
-    verb: string,
-    args: unknown,
-    context: { sessionId: string; turn: AvatarTurnContext | null }
-  ): Promise<unknown>
+  run(verb: string, args: unknown, context: AvatarInHostContext): Promise<unknown>
   /** The rule a removal names, so the gate can hold before removing a narrowing one. */
   ruleForRemoval(ruleId: string): AvatarRule | null
   /** The inbox item a settle names, for its rule scope. */

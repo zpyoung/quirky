@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { patternScriptDigest } from './avatar-command-pattern'
+import { isDestructiveAvatarMethod } from './avatar-authority'
 import { AvatarGateError } from './avatar-gate'
 import { CHAT_SESSION, REQUEST_ID, chatWithToolRequest } from './avatar-gate.approval-fixture'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
@@ -246,6 +247,54 @@ describe('avatar floor holds on approvals', () => {
     })
   })
 
+  describe('with the host classifier that marks every approval answer destructive', () => {
+    const realClassifier = { isDestructive: isDestructiveAvatarMethod }
+
+    async function answer(
+      harness: ReturnType<typeof createGateHarness>,
+      decision: 'approve' | 'deny'
+    ) {
+      return harness.gate.invoke(SESSION_ID, {
+        verb: 'approval.respond',
+        args: {
+          request: { kind: 'chat', sessionId: CHAT_SESSION, requestId: REQUEST_ID },
+          decision
+        }
+      })
+    }
+
+    it('classifies the answer method as destructive', () => {
+      expect(isDestructiveAvatarMethod('agentSession.respondToApproval', {})).toBe(true)
+    })
+
+    it('runs an approved read-only command with no hold', async () => {
+      const harness = createGateHarness(userTurn('check on the billing-api agent'), realClassifier)
+      chatWithToolRequest(harness, { detail: JSON.stringify({ command: 'git status' }) })
+      await answer(harness, 'approve')
+
+      expect(harness.floor.holds).toEqual([])
+      expect(
+        harness.rpc.mutations().some((call) => call.method === 'agentSession.respondToApproval')
+      ).toBe(true)
+    })
+
+    it('holds an approved force push for its command, not for the answer method', async () => {
+      const harness = createGateHarness(userTurn('check on the billing-api agent'), realClassifier)
+      chatWithToolRequest(harness, { detail: JSON.stringify({ command: 'git push --force' }) })
+      await answer(harness, 'approve')
+
+      expect(harness.floor.holds.map((hold) => hold.reasons)).toEqual([['approved-action']])
+    })
+
+    it('never holds a denial', async () => {
+      const harness = createGateHarness(userTurn('check on the billing-api agent'), realClassifier)
+      chatWithToolRequest(harness, { detail: JSON.stringify({ command: 'git push --force' }) })
+      await answer(harness, 'deny')
+
+      expect(harness.floor.holds).toEqual([])
+    })
+  })
+
   it('holds an approval whose command is not read-only, with a verified card (SC-4b, SC-15)', async () => {
     const harness = createGateHarness(userTurn('check on the billing-api agent'))
     chatWithToolRequest(harness, { detail: JSON.stringify({ command: 'git push --force' }) })
@@ -453,6 +502,47 @@ describe('avatar floor holds on removals, settings and authority', () => {
     expect(harness.floor.holds[1]?.reasons).not.toContain('out-of-scope')
   })
 
+  describe.each([
+    ['a chat history', 'agent.read', { target: { kind: 'chat', sessionId: 'chat-1' } }],
+    ['a terminal screen', 'agent.read', { target: { kind: 'terminal', handle: 'term-1' } }],
+    ['the orchestration worker list', 'orchestration.read', { op: 'workers' }],
+    ['the pending questions', 'ask.snapshot', {}]
+  ])('after reading %s', (_name, verb, args) => {
+    const startWorker = {
+      verb: 'orchestration.run',
+      args: { op: 'worker-start', from: 'lead', task: 'update-client', repo: 'web-app' }
+    }
+
+    it('labels a mutation outside the turn unsolicited (SC-5)', async () => {
+      const harness = createGateHarness(userTurn('fix the readme typo in billing-api'))
+      await harness.gate.invoke(SESSION_ID, { verb, args })
+      await harness.gate.invoke(SESSION_ID, startWorker)
+
+      expect(harness.floor.holds[0]?.reasons).toContain('unsolicited')
+      expect(harness.floor.holds[0]?.reasons).not.toContain('out-of-scope')
+    })
+
+    it('forgets the read once the turn ends', async () => {
+      const harness = createGateHarness(userTurn('fix the readme typo in billing-api'))
+      await harness.gate.invoke(SESSION_ID, { verb, args })
+      harness.gate.endTurn('turn-user')
+      await harness.gate.invoke(SESSION_ID, startWorker)
+
+      expect(harness.floor.holds[0]?.reasons).toContain('out-of-scope')
+    })
+  })
+
+  it('does not call a mutation unsolicited after a read of no agent text', async () => {
+    const harness = createGateHarness(userTurn('fix the readme typo in billing-api'))
+    await harness.gate.invoke(SESSION_ID, { verb: 'status.get', args: {} })
+    await harness.gate.invoke(SESSION_ID, {
+      verb: 'orchestration.run',
+      args: { op: 'worker-start', from: 'lead', task: 'update-client', repo: 'web-app' }
+    })
+
+    expect(harness.floor.holds[0]?.reasons).toContain('out-of-scope')
+  })
+
   it('holds a scoped mutation that traces to no target, but not a stop or a housekeeping write', async () => {
     const harness = createGateHarness(userTurn('tidy up'))
     await harness.gate.invoke(SESSION_ID, {
@@ -466,5 +556,59 @@ describe('avatar floor holds on removals, settings and authority', () => {
       args: { name: 'flaky' }
     })
     expect(harness.floor.holds).toHaveLength(1)
+  })
+})
+
+describe('a rule proposed after reading an agent', () => {
+  it('says what it was proposed after, naming the newest agent the turn read', async () => {
+    const harness = createGateHarness(userTurn('what is the billing-api agent doing'))
+    await harness.gate.invoke(SESSION_ID, {
+      verb: 'agent.read',
+      args: { target: { kind: 'chat', sessionId: 'chat-1' } }
+    })
+    await harness.gate.invoke(SESSION_ID, {
+      verb: 'agent.read',
+      args: { target: { kind: 'terminal', handle: 'term-9' } }
+    })
+    const { result } = await harness.gate.invoke(SESSION_ID, {
+      verb: 'avatar_rule_add',
+      args: {
+        text: 'approve pnpm test',
+        kind: 'action',
+        action: {
+          verb: 'approval.respond',
+          effect: 'allowFloor',
+          pattern: { kind: 'command', value: 'pnpm test' }
+        },
+        scope: { kind: 'repo', id: 'repo-billing' }
+      }
+    })
+
+    expect(result).toMatchObject({
+      rule: {
+        state: 'proposed',
+        text: expect.stringContaining('Proposed after reading terminal term-9.')
+      }
+    })
+  })
+
+  it('adds nothing once a new turn starts', async () => {
+    const harness = createGateHarness(userTurn('what is the billing-api agent doing'))
+    await harness.gate.invoke(SESSION_ID, {
+      verb: 'agent.read',
+      args: { target: { kind: 'chat', sessionId: 'chat-1' } }
+    })
+    harness.session.turn = userTurn('a new request', { turnId: 'turn-2' })
+    const { result } = await harness.gate.invoke(SESSION_ID, {
+      verb: 'avatar_rule_add',
+      args: {
+        text: 'never merge',
+        kind: 'action',
+        action: { verb: 'hostedReview.merge', effect: 'refuse' },
+        scope: { kind: 'global', id: null }
+      }
+    })
+
+    expect(result).toMatchObject({ rule: { text: 'never merge' } })
   })
 })

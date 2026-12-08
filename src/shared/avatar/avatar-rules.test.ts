@@ -8,6 +8,7 @@ import {
   ruleIsNarrowing,
   questionAnswerRefusal,
   ruleLimitSuffix,
+  ruleProposalSuffix,
   ruleRemovalOutcome,
   settleAllowed,
   settleableKinds,
@@ -593,5 +594,12 @@ describe('ruleLimitSuffix', () => {
       ' Only when merged. Never removes unmerged work.'
     )
     expect(ruleLimitSuffix({ verb: 'automation.remove' })).toBe('')
+  })
+})
+
+describe('ruleProposalSuffix', () => {
+  it('names the agent a proposal followed, and says nothing when there was none', () => {
+    expect(ruleProposalSuffix('chat chat-1')).toBe(' Proposed after reading chat chat-1.')
+    expect(ruleProposalSuffix(undefined)).toBe('')
   })
 })

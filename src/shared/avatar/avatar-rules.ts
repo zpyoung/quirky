@@ -402,6 +402,11 @@ export function ruleLimitSuffix(
   return parts.length === 0 ? '' : ` ${parts.join(' ')}`
 }
 
+/** Names what prompted a proposal, appended to its text so the card shows it; empty when nothing did. */
+export function ruleProposalSuffix(readAgent: string | undefined): string {
+  return readAgent === undefined ? '' : ` Proposed after reading ${readAgent}.`
+}
+
 /** True when `avatar_settle` may settle the item under the rule. */
 export function settleAllowed(
   rule: AvatarRule,

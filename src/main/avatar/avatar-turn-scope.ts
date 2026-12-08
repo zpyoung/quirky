@@ -355,3 +355,36 @@ export class TurnScopeCache {
     }
   }
 }
+
+function paramText(params: unknown, key: string): string | null {
+  const record = z.looseObject({}).safeParse(params)
+  const value = record.success ? Reflect.get(record.data, key) : undefined
+  return typeof value === 'string' && value !== '' ? value : null
+}
+
+/**
+ * How a card names the agent text a read returned, or null when the method returns none. These
+ * are the reads whose text an agent wrote and could use to prompt what the avatar does next.
+ */
+export function agentReadLabel(method: string, params: unknown): string | null {
+  switch (method) {
+    case 'agentSession.history': {
+      const id = paramText(params, 'sessionId')
+      return id === null ? 'a chat' : `chat ${id}`
+    }
+    case 'terminal.read': {
+      const handle = paramText(params, 'terminal')
+      return handle === null ? 'a terminal' : `terminal ${handle}`
+    }
+    case 'orchestration.workerRead': {
+      const dispatch = paramText(params, 'dispatch')
+      return dispatch === null ? 'a worker' : `worker ${dispatch}`
+    }
+    case 'orchestration.workerList':
+      return 'the worker list'
+    case 'ask.snapshot':
+      return 'the pending questions'
+    default:
+      return null
+  }
+}

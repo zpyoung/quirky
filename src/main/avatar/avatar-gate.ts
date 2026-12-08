@@ -1,14 +1,9 @@
 import { z } from 'zod'
 import { inboxItemTargetKeys } from '../../shared/avatar/avatar-hold-keys'
-import {
-  actionRuleVerdict,
-  ruleRemovalOutcome,
-  type AvatarRuleContext
-} from '../../shared/avatar/avatar-rules'
+import { actionRuleVerdict, type AvatarRuleContext } from '../../shared/avatar/avatar-rules'
 import {
   avatarTargetKey,
   type AvatarTarget,
-  type InboxItem,
   type TurnScope
 } from '../../shared/avatar/avatar-types'
 import type { AvatarRpcVerb, PreparedAvatarCall } from '../../shared/avatar/avatar-verb-definition'
@@ -23,13 +18,14 @@ import {
 import { avatarCheckFacts } from './avatar-check-facts'
 import type { AvatarFloorReason } from './avatar-floor-hold'
 import {
-  agentReadLabel,
-  checkCall,
+  parseLocalInHostArgs,
   planAgentMessage,
+  planInHostVerb,
   planQuestionAnswer,
   runAgentMessage,
   runQuestionAnswer
 } from './avatar-gate-agent-verbs'
+import { checkCall } from './avatar-gate-check'
 import { dispatchPlan, recheckAfterApproval } from './avatar-gate-dispatch'
 import { OPEN_ITEM_STATES, planRpcCall, type RpcPlan } from './avatar-gate-rpc-plan'
 import {
@@ -44,12 +40,11 @@ import { AVATAR_LOCAL_HOST_ID, isAvatarNotFoundError } from './avatar-rpc-port'
 import { endsAvatarTarget } from './avatar-target-lifecycle'
 import {
   AvatarTargetUnresolvedError,
-  inboxItemRuleContextFor,
   resolveAvatarTarget,
   startedTarget,
   type ResolvedAvatarTarget
 } from './avatar-target-resolution'
-import { buildTurnScope, targetInTurnScope, TurnScopeCache } from './avatar-turn-scope'
+import { agentReadLabel, buildTurnScope, TurnScopeCache } from './avatar-turn-scope'
 
 export {
   AVATAR_GATE_ERROR_CODES,
@@ -57,6 +52,7 @@ export {
   type AvatarGateErrorCode,
   type AvatarGateResult,
   type AvatarHoldPort,
+  type AvatarInHostContext,
   type AvatarInHostPort,
   type AvatarSessionPort,
   type AvatarToolCall,
@@ -124,7 +120,7 @@ export class AvatarGate implements AvatarGateServices {
       if (prepared.call.refusal !== null) {
         throw this.refuse(frame, 'avatar_verb_refused', prepared.call.refusal)
       }
-      return this.runRead(frame, verb, prepared.call, rawArgs)
+      return this.runRead(frame, verb, prepared.call)
     }
     const planned = await planRpcCall(this, frame, verb, rawArgs)
     let plan = planned
@@ -148,18 +144,7 @@ export class AvatarGate implements AvatarGateServices {
     if (verb.name === 'question.answer') {
       return this.invokeQuestionAnswer(frame, rawArgs)
     }
-    if (frame.hostId !== AVATAR_LOCAL_HOST_ID) {
-      throw this.refuse(
-        frame,
-        'avatar_verb_refused',
-        `${verb.name} runs only on the avatar's host.`
-      )
-    }
-    const parsed = verb.args.safeParse(rawArgs)
-    if (!parsed.success) {
-      throw this.refuse(frame, 'invalid_args', parsed.error.message)
-    }
-    const args = parsed.data
+    const args = parseLocalInHostArgs(this, frame, rawArgs)
     if (verb.name === 'verbs.find') {
       const { need, limit } = VERBS_FIND_ARGS.parse(args)
       return { result: { verbs: findAvatarVerbs(need, limit) } }
@@ -167,59 +152,12 @@ export class AvatarGate implements AvatarGateServices {
     if (verb.name === 'avatar.check') {
       return { result: await checkCall(this, frame, args) }
     }
-    const reasons: AvatarFloorReason[] = []
-    let context: AvatarRuleContext = { workstreamId: null, repoId: null, projectId: null }
-    if (verb.name === 'liaison_message') {
-      const workstreamId = z.looseObject({ workstreamId: z.string() }).parse(args).workstreamId
-      const resolved = await this.resolveTarget(frame, {
-        kind: 'workstream',
-        id: workstreamId,
-        hostId: AVATAR_LOCAL_HOST_ID,
-        repoId: null
-      })
-      frame.target = resolved.target
-      context = resolved.context
-      const scope = await this.turnScope(frame.turn)
-      if (!(scope !== null && targetInTurnScope(scope, resolved))) {
-        reasons.push('out-of-scope')
-      }
-    }
-    if (verb.name === 'avatar_rule_remove') {
-      const ruleId = z.looseObject({ ruleId: z.string() }).parse(args).ruleId
-      const rule = this.deps.inHost.ruleForRemoval(ruleId)
-      const outcome =
-        rule === null ? 'remove' : ruleRemovalOutcome(rule, frame.turn?.origin ?? 'inbox')
-      if (outcome === 'refuse') {
-        throw this.refuse(
-          frame,
-          'avatar_verb_refused',
-          'Rules are never removed during an inbox turn.',
-          {
-            ruleId
-          }
-        )
-      }
-      if (outcome === 'hold') {
-        reasons.push('rule-removal')
-      }
-    }
-    if (verb.name === 'avatar_settle') {
-      const item = this.deps.inHost.itemForSettle(
-        z.looseObject({ itemId: z.string() }).parse(args).itemId
-      )
-      if (item !== null) {
-        context = await this.settleItemContext(frame, item)
-      }
-    }
-    this.applyActionRules(frame, context)
-    await this.floor(frame, reasons, {
-      summary: this.summarize(frame),
-      commands: [],
-      worktreeId: null
-    })
+    const plan = await planInHostVerb(this, frame, args)
+    await this.floor(frame, plan.reasons, plan.card)
     const result = await this.deps.inHost.run(verb.name, args, {
       sessionId: frame.sessionId,
-      turn: frame.turn
+      turn: frame.turn,
+      agentReads: this.agentReadTargets(frame.turn)
     })
     if (verb.name === 'liaison_message') {
       this.deps.stores.log.append({
@@ -251,8 +189,7 @@ export class AvatarGate implements AvatarGateServices {
   private async runRead(
     frame: CallFrame,
     verb: AvatarRpcVerb,
-    call: PreparedAvatarCall,
-    rawArgs: unknown
+    call: PreparedAvatarCall
   ): Promise<AvatarGateResult> {
     let result: unknown
     try {
@@ -263,11 +200,9 @@ export class AvatarGate implements AvatarGateServices {
       }
       throw error
     }
-    if (verb.name === 'agent.read' && frame.turn !== null) {
-      const label = agentReadLabel(rawArgs)
-      if (label !== null) {
-        this.scopes.recordAgentRead(frame.turn.turnId, label)
-      }
+    const readLabel = agentReadLabel(call.method, call.params)
+    if (readLabel !== null && frame.turn !== null) {
+      this.scopes.recordAgentRead(frame.turn.turnId, readLabel)
     }
     if (verb.checkable !== true) {
       return { result }
@@ -296,20 +231,6 @@ export class AvatarGate implements AvatarGateServices {
         })
       }
       throw error
-    }
-  }
-
-  private async settleItemContext(frame: CallFrame, item: InboxItem): Promise<AvatarRuleContext> {
-    try {
-      return await inboxItemRuleContextFor(this.deps.rpc, item, this.deps.stores.rules.listActive())
-    } catch {
-      const detail = { itemId: item.id }
-      throw this.refuse(
-        frame,
-        'avatar_target_unresolved',
-        `Couldn't read ${item.id}'s scope`,
-        detail
-      )
     }
   }
 

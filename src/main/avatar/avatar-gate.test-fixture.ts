@@ -190,7 +190,10 @@ export function inboxTurn(targetKeys: string[], turnId = 'turn-inbox'): AvatarTu
 
 export function createGateHarness(
   turn: AvatarTurnContext | null = userTurn(''),
-  options: Pick<AvatarSettlementDeps, 'messageLiaison'> = {}
+  options: Pick<AvatarSettlementDeps, 'messageLiaison'> & {
+    /** Replaces the fixture's method-name set, so a test can wire the host's real classifier. */
+    isDestructive?: (method: string, params: unknown) => boolean
+  } = {}
 ): GateHarness {
   const stores = createAvatarStores(new AvatarDatabase(':memory:'))
   const rpc = createFakeRpc()
@@ -204,7 +207,8 @@ export function createGateHarness(
       return { items: itemIds.map((itemId) => ({ itemId, state: null })) }
     })
   }
-  const settlement = new AvatarSettlement({ stores, rpc, hold, ...options })
+  const { isDestructive, ...settlementOptions } = options
+  const settlement = new AvatarSettlement({ stores, rpc, hold, ...settlementOptions })
   const agent: GateHarness['agent'] = {
     presence: { lastPersonInputAt: null, focused: false },
     sent: [],
@@ -237,7 +241,7 @@ export function createGateHarness(
       floor.whileHeld?.()
       return floor.outcome
     },
-    isDestructive: (method) => destructive.has(method),
+    isDestructive: isDestructive ?? ((method) => destructive.has(method)),
     hostIds: () => [AVATAR_LOCAL_HOST_ID]
   })
   return { gate, stores, rpc, session, floor, releases, destructive, agent }
