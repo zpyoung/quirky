@@ -5341,7 +5341,6 @@
       "src/main/window/clipboard-remote-file-staging-fs.test.ts": 44,
       "src/main/window/clipboard-remote-file-staging.test.ts": 100,
       "src/main/window/clipboard-runtime-owned-ssh-paste.test.ts": 303,
-      "src/main/window/clipboard-text-write-verify.test.ts": 38,
       "src/main/window/clipboard-windows-image-file.test.ts": 92,
       "src/main/window/createMainWindow-close-confirmation.test.ts": 1826,
       "src/main/window/createMainWindow-low-commit-oom-recovery.test.ts": 1701,

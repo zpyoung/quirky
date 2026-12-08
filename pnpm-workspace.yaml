@@ -160,13 +160,13 @@ overrides:
   katex@>=0.11.0 <0.18.2: 0.18.10
 
 patchedDependencies:
-  '@xterm/addon-image@0.10.0-beta.301': config/patches/@xterm__addon-image@0.10.0-beta.301.patch
+  '@xterm/addon-image@0.10.0-beta.335': config/patches/@xterm__addon-image@0.10.0-beta.335.patch
   node-pty@1.1.0: config/patches/node-pty@1.1.0.patch
-  '@xterm/addon-ligatures@0.11.0-beta.301': config/patches/@xterm__addon-ligatures@0.11.0-beta.301.patch
-  '@xterm/addon-webgl@0.20.0-beta.300': config/patches/@xterm__addon-webgl@0.20.0-beta.300.patch
-  '@xterm/addon-search@0.17.0-beta.301': config/patches/@xterm__addon-search@0.17.0-beta.301.patch
-  '@xterm/addon-serialize@0.15.0-beta.301': config/patches/@xterm__addon-serialize@0.15.0-beta.301.patch
-  '@xterm/xterm@6.1.0-beta.304': config/patches/@xterm__xterm@6.1.0-beta.304.patch
+  '@xterm/addon-ligatures@0.11.0-beta.334': config/patches/@xterm__addon-ligatures@0.11.0-beta.334.patch
+  '@xterm/addon-webgl@0.20.0-beta.333': config/patches/@xterm__addon-webgl@0.20.0-beta.333.patch
+  '@xterm/addon-search@0.17.0-beta.334': config/patches/@xterm__addon-search@0.17.0-beta.334.patch
+  '@xterm/addon-serialize@0.15.0-beta.334': config/patches/@xterm__addon-serialize@0.15.0-beta.334.patch
+  '@xterm/xterm@6.1.0-beta.340': config/patches/@xterm__xterm@6.1.0-beta.340.patch
   lint-staged@16.4.0: config/patches/lint-staged@16.4.0.patch
   i18next-cli@1.74.2: config/patches/i18next-cli@1.74.2.patch
   ws@8.22.0: config/patches/ws@8.22.0.patch

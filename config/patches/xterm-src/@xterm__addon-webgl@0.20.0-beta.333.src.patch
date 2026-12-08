@@ -1,5 +1,5 @@
 diff --git a/src/GlyphRenderer.ts b/src/GlyphRenderer.ts
-index 742f0879ff4f04509e4a07c8efdf0d5743fe8ee5..885a206a394fff783737a412c0b75bf935dd0eca 100644
+index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..2c94fcf570c05c4ed7f3e5b6257049dd831bdfa0 100644
 --- a/src/GlyphRenderer.ts
 +++ b/src/GlyphRenderer.ts
 @@ -61,6 +61,8 @@ function createFragmentShaderSource(maxFragmentShaderTextureUnits: number): stri
@@ -21,7 +21,7 @@ index 742f0879ff4f04509e4a07c8efdf0d5743fe8ee5..885a206a394fff783737a412c0b75bf9
  }
  
 diff --git a/src/TextureAtlas.ts b/src/TextureAtlas.ts
-index 4977ad741065e26bbfd35bc50e7558a033b13340..f55805ddc3f266415f7f8e81e5b8c318e7db194c 100644
+index bad0be5dade246bc3b0003265e18e8991eb58e9e..94dde529830f50d076c732c415d54bab8d412b2d 100644
 --- a/src/TextureAtlas.ts
 +++ b/src/TextureAtlas.ts
 @@ -3,6 +3,7 @@
@@ -32,7 +32,7 @@ index 4977ad741065e26bbfd35bc50e7558a033b13340..f55805ddc3f266415f7f8e81e5b8c318
  import { IColorContrastCache } from 'browser/Types';
  import { DIM_OPACITY, TEXT_BASELINE } from './Constants';
  import { tryDrawCustomGlyph } from './customGlyphs/CustomGlyphRasterizer';
-@@ -135,21 +136,23 @@ export class TextureAtlas implements ITextureAtlas {
+@@ -138,6 +139,12 @@ export class TextureAtlas implements ITextureAtlas {
    private _pageLayoutVersion = 0;
    public get pageLayoutVersion(): number { return this._pageLayoutVersion; }
  
@@ -43,32 +43,9 @@ index 4977ad741065e26bbfd35bc50e7558a033b13340..f55805ddc3f266415f7f8e81e5b8c318
 +  public fontProbeLastMismatch: { desired: string, actual: string } | undefined;
 +
    public clearTexture(): void {
--    if (this._pages[0].currentRow.x === 0 && this._pages[0].currentRow.y === 0) {
-+    // Guard on every page rather than pages[0]: a merged page is never written through
-+    // currentRow, so once one lands at index 0 the old check made every later clear a no-op.
-+    if (this._pages.every(page => page.glyphs.length === 0 && page.currentRow.x === 0 && page.currentRow.y === 0)) {
+     if (this._pages.every(page => page.glyphs.length === 0)) {
        return;
-     }
--    for (const page of this._pages) {
--      page.clear();
--    }
--    this._cacheMap.clear();
--    this._cacheMapCombined.clear();
--    this._didWarmUp = false;
--
--    // Invalidate renderer models so all texture pages are refreshed. The atlas may be shared, in
--    // which case the clearing renderer has cleared only its own model and every other owner still
--    // holds texture coords into the rows just wiped.
--    this._pageLayoutVersion++;
-+    // Return the atlas to its constructor state instead of clearing in place: page.clear() leaves
-+    // page.glyphs populated, which would keep the guard above from ever firing again. Eviction
-+    // also bumps _pageLayoutVersion, so every renderer sharing this atlas rebuilds its model.
-+    this._evictAllPages();
-+    this._createNewPage();
-   }
- 
-   private _createNewPage(): AtlasPage {
-@@ -465,6 +468,36 @@ export class TextureAtlas implements ITextureAtlas {
+@@ -468,6 +475,36 @@ export class TextureAtlas implements ITextureAtlas {
      return this._config.colors.contrastCache;
    }
  
@@ -105,19 +82,21 @@ index 4977ad741065e26bbfd35bc50e7558a033b13340..f55805ddc3f266415f7f8e81e5b8c318
    private _drawToCache(codeOrChars: number | string, bg: number, fg: number, ext: number, restrictToCellHeight: boolean, domContainer: HTMLElement | undefined): IRasterizedGlyph {
      const chars = typeof codeOrChars === 'number' ? String.fromCharCode(codeOrChars) : codeOrChars;
  
-@@ -536,6 +569,7 @@ export class TextureAtlas implements ITextureAtlas {
+@@ -538,7 +575,8 @@ export class TextureAtlas implements ITextureAtlas {
+     const fontWeight = bold ? this._config.fontWeightBold : this._config.fontWeight;
      const fontStyle = italic ? 'italic' : '';
      this._tmpCtx.font =
-       `${fontStyle} ${fontWeight} ${this._config.fontSize * this._config.devicePixelRatio}px ${this._config.fontFamily}`;
+-      `${fontStyle} ${fontWeight} ${this._config.fontSize * this._config.devicePixelRatio}px ${this._config.fontFamily}`;
++      `${fontStyle} ${fontWeight} ${this._config.fontSize * this._config.devicePixelRatio}px ${this._config.fontFamily}`.trim();
 +    this._probeRasterizationFontWeight(fontWeight);
      this._tmpCtx.textBaseline = TEXT_BASELINE;
  
      const powerlineGlyph = chars.length === 1 && isPowerlineGlyph(chars.charCodeAt(0));
 diff --git a/src/WebglRenderer.ts b/src/WebglRenderer.ts
-index a951efba5c75e82735cd39b6b22c4b5d5fad5928..e7f80c3a8c14dd65a16a97f1d17e3da1d65ed8bf 100644
+index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..d509ff0083bac864f99ef2f660f360ce98e24f05 100644
 --- a/src/WebglRenderer.ts
 +++ b/src/WebglRenderer.ts
-@@ -386,7 +386,10 @@ export class WebglRenderer extends Disposable implements IRenderer {
+@@ -397,7 +397,10 @@ export class WebglRenderer extends Disposable implements IRenderer {
      // page's version, so re-run the update and force a full texture rebind.
      let merged = false;
      let mergeRetries = 0;

@@ -77,22 +77,13 @@ describe('dashboard popout clipboard access', () => {
     expect(clipboardWriteText).toHaveBeenCalledWith('terminal selection')
   })
 
-  it('keeps legacy writes non-rejecting while verified terminal writes report stale text', async () => {
+  it('writes terminal copies without reading the clipboard back', async () => {
     await expect(
-      handlers.get('clipboard:writeText')?.(popoutEvent, 'legacy copy')
-    ).resolves.toBeUndefined()
-    await expect(
-      handlers.get('clipboard:writeTerminalText')?.(popoutEvent, 'verified terminal copy')
-    ).rejects.toThrow('Clipboard write verification failed')
-
-    clipboardWriteText.mockImplementation((text: string) => clipboardReadText.mockReturnValue(text))
-    await expect(
-      handlers.get('clipboard:writeTerminalText')?.(popoutEvent, 'confirmed terminal copy')
+      handlers.get('clipboard:writeTerminalText')?.(popoutEvent, 'terminal copy')
     ).resolves.toBeUndefined()
 
-    expect(clipboardWriteText).toHaveBeenCalledWith('legacy copy')
-    expect(clipboardWriteText).toHaveBeenCalledWith('verified terminal copy')
-    expect(clipboardWriteText).toHaveBeenCalledWith('confirmed terminal copy')
+    expect(clipboardWriteText).toHaveBeenCalledWith('terminal copy')
+    expect(clipboardReadText).not.toHaveBeenCalled()
   })
 
   it('does not extend popout authority to selection, image, file, or remote clipboard APIs', async () => {
@@ -105,7 +96,7 @@ describe('dashboard popout clipboard access', () => {
     await expect(handlers.get('clipboard:saveImageAsTempFile')?.(popoutEvent)).rejects.toThrow(
       'Unauthorized clipboard IPC sender'
     )
-    expect(() => handlers.get('clipboard:readFilePaths')?.(popoutEvent)).toThrow(
+    await expect(handlers.get('clipboard:readFilePaths')?.(popoutEvent)).rejects.toThrow(
       'Unauthorized clipboard IPC sender'
     )
     expect(() =>
@@ -143,7 +134,7 @@ describe('dashboard popout clipboard access', () => {
     expect(clipboardWriteText).not.toHaveBeenCalled()
   })
 
-  it('applies the text size gate to verified terminal writes', async () => {
+  it('applies the text size gate to terminal writes', async () => {
     await expect(
       handlers.get('clipboard:writeTerminalText')?.(
         popoutEvent,

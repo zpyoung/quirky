@@ -41,48 +41,53 @@ const dependencyExports: [string, string[]][] = [
   ['../persistence', ['getCanonicalUserDataPath']]
 ]
 
-it('keeps startup services live when the updater has vetoed before-quit', async () => {
-  vi.resetModules()
-  const app = new EventEmitter()
-  const unsubscribeAgentAwakeStatusChanges = vi.fn()
-  const dispose = vi.fn()
-  const stop = vi.fn()
-  const state = {
-    isQuitting: false,
-    unsubscribeAgentAwakeStatusChanges,
-    agentAwakeService: { dispose },
-    rateLimits: { stop }
-  }
-  vi.doMock('electron', () => ({ app }))
-  vi.doMock('./main-process-state', () => ({ mainProcessState: state }))
-  for (const [moduleName, exports] of dependencyExports) {
-    vi.doMock(moduleName, () => Object.fromEntries(exports.map((name) => [name, vi.fn()])))
-  }
-  const exitListenersBefore = process.listeners('exit')
-  const { installMainProcessQuitHandlers } = await import('./main-process-quit')
-  installMainProcessQuitHandlers()
+// the cold import of main-process-quit's module graph alone can pass 30s on loaded macOS runners
+it(
+  'keeps startup services live when the updater has vetoed before-quit',
+  { timeout: 120_000 },
+  async () => {
+    vi.resetModules()
+    const app = new EventEmitter()
+    const unsubscribeAgentAwakeStatusChanges = vi.fn()
+    const dispose = vi.fn()
+    const stop = vi.fn()
+    const state = {
+      isQuitting: false,
+      unsubscribeAgentAwakeStatusChanges,
+      agentAwakeService: { dispose },
+      rateLimits: { stop }
+    }
+    vi.doMock('electron', () => ({ app }))
+    vi.doMock('./main-process-state', () => ({ mainProcessState: state }))
+    for (const [moduleName, exports] of dependencyExports) {
+      vi.doMock(moduleName, () => Object.fromEntries(exports.map((name) => [name, vi.fn()])))
+    }
+    const exitListenersBefore = process.listeners('exit')
+    const { installMainProcessQuitHandlers } = await import('./main-process-quit')
+    installMainProcessQuitHandlers()
 
-  app.emit('before-quit', { defaultPrevented: true })
+    app.emit('before-quit', { defaultPrevented: true })
 
-  expect(state.isQuitting).toBe(false)
-  expect(unsubscribeAgentAwakeStatusChanges).not.toHaveBeenCalled()
-  expect(dispose).not.toHaveBeenCalled()
-  expect(stop).not.toHaveBeenCalled()
-  expect(state.agentAwakeService).toEqual({ dispose })
-  expect(state.unsubscribeAgentAwakeStatusChanges).toBe(unsubscribeAgentAwakeStatusChanges)
+    expect(state.isQuitting).toBe(false)
+    expect(unsubscribeAgentAwakeStatusChanges).not.toHaveBeenCalled()
+    expect(dispose).not.toHaveBeenCalled()
+    expect(stop).not.toHaveBeenCalled()
+    expect(state.agentAwakeService).toEqual({ dispose })
+    expect(state.unsubscribeAgentAwakeStatusChanges).toBe(unsubscribeAgentAwakeStatusChanges)
 
-  app.emit('before-quit', { defaultPrevented: false })
+    app.emit('before-quit', { defaultPrevented: false })
 
-  expect(state.isQuitting).toBe(true)
-  expect(unsubscribeAgentAwakeStatusChanges).toHaveBeenCalledOnce()
-  expect(dispose).toHaveBeenCalledOnce()
-  expect(stop).toHaveBeenCalledOnce()
-  for (const listener of process.listeners('exit')) {
-    if (!exitListenersBefore.includes(listener)) {
-      process.removeListener('exit', listener)
+    expect(state.isQuitting).toBe(true)
+    expect(unsubscribeAgentAwakeStatusChanges).toHaveBeenCalledOnce()
+    expect(dispose).toHaveBeenCalledOnce()
+    expect(stop).toHaveBeenCalledOnce()
+    for (const listener of process.listeners('exit')) {
+      if (!exitListenersBefore.includes(listener)) {
+        process.removeListener('exit', listener)
+      }
     }
   }
-})
+)
 
 afterEach(() => {
   vi.doUnmock('electron')

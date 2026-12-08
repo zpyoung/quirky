@@ -80,7 +80,7 @@ export function registerCrashReportingHandlers(store: CrashReportStore): void {
         ? formatCrashReportText(report, args?.notes)
         : buildUncapturedCrashReportText(args?.notes)
       try {
-        clipboard.writeText(assertClipboardTextWriteWithinLimit(baseText))
+        await clipboard.writeText(assertClipboardTextWriteWithinLimit(baseText))
       } catch (error) {
         if (isClipboardTextWriteTooLargeError(error)) {
           return { ok: false as const, error: 'Crash diagnostics are too large to copy safely.' }

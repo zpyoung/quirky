@@ -105,10 +105,9 @@ describe('gpu-fallback-marker', () => {
     expect(existsSync(join(userDataPath, GPU_FALLBACK_MARKER_FILE))).toBe(false)
   })
 
-  // Why: enableMainProcessGpuFeatures() is skipped while GPU fallback is active, and that function
-  // carries the macOS disable-skia-graphite fix. A marker that survived on darwin would silently
-  // strip the fix from the Macs it targets, so pin the platform gate for darwin specifically.
-  it('clears an active marker on macOS so the Graphite fix is never skipped', () => {
+  // Why: enableMainProcessGpuFeatures() is skipped while GPU fallback is active, and a marker that
+  // survived on darwin would silently skip it on Macs, so pin the platform gate for darwin.
+  it('clears an active marker on macOS so GPU features are never skipped', () => {
     writeGpuFallbackMarker(
       userDataPath,
       { engagedAt: 1, crashesInWindow: 4, userConfirmed: false },

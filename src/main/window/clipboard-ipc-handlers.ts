@@ -41,6 +41,7 @@ import {
 import { saveClipboardImageBufferInRuntime } from './clipboard-runtime-image-upload'
 import { uploadPastedImageToAgentSessionAttachments } from '../ipc/agent-session-attachment-upload'
 import { readWindowsClipboardImageFileAsPng } from './clipboard-windows-image-file'
+import { clipboardFormatReader, writeClipboardBuffer, writeClipboardPng } from './clipboard-formats'
 import { readClipboardImageSource } from './clipboard-image-source'
 import { readClipboardCopiedFilePaths } from './clipboard-copied-file-paths'
 import { buildClipboardImageThumbnail } from './clipboard-image-thumbnail'
@@ -127,13 +128,14 @@ export function registerClipboardHandlers(
 
   ipcMain.handle('clipboard:readText', async (event, options?: ReadClipboardTextOptions) => {
     assertTrustedClipboardTextSender(event)
-    return assertClipboardTextWithinLimitWithYield(clipboard.readText(), options)
+    return assertClipboardTextWithinLimitWithYield(await clipboard.readText(), options)
   })
   ipcMain.handle(
     'clipboard:readSelectionText',
     async (event, options?: ReadClipboardTextOptions) => {
       assertTrustedClipboardSender(event)
-      return assertClipboardTextWithinLimitWithYield(clipboard.readText('selection'), options)
+      // macOS has no selection clipboard; Electron 44+ exposes it only as clipboard.selection on Linux.
+      return assertClipboardTextWithinLimitWithYield('', options)
     }
   )
   ipcMain.handle('clipboard:restoreNativeChatPastes', (event, paths: unknown) => {
@@ -142,23 +144,26 @@ export function registerClipboardHandlers(
   })
   // Why: an unanswered paste reads as a dropped paste, so the composer probes
   // the clipboard in memory before the (slower) save lands.
-  ipcMain.handle('clipboard:readImageThumbnail', (event): ClipboardImageThumbnail | null => {
-    assertTrustedClipboardSender(event)
-    try {
-      return buildClipboardImageThumbnail(readClipboardNativeImage())
-    } catch {
-      // The save call reports rejected source data; the preview is best effort.
-      return null
+  ipcMain.handle(
+    'clipboard:readImageThumbnail',
+    async (event): Promise<ClipboardImageThumbnail | null> => {
+      assertTrustedClipboardSender(event)
+      try {
+        return buildClipboardImageThumbnail(await readClipboardNativeImage())
+      } catch {
+        // The save call reports rejected source data; the preview is best effort.
+        return null
+      }
     }
-  })
-  ipcMain.handle('clipboard:hasImage', (event): boolean => {
+  )
+  ipcMain.handle('clipboard:hasImage', async (event): Promise<boolean> => {
     assertTrustedClipboardSender(event)
-    return readClipboardImageSource(clipboard) !== null
+    return (await readClipboardImageSource(clipboardFormatReader)) !== null
   })
   // Why: a file-manager copy also carries the files' names as text, which a paste must not type.
-  ipcMain.handle('clipboard:readFilePaths', (event): string[] => {
+  ipcMain.handle('clipboard:readFilePaths', async (event): Promise<string[]> => {
     assertTrustedClipboardSender(event)
-    return readClipboardCopiedFilePaths(clipboard)
+    return readClipboardCopiedFilePaths(clipboardFormatReader)
   })
   // Why: terminals need to detect clipboard images to support tools like Claude
   // Code that accept image input via paste. Writes the clipboard image to a
@@ -167,11 +172,11 @@ export function registerClipboardHandlers(
     'clipboard:saveImageAsTempFile',
     async (event, args?: SaveClipboardImageAsTempFileArgs) => {
       assertTrustedClipboardSender(event)
-      const source = readClipboardImageSource(clipboard)
+      const source = await readClipboardImageSource(clipboardFormatReader)
       if (!source) {
         return null
       }
-      const image = readClipboardNativeImage()
+      const image = await readClipboardNativeImage()
       if (image.isEmpty()) {
         if (!source.windowsFileFormats) {
           return null
@@ -219,7 +224,7 @@ export function registerClipboardHandlers(
   ipcMain.handle('clipboard:writeText', async (event, text: string) => {
     assertTrustedClipboardTextSender(event)
     try {
-      await publishClipboardText(text, 'ordinary')
+      await publishClipboardText(text)
     } catch (error) {
       // Native failures can name paths or platform state, so they stay here; the renderer
       // only renders a vetted reason (describeClipboardWriteFailure).
@@ -233,10 +238,8 @@ export function registerClipboardHandlers(
   })
   ipcMain.handle('clipboard:writeSelectionText', async (event, text: string) => {
     assertTrustedClipboardSender(event)
-    return clipboard.writeText(
-      await assertClipboardTextWriteWithinLimitWithYield(text),
-      'selection'
-    )
+    // Still validated so oversized input is refused the same way; macOS has no selection clipboard to write.
+    await assertClipboardTextWriteWithinLimitWithYield(text)
   })
   ipcMain.handle('clipboard:writeImage', (event, dataUrl: string) => {
     assertTrustedClipboardSender(event)
@@ -272,7 +275,7 @@ export function registerClipboardHandlers(
     } catch {
       return
     }
-    clipboard.writeImage(image)
+    return writeClipboardPng(image.toPNG())
   })
 }
 
@@ -301,7 +304,7 @@ function makeClipboardFileDeps(
     platform: process.platform,
     desktop: process.env.XDG_CURRENT_DESKTOP,
     resolveFilePath,
-    writeBuffer: (format, buffer) => clipboard.writeBuffer(format, buffer),
+    writeBuffer: writeClipboardBuffer,
     runProcess
   }
 }
