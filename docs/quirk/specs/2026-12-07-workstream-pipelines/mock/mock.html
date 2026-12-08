@@ -1,0 +1,1269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock review</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f6f6f4;
+  --surface: #ffffff;
+  --surface-2: #efefec;
+  --border: #d6d6d0;
+  --text: #1c1c1a;
+  --muted: #62625c;
+  --accent: #2f5fd0;
+  --accent-text: #ffffff;
+  --accent-soft: #e4ebfb;
+  --warn: #8a5a00;
+  --warn-soft: #fbf0d6;
+  --danger: #b3261e;
+  --ok: #1f7a3d;
+  --change: #c2410c;
+  --shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161615;
+    --surface: #1f1f1d;
+    --surface-2: #2a2a27;
+    --border: #3d3d38;
+    --text: #ececE8;
+    --muted: #a5a59d;
+    --accent: #7ba0ff;
+    --accent-text: #0d1424;
+    --accent-soft: #232c45;
+    --warn: #f0c36a;
+    --warn-soft: #3a2f14;
+    --danger: #ff8a80;
+    --ok: #6fd08c;
+    --change: #fb923c;
+    --shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+button, select, textarea { font: inherit; color: inherit; }
+button {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { background: var(--surface-2); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+select { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; }
+[hidden] { display: none !important; }
+
+.app { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.banner {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-bottom: 1px solid var(--border);
+  padding: 6px 12px;
+  font-weight: 600;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.chip {
+  display: inline-block;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 9px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.chip.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; margin-left: -1px; }
+.seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 6px 6px 0; }
+.seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); position: relative; }
+.toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.status { color: var(--muted); font-size: 13px; margin-left: auto; min-height: 1.4em; }
+.status.error { color: var(--danger); }
+
+.body { flex: 1; min-height: 0; display: grid; grid-template-columns: 272px minmax(0, 1fr); }
+.rail {
+  overflow: auto;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  padding: 10px 10px 16px;
+}
+.rail h2 { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 14px 4px 6px; }
+.rail h2:first-child { margin-top: 2px; }
+.rail ul { list-style: none; margin: 0; padding: 0; }
+.screen-item { display: flex; align-items: center; gap: 4px; border-radius: 6px; }
+.screen-item.current { background: var(--accent-soft); }
+.screen-item > button.go {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 6px 8px;
+}
+.screen-item .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { width: 9px; height: 9px; flex: none; border-radius: 50%; border: 2px solid var(--muted); align-self: center; }
+.dot.visited { background: var(--ok); border-color: var(--ok); }
+.count { color: var(--muted); font-size: 12px; margin-left: auto; white-space: nowrap; }
+.mark { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--muted); padding-right: 6px; cursor: pointer; }
+.note { color: var(--muted); font-size: 12px; margin: 2px 8px 4px; }
+.skipped li { margin: 2px 8px; font-size: 12px; color: var(--muted); }
+.pin-row { border: 1px solid var(--border); border-radius: 8px; margin: 0 2px 6px; background: var(--surface); }
+.pin-row.selected { border-color: var(--accent); }
+.pin-row > button.head { width: 100%; text-align: left; border: 0; background: transparent; padding: 6px 8px; display: block; }
+.pin-row .meta { color: var(--muted); font-size: 12px; }
+.badge { font-size: 11px; border-radius: 999px; padding: 0 7px; background: var(--surface-2); border: 1px solid var(--border); margin-left: 4px; white-space: nowrap; }
+.badge.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.badge.ok { color: var(--ok); }
+.thread { padding: 0 8px 8px; }
+.msg { margin-top: 6px; padding: 6px 8px; border-radius: 6px; background: var(--surface-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.agent { background: var(--accent-soft); }
+.msg .who { display: block; font-size: 11px; color: var(--muted); }
+.msg.last-reply { outline: 2px solid var(--ok); }
+
+.stage { position: relative; min-width: 0; min-height: 0; overflow: auto; display: flex; justify-content: center; padding: 12px; background: var(--surface-2); }
+.frame-box { position: relative; width: 100%; max-width: 100%; height: 100%; min-height: 360px; background: #fff; border-radius: 6px; box-shadow: 0 0 0 1px var(--border), 0 1px 4px rgba(0,0,0,0.12); }
+.frame-box.mobile { width: 390px; }
+.frame-box iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; border-radius: 6px; }
+.overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: 6px; }
+.box { position: absolute; pointer-events: none; border-radius: 2px; }
+.box.hover { outline: 2px solid var(--accent); outline-offset: 0; background: rgba(47, 95, 208, 0.08); }
+.box.changed { outline: 2px dashed var(--change); outline-offset: 1px; }
+.box .tag { position: absolute; left: 0; top: -20px; background: var(--accent); color: var(--accent-text); font-size: 11px; line-height: 16px; padding: 1px 6px; border-radius: 3px; white-space: nowrap; }
+.box.changed .tag { background: var(--change); color: #fff; }
+.pin {
+  position: absolute;
+  pointer-events: auto;
+  width: 26px; height: 26px; padding: 0;
+  transform: translate(-50%, -50%);
+  border-radius: 50% 50% 50% 4px;
+  background: var(--accent); color: var(--accent-text); border: 2px solid #fff;
+  font-weight: 700; font-size: 12px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+}
+.pin:hover:not(:disabled) { background: var(--accent); filter: brightness(1.12); }
+.pin.resolved { background: var(--ok); color: #fff; }
+.pin.selected { outline: 3px solid var(--text); }
+.pop {
+  position: absolute;
+  pointer-events: auto;
+  width: min(300px, calc(100% - 16px));
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow);
+  padding: 10px;
+  z-index: 5;
+}
+.pop h3 { margin: 0 0 6px; font-size: 13px; }
+.pop textarea { width: 100%; min-height: 76px; resize: vertical; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
+.pop .row { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; align-items: center; }
+.pop .err { color: var(--danger); font-size: 12px; margin-right: auto; }
+
+.verdict { background: var(--surface); border-top: 1px solid var(--border); padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.verdict .spacer { flex: 1; }
+.verdict .panel { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; }
+.verdict .panel textarea { width: 100%; min-height: 64px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
+.verdict .panel .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.verdict .err { color: var(--danger); }
+.verdict .info { color: var(--muted); }
+
+@media (max-width: 760px) {
+  .body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .rail { max-height: 34vh; border-right: 0; border-bottom: 1px solid var(--border); }
+  .stage { padding: 6px; }
+  .frame-box.mobile { width: 390px; max-width: 100%; }
+  .status { margin-left: 0; flex-basis: 100%; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="banner" id="banner" hidden></div>
+  <header class="bar" id="toolbar">
+    <span class="chip" id="version-chip"></span>
+    <label id="version-wrap" hidden>Version <select id="version-picker" aria-label="Mock version"></select></label>
+    <div class="seg" role="group" aria-label="Mode">
+      <button type="button" id="mode-interact" aria-pressed="true">Interact</button>
+      <button type="button" id="mode-comment" aria-pressed="false">Comment</button>
+    </div>
+    <div class="seg" role="group" aria-label="Viewport">
+      <button type="button" id="vp-desktop" aria-pressed="true">Desktop</button>
+      <button type="button" id="vp-mobile" aria-pressed="false">Mobile 390px</button>
+    </div>
+    <label class="toggle"><input type="checkbox" id="show-changes"> Show changes</label>
+    <div class="seg" role="group" aria-label="State" id="state-switch" hidden></div>
+    <span class="status" id="status" role="status" aria-live="polite"></span>
+  </header>
+  <div class="body">
+    <nav class="rail" id="rail" aria-label="Screens"></nav>
+    <main class="stage">
+      <div class="frame-box" id="frame-box">
+        <iframe id="mock-frame" title="Mock under review"></iframe>
+        <div class="overlay" id="overlay">
+          <div id="layer-changes"></div>
+          <div id="layer-hover"></div>
+          <div id="layer-pins"></div>
+          <div id="layer-pop"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+  <footer class="verdict" id="verdict" hidden></footer>
+</div>
+<script id="quirk-mock-boot" type="application/json">{"mode":"offline","version":6,"latest":6,"versions":[6],"revision":"a77743423cfb2541","screens":{"ui_layer":true,"screens":[{"id":"new-workstream","title":"New workstream","purpose":"Create a workstream from a name or issue and choose its pipeline, defaulted from the issue kind.","states":["from-bug","no-pipeline"],"skipped_states":[{"state":"error","reason":"unchanged from the existing dialog's ticket-already-has-a-workstream error"}],"elements":[{"pin":"ticket-input","label":"Name or issue","component":"Input"},{"pin":"issue-preview","label":"Matched issue preview","component":"NewWorkstreamDialog issue preview"},{"pin":"pipeline-select","label":"Pipeline","component":"Select"},{"pin":"pipeline-preview","label":"Stage preview line","component":null},{"pin":"create-btn","label":"Create workstream","component":"Button"}]},{"id":"dashboard","title":"Workstream dashboard","purpose":"See which stage the workstream is in, its gate, and what it waits on; act on stage decisions.","states":["running","needs-you","interactive","gate-failed","folder","done"],"skipped_states":[{"state":"loading","reason":"the dashboard's existing loading skeleton is unchanged"}],"elements":[{"pin":"status-strip","label":"Status strip with stage","component":"DashboardStatusStrip"},{"pin":"pipeline-card","label":"Pipeline card","component":"Card"},{"pin":"stage-list","label":"Stage list","component":null},{"pin":"current-stage","label":"Current stage summary","component":null},{"pin":"gate-badge","label":"Gate badge","component":"Badge"},{"pin":"cast-line","label":"Who's doing it","component":null},{"pin":"handoff-link","label":"Latest handoff note","component":null},{"pin":"stage-decision","label":"Stage decision in Decisions","component":"DecisionsCard"},{"pin":"open-session-btn","label":"Open stage session","component":"Button"},{"pin":"pipeline-menu","label":"Pipeline menu (switch, skip)","component":"DropdownMenu"}]},{"id":"stage-detail","title":"Stage detail","purpose":"Everything about one stage: gate results per repo, rounds with their agents, sessions, handoff note, skip.","states":["review","capped"],"skipped_states":[{"state":"empty","reason":"a stage that hasn't started shows only its definition, covered by the dashboard's upcoming stages"}],"elements":[{"pin":"gate-results","label":"Gate results per repo","component":null},{"pin":"rounds","label":"Rounds (check then fix)","component":null},{"pin":"cast-detail","label":"Cast and why","component":null},{"pin":"handoff-note","label":"Handoff note","component":null},{"pin":"skip-btn","label":"Skip stage","component":"Button"},{"pin":"cap-decision","label":"Round cap decision","component":"DecisionDetailSheet"}]},{"id":"switch-pipeline","title":"Change pipeline","purpose":"Put a pipeline on a running workstream, or switch to another, and choose the stage to start at.","states":["default"],"skipped_states":[],"elements":[{"pin":"switch-select","label":"Pipeline","component":"Select"},{"pin":"start-stage","label":"Start at stage","component":null},{"pin":"switch-note","label":"What happens to earlier stages","component":null},{"pin":"switch-confirm","label":"Apply","component":"Button"}]},{"id":"settings-pipelines","title":"Settings: Pipelines","purpose":"List, create and edit pipelines in your profile. Every YAML option is editable in the form; the YAML view shows the same file.","states":["form","yaml","invalid","new-pipeline"],"skipped_states":[{"state":"empty","reason":"a fresh profile has the Feature and Bug starters"}],"elements":[{"pin":"pipeline-list","label":"Pipeline tabs","component":"Tabs"},{"pin":"editor-tabs","label":"Form / YAML","component":"ToggleGroup"},{"pin":"pipeline-meta","label":"Name, file, default issue kinds, description","component":"SettingsFormControls"},{"pin":"stage-list","label":"Pipeline canvas: stages, check/fix rounds, gate diamonds, skip paths","component":null},{"pin":"skill-field","label":"Skill (unified skill list)","component":"Command in Popover"},{"pin":"prompt-field","label":"Prompt","component":"Textarea"},{"pin":"cast-field","label":"Agent, model, effort or rule, with fallbacks","component":null},{"pin":"gate-field","label":"Gate type and its settings","component":"Select"},{"pin":"rounds-field","label":"Rounds: cap, no-progress, check and fix sides","component":null},{"pin":"inputs-field","label":"Inputs from earlier stages","component":null},{"pin":"handoff-field","label":"Handoff template and approval","component":"Textarea + Switch"},{"pin":"skip-field","label":"Skip conditions and required","component":null},{"pin":"yaml-editor","label":"YAML editor","component":"Monaco editor"},{"pin":"validation","label":"Validation error","component":null},{"pin":"starter","label":"Start from starter or blank","component":null}]},{"id":"mobile","title":"Quirky Mobile dashboard","purpose":"See the stage and what it waits on, and answer stage decisions from the phone.","states":["default"],"skipped_states":[],"elements":[{"pin":"m-status","label":"Status strip with stage","component":"WorkstreamDashboardScreen status strip"},{"pin":"m-decision","label":"Stage decision card","component":"WorkstreamDashboardScreen decision card"},{"pin":"m-handoff","label":"Handoff note link","component":null}]}]},"changed":["stage-list"],"mock_html":"\u003c!doctype html>\n\u003chtml lang=\"en\">\n\u003chead>\n\u003cmeta charset=\"utf-8\">\n\u003cmeta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\u003ctitle>Pipelines mock\u003c/title>\n\u003cstyle>\n  :root { --bg:#f6f6f7; --panel:#fff; --line:#e2e2e6; --muted:#6b6b76; --text:#1d1d22; --accent:#3b6fd8; --accent-soft:#e8effc; --warn:#b26a00; --warn-soft:#fff3e0; --bad:#b3261e; --bad-soft:#fde8e7; --ok:#1e7a3c; --ok-soft:#e6f4ea; }\n  * { box-sizing:border-box; }\n  body { margin:0; font:13px/1.45 -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif; color:var(--text); background:var(--bg); }\n  a { color:var(--accent); text-decoration:none; }\n  .nav { display:flex; gap:12px; flex-wrap:wrap; padding:8px 16px; background:#ececf0; border-bottom:1px solid var(--line); font-size:12px; }\n  .nav a { color:var(--muted); } .nav a.on { color:var(--text); font-weight:600; }\n  [data-screen] { display:none; padding:16px; } [data-screen].active { display:block; }\n  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px 14px; margin-bottom:12px; }\n  .card h3 { margin:0 0 8px; font-size:13px; }\n  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }\n  .muted { color:var(--muted); } .small { font-size:12px; }\n  .badge { display:inline-block; padding:1px 7px; border-radius:10px; font-size:11px; background:#eee; color:#444; white-space:nowrap; }\n  .b-acc { background:var(--accent-soft); color:var(--accent); } .b-warn { background:var(--warn-soft); color:var(--warn); } .b-bad { background:var(--bad-soft); color:var(--bad); } .b-ok { background:var(--ok-soft); color:var(--ok); }\n  .btn { display:inline-block; border:1px solid var(--line); background:#fff; border-radius:6px; padding:5px 10px; font-size:12px; color:var(--text); cursor:pointer; }\n  .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; }\n  .dialog { max-width:520px; margin:24px auto; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:18px; box-shadow:0 8px 30px rgba(0,0,0,.08); }\n  .dialog h2 { margin:0 0 12px; font-size:15px; }\n  label.f { display:block; font-weight:600; font-size:12px; margin:10px 0 4px; }\n  input.in, select.in, textarea.in { width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; background:#fff; }\n  .issue { border:1px solid var(--line); border-radius:6px; padding:8px; background:#fafafa; }\n  .strip { display:flex; gap:14px; flex-wrap:wrap; align-items:center; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px 12px; margin-bottom:12px; }\n  .grid { display:grid; grid-template-columns: 1.3fr 1fr; gap:12px; }\n  @media (max-width:700px) { .grid { grid-template-columns:1fr; } }\n  .stages { list-style:none; margin:0; padding:0; }\n  .stages li { display:flex; gap:8px; align-items:center; padding:6px 0; border-bottom:1px dashed var(--line); }\n  .stages li:last-child { border-bottom:none; }\n  .dot { width:10px; height:10px; border-radius:50%; border:2px solid #bbb; flex:none; }\n  .dot.done { background:var(--ok); border-color:var(--ok); } .dot.cur { background:var(--accent); border-color:var(--accent); } .dot.wait { background:var(--warn); border-color:var(--warn); } .dot.fail { background:var(--bad); border-color:var(--bad); } .dot.skip { border-style:dashed; }\n  .stages .name { flex:1; } .stages .cur-name { font-weight:600; }\n  .callout { border-left:3px solid var(--accent); background:var(--accent-soft); padding:8px 10px; border-radius:4px; margin:8px 0; }\n  .callout.warn { border-color:var(--warn); background:var(--warn-soft); } .callout.bad { border-color:var(--bad); background:var(--bad-soft); } .callout.ok { border-color:var(--ok); background:var(--ok-soft); }\n  .decision { border:1px solid var(--line); border-radius:8px; padding:10px; margin-top:8px; }\n  .decision .opts { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }\n  .sheet { max-width:640px; margin-left:auto; background:var(--panel); border-left:1px solid var(--line); min-height:520px; padding:16px; box-shadow:-6px 0 20px rgba(0,0,0,.05); }\n  table.t { width:100%; border-collapse:collapse; font-size:12px; } table.t td, table.t th { text-align:left; padding:5px 6px; border-bottom:1px solid var(--line); vertical-align:top; }\n  .round { border:1px solid var(--line); border-radius:6px; padding:8px; margin-bottom:6px; }\n  .note { white-space:pre-wrap; background:#fafafa; border:1px solid var(--line); border-radius:6px; padding:8px; font-size:12px; }\n  .settings { display:grid; grid-template-columns:200px 1fr; gap:12px; } @media (max-width:700px){ .settings { grid-template-columns:1fr; } }\n  .plist a { display:block; padding:6px 8px; border-radius:6px; color:var(--text); } .plist a.on { background:var(--accent-soft); }\n  .tabs { display:flex; gap:4px; border-bottom:1px solid var(--line); margin-bottom:10px; } .tabs button { border:none; background:none; padding:6px 10px; cursor:pointer; font:inherit; color:var(--muted); border-bottom:2px solid transparent; } .tabs button.on { color:var(--text); border-color:var(--accent); }\n  .srow { border:1px solid var(--line); border-radius:6px; padding:8px; margin-bottom:6px; display:grid; grid-template-columns: 24px 1fr 150px 170px; gap:8px; align-items:center; } @media (max-width:700px){ .srow { grid-template-columns:24px 1fr; } }\n  pre.yaml { margin:0; background:#1f2024; color:#e6e6e6; padding:10px; border-radius:6px; font-size:12px; overflow:auto; }\n  pre.yaml .err { background:#5a1d1d; }\n  .phone { width:360px; max-width:100%; margin:0 auto; border:1px solid var(--line); border-radius:22px; background:var(--panel); padding:14px; }\n  .notin { display:none; margin-top:8px; } .notin.show { display:block; }\n\u003c/style>\n\u003c/head>\n\u003cbody>\n\u003cdiv class=\"nav\">\n  \u003ca href=\"#/new-workstream\">New workstream\u003c/a>\n  \u003ca href=\"#/dashboard\">Dashboard\u003c/a>\n  \u003ca href=\"#/stage-detail\">Stage detail\u003c/a>\n  \u003ca href=\"#/switch-pipeline\">Change pipeline\u003c/a>\n  \u003ca href=\"#/settings-pipelines\">Settings: Pipelines\u003c/a>\n  \u003ca href=\"#/mobile\">Mobile\u003c/a>\n\u003c/div>\n\n\u003c!-- ===================== NEW WORKSTREAM ===================== -->\n\u003csection data-screen=\"new-workstream\">\n  \u003cdiv data-state=\"from-bug\">\n    \u003cdiv class=\"dialog\">\n      \u003ch2>New workstream\u003c/h2>\n      \u003clabel class=\"f\">Name or issue\u003c/label>\n      \u003cinput class=\"in\" data-pin=\"ticket-input\" value=\"QRK-91\">\n      \u003cdiv class=\"issue\" data-pin=\"issue-preview\" style=\"margin-top:6px\">\n        \u003cdiv class=\"row\">\u003cspan class=\"badge b-bad\">bug\u003c/span>\u003cb>QRK-91\u003c/b> Pasting into the terminal drops the last line\u003c/div>\n        \u003cdiv class=\"muted small\">Quirky issue · high · opened 2 days ago\u003c/div>\n      \u003c/div>\n      \u003clabel class=\"f\">Pipeline\u003c/label>\n      \u003cselect class=\"in js-pipeline\" data-pin=\"pipeline-select\">\n        \u003coption value=\"bug\" selected>Bug fix (default for bug issues)\u003c/option>\n        \u003coption value=\"feature\">Feature\u003c/option>\n        \u003coption value=\"none\">None\u003c/option>\n      \u003c/select>\n      \u003cdiv class=\"muted small js-preview\" data-pin=\"pipeline-preview\" style=\"margin-top:6px\">Reproduce → Fix → Simplify ×2 → Review ×3 → Draft PR\u003c/div>\n      \u003clabel class=\"f\">Orchestrator\u003c/label>\n      \u003cselect class=\"in\">\u003coption>Claude Code\u003c/option>\u003c/select>\n      \u003cdiv class=\"row\" style=\"justify-content:flex-end;margin-top:14px\">\n        \u003ca class=\"btn\" href=\"#/dashboard\">Cancel\u003c/a>\n        \u003ca class=\"btn primary\" data-pin=\"create-btn\" href=\"#/dashboard\">Create workstream\u003c/a>\n      \u003c/div>\n    \u003c/div>\n  \u003c/div>\n  \u003cdiv data-state=\"no-pipeline\">\n    \u003cdiv class=\"dialog\">\n      \u003ch2>New workstream\u003c/h2>\n      \u003clabel class=\"f\">Name or issue\u003c/label>\n      \u003cinput class=\"in\" data-pin=\"ticket-input\" value=\"Spike: try xterm 7 beta\">\n      \u003clabel class=\"f\">Pipeline\u003c/label>\n      \u003cselect class=\"in\" data-pin=\"pipeline-select\">\u003coption>Bug fix\u003c/option>\u003coption>Feature\u003c/option>\u003coption selected>None\u003c/option>\u003c/select>\n      \u003cdiv class=\"muted small\" data-pin=\"pipeline-preview\" style=\"margin-top:6px\">No pipeline. The orchestrator works as it does today. You can add one later from the dashboard.\u003c/div>\n      \u003cdiv class=\"row\" style=\"justify-content:flex-end;margin-top:14px\">\n        \u003ca class=\"btn\" href=\"#/dashboard\">Cancel\u003c/a>\n        \u003ca class=\"btn primary\" data-pin=\"create-btn\" href=\"#/dashboard\">Create workstream\u003c/a>\n      \u003c/div>\n    \u003c/div>\n  \u003c/div>\n\u003c/section>\n\n\u003c!-- ===================== DASHBOARD ===================== -->\n\u003csection data-screen=\"dashboard\">\n  \u003c!-- running -->\n  \u003cdiv data-state=\"running\">\n    \u003cdiv class=\"row\" style=\"margin-bottom:8px\">\u003cb style=\"font-size:15px\">QRK-91 terminal paste\u003c/b>\u003cspan class=\"badge\">you/qrk-91-terminal-paste\u003c/span>\u003cspan class=\"badge\">Liaison on\u003c/span>\u003c/div>\n    \u003cdiv class=\"strip\" data-pin=\"status-strip\">\u003cspan>\u003cb>0\u003c/b> need you\u003c/span>\u003cspan>\u003cb>2\u003c/b> working\u003c/span>\u003cspan>Stage \u003cb>4 of 5 · Review\u003c/b> \u003cspan class=\"badge b-acc\">round 2 of 3\u003c/span>\u003c/span>\u003c/div>\n    \u003cdiv class=\"grid\">\n      \u003cdiv>\n        \u003cdiv class=\"card\" data-pin=\"pipeline-card\">\n          \u003cdiv class=\"row\" style=\"justify-content:space-between\">\u003ch3>Pipeline · Bug fix\u003c/h3>\u003ca class=\"btn\" data-pin=\"pipeline-menu\" href=\"#/switch-pipeline\">Pipeline ▾\u003c/a>\u003c/div>\n          \u003cul class=\"stages\" data-pin=\"stage-list\">\n            \u003cli>\u003cspan class=\"dot done\">\u003c/span>\u003cspan class=\"name\">Reproduce\u003c/span>\u003cspan class=\"badge b-ok\">failing test ✓\u003c/span>\u003c/li>\n            \u003cli>\u003cspan class=\"dot done\">\u003c/span>\u003cspan class=\"name\">Fix\u003c/span>\u003cspan class=\"badge b-ok\">test passes ✓\u003c/span>\u003c/li>\n            \u003cli>\u003cspan class=\"dot done\">\u003c/span>\u003cspan class=\"name\">Simplify\u003c/span>\u003cspan class=\"muted small\">2 rounds · no progress on 2nd\u003c/span>\u003c/li>\n            \u003cli>\u003ca href=\"#/stage-detail\" style=\"display:contents;color:inherit\">\u003cspan class=\"dot cur\">\u003c/span>\u003cspan class=\"name cur-name\">Review\u003c/span>\u003cspan class=\"badge b-acc\">round 2 of 3\u003c/span>\u003c/a>\u003c/li>\n            \u003cli>\u003cspan class=\"dot\">\u003c/span>\u003cspan class=\"name muted\">Draft PR\u003c/span>\u003cspan class=\"muted small\">gate: draft PR open\u003c/span>\u003c/li>\n          \u003c/ul>\n        \u003c/div>\n        \u003cdiv class=\"card\" data-pin=\"current-stage\">\n          \u003ch3>Review · round 2 of 3\u003c/h3>\n          \u003cdiv class=\"row small\">\u003cspan class=\"muted\">Gate\u003c/span>\u003cspan class=\"badge b-acc\" data-pin=\"gate-badge\">Reviewer verdict: PASS\u003c/span>\u003c/div>\n          \u003cdiv class=\"small\" data-pin=\"cast-line\" style=\"margin-top:6px\">Checking: \u003cb>Codex · gpt-5.5 · high\u003c/b> \u003cspan class=\"muted\">(different family from authors: Claude)\u003c/span>\u003cbr>Fixing next: \u003cb>Claude · opus\u003c/b> \u003cspan class=\"muted\">(continues the Fix session)\u003c/span>\u003c/div>\n          \u003cdiv class=\"callout small\">Round 1 found 3 issues; 2 accepted and fixed, 1 rejected with a reason.\u003c/div>\n          \u003ca class=\"small\" data-pin=\"handoff-link\" href=\"#/stage-detail\">Handoff from Simplify · 4 lines →\u003c/a>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv>\n        \u003cdiv class=\"card\">\u003ch3>Decisions\u003c/h3>\u003cdiv class=\"muted small\" data-pin=\"stage-decision\">Nothing waiting on you. 1 settled for you today: \"Skip Simplify round 3\" (rule: stop simplify when a round changes nothing).\u003c/div>\u003c/div>\n        \u003cdiv class=\"card\">\u003ch3>Team\u003c/h3>\u003cdiv class=\"small\">Orchestrator · Claude · \u003cspan class=\"badge\">working\u003c/span>\u003cbr>review-r2 · Codex · \u003cspan class=\"badge b-acc\">checking\u003c/span>\u003cbr>fix · Claude · \u003cspan class=\"badge\">idle\u003c/span>\u003c/div>\u003c/div>\n      \u003c/div>\n    \u003c/div>\n  \u003c/div>\n\n  \u003c!-- needs-you: approval -->\n  \u003cdiv data-state=\"needs-you\">\n    \u003cdiv class=\"row\" style=\"margin-bottom:8px\">\u003cb style=\"font-size:15px\">QRK-77 saved view filters\u003c/b>\u003cspan class=\"badge\">you/qrk-77-saved-views\u003c/span>\u003c/div>\n    \u003cdiv class=\"strip\" data-pin=\"status-strip\">\u003cspan>\u003cb style=\"color:var(--warn)\">1\u003c/b> needs you\u003c/span>\u003cspan>\u003cb>0\u003c/b> working\u003c/span>\u003cspan>Stage \u003cb>2 of 6 · Tech spec\u003c/b> \u003cspan class=\"badge b-warn\">waiting on your approval\u003c/span>\u003c/span>\u003c/div>\n    \u003cdiv class=\"grid\">\n      \u003cdiv>\n        \u003cdiv class=\"card\" data-pin=\"pipeline-card\">\n          \u003cdiv class=\"row\" style=\"justify-content:space-between\">\u003ch3>Pipeline · Feature\u003c/h3>\u003ca class=\"btn\" data-pin=\"pipeline-menu\" href=\"#/switch-pipeline\">Pipeline ▾\u003c/a>\u003c/div>\n          \u003cul class=\"stages\" data-pin=\"stage-list\">\n            \u003cli>\u003cspan class=\"dot done\">\u003c/span>\u003cspan class=\"name\">Brainstorm\u003c/span>\u003cspan class=\"badge b-ok\">approved by you\u003c/span>\u003c/li>\n            \u003cli>\u003cspan class=\"dot wait\">\u003c/span>\u003cspan class=\"name cur-name\">Tech spec\u003c/span>\u003cspan class=\"badge b-warn\">needs your approval\u003c/span>\u003c/li>\n            \u003cli>\u003cspan class=\"dot\">\u003c/span>\u003cspan class=\"name muted\">Implement\u003c/span>\u003c/li>\n            \u003cli>\u003cspan class=\"dot\">\u003c/span>\u003cspan class=\"name muted\">Simplify\u003c/span>\u003cspan class=\"muted small\">up to 2 rounds\u003c/span>\u003c/li>\n            \u003cli>\u003cspan class=\"dot\">\u003c/span>\u003cspan class=\"name muted\">Review\u003c/span>\u003cspan class=\"muted small\">up to 3 rounds\u003c/span>\u003c/li>\n            \u003cli>\u003cspan class=\"dot\">\u003c/span>\u003cspan class=\"name muted\">Draft PR\u003c/span>\u003c/li>\n          \u003c/ul>\n        \u003c/div>\n        \u003cdiv class=\"card\" data-pin=\"current-stage\">\n          \u003ch3>Tech spec\u003c/h3>\n          \u003cdiv class=\"row small\">\u003cspan class=\"muted\">Gate\u003c/span>\u003cspan class=\"badge b-warn\" data-pin=\"gate-badge\">Your approval · handoff needs approval\u003c/span>\u003c/div>\n          \u003cdiv class=\"small\" data-pin=\"cast-line\" style=\"margin-top:6px\">Written by \u003cb>Claude · opus\u003c/b> with writing-specs; reviewed by \u003cb>Codex\u003c/b> (2 rounds, PASS).\u003c/div>\n          \u003ca class=\"small\" data-pin=\"handoff-link\" href=\"#/stage-detail\">tech.md · handoff note →\u003c/a>\n        \u003c/div>\n      \u003c/div>\n      \u003cdiv>\n        \u003cdiv class=\"card\">\u003ch3>Decisions\u003c/h3>\n          \u003cdiv class=\"decision\" data-pin=\"stage-decision\">\n            \u003cdiv class=\"row\">\u003cspan class=\"badge b-warn\">Stage approval\u003c/span>\u003cb>Approve the tech spec and start Implement?\u003c/b>\u003c/div>\n            \u003cdiv class=\"muted small\" style=\"margin-top:4px\">Stage 2 of 6 · reviewer verdict PASS · 410 lines across 2 repos. No standing rule covers this.\u003c/div>\n            \u003cdiv class=\"opts\">\u003cbutton class=\"btn primary\">Approve\u003c/button>\u003cbutton class=\"btn\">Request changes…\u003c/button>\u003ca class=\"btn\" href=\"#/stage-detail\">Open tech.md\u003c/a>\u003c/div>\n          \u003c/div>\n        \u003c/div>\n      \u003c/div>\n    \u003c/div>\n  \u003c/div>\n\n  \u003c!-- interactive stage -->\n  \u003cdiv data-state=\"interactive\">\n    \u003cdiv class=\"row\" style=\"margin-bottom:8px\">\u003cb style=\"font-size:15px\">QRK-102 dock layout presets\u003c/b>\u003c/div>\n    \u003cdiv class=\"strip\" data-pin=\"status-strip\">\u003cspan>\u003cb style=\"color:var(--warn)\">1\u003c/b> needs you\u003c/span>\u003cspan>Stage \u003cb>1 of 6 · Brainstorm\u003c/b> \u003cspan class=\"badge b-warn\">waiting for you in the session\u003c/span>\u003c/span>\u003c/div>\n    \u003cdiv class=\"card\" data-pin=\"pipeline-card\">\n      \u003cdiv class=\"row\" style=\"justify-content:space-between\">\u003ch3>Pipeline · Feature\u003c/h3>\u003ca class=\"btn\" data-pin=\"pipeline-menu\" href=\"#/switch-pipeline\">Pipeline ▾\u003c/a>\u003c/div>\n      \u003cul class=\"stages\" data-pin=\"stage-list\">\n        \u003cli>\u003cspan class=\"dot wait\">\u003c/span>\u003cspan class=\"name cur-name\">Brainstorm\u003c/span>\u003cspan class=\"badge b-warn\">with you\u003c/span>\u003c/li>\n        \u003cli>\u003cspan class=\"dot\">\u003c/span>\u003cspan class=\"name muted\">Tech spec\u003c/span>\u003c/li>\n        \u003cli>\u003cspan class=\"dot\">\u003c/span>\u003cspan class=\"name muted\">Implement\u003c/span>\u003c/li>\n        \u003cli>\u003cspan class=\"dot\">\u003c/span>\u003cspan class=\"name muted\">Simplify · Review · Draft PR\u003c/span>\u003c/li>\n      \u003c/ul>\n    \u003c/div>\n    \u003cdiv class=\"card\" data-pin=\"current-stage\">\n      \u003ch3>Brainstorm\u003c/h3>\n      \u003cdiv class=\"row small\">\u003cspan class=\"muted\">Gate\u003c/span>\u003cspan class=\"badge b-warn\" data-pin=\"gate-badge\">logic.md exists + your approval\u003c/span>\u003c/div>\n      \u003cp class=\"small\" data-pin=\"cast-line\">A brainstorming session (Claude · opus) is open in the workstream folder and is waiting for you.\u003c/p>\n      \u003ca class=\"btn primary\" data-pin=\"open-session-btn\" href=\"#\" onclick=\"document.getElementById('ni1').classList.add('show');return false;\">Open brainstorm session\u003c/a>\n      \u003cdiv class=\"callout warn small notin\" id=\"ni1\">Not in this mock: opens the session in its own tab with a breadcrumb back to the workstream.\u003c/div>\n    \u003c/div>\n  \u003c/div>\n\n  \u003c!-- gate failed -->\n  \u003cdiv data-state=\"gate-failed\">\n    \u003cdiv class=\"row\" style=\"margin-bottom:8px\">\u003cb style=\"font-size:15px\">QRK-91 terminal paste\u003c/b>\u003c/div>\n    \u003cdiv class=\"strip\" data-pin=\"status-strip\">\u003cspan>\u003cb>0\u003c/b> need you\u003c/span>\u003cspan>\u003cb>1\u003c/b> working\u003c/span>\u003cspan>Stage \u003cb>1 of 5 · Reproduce\u003c/b> \u003cspan class=\"badge b-bad\">gate failed · attempt 2 of 3\u003c/span>\u003c/span>\u003c/div>\n    \u003cdiv class=\"card\" data-pin=\"pipeline-card\">\n      \u003cdiv class=\"row\" style=\"justify-content:space-between\">\u003ch3>Pipeline · Bug fix\u003c/h3>\u003ca class=\"btn\" data-pin=\"pipeline-menu\" href=\"#/switch-pipeline\">Pipeline ▾\u003c/a>\u003c/div>\n      \u003cul class=\"stages\" data-pin=\"stage-list\">\n        \u003cli>\u003cspan class=\"dot fail\">\u003c/span>\u003cspan class=\"name cur-name\">Reproduce\u003c/span>\u003cspan class=\"badge b-bad\">attempt 2 of 3\u003c/span>\u003c/li>\n        \u003cli>\u003cspan class=\"dot\">\u003c/span>\u003cspan class=\"name muted\">Fix\u003c/span>\u003c/li>\u003cli>\u003cspan class=\"dot\">\u003c/span>\u003cspan class=\"name muted\">Simplify · Review · Draft PR\u003c/span>\u003c/li>\n      \u003c/ul>\n    \u003c/div>\n    \u003cdiv class=\"card\" data-pin=\"current-stage\">\n      \u003ch3>Reproduce\u003c/h3>\n      \u003cdiv class=\"row small\">\u003cspan class=\"muted\">Gate\u003c/span>\u003cspan class=\"badge b-bad\" data-pin=\"gate-badge\">Failing test at base: not met\u003c/span>\u003c/div>\n      \u003cdiv class=\"callout bad small\">The orchestrator asked to advance. Quirky ran \u003ccode>terminal-paste.test.ts\u003c/code> at the base commit: it \u003cb>passed\u003c/b>, so it doesn't reproduce the bug. Sent back with that output. After a 3rd failed attempt this becomes a decision for you.\u003c/div>\n      \u003cdiv class=\"small\" data-pin=\"cast-line\">Working: \u003cb>Claude · opus\u003c/b> with systematic-debugging\u003c/div>\n    \u003c/div>\n  \u003c/div>\n\n  \u003c!-- folder member -->\n  \u003cdiv data-state=\"folder\">\n    \u003cdiv class=\"row\" style=\"margin-bottom:8px\">\u003cb style=\"font-size:15px\">Release notes 2026.12\u003c/b>\u003cspan class=\"badge\">folder workspace\u003c/span>\u003c/div>\n    \u003cdiv class=\"strip\" data-pin=\"status-strip\">\u003cspan>\u003cb style=\"color:var(--warn)\">1\u003c/b> needs you\u003c/span>\u003cspan>Stage \u003cb>5 of 5 · Draft PR\u003c/b> \u003cspan class=\"badge b-warn\">doesn't apply here · your approval instead\u003c/span>\u003c/span>\u003c/div>\n    \u003cdiv class=\"card\" data-pin=\"current-stage\">\n      \u003ch3>Draft PR\u003c/h3>\n      \u003cdiv class=\"row small\">\u003cspan class=\"muted\">Gate\u003c/span>\u003cspan class=\"badge b-warn\" data-pin=\"gate-badge\">Draft PR open → your approval\u003c/span>\u003c/div>\n      \u003cdiv class=\"callout warn small\">This gate needs git, and \u003cb>notes/\u003c/b> is a plain folder. It became an approval decision instead; your standing rules can settle it.\u003c/div>\n    \u003c/div>\n    \u003cdiv class=\"card\">\u003ch3>Decisions\u003c/h3>\u003cdiv class=\"decision\" data-pin=\"stage-decision\">\u003cdiv class=\"row\">\u003cspan class=\"badge b-warn\">Stage approval\u003c/span>\u003cb>Mark \"Draft PR\" done for the notes/ folder?\u003c/b>\u003c/div>\u003cdiv class=\"opts\">\u003cbutton class=\"btn primary\">Mark done\u003c/button>\u003cbutton class=\"btn\">Not yet\u003c/button>\u003c/div>\u003c/div>\u003c/div>\n  \u003c/div>\n\n  \u003c!-- done -->\n  \u003cdiv data-state=\"done\">\n    \u003cdiv class=\"row\" style=\"margin-bottom:8px\">\u003cb style=\"font-size:15px\">QRK-91 terminal paste\u003c/b>\u003c/div>\n    \u003cdiv class=\"strip\" data-pin=\"status-strip\">\u003cspan>\u003cb>0\u003c/b> need you\u003c/span>\u003cspan>\u003cb>0\u003c/b> working\u003c/span>\u003cspan>\u003cspan class=\"badge b-ok\">Pipeline complete\u003c/span> draft PR #812\u003c/span>\u003c/div>\n    \u003cdiv class=\"card\" data-pin=\"pipeline-card\">\n      \u003ch3>Pipeline · Bug fix\u003c/h3>\n      \u003cul class=\"stages\" data-pin=\"stage-list\">\n        \u003cli>\u003cspan class=\"dot done\">\u003c/span>\u003cspan class=\"name\">Reproduce\u003c/span>\u003cspan class=\"badge b-ok\">failing test ✓\u003c/span>\u003c/li>\n        \u003cli>\u003cspan class=\"dot done\">\u003c/span>\u003cspan class=\"name\">Fix\u003c/span>\u003cspan class=\"badge b-ok\">test passes ✓\u003c/span>\u003c/li>\n        \u003cli>\u003cspan class=\"dot skip\">\u003c/span>\u003cspan class=\"name muted\">Simplify\u003c/span>\u003cspan class=\"muted small\">skipped: diff under 20 lines (pipeline condition)\u003c/span>\u003c/li>\n        \u003cli>\u003cspan class=\"dot done\">\u003c/span>\u003cspan class=\"name\">Review\u003c/span>\u003cspan class=\"muted small\">1 round · PASS\u003c/span>\u003c/li>\n        \u003cli>\u003cspan class=\"dot done\">\u003c/span>\u003cspan class=\"name\">Draft PR\u003c/span>\u003cspan class=\"badge b-ok\">#812 open ✓\u003c/span>\u003c/li>\n      \u003c/ul>\n      \u003cdiv class=\"muted small\">Bot and human review after the PR aren't part of this pipeline yet.\u003c/div>\n    \u003c/div>\n  \u003c/div>\n\u003c/section>\n\n\u003c!-- ===================== STAGE DETAIL ===================== -->\n\u003csection data-screen=\"stage-detail\">\n  \u003cdiv data-state=\"review\">\n    \u003cdiv class=\"sheet\">\n      \u003cdiv class=\"row\" style=\"justify-content:space-between\">\u003cb style=\"font-size:15px\">Review · stage 4 of 5\u003c/b>\u003ca class=\"btn\" href=\"#/dashboard\">Close\u003c/a>\u003c/div>\n      \u003cp class=\"muted small\">Skill: adversarial-review · up to 3 rounds · stops on PASS, cap, or no progress · required\u003c/p>\n      \u003cdiv class=\"card\" data-pin=\"gate-results\">\u003ch3>Gate · reviewer verdict\u003c/h3>\n        \u003ctable class=\"t\">\u003ctr>\u003cth>Repo\u003c/th>\u003cth>Verdict\u003c/th>\u003cth>Recorded by\u003c/th>\u003c/tr>\n          \u003ctr>\u003ctd>quirky\u003c/td>\u003ctd>\u003cspan class=\"badge b-warn\">NEEDS_FIXES\u003c/span> round 1\u003c/td>\u003ctd>review-r1 · Codex\u003c/td>\u003c/tr>\n          \u003ctr>\u003ctd>quirky\u003c/td>\u003ctd>\u003cspan class=\"badge b-acc\">checking\u003c/span> round 2\u003c/td>\u003ctd>review-r2 · Codex\u003c/td>\u003c/tr>\u003c/table>\u003c/div>\n      \u003cdiv class=\"card\" data-pin=\"rounds\">\u003ch3>Rounds\u003c/h3>\n        \u003cdiv class=\"round\">\u003cb>Round 1\u003c/b> \u003cspan class=\"muted small\">check → fix\u003c/span>\u003cdiv class=\"small\">Check: Codex · gpt-5.5 · high — 3 findings (1 high, 2 low)\u003cbr>Fix: Claude · opus (continued Fix session) — 2 fixed, 1 rejected: \"intended: paste guard is per-tab\"\u003c/div>\u003c/div>\n        \u003cdiv class=\"round\">\u003cb>Round 2\u003c/b> \u003cspan class=\"badge b-acc\">in progress\u003c/span>\u003cdiv class=\"small\">Check: Codex · gpt-5.5 · high — reviewing\u003c/div>\u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"card\" data-pin=\"cast-detail\">\u003ch3>Who and why\u003c/h3>\u003cdiv class=\"small\">Check rule \u003ccode>family: not-author\u003c/code>. Authors in this workstream: Claude (Fix, Simplify). First match in the list: Codex. \u003cbr>Fix: \u003ccode>agent: claude, continue: true\u003c/code>.\u003c/div>\u003c/div>\n      \u003cdiv class=\"card\" data-pin=\"handoff-note\">\u003ch3>Handoff from Simplify\u003c/h3>\u003cdiv class=\"note\">Simplify ran 2 rounds; round 2 changed nothing, so it stopped.\nRemoved the duplicate paste buffer; kept the CRLF normaliser (needed on remote PTYs).\nRisky: src/main/pty/paste-guard.ts.\nDidn't touch: the IME path, which has its own bug (QRK-88).\u003c/div>\u003c/div>\n      \u003cdiv class=\"row\">\u003ca class=\"btn\" data-pin=\"skip-btn\" href=\"#\" onclick=\"document.getElementById('ni2').classList.add('show');return false;\">Skip this stage…\u003c/a>\u003c/div>\n      \u003cdiv class=\"callout warn small notin\" id=\"ni2\">Not in this mock: Review is marked required, so only you can skip it; this asks for a reason and records it in the log.\u003c/div>\n    \u003c/div>\n  \u003c/div>\n  \u003cdiv data-state=\"capped\">\n    \u003cdiv class=\"sheet\">\n      \u003cdiv class=\"row\" style=\"justify-content:space-between\">\u003cb style=\"font-size:15px\">Review · stage 4 of 5\u003c/b>\u003ca class=\"btn\" href=\"#/dashboard\">Close\u003c/a>\u003c/div>\n      \u003cdiv class=\"callout warn small\">Round cap reached (3 of 3) and the gate hasn't passed.\u003c/div>\n      \u003cdiv class=\"card\" data-pin=\"rounds\">\u003ch3>Rounds\u003c/h3>\n        \u003cdiv class=\"round small\">\u003cb>Round 1\u003c/b> 3 findings → 2 fixed, 1 rejected\u003c/div>\n        \u003cdiv class=\"round small\">\u003cb>Round 2\u003c/b> 2 findings → 2 fixed\u003c/div>\n        \u003cdiv class=\"round small\">\u003cb>Round 3\u003c/b> 1 finding (low) → fix disputed: \"renaming would break the public CLI flag\"\u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"decision\" data-pin=\"cap-decision\">\n        \u003cdiv class=\"row\">\u003cspan class=\"badge b-warn\">Round cap\u003c/span>\u003cb>Review hit 3 rounds with 1 low finding open. What now?\u003c/b>\u003c/div>\n        \u003cdiv class=\"muted small\" style=\"margin-top:4px\">Open: \"--paste-mode flag name is inconsistent\" (low). A standing rule could settle this, e.g. \"accept if only low findings remain\".\u003c/div>\n        \u003cdiv class=\"opts\">\u003cbutton class=\"btn primary\">Accept and continue\u003c/button>\u003cbutton class=\"btn\">One more round\u003c/button>\u003cbutton class=\"btn\">Stop the pipeline\u003c/button>\u003c/div>\n      \u003c/div>\n      \u003cdiv class=\"card\" data-pin=\"gate-results\" style=\"margin-top:12px\">\u003ch3>Gate · reviewer verdict\u003c/h3>\u003cspan class=\"badge b-warn\">NEEDS_FIXES\u003c/span> \u003cspan class=\"small muted\">round 3, Codex\u003c/span>\u003c/div>\n      \u003cdiv class=\"card\" data-pin=\"cast-detail\">\u003ch3>Who and why\u003c/h3>\u003cdiv class=\"small\">Check: Codex every round (not-author). Fix: Claude, continued session.\u003c/div>\u003c/div>\n      \u003cdiv class=\"card\" data-pin=\"handoff-note\">\u003ch3>Handoff\u003c/h3>\u003cdiv class=\"muted small\">Written when the stage ends.\u003c/div>\u003c/div>\n      \u003ca class=\"btn\" data-pin=\"skip-btn\" href=\"#/dashboard\">Skip this stage…\u003c/a>\n    \u003c/div>\n  \u003c/div>\n\u003c/section>\n\n\u003c!-- ===================== SWITCH PIPELINE ===================== -->\n\u003csection data-screen=\"switch-pipeline\">\n  \u003cdiv data-state=\"default\">\n    \u003cdiv class=\"dialog\">\n      \u003ch2>Change pipeline\u003c/h2>\n      \u003cp class=\"muted small\">QRK-120 worktree badges · currently: no pipeline\u003c/p>\n      \u003clabel class=\"f\">Pipeline\u003c/label>\n      \u003cselect class=\"in\" data-pin=\"switch-select\">\u003coption>Feature\u003c/option>\u003coption>Bug fix\u003c/option>\u003coption>None\u003c/option>\u003c/select>\n      \u003clabel class=\"f\">Start at\u003c/label>\n      \u003cselect class=\"in js-startat\" data-pin=\"start-stage\">\n        \u003coption value=\"0\">Brainstorm\u003c/option>\u003coption value=\"1\">Tech spec\u003c/option>\u003coption value=\"2\" selected>Implement\u003c/option>\u003coption value=\"3\">Simplify\u003c/option>\u003coption value=\"4\">Review\u003c/option>\u003coption value=\"5\">Draft PR\u003c/option>\n      \u003c/select>\n      \u003cdiv class=\"callout small\" data-pin=\"switch-note\">\u003cspan class=\"js-skipped\">Brainstorm and Tech spec will show as \u003cb>skipped by you\u003c/b>.\u003c/span> The workstream keeps a copy of Feature as it is now; later edits to the file won't change it. The orchestrator is told and picks up at \u003cspan class=\"js-startname\">Implement\u003c/span>.\u003c/div>\n      \u003cdiv class=\"row\" style=\"justify-content:flex-end;margin-top:12px\">\u003ca class=\"btn\" href=\"#/dashboard\">Cancel\u003c/a>\u003ca class=\"btn primary\" data-pin=\"switch-confirm\" href=\"#/dashboard\">Apply\u003c/a>\u003c/div>\n    \u003c/div>\n  \u003c/div>\n\u003c/section>\n\n\u003c!-- ===================== SETTINGS: PIPELINES (v2, interface-design pass) ===================== -->\n\u003csection data-screen=\"settings-pipelines\" class=\"qs\">\n\u003cstyle>\n  .qs { --rail:#0c0d0f; --surface:#16171b; --lift:#1b1c21; --well:#111215; --sel:#22242b; --hair:#24262c; --ink:#eceef2; --ink-dim:#7c828d; --teal:#5fd0d6; --teal-wash:color-mix(in srgb,#5fd0d6 12%,#16171b); --amber:#e5b454; --red:#ef6b73; --red-wash:color-mix(in srgb,#ef6b73 12%,#16171b); --green:#4cc38a; --mono:ui-monospace,\"SF Mono\",Menlo,monospace; padding:0 !important; background:var(--rail); color:var(--ink); font-family:Geist,-apple-system,BlinkMacSystemFont,sans-serif; letter-spacing:.01em; }\n  .qs ::selection { background:color-mix(in srgb,var(--teal) 35%,transparent); }\n  .qs * { box-sizing:border-box; }\n  .qs a { color:var(--teal); }\n  .qs .frame { display:grid; grid-template-columns:176px 1fr; min-height:720px; }\n  .qs .snav { background:var(--rail); border-right:1px solid var(--hair); padding:12px 8px; font-size:13px; }\n  .qs .snav .grp { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-dim); padding:10px 8px 4px; }\n  .qs .snav a { display:block; padding:5px 8px; border-radius:6px; color:var(--ink-dim); text-decoration:none; }\n  .qs .snav a[data-current=\"true\"] { background:var(--sel); color:var(--ink); box-shadow:inset 2px 0 0 var(--teal); }\n  .qs .pane { background:var(--surface); padding:20px 24px 40px; min-width:0; }\n  .qs h1 { font-size:16px; font-weight:600; margin:0; }\n  .qs .lede { font-size:12px; color:var(--ink-dim); margin:4px 0 16px; max-width:68ch; }\n  .qs .path { font-family:var(--mono); font-size:12px; color:var(--ink-dim); }\n  .qs .bar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; border-bottom:1px solid var(--hair); padding-bottom:12px; margin-bottom:16px; }\n  .qs .ptab { border:1px solid transparent; background:none; color:var(--ink-dim); font:inherit; font-size:13px; padding:5px 10px; border-radius:6px; cursor:pointer; display:inline-flex; gap:6px; align-items:center; }\n  .qs .ptab[aria-selected=\"true\"] { background:var(--sel); color:var(--ink); border-color:var(--hair); }\n  .qs .ptab .kind { font-size:10px; padding:0 6px; border-radius:9px; background:var(--well); color:var(--ink-dim); border:1px solid var(--hair); }\n  .qs .ptab .err { width:6px; height:6px; border-radius:50%; background:var(--red); }\n  .qs .spacer { flex:1; }\n  .qs .seg { display:inline-flex; border:1px solid var(--hair); border-radius:6px; overflow:hidden; }\n  .qs .seg button { background:none; border:none; color:var(--ink-dim); font:inherit; font-size:12px; padding:4px 10px; cursor:pointer; }\n  .qs .seg button[aria-pressed=\"true\"] { background:var(--sel); color:var(--ink); }\n  .qs .btn { font:inherit; font-size:12px; height:28px; padding:0 10px; border-radius:6px; border:1px solid var(--hair); background:var(--lift); color:var(--ink); cursor:pointer; display:inline-flex; align-items:center; gap:6px; }\n  .qs .btn.ghost { background:none; border-color:transparent; color:var(--ink-dim); }\n  .qs .btn.primary { background:var(--teal); color:#0c0d0f; border-color:var(--teal); font-weight:600; }\n  .qs .btn.danger { color:var(--red); }\n  .qs .btn:focus-visible, .qs input:focus-visible, .qs select:focus-visible, .qs textarea:focus-visible, .qs button:focus-visible { outline:none; box-shadow:0 0 0 2px var(--teal); }\n  .qs .meta { display:grid; grid-template-columns:1fr 1fr; gap:12px 20px; margin-bottom:20px; }\n  @media (max-width:760px){ .qs .meta { grid-template-columns:minmax(0,1fr); } .qs .frame { grid-template-columns:minmax(0,1fr); } .qs .snav { display:none; } .qs .pane { padding:16px; } .qs .ehead { flex-wrap:wrap; } }\n  .qs .work > *, .qs .sec > *, .qs .fields > *, .qs .two > *, .qs .side > * { min-width:0; }\n  .qs label.l { display:block; font-size:13px; font-weight:500; margin-bottom:4px; }\n  .qs .help { font-size:12px; color:var(--ink-dim); margin-top:4px; }\n  .qs input.in, .qs select.in, .qs textarea.in { width:100%; background:var(--well); color:var(--ink); border:1px solid var(--hair); border-radius:6px; font:inherit; font-size:13px; padding:6px 8px; }\n  .qs textarea.in { font-family:var(--mono); font-size:12px; min-height:64px; resize:vertical; }\n  .qs input.num { width:64px; }\n  .qs [aria-invalid=\"true\"] { border-color:var(--red) !important; box-shadow:0 0 0 1px var(--red); }\n  .qs .chips { display:flex; gap:6px; flex-wrap:wrap; }\n  .qs .chip { font-size:12px; padding:3px 9px; border-radius:12px; border:1px solid var(--hair); background:none; color:var(--ink-dim); cursor:pointer; font-family:inherit; }\n  .qs .chip[aria-pressed=\"true\"] { border-color:var(--teal); color:var(--ink); background:var(--teal-wash); }\n  .qs .chip.mono { font-family:var(--mono); }\n  /* signature: the stage spine; gates sit between stages as checkpoints */\n  .qs .work { display:block; }\n  @media (max-width:760px){ .qs .work { grid-template-columns:minmax(0,1fr); } }\n  .qs .spine { display:flex; align-items:stretch; gap:0; overflow-x:auto; padding:2px 2px 10px; margin-bottom:8px; border-bottom:1px solid var(--hair); scrollbar-width:thin; }\n  .qs .sbtn { flex:1 1 0; display:flex; gap:8px; align-items:flex-start; min-width:112px; text-align:left; background:none; border:1px solid var(--hair); color:var(--ink); font:inherit; padding:8px 10px; border-radius:8px; cursor:pointer; }\n  .qs .sbtn:hover { background:var(--sel); }\n  .qs .sbtn[aria-current=\"true\"] { border-color:var(--teal); background:var(--teal-wash); }\n  .qs .sbtn .n { flex:none; width:18px; height:18px; border-radius:50%; border:1px solid var(--hair); font-size:11px; display:grid; place-items:center; color:var(--ink-dim); font-variant-numeric:tabular-nums; }\n  .qs .sbtn[aria-current=\"true\"] .n { border-color:var(--teal); color:var(--teal); }\n  .qs .sbtn > span:last-child { min-width:0; overflow:hidden; } .qs .sbtn .t { font-size:13px; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .qs .sbtn[aria-current=\"true\"] .t { font-weight:600; }\n  .qs .sbtn .s { font-size:11px; color:var(--ink-dim); display:block; margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }\n  .qs .sbtn .bad { color:var(--red); }\n  .qs .gatepin { flex:0 0 auto; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; width:72px; font-size:10px; line-height:1.2; color:var(--ink-dim); text-align:center; position:relative; padding:0 4px; }\n  .qs .gatepin::before { content:\"\"; position:absolute; left:0; right:0; top:50%; height:1px; background:var(--hair); z-index:0; }\n  .qs .gatepin i { position:relative; z-index:1; width:11px; height:11px; transform:rotate(45deg); border:1px solid var(--ink-dim); background:var(--surface); display:block; border-radius:2px; }\n  .qs .gatepin span { position:relative; z-index:1; background:var(--surface); padding:0 3px; }\n  .qs .gatepin.you i { border-color:var(--amber); } .qs .gatepin.ev i { border-color:var(--teal); } .qs .gatepin.rv i { border-color:var(--ink); background:var(--sel); }\n  .qs .spine .add { flex:0 0 auto; align-self:center; margin-left:8px; }\n  .qs .cv { position:relative; border:1px solid var(--hair); border-radius:8px; background-color:var(--well); background-image:radial-gradient(color-mix(in srgb,var(--ink-dim) 22%,transparent) 1px, transparent 1px); background-size:16px 16px; height:320px; overflow:hidden; margin-bottom:4px; }\n  .qs .cv-svg { width:100%; height:100%; display:block; cursor:grab; touch-action:none; } .qs .cv-svg.grab { cursor:grabbing; }\n  .qs .cv-tools { position:absolute; top:8px; left:8px; display:flex; gap:4px; z-index:2; }\n  .qs .cv-b { font:inherit; font-size:12px; height:26px; min-width:26px; padding:0 8px; border-radius:6px; border:1px solid var(--hair); background:var(--lift); color:var(--ink); cursor:pointer; }\n  .qs .cv-legend { position:absolute; top:10px; right:10px; display:flex; gap:10px; align-items:center; font-size:11px; color:var(--ink-dim); z-index:2; background:color-mix(in srgb,var(--well) 85%,transparent); padding:3px 6px; border-radius:6px; }\n  .qs .cv-legend i { display:inline-block; width:3px; height:10px; border-radius:2px; margin-right:4px; vertical-align:-1px; } .qs .cv-legend .d { display:inline-block; width:8px; height:8px; border:1px solid; transform:rotate(45deg); margin-right:5px; } .qs .cv-legend .sep { width:1px; height:12px; background:var(--hair); }\n  @media (max-width:760px){ .qs .cv-legend { display:none; } }\n  .qs .cv-hint { position:absolute; bottom:8px; left:10px; font-size:11px; color:var(--ink-dim); }\n  .qs .cv-panel { fill:color-mix(in srgb,var(--ink) 3%,transparent); stroke:var(--hair); }\n  .qs .cv-stage { cursor:pointer; } .qs .cv-stage:hover .cv-panel { stroke:#3a3e46; }\n  .qs .cv-stage.sel .cv-panel { stroke:var(--teal); fill:color-mix(in srgb,var(--teal) 6%,transparent); }\n  .qs .cv-stage.bad .cv-panel { stroke:var(--red); }\n  .qs .cv-title { font-size:11.5px; font-weight:600; fill:var(--ink); } .qs .cv-meta { font-size:10px; fill:var(--ink-dim); }\n  .qs .cv-node { cursor:pointer; } .qs .cv-box { fill:var(--lift); stroke:#2c2f36; } .qs .cv-node:hover .cv-box, .qs .cv-node:focus .cv-box { stroke:var(--teal); } .qs .cv-node:focus, .qs .cv-gate:focus { outline:none; }\n  .qs .cv-kind { font-size:8.5px; letter-spacing:.05em; fill:var(--ink-dim); font-weight:600; } .qs .cv-name { font-size:11.5px; fill:var(--ink); font-weight:600; }\n  .qs .cv-edge { fill:none; stroke:#4a4f58; stroke-width:1.2; } .qs .cv-edge.loop { stroke-dasharray:0; stroke:#5a606b; } .qs .cv-edge.skip { stroke-dasharray:4 4; stroke:#7c828d; }\n  .qs .cv-gate { cursor:pointer; } .qs .cv-gate polygon { fill:var(--surface); stroke-width:1.2; } .qs .cv-gate:hover polygon, .qs .cv-gate:focus polygon { stroke-width:2; } .qs .cv-gate text { font-size:9.5px; fill:var(--ink); font-weight:500; }\n  .qs .cv-pill rect { fill:var(--surface); stroke:#2c2f36; } .qs .cv-pill text { font-size:9.5px; fill:#9aa0aa; } .qs .cv-pill.no text { fill:#c9a35a; } .qs .cv-pill.skip text { fill:var(--ink-dim); font-style:italic; }\n  .qs .cv-skipg { cursor:pointer; } .qs .cv-skipg:hover .cv-edge { stroke:var(--ink); }\n  .qs .cv-term rect { fill:var(--sel); stroke:var(--hair); } .qs .cv-term text { font-size:11px; fill:var(--ink); }\n  .qs .cv-err rect { fill:var(--red-wash); stroke:var(--red); } .qs .cv-err text { font-size:9.5px; fill:var(--red); }\n  .qs .cv-list { font-size:12px; color:var(--ink-dim); margin:6px 0 10px; } .qs .cv-list summary { cursor:pointer; } .qs .cv-list ol { margin:6px 0 0; padding-left:18px; } .qs .cv-list li { margin:3px 0; } .qs .cv-list b { color:var(--ink); }\n  .qs .sec.flash { animation:qsflash .9s ease-out; } @keyframes qsflash { from { background:var(--teal-wash); } to { background:transparent; } }\n  @media (prefers-reduced-motion:reduce){ .qs .sec.flash { animation:none; } }\n  .qs .cv-wrap { position:relative; }\n  .qs .cv-wrap .cv { height:max(760px, calc(100vh - 160px)); }\n  .qs .pop { position:absolute; z-index:5; background:var(--surface); border:1px solid var(--hair); border-radius:10px; box-shadow:0 10px 24px rgba(0,0,0,.18); overflow:auto; padding:10px 14px 14px; }\n  .qs .pop .ehead { flex-wrap:wrap; gap:2px 4px; } .qs .pop .ehead > * { order:2; } .qs .pop .ehead input { order:0; font-size:14px; min-width:0; flex:1 1 calc(100% - 40px); } .qs .pop .ehead .js-close { order:1; } .qs .pop .ehead .path { margin-right:auto; padding-left:4px; } .qs .pop .ehead .spacer { display:none; }\n  .qs .pop-tabs { display:flex; gap:2px; overflow-x:auto; border-bottom:1px solid var(--hair); margin:6px -14px 0; padding:0 10px; position:sticky; top:-10px; background:var(--surface); z-index:1; }\n  .qs .pop-tabs button { background:none; border:none; color:var(--ink-dim); font:inherit; font-size:12px; padding:8px; border-bottom:2px solid transparent; white-space:nowrap; cursor:pointer; }\n  .qs .pop-tabs button[aria-selected=\"true\"] { color:var(--ink); border-color:var(--teal); }\n  .qs .err-dot { display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--red); margin-left:5px; vertical-align:1px; }\n  .qs .pop-body .sec { display:none; grid-template-columns:minmax(0,1fr); border-top:none; padding:12px 0 2px; } .qs .pop-body .sec > h4 { display:none; }\n  .qs .pop-body[data-tab=\"work\"] .sec[data-sec=\"work\"], .qs .pop-body[data-tab=\"gate\"] .sec[data-sec=\"gate\"], .qs .pop-body[data-tab=\"rounds\"] .sec[data-sec=\"rounds\"], .qs .pop-body[data-tab=\"io\"] .sec[data-sec=\"io\"], .qs .pop-body[data-tab=\"handoff\"] .sec[data-sec=\"handoff\"], .qs .pop-body[data-tab=\"skip\"] .sec[data-sec=\"skip\"] { display:grid; }\n  .qs .pop [data-pin=\"rounds-field\"] > .two, .qs .pop .cond { grid-template-columns:minmax(0,1fr); }\n  .qs .pop .cast { grid-template-columns:18px 92px minmax(0,1fr) minmax(0,1fr) 76px 22px; }\n  /* stage editor */\n  .qs .editor { min-width:0; }\n  .qs .ehead { display:flex; align-items:center; gap:8px; margin-bottom:4px; }\n  .qs .ehead input { font-size:15px; font-weight:600; background:none; border:1px solid transparent; color:var(--ink); padding:2px 4px; border-radius:6px; font-family:inherit; }\n  .qs .ehead input:hover { border-color:var(--hair); }\n  .qs .sec { border-top:1px solid var(--hair); padding:14px 0; display:grid; grid-template-columns:160px minmax(0,1fr); gap:16px; }\n  @media (max-width:760px){ .qs .sec { grid-template-columns:minmax(0,1fr); gap:8px; } }\n  .qs .sec > h4 { margin:0; font-size:13px; font-weight:600; }\n  .qs .sec > h4 small { display:block; font-weight:400; color:var(--ink-dim); font-size:12px; margin-top:2px; }\n  .qs .fields { display:grid; gap:12px; min-width:0; }\n  .qs .two { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; } .qs .three { display:grid; grid-template-columns:1.2fr 1fr .8fr; gap:10px; }\n  @media (max-width:760px){ .qs .two, .qs .three { grid-template-columns:minmax(0,1fr); } }\n  .qs .row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }\n  .qs .switch { display:inline-flex; align-items:center; gap:8px; font-size:13px; cursor:pointer; }\n  .qs .switch input { appearance:none; width:28px; height:16px; border-radius:8px; background:var(--sel); border:1px solid var(--hair); position:relative; cursor:pointer; margin:0; }\n  .qs .switch input::after { content:\"\"; position:absolute; top:2px; left:2px; width:10px; height:10px; border-radius:50%; background:var(--ink-dim); transition:transform .15s ease-out; }\n  .qs .switch input:checked { background:var(--teal-wash); border-color:var(--teal); } .qs .switch input:checked::after { transform:translateX(12px); background:var(--teal); }\n  @media (prefers-reduced-motion:reduce){ .qs .switch input::after { transition:none; } }\n  .qs .castlist { display:grid; gap:6px; }\n  .qs .cast { display:grid; grid-template-columns:18px 104px 1fr 1fr 88px 24px; gap:6px; align-items:center; }\n  @media (max-width:760px){ .qs .cast { grid-template-columns:18px minmax(0,1fr) minmax(0,1fr); } }\n  .qs .cast .ord { font-size:11px; color:var(--ink-dim); font-variant-numeric:tabular-nums; text-align:center; }\n  .qs .side { border:1px solid var(--hair); border-radius:8px; padding:10px; background:var(--lift); display:grid; gap:10px; }\n  .qs .side h5 { margin:0; font-size:12px; font-weight:600; display:flex; gap:6px; align-items:center; }\n  .qs .side h5 .arrow { color:var(--ink-dim); font-weight:400; }\n  .qs .note { font-size:12px; color:var(--ink-dim); background:none; border:none; border-left:2px solid var(--amber); border-radius:0; white-space:normal; padding:2px 0 2px 8px; }\n  .qs .cond { display:grid; grid-template-columns:180px 1fr 24px; gap:6px; align-items:center; }\n  @media (max-width:760px){ .qs .cond { grid-template-columns:1fr; } }\n  .qs .banner { border:1px solid color-mix(in srgb,var(--red) 50%,var(--hair)); background:var(--red-wash); border-radius:8px; padding:10px 12px; font-size:13px; margin-bottom:16px; }\n  .qs .banner b { color:var(--red); }\n  .qs .yaml { background:#0f1013; border:1px solid var(--hair); border-radius:8px; font-family:var(--mono); font-size:12px; line-height:1.6; margin:0; padding:10px 0; overflow:auto; counter-reset:ln; }\n  .qs .yaml span.l { display:block; padding:0 12px 0 44px; position:relative; white-space:pre; }\n  .qs .yaml span.l::before { counter-increment:ln; content:counter(ln); position:absolute; left:0; width:32px; text-align:right; color:#4a4f58; }\n  .qs .yaml span.l.e { background:var(--red-wash); } .qs .yaml .k { color:#8ab4d8; } .qs .yaml .c { color:#6b717c; }\n  .qs .foot { display:flex; gap:8px; align-items:center; justify-content:flex-end; margin-top:16px; padding-top:12px; border-top:1px solid var(--hair); font-size:12px; color:var(--ink-dim); }\n  .qs .starter { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:12px 0 16px; }\n  @media (max-width:760px){ .qs .starter { grid-template-columns:1fr; } }\n  .qs .starter button { text-align:left; background:var(--lift); border:1px solid var(--hair); border-radius:8px; padding:12px; color:var(--ink); font:inherit; cursor:pointer; }\n  .qs .starter button[aria-pressed=\"true\"] { border-color:var(--teal); box-shadow:inset 0 0 0 1px var(--teal); }\n  .qs .starter b { display:block; font-size:13px; margin-bottom:4px; } .qs .starter span { font-size:12px; color:var(--ink-dim); }\n  .qs .notin { display:none; font-size:12px; color:var(--amber); margin-top:6px; } .qs .notin.show { display:block; }\n\u003c/style>\n\n\u003ctemplate id=\"qs-shell\">\n  \u003cdiv class=\"frame\">\n    \u003cnav class=\"snav\" aria-label=\"Settings\">\n      \u003cdiv class=\"grp\">App\u003c/div>\u003ca href=\"#\">General\u003c/a>\u003ca href=\"#\">Appearance\u003c/a>\u003ca href=\"#\">Notifications\u003c/a>\n      \u003cdiv class=\"grp\">Agents\u003c/div>\u003ca href=\"#\">Agents\u003c/a>\u003ca href=\"#\">Skills\u003c/a>\u003ca href=\"#\">Orchestration\u003c/a>\u003ca href=\"#\" data-current=\"true\">Pipelines\u003c/a>\u003ca href=\"#\">Automations\u003c/a>\n      \u003cdiv class=\"grp\">Source control\u003c/div>\u003ca href=\"#\">Git\u003c/a>\u003ca href=\"#\">Repositories\u003c/a>\n    \u003c/nav>\n    \u003cmain class=\"pane\">\u003c/main>\n  \u003c/div>\n\u003c/template>\n\n  \u003cdiv data-state=\"form\">\u003cdiv class=\"qs-mount\" data-mode=\"form\">\u003c/div>\u003c/div>\n  \u003cdiv data-state=\"yaml\">\u003cdiv class=\"qs-mount\" data-mode=\"yaml\">\u003c/div>\u003c/div>\n  \u003cdiv data-state=\"invalid\">\u003cdiv class=\"qs-mount\" data-mode=\"invalid\">\u003c/div>\u003c/div>\n  \u003cdiv data-state=\"new-pipeline\">\u003cdiv class=\"qs-mount\" data-mode=\"new\">\u003c/div>\u003c/div>\n\n\u003cscript>\n(function(){\n  var SKILLS = [\n    ['Quirk plugin', ['systematic-debugging','test-driven-development','simplifying-safely','adversarial-review','writing-specs','brainstorming','subagent-driven-development','verification-before-completion']],\n    ['Personal', ['pr-checklist','repo-conventions']],\n    ['Quirky', ['quirky-chat-visuals','quirky-brainstorm']]\n  ];\n  var AGENTS = { claude:['opus','sonnet','haiku'], codex:['gpt-5.5','gpt-5.5-mini'], omp:['default'], gemini:['2.5-pro','2.5-flash'], cursor:['auto'], opencode:['default'], pi:['default'] };\n  var RULES = [['not-author','Different family from every author'],['cheap','Cheap tier'],['strong','Strong tier'],['any','Any enabled agent']];\n  var STAGES = [\n    { id:'reproduce', name:'Reproduce', skill:'systematic-debugging', prompt:'Reproduce the bug from the brief. Write a test that fails for the reported reason, not an incidental one.', cast:[{kind:'agent',agent:'claude',model:'opus',effort:'high'}], cont:false,\n      gate:{type:'builtin', check:'fails-at-base', arg:'pnpm exec vitest run {test}', attempts:3}, rounds:null,\n      inputs:['brief'], outputs:[['failing-test','test file path']], skip:[], required:true, handoff:{template:'Where the bug lives and why the test proves it.', approve:false} },\n    { id:'fix', name:'Fix', skill:'', prompt:'Make the failing test pass. Change nothing else.', cast:[{kind:'agent',agent:'codex',model:'gpt-5.5',effort:'high'},{kind:'agent',agent:'claude',model:'opus',effort:'medium'}], cont:false,\n      gate:{type:'builtin', check:'command-passes', arg:'pnpm exec vitest run {reproduce.failing-test}', attempts:3}, rounds:null,\n      inputs:['reproduce.failing-test','reproduce.note'], outputs:[], skip:[], required:true, handoff:{template:'', approve:false} },\n    { id:'simplify', name:'Simplify', skill:'simplifying-safely', prompt:'', cast:[{kind:'rule',rule:'cheap'}], cont:false,\n      gate:{type:'word', attempts:3}, rounds:{max:2, noProgress:true, check:{cast:{kind:'rule',rule:'cheap'}, skill:'simplifying-safely', prompt:'Propose simplifications; re-run the tests.'}, fix:{cast:{kind:'agent',agent:'claude',model:'sonnet',effort:'medium'}, skill:'', prompt:'Apply the accepted simplifications.', cont:true}},\n      inputs:['fix.note'], outputs:[], skip:[['diff-under','20'],['paths-only','**/*.md']], required:false, handoff:{template:'', approve:false} },\n    { id:'review', name:'Review', skill:'adversarial-review', prompt:'', cast:[{kind:'rule',rule:'not-author'}], cont:false,\n      gate:{type:'verdict', attempts:3}, rounds:{max:3, noProgress:true, check:{cast:{kind:'rule',rule:'not-author'}, skill:'adversarial-review', prompt:'Review the diff against the brief and the failing test.'}, fix:{cast:{kind:'agent',agent:'claude',model:'opus',effort:'high'}, skill:'', prompt:'Address accepted findings; reply to rejected ones with a reason.', cont:true}},\n      inputs:['reproduce.failing-test','simplify.note'], outputs:[['review-report','gate.json']], skip:[], required:true, handoff:{template:'Findings accepted and why.\\nFindings rejected and why.\\nFiles a fixer should not touch.', approve:false} },\n    { id:'draft-pr', name:'Draft PR', skill:'', prompt:'Push the branch and open a draft PR linking the issue.', cast:[{kind:'orchestrator'}], cont:false,\n      gate:{type:'builtin', check:'draft-pr', arg:'', attempts:3}, rounds:null, inputs:['review.note'], outputs:[['pr','PR url']], skip:[], required:true, handoff:{template:'', approve:false} }\n  ];\n  var GATE_LABEL = { 'fails-at-base':'Fails at base, passes now', 'command-passes':'Command passes', 'file-exists':'File exists', 'draft-pr':'Draft PR open' };\n  function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/\u003c/g,'&lt;'); }\n  function gateSummary(g){ if(g.type==='builtin') return GATE_LABEL[g.check]; if(g.type==='command') return 'Custom command'; if(g.type==='approval') return 'Your approval'; if(g.type==='verdict') return 'Reviewer verdict'; return \"Orchestrator's word\"; }\n  function gateClass(g){ return g.type==='approval'?'you':(g.type==='verdict'?'rv':(g.type==='word'?'':'ev')); }\n  function castSummary(c){ var f=c[0]; if(!f) return 'workstream default'; if(f.kind==='rule') return 'rule: '+f.rule; if(f.kind==='orchestrator') return 'orchestrator'; return f.agent+' · '+f.model+(c.length>1?' +'+(c.length-1):''); }\n  function skillSelect(v, pin){ var h='\u003cselect class=\"in\"'+(pin?' data-pin=\"'+pin+'\"':'')+'>\u003coption value=\"\">None (prompt only)\u003c/option>'; SKILLS.forEach(function(g){ h+='\u003coptgroup label=\"'+g[0]+'\">'; g[1].forEach(function(s){ h+='\u003coption'+(s===v?' selected':'')+'>'+s+'\u003c/option>'; }); h+='\u003c/optgroup>'; }); return h+'\u003c/select>'; }\n  function agentSelect(v){ var h='\u003cselect class=\"in\">'; Object.keys(AGENTS).forEach(function(a){ h+='\u003coption'+(a===v?' selected':'')+'>'+a+'\u003c/option>'; }); return h+'\u003c/select>'; }\n  function modelSelect(a,v){ var h='\u003cselect class=\"in\">\u003coption value=\"\">Agent default\u003c/option>'; (AGENTS[a]||[]).forEach(function(m){ h+='\u003coption'+(m===v?' selected':'')+'>'+m+'\u003c/option>'; }); return h+'\u003c/select>'; }\n  function effortSelect(v){ var h='\u003cselect class=\"in\">\u003coption value=\"\">Default\u003c/option>'; ['low','medium','high','xhigh'].forEach(function(e){ h+='\u003coption'+(e===v?' selected':'')+'>'+e+'\u003c/option>'; }); return h+'\u003c/select>'; }\n  function ruleSelect(v){ var h='\u003cselect class=\"in\">'; RULES.forEach(function(r){ h+='\u003coption value=\"'+r[0]+'\"'+(r[0]===v?' selected':'')+'>'+r[1]+'\u003c/option>'; }); return h+'\u003c/select>'; }\n  function castRow(c,i){\n    var kind='\u003cselect class=\"in js-castkind\">\u003coption value=\"agent\"'+(c.kind==='agent'?' selected':'')+'>Agent\u003c/option>\u003coption value=\"rule\"'+(c.kind==='rule'?' selected':'')+'>Rule\u003c/option>\u003coption value=\"orchestrator\"'+(c.kind==='orchestrator'?' selected':'')+'>Orchestrator\u003c/option>\u003c/select>';\n    var rest = c.kind==='agent' ? agentSelect(c.agent)+modelSelect(c.agent,c.model)+effortSelect(c.effort) : (c.kind==='rule' ? '\u003cdiv style=\"grid-column:span 3\">'+ruleSelect(c.rule)+'\u003c/div>' : '\u003cdiv class=\"help\" style=\"grid-column:span 3;margin:0\">The orchestrator does this itself.\u003c/div>');\n    return '\u003cdiv class=\"cast\">\u003cspan class=\"ord\">'+(i+1)+'\u003c/span>'+kind+rest+'\u003cbutton class=\"btn ghost\" title=\"Remove\" aria-label=\"Remove\">×\u003c/button>\u003c/div>';\n  }\n  function castBlock(list, pin){ var h='\u003cdiv class=\"castlist\"'+(pin?' data-pin=\"'+pin+'\"':'')+'>'; list.forEach(function(c,i){ h+=castRow(c,i); }); return h+'\u003c/div>\u003cdiv class=\"row\">\u003cbutton class=\"btn ghost js-add-cast\">+ Add fallback\u003c/button>\u003cspan class=\"help\" style=\"margin:0\">Tried in order; an agent that can\\'t load the skill counts as unavailable. If none fits, it becomes a decision for you.\u003c/span>\u003c/div>'; }\n  function gateFields(g, invalid){\n    var t='\u003cselect class=\"in js-gatetype\" data-pin=\"gate-field\">'+[['builtin','Evidence: built-in check'],['command','Evidence: your command'],['approval','Your approval'],['verdict','Reviewer verdict'],['word',\"Orchestrator's word\"]].map(function(o){ return '\u003coption value=\"'+o[0]+'\"'+(g.type===o[0]?' selected':'')+'>'+o[1]+'\u003c/option>'; }).join('')+'\u003c/select>';\n    var sub='';\n    if(g.type==='builtin'){\n      sub='\u003cdiv class=\"two\">\u003cdiv>\u003clabel class=\"l\">Check\u003c/label>\u003cselect class=\"in js-check\">'+Object.keys(GATE_LABEL).map(function(k){ return '\u003coption value=\"'+k+'\"'+(g.check===k?' selected':'')+'>'+GATE_LABEL[k]+'\u003c/option>'; }).join('')+'\u003c/select>\u003c/div>'+\n        (g.check==='draft-pr' ? '\u003cdiv>\u003clabel class=\"l\">Applies to\u003c/label>\u003cdiv class=\"help\" style=\"margin-top:8px\">Every member with changes\u003c/div>\u003c/div>' : '\u003cdiv>\u003clabel class=\"l\">'+(g.check==='file-exists'?'Path':'Test command')+'\u003c/label>\u003cinput class=\"in\" style=\"font-family:var(--mono);font-size:12px\" value=\"'+esc(g.arg||'')+'\">\u003c/div>')+'\u003c/div>';\n      if(g.check==='fails-at-base') sub+='\u003cdiv class=\"help\">Quirky runs it at the commit the stage started from (must fail) and at the stage\\'s latest commit (must pass), in every member with changes.\u003c/div>';\n      if(g.check==='fails-at-base'||g.check==='draft-pr') sub+='\u003cdiv class=\"note\">Needs git. In a folder workspace this gate becomes your approval, which your standing rules can settle.\u003c/div>';\n    } else if(g.type==='command'){\n      sub='\u003cdiv class=\"two\">\u003cdiv>\u003clabel class=\"l\">Command\u003c/label>\u003cinput class=\"in\" style=\"font-family:var(--mono);font-size:12px\" value=\"pnpm lint &amp;&amp; pnpm typecheck:node\">\u003c/div>\u003cdiv>\u003clabel class=\"l\">Timeout\u003c/label>\u003cdiv class=\"row\">\u003cinput class=\"in num\" value=\"300\"> \u003cspan class=\"help\" style=\"margin:0\">seconds (max 600)\u003c/span>\u003c/div>\u003c/div>\u003c/div>\u003cdiv class=\"help\">Exit 0 passes. Runs in every member with changes, on the host that member lives on.\u003c/div>';\n    } else if(g.type==='approval'){\n      sub='\u003cdiv class=\"help\">Becomes a decision in the workstream. The liaison may settle it from your standing rules unless the stage is required.\u003c/div>';\n    } else if(g.type==='verdict'){\n      sub='\u003cdiv class=\"help\">Passes when the reviewing session records PASS. Quirky refuses a verdict from the orchestrator or from any session that wrote code in this workstream.\u003c/div>';\n    } else { sub='\u003cdiv class=\"help\">Passes when the orchestrator asks to advance. Use for low-stakes stages only.\u003c/div>'; }\n    var att='\u003cdiv class=\"row\">\u003clabel class=\"l\" style=\"margin:0\">Attempts before asking you\u003c/label>\u003cinput class=\"in num\"'+(invalid?' aria-invalid=\"true\" value=\"0\"':' value=\"'+g.attempts+'\"')+'>\u003cspan class=\"help\" style=\"margin:0\">default 3\u003c/span>\u003c/div>'+(invalid?'\u003cdiv class=\"help\" style=\"color:var(--red)\">Must be 1–10.\u003c/div>':'');\n    return '\u003cdiv class=\"fields\">'+t+sub+att+'\u003c/div>';\n  }\n  function roundsFields(s){\n    var r=s.rounds, on=!!r;\n    var h='\u003cdiv class=\"fields\" data-pin=\"rounds-field\">\u003clabel class=\"switch\">\u003cinput type=\"checkbox\" class=\"js-rounds\"'+(on?' checked':'')+'> Run in rounds (check, then fix)\u003c/label>';\n    if(!on) return h+'\u003cdiv class=\"help\">One pass. Turn on for stages like simplify or review that repeat until clean.\u003c/div>\u003c/div>';\n    h+='\u003cdiv class=\"row\">\u003clabel class=\"l\" style=\"margin:0\">Up to\u003c/label>\u003cinput class=\"in num\" value=\"'+r.max+'\">\u003cspan class=\"help\" style=\"margin:0\">rounds (1–10, default 3)\u003c/span>\u003clabel class=\"switch\" style=\"margin-left:8px\">\u003cinput type=\"checkbox\"'+(r.noProgress?' checked':'')+'> Stop when a round changes nothing\u003c/label>\u003c/div>';\n    h+='\u003cdiv class=\"help\">Also stops as soon as the gate passes. At the cap with the gate unmet, it becomes a decision for you: more rounds, accept, or stop.\u003c/div>';\n    h+='\u003cdiv class=\"two\">';\n    ['check','fix'].forEach(function(side){\n      var d=r[side];\n      h+='\u003cdiv class=\"side\">\u003ch5>'+(side==='check'?'Check':'Fix')+' \u003cspan class=\"arrow\">'+(side==='check'?'finds issues':'addresses accepted ones')+'\u003c/span>\u003c/h5>'+\n        '\u003cdiv>\u003clabel class=\"l\">Who\u003c/label>'+castBlockMini(d.cast)+'\u003c/div>'+\n        '\u003cdiv>\u003clabel class=\"l\">Skill\u003c/label>'+skillSelect(d.skill)+'\u003c/div>'+\n        '\u003cdiv>\u003clabel class=\"l\">Prompt\u003c/label>\u003ctextarea class=\"in\">'+esc(d.prompt)+'\u003c/textarea>\u003c/div>'+\n        (side==='fix'?'\u003clabel class=\"switch\">\u003cinput type=\"checkbox\"'+(d.cont?' checked':'')+'> Continue the previous fix session (same agent)\u003c/label>':'')+'\u003c/div>';\n    });\n    return h+'\u003c/div>\u003c/div>';\n  }\n  function castBlockMini(c){\n    var first = c.kind==='rule' ? '\u003cdiv style=\"display:grid;gap:6px\">\u003cselect class=\"in\">\u003coption>Rule\u003c/option>\u003coption>Agent\u003c/option>\u003c/select>'+ruleSelect(c.rule)+'\u003c/div>' : '\u003cdiv class=\"three\">'+agentSelect(c.agent)+modelSelect(c.agent,c.model)+effortSelect(c.effort)+'\u003c/div>';\n    return first+'\u003cbutton class=\"btn ghost\" style=\"margin-top:4px\">+ Add fallback\u003c/button>';\n  }\n  function availableInputs(idx){ var out=['brief','plan']; STAGES.slice(0,idx).forEach(function(p){ out.push(p.id+'.note'); p.outputs.forEach(function(o){ out.push(p.id+'.'+o[0]); }); }); return out; }\n  function skipRow(c){ var opts=[['diff-under','Diff is under N lines'],['paths-only','Only these paths changed'],['command','Command exits 0']]; return '\u003cdiv class=\"cond\">\u003cselect class=\"in\">'+opts.map(function(o){ return '\u003coption value=\"'+o[0]+'\"'+(c[0]===o[0]?' selected':'')+'>'+o[1]+'\u003c/option>'; }).join('')+'\u003c/select>\u003cinput class=\"in\" style=\"font-family:var(--mono);font-size:12px\" value=\"'+esc(c[1])+'\">\u003cbutton class=\"btn ghost\" aria-label=\"Remove condition\">×\u003c/button>\u003c/div>'; }\n  function editor(i, invalid){\n    var s=STAGES[i], ins=availableInputs(i);\n    var h='\u003cdiv class=\"editor\">\u003cdiv class=\"ehead\">\u003cinput value=\"'+esc(s.name)+'\" aria-label=\"Stage name\">\u003cspan class=\"path\">id: '+s.id+'\u003c/span>\u003cspan class=\"spacer\">\u003c/span>\u003cbutton class=\"btn ghost\" aria-label=\"Move up\">↑\u003c/button>\u003cbutton class=\"btn ghost\" aria-label=\"Move down\">↓\u003c/button>\u003cbutton class=\"btn ghost\">Duplicate\u003c/button>\u003cbutton class=\"btn ghost danger\">Delete stage\u003c/button>\u003cbutton class=\"btn ghost js-close\" aria-label=\"Close\">×\u003c/button>\u003c/div>';\n    if(s.rounds){ h+='\u003cdiv class=\"sec\" data-sec=\"work\">\u003ch4>Instructions and agent\u003csmall>Set per side\u003c/small>\u003c/h4>\u003cdiv class=\"fields\">\u003cdiv class=\"help\" style=\"margin-top:0\">This stage runs in rounds, so the check side and the fix side each have their own agent, skill and prompt. Set them under Rounds below.\u003c/div>\u003c/div>\u003c/div>'; }\n    else {\n    h+='\u003cdiv class=\"sec\" data-sec=\"work\">\u003ch4>Instructions\u003csmall>What the agent is told to do\u003c/small>\u003c/h4>\u003cdiv class=\"fields\">\u003cdiv>\u003clabel class=\"l\">Skill\u003c/label>'+skillSelect(s.skill,'skill-field')+'\u003cdiv class=\"help\">From the unified skill list. Delivered to whichever engine runs the stage.\u003c/div>\u003c/div>\u003cdiv>\u003clabel class=\"l\">Prompt\u003c/label>\u003ctextarea class=\"in\" data-pin=\"prompt-field\">'+esc(s.prompt)+'\u003c/textarea>\u003cdiv class=\"help\">Added after the skill, or used alone. The stage\\'s inputs and handoff note are attached automatically.\u003c/div>\u003c/div>\u003c/div>\u003c/div>';\n    h+='\u003cdiv class=\"sec\">\u003ch4>Who runs it\u003csmall>Agent, model and effort, or a rule\u003c/small>\u003c/h4>\u003cdiv class=\"fields\">'+castBlock(s.cast,'cast-field')+'\u003clabel class=\"switch\">\u003cinput type=\"checkbox\"'+(s.cont?' checked':'')+'> Continue the previous stage\\'s session when it\\'s the same agent\u003c/label>\u003cdiv class=\"help\">Left empty, the workstream\\'s default worker agent runs it.\u003c/div>\u003c/div>\u003c/div>';\n    }\n    h+='\u003cdiv class=\"sec\" data-sec=\"gate\">\u003ch4>Gate\u003csmall>What has to be true to move on\u003c/small>\u003c/h4>'+gateFields(s.gate, invalid)+'\u003c/div>';\n    h+='\u003cdiv class=\"sec\" data-sec=\"rounds\">\u003ch4>Rounds\u003csmall>Repeat check and fix\u003c/small>\u003c/h4>'+roundsFields(s)+'\u003c/div>';\n    h+='\u003cdiv class=\"sec\" data-sec=\"io\">\u003ch4>Inputs and outputs\u003csmall>What this stage reads and leaves behind\u003c/small>\u003c/h4>\u003cdiv class=\"fields\">\u003cdiv>\u003clabel class=\"l\">Inputs\u003c/label>\u003cdiv class=\"chips\" data-pin=\"inputs-field\">'+ins.map(function(x){ return '\u003cbutton class=\"chip mono\" aria-pressed=\"'+(s.inputs.indexOf(x)>=0)+'\">'+x+'\u003c/button>'; }).join('')+'\u003c/div>\u003cdiv class=\"help\">Only outputs of earlier stages are offered.\u003c/div>\u003c/div>\u003cdiv>\u003clabel class=\"l\">Outputs\u003c/label>'+(s.outputs.length?s.outputs.map(function(o){ return '\u003cdiv class=\"two\" style=\"margin-bottom:6px\">\u003cinput class=\"in\" style=\"font-family:var(--mono);font-size:12px\" value=\"'+o[0]+'\">\u003cinput class=\"in\" value=\"'+o[1]+'\">\u003c/div>'; }).join(''):'\u003cdiv class=\"help\" style=\"margin-top:0\">None besides the handoff note.\u003c/div>')+'\u003cbutton class=\"btn ghost\">+ Add output\u003c/button>\u003cdiv class=\"help\">The stage can\\'t advance until each output is present.\u003c/div>\u003c/div>\u003c/div>\u003c/div>';\n    h+='\u003cdiv class=\"sec\" data-sec=\"handoff\">\u003ch4>Handoff\u003csmall>The note the next stage starts with\u003c/small>\u003c/h4>\u003cdiv class=\"fields\" data-pin=\"handoff-field\">\u003cdiv>\u003clabel class=\"l\">Note template\u003c/label>\u003ctextarea class=\"in\" placeholder=\"e.g. Open questions. Risky files. What you didn\\'t do.\">'+esc(s.handoff.template)+'\u003c/textarea>\u003cdiv class=\"help\">Written by the agent that finishes the stage. Empty uses the default: what was done, what\\'s open, what to watch.\u003c/div>\u003c/div>\u003clabel class=\"switch\">\u003cinput type=\"checkbox\"'+(s.handoff.approve?' checked':'')+'> Handoff needs your approval before the next stage starts\u003c/label>\u003c/div>\u003c/div>';\n    h+='\u003cdiv class=\"sec\" data-sec=\"skip\">\u003ch4>Skipping\u003csmall>When this stage can be left out\u003c/small>\u003c/h4>\u003cdiv class=\"fields\" data-pin=\"skip-field\">'+(s.skip.length?s.skip.map(skipRow).join(''):'\u003cdiv class=\"help\" style=\"margin-top:0\">No conditions. The orchestrator can still ask to skip, as a decision.\u003c/div>')+'\u003cdiv class=\"row\">\u003cbutton class=\"btn ghost\">+ Add condition\u003c/button>\u003cspan class=\"help\" style=\"margin:0\">Any one met skips the stage. Quirky checks them when the stage opens.\u003c/span>\u003c/div>\u003clabel class=\"switch\">\u003cinput type=\"checkbox\"'+(s.required?' checked':'')+'> Required: only you can skip it, never a rule or condition\u003c/label>\u003c/div>\u003c/div>';\n    return h+'\u003c/div>';\n  }\n  var KIND = { work:'#5fd0d6', check:'#6fb3ff', fix:'#e3b341' };\n  var GATE_STROKE = { ev:'#5fd0d6', you:'#e5b454', rv:'#eceef2', '':'#7c828d' };\n  function gateShort(g){ if(g.type==='builtin') return ({'fails-at-base':'Fails at base?','command-passes':'Tests pass?','file-exists':'File exists?','draft-pr':'Draft PR open?'})[g.check]; if(g.type==='command') return 'Command passes?'; if(g.type==='approval') return 'You approve?'; if(g.type==='verdict') return 'Verdict PASS?'; return 'Says done?'; }\n  function castShort(c){ if(!c) return 'DEFAULT AGENT'; if(c.kind==='rule') return 'RULE · '+c.rule.toUpperCase(); if(c.kind==='orchestrator') return 'ORCHESTRATOR'; return (c.agent+(c.model?' · '+c.model:'')).toUpperCase(); }\n  function skipShort(s){ return s.skip.map(function(c){ return c[0]==='diff-under'?'diff \u003c '+c[1]+' lines':(c[0]==='paths-only'?'only '+c[1]:'command exits 0'); }).join(' or '); }\n  function nodeSvg(x,y,w,kind,top,name,act,i){\n    if(name.length>21) name=name.slice(0,20)+'…'; if(top.length>24) top=top.slice(0,23)+'…';\n    return '\u003cg class=\"cv-node\" data-act=\"'+act+'\" data-i=\"'+i+'\" tabindex=\"0\" role=\"button\" aria-label=\"'+esc(name)+'\">\u003crect x=\"'+x+'\" y=\"'+y+'\" width=\"'+w+'\" height=\"44\" rx=\"4\" class=\"cv-box\"/>\u003crect x=\"'+x+'\" y=\"'+(y+6)+'\" width=\"3\" height=\"32\" rx=\"1.5\" fill=\"'+KIND[kind]+'\"/>'+\n      '\u003ctext x=\"'+(x+12)+'\" y=\"'+(y+17)+'\" class=\"cv-kind\">'+esc(top)+'\u003c/text>\u003ctext x=\"'+(x+12)+'\" y=\"'+(y+33)+'\" class=\"cv-name\">'+esc(name)+'\u003c/text>\u003c/g>';\n  }\n  function pill(x,y,text,cls){ var w=Math.max(28, text.length*5.6+12); return '\u003cg class=\"cv-pill '+(cls||'')+'\">\u003crect x=\"'+(x-w/2)+'\" y=\"'+(y-8)+'\" width=\"'+w+'\" height=\"16\" rx=\"8\"/>\u003ctext x=\"'+x+'\" y=\"'+(y+3.5)+'\" text-anchor=\"middle\">'+esc(text)+'\u003c/text>\u003c/g>'; }\n  function canvasSvg(cur, invalid){\n    var Y=150, x=24, g='', W, centers=[];\n    g+='\u003cg class=\"cv-term\">\u003crect x=\"'+x+'\" y=\"'+(Y-14)+'\" width=\"64\" height=\"28\" rx=\"14\"/>\u003ctext x=\"'+(x+32)+'\" y=\"'+(Y+4)+'\" text-anchor=\"middle\">Brief\u003c/text>\u003c/g>';\n    var px=x+64, py=Y, gx=px+56, nextLabel='';\n    STAGES.forEach(function(s,i){\n      var r=!!s.rounds, gw=r?340:164, sel=(i===cur), bad=invalid&&i===0; centers.push(gx+gw/2+40);\n      g+='\u003cg class=\"cv-stage'+(sel?' sel':'')+(bad?' bad':'')+'\" data-act=\"stage\" data-i=\"'+i+'\">\u003crect x=\"'+gx+'\" y=\"'+(Y-78)+'\" width=\"'+gw+'\" height=\"156\" rx=\"8\" class=\"cv-panel\"/>'+\n         '\u003ctext x=\"'+(gx+12)+'\" y=\"'+(Y-60)+'\" class=\"cv-title\">'+(i+1)+' · '+esc(s.name)+'\u003c/text>'+\n         '\u003ctext x=\"'+(gx+gw-12)+'\" y=\"'+(Y-60)+'\" text-anchor=\"end\" class=\"cv-meta\">'+(s.required?'required':'optional')+(bad?'':'')+'\u003c/text>'+\n         (bad?'\u003cg class=\"cv-err\">\u003crect x=\"'+(gx+12)+'\" y=\"'+(Y+52)+'\" width=\"54\" height=\"16\" rx=\"8\"/>\u003ctext x=\"'+(gx+39)+'\" y=\"'+(Y+63.5)+'\" text-anchor=\"middle\">1 error\u003c/text>\u003c/g>':'')+'\u003c/g>';\n      var firstX, lastX;\n      if(r){\n        var cx1=gx+16, cx2=gx+gw-16-132;\n        g+='\u003cpath class=\"cv-edge\" d=\"M'+(cx1+132)+','+Y+' L'+cx2+','+Y+'\" marker-end=\"url(#cv-arr)\"/>';\n        g+='\u003cpath class=\"cv-edge loop\" d=\"M'+(cx2+66)+','+(Y-22)+' C'+(cx2+66)+','+(Y-52)+' '+(cx1+66)+','+(Y-52)+' '+(cx1+66)+','+(Y-24)+'\" marker-end=\"url(#cv-arr)\"/>'+pill((cx1+cx2+132)/2, Y-44, '↻ up to '+s.rounds.max+(s.rounds.noProgress?' · stop on no progress':''), 'loop');\n        g+=nodeSvg(cx1,Y-22,132,'check',castShort(s.rounds.check.cast),'Check'+(s.rounds.check.skill?' · '+s.rounds.check.skill:''),'check',i);\n        g+=nodeSvg(cx2,Y-22,132,'fix',castShort(s.rounds.fix.cast),'Fix'+(s.rounds.fix.cont?' · continues':''),'fix',i);\n        firstX=cx1; lastX=cx2+132;\n      } else {\n        var nx=gx+16; g+=nodeSvg(nx,Y-22,132,'work',castShort(s.cast[0])+(s.cast.length>1?' +'+(s.cast.length-1):''), s.skill||s.name,'work',i); firstX=nx; lastX=nx+132;\n      }\n      g+='\u003cpath class=\"cv-edge\" d=\"M'+px+','+py+' L'+firstX+','+Y+'\" marker-end=\"url(#cv-arr)\"/>'+(nextLabel?pill((px+firstX)/2+ (gx-px>60?0:0), Y-10, nextLabel,'yes'):'');\n      var dx=gx+gw+68, gk=gateClass(s.gate);\n      g+='\u003cpath class=\"cv-edge\" d=\"M'+lastX+','+Y+' L'+(dx-52)+','+Y+'\" marker-end=\"url(#cv-arr)\"/>';\n      g+='\u003cg class=\"cv-gate\" data-act=\"gate\" data-i=\"'+i+'\" tabindex=\"0\" role=\"button\" aria-label=\"Gate: '+esc(gateSummary(s.gate))+'\">\u003cpolygon points=\"'+(dx-52)+','+Y+' '+dx+','+(Y-26)+' '+(dx+52)+','+Y+' '+dx+','+(Y+26)+'\" stroke=\"'+GATE_STROKE[gk]+'\"/>\u003ctext x=\"'+dx+'\" y=\"'+(Y+3.5)+'\" text-anchor=\"middle\">'+esc(gateShort(s.gate))+'\u003c/text>\u003c/g>';\n      var mid=(firstX+lastX)/2;\n      g+='\u003cpath class=\"cv-edge loop\" d=\"M'+dx+','+(Y+26)+' L'+dx+','+(Y+50)+' L'+mid+','+(Y+50)+' L'+mid+','+(Y+24)+'\" marker-end=\"url(#cv-arr)\"/>'+pill((dx+mid)/2, Y+50, 'No · retry, ask you after '+s.gate.attempts, 'no');\n      if(s.skip.length){\n        var sx=gx-18, ex=dx+70;\n        g+='\u003cg class=\"cv-skipg\" data-act=\"skip\" data-i=\"'+i+'\">\u003cpath class=\"cv-edge skip\" d=\"M'+sx+','+Y+' C'+sx+','+(Y-118)+' '+ex+','+(Y-118)+' '+ex+','+(Y-2)+'\" marker-end=\"url(#cv-arr)\"/>'+pill((sx+ex)/2, Y-103, 'skip if '+skipShort(s), 'skip')+'\u003c/g>';\n      }\n      px=dx+52; py=Y; nextLabel='Yes'+(s.handoff.approve?' · you approve handoff':'');\n      gx=dx+52+64;\n    });\n    var tx=gx-10;\n    g+='\u003cpath class=\"cv-edge\" d=\"M'+px+','+py+' L'+tx+','+Y+'\" marker-end=\"url(#cv-arr)\"/>'+pill((px+tx)/2, Y-10, 'Yes','yes');\n    g+='\u003cg class=\"cv-term\">\u003crect x=\"'+tx+'\" y=\"'+(Y-14)+'\" width=\"64\" height=\"28\" rx=\"14\"/>\u003ctext x=\"'+(tx+32)+'\" y=\"'+(Y+4)+'\" text-anchor=\"middle\">Done\u003c/text>\u003c/g>';\n    W=tx+64+24;\n    return {svg:g, w:W, h:300, centers:centers};\n  }\n  function canvasEditor(cur, invalid){\n    var c=canvasSvg(cur, invalid);\n    return '\u003cdiv class=\"cv\" data-pin=\"stage-list\">\u003cdiv class=\"cv-tools\">\u003cbutton class=\"cv-b js-zin\" aria-label=\"Zoom in\">+\u003c/button>\u003cbutton class=\"cv-b js-zout\" aria-label=\"Zoom out\">−\u003c/button>\u003cbutton class=\"cv-b js-fit\">Fit\u003c/button>\u003cbutton class=\"cv-b js-addstage\">+ Stage\u003c/button>\u003c/div>'+\n      '\u003cdiv class=\"cv-legend\">\u003cspan>\u003ci style=\"background:'+KIND.work+'\">\u003c/i>Work\u003c/span>\u003cspan>\u003ci style=\"background:'+KIND.check+'\">\u003c/i>Check\u003c/span>\u003cspan>\u003ci style=\"background:'+KIND.fix+'\">\u003c/i>Fix\u003c/span>\u003cspan class=\"sep\">\u003c/span>\u003cspan>\u003cb class=\"d\" style=\"border-color:'+GATE_STROKE.ev+'\">\u003c/b>Evidence\u003c/span>\u003cspan>\u003cb class=\"d\" style=\"border-color:'+GATE_STROKE.you+'\">\u003c/b>You\u003c/span>\u003cspan>\u003cb class=\"d\" style=\"border-color:'+GATE_STROKE.rv+'\">\u003c/b>Reviewer\u003c/span>\u003cspan>\u003cb class=\"d\" style=\"border-color:'+GATE_STROKE['']+'\">\u003c/b>Orchestrator\u003c/span>\u003c/div>'+\n      '\u003csvg class=\"cv-svg\" role=\"img\" aria-label=\"Pipeline stages from left to right; each gate is a diamond with Yes and No exits.\" data-w=\"'+c.w+'\" data-h=\"'+c.h+'\" data-center=\"'+c.centers[cur]+'\">\u003cdefs>\u003cmarker id=\"cv-arr\" viewBox=\"0 0 8 8\" refX=\"7\" refY=\"4\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto-start-reverse\">\u003cpath d=\"M0,0 L8,4 L0,8 z\" fill=\"#5a606b\"/>\u003c/marker>\u003c/defs>\u003cg class=\"cv-vp\">'+c.svg+'\u003c/g>\u003c/svg>'+\n      '\u003cdiv class=\"cv-hint\">Drag to pan · click a stage, a gate or a skip path to edit it · Esc closes\u003c/div>\u003c/div>';\n  }\n  function wireCanvas(mount){\n    var cv=mount.querySelector('.cv'); if(!cv) return; var svg=cv.querySelector('svg'), vp=svg.querySelector('.cv-vp');\n    var st=mount._cv||(mount._cv={k:1,tx:0,ty:0});\n    function apply(){ vp.setAttribute('transform','translate('+st.tx+','+st.ty+') scale('+st.k+')'); }\n    mount._cvPan=function(dx){ st.tx+=dx; apply(); };\n    function fit(all){ var w=svg.clientWidth||900, cw=+svg.getAttribute('data-w'), ch=+svg.getAttribute('data-h'), c=+svg.getAttribute('data-center'); var k=Math.min(1.1,(w-16)/cw); st.k = all ? k : Math.max(0.9,k); if(cw*st.k\u003c=w){ st.tx=(w-cw*st.k)/2; } else { st.tx=Math.min(8, Math.max(w-cw*st.k-8, w/2-c*st.k)); } st.ty=(svg.clientHeight-ch*st.k)/2+6; apply(); }\n    function first(){ fit(); if(mount._afterFit){ var f=mount._afterFit; mount._afterFit=null; f(); } }\n    if(!mount._cvInit){ mount._cvInit=true; if(svg.clientWidth>0) first(); else { var ro=new ResizeObserver(function(){ if(svg.clientWidth>0){ ro.disconnect(); first(); } }); ro.observe(svg); } } else apply();\n    cv.querySelector('.js-fit').onclick=function(){ fit(true); };\n    cv.querySelector('.js-zin').onclick=function(){ st.k=Math.min(2,st.k*1.2); apply(); };\n    cv.querySelector('.js-zout').onclick=function(){ st.k=Math.max(.3,st.k/1.2); apply(); };\n    var drag=null;\n    svg.addEventListener('pointerdown',function(e){ if(e.target.closest('[data-act]')) return; drag={x:e.clientX,y:e.clientY,tx:st.tx,ty:st.ty}; svg.setPointerCapture(e.pointerId); svg.classList.add('grab'); });\n    svg.addEventListener('pointermove',function(e){ if(!drag) return; st.tx=drag.tx+e.clientX-drag.x; st.ty=drag.ty+e.clientY-drag.y; apply(); });\n    svg.addEventListener('pointerup',function(){ drag=null; svg.classList.remove('grab'); });\n  }\n  var TABS=[['work','Instructions'],['gate','Gate'],['rounds','Rounds'],['io','Inputs & outputs'],['handoff','Handoff'],['skip','Skip']];\n  function popoverHtml(i, invalid, tab){\n    var ed=editor(i, invalid); var a=ed.indexOf('\u003cdiv class=\"ehead\">'); var b=ed.indexOf('\u003c/div>', a)+6;\n    var tabs='\u003cdiv class=\"pop-tabs\" role=\"tablist\" aria-label=\"Stage settings\">'+TABS.map(function(t){ return '\u003cbutton role=\"tab\" data-tab=\"'+t[0]+'\" aria-selected=\"'+(t[0]===tab)+'\">'+t[1]+(invalid&&t[0]==='gate'?'\u003cspan class=\"err-dot\" aria-label=\"has an error\">\u003c/span>':'')+'\u003c/button>'; }).join('')+'\u003c/div>';\n    return ed.slice(0,b)+tabs+'\u003cdiv class=\"pop-body\" data-tab=\"'+tab+'\">'+ed.slice(b)+'\u003c/div>';\n  }\n  function header(mode){\n    var tabs='\u003cdiv role=\"tablist\" aria-label=\"Pipelines\" data-pin=\"pipeline-list\" style=\"display:flex;gap:4px\">'+\n      '\u003cbutton class=\"ptab\" role=\"tab\" aria-selected=\"'+(mode!=='new')+'\">Bug fix \u003cspan class=\"kind\">bug\u003c/span>'+(mode==='invalid'?'\u003cspan class=\"err\" aria-label=\"has errors\">\u003c/span>':'')+'\u003c/button>'+\n      '\u003cbutton class=\"ptab\" role=\"tab\" aria-selected=\"false\">Feature \u003cspan class=\"kind\">task\u003c/span>\u003c/button>'+\n      '\u003cbutton class=\"ptab\" role=\"tab\" aria-selected=\"'+(mode==='new')+'\">'+(mode==='new'?'Untitled':'+ New')+'\u003c/button>\u003c/div>';\n    var right = mode==='new' ? '' : '\u003cspan class=\"spacer\">\u003c/span>\u003cdiv class=\"seg\" data-pin=\"editor-tabs\">\u003cbutton aria-pressed=\"'+(mode!=='yaml')+'\">Form\u003c/button>\u003cbutton aria-pressed=\"'+(mode==='yaml')+'\">YAML\u003c/button>\u003c/div>\u003cbutton class=\"btn ghost\">Duplicate\u003c/button>\u003cbutton class=\"btn ghost\">Reveal in Finder\u003c/button>\u003cbutton class=\"btn ghost danger\">Delete\u003c/button>';\n    return '\u003ch1>Pipelines\u003c/h1>\u003cp class=\"lede\">The process a workstream follows: its stages, who runs each one, and what has to be true to move on. Each workstream keeps its own copy from the day it starts, so edits here apply to new workstreams.\u003c/p>\u003cdiv class=\"bar\">'+tabs+right+'\u003c/div>';\n  }\n  function meta(mode){\n    var nm = mode==='new' ? '' : 'Bug fix', file = mode==='new' ? '~/quirky/pipelines/untitled.yaml' : '~/quirky/pipelines/bug-fix.yaml';\n    return '\u003cdiv class=\"meta\" data-pin=\"pipeline-meta\">\u003cdiv>\u003clabel class=\"l\">Name\u003c/label>\u003cinput class=\"in\" value=\"'+nm+'\" placeholder=\"e.g. Hotfix\">\u003cdiv class=\"help path\">'+file+'\u003c/div>\u003c/div>'+\n      '\u003cdiv>\u003clabel class=\"l\">Default for issue kinds\u003c/label>\u003cdiv class=\"chips\">'+['bug','task','test_gap','idea'].map(function(k){ return '\u003cbutton class=\"chip\" aria-pressed=\"'+(mode!=='new'&&k==='bug')+'\">'+k+'\u003c/button>'; }).join('')+'\u003c/div>\u003cdiv class=\"help\">Preselected in New workstream for these kinds. One pipeline per kind; picking a kind here moves it from another pipeline.\u003c/div>\u003c/div>'+\n      '\u003cdiv style=\"grid-column:1/-1\">\u003clabel class=\"l\">Description\u003c/label>\u003cinput class=\"in\" value=\"'+(mode==='new'?'':'Reproduce with a failing test first, then fix, simplify and review before a draft PR.')+'\">\u003c/div>\u003c/div>';\n  }\n  var YAML = ['\u003cspan class=\"k\">name\u003c/span>: Bug fix','\u003cspan class=\"k\">for\u003c/span>: [bug]','\u003cspan class=\"k\">description\u003c/span>: Reproduce with a failing test first, then fix, simplify and review.','\u003cspan class=\"k\">stages\u003c/span>:','  - \u003cspan class=\"k\">id\u003c/span>: reproduce','    \u003cspan class=\"k\">skill\u003c/span>: systematic-debugging','    \u003cspan class=\"k\">prompt\u003c/span>: Reproduce the bug from the brief...','    \u003cspan class=\"k\">agent\u003c/span>: [{ name: claude, model: opus, effort: high }]','    \u003cspan class=\"k\">gate\u003c/span>: { check: fails-at-base, command: \"pnpm exec vitest run {test}\", attempts: 3 }','    \u003cspan class=\"k\">inputs\u003c/span>: [brief]','    \u003cspan class=\"k\">outputs\u003c/span>: [{ id: failing-test, describe: test file path }]','    \u003cspan class=\"k\">required\u003c/span>: true','  - \u003cspan class=\"k\">id\u003c/span>: fix','    \u003cspan class=\"k\">prompt\u003c/span>: Make the failing test pass. Change nothing else.','    \u003cspan class=\"k\">agent\u003c/span>: [{ name: codex, model: gpt-5.5, effort: high }, { name: claude, model: opus }]','    \u003cspan class=\"k\">gate\u003c/span>: { check: command-passes, command: \"pnpm exec vitest run {reproduce.failing-test}\" }','  - \u003cspan class=\"k\">id\u003c/span>: simplify','    \u003cspan class=\"k\">skill\u003c/span>: simplifying-safely','    \u003cspan class=\"k\">agent\u003c/span>: [{ rule: cheap }]','    \u003cspan class=\"k\">gate\u003c/span>: orchestrator','    \u003cspan class=\"k\">rounds\u003c/span>: { max: 2, stop_on_no_progress: true, check: {...}, fix: { agent: [{ name: claude, model: sonnet }], continue: true } }','    \u003cspan class=\"k\">skip_when\u003c/span>: [{ diff_lines_under: 20 }, { only_paths: [\"**/*.md\"] }]','  - \u003cspan class=\"k\">id\u003c/span>: review','    \u003cspan class=\"k\">gate\u003c/span>: reviewer-verdict','    \u003cspan class=\"k\">rounds\u003c/span>:','      \u003cspan class=\"k\">max\u003c/span>: 3','      \u003cspan class=\"k\">check\u003c/span>: { agent: [{ rule: not-author }], skill: adversarial-review }','      \u003cspan class=\"k\">fix\u003c/span>: { agent: [{ name: claude, model: opus }], continue: true }','    \u003cspan class=\"k\">handoff\u003c/span>: { template: \"Findings accepted and why...\", approve: false }','  - \u003cspan class=\"k\">id\u003c/span>: draft-pr','    \u003cspan class=\"k\">agent\u003c/span>: [orchestrator]','    \u003cspan class=\"k\">gate\u003c/span>: { check: draft-pr }'];\n  function yamlView(errLine){ return '\u003cpre class=\"yaml\" data-pin=\"yaml-editor\" aria-label=\"bug-fix.yaml\">'+YAML.map(function(l,i){ var t=l; if(errLine&&i===8) t='    \u003cspan class=\"k\">gate\u003c/span>: { check: fails-at-base, command: \"pnpm exec vitest run {test}\", attempts: 0 }'; return '\u003cspan class=\"l'+(errLine&&i===8?' e':'')+'\">'+t+'\u003c/span>'; }).join('')+'\u003c/pre>\u003cdiv class=\"help\">Same file as the form. Edits made here, by hand in another editor, or by an agent show in both.\u003c/div>'; }\n  function note(mount,text){ var n=mount.querySelector('.notin'); if(!n){ n=document.createElement('div'); n.className='notin show'; mount.querySelector('.bar').after(n);} n.textContent=text; }\n  function render(mount){\n    var mode=mount.getAttribute('data-mode');\n    var shell=document.getElementById('qs-shell').content.cloneNode(true); var pane=shell.querySelector('.pane');\n    var h=header(mode);\n    if(mode==='invalid') h+='\u003cdiv class=\"banner\" data-pin=\"validation\">\u003cb>bug-fix.yaml has 1 error.\u003c/b> Stage 1 · Reproduce · gate: \u003ccode>attempts\u003c/code> must be 1–10 (got 0). This pipeline can\\'t be picked for new workstreams until it\\'s fixed. Running workstreams keep their own copy and aren\\'t affected.\u003c/div>';\n    if(mode==='new'){\n      h+='\u003cdiv data-pin=\"starter\">\u003clabel class=\"l\">Start from\u003c/label>\u003cdiv class=\"starter\">\u003cbutton aria-pressed=\"true\">\u003cb>Feature starter\u003c/b>\u003cspan>Brainstorm, tech spec, implement, simplify, review, draft PR\u003c/span>\u003c/button>\u003cbutton aria-pressed=\"false\">\u003cb>Bug starter\u003c/b>\u003cspan>Reproduce, fix, simplify, review, draft PR\u003c/span>\u003c/button>\u003cbutton aria-pressed=\"false\">\u003cb>Blank\u003c/b>\u003cspan>One empty stage\u003c/span>\u003c/button>\u003c/div>\u003c/div>'+meta('new')+'\u003cdiv class=\"foot\">\u003cspan>Saved as a new YAML file in your pipelines folder.\u003c/span>\u003cbutton class=\"btn\">Cancel\u003c/button>\u003cbutton class=\"btn primary\">Create pipeline\u003c/button>\u003c/div>';\n      pane.innerHTML=h; mount.innerHTML=''; mount.appendChild(shell);\n      mount.addEventListener('click', function(e){ var sb=e.target.closest('.starter button'); if(sb){ mount.querySelectorAll('.starter button').forEach(function(x){ x.setAttribute('aria-pressed', String(x===sb)); }); return; } var c=e.target.closest('.chip'); if(c){ c.setAttribute('aria-pressed', String(c.getAttribute('aria-pressed')!=='true')); return; } var any=e.target.closest('.btn,.ptab'); if(any) note(mount,'Not in this mock: \"'+any.textContent.trim()+'\".'); });\n      return;\n    }\n    h+=meta(mode);\n    if(mode==='yaml'){ h+=yamlView(false); }\n    else { mount.dataset.cur = mode==='invalid'?0:3; h+='\u003cdiv class=\"work\">\u003cdiv class=\"cv-wrap\">\u003cdiv class=\"js-canvas\">'+canvasEditor(+mount.dataset.cur, mode==='invalid')+'\u003c/div>\u003cdiv class=\"pop\" role=\"dialog\" aria-label=\"Stage settings\" hidden>\u003c/div>\u003c/div>\u003c/div>'; }\n    h+='\u003cdiv class=\"foot\">\u003cspan>Saved · 2 min ago\u003c/span>\u003cbutton class=\"btn\">Discard changes\u003c/button>\u003cbutton class=\"btn primary\"'+(mode==='invalid'?' disabled style=\"opacity:.5\"':'')+'>Save\u003c/button>\u003c/div>';\n    pane.innerHTML=h; mount.innerHTML=''; mount.appendChild(shell);\n    function redraw(){ var c=mount.querySelector('.js-canvas'); if(!c) return; c.innerHTML=canvasEditor(+mount.dataset.cur, mode==='invalid'); wireCanvas(mount); }\n    var pop=mount.querySelector('.pop'), wrap=mount.querySelector('.cv-wrap');\n    function place(r){ var wr=wrap.getBoundingClientRect(), cvh=mount.querySelector('.cv').offsetHeight, pw=Math.min(600, Math.max(320, wr.width*0.52)); pop.style.width=pw+'px'; pop.style.maxHeight=(cvh-16)+'px'; pop.style.left=(wr.width-pw-8)+'px'; pop.style.top='8px';\n      var i=mount._pop.i, pn=mount.querySelector('.cv-stage[data-i=\"'+i+'\"] .cv-panel'), gt=mount.querySelector('.cv-gate[data-i=\"'+i+'\"] polygon'); if(pn&&gt){ var a=pn.getBoundingClientRect(), b=gt.getBoundingClientRect(); r={left:Math.min(a.left,b.left), right:Math.max(a.right,b.right)}; }\n      var free=wr.width-pw-16, l=r.left-wr.left, rr=r.right-wr.left; if(free>200 && (rr>free-12 || l\u003c12) && mount._cvPan) mount._cvPan(Math.max(12-l, Math.min(free-12-rr, free/2-(l+rr)/2))); }\n    function openPop(i, tab, r){ mount._pop={i:i,tab:tab}; pop.innerHTML=popoverHtml(i, mode==='invalid'&&i===0, tab); pop.hidden=false; place(r); }\n    function refreshPop(){ if(!mount._pop||pop.hidden) return; var sc=pop.scrollTop; pop.innerHTML=popoverHtml(mount._pop.i, false, mount._pop.tab); pop.scrollTop=sc; }\n    function closePop(){ pop.hidden=true; mount._pop=null; }\n    if(pop){ mount._afterFit=function(){ var el=mount.querySelector(mode==='invalid'?'.cv-gate[data-i=\"0\"]':'.cv-node[data-act=\"check\"][data-i=\"3\"]'); if(el) openPop(+el.getAttribute('data-i'), mode==='invalid'?'gate':'rounds', el.getBoundingClientRect()); }; }\n    wireCanvas(mount);\n    mount.addEventListener('keydown', function(e){ if(e.key==='Escape' && pop && !pop.hidden){ closePop(); return; } if((e.key==='Enter'||e.key===' ') && e.target.closest('[data-act]')){ e.preventDefault(); e.target.closest('[data-act]').dispatchEvent(new MouseEvent('click',{bubbles:true})); } });\n    mount.addEventListener('click', function(e){\n      var a=e.target.closest('[data-act]'); if(a){ var act=a.getAttribute('data-act'), i=+a.getAttribute('data-i'), r=a.getBoundingClientRect(); mount.dataset.cur=i; redraw(); openPop(i, {gate:'gate',check:'rounds',fix:'rounds',skip:'skip',work:'work',stage:'work'}[act], r); return; }\n      var tb=e.target.closest('.pop-tabs [data-tab]'); if(tb){ mount._pop.tab=tb.getAttribute('data-tab'); pop.querySelector('.pop-body').setAttribute('data-tab', mount._pop.tab); pop.querySelectorAll('.pop-tabs [data-tab]').forEach(function(x){ x.setAttribute('aria-selected', String(x===tb)); }); pop.scrollTop=0; return; }\n      if(e.target.closest('.js-close')){ closePop(); return; }\n      if(e.target.closest('.js-addstage')){ note(mount,'Not in this mock: adds a stage after the selected one.'); return; }\n      if(e.target.closest('.cv-b')) return;\n      var c=e.target.closest('.chip'); if(c){ c.setAttribute('aria-pressed', String(c.getAttribute('aria-pressed')!=='true')); return; }\n      var seg=e.target.closest('.seg button'); if(seg && seg.textContent==='YAML' && mode!=='yaml'){ note(mount,'Use the state switcher for the YAML view; both edit the same file.'); return; }\n      var any=e.target.closest('.btn,.ptab'); if(any){ note(mount,'Not in this mock: \"'+any.textContent.trim()+'\".'); }\n    });\n    mount.addEventListener('change', function(e){\n      if(!pop||pop.hidden||!mount._pop) return;\n      var cur=mount._pop.i; var s=STAGES[cur];\n      if(e.target.classList.contains('js-gatetype')){ s.gate.type=e.target.value; if(s.gate.type==='builtin'&&!s.gate.check) s.gate.check='command-passes'; refreshPop(); redraw(); }\n      else if(e.target.classList.contains('js-check')){ s.gate.check=e.target.value; refreshPop(); redraw(); }\n      else if(e.target.classList.contains('js-rounds')){ s.rounds = e.target.checked ? {max:3,noProgress:true,check:{cast:{kind:'rule',rule:'not-author'},skill:'',prompt:''},fix:{cast:{kind:'agent',agent:'claude',model:'opus',effort:'high'},skill:'',prompt:'',cont:true}} : null; refreshPop(); redraw(); }\n      else if(e.target.classList.contains('js-castkind')){ var rows=[].slice.call(pop.querySelectorAll('.castlist')[0].children); var idx=rows.indexOf(e.target.closest('.cast')); if(idx>=0){ var k=e.target.value; s.cast[idx]= k==='agent'?{kind:'agent',agent:'claude',model:'opus',effort:''}:(k==='rule'?{kind:'rule',rule:'not-author'}:{kind:'orchestrator'}); refreshPop();} }\n    });\n  }\n  document.querySelectorAll('.qs-mount').forEach(render);\n})();\n\u003c/script>\n\u003c/section>\n\n\n\u003c!-- ===================== MOBILE ===================== -->\n\u003csection data-screen=\"mobile\">\n  \u003cdiv data-state=\"default\">\n    \u003cdiv class=\"phone\">\n      \u003cb>QRK-77 saved view filters\u003c/b>\n      \u003cdiv class=\"strip\" data-pin=\"m-status\" style=\"margin-top:8px\">\u003cspan>\u003cb style=\"color:var(--warn)\">1\u003c/b> needs you\u003c/span>\u003cspan>Tech spec · \u003cspan class=\"badge b-warn\">your approval\u003c/span>\u003c/span>\u003cspan class=\"muted small\">stage 2 of 6\u003c/span>\u003c/div>\n      \u003cdiv class=\"decision\" data-pin=\"m-decision\">\u003cdiv class=\"row\">\u003cspan class=\"badge b-warn\">Stage approval\u003c/span>\u003c/div>\u003cb>Approve the tech spec and start Implement?\u003c/b>\u003cdiv class=\"muted small\">Reviewer verdict PASS · 410 lines\u003c/div>\u003cdiv class=\"opts\">\u003cbutton class=\"btn primary\">Approve\u003c/button>\u003cbutton class=\"btn\">Request changes…\u003c/button>\u003c/div>\u003c/div>\n      \u003ca class=\"small\" data-pin=\"m-handoff\" href=\"#\" onclick=\"document.getElementById('ni3').classList.add('show');return false;\" style=\"display:block;margin-top:8px\">Read handoff note →\u003c/a>\n      \u003cdiv class=\"callout warn small notin\" id=\"ni3\">Not in this mock: opens the note read-only.\u003c/div>\n    \u003c/div>\n  \u003c/div>\n\u003c/section>\n\n\u003cscript>\n  function route(){\n    var id=(location.hash||'').replace(/^#\\//,'')||'new-workstream';\n    var found=false;\n    document.querySelectorAll('[data-screen]').forEach(function(s){var on=s.getAttribute('data-screen')===id; s.classList.toggle('active',on); if(on)found=true;});\n    if(!found){document.querySelector('[data-screen]').classList.add('active');}\n    document.querySelectorAll('.nav a').forEach(function(a){a.classList.toggle('on',a.getAttribute('href')==='#/'+id);});\n  }\n  window.addEventListener('hashchange',route); route();\n  var previews={bug:'Reproduce → Fix → Simplify ×2 → Review ×3 → Draft PR',feature:'Brainstorm → Tech spec → Implement → Simplify ×2 → Review ×3 → Draft PR',none:'No pipeline. The orchestrator works as it does today.'};\n  document.querySelectorAll('.js-pipeline').forEach(function(sel){sel.addEventListener('change',function(){var p=sel.parentNode.querySelector('.js-preview'); if(p)p.textContent=previews[sel.value];});});\n  var SW=['Brainstorm','Tech spec','Implement','Simplify','Review','Draft PR'];\n  document.querySelectorAll('.js-startat').forEach(function(sel){sel.addEventListener('change',function(){var i=+sel.value,root=sel.closest('.dialog'),sk=SW.slice(0,i);root.querySelector('.js-skipped').innerHTML=sk.length?(sk.join(', ')+' will show as \u003cb>skipped by you\u003c/b>.'):'Nothing is skipped.';root.querySelector('.js-startname').textContent=SW[i];});});\n\u003c/script>\n\u003c/body>\n\u003c/html>\n"}</script>
+<script>/**
+ * Pure logic for the mock review harness. Loaded two ways: inlined as a classic script in
+ * mock-harness.html (exposes `QuirkMockCore`) and `require`d by app/scripts/check-harness.ts.
+ * No DOM access, no network, so every rule here is testable from Node.
+ */
+(function (root) {
+  'use strict'
+
+  var PIN_ID = /^mock:v([1-9][0-9]{0,3})\/([a-z0-9-]{1,40})\/([a-z0-9-]{1,40})\/([a-z0-9][a-z0-9._-]{0,79})\/x([0-9]{1,3})-y([0-9]{1,3})$/
+
+  function clampPct(n) {
+    var v = Math.round(Number(n))
+    if (!isFinite(v)) return 0
+    return Math.max(0, Math.min(100, v))
+  }
+
+  /** Parses a pin block id into its parts, or returns null for anything that is not exactly a pin id. */
+  function parsePinId(id) {
+    if (typeof id !== 'string') return null
+    var m = PIN_ID.exec(id)
+    if (!m) return null
+    var x = Number(m[5])
+    var y = Number(m[6])
+    if (x > 100 || y > 100) return null
+    return { version: Number(m[1]), screen: m[2], state: m[3], pin: m[4], x: x, y: y }
+  }
+
+  /** Builds a pin block id; offsets are rounded and clamped to 0-100, anything else invalid throws. */
+  function formatPinId(p) {
+    var id = 'mock:v' + p.version + '/' + p.screen + '/' + p.state + '/' + p.pin + '/x' + clampPct(p.x) + '-y' + clampPct(p.y)
+    if (!parsePinId(id)) throw new Error('invalid pin id parts: ' + id)
+    return id
+  }
+
+  /**
+   * Decides how a pin is shown while `viewed` is on screen.
+   *   draw        its own version: drawn at the element plus offset
+   *   reanchored  older version and the element key still exists: drawn there with a "from vN" badge
+   *   orphaned    older version and the key is gone: listed, never drawn on another element
+   *   hidden      newer than the version viewed (or than the latest)
+   * `keys` is the set (or array) of data-pin keys present in the pin's screen and state in the viewed version.
+   */
+  function placePin(pin, viewed, latest, keys) {
+    if (pin.version > viewed || pin.version > latest) return 'hidden'
+    if (pin.version === viewed) return 'draw'
+    var present = keys instanceof Set ? keys.has(pin.pin) : Array.isArray(keys) && keys.indexOf(pin.pin) !== -1
+    return present ? 'reanchored' : 'orphaned'
+  }
+
+  /**
+   * Placement of a pin from the viewed version's own screen inventory. A pin of an older version whose
+   * screen or state the viewed version no longer lists is orphaned. When the screen and state exist,
+   * `keysFor(screen, state)` returns the data-pin keys rendered there (array or Set), or null when that
+   * screen is not rendered right now, which leaves the pin `unknown`: neither orphaned nor drawn.
+   */
+  function classifyPin(pin, viewed, latest, doc, keysFor) {
+    if (pin.version > viewed || pin.version > latest) return 'hidden'
+    if (pin.version === viewed) return 'draw'
+    var screen = screenList(doc).filter(function (s) { return s.id === pin.screen })[0]
+    if (!screen || !Array.isArray(screen.states) || screen.states.indexOf(pin.state) === -1) return 'orphaned'
+    var keys = keysFor(pin.screen, pin.state)
+    if (keys === null || keys === undefined) return 'unknown'
+    return placePin(pin, viewed, latest, keys)
+  }
+
+  /**
+   * The data-pin keys a pin's screen and state offers for classification, as a Set, or null for "cannot
+   * tell yet". `keys` is the array of keys found in the viewed document, or null when no element for the
+   * screen exists there. A missing screen element is only evidence of absence once the viewed document
+   * has loaded and the pin's screen is the one on show; before that, or for another screen, it is unknown.
+   */
+  function viewedKeys(loaded, currentScreen, screenId, keys) {
+    if (keys !== null && keys !== undefined) return new Set(keys)
+    return loaded && currentScreen === screenId ? new Set() : null
+  }
+
+  /**
+   * The elements of a screen that carry data-pin for `state`: the screen element itself (when it has a
+   * data-pin) followed by its descendants. `descendants` is every `[data-pin]` node inside `scr`.
+   */
+  function pinNodes(scr, state, descendants) {
+    var all = [scr].concat(Array.prototype.slice.call(descendants))
+    return all.filter(function (p) {
+      if (p.getAttribute('data-pin') === null) return false
+      var st = p.closest('[data-state]')
+      if (!st || st === scr || !scr.contains(st)) return true
+      return !state || st.getAttribute('data-state') === state
+    })
+  }
+
+  function screenList(doc) {
+    if (Array.isArray(doc)) return doc
+    return doc && Array.isArray(doc.screens) ? doc.screens : []
+  }
+
+  function isKnownScreen(doc, id) {
+    return screenList(doc).some(function (s) { return s.id === id })
+  }
+
+  /** Inventory screen ids not yet visited, in inventory order. */
+  function unvisitedScreens(doc, visited) {
+    var seen = visited instanceof Set ? visited : new Set(visited || [])
+    return screenList(doc)
+      .map(function (s) { return s.id })
+      .filter(function (id) { return !seen.has(id) })
+  }
+
+  /** Elements with no repo component while the repo has a UI layer. */
+  function deriveGaps(doc) {
+    if (!doc || doc.ui_layer !== true) return []
+    var gaps = []
+    screenList(doc).forEach(function (s) {
+      ;(s.elements || []).forEach(function (e) {
+        if (e.component === null) gaps.push({ screen: s.id, pin: e.pin, label: e.label })
+      })
+    })
+    return gaps
+  }
+
+  /** Screen id named by `#/<id>`; an empty hash is the first screen, an unknown id is returned as is. */
+  function currentScreenId(hash, doc) {
+    var h = String(hash || '').replace(/^#/, '').replace(/^\//, '')
+    var id = h.split(/[/?]/)[0]
+    try {
+      id = decodeURIComponent(id)
+    } catch (e) {
+      // keep the raw text
+    }
+    if (id) return id
+    var screens = screenList(doc)
+    return screens.length ? screens[0].id : null
+  }
+
+  var RAW_TEXT = { script: 1, style: 1, textarea: 1, title: 1, xmp: 1, iframe: 1, noembed: 1, noframes: 1, noscript: 1 }
+
+  /**
+   * Inserts <base href="about:srcdoc"> as the first child of the mock's real <head>. Comments, raw-text
+   * elements (script, style, ...) and quoted attribute values are skipped, so `<head>` text inside them is
+   * never mistaken for the head. With no head before the body, one is created right after <html>, else
+   * after the doctype, else at the start.
+   */
+  function withBase(html) {
+    var base = '<base href="about:srcdoc">'
+    var len = html.length
+    var i = 0
+    var doctypeEnd = 0
+    var htmlEnd = -1
+    var sawTag = false
+    while (i < len) {
+      var lt = html.indexOf('<', i)
+      if (lt === -1) break
+      var next = html.charAt(lt + 1)
+      if (html.substr(lt, 4) === '<!--') {
+        var close = html.indexOf('-->', lt + 2)
+        i = close === -1 ? len : close + 3
+        continue
+      }
+      if (next === '!' || next === '?' || next === '/') {
+        var gt = html.indexOf('>', lt + 2)
+        if (next === '!' && !sawTag && gt !== -1 && /^<!doctype/i.test(html.substr(lt, 9))) doctypeEnd = gt + 1
+        i = gt === -1 ? len : gt + 1
+        continue
+      }
+      if (!/[a-zA-Z]/.test(next)) {
+        i = lt + 1
+        continue
+      }
+      var j = lt + 1
+      while (j < len && !/[\s/>]/.test(html.charAt(j))) j += 1
+      var name = html.slice(lt + 1, j).toLowerCase()
+      while (j < len && html.charAt(j) !== '>') {
+        if (html.charAt(j) === '=') {
+          j += 1
+          while (j < len && /\s/.test(html.charAt(j))) j += 1
+          var q = html.charAt(j)
+          if (q === '"' || q === "'") {
+            var endQuote = html.indexOf(q, j + 1)
+            j = endQuote === -1 ? len : endQuote + 1
+          }
+          continue
+        }
+        j += 1
+      }
+      var tagEnd = j < len ? j + 1 : len
+      sawTag = true
+      if (name === 'head') return html.slice(0, tagEnd) + base + html.slice(tagEnd)
+      if (name === 'body' || name === 'frameset') break
+      if (name === 'html' && htmlEnd === -1) htmlEnd = tagEnd
+      i = tagEnd
+      if (RAW_TEXT[name] === 1) {
+        var closer = new RegExp('</' + name + '(?=[\\s/>])', 'ig')
+        closer.lastIndex = tagEnd
+        var found = closer.exec(html)
+        i = found ? found.index : len
+      }
+    }
+    var pos = htmlEnd !== -1 ? htmlEnd : doctypeEnd
+    return html.slice(0, pos) + '<head>' + base + '</head>' + html.slice(pos)
+  }
+
+  /**
+   * Whether the version registered under `boot.version` was replaced after this page was served. Only
+   * app mode compares, and only when both sides carry a revision.
+   */
+  function isStale(boot, snap) {
+    if (!boot || boot.mode !== 'app' || !snap || !snap.mocks || !snap.mocks.revisions) return false
+    var current = snap.mocks.revisions[String(boot.version)]
+    return typeof boot.revision === 'string' && typeof current === 'string' && current !== boot.revision
+  }
+
+  /** Whether comment mode and the verdict bar are allowed for this boot and snapshot. */
+  function canReview(boot, snap) {
+    if (!boot || boot.mode !== 'app' || !snap || !snap.step) return false
+    if (isStale(boot, snap)) return false
+    if (snap.step_state !== 'open') return false
+    if (snap.step.kind !== 'mock-review' || snap.step.version !== boot.version) return false
+    return !!snap.mocks && snap.mocks.latest === boot.version
+  }
+
+  /** Integer percentage offset of a point inside a box, clamped to 0-100. */
+  function offsetPct(rect, clientX, clientY) {
+    if (!rect.width || !rect.height) return { x: 0, y: 0 }
+    return {
+      x: clampPct(((clientX - rect.left) / rect.width) * 100),
+      y: clampPct(((clientY - rect.top) / rect.height) * 100),
+    }
+  }
+
+  function lastAgentMessage(thread) {
+    var msgs = (thread && thread.messages) || []
+    for (var i = msgs.length - 1; i >= 0; i -= 1) if (msgs[i].from === 'agent') return msgs[i]
+    return null
+  }
+
+  var api = {
+    parsePinId: parsePinId,
+    formatPinId: formatPinId,
+    placePin: placePin,
+    classifyPin: classifyPin,
+    viewedKeys: viewedKeys,
+    pinNodes: pinNodes,
+    isStale: isStale,
+    isKnownScreen: isKnownScreen,
+    unvisitedScreens: unvisitedScreens,
+    deriveGaps: deriveGaps,
+    currentScreenId: currentScreenId,
+    withBase: withBase,
+    canReview: canReview,
+    offsetPct: offsetPct,
+    lastAgentMessage: lastAgentMessage,
+  }
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = api
+  else root.QuirkMockCore = api
+})(typeof globalThis !== 'undefined' ? globalThis : this)
+</script>
+<script>
+(function () {
+  'use strict'
+  var Core = window.QuirkMockCore
+  var bootNode = document.querySelector('script[type="application/json"]')
+  var boot = null
+  try { boot = JSON.parse(bootNode.textContent) } catch (e) { boot = null }
+  var $ = function (id) { return document.getElementById(id) }
+
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag)
+    Object.keys(attrs || {}).forEach(function (k) {
+      var v = attrs[k]
+      if (v === null || v === undefined || v === false) return
+      if (k === 'class') n.className = v
+      else if (k === 'text') n.textContent = v
+      else if (k.slice(0, 2) === 'on') n.addEventListener(k.slice(2), v)
+      else n.setAttribute(k, v === true ? '' : v)
+    })
+    ;(kids || []).forEach(function (c) {
+      if (c === null || c === undefined || c === false) return
+      n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c)
+    })
+    return n
+  }
+  function clear(n) { while (n.firstChild) n.removeChild(n.firstChild) }
+
+  if (!boot || !boot.screens) {
+    document.body.insertBefore(el('p', { text: 'This page needs a mock to review. It was opened without one.', style: 'padding:16px' }), document.body.firstChild)
+    return
+  }
+
+  var appMode = boot.mode === 'app' && !!boot.token
+  var screens = boot.screens.screens || []
+  var uiLayer = boot.screens.ui_layer === true
+  var changed = new Set(boot.changed || [])
+  var gaps = Core.deriveGaps(boot.screens)
+  var frame = $('mock-frame')
+  var frameBox = $('frame-box')
+
+  var S = {
+    mode: 'interact',
+    viewport: 'desktop',
+    showChanges: false,
+    screenId: Core.currentScreenId('', boot.screens),
+    states: {},
+    visited: new Set(),
+    marks: new Set(),
+    snap: null,
+    paused: false,
+    openThread: null,
+    note: null,
+    panel: null,
+    changesText: '',
+    submitting: false,
+    verdictError: '',
+    notice: '',
+    noticeError: false,
+  }
+  var inner = null
+  var hoverEl = null
+  var dotPos = {}
+  var noticeTimer = null
+  var frameTick = 0
+
+  var visitedKey = 'quirk-mock-visited-v' + boot.version
+  try {
+    var saved = JSON.parse(sessionStorage.getItem(visitedKey) || '[]')
+    if (Array.isArray(saved)) saved.forEach(function (id) { S.visited.add(id) })
+  } catch (e) { /* storage can be unavailable; visited then lives for this page only */ }
+  function saveVisited() {
+    try { sessionStorage.setItem(visitedKey, JSON.stringify(Array.from(S.visited))) } catch (e) { /* see above */ }
+  }
+
+  // ---- derived values -------------------------------------------------------
+  function screenById(id) {
+    for (var i = 0; i < screens.length; i += 1) if (screens[i].id === id) return screens[i]
+    return null
+  }
+  function currentState() {
+    var s = screenById(S.screenId)
+    if (!s || !s.states || !s.states.length) return null
+    return S.states[s.id] || s.states[0]
+  }
+  function latestVersion() {
+    return S.snap && S.snap.mocks && S.snap.mocks.latest ? S.snap.mocks.latest : boot.latest
+  }
+  function versionList() {
+    var v = S.snap && S.snap.mocks && S.snap.mocks.versions ? S.snap.mocks.versions : boot.versions
+    return v && v.length ? v : [boot.version]
+  }
+  function canReview() { return Core.canReview(boot, S.snap) }
+  function staleVersion() { return Core.isStale(boot, S.snap) }
+  function readOnlyVersion() { return appMode && S.snap !== null && boot.version !== latestVersion() }
+
+  // ---- inner document lookups (attribute compares avoid selector escaping) ----
+  function findAttr(nodes, attr, value) {
+    for (var i = 0; i < nodes.length; i += 1) if (nodes[i].getAttribute(attr) === value) return nodes[i]
+    return null
+  }
+  function screenEl(id) {
+    return inner ? findAttr(inner.doc.querySelectorAll('[data-screen]'), 'data-screen', id) : null
+  }
+  function stateEls(scr) {
+    return Array.prototype.filter.call(scr.querySelectorAll('[data-state]'), function (e) { return e.closest('[data-screen]') === scr })
+  }
+  /** Elements keyed with data-pin in a screen and state, or null when the screen is not in the DOM. */
+  function pinEls(screenId, state) {
+    var scr = screenEl(screenId)
+    if (!scr) return null
+    var states = stateEls(scr)
+    if (states.length && state && !findAttr(states, 'data-state', state)) return []
+    return Core.pinNodes(scr, state, scr.querySelectorAll('[data-pin]'))
+  }
+  function visibleBox(node) {
+    var r = node.getBoundingClientRect()
+    return r.width > 0 || r.height > 0 ? r : null
+  }
+  function inventoryLabel(key) {
+    var s = screenById(S.screenId)
+    var elements = (s && s.elements) || []
+    for (var i = 0; i < elements.length; i += 1) {
+      if (elements[i].pin !== key) continue
+      if (uiLayer) return elements[i].component === null ? 'gap' : elements[i].component
+      return elements[i].label
+    }
+    return ''
+  }
+
+  // ---- pins -----------------------------------------------------------------
+  /** Every thread that is a pin, with its placement relative to the version on screen. */
+  function pinThreads() {
+    var out = []
+    var threads = (S.snap && S.snap.threads) || []
+    var n = 0
+    threads.forEach(function (t) {
+      var pin = Core.parsePinId(t.block_id)
+      if (!pin) return
+      n += 1
+      var placement = Core.classifyPin(pin, boot.version, latestVersion(), boot.screens, function (screenId, state) {
+        var els = pinEls(screenId, state)
+        return Core.viewedKeys(!!inner, S.screenId, screenId, els === null ? null : els.map(function (e) { return e.getAttribute('data-pin') }))
+      })
+      out.push({ n: n, thread: t, pin: pin, placement: placement })
+    })
+    return out.filter(function (p) { return p.placement !== 'hidden' })
+  }
+
+  function renderOverlay() {
+    var changesLayer = $('layer-changes')
+    var pinsLayer = $('layer-pins')
+    clear(changesLayer)
+    clear(pinsLayer)
+    dotPos = {}
+    if (!inner) return
+    if (S.showChanges) {
+      Array.prototype.forEach.call(inner.doc.querySelectorAll('[data-pin]'), function (node) {
+        if (!changed.has(node.getAttribute('data-pin'))) return
+        var r = visibleBox(node)
+        if (!r) return
+        changesLayer.appendChild(el('div', { class: 'box changed', style: 'left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px' }, [el('span', { class: 'tag', text: 'changed' })]))
+      })
+    }
+    if (appMode) {
+      var state = currentState()
+      pinThreads().forEach(function (p) {
+        if (p.placement !== 'draw' && p.placement !== 'reanchored') return
+        if (p.pin.screen !== S.screenId || (state && p.pin.state !== state)) return
+        var els = pinEls(p.pin.screen, p.pin.state) || []
+        var target = null
+        for (var i = 0; i < els.length; i += 1) {
+          if (els[i].getAttribute('data-pin') === p.pin.pin && visibleBox(els[i])) { target = els[i]; break }
+        }
+        if (!target) return
+        var r = target.getBoundingClientRect()
+        var left = r.left + (p.pin.x / 100) * r.width
+        var top = r.top + (p.pin.y / 100) * r.height
+        dotPos[p.thread.id] = { left: left, top: top }
+        var cls = 'pin' + (p.thread.resolution ? ' resolved' : '') + (S.openThread === p.thread.id ? ' selected' : '')
+        pinsLayer.appendChild(el('button', {
+          type: 'button',
+          class: cls,
+          style: 'left:' + left + 'px;top:' + top + 'px',
+          'aria-label': 'Pin ' + p.n + (p.thread.resolution ? ' (resolved)' : ''),
+          onclick: function (ev) { ev.stopPropagation(); selectThread(p.thread.id, false) },
+          text: String(p.n),
+        }))
+      })
+    }
+    renderThreadPop()
+  }
+
+  function messageNode(m, isLastReply) {
+    return el('div', { class: 'msg ' + (m.from === 'agent' ? 'agent' : 'user') + (isLastReply ? ' last-reply' : '') }, [
+      el('span', { class: 'who', text: m.from === 'agent' ? 'Agent' : 'You' }),
+      el('span', { text: String(m.text) }),
+    ])
+  }
+  function threadBody(p) {
+    var reply = Core.lastAgentMessage(p.thread)
+    var wrap = el('div', { class: 'thread' })
+    if (p.thread.resolution) {
+      wrap.appendChild(el('div', { class: 'meta', text: 'Resolved' + (typeof p.thread.resolution === 'string' ? ': ' + p.thread.resolution : '') }))
+      if (reply) wrap.appendChild(messageNode(reply, true))
+      var rest = p.thread.messages.filter(function (m) { return m !== reply })
+      rest.forEach(function (m) { wrap.appendChild(messageNode(m, false)) })
+    } else {
+      p.thread.messages.forEach(function (m) { wrap.appendChild(messageNode(m, false)) })
+    }
+    return wrap
+  }
+
+  function renderThreadPop() {
+    var layer = $('layer-pop')
+    layer.querySelectorAll('.pop.thread-pop').forEach(function (n) { n.parentNode.removeChild(n) })
+    if (!S.openThread || !dotPos[S.openThread]) return
+    var p = pinThreads().filter(function (x) { return x.thread.id === S.openThread })[0]
+    if (!p) return
+    var at = dotPos[S.openThread]
+    var boxW = frameBox.clientWidth
+    var left = Math.max(8, Math.min(at.left, boxW - 308))
+    var pop = el('div', { class: 'pop thread-pop', style: 'left:' + left + 'px;top:' + (at.top + 16) + 'px' }, [
+      el('h3', { text: 'Pin ' + p.n + ' on ' + p.pin.pin }),
+      el('div', { class: 'meta', text: p.placement === 'reanchored' ? 'Placed in v' + p.pin.version + ', shown on the same element here' : 'v' + p.pin.version }),
+      threadBody(p),
+      el('div', { class: 'row' }, [el('button', { type: 'button', text: 'Close', onclick: function () { S.openThread = null; renderOverlay(); renderRail() } })]),
+    ])
+    layer.appendChild(pop)
+  }
+
+  var noteShown = null
+  var noteUi = null
+  var NOTE_CLOSED_REASON = 'This review is no longer open for comments. Your text is kept so you can copy it.'
+
+  function syncNoteGate() {
+    if (!noteUi) return
+    var open = canReview()
+    noteUi.send.disabled = !open || noteUi.busy
+    if (!open) noteUi.err.textContent = NOTE_CLOSED_REASON
+    else if (noteUi.err.textContent === NOTE_CLOSED_REASON) noteUi.err.textContent = ''
+  }
+
+  function renderNote() {
+    var layer = $('layer-pop')
+    if (S.note && S.note === noteShown && layer.querySelector('.pop.note-pop')) { syncNoteGate(); return }
+    noteUi = null
+    layer.querySelectorAll('.pop.note-pop').forEach(function (n) { n.parentNode.removeChild(n) })
+    noteShown = S.note
+    if (!S.note) return
+    var note = S.note
+    var boxW = frameBox.clientWidth
+    var left = Math.max(8, Math.min(note.x, boxW - 308))
+    var area = el('textarea', { 'aria-label': 'Comment', placeholder: 'What should change here?' })
+    var err = el('span', { class: 'err' })
+    var send = el('button', { type: 'button', class: 'primary', text: 'Send' })
+    var cancel = el('button', { type: 'button', text: 'Cancel', onclick: function () { S.note = null; renderNote() } })
+    var ui = { send: send, err: err, busy: false }
+    send.addEventListener('click', function () {
+      if (!canReview()) { syncNoteGate(); return }
+      var text = area.value.trim()
+      if (!text) { err.textContent = 'Write a comment first.'; return }
+      ui.busy = true
+      send.disabled = true
+      cancel.disabled = true
+      err.textContent = ''
+      postEvent('comment', { block_id: note.blockId, text: text }, {}).then(function (result) {
+        ui.busy = false
+        if (result === 'ok') {
+          S.note = null
+          renderNote()
+          setNotice('Comment sent.', false)
+          pollNow()
+        } else {
+          cancel.disabled = false
+          err.textContent = 'Could not send. Try again.'
+          syncNoteGate()
+        }
+      })
+    })
+    var pop = el('div', { class: 'pop note-pop', style: 'left:' + left + 'px;top:' + (note.y + 10) + 'px', role: 'dialog', 'aria-label': 'New comment' }, [
+      el('h3', { text: 'Comment on ' + note.label }),
+      area,
+      el('div', { class: 'row' }, [err, cancel, send]),
+    ])
+    layer.appendChild(pop)
+    noteUi = ui
+    syncNoteGate()
+    area.focus()
+  }
+
+  function selectThread(id, navigate) {
+    S.openThread = S.openThread === id && !navigate ? null : id
+    var p = pinThreads().filter(function (x) { return x.thread.id === id })[0]
+    if (navigate && p && inner && p.placement !== 'orphaned') {
+      var s = screenById(p.pin.screen)
+      if (s && s.states.indexOf(p.pin.state) !== -1) S.states[s.id] = p.pin.state
+      if (p.pin.screen !== S.screenId) {
+        goToScreen(p.pin.screen)
+        S.openThread = id
+      }
+    }
+    renderAll()
+  }
+
+  // ---- hover and click in the mock -----------------------------------------
+  function commentAllowed() { return S.mode === 'comment' && canReview() }
+
+  function onInnerMove(ev) {
+    if (!commentAllowed()) return clearHover()
+    var node = ev.target && ev.target.closest ? ev.target.closest('[data-pin]') : null
+    if (node === hoverEl) return
+    hoverEl = node
+    paintHover()
+  }
+  function clearHover() {
+    if (!hoverEl) return
+    hoverEl = null
+    paintHover()
+  }
+  function paintHover() {
+    var layer = $('layer-hover')
+    clear(layer)
+    if (!hoverEl || !hoverEl.isConnected) return
+    var r = visibleBox(hoverEl)
+    if (!r) return
+    var label = inventoryLabel(hoverEl.getAttribute('data-pin'))
+    layer.appendChild(el('div', { class: 'box hover', style: 'left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px' }, [label ? el('span', { class: 'tag', text: label }) : null]))
+  }
+  function onInnerClick(ev) {
+    if (!commentAllowed()) return
+    ev.preventDefault()
+    ev.stopPropagation()
+    var node = ev.target && ev.target.closest ? ev.target.closest('[data-pin]') : null
+    if (!node) {
+      setNotice('This element has no pin key, so it cannot take a comment. Hover to see which elements can.', true)
+      return
+    }
+    var state = currentState()
+    if (!screenById(S.screenId) || !state) {
+      setNotice('Open a screen from the rail first. Comments need a screen and state from the inventory.', true)
+      return
+    }
+    var r = node.getBoundingClientRect()
+    var off = Core.offsetPct(r, ev.clientX, ev.clientY)
+    var blockId
+    try {
+      blockId = Core.formatPinId({ version: boot.version, screen: S.screenId, state: state, pin: node.getAttribute('data-pin'), x: off.x, y: off.y })
+    } catch (e) {
+      setNotice('This element\'s pin key is not valid, so it cannot take a comment.', true)
+      return
+    }
+    S.openThread = null
+    S.note = { blockId: blockId, x: ev.clientX, y: ev.clientY, label: inventoryLabel(node.getAttribute('data-pin')) || node.getAttribute('data-pin') }
+    renderOverlay()
+    renderNote()
+  }
+
+  // ---- inner frame wiring ---------------------------------------------------
+  function applyStates() {
+    var scr = screenEl(S.screenId)
+    if (!scr) return
+    var cur = currentState()
+    stateEls(scr).forEach(function (node) {
+      var hide = node.getAttribute('data-state') !== cur
+      if (node.hidden !== hide) node.hidden = hide
+    })
+  }
+  function refreshFrame() {
+    frameTick = 0
+    if (!inner) return
+    applyStates()
+    renderOverlay()
+    paintHover()
+    renderRail()
+  }
+  function scheduleRefresh() {
+    if (frameTick) return
+    frameTick = requestAnimationFrame(refreshFrame)
+  }
+  function onInnerHash() {
+    if (!inner) return
+    var nextId = Core.currentScreenId(inner.win.location.hash, boot.screens)
+    var moved = nextId !== S.screenId
+    S.screenId = nextId
+    if (Core.isKnownScreen(boot.screens, S.screenId) && !S.visited.has(S.screenId)) {
+      S.visited.add(S.screenId)
+      saveVisited()
+    }
+    if (moved) {
+      S.note = null
+      S.openThread = null
+    }
+    hoverEl = null
+    renderAll()
+  }
+  function goToScreen(id) {
+    if (!inner) return
+    inner.win.location.hash = '#/' + id
+    onInnerHash()
+  }
+  function attach() {
+    var win = frame.contentWindow
+    var doc = null
+    try { doc = frame.contentDocument } catch (e) { doc = null }
+    if (!doc || !doc.documentElement) {
+      inner = null
+      setNotice('The mock document could not be read, so review tools are unavailable.', true)
+      return
+    }
+    inner = { win: win, doc: doc }
+    var style = doc.createElement('style')
+    style.textContent = '[hidden]{display:none !important}'
+    ;(doc.head || doc.documentElement).appendChild(style)
+    win.addEventListener('hashchange', onInnerHash)
+    win.addEventListener('resize', scheduleRefresh)
+    doc.addEventListener('scroll', scheduleRefresh, true)
+    doc.addEventListener('click', onInnerClick, true)
+    doc.addEventListener('mousemove', onInnerMove, true)
+    doc.documentElement.addEventListener('mouseleave', clearHover)
+    if (win.MutationObserver && doc.body) new win.MutationObserver(scheduleRefresh).observe(doc.body, { childList: true, subtree: true })
+    onInnerHash()
+  }
+
+  // ---- rail -----------------------------------------------------------------
+  function pinCountFor(list, id) {
+    return list.filter(function (p) { return p.pin.screen === id }).length
+  }
+  function renderRail() {
+    var rail = $('rail')
+    var list = appMode ? pinThreads() : []
+    var reviewing = canReview()
+    clear(rail)
+    rail.appendChild(el('h2', { text: 'Screens' }))
+    var ul = el('ul')
+    screens.forEach(function (s) {
+      var seen = S.visited.has(s.id)
+      var count = pinCountFor(list, s.id)
+      var item = el('li', { class: 'screen-item' + (s.id === S.screenId ? ' current' : '') }, [
+        el('button', { type: 'button', class: 'go', 'aria-current': s.id === S.screenId ? 'page' : null, onclick: function () { goToScreen(s.id) } }, [
+          el('span', { class: 'dot' + (seen ? ' visited' : ''), title: seen ? 'Visited' : 'Not visited' }),
+          el('span', { class: 'title', text: s.title }),
+          el('span', { class: 'count', text: (seen ? 'visited' : 'not visited') + (appMode ? ', ' + count + (count === 1 ? ' pin' : ' pins') : '') }),
+        ]),
+      ])
+      if (reviewing) {
+        var box = el('input', { type: 'checkbox', 'aria-label': 'Mark ' + s.title + ' as reviewed' })
+        box.checked = S.marks.has(s.id)
+        box.addEventListener('change', function () { if (box.checked) S.marks.add(s.id); else S.marks.delete(s.id) })
+        item.appendChild(el('label', { class: 'mark', title: 'Mark this screen as reviewed' }, [box, 'ok']))
+      }
+      ul.appendChild(item)
+    })
+    rail.appendChild(ul)
+
+    var cur = screenById(S.screenId)
+    if (!cur && S.screenId) {
+      rail.appendChild(el('p', { class: 'note' }, [el('span', { class: 'chip warn', text: 'Screen "' + S.screenId + '" is not in the inventory' })]))
+    }
+    if (cur && cur.skipped_states && cur.skipped_states.length) {
+      rail.appendChild(el('h2', { text: 'Skipped states here' }))
+      rail.appendChild(el('ul', { class: 'skipped' }, cur.skipped_states.map(function (k) { return el('li', { text: k.state + ': ' + k.reason }) })))
+    }
+    var gapsHere = gaps.filter(function (g) { return g.screen === S.screenId })
+    if (gapsHere.length) {
+      rail.appendChild(el('h2', { text: 'Gaps on this screen' }))
+      rail.appendChild(el('ul', { class: 'skipped' }, gapsHere.map(function (g) { return el('li', { text: g.label + ': no matching component' }) })))
+    }
+
+    if (appMode && list.length) {
+      var orphaned = list.filter(function (p) { return p.placement === 'orphaned' })
+      var placed = list.filter(function (p) { return p.placement !== 'orphaned' })
+      if (placed.length) {
+        rail.appendChild(el('h2', { text: 'Pins' }))
+        placed.forEach(function (p) { rail.appendChild(pinRow(p)) })
+      }
+      if (orphaned.length) {
+        rail.appendChild(el('h2', { text: 'Orphaned pins' }))
+        orphaned.forEach(function (p) { rail.appendChild(pinRow(p)) })
+      }
+    }
+  }
+  function pinRow(p) {
+    var open = S.openThread === p.thread.id
+    var first = p.thread.messages[0]
+    var badges = []
+    if (p.thread.resolution) badges.push(el('span', { class: 'badge ok', text: 'resolved' }))
+    if (p.placement === 'reanchored') badges.push(el('span', { class: 'badge', text: 'from v' + p.pin.version }))
+    if (p.placement === 'orphaned') badges.push(el('span', { class: 'badge warn', text: 'element removed in v' + boot.version }))
+    var screen = screenById(p.pin.screen)
+    var head = el('button', { type: 'button', class: 'head', 'aria-expanded': open ? 'true' : 'false', onclick: function () { selectThread(p.thread.id, true) } }, [
+      el('strong', { text: 'Pin ' + p.n }),
+      ' ',
+      el('span', { class: 'meta', text: (screen ? screen.title : p.pin.screen) + ' / ' + p.pin.state + ' / ' + p.pin.pin }),
+      ...badges,
+      el('div', { text: first ? String(first.text).slice(0, 90) : '' }),
+    ])
+    var row = el('div', { class: 'pin-row' + (open ? ' selected' : '') }, [head])
+    var reply = p.thread.resolution ? Core.lastAgentMessage(p.thread) : null
+    if (open) row.appendChild(threadBody(p))
+    else if (reply) row.appendChild(el('div', { class: 'thread' }, [messageNode(reply, true)]))
+    return row
+  }
+
+  // ---- toolbar, banner, verdict bar ----------------------------------------
+  function setNotice(text, isError) {
+    S.notice = text
+    S.noticeError = !!isError
+    clearTimeout(noticeTimer)
+    renderStatus()
+    if (text) noticeTimer = setTimeout(function () { S.notice = ''; renderStatus() }, 6000)
+  }
+  function renderStatus() {
+    var node = $('status')
+    var text = S.paused ? 'Lost contact with the companion, retrying' : S.notice
+    node.textContent = text
+    node.className = 'status' + (S.paused || S.noticeError ? ' error' : '')
+  }
+  function pressed(id, on) { $(id).setAttribute('aria-pressed', on ? 'true' : 'false') }
+
+  function renderToolbar() {
+    $('version-chip').textContent = 'Mock v' + boot.version + (!appMode || boot.version === latestVersion() ? '' : ' (not latest)')
+    var wrap = $('version-wrap')
+    var picker = $('version-picker')
+    if (appMode) {
+      wrap.hidden = false
+      clear(picker)
+      var latest = latestVersion()
+      versionList().forEach(function (v) {
+        var o = el('option', { value: String(v), text: 'v' + v + (v === latest ? ' (latest)' : '') })
+        if (v === boot.version) o.selected = true
+        picker.appendChild(o)
+      })
+    }
+    var reviewing = canReview()
+    if (!reviewing && S.mode === 'comment') { S.mode = 'interact'; clearHover() }
+    pressed('mode-interact', S.mode === 'interact')
+    pressed('mode-comment', S.mode === 'comment')
+    var cm = $('mode-comment')
+    cm.hidden = !appMode
+    cm.disabled = !reviewing
+    cm.title = reviewing ? 'Click an element to pin a comment' : (readOnlyVersion() ? 'Only the latest version takes comments' : 'Comments are open while a review is waiting on you')
+    pressed('vp-desktop', S.viewport === 'desktop')
+    pressed('vp-mobile', S.viewport === 'mobile')
+    frameBox.className = 'frame-box' + (S.viewport === 'mobile' ? ' mobile' : '')
+    var sw = $('state-switch')
+    clear(sw)
+    var s = screenById(S.screenId)
+    if (s && s.states && s.states.length > 1) {
+      sw.hidden = false
+      s.states.forEach(function (st) {
+        sw.appendChild(el('button', { type: 'button', 'aria-pressed': currentState() === st ? 'true' : 'false', onclick: function () { S.states[s.id] = st; S.note = null; renderAll() }, text: st }))
+      })
+    } else sw.hidden = true
+    renderStatus()
+  }
+
+  function renderBanner() {
+    var b = $('banner')
+    clear(b)
+    if (!appMode) {
+      b.hidden = false
+      b.appendChild(el('span', { text: 'Mock v' + boot.version + ' · not the product' }))
+    } else if (staleVersion()) {
+      b.hidden = false
+      b.appendChild(el('span', { role: 'alert', text: 'This version was updated \u2014 reload to review it' }))
+      b.appendChild(el('button', { type: 'button', text: 'Reload', onclick: function () { window.location.reload() } }))
+    } else if (readOnlyVersion()) {
+      b.hidden = false
+      var latest = latestVersion()
+      b.appendChild(el('span', { text: 'v' + boot.version + ' is read-only. New comments go on v' + latest + '.' }))
+      b.appendChild(el('button', { type: 'button', text: 'Go to v' + latest, onclick: function () { goToVersion(latest) } }))
+    } else b.hidden = true
+  }
+  function goToVersion(v) {
+    window.location.href = '/_quirk/mock/' + encodeURIComponent(String(v)) + '?t=' + encodeURIComponent(boot.token)
+  }
+
+  var verdictSig = ''
+  function renderVerdict() {
+    var bar = $('verdict')
+    if (!appMode) { bar.hidden = true; return }
+    var reviewing = canReview()
+    var unvisited = Core.unvisitedScreens(boot.screens, S.visited)
+    var sig = JSON.stringify([reviewing, S.panel, S.submitting, S.verdictError, unvisited])
+    if (sig === verdictSig) return
+    verdictSig = sig
+    var typing = document.activeElement && bar.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA'
+      ? { start: document.activeElement.selectionStart, end: document.activeElement.selectionEnd }
+      : null
+    clear(bar)
+    if (!reviewing) {
+      bar.hidden = true
+      return
+    }
+    bar.hidden = false
+    bar.appendChild(el('strong', { text: 'Your verdict' }))
+    var busy = S.submitting
+    bar.appendChild(el('button', { type: 'button', class: 'primary', disabled: busy, text: 'Looks right', onclick: onLooksRight }))
+    bar.appendChild(el('button', { type: 'button', disabled: busy, text: 'Needs changes', onclick: function () { S.panel = 'changes'; S.verdictError = ''; renderVerdict() } }))
+    bar.appendChild(el('span', { class: 'spacer' }))
+    bar.appendChild(el('button', { type: 'button', disabled: busy, text: 'Skip review', onclick: function () { submitVerdict('skip', null) } }))
+    if (S.verdictError) bar.appendChild(el('span', { class: 'err', role: 'alert', text: S.verdictError }))
+    if (S.panel === 'confirm') {
+      var names = unvisited.map(function (id) { var s = screenById(id); return s ? s.title : id })
+      bar.appendChild(el('div', { class: 'panel' }, [
+        el('div', { text: 'You have not opened ' + names.join(', ') + '. Sign off anyway?' }),
+        el('div', { class: 'row' }, [
+          el('button', { type: 'button', class: 'primary', disabled: busy, text: 'Confirm: looks right', onclick: function () { submitVerdict('looks-right', null) } }),
+          el('button', { type: 'button', disabled: busy, text: 'Keep reviewing', onclick: function () { S.panel = null; renderVerdict() } }),
+        ]),
+      ]))
+    }
+    if (S.panel === 'changes') {
+      var area = el('textarea', { 'aria-label': 'Overall comment (optional)', placeholder: 'Overall comment (optional)' })
+      area.value = S.changesText
+      area.addEventListener('input', function () { S.changesText = area.value })
+      if (typing) {
+        queueMicrotask(function () {
+          area.focus()
+          area.setSelectionRange(typing.start, typing.end)
+        })
+      }
+      bar.appendChild(el('div', { class: 'panel' }, [
+        area,
+        el('div', { class: 'row' }, [
+          el('button', { type: 'button', class: 'primary', disabled: busy, text: 'Send: needs changes', onclick: function () { submitVerdict('needs-changes', S.changesText.trim()) } }),
+          el('button', { type: 'button', disabled: busy, text: 'Cancel', onclick: function () { S.panel = null; renderVerdict() } }),
+        ]),
+      ]))
+    }
+  }
+  function onLooksRight() {
+    S.verdictError = ''
+    if (Core.unvisitedScreens(boot.screens, S.visited).length) { S.panel = 'confirm'; renderVerdict() } else submitVerdict('looks-right', null)
+  }
+  function submitVerdict(verdict, comment) {
+    if (S.submitting || !canReview()) return
+    var ids = screens.map(function (s) { return s.id })
+    var payload = {
+      verdict: verdict,
+      visited: ids.filter(function (id) { return S.visited.has(id) }),
+      marks: ids.filter(function (id) { return S.marks.has(id) }),
+    }
+    if (comment) payload.comment = comment
+    S.submitting = true
+    S.verdictError = ''
+    renderVerdict()
+    var step = S.snap.step
+    postEvent('submit', payload, { nonce: step.nonce, step: step.id }).then(function (result) {
+      S.submitting = false
+      if (result === 'ok') {
+        S.panel = null
+        setNotice('Verdict sent.', false)
+      } else if (result === 'superseded') {
+        S.panel = null
+        S.verdictError = 'That review was replaced by a newer one. Refreshing.'
+      } else S.verdictError = 'Could not send the verdict. Try again.'
+      renderVerdict()
+      pollNow()
+    })
+  }
+
+  function renderAll() {
+    renderToolbar()
+    renderBanner()
+    applyStates()
+    renderRail()
+    renderOverlay()
+    renderNote()
+    paintHover()
+    renderVerdict()
+  }
+
+  // ---- companion transport (same-origin app endpoints only) ------------------
+  function uuid() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID()
+    return 'c-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2)
+  }
+  /** Posts one event, retrying network errors with the same client_id so the server can dedupe. */
+  function postEvent(type, payload, scope) {
+    var body = { client_id: uuid(), type: type, payload: payload }
+    if (scope.nonce) body.nonce = scope.nonce
+    if (scope.step) body.step = scope.step
+    var text = JSON.stringify(body)
+    function attempt(n) {
+      return fetch('/_quirk/app/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Quirk-Token': boot.token },
+        body: text,
+      }).then(function (r) {
+        if (r.status === 409) return 'superseded'
+        return r.ok ? 'ok' : 'error'
+      }, function () {
+        if (n >= 3) return 'error'
+        return new Promise(function (resolve) { setTimeout(resolve, 200 * (n + 1)) }).then(function () { return attempt(n + 1) })
+      })
+    }
+    return attempt(0)
+  }
+
+  var rev = ''
+  var failures = 0
+  var inflight = false
+  var pollTimer = null
+  function pollDelay() {
+    return failures < 3 ? 1000 : Math.min(5000, 1000 * Math.pow(2, failures - 2))
+  }
+  function poll() {
+    if (inflight) return
+    inflight = true
+    fetch('/_quirk/app/snapshot?rev=' + encodeURIComponent(rev), { cache: 'no-store' })
+      .then(function (r) {
+        if (r.status === 200) {
+          return r.json().then(function (snap) {
+            rev = String(snap.rev)
+            S.snap = snap
+            renderAll()
+          })
+        }
+        if (r.status !== 204) throw new Error('snapshot ' + r.status)
+        return null
+      })
+      .then(function () {
+        var recovered = failures > 0
+        failures = 0
+        if (S.paused || recovered) { S.paused = false; renderStatus() }
+      })
+      .catch(function () {
+        failures += 1
+        if (failures >= 3 && !S.paused) { S.paused = true; renderStatus() }
+      })
+      .then(function () {
+        inflight = false
+        clearTimeout(pollTimer)
+        pollTimer = setTimeout(poll, pollDelay())
+      })
+  }
+  function pollNow() {
+    if (!appMode) return
+    clearTimeout(pollTimer)
+    poll()
+  }
+
+  // ---- controls ------------------------------------------------------------
+  $('mode-interact').addEventListener('click', function () { S.mode = 'interact'; clearHover(); renderToolbar() })
+  $('mode-comment').addEventListener('click', function () { if (canReview()) { S.mode = 'comment'; renderToolbar() } })
+  $('vp-desktop').addEventListener('click', function () { S.viewport = 'desktop'; renderToolbar(); scheduleRefresh() })
+  $('vp-mobile').addEventListener('click', function () { S.viewport = 'mobile'; renderToolbar(); scheduleRefresh() })
+  $('show-changes').addEventListener('change', function (ev) {
+    S.showChanges = ev.target.checked
+    if (S.showChanges && !changed.size) setNotice('Nothing was recorded as changed in this version.', false)
+    renderOverlay()
+  })
+  $('version-picker').addEventListener('change', function (ev) {
+    var v = Number(ev.target.value)
+    if (v !== boot.version) goToVersion(v)
+  })
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && (S.note || S.openThread)) { S.note = null; S.openThread = null; renderNote(); renderOverlay(); renderRail() }
+  })
+  window.addEventListener('resize', scheduleRefresh)
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') pollNow() })
+
+  frame.addEventListener('load', attach)
+  frame.srcdoc = Core.withBase(String(boot.mock_html || ''))
+  renderAll()
+  if (appMode) poll()
+})()
+</script>
+</body>
+</html>

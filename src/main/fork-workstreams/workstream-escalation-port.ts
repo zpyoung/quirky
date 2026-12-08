@@ -51,7 +51,23 @@ const STABLE_CODE_FOR_WORKSTREAM_ERROR = {
   caller_not_allowed: 'unauthorized',
   liaison_not_enabled: 'conflict',
   liaison_cannot_start_workers: 'conflict',
-  summary_invalid: 'invalid_argument'
+  summary_invalid: 'invalid_argument',
+  pipeline_not_found: 'not_found',
+  pipeline_invalid: 'invalid_argument',
+  pipeline_already_exists: 'conflict',
+  pipeline_not_active: 'conflict',
+  stage_not_found: 'not_found',
+  stage_not_open: 'conflict',
+  stage_gate_in_progress: 'conflict',
+  round_cap_reached: 'conflict',
+  round_check_required: 'conflict',
+  relaunches_exhausted: 'conflict',
+  verdict_from_author: 'unauthorized',
+  member_commit_first: 'conflict',
+  member_busy: 'conflict',
+  member_gate_running: 'conflict',
+  stage_outputs_missing: 'conflict',
+  stage_required_skip: 'conflict'
 } as const satisfies Record<WorkstreamErrorCode, StableErrorCode>
 
 /** A refusal on the public error contract: the stable code carries the class, `reason` the exact cause. */

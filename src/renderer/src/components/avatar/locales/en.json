@@ -175,7 +175,8 @@
         "reason": {
           "approval": "needs your approval",
           "irreversible": "can’t be undone",
-          "scopeChange": "changes scope"
+          "scopeChange": "changes scope",
+          "requiredStage": "required pipeline stage"
         },
         "summary": "Avatar’s summary",
         "yourAnswer": "Your answer"

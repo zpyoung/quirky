@@ -70,7 +70,12 @@ export const INBOX_ITEM_KIND_VALUES = [
   'finished',
   'reopened'
 ] as const
-export const INBOX_ITEM_FLOOR_VALUES = ['scope-change', 'irreversible', 'approval'] as const
+export const INBOX_ITEM_FLOOR_VALUES = [
+  'scope-change',
+  'irreversible',
+  'approval',
+  'required-stage'
+] as const
 export const INBOX_ITEM_STATE_VALUES = [
   'direct',
   'held',

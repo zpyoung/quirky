@@ -1,3 +1,5 @@
+import type { PipelineLiaisonSignalKind, StageDecisionMeta } from './workstream-pipeline-types'
+
 export const DECISION_BATCH_WINDOW_MS = 180_000
 export const DECISION_REQUEST_ID_PREFIX = 'workstream-decision'
 export const ESCALATION_REQUEST_ID_PREFIX = 'workstream-escalation'
@@ -17,9 +19,9 @@ export type WorkstreamLiaison = {
 }
 
 export type DecisionState = 'awaiting-liaison' | 'waiting-on-you' | 'settled'
-export type DecisionFloor = 'scope-change' | 'irreversible'
+export type DecisionFloor = 'scope-change' | 'irreversible' | 'required-stage'
 export type DecisionSettler = 'user' | 'liaison'
-export type DecisionSourceKind = 'orchestrator' | 'worker-escalation'
+export type DecisionSourceKind = 'orchestrator' | 'worker-escalation' | 'pipeline'
 export type StandingRuleAuthor = 'user' | 'liaison'
 
 export type DecisionOption = { id: string; label: string; description?: string }
@@ -33,6 +35,7 @@ export type DecisionSettlement = {
   precedentId: string | null
   reopened: boolean
   at: string
+  withdrawn?: boolean
 }
 
 export type Decision = {
@@ -59,6 +62,7 @@ export type Decision = {
   retired: boolean
   createdAt: string
   updatedAt: string
+  stage?: StageDecisionMeta | null
 }
 
 export type StandingRule = {
@@ -87,6 +91,7 @@ export type LiaisonSignalKind =
   | 'user-messaged-orchestrator'
   | 'rule-changed'
   | 'liaison-changed'
+  | PipelineLiaisonSignalKind
 
 export type LiaisonSignal = {
   kind: LiaisonSignalKind

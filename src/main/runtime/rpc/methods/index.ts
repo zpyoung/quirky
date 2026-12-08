@@ -70,6 +70,7 @@ import { ASK_METHODS } from './fork-ask-question-tool/ask'
 import { HEIMDALL_METHODS } from './fork-heimdall/heimdall'
 import { LOOPS_METHODS } from './fork-loops/loops'
 import { WORKSTREAM_METHODS } from './fork-workstreams/workstreams'
+import { PIPELINE_METHODS } from './fork-workstreams/pipelines'
 import { AVATAR_METHODS } from './avatar'
 import { AVATAR_INBOX_METHODS } from './avatar-inbox'
 import { PUBLIC_EVENT_METHODS } from './public-events'
@@ -96,6 +97,7 @@ export const ALL_RPC_METHODS = [
   ...HEIMDALL_METHODS,
   ...LOOPS_METHODS,
   ...WORKSTREAM_METHODS,
+  ...PIPELINE_METHODS,
   ...AVATAR_METHODS,
   ...AVATAR_INBOX_METHODS,
   ...AUTOMATION_METHODS,

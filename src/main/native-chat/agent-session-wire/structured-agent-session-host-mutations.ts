@@ -7,8 +7,12 @@
 // admitted without the writer lease; the delivery loop starts the provider child a send needs, and
 // an operation only the provider can perform starts it before admission.
 
+import { randomUUID } from 'node:crypto'
+import { computeAgentSessionPayloadFingerprint } from '../../../shared/agent-session-mutation-envelope'
 import { latestNativeChatUsageLimitCut } from '../../../shared/native-chat-usage-limit-cut'
 import { refuse } from '../../../shared/agent-session-wire'
+import { createStructuredAgentSessionOperationId } from '../../../shared/structured-agent-session-mutation'
+import { structuredAgentSessionMessageSendMutation } from '../../../shared/structured-agent-session-send-mutation'
 import { contextStructuredAgentSessionCurrentWork } from './structured-agent-session-current-work'
 import { shouldQueueStructuredAgentSessionSend } from './structured-agent-session-queued-messages'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session-journal-types'
@@ -276,5 +280,64 @@ export function structuredAgentSessionMutationDelegates(
     ) => readStructuredAgentSessionOptions(context(), sessionId, reader),
     settleLateDispatch: (input: Parameters<typeof settleStructuredAgentSessionLateDispatch>[1]) =>
       settleStructuredAgentSessionLateDispatch(context(), input)
+  }
+}
+
+const HOST_WORKSTREAM_PIPELINES_CALLER: StructuredAgentSessionCaller = {
+  callerKey: 'host:workstream-pipelines'
+}
+
+export type HostInitiatedSessionMutations = {
+  cancelTurn(
+    sessionId: string,
+    turnId?: string
+  ): Promise<AgentSessionMutationResult<AgentSessionCancelResult>>
+  sendTurn(
+    sessionId: string,
+    text: string
+  ): Promise<AgentSessionMutationResult<AgentSessionSendResult>>
+}
+
+/** Mutations initiated by host subsystems (such as workstream pipelines) on behalf of Quirky itself. */
+export function hostInitiatedSessionMutations(
+  context: StructuredAgentSessionMutationContext | (() => StructuredAgentSessionMutationContext)
+): HostInitiatedSessionMutations {
+  const resolveContext = (): StructuredAgentSessionMutationContext =>
+    typeof context === 'function' ? context() : context
+
+  return {
+    cancelTurn: (sessionId, turnId) => {
+      const ctx = resolveContext()
+      const fields = turnId !== undefined ? { turnId } : {}
+      const envelope: AgentSessionMutationEnvelope = {
+        sessionId,
+        clientOperationId: createStructuredAgentSessionOperationId(randomUUID, ctx.now()),
+        expectedRuntimeFence: ctx.deps.store.getRecord(sessionId)?.lease.runtimeFence ?? 1,
+        payloadFingerprint: computeAgentSessionPayloadFingerprint({
+          method: 'agentSession.cancel',
+          sessionId,
+          fields
+        })
+      }
+      return cancelStructuredAgentSessionTurn(ctx, HOST_WORKSTREAM_PIPELINES_CALLER, {
+        envelope,
+        ...(turnId !== undefined ? { turnId } : {})
+      })
+    },
+    sendTurn: (sessionId, text) => {
+      const ctx = resolveContext()
+      const body: AgentJournalMessageItem = {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text }]
+      }
+      const mutation = structuredAgentSessionMessageSendMutation({
+        sessionId,
+        clientOperationId: createStructuredAgentSessionOperationId(randomUUID, ctx.now()),
+        expectedRuntimeFence: ctx.deps.store.getRecord(sessionId)?.lease.runtimeFence ?? 1,
+        body
+      })
+      return sendStructuredAgentSessionTurn(ctx, HOST_WORKSTREAM_PIPELINES_CALLER, mutation)
+    }
   }
 }

@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import {
   WORKSTREAM_LIAISON_MOBILE_RPC_METHODS,
-  WORKSTREAM_LIAISON_RPC_METHODS
+  WORKSTREAM_LIAISON_RPC_METHODS,
+  WORKSTREAM_PIPELINE_RPC_METHODS
 } from '../../shared/fork-workstreams/workstream-rpc-contract'
 import { ALL_RPC_METHODS } from './rpc/methods'
 import { MOBILE_RPC_METHOD_ALLOWLIST } from './runtime-rpc/runtime-rpc-mobile-method-allowlist'
@@ -160,6 +161,15 @@ describe('mobile RPC allowlist', () => {
       const mobile = WORKSTREAM_LIAISON_MOBILE_RPC_METHODS.some((entry) => entry === method)
       expect(allowed.has(method), method).toBe(mobile)
       expect(registered.has(method), method).toBe(true)
+    }
+  })
+
+  it('registers all pipeline RPC methods without adding any to the mobile allowlist', () => {
+    const allowed = mobileRpcAllowlist()
+    const registered = registeredRuntimeMethods()
+    for (const method of WORKSTREAM_PIPELINE_RPC_METHODS) {
+      expect(registered.has(method), method).toBe(true)
+      expect(allowed.has(method), method).toBe(false)
     }
   })
 

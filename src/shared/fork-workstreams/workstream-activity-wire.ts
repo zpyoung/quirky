@@ -1,8 +1,12 @@
-import { LIAISON_ACTIVITY_KIND_VALUES } from './workstream-schema'
+import { LIAISON_ACTIVITY_KIND_VALUES, PIPELINE_ACTIVITY_KIND_VALUES } from './workstream-schema'
+import type { PipelineActivityKind } from './workstream-pipeline-types'
 import type { ActivityEntry, LiaisonActivityKind, Workstream } from './workstream-types'
-
 function isLiaisonActivityKind(kind: string): kind is LiaisonActivityKind {
   return LIAISON_ACTIVITY_KIND_VALUES.some((candidate) => candidate === kind)
+}
+
+function isPipelineActivityKind(kind: string): kind is PipelineActivityKind {
+  return PIPELINE_ACTIVITY_KIND_VALUES.some((candidate) => candidate === kind)
 }
 
 /**
@@ -11,10 +15,13 @@ function isLiaisonActivityKind(kind: string): kind is LiaisonActivityKind {
  * real kind.
  */
 export function projectActivityForWire(entry: ActivityEntry): ActivityEntry {
-  if (!isLiaisonActivityKind(entry.kind)) {
-    return entry
+  if (isLiaisonActivityKind(entry.kind)) {
+    return { ...entry, kind: 'milestone', liaisonKind: entry.kind }
   }
-  return { ...entry, kind: 'milestone', liaisonKind: entry.kind }
+  if (isPipelineActivityKind(entry.kind)) {
+    return { ...entry, kind: 'milestone', pipelineKind: entry.kind }
+  }
+  return entry
 }
 
 export function projectWorkstreamForWire(workstream: Workstream): Workstream {

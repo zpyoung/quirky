@@ -1,7 +1,15 @@
 import type { StateCreator } from 'zustand'
 import { WORKSTREAMS_RUNTIME_CAPABILITY } from '../../../shared/fork-workstreams/capability'
+import { effectiveRelaunches } from '../../../shared/fork-workstreams/pipeline-stage-rules'
+import type { Decision } from '../../../shared/fork-workstreams/workstream-decision-types'
+import type {
+  PipelineLibraryEntry,
+  PipelineRun,
+  PipelineStage
+} from '../../../shared/fork-workstreams/workstream-pipeline-types'
 import type { Workstream } from '../../../shared/fork-workstreams/workstream-types'
-import type { IssueStatus } from '../../../shared/issues/issue-types'
+import type { IssueKind, IssueStatus } from '../../../shared/issues/issue-types'
+import type { WorkstreamStageSummary } from './workstream-selectors'
 import type { AppState } from '../store/types'
 import { sweepSupersededOrchestratorTabs } from './workstream-orchestrator-tabs'
 import {
@@ -23,7 +31,7 @@ import {
  */
 export type NewWorkstreamModalData = {
   trackerKey?: string
-  quirkyIssue?: { id: string; title: string; status: IssueStatus }
+  quirkyIssue?: { id: string; title: string; status: IssueStatus; kind?: IssueKind }
 }
 /** Data for the `close-workstream` modal. */
 export type CloseWorkstreamModalData = { workstreamId: string }
@@ -32,6 +40,7 @@ export type CloseWorkstreamModalData = { workstreamId: string }
 export type WorkstreamDashboardSheet =
   | { kind: 'decision'; workstreamId: string; decisionId: string }
   | { kind: 'rules'; workstreamId: string }
+  | { kind: 'stage'; workstreamId: string; stageId: string }
 
 /** The fixed tab the workstream dashboard view shows. */
 export type WorkstreamDashboardTab = 'dashboard' | 'liaison' | 'orchestrator'
@@ -45,6 +54,10 @@ export type WorkstreamsSlice = {
   /** True once the first hydration settled, including when no bridge exists. */
   workstreamsHydrated: boolean
   hydrateWorkstreams: () => Promise<void>
+  /** Pipelines from this host's profile library, valid and invalid entries alike. */
+  pipelines: PipelineLibraryEntry[]
+  pipelinesHydrated: boolean
+  hydratePipelines: () => Promise<void>
   /** Refetches one workstream from its owning host; archived ones leave the store. */
   applyWorkstream: (id: string) => Promise<void>
   /**
@@ -68,6 +81,7 @@ export type WorkstreamsSlice = {
   workstreamDashboardSheet: WorkstreamDashboardSheet | null
   openDecisionDetail: (workstreamId: string, decisionId: string) => void
   openStandingRules: (workstreamId: string) => void
+  openStageDetail: (workstreamId: string, stageId: string) => void
   closeWorkstreamDashboardSheet: () => void
 }
 
@@ -111,6 +125,93 @@ export function selectWorkstreamHostEnvironmentIds(
           ?.status?.capabilities?.includes(WORKSTREAMS_RUNTIME_CAPABILITY) === true
     )
     .map((environment) => environment.id)
+}
+
+/** Latest non-skipped stage before `beforeStageId` (or end) that left a handoff note. */
+export function selectLatestNonSkippedHandoff(
+  run: PipelineRun,
+  beforeStageId?: string
+): { stage: PipelineStage; note: string } | null {
+  const stages = run.definition.stages
+  const beforeIndex = beforeStageId ? stages.findIndex((stage) => stage.id === beforeStageId) : -1
+  const endIndex = beforeIndex === -1 ? stages.length : beforeIndex
+  for (let i = endIndex - 1; i >= 0; i -= 1) {
+    const stage = stages[i]
+    const state = run.stages[stage.id]
+    if (!state || state.status === 'skipped' || !state.handoffNote) {
+      continue
+    }
+    return { stage, note: state.handoffNote }
+  }
+  return null
+}
+
+/** Decisions in the current pipeline run linked to `stageId`. */
+export function selectStageDecisions(workstream: Workstream, stageId: string): readonly Decision[] {
+  const runId = workstream.pipelineRun?.id
+  if (!runId) {
+    return []
+  }
+  return (workstream.decisions ?? []).filter(
+    (d) => d.stage?.pipelineRunId === runId && d.stage.stageId === stageId
+  )
+}
+
+export type StageStuckSummary = {
+  summary: string
+  since: string
+  relaunches: number
+  maxRelaunches: number
+  fromDecision: boolean
+}
+
+/** Stuck-session summary for an active stage when a stuck decision or recent `stage-stuck` event exists. */
+export function selectStageStuckSummary(
+  workstream: Workstream,
+  summary: WorkstreamStageSummary
+): StageStuckSummary | null {
+  const { run, stage, state } = summary
+  if (state.status === 'passed' || state.status === 'skipped' || state.status === 'waiting') {
+    return null
+  }
+  const maxRelaunches = effectiveRelaunches(stage, state)
+  const stuckDecision = (workstream.decisions ?? []).find(
+    (d) =>
+      d.state !== 'settled' &&
+      d.stage?.pipelineRunId === run.id &&
+      d.stage.stageId === stage.id &&
+      (d.stage.kind === 'stuck-hard-limit' ||
+        d.stage.kind === 'unanswered-question' ||
+        d.stage.kind === 'relaunches-exhausted')
+  )
+  if (stuckDecision) {
+    return {
+      summary: stuckDecision.presented?.question ?? stuckDecision.question,
+      since: stuckDecision.createdAt,
+      relaunches: state.relaunches,
+      maxRelaunches,
+      fromDecision: true
+    }
+  }
+  const openedMs = state.openedAt ? Date.parse(state.openedAt) : Number.NEGATIVE_INFINITY
+  for (let i = workstream.activity.length - 1; i >= 0; i -= 1) {
+    const entry = workstream.activity[i]
+    const atMs = Date.parse(entry.at)
+    if (!Number.isNaN(openedMs) && !Number.isNaN(atMs) && atMs < openedMs) {
+      break
+    }
+    const kind = entry.pipelineKind ?? entry.kind
+    if (kind === 'stage-stuck' && (entry.subject === null || entry.subject === stage.id)) {
+      return {
+        summary: entry.summary,
+        since: entry.at,
+        relaunches: state.relaunches,
+        maxRelaunches,
+        fromDecision: false
+      }
+    }
+  }
+  return null
 }
 
 export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsSlice> = (
@@ -266,6 +367,21 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
     liveWorkerCountById: {},
     workstreamOwnerEnvironmentById: {},
     workstreamsHydrated: false,
+    pipelines: [],
+    pipelinesHydrated: false,
+    hydratePipelines: async () => {
+      const bridge = getWorkstreamsBridge()
+      if (!bridge || typeof bridge.pipelineList !== 'function') {
+        set({ pipelinesHydrated: true })
+        return
+      }
+      try {
+        const { pipelines } = await bridge.pipelineList({})
+        set({ pipelines, pipelinesHydrated: true })
+      } catch {
+        set({ pipelinesHydrated: true })
+      }
+    },
     hydrateWorkstreams: async () => {
       const pushedDuringHydration = new Set<string>()
       pendingHydrations.add(pushedDuringHydration)
@@ -364,6 +480,8 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
       set({ workstreamDashboardSheet: { kind: 'decision', workstreamId, decisionId } }),
     openStandingRules: (workstreamId) =>
       set({ workstreamDashboardSheet: { kind: 'rules', workstreamId } }),
+    openStageDetail: (workstreamId, stageId) =>
+      set({ workstreamDashboardSheet: { kind: 'stage', workstreamId, stageId } }),
     closeWorkstreamDashboardSheet: () => set({ workstreamDashboardSheet: null })
   }
 }

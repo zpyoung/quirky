@@ -9,7 +9,6 @@
 // WHY ASYNC: a snapshot walks the work tree. Nothing here sits on a write's path: a commit is
 // scanned synchronously for what is new, and the git work and the follow-up write run after it.
 
-import { realpath } from 'node:fs/promises'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalCursor,
@@ -22,7 +21,11 @@ import type { TurnChangesFile } from '../../../shared/agent-session-journal-v1-i
 import type { AgentSessionWorkspaceKind } from '../../../shared/agent-session-record'
 import { readAgentJournalTurn } from '../../../shared/agent-session-turn-record'
 import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
-import { listTreeChanges, snapshotWorkspaceTree } from '../../git/turn-tree-snapshot'
+import {
+  listTreeChanges,
+  snapshotWorkspaceTree,
+  type WorkspaceTreeSnapshot
+} from '../../git/turn-tree-snapshot'
 import type { JournalItemLinkageVisitor } from '../agent-session-journal/journal-store-contracts'
 import { deriveTestResult } from '../agent-session-timeline/test-result-derivation'
 import {
@@ -40,7 +43,14 @@ import { resolveAgentSessionLaunchDirectory } from '../../runtime/agent-session-
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
 import { structuredAgentSessionConversationFence } from './structured-agent-session-provider-child'
-
+import {
+  createTurnObserverNotifier,
+  extractEditedOutside,
+  getHostTurnObserverListener,
+  resolveTurnWorkspaceRoots,
+  type TurnObserverListener,
+  type TurnObserverNotifier
+} from './turn-observer-listener'
 /** The part of a journal the observer reads and writes. */
 export type TurnObserverJournal = {
   cursor(): AgentJournalCursor
@@ -58,6 +68,9 @@ export type TurnObserverWorkspace = {
   kind: AgentSessionWorkspaceKind
 }
 
+export type { TurnObserverListener, TurnObserverUnattributedReason } from './turn-observer-listener'
+export { registerHostTurnObserverListener } from './turn-observer-listener'
+
 export type StructuredAgentSessionTurnObserverDeps = {
   /** Where the session's agent runs; null when this host has no directory for it. */
   workspace: (sessionId: string) => Promise<TurnObserverWorkspace | null>
@@ -68,12 +81,13 @@ export type StructuredAgentSessionTurnObserverDeps = {
   canWrite?: () => boolean
   snapshot?: typeof snapshotWorkspaceTree
   changes?: typeof listTreeChanges
+  turnListener?: TurnObserverListener
 }
 
 type TurnBefore =
   | { kind: 'tree'; directory: string; tree: string; head?: string }
   | { kind: 'plain-folder'; directory: string }
-  | { kind: 'failed'; reason: string }
+  | { kind: 'failed'; directory?: string; reason: string }
   | { kind: 'none' }
 
 type WatchedTurn = { turnId: string; before: Promise<TurnBefore> }
@@ -84,16 +98,22 @@ type SessionState = {
   epoch: string
   sequence: number
   turns: Map<string, WatchedTurn>
+  unstartedTurns: Map<string, string>
   tests: Map<string, AgentJournalTurnScope>
 }
-
 const MAX_OBSERVED_SESSIONS = 64
 
 export class StructuredAgentSessionTurnObserver {
   private readonly states = new Map<string, SessionState>()
   private readonly pending = new Set<Promise<void>>()
+  private readonly notifier: TurnObserverNotifier
 
-  constructor(private readonly deps: StructuredAgentSessionTurnObserverDeps) {}
+  constructor(private readonly deps: StructuredAgentSessionTurnObserverDeps) {
+    this.notifier = createTurnObserverNotifier(
+      () => this.deps.turnListener,
+      () => this.deps.logger
+    )
+  }
 
   /** Resolves once every snapshot and write started so far has finished. */
   async idle(): Promise<void> {
@@ -129,11 +149,24 @@ export class StructuredAgentSessionTurnObserver {
       state.epoch !== cursor.epoch ||
       cursor.sequence < state.sequence
     ) {
+      const unstartedTurns = new Map<string, string>()
+      if (this.deps.turnListener) {
+        journal.visitItemsWithLinkage((itemId, _sequence, body, attribution) => {
+          if (!isRootAgentJournalItem(attribution)) {
+            return
+          }
+          const turn = readAgentJournalTurn(body)
+          if (turn?.state === 'running') {
+            unstartedTurns.set(itemId, turn.turnId)
+          }
+        })
+      }
       this.remember(sessionId, {
         journalRef: new WeakRef(journal),
         epoch: cursor.epoch,
         sequence: cursor.sequence,
         turns: new Map(),
+        unstartedTurns,
         tests: new Map()
       })
       return
@@ -157,7 +190,17 @@ export class StructuredAgentSessionTurnObserver {
       0,
       Math.max(0, this.states.size - MAX_OBSERVED_SESSIONS)
     )) {
+      const evicted = this.states.get(oldest)
       this.states.delete(oldest)
+      if (evicted) {
+        this.notifier.evicted(
+          this.deps.workspace,
+          oldest,
+          evicted.turns.values(),
+          evicted.unstartedTurns.values(),
+          (work) => this.track(work)
+        )
+      }
     }
   }
 
@@ -174,6 +217,23 @@ export class StructuredAgentSessionTurnObserver {
       state.turns.delete(turnItemId)
       if (turn) {
         this.track(this.finishTurn(sessionId, state, turnItemId, watched))
+      }
+    }
+    for (const [turnItemId, turnId] of state.unstartedTurns) {
+      const turn = readAgentJournalTurn(journal.itemBody(turnItemId) ?? undefined)
+      if (turn?.state === 'running') {
+        continue
+      }
+      state.unstartedTurns.delete(turnItemId)
+      if (turn && this.deps.turnListener) {
+        this.track(
+          this.notifier.unattributedResolved(
+            this.deps.workspace,
+            sessionId,
+            turn.turnId || turnId,
+            'no-start-snapshot'
+          )
+        )
       }
     }
     for (const [toolItemId, scope] of state.tests) {
@@ -198,9 +258,18 @@ export class StructuredAgentSessionTurnObserver {
     const turn = readAgentJournalTurn(body)
     if (turn) {
       if (turn.state === 'running') {
-        const before = this.snapshotBefore(sessionId)
+        const before = this.snapshotBefore(sessionId, turn.turnId)
         this.track(before)
         state.turns.set(itemId, { turnId: turn.turnId, before })
+      } else if (this.deps.turnListener) {
+        this.track(
+          this.notifier.unattributedResolved(
+            this.deps.workspace,
+            sessionId,
+            turn.turnId,
+            'no-start-snapshot'
+          )
+        )
       }
       return
     }
@@ -230,24 +299,34 @@ export class StructuredAgentSessionTurnObserver {
     return result.state === 'running' ? 'running' : 'final'
   }
 
-  private snapshotBefore(sessionId: string): Promise<TurnBefore> {
-    return this.resolveBefore(sessionId).catch((error: unknown) => ({
+  private snapshotBefore(sessionId: string, turnId: string): Promise<TurnBefore> {
+    let resolvedDirectory: string | undefined
+    return this.resolveBefore(sessionId, turnId, (dir) => {
+      resolvedDirectory = dir
+    }).catch((error: unknown) => ({
       kind: 'failed' as const,
+      ...(resolvedDirectory !== undefined ? { directory: resolvedDirectory } : {}),
       reason: error instanceof Error ? error.message : String(error)
     }))
   }
 
-  private async resolveBefore(sessionId: string): Promise<TurnBefore> {
+  private async resolveBefore(
+    sessionId: string,
+    turnId: string,
+    onDirectory: (directory: string) => void
+  ): Promise<TurnBefore> {
     const workspace = await this.deps.workspace(sessionId)
     if (!workspace) {
       return { kind: 'none' }
     }
+    onDirectory(workspace.directory)
+    this.notifier.started(sessionId, turnId, workspace.directory)
     const snapshot = await (this.deps.snapshot ?? snapshotWorkspaceTree)(workspace.directory)
     if ('tree' in snapshot) {
       return { kind: 'tree', directory: workspace.directory, ...snapshot }
     }
     if ('failed' in snapshot) {
-      return { kind: 'failed', reason: snapshot.failed }
+      return { kind: 'failed', directory: workspace.directory, reason: snapshot.failed }
     }
     // A worktree is always a repository, so one that is not has nothing to list.
     return workspace.kind === 'folder'
@@ -267,28 +346,66 @@ export class StructuredAgentSessionTurnObserver {
     }
     if (before.kind === 'failed') {
       this.warnSnapshotFailed(sessionId, watched.turnId, before.reason)
+      if (before.directory !== undefined) {
+        this.notifier.unattributed(sessionId, watched.turnId, before.directory, 'snapshot-failed')
+      }
       return
     }
     const scope: AgentJournalTurnScope = { kind: 'turn', turnItemId }
     const items = this.turnItems(state, turnItemId)
+    const editedPaths = items.flatMap(editedPathsOfItem)
+    const roots = await resolveTurnWorkspaceRoots(before.directory)
+    const editedOutside = await extractEditedOutside(editedPaths, before.directory, roots)
     if (before.kind === 'plain-folder') {
-      const body = editToolTurnChanges(
-        watched.turnId,
-        editToolFiles(items.flatMap(editedPathsOfItem), before.directory)
-      )
+      const files = editToolFiles(editedPaths, before.directory)
+      const body = editToolTurnChanges(watched.turnId, files)
       if (body) {
         await this.append(sessionId, state, turnChangesIdentity(watched.turnId), body, scope)
       }
+      if (this.deps.turnListener) {
+        const evidence = turnWriteEvidence(items)
+        if (evidence.writesBeyondEditTools) {
+          this.notifier.unattributed(
+            sessionId,
+            watched.turnId,
+            before.directory,
+            'shell-writes-in-folder'
+          )
+        } else if (files.length > 0 || editedOutside.length > 0) {
+          this.notifier.attributed(
+            sessionId,
+            watched.turnId,
+            before.directory,
+            files,
+            editedOutside
+          )
+        }
+      }
       return
     }
-    const after = await (this.deps.snapshot ?? snapshotWorkspaceTree)(before.directory)
+    let after: WorkspaceTreeSnapshot
+    try {
+      after = await (this.deps.snapshot ?? snapshotWorkspaceTree)(before.directory)
+    } catch (error) {
+      this.warnSnapshotFailed(
+        sessionId,
+        watched.turnId,
+        error instanceof Error ? error.message : String(error)
+      )
+      this.notifier.unattributed(sessionId, watched.turnId, before.directory, 'snapshot-failed')
+      return
+    }
     if (!('tree' in after)) {
       if ('failed' in after) {
         this.warnSnapshotFailed(sessionId, watched.turnId, after.failed)
       }
+      this.notifier.unattributed(sessionId, watched.turnId, before.directory, 'snapshot-failed')
       return
     }
     if (after.tree === before.tree) {
+      if (editedOutside.length > 0) {
+        this.notifier.attributed(sessionId, watched.turnId, before.directory, [], editedOutside)
+      }
       return
     }
     const changes = this.deps.changes ?? listTreeChanges
@@ -301,6 +418,7 @@ export class StructuredAgentSessionTurnObserver {
         watched.turnId,
         error instanceof Error ? error.message : String(error)
       )
+      this.notifier.unattributed(sessionId, watched.turnId, before.directory, 'snapshot-failed')
       return
     }
     const evidence = turnWriteEvidence(items)
@@ -321,16 +439,12 @@ export class StructuredAgentSessionTurnObserver {
         }
       }
     }
-    const roots = [before.directory, await realpath(before.directory).catch(() => before.directory)]
-    const body = gitTreeTurnChanges(
-      watched.turnId,
-      before.tree,
-      after.tree,
-      attributeTurnChanges(files, evidence, roots, headChanges)
-    )
+    const attributed = attributeTurnChanges(files, evidence, roots, headChanges)
+    const body = gitTreeTurnChanges(watched.turnId, before.tree, after.tree, attributed)
     if (body) {
       await this.append(sessionId, state, turnChangesIdentity(watched.turnId), body, scope)
     }
+    this.notifier.attributed(sessionId, watched.turnId, before.directory, attributed, editedOutside)
   }
 
   private turnItems(state: SessionState, turnItemId: string): AgentJournalItemBody[] {
@@ -418,6 +532,9 @@ export function createHostTurnObserver(
     canWrite: () => !deps().store.readOnly,
     get logger() {
       return deps().logger
+    },
+    get turnListener() {
+      return getHostTurnObserverListener()
     }
   })
 }

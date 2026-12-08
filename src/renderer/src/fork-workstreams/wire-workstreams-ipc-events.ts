@@ -3,7 +3,7 @@ import { getWorkstreamsBridge } from './workstreams-bridge-access'
 import type { AppState } from '@/store/types'
 
 type WorkstreamsStoreState = Pick<WorkstreamsSlice, 'hydrateWorkstreams' | 'applyWorkstream'> &
-  Partial<Pick<WorkstreamsSlice, 'sweepOrchestratorTabs'>> &
+  Partial<Pick<WorkstreamsSlice, 'sweepOrchestratorTabs' | 'hydratePipelines'>> &
   Partial<
     Pick<AppState, 'runtimeEnvironments' | 'runtimeStatusByEnvironmentId' | 'unifiedTabsByWorktree'>
   >
@@ -45,6 +45,13 @@ export function wireWorkstreamsIpcEvents(store: WorkstreamsStore): () => void {
         void store.getState().applyWorkstream(id)
       })
     )
+    if (typeof bridge.onPipelinesChanged === 'function') {
+      unsubscribes.push(
+        bridge.onPipelinesChanged(() => {
+          void store.getState().hydratePipelines?.()
+        })
+      )
+    }
   }
   let hostSignature = pairedHostSignature(initial)
   let seenTabs = initial.unifiedTabsByWorktree
@@ -64,6 +71,7 @@ export function wireWorkstreamsIpcEvents(store: WorkstreamsStore): () => void {
     )
   }
   void initial.hydrateWorkstreams()
+  void initial.hydratePipelines?.()
   return () => {
     for (const unsubscribe of unsubscribes) {
       unsubscribe()
