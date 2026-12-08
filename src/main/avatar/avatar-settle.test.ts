@@ -1,11 +1,18 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import type { AvatarRule, InboxItem, InboxItemKind } from '../../shared/avatar/avatar-types'
+import {
+  AVATAR_DELIVERY_DEADLINE_MS,
+  type AvatarRule,
+  type InboxItem,
+  type InboxItemKind
+} from '../../shared/avatar/avatar-types'
 import { AvatarDatabase } from './avatar-database'
 import { AvatarGateError } from './avatar-gate'
+import { AvatarHold } from './avatar-hold'
+import { createInboxStoreHoldPersistence } from './avatar-hold-persistence'
 import { REMOTE_HOST, inboxItem } from './avatar-gate.test-fixture'
 import type { AvatarItemActionRunner } from './avatar-item-actions'
 import { AvatarPass } from './avatar-pass'
@@ -193,6 +200,52 @@ describe('avatar_settle', () => {
       expect(stores.log.list().map((entry) => entry.kind)).toEqual(['settled-for-you'])
     })
   }
+
+  it('refuses to settle an item you already claimed, without running its action', async () => {
+    const saved = save({ kind: 'ask', holdKey: 'ask:local:ask_1' })
+    stores.inbox.transition([saved.id], ['held'], (current) => ({
+      ...current,
+      resolution: { by: 'you', reason: 'answered', at: 1 }
+    }))
+    expect(await settleError(saved.id, confirmedRule(), { optionId: 'keep' })).toMatchObject({
+      code: 'avatar_cannot_settle',
+      detail: { reason: 'item-not-open' }
+    })
+    expect(runner.actions()).toEqual([])
+    expect(stores.inbox.get(saved.id)).toMatchObject({
+      state: 'held',
+      resolution: { by: 'you' }
+    })
+  })
+
+  it('refuses your answer to an item the avatar is settling, and keeps the rule resolution', async () => {
+    const saved = save({ kind: 'ask', holdKey: 'ask:local:ask_1' })
+    let answered: unknown
+    const slowRun: AvatarItemActionRunner = async (hostId, method, params) => {
+      if (method === 'ask.answer') {
+        answered = await settlement
+          .answer({ itemId: saved.id, optionId: 'drop' }, runner.run)
+          .catch((caught: unknown) => caught)
+      }
+      return runner.run(hostId, method, params)
+    }
+    const slowSettlement = new AvatarSettlement({
+      stores,
+      rpc: { call: slowRun, isPairedHost: () => true, pairedHostIds: () => [REMOTE_HOST] },
+      hold: { release: vi.fn(async () => ({ items: [] })) }
+    })
+    await slowSettlement.run(
+      'avatar_settle',
+      { itemId: saved.id, ruleId: confirmedRule(), answer: { optionId: 'keep' } },
+      { sessionId: 's', turn: null }
+    )
+    expect(answered).toBeInstanceOf(AvatarSettlementError)
+    expect(runner.actions()).toEqual(['ask.answer'])
+    expect(stores.inbox.get(saved.id)).toMatchObject({
+      state: 'settled',
+      resolution: { by: 'rule' }
+    })
+  })
 
   it("answers a select ask with the chosen option's value and label", async () => {
     const saved = save({ kind: 'ask', holdKey: 'ask:local:ask_1' })
@@ -389,6 +442,135 @@ describe('avatar_settle', () => {
     ).rejects.toThrow('loop service down')
     expect(stores.inbox.get(saved.id)?.state).toBe('held')
   })
+})
+
+describe('a claimed item the hold delivers directly while its action is pending', () => {
+  const NOW = Date.UTC(2026, 11, 8, 9, 0, 0)
+  const LEASE_MS = AVATAR_DELIVERY_DEADLINE_MS * 4
+
+  const DELIVERIES = [
+    {
+      name: 'hold deadline',
+      deliver: (hold: AvatarHold) => {
+        hold.setPresence({ avatarHostId: 'desktop', expiresAt: NOW + LEASE_MS })
+        vi.advanceTimersByTime(AVATAR_DELIVERY_DEADLINE_MS + 1)
+      }
+    },
+    { name: 'lease expiry', deliver: (hold: AvatarHold) => hold.setPresence(null) }
+  ]
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function heldAsk(): { hold: AvatarHold; itemId: string } {
+    const hold = new AvatarHold({
+      hostId: AVATAR_LOCAL_HOST_ID,
+      persistence: createInboxStoreHoldPersistence(stores.inbox),
+      deliver: async () => true,
+      hasReceipt: () => false,
+      warn: () => {}
+    })
+    hold.start()
+    hold.setPresence({ avatarHostId: 'desktop', expiresAt: NOW + LEASE_MS })
+    hold.offer({
+      kind: 'ask',
+      source: { kind: 'ask', id: 'ask_1' },
+      originalText: 'Which database?',
+      floor: null,
+      blocked: false,
+      informational: false,
+      holdKey: 'ask:local:ask_1',
+      directNotice: { channel: 'native', request: null }
+    })
+    const [held] = hold.items(['held'])
+    return { hold, itemId: held?.id ?? '' }
+  }
+
+  function settlementOver(hold: AvatarHold, run: AvatarItemActionRunner): AvatarSettlement {
+    return new AvatarSettlement({
+      stores,
+      rpc: { call: run, isPairedHost: () => true, pairedHostIds: () => [REMOTE_HOST] },
+      hold
+    })
+  }
+
+  for (const delivery of DELIVERIES) {
+    it(`releases a failed settlement's claim after the ${delivery.name} delivered the item`, async () => {
+      const { hold, itemId } = heldAsk()
+      const failing = settlementOver(hold, async (hostId, method, params) => {
+        if (method !== 'ask.answer') {
+          return runner.run(hostId, method, params)
+        }
+        delivery.deliver(hold)
+        throw new Error('ask service down')
+      })
+
+      await expect(
+        failing.run(
+          'avatar_settle',
+          { itemId, ruleId: confirmedRule(), answer: { optionId: 'keep' } },
+          { sessionId: 's', turn: null }
+        )
+      ).rejects.toThrow('ask service down')
+
+      expect(stores.inbox.get(itemId)).toMatchObject({
+        state: 'delivered-direct',
+        resolution: null
+      })
+      const retried = await settlementOver(hold, runner.run).answer(
+        { itemId, optionId: 'drop' },
+        runner.run
+      )
+      expect(retried.item.state).toBe('resolved')
+    })
+
+    it(`releases a failed answer's claim after the ${delivery.name} delivered the item`, async () => {
+      const { hold, itemId } = heldAsk()
+      const answering = settlementOver(hold, runner.run)
+
+      await expect(
+        answering.answer({ itemId, optionId: 'keep' }, async (hostId, method, params) => {
+          if (method !== 'ask.answer') {
+            return runner.run(hostId, method, params)
+          }
+          delivery.deliver(hold)
+          throw new Error('ask service down')
+        })
+      ).rejects.toThrow('ask service down')
+
+      expect(stores.inbox.get(itemId)).toMatchObject({
+        state: 'delivered-direct',
+        resolution: null
+      })
+      const retried = await answering.answer({ itemId, optionId: 'drop' }, runner.run)
+      expect(retried.item.state).toBe('resolved')
+    })
+
+    it(`settles a claimed item the ${delivery.name} delivered while the action succeeded`, async () => {
+      const { hold, itemId } = heldAsk()
+      const settling = settlementOver(hold, async (hostId, method, params) => {
+        if (method === 'ask.answer') {
+          delivery.deliver(hold)
+        }
+        return runner.run(hostId, method, params)
+      })
+
+      await settling.run(
+        'avatar_settle',
+        { itemId, ruleId: confirmedRule(), answer: { optionId: 'keep' } },
+        { sessionId: 's', turn: null }
+      )
+
+      expect(stores.inbox.get(itemId)).toMatchObject({
+        state: 'settled',
+        resolution: { by: 'rule' }
+      })
+    })
+  }
 })
 
 describe('avatar.answer', () => {

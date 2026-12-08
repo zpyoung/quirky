@@ -50,7 +50,9 @@ function hostState(
 /**
  * Follows one ledger host's `needsYou.subscribe` stream and keeps its slot in the store current.
  * A stream with no cursor replays every open item before `ready`, so that replay replaces what was
- * held; a resumed one applies its changes on top. After a `gap` it rereads the snapshot and
+ * held; a resumed one applies its changes on top. A cursor is kept only once the replay is
+ * complete, so an interrupted replay starts over instead of resuming past items it never published.
+ * After a `gap` it rereads the snapshot and
  * subscribes again from scratch.
  */
 function followLedgerHost(host: NeedsYouHostRef, target: RuntimeClientTarget): HostController {
@@ -109,7 +111,9 @@ function followLedgerHost(host: NeedsYouHostRef, target: RuntimeClientTarget): H
       void recover()
       return
     }
-    cursor = frame.cursor
+    if (replay === null || frame.type === 'ready') {
+      cursor = frame.cursor
+    }
     if (frame.type === 'ready') {
       reopenDelay = REOPEN_DELAY_MS
       if (replay !== null) {

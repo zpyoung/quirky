@@ -2,14 +2,12 @@ import { z } from 'zod'
 import { ruleScopeSchema, avatarTargetSchema } from '../../shared/avatar/avatar-schema'
 import {
   AVATAR_RULE_CONDITION_VALUES,
-  REMOVAL_CONDITIONS,
   type AvatarRuleCondition
 } from '../../shared/avatar/avatar-floor-lifting'
 import {
   ruleLimitSuffix,
   ruleProposalSuffix,
   scopeNeedsItemHost,
-  scopeSpecificity,
   settleRefusal,
   settleableKinds,
   type AvatarRuleContext
@@ -28,6 +26,7 @@ import {
   type RuleScope
 } from '../../shared/avatar/avatar-types'
 import type { AvatarRpcErrorCode } from '../../shared/rpc-contract/avatar-params'
+import type { NeedsYouResolution } from '../../shared/needs-you/needs-you-types'
 import { getNeedsYouLedger } from '../needs-you/needs-you-ledger'
 import { createTimeOrderedId } from '../time-ordered-id'
 import {
@@ -43,7 +42,7 @@ import {
   type AvatarItemActionRunner,
   type AvatarItemAnswer
 } from './avatar-item-actions'
-import { parseApprovedCommand, patternScriptDigest } from './avatar-command-pattern'
+import { confirmedRuleAction, scopeNarrowsOrEquals } from './avatar-rule-confirmation'
 import { AVATAR_LOCAL_HOST_ID, isLocalAvatarHost, type AvatarRpcPort } from './avatar-rpc-port'
 import type { AvatarStores } from './avatar-stores'
 import { resolveInboxItemRuleContext } from './avatar-target-resolution'
@@ -76,6 +75,7 @@ export type AvatarSettlementDeps = {
   now?: () => number
 }
 
+/** The hold's deadline or lease end can move a claimed item between these while its action runs. */
 const ANSWERABLE_STATES: readonly InboxItemState[] = [
   'direct',
   'held',
@@ -121,31 +121,6 @@ function cannotSettle(reason: string, detail: Record<string, unknown> = {}): Ava
     reason,
     ...detail
   })
-}
-
-/** True when a confirmed pattern asks for the same or less than the proposed one. */
-function patternNarrows(current: ActionRulePattern | undefined, next: ActionRulePattern): boolean {
-  if (current === undefined || current.kind !== next.kind) {
-    return false
-  }
-  if (current.kind === 'tool') {
-    return current.value === next.value
-  }
-  const wanted = parseApprovedCommand(current.value)
-  const proposed = parseApprovedCommand(next.value)
-  return (
-    'argv' in wanted &&
-    'argv' in proposed &&
-    wanted.argv.every((token, index) => proposed.argv[index] === token)
-  )
-}
-
-/** True when `next` covers the same ground as `current` or less. */
-function scopeNarrowsOrEquals(current: RuleScope, next: RuleScope): boolean {
-  if (next.kind === current.kind) {
-    return next.id === current.id
-  }
-  return scopeSpecificity(next) > scopeSpecificity(current)
 }
 
 /**
@@ -229,6 +204,10 @@ export class AvatarSettlement implements AvatarInHostPort {
     ) {
       throw cannotSettle('not-forwarded', { itemId: item.id })
     }
+    const resolution: NeedsYouResolution = { by: 'rule', ruleId: rule.id, at: this.now() }
+    if (!this.claimItem(item.id, ['held', 'batched'], resolution)) {
+      throw cannotSettle('item-not-open', { itemId: item.id })
+    }
     let actions: string[]
     try {
       actions = await runItemAction(
@@ -238,16 +217,17 @@ export class AvatarSettlement implements AvatarInHostPort {
         'settle'
       )
     } catch (error) {
+      this.releaseClaim(item.id, resolution)
       if (error instanceof AvatarItemActionError) {
         throw cannotSettle(error.reason, { itemId: item.id })
       }
       throw error
     }
-    const [settled] = stores.inbox.transition([item.id], ['held', 'batched'], (current) => ({
+    const [settled] = stores.inbox.transition([item.id], ANSWERABLE_STATES, (current) => ({
       ...current,
       state: 'settled',
       settledBy: { ruleId: rule.id, actions },
-      resolution: { by: 'rule', ruleId: rule.id, at: this.now() }
+      resolution: current.resolution ?? resolution
     }))
     await this.deps.hold.release([item.id], 'settled')
     getNeedsYouLedger()?.publish(item.id)
@@ -368,24 +348,33 @@ export class AvatarSettlement implements AvatarInHostPort {
       ...(params.optionId === undefined ? {} : { optionId: params.optionId }),
       ...(params.text === undefined ? {} : { text: params.text })
     }
+    const answerableFrom = item.kind === 'reopened' ? [item.state] : ANSWERABLE_STATES
+    const claimed: NeedsYouResolution = { by: 'you', reason: 'answered', at: this.now() }
+    const ownsClaim = (item.resolution ?? null) === null
+    if (
+      ownsClaim ? !this.claimItem(item.id, answerableFrom, claimed) : item.resolution?.by !== 'you'
+    ) {
+      throw new AvatarSettlementError('item_state', 'That item is already settled or resolved.', {
+        state: item.state
+      })
+    }
     let actions: string[]
     try {
       actions = await runItemAction(run, item, answer, 'user')
     } catch (error) {
+      if (ownsClaim) {
+        this.releaseClaim(item.id, claimed)
+      }
       if (error instanceof AvatarItemActionError) {
         throw new AvatarSettlementError('item_state', error.message, { reason: error.reason })
       }
       throw error
     }
-    const [resolved] = stores.inbox.transition(
-      [item.id],
-      item.kind === 'reopened' ? [item.state] : ANSWERABLE_STATES,
-      (current) => ({
-        ...current,
-        state: 'resolved',
-        resolution: current.resolution ?? { by: 'you', reason: 'answered', at: this.now() }
-      })
-    )
+    const [resolved] = stores.inbox.transition([item.id], ANSWERABLE_STATES, (current) => ({
+      ...current,
+      state: 'resolved',
+      resolution: current.resolution ?? claimed
+    }))
     if (item.state === 'held') {
       await this.deps.hold.release([item.id], 'resolved-elsewhere')
     }
@@ -482,7 +471,11 @@ export class AvatarSettlement implements AvatarInHostPort {
         'Confirming may only narrow the kinds the rule covers.'
       )
     }
-    const action = this.confirmedAction(current, params)
+    const confirmed = confirmedRuleAction(current, params, this.deps.repoPath)
+    if (!confirmed.ok) {
+      throw new AvatarSettlementError('rule_scope', confirmed.message)
+    }
+    const { action } = confirmed
     const rule = this.deps.stores.rules.confirm(params.ruleId, {
       ...(params.scope === undefined ? {} : { scope: params.scope }),
       ...(params.coversKinds === undefined
@@ -496,59 +489,43 @@ export class AvatarSettlement implements AvatarInHostPort {
     return { rule }
   }
 
-  private confirmedAction(
-    current: AvatarRule,
-    params: { scope?: RuleScope; pattern?: ActionRulePattern; condition?: AvatarRuleCondition }
-  ): AvatarRule['action'] | undefined {
-    const { action } = current
-    if (action === null) {
-      return undefined
-    }
-    const pattern = params.pattern === undefined ? action.pattern : params.pattern
-    if (params.pattern !== undefined && !patternNarrows(action.pattern, params.pattern)) {
-      throw new AvatarSettlementError(
-        'rule_scope',
-        "Confirming may only narrow the rule's pattern."
-      )
-    }
-    const condition = params.condition ?? action.condition
-    if (
-      params.condition !== undefined &&
-      (action.condition !== undefined
-        ? action.condition !== params.condition
-        : !(REMOVAL_CONDITIONS[action.verb] ?? []).includes(params.condition))
-    ) {
-      throw new AvatarSettlementError(
-        'rule_scope',
-        "Confirming may only narrow the rule's condition."
-      )
-    }
-    if (pattern === undefined && condition === undefined) {
-      return undefined
-    }
-    const scope = params.scope ?? current.scope
-    return {
-      ...action,
-      ...(pattern === undefined ? {} : { pattern: this.withScriptDigest(pattern, scope) }),
-      ...(condition === undefined ? {} : { condition })
-    }
-  }
-
-  private withScriptDigest(pattern: ActionRulePattern, scope: RuleScope): ActionRulePattern {
-    const { scriptDigest: _digest, scriptSource: _source, ...plain } = pattern
-    const repoPath =
-      scope.kind === 'repo' && scope.id !== null ? (this.deps.repoPath?.(scope.id) ?? null) : null
-    const script = repoPath === null ? null : patternScriptDigest(repoPath, plain)
-    return script === null
-      ? plain
-      : { ...plain, scriptDigest: script.digest, scriptSource: script.source }
-  }
-
   /** Your removal of any rule, narrowing ones included. */
   removeRuleForUser(params: { ruleId: string }): void {
     if (this.deps.stores.rules.remove(params.ruleId) === null) {
       throw new AvatarSettlementError('rule_not_found', `No live rule ${params.ruleId}.`)
     }
+  }
+
+  /**
+   * Takes an open item before its action runs, so a user answer and an avatar settlement cannot
+   * both act on it. The first claim wins; the transition runs in one transaction.
+   */
+  private claimItem(
+    itemId: string,
+    from: readonly InboxItemState[],
+    resolution: NeedsYouResolution
+  ): boolean {
+    let won = false
+    this.deps.stores.inbox.transition([itemId], from, (current) => {
+      if ((current.resolution ?? null) !== null) {
+        return current
+      }
+      won = true
+      return { ...current, resolution }
+    })
+    return won
+  }
+
+  /**
+   * Gives back a claim whose action failed, so the item can be answered or settled again. Matches
+   * the item in any open state because the hold may have delivered it directly meanwhile.
+   */
+  private releaseClaim(itemId: string, resolution: NeedsYouResolution): void {
+    this.deps.stores.inbox.transition([itemId], ANSWERABLE_STATES, (current) =>
+      current.resolution?.by === resolution.by && current.resolution.at === resolution.at
+        ? { ...current, resolution: null }
+        : current
+    )
   }
 
   private requireItem(itemId: string): InboxItem {

@@ -396,4 +396,30 @@ describe('NeedsYouPanel', () => {
     )
     await act(async () => undefined)
   })
+
+  it('does not present the PR title and URL as failing checks when the checks are unknown', async () => {
+    const ciFailing = needsYouItemView(
+      inboxItem({
+        id: 'itm_ci',
+        kind: 'ci-failing',
+        source: { kind: 'pull-request', id: '812', repoId: 'repo-1', worktreeId: 'wt-picker' },
+        holdKey: 'ci:812',
+        blocked: false,
+        informational: true,
+        title: 'Checks failing on #812',
+        context: 'Fix picker crash\nhttps://github.com/acme/app/pull/812',
+        createdAt: NOW - 5 * MINUTE
+      })
+    )
+    seed(ledger(LOCAL, [ciFailing]))
+    renderPanel()
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('button', { name: 'Checks failing on #812' }))
+
+    expect(screen.getByText('Open the PR to see which checks failed')).toBeInTheDocument()
+    expect(document.querySelector('[data-needs-you-checks]')).toBeNull()
+    expect(screen.queryByText('Fix picker crash')).toBeNull()
+    expect(screen.queryByText('https://github.com/acme/app/pull/812')).toBeNull()
+  })
 })
