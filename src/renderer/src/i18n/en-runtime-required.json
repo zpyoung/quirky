@@ -758,6 +758,9 @@
           }
         }
       },
+      "plainSshTerminal": {
+        "unmanaged": "Plain SSH — unmanaged. Not a Quirky workspace: agents and tabs here aren’t tracked, and this terminal isn’t restored. Closing it ends the SSH session."
+      },
       "right": {
         "sidebar": {
           "AiVaultPanel": {
@@ -1992,9 +1995,6 @@
           },
           "outcome": {
             "activeServer": "Not done: this server is the default host for new projects. Choose another one in Advanced before stopping it."
-          },
-          "row": {
-            "update": "Update"
           },
           "title": "Quirky on your SSH hosts"
         },
