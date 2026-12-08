@@ -165,10 +165,9 @@ export async function writeLogAgentFixtures(
     join(roots.droidSessionsDir, 'droid-session.jsonl'),
     jsonlBody([
       {
-        type: 'system',
-        session_id: 'droid-session',
+        type: 'session_start',
+        id: 'droid-session',
         timestamp: '2026-05-01T10:09:00.000Z',
-        model: 'droid-model',
         cwd: '/tmp/droid'
       },
       {
@@ -177,12 +176,6 @@ export async function writeLogAgentFixtures(
         timestamp: '2026-05-01T10:09:01.000Z',
         role: 'user',
         text: 'Droid title'
-      },
-      {
-        type: 'completion',
-        session_id: 'droid-session',
-        timestamp: '2026-05-01T10:09:02.000Z',
-        usage: { input_tokens: 2, output_tokens: 3 }
       }
     ])
   )
