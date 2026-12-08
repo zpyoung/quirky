@@ -28,6 +28,7 @@ export type HostedReviewActionInfo = Pick<
       | 'autoMergeAllowed'
       | 'mergeQueueRequired'
       | 'mergeStateStatus'
+      | 'gitlabProject'
     >
   >
 
@@ -68,6 +69,7 @@ export function useHostedReviewActions({
   const [actionError, setActionError] = useState<string | null>(null)
   const { readying, handleMarkReadyForReview } = useReadyHostedReviewAction({
     reviewNumber: review.number,
+    gitlabProject: review.gitlabProject,
     githubPR,
     repo,
     isGitLab,
@@ -105,6 +107,7 @@ export function useHostedReviewActions({
               repoPath: repo.path,
               repoId: repo.id,
               iid: review.number,
+              projectRef: review.gitlabProject,
               method
             })
           : await mergeGitHubHostedReview({
@@ -135,6 +138,7 @@ export function useHostedReviewActions({
       defaultMergeMethod,
       onRefreshReview,
       repo,
+      review.gitlabProject,
       review.mergeQueueRequired,
       review.number
     ]
@@ -212,7 +216,8 @@ export function useHostedReviewActions({
               }).closeMR({
                 repoPath: repo.path,
                 repoId: repo.id,
-                iid: review.number
+                iid: review.number,
+                projectRef: review.gitlabProject
               })
             : await gitLabApiFor({
                 repoPath: repo.path,
@@ -220,7 +225,8 @@ export function useHostedReviewActions({
               }).reopenMR({
                 repoPath: repo.path,
                 repoId: repo.id,
-                iid: review.number
+                iid: review.number,
+                projectRef: review.gitlabProject
               })
           : await updateGitHubHostedReviewState({
               repo,
@@ -262,6 +268,7 @@ export function useHostedReviewActions({
       isGitLab,
       onRefreshReview,
       repo,
+      review.gitlabProject,
       review.number,
       reviewLabel,
       shortLabel,

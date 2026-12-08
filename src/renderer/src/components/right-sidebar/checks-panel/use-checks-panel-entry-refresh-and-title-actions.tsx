@@ -205,6 +205,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
         await fetchGitLabDetails({
           mrNumberOverride: refreshedGitLabReview.number,
           headShaOverride: refreshedGitLabReview.headSha,
+          projectRefOverride: refreshedGitLabReview.gitlabProject,
           commitAsCurrent: true
         })
       }
@@ -283,6 +284,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
         const result = await gitLabApiFor(selector).updateMR({
           ...selector,
           iid: activeReview.number,
+          projectRef: activeReview.gitlabProject,
           updates: { title: nextTitle }
         })
         if (!result.ok) {

@@ -186,6 +186,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
           await fetchGitLabDetails({
             mrNumberOverride: refreshedGitLabReview.number,
             headShaOverride: refreshedGitLabReview.headSha,
+            projectRefOverride: refreshedGitLabReview.gitlabProject,
             commitAsCurrent: true
           })
           refreshOutcome = 'review'

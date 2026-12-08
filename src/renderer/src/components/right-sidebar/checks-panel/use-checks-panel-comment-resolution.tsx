@@ -86,7 +86,8 @@ export function useChecksPanelCommentResolution(model: ChecksPanelCommentResolut
           iid: activeGitLabReview.number,
           discussionId: threadId,
           resolved: resolve,
-          repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(repo, activeWorktree)
+          repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(repo, activeWorktree),
+          projectRef: activeGitLabReview.gitlabProject
         })
         if (!result.ok) {
           rollbackThread(previousThreadComments)

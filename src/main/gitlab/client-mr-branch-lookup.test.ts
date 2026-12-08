@@ -98,7 +98,8 @@ describe('gitlab client — MR operations', () => {
         url: 'https://gitlab.com/g/p/-/merge_requests/10',
         pipelineStatus: 'success',
         mergeable: 'MERGEABLE',
-        headSha: 'deadbeef'
+        headSha: 'deadbeef',
+        projectRef: { host: 'gitlab.com', path: 'g/p' }
       })
       expect(glabExecFileAsyncMock).toHaveBeenCalledWith(
         ['api', 'projects/g%2Fp/merge_requests/10'],

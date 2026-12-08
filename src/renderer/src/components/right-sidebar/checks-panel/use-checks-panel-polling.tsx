@@ -16,6 +16,7 @@ import { fetchGitLabMRDetailsForChecks, gitLabMRCommentsToPRComments } from './g
 import { checksPanelLoadErrorMessage } from './checks-panel-forge-owner'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/forge-credential-target'
 import { translate } from '@/i18n/i18n'
+import type { GitLabProjectRef } from '../../../../../shared/gitlab-types'
 
 export type ChecksPanelPollingInput = Pick<
   ChecksPanelContextState,
@@ -59,6 +60,8 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
     activeGitLabReview ? 'gitlab' : 'github',
     activeGitLabReview?.number ?? prNumber,
     activeGitLabReview?.headSha ?? pr?.headSha,
+    activeGitLabReview?.gitlabProject?.host,
+    activeGitLabReview?.gitlabProject?.path,
     pr?.prRepo?.owner,
     pr?.prRepo?.repo,
     pr?.prRepo?.host,
@@ -154,11 +157,13 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
     async ({
       mrNumberOverride,
       headShaOverride,
+      projectRefOverride,
       commitAsCurrent = false,
       isRequestCurrent
     }: {
       mrNumberOverride?: number | null
       headShaOverride?: string | null
+      projectRefOverride?: GitLabProjectRef
       commitAsCurrent?: boolean
       isRequestCurrent?: () => boolean
     } = {}) => {
@@ -181,6 +186,9 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
         prevChecksRef
       } = modelRef.current
       const targetMRNumber = mrNumberOverride ?? activeGitLabReview?.number ?? null
+      // the project must belong to the same review as the iid; a missing one stays out of the payload
+      const targetProjectRef =
+        mrNumberOverride == null ? activeGitLabReview?.gitlabProject : projectRefOverride
       const targetHeadSha =
         headShaOverride === undefined ? (activeGitLabReview?.headSha ?? null) : headShaOverride
       if (!repo || !targetMRNumber) {
@@ -191,6 +199,7 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
         branch,
         'gitlab',
         targetMRNumber,
+        targetProjectRef,
         targetHeadSha
       )
       if (isRequestCurrent?.() === false) {
@@ -208,7 +217,8 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
           repoPath: repo.path,
           repoId: repo.id,
           iid: targetMRNumber,
-          repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(repo, activeWorktree)
+          repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(repo, activeWorktree),
+          projectRef: targetProjectRef
         })
         if (isRequestCurrent?.() === false || !isCurrentAsyncResult(requestKey)) {
           return
