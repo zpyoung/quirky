@@ -34,8 +34,10 @@ function terminalBody(entry: Pick<TerminalEntry, 'state' | 'reason'>): string {
   return `${entry.state}: ${entry.reason}`
 }
 
+const TERMINAL_NOTIFICATION_PREFIX = 'terminal:'
+
 function terminalNotificationId(eventId: string): string {
-  return `terminal:${eventId}`
+  return `${TERMINAL_NOTIFICATION_PREFIX}${eventId}`
 }
 
 /** A watcher that met its goal finished; one that ended any other way failed. */
@@ -124,7 +126,11 @@ export function notifyWatcherDetailTransition(
   publication: WatcherNotificationPublication
 ): void {
   for (const transition of deriveWatcherNotificationTransitions(previous, next, publication)) {
-    if (isHeldByAvatar(transition.holdKey)) {
+    // a watcher reaching its end is an update, which is listed and never notified
+    if (
+      transition.notificationId.startsWith(TERMINAL_NOTIFICATION_PREFIX) ||
+      isHeldByAvatar(transition.holdKey)
+    ) {
       continue
     }
     notifyWatcher(
@@ -178,13 +184,8 @@ export function notifyWatcherApproval(
   }
 }
 
-/**
- * Offers a watcher's fresh terminal state to this host's avatar hold, so a paired desktop's
- * remote-mirror path skips its notice while the hold has it. A `direct` answer sends nothing here,
- * because a watcher's own host has never notified its terminal state.
- */
+/** Records a watcher's fresh terminal state on this host as an update; it is never notified. */
 export function offerWatcherTerminal(enrollment: WatcherEnrollment, entry: TerminalEntry): void {
-  const notificationId = terminalNotificationId(entry.eventId)
   offerToAvatar(
     heimdallTerminalOfferInput(
       {
@@ -194,8 +195,7 @@ export function offerWatcherTerminal(enrollment: WatcherEnrollment, entry: Termi
         worktreeId: enrollment.worktreeId
       },
       watcherTerminalOutcome(entry),
-      { title: TERMINAL_TITLE, body: terminalBody(entry) },
-      watcherNotificationRequest(enrollment, notificationId)
+      { title: TERMINAL_TITLE, body: terminalBody(entry) }
     )
   )
 }

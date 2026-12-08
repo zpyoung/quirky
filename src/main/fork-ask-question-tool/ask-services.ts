@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-environment'
 import { AskDb } from './ask-db'
+import { trackApprovalAsks } from '../needs-you/sources/approval'
 import { offerAsksToAvatar } from './ask-avatar-offer'
 import { AskRegistry } from './ask-registry'
 import {
@@ -49,7 +50,9 @@ export function askServicesFor(
         const db = new AskDb(join(getAppEnvironment().getPath('userData'), 'asks.db'))
         db.startPeriodicPurge()
         const registry = new AskRegistry(db)
-        offerAsksToAvatar(registry, (askId) => db.getAsk(askId)?.request_id ?? null)
+        const requestIdOf = (askId: string): string | null => db.getAsk(askId)?.request_id ?? null
+        offerAsksToAvatar(registry, requestIdOf)
+        trackApprovalAsks(registry, requestIdOf)
         durable = { db, registry }
       }
       return durable

@@ -96,32 +96,6 @@ describe('structured host notification localization', () => {
     ).toEqual(['Notes - Agent needs input', 'Notes - Agent necesita información'])
   })
 
-  it.each([
-    ['success', 'finalizado'],
-    ['failure', 'fallido'],
-    ['cancellation', 'detenido']
-  ] as const)('preserves the localized %s outcome', async (outcome, status) => {
-    const host = hostNotifications()
-    await setMainUiLanguage(UI_LANGUAGE_SPANISH)
-    host.delivery.deliver(
-      {
-        type: 'completion',
-        completion: {
-          scope: SCOPE,
-          sessionId: 'session-a',
-          turnId: 'turn-a',
-          outcome,
-          completedAt: 1
-        }
-      },
-      undefined
-    )
-
-    expect(host.events).toEqual([
-      expect.objectContaining({ title: `Notes - Agent ${status}`, body: `Agent ${status}.` })
-    ])
-  })
-
   it('keeps desktop native and relayed phone copy localized without the runtime facet', async () => {
     await setMainUiLanguage(UI_LANGUAGE_SPANISH)
     setRuntimeDesktopSurface(null)
@@ -133,7 +107,6 @@ describe('structured host notification localization', () => {
       readNotificationSettings: getDefaultNotificationSettings,
       findActiveWindow: () => null,
       isWindowVisible: () => true,
-      setTrayAttention: () => {},
       isNotificationSupported: () => true,
       dispatchMobileNotification: (event) => controller.dispatch(event),
       readAuthorizationStatus: () => Promise.resolve('authorized'),

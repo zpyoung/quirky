@@ -59,7 +59,7 @@ export function registerPtyConnectionNotificationSettingsGatingTests(): void {
       await restoreTerminalTestGlobals()
     })
 
-    it('lets concurrent agent-complete notifications win over terminal bell notifications', async () => {
+    it('sends one notification for a completion, with a bell in the same burst', async () => {
       const { connectPanePty } = await import('./pty-connection')
       const { useNotificationDispatch } = await vi.importActual<
         typeof UseNotificationDispatchModule
@@ -112,51 +112,6 @@ export function registerPtyConnectionNotificationSettingsGatingTests(): void {
       )
     })
 
-    it('does not suppress terminal bell notifications when agent-complete notifications are disabled', async () => {
-      const { connectPanePty } = await import('./pty-connection')
-      const transport = createMockTransport()
-      transportFactoryQueue.push(transport)
-
-      vi.useFakeTimers()
-      mockStoreState.settings = {
-        ...mockStoreState.settings,
-        notifications: {
-          enabled: true,
-          agentTaskComplete: false,
-          terminalBell: true,
-          suppressWhenFocused: false,
-          customSoundPath: null
-        }
-      }
-      const pane = createPane(1)
-      const manager = createManager(1)
-      const deps = createDeps()
-
-      connectPanePty(pane as never, manager as never, deps as never)
-
-      const bellHandler = createdTransportOptions[0]?.onBell as (() => void) | undefined
-      const idleHandler = createdTransportOptions[0]?.onAgentBecameIdle as
-        | ((title: string) => void)
-        | undefined
-      if (!bellHandler || !idleHandler) {
-        throw new Error('Expected bell and idle handlers to be registered')
-      }
-
-      bellHandler()
-      idleHandler('* Codex done')
-      vi.advanceTimersByTime(250)
-
-      expect(deps.dispatchNotification).toHaveBeenCalledWith(
-        expect.objectContaining({ source: 'terminal-bell' })
-      )
-      vi.advanceTimersByTime(AGENT_TASK_COMPLETE_NOTIFICATION_MAX_WAIT_MS)
-      expect(deps.dispatchNotification).toHaveBeenCalledWith(
-        expect.objectContaining({
-          source: 'agent-task-complete'
-        })
-      )
-    })
-
     it('raises terminal attention for agent completion when OS completion notifications are disabled', async () => {
       const { connectPanePty } = await import('./pty-connection')
       const transport = createMockTransport('pty-codex')
@@ -167,8 +122,7 @@ export function registerPtyConnectionNotificationSettingsGatingTests(): void {
         ...mockStoreState.settings,
         experimentalTerminalAttention: true,
         notifications: {
-          enabled: true,
-          agentTaskComplete: false,
+          enabled: false,
           terminalBell: true,
           suppressWhenFocused: false,
           customSoundPath: null
@@ -232,8 +186,7 @@ export function registerPtyConnectionNotificationSettingsGatingTests(): void {
       mockStoreState.settings = {
         ...mockStoreState.settings,
         notifications: {
-          enabled: true,
-          agentTaskComplete: false,
+          enabled: false,
           terminalBell: true,
           suppressWhenFocused: false,
           customSoundPath: null
@@ -285,8 +238,7 @@ export function registerPtyConnectionNotificationSettingsGatingTests(): void {
       mockStoreState.settings = {
         ...mockStoreState.settings,
         notifications: {
-          enabled: true,
-          agentTaskComplete: false,
+          enabled: false,
           terminalBell: true,
           suppressWhenFocused: false,
           customSoundPath: null
@@ -321,7 +273,7 @@ export function registerPtyConnectionNotificationSettingsGatingTests(): void {
         ...mockStoreState.settings,
         notifications: {
           ...mockStoreState.settings.notifications,
-          agentTaskComplete: true
+          enabled: true
         }
       }
       notifyStoreSubscribers()
@@ -351,7 +303,6 @@ export function registerPtyConnectionNotificationSettingsGatingTests(): void {
         ...mockStoreState.settings,
         notifications: {
           enabled: true,
-          agentTaskComplete: true,
           terminalBell: true,
           suppressWhenFocused: false,
           customSoundPath: null
@@ -375,7 +326,7 @@ export function registerPtyConnectionNotificationSettingsGatingTests(): void {
         ...mockStoreState.settings,
         notifications: {
           ...mockStoreState.settings.notifications,
-          agentTaskComplete: false
+          enabled: false
         }
       }
       notifyStoreSubscribers()
@@ -384,7 +335,7 @@ export function registerPtyConnectionNotificationSettingsGatingTests(): void {
         ...mockStoreState.settings,
         notifications: {
           ...mockStoreState.settings.notifications,
-          agentTaskComplete: true
+          enabled: true
         }
       }
       notifyStoreSubscribers()
@@ -413,7 +364,6 @@ export function registerPtyConnectionNotificationSettingsGatingTests(): void {
         ...mockStoreState.settings,
         notifications: {
           enabled: true,
-          agentTaskComplete: true,
           terminalBell: true,
           suppressWhenFocused: false,
           customSoundPath: null
@@ -439,7 +389,7 @@ export function registerPtyConnectionNotificationSettingsGatingTests(): void {
         ...mockStoreState.settings,
         notifications: {
           ...mockStoreState.settings.notifications,
-          agentTaskComplete: false
+          enabled: false
         }
       }
       notifyStoreSubscribers()
@@ -447,7 +397,7 @@ export function registerPtyConnectionNotificationSettingsGatingTests(): void {
         ...mockStoreState.settings,
         notifications: {
           ...mockStoreState.settings.notifications,
-          agentTaskComplete: true
+          enabled: true
         }
       }
       notifyStoreSubscribers()
@@ -465,58 +415,6 @@ export function registerPtyConnectionNotificationSettingsGatingTests(): void {
       expect(deps.dispatchNotification).toHaveBeenCalledTimes(1)
     })
 
-    it('restores a suppressed terminal bell when disabling pending agent completion', async () => {
-      const { connectPanePty } = await import('./pty-connection')
-      const transport = createMockTransport('pty-codex')
-      transportFactoryQueue.push(transport)
-
-      vi.useFakeTimers()
-      mockStoreState.settings = {
-        ...mockStoreState.settings,
-        notifications: {
-          enabled: true,
-          agentTaskComplete: true,
-          terminalBell: true,
-          suppressWhenFocused: false,
-          customSoundPath: null
-        }
-      }
-      const pane = createPane(1)
-      const manager = createManager(1)
-      const deps = createDeps()
-
-      connectPanePty(pane as never, manager as never, deps as never)
-
-      const bellHandler = createdTransportOptions[0]?.onBell as (() => void) | undefined
-      const idleHandler = createdTransportOptions[0]?.onAgentBecameIdle as
-        | ((title: string) => void)
-        | undefined
-      if (!bellHandler || !idleHandler) {
-        throw new Error('Expected bell and idle handlers to be registered')
-      }
-
-      bellHandler()
-      idleHandler('* Codex done')
-      vi.advanceTimersByTime(250)
-      expect(deps.dispatchNotification).not.toHaveBeenCalledWith(
-        expect.objectContaining({ source: 'terminal-bell' })
-      )
-
-      mockStoreState.settings = {
-        ...mockStoreState.settings,
-        notifications: {
-          ...mockStoreState.settings.notifications,
-          agentTaskComplete: false
-        }
-      }
-      notifyStoreSubscribers()
-      vi.advanceTimersByTime(250)
-
-      expect(deps.dispatchNotification).toHaveBeenCalledWith(
-        expect.objectContaining({ source: 'terminal-bell' })
-      )
-    })
-
     it('delivers completion after working and desktop banner changes', async () => {
       const { connectPanePty } = await import('./pty-connection')
       const transport = createMockTransport('pty-codex')
@@ -527,7 +425,6 @@ export function registerPtyConnectionNotificationSettingsGatingTests(): void {
         ...mockStoreState.settings,
         notifications: {
           enabled: true,
-          agentTaskComplete: true,
           terminalBell: true,
           suppressWhenFocused: false,
           customSoundPath: null
@@ -554,7 +451,7 @@ export function registerPtyConnectionNotificationSettingsGatingTests(): void {
         ...mockStoreState.settings,
         notifications: {
           ...mockStoreState.settings.notifications,
-          agentTaskComplete: false
+          enabled: false
         }
       }
       notifyStoreSubscribers()
@@ -562,7 +459,7 @@ export function registerPtyConnectionNotificationSettingsGatingTests(): void {
         ...mockStoreState.settings,
         notifications: {
           ...mockStoreState.settings.notifications,
-          agentTaskComplete: true
+          enabled: true
         }
       }
       notifyStoreSubscribers()
@@ -590,8 +487,7 @@ export function registerPtyConnectionNotificationSettingsGatingTests(): void {
       mockStoreState.settings = {
         ...mockStoreState.settings,
         notifications: {
-          enabled: true,
-          agentTaskComplete: false,
+          enabled: false,
           terminalBell: true,
           suppressWhenFocused: false,
           customSoundPath: null
@@ -618,7 +514,7 @@ export function registerPtyConnectionNotificationSettingsGatingTests(): void {
         ...mockStoreState.settings,
         notifications: {
           ...mockStoreState.settings.notifications,
-          agentTaskComplete: true
+          enabled: true
         }
       }
       notifyStoreSubscribers()

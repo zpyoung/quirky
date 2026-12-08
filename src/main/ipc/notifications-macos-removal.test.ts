@@ -68,6 +68,7 @@ function dispatchStructured(): unknown {
     {},
     {
       source: 'agent-task-complete',
+      agentState: 'blocked',
       surface: 'agent-session',
       worktreeId: 'repo::remote',
       paneKey: PANE,
@@ -96,8 +97,8 @@ describe('macOS Notification Center removal', () => {
   })
 
   it.each([
-    { source: 'agent-task-complete', notificationId: 'agent:turn-1' },
-    { source: 'terminal-bell' }
+    { source: 'agent-task-complete', agentState: 'blocked', notificationId: 'agent:turn-1' },
+    { source: 'pending-ask' }
   ])('posts a $source notification in its pane thread with no id', async (request) => {
     register()
     await getDispatchHandler()({}, { ...request, worktreeId: 'repo::wt1', paneKey: PANE })
@@ -156,6 +157,7 @@ describe('macOS Notification Center removal', () => {
       {},
       {
         source: 'agent-task-complete',
+        agentState: 'blocked',
         worktreeId: 'repo::wt1',
         paneKey: PANE,
         notificationId: 'agent:turn-1'

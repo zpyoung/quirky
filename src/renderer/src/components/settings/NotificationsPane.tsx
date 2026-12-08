@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import { Button } from '../ui/button'
 import { Separator } from '../ui/separator'
-import { BellRing, Bot, EyeOff, Siren } from 'lucide-react'
+import { BellRing, EyeOff } from 'lucide-react'
 import { useAppStore } from '@/store'
 import {
   MacNotificationPermissionCard,
@@ -128,41 +128,6 @@ export function NotificationsPane({
       />
 
       <Separator />
-
-      <NotificationSettingToggle
-        icon={<Bot className="size-4" />}
-        label={translate(
-          'auto.components.settings.NotificationsPane.ca76d06fd2',
-          'Agent Task Complete'
-        )}
-        description={translate(
-          'auto.components.settings.NotificationsPane.55f901a59b',
-          'A coding agent finishes and becomes idle.'
-        )}
-        checked={notificationSettings.agentTaskComplete}
-        disabled={!notificationSettings.enabled}
-        onToggle={() =>
-          void updateNotificationSettings({
-            agentTaskComplete: !notificationSettings.agentTaskComplete
-          })
-        }
-      />
-
-      <NotificationSettingToggle
-        icon={<Siren className="size-4" />}
-        label={translate('auto.components.settings.NotificationsPane.591fe605b9', 'Terminal Bell')}
-        description={translate(
-          'auto.components.settings.NotificationsPane.b6fc369244',
-          'A background terminal emits a bell character.'
-        )}
-        checked={notificationSettings.terminalBell}
-        disabled={!notificationSettings.enabled}
-        onToggle={() =>
-          void updateNotificationSettings({
-            terminalBell: !notificationSettings.terminalBell
-          })
-        }
-      />
 
       <NotificationHostToggles
         mutedNotificationSourceIds={notificationSettings.mutedNotificationSourceIds}

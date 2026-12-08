@@ -84,7 +84,6 @@ export function connectPanePty(
   session.startupInjectTimer = null
   session.agentTaskCompleteNotificationGraceTimer = null
   session.agentTaskCompleteNotificationMaxTimer = null
-  session.hookOwnedIdleAbsorbsBell = false
   session.agentTaskCompleteStatusUnsubscribe = null
   session.agentTaskCompleteSettingsUnsubscribe = null
   session.agentTaskCompleteNotificationGeneration = 0
@@ -92,8 +91,6 @@ export function connectPanePty(
   session.requiresFreshWorkingForAgentTaskCompleteNotification =
     !session.wasAgentTaskCompleteTrackingEnabled
   session.wasAgentTaskCompleteOsNotificationEnabled = isAgentTaskCompleteNotificationEnabled()
-  session.terminalBellNotificationTimer = null
-  session.pendingTerminalBellNotification = false
   session.reattachIdleAgentCursorResetTimer = null
   session.shiftEnterReconfirmTimer = null
   session.synchronizedForegroundOutputActive = false

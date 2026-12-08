@@ -148,14 +148,8 @@ export function registerPtyConnectionMainSideEffectAuthorityTests(): void {
           tabId: 'tab-1',
           paneKey: makePaneKey('tab-1', LEAF_1)
         })
-        expect(deps.dispatchNotification).not.toHaveBeenCalled()
         vi.advanceTimersByTime(250)
-        expect(deps.dispatchNotification).toHaveBeenCalledWith(
-          expect.objectContaining({
-            source: 'terminal-bell',
-            paneKey: makePaneKey('tab-1', LEAF_1)
-          })
-        )
+        expect(deps.dispatchNotification).not.toHaveBeenCalled()
       })
 
       it('stops consuming facts after the pane binding is disposed', async () => {

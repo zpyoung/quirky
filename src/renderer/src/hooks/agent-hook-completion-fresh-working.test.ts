@@ -11,7 +11,7 @@ const WORKTREE_ID = 'wt-1'
 type MockStoreState = {
   settings: {
     experimentalTerminalAttention: boolean
-    notifications: { enabled: boolean; agentTaskComplete: boolean }
+    notifications: { enabled: boolean }
   } | null
   ptyIdsByTabId: Record<string, string[]>
   suppressedPtyExitIds: Record<string, boolean>
@@ -55,7 +55,7 @@ describe('agent hook completion fresh-working gate', () => {
     mockStoreState = {
       settings: {
         experimentalTerminalAttention: false,
-        notifications: { enabled: true, agentTaskComplete: false }
+        notifications: { enabled: false }
       },
       ptyIdsByTabId: { 'tab-1': ['pty-1'] },
       suppressedPtyExitIds: {},

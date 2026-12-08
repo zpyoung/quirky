@@ -148,13 +148,10 @@ describe('host prompt delivery and retirement', () => {
             .filter((event) => event.type === 'notification' && event.agentState === 'blocked')
             .map((event) => event.notificationId)
         ).toEqual(promptAnnounced ? [key] : [])
-        const failures = events
-          .filter((event) => event.type === 'notification')
-          .filter((event) => event.agentState === 'done')
-        expect(failures).toHaveLength(outcome === 'failure' ? 1 : 0)
-        if (outcome === 'failure') {
-          expect(failures[0]?.title).toContain('failed')
-        }
+        // a settled turn is an update, whichever way it ended
+        expect(
+          events.filter((event) => event.type === 'notification' && event.agentState === 'done')
+        ).toEqual([])
         items = [USER, turn(outcome), approval(true)]
         sequence += 1
         feed.observe('session-1')
@@ -163,7 +160,7 @@ describe('host prompt delivery and retirement', () => {
           events.filter((event) => event.type === 'dismiss').map((event) => event.notificationId)
         ).toEqual(promptAnnounced ? [key] : [])
         expect(events.filter((event) => event.type === 'notification')).toHaveLength(
-          Number(promptAnnounced) + (outcome === 'failure' ? 1 : 0)
+          Number(promptAnnounced)
         )
       } finally {
         await controller.closeDismissals()

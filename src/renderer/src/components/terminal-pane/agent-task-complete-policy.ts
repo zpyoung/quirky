@@ -25,7 +25,7 @@ export function isAgentTaskCompleteOsNotificationEnabledFromState(
   state: NotificationSettingsState
 ): boolean {
   const notifications = state.settings?.notifications
-  return notifications?.enabled !== false && notifications?.agentTaskComplete !== false
+  return notifications?.enabled !== false
 }
 
 /** Track completions once settings hydrate; each delivery surface applies its own filter. */

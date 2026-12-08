@@ -1,0 +1,216 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import type { AgentStatusIpcPayload } from '../../../shared/agent-status-ipc-payload'
+import type { AgentPaneChange } from '../../agent-hooks/agent-transition-detector'
+import { setWorkspaceLabelReader } from './item-origin'
+import { PermissionSource, type HooklessWaitAlert } from './permission'
+import { sourceTestLedger } from './source-test-ledger.test-fixture'
+
+const WORKSPACE = { worktreeId: 'repo-1::/work/invoice-rounding', sshHostId: null }
+const PANE = 'tab-1:11111111-1111-4111-8111-111111111111'
+
+function row(overrides: Partial<AgentStatusIpcPayload> = {}): AgentStatusIpcPayload {
+  return {
+    state: 'blocked',
+    prompt: 'fix the rounding',
+    agentType: 'claude',
+    paneKey: PANE,
+    connectionId: null,
+    receivedAt: 1,
+    stateStartedAt: 5_000,
+    toolName: 'Bash',
+    toolInput: 'rm -rf dist && pnpm build',
+    lastAssistantMessage: 'I need to rebuild before the tests.',
+    ...overrides
+  }
+}
+
+function moved(to: 'needs-you' | 'working' | 'done' | 'rest', at = 5_000): AgentPaneChange {
+  return {
+    kind: 'moved',
+    paneKey: PANE,
+    workspace: WORKSPACE,
+    from: 'working',
+    to,
+    at,
+    transition: null
+  }
+}
+
+function setup() {
+  const { ledger, dispose } = sourceTestLedger(() => 9_000)
+  const state: { row: AgentStatusIpcPayload | null } = { row: row() }
+  const alerts: HooklessWaitAlert[] = []
+  const source = new PermissionSource({
+    ledger: () => ledger,
+    readHookRow: () => state.row,
+    workspaceOfRow: () => WORKSPACE,
+    alertHooklessWait: (alert) => alerts.push(alert),
+    now: () => 9_000
+  })
+  const open = () => ledger.snapshot().filter((item) => item.kind === 'permission')
+  const ended = () => ledger.recent(9_000).filter((item) => item.kind === 'permission')
+  return { source, ledger, state, alerts, open, ended, dispose }
+}
+
+describe('PermissionSource', () => {
+  afterEach(() => {
+    setWorkspaceLabelReader(null)
+  })
+
+  it('starts an item with the command, the agent and where it runs when a tool waits on you', () => {
+    setWorkspaceLabelReader(() => ({
+      projectLabel: 'quirky',
+      workspaceLabel: 'invoice-rounding',
+      workspaceKind: 'git'
+    }))
+    const { source, open, dispose } = setup()
+
+    source.observe(moved('needs-you'))
+
+    expect(open()).toEqual([
+      expect.objectContaining({
+        kind: 'permission',
+        holdKey: `perm:${PANE}:5000`,
+        title: 'Run rm -rf dist && pnpm build',
+        command: 'rm -rf dist && pnpm build',
+        context: 'I need to rebuild before the tests.',
+        answerShape: 'none',
+        counted: true,
+        origin: expect.objectContaining({
+          projectLabel: 'quirky',
+          workspaceLabel: 'invoice-rounding',
+          agentLabel: 'Claude',
+          paneKey: PANE
+        })
+      })
+    ])
+    dispose()
+  })
+
+  it('makes no item for a waiting row that has neither a tool nor a question', () => {
+    const { source, state, open, dispose } = setup()
+    state.row = row({ state: 'waiting', toolName: undefined, toolInput: undefined })
+
+    source.observe(moved('needs-you'))
+
+    expect(open()).toEqual([])
+    dispose()
+  })
+
+  it('titles a question the agent asked in its terminal by the question', () => {
+    const { source, state, open, dispose } = setup()
+    state.row = row({
+      state: 'waiting',
+      toolName: 'AskUserQuestion',
+      toolInput: undefined,
+      interactivePrompt: JSON.stringify({ questions: [{ question: 'Which database?' }] })
+    })
+
+    source.observe(moved('needs-you'))
+
+    expect(open()[0]).toMatchObject({ title: 'Which database?' })
+    dispose()
+  })
+
+  it('updates the one item when the same wait changes its command', () => {
+    const { source, state, open, dispose } = setup()
+    source.observe(moved('needs-you'))
+    state.row = row({ toolInput: 'pnpm test' })
+
+    source.observe(moved('needs-you'))
+
+    expect(open()).toHaveLength(1)
+    expect(open()[0]).toMatchObject({ command: 'pnpm test' })
+    dispose()
+  })
+
+  it('ends as answered in the terminal when the agent goes back to work', () => {
+    const { source, state, open, ended, dispose } = setup()
+    source.observe(moved('needs-you'))
+    state.row = row({ state: 'working', toolName: undefined, toolInput: undefined })
+
+    source.observe(moved('working', 6_000))
+
+    expect(open()).toEqual([])
+    expect(ended()[0]?.resolution).toEqual({
+      by: 'you',
+      surface: 'terminal',
+      reason: 'answered',
+      at: 9_000
+    })
+    dispose()
+  })
+
+  it.each(['done', 'rest'] as const)('ends as withdrawn when the agent stops at %s', (phase) => {
+    const { source, state, open, ended, dispose } = setup()
+    source.observe(moved('needs-you'))
+    state.row = phase === 'rest' ? null : row({ state: 'done' })
+
+    source.observe(moved(phase, 6_000))
+
+    expect(open()).toEqual([])
+    expect(ended()[0]?.resolution).toEqual({ by: 'source', reason: 'withdrawn', at: 9_000 })
+    dispose()
+  })
+
+  it('leaves a chat to the chat prompt source, and a restored row alone', () => {
+    const { source, state, open, dispose } = setup()
+    state.row = row({ structuredHost: 'owned' })
+    source.observe(moved('needs-you'))
+    state.row = row({ restoredUnconfirmed: true })
+    source.observe(moved('needs-you'))
+    expect(open()).toEqual([])
+    dispose()
+  })
+
+  it('records a hookless agent from its title, with no command, and alerts you once', () => {
+    const { source, state, alerts, open, dispose } = setup()
+    state.row = null
+
+    source.observe(moved('needs-you', 7_000))
+    source.observe(moved('needs-you', 7_500))
+
+    expect(open()).toEqual([
+      expect.objectContaining({ holdKey: `perm:${PANE}:7000`, title: expect.any(String) })
+    ])
+    expect(open()[0]?.command).toBeUndefined()
+    expect(alerts).toEqual([
+      expect.objectContaining({ holdKey: `perm:${PANE}:7000`, paneKey: PANE })
+    ])
+    dispose()
+  })
+
+  it('does not alert for a hook row: its own path already does', () => {
+    const { source, alerts, dispose } = setup()
+    source.observe(moved('needs-you'))
+    expect(alerts).toEqual([])
+    dispose()
+  })
+
+  it('gives a push the item of a wait the detector has not reported yet', () => {
+    const { source, open, dispose } = setup()
+
+    const item = source.itemFor(PANE)
+
+    expect(item?.holdKey).toBe(`perm:${PANE}:5000`)
+    expect(open()).toHaveLength(1)
+    dispose()
+  })
+
+  it('ends an item a previous run left open once the hook rows have settled', () => {
+    const { source, ledger, open, ended, dispose } = setup()
+    source.observe(moved('needs-you'))
+    const restarted = new PermissionSource({
+      ledger: () => ledger,
+      readHookRow: () => null,
+      workspaceOfRow: () => null,
+      now: () => 9_000
+    })
+
+    restarted.sweepStale()
+
+    expect(open()).toEqual([])
+    expect(ended()[0]?.resolution).toEqual({ by: 'source', reason: 'source-gone', at: 9_000 })
+    dispose()
+  })
+})

@@ -108,10 +108,10 @@ describe('structured attention mobile delivery', () => {
 
   it('adds the model to the Chat wording while the engine wording stays the top-level title', () => {
     const h = harness()
-    h.delivery.deliver(completion('success'), { ...SUMMARY, model: 'Opus 5.5' })
+    h.delivery.deliver(PROMPT, { ...SUMMARY, model: 'Opus 5.5' })
     expect(h.sent[0]).toMatchObject({
-      title: 'quirky / feature - Claude finished',
-      chatProviderVariant: { title: 'quirky / feature - Chat · Claude Opus 5.5 finished' }
+      title: 'quirky / feature - Claude needs input',
+      chatProviderVariant: { title: 'quirky / feature - Chat · Claude Opus 5.5 needs input' }
     })
   })
 
@@ -121,23 +121,18 @@ describe('structured attention mobile delivery', () => {
     expect(h.sent[0]).not.toHaveProperty('chatProviderVariant')
   })
 
-  it('words a settled turn by its outcome, and a failure as a failure even while a prompt waits', () => {
+  it('sends nothing for a settled turn, however it ended: that is an update', () => {
     const h = harness()
     h.delivery.deliver(completion('success'), SUMMARY)
     h.delivery.deliver(completion('success', true), SUMMARY)
     h.delivery.deliver(completion('failure', true), SUMMARY)
-    expect(h.sent.map((event) => [event.agentState, event.title])).toEqual([
-      ['done', 'quirky / feature - Claude finished'],
-      ['blocked', 'quirky / feature - Claude needs input'],
-      ['done', 'quirky / feature - Claude failed']
-    ])
+    expect(h.sent).toEqual([])
   })
 
   it('sends nothing for a workspace whose notifications are muted', () => {
     const isWorkspaceMuted = vi.fn(() => true)
     const quiet = harness({ isWorkspaceMuted })
     quiet.delivery.deliver(PROMPT, SUMMARY)
-    quiet.delivery.deliver(completion('success'), SUMMARY)
     expect(quiet.sent).toEqual([])
     expect(isWorkspaceMuted).toHaveBeenCalledWith(SCOPE)
   })
@@ -153,23 +148,12 @@ describe('structured attention mobile delivery', () => {
     expect(h.sent[0]?.title).toContain('needs input')
   })
 
-  it('marks the push ineligible when agent notifications are off, as the desktop fan-out does', () => {
+  it('marks the push ineligible when notifications are off, as the desktop fan-out does', () => {
     const h = harness({
-      readNotificationSettings: () => settings({ agentTaskComplete: false })
+      readNotificationSettings: () => settings({ enabled: false })
     })
     h.delivery.deliver(PROMPT, SUMMARY)
     expect(h.sent[0]).toMatchObject({ desktopAllowed: false })
-  })
-
-  it('announces nothing for a completion with no verdict', () => {
-    const h = harness()
-    const edge = completion('success')
-    if (edge.type === 'completion') {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an older host omits a field the wire type requires.
-      delete (edge.completion as { outcome?: string }).outcome
-    }
-    h.delivery.deliver(edge, SUMMARY)
-    expect(h.sent).toEqual([])
   })
 
   it('forwards current prompt state for reconciliation', () => {

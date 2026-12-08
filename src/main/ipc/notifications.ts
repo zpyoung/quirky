@@ -11,7 +11,6 @@ import type {
 } from '../../shared/notification-settings-types'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { readNotificationAuthorizationStatus } from './notification-authorization-status'
-import { setTrayAttention } from '../tray/system-tray'
 import { isMainWindowVisible } from '../window/main-window-visibility'
 import { activeNotificationsById } from './native-notification-lifecycle'
 import { deliverNativeNotification } from './native-notification-delivery'
@@ -151,7 +150,6 @@ export function registerNotificationHandlers(store: Store, runtime?: QuirkyRunti
     findActiveWindow: () =>
       BrowserWindow.getAllWindows().find((window) => !window.isDestroyed()) ?? null,
     isWindowVisible: isMainWindowVisible,
-    setTrayAttention,
     isNotificationSupported: () => Notification.isSupported(),
     dispatchMobileNotification: runtime
       ? (payload) => runtime.dispatchMobileNotification(payload)

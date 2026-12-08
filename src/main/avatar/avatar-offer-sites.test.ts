@@ -1,12 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { holdKeyOf, parseHoldKey, type ParsedHoldKey } from '../../shared/avatar/avatar-hold-keys'
 import { AVATAR_ORIGINAL_TEXT_MAX, type InboxItemInput } from '../../shared/avatar/avatar-types'
+import type { AskSpec } from '../../shared/fork-ask-question-tool/ask-question-schema'
 import type { NotificationDispatchRequest } from '../../shared/notification-settings-types'
 import { isOfferableAskRequestId } from '../fork-ask-question-tool/ask-avatar-offer'
 import { createLoopItemResolver } from '../fork-loops/loop-notify'
+import { setWorkspaceLabelReader } from '../needs-you/sources/item-origin'
 import {
   askOfferInput,
   automationRunOfferInput,
+  automationRunUpdateInput,
   decisionOfferInput,
   escalationOfferInput,
   failedTurnOfferInput,
@@ -78,16 +81,15 @@ const ROWS: Row[] = [
       workstreamId: 'ws1',
       worktreeId: 'folder:home',
       text: 'Shipped',
-      at: 5,
-      notice: NOTICE
+      at: 5
     }),
     expected: {
       kind: 'finished',
       blocked: false,
       floor: null,
-      informational: false,
+      informational: true,
       holdKey: 'wsmile:ws1:5',
-      channel: 'delivery-service'
+      channel: null
     }
   },
   {
@@ -116,14 +118,14 @@ const ROWS: Row[] = [
   },
   ...(['finished', 'failed'] as const).map((outcome): Row => ({
     site: `Heimdall terminal state ${outcome}`,
-    input: heimdallTerminalOfferInput({ ...WATCHER, entryId: 'term1' }, outcome, TEXT, NOTICE),
+    input: heimdallTerminalOfferInput({ ...WATCHER, entryId: 'term1' }, outcome, TEXT),
     expected: {
       kind: outcome,
       blocked: false,
       floor: null,
-      informational: false,
+      informational: true,
       holdKey: 'heimdall:w1:term1',
-      channel: 'native'
+      channel: null
     }
   })),
   ...(
@@ -140,9 +142,9 @@ const ROWS: Row[] = [
       kind,
       blocked,
       floor: null,
-      informational: false,
+      informational: !blocked,
       holdKey: `loop:loop1:${event}`,
-      channel: 'native'
+      channel: blocked ? 'native' : null
     }
   })),
   {
@@ -212,7 +214,26 @@ const ROWS: Row[] = [
       holdKey: 'automation:run2',
       channel: null
     }
-  }
+  },
+  ...([true, false] as const).map((failed): Row => ({
+    site: `automation run that ended by itself, ${failed ? 'failed' : 'finished'}`,
+    input: automationRunUpdateInput({
+      runId: 'run3',
+      automationId: 'auto2',
+      title: 'Weekly',
+      workspaceId: 'wt1',
+      failed,
+      error: failed ? 'boom' : null
+    }),
+    expected: {
+      kind: failed ? 'failed' : 'finished',
+      blocked: false,
+      floor: null,
+      informational: true,
+      holdKey: 'automation:run3',
+      channel: null
+    }
+  }))
 ]
 
 describe('offer site mapping', () => {
@@ -231,6 +252,70 @@ describe('offer site mapping', () => {
     for (const { input } of ROWS) {
       expect(input.directNotice === null).toBe(input.informational)
     }
+  })
+
+  it('gives every site a title and an origin path', () => {
+    for (const { input } of ROWS) {
+      expect(input.title).toBeTruthy()
+      expect(input.origin).toBeDefined()
+    }
+  })
+
+  describe('what a row prints without extra lookups', () => {
+    afterEach(() => {
+      setWorkspaceLabelReader(null)
+    })
+
+    it('names the project, workspace and loop, and offers the loop its choices', () => {
+      setWorkspaceLabelReader((id) =>
+        id === 'wt1'
+          ? { projectLabel: 'quirky', workspaceLabel: 'invoice-rounding', workspaceKind: 'git' }
+          : null
+      )
+      const input = loopOfferInput(
+        { id: 'loop1', worktreeId: 'wt1', name: 'docs-sweep' },
+        'cap-reached',
+        TEXT,
+        NOTICE
+      )
+
+      expect(input.origin).toMatchObject({
+        projectLabel: 'quirky',
+        workspaceLabel: 'invoice-rounding',
+        workspaceKind: 'git',
+        worktreeId: 'wt1',
+        loopLabel: 'docs-sweep'
+      })
+      expect(input.answerOptions?.map((option) => option.id)).toEqual(['raise', 'stop'])
+    })
+
+    it('lets a single-choice ask be answered in the row, and a multi-part ask not', () => {
+      const ask = (questions: AskSpec['questions']) =>
+        askOfferInput({
+          hostId: 'local',
+          askId: 'ask_1',
+          spec: { questions },
+          worktreeId: null,
+          paneKey: null
+        })
+      const select = {
+        id: 'q1',
+        type: 'select' as const,
+        question: 'Which region?',
+        options: [
+          { value: 'eu', label: 'Europe' },
+          { value: 'us', label: 'US' }
+        ],
+        default: 'eu'
+      }
+
+      expect(ask([select]).answerOptions).toEqual([
+        { id: 'eu', label: 'Europe', recommended: true },
+        { id: 'us', label: 'US' }
+      ])
+      expect(ask([select, { ...select, id: 'q2' }]).answerOptions).toBeUndefined()
+      expect(ask([select, { ...select, id: 'q2' }]).title).toBe('Which region? (+1 more)')
+    })
   })
 
   it('keeps the text and source fields a native notice needs, and caps the verbatim text', () => {
