@@ -112,6 +112,7 @@ export function useStaleConflictOperationPolling(args: {
     const stopVisiblePoll = installWindowVisibilityInterval({
       run: () => pollRunner.run(),
       runOnVisible: () => pollRunner.run({ changeSignal: true }),
+      slowWhileUnfocused: true,
       intervalMs: CONFLICT_POLL_INTERVAL_MS
     })
     return () => {

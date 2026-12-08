@@ -5,7 +5,7 @@ import { isGitRepoKind } from '../../../../shared/repo-kind'
 import { getConnectionId } from '@/lib/connection-context'
 import { getExecutionHostIdForWorktree } from '@/lib/worktree-runtime-owner'
 import { refreshGitStatusForWorktree } from './git-status-refresh'
-import { isWindowVisible } from '@/lib/window-visibility-interval'
+import { isWindowVisible, windowPollSlowdown } from '@/lib/window-visibility-interval'
 import {
   hasInteractiveActiveGitStatusConsumer,
   shouldPollActiveGitStatus
@@ -217,7 +217,8 @@ export function useGitStatusPolling(options: { enabled?: boolean } = {}): void {
         activityDebounceMs: STATUS_ACTIVITY_DEBOUNCE_MS,
         activityMinGapMs: STATUS_ACTIVITY_MIN_GAP_MS,
         slowTaskBackoff: SLOW_GIT_POLL_BACKOFF,
-        pacing
+        pacing,
+        cadenceScale: windowPollSlowdown
       }
     )
     statusSchedulerRef.current = scheduler
@@ -257,9 +258,17 @@ export function useGitStatusPolling(options: { enabled?: boolean } = {}): void {
       return
     }
     const handleVisibilityChange = (): void => reconcile(isWindowVisible())
+    // refocus pulls deferred refreshes back to the focused cadence
+    const handleWindowFocus = (): void => {
+      if (canFetchActiveWorktreeGitStatus && isWindowVisible()) {
+        statusSchedulerRef.current?.retime()
+      }
+    }
     document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener('focus', handleWindowFocus)
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.removeEventListener('focus', handleWindowFocus)
     }
   }, [activeStatusPollScope, canFetchActiveWorktreeGitStatus])
 
