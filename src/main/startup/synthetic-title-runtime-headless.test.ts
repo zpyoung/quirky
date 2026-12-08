@@ -74,4 +74,19 @@ describe('synthetic agent titles without a window', () => {
 
     expect(hooks.ingest).not.toHaveBeenCalled()
   })
+
+  it('rings the waiting bell once per distinct prompt, not per hook restatement', () => {
+    const waiting = (toolInput: string): Parameters<EnrichedListener>[0] => ({
+      paneKey: 'pane-1',
+      payload: { state: 'waiting', agentType: 'hermes', toolName: 'Bash', toolInput }
+    })
+    const rings = (): number =>
+      hooks.ingest.mock.calls.filter(([, frame]) => String(frame).endsWith('\x07\x07')).length
+
+    driveSyntheticTitleFromHookStatus(waiting('ls'))
+    driveSyntheticTitleFromHookStatus(waiting('ls'))
+    expect(rings()).toBe(1)
+    driveSyntheticTitleFromHookStatus(waiting('rm'))
+    expect(rings()).toBe(2)
+  })
 })
