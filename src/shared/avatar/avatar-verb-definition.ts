@@ -179,7 +179,7 @@ export function rpcVerb<const N extends string, A, P>(
   spec: RpcVerbSpec<N, A, P>
 ): AvatarRpcVerb<N> {
   const {
-    toParams,
+    toParams: _toParams,
     routes: _routes,
     methods: _methods,
     method: _method,
