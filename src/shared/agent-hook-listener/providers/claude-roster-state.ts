@@ -25,7 +25,9 @@ const CLAUDE_SESSION_OWNER_EVENTS: ReadonlySet<string> = new Set([
   'PreToolUse',
   'PostToolUse',
   'PostToolUseFailure',
-  'PermissionRequest'
+  'PermissionRequest',
+  'Elicitation',
+  'ElicitationResult'
 ])
 
 /** A pane whose `session_id` changed is running a different conversation, so claims the previous one
