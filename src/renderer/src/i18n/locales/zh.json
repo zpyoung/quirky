@@ -3422,8 +3422,11 @@
             "copyLinkFailed": "复制链接失败",
             "downloadOpenWithDefaultApp": "下载并使用默认应用程序打开",
             "downloadOpenFailed": "无法下载“{{value0}}”。",
-            "openInThisGroup": "在此分组中打开",
-            "openInThisGroupRefused": "无法在此分组中打开 {{value0}}"
+            "openInThisGroupRefused": "无法在此分组中打开 {{value0}}",
+            "openInNewTab": "在新标签页中打开",
+            "copyFilePath": "复制文件路径",
+            "copiedFilePath": "已复制文件路径",
+            "copyFilePathFailed": "复制文件路径失败"
           },
           "TerminalQuickCommandsSubmenu": {
             "3ccc7981bb": "主机不可用",

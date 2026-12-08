@@ -3420,8 +3420,11 @@
             "copyLinkFailed": "No se pudo copiar el enlace",
             "downloadOpenWithDefaultApp": "Descargar y abrir con la aplicación predeterminada",
             "downloadOpenFailed": "No se pudo descargar '{{value0}}'.",
-            "openInThisGroup": "Abrir en este grupo",
-            "openInThisGroupRefused": "No se pudo abrir {{value0}} en este grupo"
+            "openInThisGroupRefused": "No se pudo abrir {{value0}} en este grupo",
+            "openInNewTab": "Abrir en una pestaña nueva",
+            "copyFilePath": "Copiar ruta del archivo",
+            "copiedFilePath": "Ruta del archivo copiada",
+            "copyFilePathFailed": "No se pudo copiar la ruta del archivo"
           },
           "TerminalQuickCommandsSubmenu": {
             "3ccc7981bb": "Anfitrión no disponible",

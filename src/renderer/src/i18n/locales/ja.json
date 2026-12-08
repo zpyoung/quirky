@@ -3422,8 +3422,11 @@
             "copyLinkFailed": "リンクのコピーに失敗しました",
             "downloadOpenWithDefaultApp": "ダウンロードしてデフォルトのアプリで開く",
             "downloadOpenFailed": "「{{value0}}」のダウンロードに失敗しました。",
-            "openInThisGroup": "このグループで開く",
-            "openInThisGroupRefused": "{{value0}} をこのグループで開けませんでした"
+            "openInThisGroupRefused": "{{value0}} をこのグループで開けませんでした",
+            "openInNewTab": "新しいタブで開く",
+            "copyFilePath": "ファイルパスをコピー",
+            "copiedFilePath": "ファイルパスをコピーしました",
+            "copyFilePathFailed": "ファイルパスのコピーに失敗しました"
           },
           "TerminalQuickCommandsSubmenu": {
             "3ccc7981bb": "ホストが利用不可",

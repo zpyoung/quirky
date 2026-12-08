@@ -3590,8 +3590,11 @@
             "copyLinkFailed": "Failed to copy link",
             "downloadOpenWithDefaultApp": "Download & open with default app",
             "downloadOpenFailed": "Failed to download '{{value0}}'.",
-            "openInThisGroup": "Open in this group",
-            "openInThisGroupRefused": "Couldn't open {{value0}} in this group"
+            "openInThisGroupRefused": "Couldn't open {{value0}} in this group",
+            "openInNewTab": "Open in new tab",
+            "copyFilePath": "Copy file path",
+            "copiedFilePath": "Copied file path",
+            "copyFilePathFailed": "Failed to copy file path"
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Open Disk Space Analyzer",
