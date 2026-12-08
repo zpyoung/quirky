@@ -15,6 +15,7 @@ vi.mock('electron', () => {
       exit: vi.fn(),
       isPackaged: false,
       disableHardwareAcceleration: vi.fn(),
+      on: vi.fn(),
       commandLine: {
         appendSwitch: vi.fn(),
         getSwitchValue: vi.fn(() => '')
@@ -711,7 +712,7 @@ describe('enableMainProcessGpuFeatures', () => {
     expect(app.commandLine.appendSwitch).toHaveBeenCalledWith('max-active-webgl-contexts', '128')
   })
 
-  it('disables Skia Graphite only on macOS without disabling hardware acceleration', async () => {
+  it('keeps Skia Graphite and hardware acceleration on every platform', async () => {
     const { app } = await import('electron')
     const { enableMainProcessGpuFeatures } = await import('./configure-process')
 
@@ -724,11 +725,7 @@ describe('enableMainProcessGpuFeatures', () => {
 
       enableMainProcessGpuFeatures()
 
-      if (platform === 'darwin') {
-        expect(app.commandLine.appendSwitch).toHaveBeenCalledWith('disable-skia-graphite')
-      } else {
-        expect(app.commandLine.appendSwitch).not.toHaveBeenCalledWith('disable-skia-graphite')
-      }
+      expect(app.commandLine.appendSwitch).not.toHaveBeenCalledWith('disable-skia-graphite')
     }
 
     expect(app.disableHardwareAcceleration).not.toHaveBeenCalled()

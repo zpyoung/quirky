@@ -437,6 +437,9 @@ module.exports = {
     signIgnore: [
       ...bundledRipgrepMacSignIgnore,
       ...quirkydTemplateMacSignIgnore,
+      // afterPack signs these with their own entitlements; osx-sign would replace them with entitlementsInherit.
+      '/Contents/Resources/Quirky Computer Use\\.app(?:/|$)',
+      '/Contents/MacOS/quirky-(notification-status|keyboard-layout)$',
       ...macTerminalHostSignIgnore
     ],
     extendInfo: macUsageDescriptions,

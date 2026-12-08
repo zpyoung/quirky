@@ -7,6 +7,7 @@ import { getVersionManagerBinPaths } from '../codex-cli/command'
 import { getMainE2EConfig } from '../e2e-config'
 import { DISABLED_CHROMIUM_FEATURES } from './disabled-chromium-features'
 import { readHttp1CompatibilityMarker } from './http1-compatibility-marker'
+import { declineBackgroundClientCertificates } from './background-client-certificate-guard'
 import { checkServeUserDataPath } from './serve-user-data-path-guard'
 import { stampRuntimeSourceEnv } from '../../shared/runtime-source-env'
 import { isLinuxWaylandSession } from '../../shared/linux-wayland-session'
@@ -71,6 +72,7 @@ export function shouldDisableHttp2ForElectronNetworking(
 export function configureElectronNetworkCompatibility(
   options: NetworkCompatibilityOptions = {}
 ): void {
+  declineBackgroundClientCertificates(app)
   if (!shouldDisableHttp2ForElectronNetworking(options)) {
     return
   }
@@ -327,12 +329,8 @@ export function enableMainProcessGpuFeatures(): void {
     return
   }
 
-  if (process.platform === 'darwin') {
-    // Why: Graphite can strand corrupt Metal tiles after idle; Ganesh preserves GPU compositing without the stale surface.
-    // Reached on every macOS launch only because GPU fallback skips this function and is win32-only; if fallback ever
-    // reaches macOS this must move out of this path or Macs silently lose the fix.
-    app.commandLine.appendSwitch('disable-skia-graphite')
-  }
+  // Why no disable-skia-graphite: Chromium 156 (Electron 45) has no Ganesh/GL hardware path on macOS, so the
+  // switch forces software compositing, disables WebGL terminals and roughly triples idle renderer CPU.
 
   // Why: Blink evicts the oldest WebGL context past 16/renderer and each terminal pane holds one, silently downgrading panes to DOM.
   // 128 raises the ceiling for real layouts while staying bounded so context leaks still surface.
