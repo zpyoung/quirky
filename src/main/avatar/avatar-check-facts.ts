@@ -61,6 +61,10 @@ const REVIEW_CHECKS = z.looseObject({
   checksComplete: z.boolean()
 })
 
+const AVATAR_RULES = z.looseObject({
+  visible: z.array(z.looseObject({ inForce: z.boolean() }))
+})
+
 const REVIEW_FAILURES = z.looseObject({
   headSha: z.string(),
   jobs: z.array(z.looseObject({ name: z.string() }))
@@ -217,6 +221,20 @@ function reviewFailuresFacts(result: unknown): AvatarCheckFacts | null {
   }
 }
 
+function rulesFacts(result: unknown): AvatarCheckFacts | null {
+  const parsed = AVATAR_RULES.safeParse(result)
+  if (!parsed.success) {
+    return null
+  }
+  const inForce = parsed.data.visible.filter((rule) => rule.inForce).length
+  const proposed = parsed.data.visible.length - inForce
+  return {
+    label: 'Rules',
+    state: `${inForce} in force`,
+    ...(proposed === 0 ? {} : { detail: `${proposed} proposed` })
+  }
+}
+
 const FACTS_BY_VERB: Record<string, (result: unknown) => AvatarCheckFacts | null> = {
   'worktree.show': worktreeFacts,
   'workstream.get': workstreamFacts,
@@ -225,7 +243,8 @@ const FACTS_BY_VERB: Record<string, (result: unknown) => AvatarCheckFacts | null
   'hostedReview.forBranch': reviewForBranchFacts,
   'hostedReview.show': reviewShowFacts,
   'hostedReview.checks': reviewChecksFacts,
-  'hostedReview.failures': reviewFailuresFacts
+  'hostedReview.failures': reviewFailuresFacts,
+  'avatar.rules': rulesFacts
 }
 
 /**

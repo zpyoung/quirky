@@ -43,6 +43,7 @@ import { bindAvatarLaunch } from './avatar-launch-binding'
 import { AvatarPass } from './avatar-pass'
 import { AvatarPresence } from './avatar-presence'
 import { AvatarRemoteInbox } from './avatar-remote-inbox'
+import { readRuntimeAvatarRules } from './avatar-rule-read'
 import { AvatarRuntime } from './avatar-runtime'
 import { setHostsAvatarRuntime } from './avatar-runtime-capability'
 import type { AvatarLauncher, AvatarSessionHost } from './avatar-runtime-ports'
@@ -240,6 +241,7 @@ export function startAvatar(
     },
     isDesktopHost: true,
     stores,
+    visibleRules: async () => (await readRuntimeAvatarRules(runtime, stores.rules)).visible,
     stateFile: createAvatarSessionStateFile(() => store.getProfileStorageDirectory()),
     host: () => installedHost(runtime),
     launcher: createAvatarLauncher(runtime, store),

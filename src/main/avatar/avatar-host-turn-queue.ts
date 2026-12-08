@@ -15,6 +15,7 @@ import {
   type AvatarHostTurnResult
 } from './avatar-host-turns'
 import { AVATAR_BATCH_ID_PREFIX } from './avatar-inbox'
+import type { AvatarRulesUpdate, AvatarSessionBriefing } from './avatar-session-briefing'
 import {
   AVATAR_SEED_WAKE_ID,
   AVATAR_STEER_WAKE_ID,
@@ -27,7 +28,8 @@ export type AvatarHostTurnQueueDeps = {
   pendingWakes(): Record<string, string>
   setPendingWakes(pendingWakes: Record<string, string>): void
   /** The refresh seed, built from Quirky's state when the clear has landed. */
-  refreshSeed(): string
+  refreshSeed(): Promise<string>
+  rules: Pick<AvatarSessionBriefing, 'rulesUpdate' | 'markRulesSeen'>
   /** The batch as it stands at send time, or null when nothing in it is left to send. */
   freshen(batch: InboxBatch): InboxBatch | null
   log(kind: AvatarLogKind, body: Record<string, unknown>): void
@@ -91,7 +93,7 @@ export class AvatarHostTurnQueue {
       return
     }
     this.refreshOwed = null
-    this.seedOwed = this.deps.refreshSeed()
+    this.seedOwed = await this.deps.refreshSeed()
     await this.sendSeed(host, sessionId)
     this.deps.setStatus('running')
     this.deps.log('refreshed', { sessionId, reason })
@@ -116,7 +118,9 @@ export class AvatarHostTurnQueue {
         this.wakes.shift()
         continue
       }
-      if (await this.send(host, sessionId, formatInboxBatchEnvelope(batch), batch.batchId)) {
+      if (
+        await this.sendWithRules(host, sessionId, formatInboxBatchEnvelope(batch), batch.batchId)
+      ) {
         this.wakes.shift()
       }
       return
@@ -140,7 +144,50 @@ export class AvatarHostTurnQueue {
       items: [],
       userActions
     })
-    return this.send(host, sessionId, text, AVATAR_STEER_WAKE_ID)
+    return this.sendWithRules(host, sessionId, text, AVATAR_STEER_WAKE_ID)
+  }
+
+  /** Steers the current rules into the running turn when the session hasn't seen them; false when nothing was sent. */
+  async steerRulesUpdate(host: AvatarSessionHost, sessionId: string): Promise<boolean> {
+    if (this.deps.status() !== 'running' || !(await host.isWorking(sessionId))) {
+      return false
+    }
+    const update = await this.readRulesUpdate()
+    if (update === null || !(await this.send(host, sessionId, update.text, AVATAR_STEER_WAKE_ID))) {
+      return false
+    }
+    this.deps.rules.markRulesSeen(update.revision)
+    return true
+  }
+
+  /** A failed rules read never holds back a wake; the update waits for the next turn. */
+  private async readRulesUpdate(): Promise<AvatarRulesUpdate | null> {
+    try {
+      return await this.deps.rules.rulesUpdate()
+    } catch (error) {
+      this.deps.warn('the avatar rules could not be read', { error: errorText(error) })
+      return null
+    }
+  }
+
+  /** Sends a host turn, leading with the current rules when the session hasn't seen them. */
+  private async sendWithRules(
+    host: AvatarSessionHost,
+    sessionId: string,
+    text: string,
+    wakeId: string
+  ): Promise<boolean> {
+    const update = await this.readRulesUpdate()
+    const sent = await this.send(
+      host,
+      sessionId,
+      update === null ? text : `${update.text}\n\n${text}`,
+      wakeId
+    )
+    if (sent && update !== null) {
+      this.deps.rules.markRulesSeen(update.revision)
+    }
+    return sent
   }
 
   /** At an idle point a steer either joined a finished turn or opened one already tracked. */
