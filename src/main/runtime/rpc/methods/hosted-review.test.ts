@@ -131,7 +131,8 @@ describe('hosted review RPC methods', () => {
       ahead: 0,
       behind: 0,
       linkedGitHubPR: null,
-      linkedGitLabMR: null
+      linkedGitLabMR: null,
+      currentHeadOid: null
     })
     expect(response).toMatchObject({
       ok: true,

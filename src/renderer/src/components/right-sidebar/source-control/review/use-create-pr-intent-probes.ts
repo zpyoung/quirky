@@ -1,4 +1,6 @@
 import { useCallback } from 'react'
+import { useAppStore } from '@/store'
+import { findWorktreeById } from '@/store/github/worktree-refresh'
 import { requireGitOwnerTarget } from '../../worktree-git-owner-target'
 import { getConnectionId } from '@/lib/connection-context'
 import { getRuntimeGitBranchCompare } from '@/runtime/runtime-git-diff-client'
@@ -98,7 +100,9 @@ export function useSourceControlCreatePrIntentProbes({
           behind: upstreamStatus?.behind,
           linkedGitHubPR,
           fallbackGitHubPR: fallbackGitHubPRNumber,
-          linkedGitLabMR
+          linkedGitLabMR,
+          // Read after the run's git refresh so a merged review from before the new commits cannot block.
+          currentHeadOid: findWorktreeById(useAppStore.getState(), token.worktreeId)?.head ?? null
         })
       } catch (error) {
         console.warn('[SourceControl] Create PR intent eligibility failed', error)

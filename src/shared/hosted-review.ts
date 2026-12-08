@@ -5,6 +5,7 @@ import type {
   PRMergeableState,
   PRReviewDecision
 } from './github/pull-request-types'
+import type { GitLabProjectRef } from './gitlab-types'
 
 export type HostedReviewProvider = 'github' | 'gitlab' | 'unsupported'
 
@@ -32,6 +33,8 @@ export type HostedReviewInfo = {
   headSha?: string
   /** GitHub repository that owns the PR; absent on older runtimes and other providers. */
   githubRepository?: GitHubRepositoryIdentity
+  /** GitLab project the merge request was read from; absent on older runtimes and other providers. */
+  gitlabProject?: GitLabProjectRef
   // Why: mirrors PRInfo.confirmedContainedHeadOid so merged-review staleness
   // checks accept a worktree head confirmed to be part of the merged PR.
   confirmedContainedHeadOid?: string
@@ -188,6 +191,8 @@ export type HostedReviewCreationEligibilityArgs = {
   linkedGitHubPR?: number | null
   fallbackGitHubPR?: number | null
   linkedGitLabMR?: number | null
+  /** Worktree HEAD; a merged review whose head differs is not the branch's review. */
+  currentHeadOid?: string | null
 }
 
 export type HostedReviewDecision = 'approved' | 'changes_requested' | 'review_required' | null

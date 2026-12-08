@@ -16,7 +16,7 @@ import { getHostedReviewForBranch } from './hosted-review'
 import { blockedEligibilityToCreateResult } from './hosted-review-creation-blocking'
 import {
   baseRefExistsOnRemote,
-  getCurrentBranch,
+  getCurrentBranchAndHead,
   getDefaultBaseRef,
   getHostedReviewUpstreamStatus,
   hasUncommittedChanges,
@@ -48,7 +48,11 @@ async function validateCurrentBranchCanCreateReview(
   options: HostedReviewExecutionOptions = {}
 ): Promise<CreateHostedReviewResult | null> {
   const requestedHead = input.head ? stripRefPrefix(input.head).trim() : ''
-  const currentBranch = await getCurrentBranch(repoPath, executionHostId, options)
+  const { branch: currentBranch, headOid } = await getCurrentBranchAndHead(
+    repoPath,
+    executionHostId,
+    options
+  )
   const copy = reviewCopy(input.provider)
   if (requestedHead && requestedHead !== currentBranch) {
     return {
@@ -72,6 +76,7 @@ async function validateCurrentBranchCanCreateReview(
       hasUpstream: upstreamStatus.hasUpstream,
       ahead: upstreamStatus.ahead,
       behind: upstreamStatus.behind,
+      currentHeadOid: headOid,
       executionHostId,
       // Why: last gate before the create, which targets the submitted base verbatim — enforce it exists on the remote.
       enforceBaseOnRemote: true,
@@ -129,6 +134,7 @@ export async function getHostedReviewCreationEligibility(
       linkedGitHubPR: args.linkedGitHubPR ?? null,
       fallbackGitHubPR: args.linkedGitHubPR == null ? (args.fallbackGitHubPR ?? null) : null,
       linkedGitLabMR: args.linkedGitLabMR ?? null,
+      currentHeadOid: args.currentHeadOid ?? null,
       executionHostId: args.executionHostId,
       // Why: eligibility is only ever asked for the worktree the user is acting
       // on, so it earns the fast tier. Without it a review opened outside Quirky

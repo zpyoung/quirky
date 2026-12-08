@@ -301,7 +301,8 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
       behind: remoteStatus?.behind,
       linkedGitHubPR: linkedPR,
       fallbackGitHubPR: fallbackGitHubPRNumber,
-      linkedGitLabMR
+      linkedGitLabMR,
+      currentHeadOid: eligibilityHeadOidRef.current
     })
       .then((result) => {
         if (!stale) {
