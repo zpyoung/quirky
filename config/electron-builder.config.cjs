@@ -49,6 +49,7 @@ const {
 const { verifySkillsCliRuntime } = require('./scripts/verify-skills-cli-runtime.cjs')
 const { assertNotDarkBuild } = require('./dark-build-switches.cjs')
 const { buildMacShipItScheduling } = require('./scripts/macos-shipit-scheduling.cjs')
+const { packageMacRustHelpers } = require('./scripts/packaged-rust-helpers.cjs')
 
 const isMacRelease = process.env.QUIRKY_MAC_RELEASE === '1'
 const localBuildVersion = isMacRelease ? undefined : process.env.QUIRKY_LOCAL_BUILD_VERSION
@@ -407,6 +408,12 @@ module.exports = {
         'quirky-keyboard-layout',
         context.packager
       )
+      // Why before the terminal host: its helper bundle copies Resources/bin/quirky-terminal-host.
+      await packageMacRustHelpers(resourcesDir, {
+        arch: macSliceArch(context.arch, 'macOS Rust helpers'),
+        required: isMacRelease || process.env.CI === 'true',
+        signBinary: (path, name) => signMacStandaloneHelper(path, name, context.packager)
+      })
       await packageMacTerminalHost(join(resourcesDir, '..', '..'), context)
     }
   },
