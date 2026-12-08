@@ -1,4 +1,4 @@
-import { QuirkyRuntimeWithResolveAuthoritativeTerminalWaitPermission } from '../wait/terminal-wait-permission'
+import { QuirkyRuntimeWithTitlelessPaneAgentIdentity } from '../wait/titleless-pane-agent-identity'
 import type { RuntimeAgentPromptWriteOptions } from '../../runtime-terminal-contracts'
 import type {
   RuntimeTerminalPromptDelivery,
@@ -25,7 +25,7 @@ import {
 } from '../../agent-prompt-submission-verification'
 import { TUI_AGENT_CONFIG } from '../../../../shared/tui-agent-config'
 
-export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRuntimeWithResolveAuthoritativeTerminalWaitPermission {
+export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRuntimeWithTitlelessPaneAgentIdentity {
   protected abstract createAgentPromptRenderGate(
     ptyId: string,
     pasteIngestMs: number
