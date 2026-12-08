@@ -1,5 +1,5 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react'
-import { useEffect, useMemo, useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import { useAppStore } from '@/store'
 import { runtimeEnvironmentIdWithLegacyFallbackUnlessTwin } from '@/lib/worktree-runtime-owner'
 import { useWorkspaceFileBrowserActionPredicate } from '@/lib/file-preview'
@@ -18,6 +18,7 @@ import { useFileExplorerNodeCommands } from './use-file-explorer-node-commands'
 import { useFileExplorerRowScrolling } from './use-file-explorer-row-scrolling'
 import { useFileExplorerTreeLoadEffects } from './use-file-explorer-tree-load-effects'
 import { useFileExplorerWatch } from './useFileExplorerWatch'
+import { useClearNameFilterForReveal } from './use-clear-name-filter-for-reveal'
 import type { useFileExplorerSelection } from './useFileExplorerSelection'
 import type { useFileExplorerTree } from './useFileExplorerTree'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
@@ -114,12 +115,12 @@ export function useFileExplorerTreePaneState({
     selectedPaths
   } = selection
 
-  const pendingReveal = useAppStore((s) => s.pendingExplorerReveal)
-  useEffect(() => {
-    if (pendingReveal?.worktreeId === activeWorktreeId && hasNameFilter) {
-      setNameFilterQuery('')
-    }
-  }, [pendingReveal, activeWorktreeId, hasNameFilter, setNameFilterQuery])
+  useClearNameFilterForReveal({
+    activeWorktreeId,
+    visibleFilesWorktreePath,
+    hasNameFilter,
+    setNameFilterQuery
+  })
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const canOpenWorkspaceFileBrowserForPath =
