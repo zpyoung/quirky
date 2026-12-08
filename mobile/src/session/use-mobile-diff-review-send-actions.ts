@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import type { DiffComment, MobileDiffReviewState } from '../../../src/shared/diff-comment-types'
 import type { ConnectionState } from '../transport/types'
 import type { RpcClient } from '../transport/rpc-client'
 import { useClipboardWriter } from '../platform/clipboard'
-import { triggerSuccess } from '../platform/haptics'
+import { triggerError, triggerSelection, triggerSuccess } from '../platform/haptics'
 import { formatDiffComments, formatMobileDiffReviewPrompt } from './mobile-diff-comments'
-import { clearSentMobileDiffComments, markMobileDiffCommentsSent } from './mobile-diff-comment-edit'
+import { clearSentMobileDiffComments } from './mobile-diff-comment-edit'
 import { reviewTerminalListRead, reviewTerminalSendRun } from './mobile-review-terminal-operations'
 import { launchAgentWithPrompt } from './pr-ai-triage-launch'
+import { useReviewNotesInFlight } from './use-review-notes-in-flight'
+import { useMarkReviewNotesSent } from './use-mark-review-notes-sent'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc-refusal-message'
 import { healMobileNativeChatStaleInput } from './mobile-native-chat-stale-input'
 import type { ReviewScreenState } from './mobile-diff-review-screen-model'
@@ -67,79 +69,80 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
     await saveCommentsAndReviewState(nextComments, screenState.reviewState)
   }, [saveCommentsAndReviewState, screenState])
 
-  // Read when a send settles, not when it was tapped: an agent launch can take a minute, and notes
-  // written meanwhile must survive the whole-list save below, and its rollback if that save fails.
-  const latestRef = useRef({ screenState, save: saveCommentsAndReviewState })
-  useEffect(() => {
-    latestRef.current = { screenState, save: saveCommentsAndReviewState }
-  }, [saveCommentsAndReviewState, screenState])
-  // One launch at a time: each tap is a new operation, so a second tap would start a second agent.
-  const agentLaunchInFlightRef = useRef(false)
+  const markNotesSent = useMarkReviewNotesSent(screenState, saveCommentsAndReviewState)
+  const { claimNotes, releaseNotes } = useReviewNotesInFlight()
 
-  const markNotesSent = useCallback(async (comments: readonly DiffComment[]) => {
-    const { screenState: current, save } = latestRef.current
-    if (current.kind !== 'ready') {
-      return
-    }
-    const next = markMobileDiffCommentsSent(
-      current.comments,
-      new Set(comments.map((comment) => comment.id)),
-      Date.now()
-    )
-    await save(next, current.reviewState)
-  }, [])
-
+  // From the picker, a send closes it; a direct send has no picker and must not close one opened meanwhile.
   const sendPromptToTerminal = useCallback(
-    async (terminal: string, comments: readonly DiffComment[]) => {
-      if (!client || connState !== 'connected') {
-        throw new Error('Waiting for desktop...')
+    async (terminal: string, requested: readonly DiffComment[], fromPicker = true) => {
+      // Close first: the screen's line, under the sheet, shows progress and failures.
+      if (fromPicker) {
+        closeSheet('send')
       }
-      // Marked by terminal handle, not by surface, so a paste orphaned here by native
-      // chat would ride along with these notes (#10228). Diff review carries no device token.
-      if (!(await healMobileNativeChatStaleInput({ client, terminal, deviceToken: null }))) {
-        throw new Error('Failed to send notes')
+      const comments = claimNotes(requested)
+      if (comments.length === 0) {
+        return
       }
-      const response = await reviewTerminalSendRun.request(client, {
-        terminal,
-        text: formatMobileDiffReviewPrompt(comments),
-        enter: true
-      })
-      let accepted
-      accepted = interpretOrThrowRefusalMessage(
-        () => reviewTerminalSendRun.interpret(response),
-        'Failed to send notes'
-      )
-      if (!accepted) {
-        throw new Error('Terminal input is locked')
+      try {
+        if (!client || connState !== 'connected') {
+          throw new Error('Waiting for desktop...')
+        }
+        triggerSelection()
+        // Marked by terminal handle, not by surface, so a paste orphaned here by native
+        // chat would ride along with these notes (#10228). Diff review carries no device token.
+        if (!(await healMobileNativeChatStaleInput({ client, terminal, deviceToken: null }))) {
+          throw new Error('Failed to send notes')
+        }
+        const response = await reviewTerminalSendRun.request(client, {
+          terminal,
+          text: formatMobileDiffReviewPrompt(comments),
+          enter: true
+        })
+        const accepted = interpretOrThrowRefusalMessage(
+          () => reviewTerminalSendRun.interpret(response),
+          'Failed to send notes'
+        )
+        if (!accepted) {
+          throw new Error('Terminal input is locked')
+        }
+      } catch (err) {
+        releaseNotes(comments)
+        triggerError()
+        setActionError(err instanceof Error ? err.message : 'Failed to send notes')
+        return
       }
-      await markNotesSent(comments)
+      try {
+        await markNotesSent(comments)
+      } catch {
+        // The save reports its own failure.
+        return
+      } finally {
+        releaseNotes(comments)
+      }
       triggerSuccess()
       setActionError('Review notes sent')
-      closeSheet('send')
     },
-    [client, connState, closeSheet, markNotesSent, setActionError]
+    [claimNotes, client, connState, closeSheet, markNotesSent, releaseNotes, setActionError]
   )
 
   const createTerminalAndSend = useCallback(
-    async (comments: readonly DiffComment[]) => {
+    async (requested: readonly DiffComment[]) => {
+      // Closed up front so the wait (up to a minute for a terminal agent) shows its progress here.
+      closeSheet('send')
       // Reported, not thrown: the sheet's caller drops the promise, so a throw would show nothing.
       if (!client || connState !== 'connected') {
-        closeSheet('send')
         setActionError('Waiting for desktop...')
         return
       }
-      if (agentLaunchInFlightRef.current) {
+      const comments = claimNotes(requested)
+      if (comments.length === 0) {
         return
       }
-      agentLaunchInFlightRef.current = true
-      // Closed up front so the wait (up to a minute for a terminal agent) shows its progress here.
-      closeSheet('send')
       setActionError('Starting an agent...')
-      let result
       try {
         // The desktop asks which agent to use; the review screen has no picker, so this takes the
         // desktop's own default resolution with no saved recipe.
-        result = await launchAgentWithPrompt({
+        const result = await launchAgentWithPrompt({
           client,
           hostCapabilities,
           worktreeId,
@@ -147,26 +150,38 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
           actionId: null,
           launchSource: 'notes_send'
         })
-      } finally {
-        agentLaunchInFlightRef.current = false
-      }
-      if (result.kind === 'not-started' || result.kind === 'unconfirmed') {
-        setActionError(result.message)
-        return
-      }
-      if (result.kind === 'prompt-not-sent') {
-        // Notes stay unsent so Copy Notes and a later send still carry them.
+        if (result.kind === 'not-started' || result.kind === 'unconfirmed') {
+          setActionError(result.message)
+          return
+        }
+        if (result.kind === 'prompt-not-sent') {
+          // Notes stay unsent so Copy Notes and a later send still carry them.
+          setActionError(
+            "The agent started, but the notes weren't sent. Use Copy Notes to paste them."
+          )
+          return
+        }
+        await markNotesSent(comments)
+        triggerSuccess()
+        // The warning is a note on a launch that went ahead, so it follows the success, not replaces it.
         setActionError(
-          "The agent started, but the notes weren't sent. Use Copy Notes to paste them."
+          result.warning ? `Review notes sent. ${result.warning}` : 'Review notes sent'
         )
-        return
+      } finally {
+        releaseNotes(comments)
       }
-      await markNotesSent(comments)
-      triggerSuccess()
-      // The warning is a note on a launch that went ahead, so it follows the success, not replaces it.
-      setActionError(result.warning ? `Review notes sent. ${result.warning}` : 'Review notes sent')
     },
-    [client, closeSheet, connState, hostCapabilities, markNotesSent, setActionError, worktreeId]
+    [
+      claimNotes,
+      client,
+      closeSheet,
+      connState,
+      hostCapabilities,
+      markNotesSent,
+      releaseNotes,
+      setActionError,
+      worktreeId
+    ]
   )
 
   const openSendSheet = useCallback(async () => {
