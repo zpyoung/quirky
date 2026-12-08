@@ -66,6 +66,7 @@ export type AvatarSettlementDeps = {
   now?: () => number
 }
 
+/** The hold's deadline or lease end can move a claimed item between these while its action runs. */
 const ANSWERABLE_STATES: readonly InboxItemState[] = [
   'direct',
   'held',
@@ -212,13 +213,13 @@ export class AvatarSettlement implements AvatarInHostPort {
         'settle'
       )
     } catch (error) {
-      this.releaseClaim(item.id, ['held', 'batched'], resolution)
+      this.releaseClaim(item.id, resolution)
       if (error instanceof AvatarItemActionError) {
         throw cannotSettle(error.reason, { itemId: item.id })
       }
       throw error
     }
-    const [settled] = stores.inbox.transition([item.id], ['held', 'batched'], (current) => ({
+    const [settled] = stores.inbox.transition([item.id], ANSWERABLE_STATES, (current) => ({
       ...current,
       state: 'settled',
       settledBy: { ruleId: rule.id, actions },
@@ -354,14 +355,14 @@ export class AvatarSettlement implements AvatarInHostPort {
       actions = await runItemAction(run, item, answer, 'user')
     } catch (error) {
       if (ownsClaim) {
-        this.releaseClaim(item.id, answerableFrom, claimed)
+        this.releaseClaim(item.id, claimed)
       }
       if (error instanceof AvatarItemActionError) {
         throw new AvatarSettlementError('item_state', error.message, { reason: error.reason })
       }
       throw error
     }
-    const [resolved] = stores.inbox.transition([item.id], answerableFrom, (current) => ({
+    const [resolved] = stores.inbox.transition([item.id], ANSWERABLE_STATES, (current) => ({
       ...current,
       state: 'resolved',
       resolution: current.resolution ?? claimed
@@ -491,13 +492,12 @@ export class AvatarSettlement implements AvatarInHostPort {
     return won
   }
 
-  /** Gives back a claim whose action failed, so the item can be answered or settled again. */
-  private releaseClaim(
-    itemId: string,
-    from: readonly InboxItemState[],
-    resolution: NeedsYouResolution
-  ): void {
-    this.deps.stores.inbox.transition([itemId], from, (current) =>
+  /**
+   * Gives back a claim whose action failed, so the item can be answered or settled again. Matches
+   * the item in any open state because the hold may have delivered it directly meanwhile.
+   */
+  private releaseClaim(itemId: string, resolution: NeedsYouResolution): void {
+    this.deps.stores.inbox.transition([itemId], ANSWERABLE_STATES, (current) =>
       current.resolution?.by === resolution.by && current.resolution.at === resolution.at
         ? { ...current, resolution: null }
         : current
