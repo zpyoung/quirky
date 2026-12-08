@@ -404,7 +404,9 @@
         "cb4d287238": "Nombre del servidor",
         "3affe7de3a": "Pega una URL de emparejamiento de un servidor Quirky accesible desde este navegador.",
         "e3bcd082ac": "Conectar con Quirky",
-        "mobileScopeRejected": "Este código QR solo da acceso limitado para móvil. Para usar la app web completa, abre el enlace para navegador desde Ajustes → Servidores remotos de Quirky → Comparte este servidor Quirky → Nuevo enlace."
+        "mobileScopeRejected": "Este código QR solo da acceso limitado para móvil. Para usar la app web completa, abre el enlace para navegador desde Ajustes → Servidores remotos de Quirky → Comparte este servidor Quirky → Nuevo enlace.",
+        "replaceSavedServer": "Este enlace se conecta a un servidor distinto de \"{{name}}\" ({{endpoint}}). Conéctate solo si confías en el endpoint de abajo.",
+        "keepSavedServer": "Mantener servidor guardado"
       },
       "webPreloadApi": {
         "aiVaultUnavailableForHost": "El historial de sesiones de Agents no está disponible para este host de ejecución.",
@@ -1263,7 +1265,8 @@
       },
       "ipcEvents": {
         "sshManagedServer": {
-          "refusedBlocked": "Quirky no pudo instalarse en este host SSH. Hosts SSH en Ajustes muestra por qué."
+          "refusedBlocked": "Quirky no pudo instalarse en este host SSH. Hosts SSH en Ajustes muestra por qué.",
+          "refusedBlockedReason": "Quirky aún no está configurado en este host. {{reason}}"
         }
       }
     },

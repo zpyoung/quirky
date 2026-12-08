@@ -508,7 +508,9 @@
         "cb4d287238": "Nom du serveur",
         "3affe7de3a": "Collez une URL d'appairage provenant d'un serveur Quirky accessible depuis ce navigateur.",
         "e3bcd082ac": "Se connecter à Quirky",
-        "mobileScopeRejected": "Ce code QR accorde un accès limité (mobile). Pour utiliser l'application web complète, ouvrez le lien d'accès navigateur depuis Paramètres → Environnements d'exécution → Partager ce serveur Quirky → Nouveau lien."
+        "mobileScopeRejected": "Ce code QR accorde un accès limité (mobile). Pour utiliser l'application web complète, ouvrez le lien d'accès navigateur depuis Paramètres → Environnements d'exécution → Partager ce serveur Quirky → Nouveau lien.",
+        "replaceSavedServer": "Ce lien se connecte à un serveur différent de \"{{name}}\" ({{endpoint}}). Ne vous connectez que si vous faites confiance au point de terminaison ci-dessous.",
+        "keepSavedServer": "Conserver le serveur enregistré"
       },
       "webPreloadApi": {
         "aiVaultUnavailableForHost": "L'historique des sessions d'agent n'est pas disponible pour cet hôte d'exécution.",
@@ -12109,6 +12111,7 @@
           "updateDeferredLater": "Exécute le serveur Quirky ; il se met à jour lors d’une prochaine connexion.",
           "updateFailedPrevious": "Exécute le serveur Quirky sur sa version précédente ; sa mise à jour a échoué.",
           "refusedBlocked": "Quirky n’est pas encore installé sur cet hôte : un élément de l’hôte bloque le déplacement.",
+          "refusedBlockedReason": "Quirky n’est pas encore installé sur cet hôte. {{reason}}",
           "unsupported": "Cette version d’Quirky ne prend pas en charge cet hôte ({{reason}}). Pour continuer à l’utiliser, installez une version antérieure d’Quirky.",
           "unsupportedUnknown": "Cette version d’Quirky ne prend pas en charge cet hôte. Pour continuer à l’utiliser, installez une version antérieure d’Quirky.",
           "tunnelUnsupported": "Cette version d’Quirky ne prend pas en charge cet hôte : son serveur SSH n’autorise pas le transfert de port, et Quirky n’a pas non plus pu joindre son serveur via la session SSH. Pour continuer à l’utiliser, installez une version antérieure d’Quirky.",

@@ -662,7 +662,9 @@
         "cb4d287238": "Server name",
         "3affe7de3a": "Paste a pairing URL from an Quirky server that this browser can reach.",
         "e3bcd082ac": "Connect to Quirky",
-        "mobileScopeRejected": "This QR code grants limited (mobile) access. To use the full web app, open the browser access link from Settings → Runtime Environments → Share this Quirky server → New Link."
+        "mobileScopeRejected": "This QR code grants limited (mobile) access. To use the full web app, open the browser access link from Settings → Runtime Environments → Share this Quirky server → New Link.",
+        "replaceSavedServer": "This link connects to a different server than \"{{name}}\" ({{endpoint}}). Connect only if you trust the endpoint below.",
+        "keepSavedServer": "Keep saved server"
       },
       "webPreloadApi": {
         "aiVaultUnavailableForHost": "Agent Session History is not available for this execution host.",
@@ -12329,6 +12331,7 @@
           "updateDeferredLater": "Runs Quirky’s server; it updates on a later connect.",
           "updateFailedPrevious": "Runs Quirky’s server on its previous version; updating it failed.",
           "refusedBlocked": "Quirky isn’t set up on this host yet: something on the host stops the move.",
+          "refusedBlockedReason": "Quirky isn’t set up on this host yet. {{reason}}",
           "unsupported": "This host isn’t supported by this version of Quirky ({{reason}}). To keep using it, install an older version of Quirky.",
           "unsupportedUnknown": "This host isn’t supported by this version of Quirky. To keep using it, install an older version of Quirky.",
           "tunnelUnsupported": "This host isn’t supported by this version of Quirky: its SSH server doesn’t allow port forwarding, and Quirky couldn’t reach its server through the SSH session either. To keep using it, install an older version of Quirky.",
