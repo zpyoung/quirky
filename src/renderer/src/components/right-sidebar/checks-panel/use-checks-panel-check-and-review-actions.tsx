@@ -37,6 +37,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
     fetchPRComments,
     fetchPRForBranch,
     gitLabProjectRefRef,
+    gitLabPipelineCheck,
     isCurrentAsyncResult,
     isFixingChecksWithAI,
     linkedGitLabMR,
@@ -63,7 +64,9 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
     ) {
       return
     }
-    const broken = getBrokenChecks(checks)
+    // a failed parent pipeline joins the prompt by name and link; it has no job log to load
+    const fixChecks = gitLabPipelineCheck ? [gitLabPipelineCheck, ...checks] : checks
+    const broken = getBrokenChecks(fixChecks)
     if (broken.length === 0) {
       toast.message(
         translate(
@@ -124,7 +127,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
         reviewNumber: activeReview.number,
         reviewTitle: activeReview.title,
         reviewUrl: activeReview.url,
-        checks,
+        checks: fixChecks,
         checkRunDetailsByCheckKey
       })
       const started = await startFixChecksAgent({
@@ -150,6 +153,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
     activeWorktreeId,
     checks,
     fetchPRCheckDetails,
+    gitLabPipelineCheck,
     isCurrentAsyncResult,
     isFixingChecksWithAI,
     pr?.prRepo,

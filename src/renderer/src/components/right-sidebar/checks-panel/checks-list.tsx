@@ -16,10 +16,12 @@ import { CHECK_COLOR, CHECK_ICON } from './check-presentation'
 import { CheckRunDetails } from './check-run-details'
 import { getCheckStatusLabel } from './check-details-model'
 import { type ChecksListProps, useChecksListState } from './use-checks-list-state'
+import type { PRCheckDetail } from '../../../../../shared/github/check-types'
 
 export function ChecksList(props: ChecksListProps): React.JSX.Element {
   const {
     checks,
+    pipelineCheck,
     checksError,
     checksLoading,
     checkDetailsContextKey,
@@ -46,6 +48,7 @@ export function ChecksList(props: ChecksListProps): React.JSX.Element {
   } = useChecksListState(props)
   return (
     <>
+      {pipelineCheck && <PipelineCheckRow check={pipelineCheck} />}
       {/* Checks Summary */}
       {checks.length > 0 && (
         <button
@@ -105,7 +108,10 @@ export function ChecksList(props: ChecksListProps): React.JSX.Element {
       )}
 
       {/* Checks List */}
-      {checksLoading && checks.length === 0 ? (
+      {/* a kept parent stands in for an empty job list, but a failed read still reports itself */}
+      {pipelineCheck && checks.length === 0 && !checksError ? null : checksLoading &&
+        checks.length === 0 &&
+        !pipelineCheck ? (
         <div className="flex items-center justify-center py-8">
           <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
         </div>
@@ -233,5 +239,38 @@ export function ChecksList(props: ChecksListProps): React.JSX.Element {
         </>
       )}
     </>
+  )
+}
+
+// the parent pipeline opens on the provider; it has no inline job log to expand
+function PipelineCheckRow({ check }: { check: PRCheckDetail }): React.JSX.Element {
+  const conclusion = check.conclusion ?? 'pending'
+  const Icon = CHECK_ICON[conclusion] ?? CircleDashed
+  const openUrl = check.url
+  const content = (
+    <>
+      <Icon
+        className={cn(
+          'size-3.5 shrink-0',
+          CHECK_COLOR[conclusion] ?? 'text-muted-foreground',
+          conclusion === 'pending' && 'animate-spin motion-reduce:animate-none'
+        )}
+      />
+      <span className="flex-1 truncate text-left text-[12px] text-foreground">{check.name}</span>
+      <span className="text-[11px] text-muted-foreground">{getCheckStatusLabel(check)}</span>
+      {openUrl && <ExternalLink className="size-3 shrink-0 text-muted-foreground" />}
+    </>
+  )
+  const className = 'flex w-full min-w-0 items-center gap-2 border-b border-border px-3 py-1.5'
+  return openUrl ? (
+    <button
+      type="button"
+      className={cn(className, 'transition-colors hover:bg-accent/40')}
+      onClick={() => window.api.shell.openUrl(openUrl)}
+    >
+      {content}
+    </button>
+  ) : (
+    <div className={className}>{content}</div>
   )
 }

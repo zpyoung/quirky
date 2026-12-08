@@ -53,6 +53,7 @@ export function ChecksPanelActiveContent({
     detachedHeadDisplay,
     editingTitle,
     getGitLabProjectRef,
+    gitLabPipelineCheck,
     handleAddPRComment,
     handleCancelEdit,
     handleDeleteComment,
@@ -99,8 +100,11 @@ export function ChecksPanelActiveContent({
     return null
   }
   const reviewShortLabel = activeReview.provider === 'gitlab' ? 'MR' : 'PR'
+  // a failed GitLab parent leads even when its partial job list passes; failed jobs keep their Fix
   const shouldShowReviewTriageStrip =
-    activeConflictReview !== null || getBrokenChecks(checks).length > 0
+    activeConflictReview !== null ||
+    (gitLabPipelineCheck !== null && getBrokenChecks([gitLabPipelineCheck]).length > 0) ||
+    getBrokenChecks(checks).length > 0
   const hostedReviewModifierHintDestination = resolveChecksPanelHostedReviewModifierDestination(
     settings,
     Boolean(activeWorktreeId)
@@ -209,6 +213,7 @@ export function ChecksPanelActiveContent({
           review={activeConflictReview ?? activeReview}
           reviewKind={reviewShortLabel}
           checks={checks}
+          pipelineCheck={gitLabPipelineCheck}
           isResolvingConflictsWithAI={isResolvingConflictsWithAI}
           onResolveConflictsWithAI={() => void handleResolveConflictsWithAI()}
           resolveConflictsDisabled={Boolean(aiActionDisabledReason)}
@@ -230,9 +235,10 @@ export function ChecksPanelActiveContent({
         </>
       )}
       {/* Why: with merge conflicts and no checks fetched, "No checks configured" is misleading — checks can't run until conflicts resolve. */}
-      {!(activeConflictReview && checks.length === 0 && !checksLoading) && (
+      {!(activeConflictReview && checks.length === 0 && !gitLabPipelineCheck && !checksLoading) && (
         <ChecksList
           checks={checks}
+          pipelineCheck={gitLabPipelineCheck}
           checksError={checksError}
           checksLoading={checksLoading}
           checkDetailsContextKey={stateRequestKey}

@@ -92,10 +92,16 @@ export function useChecksPanelControllerState() {
   const [checks, setChecksState] = useState<PRCheckDetail[]>([])
   // Why: a failed read keeps its own state so the list says so instead of "No checks configured".
   const [checksError, setChecksError] = useState<string | null>(null)
-  const setChecks = useCallback((next: SetStateAction<PRCheckDetail[]>) => {
-    setChecksError(null)
-    setChecksState(next)
-  }, [])
+  // the GitLab parent pipeline from the same reply as its jobs; every other checks write clears it
+  const [gitLabPipelineCheck, setGitLabPipelineCheck] = useState<PRCheckDetail | null>(null)
+  const setChecks = useCallback(
+    (next: SetStateAction<PRCheckDetail[]>, pipelineCheck: PRCheckDetail | null = null) => {
+      setChecksError(null)
+      setChecksState(next)
+      setGitLabPipelineCheck(pipelineCheck)
+    },
+    []
+  )
   const [checksLoading, setChecksLoading] = useState(false)
   const [comments, setCommentsState] = useState<PRComment[]>([])
   const [commentsError, setCommentsError] = useState<string | null>(null)
@@ -301,6 +307,7 @@ export function useChecksPanelControllerState() {
     resolveReviewThread,
     detectedAgentIds,
     checks,
+    gitLabPipelineCheck,
     setChecks,
     checksLoading,
     setChecksLoading,

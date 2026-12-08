@@ -1,5 +1,6 @@
-import type { GitLabPipelineJob } from './gitlab-types'
+import type { GitLabPipeline, GitLabPipelineJob } from './gitlab-types'
 import type { PRCheckDetail } from './github/check-types'
+import type { CheckStatus } from './github/pull-request-types'
 
 export function mapGitLabPipelineJobStatusToCheckStatus(status: string): PRCheckDetail['status'] {
   const s = status.toLowerCase()
@@ -55,6 +56,31 @@ export function mapGitLabPipelineJobStatusToConclusion(
     return 'pending'
   }
   return null
+}
+
+const PIPELINE_CONCLUSION: Record<CheckStatus, PRCheckDetail['conclusion']> = {
+  success: 'success',
+  failure: 'failure',
+  pending: 'pending',
+  neutral: 'neutral'
+}
+
+/** The parent pipeline as a provider link, never a job row: its outcome follows pipeline-level policy. */
+export function gitLabPipelineToPRCheck(
+  pipeline: GitLabPipeline,
+  pipelineLabel = 'Pipeline'
+): PRCheckDetail {
+  // a reply without a host verdict claims no outcome
+  const verdict = pipeline.checkStatus ?? 'neutral'
+  return {
+    name: `${pipelineLabel} #${pipeline.id}`,
+    status:
+      verdict === 'pending'
+        ? mapGitLabPipelineJobStatusToCheckStatus(pipeline.status)
+        : 'completed',
+    conclusion: PIPELINE_CONCLUSION[verdict],
+    url: pipeline.webUrl ?? null
+  }
 }
 
 export function gitLabPipelineJobsToPRChecks(jobs: GitLabPipelineJob[]): PRCheckDetail[] {

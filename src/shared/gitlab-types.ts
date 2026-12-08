@@ -254,6 +254,15 @@ export type GitLabPipelineJob = {
   duration: number | null
 }
 
+// The MR's own pipeline; its status is the pipeline verdict even when its job list is partial or empty.
+export type GitLabPipeline = {
+  id: number
+  status: string
+  /** Pipeline-level verdict, derived by the host from the same reply as the MR status. */
+  checkStatus?: CheckStatus
+  webUrl?: string | null
+}
+
 // Why: aggregated detail for GitLabItemDialog; flattens discussions into one comments list (inline positioning is v1.5 work).
 export type GitLabWorkItemDetails = {
   /** repoId is stamped by the renderer's caller — the main process doesn't know Quirky's Repo.id. */
@@ -265,6 +274,7 @@ export type GitLabWorkItemDetails = {
   baseSha?: string
   startSha?: string
   files?: GitLabMRFile[]
+  pipeline?: GitLabPipeline
   /** MR-only — populated when the MR's head_pipeline exists. */
   pipelineJobs?: GitLabPipelineJob[]
   /** MR-only reviewers and approval status. */
