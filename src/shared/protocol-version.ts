@@ -22,8 +22,7 @@ import {
   WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY
 } from './fork-workstreams/pipeline-capability'
 import { HOSTED_REVIEW_VERBS_RUNTIME_CAPABILITY } from './rpc-contract/hosted-review-verbs-capability'
-import { AVATAR_INBOX_CAPABILITY } from './avatar/avatar-capability'
-import { NEEDS_YOU_CAPABILITY } from './needs-you/needs-you-types'
+import { AVATAR_INBOX_CAPABILITY, NEEDS_YOU_CAPABILITY } from './avatar/avatar-capability'
 import { ACCOUNT_RUNTIME_CAPABILITIES } from './account-runtime-capabilities'
 import * as agentLaunchCapabilities from './agent-launch-runtime-capability'
 import {

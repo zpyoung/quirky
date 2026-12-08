@@ -1,3 +1,4 @@
+import { NEEDS_YOU_CAPABILITY } from '../../../../shared/avatar/avatar-capability'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import {
@@ -20,7 +21,6 @@ import {
   toRuntimeExecutionHostId
 } from '../../../../shared/execution-host'
 import {
-  NEEDS_YOU_CAPABILITY,
   needsYouItemView,
   worktreeKeysWaiting,
   type NeedsYouItem
