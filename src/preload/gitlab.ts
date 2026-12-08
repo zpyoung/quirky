@@ -3,6 +3,7 @@
    conflict on every upstream sync of the much larger central preload
    file. Composed back into `api.gl` from `index.ts`. */
 import { ipcRenderer } from 'electron'
+import type { GitLabMRInvolvement } from '../shared/gitlab-types'
 import type { TaskSourceContext } from '../shared/task-source-context'
 
 type GitLabRepoSelectorArgs = {
@@ -34,6 +35,7 @@ export const glApi = {
       page?: number
       perPage?: number
       query?: string
+      involvement?: GitLabMRInvolvement
     }
   ) => ipcRenderer.invoke('gitlab:listMRs', args),
 

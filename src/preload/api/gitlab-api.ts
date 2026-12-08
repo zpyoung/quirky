@@ -12,6 +12,7 @@ import type {
   GitLabMRInlineCommentInput,
   GitLabMRReviewersUpdateResult,
   GitLabMRUpdate,
+  GitLabMRInvolvement,
   GitLabProjectRef,
   GitLabRetryJobResult,
   GitLabTodo,
@@ -51,6 +52,7 @@ export type GitLabApi = {
       page?: number
       perPage?: number
       query?: string
+      involvement?: GitLabMRInvolvement
     }
   ) => Promise<ListMergeRequestsResult>
   /** Combined MR + issue list filtered by state. Issues are skipped

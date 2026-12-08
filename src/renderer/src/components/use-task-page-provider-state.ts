@@ -2,7 +2,7 @@ import type { TaskPageSourceAvailabilityModel } from './use-task-page-source-ava
 import { useRef, useState, useEffect, useMemo } from 'react'
 import { resolveVisibleTaskProvider } from '../../../shared/task-providers'
 import type { GitLabTaskFilter, GitLabIssueFilter } from '@/components/task-page-localized-options'
-import type { GitLabWorkItem, GitLabTodo } from '../../../shared/gitlab-types'
+import type { GitLabMRInvolvement, GitLabWorkItem, GitLabTodo } from '../../../shared/gitlab-types'
 import { getRepoBackedTaskEmptyState } from '@/components/task-page-empty-state'
 import { isGitLabIssueFilter, isGitLabMRFilter } from './task-page-source-context'
 export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel) {
@@ -59,7 +59,9 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
   // ── GitLab task-source state ──────────────────────────────────────
   // Why: parallel to Linear's slim per-source state — skips workItemsCache and cross-repo aggregation; fetches directly via window.api.gl for the primary repo.
   const [gitlabFilter, setGitlabFilter] = useState<GitLabTaskFilter | GitLabIssueFilter>('opened')
+  const [gitlabMRInvolvement, setGitlabMRInvolvement] = useState<GitLabMRInvolvement | null>(null)
   const [gitlabItems, setGitlabItems] = useState<GitLabWorkItem[]>([])
+  const [gitlabListQueryKey, setGitlabListQueryKey] = useState<string | null>(null)
   const [gitlabLoading, setGitlabLoading] = useState(false)
   const [gitlabError, setGitlabError] = useState<string | null>(null)
   const [gitlabRefreshNonce, setGitlabRefreshNonce] = useState(0)
@@ -114,8 +116,12 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
     setGithubMode: typeof setGithubMode
     gitlabFilter: typeof gitlabFilter
     setGitlabFilter: typeof setGitlabFilter
+    gitlabMRInvolvement: typeof gitlabMRInvolvement
+    setGitlabMRInvolvement: typeof setGitlabMRInvolvement
     gitlabItems: typeof gitlabItems
     setGitlabItems: typeof setGitlabItems
+    gitlabListQueryKey: typeof gitlabListQueryKey
+    setGitlabListQueryKey: typeof setGitlabListQueryKey
     gitlabLoading: typeof gitlabLoading
     setGitlabLoading: typeof setGitlabLoading
     gitlabError: typeof gitlabError
@@ -149,8 +155,12 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
   nextModel.setGithubMode = setGithubMode
   nextModel.gitlabFilter = gitlabFilter
   nextModel.setGitlabFilter = setGitlabFilter
+  nextModel.gitlabMRInvolvement = gitlabMRInvolvement
+  nextModel.setGitlabMRInvolvement = setGitlabMRInvolvement
   nextModel.gitlabItems = gitlabItems
   nextModel.setGitlabItems = setGitlabItems
+  nextModel.gitlabListQueryKey = gitlabListQueryKey
+  nextModel.setGitlabListQueryKey = setGitlabListQueryKey
   nextModel.gitlabLoading = gitlabLoading
   nextModel.setGitlabLoading = setGitlabLoading
   nextModel.gitlabError = gitlabError
