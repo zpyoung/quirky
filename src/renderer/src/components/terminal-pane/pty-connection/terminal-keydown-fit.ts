@@ -12,7 +12,6 @@ import {
   hookLaneOwnsAgentTurnEnds,
   hookLaneTitleTurnEndEvidence
 } from '@/hooks/agent-hook-turn-end-ownership'
-import { absorbBurstBellForHookOwnedIdle } from './agent-task-complete-notify'
 import { resolveCompatibleAgentTypeForOwner } from '../../../../../shared/agent-title-owner'
 import { registerTerminalSideEffectFactConsumer } from '../terminal-side-effect-facts-handler'
 
@@ -188,7 +187,6 @@ export function installTerminalKeydownFit(session: ConnectPanePtySession): void 
         title,
         foregroundAgent
       ),
-    onHookOwnedTitleIdle: () => absorbBurstBellForHookOwnedIdle(session),
     shouldSuppressProcessReplacementCompletion: (exited, replacement) => {
       // Why: the hook lane owns this pane's turn ends and its last turn ended, so quitting ends none.
       if (hookLaneOwnsAgentTurnEnds(session.cacheKey, session.transport.getPtyId(), exited.agent)) {

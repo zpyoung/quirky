@@ -39,6 +39,7 @@ import {
 } from '../../shared/computer-awake-mode'
 import { resolveAiVaultSearchSettings } from '../../shared/ai-vault-search-settings'
 import { applySessionSearchSettingsChange } from '../ai-vault-search/session-search-enablement'
+import { observeGitHubCache } from '../needs-you/sources/pull-request'
 
 type LegacyTerminalScrollbackSettingsUpdate = Partial<GlobalSettings> & {
   terminalScrollbackBytes?: unknown
@@ -305,5 +306,6 @@ export function registerSettingsHandlers(
 
   ipcMain.handle('cache:setGitHub', (_event, args: { cache: PersistedState['githubCache'] }) => {
     store.setGitHubCache(args.cache)
+    observeGitHubCache(args.cache.pr)
   })
 }

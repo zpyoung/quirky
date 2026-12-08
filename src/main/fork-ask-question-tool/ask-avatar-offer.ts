@@ -8,12 +8,14 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { offerToAvatar, resolveAvatarItem } from '../avatar/avatar-offer'
 import { askHoldKey, askOfferInput } from '../avatar/avatar-offer-inputs'
+import { getNeedsYouLedger } from '../needs-you/needs-you-ledger'
+import { askEndResolution } from '../needs-you/sources/approval'
 import { isApprovalRequestId } from '../runtime/approvals/approval-gate'
 
 /**
- * Asks that never become an `ask` item: approvals stay with the app's own UI, avatar floor holds
- * are the avatar's own questions, and workstream decisions and escalations are offered by the
- * workstream supervisor under their own kinds.
+ * Asks that never become an `ask` item: approvals are recorded as `approval` items by their own
+ * source, avatar floor holds are the avatar's own questions, and workstream decisions and
+ * escalations are offered by the workstream supervisor under their own kinds.
  */
 export function isOfferableAskRequestId(requestId: string): boolean {
   return !(
@@ -27,7 +29,7 @@ export function isOfferableAskRequestId(requestId: string): boolean {
 /**
  * Offers each ask an agent raises on this host to the avatar hold as it surfaces (a hand-off ask
  * is the coordinator's to answer, so it is not offered), and resolves its
- * item when the ask ends anywhere. A held ask is skipped by the renderer's escalation timer through
+ * item, with how the ask ended, when it ends anywhere. A held ask is skipped by the renderer's escalation timer through
  * its hold key; one the hold later delivers directly is notified from main.
  */
 export function offerAsksToAvatar(
@@ -36,7 +38,13 @@ export function offerAsksToAvatar(
 ): () => void {
   return registry.onAskChanged((event) => {
     if (isTerminalAskStatus(event.status)) {
-      resolveAvatarItem(askHoldKey(LOCAL_EXECUTION_HOST_ID, event.askId))
+      const holdKey = askHoldKey(LOCAL_EXECUTION_HOST_ID, event.askId)
+      const ledger = getNeedsYouLedger()
+      if (ledger) {
+        ledger.resolve(holdKey, { ...askEndResolution(event, 'ask'), at: Date.now() })
+      } else {
+        resolveAvatarItem(holdKey)
+      }
       return
     }
     if (event.status !== 'registered' || event.spec === undefined || event.origin === 'handoff') {

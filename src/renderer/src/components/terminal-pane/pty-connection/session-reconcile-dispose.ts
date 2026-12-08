@@ -226,8 +226,6 @@ export function installSessionReconcileDispose(session: ConnectPanePtySession): 
       session.unregisterAgentHookTerminalLifecycle()
       session.clearSuppressedTitleSideEffects()
       session.clearPendingAgentTaskCompleteNotification()
-      session.pendingTerminalBellNotification = false
-      session.clearTerminalBellNotificationTimer()
       session.clearReattachIdleAgentCursorResetTimer()
       session.cleanupHiddenOutputRestoreDeferredRetry()
       session.cleanupHiddenOutputRestoreForegroundDeadline()

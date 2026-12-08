@@ -6,6 +6,7 @@ import {
   resolveRuntimeNavigationTarget
 } from '../../../shared/runtime-navigation'
 import { getRepoExecutionHostId } from '../../../shared/execution-host'
+import { noteWorkspaceOpened } from '../../needs-you/sources/agent-finished'
 import { repoIsRemote } from '../../../shared/agent-launch-remote'
 import type { Repo } from '../../../shared/repo-types'
 import type { TerminalWorkspaceLaunchScope } from '../runtime-legacy-worker-terminal-recovery-types'
@@ -98,6 +99,7 @@ export abstract class QuirkyRuntimeWithActivateManagedWorktree extends QuirkyRun
       // Why: mobile/web session activation intentionally bypasses renderer
       // selection, so the runtime must acknowledge the unread state itself.
       this.store.setWorktreeMeta(target, { isUnread: false })
+      noteWorkspaceOpened(worktree.id)
       this.notifyWorktreesChanged(repo.id)
     }
 

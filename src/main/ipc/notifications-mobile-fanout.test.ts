@@ -62,9 +62,10 @@ describe('registerNotificationHandlers', () => {
           worktreeId: 'repo::wt1',
           worktreeLabel: 'feat/notis',
           agentType: 'hermes',
-          agentState: 'done',
+          agentState: 'blocked',
           agentPrompt: 'Summarize the diff',
-          agentLastAssistantMessage: 'The diff updates notification formatting.'
+          agentToolName: 'Bash',
+          agentToolInput: 'git diff'
         }
       )
     ).toEqual({ delivered: false, reason: 'not-supported' })
@@ -73,10 +74,10 @@ describe('registerNotificationHandlers', () => {
       type: 'notification',
       emittedAt: expect.any(Number),
       source: 'agent-task-complete',
-      title: 'feat/notis - Hermes finished',
-      body: 'The diff updates notification formatting.',
+      title: 'feat/notis - Hermes needs input',
+      body: 'Using Bash: git diff',
       worktreeId: 'repo::wt1',
-      agentState: 'done'
+      agentState: 'blocked'
     })
     expect(notificationCtorMock).not.toHaveBeenCalled()
   })
@@ -98,36 +99,14 @@ describe('registerNotificationHandlers', () => {
     )
 
     const handler = getDispatchHandler()
-    expect(await handler({}, { source: 'agent-task-complete', worktreeId: 'repo::wt1' })).toEqual({
+    expect(
+      await handler(
+        {},
+        { source: 'agent-task-complete', agentState: 'blocked', worktreeId: 'repo::wt1' }
+      )
+    ).toEqual({
       delivered: false,
       reason: 'disabled'
-    })
-
-    expect(dispatchMobileNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ desktopAllowed: false })
-    )
-  })
-
-  it('marks a disabled desktop source for phones following desktop settings', async () => {
-    const dispatchMobileNotification = vi.fn()
-    registerNotificationHandlers(
-      {
-        getSettings: () => ({
-          notifications: {
-            enabled: true,
-            agentTaskComplete: false,
-            terminalBell: true,
-            suppressWhenFocused: false
-          }
-        })
-      } as never,
-      { dispatchMobileNotification } as never
-    )
-
-    const handler = getDispatchHandler()
-    expect(await handler({}, { source: 'agent-task-complete', worktreeId: 'repo::wt1' })).toEqual({
-      delivered: false,
-      reason: 'source-disabled'
     })
 
     expect(dispatchMobileNotification).toHaveBeenCalledWith(
@@ -160,6 +139,7 @@ describe('registerNotificationHandlers', () => {
     const handler = getDispatchHandler()
     const focusedNotification = {
       source: 'agent-task-complete' as const,
+      agentState: 'blocked' as const,
       worktreeId: 'repo::wt1',
       isActiveWorktree: true
     }
@@ -196,10 +176,15 @@ describe('registerNotificationHandlers', () => {
     )
 
     const handler = getDispatchHandler()
-    expect(await handler({}, { source: 'agent-task-complete', worktreeId: 'repo::wt1' })).toEqual({
+    expect(
+      await handler(
+        {},
+        { source: 'agent-task-complete', agentState: 'blocked', worktreeId: 'repo::wt1' }
+      )
+    ).toEqual({
       delivered: true
     })
-    expect(await handler({}, { source: 'terminal-bell', worktreeId: 'repo::wt1' })).toEqual({
+    expect(await handler({}, { source: 'pending-ask', worktreeId: 'repo::wt1' })).toEqual({
       delivered: false,
       reason: 'cooldown'
     })
@@ -251,7 +236,10 @@ describe('registerNotificationHandlers', () => {
 
     const dispatchHandler = getDispatchHandler()
     expect(
-      await dispatchHandler({}, { source: 'agent-task-complete', notificationId: 'agent:one' })
+      await dispatchHandler(
+        {},
+        { source: 'agent-task-complete', agentState: 'blocked', notificationId: 'agent:one' }
+      )
     ).toEqual({ delivered: true })
 
     const dismissHandler = getDismissHandler()

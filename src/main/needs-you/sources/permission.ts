@@ -1,0 +1,269 @@
+import { holdKeyOf } from '../../../shared/avatar/avatar-hold-keys'
+import {
+  AVATAR_ORIGINAL_TEXT_MAX,
+  INBOX_ITEM_TITLE_MAX,
+  type InboxItemInput
+} from '../../../shared/avatar/avatar-types'
+import { formatAgentTypeLabel } from '../../../shared/agent-type-label'
+import type { AgentStatusIpcPayload } from '../../../shared/agent-status-ipc-payload'
+import { hookRowAgentPhase, type AgentPhase } from '../../../shared/agent-transitions'
+import type { NeedsYouItem } from '../../../shared/needs-you/needs-you-types'
+import type {
+  AgentPaneChange,
+  AgentPaneWorkspace
+} from '../../agent-hooks/agent-transition-detector'
+import { describeItemOrigin } from './item-origin'
+import { stamped, type NeedsYouLedgerReader, type NeedsYouResolutionDraft } from './ledger-port'
+
+export type PermissionSourceDeps = {
+  ledger: NeedsYouLedgerReader
+  /** The hook row the pane's phase reads; null for a hookless agent or no agent. */
+  readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
+  /** The workspace a hook row's pane belongs to, for a lookup made outside a detector change. */
+  workspaceOfRow: (row: AgentStatusIpcPayload) => AgentPaneWorkspace | null
+  /**
+   * Alerts you to a wait that has no alert of its own: a hookless agent's title is the only sign
+   * of it, and no other path announces that. Hook rows alert through the paths they always had.
+   */
+  alertHooklessWait?: (alert: HooklessWaitAlert) => void
+  now: () => number
+}
+
+export type HooklessWaitAlert = {
+  holdKey: string
+  title: string
+  worktreeId: string
+  paneKey: string
+}
+
+type OpenWait = { holdKey: string; hookless: boolean }
+
+type Wait = {
+  startedAt: number
+  agentLabel: string
+  title: string
+  command: string | null
+  context: string | null
+  hookless: boolean
+}
+
+type InteractivePrompt = { questions?: { question?: unknown }[] }
+
+function firstQuestionOf(interactivePrompt: string): string | null {
+  try {
+    const parsed: InteractivePrompt = JSON.parse(interactivePrompt)
+    const question = parsed.questions?.[0]?.question
+    return typeof question === 'string' && question.trim() !== '' ? question.trim() : null
+  } catch {
+    return null
+  }
+}
+
+function toolWaitTitle(toolName: string, toolInput: string | undefined): string {
+  if (toolInput === undefined || toolInput === '') {
+    return `Use ${toolName}`
+  }
+  return toolName === 'Bash' ? `Run ${toolInput}` : `${toolName} ${toolInput}`
+}
+
+/** What a hook row's wait is about; null when the row is not waiting on a tool permission or a question. */
+export function permissionWaitOfRow(row: AgentStatusIpcPayload): Wait | null {
+  if (row.state !== 'blocked' && row.state !== 'waiting') {
+    return null
+  }
+  const agentLabel = formatAgentTypeLabel(row.agentType)
+  const context = row.lastAssistantMessage?.trim() || null
+  if (row.interactivePrompt) {
+    return {
+      startedAt: row.stateStartedAt,
+      agentLabel,
+      title: firstQuestionOf(row.interactivePrompt) ?? `${agentLabel} is asking you a question`,
+      command: null,
+      context,
+      hookless: false
+    }
+  }
+  if (row.toolName) {
+    return {
+      startedAt: row.stateStartedAt,
+      agentLabel,
+      title: toolWaitTitle(row.toolName, row.toolInput),
+      command: row.toolInput || row.toolName,
+      context,
+      hookless: false
+    }
+  }
+  // a waiting row with no tool and no question is an idle agent
+  return null
+}
+
+function titleWait(at: number): Wait {
+  return {
+    startedAt: at,
+    agentLabel: formatAgentTypeLabel(null),
+    title: 'An agent is waiting for permission',
+    command: null,
+    context: null,
+    hookless: true
+  }
+}
+
+/**
+ * Items for terminal agents waiting on you: a tool permission or a question asked in the agent's
+ * TUI, one per waiting episode. Hook rows say what the agent asks; a hookless agent's title only
+ * says it asks, so its item carries no command. The terminal is the answer channel, so the item
+ * offers Go to terminal and ends when the agent moves on or its pane goes away.
+ */
+export class PermissionSource {
+  private readonly open = new Map<string, OpenWait>()
+
+  constructor(private readonly deps: PermissionSourceDeps) {}
+
+  /** Follows one pane change from the agent transition detector. */
+  observe(change: AgentPaneChange): void {
+    const phase = change.kind === 'moved' ? change.to : change.phase
+    // a title-only agent is first seen at needs-you with no row to say what it asks
+    this.evaluate(change.paneKey, change.workspace, phase, change.at)
+  }
+
+  /**
+   * The open item for the pane, evaluated against its current hook row first. Phone pushes call
+   * this at the moment they are raised, which can be before the detector's own change reaches
+   * this source.
+   */
+  itemFor(paneKey: string): NeedsYouItem | null {
+    const row = this.deps.readHookRow(paneKey)
+    if (row) {
+      this.evaluate(
+        paneKey,
+        this.deps.workspaceOfRow(row),
+        hookRowAgentPhase(row),
+        row.stateStartedAt
+      )
+    }
+    const held = this.open.get(paneKey)
+    if (!held) {
+      return null
+    }
+    return (
+      this.deps
+        .ledger()
+        ?.snapshot()
+        .find((item) => item.holdKey === held.holdKey) ?? null
+    )
+  }
+
+  /**
+   * Ends every open item no pane is tracking, such as ones a previous run left open. Called once
+   * the hook rows of a restart have settled.
+   */
+  sweepStale(): void {
+    const ledger = this.deps.ledger()
+    if (!ledger) {
+      return
+    }
+    const tracked = new Set([...this.open.values()].map((wait) => wait.holdKey))
+    for (const item of ledger.snapshot()) {
+      if (item.kind === 'permission' && !tracked.has(item.holdKey)) {
+        ledger.resolve(
+          item.holdKey,
+          stamped({ by: 'source', reason: 'source-gone' }, this.deps.now)
+        )
+      }
+    }
+  }
+
+  private evaluate(
+    paneKey: string,
+    workspace: AgentPaneWorkspace | null,
+    phase: AgentPhase,
+    at: number
+  ): void {
+    const row = this.deps.readHookRow(paneKey)
+    const wait = workspace && phase === 'needs-you' ? this.waitOf(row, at) : null
+    const current = this.open.get(paneKey)
+    // a title carries no turn clock, so a hookless wait stays the one it began as
+    const keepsHooklessWait = current !== undefined && current.hookless && wait?.hookless === true
+    const holdKey = keepsHooklessWait
+      ? current.holdKey
+      : wait && holdKeyOf({ kind: 'permission', paneKey, startedAt: String(wait.startedAt) })
+    if (current && current.holdKey === holdKey) {
+      this.record(paneKey, workspace, wait)
+      return
+    }
+    if (current) {
+      this.end(paneKey, current, phase)
+    }
+    if (wait && holdKey && workspace) {
+      this.open.set(paneKey, { holdKey, hookless: wait.hookless })
+      this.record(paneKey, workspace, wait)
+      if (wait.hookless) {
+        this.deps.alertHooklessWait?.({
+          holdKey,
+          title: wait.title,
+          worktreeId: workspace.worktreeId,
+          paneKey
+        })
+      }
+    }
+  }
+
+  private waitOf(row: AgentStatusIpcPayload | null, at: number): Wait | null {
+    if (!row) {
+      return titleWait(at)
+    }
+    // a chat is the chat-prompt source's, and a restored row may describe a wait long over
+    if (row.structuredHost || row.providerSessionOnly || row.restoredUnconfirmed) {
+      return null
+    }
+    return permissionWaitOfRow(row)
+  }
+
+  private record(paneKey: string, workspace: AgentPaneWorkspace | null, wait: Wait | null): void {
+    const held = this.open.get(paneKey)
+    if (!held || !wait || !workspace) {
+      return
+    }
+    const title = wait.title.slice(0, INBOX_ITEM_TITLE_MAX)
+    const input: InboxItemInput = {
+      kind: 'permission',
+      source: { kind: 'terminal-agent', id: paneKey, worktreeId: workspace.worktreeId },
+      originalText: (wait.command ?? wait.title).slice(0, AVATAR_ORIGINAL_TEXT_MAX),
+      floor: null,
+      blocked: true,
+      informational: false,
+      holdKey: held.holdKey,
+      directNotice: null,
+      origin: describeItemOrigin({
+        worktreeId: workspace.worktreeId,
+        paneKey,
+        agentLabel: wait.agentLabel
+      }),
+      title,
+      ...(wait.command === null ? {} : { command: wait.command }),
+      ...(wait.context === null ? {} : { context: wait.context })
+    }
+    this.deps.ledger()?.record(input)
+  }
+
+  private end(paneKey: string, wait: OpenWait, phase: AgentPhase): void {
+    this.open.delete(paneKey)
+    // work resuming (or an idle prompt) means you answered in the terminal; anything else means the agent stopped
+    const answered = phase === 'working' || phase === 'needs-you'
+    const resolution: NeedsYouResolutionDraft = answered
+      ? { by: 'you', surface: 'terminal', reason: 'answered' }
+      : { by: 'source', reason: 'withdrawn' }
+    this.deps.ledger()?.resolve(wait.holdKey, stamped(resolution, this.deps.now))
+  }
+}
+
+let activeSource: PermissionSource | null = null
+
+export function setPermissionSource(source: PermissionSource | null): void {
+  activeSource = source
+}
+
+/** The open permission item of a pane, for an alert about it; null when the pane has none. */
+export function permissionItemForPane(paneKey: string): NeedsYouItem | null {
+  return activeSource?.itemFor(paneKey) ?? null
+}

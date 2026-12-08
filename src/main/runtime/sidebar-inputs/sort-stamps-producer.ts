@@ -17,6 +17,7 @@ import {
   type AgentPaneWorkspace,
   type AgentTransitionDetector
 } from '../../agent-hooks/agent-transition-detector'
+import { noteAgentFinished, reconcileAgentFinished } from '../../needs-you/sources/agent-finished'
 import {
   listTieredWorkspaces,
   readSortStamps,
@@ -55,6 +56,13 @@ export type SortStampsSources = {
 }
 
 type TrackedPane = AgentPaneWorkspace & { state: AgentPaneState }
+
+function isTurnEnd(event: SortStampEvent): boolean {
+  return (
+    event.kind === 'agent' &&
+    (event.transition === 'turn-finished' || event.transition === 'errored')
+  )
+}
 /** A tier reconciled without a pane moving. */
 const SETTLED = { from: 'rest', to: 'rest', transition: null } as const
 
@@ -92,6 +100,7 @@ export class SortStampsProducer {
 
   /** A record write may have moved an unread flag; a Done beside a Working pane re-tiers on it. */
   noteRecordsWritten(): void {
+    this.reconcileAgentFinishedItems()
     const phasesByWorkspace = new Map<string, { workspace: TrackedPane; phases: Set<AgentPhase> }>()
     for (const pane of this.panes.values()) {
       const key = `${pane.sshHostId ?? ''}|${pane.worktreeId}`
@@ -104,6 +113,20 @@ export class SortStampsProducer {
         this.writeAgentChange(workspace, SETTLED, this.sources.now())
       }
     }
+  }
+
+  /** An Agent finished item lasts as long as the unread flag an agent raised; any write may have cleared it. */
+  private reconcileAgentFinishedItems(): void {
+    reconcileAgentFinished((workspaceKey) => {
+      const record = readWorkspaceRecord(this.sources.store(), {
+        worktreeId: workspaceKey,
+        sshHostId: null
+      })
+      if (!record) {
+        return 'gone'
+      }
+      return record.isUnread ? 'unread' : 'read'
+    })
   }
 
   /**
@@ -247,9 +270,10 @@ export class SortStampsProducer {
       return
     }
     // Filters never gate this shared dot (clients' Filters differ); banners, sounds and pushes mute per surface.
+    const unwatched = !this.sources.isViewing(workspace.worktreeId, paneKey)
     const raised =
       isUnreadNews(event) &&
-      !this.sources.isViewing(workspace.worktreeId, paneKey) &&
+      unwatched &&
       writeUnreadFlag(
         this.sources.store(),
         workspace,
@@ -258,6 +282,10 @@ export class SortStampsProducer {
       )
     // After the raise: whether Done outranks Working depends on the flag this event leaves.
     const isUnread = readWorkspaceRecord(this.sources.store(), workspace)?.isUnread === true
+    // a flag an earlier request for input already raised still means this finish went unseen
+    if (isTurnEnd(event) && unwatched && (raised || isUnread)) {
+      noteAgentFinished(workspace.worktreeId, now)
+    }
     const current = readSortStamps(this.sources.store(), workspace)
     const next = current && classifySortStampEvent(current, event, now, isUnread)
     if (next) {

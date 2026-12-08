@@ -95,6 +95,7 @@ describe('notifications:dismiss by acknowledged subject', () => {
         {},
         {
           source: 'agent-task-complete',
+          agentState: 'blocked',
           worktreeId: 'repo::wt1',
           paneKey: PANE,
           notificationId: 'agent:minted'
@@ -127,6 +128,7 @@ describe('notifications:dismiss by acknowledged subject', () => {
         {},
         {
           source: 'agent-task-complete',
+          agentState: 'blocked',
           worktreeId: 'repo::wt1',
           paneKey: PANE,
           notificationId: 'agent:phone-only',
@@ -147,6 +149,7 @@ describe('notifications:dismiss by acknowledged subject', () => {
       {},
       {
         source: 'agent-task-complete',
+        agentState: 'blocked',
         worktreeId: 'repo::wt1',
         paneKey: 'tab-0:first',
         notificationId: 'agent:first'
@@ -158,6 +161,7 @@ describe('notifications:dismiss by acknowledged subject', () => {
         {},
         {
           source: 'agent-task-complete',
+          agentState: 'blocked',
           worktreeId: 'repo::wt1',
           paneKey: PANE,
           notificationId: 'agent:quiet'
@@ -199,6 +203,7 @@ describe('notifications:dismiss by acknowledged subject', () => {
           {},
           {
             source: 'agent-task-complete',
+            agentState: 'blocked',
             surface: 'agent-session',
             paneKey: PANE,
             notificationId: id,
@@ -258,6 +263,7 @@ describe('notifications:dismiss by acknowledged subject', () => {
           {},
           {
             source: 'agent-task-complete',
+            agentState: 'blocked',
             surface: 'agent-session',
             paneKey: PANE,
             notificationId: `agent-attention:click-${id}`,
@@ -319,6 +325,7 @@ describe('notifications:dismiss by acknowledged subject', () => {
           {},
           {
             source: 'agent-task-complete',
+            agentState: 'blocked',
             surface: 'agent-session',
             paneKey: PANE,
             notificationId: id,

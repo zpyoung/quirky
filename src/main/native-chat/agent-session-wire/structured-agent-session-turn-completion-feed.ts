@@ -13,7 +13,11 @@
 // needs, a completion is an edge that has already passed. Keeping a queue would create a durable
 // obligation with nothing to retire it.
 
-import type { AgentSessionRecord } from '../../../shared/agent-session-record'
+import type {
+  AgentSessionExecutionLocation,
+  AgentSessionRecord
+} from '../../../shared/agent-session-record'
+import type { AgentJournalItemBody } from '../../../shared/agent-session-journal-types'
 import type {
   AgentSessionTurnCompletion,
   AgentSessionTurnCompletionEvent
@@ -26,6 +30,15 @@ import type { StructuredAgentSessionLatestRequest } from '../../../shared/struct
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import type { StructuredAgentSessionStatusState } from './structured-agent-session-status-feed'
 
+/** Every approval, question and brainstorm step a session has waiting on the user, as its journal holds them. */
+export type StructuredPromptSnapshot = {
+  scope: AgentSessionExecutionLocation
+  sessionId: string
+  prompts: { promptId: string; body: AgentJournalItemBody }[]
+  /** The host let go of the session, so its prompts were not answered: they cannot be until it is held again. */
+  closed?: true
+}
+
 export type StructuredAgentSessionTurnCompletionSubscriber = {
   id: string
   emit: (event: AgentSessionTurnCompletionEvent) => void
@@ -33,12 +46,17 @@ export type StructuredAgentSessionTurnCompletionSubscriber = {
   includePrompts?: boolean
   /** In-process only: pending prompts for delivery reconciliation, on restore and when one ends. */
   onState?: (state: StructuredAttentionState) => void
+  /**
+   * In-process only: the full set of prompts waiting on the user, each time that set changes and on
+   * restore, before any edge of the same commit is emitted.
+   */
+  onPrompts?: (snapshot: StructuredPromptSnapshot) => void
 }
 
 type CompletionFeedCursor = { epoch: string; sequence: number }
 
 type CompletionFeedSession = {
-  journal: Pick<AgentSessionJournal, 'cursor'>
+  journal: Pick<AgentSessionJournal, 'cursor'> & Partial<Pick<AgentSessionJournal, 'item'>>
   params: { location: AgentSessionRecord['location'] }
 }
 
@@ -60,6 +78,7 @@ type RequestMark = Pick<StructuredAgentSessionLatestRequest, 'kind' | 'id'>
 type SessionBaseline = CompletionFeedCursor & {
   settled: RequestMark | null
   prompts: ReadonlySet<string>
+  scope: AgentSessionExecutionLocation
 }
 
 function settledMark(request: StructuredAgentSessionLatestRequest | null): RequestMark | null {
@@ -94,7 +113,11 @@ export class StructuredAgentSessionTurnCompletionFeed {
   /** The session is no longer held here, so its baseline must go with it — a re-attached session
    *  baselines again rather than re-announcing the turn it was already holding. */
   forget(sessionId: string): void {
+    const baseline = this.baselines.get(sessionId)
     this.baselines.delete(sessionId)
+    if (baseline && baseline.prompts.size > 0) {
+      this.publishPrompts({ scope: baseline.scope, sessionId, prompts: [], closed: true })
+    }
   }
 
   /**
@@ -124,9 +147,26 @@ export class StructuredAgentSessionTurnCompletionFeed {
     if (!baseline || options?.historical || [...baseline.prompts].some((id) => !prompts.has(id))) {
       this.publishState(session, sessionId, state.pendingPromptIds)
     }
+    if (
+      !baseline ||
+      options?.historical ||
+      prompts.size !== baseline.prompts.size ||
+      [...prompts].some((id) => !baseline.prompts.has(id))
+    ) {
+      this.publishPrompts({
+        scope: session.params.location,
+        sessionId,
+        prompts: this.pendingPrompts(session, journal, state.pendingPromptIds)
+      })
+    }
     if (!baseline || options?.historical) {
       // Baseline only. Whatever the session was already holding is history, not news.
-      this.baselines.set(sessionId, { ...cursor, settled: settledMark(request), prompts })
+      this.baselines.set(sessionId, {
+        ...cursor,
+        settled: settledMark(request),
+        prompts,
+        scope: session.params.location
+      })
       return
     }
     if (baseline.epoch !== cursor.epoch || cursor.sequence < baseline.sequence) {
@@ -168,6 +208,32 @@ export class StructuredAgentSessionTurnCompletionFeed {
       },
       'prompt-aware'
     )
+  }
+
+  private pendingPrompts(
+    session: CompletionFeedSession,
+    journal: Pick<AgentSessionJournal, 'item'> | undefined,
+    pendingPromptIds: readonly string[]
+  ): StructuredPromptSnapshot['prompts'] {
+    const read = journal?.item ?? session.journal.item
+    const prompts: StructuredPromptSnapshot['prompts'] = []
+    for (const promptId of pendingPromptIds) {
+      const item = read?.(promptId)
+      if (item) {
+        prompts.push({ promptId, body: item.body })
+      }
+    }
+    return prompts
+  }
+
+  private publishPrompts(snapshot: StructuredPromptSnapshot): void {
+    for (const subscriber of this.subscribers.values()) {
+      try {
+        subscriber.onPrompts?.(snapshot)
+      } catch {
+        // A prompt reader cannot cost this commit its attention edge.
+      }
+    }
   }
 
   private publishState(

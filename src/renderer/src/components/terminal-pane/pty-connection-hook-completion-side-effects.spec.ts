@@ -217,8 +217,7 @@ export function registerPtyConnectionHookCompletionSideEffectsTests(): void {
         ...mockStoreState.settings,
         experimentalTerminalAttention: false,
         notifications: {
-          enabled: true,
-          agentTaskComplete: false,
+          enabled: false,
           terminalBell: true,
           suppressWhenFocused: false,
           customSoundPath: null

@@ -3,7 +3,6 @@ export { isAgentHookCompletionTrackingEnabled }
 
 type CompletionNotificationSettings = {
   readonly enabled?: boolean
-  readonly agentTaskComplete?: boolean
 }
 
 type CompletionStoreSettings = {

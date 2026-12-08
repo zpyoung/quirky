@@ -23,7 +23,6 @@ import { AvatarHold, type AvatarHoldPersistence } from './avatar-hold'
 import {
   heimdallApprovalOfferInput,
   heimdallEscalationOfferInput,
-  heimdallTerminalOfferInput,
   loopOfferInput
 } from './avatar-offer-inputs'
 import { AvatarHoldFeed } from './avatar-hold-feed'
@@ -362,51 +361,6 @@ describe('AvatarHold', () => {
         })
       ])
     })
-
-    it.each([
-      ['at its unblocked deadline', AVATAR_DELIVERY_DEADLINE_MS * 2, AVATAR_DELIVERY_DEADLINE_MS],
-      ['when the lease ends', AVATAR_PRESENCE_TTL_MS, AVATAR_PRESENCE_TTL_MS]
-    ])(
-      'notifies a held watcher terminal state natively %s, with its id and worktree',
-      async (_when, leaseMs, deliverAtMs) => {
-        const { hold, stores, native } = desktopHold()
-        hold.setPresence(lease(leaseMs))
-        hold.offer(
-          heimdallTerminalOfferInput(
-            { ...WATCHER, entryId: 'term1' },
-            'failed',
-            { title: 'Watcher reached a terminal state', body: 'workspace-removed: gone' },
-            {
-              source: 'agent-task-complete',
-              notificationId: 'heimdall:terminal:term1',
-              worktreeId: 'wt1',
-              worktreeLabel: '/repo/wt1',
-              repoLabel: 'repo1',
-              isActiveWorktree: false
-            }
-          )
-        )
-
-        await vi.advanceTimersByTimeAsync(deliverAtMs - 1)
-        expect(native).toEqual([])
-        await vi.advanceTimersByTimeAsync(1)
-
-        expect(native).toEqual([
-          expect.objectContaining({
-            title: 'Watcher reached a terminal state',
-            notificationId: 'heimdall:terminal:term1',
-            worktreeId: 'wt1',
-            worktreeLabel: '/repo/wt1',
-            repoLabel: 'repo1'
-          })
-        ])
-        const item = only(stores.inbox.listByState(['delivered-direct']))
-        expect(stores.deliveries.receipt(item.id)).toMatchObject({
-          channel: 'native',
-          notificationId: 'heimdall:terminal:term1'
-        })
-      }
-    )
 
     it('notifies a held watcher owner escalation at its deadline, under its item id', async () => {
       const { hold, stores, dispatched } = desktopHold()

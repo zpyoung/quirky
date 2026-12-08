@@ -31,7 +31,8 @@ export function buildLoopNotification(
 
 /**
  * Fire-and-forget native notification, skipped when the user has notifications off. The event is
- * offered to this host's avatar hold first, and a held one is not notified.
+ * offered to this host's ledger first, and a held one is not notified. A loop that completed is an
+ * update: it is recorded and never notified.
  */
 export function notifyLoop(
   store: Pick<Store, 'getSettings'>,
@@ -47,7 +48,8 @@ export function notifyLoop(
     worktreeLabel: loop.name,
     isActiveWorktree: false
   }
-  if (offerToAvatar(loopOfferInput(loop, event, { title, body }, args)) === 'held') {
+  const offered = offerToAvatar(loopOfferInput(loop, event, { title, body }, args))
+  if (offered === 'held' || event === 'completed') {
     return
   }
   if (!('Notification' in electron) || typeof electron.Notification?.isSupported !== 'function') {

@@ -563,56 +563,6 @@ export function registerPtyConnectionTaskCompleteDispatchTests(): void {
       expect('agentType' in dispatchArgs).toBe(false)
     })
 
-    it('does not attach agent fields to terminal-bell notifications', async () => {
-      const { connectPanePty } = await import('./pty-connection')
-      const { useNotificationDispatch } = await vi.importActual<
-        typeof UseNotificationDispatchModule
-      >('./use-notification-dispatch')
-      const transport = createMockTransport()
-      transportFactoryQueue.push(transport)
-
-      const dispatchNotification = useNotificationDispatch('wt-1')
-      const paneKey = makePaneKey('tab-1', LEAF_1)
-      mockStoreState.agentStatusByPaneKey[paneKey] = {
-        state: 'done',
-        prompt: 'Should not leak into BEL',
-        updatedAt: Date.now(),
-        stateStartedAt: Date.now(),
-        agentType: 'codex',
-        paneKey,
-        stateHistory: []
-      }
-
-      const pane = createPane(1)
-      const manager = createManager(1)
-      const deps = createDeps({ dispatchNotification })
-
-      connectPanePty(pane as never, manager as never, deps as never)
-
-      const bellHandler = createdTransportOptions[0]?.onBell as (() => void) | undefined
-      if (!bellHandler) {
-        throw new Error('Expected onBell to be registered')
-      }
-
-      vi.useFakeTimers()
-      bellHandler()
-      vi.advanceTimersByTime(250)
-
-      const dispatchArgs = (window.api.notifications.dispatch as ReturnType<typeof vi.fn>).mock
-        .calls[0]?.[0] as Record<string, unknown> | undefined
-      if (!dispatchArgs) {
-        throw new Error('Expected notification dispatch')
-      }
-      expect(dispatchArgs.source).toBe('terminal-bell')
-      expect('agentType' in dispatchArgs).toBe(false)
-      expect('agentState' in dispatchArgs).toBe(false)
-      expect('agentPrompt' in dispatchArgs).toBe(false)
-      expect('agentToolName' in dispatchArgs).toBe(false)
-      expect('agentToolInput' in dispatchArgs).toBe(false)
-      expect('agentLastAssistantMessage' in dispatchArgs).toBe(false)
-      expect('agentTurnOutcome' in dispatchArgs).toBe(false)
-    })
-
     // Why: agent-row removal belongs to process/PTY lifecycle, not title reversion, so interrupts can't disappear the activity row.
     it('clears the cache timer without removing agent status when the title tracker sees exit', async () => {
       const { connectPanePty } = await import('./pty-connection')
