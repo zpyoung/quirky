@@ -91,7 +91,7 @@ it('releases retired old-protocol conversation owners before returning from Rest
     .mockResolvedValueOnce(identity)
     .mockResolvedValueOnce(null)
   await recoverRetiredMacDaemonJobs('/profile/daemon')
-  expect(mocks.terminate).toHaveBeenCalledExactlyOnceWith(snapshot)
+  expect(mocks.terminate).toHaveBeenCalledExactlyOnceWith(snapshot, false)
   expect(kill.mock.calls).toEqual([[job.pid, 'SIGKILL']])
   expect(mocks.terminate.mock.invocationCallOrder[0]).toBeLessThan(kill.mock.invocationCallOrder[0])
   expect(mocks.release).toHaveBeenCalledExactlyOnceWith(job.service, Date.now() + 3_000)
