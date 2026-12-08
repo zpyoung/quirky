@@ -68,6 +68,8 @@ export const avatarSessionStateSchema: z.ZodType<AvatarSessionState, unknown> = 
   ),
   // state written before the field existed has no wakes in flight
   pendingWakes: z.record(z.string(), z.string()).catch({}),
+  // a session seeded before the field existed is sent the current rules on its next turn
+  rulesRevision: z.string().nullable().catch(null),
   updatedAt: z.number()
 })
 

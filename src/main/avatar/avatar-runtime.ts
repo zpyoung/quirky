@@ -1,11 +1,10 @@
-import { buildAvatarSeed } from '../../shared/avatar/avatar-seed'
 import {
   AVATAR_REFRESH_AT_PERCENT,
   type AvatarDownReason,
   type AvatarLogKind,
   type AvatarRefreshReason,
-  type AvatarSeedInput,
   type AvatarSessionState,
+  type AvatarTurnOriginRecord,
   type InboxBatch
 } from '../../shared/avatar/avatar-types'
 import type { AgentSessionTurnCompletionEvent } from '../../shared/agent-session-turn-completion-wire'
@@ -33,6 +32,7 @@ import {
   unrefTimer
 } from './avatar-runtime-ports'
 import { AvatarHostTurnQueue } from './avatar-host-turn-queue'
+import { AvatarSessionBriefing } from './avatar-session-briefing'
 import { AvatarTurnTracker } from './avatar-turn-tracker'
 import { newestSequence, usageLimitAfter } from './avatar-turn-reading'
 
@@ -51,6 +51,7 @@ export class AvatarRuntime implements AvatarSessionPort {
   private startFlight: Promise<AvatarSessionState> | null = null
   private readonly turns: AvatarTurnTracker
   private readonly hostTurns: AvatarHostTurnQueue
+  private readonly briefing: AvatarSessionBriefing
   private launching: string | null = null
   private readonly retired = new Set<string>()
   private usageSeen = 0
@@ -63,15 +64,24 @@ export class AvatarRuntime implements AvatarSessionPort {
     const loaded = deps.stateFile.load()
     // a turn never outlives the process that tracked it
     this.current = { ...(loaded ?? emptyAvatarSessionState(this.now())), turnOriginsByTurnId: {} }
+    this.briefing = new AvatarSessionBriefing({
+      stores: deps.stores,
+      visibleRules: deps.visibleRules,
+      seen: () => this.current.rulesRevision,
+      setSeen: (rulesRevision) => this.update({ rulesRevision }),
+      now: () => this.now()
+    })
     this.turns = new AvatarTurnTracker({
       sessionId: () => this.current.sessionId,
       host: () => this.attachedHost,
       pendingWakes: () => this.current.pendingWakes,
-      record: (turnId, origin, pendingWakes) =>
+      record: (turnId, origin, pendingWakes) => {
         this.update({
           pendingWakes,
           turnOriginsByTurnId: { ...this.current.turnOriginsByTurnId, [turnId]: origin }
-        }),
+        })
+        this.steerRulesUpdate(origin)
+      },
       inboxItems: (states) => deps.stores.inbox.listByState(states),
       warn: (message, fields) => this.warn(message, fields)
     })
@@ -80,7 +90,8 @@ export class AvatarRuntime implements AvatarSessionPort {
       setStatus: (status) => this.update({ status }),
       pendingWakes: () => this.current.pendingWakes,
       setPendingWakes: (pendingWakes) => this.update({ pendingWakes }),
-      refreshSeed: () => this.seed('refresh'),
+      refreshSeed: () => this.briefing.seed('refresh'),
+      rules: this.briefing,
       freshen: (batch) => freshenInboxBatch(batch, deps.stores.inbox),
       log: (kind, body) => this.log(kind, body),
       warn: (message, fields) => this.warn(message, fields),
@@ -257,16 +268,16 @@ export class AvatarRuntime implements AvatarSessionPort {
     }
   }
 
-  private seed(mode: AvatarSeedInput['mode']): string {
-    const { stores } = this.deps
-    return buildAvatarSeed({
-      mode,
-      rules: stores.rules.listActive(),
-      directives: stores.directives.listActive(),
-      openItems: stores.inbox.listByState(['held', 'batched']),
-      recentLog: stores.log.recentForSeed(),
-      now: this.now()
-    })
+  /** Your turn goes straight to the chat, so a rules change since the last turn is steered into it. */
+  private steerRulesUpdate(turn: AvatarTurnOriginRecord): void {
+    const sessionId = this.current.sessionId
+    if (sessionId && turn.origin === 'user') {
+      void this.host()
+        .then((host) => this.hostTurns.steerRulesUpdate(host, sessionId))
+        .catch((error: unknown) =>
+          this.warn('a rules update could not be steered', { error: errorText(error) })
+        )
+    }
   }
 
   private profileFor(record: AvatarLaunchRecord): AvatarToolProfile | null {
@@ -394,7 +405,7 @@ export class AvatarRuntime implements AvatarSessionPort {
       const { tabId } = await this.deps.launcher.launch({
         home,
         sessionId,
-        prompt: this.seed(mode),
+        prompt: await this.briefing.seed(mode),
         model: this.deps.settings().engine.model
       })
       this.update({ tabId })
@@ -530,24 +541,14 @@ export class AvatarRuntime implements AvatarSessionPort {
     }
     if (
       !this.hostTurns.owesRefresh() &&
-      (await this.contextPercent(host, sessionId)) >= AVATAR_REFRESH_AT_PERCENT
+      (await avatarContextPercent(host, sessionId, (message, fields) =>
+        this.warn(message, fields)
+      )) >= AVATAR_REFRESH_AT_PERCENT
     ) {
       this.hostTurns.oweRefresh('context-full')
     }
     await this.hostTurns.refresh(host, sessionId)
     await this.hostTurns.flush(host, sessionId)
-  }
-
-  private async contextPercent(host: AvatarSessionHost, sessionId: string): Promise<number> {
-    try {
-      return await avatarContextPercent(host, sessionId)
-    } catch (error) {
-      this.warn('the avatar context could not be measured', {
-        sessionId,
-        error: errorText(error)
-      })
-      return 0
-    }
   }
 
   private async usageDown(resetsAt: number | null): Promise<void> {

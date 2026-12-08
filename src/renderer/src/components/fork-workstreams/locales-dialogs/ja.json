@@ -57,7 +57,8 @@
           "loadFailed": "ワークツリーを確認できませんでした。",
           "noMembers": "このワークストリームにはワークツリーがありません。",
           "commitFailed": "ワークストリームをクローズできませんでした。何もアーカイブされていません。",
-          "cancel": "キャンセル"
+          "cancel": "キャンセル",
+          "closedRemote": "{{name}} を閉じました"
         },
         "archive": {
           "closedOn": "{{date}}にクローズ",

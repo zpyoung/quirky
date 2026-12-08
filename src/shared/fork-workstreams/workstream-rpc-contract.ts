@@ -16,6 +16,17 @@ import {
   workstreamSchema,
   workstreamSummarySchema
 } from './workstream-schema'
+import {
+  PIPELINE_STARTER_VALUES,
+  STAGE_SESSION_ROLE_VALUES,
+  memberGateCheckResultSchema,
+  peerGateCheckSpecInputSchema,
+  peerMemberStateSchema,
+  pipelineDefinitionInputSchema,
+  pipelineLibraryEntrySchema,
+  stageSessionBindingSchema,
+  stageViewSchema
+} from './workstream-pipeline-schema'
 
 /** Gated on `workstream-liaison.v1`. */
 export const WORKSTREAM_LIAISON_RPC_METHODS = [
@@ -33,6 +44,27 @@ export const WORKSTREAM_LIAISON_RPC_METHODS = [
   'workstream.summarySet',
   'workstream.summaryMarkSeen'
 ] as const
+
+/** Gated on `workstream-pipelines.v1` (peer methods on `workstream-pipelines-peer-gate.v1`). */
+export const WORKSTREAM_PIPELINE_RPC_METHODS = [
+  'pipeline.list',
+  'pipeline.get',
+  'pipeline.saveYaml',
+  'pipeline.saveDefinition',
+  'pipeline.create',
+  'workstream.pipelineApply',
+  'workstream.pipelineSwitch',
+  'workstream.stageShow',
+  'workstream.stageLaunch',
+  'workstream.stageAdvance',
+  'workstream.stageSkipRequest',
+  'workstream.stageVerdict',
+  'workstream.stageHandoff',
+  'pipeline.runGateCheck',
+  'pipeline.readMemberState'
+] as const
+
+export type WorkstreamPipelineRpcMethod = (typeof WORKSTREAM_PIPELINE_RPC_METHODS)[number]
 
 export const WORKSTREAM_RPC_METHODS = [
   'workstream.list',
@@ -99,7 +131,23 @@ export const WORKSTREAM_ERROR_CODES = [
   'caller_not_allowed',
   'liaison_not_enabled',
   'liaison_cannot_start_workers',
-  'summary_invalid'
+  'summary_invalid',
+  'pipeline_not_found',
+  'pipeline_invalid',
+  'pipeline_already_exists',
+  'pipeline_not_active',
+  'stage_not_found',
+  'stage_not_open',
+  'stage_gate_in_progress',
+  'round_cap_reached',
+  'round_check_required',
+  'relaunches_exhausted',
+  'verdict_from_author',
+  'member_commit_first',
+  'member_busy',
+  'member_gate_running',
+  'stage_outputs_missing',
+  'stage_required_skip'
 ] as const
 
 export type WorkstreamErrorCode = (typeof WORKSTREAM_ERROR_CODES)[number]
@@ -136,7 +184,9 @@ export const workstreamCreateParams = z.object({
   name: z.string().optional(),
   tracker: trackerRefSchema.optional(),
   orchestratorAgent: z.string(),
-  orchestratorModel: z.string().optional()
+  orchestratorModel: z.string().optional(),
+  pipelineId: z.string().nullable().optional(),
+  anchorRepoId: z.string().nullable().optional()
 })
 export const workstreamCreateResult = workstreamResult
 
@@ -330,3 +380,146 @@ export const workstreamSummaryMarkSeenParams = z.object({
   version: z.number().int().min(0)
 })
 export const workstreamSummaryMarkSeenResult = workstreamResult
+
+const pipelineEntryResult = z.object({ pipeline: pipelineLibraryEntrySchema })
+
+export const pipelineListParams = z.object({}).strict()
+export const pipelineListResult = z.object({ pipelines: z.array(pipelineLibraryEntrySchema) })
+
+export const pipelineGetParams = z.object({ id: z.string().min(1) })
+export const pipelineGetResult = pipelineEntryResult
+
+export const pipelineSaveYamlParams = z.object({ id: z.string().min(1), rawYaml: z.string() })
+export const pipelineSaveYamlResult = pipelineEntryResult
+
+export const pipelineSaveDefinitionParams = z.object({
+  id: z.string().min(1),
+  definition: pipelineDefinitionInputSchema
+})
+export const pipelineSaveDefinitionResult = pipelineEntryResult
+
+export const pipelineCreateParams = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  starter: z.enum(PIPELINE_STARTER_VALUES)
+})
+export const pipelineCreateResult = pipelineEntryResult
+
+export const workstreamPipelineApplyParams = z.object({
+  id: z.string(),
+  pipelineId: z.string().min(1),
+  startStageId: z.string().optional()
+})
+export const workstreamPipelineApplyResult = workstreamResult
+
+export const workstreamPipelineSwitchParams = z.object({
+  id: z.string(),
+  pipelineId: z.string().min(1),
+  startStageId: z.string().min(1)
+})
+export const workstreamPipelineSwitchResult = workstreamResult
+
+export const workstreamStageShowParams = z.object({
+  id: optionalIdParam,
+  stageId: z.string().optional()
+})
+export const workstreamStageShowResult = z.object({ stage: stageViewSchema })
+
+export const workstreamStageLaunchParams = z.object({
+  id: optionalIdParam,
+  stageId: z.string().optional(),
+  role: z.enum(STAGE_SESSION_ROLE_VALUES),
+  memberWorkspaceKey: workspaceKeyParam.optional(),
+  memberHostId: z.string().optional(),
+  brief: z.string(),
+  relaunch: z.boolean().optional()
+})
+export const workstreamStageLaunchResult = z.discriminatedUnion('ok', [
+  z.object({
+    ok: z.literal(true),
+    workstream: workstreamSchema,
+    binding: stageSessionBindingSchema
+  }),
+  z.object({
+    ok: z.literal(false),
+    reason: z.enum(['missing-skill', 'no-agent-fits']),
+    workstream: workstreamSchema,
+    decision: decisionSchema
+  })
+])
+
+export const workstreamStageAdvanceParams = z.object({
+  id: optionalIdParam,
+  stageId: z.string().optional()
+})
+export const workstreamStageAdvanceResult = z.discriminatedUnion('outcome', [
+  z.object({
+    outcome: z.literal('passed'),
+    workstream: workstreamSchema,
+    gateResults: z.array(memberGateCheckResultSchema).optional()
+  }),
+  z.object({
+    outcome: z.literal('needs-decision'),
+    workstream: workstreamSchema,
+    decision: decisionSchema,
+    gateResults: z.array(memberGateCheckResultSchema).optional()
+  }),
+  z.object({
+    outcome: z.literal('missing-outputs'),
+    workstream: workstreamSchema,
+    missingOutputs: z.array(z.object({ key: z.string(), path: z.string() }))
+  }),
+  z.object({
+    outcome: z.literal('gate-failed'),
+    workstream: workstreamSchema,
+    gateResults: z.array(memberGateCheckResultSchema),
+    decision: decisionSchema.optional()
+  })
+])
+
+export const workstreamStageSkipRequestParams = z.object({
+  id: optionalIdParam,
+  stageId: z.string().optional(),
+  reason: z.string()
+})
+export const workstreamStageSkipRequestResult = z.object({
+  workstream: workstreamSchema,
+  decision: decisionSchema.optional()
+})
+
+export const workstreamStageVerdictParams = z
+  .object({
+    id: optionalIdParam,
+    stageId: z.string().optional(),
+    verdict: z.enum(['pass', 'fail']),
+    summary: z.string(),
+    findingKeys: z.array(z.string()),
+    relayedFrom: z.string().optional()
+  })
+  .refine((value) => value.verdict !== 'fail' || value.findingKeys.length > 0, {
+    message: 'findingKeys must be non-empty when verdict is fail',
+    path: ['findingKeys']
+  })
+export const workstreamStageVerdictResult = workstreamResult
+
+export const workstreamStageHandoffParams = z.object({
+  id: optionalIdParam,
+  stageId: z.string().optional(),
+  note: z.string(),
+  outputs: z.record(z.string(), z.string()).optional(),
+  testCommand: z.string().optional(),
+  testFile: z.string().optional()
+})
+export const workstreamStageHandoffResult = workstreamResult
+
+export const pipelineRunGateCheckParams = z.object({
+  workspaceKey: workspaceKeyParam,
+  check: peerGateCheckSpecInputSchema
+})
+export const pipelineRunGateCheckResult = memberGateCheckResultSchema
+
+export const pipelineReadMemberStateParams = z.object({
+  workspaceKey: workspaceKeyParam,
+  base: z.string().optional()
+})
+export const pipelineReadMemberStateResult = peerMemberStateSchema

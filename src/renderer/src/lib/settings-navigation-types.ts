@@ -44,6 +44,7 @@ const SETTINGS_NAV_TARGETS = [
   'peers',
   'session-history',
   'automations',
+  'pipelines',
   'linear',
   'setup-guide',
   'servers',

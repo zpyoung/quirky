@@ -1,13 +1,16 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import { OrchestrationError } from '../runtime/orchestration/orchestration-error'
+import { workstreamError } from './workstream-escalation-port'
+import { workstreamsRootForWorkspaceDir } from './workstream-folder'
+import { registerWorkstreamLifecyclePipelineHooks } from './workstream-lifecycle'
+import { WorkstreamRecordBook } from './workstream-record-book'
 import { WorkstreamService, type WorkstreamPorts } from './workstream-service'
 import { WorkstreamStore } from './workstream-store'
-
 const WEB: WorkspaceKey = 'worktree:repo::/w/web'
 
 class FlakyStore extends WorkstreamStore {
@@ -273,5 +276,110 @@ describe('WorkstreamLifecycle reopen', () => {
     expect(reopened.activity.some((entry) => entry.summary.includes('could not be verified'))).toBe(
       false
     )
+  })
+})
+
+describe('WorkstreamLifecycle pipeline create validation and rollback', () => {
+  let root: string
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'workstream-lifecycle-pipeline-'))
+  })
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  it('leaves no persisted record, folder, or run when pipeline validation rejects before create', async () => {
+    const createFolderWorkspace = vi.fn(async () => ({ id: 'fw-1' }))
+    const createRun = vi.fn(() => 'run_1')
+    const onPipelineApplyOnCreate = vi.fn(async () => undefined)
+    const storeDir = join(root, 'profile', 'workstreams')
+    const ports = testPorts(root, {
+      createFolderWorkspace,
+      createRun
+    })
+    registerWorkstreamLifecyclePipelineHooks(ports, {
+      validatePipelineBeforeCreate: async (pipelineId) => {
+        throw workstreamError('pipeline_invalid', `Pipeline "${pipelineId}" is invalid.`)
+      },
+      onPipelineApplyOnCreate
+    })
+
+    const service = new WorkstreamService({
+      store: new WorkstreamStore(storeDir),
+      ports
+    })
+
+    await expect(
+      service.create({
+        name: 'Broken pipeline',
+        orchestratorAgent: 'claude',
+        pipelineId: 'broken'
+      })
+    ).rejects.toMatchObject({ reason: 'pipeline_invalid' })
+
+    expect(createFolderWorkspace).not.toHaveBeenCalled()
+    expect(createRun).not.toHaveBeenCalled()
+    expect(onPipelineApplyOnCreate).not.toHaveBeenCalled()
+    expect(await service.list({})).toEqual([])
+    expect(await service.list({ archived: true })).toEqual([])
+    expect(existsSync(storeDir)).toBe(false)
+    expect(existsSync(workstreamsRootForWorkspaceDir(ports.workspaceDir()))).toBe(false)
+  })
+
+  it('rolls back folder, workers, and active record if onPipelineApplyOnCreate throws unexpectedly', async () => {
+    const removeFolderWorkspace = vi.fn(async () => undefined)
+    const releaseWorkers = vi.fn(async () => 0)
+    const storeDir = join(root, 'profile', 'workstreams')
+    const ports = testPorts(root, {
+      removeFolderWorkspace,
+      releaseWorkers
+    })
+    let createdWorkstreamId: string | null = null
+    registerWorkstreamLifecyclePipelineHooks(ports, {
+      validatePipelineBeforeCreate: async () => undefined,
+      onPipelineApplyOnCreate: async (workstreamId) => {
+        createdWorkstreamId = workstreamId
+        throw workstreamError('pipeline_invalid', 'Pipeline changed mid-create')
+      }
+    })
+
+    const service = new WorkstreamService({
+      store: new WorkstreamStore(storeDir),
+      ports
+    })
+
+    await expect(
+      service.create({
+        name: 'Mid-create failure',
+        orchestratorAgent: 'claude',
+        pipelineId: 'broken'
+      })
+    ).rejects.toMatchObject({ reason: 'pipeline_invalid' })
+
+    expect(removeFolderWorkspace).toHaveBeenCalledWith('fw-1')
+    expect(releaseWorkers).toHaveBeenCalledWith('run_1')
+    expect(await service.list({})).toEqual([])
+    expect(await service.list({ archived: true })).toEqual([])
+    expect(createdWorkstreamId).toBeTruthy()
+    let serviceGetError: unknown
+    try {
+      service.get(createdWorkstreamId!)
+    } catch (error) {
+      serviceGetError = error
+    }
+    expect(serviceGetError).toMatchObject({ reason: 'workstream_not_found' })
+    const reloadedBook = new WorkstreamRecordBook(new WorkstreamStore(storeDir), {})
+    let bookRequireError: unknown
+    try {
+      reloadedBook.require(createdWorkstreamId!)
+    } catch (error) {
+      bookRequireError = error
+    }
+    expect(bookRequireError).toMatchObject({ reason: 'workstream_not_found' })
+    expect(existsSync(storeDir) ? readdirSync(storeDir) : []).toEqual([])
+    const wsRoot = workstreamsRootForWorkspaceDir(ports.workspaceDir())
+    expect(existsSync(wsRoot) ? readdirSync(wsRoot) : []).toEqual([])
   })
 })

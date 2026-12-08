@@ -1,6 +1,7 @@
 import type { StructuredAgentId } from '../agent-session-provider-handle'
 import type { NeedsYouResolution } from '../needs-you/needs-you-types'
 import type { NotificationDispatchRequest } from '../notification-settings-types'
+import type { AvatarVisibleRule } from './avatar-visible-rules'
 
 export const AVATAR_BATCH_WINDOW_MS = 120_000
 export const AVATAR_DELIVERY_DEADLINE_MS = 900_000
@@ -86,7 +87,12 @@ export const INBOX_ITEM_KIND_VALUES = [
   ...AVATAR_ITEM_KIND_VALUES,
   ...NEEDS_YOU_ITEM_KIND_VALUES
 ] as const
-export const INBOX_ITEM_FLOOR_VALUES = ['scope-change', 'irreversible', 'approval'] as const
+export const INBOX_ITEM_FLOOR_VALUES = [
+  'scope-change',
+  'irreversible',
+  'approval',
+  'required-stage'
+] as const
 export const INBOX_ITEM_STATE_VALUES = [
   'direct',
   'held',
@@ -179,6 +185,8 @@ export type AvatarSessionState = {
   turnOriginsByTurnId: Record<string, AvatarTurnOriginRecord>
   /** Batch id of each wake sent and not yet matched to its turn, keyed by the send's `clientMessageId`. */
   pendingWakes: Record<string, string>
+  /** Fingerprint of the rules the session was last shown, by its seed or a rules update; absent from older hosts. */
+  rulesRevision?: string | null
   updatedAt: number
 }
 
@@ -345,8 +353,8 @@ export type InboxBatch = {
 /** The inputs a seed is built from: Quirky state only, never a chat summary or harness handoff. */
 export type AvatarSeedInput = {
   mode: 'fresh' | 'restart' | 'refresh'
-  /** Active rules. */
-  rules: AvatarRule[]
+  /** Every live rule the avatar sees, proposals included and marked as not in force. */
+  rules: AvatarVisibleRule[]
   /** Uncleared, unexpired directives. */
   directives: AvatarDirective[]
   /** Held or batched items. */

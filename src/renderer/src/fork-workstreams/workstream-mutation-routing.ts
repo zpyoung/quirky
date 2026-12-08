@@ -1,7 +1,10 @@
 import type {
+  ClosePreview,
+  WorkstreamCloseCommitParams,
   WorkstreamDecisionAnswerParams,
   WorkstreamDecisionReopenParams,
   WorkstreamDecisionResult,
+  WorkstreamIdParams,
   WorkstreamMutationResult,
   WorkstreamRuleAddParams,
   WorkstreamRuleAddResult,
@@ -12,11 +15,23 @@ import type {
   WorkstreamTodoUpdateParams,
   WorkstreamUpdateSettingsParams
 } from '../../../shared/fork-workstreams/workstream-types'
-import type { WorkstreamRpcMethod } from '../../../shared/fork-workstreams/workstream-rpc-contract'
+import type {
+  StageAdvanceResult,
+  WorkstreamPipelineApplyParams,
+  WorkstreamPipelineSwitchParams,
+  WorkstreamStageAdvanceParams,
+  WorkstreamStageSkipRequestParams,
+  WorkstreamStageSkipRequestResult
+} from '../../../shared/fork-workstreams/workstream-pipeline-types'
+import type {
+  WorkstreamPipelineRpcMethod,
+  WorkstreamRpcMethod
+} from '../../../shared/fork-workstreams/workstream-rpc-contract'
 import type { WorkstreamsBridge } from '../../../shared/fork-workstreams/workstreams-bridge-contract'
+import { worktreeRemovalReplyTimeoutMs } from '../../../shared/worktree/archive-hook-removal-gate'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 
-/** Params and result of each owner-routed mutation, identical on the bridge and on the wire. */
+/** Params and result of each owner-routed call, identical on the bridge and on the wire. */
 export type WorkstreamMutationShapes = {
   setLiaisonEnabled: {
     params: WorkstreamSetLiaisonEnabledParams
@@ -29,7 +44,16 @@ export type WorkstreamMutationShapes = {
   todoAdd: { params: WorkstreamTodoAddParams; result: WorkstreamMutationResult }
   todoUpdate: { params: WorkstreamTodoUpdateParams; result: WorkstreamMutationResult }
   summaryMarkSeen: { params: WorkstreamSummaryMarkSeenParams; result: WorkstreamMutationResult }
+  pipelineApply: { params: WorkstreamPipelineApplyParams; result: WorkstreamMutationResult }
+  pipelineSwitch: { params: WorkstreamPipelineSwitchParams; result: WorkstreamMutationResult }
+  stageAdvance: { params: WorkstreamStageAdvanceParams; result: StageAdvanceResult }
+  stageSkipRequest: {
+    params: WorkstreamStageSkipRequestParams
+    result: WorkstreamStageSkipRequestResult
+  }
   updateSettings: { params: WorkstreamUpdateSettingsParams; result: WorkstreamMutationResult }
+  closePreview: { params: WorkstreamIdParams; result: ClosePreview }
+  closeCommit: { params: WorkstreamCloseCommitParams; result: WorkstreamMutationResult }
 }
 
 export type WorkstreamMutationMethod = keyof WorkstreamMutationShapes
@@ -49,8 +73,29 @@ const RPC_METHOD_BY_MUTATION = {
   todoAdd: 'workstream.todoAdd',
   todoUpdate: 'workstream.todoUpdate',
   summaryMarkSeen: 'workstream.summaryMarkSeen',
-  updateSettings: 'workstream.updateSettings'
-} as const satisfies Record<WorkstreamMutationMethod, WorkstreamRpcMethod>
+  pipelineApply: 'workstream.pipelineApply',
+  pipelineSwitch: 'workstream.pipelineSwitch',
+  stageAdvance: 'workstream.stageAdvance',
+  stageSkipRequest: 'workstream.stageSkipRequest',
+  updateSettings: 'workstream.updateSettings',
+  closePreview: 'workstream.closePreview',
+  closeCommit: 'workstream.closeCommit'
+} as const satisfies Record<
+  WorkstreamMutationMethod,
+  WorkstreamRpcMethod | WorkstreamPipelineRpcMethod
+>
+
+const CLOSE_PREVIEW_REPLY_TIMEOUT_MS = 60_000
+
+/** Paired-host reply budgets for calls that outlast the remote default, keyed by method. */
+const REMOTE_REPLY_TIMEOUT_MS: {
+  [M in WorkstreamMutationMethod]?: (params: WorkstreamMutationParams<M>) => number
+} = {
+  closePreview: () => CLOSE_PREVIEW_REPLY_TIMEOUT_MS,
+  // the host removes checked worktrees one after another, each with its own archive hook
+  closeCommit: (params) =>
+    worktreeRemovalReplyTimeoutMs(true) * Math.max(1, params.removeWorkspaceKeys.length)
+}
 
 const LOCAL_MUTATION_CALLERS: {
   [M in WorkstreamMutationMethod]: (
@@ -66,7 +111,13 @@ const LOCAL_MUTATION_CALLERS: {
   todoAdd: (bridge, params) => bridge.todoAdd(params),
   todoUpdate: (bridge, params) => bridge.todoUpdate(params),
   summaryMarkSeen: (bridge, params) => bridge.summaryMarkSeen(params),
-  updateSettings: (bridge, params) => bridge.updateSettings(params)
+  pipelineApply: (bridge, params) => bridge.pipelineApply(params),
+  pipelineSwitch: (bridge, params) => bridge.pipelineSwitch(params),
+  stageAdvance: (bridge, params) => bridge.stageAdvance(params),
+  stageSkipRequest: (bridge, params) => bridge.stageSkipRequest(params),
+  updateSettings: (bridge, params) => bridge.updateSettings(params),
+  closePreview: (bridge, params) => bridge.closePreview(params),
+  closeCommit: (bridge, params) => bridge.closeCommit(params)
 }
 
 /** This window has no preload workstreams bridge to carry a mutation for a locally owned record. */
@@ -88,11 +139,12 @@ export function dispatchWorkstreamMutation<M extends WorkstreamMutationMethod>(
   params: WorkstreamMutationParams<M>
 ): Promise<WorkstreamMutationResultOf<M>> {
   if (ownerEnvironmentId !== null) {
-    return callRuntimeRpc<WorkstreamMutationResultOf<M>>(
-      { kind: 'environment', environmentId: ownerEnvironmentId },
-      RPC_METHOD_BY_MUTATION[method],
-      params
-    )
+    const target = { kind: 'environment', environmentId: ownerEnvironmentId } as const
+    const rpcMethod = RPC_METHOD_BY_MUTATION[method]
+    const timeoutMs = REMOTE_REPLY_TIMEOUT_MS[method]?.(params)
+    return timeoutMs === undefined
+      ? callRuntimeRpc<WorkstreamMutationResultOf<M>>(target, rpcMethod, params)
+      : callRuntimeRpc<WorkstreamMutationResultOf<M>>(target, rpcMethod, params, { timeoutMs })
   }
   if (!bridge) {
     return Promise.reject(new WorkstreamBridgeUnavailableError())

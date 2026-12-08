@@ -2,6 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { WORKSTREAMS_RUNTIME_CAPABILITY } from '../../../src/shared/fork-workstreams/capability'
 import { WORKSTREAM_LIAISON_RUNTIME_CAPABILITY } from '../../../src/shared/fork-workstreams/liaison-capability'
 import { WORKSTREAM_LIAISON_SUMMARY_RUNTIME_CAPABILITY } from '../../../src/shared/fork-workstreams/liaison-summary-capability'
+import { WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY } from '../../../src/shared/fork-workstreams/pipeline-capability'
+import type {
+  PipelineRun,
+  StageDecisionKind,
+  StageGate
+} from '../../../src/shared/fork-workstreams/workstream-pipeline-types'
 import type { LiaisonSummaryVersion } from '../../../src/shared/fork-workstreams/liaison-summary-types'
 import {
   workstreamDecisionAnswerResult,
@@ -109,9 +115,16 @@ export type WorkstreamEntry = {
   orchestratorAgent: string | null
   /** The host advertises `workstream-liaison-summary.v1`. */
   liaisonSummaryCapable: boolean
+  pipelineRun?: PipelineRun | null
+  /** The host advertises `workstream-pipelines.v1`. */
+  pipelinesCapable?: boolean
 }
 
-type WorkstreamHostCapabilities = { liaisonCapable: boolean; liaisonSummaryCapable: boolean }
+type WorkstreamHostCapabilities = {
+  liaisonCapable: boolean
+  liaisonSummaryCapable: boolean
+  pipelinesCapable: boolean
+}
 
 export type WorkstreamDecisionAnswerRead =
   | { kind: 'answered'; decision: Decision }
@@ -140,6 +153,10 @@ export function hostSupportsWorkstreamLiaison(hostCapabilities: readonly string[
 
 export function hostSupportsWorkstreamLiaisonSummary(hostCapabilities: readonly string[]): boolean {
   return hostCapabilities.includes(WORKSTREAM_LIAISON_SUMMARY_RUNTIME_CAPABILITY)
+}
+
+export function hostSupportsWorkstreamPipelines(hostCapabilities: readonly string[]): boolean {
+  return hostCapabilities.includes(WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY)
 }
 
 /** Whether a list row opens the dashboard screen instead of the workstream's home session. */
@@ -179,6 +196,7 @@ async function readEntries(
           lastOrchestratorReportAt: null,
           orchestratorSessionId: null,
           orchestratorAgent: null,
+          pipelineRun: null,
           ...capabilities
         }
       }
@@ -196,6 +214,7 @@ async function readEntries(
         lastOrchestratorReportAt: workstream.lastOrchestratorReportAt ?? null,
         orchestratorSessionId: workstream.orchestrator.agentSessionId,
         orchestratorAgent: workstream.orchestrator.agent,
+        pipelineRun: workstream.pipelineRun ?? null,
         ...capabilities
       }
     })
@@ -217,6 +236,7 @@ export function useWorkstreams(args: {
   const supported = hostSupportsWorkstreams(hostCapabilities)
   const liaisonCapable = hostSupportsWorkstreamLiaison(hostCapabilities)
   const liaisonSummaryCapable = hostSupportsWorkstreamLiaisonSummary(hostCapabilities)
+  const pipelinesCapable = hostSupportsWorkstreamPipelines(hostCapabilities)
   const [entries, setEntries] = useState<readonly WorkstreamEntry[]>(NO_ENTRIES)
   const clientRef = useRef(client)
   clientRef.current = client
@@ -228,11 +248,13 @@ export function useWorkstreams(args: {
     }
     let stopped = false
     const refresh = async () => {
-      const read = await readEntries(client, { liaisonCapable, liaisonSummaryCapable }).catch(
-        () => ({
-          kind: 'failed' as const
-        })
-      )
+      const read = await readEntries(client, {
+        liaisonCapable,
+        liaisonSummaryCapable,
+        pipelinesCapable
+      }).catch(() => ({
+        kind: 'failed' as const
+      }))
       if (stopped || clientRef.current !== client) {
         return
       }
@@ -248,7 +270,7 @@ export function useWorkstreams(args: {
       stopped = true
       clearInterval(timer)
     }
-  }, [client, connState, supported, liaisonCapable, liaisonSummaryCapable])
+  }, [client, connState, supported, liaisonCapable, liaisonSummaryCapable, pipelinesCapable])
 
   return entries
 }
@@ -339,4 +361,171 @@ export function findWorkstreamOfWorkspace(
       )
     ) ?? null
   )
+}
+
+export type StageBadgeTone = 'amber' | 'green' | 'red' | 'blue' | 'muted'
+
+export type StageHandoffSummary = {
+  stageName: string
+  handoffNote: string
+}
+
+const STAGE_DECISION_LABELS: Record<StageDecisionKind, string> = {
+  'stage-approval': 'Stage approval',
+  'handoff-approval': 'Handoff approval',
+  'round-cap': 'Round cap',
+  'attempts-exhausted': 'Attempts exhausted',
+  'check-errors': 'Check errors',
+  'relaunches-exhausted': 'Relaunches exhausted',
+  'stage-skip': 'Skip stage',
+  'cast-fallback': 'Cast fallback',
+  'missing-skill': 'Missing skill',
+  'stuck-hard-limit': 'Session limit',
+  'unanswered-question': 'Unanswered question'
+}
+
+function gateLabel(gate: StageGate): string {
+  switch (gate.kind) {
+    case 'approval':
+      return 'your approval'
+    case 'reviewer':
+      return 'reviewer verdict'
+    case 'orchestrator':
+      return 'orchestrator'
+    case 'evidence':
+      switch (gate.check) {
+        case 'test-fails-now':
+          return 'test fails now'
+        case 'fails-at-base-passes-now':
+          return 'fails at base, passes now'
+        case 'tests-pass':
+          return 'tests pass'
+        case 'draft-pr-open':
+          return 'draft PR open'
+        case 'shell':
+          return 'shell check'
+      }
+  }
+}
+
+export function formatStageStatus(pipelineRun: PipelineRun): {
+  text: string
+  badge: string
+  tone: StageBadgeTone
+} {
+  const { stages } = pipelineRun.definition
+  const currentIndex =
+    pipelineRun.currentStageId !== null
+      ? stages.findIndex((stage) => stage.id === pipelineRun.currentStageId)
+      : -1
+  const currentStage = currentIndex >= 0 ? stages[currentIndex] : null
+  const currentState = currentStage ? (pipelineRun.stages[currentStage.id] ?? null) : null
+
+  let text = pipelineRun.definition.name
+  if (currentStage !== null) {
+    const base = `Stage ${currentIndex + 1} of ${stages.length} · ${currentStage.name}`
+    const roundMax = currentStage.rounds
+      ? currentStage.rounds.max + (currentState?.extraRounds ?? 0)
+      : null
+    const showRound =
+      roundMax !== null &&
+      currentState !== null &&
+      currentState.round > 0 &&
+      (currentState.status === 'in-round' ||
+        currentState.status === 'checking-gate' ||
+        currentState.status === 'waiting-on-you')
+    text = showRound ? `${base} · round ${currentState.round}/${roundMax}` : base
+  }
+
+  if (pipelineRun.status === 'completed') {
+    return { text, badge: 'completed', tone: 'green' }
+  }
+  if (pipelineRun.status === 'stopped') {
+    return { text, badge: 'stopped', tone: 'red' }
+  }
+  if (currentState !== null) {
+    switch (currentState.status) {
+      case 'waiting-on-you':
+        return { text, badge: 'waiting on you', tone: 'amber' }
+      case 'checking-gate':
+        return { text, badge: 'checking gate', tone: 'blue' }
+      case 'passed':
+        return { text, badge: 'passed', tone: 'green' }
+      case 'skipped':
+        return { text, badge: 'skipped', tone: 'muted' }
+      case 'open':
+      case 'in-round':
+      case 'waiting': {
+        const hasGateFailure =
+          currentState.status === 'open' &&
+          currentState.attempts > 0 &&
+          currentState.gateResults.some(
+            (result) => result.status === 'failed' || result.status === 'check-error'
+          )
+        if (hasGateFailure) {
+          return { text, badge: 'gate failed', tone: 'red' }
+        }
+        return {
+          text,
+          badge: currentStage !== null ? gateLabel(currentStage.gate) : currentState.status,
+          tone: 'muted'
+        }
+      }
+    }
+  }
+  return { text, badge: pipelineRun.status, tone: 'muted' }
+}
+
+export function latestStageHandoff(pipelineRun: PipelineRun): StageHandoffSummary | null {
+  const { stages } = pipelineRun.definition
+  for (let i = stages.length - 1; i >= 0; i -= 1) {
+    const stage = stages[i]
+    const state = pipelineRun.stages[stage.id]
+    if (
+      state &&
+      state.status !== 'skipped' &&
+      state.handoffNote !== null &&
+      state.handoffNote.trim() !== ''
+    ) {
+      return { stageName: stage.name, handoffNote: state.handoffNote }
+    }
+  }
+  for (let i = stages.length - 1; i >= 0; i -= 1) {
+    const stage = stages[i]
+    const state = pipelineRun.stages[stage.id]
+    if (state && state.handoffNote !== null && state.handoffNote.trim() !== '') {
+      return { stageName: stage.name, handoffNote: state.handoffNote }
+    }
+  }
+  return null
+}
+
+export function stageDecisionBadgeLabel(decision: Decision): string | null {
+  if (!decision.stage) {
+    return null
+  }
+  return STAGE_DECISION_LABELS[decision.stage.kind] ?? 'Stage decision'
+}
+
+export function stageDecisionContext(
+  decision: Decision,
+  pipelineRun: PipelineRun | null
+): string | null {
+  const meta = decision.stage
+  if (!meta) {
+    return null
+  }
+  const stageName =
+    pipelineRun?.definition.stages.find((stage) => stage.id === meta.stageId)?.name ?? meta.stageId
+  const parts = [stageName]
+  if (meta.round !== null) {
+    parts.push(`round ${meta.round}`)
+  }
+  if (meta.skill) {
+    parts.push(`skill: ${meta.skill}`)
+  }
+  if (decision.floor === 'required-stage') {
+    parts.push('Required stage')
+  }
+  return parts.join(' · ')
 }

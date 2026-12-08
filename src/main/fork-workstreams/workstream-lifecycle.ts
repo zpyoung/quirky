@@ -22,6 +22,20 @@ import type { WorkstreamPorts } from './workstream-service-ports'
 import { WorkstreamLiaisonLifecycle, notifyLiaisonState } from './workstream-liaison-lifecycle'
 import { createWorkstreamId } from './workstream-store'
 
+export type WorkstreamLifecyclePipelineHooks = {
+  validatePipelineBeforeCreate?: (pipelineId: string) => Promise<void>
+  onPipelineApplyOnCreate?: (workstreamId: string, pipelineId: string) => Promise<void>
+  onWorkstreamClosed?: (workstream: Workstream) => Promise<void>
+}
+
+const pipelineHooksByPorts = new WeakMap<WorkstreamPorts, WorkstreamLifecyclePipelineHooks>()
+
+export function registerWorkstreamLifecyclePipelineHooks(
+  ports: WorkstreamPorts,
+  hooks: WorkstreamLifecyclePipelineHooks
+): void {
+  pipelineHooksByPorts.set(ports, hooks)
+}
 const CREATE_LOCK = 'create'
 
 function errorMessage(error: unknown): string {
@@ -44,6 +58,10 @@ export class WorkstreamLifecycle {
   }
 
   private async createLocked(input: WorkstreamCreateParams): Promise<Workstream> {
+    const hooks = pipelineHooksByPorts.get(this.ports)
+    if (input.pipelineId) {
+      await hooks?.validatePipelineBeforeCreate?.(input.pipelineId)
+    }
     const tracker = input.tracker ?? null
     let details: TrackerBriefDetails | null = null
     if (tracker) {
@@ -132,7 +150,9 @@ export class WorkstreamLifecycle {
         runId,
         members: [],
         todos: [],
-        activity: []
+        activity: [],
+        anchorRepoId: input.anchorRepoId ?? null,
+        authorshipTrackedSince: at
       }
       // persisted before the launch so a failed launch never loses the record
       await this.book.insert(record)
@@ -143,6 +163,14 @@ export class WorkstreamLifecycle {
     }
     const id = createdId
     const brief = await readWorkstreamDoc(folder.folderPath, 'brief')
+    if (input.pipelineId) {
+      try {
+        await hooks?.onPipelineApplyOnCreate?.(id, input.pipelineId)
+      } catch (error) {
+        await this.rollbackCreatedWorkstream(id, folder.folderPath, homeWorkspaceId, hooks)
+        throw error
+      }
+    }
     await this.book.serialize(id, async () => {
       await this.launchOrchestrator(id, 'fresh', brief.trim())
       await this.liaison.launch(id, 'fresh')
@@ -160,6 +188,29 @@ export class WorkstreamLifecycle {
     await rm(folderPath, { recursive: true, force: true }).catch(() => undefined)
   }
 
+  private async rollbackCreatedWorkstream(
+    id: string,
+    folderPath: string,
+    homeWorkspaceId: string | null,
+    hooks: WorkstreamLifecyclePipelineHooks | undefined
+  ): Promise<void> {
+    let recordRemoved = false
+    await this.book.serialize(id, async () => {
+      const current = this.book.require(id)
+      await hooks?.onWorkstreamClosed?.(current).catch(() => undefined)
+      await this.ports.releaseWorkers?.(current.runId).catch(() => undefined)
+      try {
+        await this.book.remove(id)
+        recordRemoved = true
+      } catch (error) {
+        console.warn('[workstreams] could not remove rolled-back workstream record', id, error)
+      }
+    })
+    if (recordRemoved) {
+      await this.discardPartialCreate(folderPath, homeWorkspaceId)
+    }
+  }
+
   /** Starts the orchestrator for the record's current session id and settles its state. The caller holds the record's lock. */
   private async launchOrchestrator(
     id: string,
@@ -171,12 +222,20 @@ export class WorkstreamLifecycle {
     if (!sessionId) {
       throw new Error('workstream_orchestrator_session_missing')
     }
+    const pipelineRun = record.pipelineRun
+    const currentStage = pipelineRun?.currentStageId
+      ? (pipelineRun.definition.stages.find((stage) => stage.id === pipelineRun.currentStageId)
+          ?.name ?? pipelineRun.currentStageId)
+      : null
     const preamble = buildOrchestratorPreamble({
       workstreamName: record.name,
       folderPath: record.home.folderPath,
       mode,
       workerCap: record.settings.workerCap,
       liaison: record.settings.liaisonEnabled ?? false,
+      ...(pipelineRun && currentStage
+        ? { pipeline: { name: pipelineRun.definition.name, currentStage } }
+        : {}),
       markReadyAfterQa: record.settings.markReadyAfterQa === true
     })
     try {
@@ -241,6 +300,10 @@ export class WorkstreamLifecycle {
         })
       }
       await this.liaison.closeSession(current.liaison?.agentSessionId ?? null)
+      const hooks = pipelineHooksByPorts.get(this.ports)
+      await hooks?.onWorkstreamClosed?.(current).catch((error: unknown) => {
+        console.warn('[workstreams] pipeline stage sessions did not stop cleanly', id, error)
+      })
       const liaisonWasLive = (current.liaison?.state ?? 'stopped') !== 'stopped'
       const closed = await this.book.commit(id, (draft) => {
         for (const member of draft.members) {
@@ -254,6 +317,20 @@ export class WorkstreamLifecycle {
         draft.orchestrator.state = 'stopped'
         if (draft.liaison) {
           draft.liaison.state = 'stopped'
+        }
+        if (draft.pipelineRun) {
+          const closeAt = this.book.now().toISOString()
+          for (const stageState of Object.values(draft.pipelineRun.stages)) {
+            for (const binding of stageState.sessions) {
+              if (binding.endedAt === null) {
+                binding.endedAt = closeAt
+              }
+            }
+          }
+          if (draft.pipelineRun.status === 'running') {
+            draft.pipelineRun.status = 'stopped'
+          }
+          draft.pipelineRun.updatedAt = closeAt
         }
         draft.archivedAt = this.book.now().toISOString()
         this.book.pushActivity(

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { StandingRule } from '../fork-workstreams/workstream-decision-types'
 import { ruleScopeSchema } from '../avatar/avatar-schema'
+import type { AvatarVisibleRule } from '../avatar/avatar-visible-rules'
 import {
   AVATAR_LOG_READ_LIMIT_MAX,
   HOLD_RELEASE_OUTCOME_VALUES,
@@ -29,6 +30,8 @@ export const AvatarRulesParams = Empty
 export type AvatarRulesResult = {
   rules: AvatarRule[]
   workstreamRules: { workstreamId: string; rules: StandingRule[] }[]
+  /** Both lists merged as the avatar sees them; absent from older hosts. */
+  visible?: AvatarVisibleRule[]
 }
 
 export const AvatarLogParams = z

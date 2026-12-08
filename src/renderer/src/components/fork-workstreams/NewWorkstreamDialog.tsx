@@ -30,13 +30,18 @@ import type { GitHubWorkItem } from '../../../../shared/github/work-item-types'
 import type { GitLabWorkItem } from '../../../../shared/gitlab-types'
 import type { JiraIssue } from '../../../../shared/jira-types'
 import type { LinearIssue } from '../../../../shared/linear/issue-types'
-import { ISSUE_STATUSES, type IssueStatus } from '../../../../shared/issues/issue-types'
+import {
+  ISSUE_KINDS,
+  ISSUE_STATUSES,
+  type IssueStatus
+} from '../../../../shared/issues/issue-types'
 import { isGitRepoKind } from '../../../../shared/repo-kind'
 import type { TuiAgent } from '../../../../shared/tui-agent'
 import {
   DEFAULT_DISABLED_TUI_AGENTS,
   filterEnabledTuiAgents
 } from '../../../../shared/tui-agent-selection'
+import type { PipelineTrackerKindInput } from '../../../../shared/fork-workstreams/pipeline-tracker-kind'
 import type {
   TrackerRef,
   Workstream,
@@ -46,6 +51,7 @@ import { getWorkstreamsBridge } from '../../fork-workstreams/workstreams-bridge-
 import type { NewWorkstreamModalData } from '../../fork-workstreams/workstreams-slice'
 import { issueStatusLabel } from '../issues/issue-display'
 import { openWorkstreamHome } from './workstream-home-navigation'
+import { NewWorkstreamPipelineField, useNewWorkstreamPipeline } from './NewWorkstreamPipelineField'
 
 const LOCAL_AGENT_TARGET: AgentDetectionTarget = { kind: 'local' }
 const ALREADY_LINKED_CODE = 'tracker_already_linked'
@@ -55,17 +61,20 @@ type TrackerSelection = {
   tracker: TrackerRef
   source: SmartWorkspaceNameSelection
   statusText: string
+  kindInput: PipelineTrackerKindInput
 }
 
 function selectionOf(
   tracker: TrackerRef,
   kind: SmartWorkspaceNameSelection['kind'],
-  statusText: string
+  statusText: string,
+  kindInput: PipelineTrackerKindInput
 ): TrackerSelection {
   return {
     tracker,
     source: { kind, label: `${tracker.key} ${tracker.title}`, url: tracker.url },
-    statusText
+    statusText,
+    kindInput
   }
 }
 
@@ -89,45 +98,40 @@ function gitLabKey(item: GitLabWorkItem): string {
 }
 
 function trackerSelectionFromGitHub(item: GitHubWorkItem): TrackerSelection {
-  const tracker: TrackerRef = {
-    provider: 'github',
-    key: gitHubKey(item),
-    url: item.url,
-    title: item.title
-  }
-  return selectionOf(tracker, item.type === 'pr' ? 'github-pr' : 'github-issue', item.state)
+  return selectionOf(
+    { provider: 'github', key: gitHubKey(item), url: item.url, title: item.title },
+    item.type === 'pr' ? 'github-pr' : 'github-issue',
+    item.state,
+    { provider: 'github', labels: item.labels }
+  )
 }
 
 function trackerSelectionFromGitLab(item: GitLabWorkItem): TrackerSelection {
-  const tracker: TrackerRef = {
-    provider: 'gitlab',
-    key: gitLabKey(item),
-    url: item.url,
-    title: item.title
-  }
-  return selectionOf(tracker, item.type === 'mr' ? 'gitlab-mr' : 'gitlab-issue', item.state)
+  return selectionOf(
+    { provider: 'gitlab', key: gitLabKey(item), url: item.url, title: item.title },
+    item.type === 'mr' ? 'gitlab-mr' : 'gitlab-issue',
+    item.state,
+    { provider: 'gitlab', labels: item.labels }
+  )
 }
 
 function trackerSelectionFromLinear(issue: LinearIssue): TrackerSelection {
-  const tracker: TrackerRef = {
-    provider: 'linear',
-    key: issue.identifier,
-    url: issue.url,
-    title: issue.title
-  }
-  return selectionOf(tracker, 'linear', issue.state.name)
+  return selectionOf(
+    { provider: 'linear', key: issue.identifier, url: issue.url, title: issue.title },
+    'linear',
+    issue.state.name,
+    { provider: 'linear', labels: issue.labels }
+  )
 }
 
 function trackerSelectionFromJira(issue: JiraIssue): TrackerSelection {
-  const tracker: TrackerRef = {
-    provider: 'jira',
-    key: issue.key,
-    url: issue.url,
-    title: issue.title
-  }
-  return selectionOf(tracker, 'jira', issue.status.name)
+  return selectionOf(
+    { provider: 'jira', key: issue.key, url: issue.url, title: issue.title },
+    'jira',
+    issue.status.name,
+    { provider: 'jira', issueType: issue.issueType?.name ?? null }
+  )
 }
-
 type QuirkyIssueSeed = NonNullable<NewWorkstreamModalData['quirkyIssue']>
 const NOT_STARTED_ISSUE_STATUSES: ReadonlySet<IssueStatus> = new Set(['triage', 'backlog', 'todo'])
 const OPEN_ISSUE_STATUSES: ReadonlySet<IssueStatus> = new Set([
@@ -135,35 +139,32 @@ const OPEN_ISSUE_STATUSES: ReadonlySet<IssueStatus> = new Set([
   'in_progress'
 ])
 
-function issueStatusOf(value: unknown): IssueStatus | null {
-  return ISSUE_STATUSES.find((status) => status === value) ?? null
-}
-
 function quirkyIssueSeedOf(value: unknown): QuirkyIssueSeed | null {
   if (typeof value !== 'object' || value === null) {
     return null
   }
   const id: unknown = Reflect.get(value, 'id')
   const title: unknown = Reflect.get(value, 'title')
-  const status = issueStatusOf(Reflect.get(value, 'status'))
-  return typeof id === 'string' && typeof title === 'string' && status !== null
-    ? { id, title, status }
+  const status = ISSUE_STATUSES.find((candidate) => candidate === Reflect.get(value, 'status'))
+  const kind = ISSUE_KINDS.find((candidate) => candidate === Reflect.get(value, 'kind'))
+  return typeof id === 'string' && typeof title === 'string' && status
+    ? { id, title, status, ...(kind ? { kind } : {}) }
     : null
-}
-
-function issueMovesToInProgress(issue: QuirkyIssueSeed | null): issue is QuirkyIssueSeed {
-  return issue !== null && NOT_STARTED_ISSUE_STATUSES.has(issue.status)
 }
 
 // the issue store lives on the host that runs `create`, so the key resolves there and needs no url
 function trackerSelectionFromQuirkyIssue(issue: QuirkyIssueSeed): TrackerSelection {
-  const tracker: TrackerRef = { provider: 'quirky', key: issue.id, url: '', title: issue.title }
-  return selectionOf(tracker, 'quirky-issue', issueStatusLabel(issue.status))
-}
-
-function orchestratorLaunched(workstream: Workstream): boolean {
-  const { state } = workstream.orchestrator
-  return state === 'running' || state === 'starting'
+  const tracker: TrackerRef = {
+    provider: 'quirky',
+    key: issue.id,
+    url: '',
+    title: issue.title,
+    ...(issue.kind ? { issueKind: issue.kind } : {})
+  }
+  return selectionOf(tracker, 'quirky-issue', issueStatusLabel(issue.status), {
+    provider: 'quirky',
+    quirkyKind: issue.kind ?? null
+  })
 }
 
 /**
@@ -208,28 +209,24 @@ async function recordWorkstreamOnIssue(
 type AlreadyLinked = { key: string; workstreamId: string | null }
 
 // the bridge puts the workstream code in `data.reason`; the code and message are older spellings
-function isTrackerAlreadyLinked(error: unknown): boolean {
+function alreadyLinkedFromError(error: unknown, fallbackKey: string): AlreadyLinked | null {
   if (typeof error !== 'object' || error === null) {
-    return false
+    return null
   }
   const data: unknown = Reflect.get(error, 'data')
-  const reason: unknown =
-    typeof data === 'object' && data !== null ? Reflect.get(data, 'reason') : null
+  const dataObj = typeof data === 'object' && data !== null ? data : null
+  const reason = dataObj ? Reflect.get(dataObj, 'reason') : null
   const code: unknown = Reflect.get(error, 'code')
   const message: unknown = Reflect.get(error, 'message')
-  return (
+  const linked =
     reason === ALREADY_LINKED_CODE ||
     code === ALREADY_LINKED_CODE ||
     (typeof message === 'string' && message.includes(ALREADY_LINKED_CODE))
-  )
-}
-
-function linkedWorkstreamId(error: unknown): string | null {
-  const data: unknown =
-    typeof error === 'object' && error !== null ? Reflect.get(error, 'data') : null
-  const id: unknown =
-    typeof data === 'object' && data !== null ? Reflect.get(data, 'workstreamId') : null
-  return typeof id === 'string' && id !== '' ? id : null
+  if (!linked) {
+    return null
+  }
+  const id: unknown = dataObj ? Reflect.get(dataObj, 'workstreamId') : null
+  return { key: fallbackKey, workstreamId: typeof id === 'string' && id !== '' ? id : null }
 }
 
 function providerLabel(provider: TrackerRef['provider']): string {
@@ -247,7 +244,7 @@ function providerLabel(provider: TrackerRef['provider']): string {
   }
 }
 
-function useSelectableAgents() {
+function useSelectableAgents(pickedAgent: TuiAgent | null) {
   const { detectedIds } = useDetectedAgents(LOCAL_AGENT_TARGET)
   const defaultAgent = useAppStore((s) => s.settings?.defaultTuiAgent ?? null)
   const disabledAgents = useAppStore(
@@ -258,7 +255,12 @@ function useSelectableAgents() {
   const agents = getAgentCatalog()
     .filter((entry) => enabled.includes(entry.id))
     .sort((a, b) => rank(a.id) - rank(b.id))
-  return { agents, defaultAgent }
+  const agent =
+    pickedAgent ??
+    (defaultAgent && defaultAgent !== 'blank' && agents.some((entry) => entry.id === defaultAgent)
+      ? defaultAgent
+      : (agents[0]?.id ?? null))
+  return { agents, defaultAgent, agent }
 }
 
 function TrackerMatchPreview({
@@ -336,7 +338,8 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
   const applyWorkstream = useAppStore((s) => s.applyWorkstream)
   const repos = useAppStore((s) => s.repos)
   const workstreamsById = useAppStore((s) => s.workstreamsById)
-  const { agents, defaultAgent } = useSelectableAgents()
+  const [pickedAgent, setPickedAgent] = useState<TuiAgent | null>(null)
+  const { agents, defaultAgent, agent } = useSelectableAgents(pickedAgent)
   const gitRepos = useMemo(() => repos.filter(isGitRepoKind), [repos])
   const [name, setName] = useState(
     typeof modalData.trackerKey === 'string' ? modalData.trackerKey : ''
@@ -346,18 +349,12 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
     quirkyIssue ? trackerSelectionFromQuirkyIssue(quirkyIssue) : null
   )
   const [repoId, setRepoId] = useState(gitRepos[0]?.id ?? '')
-  const [pickedAgent, setPickedAgent] = useState<TuiAgent | null>(null)
   const [serverLinked, setServerLinked] = useState<AlreadyLinked | null>(null)
   const [createFailed, setCreateFailed] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [retryGeneration, setRetryGeneration] = useState(0)
   const inputRef = useRef<HTMLInputElement | null>(null)
-
-  const agent =
-    pickedAgent ??
-    (defaultAgent && defaultAgent !== 'blank' && agents.some((entry) => entry.id === defaultAgent)
-      ? defaultAgent
-      : (agents[0]?.id ?? null))
+  const pipeline = useNewWorkstreamPipeline(selection?.kindInput ?? null)
 
   const anchorRepo = gitRepos.find((repo) => repo.id === repoId) ?? null
   const sourceContext = (provider: 'github' | 'gitlab' | 'linear' | 'jira') =>
@@ -365,7 +362,10 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
 
   const trackerKey = selection?.tracker.key ?? serverLinked?.key ?? null
   const trackerProvider = selection?.tracker.provider ?? null
-  const movesIssue = trackerProvider === 'quirky' && issueMovesToInProgress(quirkyIssue)
+  const movesIssue =
+    trackerProvider === 'quirky' &&
+    quirkyIssue !== null &&
+    NOT_STARTED_ISSUE_STATUSES.has(quirkyIssue.status)
   const existingWorkstream = useMemo(() => {
     const linkedById = serverLinked?.workstreamId
       ? workstreamsById[serverLinked.workstreamId]
@@ -429,15 +429,20 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
       setCreateFailed(true)
       return
     }
+    const pipelineParams = pipeline.capable
+      ? { pipelineId: pipeline.selectedId, anchorRepoId: anchorRepo?.id ?? null }
+      : {}
     const params: WorkstreamCreateParams = selection
-      ? { tracker: selection.tracker, orchestratorAgent: agent }
-      : { name: name.trim(), orchestratorAgent: agent }
-    setSubmitting(true)
+      ? { tracker: selection.tracker, orchestratorAgent: agent, ...pipelineParams }
+      : { name: name.trim(), orchestratorAgent: agent, ...pipelineParams }
     resetFeedback()
     try {
       const { workstream } = await bridge.create(params)
       if (quirkyIssue && trackerProvider === 'quirky') {
-        if (orchestratorLaunched(workstream)) {
+        if (
+          workstream.orchestrator.state === 'running' ||
+          workstream.orchestrator.state === 'starting'
+        ) {
           await recordWorkstreamOnIssue(quirkyIssue, workstream)
         } else {
           toast.error(
@@ -453,11 +458,9 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
       closeModal()
       openWorkstreamHome(workstream)
     } catch (error) {
-      if (isTrackerAlreadyLinked(error)) {
-        setServerLinked({
-          key: selection?.tracker.key ?? name.trim(),
-          workstreamId: linkedWorkstreamId(error)
-        })
+      const linked = alreadyLinkedFromError(error, selection?.tracker.key ?? name.trim())
+      if (linked) {
+        setServerLinked(linked)
       } else {
         setCreateFailed(true)
       }
@@ -560,6 +563,7 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
           )}
           {selection ? <TrackerMatchPreview selection={selection} movesIssue={movesIssue} /> : null}
         </div>
+        <NewWorkstreamPipelineField pipeline={pipeline} />
         <div className="min-w-0 space-y-1.5">
           <label className="text-xs font-medium text-muted-foreground">
             {translate(
