@@ -1266,8 +1266,7 @@
       },
       "ipcEvents": {
         "sshManagedServer": {
-          "refusedBlocked": "この SSH ホストに Quirky をセットアップできませんでした。理由は設定の [SSH ホスト] で確認できます。",
-          "refusedBlockedReason": "このホストにはまだ Quirky がセットアップされていません。{{reason}}"
+          "refusedBlocked": "この SSH ホストに Quirky をセットアップできませんでした。理由は設定の [SSH ホスト] で確認できます。"
         }
       }
     },
@@ -12004,6 +12003,7 @@
           "updateDeferredLater": "Quirky サーバーを実行しています。次回の接続時に更新されます。",
           "updateFailedPrevious": "Quirky サーバーを以前のバージョンで実行しています。更新に失敗しました。",
           "refusedBlocked": "このホストにはまだ Quirky がセットアップされていません: ホスト上の何かが移動を妨げています。",
+          "refusedBlockedReason": "このホストにはまだ Quirky がセットアップされていません。{{reason}}",
           "unsupported": "このバージョンの Quirky はこのホストをサポートしていません（{{reason}}）。引き続き使用するには、以前のバージョンの Quirky をインストールしてください。",
           "unsupportedUnknown": "このバージョンの Quirky はこのホストをサポートしていません。引き続き使用するには、以前のバージョンの Quirky をインストールしてください。",
           "tunnelUnsupported": "このバージョンの Quirky はこのホストをサポートしていません。ホストの SSH サーバーがポート転送を許可しておらず、SSH セッション経由でも Quirky のサーバーに接続できませんでした。引き続き使用するには、以前のバージョンの Quirky をインストールしてください。",

@@ -1265,8 +1265,7 @@
       },
       "ipcEvents": {
         "sshManagedServer": {
-          "refusedBlocked": "Quirky no pudo instalarse en este host SSH. Hosts SSH en Ajustes muestra por qué.",
-          "refusedBlockedReason": "Quirky aún no está configurado en este host. {{reason}}"
+          "refusedBlocked": "Quirky no pudo instalarse en este host SSH. Hosts SSH en Ajustes muestra por qué."
         }
       }
     },
@@ -11999,6 +11998,7 @@
           "updateDeferredLater": "Ejecuta el servidor de Quirky; se actualizará en una conexión posterior.",
           "updateFailedPrevious": "Ejecuta el servidor de Quirky en su versión anterior; no se pudo actualizar.",
           "refusedBlocked": "Quirky aún no está configurado en este host: algo en el host impide el traslado.",
+          "refusedBlockedReason": "Quirky aún no está configurado en este host. {{reason}}",
           "unsupported": "Esta versión de Quirky no admite este host ({{reason}}). Para seguir usándolo, instala una versión anterior de Quirky.",
           "unsupportedUnknown": "Esta versión de Quirky no admite este host. Para seguir usándolo, instala una versión anterior de Quirky.",
           "tunnelUnsupported": "Esta versión de Quirky no admite este host: su servidor SSH no permite el reenvío de puertos y Quirky tampoco pudo llegar a su servidor a través de la sesión SSH. Para seguir usándolo, instala una versión anterior de Quirky.",
