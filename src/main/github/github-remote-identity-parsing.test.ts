@@ -231,3 +231,12 @@ describe('SSH certificate org remotes (#30601)', () => {
     expect(gitHubSshConfigHostAlias('org-123456@github-work:Acme/app.git')).toBe('github-work')
   })
 })
+
+describe('teleport remotes', () => {
+  it('reads a Teleport git remote as the GitHub repository it names', () => {
+    expect(parseGitHubOwnerRepo('teleport://github.com/gravitational/teleport.git')).toEqual({
+      owner: 'gravitational',
+      repo: 'teleport'
+    })
+  })
+})

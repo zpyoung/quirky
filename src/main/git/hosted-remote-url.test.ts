@@ -42,6 +42,20 @@ describe('hosted remote URLs', () => {
     })
   })
 
+  it('reads GitLab SSH-over-443 remotes as gitlab.com', () => {
+    expect(parseHostedRemote('ssh://git@altssh.gitlab.com:443/team/project.git')).toEqual({
+      host: 'gitlab.com',
+      path: 'team/project',
+      provider: 'gitlab'
+    })
+    expect(parseHostedRemote('git@ALTSSH.GITLAB.COM:team/subgroup/project.git')).toEqual({
+      host: 'gitlab.com',
+      path: 'team/subgroup/project',
+      provider: 'gitlab'
+    })
+    expect(parseHostedRemote('git@altssh.gitlab.com.example.com:team/repo.git')).toBeNull()
+  })
+
   it('builds file URLs with encoded branches and paths', () => {
     expect(
       buildHostedRemoteFileUrl('git@github.com:Org/Repo.git', 'src/a file.ts', 'feature/x', 42)
