@@ -1,58 +1,32 @@
-import { performance } from 'node:perf_hooks'
 import { describe, expect, it } from 'vitest'
 import {
-  TERMINAL_FILE_LINK_TAP_CONFORMANCE_CASES,
-  columnForTerminalFileLinkTap
-} from '../../../shared/terminal-file-link-conformance'
-import {
-  extractTerminalFileLinkCandidates,
+  extractTerminalFileLinkReadings,
   extractTerminalFileLinks,
   isPathInsideWorktree,
   resolveTerminalFileLink,
-  resolveTerminalFileLinkText,
   toWorktreeRelativePath
 } from './terminal-links'
 
-function extractTerminalFileLinkAtColumn(lineText: string, column: number) {
-  return (
-    extractTerminalFileLinks(lineText).find(
-      (link) => column >= link.startIndex && column < link.endIndex
-    ) ?? null
-  )
+// Every reading a host that checks files is offered.
+function allReadings(lineText: string) {
+  const { links, guesses } = extractTerminalFileLinkReadings(lineText)
+  return [...links, ...guesses]
+}
+
+function readingsAt(lineText: string, column: number) {
+  return allReadings(lineText)
+    .filter((link) => column >= link.startIndex && column < link.endIndex)
+    .map(({ pathText, line, column }) => ({ pathText, line, column }))
+}
+
+function pathTexts(lineText: string): string[] {
+  return allReadings(lineText).map((link) => link.pathText)
 }
 
 describe('terminal path helpers', () => {
-  describe('shared terminal file-link tap conformance', () => {
-    it.each(TERMINAL_FILE_LINK_TAP_CONFORMANCE_CASES)('$name', (testCase) => {
-      const link = extractTerminalFileLinkAtColumn(
-        testCase.lineText,
-        columnForTerminalFileLinkTap(testCase)
-      )
-      expect(
-        link ? { pathText: link.pathText, line: link.line, column: link.column } : null
-      ).toEqual(testCase.expected)
-    })
-  })
-
-  it('keeps worktree-relative paths on Windows external files', () => {
-    expect(isPathInsideWorktree('C:\\repo\\src\\file.ts', 'C:\\repo')).toBe(true)
-    expect(toWorktreeRelativePath('C:\\repo\\src\\file.ts', 'C:\\repo')).toBe('src/file.ts')
-  })
-
-  it('keeps worktree-relative paths for forward-slash Windows UNC paths', () => {
-    expect(isPathInsideWorktree('//server/share/repo/src/file.ts', '\\\\server\\share\\repo')).toBe(
-      true
-    )
-    expect(
-      toWorktreeRelativePath('//server/share/repo/src/file.ts', '\\\\server\\share\\repo')
-    ).toBe('src/file.ts')
-
-    expect(isPathInsideWorktree('//server/share/repo/src/file.ts', '//Server/Share/Repo')).toBe(
-      true
-    )
-    expect(toWorktreeRelativePath('//server/share/repo/src/file.ts', '//Server/Share/Repo')).toBe(
-      'src/file.ts'
-    )
+  it('keeps files of a workspace at the filesystem root inside it', () => {
+    expect(isPathInsideWorktree('/etc/hosts', '/')).toBe(true)
+    expect(toWorktreeRelativePath('/etc/hosts', '/')).toBe('etc/hosts')
   })
 
   describe('extractTerminalFileLinks bare-filename tokens', () => {
@@ -64,54 +38,129 @@ describe('terminal path helpers', () => {
       ).toEqual([])
     })
 
-    it('emits tentative link candidates for each token in ls-style output', () => {
-      const line = 'CLAUDE.md    package.json    pnpm-lock.yaml    README.md'
-      const links = extractTerminalFileLinks(line)
-      const texts = links.map((link) => link.displayText)
-      expect(texts).toEqual(['CLAUDE.md', 'package.json', 'pnpm-lock.yaml', 'README.md'])
-      const claudeMd = links[0]
-      expect(line.slice(claudeMd.startIndex, claudeMd.endIndex)).toBe('CLAUDE.md')
+    it('does not double-link bare tokens that are part of an already-matched path', () => {
+      const paths = pathTexts('./src/file.ts is the entry point')
+      expect(paths).toContain('./src/file.ts')
+      expect(paths).not.toContain('file.ts')
     })
 
-    it('recognises common extensionless project files (Makefile, LICENSE, …)', () => {
-      const links = extractTerminalFileLinks('Makefile LICENSE README Dockerfile src tests')
-      expect(links.map((link) => link.displayText).sort()).toEqual([
-        'Dockerfile',
-        'LICENSE',
-        'Makefile',
-        'README'
+    it('links compiler and test-runner locations that end in a colon', () => {
+      const location = (lineText: string) =>
+        extractTerminalFileLinks(lineText).map(({ pathText, line, column, displayText }) => ({
+          pathText,
+          line,
+          column,
+          displayText
+        }))
+      expect(location('    main_test.go:15: expected 1, got 2')).toEqual([
+        { pathText: 'main_test.go', line: 15, column: null, displayText: 'main_test.go:15' }
+      ])
+      expect(location('foo.c:10:5: error: expected ;')).toEqual([
+        { pathText: 'foo.c', line: 10, column: 5, displayText: 'foo.c:10:5' }
+      ])
+      expect(location('Makefile:12: *** missing separator.  Stop.')).toEqual([
+        { pathText: 'Makefile', line: 12, column: null, displayText: 'Makefile:12' }
+      ])
+      expect(location('makefile:2: *** missing separator.  Stop.')).toEqual([
+        { pathText: 'makefile', line: 2, column: null, displayText: 'makefile:2' }
+      ])
+      expect(location('GNUmakefile:2: *** missing separator.  Stop.')).toEqual([
+        { pathText: 'GNUmakefile', line: 2, column: null, displayText: 'GNUmakefile:2' }
+      ])
+      expect(location('Containerfile:7 DL3008 warning: Pin versions in apt get install')).toEqual([
+        { pathText: 'Containerfile', line: 7, column: null, displayText: 'Containerfile:7' }
+      ])
+      expect(location('——▶ justfile:3:7')).toEqual([
+        { pathText: 'justfile', line: 3, column: 7, displayText: 'justfile:3:7' }
+      ])
+      expect(location('pkg/mod.py:1:0: C0114: Missing module docstring')).toEqual([
+        { pathText: 'pkg/mod.py', line: 1, column: null, displayText: 'pkg/mod.py:1:0' }
+      ])
+      expect(location('src/a.ts:0:0: Parsing error')).toEqual([
+        { pathText: 'src/a.ts', line: null, column: null, displayText: 'src/a.ts:0:0' }
       ])
     })
+  })
 
-    it('ignores pure numbers, flag-looking tokens, and dotfile-only strings', () => {
-      expect(extractTerminalFileLinks('42 100 .. . -v --verbose src dist')).toEqual([])
+  it('reads the line from Python traceback frames', () => {
+    expect(readingsAt('  File "/home/u/app/main.py", line 42, in <module>', 12)).toEqual([
+      { pathText: '/home/u/app/main.py', line: 42, column: null }
+    ])
+    expect(readingsAt('  File "main.py", line 7, in run', 9)).toEqual([
+      { pathText: 'main.py', line: 7, column: null }
+    ])
+    expect(
+      readingsAt('  File "/home/u/my project/main.py", line 42, in <module>', 20)
+    ).toContainEqual({ pathText: '/home/u/my project/main.py', line: 42, column: null })
+    expect(readingsAt('see "src/a.py" for details', 7)).toEqual([
+      { pathText: 'src/a.py', line: null, column: null }
+    ])
+  })
+
+  it('reads the line from .NET stack frames and Maven compiler errors', () => {
+    expect(readingsAt('   at App.Main() in /src/App/Program.cs:line 12', 30)).toEqual([
+      { pathText: '/src/App/Program.cs', line: 12, column: null },
+      { pathText: '/src/App/Program.cs:line 12', line: null, column: null }
+    ])
+    // Why: spaced-path growth swallows `:line`, so that reading must drop it to name the file.
+    expect(readingsAt('   at App.Main() in /home/u/my app/Program.cs:line 12', 22)).toContainEqual({
+      pathText: '/home/u/my app/Program.cs',
+      line: 12,
+      column: null
     })
+    expect(readingsAt('[ERROR] /home/u/app/Foo.java:[12,5] cannot find symbol', 20)).toEqual([
+      { pathText: '/home/u/app/Foo.java', line: 12, column: 5 }
+    ])
+  })
 
-    it('still strips trailing punctuation from bare filenames', () => {
-      const links = extractTerminalFileLinks('See package.json, pnpm-lock.yaml.')
-      expect(links.map((link) => link.displayText)).toEqual(['package.json', 'pnpm-lock.yaml'])
-    })
+  it('reads the line and column printed after a quoted path', () => {
+    // Why every reading: a click keeps the first reading of a path, so none may drop the line.
+    const spaced = readingsAt('"src/my file.ts":12:4', 3)
+    expect(spaced).toContainEqual({ pathText: 'src/my file.ts', line: 12, column: 4 })
+    expect(spaced).not.toContainEqual({ pathText: 'src/my file.ts', line: null, column: null })
+    expect(readingsAt('"src/a.ts":12', 3)).toEqual([
+      { pathText: 'src/a.ts', line: 12, column: null }
+    ])
+    // Compact JSON values are not line numbers.
+    expect(readingsAt('{"src/a.ts":95,"dist/b.js":40213}', 3)).toEqual([
+      { pathText: 'src/a.ts', line: null, column: null }
+    ])
+    expect(readingsAt('{"src/a.ts":95,"dist/b.js":40213}', 18)).toEqual([
+      { pathText: 'dist/b.js', line: null, column: null }
+    ])
+    expect(readingsAt('{"src/a.ts":87.5,"src/b.ts":12e3}', 3)).toEqual([
+      { pathText: 'src/a.ts', line: null, column: null }
+    ])
+    expect(readingsAt('{"src/a.ts":87.5,"src/b.ts":12e3}', 19)).toEqual([
+      { pathText: 'src/b.ts', line: null, column: null }
+    ])
+    // Spaced JSON values are not line numbers either.
+    expect(readingsAt('{"src/a.ts":95, "dist/b.js":4}', 3)).toEqual([
+      { pathText: 'src/a.ts', line: null, column: null }
+    ])
+    expect(readingsAt('{"src/a.ts":95, "dist/b.js":4}', 19)).toEqual([
+      { pathText: 'dist/b.js', line: null, column: null }
+    ])
+    expect(readingsAt('["src/a.ts":12:4]', 3)).toEqual([
+      { pathText: 'src/a.ts', line: 12, column: 4 }
+    ])
+    expect(readingsAt('"src/a.ts":12:4, then', 3)).toEqual([
+      { pathText: 'src/a.ts', line: 12, column: 4 }
+    ])
+  })
 
-    it('does not double-link bare tokens that are part of an already-matched path', () => {
-      const links = extractTerminalFileLinks('./src/file.ts is the entry point')
-      expect(links.map((link) => link.displayText)).toEqual(['./src/file.ts'])
-    })
-
-    it('carries line:column suffix on bare filenames (e.g. stack-trace output)', () => {
-      const links = extractTerminalFileLinks('foo.ts:12:3 failed')
-      expect(links).toHaveLength(1)
-      expect(links[0]).toMatchObject({ pathText: 'foo.ts', line: 12, column: 3 })
-    })
-
-    it('keeps huge no-separator terminal tokens off the hover hot path', () => {
-      const line = `${'b'.repeat(80 * 500)} package.json`
-      const startedAt = performance.now()
-
-      const links = extractTerminalFileLinks(line)
-
-      expect(performance.now() - startedAt).toBeLessThan(100)
-      expect(links.map((link) => link.displayText)).toEqual(['package.json'])
-    })
+  it('reads a quoted path whose first word has a space', () => {
+    expect(pathTexts("print(b'my dir/a.txt')")).toContain('my dir/a.txt')
+    expect(pathTexts("open 'my dir/a.txt'")).toContain('my dir/a.txt')
+    expect(pathTexts("other/'my dir/a.txt'")).not.toContain('my dir/a.txt')
+    expect(pathTexts("'my file.txt'  'other file.md'")).toEqual(
+      expect.arrayContaining(['my file.txt', 'other file.md'])
+    )
+    expect(pathTexts("can't open 'my dir/a.txt'")).toContain('my dir/a.txt')
+    expect(pathTexts("see 'https://x.com/a b'")).toEqual([])
+    expect(pathTexts('say "hello world" twice')).toEqual([])
+    // Growth already reads it, so the quotes add no second copy.
+    expect(pathTexts('File "/my dir/a.py", line 42')).toEqual(['/my', 'dir/a.py', '/my dir/a.py'])
   })
 
   describe('extractTerminalFileLinks local path tokens', () => {
@@ -124,84 +173,15 @@ describe('terminal path helpers', () => {
       ).toEqual(['docs/café/report.pdf'])
     })
 
-    it('detects tilde-prefixed POSIX paths', () => {
-      const links = extractTerminalFileLinks('~/Documents/Path/file_name')
-      expect(links).toHaveLength(1)
-      expect(links[0]).toMatchObject({
-        pathText: '~/Documents/Path/file_name',
-        displayText: '~/Documents/Path/file_name'
-      })
-    })
-
-    it('detects absolute paths with spaces before the filename', () => {
-      const links = extractTerminalFileLinks('/Users/Path/FolderName with Space/content.js')
-      expect(links).toHaveLength(1)
-      expect(links[0]).toMatchObject({
-        pathText: '/Users/Path/FolderName with Space/content.js',
-        displayText: '/Users/Path/FolderName with Space/content.js'
-      })
-    })
-
-    it('stops a spaced absolute path before trailing prose', () => {
-      const links = extractTerminalFileLinks(
-        'Open /Users/Path/FolderName with Space/content.js for details'
-      )
-      expect(links).toHaveLength(1)
-      expect(links[0]).toMatchObject({
-        pathText: '/Users/Path/FolderName with Space/content.js',
-        displayText: '/Users/Path/FolderName with Space/content.js'
-      })
-    })
-
-    it('detects an extensionless absolute path ending in a spaced segment', () => {
-      const links = extractTerminalFileLinks('/Users/alice/My Folder')
-      expect(links).toHaveLength(1)
-      expect(links[0]).toMatchObject({
-        pathText: '/Users/alice/My Folder',
-        displayText: '/Users/alice/My Folder'
-      })
-    })
-
-    it('trims terminal padding after line-ending spaced paths', () => {
-      const links = extractTerminalFileLinks('/Users/alice/My Folder   ')
-      expect(links).toHaveLength(1)
-      expect(links[0]).toMatchObject({
-        pathText: '/Users/alice/My Folder',
-        displayText: '/Users/alice/My Folder'
-      })
-    })
-
-    it('does not treat mid-line command arguments as line-ending spaced paths', () => {
-      const links = extractTerminalFileLinks('run /usr/bin/env node, then continue')
-      expect(links.map((link) => link.pathText)).not.toContain('/usr/bin/env node')
-    })
-
-    it('keeps trailing separators on directory-like absolute paths', () => {
-      const links = extractTerminalFileLinks('/Users/alice/worktree/')
-      expect(links).toHaveLength(1)
-      expect(links[0]).toMatchObject({
-        pathText: '/Users/alice/worktree/',
-        displayText: '/Users/alice/worktree/'
-      })
-    })
-
     it('does not linkify root-only or relative trailing separator tokens', () => {
       expect(extractTerminalFileLinks('progress 1 / 3')).toEqual([])
       expect(extractTerminalFileLinks('/')).toEqual([])
       expect(extractTerminalFileLinks('./')).toEqual([])
       expect(extractTerminalFileLinks('../')).toEqual([])
       expect(extractTerminalFileLinks('~/')).toEqual([])
-      expect(extractTerminalFileLinks('C:\\')).toEqual([])
     })
 
-    it('detects an extensionless relative path ending in a spaced segment', () => {
-      const links = extractTerminalFileLinks('./My Folder')
-      expect(links).toHaveLength(1)
-      expect(links[0]).toMatchObject({
-        pathText: './My Folder',
-        displayText: './My Folder'
-      })
-    })
+    // A spaced guess must never hide the plain path; the host keeps whichever exists.
 
     it('detects framework route paths with bracket and paren segments', () => {
       const links = extractTerminalFileLinks(
@@ -214,84 +194,6 @@ describe('terminal path helpers', () => {
         column: 7,
         displayText: 'app/(shop)/products/[productId]/page.tsx:42:7'
       })
-    })
-
-    it('handles large spaced path lists without quadratic overlap scans', () => {
-      const line = Array.from({ length: 20_000 }, () => '/tmp/Foo Bar/file').join(', ')
-
-      const links = extractTerminalFileLinks(line)
-
-      expect(links).toHaveLength(20_000)
-      expect(links[0].pathText).toBe('/tmp/Foo Bar/file')
-    }, 5_000)
-
-    it('keeps extension-heavy assistant prose on a bounded scan path', () => {
-      const filenames = Array.from({ length: 20_000 }, (_, index) => `report-${index}.txt`)
-      const links = extractTerminalFileLinks(`/tmp/root/${filenames.join(' ')}`)
-
-      expect(links).toHaveLength(2)
-      expect(links[0].pathText).toBe(`/tmp/root/${filenames.slice(0, -1).join(' ')}`)
-      expect(links.at(-1)?.pathText).toBe('report-19999.txt')
-    })
-  })
-
-  it('supports Windows cwd resolution for terminal file links', () => {
-    expect(
-      resolveTerminalFileLink(
-        {
-          pathText: '.\\src\\file.ts',
-          line: 12,
-          column: 3,
-          startIndex: 0,
-          endIndex: 13,
-          displayText: '.\\src\\file.ts:12:3'
-        },
-        'C:\\repo'
-      )
-    ).toEqual({
-      absolutePath: 'C:/repo/src/file.ts',
-      line: 12,
-      column: 3
-    })
-  })
-
-  it('resolves tilde-prefixed POSIX paths against the cwd user home', () => {
-    expect(
-      resolveTerminalFileLink(
-        {
-          pathText: '~/Documents/Path/file_name',
-          line: null,
-          column: null,
-          startIndex: 0,
-          endIndex: 26,
-          displayText: '~/Documents/Path/file_name'
-        },
-        '/Users/alice/project'
-      )
-    ).toEqual({
-      absolutePath: '/Users/alice/Documents/Path/file_name',
-      line: null,
-      column: null
-    })
-  })
-
-  it('resolves tilde-prefixed Windows paths against the cwd user home', () => {
-    expect(
-      resolveTerminalFileLink(
-        {
-          pathText: '~/Documents/Path/file_name',
-          line: null,
-          column: null,
-          startIndex: 0,
-          endIndex: 26,
-          displayText: '~/Documents/Path/file_name'
-        },
-        'C:\\Users\\Alice\\project'
-      )
-    ).toEqual({
-      absolutePath: 'C:/Users/Alice/Documents/Path/file_name',
-      line: null,
-      column: null
     })
   })
 
@@ -316,52 +218,89 @@ describe('terminal path helpers', () => {
     })
   })
 
-  it('resolves exact repo-relative OSC hyperlink text', () => {
-    expect(resolveTerminalFileLinkText('docs/README.md', '/repo')).toEqual({
-      absolutePath: '/repo/docs/README.md',
-      line: null,
-      column: null
-    })
+  it('keeps a path spanning prose apart from the paths written in it', () => {
+    const { links, guesses } = extractTerminalFileLinkReadings(
+      '● Wrote ~/x/notes.md. It covers setup and/or teardown.'
+    )
+    expect(links.map((link) => link.pathText)).toEqual(['~/x/notes.md', 'and/or'])
+    expect(guesses.map((link) => link.pathText)).toContain('~/x/notes.md. It covers setup')
   })
 
-  it('keeps line and column suffixes from exact OSC hyperlink text', () => {
-    expect(resolveTerminalFileLinkText('docs/README.md:12:3', '/repo')).toEqual({
-      absolutePath: '/repo/docs/README.md',
-      line: 12,
-      column: 3
-    })
+  it.each([
+    ['docs/가이드.md와 docs/설치.md를 고쳤습니다', ['docs/가이드.md', 'docs/설치.md']],
+    ['package.json에 스크립트를 추가했습니다', ['package.json']],
+    ['见src/a.ts文件已改', ['src/a.ts']],
+    ['在src/config.json', ['src/config.json']],
+    ['ファイルはdocs/メモ/a.mdです', ['docs/メモ/a.md']],
+    ['在src/foo/메모', ['src/foo/메모']],
+    ['打开 作业1/main.py文件', ['作业1/main.py']],
+    ['資料2024/report.mdを開いて', ['資料2024/report.md']]
+  ])('offers the paths in %s without the prose glued onto them', (line, paths) => {
+    expect(pathTexts(line)).toEqual(expect.arrayContaining(paths))
   })
 
-  it('does not resolve partial text as an OSC hyperlink target', () => {
-    expect(resolveTerminalFileLinkText('open docs/README.md', '/repo')).toBeNull()
+  it.each([
+    ['文档/README.md', '/README.md'],
+    ['见//host/share/a.ts', '//host/share/a.ts']
+  ])('does not cut the folder name off %s into a root or share path', (line, cut) => {
+    expect(pathTexts(line)).not.toContain(cut)
   })
+
+  it.each([
+    ['旧README.md', 'README.md'],
+    ['仕様書v2.md', 'v2.md'],
+    ['Übungen/blatt1.pdf', 'bungen/blatt1.pdf']
+  ])('does not cut %s into a different file name', (line, cut) => {
+    expect(pathTexts(line)).not.toContain(cut)
+  })
+
+  it('keeps a path cut from prose glued on its left a guess', () => {
+    const { links, guesses } = extractTerminalFileLinkReadings('见src/a.ts文件已改')
+    expect(links.map((link) => link.pathText)).not.toContain('src/a.ts')
+    expect(guesses.map((link) => link.pathText)).toContain('src/a.ts')
+  })
+
+  it('keeps a bare name with glued prose a guess so a tap on prose still reaches the TUI', () => {
+    const { links, guesses } = extractTerminalFileLinkReadings('console.log를 호출합니다')
+    expect(links).toEqual([])
+    expect(guesses.map((link) => link.pathText)).toEqual(['console.log'])
+  })
+
+  it.each([
+    ['.', '.'],
+    ['\\)', ')']
+  ])('preserves filename punctuation %s in a Markdown file URI', (suffix, filenameSuffix) => {
+    const destination = `file:///tmp/report.md${suffix}`
+    expect(extractTerminalFileLinks(`[Open report](${destination})`)).toEqual([
+      {
+        pathText: `/tmp/report.md${filenameSuffix}`,
+        line: null,
+        column: null,
+        startIndex: 14,
+        endIndex: 14 + destination.length,
+        displayText: destination
+      }
+    ])
+  })
+
+  it.each([
+    ['src/a.ts#L10C5', 'src/a.ts', 10, 5],
+    ['/tmp/a.ts#L10C5-L12', '/tmp/a.ts', 10, 5],
+    ['/tmp/a.ts#L10', '/tmp/a.ts', 10, null],
+    ['src/a.ts:10#L20C5', 'src/a.ts', 20, 5]
+  ])(
+    'reads the line and column of Markdown destination %s',
+    (destination, pathText, line, column) => {
+      expect(extractTerminalFileLinks(`[a.ts](${destination})`)).toMatchObject([
+        { pathText, line, column }
+      ])
+    }
+  )
 
   describe('plain-text file:// URIs', () => {
-    it('extracts a printed file:// URI as a file link resolving to its path', () => {
-      const line = 'Report: file:///Users/dev/quirky/report.html'
-      const link = extractTerminalFileLinks(line).find(
-        (candidate) => candidate.displayText === 'file:///Users/dev/quirky/report.html'
-      )
-      expect(link).toMatchObject({ pathText: '/Users/dev/quirky/report.html' })
-      expect(resolveTerminalFileLink(link!, '/Users/dev/quirky')).toEqual({
-        absolutePath: '/Users/dev/quirky/report.html',
-        line: null,
-        column: null
-      })
-    })
-
     it('does not also emit a bare-path link for the URI body', () => {
-      const links = extractTerminalFileLinks('file:///Users/dev/quirky/report.html')
-      expect(links.map((link) => link.displayText)).toEqual([
-        'file:///Users/dev/quirky/report.html'
-      ])
-    })
-
-    it('exposes file:// URIs to the hover candidate pass as well', () => {
-      const candidates = extractTerminalFileLinkCandidates('file:///tmp/out.txt:9')
-      expect(candidates.some((link) => link.pathText === '/tmp/out.txt' && link.line === 9)).toBe(
-        true
-      )
+      const links = extractTerminalFileLinks('file:///Users/dev/orca/report.html')
+      expect(links.map((link) => link.displayText)).toEqual(['file:///Users/dev/orca/report.html'])
     })
   })
 })

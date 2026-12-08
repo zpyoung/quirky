@@ -1,23 +1,78 @@
-import type { IBufferLine } from '@xterm/xterm'
 import {
   TERMINAL_HTTP_URL_MAX_HARD_WRAPPED_ROWS,
   TERMINAL_HTTP_URL_MAX_LENGTH
 } from './terminal-http-link-limits'
 import { translateLineWithColumns, type WrappedLogicalLine } from './wrapped-terminal-link-ranges'
+import type { TerminalLinkBuffer } from '../../../../shared/terminal-link-buffer'
 
 const HTTP_SCHEME_PATTERN = /https?:\/\//i
 const HTTP_SCHEME_START_PATTERN = /^https?:\/\//i
 const HTTP_FRAGMENT_PATTERN = /^[^\s"'!*(){}|\\^<>`│┃║╎╏┆┇┊┋]*/
 const VERTICAL_LAYOUT_FRAME_PATTERN = /[│┃║╎╏┆┇┊┋|]/
+const CLOSING_LAYOUT_FRAME_PATTERN = /[│┃║╎╏┆┇┊┋|]\s*$/
 const NON_LAYOUT_SUFFIX_PATTERN = /[^\s│┃║╎╏┆┇┊┋|]/
 const HARD_WRAP_CONTINUATION_SUFFIX_PATTERN = /[/?&=#%+:-]$/
+const LAYOUT_SUFFIX_CHAR_PATTERN = /[\s│┃║╎╏┆┇┊┋|]/
 const MIN_HARD_WRAPPED_HTTP_ROWS = 3
 const MIN_HARD_WRAP_FILL_RATIO = 0.8
 
 type TranslatedLine = ReturnType<typeof translateLineWithColumns>
 
+// Continuation rows end in frame + prefix + URL fragment + layout-only suffix with a right frame.
+function canBeFramedContinuationRow(text: string): boolean {
+  let contentEnd = text.length
+  let hasRightFrame = false
+  while (contentEnd > 0 && LAYOUT_SUFFIX_CHAR_PATTERN.test(text[contentEnd - 1]!)) {
+    hasRightFrame ||= VERTICAL_LAYOUT_FRAME_PATTERN.test(text[contentEnd - 1]!)
+    contentEnd--
+  }
+  return (
+    hasRightFrame &&
+    contentEnd > 0 &&
+    Boolean(HTTP_FRAGMENT_PATTERN.exec(text[contentEnd - 1]!)?.[0]) &&
+    VERTICAL_LAYOUT_FRAME_PATTERN.test(text.slice(0, contentEnd))
+  )
+}
+
+function findFrameIndexBefore(text: string, beforeIndex: number): number {
+  for (let index = beforeIndex - 1; index >= 0; index--) {
+    if (VERTICAL_LAYOUT_FRAME_PATTERN.test(text[index]!)) {
+      return index
+    }
+  }
+  return -1
+}
+
+function hasFrameAtColumn(translated: TranslatedLine, frameColumn: number): boolean {
+  const frameIndex = translated.columns.indexOf(frameColumn)
+  return frameIndex !== -1 && VERTICAL_LAYOUT_FRAME_PATTERN.test(translated.text[frameIndex] ?? '')
+}
+
+// Overlay rows share the frame column and inner padding; the uncovered gutter can differ.
+function findOverlayFragmentStart(
+  translated: TranslatedLine,
+  frameColumn: number,
+  outerFrameColumn: number | null,
+  framedPrefix: string
+): number {
+  const frameIndex = translated.columns.indexOf(frameColumn)
+  if (frameIndex === -1) {
+    return -1
+  }
+  // Table cells left of the URL: blank ones continue its wrapped cell, filled ones start a new row.
+  if (
+    outerFrameColumn !== null &&
+    hasFrameAtColumn(translated, outerFrameColumn) &&
+    NON_LAYOUT_SUFFIX_PATTERN.test(translated.text.slice(0, frameIndex))
+  ) {
+    return -1
+  }
+  const prefixEnd = frameIndex + framedPrefix.length
+  return translated.text.slice(frameIndex, prefixEnd) === framedPrefix ? prefixEnd : -1
+}
+
 function buildCandidateFromStart(
-  buffer: { getLine(y: number): IBufferLine | undefined },
+  buffer: TerminalLinkBuffer,
   startY: number,
   currentY: number,
   translatedLines: Map<number, TranslatedLine>
@@ -34,16 +89,25 @@ function buildCandidateFromStart(
   }
   const translatedStart = cachedStart ?? translateLineWithColumns(startLine)
   translatedLines.set(startY, translatedStart)
-  const schemeColumn = translatedStart.columns[schemeIndex]
-  if (schemeColumn === undefined) {
+  const frameIndex = findFrameIndexBefore(translatedStart.text, schemeIndex)
+  if (frameIndex === -1) {
     return null
   }
-
-  const continuationPrefix = translatedStart.text.slice(0, schemeIndex)
+  const frameColumn = translatedStart.columns[frameIndex]
+  if (frameColumn === undefined) {
+    return null
+  }
+  const outerFrameIndex = findFrameIndexBefore(translatedStart.text, frameIndex)
+  const outerFrameColumn =
+    outerFrameIndex === -1 ? null : (translatedStart.columns[outerFrameIndex] ?? null)
+  const rowPrefix = translatedStart.text.slice(0, schemeIndex)
+  const framedPrefix = translatedStart.text.slice(frameIndex, schemeIndex)
   let text = ''
   let rightFrameColumn: number | null = null
   let previousRowCanContinue = true
   let startRowFilled = false
+  let isWrappedTableCell = false
+  let continuationLeftCells: string | null = null
   const rows: WrappedLogicalLine['rows'] = []
 
   for (let rowY = startY; rowY < startY + TERMINAL_HTTP_URL_MAX_HARD_WRAPPED_ROWS; rowY++) {
@@ -59,24 +123,40 @@ function buildCandidateFromStart(
         ? translatedStart
         : (translatedLines.get(rowY) ?? translateLineWithColumns(line))
     translatedLines.set(rowY, translated)
-    if (rowY > startY && translated.text.slice(0, schemeIndex) !== continuationPrefix) {
+    const fragmentStart =
+      rowY === startY || translated.text.slice(0, schemeIndex) === rowPrefix
+        ? schemeIndex
+        : findOverlayFragmentStart(translated, frameColumn, outerFrameColumn, framedPrefix)
+    if (fragmentStart === -1) {
+      break
+    }
+    const fragmentStartColumn = translated.columns[fragmentStart]
+    if (fragmentStartColumn === undefined) {
+      break
+    }
+    const leftCells = translated.text.slice(0, fragmentStart - framedPrefix.length)
+    const isTableRow = outerFrameColumn !== null && hasFrameAtColumn(translated, outerFrameColumn)
+    // A wrapped table cell shows the same cells to its left on every continuation row; a change starts a new row.
+    if (rowY > startY + 1 && isTableRow && leftCells !== continuationLeftCells) {
       break
     }
 
-    const fragment = translated.text.slice(schemeIndex).match(HTTP_FRAGMENT_PATTERN)?.[0] ?? ''
+    const fragment = translated.text.slice(fragmentStart).match(HTTP_FRAGMENT_PATTERN)?.[0] ?? ''
     if (!fragment || (rowY > startY && HTTP_SCHEME_START_PATTERN.test(fragment))) {
       break
     }
-    const fragmentEnd = schemeIndex + fragment.length
+    const fragmentEnd = fragmentStart + fragment.length
     const layoutSuffix = translated.text.slice(fragmentEnd)
     const rightFrameOffset = layoutSuffix.search(VERTICAL_LAYOUT_FRAME_PATTERN)
     const currentRightFrameIndex = rightFrameOffset === -1 ? -1 : fragmentEnd + rightFrameOffset
     const currentRightFrameColumn = translated.columns[currentRightFrameIndex]
+    // Cells right of the URL may be filled on its first row only; below it they start a new table row.
+    const rowSuffix = rowY === startY ? layoutSuffix.slice(0, rightFrameOffset) : layoutSuffix
     if (
       currentRightFrameIndex === -1 ||
       currentRightFrameColumn === undefined ||
       (rightFrameColumn !== null && currentRightFrameColumn !== rightFrameColumn) ||
-      NON_LAYOUT_SUFFIX_PATTERN.test(layoutSuffix)
+      NON_LAYOUT_SUFFIX_PATTERN.test(rowSuffix)
     ) {
       break
     }
@@ -90,29 +170,44 @@ function buildCandidateFromStart(
       y: rowY,
       text: fragment,
       sourceText: translated.text,
-      columns: translated.columns.slice(schemeIndex, fragmentEnd + 1),
+      columns: translated.columns.slice(fragmentStart, fragmentEnd + 1),
       startIndex: text.length,
       isWrapped: line.isWrapped,
       lineLength: line.length
     })
     text += fragment
 
-    const contentWidth = currentRightFrameColumn - schemeColumn
-    const fragmentWidth = translated.columns[fragmentEnd]! - schemeColumn
+    const contentWidth = currentRightFrameColumn - fragmentStartColumn
+    const fragmentWidth = translated.columns[fragmentEnd]! - fragmentStartColumn
     const fillsRow = contentWidth > 0 && fragmentWidth / contentWidth >= MIN_HARD_WRAP_FILL_RATIO
     if (rowY === startY) {
+      const rightCells = translated.text.slice(currentRightFrameIndex + 1)
       startRowFilled = fillsRow
+      // Only framed cells count; screen text around an overlay is not a table row.
+      isWrappedTableCell =
+        (isTableRow && NON_LAYOUT_SUFFIX_PATTERN.test(leftCells)) ||
+        (CLOSING_LAYOUT_FRAME_PATTERN.test(rightCells) &&
+          NON_LAYOUT_SUFFIX_PATTERN.test(rightCells))
+    } else {
+      continuationLeftCells = leftCells
+      isWrappedTableCell &&=
+        (outerFrameColumn === null || isTableRow) && !NON_LAYOUT_SUFFIX_PATTERN.test(leftCells)
     }
     previousRowCanContinue = HARD_WRAP_CONTINUATION_SUFFIX_PATTERN.test(fragment) || fillsRow
   }
 
-  if (rows.length > 1 && (rows.length < MIN_HARD_WRAPPED_HTTP_ROWS || !startRowFilled)) {
-    // Why: a short complete URL can legitimately end in `/`; one adjacent
-    // framed token is not enough evidence that the URL continued onto it.
+  // A wrapped table cell blanks its row's other cells, which proves continuation without a third row.
+  if (
+    rows.length > 1 &&
+    (!startRowFilled || (rows.length < MIN_HARD_WRAPPED_HTTP_ROWS && !isWrappedTableCell))
+  ) {
+    // A complete URL may end in /; one adjacent framed token alone cannot prove continuation.
     rows.splice(1)
     text = rows[0]?.text ?? ''
   }
-  if (rows.at(-1)?.y === undefined || rows.at(-1)!.y < currentY) {
+  // oxlint-disable-next-line unicorn/prefer-at -- the phone's terminal WebView (Chrome 74) has no Array#at
+  const lastRow: WrappedLogicalLine['rows'][number] | undefined = rows[rows.length - 1]
+  if (lastRow?.y === undefined || lastRow.y < currentY) {
     return null
   }
   return {
@@ -123,14 +218,13 @@ function buildCandidateFromStart(
 }
 
 export function buildHardWrappedHttpLogicalLineCandidates(
-  buffer: { getLine(y: number): IBufferLine | undefined },
+  buffer: TerminalLinkBuffer,
   bufferLineNumber: number
 ): WrappedLogicalLine[] {
   const currentY = bufferLineNumber - 1
   const currentLine = buffer.getLine(currentY)
   if (!currentLine || !VERTICAL_LAYOUT_FRAME_PATTERN.test(currentLine.translateToString(false))) {
-    // Why: cursor-positioned hard wraps require a stable vertical frame; most
-    // terminal clicks can avoid the bounded backward scan entirely.
+    // Skip backward scanning without the stable vertical frame required for cursor-positioned hard wraps.
     return []
   }
   const candidates: WrappedLogicalLine[] = []
@@ -140,6 +234,12 @@ export function buildHardWrappedHttpLogicalLineCandidates(
     const candidate = buildCandidateFromStart(buffer, startY, currentY, translatedLines)
     if (candidate) {
       candidates.push(candidate)
+    }
+    // Earlier starts must continue through this row; stop at borders, prose, and blank rows.
+    const rowText =
+      translatedLines.get(startY)?.text ?? buffer.getLine(startY)?.translateToString(false)
+    if (rowText === undefined || !canBeFramedContinuationRow(rowText)) {
+      break
     }
   }
   return candidates.sort(

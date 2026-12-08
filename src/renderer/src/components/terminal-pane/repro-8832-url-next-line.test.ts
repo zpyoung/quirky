@@ -13,7 +13,7 @@
 import type { IBufferLine } from '@xterm/xterm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registerHttpLinkStoreAccessor } from '@/lib/http-link-routing'
-import { buildCandidateLogicalLinesForBufferPosition } from './terminal-file-link-hit-testing'
+import { buildCandidateLogicalLinesForBufferPosition } from './terminal-link-buffer-hit-testing'
 import {
   extractTerminalHttpLinks,
   openHttpLinkAtBufferPosition

@@ -2,14 +2,21 @@ import { normalizeAbsolutePath } from './terminal-path-normalization'
 import { resolveExplicitFileLinkTarget } from './explicit-file-link-target'
 import { detectBareFilenameLinks } from './terminal-bare-file-link-detection'
 import {
-  detectTerminalFileLinkRanges,
-  insertTerminalFileLinkClaimedRange,
+  hasPathSeparator,
   mergeTerminalFileLinkRanges,
-  terminalFileLinkRangesOverlap,
+  readParenthesizedTerminalPathRange,
   toParsedTerminalFileLink,
+  trimGluedNonAsciiProse,
+  trimLeadingGluedCjkProse,
+  trimTerminalPathBoundaryPunctuation,
   type DetectedTerminalFileLinkRange
 } from './terminal-file-link-detection-ranges'
+import {
+  detectQuotedSpacedPathRanges,
+  growSpacedPathRanges
+} from './terminal-spaced-path-candidates'
 import { detectTerminalFileUriLinks } from './terminal-file-uri-link'
+import { detectTerminalMarkdownFileLinks } from './terminal-markdown-file-links'
 
 export type ParsedTerminalFileLink = {
   pathText: string
@@ -29,74 +36,14 @@ export type ResolvedTerminalFileLink = Pick<ParsedTerminalFileLink, 'line' | 'co
 // Two passes match VSCode's split: separator paths, plus conservative bare
 // filename tokens that only become links if they resolve against the cwd.
 
-// Matches a path with at least one `/` separator, optionally followed by
-// `:line` and `:col` suffixes (e.g. `src/foo.ts:12:3`, `./bin`, `/abs/path`).
-// Why: framework route files commonly use punctuation segments like
-// `app/(shop)/products/[id]/page.tsx`; keep those links whole.
-// Keep Japanese middle dots and tildes without admitting prose delimiters.
-const LOCAL_PATH_REGEX =
-  /(?:~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/]|[\p{L}\p{N}\p{M}._-]+[\\/])[\p{L}\p{N}\p{M}._~\-/%+@\\()[\]\u30FB\uFF65\u301C\uFF5E]*(?::\d+)?(?::\d+)?/gu
+// Separator paths with optional :line:col; keeps route punctuation (app/(shop)/[id]), Japanese middle dots and tildes without swallowing prose.
+const LOCAL_PATH_ROOTS = String.raw`~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/]|[\p{L}\p{N}\p{M}._-]+[\\/]`
+const LOCAL_PATH_CHAR = String.raw`[\p{L}\p{N}\p{M}._~\-/%+@\\()[\]\u30FB\uFF65\u301C\uFF5E]`
+const LOCAL_PATH_BODY = String.raw`${LOCAL_PATH_CHAR}*(?::\d+)?(?::\d+)?`
 
-// Matches separator paths whose file or folder names include spaces. This runs
-// before LOCAL_PATH_REGEX so `/Users/A/Foo Bar/file.ts` is claimed as one link
-// instead of split into `/Users/A/Foo` and `Bar/file.ts`.
-// Why this is intentionally broad: validating "space followed by a later
-// separator" inside the regex creates overlapping whitespace backtracking on
-// large ConPTY TUI lines. Keep the scan linear and filter candidates in code.
-const SPACED_PATH_WITH_SEPARATOR_REGEX =
-  /(?:~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/]|[A-Za-z0-9._-]+[\\/])[^()[\]{}'",;<>|`\r\n]+(?::\d+)?(?::\d+)?/g
-// Why this shares the broad candidate shape: extension paths with prose after
-// them still need trimming, but the whitespace/extension test stays in code.
-const SPACED_PATH_WITH_EXTENSION_REGEX =
-  /(?:~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/]|[A-Za-z0-9._-]+[\\/])[^()[\]{}'",;<>|`\r\n]+(?::\d+)?(?::\d+)?/g
-// Why this is also broad: the candidates path runs on hover, including huge
-// space-padded TUI lines, so reject line-ending spaced paths outside the regex.
-const LINE_ENDING_SPACED_PATH_REGEX =
-  /(?:~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/]|[A-Za-z0-9._-]+[\\/])[^()[\]{}'",;<>|`\r\n]+(?::\d+)?(?::\d+)?/g
-const SPACED_LOCAL_PATH_REGEXES = [
-  SPACED_PATH_WITH_SEPARATOR_REGEX,
-  SPACED_PATH_WITH_EXTENSION_REGEX,
-  LINE_ENDING_SPACED_PATH_REGEX
-]
+const LOCAL_PATH_REGEX = new RegExp(`(?:${LOCAL_PATH_ROOTS})${LOCAL_PATH_BODY}`, 'gu')
 
 const URI_PREFIX_CHAR_PATTERN = /^[A-Za-z0-9+./:-]$/
-
-function hasPathSeparator(text: string): boolean {
-  return text.includes('/') || text.includes('\\')
-}
-
-function hasSeparatorAfterWhitespace(text: string): boolean {
-  let sawWhitespace = false
-  for (const char of text) {
-    if (/\s/.test(char)) {
-      sawWhitespace = true
-      continue
-    }
-    if (sawWhitespace && (char === '/' || char === '\\')) {
-      return true
-    }
-  }
-  return false
-}
-
-function hasInternalWhitespaceBeforeTrimmedEnd(text: string): boolean {
-  const trimmed = text.trimEnd()
-  return /\s/.test(trimmed)
-}
-
-function isAtTrimmedLineEnd(lineText: string, endIndex: number): boolean {
-  return lineText.slice(endIndex).trim().length === 0
-}
-
-function hasSpacedPathExtension(text: string): boolean {
-  const trimmedRange = trimSpacedPathTrailingProse({
-    text,
-    startIndex: 0,
-    endIndex: text.length
-  })
-  const trimmedText = trimmedRange.text.trimEnd()
-  return /\s/.test(trimmedText) && /\.[A-Za-z0-9_+-]+(?::\d+)?(?::\d+)?$/.test(trimmedText)
-}
 
 function getImmediateUriPrefix(lineText: string, endIndex: number): string {
   let start = endIndex
@@ -116,190 +63,169 @@ function isInsideUriScheme(lineText: string, range: DetectedTerminalFileLinkRang
   )
 }
 
-function trimSpacedPathTrailingProse(
-  range: DetectedTerminalFileLinkRange
-): DetectedTerminalFileLinkRange {
-  // Why: keep one extension-terminated path, but drop trailing prose or a
-  // second unrelated path that the broad spaced-path scan also captured. A
-  // line-end extension token only extends the span when the added segment is
-  // path-like (contains a separator) — "v1.2 reports/result.json" extends,
-  // prose like "failed to start app.py" must not be swallowed.
-  let selected: string | null = null
-  const extensionPrefixPattern = /\.[A-Za-z0-9_+-]+(?::\d+)?(?::\d+)?(?=\s+|$)/g
-  const pathStartPattern = /(?:^|\s)(?:~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/])/g
-  let pathStartCount = 0
-  let nextPathStart = pathStartPattern.exec(range.text)
-  let match: RegExpExecArray | null
-  while ((match = extensionPrefixPattern.exec(range.text)) !== null) {
-    const end = match.index + match[0].length
-    const text = range.text.slice(0, end)
-    while (nextPathStart && nextPathStart.index + nextPathStart[0].length <= end) {
-      pathStartCount += 1
-      nextPathStart = pathStartPattern.exec(range.text)
-    }
-    if (pathStartCount > 1) {
-      continue
-    }
-    if (
-      end < range.text.length ||
-      selected === null ||
-      /[\\/]/.test(range.text.slice(selected.length, end))
-    ) {
-      selected = text
-    }
-  }
-  if (!selected) {
-    return range
-  }
-  return {
-    text: selected,
-    startIndex: range.startIndex,
-    endIndex: range.startIndex + selected.length
-  }
-}
-
-function trimTrailingWhitespace(
-  range: DetectedTerminalFileLinkRange
-): DetectedTerminalFileLinkRange {
-  const text = range.text.trimEnd()
-  return {
-    text,
-    startIndex: range.startIndex,
-    endIndex: range.startIndex + text.length
-  }
-}
-
-function buildLineEndingSpacedPathPrefixRanges(
-  range: DetectedTerminalFileLinkRange
-): DetectedTerminalFileLinkRange[] {
-  const ranges: DetectedTerminalFileLinkRange[] = []
-  for (const match of range.text.matchAll(/\s+/g)) {
-    const endIndex = match.index ?? 0
-    const text = range.text.slice(0, endIndex).trimEnd()
-    if (text.includes(' ')) {
-      ranges.push({
-        text,
-        startIndex: range.startIndex,
-        endIndex: range.startIndex + text.length
-      })
-    }
-  }
-  return ranges.toReversed()
-}
-
-// Ported from VSCode's TerminalLocalLinkDetector. Extracts anything that
-// contains a path separator, optionally with a `:line:col` suffix — covers
-// `./src/foo.ts`, `/abs/bar`, `src/foo.ts:12:3`, etc.
-function detectLocalPathLinks(
-  lineText: string,
-  includeLineEndingPrefixCandidates = false
-): ParsedTerminalFileLink[] {
+/** Separator paths plus their spaced extensions, ported from VS Code TerminalLocalLinkDetector. */
+function detectLocalPathLinks(lineText: string): {
+  paths: ParsedTerminalFileLink[]
+  spacedPaths: ParsedTerminalFileLink[]
+} {
+  const paths: ParsedTerminalFileLink[] = []
+  const spacedPaths: ParsedTerminalFileLink[] = []
   if (!hasPathSeparator(lineText)) {
-    return []
+    return { paths, spacedPaths }
   }
-
-  const links: ParsedTerminalFileLink[] = []
-  const spacedLinks = detectSpacedLocalPathLinks(lineText, includeLineEndingPrefixCandidates)
-  const spacedRanges = mergeTerminalFileLinkRanges(
-    spacedLinks.map(({ startIndex, endIndex }): [number, number] => [startIndex, endIndex])
-  )
-  for (const link of spacedLinks) {
-    links.push(link)
-  }
-  for (const range of detectTerminalFileLinkRanges(lineText, LOCAL_PATH_REGEX)) {
-    if (terminalFileLinkRangesOverlap(range, spacedRanges)) {
-      continue
-    }
-    if (isInsideUriScheme(lineText, range)) {
-      continue
-    }
-    if (!/[\\/]/.test(range.text)) {
+  let grownWordEndIndex = 0
+  for (const match of lineText.matchAll(LOCAL_PATH_REGEX)) {
+    const rawStart = match.index ?? 0
+    const literalRange = trimTerminalPathBoundaryPunctuation(match[0], rawStart)
+    const parenthesizedRange = readParenthesizedTerminalPathRange(match[0], rawStart)
+    const range = parenthesizedRange ?? literalRange
+    if (!range || !hasPathSeparator(range.text) || isInsideUriScheme(lineText, range)) {
       continue
     }
     const link = toParsedTerminalFileLink(range)
     if (link) {
-      links.push(link)
+      paths.push(link)
     }
-  }
-  return links.sort((a, b) => a.startIndex - b.startIndex || b.endIndex - a.endIndex)
-}
-
-function detectSpacedLocalPathLinks(
-  lineText: string,
-  includeLineEndingPrefixCandidates = false
-): ParsedTerminalFileLink[] {
-  const links: ParsedTerminalFileLink[] = []
-  const claimedRanges: [number, number][] = []
-  for (const regex of SPACED_LOCAL_PATH_REGEXES) {
-    for (const range of detectTerminalFileLinkRanges(lineText, regex)) {
-      if (regex === SPACED_PATH_WITH_SEPARATOR_REGEX && !hasSeparatorAfterWhitespace(range.text)) {
-        continue
+    // A guess: `docs/v2메모` may be the real name, so the host settles which reading exists.
+    const unglued = trimGluedNonAsciiProse(range)
+    // Prose glued on the left (`见src/a.ts文件`) is cut after the right side; `作业1/` keeps the right-cut reading.
+    const proseCut = trimLeadingGluedCjkProse(unglued ?? range)
+    for (const reading of [unglued, proseCut]) {
+      const readingLink = reading ? toParsedTerminalFileLink(reading) : null
+      if (readingLink) {
+        spacedPaths.push(readingLink)
       }
-      if (regex === SPACED_PATH_WITH_EXTENSION_REGEX && !hasSpacedPathExtension(range.text)) {
-        continue
+    }
+    // A closer followed by prose may also be a literal filename; let the host settle that reading.
+    if (parenthesizedRange && literalRange && literalRange.endIndex > range.endIndex) {
+      const literalLink = toParsedTerminalFileLink(literalRange)
+      if (literalLink) {
+        spacedPaths.push(literalLink)
       }
-      if (
-        regex === LINE_ENDING_SPACED_PATH_REGEX &&
-        (!hasInternalWhitespaceBeforeTrimmedEnd(range.text) ||
-          !isAtTrimmedLineEnd(lineText, range.endIndex))
-      ) {
-        continue
-      }
-      if (
-        terminalFileLinkRangesOverlap(range, claimedRanges) ||
-        isInsideUriScheme(lineText, range)
-      ) {
-        continue
-      }
-      const candidateRanges =
-        includeLineEndingPrefixCandidates && regex === LINE_ENDING_SPACED_PATH_REGEX
-          ? [range, ...buildLineEndingSpacedPathPrefixRanges(range)]
-          : [range]
-      const candidateLinks = candidateRanges
-        .map((candidateRange) =>
-          toParsedTerminalFileLink(
-            trimSpacedPathTrailingProse(trimTrailingWhitespace(candidateRange))
-          )
-        )
-        .filter((link): link is ParsedTerminalFileLink => link !== null)
-      const link = candidateLinks[0]
-      if (link) {
-        for (const candidateLink of candidateLinks) {
-          links.push(candidateLink)
-        }
-        insertTerminalFileLinkClaimedRange(claimedRanges, [link.startIndex, link.endIndex])
+    }
+    // Why: a path inside an earlier path's word (`a!b/c`) shares its growth; regrowing would rescan the word.
+    if (rawStart < grownWordEndIndex) {
+      continue
+    }
+    const grown = growSpacedPathRanges(lineText, range, rawStart + match[0].length)
+    grownWordEndIndex = grown.wordEndIndex
+    for (const spacedRange of grown.ranges) {
+      const spacedLink = toParsedTerminalFileLink(spacedRange)
+      if (spacedLink) {
+        spacedPaths.push(spacedLink)
       }
     }
   }
-  return links
+  return { paths, spacedPaths }
 }
 
-// Runs the file-uri, local-path, and bare-filename passes in that precedence.
-// `file://` and separator paths claim their ranges first so the bare-filename
-// pass never re-links a token already covered by a longer explicit link.
-function assembleFileLinks(
-  lineText: string,
-  includeLineEndingPrefixCandidates: boolean
-): ParsedTerminalFileLink[] {
-  const uriLinks = detectTerminalFileUriLinks(lineText)
-  const pathLinks = detectLocalPathLinks(lineText, includeLineEndingPrefixCandidates)
-  const explicitLinks = uriLinks.length > 0 ? [...uriLinks, ...pathLinks] : pathLinks
+export type TerminalFileLinkReadings = {
+  /** Paths as written: markdown destinations, file URIs, unspaced paths, bare filenames. */
+  links: ParsedTerminalFileLink[]
+  /** A path continued across the following words or cut before glued prose; act on one only after the host finds it exists. */
+  guesses: ParsedTerminalFileLink[]
+}
+
+export function extractTerminalFileLinkReadings(lineText: string): TerminalFileLinkReadings {
+  const markdown = detectTerminalMarkdownFileLinks(lineText)
+  const uriLinks = detectTerminalFileUriLinks(markdown.remainingText)
+  const { paths, spacedPaths } = detectLocalPathLinks(markdown.remainingText)
+  const claimingLinks = [...markdown.links, ...uriLinks, ...paths]
   const claimed = mergeTerminalFileLinkRanges(
-    explicitLinks.map(({ startIndex, endIndex }): [number, number] => [startIndex, endIndex])
+    claimingLinks.map(({ startIndex, endIndex }): [number, number] => [startIndex, endIndex])
   )
-  const wordLinks = detectBareFilenameLinks(lineText, claimed)
-  for (const link of wordLinks) {
-    explicitLinks.push(link)
+  const bare = detectBareFilenameLinks(markdown.remainingText, claimed)
+  const withLine = (link: ParsedTerminalFileLink): ParsedTerminalFileLink =>
+    withToolLineSuffix(withQuotedLineSuffix(link, markdown.remainingText), markdown.remainingText)
+  // Growth already reads a quoted path whose first word has a separator.
+  const grownRanges = new Set(spacedPaths.map((link) => `${link.startIndex}:${link.endIndex}`))
+  return {
+    links: [...claimingLinks, ...bare.links].map(withLine).sort(byStart),
+    guesses: [
+      ...spacedPaths,
+      ...bare.guesses,
+      ...detectQuotedSpacedPathRanges(markdown.remainingText).flatMap((range) =>
+        grownRanges.has(`${range.startIndex}:${range.endIndex}`)
+          ? []
+          : (toParsedTerminalFileLink(range) ?? [])
+      )
+    ].map(withLine)
   }
-  return explicitLinks
 }
 
 export function extractTerminalFileLinks(lineText: string): ParsedTerminalFileLink[] {
-  return assembleFileLinks(lineText, false)
+  return extractTerminalFileLinkReadings(lineText).links
 }
 
-export function extractTerminalFileLinkCandidates(lineText: string): ParsedTerminalFileLink[] {
-  return assembleFileLinks(lineText, true)
+// Python tracebacks print `File "path", line 42` (as VS Code reads, microsoft/vscode#40468); other tools print `"path":12:4`.
+// Why the lookahead: in compact JSON (`{"src/a.ts":95,"b"`, `:87.5`, `:12e3}`) the number is a value, not a line.
+const QUOTED_LINE_SUFFIX_REGEX = /["'](?:, line (\d+)|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$)))/y
+const JSON_KEY_OPEN_PREFIX_REGEX = /[{,]\s*$/
+const JSON_VALUE_AFTER_NUMBER_REGEX = /^\s*[,}]/
+
+function withQuotedLineSuffix(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
+  if (link.line !== null) {
+    return link
+  }
+  QUOTED_LINE_SUFFIX_REGEX.lastIndex = link.endIndex
+  const match = QUOTED_LINE_SUFFIX_REGEX.exec(lineText)
+  if (!match) {
+    return link
+  }
+  const line = Number(match[1] ?? match[2]) || null
+  if (line === null) {
+    return link
+  }
+  const column = Number(match[3]) || null
+  // Why: spaced JSON (`{"src/a.ts":95, "dist/b.js":4}`) has a single `:number` after `{` or `,`, not a file line.
+  if (
+    match[2] !== undefined &&
+    column === null &&
+    JSON_KEY_OPEN_PREFIX_REGEX.test(lineText.slice(0, Math.max(0, link.startIndex - 1))) &&
+    JSON_VALUE_AFTER_NUMBER_REGEX.test(lineText.slice(QUOTED_LINE_SUFFIX_REGEX.lastIndex))
+  ) {
+    return link
+  }
+  return { ...link, line, column }
+}
+
+// .NET stack frames print `Program.cs:line 12`; Maven's javac prints `Foo.java:[12,5]` (as VS Code reads).
+const TOOL_LINE_SUFFIX_REGEX = /:line (\d+)(?!\w)|:\[(\d+)(?:,(\d+))?\]/y
+const LINE_WORD = ':line'
+
+function withToolLineSuffix(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
+  if (link.line !== null) {
+    return link
+  }
+  // Why: growing a spaced path (`C:\My App\a.cs:line 12`) takes `:line` into its last word.
+  const swallowed = link.pathText.endsWith(LINE_WORD) ? LINE_WORD.length : 0
+  TOOL_LINE_SUFFIX_REGEX.lastIndex = link.endIndex - swallowed
+  const match = TOOL_LINE_SUFFIX_REGEX.exec(lineText)
+  if (!match) {
+    return link
+  }
+  const line = Number(match[1] ?? match[2]) || null
+  if (line === null) {
+    return link
+  }
+  return {
+    ...link,
+    pathText: link.pathText.slice(0, link.pathText.length - swallowed),
+    endIndex: link.endIndex - swallowed,
+    displayText: link.displayText.slice(0, link.displayText.length - swallowed),
+    line,
+    column: Number(match[3]) || null
+  }
+}
+
+function byStart(a: ParsedTerminalFileLink, b: ParsedTerminalFileLink): number {
+  return a.startIndex - b.startIndex || b.endIndex - a.endIndex
 }
 
 export function resolveTerminalFileLink(
@@ -320,6 +246,11 @@ export function resolveTerminalFileLinkText(
   return exactLink ? resolveTerminalFileLink(exactLink, cwd, homePath) : null
 }
 
+// Why: a drive root normalizes to `d:/` and the POSIX root to `/`, which already end in the separator.
+function descendantPrefix(normalizedPath: string): string {
+  return normalizedPath.endsWith('/') ? normalizedPath : `${normalizedPath}/`
+}
+
 export function isPathInsideWorktree(filePath: string, worktreePath: string): boolean {
   const normalizedFile = normalizeAbsolutePath(filePath)
   const normalizedWorktree = normalizeAbsolutePath(worktreePath)
@@ -333,7 +264,7 @@ export function isPathInsideWorktree(filePath: string, worktreePath: string): bo
   if (normalizedFile.comparisonKey === normalizedWorktree.comparisonKey) {
     return true
   }
-  return normalizedFile.comparisonKey.startsWith(`${normalizedWorktree.comparisonKey}/`)
+  return normalizedFile.comparisonKey.startsWith(descendantPrefix(normalizedWorktree.comparisonKey))
 }
 
 export function toWorktreeRelativePath(filePath: string, worktreePath: string): string | null {
@@ -349,8 +280,10 @@ export function toWorktreeRelativePath(filePath: string, worktreePath: string): 
   if (normalizedFile.comparisonKey === normalizedWorktree.comparisonKey) {
     return ''
   }
-  if (!normalizedFile.comparisonKey.startsWith(`${normalizedWorktree.comparisonKey}/`)) {
+  if (
+    !normalizedFile.comparisonKey.startsWith(descendantPrefix(normalizedWorktree.comparisonKey))
+  ) {
     return null
   }
-  return normalizedFile.normalized.slice(normalizedWorktree.normalized.length + 1)
+  return normalizedFile.normalized.slice(descendantPrefix(normalizedWorktree.normalized).length)
 }

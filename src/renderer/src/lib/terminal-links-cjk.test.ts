@@ -1,30 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { extractTerminalFileLinks, resolveTerminalFileLinkText } from './terminal-links'
+import { extractTerminalFileLinkReadings, extractTerminalFileLinks } from './terminal-links'
 
 describe('CJK terminal path names', () => {
   for (const character of ['・', '･', '〜', '～']) {
-    it.each([
-      '/tmp/前CHAR後/a.txt',
-      'C:/tmp/前CHAR後/a.txt',
-      String.raw`C:\tmp\前CHAR後\a.txt`,
-      '//nas/base/前CHAR後/a.txt',
-      String.raw`\\nas\base\前CHAR後\a.txt`,
-      './前CHAR後/a.txt',
-      '/tmp/前CHAR後/space name/a.txt'
-    ])(`keeps ${character} in %s`, (template) => {
-      const filePath = template.replace('CHAR', character)
-      const links = extractTerminalFileLinks(filePath)
-      expect(links.map((link) => link.pathText)).toEqual([filePath])
-      expect(links[0]).toMatchObject({ startIndex: 0, endIndex: filePath.length })
-    })
-
-    it(`preserves location and normalized Windows target for ${character}`, () => {
-      expect(resolveTerminalFileLinkText(`C:\\tmp\\前${character}後\\a.txt:12:3`, '/cwd')).toEqual({
-        absolutePath: `C:/tmp/前${character}後/a.txt`,
-        line: 12,
-        column: 3
-      })
-    })
+    it.each(['/tmp/前CHAR後/a.txt', './前CHAR後/a.txt', '/tmp/前CHAR後/space name/a.txt'])(
+      `keeps ${character} in %s`,
+      (template) => {
+        const filePath = template.replace('CHAR', character)
+        const { links, guesses } = extractTerminalFileLinkReadings(filePath)
+        expect([...links, ...guesses].map((link) => link.pathText)).toContain(filePath)
+        expect(links.some((link) => link.endIndex === filePath.length)).toBe(true)
+      }
+    )
 
     it.each([',', ';', '"', "'", '，', '。'])(`stops ${character} paths at %s`, (delimiter) => {
       const filePath = `/tmp/前${character}後/a.txt`

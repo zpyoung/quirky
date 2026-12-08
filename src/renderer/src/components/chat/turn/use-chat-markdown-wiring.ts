@@ -7,6 +7,7 @@ import {
   type FileLinkHost
 } from '@/components/terminal-pane/terminal-file-link-target'
 import { createTerminalPathExistenceBatch } from '@/components/terminal-pane/terminal-path-existence-batch'
+import type { TerminalPathExistsCache } from '@/components/terminal-pane/terminal-path-exists-cache'
 import { useAppStore } from '@/store'
 import { routeNativeChatHref } from '../../../../../shared/native-chat-href-routing'
 import { resolveNativeChatFileLink } from '../../native-chat/native-chat-file-link'
@@ -42,7 +43,7 @@ export function useChatMarkdownWiring(tabId: string | undefined): Wiring {
       runtimeEnvironmentId: context.runtimeEnvironmentId
     }
     const pathExists = createTerminalPathExistenceBatch()
-    const existsCache = new Map<string, boolean>()
+    const existsCache: TerminalPathExistsCache = new Map()
     const openFile = (href: string): void => {
       const target = resolveNativeChatFileLink(href, context)
       if (!target) {

@@ -1,12 +1,17 @@
 import { TERMINAL_HTTP_URL_MAX_LENGTH } from './terminal-http-link-limits'
+import {
+  IPV6_HTTP_HOST_SOURCE,
+  isProseUrlTerminator,
+  PROSE_HTTP_URL_SOURCE
+} from '../../../../shared/prose-url-boundary'
+
+const IPV6_HTTP_AUTHORITY = new RegExp(String.raw`^https?:\/\/${IPV6_HTTP_HOST_SOURCE}`, 'iu')
 
 type ParsedTerminalHttpLink = {
   url: string
   startIndex: number
   endIndex: number
 }
-
-const HTTP_SCHEME_PREFIXES = ['https://', 'http://'] as const
 
 export function extractTerminalHttpLinks(lineText: string): ParsedTerminalHttpLink[] {
   const links: ParsedTerminalHttpLink[] = []
@@ -60,14 +65,8 @@ function* iterateTerminalHttpUrlCandidates(
 }
 
 function findNextHttpSchemeIndex(lineText: string, searchStart: number): number {
-  let nextIndex = -1
-  for (const prefix of HTTP_SCHEME_PREFIXES) {
-    const candidateIndex = lineText.indexOf(prefix, searchStart)
-    if (candidateIndex !== -1 && (nextIndex === -1 || candidateIndex < nextIndex)) {
-      nextIndex = candidateIndex
-    }
-  }
-  return nextIndex
+  const relativeIndex = lineText.slice(searchStart).search(/https?:\/\//i)
+  return relativeIndex === -1 ? -1 : searchStart + relativeIndex
 }
 
 function hasHttpUrlWordBoundary(lineText: string, startIndex: number): boolean {
@@ -76,12 +75,47 @@ function hasHttpUrlWordBoundary(lineText: string, startIndex: number): boolean {
 
 function findHttpUrlCandidateEnd(lineText: string, startIndex: number): number {
   const scanEnd = Math.min(lineText.length, startIndex + TERMINAL_HTTP_URL_MAX_LENGTH + 1)
+  let pathStarted = false
   for (let index = startIndex; index < scanEnd; index += 1) {
-    if (isHttpUrlBodyTerminator(lineText.charCodeAt(index))) {
+    const code = lineText.charCodeAt(index)
+    if (!isHttpUrlBodyTerminator(code)) {
+      continue
+    }
+    // Why stop at `](`: in `[https://a.com/x](https://a.com/y)` it starts a markdown link target.
+    if (code !== 0x28 || lineText.charCodeAt(index - 1) === 0x5d) {
       return index
     }
+    pathStarted ||= hasHttpUrlPath(lineText, startIndex, index)
+    const closeIndex = pathStarted ? findClosingParen(lineText, index, scanEnd) : -1
+    if (closeIndex === -1) {
+      return index
+    }
+    index = closeIndex
   }
   return scanEnd
+}
+
+// Why only checked at a `(`: a per-character path check slowed the scan of every url.
+/** Whether a `/`, `?` or `#` after the scheme comes before endIndex. */
+function hasHttpUrlPath(lineText: string, startIndex: number, endIndex: number): boolean {
+  for (let index = lineText.indexOf('://', startIndex) + 3; index < endIndex; index += 1) {
+    const code = lineText.charCodeAt(index)
+    if (code === 0x2f || code === 0x3f || code === 0x23) {
+      return true
+    }
+  }
+  return false
+}
+
+/** The `)` that closes the `(` at openIndex with only url characters between them, or -1. */
+function findClosingParen(lineText: string, openIndex: number, scanEnd: number): number {
+  for (let index = openIndex + 1; index < scanEnd; index += 1) {
+    const code = lineText.charCodeAt(index)
+    if (isHttpUrlBodyTerminator(code)) {
+      return code === 0x29 ? index : -1
+    }
+  }
+  return -1
 }
 
 function trimHttpUrlTrailingPunctuation(
@@ -89,8 +123,14 @@ function trimHttpUrlTrailingPunctuation(
   startIndex: number,
   rawEndIndex: number
 ): number {
+  const minEndIndex =
+    startIndex +
+    (IPV6_HTTP_AUTHORITY.exec(lineText.slice(startIndex, rawEndIndex))?.[0].length ?? 0)
   let endIndex = rawEndIndex
-  while (endIndex > startIndex && isHttpUrlTrailingPunctuation(lineText.charCodeAt(endIndex - 1))) {
+  while (
+    endIndex > minEndIndex &&
+    isHttpUrlTrailingPunctuation(lineText.charCodeAt(endIndex - 1))
+  ) {
     endIndex -= 1
   }
   return endIndex
@@ -98,7 +138,7 @@ function trimHttpUrlTrailingPunctuation(
 
 function isHttpUrlBodyTerminator(code: number): boolean {
   return (
-    isNonAsciiUrlTerminator(code) ||
+    (code > 0x7f && isProseUrlTerminator(String.fromCharCode(code))) ||
     isAsciiWhitespace(code) ||
     code === 0x22 ||
     code === 0x27 ||
@@ -135,21 +175,13 @@ function isHttpUrlTrailingPunctuation(code: number): boolean {
     code === 0x7e ||
     code === 0x5b ||
     code === 0x5d ||
-    code === 0x28 ||
-    code === 0x29 ||
     code === 0x3c ||
     code === 0x3e ||
     code === 0x60
   )
 }
 
-// Why not all non-ascii: a url path may legitimately carry unencoded CJK (see the wrapped-url
-// tests), so only punctuation and spaces end it - full-width brackets, an ideographic space, `\u30fb`.
-const NON_ASCII_URL_TERMINATOR = /[\p{P}\p{S}\p{Z}]/u
-
-function isNonAsciiUrlTerminator(code: number): boolean {
-  return code > 0x7e && NON_ASCII_URL_TERMINATOR.test(String.fromCharCode(code))
-}
+export const TERMINAL_HTTP_URL_REGEX = new RegExp(PROSE_HTTP_URL_SOURCE, 'iu')
 
 function isAsciiWhitespace(code: number): boolean {
   return code === 9 || code === 10 || code === 11 || code === 12 || code === 13 || code === 32
