@@ -87,6 +87,7 @@
       },
       "fixPrompt": "Ces vérifications échouent sur cette branche. Trouvez la cause et corrigez-la.\n\n{{checks}}",
       "askAgentToFix": "Demander à un agent de corriger",
+      "failedChecksUnknown": "Ouvrez la PR pour voir quelles vérifications ont échoué",
       "done": "Terminé",
       "late": {
         "phone": "Répondu sur votre téléphone.",

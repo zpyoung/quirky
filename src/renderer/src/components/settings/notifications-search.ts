@@ -32,54 +32,6 @@ export const getNotificationsPaneSearchEntries = createLocalizedCatalog(() => [
     ]
   },
   {
-    title: translate(
-      'auto.components.settings.notifications.search.bdc1edaeb4',
-      'Agent Task Complete'
-    ),
-    description: translate(
-      'auto.components.settings.notifications.search.10d83ef8dc',
-      'Notify when a coding agent transitions from working to idle.'
-    ),
-    keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.ca8faa40d7',
-        'notifications'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.7fa07e9600',
-        'agent'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.5f7472d3fb',
-        'complete'
-      ),
-      ...translateSearchKeyword('auto.components.settings.notifications.search.dd9d3e5f0f', 'idle'),
-      ...translateSearchKeyword('auto.components.settings.notifications.search.193e1f107c', 'task')
-    ]
-  },
-  {
-    title: translate('auto.components.settings.notifications.search.a5edee1d99', 'Terminal Bell'),
-    description: translate(
-      'auto.components.settings.notifications.search.d3f1c48677',
-      'Notify when a background terminal emits a bell character.'
-    ),
-    keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.ca8faa40d7',
-        'notifications'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.c638ae989d',
-        'terminal'
-      ),
-      ...translateSearchKeyword('auto.components.settings.notifications.search.ae0487f8fd', 'bell'),
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.a2ab73b325',
-        'attention'
-      )
-    ]
-  },
-  {
     title: translate('auto.components.settings.notifications.search.machines', 'Machines'),
     description: translate(
       'auto.components.settings.notifications.search.machinesDescription',

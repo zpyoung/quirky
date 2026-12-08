@@ -16,6 +16,7 @@ import {
   needsYouOriginPath,
   needsYouUpdateGlyph
 } from './needs-you-presentation'
+import { useNeedsYouFailingChecks, type NeedsYouFailingCheck } from './needs-you-failing-checks'
 import { formatWaitTime } from './needs-you-time'
 
 function clearUpdate(entry: NeedsYouEntry): Promise<void> {
@@ -30,33 +31,33 @@ function clearUpdate(entry: NeedsYouEntry): Promise<void> {
   )
 }
 
-/** One row per non-empty line; a line that repeats gets a count so every key stays unique. */
-function checkLines(context: string): { key: string; line: string }[] {
-  const seen = new Map<string, number>()
-  return context
-    .split('\n')
-    .filter((line) => line.trim() !== '')
-    .map((line) => {
-      const occurrence = (seen.get(line) ?? 0) + 1
-      seen.set(line, occurrence)
-      return { key: `${line}#${occurrence}`, line }
-    })
-}
-
-function FailingChecks({ context }: { context: string }): React.JSX.Element {
+function FailingChecks({ checks }: { checks: readonly NeedsYouFailingCheck[] }): React.JSX.Element {
+  if (checks.length === 0) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        {translate(
+          'components.needsYou.failedChecksUnknown',
+          'Open the PR to see which checks failed'
+        )}
+      </p>
+    )
+  }
   return (
     <ul
       data-needs-you-checks=""
       className="flex flex-col rounded-md border border-border bg-background text-xs"
     >
-      {checkLines(context).map(({ key, line }) => (
+      {checks.map(({ key, name, errorLine }) => (
         <li
           key={key}
           className="flex items-start gap-2 border-t border-border px-2.25 py-1.75 first:border-t-0"
         >
           <CircleX aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-agent-failed" />
-          <span className="min-w-0 font-mono text-muted-foreground [overflow-wrap:anywhere]">
-            {line}
+          <span className="flex min-w-0 flex-col gap-0.5 [overflow-wrap:anywhere]">
+            <span data-needs-you-check-name="">{name}</span>
+            {errorLine === null ? null : (
+              <span className="font-mono text-muted-foreground">{errorLine}</span>
+            )}
           </span>
         </li>
       ))}
@@ -75,14 +76,19 @@ function canAskAgentToFix(entry: NeedsYouEntry): boolean {
   )
 }
 
-function askAgentToFix(entry: NeedsYouEntry): void {
+function askAgentToFix(entry: NeedsYouEntry, checks: readonly NeedsYouFailingCheck[]): void {
   const { item } = entry
   const repoId = item.source.repoId
   const worktreeId = item.origin?.worktreeId ?? item.source.worktreeId
   if (repoId === undefined || worktreeId === undefined) {
     return
   }
-  const failing = item.context?.trim() || needsYouItemTitle(item)
+  const failing =
+    checks.length > 0
+      ? checks
+          .map(({ name, errorLine }) => (errorLine === null ? name : `${name}: ${errorLine}`))
+          .join('\n')
+      : needsYouItemTitle(item)
   void startFixChecksAgent({
     repoId,
     worktreeId,
@@ -114,6 +120,8 @@ export function NeedsYouUpdateRow({
   const glyph = needsYouUpdateGlyph(item.kind)
   const origin = needsYouOriginPath(entry)
   const [pending, setPending] = useState(false)
+  const isCiFailing = item.kind === 'ci-failing'
+  const failingChecks = useNeedsYouFailingChecks(entry, expanded && isCiFailing)
   const goTo = (): void => {
     if (goToNeedsYouSource(entry)) {
       setPending(true)
@@ -157,14 +165,20 @@ export function NeedsYouUpdateRow({
         </div>
         {expanded ? (
           <div className="flex flex-col gap-2">
-            {item.context ? <FailingChecks context={item.context} /> : null}
+            {isCiFailing ? (
+              <FailingChecks checks={failingChecks} />
+            ) : item.context ? (
+              <p className="text-xs whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
+                {item.context}
+              </p>
+            ) : null}
             <div className="flex flex-wrap items-center gap-1.5">
               {canAskAgentToFix(entry) ? (
                 <Button
                   type="button"
                   size="xs"
                   variant="secondary"
-                  onClick={() => askAgentToFix(entry)}
+                  onClick={() => askAgentToFix(entry, failingChecks)}
                 >
                   {translate('components.needsYou.askAgentToFix', 'Ask an agent to fix')}
                 </Button>
