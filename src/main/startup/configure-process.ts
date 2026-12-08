@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import { quitProcess } from './process-quit-request'
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { getVersionManagerBinPaths } from '../codex-cli/command'
@@ -168,6 +168,11 @@ export function patchPackagedProcessPath(): void {
         join(home, '.opencode/bin'),
         join(home, '.vite-plus/bin')
       )
+    }
+
+    if (process.platform === 'darwin' && existsSync('/opt/local/bin/port')) {
+      // MacPorts is rare, so gate on default-prefix `port`; last so it only fills gaps, never re-ranks seeded dirs
+      appendPaths.push('/opt/local/bin', '/opt/local/sbin')
     }
   }
 
