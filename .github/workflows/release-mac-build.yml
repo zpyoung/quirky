@@ -186,6 +186,27 @@ jobs:
           run-id: ${{ inputs.release_run_id }}
           github-token: ${{ github.token }}
 
+      # Why: build:native and afterPack compile the Rust sidecar and terminal host for the arm64 slice.
+      - name: Set up Rust
+        if: hashFiles('config/scripts/build-rust-helpers-macos.mjs') != ''
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Cache Rust helper builds
+        if: hashFiles('config/scripts/build-rust-helpers-macos.mjs') != ''
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            native/quirky-sidecar/target
+            native/quirky-terminal-host/target
+          key: rust-release-mac-${{ runner.arch }}-${{ hashFiles('native/**/Cargo.lock') }}
+          restore-keys: |
+            rust-release-mac-${{ runner.arch }}-
+
       - name: Build app
         run: |
           if [ -n "$QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA" ]; then
