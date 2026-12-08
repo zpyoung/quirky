@@ -1,4 +1,5 @@
 import type { InboxItemInput } from '../../shared/avatar/avatar-types'
+import { getNeedsYouLedger } from '../needs-you/needs-you-ledger'
 import { getAvatarHold } from './avatar-hold'
 
 function warn(action: string, error: unknown): void {
@@ -6,13 +7,15 @@ function warn(action: string, error: unknown): void {
 }
 
 /**
- * Offers an item to this host's hold before its source notifies. `held` means the source skips
- * its notification; `direct` means it notifies exactly as it would without an avatar. No hold, or
- * a failing one, always answers `direct`, so no notification is ever lost to the avatar.
+ * Records an item in this host's ledger before its source notifies; judgment kinds go to the
+ * avatar's hold through it. `held` means the source skips its notification; `direct` means it
+ * notifies exactly as it would without an avatar. No ledger or hold, or a failing one, always
+ * answers `direct`, so no notification is ever lost to the avatar.
  */
 export function offerToAvatar(input: InboxItemInput): 'held' | 'direct' {
   try {
-    return getAvatarHold()?.offer(input) ?? 'direct'
+    const ledger = getNeedsYouLedger()
+    return ledger === null ? (getAvatarHold()?.offer(input) ?? 'direct') : ledger.record(input)
   } catch (error) {
     warn('offer an item', error)
     return 'direct'
@@ -39,19 +42,29 @@ export function isAvatarPresent(): boolean {
   }
 }
 
-/** The item was answered or ended at its source, so its open hold item becomes `resolved`. */
+/** The item was answered or ended at its source, so its open item becomes `resolved`. */
 export function resolveAvatarItem(holdKey: string): void {
   try {
-    getAvatarHold()?.resolveHoldKey(holdKey)
+    const ledger = getNeedsYouLedger()
+    if (ledger === null) {
+      getAvatarHold()?.resolveHoldKey(holdKey)
+    } else {
+      ledger.resolve(holdKey)
+    }
   } catch (error) {
     warn('resolve an item', error)
   }
 }
 
-/** Every open hold item whose key `matches` is resolved, for a source deleted with its items. */
+/** Every open item whose key `matches` is resolved, for a source deleted with its items. */
 export function resolveAvatarItemsWhere(matches: (holdKey: string) => boolean): void {
   try {
-    getAvatarHold()?.resolveHoldKeysWhere(matches)
+    const ledger = getNeedsYouLedger()
+    if (ledger === null) {
+      getAvatarHold()?.resolveHoldKeysWhere(matches)
+    } else {
+      ledger.resolveWhere(matches)
+    }
   } catch (error) {
     warn('resolve items', error)
   }

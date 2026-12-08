@@ -19,6 +19,7 @@ import { WORKSTREAM_LIAISON_RUNTIME_CAPABILITY } from './fork-workstreams/liaiso
 import { WORKSTREAM_LIAISON_SUMMARY_RUNTIME_CAPABILITY } from './fork-workstreams/liaison-summary-capability'
 import { HOSTED_REVIEW_VERBS_RUNTIME_CAPABILITY } from './rpc-contract/hosted-review-verbs-capability'
 import { AVATAR_INBOX_CAPABILITY } from './avatar/avatar-capability'
+import { NEEDS_YOU_CAPABILITY } from './needs-you/needs-you-types'
 import { ACCOUNT_RUNTIME_CAPABILITIES } from './account-runtime-capabilities'
 import * as agentLaunchCapabilities from './agent-launch-runtime-capability'
 import {
@@ -204,6 +205,7 @@ export const RUNTIME_CAPABILITIES = [
   WORKSTREAM_LIAISON_SUMMARY_RUNTIME_CAPABILITY,
   HOSTED_REVIEW_VERBS_RUNTIME_CAPABILITY,
   AVATAR_INBOX_CAPABILITY,
+  NEEDS_YOU_CAPABILITY,
   ...AI_VAULT_RUNTIME_CAPABILITIES
 ] as const
 

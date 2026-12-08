@@ -1,9 +1,15 @@
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { parseHoldKey } from '../../shared/avatar/avatar-hold-keys'
 import type { InboxItem } from '../../shared/avatar/avatar-types'
+import { CHAT_PROMPT_APPROVAL_SOURCE_KIND } from '../../shared/needs-you/needs-you-types'
 import { localWatcherTarget } from '../../shared/avatar/avatar-verb-arg-schemas'
 import type { AskAnswer } from '../../shared/fork-ask-question-tool/ask-answer-envelope'
 import { ApprovalScopeSchema } from '../../shared/fork-heimdall/ledger-types'
+import {
+  structuredAgentSessionPayloadFingerprint,
+  createStructuredAgentSessionOperationId
+} from '../../shared/structured-agent-session-mutation'
 
 /** Runs one method on a host and returns its result; throws on a failed result. */
 export type AvatarItemActionRunner = (
@@ -106,6 +112,18 @@ function confirmValue(answer: AvatarItemAnswer): boolean | null {
   return raw === 'no' || raw === 'false' ? false : null
 }
 
+/** True for approve, allow and the confirm words; false for reject, deny and their opposites; null otherwise. */
+function decisionValue(answer: AvatarItemAnswer): boolean | null {
+  const raw = (answer.optionId ?? answer.text ?? '').trim().toLowerCase()
+  if (raw === 'approve' || raw === 'allow') {
+    return true
+  }
+  if (raw === 'reject' || raw === 'deny') {
+    return false
+  }
+  return confirmValue(answer)
+}
+
 type SnapshotQuestion = NonNullable<
   z.infer<typeof ASK_SNAPSHOT>['asks'][number]['spec']
 >['questions'][number]
@@ -205,7 +223,7 @@ async function approveWatcher(
   if (key.kind !== 'heimdall') {
     fail('unknown-hold-key', `Unrecognized hold key ${item.holdKey}`)
   }
-  if (confirmValue({ optionId: answer.optionId ?? 'yes', text: answer.text }) !== true) {
+  if (decisionValue({ optionId: answer.optionId ?? 'yes', text: answer.text }) !== true) {
     fail('answer-does-not-fit', 'A watcher approval is answered by approving it.')
   }
   const detail = await watcherDetail(run, item, key.watcherId)
@@ -304,6 +322,148 @@ async function loopAction(
   return ['loops:resume']
 }
 
+/** A watcher approval is approved, or rejected with a reason the watcher reads as the answer to its escalation. */
+async function answerWatcherApproval(
+  run: AvatarItemActionRunner,
+  item: InboxItem,
+  answer: AvatarItemAnswer
+): Promise<string[]> {
+  if (decisionValue(answer) !== false) {
+    return approveWatcher(run, item, answer)
+  }
+  const reason = answer.text?.trim() ?? ''
+  if (reason.length === 0) {
+    fail('answer-does-not-fit', 'Rejecting an approval needs a reason.')
+  }
+  return answerEscalation(run, item, { text: reason })
+}
+
+/** An approval ask is a confirm question only you may answer; `ask.answer` refuses any caller but you. */
+async function answerApproval(
+  run: AvatarItemActionRunner,
+  item: InboxItem,
+  answer: AvatarItemAnswer
+): Promise<string[]> {
+  const key = holdKeyOf(item)
+  if (key.kind !== 'approval') {
+    fail('unknown-hold-key', `Unrecognized hold key ${item.holdKey}`)
+  }
+  const approved = decisionValue(answer)
+  if (approved === null) {
+    fail('answer-does-not-fit', 'An approval is answered by approving or rejecting it.')
+  }
+  return answerAsk(run, item, key.askId, { optionId: approved ? 'yes' : 'no' })
+}
+
+const CHAT_PAGE = z.looseObject({
+  fence: z.number().int().positive().optional(),
+  items: z.array(
+    z.looseObject({
+      itemId: z.string(),
+      revision: z.number().int().positive(),
+      body: z.looseObject({
+        kind: z.string(),
+        resolution: z.looseObject({ state: z.string() }).optional()
+      })
+    })
+  )
+})
+const CHAT_WRITE_RESULT = z.looseObject({
+  ok: z.boolean(),
+  refusal: z.looseObject({ message: z.string().optional() }).optional()
+})
+const CHAT_PAGE_LIMIT = 200
+
+/**
+ * Sends one fenced mutation to a chat on its host, as the chat's own client would: it reads the
+ * session's current fence and the prompt it names from the tail of its history, and signs the
+ * fields the way every client does so the host accepts the write.
+ */
+export async function writeChatSession(
+  run: AvatarItemActionRunner,
+  hostId: string,
+  sessionId: string,
+  write: {
+    method: string
+    fingerprintMethod: string
+    fields: Record<string, unknown>
+    /** The pending prompt the write answers; its current revision joins the signed fields. */
+    prompt?: { itemId: string; kinds: readonly string[] }
+  }
+): Promise<void> {
+  const page = CHAT_PAGE.safeParse(
+    await run(hostId, 'agentSession.history', {
+      sessionId,
+      direction: 'tail',
+      limit: CHAT_PAGE_LIMIT
+    })
+  )
+  if (!page.success || page.data.fence === undefined) {
+    fail('chat-unreadable', `Couldn't read chat ${sessionId}.`)
+  }
+  let fields = write.fields
+  let fingerprintMethod = write.fingerprintMethod
+  if (write.prompt !== undefined) {
+    const { itemId, kinds } = write.prompt
+    const prompt = page.data.items.find((row) => row.itemId === itemId)
+    if (
+      prompt === undefined ||
+      !kinds.includes(prompt.body.kind) ||
+      prompt.body.resolution?.state !== 'pending'
+    ) {
+      fail('prompt-gone', 'That prompt is no longer waiting.')
+    }
+    fields = { ...fields, itemId, expectedRevision: prompt.revision }
+    fingerprintMethod = `${fingerprintMethod}:${prompt.body.kind}`
+  }
+  const result = CHAT_WRITE_RESULT.safeParse(
+    await run(hostId, write.method, {
+      envelope: {
+        sessionId,
+        clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
+        expectedRuntimeFence: page.data.fence,
+        payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+          method: fingerprintMethod,
+          sessionId,
+          fields
+        })
+      },
+      ...fields
+    })
+  )
+  if (!result.success || !result.data.ok) {
+    fail(
+      'chat-refused',
+      (result.success ? result.data.refusal?.message : undefined) ?? 'The chat refused the answer.'
+    )
+  }
+}
+
+/** A native chat's approval or question is answered through the chat's own respond methods, by option. */
+async function answerChatPrompt(
+  run: AvatarItemActionRunner,
+  item: InboxItem,
+  answer: AvatarItemAnswer
+): Promise<string[]> {
+  const key = holdKeyOf(item)
+  if (key.kind !== 'chat-prompt') {
+    fail('unknown-hold-key', `Unrecognized hold key ${item.holdKey}`)
+  }
+  const optionId = answer.optionId?.trim() ?? ''
+  if (optionId.length === 0) {
+    fail('answer-does-not-fit', 'A chat prompt is answered by choosing one of its options.')
+  }
+  const isApproval = item.source.kind === CHAT_PROMPT_APPROVAL_SOURCE_KIND
+  const method = isApproval ? 'agentSession.respondToApproval' : 'agentSession.respondToQuestion'
+  await writeChatSession(run, item.hostId, key.sessionId, {
+    method,
+    fingerprintMethod: 'agentSession.respondTo',
+    fields: { optionId },
+    prompt: { itemId: key.promptId, kinds: [isApproval ? 'approval' : 'question'] }
+  })
+  return [method]
+}
+
 /**
  * Runs the action an answer to this item means, by kind, and returns what ran. `settle` is the
  * avatar under a confirmed rule and never covers your kinds; `user` is your answer. Throws
@@ -353,8 +513,22 @@ export async function runItemAction(
     }
     case 'heimdall-approval':
       return mode === 'user'
-        ? approveWatcher(run, item, answer)
+        ? answerWatcherApproval(run, item, answer)
         : fail('kind-is-yours', 'Only you approve a watcher.')
+    case 'approval':
+      return mode === 'user'
+        ? answerApproval(run, item, answer)
+        : fail('kind-is-yours', 'Only you answer an approval.')
+    case 'chat-prompt':
+      return mode === 'user'
+        ? answerChatPrompt(run, item, answer)
+        : fail('kind-is-yours', 'Only you answer a chat prompt.')
+    case 'permission':
+      return fail('not-answerable', 'A terminal agent asks for its permission in its terminal.')
+    case 'agent-finished':
+    case 'ci-failing':
+    case 'pr-ready':
+    case 'pr-merged':
     case 'reopened':
       return []
   }

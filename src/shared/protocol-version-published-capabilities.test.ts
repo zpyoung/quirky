@@ -177,7 +177,8 @@ const PUBLISHED_RUNTIME_CAPABILITIES = [
   'workstream-liaison.v1',
   'workstream-liaison-summary.v1',
   'hosted-review-verbs.v1',
-  'avatar-inbox.v1'
+  'avatar-inbox.v1',
+  'needs-you.v1'
 ]
 
 describe('RUNTIME_CAPABILITIES', () => {
