@@ -270,7 +270,9 @@ export class SortStampsProducer {
       return
     }
     // Filters never gate this shared dot (clients' Filters differ); banners, sounds and pushes mute per surface.
-    const unwatched = !this.sources.isViewing(workspace.worktreeId, paneKey)
+    const turnEnd = isTurnEnd(event)
+    const unwatched =
+      (isUnreadNews(event) || turnEnd) && !this.sources.isViewing(workspace.worktreeId, paneKey)
     const raised =
       isUnreadNews(event) &&
       unwatched &&
@@ -283,7 +285,7 @@ export class SortStampsProducer {
     // After the raise: whether Done outranks Working depends on the flag this event leaves.
     const isUnread = readWorkspaceRecord(this.sources.store(), workspace)?.isUnread === true
     // a flag an earlier request for input already raised still means this finish went unseen
-    if (isTurnEnd(event) && unwatched && (raised || isUnread)) {
+    if (turnEnd && unwatched && (raised || isUnread)) {
       noteAgentFinished(workspace.worktreeId, now)
     }
     const current = readSortStamps(this.sources.store(), workspace)
