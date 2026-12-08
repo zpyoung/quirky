@@ -3,9 +3,9 @@ import type { StandingRule } from '../fork-workstreams/workstream-decision-types
 import { ruleScopeSchema } from '../avatar/avatar-schema'
 import type { AvatarVisibleRule } from '../avatar/avatar-visible-rules'
 import {
+  AVATAR_COVERABLE_KIND_VALUES,
   AVATAR_LOG_READ_LIMIT_MAX,
   HOLD_RELEASE_OUTCOME_VALUES,
-  INBOX_ITEM_KIND_VALUES,
   type AvatarCheck,
   type AvatarLogEntry,
   type AvatarRule,
@@ -83,8 +83,8 @@ export const AvatarRuleConfirmParams = z
     ruleId: NonEmpty,
     scope: ruleScopeSchema.optional(),
     coversKinds: z
-      .array(z.enum(INBOX_ITEM_KIND_VALUES))
-      .max(INBOX_ITEM_KIND_VALUES.length)
+      .array(z.enum(AVATAR_COVERABLE_KIND_VALUES))
+      .max(AVATAR_COVERABLE_KIND_VALUES.length)
       .optional()
   })
   .strict()
