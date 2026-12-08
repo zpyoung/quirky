@@ -1,6 +1,6 @@
+import { NEEDS_YOU_CAPABILITY } from '../../../../shared/avatar/avatar-capability'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { InboxItemInput } from '../../../../shared/avatar/avatar-types'
-import { NEEDS_YOU_CAPABILITY } from '../../../../shared/needs-you/needs-you-types'
 import { RUNTIME_CAPABILITIES } from '../../../../shared/protocol-version'
 import { AvatarDatabase } from '../../../avatar/avatar-database'
 import { AvatarHold } from '../../../avatar/avatar-hold'

@@ -1,8 +1,5 @@
 import type { InboxItem, InboxItemKind, InboxItemState } from '../avatar/avatar-types'
 
-/** Published by every host that keeps a Needs you ledger; gates every `needsYou.*` method. */
-export const NEEDS_YOU_CAPABILITY = 'needs-you.v1' as const
-
 export const NEEDS_YOU_SURFACE_VALUES = ['desktop', 'phone', 'terminal', 'chat'] as const
 export const NEEDS_YOU_ANSWERER_VALUES = ['you', 'avatar', 'rule', 'source'] as const
 export const NEEDS_YOU_RESOLUTION_REASON_VALUES = [

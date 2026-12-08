@@ -1,6 +1,6 @@
+import { NEEDS_YOU_CAPABILITY } from '../../../src/shared/avatar/avatar-capability'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
-import { NEEDS_YOU_CAPABILITY } from '../../../src/shared/needs-you/needs-you-types'
 import { startRuntimeCapabilityProbe } from '../transport/runtime-capability-probe'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'

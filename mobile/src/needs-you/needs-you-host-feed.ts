@@ -1,8 +1,6 @@
+import { NEEDS_YOU_CAPABILITY } from '../../../src/shared/avatar/avatar-capability'
 import { ASK_REGISTRY_RUNTIME_CAPABILITY } from '../../../src/shared/fork-ask-question-tool/ask-question-capability'
-import {
-  NEEDS_YOU_CAPABILITY,
-  type NeedsYouItem
-} from '../../../src/shared/needs-you/needs-you-types'
+import type { NeedsYouItem } from '../../../src/shared/needs-you/needs-you-types'
 import { normalizeHostAppVersion } from '../transport/host-app-version'
 import type { RpcClient } from '../transport/rpc-client'
 import { startRuntimeStatusProbe } from '../transport/runtime-status-probe'
