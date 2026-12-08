@@ -1,5 +1,6 @@
 import type { StoredAgentAttentionUnread } from '@/attention/agent-attention-contract'
 import { emitAgentSubjectReads } from '@/attention/agent-subject-read-actions'
+import { agentAttentionTurnAt } from '@/attention/agent-attention-acknowledgement'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import {
   collectAcknowledgedAgentNotificationId,
@@ -106,9 +107,8 @@ export function createUiActivityActions(set: UISliceSet, _get: UISliceGet): Acti
             next ??= { ...s.acknowledgedAgentsByPaneKey }
             delete next[key]
           }
-          const turnTimestamp =
-            s.agentStatusByPaneKey?.[key]?.stateStartedAt ??
-            s.retainedAgentsByPaneKey?.[key]?.entry.stateStartedAt
+          const turnEntry = s.agentStatusByPaneKey?.[key] ?? s.retainedAgentsByPaneKey?.[key]?.entry
+          const turnTimestamp = turnEntry ? agentAttentionTurnAt(turnEntry) : undefined
           if (
             turnTimestamp !== undefined &&
             s.manuallyUnreadTurnsByPaneKey[key] !== turnTimestamp
