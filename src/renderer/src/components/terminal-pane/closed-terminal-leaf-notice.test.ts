@@ -58,7 +58,7 @@ describe('a split pane main already closed', () => {
       details.push(event instanceof CustomEvent ? event.detail : null)
     )
 
-    applyClosedTerminalLeafNotice(TAB_ID, LEAF_ID)
+    applyClosedTerminalLeafNotice(TAB_ID, LEAF_ID, 'requested')
 
     expect(details).toEqual([{ tabId: TAB_ID, leafId: LEAF_ID }])
   })
@@ -74,7 +74,7 @@ describe('a split pane main already closed', () => {
     const closeTab = vi.fn()
 
     const result = applyTerminalPaneCloseRequest({
-      detail: { tabId: TAB_ID, leafId: LEAF_ID },
+      detail: { tabId: TAB_ID, leafId: LEAF_ID, lastPaneCloseReason: 'user' },
       manager,
       closeTab,
       closeTabPreservingPty: vi.fn()
@@ -94,8 +94,8 @@ describe('a split pane main already closed', () => {
       paneIdByPtyId: new Map()
     })
 
-    applyClosedTerminalLeafNotice(TAB_ID, LEAF_ID)
-    applyClosedTerminalLeafNotice(TAB_ID, LEAF_ID)
+    applyClosedTerminalLeafNotice(TAB_ID, LEAF_ID, 'requested')
+    applyClosedTerminalLeafNotice(TAB_ID, LEAF_ID, 'requested')
 
     expect(leafIds(state.terminalLayoutsByTabId[TAB_ID])).toEqual([SIBLING_LEAF_ID])
     expect(state.setTabLayout).toHaveBeenCalledTimes(1)

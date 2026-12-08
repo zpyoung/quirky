@@ -65,7 +65,7 @@ describe('closeTerminalTab before the worktree catalog names a host', () => {
     getStateMock.mockReturnValue(unhydratedState(toRemoteRuntimePtyId('h-1', 'env-1'), closeTab))
     const onCancel = vi.fn()
 
-    closeTerminalTab('tab-1', { onCancel })
+    closeTerminalTab('tab-1', { reason: 'user', onCancel })
 
     expect(onCancel).not.toHaveBeenCalled()
     expect(closeWebRuntimeSessionTabMock).toHaveBeenCalledWith({
@@ -82,7 +82,7 @@ describe('closeTerminalTab before the worktree catalog names a host', () => {
     getStateMock.mockReturnValue(unhydratedState(null, closeTab))
     const onClosed = vi.fn()
 
-    closeTerminalTab('tab-1', { onClosed })
+    closeTerminalTab('tab-1', { reason: 'user', onClosed })
 
     expect(closeTab).toHaveBeenCalledWith('tab-1')
     expect(onClosed).toHaveBeenCalled()

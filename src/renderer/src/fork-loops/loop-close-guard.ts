@@ -3,6 +3,7 @@ import { shouldConfirmRunningTerminalClose } from '@/components/terminal/running
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import type { TerminalTabCloseReason } from '@/store/slices/terminal-tab-retirement'
+import type { TerminalTabCloseIntent } from '@/components/terminal/terminal-tab-close-intent'
 import type { LoopSnapshot } from '../../../shared/fork-loops/loop-types'
 
 export type LoopCloseChoice = 'keep-running' | 'stop'
@@ -10,7 +11,7 @@ export type LoopCloseChoice = 'keep-running' | 'stop'
 type LoopCloseOptions = {
   force?: boolean
   rejectPinned?: boolean
-  reason?: TerminalTabCloseReason
+  reason?: TerminalTabCloseIntent
   hostCloseReason?: TerminalTabCloseReason
   lifecyclePtyId?: string
   skipRunningProcessConfirm?: boolean

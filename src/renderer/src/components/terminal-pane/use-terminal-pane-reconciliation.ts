@@ -119,7 +119,8 @@ export function useTerminalPaneReconciliation(controller: TerminalPaneCloseContr
       ptyIdForPane: (paneId) => paneTransportsRef.current.get(paneId)?.getPtyId()
     })
     for (const paneId of retiredPaneIds) {
-      executeClosePane(paneId)
+      // host-retired PTY-less panes are housekeeping, never a user close of the tab
+      executeClosePane(paneId, 'cleanup')
     }
     if (appliedInsertion) {
       persistLayoutSnapshot()
