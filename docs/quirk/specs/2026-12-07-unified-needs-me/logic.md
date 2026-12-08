@@ -1,10 +1,14 @@
 # Needs you: one place for everything waiting on you
 
-**Status:** Approved (2026-12-07)
+**Status:** Approved (2026-12-07) · Tech spec: authored, [tech.md](tech.md) (gate fired: crosses main, renderer, shared, mobile and remote RPC)
 
 ## Status & amendments
 
-**Amendments:** none yet.
+**Amendments:**
+
+- **2026-12-07 (tech-spec feasibility, accepted by you):**
+  - Permission prompts answer in the row only where Quirky has an answer channel: native chat approvals and Quirky's own approval asks. A permission prompt from an agent running in a terminal (Claude Code, Codex in a PTY) still counts and alerts, shows the command, and offers Go to terminal instead of Allow and Deny.
+  - Updates never alert, including today's agent-finished and terminal-bell notifications. Those two notifications stop on desktop and phone, and their settings toggles are removed.
 
 ## Why this exists
 
@@ -37,7 +41,7 @@ Every entry is an **item**. An item has:
 
 Each source writes an item to its host's ledger when it starts waiting on you, and resolves it when the wait ends for any reason: you answered, the agent was stopped, the ask timed out, the worktree was deleted, checks went green. A source that raises the same thing again (CI still red after a new push, a permission prompt asked again) updates its existing item instead of adding a second one.
 
-Everything that shows or acts on items subscribes to the ledger: the desktop panel in every window, the phone tab, paired desktops viewing a remote host, the avatar, and notification delivery. Because they all read one item by one ID, an answer from any of them resolves it everywhere. Notification delivery sends at most one alert per blocking item, when it first becomes counted: straight away with the avatar off, or when the avatar passes it on or its deadline passes with the avatar on. Updates never alert. Per-source mutes in notification settings still apply.
+Everything that shows or acts on items subscribes to the ledger: the desktop panel in every window, the phone tab, paired desktops viewing a remote host, the avatar, and notification delivery. Because they all read one item by one ID, an answer from any of them resolves it everywhere. Notification delivery sends at most one alert per blocking item, when it first becomes counted: straight away with the avatar off, or when the avatar passes it on or its deadline passes with the avatar on. Updates never alert, including the agent-finished and terminal-bell notifications that exist today. Per-source mutes in notification settings still apply to blocking items.
 
 Opening an update's source clears it with the same signal that clears a worktree's unread dot today. Resolved and cleared items move to **Recent** for 7 days, then drop.
 
@@ -53,7 +57,7 @@ Opening an update's source clears it with the same signal that clears a worktree
 - **The avatar reads, it doesn't own.** The avatar is off by default, so the place you look can't depend on it. When it runs, holding and settling become states on the item instead of a second list.
 - **Blocking items and updates share a place but not a count.** People stop reading prompts closely as volume climbs, so only blocking items count and alert.
 - **Blocking items can't be snoozed or dismissed.** If work waits on it, it stays. You clear it by answering, or by cancelling at the source from the row menu, so the count always means real blocked work.
-- **Inline for choices, a trust surface for the irreversible.** Asks, decisions, approvals and permission prompts answer in the row because they're small and frequent. Irreversible and scope-changing items put the reason, evidence, consequence and recovery in front of a destructive button that names the action.
+- **Inline for choices, a trust surface for the irreversible.** Asks, decisions, approvals and permission prompts answer in the row because they're small and frequent, wherever Quirky can deliver the answer; a terminal agent's permission prompt goes to its terminal. Irreversible and scope-changing items put the reason, evidence, consequence and recovery in front of a destructive button that names the action.
 - **Oldest first, flat, wait time as the spine.** The item blocking work longest is costing you most, so it leads. Origins label rows instead of grouping them, so nothing hides in a collapsed group.
 - **Fold the global surfaces, keep the pointers.** Three counts that disagree is the problem being solved, so the titlebar asks badge, Activity and the Questions panel go. Sidebar glyphs, tab dots and the Needs-you worktree filter stay because they say where, not what.
 - **Items from a host without contact are hidden, not shown stale.** The banner names the host and when contact was lost. Showing last-known items would invite answers that can't be delivered.
@@ -93,11 +97,11 @@ Screens are named as in the signed-off mock. Project, worktree, PR and agent nam
    - **Then** the row expands in the panel with its context and full answer controls, and a Go to link to the source in the row's top-right corner; Collapse returns it to a strip; the main area doesn't change
    - **Screen states:**
 
-     | Item              | Expanded shows                                                                                                |
-     | ----------------- | ------------------------------------------------------------------------------------------------------------- |
-     | Decision          | ✓ the liaison's context; options with the liaison's pick marked; a note box; Send answer; Go to workstream    |
-     | Permission prompt | ✓ the full command; the agent's last message; Allow once, Always allow in this worktree, Deny; Go to terminal |
-     | CI failing update | ✓ each failing check with its first error line; Ask an agent to fix; Done; Go to PR                           |
+     | Item              | Expanded shows                                                                                                                                                                                                    |
+     | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+     | Decision          | ✓ the liaison's context; options with the liaison's pick marked; a note box; Send answer; Go to workstream                                                                                                        |
+     | Permission prompt | (a) native chat: ✓ the full command; the agent's last message; Allow once, Always allow in this worktree, Deny; (b) terminal agent: ✓ the command; the agent's last message; ✓ Go to terminal; ✗ no Allow or Deny |
+     | CI failing update | ✓ each failing check with its first error line; Ask an agent to fix; Done; Go to PR                                                                                                                               |
 
 5. **SC-5 An item that needs its source**
    - **Given** a brainstorm step, or a native chat that asked you something in prose, is waiting on you
@@ -170,7 +174,10 @@ Screens are named as in the signed-off mock. Project, worktree, PR and agent nam
 
 The signed-off mock (v2, Quirky design system) is [`mock/mock.html`](mock/mock.html), with the inventory in [`mock/screens.md`](mock/screens.md) and the review history in [`mock/review.json`](mock/review.json). The build uses the app's own components and tokens and never lifts mock code.
 
-This spec overrides one detail of the mock: the phone's tab bar. The mock shows four tabs. Quirky Mobile's navigation is host-first with an Avatar tab, so Needs you joins that bar as its first tab rather than adding Worktrees and More.
+This spec overrides two details of the mock:
+
+- The phone's tab bar. The mock shows four tabs. Quirky Mobile's navigation is host-first with an Avatar tab, so Needs you joins that bar as its first tab rather than adding Worktrees and More.
+- The terminal-agent permission row (Claude in invoice-rounding) shows the command and Go to terminal, not Allow once and Deny, per the 2026-12-07 amendment.
 
 Acceptance:
 
@@ -231,7 +238,7 @@ Open questions from the inventory's gaps (mocked elements with no existing repo 
 
 **Answer in place**
 
-- Asks, decisions, approvals and permission prompts answer in the row; other items open their source.
+- Asks, decisions, approvals and permission prompts answer in the row; other items open their source. Amended 2026-12-07: terminal-agent permission prompts offer Go to terminal instead.
 - Irreversible and scope-changing items open a detail view (reason, evidence, consequence) before their controls.
 - Clicking a row expands it in the panel with context and a Go to link.
 
@@ -240,7 +247,7 @@ Open questions from the inventory's gaps (mocked elements with no existing repo 
 - Blocking items leave only when answered or resolved at the source; the row offers cancel at source.
 - Updates clear when you open the source, press Done, or Clear all.
 - Recent keeps 7 days with the answer and the answerer.
-- Outside alerts are for blocking items only; updates are silent; per-source mutes stay.
+- Outside alerts are for blocking items only; updates are silent; per-source mutes stay. Amended 2026-12-07: the agent-finished and terminal-bell notifications are silenced too.
 - Resolved anywhere clears everywhere — assumed (stated as given, no objection).
 - Items from paired remote hosts are included and labeled with the host — assumed (stated as given, no objection).
 
