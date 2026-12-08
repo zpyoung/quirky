@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FsChangedPayload } from '../../../shared/filesystem-entry-types'
 import { subscribeEditorRuntimeFileWatch } from './editor-runtime-file-watch'
 import { folderWorkspaceKey } from '../../../shared/workspace-scope'
+import { runtimeEnvironmentPairingChangedError } from '@/runtime/runtime-environment-pairing-refresh'
 
 const runtime = vi.hoisted(() => ({
   subscribe: vi.fn(),
@@ -115,6 +116,35 @@ describe('editor runtime file watch recovery', () => {
       resync: true
     })
     stop()
+  })
+
+  it('retries a re-watch that a transport swap refused, then resyncs', async () => {
+    vi.useFakeTimers()
+    try {
+      const onPayload = vi.fn()
+      const onError = vi.fn()
+      runtime.subscribe.mockResolvedValueOnce(vi.fn())
+      const stop = subscribeEditorRuntimeFileWatch(target, onPayload, onError)
+      await settle()
+      runtime.subscribe
+        .mockRejectedValueOnce(runtimeEnvironmentPairingChangedError())
+        .mockResolvedValueOnce(vi.fn())
+      runtime.contact.get('host-a')?.()
+      await settle()
+      expect(runtime.subscribe).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(250)
+      await settle()
+      expect(runtime.subscribe).toHaveBeenCalledTimes(3)
+      expect(onError).not.toHaveBeenCalled()
+      expect(onPayload).toHaveBeenCalledWith({
+        worktreePath: '/repo',
+        events: [{ kind: 'overflow', absolutePath: '/repo' }],
+        resync: true
+      })
+      stop()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('disposes late old stream handles without replacing the current handle', async () => {
