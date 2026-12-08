@@ -732,7 +732,9 @@
             "new": {
               "tab": {
                 "11cce5cc77": "No se pudo iniciar {{value0}} en una nueva terminal.",
-                "a5a1f7033f": "No se envió tu {{value0}}; pégalo cuando el agente esté listo."
+                "a5a1f7033f": "No se envió tu {{value0}}; pégalo cuando el agente esté listo.",
+                "agentExited": "El agente salió antes de que se enviara tu prompt.",
+                "copy": "Copiar"
               }
             }
           },

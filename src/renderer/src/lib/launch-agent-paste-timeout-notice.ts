@@ -15,10 +15,19 @@ export function createPasteReadinessTimeoutNotice(args: {
   tabId: string
   agent: TuiAgent
   submitted: boolean
-}): { onTimeout: () => void; wasNotified: () => boolean } {
+}): {
+  onTimeout: () => void
+  onAgentExited: (prompt: string) => void
+  wasNotified: () => boolean
+} {
   let notified = false
   return {
     wasNotified: () => notified,
+    // no worktree-switch suppression: the toast's Copy action holds the only copy of the prompt
+    onAgentExited: (prompt) => {
+      notifyAgentExitedBeforeLaunchPrompt(prompt)
+      notified = true
+    },
     onTimeout: () => {
       const state = useAppStore.getState()
       const currentTab = (state.tabsByWorktree[args.worktreeId] ?? []).find(
@@ -43,4 +52,20 @@ export function createPasteReadinessTimeoutNotice(args: {
       notified = true
     }
   }
+}
+
+/** A shell replaced the agent before its launch prompt was sent; the toast offers the prompt back. */
+export function notifyAgentExitedBeforeLaunchPrompt(prompt: string): void {
+  toast.message(
+    translate(
+      'auto.lib.launch.agent.in.new.tab.agentExited',
+      'The agent exited before your prompt was sent.'
+    ),
+    {
+      action: {
+        label: translate('auto.lib.launch.agent.in.new.tab.copy', 'Copy'),
+        onClick: () => void window.api.ui.writeClipboardText(prompt)
+      }
+    }
+  )
 }

@@ -837,7 +837,9 @@
             "new": {
               "tab": {
                 "11cce5cc77": "Impossible de lancer {{value0}} dans un nouveau terminal.",
-                "a5a1f7033f": "Votre {{value0}} n'a pas été envoyé — collez-le dès que l'agent est prêt."
+                "a5a1f7033f": "Votre {{value0}} n'a pas été envoyé — collez-le dès que l'agent est prêt.",
+                "agentExited": "L'agent s'est arrêté avant l'envoi de votre prompt.",
+                "copy": "Copier"
               }
             }
           },

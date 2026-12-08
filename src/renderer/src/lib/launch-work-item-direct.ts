@@ -25,6 +25,7 @@ import {
   buildDirectWorkItemStartupOpts,
   notifyDirectWorkItemAgentStartTimeout
 } from '@/lib/launch-work-item-direct-agent'
+import { notifyAgentExitedBeforeLaunchPrompt } from '@/lib/launch-agent-paste-timeout-notice'
 import { getDirectWorkItemDraftContent } from '@/lib/launch-work-item-direct-draft'
 import {
   resolveDirectPrStartPoint,
@@ -313,7 +314,8 @@ export async function launchWorkItemDirect(args: LaunchWorkItemDirectArgs): Prom
       content: draftContent,
       submit,
       forcePaste: submit,
-      onTimeout: () => notifyDirectWorkItemAgentStartTimeout(agent, submit)
+      onTimeout: () => notifyDirectWorkItemAgentStartTimeout(agent, submit),
+      onAgentExited: () => notifyAgentExitedBeforeLaunchPrompt(draftContent)
     })
   }
   return true

@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime-pty-id'
 import { parseAppSshPtyId } from '../../../../shared/ssh-pty-id'
 import { collectTabPtyIds } from './running-terminal-close-guard'
 import { probePtyRunningWork } from './pty-running-work-probe'
@@ -32,12 +33,13 @@ export type WindowCloseRunningWork =
  *
  * Two deliberate asymmetries:
  *
- * - **Quit only considers SSH relay ptys.** Quitting is an unambiguous instruction to end this
- *   machine's processes (#524), but it is not an instruction to end execution on someone else's:
- *   an SSH relay (`ssh:` ids) keeps its terminals only for its grace period after the client
+ * - **Quit, and the running-work opt-out, only consider SSH relay ptys.** Quitting is an
+ *   unambiguous instruction to end this machine's processes (#524), and turning the
+ *   "closing a running terminal" confirmation off consents to the same, but neither is an
+ *   instruction to end execution on someone else's: an SSH relay (`ssh:` ids) keeps its terminals only for its grace period after the client
  *   detaches, then kills them. A paired runtime (`remote:` ids: `quirky serve`, managed SSH/WSL
- *   quirkyd) owns its terminals outright and keeps them after the client quits, so quitting
- *   endangers nothing there, reachable or not (#29916).
+ *   quirkyd) owns its terminals outright and keeps them across window close and quit,
+ *   so neither endangers anything there, reachable or not (#29916).
  * - **Only a remote `unverifiable` warns.** A local probe has no transport to lose, so its failure
  *   means the pty is gone. A remote one that cannot be reached is the case
  *   `docs/reference/ssh-execution-boundary.md` exists to protect: loss of contact is not evidence
@@ -47,14 +49,16 @@ export async function assessWindowCloseRunningWork(params: {
   isQuitting: boolean
 }): Promise<WindowCloseRunningWork> {
   const state = useAppStore.getState()
+  const remoteWorkOnly =
+    params.isQuitting || state.settings?.skipCloseTerminalWithRunningProcessConfirm === true
   const ptyIds = new Set(
     Object.values(state.tabsByWorktree)
       .flatMap((worktreeTabs) => worktreeTabs ?? [])
       .flatMap((tab) => collectTabPtyIds(state, tab.id))
   )
-  const candidatePtyIds = params.isQuitting
-    ? [...ptyIds].filter((ptyId) => parseAppSshPtyId(ptyId) !== null)
-    : [...ptyIds]
+  const candidatePtyIds = [...ptyIds].filter((ptyId) =>
+    remoteWorkOnly ? parseAppSshPtyId(ptyId) !== null : !isRemoteRuntimePtyId(ptyId)
+  )
   if (candidatePtyIds.length === 0) {
     return { kind: 'none' }
   }

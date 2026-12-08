@@ -144,7 +144,72 @@ describe('pasteDraftWhenAgentReady', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  async function startCodexWithReplayedComposer(
+    callbacks: { onTimeout?: () => void; onAgentExited?: () => void } = {}
+  ): Promise<boolean> {
+    testState.appState.ptyIdsByTabId = {}
+    testState.replayPreHandlerPtyData.mockImplementation(
+      (_ptyId: string, observer: (data: string) => void) => {
+        observer(CODEX_DYNAMIC_COMPOSER_PROMPT_RENDER)
+        observer(DECSET_BRACKETED_PASTE)
+      }
+    )
+    const promise = pasteDraftWhenAgentReady({
+      tabId: 'tab-1',
+      content: ISSUE_URL,
+      agent: 'codex',
+      submit: true,
+      ...callbacks
+    })
+    testState.appState.ptyIdsByTabId = { 'tab-1': ['pty-1'] }
+    for (const subscriber of testState.storeSubscribers) {
+      subscriber(testState.appState)
+    }
+    await flushMicrotasks()
+    return promise
+  }
+
+  it('reports instead of submitting a launch prompt when only the shell is in front', async () => {
+    const onTimeout = vi.fn()
+    const onAgentExited = vi.fn()
+    const promise = startCodexWithReplayedComposer({ onTimeout, onAgentExited })
+    await vi.advanceTimersByTimeAsync(POST_PASTE_SUBMIT_DELAY_MS + CODEX_SUBMIT_RETRY_DELAY_MS)
+
+    await expect(promise).resolves.toBe(false)
+    expect(testState.sendRuntimePtyInputVerified).not.toHaveBeenCalled()
+    expect(onAgentExited).toHaveBeenCalledTimes(1)
+    expect(onTimeout).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [
+      'a wrapper script keeps a child running',
+      { foregroundProcess: 'bash', hasChildProcesses: true }
+    ],
+    ['the host cannot observe processes', { verdict: 'unverifiable', foregroundProcess: null }]
+  ])('still submits when %s', async (_, inspection) => {
+    testState.inspectRuntimeTerminalProcess.mockResolvedValue(inspection)
+    const promise = startCodexWithReplayedComposer()
+    await vi.advanceTimersByTimeAsync(POST_PASTE_SUBMIT_DELAY_MS + CODEX_SUBMIT_RETRY_DELAY_MS)
+
+    await expect(promise).resolves.toBe(true)
+  })
+
+  it('stops waiting on a slow foreground read and submits', async () => {
+    testState.inspectRuntimeTerminalProcess.mockReturnValue(new Promise(() => {}))
+    const promise = startCodexWithReplayedComposer()
+
+    await vi.advanceTimersByTimeAsync(
+      500 + POST_PASTE_SUBMIT_DELAY_MS + CODEX_SUBMIT_RETRY_DELAY_MS
+    )
+    await expect(promise).resolves.toBe(true)
+  })
+
   it('replays buffered Codex output during PTY binding before the primary drain', async () => {
+    testState.inspectRuntimeTerminalProcess.mockResolvedValue({
+      foregroundProcess: 'codex',
+      hasChildProcesses: false
+    })
     testState.appState.ptyIdsByTabId = {}
     testState.replayPreHandlerPtyData.mockImplementation(
       (_ptyId: string, observer: (data: string) => void) => {

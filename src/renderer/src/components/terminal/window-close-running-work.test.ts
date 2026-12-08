@@ -101,22 +101,35 @@ describe('assessWindowCloseRunningWork', () => {
     })
   })
 
-  it('still warns when closing the window over a live process on a paired runtime host', async () => {
-    setState([RUNTIME_PTY])
-    answerWith({ [RUNTIME_PTY]: BUSY })
+  it.each([
+    ['a paired runtime host', RUNTIME_PTY, BUSY],
+    ['an owner-less runtime pty', OWNERLESS_RUNTIME_PTY, UNVERIFIABLE]
+  ])(
+    'does not probe %s when closing the window, since the host keeps it running',
+    async (_, ptyId, answer) => {
+      setState([ptyId])
+      answerWith({ [ptyId]: answer })
+
+      await expect(assessWindowCloseRunningWork({ isQuitting: false })).resolves.toEqual({
+        kind: 'none'
+      })
+      expect(inspectRuntimeTerminalProcessMock).not.toHaveBeenCalled()
+    }
+  )
+
+  it('treats local work as consented when running-work confirmations are off', async () => {
+    getStateMock.mockReturnValue({
+      settings: { skipCloseTerminalWithRunningProcessConfirm: true },
+      tabsByWorktree: { 'worktree-1': [{ id: 'tab-1' }] },
+      ptyIdsByTabId: { 'tab-1': [LOCAL_PTY, SSH_PTY] },
+      terminalLayoutsByTabId: {}
+    })
+    answerWith({ [LOCAL_PTY]: BUSY, [SSH_PTY]: IDLE })
 
     await expect(assessWindowCloseRunningWork({ isQuitting: false })).resolves.toEqual({
-      kind: 'running'
+      kind: 'none'
     })
-  })
-
-  it('still warns when closing the window over an owner-less runtime pty', async () => {
-    setState([OWNERLESS_RUNTIME_PTY])
-    answerWith({ [OWNERLESS_RUNTIME_PTY]: UNVERIFIABLE })
-
-    await expect(assessWindowCloseRunningWork({ isQuitting: false })).resolves.toEqual({
-      kind: 'unverifiable'
-    })
+    expect(inspectRuntimeTerminalProcessMock).toHaveBeenCalledTimes(1)
   })
 
   it('warns on quit about an SSH relay pty alongside a busy paired runtime pty', async () => {
@@ -182,8 +195,8 @@ describe('assessWindowCloseRunningWork', () => {
   })
 
   it('reports a live process even when a sibling remote pane is only unverifiable', async () => {
-    setState([SSH_PTY, RUNTIME_PTY])
-    answerWith({ [SSH_PTY]: UNVERIFIABLE, [RUNTIME_PTY]: BUSY })
+    setState([SSH_PTY, LOCAL_PTY])
+    answerWith({ [SSH_PTY]: UNVERIFIABLE, [LOCAL_PTY]: BUSY })
 
     await expect(assessWindowCloseRunningWork({ isQuitting: false })).resolves.toEqual({
       kind: 'running'
