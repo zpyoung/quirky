@@ -67,6 +67,8 @@ export type UISlicePreferences = {
   setAlwaysShowDefaultBranchWorkspace: (v: boolean) => void
   explorerDisplayRootByWorktree: Record<string, string>
   showDotfilesByWorktree: Record<string, boolean>
+  notificationsMutedByWorktree: Record<string, boolean>
+  setNotificationsMutedForWorktree: (worktreeId: string, muted: boolean) => void
   setExplorerDisplayRootForWorktree: (worktreeId: string, value: string) => void
   setShowDotfilesForWorktree: (worktreeId: string, showDotfiles: boolean) => void
   toggleShowDotfilesForWorktree: (worktreeId: string) => void

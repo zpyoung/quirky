@@ -18,6 +18,17 @@ export function normalizeGroupBy(groupBy: unknown): PersistedState['ui']['groupB
   return getDefaultUIState().groupBy
 }
 
+/** Only opt-in mutes persist; any other value is dropped. */
+export function normalizeNotificationsMutedByWorktree(value: unknown): Record<string, boolean> {
+  const out: Record<string, boolean> = {}
+  for (const [worktreeId, muted] of Object.entries(normalizeShowDotfilesByWorktree(value))) {
+    if (muted) {
+      out[worktreeId] = true
+    }
+  }
+  return out
+}
+
 export function normalizeShowDotfilesByWorktree(value: unknown): Record<string, boolean> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     return {}

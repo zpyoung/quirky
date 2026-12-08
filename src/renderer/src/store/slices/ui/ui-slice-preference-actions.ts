@@ -160,6 +160,22 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
         return { showDotfilesByWorktree: next }
       }),
 
+    notificationsMutedByWorktree: {},
+    setNotificationsMutedForWorktree: (worktreeId, muted) =>
+      set((s) => {
+        if (!worktreeId || (s.notificationsMutedByWorktree[worktreeId] === true) === muted) {
+          return s
+        }
+        const next = { ...s.notificationsMutedByWorktree }
+        // not muted is the default; only opt-ins persist
+        if (muted) {
+          next[worktreeId] = true
+        } else {
+          delete next[worktreeId]
+        }
+        return { notificationsMutedByWorktree: next }
+      }),
+
     filterRepoIds: [],
     setFilterRepoIds: (ids) => set({ filterRepoIds: ids }),
     savedWorkspaceViews: [],

@@ -91,6 +91,19 @@ export function sanitizeShowDotfilesByWorktree(value: unknown): Record<string, b
   return out
 }
 
+export function sanitizeNotificationsMutedByWorktree(value: unknown): Record<string, boolean> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return {}
+  }
+  const out: Record<string, boolean> = {}
+  for (const [worktreeId, muted] of Object.entries(value as Record<string, unknown>)) {
+    if (worktreeId && isSafePersistedRecordKey(worktreeId) && muted === true) {
+      out[worktreeId] = true
+    }
+  }
+  return out
+}
+
 export function sanitizePersistedSidebarWidth(
   width: unknown,
   fallback: number,
@@ -243,11 +256,17 @@ export function migrateStatusBarItems(items: readonly string[] | undefined): Sta
 /** Normalizes persisted explorer records before hydration, including malformed or absent legacy values. */
 export function sanitizeExplorerPreferences(
   ui: PersistedUIState
-): Pick<AppState, 'explorerDisplayRootByWorktree' | 'showDotfilesByWorktree'> {
+): Pick<
+  AppState,
+  'explorerDisplayRootByWorktree' | 'showDotfilesByWorktree' | 'notificationsMutedByWorktree'
+> {
   return {
     explorerDisplayRootByWorktree: normalizeExplorerDisplayRootByWorktree(
       ui.explorerDisplayRootByWorktree
     ),
-    showDotfilesByWorktree: sanitizeShowDotfilesByWorktree(ui.showDotfilesByWorktree)
+    showDotfilesByWorktree: sanitizeShowDotfilesByWorktree(ui.showDotfilesByWorktree),
+    notificationsMutedByWorktree: sanitizeNotificationsMutedByWorktree(
+      ui.notificationsMutedByWorktree
+    )
   }
 }

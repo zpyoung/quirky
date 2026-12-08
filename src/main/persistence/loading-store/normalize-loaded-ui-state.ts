@@ -17,6 +17,7 @@ import {
 import {
   normalizeRightSidebarExplorerView,
   normalizeRightSidebarTab,
+  normalizeNotificationsMutedByWorktree,
   normalizeShowDotfilesByWorktree,
   normalizeSortBy
 } from '../applying-settings/ui-selection-normalization'
@@ -238,6 +239,9 @@ export function normalizeLoadedUiState(
     _explorerDisplayRootMigrated: true,
     explorerDisplayRootByWorktree,
     showDotfilesByWorktree: normalizeShowDotfilesByWorktree(parsed.ui?.showDotfilesByWorktree),
+    notificationsMutedByWorktree: normalizeNotificationsMutedByWorktree(
+      parsed.ui?.notificationsMutedByWorktree
+    ),
     workspaceStatuses,
     _workspaceStatusesDefaultOrderMigrated: true,
     _workspaceStatusesReorderedDefaultRepaired: true,
