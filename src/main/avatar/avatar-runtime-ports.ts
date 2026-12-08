@@ -1,4 +1,5 @@
 import type { AvatarSessionState, AvatarSettings } from '../../shared/avatar/avatar-types'
+import type { AvatarVisibleRule } from '../../shared/avatar/avatar-visible-rules'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-host'
 import type { structuredAgentSessionConversationFence } from '../native-chat/agent-session-wire/structured-agent-session-provider-child'
 import type { StructuredAgentTurnHost } from '../runtime/orchestration/send-agent-turn'
@@ -75,6 +76,8 @@ export type AvatarRuntimeDeps = {
   setEnabledSetting: (enabled: boolean) => void
   isDesktopHost: boolean
   stores: Pick<AvatarStores, 'log' | 'rules' | 'directives' | 'inbox'>
+  /** Every live rule the avatar sees: its own and each workstream's standing rules. */
+  visibleRules: () => Promise<AvatarVisibleRule[]>
   stateFile: AvatarSessionStatePort
   host: () => Promise<AvatarSessionHost>
   launcher: AvatarLauncher
@@ -108,6 +111,7 @@ export function emptyAvatarSessionState(now: number): AvatarSessionState {
     restarts: [],
     turnOriginsByTurnId: {},
     pendingWakes: {},
+    rulesRevision: null,
     updatedAt: now
   }
 }

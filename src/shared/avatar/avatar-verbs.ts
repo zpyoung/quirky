@@ -12,6 +12,7 @@ import { AVATAR_ANSWER_VERBS } from './avatar-answer-verbs'
 import { AVATAR_COORDINATE_VERBS } from './avatar-coordinate-verbs'
 import { AVATAR_RULE_CONDITION_VALUES, LIFTABLE, REMOVAL_CONDITIONS } from './avatar-floor-lifting'
 import { AVATAR_HOUSEKEEPING_VERBS } from './avatar-housekeeping-verbs'
+import { AVATAR_LOOKUP_READ_VERBS } from './avatar-lookup-read-verbs'
 import { AVATAR_READ_VERBS } from './avatar-read-verbs'
 import { inHostVerb, rpcVerb, targetOf, type AvatarVerb } from './avatar-verb-definition'
 import {
@@ -270,7 +271,13 @@ const STEER_VERBS = [
   }),
   rpcVerb({
     name: 'automation.update',
-    keywords: ['edit automation', 'change schedule', 'reschedule', 'enable automation', 'disable automation'],
+    keywords: [
+      'edit automation',
+      'change schedule',
+      'reschedule',
+      'enable automation',
+      'disable automation'
+    ],
     method: 'automation.update',
     summary: 'Edit an Quirky automation',
     effect: 'mutate',
@@ -483,6 +490,7 @@ const IN_HOST_VERBS = [
  */
 export const AVATAR_VERBS = [
   ...AVATAR_READ_VERBS,
+  ...AVATAR_LOOKUP_READ_VERBS,
   ...AVATAR_AGENT_VERBS,
   ...AVATAR_ANSWER_VERBS,
   ...START_WORK_VERBS,

@@ -39,8 +39,8 @@ const OPENED_UNDER_NEVER_PREFIXES = new Set([
   'agentSession.respondToApproval'
 ])
 const NEVER_METHODS = new Set(['ask.answer', 'heimdall:approve'])
-// avatar.log is the one avatar.* method the avatar may read; the rest are your verbs
-const AVATAR_METHODS_OPEN_TO_THE_AVATAR = new Set(['avatar.log'])
+// avatar.log and avatar.rules are the avatar.* methods the avatar may read; the rest are your verbs
+const AVATAR_METHODS_OPEN_TO_THE_AVATAR = new Set(['avatar.log', 'avatar.rules'])
 // workstream methods that are yours: they need user transport or refuse the workstream's agents
 const USER_ONLY_METHODS = new Set([
   'workstream.setLiaisonEnabled',
@@ -50,8 +50,6 @@ const USER_ONLY_METHODS = new Set([
   'workstream.escalationAnswer'
 ])
 
-// avatar.rules reads the host's own rule store, as the same-named RPC method does for the CLI
-const IN_HOST_VERBS_NAMED_LIKE_A_METHOD = new Set(['avatar.rules'])
 // scope and target carry open enums that JSON schema can't express; the tool converts them leniently
 const LENIENT_JSON_SCHEMA_VERBS = new Set(['avatar_rule_add', 'avatar_directive'])
 
@@ -100,9 +98,7 @@ describe('AVATAR_VERBS', () => {
     for (const verb of CATALOG) {
       if (verb.binding === 'in-host') {
         expect(verb.method).toBeNull()
-        expect(REGISTERED.has(verb.name) && !IN_HOST_VERBS_NAMED_LIKE_A_METHOD.has(verb.name)).toBe(
-          false
-        )
+        expect(REGISTERED.has(verb.name)).toBe(false)
       }
     }
   })
@@ -263,8 +259,8 @@ describe('per-call flags of the catalog', () => {
       { args: { op: 'gate-create', task: 't', question: 'q' }, startsWork: false },
       { args: { op: 'task-update', id: 't', status: 'ready' }, startsWork: false }
     ]
-    expect(
-      calls.map(({ args }) => prepared('orchestration.run', args).startsWork)
-    ).toEqual(calls.map((entry) => entry.startsWork))
+    expect(calls.map(({ args }) => prepared('orchestration.run', args).startsWork)).toEqual(
+      calls.map((entry) => entry.startsWork)
+    )
   })
 })

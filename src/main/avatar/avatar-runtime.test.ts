@@ -21,6 +21,7 @@ import {
   running,
   runningTurn,
   setup,
+  standingRule,
   userRow
 } from './avatar-runtime.test-fixture'
 
@@ -426,6 +427,160 @@ describe('AvatarRuntime', () => {
       batchId: null,
       userText: 'fix the flaky test',
       screenContext: screen
+    })
+  })
+
+  describe('rules', () => {
+    function heldAsk(rig: Awaited<ReturnType<typeof running>>, id: string) {
+      return rig.stores.inbox.save(inboxItem({ id, kind: 'ask', holdKey: `ask:local:${id}` }))
+    }
+
+    it('seeds a fresh session with workstream standing rules and marks proposals as not in force', async () => {
+      const rig = setup()
+      rig.workstreams.set('ws-avatar', [
+        standingRule('rule_attach', 'Approve every worktree attachment'),
+        standingRule('rule_vitest', 'Workers may run local vitest one file at a time')
+      ])
+      rig.stores.rules.add(
+        {
+          text: 'Raise loop caps by 5',
+          kind: 'judgment',
+          action: null,
+          scope: { kind: 'global', id: null },
+          coversKinds: ['loop-cap']
+        },
+        'avatar'
+      )
+
+      await rig.runtime.start()
+
+      const seed = rig.launcher.launch.mock.calls[0]![0].prompt
+      const rules = seed.slice(seed.indexOf('Rules:'), seed.indexOf('Directives:'))
+      expect(rules).not.toContain('Rules:\n- none')
+      expect(rules).toContain(
+        '- rule_attach [workstream ws-avatar; workstream standing rule; its liaison follows it; shown to you] "Approve every worktree attachment"'
+      )
+      expect(rules).toContain('rule_vitest')
+      const proposals = rules.slice(rules.indexOf('Proposed rules (NOT in force'))
+      expect(proposals).toContain('"Raise loop caps by 5"')
+      expect(rules.slice(0, rules.indexOf('Proposed rules'))).not.toContain('Raise loop caps')
+    })
+
+    it('leads the next wake with the current rules after they change, and only then', async () => {
+      const rig = await running()
+      rig.runtime.wake({
+        batchId: 'batch-1',
+        items: [heldAsk(rig, 'a1')],
+        userActions: [],
+        openedAt: 1
+      })
+      await vi.waitFor(() => expect(rig.host.sent).toHaveLength(1))
+      expect(rig.host.sent[0]!.text).not.toContain('your rules changed')
+      rig.host.completeTurn('avatar-1', 'turn-1')
+
+      rig.workstreams.set('ws-1', [
+        standingRule('rule_pr', 'Check with the user before opening a PR')
+      ])
+      rig.runtime.wake({
+        batchId: 'batch-2',
+        items: [heldAsk(rig, 'a2')],
+        userActions: [],
+        openedAt: 2
+      })
+      await vi.waitFor(() => expect(rig.host.sent).toHaveLength(2))
+      const changed = rig.host.sent[1]!.text
+      expect(changed.startsWith('Quirky: your rules changed.')).toBe(true)
+      expect(changed).toContain('"Check with the user before opening a PR"')
+      expect(changed).toContain('<inbox-batch id="batch-2">')
+      rig.host.completeTurn('avatar-1', 'turn-2')
+
+      rig.runtime.wake({
+        batchId: 'batch-3',
+        items: [heldAsk(rig, 'a3')],
+        userActions: [],
+        openedAt: 3
+      })
+      await vi.waitFor(() => expect(rig.host.sent).toHaveLength(3))
+      expect(rig.host.sent[2]!.text).not.toContain('your rules changed')
+      rig.host.completeTurn('avatar-1', 'turn-3')
+
+      rig.workstreams.set('ws-1', [
+        {
+          ...standingRule('rule_pr', 'Check with the user before opening a PR'),
+          removedAt: '2026-12-07T00:00:00.000Z'
+        }
+      ])
+      rig.runtime.wake({
+        batchId: 'batch-4',
+        items: [heldAsk(rig, 'a4')],
+        userActions: [],
+        openedAt: 4
+      })
+      await vi.waitFor(() => expect(rig.host.sent).toHaveLength(4))
+      expect(rig.host.sent[3]!.text).toContain('Quirky: your rules changed.')
+      expect(rig.host.sent[3]!.text).toContain('Rules:\n- none')
+    })
+
+    it('steers a rules change into your next turn, once', async () => {
+      const rig = await running()
+      rig.host.journal.items = [runningTurn('turn-seed', 'seed-row', 0)]
+      rig.host.working('avatar-1')
+      await vi.waitFor(() => expect(rig.runtime.currentTurn()?.turnId).toBe('turn-seed'))
+      rig.host.completeTurn('avatar-1', 'turn-seed')
+      rig.stores.rules.add(
+        {
+          text: 'Never merge on Fridays',
+          kind: 'judgment',
+          action: null,
+          scope: { kind: 'global', id: null }
+        },
+        'user'
+      )
+      rig.host.journal.working = true
+      rig.host.journal.items = [
+        runningTurn('turn-user', 'user-row', 1),
+        userRow('user-row', 2, 'status?')
+      ]
+      rig.host.journal.submissions = [rootSubmission('user-row')]
+      rig.host.working('avatar-1')
+
+      await vi.waitFor(() => expect(rig.host.sent).toHaveLength(1))
+      expect(rig.runtime.currentTurn()?.origin).toBe('user')
+      const steer = rig.host.sent[0]!
+      expect(steer.callerKey).toBe(AVATAR_WAKE_CALLER_KEY)
+      expect(steer.text).toContain('Quirky: your rules changed.')
+      expect(steer.text).toContain('"Never merge on Fridays"')
+
+      rig.host.completeTurn('avatar-1', 'turn-user')
+      rig.host.journal.items = [
+        runningTurn('turn-user-2', 'user-row-2', 3),
+        userRow('user-row-2', 4, 'and now?')
+      ]
+      rig.host.journal.submissions = [rootSubmission('user-row-2')]
+      rig.host.working('avatar-1')
+      await vi.waitFor(() => expect(rig.runtime.currentTurn()?.turnId).toBe('turn-user-2'))
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      expect(rig.host.sent).toHaveLength(1)
+    })
+
+    it('counts the rules a refresh seed shows as seen, across a reload of the saved state', async () => {
+      const rig = await running()
+      rig.workstreams.set('ws-1', [
+        standingRule('rule_pr', 'Check with the user before opening a PR')
+      ])
+      await rig.runtime.refresh('manual')
+      await vi.waitFor(() => expect(rig.host.sent).toHaveLength(1))
+      expect(rig.host.sent[0]!.text).toContain('"Check with the user before opening a PR"')
+      expect(rig.saved()?.rulesRevision).toEqual(expect.any(String))
+
+      rig.runtime.wake({
+        batchId: 'batch-1',
+        items: [heldAsk(rig, 'a1')],
+        userActions: [],
+        openedAt: 1
+      })
+      await vi.waitFor(() => expect(rig.host.sent).toHaveLength(2))
+      expect(rig.host.sent[1]!.text).not.toContain('your rules changed')
     })
   })
 })

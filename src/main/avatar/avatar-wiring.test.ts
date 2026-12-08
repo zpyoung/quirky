@@ -103,6 +103,58 @@ describe('avatar wiring: gate dispatch against the RPC boundary', () => {
     })
   })
 
+  it('lets the avatar read every live rule through avatar.rules, proposals marked, with a check', async () => {
+    const { gate, stores } = createWiring()
+    const yours = stores.rules.add(
+      {
+        text: 'Never merge on Fridays',
+        kind: 'judgment',
+        action: null,
+        scope: { kind: 'global', id: null }
+      },
+      'user'
+    )
+    const suggested = stores.rules.add(
+      {
+        text: 'Raise loop caps by 5',
+        kind: 'judgment',
+        action: null,
+        scope: { kind: 'repo', id: 'repo-1' },
+        coversKinds: ['loop-cap']
+      },
+      'avatar'
+    )
+
+    const answer = await gate.invoke(AVATAR_SESSION_ID, { verb: 'avatar.rules', args: {} })
+
+    expect(answer.result).toMatchObject({
+      visible: [
+        {
+          id: yours.id,
+          kind: 'judgment',
+          scope: { kind: 'global', id: null },
+          state: 'active',
+          inForce: true,
+          confirmed: true
+        },
+        {
+          id: suggested.id,
+          scope: { kind: 'repo', id: 'repo-1' },
+          coversKinds: ['loop-cap'],
+          state: 'proposed',
+          inForce: false,
+          confirmed: false
+        }
+      ]
+    })
+    expect(answer.checkId).toBeDefined()
+    expect(stores.checks.get(answer.checkId!)?.facts).toEqual({
+      label: 'Rules',
+      state: '1 in force',
+      detail: '1 proposed'
+    })
+  })
+
   it("refuses the same method over a socket when the request names the avatar's session", async () => {
     const { runtime } = createWiring()
     const socket = new RpcDispatcher({ runtime })
