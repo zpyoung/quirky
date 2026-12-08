@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { describe, expect, it } from 'vitest'
-import { writeChatSession } from './avatar-item-actions'
+import { writeChatSession } from './avatar-chat-session-write'
 
 type Row = {
   itemId: string
