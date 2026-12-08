@@ -33,6 +33,23 @@ export const PromptArg = z
   .min(1)
   .max(64 * 1024)
 
+/** An answer to a question: an option, free text, or both. */
+export const AvatarAnswerArgs = z
+  .object({ optionId: NonEmpty.optional(), text: z.string().min(1).optional() })
+  .strict()
+  .refine((answer) => answer.optionId !== undefined || answer.text !== undefined, {
+    message: 'An answer needs an optionId or text'
+  })
+
+/** The methods an intent verb's routes may return, from its op-to-method table. */
+export function routedMethods(table: Record<string, string>): readonly [string, ...string[]] {
+  const [first, ...rest] = Object.values(table)
+  if (first === undefined) {
+    throw new Error('A routed verb needs at least one method')
+  }
+  return [first, ...rest]
+}
+
 export function noParams(): undefined {
   return undefined
 }
@@ -100,6 +117,7 @@ export const AvatarWatcherOwnerFenceArgs = z
 export const AvatarHeimdallCommandArgs = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('pause') }).strict(),
   z.object({ kind: z.literal('resume') }).strict(),
+  z.object({ kind: z.literal('disarm') }).strict(),
   z.object({ kind: z.literal('stop-worker'), dispatchId: NonEmpty }).strict(),
   z.object({ kind: z.literal('adjust-budget'), budget: BudgetPolicySchema }).strict(),
   z
@@ -114,6 +132,7 @@ export const AvatarHeimdallCommandArgs = z.discriminatedUnion('kind', [
 export const AVATAR_HEIMDALL_COMMAND_KINDS: ReadonlySet<string> = new Set([
   'pause',
   'resume',
+  'disarm',
   'stop-worker',
   'adjust-budget',
   'set-concurrency'

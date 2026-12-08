@@ -3,15 +3,22 @@ import { LoopPresetSchema } from '../fork-loops/loop-types'
 import { avatarTargetSchema, ruleScopeSchema } from './avatar-schema'
 import {
   ACTION_RULE_EFFECT_VALUES,
+  AVATAR_QUESTION_ONLY_KINDS,
   AVATAR_RULE_KIND_VALUES,
   INBOX_ITEM_KIND_VALUES
 } from './avatar-types'
+import { AVATAR_AGENT_VERBS } from './avatar-agent-verbs'
+import { AVATAR_ANSWER_VERBS } from './avatar-answer-verbs'
+import { AVATAR_COORDINATE_VERBS } from './avatar-coordinate-verbs'
+import { AVATAR_RULE_CONDITION_VALUES, LIFTABLE, REMOVAL_CONDITIONS } from './avatar-floor-lifting'
+import { AVATAR_HOUSEKEEPING_VERBS } from './avatar-housekeeping-verbs'
 import { AVATAR_READ_VERBS } from './avatar-read-verbs'
 import { inHostVerb, rpcVerb, targetOf, type AvatarVerb } from './avatar-verb-definition'
 import {
   AVATAR_HEIMDALL_COMMAND_KINDS,
   AgentIdArg,
   AutomationArgs,
+  AvatarAnswerArgs,
   AvatarAutomationUpdateArgs,
   AvatarHeimdallCommandArgs,
   AvatarHeimdallEnrollArgs,
@@ -33,6 +40,7 @@ import {
 const START_WORK_VERBS = [
   rpcVerb({
     name: 'worktree.create',
+    tier: 'core',
     method: 'worktree.create',
     summary: 'Create a new Quirky-managed worktree',
     effect: 'mutate',
@@ -60,6 +68,7 @@ const START_WORK_VERBS = [
   }),
   rpcVerb({
     name: 'agent.launch',
+    tier: 'core',
     method: 'agent.launch',
     summary: 'Start an agent in an existing workspace, as a chat or a terminal',
     effect: 'mutate',
@@ -84,6 +93,7 @@ const START_WORK_VERBS = [
   }),
   rpcVerb({
     name: 'workstream.create',
+    tier: 'core',
     method: 'workstream.create',
     summary: 'Start a workstream with an orchestrator agent',
     effect: 'mutate',
@@ -103,6 +113,7 @@ const START_WORK_VERBS = [
   }),
   rpcVerb({
     name: 'loops:create',
+    tier: 'core',
     method: 'loops:create',
     summary: 'Start an agent loop in a worktree',
     effect: 'mutate',
@@ -135,6 +146,7 @@ const START_WORK_VERBS = [
   }),
   rpcVerb({
     name: 'heimdall:enroll',
+    keywords: ['watch', 'watcher', 'enroll', 'heimdall', 'babysit review', 'objective'],
     method: 'heimdall:enroll',
     summary: 'Enroll a Heimdall watcher on a worktree: an objective or a hosted review',
     effect: 'mutate',
@@ -153,6 +165,7 @@ const START_WORK_VERBS = [
   }),
   rpcVerb({
     name: 'automation.create',
+    keywords: ['schedule', 'scheduled task', 'recurring', 'cron', 'new automation'],
     method: 'automation.create',
     summary: 'Create a scheduled Quirky automation',
     effect: 'mutate',
@@ -185,6 +198,7 @@ const START_WORK_VERBS = [
   }),
   rpcVerb({
     name: 'automation.runNow',
+    keywords: ['run automation', 'trigger automation', 'fire now', 'run schedule now'],
     method: 'automation.runNow',
     summary: 'Run an Quirky automation now',
     effect: 'mutate',
@@ -198,6 +212,7 @@ const START_WORK_VERBS = [
 const STEER_VERBS = [
   rpcVerb({
     name: 'loops:pause',
+    tier: 'core',
     method: 'loops:pause',
     summary: 'Pause a loop after the current iteration',
     effect: 'mutate',
@@ -208,6 +223,7 @@ const STEER_VERBS = [
   }),
   rpcVerb({
     name: 'loops:resume',
+    tier: 'core',
     method: 'loops:resume',
     summary: 'Resume a paused loop, optionally granting more iterations',
     effect: 'mutate',
@@ -217,6 +233,7 @@ const STEER_VERBS = [
   }),
   rpcVerb({
     name: 'loops:stop',
+    tier: 'core',
     method: 'loops:stop',
     summary: 'Stop a loop after the current iteration, or immediately with --now',
     effect: 'mutate',
@@ -230,6 +247,7 @@ const STEER_VERBS = [
   }),
   rpcVerb({
     name: 'loops:steer',
+    tier: 'core',
     method: 'loops:steer',
     summary: 'Add a note to the next iteration prompt',
     effect: 'mutate',
@@ -239,6 +257,7 @@ const STEER_VERBS = [
   }),
   rpcVerb({
     name: 'loops:edit',
+    keywords: ['edit loop', 'change loop prompt', 'loop caps', 'loop done signal'],
     method: 'loops:edit',
     summary: 'Change a loop prompt, done signal, caps, or options',
     effect: 'mutate',
@@ -251,6 +270,7 @@ const STEER_VERBS = [
   }),
   rpcVerb({
     name: 'automation.update',
+    keywords: ['edit automation', 'change schedule', 'reschedule', 'enable automation', 'disable automation'],
     method: 'automation.update',
     summary: 'Edit an Quirky automation',
     effect: 'mutate',
@@ -269,8 +289,10 @@ const STEER_VERBS = [
   }),
   rpcVerb({
     name: 'heimdall:command',
+    tier: 'core',
     method: 'heimdall:command',
-    summary: 'Pause, resume, re-budget or re-cap a Heimdall watcher, or stop one of its workers',
+    summary:
+      'Pause, resume, disarm, re-budget or re-cap a Heimdall watcher, or stop one of its workers',
     effect: 'mutate',
     args: z
       .object({
@@ -289,6 +311,7 @@ const STEER_VERBS = [
       AVATAR_HEIMDALL_COMMAND_KINDS.has(params.command.kind)
         ? null
         : `heimdall:command kind ${params.command.kind} is not open to the avatar`,
+    destructive: (params) => params.command.kind === 'disarm',
     stopsWork: (params) => HEIMDALL_STOPPING_KINDS.has(params.command.kind)
   })
 ] as const
@@ -296,6 +319,7 @@ const STEER_VERBS = [
 const REMOVE_AND_MERGE_VERBS = [
   rpcVerb({
     name: 'worktree.rm',
+    keywords: ['remove worktree', 'delete worktree', 'rm', 'clean up worktree'],
     method: 'worktree.rm',
     summary: 'Remove a worktree from Quirky and git',
     effect: 'mutate',
@@ -306,6 +330,7 @@ const REMOVE_AND_MERGE_VERBS = [
   }),
   rpcVerb({
     name: 'hostedReview.merge',
+    keywords: ['merge', 'merge pr', 'merge review', 'squash', 'rebase', 'land'],
     method: 'hostedReview.merge',
     summary: "Merge a worktree's review once the provider's merge gates pass",
     effect: 'mutate',
@@ -321,28 +346,29 @@ const REMOVE_AND_MERGE_VERBS = [
   })
 ] as const
 
-const AnswerArgs = z
-  .object({ optionId: NonEmpty.optional(), text: z.string().min(1).optional() })
-  .strict()
-  .refine((answer) => answer.optionId !== undefined || answer.text !== undefined, {
-    message: 'An answer needs an optionId or text'
-  })
+const COVERABLE_KIND_VALUES = [...INBOX_ITEM_KIND_VALUES, ...AVATAR_QUESTION_ONLY_KINDS] as const
+
+// shell metacharacters that would let one approved pattern cover a different command
+const COMPOUND_COMMAND = /;|&&|\|\||\||\$\(|`|<|>|\n|\r/
 
 const IN_HOST_VERBS = [
   inHostVerb({
     name: 'liaison_message',
+    tier: 'core',
     summary: "Send a message to a workstream's running liaison",
     effect: 'mutate',
     args: z.object({ workstreamId: NonEmpty, text: PromptArg }).strict()
   }),
   inHostVerb({
     name: 'avatar_settle',
+    tier: 'core',
     summary: 'Settle an inbox item under a confirmed rule, citing the rule',
     effect: 'mutate',
-    args: z.object({ itemId: NonEmpty, ruleId: NonEmpty, answer: AnswerArgs }).strict()
+    args: z.object({ itemId: NonEmpty, ruleId: NonEmpty, answer: AvatarAnswerArgs }).strict()
   }),
   inHostVerb({
     name: 'avatar_pass',
+    tier: 'core',
     summary: 'Pass inbox items to the user in one batch, with an optional summary',
     effect: 'mutate',
     args: z
@@ -351,23 +377,32 @@ const IN_HOST_VERBS = [
   }),
   inHostVerb({
     name: 'avatar_rule_add',
+    tier: 'core',
     summary:
-      'Record a standing rule the user stated, with its scope. A judgment rule settles only the item kinds it covers: name them, or the item it came from',
+      'Record a standing rule the user stated, with its scope. A judgment rule settles only the item kinds it covers: name them, or the item it came from. An allowFloor rule lifts only the holds its verb lists; on heimdall:command it covers disarm',
     effect: 'mutate',
     args: z
       .object({
         text: z.string().trim().min(1).max(2000),
         kind: z.enum(AVATAR_RULE_KIND_VALUES),
         action: z
-          .object({ verb: NonEmpty, effect: z.enum(ACTION_RULE_EFFECT_VALUES) })
+          .object({
+            verb: NonEmpty,
+            effect: z.enum(ACTION_RULE_EFFECT_VALUES),
+            pattern: z
+              .object({ kind: z.enum(['command', 'tool']), value: NonEmpty })
+              .strict()
+              .optional(),
+            condition: z.enum(AVATAR_RULE_CONDITION_VALUES).optional()
+          })
           .strict()
           .optional(),
         scope: ruleScopeSchema,
         itemId: NonEmpty.optional(),
         coversKinds: z
-          .array(z.enum(INBOX_ITEM_KIND_VALUES))
+          .array(z.enum(COVERABLE_KIND_VALUES))
           .min(1)
-          .max(INBOX_ITEM_KIND_VALUES.length)
+          .max(COVERABLE_KIND_VALUES.length)
           .optional()
       })
       .strict()
@@ -384,15 +419,52 @@ const IN_HOST_VERBS = [
       .refine((rule) => rule.action === undefined || VERBS_BY_NAME.has(rule.action.verb), {
         message: 'An action rule must name a catalog verb'
       })
+      .refine((rule) => rule.action?.verb !== 'settings.set', {
+        message: 'settings.set always holds for the user; no rule can cover it'
+      })
+      .refine(
+        (rule) => rule.action?.effect !== 'allowFloor' || Object.hasOwn(LIFTABLE, rule.action.verb),
+        { message: 'allowFloor applies only to a verb whose hold a rule may lift' }
+      )
+      .refine(
+        (rule) =>
+          (rule.action?.pattern !== undefined) ===
+          (rule.action?.verb === 'approval.respond' && rule.action.effect === 'allowFloor'),
+        {
+          message:
+            'An approval.respond allowFloor rule needs a pattern, and no other rule takes one'
+        }
+      )
+      .refine((rule) => !COMPOUND_COMMAND.test(rule.action?.pattern?.value ?? ''), {
+        message: 'A pattern is one command or one tool name, never a compound command'
+      })
+      .refine(
+        (rule) => {
+          const { action } = rule
+          if (action?.condition === undefined) {
+            return true
+          }
+          return (
+            action.effect === 'allowFloor' &&
+            (REMOVAL_CONDITIONS[action.verb] ?? []).includes(action.condition)
+          )
+        },
+        {
+          message:
+            "A condition applies only to a removal verb's allowFloor rule, and must be one it lists"
+        }
+      )
   }),
   inHostVerb({
     name: 'avatar_rule_remove',
+    keywords: ['forget rule', 'delete rule', 'remove rule', 'drop rule'],
     summary: 'Remove a rule the user asked to forget',
     effect: 'mutate',
     args: z.object({ ruleId: NonEmpty }).strict()
   }),
   inHostVerb({
     name: 'avatar_directive',
+    tier: 'core',
     summary: 'Record a temporary directive from the user, optionally until a time or for a target',
     effect: 'mutate',
     args: z
@@ -411,9 +483,13 @@ const IN_HOST_VERBS = [
  */
 export const AVATAR_VERBS = [
   ...AVATAR_READ_VERBS,
+  ...AVATAR_AGENT_VERBS,
+  ...AVATAR_ANSWER_VERBS,
   ...START_WORK_VERBS,
   ...STEER_VERBS,
   ...REMOVE_AND_MERGE_VERBS,
+  ...AVATAR_COORDINATE_VERBS,
+  ...AVATAR_HOUSEKEEPING_VERBS,
   ...IN_HOST_VERBS
 ] as const satisfies readonly AvatarVerb[]
 
