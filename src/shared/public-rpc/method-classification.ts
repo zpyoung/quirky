@@ -182,6 +182,7 @@ export const NAMESPACE_DEFAULTS: Readonly<Record<string, MethodClass>> = {
   'mobileWeb.': internal('phone web bundle delivery'),
   'nativeChat.': internal(CHAT_STREAM),
   'pairing.': internal('device pairing'),
+  'pipeline.': internal('workstream pipeline definitions and host-to-host gate checks'),
   'plugins.': internal('plugin panel host'),
   'quirkyd.': internal('quirkyd migration and census'),
   'runtime.clientCapabilities.': internal('client capability negotiation'),

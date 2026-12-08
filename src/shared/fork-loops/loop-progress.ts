@@ -67,7 +67,7 @@ function toCharacterClass(body: string): string | null {
   return source
 }
 
-function globToRegExp(glob: string): RegExp {
+export function globToRegExp(glob: string): RegExp {
   const pattern = normalizeRepoPath(glob)
   const expanded = pattern.endsWith('/') ? `${pattern}**` : pattern
   let source = ''

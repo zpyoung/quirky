@@ -57,6 +57,7 @@ export type UISliceContextual = {
     | 'node-dist-mirror'
     | 'new-workstream'
     | 'close-workstream'
+    | 'change-pipeline'
   modalData: Record<string, unknown>
   openModal: (modal: UISliceContextual['activeModal'], data?: Record<string, unknown>) => void
   closeModal: () => void

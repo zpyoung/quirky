@@ -57,6 +57,7 @@ export const HOST_OPERATION_OWNERSHIP = {
   quirkyd: 'host',
   orchestration: 'host',
   pairing: 'host',
+  pipeline: 'host',
   plugins: 'host',
   preflight: 'host',
   project: 'host',

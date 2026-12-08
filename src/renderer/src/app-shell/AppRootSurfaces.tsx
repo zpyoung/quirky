@@ -50,6 +50,9 @@ const NewWorkstreamDialog = lazy(() => import('../components/fork-workstreams/Ne
 const CloseWorkstreamDialog = lazy(
   () => import('../components/fork-workstreams/CloseWorkstreamDialog')
 )
+const ChangePipelineDialog = lazy(
+  () => import('../components/fork-workstreams/ChangePipelineDialog')
+)
 const PreservedBranchBatchReviewModal = lazy(
   () => import('../components/sidebar/PreservedBranchBatchReviewModal')
 )
@@ -324,6 +327,11 @@ export function AppRootSurfaces(props: {
         {activeModal === 'close-workstream' ? (
           <ModalBoundary boundaryId="modal.close-workstream" resetKey>
             <CloseWorkstreamDialog />
+          </ModalBoundary>
+        ) : null}
+        {activeModal === 'change-pipeline' ? (
+          <ModalBoundary boundaryId="modal.change-pipeline" resetKey>
+            <ChangePipelineDialog />
           </ModalBoundary>
         ) : null}
         {activeModal === 'preserved-branch-review' ? (

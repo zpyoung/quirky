@@ -40,7 +40,8 @@ export const AVATAR_ITEM_KIND_LABELS: Readonly<Record<InboxItemKind, string>> = 
 const FLOOR_LABELS = {
   'scope-change': 'changes scope',
   irreversible: "can't be undone",
-  approval: 'always comes to you'
+  approval: 'always comes to you',
+  'required-stage': 'required pipeline stage'
 } as const
 
 type CardOption = { id: string; label: string }
