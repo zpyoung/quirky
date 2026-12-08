@@ -34,7 +34,14 @@ export const AVATAR_ITEM_KIND_LABELS: Readonly<Record<InboxItemKind, string>> = 
   ask: 'Question',
   failed: 'Failed',
   finished: 'Finished',
-  reopened: 'Reopened'
+  reopened: 'Reopened',
+  permission: 'Permission prompt',
+  'chat-prompt': 'Chat prompt',
+  approval: 'Approval',
+  'agent-finished': 'Agent finished',
+  'ci-failing': 'Checks failing',
+  'pr-ready': 'PR ready to merge',
+  'pr-merged': 'PR merged'
 }
 
 const FLOOR_LABELS = {

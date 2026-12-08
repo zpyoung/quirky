@@ -75,6 +75,13 @@ function namedSource(kind: InboxItem['kind'], name: string): string {
     case 'failed':
     case 'finished':
     case 'reopened':
+    case 'permission':
+    case 'chat-prompt':
+    case 'approval':
+    case 'agent-finished':
+    case 'ci-failing':
+    case 'pr-ready':
+    case 'pr-merged':
       return avatarItemKindLabel(kind)
   }
 }

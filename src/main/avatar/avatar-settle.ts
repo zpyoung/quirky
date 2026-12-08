@@ -20,6 +20,7 @@ import {
   type RuleScope
 } from '../../shared/avatar/avatar-types'
 import type { AvatarRpcErrorCode } from '../../shared/rpc-contract/avatar-params'
+import { getNeedsYouLedger } from '../needs-you/needs-you-ledger'
 import { createTimeOrderedId } from '../time-ordered-id'
 import {
   AvatarGateError,
@@ -214,9 +215,11 @@ export class AvatarSettlement implements AvatarInHostPort {
     const [settled] = stores.inbox.transition([item.id], ['held', 'batched'], (current) => ({
       ...current,
       state: 'settled',
-      settledBy: { ruleId: rule.id, actions }
+      settledBy: { ruleId: rule.id, actions },
+      resolution: { by: 'rule', ruleId: rule.id, at: this.now() }
     }))
     await this.deps.hold.release([item.id], 'settled')
+    getNeedsYouLedger()?.publish(item.id)
     stores.log.append({
       kind: 'settled-for-you',
       target: null,
@@ -342,11 +345,16 @@ export class AvatarSettlement implements AvatarInHostPort {
     const [resolved] = stores.inbox.transition(
       [item.id],
       item.kind === 'reopened' ? [item.state] : ANSWERABLE_STATES,
-      (current) => ({ ...current, state: 'resolved' })
+      (current) => ({
+        ...current,
+        state: 'resolved',
+        resolution: current.resolution ?? { by: 'you', reason: 'answered', at: this.now() }
+      })
     )
     if (item.state === 'held') {
       await this.deps.hold.release([item.id], 'resolved-elsewhere')
     }
+    getNeedsYouLedger()?.publish(item.id)
     stores.log.append({
       kind: 'user-acted',
       target: null,
@@ -393,7 +401,8 @@ export class AvatarSettlement implements AvatarInHostPort {
       batchId: null,
       settledBy: original.settledBy,
       createdAt: now,
-      updatedAt: now
+      updatedAt: now,
+      ...(answered ? { resolution: { by: 'you', reason: 'answered', at: now } } : {})
     })
     stores.log.append({
       kind: 'user-acted',
@@ -405,6 +414,7 @@ export class AvatarSettlement implements AvatarInHostPort {
         ...(answered ? { answer: { optionId: params.optionId, text: params.text } } : {})
       }
     })
+    getNeedsYouLedger()?.publish(reopened.id)
     return { item: reopened }
   }
 

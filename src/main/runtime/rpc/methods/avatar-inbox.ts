@@ -1,4 +1,4 @@
-import { AVATAR_PRESENCE_TTL_MS } from '../../../../shared/avatar/avatar-types'
+import { AVATAR_PRESENCE_TTL_MS, isAvatarItemKind } from '../../../../shared/avatar/avatar-types'
 import {
   AvatarInboxPresenceParams,
   AvatarInboxReleaseParams,
@@ -111,7 +111,12 @@ export const AVATAR_INBOX_METHODS = [
       assertRuntimePaired(ctx)
       const { feed } = requireAvatarInbox(ctx.runtime)
       await new Promise<void>((resolve) => {
-        const stop = feed.subscribe(params.after, emit)
+        // an older paired desktop would read any other kind as an ask
+        const stop = feed.subscribe(params.after, (event) => {
+          if (event.kind !== 'item' || isAvatarItemKind(event.item.kind)) {
+            emit(event)
+          }
+        })
         subscriptionSeq += 1
         ctx.runtime.registerSubscriptionCleanup(
           `avatar-inbox-${ctx.connectionId ?? 'inproc'}-${subscriptionSeq}`,

@@ -176,6 +176,7 @@ export const NAMESPACE_DEFAULTS: Readonly<Record<string, MethodClass>> = {
   'agentSessionAttachment.': internal('chat attachment upload for desktop and mobile clients'),
   'avatar.': internal('avatar state for the desktop, phone and quirky avatar commands'),
   'avatarInbox.': internal('avatar inbox mirroring between paired desktops'),
+  'needsYou.': internal('the Needs you list for the desktop and phone'),
   'desktopBrowserBridge.': internal('desktop browser bridge handshake'),
   'layout.': internal('window layout stream and commands'),
   'mobileRelay.': internal('mobile relay projection'),

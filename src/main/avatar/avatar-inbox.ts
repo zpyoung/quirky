@@ -1,5 +1,6 @@
 import {
   AVATAR_BATCH_WINDOW_MS,
+  isAvatarItemKind,
   type AvatarLogEntry,
   type AvatarSessionState,
   type InboxBatch,
@@ -18,13 +19,15 @@ const OPEN_STATES: readonly InboxItemState[] = ['direct', 'held', 'batched', 'de
 /**
  * `avatar.state`: the session, every open item that needs judgment, and how many of them are
  * with you rather than the avatar. Held items are still the avatar's; informational ones never
- * need you.
+ * need you, and kinds only Needs you records are not the avatar's to see.
  */
 export function readAvatarState(
   session: AvatarSessionState,
   inbox: Pick<AvatarStores['inbox'], 'listByState'>
 ): { session: AvatarSessionState; needsYou: number; items: InboxItem[] } {
-  const items = inbox.listByState(OPEN_STATES).filter((item) => !item.informational)
+  const items = inbox
+    .listByState(OPEN_STATES)
+    .filter((item) => !item.informational && isAvatarItemKind(item.kind))
   return {
     session,
     needsYou: items.filter((item) => item.state !== 'held').length,
