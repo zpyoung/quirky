@@ -12,6 +12,46 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1208.0] - 2026-12-08
+
+### Added
+
+- Needs you: one list of everything Quirky's work is waiting on you for, on desktop and phone, with a
+  count in the title bar. It runs whether or not the avatar is on. Asks, decisions, approvals and
+  native chat permission prompts can be answered from the row, and irreversible ones make you review
+  them first. Updates such as failing CI or a finished agent are listed but don't count, and resolved
+  items stay under Recent for 7 days.
+- Workstream pipelines: apply an ordered set of stages to a workstream, each with its own agent,
+  gate, rounds and limits, and Quirky holds the workstream to them. Feature and Bug starters ship
+  with the app. Edit pipelines as YAML or on the Settings > Pipelines canvas, and follow stages from
+  the dashboard and the phone.
+- Type `@@` in a chat to ping another chat or terminal agent on the same host by its handle, and its
+  reply comes back to your chat. Agents can ping each other with `quirky chat ping`. The phone shows
+  pings and replies but can't send them.
+- The avatar can do much more: message agents and read their chats, answer questions your rules
+  cover, respond to tool approvals, coordinate work and handle housekeeping. Calls it can't trace to
+  your request or a confirmed rule are held for you. The phone now tells the host which chat you're
+  looking at, so the avatar doesn't talk over you.
+- Antigravity can be used as a consult peer. Its edits and other writes are refused, but a
+  workspace's own `.agents` hooks and MCP servers still run without asking.
+- A "Close workstream…" button on the workstream dashboard.
+
+### Changed
+
+- Only items that need an answer alert you now.
+
+### Fixed
+
+- The avatar now sees every rule listed for it, including each workstream's standing rules, and is
+  told when they change.
+- Closing a workstream that lives on a paired host now works from both the dashboard and the sidebar.
+
+### Removed
+
+- The title bar asks badge, the Activity page and badge, and the Questions panel. Needs you replaces
+  them.
+- The agent-finished and terminal-bell notifications, along with their settings toggles.
+
 ## [2026.1207.1] - 2026-12-07
 
 ### Added
