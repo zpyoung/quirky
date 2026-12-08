@@ -52,6 +52,7 @@ import { createStructuredSessionLaunchDirectorySlice } from './structured-sessio
 import { createStructuredChatSleptAtSlice } from './structured-chat-slept-at'
 import { createWorkspaceAttentionSlice } from './workspace-attention/workspace-attention-slice'
 import { createAsksSlice } from './fork-ask-question-tool/asks'
+import { createNeedsYouSlice } from './needs-you/needs-you-slice'
 import { createIssuesSlice } from './issues'
 import { createLoopsSlice } from '@/fork-loops/loops-slice'
 import { createWorkstreamsSlice } from '@/fork-workstreams/workstreams-slice'
@@ -119,6 +120,7 @@ export function createTestStore() {
     ...createWorkspaceAttentionSlice(...a),
     ...createIssuesSlice(...a),
     ...createAsksSlice(...a),
+    ...createNeedsYouSlice(...a),
     ...createLoopsSlice(...a),
     ...createWorkstreamsSlice(...a),
     ...createHeimdallFleetSlice(...a)

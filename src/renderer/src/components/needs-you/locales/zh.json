@@ -1,0 +1,153 @@
+{
+  "components": {
+    "needsYou": {
+      "floor": {
+        "irreversible": "不可撤销",
+        "scopeChange": "会改变范围",
+        "review": "决定前先查看",
+        "back": "所有项目",
+        "why": "为什么要求",
+        "requester": "它写的内容",
+        "details": "依据与后果"
+      },
+      "answer": "回答…",
+      "sent": "已发送“{{answer}}”。",
+      "sendFailed": "无法发送你的回答。",
+      "details": "详情",
+      "more": "更多…",
+      "reply": "回复…",
+      "approved": "已批准",
+      "approve": "批准",
+      "rejectEllipsis": "拒绝…",
+      "recommended": "推荐",
+      "note": "添加备注",
+      "notePlaceholder": "添加备注",
+      "sendAnswer": "发送回答",
+      "collapse": "收起",
+      "rejectReason": "为什么不行？",
+      "rejectReasonPlaceholder": "为什么不行？来源会读取这条说明。",
+      "rejected": "已拒绝",
+      "sendRejection": "发送拒绝",
+      "sentAsk": "已发送回答。",
+      "askGone": "该问题已不再等待。",
+      "empty": {
+        "agents_one": "{{count}} 个智能体在工作",
+        "agents_other": "{{count}} 个智能体在工作",
+        "projects_one": "涉及 {{count}} 个项目",
+        "projects_other": "涉及 {{count}} 个项目",
+        "title": "没有需要你处理的事项",
+        "status": "{{agents}}，{{projects}}。",
+        "lastAnswered": "你上次回答是在{{ago}}。",
+        "openRecent": "打开最近记录"
+      },
+      "banner": {
+        "noContact": "与 {{host}} 失去联系",
+        "noContactAt": "与 {{host}} 失去联系。上次联系：{{ago}}。",
+        "noContactDetail": "它重新连接后，其项目会再次显示。其上的工作可能仍在运行。",
+        "olderUnknown": "{{host}} 运行的是旧版 Quirky。这里只显示它待处理的提问。",
+        "older": "{{host}} 运行的是 Quirky {{version}}。这里只显示它待处理的提问。",
+        "olderDetail": "更新后即可查看权限、决定和更新。"
+      },
+      "clearFailed": "无法清除该更新。",
+      "waiting": "等你处理",
+      "oldestFirst": "最早的在前",
+      "held": {
+        "title": "化身正在查看",
+        "note": "尚未计入",
+        "tag": "化身正在处理",
+        "hint": "在这里回答会从化身手中接过。"
+      },
+      "updates": "更新",
+      "clearAll": "全部清除",
+      "title": "需要你",
+      "recent": {
+        "tab": "最近",
+        "today": "今天",
+        "yesterday": "昨天",
+        "emptyTitle": "最近 7 天没有记录",
+        "loading": "正在加载…",
+        "emptyDetail": "已回答和已清除的项目会连同回答及回答者显示在这里。",
+        "answered": "已回答",
+        "cleared": "已清除",
+        "opened": "你打开时",
+        "checksGreen": "检查已通过",
+        "cancelled": "已取消",
+        "withdrawn": "已撤回",
+        "timedOut": "已超时",
+        "sourceGone": "其来源已不存在",
+        "resolved": "已解决"
+      },
+      "cancelFailed": "无法在来源处取消。",
+      "moreActions": "更多操作",
+      "count": {
+        "none": "没有需要你处理的事项",
+        "one": "{{count}} 项需要你",
+        "other": "{{count}} 项需要你",
+        "tooltip": "打开“需要你”"
+      },
+      "fixPrompt": "这些检查在此分支上失败。请找出原因并修复。\n\n{{checks}}",
+      "askAgentToFix": "请智能体修复",
+      "done": "完成",
+      "late": {
+        "phone": "已在手机上回答。",
+        "phoneWith": "已在手机上回答：{{answer}}",
+        "terminal": "已在终端中回答。",
+        "terminalWith": "已在终端中回答：{{answer}}",
+        "chat": "已在聊天中回答。",
+        "chatWith": "已在聊天中回答：{{answer}}",
+        "elsewhere": "已在另一个窗口中回答。",
+        "elsewhereWith": "已在另一个窗口中回答：{{answer}}",
+        "avatar": "化身已回答。",
+        "avatarWith": "化身已回答：{{answer}}",
+        "gone": "它已经结束。"
+      },
+      "glyph": {
+        "failed": "失败",
+        "merged": "已合并",
+        "ready": "可合并",
+        "finished": "已完成"
+      },
+      "cancel": {
+        "question": "取消提问",
+        "loop": "停止循环",
+        "agent": "停止智能体",
+        "chat": "停止聊天"
+      },
+      "goTo": {
+        "workstream": "前往工作流",
+        "loop": "前往循环",
+        "watcher": "前往监视器",
+        "pr": "前往 PR",
+        "chat": "打开聊天",
+        "terminal": "前往终端",
+        "default": "前往来源"
+      },
+      "surface": {
+        "phone": "手机",
+        "terminal": "终端",
+        "chat": "聊天",
+        "desktop": "桌面"
+      },
+      "answerer": {
+        "you": "你 · {{surface}}",
+        "avatar": "化身",
+        "rule": "化身 · 规则"
+      },
+      "host": {
+        "thisComputer": "这台电脑"
+      },
+      "wait": {
+        "seconds": "{{count}} 秒",
+        "minutes": "{{count}} 分钟",
+        "hours": "{{count}} 小时",
+        "days": "{{count}} 天"
+      },
+      "ago": {
+        "justNow": "刚刚",
+        "minutes": "{{count}} 分钟前",
+        "hours": "{{count}} 小时前",
+        "days": "{{count}} 天前"
+      }
+    }
+  }
+}

@@ -66,7 +66,6 @@ export function normalizeRightSidebarTab(tab: unknown): PersistedState['ui']['ri
     tab === 'search' ||
     tab === 'vault' ||
     tab === 'session-info' ||
-    tab === 'ask' ||
     tab === 'workspaces' ||
     tab === 'pr-checks' ||
     tab === 'source-control' ||
@@ -74,9 +73,14 @@ export function normalizeRightSidebarTab(tab: unknown): PersistedState['ui']['ri
     tab === 'ports' ||
     tab === 'workstream' ||
     tab === 'issues' ||
-    tab === 'avatar'
+    tab === 'avatar' ||
+    tab === 'needs-you'
   ) {
     return tab
+  }
+  // Why: the Questions tab folded into Needs you; a persisted 'ask' selection should land on it.
+  if (tab === 'ask') {
+    return 'needs-you'
   }
   // Why: Issues replaced the Ledger tab; a persisted 'ledger' selection should land on it.
   if (tab === 'ledger') {

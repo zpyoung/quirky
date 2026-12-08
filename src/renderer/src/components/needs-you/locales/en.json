@@ -1,0 +1,153 @@
+{
+  "components": {
+    "needsYou": {
+      "floor": {
+        "irreversible": "Irreversible",
+        "scopeChange": "Changes scope",
+        "review": "Review before deciding",
+        "back": "All items",
+        "why": "Why it asks",
+        "requester": "What it wrote",
+        "details": "Evidence and consequence"
+      },
+      "answer": "Answer…",
+      "sent": "Sent “{{answer}}”.",
+      "sendFailed": "Couldn't send your answer.",
+      "details": "Details",
+      "more": "More…",
+      "reply": "Reply…",
+      "approved": "Approved",
+      "approve": "Approve",
+      "rejectEllipsis": "Reject…",
+      "recommended": "Recommended",
+      "note": "Add a note",
+      "notePlaceholder": "Add a note",
+      "sendAnswer": "Send answer",
+      "collapse": "Collapse",
+      "rejectReason": "Why not?",
+      "rejectReasonPlaceholder": "Why not? The source reads this.",
+      "rejected": "Rejected",
+      "sendRejection": "Send rejection",
+      "sentAsk": "Sent your answer.",
+      "askGone": "That question is no longer waiting.",
+      "empty": {
+        "agents_one": "{{count}} agent working",
+        "agents_other": "{{count}} agents working",
+        "projects_one": "across {{count}} project",
+        "projects_other": "across {{count}} projects",
+        "title": "Nothing needs you",
+        "status": "{{agents}} {{projects}}.",
+        "lastAnswered": "You last answered {{ago}}.",
+        "openRecent": "Open Recent"
+      },
+      "banner": {
+        "noContact": "No contact with {{host}}",
+        "noContactAt": "No contact with {{host}}. Last contact {{ago}}.",
+        "noContactDetail": "Its items show again when it reconnects. Work on it may still be running.",
+        "olderUnknown": "{{host}} runs an older Quirky. Only its pending asks show here.",
+        "older": "{{host}} runs Quirky {{version}}. Only its pending asks show here.",
+        "olderDetail": "Update it to see permissions, decisions and updates."
+      },
+      "clearFailed": "Couldn't clear that update.",
+      "waiting": "Waiting on you",
+      "oldestFirst": "oldest first",
+      "held": {
+        "title": "Avatar is looking at",
+        "note": "not counted yet",
+        "tag": "Avatar is on it",
+        "hint": "Answering here takes it from the avatar."
+      },
+      "updates": "Updates",
+      "clearAll": "Clear all",
+      "title": "Needs you",
+      "recent": {
+        "tab": "Recent",
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "emptyTitle": "Nothing in the last 7 days",
+        "loading": "Loading…",
+        "emptyDetail": "Answered and cleared items show here with the answer and who gave it.",
+        "answered": "Answered",
+        "cleared": "Cleared",
+        "opened": "when you opened it",
+        "checksGreen": "checks passed",
+        "cancelled": "Cancelled",
+        "withdrawn": "Withdrawn",
+        "timedOut": "it timed out",
+        "sourceGone": "its source is gone",
+        "resolved": "Resolved"
+      },
+      "cancelFailed": "Couldn't cancel it at its source.",
+      "moreActions": "More actions",
+      "count": {
+        "none": "Nothing needs you",
+        "one": "{{count}} needs you",
+        "other": "{{count}} need you",
+        "tooltip": "Open Needs you"
+      },
+      "fixPrompt": "These checks are failing on this branch. Find the cause and fix it.\n\n{{checks}}",
+      "askAgentToFix": "Ask an agent to fix",
+      "done": "Done",
+      "late": {
+        "phone": "Answered on your phone.",
+        "phoneWith": "Answered on your phone: {{answer}}",
+        "terminal": "Answered in the terminal.",
+        "terminalWith": "Answered in the terminal: {{answer}}",
+        "chat": "Answered in the chat.",
+        "chatWith": "Answered in the chat: {{answer}}",
+        "elsewhere": "Answered in another window.",
+        "elsewhereWith": "Answered in another window: {{answer}}",
+        "avatar": "The avatar answered it.",
+        "avatarWith": "The avatar answered: {{answer}}",
+        "gone": "It already ended."
+      },
+      "glyph": {
+        "failed": "Failed",
+        "merged": "Merged",
+        "ready": "Ready to merge",
+        "finished": "Finished"
+      },
+      "cancel": {
+        "question": "Cancel the question",
+        "loop": "Stop loop",
+        "agent": "Stop agent",
+        "chat": "Stop chat"
+      },
+      "goTo": {
+        "workstream": "Go to workstream",
+        "loop": "Go to loop",
+        "watcher": "Go to watcher",
+        "pr": "Go to PR",
+        "chat": "Open chat",
+        "terminal": "Go to terminal",
+        "default": "Go to source"
+      },
+      "surface": {
+        "phone": "phone",
+        "terminal": "terminal",
+        "chat": "chat",
+        "desktop": "desktop"
+      },
+      "answerer": {
+        "you": "You · {{surface}}",
+        "avatar": "Avatar",
+        "rule": "Avatar · rule"
+      },
+      "host": {
+        "thisComputer": "This computer"
+      },
+      "wait": {
+        "seconds": "{{count}}s",
+        "minutes": "{{count}}m",
+        "hours": "{{count}}h",
+        "days": "{{count}}d"
+      },
+      "ago": {
+        "justNow": "just now",
+        "minutes": "{{count}}m ago",
+        "hours": "{{count}}h ago",
+        "days": "{{count}}d ago"
+      }
+    }
+  }
+}
