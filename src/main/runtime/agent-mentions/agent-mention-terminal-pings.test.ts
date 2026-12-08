@@ -454,6 +454,8 @@ describe('AgentMentionTerminalPings onSettled', () => {
       pingId: 'ping_1',
       onSettled: onSettled('ping_1')
     })
+    // the poll must see ping_0's turn, or ping_1 waits out the post-type fallback
+    await pings.flushHeld()
     setStatus('idle')
     await pings.flushHeld()
     await pings.flushHeld()
