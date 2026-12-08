@@ -94,7 +94,11 @@ export function registerWorkstreamPipelines(args: {
   const userDataDir = dirname(store.getDataFile())
 
   const pipelineStore = new PipelineStore(() => store.getSettings().workspaceDir)
-  pipelineStore.watch()
+  try {
+    pipelineStore.watch()
+  } catch (error) {
+    console.warn('[pipelines] could not watch pipelines directory', error)
+  }
   pipelineStore.onChanged(() => {
     if (!isServeMode) {
       sendToTrustedUIRenderer(PIPELINES_CHANGED_CHANNEL, undefined)

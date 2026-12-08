@@ -587,7 +587,8 @@ describe('PipelineGateRunner', () => {
       stage: makeStage({
         kind: 'evidence',
         check: 'shell',
-        command: 'git commit --allow-empty -m "moved" && echo "unrestored" > tracked.txt',
+        command:
+          'git -c user.name=Test -c user.email=test@example.com commit --allow-empty -m "moved" && echo "unrestored" > tracked.txt',
         timeoutSeconds: 10,
         attempts: 3
       }),
