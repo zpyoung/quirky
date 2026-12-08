@@ -3,6 +3,7 @@ import {
   filesystemPathToFileUri,
   fileUriToFilesystemPath
 } from '../../../../shared/file-uri-path'
+import { parseLineHashFragment } from '../../../../shared/file-link-location'
 import {
   isWindowsAbsolutePathLike,
   relativePathInsideRoot
@@ -79,23 +80,6 @@ function extractTrailingLineCol(path: string): { path: string; line?: number; co
   }
 }
 
-// Parse `#L10` / `#L10C5` anchor (case-insensitive). Non-matching fragments
-// (e.g., `#heading`) return undefined so they flow through as normal links.
-function extractHashLineCol(hash: string): { line?: number; column?: number } {
-  if (!hash) {
-    return {}
-  }
-  const trimmed = hash.startsWith('#') ? hash.slice(1) : hash
-  const match = /^L(\d+)(?:C(\d+))?$/i.exec(trimmed)
-  if (!match) {
-    return {}
-  }
-  return {
-    line: Number(match[1]),
-    column: match[2] ? Number(match[2]) : undefined
-  }
-}
-
 function resolveRelativeToSource(rawHref: string, sourceFilePath: string): URL | null {
   try {
     if (isWindowsAbsolutePathLike(rawHref)) {
@@ -143,11 +127,10 @@ export function resolveMarkdownLinkTarget(
     return null
   }
 
-  // Why: hash-based line anchor takes precedence; fall back to trailing
-  // `:line:col` syntax only if no hash anchor was found.
-  const hashParsed = extractHashLineCol(resolved.hash)
-  let line = hashParsed.line
-  let column = hashParsed.column
+  // Leave non-line fragments such as heading anchors available to normal link handling.
+  const hashParsed = parseLineHashFragment(resolved.hash)
+  let line = hashParsed?.line ?? undefined
+  let column = hashParsed?.column ?? undefined
 
   let pathForClassification = rawAbsolutePath
   if (line === undefined) {

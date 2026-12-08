@@ -18,7 +18,6 @@ import {
 } from './markdown-preview-links'
 import {
   cancelMarkdownPreviewEditorRevealFrames,
-  parseMarkdownPreviewLineTarget,
   requestMarkdownPreviewEditorRevealFrame
 } from './markdown-preview-editor-reveal'
 import {
@@ -117,7 +116,7 @@ export async function handleMarkdownPreviewLinkClick({
   const lineTarget =
     classifiedFileTarget?.line !== undefined
       ? { line: classifiedFileTarget.line, column: classifiedFileTarget.column }
-      : parseMarkdownPreviewLineTarget(target.hash)
+      : null
 
   // Why: same-file anchors need no ownership resolution.
   if (absolutePath === filePath && target.hash && !lineTarget) {
