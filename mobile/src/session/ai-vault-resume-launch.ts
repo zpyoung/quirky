@@ -16,6 +16,7 @@ import {
   resolveTuiAgentLaunchArgs,
   resolveTuiAgentLaunchEnv
 } from '../../../src/shared/tui-agent-launch-defaults'
+import { managedDataAccountResumeEnv } from '../../../src/shared/managed-data-account-resume'
 import { normalizeAiVaultResumeFilePath } from '../../../src/shared/ai-vault-resume-path'
 import type { TuiAgent } from '../../../src/shared/tui-agent'
 import { parseWslUncPath } from '../../../src/shared/wsl-paths'
@@ -105,7 +106,10 @@ export function buildMobileAiVaultResumeLaunch(args: {
       platform: args.hostPlatform,
       shell,
       agentArgs: resolveTuiAgentLaunchArgs(args.session.agent, args.settings?.agentDefaultArgs),
-      agentEnv: resolveTuiAgentLaunchEnv(args.session.agent, args.settings?.agentDefaultEnv),
+      agentEnv: {
+        ...resolveTuiAgentLaunchEnv(args.session.agent, args.settings?.agentDefaultEnv),
+        ...managedDataAccountResumeEnv(args.session)
+      },
       ...(args.session.agent === 'omp' && resumeFilePath
         ? { ompResumeFilePath: resumeFilePath }
         : {})

@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { managedOpenCodeAccountDataDirs } from '../opencode/opencode-managed-account-data-dirs'
 import { claudeProfileHistoryDirs } from '../claude-accounts/claude-profile-installed-router'
 import {
   clearAiVaultBackgroundRestartCircuit,
@@ -78,7 +79,10 @@ export function configureAiVaultSessionSources(next: AiVaultSessionSources): voi
  */
 export async function localAiVaultScanRoots(): Promise<
   Required<Pick<AiVaultScanOptions, 'additionalCodexSessionsDirs' | 'wslHomeDirs'>> &
-    Pick<AiVaultScanOptions, 'executionHostId' | 'claudeProfileProjectsDirs'>
+    Pick<
+      AiVaultScanOptions,
+      'executionHostId' | 'claudeProfileProjectsDirs' | 'opencodeAccountDataDirs'
+    >
 > {
   return {
     additionalCodexSessionsDirs: configuredAdditionalCodexHomePaths().map((homePath) =>
@@ -87,6 +91,7 @@ export async function localAiVaultScanRoots(): Promise<
     wslHomeDirs: [],
     // Why: the scan runs in a worker or child process, which has no account router.
     claudeProfileProjectsDirs: claudeProfileHistoryDirs('projects'),
+    opencodeAccountDataDirs: managedOpenCodeAccountDataDirs(),
     // Why: this scan is always host-local; callers addressing this host by a
     // runtime id get the result restamped at the RPC edge, never rescanned.
     executionHostId: LOCAL_EXECUTION_HOST_ID
