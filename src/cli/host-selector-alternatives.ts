@@ -129,13 +129,17 @@ export async function fetchSshTargetSummaries<T extends { id: string }>(
 
 // Why: only display identity crosses this boundary — the RPC deliberately withholds addresses
 // and credentials — and an enumeration failure must never mask the error we are explaining.
-export async function listSshTargets(client: RuntimeClient): Promise<SshTargetSummary[]> {
+async function readSshTargetSummaries(client: RuntimeClient) {
   try {
-    const { targets, legacy } = await fetchSshTargetSummaries<SshTargetSummary>(client)
-    return legacy ? await enrichLegacySshTargetStates(client, targets) : targets
+    return await fetchSshTargetSummaries<SshTargetSummary>(client)
   } catch {
-    return []
+    return { targets: [], legacy: false }
   }
+}
+
+export async function listSshTargets(client: RuntimeClient): Promise<SshTargetSummary[]> {
+  const { targets, legacy } = await readSshTargetSummaries(client)
+  return legacy ? await enrichLegacySshTargetStates(client, targets) : targets
 }
 
 async function enrichLegacySshTargetStates(
@@ -176,18 +180,19 @@ async function enrichLegacySshTargetStates(
 export async function resolveSshHostTargetId(
   client: RuntimeClient,
   targetId: string,
-  environments: readonly EnvironmentSummary[],
+  readEnvironments: () => Promise<EnvironmentSummary[]>,
   flagSpelling = `--host ssh:${targetId}`,
   // A bare name was also tried as this machine and as a paired server, so say "host".
   bareName = false
 ): Promise<string> {
-  const targets = await listSshTargets(client)
+  const { targets, legacy } = await readSshTargetSummaries(client)
   const matched = findSshTargetByName(targets, targetId)
   if (matched) {
     return matched.id
   }
   const { RuntimeClientError } = await import('./runtime/types.js')
-  const ambiguous = ambiguousSshTargets(targets, targetId)
+  const diagnosticTargets = legacy ? await enrichLegacySshTargetStates(client, targets) : targets
+  const ambiguous = ambiguousSshTargets(diagnosticTargets, targetId)
   if (ambiguous.length > 0) {
     throw new RuntimeClientError(
       'invalid_argument',
@@ -198,13 +203,14 @@ export async function resolveSshHostTargetId(
       }
     )
   }
+  const environments = await readEnvironments()
   throw new RuntimeClientError(
     'invalid_argument',
     bareName
       ? `Unknown host in ${flagSpelling}: it is not this machine or a paired Quirky server the command can use, and the connected Quirky host has no SSH target named ${targetId}. Run \`quirky host list\` to see every name.`
       : `Unknown SSH target in ${flagSpelling}: this Quirky host has no SSH target named or with id ${targetId}.`,
     {
-      knownSshTargets: targets,
+      knownSshTargets: diagnosticTargets,
       knownEnvironments: environments,
       nextSteps: [
         ...crossKindNextSteps(targetId, { sshTargets: targets, environments }, 'ssh'),
