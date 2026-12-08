@@ -6,10 +6,10 @@ import {
   type GitHubRepoSlugCacheEntry
 } from './github-project-repo-match'
 
-type Row = { id: number; content: { repository?: string | null } }
+type Row = { id: number; itemType: string; content: { repository?: string | null } }
 
 function rowsFor(repositories: readonly (string | null | undefined)[]): Row[] {
-  return repositories.map((repository, id) => ({ id, content: { repository } }))
+  return repositories.map((repository, id) => ({ id, itemType: 'ISSUE', content: { repository } }))
 }
 
 describe('project repository matching within one row projection', () => {

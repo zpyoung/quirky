@@ -75,11 +75,13 @@ describe('GitHub project repo matching', () => {
     ).toBeNull()
   })
 
-  it('filters project rows to rows backed by open repositories', () => {
+  it('keeps draft and restricted items while filtering repository-backed rows', () => {
     const rows = [
-      { id: 'row-1', content: { repository: 'stablyai/quirky' } },
-      { id: 'row-2', content: { repository: 'other/missing' } },
-      { id: 'row-3', content: { repository: null } }
+      { id: 'row-1', itemType: 'ISSUE', content: { repository: 'stablyai/quirky' } },
+      { id: 'row-2', itemType: 'ISSUE', content: { repository: 'other/missing' } },
+      { id: 'row-3', itemType: 'REDACTED', content: { repository: null } },
+      { id: 'row-4', itemType: 'ISSUE', content: { repository: null } },
+      { id: 'row-5', itemType: 'DRAFT_ISSUE', content: { repository: null } }
     ]
 
     expect(
@@ -89,7 +91,7 @@ describe('GitHub project repo matching', () => {
           repository: { owner: 'stablyai', repo: 'quirky' }
         }
       }).map((row) => row.id)
-    ).toEqual(['row-1'])
+    ).toEqual(['row-1', 'row-3', 'row-5'])
   })
 
   it('matches same-named repositories only on the active Project host', () => {
