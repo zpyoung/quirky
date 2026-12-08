@@ -87,6 +87,7 @@
       },
       "fixPrompt": "Estas comprobaciones fallan en esta rama. Encuentra la causa y corrígela.\n\n{{checks}}",
       "askAgentToFix": "Pedir a un agente que lo arregle",
+      "failedChecksUnknown": "Abre la PR para ver qué comprobaciones fallaron",
       "done": "Hecho",
       "late": {
         "phone": "Respondido en tu teléfono.",

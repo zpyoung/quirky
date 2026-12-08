@@ -20,6 +20,7 @@ import {
   type RuleScope
 } from '../../shared/avatar/avatar-types'
 import type { AvatarRpcErrorCode } from '../../shared/rpc-contract/avatar-params'
+import type { NeedsYouResolution } from '../../shared/needs-you/needs-you-types'
 import { getNeedsYouLedger } from '../needs-you/needs-you-ledger'
 import { createTimeOrderedId } from '../time-ordered-id'
 import {
@@ -198,6 +199,10 @@ export class AvatarSettlement implements AvatarInHostPort {
     ) {
       throw cannotSettle('not-forwarded', { itemId: item.id })
     }
+    const resolution: NeedsYouResolution = { by: 'rule', ruleId: rule.id, at: this.now() }
+    if (!this.claimItem(item.id, ['held', 'batched'], resolution)) {
+      throw cannotSettle('item-not-open', { itemId: item.id })
+    }
     let actions: string[]
     try {
       actions = await runItemAction(
@@ -207,6 +212,7 @@ export class AvatarSettlement implements AvatarInHostPort {
         'settle'
       )
     } catch (error) {
+      this.releaseClaim(item.id, ['held', 'batched'], resolution)
       if (error instanceof AvatarItemActionError) {
         throw cannotSettle(error.reason, { itemId: item.id })
       }
@@ -216,7 +222,7 @@ export class AvatarSettlement implements AvatarInHostPort {
       ...current,
       state: 'settled',
       settledBy: { ruleId: rule.id, actions },
-      resolution: { by: 'rule', ruleId: rule.id, at: this.now() }
+      resolution: current.resolution ?? resolution
     }))
     await this.deps.hold.release([item.id], 'settled')
     getNeedsYouLedger()?.publish(item.id)
@@ -333,24 +339,33 @@ export class AvatarSettlement implements AvatarInHostPort {
       ...(params.optionId === undefined ? {} : { optionId: params.optionId }),
       ...(params.text === undefined ? {} : { text: params.text })
     }
+    const answerableFrom = item.kind === 'reopened' ? [item.state] : ANSWERABLE_STATES
+    const claimed: NeedsYouResolution = { by: 'you', reason: 'answered', at: this.now() }
+    const ownsClaim = (item.resolution ?? null) === null
+    if (
+      ownsClaim ? !this.claimItem(item.id, answerableFrom, claimed) : item.resolution?.by !== 'you'
+    ) {
+      throw new AvatarSettlementError('item_state', 'That item is already settled or resolved.', {
+        state: item.state
+      })
+    }
     let actions: string[]
     try {
       actions = await runItemAction(run, item, answer, 'user')
     } catch (error) {
+      if (ownsClaim) {
+        this.releaseClaim(item.id, answerableFrom, claimed)
+      }
       if (error instanceof AvatarItemActionError) {
         throw new AvatarSettlementError('item_state', error.message, { reason: error.reason })
       }
       throw error
     }
-    const [resolved] = stores.inbox.transition(
-      [item.id],
-      item.kind === 'reopened' ? [item.state] : ANSWERABLE_STATES,
-      (current) => ({
-        ...current,
-        state: 'resolved',
-        resolution: current.resolution ?? { by: 'you', reason: 'answered', at: this.now() }
-      })
-    )
+    const [resolved] = stores.inbox.transition([item.id], answerableFrom, (current) => ({
+      ...current,
+      state: 'resolved',
+      resolution: current.resolution ?? claimed
+    }))
     if (item.state === 'held') {
       await this.deps.hold.release([item.id], 'resolved-elsewhere')
     }
@@ -454,6 +469,39 @@ export class AvatarSettlement implements AvatarInHostPort {
     if (this.deps.stores.rules.remove(params.ruleId) === null) {
       throw new AvatarSettlementError('rule_not_found', `No live rule ${params.ruleId}.`)
     }
+  }
+
+  /**
+   * Takes an open item before its action runs, so a user answer and an avatar settlement cannot
+   * both act on it. The first claim wins; the transition runs in one transaction.
+   */
+  private claimItem(
+    itemId: string,
+    from: readonly InboxItemState[],
+    resolution: NeedsYouResolution
+  ): boolean {
+    let won = false
+    this.deps.stores.inbox.transition([itemId], from, (current) => {
+      if ((current.resolution ?? null) !== null) {
+        return current
+      }
+      won = true
+      return { ...current, resolution }
+    })
+    return won
+  }
+
+  /** Gives back a claim whose action failed, so the item can be answered or settled again. */
+  private releaseClaim(
+    itemId: string,
+    from: readonly InboxItemState[],
+    resolution: NeedsYouResolution
+  ): void {
+    this.deps.stores.inbox.transition([itemId], from, (current) =>
+      current.resolution?.by === resolution.by && current.resolution.at === resolution.at
+        ? { ...current, resolution: null }
+        : current
+    )
   }
 
   private requireItem(itemId: string): InboxItem {

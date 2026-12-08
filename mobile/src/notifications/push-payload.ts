@@ -11,6 +11,7 @@ export type QuirkyPushPayload = {
   readonly worktreeId?: string
   readonly workstreamId?: string
   readonly executionHost?: string
+  readonly needsYouItemId?: string
 }
 
 function readString(value: unknown): string | undefined {
@@ -42,6 +43,7 @@ export function readQuirkyPushPayload(data: unknown): QuirkyPushPayload | null {
     paneKey: readString(record.paneKey),
     worktreeId: readString(record.worktreeId),
     workstreamId: readString(record.workstreamId),
-    executionHost: readString(record.executionHost)
+    executionHost: readString(record.executionHost),
+    needsYouItemId: readString(record.needsYouItemId)
   }
 }

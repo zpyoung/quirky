@@ -66,8 +66,8 @@ export function describeOutcome(outcome: NeedsYouActionOutcome): {
 /**
  * One blocking item: wait time first, its origin, what it asks, then the controls its answer shape
  * calls for. Irreversible items offer only Review before deciding; terminal permission prompts show
- * the command and Go to terminal. A held item is shown without controls, and one that just ended
- * says who answered it.
+ * the command and Go to terminal. A held item carries an "Avatar is on it" tag above the same
+ * controls, since it stays answerable by you, and one that just ended says who answered it.
  */
 export function NeedsYouRow({
   row,
@@ -149,10 +149,9 @@ export function NeedsYouRow({
         ) : null}
         {row.ended ? (
           <Text style={styles.message}>{resolutionSummary(item.resolution)}</Text>
-        ) : held ? (
-          <Text style={styles.heldTag}>Avatar is on it</Text>
         ) : (
           <>
+            {held ? <Text style={styles.heldTag}>Avatar is on it</Text> : null}
             {item.floor !== null && needsFloorReview(item) ? (
               <View style={styles.actions}>
                 <View style={styles.badge}>

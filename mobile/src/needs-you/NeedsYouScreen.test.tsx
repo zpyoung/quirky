@@ -377,4 +377,47 @@ describe('NeedsYouScreen', () => {
       text: 'keep the fix commits separate'
     })
   })
+
+  it('keeps a held item answerable, and lets its floor detail open (T3, T4)', async () => {
+    const buildBox = fakeHost('host-a', { capabilities: ['needs-you.v1'] })
+    const heldDecision = inboxItem('itm_hd', 'workstream-decision', 'Pick a cache layer', {
+      state: 'held',
+      answerOptions: [
+        { id: 'redis', label: 'Redis' },
+        { id: 'memory', label: 'In memory' }
+      ]
+    })
+    const heldFloor = inboxItem('itm_hf', 'heimdall-approval', 'Drop the staging table', {
+      state: 'held',
+      floor: 'irreversible',
+      answerOptions: [{ id: 'approve', label: 'Drop the staging table' }]
+    })
+    mocks.answer.mockResolvedValue({ kind: 'done', item: needsYouItemView(heldDecision) })
+    render()
+    await settle()
+    publish(buildBox, [heldDecision, heldFloor])
+
+    expect(texts().filter((text) => text === 'Avatar is on it')).toHaveLength(2)
+    await press('Redis')
+    expect(mocks.answer).toHaveBeenCalledWith(buildBox.client, 'itm_hd', { optionId: 'redis' })
+
+    await press('Review before deciding')
+    expect(tree.root.findAll((node) => node.props.testID === 'needs-you-floor-detail')).not.toEqual(
+      []
+    )
+  })
+
+  it('names the action on an irreversible approve button that has no option label (S3)', async () => {
+    const buildBox = fakeHost('host-a', { capabilities: ['needs-you.v1'] })
+    const floor = inboxItem('itm_force', 'heimdall-approval', 'Force-push to PR #418', {
+      floor: 'irreversible'
+    })
+    render()
+    await settle()
+    publish(buildBox, [floor])
+
+    await press('Review before deciding')
+    expect(button('Force-push to PR #418')).toBeDefined()
+    expect(button('Approve')).toBeUndefined()
+  })
 })

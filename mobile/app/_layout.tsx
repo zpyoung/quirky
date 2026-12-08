@@ -12,10 +12,7 @@ import * as Linking from 'expo-linking'
 import { colors } from '../src/theme/mobile-theme'
 import { QuirkyLogo } from '../src/components/QuirkyLogo'
 import { RpcClientProvider } from '../src/transport/client-context'
-import {
-  getNotificationNavigationTarget,
-  withNeedsYouItemId
-} from '../src/notifications/notification-routing'
+import { getNotificationNavigationTarget } from '../src/notifications/notification-routing'
 import { useOpenNotificationRoute } from '../src/notifications/use-open-notification-route'
 import {
   isRemotePushTrigger,
@@ -144,7 +141,7 @@ export default function RootLayout() {
         hosts ?? [],
         isRemotePushTrigger(notification.request.trigger)
       )
-      return getNotificationNavigationTarget(withNeedsYouItemId(routeData, data), {
+      return getNotificationNavigationTarget(routeData, {
         knownHostIds: hosts ? new Set(hosts.map((host) => host.id)) : undefined,
         credentialStatusByHostId: hosts
           ? new Map(hosts.map((host) => [host.id, host.credentialStatus]))
