@@ -167,6 +167,8 @@ describe.skipIf(process.platform !== 'darwin')('terminal host assembly', () => {
     // Some packaged node-pty copies ship spawn-helper without its execute bit.
     writeFileSync(join(nodePty, 'build', 'Release', 'spawn-helper'), 'helper', { mode: 0o644 })
     writeFileSync(join(nodePty, 'src', 'unix.cc'), 'source')
+    mkdirSync(join(resources, 'bin'), { recursive: true })
+    writeFileSync(join(resources, 'bin', 'quirky-terminal-host'), 'rust-host', { mode: 0o644 })
     writeFileSync(join(root, 'node'), 'pinned-node', { mode: 0o644 })
     writeFileSync(join(root, 'icon.icns'), 'icon')
   })
@@ -188,6 +190,8 @@ describe.skipIf(process.platform !== 'darwin')('terminal host assembly', () => {
     expect(readFileSync(paths.executable, 'utf8')).toBe('pinned-node')
     expect(statSync(paths.executable).mode & 0o777).toBe(0o755)
     expect(statSync(paths.spawnHelper).mode & 0o777).toBe(0o755)
+    expect(readFileSync(paths.terminalHostBin, 'utf8')).toBe('rust-host')
+    expect(statSync(paths.terminalHostBin).mode & 0o777).toBe(0o755)
     expect(readFileSync(paths.entry, 'utf8')).toBe('entry')
     expect(existsSync(join(paths.daemon, 'out', 'main', 'chunks', 'protocol.js'))).toBe(true)
     expect(readFileSync(paths.outPackageJson, 'utf8')).toBe('{"type":"commonjs"}')

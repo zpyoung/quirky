@@ -1,0 +1,58 @@
+name: Rust native checks
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'native/**/*.rs'
+      - 'native/**/Cargo.toml'
+      - 'native/**/Cargo.lock'
+      - 'config/scripts/rust-clippy.mjs'
+      - 'config/scripts/rust-binary-build.mjs'
+      - 'config/scripts/build-rust-helpers-macos.mjs'
+      - '.github/workflows/rust-native.yml'
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - 'native/**/*.rs'
+      - 'native/**/Cargo.toml'
+      - 'native/**/Cargo.lock'
+      - 'config/scripts/rust-clippy.mjs'
+      - 'config/scripts/rust-binary-build.mjs'
+      - 'config/scripts/build-rust-helpers-macos.mjs'
+      - '.github/workflows/rust-native.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rust-native-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  rust:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Set up Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            native/quirky-sidecar/target
+            native/quirky-terminal-host/target
+          key: rust-native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('native/**/Cargo.lock') }}
+          restore-keys: |
+            rust-native-${{ runner.os }}-${{ runner.arch }}-
+      - name: Run Clippy and Rust tests
+        run: node config/scripts/rust-clippy.mjs --require-toolchain --test
+      - name: Build release Rust helpers
+        run: node config/scripts/build-rust-helpers-macos.mjs

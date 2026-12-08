@@ -41,7 +41,8 @@ jobs:
               ['ci-cache-warmup-platforms', 'ci-cache-warmup-platforms.yml'],
               ['pi-owner-runtime', 'pi-owner-runtime.yml'],
               ['skill-roundtrip-pull_request', 'skill-update-roundtrip.yml'],
-              ['ci-cache-warmup', 'ci-cache-warmup.yml']
+              ['ci-cache-warmup', 'ci-cache-warmup.yml'],
+              ['rust-native', 'rust-native.yml']
             ]
             const stillCurrent = async () => {
               const { data: current } = await github.rest.pulls.get({
