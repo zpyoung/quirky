@@ -17,10 +17,30 @@ const NonEmpty = z.string().trim().min(1)
 const Empty = z.object({}).strict()
 
 export const AvatarStateParams = Empty
+/** One UTC week, starting Monday: items the avatar passed to you and items it settled for you. */
+export type AvatarPassThroughWeek = {
+  weekStart: string
+  passed: number
+  settled: number
+  /** `passed / (passed + settled)`, or null when both are 0. */
+  share: number | null
+}
+
+/** The share over the two complete weeks before the first start of a build that measures it. */
+export type AvatarPassThroughBaseline = {
+  weeks: number
+  passed: number
+  settled: number
+  share: number | null
+  recordedAt: number
+}
+
 export type AvatarStateResult = {
   session: AvatarSessionState
   needsYou: number
   items: InboxItem[]
+  /** Absent from older hosts. */
+  passThrough?: { weekly: AvatarPassThroughWeek[]; baseline: AvatarPassThroughBaseline | null }
 }
 
 export const AvatarThreadParams = Empty

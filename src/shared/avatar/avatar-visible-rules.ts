@@ -2,9 +2,9 @@ import type { StandingRule } from '../fork-workstreams/workstream-decision-types
 import { ruleIsConfirmed } from './avatar-rules'
 import type {
   ActionRuleSpec,
+  AvatarCoverableKind,
   AvatarRule,
   AvatarRuleKind,
-  InboxItemKind,
   RuleScope
 } from './avatar-types'
 
@@ -20,7 +20,7 @@ export type AvatarVisibleRule = {
   kind: AvatarRuleKind
   action: ActionRuleSpec | null
   scope: RuleScope
-  coversKinds: InboxItemKind[] | null
+  coversKinds: AvatarCoverableKind[] | null
   /** `avatar`: the avatar's rules list. `workstream`: a workstream's standing rule its liaison follows. */
   source: 'avatar' | 'workstream'
   state: 'active' | 'proposed'

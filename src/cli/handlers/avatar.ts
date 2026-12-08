@@ -52,7 +52,28 @@ function formatState(result: AvatarStateResult): string {
   if (result.items.length > 0) {
     lines.push('Open items:', ...result.items.map(formatItem))
   }
+  if (result.passThrough !== undefined) {
+    lines.push(...formatPassThrough(result.passThrough))
+  }
   return lines.join('\n')
+}
+
+function percent(share: number | null): string {
+  return share === null ? '-' : `${Math.round(share * 100)}%`
+}
+
+function formatPassThrough(passThrough: NonNullable<AvatarStateResult['passThrough']>): string[] {
+  const { baseline, weekly } = passThrough
+  const lines = ['Passed to you (passed / settled for you):']
+  if (baseline !== null) {
+    lines.push(
+      `  baseline  ${percent(baseline.share)}  (${baseline.passed} / ${baseline.settled} over ${baseline.weeks} weeks)`
+    )
+  }
+  for (const week of weekly) {
+    lines.push(`  ${week.weekStart}  ${percent(week.share)}  (${week.passed} / ${week.settled})`)
+  }
+  return lines
 }
 
 function formatLogEntry(entry: AvatarLogEntry): string {

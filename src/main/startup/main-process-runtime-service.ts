@@ -34,6 +34,7 @@ import { wireHeimdallFleetWindows } from '../fork-heimdall/fleet-ipc-forward'
 import { startLoops } from '../fork-loops/registration'
 import { startWorkstreams } from '../fork-workstreams/registration'
 import { AvatarDatabase } from '../avatar/avatar-database'
+import { recordAvatarPassThroughBaseline } from '../avatar/avatar-pass-through'
 import { createAvatarStores } from '../avatar/avatar-stores'
 import { setAvatarStartedTargets } from '../avatar/avatar-started-work'
 import { bindAvatarStores } from '../runtime/rpc/methods/avatar'
@@ -181,6 +182,7 @@ export function initializeMainProcessRuntime(): QuirkyRuntimeService {
     new AvatarDatabase(() => store.getProfileStorageDirectory())
   )
   bindAvatarStores(runtime, avatarStores)
+  recordAvatarPassThroughBaseline(avatarStores.database)
   setAvatarStartedTargets(avatarStores.targets)
   bindAvatarUserMethods(runtime, { stores: avatarStores, userDataPath: getCanonicalUserDataPath })
   startAvatarHold(runtime, store, {
