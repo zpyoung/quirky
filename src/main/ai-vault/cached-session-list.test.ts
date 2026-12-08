@@ -65,6 +65,31 @@ describe('invalidateAiVaultSessionListCache generation guard', () => {
     expect(scanAiVaultSessionsInService).toHaveBeenCalledTimes(2)
   })
 
+  it('keeps a read after an invalidation out of the scan that began before it', async () => {
+    const request = { scopePaths: ['/project'] }
+    const scanA = deferredScan()
+    const beforeDelete = listAiVaultSessions(request)
+    await vi.waitFor(() => expect(scanAiVaultSessionsInService).toHaveBeenCalledTimes(1))
+
+    invalidateAiVaultSessionListCache()
+    const scanB = deferredScan()
+    const afterDelete = listAiVaultSessions(request)
+    const sameGeneration = listAiVaultSessions(request)
+    await vi.waitFor(() => expect(scanAiVaultSessionsInService).toHaveBeenCalledTimes(2))
+
+    scanB.resolve(scanResult('scan-B'))
+    const fresh = await afterDelete
+    expect(fresh.scannedAt).toBe('scan-B')
+    expect((await sameGeneration).scanId).toBe(fresh.scanId)
+
+    scanA.resolve(scanResult('scan-A'))
+    const old = await beforeDelete
+    expect(old.scannedAt).toBe('scan-A')
+    expect(old.scanId).not.toBe(fresh.scanId)
+    expect((await listAiVaultSessions(request)).scannedAt).toBe('scan-B')
+    expect(scanAiVaultSessionsInService).toHaveBeenCalledTimes(2)
+  })
+
   it('caches normally when no invalidation interrupts the scan', async () => {
     scanAiVaultSessionsInService.mockResolvedValueOnce(scanResult('scan-A'))
     const request = { limit: 1000, scopePaths: ['/project'] }
