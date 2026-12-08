@@ -25,10 +25,12 @@ export const ZSH_PATH = hasZsh
 
 /** OSC sequences the wrapper emits, as the terminal would receive them. */
 export const MARKERS = {
+  // oxlint-disable-next-line no-control-regex -- terminal escape sequences require control chars
   identity: /\]777;quirky-shell-start:\d+/,
   ready: ']777;quirky-shell-ready',
   promptStart: ']133;A',
   commandStart: ']133;C',
+  // oxlint-disable-next-line no-control-regex -- terminal escape sequences require control chars
   commandDone: /\]133;D;\d+/
 } as const
 
