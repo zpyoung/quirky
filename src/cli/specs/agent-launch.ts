@@ -33,5 +33,15 @@ export const AGENT_LAUNCH_COMMAND_SPECS: CommandSpec[] = [
       'quirky agent launch --agent codex --model gpt-6-astra --effort high --prompt "Write the design doc" --json',
       'quirky agent launch --agent claude --worktree path:/projects/myapp --focus'
     ]
+  },
+  {
+    path: ['agent', 'models'],
+    summary: 'List provider model IDs an agent accepts for --model',
+    usage: 'quirky agent models --agent <id> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'agent'],
+    notes: [
+      'Lists the models the host knows for the agent, the same IDs `quirky agent launch --model` takes. It waits for a listing in progress, and fails with the reason when the CLI is missing or signed out.'
+    ],
+    examples: ['quirky agent models --agent codex', 'quirky agent models --agent opencode --json']
   }
 ]
