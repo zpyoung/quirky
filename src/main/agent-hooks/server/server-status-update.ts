@@ -120,6 +120,7 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusA
             }
           : undefined,
       incoming: terminalOwnedPayload.payload.agentType,
+      incomingSession: terminalOwnedPayload.providerSession?.id,
       now
     })
     if (

@@ -177,6 +177,7 @@ export function normalizeHookPayload(
         agentPresence: previousStatus.providerSessionOnly ? undefined : previousStatus.agentPresence
       },
       incoming: source,
+      incomingSession: providerSession?.id,
       now: Date.now()
     }).inheritedFromActivePane
   ) {
