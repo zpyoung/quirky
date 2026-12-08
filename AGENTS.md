@@ -77,12 +77,15 @@ Never run the full suite on the Mac. It runs on GitHub Actions, and only for a P
 
 ## Typechecking: Scope It to What You Changed
 
-Never run `pnpm typecheck` on this machine. It spawns three concurrent `tsc --noEmit` runs over the
-whole repo, and with several worktrees open at once that is enough to saturate every core. The full
-sweep belongs to the `typecheck` job in [`.github/workflows/pr.yml`](./.github/workflows/pr.yml),
-which runs it against a cached `.tsbuildinfo` graph.
+Local typechecks use incremental tsrs on Apple Silicon (Bun on Intel Macs) and size themselves to
+the machine's load when they start: at most two projects run at once, and each gets 2 to 8 checker
+threads from the cores the 1-minute load average leaves idle (`QUIRKY_TYPECHECK_CHECKERS=<n>` pins
+it). Each worktree keeps its own cache in `.cache/typecheck/`; delete it to force a fresh check. A
+warm check of the node project takes a few seconds, a cold one about 20.
 
-Locally, run only the project that owns the files you touched:
+The full sweep still belongs to the `typecheck` job in
+[`.github/workflows/pr.yml`](./.github/workflows/pr.yml), which uses Bun. Locally, run only the
+project that owns the files you touched:
 
 | Changed path                                                    | Command               |
 | --------------------------------------------------------------- | --------------------- |
@@ -93,7 +96,9 @@ Locally, run only the project that owns the files you touched:
 
 `src/shared/**` is included by the node, web, and cli projects alike, and the cli project also pulls
 in a fixed list of `src/main` modules named in `config/tsconfig.cli.json`. When a change spans more
-than one project, run them one after another — never concurrently.
+than one project, run them one after another, or `pnpm typecheck` to check them all within the same
+bounds. Never start typecheck commands in parallel: each one sizes itself from the load it sees at
+start, so parallel starts all claim the same idle cores.
 
 For a single file, prefer the editor's TypeScript language server over spawning `tsc` at all; it
 answers from a graph that is already resident. `tsc --noEmit <file>` is not a substitute, because it
