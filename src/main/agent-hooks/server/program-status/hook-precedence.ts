@@ -1,4 +1,5 @@
 import type { ParsedAgentStatusPayload } from '../../../../shared/agent-status-types'
+import { isAgentStatusHeldOpenByChildWork } from '../../../../shared/agent-lead-status-fold'
 import type { EnrichedAgentHookEventPayload } from '../server-types'
 
 /** Hook silence, while OSC 7501 disagrees, before OSC 7501 takes the pane. Why minutes: a long
@@ -25,6 +26,9 @@ export function programStatusYieldsToHookRow(
   const hookSilentForMs = now - previous.receivedAt
   return (
     payload.state === previous.payload.state ||
+    (payload.state === 'done' &&
+      payload.sessionBoundary !== true &&
+      isAgentStatusHeldOpenByChildWork(previous.payload)) ||
     hookSilentForMs < HOOK_SILENCE_BEFORE_PROGRAM_STATUS_FALLBACK_MS
   )
 }
