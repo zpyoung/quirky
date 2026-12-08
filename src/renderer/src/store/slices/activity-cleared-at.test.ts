@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentStatusEntry } from '../../../../shared/agent-status-types'
-import { AGENT_STATUS_HYDRATE_MAX_AGE_MS } from '../../../../shared/agent-status-freshness'
 import type { TerminalTab } from '../../../../shared/terminal-tab-types'
 import type { RetainedAgentEntry } from './agent-status'
 import { createTestStore } from './store-test-helpers'
@@ -155,26 +154,22 @@ describe('dropAgentStatusByTabPrefix preserveActivityClearedState', () => {
   })
 })
 
-describe('sanitizeActivityClearedAtByPaneKey hydration TTL', () => {
-  it('keeps cutoffs past the 7-day ack TTL so they outlive the persisted entries they guard', () => {
-    const eightDaysAgo = Date.now() - 8 * 24 * 60 * 60 * 1000
-    const record = { 'tab-a:1': eightDaysAgo }
-    // Main prunes persisted entries at 7d from receivedAt; a same-aged cutoff must survive
-    // hydration or the entry it shadows replays as unread on restart.
+describe('sanitizeActivityClearedAtByPaneKey hydration', () => {
+  it('never age-prunes cutoffs, so clearing an old structured turn survives a restart', () => {
+    const fifteenDaysAgo = Date.now() - 15 * 24 * 60 * 60 * 1000
+    const record = { 'tab-a:1': fifteenDaysAgo }
     expect(sanitizeAcknowledgedAgentsByPaneKey(record)).toEqual({})
     expect(sanitizeActivityClearedAtByPaneKey(record)).toEqual(record)
-
-    const fifteenDaysAgo = Date.now() - 15 * 24 * 60 * 60 * 1000
-    expect(sanitizeActivityClearedAtByPaneKey({ 'tab-a:1': fifteenDaysAgo })).toEqual({})
   })
 
-  it('tracks the window main hydrates status entries for, not a copy of it', () => {
-    const justInside = Date.now() - AGENT_STATUS_HYDRATE_MAX_AGE_MS + 60_000
-    const justOutside = Date.now() - AGENT_STATUS_HYDRATE_MAX_AGE_MS - 60_000
-    expect(sanitizeAcknowledgedAgentsByPaneKey({ a: justInside, b: justOutside })).toEqual({
-      a: justInside
-    })
-    const doubled = Date.now() - 2 * AGENT_STATUS_HYDRATE_MAX_AGE_MS + 60_000
-    expect(sanitizeActivityClearedAtByPaneKey({ a: doubled })).toEqual({ a: doubled })
+  it('bounds growth by keeping the newest 500 cutoffs', () => {
+    const now = Date.now()
+    const record = Object.fromEntries(
+      Array.from({ length: 510 }, (_, index) => [`tab-${index}:1`, now - index * 1000])
+    )
+    const kept = sanitizeActivityClearedAtByPaneKey(record)
+    expect(Object.keys(kept)).toHaveLength(500)
+    expect(kept['tab-0:1']).toBe(now)
+    expect(kept['tab-509:1']).toBeUndefined()
   })
 })
