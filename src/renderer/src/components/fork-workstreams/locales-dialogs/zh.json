@@ -57,7 +57,8 @@
           "loadFailed": "无法检查工作树。",
           "noMembers": "此工作流没有工作树。",
           "commitFailed": "无法关闭该工作流，未归档任何内容。",
-          "cancel": "取消"
+          "cancel": "取消",
+          "closedRemote": "已关闭 {{name}}"
         },
         "archive": {
           "closedOn": "{{date}}关闭",
