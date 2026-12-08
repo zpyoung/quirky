@@ -23,6 +23,7 @@ import { cn } from '@/lib/utils'
 import { useHiddenSessionTabGuard } from '@/fork-workstreams/use-hidden-session-tab-guard'
 import { PluginMainTab } from '../plugin-tab/PluginMainTab'
 
+import { EditorRevealFlash } from './EditorRevealFlash'
 const EditorPanel = lazy(() => import('../editor/EditorPanel'))
 const EMPTY_GROUPS: readonly TabGroup[] = []
 const EMPTY_CLIENT_HOSTED_ROWS: readonly ClientHostedBrowserRow[] = []
@@ -368,6 +369,7 @@ export default function TabGroupPanel({
                   markdownAnnotationsEnabled={markdownAnnotationsEnabled}
                 />
               </Suspense>
+              <EditorRevealFlash viewStateId={activeTab.id} />
             </div>
           )}
 

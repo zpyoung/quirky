@@ -286,6 +286,8 @@ export function openDetectedFilePath(
     } else if (
       hostGrantId === null &&
       !isFloatingWorkspaceId(worktreeId) &&
+      // a local file opens in the workspace it was clicked in, even if another holds it open
+      targetExecutionHostId !== LOCAL_EXECUTION_HOST_ID &&
       store.openFiles.some(
         (openFile) => openFile.filePath === mappedFilePath && openFile.worktreeId !== worktreeId
       )

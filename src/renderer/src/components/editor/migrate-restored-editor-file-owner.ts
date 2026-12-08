@@ -9,9 +9,31 @@ import {
   type EditorFileOperationProvenance
 } from '@/lib/editor-file-operation-owner'
 import { requestEditorSaveQuiesce } from './editor-autosave'
-import type { RestoredEditorOwnerResult } from '@/store/slices/editor'
+import type { OpenFile, RestoredEditorOwnerResult } from '@/store/slices/editor'
+import { isFloatingWorkspaceId } from '../../../../shared/floating-workspace-worktree'
+import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../../../shared/execution-host'
+import type { AppState } from '@/store'
 
 export type RestoredEditorOwnerMigrationResult = RestoredEditorOwnerResult
+
+/** The workspace an absolute-path tab must move to before it can be read, or null to read it in place. */
+export function findAbsoluteTabOwnerRoute(
+  state: AppState,
+  worktreeId: string | null | undefined,
+  tab: Pick<OpenFile, 'worktreeId' | 'filePath'>,
+  executionHostId: ExecutionHostId
+): RuntimeWorkspaceFileRoute | null {
+  // Floating files stay in their panel even when a project also contains the path.
+  if (isFloatingWorkspaceId(worktreeId)) {
+    return null
+  }
+  const route = findWorkspaceFileRoute(state, executionHostId, tab.filePath)
+  // This computer reads any absolute path, so a local tab never moves to another workspace;
+  // servers read only workspace-relative paths, so their tabs still move to the owner.
+  return route && executionHostId === LOCAL_EXECUTION_HOST_ID && route.worktreeId !== tab.worktreeId
+    ? null
+    : route
+}
 
 export async function migrateRestoredEditorFileOwner(
   fileId: string,
