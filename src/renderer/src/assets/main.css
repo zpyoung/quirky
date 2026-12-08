@@ -552,11 +552,25 @@
   z-index: var(--toaster-z-index, 47) !important;
 }
 
-/* Keep errors above standard modal backdrops at the existing popover tier.
-   Why: overlays portal straight into body, and `>` plus a :has() on body alone (not in the toaster's
-   selector) keeps unrelated DOM changes from rescanning the page; the old form froze large diffs. */
-body:has(> [data-slot='dialog-overlay'], > [data-slot='sheet-overlay']) {
+/* Behind a modal's backdrop (z-50) toasts read as dimmed and inert; toaster-modal-layer.ts raises
+   them to the popover tier on a press or when a new toast arrives while the modal is open.
+   The attribute mirrors the body-level overlay so no :has() selector rescans the page. */
+body[data-modal-overlay-open] [data-sonner-toaster] {
+  --toaster-z-index: 49;
+}
+
+body[data-modal-overlay-open] [data-toasts-raised] [data-sonner-toaster] {
   --toaster-z-index: 60;
+}
+
+/* Radix locks body pointer events under a modal; raised toasts stay pressable. */
+body[data-modal-overlay-open]
+  [data-sonner-toaster]
+  [data-sonner-toast][data-visible='true'][data-removed='false']:is(
+    [data-front='true'],
+    [data-expanded='true']
+  ) {
+  pointer-events: auto;
 }
 
 [data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
@@ -596,6 +610,42 @@ body:has(> [data-slot='dialog-overlay'], > [data-slot='sheet-overlay']) {
   margin-left: 0;
 }
 
+/* Sonner's 24px buttons with untokened fills don't match the app; mirror Button size="sm" default/secondary. */
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-button] {
+  height: 2rem;
+  padding: 0 0.75rem;
+  border-radius: calc(var(--radius) - 2px);
+  font-size: 0.875rem;
+  font-weight: 500;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  transition:
+    opacity 0.4s,
+    box-shadow 0.2s,
+    background-color 150ms;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-button]:hover {
+  background: color-mix(in oklab, var(--primary) 90%, transparent);
+}
+
+[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast][data-styled='true']
+  [data-button][data-cancel] {
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+
+[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast][data-styled='true']
+  [data-button][data-cancel]:hover {
+  background: color-mix(in oklab, var(--secondary) 80%, transparent);
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-button]:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
+}
+
 [data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-title] {
   line-height: 1.35;
 }
@@ -611,6 +661,11 @@ body:has(> [data-slot='dialog-overlay'], > [data-slot='sheet-overlay']) {
 [data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-close-button] {
   /* Why: Sonner's dark-theme defaults can resolve the close icon and button
      background to the same color; keep the X readable on both Quirky themes. */
+  left: unset;
+  right: 0;
+  width: 24px;
+  height: 24px;
+  transform: translate(42%, -42%);
   color: var(--popover-foreground);
   background: var(--popover);
   border-color: color-mix(in srgb, var(--popover-foreground) 14%, transparent);
