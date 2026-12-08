@@ -191,6 +191,52 @@ describe('avatar_settle', () => {
     })
   }
 
+  it('refuses to settle an item you already claimed, without running its action', async () => {
+    const saved = save({ kind: 'ask', holdKey: 'ask:local:ask_1' })
+    stores.inbox.transition([saved.id], ['held'], (current) => ({
+      ...current,
+      resolution: { by: 'you', reason: 'answered', at: 1 }
+    }))
+    expect(await settleError(saved.id, confirmedRule(), { optionId: 'keep' })).toMatchObject({
+      code: 'avatar_cannot_settle',
+      detail: { reason: 'item-not-open' }
+    })
+    expect(runner.actions()).toEqual([])
+    expect(stores.inbox.get(saved.id)).toMatchObject({
+      state: 'held',
+      resolution: { by: 'you' }
+    })
+  })
+
+  it('refuses your answer to an item the avatar is settling, and keeps the rule resolution', async () => {
+    const saved = save({ kind: 'ask', holdKey: 'ask:local:ask_1' })
+    let answered: unknown
+    const slowRun: AvatarItemActionRunner = async (hostId, method, params) => {
+      if (method === 'ask.answer') {
+        answered = await settlement
+          .answer({ itemId: saved.id, optionId: 'drop' }, runner.run)
+          .catch((caught: unknown) => caught)
+      }
+      return runner.run(hostId, method, params)
+    }
+    const slowSettlement = new AvatarSettlement({
+      stores,
+      rpc: { call: slowRun, isPairedHost: () => true, pairedHostIds: () => [REMOTE_HOST] },
+      hold: { release: vi.fn(async () => ({ items: [] })) }
+    })
+    await slowSettlement.run(
+      'avatar_settle',
+      { itemId: saved.id, ruleId: confirmedRule(), answer: { optionId: 'keep' } },
+      { sessionId: 's', turn: null }
+    )
+    expect(answered).toBeInstanceOf(AvatarSettlementError)
+    expect(runner.actions()).toEqual(['ask.answer'])
+    expect(stores.inbox.get(saved.id)).toMatchObject({
+      state: 'settled',
+      resolution: { by: 'rule' }
+    })
+  })
+
   it("answers a select ask with the chosen option's value and label", async () => {
     const saved = save({ kind: 'ask', holdKey: 'ask:local:ask_1' })
     await settlement.run(

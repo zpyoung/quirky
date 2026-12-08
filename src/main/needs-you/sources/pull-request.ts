@@ -1,5 +1,6 @@
 import { holdKeyOf } from '../../../shared/avatar/avatar-hold-keys'
 import type { InboxItemInput, InboxItemKind } from '../../../shared/avatar/avatar-types'
+import { getRepoRoutingConnectionId } from '../../../shared/execution-host'
 import { getGitHubPRCacheKeyCandidates } from '../../../shared/github/github-cache-key'
 import type { PRInfo } from '../../../shared/github/pull-request-types'
 import type { NeedsYouItem } from '../../../shared/needs-you/needs-you-types'
@@ -218,7 +219,8 @@ export class PullRequestSource {
   ): PRInfo | null {
     const keys = getGitHubPRCacheKeyCandidates(repo, branch)
     // legacy keys carry no host, so only a local repo may read them
-    const lookup = !repo.connectionId && !repo.executionHostId ? keys : keys.slice(0, 1)
+    const lookup =
+      getRepoRoutingConnectionId(repo) === null && !repo.executionHostId ? keys : keys.slice(0, 1)
     const pr = lookup.map((key) => cache[key]).find((entry) => entry != null)?.data ?? null
     return pr && !isGitHubPRSuppressed(worktree, pr.number) ? pr : null
   }
