@@ -5,7 +5,7 @@ import type {
   AvatarRule,
   AvatarRuleAuthor,
   AvatarRuleKind,
-  InboxItemKind,
+  AvatarCoverableKind,
   RuleScope
 } from '../../shared/avatar/avatar-types'
 import { createTimeOrderedId } from '../time-ordered-id'
@@ -17,7 +17,7 @@ export type AvatarRuleInput = {
   action: ActionRuleSpec | null
   scope: RuleScope
   /** Ignored for an action rule. */
-  coversKinds?: InboxItemKind[] | null
+  coversKinds?: AvatarCoverableKind[] | null
 }
 
 function toRule(row: Record<string, unknown> | undefined): AvatarRule | null {
@@ -77,7 +77,7 @@ export class AvatarRuleStore {
     id: string,
     narrowing: {
       scope?: RuleScope
-      coversKinds?: InboxItemKind[]
+      coversKinds?: AvatarCoverableKind[]
       action?: AvatarRule['action']
     } = {}
   ): AvatarRule | null {

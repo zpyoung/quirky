@@ -9,6 +9,7 @@ export type AvatarCliExclusion =
   | 'user-only'
   | 'local-admin'
   | 'avatar-self'
+  | 'liaison-only'
 
 export type AvatarCliParityEntry = { verb: AvatarVerbName } | { excluded: AvatarCliExclusion }
 
@@ -216,8 +217,9 @@ export const AVATAR_CLI_PARITY: Readonly<Record<string, AvatarCliParityEntry>> =
   'workstream log': { verb: 'workstream.log' },
   'workstream milestone': { verb: 'workstream.update' },
   'workstream report': { verb: 'workstream.update' },
-  'workstream rule add': { verb: 'workstream.rule' },
-  'workstream rule rm': { verb: 'workstream.rule' },
+  // the liaison sets workstream rules; ask it with liaison_message
+  'workstream rule add': { excluded: 'liaison-only' },
+  'workstream rule rm': { excluded: 'liaison-only' },
   'workstream show': { verb: 'workstream.get' },
   'workstream summary set': { verb: 'workstream.update' },
   'workstream todo add': { verb: 'workstream.update' },

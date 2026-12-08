@@ -3,9 +3,8 @@ import { LoopPresetSchema } from '../fork-loops/loop-types'
 import { avatarTargetSchema, ruleScopeSchema } from './avatar-schema'
 import {
   ACTION_RULE_EFFECT_VALUES,
-  AVATAR_QUESTION_ONLY_KINDS,
-  AVATAR_RULE_KIND_VALUES,
-  INBOX_ITEM_KIND_VALUES
+  AVATAR_COVERABLE_KIND_VALUES,
+  AVATAR_RULE_KIND_VALUES
 } from './avatar-types'
 import { AVATAR_AGENT_VERBS } from './avatar-agent-verbs'
 import { AVATAR_ANSWER_VERBS } from './avatar-answer-verbs'
@@ -353,8 +352,6 @@ const REMOVE_AND_MERGE_VERBS = [
   })
 ] as const
 
-const COVERABLE_KIND_VALUES = [...INBOX_ITEM_KIND_VALUES, ...AVATAR_QUESTION_ONLY_KINDS] as const
-
 // shell metacharacters that would let one approved pattern cover a different command
 const COMPOUND_COMMAND = /;|&&|\|\||\||\$\(|`|<|>|\n|\r/
 
@@ -407,9 +404,9 @@ const IN_HOST_VERBS = [
         scope: ruleScopeSchema,
         itemId: NonEmpty.optional(),
         coversKinds: z
-          .array(z.enum(COVERABLE_KIND_VALUES))
+          .array(z.enum(AVATAR_COVERABLE_KIND_VALUES))
           .min(1)
-          .max(COVERABLE_KIND_VALUES.length)
+          .max(AVATAR_COVERABLE_KIND_VALUES.length)
           .optional()
       })
       .strict()

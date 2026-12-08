@@ -684,6 +684,24 @@ describe('rules that lift the floor', () => {
     )
   })
 
+  it.each(['orchestration-gate', 'agent-tool-request'])(
+    'proposes a judgment rule covering the question-only kind %s',
+    async (kind) => {
+      const added = await settlement.run(
+        'avatar_rule_add',
+        {
+          text: 'answer these for me',
+          kind: 'judgment',
+          scope: { kind: 'global', id: null },
+          coversKinds: [kind]
+        },
+        { sessionId: 's', turn: null }
+      )
+      const { rule } = z.object({ rule: z.custom<AvatarRule>() }).parse(added)
+      expect(rule.coversKinds).toEqual([kind])
+    }
+  )
+
   it('adds no provenance to a rule proposed in a turn that read no agent', async () => {
     const added = await settlement.run(
       'avatar_rule_add',

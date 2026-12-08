@@ -7,8 +7,6 @@ import {
   workstreamLogParams,
   workstreamMilestoneParams,
   workstreamReportParams,
-  workstreamRuleAddParams,
-  workstreamRuleRemoveParams,
   workstreamSummarySetParams,
   workstreamTodoAddParams,
   workstreamTodoReorderParams,
@@ -47,16 +45,6 @@ const WorkstreamUpdateArgs = z.discriminatedUnion('op', [
   workstreamSummarySetParams.extend({ ...WorkstreamId, ...withOp('summary') }).strict(),
   workstreamDirectiveParams.extend({ ...WorkstreamId, ...withOp('directive') }).strict(),
   workstreamReportParams.extend({ ...WorkstreamId, ...withOp('report') }).strict()
-])
-
-const WORKSTREAM_RULE_METHODS = {
-  add: 'workstream.ruleAdd',
-  remove: 'workstream.ruleRemove'
-} as const
-
-const WorkstreamRuleArgs = z.discriminatedUnion('op', [
-  workstreamRuleAddParams.extend({ ...WorkstreamId, ...withOp('add') }).strict(),
-  workstreamRuleRemoveParams.extend({ ...WorkstreamId, ...withOp('remove') }).strict()
 ])
 
 // settle, answer and the escalation answer stay with the liaison and you, so no op reaches them
@@ -209,16 +197,6 @@ export const AVATAR_COORDINATE_VERBS = [
     args: WorkstreamUpdateArgs,
     methods: routedMethods(WORKSTREAM_UPDATE_METHODS),
     routes: ({ op, ...params }) => ({ method: WORKSTREAM_UPDATE_METHODS[op], params }),
-    target: workstreamTarget
-  }),
-  rpcVerb({
-    name: 'workstream.rule',
-    summary: "Add or remove a standing rule of a workstream's liaison",
-    effect: 'mutate',
-    keywords: ['standing rule', 'liaison rule', 'add rule', 'remove rule', 'workstream rule'],
-    args: WorkstreamRuleArgs,
-    methods: routedMethods(WORKSTREAM_RULE_METHODS),
-    routes: ({ op, ...params }) => ({ method: WORKSTREAM_RULE_METHODS[op], params }),
     target: workstreamTarget
   }),
   rpcVerb({

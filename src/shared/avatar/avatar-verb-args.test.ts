@@ -468,6 +468,7 @@ describe('housekeeping and answer verbs', () => {
       rpcVerb('settings.set').prepare(settings, 'local').ok
 
     expect(set({ machineName: 'studio' })).toBe(true)
+    expect(set({ defaultTuiAgent: 'codex' })).toBe(true)
     for (const field of [
       'agentDefaultEnv',
       'agentDefaultArgs',

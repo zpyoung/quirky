@@ -132,6 +132,12 @@ export const AVATAR_BATCH_STATE_VALUES = ['sending', 'sent'] as const
  */
 export const AVATAR_QUESTION_ONLY_KINDS = ['orchestration-gate', 'agent-tool-request'] as const
 
+/** Every kind a judgment rule may cover: inbox kinds plus the question-only ones. */
+export const AVATAR_COVERABLE_KIND_VALUES = [
+  ...INBOX_ITEM_KIND_VALUES,
+  ...AVATAR_QUESTION_ONLY_KINDS
+] as const
+
 /** Kinds the avatar may never settle: they are yours whatever the rules say. */
 export const AVATAR_UNSETTLEABLE_KINDS = [
   'workstream-decision',

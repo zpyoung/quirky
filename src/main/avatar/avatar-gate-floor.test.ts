@@ -305,6 +305,16 @@ describe('avatar floor holds on approvals', () => {
     expect(hold?.verified?.display.join('\n')).toContain('git push --force')
   })
 
+  it('shows the whole request on a verified approval card, however long (SC-15)', async () => {
+    const harness = createGateHarness(userTurn('check on the billing-api agent'))
+    const command = `git push --force ${'origin-'.repeat(400)}tail-marker`
+    chatWithToolRequest(harness, { detail: JSON.stringify({ command }) })
+    await approve(harness)
+
+    const [hold] = harness.floor.holds
+    expect(hold?.verified?.display.join('\n')).toContain('tail-marker')
+  })
+
   it('holds approving a request the host cannot read, without registering a hold', async () => {
     const harness = createGateHarness(userTurn('check on the billing-api agent'))
     const world = chatWithToolRequest(harness, {
@@ -465,7 +475,9 @@ describe('avatar floor holds on removals, settings and authority', () => {
 
   it('always holds a settings change and shows old and new values (SC-11)', async () => {
     const harness = createGateHarness(userTurn('make codex my default'))
-    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'settings.get', () => ({ machineName: 'old-mac' }))
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'settings.get', () => ({
+      settings: { defaultTuiAgent: 'claude' }
+    }))
     harness.stores.rules.add(
       {
         text: 'allow',
@@ -477,11 +489,11 @@ describe('avatar floor holds on removals, settings and authority', () => {
     )
     await harness.gate.invoke(SESSION_ID, {
       verb: 'settings.set',
-      args: { machineName: 'new-mac' }
+      args: { defaultTuiAgent: 'codex' }
     })
     const [hold] = harness.floor.holds
     expect(hold?.reasons).toEqual(['settings'])
-    expect(hold?.verified?.display).toEqual(['Setting machineName: "old-mac" to "new-mac"'])
+    expect(hold?.verified?.display).toEqual(['Setting defaultTuiAgent: "claude" to "codex"'])
   })
 
   it('labels an out-of-scope action unsolicited once the turn read an agent (SC-5)', async () => {

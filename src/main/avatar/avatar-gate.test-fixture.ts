@@ -75,6 +75,8 @@ function defaultHandlers(): Map<string, Handler> {
         config: { caps: { maxIterations: 5 } }
       }
     })
+    on('settings.get', () => ({ settings: {} }))
+    on('terminal.send', () => ({ send: { accepted: true } }))
     on('git.status', () => ({ upstreamStatus: { hasUpstream: true, ahead: 0 } }))
     on('worktree.ps', () => ({ worktrees: [] }))
   }

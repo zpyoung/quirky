@@ -18,12 +18,12 @@ import {
   ACTION_RULE_EFFECT_VALUES,
   AVATAR_RULE_KIND_VALUES,
   AVATAR_UNSETTLEABLE_KINDS,
-  INBOX_ITEM_KIND_VALUES,
+  AVATAR_COVERABLE_KIND_VALUES,
   type ActionRulePattern,
   type AvatarDirective,
   type AvatarRule,
   type InboxItem,
-  type InboxItemKind,
+  type AvatarCoverableKind,
   type InboxItemState,
   type RuleScope
 } from '../../shared/avatar/avatar-types'
@@ -102,7 +102,7 @@ const RuleAddArgs = z.object({
     .optional(),
   scope: ruleScopeSchema,
   itemId: z.string().optional(),
-  coversKinds: z.array(z.enum(INBOX_ITEM_KIND_VALUES)).optional()
+  coversKinds: z.array(z.enum(AVATAR_COVERABLE_KIND_VALUES)).optional()
 })
 const RuleRemoveArgs = z.object({ ruleId: z.string() })
 const DirectiveArgs = z.object({
@@ -298,7 +298,7 @@ export class AvatarSettlement implements AvatarInHostPort {
   }
 
   /** The kinds a proposed judgment rule covers: the ones the avatar names, else the kind of the item it came from. */
-  private proposedCoverage(args: z.infer<typeof RuleAddArgs>): InboxItemKind[] | null {
+  private proposedCoverage(args: z.infer<typeof RuleAddArgs>): AvatarCoverableKind[] | null {
     let kinds = args.coversKinds
     if (kinds === undefined && args.itemId !== undefined) {
       const item = this.deps.stores.inbox.get(args.itemId)
@@ -461,7 +461,7 @@ export class AvatarSettlement implements AvatarInHostPort {
   async confirmRule(params: {
     ruleId: string
     scope?: RuleScope
-    coversKinds?: InboxItemKind[]
+    coversKinds?: AvatarCoverableKind[]
     pattern?: ActionRulePattern
     condition?: AvatarRuleCondition
   }): Promise<{ rule: AvatarRule }> {

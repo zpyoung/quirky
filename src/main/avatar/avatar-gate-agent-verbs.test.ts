@@ -11,7 +11,7 @@ import {
   inboxTurn,
   userTurn
 } from './avatar-gate.test-fixture'
-import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
+import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError } from './avatar-rpc-port'
 
 const FoundVerbs = z.object({
   verbs: z.array(
@@ -99,13 +99,46 @@ describe('agent.message', () => {
       args: { target: { kind: 'terminal', handle: 'term-1' }, text: 'rerun the eval' }
     })
     expect(harness.agent.terminalWrites).toEqual(['term-1'])
-    const sent = harness.rpc.mutations().find((call) => call.method === 'terminal.send')
-    expect(sent?.params).toEqual({
-      terminal: 'term-1',
-      text: 'From your avatar:\nrerun the eval',
-      enter: true,
-      requireAgentStatus: 'sendable'
+    const sends = harness.rpc.mutations().filter((call) => call.method === 'terminal.send')
+    expect(sends.map((call) => call.params)).toEqual([
+      {
+        terminal: 'term-1',
+        text: 'From your avatar:\nrerun the eval',
+        requireAgentStatus: 'sendable'
+      },
+      { terminal: 'term-1', enter: true, requireAgentStatus: 'sendable' }
+    ])
+  })
+
+  it('refuses, and never sends Enter, when the host does not accept the terminal text', async () => {
+    const harness = createGateHarness(userTurn('nudge the agent'))
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'terminal.send', () => ({
+      send: { accepted: false, bytesWritten: 0 }
+    }))
+    const error = await refusal(
+      harness.gate.invoke(SESSION_ID, {
+        verb: 'agent.message',
+        args: { target: { kind: 'terminal', handle: 'term-1' }, text: 'rerun the eval' }
+      })
+    )
+    expect(error.code).toBe('avatar_state_changed')
+    expect(harness.rpc.mutations().filter((call) => call.method === 'terminal.send')).toHaveLength(
+      1
+    )
+  })
+
+  it('says the agent stopped when it exits while the message was held', async () => {
+    const harness = createGateHarness(userTurn('nudge the agent'))
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'terminal.send', () => {
+      throw new AvatarRpcCallError('runtime_error', 'terminal_handle_stale')
     })
+    const error = await refusal(
+      harness.gate.invoke(SESSION_ID, {
+        verb: 'agent.message',
+        args: { target: { kind: 'terminal', handle: 'term-1' }, text: 'rerun the eval' }
+      })
+    )
+    expect(error.code).toBe('avatar_state_changed')
   })
 
   it('refuses a paired host without the avatar agent methods, naming its version (SC-9)', async () => {
@@ -217,6 +250,19 @@ describe('question.answer', () => {
     )
     expect(error.code).toBe('avatar_verb_refused')
     expect(harness.floor.holds).toEqual([])
+    expect(harness.rpc.mutations()).toEqual([])
+  })
+
+  it('refuses an orchestration gate rather than resolving it without the Run binding', async () => {
+    const harness = createGateHarness(userTurn('decide'))
+    const error = await refusal(
+      harness.gate.invoke(SESSION_ID, {
+        verb: 'question.answer',
+        args: { source: { kind: 'orchestration-gate', gateId: 'gate-1' }, answer: { text: 'go' } }
+      })
+    )
+    expect(error.code).toBe('avatar_verb_refused')
+    expect(error.message).toContain('coordinator')
     expect(harness.rpc.mutations()).toEqual([])
   })
 })
@@ -440,34 +486,6 @@ describe('avatar.check as a dry run', () => {
         args: { itemId: item.id, ruleId: 'rule', answer: { optionId: 'resume' } }
       })
     ).toMatchObject({ outcome: 'would-refuse', code: 'avatar_rule_refused' })
-  })
-})
-
-describe('workstream.rule', () => {
-  const call = {
-    verb: 'workstream.rule',
-    args: { op: 'add', id: 'ws1', text: 'Hold the merge until QA signs off' }
-  }
-  const MESSAGE =
-    "Workstream rules are set by you or the workstream's liaison; ask the liaison with liaison_message."
-
-  it('is refused up front with a pointer to the liaison, before the host is asked', async () => {
-    const harness = createGateHarness(userTurn('add a standing rule'))
-    const error = await refusal(harness.gate.invoke(SESSION_ID, call))
-
-    expect(error.code).toBe('avatar_verb_refused')
-    expect(error.message).toBe(MESSAGE)
-    expect(harness.floor.holds).toEqual([])
-    expect(harness.rpc.mutations()).toEqual([])
-  })
-
-  it('is reported the same way by avatar.check', async () => {
-    const harness = createGateHarness(userTurn('add a standing rule'))
-    expect(await check(harness, call)).toEqual({
-      outcome: 'would-refuse',
-      code: 'avatar_verb_refused',
-      message: MESSAGE
-    })
   })
 })
 

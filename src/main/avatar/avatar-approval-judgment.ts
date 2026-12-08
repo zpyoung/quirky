@@ -9,7 +9,6 @@ import type { PendingRequest } from './avatar-chat-requests'
 
 const ALLOW_TITLE = /^Allow (\S+)\?$/
 const CODEX_COMMAND_TITLE = 'Run a command?'
-const DISPLAY_INPUT_MAX = 1200
 
 const ToolInput = z.looseObject({
   command: z.string().optional(),
@@ -78,16 +77,15 @@ export function requestInputDigest(request: PendingRequest): string {
     .digest('hex')
 }
 
-/** The lines of a verified hold card for a chat's approval, built from the host's read of it. */
+/**
+ * The lines of a verified hold card for a chat's approval, built from the host's read of it. The
+ * request is shown whole: you approve only text you were shown.
+ */
 export function approvalDisplayLines(request: PendingRequest, decision: string): string[] {
   const { body } = request
   const lines = [`Request: ${body.displayName ?? body.title ?? request.itemId}`]
   if (body.detail) {
-    const clipped =
-      body.detail.length > DISPLAY_INPUT_MAX
-        ? `${body.detail.slice(0, DISPLAY_INPUT_MAX)}…`
-        : body.detail
-    lines.push(`Input: ${clipped}`)
+    lines.push(`Input: ${body.detail}`)
   }
   lines.push(`Decision: ${decision}`)
   return lines
