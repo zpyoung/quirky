@@ -84,7 +84,7 @@ describe('closeTerminalTab before the worktree catalog names a host', () => {
 
     closeTerminalTab('tab-1', { reason: 'user', onClosed })
 
-    expect(closeTab).toHaveBeenCalledWith('tab-1')
+    expect(closeTab).toHaveBeenCalledWith('tab-1', { reason: 'user' })
     expect(onClosed).toHaveBeenCalled()
     expect(closeWebRuntimeSessionTabMock).not.toHaveBeenCalled()
   })

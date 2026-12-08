@@ -91,7 +91,7 @@ describe('closeTerminalTab kill-all routing', () => {
     closeTerminalTab('terminal-1', { reason: 'user', force: true })
 
     expect(requestPinnedTabCloseConfirm).not.toHaveBeenCalled()
-    expect(closeTab).toHaveBeenCalledWith('terminal-1', { reason: undefined })
+    expect(closeTab).toHaveBeenCalledWith('terminal-1', { reason: 'user' })
     expect(closeUnifiedTab).not.toHaveBeenCalled()
   })
 
@@ -103,7 +103,7 @@ describe('closeTerminalTab kill-all routing', () => {
 
     closeTerminalTab('terminal-1', { reason: 'user', force: true })
 
-    expect(state.closeTab).toHaveBeenCalledWith('terminal-1')
+    expect(state.closeTab).toHaveBeenCalledWith('terminal-1', { reason: 'user' })
     expect(state.setActiveFile).toHaveBeenCalledWith('editor-1')
     expect(state.setActiveTabType).toHaveBeenCalledWith('editor', 'wt')
     expect(state.closeFile).not.toHaveBeenCalled()

@@ -135,7 +135,7 @@ describe('closeTerminalTab running-process confirmation', () => {
 
     useRunningTerminalCloseConfirmStore.getState().confirmRunningTerminalClose()
 
-    expect(closeTab).toHaveBeenCalledWith('tab-busy')
+    expect(closeTab).toHaveBeenCalledWith('tab-busy', { reason: 'user' })
   })
 
   it('keeps the tab and runs onCancel when the confirmation is dismissed', async () => {
@@ -167,7 +167,7 @@ describe('closeTerminalTab running-process confirmation', () => {
     closeTerminalTab('tab-busy', { reason: 'user' })
 
     expect(inspectRuntimeTerminalProcessMock).not.toHaveBeenCalled()
-    expect(closeTab).toHaveBeenCalledWith('tab-busy')
+    expect(closeTab).toHaveBeenCalledWith('tab-busy', { reason: 'user' })
   })
 
   it.each([
@@ -203,7 +203,7 @@ describe('closeTerminalTab running-process confirmation', () => {
     onConfirm()
 
     expect(inspectRuntimeTerminalProcessMock).not.toHaveBeenCalled()
-    expect(closeTab).toHaveBeenCalledWith('tab-busy')
+    expect(closeTab).toHaveBeenCalledWith('tab-busy', { reason: 'user' })
   })
 
   // Why: the pin prompt supersedes this one only when it actually appears. With the pin
@@ -226,7 +226,7 @@ describe('closeTerminalTab running-process confirmation', () => {
 
     useRunningTerminalCloseConfirmStore.getState().confirmRunningTerminalClose()
 
-    expect(closeTab).toHaveBeenCalledWith('tab-busy')
+    expect(closeTab).toHaveBeenCalledWith('tab-busy', { reason: 'user' })
   })
 
   it('rejects a pinned tab for a CLI close even when pin confirmation is off', () => {

@@ -96,6 +96,7 @@ describe('useIpcEvents browser tab close routing', () => {
 
     // The CLI/RPC caller is answered immediately, so this close must never raise a modal.
     expect(closeTerminalTabMock).toHaveBeenCalledWith('terminal-1', {
+      reason: 'requested',
       skipRunningProcessConfirm: true
     })
   })

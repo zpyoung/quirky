@@ -60,7 +60,7 @@ describe('a split pane main already closed', () => {
 
     applyClosedTerminalLeafNotice(TAB_ID, LEAF_ID, 'requested')
 
-    expect(details).toEqual([{ tabId: TAB_ID, leafId: LEAF_ID }])
+    expect(details).toEqual([{ tabId: TAB_ID, leafId: LEAF_ID, lastPaneCloseReason: 'requested' }])
   })
 
   it('is ignored by a mounted pane whose exit already removed that leaf', () => {
