@@ -143,8 +143,9 @@ function canonicalJson(value: unknown): string {
     return `[${value.map((item) => canonicalJson(item) ?? 'null').join(',')}]`
   }
   if (typeof value === 'object' && value !== null) {
+    // Object.keys returns a fresh array; mobile's Hermes has no toSorted
     const entries = Object.keys(value)
-      .toSorted()
+      .sort()
       .flatMap((key) => {
         const encoded = canonicalJson(Reflect.get(value, key))
         return encoded === undefined ? [] : [`${JSON.stringify(key)}:${encoded}`]

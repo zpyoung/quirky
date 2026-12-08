@@ -25,6 +25,7 @@ export const HOST_OPERATION_OWNERSHIP = {
   ask: 'host',
   automation: 'host',
   avatar: 'host',
+  avatarAgent: 'host',
   avatarInbox: 'host',
   browser: 'host',
   clipboard: 'host',
@@ -84,8 +85,9 @@ export const HOST_OPERATION_OWNERSHIP = {
   worktreeTag: 'host'
 } as const satisfies Record<string, HostOperationOwnership>
 
-/** Method overrides for scope-picked forge reads and streams without a subscription name. */
+/** Method overrides: scope-picked forge reads, streams without a subscription name, and a client's report to its host. */
 const HOST_OPERATION_METHOD_OWNERSHIP = {
+  'client.reportFocus': 'host',
   'desktopBrowserBridge.attach': 'stream',
   'github.project.listAccessible': 'scope-picked',
   'github.project.listViews': 'scope-picked',

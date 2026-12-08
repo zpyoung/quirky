@@ -37,6 +37,8 @@ export const EXECUTION_HOST_METHODS = [
   'browser.screencast.unsubscribe',
   'browser.tabCreate',
   'browser.viewport',
+  // Focus belongs to the host running the chat the phone is looking at.
+  'client.reportFocus',
   // Pasted images must land on the host whose terminal reads the path.
   'clipboard.abortImageUpload',
   'clipboard.appendImageUploadChunk',
