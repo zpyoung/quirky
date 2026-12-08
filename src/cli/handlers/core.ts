@@ -7,6 +7,7 @@ import { stripElectronRunAsNode } from '../runtime/quirky-app-executable'
 import { resolveCliStatusCaller } from '../runtime/status-caller'
 import { getServeSuperviseValidationError } from '../runtime/serve-supervised-service'
 import { getOptionalServePort } from '../runtime/serve-port-flag'
+import { getOptionalServeBind } from '../runtime/serve-bind-flag'
 import { resolveLaunchUserDataPath } from '../runtime/launch-user-data-path'
 import { getServeOptionValidationError } from '../../shared/serve-option-validation'
 
@@ -120,7 +121,9 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     if (superviseError) {
       throw new RuntimeClientError('invalid_argument', superviseError)
     }
+    const bind = getOptionalServeBind(flags) ?? null
     const validationError = getServeOptionValidationError({
+      bind,
       noPairing,
       mobilePairing,
       grantDesktopControl,
@@ -135,6 +138,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     const exitCode = await serveQuirkyApp({
       json,
       port,
+      bind,
       pairingAddress: typeof pairingAddressValue === 'string' ? pairingAddressValue : null,
       noPairing,
       mobilePairing,

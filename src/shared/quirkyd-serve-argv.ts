@@ -5,6 +5,7 @@
 export type ServeQuirkyAppArgs = {
   json?: boolean
   port?: string | null
+  bind?: string | null
   pairingAddress?: string | null
   noPairing?: boolean
   mobilePairing?: boolean
@@ -17,10 +18,12 @@ export type ServeQuirkyAppArgs = {
   supervise?: boolean
 }
 
+/** Serialize optional serve flags for either the CLI or Electron's internal argv form. */
 export function serveOptionArgs(args: ServeQuirkyAppArgs, prefix: '--' | '--serve-'): string[] {
   return [
     ...(args.json ? [`${prefix}json`] : []),
     ...(args.port ? [`${prefix}port`, args.port] : []),
+    ...(args.bind ? [`${prefix}bind`, args.bind] : []),
     ...(args.pairingAddress ? [`${prefix}pairing-address`, args.pairingAddress] : []),
     ...(args.noPairing ? [`${prefix}no-pairing`] : []),
     ...(args.mobilePairing ? [`${prefix}mobile-pairing`] : []),
@@ -37,10 +40,11 @@ export function quirkydServeArgs(
   webClientRoot?: string,
   bindHost = '0.0.0.0'
 ): string[] {
+  const { bind, ...options } = args
   return [
     '--bind',
-    bindHost,
-    ...serveOptionArgs(args, '--'),
+    bind ?? bindHost,
+    ...serveOptionArgs(options, '--'),
     ...(webClientRoot ? ['--web-client-root', webClientRoot] : [])
   ]
 }

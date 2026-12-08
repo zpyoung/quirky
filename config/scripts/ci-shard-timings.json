@@ -3283,7 +3283,7 @@
       "src/main/quirkyd/quirkyd-artifact-materializer.test.ts": 1039,
       "src/main/quirkyd/quirkyd-artifact-preflight.test.ts": 462,
       "src/main/quirkyd/quirkyd-automations.test.ts": 2628,
-      "src/main/quirkyd/quirkyd-bind-address.test.ts": 51,
+      "src/shared/quirkyd-bind-address.test.ts": 51,
       "src/main/quirkyd/quirkyd-browser-provider.test.ts": 365,
       "src/main/quirkyd/quirkyd-browser-startup-cancellation.test.ts": 49,
       "src/main/quirkyd/quirkyd-browser-startup.test.ts": 60,

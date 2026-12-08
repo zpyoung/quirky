@@ -165,6 +165,12 @@ quirky serve --port 6768 --pairing-address 100.64.1.20
 quirky-ide serve --port 6768 --pairing-address 100.64.1.20
 ```
 
+Use `--bind <literal-ip>` to choose the interface that accepts runtime connections. For a server reached through an SSH tunnel or reverse proxy, bind locally; use a Tailscale or LAN IP when the client should connect directly. `--pairing-address` still controls only the address embedded in pairing links. `--mobile-pairing` needs all interfaces, so use it without `--bind` or with `--bind 0.0.0.0`.
+
+```bash
+quirky serve --bind 127.0.0.1 --pairing-address 127.0.0.1
+```
+
 Use only one host mode at a time. If the Quirky desktop app is already sharing that computer, do not start a second `quirky serve` process for the same setup.
 
 `quirky serve` runs on Quirky's own Node server (quirkyd) by default. If quirkyd can't serve on this computer, it uses the desktop app's server instead and prints one line saying why. On a packaged macOS app it currently always uses the desktop app's server, so paired clients can still update it. To always use the desktop app's server, set `QUIRKY_SERVE_RUNTIME=electron`.

@@ -13,7 +13,7 @@ export type QuirkydOptions = {
   /** Desktop `quirky serve` parity: print only the ephemeral-VM recipe line. */
   recipeJson?: boolean
   projectRoot?: string
-  /** Literal IP to bind. Defaults to loopback; see quirkyd-bind-address.ts. */
+  /** Literal IP to bind. Defaults to loopback; see shared/quirkyd-bind-address.ts. */
   bind?: string
   /** The browser client's directory; the slot carries none, so `quirky serve` passes the app's. */
   webClientRoot?: string

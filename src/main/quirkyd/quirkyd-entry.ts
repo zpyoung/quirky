@@ -20,7 +20,10 @@ import {
   prepareQuirkydSecretStore,
   runQuirkydQuitHandlers
 } from './quirkyd-host-adapters'
-import { describeQuirkydBindExposure, resolveQuirkydBindHost } from './quirkyd-bind-address'
+import {
+  describeQuirkydBindExposure,
+  resolveQuirkydBindHost
+} from '../../shared/quirkyd-bind-address'
 import {
   flushQuirkydProfileStoreForShutdown,
   installQuirkydShutdownSignals,

@@ -1,6 +1,6 @@
 import type { QuirkydOptions } from './quirkyd-start-contract'
 import { DEFAULT_WS_PORT } from '../runtime/runtime-rpc/runtime-rpc-pairing-types'
-import { QUIRKYD_LOOPBACK_BIND_HOST } from './quirkyd-bind-address'
+import { QUIRKYD_LOOPBACK_BIND_HOST } from '../../shared/quirkyd-bind-address'
 import { getServeOptionValidationError } from '../../shared/serve-option-validation'
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -99,6 +99,7 @@ export function parseArgs(argv: string[]): QuirkydCommandArguments {
     }
   }
   const validationError = getServeOptionValidationError({
+    bind: options.bind,
     noPairing: options.noPairing === true,
     mobilePairing: options.mobilePairing === true,
     grantDesktopControl: options.grantDesktopControl,
