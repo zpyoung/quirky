@@ -1,4 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  getParentPrChecksRefreshCandidates,
+  runLimitedParentPrChecksRefreshes
+} from '@/components/right-sidebar/parent-pr-checks-refresh'
 import { buildParentPrChecksRows } from '@/components/right-sidebar/parent-pr-checks-rows'
 import { useAppStore } from '@/store'
 import { getIndexedAllWorktrees } from '@/store/worktree-repo-index'
@@ -8,6 +12,7 @@ import type { GitHubRepositoryIdentity } from '../../../../shared/github/pull-re
 import type { PRCheckDetail, PRCheckRunDetails } from '../../../../shared/github/check-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
 import { getBrokenChecks, getCheckDetailsPromptKey } from '../../../../shared/pr-checks-fix-prompt'
+import type { Repo } from '../../../../shared/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 
 const MAX_CHECKS_WITH_ERROR_LINE = 5
@@ -67,6 +72,9 @@ export function worktreeOfEntry(
 
 type FailingChecksSource = {
   checks: readonly PRCheckDetail[]
+  hasCachedChecks: boolean
+  worktree: Worktree
+  repo: Repo
   prRepo: GitHubRepositoryIdentity | null
   repoId: string
   repoPath: string
@@ -78,8 +86,10 @@ function checkIdentity(check: PRCheckDetail, index: number): string {
 
 /**
  * The failing checks of the update's PR, read from the same caches the right sidebar's PR checks
- * rows use, with each check's first error line once its details load. Empty while the caches hold
- * no checks for the PR; nothing is fetched until `enabled`, so collapsed rows cost nothing.
+ * rows use, with each check's first error line once its details load. When the caches hold no
+ * checks for the PR, the PR's checks are requested through the same refresh path as that panel;
+ * the result stays empty if that returns nothing. Nothing is fetched until `enabled`, so collapsed
+ * rows cost nothing.
  */
 export function useNeedsYouFailingChecks(
   entry: NeedsYouEntry,
@@ -92,6 +102,8 @@ export function useNeedsYouFailingChecks(
   const prCache = useAppStore((state) => state.prCache)
   const checksCache = useAppStore((state) => state.checksCache)
   const fetchPRCheckDetails = useAppStore((state) => state.fetchPRCheckDetails)
+  const fetchHostedReviewForBranch = useAppStore((state) => state.fetchHostedReviewForBranch)
+  const fetchPRChecks = useAppStore((state) => state.fetchPRChecks)
   const [errorLines, setErrorLines] = useState<ReadonlyMap<string, string | null>>(new Map())
 
   const source = useMemo((): FailingChecksSource | null => {
@@ -116,6 +128,9 @@ export function useNeedsYouFailingChecks(
     }
     return {
       checks: getBrokenChecks(row.checks),
+      hasCachedChecks: row.checks.length > 0,
+      worktree,
+      repo,
       prRepo: row.githubRepository ?? null,
       repoId: repo.id,
       repoPath: repo.path
@@ -124,6 +139,28 @@ export function useNeedsYouFailingChecks(
 
   const sourceRef = useRef(source)
   sourceRef.current = source
+
+  const needsChecksFetch = source !== null && !source.hasCachedChecks
+  const fetchTargetId = source ? `${source.repoId}:${source.worktree.id}` : ''
+  useEffect(() => {
+    const source = sourceRef.current
+    if (!needsChecksFetch || source === null) {
+      return
+    }
+    const candidates = getParentPrChecksRefreshCandidates({
+      worktrees: [source.worktree],
+      repos: [source.repo]
+    })
+    if (candidates.length === 0) {
+      return
+    }
+    void runLimitedParentPrChecksRefreshes({
+      candidates,
+      fetchHostedReviewForBranch,
+      fetchPRChecks
+    })
+  }, [needsChecksFetch, fetchTargetId, fetchHostedReviewForBranch, fetchPRChecks])
+
   const identities = source?.checks.map(checkIdentity).join('\n') ?? ''
   useEffect(() => {
     const source = sourceRef.current

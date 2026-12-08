@@ -184,24 +184,68 @@ describe('useNeedsYouFailingChecks', () => {
     ])
   })
 
-  it('returns nothing, and fetches nothing, while the caches hold no checks', () => {
-    const fetchDetails = vi.fn(() => Promise.resolve(null))
-    seedStore({ checks: false, fetchDetails })
+  it('requests the PR checks when the caches hold none, then lists the failing ones', async () => {
+    const hostedKey = getHostedReviewCacheKey(repo.path, 'feature', settings, repo.id)
+    const checksKey = getGitHubRepoCacheKey(
+      repo.path,
+      repo.id,
+      prChecksCacheSuffix(812, null, 'abc123'),
+      settings
+    )
+    seedStore({ checks: false })
+    const fetchHostedReviewForBranch = vi.fn(() => Promise.resolve(review))
+    const fetchPRChecks = vi.fn(() => {
+      useAppStore.setState({
+        checksCache: {
+          [checksKey]: {
+            data: [{ name: 'unit-tests', status: 'completed', conclusion: 'failure', url: null }],
+            fetchedAt: 1,
+            headSha: 'abc123'
+          }
+        }
+      })
+      return Promise.resolve([])
+    })
+    useAppStore.setState({
+      hostedReviewCache: { [hostedKey]: { data: review, fetchedAt: 1, linkedReviewHintKey: '' } },
+      fetchHostedReviewForBranch,
+      fetchPRChecks
+    })
 
     const { result } = renderHook(() => useNeedsYouFailingChecks(entry, true))
 
+    await waitFor(() => expect(result.current.map(({ name }) => name)).toEqual(['unit-tests']))
+    expect(fetchPRChecks).toHaveBeenCalledTimes(1)
+    expect(fetchPRChecks).toHaveBeenCalledWith('/repo', 812, 'feature', 'abc123', null, {
+      repoId: repo.id,
+      force: false
+    })
+  })
+
+  it('stays empty when requesting the PR checks returns nothing', async () => {
+    seedStore({ checks: false })
+    const fetchHostedReviewForBranch = vi.fn(() => Promise.resolve(null))
+    const fetchPRChecks = vi.fn(() => Promise.resolve([]))
+    useAppStore.setState({ fetchHostedReviewForBranch, fetchPRChecks })
+
+    const { result } = renderHook(() => useNeedsYouFailingChecks(entry, true))
+
+    await waitFor(() => expect(fetchHostedReviewForBranch).toHaveBeenCalledTimes(1))
     expect(result.current).toEqual([])
-    expect(fetchDetails).not.toHaveBeenCalled()
+    expect(fetchPRChecks).not.toHaveBeenCalled()
   })
 
   it('reads nothing while the row is collapsed', () => {
     const fetchDetails = vi.fn(() => Promise.resolve(null))
-    seedStore({ checks: true, fetchDetails })
+    seedStore({ checks: false, fetchDetails })
+    const fetchHostedReviewForBranch = vi.fn(() => Promise.resolve(null))
+    useAppStore.setState({ fetchHostedReviewForBranch })
 
     const { result } = renderHook(() => useNeedsYouFailingChecks(entry, false))
 
     expect(result.current).toEqual([])
     expect(fetchDetails).not.toHaveBeenCalled()
+    expect(fetchHostedReviewForBranch).not.toHaveBeenCalled()
   })
 })
 
