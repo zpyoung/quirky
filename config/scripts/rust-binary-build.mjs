@@ -10,7 +10,8 @@ import {
   rmSync,
   writeFileSync
 } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { homedir } from 'node:os'
+import { delimiter, dirname, join, resolve } from 'node:path'
 
 const repoRoot = resolve(import.meta.dirname, '../..')
 
@@ -18,6 +19,18 @@ export const MACOS_DEPLOYMENT_TARGET = '13.4'
 
 const DARWIN_TARGETS = { arm64: 'aarch64-apple-darwin', x64: 'x86_64-apple-darwin' }
 const LIPO_ARCHS = { arm64: 'arm64', x64: 'x86_64' }
+
+/**
+ * `baseEnv` with rustup's `$CARGO_HOME/bin` (default `~/.cargo/bin`) first on PATH when it has a cargo,
+ * so a Homebrew Rust for another host architecture earlier on PATH never builds the helpers.
+ */
+export function rustToolchainEnv(baseEnv = process.env) {
+  const cargoBin = join(baseEnv.CARGO_HOME || join(homedir(), '.cargo'), 'bin')
+  if (!existsSync(join(cargoBin, 'cargo'))) {
+    return baseEnv
+  }
+  return { ...baseEnv, PATH: [cargoBin, baseEnv.PATH].filter(Boolean).join(delimiter) }
+}
 
 const SHARED_FINGERPRINT_FILES = ['config/scripts/rust-binary-build.mjs']
 
@@ -79,8 +92,15 @@ function verifyBuiltRustBinary(crateName, filePath, arch) {
  * Makes sure the rustup toolchain that `cwd` resolves has the standard library for `target`.
  * Returns false when rustup is unavailable or the install fails, so cargo reports the real error.
  */
-export function ensureRustupTarget(target, { cwd, spawn = spawnSync } = {}) {
-  const installed = spawn('rustup', ['target', 'list', '--installed'], { cwd, encoding: 'utf8' })
+export function ensureRustupTarget(
+  target,
+  { cwd, env = rustToolchainEnv(), spawn = spawnSync } = {}
+) {
+  const installed = spawn('rustup', ['target', 'list', '--installed'], {
+    cwd,
+    env,
+    encoding: 'utf8'
+  })
   if (installed.status !== 0) {
     return false
   }
@@ -92,21 +112,22 @@ export function ensureRustupTarget(target, { cwd, spawn = spawnSync } = {}) {
   ) {
     return true
   }
-  return spawn('rustup', ['target', 'add', target], { cwd, stdio: 'inherit' }).status === 0
+  return spawn('rustup', ['target', 'add', target], { cwd, env, stdio: 'inherit' }).status === 0
 }
 
 /** Explains why rustc cannot build `target`, or returns null when its standard library is installed. */
-function findMissingTargetStd(target, cwd) {
-  const rustc = process.env.RUSTC || 'rustc'
+function findMissingTargetStd(target, cwd, env) {
+  const rustc = env.RUSTC || 'rustc'
   const libdir = spawnSync(rustc, ['--print', 'target-libdir', '--target', target], {
     cwd,
+    env,
     encoding: 'utf8'
   })
   if (libdir.status === 0 && existsSync(libdir.stdout.trim())) {
     return null
   }
   const host = /^host: (.+)$/m.exec(
-    spawnSync(rustc, ['-vV'], { cwd, encoding: 'utf8' }).stdout ?? ''
+    spawnSync(rustc, ['-vV'], { cwd, env, encoding: 'utf8' }).stdout ?? ''
   )
   return `${rustc} (host ${host?.[1] ?? 'unknown'}) has no standard library for ${target}; install it with \`rustup target add ${target}\` or put a toolchain that has it first on PATH`
 }
@@ -154,12 +175,13 @@ export function buildRustBinary(spec, output, arch = process.arch, { optional = 
     return null
   }
 
-  if (spawnSync('cargo', ['--version'], { stdio: 'ignore' }).status !== 0) {
+  const toolchainEnv = rustToolchainEnv()
+  if (spawnSync('cargo', ['--version'], { env: toolchainEnv, stdio: 'ignore' }).status !== 0) {
     return skipOrThrow(`cargo is required to build native/${crateName}`)
   }
   // Why always pass --target: the arm64 runner packages x64 slices too, and rustup ships only the host std.
-  ensureRustupTarget(targetTriple, { cwd: crateRoot })
-  const missingStd = findMissingTargetStd(targetTriple, crateRoot)
+  ensureRustupTarget(targetTriple, { cwd: crateRoot, env: toolchainEnv })
+  const missingStd = findMissingTargetStd(targetTriple, crateRoot, toolchainEnv)
   if (missingStd) {
     return skipOrThrow(missingStd)
   }
@@ -179,7 +201,7 @@ export function buildRustBinary(spec, output, arch = process.arch, { optional = 
     ],
     {
       cwd: crateRoot,
-      env: { ...process.env, MACOSX_DEPLOYMENT_TARGET: MACOS_DEPLOYMENT_TARGET },
+      env: { ...toolchainEnv, MACOSX_DEPLOYMENT_TARGET: MACOS_DEPLOYMENT_TARGET },
       stdio: 'inherit'
     }
   )

@@ -323,10 +323,10 @@ impl OutboundHub {
     pub fn flush_and_resume(&self, target_epoch: u64, id: Option<u64>) {
         if let HubInner::Server { state, .. } = &self.0 {
             let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
-            if !guard
+            if guard
                 .active
                 .as_ref()
-                .is_some_and(|c| c.epoch == target_epoch)
+                .is_none_or(|c| c.epoch != target_epoch)
             {
                 return;
             }
