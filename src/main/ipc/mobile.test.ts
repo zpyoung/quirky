@@ -41,6 +41,19 @@ import { createMobileRpcSurfaceRuntime } from '../runtime/runtime-rpc-mobile-met
 import { QuirkyRuntimeRpcServer } from '../runtime/runtime-rpc'
 import { WebSocketTransport } from '../runtime/rpc/ws-transport'
 
+// Why: production widens to 0.0.0.0, an IPv4-only listener, so address-listing stubs report that bind.
+function registerWithListener(
+  stub: Record<string, unknown>,
+  bindHost = '0.0.0.0',
+  dependencies?: Parameters<typeof registerMobileHandlers>[1]
+): void {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each stub implements every server member its test's handlers call.
+  registerMobileHandlers(
+    { getNetworkExposureBindHost: () => bindHost, ...stub } as never,
+    dependencies
+  )
+}
+
 describe('registerMobileHandlers', () => {
   const handlers = new Map<string, (...args: unknown[]) => unknown>()
 
@@ -65,7 +78,7 @@ describe('registerMobileHandlers', () => {
         tailscale0: [{ family: 'IPv4', internal: false, address: '100.64.1.20' }]
       })
 
-    registerMobileHandlers({} as never)
+    registerWithListener({})
 
     await expect(handlers.get('mobile:listNetworkInterfaces')?.()).resolves.toEqual({
       interfaces: [{ name: 'en0', address: '192.168.1.24' }]
@@ -98,7 +111,7 @@ describe('registerMobileHandlers', () => {
       deviceId: 'mobile-lan'
     })
 
-    registerMobileHandlers({ createMobilePairingOffer } as never)
+    registerWithListener({ createMobilePairingOffer })
 
     await expect(handlers.get('mobile:listNetworkInterfaces')?.()).resolves.toEqual({
       interfaces: [
@@ -124,13 +137,28 @@ describe('registerMobileHandlers', () => {
       lo0: [{ family: 'IPv6', internal: true, address: '::1' }]
     })
 
-    registerMobileHandlers({} as never)
+    registerWithListener({}, '::')
 
     await expect(handlers.get('mobile:listNetworkInterfaces')?.()).resolves.toEqual({
       interfaces: [
         { name: 'en0', address: '192.168.1.24' },
         { name: 'en0', address: '2605:340:cd51:2a01:0:2b13:f279:c096' }
       ]
+    })
+  })
+
+  it('omits IPv6 addresses while the listener only serves IPv4', async () => {
+    networkInterfacesMock.mockReturnValue({
+      en1: [
+        { family: 'IPv6', internal: false, address: '2605:340:cd51:2a01:0:2b13:f279:c096' },
+        { family: 'IPv4', internal: false, address: '192.168.1.24' }
+      ]
+    })
+
+    registerWithListener({})
+
+    await expect(handlers.get('mobile:listNetworkInterfaces')?.()).resolves.toEqual({
+      interfaces: [{ name: 'en1', address: '192.168.1.24' }]
     })
   })
 
@@ -147,7 +175,7 @@ describe('registerMobileHandlers', () => {
       ]
     })
 
-    registerMobileHandlers({} as never)
+    registerWithListener({}, '::')
 
     // Real IPv6 outranks a bridge IPv4: the phone can reach one, never the other.
     await expect(handlers.get('mobile:listNetworkInterfaces')?.()).resolves.toEqual({
@@ -184,7 +212,7 @@ describe('registerMobileHandlers', () => {
       deviceId: 'mobile-external-switch'
     })
 
-    registerMobileHandlers({ createMobilePairingOffer } as never)
+    registerWithListener({ createMobilePairingOffer })
 
     await expect(handlers.get('mobile:listNetworkInterfaces')?.()).resolves.toEqual({
       interfaces: [
@@ -220,7 +248,7 @@ describe('registerMobileHandlers', () => {
       docker0: [{ family: 'IPv4', internal: false, address: '172.17.0.1' }]
     })
 
-    registerMobileHandlers({} as never)
+    registerWithListener({})
 
     await expect(handlers.get('mobile:listNetworkInterfaces')?.()).resolves.toEqual({
       interfaces: [
@@ -238,7 +266,7 @@ describe('registerMobileHandlers', () => {
     })
     const createMobilePairingOffer = vi.fn()
 
-    registerMobileHandlers({ createMobilePairingOffer } as never)
+    registerWithListener({ createMobilePairingOffer })
 
     await expect(handlers.get('mobile:getPairingQR')?.(null, {})).resolves.toMatchObject({
       available: false,
@@ -261,7 +289,7 @@ describe('registerMobileHandlers', () => {
       deviceId: 'mobile-bridge-pick'
     })
 
-    registerMobileHandlers({ createMobilePairingOffer } as never)
+    registerWithListener({ createMobilePairingOffer })
     await handlers.get('mobile:getPairingQR')?.(null, {
       address: '172.17.0.1'
     })
@@ -279,7 +307,7 @@ describe('registerMobileHandlers', () => {
       ]
     })
 
-    registerMobileHandlers({} as never)
+    registerWithListener({}, '::')
 
     await expect(handlers.get('mobile:listNetworkInterfaces')?.()).resolves.toEqual({
       interfaces: [{ name: 'eth0', address: '2605:340:cd51:2a01:0:2b13:f279:c096' }]
@@ -299,7 +327,7 @@ describe('registerMobileHandlers', () => {
     })
     const rpcServer = { createMobilePairingOffer }
 
-    registerMobileHandlers(rpcServer as never)
+    registerWithListener(rpcServer)
 
     await expect(handlers.get('mobile:getPairingQR')?.(null, {})).resolves.toMatchObject({
       available: true,
@@ -324,7 +352,7 @@ describe('registerMobileHandlers', () => {
       deviceId: 'mobile-large'
     })
 
-    registerMobileHandlers({ createMobilePairingOffer } as never, {
+    registerWithListener({ createMobilePairingOffer }, '0.0.0.0', {
       encodePairingQr: vi.fn().mockResolvedValue({ ok: false, reason: 'encoding_failed' })
     })
 
@@ -370,7 +398,7 @@ describe('registerMobileHandlers', () => {
       })
     }
 
-    registerMobileHandlers(rpcServer as never)
+    registerWithListener(rpcServer)
 
     expect(handlers.get('mobile:listDevices')?.()).toEqual({
       devices: [
@@ -395,7 +423,7 @@ describe('registerMobileHandlers', () => {
     const ensureNetworkExposure = vi.fn().mockResolvedValue(undefined)
     const rpcServer = { createPairingOffer, ensureNetworkExposure }
 
-    registerMobileHandlers(rpcServer as never)
+    registerWithListener(rpcServer)
 
     await expect(
       handlers.get('mobile:getRuntimePairingUrl')?.(null, {
@@ -447,7 +475,7 @@ describe('registerMobileHandlers', () => {
     })
     const rpcServer = stubRuntimePairingServer('172.17.0.1:6768')
 
-    registerMobileHandlers(rpcServer as never)
+    registerWithListener(rpcServer)
 
     await expect(handlers.get('mobile:getRuntimePairingUrl')?.(null, {})).resolves.toEqual({
       available: false
@@ -470,7 +498,7 @@ describe('registerMobileHandlers', () => {
   ])('mints a %s runtime link without widening the listener off-host', async (address) => {
     const rpcServer = stubRuntimePairingServer(address)
 
-    registerMobileHandlers(rpcServer as never)
+    registerWithListener(rpcServer)
 
     await expect(
       handlers.get('mobile:getRuntimePairingUrl')?.(null, {
@@ -496,7 +524,7 @@ describe('registerMobileHandlers', () => {
     async (address) => {
       const rpcServer = stubRuntimePairingServer(address)
 
-      registerMobileHandlers(rpcServer as never)
+      registerWithListener(rpcServer)
 
       await expect(
         handlers.get('mobile:getRuntimePairingUrl')?.(null, {
@@ -516,7 +544,7 @@ describe('registerMobileHandlers', () => {
   it('widens for a loopback address when the caller declares no reach', async () => {
     const rpcServer = stubRuntimePairingServer('127.0.0.1:6768')
 
-    registerMobileHandlers(rpcServer as never)
+    registerWithListener(rpcServer)
 
     await expect(
       handlers.get('mobile:getRuntimePairingUrl')?.(null, { address: '127.0.0.1', rotate: true })
@@ -530,7 +558,7 @@ describe('registerMobileHandlers', () => {
   it('widens when a this-computer reach carries an off-host address', async () => {
     const rpcServer = stubRuntimePairingServer('192.168.1.5:6768')
 
-    registerMobileHandlers(rpcServer as never)
+    registerWithListener(rpcServer)
 
     await expect(
       handlers.get('mobile:getRuntimePairingUrl')?.(null, {
@@ -556,7 +584,7 @@ describe('registerMobileHandlers', () => {
     const ensureNetworkExposure = vi.fn().mockRejectedValue(new Error('bind refused'))
     const rpcServer = { createPairingOffer, ensureNetworkExposure }
 
-    registerMobileHandlers(rpcServer as never)
+    registerWithListener(rpcServer)
 
     await expect(
       handlers.get('mobile:getRuntimePairingUrl')?.(null, { address: '100.64.1.20' })
@@ -599,7 +627,7 @@ describe('registerMobileHandlers', () => {
       })
     }
 
-    registerMobileHandlers(rpcServer as never)
+    registerWithListener(rpcServer)
 
     expect(handlers.get('mobile:listRuntimeAccessGrants')?.()).toEqual({
       grants: [
@@ -626,7 +654,7 @@ describe('registerMobileHandlers', () => {
       revokeRuntimeAccess
     }
 
-    registerMobileHandlers(rpcServer as never)
+    registerWithListener(rpcServer)
 
     expect(handlers.get('mobile:revokeRuntimeAccess')?.(null, { deviceId: 'runtime-1' })).toEqual({
       revoked: true
@@ -641,7 +669,7 @@ describe('registerMobileHandlers', () => {
       revokeMobileDevice
     }
 
-    registerMobileHandlers(rpcServer as never)
+    registerWithListener(rpcServer)
 
     await expect(
       handlers.get('mobile:revokeDevice')?.(null, { deviceId: 'mobile-1' })
@@ -651,7 +679,7 @@ describe('registerMobileHandlers', () => {
 
   it('consumes a pending auth-failure notification only from a window renderer', () => {
     const consumePendingUnpairedDeviceAuthFailure = vi.fn(() => true)
-    registerMobileHandlers({} as never, { consumePendingUnpairedDeviceAuthFailure })
+    registerWithListener({}, '0.0.0.0', { consumePendingUnpairedDeviceAuthFailure })
 
     expect(
       handlers.get('mobile:consumePendingUnpairedDeviceAuthFailure')?.({
@@ -680,7 +708,7 @@ describe('registerMobileHandlers', () => {
       )
       .mockResolvedValueOnce('{"launched":true,"exitCode":0}')
     const rpcServer = { getWebSocketEndpoint: () => 'ws://0.0.0.0:6768' }
-    registerMobileHandlers(rpcServer as never, {
+    registerWithListener(rpcServer, '0.0.0.0', {
       firewallEnvironment: {
         platform: 'win32',
         isPackaged: true,
@@ -702,7 +730,7 @@ describe('registerMobileHandlers', () => {
   it('rejects firewall mutation from a non-window renderer', async () => {
     const runPowerShell = vi.fn()
     const rpcServer = { getWebSocketEndpoint: () => 'ws://0.0.0.0:6768' }
-    registerMobileHandlers(rpcServer as never, {
+    registerWithListener(rpcServer, '0.0.0.0', {
       firewallEnvironment: {
         platform: 'win32',
         isPackaged: true,
