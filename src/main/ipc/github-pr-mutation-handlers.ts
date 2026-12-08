@@ -11,6 +11,7 @@ import {
   updatePRState,
   updatePRTitle
 } from '../github/client'
+import { normalizePRHeadSha } from '../../shared/github/pull-request-head-sha'
 import type { Store } from '../persistence'
 import {
   assertRegisteredGitHubRepo,
@@ -61,6 +62,7 @@ export function registerGitHubPRMutationHandlers(store: Store): void {
         prNumber: number
         method?: 'merge' | 'squash' | 'rebase'
         prRepo?: GitHubOwnerRepo | null
+        expectedHeadSha?: string | null
       }
     ) => {
       const repo = assertRegisteredGitHubRepo(args, store)
@@ -70,6 +72,7 @@ export function registerGitHubPRMutationHandlers(store: Store): void {
         args.method,
         getGitHubRepoConnectionId(repo),
         args.prRepo ?? null,
+        normalizePRHeadSha(args.expectedHeadSha) ?? null,
         ...getGitHubLocalGitOptionArgs(store, repo)
       )
       broadcastSuccessfulPRMutation(result.ok, repo.path, repo.id, args.prNumber, event.sender.id)

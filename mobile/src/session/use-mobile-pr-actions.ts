@@ -81,9 +81,9 @@ export function useMobilePrActions(input: PrActionsInput) {
     clearError: useCallback(() => engine.clearError(), [engine]),
     clearBlocked: useCallback(() => engine.clearBlocked(), [engine]),
     merge: useCallback(
-      (method?: Parameters<PrActionsEngine['merge']>[0]) => {
+      (...args: Parameters<PrActionsEngine['merge']>) => {
         if (ready) {
-          void engine.merge(method)
+          void engine.merge(...args)
         }
       },
       [engine, ready]

@@ -21,7 +21,8 @@ type Props = {
 }
 
 type Confirm =
-  | { kind: 'merge'; method: GitHubPRMergeMethod }
+  // The confirm keeps the head it opened on, so a push read while it is up is not merged unseen.
+  | { kind: 'merge'; method: GitHubPRMergeMethod; headSha: string | null }
   | { kind: 'state'; state: 'open' | 'closed' }
 
 // Merge primary; Close/Reopen + Unlink share one secondary row. No section title —
@@ -100,7 +101,7 @@ export function PRActionsSection({ pr, actions, client, worktreeId, onUnlinked }
     // Engine errors take over the shared error line after this; drop unlink text.
     setUnlinkError(null)
     if (confirm.kind === 'merge') {
-      actions.merge(confirm.method)
+      actions.merge(confirm.method, confirm.headSha)
     } else {
       actions.updateState(confirm.state)
     }
@@ -119,7 +120,7 @@ export function PRActionsSection({ pr, actions, client, worktreeId, onUnlinked }
           ]}
           onPress={() => {
             setUnlinkError(null)
-            setConfirm({ kind: 'merge', method: effectiveMethod })
+            setConfirm({ kind: 'merge', method: effectiveMethod, headSha: pr.headSha ?? null })
           }}
           disabled={mergeBusy}
           accessibilityRole="button"

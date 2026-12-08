@@ -181,7 +181,8 @@ export class PrActionsEngine {
     this.setError(outcome.error)
   }
 
-  async merge(method?: GitHubPRMergeMethod): Promise<void> {
+  /** `expectedHeadSha`: the PR head the user saw when choosing to merge; GitHub refuses if it moved. */
+  async merge(method?: GitHubPRMergeMethod, expectedHeadSha?: string | null): Promise<void> {
     const cfg = this.cfg
     const identity = this.identity
     this.setBusy({ kind: 'merge' })
@@ -190,7 +191,8 @@ export class PrActionsEngine {
       const outcome = await cfg.mutations.mergePR({
         prNumber: cfg.prNumber,
         method,
-        prRepo: cfg.prRepo
+        prRepo: cfg.prRepo,
+        expectedHeadSha
       })
       await this.settle(identity, outcome, { onSuccess: () => {}, onRevert: () => {} })
     } catch (err) {

@@ -9,9 +9,13 @@ import { detectRepositoryMergeMetadata } from './../detect/repository-merge-meta
 import type { PullRequestLookupData } from './../lookup/pull-request-lookup-data'
 import { getRestPRByNumber, getPRByNumber } from './../lookup/pr-number-lookup'
 import { STACK_METADATA_UNAVAILABLE_ERROR } from './../lookup/pr-stack-summary-cache'
+export const PR_HEAD_MOVED_MERGE_ERROR =
+  'This pull request changed since you loaded it. Refresh and review the latest commits before merging.'
+
 /**
  * Merge a PR by number using gh CLI.
  * method: 'merge' | 'squash' | 'rebase' (default: 'squash')
+ * `expectedHeadSha` fences the merge to the head the caller reviewed; GitHub refuses it if the head moved.
  */
 export async function mergePR(
   repoPath: string,
@@ -19,6 +23,7 @@ export async function mergePR(
   method: 'merge' | 'squash' | 'rebase' = 'squash',
   connectionId?: string | null,
   prRepo?: GitHubApiRepository | null,
+  expectedHeadSha?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
@@ -50,6 +55,9 @@ export async function mergePR(
         diagnostic
       )
       return { ok: false, error: STACK_METADATA_UNAVAILABLE_ERROR }
+    }
+    if (expectedHeadSha && restData.headRefOid && restData.headRefOid !== expectedHeadSha) {
+      return { ok: false, error: PR_HEAD_MOVED_MERGE_ERROR }
     }
     if (restData.stack) {
       const mergeMetadata = await detectRepositoryMergeMetadata(
@@ -89,6 +97,9 @@ export async function mergePR(
     const args = ['pr', 'merge', String(prNumber), `--${method}`]
     if (ownerRepo) {
       args.push('--repo', `${ownerRepo.owner}/${ownerRepo.repo}`)
+    }
+    if (expectedHeadSha) {
+      args.push('--match-head-commit', expectedHeadSha)
     }
     await ghExecFileAsync(args, {
       ...ghOptions,
