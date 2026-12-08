@@ -411,7 +411,7 @@ describe('parseOpenCodeSqliteSession', () => {
     expect(session!.title).toBe('OpenCode title')
     expect(session!.cwd).toBe('/tmp/opencode')
     expect(session!.model).toBe('glm-5.2')
-    expect(session!.totalTokens).toBe(150)
+    expect(session!.totalTokens).toBe(155)
     expect(session!.messageCount).toBe(2)
     expect(session!.createdAt).toBe(new Date(1_777_634_000_000).toISOString())
     expect(session!.updatedAt).toBe(new Date(1_777_634_001_000).toISOString())
