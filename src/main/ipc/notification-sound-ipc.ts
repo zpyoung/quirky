@@ -2,11 +2,15 @@ import { ipcMain } from 'electron'
 import { readFile, stat } from 'node:fs/promises'
 import { extname, normalize } from 'node:path'
 import type { Store } from '../persistence'
-import type { NotificationSoundDataResult } from '../../shared/notification-settings-types'
+import type {
+  NotificationSoundDataResult,
+  NotificationSoundPathResult
+} from '../../shared/notification-settings-types'
 import {
   getSelectedNotificationSoundPath,
   NOTIFICATION_SOUND_MIME_BY_EXTENSION
 } from './notification-sound-selection'
+import { isMacosFocusActive } from '../notifications/macos-focus-state'
 
 const MAX_NOTIFICATION_SOUND_BYTES = 10 * 1024 * 1024
 
@@ -15,9 +19,11 @@ export function registerNotificationSoundHandlers(store: Store): void {
   ipcMain.removeHandler('notifications:resolveSoundPath')
   ipcMain.handle(
     'notifications:resolveSoundPath',
-    ():
-      | { ok: true; path: string }
-      | { ok: false; reason: 'missing-path' | 'invalid-path' | 'unsupported-type' } => {
+    async (_event, options?: { force?: boolean }): Promise<NotificationSoundPathResult> => {
+      // quirky plays custom sounds itself, so the OS cannot mute them under Focus; previews pass force
+      if (options?.force !== true && (await isMacosFocusActive())) {
+        return { ok: false, reason: 'focus-active' }
+      }
       const selectedSound = getSelectedNotificationSoundPath(store.getSettings().notifications)
       if (!selectedSound.path) {
         return { ok: false, reason: selectedSound.reason ?? 'missing-path' }
