@@ -38,7 +38,7 @@ describe('terminal shutdown process-table batching', () => {
         { pid: rootPid, ppid: 1, pgid: rootPid, startedAt: 'Mon Jul 13 12:54:47 2026' },
         { pid: rootPid + 100, ppid: rootPid, pgid: rootPid, startedAt: 'Mon Jul 13 12:54:47 2026' }
       ])
-      return terminateShutdownDescendants(snapshot)
+      return terminateShutdownDescendants(snapshot, false)
     })
     await vi.advanceTimersByTimeAsync(3_000)
 

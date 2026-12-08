@@ -1,4 +1,5 @@
 import { killWithDescendantSweep } from '../pty-descendant-termination'
+import { excludeShellBackgroundJobs } from '../pty-shell-job-preservation'
 import { terminateShutdownDescendants } from './terminal-descendant-shutdown'
 import type { Session } from './session'
 
@@ -71,18 +72,14 @@ export class TerminalSessionTeardown {
   }
 
   killSession(sessionId: string, session: Session, immediate: boolean): void | Promise<void> {
-    if (session.launchAgent) {
-      return this.killAgentSession(sessionId, session, immediate)
+    // hand-typed agents carry no launch metadata, yet their detached tools outlive the shell's SIGHUP
+    if (session.launchAgent || !immediate) {
+      return this.killAfterDescendantSnapshot(sessionId, session, immediate)
     }
-    if (immediate) {
-      // Why tracked like the agent path: this claims termination on the Session and then awaits
-      // an OS probe and taskkill, and a create landing inside that window must be able to wait it
-      // out rather than be told the id is absent (#18046).
-      return this.track(sessionId, session, immediate, () =>
-        this.forceKillPlainShellSession(sessionId, session)
-      )
-    }
-    session.kill()
+    // tracked so a create landing inside the async probe waits it out rather than being told the id is absent (#18046)
+    return this.track(sessionId, session, immediate, () =>
+      this.forceKillPlainShellSession(sessionId, session)
+    )
   }
 
   /** Publishes an operation for `sessionId` and retires it once the teardown settles. */
@@ -121,13 +118,14 @@ export class TerminalSessionTeardown {
     session.beginTermination()
     await killWithDescendantSweep(session.pid, () => {}, {
       ownsRoot: () => this.sessions.get(sessionId) === session && session.isAlive,
-      terminateDescendants: terminateShutdownDescendants,
+      terminateDescendants: (snapshot) =>
+        terminateShutdownDescendants(snapshot, session.shellIsRootChild),
       awaitEscalation: true
     })
     await session.forceKillAndWaitForExit()
   }
 
-  private killAgentSession(
+  private killAfterDescendantSnapshot(
     sessionId: string,
     session: Session,
     immediate: boolean
@@ -174,7 +172,12 @@ export class TerminalSessionTeardown {
             // Session still owns the root PID captured by ps.
             ownsRoot: () => this.sessions.get(sessionId) === session && session.isAlive,
             terminateDescendants: (snapshot) => {
-              entry.descendantVerification = terminateShutdownDescendants(snapshot)
+              entry.descendantVerification = terminateShutdownDescendants(
+                session.launchAgent || entry.immediate
+                  ? snapshot
+                  : excludeShellBackgroundJobs(snapshot, session.shellIsRootChild),
+                session.shellIsRootChild
+              )
               return entry.descendantVerification
             },
             awaitEscalation: () => entry.immediate

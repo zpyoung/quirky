@@ -1,7 +1,5 @@
-import { killWithDescendantSweep } from '../pty-descendant-termination'
 import { PhysicalExitTracker } from '../../shared/physical-exit-tracker'
 import type { SubprocessHandle } from './session-subprocess-handle'
-import type { TuiAgent } from '../../shared/tui-agent'
 import {
   IMMEDIATE_KILL_PHYSICAL_EXIT_TIMEOUT_MS,
   SESSION_FORCE_KILL_RETRY_MS
@@ -14,7 +12,6 @@ const SESSION_FORCE_KILL_MAX_ATTEMPTS = 2
 export type SessionTerminationControllerDeps = {
   sessionId: string
   subprocess: SubprocessHandle
-  launchAgent: TuiAgent | null
   isExited(): boolean
   releaseProducerPause(opts: { resume: boolean }): void
 }
@@ -52,35 +49,6 @@ export class SessionTerminationController {
     // Why: a paused child can be blocked inside write(); resume before any async snapshot so it handles termination promptly.
     this.deps.releaseProducerPause({ resume: true })
     return true
-  }
-
-  kill(): void {
-    if (!this.beginTermination()) {
-      return
-    }
-    if (!this.deps.launchAgent) {
-      this.signalTerminationRoot()
-    } else {
-      // Why: agent tool children live in detached process groups a dying shell's SIGHUP never reaches, so sweep them.
-      void Promise.resolve(
-        killWithDescendantSweep(
-          this.deps.subprocess.pid,
-          () => {
-            this.signalTerminationRoot()
-          },
-          {
-            // Why: if the root exits during ps its PID can be recycled; never apply that stale snapshot to a different process tree.
-            ownsRoot: () => !this.deps.isExited()
-          }
-        )
-      ).catch((error) => {
-        if (!this.deps.isExited()) {
-          this.resetTerminationAfterSignalFailure()
-        }
-        console.warn('[Session] descendant-aware graceful kill failed:', error)
-      })
-    }
-    this.scheduleForceDisposeFallback()
   }
 
   /** Signals a root whose descendant snapshot has completed. */

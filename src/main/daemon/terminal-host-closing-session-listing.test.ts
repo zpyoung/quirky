@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, type Mock } from 'vitest'
 import { createMockSubprocess } from './daemon-pty-adapter-test-harness'
 import { TerminalHost, type TerminalHostOptions } from './terminal-host'
+import { killWithDescendantSweep } from '../pty-descendant-termination'
 
 // Why mocked: the plain-shell teardown sweeps for real, and an unmocked run would put a live
 // process-table probe behind these tests.
@@ -63,7 +64,11 @@ describe('TerminalHost listing of a session it is killing', () => {
       throw new Error('EPERM')
     })
 
-    expect(() => host.kill(sessionId)).toThrow('EPERM')
+    vi.mocked(killWithDescendantSweep).mockImplementationOnce(async (_pid, killRoot) => {
+      killRoot()
+    })
+
+    await expect(host.kill(sessionId)).rejects.toThrow('EPERM')
 
     expect(host.listSessions()).toMatchObject([{ sessionId, state: 'running', isAlive: true }])
     handles[0]!._simulateExit(0)

@@ -64,6 +64,8 @@ export function createDaemonPtySubprocessHandle(args: {
   return {
     pid: proc.pid,
     processNameIsSpawnFile: ptyProcessNameIsSpawnFile(proc),
+    // only the login(1) wrapper hides the shell's exit status, and it forks the shell as its child
+    shellIsRootChild: !reportsChildExitStatus,
     shellPath: args.shellPath,
     shellCwd: args.spawnCwd,
     shellPathEnv: args.env.PATH,
