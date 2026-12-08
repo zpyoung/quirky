@@ -1,5 +1,5 @@
 import { openTranscriptReadStream, wslGatedReadFile } from '../native-chat/wsl-transcript-fs-access'
-import { WslTranscriptFsError } from '../native-chat/wsl-transcript-fs-gate'
+import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { AiVaultSession } from '../../shared/ai-vault-types'
@@ -120,10 +120,8 @@ async function consumeGrokChatHistory(
       })
     }
   } catch (error) {
-    // Summary-only sessions still provide enough metadata for the Vault list. A
-    // gate refusal is a different thing — the history exists but is unreachable,
-    // so a message-less session must not be cached under the summary's mtime.
-    if (error instanceof WslTranscriptFsError) {
+    // Only a missing transcript lists summary-only; other failures propagate so the cache retries.
+    if (!isDefinitiveAbsence(error)) {
       throw error
     }
   } finally {

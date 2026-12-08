@@ -9,6 +9,11 @@ import {
 } from './session-scanner-service-test-child'
 
 const SCAN = { type: 'request', operation: 'scan', options: {} } as const
+const TITLES = {
+  type: 'request',
+  operation: 'titles',
+  requests: [{ agent: 'claude', sessionId: 'session', transcriptPath: '/sessions/session.jsonl' }]
+} as const
 const SCAN_VALUE = { result: { sessions: [], issues: [], scannedAt: '2026-10-12' }, durationMs: 1 }
 const WORK = { stage: 'finding', agents: [], read: { done: 0, total: 0 } } as const
 
@@ -105,6 +110,46 @@ describe('AI Vault service request deadlines', () => {
     expect(child.killed).toBe(false)
     vi.advanceTimersByTime(AI_VAULT_SERVICE_SHUTDOWN_TIMEOUT_MS)
     expect(child.killed).toBe(true)
+    client.dispose()
+  })
+
+  it('fails only an overdue cancellable request while the child acknowledges the cancel', async () => {
+    const { children, client } = setup()
+    const titles = client.request(TITLES)
+    const child = children[0]!
+    readyAiVaultServiceChild(child)
+    await Promise.resolve()
+    const id = aiVaultServiceRequestId(child, 'titles')
+    const rejected = expect(titles).rejects.toThrow(
+      `AI Vault service timed out after ${AI_VAULT_SERVICE_INTERACTIVE_TIMEOUT_MS}ms.`
+    )
+
+    vi.advanceTimersByTime(AI_VAULT_SERVICE_INTERACTIVE_TIMEOUT_MS)
+    await rejected
+    expect(child.sent).toContainEqual({ type: 'cancel', id })
+    expect(child.sent).not.toContainEqual({ type: 'shutdown' })
+
+    child.emit('message', { type: 'error', id, message: 'cancelled', retryable: true })
+    vi.advanceTimersByTime(AI_VAULT_SERVICE_SHUTDOWN_TIMEOUT_MS)
+    expect(child.sent).not.toContainEqual({ type: 'shutdown' })
+    expect(children).toHaveLength(1)
+    client.dispose()
+  })
+
+  it('retires a child that does not acknowledge the cancel of an overdue request', async () => {
+    const { children, client } = setup()
+    const titles = client.request(TITLES)
+    const child = children[0]!
+    readyAiVaultServiceChild(child)
+    await Promise.resolve()
+    const rejected = expect(titles).rejects.toThrow('timed out')
+
+    vi.advanceTimersByTime(AI_VAULT_SERVICE_INTERACTIVE_TIMEOUT_MS)
+    await rejected
+    vi.advanceTimersByTime(AI_VAULT_SERVICE_SHUTDOWN_TIMEOUT_MS - 1)
+    expect(child.sent).not.toContainEqual({ type: 'shutdown' })
+    vi.advanceTimersByTime(1)
+    expect(child.sent).toContainEqual({ type: 'shutdown' })
     client.dispose()
   })
 
