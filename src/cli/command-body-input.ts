@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { getRequiredStringFlag, getRequiredStringFlagAllowingEmpty } from './flags'
 import { RuntimeClientError } from './runtime-client'
+import { decodeTextWithByteOrderMark } from '../shared/byte-order-mark'
 
 type BodyOptions = {
   required: boolean
@@ -50,7 +51,8 @@ export async function readCommandBody(
 
 async function readBodyFile(path: string, cwd: string): Promise<string> {
   if (path !== '-') {
-    return readFile(isAbsolute(path) ? path : join(cwd, path), 'utf8')
+    const resolved = isAbsolute(path) ? path : join(cwd, path)
+    return decodeInputText(await readFile(resolved), resolved)
   }
   if (process.stdin.isTTY) {
     throw new RuntimeClientError('invalid_argument', 'stdin body requested but stdin is a TTY')
@@ -59,5 +61,16 @@ async function readBodyFile(path: string, cwd: string): Promise<string> {
   for await (const chunk of process.stdin) {
     chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
   }
-  return Buffer.concat(chunks).toString('utf8')
+  return decodeInputText(Buffer.concat(chunks), 'stdin')
+}
+
+function decodeInputText(bytes: Uint8Array, source: string): string {
+  const text = decodeTextWithByteOrderMark(bytes)
+  if (text === undefined) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `${source} is UTF-32 text. Save it as UTF-8 and try again.`
+    )
+  }
+  return text
 }

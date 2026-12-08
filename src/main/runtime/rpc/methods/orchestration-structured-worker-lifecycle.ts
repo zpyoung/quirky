@@ -183,7 +183,9 @@ export async function readStructuredWorkerJournal(args: {
   const cursor = decodeWorkerOutputCursor(args.cursor, args.dispatchId)
   if (
     cursor &&
-    (cursor.source !== 'transcript' || cursor.sourceIdentity !== identityAt(cursor.position))
+    (cursor.source !== 'transcript' ||
+      cursor.position > bounded.messages.length ||
+      cursor.sourceIdentity !== identityAt(cursor.position))
   ) {
     throw new OrchestrationError(
       'source_changed',
@@ -201,7 +203,7 @@ export async function readStructuredWorkerJournal(args: {
     workerState: args.workerState,
     agent: args.agent,
     identityAt,
-    start: cursor?.position ?? 0,
+    start: cursor?.position,
     limit: args.limit,
     archived: false,
     liveness: args.liveness
@@ -317,7 +319,12 @@ export function readArchivedStructuredJournal(args: {
     args.createdAt
   ])
   const cursor = decodeWorkerOutputCursor(args.cursor, args.dispatchId)
-  if (cursor && (cursor.source !== 'transcript' || cursor.sourceIdentity !== sourceIdentity)) {
+  if (
+    cursor &&
+    (cursor.source !== 'transcript' ||
+      cursor.position > args.archive.messages.length ||
+      cursor.sourceIdentity !== sourceIdentity)
+  ) {
     throw new OrchestrationError(
       'source_changed',
       'The worker output source changed. Start a fresh worker-read without the old cursor.'
@@ -333,7 +340,7 @@ export function readArchivedStructuredJournal(args: {
     // Constant on purpose: the archive is FROZEN before the close, so no item can be revised under
     // a caller and there is no prefix to fingerprint.
     identityAt: () => sourceIdentity,
-    start: cursor?.position ?? 0,
+    start: cursor?.position,
     limit: args.limit,
     archived: true,
     // The archive is frozen BEFORE the close, so it proves nothing about the child. Only a
@@ -353,13 +360,18 @@ function pageMessages(input: {
   agent: AgentType
   /** Identity of the prefix below a position; the returned cursor is stamped with its own end. */
   identityAt: (position: number) => string
-  start: number
+  /** Omitted on a first read, which tails the newest messages so recent work is never hidden. */
+  start: number | undefined
   limit: number | undefined
   archived: boolean
   liveness: StructuredWorkerObservation['status']
 }): OrchestrationWorkerReadTranscriptResult {
-  const start = Math.min(input.start, input.messages.length)
-  const end = Math.min(start + clampWorkerTranscriptLimit(input.limit), input.messages.length)
+  const limit = clampWorkerTranscriptLimit(input.limit)
+  const start =
+    input.start === undefined
+      ? Math.max(0, input.messages.length - limit)
+      : Math.min(input.start, input.messages.length)
+  const end = Math.min(start + limit, input.messages.length)
   // Stamped with the identity of everything up to `end`, which is exactly what the next read
   // recomputes and compares — so a later in-place revision below it is caught.
   const sourceIdentity = input.identityAt(end)
@@ -372,7 +384,8 @@ function pageMessages(input: {
     transcript: {
       messages: input.messages.slice(start, end),
       nextCursor,
-      limited: input.limited || end < input.messages.length,
+      limited:
+        input.limited || (input.start === undefined && start > 0) || end < input.messages.length,
       returnedMessageCount: end - start
     },
     cursor: nextCursor,

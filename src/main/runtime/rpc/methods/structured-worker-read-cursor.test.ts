@@ -98,7 +98,7 @@ describe('the structured worker-read cursor over a mutating journal', () => {
     // accepted and that revision was never delivered to anyone.
     installJournal([message('i1', 'hel'), message('i2', 'second')])
     const first = await read(undefined, 1)
-    expect(textsOf(first)).toEqual(['hel'])
+    expect(textsOf(first)).toEqual(['second'])
 
     installJournal([message('i1', 'hello world', 2), message('i2', 'second')])
     await expect(read(first.cursor)).rejects.toThrow(/source changed/i)
@@ -120,7 +120,7 @@ describe('the structured worker-read cursor over a mutating journal', () => {
     // The reason this is prefix-scoped and not whole-page: during an active turn the coalescer
     // revises the streaming item every 60ms. Fingerprinting the whole page would invalidate the
     // cursor continuously — a useless verb — while the worker is working.
-    installJournal([message('i1', 'first'), message('i2', 'streaming')])
+    installJournal([message('i1', 'first')])
     const first = await read(undefined, 1)
     expect(textsOf(first)).toEqual(['first'])
 
@@ -131,10 +131,12 @@ describe('the structured worker-read cursor over a mutating journal', () => {
 
   it('delivers every message exactly once when nothing below the cursor changes', async () => {
     // The property the two refusals above protect: no omission, no duplication.
+    // a cursorless read tails the newest messages, so continuation picks up only what arrived later
     installJournal([message('i1', 'a'), message('i2', 'b'), message('i3', 'c')])
     const first = await read(undefined, 2)
+    installJournal([message('i1', 'a'), message('i2', 'b'), message('i3', 'c'), message('i4', 'd')])
     const second = await read(first.cursor, 2)
-    expect([...textsOf(first), ...textsOf(second)]).toEqual(['a', 'b', 'c'])
+    expect([...textsOf(first), ...textsOf(second)]).toEqual(['b', 'c', 'd'])
   })
 
   it('still refuses when the window slides off the front', async () => {

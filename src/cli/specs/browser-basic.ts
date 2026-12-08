@@ -18,7 +18,8 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = [
     path: ['browser', 'identity', 'set'],
     summary: 'Choose the browser identity for every page on this Quirky host',
     usage: 'quirky browser identity set --mode <clean|native> [--reset] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'mode', 'reset']
+    allowedFlags: [...GLOBAL_FLAGS, 'mode', 'reset'],
+    booleanFlags: ['reset']
   },
   {
     path: ['open-url'],

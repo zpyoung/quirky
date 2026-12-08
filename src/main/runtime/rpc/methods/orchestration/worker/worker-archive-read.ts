@@ -97,18 +97,25 @@ function readFrozenTranscript(
     snapshot.processIncarnation,
     archive.created_at
   ])
-  if (cursor && (cursor.source !== 'transcript' || cursor.sourceIdentity !== sourceIdentity)) {
+  if (
+    cursor &&
+    (cursor.source !== 'transcript' ||
+      cursor.position > snapshot.messages.length ||
+      cursor.sourceIdentity !== sourceIdentity)
+  ) {
     throw sourceChanged()
   }
-  const start = Math.min(cursor?.position ?? 0, snapshot.messages.length)
-  const end = Math.min(start + clampWorkerTranscriptLimit(args.limit), snapshot.messages.length)
+  const limit = clampWorkerTranscriptLimit(args.limit)
+  // A first read tails the newest messages so a long session's recent work is never hidden.
+  const start = cursor
+    ? Math.min(cursor.position, snapshot.messages.length)
+    : Math.max(0, snapshot.messages.length - limit)
+  const end = Math.min(start + limit, snapshot.messages.length)
+  const pageLimited = (!cursor && start > 0) || end < snapshot.messages.length
   const nextCursor = encodeWorkerOutputCursor(args.dispatchId, 'transcript', sourceIdentity, end)
   const status = archivedStatus(args)
   const snapshotClipping = snapshot.clipping ?? (snapshot.limited ? ['archive_message_limit'] : [])
-  const clipping = [
-    ...(end < snapshot.messages.length ? ['message_limit'] : []),
-    ...snapshotClipping
-  ]
+  const clipping = [...(pageLimited ? ['message_limit'] : []), ...snapshotClipping]
   return {
     dispatchId: args.dispatchId,
     source: 'transcript',
@@ -117,14 +124,14 @@ function readFrozenTranscript(
     transcript: {
       messages: snapshot.messages.slice(start, end),
       nextCursor,
-      limited: snapshot.limited || end < snapshot.messages.length,
+      limited: snapshot.limited || pageLimited,
       returnedMessageCount: end - start
     },
     cursor: nextCursor,
     status,
     fallbackReason: null,
     sourceExact: true,
-    contentComplete: !snapshot.limited && end >= snapshot.messages.length,
+    contentComplete: !snapshot.limited && !pageLimited,
     ...(clipping.length > 0 ? { clipping: [...new Set(clipping)] } : {}),
     warnings: [
       ...snapshot.warnings,

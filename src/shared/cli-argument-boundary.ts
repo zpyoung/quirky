@@ -111,3 +111,8 @@ export function findCliCommandIndex(
   }
   return -1
 }
+
+/** Only `=false` turns a global switch off; any other value keeps it on. */
+export function isCliSwitchValueOn(value: string): boolean {
+  return value !== 'false'
+}

@@ -7,6 +7,7 @@ import {
   findCommandSpec,
   normalizeCommandPositionals,
   parseArgs,
+  resolveHelpPath,
   supportsBrowserPageFlag,
   validateCommandAndFlags
 } from './args'
@@ -390,5 +391,48 @@ describe('validateCommandAndFlags', () => {
       expect(data?.suggestions).toContain('worktree rm')
       expect(data?.nextSteps[0]).toContain('quirky worktree rm')
     }
+  })
+})
+
+describe('switch values', () => {
+  const paths = COMMAND_SPECS.map((spec) => spec.path)
+
+  it.each([
+    [['terminal', 'send', '--text', 'hi', '--enter=true'], 'enter'],
+    [['orchestration', 'reset', '--all=false'], 'all'],
+    [['worktree', 'set', '--worktree', 'active', '--no-parent=yes'], 'no-parent']
+  ])('refuses a value for the switch in %j', (argv, flag) => {
+    const parsed = parseArgs(argv, paths, COMMAND_SPECS)
+
+    expect(() => validateCommandAndFlags(COMMAND_SPECS, parsed)).toThrow(
+      `--${flag} does not take a value.`
+    )
+  })
+
+  it('takes --group as a value where the command declares it one', () => {
+    const parsed = parseArgs(['issue', 'list', '--group', 'core'], paths, COMMAND_SPECS)
+
+    expect(parsed.flags.get('group')).toBe('core')
+    expect(() => validateCommandAndFlags(COMMAND_SPECS, parsed)).not.toThrow()
+  })
+
+  it.each([
+    [['status', '--json'], true],
+    [['status', '--json=true'], true],
+    [['status', '--json=false'], false],
+    [['status', '--json', '--json=false'], false],
+    [['status', '--json=false', '--json'], true]
+  ])('reads the global json switch in %j', (argv, on) => {
+    const parsed = parseArgs(argv, paths, COMMAND_SPECS)
+
+    expect(parsed.flags.has('json')).toBe(on)
+    expect(() => validateCommandAndFlags(COMMAND_SPECS, parsed)).not.toThrow()
+  })
+
+  it.each([
+    [['status', '--help=true'], ['status']],
+    [['status', '--help=false'], null]
+  ])('reads the global help switch in %j', (argv, helpPath) => {
+    expect(resolveHelpPath(parseArgs(argv, paths, COMMAND_SPECS))).toEqual(helpPath)
   })
 })

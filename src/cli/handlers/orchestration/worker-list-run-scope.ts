@@ -1,4 +1,4 @@
-import { getOptionalStringFlag } from '../../flags'
+import { getPresentStringFlag } from '../../flags'
 import type { RuntimeClient } from '../../runtime-client'
 import { resolveOrchestrationTerminalHandle } from './terminal-identity'
 
@@ -16,7 +16,7 @@ export async function resolveWorkerListRunScope(
   cwd: string,
   client: RuntimeClient
 ): Promise<WorkerListRunScope> {
-  const explicit = getOptionalStringFlag(flags, 'run')
+  const explicit = getPresentStringFlag(flags, 'run')
   if (explicit) {
     return { run: explicit, source: 'flag' }
   }

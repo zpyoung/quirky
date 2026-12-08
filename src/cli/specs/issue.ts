@@ -1,12 +1,12 @@
 import type { CommandSpec } from '../args'
 import { GLOBAL_FLAGS } from '../args'
 
-// `--group` is a global presence flag, so a group target is spelled `--group=<name|id>` or `--group-selector`.
+// `--group` is a global presence flag; issue commands take it as a value via `valueFlags`.
 const TARGET_FLAGS = ['workspace', 'project', 'group', 'group-selector']
 const ISSUE_FIELD_FLAGS = ['title', 'description', 'kind', 'priority', 'label', 'location']
 const DECISION_FIELD_FLAGS = ['title', 'status', 'context', 'decision', 'consequences']
 
-export const ISSUE_COMMAND_SPECS: CommandSpec[] = [
+const ISSUE_SPECS: CommandSpec[] = [
   {
     path: ['issue', 'list'],
     summary: 'List issues in the current project',
@@ -128,3 +128,8 @@ export const ISSUE_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['id']
   }
 ]
+
+export const ISSUE_COMMAND_SPECS: CommandSpec[] = ISSUE_SPECS.map((spec) => ({
+  ...spec,
+  valueFlags: ['group']
+}))
