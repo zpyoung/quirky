@@ -40,6 +40,7 @@ vi.mock('./MobileNativeChatOverlay', () => ({ MobileNativeChatOverlay: () => nul
 vi.mock('./MobileSessionFileReader', () => ({ FileReader: () => null }))
 vi.mock('./MobileSessionMarkdownReader', () => ({ MarkdownReader: () => null }))
 vi.mock('./mobile-session-styles', () => ({ styles: {} }))
+vi.mock('./use-report-agent-focus', () => ({ useReportAgentFocus: () => {} }))
 
 import { MobileSessionActiveContent } from './MobileSessionActiveContent'
 
