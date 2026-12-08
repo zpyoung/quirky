@@ -39,7 +39,9 @@ import { ModeChip } from './ModeChip'
 import { ModelChip } from './ModelChip'
 import { usePickerNotices } from './picker-notice'
 import { skillMenuNotes } from './skill-menu-notes'
+import { agentsMatchingMention } from './composer-agent-mentions'
 import {
+  agentMentionSuggestions,
   fileSuggestions,
   isPickable,
   pickableIndex,
@@ -94,6 +96,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     quarantineReason = 'Input is paused while the terminal reconnects.',
     queueMove,
     workspace,
+    mentions,
     sendKey = 'enter',
     agentLabel = 'the agent',
     idlePlaceholder
@@ -317,6 +320,13 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
 
   const listKey = trigger ? `${trigger.kind}:${trigger.from}` : null
   const listOpen = trigger !== null && listKey !== dismissed
+  const agentListKey = listOpen && trigger.kind === '@@' ? listKey : null
+  const refreshMentions = mentions?.refresh
+  useEffect(() => {
+    if (agentListKey !== null) {
+      refreshMentions?.()
+    }
+  }, [agentListKey, refreshMentions])
   const peerItems = usePeerSuggestions({
     source: peers,
     open: listOpen && trigger.kind === '@@',
@@ -325,7 +335,12 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
   const items: Suggestion[] = !listOpen
     ? []
     : trigger.kind === '@@'
-      ? peerItems
+      ? [
+          ...(mentions
+            ? agentMentionSuggestions(agentsMatchingMention(mentions.agents, trigger.query))
+            : []),
+          ...peerItems
+        ]
       : trigger.kind === '@'
         ? workspace
           ? fileSuggestions(search.items)
@@ -372,6 +387,10 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     }
     if (item.source === 'file') {
       editor.current?.insertPill({ kind: 'file', path: item.path })
+      return
+    }
+    if (item.source === 'mention') {
+      editor.current?.insertPill({ kind: 'agent', handle: item.handle })
       return
     }
     if (item.source === 'agent') {
@@ -432,9 +451,9 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
   }
 
   const trackTrigger = (detected: Trigger | null) => {
-    // without a peer picker `@@x` reads as the file trigger it was before peers existed
+    // without a peer or chat picker `@@x` reads as the file trigger it was before peers existed
     const next =
-      detected?.kind === '@@' && peers === undefined
+      detected?.kind === '@@' && peers === undefined && mentions === undefined
         ? { ...detected, kind: '@' as const, query: `@${detected.query}` }
         : detected
     setTrigger(next)
@@ -456,7 +475,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
       ? 'Queue a follow-up… (Cmd+Enter queues, Shift+Cmd+Enter steers)'
       : 'Queue a follow-up… (Enter queues, Cmd+Enter steers)'
     : (idlePlaceholder ??
-      `Message ${agentLabel}… (/ for commands${workspace ? ', @ for files' : ''})`)
+      `Message ${agentLabel}… (/ for commands${workspace ? ', @ for files' : ''}${mentions || peers ? ', @@ for agents' : ''})`)
 
   const lastQueued = queue?.cards.at(-1)
 
@@ -469,14 +488,18 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
             active={activeRow}
             label={
               trigger?.kind === '@@'
-                ? translate('components.chat.composer.suggestionsPeers', 'Peers')
+                ? mentions
+                  ? translate('components.chat.composer.suggestionsAgents', 'Agents')
+                  : translate('components.chat.composer.suggestionsPeers', 'Peers')
                 : trigger?.kind === '@'
                   ? translate('components.chat.composer.suggestionsFiles', 'Files')
                   : translate('components.chat.composer.suggestionsCommands', 'Commands')
             }
             empty={
               trigger?.kind === '@@'
-                ? translate('components.chat.composer.peersEmpty', 'No peers to pick')
+                ? mentions
+                  ? translate('components.chat.composer.agentsEmpty', 'No chats or peers to pick')
+                  : translate('components.chat.composer.peersEmpty', 'No peers to pick')
                 : trigger?.kind === '@'
                   ? 'No matching files'
                   : `No commands match "/${trigger?.query ?? ''}". Enter sends it as text.`

@@ -41,6 +41,7 @@ export type ChatBlock =
   | { type: 'fork'; item: RenderItemOf<'fork'> }
   | { type: 'switch'; item: RenderItemOf<'switch'> }
   | { type: 'skill-use'; item: RenderItemOf<'skill-use'> }
+  | { type: 'mention'; item: RenderItemOf<'mention'> }
   | {
       type: 'peer-card'
       item: RenderItemOf<'peer-card'>
@@ -182,8 +183,8 @@ function textOf(blocks: readonly NativeChatBlock[]): string {
  * The journal as turns. A user message opens a turn, and rows before the first one go in a turn
  * with no user. Everything else lands in the open turn in journal order, with one block per
  * identity: tool calls by `callId`, test results by `callId`, plans by version, visuals by view,
- * brainstorm steps by step, and changes by turn, each holding its newest revision where it first
- * appeared. Rows a subagent
+ * brainstorm steps by step, pings by direction and ping id, and changes by turn, each holding its
+ * newest revision where it first appeared. Rows a subagent
  * produced stay out except the roster blocks that name subagents, which gather into one
  * `agents` block per turn; background tasks have their own panel.
  *
@@ -447,6 +448,13 @@ export function projectChatTurns(
       }
     } else if (isKind(item, 'skill-use')) {
       current(item).turn.blocks.push({ type: 'skill-use', item })
+    } else if (isKind(item, 'mention')) {
+      const identity = `mention:${item.body.direction}:${item.body.pingId}`
+      if (!revise(identity, noCounter, item)) {
+        const block = { type: 'mention' as const, item }
+        current(item).turn.blocks.push(block)
+        track('mention', identity, item, block)
+      }
     } else if (isKind(item, 'status')) {
       current(item).turn.blocks.push(
         item.body.failure ? { type: 'error', item } : { type: 'status', item }
@@ -511,6 +519,7 @@ export function chatBlockRowKind(block: ChatBlock): {
       return { kind: block.item.body.state === 'open' ? 'pending-ask' : 'card' }
     case 'peer-card':
     case 'debate-round':
+    case 'mention':
     case 'changes':
     case 'error':
     case 'file-change':

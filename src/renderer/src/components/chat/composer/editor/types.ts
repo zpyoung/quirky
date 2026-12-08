@@ -11,6 +11,7 @@ export type Pill =
   | { kind: 'command'; name: string }
   | { kind: 'peer'; token: string }
   | { kind: 'skill'; name: string; path: string }
+  | { kind: 'agent'; handle: string }
   | ({ kind: 'visual' } & VisualRef)
 
 /** A peer token after `@@`: a saved name, or `<harness>/<model>`. Mirrors the shared mention grammar. */

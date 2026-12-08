@@ -9,6 +9,7 @@ import type {
 import type { StructuredAgentSessionQueuedMessagesController } from '@/components/native-chat/use-structured-agent-session-queued-messages'
 import type { NativeChatStructuredAttachmentSession } from '@/components/native-chat/native-chat-attachment-upload'
 import type { NativeChatResolvedTarget } from '@/components/native-chat/native-chat-composer-target'
+import type { AgentMentionTarget } from '../../../../../shared/agent-mention-types'
 import type { ComposerCommand } from './composer-commands'
 import type { PeerPickerSource } from './use-peer-suggestions'
 
@@ -119,6 +120,14 @@ export type ComposerWorkspace = {
   resolveTarget?: () => NativeChatResolvedTarget | null
 }
 
+/** Other agents `@` can ping. */
+export type ComposerMentions = {
+  /** Every agent but this chat's. */
+  agents: readonly AgentMentionTarget[]
+  /** Asks for a fresh list; called when an `@@` list opens. */
+  refresh(): void
+}
+
 export type ComposerProps = {
   mode: ComposerMode
   /** Receives the message; the composer clears its draft unless this returns `false`. */
@@ -155,6 +164,8 @@ export type ComposerProps = {
   quarantineReason?: string
   queueMove?: ComposerQueueMove
   workspace?: ComposerWorkspace
+  /** Chat only: present when the host serves agent pings. */
+  mentions?: ComposerMentions
   sendKey?: 'enter' | 'mod-enter'
   agentLabel?: string
   /** Replaces the idle "Message <agent>…" prompt for a chat with its own voice, such as the avatar. */

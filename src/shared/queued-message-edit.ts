@@ -1,4 +1,5 @@
 import type { AgentJournalMessageItem } from './agent-session-journal-types'
+import { isNativeChatPing } from './native-chat-ping-turn'
 import { MAX_BLOCKS, MAX_PROMPT_BYTES } from './rpc-contract/structured-agent-session-params'
 import { imageReferenceInsertion, imageReferenceToken } from './native-chat-image-reference'
 import {
@@ -19,9 +20,14 @@ export type QueuedMessageEditResult =
   | { ok: false; reason: 'not-editable' | 'empty' | 'too-large' | 'too-many-blocks' }
 
 /** The text an in-place edit starts from, or null when the card is not editable: a command is
- *  not a draft, and a block this edit cannot carry over unchanged refuses rather than drops. */
+ *  not a draft, a ping's text is a wrapper an edit must not lose, and a block this edit cannot
+ *  carry over unchanged refuses rather than drops. */
 export function queuedMessageEditableText(body: AgentJournalMessageItem): string | null {
-  if (body.command || body.blocks.some((b) => b.type !== 'text' && b.type !== 'image-ref')) {
+  if (
+    body.command ||
+    isNativeChatPing(body.from) ||
+    body.blocks.some((b) => b.type !== 'text' && b.type !== 'image-ref')
+  ) {
     return null
   }
   return body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')

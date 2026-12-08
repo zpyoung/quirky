@@ -1,10 +1,14 @@
 // @vitest-environment happy-dom
 
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../../../shared/native-chat-shared-skills'
 import { AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY } from '../../../../../shared/consult/consult-capability'
 import type { AgentSessionSlashCommand } from '../../../../../shared/agent-session-wire'
+import {
+  AGENT_MENTION_RUNTIME_CAPABILITY,
+  type AgentMentionTarget
+} from '../../../../../shared/agent-mention-types'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import type { StructuredAgentSessionQueuedMessagesController } from '@/components/native-chat/use-structured-agent-session-queued-messages'
 import type { ComposerProps } from '../composer/composer-types'
@@ -20,7 +24,10 @@ type MockState = {
   switchEngine: ReturnType<typeof vi.fn>
   harness: { current: object | undefined }
   hostCapabilities: { current: ReadonlySet<string> }
+  mentionList: ReturnType<typeof vi.fn>
+  mentionSend: ReturnType<typeof vi.fn>
   callConsult: ReturnType<typeof vi.fn<(input: unknown) => Promise<unknown>>>
+  settings: { current: object | undefined }
 }
 
 const mocks = vi.hoisted((): MockState => ({
@@ -32,15 +39,25 @@ const mocks = vi.hoisted((): MockState => ({
   switchEngine: vi.fn(),
   harness: { current: undefined },
   hostCapabilities: { current: new Set() },
-  callConsult: vi.fn<(input: unknown) => Promise<unknown>>()
+  mentionList: vi.fn(),
+  mentionSend: vi.fn(),
+  callConsult: vi.fn<(input: unknown) => Promise<unknown>>(),
+  settings: { current: undefined }
 }))
 
 vi.mock('@/runtime/structured-agent-session-host-capability', () => ({
+  structuredAgentSessionHostKey: () => 'local',
   useStructuredAgentSessionHostCapability: (_target: RuntimeClientTarget, capability: string) =>
     mocks.hostCapabilities.current.has(capability)
 }))
+vi.mock('@/runtime/agent-mention-client', () => ({
+  listAgentMentions: mocks.mentionList,
+  sendAgentMention: mocks.mentionSend,
+  createAgentMentionPingId: () => 'ping_fromcomposer1'
+}))
 vi.mock('@/store', () => ({
-  useAppStore: (selector: (state: object) => unknown) => selector({})
+  useAppStore: (selector: (state: object) => unknown) =>
+    selector(mocks.settings.current ? { settings: mocks.settings.current } : {})
 }))
 vi.mock('@/lib/runnable-chat-engines', () => ({
   listRunnableChatEngines: () => mocks.runnable.current
@@ -154,10 +171,149 @@ beforeEach(() => {
   mocks.switchEngine.mockReset()
   mocks.harness.current = undefined
   mocks.hostCapabilities.current = new Set()
+  mocks.mentionList.mockReset()
+  mocks.mentionSend.mockReset()
   mocks.callConsult.mockReset()
   mocks.callConsult.mockResolvedValue({})
+  mocks.settings.current = undefined
 })
 afterEach(cleanup)
+
+function mentionTarget(handle: string, sessionId: string): AgentMentionTarget {
+  return {
+    handle,
+    kind: 'structured',
+    sessionId,
+    liveSessionId: sessionId,
+    terminalHandle: null,
+    agent: 'codex',
+    name: 'Tests',
+    workspaceId: 'wt-1'
+  }
+}
+
+describe('ChatSessionComposer agent pings', () => {
+  beforeEach(() => {
+    mocks.hostCapabilities.current = new Set([AGENT_MENTION_RUNTIME_CAPABILITY])
+    mocks.mentionList.mockResolvedValue({
+      agents: [mentionTarget('alpha', 'session-1'), mentionTarget('neon', 'session-2')]
+    })
+  })
+
+  it('sends an @@handle as a ping from this chat and gives its own agent no turn', async () => {
+    mocks.mentionSend.mockResolvedValue({ delivery: 'accepted' })
+    const controller = baseController()
+    const { sendThroughLaunch } = renderComposer(controller)
+    await waitFor(() => expect(mocks.composer.current?.mentions?.agents).toHaveLength(1))
+
+    const result = await mocks.composer.current?.onSubmit('@@neon check the failing test', [])
+
+    expect(mocks.mentionSend).toHaveBeenCalledExactlyOnceWith(TARGET, {
+      to: 'neon',
+      text: 'check the failing test',
+      fromSessionId: 'session-1',
+      pingId: 'ping_fromcomposer1'
+    })
+    expect(result).toBe(true)
+    expect(controller.send).not.toHaveBeenCalled()
+    expect(sendThroughLaunch).not.toHaveBeenCalled()
+  })
+
+  it('leaves its own handle out of the @@ list', async () => {
+    renderComposer(baseController())
+
+    await waitFor(() =>
+      expect(mocks.composer.current?.mentions?.agents.map((agent) => agent.handle)).toEqual([
+        'neon'
+      ])
+    )
+  })
+
+  it('keeps the draft and shows the refusal when the host refuses the ping', async () => {
+    const { RuntimeRpcCallError } = await import('@/runtime/runtime-rpc-result')
+    mocks.mentionSend.mockRejectedValue(
+      new RuntimeRpcCallError({
+        id: '1',
+        ok: false,
+        error: { code: 'mention_target_unreachable', message: 'closed' }
+      })
+    )
+    const controller = baseController()
+    const { onError } = renderComposer(controller)
+
+    const result = await mocks.composer.current?.onSubmit('@@neon hello', [])
+
+    expect(result).toBe(false)
+    expect(onError).toHaveBeenLastCalledWith(expect.stringContaining("can't be reached"))
+    expect(controller.send).not.toHaveBeenCalled()
+  })
+
+  it('sends a single-@ draft to this chat as text: @ names files only', async () => {
+    const controller = baseController()
+    renderComposer(controller)
+
+    await mocks.composer.current?.onSubmit('@neon check this', [])
+
+    expect(mocks.mentionSend).not.toHaveBeenCalled()
+    expect(controller.send).toHaveBeenCalledWith('@neon check this', [])
+  })
+})
+
+describe('ChatSessionComposer @@ routing between pings and consults', () => {
+  beforeEach(() => {
+    mocks.hostCapabilities.current = new Set([
+      AGENT_MENTION_RUNTIME_CAPABILITY,
+      AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY
+    ])
+    mocks.mentionList.mockResolvedValue({
+      agents: [mentionTarget('alpha', 'session-1'), mentionTarget('neon', 'session-2')]
+    })
+    mocks.mentionSend.mockResolvedValue({ delivery: 'accepted' })
+  })
+
+  it('pings live-chat handles and consults peers, never both', async () => {
+    const controller = baseController()
+    const { onError } = renderComposer(controller, {}, ConsultComposer)
+
+    expect(await mocks.composer.current?.onSubmit('@@neon run the tests', [])).toBe(true)
+    expect(mocks.mentionSend).toHaveBeenCalledOnce()
+    expect(mocks.callConsult).not.toHaveBeenCalled()
+
+    expect(await mocks.composer.current?.onSubmit('@@fable is this safe?', [])).toBe(true)
+    expect(mocks.callConsult).toHaveBeenCalledWith(
+      expect.objectContaining({ method: 'agentSession.consult.ownerSend' })
+    )
+
+    expect(await mocks.composer.current?.onSubmit('@@neon @@fable compare notes', [])).toBe(false)
+    expect(onError).toHaveBeenLastCalledWith('Send pings and consults as separate messages.')
+    expect(mocks.mentionSend).toHaveBeenCalledOnce()
+    expect(mocks.callConsult).toHaveBeenCalledOnce()
+    expect(controller.send).not.toHaveBeenCalled()
+  })
+
+  it('consults a saved peer whose name a live chat also holds', async () => {
+    mocks.settings.current = {
+      consultPeers: [
+        {
+          id: 'p1',
+          name: 'neon',
+          agent: 'claude',
+          model: 'claude-fable-5-2',
+          effort: null,
+          color: null
+        }
+      ]
+    }
+    renderComposer(baseController(), {}, ConsultComposer)
+
+    expect(await mocks.composer.current?.onSubmit('@@neon is this safe?', [])).toBe(true)
+
+    expect(mocks.mentionSend).not.toHaveBeenCalled()
+    expect(mocks.callConsult).toHaveBeenCalledWith(
+      expect.objectContaining({ method: 'agentSession.consult.ownerSend' })
+    )
+  })
+})
 
 describe('ChatSessionComposer', () => {
   it('prompts the avatar’s chat as the avatar, and any other chat as its agent', () => {

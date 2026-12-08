@@ -18,5 +18,10 @@ export const CHAT_HANDLER_GROUPS: HandlerGroup[] = [
       'chat respond'
     ],
     load: async () => (await import('./chat.js')).CHAT_HANDLERS
+  },
+  {
+    name: 'chat-mentions',
+    keys: ['chat ping', 'chat handles', 'chat handle'],
+    load: async () => (await import('./chat-mentions.js')).CHAT_MENTION_HANDLERS
   }
 ]

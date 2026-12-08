@@ -25,6 +25,53 @@ Toggle Chat UI ↔ terminal from the agent pane once enabled.
 
 When Claude shows an **AskUserQuestion** (or similar structured permission/question card), Chat UI should render the question card in the transcript so you can answer from the composer path instead of treating it as a collapsed tool call. Confirm with **Submit** on the card. That includes agents running on a paired [Remote Quirky Server](/docs/remote-servers) / headless host — not only local panes.
 
+## Ping chats and consult peers
+
+Type `@@` in the composer to reach another agent. `@` stays for files. The `@@` list has two sections:
+
+- **Live chats** are the other chats and terminal agents running on this host, by handle. Pinging one sends it your text as a new turn, and its reply comes back to the chat you sent from.
+- **Saved peers** are the models you saved under **Settings → Peers**, plus ad hoc `harness/model` picks. A peer is a read-only advisor that answers this chat.
+
+### Handles
+
+Every chat and terminal agent on a host gets a short handle, picked from a list of sea creature names. Handles are unique on the host. A chat keeps its handle after `/clear`, a restart, or closing and reopening it. The chat header shows the chat's own handle as `@@neon`; click it to rename.
+
+To see every handle, run `quirky chat handles`. To rename one from the command line, run `quirky chat handle <target> <new-handle>`, where `<target>` is the current handle, a chat session id, or a terminal handle:
+
+```bash
+quirky chat handle @neon reviewer
+```
+
+A handle is 2 to 24 lowercase letters, digits, and inner hyphens. Names that already mean something to Quirky are reserved: `all`, `idle`, harness names like `claude`, words like `user` or `me`, and the name of any saved peer. If you save a peer whose name a chat already uses, the peer keeps the name and the chat gets a new handle.
+
+Peers' own sessions don't get handles and can't be pinged.
+
+### Pinging from the composer
+
+Type `@@` and pick a live chat, or type its handle, anywhere in the message. You can ping several chats at once. The mentions are taken out of the text the other agents receive.
+
+When you send it:
+
+- Only the agents you pinged start a turn. The agent in your chat doesn't.
+- Your chat shows the ping you sent, addressed to `@@neon`.
+- When the other agent answers, the reply shows up in your chat, labeled with `@@neon`. It's there for you to read. Your chat's agent doesn't see it or act on it.
+
+In the pinged agent's chat, the message is labeled with your chat's handle, so it doesn't look like something you typed there.
+
+A message goes either to live chats or to peers. If it mentions both, the composer asks you to send them separately. If a name could be either, it means the saved peer. A ping carries text only, so remove attachments before you send one.
+
+### Agents pinging each other
+
+Agents can ping each other from the command line:
+
+```bash
+quirky chat ping @neon "the auth test fails on main, can you check?"
+```
+
+The pinged agent is told who sent it and the exact command to reply with. A reply sent with `--reply-to <pingId>` goes back to the agent that asked, as a new turn. Agents can find each other with `quirky chat handles`.
+
+To keep two agents from pinging each other forever, Quirky refuses an agent's ping once a chain of replies gets too long or one agent sends too many pings in a minute, and tells the agent to stop and ask you. Pings you send yourself are never refused this way.
+
 ## Availability
 
 Chat UI ships on desktop for supported local and remote (paired server) agent sessions. The [mobile companion](/docs/mobile) reuses chat-style transcript patterns for the same paired sessions.

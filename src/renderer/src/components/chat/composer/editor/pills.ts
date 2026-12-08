@@ -7,6 +7,7 @@ import {
   type EditorState,
   type Extension
 } from '@codemirror/state'
+import { normalizeAgentMentionHandle } from '../../../../../../shared/agent-mention-handle'
 import {
   PEER_TOKEN,
   visualPillLabel,
@@ -20,9 +21,23 @@ const basename = (path: string) => path.slice(path.lastIndexOf('/') + 1) || path
 
 const needsQuotes = (path: string) => /\s/.test(path) || path.startsWith('"')
 
+const agentHandles = new Set<string>()
+
+/** Handles this window has listed, so `@@<handle> ` text reads back as an agent pill rather than a peer. */
+export function rememberAgentPillHandles(handles: Iterable<string>): void {
+  for (const handle of handles) {
+    agentHandles.add(handle)
+  }
+}
+
+const agentHandleIn = (token: string): string | null => {
+  const handle = normalizeAgentMentionHandle(token)
+  return handle !== null && agentHandles.has(handle) ? handle : null
+}
+
 /**
- * The plain text a pill serialises to: `@<path> `, `/<name> ` (a command or a skill) or
- * `@view:<id>/v<n>/<element> ` or `@@<peer> `. A path
+ * The plain text a pill serialises to: `@<path> `, `/<name> ` (a command or a skill),
+ * `@view:<id>/v<n>/<element> `, `@@<peer> ` or `@@<handle> ` (a live chat). A path
  * with whitespace, or one starting with a quote, is written `@"<path>" ` with `\` and `"` escaped.
  */
 export const pillText = (pill: Pill): string =>
@@ -34,7 +49,9 @@ export const pillText = (pill: Pill): string =>
       ? `/${pill.name} `
       : pill.kind === 'peer'
         ? `@@${pill.token} `
-        : `${visualRefText(pill)} `
+        : pill.kind === 'agent'
+          ? `@@${pill.handle} `
+          : `${visualRefText(pill)} `
 
 const stops = new WeakMap<HTMLElement, () => void>()
 
@@ -64,6 +81,8 @@ class PillWidget extends WidgetType {
       path.setAttribute('stroke-linejoin', 'round')
       icon.append(path)
       el.append(icon, document.createTextNode(basename(this.pill.path)))
+    } else if (this.pill.kind === 'agent') {
+      el.textContent = `@@${this.pill.handle}`
     } else if (this.pill.kind === 'command') {
       el.textContent = `/${this.pill.name}`
     } else if (this.pill.kind === 'skill') {
@@ -103,7 +122,8 @@ const PILL = new RegExp(
 /**
  * Pills found in plain text at the start or after whitespace: `/<name> `, `@view:<id>/v<n>/<element> ` and
  * `@<path> `. A command name never holds a `/`. A `/<name>` that `skills` (name to SKILL.md path)
- * lists is a skill pill, carrying that path.
+ * lists is a skill pill, carrying that path, and an `@@<name>` naming a remembered agent handle is an
+ * agent pill rather than a peer.
  */
 export function parsePills(
   text: string,
@@ -128,14 +148,27 @@ export function parsePills(
       ]
     }
     if (peer !== undefined) {
-      return [{ from, to, pill: { kind: 'peer' as const, token: peer } }]
+      const handle = agentHandleIn(peer)
+      return [
+        {
+          from,
+          to,
+          pill:
+            handle === null
+              ? { kind: 'peer' as const, token: peer }
+              : { kind: 'agent' as const, handle }
+        }
+      ]
     }
     if (viewId !== undefined && version !== undefined && element !== undefined) {
       return [
         { from, to, pill: { kind: 'visual' as const, viewId, version: Number(version), element } }
       ]
     }
-    return path === undefined ? [] : [{ from, to, pill: { kind: 'file' as const, path } }]
+    if (path === undefined) {
+      return []
+    }
+    return [{ from, to, pill: { kind: 'file' as const, path } }]
   })
 }
 
@@ -208,7 +241,7 @@ const pillField = StateField.define<DecorationSet>({
   ]
 })
 
-/** Atomic, replace-widget pills over `@path `, `/name ` and visual reference text. */
+/** Atomic, replace-widget pills over `@path `, `@handle `, `/name ` and visual reference text. */
 export const pillsExtension: Extension = pillField
 
 /** The pill ranges currently in the document, in order. */

@@ -193,6 +193,7 @@ export const NAMESPACE_DEFAULTS: Readonly<Record<string, MethodClass>> = {
 
   // Reachable only through `quirky rpc`.
   'agentSession.': UNSTABLE,
+  'agentMention.': UNSTABLE,
   'folderWorkspace.': UNSTABLE,
   'git.': UNSTABLE,
   'github.': UNSTABLE,

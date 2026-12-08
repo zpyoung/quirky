@@ -142,6 +142,42 @@ export const CHAT_COMMAND_SPECS: CommandSpec[] = [
       'quirky chat respond claude_0b1c2d3e_4f5a item_7 --allow --yes',
       'quirky chat respond claude_0b1c2d3e_4f5a item_9 --answer "use postgres" --yes'
     ]
+  },
+  {
+    path: ['chat', 'ping'],
+    summary: 'Ping another agent by its @handle; it gets the text as a turn and can reply',
+    usage: 'quirky chat ping <to> <text> [--reply-to <pingId>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'to', 'text', 'reply-to'],
+    positionalArgs: ['to', 'text'],
+    notes: [
+      '<to> is @handle, @@handle, a bare handle, or quirky_session_id:<id>. List handles with `quirky chat handles`.',
+      'Runs as the agent it is called from (QUIRKY_AGENT_SESSION_ID or QUIRKY_TERMINAL_HANDLE). A person pings by typing @@handle in a chat composer.',
+      'A pinged agent is told the exact reply command; --reply-to <pingId> routes the answer back to whoever pinged. Quirky refuses pings that loop between agents.'
+    ],
+    examples: [
+      'quirky chat ping @neon "the auth test fails on main, can you check?"',
+      'quirky chat ping @alpha --reply-to ping_1764800000000_ab12cd34ef56ab78 --text "fixed in 3f2a1c"'
+    ]
+  },
+  {
+    path: ['chat', 'handles'],
+    summary: 'List the agents you can ping and their @handles',
+    usage: 'quirky chat handles [--workspace <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'workspace'],
+    notes: ['Lists open chats and terminal agents on this host. --workspace narrows to one.'],
+    examples: ['quirky chat handles', 'quirky chat handles --workspace current']
+  },
+  {
+    path: ['chat', 'handle'],
+    summary: "Rename an agent's @handle",
+    usage: 'quirky chat handle <target> <new-handle> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'target', 'handle'],
+    positionalArgs: ['target', 'handle'],
+    notes: [
+      '<target> is a chat session id, the current @handle, or a terminal handle.',
+      'Handles are 2 to 24 lowercase letters, digits and inner hyphens, unique on this host. Group names such as all, idle and agent names are reserved.'
+    ],
+    examples: ['quirky chat handle @neon reviewer']
   }
 ]
 
@@ -340,6 +376,26 @@ export const CHAT_COMMAND_SURFACES: ReadonlyMap<string, CommandSurface> = new Ma
         requestId: z.string(),
         status: z.string().describe('the request resolution: resolved, cancelled or pending'),
         selectedOptionId: z.string().optional()
+      })
+    }
+  ],
+  [
+    'chat ping',
+    {
+      params: z.object({
+        to: z.string().describe('@handle, @@handle, a bare handle, or quirky_session_id:<id>'),
+        text: z.string(),
+        'reply-to': z.string().optional().describe('the ping id this one answers')
+      })
+    }
+  ],
+  ['chat handles', { params: z.object({ workspace: z.string().optional() }) }],
+  [
+    'chat handle',
+    {
+      params: z.object({
+        target: z.string().describe('chat session id, current @handle, or terminal handle'),
+        handle: z.string().describe('the new handle')
       })
     }
   ]

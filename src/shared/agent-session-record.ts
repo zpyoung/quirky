@@ -174,6 +174,10 @@ export type AgentSessionRecord = {
   conversationCommand?: AgentSessionConversationCommandRecord
   /** The name Quirky gave this conversation, so a later acquisition need not name it again. */
   conversationName?: string
+  /** The `@handle` other agents ping this conversation by. Held on the `/clear` lineage root's
+   *  record only, and deliberately not checked by the record validator: read it with
+   *  `readAgentMentionHandle`, so a handle a newer build wrote never makes the record unreadable. */
+  mentionHandle?: string
   /** When the user's Sleep stopped this chat; the next admitted send clears it. */
   sleptAt?: number
   launchArgs?: AgentSessionLaunchArgs

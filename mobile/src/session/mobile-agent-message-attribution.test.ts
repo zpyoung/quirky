@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentMessageSource } from '../../../src/shared/agent-session-message-source'
-import { agentMessageAttribution } from './mobile-agent-message-attribution'
+import { agentMessageAttribution, agentMessageProse } from './mobile-agent-message-attribution'
+import { formatAgentMentionTurn } from '../../../src/shared/agent-mention-turn-text'
 import { mobileQueuedMessageCards } from './mobile-structured-queued-message-cards'
 
 function from(names: (string | null)[]): AgentMessageSource {
@@ -52,5 +53,36 @@ describe('who another agent’s message is from, on mobile', () => {
       []
     )
     expect(cards.map((card) => card.attribution)).toEqual(['From Coder', null])
+  })
+})
+
+describe('a ping turn on mobile', () => {
+  it('draws what the sender wrote, without the wrapper the pinged agent reads', () => {
+    const source: AgentMessageSource = {
+      kind: 'agent',
+      senders: [],
+      orchestration: {
+        message: 'ping',
+        pingId: 'ping_abcdefgh',
+        replyTo: null,
+        hop: 1,
+        origin: 'agent',
+        handle: 'alpha'
+      }
+    }
+    const text = formatAgentMentionTurn({
+      sender: { handle: 'alpha', agent: 'claude', name: null, kind: 'structured' },
+      origin: 'agent',
+      pingId: 'ping_abcdefgh',
+      replyTo: null,
+      text: 'check the failing test'
+    })
+
+    expect(agentMessageProse([{ type: 'text', text }], source)).toEqual([
+      { type: 'text', text: 'check the failing test' }
+    ])
+    expect(agentMessageProse([{ type: 'text', text }], from(['Coder']))).toEqual([
+      { type: 'text', text }
+    ])
   })
 })
