@@ -36,7 +36,7 @@ type HookObserverOptions = {
   consumePendingStampedTailForAgent: (agent: string | null, identity: string | null) => boolean
   consumeStampedTailForCurrentCoordinator: (timestamp: number) => void
   clearOriginStampedTail: () => void
-  clearProcessExitCompletion: () => void
+  retirePreviousTurnCompletion: () => void
   recordWorkingBoundary: (timestamp: number | undefined) => void
   dropPendingTitle: () => void
 }
@@ -68,7 +68,7 @@ export function createAgentCompletionHookObserver({
   consumePendingStampedTailForAgent,
   consumeStampedTailForCurrentCoordinator,
   clearOriginStampedTail,
-  clearProcessExitCompletion,
+  retirePreviousTurnCompletion,
   recordWorkingBoundary,
   dropPendingTitle
 }: HookObserverOptions) {
@@ -117,8 +117,8 @@ export function createAgentCompletionHookObserver({
       }
       clearOriginStampedTail()
       // Why: an exit identity names no turn, so kept past a new turn it matches (by agent) and
-      // swallows every later hook Done of that agent in this pane.
-      clearProcessExitCompletion()
+      // swallows every later hook Done of that agent in this pane; a hook receipt only dedupes its own replays.
+      retirePreviousTurnCompletion()
       recordWorkingBoundary(payload.stateStartedAt)
       clearPendingHookDone()
       state.workingStatusObserved = true
