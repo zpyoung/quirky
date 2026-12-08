@@ -19,6 +19,7 @@ import {
 import { monacoFindOptions } from './monaco-find-options'
 import { installDiffEditorShiftWheelScroll } from './diff-editor-shift-wheel-scroll'
 import { monacoThemeFor } from '@/lib/monaco-graphite-theme'
+import { wholeFileDiffTintClass } from './whole-file-diff-tint'
 
 const ImageDiffViewer = lazy(() => import('./ImageDiffViewer'))
 
@@ -205,6 +206,7 @@ export function DiffSectionBody({
       ) : (
         <DiffEditor
           height="100%"
+          className={wholeFileDiffTintClass(section.originalContent, section.modifiedContent)}
           language={language}
           original={section.originalContent}
           modified={section.modifiedContent}

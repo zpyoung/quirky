@@ -31,6 +31,7 @@ import { preserveDiffViewStateAcrossModelSwaps } from './diff-model-swap-view-st
 import { monacoFindOptions } from './monaco-find-options'
 import { useDocumentDarkTheme } from '@/hooks/use-document-dark-theme'
 import { monacoThemeFor } from '@/lib/monaco-graphite-theme'
+import { wholeFileDiffTintClass } from './whole-file-diff-tint'
 
 export default function DiffViewer({
   modelKey,
@@ -330,6 +331,7 @@ export default function DiffViewer({
         ) : (
           <DiffEditor
             height="100%"
+            className={wholeFileDiffTintClass(originalContent, modifiedContent)}
             language={language}
             original={originalContent}
             modified={modifiedContent}
