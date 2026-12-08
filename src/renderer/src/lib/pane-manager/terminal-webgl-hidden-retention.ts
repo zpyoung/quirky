@@ -1,10 +1,9 @@
 import type { ManagedPaneInternal } from './pane-manager-types'
 import { disposeWebgl } from './pane-webgl-renderer'
 
-// Quirky raises Blink's active-context ceiling to 128, but retained contexts
-// still consume GPU memory. Six keeps recent switch-backs on WebGL without
-// letting hidden worktrees grow that cost with the mounted-pane population.
-const MAX_RETAINED_HIDDEN_WEBGL_CONTEXTS = 6
+// Hidden panes drop their ~15 MiB drawing buffers after 30s, leaving ~3.5 MiB/context
+// (atlas texture only), so twelve retained contexts keep more workspaces at a cheap switch-back.
+const MAX_RETAINED_HIDDEN_WEBGL_CONTEXTS = 12
 
 /** Identity of the surface whose hidden panes are retained; compared by reference only. */
 export type HiddenWebglRetentionOwner = WeakKey

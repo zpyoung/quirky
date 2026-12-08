@@ -16,8 +16,10 @@ import { recordPaneWebglContextLoss } from './pane-webgl-context-loss-policy'
 import { presentPaneViewport } from './pane-viewport-present'
 import {
   releaseWebglCanvasBackingWhileHidden,
+  shrinkHiddenWebglAtlasTextures,
   stopReleasingWebglCanvasBacking
 } from './terminal-webgl-hidden-canvas-release'
+import { canReleaseHiddenWorktreeWebglBacking } from './hidden-worktree-webgl-budget'
 
 export {
   presentPaneViewport,
@@ -340,11 +342,15 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
     pane.webglAddon = addon
     const canvas = getXtermWebglCanvas(addon)
     if (canvas) {
-      // Why: panes of a hidden worktree surface keep their backing so switching worktrees never pays a reallocation.
+      // Why: the active worktree keeps its backing; hidden ones release GPU surfaces after 30s.
       releaseWebglCanvasBackingWhileHidden(
         canvas,
-        () => pane.container.closest('[data-worktree-surface-hidden]') === null,
-        (devicePixelSize) => restoreReleasedPaneWebglCanvas(pane, devicePixelSize)
+        () => {
+          const hiddenSurface = pane.container.closest('[data-worktree-surface-hidden]')
+          return hiddenSurface === null || canReleaseHiddenWorktreeWebglBacking(hiddenSurface)
+        },
+        (devicePixelSize) => restoreReleasedPaneWebglCanvas(pane, devicePixelSize),
+        () => shrinkHiddenWebglAtlasTextures(addon)
       )
     }
     refreshTerminalAfterWebglAttach(pane)

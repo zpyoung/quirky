@@ -17,7 +17,10 @@ import { isWebglCanvasBackingReleased } from './terminal-webgl-hidden-canvas-rel
 type XtermRendererInternals = {
   _canvas?: HTMLCanvasElement
   _devicePixelRatio?: number
-  _gl?: { canvas?: HTMLCanvasElement }
+  _gl?: {
+    canvas?: HTMLCanvasElement
+    viewport?: (x: number, y: number, width: number, height: number) => void
+  }
   dimensions?: {
     device?: { canvas?: { width?: number; height?: number } }
   }
@@ -115,9 +118,21 @@ export function restoreReleasedPaneWebglCanvas(
     } else if (canvas.width === 0 && canvas.height === 0) {
       // Match xterm's device-pixel observer exactly so it finds nothing to resize (a second
       // reallocation and redraw); engines without that box fall back to xterm's own canvas size.
-      const size = devicePixelSize ?? renderer.dimensions?.device?.canvas
-      canvas.width = size?.width ?? 0
-      canvas.height = size?.height ?? 0
+      const expected = renderer.dimensions?.device?.canvas
+      const size = devicePixelSize ?? expected
+      const width = size?.width ?? 0
+      const height = size?.height ?? 0
+      canvas.width = width
+      canvas.height = height
+      if (
+        expected &&
+        (width !== expected.width || height !== expected.height) &&
+        renderer.handleResize
+      ) {
+        renderer.handleResize(pane.terminal.cols, pane.terminal.rows)
+      } else if (width > 0 && height > 0) {
+        renderer._gl?.viewport?.(0, 0, width, height)
+      }
     }
     // Unlike an ordinary reveal, the released canvas holds no last coherent frame to keep, so a
     // TUI mid DEC 2026 frame gets this one non-atomic paint instead of up to 1s of blank canvas.
