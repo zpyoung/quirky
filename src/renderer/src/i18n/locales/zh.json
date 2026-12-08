@@ -1046,6 +1046,15 @@
       "clipboardWriteFailure": {
         "tooLarge": "文字太大，无法复制。"
       },
+      "dropFailureReason": {
+        "tooLarge": "文件过大，无法上传到此主机。",
+        "noSpace": "主机磁盘空间不足。",
+        "changed": "文件在上传过程中发生了变化。请重试。",
+        "hostUnreachable": "与主机的连接已变更或中断。请重试。",
+        "disconnected": "主机已断开连接。",
+        "unknownOne": "无法上传此文件。",
+        "unknownMany": "无法上传这些文件。"
+      },
       "dropSkipReason": {
         "missing": "该文件已不在原始路径。",
         "symlink": "无法附加符号链接。",
@@ -11260,6 +11269,9 @@
           "restartingHelp": "正在等待替代服务器在新版本上重新连接。",
           "retry": "重试",
           "update": "更新",
+          "updateAnyway": "仍然更新",
+          "notNow": "暂不",
+          "forceUpdate": "此主机上有终端正在运行。更新期间它们会继续运行，Quirky 服务器重启后其窗格会重新连接。",
           "title": "更新远程 Quirky 服务器",
           "description": "查看已配对的服务器，并从此 Quirky 客户端更新受支持的安装。",
           "restartWarning": "更新将重启这些服务器。{{value0}} 个活动标签页和 {{value1}} 个终端窗格可能会短暂断开连接。",
@@ -11290,7 +11302,8 @@
           "failed": "更新失败",
           "serviceManagerHelp": "通过启动此服务器的服务管理器更新 Quirky。",
           "unpackedHelp": "开发版本必须从其源代码检出进行更新。",
-          "legacyHelp": "此服务器无法远程更新。请在服务器主机上更新 Quirky。"
+          "legacyHelp": "此服务器无法远程更新。请在服务器主机上更新 Quirky。",
+          "managedOverSshHelp": "此桌面通过 SSH 更新该服务器。请在“远程 Quirky 服务器”中使用其行上的“更新”。"
         },
         "BrowserLinkRoutingSetting": {
           "description": "在 Quirky 内置浏览器中打开来自终端、Markdown 和编辑器的 http(s) 链接。{{shortcut}} 始终使用系统浏览器。",
@@ -17375,6 +17388,21 @@
           "running": "正在导入...",
           "import": "从 Orca Dev 导入"
         }
+      },
+      "plainSshTerminal": {
+        "open": "打开普通 SSH 终端",
+        "openHint": "在 Quirky 无法在主机上完成设置期间，让你继续在该主机上工作。",
+        "unmanaged": "普通 SSH，不受管理。这不是 Quirky 工作区：此处的代理和标签页不会被跟踪，此终端也不会恢复。关闭它会结束 SSH 会话。",
+        "ended": "ssh 以代码 {{code}} 退出。读完后请关闭此窗口。",
+        "title": "普通 SSH · {{host}}",
+        "minimize": "最小化",
+        "close": "关闭并结束会话",
+        "unknownTarget": "此 SSH 主机已不再保存在 Quirky 中。",
+        "notBlocked": "Quirky 又能连接到此主机了，请改用它的终端。普通 SSH 仅用于 Quirky 无法在主机上完成设置的期间。",
+        "alreadyOpen": "另一个 Quirky 窗口已打开了到此主机的普通 SSH 终端。",
+        "endedBySignal": "ssh 已被停止（信号 {{signal}}）。读完后请关闭此窗口。",
+        "cancelled": "此普通 SSH 终端在启动前已被关闭。",
+        "terminalUnavailable": "Quirky 无法在此处打开终端。"
       }
     },
     "i18n": {
@@ -19160,7 +19188,8 @@
       "openAnyway": "无论如何打开"
     },
     "fileLoad": {
-      "hostUnresolved": "主机找不到该文件的工作区。它可能已被删除，或者主机可能还不知道。重试，或从选项卡栏中关闭此选项卡。"
+      "hostUnresolved": "主机找不到该文件的工作区。它可能已被删除，或者主机可能还不知道。重试，或从选项卡栏中关闭此选项卡。",
+      "remoteTooLarge": "此文件过大，无法从其主机打开。"
     },
     "markdownPreview": {
       "tooLarge": "文件超过 {{limit}} 预览限制。请打开文件查看源代码。",

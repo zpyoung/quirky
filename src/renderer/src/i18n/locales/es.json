@@ -1025,6 +1025,15 @@
       "pluginCommandKeybindings": {
         "group": "Plugins"
       },
+      "dropFailureReason": {
+        "tooLarge": "Demasiado grande para subirlo a este host.",
+        "noSpace": "El host se ha quedado sin espacio en disco.",
+        "changed": "El archivo cambió mientras se subía. Inténtalo de nuevo.",
+        "hostUnreachable": "La conexión con el host cambió o se interrumpió. Inténtalo de nuevo.",
+        "disconnected": "El host está desconectado.",
+        "unknownOne": "No se pudo subir este archivo.",
+        "unknownMany": "No se pudieron subir estos archivos."
+      },
       "dropSkipReason": {
         "missing": "Ya no está en su ruta original.",
         "symlink": "Los enlaces simbólicos no se pueden adjuntar.",
@@ -11255,6 +11264,9 @@
           "restartingHelp": "Waiting for the replacement server to reconnect on the new version.",
           "retry": "Retry",
           "update": "Update",
+          "updateAnyway": "Actualizar de todos modos",
+          "notNow": "Ahora no",
+          "forceUpdate": "Hay terminales en ejecución en este host. Siguen ejecutándose durante la actualización y sus paneles se reconectan cuando se reinicia el servidor de Quirky.",
           "title": "Update Remote Quirky Servers",
           "description": "Review paired servers and update supported installs from this Quirky client.",
           "restartWarning": "Updating restarts these servers. {{value0}} live tabs and {{value1}} terminal panes may briefly disconnect.",
@@ -11285,7 +11297,8 @@
           "failed": "Update failed",
           "serviceManagerHelp": "Update Quirky through the service manager that starts this server.",
           "unpackedHelp": "Development builds must be updated from their source checkout.",
-          "legacyHelp": "Las actualizaciones remotas no están disponibles para este servidor. Actualiza Quirky en el servidor."
+          "legacyHelp": "Las actualizaciones remotas no están disponibles para este servidor. Actualiza Quirky en el servidor.",
+          "managedOverSshHelp": "Este escritorio actualiza este servidor por SSH. Usa Actualizar en su fila de Servidores remotos de Quirky."
         },
         "BrowserLinkRoutingSetting": {
           "description": "Abre los enlaces http(s) del terminal, Markdown y el editor en el navegador integrado de Quirky. {{shortcut}} siempre usa el navegador del sistema.",
@@ -17370,6 +17383,21 @@
           "running": "Importando...",
           "import": "Importar desde Orca Dev"
         }
+      },
+      "plainSshTerminal": {
+        "open": "Abrir terminal SSH simple",
+        "openHint": "Te permite seguir trabajando en el host mientras Quirky no puede configurarse allí.",
+        "unmanaged": "SSH simple, sin gestión. No es un espacio de trabajo de Quirky: los agentes y las pestañas de aquí no se rastrean y esta terminal no se restaura. Al cerrarla termina la sesión SSH.",
+        "ended": "ssh terminó con el código {{code}}. Cierra esta ventana cuando termines de leer.",
+        "title": "SSH simple · {{host}}",
+        "minimize": "Minimizar",
+        "close": "Cerrar y terminar la sesión",
+        "unknownTarget": "Este host SSH ya no está guardado en Quirky.",
+        "notBlocked": "Quirky vuelve a poder acceder a este host, así que usa sus terminales. El SSH simple es solo para cuando Quirky no puede configurarse en el host.",
+        "alreadyOpen": "Otra ventana de Quirky ya tiene una terminal SSH simple abierta en este host.",
+        "endedBySignal": "ssh se detuvo (señal {{signal}}). Cierra esta ventana cuando termines de leer.",
+        "cancelled": "Esta terminal SSH simple se cerró antes de iniciarse.",
+        "terminalUnavailable": "Quirky no pudo abrir una terminal aquí."
       }
     },
     "i18n": {
@@ -19282,7 +19310,8 @@
       "openAnyway": "Abrir de todos modos"
     },
     "fileLoad": {
-      "hostUnresolved": "El host no pudo encontrar el espacio de trabajo de este archivo. Puede que se haya eliminado o que el host aún no lo conozca. Reintenta o cierra esta pestaña desde la barra de pestañas."
+      "hostUnresolved": "El host no pudo encontrar el espacio de trabajo de este archivo. Puede que se haya eliminado o que el host aún no lo conozca. Reintenta o cierra esta pestaña desde la barra de pestañas.",
+      "remoteTooLarge": "Este archivo es demasiado grande para abrirlo desde su host."
     }
   },
   "accounts": {
