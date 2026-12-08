@@ -37,6 +37,7 @@ export default function AvatarRoute() {
       client={client}
       connState={state}
       hostCapabilities={gates.hostCapabilities}
+      pairedHostIds={pairedHostIds}
       onOpenRules={() => router.push('/avatar-rules')}
       onOpenHref={(href) => router.push(href)}
       footer={<RootTabBar active="avatar" pairedHostIds={pairedHostIds} />}

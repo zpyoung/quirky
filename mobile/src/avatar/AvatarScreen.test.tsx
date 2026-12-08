@@ -6,6 +6,7 @@ import type {
   InboxItem,
   InboxItemKind
 } from '../../../src/shared/avatar/avatar-types'
+import { needsYouItemView } from '../../../src/shared/needs-you/needs-you-types'
 import { avatarFloorPaneKey } from '../../../src/shared/avatar/avatar-floor-pane-key'
 import { ASK_REGISTRY_RUNTIME_CAPABILITY } from '../../../src/shared/fork-ask-question-tool/ask-question-capability'
 import {
@@ -14,6 +15,11 @@ import {
   type AskRegistryState
 } from '../ask/ask-registry-state'
 import type { AskStreamEvent } from '../ask/ask-stream-frame-schema'
+import {
+  recordNeedsYouCapability,
+  selectNeedsYouHostId
+} from '../needs-you/needs-you-capable-hosts'
+import type { NeedsYouController } from '../needs-you/use-needs-you'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import { RootTabBar } from '../navigation/RootTabBar'
@@ -22,7 +28,10 @@ import { recordAvatarCapability, selectAvatarHostId } from './avatar-host-store'
 import type { AvatarView } from './use-avatar'
 
 const mocks = vi.hoisted(() => {
-  const shown: { avatar: AvatarView | null } = { avatar: null }
+  const shown: { avatar: AvatarView | null; needsYou: NeedsYouController | null } = {
+    avatar: null,
+    needsYou: null
+  }
   // the host's ask registry as the phone's one shared ask.subscribe stream would publish it
   const askListeners = new Set<() => void>()
   const asks: { state: AskRegistryState | null } = { state: null }
@@ -38,7 +47,6 @@ const mocks = vi.hoisted(() => {
       }
     },
     askAnswerRequest: vi.fn(),
-    answerAvatarItem: vi.fn(),
     stopTurn: vi.fn(),
     controllerFor: vi.fn(),
     refresh: vi.fn(),
@@ -91,6 +99,10 @@ vi.mock('react-native', () => ({
   View: 'View'
 }))
 vi.mock('lucide-react-native', () => ({
+  ChevronLeft: 'ChevronLeft',
+  CircleCheck: 'CircleCheck',
+  CircleX: 'CircleX',
+  Inbox: 'Inbox',
   ListChecks: 'ListChecks',
   MessageCircle: 'MessageCircle',
   Monitor: 'Monitor',
@@ -108,11 +120,9 @@ vi.mock('../platform/keyboard-occlusion', () => ({
   useSoftKeyboard: () => ({ height: 0, visible: false })
 }))
 vi.mock('../transport/host-store', () => ({ loadHostCatalog: async () => [] }))
-vi.mock('./use-avatar', () => ({
-  useAvatar: () => mocks.avatar,
-  answerAvatarItem: mocks.answerAvatarItem
-}))
-vi.mock('../fork-workstreams/use-workstreams', () => ({ useWorkstreams: () => [] }))
+vi.mock('./use-avatar', () => ({ useAvatar: () => mocks.avatar }))
+// the shared list's own states are covered by NeedsYouScreen.test; here it is only what the screen mounts
+vi.mock('../needs-you/use-needs-you', () => ({ useNeedsYou: () => mocks.needsYou }))
 vi.mock('../ask/host-ask-stream', () => ({ hostAskStreamFor: () => mocks.askStream }))
 vi.mock('../ask/mobile-ask-operations', () => ({
   askAnswerRun: { request: mocks.askAnswerRequest, interpret: (receipt: unknown) => receipt }
@@ -231,6 +241,33 @@ function avatarWith(items: InboxItem[], overrides: Partial<AvatarSessionState> =
   }
 }
 
+function needsYouWith(items: InboxItem[]): NeedsYouController {
+  const waiting = items.map((value) => ({
+    kind: 'item' as const,
+    key: `host-1:${value.id}`,
+    hostId: 'host-1',
+    hostLabel: 'build-box',
+    item: needsYouItemView(value),
+    ended: false
+  }))
+  return {
+    view: {
+      waiting,
+      held: [],
+      updates: [],
+      banners: [],
+      count: waiting.length,
+      multiHost: false,
+      loading: false
+    },
+    now: 2,
+    answer: vi.fn(),
+    cancel: vi.fn(),
+    clearUpdates: vi.fn(),
+    answerOlderAsk: vi.fn()
+  }
+}
+
 let tree: ReactTestRenderer
 
 const isHost = (node: { type: unknown }, name: string): boolean => node.type === name
@@ -241,6 +278,7 @@ function screen(connState: ConnectionState = 'connected') {
     client,
     connState,
     hostCapabilities: [ASK_REGISTRY_RUNTIME_CAPABILITY],
+    pairedHostIds: ['host-1'],
     onOpenRules: () => {},
     onOpenHref: () => {}
   })
@@ -261,16 +299,13 @@ function texts(): string[] {
     })
 }
 
-function cards(): ReactTestInstance[] {
-  return tree.root.findAll(
-    (node) => isHost(node, 'View') && node.props.testID === 'avatar-needs-you-card'
-  )
-}
-
 function press(label: string): Promise<void> {
-  const button = tree.root.find(
+  const [button] = tree.root.findAll(
     (node) => isHost(node, 'Pressable') && node.props.accessibilityLabel === label
   )
+  if (!button) {
+    throw new Error(`No button ${label}`)
+  }
   return act(async () => {
     await button.props.onPress()
   })
@@ -334,7 +369,7 @@ beforeEach(() => {
   mocks.asks.state = EMPTY_ASK_REGISTRY_STATE
   mocks.askListeners.clear()
   mocks.askAnswerRequest.mockReset().mockResolvedValue({ committed: true })
-  mocks.answerAvatarItem.mockReset()
+  mocks.needsYou = needsYouWith([])
   mocks.refresh.mockReset()
   mocks.readAvatarCheck.mockReset().mockImplementation(async (_client: unknown, checkId: string) =>
     checkId === 'chk_1' || checkId === 'chk_old'
@@ -364,112 +399,72 @@ afterEach(() => {
 })
 
 describe('RootTabBar', () => {
-  it('appears only once a paired host advertises avatar.v1, with Avatar first (SC-16)', async () => {
+  function tabLabels(): unknown[] {
+    return tree.root
+      .findAll((node) => node.props.accessibilityRole === 'tab')
+      .map((tab) => tab.props.accessibilityLabel)
+  }
+
+  it('appears once a paired host advertises needs-you.v1 or avatar.v1, with Needs you first (SC-11)', async () => {
     await act(async () => {
       tree = create(createElement(RootTabBar, { active: 'hosts', pairedHostIds: ['host-1'] }))
     })
     expect(tree.toJSON()).toBeNull()
 
+    act(() => recordNeedsYouCapability('host-1', true))
+    expect(tabLabels()).toEqual(['Needs you', 'Hosts'])
+
     act(() => recordAvatarCapability('host-1', true))
-    const tabs = tree.root.findAll((node) => node.props.accessibilityRole === 'tab')
-    expect(tabs.map((tab) => tab.props.accessibilityLabel)).toEqual(['Avatar', 'Hosts'])
-    expect(selectAvatarHostId(['a', 'b', 'c'], new Set(['c', 'b']))).toBe('b')
+    expect(tabLabels()).toEqual(['Needs you', 'Avatar', 'Hosts'])
+
+    act(() => recordNeedsYouCapability('host-1', false))
+    expect(tabLabels()).toEqual(['Needs you', 'Avatar', 'Hosts'])
 
     act(() => recordAvatarCapability('host-1', false))
     expect(tree.toJSON()).toBeNull()
+    expect(selectAvatarHostId(['a', 'b', 'c'], new Set(['c', 'b']))).toBe('b')
+    expect(selectNeedsYouHostId(['a', 'b', 'c'], new Set(['c', 'b']))).toBe('b')
+  })
+
+  it('counts what is waiting on the Needs you tab', async () => {
+    mocks.needsYou = needsYouWith([
+      item('itm_1', 'ask', 'Which region?'),
+      item('itm_2', 'loop-paused', 'Billing loop paused')
+    ])
+    await act(async () => {
+      tree = create(createElement(RootTabBar, { active: 'avatar', pairedHostIds: ['host-1'] }))
+    })
+    act(() => recordNeedsYouCapability('host-1', true))
+
+    const needsYouTab = tree.root.find(
+      (node) =>
+        node.props.accessibilityRole === 'tab' && node.props.accessibilityLabel === 'Needs you'
+    )
+    expect(needsYouTab.props.accessibilityValue).toEqual({ text: '2 waiting' })
+    expect(
+      flatten(tree.root.find((node) => node.props.testID === 'root-tab-needs-you-badge'))
+    ).toBe('2')
+    act(() => recordNeedsYouCapability('host-1', false))
   })
 })
 
 describe('AvatarScreen', () => {
-  it('shows what needs you one card at a time, and remote decisions open on their host', () => {
-    mocks.avatar = avatarWith([
-      item('itm_1', 'loop-paused', 'Billing loop paused'),
-      item('itm_held', 'ask', 'Still with the avatar', { state: 'held' }),
-      item('itm_2', 'workstream-decision', 'Add decimal.js to web?', {
-        hostId: 'runtime:build-box',
-        source: { kind: 'workstream', id: 'dec_1', worktreeId: 'wt-acme' }
-      }),
-      item('itm_3', 'ask', 'Which region?', { state: 'direct' })
+  it('mounts the shared Needs you list, counts it in the chip, and gives it the screen over the transcript', () => {
+    mocks.needsYou = needsYouWith([
+      item('itm_1', 'workstream-decision', 'Add decimal.js to web?', { blocked: true })
     ])
+    mocks.avatar = avatarWith([])
     render()
 
-    expect(cards()).toHaveLength(1)
-    expect(texts()).toContain('1 of 3')
-    expect(texts()).toContain('Billing loop paused')
-    expect(texts()).not.toContain('Still with the avatar')
-
-    act(() =>
-      tree.root.find((node) => node.props.accessibilityLabel === 'Next item').props.onPress()
-    )
-    expect(cards()).toHaveLength(1)
-    expect(texts()).toContain('2 of 3')
+    expect(tree.root.findAll((node) => node.props.testID === 'needs-you-sections')).toHaveLength(1)
     expect(texts()).toContain('Add decimal.js to web?')
-    const openOnHost = tree.root.findAll(
-      (node) =>
-        isHost(node, 'Pressable') &&
-        typeof node.props.accessibilityLabel === 'string' &&
-        node.props.accessibilityLabel.startsWith('Open on ')
-    )
-    expect(openOnHost).toHaveLength(1)
-    expect(tree.root.findAll((node) => node.props.accessibilityLabel === 'Your answer')).toEqual([])
-  })
+    expect(texts()).toContain('1 need you')
+    expect(overlay().props.transcriptHidden).toBe(true)
 
-  it('clears an answered card, and one answered on the desktop once avatar.state drops it (SC-15)', async () => {
-    const paused = item('itm_1', 'loop-paused', 'Billing loop paused')
-    const capped = item('itm_2', 'loop-cap', 'Billing loop hit its cap', { updatedAt: 2 })
-    mocks.avatar = avatarWith([paused, capped])
-    mocks.answerAvatarItem.mockResolvedValue({ kind: 'answered', item: paused })
-    render()
-
-    await press('Resume')
-    expect(mocks.answerAvatarItem).toHaveBeenCalledWith(client, {
-      itemId: 'itm_1',
-      optionId: 'resume'
-    })
-    expect(mocks.refresh).toHaveBeenCalled()
-    expect(texts()).not.toContain('Billing loop paused')
-    expect(texts()).toContain('Billing loop hit its cap')
-
-    // the desktop answered the cap; the next poll no longer carries it
-    mocks.avatar = avatarWith([paused])
+    mocks.needsYou = needsYouWith([])
     act(() => tree.update(screen()))
-    expect(cards()).toEqual([])
-  })
-
-  it("answers a select ask from its card with the option's value, read from the host's ask registry", async () => {
-    const ask = item('itm_ask', 'ask', 'Which region should the deploy use?', {
-      source: { kind: 'ask', id: 'ask_region', worktreeId: 'wt-acme' },
-      holdKey: 'ask:local:ask_region'
-    })
-    mocks.avatar = avatarWith([ask])
-    mocks.answerAvatarItem.mockResolvedValue({ kind: 'answered', item: ask })
-    render()
-    publishAsk(
-      askEvent('ask_region', 1, {
-        paneKey: 'tab-x:pane',
-        worktreeId: 'wt-acme',
-        spec: {
-          questions: [
-            {
-              id: 'region',
-              type: 'select',
-              question: 'Which region should the deploy use?',
-              options: [
-                { value: 'us-east', label: 'US East' },
-                { value: 'eu-west', label: 'EU West' }
-              ]
-            }
-          ]
-        }
-      })
-    )
-    expect(tree.root.findAll((node) => node.props.accessibilityLabel === 'Your answer')).toEqual([])
-
-    await press('EU West')
-    expect(mocks.answerAvatarItem).toHaveBeenCalledWith(client, {
-      itemId: 'itm_ask',
-      optionId: 'eu-west'
-    })
+    expect(tree.root.findAll((node) => node.props.testID === 'needs-you-sections')).toEqual([])
+    expect(overlay().props.transcriptHidden).toBe(false)
   })
 
   it('leaves the model and permission pickers out of the avatar composer', () => {
@@ -527,52 +522,18 @@ describe('AvatarScreen', () => {
     expect(flatten(overlay())).not.toContain('[[')
   })
 
-  it('shows a card alone over the composer, and no count while the avatar is down', () => {
-    const blocked = item('itm_1', 'workstream-decision', 'Add decimal.js to web?', {
-      blocked: true,
-      source: {
-        kind: 'workstream',
-        id: 'dec_1',
-        workstreamId: 'ACME-412',
-        worktreeId: 'repo::/src/tax-ui'
-      }
-    })
-    mocks.avatar = avatarWith([blocked])
-    render()
-    expect(overlay().props.transcriptHidden).toBe(true)
-    expect(texts()).toContain('1 need you')
-    expect(texts()).toContain('1 of 1 · blocks tax-ui')
-    expect(texts()).toContain('ACME-412 · Workstream decision')
-
-    mocks.avatar = avatarWith([blocked], { status: 'down', downReason: 'crashed' })
-    act(() => tree.update(screen()))
-    expect(cards()).toHaveLength(1)
-    expect(texts()).not.toContain('1 need you')
-
+  it('puts a floor hold above the list with its text verbatim, and skips other panes’ asks', () => {
     mocks.avatar = avatarWith([])
-    act(() => tree.update(screen()))
-    expect(overlay().props.transcriptHidden).toBe(false)
-  })
-
-  it('puts a floor hold first, with its text verbatim, and skips other panes’ asks', () => {
-    mocks.avatar = avatarWith([item('itm_1', 'loop-paused', 'Billing loop paused')])
     render()
     publishAsk(askEvent('ask_hold', 1))
     publishAsk(askEvent('ask_other', 2, { paneKey: 'tab-x:pane', worktreeId: 'wt-acme' }))
 
     expect(holdCards()).toHaveLength(1)
-    expect(cards()).toEqual([])
-    expect(texts()).toContain('2 need you')
-    expect(texts()).toContain('1 of 2 · always comes to you')
+    expect(texts()).toContain('1 need you')
+    expect(texts()).toContain('always comes to you')
     expect(texts()).toContain('The avatar needs you')
     expect(texts()).toContain(HOLD_TEXT)
-
-    act(() =>
-      tree.root.find((node) => node.props.accessibilityLabel === 'Next item').props.onPress()
-    )
-    expect(holdCards()).toEqual([])
-    expect(texts()).toContain('2 of 2')
-    expect(texts()).toContain('Billing loop paused')
+    expect(overlay().props.transcriptHidden).toBe(true)
   })
 
   it('answers a floor hold yes or no through ask.answer, then drops its card', async () => {
@@ -588,7 +549,6 @@ describe('AvatarScreen', () => {
       skipped: []
     })
     expect(holdCards()).toHaveLength(1)
-    expect(texts()).toContain('1 of 1 · always comes to you')
 
     await press('Decline')
     expect(mocks.askAnswerRequest).toHaveBeenLastCalledWith(client, {
@@ -601,14 +561,12 @@ describe('AvatarScreen', () => {
   })
 
   it('drops a floor hold settled on the desktop or by its timeout', () => {
-    mocks.avatar = avatarWith([item('itm_1', 'loop-paused', 'Billing loop paused')])
+    mocks.avatar = avatarWith([])
     render()
     publishAsk(askEvent('ask_hold', 1))
     expect(holdCards()).toHaveLength(1)
 
     publishAsk(askEvent('ask_hold', 2, { status: 'timed_out', spec: undefined }))
     expect(holdCards()).toEqual([])
-    expect(texts()).toContain('1 of 1')
-    expect(texts()).toContain('Billing loop paused')
   })
 })
