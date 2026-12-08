@@ -1,4 +1,5 @@
 import type { StructuredAgentId } from '../agent-session-provider-handle'
+import type { NeedsYouResolution } from '../needs-you/needs-you-types'
 import type { NotificationDispatchRequest } from '../notification-settings-types'
 import type { AvatarVisibleRule } from './avatar-visible-rules'
 
@@ -57,7 +58,8 @@ export const DIRECT_NOTICE_CHANNEL_VALUES = [
   'native',
   'workstream-decision'
 ] as const
-export const INBOX_ITEM_KIND_VALUES = [
+/** The kinds the avatar and its paired-host mirror know. Older paired desktops coerce any other kind to `ask`. */
+export const AVATAR_ITEM_KIND_VALUES = [
   'workstream-decision',
   'workstream-escalation',
   'heimdall-approval',
@@ -69,6 +71,21 @@ export const INBOX_ITEM_KIND_VALUES = [
   'failed',
   'finished',
   'reopened'
+] as const
+/** Kinds only the Needs you ledger records; the avatar never sees them. */
+export const NEEDS_YOU_ITEM_KIND_VALUES = [
+  'permission',
+  'chat-prompt',
+  'approval',
+  'agent-finished',
+  'ci-failing',
+  'pr-ready',
+  'pr-merged'
+] as const
+/** Append only: persisted rows and paired mirrors depend on the order. */
+export const INBOX_ITEM_KIND_VALUES = [
+  ...AVATAR_ITEM_KIND_VALUES,
+  ...NEEDS_YOU_ITEM_KIND_VALUES
 ] as const
 export const INBOX_ITEM_FLOOR_VALUES = [
   'scope-change',
@@ -130,6 +147,7 @@ export type AvatarRuleState = (typeof AVATAR_RULE_STATE_VALUES)[number]
 export type AvatarRuleAuthor = (typeof AVATAR_RULE_AUTHOR_VALUES)[number]
 export type DirectNoticeChannel = (typeof DIRECT_NOTICE_CHANNEL_VALUES)[number]
 export type InboxItemKind = (typeof INBOX_ITEM_KIND_VALUES)[number]
+export type AvatarItemKind = (typeof AVATAR_ITEM_KIND_VALUES)[number]
 export type InboxItemFloor = (typeof INBOX_ITEM_FLOOR_VALUES)[number]
 export type InboxItemState = (typeof INBOX_ITEM_STATE_VALUES)[number]
 export type HoldReleaseOutcome = (typeof HOLD_RELEASE_OUTCOME_VALUES)[number]
@@ -233,6 +251,26 @@ export type InboxItemSource = {
   worktreeId?: string
 }
 
+/** Where an item came from, for the row's origin path. Every field is null when the source doesn't know it. */
+export type InboxItemOrigin = {
+  hostLabel?: string
+  projectLabel: string | null
+  /** Worktree display name or folder name. */
+  workspaceLabel: string | null
+  workspaceKind: 'git' | 'folder-workspace' | null
+  worktreeId: string | null
+  paneKey: string | null
+  workstreamId: string | null
+  workstreamLabel: string | null
+  loopLabel: string | null
+  /** 'Claude', 'Codex', 'liaison', 'Heimdall watcher', ... */
+  agentLabel: string | null
+}
+
+export type InboxItemAnswerOption = { id: string; label: string; recommended?: boolean }
+
+export const INBOX_ITEM_TITLE_MAX = 200
+
 export type InboxItemInput = {
   kind: InboxItemKind
   source: InboxItemSource
@@ -244,6 +282,15 @@ export type InboxItemInput = {
   holdKey: string
   /** Null only when `informational`. */
   directNotice: DirectNotice | null
+  /** Optional so rows and peers from before Needs you still parse. */
+  origin?: InboxItemOrigin
+  /** One line, at most `INBOX_ITEM_TITLE_MAX` characters; readers fall back to the first line of `originalText`. */
+  title?: string
+  answerOptions?: InboxItemAnswerOption[]
+  /** Permission prompts: a preview of the tool input. */
+  command?: string
+  /** Expanded-row text, at most `AVATAR_ORIGINAL_TEXT_MAX` characters. */
+  context?: string
 }
 
 export type InboxItem = InboxItemInput & {
@@ -258,6 +305,8 @@ export type InboxItem = InboxItemInput & {
   settledBy: { ruleId: string; actions: string[] } | null
   createdAt: number
   updatedAt: number
+  /** Who ended the wait and how; absent on rows from before Needs you. */
+  resolution?: NeedsYouResolution | null
 }
 
 export type AvatarLogEntry = {
@@ -348,6 +397,10 @@ export type AvatarTargetRecord = {
   firstAt: number
   lastAt: number
   active: boolean
+}
+
+export function isAvatarItemKind(kind: InboxItemKind): kind is AvatarItemKind {
+  return AVATAR_ITEM_KIND_VALUES.some((known) => known === kind)
 }
 
 /** Stable key for a target, used by `TurnScope.targetKeys` and `avatar_targets`. */

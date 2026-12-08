@@ -24,6 +24,7 @@ import type {
 import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
 import { buildNotificationOptions } from '../ipc/notification-options'
+import { chatPromptIdentity } from '../needs-you/sources/ledger-alert-identity'
 import type { MobileNotificationDispatchEvent } from './runtime-mobile-notification-controller'
 import type { RuntimeStore } from './runtime-store-contract'
 import { getRuntimeDesktopSurface } from './runtime-desktop-surface'
@@ -91,23 +92,27 @@ export function createStructuredAttentionMobileDelivery(
 ): StructuredAttentionMobileDelivery {
   return {
     deliver: (edge, summary) => {
+      // a finished turn is an update, which never alerts: only a prompt waiting on you does
+      if (edge.type !== 'prompt') {
+        return
+      }
       const news = agentSessionAttentionNews(edge)
       if (!news) {
         return
       }
-      const scope = edge.type === 'prompt' ? edge.prompt.scope : edge.completion.scope
+      const { scope } = edge.prompt
       if (deps.isWorkspaceMuted(scope)) {
         return
       }
       const settings = deps.readNotificationSettings()!
-      const attentionKey = agentSessionAttentionKey(edge)
+      const notificationKey = agentSessionAttentionKey(edge)
+      const identity = chatPromptIdentity(edge.prompt.sessionId, edge.prompt.promptId)
       const request: NotificationDispatchRequest = {
         source: 'agent-task-complete',
         surface: 'agent-session',
         worktreeId: scope.workspaceId,
         ...readLabels(deps, scope),
         agentState: news.agentState,
-        ...(news.outcome ? { agentTurnOutcome: news.outcome } : {}),
         ...(summary ? { agentType: summary.agent } : {}),
         ...(summary?.latestPrompt ? { agentPrompt: summary.latestPrompt } : {}),
         ...(summary?.lastAssistantMessage
@@ -128,8 +133,8 @@ export function createStructuredAttentionMobileDelivery(
             )
           )
         : undefined
-      // The same eligibility the desktop's own fan-out applies: these preferences gate the phone too.
-      const desktopAllowed = settings.enabled && settings.agentTaskComplete
+      // The same eligibility the desktop's own fan-out applies: this preference gates the phone too.
+      const desktopAllowed = settings.enabled
       deps.dispatch({
         type: 'notification',
         emittedAt: deps.now(),
@@ -139,8 +144,9 @@ export function createStructuredAttentionMobileDelivery(
         body,
         ...(chatProviderVariant ? { chatProviderVariant } : {}),
         worktreeId: scope.workspaceId,
-        notificationId: attentionKey,
-        attentionKey,
+        notificationId: notificationKey,
+        attentionKey: identity?.holdKey ?? notificationKey,
+        ...(identity ? { needsYouItemId: identity.itemId } : {}),
         ...(structuredAttentionOrigin(edge)
           ? { structuredOrigin: structuredAttentionOrigin(edge) }
           : {}),

@@ -10,6 +10,7 @@ import { normalizeStoredTaskSourceContext } from '../../../shared/task-source-co
 import { normalizeWorkspaceLinkedItem } from '../../../shared/workspace-linked-item'
 import { isWorkspaceLinkedItemSourceContextMatch } from '../../../shared/workspace-linked-item-source-context'
 import { folderWorkspaceKey } from '../../../shared/workspace-scope'
+import { noteWorkspaceGone, noteWorkspaceOpened } from '../../needs-you/sources/agent-finished'
 import { retireAtRestCommandContext } from '../../native-chat/agent-session-wire/at-rest-command-context'
 import { removeWorkspaceSessionOwnerEverywhere } from './session-owner-removal'
 import { findRepoRowForHostScopedWrite } from '../tracking-repos/repo-update-operations'
@@ -225,7 +226,11 @@ export class FolderWorkspacePersistenceOperations {
       workspace.isArchived = updates.isArchived
     }
     if (updates.isUnread !== undefined) {
+      const wasUnread = workspace.isUnread
       workspace.isUnread = updates.isUnread
+      if (wasUnread && !updates.isUnread) {
+        noteWorkspaceOpened(folderWorkspaceKey(workspace.id))
+      }
     }
     if (updates.isUnread !== undefined || updates.unreadSource !== undefined) {
       const unreadSource = resolveUnreadSource({
@@ -306,6 +311,7 @@ export class FolderWorkspacePersistenceOperations {
       return false
     }
     removeWorkspaceSessionOwnerEverywhere(this.state, folderWorkspaceKey(id))
+    noteWorkspaceGone(folderWorkspaceKey(id))
     delete this.state.worktreePortBlocks?.[folderWorkspacePortBlockKey(id)]
     this.removeWorkspaceLineageForFolderParent(id)
     this.pruneMobileClientTabSelections((worktreeId) => worktreeId === folderWorkspaceKey(id))

@@ -539,6 +539,13 @@ import {
 } from './managed-server-params'
 import { NativeChatSession, NativeChatUnsubscribe } from './native-chat-params'
 import {
+  NeedsYouAnswerParams,
+  NeedsYouCancelParams,
+  NeedsYouClearParams,
+  NeedsYouRecentParams,
+  NeedsYouSubscribeParams
+} from './needs-you-params'
+import {
   NotificationGetMissedSinceParams,
   NotificationRegisterPushParams,
   NotificationUnsubscribeParams,
@@ -1378,6 +1385,12 @@ export const RPC_PARAMS_BY_METHOD = {
   'nativeChat.readSession': NativeChatSession,
   'nativeChat.subscribe': NativeChatSession,
   'nativeChat.unsubscribe': NativeChatUnsubscribe,
+  'needsYou.answer': NeedsYouAnswerParams,
+  'needsYou.cancel': NeedsYouCancelParams,
+  'needsYou.clear': NeedsYouClearParams,
+  'needsYou.recent': NeedsYouRecentParams,
+  'needsYou.snapshot': NeedsYouRecentParams,
+  'needsYou.subscribe': NeedsYouSubscribeParams,
   'network.browserTunnel': BrowserNetworkTunnelAttachParams,
   'notifications.dismiss': NotificationDismissParams,
   'notifications.getMissedSince': NotificationGetMissedSinceParams,

@@ -52,6 +52,7 @@ export const HOST_OPERATION_OWNERSHIP = {
   mobileRelay: 'host',
   mobileWeb: 'host',
   nativeChat: 'host',
+  needsYou: 'host',
   network: 'host',
   notifications: 'host',
   quirkyd: 'host',

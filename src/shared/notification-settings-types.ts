@@ -5,7 +5,9 @@ import type { NotificationSourceId } from './notification-source'
 
 export type NotificationSettings = {
   enabled: boolean
+  /** Ignored: a finished agent is an update and no longer notifies. Kept so saved settings still parse. */
   agentTaskComplete: boolean
+  /** Ignored: a terminal bell is an update and no longer notifies. Kept so saved settings still parse. */
   terminalBell: boolean
   suppressWhenFocused: boolean
   customSoundId:
@@ -35,6 +37,8 @@ export type NotificationEventSource =
   | 'workstream-milestone'
   | 'workstream-decisions'
   | 'avatar'
+  /** A blocking Needs you item with no alert path of its own. */
+  | 'needs-you'
   | 'test'
 
 export type StructuredNotificationRead = StructuredAttentionRead & {
@@ -74,7 +78,7 @@ export type NotificationDispatchRequest = {
   agentLastAssistantMessage?: string
   /** The verdict on the turn this notification reports, which picks its wording. */
   agentTurnOutcome?: AgentTurnOutcome
-  /** Read only for sources 'pending-ask', 'workstream-milestone', 'workstream-decisions' and 'avatar', whose
+  /** Read only for sources 'pending-ask', 'workstream-milestone', 'workstream-decisions', 'avatar' and 'needs-you', whose
    *  text is built by their sender. Every other source must leave these unset: it builds its own
    *  title/body in buildNotificationOptions, which does not read these fields at all. */
   title?: string
@@ -87,6 +91,9 @@ export type NotificationDispatchRequest = {
   /** The news's own identity, set only by a producer that announces each one once. Delivery dedupes
    *  on it instead of the per-workspace burst window, which would drop distinct news. */
   attentionKey?: string
+  /** The Needs you item this alert is about; delivery fills it in, and the phone push carries it so
+   *  the phone can open that item. */
+  needsYouItemId?: string
   structuredOrigin?: StructuredAttentionOrigin
   /** The execution host already pushed this to its paired phones, so main must not fan it out again. */
   mobileDeliveredByHost?: boolean

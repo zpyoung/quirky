@@ -325,8 +325,8 @@ export function registerPtyConnectionRuntimeOwnerSpawnRoutingTests(): void {
       expect(remountDeps.syncPanePtyLayoutBinding).toHaveBeenCalledWith(1, 'pty-restarted')
     })
 
-    // Why: BEL (0x07) is the attention signal — onBell raises the bell event + an OS notification.
-    it('wires onBell to the bell attention event and OS notification', async () => {
+    // Why: BEL (0x07) is the attention signal — onBell raises the bell event, and notifies nobody.
+    it('wires onBell to the bell attention event without a notification', async () => {
       const { connectPanePty } = await import('./pty-connection')
       const transport = createMockTransport()
       transportFactoryQueue.push(transport)
@@ -351,14 +351,8 @@ export function registerPtyConnectionRuntimeOwnerSpawnRoutingTests(): void {
         tabId: 'tab-1',
         paneKey: makePaneKey('tab-1', LEAF_1)
       })
-      expect(deps.dispatchNotification).not.toHaveBeenCalled()
       vi.advanceTimersByTime(250)
-      expect(deps.dispatchNotification).toHaveBeenCalledWith(
-        expect.objectContaining({
-          source: 'terminal-bell',
-          paneKey: makePaneKey('tab-1', LEAF_1)
-        })
-      )
+      expect(deps.dispatchNotification).not.toHaveBeenCalled()
     })
 
     it('hands the bell to the attention module with its pane even when pane attention is off', async () => {

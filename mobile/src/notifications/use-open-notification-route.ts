@@ -18,6 +18,10 @@ export function useOpenNotificationRoute(): (target: NotificationNavigationTarge
         router.push(recoveryRoute)
         return
       }
+      if (target.needsYouItemId) {
+        router.navigate({ pathname: '/needs-you', params: { itemId: target.needsYouItemId } })
+        return
+      }
       if (target.sessionTarget) {
         openHostStackRoute(target.hostId, target.sessionTarget)
         return

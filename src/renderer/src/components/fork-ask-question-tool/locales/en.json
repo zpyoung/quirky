@@ -33,24 +33,9 @@
         "show": "Show preview",
         "frameTitle": "Question preview"
       },
-      "badge": {
-        "pendingCountLabel_one": "{{count}} pending question",
-        "pendingCountLabel_other": "{{count}} pending questions"
-      },
       "notification": {
         "title": "Pending question in {{worktreeLabel}}",
         "body": "Waiting for your answer."
-      },
-      "askPanel": {
-        "title": "Questions",
-        "empty": "No questions",
-        "emptyDescription": "A question waiting on your answer appears here."
-      },
-      "pendingList": {
-        "heading": "Pending questions",
-        "untitled": "Question",
-        "paneClosed": "Pane closed",
-        "dismiss": "Dismiss"
       }
     }
   }

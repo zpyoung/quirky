@@ -1,0 +1,399 @@
+// @vitest-environment happy-dom
+import '@testing-library/jest-dom/vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { useAppStore } from '@/store'
+import type { AskCardModel } from '@/store/slices/fork-ask-question-tool/asks'
+import type {
+  NeedsYouHostRef,
+  NeedsYouHostState
+} from '@/store/slices/needs-you/needs-you-host-state'
+import type * as clientModule from './needs-you-client'
+import type { InboxItem } from '../../../../shared/avatar/avatar-types'
+import {
+  needsYouItemView,
+  worktreeKeysWaiting,
+  type NeedsYouItem
+} from '../../../../shared/needs-you/needs-you-types'
+
+const mocks = vi.hoisted(() => ({
+  answer: vi.fn(),
+  cancel: vi.fn(),
+  clear: vi.fn(),
+  recent: vi.fn()
+}))
+
+vi.mock('./needs-you-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof clientModule>()),
+  answerNeedsYouItem: mocks.answer,
+  cancelNeedsYouItem: mocks.cancel,
+  clearNeedsYouUpdates: mocks.clear,
+  readNeedsYouRecent: mocks.recent
+}))
+vi.mock('./needs-you-navigation', () => ({ goToNeedsYouSource: vi.fn(() => true) }))
+vi.mock('@/fork-hosted-review-sitter/fix-checks-agent-launch', () => ({
+  startFixChecksAgent: vi.fn()
+}))
+
+import NeedsYouPanel from './NeedsYouPanel'
+import { NeedsYouAlreadyResolvedError } from './needs-you-client'
+
+const NOW = Date.UTC(2026, 11, 7, 12, 0, 0)
+const MINUTE = 60_000
+const initialState = useAppStore.getState()
+
+const LOCAL: NeedsYouHostRef = { hostKey: 'local', environmentId: null, label: 'This computer' }
+const BUILD_BOX: NeedsYouHostRef = {
+  hostKey: 'runtime:build-box',
+  environmentId: 'build-box',
+  label: 'build-box'
+}
+const OVH: NeedsYouHostRef = { hostKey: 'runtime:ovh-1', environmentId: 'ovh-1', label: 'ovh-1' }
+
+function inboxItem(overrides: Partial<InboxItem>): InboxItem {
+  return {
+    id: 'itm_1',
+    kind: 'ask',
+    source: { kind: 'ask', id: 'ask-1' },
+    originalText: 'A question',
+    floor: null,
+    blocked: true,
+    informational: false,
+    holdKey: 'ask:local:ask-1',
+    directNotice: null,
+    hostId: 'local',
+    remoteItemId: null,
+    summary: null,
+    deadlineAt: 0,
+    state: 'direct',
+    batchId: null,
+    settledBy: null,
+    createdAt: NOW,
+    updatedAt: NOW,
+    ...overrides
+  }
+}
+
+function decision(): NeedsYouItem {
+  return needsYouItemView(
+    inboxItem({
+      id: 'itm_decision',
+      kind: 'workstream-decision',
+      source: { kind: 'workstream', id: 'dec-1', workstreamId: 'ws-billing' },
+      holdKey: 'wsdec:ws-billing:dec-1',
+      title: 'Add decimal.js to the web package, or store integer cents?',
+      originalText: 'Add decimal.js to the web package, or store integer cents?',
+      answerOptions: [
+        { id: 'add', label: 'Add decimal.js', recommended: true },
+        { id: 'cents', label: 'Integer cents' }
+      ],
+      origin: {
+        projectLabel: 'quirky',
+        workspaceLabel: null,
+        workspaceKind: 'git',
+        worktreeId: null,
+        paneKey: null,
+        workstreamId: 'ws-billing',
+        workstreamLabel: 'billing',
+        loopLabel: null,
+        agentLabel: 'liaison'
+      },
+      createdAt: NOW - 14 * MINUTE
+    })
+  )
+}
+
+function permission(): NeedsYouItem {
+  return needsYouItemView(
+    inboxItem({
+      id: 'itm_permission',
+      kind: 'permission',
+      source: { kind: 'terminal', id: 'pane-1', worktreeId: 'wt-invoice' },
+      holdKey: 'perm:tab-1:1:100',
+      title: 'Run a shell command',
+      command: 'rm -rf dist && pnpm build',
+      origin: {
+        projectLabel: 'quirky',
+        workspaceLabel: 'invoice-rounding',
+        workspaceKind: 'git',
+        worktreeId: 'wt-invoice',
+        paneKey: null,
+        workstreamId: null,
+        workstreamLabel: null,
+        loopLabel: null,
+        agentLabel: 'Claude'
+      },
+      createdAt: NOW - 6 * MINUTE
+    })
+  )
+}
+
+function forcePush(): NeedsYouItem {
+  return needsYouItemView(
+    inboxItem({
+      id: 'itm_floor',
+      kind: 'heimdall-approval',
+      source: { kind: 'watcher', id: 'watcher-1' },
+      holdKey: 'heimdall:watcher-1:entry-1',
+      floor: 'irreversible',
+      title: 'Force-push squashed review fixes to PR #418',
+      originalText: 'The reviewer asked for the 3 fix commits to be squashed.',
+      answerOptions: [{ id: 'approve', label: 'Force-push to PR #418' }],
+      origin: {
+        projectLabel: 'customcheckout',
+        workspaceLabel: 'PR #418',
+        workspaceKind: 'git',
+        worktreeId: null,
+        paneKey: null,
+        workstreamId: null,
+        workstreamLabel: null,
+        loopLabel: null,
+        agentLabel: 'Heimdall watcher'
+      },
+      createdAt: NOW - MINUTE
+    })
+  )
+}
+
+function update(id: string, title: string, minutesAgo: number): NeedsYouItem {
+  return needsYouItemView(
+    inboxItem({
+      id,
+      kind: 'agent-finished',
+      source: { kind: 'terminal', id },
+      holdKey: `done:${id}:1`,
+      blocked: false,
+      informational: true,
+      title,
+      createdAt: NOW - minutesAgo * MINUTE
+    })
+  )
+}
+
+function ledger(host: NeedsYouHostRef, items: readonly NeedsYouItem[]): NeedsYouHostState {
+  return { ...host, mode: 'ledger', items, waitingWorktreeIds: worktreeKeysWaiting(items) }
+}
+
+function seed(...hosts: NeedsYouHostState[]): void {
+  useAppStore.setState({
+    needsYouHosts: Object.fromEntries(hosts.map((host) => [host.hostKey, host]))
+  })
+}
+
+function renderPanel(): void {
+  render(
+    <TooltipProvider>
+      <NeedsYouPanel />
+    </TooltipProvider>
+  )
+}
+
+function rowTitles(): string[] {
+  return [...document.querySelectorAll('[data-needs-you-row]')].map(
+    (row) => row.querySelector('button[aria-expanded]')?.textContent ?? ''
+  )
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+  mocks.answer.mockReset()
+  mocks.cancel.mockReset()
+  mocks.clear.mockReset()
+  mocks.recent.mockReset()
+  mocks.recent.mockResolvedValue([])
+})
+
+afterEach(() => {
+  cleanup()
+  useAppStore.setState(initialState, true)
+  vi.useRealTimers()
+})
+
+describe('NeedsYouPanel', () => {
+  it('lists what waits on you oldest first, with answers only where Quirky can deliver them', () => {
+    seed(
+      ledger(LOCAL, [
+        forcePush(),
+        decision(),
+        permission(),
+        update('u1', 'PR #812 · 2 of 14 checks failing', 22),
+        update('u2', 'Claude finished in docs-sweep', 3)
+      ])
+    )
+    renderPanel()
+
+    expect(rowTitles()).toEqual([
+      'Add decimal.js to the web package, or store integer cents?',
+      'Run a shell command',
+      'Force-push squashed review fixes to PR #418'
+    ])
+    expect(screen.getByText('14m')).toBeInTheDocument()
+    expect(screen.getByText('6m')).toBeInTheDocument()
+    expect(screen.getByText('1m')).toBeInTheDocument()
+    expect(document.querySelector('[data-needs-you-tab-count]')).toHaveTextContent('3')
+
+    const [decisionRow, permissionRow, floorRow] = [
+      ...document.querySelectorAll<HTMLElement>('[data-needs-you-row]')
+    ]
+    expect(within(decisionRow).getByRole('button', { name: 'Add decimal.js' })).toBeInTheDocument()
+    expect(within(decisionRow).getByRole('button', { name: 'Integer cents' })).toBeInTheDocument()
+
+    // a terminal agent's prompt has no answer channel here: the command and a way to its terminal
+    expect(within(permissionRow).getByText('rm -rf dist && pnpm build')).toBeInTheDocument()
+    expect(
+      within(permissionRow).getByRole('button', { name: /Go to terminal/ })
+    ).toBeInTheDocument()
+    expect(within(permissionRow).queryByRole('button', { name: /allow|deny/i })).toBeNull()
+
+    expect(screen.getByRole('button', { name: 'Clear all' })).toBeInTheDocument()
+    expect(screen.getByText('Claude finished in docs-sweep')).toBeInTheDocument()
+
+    expect(within(floorRow).getByText('Irreversible')).toBeInTheDocument()
+    expect(within(floorRow).queryByRole('button', { name: 'Approve' })).toBeNull()
+    expect(within(floorRow).queryByRole('button', { name: 'Force-push to PR #418' })).toBeNull()
+  })
+
+  it('shows what the avatar is looking at apart from the count', () => {
+    const held = needsYouItemView(
+      inboxItem({
+        id: 'itm_cap',
+        kind: 'loop-cap',
+        source: { kind: 'loop', id: 'docs-sweep' },
+        holdKey: 'loop:docs-sweep:cap',
+        state: 'held',
+        title: 'Loop reached its 20-iteration cap',
+        answerOptions: [{ id: 'extend', label: 'Raise cap to 30' }],
+        createdAt: NOW - 40_000
+      })
+    )
+    seed(ledger(LOCAL, [decision(), held]))
+    renderPanel()
+
+    const section = screen.getByRole('region', { name: 'Avatar is looking at' })
+    expect(within(section).getByText('Avatar is on it')).toBeInTheDocument()
+    expect(within(section).getByText('Loop reached its 20-iteration cap')).toBeInTheDocument()
+    expect(within(section).getByRole('button', { name: 'Raise cap to 30' })).toBeInTheDocument()
+    expect(document.querySelector('[data-needs-you-tab-count]')).toHaveTextContent('1')
+  })
+
+  it('says nothing needs you, and opens Recent from there', async () => {
+    seed(ledger(LOCAL, []))
+    renderPanel()
+
+    expect(screen.getByText('Nothing needs you')).toBeInTheDocument()
+    expect(document.querySelector('[data-needs-you-tab-count]')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Recent' }))
+    expect(await screen.findByText('Nothing in the last 7 days')).toBeInTheDocument()
+  })
+
+  it('hides a host without contact and shows only an older host’s pending asks', () => {
+    const ask: AskCardModel = {
+      askId: 'ask-1',
+      paneKey: null,
+      status: 'pending',
+      partial: {},
+      spec: {
+        questions: [
+          {
+            id: 'q1',
+            type: 'select',
+            question: 'Deploy to staging now, or wait for the migration to finish?',
+            options: [
+              { value: 'now', label: 'Deploy now' },
+              { value: 'wait', label: 'Wait for migration' }
+            ]
+          }
+        ]
+      }
+    }
+    const olderItem: NeedsYouItem = {
+      ...needsYouItemView(
+        inboxItem({
+          id: 'legacy-ask:ask-1',
+          hostId: OVH.hostKey,
+          source: { kind: 'ask', id: 'ask-1' },
+          holdKey: 'ask:ask-1',
+          title: 'Deploy to staging now, or wait for the migration to finish?',
+          createdAt: NOW - 3 * MINUTE
+        })
+      ),
+      answerShape: 'none'
+    }
+    seed(
+      ledger(LOCAL, []),
+      { ...BUILD_BOX, mode: 'no-contact', lastContactAt: NOW - 12 * MINUTE },
+      {
+        ...OVH,
+        mode: 'older-version',
+        version: '2026.11',
+        items: [olderItem],
+        asksById: new Map([['ask-1', ask]])
+      }
+    )
+    renderPanel()
+
+    expect(screen.getByText('No contact with build-box. Last contact 12m ago.')).toBeInTheDocument()
+    expect(
+      screen.getByText('ovh-1 runs Quirky 2026.11. Only its pending asks show here.')
+    ).toBeInTheDocument()
+    const [row] = document.querySelectorAll<HTMLElement>('[data-needs-you-row]')
+    expect(within(row).getByText('ovh-1')).toBeInTheDocument()
+    expect(within(row).getByRole('button', { name: 'Deploy now' })).toBeInTheDocument()
+    expect(document.querySelector('[data-needs-you-tab-count]')).toHaveTextContent('1')
+  })
+
+  it('confirms an answer in the row, and says who answered when yours came too late', async () => {
+    seed(ledger(LOCAL, [decision()]))
+    renderPanel()
+    mocks.answer.mockResolvedValueOnce(decision())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add decimal.js' }))
+
+    expect(mocks.answer).toHaveBeenCalledWith(expect.objectContaining(LOCAL), 'itm_decision', {
+      optionId: 'add'
+    })
+    expect(await screen.findByText('Sent “Add decimal.js”.')).toBeInTheDocument()
+
+    cleanup()
+    seed(ledger(LOCAL, [decision()]))
+    renderPanel()
+    const winner: NeedsYouItem = {
+      ...decision(),
+      state: 'resolved',
+      resolution: { by: 'you', surface: 'phone', answerLabel: 'Integer cents', at: NOW }
+    }
+    mocks.answer.mockRejectedValueOnce(new NeedsYouAlreadyResolvedError(winner))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add decimal.js' }))
+
+    expect(await screen.findByText('Answered on your phone: Integer cents')).toBeInTheDocument()
+  })
+
+  it('opens an irreversible item as a detail that names the action and needs a reason to reject', async () => {
+    seed(ledger(LOCAL, [forcePush()]))
+    renderPanel()
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('button', { name: 'Review before deciding' }))
+
+    expect(screen.getByRole('button', { name: 'Force-push to PR #418' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Reject…' }))
+    const send = screen.getByRole('button', { name: 'Send rejection' })
+    expect(send).toBeDisabled()
+
+    mocks.answer.mockResolvedValueOnce(forcePush())
+    await user.type(screen.getByRole('textbox'), 'keep the fix commits separate')
+    await user.click(send)
+
+    await waitFor(() =>
+      expect(mocks.answer).toHaveBeenCalledWith(expect.objectContaining(LOCAL), 'itm_floor', {
+        optionId: 'reject',
+        text: 'keep the fix commits separate'
+      })
+    )
+    await act(async () => undefined)
+  })
+})

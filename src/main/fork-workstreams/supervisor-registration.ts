@@ -13,6 +13,7 @@ import type { WorkstreamRollup, Workstream } from '../../shared/fork-workstreams
 import type { NotificationDispatchRequest } from '../../shared/notification-settings-types'
 import { isAvatarPresent, offerToAvatar, resolveAvatarItem } from '../avatar/avatar-offer'
 import { escalationOfferInput } from '../avatar/avatar-offer-inputs'
+import { setWorkstreamLabelReader } from '../needs-you/sources/item-origin'
 import { getActiveNotificationDeliveryService } from '../notifications/notification-delivery-service'
 import { activeNotificationsById } from '../ipc/native-notification-lifecycle'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/structured-session-lineage'
@@ -24,7 +25,7 @@ import type { DecisionNotice, DecisionTarget } from './workstream-decisions'
 import { WorkstreamEscalations, escalationAskRegistry } from './workstream-escalation'
 import { setLiaisonStateListener } from './workstream-liaison-lifecycle'
 import { WorkstreamMemberIndex } from './workstream-member-index'
-import { createMilestoneNotifier } from './workstream-milestone'
+import { createMilestoneRecorder } from './workstream-milestone'
 import { createWorkstreamRollupPort } from './workstream-rollup-port'
 import { readAgentRows } from './workstream-agent-rows'
 import type { WorkstreamService, WorkstreamPorts } from './workstream-service'
@@ -280,6 +281,14 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
   return {
     rollup,
     start: ({ service, ports, resumeOrchestrator, onDecisionsReady }) => {
+      setWorkstreamLabelReader((workstreamId) => {
+        try {
+          return service.get(workstreamId).workstream.name
+        } catch {
+          // a workstream that is gone has no name to print
+          return null
+        }
+      })
       let quitting = false
       app.on('before-quit', () => {
         quitting = true
@@ -388,13 +397,7 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
       service.setSignalHandler((workstreamId, signal, target) =>
         supervisor.signal(workstreamId, signal, target)
       )
-      service.setMilestoneHandler(
-        createMilestoneNotifier({
-          sender: () => getActiveNotificationDeliveryService(),
-          now: Date.now,
-          offer: offerToAvatar
-        })
-      )
+      service.setMilestoneHandler(createMilestoneRecorder({ now: Date.now, offer: offerToAvatar }))
       const members = new WorkstreamMemberIndex(service)
       setWorkspaceQuietPredicate((workspaceId) => members.isMemberWorkspace(workspaceId))
       void members.start()

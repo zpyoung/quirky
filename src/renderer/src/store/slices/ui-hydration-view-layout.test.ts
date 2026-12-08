@@ -171,15 +171,23 @@ describe('createUISlice hydratePersistedUI', () => {
     expect(store.getState().activeView).toBe('terminal')
   })
 
-  it('keeps a persisted activity view when the settings fetch failed', () => {
+  it('keeps a persisted skills view when the settings fetch failed', () => {
     // A failed window.api.settings.get() leaves settings null; downgrading here would let the
     // persisted-UI writer overwrite the saved view with terminal.
     const store = createUIStore()
     store.setState({ settings: null as unknown as AppState['settings'] })
 
+    store.getState().hydratePersistedUI(makePersistedUI({ activeView: 'skills' }), 'startup')
+
+    expect(store.getState().activeView).toBe('skills')
+  })
+
+  it('opens on terminal when the persisted view is the retired activity page', () => {
+    const store = createUIStore()
+
     store.getState().hydratePersistedUI(makePersistedUI({ activeView: 'activity' }), 'startup')
 
-    expect(store.getState().activeView).toBe('activity')
+    expect(store.getState().activeView).toBe('terminal')
   })
 
   it('restores a default-on view (mobile) even when its nav button is hidden', () => {

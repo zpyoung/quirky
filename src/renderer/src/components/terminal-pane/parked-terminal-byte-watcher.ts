@@ -12,7 +12,6 @@ import { createTerminalGitHubPRLinkDetector } from '../../../../shared/terminal-
 import {
   AGENT_TASK_COMPLETE_NOTIFICATION_GRACE_MS,
   AGENT_TASK_COMPLETE_NOTIFICATION_MAX_WAIT_MS,
-  isAgentTaskCompleteOsNotificationEnabledFromState,
   isAgentTaskCompleteTrackingEnabledFromState
 } from './agent-task-complete-policy'
 import { createCommandCodeOutputStatusDetector } from '../../../../shared/command-code-output-status'
@@ -29,19 +28,14 @@ import {
   registerTerminalSideEffectFactConsumer
 } from './terminal-side-effect-facts-handler'
 import { dispatchTerminalNotification } from './use-notification-dispatch'
-import { hasPendingHookLaneCompletion } from '@/hooks/agent-hook-completion-notifications'
 import { hookLaneTitleTurnEndEvidence } from '@/hooks/agent-hook-turn-end-ownership'
 import { acquireHiddenRendererPtyDeliveryClaim } from './pty-renderer-delivery-claims'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime-pty-id'
 
-// Why: keep the live path's BEL-vs-completion race window so notification behavior is identical whether a tab is parked or mounted.
+// Why: keep the live path's completion grace so notification behavior is identical whether a tab is parked or mounted.
 const PARKED_NOTIFICATION_GRACE_MS = AGENT_TASK_COMPLETE_NOTIFICATION_GRACE_MS
 
 type StoreState = ReturnType<typeof useAppStore.getState>
-
-function isAgentTaskCompleteOsNotificationEnabled(state: StoreState): boolean {
-  return isAgentTaskCompleteOsNotificationEnabledFromState(state)
-}
 
 function isAgentTaskCompleteTrackingEnabled(state: StoreState): boolean {
   return isAgentTaskCompleteTrackingEnabledFromState(state)
@@ -82,19 +76,10 @@ export function startParkedTerminalByteWatcher(
   parkedWatcherDisposersByPtyId.get(ptyId)?.()
 
   let disposed = false
-  let pendingBellNotification = false
   // Why: a watcher-written title has no pane to overwrite it after reveal (stale 'working' pins status); track writes so dispose clears the exact slot.
   let wroteRuntimeTitleSlot = false
-  let bellNotificationTimer: ReturnType<typeof setTimeout> | null = null
   let agentTaskCompleteTimer: ReturnType<typeof setTimeout> | null = null
   let ownedIdleTimer: ReturnType<typeof setTimeout> | null = null
-
-  const clearBellNotificationTimer = (): void => {
-    if (bellNotificationTimer !== null) {
-      clearTimeout(bellNotificationTimer)
-      bellNotificationTimer = null
-    }
-  }
 
   const clearAgentTaskCompleteTimer = (): void => {
     if (agentTaskCompleteTimer !== null) {
@@ -105,41 +90,6 @@ export function startParkedTerminalByteWatcher(
       clearTimeout(ownedIdleTimer)
       ownedIdleTimer = null
     }
-  }
-
-  // Why: a BEL OS notification only yields when the pending completion would itself produce an OS notification (live-path parity).
-  const hasPendingAgentTaskCompleteNotification = (): boolean =>
-    agentTaskCompleteTimer !== null &&
-    isAgentTaskCompleteOsNotificationEnabled(useAppStore.getState())
-
-  const scheduleTerminalBellNotification = (): void => {
-    if (bellNotificationTimer !== null) {
-      return
-    }
-    bellNotificationTimer = setTimeout(() => {
-      bellNotificationTimer = null
-      if (disposed) {
-        pendingBellNotification = false
-        return
-      }
-      if (hasPendingAgentTaskCompleteNotification()) {
-        return
-      }
-      pendingBellNotification = false
-      // Why: the hook lane's pending Done announces this burst's turn end, superseding the BEL as a pane completion does.
-      if (
-        hasPendingHookLaneCompletion(paneKey, ptyId) &&
-        isAgentTaskCompleteOsNotificationEnabled(useAppStore.getState())
-      ) {
-        return
-      }
-      dispatchTerminalNotification(worktreeId, {
-        source: 'terminal-bell',
-        paneKey,
-        ptyId,
-        workspaceOwner
-      })
-    }, PARKED_NOTIFICATION_GRACE_MS)
   }
 
   // Why: one policy block shared by both modes (byte parsing and facts) — semantics must be identical or flipping the switch changes behavior.
@@ -154,11 +104,6 @@ export function startParkedTerminalByteWatcher(
     },
     onBell: (): void => {
       useAppStore.getState().markTerminalBell({ worktreeId, tabId, paneKey })
-      // Why: agents emit BEL in the same burst as working→idle, so delay only the OS notification to let the richer completion notification win.
-      pendingBellNotification = true
-      if (!hasPendingAgentTaskCompleteNotification()) {
-        scheduleTerminalBellNotification()
-      }
     },
     onAgentBecameIdle: (title: string, meta?: AgentIdleEdgeMeta): void => {
       // Why: stale-derived idles (main's 3s timer, not observed bytes) clear session state but must not schedule a completion a paused agent didn't earn.
@@ -183,9 +128,6 @@ export function startParkedTerminalByteWatcher(
         if (disposed) {
           return
         }
-        // Why: completion supersedes a concurrent BEL so each burst yields exactly one OS notification (live-path parity).
-        pendingBellNotification = false
-        clearBellNotificationTimer()
         const evidence = (): 'identified' | 'ambiguous' | null => {
           const foreground = useAppStore.getState().paneForegroundAgentByPaneKey[paneKey]?.agent
           return hookLaneTitleTurnEndEvidence(paneKey, ptyId, title, foreground ?? null)
@@ -216,9 +158,6 @@ export function startParkedTerminalByteWatcher(
       // Why: a new API call refreshes the prompt-cache TTL, so clear the running countdown; it restarts when the agent next becomes idle.
       useAppStore.getState().setCacheTimerStartedAt(paneKey, null)
       clearAgentTaskCompleteTimer()
-      if (pendingBellNotification) {
-        scheduleTerminalBellNotification()
-      }
     },
     onAgentExited: (): void => {
       // Why: title reverting to a plain shell means the agent session ended; clear the countdown so it doesn't survive in the sidebar while parked.
@@ -341,9 +280,7 @@ export function startParkedTerminalByteWatcher(
     processor?.clearAccumulatedState()
     commandFinishedScanner?.reset()
     commandStatusPolicy.dispose()
-    clearBellNotificationTimer()
     clearAgentTaskCompleteTimer()
-    pendingBellNotification = false
     // Why: store merge never deletes title slots, so a watcher-written entry would strand after reveal and pin worktree status 'working'.
     if (wroteRuntimeTitleSlot) {
       wroteRuntimeTitleSlot = false

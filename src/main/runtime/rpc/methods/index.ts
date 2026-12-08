@@ -74,6 +74,7 @@ import { WORKSTREAM_METHODS } from './fork-workstreams/workstreams'
 import { PIPELINE_METHODS } from './fork-workstreams/pipelines'
 import { AVATAR_METHODS } from './avatar'
 import { AVATAR_INBOX_METHODS } from './avatar-inbox'
+import { NEEDS_YOU_METHODS } from './needs-you'
 import { PUBLIC_EVENT_METHODS } from './public-events'
 import { UI_ACTION_METHODS } from './ui-actions'
 import {
@@ -101,6 +102,7 @@ export const ALL_RPC_METHODS = [
   ...PIPELINE_METHODS,
   ...AVATAR_METHODS,
   ...AVATAR_INBOX_METHODS,
+  ...NEEDS_YOU_METHODS,
   ...AUTOMATION_METHODS,
   ...REPO_METHODS,
   ...WORKTREE_METHODS,

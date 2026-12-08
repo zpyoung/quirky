@@ -3,9 +3,8 @@ import { AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import type { AvatarDownReason, InboxItem } from '../../../../shared/avatar/avatar-types'
-import { avatarItemKindLabel, useAvatarItemSourceName } from './blocks/avatar-item-labels'
-import { AvatarItemAnswerControls } from './blocks/AvatarItemAnswerControls'
+import type { AvatarDownReason } from '../../../../shared/avatar/avatar-types'
+import { NeedsYouList } from '../needs-you/NeedsYouList'
 import { setAvatarEnabled } from './use-avatar-state'
 
 function bannerText(reason: AvatarDownReason | null): string {
@@ -58,62 +57,22 @@ function useItemAction(): {
   return { pending, error, run }
 }
 
-/** Who is asking, by name ("ACME-412 liaison"); an item whose source has only an opaque id says its kind. */
-function namedSource(kind: InboxItem['kind'], name: string): string {
-  switch (kind) {
-    case 'workstream-decision':
-    case 'workstream-escalation':
-      return translate('components.avatar.items.namedLiaison', '{{name}} liaison', { name })
-    case 'heimdall-approval':
-    case 'heimdall-escalation':
-      return translate('components.avatar.items.namedWatcher', '{{name}} watcher', { name })
-    case 'loop-needs-you':
-    case 'loop-paused':
-    case 'loop-cap':
-      return translate('components.avatar.items.namedLoop', '{{name}} loop', { name })
-    case 'ask':
-    case 'failed':
-    case 'finished':
-    case 'reopened':
-      return avatarItemKindLabel(kind)
-  }
-}
-
-function DirectItem({ item }: { item: InboxItem }): React.JSX.Element {
-  const name = useAvatarItemSourceName(item.source)
-  return (
-    <li
-      data-testid="avatar-direct-item"
-      className="flex flex-col gap-2 rounded-md border border-border bg-card px-3 py-2"
-    >
-      <p className="line-clamp-3 text-sm text-card-foreground [overflow-wrap:anywhere]">
-        <span className="font-medium">{namedSource(item.kind, name)}</span>
-        <span className="text-muted-foreground"> · </span>
-        {item.summary ?? item.originalText}
-      </p>
-      <AvatarItemAnswerControls item={item} />
-    </li>
-  )
-}
-
 /**
- * The down pane's banner: why the avatar isn't running and how to bring it back, then every item
- * reaching you directly with its answer controls.
+ * The down pane's banner: why the avatar isn't running and how to bring it back, then the same
+ * Needs you list the panel shows, since everything reaches you directly while it is down.
  */
 export function AvatarDownBanner({
-  reason,
-  items
+  reason
 }: {
   reason: AvatarDownReason | null
-  items: readonly InboxItem[]
 }): React.JSX.Element {
   const restart = useItemAction()
   const openSettings = useAppStore((s) => s.openSettingsPage)
   return (
-    <div data-testid="avatar-down-banner" className="flex flex-col gap-3 px-3 py-3">
+    <div data-testid="avatar-down-banner" className="flex min-h-0 flex-1 flex-col gap-3 pt-3">
       <div
         role="status"
-        className="flex items-start gap-2 rounded-md border border-status-warning-border bg-status-warning-background px-3 py-2 text-sm text-status-warning-foreground"
+        className="mx-3 flex items-start gap-2 rounded-md border border-status-warning-border bg-status-warning-background px-3 py-2 text-sm text-status-warning-foreground"
       >
         <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
         <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -143,13 +102,7 @@ export function AvatarDownBanner({
           </div>
         </div>
       </div>
-      {items.length > 0 ? (
-        <ul className="flex flex-col gap-2" data-testid="avatar-direct-items">
-          {items.map((item) => (
-            <DirectItem key={item.id} item={item} />
-          ))}
-        </ul>
-      ) : null}
+      <NeedsYouList />
     </div>
   )
 }

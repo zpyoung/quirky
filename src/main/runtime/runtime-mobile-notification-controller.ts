@@ -43,6 +43,8 @@ export type MobileNotificationDispatchEvent = {
   agentState?: AgentStatusState
   /** See `NotificationDispatchRequest.attentionKey`: cooldowns key on it instead of the workspace. */
   attentionKey?: string
+  /** The ledger item this push is about; the phone opens it. Absent for news that is no blocking item. */
+  needsYouItemId?: string
   structuredOrigin?: StructuredAttentionOrigin
 }
 

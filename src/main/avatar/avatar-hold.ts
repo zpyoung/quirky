@@ -1,8 +1,8 @@
 import {
   AVATAR_BLOCKED_DEADLINE_MS,
   AVATAR_DELIVERY_DEADLINE_MS,
+  AVATAR_ITEM_KIND_VALUES,
   AVATAR_ORIGINAL_TEXT_MAX,
-  INBOX_ITEM_KIND_VALUES,
   type HoldReleaseOutcome,
   type InboxItem,
   type InboxItemInput,
@@ -73,8 +73,13 @@ export type AvatarHoldDeps = {
 export type AvatarHoldListener = (item: InboxItem) => void
 
 const JUDGMENT_KINDS: ReadonlySet<InboxItemKind> = new Set(
-  INBOX_ITEM_KIND_VALUES.filter((kind) => kind !== 'reopened')
+  AVATAR_ITEM_KIND_VALUES.filter((kind) => kind !== 'reopened')
 )
+
+/** True for the kinds this hold keeps for the avatar; every other kind is recorded by the Needs you ledger alone. */
+export function isJudgmentKind(kind: InboxItemKind): boolean {
+  return JUDGMENT_KINDS.has(kind)
+}
 const OPEN_STATES: readonly InboxItemState[] = ['direct', 'held', 'batched', 'delivered-direct']
 const HELD_STATES: readonly InboxItemState[] = ['held', 'batched']
 const RELEASE_FROM: Record<HoldReleaseOutcome, readonly InboxItemState[]> = {

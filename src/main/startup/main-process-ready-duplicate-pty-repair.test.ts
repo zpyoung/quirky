@@ -44,7 +44,11 @@ vi.mock('./main-process-state', () => ({ mainProcessState: fixture.state }))
 vi.mock('../runtime/quirky-runtime', () => ({
   QuirkyRuntimeService: class {
     readonly sidebarFacts = null
-    readonly agentTransitions = { seedRestoredRows() {} }
+    readonly agentTransitions = {
+      seedRestoredRows() {},
+      subscribe: () => () => {},
+      latestRow: () => null
+    }
     attachAgentStatusStore() {
       return () => {}
     }

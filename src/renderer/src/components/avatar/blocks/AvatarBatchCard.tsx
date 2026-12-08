@@ -38,6 +38,13 @@ function sourceGroupOf(kind: InboxItem['kind']): SourceGroup {
     case 'failed':
     case 'finished':
     case 'reopened':
+    case 'permission':
+    case 'chat-prompt':
+    case 'approval':
+    case 'agent-finished':
+    case 'ci-failing':
+    case 'pr-ready':
+    case 'pr-merged':
       return 'other'
   }
 }

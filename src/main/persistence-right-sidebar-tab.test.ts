@@ -33,6 +33,14 @@ describe('normalizeRightSidebarTab', () => {
     expect(normalizeRightSidebarTab('issues')).toBe('issues')
   })
 
+  it('preserves the needs-you tab across restarts', () => {
+    expect(normalizeRightSidebarTab('needs-you')).toBe('needs-you')
+  })
+
+  it('moves a persisted questions tab to needs-you', () => {
+    expect(normalizeRightSidebarTab('ask')).toBe('needs-you')
+  })
+
   it('moves a persisted ledger tab to issues', () => {
     expect(normalizeRightSidebarTab('ledger')).toBe('issues')
   })

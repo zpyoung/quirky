@@ -4,6 +4,8 @@ import { AvatarDatabase } from '../avatar/avatar-database'
 import { AvatarHold, setAvatarHold } from '../avatar/avatar-hold'
 import { createInboxStoreHoldPersistence } from '../avatar/avatar-hold-persistence'
 import { createAvatarStores } from '../avatar/avatar-stores'
+import { setNeedsYouLedger } from '../needs-you/needs-you-ledger'
+import { sourceTestLedger } from '../needs-you/sources/source-test-ledger.test-fixture'
 import { createNotificationDeliveryService } from './notification-delivery-service'
 import type { NotificationDeliveryDependencies } from './notification-delivery-service'
 import type {
@@ -31,6 +33,7 @@ function makeRequest(
 ): NotificationDispatchRequest {
   return {
     source: 'agent-task-complete',
+    agentState: 'blocked',
     worktreeId: 'wt-1',
     worktreeLabel: 'wt-1',
     ...overrides
@@ -40,7 +43,6 @@ function makeRequest(
 type Harness = {
   deps: NotificationDeliveryDependencies
   order: string[]
-  setTrayAttention: ReturnType<typeof vi.fn>
   dispatchMobileNotification: ReturnType<typeof vi.fn>
   deliverNative: ReturnType<typeof vi.fn>
 }
@@ -55,7 +57,6 @@ function makeFocusedWindowStub(): BrowserWindow {
 
 function makeHarness(settings: NotificationSettings, windowVisible = false): Harness {
   const order: string[] = []
-  const setTrayAttention = vi.fn(() => order.push('tray'))
   const dispatchMobileNotification = vi.fn(() => order.push('mobile'))
   const deliverNative = vi.fn(() => {
     order.push('native')
@@ -63,14 +64,12 @@ function makeHarness(settings: NotificationSettings, windowVisible = false): Har
   })
   return {
     order,
-    setTrayAttention,
     dispatchMobileNotification,
     deliverNative,
     deps: {
       readNotificationSettings: () => settings,
       findActiveWindow: () => null,
       isWindowVisible: () => windowVisible,
-      setTrayAttention,
       isNotificationSupported: () => true,
       dispatchMobileNotification,
       readAuthorizationStatus: () => Promise.resolve('authorized'),
@@ -87,31 +86,30 @@ beforeEach(() => {
 })
 
 describe('createNotificationDeliveryService', () => {
-  it('lights the tray dot before the enabled/cooldown gates can reject the event', () => {
+  it('fans out to mobile before the desktop-disabled early return', () => {
     const harness = makeHarness(makeSettings({ enabled: false }))
     const result = createNotificationDeliveryService(harness.deps).dispatch(makeRequest())
 
-    expect(harness.setTrayAttention).toHaveBeenCalledWith(true)
     expect(result).toEqual({ delivered: false, reason: 'disabled' })
-    expect(harness.deliverNative).not.toHaveBeenCalled()
-    expect(harness.order[0]).toBe('tray')
-  })
-
-  it('leaves the tray dot alone while the window is visible', () => {
-    const harness = makeHarness(makeSettings(), true)
-    createNotificationDeliveryService(harness.deps).dispatch(makeRequest())
-    expect(harness.setTrayAttention).not.toHaveBeenCalled()
-  })
-
-  it('fans out to mobile before the desktop-disabled early return', () => {
-    const harness = makeHarness(makeSettings({ agentTaskComplete: false }))
-    const result = createNotificationDeliveryService(harness.deps).dispatch(makeRequest())
-
-    expect(result).toEqual({ delivered: false, reason: 'source-disabled' })
     expect(harness.dispatchMobileNotification).toHaveBeenCalledWith(
       expect.objectContaining({ desktopAllowed: false, source: 'agent-task-complete' })
     )
-    expect(harness.order).toEqual(['tray', 'mobile'])
+    expect(harness.order).toEqual(['mobile'])
+  })
+
+  it('never alerts for an update: a finished agent or a terminal bell reaches nobody', () => {
+    const harness = makeHarness(makeSettings())
+    const service = createNotificationDeliveryService(harness.deps)
+
+    for (const update of [
+      makeRequest({ agentState: 'done' }),
+      makeRequest({ agentState: undefined }),
+      makeRequest({ source: 'terminal-bell', agentState: undefined })
+    ]) {
+      expect(service.dispatch(update)).toEqual({ delivered: false, reason: 'source-disabled' })
+    }
+    expect(harness.dispatchMobileNotification).not.toHaveBeenCalled()
+    expect(harness.deliverNative).not.toHaveBeenCalled()
   })
 
   it('pushes a pending ask to the phone with its own title, body and worktree', () => {
@@ -188,6 +186,45 @@ describe('createNotificationDeliveryService', () => {
     })
   })
 
+  describe('for a blocking Needs you item', () => {
+    afterEach(() => {
+      setNeedsYouLedger(null)
+    })
+
+    it('keys the alert on the item and tells the phone which item to open', () => {
+      const { ledger, dispose } = sourceTestLedger()
+      setNeedsYouLedger(ledger)
+      ledger.record({
+        kind: 'approval',
+        source: { kind: 'ask', id: 'a9', worktreeId: 'wt-1' },
+        originalText: 'Claude wants to: push',
+        floor: null,
+        blocked: true,
+        informational: false,
+        holdKey: 'approval:local:a9',
+        directNotice: null
+      })
+      const [item] = ledger.snapshot()
+      const harness = makeHarness(makeSettings())
+      const service = createNotificationDeliveryService(harness.deps)
+
+      service.dispatch(makeRequest({ source: 'pending-ask', notificationId: 'ask-pending-a9' }))
+
+      expect(harness.dispatchMobileNotification).toHaveBeenCalledWith(
+        expect.objectContaining({ attentionKey: 'approval:local:a9', needsYouItemId: item?.id })
+      )
+      expect(harness.deliverNative).toHaveBeenCalledWith(
+        expect.objectContaining({
+          holdKey: 'approval:local:a9',
+          attentionKey: 'approval:local:a9'
+        }),
+        expect.anything(),
+        expect.anything()
+      )
+      dispose()
+    })
+  })
+
   it("keeps an avatar notice's own title and body, and sends it to the phone as a plugin alert", () => {
     const harness = makeHarness(makeSettings())
     createNotificationDeliveryService(harness.deps).dispatch(
@@ -224,18 +261,6 @@ describe('createNotificationDeliveryService', () => {
       expect.objectContaining({ source: 'plugin', workstreamId: 'ws-1' })
     )
     expect(harness.dispatchMobileNotification.mock.calls[1]?.[0]).not.toHaveProperty('workstreamId')
-  })
-
-  it('keeps the desktop source gates distinct per source', () => {
-    const harness = makeHarness(makeSettings({ terminalBell: false }))
-    const service = createNotificationDeliveryService(harness.deps)
-    expect(service.dispatch(makeRequest({ source: 'terminal-bell' }))).toEqual({
-      delivered: false,
-      reason: 'source-disabled'
-    })
-    expect(service.dispatch(makeRequest({ worktreeId: 'wt-2', worktreeLabel: 'wt-2' }))).toEqual({
-      delivered: true
-    })
   })
 
   it('skips the desktop banner for a muted machine but still reaches the phone', () => {
@@ -289,7 +314,7 @@ describe('createNotificationDeliveryService', () => {
     const harness = makeHarness(makeSettings())
     const service = createNotificationDeliveryService(harness.deps)
     expect(service.dispatch(makeRequest())).toEqual({ delivered: true })
-    expect(service.dispatch(makeRequest({ source: 'terminal-bell' }))).toEqual({
+    expect(service.dispatch(makeRequest({ source: 'pending-ask' }))).toEqual({
       delivered: false,
       reason: 'cooldown'
     })
@@ -337,7 +362,7 @@ describe('createNotificationDeliveryService', () => {
   })
 })
 
-it.each<Partial<NotificationSettings>>([{}, { enabled: false }, { agentTaskComplete: false }])(
+it.each<Partial<NotificationSettings>>([{}, { enabled: false }])(
   'preserves mobile event content when a machine is muted (%j)',
   (overrides) => {
     const events: Parameters<
@@ -351,7 +376,7 @@ it.each<Partial<NotificationSettings>>([{}, { enabled: false }, { agentTaskCompl
         events.push(event)
       }
       createNotificationDeliveryService(harness.deps).dispatch(
-        makeRequest({ notificationSourceId: 'runtime:qa', agentState: 'done' })
+        makeRequest({ notificationSourceId: 'runtime:qa' })
       )
     }
     expect(events[1]).toEqual(events[0])
@@ -367,15 +392,4 @@ it('changing a machine mute preserves mobile cooldown and does not reserve deskt
   settings.mutedNotificationSourceIds = []
   expect(service.dispatch(request)).toEqual({ delivered: true })
   expect(harness.dispatchMobileNotification).toHaveBeenCalledTimes(1)
-})
-
-it('reports a muted host before a disabled source', () => {
-  const harness = makeHarness(
-    makeSettings({ agentTaskComplete: false, mutedNotificationSourceIds: ['runtime:qa'] })
-  )
-  expect(
-    createNotificationDeliveryService(harness.deps).dispatch(
-      makeRequest({ notificationSourceId: 'runtime:qa' })
-    )
-  ).toEqual({ delivered: false, reason: 'host-muted' })
 })

@@ -9,13 +9,13 @@ const ChecksPanel = lazy(() => import('./ChecksPanel'))
 const PortsPanel = lazy(() => import('./PortsPanel'))
 const AiVaultSidebarPanel = lazy(() => import('./AiVaultSidebarPanel'))
 const SessionInfoPanel = lazy(() => import('./fork-session-info/SessionInfoPanel'))
-const AskQuestionsPanel = lazy(() => import('./fork-ask-question-tool/AskQuestionsPanel'))
 const WorkstreamPanel = lazy(() => import('../fork-workstreams/WorkstreamPanel'))
 const FolderWorkspaceWorktreesPanel = lazy(() => import('./FolderWorkspaceWorktreesPanel'))
 const FolderWorkspacePrChecksPanel = lazy(() => import('./FolderWorkspacePrChecksPanel'))
 const IssuesPanel = lazy(() => import('./IssuesPanel'))
 const PluginPanel = lazy(() => import('./PluginPanel'))
 const AvatarPane = lazy(() => import('../avatar/AvatarPane'))
+const NeedsYouPanel = lazy(() => import('../needs-you/NeedsYouPanel'))
 
 type RightSidebarPanelContentProps = {
   effectiveTab: ActiveRightSidebarTab
@@ -40,7 +40,7 @@ export function RightSidebarPanelContent({
         )}
         {effectiveTab === 'vault' && <AiVaultSidebarPanel />}
         {effectiveTab === 'session-info' && <SessionInfoPanel />}
-        {effectiveTab === 'ask' && <AskQuestionsPanel />}
+        {effectiveTab === 'needs-you' && <NeedsYouPanel />}
         {effectiveTab === 'workstream' && <WorkstreamPanel />}
         {effectiveTab === 'avatar' && <AvatarPane sidebarOpen={rightSidebarOpen} />}
         {effectiveTab === 'workspaces' && <FolderWorkspaceWorktreesPanel />}

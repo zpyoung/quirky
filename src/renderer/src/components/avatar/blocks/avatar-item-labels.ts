@@ -30,6 +30,15 @@ export function avatarItemKindLabel(kind: InboxItem['kind']): string {
       return translate('components.avatar.blocks.kind.finished', 'Finished')
     case 'reopened':
       return translate('components.avatar.blocks.kind.reopened', 'Reopened')
+    // the avatar never sees these kinds; Needs you labels them itself
+    case 'permission':
+    case 'chat-prompt':
+    case 'approval':
+    case 'agent-finished':
+    case 'ci-failing':
+    case 'pr-ready':
+    case 'pr-merged':
+      return kind
   }
 }
 

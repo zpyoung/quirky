@@ -1,0 +1,153 @@
+{
+  "components": {
+    "needsYou": {
+      "floor": {
+        "irreversible": "되돌릴 수 없음",
+        "scopeChange": "범위가 바뀜",
+        "review": "결정하기 전에 검토",
+        "back": "모든 항목",
+        "why": "요청 이유",
+        "requester": "작성된 내용",
+        "details": "근거와 영향"
+      },
+      "answer": "답하기…",
+      "sent": "“{{answer}}” 전송함.",
+      "sendFailed": "답변을 보내지 못했습니다.",
+      "details": "자세히",
+      "more": "더 보기…",
+      "reply": "답장…",
+      "approved": "승인됨",
+      "approve": "승인",
+      "rejectEllipsis": "거부…",
+      "recommended": "권장",
+      "note": "메모 추가",
+      "notePlaceholder": "메모 추가",
+      "sendAnswer": "답변 보내기",
+      "collapse": "접기",
+      "rejectReason": "이유가 무엇인가요?",
+      "rejectReasonPlaceholder": "이유가 무엇인가요? 요청한 쪽이 읽습니다.",
+      "rejected": "거부됨",
+      "sendRejection": "거부 보내기",
+      "sentAsk": "답변을 보냈습니다.",
+      "askGone": "그 질문은 더 이상 대기 중이 아닙니다.",
+      "empty": {
+        "agents_one": "에이전트 {{count}}개 작업 중",
+        "agents_other": "에이전트 {{count}}개 작업 중",
+        "projects_one": "프로젝트 {{count}}개에 걸쳐",
+        "projects_other": "프로젝트 {{count}}개에 걸쳐",
+        "title": "나를 기다리는 항목이 없습니다",
+        "status": "{{agents}}, {{projects}}.",
+        "lastAnswered": "마지막으로 답한 시점은 {{ago}}입니다.",
+        "openRecent": "최근 항목 열기"
+      },
+      "banner": {
+        "noContact": "{{host}}와 연결되지 않음",
+        "noContactAt": "{{host}}와 연결되지 않음. 마지막 연결: {{ago}}.",
+        "noContactDetail": "다시 연결되면 항목이 다시 표시됩니다. 그 호스트의 작업은 계속 실행 중일 수 있습니다.",
+        "olderUnknown": "{{host}}에서 이전 버전의 Quirky가 실행 중입니다. 여기에는 대기 중인 질문만 표시됩니다.",
+        "older": "{{host}}에서 Quirky {{version}}이 실행 중입니다. 여기에는 대기 중인 질문만 표시됩니다.",
+        "olderDetail": "권한, 결정, 업데이트를 보려면 업데이트하세요."
+      },
+      "clearFailed": "그 업데이트를 지우지 못했습니다.",
+      "waiting": "나를 기다림",
+      "oldestFirst": "오래된 순",
+      "held": {
+        "title": "아바타가 확인 중",
+        "note": "아직 집계 안 됨",
+        "tag": "아바타가 처리 중",
+        "hint": "여기서 답하면 아바타에게서 넘겨받습니다."
+      },
+      "updates": "업데이트",
+      "clearAll": "모두 지우기",
+      "title": "나를 기다림",
+      "recent": {
+        "tab": "최근",
+        "today": "오늘",
+        "yesterday": "어제",
+        "emptyTitle": "최근 7일 동안 항목이 없습니다",
+        "loading": "불러오는 중…",
+        "emptyDetail": "답했거나 지운 항목이 답변과 답한 사람과 함께 여기에 표시됩니다.",
+        "answered": "답함",
+        "cleared": "지움",
+        "opened": "열었을 때",
+        "checksGreen": "검사 통과",
+        "cancelled": "취소됨",
+        "withdrawn": "철회됨",
+        "timedOut": "시간 초과",
+        "sourceGone": "출처가 없어짐",
+        "resolved": "해결됨"
+      },
+      "cancelFailed": "출처에서 취소하지 못했습니다.",
+      "moreActions": "더 많은 작업",
+      "count": {
+        "none": "나를 기다리는 항목이 없습니다",
+        "one": "{{count}}개가 나를 기다림",
+        "other": "{{count}}개가 나를 기다림",
+        "tooltip": "나를 기다림 열기"
+      },
+      "fixPrompt": "이 브랜치에서 이 검사들이 실패하고 있습니다. 원인을 찾아 고치세요.\n\n{{checks}}",
+      "askAgentToFix": "에이전트에게 수정 요청",
+      "done": "완료",
+      "late": {
+        "phone": "휴대폰에서 답함.",
+        "phoneWith": "휴대폰에서 답함: {{answer}}",
+        "terminal": "터미널에서 답함.",
+        "terminalWith": "터미널에서 답함: {{answer}}",
+        "chat": "채팅에서 답함.",
+        "chatWith": "채팅에서 답함: {{answer}}",
+        "elsewhere": "다른 창에서 답함.",
+        "elsewhereWith": "다른 창에서 답함: {{answer}}",
+        "avatar": "아바타가 답했습니다.",
+        "avatarWith": "아바타가 답했습니다: {{answer}}",
+        "gone": "이미 끝났습니다."
+      },
+      "glyph": {
+        "failed": "실패",
+        "merged": "병합됨",
+        "ready": "병합 준비됨",
+        "finished": "완료됨"
+      },
+      "cancel": {
+        "question": "질문 취소",
+        "loop": "루프 중지",
+        "agent": "에이전트 중지",
+        "chat": "채팅 중지"
+      },
+      "goTo": {
+        "workstream": "워크스트림으로 이동",
+        "loop": "루프로 이동",
+        "watcher": "감시자로 이동",
+        "pr": "PR로 이동",
+        "chat": "채팅 열기",
+        "terminal": "터미널로 이동",
+        "default": "출처로 이동"
+      },
+      "surface": {
+        "phone": "휴대폰",
+        "terminal": "터미널",
+        "chat": "채팅",
+        "desktop": "데스크톱"
+      },
+      "answerer": {
+        "you": "나 · {{surface}}",
+        "avatar": "아바타",
+        "rule": "아바타 · 규칙"
+      },
+      "host": {
+        "thisComputer": "이 컴퓨터"
+      },
+      "wait": {
+        "seconds": "{{count}}초",
+        "minutes": "{{count}}분",
+        "hours": "{{count}}시간",
+        "days": "{{count}}일"
+      },
+      "ago": {
+        "justNow": "방금",
+        "minutes": "{{count}}분 전",
+        "hours": "{{count}}시간 전",
+        "days": "{{count}}일 전"
+      }
+    }
+  }
+}

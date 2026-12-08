@@ -1,0 +1,176 @@
+import { basename } from 'node:path'
+import { parseWorkspaceKey } from '../../shared/workspace-scope'
+import { splitWorktreeId } from '../../shared/worktree/id'
+import type { NotificationDispatchRequest } from '../../shared/notification-settings-types'
+import { agentPaneWorkspace } from '../agent-hooks/agent-transition-detector'
+import { getActiveNotificationDeliveryService } from '../notifications/notification-delivery-service'
+import type { Store } from '../persistence'
+import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import { onStructuredAgentSessionHostInstalled } from '../runtime/structured-agent-session-runtime'
+import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-host'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
+import {
+  describeWorkspace,
+  setWorkspaceLabelReader,
+  type WorkspaceLabels
+} from './sources/item-origin'
+import { ChatPromptSource } from './sources/chat-prompt'
+import { ledgerIdentityForAlert } from './sources/ledger-alert-identity'
+import { readHostLedger } from './sources/ledger-port'
+import { PermissionSource, setPermissionSource, type HooklessWaitAlert } from './sources/permission'
+import { PullRequestSource, setPullRequestSource } from './sources/pull-request'
+
+const PERMISSION_SWEEP_DELAY_MS = 15_000
+
+/**
+ * The project and worktree or folder names a row prints, read from this host's records for a
+ * worktree id, a folder workspace id or a scoped workspace key. Null for a workspace it doesn't know.
+ */
+export function createWorkspaceLabelReader(
+  store: Pick<Store, 'getRepo' | 'getWorktreeMeta' | 'getFolderWorkspaces' | 'getProjectGroups'>
+): (workspaceId: string) => WorkspaceLabels | null {
+  return (workspaceId) => {
+    const scope = parseWorkspaceKey(workspaceId)
+    if (scope?.type === 'folder') {
+      const folder = store.getFolderWorkspaces().find((item) => item.id === scope.folderWorkspaceId)
+      if (!folder) {
+        return null
+      }
+      const group = store.getProjectGroups().find((item) => item.id === folder.projectGroupId)
+      return {
+        projectLabel: group?.name ?? null,
+        workspaceLabel: folder.name,
+        workspaceKind: 'folder-workspace'
+      }
+    }
+    const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : workspaceId
+    const parsed = splitWorktreeId(worktreeId)
+    if (!parsed) {
+      return null
+    }
+    return {
+      projectLabel: store.getRepo(parsed.repoId)?.displayName ?? null,
+      workspaceLabel:
+        store.getWorktreeMeta(worktreeId)?.displayName || basename(parsed.worktreePath) || null,
+      workspaceKind: 'git'
+    }
+  }
+}
+
+function hooklessWaitRequest(alert: HooklessWaitAlert): NotificationDispatchRequest {
+  const { workspaceLabel } = describeWorkspace(alert.worktreeId)
+  return {
+    source: 'needs-you',
+    title: alert.title,
+    body: workspaceLabel ? `Waiting in ${workspaceLabel}.` : 'Waiting for your answer.',
+    holdKey: alert.holdKey,
+    attentionKey: alert.holdKey,
+    worktreeId: alert.worktreeId,
+    paneKey: alert.paneKey,
+    isActiveWorktree: false
+  }
+}
+
+/** Alerts you to a hookless agent's wait, which no other path announces; a headless host tells its phones directly. */
+function alertHooklessWait(runtime: QuirkyRuntimeService, alert: HooklessWaitAlert): void {
+  const request = hooklessWaitRequest(alert)
+  const service = getActiveNotificationDeliveryService()
+  if (service) {
+    void Promise.resolve(service.dispatch(request)).catch((error) =>
+      console.warn('[needs-you] could not alert a waiting agent', error)
+    )
+    return
+  }
+  const identity = ledgerIdentityForAlert(request)
+  runtime.dispatchMobileNotification({
+    type: 'notification',
+    emittedAt: Date.now(),
+    source: 'plugin',
+    title: request.title ?? alert.title,
+    body: request.body ?? '',
+    worktreeId: alert.worktreeId,
+    attentionKey: alert.holdKey,
+    ...(identity ? { needsYouItemId: identity.itemId } : {})
+  })
+}
+
+function followChatPrompts(chatPrompts: ChatPromptSource): () => void {
+  let attached: StructuredAgentSessionHost | null = null
+  let detach = (): void => {}
+  const attach = (): void => {
+    const host = getStructuredAgentSessionHost()
+    if (host === attached) {
+      return
+    }
+    detach()
+    attached = host
+    detach = host
+      ? host.subscribeTurnCompletions({
+          id: 'needs-you-chat-prompts',
+          emit: () => undefined,
+          onPrompts: (snapshot) => chatPrompts.reconcile(snapshot)
+        })
+      : () => {}
+  }
+  attach()
+  const stopWatching = onStructuredAgentSessionHostInstalled(attach)
+  return () => {
+    stopWatching()
+    detach()
+  }
+}
+
+/**
+ * Starts the producers that follow other systems: terminal-agent permission prompts, native chat
+ * prompts, and the PR state in the persisted GitHub cache. The rest record from the code that
+ * already knows (asks, automation runs, workspace unread flags). Call after the ledger exists.
+ * Returns a function that stops them.
+ */
+export function startNeedsYouSources(runtime: QuirkyRuntimeService, store: Store): () => void {
+  setWorkspaceLabelReader(createWorkspaceLabelReader(store))
+
+  const permission = new PermissionSource({
+    ledger: readHostLedger,
+    readHookRow: (paneKey) => runtime.agentTransitions.latestRow(paneKey),
+    workspaceOfRow: (row) => {
+      const worktreeId = row.worktreeId ?? runtime.getTerminalWorktreeIdForPaneKey(row.paneKey)
+      return worktreeId ? agentPaneWorkspace(worktreeId, row.connectionId) : null
+    },
+    alertHooklessWait: (alert) => alertHooklessWait(runtime, alert),
+    now: Date.now
+  })
+  setPermissionSource(permission)
+  const stopPermission = runtime.agentTransitions.subscribe((change) => permission.observe(change))
+  for (const row of runtime.getAgentStatusSnapshotFn?.() ?? []) {
+    permission.itemFor(row.paneKey)
+  }
+  const sweep = setTimeout(() => permission.sweepStale(), PERMISSION_SWEEP_DELAY_MS)
+  sweep.unref()
+
+  const chatPrompts = new ChatPromptSource({
+    ledger: readHostLedger,
+    readAgent: (sessionId) =>
+      getStructuredAgentSessionHost()?.readStatusSummary(sessionId)?.agent ?? null,
+    now: Date.now
+  })
+  const stopChatPrompts = followChatPrompts(chatPrompts)
+
+  setPullRequestSource(
+    new PullRequestSource({
+      ledger: readHostLedger,
+      listWorktrees: async () =>
+        (await runtime.listManagedWorktrees(undefined, Number.MAX_SAFE_INTEGER)).worktrees,
+      readRepos: () => store.getRepos(),
+      now: Date.now
+    })
+  )
+
+  return () => {
+    clearTimeout(sweep)
+    stopPermission()
+    setPermissionSource(null)
+    stopChatPrompts()
+    setPullRequestSource(null)
+    setWorkspaceLabelReader(null)
+  }
+}

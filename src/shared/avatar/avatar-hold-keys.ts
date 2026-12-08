@@ -1,4 +1,4 @@
-import { avatarTargetKey, type InboxItem } from './avatar-types'
+import { avatarTargetKey, isAvatarItemKind, type InboxItem } from './avatar-types'
 
 /** What an item's `holdKey` names, by its fixed format. */
 export type ParsedHoldKey =
@@ -9,6 +9,14 @@ export type ParsedHoldKey =
   | { kind: 'loop'; loopId: string; event: string }
   | { kind: 'session'; sessionId: string; turnId: string }
   | { kind: 'automation'; runId: string }
+  | { kind: 'workstream-milestone'; workstreamId: string; at: string }
+  | { kind: 'permission'; paneKey: string; startedAt: string }
+  | { kind: 'chat-prompt'; sessionId: string; promptId: string }
+  | { kind: 'approval'; hostId: string; askId: string }
+  | { kind: 'agent-finished'; workspaceKey: string; at: string }
+  | { kind: 'ci-failing'; repoKey: string; branch: string; prNumber: number }
+  | { kind: 'pr-ready'; repoKey: string; branch: string; prNumber: number }
+  | { kind: 'pr-merged'; repoKey: string; branch: string; prNumber: number }
 
 function splitLast(text: string): [string, string] | null {
   const at = text.lastIndexOf(':')
@@ -20,10 +28,40 @@ function splitFirst(text: string): [string, string] | null {
   return at <= 0 || at === text.length - 1 ? null : [text.slice(0, at), text.slice(at + 1)]
 }
 
+/** `<repoKey>::<branch>:<prNumber>` with the first two percent-encoded, so `:` and `::` inside either never split the key. */
+function parsePullRequestKey(
+  rest: string
+): { repoKey: string; branch: string; prNumber: number } | null {
+  const separator = rest.indexOf('::')
+  if (separator <= 0) {
+    return null
+  }
+  const branchAndNumber = splitLast(rest.slice(separator + 2))
+  const prNumber = Number(branchAndNumber?.[1])
+  if (branchAndNumber === null || !Number.isInteger(prNumber)) {
+    return null
+  }
+  try {
+    return {
+      repoKey: decodeURIComponent(rest.slice(0, separator)),
+      branch: decodeURIComponent(branchAndNumber[0]),
+      prNumber
+    }
+  } catch {
+    return null
+  }
+}
+
+function pullRequestKeyOf(key: { repoKey: string; branch: string; prNumber: number }): string {
+  return `${encodeURIComponent(key.repoKey)}::${encodeURIComponent(key.branch)}:${key.prNumber}`
+}
+
 /**
  * Parses `ask:<hostId>:<askId>`, `wsdec:<workstreamId>:<decisionId>`, `wsesc:<askId>`,
- * `heimdall:<watcherId>:<entryId>`, `loop:<loopId>:<event>`, `session:<sessionId>:<turnId>` and
- * `automation:<runId>`. Null for anything else.
+ * `heimdall:<watcherId>:<entryId>`, `loop:<loopId>:<event>`, `session:<sessionId>:<turnId>`,
+ * `automation:<runId>`, `wsmile:<workstreamId>:<at>`, `perm:<paneKey>:<startedAt>`,
+ * `chat:<sessionId>:<promptId>`, `approval:<hostId>:<askId>`, `done:<workspaceKey>:<at>` and
+ * `ci:`, `pr-ready:` and `pr-merged:` followed by `<repoKey>::<branch>:<prNumber>`. Null for anything else.
  */
 export function parseHoldKey(holdKey: string): ParsedHoldKey | null {
   const head = splitFirst(holdKey)
@@ -56,6 +94,38 @@ export function parseHoldKey(holdKey: string): ParsedHoldKey | null {
     }
     case 'automation':
       return { kind: 'automation', runId: rest }
+    case 'wsmile': {
+      const parts = splitLast(rest)
+      return parts && { kind: 'workstream-milestone', workstreamId: parts[0], at: parts[1] }
+    }
+    case 'perm': {
+      const parts = splitLast(rest)
+      return parts && { kind: 'permission', paneKey: parts[0], startedAt: parts[1] }
+    }
+    case 'chat': {
+      const parts = splitFirst(rest)
+      return parts && { kind: 'chat-prompt', sessionId: parts[0], promptId: parts[1] }
+    }
+    case 'approval': {
+      const parts = splitLast(rest)
+      return parts && { kind: 'approval', hostId: parts[0], askId: parts[1] }
+    }
+    case 'done': {
+      const parts = splitLast(rest)
+      return parts && { kind: 'agent-finished', workspaceKey: parts[0], at: parts[1] }
+    }
+    case 'ci': {
+      const key = parsePullRequestKey(rest)
+      return key && { kind: 'ci-failing', ...key }
+    }
+    case 'pr-ready': {
+      const key = parsePullRequestKey(rest)
+      return key && { kind: 'pr-ready', ...key }
+    }
+    case 'pr-merged': {
+      const key = parsePullRequestKey(rest)
+      return key && { kind: 'pr-merged', ...key }
+    }
     default:
       return null
   }
@@ -78,16 +148,36 @@ export function holdKeyOf(key: ParsedHoldKey): string {
       return `session:${key.sessionId}:${key.turnId}`
     case 'automation':
       return `automation:${key.runId}`
+    case 'workstream-milestone':
+      return `wsmile:${key.workstreamId}:${key.at}`
+    case 'permission':
+      return `perm:${key.paneKey}:${key.startedAt}`
+    case 'chat-prompt':
+      return `chat:${key.sessionId}:${key.promptId}`
+    case 'approval':
+      return `approval:${key.hostId}:${key.askId}`
+    case 'agent-finished':
+      return `done:${key.workspaceKey}:${key.at}`
+    case 'ci-failing':
+      return `ci:${pullRequestKeyOf(key)}`
+    case 'pr-ready':
+      return `pr-ready:${pullRequestKeyOf(key)}`
+    case 'pr-merged':
+      return `pr-merged:${pullRequestKeyOf(key)}`
   }
 }
 
 /**
  * The `avatarTargetKey`s an item is about, on the item's host: its loop, watcher or workstream by
- * its hold key, and the worktree and workstream its source names.
+ * its hold key, and the worktree and workstream its source names. Kinds only Needs you records
+ * name no target, so the avatar's gate never treats them as an open item on a worktree.
  */
 export function inboxItemTargetKeys(
-  item: Pick<InboxItem, 'holdKey' | 'hostId' | 'source'>
+  item: Pick<InboxItem, 'holdKey' | 'hostId' | 'source'> & { kind?: InboxItem['kind'] }
 ): string[] {
+  if (item.kind !== undefined && !isAvatarItemKind(item.kind)) {
+    return []
+  }
   const keys = new Set<string>()
   const add = (kind: 'loop' | 'watcher' | 'workstream' | 'worktree', id: string): void => {
     keys.add(avatarTargetKey({ kind, id, hostId: item.hostId }))

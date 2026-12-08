@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { SYNC_FIT_PANES_EVENT } from '@/constants/terminal'
 import { canShowRightSidebar } from '@/lib/right-sidebar-visibility'
 import { useAvatarAvailable } from '@/components/avatar/use-avatar-state'
+import { useNeedsYouAvailable } from '@/components/needs-you/needs-you-activity-item'
 import { resolveLeftSidebarStyleVariables } from '@/lib/left-sidebar-appearance'
 import { resolveLeftTitlebarChromeLayout } from '@/lib/titlebar-left-chrome'
 import { shouldShowWorktreeCreationSurface } from '@/lib/worktree-creation-surface'
@@ -27,6 +28,7 @@ export function useAppChromeLayout() {
   const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
   const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
   const avatarAvailable = useAvatarAvailable()
+  const needsYouAvailable = useNeedsYouAvailable()
   const rightSidebarExplorerView = useAppStore((s) => s.rightSidebarExplorerView)
   const isFullScreen = useAppStore((s) => s.isFullScreen)
   const settings = useAppStore((s) => s.settings)
@@ -81,9 +83,8 @@ export function useAppChromeLayout() {
   const workspaceChromeActive =
     activeView === 'terminal' && activeWorktreeId !== null && !creationLayoutActive
   const hasTabBar = tabCount >= 2
-  // Activity/Space are full-page navigation surfaces (like Settings), so the worktree sidebar is hidden there.
-  const showSidebar =
-    activeView !== 'settings' && activeView !== 'activity' && activeView !== 'space'
+  // Space is a full-page navigation surface (like Settings), so the worktree sidebar is hidden there.
+  const showSidebar = activeView !== 'settings' && activeView !== 'space'
   // Tasks/Landing show the full titlebar only when the sidebar is collapsed; open, they mirror workspace view (creation suppresses it).
   const stackedSidebarOpen =
     !workspaceChromeActive && !creationLayoutActive && showSidebar && sidebarOpen
@@ -146,8 +147,8 @@ export function useAppChromeLayout() {
     showRightSidebarControls:
       !creationLayoutActive &&
       canShowRightSidebar(activeView, {
-        selected: rightSidebarTab === 'avatar',
-        available: avatarAvailable
+        selected: rightSidebarTab === 'avatar' || rightSidebarTab === 'needs-you',
+        available: rightSidebarTab === 'needs-you' ? needsYouAvailable : avatarAvailable
       }),
     showTitlebarAppName: settings?.showTitlebarAppName !== false,
     showTitlebarExpandButton: workspaceChromeActive && !hasTabBar && effectiveActiveTabExpanded,

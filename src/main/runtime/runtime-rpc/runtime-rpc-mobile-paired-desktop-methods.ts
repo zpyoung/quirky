@@ -116,6 +116,13 @@ export const PAIRED_DESKTOP_METHODS = [
   'avatar.setEnabled',
   'avatar.state',
   'avatar.thread',
+  // Needs you answers and cancels reach the host that owns the item; the phone reads each host's ledger.
+  'needsYou.answer',
+  'needsYou.cancel',
+  'needsYou.clear',
+  'needsYou.recent',
+  'needsYou.snapshot',
+  'needsYou.subscribe',
   // Switch point: the per-section collapse write, the sidebar feed and its icons exist only with QUIRKY_SIDEBAR_INPUTS=main.
   ...(QUIRKY_SIDEBAR_INPUTS_IS_MAIN
     ? (['ui.setCollapsed', 'sidebarInputs.read', 'sidebarInputs.repoIcons'] as const)

@@ -11,7 +11,6 @@ import {
   readAuthorizationStatusMock,
   removeHandlerMock,
   resetNotificationDispatchMocks,
-  setTrayAttentionMock,
   shellOpenExternalMock
 } from './notifications-test-harness'
 
@@ -126,7 +125,7 @@ describe('registerNotificationHandlers', () => {
     } as never)
 
     const handler = getDispatchHandler()
-    expect(await handler({}, { source: 'agent-task-complete' })).toEqual({
+    expect(await handler({}, { source: 'agent-task-complete', agentState: 'blocked' })).toEqual({
       delivered: false,
       reason: 'disabled'
     })
@@ -153,78 +152,24 @@ describe('registerNotificationHandlers', () => {
     } as never)
 
     const handler = getDispatchHandler()
-    expect(await handler({}, { source: 'agent-task-complete', isActiveWorktree: true })).toEqual({
+    expect(
+      await handler(
+        {},
+        { source: 'agent-task-complete', agentState: 'blocked', isActiveWorktree: true }
+      )
+    ).toEqual({
       delivered: false,
       reason: 'suppressed-focus'
     })
     expect(notificationCtorMock).not.toHaveBeenCalled()
   })
 
-  describe('minimized tray attention dot', () => {
-    function registerEnabledNotifications(): void {
-      registerNotificationHandlers({
-        getSettings: () => ({
-          notifications: {
-            enabled: true,
-            agentTaskComplete: true,
-            terminalBell: true,
-            suppressWhenFocused: true
-          }
-        })
-      } as never)
-    }
-
-    it('lights the tray dot for an agent completion while the window is hidden', () => {
-      getAllWindowsMock.mockReturnValue([
-        { isDestroyed: () => false, isVisible: () => false, isMinimized: () => false } as never
-      ])
-      registerEnabledNotifications()
-
-      getDispatchHandler()({}, { source: 'agent-task-complete' })
-
-      expect(setTrayAttentionMock).toHaveBeenCalledWith(true)
-    })
-
-    it('lights the tray dot for a terminal bell while the window is minimized', () => {
-      getAllWindowsMock.mockReturnValue([
-        { isDestroyed: () => false, isVisible: () => true, isMinimized: () => true } as never
-      ])
-      registerEnabledNotifications()
-
-      getDispatchHandler()({}, { source: 'terminal-bell' })
-
-      expect(setTrayAttentionMock).toHaveBeenCalledWith(true)
-    })
-
-    it('does not light the tray dot while the window is visible', () => {
-      getAllWindowsMock.mockReturnValue([
-        { isDestroyed: () => false, isVisible: () => true, isMinimized: () => false } as never
-      ])
-      registerEnabledNotifications()
-
-      getDispatchHandler()({}, { source: 'agent-task-complete' })
-
-      expect(setTrayAttentionMock).not.toHaveBeenCalled()
-    })
-
-    it('does not light the tray dot for non-bell/completion sources', () => {
-      getAllWindowsMock.mockReturnValue([
-        { isDestroyed: () => false, isVisible: () => false, isMinimized: () => false } as never
-      ])
-      registerEnabledNotifications()
-
-      getDispatchHandler()({}, { source: 'test' })
-
-      expect(setTrayAttentionMock).not.toHaveBeenCalled()
-    })
-  })
-
-  it('returns source-disabled when the specific source toggle is off', async () => {
+  it('never alerts for an update, whatever the settings: a finished agent or a terminal bell', async () => {
     registerNotificationHandlers({
       getSettings: () => ({
         notifications: {
           enabled: true,
-          agentTaskComplete: false,
+          agentTaskComplete: true,
           terminalBell: true,
           suppressWhenFocused: true
         }
@@ -232,10 +177,14 @@ describe('registerNotificationHandlers', () => {
     } as never)
 
     const handler = getDispatchHandler()
-    expect(await handler({}, { source: 'agent-task-complete' })).toEqual({
-      delivered: false,
-      reason: 'source-disabled'
-    })
+    for (const update of [
+      { source: 'agent-task-complete', agentState: 'done' },
+      { source: 'agent-task-complete' },
+      { source: 'terminal-bell' }
+    ]) {
+      expect(await handler({}, update)).toEqual({ delivered: false, reason: 'source-disabled' })
+    }
+    expect(notificationCtorMock).not.toHaveBeenCalled()
   })
 
   it('deduplicates repeated notifications for the same worktree', async () => {
@@ -251,17 +200,17 @@ describe('registerNotificationHandlers', () => {
     } as never)
 
     const handler = getDispatchHandler()
-    expect(await handler({}, { source: 'terminal-bell', worktreeId: 'repo::wt1' })).toEqual({
+    expect(await handler({}, { source: 'pending-ask', worktreeId: 'repo::wt1' })).toEqual({
       delivered: true
     })
-    expect(await handler({}, { source: 'terminal-bell', worktreeId: 'repo::wt1' })).toEqual({
+    expect(await handler({}, { source: 'pending-ask', worktreeId: 'repo::wt1' })).toEqual({
       delivered: false,
       reason: 'cooldown'
     })
 
     vi.advanceTimersByTime(5001)
 
-    expect(await handler({}, { source: 'terminal-bell', worktreeId: 'repo::wt1' })).toEqual({
+    expect(await handler({}, { source: 'pending-ask', worktreeId: 'repo::wt1' })).toEqual({
       delivered: true
     })
     expect(notificationShowMock).toHaveBeenCalledTimes(2)
@@ -282,24 +231,24 @@ describe('registerNotificationHandlers', () => {
 
     const handler = getDispatchHandler()
     for (let i = 0; i < 75; i++) {
-      expect(await handler({}, { source: 'terminal-bell', worktreeId: `repo::wt-${i}` })).toEqual({
+      expect(await handler({}, { source: 'pending-ask', worktreeId: `repo::wt-${i}` })).toEqual({
         delivered: false,
         reason: 'not-supported'
       })
     }
 
-    expect(await handler({}, { source: 'terminal-bell', worktreeId: 'repo::wt-0' })).toEqual({
+    expect(await handler({}, { source: 'pending-ask', worktreeId: 'repo::wt-0' })).toEqual({
       delivered: false,
       reason: 'not-supported'
     })
-    expect(await handler({}, { source: 'terminal-bell', worktreeId: 'repo::wt-74' })).toEqual({
+    expect(await handler({}, { source: 'pending-ask', worktreeId: 'repo::wt-74' })).toEqual({
       delivered: false,
       reason: 'cooldown'
     })
     expect(notificationCtorMock).not.toHaveBeenCalled()
   })
 
-  it('deduplicates agent-task-complete and terminal-bell for the same worktree', async () => {
+  it('deduplicates an agent alert and a pending ask for the same worktree', async () => {
     registerNotificationHandlers({
       getSettings: () => ({
         notifications: {
@@ -313,10 +262,15 @@ describe('registerNotificationHandlers', () => {
 
     const handler = getDispatchHandler()
 
-    expect(await handler({}, { source: 'agent-task-complete', worktreeId: 'repo::wt1' })).toEqual({
+    expect(
+      await handler(
+        {},
+        { source: 'agent-task-complete', agentState: 'blocked', worktreeId: 'repo::wt1' }
+      )
+    ).toEqual({
       delivered: true
     })
-    expect(await handler({}, { source: 'terminal-bell', worktreeId: 'repo::wt1' })).toEqual({
+    expect(await handler({}, { source: 'pending-ask', worktreeId: 'repo::wt1' })).toEqual({
       delivered: false,
       reason: 'cooldown'
     })
@@ -340,7 +294,7 @@ describe('registerNotificationHandlers', () => {
       readAuthorizationStatusMock.mockResolvedValue('denied')
 
       const handler = getDispatchHandler()
-      expect(await handler({}, { source: 'agent-task-complete' })).toEqual({
+      expect(await handler({}, { source: 'agent-task-complete', agentState: 'blocked' })).toEqual({
         delivered: false,
         reason: 'blocked-by-system'
       })

@@ -52,6 +52,10 @@ vi.mock('./use-avatar-state', () => ({
 
 vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
 
+vi.mock('../needs-you/NeedsYouList', () => ({
+  NeedsYouList: () => <div data-testid="needs-you-list" />
+}))
+
 vi.mock('@/components/chat/session/ChatSession', () => ({
   ChatSession: (props: ChatProps) => {
     mocks.chats.push(props)
@@ -244,27 +248,11 @@ describe('AvatarPane', () => {
     expect(pane().dataset.avatarPaneState).toBe('refreshed')
   })
 
-  it('down: banner with Restart, direct items with answer controls, a disabled composer and no chat', async () => {
+  it('down: banner with Restart, the shared Needs you list, a disabled composer and no chat', () => {
     mocks.data = {
       ...mocks.data,
       thread: null,
-      state: avatarState({
-        session: { status: 'down', downReason: 'crashed' },
-        items: [
-          inboxItem({ id: 'itm_loop', state: 'direct' }),
-          inboxItem({
-            id: 'itm_remote',
-            kind: 'workstream-decision',
-            state: 'direct',
-            holdKey: 'wsdec:ws1:dec1',
-            source: { kind: 'workstream', id: 'dec1', workstreamId: 'ws1' },
-            originalText: 'Add decimal.js to web?',
-            hostId: 'runtime:devbox',
-            remoteItemId: 'itm_far'
-          }),
-          inboxItem({ id: 'itm_held', state: 'held' })
-        ]
-      })
+      state: avatarState({ session: { status: 'down', downReason: 'crashed' } })
     }
     render()
 
@@ -275,18 +263,7 @@ describe('AvatarPane', () => {
     )
     const banner = container.querySelector('[data-testid="avatar-down-banner"]')
     expect(banner?.textContent).toContain("The avatar isn't running")
-    expect(
-      [...container.querySelectorAll('[data-testid="avatar-direct-item"] p')].map(
-        (line) => line.textContent
-      )
-    ).toEqual([
-      'loop-1 loop · Billing loop hit its 20-iteration cap.',
-      'ws1 liaison · Add decimal.js to web?'
-    ])
-    const buttons = [...container.querySelectorAll('button')].map((button) => button.textContent)
-    expect(buttons).toEqual(
-      expect.arrayContaining(['Restart', 'Extend and resume', 'Stop', 'Open on devbox'])
-    )
+    expect(banner?.querySelector('[data-testid="needs-you-list"]')).not.toBeNull()
     expect(container.querySelector('textarea')?.disabled).toBe(true)
 
     const restart = [...container.querySelectorAll('button')].find(
@@ -294,13 +271,6 @@ describe('AvatarPane', () => {
     )
     act(() => restart?.click())
     expect(mocks.setAvatarEnabled).toHaveBeenCalledWith(true)
-    const stop = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Stop')
-    await act(async () => stop?.click())
-    expect(mocks.callRuntimeRpc).toHaveBeenCalledWith({ kind: 'local' }, 'avatar.answer', {
-      itemId: 'itm_loop',
-      optionId: 'stop'
-    })
-    expect(mocks.refreshAvatarState).toHaveBeenCalled()
   })
 
   it('down while switched off offers Turn on', () => {
