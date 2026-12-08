@@ -62,8 +62,7 @@ describe('registerNotificationHandlers', () => {
       expect(await handler({}, { source: 'test' })).toEqual({ delivered: true })
       expect(notificationCtorMock).toHaveBeenCalledWith({
         title: 'Quirky notifications are on',
-        body: 'This is a test notification from Quirky.',
-        sound: 'default'
+        body: 'This is a test notification from Quirky.'
       })
     } finally {
       Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
