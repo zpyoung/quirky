@@ -277,4 +277,4 @@ Bots get the same engine every other chat uses: the same journal, harnesses, cap
 
 ## Status & amendments
 
-Status: Draft
+Status: Approved (2026-12-08), signed off in the brainstorm companion
