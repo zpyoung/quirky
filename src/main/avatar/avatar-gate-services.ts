@@ -1,0 +1,83 @@
+import type { AvatarRuleContext } from '../../shared/avatar/avatar-rules'
+import type { AvatarTarget, TurnScope } from '../../shared/avatar/avatar-types'
+import type { AvatarVerb } from '../../shared/avatar/avatar-verb-definition'
+import type { AvatarAgentPort } from './avatar-agent-message'
+import type {
+  AvatarGateError,
+  AvatarGateErrorCode,
+  AvatarHoldPort,
+  AvatarInHostPort,
+  AvatarSessionPort,
+  AvatarTurnContext
+} from './avatar-gate-contract'
+import type {
+  AvatarFloorCommand,
+  AvatarFloorHoldInput,
+  AvatarFloorOutcome,
+  AvatarFloorReason
+} from './avatar-floor-hold'
+import type { AvatarQuestionAnswerer } from './avatar-question-answer'
+import { AVATAR_LOCAL_HOST_ID, type AvatarRpcPort } from './avatar-rpc-port'
+import type { AvatarStores } from './avatar-stores'
+import type { ResolvedAvatarTarget } from './avatar-target-resolution'
+
+export type AvatarGateDeps = {
+  session: AvatarSessionPort
+  stores: AvatarStores
+  rpc: AvatarRpcPort
+  hold: AvatarHoldPort
+  inHost: AvatarInHostPort
+  questions: AvatarQuestionAnswerer
+  agent: AvatarAgentPort
+  holdForYou(input: AvatarFloorHoldInput): Promise<AvatarFloorOutcome>
+  /** True when the method has a destructive spec or an approval category. */
+  isDestructive(method: string, params: unknown): boolean
+  /** This host first, then every connected paired host. */
+  hostIds(): string[]
+  now?: () => number
+}
+
+/** One verb call as the gate is handling it. A dry run logs and holds nothing. */
+export type CallFrame = {
+  sessionId: string
+  turn: AvatarTurnContext | null
+  verb: AvatarVerb
+  hostId: string
+  target: AvatarTarget | null
+  dryRun: boolean
+}
+
+export type AvatarHoldCard = {
+  summary: string
+  commands: AvatarFloorCommand[]
+  prompts?: string[]
+  worktreeId: string | null
+  verified?: { display: string[] }
+}
+
+/** What the planning code of each verb kind needs from the gate. Internal to `avatar-gate*`. */
+export type AvatarGateServices = {
+  readonly deps: AvatarGateDeps
+  now(): number
+  summarize(frame: CallFrame): string
+  refuse(
+    frame: CallFrame,
+    code: AvatarGateErrorCode,
+    message: string,
+    detail?: Record<string, unknown>
+  ): AvatarGateError
+  turnScope(turn: AvatarTurnContext | null): Promise<TurnScope | null>
+  agentReadTargets(turn: AvatarTurnContext | null): readonly string[]
+  resolveTarget(frame: CallFrame, target: AvatarTarget): Promise<ResolvedAvatarTarget>
+  /** Throws a refusal; otherwise the id of the allow rule that applies, or null. */
+  applyActionRules(frame: CallFrame, context: AvatarRuleContext): string | null
+  floor(frame: CallFrame, reasons: AvatarFloorReason[], card: AvatarHoldCard): Promise<void>
+}
+
+/** The host id a tool call names: this host when absent, else the paired runtime's id. */
+export function hostIdFrom(host: string | undefined): string {
+  if (host === undefined || host === AVATAR_LOCAL_HOST_ID) {
+    return AVATAR_LOCAL_HOST_ID
+  }
+  return host.startsWith('runtime:') ? host : `runtime:${encodeURIComponent(host)}`
+}

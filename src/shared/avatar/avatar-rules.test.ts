@@ -6,6 +6,8 @@ import {
   newAvatarRuleState,
   ruleCoversItem,
   ruleIsNarrowing,
+  questionAnswerRefusal,
+  ruleLimitSuffix,
   ruleRemovalOutcome,
   settleAllowed,
   settleableKinds,
@@ -544,5 +546,52 @@ describe('judgment rules over question-only kinds', () => {
       'ask',
       'failed'
     ])
+  })
+})
+
+describe('questionAnswerRefusal', () => {
+  const covering = rule({
+    coversKinds: ['orchestration-gate'],
+    scope: { kind: 'repo', id: 'acme/payments' }
+  })
+
+  it('lets a confirmed, in-scope rule that covers the kind answer', () => {
+    expect(questionAnswerRefusal(covering, 'orchestration-gate', PAYMENTS)).toBeNull()
+  })
+
+  it('names why a rule may not answer', () => {
+    expect(questionAnswerRefusal(covering, 'ask', PAYMENTS)).toBe('rule-does-not-cover')
+    expect(
+      questionAnswerRefusal(covering, 'orchestration-gate', { ...PAYMENTS, repoId: 'acme/web' })
+    ).toBe('rule-out-of-scope')
+    expect(
+      questionAnswerRefusal(
+        rule({ ...covering, createdBy: 'avatar', confirmedAt: null }),
+        'orchestration-gate',
+        PAYMENTS
+      )
+    ).toBe('rule-unconfirmed')
+    expect(
+      questionAnswerRefusal(
+        rule({ kind: 'action', action: { verb: 'ask.answer', effect: 'refuse' } }),
+        'ask',
+        PAYMENTS
+      )
+    ).toBe('rule-does-not-authorize')
+  })
+})
+
+describe('ruleLimitSuffix', () => {
+  it('states a pattern, a condition and the unmerged-work limit', () => {
+    expect(
+      ruleLimitSuffix({
+        verb: 'approval.respond',
+        pattern: { kind: 'command', value: 'pnpm test' }
+      })
+    ).toBe(' Only for command `pnpm test`.')
+    expect(ruleLimitSuffix({ verb: 'worktree.rm', condition: 'merged' })).toBe(
+      ' Only when merged. Never removes unmerged work.'
+    )
+    expect(ruleLimitSuffix({ verb: 'automation.remove' })).toBe('')
   })
 })

@@ -1,6 +1,11 @@
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { approvalCategoryFor, destructiveSpecFor } from '../runtime/rpc/public-contract-gate'
+import { avatarAgentPresenceDeps, avatarAgentSendDeps } from '../runtime/rpc/methods/avatar-agent'
+import type { AvatarAgentPort } from './avatar-agent-message'
+import { avatarTerminalWriteLog, readAvatarAgentPresence } from './avatar-agent-presence'
+import { sendAvatarAgentMessage } from './avatar-agent-send'
 import { holdForYou } from './avatar-floor-hold'
+import { AvatarQuestionAnswerer } from './avatar-question-answer'
 import { AvatarGate, type AvatarHoldPort, type AvatarSessionPort } from './avatar-gate'
 import { bindAvatarSettlement } from '../runtime/rpc/methods/avatar'
 import { createAvatarRpcPort, createUserItemActionRunner } from './avatar-rpc-dispatch'
@@ -46,6 +51,24 @@ export function isDestructiveAvatarMethod(method: string, params: unknown): bool
   return destructive !== undefined || approvalCategoryFor(method, params, destructive) !== undefined
 }
 
+function createAvatarAgentPort(
+  runtime: QuirkyRuntimeService,
+  avatarSessionId: () => string | null
+): AvatarAgentPort {
+  return {
+    presence: (target, now) =>
+      readAvatarAgentPresence(avatarAgentPresenceDeps(runtime), target, now),
+    sendChat: (sessionId, text) =>
+      sendAvatarAgentMessage(avatarAgentSendDeps(runtime, avatarSessionId), sessionId, text),
+    noteTerminalWrite: (handle, at) => {
+      const ptyId = runtime.resolveLeafForHandle(handle)?.ptyId
+      if (ptyId) {
+        avatarTerminalWriteLog().noteAvatarWrite(ptyId, at)
+      }
+    }
+  }
+}
+
 /**
  * Builds the avatar's gate and settlement for one runtime. The gate dispatches as the session the
  * port names, and settlement releases holds only through `hold`.
@@ -72,6 +95,13 @@ export function createAvatarAuthority(options: AvatarAuthorityOptions): {
     rpc,
     hold: options.hold,
     inHost: settlement,
+    questions: new AvatarQuestionAnswerer({
+      stores: options.stores,
+      rpc,
+      settlement,
+      hold: options.hold
+    }),
+    agent: createAvatarAgentPort(options.runtime, () => options.session.currentSessionId()),
     holdForYou: (input) => holdForYou(options.runtime.getAskServices().registry, input),
     isDestructive: isDestructiveAvatarMethod,
     hostIds: () => [AVATAR_LOCAL_HOST_ID, ...rpc.pairedHostIds()]
@@ -117,7 +147,8 @@ export function bindAvatarUserMethods(
       sessionId: () => null
     }),
     hold,
-    onResolved: () => resolvedListeners.get(runtime)?.()
+    onResolved: () => resolvedListeners.get(runtime)?.(),
+    repoPath: (repoId) => runtime.listRepos().find((repo) => repo.id === repoId)?.path ?? null
   })
   bindAvatarSettlement(runtime, {
     settlement,

@@ -7,6 +7,7 @@ import {
 import {
   AVATAR_UNSETTLEABLE_KINDS,
   type ActionRulePattern,
+  type ActionRuleSpec,
   type AvatarCoverableKind,
   type AvatarRule,
   type AvatarRuleAuthor,
@@ -358,6 +359,47 @@ export function settleRefusal(
     return 'rule-does-not-cover'
   }
   return null
+}
+
+/**
+ * Why a rule may not answer a question of this kind, or null when it may. The same checks as
+ * `settleRefusal` for a question that is no inbox item: confirmed, authorizing, in scope, covering.
+ */
+export function questionAnswerRefusal(
+  rule: AvatarRule,
+  kind: AvatarCoverableKind,
+  context: AvatarRuleContext
+): string | null {
+  if (!ruleIsConfirmed(rule)) {
+    return 'rule-unconfirmed'
+  }
+  if (rule.kind === 'action' && rule.action?.effect !== 'allow') {
+    return 'rule-does-not-authorize'
+  }
+  if (!ruleApplies(rule, context)) {
+    return 'rule-out-of-scope'
+  }
+  return ruleCoversItem(rule, kind) ? null : 'rule-does-not-cover'
+}
+
+/**
+ * The limits of an `allowFloor` rule in words, appended to its text so a client that doesn't
+ * render the pattern and condition still reads them.
+ */
+export function ruleLimitSuffix(
+  action: Pick<ActionRuleSpec, 'verb' | 'pattern' | 'condition'>
+): string {
+  const parts: string[] = []
+  if (action.pattern !== undefined) {
+    parts.push(`Only for ${action.pattern.kind} \`${action.pattern.value}\`.`)
+  }
+  if (action.condition !== undefined) {
+    parts.push(`Only when ${action.condition}.`)
+  }
+  if (action.verb === 'worktree.rm') {
+    parts.push('Never removes unmerged work.')
+  }
+  return parts.length === 0 ? '' : ` ${parts.join(' ')}`
 }
 
 /** True when `avatar_settle` may settle the item under the rule. */

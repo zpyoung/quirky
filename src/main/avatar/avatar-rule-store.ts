@@ -75,7 +75,11 @@ export class AvatarRuleStore {
    */
   confirm(
     id: string,
-    narrowing: { scope?: RuleScope; coversKinds?: InboxItemKind[] } = {}
+    narrowing: {
+      scope?: RuleScope
+      coversKinds?: InboxItemKind[]
+      action?: AvatarRule['action']
+    } = {}
   ): AvatarRule | null {
     return this.update(id, (rule) =>
       rule.state === 'removed'
@@ -85,6 +89,7 @@ export class AvatarRuleStore {
             state: 'active',
             confirmedAt: this.now(),
             scope: narrowing.scope ?? rule.scope,
+            action: narrowing.action ?? rule.action,
             coversKinds:
               rule.kind === 'judgment' ? (narrowing.coversKinds ?? rule.coversKinds) : null
           }

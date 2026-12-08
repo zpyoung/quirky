@@ -18,7 +18,10 @@ export const AVATAR_GATE_ERROR_CODES = [
   'avatar_use_settle',
   'avatar_cannot_settle',
   'host_not_paired',
-  'invalid_args'
+  'invalid_args',
+  'avatar_state_changed',
+  'client_cannot_verify',
+  'not_on_host'
 ] as const
 export type AvatarGateErrorCode = (typeof AVATAR_GATE_ERROR_CODES)[number]
 

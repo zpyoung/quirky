@@ -2,7 +2,9 @@ import { vi } from 'vitest'
 import type { InboxItem } from '../../shared/avatar/avatar-types'
 import { AvatarDatabase } from './avatar-database'
 import type { AvatarFloorHoldInput, AvatarFloorOutcome } from './avatar-floor-hold'
+import type { AvatarAgentPort } from './avatar-agent-message'
 import { AvatarGate, type AvatarTurnContext } from './avatar-gate'
+import { AvatarQuestionAnswerer } from './avatar-question-answer'
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError, type AvatarRpcPort } from './avatar-rpc-port'
 import { AvatarSettlement, type AvatarSettlementDeps } from './avatar-settle'
 import { createAvatarStores, type AvatarStores } from './avatar-stores'
@@ -101,7 +103,12 @@ const READ_METHODS = new Set([
   'automation.show',
   'hostedReview.failures',
   'hostedReview.checks',
-  'hostedReview.show'
+  'hostedReview.show',
+  'status.get',
+  'settings.get',
+  'agentSession.currentRequests',
+  'agentSession.history',
+  'avatarAgent.presence'
 ])
 
 export function createFakeRpc(): FakeRpc {
@@ -128,9 +135,20 @@ export type GateHarness = {
   stores: AvatarStores
   rpc: FakeRpc
   session: { sessionId: string | null; turn: AvatarTurnContext | null }
-  floor: { outcome: AvatarFloorOutcome; holds: AvatarFloorHoldInput[] }
+  floor: {
+    outcome: AvatarFloorOutcome
+    holds: AvatarFloorHoldInput[]
+    /** Runs while a hold waits, so a test can change the world before it is answered. */
+    whileHeld?: () => void
+  }
   releases: { itemIds: string[]; outcome: string }[]
   destructive: Set<string>
+  agent: {
+    presence: { lastPersonInputAt: number | null; focused: boolean }
+    sent: { sessionId: string; text: string }[]
+    terminalWrites: string[]
+    now: number
+  }
 }
 
 export function userTurn(
@@ -187,7 +205,25 @@ export function createGateHarness(
     })
   }
   const settlement = new AvatarSettlement({ stores, rpc, hold, ...options })
+  const agent: GateHarness['agent'] = {
+    presence: { lastPersonInputAt: null, focused: false },
+    sent: [],
+    terminalWrites: [],
+    now: 1_760_000_000_000
+  }
+  const agentPort: AvatarAgentPort = {
+    presence: async () => agent.presence,
+    sendChat: async (sessionId, text) => {
+      agent.sent.push({ sessionId, text })
+    },
+    noteTerminalWrite: (handle) => {
+      agent.terminalWrites.push(handle)
+    }
+  }
   const gate = new AvatarGate({
+    questions: new AvatarQuestionAnswerer({ stores, rpc, settlement, hold }),
+    agent: agentPort,
+    now: () => agent.now,
     session: {
       currentSessionId: () => session.sessionId,
       currentTurn: () => session.turn
@@ -198,12 +234,13 @@ export function createGateHarness(
     inHost: settlement,
     holdForYou: async (input) => {
       floor.holds.push(input)
+      floor.whileHeld?.()
       return floor.outcome
     },
     isDestructive: (method) => destructive.has(method),
     hostIds: () => [AVATAR_LOCAL_HOST_ID]
   })
-  return { gate, stores, rpc, session, floor, releases, destructive }
+  return { gate, stores, rpc, session, floor, releases, destructive, agent }
 }
 
 let itemCounter = 0

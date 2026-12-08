@@ -314,9 +314,14 @@ export function targetInTurnScope(scope: TurnScope, resolved: ResolvedAvatarTarg
   )
 }
 
-/** One scope per turn, built on first use and dropped when the turn ends or another begins. */
+/**
+ * One scope per turn, built on first use and dropped when the turn ends or another begins. It
+ * also keeps which agents the turn read, so a later action that falls outside the turn's scope can
+ * be labelled as possibly prompted by what those agents said.
+ */
 export class TurnScopeCache {
   private current: { turnId: string; scope: Promise<TurnScope> } | null = null
+  private agentReads: { turnId: string; targets: string[] } | null = null
 
   get(
     ctx: AvatarTurnContext,
@@ -328,9 +333,25 @@ export class TurnScopeCache {
     return this.current.scope
   }
 
+  /** Notes that the turn read this agent; `label` names it for a card, newest last. */
+  recordAgentRead(turnId: string, label: string): void {
+    if (this.agentReads?.turnId !== turnId) {
+      this.agentReads = { turnId, targets: [] }
+    }
+    this.agentReads.targets = [...this.agentReads.targets.filter((read) => read !== label), label]
+  }
+
+  /** The agents the turn has read so far, oldest first. */
+  agentReadTargets(turnId: string): readonly string[] {
+    return this.agentReads?.turnId === turnId ? this.agentReads.targets : []
+  }
+
   end(turnId: string): void {
     if (this.current?.turnId === turnId) {
       this.current = null
+    }
+    if (this.agentReads?.turnId === turnId) {
+      this.agentReads = null
     }
   }
 }

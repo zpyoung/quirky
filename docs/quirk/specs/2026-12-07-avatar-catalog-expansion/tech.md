@@ -128,12 +128,12 @@ This work adds:
   - `MOB/AvatarRulesScreen.tsx`: render the rule fields.
 - Focus reports come from:
   - desktop: `src/renderer/src/components/native-chat/StructuredAgentSessionAttentionBridge.tsx`, which already knows when you are viewing a session (it acknowledges attention at `:133`), through a new hook `src/renderer/src/components/native-chat/use-report-agent-focus.ts`
-  - mobile: `mobile/app/h/[hostId]/session/[worktreeId].tsx`, through a new hook `mobile/src/session/use-report-agent-focus.ts`
+  - mobile: `mobile/src/session/MobileSessionActiveContent.tsx` (structured chat tabs only), through a new hook `mobile/src/session/use-report-agent-focus.ts`
 
 **Parity and metric**
 
 - New `S/avatar-cli-parity.ts`, with its test in `src/cli/avatar-cli-parity.test.ts`. The test reads the CLI command specs through `buildAgentContext` (`src/cli/agent-context.ts:30`), so hidden specs are excluded.
-- `M/avatar-log-store.ts` gains `passThroughWeekly(sinceWeeks)`. `src/main/runtime/rpc/methods/avatar.ts:207` (`avatar.state`) includes it, and `quirky avatar state` prints it (`src/cli/handlers/avatar.ts`).
+- New `M/avatar-pass-through.ts` (`AvatarPassThrough.weekly(weeks)`, `recordBaselineOnce()`), over the log table. `src/main/runtime/rpc/methods/avatar.ts:207` (`avatar.state`) includes it, and `quirky avatar state` prints it (`src/cli/handlers/avatar.ts`).
 
 ## Contracts & interfaces
 
@@ -355,11 +355,11 @@ Back-link: the pass-through measure under [Behavior & scenarios](logic.md#behavi
 CONTRACT:
 
 ```
-AvatarLogStore.passThroughWeekly(weeks: number) -> Array<{ weekStart: string /* ISO date, Monday */; passed: number; settled: number; share: number | null }>
+AvatarPassThrough.weekly(weeks: number) -> Array<{ weekStart: string /* ISO date, Monday */; passed: number; settled: number; share: number | null }>
 ```
 
 - **Counts.** `passed` counts the items in `passed` log rows (`M/avatar-pass.ts:74`). `settled` counts `settled-for-you` rows. `share = passed / (passed + settled)`, or `null` when both are 0.
-- **Baseline.** On the first start of a build that has this code, the host computes the share over the 2 complete weeks before that start, from the retained log rows, and stores it once in the avatar database (`M/avatar-database.ts`) as `passThroughBaseline {weeks, passed, settled, share, recordedAt}`. Later starts never overwrite it. `avatar.state` returns the baseline next to the weekly series, and the 25% target is checked against it. Log retention is 30 days (`M/avatar-log-store.ts:113`), so the stored baseline survives pruning.
+- **Baseline.** On the first start of a build that has this code, the host computes the share over the 2 complete weeks before that start, from the retained log rows, and stores it once in the avatar database, in an `avatar_meta` table created outside the versioned schema so an older build stays writable, as `passThroughBaseline {weeks, passed, settled, share, recordedAt}`. Later starts never overwrite it. `avatar.state` returns the baseline next to the weekly series, and the 25% target is checked against it. Log retention is 30 days (`M/avatar-log-store.ts:113`), so the stored baseline survives pruning.
 
 ## Data models / schemas
 

@@ -6,6 +6,7 @@ import {
 import { sendAvatarAgentMessage, type AvatarAgentSendDeps } from '../../../avatar/avatar-agent-send'
 import {
   avatarTerminalWriteLog,
+  bindAvatarTerminalInputReader,
   readAvatarAgentPresence,
   type AvatarAgentPresenceDeps
 } from '../../../avatar/avatar-agent-presence'
@@ -48,6 +49,7 @@ export function avatarAgentPresenceDeps(
     'ensureStructuredAgentSessionHost' | 'resolveLeafForHandle' | 'terminalRunFacts'
   >
 ): AvatarAgentPresenceDeps {
+  bindAvatarTerminalInputReader((ptyId) => runtime.terminalRunFacts.readLastInputAt(ptyId))
   return {
     async readChatPage(sessionId) {
       const host = await installedHost(runtime)

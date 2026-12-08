@@ -1,6 +1,12 @@
 import { z } from 'zod'
 import { ruleScopeSchema, avatarTargetSchema } from '../../shared/avatar/avatar-schema'
 import {
+  AVATAR_RULE_CONDITION_VALUES,
+  REMOVAL_CONDITIONS,
+  type AvatarRuleCondition
+} from '../../shared/avatar/avatar-floor-lifting'
+import {
+  ruleLimitSuffix,
   scopeNeedsItemHost,
   scopeSpecificity,
   settleRefusal,
@@ -12,6 +18,7 @@ import {
   AVATAR_RULE_KIND_VALUES,
   AVATAR_UNSETTLEABLE_KINDS,
   INBOX_ITEM_KIND_VALUES,
+  type ActionRulePattern,
   type AvatarDirective,
   type AvatarRule,
   type InboxItem,
@@ -34,6 +41,7 @@ import {
   type AvatarItemActionRunner,
   type AvatarItemAnswer
 } from './avatar-item-actions'
+import { parseApprovedCommand, patternScriptDigest } from './avatar-command-pattern'
 import { AVATAR_LOCAL_HOST_ID, isLocalAvatarHost, type AvatarRpcPort } from './avatar-rpc-port'
 import type { AvatarStores } from './avatar-stores'
 import { resolveInboxItemRuleContext } from './avatar-target-resolution'
@@ -61,6 +69,8 @@ export type AvatarSettlementDeps = {
   messageLiaison?: (workstreamId: string, text: string) => Promise<void>
   /** Told after your answer resolves an item, so a batch whose items have all resolved is dismissed. */
   onResolved?: () => void
+  /** Where a repo sits on this host's disk, so a confirmed command pattern can record its script. */
+  repoPath?: (repoId: string) => string | null
   now?: () => number
 }
 
@@ -80,7 +90,14 @@ const PassArgs = z.object({ itemIds: z.array(z.string()), summary: z.string().op
 const RuleAddArgs = z.object({
   text: z.string(),
   kind: z.enum(AVATAR_RULE_KIND_VALUES),
-  action: z.object({ verb: z.string(), effect: z.enum(ACTION_RULE_EFFECT_VALUES) }).optional(),
+  action: z
+    .object({
+      verb: z.string(),
+      effect: z.enum(ACTION_RULE_EFFECT_VALUES),
+      pattern: z.object({ kind: z.enum(['command', 'tool']), value: z.string() }).optional(),
+      condition: z.enum(AVATAR_RULE_CONDITION_VALUES).optional()
+    })
+    .optional(),
   scope: ruleScopeSchema,
   itemId: z.string().optional(),
   coversKinds: z.array(z.enum(INBOX_ITEM_KIND_VALUES)).optional()
@@ -102,6 +119,23 @@ function cannotSettle(reason: string, detail: Record<string, unknown> = {}): Ava
     reason,
     ...detail
   })
+}
+
+/** True when a confirmed pattern asks for the same or less than the proposed one. */
+function patternNarrows(current: ActionRulePattern | undefined, next: ActionRulePattern): boolean {
+  if (current === undefined || current.kind !== next.kind) {
+    return false
+  }
+  if (current.kind === 'tool') {
+    return current.value === next.value
+  }
+  const wanted = parseApprovedCommand(current.value)
+  const proposed = parseApprovedCommand(next.value)
+  return (
+    'argv' in wanted &&
+    'argv' in proposed &&
+    wanted.argv.every((token, index) => proposed.argv[index] === token)
+  )
 }
 
 /** True when `next` covers the same ground as `current` or less. */
@@ -175,7 +209,7 @@ export class AvatarSettlement implements AvatarInHostPort {
    * never settled, and a remote item's action is forwarded only for kinds the settle table lists.
    * On a failed action the item stays as it was.
    */
-  private async settle(args: z.infer<typeof SettleArgs>): Promise<{ item: InboxItem }> {
+  async settle(args: z.infer<typeof SettleArgs>): Promise<{ item: InboxItem }> {
     const { stores } = this.deps
     const item = stores.inbox.get(args.itemId)
     if (item === null) {
@@ -226,7 +260,7 @@ export class AvatarSettlement implements AvatarInHostPort {
   }
 
   /** `settleRefusal`, reading the item's repo and project from its host when a repo or project rule needs them. */
-  private async settleRefusalOnHost(rule: AvatarRule, item: InboxItem): Promise<string | null> {
+  async settleRefusalOnHost(rule: AvatarRule, item: InboxItem): Promise<string | null> {
     const refusal = settleRefusal(rule, item)
     if (refusal !== 'rule-out-of-scope' || !scopeNeedsItemHost(rule.scope)) {
       return refusal
@@ -243,7 +277,7 @@ export class AvatarSettlement implements AvatarInHostPort {
   private addRule(args: z.infer<typeof RuleAddArgs>): { rule: AvatarRule } {
     const rule = this.deps.stores.rules.add(
       {
-        text: args.text,
+        text: `${args.text}${args.action === undefined ? '' : ruleLimitSuffix(args.action)}`,
         kind: args.kind,
         action: args.action ?? null,
         scope: args.scope,
@@ -408,10 +442,18 @@ export class AvatarSettlement implements AvatarInHostPort {
     return { item: reopened }
   }
 
-  /** Your confirmation of a proposed rule, optionally narrowing its scope or the kinds it covers. */
-  confirmRule(params: { ruleId: string; scope?: RuleScope; coversKinds?: InboxItemKind[] }): {
-    rule: AvatarRule
-  } {
+  /**
+   * Your confirmation of a proposed rule, optionally narrowing its scope, the kinds it covers, its
+   * command pattern or its condition. A command pattern that runs a repo script is stored with that
+   * script's digest, read from the rule's repo as it is now.
+   */
+  async confirmRule(params: {
+    ruleId: string
+    scope?: RuleScope
+    coversKinds?: InboxItemKind[]
+    pattern?: ActionRulePattern
+    condition?: AvatarRuleCondition
+  }): Promise<{ rule: AvatarRule }> {
     const current = this.deps.stores.rules.get(params.ruleId)
     if (current === null || current.state === 'removed') {
       throw new AvatarSettlementError('rule_not_found', `No live rule ${params.ruleId}.`)
@@ -429,14 +471,66 @@ export class AvatarSettlement implements AvatarInHostPort {
         'Confirming may only narrow the kinds the rule covers.'
       )
     }
+    const action = this.confirmedAction(current, params)
     const rule = this.deps.stores.rules.confirm(params.ruleId, {
       ...(params.scope === undefined ? {} : { scope: params.scope }),
-      ...(params.coversKinds === undefined ? {} : { coversKinds: [...new Set(params.coversKinds)] })
+      ...(params.coversKinds === undefined
+        ? {}
+        : { coversKinds: [...new Set(params.coversKinds)] }),
+      ...(action === undefined ? {} : { action })
     })
     if (rule === null) {
       throw new AvatarSettlementError('rule_not_found', `No live rule ${params.ruleId}.`)
     }
     return { rule }
+  }
+
+  private confirmedAction(
+    current: AvatarRule,
+    params: { scope?: RuleScope; pattern?: ActionRulePattern; condition?: AvatarRuleCondition }
+  ): AvatarRule['action'] | undefined {
+    const { action } = current
+    if (action === null) {
+      return undefined
+    }
+    const pattern = params.pattern === undefined ? action.pattern : params.pattern
+    if (params.pattern !== undefined && !patternNarrows(action.pattern, params.pattern)) {
+      throw new AvatarSettlementError(
+        'rule_scope',
+        "Confirming may only narrow the rule's pattern."
+      )
+    }
+    const condition = params.condition ?? action.condition
+    if (
+      params.condition !== undefined &&
+      (action.condition !== undefined
+        ? action.condition !== params.condition
+        : !(REMOVAL_CONDITIONS[action.verb] ?? []).includes(params.condition))
+    ) {
+      throw new AvatarSettlementError(
+        'rule_scope',
+        "Confirming may only narrow the rule's condition."
+      )
+    }
+    if (pattern === undefined && condition === undefined) {
+      return undefined
+    }
+    const scope = params.scope ?? current.scope
+    return {
+      ...action,
+      ...(pattern === undefined ? {} : { pattern: this.withScriptDigest(pattern, scope) }),
+      ...(condition === undefined ? {} : { condition })
+    }
+  }
+
+  private withScriptDigest(pattern: ActionRulePattern, scope: RuleScope): ActionRulePattern {
+    const { scriptDigest: _digest, scriptSource: _source, ...plain } = pattern
+    const repoPath =
+      scope.kind === 'repo' && scope.id !== null ? (this.deps.repoPath?.(scope.id) ?? null) : null
+    const script = repoPath === null ? null : patternScriptDigest(repoPath, plain)
+    return script === null
+      ? plain
+      : { ...plain, scriptDigest: script.digest, scriptSource: script.source }
   }
 
   /** Your removal of any rule, narrowing ones included. */
