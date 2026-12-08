@@ -31,6 +31,9 @@ const ALT_BUFFER_PROLOGUE = `${ABORT_TRUNCATED_CONTROL_STRING}${buildSnapshotRep
 // it is NOT the same bytes: no switch, so none of `?1049h`'s side effects run.
 const ALT_BUFFER_PROLOGUE_FROM_ALT = `${ABORT_TRUNCATED_CONTROL_STRING}${buildSnapshotReplayPrologue({ targetAlternateScreen: true, paneOnAlternateScreen: true })}`
 
+// Final payloads lead with DECTCEM show so a stranded hidden cursor cannot survive the replay.
+const SHOW_CURSOR = '\x1b[?25h'
+
 function readRows(terminal: Terminal, count: number): (string | undefined)[] {
   return Array.from({ length: count }, (_, row) =>
     terminal.buffer.active.getLine(row)?.translateToString(true)
@@ -644,7 +647,7 @@ describe('buildMainModelSnapshotReplayWrites', () => {
   it('clears normal buffer + scrollback before a normal-buffer snapshot', () => {
     expect(
       buildMainModelSnapshotReplayWrites({ data: 'shell-output' }, { paneOnAlternateScreen: false })
-    ).toEqual([NORMAL_BUFFER_PROLOGUE, 'shell-output'])
+    ).toEqual([NORMAL_BUFFER_PROLOGUE, `${SHOW_CURSOR}shell-output`])
   })
 
   // Why: main strips the ?1049h marker when splitting scrollbackAnsi from an
@@ -661,7 +664,7 @@ describe('buildMainModelSnapshotReplayWrites', () => {
       NORMAL_BUFFER_PROLOGUE,
       'normal-history',
       buildSnapshotReplayPrologue({ targetAlternateScreen: true, paneOnAlternateScreen: false }),
-      'alt-frame'
+      `${SHOW_CURSOR}alt-frame`
     ])
   })
 
@@ -671,7 +674,7 @@ describe('buildMainModelSnapshotReplayWrites', () => {
         { data: 'alt-frame', alternateScreen: true },
         { paneOnAlternateScreen: false }
       )
-    ).toEqual([ALT_BUFFER_PROLOGUE, 'alt-frame'])
+    ).toEqual([ALT_BUFFER_PROLOGUE, `${SHOW_CURSOR}alt-frame`])
   })
 })
 
@@ -764,7 +767,7 @@ describe('buildMainModelSnapshotReplayWrites alt-frame skip', () => {
       NORMAL_BUFFER_PROLOGUE,
       'normal-history',
       buildSnapshotReplayPrologue({ targetAlternateScreen: true, paneOnAlternateScreen: false }),
-      'complete-live-state'
+      `${SHOW_CURSOR}complete-live-state`
     ])
   })
 
@@ -780,7 +783,7 @@ describe('buildMainModelSnapshotReplayWrites alt-frame skip', () => {
         },
         { skipAltFrame: true, paneOnAlternateScreen: false }
       )
-    ).toEqual([ALT_BUFFER_PROLOGUE, 'complete-live-state'])
+    ).toEqual([ALT_BUFFER_PROLOGUE, `${SHOW_CURSOR}complete-live-state`])
   })
 
   it('keeps composed data when an older producer omits the mode boundary', () => {
@@ -789,7 +792,7 @@ describe('buildMainModelSnapshotReplayWrites alt-frame skip', () => {
         { data: 'legacy-modes-and-frame', alternateScreen: true },
         { skipAltFrame: true, paneOnAlternateScreen: false }
       )
-    ).toEqual([ALT_BUFFER_PROLOGUE, 'legacy-modes-and-frame'])
+    ).toEqual([ALT_BUFFER_PROLOGUE, `${SHOW_CURSOR}legacy-modes-and-frame`])
   })
 
   it('never drops a normal-buffer snapshot, whose rows reflow correctly', () => {
@@ -798,7 +801,7 @@ describe('buildMainModelSnapshotReplayWrites alt-frame skip', () => {
         { data: 'shell-output' },
         { skipAltFrame: true, paneOnAlternateScreen: false }
       )
-    ).toEqual([NORMAL_BUFFER_PROLOGUE, 'shell-output'])
+    ).toEqual([NORMAL_BUFFER_PROLOGUE, `${SHOW_CURSOR}shell-output`])
   })
 
   // STA-4042: a replay only runs because renderer-bound bytes were dropped, so

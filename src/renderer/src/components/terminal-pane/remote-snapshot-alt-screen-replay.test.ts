@@ -181,8 +181,17 @@ describe('remote snapshot replay onto a live alt screen', () => {
     }
     await flushAsyncTicks(8)
     binding.dispose()
+    // The payload write leads with a DECTCEM show that is not part of the pushed image.
+    const paintedBody = (event: string): string =>
+      event.startsWith('\x1b[?25h') ? event.slice('\x1b[?25h'.length) : event
     expect(
-      events.some((event) => typeof event === 'string' && event.length > 0 && data.endsWith(event))
+      events.some(
+        (event) =>
+          typeof event === 'string' &&
+          event.length > 0 &&
+          data.endsWith(paintedBody(event)) &&
+          paintedBody(event).length > 0
+      )
     ).toBe(true)
     return [...events, { cols: COLS, rows: ROWS }]
   }
