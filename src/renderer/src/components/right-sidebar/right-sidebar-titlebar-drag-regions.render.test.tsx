@@ -82,6 +82,7 @@ vi.mock('@/store', async () => {
       activityBarPosition: mockAppState.activityBarPosition,
       setActivityBarPosition: vi.fn(),
       checksByWorktreeId: {},
+      needsYouHosts: {},
       keybindings: {}
     })
     mockAppState.snapshotCache.set(selector, selected)
