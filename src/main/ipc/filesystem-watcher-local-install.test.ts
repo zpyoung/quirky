@@ -38,7 +38,7 @@ describe('installLocalWatcher failure caching', () => {
         new WatcherProcessFailure('fuse open', 'supervisor', code)
       )
 
-      await expect(install('/repo')).resolves.toBe('unavailable')
+      await expect(install('/repo')).resolves.toBe('capacity')
 
       expect(watcherLifecycleState.unwatchableRoots.has('/repo')).toBe(false)
     }

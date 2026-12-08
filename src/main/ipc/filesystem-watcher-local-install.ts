@@ -1,6 +1,13 @@
 import { stat } from 'node:fs/promises'
 import { WatcherChildCapacityError } from './parcel-watcher-child-registry'
-import { isWatcherProcessFailure } from './parcel-watcher-process-failure'
+import {
+  isWatcherCrashFuseFailure,
+  isWatcherProcessFailure
+} from './parcel-watcher-process-failure'
+import {
+  waitForWatcherCrashFuseCooldown,
+  type WaitForLocalWatcherRetry
+} from './filesystem-watcher-local-capacity'
 import {
   type LocalWatcherInstallResult,
   type LocalWatcherInstallToken,
@@ -16,18 +23,14 @@ import {
 } from './filesystem-watcher-listener-lifecycle'
 import { cancelLocalBatchFlush } from './filesystem-watcher-batch-control'
 
-function isCrashFuseFailure(error: unknown): boolean {
-  return (
-    isWatcherProcessFailure(error) &&
-    (error.code === 'supervisor_crash_fuse' || error.code === 'process_unavailable')
-  )
-}
-
 export async function installLocalWatcher(
   rootKey: string,
   rootPath: string,
   cancelToken: LocalWatcherInstallToken,
-  scheduleCapacityRetry: (listeners: Map<number, Electron.WebContents>) => void
+  scheduleCapacityRetry: (
+    listeners: Map<number, Electron.WebContents>,
+    waitForRetry?: WaitForLocalWatcherRetry
+  ) => void
 ): Promise<LocalWatcherInstallResult> {
   let root: WatchedRoot
   try {
@@ -45,7 +48,16 @@ export async function installLocalWatcher(
     }
 
     try {
-      root = await createLocalWatcher(rootKey, rootPath, cancelToken.abortController.signal)
+      root = await createLocalWatcher(
+        rootKey,
+        rootPath,
+        cancelToken.abortController.signal,
+        (listeners) => {
+          if (!watcherLifecycleState.localWatchersClosed) {
+            scheduleCapacityRetry(listeners, waitForWatcherCrashFuseCooldown)
+          }
+        }
+      )
     } catch (error) {
       // Why: setup can fail after its child misses the exit deadline; retain that owner even when the renderer-facing error is swallowed.
       retainLocalWatcherPhysicalFailure(rootKey, error)
@@ -60,11 +72,11 @@ export async function installLocalWatcher(
         scheduleCapacityRetry(cancelToken.listeners)
         return 'capacity'
       }
-      // Why: the crash fuse half-opens after its cooldown; caching these would
-      // keep the root unwatched until shutdown.
-      if (!isCrashFuseFailure(error)) {
-        rememberUnwatchableRoot(rootKey)
+      if (isWatcherCrashFuseFailure(error)) {
+        scheduleCapacityRetry(cancelToken.listeners, waitForWatcherCrashFuseCooldown)
+        return 'capacity'
       }
+      rememberUnwatchableRoot(rootKey)
       return 'unavailable'
     }
   } finally {
