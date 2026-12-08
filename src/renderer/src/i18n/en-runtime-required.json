@@ -200,9 +200,15 @@
       },
       "activity": {
         "ActivityPrototypePage": {
+          "1b633f5c1e": "Connecting terminal...",
+          "22b22034bc": "Standalone terminal unavailable in Activity.",
           "770d458144": "Group by",
+          "8de7c5beaa": "Terminal unavailable",
           "a472a14700": "More options",
-          "beb2c19173": "Unread"
+          "afdc2139a8": "Agent terminal closed. Open a new terminal in this workspace to continue.",
+          "beb2c19173": "Unread",
+          "cf780197a1": "Select an agent to view its activity",
+          "e3db9892f6": "No activity yet."
         },
         "ActivityScopeFilterControls": {
           "hiddenCount": "{{value0}} hidden"
@@ -214,6 +220,11 @@
           "markManyRead_other": "Mark {{count}} Agents Read",
           "markManyUnread_one": "Mark {{count}} Agent Unread",
           "markManyUnread_other": "Mark {{count}} Agents Unread"
+        },
+        "ActivityTitlebarControls": {
+          "d6a8de3934": "agents",
+          "dc708f3eff": "Close agents",
+          "f915168c8e": "unread"
         }
       },
       "artifacts": {
@@ -3126,6 +3137,16 @@
     }
   },
   "components": {
+    "activity": {
+      "agentApiTrail": {
+        "allWorkspaces": "All workspaces",
+        "empty": "No agent actions yet",
+        "emptyDescription": "Changes that agents and scripts make through the Quirky API appear here.",
+        "inWorkspace": "in {{workspace}}",
+        "title": "Agent activity",
+        "workspaceFilter": "Filter by workspace"
+      }
+    },
     "chat": {
       "brainstorm": {
         "questionCount_one": "{{count}} question",

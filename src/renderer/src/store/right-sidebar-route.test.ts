@@ -16,6 +16,20 @@ describe('normalizeRightSidebarRoute', () => {
     })
   })
 
+  it('preserves the Needs you route', () => {
+    expect(normalizeRightSidebarRoute('needs-you', 'search')).toEqual({
+      rightSidebarTab: 'needs-you',
+      rightSidebarExplorerView: 'files'
+    })
+  })
+
+  it('moves a persisted Questions route to Needs you', () => {
+    expect(normalizeRightSidebarRoute('ask')).toEqual({
+      rightSidebarTab: 'needs-you',
+      rightSidebarExplorerView: 'files'
+    })
+  })
+
   it('restores a serialized Issues route during hydration', () => {
     const persistedRoute = JSON.parse(
       JSON.stringify({ rightSidebarTab: 'issues', rightSidebarExplorerView: 'files' })

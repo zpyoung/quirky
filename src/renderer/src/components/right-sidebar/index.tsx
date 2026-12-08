@@ -26,7 +26,6 @@ import { ActivityBarPositionMenu } from './activity-bar-position-menu'
 import { RightSidebarTopActivityBar } from './right-sidebar-top-activity-bar'
 import { useRightSidebarActivityItems } from './use-right-sidebar-activity-items'
 import { useRightSidebarTabRouting } from './use-right-sidebar-tab-routing'
-import { useAskPanelFocus } from './fork-ask-question-tool/use-ask-panel-focus'
 import { useWindowWidth } from './use-window-width'
 
 const ACTIVITY_BAR_SIDE_WIDTH = 40
@@ -53,7 +52,7 @@ function RightSidebarInner(): React.JSX.Element {
     installedPluginTabKeys,
     openMainPanelTab
   } = useRightSidebarActivityItems({ rightSidebarOpen })
-  const { effectiveTab: routedTab, selectActivityTab } = useRightSidebarTabRouting({
+  const { effectiveTab, selectActivityTab } = useRightSidebarTabRouting({
     visibleItems,
     activeFolderWorkspaceKey,
     pluginSystemEnabled,
@@ -61,7 +60,6 @@ function RightSidebarInner(): React.JSX.Element {
     installedPluginTabKeys,
     openMainPanelTab
   })
-  const effectiveTab = useAskPanelFocus(routedTab, visibleItems)
 
   const activityBarSideWidth = activityBarPosition === 'side' ? ACTIVITY_BAR_SIDE_WIDTH : 0
   const windowWidth = useWindowWidth()

@@ -48,7 +48,6 @@ export const STATIC_RIGHT_SIDEBAR_TABS = [
   'search',
   'vault',
   'session-info',
-  'ask',
   'workspaces',
   'pr-checks',
   'source-control',
@@ -57,18 +56,27 @@ export const STATIC_RIGHT_SIDEBAR_TABS = [
   'ledger',
   'workstream',
   'issues',
-  'avatar'
+  'avatar',
+  'needs-you'
 ] as const
+
+const NEEDS_YOU_TAB: StaticRightSidebarTab = 'needs-you'
 
 // Plugin panels are open-ended `plugin:<publisher>.<id>/<panel>` keys, so the
 // schema validates their shape rather than enumerating them.
-export const RightSidebarTabParam = z.custom<StaticRightSidebarTab | `plugin:${string}`>(
+const CurrentRightSidebarTabParam = z.custom<StaticRightSidebarTab | `plugin:${string}`>(
   (value) =>
     typeof value === 'string' &&
     (STATIC_RIGHT_SIDEBAR_TABS.includes(value as StaticRightSidebarTab) ||
       isPluginPanelTabKey(value)),
   { message: 'Unknown right sidebar tab' }
 )
+
+// Why: clients from before Needs you still send the Questions tab, which folded into it.
+export const RightSidebarTabParam = z.union([
+  z.literal('ask').transform(() => NEEDS_YOU_TAB),
+  CurrentRightSidebarTabParam
+])
 
 export const AgentActivityDisplayMode = z.enum(['compact', 'full'])
 

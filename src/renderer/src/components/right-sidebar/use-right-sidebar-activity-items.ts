@@ -24,9 +24,9 @@ import { useIssuesTriageBadge } from '@/components/issues/use-issues-triage-badg
 import { AgentSessionHistoryIcon } from './agent-session-history-icon'
 import { useSourceControlDirtyItemOverride } from './fork-dirty-branch-indicator/use-source-control-dirty-item-override'
 import { getSessionInfoActivityItem } from './fork-session-info/session-info-activity-item'
-import { useAskActivityItems } from './fork-ask-question-tool/ask-activity-item'
 import { useWorkstreamActivityItems } from '../fork-workstreams/workstream-activity-item'
 import { useAvatarActivityItems } from '../avatar/avatar-activity-item'
+import { useNeedsYouActivityItems } from '../needs-you/needs-you-activity-item'
 import { canShowRightSidebarForView } from '@/lib/right-sidebar-visibility'
 import type { ActivityBarItem } from './activity-bar-buttons'
 
@@ -105,13 +105,14 @@ export function useRightSidebarActivityItems({
 
   const sourceControlDirtyItemOverride = useSourceControlDirtyItemOverride()
   const issuesTriageCount = useIssuesTriageBadge()
-  const askActivityItems = useAskActivityItems()
   const workstreamActivityItems = useWorkstreamActivityItems()
   const avatarActivityItems = useAvatarActivityItems()
+  const needsYouActivityItems = useNeedsYouActivityItems()
   const sidebarViewAllowed = useAppStore((s) => canShowRightSidebarForView(s.activeView))
 
   const activityItems = useMemo<ActivityBarItem[]>(
     () => [
+      ...needsYouActivityItems,
       ...avatarActivityItems,
       {
         id: 'explorer',
@@ -175,15 +176,14 @@ export function useRightSidebarActivityItems({
       },
       // Why: plugin panels append after the built-in tabs so core navigation
       // keeps stable positions regardless of which plugins are installed.
-      ...getPluginPanelActivityItems(visiblePluginPanels, pluginPanelErrors),
-      ...askActivityItems
+      ...getPluginPanelActivityItems(visiblePluginPanels, pluginPanelErrors)
     ],
     [
-      askActivityItems,
       avatarActivityItems,
       checksShortcut,
       explorerShortcut,
       issuesTriageCount,
+      needsYouActivityItems,
       pluginPanelErrors,
       visiblePluginPanels,
       portsShortcut,
@@ -193,24 +193,21 @@ export function useRightSidebarActivityItems({
     ]
   )
 
-  // views that hide the sidebar still show it on the avatar's tab, and only that tab
+  // views that hide the sidebar still show it on the Needs you and avatar tabs, and only those
+  const alwaysOnItems = useMemo(
+    () => [...needsYouActivityItems, ...avatarActivityItems],
+    [needsYouActivityItems, avatarActivityItems]
+  )
   const visibleItems = useMemo(
     () =>
-      !sidebarViewAllowed && avatarActivityItems.length > 0
-        ? avatarActivityItems
+      !sidebarViewAllowed && alwaysOnItems.length > 0
+        ? alwaysOnItems
         : getVisibleRightSidebarActivityItems(activityItems, {
             isFolder,
             isFolderWorkspace,
             hasSshHost
           }),
-    [
-      activityItems,
-      avatarActivityItems,
-      isFolder,
-      isFolderWorkspace,
-      hasSshHost,
-      sidebarViewAllowed
-    ]
+    [activityItems, alwaysOnItems, isFolder, isFolderWorkspace, hasSshHost, sidebarViewAllowed]
   )
 
   const activeFolderWorkspaceKey = isFolderWorkspace ? (activeWorktreeId ?? null) : null

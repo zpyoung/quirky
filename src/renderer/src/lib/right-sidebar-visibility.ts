@@ -7,7 +7,6 @@ type ActiveView = AppState['activeView']
 const RIGHT_SIDEBAR_SUPPRESSED_VIEWS = new Set<ActiveView>([
   'settings',
   'tasks',
-  'activity',
   'automations',
   'space',
   'skills',
@@ -18,19 +17,19 @@ export function canShowRightSidebarForView(activeView: ActiveView): boolean {
   return !RIGHT_SIDEBAR_SUPPRESSED_VIEWS.has(activeView)
 }
 
-/** The avatar's tab is allowed beside every view but the phone one, including views that hide the sidebar. */
-export function canShowAvatarSidebarForView(activeView: ActiveView): boolean {
+/** The avatar's and Needs you's tabs are allowed beside every view but the phone one, including views that hide the sidebar. */
+export function canShowAlwaysOnSidebarForView(activeView: ActiveView): boolean {
   return activeView !== 'mobile'
 }
 
-/** Whether the right sidebar shows beside this view: always where it is allowed, else only on the avatar's tab. */
+/** Whether the right sidebar shows beside this view: always where it is allowed, else only on an always-on tab (avatar, Needs you). */
 export function canShowRightSidebar(
   activeView: ActiveView,
-  avatarTab: { selected: boolean; available: boolean }
+  alwaysOnTab: { selected: boolean; available: boolean }
 ): boolean {
   return (
     canShowRightSidebarForView(activeView) ||
-    (avatarTab.selected && avatarTab.available && canShowAvatarSidebarForView(activeView))
+    (alwaysOnTab.selected && alwaysOnTab.available && canShowAlwaysOnSidebarForView(activeView))
   )
 }
 

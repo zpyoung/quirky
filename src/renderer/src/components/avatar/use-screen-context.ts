@@ -85,8 +85,6 @@ function viewLabel(view: string): string {
       return translate('components.avatar.context.view.settings', 'Settings')
     case 'tasks':
       return translate('components.avatar.context.view.tasks', 'Tasks')
-    case 'activity':
-      return translate('components.avatar.context.view.activity', 'Activity')
     case 'automations':
       return translate('components.avatar.context.view.automations', 'Automations')
     case 'space':

@@ -17,7 +17,6 @@ import { useShortcutLabel } from '../hooks/useShortcutLabel'
 import { useAppStore } from '../store'
 import { hasCustomTitleBar, hasMacTrafficLights } from './app-window-chrome'
 import type { AppChromeLayout } from './use-app-chrome-layout'
-import { AskPendingCountBadge } from '../components/fork-ask-question-tool/AskPendingCountBadge'
 import { NeedsYouToggleBadge } from '../components/sidebar/workspace-attention/NeedsYouToggleBadge'
 
 /**
@@ -110,7 +109,6 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
           </Tooltip>
         )}
       </div>
-      <AskPendingCountBadge />
       <NeedsYouToggleBadge />
       {/* Why: Back/Forward span worktree + page history, so show the cluster wherever the shortcut is live (hidden in Settings/non-stack views). */}
       {shouldShowWorktreeHistoryControls(layout.activeView) && (
