@@ -27,6 +27,7 @@ import {
 } from '../../shared/windows-breakaway-launch'
 import { runWindowsBreakawayLaunchIfRequested } from '../../shared/windows-breakaway-launcher'
 import { parseArgs } from './quirkyd-command-arguments'
+import { QUIRKYD_RECLAIM_STALE_LOCK_FLAG } from '../../shared/quirkyd-stale-lock-reclaim'
 
 // Why exit before the preflight: reaching this line means the whole module graph resolved
 // under plain Node, which is all the build guard needs to prove. Probing natives or
@@ -58,6 +59,10 @@ if (process.argv[2] === '--quirkyd-structured-provider-load-check') {
 ) {
   void import('./quirkyd-managed-stop-command').then(({ runQuirkydManagedStopCommandAndExit }) =>
     runQuirkydManagedStopCommandAndExit(process.argv.slice(2))
+  )
+} else if (process.argv[2] === QUIRKYD_RECLAIM_STALE_LOCK_FLAG) {
+  void import('./quirkyd-stale-lock-reclaim').then(({ runQuirkydStaleLockReclaimCommandAndExit }) =>
+    runQuirkydStaleLockReclaimCommandAndExit(process.argv.slice(2))
   )
 } else {
   startQuirkydProcess()

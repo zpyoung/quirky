@@ -12,12 +12,16 @@ import { SERVE_COMMAND_SPECS } from './specs/serve'
 // - pairing-code / environment: nothing in src/main reads them, so they ride through untouched.
 // - force: overrides the CLI's own pre-exec check; a direct `<binary> serve` launch has none to override.
 // - supervise: the CLI is the supervisor; a direct `<binary> serve` launch has no parent to restart it.
+// - reclaim-stale-lock / data-root / yes: the CLI parent runs the reclaim and starts no runtime for it.
 const UNTRANSLATED_GLOBAL_FLAGS = new Set([
   'help',
   'pairing-code',
   'environment',
   'force',
-  'supervise'
+  'supervise',
+  'reclaim-stale-lock',
+  'data-root',
+  'yes'
 ])
 
 const serveSpec = SERVE_COMMAND_SPECS.find((spec) => spec.path.join(' ') === 'serve')

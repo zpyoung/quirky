@@ -1,4 +1,5 @@
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../shared/single-instance-exit-code'
+import { quirkydStaleLockReclaimCommand } from '../../shared/quirkyd-stale-lock-reclaim'
 import {
   brakeForBuild,
   clearServeSupervisorBrake,
@@ -275,7 +276,7 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
           // Why not a failure: another Quirky serves this profile, so wait for it instead of racing it.
           const delayMs = standbyDelayMs(standbyAttempt++, random)
           log(
-            `[serve] Another Quirky serves this profile; checking again in ${Math.round(delayMs / 1000)}s.`
+            `[serve] Another Quirky serves this profile, or holds it and cannot be shown to have stopped; checking again in ${Math.round(delayMs / 1000)}s.${process.platform === 'linux' ? ` If its message says it may have stopped, \`${quirkydStaleLockReclaimCommand(options.userDataPath, null)}\` checks it.` : ''}`
           )
           await sleep(delayMs)
           continue

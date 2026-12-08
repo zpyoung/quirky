@@ -24,6 +24,7 @@ export const CLI_MAIN_ENTRY_NAMES = [
   'quirky-profiles/profile-index-store',
   'claude-accounts/keychain',
   'macos-tree-clone',
+  'quirkyd/quirkyd-stale-lock-reclaim',
   ...[
     'access',
     'active-location',
