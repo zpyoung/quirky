@@ -126,24 +126,6 @@ function fitsCommandLine(files) {
   return files.reduce((total, file) => total + file.length + 1, 0) <= MAX_PATH_ARGUMENT_CHARS
 }
 
-export function chunkForCommandLine(files, limit = MAX_PATH_ARGUMENT_CHARS) {
-  const chunks = []
-  let length = 0
-  for (const file of files) {
-    const added = file.length + 1
-    if (added > limit) {
-      throw new Error(`Test file path exceeds the command-line budget: ${file}`)
-    }
-    if (chunks.length === 0 || length + added > limit) {
-      chunks.push([])
-      length = 0
-    }
-    chunks.at(-1).push(file)
-    length += added
-  }
-  return chunks
-}
-
 /** Changed tests plus tests that import a changed module; transitive fan-out stays with CI. */
 export function selectDirectTests(root, plan) {
   const related = plan.unitTests.related.filter((file) => existsSync(path.join(root, file)))
@@ -211,54 +193,57 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, tests }) 
   const step = (program, args) => ({ program, args })
   const tasks = []
 
+  // one task so the project and e2e typechecks never run at the same time
+  const typecheckSteps = []
   if (plan.typecheckProjects.length > 0) {
-    tasks.push({
-      name: `typecheck (${plan.typecheckProjects.map((config) => path.basename(config, '.json')).join(', ')})`,
-      steps: [
-        step(node, [
-          'config/scripts/run-typecheck-projects-in-parallel.mjs',
-          ...plan.typecheckProjects.map((config) => `--project=${config}`)
-        ])
-      ]
+    typecheckSteps.push({
+      ...step(node, [
+        'config/scripts/run-typecheck-projects-in-parallel.mjs',
+        ...plan.typecheckProjects.map((config) => `--project=${config}`)
+      ]),
+      label: `typecheck (${plan.typecheckProjects.map((config) => path.basename(config, '.json')).join(', ')})`,
+      independent: true
     })
   }
   if (plan.e2eTypecheck) {
+    typecheckSteps.push({
+      ...step(node, ['config/scripts/run-e2e-typecheck.mjs']),
+      label: 'typecheck (e2e)',
+      independent: true
+    })
+  }
+  if (typecheckSteps.length > 0) {
     tasks.push({
-      name: 'typecheck (e2e)',
-      steps: [step(node, ['config/scripts/run-e2e-typecheck.mjs'])]
+      name: typecheckSteps.map((typecheck) => typecheck.label).join(' + '),
+      steps: typecheckSteps
     })
   }
   if (tests && (tests.root.length > 0 || tests.mobile.length > 0)) {
     const workers = `--maxWorkers=${maxWorkers ?? DEFAULT_VITEST_MAX_WORKERS}`
-    const groups = []
-    if (tests.root.length > 0) {
-      groups.push([
-        step(node, ['config/scripts/ensure-native-runtime.mjs', '--runtime=node']),
-        ...chunkForCommandLine(tests.root).map((chunk) => ({
-          ...step(node, [
-            'node_modules/vitest/vitest.mjs',
-            'run',
-            '--config',
-            'config/vitest.config.ts',
-            workers,
-            ...chunk
-          ]),
-          label: `root Vitest (${chunk.length} file(s))`,
-          independent: true
-        }))
-      ])
-    }
-    // serial with the root run so the worker cap applies across both
-    if (tests.mobile.length > 0) {
-      groups.push(
-        chunkForCommandLine(tests.mobile).map((chunk) => ({
-          label: 'mobile Vitest',
-          independent: true,
-          run: (context) => runMobileTests(context, chunk, workers)
-        }))
-      )
-    }
-    tasks.push({ name: 'unit tests', groups })
+    // one process per file: daemon tests time out when they share a process with happy-dom tests
+    const steps = [
+      ...tests.mobile.map((file) => ({
+        label: `mobile vitest ${file}`,
+        independent: true,
+        run: (context) => runMobileTests(context, [file], workers)
+      })),
+      ...(tests.root.length > 0
+        ? [step(node, ['config/scripts/ensure-native-runtime.mjs', '--runtime=node'])]
+        : []),
+      ...tests.root.map((file) => ({
+        ...step(node, [
+          'node_modules/vitest/vitest.mjs',
+          'run',
+          '--config',
+          'config/vitest.config.ts',
+          workers,
+          file
+        ]),
+        label: `vitest ${file}`,
+        independent: true
+      }))
+    ]
+    tasks.push({ name: 'unit tests', steps })
   }
   if (plan.staticAnalysis) {
     tasks.push({
@@ -326,28 +311,26 @@ export async function runTask(task, { root, env, runProcess, stepTimeoutMs }) {
   const startedAt = performance.now()
   const failures = []
   const timeoutMs = stepTimeoutMs || null
-  for (const steps of task.groups ?? [task.steps]) {
-    for (const { program, args, label = args?.[0], independent, run } of steps) {
-      let output
-      try {
-        const result = await (run
-          ? run({ root, env, runProcess, timeoutMs })
-          : runProcess({ program, args, cwd: root, env, timeoutMs }, 'tail'))
-        if (result.code === 0 && !result.timedOut) {
-          continue
-        }
-        output = result.stdout + result.stderr
-        if (result.timedOut) {
-          output += `\nTimed out after ${Math.round(stepTimeoutMs / 60_000)} min; pass --timeout=<minutes> to extend.`
-        }
-        output ||= `exited with code ${result.code}`
-      } catch (error) {
-        output = error.message ?? String(error)
+  for (const { program, args, label = args?.[0], independent, run } of task.steps) {
+    let output
+    try {
+      const result = await (run
+        ? run({ root, env, runProcess, timeoutMs })
+        : runProcess({ program, args, cwd: root, env, timeoutMs }, 'tail'))
+      if (result.code === 0 && !result.timedOut) {
+        continue
       }
-      failures.push([label, tail(output)].filter(Boolean).join('\n'))
-      if (!independent) {
-        break
+      output = result.stdout + result.stderr
+      if (result.timedOut) {
+        output += `\nTimed out after ${Math.round(stepTimeoutMs / 60_000)} min; pass --timeout=<minutes> to extend.`
       }
+      output ||= `exited with code ${result.code}`
+    } catch (error) {
+      output = error.message ?? String(error)
+    }
+    failures.push([label, tail(output)].filter(Boolean).join('\n'))
+    if (!independent) {
+      break
     }
   }
   return {

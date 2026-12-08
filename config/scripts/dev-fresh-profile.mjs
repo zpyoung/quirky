@@ -81,8 +81,12 @@ const child = spawnProcess({
   },
   stdio: 'inherit'
 })
-// Why: Ctrl+C reaches pnpm through the shared terminal; wait for it so cleanup sees a closed profile.
-process.on('SIGINT', () => {})
+// a terminal's Ctrl+C already reaches pnpm through the process group; without one, only this process gets it
+process.on('SIGINT', () => {
+  if (!process.stdin.isTTY) {
+    child.kill('SIGINT')
+  }
+})
 process.on('SIGTERM', () => child.kill('SIGTERM'))
 child.on('exit', (code, signal) => {
   cleanup()

@@ -78,15 +78,15 @@ Never run the full suite on the Mac. It runs on GitHub Actions, and only for a P
 
 ## Typechecking: Scope It to What You Changed
 
-Local typechecks use incremental tsrs on Apple Silicon (Bun on Intel Macs) and size themselves to
-the machine's load when they start: at most two projects run at once, and each gets 2 to 8 checker
-threads from the cores the 1-minute load average leaves idle (`QUIRKY_TYPECHECK_CHECKERS=<n>` pins
-it). Each worktree keeps its own cache in `.cache/typecheck/`; delete it to force a fresh check. A
-warm check of the node project takes a few seconds, a cold one about 20.
+Never run `pnpm typecheck` (all projects) on this machine. Local typechecks use incremental tsrs on
+Apple Silicon (Bun on Intel Macs) and size their checker threads from the 1-minute load average when
+they start (`QUIRKY_TYPECHECK_CHECKERS=<n>` pins it). That bound is per run: runs started together in
+other worktrees all see the same idle cores, and with a floor of two checkers and up to 7 GiB of heap
+for the node project they still saturate the machine. The full sweep belongs to the `typecheck` job
+in [`.github/workflows/pr.yml`](./.github/workflows/pr.yml), which uses Bun. Each worktree keeps its
+own cache in `.cache/typecheck/`; delete it to force a fresh check.
 
-The full sweep still belongs to the `typecheck` job in
-[`.github/workflows/pr.yml`](./.github/workflows/pr.yml), which uses Bun. Locally, run only the
-project that owns the files you touched:
+Locally, run only the project that owns the files you touched:
 
 | Changed path                                                    | Command               |
 | --------------------------------------------------------------- | --------------------- |
@@ -97,9 +97,7 @@ project that owns the files you touched:
 
 `src/shared/**` is included by the node, web, and cli projects alike, and the cli project also pulls
 in a fixed list of `src/main` modules named in `config/tsconfig.cli.json`. When a change spans more
-than one project, run them one after another, or `pnpm typecheck` to check them all within the same
-bounds. Never start typecheck commands in parallel: each one sizes itself from the load it sees at
-start, so parallel starts all claim the same idle cores.
+than one project, run them one after another, never concurrently.
 
 For a single file, prefer the editor's TypeScript language server over spawning `tsc` at all; it
 answers from a graph that is already resident. `tsc --noEmit <file>` is not a substitute, because it

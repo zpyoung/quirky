@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Removes per-worktree `pnpm dev` profiles (see dev-instance-isolation.mjs) whose worktree is gone.
-import { lstat, readdir, readFile, readlink, realpath, rm } from 'node:fs/promises'
+// Moves per-worktree `pnpm dev` profiles (see dev-instance-isolation.mjs) whose worktree is gone to the Trash.
+import { lstat, mkdir, readdir, readFile, readlink, realpath, rename } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import path from 'node:path'
 import {
   getWorktreeDevProfilesRoot,
@@ -22,6 +23,19 @@ async function exists(filePath) {
     }
     throw error
   }
+}
+
+const MIN_IDLE_MS = 7 * 24 * 60 * 60 * 1000
+
+/** Newest mtime of the profile directory and its top-level entries; Electron rewrites several on every launch. */
+async function lastTouchedMs(profileDir) {
+  let newest = (await lstat(profileDir)).mtimeMs
+  for (const entry of await readdir(profileDir)) {
+    try {
+      newest = Math.max(newest, (await lstat(path.join(profileDir, entry))).mtimeMs)
+    } catch {}
+  }
+  return newest
 }
 
 async function canonical(filePath) {
@@ -60,6 +74,8 @@ export async function reclaimDevWorktreeProfiles({
   profilesRoot = getWorktreeDevProfilesRoot(),
   repository,
   isAlive = isProcessAlive,
+  trashDir = path.join(homedir(), '.Trash'),
+  now = Date.now(),
   report = console.log
 } = {}) {
   const { commonDirectory, worktrees } = repository ?? (await localRepositoryWorktrees(repoRoot))
@@ -99,9 +115,16 @@ export async function reclaimDevWorktreeProfiles({
       report(`retained dev profile ${JSON.stringify(profileDir)} (a process still uses it)`)
       continue
     }
+    // a missing worktree can also be an unmounted volume or a moved checkout, so wait out a week of disuse
+    if (now - (await lastTouchedMs(profileDir)) < MIN_IDLE_MS) {
+      result.protected += 1
+      report(`retained dev profile ${JSON.stringify(profileDir)} (used in the last 7 days)`)
+      continue
+    }
     if (apply) {
       try {
-        await rm(profileDir, { recursive: true, force: true })
+        await mkdir(trashDir, { recursive: true })
+        await rename(profileDir, path.join(trashDir, `quirky-dev-wt-${name}-${now}`))
       } catch (error) {
         result.protected += 1
         report(`retained dev profile ${JSON.stringify(profileDir)} (${error.message})`)
@@ -110,11 +133,11 @@ export async function reclaimDevWorktreeProfiles({
     }
     result.entries += 1
     report(
-      `${apply ? 'removed' : 'would remove'} dev profile ${JSON.stringify(profileDir)} for removed worktree ${JSON.stringify(marker.repoRoot)}`
+      `${apply ? 'trashed' : 'would trash'} dev profile ${JSON.stringify(profileDir)} for removed worktree ${JSON.stringify(marker.repoRoot)}`
     )
   }
   report(
-    `${apply ? 'Removed' : 'Would remove'} ${result.entries} dev profile(s) of removed worktrees; retained ${result.protected} in use.`
+    `${apply ? 'Trashed' : 'Would trash'} ${result.entries} dev profile(s) of removed worktrees; retained ${result.protected} in use or recently used.`
   )
   return result
 }

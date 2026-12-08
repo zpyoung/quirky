@@ -550,7 +550,7 @@ function prepareDevWebClient() {
   const inputs = captureDevWebClientInputs(repoRoot)
   console.error('[quirky-dev] Building web client for pairing in the background...')
   // pairing reads out/web per request, so build beside Electron; stage then swap so an interrupted build never empties out/web
-  const stagingDir = path.join(repoRoot, 'out', '.web-next')
+  const stagingDir = path.join(repoRoot, 'out', `.web-next-${process.pid}`)
   const build = spawn(
     process.execPath,
     [
@@ -566,6 +566,7 @@ function prepareDevWebClient() {
     { cwd: repoRoot, stdio: 'inherit', env: withRolldownThreadLimit(process.env) }
   )
   webClientBuild = build
+  process.once('exit', () => rmSync(stagingDir, { recursive: true, force: true }))
   try {
     os.setPriority(build.pid, os.constants.priority.PRIORITY_BELOW_NORMAL)
   } catch {
@@ -584,13 +585,26 @@ function prepareDevWebClient() {
       }
       return
     }
+    const outDir = path.dirname(getDevWebClientIndexPath())
+    const previousDir = path.join(repoRoot, 'out', `.web-previous-${process.pid}`)
     try {
-      const outDir = path.dirname(getDevWebClientIndexPath())
-      rmSync(outDir, { recursive: true, force: true })
-      renameSync(stagingDir, outDir)
+      rmSync(previousDir, { recursive: true, force: true })
+      if (existsSync(outDir)) {
+        renameSync(outDir, previousDir)
+      }
+      try {
+        renameSync(stagingDir, outDir)
+      } catch (error) {
+        if (existsSync(previousDir)) {
+          renameSync(previousDir, outDir)
+        }
+        throw error
+      }
+      rmSync(previousDir, { recursive: true, force: true })
       recordDevWebClientInputs(repoRoot, inputs)
       console.error('[quirky-dev] Web client for pairing is ready')
     } catch (error) {
+      rmSync(stagingDir, { recursive: true, force: true })
       console.error(`[quirky-dev] Could not install the web client build: ${error.message}`)
     }
   })

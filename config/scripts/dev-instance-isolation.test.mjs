@@ -1,11 +1,15 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   dropInheritedDevInstanceEnv,
   pickInstancePort,
-  resolveDevProfile
+  releaseDevPort,
+  reserveDevPort,
+  resolveDevCliUserDataPath,
+  resolveDevProfile,
+  writeDevInstanceRecord
 } from './dev-instance-isolation.mjs'
 
 const roots = []
@@ -89,15 +93,67 @@ describe('dropInheritedDevInstanceEnv', () => {
 })
 
 describe('pickInstancePort', () => {
+  const unreserved = { reserve: () => true, release: () => {} }
+
   it('is stable per key and sweeps forward past taken ports', async () => {
     const range = { base: 15200, spread: 200 }
-    const first = await pickInstancePort('worktree-a', range, async () => true)
-    expect(await pickInstancePort('worktree-a', range, async () => true)).toBe(first)
+    const free = { ...unreserved, isFree: async () => true }
+    const first = await pickInstancePort('worktree-a', range, free)
+    expect(await pickInstancePort('worktree-a', range, free)).toBe(first)
     expect(first).toBeGreaterThanOrEqual(15200)
     expect(first).toBeLessThan(15400)
-    expect(await pickInstancePort('worktree-a', range, async (port) => port > first + 1)).toBe(
-      first + 2
-    )
-    expect(await pickInstancePort('worktree-a', range, async () => false)).toBeNull()
+    expect(
+      await pickInstancePort('worktree-a', range, {
+        ...unreserved,
+        isFree: async (port) => port > first + 1
+      })
+    ).toBe(first + 2)
+    expect(
+      await pickInstancePort('worktree-a', range, { ...unreserved, isFree: async () => false })
+    ).toBeNull()
+  })
+
+  it('skips a port another runner has claimed even while it is still unbound', async () => {
+    const range = { base: 15200, spread: 200 }
+    const first = await pickInstancePort('worktree-a', range, {
+      ...unreserved,
+      isFree: async () => true
+    })
+    const picked = await pickInstancePort('worktree-a', range, {
+      isFree: async () => true,
+      reserve: (port) => port !== first,
+      release: () => {}
+    })
+    expect(picked).toBe(first + 1)
+  })
+})
+
+describe('reserveDevPort', () => {
+  it('refuses a port held by a live process and takes over a dead holder', () => {
+    const lockDir = mkdtempSync(path.join(tmpdir(), 'quirky-dev-ports-'))
+    roots.push(lockDir)
+    const lockPath = path.join(lockDir, '15201.pid')
+
+    writeFileSync(lockPath, '999999')
+    expect(reserveDevPort(15201, { lockDir, isAlive: () => true })).toBe(false)
+    expect(reserveDevPort(15201, { lockDir, isAlive: () => false })).toBe(true)
+    expect(readFileSync(lockPath, 'utf8')).toBe(String(process.pid))
+    expect(reserveDevPort(15201, { lockDir, isAlive: () => true })).toBe(true)
+
+    releaseDevPort(15201, { lockDir })
+    expect(existsSync(lockPath)).toBe(false)
+  })
+})
+
+describe('resolveDevCliUserDataPath', () => {
+  it('follows the recorded profile only while its runner is alive', () => {
+    const repoRoot = checkout('linked')
+    const shared = path.join(repoRoot, 'shared-profile')
+    mkdirSync(shared)
+    writeDevInstanceRecord(repoRoot, { userData: shared, profile: 'shared', runnerPid: 4242 })
+    const resolve = (isAlive) => resolveDevCliUserDataPath({ repoRoot, env: { ...env }, isAlive })
+
+    expect(resolve((pid) => pid === 4242)).toBe(shared)
+    expect(path.dirname(resolve(() => false))).toBe(path.join(appSupport, 'quirky-dev-wt'))
   })
 })

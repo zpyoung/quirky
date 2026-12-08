@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { formatTestCommands } from './check-changed.mjs'
+import { buildTasks, formatTestCommands } from './check-changed.mjs'
 import { selectImportingTests } from './check-changed-direct-tests.mjs'
 import {
   collectChangedFiles,
@@ -123,6 +123,36 @@ describe('direct test selection', () => {
       'QUIRKY_ALLOW_LOCAL_TESTS=1 pnpm exec vitest run --config config/vitest.config.ts src/main/store.test.ts',
       'QUIRKY_ALLOW_LOCAL_TESTS=1 pnpm --dir mobile exec vitest run --config vitest.config.ts src/foo.test.ts'
     ])
+  })
+})
+
+describe('task plan', () => {
+  it('keeps typechecks in one serial task and gives each test file its own process', () => {
+    const plan = {
+      typecheckProjects: ['config/tsconfig.node.json'],
+      e2eTypecheck: true,
+      staticAnalysis: false,
+      checks: []
+    }
+    const tasks = buildTasks(repo, plan, {
+      files: [],
+      mergeBase: 'HEAD',
+      maxWorkers: null,
+      tests: { root: ['src/a.test.ts', 'src/b.test.ts'], mobile: ['src/c.test.ts'] }
+    })
+    const typecheckTasks = tasks.filter((task) =>
+      task.steps.some((step) => step.label?.startsWith('typecheck'))
+    )
+    expect(typecheckTasks).toHaveLength(1)
+    expect(typecheckTasks[0].steps.map((step) => step.label)).toEqual([
+      'typecheck (tsconfig.node)',
+      'typecheck (e2e)'
+    ])
+    const testSteps = tasks.find((task) => task.name === 'unit tests').steps
+    expect(
+      testSteps.filter((step) => step.label?.includes('vitest')).map((step) => step.label)
+    ).toEqual(['mobile vitest src/c.test.ts', 'vitest src/a.test.ts', 'vitest src/b.test.ts'])
+    expect(testSteps.at(-1).args.at(-1)).toBe('src/b.test.ts')
   })
 })
 

@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { isProcessAlive } from './remote-agent-session-process-cleanup.mjs'
 
 export const SHARED_DEV_PROFILE_DIR_NAME = 'quirky-dev'
 // Why the "quirky-dev" prefix: CLI/orchestration dev-mode checks match "quirky-dev" in QUIRKY_USER_DATA_PATH.
@@ -137,8 +139,12 @@ export function readDevInstanceRecord(repoRoot) {
   }
 }
 
-/** The CLI follows the profile its worktree's dev app last used, so `--shared-profile` runs stay reachable. */
-export function resolveDevCliUserDataPath({ repoRoot, env = process.env }) {
+/** The CLI follows the profile of its worktree's running dev app, so `--shared-profile` runs stay reachable. */
+export function resolveDevCliUserDataPath({
+  repoRoot,
+  env = process.env,
+  isAlive = isProcessAlive
+}) {
   dropInheritedDevInstanceEnv(env, repoRoot)
   if (env.QUIRKY_DEV_USER_DATA_PATH || env.QUIRKY_DEV_PROFILE) {
     return resolveDevProfile({ repoRoot, instanceKey: env.QUIRKY_DEV_INSTANCE_KEY, env })
@@ -146,7 +152,13 @@ export function resolveDevCliUserDataPath({ repoRoot, env = process.env }) {
   }
   const record = readDevInstanceRecord(repoRoot)
   // Custom profiles are often temporary; they keep requiring an explicit QUIRKY_DEV_USER_DATA_PATH.
-  if (record && record.profile !== 'custom' && existsSync(record.userData)) {
+  if (
+    record &&
+    record.profile !== 'custom' &&
+    Number.isInteger(record.runnerPid) &&
+    isAlive(record.runnerPid) &&
+    existsSync(record.userData)
+  ) {
     return record.userData
   }
   return resolveDevProfile({ repoRoot, instanceKey: env.QUIRKY_DEV_INSTANCE_KEY, env }).userDataPath
@@ -172,14 +184,85 @@ export async function isPortFree(port) {
   return (await canListen(port, '127.0.0.1')) && (await canListen(port, '::1'))
 }
 
-/** Deterministic per key so restarts reuse a port; sweeps forward when it is taken. */
-export async function pickInstancePort(seedKey, { base, spread }, isFree = isPortFree) {
+export function getDevPortLockDir() {
+  return path.join(tmpdir(), 'quirky-dev-ports')
+}
+
+const heldPortLocks = new Set()
+
+function releaseHeldPortLocks() {
+  for (const lockPath of heldPortLocks) {
+    try {
+      if (readFileSync(lockPath, 'utf8') === String(process.pid)) {
+        rmSync(lockPath, { force: true })
+      }
+    } catch {}
+  }
+  heldPortLocks.clear()
+}
+
+/**
+ * Claims `port` for this process across concurrent dev runners until it exits.
+ * Returns false while another live process holds the claim; a dead holder's claim is taken over.
+ */
+export function reserveDevPort(
+  port,
+  { lockDir = getDevPortLockDir(), isAlive = isProcessAlive } = {}
+) {
+  mkdirSync(lockDir, { recursive: true, mode: 0o700 })
+  const lockPath = path.join(lockDir, `${port}.pid`)
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      writeFileSync(lockPath, String(process.pid), { flag: 'wx', mode: 0o600 })
+      if (heldPortLocks.size === 0) {
+        process.once('exit', releaseHeldPortLocks)
+      }
+      heldPortLocks.add(lockPath)
+      return true
+    } catch (error) {
+      if (error?.code !== 'EEXIST') {
+        throw error
+      }
+    }
+    let holder = Number.NaN
+    try {
+      holder = Number.parseInt(readFileSync(lockPath, 'utf8'), 10)
+    } catch {}
+    if (holder === process.pid) {
+      return true
+    }
+    if (Number.isInteger(holder) && isAlive(holder)) {
+      return false
+    }
+    rmSync(lockPath, { force: true })
+  }
+  return false
+}
+
+export function releaseDevPort(port, { lockDir = getDevPortLockDir() } = {}) {
+  const lockPath = path.join(lockDir, `${port}.pid`)
+  if (heldPortLocks.delete(lockPath)) {
+    rmSync(lockPath, { force: true })
+  }
+}
+
+/** Deterministic per key so restarts reuse a port; sweeps past ports that are taken or claimed by another runner. */
+export async function pickInstancePort(
+  seedKey,
+  { base, spread },
+  { isFree = isPortFree, reserve = reserveDevPort, release = releaseDevPort } = {}
+) {
   const seed = Number.parseInt(createHash('sha1').update(seedKey).digest('hex').slice(0, 8), 16)
   const start = base + (seed % spread)
   for (let offset = 0; offset < PORT_SWEEP; offset++) {
-    if (await isFree(start + offset)) {
-      return start + offset
+    const port = start + offset
+    if (!reserve(port)) {
+      continue
     }
+    if (await isFree(port)) {
+      return port
+    }
+    release(port)
   }
   return null
 }
