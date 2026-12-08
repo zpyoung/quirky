@@ -47,6 +47,8 @@ export type CodexNonUserOrigin = {
 // draws the same line: everything else, spawn records included, gets the
 // treatment a real agent session gets.
 const NON_USER_SOURCE_TAGS = new Set(['subagent', 'internal'])
+// Other thread_source values are client feature labels (e.g. Codex Desktop `automation`) on top-level threads.
+const NON_USER_THREAD_SOURCES = new Set(['subagent', 'guardian_review', 'memory_consolidation'])
 
 /**
  * Read a `session_meta` payload's non-user origin, or null for a user thread.
@@ -63,13 +65,13 @@ export function readCodexNonUserOrigin(
   const threadSource = extractString(payload.thread_source) ?? extractString(payload.threadSource)
   const outerTag = readCodexUnionTag(payload.source)
   const nonUserSource = outerTag && NON_USER_SOURCE_TAGS.has(outerTag.kind) ? outerTag : null
-  if (threadSource) {
-    // A stated thread_source is the provider's own verdict, so it outranks
-    // `source` even when the two disagree.
-    if (threadSource.toLowerCase() === 'user') {
-      return null
-    }
-  } else if (!nonUserSource) {
+  const normalizedThreadSource = threadSource?.toLowerCase()
+  // A stated thread_source is the provider's own verdict, so it outranks
+  // `source` even when the two disagree.
+  if (normalizedThreadSource === 'user') {
+    return null
+  }
+  if (!nonUserSource && !NON_USER_THREAD_SOURCES.has(normalizedThreadSource ?? '')) {
     return null
   }
   const innerTag = readCodexUnionTag(nonUserSource?.content)
