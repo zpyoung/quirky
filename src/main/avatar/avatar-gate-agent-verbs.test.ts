@@ -1,11 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { AvatarGateError } from './avatar-gate'
+import { CHAT_SESSION, REQUEST_ID, chatWithToolRequest } from './avatar-gate.approval-fixture'
 import {
+  BILLING_WORKTREE,
   REMOTE_HOST,
   SESSION_ID,
   createGateHarness,
   inboxItem,
+  inboxTurn,
   userTurn
 } from './avatar-gate.test-fixture'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
@@ -266,6 +269,205 @@ describe('avatar.check', () => {
       }
     })
     expect(covered.result).toMatchObject({ outcome: 'would-run', rule: rule.id })
+  })
+})
+
+type Harness = ReturnType<typeof createGateHarness>
+
+async function check(harness: Harness, args: { verb: string; args: unknown; host?: string }) {
+  const { result } = await harness.gate.invoke(SESSION_ID, { verb: 'avatar.check', args })
+  return result
+}
+
+function untouched(harness: Harness, logRows: number): void {
+  expect(harness.floor.holds).toEqual([])
+  expect(harness.rpc.mutations()).toEqual([])
+  expect(harness.stores.log.list({}).length).toBe(logRows)
+}
+
+describe('avatar.check as a dry run', () => {
+  const approve = (decision: 'approve' | 'deny') => ({
+    verb: 'approval.respond',
+    args: {
+      request: { kind: 'chat', sessionId: CHAT_SESSION, requestId: REQUEST_ID },
+      decision
+    }
+  })
+
+  it('judges an approval by the command it approves, and sends nothing', async () => {
+    const harness = createGateHarness(userTurn('check on the billing-api agent'))
+    const world = chatWithToolRequest(harness, {
+      detail: JSON.stringify({ command: 'git status' })
+    })
+    const rows = harness.stores.log.list({}).length
+
+    expect(await check(harness, approve('approve'))).toMatchObject({ outcome: 'would-run' })
+    world.request.body.detail = JSON.stringify({ command: 'git push --force' })
+    expect(await check(harness, approve('approve'))).toMatchObject({
+      outcome: 'would-hold',
+      reasons: ['approved-action']
+    })
+    expect(await check(harness, approve('deny'))).toMatchObject({ outcome: 'would-run' })
+    untouched(harness, rows)
+  })
+
+  it('reports the rule that lifts a hold and what it lifts, and what still holds', async () => {
+    const harness = createGateHarness(
+      userTurn('remove the billing worktree', { screenWorktreeId: BILLING_WORKTREE })
+    )
+    harness.destructive.add('worktree.rm')
+    const rule = harness.stores.rules.add(
+      {
+        text: 'remove merged worktrees',
+        kind: 'action',
+        action: { verb: 'worktree.rm', effect: 'allowFloor', condition: 'merged' },
+        scope: { kind: 'repo', id: 'repo-billing' }
+      },
+      'user'
+    )
+    const state = (ahead: number) => {
+      harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'git.status', () => ({
+        upstreamStatus: { hasUpstream: true, ahead }
+      }))
+      harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'worktree.ps', () => ({
+        worktrees: [
+          { worktreeId: BILLING_WORKTREE, path: '/work/billing', linkedPR: { state: 'merged' } }
+        ]
+      }))
+    }
+    const rows = harness.stores.log.list({}).length
+    const call = { verb: 'worktree.rm', args: { worktree: BILLING_WORKTREE } }
+
+    state(0)
+    expect(await check(harness, call)).toMatchObject({
+      outcome: 'would-run',
+      rule: rule.id,
+      liftedReasons: ['destructive']
+    })
+    state(3)
+    expect(await check(harness, call)).toMatchObject({
+      outcome: 'would-hold',
+      reasons: ['irreversible'],
+      rule: rule.id
+    })
+    untouched(harness, rows)
+  })
+
+  it('prepares a read, so a bad call is refused as the gate would refuse it', async () => {
+    const harness = createGateHarness(userTurn('look at the automation'))
+    expect(await check(harness, { verb: 'automation.show', args: {} })).toMatchObject({
+      outcome: 'would-refuse',
+      code: 'invalid_args'
+    })
+    expect(await check(harness, { verb: 'status.get', args: {} })).toMatchObject({
+      outcome: 'would-run',
+      reasons: []
+    })
+    expect(harness.rpc.calls).toEqual([])
+  })
+
+  it('answers for the host the call names', async () => {
+    const harness = createGateHarness(userTurn('remove it on the other mac'))
+    const rows = harness.stores.log.list({}).length
+    const call = { verb: 'worktree.rm', args: { worktree: BILLING_WORKTREE } }
+
+    expect(await check(harness, { ...call, host: 'env-unknown' })).toMatchObject({
+      outcome: 'would-refuse',
+      code: 'host_not_paired'
+    })
+    const paired = await check(harness, { ...call, host: REMOTE_HOST })
+    expect(paired).toMatchObject({ outcome: 'would-hold' })
+    expect(harness.rpc.calls.some((rpcCall) => rpcCall.hostId === REMOTE_HOST)).toBe(true)
+    untouched(harness, rows)
+  })
+
+  it('computes the hold of an in-host verb without sending or removing anything', async () => {
+    const messageLiaison = vi.fn(async () => {})
+    const harness = createGateHarness(inboxTurn([]), { messageLiaison })
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'workstream.get', () => ({
+      workstream: { id: 'ws1', members: [] }
+    }))
+    const narrowing = harness.stores.rules.add(
+      {
+        text: 'never merge',
+        kind: 'action',
+        action: { verb: 'hostedReview.merge', effect: 'refuse' },
+        scope: { kind: 'global', id: null }
+      },
+      'user'
+    )
+    const rows = harness.stores.log.list({}).length
+
+    expect(
+      await check(harness, {
+        verb: 'liaison_message',
+        args: { workstreamId: 'ws1', text: 'hi' }
+      })
+    ).toMatchObject({ outcome: 'would-hold', reasons: ['out-of-scope'] })
+    expect(
+      await check(harness, { verb: 'avatar_rule_remove', args: { ruleId: narrowing.id } })
+    ).toMatchObject({ outcome: 'would-refuse', code: 'avatar_verb_refused' })
+    expect(
+      await check(harness, { verb: 'avatar_directive', args: { text: 'be brief' } })
+    ).toMatchObject({ outcome: 'would-run', reasons: [] })
+
+    harness.session.turn = userTurn('forget the rule')
+    expect(
+      await check(harness, { verb: 'avatar_rule_remove', args: { ruleId: narrowing.id } })
+    ).toMatchObject({ outcome: 'would-hold', reasons: ['rule-removal'] })
+    expect(messageLiaison).not.toHaveBeenCalled()
+    expect(harness.stores.rules.get(narrowing.id)).not.toBeNull()
+    untouched(harness, rows)
+  })
+
+  it('reports a rule that refuses an in-host verb', async () => {
+    const harness = createGateHarness(userTurn('settle it'))
+    harness.stores.rules.add(
+      {
+        text: 'never settle for me',
+        kind: 'action',
+        action: { verb: 'avatar_settle', effect: 'refuse' },
+        scope: { kind: 'global', id: null }
+      },
+      'user'
+    )
+    const item = harness.stores.inbox.save(
+      inboxItem({ kind: 'loop-paused', holdKey: 'loop:loop-billing:paused' })
+    )
+    expect(
+      await check(harness, {
+        verb: 'avatar_settle',
+        args: { itemId: item.id, ruleId: 'rule', answer: { optionId: 'resume' } }
+      })
+    ).toMatchObject({ outcome: 'would-refuse', code: 'avatar_rule_refused' })
+  })
+})
+
+describe('workstream.rule', () => {
+  const call = {
+    verb: 'workstream.rule',
+    args: { op: 'add', id: 'ws1', text: 'Hold the merge until QA signs off' }
+  }
+  const MESSAGE =
+    "Workstream rules are set by you or the workstream's liaison; ask the liaison with liaison_message."
+
+  it('is refused up front with a pointer to the liaison, before the host is asked', async () => {
+    const harness = createGateHarness(userTurn('add a standing rule'))
+    const error = await refusal(harness.gate.invoke(SESSION_ID, call))
+
+    expect(error.code).toBe('avatar_verb_refused')
+    expect(error.message).toBe(MESSAGE)
+    expect(harness.floor.holds).toEqual([])
+    expect(harness.rpc.mutations()).toEqual([])
+  })
+
+  it('is reported the same way by avatar.check', async () => {
+    const harness = createGateHarness(userTurn('add a standing rule'))
+    expect(await check(harness, call)).toEqual({
+      outcome: 'would-refuse',
+      code: 'avatar_verb_refused',
+      message: MESSAGE
+    })
   })
 })
 

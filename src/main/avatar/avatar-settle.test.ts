@@ -662,6 +662,43 @@ describe('rules that lift the floor', () => {
     expect(rule.text).toContain('Only for command `pnpm test`.')
   })
 
+  it('says what prompted a proposal when the turn read an agent, naming the newest read', async () => {
+    const added = await settlement.run(
+      'avatar_rule_add',
+      {
+        text: 'approve pnpm test in billing-api',
+        kind: 'action',
+        action: {
+          verb: 'approval.respond',
+          effect: 'allowFloor',
+          pattern: { kind: 'command', value: 'pnpm test' }
+        },
+        scope: { kind: 'repo', id: 'repo-billing' }
+      },
+      { sessionId: 's', turn: null, agentReads: ['chat chat-1', 'terminal term-9'] }
+    )
+    const { rule } = z.object({ rule: z.custom<AvatarRule>() }).parse(added)
+
+    expect(rule.text).toBe(
+      'approve pnpm test in billing-api Only for command `pnpm test`. Proposed after reading terminal term-9.'
+    )
+  })
+
+  it('adds no provenance to a rule proposed in a turn that read no agent', async () => {
+    const added = await settlement.run(
+      'avatar_rule_add',
+      {
+        text: 'restart paused loops',
+        kind: 'judgment',
+        scope: { kind: 'global', id: null },
+        coversKinds: ['loop-paused']
+      },
+      { sessionId: 's', turn: null, agentReads: [] }
+    )
+    const { rule } = z.object({ rule: z.custom<AvatarRule>() }).parse(added)
+    expect(rule.text).toBe('restart paused loops')
+  })
+
   it('says a worktree removal rule never removes unmerged work (SC-13)', async () => {
     const added = await settlement.run(
       'avatar_rule_add',

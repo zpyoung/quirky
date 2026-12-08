@@ -30,15 +30,15 @@ const HEIMDALL_DETAIL = z.looseObject({
 const WORKER_LIST = z.looseObject({
   workers: z.array(
     z.looseObject({
-      dispatchId: z.string().optional(),
-      id: z.string().optional(),
-      status: z.string().optional(),
-      liveness: z.string().optional()
+      dispatchId: z.string(),
+      workerState: z.string().optional(),
+      terminalState: z.string().nullish()
     })
   )
 })
 
-const STOPPED_STATES: readonly string[] = ['exited', 'stopped', 'done', 'failed', 'abandoned']
+const SETTLED_WORKER_STATES: readonly string[] = ['succeeded', 'failed', 'stopped', 'abandoned']
+const STOPPED_TERMINAL_STATES: readonly string[] = ['reclaimable', 'released']
 
 async function attempt(read: () => Promise<RemovalConditionFacts>): Promise<RemovalConditionFacts> {
   try {
@@ -95,10 +95,14 @@ export function readRemovalConditions(
       return attempt(async () => {
         const list = WORKER_LIST.parse(await rpc.call(hostId, 'orchestration.workerList', {}))
         const worker = list.workers.find(
-          (candidate) => (candidate.dispatchId ?? candidate.id) === dispatch.data.dispatch
+          (candidate) => candidate.dispatchId === dispatch.data.dispatch
         )
-        const state = worker?.liveness ?? worker?.status
-        return { stopped: state !== undefined && STOPPED_STATES.includes(state) }
+        const settled =
+          worker?.workerState !== undefined && SETTLED_WORKER_STATES.includes(worker.workerState)
+        const released =
+          typeof worker?.terminalState === 'string' &&
+          STOPPED_TERMINAL_STATES.includes(worker.terminalState)
+        return { stopped: settled || released }
       })
     }
     default:

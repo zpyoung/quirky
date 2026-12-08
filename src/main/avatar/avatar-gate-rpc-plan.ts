@@ -31,7 +31,7 @@ import {
 } from './avatar-chat-requests'
 import { matchesPattern, patternScriptDigest } from './avatar-command-pattern'
 import type { AvatarFloorReason } from './avatar-floor-hold'
-import { AvatarGateError } from './avatar-gate-contract'
+import { AvatarGateError, WORKSTREAM_RULE_REFUSAL } from './avatar-gate-contract'
 import { needsVerifiedHold, removalOrSettingsDisplay } from './avatar-gate-verified'
 import type { AvatarGateServices, AvatarHoldCard, CallFrame } from './avatar-gate-services'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
@@ -92,6 +92,8 @@ export type RpcPlan = {
   reasons: AvatarFloorReason[]
   /** The `allowFloor` rule that lifted reasons for this call, or null. */
   liftedRuleId: string | null
+  /** The reasons that rule lifted. */
+  liftedReasons: AvatarFloorReason[]
   /** The allow rule that applies to the verb here, or null. */
   actionRuleId: string | null
   releaseItem: InboxItem | null
@@ -274,6 +276,9 @@ export async function planRpcCall(
   if (call.refusal !== null) {
     throw svc.refuse(frame, 'avatar_verb_refused', call.refusal)
   }
+  if (verb.name === 'workstream.rule') {
+    throw svc.refuse(frame, 'avatar_verb_refused', WORKSTREAM_RULE_REFUSAL)
+  }
   if (REMOTE_AGENT_VERBS.has(verb.name) && frame.hostId !== AVATAR_LOCAL_HOST_ID) {
     await requireAgentCapability(deps.rpc, frame.hostId).catch((error: unknown) => {
       throw error instanceof AvatarGateError
@@ -305,7 +310,9 @@ export async function planRpcCall(
   const rules = deps.stores.rules.listActive()
 
   const reasons: AvatarFloorReason[] = []
-  if (deps.isDestructive(call.method, call.params) || call.destructive) {
+  const methodDestructive =
+    verb.name !== 'approval.respond' && deps.isDestructive(call.method, call.params)
+  if (methodDestructive || call.destructive) {
     reasons.push('destructive')
   }
   const ruleAddedIrreversible = ruleAddsIrreversible(rules, verb.name, context)
@@ -346,7 +353,7 @@ export async function planRpcCall(
     reasons.push('approved-action')
   }
 
-  const liftedRuleId = await liftReasons({
+  const lift = await liftReasons({
     svc,
     verbName: verb.name,
     call,
@@ -375,7 +382,17 @@ export async function planRpcCall(
       display: await verifiedDisplay(svc, frame, verb.name, call, resolved, targetState, approval)
     }
   }
-  return { call, resolved, reasons, liftedRuleId, actionRuleId, releaseItem, card, approval }
+  return {
+    call,
+    resolved,
+    reasons,
+    liftedRuleId: lift?.ruleId ?? null,
+    liftedReasons: lift?.reasons ?? [],
+    actionRuleId,
+    releaseItem,
+    card,
+    approval
+  }
 }
 
 function approvalHolds(call: PreparedAvatarCall, approval: ReadApproval): boolean {
@@ -402,7 +419,7 @@ async function liftReasons(input: {
   ruleAddedIrreversible: boolean
   hostId: string
   reasons: AvatarFloorReason[]
-}): Promise<string | null> {
+}): Promise<{ ruleId: string; reasons: AvatarFloorReason[] } | null> {
   const { svc, verbName, reasons } = input
   const liftable: readonly string[] = LIFTABLE[verbName] ?? []
   if (!reasons.some((reason) => liftable.includes(reason))) {
@@ -437,10 +454,9 @@ async function liftReasons(input: {
   const lifts = (reason: AvatarFloorReason): boolean =>
     liftable.includes(reason) &&
     (reason !== 'irreversible' || (mergedOnly && !input.ruleAddedIrreversible))
-  const kept = reasons.filter((reason) => !lifts(reason))
-  const lifted = kept.length !== reasons.length
-  reasons.splice(0, reasons.length, ...kept)
-  return lifted ? rule.id : null
+  const lifted = reasons.filter(lifts)
+  reasons.splice(0, reasons.length, ...reasons.filter((reason) => !lifts(reason)))
+  return lifted.length === 0 ? null : { ruleId: rule.id, reasons: lifted }
 }
 
 async function verifiedDisplay(
