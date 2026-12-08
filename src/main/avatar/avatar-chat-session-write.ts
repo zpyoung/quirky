@@ -29,6 +29,8 @@ const CHAT_PAGE = z.looseObject({
     })
   )
 })
+/** `agentSession.history`'s answer; a reset (`ok: false`) is not a page to write against. */
+const CHAT_HISTORY_RESULT = z.looseObject({ ok: z.literal(true), page: CHAT_PAGE })
 const CHAT_WRITE_RESULT = z.looseObject({
   ok: z.boolean(),
   refusal: z.looseObject({ message: z.string().optional() }).optional()
@@ -52,7 +54,7 @@ async function findChatPrompt(
     if (row !== undefined || page.hasOlder !== true || page.window === undefined) {
       return row
     }
-    const older = CHAT_PAGE.safeParse(
+    const older = CHAT_HISTORY_RESULT.safeParse(
       await run(hostId, 'agentSession.history', {
         sessionId,
         direction: 'before',
@@ -63,7 +65,7 @@ async function findChatPrompt(
     if (!older.success) {
       fail('chat-unreadable', `Couldn't read chat ${sessionId}.`)
     }
-    page = older.data
+    page = older.data.page
   }
 }
 
@@ -84,22 +86,23 @@ export async function writeChatSession(
     prompt?: { itemId: string; kinds: readonly string[] }
   }
 ): Promise<void> {
-  const page = CHAT_PAGE.safeParse(
+  const history = CHAT_HISTORY_RESULT.safeParse(
     await run(hostId, 'agentSession.history', {
       sessionId,
       direction: 'tail',
       limit: CHAT_PAGE_LIMIT
     })
   )
-  if (!page.success || page.data.fence === undefined) {
+  if (!history.success || history.data.page.fence === undefined) {
     fail('chat-unreadable', `Couldn't read chat ${sessionId}.`)
   }
-  const fence = page.data.fence
+  const page = history.data.page
+  const fence = history.data.page.fence
   let fields = write.fields
   let fingerprintMethod = write.fingerprintMethod
   if (write.prompt !== undefined) {
     const { itemId, kinds } = write.prompt
-    const prompt = await findChatPrompt(run, hostId, sessionId, page.data, itemId)
+    const prompt = await findChatPrompt(run, hostId, sessionId, page, itemId)
     if (
       prompt === undefined ||
       !kinds.includes(prompt.body.kind) ||

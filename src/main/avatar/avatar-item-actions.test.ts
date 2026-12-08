@@ -25,10 +25,13 @@ function historyRunner(rows: Row[], pageSize: number) {
     const end = p.direction === 'tail' ? rows.length : (p.cursor?.sequence ?? 0)
     const start = Math.max(0, end - pageSize)
     return {
-      fence: 1,
-      items: rows.slice(start, end),
-      hasOlder: start > 0,
-      window: { nextCursor: { epoch: 'e', sequence: start } }
+      ok: true,
+      page: {
+        fence: 1,
+        items: rows.slice(start, end),
+        hasOlder: start > 0,
+        window: { nextCursor: { epoch: 'e', sequence: start } }
+      }
     }
   }
   return { run, calls }
@@ -60,6 +63,30 @@ describe('writeChatSession prompt lookup', () => {
       'before',
       'agentSession.respondToApproval'
     ])
+  })
+
+  it('writes against the fence of the history result envelope', async () => {
+    const { run, calls } = historyRunner(filler, 200)
+    await writeChatSession(run, 'local', 's1', {
+      method: 'agentSession.cancel',
+      fingerprintMethod: 'agentSession.cancel',
+      fields: {}
+    })
+    expect(calls.map((call) => call.direction ?? call.method)).toEqual([
+      'tail',
+      'agentSession.cancel'
+    ])
+  })
+
+  it('refuses a history reset as unreadable', async () => {
+    const run = async (): Promise<unknown> => ({ ok: false, reset: 'epoch', page: { fence: 1 } })
+    await expect(
+      writeChatSession(run, 'local', 's1', {
+        method: 'agentSession.cancel',
+        fingerprintMethod: 'agentSession.cancel',
+        fields: {}
+      })
+    ).rejects.toMatchObject({ reason: 'chat-unreadable' })
   })
 
   it('reports the prompt gone once history is exhausted', async () => {
