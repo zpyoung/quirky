@@ -52,11 +52,14 @@ export async function readClipboardCopiedFilePaths(
 ): Promise<string[]> {
   try {
     const uriList = await clipboard.readBuffer('text/uri-list')
-    if (uriList.length > 0) {
-      return clipboardFilePathsFromUriList(uriList)
-    }
+    const uriPaths = uriList.length > 0 ? clipboardFilePathsFromUriList(uriList) : []
     if (platform === 'darwin') {
-      return await readMacCopiedFilePaths(clipboard)
+      // Finder can expose only the first file, or file reference URLs, in text/uri-list.
+      const macPaths = await readMacCopiedFilePaths(clipboard)
+      return macPaths.length > uriPaths.length ? macPaths : uriPaths
+    }
+    if (uriPaths.length > 0) {
+      return uriPaths
     }
     if (platform === 'win32') {
       const filePath = readWindowsCopiedFilePath({
