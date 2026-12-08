@@ -39,7 +39,9 @@ function shownHoldText(value: AvatarFloorHold): string {
       })
     )
   })
-  const text = renderer!.root.find((node) => node.type === 'Text' && node.props.selectable === true)
+  const text = renderer!.root.find(
+    (node) => String(node.type) === 'Text' && node.props.selectable === true
+  )
   return text.props.children
 }
 
