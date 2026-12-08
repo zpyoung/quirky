@@ -4,6 +4,7 @@ import type { NeedsYouItem } from '../../../src/shared/needs-you/needs-you-types
 import { colors } from '../theme/mobile-theme'
 import { NeedsYouButton } from './NeedsYouButton'
 import type { NeedsYouAnswer } from './needs-you-operations'
+import { itemTitle } from './needs-you-item-text'
 import { needsYouStyles as styles } from './needs-you-styles'
 
 const DENYING_OPTION = /^(deny|reject|no|stop)$/i
@@ -20,7 +21,8 @@ function optionLabel(item: NeedsYouItem, id: string, fallback: string): string {
 /**
  * The answer controls an item's shape calls for: its options, approve and reject, or allow and
  * deny. Items answered at their source get none. `namedAffirmative` is the floor detail's destructive
- * button, which names the action instead of saying Approve.
+ * button, which names the action (the item's own approve label, else its title) instead of saying
+ * Approve.
  */
 export function NeedsYouAnswerControls({
   item,
@@ -91,7 +93,7 @@ export function NeedsYouAnswerControls({
         <View style={styles.controls}>
           <View style={styles.actions}>
             <NeedsYouButton
-              label={optionLabel(item, 'approve', 'Approve')}
+              label={optionLabel(item, 'approve', namedAffirmative ? itemTitle(item) : 'Approve')}
               disabled={busy}
               tone={namedAffirmative ? 'destructive' : 'primary'}
               onPress={() => onAnswer({ optionId: 'approve' })}

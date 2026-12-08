@@ -80,7 +80,7 @@ function entryFor(worktree: Worktree, state: NeedsYouSelectorState): NeedsYouEnt
   const summary = selectWorktreeAgentActivitySummary(state, worktree.id)
   const ledgerWaiting = ledgerWaitingFor(worktree, state)
   return toNeedsYouEntry({
-    smartTier: worktree.smartTier,
+    smartTier: ledgerWaiting === null ? worktree.smartTier : undefined,
     hasPermissionRequest: ledgerWaiting === null ? summary.hasPermission : false,
     hasPendingAsk:
       ledgerWaiting === null ? selectWorktreeHasPendingAsk(state, worktree.id) : ledgerWaiting,

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  AVATAR_DELIVERY_DEADLINE_MS,
   AVATAR_RESOLVED_ITEM_RETENTION_MS,
   type InboxItemInput
 } from '../../shared/avatar/avatar-types'
@@ -196,6 +197,24 @@ describe('NeedsYouLedger', () => {
     ledger.claim(item?.id ?? '', first)
     ledger.unclaim(item?.id ?? '', first)
 
+    expect(
+      ledger.claim(item?.id ?? '', { by: 'you', surface: 'phone', at: START + 1 }).status
+    ).toBe('claimed')
+  })
+
+  it('gives a claim back after the hold delivered the claimed item while its action ran', () => {
+    const { ledger, holdFor, stores } = ledgerHost()
+    holdFor()
+    ledger.record(loopCap())
+    const [item] = ledger.snapshot()
+    const first = { by: 'you', surface: 'desktop', at: START } as const
+
+    ledger.claim(item?.id ?? '', first)
+    vi.advanceTimersByTime(AVATAR_DELIVERY_DEADLINE_MS + 1)
+    expect(stores.inbox.get(item?.id ?? '')).toMatchObject({ state: 'delivered-direct' })
+    ledger.unclaim(item?.id ?? '', first)
+
+    expect(stores.inbox.get(item?.id ?? '')?.resolution ?? null).toBeNull()
     expect(
       ledger.claim(item?.id ?? '', { by: 'you', surface: 'phone', at: START + 1 }).status
     ).toBe('claimed')

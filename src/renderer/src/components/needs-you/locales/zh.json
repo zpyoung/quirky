@@ -87,6 +87,7 @@
       },
       "fixPrompt": "这些检查在此分支上失败。请找出原因并修复。\n\n{{checks}}",
       "askAgentToFix": "请智能体修复",
+      "failedChecksUnknown": "打开 PR 查看哪些检查失败",
       "done": "完成",
       "late": {
         "phone": "已在手机上回答。",
