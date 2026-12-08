@@ -67,7 +67,8 @@ export async function resolveWorktreeStartupDraftAgent(
   try {
     // Why: startup-draft fallback can run from sparse runtime launch envs too.
     detected = await detectAgentsOnHost(
-      sshConnectionId ? { kind: 'ssh', connectionId: sshConnectionId } : { kind: 'local' }
+      sshConnectionId ? { kind: 'ssh', connectionId: sshConnectionId } : { kind: 'local' },
+      { disabledTuiAgents: settings.disabledTuiAgents }
     )
   } catch {
     detected = []

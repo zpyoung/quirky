@@ -10,6 +10,7 @@ import type {
   AgentLaunchParams,
   AgentLaunchWireParams
 } from '../../../../shared/rpc-contract/agent-launch-params'
+import { assertTuiAgentLaunchEnabled } from '../../../agent-launch/disabled-agent-launch-refusal'
 import { resolveChatLaunchEngine } from './agent-launch-chat-engine'
 import type { EarlyAgentLaunchTab } from './agent-launch-tab-publication'
 
@@ -94,6 +95,13 @@ export async function resolveUnlaunchedIntent(
   early: EarlyAgentLaunchTab | null
 ): Promise<AgentLaunchIntent> {
   const params = resolveChatLaunchEngine(wire, runtime)
+  // Before any workspace exists; a reused terminal already runs its agent, so only new launches refuse.
+  if (!params.reuseTerminal) {
+    assertTuiAgentLaunchEnabled(
+      params.agent,
+      runtime.requireStore().getSettings().disabledTuiAgents
+    )
+  }
   if (params.reuseTerminal || params.target.kind === 'create-worktree') {
     assertOpenCodeModelLaunchPreferencesAbsent(params.agent, params.sessionOptions)
   }

@@ -105,6 +105,21 @@ describe('preflight', () => {
     })
   })
 
+  it('does not probe or report an agent disabled in Settings, yet still detects it by default', async () => {
+    Object.defineProperty(process, 'platform', { value: 'darwin' })
+    isCommandOnLocalPathMock.mockImplementation(async (command: string) =>
+      ['claude', 'kiro-cli'].includes(command)
+    )
+    await expect(
+      detectInstalledAgents(undefined, { disabledTuiAgents: ['kiro'] })
+    ).resolves.toEqual(['claude'])
+    expect(isCommandOnLocalPathMock.mock.calls.map(([command]) => command)).not.toContain(
+      'kiro-cli'
+    )
+
+    await expect(detectInstalledAgents()).resolves.toEqual(['claude', 'kiro'])
+  })
+
   it('only reports agents when which/where resolves to a real executable path', async () => {
     execFileAsyncMock.mockImplementation(async (command, args) => {
       if (command !== 'which') {

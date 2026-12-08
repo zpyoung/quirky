@@ -26,8 +26,11 @@ import {
 import {
   getTuiAgentDetectionProbeCommands,
   KNOWN_TUI_AGENT_DETECTION_COMMANDS,
-  resolveDetectedTuiAgentIds
+  resolveDetectedTuiAgentIds,
+  type TuiAgentDetectionCommand
 } from '../../shared/tui-agent-detection-commands'
+import { normalizeDisabledTuiAgents } from '../../shared/tui-agent-selection'
+import type { TuiAgent } from '../../shared/tui-agent'
 import { detectAgentCommandsOnHost } from './agent-command-detection'
 export { detectAgentCommandsOnHost } from './agent-command-detection'
 
@@ -82,23 +85,41 @@ async function detectCommandRuntime(command: string): Promise<CommandRuntime> {
     : { installed: false }
 }
 
-export async function detectInstalledAgents(context?: PreflightRuntimeContext): Promise<string[]> {
-  const commands = getTuiAgentDetectionProbeCommands(
-    KNOWN_TUI_AGENT_DETECTION_COMMANDS,
-    process.platform
-  )
+export type InstalledAgentDetectionOptions = {
+  /** Agents disabled in Settings → Agents. Background callers skip probing them entirely. */
+  disabledTuiAgents?: readonly TuiAgent[]
+}
+
+function activeDetectionCommands(
+  options?: InstalledAgentDetectionOptions
+): TuiAgentDetectionCommand[] {
+  const disabled = new Set(normalizeDisabledTuiAgents(options?.disabledTuiAgents))
+  if (disabled.size === 0) {
+    return KNOWN_TUI_AGENT_DETECTION_COMMANDS
+  }
+  // A disabled agent is not a detection result even when another agent probes the same command.
+  return KNOWN_TUI_AGENT_DETECTION_COMMANDS.filter((command) => !disabled.has(command.id))
+}
+
+export async function detectInstalledAgents(
+  context?: PreflightRuntimeContext,
+  options?: InstalledAgentDetectionOptions
+): Promise<string[]> {
+  const commands = activeDetectionCommands(options)
+  const probeCommands = getTuiAgentDetectionProbeCommands(commands, process.platform)
   return resolveDetectedTuiAgentIds(
-    KNOWN_TUI_AGENT_DETECTION_COMMANDS,
-    await detectAgentCommandsOnHost(commands, { context }),
+    commands,
+    await detectAgentCommandsOnHost(probeCommands, { context }),
     process.platform
   )
 }
 
 export async function detectInstalledAgentsWithShellPathHydration(
-  context?: PreflightRuntimeContext
+  context?: PreflightRuntimeContext,
+  options?: InstalledAgentDetectionOptions
 ): Promise<string[]> {
   await hydrateShellPathForAgentDetection(context)
-  return detectInstalledAgents(context)
+  return detectInstalledAgents(context, options)
 }
 
 export type RefreshAgentsResult = {

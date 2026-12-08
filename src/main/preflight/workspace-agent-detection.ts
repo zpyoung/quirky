@@ -24,6 +24,7 @@ import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
 import {
   detectInstalledAgentsWithShellPathHydration,
   refreshShellPathAndDetectAgents,
+  type InstalledAgentDetectionOptions,
   type RefreshAgentsResult
 } from './agent-detection'
 
@@ -131,12 +132,15 @@ function resolveFolderWorkspace(
 }
 
 /** The one agent-detection entry point: IPC, runtime RPC, and SSH all probe through here. */
-export async function detectAgentsOnHost(host: AgentDetectionHost): Promise<string[]> {
+export async function detectAgentsOnHost(
+  host: AgentDetectionHost,
+  options?: InstalledAgentDetectionOptions
+): Promise<string[]> {
   // Why reject, never []: an unserved host is unverifiable, and [] would be cached as "no agents".
   if (host.kind === 'ssh') {
     throw new SshHostNotServedError(host.connectionId)
   }
-  return detectInstalledAgentsWithShellPathHydration(host.context)
+  return detectInstalledAgentsWithShellPathHydration(host.context, options)
 }
 
 const agentRefreshListeners = new Set<() => void>()
