@@ -34,6 +34,10 @@ export type PreparedAvatarCall = {
   /** Why the built params are refused, or null. */
   refusal: string | null
   stopsWork: boolean
+  /** This call is destructive: the verb's `destructive` flag evaluated on its params. */
+  destructive: boolean
+  /** This call starts work: the verb's `startsWork` flag evaluated on its params and route. */
+  startsWork: boolean
   /** Every command string the call would make Quirky run, verbatim. */
   shellCommands: string[]
   /** Every prompt the call would hand an agent, verbatim. */
@@ -49,6 +53,7 @@ export type AvatarVerbCommon<N extends string> = {
   /** The matching CLI command's `quirky agent-context` summary, where one exists. */
   summary: string
   effect: AvatarVerbEffect
+  /** For an RPC verb, true when any call may start work; the prepared call says whether this one does. */
   startsWork?: true
   /** A read whose result Quirky records as an `AvatarCheck`, so claims about it can carry a chip. */
   checkable?: true
@@ -67,7 +72,7 @@ export type AvatarRpcVerb<N extends string = string> = AvatarVerbCommon<N> & {
   method: string
   /** Every method this verb may run. */
   methods: readonly string[]
-  /** The gate adds its `destructive` reason whatever the method's classification. */
+  /** Some call may be destructive; the gate adds its `destructive` reason whatever the method's classification. */
   destructive: boolean
   authority: AvatarVerbAuthority
   args: z.ZodType
@@ -89,10 +94,13 @@ export type AvatarInHostVerb<N extends string = string> = AvatarVerbCommon<N> & 
 
 export type AvatarVerb<N extends string = string> = AvatarRpcVerb<N> | AvatarInHostVerb<N>
 
-type RpcVerbSpecBase<N extends string, A, P> = AvatarVerbCommon<N> & {
+type RpcVerbSpecBase<N extends string, A, P> = Omit<AvatarVerbCommon<N>, 'startsWork'> & {
   args: z.ZodType<A>
   requestDigest?: (params: P) => string
-  destructive?: true
+  /** `true` for every call, or a test of one call's params. */
+  destructive?: true | ((params: P) => boolean)
+  /** `true` for every call, or a test of one call's params and the method it routes to. */
+  startsWork?: true | ((params: P, method: string) => boolean)
   authority?: AvatarVerbAuthority
   stopsWork?: true | ((params: P) => boolean)
   target?: (args: A, hostId: string) => AvatarTarget | null
@@ -180,6 +188,7 @@ export function rpcVerb<const N extends string, A, P>(
     authority,
     tier,
     keywords,
+    startsWork,
     stopsWork,
     target,
     constrain,
@@ -193,12 +202,13 @@ export function rpcVerb<const N extends string, A, P>(
   const { route, declaredMethods } = routing(spec)
   return {
     ...meta,
+    ...(startsWork === undefined ? {} : { startsWork: true as const }),
     binding: 'rpc',
     tier: tier ?? 'found',
     keywords: keywords ?? [],
     method: declaredMethods[0],
     methods: declaredMethods,
-    destructive: destructive === true,
+    destructive: destructive !== undefined,
     authority: authority ?? 'scoped',
     prepare(rawArgs, hostId) {
       const parsed = spec.args.safeParse(rawArgs)
@@ -229,6 +239,11 @@ export function rpcVerb<const N extends string, A, P>(
           target: target?.(parsed.data, hostId) ?? null,
           refusal: constrain?.(params) ?? null,
           stopsWork: stopsWork === true || (typeof stopsWork === 'function' && stopsWork(params)),
+          destructive:
+            destructive === true || (typeof destructive === 'function' && destructive(params)),
+          startsWork:
+            startsWork === true ||
+            (typeof startsWork === 'function' && startsWork(params, routed.method)),
           shellCommands: shellCommands?.(params) ?? [],
           prompts: prompts?.(params) ?? [],
           irreversible: (state) => irreversible?.(params, state) ?? false,

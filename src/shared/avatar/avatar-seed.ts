@@ -93,7 +93,10 @@ export function buildAvatarSeed(input: AvatarSeedInput): string {
     '- When an inbox item is covered by a confirmed rule, settle it with `avatar_settle`. Pass the rest to the user with `avatar_pass`.',
     '- End your turn instead of polling. Quirky wakes you when something needs you.',
     '',
-    `Verbs: ${AVATAR_VERBS.map((verb) => verb.name).join(', ')}`,
+    `Verbs: ${AVATAR_VERBS.filter((verb) => verb.tier === 'core')
+      .map((verb) => verb.name)
+      .join(', ')}`,
+    'Other verbs exist for anything not listed here: call `verbs.find` with what you need.',
     '',
     `Now: ${new Date(input.now).toISOString()}`,
     ''

@@ -141,6 +141,56 @@ describe('rpcVerb', () => {
   })
 })
 
+describe('per-call flags', () => {
+  const flagged = rpcVerb({
+    name: 'thing.flagged',
+    summary: 's',
+    effect: 'mutate',
+    args: argsSchema,
+    methods: ['thing.a', 'thing.b'],
+    routes: (args) => ({
+      method: args.op === 'a' ? 'thing.a' : 'thing.b',
+      params: { id: args.id, op: args.op }
+    }),
+    destructive: (params) => params.op === 'a',
+    startsWork: (params, method) => method === 'thing.b' && params.id !== 'idle'
+  })
+
+  it('evaluates destructive and startsWork per call', () => {
+    expect(call(flagged, { op: 'a', id: '1' })).toMatchObject({
+      destructive: true,
+      startsWork: false
+    })
+    expect(call(flagged, { op: 'b', id: '1' })).toMatchObject({
+      destructive: false,
+      startsWork: true
+    })
+    expect(call(flagged, { op: 'b', id: 'idle' }).startsWork).toBe(false)
+  })
+
+  it('marks a verb with a per-call flag as possibly destructive and possibly starting work', () => {
+    expect(flagged.destructive).toBe(true)
+    expect(flagged.startsWork).toBe(true)
+  })
+
+  it('keeps static flags as they were', () => {
+    const staticVerb = rpcVerb({
+      name: 'thing.static',
+      summary: 's',
+      effect: 'mutate',
+      destructive: true,
+      startsWork: true,
+      method: 'thing.a',
+      args: z.object({}),
+      toParams: () => ({})
+    })
+    expect(staticVerb).toMatchObject({ destructive: true, startsWork: true })
+    expect(call(staticVerb, {})).toMatchObject({ destructive: true, startsWork: true })
+    expect(call(single, { id: 'x' })).toMatchObject({ destructive: false, startsWork: false })
+    expect(single.startsWork).toBeUndefined()
+  })
+})
+
 describe('inHostVerb', () => {
   it('defaults tier, keywords and authority', () => {
     const verb = inHostVerb({
