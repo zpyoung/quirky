@@ -2,7 +2,7 @@ import { shouldUseShellReadyStartupDelivery } from '../../shared/codex-startup-d
 import { dropInheritedQuirkyFishHistory } from '../fish-history-session'
 import { dropIncoherentCondaActivationEnv } from '../pty/conda-activation-env'
 import { stripLegacyTerminalShimEnv } from '../pty/legacy-terminal-shim-dir'
-import { seedPowerlevel10kWizardEnv } from '../pty/powerlevel10k-wizard-env'
+import { seedStartupPromptSuppressionEnv } from '../pty/shell-startup-prompt-suppression-env'
 import {
   POSIX_SHELL_STARTUP_COMMAND_ENV,
   supportsPosixShellStartupCommand
@@ -28,7 +28,10 @@ export function finalizeLocalPtySpawnEnvironment(args: {
   env: Record<string, string>
 }): HistoryInjectionResult | null {
   const { spawn, getOptions, plan, env } = args
-  seedPowerlevel10kWizardEnv(env, { envToDelete: spawn.envToDelete })
+  seedStartupPromptSuppressionEnv(env, {
+    hasStartupCommand: Boolean(spawn.command),
+    envToDelete: spawn.envToDelete
+  })
   const requestedEnv = spawn.env
   promoteAgentTeamsShimPath(
     env,

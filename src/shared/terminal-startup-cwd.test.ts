@@ -9,6 +9,13 @@ import {
 import { folderWorkspaceKey } from './workspace-scope'
 
 describe('resolveTerminalStartupCwd', () => {
+  it.each([
+    ['/work/repo', '/work/repo/reports\\2026', '/work/repo/reports\\2026'],
+    ['/work\\archive/repo', '../reports', '/work\\archive/reports']
+  ])('preserves literal POSIX backslashes with base %s and cwd %s', (root, cwd, expected) => {
+    expect(resolveTerminalStartupCwd(root, cwd)).toBe(expected)
+  })
+
   it('accepts absolute child paths inside the worktree', () => {
     expect(resolveTerminalStartupCwd('/repo/app', '/repo/app/packages/web')).toBe(
       '/repo/app/packages/web'
@@ -221,6 +228,10 @@ describe('resolveTerminalStartupCwd', () => {
 })
 
 describe('requestsCwdOutsideWorkspaceRoot', () => {
+  it('treats the root of a POSIX workspace containing a backslash as inside', () => {
+    expect(requestsCwdOutsideWorkspaceRoot('/work\\archive/repo', '.')).toBe(false)
+  })
+
   it.each([
     ['the root itself', '/repo/app', '/repo/app'],
     ['the root with a trailing slash', '/repo/app', '/repo/app/'],

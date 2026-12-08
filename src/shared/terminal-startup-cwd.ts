@@ -1,5 +1,6 @@
 import { FLOATING_TERMINAL_WORKTREE_ID } from './constants'
 import {
+  isWindowsAbsolutePathLike,
   isWslUncPathForCallerLinuxPath,
   normalizeRuntimePathForComparison,
   resolveRuntimePath
@@ -24,10 +25,13 @@ export function resolveTerminalStartupCwd(
   if (!trimmedCwd) {
     return undefined
   }
-  // Why: resolve relative requests against the worktree root and normalize
-  // `..`; the cwd is intentionally not constrained to the worktree, so opening
-  // or splitting a terminal outside it (e.g. after `cd ..`) is allowed. (#7685)
-  const resolvedCwd = resolveRuntimePath(worktreePath, trimmedCwd)
+  // POSIX names may contain literal backslashes, so only Windows-absolute paths pick Windows flavor.
+  const pathFlavor =
+    isWindowsAbsolutePathLike(worktreePath) || isWindowsAbsolutePathLike(trimmedCwd)
+      ? 'windows'
+      : 'posix'
+  // Anchor relative requests at the workspace root, but allow cwd outside it (for example after cd .., #7685).
+  const resolvedCwd = resolveRuntimePath(worktreePath, trimmedCwd, pathFlavor)
   if (
     missingDirFallback &&
     resolvedCwd !== worktreePath &&

@@ -1,5 +1,5 @@
 import { shouldUseShellReadyStartupDelivery } from '../../../shared/codex-startup-delivery'
-import { seedPowerlevel10kWizardEnv } from '../../pty/powerlevel10k-wizard-env'
+import { seedStartupPromptSuppressionEnv } from '../../pty/shell-startup-prompt-suppression-env'
 import {
   resolveSafePtyDefaultCwd,
   assertSafeAgentStartupCwd
@@ -74,7 +74,10 @@ export function createPtyShellLaunchPlan(
   Object.assign(env, shellLaunch.env)
   const shellArgs = userShellArgs ?? shellLaunch.args ?? ['-l']
 
-  seedPowerlevel10kWizardEnv(env, { envToDelete: opts.envToDelete })
+  seedStartupPromptSuppressionEnv(env, {
+    hasStartupCommand: Boolean(opts.command),
+    envToDelete: opts.envToDelete
+  })
   finalizeDaemonPtyEnvironment(env, opts.env)
 
   return {
