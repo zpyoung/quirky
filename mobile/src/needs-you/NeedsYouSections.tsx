@@ -61,7 +61,9 @@ export function NeedsYouSections({
   const detailRow =
     detailKey === null
       ? undefined
-      : view.waiting.find((row) => row.kind === 'item' && !row.ended && row.key === detailKey)
+      : [...view.waiting, ...view.held].find(
+          (row) => row.kind === 'item' && !row.ended && row.key === detailKey
+        )
   if (detailRow?.kind === 'item') {
     return (
       <NeedsYouFloorDetail
@@ -156,7 +158,7 @@ export function NeedsYouSections({
           held
           onAnswer={controller.answer}
           onCancel={controller.cancel}
-          onReview={() => {}}
+          onReview={(reviewed) => setDetailKey(reviewed.key)}
           onOpenSource={onOpenSource}
           onLayoutY={(y) => reportLayout(row.item.id, y)}
           onAnswerFocusChange={onAnswerFocusChange}

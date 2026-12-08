@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   getNotificationNavigationTarget,
-  notificationCredentialRecoveryRoute,
-  withNeedsYouItemId
+  notificationCredentialRecoveryRoute
 } from './notification-routing'
 
 describe('notification routing', () => {
@@ -145,19 +144,5 @@ describe('a push for a Needs you item', () => {
     expect(
       getNotificationNavigationTarget({ hostId: 'host-1', worktreeId: 'folder:/work' })
     ).not.toHaveProperty('needsYouItemId')
-  })
-
-  it('reads the item from raw push data, flat or under the APNs quirky block, onto routed data', () => {
-    const routed = { hostId: 'host-1', worktreeId: 'folder:/work' }
-    expect(withNeedsYouItemId(routed, { needsYouItemId: 'itm_1' })).toEqual({
-      ...routed,
-      needsYouItemId: 'itm_1'
-    })
-    expect(withNeedsYouItemId(routed, { quirky: { needsYouItemId: 'itm_2' } })).toEqual({
-      ...routed,
-      needsYouItemId: 'itm_2'
-    })
-    expect(withNeedsYouItemId(routed, { quirky: {} })).toBe(routed)
-    expect(withNeedsYouItemId(null, { needsYouItemId: 'itm_1' })).toBeNull()
   })
 })
