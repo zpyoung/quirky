@@ -19,7 +19,7 @@ import type { CombinedDiffTreeNode } from './combined-diff-file-tree-row'
 const UNCOMMITTED_AREA_ORDER: readonly GitStagingArea[] = ['unstaged', 'staged', 'untracked']
 const UNCOMMITTED_AREA_LABELS: Record<GitStagingArea, string> = {
   unstaged: 'Changes',
-  staged: 'Staged Changes',
+  staged: 'Staged',
   untracked: 'Untracked Files'
 }
 

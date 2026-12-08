@@ -81,10 +81,7 @@ export function SourceControlBranchSection({
   return (
     <div>
       <SectionHeader
-        label={translate(
-          'auto.components.right.sidebar.SourceControl.d7ae61269b',
-          'Committed on Branch'
-        )}
+        label={translate('auto.components.right.sidebar.SourceControl.d7ae61269b', 'Committed')}
         count={fileCount}
         countTitle={countTitle}
         isCollapsed={collapsedSections.has('branch')}
