@@ -15,6 +15,7 @@ import {
   publicKeyToBase64
 } from '../../shared/e2ee-crypto'
 import { HEIMDALL_REMOTE_CLIENT_CAPABILITIES } from '../../shared/fork-heimdall/capability'
+import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../shared/runtime-rpc-staged-reply'
 import { RuntimeClient } from './client'
 import { launchQuirkyApp } from './launch'
 import { addEnvironmentFromPairingCode } from './environments'
@@ -113,7 +114,8 @@ describe('CLI remote WebSocket transport', () => {
           TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY,
           ...HEIMDALL_REMOTE_CLIENT_CAPABILITIES,
           STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
-          AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY
+          AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY,
+          RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
         ]
       })
     )

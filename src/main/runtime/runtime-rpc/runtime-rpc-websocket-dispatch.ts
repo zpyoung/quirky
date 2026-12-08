@@ -2,34 +2,23 @@ import type { WebSocket } from 'ws'
 import { callerScopeOf, devicePrincipalOf } from '../device-principal'
 import { registerSocketDeviceKey } from './runtime-rpc-device-key-registration'
 import type { AuthenticatedMobileSocket } from '../rpc/mobile-socket-wiring'
-import type { RpcRequest, RpcResponse } from '../rpc/core'
+import type { RpcRequest } from '../rpc/core'
 import type { WebSocketTransport } from '../rpc/ws-transport'
-import type { DeviceScope } from '../device-registry'
 import { RuntimeRpcMobileDevices } from './runtime-rpc-mobile-devices'
 import { classifyRuntimeLongPoll } from './runtime-rpc-long-poll'
 import { mayAwaitApproval } from '../rpc/public-contract-gate'
 import type { RpcBinarySender } from '../rpc/rpc-binary-sender'
 import { limitRuntimeRpcReplySize } from './runtime-rpc-reply-size-limit'
+import { injectDeviceScope } from './runtime-rpc-device-scope-stamp'
+import { RuntimeRpcStagedReplies } from './runtime-rpc-staged-replies'
 import { MOBILE_RPC_METHOD_ALLOWLIST } from './runtime-rpc-mobile-method-allowlist'
 import { MOBILE_RPC_METHOD_ROUTES } from './runtime-rpc-mobile-method-routing'
 import { parseExecutionHostId } from '../../../shared/execution-host'
 import { recordChatProviderIdentity } from '../device-registry-chat-provider-identity'
 
-// Why: status.get has no per-connection context in the dispatcher, so stamp the scope here at the transport boundary.
-function injectDeviceScope(response: string, scope: DeviceScope): string {
-  try {
-    const parsed = JSON.parse(response) as RpcResponse
-    if (parsed.ok !== true || typeof parsed.result !== 'object' || parsed.result === null) {
-      return response
-    }
-    ;(parsed.result as Record<string, unknown>).deviceScope = scope
-    return JSON.stringify(parsed)
-  } catch {
-    return response
-  }
-}
-
 export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
+  private readonly stagedReplies = new RuntimeRpcStagedReplies(() => this.runtime.getRuntimeId())
+
   // Why: a phone names a server's workspace with `executionHost`; this desktop reaches only itself and
   // its SSH targets, so any other target is an error, never a silent local run.
   // Returns true once the request was answered with an error.
@@ -115,6 +104,9 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       return
     }
     const principal = devicePrincipalOf(device)
+    if (this.stagedReplies.answerRead(request, device.deviceId, reply)) {
+      return
+    }
     // Why: the dispatcher enforces this scope's permissions; it never trusts a request field.
     const callerScope = callerScopeOf(device)
 
@@ -142,8 +134,16 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
     const abortRegistration = ws ? this.registerWebSocketDispatchAbort(ws) : null
 
     // Why: older pairings may lack scope metadata, so stamp the authenticated scope onto status.get.
-    const boundedReply = limitRuntimeRpcReplySize(request.id, reply, (id, code, message) =>
-      this.buildError(id, code, message)
+    const boundedReply = limitRuntimeRpcReplySize(
+      request.id,
+      reply,
+      (id, code, message) => this.buildError(id, code, message),
+      this.stagedReplies.stagerFor(
+        authenticatedSocket?.clientCapabilities,
+        request.id,
+        device.deviceId,
+        abortRegistration?.signal
+      )
     )
     const replyForRequest =
       request.method === 'status.get'
