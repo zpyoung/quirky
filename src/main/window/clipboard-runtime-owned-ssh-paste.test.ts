@@ -13,21 +13,24 @@ const PNG = Buffer.from([0, 1, 2, 3])
 
 vi.mock('electron', () => ({
   app: { getPath: vi.fn(() => '/tmp') },
-  clipboard: {
-    availableFormats: () => ['image/png'],
-    readImage: () => ({
-      getSize: () => ({ height: 1, width: 1 }),
-      isEmpty: () => false,
-      toPNG: () => PNG
-    }),
-    readText: vi.fn(),
-    readBuffer: vi.fn(() => Buffer.alloc(0)),
-    writeText: vi.fn(),
-    writeImage: vi.fn(),
-    writeBuffer: vi.fn()
-  },
+  clipboard: { readText: vi.fn(), writeText: vi.fn() },
   ipcMain: { removeHandler: vi.fn(), handle: handleMock },
   nativeImage: { createFromBuffer: vi.fn() }
+}))
+// Electron 45's clipboard is MIME/ClipboardItem based; these seams stand in for the image read.
+vi.mock('./clipboard-formats', () => ({
+  clipboardFormatReader: {
+    readBuffer: async () => Buffer.alloc(0),
+    availableFormats: async () => ['image/png'],
+    has: async () => false
+  }
+}))
+vi.mock('./clipboard-native-image', () => ({
+  readClipboardNativeImage: async () => ({
+    getSize: () => ({ height: 1, width: 1 }),
+    isEmpty: () => false,
+    toPNG: () => PNG
+  })
 }))
 vi.mock('node:fs/promises', () => ({
   access: vi.fn(),

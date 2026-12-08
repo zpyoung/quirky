@@ -14,13 +14,20 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('electron', () => ({
   app: { getPath: vi.fn(() => '/tmp/client-user-data') },
-  clipboard: {
-    readImage: mocks.readImage,
-    availableFormats: () => ['image/png'],
-    readBuffer: () => Buffer.alloc(0)
-  },
+  clipboard: {},
   ipcMain: { removeHandler: vi.fn(), handle: mocks.handle },
   nativeImage: { createFromBuffer: vi.fn() }
+}))
+// Electron 45's clipboard is MIME/ClipboardItem based; these seams stand in for the image read.
+vi.mock('./clipboard-formats', () => ({
+  clipboardFormatReader: {
+    readBuffer: async () => Buffer.alloc(0),
+    availableFormats: async () => ['image/png'],
+    has: async () => false
+  }
+}))
+vi.mock('./clipboard-native-image', () => ({
+  readClipboardNativeImage: async () => mocks.readImage()
 }))
 vi.mock('../ipc/runtime-environments/runtime-environment-transport-routing', () => ({
   callRuntimeEnvironment: mocks.callRuntimeEnvironment

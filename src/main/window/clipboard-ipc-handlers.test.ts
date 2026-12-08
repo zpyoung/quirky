@@ -106,6 +106,20 @@ vi.mock('electron', () => ({
   }
 }))
 
+// Electron 45's clipboard is MIME/ClipboardItem based; these seams keep the format-level fakes.
+vi.mock('./clipboard-formats', () => ({
+  clipboardFormatReader: {
+    readBuffer: async (format: string) => clipboardReadBufferMock(format),
+    availableFormats: async () => clipboardAvailableFormatsMock(),
+    has: async () => false
+  },
+  writeClipboardBuffer: clipboardWriteBufferMock,
+  writeClipboardPng: clipboardWriteImageMock
+}))
+vi.mock('./clipboard-native-image', () => ({
+  readClipboardNativeImage: async () => clipboardReadImageMock()
+}))
+
 vi.mock('../ipc/runtime-environments/runtime-environment-transport-routing', () => ({
   callRuntimeEnvironment: callRuntimeEnvironmentMock
 }))
@@ -218,18 +232,8 @@ describe('registerClipboardHandlers', () => {
     vi.restoreAllMocks()
   })
 
-  it('registers normal and selection text clipboard IPC handlers', async () => {
-    const values = { standard: 'standard text', selection: 'selection text' }
-    clipboardReadTextMock.mockImplementation((type?: string) =>
-      type === 'selection' ? values.selection : values.standard
-    )
-    clipboardWriteTextMock.mockImplementation((text: string, type?: string) => {
-      if (type === 'selection') {
-        values.selection = text
-      } else {
-        values.standard = text
-      }
-    })
+  it('registers normal text handlers and leaves the selection clipboard empty on macOS', async () => {
+    clipboardReadTextMock.mockReturnValue('standard text')
 
     registerClipboardHandlers({} as never)
 
@@ -238,15 +242,14 @@ describe('registerClipboardHandlers', () => {
       'standard text'
     )
     await expect(handlers.get('clipboard:readSelectionText')?.(makeClipboardEvent())).resolves.toBe(
-      'selection text'
+      ''
     )
     await handlers.get('clipboard:writeText')?.(makeClipboardEvent(), 'normal text')
     await handlers.get('clipboard:writeSelectionText')?.(makeClipboardEvent(), 'primary text')
 
-    expect(clipboardReadTextMock).toHaveBeenCalledWith()
-    expect(clipboardReadTextMock).toHaveBeenCalledWith('selection')
+    expect(clipboardReadTextMock).toHaveBeenCalledTimes(1)
+    expect(clipboardWriteTextMock).toHaveBeenCalledTimes(1)
     expect(clipboardWriteTextMock).toHaveBeenCalledWith('normal text')
-    expect(clipboardWriteTextMock).toHaveBeenCalledWith('primary text', 'selection')
   })
 
   it('rejects clipboard IPC from senders outside the current main renderer', async () => {
@@ -340,18 +343,13 @@ describe('registerClipboardHandlers', () => {
   })
 
   it('rejects oversized text clipboard IPC reads without returning clipboard contents', async () => {
-    clipboardReadTextMock.mockImplementation((clipboardType?: string) =>
-      clipboardType === 'selection' ? 'selection secret' : 'standard secret'
-    )
+    clipboardReadTextMock.mockReturnValue('standard secret')
 
     registerClipboardHandlers({} as never)
 
     const handlers = getRegisteredHandlers()
     await expect(
       handlers.get('clipboard:readText')?.(makeClipboardEvent(), { maxBytes: 4 })
-    ).rejects.toThrow('Clipboard text is too large for this paste target.')
-    await expect(
-      handlers.get('clipboard:readSelectionText')?.(makeClipboardEvent(), { maxBytes: 4 })
     ).rejects.toThrow('Clipboard text is too large for this paste target.')
   })
 
@@ -493,8 +491,8 @@ describe('registerClipboardHandlers', () => {
         registerClipboardHandlers({} as never)
 
         const probe = getRegisteredHandlers().get('clipboard:hasImage')
-        expect(probe?.(makeClipboardEvent())).toBe(true)
-        expect(() => probe?.(makeClipboardEvent({ id: 42 }))).toThrow()
+        await expect(probe?.(makeClipboardEvent())).resolves.toBe(true)
+        await expect(probe?.(makeClipboardEvent({ id: 42 }))).rejects.toThrow()
         const handler = getRegisteredHandlers().get('clipboard:saveImageAsTempFile')
         await expect(handler?.(makeClipboardEvent())).resolves.toMatch(
           /quirky-paste-1760000000000-00000000-0000-4000-8000-000000000000\.png$/
