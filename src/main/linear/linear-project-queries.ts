@@ -75,7 +75,8 @@ export async function listProjects(
 export async function listProjectsByExactName(
   name: string,
   workspaceId: LinearConcreteWorkspaceId,
-  force = false
+  force = false,
+  signal?: AbortSignal
 ): Promise<LinearProjectSummary[]> {
   const projectName = name.trim()
   if (!projectName) {
@@ -87,16 +88,17 @@ export async function listProjectsByExactName(
   return coalesce(
     key,
     async () => {
-      const entries = getClients(concreteWorkspaceId)
+      const entries = getClients(concreteWorkspaceId, signal)
       const entry = entries[0]
       if (!entry) {
         return []
       }
-      await acquire()
+      await acquire(signal)
       try {
         const matches: LinearProjectSummary[] = []
         let after: string | undefined
         while (true) {
+          signal?.throwIfAborted()
           const result = await entry.client.client.rawRequest<
             ProjectConnectionResponse,
             LinearRawVariables
@@ -139,7 +141,8 @@ export async function listProjectsByExactName(
 export async function getProject(
   id: string,
   workspaceId: LinearConcreteWorkspaceId,
-  force = false
+  force = false,
+  signal?: AbortSignal
 ): Promise<LinearProjectDetail | null> {
   const projectId = id.trim()
   const concreteWorkspaceId = normalizeConcreteWorkspaceId(workspaceId)
@@ -150,13 +153,14 @@ export async function getProject(
   return coalesce(
     key,
     async () => {
-      const entries = getClients(concreteWorkspaceId)
+      const entries = getClients(concreteWorkspaceId, signal)
       const entry = entries[0]
       if (!entry) {
         return null
       }
-      await acquire()
+      await acquire(signal)
       try {
+        signal?.throwIfAborted()
         const result = await entry.client.client.rawRequest<
           ProjectConnectionResponse,
           LinearRawVariables
