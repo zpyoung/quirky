@@ -1,0 +1,60 @@
+{
+  "appRail": {
+    "tools": {
+      "worktrees": "Worktrees",
+      "needsYou": "Needs you",
+      "issues": "Issues",
+      "heimdall": "Heimdall",
+      "workstreams": "Workstreams",
+      "bots": "Bots",
+      "avatar": "Avatar",
+      "files": "Files",
+      "sourceControl": "Source control",
+      "checks": "Checks",
+      "agentSessions": "Agent sessions",
+      "loops": "Loops",
+      "sessionInfo": "Session info",
+      "ports": "Ports"
+    },
+    "pages": {
+      "tasks": "Tasks",
+      "automations": "Automations",
+      "artifacts": "Artifacts",
+      "skills": "Skills",
+      "plugins": "Plugins",
+      "mobile": "Mobile"
+    },
+    "slots": {
+      "leftTop": "Left top",
+      "leftBottom": "Left bottom",
+      "rightTop": "Right top",
+      "rightBottom": "Right bottom",
+      "bottomLeft": "Bottom left",
+      "bottomRight": "Bottom right"
+    },
+    "resize": {
+      "leftWidth": "Resize left column",
+      "rightWidth": "Resize right column",
+      "leftSplit": "Resize left column split",
+      "rightSplit": "Resize right column split",
+      "bottomHeight": "Resize bottom row",
+      "bottomSplit": "Resize bottom row split"
+    },
+    "moveTool": "Move tool",
+    "openAsPage": "Open as page",
+    "hideTool": "Hide tool",
+    "closeSlot": "Close slot",
+    "loadingTool": "Loading tool",
+    "more": "More",
+    "folded": "Folded (window too short)",
+    "hidden": "Hidden",
+    "showTools": "Show tools",
+    "showPages": "Show pages",
+    "reset": "Reset layout",
+    "moveTo": "Move to",
+    "hideFromStripe": "Hide from stripe",
+    "shortcut": "Shortcut…",
+    "leftStripe": "Left stripe",
+    "rightStripe": "Right stripe"
+  }
+}
