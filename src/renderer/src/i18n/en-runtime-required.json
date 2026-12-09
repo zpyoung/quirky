@@ -1422,6 +1422,11 @@
           "536026130e": "Emulator SDKs",
           "dde0ec1cd8": "Toolchains Quirky uses to run emulators. Android works on any OS via the Android SDK; iOS Simulators need Xcode on macOS."
         },
+        "MobileEmulatorSettingsPane": {
+          "143961d031": "Default Device",
+          "b2fd62ea75": "Default device for new emulator tabs and agent attach commands. Auto-select prefers an already running device.",
+          "f62a1bb759": "Quirky will auto-select an emulator device after devices are detected."
+        },
         "MobileNetworkInterfaceSection": {
           "1dc87a7fbc": "Tailscale",
           "1e64659126": "Regenerate",

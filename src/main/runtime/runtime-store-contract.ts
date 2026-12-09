@@ -168,6 +168,8 @@ export type RuntimeStore = {
     mobileAutoRestoreFitMs?: number | null
     mobileEmulatorEnabled?: boolean
     mobileEmulatorDefaultDeviceUdid?: string | null
+    mobileEmulatorOpeningMode?: GlobalSettings['mobileEmulatorOpeningMode']
+    mobileEmulatorRecentDevices?: GlobalSettings['mobileEmulatorRecentDevices']
     machineName?: GlobalSettings['machineName']
     voice?: VoiceSettings
     claudeAgentTeamsMode?: GlobalSettings['claudeAgentTeamsMode']
