@@ -24,12 +24,12 @@ export function gitResponder(opts: {
   return async (args: string[]) => {
     if (args[0] === 'rev-parse' && args.some((arg) => arg.includes('@{u}'))) {
       if (opts.hasUpstream) {
-        return { stdout: 'origin/x\n', stderr: '' }
+        return { stdout: 'refs/remotes/origin/x\norigin/x\n', stderr: '' }
       }
       throw noUpstreamError
     }
-    if (args[0] === 'rev-parse') {
-      return { stdout: `${opts.currentBranch}\n`, stderr: '' }
+    if (args[0] === 'symbolic-ref') {
+      return { stdout: `refs/heads/${opts.currentBranch}\n`, stderr: '' }
     }
     if (args[0] === 'show-ref') {
       const ref = args.at(-1) ?? ''

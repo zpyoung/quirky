@@ -311,7 +311,7 @@ describe('getStatus', () => {
         })
       }
       if (args[0] === 'symbolic-ref') {
-        return Promise.resolve({ stdout: 'feature/prompts\n' })
+        return Promise.resolve({ stdout: 'refs/heads/feature/prompts\n' })
       }
       if (args[0] === 'rev-parse' && args.includes('HEAD@{u}')) {
         return Promise.reject(new Error('fatal: no upstream configured'))
@@ -341,8 +341,8 @@ describe('getStatus', () => {
         stdout:
           '# branch.oid abcdef1234567890\n# branch.head feature/prompts\n# branch.upstream origin/main\n# branch.ab +1 -0\n'
       })
-      .mockResolvedValueOnce({ stdout: 'feature/prompts\n' })
-      .mockResolvedValueOnce({ stdout: 'origin/main\n' })
+      .mockResolvedValueOnce({ stdout: 'refs/heads/feature/prompts\n' })
+      .mockResolvedValueOnce({ stdout: 'refs/remotes/origin/main\norigin/main\n' })
       .mockResolvedValueOnce({ stdout: 'abc123\n' })
       .mockResolvedValueOnce({ stdout: '3\t1\n' })
 
