@@ -430,7 +430,7 @@ describe('installTerminalCapabilityReplyHandlers', () => {
     const term = new Terminal({ cols: 80, rows: 24, allowProposedApi: true })
     const sendInput = vi.fn<(data: string) => boolean>(() => true)
     const disposable = installTerminalCapabilityReplyHandlers({
-      terminal: Object.assign(term, { element: createElement(800, 480) }) as never,
+      terminal: { cols: 80, rows: 24, element: createElement(800, 480), options: {} } as never,
       parser: term.parser,
       sendInput,
       isReplaying: () => false
