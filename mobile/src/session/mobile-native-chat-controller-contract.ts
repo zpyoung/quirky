@@ -105,6 +105,7 @@ export type MobileNativeChatController = {
    *  that publishes them). */
   nativeChatQueued: MobileStructuredQueuedMessageControls
   nativeChatOffline?: boolean
+  nativeChatSavedAt?: number | null
   nativeChatOutbox?: MobileChatOutboxControls
   /** Running child work shown in a strip above the composer; null off the structured lane. */
   nativeChatBackgroundTasks: MobileStructuredBackgroundTasks | null

@@ -22,6 +22,7 @@ import { useMobileNativeChatPromptCards } from './use-mobile-native-chat-prompt-
 import { mobileNativeChatScopeKey } from './mobile-native-chat-scope-key'
 import { useMobileStructuredSessionLiveAgent } from './use-mobile-structured-session-live-agent'
 import { useMobileChatOutbox } from './use-mobile-chat-outbox'
+import { useMobileChatTranscriptSnapshot } from './use-mobile-chat-transcript-snapshot'
 import { useHostDescriptor } from '../transport/host-descriptor-store'
 
 export type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
@@ -153,6 +154,15 @@ export function useMobileNativeChatController(args: {
     : activeTabAgentWorking
   const nativeChatAgentWorking =
     nativeChatStreamLive && (activeChatStructured || activeChatResolution != null)
+  const storedChat = useMobileChatTranscriptSnapshot({
+    hostId,
+    worktreeId,
+    sessionId: activeChatSessionId,
+    enabled: showNativeChat && connState !== 'auth-failed',
+    connected: connState === 'connected',
+    settled: !nativeChatAgentWorking,
+    session: nativeChatSession
+  })
   // Throttle the streaming bubble: OpenCode emits a status frame per streamed
   // part, and each one re-renders and re-parses the whole accumulated markdown.
   const nativeChatStreamingText = useThrottledLatestValue(
@@ -337,7 +347,8 @@ export function useMobileNativeChatController(args: {
     chatImagePreviewsByMessageId: activeChatStructured
       ? structuredNativeChat.imagePreviewsByMessageId
       : chatImagePreviewsByMessageId,
-    nativeChatSession,
+    nativeChatSession: storedChat.session,
+    nativeChatSavedAt: storedChat.savedAt,
     nativeChatSkillCatalogRef: skillCatalogRef,
     /** Structured lane: drives the per-turn status row and live tool progress. */
     nativeChatStructured: activeChatStructured,

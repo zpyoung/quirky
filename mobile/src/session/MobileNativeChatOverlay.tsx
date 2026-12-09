@@ -1,5 +1,8 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
+import { colors } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { MobileChatOutbox } from './MobileChatOutbox'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { foldMobileNativeChatMessages } from './mobile-native-chat-render-data'
@@ -100,6 +103,7 @@ export function MobileNativeChatOverlay({
   onConsultError,
   onOpenPeerSession
 }: Props): React.JSX.Element | null {
+  useMobileColorScheme()
   const session = controller.nativeChatSession
   // The chat is drawn only with a resolved agent; the fallback never reaches the screen.
   const agent = controller.nativeChatAgent ?? ''
@@ -140,19 +144,24 @@ export function MobileNativeChatOverlay({
   })
   const trayWithAccessory = useMemo(
     () =>
-      composerAccessory || controller.nativeChatOutbox?.cards.length
+      composerAccessory || controller.nativeChatOutbox?.cards.length || controller.nativeChatSavedAt != null
         ? {
             ...composerTray,
             content: (
               <>
                 {composerAccessory}
+                {controller.nativeChatSavedAt != null ? (
+                  <Text style={snapshotStyles.label}>
+                    Last saved {new Date(controller.nativeChatSavedAt).toLocaleString()}
+                  </Text>
+                ) : null}
                 {controller.nativeChatOutbox ? <MobileChatOutbox outbox={controller.nativeChatOutbox} /> : null}
                 {composerTray.content}
               </>
             )
           }
         : composerTray,
-    [composerAccessory, composerTray, controller.nativeChatOutbox]
+    [composerAccessory, composerTray, controller.nativeChatOutbox, controller.nativeChatSavedAt]
   )
   const visuals = useMobileNativeChatVisualRenderer(controller.nativeChatVisualSource)
   const replyReveals = useMobileNativeChatReplyReveals(folded, streaming !== null, sendSurfaceId)
@@ -285,3 +294,7 @@ export function MobileNativeChatOverlay({
 const styles = StyleSheet.create({
   overlay: StyleSheet.absoluteFillObject
 })
+
+const snapshotStyles = themedStyleSheet(() => ({
+  label: { color: colors.textMuted, paddingHorizontal: 12, paddingVertical: 4, fontSize: 12 }
+}))
