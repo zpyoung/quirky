@@ -51,24 +51,22 @@ describe('status-bar pool countdown', () => {
     vi.useRealTimers()
   })
 
-  it.each([
-    ['verbose', 'used'],
-    ['verbose', 'remaining'],
-    ['compact', 'used'],
-    ['compact', 'remaining']
-  ] as const)('ticks without new quota data in %s mode with %s percentages', (mode, display) => {
-    const { container } = render(
-      <ProviderSegment p={limits()} compact={false} mode={mode} display={display} />
-    )
-    expect(container.textContent).toContain('5h (1h 30m)')
-    expect(container.textContent).toContain(display === 'used' ? '90%' : '10%')
+  it.each(['used', 'remaining'] as const)(
+    'ticks without new quota data in detailed mode with %s percentages',
+    (display) => {
+      const { container } = render(
+        <ProviderSegment p={limits()} compact={false} display={display} />
+      )
+      expect(container.textContent).toContain('5h (1h 30m)')
+      expect(container.textContent).toContain(display === 'used' ? '90%' : '10%')
 
-    act(() => vi.advanceTimersByTime(30_001))
-    expect(container.textContent).toContain('5h (1h 29m)')
+      act(() => vi.advanceTimersByTime(30_001))
+      expect(container.textContent).toContain('5h (1h 29m)')
 
-    act(() => vi.advanceTimersByTime(MINUTE))
-    expect(container.textContent).toContain('5h (1h 28m)')
-  })
+      act(() => vi.advanceTimersByTime(MINUTE))
+      expect(container.textContent).toContain('5h (1h 28m)')
+    }
+  )
 
   it.each(['verbose', 'compact'] as const)(
     'identifies the limiting window when both pools reset together in %s mode',
@@ -91,7 +89,7 @@ describe('status-bar pool countdown', () => {
         expect(container.textContent).toContain('10% 5h (1h 30m)')
         expect(container.textContent).toContain('5% wk (1h 30m)')
       } else {
-        expect(container.textContent).toBe('5% Gemini wk (1h 30m)')
+        expect(container.textContent).toBe('5%')
       }
     }
   )
@@ -120,11 +118,14 @@ describe('status-bar pool countdown', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('does not schedule countdown updates when compact labels are hidden', () => {
+  it.each([
+    ['used', '90%'],
+    ['remaining', '10%']
+  ] as const)('keeps only %s percentage in compact mode even at full width', (display, text) => {
     const { container } = render(
-      <ProviderSegment p={limits()} compact mode="compact" display="used" />
+      <ProviderSegment p={limits()} compact={false} mode="compact" display={display} />
     )
-    expect(container.textContent).toBe('90%')
+    expect(container.textContent).toBe(text)
     expect(vi.getTimerCount()).toBe(0)
   })
 
