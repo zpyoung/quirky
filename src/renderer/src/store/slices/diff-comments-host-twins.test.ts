@@ -189,7 +189,10 @@ describe('diff comments on twin worktrees', () => {
 
     expect(rowNotes(store, 'ssh:box')).toEqual([])
     expect(updateMeta).toHaveBeenLastCalledWith(
-      expect.objectContaining({ executionHostId: 'ssh:box', updates: { diffComments: [] } })
+      expect.objectContaining({
+        executionHostId: 'ssh:box',
+        diffCommentChanges: { upsert: [], remove: [sent.id] }
+      })
     )
   })
 
@@ -265,17 +268,17 @@ describe('diff comments on twin worktrees', () => {
     )
 
     const first = addNote(store)
+    await Promise.resolve()
     const [row] = store.getState().worktreesByRepo[REPO]
     store.setState({ worktreesByRepo: { [REPO]: [{ ...row, hostId: 'local' }] } })
     const second = addNote(store)
     await Promise.resolve()
-
-    // The second save waits for the first, so the newer list is written last.
+    // The second save waits for the first, which had already taken its snapshot.
     expect(updateMeta).toHaveBeenCalledTimes(1)
     releaseFirst()
     await Promise.all([first, second])
     expect(updateMeta).toHaveBeenCalledTimes(2)
-    expect(updateMeta.mock.calls[1][0].updates.diffComments).toHaveLength(2)
+    expect(updateMeta.mock.calls[1][0].diffCommentChanges.upsert).toHaveLength(1)
   })
 
   it('rolls a failed burst back to disk when a listing stamps the row mid-burst', async () => {
@@ -348,7 +351,7 @@ describe('diff comments on twin worktrees', () => {
 
     expect(updateMeta).toHaveBeenCalledWith(
       expect.objectContaining({
-        updates: { diffComments: [expect.objectContaining({ body: 'new' })] }
+        diffCommentChanges: { upsert: [expect.objectContaining({ body: 'new' })], remove: [] }
       })
     )
   })
@@ -365,7 +368,7 @@ describe('diff comments on twin worktrees', () => {
 
     expect(await pending).not.toBeNull()
     expect(
-      updateMeta.mock.calls[0][0].updates.diffComments.map((c: DiffComment) => c.body)
+      updateMeta.mock.calls[0][0].diffCommentChanges.upsert.map((c: DiffComment) => c.body)
     ).toEqual(['ssh note'])
   })
 
@@ -441,9 +444,18 @@ describe('diff comments on twin worktrees', () => {
     releaseFirst()
     await Promise.all([first, second])
 
-    const sent = updateMeta.mock.calls[1][0]
-    expect(sent.executionHostId).toBe('local')
-    expect(sent.updates.diffComments.map((c: DiffComment) => c.body)).not.toContain('remote')
+    expect(updateMeta).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        executionHostId: 'local',
+        diffCommentChanges: {
+          upsert: [
+            expect.objectContaining({ body: 'ssh note' }),
+            expect.objectContaining({ body: 'ssh note' })
+          ],
+          remove: []
+        }
+      })
+    )
   })
 
   it('still saves when a listing stamps the row and rebuilds its notes before the save runs', async () => {

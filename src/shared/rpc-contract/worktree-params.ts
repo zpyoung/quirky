@@ -12,7 +12,11 @@ import {
 import { RUNTIME_NAVIGATION_TARGETS } from '../runtime-navigation'
 import { WorkspaceLinkedItemSchema } from '../workspace-linked-item-schema'
 import { WorkspaceAttachmentsSchema } from '../workspace-attachment-schema'
-import { DiffCommentSchema, MobileDiffReviewSchema } from '../diff-comment-schema'
+import {
+  DiffCommentChangesSchema,
+  DiffCommentSchema,
+  MobileDiffReviewSchema
+} from '../diff-comment-schema'
 import { TaskSourceContextSchema } from '../task-source-context-schema'
 import { isWorkspaceLinkedItemSourceContextMatch } from '../workspace-linked-item-source-context'
 import { UNREAD_SOURCES } from '../worktree/unread-source'
@@ -163,6 +167,7 @@ export const WorktreeSet = WorktreeSelector.extend({
     .optional(),
   // Older clients may send unsupported review shapes alongside unrelated metadata edits.
   diffComments: z.array(DiffCommentSchema).optional().catch(undefined),
+  diffCommentChanges: DiffCommentChangesSchema.optional(),
   mobileDiffReview: MobileDiffReviewSchema.optional().catch(undefined),
   parentWorktree: OptionalString,
   noParent: OptionalBoolean,

@@ -209,6 +209,7 @@ export const WORKTREE_METHODS = [
         workspaceStatus: params.workspaceStatus,
         pushTarget: params.pushTarget,
         diffComments: params.diffComments,
+        diffCommentChanges: params.diffCommentChanges,
         mobileDiffReview: params.mobileDiffReview,
         // Why: only the desktop app writes group membership. `worktree.set` is on
         // the mobile allowlist as a whole and mobile has no group concept, so the
@@ -230,7 +231,11 @@ export const WORKTREE_METHODS = [
         () => runtime.getUIState().workspaceStatuses
       )
       const warnings = [...(statusWarning ? [statusWarning] : []), ...archiveWarnings]
-      return { worktree, ...(warnings.length > 0 ? { warnings } : {}) }
+      return {
+        worktree,
+        ...(params.diffCommentChanges ? { diffCommentChangesApplied: true } : {}),
+        ...(warnings.length > 0 ? { warnings } : {})
+      }
     }
   }),
   defineMethod({

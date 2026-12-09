@@ -2,6 +2,11 @@ import { ipcMain } from 'electron'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { displayNameUpdatePinsLabel } from '../../../../shared/worktree/display-name-provenance'
 import { parseExecutionHostId } from '../../../../shared/execution-host'
+import {
+  applyDiffCommentChanges,
+  type DiffCommentChanges
+} from '../../../../shared/diff-comment-changes'
+import { DiffCommentChangesSchema } from '../../../../shared/diff-comment-schema'
 import { stripQuirkyProvenanceMetaUpdates } from '../../../worktree-removal-safety'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { notifyWorktreesChanged } from '../../worktree-remote'
@@ -33,6 +38,7 @@ export function registerWorktreeMetadataHandlers(context: WorktreeIpcContext): v
         worktreeId: string
         executionHostId?: string
         updates: Partial<WorktreeMeta> & { addTags?: string[]; removeTags?: string[] }
+        diffCommentChanges?: DiffCommentChanges
       }
     ) => {
       const executionHostId =
@@ -75,12 +81,22 @@ export function registerWorktreeMetadataHandlers(context: WorktreeIpcContext): v
       if (!target) {
         return null
       }
-      const existingMeta =
-        store.getWorktreeMetaForHost?.(target.id, target.hostId) ?? store.getWorktreeMeta(target.id)
+      const qualifiedMeta = store.getWorktreeMetaForHost?.(target.id, target.hostId)
+      const existingMeta = qualifiedMeta ?? store.getWorktreeMeta(target.id)
       // The host owns port allocation, so a client never writes a block.
       const { portBlock: _clientPortBlock, ...clientUpdates } = sanitizedUpdates
       const meta = store.setWorktreeMeta(target, {
         ...clientUpdates,
+        ...(args.diffCommentChanges
+          ? {
+              diffComments: applyDiffCommentChanges(
+                store.getWorktreeMetaForHost
+                  ? qualifiedMeta?.diffComments
+                  : existingMeta?.diffComments,
+                DiffCommentChangesSchema.parse(args.diffCommentChanges)
+              )
+            }
+          : {}),
         ...(addTags?.length || removeTags?.length
           ? {
               tags: store.assignWorktreeTags(existingMeta?.tags, {
