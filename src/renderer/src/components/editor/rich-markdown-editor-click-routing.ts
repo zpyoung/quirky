@@ -18,10 +18,8 @@ import {
 import { scrollToAnchorInEditor } from './markdown-anchor-scroll'
 import { getRichMarkdownCommentAtPos } from './rich-markdown-review-annotations'
 import type { DiffComment } from '../../../../shared/diff-comment-types'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  toRuntimeExecutionHostId
-} from '../../../../shared/execution-host'
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host'
+import { openMarkdownFileLinkWithSystemDefault } from './markdown-file-link-system-open'
 import { translate } from '@/i18n/i18n'
 import {
   classifyHtmlSuperscriptLinkAction,
@@ -130,6 +128,7 @@ export function handleRichMarkdownEditorClick({
   }
   if (event.shiftKey) {
     openShiftModifiedMarkdownLink({
+      activateMarkdownLink,
       href,
       filePath,
       runtimeEnvironmentId,
@@ -188,6 +187,7 @@ function getClickedLinkHref(view: EditorView, pos: number): string {
 }
 
 function openShiftModifiedMarkdownLink({
+  activateMarkdownLink,
   href,
   filePath,
   worktreeRoot,
@@ -195,6 +195,7 @@ function openShiftModifiedMarkdownLink({
   sourceOwner,
   worktreeId
 }: {
+  activateMarkdownLink: ActivateMarkdownLink
   href: string
   filePath: string
   worktreeRoot: string | null
@@ -243,6 +244,15 @@ function openShiftModifiedMarkdownLink({
     showLocalPathOpenBlockedToast()
     return
   }
+  // Scripts main declines to launch open in a tab, like a plain click.
+  const openInEditor = (): void =>
+    void activateMarkdownLink(href, {
+      sourceFilePath: filePath,
+      worktreeId,
+      worktreeRoot,
+      runtimeEnvironmentId,
+      sourceOwner
+    })
   if (classified.kind === 'markdown') {
     void window.api.shell.pathExists(classified.absolutePath).then((exists) => {
       if (!exists) {
@@ -255,12 +265,12 @@ function openShiftModifiedMarkdownLink({
         )
         return
       }
-      void window.api.shell.openFileUri(
+      void openMarkdownFileLinkWithSystemDefault(
         toFileUrlForOsEscape(classified.absolutePath),
-        LOCAL_EXECUTION_HOST_ID
+        openInEditor
       )
     })
     return
   }
-  void window.api.shell.openFileUri(classified.uri, LOCAL_EXECUTION_HOST_ID)
+  void openMarkdownFileLinkWithSystemDefault(classified.uri, openInEditor)
 }

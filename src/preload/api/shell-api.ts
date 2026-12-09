@@ -2,18 +2,20 @@ import type { ExecutionHostId } from '../../shared/execution-host'
 import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
+  ShellOpenFileResult,
   ShellOpenLocalPathResult
 } from '../../shared/shell-open-types'
 
 export type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
+  ShellOpenFileResult,
   ShellOpenLocalPathResult
 } from '../../shared/shell-open-types'
 
 export type ShellApi = {
   /** Every OS open names the path's owner; main refuses anything not owned by this computer. */
-  openPath: (path: string, ownerHostId: ExecutionHostId) => Promise<void>
+  openPath: (path: string, ownerHostId: ExecutionHostId) => Promise<ShellOpenFileResult>
   openInFileManager: (
     path: string,
     ownerHostId: ExecutionHostId
@@ -23,7 +25,7 @@ export type ShellApi = {
   ) => Promise<ShellOpenExternalEditorResult>
   openUrl: (url: string) => Promise<void>
   openFilePath: (path: string, ownerHostId: ExecutionHostId) => Promise<boolean>
-  openFileUri: (uri: string, ownerHostId: ExecutionHostId) => Promise<void>
+  openFileUri: (uri: string, ownerHostId: ExecutionHostId) => Promise<ShellOpenFileResult>
   pathsExist?: (paths: string[]) => Promise<boolean[]>
   pathExists: (path: string) => Promise<boolean>
   pickAttachment: () => Promise<string | null>

@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { isAbsolute, normalize } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseRoutableExecutionHostId } from '../../shared/execution-host'
 import type { ShellOpenLocalPathFailureReason } from '../../shared/shell-open-types'
 
@@ -48,4 +49,22 @@ export async function resolveOwnedPathTarget(
     return validateLocalPathTarget(pathValue)
   }
   return { ok: false, reason: 'remote-runtime-unsupported' }
+}
+
+/** The path of a `file:` URI on this computer; null for other schemes and remote hosts. */
+export function localFileUriPath(rawUri: string): string | null {
+  let parsed: URL
+  try {
+    parsed = new URL(rawUri)
+  } catch {
+    return null
+  }
+  if (parsed.protocol !== 'file:' || (parsed.hostname && parsed.hostname !== 'localhost')) {
+    return null
+  }
+  try {
+    return fileURLToPath(parsed)
+  } catch {
+    return null
+  }
 }

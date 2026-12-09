@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url'
 const {
   getSpawnArgsForWindowsMock,
   handleMock,
+  inspectLinkedFileMock,
   openPathMock,
   resolveCliCommandMock,
   showItemInFolderMock,
@@ -14,6 +15,7 @@ const {
 } = vi.hoisted(() => ({
   getSpawnArgsForWindowsMock: vi.fn(),
   handleMock: vi.fn(),
+  inspectLinkedFileMock: vi.fn(),
   openPathMock: vi.fn(),
   resolveCliCommandMock: vi.fn(),
   showItemInFolderMock: vi.fn(),
@@ -40,6 +42,10 @@ vi.mock('node:fs/promises', () => ({
   constants: { COPYFILE_EXCL: 1 },
   copyFile: vi.fn(),
   stat: statMock
+}))
+
+vi.mock('./linked-file-inspection', () => ({
+  inspectLinkedFile: inspectLinkedFileMock
 }))
 
 vi.mock('node:child_process', () => ({
@@ -122,6 +128,8 @@ describe('registerShellHandlers', () => {
     }))
     spawnMock.mockReturnValue(createSpawnedProcess())
     statMock.mockResolvedValue({ isDirectory: () => true })
+    inspectLinkedFileMock.mockReset()
+    inspectLinkedFileMock.mockResolvedValue('open')
   })
 
   function getHandler(channel: string): (event: unknown, ...args: unknown[]) => Promise<unknown> {
@@ -723,25 +731,23 @@ describe('registerShellHandlers', () => {
     it('does not open non-file URIs', async () => {
       const handler = getHandler('shell:openFileUri')
 
-      await expect(handler({}, 'https://example.com/file.md', 'local')).resolves.toBeUndefined()
+      await expect(handler({}, 'https://example.com/file.md', 'local')).resolves.toBe('failed')
       expect(openPathMock).not.toHaveBeenCalled()
     })
 
     it('does not open remote file URIs', async () => {
       const handler = getHandler('shell:openFileUri')
 
-      await expect(handler({}, 'file://server/share/file.md', 'local')).resolves.toBeUndefined()
+      await expect(handler({}, 'file://server/share/file.md', 'local')).resolves.toBe('failed')
       expect(openPathMock).not.toHaveBeenCalled()
     })
 
-    it('swallows host launcher failures for file URIs', async () => {
+    it('reports host launcher failures for file URIs', async () => {
       openPathMock.mockRejectedValueOnce(new Error('launcher unavailable'))
       const filePath = resolve('note.md')
       const handler = getHandler('shell:openFileUri')
 
-      await expect(
-        handler({}, pathToFileURL(filePath).toString(), 'local')
-      ).resolves.toBeUndefined()
+      await expect(handler({}, pathToFileURL(filePath).toString(), 'local')).resolves.toBe('failed')
       expect(openPathMock).toHaveBeenCalledWith(normalize(filePath))
     })
   })
@@ -795,6 +801,39 @@ describe('registerShellHandlers', () => {
         ok: true
       })
       expect(spawnMock).toHaveBeenCalledTimes(1)
+    })
+  })
+  describe('linked file opens', () => {
+    const scriptPath = '/x/run.sh'
+    const scriptUri = 'file:///x/run.sh'
+
+    it.each([
+      ['open', 'opened', true],
+      ['reveal', 'revealed', true],
+      ['view-as-text', 'open-in-editor', true]
+    ] as const)('maps %s to %s for Markdown links', async (action, uriResult, pathResult) => {
+      inspectLinkedFileMock.mockResolvedValue(action)
+
+      await expect(getHandler('shell:openFileUri')({}, scriptUri, 'local')).resolves.toBe(uriResult)
+      await expect(getHandler('shell:openFilePath')({}, scriptPath, 'local')).resolves.toBe(
+        pathResult
+      )
+      // Only plain documents reach the OS default app; scripts never do.
+      expect(openPathMock).toHaveBeenCalledTimes(action === 'open' ? 2 : 0)
+      // A path open has no editor to fall back on, so scripts are revealed there.
+      expect(showItemInFolderMock).toHaveBeenCalledTimes(
+        action === 'reveal' ? 2 : action === 'view-as-text' ? 1 : 0
+      )
+    })
+
+    it('refuses non-local owners and remote file URIs before inspecting', async () => {
+      const handler = getHandler('shell:openFileUri')
+
+      await expect(handler({}, scriptUri, 'ssh:ssh-1')).resolves.toBe('failed')
+      await expect(handler({}, 'file://server/share/run.sh', 'local')).resolves.toBe('failed')
+      await expect(handler({}, 'https://example.com/run.sh', 'local')).resolves.toBe('failed')
+      expect(inspectLinkedFileMock).not.toHaveBeenCalled()
+      expect(openPathMock).not.toHaveBeenCalled()
     })
   })
 })
