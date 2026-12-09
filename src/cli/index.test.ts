@@ -433,7 +433,7 @@ describe('nested command group help', () => {
     ['browser', ['browser', '--help'], ['identity get', 'identity set']],
     ['browser identity', ['browser', 'identity', '--help'], ['get', 'set']],
     ['browser', ['browser'], ['identity get', 'identity set']],
-    ['skills', ['skills'], ['installed', 'share']],
+    ['skills', ['skills'], ['install', 'update']],
     ['browser identity', ['browser', 'identity'], ['get', 'set']]
   ])(
     'prints successful help for %s without constructing a runtime client',

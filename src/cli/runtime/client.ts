@@ -12,9 +12,8 @@ import type { PairedRuntimeConnection } from '../../shared/paired-runtime-connec
 import { launchQuirkyApp } from './launch'
 import { getDefaultUserDataPath, readMetadata } from './metadata'
 import { getCliStatus, projectRemoteAppStatus } from './status'
-import { sendRequest } from './transport'
-import { isRequestUnsent } from './client-error-recovery'
-import { isUnsentConnectFailure, RuntimeRestartWait } from './runtime-restart-wait'
+import { attemptLocalRuntimeSend } from './local-runtime-send'
+import { RuntimeRestartWait } from './runtime-restart-wait'
 import { runtimeRestartingError } from './runtime-restarting-error'
 import { sendStreamingRequest } from './streaming-transport'
 import type { CallerHint } from '../../shared/public-rpc/caller-hint'
@@ -22,13 +21,7 @@ import { classifyMethod } from '../../shared/public-rpc/method-classification'
 import { publicSpecForMethod } from '../../shared/public-rpc/public-methods'
 import { PUBLIC_CLI_RUNTIME_CAPABILITY } from '../../shared/public-cli-runtime-capabilities'
 import type { RemoteRuntimeRequestEnvelope } from '../../shared/remote-runtime-memory-limits'
-import {
-  RuntimeClientError,
-  RuntimeRpcFailureError,
-  type RuntimeRpcResponse,
-  type RuntimeRpcSuccess
-} from './types'
-import type { RuntimeMetadata } from '../../shared/runtime-bootstrap'
+import { RuntimeClientError, RuntimeRpcFailureError, type RuntimeRpcSuccess } from './types'
 import { markPublicContractError } from '../cli-error'
 import {
   attachDurableMutationRecovery,
@@ -282,11 +275,20 @@ export class RuntimeClient {
     }
     const restartWait = new RuntimeRestartWait(this.userDataPath)
     for (;;) {
-      const attempt = await this.attemptLocalSend<TResult>(method, params, effectiveTimeoutMs, {
-        envelope,
-        options,
-        recover
-      })
+      const attempt = await attemptLocalRuntimeSend<TResult>(
+        this.userDataPath,
+        this.runtimeSourceFence,
+        {
+          method,
+          params,
+          timeoutMs: effectiveTimeoutMs,
+          envelope,
+          publicContract: options?.publicContract,
+          confirm: options?.confirm,
+          caller: options?.caller,
+          recover
+        }
+      )
       if (attempt.kind === 'unsent') {
         // nothing reached the runtime, so waiting out a restart and trying again is safe
         if (await restartWait.shouldRetry()) {
@@ -303,56 +305,6 @@ export class RuntimeClient {
         throw recover(new RuntimeRpcFailureError(response), metadata.runtimeId ?? null)
       }
       return response
-    }
-  }
-
-  /** One local send. `unsent` means the request never reached the runtime, so the caller may retry. */
-  private async attemptLocalSend<TResult>(
-    method: string,
-    params: unknown,
-    timeoutMs: number,
-    context: {
-      envelope: RuntimeOrchestrationEnvelope
-      options: CallOptions | undefined
-      recover: (error: unknown, targetRuntimeId: string | null) => unknown
-    }
-  ): Promise<
-    | { kind: 'sent'; metadata: RuntimeMetadata; response: RuntimeRpcResponse<TResult> }
-    | { kind: 'unsent'; surfaced: () => unknown }
-  > {
-    const { envelope, options, recover } = context
-    let metadata: RuntimeMetadata
-    let expectedRuntimeSource: Awaited<ReturnType<RuntimeSourceFence['check']>>
-    try {
-      metadata = readMetadata(this.userDataPath)
-      // Why outside recover(): a refusal here happens before anything is sent, so there is nothing to retry.
-      expectedRuntimeSource = await this.runtimeSourceFence.check(metadata, method)
-    } catch (error) {
-      if (error instanceof RuntimeClientError && error.code === 'runtime_unavailable') {
-        return { kind: 'unsent', surfaced: () => error }
-      }
-      throw error
-    }
-    try {
-      const response = await sendRequest<TResult>(
-        metadata,
-        method,
-        params,
-        timeoutMs,
-        envelope,
-        expectedRuntimeSource,
-        {
-          publicContract: options?.publicContract ? 1 : undefined,
-          confirm: options?.confirm,
-          caller: options?.caller
-        }
-      )
-      return { kind: 'sent', metadata, response }
-    } catch (error) {
-      if (isUnsentConnectFailure(error)) {
-        return { kind: 'unsent', surfaced: () => recover(error, metadata.runtimeId ?? null) }
-      }
-      throw isRequestUnsent(error) ? error : recover(error, metadata.runtimeId ?? null)
     }
   }
 
