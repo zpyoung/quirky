@@ -71,7 +71,7 @@ export function useHostScreenController({
   const forceReconnectHost = useForceReconnect()
   const { hostCapabilities, floatingWorkspaceEnabled } = useHostProtocolGates()
   const state = useHostScreenState(hostId, action)
-  const settings = useHostViewSettings({ client, connState, state, hostCapabilities })
+  const settings = useHostViewSettings({ client, connState, hostId, state, hostCapabilities })
   const hostDisplay = useHostDisplay(
     hostId && state.hostName
       ? { id: hostId, name: state.hostName, ...state.hostStoredDescriptor }
