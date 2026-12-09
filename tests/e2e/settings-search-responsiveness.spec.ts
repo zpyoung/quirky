@@ -12,7 +12,7 @@ function buildProjectPaths(): string[] {
 }
 
 test.describe('Settings search responsiveness', () => {
-  test('renders only the active settings pane when many projects match search', async ({
+  test('limits project results and opens the first without mounting other panes', async ({
     quirkyPage
   }) => {
     await waitForSessionReady(quirkyPage)
@@ -48,25 +48,17 @@ test.describe('Settings search responsiveness', () => {
     await expect(searchInput).toBeVisible()
     await searchInput.fill('Project Long Search')
 
-    await expect
-      .poll(() => quirkyPage.evaluate(() => window.__store?.getState().settingsSearchQuery ?? ''), {
-        timeout: 5_000,
-        message: 'settings search query did not apply'
-      })
-      .toBe('Project Long Search')
+    const results = quirkyPage.getByRole('option', { name: /^Project Long Search \d{3}\b/ })
+    await expect(results).toHaveCount(50)
+    await expect(results.first()).toHaveAccessibleName(/^Project Long Search 000\b/)
+    const projectPanes = quirkyPage.locator('section[data-settings-section^="repo-"]')
+    await expect(projectPanes).toHaveCount(0)
 
-    await expect(quirkyPage.getByRole('button', { name: 'Project Long Search 000' })).toBeVisible()
-    await expect
-      .poll(() => quirkyPage.locator('section.scroll-mt-8[data-settings-section]').count(), {
-        timeout: 5_000,
-        message: 'settings search rendered more than the active pane'
-      })
-      .toBe(1)
-
-    const renderedSectionId = await quirkyPage
-      .locator('section.scroll-mt-8[data-settings-section]')
-      .first()
-      .getAttribute('data-settings-section')
-    expect(renderedSectionId).toBe('repo-settings-search-repo-0')
+    await searchInput.press('Enter')
+    await expect(projectPanes).toHaveCount(1)
+    await expect(projectPanes).toHaveAttribute(
+      'data-settings-section',
+      'repo-settings-search-repo-0'
+    )
   })
 })
