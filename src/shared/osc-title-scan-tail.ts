@@ -3,6 +3,7 @@ import { ownRetainedString } from './own-retained-string'
 const OSC_TITLE_SCAN_TAIL_LIMIT = 4096
 const OSC_TITLE_PREFIX_LENGTH = 4
 const OSC_TITLE_CODES = new Set(['0', '1', '2'])
+// oxlint-disable-next-line no-control-regex -- BEL, CAN, SUB and ST are the bytes that end or cancel an OSC title
 const OSC_TITLE_END_OR_CANCEL = /[\x07\x18\x1a]|\x1b\\/
 
 export function extractOscTitleScanTail(input: string): string {
