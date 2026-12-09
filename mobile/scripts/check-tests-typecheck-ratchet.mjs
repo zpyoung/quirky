@@ -170,6 +170,7 @@ export function collectTypecheckPass(root = process.cwd()) {
   )
   const output = `${result.stdout ?? ''}${result.stderr ?? ''}`
   return {
+    output,
     failing: parseFailingFiles(output),
     programTestFiles: parseProgramTestFiles(output, fs.realpathSync(root))
   }
@@ -179,9 +180,17 @@ export function collectCurrentFailingFiles(root = process.cwd()) {
   return collectTypecheckPass(root).failing
 }
 
-function printAddedFailure(added) {
+function printAddedFailure(added, tscOutput = '') {
   for (const entry of added) {
     console.error(`::error::Test file no longer typechecks: ${entry}`)
+  }
+  // CI is the only place this runs for most changes, so show the diagnostics rather than a command.
+  const addedSet = new Set(added)
+  for (const line of tscOutput.split('\n')) {
+    const matched = ERROR_LINE.exec(line)
+    if (matched && addedSet.has(toPosix(matched[1]))) {
+      console.error(line)
+    }
   }
   console.error('')
   console.error('╭────────────────────────────────────────────────────────────────────────────╮')
@@ -294,7 +303,7 @@ export function main(root = process.cwd()) {
   const { added, stale } = diffBaseline(current, baseline)
 
   if (added.length > 0) {
-    printAddedFailure(added)
+    printAddedFailure(added, pass.output)
     if (stale.length > 0) {
       printStaleFailure(stale)
     }

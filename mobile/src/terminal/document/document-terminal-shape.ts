@@ -14,7 +14,7 @@ import type { XtermUnicodeServiceCore } from '../../../../src/shared/terminal-un
 export type TerminalOscLinkService = { getLinkData?: (id: number) => { uri?: string } | undefined }
 
 /** The xterm internals the OSC 8 lookup walks. */
-export type TerminalDocumentCore = {
+export type TerminalDocumentCore = XtermUnicodeServiceCore & {
   _renderService?: { dimensions?: { css: { cell: { height: number; width: number } } } }
   _oscLinkService?: TerminalOscLinkService
   _inputHandler?: { _oscLinkService?: TerminalOscLinkService }

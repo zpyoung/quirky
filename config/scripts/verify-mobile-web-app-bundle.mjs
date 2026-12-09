@@ -278,9 +278,13 @@ export async function verifyMobileWebAppBundle({ bundleDir = defaultBundleDir } 
     first.imageCount,
     await readMobileWebBundleMaxAssets()
   )
-  if (manifest.assets.length > maxAssets) {
+  // The approved terminal font has its own allowance (checked above), so it doesn't spend a chunk slot.
+  const countedAssets = manifest.assets.filter(
+    (asset) => !asset.path.endsWith('.woff2') && !asset.contentType.startsWith('font/')
+  ).length
+  if (countedAssets > maxAssets) {
     fail(
-      `bundle has ${String(manifest.assets.length)} assets, over the Phase C budget of ` +
+      `bundle has ${String(countedAssets)} assets besides the terminal font, over the Phase C budget of ` +
         `${String(maxAssets)} for ${String(first.routeKeys.length)} route(s) and ` +
         `${String(first.imageCount)} image(s)`
     )

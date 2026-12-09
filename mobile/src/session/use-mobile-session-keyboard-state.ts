@@ -41,7 +41,6 @@ export function useMobileSessionKeyboardState(scope: MobileSessionKeyboardScope)
     connState,
     terminals,
     terminalTextScale,
-    activeSessionTabId,
     setCustomKeys,
     setShowCustomKeyModal,
     setKeyboardHeight,

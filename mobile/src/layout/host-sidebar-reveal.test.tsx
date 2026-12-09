@@ -61,7 +61,34 @@ vi.mock('../navigation/host-stack', () => ({
   HostStack: () => createElement(MobileSessionHeader, { controller: headerController() })
 }))
 vi.mock('../components/MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))
-vi.mock('../platform/haptics', () => ({ triggerMediumImpact: () => {} }))
+vi.mock('../platform/haptics', () => ({
+  triggerMediumImpact: () => {},
+  triggerSelection: () => {}
+}))
+// the header's tab bar swipes through gesture-handler and reanimated, whose native builds vitest can't load
+vi.mock('react-native-gesture-handler', () => {
+  const chain: Record<string, unknown> = {}
+  for (const method of [
+    'runOnJS',
+    'enabled',
+    'activeOffsetX',
+    'failOffsetY',
+    'onUpdate',
+    'onEnd'
+  ]) {
+    chain[method] = () => chain
+  }
+  return { Gesture: { Pan: () => chain }, GestureDetector: 'GestureDetector' }
+})
+vi.mock('react-native-reanimated', () => ({
+  default: { View: 'AnimatedView' },
+  Easing: { bezier: () => () => 0 },
+  ReduceMotion: { Never: 'never' },
+  useSharedValue: (initial: number) => ({ value: initial }),
+  useAnimatedStyle: () => ({}),
+  withSequence: (...steps: number[]) => steps[steps.length - 1],
+  withTiming: (to: number) => to
+}))
 vi.mock('../transport/host-client-hooks', () => ({
   useDisconnectHostClient: vi.fn(),
   useForceReconnect: vi.fn(),

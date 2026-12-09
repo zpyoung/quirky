@@ -111,6 +111,13 @@
         "handle": "terminal-1"
       }
     },
+    "26d1891758e0": {
+      "name": "toast",
+      "ordinal": 3,
+      "value": {
+        "message": "Couldn't close the tab. Try again."
+      }
+    },
     "32947a33faab": {
       "name": "clear-live-input",
       "ordinal": 4,
@@ -524,7 +531,7 @@
             "close-terminal": "eb79a9b3682a"
           },
           "state": "3e15def58214",
-          "effects": []
+          "effects": ["26d1891758e0"]
         }
       },
       {
@@ -536,7 +543,7 @@
             "close-terminal": "eb79a9b3682a"
           },
           "state": "3e15def58214",
-          "effects": []
+          "effects": ["26d1891758e0"]
         }
       },
       {
@@ -548,7 +555,7 @@
             "close-terminal": "eb79a9b3682a"
           },
           "state": "3e15def58214",
-          "effects": []
+          "effects": ["26d1891758e0"]
         }
       },
       {
@@ -560,7 +567,7 @@
             "close-terminal": "eb79a9b3682a"
           },
           "state": "3e15def58214",
-          "effects": []
+          "effects": ["26d1891758e0"]
         }
       },
       {
@@ -572,7 +579,7 @@
             "close-terminal": "eb79a9b3682a"
           },
           "state": "3e15def58214",
-          "effects": []
+          "effects": ["26d1891758e0"]
         }
       }
     ]

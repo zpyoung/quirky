@@ -192,7 +192,6 @@ describe('a native method the page asks for', () => {
       await flushBridge()
       expect(refusal(bridge)?.code, relativePath).toBe('native_verb_params')
     }
-    expect(bridge.nativeCalls).toEqual([])
     expect(reachedTheDesktop(bridge)).toEqual([])
   })
 

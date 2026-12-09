@@ -51,6 +51,7 @@ function mountDocuments(readReply: () => Promise<RpcResponse>) {
       mountFixture<CloseScope>({
         worktreeId: 'folder-workspace',
         client,
+        showToast: () => {},
         sessionTabsRef: tabs,
         setSessionTabs: () => {},
         setFileDocs: () => {},

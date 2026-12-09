@@ -5,7 +5,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TerminalInit, TerminalWebViewHandle } from '../terminal/terminal-webview-contract'
 import { MobileTerminalDiagnostics } from './mobile-terminal-diagnostics'
-import { useMobileNativeChatTerminalStream } from './native-chat/use-mobile-native-chat-terminal-stream'
+import { useMobileNativeChatTerminalStream } from './use-mobile-native-chat-terminal-stream'
 import { TerminalViewportResubscribeBudget } from './mobile-terminal-viewport-resubscribe'
 import type { MobileSessionNativeChatDictationModel } from './use-mobile-session-native-chat-dictation'
 import { useMobileSessionTerminalSubscription } from './use-mobile-session-terminal-subscription'
@@ -209,7 +209,7 @@ async function streamEndsThenResubscribes(teardown: 'end' | 'error') {
 }
 
 describe('resubscribe after the stream tears down', () => {
-  // A disconnect already dropped the lease, so the teardown itself must trigger the resubscribe (#32985).
+  // A disconnect already dropped the lease, so the teardown itself must trigger the resubscribe.
   it.each(['end', 'error'] as const)(
     'resubscribes a rendered terminal and draws the fresh snapshot after a stream `%s` frame',
     async (teardown) => {
