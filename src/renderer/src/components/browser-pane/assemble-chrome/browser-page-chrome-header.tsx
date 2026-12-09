@@ -24,6 +24,7 @@ export function BrowserPageChromeHeader({
   grab,
   grabAnnotations,
   annotationSend,
+  onOpenFind,
   markupIsActive,
   markupStart,
   markupCancel,
@@ -48,6 +49,7 @@ export function BrowserPageChromeHeader({
   grab: GrabModeHook
   grabAnnotations: ReturnType<typeof useBrowserPageGrabAnnotations>
   annotationSend: ReturnType<typeof useBrowserPageAnnotationSend>
+  onOpenFind: () => void
   markupIsActive: boolean
   markupStart: () => Promise<void>
   markupCancel: () => void
@@ -96,6 +98,11 @@ export function BrowserPageChromeHeader({
         markupCancel={markupCancel}
         grabElementShortcut={grabElementShortcut}
         browserAnnotationsLength={annotationSend.browserAnnotations.length}
+        notes={{
+          onCopyAll: annotationSend.handleCopyBrowserAnnotations,
+          onClear: annotationSend.handleClearBrowserAnnotations
+        }}
+        onOpenFind={onOpenFind}
         currentBrowserUrl={currentBrowserUrl}
         externalUrl={externalUrl}
       />
