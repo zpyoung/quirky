@@ -17,7 +17,6 @@ function createSubprocessWithSlowSweep(): SubprocessHandle {
     write: () => {},
     resize: () => {},
     kill: () => {},
-    terminateOwnedTree: () => 'unavailable',
     forceKill: () => new Promise<void>(() => {}),
     signal: () => {},
     onData: () => {},
