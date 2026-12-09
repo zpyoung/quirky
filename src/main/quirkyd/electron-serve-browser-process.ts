@@ -1,3 +1,4 @@
+import { BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY } from '../../shared/browser-runtime-capabilities'
 import { createServer, type AddressInfo } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
@@ -62,6 +63,7 @@ export class ElectronServeBrowserProcess {
   private child: ReturnType<typeof spawnProcess> | null = null
   private metadata: RuntimeMetadata | null = null
   private readonly tabs = new ElectronSidecarTabRegistry()
+  private googleCookieClearSupported = false
   private sidecarDataPath: string | null = null
 
   constructor(
@@ -70,6 +72,7 @@ export class ElectronServeBrowserProcess {
   ) {}
 
   async start(signal?: AbortSignal): Promise<void> {
+    this.googleCookieClearSupported = false
     signal?.throwIfAborted()
     await removeLeftoverElectronSidecarProfile(this.quirkydUserDataPath)
     const userDataPath = await createElectronSidecarProfile(this.quirkydUserDataPath)
@@ -114,6 +117,9 @@ export class ElectronServeBrowserProcess {
           )
           signal?.throwIfAborted()
           if (status.capabilities?.includes('browser.headless.v1')) {
+            this.googleCookieClearSupported = status.capabilities.includes(
+              BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY
+            )
             this.metadata = metadata
             return
           }
@@ -143,16 +149,17 @@ export class ElectronServeBrowserProcess {
       // Why: startup checks membership before invoking dynamically resolved commands.
       has: (_target, property) => typeof property === 'string' && property !== 'then',
       get: (_target, property) => {
-        if (property === 'then') {
-          return undefined
-        }
-        if (typeof property !== 'string') {
+        if (property === 'then' || typeof property !== 'string') {
           return undefined
         }
         return (...args: unknown[]) => this.invoke(host, property, args)
       }
     })
   }
+  supportsGoogleCookieClear(): boolean {
+    return this.isAvailable() && this.googleCookieClearSupported
+  }
+
   isAvailable(): boolean {
     return this.metadata !== null && isProcessAlive(this.metadata.pid)
   }
@@ -169,6 +176,7 @@ export class ElectronServeBrowserProcess {
     const sidecarDataPath = this.sidecarDataPath
     this.child = null
     this.metadata = null
+    this.googleCookieClearSupported = false
     this.sidecarDataPath = null
     this.tabs.clear()
     if (sidecarPid) {
