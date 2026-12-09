@@ -516,7 +516,8 @@ describe('daemon-init: runRestartDaemon (7-step sequence)', () => {
     // The shutdown RPC must have been issued with killSessions=true.
     expect(ensureConnectedMock).toHaveBeenCalled()
     expect(requestMock).toHaveBeenCalledWith('shutdown', {
-      killSessions: true
+      killSessions: true,
+      killChatRelays: true
     })
     // The fallback killStaleDaemon must NOT fire when the RPC path worked.
     expect(killStaleDaemonMock).not.toHaveBeenCalled()

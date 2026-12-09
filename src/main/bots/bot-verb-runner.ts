@@ -24,7 +24,7 @@ import {
 import { AVATAR_BOT_VERB_ARGS } from '../../shared/avatar/avatar-bot-verbs'
 import { BOT_VERB_ARGS } from '../../shared/bots/bot-verbs'
 import { AvatarGateError } from '../avatar/avatar-gate-contract'
-import type { AvatarBotVerbPort, GateBotPort } from '../avatar/avatar-gate-bots'
+import type { AvatarBotVerbPort, BotGmailSendPlan, GateBotPort } from '../avatar/avatar-gate-bots'
 import { createTimeOrderedId } from '../time-ordered-id'
 import type { BotRuntime } from './bot-runtime'
 
@@ -50,6 +50,8 @@ export type BotAskPort = {
 
 type BotChannelVerbs = {
   slackReply(role: BotSessionRole & { sessionId: string }, text: string): Promise<void>
+  gmailDraft(role: BotSessionRole & { sessionId: string }, text: string): Promise<unknown>
+  prepareGmailSend(role: BotSessionRole & { sessionId: string }, id: string): BotGmailSendPlan
 }
 
 function refuse(message: string): AvatarGateError {
@@ -79,6 +81,7 @@ export class BotVerbRunner {
       botName: (botId) => store.getBot(botId)?.name ?? 'A bot',
       ownsTarget: (botId, target) => store.ownsTarget(botId, target),
       touchTarget: (botId, target) => store.touchTarget(botId, target),
+      ...(this.channels === undefined ? {} : { prepareGmailSend: this.channels.prepareGmailSend }),
       run: (verb, args, role) => this.runBotVerb(verb, args, role)
     }
   }
@@ -100,7 +103,7 @@ export class BotVerbRunner {
     if (
       item === null ||
       item.botId !== role.botId ||
-      (role.origin === 'outsider' && item.chatId !== role.chatId)
+      (role.origin === 'outsider' && (item.chatId !== role.chatId || item.askedBy !== 'outsider'))
     ) {
       throw refuse(`Item ${itemId} is not one of yours.`)
     }
@@ -165,6 +168,13 @@ export class BotVerbRunner {
         }
         await this.channels.slackReply(role, text)
         return { posted: true }
+      }
+      case 'bot_gmail_draft': {
+        const { text } = BOT_VERB_ARGS.bot_gmail_draft.parse(args)
+        if (this.channels === undefined) {
+          throw refuse('Gmail is not available on this host.')
+        }
+        return this.channels.gmailDraft(role, text)
       }
       case 'bot_item_open': {
         const { title, status } = BOT_VERB_ARGS.bot_item_open.parse(args)
@@ -237,12 +247,19 @@ export class BotVerbRunner {
         }
         const items = store.listOpenItems(role.botId)
         const waits = store.listPendingWaits(role.botId)
-        return role.origin === 'outsider'
-          ? {
-              items: items.filter(({ chatId }) => chatId === role.chatId),
-              waits: waits.filter(({ chatId }) => chatId === role.chatId)
-            }
-          : { items, waits }
+        if (role.origin === 'owner') {
+          return { items, waits }
+        }
+        const visible = items.filter(
+          ({ chatId, askedBy }) => chatId === role.chatId && askedBy === 'outsider'
+        )
+        const ids = new Set(visible.map(({ id }) => id))
+        return {
+          items: visible,
+          waits: waits.filter(
+            ({ itemId, chatId }) => chatId === role.chatId && itemId !== null && ids.has(itemId)
+          )
+        }
       }
       case 'bot_ask': {
         const { itemId, question, options } = BOT_VERB_ARGS.bot_ask.parse(args)

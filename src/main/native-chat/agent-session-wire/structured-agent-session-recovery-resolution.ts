@@ -19,6 +19,7 @@ import type { AgentSessionRecord } from '../../../shared/agent-session-record'
 import { PROVIDER_SUPERVISOR_MAX_STOP_MS } from '../../provider-process/provider-process-supervisor'
 import { releaseUnprovenAgentSessionOwner } from '../../runtime/agent-session-lease-transitions'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session-record-store'
+import { probeIncompleteProviderRelay } from '../../runtime/structured-provider-relay'
 
 export type StructuredSessionRecoveryStopSignal = 'SIGTERM' | 'SIGKILL'
 
@@ -55,10 +56,23 @@ export async function resolveStructuredSessionRecovery(
   if (record?.lease.handoffStage !== 'recovering') {
     return 'not-applicable'
   }
-  let probe = await deps.probeRecord(record)
+  const incomplete = await probeIncompleteProviderRelay(record, true).catch(
+    (): AgentSessionOwnerProbe => ({
+      outcome: 'indeterminate',
+      reason: 'relay launch is unresolved'
+    })
+  )
+  let probe = incomplete ?? (await deps.probeRecord(record))
   const owner = record.lease.ownerProcess
-  if (owner && record.lease.claimStatus === 'conflicted' && !isProvenDeadProbe(probe)) {
-    // A terminal agent keeps its transport across a restart, so only proof of its exit is a way in.
+  if (record.lease.pendingRelay && probe.outcome !== 'reservation-unused') {
+    return 'unresolved'
+  }
+  if (
+    owner &&
+    (record.lease.claimStatus === 'conflicted' || owner.relay) &&
+    !isProvenDeadProbe(probe)
+  ) {
+    // A relay holds the transport independently of this runtime and may still have output to replay.
     return 'unresolved'
   }
   if (owner && isProvenAliveProbe(probe)) {

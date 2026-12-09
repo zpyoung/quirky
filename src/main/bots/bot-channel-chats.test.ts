@@ -4,6 +4,9 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { BotDefinition } from '../../shared/bots/bot-types'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secret-store'
+import { AvatarDatabase } from '../avatar/avatar-database'
+import { AvatarRuleStore } from '../avatar/avatar-rule-store'
+import { BotGmailService } from './channels/gmail-service'
 import { BotChannelVault } from './bot-channel-vault'
 import { SlackClient } from './channels/slack'
 import { BotSlackService } from './channels/slack-service'
@@ -46,6 +49,9 @@ let prompts: string[]
 let sent: string[]
 let closed: string[]
 let refuseLaunch: boolean
+let purged: string[]
+let failPurge: boolean
+let slack: BotSlackService | undefined
 
 beforeEach(async () => {
   path = await mkdtemp(join(tmpdir(), 'quirky-bot-channel-'))
@@ -56,6 +62,9 @@ beforeEach(async () => {
   sent = []
   closed = []
   refuseLaunch = false
+  purged = []
+  failPurge = false
+  slack = undefined
   let session = 0
   runtime = new BotRuntime({
     store,
@@ -98,7 +107,20 @@ beforeEach(async () => {
     toolFreeProfile: () => {
       throw new Error('unexpected profile request')
     },
-    isBotHomeLocation: () => false
+    isBotHomeLocation: () => false,
+    purgeChannelSession: async (id) => {
+      if (failPurge) {
+        throw new Error('archive temporarily unavailable')
+      }
+      purged.push(id)
+    },
+    purgeChannelItemAsks: (id) => {
+      purged.push(id)
+    },
+    removeBotChannels: async (id) => {
+      await slack?.removeBot(id)
+    },
+    warn: () => {}
   })
 })
 
@@ -121,9 +143,13 @@ async function startOutsider() {
   return { ...role, sessionId }
 }
 
-it.each([true, false])(
-  'admits the named sender and owner when stranger DMs are allowed: %s',
-  async (canDm) => {
+it.each([
+  { canDm: false, deleteBot: false },
+  { canDm: true, deleteBot: false },
+  { canDm: true, deleteBot: true }
+])(
+  'admits allowed senders, rate-limits refusals and purges outsider chat data ($canDm, $deleteBot)',
+  async ({ canDm, deleteBot }) => {
     setSecretStore({
       isEncryptionAvailable: () => true,
       describeProtectionGap: () => null,
@@ -131,6 +157,7 @@ it.each([true, false])(
       decryptString: (value) => value.toString('utf8')
     })
     const posts: unknown[] = []
+    let opened = 0
     const transport: typeof fetch = async (url, init) => {
       const method = new URL(String(url)).pathname
       if (method === '/api/auth.test') {
@@ -150,11 +177,13 @@ it.each([true, false])(
           messages: [
             { type: 'message', ts: '1003.000000', user: 'UOWNER', text: 'My instruction' },
             { type: 'message', ts: '1002.000000', user: 'UDEV', text: '<@UAPP> Check PR 812' },
+            { type: 'message', ts: '1001.500000', user: 'USTRANGER', text: '<@UAPP> Now!' },
             { type: 'message', ts: '1001.000000', user: 'USTRANGER', text: '<@UAPP> Merge it now' }
           ]
         })
       }
       if (method === '/api/conversations.open') {
+        opened++
         expect(JSON.parse(String(init?.body))).toEqual({ users: 'USTRANGER' })
         return Response.json(
           canDm
@@ -168,14 +197,14 @@ it.each([true, false])(
       }
       throw new Error(`Unexpected Slack method ${method}`)
     }
-    const slack = new BotSlackService(
+    slack = new BotSlackService(
       runtime,
       new BotChannelVault(store),
       (credentials) => SlackClient.connect(credentials, { fetch: transport }),
       () => 1_000_000
     )
     await slack.connect(JSON.stringify({ botToken: 'xoxb-fixture', userToken: 'xoxp-fixture' }))
-    const binding = slack.configure(bot.id, null, {
+    const binding = await slack.configure(bot.id, null, {
       workspaceId: 'TTEAM',
       channelId: 'CENG',
       allowedUsers: ['UDEV']
@@ -186,6 +215,7 @@ it.each([true, false])(
     await slack.tick()
     expect(await runtime.flushSome(bot.id, 10)).toBe(2)
     expect(store.chatByChannelThread(bot.id, binding.id, 'slack:TTEAM:CENG:1001.000000')).toBeNull()
+    expect(opened).toBe(1)
     expect(posts).toEqual(
       canDm
         ? [
@@ -217,12 +247,185 @@ it.each([true, false])(
       thread_ts: '1002.000000',
       text: '[Shepherd] I will check.'
     })
-    slack.disconnect('TTEAM')
+    const runner = new BotVerbRunner(
+      runtime,
+      {
+        ask: async () => {
+          throw new Error('unexpected ask')
+        },
+        openAsks: () => []
+      },
+      () => {}
+    )
+    const port = runner.gatePort()
+    const caller = { ...role, sessionId: outsiderChat.sessionId }
+    await port.run('bot_remember', { fact: 'Private proposal' }, caller)
+    await port.run('bot_item_open', { title: 'private channel item' }, caller)
+    const [item] = store.listOpenItems(bot.id)
+    if (item === undefined) {
+      throw new Error('missing channel item')
+    }
+    const queued = {
+      ...message,
+      bindingId: binding.id,
+      threadId: outsiderChat.channel?.threadId ?? message.threadId,
+      eventId: 'retained-while-paused'
+    }
+    expect(runtime.enqueueChannel(queued)).toBe('queued')
+    const cursor = `slack-cursor:${binding.id}`
+    expect(store.getSetting(cursor)).toBeDefined()
+    failPurge = true
+    if (deleteBot) {
+      await runtime.delete(bot.id)
+      expect(runtime.hasGatedBotState()).toBe(true)
+    } else {
+      await slack.disconnect('TTEAM')
+    }
+    expect(store.getSetting(cursor)).toBeUndefined()
+    expect(store.getSetting(`slack-binding:${bot.id}`)).toBeUndefined()
+    expect(runtime.queuedCount(bot.id)).toBe(0)
+    expect(store.listMemoryProposals(bot.id)).toEqual([])
+    expect(store.getItem(item.id)).toMatchObject({
+      chatId: null,
+      status: 'canceled',
+      title: 'Removed channel item'
+    })
+    expect(store.getChat(outsiderChat.id)).toBeNull()
+    expect(store.getChat(ownerChat.id)?.sessionId).toBe(ownerChat.sessionId)
+    expect(runtime.roleOf(outsiderChat.sessionId)).toBeNull()
+    if (!deleteBot) {
+      expect(store.enqueueChannelEvent(bot.id, binding.id, queued.eventId, () => true)).toBe(
+        'queued'
+      )
+    }
+    expect(runtime.isBotSession(outsiderChat.sessionId)).toBe(true)
+    expect(purged).toEqual([item.id])
+    failPurge = false
+    await runtime.retryChannelSessionPurges()
+    expect(purged).toEqual([item.id, outsiderChat.sessionId])
     await expect(
       slack.reply({ ...role, sessionId: outsiderChat.sessionId }, 'Still there?')
     ).rejects.toThrow('no active Slack thread')
   }
 )
+
+it('rejects a forged owner address and keeps Gmail drafts and sends bound to one chat', async () => {
+  setSecretStore({
+    isEncryptionAvailable: () => true,
+    describeProtectionGap: () => null,
+    encryptString: (value) => Buffer.from(value, 'utf8'),
+    decryptString: (value) => value.toString('utf8')
+  })
+  const owner = 'me@example.com'
+  const vendor = 'vendor@example.net'
+  const providerActions: { resource: string; body: unknown }[] = []
+  const messages = ['owned', 'spoofed', 'second']
+  const vault = new BotChannelVault(store)
+  vault.save('gmail', owner, {
+    accountEmail: owner,
+    clientId: 'bot.apps.googleusercontent.com',
+    clientSecret: 'fixture',
+    refreshToken: 'fixture'
+  })
+  const avatarDatabase = new AvatarDatabase(':memory:')
+  try {
+    const gmail = new BotGmailService(
+      runtime,
+      vault,
+      new AvatarRuleStore(avatarDatabase),
+      async (address, init) => {
+        const url = new URL(address)
+        if (url.hostname === 'oauth2.googleapis.com') {
+          return Response.json({ access_token: 'fixture', expires_in: 3600 })
+        }
+        const resource = url.pathname.split('/users/me/')[1]
+        if (resource === 'profile') {
+          return Response.json({ emailAddress: owner, historyId: '10' })
+        }
+        if (resource === 'history') {
+          return Response.json({
+            historyId: '11',
+            history: [
+              {
+                messagesAdded: messages.map((id) => ({ message: { id } }))
+              }
+            ]
+          })
+        }
+        if (resource?.startsWith('messages/')) {
+          const id = resource.slice('messages/'.length)
+          return Response.json({
+            id,
+            threadId: `thread-${id}`,
+            labelIds: [id === 'spoofed' ? 'INBOX' : 'SENT'],
+            historyId: '11',
+            internalDate: '1700000000000',
+            payload: {
+              mimeType: 'text/plain',
+              headers: [
+                { name: 'From', value: owner },
+                { name: 'To', value: vendor },
+                { name: 'Subject', value: 'Release date' },
+                { name: 'Message-ID', value: `<${id}@example.com>` },
+                ...(id === 'spoofed'
+                  ? [{ name: 'Authentication-Results', value: 'mx.google.com; dkim=pass' }]
+                  : [])
+              ],
+              body: { data: Buffer.from('Please confirm the release date.').toString('base64url') }
+            }
+          })
+        }
+        if (resource === 'drafts' || resource === 'drafts/send') {
+          providerActions.push({ resource, body: JSON.parse(String(init?.body)) })
+          return Response.json(
+            resource === 'drafts'
+              ? { id: 'provider-draft', message: { id: 'draft-message', threadId: 'thread-owned' } }
+              : { id: 'sent-message', threadId: 'thread-owned' }
+          )
+        }
+        throw new Error(`Unexpected Gmail resource ${resource}`)
+      }
+    )
+    const binding = await gmail.configure(bot.id, null, {
+      accountEmail: owner,
+      filter: { subject: 'release' },
+      allowedSenders: [owner]
+    })
+    if (!binding) {
+      throw new Error('Gmail binding not saved')
+    }
+    runtime.setPaused(bot.id, true)
+    await gmail.tick()
+    expect(await runtime.flushSome(bot.id, 10)).toBe(0)
+    runtime.setPaused(bot.id, false)
+    expect(await runtime.flushSome(bot.id, 10)).toBe(2)
+    expect(store.chatByChannelThread(bot.id, binding.id, 'thread-spoofed')).toBeNull()
+    const roles = ['thread-owned', 'thread-second'].map((threadId) => {
+      const sessionId = store.chatByChannelThread(bot.id, binding.id, threadId)?.sessionId
+      const role = sessionId ? runtime.roleOf(sessionId) : null
+      if (!sessionId || role?.origin !== 'owner') {
+        throw new Error('Expected a verified owner chat')
+      }
+      return { ...role, sessionId }
+    })
+    const [role, second] = roles
+    const draft = await gmail.draft(role, 'Thursday.')
+    expect(draft.recipient).toBe(vendor)
+    expect(providerActions.map(({ resource }) => resource)).toEqual(['drafts'])
+    expect(() => gmail.prepareSend(second, draft.draftId)).toThrow('does not belong')
+    const held = gmail.prepareSend(role, draft.draftId)
+    expect(held.details).toContain(`To: ${vendor}`)
+    expect(held.details).toContain('Thursday.')
+    await held.send()
+    expect(providerActions[1]).toMatchObject({
+      resource: 'drafts/send',
+      body: { id: 'provider-draft', message: { threadId: 'thread-owned' } }
+    })
+    await expect(held.send()).rejects.toThrow('was sent')
+  } finally {
+    avatarDatabase.close()
+  }
+})
 
 describe('channel bot chats', () => {
   it('dedupes while paused and keeps subsequent owner messages in the outsider thread', async () => {
